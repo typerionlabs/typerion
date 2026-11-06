@@ -1,3 +1,12 @@
+/*
+ * Constants.
+ */
+
+const MODULE_LINE = /^declare module '([^']+)' \{$/;
+
+/** A value a module exports: a function, once per name across its overloads, or a constant. */
+const VALUE_EXPORT_LINE = /^\s+export (?:function|const) ([A-Za-z_$][\w$]*)/;
+
 /**
  * The built-in `typerion:` modules' types, as cells see them, in one declaration file's text. They are the
  * contract the runtime implements: its per-cell prelude gives each module's values. A scheme rather than
@@ -463,3 +472,29 @@ declare module 'typerion:sql' {
   ): Promise<readonly Readonly<Record<string, unknown>>[]>;
 }
 `;
+
+/*
+ * Helpers.
+ */
+
+/**
+ * The values each built-in module exports, by its specifier, which the runtime must give exactly. Types
+ * are left out, since they leave nothing at run time.
+ */
+export function listBuiltInExports(): Readonly<Record<string, readonly string[]>> {
+  const exportsByModule = new Map<string, Set<string>>();
+  const current: {names: Set<string> | undefined} = {names: undefined};
+  for (const line of BUILT_IN_MODULE_TYPES.split('\n')) {
+    const specifier = MODULE_LINE.exec(line)?.[1];
+    if (specifier !== undefined) {
+      current.names = new Set();
+      exportsByModule.set(specifier, current.names);
+      continue;
+    }
+    const name = VALUE_EXPORT_LINE.exec(line)?.[1];
+    if (name !== undefined) {
+      current.names?.add(name);
+    }
+  }
+  return Object.fromEntries([...exportsByModule].map(([specifier, names]) => [specifier, [...names]]));
+}

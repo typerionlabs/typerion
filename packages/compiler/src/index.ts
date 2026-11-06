@@ -1,4 +1,5 @@
 export {buildNotebook} from '#/buildNotebook.ts';
+export {listBuiltInExports} from '#/builtInModules.ts';
 export type {CompileTools} from '#/compileTools.ts';
 export type {
   BuildResult,

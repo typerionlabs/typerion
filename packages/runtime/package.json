@@ -1,0 +1,26 @@
+{
+  "name": "@typerionlabs/runtime",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./schemas": "./src/schemas/messages.ts"
+  },
+  "scripts": {
+    "test": "vp test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@typerionlabs/format": "workspace:*",
+    "valibot": "1.5.0"
+  },
+  "devDependencies": {
+    "@typerionlabs/compiler": "workspace:*",
+    "@vitest/browser-playwright": "5.1.0",
+    "playwright": "1.65.0"
+  }
+}

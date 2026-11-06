@@ -1,0 +1,14 @@
+---
+typerion: 1
+title: 'Message flood'
+summary: 'A flood of messages from a cell is cut off at a rate the host can read.'
+---
+
+```ts {#flood}
+const forged = {channel: 'typerion-runtime', type: 'uncaught', error: 'forged'};
+for (let index = 0; index < 5000; index += 1) {
+  window.parent.postMessage(forged, '*');
+}
+
+export const sent = 5000;
+```

@@ -22,6 +22,24 @@ const VENDORED = 'packages/*/src/vendor/**';
 
 const REACT_WORKSPACES = ['packages/ui/**', 'apps/local/**'];
 
+/** The runtime runs cells and reports what they did. What it reports is drawn by the editor, above it. */
+const RUNTIME_DRAWS_NOTHING = {
+  group: [
+    'react',
+    'react/*',
+    'react-dom',
+    'react-dom/*',
+    '@typerionlabs/ui',
+    '@typerionlabs/ui/*',
+    // Plain data and font files, for a frame that can't read the page's CSS.
+    '!@typerionlabs/ui/palette',
+    '!@typerionlabs/ui/fonts/*',
+    '@typerionlabs/editor',
+    '@typerionlabs/editor/*'
+  ],
+  message: 'The runtime draws nothing: React, `ui` and `editor` belong above it.'
+};
+
 /*
  * Config.
  */
@@ -76,6 +94,15 @@ export default defineConfig({
         rules: {'no-restricted-imports': ['error', {patterns: [RELATIVE_IMPORTS, DEEP_IMPORTS]}]}
       },
       {
+        files: ['packages/runtime/src/**'],
+        rules: {
+          'no-restricted-imports': [
+            'error',
+            {paths: [REACT_ARIA_IMPORT], patterns: [RELATIVE_IMPORTS, DEEP_IMPORTS, RUNTIME_DRAWS_NOTHING]}
+          ]
+        }
+      },
+      {
         files: ['packages/ui/**'],
         excludeFiles: ['packages/ui/src/**'],
         rules: {'no-restricted-imports': ['error', {patterns: [DEEP_IMPORTS]}]}
@@ -84,6 +111,11 @@ export default defineConfig({
         // Tests and stories sit outside Panda's `include` on purpose, since what they render isn't shipped.
         files: ['packages/ui/**/*.test.tsx', 'packages/ui/**/*.stories.tsx'],
         rules: {'@pandacss/ui/file-not-included': 'off'}
+      },
+      {
+        // Vitest's `ProvidedContext` merges only with an interface.
+        files: ['packages/runtime/globalSetup.ts'],
+        rules: {'typescript/consistent-type-definitions': 'off'}
       },
       {
         files: ['apps/local/**'],

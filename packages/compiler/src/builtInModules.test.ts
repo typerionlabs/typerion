@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 
 import {describe, expect, it} from 'vite-plus/test';
 
-import {BUILT_IN_MODULE_TYPES} from '#/builtInModules.ts';
+import {BUILT_IN_MODULE_TYPES, listBuiltInExports} from '#/builtInModules.ts';
 import {loadTsrsChecker} from '#/tsrsChecker.ts';
 
 /*
@@ -31,5 +31,17 @@ describe('BUILT_IN_MODULE_TYPES', () => {
     const {diagnostics} = await session.check([DECLARATIONS_PATH]);
     session.dispose();
     expect(diagnostics.map(diagnostic => diagnostic.text)).toEqual([]);
+  });
+});
+
+describe('listBuiltInExports', () => {
+  it('lists each value a module exports once, and no type', () => {
+    const exports = listBuiltInExports();
+
+    expect(exports['typerion:signal']).toEqual(['signal', 'computed', 'effect', 'untrack']);
+    expect(exports['typerion:input']).toContain('slider');
+    expect(exports['typerion:input']?.filter(name => name === 'slider')).toHaveLength(1);
+    expect(exports['typerion:view']).toContain('INKS');
+    expect(Object.values(exports).flat()).not.toContain('Signal');
   });
 });

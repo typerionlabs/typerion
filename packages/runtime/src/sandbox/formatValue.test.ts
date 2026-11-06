@@ -1,0 +1,46 @@
+import {describe, expect, test} from 'vite-plus/test';
+
+import {formatError, formatPreview} from '#/sandbox/formatValue.ts';
+
+/*
+ * Tests.
+ */
+
+describe('formatPreview', () => {
+  test('collapses deep, long and circular values to one short line', () => {
+    const circular: {self?: unknown} = {};
+    circular.self = circular;
+
+    expect(formatPreview({a: {b: {c: 1}}})).toBe('{a: {b: [Object]}}');
+    expect(formatPreview(Array.from({length: 25}, (_, index) => index))).toBe(
+      '[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, … 5 more]'
+    );
+    expect(formatPreview(circular)).toBe('{self: [Circular]}');
+    expect(formatPreview('x'.repeat(200))).toHaveLength(120);
+  });
+
+  test('names what crosses no message as itself', () => {
+    expect(formatPreview(new Map([['a', 1]]))).toBe('Map(1) {"a" => 1}');
+    expect(formatPreview(class Star {})).toBe('[class Star]');
+    expect(formatPreview(10n)).toBe('10n');
+  });
+});
+
+describe('formatError', () => {
+  test("names a frame in a cell's module by its cell, and drops the runtime's own", () => {
+    const error = new Error('boom');
+    error.stack = [
+      'Error: boom',
+      '    at blob:http://sandbox.test/0f1e:2:7',
+      `    at run (${window.location.origin}/runtime.ts:10:3)`
+    ].join('\n');
+
+    expect(formatError(error, new Map([['blob:http://sandbox.test/0f1e', 'circle']]))).toBe(
+      'Error: boom\n    at cell:circle:2:7'
+    );
+  });
+
+  test('describes a thrown value that is no error', () => {
+    expect(formatError('nope', new Map())).toBe('Thrown: "nope"');
+  });
+});

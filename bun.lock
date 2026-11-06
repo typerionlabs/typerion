@@ -55,6 +55,18 @@
         "yaml": "2.9.1",
       },
     },
+    "packages/runtime": {
+      "name": "@typerionlabs/runtime",
+      "dependencies": {
+        "@typerionlabs/format": "workspace:*",
+        "valibot": "1.5.0",
+      },
+      "devDependencies": {
+        "@typerionlabs/compiler": "workspace:*",
+        "@vitest/browser-playwright": "5.1.0",
+        "playwright": "1.65.0",
+      },
+    },
     "packages/ui": {
       "name": "@typerionlabs/ui",
       "dependencies": {
@@ -630,6 +642,8 @@
     "@typerionlabs/local": ["@typerionlabs/local@workspace:apps/local"],
 
     "@typerionlabs/repo": ["@typerionlabs/repo@workspace:tools/repo"],
+
+    "@typerionlabs/runtime": ["@typerionlabs/runtime@workspace:packages/runtime"],
 
     "@typerionlabs/ui": ["@typerionlabs/ui@workspace:packages/ui"],
 
