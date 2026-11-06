@@ -9,11 +9,11 @@ This is Typerion's open core: the notebook format, its checkers, the runtime, th
 editor, and a local app that creates, saves and runs notebooks in the browser. It also publishes
 `@typerionlabs/check` and `@typerionlabs/typerion`.
 
-The hosted service lives in a separate private repo, saturn, which includes this repo as a git
-submodule and extends it. saturn adds infra rules of its own; every rule here applies there too.
+Typerion's hosted service builds on this repo: it includes it as a git submodule and extends it, and
+every rule here applies there too.
 
-- **Core never knows about saturn.** No cloud imports, no `isHosted` checks. saturn plugs in through
-  the extension points core defines: the store interface, the route, panel and menu slots, and the
+- **Core never knows who extends it.** No cloud imports, no `isHosted` checks. An extension plugs in
+  through the extension points core defines: the store interface, the route, panel and menu slots, and the
   MCP tool list.
 - **Nothing operational enters core:** moderation rules, providers, internal hosts, costs or abuse
   handling.
