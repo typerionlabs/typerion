@@ -47,6 +47,7 @@ Typerion's domain terms. Use them in code, comments and commits.
 
 ## Shared content
 
-- **Library:** the notebooks that come with Typerion, which any notebook can import.
-- **Constants set:** a library notebook of published constants, each with its unit and source.
+- **Library:** Typerion's standard library: the constants sets every notebook can import.
+- **Constants set:** a named set of published constants, each with its value, unit, meaning and
+  source, imported as `typerion:<set>/constants`.
 - **Guide:** the instructions that teach agents to write, check and run notebooks.
