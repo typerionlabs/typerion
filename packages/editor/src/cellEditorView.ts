@@ -6,7 +6,8 @@
 import {closeBrackets, closeBracketsKeymap} from '@codemirror/autocomplete';
 import {defaultKeymap, history, historyKeymap, indentWithTab} from '@codemirror/commands';
 import {javascript} from '@codemirror/lang-javascript';
-import {bracketMatching, indentOnInput} from '@codemirror/language';
+import {python} from '@codemirror/lang-python';
+import {bracketMatching, indentOnInput, indentUnit} from '@codemirror/language';
 import {setDiagnostics} from '@codemirror/lint';
 import type {Diagnostic} from '@codemirror/lint';
 import {Compartment, EditorState} from '@codemirror/state';
@@ -29,6 +30,12 @@ export type CellEditorView = {
 
 /** The languages a cell's editor reads, as the notebook format names them. */
 export type CellEditorLanguage = 'ts' | 'py';
+
+/*
+ * Constants.
+ */
+
+const PYTHON_INDENT = '    ';
 
 /*
  * Helpers.
@@ -100,9 +107,14 @@ export function createCellEditorView(options: {
   };
 }
 
-/** Python's grammar isn't a dependency yet, so a Python cell's source shows plain. */
+/**
+ * Each language's grammar, which colors its source through the editor's theme and indents its blocks.
+ * Python's blocks indent by four spaces, as PEP 8 writes them.
+ */
 function computeGrammar(language: CellEditorLanguage) {
-  return language === 'ts' ? javascript({typescript: true, jsx: true}) : [];
+  return language === 'ts'
+    ? javascript({typescript: true, jsx: true})
+    : [python(), indentUnit.of(PYTHON_INDENT)];
 }
 
 function computeLabel(label: string) {

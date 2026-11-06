@@ -3,15 +3,21 @@ import {
   Button,
   Checkbox,
   closeGlyph,
+  Icon,
   IconButton,
   NativeButton,
+  NativeIconButton,
+  nextGlyph,
   NativeSelect,
   NumberField,
   Popover,
   PopoverTrigger,
+  previousGlyph,
   Radio,
   RadioGroup,
   SearchField,
+  sortAscendingGlyph,
+  sortDescendingGlyph,
   TextField
 } from '@typerionlabs/ui';
 import {useEffect, useRef, useState} from 'react';
@@ -352,7 +358,7 @@ function SortHeader({
   // `aria-sort` belongs to the column that orders the table first. Under several, each says its rank.
   const mark = (
     <span className={sortMark} aria-hidden="true">
-      {describeSortMark(sorting, column.name)}
+      <SortMark sorting={sorting} column={column.name} />
     </span>
   );
   return (
@@ -508,23 +514,21 @@ function TableFooter({
       <span role="status">{shown.problem ?? describeRows(rowCount, table.rowCount, shown.ask)}</span>
       {checkIsPaged(rowCount, shown.ask) && (
         <span className={pager}>
-          <NativeButton
+          <NativeIconButton
             size="sm"
-            aria-label="Previous page"
+            glyph={previousGlyph}
+            label="Previous page"
             isDisabled={ask.pageIndex === 0}
             onPress={() => onAsk(current => ({...current, pageIndex: current.pageIndex - 1}))}
-          >
-            Previous
-          </NativeButton>
+          />
           <span>{describePage(shown.ask.pageIndex, pageCount)}</span>
-          <NativeButton
+          <NativeIconButton
             size="sm"
-            aria-label="Next page"
+            glyph={nextGlyph}
+            label="Next page"
             isDisabled={ask.pageIndex + 1 >= pageCount}
             onPress={() => onAsk(current => ({...current, pageIndex: current.pageIndex + 1}))}
-          >
-            Next
-          </NativeButton>
+          />
         </span>
       )}
       {chrome.isPageSizeShown && (
@@ -627,6 +631,21 @@ function RangeFilter({
   );
 }
 
+/** A sorted column's arrow, with its rank when several columns order the table. Empty when unsorted. */
+function SortMark({sorting, column}: {sorting: TableAsk['sorting']; column: string}) {
+  const rank = sorting.findIndex(sort => sort.column === column);
+  const order = sorting[rank];
+  if (order === undefined) {
+    return undefined;
+  }
+  return (
+    <>
+      <Icon glyph={order.isDescending ? sortDescendingGlyph : sortAscendingGlyph} size="text" />
+      {sorting.length > 1 && rank + 1}
+    </>
+  );
+}
+
 /** Which columns a filter narrows, each with the button that removes it. */
 function FilterMarkers({
   filters,
@@ -696,6 +715,8 @@ const tableScroll = css({
 });
 
 const tableStyle = css({
+  // As wide as its box at least, which a footer wider than a narrow table sets.
+  minWidth: 'fill',
   // Separate borders belong to their cells, so a frozen cell keeps its border as it stays put.
   borderCollapse: 'separate',
   borderSpacing: 'none',
@@ -737,7 +758,7 @@ const srOnly = css({srOnly: true});
 const sortButton = css({paddingInline: 'table.inline', gap: 'table.mark'});
 
 /** Room for an arrow and a rank, held when unsorted, so sorting never widens a column. */
-const sortMark = css({display: 'inline-block', minWidth: 'sortMark'});
+const sortMark = css({display: 'inline-flex', alignItems: 'center', minWidth: 'sortMark'});
 
 const footer = css({
   display: 'flex',
@@ -774,17 +795,6 @@ const filterLegend = css({fontSize: 'caption', color: 'text.muted'});
 /*
  * Helpers.
  */
-
-/** A sorted column's arrow, with its rank when several columns order the table. Empty when unsorted. */
-function describeSortMark(sorting: TableAsk['sorting'], column: string): string {
-  const rank = sorting.findIndex(sort => sort.column === column);
-  const order = sorting[rank];
-  if (order === undefined) {
-    return '';
-  }
-  const arrow = order.isDescending ? '↓' : '↑';
-  return sorting.length > 1 ? `${arrow}${rank + 1}` : arrow;
-}
 
 /** A table's columns and how it's picked from. A rerun that changes them shows a new table. */
 function computeShapeKey(table: TableDisplay): string {
@@ -898,7 +908,7 @@ function checkIsWaiting(ask: TableAsk, replied: Reply | undefined, answered: Sho
   return replied === undefined && answered?.ask !== ask;
 }
 
-/** A table a reader picks from asks for every kept row's identity, which the runtime leaves out past its cap. */
+/** A table a reader picks from asks for every kept row's identity, which the runtime omits past a cap. */
 function checkIsPastIdCap(table: TableDisplay, isOwnPage: boolean, answered: ShownPage | undefined): boolean {
   return (
     !isOwnPage &&

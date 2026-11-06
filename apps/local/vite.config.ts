@@ -35,6 +35,7 @@ export default defineConfig({
   optimizeDeps: {
     include: [
       '@typerionlabs/editor > @typerionlabs/compiler > acorn',
+      '@typerionlabs/editor > @typerionlabs/compiler > ky',
       '@typerionlabs/editor > @typerionlabs/format > es-module-lexer/js'
     ]
   },

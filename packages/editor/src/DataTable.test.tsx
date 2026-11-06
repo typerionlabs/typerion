@@ -349,9 +349,12 @@ test(
     await userEvent.keyboard('{Escape}');
 
     await waitForText(table, /mass ≥ 20/);
-    expect(runtime.queries.at(-1)?.filters).toEqual([
-      {column: 'mass', kind: 'range', min: 20, max: undefined}
-    ]);
+    // The marker shows as the ask changes, and the query goes out just after.
+    await vi.waitFor(() =>
+      expect(runtime.queries.at(-1)?.filters).toEqual([
+        {column: 'mass', kind: 'range', min: 20, max: undefined}
+      ])
+    );
   },
   TEST_TIMEOUT_MS
 );

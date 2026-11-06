@@ -1,8 +1,11 @@
 import '#/index.css';
+import type {ControlDescriptor} from '@typerionlabs/runtime';
 import {expect, test, vi} from 'vitest';
+import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
+import {CellControls} from '#/CellControls.tsx';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
 
 /*
@@ -29,6 +32,47 @@ export const picked = mode.get();
 export const seconds = Math.floor(clock.get());
 \`\`\`
 `;
+
+/** One of each control the design system's glyphs and date pickers draw. */
+const DRAWN_CONTROLS: readonly ControlDescriptor[] = [
+  {
+    kind: 'choice',
+    id: 0,
+    label: 'Transport',
+    options: [
+      {value: 'go', label: 'Go', icon: 'play'},
+      {value: 'stop', label: 'Stop', icon: undefined}
+    ],
+    value: 'go'
+  },
+  {kind: 'play', id: 1, label: 'Clock', isPlaying: false},
+  {
+    kind: 'date',
+    id: 2,
+    label: 'Day',
+    value: '2026-01-10',
+    defaultValue: '2026-01-10',
+    min: '2026-01-01',
+    max: '2026-03-31'
+  },
+  {
+    kind: 'dateRange',
+    id: 3,
+    label: 'Stay',
+    value: ['2026-01-10', '2026-01-12'],
+    defaultValue: ['2026-01-10', '2026-01-12'],
+    min: undefined,
+    max: undefined
+  },
+  {
+    kind: 'datetime',
+    id: 4,
+    label: 'Launch',
+    value: '2026-01-10T10:00',
+    defaultValue: '2026-01-10T10:00',
+    timeZone: 'UTC'
+  }
+];
 
 /** The first check loads the checker, and the first run the sandbox, which outlasts the default. */
 const LOAD_TIMEOUT_MS = 30_000;
@@ -112,6 +156,24 @@ test(
   },
   TEST_TIMEOUT_MS
 );
+
+test('dates draw as date pickers, a clock as its glyphs, and an option with the icon its author named', async () => {
+  const screen = await render(
+    <CellControls cellName="knobs" controls={DRAWN_CONTROLS} onChange={() => undefined} />
+  );
+
+  for (const name of ['Day', 'Stay', 'Launch']) {
+    await expect.element(screen.getByRole('group', {name, exact: true})).toBeVisible();
+  }
+  await expect.element(screen.getByText('Clock', {exact: true})).toBeVisible();
+  const play = screen.getByRole('button', {name: 'Play Clock'});
+  await expect.element(play).toBeVisible();
+  expect(play.element().textContent).toBe('');
+  expect(play.element().querySelector('svg')).not.toBeNull();
+  expect(screen.getByRole('button', {name: 'Restart Clock'}).element().querySelector('svg')).not.toBeNull();
+  const go = screen.getByRole('radio', {name: 'Go'}).element().closest('label');
+  expect(go?.querySelector('svg')).not.toBeNull();
+});
 
 /*
  * Helpers.

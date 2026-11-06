@@ -2,14 +2,21 @@ import type {ControlDescriptor, ControlValue} from '@typerionlabs/runtime';
 import {
   ChoicePills,
   ColorPicker,
+  DatePicker,
+  DateRangePicker,
   NativeButton,
+  NativeIconButton,
   NativeSelect,
   NumberField,
+  pauseGlyph,
+  playGlyph,
   RangeSlider,
+  restartGlyph,
   Slider,
   Switch,
   TextField
 } from '@typerionlabs/ui';
+import type {Glyph, PillOption} from '@typerionlabs/ui';
 import {useEffect, useRef, useState} from 'react';
 import type {ComponentType} from 'react';
 
@@ -57,7 +64,13 @@ const FALLBACK_NAMES: Readonly<Record<ControlDescriptor['kind'], string>> = {
   color: 'Color'
 };
 
-/** How each kind of control draws. A kind the design system has no primitive for says its value. */
+/** The glyph for each icon an author may name beside an option. */
+const OPTION_GLYPHS: Readonly<Record<NonNullable<KindOf<'choice'>['options'][number]['icon']>, Glyph>> = {
+  play: playGlyph,
+  pause: pauseGlyph,
+  restart: restartGlyph
+};
+
 const CONTROL_VIEWS: {
   readonly [Kind in ControlDescriptor['kind']]: ComponentType<ControlViewProps<KindOf<Kind>>>;
 } = {
@@ -70,9 +83,9 @@ const CONTROL_VIEWS: {
   play: PlayControl,
   slider: SliderControl,
   range: RangeControl,
-  date: UndrawnControl,
-  dateRange: UndrawnControl,
-  datetime: UndrawnControl,
+  date: DateControl,
+  dateRange: DateRangeControl,
+  datetime: DateTimeControl,
   color: ColorControl
 };
 
@@ -230,25 +243,30 @@ function MultiselectControl({control, name, onChange}: ControlViewProps<KindOf<'
 
 /**
  * A clock's play or pause, and a restart that goes back to the beginning and leaves the clock playing or
- * paused as it was, so a paused reader can look at the first frame before it moves.
+ * paused as it was, so a paused reader can look at the first frame before it moves. Play and pause are
+ * the glyphs every player shows, and their names say the clock's.
  */
 function PlayControl({control, name, onChange}: ControlViewProps<KindOf<'play'>>) {
+  const verb = control.isPlaying ? 'Pause' : 'Play';
   return (
-    <div className={transport} role="group" aria-label={name}>
-      <NativeButton
-        size="sm"
-        aria-label={`${control.isPlaying ? 'Pause' : 'Play'} ${name}`}
-        onPress={() => onChange({isPlaying: !control.isPlaying})}
-      >
-        {control.isPlaying ? 'Pause' : 'Play'}
-      </NativeButton>
-      <NativeButton
-        size="sm"
-        aria-label={`Restart ${name}`}
-        onPress={() => onChange({isPlaying: control.isPlaying, seconds: 0})}
-      >
-        Restart
-      </NativeButton>
+    <div className={controlStack}>
+      {control.label !== undefined && <span className={controlLabel}>{control.label}</span>}
+      <div className={transport} role="group" aria-label={name}>
+        <NativeIconButton
+          size="sm"
+          glyph={control.isPlaying ? pauseGlyph : playGlyph}
+          label={`${verb} ${name}`}
+          onPress={() => onChange({isPlaying: !control.isPlaying})}
+        />
+        <NativeButton
+          size="sm"
+          glyph={restartGlyph}
+          aria-label={`Restart ${name}`}
+          onPress={() => onChange({isPlaying: control.isPlaying, seconds: 0})}
+        >
+          Restart
+        </NativeButton>
+      </div>
     </div>
   );
 }
@@ -287,18 +305,49 @@ function RangeControl({control, name, onChange}: ControlViewProps<KindOf<'range'
   );
 }
 
-function ColorControl({control, name, onChange}: ControlViewProps<KindOf<'color'>>) {
+function DateControl({control, name, onChange}: ControlViewProps<KindOf<'date'>>) {
   return (
-    <ColorPicker label={name} value={control.value} defaultValue={control.defaultValue} onChange={onChange} />
+    <DatePicker
+      label={name}
+      value={control.value}
+      defaultValue={control.defaultValue}
+      min={control.min}
+      max={control.max}
+      onChange={onChange}
+    />
   );
 }
 
-/** A control the design system has no primitive for yet, which says its value rather than hiding it. */
-function UndrawnControl({control, name}: ControlViewProps<ControlDescriptor>) {
+function DateRangeControl({control, name, onChange}: ControlViewProps<KindOf<'dateRange'>>) {
   return (
-    <p className={undrawn}>
-      <span className={controlLegend}>{name}</span> <code>{computeValueText(control)}</code>
-    </p>
+    <DateRangePicker
+      label={name}
+      value={control.value}
+      defaultValue={control.defaultValue}
+      min={control.min}
+      max={control.max}
+      onChange={value => onChange([value[0], value[1]])}
+    />
+  );
+}
+
+/** A time as its zone's clock reads it. Without a zone, it's the reader's own. */
+function DateTimeControl({control, name, onChange}: ControlViewProps<KindOf<'datetime'>>) {
+  return (
+    <DatePicker
+      label={name}
+      granularity="minute"
+      timeZone={control.timeZone}
+      value={control.value}
+      defaultValue={control.defaultValue}
+      onChange={onChange}
+    />
+  );
+}
+
+function ColorControl({control, name, onChange}: ControlViewProps<KindOf<'color'>>) {
+  return (
+    <ColorPicker label={name} value={control.value} defaultValue={control.defaultValue} onChange={onChange} />
   );
 }
 
@@ -308,32 +357,22 @@ function UndrawnControl({control, name}: ControlViewProps<ControlDescriptor>) {
 
 const controlList = css({display: 'flex', flexDirection: 'column', gap: 'output.gap'});
 
-const controlLegend = css({fontSize: 'caption', color: 'text.muted'});
-
 const transport = css({display: 'flex', gap: 'control.gap'});
 
-const undrawn = css({fontSize: 'note'});
+/** A clock's name above its transport, as every author control's name sits above it. */
+const controlStack = css({display: 'grid', justifyItems: 'start', rowGap: 'field.gap'});
+
+const controlLabel = css({fontFamily: 'code', fontSize: 'authorControl', color: 'text'});
 
 /*
  * Helpers.
  */
 
-function computeValueText(control: ControlDescriptor): string {
-  if (control.kind === 'play') {
-    return control.isPlaying ? 'playing' : 'paused';
-  }
-  const unit = 'unit' in control && control.unit !== undefined ? ` ${control.unit}` : '';
-  return Array.isArray(control.value)
-    ? `${control.value.join(' to ')}${unit}`
-    : `${String(control.value)}${unit}`;
-}
-
-/**
- * The options as the design system draws them. An option's icon is left out, since `ui` has no play,
- * pause or restart glyph to draw it with yet, and its label says the same.
- */
-function readOptions(
-  options: KindOf<'choice'>['options']
-): readonly {readonly value: string; readonly label: string}[] {
-  return options.map(option => ({value: option.value, label: option.label}));
+/** The options as the design system draws them, each icon an author names as its glyph. */
+function readOptions(options: KindOf<'choice'>['options']): readonly PillOption[] {
+  return options.map(option => ({
+    value: option.value,
+    label: option.label,
+    icon: option.icon === undefined ? undefined : OPTION_GLYPHS[option.icon]
+  }));
 }

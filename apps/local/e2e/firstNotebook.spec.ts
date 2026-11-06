@@ -65,6 +65,24 @@ test('a draft address opens its editor, and an unknown one offers a way home', a
   await expect(page.getByRole('heading', {name: 'Typerion'})).toBeVisible();
 });
 
+test.describe('in a browser set to German', () => {
+  test.use({locale: 'de-DE'});
+
+  test('the page hydrates without a mismatch, though the locale mark lands on it first', async ({page}) => {
+    const mismatches: string[] = [];
+    page.on('console', message => {
+      if (message.type() === 'error' && /hydrat|didn’t match|didn't match/i.test(message.text())) {
+        mismatches.push(message.text());
+      }
+    });
+
+    await gotoHydrated(page, '/');
+
+    await expect(page.locator('html')).toHaveAttribute('data-locale-pending', '');
+    expect(mismatches).toEqual([]);
+  });
+});
+
 /*
  * Helpers.
  */

@@ -13,8 +13,9 @@ export default defineConfig({
   theme: {
     extend: {
       // The editor's roles, each named for what it styles and drawn from the design system's scale.
-      // `none`, `codeSelection`, `cardBody` and the `article` container name restate ui's tokens under a
-      // reference, since the Panda lint takes a token valued `0`, a mix or a `calc` as primitive.
+      // `none`, `fill`, `codeSelection`, `cardBody` and the `article` container name restate ui's tokens
+      // under a reference, since the Panda lint takes a token valued `0`, `100%`, a mix or a `calc` as
+      // primitive.
       tokens: {
         containerNames: {article: {value: 'article'}}
       },
@@ -67,6 +68,7 @@ export default defineConfig({
         },
         sizes: {
           none: {value: '{sizes.0}'},
+          fill: {value: '{sizes.pct100}'},
           // A legend's swatch is a short thick stroke, the shape a drawn line has in the picture.
           legendSwatch: {value: '{sizes.4.5}'},
           // A sort's arrow and its rank among several columns.

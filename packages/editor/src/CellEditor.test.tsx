@@ -3,6 +3,7 @@ import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {CellEditor} from '#/CellEditor.tsx';
+import type {CellEditorLanguage} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 
 /*
@@ -65,6 +66,21 @@ test('a long line typed on a phone shows its start again once the author moves o
   expect(scroller.scrollLeft).toBe(0);
 });
 
+test("a Python cell's source is colored as Python, and a block's next line indents four spaces", async () => {
+  const {content, sources} = await pressEnterAtEnd('py', 'def f():');
+
+  const keyword = [...content.querySelectorAll('span')].find(span => span.textContent === 'def');
+  // Highlighting wraps each token in a span of its style's class. Plain text has none.
+  expect(keyword?.className).toMatch(/\S/);
+  expect(sources.at(-1)).toBe('def f():\n    ');
+});
+
+test("a TypeScript block's next line indents two spaces", async () => {
+  const {sources} = await pressEnterAtEnd('ts', 'function f() {');
+
+  expect(sources.at(-1)).toBe('function f() {\n  ');
+});
+
 /*
  * Components.
  */
@@ -82,4 +98,41 @@ function Editor({checkedSource}: {checkedSource: string}) {
       onRun={() => undefined}
     />
   );
+}
+
+/*
+ * Helpers.
+ */
+
+/**
+ * An editor of `language` on `source`, with Enter pressed at its end, and every source it reported.
+ * @sideEffect Renders the editor and types in it.
+ */
+async function pressEnterAtEnd(
+  language: CellEditorLanguage,
+  source: string
+): Promise<{readonly content: HTMLElement; readonly sources: readonly string[]}> {
+  const sources: string[] = [];
+  const screen = await render(
+    <CellEditor
+      cellName="a"
+      language={language}
+      initialSource={source}
+      readSource={() => source}
+      problems={[]}
+      checkedSource={undefined}
+      onSourceChange={next => sources.push(next)}
+      onRun={() => undefined}
+    />
+  );
+  const content = await vi.waitFor(() => {
+    const found = screen.container.querySelector<HTMLElement>('.cm-content');
+    if (found === null) {
+      throw new Error('CodeMirror hasn’t replaced its stand-in yet.');
+    }
+    return found;
+  });
+  await userEvent.click(content);
+  await userEvent.keyboard('{End}{Enter}');
+  return {content, sources};
 }

@@ -2,8 +2,9 @@ import type {QueryClient} from '@tanstack/react-query';
 import {createRootRouteWithContext, HeadContent, Outlet, Scripts, useRouter} from '@tanstack/react-router';
 import {AppShell, EditorProvider} from '@typerionlabs/editor';
 import type {EditorHost} from '@typerionlabs/editor';
-import {FONT_PRELOADS, Link, LinkProvider} from '@typerionlabs/ui';
+import {EARLY_INPUT_SCRIPT, FONT_PRELOADS, Link, LinkProvider, LOCALE_PENDING_SCRIPT} from '@typerionlabs/ui';
 
+import {PageError} from '#/PageError.tsx';
 import {css} from '#styled-system/css/index.js';
 
 import stylesheet from '#/index.css?url';
@@ -31,17 +32,22 @@ export const Route = createRootRouteWithContext<{queryClient: QueryClient; host:
         crossOrigin: 'anonymous' as const
       })),
       {rel: 'stylesheet', href: stylesheet}
-    ]
+    ],
+    // Inline in the head, so they run before the first paint: one keeps a press or pick made before the
+    // page's code loads, and one hides the server's dates and numbers while the reader's locale differs.
+    scripts: [{children: EARLY_INPUT_SCRIPT}, {children: LOCALE_PENDING_SCRIPT}]
   }),
   component: RootDocument,
-  notFoundComponent: PageNotFound
+  notFoundComponent: PageNotFound,
+  errorComponent: PageError
 });
 
 function RootDocument() {
   const router = useRouter();
   const {queryClient, host} = Route.useRouteContext();
   return (
-    <html lang="en">
+    // The locale script marks the page before it hydrates, which React would otherwise warn of.
+    <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>

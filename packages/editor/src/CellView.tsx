@@ -9,6 +9,7 @@ import type {CellEditorLanguage} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
+import {OutputBoundary} from '#/OutputBoundary.tsx';
 import type {CellRun} from '#/runStates.ts';
 import {createStatusSettler} from '#/statusSettler.ts';
 import type {StatusPhase} from '#/statusSettler.ts';
@@ -117,10 +118,12 @@ export function CellView({
               {runBlock}
             </p>
           )}
-          {view === undefined && controls}
-          {view}
-          {view !== undefined && controls}
-          <CellOutput run={run} figure={figure} />
+          <OutputBoundary cellName={cellName} drawnFrom={[run.controls, run.display, run.error]}>
+            {view === undefined && controls}
+            {view}
+            {view !== undefined && controls}
+            <CellOutput run={run} figure={figure} />
+          </OutputBoundary>
         </section>
       </div>
     </article>
