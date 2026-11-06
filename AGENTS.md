@@ -1,0 +1,235 @@
+# Agent notes
+
+Living conventions for this repo. Keep each rule short, and ask whether a new habit belongs here or in
+`README.md`. `CONTEXT.md` is the glossary: use its terms in code, comments and commits.
+
+## Purpose
+
+This is Typerion's open core: the notebook format, its checkers, the runtime, the design system, the
+editor, and a local app that creates, saves and runs notebooks in the browser. It also publishes
+`@typerionlabs/check` and `@typerionlabs/typerion`.
+
+The hosted service lives in a separate private repo, saturn, which includes this repo as a git
+submodule and extends it. saturn adds infra rules of its own; every rule here applies there too.
+
+- **Core never knows about saturn.** No cloud imports, no `isHosted` checks. saturn plugs in through
+  the extension points core defines: the store interface, the route, panel and menu slots, and the
+  MCP tool list.
+- **Nothing operational enters core:** moderation rules, providers, internal hosts, costs or abuse
+  handling.
+- **Plans and decisions live in Notion,** not in this repo. Code and its comments carry their own why.
+- **Typerion looks, feels and behaves as it does today.** This repo is a clean rebuild of a working product, not a new app: keep its design, interactions, shortcuts and hard-won fixes, and improve the architecture underneath.
+
+## Product principles
+
+- **No leaky abstractions.** Authors write plain code in their language and never handle Typerion's
+  machinery. When an author would have to do the right thing by hand, Typerion owns it in a shared
+  layer.
+- **Simple and unsurprising.** An API reads the way an author would guess it, its defaults are the
+  common case, and it behaves the same in TypeScript, Python and R.
+- **One look, feel and tone.** Anything new matches what exists: tokens, focus, spacing, light and
+  dark, and short plain copy.
+- **Accessible and touch-first by default,** never an option.
+- **A clear error over a silent no-op.** An option that can't work says so and names what would.
+- **Performance is a feature.** Pages load fast and still, with no layout shift, and stay on par with today's Lighthouse scores. Run heavy measurements once things are steady, not after every change.
+- **Prefer the non-regrettable step.** Choose what can be undone or extended, and say which choices
+  can't be.
+
+## Toolchain
+
+- **Vite+ (`vp`)** for checks, tests and builds; **Bun** for installs and scripts (`bun install`,
+  `bun run …`). Prefer the Bun or `vp` equivalent of any `npm`/`npx` command in upstream docs.
+- **Latest stable versions** of every tool and library, React Compiler included.
+- **Validation loop**, after every meaningful chunk of work, not only before a commit. Shortest first;
+  stop at the first failure:
+  1. `vp check`: format, lint, typecheck.
+  2. `bun run comment-fmt:check`.
+  3. `vp run -r test`.
+  4. `bun run fallow:audit`, with zero findings.
+- **Before every commit,** run `/review-changes`: it culls low-value tests, curates comments, then
+  reviews correctness, tests, security and conventions.
+
+## Fallow
+
+We run fallow strictly. A finding means reduce: delete dead code, merge the duplicate, simplify the
+function. Never suppress to make it pass.
+
+- Exceptions live only in `.fallowrc.jsonc`, each with its reason as a config comment. Never an inline
+  `fallow-ignore` in source.
+- No baselines. Lean hard toward resolving a finding. Add an exception only when it truly makes sense, with its reason, and mention it in the report.
+
+## TypeScript
+
+- `type` over `interface`.
+- `undefined` over `null`. Use `??` only to default `null`/`undefined`, and `||` only for booleans.
+  Treating `''` or `0` as absent belongs in a named helper.
+- Export only what another file imports. Module-private by default.
+- `readonly T[]` for data passed through or read.
+- Optional props (`prop?:`) where callers often omit the key; required `T | undefined` for internal
+  call sites.
+- No bare boolean parameters. Name the variants with a string-literal union.
+- Shared types used in many places live in a workspace's `src/types/` modules, grouped by domain. No
+  god files, and no one-type-per-file sprawl either.
+
+## Imports and boundaries
+
+- **`#/*` → `./src/*`** inside a workspace, with the `.ts`/`.tsx` suffix. No relative paths between
+  `src/` files.
+- `import type` for type-only imports.
+- **Across workspaces, import only what a package's `exports` lists.** No deep imports.
+- **Dependencies flow one way:** `format` underlies everything; `compiler` and `runtime` build on it;
+  `editor` builds on those and `ui`; the apps build on `editor`. Lint enforces these rules.
+- **A package exists only with two or more consumers, or a deploy boundary.** Otherwise it's a folder.
+
+## File layout
+
+Use 3-line section blocks, sentence case with a period:
+
+```
+/*
+ * Section name.
+ */
+```
+
+Order, omitting unused sections and never adding empty ones:
+
+1. **Types.**, **Constants.**, **Schemas.**, **Inferred types.**
+2. The entry: **Components.**, **Styles.**, **Recipes.**, **Config.**, **Script.**, or the exported
+   factory or function.
+3. **Helpers.**: exported helpers first, then private ones, always last.
+
+A lean single-export file needs no sections. Leave a blank line before and after each block.
+
+- **Tests:** one colocated `{module}.test.ts` per module, with sections Types., Constants., Tests.,
+  Helpers.
+- **Test support** shared across suites is `{name}.fixture.ts`, colocated with its domain.
+
+## Comments
+
+- **Why, not what.** Drop a comment that restates the code.
+- **A comment carries its own why,** never a pointer to `AGENTS.md` or a Notion page.
+- **State intent positively,** and layer once: put the shared why on the constant or type, not on
+  every caller.
+- **Describe a thing by what it is,** never by what uses it today.
+- **JSDoc** on exports and non-trivial helpers when the contract isn't obvious. One crisp line is often
+  enough. No JSDoc on module-private types.
+- **`@sideEffect`** flags every non-pure function in a short clause ("Writes D1.", "Mutates `cell`.").
+  Pure functions get none.
+- Backtick identifiers in comments. Short sentences; avoid semicolons and em dashes.
+- `comment-fmt` enforces the formatting.
+
+## Naming
+
+- Booleans and predicates read as questions: `isOpen`, `hasError`, `canPublish`, `checkInside()`.
+  `compute…` for calculated values.
+- Name a thing for what it is, not where it lives.
+- Context-readable locals: `cellId`, not `id` or `x`, outside tiny scopes.
+- A `.tsx` whose entry is a component is PascalCase, named for that component. Framework-named files
+  (routes) are exempt.
+- Module-scope functions are `function` declarations. Arrows live inside closures.
+- No `forEach`: use `for…of` or array helpers. Always brace blocks. No nested ternaries.
+
+## Design system and styling
+
+We use **Panda CSS v2** exactly as its docs recommend. When a choice isn't covered here, follow
+Panda's docs; don't invent a pattern.
+
+- **Tokens:** a palette under `theme.tokens`, plus role-named semantic tokens with a value for every
+  mode (`_dark`, `_osDark`, `_highContrast`, `_moreContrast`). Whole alternative palettes use `themes`
+  and `defineThemeContract`. A new raw value is a design-system change and goes in the tokens.
+- **`ui` is the design system.** Its components use config recipes and slot recipes. Apps consume it
+  through `designSystem`, built with `panda lib`; never hand-add a preset, `importMap` or
+  `buildinfo`.
+- **Static extraction:** no dynamic values in `css()`. A runtime value goes through a CSS variable set
+  with `style`.
+- **React Aria states:** our `_hover` and `_focus` conditions match `data-hovered` and `data-focused`,
+  so touch devices never get sticky hover.
+- **`styled-system` is generated** per package and gitignored. `ui` builds first.
+- **Lint:** `@pandacss/eslint-plugin` runs through Oxlint `jsPlugins`, with each rule listed:
+  `no-dynamic-styling`, `no-invalid-token-paths`, `file-not-included`, `no-invalid-nesting`,
+  `extraction-diagnostics`, `prefer-token`, `no-primitive-token`.
+- Panda v2 is pinned. Read the changelog before every upgrade.
+
+## Components and reuse
+
+- **Build it once.** Before adding a component, search `ui` and the editor. Extend the shared layer
+  rather than forking it.
+- **`ui` owns every primitive.** Each wraps React Aria, even when the wrapper is thin, and fixes our
+  defaults once: touch targets, focus rings, the tooltip on an icon-only control. Callers pass only
+  what varies.
+- **One icon component:** `<Icon glyph={…} label="…" />`. Pass the glyph itself, so only used icons
+  ship.
+- **Lint bans,** outside `ui`: importing `react-aria-components`, raw SVG icons, and raw colors.
+- **Buttons:** one family. Icon-only only for a universal glyph (×, ⋯, ▶, a gear) or a control
+  repeated on every item of a list; never for a mode, a primary or destructive action, or anything met
+  for the first time. The one exception is the editor's Edit and Preview: a pencil and an eye, each
+  named and with its tooltip. Sentence case everywhere.
+- **Shortcuts:** the same few, lasting shortcuts as today, through TanStack Hotkeys. Add one only
+  when it earns a permanent place.
+- **Copy:** one short, intent-level sentence. Check it at desktop and phone widths.
+
+## State
+
+- **Client state: Redux Toolkit,** following the official Redux Style Guide. Slices,
+  `createEntityAdapter` for collections, memoized selectors, one store per request on the server.
+  No RTK Query.
+- **The runtime is its own engine.** Cell values, signals and re-runs never enter Redux. Redux holds
+  the app and editor state around them.
+- A browser API (`matchMedia`, online status) is read through one shared helper, never a fresh
+  `useSyncExternalStore`.
+
+## Data and validation
+
+- **Server state: TanStack Query.** It is the only place that retries.
+- **HTTP: ky,** with `retry: 0`. Keep its timeout and `HTTPError`.
+- **valibot** is the only schema library. Parse untrusted data once, at the trust boundary, with
+  `v.safeParse`, then pass typed data inward. ky's `.json()` is never trusted as is.
+  - A schema with one consumer lives in that module's **Schemas.** section, with its inferred type
+    under **Inferred types.** directly below.
+  - Schemas shared within a workspace live in its `src/schemas/`.
+  - A schema shared across workspaces lives in the package that owns the data it describes, exported through that package's `./schemas` subpath: notebook-shaped data in `format`, runtime messages in `runtime`, tool inputs in `agent`. No grab-bag schemas package.
+  - Schemas are strict: `v.optional` only where the data really omits the field.
+
+## Testing
+
+- **Test each behavior at the lowest layer that can catch its failure:**
+  - Vitest for logic.
+  - Vitest browser mode for `ui` components, so React Aria's focus and keyboard are real.
+  - Playwright only for flows that need the whole app.
+- **A test earns its place.** It fails without its change, and covers a failure we could actually
+  ship. No tests for cases that can't happen.
+- **axe** runs on every `ui` component and every Storybook story from the start.
+- **Storybook** per workspace (`ui`, `editor`), composed into one root. A story shows only controls
+  that change it: omit Storybook's inferred no-op controls on purpose.
+
+## Accessibility and touch
+
+- Keyboard, screen readers, high contrast and reduced motion work everywhere.
+- Touch targets are at least 44 px on coarse pointers. Hover styling is gated to devices that hover.
+- A disabled state must read as unavailable on touch, not just on hover.
+- No per-browser layout hacks. Fix the shared layer.
+
+## Scripts
+
+- **Add a script only when something needs it.** No script survives because it once proved something.
+- `package.json` keys are sorted.
+- **`README.md` lists every script and what it does.** Change it in the same commit as the script. A
+  test fails when the table and `package.json` disagree.
+
+## Commits
+
+- One gitmoji commit per coherent change, with a sentence-case subject that says why.
+- No trailers. Never add `Co-Authored-By`, `Assisted-by`, session links, or any other mark of the tool
+  that wrote the change.
+
+## Fail fast and anti-bloat
+
+- **Fail loudly and early.** Throw with a clear message when required config, data or DOM is missing.
+  No plausible-looking placeholders.
+- **Every file, dependency, script, test and doc earns its place.** When in doubt, leave it out.
+- **Dependencies are ones we vouch for.** Few, pinned, and no GPL code bundled.
+
+## Keeping this file useful
+
+When we lock in a new convention, ask whether it belongs here. Keep each rule short; this file is read
+by every agent on every task.
