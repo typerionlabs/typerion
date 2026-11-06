@@ -24,5 +24,12 @@
     "unused-dev-dependencies": "error",
     "unused-namespace-members": "error",
     "unused-optional-dependencies": "error"
-  }
+  },
+  "overrides": [
+    {
+      // TanStack Router writes the route tree, with its own lint and type-check suppressions.
+      "files": ["apps/*/src/routeTree.gen.ts"],
+      "rules": {"added-suppression": "off"}
+    }
+  ]
 }

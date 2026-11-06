@@ -10,8 +10,9 @@
   "scripts": {
     "check": "vp check",
     "comment-fmt:check": "comment-fmt --check",
+    "dev": "vp run --filter @typerionlabs/ui prepare && vp run -r --parallel dev",
     "fallow:audit": "fallow audit",
-    "prepare": "vp config",
+    "prepare": "vp config && vp run -r prepare",
     "test": "vp run -r test",
     "typecheck": "vp run -r typecheck"
   },

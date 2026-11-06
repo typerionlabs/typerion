@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    // Panda reads these paths to match imports of its generated `styled-system`.
+    "paths": {"#styled-system/*": ["./styled-system/*"]},
+    "types": ["node", "vite/client"],
+    // TanStack Start warns that this setting can leak server code into the client bundle.
+    "verbatimModuleSyntax": false
+  },
+  "include": ["src", "styled-system", "*.ts"]
+}

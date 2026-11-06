@@ -14,11 +14,12 @@ bun run test
 
 ## Scripts
 
-| Script              | What it does                                                 |
-| ------------------- | ------------------------------------------------------------ |
-| `check`             | Formats, lints and type-checks the repo with Vite+.          |
-| `comment-fmt:check` | Checks that comments are wrapped and formatted.              |
-| `fallow:audit`      | Finds dead code, unused exports and dependencies, and dupes. |
-| `prepare`           | Installs the Git hooks in `.vite-hooks` after `bun install`. |
-| `test`              | Runs every workspace's `test` script.                        |
-| `typecheck`         | Runs every workspace's `typecheck` script.                   |
+| Script              | What it does                                                                            |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| `check`             | Formats, lints and type-checks the repo with Vite+.                                     |
+| `comment-fmt:check` | Checks that comments are wrapped and formatted.                                         |
+| `dev`               | Builds `ui`'s styles, then runs the local app and rebuilds them as they change.         |
+| `fallow:audit`      | Finds dead code, unused exports and dependencies, and dupes.                            |
+| `prepare`           | Installs the Git hooks and generates each workspace's Panda styles after `bun install`. |
+| `test`              | Runs every workspace's `test` script.                                                   |
+| `typecheck`         | Runs every workspace's `typecheck` script.                                              |
