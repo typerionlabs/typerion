@@ -8,6 +8,9 @@ import {playwright} from 'vite-plus/test/browser-playwright';
 export default defineConfig({
   test: {
     include: ['src/**/*.test.{ts,tsx}'],
+    // One file at a time: files share the browser's one pointer and keyboard, so a hover or drag in
+    // one file lands in another's page when they run together, as a first run's order lets them.
+    fileParallelism: false,
     browser: {
       enabled: true,
       provider: playwright(),

@@ -11,8 +11,9 @@ export const switchControlRecipe = defineSlotRecipe({
       justifyContent: 'space-between',
       gap: 'switch.gap',
       minWidth: '0',
-      fontFamily: 'body',
-      fontSize: 'choice',
+      // An author control's name, in the code face, as every author control's is.
+      fontFamily: 'code',
+      fontSize: 'authorControl',
       color: 'text',
       cursor: 'default',
       _disabled: {color: 'text.muted', _highContrast: {color: 'text.disabled'}},
