@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "title": "Views",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "spiral",
+      "language": "ts",
+      "source": "export const spiral = 1;",
+      "read": null,
+      "attributes": [],
+      "shell": {
+        "html": "<canvas></canvas>",
+        "css": "canvas {\n  inline-size: 100%;\n}"
+      }
+    },
+    {
+      "name": "arms",
+      "language": "ts",
+      "source": "export const arms = 2;",
+      "read": null,
+      "attributes": [],
+      "shell": {
+        "html": "<canvas></canvas>",
+        "css": ""
+      }
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}

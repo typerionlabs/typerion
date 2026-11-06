@@ -1,0 +1,5 @@
+{
+  "code": "csv-unclosed-quote",
+  "line": 10,
+  "message": "A quoted value has no closing quote."
+}

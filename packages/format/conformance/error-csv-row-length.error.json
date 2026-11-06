@@ -1,0 +1,5 @@
+{
+  "code": "csv-row-length",
+  "line": 10,
+  "message": "This row has 1 value, and the header has 2."
+}

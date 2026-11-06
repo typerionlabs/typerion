@@ -1,0 +1,5 @@
+{
+  "code": "unclosed-fence",
+  "line": 10,
+  "message": "This block is never closed: it needs a line of backticks at its end."
+}

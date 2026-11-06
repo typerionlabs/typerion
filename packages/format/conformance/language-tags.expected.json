@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "title": "Every cell language",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "short-ts",
+      "language": "ts",
+      "source": "export const a = 1;",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "long-ts",
+      "language": "ts",
+      "source": "export const b = 2;",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "long-py",
+      "language": "py",
+      "source": "c = 3",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "short-py",
+      "language": "py",
+      "source": "d = 4",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "in-r",
+      "language": "r",
+      "source": "e <- 5",
+      "read": null,
+      "attributes": [],
+      "shell": null,
+      "shares": null
+    },
+    {
+      "name": "in-sql",
+      "language": "sql",
+      "source": "select 6 as f",
+      "read": null,
+      "attributes": [],
+      "shell": null,
+      "columns": null
+    },
+    {
+      "name": "in-csv",
+      "language": "data",
+      "source": "g\n7",
+      "read": null,
+      "attributes": [],
+      "shell": null,
+      "key": null,
+      "set": [],
+      "types": []
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}

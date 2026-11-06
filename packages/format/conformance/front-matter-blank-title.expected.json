@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "title": "",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "intro",
+      "language": "md",
+      "source": "The title holds only zero-width spaces and a direction mark, so it reads as no title.",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}

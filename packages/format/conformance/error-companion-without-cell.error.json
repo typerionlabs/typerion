@@ -1,0 +1,5 @@
+{
+  "code": "companion-without-cell",
+  "line": 7,
+  "message": "This block is for \"spiral\", but no cell above has that name."
+}

@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "title": "Forgot a name",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "intro",
+      "language": "md",
+      "source": "The block below is in a cell language but has no name.\n\n```python\nimport torch\n```",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "named",
+      "language": "ts",
+      "source": "export const named = 1;",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "text",
+      "language": "md",
+      "source": "```r\nx <- 1\n```",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": [
+    {
+      "code": "unnamed-cell-fence",
+      "line": 10,
+      "message": "This python block has no name, so it reads as text and nothing checks or runs it. Name it to make it a cell, as in ```python {#name}."
+    },
+    {
+      "code": "unnamed-cell-fence",
+      "line": 18,
+      "message": "This r block has no name, so it reads as text and nothing checks or runs it. Name it to make it a cell, as in ```r {#name}."
+    }
+  ]
+}

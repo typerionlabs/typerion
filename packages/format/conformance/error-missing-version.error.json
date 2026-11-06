@@ -1,0 +1,5 @@
+{
+  "code": "missing-version",
+  "line": 2,
+  "message": "The front matter needs `typerion: 1`, the version of the format."
+}

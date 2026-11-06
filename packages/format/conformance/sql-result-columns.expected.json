@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "title": "SQL",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "missions",
+      "language": "data",
+      "source": "mission,target,launched\nJuno,Jupiter,2011-08-05",
+      "read": null,
+      "attributes": [],
+      "shell": null,
+      "key": null,
+      "set": [],
+      "types": []
+    },
+    {
+      "name": "by-target",
+      "language": "sql",
+      "source": "select target, count(*) as missions, min(launched) as first\nfrom cell.missions\ngroup by target",
+      "read": ["code", "output"],
+      "attributes": [],
+      "shell": null,
+      "columns": [
+        {
+          "name": "target",
+          "type": "text",
+          "hasBlank": false
+        },
+        {
+          "name": "missions",
+          "type": "number",
+          "hasBlank": false
+        },
+        {
+          "name": "first",
+          "type": "date",
+          "hasBlank": false
+        }
+      ]
+    },
+    {
+      "name": "odd-names",
+      "language": "sql",
+      "source": "select min(launched) as \"first launch\", null as note, true as ok\nfrom cell.missions",
+      "read": null,
+      "attributes": [],
+      "shell": null,
+      "columns": [
+        {
+          "name": "first launch",
+          "type": "date",
+          "hasBlank": false
+        },
+        {
+          "name": "note",
+          "type": "other",
+          "hasBlank": true
+        },
+        {
+          "name": "ok",
+          "type": "boolean",
+          "hasBlank": true
+        }
+      ]
+    },
+    {
+      "name": "nothing",
+      "language": "sql",
+      "source": "select 1 where false",
+      "read": null,
+      "attributes": [],
+      "shell": null,
+      "columns": []
+    },
+    {
+      "name": "not-run-yet",
+      "language": "sql",
+      "source": "select 1 as one",
+      "read": null,
+      "attributes": [],
+      "shell": null,
+      "columns": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}

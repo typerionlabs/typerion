@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "title": "Text cells",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "intro",
+      "language": "md",
+      "source": "# Hello\n\nA text cell runs from its marker to the next cell.",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "shown",
+      "language": "md",
+      "source": "This one shows its Markdown source as well as its rendering.",
+      "read": ["code", "output"],
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "spaced",
+      "language": "md",
+      "source": "\nThe blank line after this marker belongs to the cell.",
+      "read": ["output"],
+      "attributes": [["collapsed", "true"]],
+      "shell": null
+    },
+    {
+      "name": "after",
+      "language": "ts",
+      "source": "export const after = 1;",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "empty",
+      "language": "md",
+      "source": "",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "last",
+      "language": "ts",
+      "source": "export const last = 2;",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}

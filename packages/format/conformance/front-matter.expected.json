@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "title": "Stars by colour",
+  "summary": "How hot a star is, from its colour: a short tour.",
+  "preview": "hottest",
+  "frontMatter": {
+    "theme": "midnight",
+    "tags": ["astronomy", "colour"]
+  },
+  "cells": [
+    {
+      "name": "hottest",
+      "language": "ts",
+      "source": "export const hottest = 'Rigel';",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}

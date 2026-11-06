@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "title": "Fences",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "holds-fence",
+      "language": "ts",
+      "source": "const md = `\n```ts\nx\n```\n`;",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "tilde",
+      "language": "py",
+      "source": "tilde = True",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "trailing-newline",
+      "language": "ts",
+      "source": "export const a = 1;\n",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "empty",
+      "language": "ts",
+      "source": "",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "blank-around",
+      "language": "ts",
+      "source": "\n\nexport const b = 2;\n\n",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}

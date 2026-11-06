@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "title": "Hand-written",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "text",
+      "language": "md",
+      "source": "# A notebook written by hand\n\nProse with no marker is a text cell of its own.",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "a",
+      "language": "ts",
+      "source": "export const a = 1;",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "text-2",
+      "language": "md",
+      "source": "More prose after a cell starts another one.",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "named",
+      "language": "md",
+      "source": "A marked cell.",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}

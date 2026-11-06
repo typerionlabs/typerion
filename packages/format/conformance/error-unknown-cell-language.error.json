@@ -1,0 +1,5 @@
+{
+  "code": "unknown-cell-language",
+  "line": 7,
+  "message": "\"ruby\" is not a cell language: use ts, python, r, csv or sql."
+}

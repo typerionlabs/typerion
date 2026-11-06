@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "title": "Windows",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "intro",
+      "language": "md",
+      "source": "Written with CRLF line endings.",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "a",
+      "language": "ts",
+      "source": "export const a = 1;\n\nexport const b = 2;",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}

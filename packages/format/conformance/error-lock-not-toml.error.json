@@ -1,0 +1,5 @@
+{
+  "code": "lock-not-toml",
+  "line": 11,
+  "message": "The lock is not valid TOML: Error: Invalid TOML document: illegal character in key"
+}

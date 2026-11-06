@@ -1,0 +1,5 @@
+{
+  "code": "invalid-column-type",
+  "line": 7,
+  "message": "\"born:time\" is not a column's type: write the column, a colon, and number, text, boolean or date."
+}

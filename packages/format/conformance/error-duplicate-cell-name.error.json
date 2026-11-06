@@ -1,0 +1,5 @@
+{
+  "code": "duplicate-cell-name",
+  "line": 11,
+  "message": "Two cells are named \"a\"."
+}

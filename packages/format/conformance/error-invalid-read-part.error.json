@@ -1,0 +1,5 @@
+{
+  "code": "invalid-read-part",
+  "line": 7,
+  "message": "\"everything\" is not something a reader sees: use code or output."
+}

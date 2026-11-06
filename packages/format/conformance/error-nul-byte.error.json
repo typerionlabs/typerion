@@ -1,0 +1,5 @@
+{
+  "code": "nul-byte",
+  "line": 1,
+  "message": "The file holds a NUL byte, which no notebook does."
+}

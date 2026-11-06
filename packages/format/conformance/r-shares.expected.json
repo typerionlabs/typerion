@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "title": "R shares",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "fit",
+      "language": "r",
+      "source": "#' @export\ncount <- 3",
+      "read": ["code", "output"],
+      "attributes": [],
+      "shell": null,
+      "shares": [
+        {
+          "name": "count",
+          "type": "number"
+        },
+        {
+          "name": "sizes",
+          "type": "(\"small one\"|\"big\")[]"
+        },
+        {
+          "name": "model",
+          "type": "R"
+        },
+        {
+          "name": "my.data",
+          "type": "{name:string;mass:number|null}[]"
+        }
+      ]
+    },
+    {
+      "name": "quiet",
+      "language": "r",
+      "source": "x <- 1",
+      "read": null,
+      "attributes": [],
+      "shell": null,
+      "shares": []
+    },
+    {
+      "name": "not-run-yet",
+      "language": "r",
+      "source": "y <- 2",
+      "read": null,
+      "attributes": [],
+      "shell": null,
+      "shares": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}

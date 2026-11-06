@@ -1,0 +1,5 @@
+{
+  "code": "missing-front-matter",
+  "line": 1,
+  "message": "A notebook file starts with front matter: a line of three dashes, then `typerion: 1`."
+}

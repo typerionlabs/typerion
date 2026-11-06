@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "title": "Python packages",
+  "summary": "Four kinds of Python package a cell can import, from Pyodide's build, PyPI, or nowhere.",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "intro",
+      "language": "md",
+      "source": "A Python cell imports a package by name, and the host finds it the first time the cell runs. Each\ncell below is one kind of package: one from Pyodide's own build, one pure-Python wheel from PyPI, one\nimported by a name its project doesn't share, and one that can't run in a browser. Each reads the same\ntwo weeks of Seattle's days.",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "days",
+      "language": "data",
+      "source": "day,high,rain,kind\n2025-01-01,7.2,1.4,wet\n2025-01-02,7.1,2.4,wet\n2025-01-03,7.5,12.1,wet\n2025-01-04,8.2,7.9,wet\n2025-01-05,9.8,1.4,wet\n2025-01-06,8.5,0.0,cloudy\n2025-01-07,6.4,0.1,wet\n2025-01-08,9.5,2.1,wet\n2025-01-09,8.6,0.0,cloudy\n2025-01-10,10.0,7.2,wet\n2025-01-11,7.9,0.0,cloudy\n2025-01-12,7.2,0.3,wet\n2025-01-13,4.8,0.0,cloudy\n2025-01-14,6.4,0.0,cloudy",
+      "read": [],
+      "attributes": [],
+      "shell": null,
+      "key": "day",
+      "set": ["kind"],
+      "types": []
+    },
+    {
+      "name": "months",
+      "language": "py",
+      "source": "import pandas as pd\nfrom cell.days import rows\n\n# pandas comes from Pyodide's own build, compiled for the browser, with numpy under it.\ndays = pd.DataFrame(rows)\ndays['month'] = pd.to_datetime(days['day']).dt.month_name()\ntotals = days.groupby('month', sort=False)['rain'].sum().nlargest(3).round(1)\nwettest = {month: float(rain) for month, rain in totals.items()}\n\n__all__ = ['wettest']",
+      "read": ["code", "output"],
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "spell",
+      "language": "py",
+      "source": "from datetime import timedelta\n\nimport humanize\nfrom cell.days import rows\n\n# Pyodide has no humanize, so it installs from PyPI, as any package with a pure-Python wheel does.\nstreak = longest = 0\nfor row in rows:\n    streak = streak + 1 if row['rain'] == 0 else 0\n    longest = max(longest, streak)\ndry_spell = humanize.naturaldelta(timedelta(days=longest))\n\n__all__ = ['dry_spell']",
+      "read": ["code", "output"],
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "summary",
+      "language": "py",
+      "source": "import yaml\nfrom cell.months import wettest\nfrom cell.spell import dry_spell\n\n# PyYAML's module is yaml. Pyodide's build knows which project holds each module it has.\nprint(yaml.safe_dump({'wettest months': wettest, 'longest dry spell': dry_spell}, sort_keys=False))",
+      "read": ["code", "output"],
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "torch",
+      "language": "md",
+      "source": "## A package that can't load\n\nPyTorch is compiled code, and neither Pyodide's build nor PyPI has a pure-Python wheel of it, so it\ncan't run in a browser. The editor marks the import while you type, before anything runs:\n\n```python\nimport torch\n```\n\n> `torch` 2.15.0 has no pure-Python wheel on PyPI, so it cannot run in the browser.",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "rules",
+      "language": "md",
+      "source": "## What the host does for every package\n\nIt looks for a package in Pyodide's build first, then for a pure-Python wheel on PyPI. A package from\nPyodide's build comes at the version Typerion's Python ships with. A package from PyPI is pinned in the\nnotebook's lock on its first import, so the notebook runs the same code tomorrow, and its types come\nfrom the wheel's own sources. An import that can't run says why at the import line.\n\nNot yet: a PyPI package imported by a name its project doesn't share, as only Pyodide's build maps\nthose, and pins for a wheel's own dependencies, which install at their newest version.",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {
+      "pypi": {
+        "humanize": {
+          "version": "4.16.0",
+          "sha256": "353eb2f34c09d098b2880eee8bef21832eae6d174f48c5762fff7e5fcb74d01d"
+        }
+      }
+    },
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": [
+    {
+      "code": "unnamed-cell-fence",
+      "line": 75,
+      "message": "This python block has no name, so it reads as text and nothing checks or runs it. Name it to make it a cell, as in ```python {#name}."
+    }
+  ]
+}

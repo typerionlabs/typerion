@@ -1,0 +1,5 @@
+{
+  "code": "invalid-result-column",
+  "line": 7,
+  "message": "\"year:integer\" is not a result column: write the column, a colon, and number, text, boolean, date or other, with ? after it for one that holds a null."
+}

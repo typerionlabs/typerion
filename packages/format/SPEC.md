@@ -1,0 +1,670 @@
+# The notebook file format, version 1
+
+A notebook file is a Markdown file named `<name>.typerion.md` that holds one notebook: its front
+matter, its cells in order, and its closing blocks. This document specifies version 1, marked
+`typerion: 1` in the front matter.
+
+The words **must**, **must not** and **may** state requirements. A **reader** turns a file into a
+notebook. A **writer** turns a notebook into a file. A **parser** is a reader that also produces the
+JSON model in [The parsed model](#the-parsed-model), so it can run the conformance fixtures.
+
+## A whole small file
+
+````markdown
+---
+typerion: 1
+title: 'Planets'
+summary: 'How far each planet is from the Sun.'
+---
+
+<!-- cell intro -->
+
+The planets, by their distance from the Sun.
+
+```csv {#planets key=name}
+name,distance
+Mercury,0.39
+Earth,1
+Jupiter,5.2
+```
+
+```ts {#farthest read="code output"}
+import {rows} from 'cell:planets';
+
+export const farthest = rows.reduce((far, planet) => (planet.distance > far.distance ? planet : far));
+```
+````
+
+## The file
+
+- The file is UTF-8 text.
+- It must not hold a NUL byte (`U+0000`). A reader refuses it with `nul-byte` on line 1.
+- A reader turns each CRLF (`\r\n`) into LF (`\n`) before anything else. Line numbers count the same
+  either way.
+- A writer writes LF only, and ends the file with one newline.
+- Lines count from 1, from the top of the file, front matter included.
+
+A file has three parts, in this order: front matter, the body, and the closing blocks at the end of
+the body.
+
+## Front matter
+
+The file opens with a line of exactly `---`, then a YAML mapping, then a line of exactly `---`.
+
+```yaml
+---
+typerion: 1
+title: 'Stars by colour'
+summary: 'How hot a star is, from its colour.'
+preview: 'hottest'
+---
+```
+
+- The first line must be `---`, and a later line must be `---` followed by a newline. Otherwise the
+  reader refuses the file with `missing-front-matter` on line 1. An empty mapping between the two
+  lines (`---` then `---`) counts as no front matter.
+- The YAML must be a mapping of `key: value` lines. A list or a scalar is `front-matter-not-mapping`.
+
+| Key        | Required | Value                                                          |
+| ---------- | -------- | -------------------------------------------------------------- |
+| `typerion` | Yes      | The number `1`.                                                |
+| `title`    | No       | Text. Missing or `title:` alone means no title, `""`.          |
+| `summary`  | No       | Text. Missing or `summary:` alone means `""`.                  |
+| `preview`  | No       | Text: the name of the cell whose figure previews the notebook. |
+
+- `typerion` missing, or anything other than `1`, is `missing-version`.
+- `typerion` as a number above `1` is `newer-version`: the file comes from a newer Typerion.
+- A `title` or `summary` that isn't text, such as `[1, 2]`, is `invalid-front-matter-field`. So is a
+  `preview` that isn't text, such as `3` or a bare `preview:`.
+- A `preview` must name a cell the notebook has. Otherwise it is `unknown-preview-cell`.
+- A title that holds only invisible characters reads as `""`. Invisible means whitespace, Unicode
+  separators (`\p{Z}`), format characters (`\p{Cf}`) and control characters (`\p{Cc}`). For example,
+  `title: "​​"` reads as no title.
+- Every other key is **kept**: a reader keeps its value, and a writer writes it back after the known
+  keys.
+
+```yaml
+theme: midnight # kept as {"theme": "midnight"}
+```
+
+Every front matter error reports line 2, whatever line the key is on.
+
+## The body
+
+The body is everything after the closing `---`. A reader splits it into top-level blocks with
+CommonMark's block rules. Only top-level blocks matter. A fence inside a list item or a block quote
+is part of the prose around it, whatever its info string says.
+
+Each top-level block is one of these:
+
+| Block           | How it starts                             | What it is                   |
+| --------------- | ----------------------------------------- | ---------------------------- |
+| Text marker     | `<!-- cell intro -->`                     | Starts a text cell.          |
+| Cell fence      | A fence with `{#name}`                    | A code or data cell.         |
+| Companion fence | A fence with `{for=name}`                 | Part of a cell's view shell. |
+| Closing block   | A fence with `{.references}` or `{.lock}` | The sources or the lock.     |
+| Prose           | Anything else                             | Part of a text cell.         |
+
+A reader checks the blocks from the top. It stops at the first error.
+
+## Fences and attributes
+
+A cell, companion or closing block is a fenced code block. Its info string is a language, then
+attributes in braces.
+
+````text
+```ts {#series read="code output" width=wide}
+````
+
+- The info string is `<language>`, optional spaces, then optional `{<attributes>}`, and nothing
+  else. A language holds no spaces and no `{`. `ts{#a}` is the same as `ts {#a}`.
+- An info string with anything more, such as `ts foo {#a}`, is no cell. The fence is prose.
+- Attributes follow Pandoc's syntax. Each one is separated from the next by spaces:
+
+| Form          | Example              | Meaning                                                  |
+| ------------- | -------------------- | -------------------------------------------------------- |
+| `#name`       | `#series`            | The cell's name.                                         |
+| `.class`      | `.lock`              | A class. Only `.references` and `.lock` mean anything.   |
+| `key=value`   | `read=output`        | A value with no spaces, `"` or `}`.                      |
+| `key="value"` | `read="code output"` | A quoted value. `\` escapes the next character, as `\"`. |
+
+- A name, class or key holds letters, digits, `_` and `-`.
+- A reader ignores text in the braces that matches none of these forms.
+- When an attribute appears twice, the first one counts.
+
+### Fence length
+
+A reader follows CommonMark: a fence is three or more backticks or tildes, and it closes at a line of
+the same character that is at least as long.
+
+A cell, companion or closing fence must close. One that runs to the end of the file is
+`unclosed-fence`, reported on its opening line. A prose fence may run to the end: it stays prose.
+
+A writer always uses backticks. It makes each fence one longer than the longest run of backticks in
+the source, and at least three long:
+
+`````markdown
+````ts {#holds-fence}
+const md = `
+```ts
+x
+```
+`;
+````
+`````
+
+### Source
+
+A fence's source is its content without the final line break. The writer adds that one line break
+back, so a source keeps its exact text, whether or not it ends with a newline.
+
+| Fence content                                 | Source      |
+| --------------------------------------------- | ----------- |
+| `x = 1` then the closing fence                | `"x = 1"`   |
+| `x = 1`, a blank line, then the closing fence | `"x = 1\n"` |
+| A blank line, then the closing fence          | `""`        |
+
+## Cell names
+
+A cell's name is a lowercase letter, then lowercase letters, digits and dashes:
+`^[a-z][a-z0-9-]*$`. Other cells import a cell by its name, as `cell:<name>`.
+
+- A name that breaks the rule is `invalid-cell-name`, as `{#My_Cell}`.
+- Names are unique across every kind of cell. A second cell with a name is `duplicate-cell-name`,
+  reported at the second one.
+
+## Code cells
+
+A code cell is a fence whose attributes hold `#name`. Its language tag says what it is.
+
+| Tag                | Cell language in the model | The writer writes |
+| ------------------ | -------------------------- | ----------------- |
+| `ts`, `typescript` | `ts`                       | `ts`              |
+| `python`, `py`     | `py`                       | `python`          |
+| `r`                | `r`                        | `r`               |
+| `sql`              | `sql`                      | `sql`             |
+| `csv`              | `data`                     | `csv`             |
+
+- Tags are case-sensitive. Any other tag on a named fence, such as `ruby` or `Python`, is
+  `unknown-cell-language`.
+- A writer writes each cell as `<tag> {#<name> <attributes>}`, with `{#<name>}` alone when it has no
+  attributes.
+
+````markdown
+```python {#calc}
+x = 1
+```
+````
+
+### The `read` attribute
+
+`read` says what read mode shows of a cell. Every cell takes it, text cells included. Its value is
+`code`, `output`, or both, separated by single spaces.
+
+| Attribute            | `read` in the model  | Read mode shows          |
+| -------------------- | -------------------- | ------------------------ |
+| None                 | `null`               | The default: the output. |
+| `read=output`        | `["output"]`         | The output.              |
+| `read="code output"` | `["code", "output"]` | The code and the output. |
+| `read=""`            | `[]`                 | Nothing.                 |
+
+Any other part, such as `read=everything`, is `invalid-read-part`.
+
+### Kept attributes
+
+A reader keeps every attribute it doesn't read, with its value, in order. A writer writes them back
+after the known ones.
+
+````markdown
+```ts {#a read=output width=wide}
+export const a = 1;
+```
+````
+
+This cell keeps `[["width", "wide"]]`. Each language reads these attributes and keeps the rest:
+
+| Language         | Attributes it reads           |
+| ---------------- | ----------------------------- |
+| `ts`, `py`, `md` | `read`                        |
+| `data`           | `read`, `key`, `set`, `types` |
+| `sql`            | `read`, `columns`             |
+| `r`              | `read`, `shares`              |
+
+So `columns=` on a TypeScript cell is kept, not read. Classes on a cell fence are not kept.
+
+## Data cells
+
+A data cell is CSV in a `csv` fence, with a header row first.
+
+````markdown
+```csv {#measured key=name set="side colour" types="born:date"}
+name,side,colour,born
+Rigel,right,blue,1990-01-01
+Betelgeuse,left,red,
+```
+````
+
+- `key=<column>` names the column other cells look a row up by.
+- `set="<column> <column>"` lists the columns that hold a fixed set of values. Separate columns with
+  single spaces. `set=""` means none.
+- `types="<column>:<type> …"` sets a column's type. The type is `number`, `text`, `boolean` or
+  `date`. Any other entry, such as `born:time`, is `invalid-column-type`. `types=""` means none.
+- A writer writes `key`, `set` and `types` in that order, before `read`, and only those the author
+  set.
+
+The CSV must read as a table:
+
+- A field in double quotes may hold commas, line breaks, and `""` for one quote.
+- A quoted field with no closing quote is `csv-unclosed-quote`, reported on the field's line.
+- Every row must have as many fields as the header. A row that doesn't is `csv-row-length`, reported
+  on the row's line.
+- One final line break ends the last row. A blank line after it is a row of one empty field.
+- An empty source is an empty table.
+
+Whether each value fits its column's type is not part of the format. The compiler checks that.
+
+## SQL cells
+
+A SQL cell is a `sql` fence. Its `columns` attribute holds the result's columns from its last run.
+Typerion writes it, never the author.
+
+````markdown
+```sql {#launches columns="target:text missions:number first%20launch:date? note:other"}
+select target, count(*) as missions, min(launched) as "first launch", null as note
+from cell.missions
+group by target
+```
+````
+
+- Each entry is `<name>:<type>`, separated by single spaces. A `?` after the type means the column
+  held a null.
+- The type is `number`, `text`, `boolean`, `date` or `other`.
+- The name is percent-encoded where it needs it, as JavaScript's `encodeURIComponent` does. A reader
+  splits the entry at its last colon and decodes the name.
+- An entry that breaks these rules, such as `year:integer`, is `invalid-result-column`.
+- `columns=""` is a result with no columns, `[]`. No `columns` attribute means the cell hasn't run,
+  `null`.
+
+## R cells
+
+An R cell is an `r` fence. Its `shares` attribute holds the names the cell shares, from its last run,
+each with its value's TypeScript type. Typerion writes it, never the author.
+
+````markdown
+```r {#fit shares="count:number sizes:("small%20one"|"big")[] model:R"}
+#' @export
+count <- 3
+```
+````
+
+- Each entry is `<name>:<type>`, separated by single spaces. A reader splits it at its first colon.
+- The type `R` marks a value only R cells can read.
+- A writer writes the type without spaces, except inside string literals, where it percent-encodes
+  each space and `%`. It percent-encodes the name where it needs it.
+- A reader percent-decodes both the name and the type.
+- An entry with no colon, or nothing on one side of it, is `invalid-shared-name`.
+- `shares=""` shares nothing, `[]`. No `shares` attribute means the cell hasn't run, `null`.
+
+## Text cells
+
+A text cell is Markdown prose. It starts at a marker, a top-level HTML comment on its own line:
+
+```markdown
+<!-- cell intro -->
+<!-- cell intro {read="code output"} -->
+```
+
+- The marker is exactly `<!-- cell <name> -->`, or `<!-- cell <name> {<attributes>} -->`, with
+  single spaces. Anything else, such as `<!--cell intro-->`, is an ordinary comment in the prose.
+- The marker takes `read` and keeps unknown attributes. A `#name` or class in its braces is ignored.
+- The cell's source runs from the line after the marker to the line before the next marker, cell
+  fence, companion fence or closing block, or to the end of the file. A reader keeps those lines
+  exactly, then removes trailing whitespace from the end.
+- A blank line right after the marker belongs to the source. A source may be empty.
+- A writer writes the marker, a line break, then the source.
+
+```markdown
+<!-- cell spaced -->
+
+Hello.
+```
+
+This cell's source is `"\nHello."`.
+
+### Prose without a marker
+
+Prose with no marker before it becomes a text cell of its own, so hand-written Markdown reads too.
+It is named `text`, then `text-2`, `text-3`, and so on, skipping names already taken. Its source
+starts at its first block.
+
+````markdown
+# A notebook written by hand
+
+```ts {#a}
+export const a = 1;
+```
+
+More prose.
+````
+
+This reads as three cells: `text`, `a` and `text-2`. A writer then writes `<!-- cell text -->` and
+`<!-- cell text-2 -->` before them.
+
+### Fences in prose
+
+A fence with no `#name`, `for=`, `.references` or `.lock` is part of the prose, so a text cell can
+show code:
+
+````markdown
+<!-- cell intro -->
+
+Run this in a terminal:
+
+```bash
+bun run check
+```
+````
+
+When such a fence's tag is a cell language (`ts`, `typescript`, `python`, `py`, `r`, `sql` or
+`csv`), it is most likely a cell its author forgot to name. A reader still reads it as prose, and
+reports the warning `unnamed-cell-fence` on its opening line:
+
+````text
+This python block has no name, so it reads as text and nothing checks or runs it. Name it to make it
+a cell, as in ```python {#name}.
+````
+
+The warning covers top-level fences only.
+
+## View shells
+
+A cell that draws a view may have its HTML and CSS in companion fences after it. A companion fence
+has `for=<name>` and no `#name`.
+
+````markdown
+```ts {#spiral}
+export const spiral = 1;
+```
+
+```html {for=spiral}
+<canvas></canvas>
+```
+
+```css {for=spiral}
+canvas {
+  inline-size: 100%;
+}
+```
+````
+
+- A companion must come after the cell it names. One with no cell of that name above it is
+  `companion-without-cell`.
+- A `css` fence sets the shell's CSS. A fence in any other language sets its HTML. When two set the
+  same part, the last one counts.
+- A shell with HTML and no CSS has CSS `""`. A writer writes the HTML fence right after its cell,
+  then the CSS fence when the CSS is not empty.
+- A companion's other attributes are not kept.
+
+## Closing blocks
+
+Two optional blocks close the file. A writer writes them after the last cell, in this order.
+
+### Sources
+
+A fence with the class `.references` holds the notebook's sources as BibTeX. Text cells cite one as
+`[@key]`. A reader keeps the source as text, without parsing it. A writer uses the tag `bibtex`.
+
+````markdown
+```bibtex {.references}
+@misc{rigel, title = {Rigel}, year = {2026}}
+```
+````
+
+### Lock
+
+A fence with the class `.lock` holds the package lock as TOML. Typerion writes it as the notebook
+runs. An author leaves it as it is. A writer uses the tag `toml`.
+
+```toml
+[npm]
+axios = "1.20.0"
+
+[pypi]
+plotly = { version = "7.1.0", sha256 = "<64 hex digits>" }
+
+[cran]
+"data.table" = "1.18.6.1"
+
+[resolved.cran]
+rlang = "1.1.6"
+```
+
+- `[npm]`, `[pypi]` and `[cran]` pin the packages cells import, by name.
+- `[resolved.npm]`, `[resolved.pypi]` and `[resolved.cran]` pin what those packages depend on.
+- An entry is a version string, or an inline table with `version` and an optional `sha256`. The
+  `sha256` is the package file's SHA-256 as 64 lowercase hex digits.
+- Every other top-level table, such as `[nodes]`, is kept as written.
+
+| Problem                         | Code                 | Example          |
+| ------------------------------- | -------------------- | ---------------- |
+| The block is not valid TOML     | `lock-not-toml`      | `[npm`           |
+| An ecosystem is not a table     | `invalid-lock-entry` | `npm = "axios"`  |
+| An entry has no version text    | `invalid-lock-entry` | `axios = 3`      |
+| A `sha256` is not 64 hex digits | `invalid-lock-entry` | `sha256 = "XYZ"` |
+
+A lock error reports the lock fence's opening line.
+
+A writer writes the ecosystems in the order `npm`, `pypi`, `cran`, then the `resolved` tables in the
+same order, then the kept tables. It sorts entries by name, with JavaScript's `localeCompare`. It
+writes an entry with a hash as an inline table on one line, and every other entry as a version
+string. A writer leaves out an ecosystem with no entries, and leaves out the lock block when the lock
+is empty.
+
+## What a writer writes
+
+A writer writes, in order:
+
+1. `---`, `typerion: 1`, `title: <title>`, `summary: <summary>`, then `preview: <name>` when the
+   notebook has one. Each value is a JSON string, as `title: "Planets"`.
+2. The kept front matter keys, as YAML, then `---`.
+3. A blank line.
+4. Each cell, then each closing block, with one blank line between blocks.
+5. One final newline.
+
+Within a cell's braces, a writer writes the name first, then the language's own attributes, then
+`read`, then the kept attributes. It writes a value bare when it holds no whitespace, `"` or `}`, and
+as a JSON string otherwise: `read=output`, `read="code output"`, `read=""`.
+
+## The round-trip rule
+
+A writer's output must read back to the same notebook. Writing that notebook again must give the same
+bytes:
+
+```text
+write(notebook) = file
+read(file)      = notebook
+write(read(file)) = file
+```
+
+A hand-written file may change on its first write: tags become `ts` and `python`, unmarked prose
+gains markers, quoting and spacing settle, and lock entries sort. From then on, it stays the same.
+
+## Errors and warnings
+
+An **error** means the reader can't read the file. It stops, and reports one code, one line and one
+reason. A **warning** means the file reads, but something in it is likely a mistake. The reader
+reports each warning with a code, a line and a reason, and still returns the notebook.
+
+`@typerionlabs/check` reports a warning as a problem, so the check fails until the author fixes it.
+
+### Error codes
+
+| Code                         | Line                       | When                                                  |
+| ---------------------------- | -------------------------- | ----------------------------------------------------- |
+| `nul-byte`                   | 1                          | The file holds a NUL byte.                            |
+| `missing-front-matter`       | 1                          | The file doesn't open with front matter.              |
+| `front-matter-not-mapping`   | 2                          | The front matter isn't a mapping.                     |
+| `missing-version`            | 2                          | `typerion` is missing or isn't `1`.                   |
+| `newer-version`              | 2                          | `typerion` is a number above `1`.                     |
+| `invalid-front-matter-field` | 2                          | `title`, `summary` or `preview` isn't text.           |
+| `unknown-preview-cell`       | 2                          | `preview` names no cell.                              |
+| `invalid-cell-name`          | The fence or marker        | A name breaks the naming rule.                        |
+| `duplicate-cell-name`        | The second fence or marker | Two cells share a name.                               |
+| `unknown-cell-language`      | The fence                  | A named fence's tag is no cell language.              |
+| `unclosed-fence`             | The fence                  | A cell, companion or closing fence never closes.      |
+| `invalid-read-part`          | The fence or marker        | `read` holds something other than `code` or `output`. |
+| `csv-unclosed-quote`         | The field's line           | A quoted CSV field never closes.                      |
+| `csv-row-length`             | The row's line             | A CSV row's field count differs from the header's.    |
+| `invalid-column-type`        | The fence                  | A `types` entry is malformed.                         |
+| `invalid-result-column`      | The fence                  | A `columns` entry is malformed.                       |
+| `invalid-shared-name`        | The fence                  | A `shares` entry is malformed.                        |
+| `companion-without-cell`     | The fence                  | A `for=` names no cell above it.                      |
+| `lock-not-toml`              | The lock fence             | The lock isn't valid TOML.                            |
+| `invalid-lock-entry`         | The lock fence             | A lock table or entry is malformed.                   |
+
+Within one fence, a reader checks in this order: that the fence closes, its language, its name, its
+CSV, `read`, then the language's own attributes.
+
+### Warning codes
+
+| Code                 | Line      | When                                                 |
+| -------------------- | --------- | ---------------------------------------------------- |
+| `unnamed-cell-fence` | The fence | A top-level fence in a cell language has no `#name`. |
+
+A reader reports warnings only for a file it can read.
+
+## The parsed model
+
+A parser produces this JSON for a file it can read. Every key is always present unless the table says
+otherwise.
+
+```json
+{
+  "version": 1,
+  "title": "Planets",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "farthest",
+      "language": "ts",
+      "source": "export const farthest = 1;",
+      "read": ["code", "output"],
+      "attributes": [["width", "wide"]],
+      "shell": null
+    }
+  ],
+  "references": "",
+  "lock": {"packages": {}, "resolved": {}, "kept": {}},
+  "warnings": []
+}
+```
+
+### The notebook
+
+| Key           | Type             | Meaning                                                     |
+| ------------- | ---------------- | ----------------------------------------------------------- |
+| `version`     | number           | Always `1`.                                                 |
+| `title`       | string           | The title, `""` for none.                                   |
+| `summary`     | string           | The summary, `""` for none.                                 |
+| `preview`     | string or `null` | The preview cell's name.                                    |
+| `frontMatter` | object           | The kept front matter keys and their values.                |
+| `cells`       | array            | The cells, in file order.                                   |
+| `references`  | string           | The sources block's source, `""` for none.                  |
+| `lock`        | object           | The lock.                                                   |
+| `warnings`    | array            | Each warning: `{"code", "line", "message"}`, in file order. |
+
+### A cell
+
+| Key          | Type             | Meaning                                                        |
+| ------------ | ---------------- | -------------------------------------------------------------- |
+| `name`       | string           | The cell's name.                                               |
+| `language`   | string           | `ts`, `py`, `r`, `sql`, `data` or `md`.                        |
+| `source`     | string           | The cell's source.                                             |
+| `read`       | array or `null`  | The `read` parts, or `null` with no `read` attribute.          |
+| `attributes` | array            | The kept attributes, each `[key, value]`, in order.            |
+| `shell`      | object or `null` | The view shell, `{"html", "css"}`, or `null` for none.         |
+| `key`        | string or `null` | Data cells only. The key column.                               |
+| `set`        | array            | Data cells only. The fixed-set columns.                        |
+| `types`      | array            | Data cells only. Each `{"name", "type"}`, in order.            |
+| `columns`    | array or `null`  | SQL cells only. Each `{"name", "type", "hasBlank"}`, in order. |
+| `shares`     | array or `null`  | R cells only. Each `{"name", "type"}`, in order.               |
+
+### The lock
+
+| Key        | Type   | Meaning                                                   |
+| ---------- | ------ | --------------------------------------------------------- |
+| `packages` | object | By ecosystem, then package name: `{"version", "sha256"}`. |
+| `resolved` | object | The same, for the `[resolved.*]` tables.                  |
+| `kept`     | object | The kept tables and their values.                         |
+
+`sha256` is `null` for an entry with no hash. An ecosystem with no entries is left out.
+
+```json
+{
+  "packages": {"npm": {"axios": {"version": "1.20.0", "sha256": null}}},
+  "resolved": {"cran": {"rlang": {"version": "1.1.6", "sha256": "bbbb…"}}},
+  "kept": {"nodes": {"stars": "2026-11-01"}}
+}
+```
+
+### An error
+
+A parser reports an error as this JSON:
+
+```json
+{"code": "csv-row-length", "line": 10, "message": "This row has 1 value, and the header has 2."}
+```
+
+## Conformance
+
+`conformance/` holds the fixtures. Each case is a `<case>.typerion.md` file, plus one of these:
+
+- `<case>.expected.json`: the parser must read the file and produce this model.
+- `<case>.error.json`: the parser must refuse the file with this error.
+
+A parser passes a case when:
+
+- For an expected case, its model deep-equals the fixture. Object key order doesn't matter. Array
+  order does.
+- For an error case, its `code` and `line` equal the fixture's. The `message` is the reference
+  wording, which a parser should use but need not match.
+- For an expected case, writing the notebook, reading it back, and comparing the two models gives
+  the same model apart from `warnings`. Writing it a second time gives the same bytes as the first.
+
+Cases named `library-*` are notebooks from Typerion's library. `crlf-line-endings` and
+`error-nul-byte` are kept byte for byte by `conformance/.gitattributes`.
+
+## Open questions
+
+These behaviors look accidental rather than designed. The fixtures don't pin them.
+
+1. **A missing `typerion` key leaks a schema message.** The PoC says `Invalid key: Expected
+   "typerion" but received undefined`. The fixture uses the designed wording.
+2. **Some bad input throws instead of failing with a line.** A YAML syntax error or a duplicate key
+   in the front matter, and a bad percent-escape in `columns` or `shares`, such as `%zz`, throw a
+   generic error with no code or line.
+3. **Front matter errors always say line 2,** whatever line the key is on.
+4. **Classes are dropped.** Classes on a cell fence, and a `#name` or class in a text marker, vanish
+   on write, unlike every other unknown attribute.
+5. **The lock drops what it doesn't read in some places.** Extra keys in an entry, such as
+   `module = "yaml"`, a table under `[resolved]` that isn't an ecosystem, and a `resolved` that isn't
+   a table are all lost on write, while other unknown tables are kept.
+6. **Unmarked prose can take a later cell's name.** Prose named `text` makes a later `{#text}` cell a
+   duplicate-name error.
+7. **Closing blocks may appear anywhere,** with cells after them, and a second `.references` or
+   `.lock` block silently replaces the first.
+8. **Any companion language but `css` becomes HTML,** so `js {for=view}` sets the shell's HTML.
+9. **A writer doesn't guard text-cell prose.** A top-level line in prose that reads as a marker, cell
+   fence, companion or closing block splits the cell on the next read. An unclosed prose fence
+   silently swallows the rest of the file. An attribute value with a line break or control character
+   doesn't round-trip, since the writer's JSON escapes such as `\n` read back as plain letters.
+10. **Lock sort order depends on the runtime's locale.** `localeCompare` sorts `R6` among lowercase
+    names. The format needs a fixed order, such as Unicode code point order.
+11. **List attributes split on single spaces.** `set="a  b"` yields an empty column name, and
+    `types="b:date:x"` ignores `:x`.
+12. **The unnamed-fence warning has no settled severity.** The format reads past it, and the checker
+    reports it with severity `error`.
+13. **A byte-order mark is refused, and a lone CR is kept.** A file that starts with `U+FEFF` has no
+    front matter, and only CRLF becomes LF.

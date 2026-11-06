@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "title": "Code in prose",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "intro",
+      "language": "md",
+      "source": "Run this in a terminal:\n\n```bash\nbun run check\n```\n\nA fence inside a list stays prose, name or not:\n\n- Step one:\n\n  ```ts {#nested}\n  const nested = 1;\n  ```",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "real",
+      "language": "ts",
+      "source": "export const real = 1;",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}

@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "title": "Attributes",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "plain",
+      "language": "ts",
+      "source": "export const plain = 1;",
+      "read": null,
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "both",
+      "language": "ts",
+      "source": "export const both = 2;",
+      "read": ["code", "output"],
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "output-only",
+      "language": "ts",
+      "source": "export const outputOnly = 3;",
+      "read": ["output"],
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "hidden",
+      "language": "ts",
+      "source": "export const hidden = 4;",
+      "read": [],
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "kept",
+      "language": "py",
+      "source": "kept = 5",
+      "read": ["code"],
+      "attributes": [
+        ["width", "wide"],
+        ["note", "say \"hi\""],
+        ["collapsed", "true"]
+      ],
+      "shell": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}

@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "title": "Stars",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "measured",
+      "language": "data",
+      "source": "name,side,colour,kelvin,born,note\nRigel,right,blue,12100,1990-01-01,\"bright, and blue\"\nBetelgeuse,left,red,3600,,\"a \"\"red\"\" giant\"\nSirius,right,white,9940,,\"two\nlines\"",
+      "read": null,
+      "attributes": [],
+      "shell": null,
+      "key": "name",
+      "set": ["side", "colour"],
+      "types": [
+        {
+          "name": "born",
+          "type": "date"
+        },
+        {
+          "name": "note",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "plain",
+      "language": "data",
+      "source": "a\n1\n",
+      "read": null,
+      "attributes": [],
+      "shell": null,
+      "key": null,
+      "set": [],
+      "types": []
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}
