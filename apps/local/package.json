@@ -8,10 +8,10 @@
   },
   "scripts": {
     "build": "vp build",
+    "codegen": "panda codegen",
     "dev": "vp dev",
     "prebuild": "panda codegen",
     "predev": "panda codegen",
-    "prepare": "panda codegen",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

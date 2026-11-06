@@ -57,9 +57,9 @@
   },
   "scripts": {
     "build": "panda codegen && panda lib",
+    "codegen": "panda codegen && panda lib",
     "dev": "panda codegen && panda lib --watch",
     "panda:mcp": "panda-mcp --config panda.config.ts",
-    "prepare": "panda codegen && panda lib",
     "test": "vp test",
     "typecheck": "tsc --noEmit"
   },

@@ -106,8 +106,9 @@ Order, omitting unused sections and never adding empty ones:
 
 A lean single-export file needs no sections. Leave a blank line before and after each block.
 
-- **Tests:** one colocated `{module}.test.ts` per module, with sections Types., Constants., Tests.,
-  Helpers.
+- **Tests:** a module with logic has one colocated `{module}.test.ts`, with sections Types.,
+  Constants., Tests., Helpers. A module with no logic of its own (re-exports, types, config) needs
+  none. Behavior tested at a higher layer still gets a unit test when its logic can fail on its own.
 - **Test support** shared across suites is `{name}.fixture.ts`, colocated with its domain.
 
 ## Comments

@@ -20,6 +20,6 @@ bun run test
 | `comment-fmt:check` | Checks that comments are wrapped and formatted.                                         |
 | `dev`               | Builds `ui`'s styles, then runs the local app and rebuilds them as they change.         |
 | `fallow:audit`      | Finds dead code, unused exports and dependencies, and dupes.                            |
-| `prepare`           | Installs the Git hooks and generates each workspace's Panda styles after `bun install`. |
+| `prepare`           | Installs the Git hooks, then generates each workspace's Panda code in dependency order. |
 | `test`              | Runs every workspace's `test` script.                                                   |
 | `typecheck`         | Runs every workspace's `typecheck` script.                                              |
