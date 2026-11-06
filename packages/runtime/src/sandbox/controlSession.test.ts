@@ -1,0 +1,201 @@
+import {describe, expect, test} from 'vite-plus/test';
+
+import {createControls} from '#/sandbox/controls.ts';
+import {createControlSession} from '#/sandbox/controlSession.ts';
+import type {KeptControl} from '#/sandbox/controlSession.ts';
+import {effect} from '#/sandbox/signals.ts';
+import type {ControlValue} from '#/schemas/controls.ts';
+
+/*
+ * Types.
+ */
+
+type Run = {
+  readonly session: ReturnType<typeof createControlSession>;
+  readonly controls: ReturnType<typeof createControls>;
+};
+
+/*
+ * Tests.
+ */
+
+describe('createControlSession', () => {
+  test('starts each control where the reader left it, fitted to the options the author has since changed', () => {
+    const first = startRun();
+    first.controls.slider({min: 0, max: 10, value: 5});
+    first.controls.choice({options: ['a', 'b', 'c'], value: 'a'});
+    first.controls.date({value: '2026-10-01'});
+    finishRun(first);
+    first.session.setControl(0, 8);
+    first.session.setControl(1, 'c');
+    first.session.setControl(2, '2026-12-25');
+
+    const second = startRun(first.session.keep());
+    const slider = second.controls.slider({min: 0, max: 6, value: 2});
+    const choice = second.controls.choice({options: ['a', 'b'], value: 'b'});
+    const day = second.controls.date({value: '2026-10-01', max: '2026-11-30'});
+
+    expect(slider.get()).toBe(6);
+    expect(choice.get()).toBe('b');
+    expect(day.get()).toEqual(new Date('2026-11-30'));
+  });
+
+  test('finds a control its author labeled by its label, wherever it moved', () => {
+    const first = startRun();
+    first.controls.toggle({value: false, label: 'Grid'});
+    first.controls.slider({min: 0, max: 10, value: 5, label: 'Zoom'});
+    finishRun(first);
+    first.session.setControl(0, true);
+    first.session.setControl(1, 9);
+
+    const second = startRun(first.session.keep());
+    const zoom = second.controls.slider({min: 0, max: 10, value: 5, label: 'Zoom'});
+    const grid = second.controls.toggle({value: false, label: 'Grid'});
+
+    expect([zoom.get(), grid.get()]).toEqual([9, true]);
+  });
+
+  test('gives each of two controls with one label its own kept value', () => {
+    const first = startRun();
+    first.controls.toggle({value: false, label: 'Show'});
+    first.controls.toggle({value: false, label: 'Show'});
+    finishRun(first);
+    first.session.setControl(1, true);
+
+    const second = startRun(first.session.keep());
+    const shown = [
+      second.controls.toggle({value: false, label: 'Show'}),
+      second.controls.toggle({value: false, label: 'Show'})
+    ];
+
+    expect(shown.map(toggle => toggle.get())).toEqual([false, true]);
+  });
+
+  test('finds a control bound to an export by its name, once the body has run, wherever it moved', () => {
+    const first = startRun();
+    const low = first.controls.slider({min: 0, max: 10, value: 5});
+    const high = first.controls.slider({min: 0, max: 10, value: 5});
+    finishRun(first, {low, high});
+    first.session.setControl(0, 2);
+    first.session.setControl(1, 8);
+
+    const second = startRun(first.session.keep());
+    const movedHigh = second.controls.slider({min: 0, max: 10, value: 5});
+    const movedLow = second.controls.slider({min: 0, max: 10, value: 5});
+    finishRun(second, {high: movedHigh, low: movedLow});
+
+    expect([movedHigh.get(), movedLow.get()]).toEqual([8, 2]);
+  });
+
+  test("refuses a move that doesn't fit its control, and keeps the value it had", () => {
+    const {controls, session} = startRun();
+    const slider = controls.slider({min: 0, max: 10, value: 5});
+    session.endBody();
+
+    expect(session.setControl(0, 'loud')).toBe(false);
+    expect(slider.get()).toBe(5);
+  });
+
+  test('takes a move sent while the body runs by the control the host drew, wherever the new run puts it', () => {
+    const first = startRun();
+    first.controls.toggle({value: false, label: 'Grid'});
+    first.controls.slider({min: 0, max: 10, value: 5, label: 'Zoom'});
+    finishRun(first);
+
+    const second = startRun(first.session.keep());
+    second.session.setControl(1, 9);
+    const zoom = second.controls.slider({min: 0, max: 10, value: 5, label: 'Zoom'});
+    const grid = second.controls.toggle({value: false, label: 'Grid'});
+    second.session.setControl(0, true);
+
+    expect([zoom.get(), grid.get()]).toEqual([9, true]);
+  });
+
+  test("starts a control from where the reader left it when a move sent meanwhile doesn't fit", () => {
+    const first = startRun();
+    first.controls.slider({min: 0, max: 10, value: 5});
+    finishRun(first);
+    first.session.setControl(0, 8);
+
+    const second = startRun(first.session.keep());
+    second.session.setControl(0, 'loud');
+
+    expect(second.controls.slider({min: 0, max: 10, value: 5}).get()).toBe(8);
+  });
+
+  test('tells the host of a change code made, and never echoes the move the host sent', async () => {
+    const {controls, session} = startRun();
+    const choice = controls.choice({options: ['a', 'b', 'c'], value: 'a'});
+    session.endBody();
+    const changes: (readonly [number, ControlValue])[] = [];
+    session.watch(effect, (controlId, value) => changes.push([controlId, value]));
+
+    session.setControl(0, 'b');
+    await settle();
+    choice.set('c');
+    await settle();
+
+    expect(changes).toEqual([[0, 'c']]);
+  });
+
+  test("moves a playing clock on with the host's ticks, stops it at its end, and plays it again from the start", async () => {
+    const {controls, session} = startRun();
+    const clock = controls.play({duration: 1});
+    session.endBody();
+    const changes: ControlValue[] = [];
+    session.watch(effect, (_controlId, value) => changes.push(value));
+
+    session.tick(500);
+    expect(clock.get()).toBe(0);
+    session.setControl(0, {isPlaying: true});
+    session.tick(500);
+    expect(clock.get()).toBe(0.5);
+    session.tick(800);
+    await settle();
+    expect([clock.get(), changes]).toEqual([1, [{isPlaying: false}]]);
+    session.setControl(0, {isPlaying: true});
+
+    expect(clock.get()).toBe(0);
+  });
+
+  test('tells the host a clock code stopped is back at its start', async () => {
+    const {controls, session} = startRun();
+    const clock = controls.play({autoplay: true});
+    session.endBody();
+    const changes: ControlValue[] = [];
+    session.watch(effect, (_controlId, value) => changes.push(value));
+
+    session.tick(500);
+    clock.stop();
+    await settle();
+
+    expect(changes).toEqual([{isPlaying: false, seconds: 0}]);
+  });
+
+  test('refuses a control made after its cell finished', () => {
+    const {controls, session} = startRun();
+    session.endBody();
+
+    expect(() => controls.toggle({value: true})).toThrow('cell:knobs has finished');
+  });
+});
+
+/*
+ * Helpers.
+ */
+
+function startRun(kept: readonly KeptControl[] = []): Run {
+  const session = createControlSession('knobs', kept);
+  return {session, controls: createControls(session.placer)};
+}
+
+/** @sideEffect Ends the run's body, and settles its controls by `namespace`'s exports. */
+function finishRun(run: Run, namespace: Readonly<Record<string, unknown>> = {}): void {
+  run.session.endBody();
+  run.session.finish(namespace);
+}
+
+/** Lets queued effects run. */
+async function settle(): Promise<void> {
+  await new Promise(resolve => setTimeout(resolve));
+}

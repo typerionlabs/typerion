@@ -1,17 +1,29 @@
 import * as v from 'valibot';
 
-import {PARENT_ORIGIN_PARAM, RUNTIME_CHANNEL, runtimeMessageSchema} from '#/schemas/messages.ts';
+import {checkIsControlValue, findUnheldControl} from '#/schemas/controls.ts';
+import type {ControlDescriptor, ControlValue} from '#/schemas/controls.ts';
+import {MAX_TICK_MS, PARENT_ORIGIN_PARAM, RUNTIME_CHANNEL, runtimeMessageSchema} from '#/schemas/messages.ts';
 import type {HostMessage, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 
 /*
  * Types.
  */
 
+/**
+ * Cell code shares the runtime's origin, so it can still send any message the runtime could about
+ * the cells of a run this host tracks: a result, a log, or a change to one of their controls that the
+ * control could hold. Such a message misreports the notebook's own cells, and reaches nothing else.
+ */
 export type RuntimeHost = {
   /**
    * A run sent before the runtime is ready waits for it. Returns the run's id, which every result carries.
    */
   readonly run: (cells: readonly RunCell[]) => number;
+  /** Dropped before the runtime is ready, since there is no control to reach yet. */
+  readonly setControl: (cellName: string, controlId: number, value: ControlValue) => void;
+  readonly tick: (deltaMs: number) => void;
+  /** Ticks move a cell's clocks only while it's on screen. A cell is until the host says otherwise. */
+  readonly setVisible: (cellName: string, isVisible: boolean) => void;
   /** The caller removes the frame. */
   readonly dispose: () => void;
 };
@@ -26,18 +38,30 @@ const RUNTIME_PAGE_PATH = '/runtime.html';
 const FRAME_SANDBOX = 'allow-scripts allow-same-origin';
 
 /**
- * Far past what a notebook's own traffic reaches, two messages a cell, so only a flood from cell code
- * meets it. Past it the host reads nothing more until the second ends.
+ * Past what a notebook's own traffic reaches, so only a flood from cell code meets it. A tick runs
+ * again only the cells on screen that a playing clock reaches, the rest waiting until they're back.
+ * Each sends `cell-started`, `cell-finished` and at most one batch of its log a frame, and a batch more
+ * every 50 ms while it logs. At 120 frames a second that's under 400 a second for each, so
+ * a screen of 15 such cells sends under 6,000. Past the cap the host reads nothing more until the
+ * second ends.
  */
-const MAX_MESSAGES_PER_SECOND = 2000;
+export const MAX_MESSAGES_PER_SECOND = 8000;
+
+/**
+ * The most runs the host listens for at once. A run whose cell never settles never finishes, so each
+ * run after it would otherwise be held forever. The oldest goes first.
+ */
+const MAX_TRACKED_RUNS = 50;
+
+/** Each message type the runtime sends, which keys the problems logged, so forged keys can't grow it. */
+const RUNTIME_MESSAGE_TYPES: ReadonlySet<string> = new Set(
+  runtimeMessageSchema.options.map(option => option.entries.type.literal)
+);
 
 const SECOND_MS = 1000;
 
 const FLOOD_MESSAGE =
   "The notebook's runtime sent more messages in a second than Typerion reads, so Typerion dropped the rest.";
-
-/** The fields already logged as wrong, so a flood of forged messages logs each once. */
-const loggedPaths = new Set<string>();
 
 /*
  * Schemas.
@@ -64,8 +88,9 @@ export function createRuntimeHost(
     waiting: readonly HostMessage[];
     second: {startedAt: number; count: number};
   } = {isReady: false, nextRunId: 0, waiting: [], second: {startedAt: 0, count: 0}};
-  /** Each run's cells, until a later run has finished, after which the runtime says nothing of it. */
-  const cellsByRun = new Map<number, ReadonlySet<string>>();
+  const runs = createRunTracker();
+  /** The problems already logged, by message type and kind of problem, so a flood logs each once. */
+  const loggedProblems = new Set<string>();
   const send = (message: HostMessage): void => {
     frame.contentWindow?.postMessage(message, sandboxOrigin);
   };
@@ -87,8 +112,13 @@ export function createRuntimeHost(
     if (message.type === 'uncaught') {
       return true;
     }
-    const cells = cellsByRun.get(message.runId);
-    return cells !== undefined && (message.type === 'run-finished' || cells.has(message.name));
+    if (message.type === 'cell-log') {
+      return runs.checkIsTracked(message.name);
+    }
+    if (message.type === 'control-changed') {
+      return checkIsHeldChange(runs, message);
+    }
+    return checkIsRunResult(runs, message);
   };
   const markRead = (message: RuntimeMessage): void => {
     if (message.type === 'ready') {
@@ -98,10 +128,11 @@ export function createRuntimeHost(
       }
       state.waiting = [];
     }
+    if (message.type === 'cell-finished') {
+      runs.setControls(message.name, message.controls);
+    }
     if (message.type === 'run-finished') {
-      for (const runId of [...cellsByRun.keys()].filter(earlier => earlier < message.runId)) {
-        cellsByRun.delete(runId);
-      }
+      runs.untrackBefore(message.runId);
     }
   };
   const handleMessage = (event: MessageEvent): void => {
@@ -109,7 +140,7 @@ export function createRuntimeHost(
     if (!checkIsFromFrame(event, frame, sandboxOrigin) || !checkIsWithinRate()) {
       return;
     }
-    const message = readRuntimeMessage(event.data);
+    const message = readRuntimeMessage(event.data, loggedProblems);
     if (message === undefined || !checkIsExpected(message)) {
       return;
     }
@@ -127,7 +158,10 @@ export function createRuntimeHost(
     run: cells => {
       const runId = state.nextRunId;
       state.nextRunId += 1;
-      cellsByRun.set(runId, new Set(cells.map(cell => cell.name)));
+      runs.track(
+        runId,
+        cells.map(cell => cell.name)
+      );
       const message: HostMessage = {channel: RUNTIME_CHANNEL, type: 'run', runId, cells: [...cells]};
       if (state.isReady) {
         send(message);
@@ -135,6 +169,21 @@ export function createRuntimeHost(
         state.waiting = [...state.waiting, message];
       }
       return runId;
+    },
+    setControl: (cellName, controlId, value) => {
+      if (state.isReady) {
+        send({channel: RUNTIME_CHANNEL, type: 'set-control', cellName, controlId, value});
+      }
+    },
+    tick: deltaMs => {
+      if (state.isReady && Number.isFinite(deltaMs) && deltaMs > 0) {
+        send({channel: RUNTIME_CHANNEL, type: 'tick', deltaMs: Math.min(deltaMs, MAX_TICK_MS)});
+      }
+    },
+    setVisible: (cellName, isVisible) => {
+      if (state.isReady) {
+        send({channel: RUNTIME_CHANNEL, type: 'set-visible', cellName, isVisible});
+      }
     },
     dispose: () => window.removeEventListener('message', handleMessage)
   };
@@ -175,12 +224,13 @@ function checkIsFromFrame(event: MessageEvent, frame: HTMLIFrameElement, sandbox
 }
 
 /**
- * A message on another channel is someone else's, and is ignored. A rejected
- * one on Typerion's is logged once per field and dropped, never read as a
- * result, since cell code could have forged it to stand for another cell's.
- * @sideEffect Logs a rejected message with `console.error`.
+ * A message on another channel is someone else's, and is ignored. A rejected one on Typerion's is
+ * dropped, never read as a result, since cell code could have forged it to stand for another cell's.
+ * It's logged once for each message type and kind of problem, which are few, whatever fields a forger
+ * makes up.
+ * @sideEffect Logs a rejected message with `console.error`, and writes `loggedProblems`.
  */
-function readRuntimeMessage(data: unknown): RuntimeMessage | undefined {
+function readRuntimeMessage(data: unknown, loggedProblems: Set<string>): RuntimeMessage | undefined {
   if (!v.is(envelopeSchema, data)) {
     return undefined;
   }
@@ -188,12 +238,94 @@ function readRuntimeMessage(data: unknown): RuntimeMessage | undefined {
   if (parsed.success) {
     return parsed.output;
   }
-  const path = v.getDotPath(parsed.issues[0]) ?? 'message';
-  if (!loggedPaths.has(path)) {
-    loggedPaths.add(path);
+  const {type} = data as {readonly type?: unknown};
+  const messageType = typeof type === 'string' && RUNTIME_MESSAGE_TYPES.has(type) ? type : 'unknown';
+  const problem = `${messageType} ${parsed.issues[0].type}`;
+  if (!loggedProblems.has(problem)) {
+    loggedProblems.add(problem);
     console.error(
-      `The notebook's runtime sent a message this page can't read: its ${path} isn't what Typerion expects.`
+      `The notebook's runtime sent a ${messageType} message this page can't read: one of its ${parsed.issues[0].type} checks failed.`
     );
   }
   return undefined;
+}
+
+/** A change to a control the cell last drew, to a value that control could hold. */
+function checkIsHeldChange(
+  runs: ReturnType<typeof createRunTracker>,
+  message: Extract<RuntimeMessage, {readonly type: 'control-changed'}>
+): boolean {
+  const descriptor = runs.readControls(message.name)?.[message.controlId];
+  return descriptor !== undefined && checkIsControlValue(descriptor, message.value);
+}
+
+/** A result for a run the host tracks, and a cell in it, drawing no control at a value it can't hold. */
+function checkIsRunResult(
+  runs: ReturnType<typeof createRunTracker>,
+  message: Extract<RuntimeMessage, {readonly runId: number}>
+): boolean {
+  if (message.type === 'run-finished') {
+    return runs.checkIsInRun(message.runId, undefined);
+  }
+  const isHeld = message.type !== 'cell-finished' || findUnheldControl(message.controls) === undefined;
+  return isHeld && runs.checkIsInRun(message.runId, message.name);
+}
+
+/**
+ * The runs the host listens for, each with its cells, and each cell's controls as it last finished.
+ * A cell counts as long as a tracked run holds it.
+ */
+export function createRunTracker(): {
+  readonly track: (runId: number, cellNames: readonly string[]) => void;
+  readonly untrackBefore: (runId: number) => void;
+  readonly checkIsTracked: (cellName: string) => boolean;
+  /** Whether the run is tracked and holds the cell, or with no cell, whether it's tracked. */
+  readonly checkIsInRun: (runId: number, cellName: string | undefined) => boolean;
+  readonly setControls: (cellName: string, controls: readonly ControlDescriptor[]) => void;
+  readonly readControls: (cellName: string) => readonly ControlDescriptor[] | undefined;
+} {
+  const cellsByRun = new Map<number, ReadonlySet<string>>();
+  const runCountByCell = new Map<string, number>();
+  const controlsByCell = new Map<string, readonly ControlDescriptor[]>();
+  const untrack = (runId: number): void => {
+    for (const cellName of cellsByRun.get(runId) ?? []) {
+      const count = (runCountByCell.get(cellName) ?? 1) - 1;
+      if (count > 0) {
+        runCountByCell.set(cellName, count);
+        continue;
+      }
+      runCountByCell.delete(cellName);
+      controlsByCell.delete(cellName);
+    }
+    cellsByRun.delete(runId);
+  };
+  return {
+    track: (runId, cellNames) => {
+      const cells = new Set(cellNames);
+      cellsByRun.set(runId, cells);
+      for (const cellName of cells) {
+        runCountByCell.set(cellName, (runCountByCell.get(cellName) ?? 0) + 1);
+      }
+      // Runs go in by id, so the map's first key is the oldest.
+      for (const oldest of [...cellsByRun.keys()].slice(0, Math.max(0, cellsByRun.size - MAX_TRACKED_RUNS))) {
+        untrack(oldest);
+      }
+    },
+    untrackBefore: runId => {
+      for (const earlier of [...cellsByRun.keys()].filter(tracked => tracked < runId)) {
+        untrack(earlier);
+      }
+    },
+    checkIsTracked: cellName => runCountByCell.has(cellName),
+    checkIsInRun: (runId, cellName) => {
+      const cells = cellsByRun.get(runId);
+      return cells !== undefined && (cellName === undefined || cells.has(cellName));
+    },
+    setControls: (cellName, controls) => {
+      if (runCountByCell.has(cellName)) {
+        controlsByCell.set(cellName, controls);
+      }
+    },
+    readControls: cellName => controlsByCell.get(cellName)
+  };
 }

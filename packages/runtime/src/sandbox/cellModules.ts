@@ -6,6 +6,13 @@
 import {listTypeScriptImports} from '@typerionlabs/format/cells';
 
 /*
+ * Types.
+ */
+
+/** Why a cell runs again: a clock's tick, or any other change to what it read. */
+export type RerunCause = 'tick' | 'change';
+
+/*
  * Constants.
  */
 
@@ -22,9 +29,13 @@ const BRIDGE = `globalThis[Symbol.for(${JSON.stringify(RUNTIME_BRIDGE_KEY.descri
  * Helpers.
  */
 
-/** The module that starts tracking the cell's body, which its module imports last of all. */
+/**
+ * The module that starts tracking the cell's body, which its module imports last of all. Its `console`
+ * keeps a log with the cell that wrote it, even from a timer after the cell finished.
+ */
 export function computeBodyPreludeSource(cellName: string): string {
-  return `${BRIDGE}.beginBody(${JSON.stringify(cellName)});\n`;
+  const name = JSON.stringify(cellName);
+  return `${BRIDGE}.beginBody(${name});\nexport const console = ${BRIDGE}.createConsole(${name});\n`;
 }
 
 /** One built-in module for one run of a cell: the run's values of the names it exports. */
@@ -50,6 +61,8 @@ export function computeCellModuleSource(parts: {
   readonly bodyPreludeUrl: string;
   readonly preludeUrlByModule: ReadonlyMap<string, string>;
   readonly moduleUrlByCell: ReadonlyMap<string, string>;
+  /** Whose `console` the cell reads: the runtime's, or one the cell declares itself. */
+  readonly console: 'runtime' | 'cell';
 }): string {
   const {cellName, javascript, bodyPreludeUrl, preludeUrlByModule, moduleUrlByCell} = parts;
   const imports = listTypeScriptImports(javascript);
@@ -79,7 +92,8 @@ export function computeCellModuleSource(parts: {
     return `${javascript.slice(previousEnd, entry.from)}${JSON.stringify(resolve(entry.specifier))}`;
   });
   const rewritten = `${pieces.join('')}${javascript.slice(imports.at(-1)?.to ?? 0)}`;
-  return `${rewritten}\nimport ${JSON.stringify(bodyPreludeUrl)};\n//# sourceURL=${CELL_PREFIX}${cellName}`;
+  const bindings = parts.console === 'runtime' ? '{console} from ' : '';
+  return `${rewritten}\nimport ${bindings}${JSON.stringify(bodyPreludeUrl)};\n//# sourceURL=${CELL_PREFIX}${cellName}`;
 }
 
 export function listCellImports(javascript: string): readonly string[] | undefined {
@@ -93,16 +107,33 @@ export function listCellImports(javascript: string): readonly string[] | undefin
   return [...new Set(names)];
 }
 
-/** A cell that imports an affected cell holds the values of the run before, so it runs again too. */
-export function listAffectedCells(
+/**
+ * Which cells run again for the cells whose reads changed, each by its cause. A cell that imports one
+ * that runs holds the values of the run before, so it runs too. A change a clock's tick made never
+ * runs a cell off screen: it goes stale instead, to run once it's back, and what imports it waits
+ * with it, since its values haven't changed. Any other change runs every cell it reaches.
+ */
+export function planRerun(
   cells: readonly {readonly name: string; readonly cellImports: readonly string[] | undefined}[],
-  changed: ReadonlySet<string>
-): ReadonlySet<string> {
-  const affected = new Set<string>();
+  causes: ReadonlyMap<string, RerunCause>,
+  isHidden: (cellName: string) => boolean
+): {readonly toRun: ReadonlySet<string>; readonly stale: ReadonlySet<string>} {
+  const reached = new Map<string, RerunCause>();
+  const stale = new Set<string>();
   for (const {name, cellImports = []} of cells) {
-    if (changed.has(name) || cellImports.some(imported => affected.has(imported))) {
-      affected.add(name);
+    const reasons = [causes.get(name), ...cellImports.map(imported => reached.get(imported))];
+    if (reasons.includes('change')) {
+      reached.set(name, 'change');
+      continue;
     }
+    if (!reasons.includes('tick')) {
+      continue;
+    }
+    if (isHidden(name)) {
+      stale.add(name);
+      continue;
+    }
+    reached.set(name, 'tick');
   }
-  return affected;
+  return {toRun: new Set(reached.keys()), stale};
 }

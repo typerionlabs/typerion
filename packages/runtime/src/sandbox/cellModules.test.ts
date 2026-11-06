@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vite-plus/test';
 
-import {computeCellModuleSource, listAffectedCells, listCellImports} from '#/sandbox/cellModules.ts';
+import {computeCellModuleSource, listCellImports, planRerun} from '#/sandbox/cellModules.ts';
 
 /*
  * Constants.
@@ -39,7 +39,7 @@ describe('computeCellModuleSource', () => {
         'import {slider} from "blob:input";',
         'const text = "import \'cell:circle\'";',
         'export const config = await import("blob:config");',
-        'import "blob:body";',
+        'import {console} from "blob:body";',
         '//# sourceURL=cell:area'
       ].join('\n')
     );
@@ -63,17 +63,25 @@ describe('listCellImports', () => {
   });
 });
 
-describe('listAffectedCells', () => {
-  test('follows a change down through every cell that imports a changed one, and no further', () => {
-    const cells = [
-      {name: 'source', cellImports: []},
-      {name: 'doubled', cellImports: ['source']},
-      {name: 'quadrupled', cellImports: ['doubled']},
-      {name: 'unrelated', cellImports: ['source']},
-      {name: 'unread', cellImports: undefined}
-    ];
+describe('planRerun', () => {
+  const cells = [
+    {name: 'source', cellImports: []},
+    {name: 'doubled', cellImports: ['source']},
+    {name: 'quadrupled', cellImports: ['doubled']},
+    {name: 'unrelated', cellImports: ['source']},
+    {name: 'unread', cellImports: undefined}
+  ];
 
-    expect([...listAffectedCells(cells, new Set(['doubled']))]).toEqual(['doubled', 'quadrupled']);
+  test('follows a change down through every cell that imports a changed one, and no further', () => {
+    const plan = planRerun(cells, new Map([['doubled', 'change']]), () => true);
+
+    expect([[...plan.toRun], [...plan.stale]]).toEqual([['doubled', 'quadrupled'], []]);
+  });
+
+  test('leaves a cell off screen that a tick reached stale, with what imports it', () => {
+    const plan = planRerun(cells, new Map([['source', 'tick']]), cellName => cellName === 'doubled');
+
+    expect([[...plan.toRun], [...plan.stale]]).toEqual([['source', 'unrelated'], ['doubled']]);
   });
 });
 
@@ -87,6 +95,7 @@ function compute(javascript: string): string {
     javascript,
     bodyPreludeUrl: BODY_PRELUDE_URL,
     preludeUrlByModule: PRELUDE_URL_BY_MODULE,
-    moduleUrlByCell: MODULE_URL_BY_CELL
+    moduleUrlByCell: MODULE_URL_BY_CELL,
+    console: 'runtime'
   });
 }

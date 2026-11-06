@@ -1,0 +1,349 @@
+/*
+ * The controls a cell asks for, as the host draws them. The value lives in the runtime as a signal,
+ * and the host sends each move back.
+ */
+
+import * as v from 'valibot';
+
+import {checkIsIsoDay, checkIsWallClock} from '#/lib/calendar.ts';
+
+/*
+ * Types.
+ */
+
+/** What a slider or a number keeps its value to. */
+export type Track = {
+  readonly min: number | undefined;
+  readonly max: number | undefined;
+  readonly step: number | undefined;
+};
+
+/*
+ * Constants.
+ */
+
+/** Bounds what a forged message can make the host draw. */
+export const MAX_CONTROLS = 100;
+
+export const MAX_OPTIONS = 200;
+
+export const MAX_CONTROL_LABEL_LENGTH = 1000;
+
+export const MAX_CONTROL_TEXT_LENGTH = 100_000;
+
+/** The most lines a text box shows, past which it scrolls. */
+export const MAX_TEXT_LINES = 100;
+
+export const ICON_NAMES = ['play', 'pause', 'restart'] as const;
+
+/** How far a value may sit from its step, for the rounding of decimal steps. */
+const STEP_TOLERANCE = 1e-9;
+
+const MAX_STEP_DECIMALS = 20;
+
+/*
+ * Schemas.
+ */
+
+const finiteSchema = v.pipe(v.number(), v.finite());
+
+export const controlIdSchema = v.pipe(
+  v.number(),
+  v.safeInteger(),
+  v.minValue(0),
+  v.maxValue(MAX_CONTROLS - 1)
+);
+
+const labelSchema = v.pipe(v.string(), v.maxLength(MAX_CONTROL_LABEL_LENGTH));
+
+const optionalLabelSchema = v.undefinedable(labelSchema);
+
+const optionalFiniteSchema = v.undefinedable(finiteSchema);
+
+const numberPairSchema = v.tuple([finiteSchema, finiteSchema]);
+
+const longTextSchema = v.pipe(v.string(), v.maxLength(MAX_CONTROL_TEXT_LENGTH));
+
+/** The length is checked first, so a forged list of millions costs nothing to refuse. */
+const pickedSchema = v.pipe(
+  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_OPTIONS),
+  v.array(labelSchema)
+);
+
+const optionsSchema = v.pipe(
+  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_OPTIONS),
+  v.array(
+    v.strictObject({value: labelSchema, label: labelSchema, icon: v.undefinedable(v.picklist(ICON_NAMES))})
+  )
+);
+
+const scaleSchema = v.picklist(['linear', 'log']);
+
+/** A day the calendar has, so `2026-02-31` is refused. */
+const daySchema = v.pipe(v.string(), v.check(checkIsIsoDay));
+
+const optionalDaySchema = v.undefinedable(daySchema);
+
+const dayPairSchema = v.tuple([daySchema, daySchema]);
+
+const wallClockSchema = v.pipe(v.string(), v.check(checkIsWallClock));
+
+const colorSchema = v.pipe(v.string(), v.hexColor(), v.length('#000000'.length));
+
+const controlDescriptorSchema = v.variant('kind', [
+  v.strictObject({
+    kind: v.literal('slider'),
+    id: controlIdSchema,
+    label: optionalLabelSchema,
+    min: finiteSchema,
+    max: finiteSchema,
+    step: optionalFiniteSchema,
+    value: finiteSchema,
+    defaultValue: finiteSchema,
+    unit: optionalLabelSchema,
+    scale: scaleSchema,
+    isReversed: v.boolean()
+  }),
+  v.strictObject({
+    kind: v.literal('range'),
+    id: controlIdSchema,
+    label: optionalLabelSchema,
+    min: finiteSchema,
+    max: finiteSchema,
+    step: optionalFiniteSchema,
+    value: numberPairSchema,
+    defaultValue: numberPairSchema,
+    unit: optionalLabelSchema,
+    scale: scaleSchema,
+    isReversed: v.boolean()
+  }),
+  v.strictObject({
+    kind: v.literal('number'),
+    id: controlIdSchema,
+    label: optionalLabelSchema,
+    min: optionalFiniteSchema,
+    max: optionalFiniteSchema,
+    step: optionalFiniteSchema,
+    value: finiteSchema,
+    defaultValue: finiteSchema,
+    unit: optionalLabelSchema
+  }),
+  v.strictObject({
+    kind: v.literal('text'),
+    id: controlIdSchema,
+    label: optionalLabelSchema,
+    value: longTextSchema,
+    defaultValue: longTextSchema,
+    lines: v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(MAX_TEXT_LINES)),
+    placeholder: optionalLabelSchema
+  }),
+  v.strictObject({
+    kind: v.literal('date'),
+    id: controlIdSchema,
+    label: optionalLabelSchema,
+    value: daySchema,
+    defaultValue: daySchema,
+    min: optionalDaySchema,
+    max: optionalDaySchema
+  }),
+  v.strictObject({
+    kind: v.literal('dateRange'),
+    id: controlIdSchema,
+    label: optionalLabelSchema,
+    value: dayPairSchema,
+    defaultValue: dayPairSchema,
+    min: optionalDaySchema,
+    max: optionalDaySchema
+  }),
+  /** A time as its zone's clock reads it, the same for every reader, so server rendering is right for all. */
+  v.strictObject({
+    kind: v.literal('datetime'),
+    id: controlIdSchema,
+    label: optionalLabelSchema,
+    value: wallClockSchema,
+    defaultValue: wallClockSchema,
+    /** Without a fixed zone, the field uses the reader's own and doesn't name it. */
+    timeZone: optionalLabelSchema
+  }),
+  v.strictObject({
+    kind: v.literal('color'),
+    id: controlIdSchema,
+    label: optionalLabelSchema,
+    value: colorSchema,
+    defaultValue: colorSchema
+  }),
+  v.strictObject({
+    kind: v.literal('choice'),
+    id: controlIdSchema,
+    label: optionalLabelSchema,
+    options: optionsSchema,
+    value: labelSchema
+  }),
+  v.strictObject({
+    kind: v.literal('multiselect'),
+    id: controlIdSchema,
+    label: optionalLabelSchema,
+    options: optionsSchema,
+    value: pickedSchema
+  }),
+  v.strictObject({
+    kind: v.literal('toggle'),
+    id: controlIdSchema,
+    label: optionalLabelSchema,
+    value: v.boolean()
+  }),
+  v.strictObject({
+    kind: v.literal('button'),
+    id: controlIdSchema,
+    label: labelSchema,
+    value: v.pipe(v.number(), v.safeInteger(), v.minValue(0))
+  }),
+  v.strictObject({
+    kind: v.literal('play'),
+    id: controlIdSchema,
+    label: optionalLabelSchema,
+    isPlaying: v.boolean()
+  })
+]);
+
+export const controlValueSchema = v.union([
+  finiteSchema,
+  numberPairSchema,
+  longTextSchema,
+  pickedSchema,
+  v.boolean(),
+  v.strictObject({isPlaying: v.boolean(), seconds: v.optional(v.pipe(finiteSchema, v.minValue(0)))})
+]);
+
+/** The value of each kind that needs no range or options to check. */
+const VALUE_SCHEMA_BY_KIND = {
+  text: longTextSchema,
+  date: daySchema,
+  dateRange: dayPairSchema,
+  datetime: wallClockSchema,
+  color: colorSchema,
+  toggle: v.boolean(),
+  button: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+  play: v.strictObject({isPlaying: v.boolean(), seconds: v.optional(v.literal(0))})
+} as const;
+
+/** The length is checked first, so a forged list of millions costs nothing to refuse. */
+export const controlDescriptorsSchema = v.pipe(
+  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_CONTROLS),
+  v.array(controlDescriptorSchema)
+);
+
+/*
+ * Inferred types.
+ */
+
+export type ControlDescriptor = v.InferOutput<typeof controlDescriptorSchema>;
+
+export type ControlValue = v.InferOutput<typeof controlValueSchema>;
+
+export type ControlKind = ControlDescriptor['kind'];
+
+export type IconName = (typeof ICON_NAMES)[number];
+
+/*
+ * Helpers.
+ */
+
+/**
+ * Whether `value` is one the control `descriptor` draws could hold: within its range, on its step,
+ * among its options, and in order, so the host never draws what the control can't be.
+ */
+export function checkIsControlValue(descriptor: ControlDescriptor, value: ControlValue): boolean {
+  if (descriptor.kind === 'slider' || descriptor.kind === 'number') {
+    return typeof value === 'number' && checkIsOnTrack(value, descriptor);
+  }
+  if (descriptor.kind === 'range') {
+    return (
+      v.is(numberPairSchema, value) &&
+      value[0] <= value[1] &&
+      value.every(end => checkIsOnTrack(end, descriptor))
+    );
+  }
+  if (descriptor.kind === 'date') {
+    return v.is(daySchema, value) && checkIsWithinDays(value, descriptor);
+  }
+  if (descriptor.kind === 'dateRange') {
+    return (
+      v.is(dayPairSchema, value) &&
+      value[0] <= value[1] &&
+      value.every(day => checkIsWithinDays(day, descriptor))
+    );
+  }
+  if (descriptor.kind === 'choice' || descriptor.kind === 'multiselect') {
+    return checkIsPicked(descriptor.kind, descriptor.options, value);
+  }
+  return v.is(VALUE_SCHEMA_BY_KIND[descriptor.kind], value);
+}
+
+/** The first control drawn at a value it couldn't hold, which the host must never draw. */
+export function findUnheldControl(controls: readonly ControlDescriptor[]): ControlDescriptor | undefined {
+  return controls.find(descriptor => !checkIsControlValue(descriptor, readDescribedValue(descriptor)));
+}
+
+/** The value a descriptor draws its control at, in the form a change to it crosses in. */
+function readDescribedValue(descriptor: ControlDescriptor): ControlValue {
+  if (descriptor.kind === 'play') {
+    return {isPlaying: descriptor.isPlaying};
+  }
+  return descriptor.kind === 'range' || descriptor.kind === 'dateRange' || descriptor.kind === 'multiselect'
+    ? [...descriptor.value]
+    : descriptor.value;
+}
+
+/**
+ * `value` held to `bounds` and moved to the nearest step from the low end. A step past the high end
+ * goes back one, as a browser's range input does. `NaN` stays `NaN`.
+ */
+export function fitToTrack(value: number, bounds: Track): number {
+  const low = bounds.min ?? -Infinity;
+  const high = bounds.max ?? Infinity;
+  const clamped = Math.min(high, Math.max(low, value));
+  const {step} = bounds;
+  if (step === undefined) {
+    return clamped;
+  }
+  const base = bounds.min ?? 0;
+  const snapped = roundToStep(base + Math.round((clamped - base) / step) * step, step);
+  if (snapped > high) {
+    return roundToStep(snapped - step, step);
+  }
+  return snapped < low ? roundToStep(snapped + step, step) : snapped;
+}
+
+function checkIsOnTrack(value: number, bounds: Track): boolean {
+  const isWithin = value >= (bounds.min ?? -Infinity) && value <= (bounds.max ?? Infinity);
+  const fitted = fitToTrack(value, bounds);
+  return isWithin && Math.abs(fitted - value) <= STEP_TOLERANCE * Math.max(1, Math.abs(value));
+}
+
+/** Rounded to the step's own decimals, so steps of 0.1 give 0.3, not 0.30000000000000004. */
+function roundToStep(value: number, step: number): number {
+  // A step such as 1e-7 writes its decimals in its exponent.
+  const [mantissa = '', exponent = '0'] = String(step).split('e');
+  const decimals = Math.max(0, (mantissa.split('.')[1] ?? '').length - Number(exponent));
+  return Number(value.toFixed(Math.min(decimals, MAX_STEP_DECIMALS)));
+}
+
+function checkIsWithinDays(
+  day: string,
+  bounds: {readonly min: string | undefined; readonly max: string | undefined}
+): boolean {
+  return (bounds.min === undefined || day >= bounds.min) && (bounds.max === undefined || day <= bounds.max);
+}
+
+function checkIsPicked(
+  kind: 'choice' | 'multiselect',
+  options: readonly {readonly value: string}[],
+  value: ControlValue
+): boolean {
+  const values = new Set(options.map(option => option.value));
+  if (kind === 'choice') {
+    return typeof value === 'string' && values.has(value);
+  }
+  return Array.isArray(value) && value.every(picked => typeof picked === 'string' && values.has(picked));
+}

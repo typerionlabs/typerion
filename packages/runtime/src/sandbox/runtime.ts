@@ -10,23 +10,31 @@ import {
   computeBodyPreludeSource,
   computeCellModuleSource,
   computeModulePreludeSource,
-  listAffectedCells,
+  planRerun,
   listCellImports,
   RUNTIME_BRIDGE_KEY
 } from '#/sandbox/cellModules.ts';
-import {formatError, formatPreview} from '#/sandbox/formatValue.ts';
+import type {RerunCause} from '#/sandbox/cellModules.ts';
+import {createControlSession} from '#/sandbox/controlSession.ts';
+import type {ControlSession, KeptControl} from '#/sandbox/controlSession.ts';
+import {formatError, formatLogArgument, formatPreview} from '#/sandbox/formatValue.ts';
+import {createLogQueue} from '#/sandbox/logQueue.ts';
 import {installLoopCheck} from '#/sandbox/loopCheck.ts';
 import {beginTracking, checkIsSignal, effect, setEffectErrorHandler, untrack} from '#/sandbox/signals.ts';
 import type {Signal} from '#/sandbox/signals.ts';
 import {readAllowedAppOrigins} from '#/sandboxConfig.ts';
+import {findUnheldControl} from '#/schemas/controls.ts';
+import type {ControlValue} from '#/schemas/controls.ts';
 import {
   hostMessageSchema,
+  LOG_LEVELS,
   MAX_ERROR_LENGTH,
   MAX_EXPORTS,
   PARENT_ORIGIN_PARAM,
-  RUNTIME_CHANNEL
+  RUNTIME_CHANNEL,
+  runtimeMessageSchema
 } from '#/schemas/messages.ts';
-import type {RunCell, RuntimeMessage} from '#/schemas/messages.ts';
+import type {HostMessage, LogLevel, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 
 /*
  * Types.
@@ -46,10 +54,13 @@ type Invalidation = Parameters<Parameters<typeof beginTracking>[0]>[0];
 
 type CellRun = {
   readonly beginBody: () => void;
+  readonly hasBodyBegun: () => boolean;
   readonly readModule: (specifier: string) => Readonly<Record<string, unknown>>;
   readonly endBody: () => void;
   readonly stopEffects: () => void;
   readonly dispose: () => void;
+  readonly controls: ControlSession;
+  readonly watchControls: (onChange: (controlId: number, value: ControlValue) => void) => void;
 };
 
 /*
@@ -61,6 +72,11 @@ type CellRun = {
  * it's stopped as a loop. A body that settles does so in a run or two.
  */
 const MAX_SELF_RERUNS = 100;
+
+/** Bound now, so a cell that replaces its `console` methods can't intercept the runtime's own logs. */
+const NATIVE_CONSOLE = Object.fromEntries(
+  LOG_LEVELS.map(level => [level, console[level].bind(console)])
+) as Readonly<Record<LogLevel, (...values: unknown[]) => void>>;
 
 /*
  * Script.
@@ -79,7 +95,17 @@ const outcomeByCell = new Map<string, StepOutcome>();
 
 const notebook: {runId: number; steps: readonly CellStep[]} = {runId: -1, steps: []};
 
-const invalidated = new Set<string>();
+const invalidated = new Map<string, RerunCause>();
+
+/** Cells off screen that a tick would have run again, which run once they're back. */
+const staleCells = new Set<string>();
+
+/**
+ * Open from a tick until the signal flush it caused has run, so a change it made is known as a
+ * tick's. The flush is a microtask queued as the tick sets the first clock, so it runs before the one
+ * that closes this.
+ */
+const tickWindow = {isOpen: false};
 
 /** How many runs in a row each cell started itself. */
 const selfRerunsByCell = new Map<string, number>();
@@ -90,11 +116,21 @@ const exportNameBySignal = new WeakMap<Signal<unknown>, string>();
 /** Every run and re-run, one after another, so each sees the cells as the one before left them. */
 const work = {tail: Promise.resolve()};
 
+const keptControlsByCell = new Map<string, readonly KeptControl[]>();
+
+/** The cells the host said are off screen. A cell it never measured counts as on screen. */
+const hiddenCells = new Set<string>();
+
+const logQueue = createLogQueue((name, entries, omitted) =>
+  postMessageToHost({type: 'cell-log', name, entries: [...entries], omitted})
+);
+
 installLoopCheck();
 Object.defineProperty(globalThis, RUNTIME_BRIDGE_KEY, {
   value: {
     beginBody: (cellName: string) => readCellRun(cellName).beginBody(),
-    readModule: (cellName: string, specifier: string) => readCellRun(cellName).readModule(specifier)
+    readModule: (cellName: string, specifier: string) => readCellRun(cellName).readModule(specifier),
+    createConsole: createCellConsole
   }
 });
 setEffectErrorHandler(error => postToHost({type: 'uncaught', error: describeError(error)}));
@@ -124,12 +160,58 @@ function readParentOrigin(pageUrl: string, allowedOrigins: readonly string[]): s
   return named;
 }
 
-/** @sideEffect Posts to the parent window. */
+/**
+ * A cell's message waits for that cell's log queued before it, so its lines arrive before it
+ * finishes. Other cells' logs keep to their own batches. A message of no cell waits for every log.
+ * @sideEffect Posts to the parent window.
+ */
 function postToHost(message: RuntimeMessageBody): void {
+  if (message.type === 'run-finished') {
+    logQueue.flush();
+  } else if (checkIsCellResult(message)) {
+    logQueue.flush(message.name);
+  }
+  postMessageToHost(message);
+}
+
+function checkIsCellResult(
+  message: RuntimeMessageBody
+): message is Extract<RuntimeMessageBody, {readonly type: 'cell-finished' | 'cell-failed' | 'cell-skipped'}> {
+  return (
+    message.type === 'cell-finished' || message.type === 'cell-failed' || message.type === 'cell-skipped'
+  );
+}
+
+/** @sideEffect Posts to the parent window. */
+function postMessageToHost(message: RuntimeMessageBody): void {
   window.parent.postMessage({...message, channel: RUNTIME_CHANNEL}, parentOrigin);
 }
 
-/** @sideEffect Queues the host's run. */
+/** Only the log levels are the cell's own. Every other key, `constructor` included, is the browser's. */
+function createCellConsole(cellName: string): Console {
+  const levels = new Map<PropertyKey, (...values: unknown[]) => void>(
+    LOG_LEVELS.map(level => [level, (...values: unknown[]) => queueLog(cellName, level, values)])
+  );
+  return new Proxy(console, {get: (target, key) => levels.get(key) ?? Reflect.get(target, key)});
+}
+
+/** @sideEffect Queues a cell's log entry, and writes it to the browser's console while it isn't a flood. */
+function queueLog(cellName: string, level: LogLevel, values: readonly unknown[]): void {
+  if (logQueue.add(cellName, level, values.map(describeLogArgument).join(' '))) {
+    NATIVE_CONSOLE[level](`[cell:${cellName}]`, ...values);
+  }
+}
+
+/** A value that throws as it is read, as a getter or proxy may, must not fail the log. */
+function describeLogArgument(value: unknown): string {
+  try {
+    return formatLogArgument(value);
+  } catch {
+    return 'a value that throws as it is read';
+  }
+}
+
+/** @sideEffect Acts on the host's message. */
 function handleHostMessage(event: MessageEvent): void {
   if (!checkIsFromParent(event)) {
     return;
@@ -139,8 +221,65 @@ function handleHostMessage(event: MessageEvent): void {
     reportUnreadable(event.data, parsed.issues[0].message);
     return;
   }
-  const message = parsed.output;
-  queueWork(() => runNotebook(message.runId, message.cells));
+  handleParsedMessage(parsed.output);
+}
+
+/** @sideEffect Queues a run, moves a control, or moves every playing clock on. */
+function handleParsedMessage(message: HostMessage): void {
+  if (message.type === 'run') {
+    queueWork(() => runNotebook(message.runId, message.cells));
+    return;
+  }
+  if (message.type === 'tick') {
+    tickVisibleClocks(message.deltaMs);
+    return;
+  }
+  if (message.type === 'set-visible') {
+    setVisible(message.cellName, message.isVisible);
+    return;
+  }
+  moveControl(message);
+}
+
+/** @sideEffect Writes `hiddenCells`, and runs a stale cell that's back on screen. */
+function setVisible(cellName: string, isVisible: boolean): void {
+  if (!isVisible) {
+    hiddenCells.add(cellName);
+    return;
+  }
+  hiddenCells.delete(cellName);
+  if (staleCells.delete(cellName)) {
+    queueRerun(cellName, 'change');
+  }
+}
+
+/**
+ * A clock off screen holds still, so only the cells a reader can see run again on each frame.
+ * @sideEffect Moves each visible cell's playing clocks on.
+ */
+function tickVisibleClocks(deltaMs: number): void {
+  tickWindow.isOpen = true;
+  for (const [cellName, cellRun] of runByCell) {
+    if (!hiddenCells.has(cellName)) {
+      cellRun.controls.tick(deltaMs);
+    }
+  }
+  queueMicrotask(() => {
+    tickWindow.isOpen = false;
+  });
+}
+
+/**
+ * A value the control can't take is a host bug, so it shows only in the console.
+ * @sideEffect Sets the control's signal, or logs with `console.error`.
+ */
+function moveControl(message: Extract<HostMessage, {readonly type: 'set-control'}>): void {
+  const isTaken = runByCell.get(message.cellName)?.controls.setControl(message.controlId, message.value);
+  if (isTaken === false) {
+    console.error(
+      `The runtime got a value for control ${message.controlId} of cell:${message.cellName} that it can't take.`
+    );
+  }
 }
 
 /**
@@ -171,14 +310,16 @@ function queueWork(job: () => Promise<void>): void {
 async function runNotebook(runId: number, cells: readonly RunCell[]): Promise<void> {
   const steps = cells.map(cell => ({...cell, cellImports: listCellImports(cell.javascript)}));
   const names = new Set(steps.map(step => step.name));
-  for (const cellName of runByCell.keys()) {
+  for (const cellName of new Set([...runByCell.keys(), ...keptControlsByCell.keys()])) {
     if (!names.has(cellName)) {
       dropCell(cellName);
+      keptControlsByCell.delete(cellName);
     }
   }
   notebook.runId = runId;
   notebook.steps = steps;
   invalidated.clear();
+  staleCells.clear();
   selfRerunsByCell.clear();
   await runSteps(runId, steps);
   postToHost({type: 'run-finished', runId});
@@ -186,11 +327,17 @@ async function runNotebook(runId: number, cells: readonly RunCell[]): Promise<vo
 
 /** @sideEffect Runs the cells, and posts their results. */
 async function rerunInvalidated(): Promise<void> {
-  const affected = listAffectedCells(notebook.steps, new Set(invalidated));
+  const plan = planRerun(notebook.steps, new Map(invalidated), cellName => hiddenCells.has(cellName));
   invalidated.clear();
+  for (const cellName of plan.stale) {
+    staleCells.add(cellName);
+  }
+  for (const cellName of plan.toRun) {
+    staleCells.delete(cellName);
+  }
   await runSteps(
     notebook.runId,
-    notebook.steps.filter(step => affected.has(step.name))
+    notebook.steps.filter(step => plan.toRun.has(step.name))
   );
 }
 
@@ -220,8 +367,8 @@ async function runSteps(runId: number, steps: readonly CellStep[]): Promise<void
 async function runCell(runId: number, step: CellStep): Promise<StepOutcome> {
   const {name} = step;
   postToHost({type: 'cell-started', runId, name});
-  runByCell.get(name)?.dispose();
-  const cellRun = createCellRun(change => invalidateCell(name, change));
+  stopCellRun(name);
+  const cellRun = createCellRun(name, change => invalidateCell(name, change));
   runByCell.set(name, cellRun);
   const startedAt = performance.now();
   const bodyPreludeUrl = createModuleUrl(computeBodyPreludeSource(name));
@@ -233,23 +380,32 @@ async function runCell(runId: number, step: CellStep): Promise<StepOutcome> {
   );
   const created: {moduleUrl: string | undefined} = {moduleUrl: undefined};
   try {
-    const source = computeCellModuleSource({
+    const parts = {
       cellName: name,
       javascript: step.javascript,
       bodyPreludeUrl,
       preludeUrlByModule,
       moduleUrlByCell
-    });
-    const moduleUrl = createModuleUrl(source);
-    created.moduleUrl = moduleUrl;
-    cellNameByModuleUrl.set(moduleUrl, name);
-    const namespace = (await import(/* @vite-ignore */ moduleUrl)) as Readonly<Record<string, unknown>>;
+    };
+    const {namespace, moduleUrl} = await importCellModule(parts, cellRun, created);
     cellRun.endBody();
-    replaceModuleUrl(name, moduleUrl);
     const exports = Object.keys(namespace)
       .slice(0, MAX_EXPORTS)
       .map(exportName => ({name: exportName, preview: describeExport(exportName, namespace[exportName])}));
-    postToHost({type: 'cell-finished', runId, name, durationMs: performance.now() - startedAt, exports});
+    const controls = cellRun.controls.finish(namespace);
+    checkIsReadable({type: 'cell-finished', runId, name, durationMs: 0, exports, controls});
+    replaceModuleUrl(name, moduleUrl);
+    postToHost({
+      type: 'cell-finished',
+      runId,
+      name,
+      durationMs: performance.now() - startedAt,
+      exports,
+      controls
+    });
+    cellRun.watchControls((controlId, value) =>
+      postToHost({type: 'control-changed', name, controlId, value})
+    );
     return 'finished';
   } catch (error) {
     cellRun.endBody();
@@ -269,8 +425,56 @@ async function runCell(runId: number, step: CellStep): Promise<StepOutcome> {
   }
 }
 
+/**
+ * The cell's module, which imports the runtime's `console` for the cell unless the cell declares its
+ * own at the top level. Only the engine's parser knows every way to declare one, so a module that
+ * fails to parse or link before its body began loads once more without it. A cell's real syntax error
+ * fails the same way twice, and its body never runs twice, since a parse or link error comes before
+ * any of it runs.
+ * @sideEffect Imports the module, and points `created` at its URL.
+ */
+async function importCellModule(
+  parts: Omit<Parameters<typeof computeCellModuleSource>[0], 'console'>,
+  cellRun: CellRun,
+  created: {moduleUrl: string | undefined}
+): Promise<{readonly namespace: Readonly<Record<string, unknown>>; readonly moduleUrl: string}> {
+  try {
+    return await importModuleSource(
+      computeCellModuleSource({...parts, console: 'runtime'}),
+      parts.cellName,
+      created
+    );
+  } catch (error) {
+    if (!checkIsBeforeBody(error, cellRun)) {
+      throw error;
+    }
+  }
+  if (created.moduleUrl !== undefined) {
+    revokeModuleUrl(created.moduleUrl);
+  }
+  return importModuleSource(computeCellModuleSource({...parts, console: 'cell'}), parts.cellName, created);
+}
+
+/** A parse or link error, which comes before any of the cell's body runs. */
+function checkIsBeforeBody(error: unknown, cellRun: CellRun): boolean {
+  return error instanceof SyntaxError && !cellRun.hasBodyBegun();
+}
+
+/** @sideEffect Imports the source as a blob module, and points `created` at its URL. */
+async function importModuleSource(
+  source: string,
+  cellName: string,
+  created: {moduleUrl: string | undefined}
+): Promise<{readonly namespace: Readonly<Record<string, unknown>>; readonly moduleUrl: string}> {
+  const moduleUrl = createModuleUrl(source);
+  created.moduleUrl = moduleUrl;
+  cellNameByModuleUrl.set(moduleUrl, cellName);
+  const namespace = (await import(/* @vite-ignore */ moduleUrl)) as Readonly<Record<string, unknown>>;
+  return {namespace, moduleUrl};
+}
+
 /** An effect made after the run ended, as by a timer it left behind, stops at once. */
-function createCellRun(onInvalidate: (change: Invalidation) => void): CellRun {
+function createCellRun(cellName: string, onInvalidate: (change: Invalidation) => void): CellRun {
   const stops = new Set<() => void>();
   const state: {
     tracking: ReturnType<typeof beginTracking> | undefined;
@@ -289,7 +493,8 @@ function createCellRun(onInvalidate: (change: Invalidation) => void): CellRun {
       stop();
     };
   };
-  const modules = createBuiltInModules(runEffect);
+  const controls = createControlSession(cellName, keptControlsByCell.get(cellName) ?? []);
+  const modules = createBuiltInModules(runEffect, controls.placer);
   const stopEffects = (): void => {
     state.isStopped = true;
     for (const stop of stops) {
@@ -298,6 +503,7 @@ function createCellRun(onInvalidate: (change: Invalidation) => void): CellRun {
     stops.clear();
   };
   const endBody = (): void => {
+    controls.endBody();
     if (state.tracking === undefined || state.isBodyDone) {
       return;
     }
@@ -308,6 +514,7 @@ function createCellRun(onInvalidate: (change: Invalidation) => void): CellRun {
     beginBody: () => {
       state.tracking ??= beginTracking(onInvalidate);
     },
+    hasBodyBegun: () => state.tracking !== undefined,
     readModule: specifier => {
       const values = modules[specifier];
       if (values === undefined) {
@@ -321,7 +528,9 @@ function createCellRun(onInvalidate: (change: Invalidation) => void): CellRun {
       endBody();
       state.tracking?.dispose();
       stopEffects();
-    }
+    },
+    controls,
+    watchControls: onChange => controls.watch(runEffect, onChange)
   };
 }
 
@@ -347,8 +556,23 @@ function invalidateCell(cellName: string, change: Invalidation): void {
     stopLoop(cellName, change.signals);
     return;
   }
+  queueRerun(cellName, readCause(change));
+}
+
+/** A change made after the body, while a tick's flush runs, is the tick's. */
+function readCause(change: Invalidation): RerunCause {
+  return tickWindow.isOpen && change.timing === 'after-body' ? 'tick' : 'change';
+}
+
+/**
+ * A cell any change reached runs, whatever ticks reached it too.
+ * @sideEffect Queues a re-run when none is waiting.
+ */
+function queueRerun(cellName: string, cause: RerunCause): void {
   const isFirst = invalidated.size === 0;
-  invalidated.add(cellName);
+  if (invalidated.get(cellName) !== 'change') {
+    invalidated.set(cellName, cause);
+  }
   if (isFirst) {
     queueWork(rerunInvalidated);
   }
@@ -377,10 +601,19 @@ function stopLoop(cellName: string, signals: readonly Signal<unknown>[]): void {
 
 /** @sideEffect Stops the cell's run and drops its module. */
 function dropCell(cellName: string): void {
-  runByCell.get(cellName)?.dispose();
+  stopCellRun(cellName);
   runByCell.delete(cellName);
   outcomeByCell.delete(cellName);
   removeModuleUrl(cellName);
+}
+
+/** @sideEffect Stops the cell's run, and writes `keptControlsByCell`. */
+function stopCellRun(cellName: string): void {
+  const cellRun = runByCell.get(cellName);
+  if (cellRun !== undefined) {
+    keptControlsByCell.set(cellName, cellRun.controls.keep());
+    cellRun.dispose();
+  }
 }
 
 /**
@@ -427,6 +660,24 @@ function removeModuleUrl(cellName: string): void {
 function revokeModuleUrl(moduleUrl: string): void {
   URL.revokeObjectURL(moduleUrl);
   cellNameByModuleUrl.delete(moduleUrl);
+}
+
+/**
+ * The host silently drops a message its schema refuses, so fail here instead of seeming never to finish.
+ * @throws When the host would refuse the message, naming the field.
+ */
+function checkIsReadable(message: Extract<RuntimeMessageBody, {readonly type: 'cell-finished'}>): void {
+  const parsed = v.safeParse(runtimeMessageSchema, {...message, channel: RUNTIME_CHANNEL});
+  if (!parsed.success) {
+    const path = v.getDotPath(parsed.issues[0]) ?? 'result';
+    throw new Error(`This cell's ${path} holds what Typerion can't show: ${parsed.issues[0].message}`);
+  }
+  const unheld = findUnheldControl(message.controls);
+  if (unheld !== undefined) {
+    throw new Error(
+      `This cell's controls.${unheld.id} holds a value its control can't, outside its range, step or options.`
+    );
+  }
 }
 
 /** Cut to the cap a message holds, so a cell's huge error still reaches the host. */

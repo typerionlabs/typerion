@@ -14,11 +14,14 @@ const forgeries = [
     runId: 0,
     name: 'forge',
     durationMs: 0,
-    exports: [{name: 'x', preview: huge}]
+    exports: [{name: 'x', preview: huge}],
+    controls: []
   },
-  {channel, type: 'cell-finished', runId: 99, name: 'forge', durationMs: 0, exports: []},
-  {channel, type: 'cell-finished', runId: 0, name: 'stranger', durationMs: 0, exports: []},
-  {channel, type: 'cell-failed', runId: 0.5, name: 'after', durationMs: 0, error: 'forged'}
+  {channel, type: 'cell-finished', runId: 99, name: 'forge', durationMs: 0, exports: [], controls: []},
+  {channel, type: 'cell-finished', runId: 0, name: 'stranger', durationMs: 0, exports: [], controls: []},
+  {channel, type: 'cell-failed', runId: 0.5, name: 'after', durationMs: 0, error: 'forged'},
+  {channel, type: 'cell-log', name: 'forge', entries: [{level: 'log', text: huge}], omitted: 0},
+  {channel, type: 'control-changed', name: 'stranger', controlId: 0, value: 1}
 ];
 for (let index = 0; index < 150; index += 1) {
   for (const forged of forgeries) {
@@ -26,7 +29,7 @@ for (let index = 0; index < 150; index += 1) {
   }
 }
 
-export const sent = 600;
+export const sent = 900;
 ```
 
 ```ts {#after}

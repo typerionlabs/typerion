@@ -25,6 +25,16 @@ export function formatPreview(value: unknown): string {
   return text.length > MAX_PREVIEW_LENGTH ? `${text.slice(0, MAX_PREVIEW_LENGTH - 1)}…` : text;
 }
 
+export function formatLogArgument(value: unknown): string {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (value instanceof Error) {
+    return value.stack ?? `${value.name}: ${value.message}`;
+  }
+  return inspect(value, 0, new Set());
+}
+
 /** The stack keeps the cells' own frames and drops the runtime's, which only Typerion wrote. */
 export function formatError(error: unknown, cellNameByModuleUrl: ReadonlyMap<string, string>): string {
   if (!(error instanceof Error)) {
