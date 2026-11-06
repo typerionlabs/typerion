@@ -5,7 +5,7 @@ import {defineConfig} from '@pandacss/dev';
  */
 
 export default defineConfig({
-  designSystem: '@typerionlabs/ui',
+  designSystem: '@typerionlabs/editor',
   include: ['src/**/*.{ts,tsx}'],
   exclude: ['src/routeTree.gen.ts'],
   outdir: 'styled-system'

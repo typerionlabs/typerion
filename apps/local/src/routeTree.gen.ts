@@ -10,33 +10,53 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DraftsIdIndexRouteImport } from './routes/drafts/$id/index'
+import { Route as DraftsIdEditRouteImport } from './routes/drafts/$id/edit'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DraftsIdIndexRoute = DraftsIdIndexRouteImport.update({
+  id: '/drafts/$id/',
+  path: '/drafts/$id/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DraftsIdEditRoute = DraftsIdEditRouteImport.update({
+  id: '/drafts/$id/edit',
+  path: '/drafts/$id/edit',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/drafts/$id/edit': typeof DraftsIdEditRoute
+  '/drafts/$id/': typeof DraftsIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/drafts/$id/edit': typeof DraftsIdEditRoute
+  '/drafts/$id': typeof DraftsIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/drafts/$id/edit': typeof DraftsIdEditRoute
+  '/drafts/$id/': typeof DraftsIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/drafts/$id/edit' | '/drafts/$id/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/drafts/$id/edit' | '/drafts/$id'
+  id: '__root__' | '/' | '/drafts/$id/edit' | '/drafts/$id/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DraftsIdEditRoute: typeof DraftsIdEditRoute
+  DraftsIdIndexRoute: typeof DraftsIdIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +68,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/drafts/$id/': {
+      id: '/drafts/$id/'
+      path: '/drafts/$id'
+      fullPath: '/drafts/$id/'
+      preLoaderRoute: typeof DraftsIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/drafts/$id/edit': {
+      id: '/drafts/$id/edit'
+      path: '/drafts/$id/edit'
+      fullPath: '/drafts/$id/edit'
+      preLoaderRoute: typeof DraftsIdEditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DraftsIdEditRoute: DraftsIdEditRoute,
+  DraftsIdIndexRoute: DraftsIdIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

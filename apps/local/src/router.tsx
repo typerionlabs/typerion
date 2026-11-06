@@ -1,12 +1,17 @@
+import {QueryClient} from '@tanstack/react-query';
 import {createRouter} from '@tanstack/react-router';
 
+import {createLocalHost} from '#/lib/localHost.ts';
 import {routeTree} from '#/routeTree.gen.ts';
 
 /*
  * Helpers.
  */
 
-/** One router per request on the server. */
+/** One router per request on the server, with its own query cache and editor host. */
 export function getRouter() {
-  return createRouter({routeTree, scrollRestoration: true});
+  const queryClient = new QueryClient();
+  const host = createLocalHost((href, options) => void router.navigate({href, replace: options?.replace}));
+  const router = createRouter({routeTree, scrollRestoration: true, context: {queryClient, host}});
+  return router;
 }

@@ -1,0 +1,43 @@
+import {defineConfig, devices} from '@playwright/test';
+
+/*
+ * Constants.
+ */
+
+/** Apart from the dev server's own port, so a spec runs beside it. Its sandboxes take the next port. */
+const E2E_PORT = 5390;
+
+/**
+ * Chromium itself rather than its headless shell, which keeps every frame in the page's process, as no
+ * browser a reader uses does.
+ */
+const CHROMIUM = {...devices['Desktop Chrome'], channel: 'chromium'};
+
+/*
+ * Config.
+ */
+
+export default defineConfig({
+  testDir: 'e2e',
+  outputDir: 'dist/e2e',
+  // The first check loads the checker's WebAssembly, and a cold dev server compiles the editor first.
+  timeout: 90_000,
+  use: {baseURL: `http://127.0.0.1:${E2E_PORT}`, trace: 'retain-on-failure'},
+  projects: [
+    {name: 'desktop', use: CHROMIUM},
+    // The servers' answers don't depend on the screen, so a phone runs only the pages.
+    {
+      name: 'phone',
+      testIgnore: 'servers.spec.ts',
+      use: {...CHROMIUM, viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}
+    }
+  ],
+  webServer: {
+    command: `bun run dev --port ${E2E_PORT}`,
+    url: `http://127.0.0.1:${E2E_PORT}/`,
+    reuseExistingServer: false,
+    // Shows a dependency Vite optimizes mid-run, which reloads the page under a spec.
+    stdout: 'pipe',
+    timeout: 120_000
+  }
+});

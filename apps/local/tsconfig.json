@@ -9,5 +9,5 @@
     // TanStack Start warns that this setting can leak server code into the client bundle.
     "verbatimModuleSyntax": false
   },
-  "include": ["src", "styled-system", "*.ts"]
+  "include": ["src", "e2e", "styled-system", "*.ts"]
 }

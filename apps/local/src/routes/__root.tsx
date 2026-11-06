@@ -1,5 +1,10 @@
-import {createRootRoute, HeadContent, Outlet, Scripts} from '@tanstack/react-router';
-import {FONT_PRELOADS} from '@typerionlabs/ui';
+import type {QueryClient} from '@tanstack/react-query';
+import {createRootRouteWithContext, HeadContent, Outlet, Scripts, useRouter} from '@tanstack/react-router';
+import {AppShell, EditorProvider} from '@typerionlabs/editor';
+import type {EditorHost} from '@typerionlabs/editor';
+import {FONT_PRELOADS, Link, LinkProvider} from '@typerionlabs/ui';
+
+import {css} from '#styled-system/css/index.js';
 
 import stylesheet from '#/index.css?url';
 
@@ -7,7 +12,7 @@ import stylesheet from '#/index.css?url';
  * Components.
  */
 
-export const Route = createRootRoute({
+export const Route = createRootRouteWithContext<{queryClient: QueryClient; host: EditorHost}>()({
   head: () => ({
     meta: [
       {charSet: 'utf-8'},
@@ -17,6 +22,7 @@ export const Route = createRootRoute({
     // The stylesheet and the fonts, linked in the server-rendered head, so the first frame paints
     // styled and in the design system's fonts.
     links: [
+      {rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg'},
       ...FONT_PRELOADS.map(href => ({
         rel: 'preload',
         href,
@@ -27,19 +33,47 @@ export const Route = createRootRoute({
       {rel: 'stylesheet', href: stylesheet}
     ]
   }),
-  component: RootDocument
+  component: RootDocument,
+  notFoundComponent: PageNotFound
 });
 
 function RootDocument() {
+  const router = useRouter();
+  const {queryClient, host} = Route.useRouteContext();
   return (
     <html lang="en">
       <head>
         <HeadContent />
       </head>
       <body>
-        <Outlet />
+        {/* Every address is a path of this app, with no base path to add, so a link's href is as written. */}
+        <LinkProvider navigate={href => void router.navigate({href})}>
+          <EditorProvider host={host} queryClient={queryClient}>
+            <Outlet />
+          </EditorProvider>
+        </LinkProvider>
         <Scripts />
       </body>
     </html>
   );
 }
+
+/** Any address no page answers, inside the shell, so the notebooks stay a tap away. */
+function PageNotFound() {
+  return (
+    <AppShell currentId={undefined}>
+      <h1 className={title}>This page isn’t here</h1>
+      <p className={note}>
+        Its address may be mistyped, or the page moved. <Link href="/">Go home</Link>
+      </p>
+    </AppShell>
+  );
+}
+
+/*
+ * Styles.
+ */
+
+const title = css({fontFamily: 'heading', fontSize: 'title', fontWeight: 'title', color: 'text'});
+
+const note = css({fontSize: 'note', color: 'text.muted'});

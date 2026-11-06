@@ -1,7 +1,7 @@
 import {createFileRoute} from '@tanstack/react-router';
-import {Button, closeGlyph, IconButton} from '@typerionlabs/ui';
+import {AppShell} from '@typerionlabs/editor';
 
-import {css, cx} from '#styled-system/css/index.js';
+import {css} from '#styled-system/css/index.js';
 
 /*
  * Components.
@@ -13,34 +13,17 @@ export const Route = createFileRoute('/')({
 
 function Home() {
   return (
-    <main className={css({display: 'flex', flexWrap: 'wrap'})}>
-      <ControlsPanel mode="light" />
-      <ControlsPanel mode="dark" />
-    </main>
+    <AppShell currentId={undefined}>
+      <h1 className={title}>Typerion</h1>
+      <p className={lede}>Interactive notebooks in your browser, kept in this browser’s storage.</p>
+    </AppShell>
   );
 }
 
-/** The controls in one mode, pinned by its class whatever the system's scheme. */
-function ControlsPanel({mode}: {mode: 'light' | 'dark'}) {
-  return (
-    <section
-      className={cx(
-        mode,
-        css({
-          display: 'flex',
-          flex: '1',
-          alignItems: 'center',
-          gap: 'control.gap',
-          padding: 'control.inline',
-          backgroundColor: 'page',
-          color: 'text'
-        })
-      )}
-    >
-      <Button variant="primary">Run all</Button>
-      <Button>Share</Button>
-      <Button variant="quiet">Cancel</Button>
-      <IconButton glyph={closeGlyph} label="Close" variant="quiet" />
-    </section>
-  );
-}
+/*
+ * Styles.
+ */
+
+const title = css({fontFamily: 'heading', fontSize: 'title', fontWeight: 'title', color: 'text'});
+
+const lede = css({fontSize: 'note', color: 'text.muted'});

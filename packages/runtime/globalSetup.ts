@@ -1,8 +1,7 @@
-import {existsSync, readdirSync, readFileSync} from 'node:fs';
+import {readdirSync, readFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import type {IncomingMessage, ServerResponse} from 'node:http';
 import type {AddressInfo} from 'node:net';
-import {extname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {buildNotebook, listBuiltInExports} from '@typerionlabs/compiler';
@@ -12,7 +11,7 @@ import {readNotebookFile} from '@typerionlabs/format';
 import {build} from 'vite-plus';
 import type {TestProject} from 'vite-plus/test/node';
 
-import {CONFIGURED_PAGE_PATHS, computeFrameAncestors, fillSandboxConfig, SANDBOX_DIR} from '#/pages.ts';
+import {CONFIGURED_PAGE_PATHS, computeFrameAncestors, fillSandboxConfig, readSandboxFile} from '#/pages.ts';
 import type {SandboxConfig} from '#/pages.ts';
 import type {RunCell} from '#/schemas/messages.ts';
 
@@ -43,14 +42,6 @@ const FIXTURES = new URL('./fixtures/', import.meta.url);
 const FILE_SUFFIX = '.typerion.md';
 
 const VITE_CONFIG = fileURLToPath(new URL('./vite.config.ts', import.meta.url));
-
-/** Anything else under the build is not served. */
-const CONTENT_TYPES: Readonly<Record<string, string>> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.woff2': 'font/woff2',
-  '.txt': 'text/plain; charset=utf-8'
-};
 
 /** A host every browser should send to this machine, which gives the sandbox an origin of its own. */
 const SANDBOX_HOST = 'sandbox.localhost';
@@ -141,28 +132,6 @@ function serveSandboxFile(
   response.end(
     isConfigured ? fillSandboxConfig(file.content.toString('utf8'), configs.tagConfig) : file.content
   );
-}
-
-/** A file of the build by its served path, or `undefined` for none, or one outside the build. */
-function readSandboxFile(
-  pathname: string
-): {readonly content: Buffer; readonly contentType: string} | undefined {
-  const filePath = resolveSandboxPath(pathname);
-  if (filePath === undefined || !existsSync(filePath)) {
-    return undefined;
-  }
-  const contentType = CONTENT_TYPES[extname(filePath)];
-  return contentType === undefined ? undefined : {content: readFileSync(filePath), contentType};
-}
-
-/** A path with a malformed escape, or one that climbs out of the build, names no file of it. */
-function resolveSandboxPath(pathname: string): string | undefined {
-  try {
-    const filePath = resolve(SANDBOX_DIR, `.${decodeURIComponent(pathname)}`);
-    return filePath.startsWith(SANDBOX_DIR) ? filePath : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 async function buildFixtures(): Promise<Readonly<Record<string, BuiltFixture>>> {
