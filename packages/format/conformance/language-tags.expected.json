@@ -10,6 +10,7 @@
       "language": "ts",
       "source": "export const a = 1;",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -18,6 +19,7 @@
       "language": "ts",
       "source": "export const b = 2;",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -26,6 +28,7 @@
       "language": "py",
       "source": "c = 3",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -34,6 +37,7 @@
       "language": "py",
       "source": "d = 4",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -42,6 +46,7 @@
       "language": "r",
       "source": "e <- 5",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null,
       "shares": null
@@ -51,6 +56,7 @@
       "language": "sql",
       "source": "select 6 as f",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null,
       "columns": null
@@ -60,6 +66,7 @@
       "language": "data",
       "source": "g\n7",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null,
       "key": null,

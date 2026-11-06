@@ -1,0 +1,5 @@
+{
+  "code": "front-matter-not-yaml",
+  "line": 4,
+  "message": "The front matter is not valid YAML: All mapping items must start at the same column."
+}

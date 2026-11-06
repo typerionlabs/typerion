@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "title": "Closing blocks",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "after",
+      "language": "ts",
+      "source": "export const after = 1;",
+      "read": null,
+      "classes": [],
+      "attributes": [],
+      "shell": null
+    }
+  ],
+  "references": "@misc{first, title = {First}}",
+  "lock": {
+    "packages": {
+      "npm": {
+        "axios": {
+          "version": "1.20.0",
+          "sha256": null
+        }
+      }
+    },
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": [
+    {
+      "code": "repeated-closing-block",
+      "line": 20,
+      "message": "The file already has a lock block, and only the last one counts. Merge the two into one."
+    }
+  ]
+}

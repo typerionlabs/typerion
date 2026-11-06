@@ -1,0 +1,1 @@
+---typerion: 1title: "Old Mac"summary: ""---<!-- cell intro -->Written with lone CR line endings.```ts {#a}export const a = 1;```

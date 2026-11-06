@@ -10,6 +10,7 @@
       "language": "md",
       "source": "Run this in a terminal:\n\n```bash\nbun run check\n```\n\nA fence inside a list stays prose, name or not:\n\n- Step one:\n\n  ```ts {#nested}\n  const nested = 1;\n  ```",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -18,6 +19,7 @@
       "language": "ts",
       "source": "export const real = 1;",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     }

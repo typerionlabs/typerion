@@ -1,0 +1,5 @@
+{
+  "code": "front-matter-not-yaml",
+  "line": 5,
+  "message": "The front matter is not valid YAML: Map keys must be unique."
+}

@@ -1,0 +1,207 @@
+import {parse as parseToml, stringify as stringifyToml, TomlError} from 'smol-toml';
+import * as v from 'valibot';
+
+import {NotebookFileError, RESERVED_KEYS} from '#/problems.ts';
+import {SHA256_PATTERN} from '#/schemas/notebook.ts';
+import type {Lock, LockEcosystem, LockEntry, LockTables} from '#/types/notebook.ts';
+
+/*
+ * Constants.
+ */
+
+export const REFERENCES_CLASS = 'references';
+
+export const LOCK_CLASS = 'lock';
+
+/** In the order a writer writes them. */
+const LOCK_ECOSYSTEMS: readonly LockEcosystem[] = ['npm', 'pypi', 'cran'];
+
+/** The table of what the pinned packages depend on, with a table per ecosystem under it. */
+const RESOLVED_TABLE = 'resolved';
+
+/*
+ * Schemas.
+ */
+
+/** A version string, or a table with the version and an optional hash. A table's other keys are dropped. */
+const lockEntrySchema = v.pipe(
+  v.union(
+    [
+      v.pipe(
+        v.string(),
+        v.transform((version): {version: string; sha256: unknown} => ({version, sha256: undefined}))
+      ),
+      v.pipe(
+        v.looseObject({version: v.string(), sha256: v.optional(v.unknown())}),
+        v.transform(entry => ({version: entry.version, sha256: entry.sha256}))
+      )
+    ],
+    'needs its version, as text in quotes.'
+  ),
+  // Checked after the union, so an entry whose version is fine says what's wrong with its hash.
+  v.check(
+    entry =>
+      entry.sha256 === undefined || (typeof entry.sha256 === 'string' && SHA256_PATTERN.test(entry.sha256)),
+    'needs its `sha256` as 64 hex digits.'
+  ),
+  v.transform((entry): LockEntry => ({version: entry.version, sha256: entry.sha256 as string | undefined}))
+);
+
+const lockTablesSchema = v.looseObject(
+  Object.fromEntries(
+    LOCK_ECOSYSTEMS.map(ecosystem => [
+      ecosystem,
+      v.optional(v.record(v.string(), lockEntrySchema, 'needs to be a table of packages and their versions.'))
+    ])
+  )
+);
+
+/*
+ * Helpers.
+ */
+
+/** `line` is the fence's opening line. */
+export function readLock(source: string, line: number): Lock {
+  const parsed = parseLockToml(source, line);
+  const resolved = parsed[RESOLVED_TABLE];
+  // A `resolved` that holds no tables, such as a string, resolves nothing.
+  const isResolvedTable = typeof resolved === 'object' && !Array.isArray(resolved);
+  return {
+    packages: readLockTables(parsed, line, ''),
+    resolved: isResolvedTable ? readLockTables(resolved, line, `${RESOLVED_TABLE}.`) : {},
+    kept: Object.fromEntries(Object.entries(parsed).filter(([key]) => !checkIsReadLockKey(key)))
+  };
+}
+
+export function checkIsReadLockKey(key: string): boolean {
+  return key === RESOLVED_TABLE || (LOCK_ECOSYSTEMS as readonly string[]).includes(key);
+}
+
+export function writeLock(lock: Lock): string {
+  const keptEntries = Object.entries(lock.kept);
+  const keptValues = Object.fromEntries(keptEntries.filter(([, value]) => !checkIsTomlTable(value)));
+  const keptTables = Object.fromEntries(keptEntries.filter(([, value]) => checkIsTomlTable(value)));
+  // TOML puts a document's top-level values before its first table, so kept values lead.
+  const parts = [
+    writeKeptToml(keptValues),
+    ...LOCK_ECOSYSTEMS.map(ecosystem => writeLockTable(ecosystem, lock.packages[ecosystem])),
+    ...LOCK_ECOSYSTEMS.map(ecosystem =>
+      writeLockTable(`${RESOLVED_TABLE}.${ecosystem}`, lock.resolved[ecosystem])
+    ),
+    writeKeptToml(keptTables)
+  ];
+  return parts
+    .filter(part => part !== '')
+    .join('\n')
+    .trimEnd();
+}
+
+function parseLockToml(source: string, line: number): Record<string, unknown> {
+  try {
+    return parseToml(source);
+  } catch (error) {
+    if (!(error instanceof TomlError)) {
+      throw error;
+    }
+    // A TOML error's line counts from the fence's content, which starts on the line after the fence.
+    throw new NotebookFileError(
+      'lock-not-toml',
+      line + error.line,
+      `The lock is not valid TOML: ${error.message.split('\n')[0] ?? ''}`
+    );
+  }
+}
+
+/** `at` is where the tables sit in the lock, as `resolved.`, for the error's path. */
+function readLockTables(tables: unknown, line: number, at: string): LockTables {
+  checkReservedNames(tables, line, at);
+  const read = v.safeParse(lockTablesSchema, tables);
+  if (!read.success) {
+    const [issue] = read.issues;
+    throw new NotebookFileError(
+      'invalid-lock-entry',
+      line,
+      `The lock's \`${at}${v.getDotPath(issue) ?? ''}\` ${issue.message}`
+    );
+  }
+  return Object.fromEntries(
+    LOCK_ECOSYSTEMS.flatMap(ecosystem => {
+      const entries = read.output[ecosystem];
+      return entries === undefined || Object.keys(entries).length === 0 ? [] : [[ecosystem, entries]];
+    })
+  );
+}
+
+/**
+ * Sorts by code point, not locale, so the order is the same everywhere. Lowercasing first keeps `R6`
+ * among the lowercase names.
+ */
+function compareLockNames(left: string, right: string): number {
+  const folded = compareCodePoints(left.toLowerCase(), right.toLowerCase());
+  return folded === 0 ? compareCodePoints(left, right) : folded;
+}
+
+function compareCodePoints(left: string, right: string): number {
+  const leftPoints = Array.from(left, character => character.codePointAt(0) ?? 0);
+  const rightPoints = Array.from(right, character => character.codePointAt(0) ?? 0);
+  const differing = leftPoints.findIndex((point, index) => point !== rightPoints[index]);
+  if (differing === -1) {
+    return leftPoints.length - rightPoints.length;
+  }
+  return leftPoints[differing] - (rightPoints[differing] ?? -1);
+}
+
+/** A hashed entry is an inline table, so it stays on one line. */
+function writeLockTable(header: string, entries: Readonly<Record<string, LockEntry>> | undefined): string {
+  if (entries === undefined || Object.keys(entries).length === 0) {
+    return '';
+  }
+  const lines = Object.entries(entries)
+    .toSorted(([left], [right]) => compareLockNames(left, right))
+    .map(([name, entry]) => `${writeTomlKey(name)} = ${writeLockEntry(entry)}\n`);
+  return `[${header}]\n${lines.join('')}`;
+}
+
+function writeLockEntry(entry: LockEntry): string {
+  if (entry.sha256 === undefined) {
+    return writeTomlString(entry.version);
+  }
+  return `{version = ${writeTomlString(entry.version)}, sha256 = ${writeTomlString(entry.sha256)}}`;
+}
+
+function writeTomlKey(key: string): string {
+  return /^[A-Za-z0-9_-]+$/.test(key) ? key : writeTomlString(key);
+}
+
+/** A TOML basic string. JSON's escapes are TOML's, apart from DEL, which TOML needs escaped too. */
+function writeTomlString(text: string): string {
+  return JSON.stringify(text).replaceAll('\x7f', '\\u007f');
+}
+
+function writeKeptToml(kept: Readonly<Record<string, unknown>>): string {
+  return Object.keys(kept).length === 0 ? '' : stringifyToml(kept);
+}
+
+function checkIsTomlTable(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.length > 0 && value.every(item => checkIsTomlTable(item) && !Array.isArray(item));
+  }
+  return typeof value === 'object' && value !== null && !(value instanceof Date);
+}
+
+/** A package named as an object key the schema would drop is refused, rather than lost on write. */
+function checkReservedNames(tables: unknown, line: number, at: string): void {
+  for (const ecosystem of LOCK_ECOSYSTEMS) {
+    const entries: unknown =
+      typeof tables === 'object' && tables !== null ? Reflect.get(tables, ecosystem) : undefined;
+    const names = typeof entries === 'object' && entries !== null ? Object.getOwnPropertyNames(entries) : [];
+    const reserved = names.find(name => RESERVED_KEYS.has(name));
+    if (reserved !== undefined) {
+      throw new NotebookFileError(
+        'invalid-lock-entry',
+        line,
+        `The lock's \`${at}${ecosystem}\` names a package \`${reserved}\`, which a lock can't hold.`
+      );
+    }
+  }
+}

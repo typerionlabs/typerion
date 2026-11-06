@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "title": "Byte-order mark",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "intro",
+      "language": "md",
+      "source": "Saved by an editor that starts the file with a byte-order mark.",
+      "read": null,
+      "classes": [],
+      "attributes": [],
+      "shell": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}

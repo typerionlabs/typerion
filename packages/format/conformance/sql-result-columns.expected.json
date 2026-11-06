@@ -10,6 +10,7 @@
       "language": "data",
       "source": "mission,target,launched\nJuno,Jupiter,2011-08-05",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null,
       "key": null,
@@ -21,6 +22,7 @@
       "language": "sql",
       "source": "select target, count(*) as missions, min(launched) as first\nfrom cell.missions\ngroup by target",
       "read": ["code", "output"],
+      "classes": [],
       "attributes": [],
       "shell": null,
       "columns": [
@@ -46,6 +48,7 @@
       "language": "sql",
       "source": "select min(launched) as \"first launch\", null as note, true as ok\nfrom cell.missions",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null,
       "columns": [
@@ -71,6 +74,7 @@
       "language": "sql",
       "source": "select 1 where false",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null,
       "columns": []
@@ -80,6 +84,7 @@
       "language": "sql",
       "source": "select 1 as one",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null,
       "columns": null

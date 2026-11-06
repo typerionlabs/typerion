@@ -1,0 +1,199 @@
+import {
+  COLUMNS_ATTRIBUTE,
+  findAttribute,
+  keepUnread,
+  KEY_ATTRIBUTE,
+  readReadParts,
+  SET_ATTRIBUTE,
+  SHARES_ATTRIBUTE,
+  TYPES_ATTRIBUTE
+} from '#/attributes.ts';
+import type {Braces} from '#/attributes.ts';
+import {findCsvProblem} from '#/csv.ts';
+import {NotebookFileError} from '#/problems.ts';
+import {DATA_COLUMN_TYPES, RESULT_COLUMN_TYPES} from '#/schemas/notebook.ts';
+import type {
+  Cell,
+  CellLanguage,
+  DataCell,
+  DataColumnType,
+  ResultColumn,
+  ResultColumnType,
+  SharedName
+} from '#/types/notebook.ts';
+
+/*
+ * Types.
+ */
+
+export type CodeLanguage = Exclude<CellLanguage, 'md'>;
+
+export type CellFence = {
+  readonly name: string;
+  readonly braces: Braces;
+  readonly source: string;
+  readonly line: number;
+};
+
+/*
+ * Constants.
+ */
+
+const LANGUAGE_BY_TAG: Readonly<Record<string, CodeLanguage>> = {
+  ts: 'ts',
+  typescript: 'ts',
+  python: 'py',
+  py: 'py',
+  r: 'r',
+  sql: 'sql',
+  csv: 'data'
+};
+
+/** After a result column's type, for a column that held a null. */
+const BLANK_MARK = '?';
+
+/*
+ * Helpers.
+ */
+
+export function checkIsCellTag(tag: string): boolean {
+  return Object.hasOwn(LANGUAGE_BY_TAG, tag);
+}
+
+export function readCellLanguage(tag: string, line: number): CodeLanguage {
+  const language = Object.hasOwn(LANGUAGE_BY_TAG, tag) ? LANGUAGE_BY_TAG[tag] : undefined;
+  if (language === undefined) {
+    throw new NotebookFileError(
+      'unknown-cell-language',
+      line,
+      `"${tag}" is not a cell language: use ts, python, r, csv or sql.`
+    );
+  }
+  return language;
+}
+
+export function readCodeCell(fence: CellFence, language: CodeLanguage): Cell {
+  const {attributes, classes} = fence.braces;
+  if (language === 'data') {
+    checkCsv(fence.source, fence.line + 1);
+  }
+  const fields = {
+    name: fence.name,
+    source: fence.source,
+    read: readReadParts(attributes, fence.line),
+    classes,
+    attributes: keepUnread(attributes, language),
+    shell: undefined
+  };
+  if (language === 'data') {
+    return {
+      ...fields,
+      language,
+      key: findAttribute(attributes, KEY_ATTRIBUTE),
+      set: readSet(findAttribute(attributes, SET_ATTRIBUTE)),
+      types: readColumnTypes(findAttribute(attributes, TYPES_ATTRIBUTE), fence.line)
+    };
+  }
+  if (language === 'sql') {
+    return {
+      ...fields,
+      language,
+      columns: readResultColumns(findAttribute(attributes, COLUMNS_ATTRIBUTE), fence.line)
+    };
+  }
+  if (language === 'r') {
+    return {
+      ...fields,
+      language,
+      shares: readSharedNames(findAttribute(attributes, SHARES_ATTRIBUTE), fence.line)
+    };
+  }
+  return {...fields, language};
+}
+
+/** `firstLine` is the file line of the CSV's first line. */
+function checkCsv(source: string, firstLine: number): void {
+  const problem = findCsvProblem(source);
+  if (problem === undefined) {
+    return;
+  }
+  const line = firstLine + source.slice(0, problem.offset).split('\n').length - 1;
+  throw new NotebookFileError(problem.code, line, problem.message);
+}
+
+function readSet(text: string | undefined): readonly string[] {
+  return text === undefined || text === '' ? [] : text.split(' ');
+}
+
+/** A repeated column keeps its first place and its last type. */
+function readColumnTypes(text: string | undefined, line: number): DataCell['types'] {
+  if (text === undefined || text === '') {
+    return [];
+  }
+  const types = new Map<string, DataColumnType>();
+  for (const entry of text.split(' ')) {
+    const [name = '', type = ''] = entry.split(':');
+    if (name === '' || !(DATA_COLUMN_TYPES as readonly string[]).includes(type)) {
+      throw new NotebookFileError(
+        'invalid-column-type',
+        line,
+        `"${entry}" is not a column's type: write the column, a colon, and number, text, boolean or date.`
+      );
+    }
+    types.set(name, type as DataColumnType);
+  }
+  return [...types].map(([name, type]) => ({name, type}));
+}
+
+/** `columns="year:number note:text?"`, split at each entry's last colon. */
+function readResultColumns(text: string | undefined, line: number): readonly ResultColumn[] | undefined {
+  if (text === undefined) {
+    return undefined;
+  }
+  return (text === '' ? [] : text.split(' ')).map(entry => {
+    const separator = entry.lastIndexOf(':');
+    const hasBlank = entry.endsWith(BLANK_MARK);
+    const type = entry.slice(separator + 1, hasBlank ? -BLANK_MARK.length : undefined);
+    const name = separator <= 0 ? undefined : decodePart(entry.slice(0, separator));
+    if (name === undefined || !(RESULT_COLUMN_TYPES as readonly string[]).includes(type)) {
+      throw new NotebookFileError(
+        'invalid-result-column',
+        line,
+        `"${entry}" is not a result column: write the column, a colon, and number, text, boolean, date or other, with ? after it for one that holds a null.`
+      );
+    }
+    return {name, type: type as ResultColumnType, hasBlank};
+  });
+}
+
+/** Split at each entry's first colon, since a type can hold colons. A repeated name keeps its last type. */
+function readSharedNames(text: string | undefined, line: number): readonly SharedName[] | undefined {
+  if (text === undefined) {
+    return undefined;
+  }
+  const shares = new Map<string, string>();
+  for (const entry of text === '' ? [] : text.split(' ')) {
+    const separator = entry.indexOf(':');
+    const isSplit = separator > 0 && separator < entry.length - 1;
+    const name = isSplit ? decodePart(entry.slice(0, separator)) : undefined;
+    const type = isSplit ? decodePart(entry.slice(separator + 1)) : undefined;
+    if (name === undefined || type === undefined) {
+      throw new NotebookFileError(
+        'invalid-shared-name',
+        line,
+        `"${entry}" is not a shared name: write the name, a colon, and its TypeScript type, or R for one only R cells read.`
+      );
+    }
+    shares.set(name, type);
+  }
+  return [...shares].map(([name, type]) => ({name, type}));
+}
+
+/** A percent-encoded part, or `undefined` for a bad escape such as `%zz`. */
+function decodePart(text: string): string | undefined {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return undefined;
+  }
+}

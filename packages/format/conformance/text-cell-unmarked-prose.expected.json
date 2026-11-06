@@ -10,6 +10,7 @@
       "language": "md",
       "source": "# A notebook written by hand\n\nProse with no marker is a text cell of its own.",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -18,6 +19,7 @@
       "language": "ts",
       "source": "export const a = 1;",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -26,6 +28,7 @@
       "language": "md",
       "source": "More prose after a cell starts another one.",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -34,6 +37,7 @@
       "language": "md",
       "source": "A marked cell.",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     }

@@ -4,7 +4,7 @@ title: 'R shares'
 summary: ''
 ---
 
-```r {#fit shares="count:number sizes:("small%20one"|"big")[] model:R my.data:{name:string;mass:number|null}[]" read="code output"}
+```r {#fit shares="count:number sizes:(\"small%20one\"|\"big\")[] model:R my.data:{name:string;mass:number|null}[]" read="code output"}
 #' @export
 count <- 3
 ```

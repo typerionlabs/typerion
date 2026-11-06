@@ -1,5 +1,5 @@
 {
   "code": "unknown-preview-cell",
-  "line": 2,
+  "line": 5,
   "message": "`preview` names the cell gone, which the notebook doesn't have."
 }

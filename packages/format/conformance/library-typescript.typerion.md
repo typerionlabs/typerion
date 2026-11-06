@@ -1,11 +1,10 @@
 ---
 typerion: 1
-title: 'Phyllotaxis'
-summary: 'The golden angle, and why sunflower seeds spiral.'
+title: "Phyllotaxis"
+summary: "The golden angle, and why sunflower seeds spiral."
 ---
 
 <!-- cell intro -->
-
 A sunflower grows its seeds one at a time at the centre of the head. Each new seed pushes the
 older ones outward, and each one sits turned by the same angle from the seed before it. That one
 angle decides the whole pattern. Try changing it.
@@ -50,7 +49,6 @@ export function drawSeeds(
 ```
 
 <!-- cell what-the-angle-does -->
-
 ## What the angle does
 
 Press **play** below and watch the angle swing one degree either side of the golden angle. The seeds
@@ -58,11 +56,11 @@ slide into straight arms, then back into the even packing, then into arms curvin
 sunflower that got its angle wrong by a degree would leave gaps.
 
 ```ts {#spiral}
-import {computeSeeds, drawSeeds} from 'cell:seeds';
-import {play, slider} from 'typerion:input';
 import {DEGREES_PER_RADIAN, GOLDEN_ANGLE, RADIANS_PER_DEGREE} from 'typerion:math/constants';
+import {play, slider} from 'typerion:input';
 import {effect, signal} from 'typerion:signal';
 import {canvas, readout} from 'typerion:view';
+import {computeSeeds, drawSeeds} from 'cell:seeds';
 
 const SWEEP_DEGREES = 1;
 const SWEEP_SECONDS = 8;
@@ -115,8 +113,8 @@ canvas {
 ```
 
 ```ts {#stats read=""}
-import {angle} from 'cell:spiral';
 import {DEGREES_PER_RADIAN, GOLDEN_ANGLE, PHI} from 'typerion:math/constants';
+import {angle} from 'cell:spiral';
 
 export const goldenDegrees = GOLDEN_ANGLE * DEGREES_PER_RADIAN;
 
@@ -136,7 +134,6 @@ export const phi = PHI;
 ```
 
 <!-- cell what-you-see -->
-
 Each seed sits ${cell.spiral.angle}° round from the one before,
 ${cell.stats.turnFraction.toFixed(4)} of a full turn. The slider's default,
 ${cell.stats.goldenDegrees.toFixed(3)}°, is the **golden angle**: a full turn divided by φ², imported
@@ -152,13 +149,12 @@ export const COMPARISON_ANGLES = [
 ```
 
 <!-- cell why-golden -->
-
 ## Why the golden angle
 
 When the angle is a simple fraction of a turn, the seeds line up. A third of a turn puts every third
 seed on the same ray, so three straight arms grow and the space between them goes to waste. Three
 eighths of a turn makes eight arms. Any fraction with a small denominator makes arms, and every
-angle is _close_ to some fraction, so arms always start to form at some size.
+angle is *close* to some fraction, so arms always start to form at some size.
 
 The golden angle is the angle that stays farthest from every simple fraction for the longest. That is a
 property of φ = ${cell.stats.phi.toFixed(6)}, the golden ratio: its continued fraction is all ones, which
@@ -170,10 +166,10 @@ Nudge the slider above by a tenth of a degree and the arms come back. The plant 
 this. It only has to keep doing the same thing, and the same thing happens to be the best thing.
 
 ```ts {#arms}
-import {COMPARISON_ANGLES} from 'cell:comparison';
-import {computeSeeds, drawSeeds} from 'cell:seeds';
 import {RADIANS_PER_DEGREE} from 'typerion:math/constants';
 import {canvas} from 'typerion:view';
+import {COMPARISON_ANGLES} from 'cell:comparison';
+import {computeSeeds, drawSeeds} from 'cell:seeds';
 
 const SEEDS = 300;
 

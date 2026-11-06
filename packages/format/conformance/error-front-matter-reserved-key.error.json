@@ -1,0 +1,5 @@
+{
+  "code": "reserved-front-matter-key",
+  "line": 4,
+  "message": "`__proto__` can't be a front matter key: name it something else."
+}

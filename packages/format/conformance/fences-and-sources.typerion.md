@@ -12,12 +12,13 @@ x
 `;
 ````
 
-```python {#tilde}
+~~~python {#tilde}
 tilde = True
-```
+~~~
 
 ```ts {#trailing-newline}
 export const a = 1;
+
 ```
 
 ```ts {#empty}
@@ -25,5 +26,9 @@ export const a = 1;
 ```
 
 ```ts {#blank-around}
+
+
 export const b = 2;
+
+
 ```

@@ -1,11 +1,10 @@
 ---
 typerion: 1
-title: 'Python packages'
+title: "Python packages"
 summary: "Four kinds of Python package a cell can import, from Pyodide's build, PyPI, or nowhere."
 ---
 
 <!-- cell intro -->
-
 A Python cell imports a package by name, and the host finds it the first time the cell runs. Each
 cell below is one kind of package: one from Pyodide's own build, one pure-Python wheel from PyPI, one
 imported by a name its project doesn't share, and one that can't run in a browser. Each reads the same
@@ -68,7 +67,6 @@ print(yaml.safe_dump({'wettest months': wettest, 'longest dry spell': dry_spell}
 ```
 
 <!-- cell torch -->
-
 ## A package that can't load
 
 PyTorch is compiled code, and neither Pyodide's build nor PyPI has a pure-Python wheel of it, so it
@@ -81,7 +79,6 @@ import torch
 > `torch` 2.15.0 has no pure-Python wheel on PyPI, so it cannot run in the browser.
 
 <!-- cell rules -->
-
 ## What the host does for every package
 
 It looks for a package in Pyodide's build first, then for a pure-Python wheel on PyPI. A package from
@@ -94,5 +91,5 @@ those, and pins for a wheel's own dependencies, which install at their newest ve
 
 ```toml {.lock}
 [pypi]
-humanize = { version = "4.16.0", sha256 = "353eb2f34c09d098b2880eee8bef21832eae6d174f48c5762fff7e5fcb74d01d" }
+humanize = {version = "4.16.0", sha256 = "353eb2f34c09d098b2880eee8bef21832eae6d174f48c5762fff7e5fcb74d01d"}
 ```

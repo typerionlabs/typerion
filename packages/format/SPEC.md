@@ -39,8 +39,9 @@ export const farthest = rows.reduce((far, planet) => (planet.distance > far.dist
 
 - The file is UTF-8 text.
 - It must not hold a NUL byte (`U+0000`). A reader refuses it with `nul-byte` on line 1.
-- A reader turns each CRLF (`\r\n`) into LF (`\n`) before anything else. Line numbers count the same
-  either way.
+- A reader drops a byte-order mark (`U+FEFF`) at the start of the file.
+- A reader turns each CRLF (`\r\n`), and each lone CR (`\r`), into LF (`\n`) before anything else. Line
+  numbers count the same either way.
 - A writer writes LF only, and ends the file with one newline.
 - Lines count from 1, from the top of the file, front matter included.
 
@@ -63,6 +64,8 @@ preview: 'hottest'
 - The first line must be `---`, and a later line must be `---` followed by a newline. Otherwise the
   reader refuses the file with `missing-front-matter` on line 1. An empty mapping between the two
   lines (`---` then `---`) counts as no front matter.
+- The YAML must be valid. A syntax error, or a key that appears twice, is `front-matter-not-yaml`,
+  reported on the line YAML names.
 - The YAML must be a mapping of `key: value` lines. A list or a scalar is `front-matter-not-mapping`.
 
 | Key        | Required | Value                                                          |
@@ -72,6 +75,7 @@ preview: 'hottest'
 | `summary`  | No       | Text. Missing or `summary:` alone means `""`.                  |
 | `preview`  | No       | Text: the name of the cell whose figure previews the notebook. |
 
+- A reader checks `typerion` before the other keys, since a newer format may change them.
 - `typerion` missing, or anything other than `1`, is `missing-version`.
 - `typerion` as a number above `1` is `newer-version`: the file comes from a newer Typerion.
 - A `title` or `summary` that isn't text, such as `[1, 2]`, is `invalid-front-matter-field`. So is a
@@ -82,12 +86,16 @@ preview: 'hottest'
   `title: "​​"` reads as no title.
 - Every other key is **kept**: a reader keeps its value, and a writer writes it back after the known
   keys.
+- A key of `__proto__`, `constructor` or `prototype` is `reserved-front-matter-key`, so no tool that
+  reads the kept keys can reach an object's prototype through one. A lock refuses a package of those
+  names the same way, with `invalid-lock-entry`.
 
 ```yaml
 theme: midnight # kept as {"theme": "midnight"}
 ```
 
-Every front matter error reports line 2, whatever line the key is on.
+A front matter error reports the line of the key it is about. One with no key to point at, such as a
+missing `typerion` or a front matter that isn't a mapping, reports line 2, where the YAML starts.
 
 ## The body
 
@@ -118,6 +126,8 @@ attributes in braces.
 
 - The info string is `<language>`, optional spaces, then optional `{<attributes>}`, and nothing
   else. A language holds no spaces and no `{`. `ts{#a}` is the same as `ts {#a}`.
+- The braces run from the first `{` to the last `}`. So `ts {#a} {.b}` is one pair of braces holding
+  `#a} {.b`, which reads as `#a` and `.b`.
 - An info string with anything more, such as `ts foo {#a}`, is no cell. The fence is prose.
 - Attributes follow Pandoc's syntax. Each one is separated from the next by spaces:
 
@@ -139,6 +149,11 @@ the same character that is at least as long.
 
 A cell, companion or closing fence must close. One that runs to the end of the file is
 `unclosed-fence`, reported on its opening line. A prose fence may run to the end: it stays prose.
+
+A reader counts a fence that runs to the end as closed when its last line, without its spaces, is a run
+of backticks and tildes that starts with the opening's character and is at least as long. That holds
+even where CommonMark reads the line as content, as with four spaces of indent or a mix of the two
+characters, such as ` ``~ `. The line then stays in the source.
 
 A writer always uses backticks. It makes each fence one longer than the longest run of backticks in
 the source, and at least three long:
@@ -230,7 +245,8 @@ This cell keeps `[["width", "wide"]]`. Each language reads these attributes and 
 | `sql`            | `read`, `columns`             |
 | `r`              | `read`, `shares`              |
 
-So `columns=` on a TypeScript cell is kept, not read. Classes on a cell fence are not kept.
+So `columns=` on a TypeScript cell is kept, not read. A cell keeps its classes too, in order, such as
+`.wide` in `{#a .wide}`.
 
 ## Data cells
 
@@ -281,7 +297,8 @@ group by target
 - The type is `number`, `text`, `boolean`, `date` or `other`.
 - The name is percent-encoded where it needs it, as JavaScript's `encodeURIComponent` does. A reader
   splits the entry at its last colon and decodes the name.
-- An entry that breaks these rules, such as `year:integer`, is `invalid-result-column`.
+- An entry that breaks these rules, such as `year:integer`, is `invalid-result-column`. So is a bad
+  percent-escape, such as `%zz`.
 - `columns=""` is a result with no columns, `[]`. No `columns` attribute means the cell hasn't run,
   `null`.
 
@@ -290,8 +307,8 @@ group by target
 An R cell is an `r` fence. Its `shares` attribute holds the names the cell shares, from its last run,
 each with its value's TypeScript type. Typerion writes it, never the author.
 
-````markdown
-```r {#fit shares="count:number sizes:("small%20one"|"big")[] model:R"}
+````text
+```r {#fit shares="count:number sizes:(\"small%20one\"|\"big\")[] model:R"}
 #' @export
 count <- 3
 ```
@@ -301,8 +318,11 @@ count <- 3
 - The type `R` marks a value only R cells can read.
 - A writer writes the type without spaces, except inside string literals, where it percent-encodes
   each space and `%`. It percent-encodes the name where it needs it.
-- A reader percent-decodes both the name and the type.
-- An entry with no colon, or nothing on one side of it, is `invalid-shared-name`.
+- A reader percent-decodes both the name and the type. So a writer refuses a type that would read back
+  otherwise: one with a space outside its strings, such as `number | null`, or a `%` escape outside
+  them.
+- An entry with no colon, or nothing on one side of it, is `invalid-shared-name`. So is a bad
+  percent-escape, such as `%zz`.
 - `shares=""` shares nothing, `[]`. No `shares` attribute means the cell hasn't run, `null`.
 
 ## Text cells
@@ -316,12 +336,16 @@ A text cell is Markdown prose. It starts at a marker, a top-level HTML comment o
 
 - The marker is exactly `<!-- cell <name> -->`, or `<!-- cell <name> {<attributes>} -->`, with
   single spaces. Anything else, such as `<!--cell intro-->`, is an ordinary comment in the prose.
-- The marker takes `read` and keeps unknown attributes. A `#name` or class in its braces is ignored.
+- The name is every character up to the next space. So `<!-- cell a{read=code} -->` is a marker
+  named `a{read=code}`, which is `invalid-cell-name`.
+- The marker takes `read`, and keeps unknown attributes and classes. A `#name` in its braces is
+  ignored, since the marker names the cell.
 - The cell's source runs from the line after the marker to the line before the next marker, cell
   fence, companion fence or closing block, or to the end of the file. A reader keeps those lines
   exactly, then removes trailing whitespace from the end.
 - A blank line right after the marker belongs to the source. A source may be empty.
-- A writer writes the marker, a line break, then the source.
+- A writer writes the marker, a line break, then the source. A source that ends with whitespace
+  would read back without it, so a writer refuses it.
 
 ```markdown
 <!-- cell spaced -->
@@ -334,8 +358,9 @@ This cell's source is `"\nHello."`.
 ### Prose without a marker
 
 Prose with no marker before it becomes a text cell of its own, so hand-written Markdown reads too.
-It is named `text`, then `text-2`, `text-3`, and so on, skipping names already taken. Its source
-starts at its first block.
+It is named `text`, then `text-2`, `text-3`, and so on, skipping every name a marker or cell fence
+gives anywhere in the file. So a `{#text}` cell after the prose takes `text`, and the prose takes
+`text-2`. Its source starts at its first block.
 
 ````markdown
 # A notebook written by hand
@@ -399,15 +424,20 @@ canvas {
 
 - A companion must come after the cell it names. One with no cell of that name above it is
   `companion-without-cell`.
-- A `css` fence sets the shell's CSS. A fence in any other language sets its HTML. When two set the
-  same part, the last one counts.
-- A shell with HTML and no CSS has CSS `""`. A writer writes the HTML fence right after its cell,
-  then the CSS fence when the CSS is not empty.
+- When two companions set the same part, the last one counts.
+- A `css` fence sets the shell's CSS. A fence with any other tag, such as `svg` or `js`, sets its HTML,
+  and a writer writes it back with the tag `html`.
+- A shell with HTML and no CSS has CSS `""`. A writer writes the HTML fence right after its cell, text
+  cells included, then the CSS fence when the CSS is not empty.
 - A companion's other attributes are not kept.
 
 ## Closing blocks
 
 Two optional blocks close the file. A writer writes them after the last cell, in this order.
+
+A reader takes a closing block anywhere in the body, with cells after it. When a file holds two sources
+blocks, or two lock blocks, the last one counts, and the reader warns with `repeated-closing-block` on
+the later one.
 
 ### Sources
 
@@ -452,10 +482,13 @@ rlang = "1.1.6"
 | An entry has no version text    | `invalid-lock-entry` | `axios = 3`      |
 | A `sha256` is not 64 hex digits | `invalid-lock-entry` | `sha256 = "XYZ"` |
 
-A lock error reports the lock fence's opening line.
+A TOML syntax error reports the line TOML names. Every other lock error reports the lock fence's
+opening line.
 
 A writer writes the ecosystems in the order `npm`, `pypi`, `cran`, then the `resolved` tables in the
-same order, then the kept tables. It sorts entries by name, with JavaScript's `localeCompare`. It
+same order, then the kept tables. Top-level values that aren't tables, which TOML must put before any
+table, come first. It sorts entries by name, by Unicode code point once lowercased, then by code point,
+so the order never depends on the runtime's locale and `R6` sorts among the lowercase names. It
 writes an entry with a hash as an inline table on one line, and every other entry as a version
 string. A writer leaves out an ecosystem with no entries, and leaves out the lock block when the lock
 is empty.
@@ -471,9 +504,47 @@ A writer writes, in order:
 4. Each cell, then each closing block, with one blank line between blocks.
 5. One final newline.
 
-Within a cell's braces, a writer writes the name first, then the language's own attributes, then
-`read`, then the kept attributes. It writes a value bare when it holds no whitespace, `"` or `}`, and
-as a JSON string otherwise: `read=output`, `read="code output"`, `read=""`.
+Within a cell's braces, a writer writes the name first, then the classes, then the language's own
+attributes, then `read`, then the kept attributes. It writes a value bare when it holds no whitespace,
+`"` or `}`, and in double quotes otherwise, with a `\` before each `\` and `"`: `read=output`,
+`read="code output"`, `read=""`, `note="say \"hi\""`.
+
+### What a writer refuses
+
+A writer must not write a file its reader refuses or reads as a different notebook. It throws a
+`NotebookWriteError` with one of these stable codes and a reason:
+
+| Code                   | When                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `invalid-notebook`     | The notebook fails the notebook schema, `./schemas`' `notebookSchema`.            |
+| `duplicate-cell-name`  | Two cells share a name.                                                           |
+| `unknown-preview-cell` | `preview` names no cell.                                                          |
+| `reserved-key`         | A kept key is one the format reads, or `__proto__`, `constructor` or `prototype`. |
+| `unwritable-attribute` | An attribute can't be written so it reads back the same.                          |
+| `unwritable-prose`     | Prose would start a new block, or leave one open before more blocks.              |
+| `trailing-whitespace`  | A text cell's source ends with whitespace.                                        |
+| `unwritable-character` | The notebook holds a NUL byte or a carriage return.                               |
+| `read-back-differs`    | The file would read back as anything else. The writer checks this last.           |
+
+The schema holds what can be checked of one value alone:
+
+- A cell name follows the naming rule. A class or key holds letters, digits, `_` and `-`. An
+  attribute value holds no line break.
+- A `set` column holds no space, and `set` is not one empty column. A `types` column is not empty and
+  holds no space or colon. A shared name and type are not empty.
+- A `sha256` is 64 lowercase hex digits, and an ecosystem in the lock has entries.
+- A title is `""` or holds something visible. A kept front matter value is text, a finite number, a
+  boolean, `null`, or a list or plain mapping of them. A kept lock value is the same, without `null`
+  and with dates.
+
+The rest are explicit checks:
+
+- A kept attribute the cell's language reads, or a backtick in a fence's attribute value, which a
+  backtick fence's info string can't hold, is `unwritable-attribute`. So is a column or shared name
+  with a lone surrogate.
+- Prose with a top-level line that would read as a marker, cell fence, companion or closing block is
+  `unwritable-prose`. So is prose that leaves a fence or HTML block open when more blocks follow it.
+  As the file's last block, it may run to the end.
 
 ## The round-trip rule
 
@@ -487,7 +558,8 @@ write(read(file)) = file
 ```
 
 A hand-written file may change on its first write: tags become `ts` and `python`, unmarked prose
-gains markers, quoting and spacing settle, and lock entries sort. From then on, it stays the same.
+gains markers, quoting and spacing settle, closing blocks move to the end, and lock entries sort. From
+then on, it stays the same.
 
 ## Errors and warnings
 
@@ -503,11 +575,13 @@ reports each warning with a code, a line and a reason, and still returns the not
 | ---------------------------- | -------------------------- | ----------------------------------------------------- |
 | `nul-byte`                   | 1                          | The file holds a NUL byte.                            |
 | `missing-front-matter`       | 1                          | The file doesn't open with front matter.              |
+| `front-matter-not-yaml`      | The line YAML names        | The front matter isn't valid YAML.                    |
 | `front-matter-not-mapping`   | 2                          | The front matter isn't a mapping.                     |
-| `missing-version`            | 2                          | `typerion` is missing or isn't `1`.                   |
-| `newer-version`              | 2                          | `typerion` is a number above `1`.                     |
-| `invalid-front-matter-field` | 2                          | `title`, `summary` or `preview` isn't text.           |
-| `unknown-preview-cell`       | 2                          | `preview` names no cell.                              |
+| `missing-version`            | `typerion`, or 2           | `typerion` is missing or isn't `1`.                   |
+| `newer-version`              | `typerion`                 | `typerion` is a number above `1`.                     |
+| `invalid-front-matter-field` | The key                    | `title`, `summary` or `preview` isn't text.           |
+| `reserved-front-matter-key`  | The key                    | A key is `__proto__`, `constructor` or `prototype`.   |
+| `unknown-preview-cell`       | `preview`                  | `preview` names no cell.                              |
 | `invalid-cell-name`          | The fence or marker        | A name breaks the naming rule.                        |
 | `duplicate-cell-name`        | The second fence or marker | Two cells share a name.                               |
 | `unknown-cell-language`      | The fence                  | A named fence's tag is no cell language.              |
@@ -519,7 +593,7 @@ reports each warning with a code, a line and a reason, and still returns the not
 | `invalid-result-column`      | The fence                  | A `columns` entry is malformed.                       |
 | `invalid-shared-name`        | The fence                  | A `shares` entry is malformed.                        |
 | `companion-without-cell`     | The fence                  | A `for=` names no cell above it.                      |
-| `lock-not-toml`              | The lock fence             | The lock isn't valid TOML.                            |
+| `lock-not-toml`              | The line TOML names        | The lock isn't valid TOML.                            |
 | `invalid-lock-entry`         | The lock fence             | A lock table or entry is malformed.                   |
 
 Within one fence, a reader checks in this order: that the fence closes, its language, its name, its
@@ -527,11 +601,13 @@ CSV, `read`, then the language's own attributes.
 
 ### Warning codes
 
-| Code                 | Line      | When                                                 |
-| -------------------- | --------- | ---------------------------------------------------- |
-| `unnamed-cell-fence` | The fence | A top-level fence in a cell language has no `#name`. |
+| Code                     | Line             | When                                                 |
+| ------------------------ | ---------------- | ---------------------------------------------------- |
+| `unnamed-cell-fence`     | The fence        | A top-level fence in a cell language has no `#name`. |
+| `repeated-closing-block` | The second block | A second sources or lock block replaces the first.   |
 
-A reader reports warnings only for a file it can read.
+A reader reports warnings only for a file it can read. A warning never stops a read or changes the
+notebook. How severe it is belongs to the tool that reports it.
 
 ## The parsed model
 
@@ -551,6 +627,7 @@ otherwise.
       "language": "ts",
       "source": "export const farthest = 1;",
       "read": ["code", "output"],
+      "classes": [],
       "attributes": [["width", "wide"]],
       "shell": null
     }
@@ -583,6 +660,7 @@ otherwise.
 | `language`   | string           | `ts`, `py`, `r`, `sql`, `data` or `md`.                        |
 | `source`     | string           | The cell's source.                                             |
 | `read`       | array or `null`  | The `read` parts, or `null` with no `read` attribute.          |
+| `classes`    | array            | The classes in the cell's braces, in order.                    |
 | `attributes` | array            | The kept attributes, each `[key, value]`, in order.            |
 | `shell`      | object or `null` | The view shell, `{"html", "css"}`, or `null` for none.         |
 | `key`        | string or `null` | Data cells only. The key column.                               |
@@ -617,6 +695,18 @@ A parser reports an error as this JSON:
 {"code": "csv-row-length", "line": 10, "message": "This row has 1 value, and the header has 2."}
 ```
 
+## Cell positions
+
+Beside the notebook, a reader gives each cell's place in the file, in the order of the cells, so a tool
+can report a problem inside a cell's source on its file line. The positions are not part of the model,
+and no fixture holds them.
+
+| Key          | Meaning                                                                                  |
+| ------------ | ---------------------------------------------------------------------------------------- |
+| `name`       | The cell's name.                                                                         |
+| `line`       | The line of its fence or marker, or of its first block for prose with no marker.         |
+| `sourceLine` | The line its source starts on. Line `n` of the source is file line `sourceLine + n - 1`. |
+
 ## Conformance
 
 `conformance/` holds the fixtures. Each case is a `<case>.typerion.md` file, plus one of these:
@@ -633,38 +723,36 @@ A parser passes a case when:
 - For an expected case, writing the notebook, reading it back, and comparing the two models gives
   the same model apart from `warnings`. Writing it a second time gives the same bytes as the first.
 
-Cases named `library-*` are notebooks from Typerion's library. `crlf-line-endings` and
-`error-nul-byte` are kept byte for byte by `conformance/.gitattributes`.
+Cases named `library-*` are notebooks from Typerion's library, as its writer wrote them. A writer must
+write each back byte for byte. `crlf-line-endings`, `lone-cr-line-endings`, `byte-order-mark` and
+`error-nul-byte` are kept byte for byte by `conformance/.gitattributes`. No formatter may touch the
+fixtures, since a Markdown formatter rewrites what they test.
+
+## Compatibility with files Typerion already wrote
+
+This version reads every file the PoC (proof of concept) wrote as the PoC did, apart from these:
+
+- **A lone CR now ends a line.** The PoC kept a lone CR (`\r`) as text, so a cell source that held one
+  now reads with an LF in its place.
+- **A byte-order mark is dropped,** where the PoC refused the file as having no front matter.
+- **Errors give the line they're about,** where the PoC gave line 2 for any front matter error and the
+  fence's line for a TOML error.
+- **A front matter key or lock package named `__proto__`, `constructor` or `prototype` is refused,**
+  where the PoC dropped it silently.
+- **Prose with no marker skips names given later in the file,** where the PoC refused the later name
+  as a duplicate. A file the PoC read names its prose the same way.
+- **Lock entries sort by code point, lowercase first,** where the PoC sorted by the runtime's locale.
+  Every lock the PoC wrote keeps its order.
 
 ## Open questions
 
-These behaviors look accidental rather than designed. The fixtures don't pin them.
+These behaviors look accidental rather than designed. The fixtures don't pin them, and a reader keeps
+them as they are, since changing either could reject or rewrite a file Typerion has written.
 
-1. **A missing `typerion` key leaks a schema message.** The PoC says `Invalid key: Expected
-   "typerion" but received undefined`. The fixture uses the designed wording.
-2. **Some bad input throws instead of failing with a line.** A YAML syntax error or a duplicate key
-   in the front matter, and a bad percent-escape in `columns` or `shares`, such as `%zz`, throw a
-   generic error with no code or line.
-3. **Front matter errors always say line 2,** whatever line the key is on.
-4. **Classes are dropped.** Classes on a cell fence, and a `#name` or class in a text marker, vanish
-   on write, unlike every other unknown attribute.
-5. **The lock drops what it doesn't read in some places.** Extra keys in an entry, such as
+1. **The lock drops what it doesn't read in some places.** Extra keys in an entry, such as
    `module = "yaml"`, a table under `[resolved]` that isn't an ecosystem, and a `resolved` that isn't
-   a table are all lost on write, while other unknown tables are kept.
-6. **Unmarked prose can take a later cell's name.** Prose named `text` makes a later `{#text}` cell a
-   duplicate-name error.
-7. **Closing blocks may appear anywhere,** with cells after them, and a second `.references` or
-   `.lock` block silently replaces the first.
-8. **Any companion language but `css` becomes HTML,** so `js {for=view}` sets the shell's HTML.
-9. **A writer doesn't guard text-cell prose.** A top-level line in prose that reads as a marker, cell
-   fence, companion or closing block splits the cell on the next read. An unclosed prose fence
-   silently swallows the rest of the file. An attribute value with a line break or control character
-   doesn't round-trip, since the writer's JSON escapes such as `\n` read back as plain letters.
-10. **Lock sort order depends on the runtime's locale.** `localeCompare` sorts `R6` among lowercase
-    names. The format needs a fixed order, such as Unicode code point order.
-11. **List attributes split on single spaces.** `set="a  b"` yields an empty column name, and
-    `types="b:date:x"` ignores `:x`.
-12. **The unnamed-fence warning has no settled severity.** The format reads past it, and the checker
-    reports it with severity `error`.
-13. **A byte-order mark is refused, and a lone CR is kept.** A file that starts with `U+FEFF` has no
-    front matter, and only CRLF becomes LF.
+   a table are all lost on write, while other unknown tables are kept. Keeping them needs a place in
+   the lock model for each, and a writer for any TOML value inside an inline table.
+2. **List attributes split on single spaces.** `set="a  b"` yields an empty column name, and
+   `types="b:date:x"` ignores `:x`. Refusing either would reject a file that reads today, and splitting
+   on runs of spaces would read `set="a  b"` differently.

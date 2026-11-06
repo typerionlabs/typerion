@@ -15,5 +15,4 @@ export const a = 1;
 More prose after a cell starts another one.
 
 <!-- cell named -->
-
 A marked cell.

@@ -1,2 +1,4 @@
 crlf-line-endings.typerion.md -text
+lone-cr-line-endings.typerion.md -text
+byte-order-mark.typerion.md -text
 error-nul-byte.typerion.md -text

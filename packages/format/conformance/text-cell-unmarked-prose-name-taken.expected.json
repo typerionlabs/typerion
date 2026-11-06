@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "title": "Taken",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "text-2",
+      "language": "md",
+      "source": "Prose with no marker, before a cell that takes the name text.",
+      "read": null,
+      "classes": [],
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "text",
+      "language": "ts",
+      "source": "export const text = 1;",
+      "read": null,
+      "classes": [],
+      "attributes": [],
+      "shell": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}

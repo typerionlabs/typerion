@@ -5,7 +5,6 @@ summary: ''
 ---
 
 <!-- cell intro -->
-
 Rigel is about 860 light-years away [@rigel].
 
 ```bibtex {.references}

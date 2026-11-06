@@ -10,6 +10,7 @@
       "language": "ts",
       "source": "const md = `\n```ts\nx\n```\n`;",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -18,6 +19,7 @@
       "language": "py",
       "source": "tilde = True",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -26,6 +28,7 @@
       "language": "ts",
       "source": "export const a = 1;\n",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -34,6 +37,7 @@
       "language": "ts",
       "source": "",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -42,6 +46,7 @@
       "language": "ts",
       "source": "\n\nexport const b = 2;\n\n",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     }

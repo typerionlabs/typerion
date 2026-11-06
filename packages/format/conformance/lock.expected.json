@@ -10,6 +10,7 @@
       "language": "ts",
       "source": "import axios from 'axios';\nexport const client = axios.create();",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     }

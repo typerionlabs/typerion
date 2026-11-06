@@ -1,0 +1,5 @@
+{
+  "code": "invalid-shared-name",
+  "line": 7,
+  "message": "\"x:%zz\" is not a shared name: write the name, a colon, and its TypeScript type, or R for one only R cells read."
+}

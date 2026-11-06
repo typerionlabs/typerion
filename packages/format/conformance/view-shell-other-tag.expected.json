@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "title": "Logo",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "logo",
+      "language": "ts",
+      "source": "export const logo = 1;",
+      "read": null,
+      "classes": [],
+      "attributes": [],
+      "shell": {
+        "html": "<svg></svg>",
+        "css": ""
+      }
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}

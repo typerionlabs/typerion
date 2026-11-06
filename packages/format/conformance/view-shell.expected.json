@@ -10,6 +10,7 @@
       "language": "ts",
       "source": "export const spiral = 1;",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": {
         "html": "<canvas></canvas>",
@@ -21,6 +22,7 @@
       "language": "ts",
       "source": "export const arms = 2;",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": {
         "html": "<canvas></canvas>",

@@ -5,13 +5,11 @@ summary: ''
 ---
 
 <!-- cell intro -->
-
 # Hello
 
 A text cell runs from its marker to the next cell.
 
 <!-- cell shown {read="code output"} -->
-
 This one shows its Markdown source as well as its rendering.
 
 <!-- cell spaced {read=output collapsed=true} -->

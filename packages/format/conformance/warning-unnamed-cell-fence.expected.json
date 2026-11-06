@@ -10,6 +10,7 @@
       "language": "md",
       "source": "The block below is in a cell language but has no name.\n\n```python\nimport torch\n```",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -18,6 +19,7 @@
       "language": "ts",
       "source": "export const named = 1;",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -26,6 +28,7 @@
       "language": "md",
       "source": "```r\nx <- 1\n```",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     }

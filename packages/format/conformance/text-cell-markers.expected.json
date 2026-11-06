@@ -10,6 +10,7 @@
       "language": "md",
       "source": "# Hello\n\nA text cell runs from its marker to the next cell.",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -18,6 +19,7 @@
       "language": "md",
       "source": "This one shows its Markdown source as well as its rendering.",
       "read": ["code", "output"],
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -26,6 +28,7 @@
       "language": "md",
       "source": "\nThe blank line after this marker belongs to the cell.",
       "read": ["output"],
+      "classes": [],
       "attributes": [["collapsed", "true"]],
       "shell": null
     },
@@ -34,6 +37,7 @@
       "language": "ts",
       "source": "export const after = 1;",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -42,6 +46,7 @@
       "language": "md",
       "source": "",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -50,6 +55,7 @@
       "language": "ts",
       "source": "export const last = 2;",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     }

@@ -10,6 +10,7 @@
       "language": "r",
       "source": "#' @export\ncount <- 3",
       "read": ["code", "output"],
+      "classes": [],
       "attributes": [],
       "shell": null,
       "shares": [
@@ -36,6 +37,7 @@
       "language": "r",
       "source": "x <- 1",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null,
       "shares": []
@@ -45,6 +47,7 @@
       "language": "r",
       "source": "y <- 2",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null,
       "shares": null

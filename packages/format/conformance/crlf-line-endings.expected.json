@@ -10,6 +10,7 @@
       "language": "md",
       "source": "Written with CRLF line endings.",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -18,6 +19,7 @@
       "language": "ts",
       "source": "export const a = 1;\n\nexport const b = 2;",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     }

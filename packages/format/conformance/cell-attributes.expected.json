@@ -10,6 +10,7 @@
       "language": "ts",
       "source": "export const plain = 1;",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -18,6 +19,7 @@
       "language": "ts",
       "source": "export const both = 2;",
       "read": ["code", "output"],
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -26,6 +28,7 @@
       "language": "ts",
       "source": "export const outputOnly = 3;",
       "read": ["output"],
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -34,6 +37,7 @@
       "language": "ts",
       "source": "export const hidden = 4;",
       "read": [],
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -42,6 +46,7 @@
       "language": "py",
       "source": "kept = 5",
       "read": ["code"],
+      "classes": [],
       "attributes": [
         ["width", "wide"],
         ["note", "say \"hi\""],

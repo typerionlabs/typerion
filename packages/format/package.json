@@ -1,0 +1,23 @@
+{
+  "name": "@typerionlabs/format",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./schemas": "./src/schemas/notebook.ts"
+  },
+  "scripts": {
+    "test": "vp test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "markdown-it": "15.0.3",
+    "smol-toml": "1.9.1",
+    "valibot": "1.5.0",
+    "yaml": "2.9.1"
+  }
+}

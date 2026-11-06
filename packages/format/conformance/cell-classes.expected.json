@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "title": "Classes",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "intro",
+      "language": "md",
+      "source": "Classes are kept, and a name in a marker's braces is ignored.",
+      "read": ["output"],
+      "classes": ["note"],
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "wide",
+      "language": "ts",
+      "source": "export const wide = 1;",
+      "read": null,
+      "classes": ["wide", "lock"],
+      "attributes": [["width", "full"]],
+      "shell": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}

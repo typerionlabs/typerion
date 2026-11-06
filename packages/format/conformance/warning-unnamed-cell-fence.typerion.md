@@ -5,7 +5,6 @@ summary: ''
 ---
 
 <!-- cell intro -->
-
 The block below is in a cell language but has no name.
 
 ```python

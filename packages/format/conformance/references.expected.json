@@ -10,6 +10,7 @@
       "language": "md",
       "source": "Rigel is about 860 light-years away [@rigel].",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     }

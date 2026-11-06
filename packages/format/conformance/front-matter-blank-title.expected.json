@@ -10,6 +10,7 @@
       "language": "md",
       "source": "The title holds only zero-width spaces and a direction mark, so it reads as no title.",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     }

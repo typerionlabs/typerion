@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "title": "Old Mac",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "intro",
+      "language": "md",
+      "source": "Written with lone CR line endings.",
+      "read": null,
+      "classes": [],
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "a",
+      "language": "ts",
+      "source": "export const a = 1;",
+      "read": null,
+      "classes": [],
+      "attributes": [],
+      "shell": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}

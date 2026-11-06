@@ -20,6 +20,6 @@ export const outputOnly = 3;
 export const hidden = 4;
 ```
 
-```python {#kept width=wide note="say "hi"" read=code collapsed=true}
+```python {#kept width=wide note="say \"hi\"" read=code collapsed=true}
 kept = 5
 ```

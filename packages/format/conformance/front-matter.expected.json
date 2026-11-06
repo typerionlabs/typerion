@@ -13,6 +13,7 @@
       "language": "ts",
       "source": "export const hottest = 'Rigel';",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     }

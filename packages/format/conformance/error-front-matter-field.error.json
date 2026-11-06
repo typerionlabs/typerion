@@ -1,5 +1,5 @@
 {
   "code": "invalid-front-matter-field",
-  "line": 2,
+  "line": 3,
   "message": "`title` is text, in quotes where it could read as something else."
 }

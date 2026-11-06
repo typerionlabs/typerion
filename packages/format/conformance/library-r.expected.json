@@ -10,6 +10,7 @@
       "language": "md",
       "source": "An R cell loads a package with `library()`, and the host installs it from webR's build of CRAN the\nfirst time a cell uses it. Each cell below is one kind of package: a small one, a heavy one, and one\nwebR can't provide. Each reads the same two weeks of Seattle's days.",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     },
@@ -18,6 +19,7 @@
       "language": "data",
       "source": "day,high,rain,kind\n2025-01-01,7.2,1.4,wet\n2025-01-02,7.1,2.4,wet\n2025-01-03,7.5,12.1,wet\n2025-01-04,8.2,7.9,wet\n2025-01-05,9.8,1.4,wet\n2025-01-06,8.5,0.0,cloudy\n2025-01-07,6.4,0.1,wet\n2025-01-08,9.5,2.1,wet\n2025-01-09,8.6,0.0,cloudy\n2025-01-10,10.0,7.2,wet\n2025-01-11,7.9,0.0,cloudy\n2025-01-12,7.2,0.3,wet\n2025-01-13,4.8,0.0,cloudy\n2025-01-14,6.4,0.0,cloudy",
       "read": [],
+      "classes": [],
       "attributes": [],
       "shell": null,
       "key": "day",
@@ -29,6 +31,7 @@
       "language": "r",
       "source": "library(lubridate)\n\n# A small package, which installs in a moment the first time a cell loads it.\ndays <- cell.days::rows\nweekday <- wday(ymd(days$day), label = TRUE, week_start = 1)\nround(tapply(days$rain, weekday, mean), 1)",
       "read": ["code", "output"],
+      "classes": [],
       "attributes": [],
       "shell": null,
       "shares": []
@@ -38,6 +41,7 @@
       "language": "r",
       "source": "library(dplyr)\n\n# A heavy package: dplyr and what it needs are about 7 MB, which a reader downloads the first time\n# they run this cell, and never again.\ncell.days::rows |>\n  group_by(kind) |>\n  summarise(days = n(), average_high = round(mean(high), 1)) |>\n  arrange(desc(days))",
       "read": ["code", "output"],
+      "classes": [],
       "attributes": [],
       "shell": null,
       "shares": []
@@ -47,6 +51,7 @@
       "language": "r",
       "source": "library(arrow)\n\n# arrow wraps Apache Arrow's C++ library, which webR's build of CRAN doesn't have, so it can't run in\n# a browser. The cell says so when it runs.\narrow_table(cell.days::rows)",
       "read": ["code", "output"],
+      "classes": [],
       "attributes": [],
       "shell": null,
       "shares": []
@@ -56,6 +61,7 @@
       "language": "md",
       "source": "## What the host does for every package\n\nIt installs a package and what it needs from webR's build of CRAN, which holds most of CRAN, built for\nthe browser. The editor pins each package's version in the notebook's lock after its first run, so a\nnotebook runs the same code tomorrow, and it tells the author when a cell's packages are heavy. webR's\nbuild keeps only each package's newest version, so a pin it no longer has stops the cell and says which.\nBase R needs nothing: a model, a test or a chart from R's own functions installs nothing at all.",
       "read": null,
+      "classes": [],
       "attributes": [],
       "shell": null
     }
