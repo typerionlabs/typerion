@@ -1,244 +1,424 @@
 import {defineSemanticTokens, defineTokens} from '@pandacss/dev';
 
+import {FONT_STACKS, MORE_CONTRAST, PALETTE} from '#/palette.ts';
+import type {ColorScheme, PaletteRole} from '#/palette.ts';
+import {FILLED_SHADE, FILLED_TINT_PERCENT, TINT_PERCENT} from '#/theme/tints.ts';
+
 /*
  * Types.
  */
 
 type TokenRef = `{${string}}`;
 
-/**
- * A role's value in each mode. `more` is for a reader who asks for more contrast, and `forced` is the
- * system color forced-colors mode paints with.
- */
 type ModeValues = {
   light: string;
   dark: string;
-  lightMore?: string;
-  darkMore?: string;
+  lightMore: string;
+  darkMore: string;
   forced: string;
 };
+
+type RoleRef = (role: PaletteRole) => TokenRef;
+
+type Contrast = 'normal' | 'more';
+
+type SchemeMode = {scheme: ColorScheme; contrast: Contrast};
+
+type SystemColor = 'canvas' | 'canvasText' | 'buttonBorder' | 'highlight' | 'highlightText';
 
 /*
  * Constants.
  */
 
 /**
- * The raw scales, named for what each value is. Components never use these directly. They use the
- * role-named semantic tokens below, which point at them.
+ * Forced-colors mode has no system colors for meaning,
+ * so success, syntax roles and the like take the text's.
  */
+const FORCED_COLORS: Readonly<Record<PaletteRole, SystemColor>> = {
+  page: 'canvas',
+  surface: 'canvas',
+  raised: 'canvas',
+  border: 'buttonBorder',
+  text: 'canvasText',
+  textMuted: 'canvasText',
+  accent: 'highlight',
+  onAccent: 'highlightText',
+  codeBg: 'canvas',
+  codeText: 'canvasText',
+  success: 'canvasText',
+  warning: 'canvasText',
+  danger: 'canvasText',
+  syntaxKeyword: 'canvasText',
+  syntaxString: 'canvasText',
+  syntaxNumber: 'canvasText',
+  syntaxComment: 'canvasText',
+  syntaxType: 'canvasText',
+  syntaxFunction: 'canvasText',
+  syntaxPunctuation: 'canvasText',
+  brandPillar: 'canvasText',
+  brandSatellite: 'canvasText',
+  brandOrbit: 'canvasText'
+};
+
+/** Yields 8.6:1 contrast in light and 6.75:1 in dark. */
+const TOOLTIP_MUTED_PERCENT = 70;
+
+const ACCENT_HOVER_PERCENT = 15;
+
+const HALO_PERCENT = {hover: 18, pressed: 32} as const;
+
+const NARROW = '30rem';
+
+/** Width breakpoints, for layout and typography only. Tap targets follow the pointer, never the width. */
+export const breakpoints = {narrow: NARROW, panelSheet: '40rem', sidebar: '60rem'} as const;
+
+/** A phone whose spinners animate, so a spinner can stand in for its label. */
+export const NARROW_WITH_MOTION = `@media (max-width: ${NARROW}) and (prefers-reduced-motion: no-preference)`;
+
 export const tokens = defineTokens({
   colors: {
-    white: {value: '#ffffff'},
-    ink: {
-      50: {value: '#f3f5f9'},
-      100: {value: '#e6ebf5'},
-      200: {value: '#d3dae6'},
-      400: {value: '#8b96ab'},
-      500: {value: '#556073'},
-      800: {value: '#232c3d'},
-      850: {value: '#141a26'},
-      900: {value: '#0f1521'},
-      950: {value: '#0b0e14'}
-    },
-    sky: {
-      300: {value: '#5ac8fa'},
-      // Darker than the dark mode's sky, so accent text keeps 4.5:1 contrast on white.
-      700: {value: '#0877ab'}
-    },
-    // The colors forced-colors mode paints with, which the system picks.
+    light: computeRawColors(PALETTE.light),
+    dark: computeRawColors(PALETTE.dark),
+    lightMore: computeRawColors(MORE_CONTRAST.light),
+    darkMore: computeRawColors(MORE_CONTRAST.dark),
     system: {
       canvas: {value: 'Canvas'},
       canvasText: {value: 'CanvasText'},
       buttonBorder: {value: 'ButtonBorder'},
       highlight: {value: 'Highlight'},
-      highlightText: {value: 'HighlightText'}
+      highlightText: {value: 'HighlightText'},
+      grayText: {value: 'GrayText'}
     }
   },
   fonts: {
-    sans: {value: "'Typerion Sans', system-ui, sans-serif"},
-    // Michroma is for titles and headings. It has one weight, 400.
-    display: {value: "'Michroma', system-ui, sans-serif"}
+    sans: {value: FONT_STACKS.body},
+    // Michroma has one weight, 400.
+    display: {value: FONT_STACKS.display},
+    mono: {value: FONT_STACKS.mono}
   },
   fontSizes: {
-    xs: {value: '0.8rem'},
-    sm: {value: '0.85rem'}
+    0.6: {value: '0.6rem'},
+    0.68: {value: '0.68rem'},
+    0.7: {value: '0.7rem'},
+    0.75: {value: '0.75rem'},
+    0.8: {value: '0.8rem'},
+    0.85: {value: '0.85rem'},
+    0.875: {value: '0.875rem'},
+    0.9: {value: '0.9rem'},
+    0.95: {value: '0.95rem'},
+    1: {value: '1rem'},
+    1.05: {value: '1.05rem'},
+    1.1: {value: '1.1rem'},
+    1.15: {value: '1.15rem'},
+    1.2: {value: '1.2rem'},
+    1.25: {value: '1.25rem'},
+    1.4: {value: '1.4rem'},
+    1.5: {value: '1.5rem'}
   },
+  // Typerion Sans has faces at 400 and 600 only, so anything bolder is 600.
   fontWeights: {
     regular: {value: '400'},
     medium: {value: '500'},
     semibold: {value: '600'}
   },
   lineHeights: {
-    none: {value: '1'},
-    normal: {value: '1.5'}
+    1: {value: '1'},
+    1.25: {value: '1.25'},
+    1.4: {value: '1.4'},
+    1.45: {value: '1.45'},
+    1.5: {value: '1.5'},
+    1.6: {value: '1.6'}
+  },
+  letterSpacings: {
+    wide: {value: '0.08em'}
   },
   sizes: {
+    3: {value: '0.75rem'},
     4: {value: '1rem'},
     7: {value: '1.75rem'},
     8: {value: '2rem'},
-    11: {value: '2.75rem'}
+    9: {value: '2.25rem'},
+    11: {value: '2.75rem'},
+    44: {value: '11rem'},
+    64: {value: '16rem'},
+    96: {value: '24rem'},
+    232: {value: '58rem'},
+    // WCAG 2.5.8's minimum target, in CSS pixels whatever the text size.
+    pointer: {value: '24px'},
+    em40: {value: '0.4em'},
+    em100: {value: '1em'},
+    em110: {value: '1.1em'}
   },
   spacing: {
+    px: {value: '1px'},
+    em15: {value: '0.15em'},
+    0.4: {value: '0.1rem'},
     0.5: {value: '0.125rem'},
+    0.6: {value: '0.15rem'},
+    0.8: {value: '0.2rem'},
     1: {value: '0.25rem'},
+    1.2: {value: '0.3rem'},
+    1.4: {value: '0.35rem'},
     1.5: {value: '0.375rem'},
+    1.6: {value: '0.4rem'},
+    1.8: {value: '0.45rem'},
     2: {value: '0.5rem'},
-    3: {value: '0.75rem'}
+    2.2: {value: '0.55rem'},
+    2.4: {value: '0.6rem'},
+    2.6: {value: '0.65rem'},
+    2.8: {value: '0.7rem'},
+    3: {value: '0.75rem'},
+    3.6: {value: '0.9rem'},
+    4: {value: '1rem'},
+    5: {value: '1.25rem'},
+    6: {value: '1.5rem'},
+    7: {value: '1.75rem'}
   },
   borderWidths: {
     1: {value: '1px'},
+    1.5: {value: '1.5px'},
     2: {value: '2px'}
   },
   radii: {
-    sm: {value: '4px'},
-    md: {value: '6px'}
+    2: {value: '2px'},
+    4: {value: '4px'},
+    5: {value: '5px'},
+    6: {value: '6px'},
+    8: {value: '8px'},
+    10: {value: '10px'},
+    999: {value: '999px'},
+    half: {value: '50%'}
   },
   shadows: {
-    md: {value: '0 2px 8px rgb(0 0 0 / 0.2)'}
+    xs: {value: '0 1px 2px rgb(0 0 0 / 0.08)'},
+    sm: {value: '0 1px 2px rgb(0 0 0 / 0.2)'},
+    thumb: {value: '0 1px 3px rgb(0 0 0 / 0.3)'},
+    md: {value: '0 2px 8px rgb(0 0 0 / 0.2)'},
+    lg: {value: '0 8px 24px rgb(0 0 0 / 0.25)'}
+  },
+  zIndex: {
+    1: {value: 1},
+    2: {value: 2},
+    10: {value: 10},
+    40: {value: 40},
+    41: {value: 41},
+    50: {value: 50},
+    60: {value: 60},
+    100: {value: 100}
+  },
+  durations: {
+    0: {value: '0s'},
+    120: {value: '120ms'},
+    150: {value: '150ms'},
+    180: {value: '180ms'},
+    800: {value: '800ms'},
+    2000: {value: '2s'}
+  },
+  easings: {
+    out: {value: 'ease-out'},
+    inOut: {value: 'ease-in-out'}
   },
   aspectRatios: {
     square: {value: '1 / 1'}
   },
   opacity: {
-    45: {value: '0.45'}
+    45: {value: '0.45'},
+    60: {value: '0.6'},
+    100: {value: '1'}
   }
 });
 
 /** The roles components style by. Each color has a value in every mode. */
 export const semanticTokens = defineSemanticTokens({
   colors: {
-    page: {
-      value: computeModes({
-        light: '{colors.ink.50}',
-        dark: '{colors.ink.950}',
-        forced: '{colors.system.canvas}'
-      })
-    },
-    surface: {
-      value: computeModes({
-        light: '{colors.white}',
-        dark: '{colors.ink.850}',
-        forced: '{colors.system.canvas}'
-      })
-    },
+    page: computeRole('page'),
+    surface: computeRole('surface'),
+    raised: computeRole('raised'),
+    border: computeRole('border'),
     text: {
-      DEFAULT: {
-        value: computeModes({
-          light: '{colors.ink.900}',
-          dark: '{colors.ink.100}',
-          forced: '{colors.system.canvasText}'
-        })
-      },
-      muted: {
-        value: computeModes({
-          light: '{colors.ink.500}',
-          dark: '{colors.ink.400}',
-          lightMore: '{colors.ink.900}',
-          darkMore: '{colors.ink.100}',
-          forced: '{colors.system.canvasText}'
-        })
-      }
+      DEFAULT: computeRole('text'),
+      muted: computeRole('textMuted'),
+      // What can't act. Elsewhere a fade says so. Forced colors paint opaque, so the system's own color
+      // for it does.
+      disabled: {value: computeSchemeModes(ref => ref('textMuted'), '{colors.system.grayText}')}
     },
-    border: {
-      value: computeModes({
-        light: '{colors.ink.200}',
-        dark: '{colors.ink.800}',
-        lightMore: '{colors.ink.500}',
-        darkMore: '{colors.ink.400}',
-        forced: '{colors.system.buttonBorder}'
-      })
+    accent: computeRole('accent'),
+    onAccent: computeRole('onAccent'),
+    accentHover: {
+      value: computeSchemeModes(
+        ref => `color-mix(in srgb, ${ref('accent')} ${ACCENT_HOVER_PERCENT}%, transparent)`,
+        '{colors.system.canvas}'
+      )
     },
-    accent: {
-      value: computeModes({
-        light: '{colors.sky.700}',
-        dark: '{colors.sky.300}',
-        forced: '{colors.system.highlight}'
-      })
+    focusRing: computeRole('accent'),
+    code: {bg: computeRole('codeBg'), text: computeRole('codeText')},
+    success: computeRole('success'),
+    warning: computeRole('warning'),
+    danger: computeRole('danger'),
+    syntax: {
+      keyword: computeRole('syntaxKeyword'),
+      string: computeRole('syntaxString'),
+      number: computeRole('syntaxNumber'),
+      comment: computeRole('syntaxComment'),
+      type: computeRole('syntaxType'),
+      function: computeRole('syntaxFunction'),
+      punctuation: computeRole('syntaxPunctuation')
     },
-    // Text on a surface filled with the accent: the page's ink, so it keeps 4.5:1 on the accent.
-    onAccent: {
-      value: computeModes({
-        light: '{colors.ink.50}',
-        dark: '{colors.ink.950}',
-        forced: '{colors.system.highlightText}'
-      })
+    brand: {
+      pillar: computeRole('brandPillar'),
+      satellite: computeRole('brandSatellite'),
+      orbit: computeRole('brandOrbit')
     },
-    focusRing: {
-      value: computeModes({
-        light: '{colors.sky.700}',
-        dark: '{colors.sky.300}',
-        forced: '{colors.system.highlight}'
-      })
-    },
-    // A tooltip is inverted from the page, so it stands off whatever it covers.
     tooltip: {
-      bg: {
-        value: computeModes({
-          light: '{colors.ink.900}',
-          dark: '{colors.ink.100}',
-          forced: '{colors.system.canvasText}'
-        })
-      },
-      text: {
-        value: computeModes({
-          light: '{colors.ink.50}',
-          dark: '{colors.ink.950}',
-          forced: '{colors.system.canvas}'
-        })
+      bg: computeRole('text'),
+      text: computeRole('page'),
+      muted: {
+        value: computeSchemeModes(
+          (ref, {contrast}) =>
+            contrast === 'more'
+              ? ref('page')
+              : `color-mix(in srgb, ${ref('page')} ${TOOLTIP_MUTED_PERCENT}%, ${ref('text')})`,
+          '{colors.system.canvas}'
+        )
       }
     }
   },
-  // The tints a control's states lay over its own fill. A plain control's tint toward the text's ink,
-  // darker on light and lighter on dark, and a pressed one is a step past a hovered one. A filled
-  // control's tints darken its fill in either mode, and further, since a strong fill hides a faint tint.
   // Each mode names its ink, since a tint resolved once at the root would miss a pinned mode's ink.
   gradients: {
-    hoverTint: {value: computeTintModes('{colors.ink.900}', '{colors.ink.100}', 7)},
-    pressedTint: {value: computeTintModes('{colors.ink.900}', '{colors.ink.100}', 12)},
-    filledHoverTint: {value: computeTintModes('{colors.ink.900}', '{colors.ink.950}', 15)},
-    filledPressedTint: {value: computeTintModes('{colors.ink.900}', '{colors.ink.950}', 20)}
+    hoverTint: {value: computeTintModes(TINT_PERCENT.hover)},
+    pressedTint: {value: computeTintModes(TINT_PERCENT.pressed)},
+    nestedTint: {value: computeTintModes(TINT_PERCENT.nested)},
+    filledHoverTint: {value: computeFilledTintModes(FILLED_TINT_PERCENT.hover)},
+    filledPressedTint: {value: computeFilledTintModes(FILLED_TINT_PERCENT.pressed)}
   },
   fonts: {
     body: {value: '{fonts.sans}'},
-    heading: {value: '{fonts.display}'}
+    heading: {value: '{fonts.display}'},
+    code: {value: '{fonts.mono}'}
   },
   fontSizes: {
-    control: {DEFAULT: {value: '{fontSizes.sm}'}, sm: {value: '{fontSizes.xs}'}},
-    tooltip: {value: '{fontSizes.xs}'}
+    control: {DEFAULT: {value: '{fontSizes.0.85}'}, sm: {value: '{fontSizes.0.8}'}},
+    tooltip: {value: '{fontSizes.0.8}'},
+    row: {DEFAULT: {value: '{fontSizes.0.9}'}, heading: {value: '{fontSizes.0.75}'}},
+    label: {value: '{fontSizes.0.85}'},
+    hint: {value: '{fontSizes.0.8}'},
+    // Safari on a phone zooms the page into a focused field whose text is under 16px.
+    field: {value: '{fontSizes.1}'}
   },
   fontWeights: {
-    control: {value: '{fontWeights.medium}'}
+    control: {value: '{fontWeights.medium}'},
+    label: {value: '{fontWeights.medium}'}
   },
   lineHeights: {
-    control: {value: '{lineHeights.none}'},
-    body: {value: '{lineHeights.normal}'}
+    control: {value: '{lineHeights.1}'},
+    body: {value: '{lineHeights.1.5}'},
+    code: {value: '{lineHeights.1.6}'},
+    tip: {value: '{lineHeights.1.4}'},
+    field: {value: '{lineHeights.1.45}'}
   },
   sizes: {
-    // A bar's controls are `md`, a cell header's `sm`.
     control: {md: {value: '{sizes.8}'}, sm: {value: '{sizes.7}'}},
-    icon: {value: '{sizes.4}'},
+    field: {value: '{sizes.9}'},
+    icon: {
+      DEFAULT: {value: '{sizes.4}'},
+      xs: {value: '{sizes.3}'},
+      xl: {value: '{sizes.7}'},
+      label: {value: '{sizes.em110}'},
+      text: {value: '{sizes.em100}'}
+    },
+    chevron: {value: '{sizes.em40}'},
+    menu: {value: '{sizes.44}'},
+    tip: {value: '{sizes.64}'},
+    sidePanel: {value: '{sizes.96}'},
+    readableColumn: {value: '{sizes.64}'},
+    splitColumn: {value: '{sizes.232}'},
     // A finger's reach on a coarse pointer. Past WCAG 2.5.8's 24px, as the platform guidelines ask.
-    touchTarget: {value: '{sizes.11}'}
+    touchTarget: {value: '{sizes.11}'},
+    pointerTarget: {value: '{sizes.pointer}'}
   },
   spacing: {
-    control: {gap: {value: '{spacing.1.5}'}, inline: {value: '{spacing.3}'}},
+    control: {
+      gap: {value: '{spacing.1.5}'},
+      inline: {DEFAULT: {value: '{spacing.3}'}, sm: {value: '{spacing.2.4}'}}
+    },
+    underlineOffset: {value: '{spacing.em15}'},
     tooltip: {block: {value: '{spacing.1}'}, inline: {value: '{spacing.2}'}},
-    focusRing: {offset: {value: '{spacing.0.5}'}}
+    focusRing: {offset: {value: '{spacing.0.5}'}, field: {value: '{spacing.px}'}},
+    row: {
+      gap: {value: '{spacing.2.4}'},
+      block: {value: '{spacing.1.8}'},
+      inline: {value: '{spacing.2.4}'},
+      headingTop: {value: '{spacing.1.2}'},
+      headingBottom: {value: '{spacing.1.8}'}
+    },
+    popover: {value: '{spacing.1}'},
+    menu: {DEFAULT: {value: '{spacing.1.5}'}, trailing: {value: '{spacing.3}'}},
+    separator: {block: {value: '{spacing.1}'}, inline: {value: '{spacing.1.4}'}},
+    field: {gap: {value: '{spacing.1.2}'}, inline: {value: '{spacing.2.4}'}, block: {value: '{spacing.1.8}'}},
+    select: {
+      start: {value: '{spacing.2.4}'},
+      chevronRoom: {value: '{spacing.7}'},
+      chevronInset: {value: '{spacing.2.6}'}
+    }
   },
   borderWidths: {
     control: {DEFAULT: {value: '{borderWidths.1}'}, more: {value: '{borderWidths.2}'}},
-    focusRing: {value: '{borderWidths.2}'}
+    focusRing: {value: '{borderWidths.2}'},
+    underline: {value: '{borderWidths.2}'},
+    chevron: {value: '{borderWidths.1.5}'}
   },
   radii: {
-    control: {value: '{radii.md}'},
-    tooltip: {value: '{radii.sm}'}
+    // A control set inside a control, such as a segmented pill, nests in its radius.
+    control: {value: '{radii.6}'},
+    tooltip: {value: '{radii.4}'},
+    row: {value: '{radii.4}'},
+    popover: {value: '{radii.8}'},
+    pill: {value: '{radii.999}'},
+    circle: {value: '{radii.half}'}
   },
   shadows: {
-    tooltip: {value: '{shadows.md}'}
+    tooltip: {value: '{shadows.md}'},
+    popover: {value: '{shadows.lg}'},
+    switchThumb: {value: '{shadows.sm}'},
+    // A chosen pill's hairline and lift. A segment's hairline is inset, so its inset in the track stays
+    // even.
+    chipPill: {value: computeSchemeModes(ref => `0 0 0 1px ${ref('border')}, {shadows.xs}`, 'none')},
+    segmentPill: {value: computeSchemeModes(ref => `inset 0 0 0 1px ${ref('border')}, {shadows.xs}`, 'none')},
+    halo: {
+      hover: {value: computeHaloModes(HALO_PERCENT.hover)},
+      pressed: {value: computeHaloModes(HALO_PERCENT.pressed)}
+    },
+    ring: {
+      border: {value: computeSchemeModes(ref => `inset 0 0 0 1px ${ref('border')}`, 'none')},
+      accent: {value: computeSchemeModes(ref => `inset 0 0 0 2px ${ref('accent')}`, 'none')}
+    }
+  },
+  zIndex: {
+    lifted: {value: '{zIndex.1}'},
+    stickyHeader: {value: '{zIndex.2}'},
+    popup: {value: '{zIndex.10}'},
+    statusBar: {DEFAULT: {value: '{zIndex.40}'}, message: {value: '{zIndex.41}'}},
+    bar: {value: '{zIndex.50}'},
+    panel: {value: '{zIndex.60}'},
+    sheet: {value: '{zIndex.60}'},
+    dialog: {value: '{zIndex.100}'}
+  },
+  // Motion jumps for a reader who asks for less. A delay isn't motion, and a pulse is what a spinner
+  // becomes for that reader, so both stay.
+  durations: {
+    quick: {value: computeMotion('{durations.120}')},
+    short: {value: computeMotion('{durations.150}')},
+    slide: {value: computeMotion('{durations.180}')},
+    spin: {value: '{durations.800}'},
+    pulse: {value: '{durations.2000}'},
+    // How long a spinner or a busy dim waits, so a quick wait shows nothing.
+    appearDelay: {value: '{durations.150}'}
   },
   opacity: {
     // Faint enough that a control that can't act reads so on a touch screen, with no hover to judge by.
-    disabled: {value: '{opacity.45}'}
+    // Forced colors say so with the system's color for it, so nothing fades it further.
+    disabled: {value: {base: '{opacity.45}', _highContrast: '{opacity.100}'}},
+    busy: {value: '{opacity.60}'}
   }
 });
 
@@ -246,28 +426,62 @@ export const semanticTokens = defineSemanticTokens({
  * Helpers.
  */
 
+function computeRawColors(colors: Readonly<Partial<Record<PaletteRole, string>>>) {
+  return Object.fromEntries(Object.entries(colors).map(([role, value]) => [role, {value}]));
+}
+
+function computeRole(role: PaletteRole) {
+  return {value: computeSchemeModes(ref => ref(role), `{colors.system.${FORCED_COLORS[role]}}`)};
+}
+
+function computeSchemeModes(build: (ref: RoleRef, mode: SchemeMode) => string, forced: string) {
+  const buildMode = (mode: SchemeMode) => build(computeRoleRef(mode), mode);
+  return computeModes({
+    light: buildMode({scheme: 'light', contrast: 'normal'}),
+    dark: buildMode({scheme: 'dark', contrast: 'normal'}),
+    lightMore: buildMode({scheme: 'light', contrast: 'more'}),
+    darkMore: buildMode({scheme: 'dark', contrast: 'more'}),
+    forced
+  });
+}
+
+function computeRoleRef({scheme, contrast}: SchemeMode): RoleRef {
+  return role => {
+    const hasMore = contrast === 'more' && MORE_CONTRAST[scheme][role] !== undefined;
+    return hasMore ? `{colors.${scheme}More.${role}}` : `{colors.${scheme}.${role}}`;
+  };
+}
+
 /**
- * A role's value for every mode: the system's color scheme by default, and the `light` and `dark`
- * classes when the reader pins one. Each scheme nests its own more-contrast and forced-colors values, so
- * a pinned scheme's class never outranks a contrast preference.
+ * Each scheme nests its own contrast values, so a pinned
+ * scheme's class never outranks a contrast preference.
  */
-function computeModes({light, dark, lightMore = light, darkMore = dark, forced}: ModeValues) {
+function computeModes({light, dark, lightMore, darkMore, forced}: ModeValues) {
   const lightModes = {base: light, _moreContrast: lightMore, _highContrast: forced};
   const darkModes = {base: dark, _moreContrast: darkMore, _highContrast: forced};
   return {...lightModes, _osDark: darkModes, _light: lightModes, _dark: darkModes};
 }
 
-/** A tint toward `lightInk` in light mode and `darkInk` in dark, at `percent`. Forced colors draw none. */
-function computeTintModes(lightInk: TokenRef, darkInk: TokenRef, percent: number) {
-  return computeModes({
-    light: computeTintLayer(lightInk, percent),
-    dark: computeTintLayer(darkInk, percent),
-    forced: 'none'
-  });
+function computeTintModes(percent: number) {
+  return computeSchemeModes(ref => computeTintLayer(ref('text'), percent), 'none');
 }
 
-/** A layer of `toward` at `percent`, as a background image that tints whatever fill it covers. */
+function computeFilledTintModes(percent: number) {
+  return computeSchemeModes((ref, {scheme}) => computeTintLayer(ref(FILLED_SHADE[scheme]), percent), 'none');
+}
+
+function computeHaloModes(percent: number) {
+  return computeSchemeModes(
+    ref => `0 0 0 6px color-mix(in srgb, ${ref('accent')} ${percent}%, transparent), {shadows.thumb}`,
+    'none'
+  );
+}
+
 function computeTintLayer(toward: TokenRef, percent: number): string {
   const tint = `color-mix(in srgb, ${toward} ${percent}%, transparent)`;
   return `linear-gradient(${tint}, ${tint})`;
+}
+
+function computeMotion(duration: TokenRef) {
+  return {base: duration, _motionReduce: '{durations.0}'};
 }

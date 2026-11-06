@@ -13,6 +13,7 @@
     "dev": "vp run --filter @typerionlabs/ui codegen && vp run -r --parallel dev",
     "fallow:audit": "fallow audit",
     "prepare": "vp config && vp run -r codegen",
+    "storybook": "vp run --filter @typerionlabs/ui storybook",
     "test": "vp run -r --no-cache test",
     "typecheck": "vp run -r --no-cache typecheck"
   },
@@ -22,7 +23,12 @@
     "comment-fmt": "0.1.11",
     "fallow": "3.40.0",
     "typescript": "7.0.2",
+    "vite": "npm:@voidzero-dev/vite-plus-core@1.5.0",
     "vite-plus": "1.5.0",
+    "vitest": "5.1.0"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@1.5.0",
     "vitest": "5.1.0"
   },
   "packageManager": "bun@1.4.0"

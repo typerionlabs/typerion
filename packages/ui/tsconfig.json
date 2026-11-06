@@ -5,7 +5,7 @@
     "jsx": "react-jsx",
     // Panda reads these paths to match imports of its generated `styled-system`.
     "paths": {"#styled-system/*": ["./styled-system/*"]},
-    "types": ["node", "vite-plus/client"]
+    "types": ["node", "vite-plus/client", "@vitest/browser-playwright"]
   },
-  "include": ["src", "styled-system", "*.ts"]
+  "include": ["src", "styled-system", ".storybook/*.ts", "*.ts"]
 }

@@ -1,0 +1,21 @@
+import type {ReactNode} from 'react';
+import {Link as AriaLink} from 'react-aria-components';
+import type {LinkProps as AriaLinkProps} from 'react-aria-components';
+
+import type {ButtonLook} from '#/Button.tsx';
+import {button} from '#styled-system/recipes/index.js';
+
+/*
+ * Types.
+ */
+
+export type ButtonLinkProps = ButtonLook &
+  Omit<AriaLinkProps, 'className' | 'style' | 'href' | 'children'> & {href: string; children: ReactNode};
+
+/*
+ * Components.
+ */
+
+export function ButtonLink({variant, size, ...props}: ButtonLinkProps) {
+  return <AriaLink {...props} className={button({variant, size})} />;
+}

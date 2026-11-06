@@ -3,7 +3,7 @@ import {defineRecipe} from '@pandacss/dev';
 /** `primary` is the one main action in its area, `secondary` is the default, and `quiet` is text alone. */
 export const buttonRecipe = defineRecipe({
   className: 'button',
-  jsx: ['Button', 'IconButton'],
+  jsx: ['Button', 'IconButton', 'ButtonLink'],
   base: {
     position: 'relative',
     display: 'inline-flex',
@@ -36,7 +36,7 @@ export const buttonRecipe = defineRecipe({
       outlineOffset: 'focusRing.offset'
     },
     // Faded, so it reads as unavailable on a touch screen, where no hover says so.
-    _disabled: {opacity: 'disabled', bgImage: 'none'},
+    _disabled: {opacity: 'disabled', bgImage: 'none', _highContrast: {color: 'text.disabled'}},
     _moreContrast: {borderWidth: 'control.more'},
     // A finger's reach on a coarse pointer.
     _pointerCoarse: {minHeight: 'touchTarget'}
@@ -54,7 +54,7 @@ export const buttonRecipe = defineRecipe({
       quiet: {backgroundColor: 'transparent', borderColor: 'transparent'}
     },
     size: {
-      sm: {height: 'control.sm', fontSize: 'control.sm'},
+      sm: {height: 'control.sm', paddingInline: 'control.inline.sm', fontSize: 'control.sm'},
       md: {height: 'control.md'}
     },
     shape: {
@@ -62,5 +62,6 @@ export const buttonRecipe = defineRecipe({
       icon: {paddingInline: '0', aspectRatio: 'square', _pointerCoarse: {minWidth: 'touchTarget'}}
     }
   },
+  compoundVariants: [{size: 'sm', shape: 'icon', css: {paddingInline: '0'}}],
   defaultVariants: {variant: 'secondary', size: 'md', shape: 'label'}
 });

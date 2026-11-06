@@ -12,7 +12,7 @@ export const closeGlyph: Glyph = (
   </>
 );
 
-/** Nucleo Sharp's `gear`, for settings. */
+/** Nucleo Sharp's `gear`. */
 export const settingsGlyph: Glyph = (
   <>
     <path
@@ -25,6 +25,40 @@ export const settingsGlyph: Glyph = (
       d="M15 12C15 13.6569 13.6569 15 12 15C10.3431 15 9 13.6569 9 12C9 10.3431 10.3431 9 12 9C13.6569 9 15 10.3431 15 12Z"
       stroke="currentColor"
       strokeWidth="2"
+      fill="none"
+    />
+  </>
+);
+
+/** Nucleo Sharp's `check`. */
+export const checkGlyph: Glyph = (
+  <path
+    d="M4.5 11.5L10 17L20 7"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeMiterlimit="10"
+    strokeLinecap="square"
+    fill="none"
+  />
+);
+
+/** Nucleo Sharp's `arrow-up-right`. */
+export const newTabGlyph: Glyph = (
+  <>
+    <path
+      d="M4 20L20 4L19.801 4.19902"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeMiterlimit="10"
+      strokeLinecap="square"
+      fill="none"
+    />
+    <path
+      d="M13 4H20V11"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeMiterlimit="10"
+      strokeLinecap="square"
       fill="none"
     />
   </>

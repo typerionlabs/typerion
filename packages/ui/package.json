@@ -9,6 +9,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./palette": "./src/palette.ts",
     "./panda/*": "./dist/panda/*",
     "./css": {
       "types": "./styled-system/css/index.d.ts",
@@ -60,6 +61,7 @@
     "codegen": "panda codegen && panda lib",
     "dev": "panda codegen && panda lib --watch",
     "panda:mcp": "panda-mcp --config panda.config.ts",
+    "storybook": "panda codegen && storybook dev --host 127.0.0.1 --port 6006",
     "test": "vp test",
     "typecheck": "tsc --noEmit"
   },
@@ -71,6 +73,9 @@
     "@pandacss/eslint-plugin": "2.5.0",
     "@pandacss/mcp": "2.5.0",
     "@pandacss/preset-base": "2.5.0",
+    "@storybook/addon-a11y": "10.6.6",
+    "@storybook/addon-themes": "10.6.6",
+    "@storybook/react-vite": "10.6.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitest/browser-playwright": "5.1.0",
@@ -78,6 +83,7 @@
     "playwright": "1.65.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "storybook": "10.6.6",
     "vitest-browser-react": "2.3.0"
   },
   "peerDependencies": {

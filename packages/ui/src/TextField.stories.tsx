@@ -1,0 +1,59 @@
+import type {Meta, StoryObj} from '@storybook/react-vite';
+import {useState} from 'react';
+
+import {focusByKeyboard} from '#/storybook.fixture.tsx';
+import {TextField} from '#/TextField.tsx';
+import type {TextFieldProps} from '#/TextField.tsx';
+
+/*
+ * Constants.
+ */
+
+const meta = {
+  component: TextField,
+  args: {
+    label: 'Email',
+    value: '',
+    onChange: () => undefined,
+    autoComplete: 'email',
+    type: 'email',
+    description: 'Where we send sign-in links.',
+    isRequired: false
+  },
+  argTypes: {type: {control: 'inline-radio', options: ['text', 'email', 'password']}},
+  parameters: {controls: {include: ['label', 'type', 'description', 'problem', 'isRequired', 'rows']}},
+  render: args => <ControlledTextField {...args} />
+} satisfies Meta<typeof TextField>;
+
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {};
+
+export const Focused: Story = {play: focusByKeyboard};
+
+/** Its problem shows in the description's place, in the danger color. */
+export const Invalid: Story = {args: {value: 'greg@', problem: 'Enter a whole email address.'}};
+
+/** A few sentences rather than one value. */
+export const Multiline: Story = {
+  args: {
+    label: 'Description',
+    type: 'text',
+    autoComplete: 'off',
+    rows: 3,
+    description: 'Shown under the title.',
+    value: 'Orbits of the inner planets, drawn from their published elements.'
+  }
+};
+
+/*
+ * Helpers.
+ */
+
+/** The field with its own value, so typing in a story shows. */
+function ControlledTextField({value, ...props}: TextFieldProps) {
+  const [shownValue, setShownValue] = useState(value);
+  return <TextField {...props} value={shownValue} onChange={setShownValue} />;
+}

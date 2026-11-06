@@ -1,0 +1,64 @@
+import {FieldError, Input, Label, Text, TextArea, TextField as AriaTextField} from 'react-aria-components';
+
+import {textField} from '#styled-system/recipes/index.js';
+
+/*
+ * Types.
+ */
+
+export type TextFieldProps = {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  /** What the browser may fill in, such as `email`, or `off` for a value only this field knows. */
+  autoComplete: string;
+  type?: 'text' | 'email' | 'password';
+  rows?: number;
+  description?: string;
+  /** What's wrong with the value, shown in the description's place and announced. */
+  problem?: string;
+  isRequired?: boolean;
+  minLength?: number;
+  name?: string;
+};
+
+/*
+ * Components.
+ */
+
+export function TextField({
+  label,
+  type = 'text',
+  rows,
+  description,
+  problem,
+  isRequired = false,
+  ...props
+}: TextFieldProps) {
+  const classes = textField();
+  const isInvalid = problem !== undefined;
+  return (
+    <AriaTextField
+      {...props}
+      className={classes.root}
+      type={type}
+      isRequired={isRequired}
+      // Unset while there's no problem, so the browser's own checks can still mark it invalid.
+      isInvalid={isInvalid ? true : undefined}
+      validationBehavior="native"
+    >
+      <Label className={classes.label}>{label}</Label>
+      {rows === undefined ? (
+        <Input className={classes.input} />
+      ) : (
+        <TextArea className={classes.input} rows={rows} />
+      )}
+      {description !== undefined && !isInvalid && (
+        <Text slot="description" className={classes.description}>
+          {description}
+        </Text>
+      )}
+      <FieldError className={classes.problem}>{problem}</FieldError>
+    </AriaTextField>
+  );
+}

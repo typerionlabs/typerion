@@ -2,8 +2,12 @@ import {defineConfig, defineGlobalFontface} from '@pandacss/dev';
 
 import {buttonRecipe} from './src/recipes/button.ts';
 import {iconRecipe} from './src/recipes/icon.ts';
+import {linkRecipe} from './src/recipes/link.ts';
+import {menuRecipe} from './src/recipes/menu.ts';
+import {nativeSelectRecipe} from './src/recipes/nativeSelect.ts';
+import {textFieldRecipe} from './src/recipes/textField.ts';
 import {tooltipRecipe} from './src/recipes/tooltip.ts';
-import {semanticTokens, tokens} from './src/theme/tokens.ts';
+import {breakpoints, NARROW_WITH_MOTION, semanticTokens, tokens} from './src/theme/tokens.ts';
 
 /*
  * Constants.
@@ -21,9 +25,10 @@ export default defineConfig({
   // Namespaces every class and CSS variable, so the design system never collides with another stylesheet.
   prefix: 'ty',
   preflight: true,
-  include: ['src/**/*.{ts,tsx}'],
-  // Tests and stories render components to check them. What they render is never the app's.
-  exclude: ['src/**/*.test.{ts,tsx}', 'src/**/*.stories.{ts,tsx}'],
+  // Stories call the recipes with every variant they show, so their styles are extracted too.
+  include: ['src/**/*.{ts,tsx}', '.storybook/**/*.{ts,tsx}'],
+  // Tests render components to check their behavior. What they render is never the app's.
+  exclude: ['src/**/*.test.{ts,tsx}'],
   outdir: 'styled-system',
   jsxFramework: 'react',
   // React Aria's props, such as a tooltip's `offset`, are its own options and never style props.
@@ -35,7 +40,13 @@ export default defineConfig({
       hover: {'@media (hover: hover)': {'&[data-hovered]:not([data-pressed])': '@slot'}},
       focus: '&[data-focused]',
       // React Aria rings a control only when focus came from the keyboard.
-      focusVisible: '&[data-focus-visible]'
+      focusVisible: '&[data-focus-visible]',
+      // A native element's hover, for a control that must work before React Aria's code loads. Gated
+      // the same way, so a tap never leaves it stuck on.
+      nativeHover: {'@media (hover: hover)': {'&:hover': '@slot'}},
+      // A mouse or a trackpad, which can drag a file onto the page, as a finger or a stylus can't.
+      dropTarget: '@media (hover: hover) and (pointer: fine)',
+      narrowWithMotion: NARROW_WITH_MOTION
     }
   },
   // `optional` gives a font the browser's short block period and no swap after it, so text never
@@ -56,6 +67,7 @@ export default defineConfig({
     },
     '.light': {colorScheme: 'light'},
     '.dark': {colorScheme: 'dark'},
+    'code, pre': {fontFamily: 'code'},
     'html, body': {
       minHeight: '100svh',
       backgroundColor: 'page',
@@ -65,12 +77,19 @@ export default defineConfig({
     }
   },
   theme: {
+    breakpoints,
     tokens,
     semanticTokens,
     recipes: {
       button: buttonRecipe,
       icon: iconRecipe,
+      link: linkRecipe,
       tooltip: tooltipRecipe
+    },
+    slotRecipes: {
+      menu: menuRecipe,
+      nativeSelect: nativeSelectRecipe,
+      textField: textFieldRecipe
     }
   }
 });
