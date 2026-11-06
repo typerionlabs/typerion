@@ -8,7 +8,7 @@ import {serveNotebookChecker} from '#/checkerService.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {createFakeFetch} from '#/fakeFetch.fixture.ts';
 import {loadCompileTools} from '#/node.ts';
-import type {CheckerPort, CheckerReply, CheckerWorker} from '#/types/checker.ts';
+import type {CheckerPort, CheckerReply, CheckerRequest, CheckerWorker} from '#/types/checker.ts';
 import type {DependencyResolver} from '#/types/compile.ts';
 
 /*
@@ -17,6 +17,7 @@ import type {DependencyResolver} from '#/types/compile.ts';
 
 // A worker that answers only when a test makes it, and that a test kills or stops by hand.
 type SilentWorker = CheckerWorker & {
+  readonly sent: readonly CheckerRequest[];
   readonly reply: (reply: CheckerReply) => void;
   readonly die: () => void;
   readonly isTerminated: () => boolean;
@@ -38,6 +39,10 @@ import {speedOfLight} from 'typerion:physics/constants';
 export const doubled: number = speedOfLight * 2;
 \`\`\`
 `);
+
+const AT = {notebook: NOTEBOOK, cell: 'speed', offset: NOTEBOOK.cells[0]?.source.indexOf('doubled') ?? 0};
+
+const HOVERED = {from: 0, to: 0, markdown: 'const doubled: number'};
 
 const resolveConstants: DependencyResolver = () =>
   Promise.resolve({kind: 'found', source: 'export const speedOfLight = 299_792_458;\n'});
@@ -159,6 +164,89 @@ describe('createCheckerClient', () => {
     }
   });
 
+  it('answers a question in the worker, from the cells and the nodes the last check found', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    await checker.check(NOTEBOOK);
+
+    const outcome = await checker.hover({...AT, offset: AT.offset + 1});
+
+    expect(outcome.kind === 'answered' ? outcome.value?.markdown : outcome).toContain(
+      'const doubled: number'
+    );
+  });
+
+  it('sends the worker one question per feature at a time, cancelling each one a newer one replaces', async () => {
+    const silent = createSilentWorker();
+    checker = createCheckerClient(() => silent, resolveConstants);
+
+    const asking = checker;
+    const hovers = Array.from({length: 10}, (_, index) => asking.hover({...AT, offset: index}));
+    const signatureHelp = asking.signatureHelp(AT);
+    const [first, second] = silent.sent.map(request => (request.kind === 'ask' ? request.id : -1));
+    silent.reply({kind: 'answered', id: first ?? -1, answer: {feature: 'hover', value: HOVERED}});
+    const [, , last] = silent.sent;
+
+    expect(await Promise.all(hovers.slice(0, -1))).toEqual(
+      Array.from({length: 9}, () => ({kind: 'cancelled'}))
+    );
+    expect(silent.sent).toHaveLength(3);
+    expect(second).toBeDefined();
+    expect(last).toMatchObject({kind: 'ask', question: {feature: 'hover', offset: 9}});
+    silent.reply({
+      kind: 'answered',
+      id: last?.kind === 'ask' ? last.id : -1,
+      answer: {feature: 'hover', value: HOVERED}
+    });
+    silent.reply({kind: 'answered', id: second ?? -1, answer: {feature: 'signatureHelp', value: undefined}});
+    expect(await hovers.at(-1)).toEqual({kind: 'answered', value: HOVERED});
+    expect(await signatureHelp).toEqual({kind: 'answered', value: undefined});
+  });
+
+  it("cancels a question when the caller's signal aborts, and drops the worker's late answer", async () => {
+    const silent = createSilentWorker();
+    checker = createCheckerClient(() => silent, resolveConstants);
+    const controller = new AbortController();
+
+    const held = checker.hover(AT, {signal: controller.signal});
+    controller.abort();
+    const [asked] = silent.sent;
+    silent.reply({
+      kind: 'answered',
+      id: asked?.kind === 'ask' ? asked.id : -1,
+      answer: {feature: 'hover', value: HOVERED}
+    });
+
+    expect(await held).toEqual({kind: 'cancelled'});
+  });
+
+  it('settles the questions a dead worker held or had waiting, and sends none of them to the next worker', async () => {
+    const silent = createSilentWorker();
+    const startWorker = vi.fn(() => silent);
+    checker = createCheckerClient(startWorker, resolveConstants);
+
+    const hover = checker.hover(AT);
+    const replaced = checker.complete(AT);
+    const waiting = checker.complete({...AT, offset: 1});
+    silent.die();
+
+    const crashed = {
+      kind: 'crashed',
+      message: 'The checker stopped unexpectedly. The next check starts it again.'
+    };
+    expect(await hover).toEqual(crashed);
+    expect(await replaced).toEqual({kind: 'cancelled'});
+    expect(await waiting).toEqual(crashed);
+    expect(startWorker).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a question about a cell that isn't a TypeScript cell of its notebook", async () => {
+    checker = createCheckerClient(createSilentWorker, resolveConstants);
+
+    await expect(checker.hover({...AT, cell: 'missing'})).rejects.toThrow(
+      'The notebook has no TypeScript cell named `missing` to ask about.'
+    );
+  });
+
   it('settles a waiting check when it stops, and stops its worker', async () => {
     const silent = createSilentWorker();
     const stopped = createCheckerClient(() => silent, resolveConstants);
@@ -206,8 +294,12 @@ function createSilentWorker(): SilentWorker {
   const events = new EventTarget();
   // `let` for the one switch `terminate` flips.
   let isTerminated = false;
+  const sent: CheckerRequest[] = [];
   return {
-    postMessage: () => undefined,
+    sent,
+    postMessage: request => {
+      sent.push(request);
+    },
     addEventListener: (type: string, listener: (event: never) => void) => {
       events.addEventListener(type, listener as () => void);
     },

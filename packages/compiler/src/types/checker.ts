@@ -1,6 +1,16 @@
 import type {Notebook} from '@typerionlabs/format';
 
 import type {BuildResult, DependencyResolution} from '#/types/compile.ts';
+import type {
+  CellCompletions,
+  CellHover,
+  CellOffset,
+  CellSignatureHelp,
+  DefinitionTarget,
+  RenameOutcome,
+  ResolvedCompletion,
+  TypeScriptCompletionItem
+} from '#/types/language.ts';
 
 /*
  * Types.
@@ -11,16 +21,49 @@ export type CheckOutcome =
   | {readonly kind: 'checked'; readonly result: BuildResult}
   | {readonly kind: 'crashed'; readonly message: string};
 
+export type LanguageAnswers = {
+  readonly hover: CellHover | undefined;
+  readonly complete: CellCompletions | undefined;
+  readonly resolveCompletion: ResolvedCompletion;
+  readonly signatureHelp: CellSignatureHelp | undefined;
+  readonly definition: readonly DefinitionTarget[];
+  readonly rename: RenameOutcome;
+};
+
+export type LanguageFeature = keyof LanguageAnswers;
+
+/** Each question carries the whole notebook, so it reads the latest text. */
+export type LanguageQuestion =
+  | (CellOffset & {readonly feature: 'hover'})
+  | (CellOffset & {readonly feature: 'complete'; readonly triggerCharacter: string | undefined})
+  | {
+      readonly feature: 'resolveCompletion';
+      readonly notebook: Notebook;
+      readonly cell: string;
+      readonly item: TypeScriptCompletionItem;
+    }
+  | (CellOffset & {readonly feature: 'signatureHelp'; readonly triggerCharacter: string | undefined})
+  | (CellOffset & {readonly feature: 'definition'})
+  | (CellOffset & {readonly feature: 'rename'; readonly newName: string});
+
+export type LanguageAnswer = {
+  readonly [Feature in LanguageFeature]: {
+    readonly feature: Feature;
+    readonly value: LanguageAnswers[Feature];
+  };
+}[LanguageFeature];
+
 export type CheckerRequest =
   | {readonly kind: 'check'; readonly id: number; readonly notebook: Notebook}
+  | {readonly kind: 'ask'; readonly id: number; readonly question: LanguageQuestion}
   | {readonly kind: 'resolved'; readonly id: number; readonly resolution: DependencyResolution};
 
 /**
- * What the worker sends back: a check's outcome, a node it needs the page's resolver to find, or word
- * that it's still making progress.
+ * What the worker sends back. A check or question that failed answers `crashed`.
  */
 export type CheckerReply =
   | (CheckOutcome & {readonly id: number})
+  | {readonly kind: 'answered'; readonly id: number; readonly answer: LanguageAnswer}
   | {readonly kind: 'resolve'; readonly id: number; readonly specifier: string}
   | {readonly kind: 'progress'};
 

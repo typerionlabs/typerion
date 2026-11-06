@@ -1,13 +1,13 @@
 import {buildNotebook} from '#/buildNotebook.ts';
 import type {CompileTools} from '#/compileTools.ts';
+import {answerLanguageQuestion} from '#/languageService.ts';
 import type {CheckerPort, CheckerRequest} from '#/types/checker.ts';
 import type {DependencyResolution, DependencyResolver} from '#/types/compile.ts';
 
 /**
- * Answers the page's checks from inside the worker. The compilers load on the first check, and a load
- * that failed is tried again on the next, so a dropped connection doesn't end checking for the page.
- * `loadTools` gets the way to tell the page a check is still making progress.
- * @sideEffect Listens on `port`, and loads the compilers once a check arrives.
+ * Answers the page's checks and language questions from inside the worker. A compiler load that failed
+ * is retried on the next check, so a dropped connection doesn't end checking for the page.
+ * @sideEffect Listens on `port`, and loads the compilers once a check or question arrives.
  */
 export function serveNotebookChecker(
   port: CheckerPort,
@@ -48,9 +48,21 @@ export function serveNotebookChecker(
       port.postMessage({kind: 'crashed', id: request.id, message: describeError(error)});
     }
   };
+  const ask = async (request: Extract<CheckerRequest, {kind: 'ask'}>): Promise<void> => {
+    try {
+      const answer = answerLanguageQuestion(await readTools(), request.question);
+      port.postMessage({kind: 'answered', id: request.id, answer});
+    } catch (error) {
+      port.postMessage({kind: 'crashed', id: request.id, message: describeError(error)});
+    }
+  };
   port.addEventListener('message', ({data}) => {
     if (data.kind === 'check') {
       void check(data);
+      return;
+    }
+    if (data.kind === 'ask') {
+      void ask(data);
       return;
     }
     resolvers.get(data.id)?.(data.resolution);

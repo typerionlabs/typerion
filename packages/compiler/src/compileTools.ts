@@ -1,5 +1,5 @@
 import {createCdnClient} from '#/cdnClient.ts';
-import {PROGRAM_ROOT} from '#/notebookProgram.ts';
+import {computeBaseFiles, PROGRAM_ROOT} from '#/notebookProgram.ts';
 import type {BaseFiles} from '#/notebookProgram.ts';
 import {createTypeAcquisition} from '#/typeAcquisition.ts';
 import type {TypeAcquisition} from '#/typeAcquisition.ts';
@@ -29,6 +29,11 @@ export type CompileTools = {
       lockedVersions: ReadonlyMap<string, string>,
       specifiers: readonly string[]
     ) => TypeAcquisition;
+    /** Asks the session the last check left, so a language request fetches nothing. */
+    readonly askTypeScript: <T>(
+      computeFiles: (openFiles: ReadonlyMap<string, string>) => ReadonlyMap<string, string>,
+      ask: (session: TypeScriptSession, files: ReadonlyMap<string, string>) => T
+    ) => T;
   };
 };
 
@@ -49,10 +54,7 @@ export function createCompileTools(checker: TypeScriptChecker, fetchFile: typeof
   const cdn = createCdnClient(fetchFile);
   // `let` because a lock it can't serve replaces it.
   let acquisition = createTypeAcquisition(cdn);
-  const checkTypeScript = async (
-    base: BaseFiles,
-    files: ReadonlyMap<string, string>
-  ): Promise<TypeScriptCheck> => {
+  const readSession = (base: BaseFiles): TypeScriptSession => {
     if (session !== undefined && session.key !== base.key) {
       session.session.dispose();
       session = undefined;
@@ -60,13 +62,51 @@ export function createCompileTools(checker: TypeScriptChecker, fetchFile: typeof
     }
     const current = session?.session ?? checker.startSession(PROGRAM_ROOT, base.files);
     session = {key: base.key, session: current};
+    return current;
+  };
+  /** A request the session couldn't serve leaves it as it was. Only a crash ends it. */
+  const dropCrashed = (current: TypeScriptSession): void => {
+    if (!current.hasCrashed()) {
+      return;
+    }
+    disposeCrashed(current);
+    if (session?.session === current) {
+      session = undefined;
+      openFiles.clear();
+    }
+  };
+  const checkTypeScript = async (
+    base: BaseFiles,
+    files: ReadonlyMap<string, string>
+  ): Promise<TypeScriptCheck> => {
+    const current = readSession(base);
     try {
       syncOpenFiles(current, openFiles, files);
       return await current.check([...files.keys()]);
     } catch (error) {
-      disposeCrashed(current);
-      session = undefined;
-      openFiles.clear();
+      dropCrashed(current);
+      throw error;
+    }
+  };
+  const askTypeScript = <T>(
+    computeFiles: (open: ReadonlyMap<string, string>) => ReadonlyMap<string, string>,
+    ask: (current: TypeScriptSession, files: ReadonlyMap<string, string>) => T
+  ): T => {
+    const current =
+      session?.session ??
+      readSession(
+        computeBaseFiles({
+          packages: acquisition.getPackages(),
+          declarationFiles: acquisition.getFiles(),
+          revision: acquisition.getRevision()
+        })
+      );
+    const files = computeFiles(openFiles);
+    try {
+      syncOpenFiles(current, openFiles, files);
+      return ask(current, files);
+    } catch (error) {
+      dropCrashed(current);
       throw error;
     }
   };
@@ -80,7 +120,7 @@ export function createCompileTools(checker: TypeScriptChecker, fetchFile: typeof
     acquisition.pin(lockedVersions);
     return acquisition;
   };
-  return {[COMPILERS]: {checkTypeScript, readTypeAcquisition}};
+  return {[COMPILERS]: {checkTypeScript, readTypeAcquisition, askTypeScript}};
 }
 
 /*

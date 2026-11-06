@@ -21,7 +21,7 @@ export type EmittedModule = {
  */
 
 /** The prefix of the names the loop guard declares, which no cell's own code may use. */
-const RESERVED_PREFIX = '__typerion';
+export const RESERVED_PREFIX = '__typerion';
 
 /** `undefined` for JavaScript that doesn't parse, which only a cell's already reported syntax error gives. */
 export function readEmittedModule(javascript: string): EmittedModule | undefined {

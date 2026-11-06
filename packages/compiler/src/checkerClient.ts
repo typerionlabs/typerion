@@ -1,18 +1,93 @@
 import type {Notebook} from '@typerionlabs/format';
 
-import type {CheckerReply, CheckerWorker, CheckOutcome} from '#/types/checker.ts';
+import type {
+  CheckerReply,
+  CheckerWorker,
+  CheckOutcome,
+  LanguageAnswers,
+  LanguageFeature,
+  LanguageQuestion
+} from '#/types/checker.ts';
 import type {DependencyResolution, DependencyResolver} from '#/types/compile.ts';
+import type {
+  CellCompletions,
+  CellHover,
+  CellOffset,
+  CellSignatureHelp,
+  DefinitionTarget,
+  RenameOutcome,
+  ResolvedCompletion,
+  TypeScriptCompletionItem
+} from '#/types/language.ts';
 
 /*
  * Types.
  */
 
-/** Checks notebooks off the page's main thread. */
+/**
+ * Checks notebooks, and answers the language service's questions about their TypeScript cells, off the
+ * page's main thread.
+ *
+ * A newer question of the same feature cancels the one before, so fast typing never queues stale work.
+ *
+ * An answer holds for the text it was asked about, which may have changed by the time it arrives. A
+ * completion, a resolved completion and each cell of a rename carry that text, and the caller applies
+ * their edits only while the cell still reads exactly so.
+ */
 export type NotebookChecker = {
   /** Never rejects: a checker that crashed or was stopped answers `crashed`, and the next check recovers. */
   readonly check: (notebook: Notebook) => Promise<CheckOutcome>;
-  /** Stops the worker. A later check starts a new one. */
+  readonly hover: (
+    at: CellOffset,
+    options?: QuestionOptions
+  ) => Promise<LanguageOutcome<CellHover | undefined>>;
+  readonly complete: (
+    at: CellOffset,
+    options?: TriggeredOptions
+  ) => Promise<LanguageOutcome<CellCompletions | undefined>>;
+  readonly resolveCompletion: (
+    at: Omit<CellOffset, 'offset'>,
+    item: TypeScriptCompletionItem,
+    options?: QuestionOptions
+  ) => Promise<LanguageOutcome<ResolvedCompletion>>;
+  readonly signatureHelp: (
+    at: CellOffset,
+    options?: TriggeredOptions
+  ) => Promise<LanguageOutcome<CellSignatureHelp | undefined>>;
+  readonly definition: (
+    at: CellOffset,
+    options?: QuestionOptions
+  ) => Promise<LanguageOutcome<readonly DefinitionTarget[]>>;
+  readonly rename: (
+    at: CellOffset,
+    newName: string,
+    options?: QuestionOptions
+  ) => Promise<LanguageOutcome<RenameOutcome>>;
   readonly dispose: () => void;
+};
+
+export type LanguageOutcome<T> =
+  | {readonly kind: 'answered'; readonly value: T}
+  | {readonly kind: 'cancelled'}
+  | {readonly kind: 'crashed'; readonly message: string};
+
+export type QuestionOptions = {
+  /** A question already in the worker still runs there, and its answer is dropped. */
+  readonly signal?: AbortSignal;
+};
+
+export type TriggeredOptions = QuestionOptions & {
+  readonly triggerCharacter?: string;
+};
+
+type SettlingReply = Exclude<CheckerReply, {readonly kind: 'resolve' | 'progress'}>;
+
+type Settle = (outcome: LanguageOutcome<unknown>) => void;
+
+type Lane = {
+  isInWorker: boolean;
+  caller: Settle | undefined;
+  waiting: {readonly question: LanguageQuestion; readonly settle: Settle} | undefined;
 };
 
 /*
@@ -24,34 +99,33 @@ const STOPPED_MESSAGE = 'The checker was stopped.';
 const DIED_MESSAGE = 'The checker stopped unexpectedly. The next check starts it again.';
 
 /**
- * How long the worker may go with checks waiting and no sign of progress before it's taken as stuck and
- * replaced. Progress is any message from it, each fetch it makes settling among them, and each answer
- * the resolver gives. A slow first check keeps making progress, so it's never cut off, and each fetch
- * has its own 30-second deadline. The ceilings on packages' declarations bound how many fetches a check
- * makes, so no check needs a cap on its whole length.
+ * How long the worker may go owing an answer, with no sign of progress, before it's taken as stuck and
+ * replaced. Any message from the worker counts as progress, so a slow first check is never cut off.
  */
 const NO_PROGRESS_MS = 60_000;
 
 const STALLED_MESSAGE = `The checker made no progress for ${NO_PROGRESS_MS / 1000} s. The next check starts it again.`;
 
+const CANCELLED = {kind: 'cancelled'} as const;
+
 /**
- * A checker over the worker `startWorker` starts. The worker starts on the first check, never sooner,
- * and a worker that dies settles every check it held and is replaced on the next.
+ * A checker over the worker `startWorker` starts. The worker starts on the first check or question,
+ * never sooner.
  * @sideEffect The returned checker starts and stops workers.
  */
 export function createCheckerClient(
   startWorker: () => CheckerWorker,
   resolve: DependencyResolver
 ): NotebookChecker {
-  // `let` because a worker that died or was stopped is replaced on the next check.
+  // `let` because a worker that died or was stopped is replaced on the next check or question.
   let worker: CheckerWorker | undefined;
-  const pending = new Map<number, (outcome: CheckOutcome) => void>();
-  // `let` because each check takes the next id.
-  let nextCheckId = 0;
+  const pending = new Map<number, (reply: SettlingReply) => void>();
+  // `let` because each check and question takes the next id.
+  let nextId = 0;
+  const lanes = new Map<LanguageFeature, Lane>();
   // `let` because each sign of progress starts it again.
   let watchdog: ReturnType<typeof setTimeout> | undefined;
 
-  /** Starts the wait for the next sign of progress, while any check is waiting. */
   const rearm = (): void => {
     clearTimeout(watchdog);
     watchdog = undefined;
@@ -63,8 +137,12 @@ export function createCheckerClient(
   };
 
   const settleAll = (message: string): void => {
-    for (const settle of pending.values()) {
-      settle({kind: 'crashed', message});
+    for (const lane of lanes.values()) {
+      lane.waiting?.settle({kind: 'crashed', message});
+      lane.waiting = undefined;
+    }
+    for (const [id, settle] of pending) {
+      settle({kind: 'crashed', id, message});
     }
     pending.clear();
   };
@@ -97,8 +175,9 @@ export function createCheckerClient(
       if (data.kind === 'resolve') {
         void answerResolve(started, data.id, data.specifier);
       } else if (data.kind !== 'progress') {
-        pending.get(data.id)?.(readOutcome(data));
+        const settle = pending.get(data.id);
         pending.delete(data.id);
+        settle?.(data);
       }
       rearm();
     });
@@ -113,20 +192,106 @@ export function createCheckerClient(
     return started;
   };
 
+  const send = (id: number, request: Parameters<CheckerWorker['postMessage']>[0]): void => {
+    try {
+      readWorker().postMessage(request);
+    } catch (error) {
+      const settle = pending.get(id);
+      pending.delete(id);
+      settle?.({kind: 'crashed', id, message: describeError(error)});
+    }
+    rearm();
+  };
+
+  const readLane = (feature: LanguageFeature): Lane => {
+    const known = lanes.get(feature);
+    if (known !== undefined) {
+      return known;
+    }
+    const lane: Lane = {isInWorker: false, caller: undefined, waiting: undefined};
+    lanes.set(feature, lane);
+    return lane;
+  };
+
+  const sendNext = (feature: LanguageFeature): void => {
+    const lane = readLane(feature);
+    if (lane.isInWorker || lane.waiting === undefined) {
+      return;
+    }
+    const {question, settle} = lane.waiting;
+    lane.waiting = undefined;
+    lane.isInWorker = true;
+    lane.caller = settle;
+    const id = nextId;
+    nextId += 1;
+    pending.set(id, reply => {
+      lane.isInWorker = false;
+      const caller = lane.caller;
+      lane.caller = undefined;
+      caller?.(readLanguageOutcome(reply, feature));
+      sendNext(feature);
+    });
+    send(id, {kind: 'ask', id, question});
+  };
+
+  const ask = <Feature extends LanguageFeature>(
+    question: Extract<LanguageQuestion, {readonly feature: Feature}>,
+    signal: AbortSignal | undefined
+  ): Promise<LanguageOutcome<LanguageAnswers[Feature]>> => {
+    if (!checkIsTypeScriptCell(question.notebook, question.cell)) {
+      return Promise.reject(
+        new Error(`The notebook has no TypeScript cell named \`${question.cell}\` to ask about.`)
+      );
+    }
+    if (signal?.aborted === true) {
+      return Promise.resolve(CANCELLED);
+    }
+    const lane = readLane(question.feature);
+    lane.waiting?.settle(CANCELLED);
+    lane.caller?.(CANCELLED);
+    lane.caller = undefined;
+    const outcome = new Promise<LanguageOutcome<unknown>>(resolveOutcome => {
+      const onAbort = (): void => {
+        if (lane.waiting?.settle === settle) {
+          lane.waiting = undefined;
+        }
+        if (lane.caller === settle) {
+          lane.caller = undefined;
+        }
+        settle(CANCELLED);
+      };
+      // Releases the abort listener, because the signal may outlive many questions.
+      const settle: Settle = settled => {
+        signal?.removeEventListener('abort', onAbort);
+        resolveOutcome(settled);
+      };
+      lane.waiting = {question, settle};
+      signal?.addEventListener('abort', onAbort, {once: true});
+    });
+    sendNext(question.feature);
+    // The worker answers each feature in its own shape, which `readLanguageOutcome` checks.
+    return outcome as Promise<LanguageOutcome<LanguageAnswers[Feature]>>;
+  };
+
   return {
     check: notebook => {
-      const id = nextCheckId;
-      nextCheckId += 1;
-      const outcome = new Promise<CheckOutcome>(settle => pending.set(id, settle));
-      try {
-        readWorker().postMessage({kind: 'check', id, notebook});
-      } catch (error) {
-        pending.get(id)?.({kind: 'crashed', message: describeError(error)});
-        pending.delete(id);
-      }
-      rearm();
+      const id = nextId;
+      nextId += 1;
+      const outcome = new Promise<CheckOutcome>(settle => {
+        pending.set(id, reply => settle(readCheckOutcome(reply)));
+      });
+      send(id, {kind: 'check', id, notebook});
       return outcome;
     },
+    hover: (at, options = {}) => ask({feature: 'hover', ...at}, options.signal),
+    complete: (at, options = {}) =>
+      ask({feature: 'complete', ...at, triggerCharacter: options.triggerCharacter}, options.signal),
+    resolveCompletion: (at, item, options = {}) =>
+      ask({feature: 'resolveCompletion', notebook: at.notebook, cell: at.cell, item}, options.signal),
+    signatureHelp: (at, options = {}) =>
+      ask({feature: 'signatureHelp', ...at, triggerCharacter: options.triggerCharacter}, options.signal),
+    definition: (at, options = {}) => ask({feature: 'definition', ...at}, options.signal),
+    rename: (at, newName, options = {}) => ask({feature: 'rename', ...at, newName}, options.signal),
     dispose: () => {
       stop(STOPPED_MESSAGE);
     }
@@ -137,11 +302,29 @@ export function createCheckerClient(
  * Helpers.
  */
 
-function readOutcome(reply: CheckOutcome & {readonly id: number}): CheckOutcome {
-  if (reply.kind === 'checked') {
-    return {kind: 'checked', result: reply.result};
+function readCheckOutcome(reply: SettlingReply): CheckOutcome {
+  switch (reply.kind) {
+    case 'checked':
+      return {kind: 'checked', result: reply.result};
+    case 'crashed':
+      return {kind: 'crashed', message: reply.message};
+    case 'answered':
+      return {kind: 'crashed', message: 'The checker answered a check with a language answer.'};
   }
-  return {kind: 'crashed', message: reply.message};
+}
+
+function readLanguageOutcome(reply: SettlingReply, feature: LanguageFeature): LanguageOutcome<unknown> {
+  if (reply.kind === 'crashed') {
+    return {kind: 'crashed', message: reply.message};
+  }
+  if (reply.kind === 'answered' && reply.answer.feature === feature) {
+    return {kind: 'answered', value: reply.answer.value};
+  }
+  return {kind: 'crashed', message: `The checker answered a ${feature} question with something else.`};
+}
+
+function checkIsTypeScriptCell(notebook: Notebook, cellName: string): boolean {
+  return notebook.cells.some(cell => cell.name === cellName && cell.language === 'ts');
 }
 
 /** A resolver that threw fails its node's import, in the resolver's own words, rather than the check. */

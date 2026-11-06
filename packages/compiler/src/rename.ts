@@ -1,0 +1,176 @@
+import {RESERVED_PREFIX} from '#/emittedJavaScript.ts';
+import {describeUnimportable, LANGUAGE_NAMES, readDependencySpecifier} from '#/notebookProgram.ts';
+import type {NotebookProgram, ProgramCell} from '#/notebookProgram.ts';
+import {computeSpan} from '#/sourcePositions.ts';
+import type {
+  CellEdit,
+  CellRenameChange,
+  DefinitionTarget,
+  RenameOutcome,
+  TypeScriptRename,
+  TypeScriptTextEdit
+} from '#/types/language.ts';
+
+/*
+ * Types.
+ */
+
+type PlacedEdits =
+  | {readonly kind: 'placed'; readonly change: CellRenameChange}
+  | {readonly kind: 'refused'; readonly reason: string};
+
+/*
+ * Constants.
+ */
+
+const OVERLAP_REASON = 'The rename would change one place two different ways, so it changes nothing.';
+
+/** The editor asks before it renames, and a rename asks again. */
+export function checkRenameName(newName: string): string | undefined {
+  if (newName.startsWith(RESERVED_PREFIX)) {
+    return `Names that start with \`${RESERVED_PREFIX}\` are Typerion's own, so a cell can't use one.`;
+  }
+  const reason = describeUnimportable(newName);
+  return reason === undefined ? undefined : `\`${newName}\` can't be a name, since ${reason}.`;
+}
+
+/*
+ * Helpers.
+ */
+
+/** A rename starts at the definition, so a name a cell exports is renamed in every cell that imports it. */
+export function describeRenameRefusal(
+  target: DefinitionTarget,
+  program: NotebookProgram
+): string | undefined {
+  switch (target.kind) {
+    case 'cell': {
+      const cell = program.cells.find(candidate => candidate.name === target.cell);
+      return cell?.module.kind === 'source'
+        ? undefined
+        : "That name is defined outside a code cell, so it can't be renamed here.";
+    }
+    case 'export':
+      return describeExportRefusal(target.cell, program);
+    case 'node':
+      return describeNodeRefusal(target.specifier);
+    case 'declaration':
+      return "That name comes from a package or the language itself, so it can't be renamed here.";
+  }
+}
+
+/** Refused whole when any edit lands outside a cell's TypeScript, since half a rename breaks the notebook. */
+export function computeRenameOutcome(
+  rename: TypeScriptRename,
+  program: NotebookProgram,
+  files: ReadonlyMap<string, string>
+): RenameOutcome {
+  if (rename.kind === 'refused') {
+    return rename;
+  }
+  const placed = [...rename.editsByPath].map(([path, edits]) => placeEdits(path, edits, program, files));
+  const refused = placed.find(result => result.kind === 'refused');
+  if (refused !== undefined) {
+    return refused;
+  }
+  const changes = mergeChanges(placed.flatMap(result => (result.kind === 'placed' ? [result.change] : [])));
+  if (changes.some(change => checkHasOverlap(change.edits))) {
+    return {kind: 'refused', reason: OVERLAP_REASON};
+  }
+  return {kind: 'renamed', changes};
+}
+
+/** One change per cell, with each edit once and in source order. */
+function mergeChanges(changes: readonly CellRenameChange[]): readonly CellRenameChange[] {
+  const cells = [...new Set(changes.map(change => change.cell))];
+  return cells.map(cell => {
+    const cellChanges = changes.filter(change => change.cell === cell);
+    const edits = cellChanges.flatMap(change => change.edits);
+    const unique = [...new Map(edits.map(edit => [`${edit.from}:${edit.to}:${edit.insert}`, edit])).values()];
+    return {
+      cell,
+      source: cellChanges[0]?.source ?? '',
+      edits: unique.toSorted((left, right) => left.from - right.from || left.to - right.to)
+    };
+  });
+}
+
+/** Edits sorted by start that touch one span twice, which no editor can apply as one change. */
+function checkHasOverlap(edits: readonly CellEdit[]): boolean {
+  return edits.some((edit, index) => {
+    const previous = edits[index - 1];
+    return previous !== undefined && (previous.to > edit.from || previous.from === edit.from);
+  });
+}
+
+function placeEdits(
+  path: string,
+  edits: readonly TypeScriptTextEdit[],
+  program: NotebookProgram,
+  files: ReadonlyMap<string, string>
+): PlacedEdits {
+  const cell = program.cells.find(candidate => candidate.path === path);
+  if (cell !== undefined) {
+    return placeCellEdits(cell, edits, files.get(path) ?? '', program);
+  }
+  const shared = program.sharedModules.find(module => module.path === path);
+  if (shared !== undefined) {
+    return {kind: 'refused', reason: describeExportRefusal(shared.cell, program)};
+  }
+  const specifier = readDependencySpecifier(path);
+  if (specifier !== undefined) {
+    return {kind: 'refused', reason: describeNodeRefusal(specifier)};
+  }
+  return {kind: 'refused', reason: "It's declared outside this notebook, so it can't be renamed here."};
+}
+
+/** A text cell's edits map back only inside a live value, which its module copies as written. */
+function placeCellEdits(
+  cell: ProgramCell,
+  edits: readonly TypeScriptTextEdit[],
+  text: string,
+  program: NotebookProgram
+): PlacedEdits {
+  const {module} = cell;
+  if (module.kind === 'source') {
+    const placed = edits.map(edit => ({...computeSpan(cell.source, edit.range), insert: edit.newText}));
+    return {kind: 'placed', change: {cell: cell.name, source: cell.source, edits: placed}};
+  }
+  if (module.kind === 'text') {
+    const placed = edits.map(edit => {
+      const span = computeSpan(text, edit.range);
+      const from = module.mapOffset(span.from);
+      const to = from + (span.to - span.from);
+      const isCopied = cell.source.slice(from, to) === text.slice(span.from, span.to);
+      return isCopied ? {from, to, insert: edit.newText} : undefined;
+    });
+    if (placed.every(edit => edit !== undefined)) {
+      return {kind: 'placed', change: {cell: cell.name, source: cell.source, edits: placed}};
+    }
+    return {
+      kind: 'refused',
+      reason: `A live value in \`${cell.name}\` reads this name in a way a rename can't follow.`
+    };
+  }
+  return {kind: 'refused', reason: describeExportRefusal(cell.name, program)};
+}
+
+/** Such a name is renamed in the cell that owns it, which TypeScript can't edit. */
+function describeExportRefusal(cellName: string, program: NotebookProgram): string {
+  const shared = program.sharedModules.find(module => module.cell === cellName);
+  if (shared !== undefined) {
+    return `The ${LANGUAGE_NAMES[shared.language]} cell \`${cellName}\` shares this name, so rename it there.`;
+  }
+  const cell = program.cells.find(candidate => candidate.name === cellName);
+  if (cell?.module.kind === 'data') {
+    return `The data cell \`${cellName}\` names this as a column, so rename the column there.`;
+  }
+  if (cell?.module.kind === 'sql') {
+    return `The SQL cell \`${cellName}\` uses this name, so it can't be renamed from code.`;
+  }
+  return `\`${cellName}\` uses this name in a way a rename can't follow.`;
+}
+
+function describeNodeRefusal(specifier: string): string {
+  return `It comes from \`${specifier}\`, which this notebook can't change.`;
+}

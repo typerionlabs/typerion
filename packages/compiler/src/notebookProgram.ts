@@ -22,6 +22,7 @@ export type NotebookProgram = {
    */
   readonly sharedModules: readonly {
     readonly cell: string;
+    readonly language: 'py' | 'r';
     readonly path: string;
     readonly text: string;
     readonly names: readonly string[];
@@ -73,6 +74,8 @@ const DEPS_DIR = `${PROGRAM_ROOT}/deps`;
 const OUT_DIR = `${PROGRAM_ROOT}/out`;
 
 const BUILT_IN_MODULES_FILE = 'built-in-modules.d.ts';
+
+const DEPENDENCY_EXTENSION = '.tsx';
 
 /** A node such as `typerion:physics/constants`, as against a built-in module such as `typerion:view`. */
 const NODE_SPECIFIER_PATTERN = /^typerion:(?:[a-z][a-z0-9-]*|@[a-z][a-z0-9-]*)\/[a-z][a-z0-9-]*$/;
@@ -129,7 +132,7 @@ const RESERVED_WORDS: ReadonlySet<string> = new Set([
   'yield'
 ]);
 
-const LANGUAGE_NAMES = {py: 'Python', r: 'R'} as const;
+export const LANGUAGE_NAMES = {py: 'Python', r: 'R'} as const;
 
 const UNTYPED_PACKAGES_FILE = 'untyped-packages.d.ts';
 
@@ -223,6 +226,25 @@ export function checkIsNodeSpecifier(specifier: string): boolean {
   return NODE_SPECIFIER_PATTERN.test(specifier);
 }
 
+export function checkIsCellPath(path: string): boolean {
+  return path.startsWith(`${CELLS_DIR}/`);
+}
+
+export function readDependencySpecifier(path: string): string | undefined {
+  const prefix = `${DEPS_DIR}/`;
+  if (!path.startsWith(prefix) || !path.endsWith(DEPENDENCY_EXTENSION)) {
+    return undefined;
+  }
+  return `typerion:${path.slice(prefix.length, -DEPENDENCY_EXTENSION.length)}`;
+}
+
+export function describeUnimportable(name: string): string | undefined {
+  if (!JS_IDENTIFIER_PATTERN.test(name)) {
+    return "it isn't a name JavaScript can write";
+  }
+  return RESERVED_WORDS.has(name) ? "it's a reserved word in JavaScript" : undefined;
+}
+
 /** `undefined` for a cell that doesn't run: Python and R cells are read through their shared module. */
 function computeProgramCell(
   cell: Cell,
@@ -270,7 +292,7 @@ function computeProgramCell(
 }
 
 function computeDependencyPath(specifier: string): string {
-  return `${DEPS_DIR}/${specifier.slice('typerion:'.length)}.tsx`;
+  return `${DEPS_DIR}/${specifier.slice('typerion:'.length)}${DEPENDENCY_EXTENSION}`;
 }
 
 /**
@@ -290,6 +312,7 @@ function computeSharedModule(
   const lines = names.map(name => `export declare const ${name}: ${typeByName.get(name) ?? 'unknown'};`);
   const module: SharedModule = {
     cell: cell.name,
+    language: cell.language,
     path: `${CELLS_DIR}/${cell.name}.ts`,
     text: lines.join('\n'),
     names,
@@ -317,11 +340,4 @@ function computeSharedModule(
 
 function readRTypes(cell: RCell): ReadonlyMap<string, string> {
   return new Map((cell.shares ?? []).map(share => [share.name, share.type]));
-}
-
-function describeUnimportable(name: string): string | undefined {
-  if (!JS_IDENTIFIER_PATTERN.test(name)) {
-    return "it isn't a name JavaScript can write";
-  }
-  return RESERVED_WORDS.has(name) ? "it's a reserved word in JavaScript" : undefined;
 }

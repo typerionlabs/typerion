@@ -1,5 +1,6 @@
 export {buildNotebook} from '#/buildNotebook.ts';
 export {listBuiltInExports} from '#/builtInModules.ts';
+export {checkRenameName} from '#/rename.ts';
 export type {CompileTools} from '#/compileTools.ts';
 export type {
   BuildResult,
@@ -11,3 +12,17 @@ export type {
   PackageFailure,
   ProblemSeverity
 } from '#/types/compile.ts';
+export type {
+  CellCompletion,
+  CellCompletions,
+  CellEdit,
+  CellHover,
+  CellOffset,
+  CellRenameChange,
+  CellSignature,
+  CellSignatureHelp,
+  CellSpan,
+  DefinitionTarget,
+  RenameOutcome,
+  ResolvedCompletion
+} from '#/types/language.ts';

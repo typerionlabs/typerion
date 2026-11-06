@@ -1,5 +1,15 @@
 import type {LockEcosystem, LockTables} from '@typerionlabs/format';
 
+import type {
+  TypeScriptCompletionItem,
+  TypeScriptCompletionList,
+  TypeScriptHover,
+  TypeScriptLocation,
+  TypeScriptPosition,
+  TypeScriptRename,
+  TypeScriptSignatureHelp
+} from '#/types/language.ts';
+
 /*
  * Types.
  */
@@ -89,6 +99,26 @@ export type TypeScriptSession = {
   readonly close: (path: string) => void;
   /** Type-checks the open files at `paths` and emits their JavaScript. */
   readonly check: (paths: readonly string[]) => Promise<TypeScriptCheck>;
+  /** Language service calls throw only when the session crashed. */
+  readonly hover: (path: string, position: TypeScriptPosition) => TypeScriptHover | undefined;
+  readonly complete: (
+    path: string,
+    position: TypeScriptPosition,
+    triggerCharacter: string | undefined
+  ) => TypeScriptCompletionList | undefined;
+  readonly resolveCompletion: (item: TypeScriptCompletionItem) => TypeScriptCompletionItem;
+  readonly signatureHelp: (
+    path: string,
+    position: TypeScriptPosition,
+    triggerCharacter: string | undefined
+  ) => TypeScriptSignatureHelp | undefined;
+  readonly definition: (path: string, position: TypeScriptPosition) => readonly TypeScriptLocation[];
+  readonly rename: (path: string, position: TypeScriptPosition, newName: string) => TypeScriptRename;
+  /**
+   * Whether a call ended the session, as against failing one request it couldn't serve, such as text
+   * holding a NUL. Every call throws once it has.
+   */
+  readonly hasCrashed: () => boolean;
   readonly dispose: () => void;
 };
 

@@ -1,4 +1,4 @@
-import {Button} from '@typerionlabs/ui';
+import {Button, useIsHydrated} from '@typerionlabs/ui';
 import {useState} from 'react';
 
 import {css} from '#styled-system/css/index.js';
@@ -26,6 +26,8 @@ export function DraftConflict({
   onTakeTheirs: () => void;
 }) {
   const [isAsking, setIsAsking] = useState(false);
+  // Each choice is a React handler, so they wait for hydration rather than doing nothing before it.
+  const isHydrated = useIsHydrated();
   return (
     <div className={notice} role="alert">
       <div className={noticeText}>
@@ -39,20 +41,24 @@ export function DraftConflict({
       <div className={actions}>
         {isAsking ? (
           <>
-            <Button variant="primary" onPress={() => setIsAsking(false)}>
+            <Button isDisabled={!isHydrated} variant="primary" onPress={() => setIsAsking(false)}>
               Keep mine
             </Button>
-            <Button onPress={onTakeTheirs}>Replace</Button>
+            <Button isDisabled={!isHydrated} onPress={onTakeTheirs}>
+              Replace
+            </Button>
           </>
         ) : (
           <>
-            <Button variant="primary" onPress={onKeepMine}>
+            <Button isDisabled={!isHydrated} variant="primary" onPress={onKeepMine}>
               Keep mine
             </Button>
-            <Button variant="quiet" onPress={onDownloadMine}>
+            <Button isDisabled={!isHydrated} variant="quiet" onPress={onDownloadMine}>
               Download mine
             </Button>
-            <Button onPress={() => setIsAsking(true)}>Take theirs</Button>
+            <Button isDisabled={!isHydrated} onPress={() => setIsAsking(true)}>
+              Take theirs
+            </Button>
           </>
         )}
       </div>
