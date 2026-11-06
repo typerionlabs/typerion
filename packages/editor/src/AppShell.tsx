@@ -1,5 +1,5 @@
 import {useQuery, useQueryClient} from '@tanstack/react-query';
-import {Button, Link} from '@typerionlabs/ui';
+import {Button, Link, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useId, useState} from 'react';
 import type {ReactNode} from 'react';
 
@@ -39,6 +39,8 @@ function NewNotebookButton() {
   const [error, setError] = useState<string | undefined>(undefined);
   // A second press while the first is starting would start a second notebook.
   const [isStarting, setIsStarting] = useState(false);
+  // Its press is a React handler, so it waits for hydration rather than doing nothing before it.
+  const isHydrated = useIsHydrated();
   const start = async (): Promise<void> => {
     setIsStarting(true);
     setError(undefined);
@@ -53,7 +55,7 @@ function NewNotebookButton() {
   };
   return (
     <>
-      <Button isPending={isStarting} onPress={() => void start()}>
+      <Button isPending={isStarting} isDisabled={!isHydrated} onPress={() => void start()}>
         New notebook
       </Button>
       {error !== undefined && (

@@ -1,4 +1,4 @@
-import {Button} from '@typerionlabs/ui';
+import {Button, useIsHydrated} from '@typerionlabs/ui';
 
 import {CellEditor} from '#/CellEditor.tsx';
 import type {CellProblem} from '#/cellProblems.ts';
@@ -48,6 +48,8 @@ export function CellView({
   readonly onRun: () => void;
 }) {
   const status = computeCellStatus(problems, run, edits);
+  // Run is a React handler, so it waits for hydration rather than doing nothing before it.
+  const isHydrated = useIsHydrated();
   return (
     <article className={cell} aria-label={`Cell ${cellName}`}>
       <header className={cellHeader}>
@@ -56,7 +58,7 @@ export function CellView({
         </abbr>
         <h2 className={cellHeading}>{cellName}</h2>
         <StatusText status={status} />
-        <Button size="sm" onPress={onRun} aria-label={`Run cell ${cellName}`}>
+        <Button size="sm" isDisabled={!isHydrated} onPress={onRun} aria-label={`Run cell ${cellName}`}>
           Run
         </Button>
       </header>

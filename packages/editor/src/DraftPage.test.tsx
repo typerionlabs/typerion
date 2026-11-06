@@ -10,19 +10,7 @@ import {AppShell, DraftPage, EditorProvider} from '#/index.ts';
  */
 
 test('a draft server-renders its cells as plain code, so the first paint shows them before the editor loads', () => {
-  const queryClient = new QueryClient();
-  queryClient.setQueryData(['notebook', SAMPLE_ID], SAMPLE_OPENING);
-
-  const html = renderToString(
-    <EditorProvider
-      host={createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'})}
-      queryClient={queryClient}
-    >
-      <AppShell currentId={SAMPLE_ID}>
-        <DraftPage id={SAMPLE_ID} />
-      </AppShell>
-    </EditorProvider>
-  );
+  const html = renderDraftPage();
 
   expect(html).toContain('aria-label="Source of cell area"');
   expect(html).toContain('export const area = Math.PI * radius ** 2;');
@@ -30,19 +18,7 @@ test('a draft server-renders its cells as plain code, so the first paint shows t
 });
 
 test('controls that work only once the page hydrates are unavailable in the server render', () => {
-  const queryClient = new QueryClient();
-  queryClient.setQueryData(['notebook', SAMPLE_ID], SAMPLE_OPENING);
-
-  const html = renderToString(
-    <EditorProvider
-      host={createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'})}
-      queryClient={queryClient}
-    >
-      <AppShell currentId={SAMPLE_ID}>
-        <DraftPage id={SAMPLE_ID} />
-      </AppShell>
-    </EditorProvider>
-  );
+  const html = renderDraftPage();
 
   expect(readButtonTag(html, 'New notebook')).toContain('disabled');
   expect(readButtonTag(html, 'aria-label="Run cell circle"')).toContain('disabled');
@@ -51,6 +27,23 @@ test('controls that work only once the page hydrates are unavailable in the serv
 /*
  * Helpers.
  */
+
+/** The sample notebook's page, as a server renders it. */
+function renderDraftPage(): string {
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(['notebook', SAMPLE_ID], SAMPLE_OPENING);
+
+  return renderToString(
+    <EditorProvider
+      host={createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'})}
+      queryClient={queryClient}
+    >
+      <AppShell currentId={SAMPLE_ID}>
+        <DraftPage id={SAMPLE_ID} />
+      </AppShell>
+    </EditorProvider>
+  );
+}
 
 /** The opening tag of the first button whose tag or content holds `marker`. */
 function readButtonTag(html: string, marker: string): string {
