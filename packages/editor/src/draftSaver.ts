@@ -31,14 +31,15 @@ export const SAVE_DELAY_MS = 800;
 export const RESEND_AFTER_FAILURE_MS = 10_000;
 
 /**
- * @sideEffect The returned saver writes `store` and sets timers, and starts saving a journaled text at
- * once.
+ * @sideEffect The returned saver writes `store` and sets timers.
  */
 export function createDraftSaver(
   store: NotebookStore,
   opening: NotebookOpening,
   onState: (state: SaveState) => void
 ): {
+  /** Saves a journaled text the opening started from. Its own call, so making a saver writes nothing. */
+  readonly start: () => void;
   /** An edit, whose text is read once typing rests, so a keystroke never writes the whole file. */
   readonly edit: (readText: () => string) => void;
   /** The page is going away, or out of sight: journal what hasn't landed, and save it. */
@@ -172,10 +173,12 @@ export function createDraftSaver(
       void flush();
     }
   };
-  if (opening.conflict === undefined && opening.text !== opening.savedText) {
-    void flush();
-  }
   return {
+    start: () => {
+      if (opening.conflict === undefined && opening.text !== opening.savedText) {
+        void flush();
+      }
+    },
     edit: readText => {
       state.readText = readText;
       clearTimeout(state.restTimer);

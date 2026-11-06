@@ -79,6 +79,15 @@ test("a notebook another tab saved over a closed tab's edits opens asking which 
   await savingTab.remove(id);
 });
 
+test('a notebook that is not here says so, with a way home', async () => {
+  const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
+
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id="missing" />);
+
+  await expect.element(screen.getByRole('heading', {name: 'This notebook isn’t here'})).toBeVisible();
+  await expect.element(screen.getByRole('link', {name: 'Go home'})).toHaveAttribute('href', '/');
+});
+
 /*
  * Components.
  */

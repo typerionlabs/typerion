@@ -193,6 +193,7 @@ test("a reload saves a closed page's journal once, so a later reload never offer
   const reloaded = createBrowserStore();
   const states: SaveState[] = [];
   const saver = createDraftSaver(reloaded, (await reloaded.open(id))!, state => states.push(state));
+  saver.start();
   // Waits on the saver, since an `open` would itself drop a journal holding the saved text.
   await vi.waitFor(() => expect(states.at(-1)?.kind).toBe('saved'));
 
@@ -323,6 +324,21 @@ test("a live page's journal is never taken or dropped by another page", async ()
 
   expect(opening).toMatchObject({text: opening?.savedText, journals: []});
   expect(Object.keys(localStorage).filter(key => key.includes(id))).toHaveLength(1);
+});
+
+test("a closed page's save landing after a reload adopted its journal is no conflict", async () => {
+  const closed = createClosedPageStore();
+  const {id} = await closed.create();
+  const opened = (await closed.open(id))!;
+  closed.journal(id, 'typed before the reload', opened.version);
+  const reloaded = createBrowserStore();
+  const adopted = (await reloaded.open(id))!;
+  await closed.save(id, 'typed before the reload', opened.version);
+  const states: SaveState[] = [];
+
+  createDraftSaver(reloaded, adopted, state => states.push(state)).start();
+
+  await vi.waitFor(() => expect(states.at(-1)).toEqual({kind: 'saved'}));
 });
 
 /*

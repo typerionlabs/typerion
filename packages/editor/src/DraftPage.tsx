@@ -17,6 +17,8 @@ import {css} from '#styled-system/css/index.js';
 
 const FILE_SUFFIX = '.typerion.md';
 
+const NOT_FOUND = 'not-found';
+
 /** A file name for a notebook whose title gives none. */
 const FALLBACK_NAME = 'notebook';
 
@@ -29,7 +31,8 @@ export function DraftPage({id}: {id: string}) {
   const {host} = useEditor();
   const opening = useQuery({
     queryKey: computeOpeningKey(id),
-    queryFn: () => host.store.open(id),
+    // A query's data can't be `undefined`, so a notebook that isn't there is said with its own value.
+    queryFn: async () => (await host.store.open(id)) ?? NOT_FOUND,
     // The editor owns the text once it's open, so the opening is never fetched again behind it. It's
     // dropped once the editor closes, so opening the notebook again reads what was saved since.
     staleTime: Infinity,
@@ -46,7 +49,7 @@ export function DraftPage({id}: {id: string}) {
       </p>
     );
   }
-  if (opening.data === undefined) {
+  if (opening.data === NOT_FOUND) {
     return (
       <div className={pageNote}>
         <h1 className={title}>This notebook isn’t here</h1>
@@ -80,6 +83,7 @@ function DraftNotebook({opening, notebook}: {opening: NotebookOpening; notebook:
   const [saver] = useState(() => createDraftSaver(host.store, opening, setSaveState));
   const leave = useEffectEvent(() => saver.leave());
   useEffect(() => {
+    saver.start();
     // A phone can end a tab it put in the background without a `pagehide`, so going out of sight keeps
     // the latest edit too.
     const onVisibility = (): void => {
@@ -95,7 +99,7 @@ function DraftNotebook({opening, notebook}: {opening: NotebookOpening; notebook:
       window.removeEventListener('pagehide', onPageHide);
       leave();
     };
-  }, []);
+  }, [saver]);
   const takeTheirs = (): void => {
     saver.discard();
     host.store.dropJournal(opening.id);

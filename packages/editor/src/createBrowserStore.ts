@@ -371,6 +371,11 @@ async function saveDraft(
       draft: undefined
     };
   }
+  // A save of the very text kept is no conflict, as when a closed page's save lands after a reload has
+  // opened its journal of the same text, so nothing is written and the kept version answers.
+  if (found.text === text) {
+    return {answer: {kind: 'saved', version: String(found.version)}, draft: undefined};
+  }
   if (String(found.version) !== over) {
     return {answer: {kind: 'conflict', current: String(found.version)}, draft: undefined};
   }
