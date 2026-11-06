@@ -96,7 +96,8 @@ export const choicePillsRecipe = defineSlotRecipe({
     // An icon and its words as one inline run, so the icon sits on the text's baseline rather than on the
     // centre of a flex line, which is above the lowercase letters.
     face: {display: 'inline-block', whiteSpace: 'nowrap'},
-    icon: {marginInlineEnd: 'pills.icon', verticalAlign: 'baseline'},
+    // Inline, since the reset draws every `svg` as a block of its own, which would stand above the words.
+    icon: {display: 'inline-block', marginInlineEnd: 'pills.icon', verticalAlign: 'baseline'},
     // A series' color, as the chart draws it, ringed in the page's color so it shows on a picked pill's
     // fill as on an unpicked one. Forced colors keep it, since the color is what it says.
     swatch: {

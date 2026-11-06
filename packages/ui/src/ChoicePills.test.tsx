@@ -6,6 +6,7 @@ import {page, userEvent} from 'vitest/browser';
 
 import {ChoicePills} from '#/ChoicePills.tsx';
 import type {PillOption} from '#/ChoicePills.tsx';
+import {playGlyph} from '#/glyphs.tsx';
 import {renderOnServer} from '#/hydration.fixture.tsx';
 
 /*
@@ -52,6 +53,26 @@ test("multiple pills each turn on and off, and the picks go back in the options'
 
   await userEvent.click(screen.getByRole('checkbox', {name: 'Earth'}));
   expect(onChange).toHaveBeenLastCalledWith([]);
+});
+
+test("an option's icon sits beside its words on their line, a little apart from them", async () => {
+  const screen = await render(
+    <ChoicePills
+      selectionMode="single"
+      label="Clock"
+      options={[{value: 'go', label: 'Go', icon: playGlyph}]}
+      value="go"
+      onChange={() => undefined}
+    />
+  );
+  const face = screen.getByText('Go').element();
+  const icon = face.querySelector('svg')!.getBoundingClientRect();
+  const words = document.createRange();
+  words.selectNodeContents(face.lastChild!);
+  const text = words.getBoundingClientRect();
+
+  expect(icon.bottom > text.top && icon.top < text.bottom).toBe(true);
+  expect(text.left - icon.right).toBeCloseTo(0.375 * Number.parseFloat(getComputedStyle(face).fontSize), 0);
 });
 
 test('pills whose value is none of their options say so', async () => {
