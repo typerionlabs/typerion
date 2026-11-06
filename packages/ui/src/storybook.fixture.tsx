@@ -1,6 +1,7 @@
 import type {ReactNode} from 'react';
 import {userEvent, within} from 'storybook/test';
 
+import {THEME_SCRIPT} from '#/themeScript.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -9,6 +10,13 @@ import {css} from '#styled-system/css/index.js';
 
 /** What a story's `play` gets: the element the story draws in. */
 export type PlayContext = {canvasElement: HTMLElement};
+
+/*
+ * Constants.
+ */
+
+/** Whether `THEME_SCRIPT` has run on this page, which it does once, as a page's head runs it. */
+const themeScriptState = {hasRun: false};
 
 /*
  * Components.
@@ -26,6 +34,20 @@ export function Row({children}: {children: ReactNode}) {
 /*
  * Helpers.
  */
+
+/**
+ * Runs `THEME_SCRIPT` once on the page, as a page's head would, for a story with a theme toggle.
+ * @sideEffect Installs the script's listeners and may pin `<html>`'s theme.
+ */
+export function runThemeScript(): void {
+  if (themeScriptState.hasRun) {
+    return;
+  }
+  themeScriptState.hasRun = true;
+  const script = document.createElement('script');
+  script.textContent = THEME_SCRIPT;
+  document.head.append(script);
+}
 
 /**
  * Moves focus to the story's first control from the keyboard, so it shows its focus ring.

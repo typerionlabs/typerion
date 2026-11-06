@@ -1,0 +1,248 @@
+import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
+import type {ClipboardEvent, DragEvent} from 'react';
+import {isFileDropItem, useDrop} from 'react-aria-components';
+import type {DropItem} from 'react-aria-components';
+
+import {Button} from '#/Button.tsx';
+import {
+  computeChoice,
+  computeFileKind,
+  computeNoun,
+  describeAccept,
+  describeChosen,
+  describeDropLine,
+  describeNames
+} from '#/fileChoice.ts';
+import type {ChosenFile, FileCount, FileKind} from '#/fileChoice.ts';
+import {downloadGlyph, fileImageGlyph, fileOtherGlyph, fileTableGlyph} from '#/glyphs.tsx';
+import {Icon} from '#/Icon.tsx';
+import type {Glyph} from '#/Icon.tsx';
+import {css, cx} from '#styled-system/css/index.js';
+import {button, fileField} from '#styled-system/recipes/index.js';
+
+/*
+ * Types.
+ */
+
+export type FileFieldProps = {
+  /** The id of the words that name the field. */
+  labelId: string;
+  /** The types it takes, as file extensions such as `.csv` or MIME types such as `image/*`. */
+  accept: readonly string[];
+  count: FileCount;
+  value: readonly ChosenFile[];
+  onChange: (files: readonly File[]) => void;
+  /** Why files of a type it takes are still turned away, such as being too large to read. */
+  checkFiles?: (files: readonly File[]) => string | undefined;
+};
+
+/*
+ * Constants.
+ */
+
+/** The icon for what a field holds: an image, a table, or any other document. */
+const KIND_GLYPHS: Readonly<Record<FileKind, Glyph>> = {
+  image: fileImageGlyph,
+  table: fileTableGlyph,
+  document: fileOtherGlyph
+};
+
+/*
+ * Components.
+ */
+
+/**
+ * A zone to drop a file on, or a button to choose one, and once chosen its name and size, with Replace
+ * and Remove. A real file input sits under the button, which is its label, so the picker opens from the
+ * server's markup and a keyboard and a screen reader use the browser's own. A file chosen before the
+ * page's code loads is taken once it does. A file copied to the clipboard can be pasted while the field
+ * has focus.
+ */
+export function FileField({labelId, accept, count, value, onChange, checkFiles}: FileFieldProps) {
+  const classes = fileField();
+  const inputId = useId();
+  const hintId = `${inputId}-hint`;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [refused, setRefused] = useState<string | undefined>(undefined);
+  useRefuseStrayDrops();
+
+  const noun = computeNoun(accept, count);
+  const choose = (files: readonly File[]) => {
+    const choice = computeChoice(files, accept, count, checkFiles);
+    if (choice.kind === 'none') {
+      return;
+    }
+    if (choice.kind === 'refused') {
+      setRefused(choice.reason);
+      return;
+    }
+    setRefused(undefined);
+    onChange(choice.files);
+  };
+  // A file picked before the page hydrated waits in the native input, unheard, so it is taken now.
+  const adoptEarlyChoice = useEffectEvent(() => {
+    if (inputRef.current !== null) {
+      takePicked(inputRef.current, choose);
+    }
+  });
+  useEffect(() => {
+    adoptEarlyChoice();
+  }, []);
+  const {zoneProps, isDropTarget} = useFileDrop(choose);
+
+  const [first] = value;
+  return (
+    <div {...zoneProps} className={classes.zone} data-state={first === undefined ? 'empty' : 'chosen'}>
+      <FileSummary
+        value={value}
+        dropLine={describeDropLine(isDropTarget, count, noun)}
+        hint={refused ?? describeHeld(accept, value)}
+        hintId={hintId}
+        isRefused={refused !== undefined}
+      />
+      <div className={classes.actions}>
+        <input
+          ref={inputRef}
+          className={css({srOnly: true})}
+          id={inputId}
+          type="file"
+          accept={accept.length > 0 ? accept.join(',') : undefined}
+          multiple={count === 'several'}
+          aria-labelledby={labelId}
+          aria-describedby={hintId}
+          onChange={event => takePicked(event.currentTarget, choose)}
+        />
+        <label className={cx(button({element: 'native'}), classes.action)} htmlFor={inputId}>
+          {first === undefined ? `Choose ${noun}` : 'Replace'}
+        </label>
+        {first !== undefined && (
+          <Button
+            className={classes.action}
+            onPress={() => {
+              setRefused(undefined);
+              onChange([]);
+            }}
+          >
+            Remove
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FileSummary({
+  value,
+  dropLine,
+  hint,
+  hintId,
+  isRefused
+}: {
+  value: readonly ChosenFile[];
+  dropLine: string;
+  hint: string;
+  hintId: string;
+  isRefused: boolean;
+}) {
+  const classes = fileField();
+  const [first] = value;
+  return (
+    <>
+      <Icon
+        glyph={first === undefined ? downloadGlyph : KIND_GLYPHS[computeFileKind(first)]}
+        size="xl"
+        className={classes.icon}
+      />
+      <div className={classes.lines}>
+        {first === undefined ? (
+          <span className={classes.dropLine}>{dropLine}</span>
+        ) : (
+          <span className={classes.name}>{describeNames(value)}</span>
+        )}
+        <span
+          className={classes.hint}
+          id={hintId}
+          data-tone={isRefused ? 'error' : undefined}
+          aria-live="polite"
+        >
+          {hint}
+        </span>
+      </div>
+    </>
+  );
+}
+
+/*
+ * Helpers.
+ */
+
+/**
+ * The zone's handlers for files dropped or pasted on it, which it hands `choose`, and whether a drag of
+ * files is over it. A drag of anything else, such as text, is no drop target.
+ * @sideEffect Hands `choose` the files of each drop and paste.
+ */
+function useFileDrop(choose: (files: readonly File[]) => void) {
+  const zoneRef = useRef<HTMLDivElement>(null);
+  // Whether what's dragged over the zone holds files, which only the browser's own event says.
+  const draggedRef = useRef({hasFiles: false});
+  const drop = async (items: readonly DropItem[]) => {
+    choose(await Promise.all(items.filter(isFileDropItem).map(item => item.getFile())));
+  };
+  const {dropProps, isDropTarget} = useDrop({
+    ref: zoneRef,
+    getDropOperation: () => (draggedRef.current.hasFiles ? 'copy' : 'cancel'),
+    onDrop: event => void drop(event.items)
+  });
+  return {
+    isDropTarget,
+    zoneProps: {
+      ...dropProps,
+      ref: zoneRef,
+      'data-drop-target': isDropTarget || undefined,
+      onDragEnterCapture: (event: DragEvent<HTMLDivElement>) => {
+        draggedRef.current.hasFiles = event.dataTransfer.types.includes('Files');
+      },
+      onPaste: (event: ClipboardEvent<HTMLDivElement>) => choose([...event.clipboardData.files])
+    }
+  };
+}
+
+/**
+ * Hands `choose` the files picked in `input`, then clears it, so picking the same file again still
+ * counts. A picker closed with nothing picked, or a pick taken before the page hydrated, which then
+ * replays its change on an input already cleared, chooses nothing and refuses nothing.
+ * @sideEffect Clears `input`.
+ */
+function takePicked(input: HTMLInputElement, choose: (files: readonly File[]) => void): void {
+  const files = [...(input.files ?? [])];
+  if (files.length > 0) {
+    choose(files);
+  }
+  input.value = '';
+}
+
+/**
+ * Turns away a file dropped anywhere else on the page, which the browser would otherwise open in place
+ * of the page.
+ * @sideEffect Listens on the window while the field is mounted.
+ */
+function useRefuseStrayDrops(): void {
+  useEffect(() => {
+    const refuse = (event: globalThis.DragEvent) => {
+      if (event.dataTransfer?.types.includes('Files') === true && !event.defaultPrevented) {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'none';
+      }
+    };
+    window.addEventListener('dragover', refuse);
+    window.addEventListener('drop', refuse);
+    return () => {
+      window.removeEventListener('dragover', refuse);
+      window.removeEventListener('drop', refuse);
+    };
+  }, []);
+}
+
+function describeHeld(accept: readonly string[], value: readonly ChosenFile[]): string {
+  return value.length === 0 ? describeAccept(accept) : describeChosen(value);
+}

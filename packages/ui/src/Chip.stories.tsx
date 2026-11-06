@@ -1,0 +1,28 @@
+import type {Meta, StoryObj} from '@storybook/react-vite';
+
+import {Chip} from '#/Chip.tsx';
+import {Row} from '#/storybook.fixture.tsx';
+
+/*
+ * Constants.
+ */
+
+const meta = {
+  component: Chip,
+  args: {children: 'Python'},
+  parameters: {controls: {include: ['children']}},
+  render: args => (
+    <Row>
+      <span>orbits</span>
+      <Chip {...args} />
+      <span>launches</span>
+      <Chip>number</Chip>
+    </Row>
+  )
+} satisfies Meta<typeof Chip>;
+
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {};

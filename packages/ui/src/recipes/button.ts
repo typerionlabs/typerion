@@ -63,6 +63,8 @@ export const buttonRecipe = defineRecipe({
     },
     // Faded, so it reads as unavailable on a touch screen, where no hover says so.
     _disabled: {opacity: 'disabled', bgImage: 'none', _highContrast: {color: 'text.disabled'}},
+    // Still working on its last press, so the pointer says to wait rather than that nothing would happen.
+    '&[data-pending]': {cursor: 'progress', opacity: 'disabled'},
     _moreContrast: {borderWidth: 'control.more'},
     // A finger's reach on a coarse pointer.
     _pointerCoarse: {minHeight: 'touchTarget'}
@@ -73,6 +75,9 @@ export const buttonRecipe = defineRecipe({
         color: 'onAccent',
         backgroundColor: 'accent',
         borderColor: 'accent',
+        // Forced colors draw a canvas-colored plate behind text, which hides a filled button's label in
+        // the system's text-on-highlight color. Its colors are system colors there already.
+        _highContrast: {forcedColorAdjust: 'none'},
         _hover: {bgGradient: 'filledHoverTint'},
         _pressed: {bgGradient: 'filledPressedTint'}
       },
@@ -117,6 +122,11 @@ export const buttonRecipe = defineRecipe({
     shape: {
       label: {},
       icon: {paddingInline: '0', aspectRatio: 'square', _pointerCoarse: {minWidth: 'touchTarget'}}
+    },
+    // `danger` is for an action that destroys, such as a delete a confirmation asks about.
+    tone: {
+      default: {},
+      danger: {color: 'danger', borderColor: 'danger'}
     }
   },
   compoundVariants: [
@@ -153,7 +163,9 @@ export const buttonRecipe = defineRecipe({
         _nativeHover: {'&:not(:disabled)': {bgGradient: 'filledHoverTint'}},
         '&:active:not(:disabled)': {bgGradient: 'filledPressedTint'}
       }
-    }
+    },
+    {variant: 'primary', tone: 'danger', css: {color: 'onAccent', backgroundColor: 'danger'}},
+    {variant: 'quiet', tone: 'danger', css: {borderColor: 'transparent'}}
   ],
-  defaultVariants: {variant: 'secondary', size: 'md', shape: 'label', element: 'aria'}
+  defaultVariants: {variant: 'secondary', size: 'md', shape: 'label', element: 'aria', tone: 'default'}
 });

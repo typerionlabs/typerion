@@ -124,7 +124,7 @@ export const datePickerRecipe = defineSlotRecipe({
       caretColor: 'transparent',
       '&[data-type="literal"]': {paddingInline: '0'},
       '&[data-placeholder]': {color: 'text.muted'},
-      _focus: {color: 'onAccent', backgroundColor: 'accent'}
+      _focus: {color: 'onAccent', backgroundColor: 'accent', _highContrast: {forcedColorAdjust: 'none'}}
     },
     dash: {paddingInline: 'pickerField.dash', color: 'text.muted'},
     calendarButton: {...CALENDAR_BUTTON, marginInlineStart: 'auto'},
@@ -188,7 +188,14 @@ export const datePickerRecipe = defineSlotRecipe({
       },
       _hover: {bgGradient: 'hoverTint'},
       '&[data-pressed]:not([data-selected])': {backgroundColor: 'calendar.pressed'},
-      '&[data-selected]': {color: 'onAccent', backgroundColor: 'accent', bgImage: 'none'},
+      // Forced colors would hide its number on the plate they draw behind text. Its colors are system
+      // colors there already.
+      '&[data-selected]': {
+        color: 'onAccent',
+        backgroundColor: 'accent',
+        bgImage: 'none',
+        _highContrast: {forcedColorAdjust: 'none'}
+      },
       // The ring inside a filled day is the page's color, which shows on the accent.
       '&[data-selected][data-focus-visible]': {outlineColor: 'page'},
       // A day a press can't pick shows no hover, since hover promises a pick.

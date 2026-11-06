@@ -15,13 +15,15 @@ export type ButtonLook = {
   size?: ButtonVariant['size'];
 };
 
-export type ButtonProps = ButtonLook & Omit<AriaButtonProps, 'className'> & {className?: string};
+export type ButtonProps = ButtonLook &
+  Pick<ButtonVariant, 'tone'> &
+  Omit<AriaButtonProps, 'className'> & {className?: string};
 
 /*
  * Components.
  */
 
 /** React Aria's button, so it works in any of its slots, such as a `TooltipTrigger`. */
-export function Button({variant, size, className, ...props}: ButtonProps) {
-  return <AriaButton {...props} className={cx(button({variant, size}), className)} />;
+export function Button({variant, size, tone, className, ...props}: ButtonProps) {
+  return <AriaButton {...props} className={cx(button({variant, size, tone}), className)} />;
 }

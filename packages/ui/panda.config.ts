@@ -1,10 +1,14 @@
 import {defineConfig} from '@pandacss/dev';
 
+import {brandMarkRecipe} from './src/recipes/brandMark.ts';
 import {buttonRecipe} from './src/recipes/button.ts';
 import {checkboxRecipe} from './src/recipes/checkbox.ts';
+import {chipRecipe} from './src/recipes/chip.ts';
 import {choicePillsRecipe} from './src/recipes/choicePills.ts';
 import {colorPickerRecipe} from './src/recipes/colorPicker.ts';
 import {datePickerRecipe} from './src/recipes/datePicker.ts';
+import {dialogRecipe} from './src/recipes/dialog.ts';
+import {fileFieldRecipe} from './src/recipes/fileField.ts';
 import {iconRecipe} from './src/recipes/icon.ts';
 import {linkRecipe} from './src/recipes/link.ts';
 import {menuRecipe} from './src/recipes/menu.ts';
@@ -15,16 +19,20 @@ import {radioGroupRecipe} from './src/recipes/radioGroup.ts';
 import {resetWordRecipe} from './src/recipes/resetWord.ts';
 import {searchFieldRecipe} from './src/recipes/searchField.ts';
 import {segmentedControlRecipe} from './src/recipes/segmentedControl.ts';
+import {sheetRecipe} from './src/recipes/sheet.ts';
 import {sliderRecipe} from './src/recipes/slider.ts';
+import {spinnerRecipe} from './src/recipes/spinner.ts';
 import {switchControlRecipe} from './src/recipes/switchControl.ts';
 import {tabBarRecipe} from './src/recipes/tabBar.ts';
 import {textFieldRecipe} from './src/recipes/textField.ts';
+import {themeToggleRecipe} from './src/recipes/themeToggle.ts';
 import {tooltipRecipe} from './src/recipes/tooltip.ts';
 import {FONT_FACES} from './src/theme/fontFaces.ts';
 import {
   breakpoints,
   containerNames,
   containers,
+  keyframes,
   NARROW_WITH_MOTION,
   semanticTokens,
   tokens
@@ -98,19 +106,25 @@ export default defineConfig({
     breakpoints,
     containerNames,
     containers,
+    keyframes,
     tokens,
     semanticTokens,
     recipes: {
       button: buttonRecipe,
+      chip: chipRecipe,
       icon: iconRecipe,
       link: linkRecipe,
-      resetWord: resetWordRecipe
+      resetWord: resetWordRecipe,
+      themeToggle: themeToggleRecipe
     },
     slotRecipes: {
+      brandMark: brandMarkRecipe,
       checkbox: checkboxRecipe,
       choicePills: choicePillsRecipe,
       colorPicker: colorPickerRecipe,
       datePicker: datePickerRecipe,
+      dialog: dialogRecipe,
+      fileField: fileFieldRecipe,
       menu: menuRecipe,
       nativeSelect: nativeSelectRecipe,
       numberField: numberFieldRecipe,
@@ -118,7 +132,9 @@ export default defineConfig({
       radioGroup: radioGroupRecipe,
       searchField: searchFieldRecipe,
       segmentedControl: segmentedControlRecipe,
+      sheet: sheetRecipe,
       slider: sliderRecipe,
+      spinner: spinnerRecipe,
       switchControl: switchControlRecipe,
       tabBar: tabBarRecipe,
       textField: textFieldRecipe,

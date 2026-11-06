@@ -1,0 +1,215 @@
+/*
+ * The page follows the reader's system theme until they pick the other one, which then sticks. A head
+ * script pins that choice as the `light` or `dark` class on `<html>` before the first paint, so a pinned
+ * page never flashes the system's theme, and it handles every theme toggle's press, so a toggle works
+ * from the server's markup, before the page's code loads.
+ */
+
+import {useSyncExternalStore} from 'react';
+
+import {PALETTE} from '#/palette.ts';
+import type {ColorScheme} from '#/palette.ts';
+
+/*
+ * Types.
+ */
+
+/** The reader's pinned theme, or `undefined` while the page follows the system's. */
+type ThemeOverride = ColorScheme | undefined;
+
+type ThemeConfig = {
+  readonly storageKey: string;
+  readonly choiceEvent: string;
+  readonly installedKey: string;
+  readonly toggleAttribute: string;
+  readonly pageBackgrounds: Readonly<Record<ColorScheme, string>>;
+};
+
+/*
+ * Constants.
+ */
+
+const THEME_STORAGE_KEY = 'typerion:theme';
+
+/** The event that asks the head script for a theme outright, whose `detail` is the theme. */
+const THEME_CHOICE_EVENT = 'typerion:choose-theme';
+
+/** Set on `window` once the head script runs, so a toggle on a page without it says so. */
+const THEME_INSTALLED_KEY = '__typerionTheme';
+
+/** On every theme toggle, which the head script finds by it. */
+export const THEME_TOGGLE_ATTRIBUTE = 'data-theme-toggle';
+
+const DARK_QUERY = '(prefers-color-scheme: dark)';
+
+const PINNED_CLASSES: readonly ColorScheme[] = ['light', 'dark'];
+
+/**
+ * The script for the page's `<head>`. It's inline so the pinned theme and the browser's `theme-color`
+ * apply before the first paint, and so toggles work before the page's code loads. `<html>` takes
+ * `suppressHydrationWarning`, since the script writes its class before React hydrates it.
+ */
+export const THEME_SCRIPT = `(${installTheme.toString()})(${JSON.stringify({
+  storageKey: THEME_STORAGE_KEY,
+  choiceEvent: THEME_CHOICE_EVENT,
+  installedKey: THEME_INSTALLED_KEY,
+  toggleAttribute: THEME_TOGGLE_ATTRIBUTE,
+  pageBackgrounds: {light: PALETTE.light.page, dark: PALETTE.dark.page}
+} satisfies ThemeConfig)}, ${computeNextThemeOverride.toString()});`;
+
+/*
+ * Helpers.
+ */
+
+/** What a theme toggle is called: where it takes the page from the theme it shows. */
+export function computeThemeToggleLabel(shownTheme: ColorScheme): string {
+  return shownTheme === 'light' ? 'Dark mode' : 'Light mode';
+}
+
+/** The theme the page shows, kept current. The server knows none, and renders the light one. */
+export function useShownTheme(): ColorScheme {
+  return useSyncExternalStore(subscribeToShownTheme, readShownTheme, readServerTheme);
+}
+
+/**
+ * Pins `theme`, as a settings page chooses it outright. Choosing the system's own theme unpins it, so
+ * the page follows the system again.
+ * @sideEffect Asks the head script, which stores the choice and redraws the page.
+ */
+export function chooseTheme(theme: ColorScheme): void {
+  checkThemeScript();
+  document.dispatchEvent(new CustomEvent(THEME_CHOICE_EVENT, {detail: theme}));
+}
+
+/** Throws unless the head script runs on this page, without which no toggle does anything. */
+export function checkThemeScript(): void {
+  if (!(THEME_INSTALLED_KEY in window)) {
+    throw new Error("Theme toggles need `THEME_SCRIPT` inline in the page's <head>, which handles them.");
+  }
+}
+
+/**
+ * The override after a reader flips the shown theme. Landing back on the system's theme clears it, so
+ * following the system is the implicit third state. Self-contained, since the head script embeds it.
+ */
+export function computeNextThemeOverride(
+  systemTheme: ColorScheme,
+  override: ColorScheme | undefined
+): ColorScheme | undefined {
+  const shownTheme = override ?? systemTheme;
+  const nextTheme: ColorScheme = shownTheme === 'light' ? 'dark' : 'light';
+  return nextTheme === systemTheme ? undefined : nextTheme;
+}
+
+/** The theme `<html>` shows: its pinned class, or else the system's. */
+function readShownTheme(): ColorScheme {
+  const root = document.documentElement.classList;
+  const pinned = PINNED_CLASSES.find(theme => root.contains(theme));
+  if (pinned !== undefined) {
+    return pinned;
+  }
+  return window.matchMedia(DARK_QUERY).matches ? 'dark' : 'light';
+}
+
+function readServerTheme(): ColorScheme {
+  return 'light';
+}
+
+/**
+ * Calls `onChange` whenever the shown theme may have changed, from a toggle or the system.
+ * @sideEffect Observes `<html>`'s class and the system's color scheme. Returns the stop.
+ */
+function subscribeToShownTheme(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {attributes: true, attributeFilter: ['class']});
+  const darkQuery = window.matchMedia(DARK_QUERY);
+  darkQuery.addEventListener('change', onChange);
+  return () => {
+    observer.disconnect();
+    darkQuery.removeEventListener('change', onChange);
+  };
+}
+
+/**
+ * Pins the stored theme on `<html>`, keeps `theme-color` on the shown theme's page background, and
+ * makes every toggle flip the theme. Listeners sit on the document, in the capture phase, before
+ * React, which holds back a click on a part of the page still hydrating. Another tab's choice arrives
+ * as a storage event, which this tab follows without storing it again. Self-contained, since the head
+ * script embeds its source.
+ * @sideEffect Reads and writes storage, writes `<html>`'s class and the `theme-color` meta, and
+ * registers listeners.
+ */
+function installTheme(
+  config: ThemeConfig,
+  computeNext: (systemTheme: ColorScheme, override: ThemeOverride) => ThemeOverride
+): void {
+  const root = document.documentElement;
+  const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  const readSystemTheme = (): ColorScheme => (darkQuery.matches ? 'dark' : 'light');
+  const readStored = (): ThemeOverride => {
+    try {
+      const stored = window.localStorage.getItem(config.storageKey);
+      return stored === 'light' || stored === 'dark' ? stored : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  // The script's own state: the reader's override, replaced on every choice.
+  let override = readStored();
+  const readThemeColor = (): Element => {
+    const found = document.querySelector('meta[name="theme-color"]');
+    if (found !== null) {
+      return found;
+    }
+    const created = document.createElement('meta');
+    created.setAttribute('name', 'theme-color');
+    document.head.append(created);
+    return created;
+  };
+  const render = (): void => {
+    root.classList.remove('light', 'dark');
+    if (override !== undefined) {
+      root.classList.add(override);
+    }
+    readThemeColor().setAttribute('content', config.pageBackgrounds[override ?? readSystemTheme()]);
+  };
+  const keep = (next: ThemeOverride): void => {
+    override = next;
+    try {
+      if (next === undefined) {
+        window.localStorage.removeItem(config.storageKey);
+      } else {
+        window.localStorage.setItem(config.storageKey, next);
+      }
+    } catch {
+      // A browser that refuses storage still shows the choice, and forgets it on the next page.
+    }
+    render();
+  };
+  document.addEventListener(
+    'click',
+    event => {
+      const toggle =
+        event.target instanceof Element ? event.target.closest(`[${config.toggleAttribute}]`) : null;
+      if (toggle !== null) {
+        keep(computeNext(readSystemTheme(), override));
+      }
+    },
+    {capture: true}
+  );
+  document.addEventListener(config.choiceEvent, event => {
+    const chosen = (event as CustomEvent<unknown>).detail;
+    if (chosen === 'light' || chosen === 'dark') {
+      keep(chosen === readSystemTheme() ? undefined : chosen);
+    }
+  });
+  window.addEventListener('storage', event => {
+    if (event.key === config.storageKey) {
+      override = readStored();
+      render();
+    }
+  });
+  darkQuery.addEventListener('change', render);
+  (window as unknown as Record<string, unknown>)[config.installedKey] = true;
+  render();
+}

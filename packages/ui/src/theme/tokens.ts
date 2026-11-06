@@ -68,6 +68,8 @@ const TOOLTIP_MUTED_PERCENT = 70;
 
 const ACCENT_HOVER_PERCENT = 15;
 
+const DROP_TINT_PERCENT = 7;
+
 /** How far the text mixes into an off switch's track and an empty checkbox's edge. */
 const TOGGLE_MIX_PERCENT = {track: 25, trackHover: 35, edge: 40} as const;
 
@@ -114,7 +116,9 @@ export const tokens = defineTokens({
       highlight: {value: 'Highlight'},
       highlightText: {value: 'HighlightText'},
       grayText: {value: 'GrayText'}
-    }
+    },
+    // Dims the page behind a dialog in either scheme, as a shadow does.
+    shade: {value: 'rgb(0 0 0 / 0.45)'}
   },
   fonts: {
     sans: {value: FONT_STACKS.body},
@@ -153,7 +157,9 @@ export const tokens = defineTokens({
     1.4: {value: '1.4'},
     1.45: {value: '1.45'},
     1.5: {value: '1.5'},
-    1.6: {value: '1.6'}
+    1.6: {value: '1.6'},
+    rem115: {value: '1.15rem'},
+    rem130: {value: '1.3rem'}
   },
   letterSpacings: {
     wide: {value: '0.08em'}
@@ -170,6 +176,7 @@ export const tokens = defineTokens({
     6: {value: '1.5rem'},
     16: {value: '4rem'},
     38: {value: '9.5rem'},
+    40: {value: '10rem'},
     48: {value: '12rem'},
     5: {value: '1.25rem'},
     9: {value: '2.25rem'},
@@ -183,6 +190,7 @@ export const tokens = defineTokens({
     64: {value: '16rem'},
     75: {value: '18.75rem'},
     96: {value: '24rem'},
+    128: {value: '32rem'},
     232: {value: SPLIT_COLUMN},
     // WCAG 2.5.8's minimum target, in CSS pixels whatever the text size.
     pointer: {value: '24px'},
@@ -193,6 +201,7 @@ export const tokens = defineTokens({
     ch400: {value: '4ch'},
     dvh100: {value: '100dvh'},
     pct100: {value: '100%'},
+    pctLessPx: {value: 'calc(100% - 1px)'},
     em40: {value: '0.4em'},
     em60: {value: '0.6em'},
     em80: {value: '0.8em'},
@@ -294,6 +303,16 @@ export const tokens = defineTokens({
   }
 });
 
+/**
+ * The spinner's turn, the delay before it shows, and the slow breath it takes in place of turning. Each
+ * carries the design system's prefix, as its classes and variables do, since keyframes share one namespace.
+ */
+export const keyframes = {
+  'ty-spin': {to: {transform: 'rotate(360deg)'}},
+  'ty-appear': {to: {opacity: '1'}},
+  'ty-breathe': {'50%': {opacity: '0.4'}}
+};
+
 /** The roles components style by. Each color has a value in every mode. */
 export const semanticTokens = defineSemanticTokens({
   colors: {
@@ -317,6 +336,12 @@ export const semanticTokens = defineSemanticTokens({
       )
     },
     focusRing: computeRole('accent'),
+    // Behind a dialog. Forced colors keep its alpha, so it dims there too.
+    scrim: {value: computeSchemeModes(() => '{colors.shade}', '{colors.shade}')},
+    // A file dragged over the field that takes it.
+    dropTint: {
+      value: computeSchemeModes(ref => computeMix(ref('accent'), DROP_TINT_PERCENT), '{colors.system.canvas}')
+    },
     // Selected text. Forced colors give it the system's own selection color.
     selection: {
       value: computeSchemeModes(
@@ -418,6 +443,13 @@ export const semanticTokens = defineSemanticTokens({
   fontSizes: {
     control: {DEFAULT: {value: '{fontSizes.0.85}'}, sm: {value: '{fontSizes.0.8}'}},
     tooltip: {value: '{fontSizes.0.8}'},
+    dialogHeading: {value: '{fontSizes.0.9}'},
+    chip: {value: '{fontSizes.0.7}'},
+    file: {
+      drop: {value: '{fontSizes.0.95}'},
+      name: {value: '{fontSizes.0.85}'},
+      hint: {value: '{fontSizes.0.8}'}
+    },
     row: {DEFAULT: {value: '{fontSizes.0.9}'}, heading: {value: '{fontSizes.0.75}'}},
     label: {value: '{fontSizes.0.85}'},
     hint: {value: '{fontSizes.0.8}'},
@@ -436,14 +468,20 @@ export const semanticTokens = defineSemanticTokens({
   },
   fontWeights: {
     control: {value: '{fontWeights.medium}'},
-    label: {value: '{fontWeights.medium}'}
+    label: {value: '{fontWeights.medium}'},
+    chip: {value: '{fontWeights.semibold}'},
+    // Michroma has one weight.
+    heading: {value: '{fontWeights.regular}'}
   },
   lineHeights: {
     control: {value: '{lineHeights.1}'},
     body: {value: '{lineHeights.1.5}'},
     code: {value: '{lineHeights.1.6}'},
     tip: {value: '{lineHeights.1.4}'},
-    field: {value: '{lineHeights.1.45}'}
+    field: {value: '{lineHeights.1.45}'},
+    chip: {value: '{lineHeights.1.4}'},
+    // Each of a file field's lines keeps its height, so the field is as tall with a file as without.
+    file: {title: {value: '{lineHeights.rem130}'}, hint: {value: '{lineHeights.rem115}'}}
   },
   sizes: {
     control: {md: {value: '{sizes.8}'}, sm: {value: '{sizes.7}'}},
@@ -468,6 +506,11 @@ export const semanticTokens = defineSemanticTokens({
     menu: {value: '{sizes.44}'},
     tip: {value: '{sizes.64}'},
     sidePanel: {value: '{sizes.96}'},
+    dialog: {value: '{sizes.128}'},
+    // React Aria's sheet slides out only while narrower than the window, and would stay mid-exit at its
+    // full width, so it leaves a pixel.
+    sheet: {value: '{sizes.pctLessPx}'},
+    file: {lines: {value: '{sizes.40}'}},
     readableColumn: {value: '{sizes.64}'},
     splitColumn: {value: '{sizes.232}'},
     sidebar: {value: '{sizes.75}'},
@@ -598,6 +641,27 @@ export const semanticTokens = defineSemanticTokens({
       start: {value: '{spacing.2.4}'},
       chevronRoom: {value: '{spacing.7}'},
       chevronInset: {value: '{spacing.2.6}'}
+    },
+    // `edge` keeps a dialog off the window's edges, and `actionsTop` sets its buttons a little apart.
+    dialog: {
+      DEFAULT: {value: '{spacing.5}'},
+      gap: {value: '{spacing.3}'},
+      edge: {value: '{spacing.4}'},
+      actions: {value: '{spacing.2}'},
+      actionsTop: {value: '{spacing.1}'}
+    },
+    sheet: {value: '{spacing.3}'},
+    spinner: {value: '{spacing.em40}'},
+    chip: {block: {value: '{spacing.0.5}'}, inline: {value: '{spacing.1.5}'}},
+    // `room` is inside the zone's border, `phone` is between its button and its words on a touch screen.
+    file: {
+      room: {value: '{spacing.3.6}'},
+      inline: {value: '{spacing.4}'},
+      rowGap: {value: '{spacing.3}'},
+      columnGap: {value: '{spacing.3.6}'},
+      lines: {value: '{spacing.0.4}'},
+      phone: {value: '{spacing.1.6}'},
+      actions: {value: '{spacing.2}'}
     }
   },
   borderWidths: {
@@ -605,7 +669,8 @@ export const semanticTokens = defineSemanticTokens({
     focusRing: {value: '{borderWidths.2}'},
     underline: {value: '{borderWidths.2}'},
     chevron: {value: '{borderWidths.1.5}'},
-    checkbox: {value: '{borderWidths.1.5}'}
+    checkbox: {value: '{borderWidths.1.5}'},
+    file: {value: '{borderWidths.1.5}'}
   },
   radii: {
     // A control set inside a control, such as a segmented pill, nests in its radius.
@@ -617,6 +682,9 @@ export const semanticTokens = defineSemanticTokens({
     tooltip: {value: '{radii.4}'},
     row: {value: '{radii.4}'},
     popover: {value: '{radii.8}'},
+    dialog: {value: '{radii.8}'},
+    chip: {value: '{radii.4}'},
+    file: {value: '{radii.10}'},
     // `inner` is a card's body, which meets the curve inside its border.
     card: {
       DEFAULT: {value: '{radii.10}'},
@@ -634,6 +702,7 @@ export const semanticTokens = defineSemanticTokens({
   shadows: {
     tooltip: {value: '{shadows.md}'},
     popover: {value: '{shadows.lg}'},
+    dialog: {value: '{shadows.lg}'},
     switchThumb: {value: '{shadows.sm}'},
     // A chosen pill's hairline and lift. A segment's hairline is inset, so its inset in the track stays
     // even.

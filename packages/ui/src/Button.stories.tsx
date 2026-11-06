@@ -23,7 +23,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
-/** Every look at both sizes, at rest and unavailable. */
+/** Every look at both sizes, at rest and unavailable, and the danger tone for an action that destroys. */
 export const Looks: Story = {
   parameters: {controls: {disable: true}},
   render: () => (
@@ -48,6 +48,13 @@ export const Looks: Story = {
       </Button>
       <Button variant="quiet" isDisabled>
         Cancel
+      </Button>
+      <Button tone="danger">Delete</Button>
+      <Button variant="primary" tone="danger">
+        Delete
+      </Button>
+      <Button variant="quiet" tone="danger">
+        Delete
       </Button>
     </Row>
   )

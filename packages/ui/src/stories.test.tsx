@@ -35,7 +35,7 @@ afterEach(async () => {
 for (const [path, storyModule] of Object.entries(STORY_MODULES)) {
   for (const [storyName, Story] of Object.entries<ComposedStory>(composeStories(storyModule))) {
     for (const mode of READER_MODES) {
-      test(`${path} ${storyName} has no axe violations in ${mode}`, async () => {
+      test(`${path} ${storyName} is accessible in ${mode}`, async () => {
         await emulateReaderMode(mode);
         const screen = await render(<Story />);
         await Story.play?.({canvasElement: screen.container});
@@ -45,7 +45,41 @@ for (const [path, storyModule] of Object.entries(STORY_MODULES)) {
         expect(
           results.violations.map(({id, nodes}) => ({id, targets: nodes.map(node => node.target)}))
         ).toEqual([]);
+        if (mode === 'forced colors') {
+          expect(findUnreadableButtons()).toEqual([]);
+        }
       });
     }
   }
+}
+
+/*
+ * Helpers.
+ */
+
+/**
+ * The words of each button whose label forced colors can't show: drawn in the canvas's color over the
+ * canvas-colored plate the browser puts behind text, or, with the browser's adjusting turned off, in
+ * its own background's color. Axe reads neither.
+ */
+function findUnreadableButtons(): string[] {
+  const canvas = readSystemColor('Canvas');
+  return [...document.querySelectorAll('button, [role="button"]')]
+    .filter(button => button.textContent.trim() !== '')
+    .filter(button => {
+      const style = getComputedStyle(button);
+      const behind = style.forcedColorAdjust === 'none' ? style.backgroundColor : canvas;
+      return style.color === behind;
+    })
+    .map(button => button.textContent.trim());
+}
+
+/** What a system color resolves to on this page now. */
+function readSystemColor(color: string): string {
+  const probe = document.createElement('span');
+  probe.style.color = color;
+  document.body.append(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  return resolved;
 }
