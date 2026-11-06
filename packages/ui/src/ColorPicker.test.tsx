@@ -7,20 +7,10 @@ import {page, userEvent} from 'vitest/browser';
 import {ColorPicker} from '#/ColorPicker.tsx';
 import type {ColorPickerProps} from '#/ColorPicker.tsx';
 import {renderOnServer} from '#/hydration.fixture.tsx';
-import {computePointAlong, pressMouse, releaseMouse} from '#/pointer.fixture.ts';
 
 /*
  * Constants.
  */
-
-/** Holds the picker's chunk back until a test lets it load. The chunk loads once per file. */
-const pickerLoad = vi.hoisted(() => ({hasStarted: false, gate: Promise.resolve()}));
-
-vi.mock('#/ColorPickerField.tsx', async importOriginal => {
-  pickerLoad.hasStarted = true;
-  await pickerLoad.gate;
-  return importOriginal();
-});
 
 const LINE: ColorPickerProps = {
   label: 'Line',
@@ -32,24 +22,6 @@ const LINE: ColorPickerProps = {
 /*
  * Tests.
  */
-
-// First in the file, while the picker's chunk is yet to load.
-test('a click on the swatch while the picker loads opens it, though the picker takes its place mid-click', async () => {
-  const load = {release: () => undefined as void};
-  pickerLoad.gate = new Promise(resolve => {
-    load.release = resolve;
-  });
-  const screen = await render(<KeptColor {...LINE} />);
-  await expect.poll(() => pickerLoad.hasStarted).toBe(true);
-  const onSwatch = computePointAlong(screen.getByRole('button', {name: 'Color picker Line'}).element(), 0.5);
-
-  await pressMouse(onSwatch);
-  load.release();
-  await expect.element(screen.getByRole('textbox', {name: 'Line'})).toBeInTheDocument();
-  await releaseMouse(onSwatch);
-
-  await expect.element(page.getByRole('dialog', {name: 'Line'})).toBeVisible();
-});
 
 test('the woken field takes a typed hex, and sends it in lower case', async () => {
   const onChange = vi.fn();

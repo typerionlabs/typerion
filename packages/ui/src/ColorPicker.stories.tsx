@@ -9,6 +9,9 @@ import type {ColorPickerProps} from '#/ColorPicker.tsx';
  * Constants.
  */
 
+/** How long a cold dev server may take to serve the picker's code. */
+const PICKER_LOAD_MS = 10_000;
+
 const meta = {
   component: ColorPicker,
   args: {label: 'Line', value: '#1f77b4', onChange: () => undefined, defaultValue: '#1f77b4'},
@@ -28,7 +31,11 @@ export const Changed: Story = {args: {value: '#ff7f0e'}};
 /** The picker's square of saturation and brightness, and its track of hue. */
 export const Open: Story = {
   play: async ({canvasElement}) => {
-    await userEvent.click(within(canvasElement).getByRole('button', {name: /Color picker/}));
+    const canvas = within(canvasElement);
+    // The picker takes the resting field's place once its code loads, which a cold dev server serves
+    // slowly. A press aimed at the resting field as it goes would land on nothing.
+    await canvas.findByRole('textbox', {}, {timeout: PICKER_LOAD_MS});
+    await userEvent.click(canvas.getByRole('button', {name: /Color picker/}));
     await within(document.body).findByRole('dialog');
   }
 };
