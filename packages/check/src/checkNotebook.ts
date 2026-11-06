@@ -1,0 +1,182 @@
+/*
+ * What `typerion-check` reports for one notebook file: each problem the editor's TypeScript checker
+ * would show before it runs, in the editor's own words, and where. The file is read and built with the
+ * same `format` and `compiler` code as the editor. What this check can't cover is a notice.
+ */
+
+import {buildNotebook} from '@typerionlabs/compiler';
+import type {
+  CompileProblem,
+  CompileTools,
+  DependencyResolution,
+  ProblemSeverity
+} from '@typerionlabs/compiler';
+import {readNotebookFile} from '@typerionlabs/format';
+import type {CellLanguage, Notebook, Problem as FileProblem} from '@typerionlabs/format';
+
+/*
+ * Types.
+ */
+
+/**
+ * One problem, in the shape `--json` prints, which is a contract: a change to it is a major version.
+ * `cell` is `null` for the file or the notebook as a whole. Then `line` is the file's, or `null` for the
+ * notebook's own. `line` and `column` count from 1, and a column counts UTF-16 code units. The fields
+ * are `null` rather than absent so every object has every key.
+ */
+export type Problem = {
+  readonly cell: string | null;
+  readonly line: number | null;
+  readonly column: number | null;
+  readonly severity: ProblemSeverity;
+  readonly message: string;
+  readonly language: CellLanguage | null;
+};
+
+/** A check's problems, and what it couldn't check, such as an import from outside the library. */
+export type CheckResult = {
+  readonly problems: readonly Problem[];
+  readonly notices: readonly string[];
+};
+
+/**
+ * Finds what a `typerion:<workspace>/<name>` import brings. `unchecked` is a node this checker can't
+ * read, such as another author's notebook, which checks as if its module were absent.
+ */
+export type ImportResolver = (
+  specifier: string
+) => Promise<DependencyResolution | {readonly kind: 'unchecked'}>;
+
+/*
+ * Constants.
+ */
+
+/** TypeScript's "Cannot find module", which an unchecked import would raise. */
+const MISSING_MODULE_CODE = 'ts2307';
+
+/** An npm package whose registry couldn't be reached, as against one npm doesn't have. */
+const UNREACHABLE_CODE = 'package-unreachable';
+
+/** The package a compiler message names, in single quotes. */
+const QUOTED_NAME = /'([^']+)'/;
+
+/** The languages the compiler doesn't check yet, and what that leaves unchecked. */
+const UNCHECKED_LANGUAGES: readonly {readonly language: CellLanguage; readonly notice: string}[] = [
+  {language: 'py', notice: 'Python types not checked yet.'},
+  {language: 'r', notice: 'R syntax not checked yet.'}
+];
+
+/**
+ * Every problem in `source`: the file's own lines first, then each cell's in cell order, then the
+ * notebook's. An import `resolve` leaves unchecked is a notice, and its names are `any`.
+ * @sideEffect Async: builds the notebook, which fetches npm packages' types, and asks `resolve` for each
+ * node the cells import.
+ */
+export async function checkNotebook(
+  tools: CompileTools,
+  source: string,
+  resolve: ImportResolver
+): Promise<CheckResult> {
+  const read = readNotebookFile(source);
+  const fileProblems = read.problems.map(describeFileProblem);
+  if (read.notebook === undefined) {
+    return {problems: fileProblems, notices: []};
+  }
+  const unchecked = new Set<string>();
+  const result = await buildNotebook(tools, read.notebook, async specifier => {
+    const resolution = await resolve(specifier);
+    if (resolution.kind !== 'unchecked') {
+      return resolution;
+    }
+    unchecked.add(specifier);
+    return {kind: 'missing'};
+  });
+  const languages = new Map(read.notebook.cells.map(cell => [cell.name, cell.language]));
+  const problems = [
+    ...fileProblems,
+    ...result.problems
+      .filter(problem => !checkIsUncheckedImport(problem, unchecked))
+      .map(problem => describeCompileProblem(problem, languages))
+  ];
+  const notices = [
+    ...[...unchecked].toSorted().map(specifier => `Not checked: imports ${specifier}.`),
+    ...listUncheckedLanguages(read.notebook)
+  ];
+  return {problems, notices};
+}
+
+/**
+ * The problems as lines a person or an agent reads: `<cell>:<line>:<column> <severity> <message>`, with
+ * `<file>:<line>` for a line of the file and `<file>` for the notebook's own, then a summary. A message
+ * of several lines, such as TypeScript's chain of reasons, keeps its own continuation lines, each
+ * indented. Columns count UTF-16 code units, as the editor's do.
+ */
+export function formatProblems(fileName: string, problems: readonly Problem[]): string {
+  const lines = problems.map(
+    problem => `${formatPlace(fileName, problem)} ${problem.severity} ${problem.message}`
+  );
+  return [...lines, formatSummary(fileName, problems.length)].join('\n');
+}
+
+/*
+ * Helpers.
+ */
+
+function describeFileProblem(problem: FileProblem): Problem {
+  const {line, severity, message} = problem;
+  return {cell: null, line, column: null, severity, message, language: null};
+}
+
+function describeCompileProblem(
+  problem: CompileProblem,
+  languages: ReadonlyMap<string, CellLanguage>
+): Problem {
+  const {severity, message} = softenUnreachable(problem);
+  if (problem.kind === 'notebook') {
+    return {cell: null, line: null, column: null, severity, message, language: null};
+  }
+  const {cell, range} = problem;
+  const language = languages.get(cell) ?? null;
+  return {cell, line: range?.line ?? null, column: range?.column ?? null, severity, message, language};
+}
+
+/**
+ * A package whose types couldn't be fetched, most often while offline, leaves its imports untyped but
+ * says nothing wrong with the notebook, so it warns rather than fails the check.
+ */
+function softenUnreachable(problem: CompileProblem): CompileProblem {
+  if (problem.code !== UNREACHABLE_CODE) {
+    return problem;
+  }
+  const name = QUOTED_NAME.exec(problem.message)?.[1] ?? 'this package';
+  const message = `Couldn't fetch the types of '${name}', so its imports aren't type-checked. Run again online to check them.`;
+  return {...problem, severity: 'warning', message};
+}
+
+function checkIsUncheckedImport(problem: CompileProblem, unchecked: ReadonlySet<string>): boolean {
+  if (problem.code !== MISSING_MODULE_CODE) {
+    return false;
+  }
+  return [...unchecked].some(specifier => problem.message.includes(`'${specifier}'`));
+}
+
+function listUncheckedLanguages(notebook: Notebook): readonly string[] {
+  return UNCHECKED_LANGUAGES.filter(({language}) =>
+    notebook.cells.some(cell => cell.language === language)
+  ).map(({notice}) => notice);
+}
+
+function formatPlace(fileName: string, problem: Problem): string {
+  const where = problem.cell ?? fileName;
+  if (problem.line === null) {
+    return where;
+  }
+  return problem.column === null ? `${where}:${problem.line}` : `${where}:${problem.line}:${problem.column}`;
+}
+
+function formatSummary(fileName: string, count: number): string {
+  if (count === 0) {
+    return `No problems in ${fileName}.`;
+  }
+  return `${count} ${count === 1 ? 'problem' : 'problems'} in ${fileName}.`;
+}

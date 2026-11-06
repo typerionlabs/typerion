@@ -1,0 +1,40 @@
+{
+  "name": "@typerionlabs/check",
+  "version": "0.1.0",
+  "description": "Check a Typerion notebook file on your own machine: parse it and type-check its TypeScript cells.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/typerionlabs/typerion.git",
+    "directory": "packages/check"
+  },
+  "bin": {
+    "typerion-check": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp build",
+    "prepack": "vp build",
+    "test": "vp test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@typerionlabs/compiler": "workspace:*",
+    "@typerionlabs/format": "workspace:*",
+    "vite-plus": "1.5.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
