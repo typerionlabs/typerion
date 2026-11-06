@@ -15,6 +15,8 @@ export type LogEntry = {readonly level: LogLevel; readonly text: string};
 export type LogQueue = {
   /** Queues an entry. True while the browser's console should get it too, which a flood stops. */
   readonly add: (name: string, level: LogLevel, text: string) => boolean;
+  /** Counts entries left out before they reached the queue, so the batch still says how many there were. */
+  readonly omit: (name: string, count: number) => void;
   /** Sends one cell's batch now, or every cell's when no cell is named. */
   readonly flush: (name?: string) => void;
 };
@@ -59,10 +61,21 @@ export function createLogQueue(
     }
   };
 
+  const readBatch = (name: string): Batch => {
+    const batch = batches.get(name) ?? {entries: [], omitted: 0, added: 0};
+    batches.set(name, batch);
+    return batch;
+  };
+  const scheduleFlush = (): void => {
+    if (!timer.isScheduled) {
+      timer.isScheduled = true;
+      schedule(flushAll);
+    }
+  };
+
   return {
     add: (name, level, text) => {
-      const batch = batches.get(name) ?? {entries: [], omitted: 0, added: 0};
-      batches.set(name, batch);
+      const batch = readBatch(name);
       batch.entries.push({level, text: truncateEntry(text)});
       // In chunks, so a flood costs a copy now and then rather than one for every line.
       if (batch.entries.length > MAX_LOG_ENTRIES * 2) {
@@ -71,11 +84,15 @@ export function createLogQueue(
         batch.omitted += dropped;
       }
       batch.added += 1;
-      if (!timer.isScheduled) {
-        timer.isScheduled = true;
-        schedule(flushAll);
-      }
+      scheduleFlush();
       return batch.added <= MAX_MIRRORED_ENTRIES;
+    },
+    omit: (name, count) => {
+      if (count === 0) {
+        return;
+      }
+      readBatch(name).omitted += count;
+      scheduleFlush();
     },
     flush: name => {
       if (name === undefined) {

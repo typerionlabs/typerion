@@ -46,6 +46,12 @@ export type RuntimeHost = {
    * @throws When the picks are past their caps, which the runtime would refuse.
    */
   readonly setTableSelection: (cellName: string, rowIds: readonly string[], revision: number) => void;
+  /**
+   * Stops a cell that runs on and on, such as a Python loop that never ends, which fails it. Python
+   * starts afresh, so the Python cells that ran before it run again. A cell that isn't running is left
+   * as it is.
+   */
+  readonly stopCell: (cellName: string) => void;
   /** The caller removes the frame. */
   readonly dispose: () => void;
 };
@@ -154,7 +160,12 @@ export function createRuntimeHost(
     if (message.type === 'uncaught') {
       return true;
     }
-    if (message.type === 'cell-log' || message.type === 'cell-legend' || message.type === 'table-selection') {
+    if (
+      message.type === 'cell-log' ||
+      message.type === 'cell-legend' ||
+      message.type === 'table-selection' ||
+      message.type === 'exports-changed'
+    ) {
       return runs.checkIsTracked(message.name);
     }
     if (message.type === 'control-changed') {
@@ -255,6 +266,11 @@ export function createRuntimeHost(
     setTheme: theme => {
       state.theme = theme;
       sendTheme();
+    },
+    stopCell: cellName => {
+      if (state.isReady) {
+        send({channel: RUNTIME_CHANNEL, type: 'stop-cell', cellName});
+      }
     },
     queryTable: (cellName, query) => {
       // The runtime refuses a question past its caps, which would never be answered.

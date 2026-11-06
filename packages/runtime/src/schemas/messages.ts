@@ -47,6 +47,9 @@ export const LOG_LEVELS = ['log', 'info', 'warn', 'error', 'debug'] as const;
 /** Few enough that a forged legend costs nothing to refuse. */
 export const MAX_LEGEND_ENTRIES = 50;
 
+/** How often an exported signal's preview follows its value at most, so a drag sends a few a second. */
+export const EXPORT_PREVIEW_MS = 100;
+
 /** Caps one tick, so a tab back from the background moves clocks by a step, not by the time away. */
 export const MAX_TICK_MS = 100;
 
@@ -72,11 +75,20 @@ const frameThemeSchema = v.picklist(FRAME_THEMES);
 
 const viewShellSchema = v.strictObject({html: v.string(), css: v.string()});
 
-const runCellSchema = v.strictObject({
+const typeScriptCellSchema = v.strictObject({
   name: textSchema,
   javascript: v.string(),
   viewShell: v.optional(viewShellSchema)
 });
+
+/** A Python cell runs from its source, in Pyodide. */
+const pythonCellSchema = v.strictObject({
+  name: textSchema,
+  language: v.literal('python'),
+  source: v.string()
+});
+
+const runCellSchema = v.union([typeScriptCellSchema, pythonCellSchema]);
 
 export const hostMessageSchema = v.variant('type', [
   v.strictObject({
@@ -116,6 +128,8 @@ export const hostMessageSchema = v.variant('type', [
     rowIds: rowIdsSchema,
     revision: revisionSchema
   }),
+  /** Stops a cell that runs on and on, as a Python loop that never ends. */
+  v.strictObject({channel: channelSchema, type: v.literal('stop-cell'), cellName: textSchema}),
   v.strictObject({
     channel: channelSchema,
     type: v.literal('tick'),
@@ -190,6 +204,17 @@ export const runtimeMessageSchema = v.variant('type', [
     blockedBy: textSchema
   }),
   v.strictObject({channel: channelSchema, type: v.literal('run-finished'), runId: runIdSchema}),
+  /**
+   * The previews of a finished cell's exported signals whose values changed since, as after a pick or
+   * a control's move, gathered into one message every `EXPORT_PREVIEW_MS`. Each entry replaces the one
+   * of its name.
+   */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('exports-changed'),
+    name: textSchema,
+    exports: exportsSchema
+  }),
   v.strictObject({
     channel: channelSchema,
     type: v.literal('control-changed'),
@@ -267,6 +292,8 @@ export const displayFailedMessageSchema = v.strictObject({
  */
 
 export type RunCell = v.InferOutput<typeof runCellSchema>;
+
+export type PythonCell = v.InferOutput<typeof pythonCellSchema>;
 
 export type HostMessage = v.InferOutput<typeof hostMessageSchema>;
 

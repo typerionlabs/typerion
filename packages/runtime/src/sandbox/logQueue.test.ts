@@ -45,6 +45,18 @@ describe('createLogQueue', () => {
     expect(posted).toHaveLength(2);
   });
 
+  test('counts the entries a Worker left out with the batch it sends', () => {
+    const {posted, queue, scheduled} = startQueue();
+
+    queue.omit('printer', 0);
+    expect(scheduled).toHaveLength(0);
+    queue.omit('printer', 7);
+    queue.add('printer', 'log', 'newest');
+    queue.flush();
+
+    expect(posted).toEqual([{name: 'printer', entries: [{level: 'log', text: 'newest'}], omitted: 7}]);
+  });
+
   test("sends one cell's batch when named, and leaves the others to gather", () => {
     const {posted, queue} = startQueue();
     queue.add('animated', 'log', 'frame');

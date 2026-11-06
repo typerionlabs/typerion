@@ -19,6 +19,7 @@ import {
   startRuntime
 } from '#/runtimeHost.fixture.ts';
 import {LOOP_STOPPED_MESSAGE} from '#/sandbox/loopCheck.ts';
+import {EXPORT_PREVIEW_MS} from '#/schemas/messages.ts';
 import type {FrameTheme} from '#/schemas/messages.ts';
 import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '#/theme.ts';
 
@@ -164,6 +165,23 @@ describe('createRuntimeHost', () => {
 
     const rerun = runtime.messages.slice(ranUpTo).flatMap(message => readCellResult(message) ?? []);
     expect(rerun).toEqual([finished('doubled', {doubled: '10'}), finished('quadrupled', {quadrupled: '20'})]);
+  });
+
+  test("an exported signal's preview follows its value after its cell ran, in one batch", async () => {
+    const runtime = startRuntime();
+    await runFixture(runtime, 'signal-previews');
+
+    await runtime.waitFor(message => message.type === 'exports-changed');
+    await new Promise(settled => setTimeout(settled, EXPORT_PREVIEW_MS * 3));
+
+    expect(runtime.messages.filter(message => message.type === 'exports-changed')).toEqual([
+      {
+        channel: expect.any(String),
+        type: 'exports-changed',
+        name: 'source',
+        exports: [{name: 'count', preview: 'signal 3'}]
+      }
+    ]);
   });
 
   test('an error stays in its cell and the cells that read it', async () => {

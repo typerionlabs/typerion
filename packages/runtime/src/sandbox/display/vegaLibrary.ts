@@ -5,7 +5,7 @@
  */
 
 import {loadPinnedScripts} from '#/sandbox/display/pinnedScripts.ts';
-import type {PinnedScript} from '#/sandbox/display/pinnedScripts.ts';
+import type {PinnedFile} from '#/sandbox/pinnedFiles.ts';
 import {CHART_LIBRARY_ORIGIN} from '#/sandboxConfig.ts';
 
 /*
@@ -52,7 +52,7 @@ type VegaGlobals = {
  * In the order they run, each after the ones it reads. Updating one means its new file's SHA-256, as
  * `openssl dgst -sha256 -binary <file> | base64` prints it.
  */
-const VEGA_SCRIPTS: readonly PinnedScript[] = [
+const VEGA_SCRIPTS: readonly PinnedFile[] = [
   {
     url: `${CHART_LIBRARY_ORIGIN}/npm/vega@6.4.0/build/vega.min.js`,
     sha256: 'j2o1h8+NT0LH4IEg4+sF0GfnRtVU450tz1KswL1boo8='

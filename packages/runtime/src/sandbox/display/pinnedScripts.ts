@@ -4,19 +4,8 @@
  */
 
 import {createLoadFailure} from '#/sandbox/display/loadFailure.ts';
-
-/*
- * Types.
- */
-
-/** A file at an exact version, with the SHA-256 its bytes must have, in base64. */
-export type PinnedScript = {readonly url: string; readonly sha256: string};
-
-/*
- * Constants.
- */
-
-const SHA_256 = 'SHA-256';
+import {fetchPinnedFile} from '#/sandbox/pinnedFiles.ts';
+import type {PinnedFile} from '#/sandbox/pinnedFiles.ts';
 
 /**
  * Fetches every file at once, checks each, then runs them in order as classic scripts, each from a blob
@@ -24,7 +13,7 @@ const SHA_256 = 'SHA-256';
  * @sideEffect Adds a script per file to the document, which defines the library's globals.
  * @throws A load failure when a file doesn't arrive or doesn't match its hash.
  */
-export async function loadPinnedScripts(scripts: readonly PinnedScript[]): Promise<void> {
+export async function loadPinnedScripts(scripts: readonly PinnedFile[]): Promise<void> {
   const checked = await Promise.all(scripts.map(fetchChecked));
   for (const bytes of checked) {
     await runScript(bytes);
@@ -35,26 +24,11 @@ export async function loadPinnedScripts(scripts: readonly PinnedScript[]): Promi
  * Helpers.
  */
 
-/** @throws A load failure when the bytes' SHA-256 isn't `sha256`, naming the file. */
-export async function checkScriptHash(bytes: ArrayBuffer, script: PinnedScript): Promise<void> {
-  const digest = new Uint8Array(await crypto.subtle.digest(SHA_256, bytes));
-  const actual = btoa(String.fromCodePoint(...digest));
-  if (actual !== script.sha256) {
-    throw createLoadFailure(`${script.url} isn't the file Typerion pinned: its SHA-256 is ${actual}.`);
-  }
-}
-
 /** @throws A load failure when the file doesn't arrive or doesn't match its hash. */
-async function fetchChecked(script: PinnedScript): Promise<ArrayBuffer> {
-  const response = await fetch(script.url).catch((error: unknown) => {
-    throw createLoadFailure(`${script.url} didn't load: ${String(error)}`);
+function fetchChecked(script: PinnedFile): Promise<ArrayBuffer> {
+  return fetchPinnedFile(script).catch((error: unknown) => {
+    throw createLoadFailure(error instanceof Error ? error.message : String(error));
   });
-  if (!response.ok) {
-    throw createLoadFailure(`${script.url} didn't load: the CDN answered ${response.status}.`);
-  }
-  const bytes = await response.arrayBuffer();
-  await checkScriptHash(bytes, script);
-  return bytes;
 }
 
 /**

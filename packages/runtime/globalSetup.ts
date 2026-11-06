@@ -192,9 +192,22 @@ async function buildFixture(tools: CompileTools, name: string): Promise<readonly
     throw new Error(`The fixture ${name} doesn't build: ${JSON.stringify(result.problems)}`);
   }
   const shellByCell = new Map(read.notebook.cells.map(cell => [cell.name, cell.shell]));
-  const cells = [...result.built.javascriptByCell].map(([cellName, javascript]): RunCell => {
-    const viewShell = shellByCell.get(cellName);
-    return viewShell === undefined ? {name: cellName, javascript} : {name: cellName, javascript, viewShell};
+  const builtByCell = new Map(
+    [...result.built.javascriptByCell].map(([cellName, javascript]): [string, RunCell] => {
+      const viewShell = shellByCell.get(cellName);
+      return [
+        cellName,
+        viewShell === undefined ? {name: cellName, javascript} : {name: cellName, javascript, viewShell}
+      ];
+    })
+  );
+  // In the notebook's order, as an editor sends a run, with each Python cell as its source.
+  const cells = read.notebook.cells.flatMap((cell): readonly RunCell[] => {
+    if (cell.language === 'py') {
+      return [{name: cell.name, language: 'python', source: cell.source}];
+    }
+    const built = builtByCell.get(cell.name);
+    return built === undefined ? [] : [built];
   });
   return [name, cells];
 }

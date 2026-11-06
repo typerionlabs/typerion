@@ -50,6 +50,8 @@ export default defineConfig({
       input: Object.fromEntries(SANDBOX_PAGES.map(page => [page, `${SANDBOX_ROOT}${page}.html`]))
     }
   },
+  // Workers build as modules, since they import modules of their own at run time, as Pyodide's.
+  worker: {format: 'es'},
   plugins: [copyChartFont(), copyClassicScripts()],
   // Bundled before the first test loads, since a dependency found mid-run reloads the page under it.
   optimizeDeps: {include: ['valibot', '@typerionlabs/format > es-module-lexer/js']},

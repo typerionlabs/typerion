@@ -13,6 +13,7 @@ import {
   computeBodyPreludeSource,
   computeCellModuleSource,
   computeModulePreludeSource,
+  computeSharedValuesModuleSource,
   planRerun,
   listCellImports,
   RUNTIME_BRIDGE_KEY
@@ -24,6 +25,14 @@ import {describeOversizedFigure} from '#/sandbox/figures.ts';
 import {formatError, formatLogArgument, formatPreview} from '#/sandbox/formatValue.ts';
 import {createLogQueue} from '#/sandbox/logQueue.ts';
 import {installLoopCheck} from '#/sandbox/loopCheck.ts';
+import {
+  computePythonModulePath,
+  describeOutOfMemory,
+  listPythonCellImports,
+  readPythonInput
+} from '#/sandbox/python/pythonCells.ts';
+import {createPythonLane} from '#/sandbox/python/pythonLane.ts';
+import type {PythonInput, PythonResult} from '#/sandbox/python/pythonLane.ts';
 import {
   beginTracking,
   checkIsSignal,
@@ -42,13 +51,21 @@ import type {ControlValue} from '#/schemas/controls.ts';
 import type {DisplayValue} from '#/schemas/displays.ts';
 import {
   hostMessageSchema,
+  EXPORT_PREVIEW_MS,
   LOG_LEVELS,
   MAX_ERROR_LENGTH,
   MAX_EXPORTS,
   RUNTIME_CHANNEL,
   runtimeMessageSchema
 } from '#/schemas/messages.ts';
-import type {FrameTheme, HostMessage, LogLevel, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
+import type {
+  FrameTheme,
+  HostMessage,
+  LogLevel,
+  PythonCell,
+  RunCell,
+  RuntimeMessage
+} from '#/schemas/messages.ts';
 import type {TableData} from '#/schemas/tables.ts';
 
 /*
@@ -56,6 +73,12 @@ import type {TableData} from '#/schemas/tables.ts';
  */
 
 type CellStep = RunCell & {readonly cellImports: readonly string[] | undefined};
+
+type TypeScriptStep = Exclude<CellStep, PythonCell>;
+
+type PythonStep = Extract<CellStep, PythonCell>;
+
+type CellLanguage = PythonInput['language'];
 
 type ViewMount =
   | {readonly kind: 'mounted'; readonly view: MountedView | undefined}
@@ -82,6 +105,8 @@ type CellRun = {
   readonly readDisplay: () => DisplayValue | undefined;
   readonly readTable: () => TableData | undefined;
   readonly watchControls: (onChange: (controlId: number, value: ControlValue) => void) => void;
+  /** The run's own effects and teardowns, which end as it does. */
+  readonly scope: {readonly effect: typeof effect; readonly addDisposer: (dispose: () => void) => void};
 };
 
 /*
@@ -110,7 +135,9 @@ const HOST_MESSAGE_HANDLERS: {
   'set-theme': message => setTheme(message.theme),
   'set-control': message => moveControl(message),
   'query-table': message => answerTableQuery(message),
-  'set-table-selection': message => tableSelections.set(message.cellName, message.rowIds, message.revision)
+  'set-table-selection': message => tableSelections.set(message.cellName, message.rowIds, message.revision),
+  // Only a Python cell can run past the loop check, so only Python's lane has a cell to stop.
+  'stop-cell': message => pythonLane.stop(message.cellName)
 };
 
 /*
@@ -135,6 +162,21 @@ const moduleUrlByCell = new Map<string, string>();
 const cellNameByModuleUrl = new Map<string, string>();
 
 const runByCell = new Map<string, CellRun>();
+
+/** Each cell's exports from its last finished run, which a Python cell that imports it reads. */
+const exportsByCell = new Map<
+  string,
+  {readonly language: CellLanguage; readonly values: Readonly<Record<string, unknown>>}
+>();
+
+/** The Python cells that finished in the Worker running now, whose objects only it holds. */
+const pythonCellsInWorker = new Set<string>();
+
+/** The cell that ended Python's Worker, which the reruns that follow leave for a run of its own. */
+const heldBack = new Set<string>();
+
+/** Runs Python cells. Its Worker, and Pyodide, start only when a Python cell first runs. */
+const pythonLane = createPythonLane({onLog: queuePrinted, onEnd: loseWorkerState});
 
 const outcomeByCell = new Map<string, StepOutcome>();
 
@@ -180,6 +222,7 @@ Object.defineProperty(globalThis, RUNTIME_BRIDGE_KEY, {
   value: {
     beginBody: (cellName: string) => readCellRun(cellName).beginBody(),
     readModule: (cellName: string, specifier: string) => readCellRun(cellName).readModule(specifier),
+    readSharedValues: (cellName: string) => exportsByCell.get(cellName)?.values,
     createConsole: createCellConsole
   }
 });
@@ -386,8 +429,8 @@ function queueWork(job: () => Promise<void>): void {
 
 /** @sideEffect Runs every cell, and posts their results and the run's end. */
 async function runNotebook(runId: number, cells: readonly RunCell[]): Promise<void> {
-  const steps = cells.map(cell => ({...cell, cellImports: listCellImports(cell.javascript)}));
-  const names = new Set(steps.map(step => step.name));
+  const names = new Set(cells.map(cell => cell.name));
+  const steps = cells.map(cell => computeStep(cell, names));
   for (const cellName of new Set([...runByCell.keys(), ...keptControlsByCell.keys()])) {
     if (!names.has(cellName)) {
       dropCell(cellName);
@@ -408,34 +451,58 @@ async function runNotebook(runId: number, cells: readonly RunCell[]): Promise<vo
 async function rerunInvalidated(): Promise<void> {
   const plan = planRerun(notebook.steps, new Map(invalidated), cellName => hiddenCells.has(cellName));
   invalidated.clear();
+  const toRun = new Set([...plan.toRun].filter(cellName => !heldBack.has(cellName)));
+  heldBack.clear();
   for (const cellName of plan.stale) {
     staleCells.add(cellName);
   }
-  for (const cellName of plan.toRun) {
+  for (const cellName of toRun) {
     staleCells.delete(cellName);
   }
   await runSteps(
     notebook.runId,
-    notebook.steps.filter(step => plan.toRun.has(step.name))
+    notebook.steps.filter(step => toRun.has(step.name))
   );
+}
+
+/**
+ * Each step starts once the steps it imports have ended, one at a time in each language, so a
+ * TypeScript cell never waits on a Python cell it doesn't read. TypeScript cells still run in order,
+ * since they share one realm.
+ * @sideEffect Runs the cells, and posts their results.
+ */
+async function runSteps(runId: number, steps: readonly CellStep[]): Promise<void> {
+  const endedByCell = new Map<string, Promise<void>>();
+  const laneTails = new Map<CellLanguage, Promise<void>>();
+  const ended = steps.map(step => {
+    const language = readLanguage(step);
+    const waits = (step.cellImports ?? []).flatMap(name => endedByCell.get(name) ?? []);
+    const stepEnded = Promise.all([laneTails.get(language), ...waits]).then(() => runStep(runId, step));
+    endedByCell.set(step.name, stepEnded);
+    laneTails.set(language, stepEnded);
+    return stepEnded;
+  });
+  await Promise.all(ended);
 }
 
 /**
  * A step whose import didn't finish is skipped and its last run stops, since it no longer follows its
  * inputs.
- * @sideEffect Runs the cells, and posts their results.
+ * @sideEffect Runs the cell, or skips it, and posts its result.
  */
-async function runSteps(runId: number, steps: readonly CellStep[]): Promise<void> {
-  for (const step of steps) {
-    const blockedBy = step.cellImports?.find(name => outcomeByCell.get(name) !== 'finished');
-    if (blockedBy === undefined) {
-      outcomeByCell.set(step.name, await runCell(runId, step));
-      continue;
-    }
-    dropCell(step.name);
-    outcomeByCell.set(step.name, 'skipped');
-    postToHost({type: 'cell-skipped', runId, name: step.name, blockedBy});
+async function runStep(runId: number, step: CellStep): Promise<void> {
+  const blockedBy = step.cellImports?.find(name => outcomeByCell.get(name) !== 'finished');
+  if (blockedBy === undefined) {
+    outcomeByCell.set(step.name, await runCell(runId, step));
+    return;
   }
+  dropCell(step.name);
+  outcomeByCell.set(step.name, 'skipped');
+  postToHost({type: 'cell-skipped', runId, name: step.name, blockedBy});
+}
+
+function readLanguage(step: CellStep): CellLanguage {
+  return 'language' in step ? step.language : 'typescript';
 }
 
 /**
@@ -447,6 +514,9 @@ async function runCell(runId: number, step: CellStep): Promise<StepOutcome> {
   const {name} = step;
   postToHost({type: 'cell-started', runId, name});
   stopCellRun(name);
+  if ('language' in step) {
+    return runPythonCell(runId, step);
+  }
   const startedAt = performance.now();
   const mount = await mountCellView(step);
   if (mount.kind === 'failed') {
@@ -463,13 +533,131 @@ async function runCell(runId: number, step: CellStep): Promise<StepOutcome> {
   return evaluateCell(runId, step, mount.view, startedAt);
 }
 
+/** A Python cell imports only cells of the run, so an import of any other fails in Python's own words. */
+function computeStep(cell: RunCell, names: ReadonlySet<string>): CellStep {
+  if ('language' in cell) {
+    return {...cell, cellImports: listPythonCellImports(cell.source).filter(name => names.has(name))};
+  }
+  return {...cell, cellImports: listCellImports(cell.javascript)};
+}
+
+/**
+ * A Python cell reads the cells it imports under its own tracker, so a signal it reads, such as a
+ * slider's, runs it again when it changes, as a TypeScript cell's top-level read does. Its shared
+ * values then become a module that other cells import like any other cell's.
+ * @sideEffect Runs the cell in Python, replaces its module, and posts its result.
+ */
+async function runPythonCell(runId: number, step: PythonStep): Promise<StepOutcome> {
+  const {name} = step;
+  const startedAt = performance.now();
+  const cellRun = createCellRun(name, undefined, change => invalidateCell(name, change));
+  runByCell.set(name, cellRun);
+  const result = await readInputsAndRun(step, cellRun);
+  const durationMs = performance.now() - startedAt;
+  try {
+    if (result.kind === 'failed') {
+      throw new Error(describeOutOfMemory(result.error));
+    }
+    const sharedNames = Object.keys(result.exports);
+    const exports = [
+      ...sharedNames.map(exportName => ({
+        name: exportName,
+        preview: describeExport(exportName, result.exports[exportName])
+      })),
+      ...Object.entries(result.code).map(([exportName, type]) => ({
+        name: exportName,
+        preview: `Python ${type}`
+      }))
+    ].slice(0, MAX_EXPORTS);
+    const finished = computeFinished({runId, name, exports, controls: []}, undefined);
+    checkIsReadable(finished);
+    replaceModuleUrl(name, createModuleUrl(computeSharedValuesModuleSource(name, sharedNames)));
+    exportsByCell.set(name, {language: 'python', values: result.exports});
+    pythonCellsInWorker.add(name);
+    postToHost({...finished, durationMs});
+    return 'finished';
+  } catch (error) {
+    cellRun.stopEffects();
+    removeModuleUrl(name);
+    postToHost({type: 'cell-failed', runId, name, durationMs, error: describePythonError(error)});
+    return 'failed';
+  }
+}
+
+/**
+ * The cell's inputs are read before Python runs, as its body, so a signal one throws from fails the
+ * cell rather than the run.
+ * @sideEffect Tracks the cell's reads, and runs it in Python.
+ */
+async function readInputsAndRun(step: PythonStep, cellRun: CellRun): Promise<PythonResult> {
+  cellRun.beginBody();
+  try {
+    const inputs = Object.fromEntries(
+      (step.cellImports ?? []).flatMap(cellName => {
+        const exported = exportsByCell.get(cellName);
+        return exported === undefined
+          ? []
+          : [[computePythonModulePath(cellName), readPythonInput(exported.values, exported.language)]];
+      })
+    );
+    cellRun.endBody();
+    return await pythonLane.run({
+      cellName: step.name,
+      modulePath: computePythonModulePath(step.name),
+      source: step.source,
+      inputs,
+      livePaths: [...pythonCellsInWorker].map(computePythonModulePath)
+    });
+  } catch (error) {
+    cellRun.endBody();
+    return {kind: 'failed', error: describeError(error)};
+  }
+}
+
+/** @sideEffect Queues a Python cell's printing as its log, as a TypeScript cell's `console` is. */
+function queuePrinted(
+  cellName: string,
+  entries: readonly {readonly level: LogLevel; readonly text: string}[],
+  omitted: number
+): void {
+  logQueue.omit(cellName, omitted);
+  for (const {level, text} of entries) {
+    if (logQueue.add(cellName, level, text)) {
+      NATIVE_CONSOLE[level](`[cell:${cellName}]`, text);
+    }
+  }
+}
+
+/**
+ * Every Python cell that finished in the Worker lost its objects with it, so each counts as not
+ * finished, and runs again in order with the cells that read it. The cell that ended the Worker isn't
+ * among them, so a cell that ends Python each time it runs doesn't run forever.
+ * @sideEffect Writes `outcomeByCell` and `heldBack`, and queues the reruns.
+ */
+function loseWorkerState(endedBy: string | undefined): void {
+  const lost = [...pythonCellsInWorker];
+  pythonCellsInWorker.clear();
+  if (endedBy !== undefined) {
+    heldBack.add(endedBy);
+  }
+  for (const cellName of lost) {
+    outcomeByCell.delete(cellName);
+    queueRerun(cellName, 'change');
+  }
+}
+
+/** A Python error is already the cell's own words, with only its own lines, so it's sent as it is. */
+function describePythonError(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR_LENGTH);
+}
+
 /**
  * A run that fails keeps its tracker, so a change to what it read runs it again.
  * @sideEffect Evaluates the cell, replaces its module, and posts its result.
  */
 async function evaluateCell(
   runId: number,
-  step: CellStep,
+  step: TypeScriptStep,
   view: MountedView | undefined,
   startedAt: number
 ): Promise<StepOutcome> {
@@ -501,10 +689,12 @@ async function evaluateCell(
     const result = computeFinished({runId, name, exports, controls}, cellRun.readDisplay());
     checkIsReadable(result);
     replaceModuleUrl(name, moduleUrl);
+    exportsByCell.set(name, {language: 'typescript', values: namespace});
     postToHost({...result, durationMs: performance.now() - startedAt});
     cellRun.watchControls((controlId, value) =>
       postToHost({type: 'control-changed', name, controlId, value})
     );
+    watchSignalExports(name, cellRun, exports, namespace);
     return 'finished';
   } catch (error) {
     cellRun.endBody();
@@ -521,6 +711,53 @@ async function evaluateCell(
     for (const preludeUrl of [bodyPreludeUrl, ...preludeUrlByModule.values()]) {
       URL.revokeObjectURL(preludeUrl);
     }
+  }
+}
+
+/**
+ * Follows the signals a cell exports, so each preview reads its value as it is now rather than as the
+ * cell ran, gathering the changes into one message every `EXPORT_PREVIEW_MS`.
+ * @sideEffect Watches the signals until the cell's run ends, and posts their changes to the host.
+ */
+function watchSignalExports(
+  cellName: string,
+  cellRun: CellRun,
+  shown: readonly {readonly name: string; readonly preview: string}[],
+  namespace: Readonly<Record<string, unknown>>
+): void {
+  const changed = new Map<string, string>();
+  const timer: {id: ReturnType<typeof setTimeout> | undefined} = {id: undefined};
+  const send = (): void => {
+    timer.id = undefined;
+    const exports = [...changed].map(([exportName, preview]) => ({name: exportName, preview}));
+    changed.clear();
+    postToHost({type: 'exports-changed', name: cellName, exports});
+  };
+  cellRun.scope.addDisposer(() => clearTimeout(timer.id));
+  for (const {name: exportName, preview} of shown) {
+    const value = namespace[exportName];
+    if (!checkIsSignal(value)) {
+      continue;
+    }
+    const last = {preview};
+    cellRun.scope.effect(() => {
+      const next = describeSignalPreview(value);
+      if (next === last.preview) {
+        return;
+      }
+      last.preview = next;
+      changed.set(exportName, next);
+      timer.id ??= setTimeout(send, EXPORT_PREVIEW_MS);
+    });
+  }
+}
+
+/** A signal whose value throws as it's read, as a computed one may, says so rather than failing. */
+function describeSignalPreview(value: Signal<unknown>): string {
+  try {
+    return `signal ${formatPreview(value.get())}`;
+  } catch {
+    return 'signal';
   }
 }
 
@@ -575,7 +812,7 @@ async function importModuleSource(
 /**
  * @sideEffect Replaces the view frame's document, and writes `viewByCell`.
  */
-async function mountCellView(step: CellStep): Promise<ViewMount> {
+async function mountCellView(step: TypeScriptStep): Promise<ViewMount> {
   if (step.viewShell === undefined) {
     viewByCell.delete(step.name);
     return {kind: 'mounted', view: undefined};
@@ -674,7 +911,8 @@ function createCellRun(
     readDisplay: face.read,
     // A run that's over shows no table, so a query while the cell runs again waits for the new one's.
     readTable: () => (state.isDisposed ? undefined : face.readTable()),
-    watchControls: onChange => controls.watch(runEffect, onChange)
+    watchControls: onChange => controls.watch(runEffect, onChange),
+    scope: {effect: runEffect, addDisposer}
   };
 }
 
@@ -792,10 +1030,12 @@ function replaceModuleUrl(cellName: string, moduleUrl: string): void {
   moduleUrlByCell.set(cellName, moduleUrl);
 }
 
-/** @sideEffect Deletes the cell's module URL and revokes its blob. */
+/** @sideEffect Deletes the cell's module URL and exports, and revokes its blob. */
 function removeModuleUrl(cellName: string): void {
   const moduleUrl = moduleUrlByCell.get(cellName);
   moduleUrlByCell.delete(cellName);
+  exportsByCell.delete(cellName);
+  pythonCellsInWorker.delete(cellName);
   if (moduleUrl !== undefined) {
     revokeModuleUrl(moduleUrl);
   }

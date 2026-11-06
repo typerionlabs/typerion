@@ -96,6 +96,20 @@ export function computeCellModuleSource(parts: {
   return `${rewritten}\nimport ${bindings}${JSON.stringify(bodyPreludeUrl)};\n//# sourceURL=${CELL_PREFIX}${cellName}`;
 }
 
+/**
+ * The module other cells import a cell of another language as: its shared values, each exported by
+ * name. Each name goes in as a string, so no name can be read as code, and the module's own locals
+ * start with `$`, which no shared name can.
+ */
+export function computeSharedValuesModuleSource(cellName: string, names: readonly string[]): string {
+  const read = `${BRIDGE}.readSharedValues(${JSON.stringify(cellName)})`;
+  const exports = names.map((name, index) => {
+    const quoted = JSON.stringify(name);
+    return `const $${index} = $shared[${quoted}];\nexport {$${index} as ${quoted}};`;
+  });
+  return [`const $shared = ${read};`, ...exports, `//# sourceURL=${CELL_PREFIX}${cellName}`].join('\n');
+}
+
 export function listCellImports(javascript: string): readonly string[] | undefined {
   const imports = listTypeScriptImports(javascript);
   if (imports === undefined) {

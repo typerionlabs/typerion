@@ -1,0 +1,265 @@
+import {afterEach, describe, expect, test} from 'vite-plus/test';
+
+import {
+  disposers,
+  readCellResult,
+  readExport,
+  readFixture,
+  runAndWait,
+  runFixture,
+  startRuntime
+} from '#/runtimeHost.fixture.ts';
+import type {CellResult} from '#/runtimeHost.fixture.ts';
+import type {RuntimeMessage} from '#/schemas/messages.ts';
+
+/*
+ * Constants.
+ */
+
+/** Long enough for a fresh frame to download Pyodide from its CDN and start it. */
+const PYODIDE_TEST_TIMEOUT_MS = 90_000;
+
+/*
+ * Tests.
+ */
+
+afterEach(() => {
+  for (const dispose of disposers.splice(0)) {
+    dispose();
+  }
+});
+
+// Each test downloads Pyodide from jsDelivr, so these need the network.
+describe('Python cells, with Pyodide live from its CDN', () => {
+  test(
+    'read a TypeScript signal, share their own names, and run again with the cells below when it changes',
+    async () => {
+      const runtime = startRuntime();
+      const results = await runFixture(runtime, 'python');
+
+      expect(results.map(result => [result.name, result.type])).toEqual([
+        ['source', 'cell-finished'],
+        ['scaled-up', 'cell-finished'],
+        ['reader', 'cell-finished'],
+        ['bump', 'cell-finished']
+      ]);
+      const [, scaledUp, reader] = results;
+      expect(readExports(scaledUp)).toEqual([
+        ['doubled', '4'],
+        ['label', '"4 m"'],
+        ['missing', 'true']
+      ]);
+      expect(readExport(reader, 'reader', 'message')).toBe('"4 m from 4"');
+      const rerun = await runtime.waitFor(
+        message => readExport(message, 'reader', 'message') === '"10 m from 10"'
+      );
+      expect(rerun.type).toBe('cell-finished');
+      expect(
+        runtime.messages.flatMap(message => (message.type === 'cell-log' ? message.entries : []))
+      ).toEqual([
+        {level: 'log', text: 'scaled 4'},
+        {level: 'log', text: 'scaled 10'}
+      ]);
+
+      await runAndWait(
+        runtime,
+        readFixture('python').filter(cell => cell.name === 'scaled-up')
+      );
+      const dropped = runtime.messages.findLast(message => readCellResult(message)?.name === 'scaled-up');
+      expect(readError(dropped === undefined ? undefined : readCellResult(dropped))).toBe(
+        [
+          'Traceback (most recent call last):',
+          '  File "cell:scaled-up", line 1, in <module>',
+          '    from cell.source import count, unit, tags',
+          "ModuleNotFoundError: No module named 'cell.source'"
+        ].join('\n')
+      );
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    "fail with their own lines alone, and say why a name they import isn't there",
+    async () => {
+      const results = await runFixture(startRuntime(), 'python-errors');
+      const byName = new Map(results.map(result => [result.name, result]));
+
+      expect(readError(byName.get('boom'))).toBe(
+        [
+          'Traceback (most recent call last):',
+          '  File "cell:boom", line 6, in <module>',
+          '    result = divide(0)',
+          '  File "cell:boom", line 4, in divide',
+          '    return value / by',
+          '           ~~~~~~^~~~',
+          'ZeroDivisionError: division by zero'
+        ].join('\n')
+      );
+      expect(readError(byName.get('uses-helper'))).toBe(
+        [
+          'Traceback (most recent call last):',
+          '  File "cell:uses-helper", line 3, in <module>',
+          '    result = divide(1, 0)',
+          '  File "cell:helpers", line 2, in divide',
+          '    return top / bottom',
+          '           ~~~~^~~~~~~~',
+          'ZeroDivisionError: division by zero'
+        ].join('\n')
+      );
+      expect(readError(byName.get('all-string'))).toBe(
+        "__all__ must be a list of names, such as ['total'], and it is 'a'."
+      );
+      expect(byName.get('reads-boom')).toMatchObject({type: 'cell-skipped', blockedBy: 'boom'});
+      expect(readError(byName.get('wants-function'))).toContain(
+        "cell.source's describe is a function, which only TypeScript cells can import."
+      );
+      expect(readError(byName.get('wants-unshared'))).toContain(
+        'cell.source shares value. Export a name from that cell to share it.'
+      );
+      expect(readError(byName.get('lists-missing'))).toBe(
+        "__all__ lists nowhere, which this cell doesn't define."
+      );
+      expect(readError(byName.get('typo'))).toMatch(
+        /^File "cell:typo", line 1\n[^]*\nSyntaxError: '\(' was never closed$/
+      );
+      expect(readExport(byName.get('still-runs') ?? results[0], 'still-runs', 'message')).toBe(
+        '"still runs"'
+      );
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'hold up only the cells that read them, and say what to do when Python runs out of memory',
+    async () => {
+      const results = await runFixture(startRuntime(), 'python-lanes');
+      const order = results.map(result => result.name);
+      const byName = new Map(results.map(result => [result.name, result]));
+
+      expect(order.indexOf('fast')).toBeLessThan(order.indexOf('slow'));
+      expect(order.indexOf('slow')).toBeLessThan(order.indexOf('after-slow'));
+      expect(readExports(byName.get('after-slow'))).toEqual([['isAfter', 'true']]);
+      expect(readError(byName.get('greedy'))).toMatch(
+        /^Python ran out of memory: a browser gives it 4 GB at most\. Work on less data at once\.\n\nTraceback[^]*\nMemoryError$/
+      );
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'keep what values mean across languages, and keep Python code in Python',
+    async () => {
+      const results = await runFixture(startRuntime(), 'python-values');
+      const byName = new Map(results.map(result => [result.name, result]));
+
+      expect(readExports(byName.get('seen'))).toEqual([
+        [
+          'kinds',
+          '["datetime", "2026-11-06T12:00:00+00:00", "int", true, "bytes", [1, 2, 255], true, true, true, true, true, true]'
+        ],
+        ['day', '2026-11-06T00:00:00.000Z'],
+        ['bigger', '18446744073709551617n'],
+        ['unknown', 'null'],
+        ['point', '[1.5, "x"]'],
+        ['aware', '2026-11-06T12:00:00.000Z'],
+        ['not_a_time', '[null]'],
+        ['lows', '[NaN, -Infinity]'],
+        ['ring', 'Python list'],
+        ['triple', 'Python function']
+      ]);
+      expect(readExports(byName.get('uses-code'))).toEqual([['tripled', '9']]);
+      expect(readExports(byName.get('back'))).toEqual([
+        ['biggerText', '"18446744073709551617"'],
+        ['dayText', '"2026-11-06T00:00:00.000Z"'],
+        ['isNull', 'true'],
+        ['pointText', '"[1.5,\\"x\\"]"']
+      ]);
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'stop when asked, after which Python starts afresh and the cells it lost run again',
+    async () => {
+      const runtime = startRuntime();
+      const runId = runtime.host.run(readFixture('python-stop'));
+      await runtime.waitFor(message => message.type === 'cell-started' && message.name === 'spin');
+      runtime.host.stopCell('spin');
+
+      const spin = await runtime.waitFor(message => readCellResult(message)?.name === 'spin');
+      const reader = await runtime.waitFor(message => readExport(message, 'reader', 'shown') === '21');
+
+      expect(readError(readCellResult(spin))).toBe(
+        'This cell was stopped before it finished. Python starts afresh for the next run.'
+      );
+      expect(reader.type).toBe('cell-finished');
+      expect(readNames(runtime.messages, 'before')).toEqual(['cell-finished', 'cell-finished']);
+      expect(readNames(runtime.messages, 'spin')).toEqual(['cell-failed']);
+      expect(
+        runtime.messages.some(message => message.type === 'run-finished' && message.runId === runId)
+      ).toBe(true);
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    "fail alone when Pyodide can't go on, after which Python starts afresh",
+    async () => {
+      const runtime = startRuntime();
+      runtime.host.run(readFixture('python-fatal'));
+
+      const after = await runtime.waitFor(message => readExport(message, 'after', 'after') === '2');
+
+      expect(after.type).toBe('cell-finished');
+      const crash = runtime.messages.find(message => readCellResult(message)?.name === 'crash');
+      expect(readError(crash === undefined ? undefined : readCellResult(crash))).toMatch(
+        /^Python stopped after an error it can't recover from: /
+      );
+      expect(readNames(runtime.messages, 'crash')).toEqual(['cell-failed']);
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    "send a line a background task prints to its own cell's log",
+    async () => {
+      const runtime = startRuntime();
+      await runFixture(runtime, 'python-printing');
+      await runtime.waitFor(message => message.type === 'cell-log' && message.name === 'background');
+
+      const logged = runtime.messages.flatMap(message =>
+        message.type === 'cell-log' ? message.entries.map(entry => [message.name, entry.text]) : []
+      );
+      expect(logged).toEqual([
+        ['background', 'from background'],
+        ['next', 'from next']
+      ]);
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+});
+
+/*
+ * Helpers.
+ */
+
+function readExports(result: CellResult | undefined): readonly (readonly [string, string])[] {
+  if (result?.type !== 'cell-finished') {
+    throw new Error(`The cell didn't finish: ${JSON.stringify(result)}`);
+  }
+  return result.exports.map(entry => [entry.name, entry.preview]);
+}
+
+function readNames(messages: readonly RuntimeMessage[], cellName: string): readonly string[] {
+  return messages.flatMap(message => {
+    const result = readCellResult(message);
+    return result?.name === cellName ? [result.type] : [];
+  });
+}
+
+function readError(result: CellResult | undefined): string {
+  if (result?.type !== 'cell-failed') {
+    throw new Error(`The cell didn't fail: ${JSON.stringify(result)}`);
+  }
+  return result.error;
+}

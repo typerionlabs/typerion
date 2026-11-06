@@ -1,0 +1,318 @@
+"""Runs Python cells in Pyodide.
+
+Each cell runs in a namespace of its own. Other cells import it as `cell.<name>`, a module holding only
+the names its `__all__` lists, so a cell shares nothing it did not list. A traceback keeps only cells'
+own lines, so an error reads as the notebook's, never Pyodide's.
+"""
+
+import contextvars
+import datetime
+import io
+import sys
+import traceback
+import types
+
+from pyodide.code import eval_code_async
+from pyodide.ffi import JsProxy, jsnull, to_js
+
+import js
+
+_CELL_PACKAGE = 'cell'
+
+_CELL_FILE_PREFIX = 'cell:'
+
+_SHARE_HINTS = {
+    'python': "Add a name to that cell's __all__ to share it.",
+    'typescript': 'Export a name from that cell to share it.',
+}
+
+# The most of a bad `__all__` an error repeats.
+_MAX_SHOWN = 200
+
+# The cell whose code is running, which every task it starts inherits, so its printing stays its own.
+_running_cell = contextvars.ContextVar('typerion_running_cell', default=None)
+
+# Each Python cell's shared objects from its last run that finished, so a Python cell that imports
+# another gets the objects themselves, a function or a frame as it is, rather than their JavaScript copy.
+_cell_objects = {}
+
+# What each imported cell shares, by module: its language, and the names it left behind since they have
+# no Python form, such as a TypeScript function. An import of a name that isn't there says why.
+_imported = {}
+
+# Hears each line a cell prints, with the cell and how loud the line is. The Worker sets it.
+_printer = [lambda cell, level, text: None]
+
+
+class _CellError(Exception):
+    """A problem with the cell as a whole, which reads best as one sentence with no traceback."""
+
+
+class _HoldsItself(Exception):
+    """A value that holds itself, which no other language's value model can."""
+
+
+class _CellStream(io.TextIOBase):
+    # Each line goes to the log of the cell whose code wrote it, even from a task it left running, so a
+    # line never lands in another cell's log. A line written outside any cell is dropped.
+    encoding = 'utf-8'
+
+    def __init__(self, level):
+        super().__init__()
+        self._level = level
+        self._partial = {}
+
+    def writable(self):
+        return True
+
+    def write(self, text):
+        cell = _running_cell.get()
+        if cell is None:
+            return len(text)
+        *lines, rest = (self._partial.pop(cell, '') + text).split('\n')
+        if rest:
+            self._partial[cell] = rest
+        for line in lines:
+            _printer[0](cell, self._level, line)
+        return len(text)
+
+    def flush(self):
+        cell = _running_cell.get()
+        rest = self._partial.pop(cell, '') if cell is not None else ''
+        if rest:
+            _printer[0](cell, self._level, rest)
+
+
+sys.stdout = _CellStream('log')
+sys.stderr = _CellStream('error')
+
+
+def set_printer(printer):
+    """Send every line a cell prints to `printer(cell, level, text)`."""
+    _printer[0] = printer
+
+
+async def run_cell(cell_name, module_path, source, inputs, live_paths):
+    """Run one cell, given each cell it imports by the module Python imports it as.
+
+    `live_paths` are the modules of the Python cells whose last run finished, whose objects are kept.
+    Returns the cell's shared values in their JavaScript form and the names that stay Python code, or
+    its error.
+    """
+    for path in [path for path in _cell_objects if path not in live_paths]:
+        del _cell_objects[path]
+    _cell_objects.pop(module_path, None)
+    token = _running_cell.set(cell_name)
+    try:
+        _share_all(inputs)
+        namespace = {'__name__': module_path}
+        await eval_code_async(source, globals=namespace, filename=_CELL_FILE_PREFIX + cell_name, return_mode='none')
+        return _shared_of(namespace, module_path)
+    except _CellError as error:
+        return {'error': str(error)}
+    except BaseException as error:
+        return {'error': _format(error)}
+    finally:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        _running_cell.reset(token)
+
+
+def _share_all(inputs):
+    # Only the cells this run gives are importable, so a cell dropped since an earlier run is gone.
+    for path in [path for path in sys.modules if path == _CELL_PACKAGE or path.startswith(_CELL_PACKAGE + '.')]:
+        del sys.modules[path]
+    _imported.clear()
+    _package(_CELL_PACKAGE)
+    for path, shared in inputs.items():
+        _share(path, shared)
+
+
+def _share(path, shared):
+    # A Python cell's own objects, or another language's values in their Python form.
+    language = shared['language']
+    values = _cell_objects.get(path) if language == 'python' else _from_js(shared['values'], {})
+    if values is None:
+        raise _CellError(path + ' ran in a Python that has since stopped, so it runs again before this cell.')
+    module = types.ModuleType(path)
+    module.__dict__.update(values)
+    module.__all__ = list(values)
+    sys.modules[path] = module
+    _imported[path] = {'language': language, 'left_behind': dict(shared['leftBehind'])}
+    parent, _, name = path.rpartition('.')
+    setattr(_package(parent), name, module)
+
+
+def _package(path):
+    if path in sys.modules:
+        return sys.modules[path]
+    package = types.ModuleType(path)
+    package.__path__ = []
+    sys.modules[path] = package
+    parent, _, name = path.rpartition('.')
+    if parent:
+        setattr(_package(parent), name, package)
+    return package
+
+
+def _shared_of(namespace, module_path):
+    names = namespace.get('__all__', [])
+    if not isinstance(names, (list, tuple)) or not all(isinstance(name, str) and name.isidentifier() for name in names):
+        shown = repr(names)[:_MAX_SHOWN]
+        raise _CellError("__all__ must be a list of names, such as ['total'], and it is " + shown + '.')
+    missing = [name for name in names if name not in namespace]
+    if missing:
+        raise _CellError('__all__ lists ' + ', '.join(missing) + ", which this cell doesn't define.")
+    shared = {name: namespace[name] for name in names}
+    exports = {}
+    code = {}
+    for name, value in shared.items():
+        plain = _plain_or_none(value)
+        if plain is not None and _has_js_form(plain[0]):
+            exports[name] = plain[0]
+        else:
+            code[name] = type(value).__name__
+    _cell_objects[module_path] = shared
+    return {'exports': exports, 'code': code}
+
+
+def _plain_or_none(value):
+    # A value that holds itself stays in Python, as code does, since only Python can hold it.
+    try:
+        return (_for_js(_plain(value), set()),)
+    except _HoldsItself:
+        return None
+
+
+def _from_js(value, made):
+    # A value as the value model gives it to Python: null as None, a Date as a datetime in UTC, a big
+    # integer as an int, and binary as bytes. Pyodide leaves those as JavaScript objects. `made` holds
+    # each container already made, so one that holds itself does so in Python too.
+    if value is None or value is jsnull:
+        return None
+    if type(value).__name__ == 'JsBigInt':
+        return int(value)
+    if isinstance(value, memoryview) and value.format == 'B':
+        return bytes(value)
+    constructor = getattr(getattr(value, 'constructor', None), 'name', None) if isinstance(value, JsProxy) else None
+    if constructor == 'Date':
+        return _python_moment(value.getTime())
+    if constructor == 'Uint8Array':
+        return bytes(value.to_py())
+    if isinstance(value, (dict, list)) and id(value) in made:
+        return made[id(value)]
+    if isinstance(value, dict):
+        result = made[id(value)] = {}
+        result.update((key, _from_js(item, made)) for key, item in value.items())
+        return result
+    if isinstance(value, list):
+        result = made[id(value)] = []
+        result.extend(_from_js(item, made) for item in value)
+        return result
+    if isinstance(value, set):
+        return {_from_js(item, made) for item in value}
+    return value
+
+
+def _python_moment(milliseconds):
+    # An invalid Date, or one past the years Python holds, has no datetime, so it crosses as None.
+    try:
+        return datetime.datetime.fromtimestamp(milliseconds / 1000, tz=datetime.timezone.utc)
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def _plain(value):
+    # A data frame crosses as its rows, each a dict of its columns, and an array as a list.
+    if hasattr(value, 'to_dicts'):
+        return value.to_dicts()
+    if hasattr(value, 'to_dict') and hasattr(value, 'columns'):
+        return value.to_dict(orient='records')
+    if hasattr(value, 'to_list'):
+        return value.to_list()
+    if hasattr(value, 'dtype') and hasattr(value, 'tolist'):
+        return value.tolist()
+    return value
+
+
+def _for_js(value, holding):
+    # A value as the value model gives it to JavaScript. Pyodide turns None into undefined, which a
+    # type that says null doesn't hold, so None is null. A datetime is a Date, a naive one read as UTC,
+    # and a date is its midnight in UTC. `holding` is the containers being read, to find one that
+    # holds itself.
+    if value is None:
+        return jsnull
+    if isinstance(value, datetime.datetime):
+        return _js_date(value)
+    if isinstance(value, datetime.date):
+        return _js_date(datetime.datetime(value.year, value.month, value.day, tzinfo=datetime.timezone.utc))
+    if not isinstance(value, (dict, list, tuple)):
+        return value
+    if id(value) in holding:
+        raise _HoldsItself()
+    holding.add(id(value))
+    try:
+        if isinstance(value, dict):
+            return {key: _for_js(item, holding) for key, item in value.items()}
+        return [_for_js(item, holding) for item in value]
+    finally:
+        holding.discard(id(value))
+
+
+def _js_date(moment):
+    # A moment with no timestamp, as pandas' NaT, has no Date, so it crosses as null.
+    try:
+        aware = moment if moment.tzinfo is not None else moment.replace(tzinfo=datetime.timezone.utc)
+        return js.Date.new(aware.timestamp() * 1000)
+    except (ValueError, OverflowError, OSError):
+        return jsnull
+
+
+def _has_js_form(value):
+    # Code, such as a function, a class or an open file, has none, so only Python cells receive it.
+    try:
+        to_js(value, create_pyproxies=False, dict_converter=js.Object.fromEntries)
+    except Exception:
+        return False
+    return True
+
+
+def _format(error):
+    _explain(error)
+    # A StopIteration out of a cell's code reaches the coroutine the cell runs in, which raises it
+    # again as a RuntimeError of its own, so the cell's own error is the one shown.
+    if isinstance(error, RuntimeError) and isinstance(error.__cause__, StopIteration):
+        error = error.__cause__
+    report = traceback.TracebackException.from_exception(error)
+    _keep_cell_frames(report, set())
+    return ''.join(report.format()).strip()
+
+
+def _explain(error):
+    # A name another cell didn't share, or shared with no Python form, gets a note on how to read it.
+    if not isinstance(error, ImportError) or error.name is None:
+        return
+    name = error.name
+    imported = _imported.get(name)
+    module = sys.modules.get(name)
+    if imported is None or module is None:
+        return
+    asked = getattr(error, 'name_from', None)
+    kind = imported['left_behind'].get(asked)
+    if kind is not None:
+        error.add_note(name + "'s " + asked + ' is ' + kind + ', which only TypeScript cells can import.')
+        return
+    shared = ', '.join(getattr(module, '__all__', [])) or 'nothing'
+    error.add_note(name + ' shares ' + shared + '. ' + _SHARE_HINTS[imported['language']])
+
+
+def _keep_cell_frames(report, seen):
+    # Each error in the chain keeps only cells' lines, whichever cell they're in.
+    if report is None or id(report) in seen:
+        return
+    seen.add(id(report))
+    report.stack = traceback.StackSummary.from_list(
+        [frame for frame in report.stack if frame.filename.startswith(_CELL_FILE_PREFIX)]
+    )
+    _keep_cell_frames(report.__cause__, seen)
+    _keep_cell_frames(report.__context__, seen)
