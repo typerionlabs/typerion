@@ -222,7 +222,10 @@ function readNativeListeners(eventTarget: EventTarget): NativeListeners {
   };
 }
 
-/** Calls a listener as the browser would, as a function on the current target or an object's `handleEvent`. */
+/**
+ * Calls a listener as the browser would, as a function on the current target or an object's
+ * `handleEvent`.
+ */
 function callListener(listener: EventListenerOrEventListenerObject, event: Event): void {
   if (typeof listener === 'function') {
     listener.call(event.currentTarget, event);

@@ -21,9 +21,9 @@ const DROP_TARGET = '[data-drop-target] &';
  */
 
 /**
- * A file field, as wide as its container: a dashed zone to drop a file on while empty, and a plain box once it holds one.
- * A file dragged over it tints it in the accent. A touch screen has nothing to drop, so the empty zone
- * there is its button alone, centered under the types it takes.
+ * A file field, as wide as its container: a dashed zone to drop a file on while empty, and a plain box
+ * once it holds one. A file dragged over it tints it in the accent. A touch screen has nothing to drop,
+ * so the empty zone there is its button alone, centered under the types it takes.
  */
 export const fileFieldRecipe = defineSlotRecipe({
   className: 'file-field',

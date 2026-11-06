@@ -32,7 +32,9 @@ type Story = StoryObj<typeof meta>;
 /** The notebooks drawer on a phone, from the start edge, opened by a press. */
 export const Drawer: Story = {play: context => clickFirst(context, 'button')};
 
-/** A side panel on a window too narrow to keep a column beside it, from the end edge, named by its heading. */
+/**
+ * A side panel on a window too narrow to keep a column beside it, from the end edge, named by its heading.
+ */
 export const Panel: Story = {
   render: () => <PanelDemo />,
   play: context => clickFirst(context, 'button')
