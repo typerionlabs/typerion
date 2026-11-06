@@ -63,3 +63,35 @@ export const newTabGlyph: Glyph = (
     />
   </>
 );
+
+/** Nucleo Sharp's `pen`. */
+export const editGlyph: Glyph = (
+  <path
+    d="M7.99998 21L21.5 7.49999L16.5 2.50005L2.99998 16L2.99999 21L7.99998 21Z"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeMiterlimit="10"
+    strokeLinecap="square"
+    fill="none"
+  />
+);
+
+/** Nucleo Sharp's `eye`. */
+export const previewGlyph: Glyph = (
+  <>
+    <path
+      d="M12 4.5C17.3012 4.5 20.8946 8.3658 22.5 10.5466V13.4534C20.8946 15.6342 17.3012 19.5 12 19.5C6.69879 19.5 3.10536 15.6342 1.5 13.4534V10.5466C3.10536 8.3658 6.69879 4.5 12 4.5Z"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeMiterlimit="10"
+      strokeLinecap="square"
+      fill="none"
+    />
+    <path
+      d="M15.5 12C15.5 13.933 13.933 15.5 12 15.5C10.067 15.5 8.5 13.933 8.5 12C8.5 10.067 10.067 8.5 12 8.5C13.933 8.5 15.5 10.067 15.5 12Z"
+      stroke="currentColor"
+      strokeWidth="2"
+      fill="none"
+    />
+  </>
+);

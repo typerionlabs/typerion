@@ -1,0 +1,139 @@
+import {isValidElement, useEffect, useId, useRef, useState} from 'react';
+import type {ReactNode} from 'react';
+import {ButtonContext, TooltipTrigger} from 'react-aria-components';
+
+import {Button} from '#/Button.tsx';
+import {TOOLTIP_DELAY_MS, useTooltipPopup} from '#/tooltipLoad.ts';
+import {tooltip} from '#styled-system/recipes/index.js';
+
+/*
+ * Types.
+ */
+
+export type ToggletipProps = {
+  /** A few sentences on the control, read as its description too. */
+  tip: string;
+  /** A `Button` with no description of its own, which the tip describes. */
+  children: ReactNode;
+};
+
+type Opener = 'hover' | 'press';
+
+/*
+ * Components.
+ */
+
+/** A tooltip a finger can open too, such as the reason a control can't act. */
+export function Toggletip({tip, children}: ToggletipProps) {
+  assertDescribable(children);
+  const {Popup, startLoad} = useTooltipPopup();
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  const tipId = useId();
+  const [opener, setOpener] = useState<Opener | undefined>(undefined);
+  const isPressOpened = opener === 'press';
+
+  useEffect(() => {
+    if (!isPressOpened) {
+      return undefined;
+    }
+    return dismissOnOutsidePointer(
+      () => anchorRef.current,
+      () => setOpener(undefined)
+    );
+  }, [isPressOpened]);
+
+  // Wired on the capture phase because the control's own press handling stops the click.
+  const toggle = () => {
+    startLoad();
+    setOpener(isPressOpened ? undefined : 'press');
+  };
+  return (
+    <span
+      ref={anchorRef}
+      className={tooltip().anchor}
+      onPointerEnter={startLoad}
+      onFocus={startLoad}
+      onClickCapture={toggle}
+    >
+      {/* Described by the hidden copy rather than the shown tip, so a reader hears it before it opens. */}
+      <ButtonContext value={{'aria-describedby': tipId}}>
+        <TooltipTrigger
+          delay={TOOLTIP_DELAY_MS}
+          shouldCloseOnPress={false}
+          isOpen={opener !== undefined}
+          // A press opened it, so a hover or focus arriving after keeps it open as the press left it.
+          onOpenChange={isOpen => setOpener(current => (isOpen ? (current ?? 'hover') : undefined))}
+        >
+          {children}
+          {Popup !== undefined && <Popup label={tip} kind="tip" />}
+        </TooltipTrigger>
+      </ButtonContext>
+      <span id={tipId} hidden>
+        {tip}
+      </span>
+    </span>
+  );
+}
+
+/*
+ * Helpers.
+ */
+
+/**
+ * Throws unless `children` is one `Button` with no description of its own, since the tip describes the
+ * control through `Button`'s context, which any other control, or a description of its own, would lose.
+ */
+function assertDescribable(children: ReactNode): void {
+  if (!isValidElement<{'aria-describedby'?: string}>(children) || children.type !== Button) {
+    throw new Error('A toggletip describes one `Button`. Wrap the control in a `Button`.');
+  }
+  if (children.props['aria-describedby'] !== undefined) {
+    throw new Error(
+      'A toggletip describes its `Button`, so the button takes no `aria-describedby` of its own.'
+    );
+  }
+}
+
+/**
+ * Calls `onDismiss` when a pointer goes down outside the container, then swallows the click that tap
+ * produces, so a tap beside an open tip doesn't also hit whatever lay under the finger.
+ * @sideEffect Registers window listeners. Returns their removal.
+ */
+function dismissOnOutsidePointer(readContainer: () => Element | null, onDismiss: () => void): () => void {
+  const handlePointerDown = (event: PointerEvent): void => {
+    const container = readContainer();
+    if (container === null || !(event.target instanceof Node) || container.contains(event.target)) {
+      return;
+    }
+    onDismiss();
+    // React Aria presses a control itself when the pointer lifts without a click, so the tap mustn't
+    // reach it either.
+    event.stopPropagation();
+    swallowClickOf(event);
+  };
+  window.addEventListener('pointerdown', handlePointerDown, {capture: true});
+  return () => window.removeEventListener('pointerdown', handlePointerDown, {capture: true});
+}
+
+/**
+ * Stops the click that `pointerDown` will produce. The guard lifts on a timer after the pointer ends, so
+ * a drag with no click leaves nothing behind to eat the next tap.
+ * @sideEffect Registers window listeners that remove themselves.
+ */
+function swallowClickOf(pointerDown: PointerEvent): void {
+  const swallow = (event: MouseEvent): void => {
+    event.stopPropagation();
+    event.preventDefault();
+  };
+  const release = (event: PointerEvent): void => {
+    if (event.pointerId !== pointerDown.pointerId) {
+      return;
+    }
+    window.removeEventListener('pointerup', release, {capture: true});
+    window.removeEventListener('pointercancel', release, {capture: true});
+    setTimeout(() => window.removeEventListener('click', swallow, {capture: true}));
+  };
+  window.addEventListener('click', swallow, {capture: true});
+  window.addEventListener('pointerup', release, {capture: true});
+  window.addEventListener('pointercancel', release, {capture: true});
+}

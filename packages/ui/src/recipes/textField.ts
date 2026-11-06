@@ -1,5 +1,7 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
+import {FIELD_BOX, FIELD_COARSE} from '#/recipes/fieldBox.ts';
+
 export const textFieldRecipe = defineSlotRecipe({
   className: 'text-field',
   jsx: ['TextField'],
@@ -18,29 +20,12 @@ export const textFieldRecipe = defineSlotRecipe({
       color: 'text'
     },
     input: {
+      ...FIELD_BOX,
       width: '100%',
       height: 'field',
       paddingInline: 'field.inline',
-      fontFamily: 'body',
       fontSize: 'field',
-      color: 'text',
-      backgroundColor: 'surface',
-      borderWidth: 'control',
-      borderStyle: 'solid',
-      borderColor: 'border',
-      borderRadius: 'control',
-      outline: 'none',
-      _focus: {
-        outlineWidth: 'focusRing',
-        outlineStyle: 'solid',
-        outlineColor: 'focusRing',
-        outlineOffset: 'focusRing.field'
-      },
-      // React Aria marks a field invalid once its problem shows, never for an empty required field the
-      // reader hasn't reached yet, as the native `:invalid` would.
-      '&[data-invalid]': {borderColor: 'danger'},
-      _moreContrast: {borderWidth: 'control.more'},
-      _pointerCoarse: {height: 'touchTarget'},
+      _pointerCoarse: {...FIELD_COARSE, height: 'touchTarget'},
       // A few lines, as tall as the field's `rows`, and resizable only up and down. The element in the
       // selector outranks the touch height.
       '&:is(textarea)': {

@@ -71,6 +71,24 @@ export async function clickFirst({canvasElement}: PlayContext, role: string): Pr
   await userEvent.click(findFirst(canvasElement, role));
 }
 
+/**
+ * Moves focus to the story's first control from the keyboard, and waits for the tooltip that shows.
+ * @sideEffect Moves focus.
+ */
+export async function focusForTooltip(): Promise<void> {
+  await focusByKeyboard();
+  await waitForTooltip();
+}
+
+/**
+ * Rests a mouse on the story's first element with `role`, and waits for the tooltip that shows.
+ * @sideEffect Moves the pointer.
+ */
+export async function hoverForTooltip(context: PlayContext, role: string): Promise<void> {
+  await hoverFirst(context, role);
+  await waitForTooltip();
+}
+
 /** The tooltip loads lazily at the first hover or focus, so a check that follows must wait for it. */
 export async function waitForTooltip(): Promise<void> {
   await within(document.body).findByRole('tooltip');

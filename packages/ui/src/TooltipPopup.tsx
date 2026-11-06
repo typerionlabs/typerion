@@ -1,8 +1,9 @@
+import type {HotkeyChord} from '@tanstack/react-hotkeys';
 import {Tooltip as AriaTooltip} from 'react-aria-components';
 
 import {computeShortcutText} from '#/shortcuts.ts';
-import type {TooltipProps} from '#/Tooltip.tsx';
 import {tooltip} from '#styled-system/recipes/index.js';
+import type {TooltipVariant} from '#styled-system/recipes/index.js';
 
 /*
  * Constants.
@@ -15,8 +16,12 @@ const TOOLTIP_OFFSET_PX = 6;
  */
 
 /** The tooltip itself, shown while its `TooltipTrigger` says so. */
-export function TooltipPopup({label, shortcut}: Omit<TooltipProps, 'children'>) {
-  const classes = tooltip();
+export function TooltipPopup({
+  label,
+  shortcut,
+  kind
+}: Required<TooltipVariant> & {label: string; shortcut?: HotkeyChord}) {
+  const classes = tooltip({kind});
   return (
     <AriaTooltip className={classes.tooltip} placement="bottom" offset={TOOLTIP_OFFSET_PX}>
       {label}

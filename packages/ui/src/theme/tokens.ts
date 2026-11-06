@@ -67,6 +67,12 @@ const TOOLTIP_MUTED_PERCENT = 70;
 
 const ACCENT_HOVER_PERCENT = 15;
 
+/** How far the text mixes into an off switch's track and an empty checkbox's edge. */
+const TOGGLE_MIX_PERCENT = {track: 25, trackHover: 35, edge: 40} as const;
+
+/** How far an on switch's track darkens toward the text under a pointer. */
+const TOGGLE_ON_HOVER_PERCENT = 15;
+
 const HALO_PERCENT = {hover: 18, pressed: 32} as const;
 
 const NARROW = '30rem';
@@ -139,15 +145,19 @@ export const tokens = defineTokens({
     4: {value: '1rem'},
     7: {value: '1.75rem'},
     8: {value: '2rem'},
+    4.5: {value: '1.125rem'},
+    5: {value: '1.25rem'},
     9: {value: '2.25rem'},
     11: {value: '2.75rem'},
     44: {value: '11rem'},
+    28: {value: '7rem'},
     64: {value: '16rem'},
     96: {value: '24rem'},
     232: {value: '58rem'},
     // WCAG 2.5.8's minimum target, in CSS pixels whatever the text size.
     pointer: {value: '24px'},
     em40: {value: '0.4em'},
+    em80: {value: '0.8em'},
     em100: {value: '1em'},
     em110: {value: '1.1em'}
   },
@@ -248,11 +258,41 @@ export const semanticTokens = defineSemanticTokens({
     onAccent: computeRole('onAccent'),
     accentHover: {
       value: computeSchemeModes(
-        ref => `color-mix(in srgb, ${ref('accent')} ${ACCENT_HOVER_PERCENT}%, transparent)`,
+        ref => computeMix(ref('accent'), ACCENT_HOVER_PERCENT),
         '{colors.system.canvas}'
       )
     },
     focusRing: computeRole('accent'),
+    // The thumb is white in either scheme so it shows on both tracks. Forced colors use system colors.
+    toggle: {
+      track: {
+        DEFAULT: {
+          value: computeSchemeModes(
+            ref => computeMix(ref('text'), TOGGLE_MIX_PERCENT.track),
+            '{colors.system.canvas}'
+          )
+        },
+        hover: {
+          value: computeSchemeModes(
+            ref => computeMix(ref('text'), TOGGLE_MIX_PERCENT.trackHover),
+            '{colors.system.canvas}'
+          )
+        },
+        onHover: {
+          value: computeSchemeModes(
+            ref => `color-mix(in srgb, ${ref('accent')}, ${ref('text')} ${TOGGLE_ON_HOVER_PERCENT}%)`,
+            '{colors.system.highlight}'
+          )
+        }
+      },
+      edge: {
+        value: computeSchemeModes(
+          ref => computeMix(ref('text'), TOGGLE_MIX_PERCENT.edge),
+          '{colors.system.canvasText}'
+        )
+      },
+      thumb: {value: computeSchemeModes(() => '{colors.light.surface}', '{colors.system.canvasText}')}
+    },
     code: {bg: computeRole('codeBg'), text: computeRole('codeText')},
     success: computeRole('success'),
     warning: computeRole('warning'),
@@ -305,7 +345,8 @@ export const semanticTokens = defineSemanticTokens({
     label: {value: '{fontSizes.0.85}'},
     hint: {value: '{fontSizes.0.8}'},
     // Safari on a phone zooms the page into a focused field whose text is under 16px.
-    field: {value: '{fontSizes.1}'}
+    field: {value: '{fontSizes.1}'},
+    choice: {value: '{fontSizes.0.9}'}
   },
   fontWeights: {
     control: {value: '{fontWeights.medium}'},
@@ -321,6 +362,14 @@ export const semanticTokens = defineSemanticTokens({
   sizes: {
     control: {md: {value: '{sizes.8}'}, sm: {value: '{sizes.7}'}},
     field: {value: '{sizes.9}'},
+    segment: {value: 'calc({sizes.control.md} - 2 * {spacing.segment.inset})'},
+    checkbox: {box: {value: '{sizes.4.5}'}, mark: {value: '{sizes.em80}'}},
+    switch: {
+      track: {width: {value: '{sizes.9}'}, height: {value: '{sizes.5}'}},
+      thumb: {value: 'calc({sizes.switch.track.height} - 2 * {spacing.switch.inset})'}
+    },
+    searchField: {value: '{sizes.64}'},
+    numberField: {value: '{sizes.28}'},
     icon: {
       DEFAULT: {value: '{sizes.4}'},
       xs: {value: '{sizes.3}'},
@@ -350,7 +399,12 @@ export const semanticTokens = defineSemanticTokens({
       inline: {value: '{spacing.2}'},
       shortcut: {value: '{spacing.2}'}
     },
-    focusRing: {offset: {value: '{spacing.0.5}'}, field: {value: '{spacing.px}'}},
+    // `inside` rings a control set in a track, whose ring outside would cross the track's edge.
+    focusRing: {
+      offset: {value: '{spacing.0.5}'},
+      field: {value: '{spacing.px}'},
+      inside: {value: 'calc(-1 * {spacing.0.5})'}
+    },
     row: {
       gap: {value: '{spacing.2.4}'},
       block: {value: '{spacing.1.8}'},
@@ -362,6 +416,22 @@ export const semanticTokens = defineSemanticTokens({
     menu: {DEFAULT: {value: '{spacing.1.5}'}, trailing: {value: '{spacing.3}'}},
     separator: {block: {value: '{spacing.1}'}, inline: {value: '{spacing.1.4}'}},
     field: {gap: {value: '{spacing.1.2}'}, inline: {value: '{spacing.2.4}'}, block: {value: '{spacing.1.8}'}},
+    // The room between a segmented track's edge and its pill, the same on all four sides.
+    segment: {
+      inset: {value: '{spacing.0.5}'},
+      inline: {value: '{spacing.2}'},
+      gap: {value: '{spacing.1.4}'},
+      // How far an option's touch area reaches past it, so a finger finds a full target.
+      tapOutset: {
+        DEFAULT: {value: 'calc(({sizes.control.md} - {sizes.touchTarget}) / 2 - {spacing.segment.inset})'},
+        // Sideways too for an option shown as its icon alone, which is narrower than a finger.
+        icon: {value: 'calc(({sizes.segment} - {sizes.touchTarget}) / 2)'}
+      }
+    },
+    choice: {gap: {value: '{spacing.2.4}'}},
+    switch: {gap: {value: '{spacing.4}'}, inset: {value: '{spacing.0.5}'}},
+    searchField: {block: {value: '{spacing.1.2}'}, inline: {value: '{spacing.2.2}'}},
+    numberField: {block: {value: '{spacing.0.8}'}, inline: {value: '{spacing.1.6}'}},
     select: {
       start: {value: '{spacing.2.4}'},
       chevronRoom: {value: '{spacing.7}'},
@@ -372,11 +442,16 @@ export const semanticTokens = defineSemanticTokens({
     control: {DEFAULT: {value: '{borderWidths.1}'}, more: {value: '{borderWidths.2}'}},
     focusRing: {value: '{borderWidths.2}'},
     underline: {value: '{borderWidths.2}'},
-    chevron: {value: '{borderWidths.1.5}'}
+    chevron: {value: '{borderWidths.1.5}'},
+    checkbox: {value: '{borderWidths.1.5}'}
   },
   radii: {
     // A control set inside a control, such as a segmented pill, nests in its radius.
     control: {value: '{radii.6}'},
+    // Nests in the track's corners.
+    segment: {value: 'calc({radii.control} - {spacing.segment.inset})'},
+    checkbox: {value: '{radii.4}'},
+    numberField: {value: '{radii.5}'},
     tooltip: {value: '{radii.4}'},
     row: {value: '{radii.4}'},
     popover: {value: '{radii.8}'},
@@ -469,6 +544,10 @@ function computeModes({light, dark, lightMore, darkMore, forced}: ModeValues) {
   return {...lightModes, _osDark: darkModes, _light: lightModes, _dark: darkModes};
 }
 
+function computeMix(ink: TokenRef, percent: number): string {
+  return `color-mix(in srgb, ${ink} ${percent}%, transparent)`;
+}
+
 function computeTintModes(percent: number) {
   return computeSchemeModes(ref => computeTintLayer(ref('text'), percent), 'none');
 }
@@ -485,7 +564,7 @@ function computeHaloModes(percent: number) {
 }
 
 function computeTintLayer(toward: TokenRef, percent: number): string {
-  const tint = `color-mix(in srgb, ${toward} ${percent}%, transparent)`;
+  const tint = computeMix(toward, percent);
   return `linear-gradient(${tint}, ${tint})`;
 }
 

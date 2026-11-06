@@ -1,11 +1,16 @@
 import {defineConfig} from '@pandacss/dev';
 
 import {buttonRecipe} from './src/recipes/button.ts';
+import {checkboxRecipe} from './src/recipes/checkbox.ts';
 import {iconRecipe} from './src/recipes/icon.ts';
 import {linkRecipe} from './src/recipes/link.ts';
 import {menuRecipe} from './src/recipes/menu.ts';
 import {nativeSelectRecipe} from './src/recipes/nativeSelect.ts';
+import {numberFieldRecipe} from './src/recipes/numberField.ts';
 import {popoverRecipe} from './src/recipes/popover.ts';
+import {searchFieldRecipe} from './src/recipes/searchField.ts';
+import {segmentedControlRecipe} from './src/recipes/segmentedControl.ts';
+import {switchControlRecipe} from './src/recipes/switchControl.ts';
 import {textFieldRecipe} from './src/recipes/textField.ts';
 import {tooltipRecipe} from './src/recipes/tooltip.ts';
 import {FONT_FACES} from './src/theme/fontFaces.ts';
@@ -44,6 +49,13 @@ export default defineConfig({
       narrowWithMotion: NARROW_WITH_MOTION
     }
   },
+  utilities: {
+    extend: {
+      // Panda writes `outline: none` as a transparent ring, which forced colors paint on every control
+      // at rest. Each control draws its own focus ring, so `none` stays none.
+      outline: {transform: (value: string) => ({outline: value})}
+    }
+  },
   globalFontface: FONT_FACES,
   globalCss: {
     html: {
@@ -72,9 +84,14 @@ export default defineConfig({
       link: linkRecipe
     },
     slotRecipes: {
+      checkbox: checkboxRecipe,
       menu: menuRecipe,
       nativeSelect: nativeSelectRecipe,
+      numberField: numberFieldRecipe,
       popover: popoverRecipe,
+      searchField: searchFieldRecipe,
+      segmentedControl: segmentedControlRecipe,
+      switchControl: switchControlRecipe,
       textField: textFieldRecipe,
       tooltip: tooltipRecipe
     }

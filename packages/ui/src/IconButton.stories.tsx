@@ -2,7 +2,7 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import {closeGlyph, settingsGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
-import {focusByKeyboard, hoverFirst, pressFirst, Row, waitForTooltip} from '#/storybook.fixture.tsx';
+import {focusForTooltip, hoverForTooltip, pressFirst, Row} from '#/storybook.fixture.tsx';
 
 /*
  * Constants.
@@ -47,19 +47,9 @@ export const Looks: Story = {
 };
 
 /** Keyboard focus rings it and shows its tooltip at once. */
-export const Focused: Story = {
-  play: async () => {
-    await focusByKeyboard();
-    await waitForTooltip();
-  }
-};
+export const Focused: Story = {play: focusForTooltip};
 
 /** A resting mouse tints it, and shows its tooltip after a moment. */
-export const Hovered: Story = {
-  play: async context => {
-    await hoverFirst(context, 'button');
-    await waitForTooltip();
-  }
-};
+export const Hovered: Story = {play: context => hoverForTooltip(context, 'button')};
 
 export const Pressed: Story = {play: context => pressFirst(context, 'button')};

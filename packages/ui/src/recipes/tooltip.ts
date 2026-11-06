@@ -1,6 +1,8 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
-/** A control's short name, inverted from the page so it stands off whatever it covers, in either mode. */
+/**
+ * A control's name or a toggletip's sentences, inverted from the page so it stands off whatever it covers.
+ */
 export const tooltipRecipe = defineSlotRecipe({
   className: 'tooltip',
   slots: ['anchor', 'tooltip', 'shortcut'],
@@ -23,5 +25,14 @@ export const tooltipRecipe = defineSlotRecipe({
       marginInlineStart: 'tooltip.shortcut',
       color: 'tooltip.muted'
     }
-  }
+  },
+  variants: {
+    kind: {
+      name: {},
+      tip: {tooltip: {maxWidth: 'tip', lineHeight: 'tip'}}
+    }
+  },
+  defaultVariants: {kind: 'name'},
+  // Its components pick the kind at run time, which static extraction can't see.
+  staticCss: ['*']
 });
