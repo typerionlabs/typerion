@@ -8,8 +8,8 @@
  *   and never the rest. Each such listener is added to every view's `window` or `document` as well, so
  *   the package hears real events from the view, with their real targets. It keeps the browser's own
  *   rules across all of them: one listener per type and phase, a `once` listener heard once in all,
- *   and a `signal` that removes it everywhere. One added while a cell's body runs ends with that run,
- *   so a cell that runs again doesn't pile up its old closures.
+ *   and a `signal` that removes it everywhere. Listeners, animation requests, and resize observers
+ *   created in a cell's run, including its animation and resize callbacks, end with that run.
  * - Chromium and Firefox give the hidden frame no animation frames at all, so an animation driven by
  *   the global `requestAnimationFrame` never started. A frame is asked of every view too, and the
  *   first one painted runs the callback.
@@ -30,6 +30,7 @@ export type PackageGlobals = {
    * document clears its listeners.
    */
   readonly attach: (view: {readonly window: Window; readonly document: Document}) => void;
+  readonly detach: (view: {readonly window: Window; readonly document: Document}) => void;
 };
 
 type TargetName = 'window' | 'document';
@@ -50,7 +51,19 @@ type ViewTargets = {readonly window: Window; readonly document: Document};
 
 type ObservingWindow = Window & {readonly ResizeObserver: typeof ResizeObserver};
 
-type FrameRequest = readonly {readonly window: Window; readonly id: number}[];
+type ResourceScope = {isRetired: boolean; readonly disposers: Set<() => void>};
+
+type ResourceScopes = {
+  readonly capture: () => ResourceScope | undefined;
+  readonly readOwner: ReadOwner;
+  readonly run: (scope: ResourceScope | undefined, callback: () => void) => void;
+};
+
+type FrameRequest = {
+  readonly asked: Map<Window, {readonly id: number; isActive: boolean}>;
+  readonly release: () => void;
+  callback: FrameRequestCallback | undefined;
+};
 
 type NativeListeners = {
   readonly add: EventTarget['addEventListener'];
@@ -86,11 +99,12 @@ export function createPackageGlobals(
     window: readNativeListeners(source),
     document: readNativeListeners(source.document)
   };
-  const mirror = {listenings, natives, forEachView, readOwner};
+  const scopes = createResourceScopes(readOwner);
+  const mirror = {listenings, natives, forEachView, readOwner: scopes.readOwner};
   mirrorListeners(source, 'window', mirror);
   mirrorListeners(source.document, 'document', mirror);
-  shareAnimationFrames(source, forEachView);
-  observeResizesWhereTheyHappen(source);
+  const detachFrames = shareAnimationFrames(source, forEachView, scopes);
+  const detachObservers = observeResizesWhereTheyHappen(source, scopes);
 
   return {
     attach: view => {
@@ -103,6 +117,18 @@ export function createPackageGlobals(
       for (const {target, type, added, options} of listenings) {
         view[target].addEventListener(type, added, options);
       }
+    },
+    detach: view => {
+      for (const known of views) {
+        if (known.window === view.window) {
+          views.delete(known);
+        }
+      }
+      for (const {target, type, added, options} of listenings) {
+        view[target].removeEventListener(type, added, options.capture);
+      }
+      detachFrames(view.window);
+      detachObservers(view.window);
     }
   };
 }
@@ -234,6 +260,63 @@ function callListener(listener: EventListenerOrEventListenerObject, event: Event
   listener.handleEvent(event);
 }
 
+/** Keeps callback-created resources in the creating run, not whichever body happens to be running. */
+function createResourceScopes(readOwner: ReadOwner): ResourceScopes {
+  const byOwner = new WeakMap<(dispose: () => void) => void, ResourceScope>();
+  const context: {current: {readonly scope: ResourceScope | undefined} | undefined} = {current: undefined};
+  const capture = (): ResourceScope | undefined => {
+    if (context.current !== undefined) {
+      return context.current.scope;
+    }
+    const owner = readOwner();
+    if (owner === undefined) {
+      return undefined;
+    }
+    const known = byOwner.get(owner);
+    if (known !== undefined) {
+      return known;
+    }
+    const scope: ResourceScope = {isRetired: false, disposers: new Set()};
+    byOwner.set(owner, scope);
+    owner(() => {
+      scope.isRetired = true;
+      for (const dispose of scope.disposers) {
+        dispose();
+      }
+      scope.disposers.clear();
+    });
+    return scope;
+  };
+  return {
+    capture,
+    readOwner: () => {
+      const scope = capture();
+      if (scope === undefined) {
+        return undefined;
+      }
+      return dispose => {
+        if (scope.isRetired) {
+          dispose();
+          return;
+        }
+        scope.disposers.add(dispose);
+      };
+    },
+    run: (scope, callback) => {
+      if (scope?.isRetired === true) {
+        return;
+      }
+      const previous = context.current;
+      context.current = {scope};
+      try {
+        callback();
+      } finally {
+        context.current = previous;
+      }
+    }
+  };
+}
+
 /**
  * Asks every view, and the runtime, for each animation frame. The first window to paint runs the
  * callback and the others are cancelled, so a callback runs once, as soon as any frame on the page
@@ -242,27 +325,38 @@ function callListener(listener: EventListenerOrEventListenerObject, event: Event
  */
 function shareAnimationFrames(
   source: Window,
-  forEachView: (call: (view: ViewTargets) => void) => void
-): void {
+  forEachView: (call: (view: ViewTargets) => void) => void,
+  scopes: ResourceScopes
+): (view: Window) => void {
   const request = source.requestAnimationFrame.bind(source);
   const cancel = source.cancelAnimationFrame.bind(source);
   const requestById = new Map<number, FrameRequest>();
-  // `let` for the one counter that names each shared request.
-  let nextId = 1;
+  const sequence = {nextId: 1};
 
-  const cancelShared = (id: number): void => {
-    for (const asked of requestById.get(id) ?? []) {
-      try {
-        if (asked.window === source) {
-          cancel(asked.id);
-        } else {
-          asked.window.cancelAnimationFrame(asked.id);
-        }
-      } catch {
-        // A view that left the page has no frame to cancel.
+  const cancelNative = (window: Window, id: number): void => {
+    try {
+      if (window === source) {
+        cancel(id);
+      } else {
+        window.cancelAnimationFrame(id);
       }
+    } catch {
+      // A view that left the page has no frame to cancel.
+    }
+  };
+  const cancelShared = (id: number): void => {
+    const pending = requestById.get(id);
+    if (pending === undefined) {
+      return;
     }
     requestById.delete(id);
+    for (const [window, asked] of pending.asked) {
+      asked.isActive = false;
+      cancelNative(window, asked.id);
+    }
+    pending.asked.clear();
+    pending.callback = undefined;
+    pending.release();
   };
 
   Object.defineProperties(source, {
@@ -270,19 +364,40 @@ function shareAnimationFrames(
       configurable: true,
       writable: true,
       value: (callback: FrameRequestCallback): number => {
-        const id = nextId++;
+        const scope = scopes.capture();
+        const id = sequence.nextId++;
+        if (scope?.isRetired === true) {
+          return id;
+        }
+        const dispose = (): void => cancelShared(id);
+        const pending: FrameRequest = {
+          asked: new Map(),
+          release: () => {
+            scope?.disposers.delete(dispose);
+          },
+          callback
+        };
         const run = (): void => {
-          if (!requestById.has(id)) {
+          const call = pending.callback;
+          if (call === undefined) {
             return;
           }
-          cancelShared(id);
-          callback(source.performance.now());
+          dispose();
+          scopes.run(scope, () => call(source.performance.now()));
         };
-        const asked: {window: Window; id: number}[] = [{window: source, id: request(run)}];
-        forEachView(view => {
-          asked.push({window: view.window, id: view.window.requestAnimationFrame(run)});
-        });
-        requestById.set(id, asked);
+        requestById.set(id, pending);
+        scope?.disposers.add(dispose);
+        const ask = (window: Window, requestFrame: typeof request): void => {
+          const delivery = {id: 0, isActive: true};
+          delivery.id = requestFrame(() => {
+            if (delivery.isActive) {
+              run();
+            }
+          });
+          pending.asked.set(window, delivery);
+        };
+        ask(source, request);
+        forEachView(view => ask(view.window, view.window.requestAnimationFrame.bind(view.window)));
         return id;
       }
     },
@@ -292,6 +407,16 @@ function shareAnimationFrames(
       value: cancelShared
     }
   });
+  return view => {
+    for (const pending of requestById.values()) {
+      const asked = pending.asked.get(view);
+      if (asked !== undefined) {
+        asked.isActive = false;
+        cancelNative(view, asked.id);
+        pending.asked.delete(view);
+      }
+    }
+  };
 }
 
 /**
@@ -299,39 +424,96 @@ function shareAnimationFrames(
  * and report to the one callback the caller gave. Entries from different windows come in separate calls.
  * @sideEffect Replaces `source`'s `ResizeObserver`.
  */
-function observeResizesWhereTheyHappen(source: Window): void {
+function observeResizesWhereTheyHappen(source: Window, scopes: ResourceScopes): (view: Window) => void {
   const Native = (source as ObservingWindow).ResizeObserver;
+  const observing = new Set<RoutedResizeObserver>();
 
   class RoutedResizeObserver {
-    readonly #callback: ResizeObserverCallback;
-    readonly #byWindow = new Map<Window, ResizeObserver>();
+    #callback: ResizeObserverCallback | undefined;
+    readonly #scope: ResourceScope | undefined;
+    readonly #byWindow = new Map<
+      Window,
+      {
+        readonly observer: ResizeObserver;
+        readonly targets: Set<Element>;
+        readonly delivery: {isActive: boolean};
+      }
+    >();
+    readonly #retire = (): void => {
+      this.disconnect();
+      this.#callback = undefined;
+      this.#scope?.disposers.delete(this.#retire);
+    };
 
     constructor(callback: ResizeObserverCallback) {
       this.#callback = callback;
+      this.#scope = scopes.capture();
+      if (this.#scope?.isRetired === true) {
+        this.#callback = undefined;
+        return;
+      }
     }
 
     observe(target: Element, options?: ResizeObserverOptions): void {
+      if (this.#scope?.isRetired === true) {
+        throw new Error('Cannot observe with a ResizeObserver from a retired cell run.');
+      }
       const owner = target.ownerDocument.defaultView ?? source;
       const known = this.#byWindow.get(owner);
       if (known !== undefined) {
-        known.observe(target, options);
+        known.observer.observe(target, options);
+        known.targets.add(target);
         return;
       }
       const Observer = owner === source ? Native : (owner as ObservingWindow).ResizeObserver;
-      const observer = new Observer(entries => this.#callback(entries, this as unknown as ResizeObserver));
-      this.#byWindow.set(owner, observer);
+      const delivery = {isActive: true};
+      const observer = new Observer(entries => {
+        const callback = this.#callback;
+        if (callback === undefined || !delivery.isActive) {
+          return;
+        }
+        scopes.run(this.#scope, () => {
+          const observer = this as unknown as ResizeObserver;
+          callback.call(observer, entries, observer);
+        });
+      });
       observer.observe(target, options);
+      this.#byWindow.set(owner, {observer, targets: new Set([target]), delivery});
+      observing.add(this);
+      this.#scope?.disposers.add(this.#retire);
     }
 
     unobserve(target: Element): void {
-      this.#byWindow.get(target.ownerDocument.defaultView ?? source)?.unobserve(target);
+      const owner = target.ownerDocument.defaultView ?? source;
+      const known = this.#byWindow.get(owner);
+      if (known === undefined) {
+        return;
+      }
+      known.observer.unobserve(target);
+      known.targets.delete(target);
+      if (known.targets.size === 0) {
+        this.detach(owner);
+      }
     }
 
     disconnect(): void {
-      for (const observer of this.#byWindow.values()) {
-        observer.disconnect();
+      for (const owner of this.#byWindow.keys()) {
+        this.detach(owner);
       }
-      this.#byWindow.clear();
+    }
+
+    detach(owner: Window): void {
+      const known = this.#byWindow.get(owner);
+      if (known !== undefined) {
+        known.delivery.isActive = false;
+        known.observer.disconnect();
+        known.targets.clear();
+        this.#byWindow.delete(owner);
+      }
+      if (this.#byWindow.size === 0) {
+        observing.delete(this);
+        this.#scope?.disposers.delete(this.#retire);
+      }
     }
   }
 
@@ -340,6 +522,11 @@ function observeResizesWhereTheyHappen(source: Window): void {
     writable: true,
     value: RoutedResizeObserver
   });
+  return view => {
+    for (const observer of observing) {
+      observer.detach(view);
+    }
+  };
 }
 
 /** Whether listener options ask for the capture phase, which is what tells two listenings apart. */
