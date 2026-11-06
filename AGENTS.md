@@ -188,15 +188,23 @@ Panda's docs; don't invent a pattern.
 - **Client state: Redux Toolkit,** following the official Redux Style Guide. Slices,
   `createEntityAdapter` for collections, memoized selectors, one store per request on the server.
   No RTK Query.
+- **State lives in `src/state/`,** apart from components: the store's setup, one module per slice
+  (its slice, actions and selectors), and typed hooks. Components import from it; it never imports
+  components.
 - **The runtime is its own engine.** Cell values, signals and re-runs never enter Redux. Redux holds
   the app and editor state around them.
 - A browser API (`matchMedia`, online status) is read through one shared helper, never a fresh
   `useSyncExternalStore`.
 
+- **Shared helpers live in `src/lib/`,** grouped by domain. A helper with one caller stays in its
+  module's **Helpers.** section.
+
 ## Data and validation
 
 - **Server state: TanStack Query.** It is the only place that retries.
-- **HTTP: ky,** with `retry: 0`. Keep its timeout and `HTTPError`.
+- **HTTP: ky, through one thin client per service** in `src/lib/`, which fixes our defaults once:
+  base URL, `retry: 0`, timeout, the typed error, and valibot parsing of every body. Callers never
+  call ky directly.
 - **valibot** is the only schema library. Parse untrusted data once, at the trust boundary, with
   `v.safeParse`, then pass typed data inward. ky's `.json()` is never trusted as is.
   - A schema with one consumer lives in that module's **Schemas.** section, with its inferred type
