@@ -1,6 +1,6 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
-import {settingsGlyph} from '#/glyphs.tsx';
+import * as glyphs from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import {Row} from '#/storybook.fixture.tsx';
 import {css} from '#styled-system/css/index.js';
@@ -11,7 +11,7 @@ import {css} from '#styled-system/css/index.js';
 
 const meta = {
   component: Icon,
-  args: {glyph: settingsGlyph, size: 'md'},
+  args: {glyph: glyphs.settingsGlyph, size: 'md'},
   argTypes: {size: {control: 'inline-radio', options: ['xs', 'md', 'xl', 'label', 'text']}},
   parameters: {controls: {include: ['label', 'size']}}
 } satisfies Meta<typeof Icon>;
@@ -30,15 +30,27 @@ export const Sizes: Story = {
   parameters: {controls: {disable: true}},
   render: () => (
     <Row>
-      <Icon glyph={settingsGlyph} size="xs" />
-      <Icon glyph={settingsGlyph} size="md" />
-      <Icon glyph={settingsGlyph} size="xl" />
+      <Icon glyph={glyphs.settingsGlyph} size="xs" />
+      <Icon glyph={glyphs.settingsGlyph} size="md" />
+      <Icon glyph={glyphs.settingsGlyph} size="xl" />
       <span className={css({fontSize: 'control'})}>
-        <Icon glyph={settingsGlyph} size="label" /> Settings
+        <Icon glyph={glyphs.settingsGlyph} size="label" /> Settings
       </span>
       <span>
-        Open <Icon glyph={settingsGlyph} size="text" /> settings to choose a theme.
+        Open <Icon glyph={glyphs.settingsGlyph} size="text" /> settings to choose a theme.
       </span>
+    </Row>
+  )
+};
+
+/** Every glyph, each named by its export, so a port can be checked against its source by eye. */
+export const Glyphs: Story = {
+  parameters: {controls: {disable: true}},
+  render: () => (
+    <Row>
+      {Object.entries(glyphs).map(([name, glyph]) => (
+        <Icon key={name} glyph={glyph} size="xl" label={name.replace(/Glyph$/, '')} />
+      ))}
     </Row>
   )
 };

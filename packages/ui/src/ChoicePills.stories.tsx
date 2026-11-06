@@ -3,6 +3,7 @@ import {useState} from 'react';
 
 import {ChoicePills} from '#/ChoicePills.tsx';
 import type {PillOption} from '#/ChoicePills.tsx';
+import {pauseGlyph, playGlyph, restartGlyph} from '#/glyphs.tsx';
 import {focusByKeyboard, hoverFirst} from '#/storybook.fixture.tsx';
 
 /*
@@ -21,6 +22,13 @@ const SERIES: readonly PillOption[] = [
   {value: 'co2', label: 'CO₂', swatch: '#1f77b4'},
   {value: 'ch4', label: 'Methane', swatch: '#ff7f0e'},
   {value: 'n2o', label: 'Nitrous oxide', swatch: '#2ca02c'}
+];
+
+/** An icon before each option's words, as an author may give one. */
+const TRANSPORT: readonly PillOption[] = [
+  {value: 'play', label: 'Play', icon: playGlyph},
+  {value: 'pause', label: 'Pause', icon: pauseGlyph},
+  {value: 'restart', label: 'Restart', icon: restartGlyph}
 ];
 
 const meta = {
@@ -44,6 +52,12 @@ export const Swatches: Story = {
   render: args => <MultiplePicks label={args.label} options={SERIES} />
 };
 
+/** An icon before each option's words, hidden from assistive technology, since the words name it. */
+export const Icons: Story = {
+  args: {label: 'Clock'},
+  render: args => <SinglePicks label={args.label} options={TRANSPORT} />
+};
+
 export const Hovered: Story = {play: context => hoverFirst(context, 'radio')};
 
 /** The picked pill takes the keyboard's ring, and the arrow keys move the pick. */
@@ -54,10 +68,10 @@ export const Focused: Story = {play: focusByKeyboard};
  */
 
 /** One pick, kept, so picking in a story shows. */
-function SinglePicks({label}: {label: string}) {
-  const [planet, setPlanet] = useState('earth');
+function SinglePicks({label, options = PLANETS}: {label: string; options?: readonly PillOption[]}) {
+  const [pick, setPick] = useState(options.at(-2)?.value ?? '');
   return (
-    <ChoicePills selectionMode="single" label={label} options={PLANETS} value={planet} onChange={setPlanet} />
+    <ChoicePills selectionMode="single" label={label} options={options} value={pick} onChange={setPick} />
   );
 }
 

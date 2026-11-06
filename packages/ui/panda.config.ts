@@ -4,6 +4,7 @@ import {buttonRecipe} from './src/recipes/button.ts';
 import {checkboxRecipe} from './src/recipes/checkbox.ts';
 import {choicePillsRecipe} from './src/recipes/choicePills.ts';
 import {colorPickerRecipe} from './src/recipes/colorPicker.ts';
+import {datePickerRecipe} from './src/recipes/datePicker.ts';
 import {iconRecipe} from './src/recipes/icon.ts';
 import {linkRecipe} from './src/recipes/link.ts';
 import {menuRecipe} from './src/recipes/menu.ts';
@@ -11,6 +12,7 @@ import {nativeSelectRecipe} from './src/recipes/nativeSelect.ts';
 import {numberFieldRecipe} from './src/recipes/numberField.ts';
 import {popoverRecipe} from './src/recipes/popover.ts';
 import {radioGroupRecipe} from './src/recipes/radioGroup.ts';
+import {resetWordRecipe} from './src/recipes/resetWord.ts';
 import {searchFieldRecipe} from './src/recipes/searchField.ts';
 import {segmentedControlRecipe} from './src/recipes/segmentedControl.ts';
 import {sliderRecipe} from './src/recipes/slider.ts';
@@ -78,6 +80,12 @@ export default defineConfig({
     '.light': {colorScheme: 'light'},
     '.dark': {colorScheme: 'dark'},
     'code, pre': {fontFamily: 'code'},
+    // Text the server wrote in its locale keeps its box but doesn't show while the reader's differs,
+    // until it's written again in theirs. A box the reader is typing in shows what they type.
+    'html[data-locale-pending] [data-locale="en-US"]:not(:focus)': {
+      color: 'transparent',
+      WebkitTextFillColor: 'transparent'
+    },
     'html, body': {
       minHeight: '100svh',
       backgroundColor: 'page',
@@ -95,12 +103,14 @@ export default defineConfig({
     recipes: {
       button: buttonRecipe,
       icon: iconRecipe,
-      link: linkRecipe
+      link: linkRecipe,
+      resetWord: resetWordRecipe
     },
     slotRecipes: {
       checkbox: checkboxRecipe,
       choicePills: choicePillsRecipe,
       colorPicker: colorPickerRecipe,
+      datePicker: datePickerRecipe,
       menu: menuRecipe,
       nativeSelect: nativeSelectRecipe,
       numberField: numberFieldRecipe,

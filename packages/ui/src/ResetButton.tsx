@@ -1,5 +1,8 @@
 import {Button} from '#/Button.tsx';
+import {resetGlyph} from '#/glyphs.tsx';
+import {Icon} from '#/Icon.tsx';
 import {useIsHydrated} from '#/useIsHydrated.ts';
+import {resetWord} from '#styled-system/recipes/index.js';
 
 /*
  * Components.
@@ -30,8 +33,8 @@ export function ResetButton({
       isDisabled={isAtDefault || !isHydrated}
       onPress={onReset}
     >
-      {/* Its word alone, until the reset glyph's licence allows it in this repository. */}
-      Reset
+      <Icon glyph={resetGlyph} size="label" />
+      <span className={resetWord()}>Reset</span>
     </Button>
   );
 }

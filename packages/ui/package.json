@@ -66,6 +66,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@internationalized/date": "3.12.4",
     "@tanstack/react-hotkeys": "0.22.0",
     "react-aria-components": "1.22.1"
   },

@@ -9,7 +9,11 @@ import type {ButtonVariant} from '#styled-system/recipes/index.js';
  * Types.
  */
 
-export type ButtonLook = Pick<ButtonVariant, 'variant' | 'size'>;
+/** A button's look. `inline` belongs to `IconButton` alone, since only an icon sits in a line of text. */
+export type ButtonLook = {
+  variant?: Exclude<ButtonVariant['variant'], 'inline'>;
+  size?: ButtonVariant['size'];
+};
 
 export type ButtonProps = ButtonLook & Omit<AriaButtonProps, 'className'> & {className?: string};
 

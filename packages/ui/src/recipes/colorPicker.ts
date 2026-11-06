@@ -31,8 +31,9 @@ const COLOR_THUMB = {
  */
 
 /**
- * A color's field, its swatch and its hex in one box drawn as a text box is, under its name, and the
- * area and hue track of the picker it opens. The colors the reader picks keep their own colors in forced colors.
+ * A color's field, its swatch and its hex in one box drawn as a text box
+ * is, under its name, and the area and hue track of the picker it opens.
+ * The colors the reader picks keep their own colors in forced colors.
  */
 export const colorPickerRecipe = defineSlotRecipe({
   className: 'color-picker',

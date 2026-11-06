@@ -12,6 +12,8 @@ import {popover} from '#styled-system/recipes/index.js';
 export type PopoverProps = Pick<AriaPopoverProps, 'placement'> & {
   /** What a screen reader calls the popover as focus moves into it. */
   label: string;
+  /** `snug` for content with room of its own, such as a calendar's days. */
+  fit?: 'roomy' | 'snug';
   children: ReactNode;
 };
 
@@ -23,8 +25,8 @@ export type PopoverProps = Pick<AriaPopoverProps, 'placement'> & {
  * Content that opens beside its trigger, such as a picker or a card. Focus moves into it, and Escape or
  * a press outside closes it. The press that closes it does nothing else.
  */
-export function Popover({label, placement, children}: PopoverProps) {
-  const classes = popover();
+export function Popover({label, placement, fit, children}: PopoverProps) {
+  const classes = popover({fit});
   return (
     <AriaPopover className={classes.popover} placement={placement} containerPadding={POPOVER_EDGE_PX}>
       <Dialog className={classes.dialog} aria-label={label}>

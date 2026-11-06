@@ -37,6 +37,12 @@ export async function emulateTouchScreen(): Promise<void> {
   });
 }
 
+/** The box a finger's reach past `element`'s face gives it, its `::after`, as width and height in pixels. */
+export function readTouchReach(element: Element): {width: number; height: number} {
+  const reach = getComputedStyle(element, '::after');
+  return {width: Number.parseFloat(reach.width), height: Number.parseFloat(reach.height)};
+}
+
 /**
  * Drags a mouse with its left button held from `from` to `to`.
  * @sideEffect Dispatches mouse events to the page.

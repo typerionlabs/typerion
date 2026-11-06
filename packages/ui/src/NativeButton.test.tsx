@@ -5,8 +5,9 @@ import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {EARLY_PRESS_ATTRIBUTE} from '#/earlyInput.ts';
+import {playGlyph} from '#/glyphs.tsx';
 import {renderOnServer} from '#/hydration.fixture.tsx';
-import {NativeButton} from '#/NativeButton.tsx';
+import {NativeButton, NativeIconButton} from '#/NativeButton.tsx';
 
 /*
  * Tests.
@@ -49,6 +50,21 @@ test('once the page has hydrated, each press is one press', async () => {
   await userEvent.click(screen.getByRole('button', {name: 'Restart'}));
 
   expect(onPress).toHaveBeenCalledTimes(2);
+});
+
+test('an icon-only button takes a press before hydration, and once hydrated shows its name without describing itself', async () => {
+  const onPress = vi.fn();
+  const server = renderOnServer(<NativeIconButton glyph={playGlyph} label="Play clock" onPress={onPress} />);
+
+  await userEvent.click(page.getByRole('button', {name: 'Play clock'}));
+  await server.hydrate();
+  expect(onPress).toHaveBeenCalledTimes(1);
+  const button = page.getByRole('button', {name: 'Play clock'});
+  await userEvent.unhover(button);
+  await userEvent.hover(button);
+
+  await expect.element(page.getByRole('tooltip')).toHaveTextContent('Play clock');
+  await expect.element(button).not.toHaveAttribute('aria-describedby');
 });
 
 /*

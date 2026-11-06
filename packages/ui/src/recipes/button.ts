@@ -1,6 +1,32 @@
 import {defineRecipe} from '@pandacss/dev';
 
-/** `primary` is the one main action in its area, `secondary` is the default, and `quiet` is text alone. */
+import {TOUCH_REACH} from '#/theme/touchReach.ts';
+
+/*
+ * Constants.
+ */
+
+/**
+ * An inline icon button's two faces, its outline at rest and its filled glyph while active: under a
+ * hovering pointer, on keyboard focus, or while its tip is open.
+ */
+const REST_FACE = '& > :first-child';
+const ACTIVE_FACE = '& > :nth-child(2)';
+const ACTIVE_LOOK = {
+  color: 'text',
+  [REST_FACE]: {display: 'none'},
+  [ACTIVE_FACE]: {display: 'block'}
+} as const;
+
+/*
+ * Recipes.
+ */
+
+/**
+ * `primary` is the one main action in its area, `secondary` is the default, and `quiet` is text alone.
+ * `inline` is an icon button beside text, such as a heading's ⓘ: muted with no tint box, it turns to
+ * its filled face in the text's full color while active.
+ */
 export const buttonRecipe = defineRecipe({
   className: 'button',
   jsx: ['Button', 'IconButton', 'ButtonLink', 'NativeButton'],
@@ -51,10 +77,26 @@ export const buttonRecipe = defineRecipe({
         _pressed: {bgGradient: 'filledPressedTint'}
       },
       secondary: {},
-      quiet: {backgroundColor: 'transparent', borderColor: 'transparent'}
+      quiet: {backgroundColor: 'transparent', borderColor: 'transparent'},
+      inline: {
+        color: 'text.muted',
+        backgroundColor: 'transparent',
+        borderColor: 'transparent',
+        [ACTIVE_FACE]: {display: 'none'},
+        _hover: {bgImage: 'none', ...ACTIVE_LOOK},
+        _pressed: {bgImage: 'none'},
+        _focusVisible: ACTIVE_LOOK,
+        '[data-open] > &': ACTIVE_LOOK
+      }
     },
     size: {
-      sm: {height: 'control.sm', paddingInline: 'control.inline.sm', fontSize: 'control.sm'},
+      // A small button keeps its face on a touch screen and reaches a finger's size past it.
+      sm: {
+        height: 'control.sm',
+        paddingInline: 'control.inline.sm',
+        fontSize: 'control.sm',
+        _pointerCoarse: {minHeight: '0', '&::after': TOUCH_REACH}
+      },
       md: {height: 'control.md'}
     },
     // A native button has no React Aria to mark its states, so it takes the browser's own, the hover
@@ -78,7 +120,32 @@ export const buttonRecipe = defineRecipe({
     }
   },
   compoundVariants: [
-    {size: 'sm', shape: 'icon', css: {paddingInline: '0'}},
+    {size: 'sm', shape: 'icon', css: {paddingInline: '0', _pointerCoarse: {minWidth: '0'}}},
+    // An inline glyph starts where its box does, so it sits by the text as a character would, while its
+    // box and focus ring reach back over the space before it, the ring a pixel clear of the text.
+    {
+      variant: 'inline',
+      size: 'sm',
+      css: {
+        marginInlineStart: 'calc((token(sizes.icon.xs) - token(sizes.control.sm)) / 2)',
+        outlineOffset:
+          'calc(token(spacing.focusRing.field) - (token(sizes.control.sm) - token(sizes.icon.xs)) / 2)'
+      }
+    },
+    {
+      variant: 'inline',
+      size: 'md',
+      css: {
+        marginInlineStart: 'calc((token(sizes.icon) - token(sizes.control.md)) / 2)',
+        outlineOffset:
+          'calc(token(spacing.focusRing.field) - (token(sizes.control.md) - token(sizes.icon)) / 2)',
+        _pointerCoarse: {
+          marginInlineStart: 'calc((token(sizes.icon) - token(sizes.touchTarget)) / 2)',
+          outlineOffset:
+            'calc(token(spacing.focusRing.field) - (token(sizes.touchTarget) - token(sizes.icon)) / 2)'
+        }
+      }
+    },
     {
       variant: 'primary',
       element: 'native',

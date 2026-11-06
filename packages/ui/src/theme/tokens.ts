@@ -78,15 +78,19 @@ const HALO_PERCENT = {hover: 18, pressed: 32} as const;
 
 const SWATCH_EDGE_PERCENT = 25;
 
+/** How far the accent fills a calendar day while pressed, and the days between a range's two ends. */
+const CALENDAR_PERCENT = {pressed: 25, between: 22} as const;
+
 const NARROW = '30rem';
 
 const SPLIT_COLUMN = '58rem';
 
 /**
  * Container widths, used as `@<name>/<size>`, such as `@article/split`. `split` is as wide as two
- * columns side by side need.
+ * columns side by side need. Below `dateRangeStack` and `dateTimeStack` a date picker's line can't
+ * hold its field and its reset side by side, so the field stacks.
  */
-export const containers = {split: SPLIT_COLUMN} as const;
+export const containers = {split: SPLIT_COLUMN, dateRangeStack: '25rem', dateTimeStack: '22rem'} as const;
 
 /** Containers a layout names, so a query can ask about one past nearer containers. */
 export const containerNames = ['article'];
@@ -170,7 +174,10 @@ export const tokens = defineTokens({
     5: {value: '1.25rem'},
     9: {value: '2.25rem'},
     11: {value: '2.75rem'},
+    12: {value: '3rem'},
     44: {value: '11rem'},
+    58: {value: '14.5rem'},
+    70: {value: '17.5rem'},
     28: {value: '7rem'},
     60: {value: '15rem'},
     64: {value: '16rem'},
@@ -202,6 +209,7 @@ export const tokens = defineTokens({
     em35: {value: '0.35em'},
     'em37.5': {value: '0.375em'},
     em40: {value: '0.4em'},
+    0.2: {value: '0.05rem'},
     0.4: {value: '0.1rem'},
     0.5: {value: '0.125rem'},
     0.6: {value: '0.15rem'},
@@ -233,6 +241,7 @@ export const tokens = defineTokens({
   },
   radii: {
     2: {value: '2px'},
+    3.2: {value: '0.2rem'},
     4: {value: '4px'},
     5: {value: '5px'},
     5.6: {value: '0.35rem'},
@@ -278,6 +287,7 @@ export const tokens = defineTokens({
   },
   opacity: {
     45: {value: '0.45'},
+    50: {value: '0.5'},
     60: {value: '0.6'},
     100: {value: '1'}
   }
@@ -343,6 +353,20 @@ export const semanticTokens = defineSemanticTokens({
       },
       thumb: {value: computeSchemeModes(() => '{colors.light.surface}', '{colors.system.canvasText}')}
     },
+    calendar: {
+      pressed: {
+        value: computeSchemeModes(
+          ref => computeMix(ref('accent'), CALENDAR_PERCENT.pressed),
+          '{colors.system.highlight}'
+        )
+      },
+      between: {
+        value: computeSchemeModes(
+          ref => computeMix(ref('accent'), CALENDAR_PERCENT.between),
+          '{colors.system.canvas}'
+        )
+      }
+    },
     // White on every scheme and in forced colors, since it rings a color the reader picks, not the page.
     colorThumb: {value: computeSchemeModes(() => '{colors.light.surface}', '{colors.light.surface}')},
     code: {bg: computeRole('codeBg'), text: computeRole('codeText')},
@@ -401,6 +425,11 @@ export const semanticTokens = defineSemanticTokens({
     choice: {value: '{fontSizes.0.9}'},
     tab: {value: '{fontSizes.0.75}'},
     pickerField: {value: '{fontSizes.0.9}'},
+    calendar: {
+      heading: {value: '{fontSizes.0.95}'},
+      day: {value: '{fontSizes.0.85}'},
+      weekday: {value: '{fontSizes.0.75}'}
+    },
     // An author control's name and its value, in the code face, as the cell that declared it writes them.
     authorControl: {value: '{fontSizes.0.8}'}
   },
@@ -460,7 +489,14 @@ export const semanticTokens = defineSemanticTokens({
       mark: {width: {value: '{sizes.px2}'}, height: {value: '{sizes.px12}'}}
     },
     // A picker's resting field and the picker that wakes in its place are one size, so nothing moves.
-    pickerField: {color: {value: '{sizes.38}'}},
+    pickerField: {
+      color: {value: '{sizes.38}'},
+      date: {value: '{sizes.44}'},
+      dateRange: {value: '{sizes.70}'},
+      dateTime: {value: '{sizes.58}'}
+    },
+    // A calendar day: a comfortable target, shrinking on a narrow phone so seven fit the screen.
+    calendarDay: {value: 'min({sizes.9}, calc((100vw - {sizes.12}) / 7 - {spacing.calendar.gap}))'},
     pickerButton: {value: '{sizes.control.sm}'},
     colorArea: {value: 'min({sizes.48}, calc(100vw - {sizes.16}))'},
     colorThumb: {DEFAULT: {value: '{sizes.5}'}, dragged: {value: '{sizes.6}'}},
@@ -497,7 +533,8 @@ export const semanticTokens = defineSemanticTokens({
       headingTop: {value: '{spacing.1.2}'},
       headingBottom: {value: '{spacing.1.8}'}
     },
-    popover: {value: '{spacing.3}'},
+    // `snug` gives a calendar's days the room its padding would take.
+    popover: {DEFAULT: {value: '{spacing.3}'}, snug: {value: '{spacing.2}'}},
     menu: {DEFAULT: {value: '{spacing.1.5}'}, trailing: {value: '{spacing.3}'}},
     separator: {block: {value: '{spacing.1}'}, inline: {value: '{spacing.1.4}'}},
     field: {gap: {value: '{spacing.1.2}'}, inline: {value: '{spacing.2.4}'}, block: {value: '{spacing.1.8}'}},
@@ -536,8 +573,12 @@ export const semanticTokens = defineSemanticTokens({
       gap: {value: '{spacing.2}'},
       block: {value: '{spacing.1.4}'},
       inline: {value: '{spacing.2.4}'},
-      button: {value: '{spacing.0.8}'}
+      button: {value: '{spacing.0.8}'},
+      segment: {value: '{spacing.0.2}'},
+      dash: {value: '{spacing.1.4}'}
     },
+    // `gap` is between two days, so neither the picked day's fill nor a focus ring touches the next.
+    calendar: {gap: {value: '{spacing.px3}'}, header: {value: '{spacing.1}'}},
     tab: {
       gap: {value: '{spacing.1}'},
       block: {value: '{spacing.1.8}'},
@@ -585,6 +626,7 @@ export const semanticTokens = defineSemanticTokens({
     valueBox: {value: '{radii.2}'},
     pickerField: {value: '{radii.8}'},
     pickerButton: {value: '{radii.5.6}'},
+    dateSegment: {value: '{radii.3.2}'},
     swatch: {value: '{radii.4}'},
     circle: {value: '{radii.half}'}
   },
@@ -640,7 +682,9 @@ export const semanticTokens = defineSemanticTokens({
     // Faint enough that a control that can't act reads so on a touch screen, with no hover to judge by.
     // Forced colors say so with the system's color for it, so nothing fades it further.
     disabled: {value: {base: '{opacity.45}', _highContrast: '{opacity.100}'}},
-    busy: {value: '{opacity.60}'}
+    busy: {value: '{opacity.60}'},
+    // A calendar's day of another month, there to keep the weeks whole.
+    outsideMonth: {value: '{opacity.50}'}
   }
 });
 

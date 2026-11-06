@@ -1,8 +1,12 @@
 import {useId, useRef} from 'react';
-import type {ReactNode} from 'react';
+import type {ComponentProps, MouseEvent, ReactNode} from 'react';
+import {Focusable} from 'react-aria-components';
 
 import type {ButtonLook} from '#/Button.tsx';
 import {EARLY_PRESS_ATTRIBUTE, takeEarlyInput, useEarlyInput} from '#/earlyInput.ts';
+import {Icon} from '#/Icon.tsx';
+import type {Glyph} from '#/Icon.tsx';
+import {Tooltip} from '#/Tooltip.tsx';
 import {useIsHydrated} from '#/useIsHydrated.ts';
 import {cx} from '#styled-system/css/index.js';
 import {button} from '#styled-system/recipes/index.js';
@@ -12,13 +16,19 @@ import {button} from '#styled-system/recipes/index.js';
  */
 
 export type NativeButtonProps = ButtonLook & {
-  children: ReactNode;
   onPress: () => void;
   isDisabled?: boolean;
-  /** A name fuller than the words shown, such as `Pause clock` on a button that reads `Pause`. */
+  children: ReactNode;
+  /** An icon before the words, as decoration: the words name the action. */
+  glyph?: Glyph;
+  /** A name fuller than the words shown, such as `Restart clock` on a button that reads `Restart`. */
   'aria-label'?: string;
   className?: string;
 };
+
+/** `label` is both its name and its tooltip, such as `Play clock`. */
+export type NativeIconButtonProps = Pick<ButtonLook, 'size' | 'variant'> &
+  Pick<NativeButtonProps, 'onPress' | 'isDisabled'> & {glyph: Glyph; label: string};
 
 /*
  * Constants.
@@ -42,6 +52,7 @@ const KEEP_SERVER_STATE = {autoComplete: 'off'};
  */
 export function NativeButton({
   children,
+  glyph,
   onPress,
   isDisabled = false,
   variant,
@@ -49,6 +60,68 @@ export function NativeButton({
   className,
   'aria-label': ariaLabel
 }: NativeButtonProps) {
+  const pressProps = useNativePress(onPress);
+  return (
+    <button
+      className={cx(button({variant, size, element: 'native'}), className)}
+      type="button"
+      {...KEEP_SERVER_STATE}
+      {...pressProps}
+      disabled={isDisabled}
+      aria-label={ariaLabel}
+    >
+      {glyph !== undefined && <Icon glyph={glyph} size="label" />}
+      {children}
+    </button>
+  );
+}
+
+/**
+ * A `NativeButton` that is only an icon, for a glyph everyone reads, such as a clock's play. Its name
+ * shows as a tooltip once the page's code loads, and never describes it again.
+ */
+export function NativeIconButton({
+  glyph,
+  label,
+  onPress,
+  isDisabled = false,
+  variant,
+  size
+}: NativeIconButtonProps) {
+  const pressProps = useNativePress(onPress);
+  return (
+    <Tooltip label={label}>
+      <Focusable>
+        <IconFace
+          className={button({variant, size, element: 'native', shape: 'icon'})}
+          type="button"
+          {...KEEP_SERVER_STATE}
+          {...pressProps}
+          disabled={isDisabled}
+          aria-label={label}
+        >
+          <Icon glyph={glyph} />
+        </IconFace>
+      </Focusable>
+    </Tooltip>
+  );
+}
+
+/** The native button under a tooltip, which takes the tooltip's handlers but not its description. */
+function IconFace(props: ComponentProps<'button'>) {
+  return <button {...props} aria-describedby={undefined} />;
+}
+
+/*
+ * Helpers.
+ */
+
+/**
+ * A native button's id, early-press mark and click, which together count a press made before the page
+ * hydrated once, and every press after it once.
+ * @sideEffect Adopts a press recorded before hydration.
+ */
+function useNativePress(onPress: () => void) {
   const buttonId = useId();
   const isHydrated = useIsHydrated();
   // The time of the early press adopted, so React's replay of that same press, when it came as the page
@@ -58,30 +131,20 @@ export function NativeButton({
     adoptedRef.current = pressedAt;
     onPress();
   });
-  const earlyMark = isHydrated ? undefined : '';
-  return (
-    <button
-      className={cx(button({variant, size, element: 'native'}), className)}
-      id={buttonId}
-      type="button"
-      {...KEEP_SERVER_STATE}
-      disabled={isDisabled}
-      aria-label={ariaLabel}
-      {...{[EARLY_PRESS_ATTRIBUTE]: earlyMark}}
-      onClick={event => {
-        const pressedAt = String(event.timeStamp);
-        // A press made before hydration that its effect has yet to adopt, heard here first.
-        const early = takeEarlyInput(buttonId);
-        if (early !== undefined && early !== pressedAt) {
-          adoptedRef.current = early;
-          onPress();
-        }
-        if (pressedAt !== adoptedRef.current) {
-          onPress();
-        }
-      }}
-    >
-      {children}
-    </button>
-  );
+  return {
+    id: buttonId,
+    [EARLY_PRESS_ATTRIBUTE]: isHydrated ? undefined : '',
+    onClick: (event: MouseEvent<HTMLButtonElement>) => {
+      const pressedAt = String(event.timeStamp);
+      // A press made before hydration that its effect has yet to adopt, heard here first.
+      const early = takeEarlyInput(buttonId);
+      if (early !== undefined && early !== pressedAt) {
+        adoptedRef.current = early;
+        onPress();
+      }
+      if (pressedAt !== adoptedRef.current) {
+        onPress();
+      }
+    }
+  };
 }

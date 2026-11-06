@@ -141,7 +141,9 @@ function readNumberSymbols(locale: string): {readonly decimal: string; readonly 
   };
 }
 
-/** `text` with the locale's own digits, as `ar-EG`'s `٠١٢`, read as `0` to `9`, so a reader may type either. */
+/**
+ * `text` with the locale's own digits, as `ar-EG`'s `٠١٢`, read as `0` to `9`, so a reader may type either.
+ */
 function readLatinDigits(text: string, locale: string): string {
   const format = readNumberFormat(locale, {useGrouping: false});
   const digits = Array.from({length: LATIN_DIGITS.length}, (_, digit) => format.format(digit)).join('');

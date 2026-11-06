@@ -26,11 +26,25 @@ type Opener = 'hover' | 'press';
 /** A tooltip a finger can open too, such as the reason a control can't act. */
 export function Toggletip({tip, children}: ToggletipProps) {
   assertDescribable(children);
+  const tipId = useId();
+  return (
+    <TipAnchor tip={tip} tipId={tipId}>
+      {/* Described by the hidden copy rather than the shown tip, so a reader hears it before it opens. */}
+      <ButtonContext value={{'aria-describedby': tipId}}>{children}</ButtonContext>
+    </TipAnchor>
+  );
+}
+
+/**
+ * Shows `tip` beside `children`, a React Aria control described by `tipId`, on hover where the device
+ * hovers, on keyboard focus, and on a press everywhere. It marks itself `data-open` while the tip shows.
+ */
+export function TipAnchor({tip, tipId, children}: {tip: string; tipId: string; children: ReactNode}) {
   const {Popup, startLoad} = useTooltipPopup();
   const anchorRef = useRef<HTMLSpanElement>(null);
-  const tipId = useId();
   const [opener, setOpener] = useState<Opener | undefined>(undefined);
   const isPressOpened = opener === 'press';
+  const isOpen = opener !== undefined;
 
   useEffect(() => {
     if (!isPressOpened) {
@@ -51,23 +65,21 @@ export function Toggletip({tip, children}: ToggletipProps) {
     <span
       ref={anchorRef}
       className={tooltip().anchor}
+      data-open={isOpen ? '' : undefined}
       onPointerEnter={startLoad}
       onFocus={startLoad}
       onClickCapture={toggle}
     >
-      {/* Described by the hidden copy rather than the shown tip, so a reader hears it before it opens. */}
-      <ButtonContext value={{'aria-describedby': tipId}}>
-        <TooltipTrigger
-          delay={TOOLTIP_DELAY_MS}
-          shouldCloseOnPress={false}
-          isOpen={opener !== undefined}
-          // A press opened it, so a hover or focus arriving after keeps it open as the press left it.
-          onOpenChange={isOpen => setOpener(current => (isOpen ? (current ?? 'hover') : undefined))}
-        >
-          {children}
-          {Popup !== undefined && <Popup label={tip} kind="tip" />}
-        </TooltipTrigger>
-      </ButtonContext>
+      <TooltipTrigger
+        delay={TOOLTIP_DELAY_MS}
+        shouldCloseOnPress={false}
+        isOpen={isOpen}
+        // A press opened it, so a hover or focus arriving after keeps it open as the press left it.
+        onOpenChange={isOpening => setOpener(current => (isOpening ? (current ?? 'hover') : undefined))}
+      >
+        {children}
+        {Popup !== undefined && <Popup label={tip} kind="tip" />}
+      </TooltipTrigger>
       <span id={tipId} hidden>
         {tip}
       </span>
