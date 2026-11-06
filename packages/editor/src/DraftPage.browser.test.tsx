@@ -1,5 +1,6 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
+import {StrictMode} from 'react';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
@@ -86,6 +87,22 @@ test('a notebook that is not here says so, with a way home', async () => {
 
   await expect.element(screen.getByRole('heading', {name: 'This notebook isn’t here'})).toBeVisible();
   await expect.element(screen.getByRole('link', {name: 'Go home'})).toHaveAttribute('href', '/');
+});
+
+test('a page whose effects React closes and reopens, as strict mode does, still says where its saves stand', async () => {
+  const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
+  vi.spyOn(host.store, 'save').mockRejectedValue(new Error('Storage is down.'));
+  const screen = await render(
+    <StrictMode>
+      <Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />
+    </StrictMode>
+  );
+
+  await typeAtEnd('Source of cell other', ' // typed');
+
+  await expect
+    .element(screen.getByRole('alert').filter({hasText: 'Storage is down.'}), {timeout: SAVE_DELAY_MS * 4})
+    .toBeVisible();
 });
 
 /*

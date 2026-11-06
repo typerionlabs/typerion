@@ -33,7 +33,24 @@ export function planRun(
     kind: 'run',
     cells: notebook.cells.flatMap(cell => {
       const javascript = built.javascriptByCell.get(cell.name);
-      return javascript === undefined ? [] : [{name: cell.name, javascript}];
+      if (javascript === undefined) {
+        return [];
+      }
+      // A view cell's shell goes with it, which the runtime writes into the cell's view frame.
+      return cell.shell === undefined
+        ? [{name: cell.name, javascript}]
+        : [{name: cell.name, javascript, viewShell: cell.shell}];
     })
   };
+}
+
+/**
+ * The cells edited after the edit counted `startedAt`, which a run that waited for its check doesn't
+ * hold, from each cell's count at its last edit.
+ */
+export function listCellsEditedSince(
+  lastEditByCell: ReadonlyMap<string, number>,
+  startedAt: number
+): readonly string[] {
+  return [...lastEditByCell].flatMap(([cellName, count]) => (count > startedAt ? [cellName] : []));
 }

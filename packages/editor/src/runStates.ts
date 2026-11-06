@@ -3,8 +3,16 @@
  * the runtime. This holds only what it reported of them.
  */
 
-import type {LogLevel, RuntimeMessage} from '@typerionlabs/runtime';
+import type {
+  ControlDescriptor,
+  ControlValue,
+  LegendEntry,
+  LogLevel,
+  RuntimeMessage
+} from '@typerionlabs/runtime';
 import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
+
+import {applyControlValue} from '#/controlValues.ts';
 
 /*
  * Types.
@@ -19,12 +27,29 @@ export type CellRun = {
   readonly logs: readonly {readonly level: LogLevel; readonly text: string}[];
   /** The oldest entries the log left out, which it says it did. */
   readonly omittedLogs: number;
+  /** The controls the cell drew, at their values as they stand. */
+  readonly controls: readonly ControlDescriptor[];
+  /** What the cell's view says its inks stand for, as page text beside it. */
+  readonly legend: readonly LegendEntry[];
+  /**
+   * The log and legend of the run under way, which take the last run's place when it ends, so a rerun,
+   * as each tick of a playing clock makes, never blanks them while it runs.
+   */
+  readonly next:
+    | {readonly logs: CellRun['logs']; readonly omittedLogs: number; readonly legend: CellRun['legend']}
+    | undefined;
 };
 
 export type NotebookRun = {
   readonly cells: ReadonlyMap<string, CellRun>;
   /** An error thrown outside any cell's run, as by a timer. */
   readonly uncaught: string | undefined;
+  /**
+   * Each control's value a reader sent that no run has drawn yet, by `controlKey`. A run that started
+   * before the move draws the control at its old value, which the sent one stays over until a run
+   * draws it, so a field being typed in never jumps back.
+   */
+  readonly sent: ReadonlyMap<string, ControlValue>;
 };
 
 /*
@@ -38,35 +63,44 @@ export const IDLE_RUN: CellRun = {
   error: undefined,
   blockedBy: undefined,
   logs: [],
-  omittedLogs: 0
+  omittedLogs: 0,
+  controls: [],
+  legend: [],
+  next: undefined
 };
 
-export const NO_RUN: NotebookRun = {cells: new Map(), uncaught: undefined};
+export const NO_RUN: NotebookRun = {cells: new Map(), uncaught: undefined, sent: new Map()};
+
+const FRESH_NEXT = {logs: [], omittedLogs: 0, legend: []};
 
 /*
  * Helpers.
  */
 
 /**
- * `run` after `message`. A cell keeps its last answer while it runs again, so a quick re-run never
- * blanks its output, and starts a fresh log, so each run's log is its own.
+ * `run` after `message`. A cell keeps everything it shows while it runs again, so a quick rerun never
+ * blanks its output, and each run's log and legend replace the last run's once it ends.
  */
 export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): NotebookRun {
   switch (message.type) {
     case 'cell-started':
-      return updateCell(run, message.name, cell => ({...cell, status: 'running', logs: [], omittedLogs: 0}));
+      return updateCell(run, message.name, cell => ({...cell, status: 'running', next: FRESH_NEXT}));
     case 'cell-finished':
-      return updateCell(run, message.name, cell => ({
-        ...cell,
-        status: 'finished',
-        durationMs: message.durationMs,
-        exports: message.exports,
-        error: undefined,
-        blockedBy: undefined
-      }));
+      return drawSentControls(
+        updateCell(run, message.name, cell => ({
+          ...settleNext(cell),
+          status: 'finished',
+          durationMs: message.durationMs,
+          exports: message.exports,
+          error: undefined,
+          blockedBy: undefined,
+          controls: message.controls
+        })),
+        message.name
+      );
     case 'cell-failed':
       return updateCell(run, message.name, cell => ({
-        ...cell,
+        ...settleNext(cell),
         status: 'failed',
         durationMs: message.durationMs,
         exports: [],
@@ -81,6 +115,18 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
       }));
     case 'cell-log':
       return updateCell(run, message.name, cell => appendLog(cell, message.entries, message.omitted));
+    case 'cell-legend':
+      return updateCell(run, message.name, cell =>
+        cell.next === undefined
+          ? {...cell, legend: message.entries}
+          : {...cell, next: {...cell.next, legend: message.entries}}
+      );
+    case 'control-changed': {
+      // The cell's own code set it, which outranks any move still on its way.
+      const sent = new Map(run.sent);
+      sent.delete(controlKey(message.name, message.controlId));
+      return setControlValue({...run, sent}, message.name, message.controlId, message.value);
+    }
     case 'uncaught':
       return {...run, uncaught: message.error};
     default:
@@ -88,11 +134,75 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
   }
 }
 
-/** Past the runtime's own cap, the oldest entries go, and are counted. */
+/** `run` with a reader's move drawn at once, and held over older runs until a run draws it. */
+export function sendControlValue(
+  run: NotebookRun,
+  cellName: string,
+  controlId: number,
+  value: ControlValue
+): NotebookRun {
+  const sent = new Map(run.sent).set(controlKey(cellName, controlId), value);
+  return setControlValue({...run, sent}, cellName, controlId, value);
+}
+
+function setControlValue(
+  run: NotebookRun,
+  cellName: string,
+  controlId: number,
+  value: ControlValue
+): NotebookRun {
+  return updateCell(run, cellName, cell => ({
+    ...cell,
+    controls: cell.controls.map(control =>
+      control.id === controlId ? applyControlValue(control, value) : control
+    )
+  }));
+}
+
+/**
+ * The cell's controls as its run drew them, except where a sent value is newer. A run that drew the sent
+ * value acknowledges it, which stops holding it.
+ */
+function drawSentControls(run: NotebookRun, cellName: string): NotebookRun {
+  const cell = run.cells.get(cellName);
+  if (cell === undefined) {
+    return run;
+  }
+  const sent = new Map(run.sent);
+  const controls = cell.controls.map(control => {
+    const key = controlKey(cellName, control.id);
+    const value = sent.get(key);
+    if (value === undefined) {
+      return control;
+    }
+    const drawn = applyControlValue(control, value);
+    if (JSON.stringify(drawn) === JSON.stringify(control)) {
+      sent.delete(key);
+    }
+    return drawn;
+  });
+  return updateCell({...run, sent}, cellName, () => ({...cell, controls}));
+}
+
+function controlKey(cellName: string, controlId: number): string {
+  return `${cellName}#${controlId}`;
+}
+
+/** The run under way's log and legend, in the last run's place. */
+function settleNext(cell: CellRun): CellRun {
+  return cell.next === undefined ? cell : {...cell, ...cell.next, next: undefined};
+}
+
+/**
+ * Past the runtime's own cap, the oldest entries go, and are counted. A log written after its run
+ * ended, as by a timer, joins the shown log.
+ */
 function appendLog(cell: CellRun, entries: CellRun['logs'], omitted: number): CellRun {
-  const logs = [...cell.logs, ...entries];
+  const target = cell.next ?? cell;
+  const logs = [...target.logs, ...entries];
   const dropped = Math.max(0, logs.length - MAX_LOG_ENTRIES);
-  return {...cell, logs: logs.slice(dropped), omittedLogs: cell.omittedLogs + omitted + dropped};
+  const appended = {logs: logs.slice(dropped), omittedLogs: target.omittedLogs + omitted + dropped};
+  return cell.next === undefined ? {...cell, ...appended} : {...cell, next: {...cell.next, ...appended}};
 }
 
 function updateCell(run: NotebookRun, cellName: string, update: (cell: CellRun) => CellRun): NotebookRun {

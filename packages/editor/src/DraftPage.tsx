@@ -86,11 +86,28 @@ function DraftNotebook({opening, notebook}: {opening: NotebookOpening; notebook:
   const session = useId();
   const saveState =
     useEditorSelector(state => selectSaveState(state, session)) ?? computeOpeningState(opening);
-  const [saver] = useState(() =>
-    createDraftSaver(host.store, opening, state => dispatch(saveStateChanged({session, state})))
-  );
+  // Saves still on their way when the editor closes land with no editor to show them, and say nothing.
+  // React may close and reopen the effect, as its strict mode does, so each setup opens it again.
+  const [saver] = useState(() => {
+    const presence = {isOpen: false};
+    const created = createDraftSaver(host.store, opening, state => {
+      if (presence.isOpen) {
+        dispatch(saveStateChanged({session, state}));
+      }
+    });
+    return {
+      ...created,
+      open: () => {
+        presence.isOpen = true;
+      },
+      close: () => {
+        presence.isOpen = false;
+      }
+    };
+  });
   const leave = useEffectEvent(() => saver.leave());
   useEffect(() => {
+    saver.open();
     saver.start();
     // A phone can end a tab it put in the background without a `pagehide`, so going out of sight keeps
     // the latest edit too.
@@ -106,6 +123,7 @@ function DraftNotebook({opening, notebook}: {opening: NotebookOpening; notebook:
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
       leave();
+      saver.close();
       dispatch(sessionClosed(session));
     };
   }, [saver, dispatch, session]);

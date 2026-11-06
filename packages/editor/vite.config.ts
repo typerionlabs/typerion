@@ -1,6 +1,8 @@
 import {defineConfig} from 'vite-plus';
 import {playwright} from 'vite-plus/test/browser-playwright';
 
+import {TEST_PAGE_PORT} from '#/sandbox.fixture.ts';
+
 /*
  * Constants.
  */
@@ -30,8 +32,10 @@ export default defineConfig({
           name: 'browser',
           include: ['src/**/*.test.{ts,tsx}'],
           exclude: SERVER_SUITES,
-          // A test page on another site than the sandbox's `*.localhost`, as an app must be.
-          api: {host: '127.0.0.1'},
+          // A test page on another site than the sandbox's `*.localhost`, as an app must be, at the port
+          // the sandbox's server lets frame it.
+          api: {host: '127.0.0.1', port: TEST_PAGE_PORT, strictPort: true},
+          globalSetup: ['./globalSetup.ts'],
           browser: {
             enabled: true,
             provider: playwright(),

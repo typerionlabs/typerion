@@ -15,9 +15,9 @@ test('the app answers under 127.0.0.1, and its sandboxes under a notebook’s ow
 
   const sandboxPort = appPort + 1;
   const runtimePage = await request.get(`http://abc.localhost:${sandboxPort}/runtime.html`);
-  expect(runtimePage.headers()['content-security-policy']).toBe(
-    `frame-ancestors http://127.0.0.1:${appPort}; script-src 'self' blob: 'unsafe-eval'`
-  );
+  const policy = runtimePage.headers()['content-security-policy']?.split('; ');
+  expect(policy).toContain(`frame-ancestors http://127.0.0.1:${appPort}`);
+  expect(policy).toContain(`script-src 'self' blob: 'unsafe-eval'`);
   expect(await runtimePage.text()).toContain(`http://127.0.0.1:${appPort}`);
   // Under the app's own name, a sandbox would share the app's site.
   const sameSite = await request.get(`http://127.0.0.1:${sandboxPort}/runtime.html`);

@@ -3,9 +3,8 @@
  * text, and the runtime owns its values, so neither is here: only what the cell's chrome draws.
  */
 
-import {createEntityAdapter, createSlice} from '@reduxjs/toolkit';
+import {createAction, createEntityAdapter, createSlice} from '@reduxjs/toolkit';
 import type {PayloadAction} from '@reduxjs/toolkit';
-import type {CellLanguage} from '@typerionlabs/format';
 
 import type {CellProblem} from '#/cellProblems.ts';
 
@@ -15,9 +14,6 @@ import type {CellProblem} from '#/cellProblems.ts';
 
 type CellEntry = {
   readonly name: string;
-  readonly language: CellLanguage;
-  /** The source as opened, which the editor's stand-in shows until CodeMirror takes over. */
-  readonly initialSource: string;
   readonly isEditedSinceRun: boolean;
   /** Why the last press of Run in this cell did nothing. */
   readonly runBlock: string | undefined;
@@ -26,7 +22,12 @@ type CellEntry = {
 };
 
 /** A cell's problems in the source a check read. Plain arrays, as the store keeps its state. */
-type CheckedCell = {problems: CellProblem[]; source: string};
+export type CheckedCell = {problems: CellProblem[]; source: string};
+
+/** What a check says of the notebook as a whole. Its build, which holds JavaScript, stays out. */
+export type CheckSummary =
+  | {readonly kind: 'checked'; readonly errorCount: number; readonly notebookProblem: string | undefined}
+  | {readonly kind: 'crashed'; readonly message: string};
 
 /*
  * Constants.
@@ -34,26 +35,23 @@ type CheckedCell = {problems: CellProblem[]; source: string};
 
 const cellsAdapter = createEntityAdapter<CellEntry, string>({selectId: cell => cell.name});
 
+/** The view closed its notebook, so nothing of it shows when the next one opens. */
+export const notebookClosed = createAction('notebook/closed');
+
+/** A check landed: each cell's problems, and its word on the notebook. */
+export const checkLanded = createAction<{
+  readonly cells: Readonly<Record<string, CheckedCell>>;
+  readonly summary: CheckSummary;
+}>('check/landed');
+
 export const cellsSlice = createSlice({
   name: 'cells',
   initialState: cellsAdapter.getInitialState(),
   reducers: {
-    notebookOpened: (
-      state,
-      action: PayloadAction<
-        readonly {readonly name: string; readonly language: CellLanguage; readonly source: string}[]
-      >
-    ) => {
+    notebookOpened: (state, action: PayloadAction<readonly string[]>) => {
       cellsAdapter.setAll(
         state,
-        action.payload.map(cell => ({
-          name: cell.name,
-          language: cell.language,
-          initialSource: cell.source,
-          isEditedSinceRun: false,
-          runBlock: undefined,
-          checked: undefined
-        }))
+        action.payload.map(name => ({name, isEditedSinceRun: false, runBlock: undefined, checked: undefined}))
       );
     },
     /** Immer keeps the state as it was for a cell already marked, so a keystroke re-renders nothing. */
@@ -63,7 +61,10 @@ export const cellsSlice = createSlice({
         cell.isEditedSinceRun = true;
       }
     },
-    /** `stillEdited` names the cells edited while the run waited for its check, which it doesn't hold. */
+    /**
+     * A run started. Its payload names the cells edited while it waited for its check, whose marks stay,
+     * since the run doesn't hold those edits.
+     */
     runStarted: (state, action: PayloadAction<readonly string[]>) => {
       for (const cell of Object.values(state.entities)) {
         cell.isEditedSinceRun = action.payload.includes(cell.name);
@@ -74,18 +75,25 @@ export const cellsSlice = createSlice({
       for (const cell of Object.values(state.entities)) {
         cell.runBlock = cell.name === action.payload.cellName ? action.payload.reason : undefined;
       }
-    },
-    checkLanded: (state, action: PayloadAction<Readonly<Record<string, CheckedCell>>>) => {
-      for (const cell of Object.values(state.entities)) {
-        cell.checked = action.payload[cell.name];
-      }
     }
+  },
+  extraReducers: builder => {
+    builder.addCase(notebookClosed, state => cellsAdapter.removeAll(state));
+    builder.addCase(checkLanded, (state, action) => {
+      for (const cell of Object.values(state.entities)) {
+        const checked = action.payload.cells[cell.name];
+        // A cell whose check says what the last one did keeps it, so it doesn't draw again.
+        if (JSON.stringify(checked) !== JSON.stringify(cell.checked)) {
+          cell.checked = checked;
+        }
+      }
+    });
   },
   selectors: {
     selectCell: cellsAdapter.getSelectors().selectById
   }
 });
 
-export const {notebookOpened, cellEdited, runStarted, runBlocked, checkLanded} = cellsSlice.actions;
+export const {notebookOpened, cellEdited, runStarted, runBlocked} = cellsSlice.actions;
 
 export const {selectCell} = cellsSlice.selectors;

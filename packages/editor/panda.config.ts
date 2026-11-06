@@ -15,7 +15,11 @@ export default defineConfig({
       // The editor's roles, each named for what it styles and drawn from the design system's scale.
       // `none`, `codeSelection`, `cardBody` and the `article` container name restate ui's tokens under a
       // reference, since the Panda lint takes a token valued `0`, a mix or a `calc` as primitive.
-      tokens: {containerNames: {article: {value: 'article'}}},
+      tokens: {
+        containerNames: {article: {value: 'article'}},
+        // A legend swatch's stroke, which the design system's scale lacks.
+        sizes: {px4: {value: '4px'}}
+      },
       semanticTokens: {
         colors: {codeSelection: {value: '{colors.selection}'}},
         spacing: {
@@ -28,6 +32,11 @@ export default defineConfig({
           },
           sidebar: {DEFAULT: {value: '{spacing.3}'}, gap: {value: '{spacing.3}'}},
           notebook: {DEFAULT: {value: '{spacing.4}'}, cells: {value: '{spacing.6}'}},
+          legend: {
+            column: {value: '{spacing.4}'},
+            row: {value: '{spacing.1}'},
+            swatch: {value: '{spacing.1.5}'}
+          },
           cell: {
             block: {value: '{spacing.2}'},
             inline: {value: '{spacing.3}'},
@@ -52,7 +61,11 @@ export default defineConfig({
           valueRow: {gap: {value: '{spacing.1.6}'}, block: {value: '{spacing.0.4}'}},
           log: {value: '{spacing.0.5}'}
         },
-        sizes: {none: {value: '{sizes.0}'}},
+        sizes: {
+          none: {value: '{sizes.0}'},
+          // A legend's swatch is a short thick stroke, the shape a drawn line has in the picture.
+          swatch: {DEFAULT: {value: '{sizes.4.5}'}, stroke: {value: '{sizes.px4}'}}
+        },
         fontSizes: {
           code: {value: '{fontSizes.0.85}'},
           badge: {value: '{fontSizes.0.7}'},
@@ -60,6 +73,7 @@ export default defineConfig({
           log: {value: '{fontSizes.0.8}'},
           note: {value: '{fontSizes.0.9}'},
           notice: {value: '{fontSizes.0.95}'},
+          legend: {value: '{fontSizes.0.875}'},
           caption: {value: '{fontSizes.0.75}'},
           title: {value: '{fontSizes.1.5}'}
         },
@@ -70,7 +84,8 @@ export default defineConfig({
           current: {value: '{fontWeights.semibold}'}
         },
         lineHeights: {
-          badge: {value: '{lineHeights.1.4}'}
+          badge: {value: '{lineHeights.1.4}'},
+          legend: {value: '{lineHeights.1.25}'}
         },
         radii: {
           cardBody: {value: '{radii.card.inner}'},

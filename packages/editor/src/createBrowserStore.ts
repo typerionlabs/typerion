@@ -45,13 +45,13 @@ const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
 const FIRST_CELL_NAME = 'cell-1';
 
 /** A draft's id, which names its sandbox's host, so only ids `createId` could make are read. */
-const ID_PATTERN = new RegExp(`^[${ID_ALPHABET}]{${ID_LENGTH}}$`);
+export const DRAFT_ID_PATTERN = new RegExp(`^[${ID_ALPHABET}]{${ID_LENGTH}}$`);
 
 /*
  * Schemas.
  */
 
-const idSchema = v.pipe(v.string(), v.regex(ID_PATTERN));
+const idSchema = v.pipe(v.string(), v.regex(DRAFT_ID_PATTERN));
 
 const draftSchema = v.strictObject({
   id: idSchema,

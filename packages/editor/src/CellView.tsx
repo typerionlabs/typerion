@@ -1,10 +1,16 @@
+import type {ControlValue} from '@typerionlabs/runtime';
 import {Button, useIsHydrated} from '@typerionlabs/ui';
+import {useEffect, useState} from 'react';
+import type {ReactNode} from 'react';
 
+import {CellControls} from '#/CellControls.tsx';
 import {CellEditor} from '#/CellEditor.tsx';
 import type {CellProblem} from '#/cellProblems.ts';
 import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
 import type {CellRun} from '#/runStates.ts';
+import {createStatusSettler} from '#/statusSettler.ts';
+import type {StatusPhase} from '#/statusSettler.ts';
 import {css, cva} from '#styled-system/css/index.js';
 
 /*
@@ -31,8 +37,10 @@ export function CellView({
   run,
   runBlock,
   edits,
+  view,
   onSourceChange,
-  onRun
+  onRun,
+  onControlChange
 }: {
   readonly cellName: string;
   readonly initialSource: string;
@@ -44,10 +52,17 @@ export function CellView({
   /** Why the last press of Run in this cell did nothing. */
   readonly runBlock: string | undefined;
   readonly edits: 'edited' | 'unedited';
+  /** A view cell's frame, which draws where its output shows, with its controls under it. */
+  readonly view: ReactNode | undefined;
   readonly onSourceChange: (source: string) => void;
   readonly onRun: () => void;
+  readonly onControlChange: (controlId: number, value: ControlValue) => void;
 }) {
   const status = computeCellStatus(problems, run, edits);
+  const controls =
+    run.controls.length === 0 ? undefined : (
+      <CellControls cellName={cellName} controls={run.controls} onChange={onControlChange} />
+    );
   // Run is a React handler, so it waits for hydration rather than doing nothing before it.
   const isHydrated = useIsHydrated();
   return (
@@ -57,7 +72,7 @@ export function CellView({
           TS
         </abbr>
         <h2 className={cellHeading}>{cellName}</h2>
-        <StatusText status={status} />
+        <StatusText status={useSettledStatus(status, run.status)} />
         <Button size="sm" isDisabled={!isHydrated} onPress={onRun} aria-label={`Run cell ${cellName}`}>
           Run
         </Button>
@@ -82,6 +97,9 @@ export function CellView({
               {runBlock}
             </p>
           )}
+          {view === undefined && controls}
+          {view}
+          {view !== undefined && controls}
           <CellOutput run={run} />
         </section>
       </div>
@@ -405,3 +423,31 @@ const logLine = cva({
     }
   }
 });
+
+/*
+ * Helpers.
+ */
+
+/**
+ * The status the header shows, changed only when there's something new to tell, so a quick run never
+ * flashes "Running…" and a playing clock's runs don't churn a status a screen reader reads out.
+ * @sideEffect Schedules the status's later changes, and cancels them on unmount.
+ */
+function useSettledStatus(status: CellStatus, runStatus: CellRun['status']): CellStatus {
+  const [shown, setShown] = useState(status);
+  const [settler] = useState(() => createStatusSettler<CellStatus>(setShown));
+  const {text, shortText, tone} = status;
+  const phase = computeStatusPhase(tone, runStatus);
+  useEffect(() => {
+    settler.update({text, shortText, tone}, phase);
+  }, [settler, text, shortText, tone, phase]);
+  useEffect(() => settler.dispose, [settler]);
+  return shown;
+}
+
+function computeStatusPhase(tone: CellStatus['tone'], runStatus: CellRun['status']): StatusPhase {
+  if (tone === 'busy') {
+    return 'busy';
+  }
+  return runStatus === 'finished' && tone !== 'error' ? 'finished' : 'other';
+}

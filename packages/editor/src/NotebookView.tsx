@@ -1,19 +1,31 @@
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Notebook} from '@typerionlabs/format';
-import {createRuntimeHost} from '@typerionlabs/runtime';
-import type {FrameTheme, RuntimeHost} from '@typerionlabs/runtime';
-import {useEffect, useEffectEvent, useRef, useState} from 'react';
+import type {ControlValue} from '@typerionlabs/runtime';
+import {useEffect, useEffectEvent, useRef} from 'react';
 
 import {computeCellProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {CellView} from '#/CellView.tsx';
 import {useEditor} from '#/EditorProvider.tsx';
-import {planRun} from '#/runPlan.ts';
-import {applyRuntimeMessage, IDLE_RUN, NO_RUN} from '#/runStates.ts';
-import type {CellRun} from '#/runStates.ts';
-import {cellEdited, checkLanded, notebookOpened, runBlocked, runStarted, selectCell} from '#/state/cells.ts';
-import {checkSettled, selectCheck} from '#/state/check.ts';
+import {listCellsEditedSince, planRun} from '#/runPlan.ts';
+import {sendControlValue} from '#/runStates.ts';
+import {useCellRun, useRunValue} from '#/runStore.ts';
+import type {RunStore} from '#/runStore.ts';
+import {
+  cellEdited,
+  checkLanded,
+  notebookClosed,
+  notebookOpened,
+  runBlocked,
+  runStarted,
+  selectCell
+} from '#/state/cells.ts';
+import type {CheckedCell, CheckSummary} from '#/state/cells.ts';
+import {selectCheck} from '#/state/check.ts';
+import type {CheckState} from '#/state/check.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
+import {useNotebookRuntime} from '#/useNotebookRuntime.ts';
+import {ViewFrame} from '#/ViewFrame.tsx';
 import {css, cva} from '#styled-system/css/index.js';
 
 /*
@@ -30,8 +42,6 @@ type CheckLine = {readonly text: string; readonly tone: 'muted' | 'ok' | 'error'
 const CHECK_DELAY_MS = 250;
 
 const NO_PROBLEMS: readonly CellProblem[] = [];
-
-const DARK_SCHEME = '(prefers-color-scheme: dark)';
 
 /*
  * Components.
@@ -55,18 +65,20 @@ export function NotebookView({
   const {host, checker} = useEditor();
   const dispatch = useEditorDispatch();
   const check = useEditorSelector(selectCheck);
-  const frameRef = useRef<HTMLIFrameElement>(null);
-  const runtimeRef = useRef<RuntimeHost | undefined>(undefined);
   const sourcesRef = useRef(readSources(notebook));
-  const [run, setRun] = useState(NO_RUN);
+  const {runs, runtimeRef, frameRef, listRef} = useNotebookRuntime(host.sandboxOrigin(notebookId));
+  const uncaught = useRunValue(runs, run => run.uncaught);
   // The newest check, which a run waits for, the timer that starts the next, and a count of edits, with
   // the count at each cell's last, so an edit typed while a run waits stays marked as edited since.
+  // `isOpen` turns false as the view closes, so a check or a run that settles later says nothing into the
+  // store, which outlives the view and may hold the next notebook by then.
   const checkingRef = useRef<{
     latest: Promise<CheckOutcome> | undefined;
     timer: number | undefined;
     editCount: number;
     lastEditByCell: Map<string, number>;
-  }>({latest: undefined, timer: undefined, editCount: 0, lastEditByCell: new Map()});
+    isOpen: boolean;
+  }>({latest: undefined, timer: undefined, editCount: 0, lastEditByCell: new Map(), isOpen: true});
 
   const readNotebook = (): Notebook => ({
     ...notebook,
@@ -80,9 +92,8 @@ export function NotebookView({
     const pending = checker.check(readNotebook());
     checkingRef.current.latest = pending;
     void pending.then(outcome => {
-      if (checkingRef.current.latest === pending) {
-        dispatch(checkLanded(placeProblems(outcome, sources)));
-        dispatch(checkSettled(summarizeCheck(outcome)));
+      if (checkingRef.current.isOpen && checkingRef.current.latest === pending) {
+        dispatch(checkLanded({cells: placeProblems(outcome, sources), summary: summarizeCheck(outcome)}));
       }
     });
     return pending;
@@ -104,6 +115,9 @@ export function NotebookView({
     const startedAt = checking.editCount;
     const isCheckWaiting = checking.timer !== undefined || checking.latest === undefined;
     const outcome = await (isCheckWaiting ? checkNow() : checking.latest!);
+    if (!checking.isOpen) {
+      return;
+    }
     const plan = planRun(outcome, readNotebook());
     if (plan.kind === 'blocked') {
       dispatch(runBlocked({cellName, reason: plan.reason}));
@@ -116,62 +130,52 @@ export function NotebookView({
       );
       return;
     }
-    const stillEdited = [...checking.lastEditByCell].flatMap(([name, count]) =>
-      count > startedAt ? [name] : []
-    );
-    dispatch(runStarted(stillEdited));
+    dispatch(runStarted(listCellsEditedSince(checking.lastEditByCell, startedAt)));
     runtime.run(plan.cells);
   };
 
   // The cells' chrome starts afresh with each notebook, before its first check lands.
   const openNotebook = useEffectEvent(() => {
-    dispatch(notebookOpened(notebook.cells));
+    dispatch(notebookOpened(notebook.cells.map(cell => cell.name)));
     void checkNow();
   });
-  useEffect(() => openNotebook(), []);
-
   useEffect(() => {
-    const frame = frameRef.current;
-    if (frame === null) {
-      throw new Error('A notebook rendered without its runtime frame.');
-    }
-    const scheme = window.matchMedia(DARK_SCHEME);
-    // A sandbox origin the runtime refuses is the host's mistake, so it throws to the host's error page.
-    const runtime = createRuntimeHost(
-      frame,
-      host.sandboxOrigin(notebookId),
-      message => setRun(current => applyRuntimeMessage(current, message)),
-      {theme: computeTheme(scheme)}
-    );
-    runtimeRef.current = runtime;
-    const onSchemeChange = (): void => runtime.setTheme(computeTheme(scheme));
-    scheme.addEventListener('change', onSchemeChange);
+    const checking = checkingRef.current;
+    // Open again on each setup, since React may close and reopen an effect, as its strict mode does.
+    checking.isOpen = true;
+    openNotebook();
     return () => {
-      scheme.removeEventListener('change', onSchemeChange);
-      runtime.dispose();
-      runtimeRef.current = undefined;
+      checking.isOpen = false;
+      checking.latest = undefined;
+      window.clearTimeout(checking.timer);
+      dispatch(notebookClosed());
     };
-  }, [host, notebookId]);
+  }, [dispatch]);
 
-  useEffect(() => () => window.clearTimeout(checkingRef.current.timer), []);
+  const changeControl = (cellName: string, controlId: number, value: ControlValue): void => {
+    runs.update(current => sendControlValue(current, cellName, controlId, value));
+    runtimeRef.current?.setControl(cellName, controlId, value);
+  };
 
-  const line = computeCheckLine(check, run.uncaught);
+  const line = computeCheckLine(check, uncaught);
   return (
     <div className={notebookColumn}>
       <p className={checkLine({tone: line.tone})} role="status">
         {line.text}
       </p>
-      <ol className={cellList}>
+      <ol className={cellList} ref={listRef}>
         {notebook.cells.map(cell => (
-          <li key={cell.name}>
+          <li key={cell.name} data-cell={cell.name}>
             {cell.language === 'ts' ? (
               <NotebookCell
                 cellName={cell.name}
                 initialSource={cell.source}
                 readSource={() => sourcesRef.current.get(cell.name) ?? cell.source}
-                run={run.cells.get(cell.name) ?? IDLE_RUN}
+                runs={runs}
+                sandboxOrigin={cell.shell === undefined ? undefined : host.sandboxOrigin(notebookId)}
                 onSourceChange={source => handleSourceChange(cell.name, source)}
                 onRun={() => void runNotebook(cell.name)}
+                onControlChange={(controlId, value) => changeControl(cell.name, controlId, value)}
               />
             ) : (
               <p className={unsupportedCell}>
@@ -194,18 +198,24 @@ function NotebookCell({
   cellName,
   initialSource,
   readSource,
-  run,
+  runs,
+  sandboxOrigin,
   onSourceChange,
-  onRun
+  onRun,
+  onControlChange
 }: {
   cellName: string;
   initialSource: string;
   readSource: () => string;
-  run: CellRun;
+  runs: RunStore;
+  /** The sandbox a view cell's frame loads from, or `undefined` for a cell with no view. */
+  sandboxOrigin: string | undefined;
   onSourceChange: (source: string) => void;
   onRun: () => void;
+  onControlChange: (controlId: number, value: ControlValue) => void;
 }) {
   const cell = useEditorSelector(state => selectCell(state, cellName));
+  const run = useCellRun(runs, cellName);
   return (
     <CellView
       cellName={cellName}
@@ -218,6 +228,12 @@ function NotebookCell({
       edits={cell?.isEditedSinceRun === true ? 'edited' : 'unedited'}
       onSourceChange={onSourceChange}
       onRun={onRun}
+      onControlChange={onControlChange}
+      view={
+        sandboxOrigin === undefined ? undefined : (
+          <ViewFrame cellName={cellName} sandboxOrigin={sandboxOrigin} legend={run.legend} />
+        )
+      }
     />
   );
 }
@@ -256,7 +272,7 @@ const unsupportedCell = css({paddingInline: 'cell.inline', fontSize: 'note', col
  */
 
 /** The notebook's one line about itself: an error thrown outside any cell, then the check's answer. */
-function computeCheckLine(check: ReturnType<typeof selectCheck>, uncaught: string | undefined): CheckLine {
+function computeCheckLine(check: CheckState, uncaught: string | undefined): CheckLine {
   if (uncaught !== undefined) {
     return {text: uncaught, tone: 'error'};
   }
@@ -279,16 +295,11 @@ function readSources(notebook: Notebook): Map<string, string> {
   return new Map(notebook.cells.map(cell => [cell.name, cell.source]));
 }
 
-/** The scheme the page paints in, which a cell's frames follow. */
-function computeTheme(scheme: MediaQueryList): FrameTheme {
-  return scheme.matches ? 'dark' : 'light';
-}
-
 /** Each cell's problems, placed once per check, so a render never places them again. */
 function placeProblems(
   outcome: CheckOutcome,
   sources: ReadonlyMap<string, string>
-): Parameters<typeof checkLanded>[0] {
+): Record<string, CheckedCell> {
   const problems = outcome.kind === 'checked' ? outcome.result.problems : [];
   return Object.fromEntries(
     [...sources].map(([cellName, source]) => [
@@ -299,7 +310,7 @@ function placeProblems(
 }
 
 /** What the notebook's line says of a check, without its build, which stays out of the store. */
-function summarizeCheck(outcome: CheckOutcome): Parameters<typeof checkSettled>[0] {
+function summarizeCheck(outcome: CheckOutcome): CheckSummary {
   if (outcome.kind === 'crashed') {
     return {kind: 'crashed', message: outcome.message};
   }

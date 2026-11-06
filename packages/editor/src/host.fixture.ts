@@ -42,9 +42,13 @@ export const other = 1;
  */
 
 /** A host over notebooks kept in memory, for a page that must not touch a browser's storage. */
-export function createMemoryHost(options: {readonly sandboxOrigin: string}): EditorHost {
+export function createMemoryHost(options: {
+  readonly sandboxOrigin: string;
+  /** More notebooks to keep, by id, beside the sample and the other. */
+  readonly notebooks?: Readonly<Record<string, string>>;
+}): EditorHost {
   return {
-    store: createMemoryStore(),
+    store: createMemoryStore(options.notebooks ?? {}),
     paths: {home: '/', edit: id => `/drafts/${id}/edit`},
     navigate: () => undefined,
     sandboxOrigin: () => options.sandboxOrigin,
@@ -61,10 +65,11 @@ export const SAMPLE_OPENING: NotebookOpening = {
   journals: []
 };
 
-function createMemoryStore(): NotebookStore {
+function createMemoryStore(notebooks: Readonly<Record<string, string>>): NotebookStore {
   const texts = new Map([
     [SAMPLE_ID, {text: SAMPLE_TEXT, version: 1}],
-    [OTHER_ID, {text: OTHER_TEXT, version: 1}]
+    [OTHER_ID, {text: OTHER_TEXT, version: 1}],
+    ...Object.entries(notebooks).map(([id, text]) => [id, {text, version: 1}] as const)
   ]);
   return {
     list: () => Promise.resolve([...texts.keys()].map(id => ({id, title: id, editedAt: 0}))),

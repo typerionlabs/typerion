@@ -1,7 +1,7 @@
 import {readNotebookFile} from '@typerionlabs/format';
 import {expect, test} from 'vitest';
 
-import {planRun} from '#/runPlan.ts';
+import {listCellsEditedSince, planRun} from '#/runPlan.ts';
 
 /*
  * Constants.
@@ -27,4 +27,13 @@ test('a Run with nothing built says why instead of doing nothing', () => {
 
   expect(blocked).toMatchObject({kind: 'blocked', reason: expect.stringContaining('type errors')});
   expect(crashed).toMatchObject({kind: 'blocked', reason: expect.stringContaining('The checker stopped.')});
+});
+
+test('the cells edited after a run started waiting stay marked, and the rest clear', () => {
+  const lastEditByCell = new Map([
+    ['before', 2],
+    ['during', 5]
+  ]);
+
+  expect(listCellsEditedSince(lastEditByCell, 3)).toEqual(['during']);
 });
