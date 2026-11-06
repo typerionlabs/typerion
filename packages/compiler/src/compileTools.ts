@@ -1,4 +1,8 @@
-import {PROGRAM_ROOT, STATIC_FILES} from '#/notebookProgram.ts';
+import {createCdnClient} from '#/cdnClient.ts';
+import {PROGRAM_ROOT} from '#/notebookProgram.ts';
+import type {BaseFiles} from '#/notebookProgram.ts';
+import {createTypeAcquisition} from '#/typeAcquisition.ts';
+import type {TypeAcquisition} from '#/typeAcquisition.ts';
 import type {TypeScriptCheck, TypeScriptChecker, TypeScriptSession} from '#/types/compile.ts';
 
 /*
@@ -8,8 +12,23 @@ import type {TypeScriptCheck, TypeScriptChecker, TypeScriptSession} from '#/type
 /** The loaded compilers, which a caller passes to `buildNotebook` and never looks inside. */
 export type CompileTools = {
   readonly [COMPILERS]: {
-    /** Checks a notebook's files, all of them open, and closes those of the notebook before. */
-    readonly checkTypeScript: (files: ReadonlyMap<string, string>) => Promise<TypeScriptCheck>;
+    /**
+     * Checks a notebook's files, all of them open, and closes those of the notebook before. A session
+     * caches the files it reads once, so a change to `base` starts a new one.
+     */
+    readonly checkTypeScript: (
+      base: BaseFiles,
+      files: ReadonlyMap<string, string>
+    ) => Promise<TypeScriptCheck>;
+    /**
+     * The npm packages acquired so far, pinned to `lockedVersions`. A lock the acquisition can't serve
+     * starts a new one, which reads its files from the shared cache, and so does a notebook that writes
+     * a package the acquisition is too full to type, so one notebook's packages never crowd out another's.
+     */
+    readonly readTypeAcquisition: (
+      lockedVersions: ReadonlyMap<string, string>,
+      specifiers: readonly string[]
+    ) => TypeAcquisition;
   };
 };
 
@@ -21,14 +40,26 @@ const COMPILERS = Symbol('compilers');
 
 /**
  * One TypeScript session serves every build, so a build reparses only the files that changed since the
- * last. A crash ends the session, and the next build starts a new one.
+ * last. A crash ends the session, and the next build starts a new one. Acquired packages outlive builds
+ * too, and every acquisition shares one cache of declaration files, so a file is fetched once.
  */
-export function createCompileTools(checker: TypeScriptChecker): CompileTools {
-  let session: TypeScriptSession | undefined;
+export function createCompileTools(checker: TypeScriptChecker, fetchFile: typeof fetch): CompileTools {
+  let session: {readonly key: string; readonly session: TypeScriptSession} | undefined;
   const openFiles = new Map<string, string>();
-  const checkTypeScript = async (files: ReadonlyMap<string, string>): Promise<TypeScriptCheck> => {
-    const current = session ?? checker.startSession(PROGRAM_ROOT, STATIC_FILES);
-    session = current;
+  const cdn = createCdnClient(fetchFile);
+  // `let` because a lock it can't serve replaces it.
+  let acquisition = createTypeAcquisition(cdn);
+  const checkTypeScript = async (
+    base: BaseFiles,
+    files: ReadonlyMap<string, string>
+  ): Promise<TypeScriptCheck> => {
+    if (session !== undefined && session.key !== base.key) {
+      session.session.dispose();
+      session = undefined;
+      openFiles.clear();
+    }
+    const current = session?.session ?? checker.startSession(PROGRAM_ROOT, base.files);
+    session = {key: base.key, session: current};
     try {
       syncOpenFiles(current, openFiles, files);
       return await current.check([...files.keys()]);
@@ -39,7 +70,17 @@ export function createCompileTools(checker: TypeScriptChecker): CompileTools {
       throw error;
     }
   };
-  return {[COMPILERS]: {checkTypeScript}};
+  const readTypeAcquisition = (
+    lockedVersions: ReadonlyMap<string, string>,
+    specifiers: readonly string[]
+  ): TypeAcquisition => {
+    if (!acquisition.checkFitsLock(lockedVersions) || acquisition.checkIsFullFor(specifiers)) {
+      acquisition = createTypeAcquisition(cdn);
+    }
+    acquisition.pin(lockedVersions);
+    return acquisition;
+  };
+  return {[COMPILERS]: {checkTypeScript, readTypeAcquisition}};
 }
 
 /*

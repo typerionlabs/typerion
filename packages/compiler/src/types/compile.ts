@@ -1,3 +1,5 @@
+import type {LockEcosystem, LockTables} from '@typerionlabs/format';
+
 /*
  * Types.
  */
@@ -49,6 +51,15 @@ export type SourceProblem = {
 /** What the runtime runs: TypeScript, data and SQL cells, and text cells with live values. */
 export type BuiltNotebook = {
   readonly javascriptByCell: ReadonlyMap<string, string>;
+  /** The exact-version module URL of each package the cells import, by the specifier they write. */
+  readonly moduleUrlByPackage: ReadonlyMap<string, string>;
+};
+
+/** A package a cell imports that couldn't be resolved, and why. */
+export type PackageFailure = {
+  readonly ecosystem: LockEcosystem;
+  readonly name: string;
+  readonly reason: string;
 };
 
 /**
@@ -57,6 +68,9 @@ export type BuiltNotebook = {
 export type BuildResult = {
   readonly problems: readonly CompileProblem[];
   readonly built: BuiltNotebook | undefined;
+  /** Each package the build resolved that the notebook's lock doesn't pin yet, for the caller to merge. */
+  readonly lockAdditions: LockTables;
+  readonly packageFailures: readonly PackageFailure[];
 };
 
 /**

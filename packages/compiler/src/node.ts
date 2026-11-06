@@ -5,6 +5,15 @@ import type {CompileTools} from '#/compileTools.ts';
 import {loadTsrsChecker} from '#/tsrsChecker.ts';
 
 /*
+ * Types.
+ */
+
+export type LoadOptions = {
+  /** How npm packages' declarations are fetched from esm.sh. Node's own `fetch` by default. */
+  readonly fetch?: typeof fetch;
+};
+
+/*
  * Constants.
  */
 
@@ -15,6 +24,7 @@ const TSRS_WASM_URL = new URL('./vendor/tsrs/tsrs.wasm', import.meta.url);
  * builds a notebook never reads the WebAssembly.
  * @sideEffect Reads and compiles tsrs's WebAssembly from disk.
  */
-export async function loadCompileTools(): Promise<CompileTools> {
-  return createCompileTools(await loadTsrsChecker(await readFile(TSRS_WASM_URL)));
+export async function loadCompileTools(options: LoadOptions = {}): Promise<CompileTools> {
+  const checker = await loadTsrsChecker(await readFile(TSRS_WASM_URL));
+  return createCompileTools(checker, options.fetch ?? fetch);
 }

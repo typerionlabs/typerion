@@ -8,5 +8,6 @@ export type {
   CompileProblem,
   DependencyResolution,
   DependencyResolver,
+  PackageFailure,
   ProblemSeverity
 } from '#/types/compile.ts';

@@ -5,6 +5,7 @@ import {BUILT_IN_MODULE_TYPES} from '#/builtInModules.ts';
 import {compileDataCell} from '#/dataCells.ts';
 import {compileSqlCell} from '#/sqlCells.ts';
 import {compileTextCell} from '#/textCells.ts';
+import type {PackageTypes} from '#/typeAcquisition.ts';
 import type {SourceProblem} from '#/types/compile.ts';
 
 /*
@@ -53,6 +54,9 @@ export type ProgramCell = {
 };
 
 export type ProgramDependency = {readonly specifier: string; readonly source: string};
+
+/** The files a TypeScript session reads once, and the key that changes when any of them does. */
+export type BaseFiles = {readonly key: string; readonly files: Readonly<Record<string, string>>};
 
 type SharedModule = NotebookProgram['sharedModules'][number];
 
@@ -127,32 +131,7 @@ const RESERVED_WORDS: ReadonlySet<string> = new Set([
 
 const LANGUAGE_NAMES = {py: 'Python', r: 'R'} as const;
 
-/**
- * Emitted JavaScript keeps every specifier as written, so the runtime can point them at its own module URLs.
- */
-const TSCONFIG = JSON.stringify({
-  compilerOptions: {
-    strict: true,
-    target: 'es2022',
-    module: 'esnext',
-    moduleResolution: 'bundler',
-    moduleDetection: 'force',
-    jsx: 'react-jsx',
-    lib: ['es2023', 'dom', 'dom.iterable'],
-    types: [],
-    skipLibCheck: true,
-    rootDir: PROGRAM_ROOT,
-    outDir: OUT_DIR,
-    paths: {'cell:*': ['./cells/*'], 'typerion:*': ['./deps/*']}
-  },
-  include: ['cells', 'deps', BUILT_IN_MODULES_FILE]
-});
-
-/** The files every notebook's program shares, which never change between builds. */
-export const STATIC_FILES: Readonly<Record<string, string>> = {
-  [`${PROGRAM_ROOT}/tsconfig.json`]: TSCONFIG,
-  [`${PROGRAM_ROOT}/${BUILT_IN_MODULES_FILE}`]: BUILT_IN_MODULE_TYPES
-};
+const UNTYPED_PACKAGES_FILE = 'untyped-packages.d.ts';
 
 /**
  * Each cell that runs as its own module, beside the modules its `typerion:` imports bring and the
@@ -186,6 +165,54 @@ export function computeNotebookProgram(
 /*
  * Helpers.
  */
+
+/**
+ * The files a session reads once, under a key that changes whenever they do. An untyped package is
+ * declared a module of `any`, so importing it isn't an error that keeps the cell from running. Emitted
+ * JavaScript keeps every specifier as written, so the runtime can point them at its own module URLs.
+ */
+export function computeBaseFiles(packageTypes: PackageTypes): BaseFiles {
+  const resolved = [...packageTypes.packages.values()];
+  const packagePaths = resolved.flatMap(({specifier, typesPath}) =>
+    typesPath === undefined ? [] : [[specifier, [typesPath]] as const]
+  );
+  const tsconfig = JSON.stringify({
+    compilerOptions: {
+      strict: true,
+      target: 'es2022',
+      module: 'esnext',
+      moduleResolution: 'bundler',
+      moduleDetection: 'force',
+      jsx: 'react-jsx',
+      lib: ['es2023', 'dom', 'dom.iterable'],
+      types: [],
+      skipLibCheck: true,
+      rootDir: PROGRAM_ROOT,
+      outDir: OUT_DIR,
+      paths: {'cell:*': ['./cells/*'], 'typerion:*': ['./deps/*'], ...Object.fromEntries(packagePaths)}
+    },
+    include: ['cells', 'deps', BUILT_IN_MODULES_FILE, UNTYPED_PACKAGES_FILE]
+  });
+  const untyped = resolved
+    .filter(({typesPath}) => typesPath === undefined)
+    .map(({specifier}) => `declare module ${JSON.stringify(specifier)};`)
+    .join('\n');
+  // A module URL carries its version, and the revision changes with any declaration file, so together
+  // they stand in for the contents.
+  const key = [
+    ...resolved.map(({moduleUrl, typesPath}) => `${moduleUrl} ${typesPath ?? ''}`).toSorted(),
+    packageTypes.revision
+  ].join('\n');
+  return {
+    key,
+    files: {
+      ...Object.fromEntries(packageTypes.declarationFiles),
+      [`${PROGRAM_ROOT}/tsconfig.json`]: tsconfig,
+      [`${PROGRAM_ROOT}/${BUILT_IN_MODULES_FILE}`]: BUILT_IN_MODULE_TYPES,
+      [`${PROGRAM_ROOT}/${UNTYPED_PACKAGES_FILE}`]: untyped
+    }
+  };
+}
 
 /** Words a message in the author's terms, never by the file the program holds a module in. */
 export function describeProgramPaths(message: string): string {

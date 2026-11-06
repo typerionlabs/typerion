@@ -6,8 +6,11 @@ import type {WasmModule} from '#/vendor/tsrs/core.js';
  * Types.
  */
 
-/** Node's `WebAssembly`, which `@types/node` 22 doesn't declare, as far as this module uses it. */
-type WebAssemblyApi = {readonly compile: (bytes: Uint8Array) => Promise<WasmModule>};
+/** `WebAssembly`, which `@types/node` 22 doesn't declare, as far as this module uses it. */
+type WebAssemblyApi = {
+  readonly compile: (bytes: Uint8Array) => Promise<WasmModule>;
+  readonly compileStreaming: (response: Response) => Promise<WasmModule>;
+};
 
 /*
  * Constants.
@@ -15,12 +18,36 @@ type WebAssemblyApi = {readonly compile: (bytes: Uint8Array) => Promise<WasmModu
 
 const WEB_ASSEMBLY = (globalThis as unknown as {readonly WebAssembly: WebAssemblyApi}).WebAssembly;
 
+const WASM_CONTENT_TYPE = 'application/wasm';
+
 /**
- * tsrs behind the checker seam. tsrs's diagnostics already take the TypeScript API's shape.
+ * tsrs behind the checker seam, from its WebAssembly's bytes or the response that serves them. A
+ * response compiles as it streams in when the server names its type, as browsers require.
+ * tsrs's diagnostics already take the TypeScript API's shape.
  * @sideEffect Async: compiles the WebAssembly.
  */
-export async function loadTsrsChecker(wasm: Uint8Array): Promise<TypeScriptChecker> {
-  const module = await WEB_ASSEMBLY.compile(wasm);
+export async function loadTsrsChecker(wasm: Uint8Array | Response): Promise<TypeScriptChecker> {
+  return createTsrsChecker(await compileWasm(wasm));
+}
+
+/*
+ * Helpers.
+ */
+
+async function compileWasm(wasm: Uint8Array | Response): Promise<WasmModule> {
+  if (wasm instanceof Uint8Array) {
+    return WEB_ASSEMBLY.compile(wasm);
+  }
+  if (!wasm.ok) {
+    throw new Error(`Couldn't load the TypeScript checker: ${wasm.url} answered ${wasm.status}.`);
+  }
+  if ((wasm.headers.get('content-type') ?? '').startsWith(WASM_CONTENT_TYPE)) {
+    return WEB_ASSEMBLY.compileStreaming(wasm);
+  }
+  return WEB_ASSEMBLY.compile(new Uint8Array(await wasm.arrayBuffer()));
+}
+
+function createTsrsChecker(module: WasmModule): TypeScriptChecker {
   return {
     startSession: (root, files) => {
       const session = createSession(module, {fs: memoryFileSystem({...files}), cwd: root});

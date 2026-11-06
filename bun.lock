@@ -43,6 +43,7 @@
       "dependencies": {
         "@typerionlabs/format": "workspace:*",
         "acorn": "8.19.0",
+        "valibot": "1.5.0",
       },
     },
     "packages/format": {

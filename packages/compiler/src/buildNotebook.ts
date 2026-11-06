@@ -6,10 +6,27 @@ import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {readEmittedModule} from '#/emittedJavaScript.ts';
 import type {EmittedModule} from '#/emittedJavaScript.ts';
-import {checkIsNodeSpecifier, computeNotebookProgram, describeProgramPaths} from '#/notebookProgram.ts';
+import {
+  checkIsNodeSpecifier,
+  computeBaseFiles,
+  computeNotebookProgram,
+  describeProgramPaths
+} from '#/notebookProgram.ts';
 import type {NotebookProgram, ProgramCell, ProgramDependency} from '#/notebookProgram.ts';
+import {
+  computeLockAdditions,
+  computeModuleUrls,
+  computePackageWarnings,
+  listMissingPackages,
+  listPackageFailures,
+  listWrittenPackages,
+  readLockedVersions,
+  relabelPackageFailures
+} from '#/npmPackages.ts';
 import {computeSqlTableProblems} from '#/sqlCells.ts';
 import type {SqlSourceCell} from '#/sqlCells.ts';
+import {checkIsPackageSpecifier} from '#/typeAcquisition.ts';
+import type {TypeAcquisition} from '#/typeAcquisition.ts';
 import type {
   BuildResult,
   CellRange,
@@ -17,6 +34,7 @@ import type {
   DependencyResolver,
   ProblemSeverity,
   SourceProblem,
+  TypeScriptCheck,
   TypeScriptDiagnostic
 } from '#/types/compile.ts';
 
@@ -45,6 +63,13 @@ const MESSAGE_CHAIN_INDENT = '  ';
 const CELL_PREFIX = 'cell:';
 
 /**
+ * A check finds the packages it's missing, fetches them, and checks again. A package's declarations
+ * bring their own dependencies, so only the JSX runtime, which no cell writes, can ask for more: two
+ * follow-ups always suffice.
+ */
+const MAX_CHECK_ROUNDS = 3;
+
+/**
  * Builds a notebook: every problem, in the cell it's in, and the JavaScript of each cell that runs when
  * none is an error.
  * @sideEffect Async: runs the compiler, and asks `resolve` for each node the cells import.
@@ -68,20 +93,35 @@ export async function buildNotebook(
     )
   );
   const layout = computeNotebookProgram(notebook.cells, dependencies);
-  const {diagnostics, emitted} = await readCompilers(tools).checkTypeScript(layout.files);
+  const written = listWrittenPackages(notebook.cells);
+  const acquisition = readCompilers(tools).readTypeAcquisition(readLockedVersions(notebook.lock), written);
+  const {diagnostics, emitted} = await checkWithPackages(tools, layout.files, acquisition, written);
   const modules = new Map(
     layout.cells.map(cell => [cell.name, readEmittedModule(readEmitted(emitted, cell))] as const)
   );
+  const packages = [
+    ...new Set([
+      ...written,
+      ...[...modules.values()]
+        .flatMap(module => module?.importSpecifiers ?? [])
+        .filter(checkIsPackageSpecifier),
+      ...listMissingPackages(diagnostics)
+    ])
+  ];
   const sourceProblems = [
     ...layout.problems,
     ...computeOrderProblems(notebook.cells, layout.cells, modules),
     ...computeEmittedProblems(layout.cells, modules),
-    ...computeSqlProblems(notebook.cells, modules)
+    ...computeSqlProblems(notebook.cells, modules),
+    ...computePackageWarnings(notebook.cells, packages, acquisition)
   ];
   const checked = [
-    ...placeDiagnostics(
-      diagnostics.filter(diagnostic => !checkRepeatsFailure(diagnostic, failures)),
-      layout
+    ...relabelPackageFailures(
+      placeDiagnostics(
+        diagnostics.filter(diagnostic => !checkRepeatsFailure(diagnostic, failures)),
+        layout
+      ),
+      acquisition
     ),
     ...placeSourceProblems(notebook.cells, sourceProblems),
     ...describeFailures(imports, failures)
@@ -90,8 +130,12 @@ export async function buildNotebook(
     ...checked,
     ...describeUnreadModules(layout.cells, modules, checked)
   ]);
+  const packageResults = {
+    lockAdditions: computeLockAdditions(notebook.lock, packages, acquisition),
+    packageFailures: listPackageFailures(packages, acquisition)
+  };
   if (problems.some(problem => problem.severity === 'error')) {
-    return {problems, built: undefined};
+    return {problems, built: undefined, ...packageResults};
   }
   const javascriptByCell = new Map(
     layout.cells.flatMap(cell => {
@@ -99,12 +143,56 @@ export async function buildNotebook(
       return module === undefined ? [] : [[cell.name, module.javascript] as const];
     })
   );
-  return {problems, built: {javascriptByCell}};
+  const moduleUrlByPackage = computeModuleUrls(packages, acquisition);
+  return {problems, built: {javascriptByCell, moduleUrlByPackage}, ...packageResults};
 }
 
 /*
  * Helpers.
  */
+
+/**
+ * Checks the program with the packages its cells write fetched first, then again with each package the
+ * check found missing.
+ * @sideEffect Async: runs the compiler, and fetches packages' declarations.
+ */
+async function checkWithPackages(
+  tools: CompileTools,
+  files: ReadonlyMap<string, string>,
+  acquisition: TypeAcquisition,
+  written: readonly string[]
+): Promise<TypeScriptCheck> {
+  const {checkTypeScript} = readCompilers(tools);
+  await acquisition.acquire(written);
+  const readBase = () =>
+    computeBaseFiles({
+      packages: acquisition.getPackages(),
+      declarationFiles: acquisition.getFiles(),
+      revision: acquisition.getRevision()
+    });
+  // Each package is asked about once per build. One that failed in an earlier build, such as while
+  // offline, is asked about again.
+  const asked = new Set(written);
+  // `let` because each round replaces the check.
+  let check = await checkTypeScript(readBase(), files);
+  for (let round = 1; round < MAX_CHECK_ROUNDS; round += 1) {
+    const missing = listMissingPackages(check.diagnostics).filter(
+      specifier => !acquisition.getPackages().has(specifier) && !asked.has(specifier)
+    );
+    if (missing.length === 0) {
+      return check;
+    }
+    for (const specifier of missing) {
+      asked.add(specifier);
+    }
+    await acquisition.acquire(missing);
+    if (!missing.some(specifier => acquisition.getPackages().has(specifier))) {
+      return check;
+    }
+    check = await checkTypeScript(readBase(), files);
+  }
+  return check;
+}
 
 /**
  * Each `typerion:` node import in a TypeScript cell. A cell the module lexer can't read, such as one with

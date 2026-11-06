@@ -1,0 +1,50 @@
+{
+  "GET https://esm.sh/clsx@2.1.0/clsx.d.mts": {
+    "status": 200,
+    "url": "https://esm.sh/clsx@2.1.0/clsx.d.mts",
+    "headers": {},
+    "text": "export type ClassValue = ClassArray | ClassDictionary | string | number | null | boolean | undefined;\nexport type ClassDictionary = Record<string, any>;\nexport type ClassArray = ClassValue[];\n\nexport function clsx(...inputs: ClassValue[]): string;\nexport default clsx;\n"
+  },
+  "GET https://esm.sh/clsx@2.1.1/clsx.d.mts": {
+    "status": 200,
+    "url": "https://esm.sh/clsx@2.1.1/clsx.d.mts",
+    "headers": {},
+    "text": "export type ClassValue = ClassArray | ClassDictionary | string | number | bigint | null | boolean | undefined;\nexport type ClassDictionary = Record<string, any>;\nexport type ClassArray = ClassValue[];\n\nexport function clsx(...inputs: ClassValue[]): string;\nexport default clsx;\n"
+  },
+  "HEAD https://esm.sh/clsx?target=es2022": {
+    "status": 200,
+    "url": "https://esm.sh/clsx?target=es2022",
+    "headers": {
+      "x-esm-path": "/clsx@2.1.1/es2022/clsx.mjs",
+      "x-typescript-types": "https://esm.sh/clsx@2.1.1/clsx.d.mts"
+    }
+  },
+  "HEAD https://esm.sh/clsx@2.1.0?target=es2022": {
+    "status": 200,
+    "url": "https://esm.sh/clsx@2.1.0?target=es2022",
+    "headers": {
+      "x-esm-path": "/clsx@2.1.0/es2022/clsx.mjs",
+      "x-typescript-types": "https://esm.sh/clsx@2.1.0/clsx.d.mts"
+    }
+  },
+  "HEAD https://esm.sh/clsx@2.1.1?target=es2022": {
+    "status": 200,
+    "url": "https://esm.sh/clsx@2.1.1?target=es2022",
+    "headers": {
+      "x-esm-path": "/clsx@2.1.1/es2022/clsx.mjs",
+      "x-typescript-types": "https://esm.sh/clsx@2.1.1/clsx.d.mts"
+    }
+  },
+  "HEAD https://esm.sh/no-such-package-typerion-zz?target=es2022": {
+    "status": 404,
+    "url": "https://esm.sh/no-such-package-typerion-zz?target=es2022",
+    "headers": {}
+  },
+  "HEAD https://esm.sh/noop3?target=es2022": {
+    "status": 200,
+    "url": "https://esm.sh/noop3?target=es2022",
+    "headers": {
+      "x-esm-path": "/noop3@1000.0.0/es2022/noop3.mjs"
+    }
+  }
+}

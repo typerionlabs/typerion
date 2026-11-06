@@ -1,0 +1,39 @@
+{
+  "problems": [
+    {
+      "cell": "classes",
+      "line": 9,
+      "column": 18,
+      "endLine": 9,
+      "endColumn": 25,
+      "severity": "warning",
+      "code": "package-untyped",
+      "message": "'noop3' has no type declarations, on esm.sh or in a types package, so its values are typed `any`. It runs, but the checker can't catch mistakes in how this cell uses it."
+    }
+  ],
+  "javascript": {
+    "classes": "import { clsx } from 'clsx';\nimport noop from 'noop3';\nexport const classes = clsx('card', { active: true });\nexport const run = noop;\n",
+    "box": "import { jsx as _jsx } from \"react/jsx-runtime\";\nexport const box = _jsx(\"div\", { className: \"card\", children: \"Hi\" });\n"
+  },
+  "packages": {
+    "moduleUrls": {
+      "clsx": "https://esm.sh/clsx@2.1.1?target=es2022",
+      "noop3": "https://esm.sh/noop3@1000.0.0?target=es2022",
+      "react/jsx-runtime": "https://esm.sh/react@19.3.1/jsx-runtime?target=es2022"
+    },
+    "lockAdditions": {
+      "npm": {
+        "clsx": {
+          "version": "2.1.1"
+        },
+        "noop3": {
+          "version": "1000.0.0"
+        },
+        "react": {
+          "version": "19.3.1"
+        }
+      }
+    },
+    "failures": []
+  }
+}

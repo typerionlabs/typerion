@@ -1,7 +1,7 @@
 import {readNotebookFile} from '@typerionlabs/format';
 import {describe, expect, it} from 'vite-plus/test';
 
-import {checkIsNodeSpecifier, computeNotebookProgram} from '#/notebookProgram.ts';
+import {checkIsNodeSpecifier, computeBaseFiles, computeNotebookProgram} from '#/notebookProgram.ts';
 
 /*
  * Constants.
@@ -49,5 +49,33 @@ describe('checkIsNodeSpecifier', () => {
     expect(checkIsNodeSpecifier('physics/constants')).toBe(false);
     expect(checkIsNodeSpecifier('typerion:Physics/constants')).toBe(false);
     expect(checkIsNodeSpecifier('typerion:physics/constants/light')).toBe(false);
+  });
+});
+
+describe('computeBaseFiles', () => {
+  it('changes its key when a declaration file changes at the same count', () => {
+    const packages = new Map([
+      [
+        'lib',
+        {
+          specifier: 'lib',
+          moduleUrl: 'https://esm.sh/lib@1.0.0',
+          typesPath: '/esm.sh/lib@1.0.0/index.d.ts',
+          isTypesTruncated: false
+        }
+      ]
+    ]);
+    const before = computeBaseFiles({
+      packages,
+      declarationFiles: new Map([['/esm.sh/lib@1.0.0/index.d.ts', 'a']]),
+      revision: '0.1'
+    });
+    const after = computeBaseFiles({
+      packages,
+      declarationFiles: new Map([['/esm.sh/lib@1.0.0/index.d.ts', 'b']]),
+      revision: '0.2'
+    });
+
+    expect(after.key).not.toBe(before.key);
   });
 });

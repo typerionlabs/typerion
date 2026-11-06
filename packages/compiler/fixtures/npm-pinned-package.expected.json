@@ -1,0 +1,13 @@
+{
+  "problems": [],
+  "javascript": {
+    "classes": "import { clsx } from 'clsx';\nexport const classes = clsx('card');\n"
+  },
+  "packages": {
+    "moduleUrls": {
+      "clsx": "https://esm.sh/clsx@2.1.0?target=es2022"
+    },
+    "lockAdditions": {},
+    "failures": []
+  }
+}
