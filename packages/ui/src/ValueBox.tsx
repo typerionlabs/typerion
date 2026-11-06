@@ -1,0 +1,108 @@
+import {useRef, useState} from 'react';
+import type {CSSProperties} from 'react';
+import {useLocale} from 'react-aria-components';
+
+import {useEarlyInput} from '#/earlyInput.ts';
+import {
+  formatControlInput,
+  formatControlValue,
+  parseLocaleNumber,
+  readReaderLocale,
+  SERVER_LOCALE
+} from '#/numberText.ts';
+import {VALUE_BOX_VARS} from '#/theme/controlVars.ts';
+
+/*
+ * Components.
+ */
+
+/**
+ * A number a reader types, shown formatted until the box takes focus, then as the reader writes it.
+ * Enter or leaving the box takes the number, held to the bounds, and Escape puts back the one there was.
+ * Text that isn't a number puts it back too, so the box never holds what its control doesn't. Typed
+ * before the page's code loaded, it is read once the page hydrates.
+ */
+export function ValueBox({
+  id,
+  value,
+  name,
+  min,
+  max,
+  className,
+  onCommit
+}: {
+  id: string;
+  value: number;
+  name: string;
+  min: number;
+  max: number;
+  className: string;
+  onCommit: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | undefined>(undefined);
+  const {locale} = useLocale();
+  const shown = formatControlValue(value, locale);
+  const typing = formatControlInput(value, locale);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const commit = (text: string, textLocale: string): void => {
+    setDraft(undefined);
+    const typed = parseLocaleNumber(text, textLocale);
+    if (typed !== undefined) {
+      onCommit(Math.min(max, Math.max(min, typed)));
+    }
+  };
+  // Typed before the page's code loaded, so in the reader's own locale, while the page still writes in
+  // the server's. A box still being typed in keeps the text as it is, for the reader to finish.
+  useEarlyInput(id, early => {
+    if (document.activeElement === inputRef.current) {
+      setDraft(early);
+      return;
+    }
+    commit(early, readReaderLocale());
+  });
+  // Sized from the server's text and the reader's, the longer, so the box keeps its width as it wakes.
+  const widest = Math.max(
+    ...[min, max, value].map(bound =>
+      Math.max(formatControlValue(bound, SERVER_LOCALE).length, formatControlValue(bound, locale).length)
+    )
+  );
+  const sizeVars = {[VALUE_BOX_VARS.shown]: String(shown.length), [VALUE_BOX_VARS.widest]: String(widest)};
+  return (
+    <input
+      className={className}
+      id={id}
+      ref={inputRef}
+      type="text"
+      // A range below zero needs a minus, which a phone's decimal pad lacks.
+      inputMode={min >= 0 ? 'decimal' : 'text'}
+      autoComplete="off"
+      spellCheck={false}
+      aria-label={`${name}, typed`}
+      size={widest + 1}
+      style={sizeVars as CSSProperties}
+      value={draft ?? shown}
+      onFocus={event => {
+        // React replays a focus that came while the page woke, after the typing it hydrated in time to
+        // hear. That typing stays, and isn't selected.
+        const typed = event.currentTarget.value;
+        if (typed !== shown) {
+          setDraft(current => current ?? typed);
+          return;
+        }
+        setDraft(current => current ?? typing);
+        event.currentTarget.select();
+      }}
+      onChange={event => setDraft(event.currentTarget.value)}
+      onBlur={event => commit(event.currentTarget.value, locale)}
+      onKeyDown={event => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          commit(event.currentTarget.value, locale);
+        }
+        if (event.key === 'Escape') {
+          setDraft(typing);
+        }
+      }}
+    />
+  );
+}

@@ -2,6 +2,8 @@ import {defineConfig} from '@pandacss/dev';
 
 import {buttonRecipe} from './src/recipes/button.ts';
 import {checkboxRecipe} from './src/recipes/checkbox.ts';
+import {choicePillsRecipe} from './src/recipes/choicePills.ts';
+import {colorPickerRecipe} from './src/recipes/colorPicker.ts';
 import {iconRecipe} from './src/recipes/icon.ts';
 import {linkRecipe} from './src/recipes/link.ts';
 import {menuRecipe} from './src/recipes/menu.ts';
@@ -10,7 +12,9 @@ import {numberFieldRecipe} from './src/recipes/numberField.ts';
 import {popoverRecipe} from './src/recipes/popover.ts';
 import {searchFieldRecipe} from './src/recipes/searchField.ts';
 import {segmentedControlRecipe} from './src/recipes/segmentedControl.ts';
+import {sliderRecipe} from './src/recipes/slider.ts';
 import {switchControlRecipe} from './src/recipes/switchControl.ts';
+import {tabBarRecipe} from './src/recipes/tabBar.ts';
 import {textFieldRecipe} from './src/recipes/textField.ts';
 import {tooltipRecipe} from './src/recipes/tooltip.ts';
 import {FONT_FACES} from './src/theme/fontFaces.ts';
@@ -94,13 +98,17 @@ export default defineConfig({
     },
     slotRecipes: {
       checkbox: checkboxRecipe,
+      choicePills: choicePillsRecipe,
+      colorPicker: colorPickerRecipe,
       menu: menuRecipe,
       nativeSelect: nativeSelectRecipe,
       numberField: numberFieldRecipe,
       popover: popoverRecipe,
       searchField: searchFieldRecipe,
       segmentedControl: segmentedControlRecipe,
+      slider: sliderRecipe,
       switchControl: switchControlRecipe,
+      tabBar: tabBarRecipe,
       textField: textFieldRecipe,
       tooltip: tooltipRecipe
     }

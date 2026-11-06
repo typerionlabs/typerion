@@ -38,10 +38,10 @@ export const nativeSelectRecipe = defineSlotRecipe({
       rowGap: 'field.gap',
       minWidth: '0'
     },
+    // An author control's name, in the code face, as every author control's is.
     label: {
-      fontFamily: 'body',
-      fontSize: 'label',
-      fontWeight: 'label',
+      fontFamily: 'code',
+      fontSize: 'authorControl',
       color: 'text'
     },
     // Draws the chevron, since the platform's own sits hard against the menu's edge.

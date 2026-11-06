@@ -1,0 +1,142 @@
+/*
+ * A picker heavy enough to load apart from the page, such as a color's or a date's. Its field shows the
+ * value at once, as the server rendered it, and becomes the picker in the same box once it nears the
+ * screen after hydration, so nothing moves. A press on its button before then opens the picker once it
+ * has loaded.
+ */
+
+import {startTransition, useEffect, useRef, useState} from 'react';
+import type {PointerEvent} from 'react';
+
+import {EARLY_PRESS_ATTRIBUTE, useEarlyInput} from '#/earlyInput.ts';
+import {useIsHydrated} from '#/useIsHydrated.ts';
+
+/*
+ * Constants.
+ */
+
+/** How far ahead of the screen a field starts loading its picker, so it is ready when it arrives. */
+const LOAD_AHEAD_MARGIN = '400px';
+
+/*
+ * Helpers.
+ */
+
+/**
+ * When a field the server rendered at rest becomes its picker: once it nears the screen after the page
+ * hydrates, or at once when the reader presses its button, even before the page's code loaded, given
+ * `EARLY_INPUT_SCRIPT`. The resting button is named as the picker's own is, by `name` and the field's
+ * label, so a screen reader hears the same name before and after it wakes.
+ * @sideEffect Observes the host element's distance from the screen.
+ */
+export function useLazyPicker(
+  buttonId: string,
+  {name, labelId, preload}: {name: string; labelId: string; preload: () => unknown}
+) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const isHydrated = useIsHydrated();
+  const [isWanted, setIsWanted] = useState(false);
+  const [isOpenRequested, setIsOpenRequested] = useState(false);
+  const [isFocusedAtStart, setIsFocusedAtStart] = useState(false);
+  // In a transition, so the resting field stays as it is while the picker loads, and the picker takes
+  // its place once, when ready, rather than a second resting field in between.
+  const want = (): void => startTransition(() => setIsWanted(true));
+  const requestOpen = (): void => {
+    setIsOpenRequested(true);
+    want();
+  };
+  useEarlyInput(buttonId, requestOpen);
+
+  /**
+   * A pointer pressing the resting button starts the picker loading at once, and opens it as the press
+   * ends on the field, even when the picker has taken the button's place in between, which would lose
+   * the button's own click. The field stays as it is until then, since swapping the pressed button would
+   * lose the press's end too. A press that leaves the field, or that the browser takes for a scroll,
+   * opens nothing.
+   * @sideEffect Starts loading the picker, and listens for the press's end until it comes.
+   */
+  const startPress = (event: PointerEvent<HTMLButtonElement>): void => {
+    if (event.button !== 0) {
+      return;
+    }
+    preload();
+    const pressed = event.currentTarget;
+    const pressEnd = new AbortController();
+    const endPress = (upEvent: Event): void => {
+      pressEnd.abort();
+      const isOnField =
+        upEvent.target === pressed ||
+        (upEvent.target instanceof Node && hostRef.current?.contains(upEvent.target) === true);
+      if (isOnField) {
+        requestOpen();
+      }
+    };
+    // On the window for a release on whatever took the button's place, and on the button itself, which
+    // a release still reaches once it has left the page.
+    window.addEventListener('pointerup', endPress, {signal: pressEnd.signal});
+    pressed.addEventListener('pointerup', endPress, {signal: pressEnd.signal});
+    window.addEventListener('pointercancel', () => pressEnd.abort(), {signal: pressEnd.signal});
+  };
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!isHydrated || isWanted || host === null) {
+      return undefined;
+    }
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          want();
+        }
+      },
+      {rootMargin: LOAD_AHEAD_MARGIN}
+    );
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [isHydrated, isWanted]);
+
+  return {
+    hostRef,
+    isWanted,
+    /** Props for the resting field's button, which the picker's own button takes over from. */
+    restingButton: {
+      id: buttonId,
+      type: 'button' as const,
+      'aria-label': name,
+      'aria-labelledby': `${buttonId} ${labelId}`,
+      'aria-haspopup': 'dialog' as const,
+      'aria-expanded': 'false' as const,
+      [EARLY_PRESS_ATTRIBUTE]: isHydrated ? undefined : '',
+      onFocus: () => setIsFocusedAtStart(true),
+      onBlur: () => setIsFocusedAtStart(false),
+      onPointerDown: startPress,
+      // A keyboard's press, and a pointer's when nothing took the button's place.
+      onClick: requestOpen
+    },
+    /** Props for the picker: whether it opens at once, takes focus, and how it ends the ask. */
+    pickerStart: {
+      isOpenAtStart: isOpenRequested,
+      isFocusedAtStart,
+      onClose: () => setIsOpenRequested(false)
+    }
+  };
+}
+
+/**
+ * A picker's popover, open when the reader asked for it before the picker loaded. The ask can land after
+ * the picker has mounted, as it does in Firefox and WebKit, where a `defaultOpen` read at mount would
+ * miss it, so the popover opens whenever the ask arrives, until the reader closes it.
+ * @sideEffect Calls `onClose` when the reader closes the popover.
+ */
+export function useRequestedOpen(isRequested: boolean, onClose: () => void) {
+  const [isOpenedHere, setIsOpenedHere] = useState(false);
+  return {
+    isOpen: isRequested || isOpenedHere,
+    onOpenChange: (isOpening: boolean): void => {
+      setIsOpenedHere(isOpening);
+      if (!isOpening) {
+        onClose();
+      }
+    }
+  };
+}

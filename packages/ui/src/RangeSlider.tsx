@@ -1,0 +1,350 @@
+import {useId, useRef, useState} from 'react';
+import type {CSSProperties, PointerEvent, RefObject} from 'react';
+import {useLocale} from 'react-aria-components';
+
+import {useEarlyInput} from '#/earlyInput.ts';
+import {formatControlValue, joinUnit} from '#/numberText.ts';
+import {ResetButton} from '#/ResetButton.tsx';
+import {readThumbPx, useValueText} from '#/sliderInput.ts';
+import {
+  checkTrack,
+  computeKeyValue,
+  computeNativePosition,
+  computeNativeRange,
+  computeNativeValue,
+  computePointerValue,
+  computeTrackPlace
+} from '#/sliderScale.ts';
+import type {SliderScale, SliderTrack} from '#/sliderScale.ts';
+import {SLIDER_VARS} from '#/theme/controlVars.ts';
+import {useIsHydrated} from '#/useIsHydrated.ts';
+import {ValueBox} from '#/ValueBox.tsx';
+import {slider} from '#styled-system/recipes/index.js';
+
+/*
+ * Types.
+ */
+
+/** A pair of values, low then high. */
+export type RangeValue = readonly [number, number];
+
+export type RangeSliderProps = {
+  label: string;
+  value: RangeValue;
+  onChange: (value: RangeValue) => void;
+  min: number;
+  max: number;
+  /** Without one, the thumbs move freely and an arrow key moves one a hundredth of the span. */
+  step?: number;
+  /** Where the author set the pair, which Reset goes back to. */
+  defaultValue: RangeValue;
+  /** `log` spreads each order of magnitude evenly, for a span such as 0.01 to 100. */
+  scale?: SliderScale;
+  /** Runs from `max` at the left to `min` at the right. */
+  isReversed?: boolean;
+  /** Written after the pair, such as `km`. */
+  unit?: string;
+};
+
+type End = 'low' | 'high';
+
+/** The pointer dragging a thumb, and the value of the end it leaves where it is. */
+type Drag = {readonly pointerId: number; readonly fixed: number};
+
+/*
+ * Components.
+ */
+
+/**
+ * Two thumbs on one track, and a typed box for each end. Each thumb is a native range input, so each is
+ * a slider to a screen reader and to the arrow keys, and each moves before the page's code loads. The
+ * pair always reads low then high: a thumb moved past the other takes its place, by pointer, key or
+ * typing, and focus follows the thumb that moved, so two thumbs at one place can each be pulled out
+ * either way.
+ */
+export function RangeSlider({
+  label,
+  value,
+  onChange,
+  min,
+  max,
+  step,
+  defaultValue,
+  scale = 'linear',
+  isReversed = false,
+  unit
+}: RangeSliderProps) {
+  const track: SliderTrack = {min, max, step, scale, isReversed};
+  checkTrack(label, track);
+  const inputId = useId();
+  const lowRef = useRef<HTMLInputElement>(null);
+  const highRef = useRef<HTMLInputElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const isHydrated = useIsHydrated();
+  const [low, high] = value;
+
+  const {move, moveEnd} = usePairMoves({value, onChange, lowRef, highRef, trackRef});
+  const drag = useThumbDrag({track, value, trackRef, lowRef, highRef, move});
+
+  const classes = slider();
+  const thumbShared = {track, label, unit, className: classes.thumb, isDragHeld: drag.isHeld, moveEnd};
+  return (
+    <div className={classes.root}>
+      <span className={classes.label}>{label}</span>
+      <span className={classes.pair}>
+        <ValueBox
+          id={`${inputId}-low-value`}
+          value={low}
+          name={`${label}, low`}
+          min={min}
+          max={max}
+          className={classes.valueBox}
+          onCommit={typed => moveEnd('low', typed)}
+        />
+        <span aria-hidden="true">–</span>
+        <ValueBox
+          id={`${inputId}-high-value`}
+          value={high}
+          name={`${label}, high`}
+          min={min}
+          max={max}
+          className={classes.valueBox}
+          onCommit={typed => moveEnd('high', typed)}
+        />
+        {unit}
+      </span>
+      <div className={classes.line}>
+        <div
+          className={classes.track}
+          ref={trackRef}
+          role="group"
+          aria-label={label}
+          data-hydrated={isHydrated ? '' : undefined}
+          data-dragging={drag.isDragging ? '' : undefined}
+          style={computeFillVars(track, value)}
+          {...drag.trackHandlers}
+        >
+          <RangeThumb {...thumbShared} rangeEnd="low" id={`${inputId}-low`} inputRef={lowRef} own={low} />
+          <RangeThumb {...thumbShared} rangeEnd="high" id={`${inputId}-high`} inputRef={highRef} own={high} />
+        </div>
+        <ResetButton
+          name={label}
+          isAtDefault={checkIsSamePair(value, defaultValue)}
+          className={classes.reset}
+          onReset={() => {
+            onChange(defaultValue);
+            lowRef.current?.focus();
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** One end's native range input, which a keyboard, a screen reader, and before hydration a pointer move. */
+function RangeThumb({
+  rangeEnd,
+  id,
+  inputRef,
+  own,
+  track,
+  label,
+  unit,
+  className,
+  isDragHeld,
+  moveEnd
+}: {
+  rangeEnd: End;
+  id: string;
+  inputRef: RefObject<HTMLInputElement | null>;
+  own: number;
+  track: SliderTrack;
+  label: string;
+  unit: string | undefined;
+  className: string;
+  isDragHeld: () => boolean;
+  moveEnd: (end: End, moved: number) => void;
+}) {
+  const {locale} = useLocale();
+  const valueText = joinUnit(formatControlValue(own, locale), unit);
+  useValueText(inputRef, valueText);
+  useEarlyInput(id, early => {
+    const position = Number(early);
+    if (Number.isFinite(position)) {
+      moveEnd(rangeEnd, computeNativeValue(track, position));
+    }
+  });
+  const native = computeNativeRange(track);
+  return (
+    <input
+      className={className}
+      id={id}
+      ref={inputRef}
+      type="range"
+      dir={track.isReversed ? 'rtl' : undefined}
+      aria-label={`${label}, ${rangeEnd}`}
+      min={native.min}
+      max={native.max}
+      step={native.step}
+      value={computeNativePosition(track, own)}
+      aria-valuetext={valueText}
+      // As a single slider's, the head script may drop the value text before hydration.
+      suppressHydrationWarning
+      onChange={event => {
+        // A drag the track follows moves the thumbs itself.
+        if (!isDragHeld()) {
+          moveEnd(rangeEnd, computeNativeValue(track, Number(event.currentTarget.value)));
+        }
+      }}
+      onKeyDown={event => {
+        const next = computeKeyValue(track, own, event.key);
+        if (next !== undefined) {
+          event.preventDefault();
+          moveEnd(rangeEnd, next);
+        }
+      }}
+    />
+  );
+}
+
+/*
+ * Helpers.
+ */
+
+/**
+ * How the pair moves, low then high whichever end moves past the other, with focus following the moved
+ * end's thumb.
+ * @sideEffect Calls `onChange` and moves focus.
+ */
+function usePairMoves({
+  value,
+  onChange,
+  lowRef,
+  highRef,
+  trackRef
+}: {
+  value: RangeValue;
+  onChange: (value: RangeValue) => void;
+  lowRef: RefObject<HTMLInputElement | null>;
+  highRef: RefObject<HTMLInputElement | null>;
+  trackRef: RefObject<HTMLDivElement | null>;
+}) {
+  // The pair last sent, with the value it was sent from. Moves heard in one commit, as both ends adopted
+  // on hydration are, build on each other rather than on the value they all began from.
+  const sentRef = useRef<{from: RangeValue; pair: RangeValue} | undefined>(undefined);
+  const readPair = (): RangeValue => (sentRef.current?.from === value ? sentRef.current.pair : value);
+
+  /** Sends the pair a moved end makes with the other, low then high, and focuses the moved end's thumb. */
+  const move = (moved: number, other: number): void => {
+    const next: RangeValue = [Math.min(moved, other), Math.max(moved, other)];
+    const [shownLow, shownHigh] = readPair();
+    if (next[0] !== shownLow || next[1] !== shownHigh) {
+      sentRef.current = {from: value, pair: next};
+      onChange(next);
+    }
+    const movedRef = moved < other ? lowRef : highRef;
+    const focused = document.activeElement;
+    if (movedRef.current !== null && focused !== movedRef.current && trackRef.current?.contains(focused)) {
+      movedRef.current.focus();
+    }
+  };
+  /** Moves one end, the other staying where the latest pair has it. */
+  const moveEnd = (end: End, moved: number): void => {
+    const [pairLow, pairHigh] = readPair();
+    move(moved, end === 'low' ? pairHigh : pairLow);
+  };
+  return {move, moveEnd};
+}
+
+/**
+ * The track's own drag, once the page's code has loaded: a mouse anywhere on the track moves the nearer
+ * thumb, and a finger moves a thumb it lands on, so a swipe that starts beside one scrolls the page. The
+ * other end stays where it was, so the dragged thumb can pass it.
+ * @sideEffect Captures the pointer on the track while it drags, and focuses the thumb it drags.
+ */
+function useThumbDrag({
+  track,
+  value,
+  trackRef,
+  lowRef,
+  highRef,
+  move
+}: {
+  track: SliderTrack;
+  value: RangeValue;
+  trackRef: RefObject<HTMLDivElement | null>;
+  lowRef: RefObject<HTMLInputElement | null>;
+  highRef: RefObject<HTMLInputElement | null>;
+  move: (moved: number, other: number) => void;
+}) {
+  const dragRef = useRef<Drag | undefined>(undefined);
+  // Whether a pointer is dragging a thumb, which rings the thumb it holds.
+  const [isDragging, setIsDragging] = useState(false);
+  const [low, high] = value;
+  const readPointerValue = (clientX: number): number => {
+    const box = trackRef.current?.getBoundingClientRect();
+    return box === undefined ? low : computePointerValue(track, box, readThumbPx(), clientX);
+  };
+  const endDrag = (): void => {
+    dragRef.current = undefined;
+    setIsDragging(false);
+  };
+  return {
+    isDragging,
+    isHeld: (): boolean => dragRef.current !== undefined,
+    trackHandlers: {
+      onPointerDown: (event: PointerEvent<HTMLDivElement>): void => {
+        if (event.button !== 0) {
+          return;
+        }
+        const at = readPointerValue(event.clientX);
+        // From two at one place, either thumb is nearer, since it may pass the other.
+        const isLowNearer = Math.abs(at - low) <= Math.abs(at - high);
+        const thumbInput = isLowNearer ? lowRef.current : highRef.current;
+        if (event.pointerType === 'touch' && !checkIsOnThumb(thumbInput, event.clientX)) {
+          return;
+        }
+        event.preventDefault();
+        const fixed = isLowNearer ? high : low;
+        dragRef.current = {pointerId: event.pointerId, fixed};
+        setIsDragging(true);
+        event.currentTarget.setPointerCapture(event.pointerId);
+        thumbInput?.focus();
+        move(at, fixed);
+      },
+      onPointerMove: (event: PointerEvent<HTMLDivElement>): void => {
+        if (dragRef.current?.pointerId === event.pointerId) {
+          move(readPointerValue(event.clientX), dragRef.current.fixed);
+        }
+      },
+      onPointerUp: endDrag,
+      onPointerCancel: endDrag
+    }
+  };
+}
+
+/** The fill runs from the left thumb to the right one, which on a reversed track are high then low. */
+function computeFillVars(track: SliderTrack, [low, high]: RangeValue): CSSProperties {
+  const [fillStart, fillEnd] = [computeTrackPlace(track, low), computeTrackPlace(track, high)].toSorted(
+    (first, second) => first - second
+  );
+  return {[SLIDER_VARS.lowAt]: String(fillStart), [SLIDER_VARS.highAt]: String(fillEnd)} as CSSProperties;
+}
+
+function checkIsSamePair(first: RangeValue, second: RangeValue): boolean {
+  return first[0] === second[0] && first[1] === second[1];
+}
+
+/** Whether `clientX` lands on the thumb of `input`, whose centre its value places along the track. */
+function checkIsOnThumb(input: HTMLInputElement | null, clientX: number): boolean {
+  if (input === null) {
+    return false;
+  }
+  const box = input.getBoundingClientRect();
+  const thumbPx = readThumbPx();
+  const position = Number(input.value);
+  const fraction = (position - Number(input.min)) / (Number(input.max) - Number(input.min));
+  const along = input.dir === 'rtl' ? 1 - fraction : fraction;
+  const centre = box.left + thumbPx / 2 + along * (box.width - thumbPx);
+  return Math.abs(clientX - centre) <= thumbPx;
+}

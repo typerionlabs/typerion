@@ -3,7 +3,7 @@ import {defineRecipe} from '@pandacss/dev';
 /** `primary` is the one main action in its area, `secondary` is the default, and `quiet` is text alone. */
 export const buttonRecipe = defineRecipe({
   className: 'button',
-  jsx: ['Button', 'IconButton', 'ButtonLink'],
+  jsx: ['Button', 'IconButton', 'ButtonLink', 'NativeButton'],
   base: {
     position: 'relative',
     display: 'inline-flex',
@@ -57,11 +57,36 @@ export const buttonRecipe = defineRecipe({
       sm: {height: 'control.sm', paddingInline: 'control.inline.sm', fontSize: 'control.sm'},
       md: {height: 'control.md'}
     },
+    // A native button has no React Aria to mark its states, so it takes the browser's own, the hover
+    // gated to a device that hovers.
+    element: {
+      aria: {},
+      native: {
+        _nativeHover: {'&:not(:disabled)': {bgGradient: 'hoverTint'}},
+        '&:active:not(:disabled)': {bgGradient: 'pressedTint'},
+        '&:focus-visible': {
+          outlineWidth: 'focusRing',
+          outlineStyle: 'solid',
+          outlineColor: 'focusRing',
+          outlineOffset: 'focusRing.offset'
+        }
+      }
+    },
     shape: {
       label: {},
       icon: {paddingInline: '0', aspectRatio: 'square', _pointerCoarse: {minWidth: 'touchTarget'}}
     }
   },
-  compoundVariants: [{size: 'sm', shape: 'icon', css: {paddingInline: '0'}}],
-  defaultVariants: {variant: 'secondary', size: 'md', shape: 'label'}
+  compoundVariants: [
+    {size: 'sm', shape: 'icon', css: {paddingInline: '0'}},
+    {
+      variant: 'primary',
+      element: 'native',
+      css: {
+        _nativeHover: {'&:not(:disabled)': {bgGradient: 'filledHoverTint'}},
+        '&:active:not(:disabled)': {bgGradient: 'filledPressedTint'}
+      }
+    }
+  ],
+  defaultVariants: {variant: 'secondary', size: 'md', shape: 'label', element: 'aria'}
 });

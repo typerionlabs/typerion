@@ -1,0 +1,44 @@
+import type {Meta, StoryObj} from '@storybook/react-vite';
+import {useState} from 'react';
+import {userEvent, within} from 'storybook/test';
+
+import {ColorPicker} from '#/ColorPicker.tsx';
+import type {ColorPickerProps} from '#/ColorPicker.tsx';
+
+/*
+ * Constants.
+ */
+
+const meta = {
+  component: ColorPicker,
+  args: {label: 'Line', value: '#1f77b4', onChange: () => undefined, defaultValue: '#1f77b4'},
+  parameters: {controls: {include: ['label']}},
+  render: args => <KeptColor {...args} />
+} satisfies Meta<typeof ColorPicker>;
+
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {};
+
+/** Changed from where the author set it, so Reset can go back. */
+export const Changed: Story = {args: {value: '#ff7f0e'}};
+
+/** The picker's square of saturation and brightness, and its track of hue. */
+export const Open: Story = {
+  play: async ({canvasElement}) => {
+    await userEvent.click(within(canvasElement).getByRole('button', {name: /Color picker/}));
+    await within(document.body).findByRole('dialog');
+  }
+};
+
+/*
+ * Helpers.
+ */
+
+/** The color with its own value, so picking in a story shows. */
+function KeptColor({value, ...props}: ColorPickerProps) {
+  const [color, setColor] = useState(value);
+  return <ColorPicker {...props} value={color} onChange={setColor} />;
+}

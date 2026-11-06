@@ -1,0 +1,75 @@
+import '#/index.css';
+import {useLayoutEffect, useState} from 'react';
+import {expect, test, vi} from 'vitest';
+import {render} from 'vitest-browser-react';
+import {page, userEvent} from 'vitest/browser';
+
+import {EARLY_PRESS_ATTRIBUTE} from '#/earlyInput.ts';
+import {renderOnServer} from '#/hydration.fixture.tsx';
+import {NativeButton} from '#/NativeButton.tsx';
+
+/*
+ * Tests.
+ */
+
+test('a press before the page hydrates is kept, and presses made then count as one', async () => {
+  const server = renderOnServer(<Clock />);
+  const button = page.getByRole('button', {name: 'Play clock'});
+
+  await userEvent.click(button);
+  await userEvent.click(button);
+  await server.hydrate();
+
+  await expect.element(page.getByRole('button', {name: 'Pause clock'})).toBeVisible();
+  await expect
+    .element(page.getByRole('button', {name: 'Pause clock'}))
+    .not.toHaveAttribute(EARLY_PRESS_ATTRIBUTE);
+});
+
+test('a press as the page hydrates, before its effects run, counts beside the one made before', async () => {
+  const onPress = vi.fn();
+  const server = renderOnServer(
+    <>
+      <NativeButton onPress={onPress}>Restart</NativeButton>
+      <PressOnCommit />
+    </>
+  );
+
+  await userEvent.click(page.getByRole('button', {name: 'Restart'}));
+  await server.hydrate();
+
+  expect(onPress).toHaveBeenCalledTimes(2);
+});
+
+test('once the page has hydrated, each press is one press', async () => {
+  const onPress = vi.fn();
+  const screen = await render(<NativeButton onPress={onPress}>Restart</NativeButton>);
+
+  await userEvent.click(screen.getByRole('button', {name: 'Restart'}));
+  await userEvent.click(screen.getByRole('button', {name: 'Restart'}));
+
+  expect(onPress).toHaveBeenCalledTimes(2);
+});
+
+/*
+ * Helpers.
+ */
+
+/** Presses the page's button as hydration commits, between its layout and its passive effects. */
+function PressOnCommit() {
+  useLayoutEffect(() => {
+    document.querySelector<HTMLButtonElement>(`button[${EARLY_PRESS_ATTRIBUTE}]`)?.click();
+  }, []);
+  return undefined;
+}
+
+/** A clock's play button, which reads Pause once the clock plays. */
+function Clock() {
+  const [isPlaying, setIsPlaying] = useState(false);
+  const verb = isPlaying ? 'Pause' : 'Play';
+  return (
+    <NativeButton size="sm" aria-label={`${verb} clock`} onPress={() => setIsPlaying(playing => !playing)}>
+      {verb}
+    </NativeButton>
+  );
+}

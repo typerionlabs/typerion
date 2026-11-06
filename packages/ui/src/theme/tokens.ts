@@ -2,6 +2,7 @@ import {defineSemanticTokens, defineTokens} from '@pandacss/dev';
 
 import {MORE_CONTRAST, PALETTE} from '#/palette.ts';
 import type {ColorScheme, PaletteRole} from '#/palette.ts';
+import {SLIDER_THUMB_REM} from '#/theme/controlVars.ts';
 import {FONT_STACKS} from '#/theme/fontFaces.ts';
 import {POPOVER_EDGE_PX} from '#/theme/popoverEdge.ts';
 import {FILLED_SHADE, FILLED_TINT_PERCENT, TINT_PERCENT} from '#/theme/tints.ts';
@@ -74,6 +75,8 @@ const TOGGLE_MIX_PERCENT = {track: 25, trackHover: 35, edge: 40} as const;
 const TOGGLE_ON_HOVER_PERCENT = 15;
 
 const HALO_PERCENT = {hover: 18, pressed: 32} as const;
+
+const SWATCH_EDGE_PERCENT = 25;
 
 const NARROW = '30rem';
 
@@ -157,7 +160,12 @@ export const tokens = defineTokens({
     4: {value: '1rem'},
     7: {value: '1.75rem'},
     8: {value: '2rem'},
+    4.4: {value: `${SLIDER_THUMB_REM}rem`},
     4.5: {value: '1.125rem'},
+    6: {value: '1.5rem'},
+    16: {value: '4rem'},
+    38: {value: '9.5rem'},
+    48: {value: '12rem'},
     5: {value: '1.25rem'},
     9: {value: '2.25rem'},
     11: {value: '2.75rem'},
@@ -170,20 +178,29 @@ export const tokens = defineTokens({
     232: {value: SPLIT_COLUMN},
     // WCAG 2.5.8's minimum target, in CSS pixels whatever the text size.
     pointer: {value: '24px'},
+    px2: {value: '2px'},
+    px4: {value: '4px'},
+    px12: {value: '12px'},
     px20: {value: '20px'},
     ch400: {value: '4ch'},
     dvh100: {value: '100dvh'},
     em40: {value: '0.4em'},
+    em60: {value: '0.6em'},
     em80: {value: '0.8em'},
+    em140: {value: '1.4em'},
     em100: {value: '1em'},
     em110: {value: '1.1em'}
   },
   spacing: {
     0: {value: '0'},
     px: {value: '1px'},
+    px2: {value: '2px'},
     px3: {value: '3px'},
     px5: {value: '5px'},
     em15: {value: '0.15em'},
+    em35: {value: '0.35em'},
+    'em37.5': {value: '0.375em'},
+    em40: {value: '0.4em'},
     0.4: {value: '0.1rem'},
     0.5: {value: '0.125rem'},
     0.6: {value: '0.15rem'},
@@ -200,6 +217,7 @@ export const tokens = defineTokens({
     2.6: {value: '0.65rem'},
     2.8: {value: '0.7rem'},
     3: {value: '0.75rem'},
+    3.2: {value: '0.8rem'},
     3.6: {value: '0.9rem'},
     4: {value: '1rem'},
     5: {value: '1.25rem'},
@@ -216,6 +234,7 @@ export const tokens = defineTokens({
     2: {value: '2px'},
     4: {value: '4px'},
     5: {value: '5px'},
+    5.6: {value: '0.35rem'},
     6: {value: '6px'},
     8: {value: '8px'},
     10: {value: '10px'},
@@ -226,6 +245,8 @@ export const tokens = defineTokens({
     xs: {value: '0 1px 2px rgb(0 0 0 / 0.08)'},
     sm: {value: '0 1px 2px rgb(0 0 0 / 0.2)'},
     thumb: {value: '0 1px 3px rgb(0 0 0 / 0.3)'},
+    // A dark edge inside and out, so a white ring reads on any color, white included.
+    darkEdge: {value: '0 0 0 1px rgb(0 0 0 / 0.5), inset 0 0 0 1px rgb(0 0 0 / 0.5)'},
     md: {value: '0 2px 8px rgb(0 0 0 / 0.2)'},
     lg: {value: '0 8px 24px rgb(0 0 0 / 0.25)'}
   },
@@ -321,6 +342,8 @@ export const semanticTokens = defineSemanticTokens({
       },
       thumb: {value: computeSchemeModes(() => '{colors.light.surface}', '{colors.system.canvasText}')}
     },
+    // White on every scheme and in forced colors, since it rings a color the reader picks, not the page.
+    colorThumb: {value: computeSchemeModes(() => '{colors.light.surface}', '{colors.light.surface}')},
     code: {bg: computeRole('codeBg'), text: computeRole('codeText')},
     success: computeRole('success'),
     warning: computeRole('warning'),
@@ -374,7 +397,11 @@ export const semanticTokens = defineSemanticTokens({
     hint: {value: '{fontSizes.0.8}'},
     // Safari on a phone zooms the page into a focused field whose text is under 16px.
     field: {value: '{fontSizes.1}'},
-    choice: {value: '{fontSizes.0.9}'}
+    choice: {value: '{fontSizes.0.9}'},
+    tab: {value: '{fontSizes.0.75}'},
+    pickerField: {value: '{fontSizes.0.9}'},
+    // An author control's name and its value, in the code face, as the cell that declared it writes them.
+    authorControl: {value: '{fontSizes.0.8}'}
   },
   fontWeights: {
     control: {value: '{fontWeights.medium}'},
@@ -423,7 +450,24 @@ export const semanticTokens = defineSemanticTokens({
     // A finger's reach on a coarse pointer. Past WCAG 2.5.8's 24px, as the platform guidelines ask.
     touchTarget: {value: '{sizes.11}'},
     popover: {value: `calc(100vw - ${2 * POPOVER_EDGE_PX}px)`},
-    pointerTarget: {value: '{sizes.pointer}'}
+    pointerTarget: {value: '{sizes.pointer}'},
+    // `mark` stands across the track where the author set the slider.
+    slider: {
+      thumb: {value: '{sizes.4.4}'},
+      track: {value: '{sizes.px4}'},
+      mark: {width: {value: '{sizes.px2}'}, height: {value: '{sizes.px12}'}}
+    },
+    // A picker's resting field and the picker that wakes in its place are one size, so nothing moves.
+    pickerField: {color: {value: '{sizes.38}'}},
+    pickerButton: {value: '{sizes.control.sm}'},
+    colorArea: {value: 'min({sizes.48}, calc(100vw - {sizes.16}))'},
+    colorThumb: {DEFAULT: {value: '{sizes.5}'}, dragged: {value: '{sizes.6}'}},
+    hueTrack: {value: '{sizes.5}'},
+    // A tab's count stays round from one digit to two.
+    tab: {badge: {value: '{sizes.em140}'}},
+    // A series' color as a legend or a pill shows it: `stroke` is a short thick line, as a drawn line
+    // or arrow is, and `dot` sits beside a pill's words.
+    swatch: {stroke: {value: '{sizes.px4}'}, dot: {value: '{sizes.em60}'}}
   },
   spacing: {
     control: {
@@ -471,6 +515,41 @@ export const semanticTokens = defineSemanticTokens({
     switch: {gap: {value: '{spacing.4}'}, inset: {value: '{spacing.0.5}'}},
     searchField: {block: {value: '{spacing.1.2}'}, inline: {value: '{spacing.2.2}'}},
     numberField: {block: {value: '{spacing.0.8}'}, inline: {value: '{spacing.1.6}'}},
+    // Between an author control's name and the control, and between its lines on a touch screen, where
+    // a typed value's target reaches a finger's size above and below its line.
+    authorControl: {
+      name: {value: '{spacing.1}'},
+      gap: {value: '{spacing.3}'},
+      coarseGap: {value: '{spacing.3.2}'}
+    },
+    // `caret` is room after a typed value's last digit, where WebKit otherwise draws its caret over it.
+    // `tapBlock` and `tapInline` reach a finger's size past its digits.
+    valueBox: {
+      caret: {value: '{spacing.px2}'},
+      tapBlock: {value: '{spacing.3.6}'},
+      tapInline: {value: '{spacing.1.6}'},
+      pair: {value: '{spacing.1.6}'}
+    },
+    pickerField: {
+      gap: {value: '{spacing.2}'},
+      block: {value: '{spacing.1.4}'},
+      inline: {value: '{spacing.2.4}'},
+      button: {value: '{spacing.0.8}'}
+    },
+    tab: {
+      gap: {value: '{spacing.1}'},
+      block: {value: '{spacing.1.8}'},
+      inline: {value: '{spacing.3}'},
+      badgeGap: {value: '{spacing.1.6}'},
+      badgeInline: {value: '{spacing.em35}'}
+    },
+    pills: {
+      gap: {value: '{spacing.2}'},
+      // Wrapped lines stand a finger's reach apart, so no target overlaps the line above or below.
+      coarseRow: {value: 'calc({sizes.touchTarget} - {sizes.control.sm})'},
+      swatch: {value: '{spacing.em40}'},
+      icon: {value: '{spacing.em37.5}'}
+    },
     select: {
       start: {value: '{spacing.2.4}'},
       chevronRoom: {value: '{spacing.7}'},
@@ -500,6 +579,11 @@ export const semanticTokens = defineSemanticTokens({
       inner: {value: 'calc({radii.card} - {borderWidths.control})'}
     },
     pill: {value: '{radii.999}'},
+    slider: {value: '{radii.4}'},
+    valueBox: {value: '{radii.2}'},
+    pickerField: {value: '{radii.8}'},
+    pickerButton: {value: '{radii.5.6}'},
+    swatch: {value: '{radii.4}'},
     circle: {value: '{radii.half}'}
   },
   shadows: {
@@ -510,6 +594,16 @@ export const semanticTokens = defineSemanticTokens({
     // even.
     chipPill: {value: computeSchemeModes(ref => `0 0 0 1px ${ref('border')}, {shadows.xs}`, 'none')},
     segmentPill: {value: computeSchemeModes(ref => `inset 0 0 0 1px ${ref('border')}, {shadows.xs}`, 'none')},
+    sliderThumb: {value: '{shadows.thumb}'},
+    // An edge that shows a white or a black swatch on either scheme.
+    swatchEdge: {
+      value: computeSchemeModes(
+        ref => `inset 0 0 0 1px ${computeMix(ref('text'), SWATCH_EDGE_PERCENT)}`,
+        'none'
+      )
+    },
+    colorThumb: {value: '{shadows.darkEdge}'},
+    swatchRing: {value: computeSchemeModes(ref => `0 0 0 1px ${ref('page')}`, 'none')},
     halo: {
       hover: {value: computeHaloModes(HALO_PERCENT.hover)},
       pressed: {value: computeHaloModes(HALO_PERCENT.pressed)}
