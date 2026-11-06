@@ -192,6 +192,7 @@ export const tokens = defineTokens({
     px20: {value: '20px'},
     ch400: {value: '4ch'},
     dvh100: {value: '100dvh'},
+    pct100: {value: '100%'},
     em40: {value: '0.4em'},
     em60: {value: '0.6em'},
     em80: {value: '0.8em'},

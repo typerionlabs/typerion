@@ -91,7 +91,8 @@ export function NativeIconButton({
   const pressProps = useNativePress(onPress);
   return (
     <Tooltip label={label}>
-      <Focusable>
+      {/* Told when its button can't take focus, which it otherwise expects of it. */}
+      <Focusable isDisabled={isDisabled}>
         <IconFace
           className={button({variant, size, element: 'native', shape: 'icon'})}
           type="button"
