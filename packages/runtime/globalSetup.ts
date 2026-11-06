@@ -201,10 +201,13 @@ async function buildFixture(tools: CompileTools, name: string): Promise<readonly
       ];
     })
   );
-  // In the notebook's order, as an editor sends a run, with each Python cell as its source.
+  // In the notebook's order, as an editor sends a run, with each Python and R cell as its source.
   const cells = read.notebook.cells.flatMap((cell): readonly RunCell[] => {
     if (cell.language === 'py') {
       return [{name: cell.name, language: 'python', source: cell.source}];
+    }
+    if (cell.language === 'r') {
+      return [{name: cell.name, language: 'r', source: cell.source}];
     }
     const built = builtByCell.get(cell.name);
     return built === undefined ? [] : [built];

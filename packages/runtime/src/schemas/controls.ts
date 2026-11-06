@@ -5,7 +5,7 @@
 
 import * as v from 'valibot';
 
-import {checkIsIsoDay, checkIsWallClock} from '#/lib/calendar.ts';
+import {checkIsIsoDay, checkIsTimeZone, checkIsWallClock} from '#/lib/calendar.ts';
 
 /*
  * Types.
@@ -280,9 +280,53 @@ export function checkIsControlValue(descriptor: ControlDescriptor, value: Contro
   return v.is(VALUE_SCHEMA_BY_KIND[descriptor.kind], value);
 }
 
-/** The first control drawn at a value it couldn't hold, which the host must never draw. */
+/**
+ * The first control the host can't draw: one whose bounds are out of order, whose step doesn't move,
+ * whose zone isn't a zone, or whose value or default it couldn't hold. A forged descriptor of any of
+ * those would stop the control from drawing, so the host never draws one.
+ */
 export function findUnheldControl(controls: readonly ControlDescriptor[]): ControlDescriptor | undefined {
-  return controls.find(descriptor => !checkIsControlValue(descriptor, readDescribedValue(descriptor)));
+  return controls.find(
+    descriptor =>
+      !checkIsDrawable(descriptor) ||
+      !checkIsControlValue(descriptor, readDescribedValue(descriptor)) ||
+      !checkIsControlValue(descriptor, readDescribedDefault(descriptor))
+  );
+}
+
+/** Whether a descriptor's bounds, step and zone are ones a control can be drawn with. */
+function checkIsDrawable(descriptor: ControlDescriptor): boolean {
+  if (descriptor.kind === 'slider' || descriptor.kind === 'range' || descriptor.kind === 'number') {
+    return checkIsBelow(descriptor.min, descriptor.max) && checkIsForward(descriptor.step);
+  }
+  if (descriptor.kind === 'date' || descriptor.kind === 'dateRange') {
+    return descriptor.min === descriptor.max || checkIsBelow(descriptor.min, descriptor.max);
+  }
+  return descriptor.kind !== 'datetime' || checkIsNamedZone(descriptor.timeZone);
+}
+
+/** Whether a low bound is below a high one, when both are set. */
+function checkIsBelow<Bound extends number | string>(
+  low: Bound | undefined,
+  high: Bound | undefined
+): boolean {
+  return low === undefined || high === undefined || low < high;
+}
+
+function checkIsForward(step: number | undefined): boolean {
+  return step === undefined || step > 0;
+}
+
+function checkIsNamedZone(timeZone: string | undefined): boolean {
+  return timeZone === undefined || checkIsTimeZone(timeZone);
+}
+
+/** The value a descriptor's Reset goes back to, or its value for a kind with no default of its own. */
+function readDescribedDefault(descriptor: ControlDescriptor): ControlValue {
+  if ('defaultValue' in descriptor) {
+    return Array.isArray(descriptor.defaultValue) ? [...descriptor.defaultValue] : descriptor.defaultValue;
+  }
+  return readDescribedValue(descriptor);
 }
 
 /** The value a descriptor draws its control at, in the form a change to it crosses in. */

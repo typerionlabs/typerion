@@ -1,0 +1,345 @@
+/*
+ * The runtime's side of a language that runs in a Worker of its own, such as Python or R: one Worker,
+ * made when the language's first cell runs, so a notebook without it never loads the language. Cells run
+ * one at a time, in the order the runtime sends them.
+ */
+
+import * as v from 'valibot';
+
+import {checkIsSignal} from '#/sandbox/signals.ts';
+import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
+import {
+  LOG_LEVELS,
+  MAX_ERROR_LENGTH,
+  MAX_LOG_ENTRIES,
+  MAX_EXPORTS,
+  MAX_LOG_ENTRY_LENGTH,
+  installedPackagesSchema
+} from '#/schemas/messages.ts';
+import type {PackageEcosystem, PackagePin} from '#/schemas/messages.ts';
+
+/*
+ * Types.
+ */
+
+export type LaneLanguage = 'python' | 'r';
+
+/** What a lane's cell receives of a cell it imports, by the module path the lane imports it as. */
+export type LaneInput = {
+  readonly language: 'typescript' | LaneLanguage;
+  /** Each shared value that has a form in the lane's language, by name. */
+  readonly values: Readonly<Record<string, unknown>>;
+  /** Each shared name with no form there, such as a function, by what it is: `a function`. */
+  readonly leftBehind: Readonly<Record<string, string>>;
+};
+
+/** A request to the Worker: run one cell, given the cells it imports. */
+export type LaneRunRequest = {
+  readonly id: number;
+  readonly cellName: string;
+  /** The module the cell runs as, which its importers import: `cell.fetch_users`. */
+  readonly modulePath: string;
+  readonly source: string;
+  readonly inputs: Readonly<Record<string, LaneInput>>;
+  /** The modules of the lane's cells whose last run finished, whose objects the Worker keeps. */
+  readonly livePaths: readonly string[];
+  /** Each package the notebook's lock pins, by name, which the cell's packages install at. */
+  readonly pins: Readonly<Record<string, PackagePin>>;
+};
+
+export type LaneResult =
+  | {
+      readonly kind: 'finished';
+      /** Each shared value in its JavaScript form, by name. */
+      readonly exports: Readonly<Record<string, unknown>>;
+      /** Each shared name that stays the lane's code, such as a function, by its type there. */
+      readonly code: Readonly<Record<string, string>>;
+    }
+  | {readonly kind: 'failed'; readonly error: string};
+
+export type Lane = {
+  readonly run: (request: Omit<LaneRunRequest, 'id'>) => Promise<LaneResult>;
+  /**
+   * Ends the Worker when it is running `cellName`, as a cell that never ends needs, which fails that
+   * run. False when it runs another cell or none.
+   */
+  readonly stop: (cellName: string) => boolean;
+};
+
+export type LaneEvents = {
+  /** A cell's printing, in batches, with how many older lines each left out. */
+  readonly onLog: (cellName: string, entries: readonly LaneLogEntry[], omitted: number) => void;
+  /** The packages a cell's run installed, each with its archive's SHA-256, for the lock to pin. */
+  readonly onPackages: (cellName: string, ecosystem: PackageEcosystem, packages: LanePackages) => void;
+  /**
+   * The Worker ended, so every one of the lane's cells lost its objects with it. `endedBy` is the cell
+   * running as it ended, which ended it.
+   */
+  readonly onEnd: (endedBy: string | undefined) => void;
+};
+
+/** A cell's exports from its last finished run, as the runtime keeps them for the cells that read it. */
+export type SharedExports = {
+  readonly language: LaneInput['language'];
+  readonly values: Readonly<Record<string, unknown>>;
+  /** Each shared name that stays the cell's own language's code, by its type there. */
+  readonly code: Readonly<Record<string, string>>;
+};
+
+/*
+ * Constants.
+ */
+
+const RESTART_HINT = 'It starts afresh for the next run.';
+
+/*
+ * Schemas.
+ */
+
+const idSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
+
+const errorSchema = v.pipe(v.string(), v.maxLength(MAX_ERROR_LENGTH));
+
+const logEntrySchema = v.strictObject({
+  level: v.picklist(LOG_LEVELS),
+  text: v.pipe(v.string(), v.maxLength(MAX_LOG_ENTRY_LENGTH))
+});
+
+const cellNameSchema = v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH));
+
+/*
+ * Inferred types.
+ */
+
+export type LaneLogEntry = v.InferOutput<typeof logEntrySchema>;
+
+export type LanePackages = v.InferOutput<typeof installedPackagesSchema>;
+
+export type LaneReply = v.InferOutput<ReturnType<typeof createReplySchema>>;
+
+/** @sideEffect The lane starts its Worker on its first run. */
+export function createWorkerLane(
+  config: {
+    /** Starts the lane's Worker, which Vite finds and builds by its `new Worker(new URL(…))`. */
+    readonly startWorker: () => Worker;
+    /** The language as its messages name it: `Python`. */
+    readonly languageName: string;
+    /** A name the language can share. */
+    readonly sharedNamePattern: RegExp;
+    /**
+     * Where the lane's Worker installs its cells' packages from, when it installs them itself. A lane
+     * without one has no packages to report, so a report from its cells' code is dropped.
+     */
+    readonly packageEcosystem: PackageEcosystem | undefined;
+  },
+  events: LaneEvents
+): Lane {
+  const replySchema = createReplySchema(config.sharedNamePattern);
+  const stoppedMessage = `This cell was stopped before it finished. ${config.languageName} starts afresh for the next run.`;
+  const state: {worker: Worker | undefined; nextId: number; tail: Promise<unknown>} = {
+    worker: undefined,
+    nextId: 1,
+    tail: Promise.resolve()
+  };
+  const pending = new Map<
+    number,
+    {readonly cellName: string; readonly resolve: (result: LaneResult) => void}
+  >();
+
+  /** @sideEffect Ends the Worker, fails every run it owes with `error`, and says so. */
+  const end = (stopped: Worker, error: string): void => {
+    if (state.worker !== stopped) {
+      return;
+    }
+    state.worker = undefined;
+    stopped.terminate();
+    const endedBy = [...pending.values()][0]?.cellName;
+    for (const waiting of pending.values()) {
+      waiting.resolve({kind: 'failed', error});
+    }
+    pending.clear();
+    events.onEnd(endedBy);
+  };
+
+  const settle = (id: number, result: LaneResult): void => {
+    pending.get(id)?.resolve(result);
+    pending.delete(id);
+  };
+
+  const answer = (worker: Worker, reply: LaneReply): void => {
+    const handlers: {
+      readonly [Type in LaneReply['type']]: (reply: Extract<LaneReply, {readonly type: Type}>) => void;
+    } = {
+      log: ({cellName, entries, omitted}) => events.onLog(cellName, entries, omitted),
+      // Only the run the Worker is answering installed packages, whatever the reply says of itself.
+      packages: ({id, installed}) => {
+        const cellName = pending.get(id)?.cellName;
+        if (config.packageEcosystem !== undefined && cellName !== undefined) {
+          events.onPackages(cellName, config.packageEcosystem, installed);
+        }
+      },
+      finished: ({id, exports, code}) => settle(id, {kind: 'finished', exports, code}),
+      failed: ({id, error, isFatal}) => {
+        if (isFatal) {
+          end(worker, error);
+          return;
+        }
+        settle(id, {kind: 'failed', error});
+      },
+      fatal: ({error}) => end(worker, error)
+    };
+    // TypeScript can't tie each handler to its reply type through the lookup.
+    (handlers[reply.type] as (reply: LaneReply) => void)(reply);
+  };
+
+  /** A reply the runtime can't read still ends its run, so the cell never waits for good. */
+  const refuse = (data: unknown, issue: string): void => {
+    const id = readReplyId(data);
+    if (id !== undefined) {
+      settle(id, {
+        kind: 'failed',
+        error: `${config.languageName} sent a result the runtime can't read: ${issue}`
+      });
+    }
+  };
+
+  const readWorker = (): Worker => {
+    if (state.worker !== undefined) {
+      return state.worker;
+    }
+    const started = config.startWorker();
+    state.worker = started;
+    // An error nothing in the Worker caught, or a Worker that never started, answers nothing, which
+    // would leave its cell running for good.
+    started.addEventListener('error', event => {
+      event.preventDefault();
+      end(started, describeCrash(config.languageName, event.message));
+    });
+    started.addEventListener('messageerror', () =>
+      end(started, describeCrash(config.languageName, undefined))
+    );
+    started.addEventListener('message', (event: MessageEvent<unknown>) => {
+      const parsed = v.safeParse(replySchema, event.data);
+      if (parsed.success) {
+        answer(started, parsed.output);
+      } else {
+        refuse(event.data, parsed.issues[0].message);
+      }
+    });
+    return started;
+  };
+
+  const runNow = (request: Omit<LaneRunRequest, 'id'>): Promise<LaneResult> =>
+    new Promise(resolve => {
+      const id = state.nextId;
+      state.nextId += 1;
+      pending.set(id, {cellName: request.cellName, resolve});
+      readWorker().postMessage({...request, id} satisfies LaneRunRequest);
+    });
+
+  return {
+    run: request => {
+      const result = state.tail.then(() => runNow(request));
+      state.tail = result;
+      return result;
+    },
+    stop: cellName => {
+      const isRunning = [...pending.values()].some(waiting => waiting.cellName === cellName);
+      if (state.worker === undefined || !isRunning) {
+        return false;
+      }
+      end(state.worker, stoppedMessage);
+      return true;
+    }
+  };
+}
+
+/*
+ * Helpers.
+ */
+
+/**
+ * What a lane's cell receives of a cell's exports: each signal read for its value, which subscribes
+ * the reader, and each value the structured clone algorithm can copy. Functions, anything else it
+ * can't copy, and the names another lane's cell keeps as its own code stay behind by what they are and
+ * who can read them, so an import of one says why.
+ */
+export function readLaneInput(exported: SharedExports, readerName: string, ownerName: string): LaneInput {
+  const values: Record<string, unknown> = {};
+  const leftBehind: Record<string, string> = {};
+  for (const [name, shared] of Object.entries(exported.values)) {
+    const value = checkIsSignal(shared) ? shared.get() : shared;
+    const kind = describeUncloneable(value, readerName);
+    if (kind === undefined) {
+      values[name] = value;
+    } else {
+      leftBehind[name] = `${kind}, which only TypeScript cells can import`;
+    }
+  }
+  for (const [name, type] of Object.entries(exported.code)) {
+    leftBehind[name] =
+      `${computeArticle(ownerName)} ${ownerName} ${type}, which only ${ownerName} cells can import`;
+  }
+  return {language: exported.language, values, leftBehind};
+}
+
+/**
+ * A lane's cell code can post from the Worker as the runner does, so the runtime reads every reply
+ * through this before it trusts one.
+ */
+function createReplySchema(sharedNamePattern: RegExp) {
+  const sharedNameSchema = v.pipe(v.string(), v.regex(sharedNamePattern), v.maxLength(MAX_TEXT_LENGTH));
+  return v.variant('type', [
+    v.strictObject({
+      type: v.literal('log'),
+      cellName: cellNameSchema,
+      entries: v.pipe(v.array(logEntrySchema), v.maxLength(MAX_LOG_ENTRIES)),
+      omitted: v.pipe(v.number(), v.safeInteger(), v.minValue(0))
+    }),
+    v.strictObject({type: v.literal('packages'), id: idSchema, installed: installedPackagesSchema}),
+    v.strictObject({
+      type: v.literal('finished'),
+      id: idSchema,
+      exports: v.pipe(v.record(sharedNameSchema, v.unknown()), v.check(checkIsWithinExports)),
+      code: v.pipe(
+        v.record(sharedNameSchema, v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))),
+        v.check(checkIsWithinExports)
+      )
+    }),
+    /** `isFatal` when the language can't go on, so the Worker must end. */
+    v.strictObject({type: v.literal('failed'), id: idSchema, error: errorSchema, isFatal: v.boolean()}),
+    /** The language failed past recovery from an error no code caught, as one a cell's task threw. */
+    v.strictObject({type: v.literal('fatal'), error: errorSchema})
+  ]);
+}
+
+function checkIsWithinExports<Value>(shared: Readonly<Record<string, Value>>): boolean {
+  return Object.keys(shared).length <= MAX_EXPORTS;
+}
+
+function readReplyId(data: unknown): number | undefined {
+  const id = (data as {readonly id?: unknown} | undefined)?.id;
+  return typeof id === 'number' ? id : undefined;
+}
+
+function describeCrash(languageName: string, reason: string | undefined): string {
+  const because = reason === undefined || reason === '' ? '' : ` (${reason})`;
+  return `${languageName} stopped unexpectedly${because}. ${RESTART_HINT}`.slice(0, MAX_ERROR_LENGTH);
+}
+
+/** `a` or `an`, as a language's name is spoken: an R function, a Python function. */
+function computeArticle(languageName: string): string {
+  return /^[AEFHILMNORSX]$|^[AEIOU]/.test(languageName) ? 'an' : 'a';
+}
+
+function describeUncloneable(value: unknown, languageName: string): string | undefined {
+  if (typeof value === 'function') {
+    return 'a function';
+  }
+  try {
+    structuredClone(value);
+    return undefined;
+  } catch {
+    return `a value with no ${languageName} form`;
+  }
+}

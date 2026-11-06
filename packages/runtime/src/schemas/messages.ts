@@ -52,6 +52,21 @@ export const MAX_LEGEND_ENTRIES = 50;
 /** How often an exported signal's preview follows its value at most, so a drag sends a few a second. */
 export const EXPORT_PREVIEW_MS = 100;
 
+/** A CRAN package's name: letters, digits and dots, starting with a letter. */
+export const PACKAGE_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9.]*$/;
+
+/** A CRAN package's version, numbers joined by dots or dashes, such as `1.8.1` or `0.23-1`. */
+const PACKAGE_VERSION_PATTERN = /^\d+(?:[.-]\d+)+$/;
+
+/** A SHA-256 as 64 lowercase hex digits. */
+const SHA_256_HEX_PATTERN = /^[0-9a-f]{64}$/;
+
+/** Where a lane installs its cells' packages from. */
+const PACKAGE_ECOSYSTEMS = ['cran'] as const;
+
+/** More CRAN packages than any notebook uses, with all they need, so a forged list costs little. */
+export const MAX_PACKAGES = 2000;
+
 /** Caps one tick, so a tab back from the background moves clocks by a step, not by the time away. */
 export const MAX_TICK_MS = 100;
 
@@ -90,7 +105,43 @@ const pythonCellSchema = v.strictObject({
   source: v.string()
 });
 
-const runCellSchema = v.union([typeScriptCellSchema, pythonCellSchema]);
+/** An archive's SHA-256, as the notebook's lock writes it. */
+const sha256Schema = v.pipe(v.string(), v.regex(SHA_256_HEX_PATTERN));
+
+const packageNameSchema = v.pipe(v.string(), v.regex(PACKAGE_NAME_PATTERN), v.maxLength(MAX_TEXT_LENGTH));
+
+const packageVersionSchema = v.pipe(
+  v.string(),
+  v.regex(PACKAGE_VERSION_PATTERN),
+  v.maxLength(MAX_TEXT_LENGTH)
+);
+
+/** A package as the notebook's lock pins it: its version, and its archive's SHA-256 once known. */
+const packagePinSchema = v.strictObject({version: packageVersionSchema, sha256: v.optional(sha256Schema)});
+
+/** The packages a run installed, each at its version with its archive's SHA-256. */
+export const installedPackagesSchema = v.pipe(
+  v.record(packageNameSchema, v.strictObject({version: packageVersionSchema, sha256: sha256Schema})),
+  v.check(packages => Object.keys(packages).length <= MAX_PACKAGES)
+);
+
+/**
+ * An R cell runs from its source, in webR. `packages` is what the notebook's lock pins for CRAN, both
+ * the packages cells use and what those need, which the run installs at their pins.
+ */
+const rCellSchema = v.strictObject({
+  name: textSchema,
+  language: v.literal('r'),
+  source: v.string(),
+  packages: v.optional(
+    v.pipe(
+      v.record(packageNameSchema, packagePinSchema),
+      v.check(pins => Object.keys(pins).length <= MAX_PACKAGES)
+    )
+  )
+});
+
+const runCellSchema = v.union([typeScriptCellSchema, pythonCellSchema, rCellSchema]);
 
 export const hostMessageSchema = v.variant('type', [
   v.strictObject({
@@ -130,7 +181,7 @@ export const hostMessageSchema = v.variant('type', [
     rowIds: rowIdsSchema,
     revision: revisionSchema
   }),
-  /** Stops a cell that runs on and on, as a Python loop that never ends. */
+  /** Stops a cell that runs on and on, as a Python or R loop that never ends. */
   v.strictObject({channel: channelSchema, type: v.literal('stop-cell'), cellName: textSchema}),
   v.strictObject({
     channel: channelSchema,
@@ -206,6 +257,17 @@ export const runtimeMessageSchema = v.variant('type', [
     blockedBy: textSchema
   }),
   v.strictObject({channel: channelSchema, type: v.literal('run-finished'), runId: runIdSchema}),
+  /**
+   * The packages a cell's run installed, each at its version with its archive's SHA-256, which the
+   * notebook's lock pins, so the next run installs the same bytes.
+   */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('cell-packages'),
+    name: textSchema,
+    ecosystem: v.picklist(PACKAGE_ECOSYSTEMS),
+    packages: installedPackagesSchema
+  }),
   /**
    * The previews of a finished cell's exported signals whose values changed since, as after a pick or
    * a control's move, gathered into one message every `EXPORT_PREVIEW_MS`. Each entry replaces the one
@@ -295,7 +357,12 @@ export const displayFailedMessageSchema = v.strictObject({
 
 export type RunCell = v.InferOutput<typeof runCellSchema>;
 
-export type PythonCell = v.InferOutput<typeof pythonCellSchema>;
+export type PackagePin = v.InferOutput<typeof packagePinSchema>;
+
+export type PackageEcosystem = (typeof PACKAGE_ECOSYSTEMS)[number];
+
+/** A cell that runs from its source in a Worker of its own language. */
+export type LaneCell = v.InferOutput<typeof pythonCellSchema> | v.InferOutput<typeof rCellSchema>;
 
 export type HostMessage = v.InferOutput<typeof hostMessageSchema>;
 

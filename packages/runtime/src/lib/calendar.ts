@@ -14,6 +14,9 @@ const ISO_DAY_LENGTH = 10;
 
 const WALL_CLOCK_PATTERN = /^\d{4}-\d{2}-\d{2}T(\d{2}):(\d{2})$/;
 
+/** A zone as the IANA database names one, such as `America/New_York`, `UTC` or `Etc/GMT+5`. */
+const IANA_ZONE_PATTERN = /^[A-Za-z][A-Za-z_]*(?:\/[A-Za-z0-9_+-]+)*$/;
+
 const MILLISECONDS_PER_DAY = 86_400_000;
 
 const MILLISECONDS_PER_MINUTE = 60_000;
@@ -142,6 +145,10 @@ function readZoneParts(instant: Date, timeZone: string): Readonly<Record<string,
 }
 
 export function checkIsTimeZone(timeZone: string): boolean {
+  // A browser also takes an offset, such as `+05:00`, which is no zone a reader's calendar names.
+  if (!IANA_ZONE_PATTERN.test(timeZone)) {
+    return false;
+  }
   try {
     new Intl.DateTimeFormat('en-US', {timeZone});
     return true;

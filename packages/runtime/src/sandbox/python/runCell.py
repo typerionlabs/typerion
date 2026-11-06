@@ -24,6 +24,7 @@ _CELL_FILE_PREFIX = 'cell:'
 _SHARE_HINTS = {
     'python': "Add a name to that cell's __all__ to share it.",
     'typescript': 'Export a name from that cell to share it.',
+    'r': "Mark a name #' @export in that cell to share it.",
 }
 
 # The most of a bad `__all__` an error repeats.
@@ -300,7 +301,7 @@ def _explain(error):
     asked = getattr(error, 'name_from', None)
     kind = imported['left_behind'].get(asked)
     if kind is not None:
-        error.add_note(name + "'s " + asked + ' is ' + kind + ', which only TypeScript cells can import.')
+        error.add_note(name + "'s " + asked + ' is ' + kind + '.')
         return
     shared = ', '.join(getattr(module, '__all__', [])) or 'nothing'
     error.add_note(name + ' shares ' + shared + '. ' + _SHARE_HINTS[imported['language']])

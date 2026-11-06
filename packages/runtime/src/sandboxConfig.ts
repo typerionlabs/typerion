@@ -30,8 +30,9 @@ export const CHART_LIBRARY_ORIGIN = 'https://cdn.jsdelivr.net';
 /**
  * A cell's code runs in the runtime's realm and draws into views, so their pages take scripts from the
  * sandbox origin, a cell's own blob modules and code it builds at run time, and no inline script. The
- * Python Worker is served with it too: Pyodide runs from blobs of its checked files, and `'unsafe-eval'`
- * lets it compile its WebAssembly. Cells may read the web, so it sets no `connect-src`.
+ * Python and R Workers are served with it too: Pyodide and webR run from blobs of their checked files,
+ * and `'unsafe-eval'` lets them compile their WebAssembly. Cells may read the web, so it sets no
+ * `connect-src`.
  */
 const CELL_PAGE_POLICY = "script-src 'self' blob: 'unsafe-eval'";
 

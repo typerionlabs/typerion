@@ -3,10 +3,8 @@ import {describe, expect, test} from 'vite-plus/test';
 import {
   computePythonModulePath,
   describeOutOfMemory,
-  listPythonCellImports,
-  readPythonInput
+  listPythonCellImports
 } from '#/sandbox/python/pythonCells.ts';
-import {signal, untrack} from '#/sandbox/signals.ts';
 
 /*
  * Tests.
@@ -31,25 +29,6 @@ describe('computePythonModulePath and listPythonCellImports', () => {
         ].join('\n')
       )
     ).toEqual(['fetch-users', 'third', 'fourth-step', 'fifth', 'totals', 'first-pass', 'second']);
-  });
-});
-
-describe('readPythonInput', () => {
-  test("reads a signal's value, and leaves behind what can't cross, saying what it is", () => {
-    const count = signal(3);
-
-    const input = untrack(() =>
-      readPythonInput(
-        {count, when: new Date(0), double: (value: number) => value * 2, nodes: new WeakSet()},
-        'typescript'
-      )
-    );
-
-    expect(input).toEqual({
-      language: 'typescript',
-      values: {count: 3, when: new Date(0)},
-      leftBehind: {double: 'a function', nodes: 'a value with no Python form'}
-    });
   });
 });
 

@@ -374,11 +374,14 @@ export function createControls(placer: ControlPlacer) {
       if (!checkIsTimeZone(timeZone)) {
         throw new RangeError(`datetime's timeZone, ${timeZone}, isn't a zone such as 'Europe/London'.`);
       }
-      const wallClock = readWallClock(options.value, timeZone);
+      const defaultValue = toInstant(readWallClock(options.value, timeZone), timeZone);
+      // A time the zone's clock skips, as 02:30 on a spring-forward night, is held as the moment it
+      // means, so its Reset shows the clock as the value does.
+      const heldClock = formatWallClock(defaultValue, timeZone);
       return addState<Date>({
         kind: 'datetime',
         label: options.label,
-        defaultValue: toInstant(wallClock, timeZone),
+        defaultValue,
         fromWire: wire =>
           typeof wire === 'string' && checkIsWallClock(wire) ? toInstant(wire, timeZone) : undefined,
         toWire: current => formatWallClock(current, timeZone),
@@ -389,7 +392,7 @@ export function createControls(placer: ControlPlacer) {
           id: shown.id,
           label: shown.label,
           value: formatWallClock(shown.value, timeZone),
-          defaultValue: wallClock,
+          defaultValue: heldClock,
           timeZone: options.timeZone
         })
       });

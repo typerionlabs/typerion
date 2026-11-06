@@ -59,6 +59,9 @@ export default defineConfig({
     root: PACKAGE_ROOT,
     include: ['src/**/*.test.ts'],
     globalSetup: ['./globalSetup.ts'],
+    // One file at a time in each engine, since the live suites each hold Pyodide or webR, and a
+    // browser running several at once runs out of memory.
+    fileParallelism: false,
     // The test page, at a known origin the sandbox's server allows, on a host that shares no cookies
     // with the sandbox's `sandbox.localhost`.
     api: {host: '127.0.0.1', port: 63316, strictPort: true},

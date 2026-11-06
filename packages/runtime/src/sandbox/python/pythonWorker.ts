@@ -3,11 +3,12 @@
  * loads on the first cell, and each cell's packages from Pyodide's own set load from its imports.
  */
 
+import {answerLaneRuns} from '#/sandbox/laneWorker.ts';
 import {truncateEntry} from '#/sandbox/logQueue.ts';
 import {checkIsFatal, loadPyodide, readPackageFailures} from '#/sandbox/python/pyodide.ts';
 import type {Pyodide} from '#/sandbox/python/pyodide.ts';
-import type {PythonLogEntry, PythonReply, PythonRunRequest} from '#/sandbox/python/pythonLane.ts';
 import RUN_CELL from '#/sandbox/python/runCell.py?raw';
+import type {LaneLogEntry, LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
 import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES} from '#/schemas/messages.ts';
 
 /*
@@ -34,7 +35,7 @@ type RunOutcome =
   | {readonly exports: Record<string, unknown>; readonly code: Record<string, string>}
   | {readonly error: string};
 
-type Printed = {entries: PythonLogEntry[]; omitted: number};
+type Printed = {entries: LaneLogEntry[]; omitted: number};
 
 /*
  * Constants.
@@ -57,9 +58,7 @@ const printedByCell = new Map<string, Printed>();
 
 const flush = {isQueued: false};
 
-self.addEventListener('message', (event: MessageEvent<PythonRunRequest>) => {
-  void runCell(event.data).then(reply => self.postMessage(reply satisfies PythonReply));
-});
+answerLaneRuns(runCell);
 // An error a cell's callback or task threw after its code returned is the cell's to read, not the
 // end of Python, unless Pyodide itself can't go on.
 self.addEventListener('error', event => {
@@ -76,7 +75,7 @@ self.addEventListener('unhandledrejection', event => {
  */
 
 /** @sideEffect Loads Pyodide and the cell's packages, runs the cell, and posts its printing. */
-async function runCell(request: PythonRunRequest): Promise<PythonReply> {
+async function runCell(request: LaneRunRequest): Promise<LaneReply> {
   running.cellName = request.cellName;
   try {
     const python = await readPython();
@@ -139,7 +138,7 @@ function readPython(): Promise<Pyodide> {
  * @sideEffect Loads the packages, and logs what Pyodide wrote of them to the cell.
  * @returns Why a package didn't load, in the cell's words, or `undefined` when every one did.
  */
-async function loadImportedPackages(python: Pyodide, request: PythonRunRequest): Promise<string | undefined> {
+async function loadImportedPackages(python: Pyodide, request: LaneRunRequest): Promise<string | undefined> {
   const written: string[] = [];
   await python
     .loadPackagesFromImports(request.source, {
@@ -168,7 +167,7 @@ function readOutcome(result: PyProxy): RunOutcome {
  * million lines holds a few hundred.
  * @sideEffect Writes `printedByCell`, and queues its flush.
  */
-function recordPrinted(cellName: string, level: PythonLogEntry['level'], text: string): void {
+function recordPrinted(cellName: string, level: LaneLogEntry['level'], text: string): void {
   const printed = printedByCell.get(cellName) ?? {entries: [], omitted: 0};
   printedByCell.set(cellName, printed);
   printed.entries.push({level, text: truncateEntry(text)});
@@ -184,7 +183,7 @@ function recordPrinted(cellName: string, level: PythonLogEntry['level'], text: s
 }
 
 /** @sideEffect Records the line for the running cell, or drops it when none runs. */
-function recordRunningPrinted(level: PythonLogEntry['level'], text: string): void {
+function recordRunningPrinted(level: LaneLogEntry['level'], text: string): void {
   if (running.cellName !== undefined) {
     recordPrinted(running.cellName, level, text);
   }
@@ -196,7 +195,7 @@ function flushPrinted(): void {
   for (const [cellName, printed] of printedByCell) {
     const entries = printed.entries.slice(-MAX_LOG_ENTRIES);
     const omitted = printed.omitted + printed.entries.length - entries.length;
-    self.postMessage({type: 'log', cellName, entries, omitted} satisfies PythonReply);
+    self.postMessage({type: 'log', cellName, entries, omitted} satisfies LaneReply);
   }
   printedByCell.clear();
 }
@@ -204,7 +203,7 @@ function flushPrinted(): void {
 /** @sideEffect Ends Python on a fatal error, or logs the error to the running cell. */
 function reportUncaught(error: unknown): void {
   if (checkIsFatal(error)) {
-    self.postMessage({type: 'fatal', error: capError(describeFailure(error))} satisfies PythonReply);
+    self.postMessage({type: 'fatal', error: capError(describeFailure(error))} satisfies LaneReply);
     return;
   }
   recordRunningPrinted('error', describeThrown(error));

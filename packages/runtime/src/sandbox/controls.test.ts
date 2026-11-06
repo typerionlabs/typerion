@@ -3,7 +3,13 @@ import {describe, expect, test} from 'vite-plus/test';
 import {createControls} from '#/sandbox/controls.ts';
 import {createControlSession} from '#/sandbox/controlSession.ts';
 import type {StateSignal} from '#/sandbox/signals.ts';
-import {MAX_CONTROL_LABEL_LENGTH, MAX_CONTROLS, MAX_OPTIONS, MAX_TEXT_LINES} from '#/schemas/controls.ts';
+import {
+  findUnheldControl,
+  MAX_CONTROL_LABEL_LENGTH,
+  MAX_CONTROLS,
+  MAX_OPTIONS,
+  MAX_TEXT_LINES
+} from '#/schemas/controls.ts';
 
 /*
  * Types.
@@ -85,6 +91,22 @@ describe('createControls', () => {
     day.set(new Date('2026-05-05'));
 
     expect([level.get(), day.get()]).toEqual([5, new Date('2026-01-31')]);
+  });
+
+  test("describes a datetime's default at a time its zone skips as the clock its value shows", () => {
+    const run = startRun();
+    run.controls.datetime({value: '2026-03-08T02:30', timeZone: 'America/New_York'});
+
+    const [described] = run.session.finish({});
+
+    expect(described).toMatchObject({value: '2026-03-08T03:30', defaultValue: '2026-03-08T03:30'});
+    expect(findUnheldControl(run.session.finish({}))).toBeUndefined();
+  });
+
+  test("refuses a datetime zone that is an offset, which no reader's calendar names", () => {
+    expect(() => startRun().controls.datetime({value: '2026-03-08T02:30', timeZone: '+05:00'})).toThrow(
+      "datetime's timeZone, +05:00, isn't a zone such as 'Europe/London'."
+    );
   });
 
   test('stops a cell that makes more controls than the host draws', () => {

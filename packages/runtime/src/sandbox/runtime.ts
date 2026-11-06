@@ -28,11 +28,11 @@ import {installLoopCheck} from '#/sandbox/loopCheck.ts';
 import {
   computePythonModulePath,
   describeOutOfMemory,
-  listPythonCellImports,
-  readPythonInput
+  listPythonCellImports
 } from '#/sandbox/python/pythonCells.ts';
 import {createPythonLane} from '#/sandbox/python/pythonLane.ts';
-import type {PythonInput, PythonResult} from '#/sandbox/python/pythonLane.ts';
+import {computeRNamespace, describeROutOfMemory, listRCellImports} from '#/sandbox/r/rCells.ts';
+import {createRLane} from '#/sandbox/r/rLane.ts';
 import {
   beginTracking,
   checkIsSignal,
@@ -45,6 +45,15 @@ import type {Signal, StateSignal} from '#/sandbox/signals.ts';
 import {createTableSelections} from '#/sandbox/tableSelection.ts';
 import {applyViewTheme, mountView} from '#/sandbox/views.ts';
 import type {MountedView} from '#/sandbox/views.ts';
+import {readLaneInput} from '#/sandbox/workerLane.ts';
+import type {
+  Lane,
+  LaneEvents,
+  LaneInput,
+  LaneLanguage,
+  LaneResult,
+  SharedExports
+} from '#/sandbox/workerLane.ts';
 import {readParentOrigin} from '#/sandboxConfig.ts';
 import {findUnheldControl} from '#/schemas/controls.ts';
 import type {ControlValue} from '#/schemas/controls.ts';
@@ -61,8 +70,9 @@ import {
 import type {
   FrameTheme,
   HostMessage,
+  LaneCell,
   LogLevel,
-  PythonCell,
+  PackagePin,
   RunCell,
   RuntimeMessage
 } from '#/schemas/messages.ts';
@@ -74,11 +84,23 @@ import type {TableData} from '#/schemas/tables.ts';
 
 type CellStep = RunCell & {readonly cellImports: readonly string[] | undefined};
 
-type TypeScriptStep = Exclude<CellStep, PythonCell>;
+type TypeScriptStep = Exclude<CellStep, LaneCell>;
 
-type PythonStep = Extract<CellStep, PythonCell>;
+type LaneStep = Extract<CellStep, LaneCell>;
 
-type CellLanguage = PythonInput['language'];
+type CellLanguage = LaneInput['language'];
+
+/** What the runtime reads of each language that runs in a Worker of its own. */
+type LaneLanguageInfo = {
+  /** The language as its messages name it. */
+  readonly name: string;
+  readonly start: (events: LaneEvents) => Lane;
+  /** The module path other cells of the language import a cell as. */
+  readonly computeModulePath: (cellName: string) => string;
+  readonly listCellImports: (source: string) => readonly string[];
+  /** The cell's error, led by what to do when the language ran out of memory. */
+  readonly describeOutOfMemory: (error: string) => string;
+};
 
 type ViewMount =
   | {readonly kind: 'mounted'; readonly view: MountedView | undefined}
@@ -136,8 +158,25 @@ const HOST_MESSAGE_HANDLERS: {
   'set-control': message => moveControl(message),
   'query-table': message => answerTableQuery(message),
   'set-table-selection': message => tableSelections.set(message.cellName, message.rowIds, message.revision),
-  // Only a Python cell can run past the loop check, so only Python's lane has a cell to stop.
-  'stop-cell': message => pythonLane.stop(message.cellName)
+  // Only a Python or R cell can run past the loop check, so only their lanes have a cell to stop.
+  'stop-cell': message => stopLaneCell(message.cellName)
+};
+
+const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo} = {
+  python: {
+    name: 'Python',
+    start: createPythonLane,
+    computeModulePath: computePythonModulePath,
+    listCellImports: listPythonCellImports,
+    describeOutOfMemory
+  },
+  r: {
+    name: 'R',
+    start: createRLane,
+    computeModulePath: computeRNamespace,
+    listCellImports: listRCellImports,
+    describeOutOfMemory: describeROutOfMemory
+  }
 };
 
 /*
@@ -163,20 +202,28 @@ const cellNameByModuleUrl = new Map<string, string>();
 
 const runByCell = new Map<string, CellRun>();
 
-/** Each cell's exports from its last finished run, which a Python cell that imports it reads. */
-const exportsByCell = new Map<
-  string,
-  {readonly language: CellLanguage; readonly values: Readonly<Record<string, unknown>>}
->();
+/** Each cell's exports from its last finished run, which a Python or R cell that imports it reads. */
+const exportsByCell = new Map<string, SharedExports>();
 
-/** The Python cells that finished in the Worker running now, whose objects only it holds. */
-const pythonCellsInWorker = new Set<string>();
-
-/** The cell that ended Python's Worker, which the reruns that follow leave for a run of its own. */
+/** The cell that ended a lane's Worker, which the reruns that follow leave for a run of its own. */
 const heldBack = new Set<string>();
 
-/** Runs Python cells. Its Worker, and Pyodide, start only when a Python cell first runs. */
-const pythonLane = createPythonLane({onLog: queuePrinted, onEnd: loseWorkerState});
+/**
+ * Each lane, and its cells that finished in the Worker running now, whose objects only it holds. A
+ * lane's Worker, and its language, start only when the language's first cell runs.
+ */
+const lanes = Object.fromEntries(
+  (Object.keys(LANE_LANGUAGES) as LaneLanguage[]).map(language => {
+    const cellsInWorker = new Set<string>();
+    const lane = LANE_LANGUAGES[language].start({
+      onLog: queuePrinted,
+      onPackages: (name, ecosystem, packages) =>
+        postToHost({type: 'cell-packages', name, ecosystem, packages}),
+      onEnd: endedBy => loseWorkerState(cellsInWorker, endedBy)
+    });
+    return [language, {lane, cellsInWorker}];
+  })
+) as {readonly [Language in LaneLanguage]: {readonly lane: Lane; readonly cellsInWorker: Set<string>}};
 
 const outcomeByCell = new Map<string, StepOutcome>();
 
@@ -515,7 +562,7 @@ async function runCell(runId: number, step: CellStep): Promise<StepOutcome> {
   postToHost({type: 'cell-started', runId, name});
   stopCellRun(name);
   if ('language' in step) {
-    return runPythonCell(runId, step);
+    return runLaneCell(runId, step);
   }
   const startedAt = performance.now();
   const mount = await mountCellView(step);
@@ -533,22 +580,27 @@ async function runCell(runId: number, step: CellStep): Promise<StepOutcome> {
   return evaluateCell(runId, step, mount.view, startedAt);
 }
 
-/** A Python cell imports only cells of the run, so an import of any other fails in Python's own words. */
+/**
+ * A Python or R cell imports only cells of the run, so an import of any other fails in its language's
+ * own words.
+ */
 function computeStep(cell: RunCell, names: ReadonlySet<string>): CellStep {
   if ('language' in cell) {
-    return {...cell, cellImports: listPythonCellImports(cell.source).filter(name => names.has(name))};
+    const cellImports = LANE_LANGUAGES[cell.language].listCellImports(cell.source);
+    return {...cell, cellImports: cellImports.filter(name => names.has(name))};
   }
   return {...cell, cellImports: listCellImports(cell.javascript)};
 }
 
 /**
- * A Python cell reads the cells it imports under its own tracker, so a signal it reads, such as a
+ * A Python or R cell reads the cells it imports under its own tracker, so a signal it reads, such as a
  * slider's, runs it again when it changes, as a TypeScript cell's top-level read does. Its shared
  * values then become a module that other cells import like any other cell's.
- * @sideEffect Runs the cell in Python, replaces its module, and posts its result.
+ * @sideEffect Runs the cell in its lane, replaces its module, and posts its result.
  */
-async function runPythonCell(runId: number, step: PythonStep): Promise<StepOutcome> {
-  const {name} = step;
+async function runLaneCell(runId: number, step: LaneStep): Promise<StepOutcome> {
+  const {name, language} = step;
+  const info = LANE_LANGUAGES[language];
   const startedAt = performance.now();
   const cellRun = createCellRun(name, undefined, change => invalidateCell(name, change));
   runByCell.set(name, cellRun);
@@ -556,7 +608,7 @@ async function runPythonCell(runId: number, step: PythonStep): Promise<StepOutco
   const durationMs = performance.now() - startedAt;
   try {
     if (result.kind === 'failed') {
-      throw new Error(describeOutOfMemory(result.error));
+      throw new Error(info.describeOutOfMemory(result.error));
     }
     const sharedNames = Object.keys(result.exports);
     const exports = [
@@ -566,47 +618,54 @@ async function runPythonCell(runId: number, step: PythonStep): Promise<StepOutco
       })),
       ...Object.entries(result.code).map(([exportName, type]) => ({
         name: exportName,
-        preview: `Python ${type}`
+        preview: `${info.name} ${type}`
       }))
     ].slice(0, MAX_EXPORTS);
     const finished = computeFinished({runId, name, exports, controls: []}, undefined);
     checkIsReadable(finished);
     replaceModuleUrl(name, createModuleUrl(computeSharedValuesModuleSource(name, sharedNames)));
-    exportsByCell.set(name, {language: 'python', values: result.exports});
-    pythonCellsInWorker.add(name);
+    exportsByCell.set(name, {language, values: result.exports, code: result.code});
+    lanes[language].cellsInWorker.add(name);
     postToHost({...finished, durationMs});
     return 'finished';
   } catch (error) {
     cellRun.stopEffects();
     removeModuleUrl(name);
-    postToHost({type: 'cell-failed', runId, name, durationMs, error: describePythonError(error)});
+    postToHost({type: 'cell-failed', runId, name, durationMs, error: describeLaneError(error)});
     return 'failed';
   }
 }
 
 /**
- * The cell's inputs are read before Python runs, as its body, so a signal one throws from fails the
- * cell rather than the run.
- * @sideEffect Tracks the cell's reads, and runs it in Python.
+ * The cell's inputs are read before its language runs, as its body, so a signal one throws from fails
+ * the cell rather than the run.
+ * @sideEffect Tracks the cell's reads, and runs it in its lane.
  */
-async function readInputsAndRun(step: PythonStep, cellRun: CellRun): Promise<PythonResult> {
+async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneResult> {
+  const info = LANE_LANGUAGES[step.language];
+  const {lane, cellsInWorker} = lanes[step.language];
   cellRun.beginBody();
   try {
     const inputs = Object.fromEntries(
       (step.cellImports ?? []).flatMap(cellName => {
         const exported = exportsByCell.get(cellName);
-        return exported === undefined
-          ? []
-          : [[computePythonModulePath(cellName), readPythonInput(exported.values, exported.language)]];
+        if (exported === undefined) {
+          return [];
+        }
+        const ownerName =
+          exported.language === 'typescript' ? 'TypeScript' : LANE_LANGUAGES[exported.language].name;
+        const input = readLaneInput(exported, info.name, ownerName);
+        return [[info.computeModulePath(cellName), input]];
       })
     );
     cellRun.endBody();
-    return await pythonLane.run({
+    return await lane.run({
       cellName: step.name,
-      modulePath: computePythonModulePath(step.name),
+      modulePath: info.computeModulePath(step.name),
       source: step.source,
       inputs,
-      livePaths: [...pythonCellsInWorker].map(computePythonModulePath)
+      livePaths: [...cellsInWorker].map(info.computeModulePath),
+      pins: readPins(step)
     });
   } catch (error) {
     cellRun.endBody();
@@ -614,7 +673,12 @@ async function readInputsAndRun(step: PythonStep, cellRun: CellRun): Promise<Pyt
   }
 }
 
-/** @sideEffect Queues a Python cell's printing as its log, as a TypeScript cell's `console` is. */
+/** What the notebook's lock pins for a cell's packages. Only an R cell installs its own so far. */
+function readPins(step: LaneStep): Readonly<Record<string, PackagePin>> {
+  return ('packages' in step ? step.packages : undefined) ?? {};
+}
+
+/** @sideEffect Queues a lane's cell's printing as its log, as a TypeScript cell's `console` is. */
 function queuePrinted(
   cellName: string,
   entries: readonly {readonly level: LogLevel; readonly text: string}[],
@@ -629,14 +693,14 @@ function queuePrinted(
 }
 
 /**
- * Every Python cell that finished in the Worker lost its objects with it, so each counts as not
+ * Every cell that finished in a lane's Worker lost its objects with it, so each counts as not
  * finished, and runs again in order with the cells that read it. The cell that ended the Worker isn't
- * among them, so a cell that ends Python each time it runs doesn't run forever.
- * @sideEffect Writes `outcomeByCell` and `heldBack`, and queues the reruns.
+ * among them, so a cell that ends its language each time it runs doesn't run forever.
+ * @sideEffect Empties `cellsInWorker`, writes `outcomeByCell` and `heldBack`, and queues the reruns.
  */
-function loseWorkerState(endedBy: string | undefined): void {
-  const lost = [...pythonCellsInWorker];
-  pythonCellsInWorker.clear();
+function loseWorkerState(cellsInWorker: Set<string>, endedBy: string | undefined): void {
+  const lost = [...cellsInWorker];
+  cellsInWorker.clear();
   if (endedBy !== undefined) {
     heldBack.add(endedBy);
   }
@@ -646,8 +710,17 @@ function loseWorkerState(endedBy: string | undefined): void {
   }
 }
 
-/** A Python error is already the cell's own words, with only its own lines, so it's sent as it is. */
-function describePythonError(error: unknown): string {
+/** @sideEffect Stops the cell in whichever lane is running it. */
+function stopLaneCell(cellName: string): void {
+  for (const {lane} of Object.values(lanes)) {
+    if (lane.stop(cellName)) {
+      return;
+    }
+  }
+}
+
+/** A lane's error is already the cell's own words, with only its own lines, so it's sent as it is. */
+function describeLaneError(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR_LENGTH);
 }
 
@@ -689,7 +762,7 @@ async function evaluateCell(
     const result = computeFinished({runId, name, exports, controls}, cellRun.readDisplay());
     checkIsReadable(result);
     replaceModuleUrl(name, moduleUrl);
-    exportsByCell.set(name, {language: 'typescript', values: namespace});
+    exportsByCell.set(name, {language: 'typescript', values: namespace, code: {}});
     postToHost({...result, durationMs: performance.now() - startedAt});
     cellRun.watchControls((controlId, value) =>
       postToHost({type: 'control-changed', name, controlId, value})
@@ -1035,7 +1108,9 @@ function removeModuleUrl(cellName: string): void {
   const moduleUrl = moduleUrlByCell.get(cellName);
   moduleUrlByCell.delete(cellName);
   exportsByCell.delete(cellName);
-  pythonCellsInWorker.delete(cellName);
+  for (const {cellsInWorker} of Object.values(lanes)) {
+    cellsInWorker.delete(cellName);
+  }
   if (moduleUrl !== undefined) {
     revokeModuleUrl(moduleUrl);
   }

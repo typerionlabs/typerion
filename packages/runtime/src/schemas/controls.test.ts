@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vite-plus/test';
 
-import {checkIsControlValue} from '#/schemas/controls.ts';
+import {checkIsControlValue, findUnheldControl} from '#/schemas/controls.ts';
 import type {ControlDescriptor, ControlValue} from '#/schemas/controls.ts';
 
 /*
@@ -97,5 +97,28 @@ describe('checkIsControlValue', () => {
     ]
   ])('reads whether %o could hold %o', (descriptor, value, isHeld) => {
     expect(checkIsControlValue(descriptor, value)).toBe(isHeld);
+  });
+});
+
+describe('findUnheldControl', () => {
+  test("refuses a descriptor the host can't draw, whatever its value", () => {
+    const undrawable: readonly ControlDescriptor[] = [
+      {...SLIDER, min: 10, max: 0},
+      {...SLIDER, step: 0},
+      {...SLIDER, defaultValue: 11},
+      {...DATE, min: '2026-03-31', max: '2026-01-01'},
+      {...DATE, defaultValue: '2030-01-01'},
+      {...DATE_RANGE, defaultValue: ['2026-01-12', '2026-01-10']},
+      {...DATE_TIME, timeZone: 'Mars/Olympus'},
+      {...DATE_TIME, timeZone: '+05:00'},
+      {...DATE_TIME, defaultValue: '2026-01-10 10:00'}
+    ];
+
+    for (const descriptor of undrawable) {
+      expect(findUnheldControl([SLIDER, descriptor])).toBe(descriptor);
+    }
+    expect(
+      findUnheldControl([SLIDER, DATE, DATE_RANGE, {...DATE_TIME, timeZone: 'America/New_York'}])
+    ).toBeUndefined();
   });
 });

@@ -164,7 +164,8 @@ export function createRuntimeHost(
       message.type === 'cell-log' ||
       message.type === 'cell-legend' ||
       message.type === 'table-selection' ||
-      message.type === 'exports-changed'
+      message.type === 'exports-changed' ||
+      message.type === 'cell-packages'
     ) {
       return runs.checkIsTracked(message.name);
     }

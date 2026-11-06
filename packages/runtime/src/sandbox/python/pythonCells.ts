@@ -4,9 +4,6 @@
  * underscore, so each module names one cell.
  */
 
-import type {PythonInput} from '#/sandbox/python/pythonLane.ts';
-import {checkIsSignal} from '#/sandbox/signals.ts';
-
 /*
  * Constants.
  */
@@ -59,29 +56,6 @@ export function listPythonCellImports(source: string): readonly string[] {
   return [...new Set(modules)];
 }
 
-/**
- * What a Python cell receives of a cell's exports: each signal read for its value, which subscribes
- * the reader, and each value the structured clone algorithm can copy. Functions, and anything else it
- * can't, stay behind by what they are, so an import of one says why.
- */
-export function readPythonInput(
-  exports: Readonly<Record<string, unknown>>,
-  language: PythonInput['language']
-): PythonInput {
-  const values: Record<string, unknown> = {};
-  const leftBehind: Record<string, string> = {};
-  for (const [name, exported] of Object.entries(exports)) {
-    const value = checkIsSignal(exported) ? exported.get() : exported;
-    const kind = describeUncloneable(value);
-    if (kind === undefined) {
-      values[name] = value;
-    } else {
-      leftBehind[name] = kind;
-    }
-  }
-  return {language, values, leftBehind};
-}
-
 /** `error`, led by a sentence that says what to do when Python ran out of memory. */
 export function describeOutOfMemory(error: string): string {
   return OUT_OF_MEMORY_PATTERN.test(error) ? `${OUT_OF_MEMORY_SENTENCE}\n\n${error}` : error;
@@ -92,16 +66,4 @@ function listImportedItems(list: string | undefined): readonly string[] {
     .replace(/[()]/g, '')
     .split(',')
     .map(item => item.trim());
-}
-
-function describeUncloneable(value: unknown): string | undefined {
-  if (typeof value === 'function') {
-    return 'a function';
-  }
-  try {
-    structuredClone(value);
-    return undefined;
-  } catch {
-    return 'a value with no Python form';
-  }
 }
