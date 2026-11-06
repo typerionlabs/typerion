@@ -1,0 +1,16 @@
+{
+  "name": "@typerionlabs/config",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./fallow.jsonc": "./fallow.jsonc",
+    "./tsconfig.base.json": "./tsconfig.base.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "vite-plus": "1.5.0"
+  }
+}

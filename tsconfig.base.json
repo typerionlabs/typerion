@@ -1,21 +1,4 @@
 {
-  "compilerOptions": {
-    "target": "es2023",
-    "module": "esnext",
-
-    /* Bundler mode, shared by every workspace. */
-    "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true,
-    "verbatimModuleSyntax": true,
-    "moduleDetection": "force",
-    "noEmit": true,
-    "skipLibCheck": true,
-
-    /* Linting. */
-    "strict": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "erasableSyntaxOnly": true,
-    "noFallthroughCasesInSwitch": true
-  }
+  // The compiler options every Typerion repo shares. Options for this repo alone go here.
+  "extends": "@typerionlabs/config/tsconfig.base.json"
 }

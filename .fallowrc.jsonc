@@ -1,38 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
+  "extends": "npm:@typerionlabs/config/fallow.jsonc",
   // Third-party code kept exactly as its upstream ships it. Trimming its unused exports would turn every
   // update from a plain copy into a hand merge.
-  "ignorePatterns": ["packages/*/src/vendor/**"],
-  "audit": {
-    // Every finding in a changed file fails the audit, not only the ones the change introduced.
-    "gate": "all",
-    "worsened": "error"
-  },
-  // Rules that default to `warn` but apply to any workspace are raised to `error`. Framework rules
-  // keep their defaults until the framework arrives.
-  "rules": {
-    "added-suppression": "error",
-    "dev-dependencies-in-production": "error",
-    "duplicate-export-aliases": "error",
-    "package-cycle": "error",
-    "private-type-leaks": "error",
-    "re-export-cycle": "error",
-    "require-suppression-reason": "error",
-    "stale-suppressions": "error",
-    "test-only-branch": "error",
-    "test-only-dependencies": "error",
-    "type-only-dependencies": "error",
-    "unlisted-binaries": "error",
-    "unused-dependency-overrides": "error",
-    "unused-dev-dependencies": "error",
-    "unused-namespace-members": "error",
-    "unused-optional-dependencies": "error"
-  },
-  "overrides": [
-    {
-      // TanStack Router writes the route tree, with its own lint and type-check suppressions.
-      "files": ["apps/*/src/routeTree.gen.ts"],
-      "rules": {"added-suppression": "off"}
-    }
-  ]
+  "ignorePatterns": ["packages/*/src/vendor/**"]
 }
