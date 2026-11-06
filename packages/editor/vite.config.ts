@@ -16,6 +16,8 @@ const SERVER_SUITES = ['src/DraftPage.test.tsx'];
  */
 
 export default defineConfig({
+  // Bundled before the first test loads, since a dependency found mid-run reloads the page under it.
+  optimizeDeps: {include: ['@typerionlabs/compiler > acorn', '@typerionlabs/format > es-module-lexer/js']},
   test: {
     projects: [
       {

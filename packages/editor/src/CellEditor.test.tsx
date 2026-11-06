@@ -1,5 +1,6 @@
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
+import {page, userEvent} from 'vitest/browser';
 
 import {CellEditor} from '#/CellEditor.tsx';
 import type {CellProblem} from '#/cellProblems.ts';
@@ -9,6 +10,10 @@ import type {CellProblem} from '#/cellProblems.ts';
  */
 
 const SOURCE = 'const a: string = 1;';
+
+const PHONE_WIDTH = 390;
+
+const PHONE_HEIGHT = 844;
 
 const PROBLEM: CellProblem = {
   from: 6,
@@ -33,6 +38,31 @@ test('problems found in older text are left to the next check, not drawn at offs
   await vi.waitFor(() =>
     expect(screen.container.querySelector('.cm-lintRange-error')?.textContent).toBe('a')
   );
+});
+
+test('a long line typed on a phone shows its start again once the author moves on', async () => {
+  await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
+  const screen = await render(
+    <>
+      <Editor checkedSource={SOURCE} />
+      <button type="button">Elsewhere</button>
+    </>
+  );
+  const content = await vi.waitFor(() => {
+    const found = screen.container.querySelector<HTMLElement>('.cm-content');
+    if (found === null) {
+      throw new Error('CodeMirror hasn’t replaced its stand-in yet.');
+    }
+    return found;
+  });
+  await userEvent.click(content);
+  await userEvent.keyboard('{End} // a comment long enough to run past a phone’s width');
+  const scroller = screen.container.querySelector<HTMLElement>('.cm-scroller')!;
+  expect(scroller.scrollLeft).toBeGreaterThan(0);
+
+  await userEvent.click(screen.getByRole('button', {name: 'Elsewhere'}));
+
+  expect(scroller.scrollLeft).toBe(0);
 });
 
 /*

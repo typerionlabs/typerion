@@ -2,12 +2,14 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {Link} from '@typerionlabs/ui';
-import {useEffect, useEffectEvent, useState} from 'react';
+import {useEffect, useEffectEvent, useId, useState} from 'react';
 
 import {DraftConflict} from '#/DraftConflict.tsx';
 import {computeOpeningState, createDraftSaver} from '#/draftSaver.ts';
 import {useEditor} from '#/EditorProvider.tsx';
 import {NotebookView} from '#/NotebookView.tsx';
+import {saveStateChanged, selectSaveState, sessionClosed} from '#/state/draft.ts';
+import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
 import type {NotebookOpening} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -79,8 +81,14 @@ function DraftEditor({opening}: {opening: NotebookOpening}) {
 function DraftNotebook({opening, notebook}: {opening: NotebookOpening; notebook: Notebook}) {
   const {host} = useEditor();
   const queryClient = useQueryClient();
-  const [saveState, setSaveState] = useState(() => computeOpeningState(opening));
-  const [saver] = useState(() => createDraftSaver(host.store, opening, setSaveState));
+  const dispatch = useEditorDispatch();
+  // This editor's own name for its saves, since the same notebook can open afresh in one store.
+  const session = useId();
+  const saveState =
+    useEditorSelector(state => selectSaveState(state, session)) ?? computeOpeningState(opening);
+  const [saver] = useState(() =>
+    createDraftSaver(host.store, opening, state => dispatch(saveStateChanged({session, state})))
+  );
   const leave = useEffectEvent(() => saver.leave());
   useEffect(() => {
     saver.start();
@@ -98,8 +106,9 @@ function DraftNotebook({opening, notebook}: {opening: NotebookOpening; notebook:
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
       leave();
+      dispatch(sessionClosed(session));
     };
-  }, [saver]);
+  }, [saver, dispatch, session]);
   const takeTheirs = (): void => {
     saver.discard();
     host.store.dropJournal(opening.id);

@@ -68,6 +68,13 @@ export function createCellEditorView(options: {
         // Editable content is focusable already. Saying so lets accessibility checks see that the
         // scrolling editor is reachable by keyboard.
         EditorView.contentAttributes.of({tabindex: '0'}),
+        // Code keeps its lines, so a long one scrolls sideways while it's typed. Once the author moves on,
+        // the cell shows each line's start again, which on a phone would otherwise stay scrolled away.
+        EditorView.domEventHandlers({
+          blur: (_event, editorView) => {
+            editorView.scrollDOM.scrollLeft = 0;
+          }
+        }),
         EditorView.updateListener.of(update => {
           if (update.docChanged) {
             onSourceChange(update.state.doc.toString());

@@ -4,7 +4,9 @@ import {createNotebookChecker} from '@typerionlabs/compiler/browser';
 import type {NotebookChecker} from '@typerionlabs/compiler/browser';
 import {createContext, useContext, useEffect, useState} from 'react';
 import type {ReactNode} from 'react';
+import {Provider} from 'react-redux';
 
+import {createEditorStore} from '#/state/store.ts';
 import type {EditorHost} from '#/types/host.ts';
 
 /*
@@ -20,8 +22,9 @@ const EditorContext = createContext<
  */
 
 /**
- * Gives the editor its host. The host owns the `QueryClient`, so it and the editor share one. The
- * checker's worker starts on the first check, never on render, so the page server-renders without it.
+ * Gives the editor its host, and makes the editor's own store, one per page in the browser and one per
+ * request on the server. The host owns the `QueryClient`, so it and the editor share one. The checker's
+ * worker starts on the first check, never on render, so the page server-renders without it.
  */
 export function EditorProvider({
   host,
@@ -33,10 +36,13 @@ export function EditorProvider({
   children: ReactNode;
 }) {
   const [checker] = useState(() => createNotebookChecker({resolve: host.resolve}));
+  const [store] = useState(createEditorStore);
   useEffect(() => () => checker.dispose(), [checker]);
   return (
     <QueryClientProvider client={queryClient}>
-      <EditorContext value={{host, checker}}>{children}</EditorContext>
+      <Provider store={store}>
+        <EditorContext value={{host, checker}}>{children}</EditorContext>
+      </Provider>
     </QueryClientProvider>
   );
 }
