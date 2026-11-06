@@ -1,0 +1,9 @@
+{
+  "name": "@typerionlabs/repo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vp test",
+    "typecheck": "tsc --noEmit"
+  }
+}

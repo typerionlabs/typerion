@@ -231,5 +231,5 @@ Panda's docs; don't invent a pattern.
 
 ## Keeping this file useful
 
-When we lock in a new convention, ask whether it belongs here. Keep each rule short; this file is read
+When we lock in a new convention, ask whether it belongs here. Say what we use. Add a "don't" only where the wrong path is the likely one. Keep each rule short; this file is read
 by every agent on every task.

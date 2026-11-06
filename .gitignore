@@ -1,0 +1,21 @@
+# Dependencies and build output
+node_modules
+dist
+.vite
+*.tgz
+
+# Logs
+*.log
+
+# Local overrides
+*.local
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.sw?
+
+# Claude
+.claude/worktrees

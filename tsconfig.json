@@ -1,0 +1,8 @@
+{
+  // Covers config at the repo root, such as `vite.config.ts`. Workspaces have their own.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"]
+  },
+  "include": ["*.ts"]
+}
