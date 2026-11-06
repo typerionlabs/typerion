@@ -37,7 +37,16 @@ export type CompileProblem = {
   | {readonly kind: 'notebook'}
 );
 
-/** What the runtime runs: each TypeScript cell's JavaScript, with its imports' specifiers as written. */
+/** A cell's problem at UTF-16 offsets, before its range is worked out. */
+export type SourceProblem = {
+  readonly cell: string;
+  readonly span: {readonly from: number; readonly to: number} | undefined;
+  readonly severity: ProblemSeverity;
+  readonly code: string;
+  readonly message: string;
+};
+
+/** What the runtime runs: TypeScript, data and SQL cells, and text cells with live values. */
 export type BuiltNotebook = {
   readonly javascriptByCell: ReadonlyMap<string, string>;
 };

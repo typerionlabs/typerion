@@ -37,6 +37,25 @@ describe('listTypeScriptImports', () => {
     expect(listTypeScriptImports(source)).toEqual([]);
   });
 
+  it('tells a type-only import or re-export from one that reads a value named `type`', () => {
+    const source = [
+      "import type {Unit} from 'cell:a';",
+      "import type * as all from 'cell:b';",
+      "export type {Unit} from 'cell:c';",
+      "import type  from 'cell:d';",
+      "import type, {g} from 'cell:e';",
+      "import {type Unit} from 'cell:f';"
+    ].join('\n');
+    expect(listTypeScriptImports(source)?.map(entry => entry.isTypeOnly)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]);
+  });
+
   it("reads nothing from a source the lexer can't read, as one with JSX", () => {
     expect(listTypeScriptImports("import {a} from 'cell:a';\nexport const el = <p>{a}</p>;")).toBeUndefined();
   });

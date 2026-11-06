@@ -2,7 +2,10 @@ import type {Cell, RCell} from '@typerionlabs/format';
 import {listPythonExports, listRExports, R_ONLY} from '@typerionlabs/format/cells';
 
 import {BUILT_IN_MODULE_TYPES} from '#/builtInModules.ts';
-import type {CompileProblem} from '#/types/compile.ts';
+import {compileDataCell} from '#/dataCells.ts';
+import {compileSqlCell} from '#/sqlCells.ts';
+import {compileTextCell} from '#/textCells.ts';
+import type {SourceProblem} from '#/types/compile.ts';
 
 /*
  * Types.
@@ -11,12 +14,7 @@ import type {CompileProblem} from '#/types/compile.ts';
 /** A notebook laid out as the open files of one TypeScript program. */
 export type NotebookProgram = {
   readonly files: ReadonlyMap<string, string>;
-  readonly cells: readonly {
-    readonly name: string;
-    readonly source: string;
-    readonly path: string;
-    readonly emittedPath: string;
-  }[];
+  readonly cells: readonly ProgramCell[];
   /**
    * The modules TypeScript reads Python and R cells as, one declaration per line, so a diagnostic's line
    * names its name.
@@ -29,13 +27,32 @@ export type NotebookProgram = {
     readonly typeByName: ReadonlyMap<string, string>;
   }[];
   readonly specifierByPath: ReadonlyMap<string, string>;
-  /** Names a Python or R cell shares that TypeScript can't import. */
-  readonly problems: readonly CompileProblem[];
+  /** Names a Python or R cell shares that TypeScript can't import, and each data cell's own problems. */
+  readonly problems: readonly SourceProblem[];
+};
+
+/** A TypeScript cell is its own source. Any other is a module made from it. */
+export type ProgramCell = {
+  readonly name: string;
+  readonly source: string;
+  readonly path: string;
+  readonly emittedPath: string;
+  /**
+   * How a module's diagnostics reach its cell. One in a data cell's module, or in a SQL cell's outside
+   * its imports, is Typerion's bug, since the cell's own checks word the real problems.
+   */
+  readonly module:
+    | {readonly kind: 'source'}
+    | {
+        readonly kind: 'text';
+        readonly mapOffset: (offset: number) => number;
+        readonly imports: readonly string[];
+      }
+    | {readonly kind: 'data'}
+    | {readonly kind: 'sql'; readonly importSpan: {readonly from: number; readonly to: number}};
 };
 
 export type ProgramDependency = {readonly specifier: string; readonly source: string};
-
-type ProgramCell = NotebookProgram['cells'][number];
 
 type SharedModule = NotebookProgram['sharedModules'][number];
 
@@ -111,8 +128,7 @@ const RESERVED_WORDS: ReadonlySet<string> = new Set([
 const LANGUAGE_NAMES = {py: 'Python', r: 'R'} as const;
 
 /**
- * A Python or R cell is a module of declarations, so `cell:<name>` finds every cell the same way. Emitted
- * JavaScript keeps every specifier as written, so the runtime can point them at its own module URLs.
+ * Emitted JavaScript keeps every specifier as written, so the runtime can point them at its own module URLs.
  */
 const TSCONFIG = JSON.stringify({
   compilerOptions: {
@@ -139,28 +155,22 @@ export const STATIC_FILES: Readonly<Record<string, string>> = {
 };
 
 /**
- * The notebook's TypeScript cells, each as its own file, beside the modules its `typerion:` imports
- * bring and the modules TypeScript reads its Python and R cells as.
+ * Each cell that runs as its own module, beside the modules its `typerion:` imports bring and the
+ * modules TypeScript reads its Python and R cells as.
  */
 export function computeNotebookProgram(
   cells: readonly Cell[],
   dependencies: readonly ProgramDependency[]
 ): NotebookProgram {
-  const programCells = cells
-    .filter(cell => cell.language === 'ts')
-    .map((cell): ProgramCell => ({
-      name: cell.name,
-      source: cell.source,
-      path: `${CELLS_DIR}/${cell.name}.tsx`,
-      emittedPath: `${OUT_DIR}/cells/${cell.name}.js`
-    }));
+  const built = cells.flatMap((cell, index) => computeProgramCell(cell, cells.slice(0, index)) ?? []);
+  const programCells = built.map(({programCell}) => programCell);
   const shared = cells.flatMap(cell => computeSharedModule(cell) ?? []);
   const dependencyFiles = dependencies.map(
     ({specifier, source}) => [computeDependencyPath(specifier), source] as const
   );
   return {
     files: new Map([
-      ...programCells.map(cell => [cell.path, cell.source] as const),
+      ...built.map(({programCell, typescript}) => [programCell.path, typescript] as const),
       ...shared.map(({module}) => [module.path, module.text] as const),
       ...dependencyFiles
     ]),
@@ -169,7 +179,7 @@ export function computeNotebookProgram(
     specifierByPath: new Map(
       dependencies.map(({specifier}) => [computeDependencyPath(specifier), specifier])
     ),
-    problems: shared.flatMap(({problems}) => problems)
+    problems: [...built.flatMap(({problems}) => problems), ...shared.flatMap(({problems}) => problems)]
   };
 }
 
@@ -177,8 +187,59 @@ export function computeNotebookProgram(
  * Helpers.
  */
 
+/** Words a message in the author's terms, never by the file the program holds a module in. */
+export function describeProgramPaths(message: string): string {
+  return message.replaceAll(`"${CELLS_DIR}/`, '"cell:').replaceAll(`"${DEPS_DIR}/`, '"typerion:');
+}
+
 export function checkIsNodeSpecifier(specifier: string): boolean {
   return NODE_SPECIFIER_PATTERN.test(specifier);
+}
+
+/** `undefined` for a cell that doesn't run: Python and R cells are read through their shared module. */
+function computeProgramCell(
+  cell: Cell,
+  cellsAbove: readonly Cell[]
+):
+  | {
+      readonly programCell: ProgramCell;
+      readonly typescript: string;
+      readonly problems: readonly SourceProblem[];
+    }
+  | undefined {
+  const fields = {
+    name: cell.name,
+    source: cell.source,
+    path: `${CELLS_DIR}/${cell.name}.ts`,
+    emittedPath: `${OUT_DIR}/cells/${cell.name}.js`
+  };
+  const namesAbove = cellsAbove.filter(above => above.language !== 'md').map(above => above.name);
+  switch (cell.language) {
+    case 'ts':
+      return {
+        programCell: {...fields, path: `${CELLS_DIR}/${cell.name}.tsx`, module: {kind: 'source'}},
+        typescript: cell.source,
+        problems: []
+      };
+    case 'data': {
+      const {typescript, problems} = compileDataCell(cell);
+      return {programCell: {...fields, module: {kind: 'data'}}, typescript, problems};
+    }
+    case 'sql': {
+      const {typescript, importSpan} = compileSqlCell(cell.source, cell.columns, namesAbove);
+      return {programCell: {...fields, module: {kind: 'sql', importSpan}}, typescript, problems: []};
+    }
+    case 'md': {
+      const text = compileTextCell(cell.source, namesAbove);
+      if (text === undefined) {
+        return undefined;
+      }
+      const module = {kind: 'text', mapOffset: text.mapOffset, imports: text.imports} as const;
+      return {programCell: {...fields, module}, typescript: text.typescript, problems: []};
+    }
+    default:
+      return undefined;
+  }
 }
 
 function computeDependencyPath(specifier: string): string {
@@ -191,7 +252,7 @@ function computeDependencyPath(specifier: string): string {
  */
 function computeSharedModule(
   cell: Cell
-): {readonly module: SharedModule; readonly problems: readonly CompileProblem[]} | undefined {
+): {readonly module: SharedModule; readonly problems: readonly SourceProblem[]} | undefined {
   if (cell.language !== 'py' && cell.language !== 'r') {
     return undefined;
   }
@@ -208,7 +269,7 @@ function computeSharedModule(
     typeByName
   };
   const language = LANGUAGE_NAMES[cell.language];
-  const problems = shared.flatMap((name): readonly CompileProblem[] => {
+  const problems = shared.flatMap((name): readonly SourceProblem[] => {
     const reason = describeUnimportable(name);
     if (reason === undefined) {
       return [];
@@ -216,9 +277,8 @@ function computeSharedModule(
     const message = `TypeScript cells can't import \`${name}\`, since ${reason}. ${language} cells still can.`;
     return [
       {
-        kind: 'cell',
         cell: cell.name,
-        range: undefined,
+        span: undefined,
         severity: 'warning',
         code: 'unimportable-name',
         message

@@ -1,0 +1,84 @@
+{
+  "problems": [
+    {
+      "cell": "counts",
+      "line": 19,
+      "column": 20,
+      "endLine": 19,
+      "endColumn": 24,
+      "severity": "error",
+      "code": "sql-table",
+      "message": "`cell.missions` is the table itself, so nothing follows it."
+    },
+    {
+      "cell": "counts",
+      "line": 20,
+      "column": 11,
+      "endLine": 20,
+      "endColumn": 20,
+      "severity": "error",
+      "code": "sql-table",
+      "message": "TypeScript cell `catalogue` isn't a table. Name one of the tables it shares after it, as in `cell.catalogue.rows`."
+    },
+    {
+      "cell": "counts",
+      "line": 21,
+      "column": 21,
+      "endLine": 21,
+      "endColumn": 27,
+      "severity": "error",
+      "code": "sql-table",
+      "message": "Cell `catalogue` shares no `planet`. Did you mean `cell.catalogue.planets`?"
+    },
+    {
+      "cell": "counts",
+      "line": 22,
+      "column": 11,
+      "endLine": 22,
+      "endColumn": 17,
+      "severity": "error",
+      "code": "sql-table",
+      "message": "No cell above this one is named `mision`. Did you mean `cell.missions`?"
+    },
+    {
+      "cell": "counts",
+      "line": 23,
+      "column": 11,
+      "endLine": 23,
+      "endColumn": 16,
+      "severity": "error",
+      "code": "sql-table",
+      "message": "Cell `later` is below this one. A query reads the cells above it."
+    },
+    {
+      "cell": "counts",
+      "line": 24,
+      "column": 27,
+      "endLine": 24,
+      "endColumn": 32,
+      "severity": "error",
+      "code": "sql-table",
+      "message": "Cell `catalogue` shares no `cutof`. Did you mean `$cell.catalogue.cutoff`?"
+    },
+    {
+      "cell": "counts",
+      "line": 24,
+      "column": 41,
+      "endLine": 24,
+      "endColumn": 55,
+      "severity": "error",
+      "code": "sql-table",
+      "message": "`$cell.missions` is a table, so a query reads it with `from cell.missions`. A parameter is a value another cell shares."
+    },
+    {
+      "cell": "counts",
+      "line": 24,
+      "column": 70,
+      "endLine": 24,
+      "endColumn": 79,
+      "severity": "error",
+      "code": "sql-table",
+      "message": "Name a value cell `catalogue` shares after it."
+    }
+  ]
+}

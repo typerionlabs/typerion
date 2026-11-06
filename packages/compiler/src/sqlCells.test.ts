@@ -1,0 +1,80 @@
+import {describe, expect, it} from 'vite-plus/test';
+
+import {compileSqlCell, computeSqlTableProblems} from '#/sqlCells.ts';
+import type {SqlSourceCell} from '#/sqlCells.ts';
+
+/*
+ * Constants.
+ */
+
+const MEGABYTE = 1_000_000;
+
+/** Far above a linear pass over a megabyte, and far below a quadratic one. */
+const BUDGET_MS = 300;
+
+const CELLS_ABOVE: readonly SqlSourceCell[] = [
+  {name: 'missions', language: 'data', exports: ['rows']},
+  {name: 'fetch-users', language: 'py', exports: ['users', 'cutoff']}
+];
+
+/*
+ * Tests.
+ */
+
+describe('computeSqlTableProblems', () => {
+  it('reads a cell by its name with dashes as underscores, in any case, and suggests a near one', () => {
+    const query = 'select * from CELL.Fetch_Users.users join cell.fetch_user.users on true';
+    expect(describeProblems(query)).toEqual([
+      ['fetch_user', 'No cell above this one is named `fetch_user`. Did you mean `cell.fetch_users`?']
+    ]);
+  });
+
+  it('suggests nothing for a name more than two edits away', () => {
+    expect(describeProblems('select $cell.fetch_users.cut from cell.missions')).toEqual([
+      ['cut', 'Cell `fetch-users` shares no `cut`.']
+    ]);
+  });
+
+  it('suggests nothing for a megabyte-long name, in linear time', () => {
+    const long = 'x'.repeat(MEGABYTE);
+    const cells = [{name: 'catalogue', language: 'ts', exports: [`${long}y`]} as const];
+    const query = `select $cell.catalogue.${long}z`;
+    expect(computeMilliseconds(() => computeSqlTableProblems('counts', query, cells, []))).toBeLessThan(
+      BUDGET_MS
+    );
+  });
+});
+
+describe('compileSqlCell', () => {
+  it('imports each table and value once, and spans the imports so their problems are the query’s', () => {
+    const {typescript, importSpan} = compileSqlCell(
+      'select * from cell.missions m join cell.missions n on true where $cell.fetch_users.cutoff > 1',
+      undefined,
+      ['missions', 'fetch-users']
+    );
+    expect(typescript.slice(importSpan.from, importSpan.to)).toBe(
+      "import {rows as $t0} from 'cell:missions';\nimport {cutoff as $v0} from 'cell:fetch-users';\n"
+    );
+  });
+
+  it('runs nothing for a query of only comments', () => {
+    expect(compileSqlCell('-- later', undefined, []).typescript).not.toContain('query(');
+  });
+});
+
+/*
+ * Helpers.
+ */
+
+function describeProblems(query: string): readonly (readonly [string, string])[] {
+  return computeSqlTableProblems('counts', query, CELLS_ABOVE, []).map(problem => [
+    query.slice(problem.span?.from, problem.span?.to),
+    problem.message
+  ]);
+}
+
+function computeMilliseconds(run: () => unknown): number {
+  const start = performance.now();
+  run();
+  return performance.now() - start;
+}

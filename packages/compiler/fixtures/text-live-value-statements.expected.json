@@ -1,0 +1,22 @@
+{
+  "problems": [
+    {
+      "cell": "above",
+      "severity": "error",
+      "code": "live-value-statement",
+      "message": "A live value is one expression."
+    },
+    {
+      "cell": "below",
+      "severity": "error",
+      "code": "import-from-below",
+      "message": "`cell:circle` is below this cell. A cell imports only the cells above it."
+    },
+    {
+      "cell": "below",
+      "severity": "error",
+      "code": "live-value-statement",
+      "message": "A live value is one expression."
+    }
+  ]
+}

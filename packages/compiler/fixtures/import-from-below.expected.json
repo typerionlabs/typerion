@@ -1,0 +1,24 @@
+{
+  "problems": [
+    {
+      "cell": "area",
+      "line": 8,
+      "column": 22,
+      "endLine": 8,
+      "endColumn": 35,
+      "severity": "error",
+      "code": "import-from-below",
+      "message": "`cell:circle` is below this cell. A cell imports only the cells above it."
+    },
+    {
+      "cell": "area",
+      "line": 10,
+      "column": 30,
+      "endLine": 10,
+      "endColumn": 41,
+      "severity": "error",
+      "code": "import-from-below",
+      "message": "A cell can't import itself."
+    }
+  ]
+}

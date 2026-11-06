@@ -11,6 +11,8 @@ export type TypeScriptImport = {
   readonly specifier: string;
   readonly from: number;
   readonly to: number;
+  /** `import type` or `export type`, which TypeScript erases, so the cell reads nothing at run time. */
+  readonly isTypeOnly: boolean;
 };
 
 /**
@@ -31,7 +33,8 @@ export function listTypeScriptImports(source: string): readonly TypeScriptImport
     const isQuoted = entry.type === 'dynamic';
     const from = isQuoted ? entry.start : entry.start - 1;
     const to = isQuoted ? entry.end : entry.end + 1;
-    return [{specifier: entry.specifier, from, to}];
+    const isTypeOnly = entry.type !== 'dynamic' && entry.typeOnly;
+    return [{specifier: entry.specifier, from, to, isTypeOnly}];
   });
 }
 

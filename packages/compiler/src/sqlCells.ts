@@ -1,0 +1,316 @@
+import type {ResultColumn, ResultColumnType} from '@typerionlabs/format';
+import {
+  blankSqlStringsAndComments,
+  computeSqlTableName,
+  listSqlParameterMentions,
+  listSqlTableMentions,
+  SQL_CELL_CATALOG
+} from '@typerionlabs/format/cells';
+import type {SqlParameterMention} from '@typerionlabs/format/cells';
+
+import type {SourceProblem} from '#/types/compile.ts';
+
+/*
+ * Types.
+ */
+
+export type SqlSourceCell = {
+  readonly name: string;
+  readonly language: 'ts' | 'py' | 'r' | 'sql' | 'data';
+  readonly exports: readonly string[];
+};
+
+type Span = {readonly from: number; readonly to: number};
+
+type CellReference = {
+  readonly name: string;
+  readonly cellName: string;
+  readonly exportName: string;
+};
+
+/*
+ * Constants.
+ */
+
+const TABLE_EXPORT = 'rows';
+
+const ROW_TYPE = 'Row';
+
+const TS_TYPE_BY_COLUMN_TYPE: Readonly<Record<ResultColumnType, string>> = {
+  number: 'number',
+  text: 'string',
+  boolean: 'boolean',
+  date: 'Date',
+  other: 'unknown'
+};
+
+const UNKNOWN_ROW_TYPE = 'Readonly<Record<string, unknown>>';
+
+const IDENTIFIER_PATTERN = /^[A-Za-z_$][\w$]*$/;
+
+const LANGUAGE_NAMES: Readonly<Record<SqlSourceCell['language'], string>> = {
+  data: 'Data cell',
+  sql: 'SQL cell',
+  ts: 'TypeScript cell',
+  py: 'Python cell',
+  r: 'R cell'
+};
+
+const MAX_SUGGESTION_DISTANCE = 2;
+
+/** Names longer than this get no suggestion, since comparing two names takes the product of their lengths. */
+const MAX_SUGGESTED_LENGTH = 64;
+
+const TABLE_PROBLEM_CODE = 'sql-table';
+
+export function compileSqlCell(
+  source: string,
+  columns: readonly ResultColumn[] | undefined,
+  cellNamesAbove: readonly string[]
+): {
+  readonly typescript: string;
+  /** A problem here is with a table or value the query names, which the query's own checks word. */
+  readonly importSpan: {readonly from: number; readonly to: number};
+} {
+  const rowType = `/** One row of the query's result. */\nexport type ${ROW_TYPE} = ${computeRowType(columns)};\n`;
+  if (blankSqlStringsAndComments(source).trim() === '') {
+    const rows = `/** The query's result, empty until it has a query. */\nexport const ${TABLE_EXPORT}: readonly ${ROW_TYPE}[] = [];\n`;
+    return {typescript: `${rowType}${rows}`, importSpan: {from: 0, to: 0}};
+  }
+  const tables = dedupeByName(listTableReferences(source, cellNamesAbove));
+  const parameters = dedupeByName(listParameterReferences(source, cellNamesAbove));
+  const header = "import {query} from 'typerion:sql';\nimport {table} from 'typerion:view';\n";
+  const tableLocals = tables.map((reference, index) => ({reference, local: `$t${index}`}));
+  const parameterLocals = parameters.map((reference, index) => ({reference, local: `$v${index}`}));
+  const importLines = [...tableLocals, ...parameterLocals]
+    .map(
+      ({reference, local}) =>
+        `import {${reference.exportName} as ${local}} from 'cell:${reference.cellName}';\n`
+    )
+    .join('');
+  const tableArguments = writeArguments(tableLocals);
+  const parameterArguments = writeArguments(parameterLocals);
+  const run = `/** The query's result, a row each. */\nexport const ${TABLE_EXPORT} = (await query(${JSON.stringify(source)}, {${tableArguments}}, {${parameterArguments}})) as readonly ${ROW_TYPE}[];\n`;
+  return {
+    typescript: `${header}${importLines}${rowType}${run}table(${TABLE_EXPORT});\n`,
+    importSpan: {from: header.length, to: header.length + importLines.length}
+  };
+}
+
+/** DuckDB answers for every name not under `cell` when the query runs. */
+export function computeSqlTableProblems(
+  cellName: string,
+  source: string,
+  cellsAbove: readonly SqlSourceCell[],
+  cellNamesBelow: readonly string[]
+): readonly SourceProblem[] {
+  const above = new Map(cellsAbove.map(cell => [computeSqlTableName(cell.name).toLowerCase(), cell]));
+  const below = new Set(cellNamesBelow.map(name => computeSqlTableName(name).toLowerCase()));
+  const describe = (span: Span, message: string): SourceProblem => ({
+    cell: cellName,
+    span,
+    severity: 'error',
+    code: TABLE_PROBLEM_CODE,
+    message
+  });
+  const tables = listSqlTableMentions(source).flatMap((mention): readonly SourceProblem[] => {
+    const [catalog, cellPart, exportPart] = mention.parts;
+    if (catalog?.text.toLowerCase() !== SQL_CELL_CATALOG) {
+      return [];
+    }
+    if (cellPart === undefined) {
+      return [describe(mention, 'Name a cell after `cell.`, as in `cell.missions`.')];
+    }
+    const message = describeTableMention(cellPart.text, exportPart?.text, above, below);
+    if (message === undefined) {
+      return [];
+    }
+    const part = message.at === 'export' ? exportPart : cellPart;
+    const at = part ?? cellPart;
+    return [describe({from: at.from, to: at.from + at.text.length}, message.text)];
+  });
+  const parameters = listSqlParameterMentions(source).flatMap((mention): readonly SourceProblem[] => {
+    const message = describeParameter(mention, above, below);
+    if (message === undefined) {
+      return [];
+    }
+    const exportFrom = mention.to - (mention.exportName?.length ?? 0);
+    const spans: Readonly<Record<typeof message.at, Span>> = {
+      cell: {from: mention.cellFrom, to: mention.cellTo},
+      export: {from: exportFrom, to: mention.to},
+      whole: mention
+    };
+    return [describe(spans[message.at], message.text)];
+  });
+  return [...tables, ...parameters];
+}
+
+/*
+ * Helpers.
+ */
+
+function describeTableMention(
+  cellText: string,
+  exportText: string | undefined,
+  above: ReadonlyMap<string, SqlSourceCell>,
+  below: ReadonlySet<string>
+): {readonly at: 'cell' | 'export'; readonly text: string} | undefined {
+  const cell = above.get(cellText.toLowerCase());
+  if (cell === undefined) {
+    return {at: 'cell', text: describeMissingCell(cellText, below, [...above.keys()])};
+  }
+  const name = `${SQL_CELL_CATALOG}.${cellText}`;
+  const isTableCell = cell.language === 'data' || cell.language === 'sql';
+  if (isTableCell) {
+    return exportText === undefined
+      ? undefined
+      : {at: 'export', text: `\`${name}\` is the table itself, so nothing follows it.`};
+  }
+  if (exportText === undefined) {
+    const advice = `Name one of the tables it shares after it, as in \`${name}.${TABLE_EXPORT}\`.`;
+    return {at: 'cell', text: `${LANGUAGE_NAMES[cell.language]} \`${cell.name}\` isn't a table. ${advice}`};
+  }
+  return describeUnshared(cell, name, exportText);
+}
+
+function describeParameter(
+  mention: SqlParameterMention,
+  above: ReadonlyMap<string, SqlSourceCell>,
+  below: ReadonlySet<string>
+): {readonly at: 'cell' | 'export' | 'whole'; readonly text: string} | undefined {
+  const cell = above.get(mention.cellText.toLowerCase());
+  if (cell === undefined) {
+    return {at: 'cell', text: describeMissingCell(mention.cellText, below, [...above.keys()])};
+  }
+  const name = `$${SQL_CELL_CATALOG}.${mention.cellText}`;
+  if (cell.language === 'data' || cell.language === 'sql') {
+    const read = `from ${name.slice(1)}`;
+    return {
+      at: 'whole',
+      text: `\`${name}\` is a table, so a query reads it with \`${read}\`. A parameter is a value another cell shares.`
+    };
+  }
+  if (mention.exportName === undefined) {
+    return {at: 'cell', text: `Name a value cell \`${cell.name}\` shares after it.`};
+  }
+  return describeUnshared(cell, name, mention.exportName);
+}
+
+function describeUnshared(
+  cell: SqlSourceCell,
+  name: string,
+  exportName: string
+): {readonly at: 'export'; readonly text: string} | undefined {
+  if (cell.exports.includes(exportName)) {
+    return undefined;
+  }
+  const suggestion = findClosest(exportName, cell.exports);
+  const hint = suggestion === undefined ? '' : ` Did you mean \`${name}.${suggestion}\`?`;
+  return {at: 'export', text: `Cell \`${cell.name}\` shares no \`${exportName}\`.${hint}`};
+}
+
+function describeMissingCell(name: string, below: ReadonlySet<string>, above: readonly string[]): string {
+  if (below.has(name.toLowerCase())) {
+    return `Cell \`${name}\` is below this one. A query reads the cells above it.`;
+  }
+  const suggestion = findClosest(name, above);
+  const hint = suggestion === undefined ? '' : ` Did you mean \`${SQL_CELL_CATALOG}.${suggestion}\`?`;
+  return `No cell above this one is named \`${name}\`.${hint}`;
+}
+
+function listTableReferences(source: string, cellNamesAbove: readonly string[]): readonly CellReference[] {
+  const cellBySqlName = mapCellsBySqlName(cellNamesAbove);
+  return listSqlTableMentions(source).flatMap((mention): readonly CellReference[] => {
+    const [catalog, cellPart, exportPart] = mention.parts;
+    const cellName = cellPart === undefined ? undefined : cellBySqlName.get(cellPart.text.toLowerCase());
+    if (
+      catalog?.text.toLowerCase() !== SQL_CELL_CATALOG ||
+      cellPart === undefined ||
+      cellName === undefined
+    ) {
+      return [];
+    }
+    const name = mention.parts.map(part => part.text).join('.');
+    return [{name, cellName, exportName: exportPart?.text ?? TABLE_EXPORT}];
+  });
+}
+
+function listParameterReferences(
+  source: string,
+  cellNamesAbove: readonly string[]
+): readonly CellReference[] {
+  const cellBySqlName = mapCellsBySqlName(cellNamesAbove);
+  return listSqlParameterMentions(source).flatMap((mention): readonly CellReference[] => {
+    const cellName = cellBySqlName.get(mention.cellText.toLowerCase());
+    if (cellName === undefined || mention.exportName === undefined) {
+      return [];
+    }
+    return [{name: mention.name, cellName, exportName: mention.exportName}];
+  });
+}
+
+function mapCellsBySqlName(cellNames: readonly string[]): ReadonlyMap<string, string> {
+  return new Map(cellNames.map(name => [computeSqlTableName(name).toLowerCase(), name]));
+}
+
+function writeArguments(
+  locals: readonly {readonly reference: CellReference; readonly local: string}[]
+): string {
+  return locals.map(({reference, local}) => `${JSON.stringify(reference.name)}: ${local}`).join(', ');
+}
+
+function dedupeByName(references: readonly CellReference[]): readonly CellReference[] {
+  const byName = new Map<string, CellReference>();
+  for (const reference of references) {
+    if (!byName.has(reference.name)) {
+      byName.set(reference.name, reference);
+    }
+  }
+  return [...byName.values()];
+}
+
+function computeRowType(columns: readonly ResultColumn[] | undefined): string {
+  if (columns === undefined) {
+    return UNKNOWN_ROW_TYPE;
+  }
+  const fields = columns.map(column => {
+    const key = IDENTIFIER_PATTERN.test(column.name) ? column.name : JSON.stringify(column.name);
+    const blank = column.hasBlank ? ' | undefined' : '';
+    return `readonly ${key}: ${TS_TYPE_BY_COLUMN_TYPE[column.type]}${blank}`;
+  });
+  return `{${fields.join('; ')}}`;
+}
+
+function findClosest(name: string, candidates: readonly string[]): string | undefined {
+  if (name.length > MAX_SUGGESTED_LENGTH) {
+    return undefined;
+  }
+  const ranked = candidates
+    .filter(
+      candidate =>
+        candidate.length <= MAX_SUGGESTED_LENGTH &&
+        Math.abs(candidate.length - name.length) <= MAX_SUGGESTION_DISTANCE
+    )
+    .map(candidate => ({
+      candidate,
+      distance: computeEditDistance(name.toLowerCase(), candidate.toLowerCase())
+    }))
+    .filter(entry => entry.distance <= MAX_SUGGESTION_DISTANCE)
+    .toSorted((left, right) => left.distance - right.distance);
+  return ranked[0]?.candidate;
+}
+
+function computeEditDistance(first: string, second: string): number {
+  const initial = Array.from({length: second.length + 1}, (_, index) => index);
+  const last = first.split('').reduce((previous, character, row) => {
+    const current = [row + 1];
+    for (const [column, other] of second.split('').entries()) {
+      const cost = character === other ? 0 : 1;
+      current.push(
+        Math.min((previous[column + 1] ?? 0) + 1, (current[column] ?? 0) + 1, (previous[column] ?? 0) + cost)
+      );
+    }
+    return current;
+  }, initial);
+  return last[second.length] ?? 0;
+}

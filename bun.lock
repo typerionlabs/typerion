@@ -41,6 +41,7 @@
       "name": "@typerionlabs/compiler",
       "dependencies": {
         "@typerionlabs/format": "workspace:*",
+        "acorn": "8.19.0",
       },
     },
     "packages/format": {

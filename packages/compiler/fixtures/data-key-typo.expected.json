@@ -1,0 +1,14 @@
+{
+  "problems": [
+    {
+      "cell": "moons",
+      "line": 16,
+      "column": 37,
+      "endLine": 16,
+      "endColumn": 44,
+      "severity": "error",
+      "code": "ts2551",
+      "message": "Property 'Saturnn' does not exist on type 'Readonly<Record<Name, Row>>'. Did you mean 'Saturn'?"
+    }
+  ]
+}

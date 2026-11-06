@@ -1,17 +1,22 @@
-import type {Notebook} from '@typerionlabs/format';
-import {listTypeScriptImports} from '@typerionlabs/format/cells';
+import type {Cell, Notebook} from '@typerionlabs/format';
+import {listPythonExports, listRExports, listTypeScriptImports} from '@typerionlabs/format/cells';
 import type {TypeScriptImport} from '@typerionlabs/format/cells';
 
 import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
-import {checkIsNodeSpecifier, computeNotebookProgram} from '#/notebookProgram.ts';
-import type {NotebookProgram, ProgramDependency} from '#/notebookProgram.ts';
+import {readEmittedModule} from '#/emittedJavaScript.ts';
+import type {EmittedModule} from '#/emittedJavaScript.ts';
+import {checkIsNodeSpecifier, computeNotebookProgram, describeProgramPaths} from '#/notebookProgram.ts';
+import type {NotebookProgram, ProgramCell, ProgramDependency} from '#/notebookProgram.ts';
+import {computeSqlTableProblems} from '#/sqlCells.ts';
+import type {SqlSourceCell} from '#/sqlCells.ts';
 import type {
   BuildResult,
   CellRange,
   CompileProblem,
   DependencyResolver,
   ProblemSeverity,
+  SourceProblem,
   TypeScriptDiagnostic
 } from '#/types/compile.ts';
 
@@ -37,9 +42,11 @@ const MISSING_MODULE_CODE = 2307;
 
 const MESSAGE_CHAIN_INDENT = '  ';
 
+const CELL_PREFIX = 'cell:';
+
 /**
- * Builds a notebook's TypeScript cells: every problem, in the cell it's in, and the JavaScript when none
- * is an error. The `typerion:` nodes the cells import come from `resolve`, and nothing else is fetched.
+ * Builds a notebook: every problem, in the cell it's in, and the JavaScript of each cell that runs when
+ * none is an error.
  * @sideEffect Async: runs the compiler, and asks `resolve` for each node the cells import.
  */
 export async function buildNotebook(
@@ -62,24 +69,34 @@ export async function buildNotebook(
   );
   const layout = computeNotebookProgram(notebook.cells, dependencies);
   const {diagnostics, emitted} = await readCompilers(tools).checkTypeScript(layout.files);
-  const problems = orderProblems(notebook, [
+  const modules = new Map(
+    layout.cells.map(cell => [cell.name, readEmittedModule(readEmitted(emitted, cell))] as const)
+  );
+  const sourceProblems = [
+    ...layout.problems,
+    ...computeOrderProblems(notebook.cells, layout.cells, modules),
+    ...computeEmittedProblems(layout.cells, modules),
+    ...computeSqlProblems(notebook.cells, modules)
+  ];
+  const checked = [
     ...placeDiagnostics(
       diagnostics.filter(diagnostic => !checkRepeatsFailure(diagnostic, failures)),
       layout
     ),
-    ...layout.problems,
+    ...placeSourceProblems(notebook.cells, sourceProblems),
     ...describeFailures(imports, failures)
+  ];
+  const problems = orderProblems(notebook, [
+    ...checked,
+    ...describeUnreadModules(layout.cells, modules, checked)
   ]);
   if (problems.some(problem => problem.severity === 'error')) {
     return {problems, built: undefined};
   }
   const javascriptByCell = new Map(
-    layout.cells.map(cell => {
-      const javascript = emitted.get(cell.emittedPath);
-      if (javascript === undefined) {
-        throw new Error(`The compiler emitted no JavaScript for the cell ${cell.name}.`);
-      }
-      return [cell.name, javascript] as const;
+    layout.cells.flatMap(cell => {
+      const module = modules.get(cell.name);
+      return module === undefined ? [] : [[cell.name, module.javascript] as const];
     })
   );
   return {problems, built: {javascriptByCell}};
@@ -91,7 +108,7 @@ export async function buildNotebook(
 
 /**
  * Each `typerion:` node import in a TypeScript cell. A cell the module lexer can't read, such as one with
- * JSX, gives none, and TypeScript reports each of its node imports as a module it can't find.
+ * JSX, gives none.
  */
 function listNodeImports(notebook: Notebook): readonly NodeImport[] {
   return notebook.cells.flatMap(cell => {
@@ -102,6 +119,155 @@ function listNodeImports(notebook: Notebook): readonly NodeImport[] {
       .filter(entry => checkIsNodeSpecifier(entry.specifier))
       .map(entry => ({cell: cell.name, source: cell.source, entry}));
   });
+}
+
+function readEmitted(emitted: ReadonlyMap<string, string>, cell: ProgramCell): string {
+  const javascript = emitted.get(cell.emittedPath);
+  if (javascript === undefined) {
+    throw new Error(`The compiler emitted no JavaScript for the cell ${cell.name}.`);
+  }
+  return javascript;
+}
+
+/**
+ * A cell that imports itself or a cell below it can never run, whatever its language.
+ */
+function computeOrderProblems(
+  cells: readonly Cell[],
+  programCells: readonly ProgramCell[],
+  modules: ReadonlyMap<string, EmittedModule | undefined>
+): readonly SourceProblem[] {
+  const indexByName = new Map(cells.map((cell, index) => [cell.name, index]));
+  return programCells.flatMap(cell => {
+    const index = indexByName.get(cell.name) ?? 0;
+    return listCellImports(cell, modules.get(cell.name)).flatMap(
+      ({specifier, span}): readonly SourceProblem[] => {
+        const imported = specifier.startsWith(CELL_PREFIX)
+          ? indexByName.get(specifier.slice(CELL_PREFIX.length))
+          : undefined;
+        if (imported === undefined || imported < index) {
+          return [];
+        }
+        const message =
+          imported === index
+            ? "A cell can't import itself."
+            : `\`${specifier}\` is below this cell. A cell imports only the cells above it.`;
+        return [{cell: cell.name, span, severity: 'error', code: 'import-from-below', message}];
+      }
+    );
+  });
+}
+
+function listCellImports(
+  cell: ProgramCell,
+  module: EmittedModule | undefined
+): readonly {readonly specifier: string; readonly span: SourceProblem['span']}[] {
+  const lexed = cell.module.kind === 'source' ? listTypeScriptImports(cell.source) : undefined;
+  if (lexed === undefined) {
+    return (module?.importSpecifiers ?? []).map(specifier => ({specifier, span: undefined}));
+  }
+  return lexed
+    .filter(entry => !entry.isTypeOnly)
+    .map(entry => ({specifier: entry.specifier, span: {from: entry.from, to: entry.to}}));
+}
+
+/**
+ * What a cell's JavaScript shows that its source can't: a name with the loop guard's prefix, which could
+ * turn the guard off, and a text cell's live value that ends its expression to import a module.
+ */
+function computeEmittedProblems(
+  programCells: readonly ProgramCell[],
+  modules: ReadonlyMap<string, EmittedModule | undefined>
+): readonly SourceProblem[] {
+  return programCells.flatMap((cell): readonly SourceProblem[] => {
+    const module = modules.get(cell.name);
+    if (module === undefined) {
+      return [];
+    }
+    const reserved: readonly SourceProblem[] = module.usesReservedName
+      ? [
+          describeCellProblem(
+            cell.name,
+            'reserved-name',
+            'Names that start with `__typerion` are Typerion’s own, so a cell can’t use one.'
+          )
+        ]
+      : [];
+    const allowed = cell.module.kind === 'text' ? cell.module.imports : undefined;
+    const isStatement =
+      allowed !== undefined && module.importSpecifiers.some(specifier => !allowed.includes(specifier));
+    const statement = isStatement
+      ? [describeCellProblem(cell.name, 'live-value-statement', 'A live value is one expression.')]
+      : [];
+    return [...reserved, ...statement];
+  });
+}
+
+/**
+ * A cell whose JavaScript doesn't parse, though TypeScript reported no error in it, can't run. That's
+ * Typerion's bug, since the two parsers disagree.
+ */
+function describeUnreadModules(
+  programCells: readonly ProgramCell[],
+  modules: ReadonlyMap<string, EmittedModule | undefined>,
+  problems: readonly CompileProblem[]
+): readonly CompileProblem[] {
+  const cellsWithErrors = new Set(
+    problems.flatMap(problem =>
+      problem.kind === 'cell' && problem.severity === 'error' ? [problem.cell] : []
+    )
+  );
+  return programCells
+    .filter(cell => modules.get(cell.name) === undefined && !cellsWithErrors.has(cell.name))
+    .map((cell): CompileProblem => ({
+      kind: 'cell',
+      cell: cell.name,
+      range: undefined,
+      severity: 'error',
+      code: 'generated-code-bug',
+      message:
+        "Typerion couldn't read the JavaScript this cell compiles to. That's a bug in Typerion, not in the cell."
+    }));
+}
+
+function describeCellProblem(cell: string, code: string, message: string): SourceProblem {
+  return {cell, span: undefined, severity: 'error', code, message};
+}
+
+/** Each SQL cell's problems with the tables and values its query names. */
+function computeSqlProblems(
+  cells: readonly Cell[],
+  modules: ReadonlyMap<string, EmittedModule | undefined>
+): readonly SourceProblem[] {
+  if (!cells.some(cell => cell.language === 'sql')) {
+    return [];
+  }
+  const sources = cells.flatMap((cell): readonly SqlSourceCell[] => {
+    if (cell.language === 'md') {
+      return [];
+    }
+    return [{name: cell.name, language: cell.language, exports: listShared(cell, modules)}];
+  });
+  return cells.flatMap((cell, index) => {
+    if (cell.language !== 'sql') {
+      return [];
+    }
+    const above = new Set(cells.slice(0, index).map(candidate => candidate.name));
+    const cellsAbove = sources.filter(source => above.has(source.name));
+    const namesBelow = cells.slice(index + 1).map(below => below.name);
+    return computeSqlTableProblems(cell.name, cell.source, cellsAbove, namesBelow);
+  });
+}
+
+/** What a cell shares by name, as its own language says: from its source for Python and R. */
+function listShared(cell: Cell, modules: ReadonlyMap<string, EmittedModule | undefined>): readonly string[] {
+  if (cell.language === 'py') {
+    return listPythonExports(cell.source);
+  }
+  if (cell.language === 'r') {
+    return listRExports(cell.source);
+  }
+  return modules.get(cell.name)?.exportNames ?? [];
 }
 
 function checkRepeatsFailure(
@@ -121,15 +287,36 @@ function describeFailures(
     if (reason === undefined) {
       return [];
     }
-    const range = computeRange(source, entry.from, entry.to);
+    const range = computeRange(computeLineStarts(source), entry.from, entry.to);
     const message = `Couldn't load ${entry.specifier}: ${reason}`;
     return [{kind: 'cell', cell, range, severity: 'error', code: 'dependency-failed', message}];
   });
 }
 
+function placeSourceProblems(
+  cells: readonly Cell[],
+  problems: readonly SourceProblem[]
+): readonly CompileProblem[] {
+  const sources = new Map(cells.map(cell => [cell.name, cell.source]));
+  const lineStartsByCell = new Map<string, readonly number[]>();
+  const readLineStarts = (cell: string): readonly number[] => {
+    const known = lineStartsByCell.get(cell);
+    if (known !== undefined) {
+      return known;
+    }
+    const lineStarts = computeLineStarts(sources.get(cell) ?? '');
+    lineStartsByCell.set(cell, lineStarts);
+    return lineStarts;
+  };
+  return problems.map(({cell, span, severity, code, message}): CompileProblem => {
+    const range = span === undefined ? undefined : computeRange(readLineStarts(cell), span.from, span.to);
+    return {kind: 'cell', cell, range, severity, code, message};
+  });
+}
+
 /**
  * A diagnostic in a Python or R cell's module is about a type its last run gave a name, so it's that
- * cell's, once per name. One inside an imported node is the node's, and named as such.
+ * cell's, once per name.
  */
 function placeDiagnostics(
   diagnostics: readonly TypeScriptDiagnostic[],
@@ -140,18 +327,17 @@ function placeDiagnostics(
     ...layout.sharedModules.map(module => module.path)
   ]);
   const cellProblems = layout.cells.flatMap(cell =>
-    diagnostics
-      .filter(diagnostic => diagnostic.fileName === cell.path)
-      .map((diagnostic): CompileProblem => {
-        const range = computeRange(cell.source, diagnostic.pos, diagnostic.end);
-        return {kind: 'cell', cell: cell.name, range, ...describeDiagnostic(diagnostic)};
-      })
+    placeCellDiagnostics(
+      cell,
+      diagnostics.filter(diagnostic => diagnostic.fileName === cell.path)
+    )
   );
   const sharedProblems = layout.sharedModules.flatMap(module => {
+    const lineStarts = computeLineStarts(module.text);
     const names = new Set(
       diagnostics
         .filter(diagnostic => diagnostic.fileName === module.path)
-        .flatMap(diagnostic => module.names[computeLineIndex(module.text, diagnostic.pos)] ?? [])
+        .flatMap(diagnostic => module.names[computeLineIndex(lineStarts, diagnostic.pos)] ?? [])
     );
     return [...names].map((name): CompileProblem => {
       const type = module.typeByName.get(name) ?? 'unknown';
@@ -173,6 +359,48 @@ function placeDiagnostics(
       return {kind: 'notebook', ...describeDiagnostic(diagnostic), message};
     });
   return [...cellProblems, ...sharedProblems, ...notebookProblems];
+}
+
+/**
+ * A diagnostic in code Typerion made, in a data cell's module or
+ * a SQL cell's beyond its imports, shows one problem that says so.
+ */
+function placeCellDiagnostics(
+  cell: ProgramCell,
+  diagnostics: readonly TypeScriptDiagnostic[]
+): readonly CompileProblem[] {
+  const {module} = cell;
+  if (module.kind === 'source' || module.kind === 'text') {
+    const mapOffset = module.kind === 'text' ? module.mapOffset : (offset: number) => offset;
+    const lineStarts = computeLineStarts(cell.source);
+    return diagnostics.map((diagnostic): CompileProblem => {
+      const from = mapOffset(Math.max(diagnostic.pos, 0));
+      const range = computeRange(lineStarts, from, Math.max(from, mapOffset(diagnostic.end)));
+      return {kind: 'cell', cell: cell.name, range, ...describeDiagnostic(diagnostic)};
+    });
+  }
+  const isGenerated = diagnostics.some(diagnostic => {
+    const isProblem = diagnostic.category === 0 || diagnostic.category === 1;
+    const isImport =
+      module.kind === 'sql' &&
+      diagnostic.pos >= module.importSpan.from &&
+      diagnostic.end <= module.importSpan.to;
+    return isProblem && !isImport;
+  });
+  if (!isGenerated) {
+    return [];
+  }
+  return [
+    {
+      kind: 'cell',
+      cell: cell.name,
+      range: undefined,
+      severity: 'error',
+      code: 'generated-code-bug',
+      // The code at fault is made from the cell, and the author never sees it, so it isn't shown.
+      message: "Typerion couldn't check this cell. That's a bug in Typerion, not in the cell."
+    }
+  ];
 }
 
 function describeNotebookDiagnostic(
@@ -225,24 +453,44 @@ function readRange(problem: CompileProblem): CellRange | undefined {
 }
 
 /** A diagnostic with no span has a negative offset, which maps to the start. */
-function computeRange(source: string, from: number, to: number): CellRange {
-  const start = computePosition(source, Math.max(from, 0));
-  const end = computePosition(source, Math.max(to, from, 0));
+function computeRange(lineStarts: readonly number[], from: number, to: number): CellRange {
+  const start = computePosition(lineStarts, Math.max(from, 0));
+  const end = computePosition(lineStarts, Math.max(to, from, 0));
   return {line: start.line, column: start.column, endLine: end.line, endColumn: end.column};
 }
 
-function computePosition(source: string, offset: number): {readonly line: number; readonly column: number} {
-  const before = source.slice(0, offset);
-  const lineStart = before.lastIndexOf('\n') + 1;
-  return {line: computeLineIndex(source, offset) + 1, column: offset - lineStart + 1};
+function computeLineStarts(text: string): readonly number[] {
+  const starts = [0];
+  for (let index = text.indexOf('\n'); index !== -1; index = text.indexOf('\n', index + 1)) {
+    starts.push(index + 1);
+  }
+  return starts;
 }
 
-function computeLineIndex(text: string, offset: number): number {
-  return text.slice(0, Math.max(offset, 0)).split('\n').length - 1;
+function computePosition(
+  lineStarts: readonly number[],
+  offset: number
+): {readonly line: number; readonly column: number} {
+  const lineIndex = computeLineIndex(lineStarts, offset);
+  return {line: lineIndex + 1, column: offset - (lineStarts[lineIndex] ?? 0) + 1};
+}
+
+function computeLineIndex(lineStarts: readonly number[], offset: number): number {
+  let low = 0;
+  let high = lineStarts.length - 1;
+  while (low < high) {
+    const middle = (low + high + 1) >>> 1;
+    if ((lineStarts[middle] ?? 0) <= offset) {
+      low = middle;
+    } else {
+      high = middle - 1;
+    }
+  }
+  return low;
 }
 
 function computeMessage(diagnostic: TypeScriptDiagnostic, depth = 0): string {
-  const line = `${MESSAGE_CHAIN_INDENT.repeat(depth)}${diagnostic.text}`;
+  const line = `${MESSAGE_CHAIN_INDENT.repeat(depth)}${describeProgramPaths(diagnostic.text)}`;
   const chain = (diagnostic.messageChain ?? []).map(link => computeMessage(link, depth + 1));
   return [line, ...chain].join('\n');
 }

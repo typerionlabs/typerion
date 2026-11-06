@@ -1,4 +1,14 @@
 export {listPythonExports} from '#/cells/pythonCells.ts';
 export {listRExports, R_ONLY} from '#/cells/rCells.ts';
+export {
+  blankSqlStringsAndComments,
+  computeSqlTableName,
+  listSqlParameterMentions,
+  listSqlTableMentions,
+  SQL_CELL_CATALOG
+} from '#/cells/sqlCells.ts';
+export type {SqlParameterMention, SqlTableMention} from '#/cells/sqlCells.ts';
+export {listTextPlaceholders} from '#/cells/textPlaceholders.ts';
+export type {TextPlaceholder} from '#/cells/textPlaceholders.ts';
 export {listTypeScriptImports} from '#/cells/typeScriptCells.ts';
 export type {TypeScriptImport} from '#/cells/typeScriptCells.ts';
