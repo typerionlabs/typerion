@@ -5,6 +5,7 @@ the names its `__all__` lists, so a cell shares nothing it did not list. A trace
 own lines, so an error reads as the notebook's, never Pyodide's.
 """
 
+import asyncio
 import contextvars
 import datetime
 import io
@@ -32,6 +33,7 @@ _MAX_SHOWN = 200
 
 # The cell whose code is running, which every task it starts inherits, so its printing stays its own.
 _running_cell = contextvars.ContextVar('typerion_running_cell', default=None)
+_running_generation = contextvars.ContextVar('typerion_running_generation', default=None)
 
 # Each Python cell's shared objects from its last run that finished, so a Python cell that imports
 # another gets the objects themselves, a function or a frame as it is, rather than their JavaScript copy.
@@ -42,7 +44,7 @@ _cell_objects = {}
 _imported = {}
 
 # Hears each line a cell prints, with the cell and how loud the line is. The Worker sets it.
-_printer = [lambda cell, level, text: None]
+_printer = [lambda cell, generation, level, text: None]
 
 
 class _CellError(Exception):
@@ -68,32 +70,54 @@ class _CellStream(io.TextIOBase):
 
     def write(self, text):
         cell = _running_cell.get()
+        generation = _running_generation.get()
         if cell is None:
             return len(text)
-        *lines, rest = (self._partial.pop(cell, '') + text).split('\n')
+        owner = (cell, generation)
+        *lines, rest = (self._partial.pop(owner, '') + text).split('\n')
         if rest:
-            self._partial[cell] = rest
+            self._partial[owner] = rest
         for line in lines:
-            _printer[0](cell, self._level, line)
+            _printer[0](cell, generation, self._level, line)
         return len(text)
 
     def flush(self):
         cell = _running_cell.get()
-        rest = self._partial.pop(cell, '') if cell is not None else ''
+        generation = _running_generation.get()
+        rest = self._partial.pop((cell, generation), '') if cell is not None else ''
         if rest:
-            _printer[0](cell, self._level, rest)
+            _printer[0](cell, generation, self._level, rest)
 
 
-sys.stdout = _CellStream('log')
-sys.stderr = _CellStream('error')
+_stdout = _CellStream('log')
+_stderr = _CellStream('error')
+sys.stdout = _stdout
+sys.stderr = _stderr
 
 
 def set_printer(printer):
-    """Send every line a cell prints to `printer(cell, level, text)`."""
+    """Send every line a cell prints to `printer(cell, generation, level, text)`."""
     _printer[0] = printer
 
 
-async def run_cell(cell_name, module_path, source, inputs, live_paths):
+def drop_cell(cell_name, module_path, generation):
+    """Cancel the cell's tasks and forget its retained objects and imported namespace."""
+    for task in asyncio.all_tasks(asyncio.get_event_loop()):
+        context = task.get_context()
+        if context.get(_running_cell) == cell_name and context.get(_running_generation) == generation:
+            task.cancel()
+    _stdout._partial.pop((cell_name, generation), None)
+    _stderr._partial.pop((cell_name, generation), None)
+    _cell_objects.pop(module_path, None)
+    _imported.pop(module_path, None)
+    sys.modules.pop(module_path, None)
+    parent, _, name = module_path.rpartition('.')
+    package = sys.modules.get(parent)
+    if package is not None and hasattr(package, name):
+        delattr(package, name)
+
+
+async def run_cell(cell_name, module_path, source, inputs, live_paths, generation):
     """Run one cell, given each cell it imports by the module Python imports it as.
 
     `live_paths` are the modules of the Python cells whose last run finished, whose objects are kept.
@@ -104,6 +128,7 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths):
         del _cell_objects[path]
     _cell_objects.pop(module_path, None)
     token = _running_cell.set(cell_name)
+    generation_token = _running_generation.set(generation)
     try:
         _share_all(inputs)
         namespace = {'__name__': module_path}
@@ -117,6 +142,7 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths):
         sys.stdout.flush()
         sys.stderr.flush()
         _running_cell.reset(token)
+        _running_generation.reset(generation_token)
 
 
 def _share_all(inputs):

@@ -1,7 +1,10 @@
-import {describe, expect, test} from 'vite-plus/test';
+import {describe, expect, test, vi} from 'vite-plus/test';
 
+import {queryTableData} from '#/lib/tableQuery.ts';
 import {computeTableData} from '#/sandbox/tables.ts';
 import {createTableSelections, readTableSelection} from '#/sandbox/tableSelection.ts';
+import {MAX_ROW_IDS} from '#/schemas/tables.ts';
+import type {TableQuery} from '#/schemas/tables.ts';
 
 /*
  * Constants.
@@ -47,7 +50,13 @@ describe('createTableSelections', () => {
     ];
     const binding = bind(next, {select: 'many', key: 'name'});
     expect(binding.value.get()).toEqual([next[0]]);
-    expect(dropped).toEqual([['planets', ['Earth'], 1, 3]]);
+    expect(dropped).toHaveBeenCalledExactlyOnceWith({
+      kind: 'rows',
+      name: 'planets',
+      rowIds: ['Earth'],
+      droppedCount: 1,
+      revision: 3
+    });
   });
 
   test('knows a row by all of its values without a key, so a changed value drops it', () => {
@@ -56,14 +65,20 @@ describe('createTableSelections', () => {
     selections.set('planets', [JSON.stringify(['Earth', '1'])], 1);
     const binding = bind([{name: 'Earth', moons: 2}], {select: 'many'});
     expect(binding.value.get()).toEqual([]);
-    expect(dropped).toEqual([['planets', [], 1, 1]]);
+    expect(dropped).toHaveBeenCalledExactlyOnceWith({
+      kind: 'rows',
+      name: 'planets',
+      rowIds: [],
+      droppedCount: 1,
+      revision: 1
+    });
   });
 
   test('holds picks sent before the cell runs, for its first run', () => {
     const {selections, dropped, bind} = createRecorded();
     selections.set('planets', ['Mars'], 1);
     expect(bind(PLANETS, {select: 'many', key: 'name'}).value.get()).toEqual([PLANETS[2]]);
-    expect(dropped).toEqual([]);
+    expect(dropped).not.toHaveBeenCalled();
   });
 
   test('reports a pick the rows never had, which a reader may have made on a published table', () => {
@@ -71,7 +86,13 @@ describe('createTableSelections', () => {
     const binding = bind(PLANETS, {select: 'many', key: 'name'});
     selections.set('planets', ['Mars', 'Pluto'], 2);
     expect(binding.value.get()).toEqual([PLANETS[2]]);
-    expect(dropped).toEqual([['planets', ['Mars'], 1, 2]]);
+    expect(dropped).toHaveBeenCalledExactlyOnceWith({
+      kind: 'rows',
+      name: 'planets',
+      rowIds: ['Mars'],
+      droppedCount: 1,
+      revision: 2
+    });
   });
 
   test('reports the extra picks a table of one pick drops, keeping the latest', () => {
@@ -81,7 +102,31 @@ describe('createTableSelections', () => {
     selections.set('planets', ['Venus', 'Mars'], 4);
 
     expect(binding.value.get()).toBe(PLANETS[2]);
-    expect(dropped).toEqual([['planets', ['Mars'], 1, 4]]);
+    expect(dropped).toHaveBeenCalledExactlyOnceWith({
+      kind: 'rows',
+      name: 'planets',
+      rowIds: ['Mars'],
+      droppedCount: 1,
+      revision: 4
+    });
+  });
+
+  test('keeps the newest selection across row and match messages', () => {
+    const {selections, bind} = createRecorded();
+    const binding = bind(PLANETS, {select: 'many', key: 'name'});
+    const match = {search: '', filters: [], exceptRowIds: ['Venus']};
+
+    selections.set('planets', ['Earth'], 5);
+    selections.setMatch('planets', match, 4);
+    expect(binding.value.get()).toEqual([PLANETS[1]]);
+
+    selections.setMatch('planets', match, 6);
+    selections.set('planets', ['Venus'], 5);
+    selections.set('planets', ['Venus'], 6);
+    expect(binding.value.get()).toEqual([PLANETS[1], PLANETS[2]]);
+
+    selections.set('planets', [], 7);
+    expect(binding.value.get()).toEqual([]);
   });
 
   test('picks every row a match keeps but the ones it names, and follows the match into new rows', () => {
@@ -94,7 +139,152 @@ describe('createTableSelections', () => {
 
     const next = [...PLANETS, {name: 'Jupiter', moons: 95}];
     expect(bind(next, {select: 'many', key: 'name'}).value.get()).toEqual([next[1], next[3]]);
-    expect(dropped).toEqual([]);
+    expect(dropped).not.toHaveBeenCalled();
+  });
+
+  test('unions outside inclusions with matched rows, deduplicates them, and lets exclusions win', () => {
+    const {selections, dropped, bind} = createRecorded();
+    const binding = bind(PLANETS, {select: 'many', key: 'name'});
+
+    selections.setMatch(
+      'planets',
+      {
+        search: 'r',
+        filters: [],
+        includeRowIds: ['Venus', 'Venus', 'Earth', 'Mars'],
+        exceptRowIds: ['Mars']
+      },
+      4
+    );
+
+    expect(binding.value.get()).toEqual([PLANETS[0], PLANETS[1]]);
+    expect(selections.readPicked('planets')).toEqual(new Set([0, 1]));
+    expect(dropped).not.toHaveBeenCalled();
+  });
+
+  test('prunes missing inclusions once, keeps the match live for new rows, and reports its revision', () => {
+    const {selections, dropped, bind} = createRecorded();
+    const match = {
+      search: 'r',
+      filters: [],
+      includeRowIds: ['Venus', 'Pluto', 'Pluto'],
+      exceptRowIds: ['Mars']
+    };
+    selections.setMatch('planets', match, 5);
+
+    expect(bind(PLANETS, {select: 'many', key: 'name'}).value.get()).toEqual([PLANETS[0], PLANETS[1]]);
+    expect(dropped).toHaveBeenNthCalledWith(1, {
+      kind: 'match',
+      name: 'planets',
+      match: {...match, includeRowIds: ['Venus']},
+      droppedCount: 1,
+      revision: 5
+    });
+    const next = [PLANETS[1], {name: 'Jupiter', moons: 95}];
+    expect(bind(next, {select: 'many', key: 'name'}).value.get()).toEqual(next);
+    expect(dropped).toHaveBeenNthCalledWith(2, {
+      kind: 'match',
+      name: 'planets',
+      match: {...match, includeRowIds: []},
+      droppedCount: 1,
+      revision: 5
+    });
+    expect(bind(PLANETS, {select: 'many', key: 'name'}).value.get()).toEqual([PLANETS[1]]);
+    expect(dropped).toHaveBeenCalledTimes(2);
+    expect(match.includeRowIds).toEqual(['Venus', 'Pluto', 'Pluto']);
+  });
+
+  test('uses the whole row identity for inclusions without a key and prunes a changed row', () => {
+    const {selections, dropped, bind} = createRecorded();
+    const match = {
+      search: 'r',
+      filters: [],
+      includeRowIds: [JSON.stringify(['Venus', '0'])],
+      exceptRowIds: []
+    };
+    selections.setMatch('planets', match, 2);
+    expect(bind(PLANETS, {select: 'many'}).value.get()).toEqual(PLANETS);
+
+    const next = [{name: 'Venus', moons: 1}, PLANETS[1], PLANETS[2]];
+    expect(bind(next, {select: 'many'}).value.get()).toEqual([PLANETS[1], PLANETS[2]]);
+    expect(dropped).toHaveBeenCalledExactlyOnceWith({
+      kind: 'match',
+      name: 'planets',
+      match: {...match, includeRowIds: []},
+      droppedCount: 1,
+      revision: 2
+    });
+  });
+
+  test('answers pages and pick counts from the match and its outside inclusions', () => {
+    const {selections, bind} = createRecorded();
+    bind(PLANETS, {select: 'many', key: 'name'});
+    selections.setMatch(
+      'planets',
+      {search: 'r', filters: [], includeRowIds: ['Venus'], exceptRowIds: ['Mars']},
+      2
+    );
+    const {data} = computeTableData(PLANETS);
+    const query = {
+      search: 'r',
+      filters: [],
+      sorting: [],
+      pageIndex: 0,
+      pageSize: 10,
+      withPicks: true
+    } satisfies TableQuery;
+
+    expect(queryTableData(data, query, selections.readPicked('planets'))).toMatchObject({
+      rows: [
+        ['Earth', '1'],
+        ['Mars', '2']
+      ],
+      pagePicked: [true, false],
+      pickedCount: {kept: 1, total: 2}
+    });
+    expect(
+      queryTableData(data, {...query, search: '', pageSize: 1}, selections.readPicked('planets'))
+    ).toMatchObject({pagePicked: [true], pickedCount: {kept: 2, total: 2}});
+  });
+
+  test('keeps matched selections uncapped when reporting missing explicit inclusions', () => {
+    const {selections, dropped, bind} = createRecorded();
+    const rows = Array.from({length: MAX_ROW_IDS + 1}, (_, index) => ({name: `row-${index}`}));
+    const binding = bind(rows, {select: 'many', key: 'name'});
+
+    selections.setMatch(
+      'planets',
+      {search: '', filters: [], includeRowIds: ['missing'], exceptRowIds: []},
+      1
+    );
+
+    expect(binding.value.get()).toEqual(rows);
+    expect(selections.readPicked('planets')?.size).toBe(MAX_ROW_IDS + 1);
+    expect(dropped).toHaveBeenCalledExactlyOnceWith({
+      kind: 'match',
+      name: 'planets',
+      match: {search: '', filters: [], includeRowIds: [], exceptRowIds: []},
+      droppedCount: 1,
+      revision: 1
+    });
+  });
+
+  test('clears inclusions with explicit picks and reports the replacement revision on rerun', () => {
+    const {selections, dropped, bind} = createRecorded();
+    bind(PLANETS, {select: 'many', key: 'name'});
+    selections.setMatch('planets', {search: 'r', filters: [], includeRowIds: ['Venus'], exceptRowIds: []}, 1);
+    selections.set('planets', [], 2);
+    expect(bind(PLANETS, {select: 'many', key: 'name'}).value.get()).toEqual([]);
+    selections.set('planets', ['Mars'], 3);
+
+    expect(bind([{name: 'Jupiter'}], {select: 'many', key: 'name'}).value.get()).toEqual([]);
+    expect(dropped).toHaveBeenCalledExactlyOnceWith({
+      kind: 'rows',
+      name: 'planets',
+      rowIds: [],
+      droppedCount: 1,
+      revision: 3
+    });
   });
 
   test('drops a match whose filter names a column the new rows lack to no picks, and tells the page, never picking every row', () => {
@@ -102,24 +292,41 @@ describe('createTableSelections', () => {
     bind(PLANETS, {select: 'many', key: 'name'});
     selections.setMatch(
       'planets',
-      {search: '', filters: [{column: 'moons', kind: 'range', min: 1}], exceptRowIds: []},
+      {
+        search: '',
+        filters: [{column: 'moons', kind: 'range', min: 1}],
+        includeRowIds: ['Venus'],
+        exceptRowIds: []
+      },
       2
     );
 
     const binding = bind([{name: 'Earth'}, {name: 'Jupiter'}], {select: 'many', key: 'name'});
 
     expect(binding.value.get()).toEqual([]);
-    expect(dropped).toEqual([['planets', [], 2, 2]]);
+    expect(dropped).toHaveBeenCalledExactlyOnceWith({
+      kind: 'rows',
+      name: 'planets',
+      rowIds: [],
+      droppedCount: 3,
+      revision: 2
+    });
   });
 
   test('drops a match held for a table that runs again as one of one pick, and tells the page', () => {
     const {selections, dropped, bind} = createRecorded();
-    selections.setMatch('planets', {search: '', filters: [], exceptRowIds: []}, 1);
+    selections.setMatch('planets', {search: '', filters: [], includeRowIds: ['Venus'], exceptRowIds: []}, 1);
 
     const binding = bind(PLANETS, {select: 'one', key: 'name'});
 
     expect(binding.value.get()).toBeUndefined();
-    expect(dropped).toEqual([['planets', [], 1, 1]]);
+    expect(dropped).toHaveBeenCalledExactlyOnceWith({
+      kind: 'rows',
+      name: 'planets',
+      rowIds: [],
+      droppedCount: 1,
+      revision: 1
+    });
   });
 
   test('forgets the picks of a cell the notebook no longer has, though it never ran', () => {
@@ -129,6 +336,34 @@ describe('createTableSelections', () => {
     selections.keepOnly(new Set(['other']));
 
     expect(bind(PLANETS, {select: 'many', key: 'name'}).value.get()).toEqual([]);
+  });
+
+  test('drops named cells permanently without forgetting another cell or retaining a resolved count', () => {
+    const {selections, dropped, bind} = createRecorded();
+    const oldBinding = bind(PLANETS, {select: 'many', key: 'name'});
+    selections.setMatch('planets', {search: '', filters: [], exceptRowIds: []}, 1);
+    selections.set('unrun', ['Venus'], 1);
+    const {data} = computeTableData(PLANETS);
+    const other = selections.bind('other', data, PLANETS, {mode: 'many', key: 'name'});
+    selections.set('other', ['Earth'], 2);
+
+    selections.dropCells(['planets', 'unrun']);
+
+    expect(selections.readPicked('planets')).toBeUndefined();
+    expect(other.value.get()).toEqual([PLANETS[1]]);
+    expect(bind(PLANETS, {select: 'many', key: 'name'}).value.get()).toEqual([]);
+    expect(selections.bind('unrun', data, PLANETS, {mode: 'many', key: 'name'}).value.get()).toEqual([]);
+    selections.dropCells(['planets']);
+    selections.setMatch('planets', {search: '', filters: [], exceptRowIds: []}, 3);
+    expect(bind(PLANETS, {select: 'one', key: 'name'}).value.get()).toBeUndefined();
+    expect(dropped).toHaveBeenCalledExactlyOnceWith({
+      kind: 'rows',
+      name: 'planets',
+      rowIds: [],
+      droppedCount: 1,
+      revision: 3
+    });
+    expect(oldBinding.value.get()).toEqual(PLANETS);
   });
 
   test('names a mistake in the author’s terms', () => {
@@ -147,6 +382,23 @@ describe('createTableSelections', () => {
     const {bind} = createRecorded();
     expect(bind([], {select: 'many', key: 'name'}).value.get()).toEqual([]);
   });
+
+  test('prunes inclusions from an empty rerun while retaining the match for later rows', () => {
+    const {selections, dropped, bind} = createRecorded();
+    bind(PLANETS, {select: 'many', key: 'name'});
+    const match = {search: 'r', filters: [], includeRowIds: ['Venus'], exceptRowIds: ['Mars']};
+    selections.setMatch('planets', match, 7);
+
+    expect(bind([], {select: 'many', key: 'name'}).value.get()).toEqual([]);
+    expect(dropped).toHaveBeenCalledExactlyOnceWith({
+      kind: 'match',
+      name: 'planets',
+      match: {...match, includeRowIds: []},
+      droppedCount: 1,
+      revision: 7
+    });
+    expect(bind(PLANETS, {select: 'many', key: 'name'}).value.get()).toEqual([PLANETS[1]]);
+  });
 });
 
 /*
@@ -155,10 +407,8 @@ describe('createTableSelections', () => {
 
 /** A store of selections, with every report of dropped picks it made. */
 function createRecorded() {
-  const dropped: (readonly [string, readonly string[], number, number])[] = [];
-  const selections = createTableSelections((cellName, rowIds, droppedCount, revision) =>
-    dropped.push([cellName, rowIds, droppedCount, revision])
-  );
+  const dropped = vi.fn<Parameters<typeof createTableSelections>[0]>();
+  const selections = createTableSelections(dropped);
   const bind = (rows: readonly Readonly<Record<string, unknown>>[], options: unknown) => {
     const {data} = computeTableData(rows);
     return selections.bind('planets', data, rows, readTableSelection(options, data));

@@ -34,7 +34,20 @@ setTimeout(() => {
     [0, 1000],
     [1, 'c']
   ]) {
-    window.parent.postMessage({channel, type: 'control-changed', name: 'knobs', controlId, value}, '*');
+    window.parent.postMessage(
+      {
+        channel,
+        generation: 0,
+        event: {
+          channel,
+          type: 'control-changed',
+          name: 'knobs',
+          controlId,
+          value
+        }
+      },
+      '*'
+    );
   }
 });
 ```

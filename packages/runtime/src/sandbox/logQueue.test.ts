@@ -16,6 +16,7 @@ import type {LogLevel} from '#/schemas/messages.ts';
 
 type Posted = {
   readonly name: string;
+  readonly generation: number;
   readonly entries: readonly {readonly level: LogLevel; readonly text: string}[];
   readonly omitted: number;
 };
@@ -29,9 +30,9 @@ describe('createLogQueue', () => {
     const {posted, queue, scheduled} = startQueue();
 
     const mirrored = Array.from({length: 100_000}, (_, index) =>
-      queue.add('loop', 'log', `line ${index}`)
+      queue.add('loop', 1, 'log', `line ${index}`)
     ).filter(Boolean).length;
-    queue.add('other', 'warn', 'one');
+    queue.add('other', 1, 'warn', 'one');
     queue.flush();
 
     expect(scheduled).toHaveLength(1);
@@ -40,7 +41,12 @@ describe('createLogQueue', () => {
     expect(posted[0]?.entries.at(-1)?.text).toBe('line 99999');
     expect(posted[0]?.entries).toHaveLength(MAX_LOG_ENTRIES);
     expect(posted[0]?.omitted).toBe(100_000 - MAX_LOG_ENTRIES);
-    expect(posted[1]).toEqual({name: 'other', entries: [{level: 'warn', text: 'one'}], omitted: 0});
+    expect(posted[1]).toEqual({
+      name: 'other',
+      generation: 1,
+      entries: [{level: 'warn', text: 'one'}],
+      omitted: 0
+    });
     queue.flush();
     expect(posted).toHaveLength(2);
   });
@@ -48,42 +54,82 @@ describe('createLogQueue', () => {
   test('counts the entries a Worker left out with the batch it sends', () => {
     const {posted, queue, scheduled} = startQueue();
 
-    queue.omit('printer', 0);
+    queue.omit('printer', 1, 0);
     expect(scheduled).toHaveLength(0);
-    queue.omit('printer', 7);
-    queue.add('printer', 'log', 'newest');
+    queue.omit('printer', 1, 7);
+    queue.add('printer', 1, 'log', 'newest');
     queue.flush();
 
-    expect(posted).toEqual([{name: 'printer', entries: [{level: 'log', text: 'newest'}], omitted: 7}]);
+    expect(posted).toEqual([
+      {name: 'printer', generation: 1, entries: [{level: 'log', text: 'newest'}], omitted: 7}
+    ]);
   });
 
   test("sends one cell's batch when named, and leaves the others to gather", () => {
     const {posted, queue} = startQueue();
-    queue.add('animated', 'log', 'frame');
-    queue.add('other', 'log', 'quiet');
+    queue.add('animated', 1, 'log', 'frame');
+    queue.add('other', 1, 'log', 'quiet');
 
     queue.flush('animated');
 
     expect(posted.map(batch => batch.name)).toEqual(['animated']);
   });
 
+  test('forgets a dropped batch before its scheduled flush without losing other cells', () => {
+    const {posted, queue, scheduled} = startQueue();
+    queue.add('gone', 1, 'log', 'old');
+    queue.add('kept', 1, 'log', 'still here');
+
+    queue.drop('gone');
+    scheduled[0]?.();
+
+    expect(posted).toEqual([
+      {name: 'kept', generation: 1, entries: [{level: 'log', text: 'still here'}], omitted: 0}
+    ]);
+    queue.add('gone', 2, 'log', 'fresh');
+    queue.flush('gone');
+    expect(posted.at(-1)).toEqual({
+      name: 'gone',
+      generation: 2,
+      entries: [{level: 'log', text: 'fresh'}],
+      omitted: 0
+    });
+  });
+
+  test('keeps generations separate when another incarnation starts before a queued batch flushes', () => {
+    const {posted, queue} = startQueue();
+    queue.add('reused', 1, 'log', 'old packet');
+    queue.add('reused', 2, 'log', 'new packet');
+
+    queue.flush();
+
+    expect(posted).toEqual([
+      {name: 'reused', generation: 1, entries: [{level: 'log', text: 'old packet'}], omitted: 0},
+      {name: 'reused', generation: 2, entries: [{level: 'log', text: 'new packet'}], omitted: 0}
+    ]);
+  });
+
   test('keeps a batch of long entries within what the host reads', () => {
     const {posted, queue} = startQueue();
 
     for (let index = 0; index < MAX_LOG_ENTRIES; index += 1) {
-      queue.add('loud', 'log', 'x'.repeat(MAX_LOG_ENTRY_LENGTH * 2));
+      queue.add('loud', 1, 'log', 'x'.repeat(MAX_LOG_ENTRY_LENGTH * 2));
     }
     queue.flush();
 
     const [batch] = posted;
-    expect(batch?.omitted).toBeGreaterThan(0);
-    expect((batch?.entries.length ?? 0) + (batch?.omitted ?? 0)).toBe(MAX_LOG_ENTRIES);
+    if (batch === undefined) {
+      throw new Error('The queue discarded every entry instead of reporting its bounded batch.');
+    }
+    expect(batch.omitted).toBeGreaterThan(0);
+    expect(batch.entries.length + batch.omitted).toBe(MAX_LOG_ENTRIES);
     expect(
       v.is(runtimeMessageSchema, {
         channel: RUNTIME_CHANNEL,
         type: 'cell-log',
-        ...batch,
-        entries: [...(batch?.entries ?? [])]
+        name: batch.name,
+        omitted: batch.omitted,
+        entries: batch.entries
       })
     ).toBe(true);
   });
@@ -121,7 +167,7 @@ function startQueue(): {
   const posted: Posted[] = [];
   const scheduled: (() => void)[] = [];
   const queue = createLogQueue(
-    (name, entries, omitted) => posted.push({name, entries, omitted}),
+    (name, generation, entries, omitted) => posted.push({name, generation, entries, omitted}),
     flush => scheduled.push(flush)
   );
   return {posted, queue, scheduled};

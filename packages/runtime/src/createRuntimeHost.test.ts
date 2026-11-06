@@ -1,3 +1,4 @@
+import * as v from 'valibot';
 import {afterEach, describe, expect, inject, test, vi} from 'vite-plus/test';
 
 import {
@@ -20,7 +21,7 @@ import {
   startRuntime
 } from '#/runtimeHost.fixture.ts';
 import {LOOP_STOPPED_MESSAGE} from '#/sandbox/loopCheck.ts';
-import {EXPORT_PREVIEW_MS} from '#/schemas/messages.ts';
+import {EXPORT_PREVIEW_MS, runtimeEnvelopeSchema} from '#/schemas/messages.ts';
 import type {FrameTheme} from '#/schemas/messages.ts';
 import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '#/theme.ts';
 
@@ -101,18 +102,35 @@ describe('createRunTracker', () => {
 
     expect(runs.readControls('knobs')).toBeUndefined();
   });
+
+  test('drops a name from every old run, without accepting its late result after name reuse', () => {
+    const runs = createRunTracker();
+    runs.track(0, ['gone', 'kept']);
+    runs.track(1, ['gone']);
+    runs.setControls('gone', [{kind: 'toggle', id: 0, label: undefined, value: false}]);
+
+    runs.dropCells(new Set(['gone', 'unknown']));
+    expect(runs.readControls('gone')).toBeUndefined();
+    expect(runs.checkIsTracked('gone')).toBe(false);
+    runs.track(2, ['gone']);
+
+    expect(runs.checkIsInRun(0, 'gone')).toBe(false);
+    expect(runs.checkIsInRun(1, 'gone')).toBe(false);
+    expect(runs.checkIsInRun(2, 'gone')).toBe(true);
+    expect(runs.checkIsInRun(0, 'kept')).toBe(true);
+  });
 });
 
 describe('createTableQueries', () => {
   test('takes one answer per question, and none for a question never asked', async () => {
     const queries = createTableQueries();
-    const first = queries.ask();
+    const first = queries.ask('table');
     const page = {rows: [], rowCount: 0, tableId: 1};
 
     queries.answer(first.requestId + 1, page);
     queries.answer(first.requestId, page);
     queries.answer(first.requestId, undefined);
-    const second = queries.ask();
+    const second = queries.ask('table');
     queries.letGoAll();
 
     expect([await first.page, await second.page]).toEqual([page, undefined]);
@@ -120,12 +138,25 @@ describe('createTableQueries', () => {
 
   test('lets the oldest question go unanswered past fifty waiting', async () => {
     const queries = createTableQueries();
-    const [oldest, next] = Array.from({length: 51}, () => queries.ask());
+    const [oldest, next] = Array.from({length: 51}, () => queries.ask('table'));
     const page = {rows: [], rowCount: 0, tableId: 0};
 
     queries.answer(next?.requestId ?? -1, page);
 
     expect([await oldest?.page, await next?.page]).toEqual([undefined, page]);
+  });
+
+  test('releases dropped cells only, and refuses their late table pages', async () => {
+    const queries = createTableQueries();
+    const gone = queries.ask('gone');
+    const kept = queries.ask('kept');
+    const page = {rows: [], rowCount: 0, tableId: 0};
+
+    queries.dropCells(new Set(['gone']));
+    queries.answer(gone.requestId, page);
+    queries.answer(kept.requestId, page);
+
+    expect([await gone.page, await kept.page]).toEqual([undefined, page]);
   });
 });
 
@@ -144,6 +175,470 @@ describe('createRuntimeHost', () => {
 
     expect(runtime.messages).toEqual([]);
   });
+
+  test('restores acknowledged control identity and clock time in a fresh frame, then keeps live changes', async () => {
+    const source = `import {slider, toggle, play} from 'typerion:input';
+export const level = slider({min: 0, max: 10, value: 2});
+export const enabled = toggle({value: false, label: 'Pinned'});
+export const clock = play({duration: 10});
+export const reading = level.get();
+export const checked = enabled.get();
+export const seconds = clock.get();`;
+    const original = startRuntime();
+    await runAndWait(original, [{name: 'panel', javascript: source}]);
+    original.host.setControl('panel', 0, 8);
+    await original.waitFor(message => readExport(message, 'panel', 'reading') === '8');
+    original.host.setControl('panel', 1, true);
+    await original.waitFor(
+      message =>
+        readExport(message, 'panel', 'reading') === '8' && readExport(message, 'panel', 'checked') === 'true'
+    );
+    original.host.setControl('panel', 2, {isPlaying: true});
+    await runAndWait(original, [{name: 'panel', javascript: source}]);
+    original.host.tick(50);
+    const acknowledged = await original.waitFor(
+      message =>
+        readExport(message, 'panel', 'reading') === '8' &&
+        readExport(message, 'panel', 'checked') === 'true' &&
+        readExport(message, 'panel', 'seconds') === '0.05'
+    );
+    if (acknowledged.type !== 'cell-finished' || acknowledged.controlState === undefined) {
+      throw new Error('The control run must acknowledge its recoverable state.');
+    }
+    expect(acknowledged.controlState).toEqual([
+      {kind: 'slider', id: 0, label: undefined, exportName: 'level', value: 8},
+      {kind: 'toggle', id: 1, label: 'Pinned', exportName: 'enabled', value: true},
+      {kind: 'play', id: 2, label: undefined, exportName: 'clock', value: {isPlaying: true, seconds: 0.05}}
+    ]);
+    const restored = startRuntime();
+    restored.host.run([{name: 'panel', javascript: source, restoreControls: acknowledged.controlState}]);
+    await restored.waitFor(
+      message =>
+        readExport(message, 'panel', 'reading') === '8' &&
+        readExport(message, 'panel', 'checked') === 'true' &&
+        readExport(message, 'panel', 'seconds') === '0.05'
+    );
+
+    restored.host.setControl('panel', 0, 4);
+    await restored.waitFor(message => readExport(message, 'panel', 'reading') === '4');
+  });
+
+  test.each(['same-frame', 'fresh-frame'])(
+    'restores author-labeled reordered controls before their first read in a %s',
+    async mode => {
+      const original = startRuntime();
+      await runAndWait(original, [
+        {
+          name: 'panel',
+          javascript: `import {text} from 'typerion:input';
+export const title = text({value: 'Title', label: 'Title input'});
+export const config = text({value: '{"ready":true}', label: 'Config input'});
+export const parsed = JSON.parse(config.get());
+export const seen = title.get();`
+        }
+      ]);
+      original.host.setControl('panel', 0, 'Reader title');
+      const acknowledged = await original.waitFor(
+        message => readExport(message, 'panel', 'seen') === '"Reader title"'
+      );
+      if (acknowledged.type !== 'cell-finished' || acknowledged.controlState === undefined) {
+        throw new Error('The original controls must have an acknowledged checkpoint.');
+      }
+      const target = {runtime: original};
+      if (mode === 'fresh-frame') {
+        target.runtime = startRuntime();
+      }
+      const before = target.runtime.messages.length;
+
+      await runAndWait(target.runtime, [
+        {
+          name: 'panel',
+          restoreControls: acknowledged.controlState,
+          javascript: `import {text} from 'typerion:input';
+export const config = text({value: '{"ready":false}', label: 'Config input'});
+export const title = text({value: 'New title', label: 'Title input'});
+export const parsed = JSON.parse(config.get());
+export const seen = title.get();`
+        }
+      ]);
+
+      const result = target.runtime.messages.slice(before).flatMap(message => readCellResult(message) ?? []);
+      expect(result).toEqual([
+        expect.objectContaining({
+          type: 'cell-finished',
+          name: 'panel',
+          exports: expect.arrayContaining([
+            {name: 'parsed', preview: '{ready: true}'},
+            {name: 'seen', preview: '"Reader title"'}
+          ])
+        })
+      ]);
+    }
+  );
+
+  test('rejects malformed or flooding restore checkpoints before copying their controls', () => {
+    const runtime = startRuntime();
+    const saved = {kind: 'toggle' as const, id: 0, label: undefined, exportName: 'flag', value: 'wrong'};
+    expect(() => runtime.host.run([{name: 'panel', javascript: '', restoreControls: [saved]}])).toThrow(
+      "controls can't be restored"
+    );
+    const flooding = Array.from({length: 101}, () => ({...saved, value: true}));
+    Object.defineProperty(flooding, 0, {
+      get: () => {
+        throw new Error('A saved control was copied before the cap.');
+      }
+    });
+    expect(() => runtime.host.run([{name: 'panel', javascript: '', restoreControls: flooding}])).toThrow(
+      "controls can't be restored"
+    );
+  });
+
+  test('drops buffered runs, picks and visibility before readiness, and rejects invalid host values', async () => {
+    const runtime = startRuntime();
+    runtime.host.setVisible('knobs', false);
+    runtime.host.setTableSelection('picker', ['Mars'], 1);
+    const cells = [
+      ...readFixture('controls').filter(cell => cell.name !== 'picker' && cell.name !== 'forger'),
+      ...readFixture('tables').filter(cell => cell.name !== 'reader')
+    ];
+    const first = runtime.host.run(cells);
+    runtime.host.dropCells(['knobs', 'picker', 'knobs', 'unknown']);
+    runtime.host.dropCells([]);
+    expect(() => runtime.host.dropCells([''])).toThrow("These cells can't be dropped");
+    expect(() => runtime.host.dropCells('knobs' as unknown as readonly string[])).toThrow(
+      "These cells can't be dropped"
+    );
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === first);
+    expect(
+      runtime.messages.some(
+        message => message.type === 'cell-started' && (message.name === 'knobs' || message.name === 'picker')
+      )
+    ).toBe(false);
+
+    await runAndWait(runtime, cells);
+    runtime.host.setControl('knobs', 2, {isPlaying: true});
+    runtime.host.tick(50);
+    await runtime.waitFor(message => readExport(message, 'reader', 'seconds') === '0.05');
+    const page = await runtime.host.queryTable('picker', {
+      search: '',
+      filters: [],
+      sorting: [],
+      pageIndex: 0,
+      pageSize: 3,
+      withPicks: true
+    });
+    expect(page).toMatchObject({pagePicked: [false, false, false], pickedCount: {kept: 0, total: 0}});
+  });
+
+  test('permanent disposal stops effects and timers, clears views, and preserves unrelated controls', async () => {
+    const runtime = startRuntime();
+    await addViewFrame('gone', 'light');
+    const keeper = {
+      name: 'keeper',
+      javascript: `import {slider} from 'typerion:input';
+export const value = slider({min: 0, max: 100, value: 20});`
+    };
+    const reader = {
+      name: 'survivor',
+      javascript: `import {value} from 'cell:keeper'; export const seen = value.get();`
+    };
+    const gone = {
+      name: 'gone',
+      javascript: `import {effect} from 'typerion:signal';
+globalThis.dropState = {ticks: 0, stops: 0, finalTicks: -1};
+effect(() => {
+  const timer = setInterval(() => { globalThis.dropState.ticks += 1; }, 10);
+  return () => {
+    clearInterval(timer);
+    globalThis.dropState.stops += 1;
+    globalThis.dropState.finalTicks = globalThis.dropState.ticks;
+  };
+});
+export const old = 'old';`,
+      viewShell: {html: '<div data-view>old view</div>', css: ''}
+    };
+    await runAndWait(runtime, [keeper, reader, gone]);
+    runtime.host.setControl('keeper', 0, 44);
+    await runtime.waitFor(message => readExport(message, 'survivor', 'seen') === '44');
+
+    runtime.host.dropCells(['gone', 'gone', 'unknown']);
+    runtime.host.setControl('keeper', 0, 45);
+    await runtime.waitFor(message => readExport(message, 'survivor', 'seen') === '45');
+    const viewName = JSON.stringify(computeViewFrameName('gone'));
+    // The sandbox has its own clock, so fake host timers cannot exercise its real interval disposal.
+    await runAndWait(runtime, [
+      keeper,
+      reader,
+      {
+        name: 'probe',
+        javascript: `await new Promise(resolve => setTimeout(resolve, 100));
+export const stopped = globalThis.dropState.stops === 1 &&
+  globalThis.dropState.ticks === globalThis.dropState.finalTicks;
+export const cleared = window.parent[${viewName}].document.body.childElementCount === 0;`
+      }
+    ]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'probe', 'stopped') ?? [])).toEqual([
+      'true'
+    ]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'probe', 'cleared') ?? [])).toEqual([
+      'true'
+    ]);
+  });
+
+  test('drop during an awaited body releases the queue and never resurrects its exports on completion', async () => {
+    const runtime = startRuntime();
+    const runId = runtime.host.run([
+      {
+        name: 'gone',
+        javascript: `console.log('waiting');
+await new Promise(resolve => { globalThis.finishDroppedBody = resolve; });
+console.log('late');
+window.parent.postMessage({
+  channel: 'typerion-runtime', event: {
+    channel: 'typerion-runtime', type: 'cell-finished', runId: 0, name: 'gone',
+    durationMs: 0, exports: [{name: 'old', preview: 'forged late result'}], controls: []
+  }
+}, '*');
+export const old = 'old';`
+      },
+      {name: 'queued', javascript: `export const shouldNotRun = true;`}
+    ]);
+    await runtime.waitFor(message => message.type === 'cell-log' && message.name === 'gone');
+    runtime.host.dropCells(['gone', 'queued']);
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+    await runAndWait(runtime, [
+      {
+        name: 'gone',
+        javascript: `globalThis.finishDroppedBody(); await Promise.resolve();
+export const fresh = 'fresh';`
+      }
+    ]);
+
+    expect(runtime.messages.flatMap(message => readExport(message, 'gone', 'old') ?? [])).toEqual([]);
+    expect(
+      runtime.messages.some(message => message.type === 'cell-started' && message.name === 'queued')
+    ).toBe(false);
+    expect(
+      runtime.messages.flatMap(message =>
+        message.type === 'cell-log' ? message.entries.map(entry => entry.text) : []
+      )
+    ).toEqual(['waiting']);
+    expect(runtime.messages.flatMap(message => readExport(message, 'gone', 'fresh') ?? [])).toEqual([
+      '"fresh"'
+    ]);
+  });
+
+  test('a dropped name starts with fresh controls, clock visibility and table picks when reused', async () => {
+    const runtime = startRuntime();
+    await runFixture(runtime, 'controls');
+    runtime.host.setControl('knobs', 0, 42);
+    runtime.host.setVisible('knobs', false);
+    await runtime.waitFor(message => readExport(message, 'reader', 'reading') === '42');
+    runtime.host.dropCells(['knobs']);
+    const runId = runtime.host.run(readFixture('controls'));
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+    expect(
+      runtime.messages.some(
+        message =>
+          'runId' in message && message.runId === runId && readExport(message, 'reader', 'reading') === '20'
+      )
+    ).toBe(true);
+    runtime.host.setControl('knobs', 2, {isPlaying: true});
+    runtime.host.tick(50);
+    await runtime.waitFor(message => readExport(message, 'reader', 'seconds') === '0.05');
+
+    runtime.host.setTableSelection('picker', ['Mars'], 1);
+    await runAndWait(runtime, readFixture('tables'));
+    const query = {search: '', filters: [], sorting: [], pageIndex: 0, pageSize: 1};
+    const droppedPage = runtime.host.queryTable('picker', query);
+    const keptPage = runtime.host.queryTable('planets', query);
+    runtime.host.dropCells(['picker']);
+    expect(await droppedPage).toBeUndefined();
+    expect(await keptPage).toMatchObject({rowCount: 12});
+    const tablesRun = runtime.host.run(readFixture('tables'));
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === tablesRun);
+    expect(
+      runtime.messages.some(
+        message =>
+          'runId' in message && message.runId === tablesRun && readExport(message, 'reader', 'names') === '""'
+      )
+    ).toBe(true);
+  });
+
+  test.each(['python', 'r'])(
+    'drops a running %s cell without resurrecting it and restores the surviving lane cells',
+    async language => {
+      const runtime = startRuntime();
+      const runId = runtime.host.run(readFixture(`${language}-stop`));
+      await runtime.waitFor(message => message.type === 'cell-started' && message.name === 'spin');
+
+      runtime.host.dropCells(['spin']);
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      await runtime.waitFor(message => readExport(message, 'reader', 'shown') === '21');
+
+      expect(
+        runtime.messages.some(
+          message =>
+            (message.type === 'cell-finished' || message.type === 'cell-failed') && message.name === 'spin'
+        )
+      ).toBe(false);
+    },
+    120_000
+  );
+
+  test('drops idle Python namespaces without restarting the surviving cell or waiting for another run', async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {
+        name: 'gone',
+        language: 'python',
+        source: `import asyncio, __main__
+__main__.dropped_task_stopped = False
+async def ticking():
+    try:
+        while True:
+            await asyncio.sleep(0.01)
+    finally:
+        __main__.dropped_task_stopped = True
+asyncio.create_task(ticking())
+value = 1
+__all__ = ['value']`
+      },
+      {
+        name: 'keeper',
+        language: 'python',
+        source: `import asyncio, sys, __main__
+from cell.gone import value
+async def observe_drop():
+    while ('cell.gone' in __main__._cell_objects or 'cell.gone' in sys.modules
+           or not __main__.dropped_task_stopped):
+        await asyncio.sleep(0.01)
+    print('purged without restart')
+asyncio.create_task(observe_drop())`
+      }
+    ]);
+
+    runtime.host.dropCells(['gone']);
+
+    await runtime.waitFor(
+      message =>
+        message.type === 'cell-log' &&
+        message.name === 'keeper' &&
+        message.entries.some(entry => entry.text === 'purged without restart')
+    );
+  }, 90_000);
+
+  test('rejects a queued old cell log after old → new → old reuse without exposing transport metadata', async () => {
+    const held: {
+      frame: HTMLIFrameElement | undefined;
+      envelope: v.InferOutput<typeof runtimeEnvelopeSchema> | undefined;
+    } = {frame: undefined, envelope: undefined};
+    const holdOldLog = (event: MessageEvent): void => {
+      if (event.source !== held.frame?.contentWindow || event.origin !== SANDBOX_ORIGIN) {
+        return;
+      }
+      const parsed = v.safeParse(runtimeEnvelopeSchema, event.data);
+      if (parsed.success && parsed.output.event.type === 'cell-log' && parsed.output.event.name === 'old') {
+        held.envelope = parsed.output;
+        event.stopImmediatePropagation();
+      }
+    };
+    window.addEventListener('message', holdOldLog, true);
+    disposers.push(() => window.removeEventListener('message', holdOldLog, true));
+    const runtime = startRuntime();
+    held.frame = runtime.frame;
+    await runAndWait(runtime, [{name: 'old', javascript: "console.log('queued old log');"}]);
+    if (held.envelope === undefined) {
+      throw new Error('The browser must deliver the original log before its retirement.');
+    }
+    window.removeEventListener('message', holdOldLog, true);
+    runtime.host.dropCells(['old']);
+    await runAndWait(runtime, [{name: 'new', javascript: 'export const present = true;'}]);
+    runtime.host.dropCells(['new']);
+
+    await runAndWait(runtime, [
+      {
+        name: 'old',
+        javascript: `window.parent.postMessage(${JSON.stringify(held.envelope)}, '*');
+console.log('current replacement');`
+      }
+    ]);
+
+    const logs = runtime.messages.filter(message => message.type === 'cell-log');
+    expect(logs).toEqual([
+      {
+        channel: expect.any(String),
+        type: 'cell-log',
+        name: 'old',
+        entries: [{level: 'log', text: 'current replacement'}],
+        omitted: 0
+      }
+    ]);
+  });
+
+  test('keeps Python task logs across ordinary reruns but rejects delayed cancellation output after name reuse', async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {
+        name: 'old',
+        language: 'python',
+        source: `import asyncio, __main__
+__main__.normal_resume = asyncio.Event()
+__main__.normal_seen = asyncio.Event()
+__main__.cleanup_started = asyncio.Event()
+__main__.cleanup_release = asyncio.Event()
+__main__.cleanup_finished = asyncio.Event()
+async def owned():
+    try:
+        await __main__.normal_resume.wait()
+        print('valid across rerun')
+        __main__.normal_seen.set()
+        await asyncio.Event().wait()
+    finally:
+        __main__.cleanup_started.set()
+        await __main__.cleanup_release.wait()
+        print('stale cancellation cleanup')
+        __main__.cleanup_finished.set()
+asyncio.create_task(owned())
+await asyncio.sleep(0)`
+      }
+    ]);
+    await runAndWait(runtime, [
+      {
+        name: 'old',
+        language: 'python',
+        source: `import __main__
+__main__.normal_resume.set()
+await __main__.normal_seen.wait()`
+      }
+    ]);
+    runtime.host.dropCells(['old']);
+    await runAndWait(runtime, [
+      {
+        name: 'new',
+        language: 'python',
+        source: `import __main__\nawait __main__.cleanup_started.wait()`
+      }
+    ]);
+    runtime.host.dropCells(['new']);
+
+    await runAndWait(runtime, [
+      {
+        name: 'old',
+        language: 'python',
+        source: `import __main__
+__main__.cleanup_release.set()
+await __main__.cleanup_finished.wait()
+print('current replacement')`
+      }
+    ]);
+
+    expect(
+      runtime.messages.flatMap(message =>
+        message.type === 'cell-log' ? message.entries.map(entry => entry.text) : []
+      )
+    ).toEqual(['valid across rerun', 'current replacement']);
+  }, 90_000);
 
   test('a value one cell exports reaches the cell that imports it', async () => {
     const results = await runFixture(startRuntime(), 'value-flow');
@@ -466,19 +961,70 @@ describe('createRuntimeHost', () => {
     await runtime.waitFor(message => readExport(message, 'reader', 'names') === '"Venus, Earth"');
   });
 
+  test.each(['rows', 'match'])(
+    'keeps the newest pre-ready %s picks across stale and equal cross-form revisions',
+    async kind => {
+      const runtime = startRuntime();
+      if (kind === 'rows') {
+        runtime.host.setTableSelection('picker', ['Venus'], 10);
+        runtime.host.setTableMatch('picker', {search: 'Earth', filters: [], exceptRowIds: []}, 9);
+        runtime.host.setTableMatch('picker', {search: 'Earth', filters: [], exceptRowIds: []}, 10);
+      } else {
+        runtime.host.setTableMatch('picker', {search: 'Venus', filters: [], exceptRowIds: []}, 10);
+        runtime.host.setTableSelection('picker', ['Earth'], 9);
+        runtime.host.setTableSelection('picker', ['Earth'], 10);
+      }
+
+      await runFixture(runtime, 'tables');
+
+      expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'names') ?? [])).toEqual([
+        '"Venus"'
+      ]);
+    }
+  );
+
+  test.each(['includeRowIds', 'exceptRowIds'])(
+    'rejects flooding %s before copying any row identity',
+    field => {
+      const runtime = startRuntime();
+      const rowIds = Array.from({length: 10_001}, String);
+      Object.defineProperty(rowIds, 0, {
+        get: () => {
+          throw new Error('An identity was copied before the cap.');
+        }
+      });
+      const match = {search: '', filters: [], exceptRowIds: [], [field]: rowIds};
+
+      expect(() => runtime.host.setTableMatch('picker', match, 1)).toThrow(
+        "These picks can't reach the runtime"
+      );
+      expect(() => runtime.host.setTableSelection('picker', rowIds, 1)).toThrow(
+        "These picks can't reach the runtime"
+      );
+    }
+  );
+
   test('a match picks every row its filter keeps but those it names, past the cap of row identities, and pages answer which', async () => {
     const runtime = startRuntime();
     const evens = {search: '', filters: [{column: 'parity', kind: 'text', contains: 'even'}] as const};
+    const included = ['1', '2', 'missing'];
     runtime.host.setTableMatch(
       'numbers',
-      {...evens, filters: [...evens.filters], exceptRowIds: ['0', '2']},
+      {...evens, filters: [...evens.filters], includeRowIds: included, exceptRowIds: ['0', '2']},
       1
     );
+    included[0] = '3';
     await runFixture(runtime, 'table-match');
 
     expect(runtime.messages.flatMap(message => readExport(message, 'count', 'count') ?? [])).toEqual([
-      '9998'
+      '9999'
     ]);
+    expect(runtime.messages.find(message => message.type === 'table-match')).toMatchObject({
+      name: 'numbers',
+      match: {...evens, includeRowIds: ['1', '2'], exceptRowIds: ['0', '2']},
+      droppedCount: 1,
+      revision: 1
+    });
     const page = await runtime.host.queryTable('numbers', {
       search: '',
       filters: [],
@@ -488,8 +1034,8 @@ describe('createRuntimeHost', () => {
       withPicks: true
     });
     expect(page).toMatchObject({
-      pagePicked: [false, false, false, false, true],
-      pickedCount: {kept: 9998, total: 9998}
+      pagePicked: [false, true, false, false, true],
+      pickedCount: {kept: 9999, total: 9999}
     });
     expect(() =>
       runtime.host.setTableMatch(

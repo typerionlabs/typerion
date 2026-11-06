@@ -25,8 +25,8 @@ export const MAX_CELL_TEXT_LENGTH = 1000;
 
 /**
  * The most row identities one message names: a page's every kept row, a reader's picks, or the rows
- * they unpicked from a match. Past it a page carries none, and a reader who picks every row the filter
- * shows picks a match instead, which has no cap.
+ * they add to or remove from a match. Past it a page carries none, and a reader who picks every row
+ * the filter shows picks a match instead, which has no cap on matched rows.
  */
 export const MAX_ROW_IDS = 10_000;
 
@@ -105,14 +105,15 @@ const searchSchema = textSchema;
 const columnFiltersSchema = computeCappedList(columnFilterSchema, MAX_TABLE_COLUMNS);
 
 /**
- * Every row a search and filters keep, but the rows named, by identity. It's resolved against the
- * table each time it changes, so a pick of every row a filter shows needs no identities, and picks the
- * rows the filter keeps after the cell runs again.
+ * Every row a search and filters keep, plus explicitly included rows, minus excluded rows. Exclusions
+ * win when an identity appears in both lists. The match resolves again after each run, so new rows
+ * passing the filter are picked without naming their identities.
  */
 export const tableMatchSchema = v.strictObject({
   search: searchSchema,
   filters: columnFiltersSchema,
-  exceptRowIds: rowIdsSchema
+  exceptRowIds: rowIdsSchema,
+  includeRowIds: v.optional(rowIdsSchema)
 });
 
 export const tableQuerySchema = v.strictObject({
@@ -167,7 +168,7 @@ export type TableSelection = v.InferOutput<typeof tableSelectionSchema>;
  */
 export type TableQuery = v.InferOutput<typeof tableQuerySchema>;
 
-/** Every row a search and filters keep, but those its `exceptRowIds` name. */
+/** Matched or explicitly included rows, minus `exceptRowIds`, which wins on overlap. */
 export type TableMatch = v.InferOutput<typeof tableMatchSchema>;
 
 /** One page of a table as a query left it, with how many rows the search and filters kept in all. */

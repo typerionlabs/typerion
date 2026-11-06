@@ -37,6 +37,8 @@ export type LaneInput = {
 export type LaneRunRequest = {
   readonly id: number;
   readonly cellName: string;
+  /** The cell incarnation, retained across ordinary reruns and replaced after permanent retirement. */
+  readonly generation: number;
   /** The module the cell runs as, which its importers import: `cell.fetch_users`. */
   readonly modulePath: string;
   readonly source: string;
@@ -64,13 +66,25 @@ export type Lane = {
    * run. False when it runs another cell or none.
    */
   readonly stop: (cellName: string) => boolean;
+  /** Forgets a cell's retained namespace, ending the Worker only if that cell is running. */
+  readonly dropCell: (cellName: string, modulePath: string) => void;
 };
 
 export type LaneEvents = {
   /** A cell's printing, in batches, with how many older lines each left out. */
-  readonly onLog: (cellName: string, entries: readonly LaneLogEntry[], omitted: number) => void;
+  readonly onLog: (
+    cellName: string,
+    generation: number,
+    entries: readonly LaneLogEntry[],
+    omitted: number
+  ) => void;
   /** The packages a cell's run installed, each with its archive's SHA-256, for the lock to pin. */
-  readonly onPackages: (cellName: string, ecosystem: PackageEcosystem, packages: LanePackages) => void;
+  readonly onPackages: (
+    cellName: string,
+    generation: number,
+    ecosystem: PackageEcosystem,
+    packages: LanePackages
+  ) => void;
   /**
    * The Worker ended, so every one of the lane's cells lost its objects with it. `endedBy` is the cell
    * running as it ended, which ended it.
@@ -97,6 +111,8 @@ const RESTART_HINT = 'It starts afresh for the next run.';
  */
 
 const idSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
+
+const generationSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 
 const errorSchema = v.pipe(v.string(), v.maxLength(MAX_ERROR_LENGTH));
 
@@ -141,9 +157,10 @@ export function createWorkerLane(
     nextId: 1,
     tail: Promise.resolve()
   };
+  const generationByCell = new Map<string, number>();
   const pending = new Map<
     number,
-    {readonly cellName: string; readonly resolve: (result: LaneResult) => void}
+    {readonly cellName: string; readonly generation: number; readonly resolve: (result: LaneResult) => void}
   >();
 
   /** @sideEffect Ends the Worker, fails every run it owes with `error`, and says so. */
@@ -158,6 +175,7 @@ export function createWorkerLane(
       waiting.resolve({kind: 'failed', error});
     }
     pending.clear();
+    generationByCell.clear();
     events.onEnd(endedBy);
   };
 
@@ -170,12 +188,16 @@ export function createWorkerLane(
     const handlers: {
       readonly [Type in LaneReply['type']]: (reply: Extract<LaneReply, {readonly type: Type}>) => void;
     } = {
-      log: ({cellName, entries, omitted}) => events.onLog(cellName, entries, omitted),
+      log: ({cellName, generation, entries, omitted}) => {
+        if (generationByCell.get(cellName) === generation) {
+          events.onLog(cellName, generation, entries, omitted);
+        }
+      },
       // Only the run the Worker is answering installed packages, whatever the reply says of itself.
       packages: ({id, installed}) => {
-        const cellName = pending.get(id)?.cellName;
-        if (config.packageEcosystem !== undefined && cellName !== undefined) {
-          events.onPackages(cellName, config.packageEcosystem, installed);
+        const waiting = pending.get(id);
+        if (config.packageEcosystem !== undefined && waiting !== undefined) {
+          events.onPackages(waiting.cellName, waiting.generation, config.packageEcosystem, installed);
         }
       },
       finished: ({id, exports, code}) => settle(id, {kind: 'finished', exports, code}),
@@ -219,6 +241,9 @@ export function createWorkerLane(
       end(started, describeCrash(config.languageName, undefined))
     );
     started.addEventListener('message', (event: MessageEvent<unknown>) => {
+      if (state.worker !== started) {
+        return;
+      }
       const parsed = v.safeParse(replySchema, event.data);
       if (parsed.success) {
         answer(started, parsed.output);
@@ -233,7 +258,8 @@ export function createWorkerLane(
     new Promise(resolve => {
       const id = state.nextId;
       state.nextId += 1;
-      pending.set(id, {cellName: request.cellName, resolve});
+      generationByCell.set(request.cellName, request.generation);
+      pending.set(id, {cellName: request.cellName, generation: request.generation, resolve});
       readWorker().postMessage({...request, id} satisfies LaneRunRequest);
     });
 
@@ -250,6 +276,21 @@ export function createWorkerLane(
       }
       end(state.worker, stoppedMessage);
       return true;
+    },
+    dropCell: (cellName, modulePath) => {
+      const generation = generationByCell.get(cellName);
+      generationByCell.delete(cellName);
+      if (state.worker === undefined) {
+        return;
+      }
+      const isRunning = [...pending.values()].some(waiting => waiting.cellName === cellName);
+      if (isRunning) {
+        end(state.worker, stoppedMessage);
+        return;
+      }
+      if (generation !== undefined) {
+        state.worker.postMessage({type: 'drop-cell', cellName, modulePath, generation});
+      }
     }
   };
 }
@@ -293,6 +334,7 @@ function createReplySchema(sharedNamePattern: RegExp) {
     v.strictObject({
       type: v.literal('log'),
       cellName: cellNameSchema,
+      generation: generationSchema,
       entries: v.pipe(v.array(logEntrySchema), v.maxLength(MAX_LOG_ENTRIES)),
       omitted: v.pipe(v.number(), v.safeInteger(), v.minValue(0))
     }),

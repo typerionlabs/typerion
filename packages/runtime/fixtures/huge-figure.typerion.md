@@ -15,13 +15,16 @@ const appOrigin = new URLSearchParams(location.search).get('parent') ?? '';
 window.parent.postMessage(
   {
     channel: 'typerion-runtime',
-    type: 'cell-finished',
-    runId: 0,
-    name: 'forged',
-    durationMs: 0,
-    exports: [],
-    controls: [],
-    display: {kind: 'svg', markup: `<svg>${'x'.repeat(9_000_000)}</svg>`}
+    event: {
+      channel: 'typerion-runtime',
+      type: 'cell-finished',
+      runId: 0,
+      name: 'forged',
+      durationMs: 0,
+      exports: [],
+      controls: [],
+      display: {kind: 'svg', markup: `<svg>${'x'.repeat(9_000_000)}</svg>`}
+    }
   },
   appOrigin
 );

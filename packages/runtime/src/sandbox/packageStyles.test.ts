@@ -57,6 +57,24 @@ describe('createStyleMirror', () => {
     const expected = ['.inserted { color: blue; }\n.adopted { color: green; }'];
     expect([readHeadStyles(early), readHeadStyles(late)]).toEqual([expected, expected]);
   });
+
+  test('a detached document receives no later styles while the other views stay in step', async () => {
+    const runtime = addDocument();
+    const gone = addDocument();
+    const kept = addDocument();
+    const mirror = createStyleMirror(runtime);
+    mirror.attach(gone);
+    mirror.attach(kept);
+
+    mirror.detach(gone);
+    const style = runtime.createElement('style');
+    style.textContent = '.later { color: blue; }';
+    runtime.head.append(style);
+    await waitForMirror();
+
+    expect(readHeadStyles(gone)).toEqual([]);
+    expect(readHeadStyles(kept)).toEqual(['.later { color: blue; }']);
+  });
 });
 
 describe('createStyleMirror, keeping views still', () => {

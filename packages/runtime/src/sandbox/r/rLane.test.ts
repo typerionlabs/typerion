@@ -9,6 +9,7 @@ import {
   startRuntime
 } from '#/runtimeHost.fixture.ts';
 import type {CellResult, Runtime} from '#/runtimeHost.fixture.ts';
+import RUN_CELL from '#/sandbox/r/runCell.R?raw';
 import {loadWebR} from '#/sandbox/r/webR.ts';
 import type {RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 
@@ -59,10 +60,27 @@ describe('R cells, with webR live from its CDN', () => {
         {env: await new shelter.REnvironment({}), withAutoprint: false, captureGraphics: false}
       );
       const formatted = await result.toJs();
+      await webR.evalRVoid(RUN_CELL);
+      const {result: dropped} = await shelter.captureR(
+        `{
+        .typerion$register("cell.gone", list(value = 1))
+        .typerion$register("cell.kept", list(value = 2))
+        assign("cell.gone", list(language = "r"), envir = .typerion$imported)
+        .typerion$drop("cell.gone")
+        .typerion$drop("cell.unknown")
+        c(isNamespaceLoaded("cell.gone"),
+          exists("cell.gone", envir = .typerion$imported, inherits = FALSE),
+          cell.kept::value == 2)
+      }`,
+        {env: await new shelter.REnvironment({}), withAutoprint: false, captureGraphics: false}
+      );
+      const namespaces = await dropped.toJs();
+      await shelter.purge();
       webR.close();
       vi.unstubAllGlobals();
 
       expect(formatted).toMatchObject({values: ['2026-11-06 04:00:00 PST']});
+      expect(namespaces).toMatchObject({values: [false, false, true]});
       expect(fetched).toEqual(WEBR_CORE_FILES.map(file => `${WEBR_URL}${file}`));
     },
     WEBR_TEST_TIMEOUT_MS

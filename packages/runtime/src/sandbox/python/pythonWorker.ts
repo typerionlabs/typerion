@@ -28,14 +28,15 @@ type RunCell = (
   modulePath: string,
   source: string,
   inputs: unknown,
-  livePaths: unknown
+  livePaths: unknown,
+  generation: number
 ) => Promise<PyProxy>;
 
 type RunOutcome =
   | {readonly exports: Record<string, unknown>; readonly code: Record<string, string>}
   | {readonly error: string};
 
-type Printed = {entries: LaneLogEntry[]; omitted: number};
+type Printed = {readonly cellName: string; entries: LaneLogEntry[]; omitted: number};
 
 /*
  * Constants.
@@ -51,14 +52,17 @@ const PRINT_FLUSH_MS = 50;
 const loaded: {python: Promise<Pyodide> | undefined} = {python: undefined};
 
 /** The cell running now, which an error no code caught is logged to. */
-const running: {cellName: string | undefined} = {cellName: undefined};
+const running: {cellName: string | undefined; generation: number | undefined} = {
+  cellName: undefined,
+  generation: undefined
+};
 
 /** What each cell printed that the runtime hasn't had, newest last, past those it left out. */
-const printedByCell = new Map<string, Printed>();
+const printedByGeneration = new Map<number, Printed>();
 
 const flush = {isQueued: false};
 
-answerLaneRuns(runCell);
+answerLaneRuns(runCell, dropCell);
 // An error a cell's callback or task threw after its code returned is the cell's to read, not the
 // end of Python, unless Pyodide itself can't go on.
 self.addEventListener('error', event => {
@@ -74,9 +78,29 @@ self.addEventListener('unhandledrejection', event => {
  * Helpers.
  */
 
+/** @sideEffect Forgets the dropped cell's Python namespace without loading an unused language. */
+async function dropCell(request: {
+  readonly cellName: string;
+  readonly modulePath: string;
+  readonly generation: number;
+}): Promise<void> {
+  if (loaded.python === undefined) {
+    return;
+  }
+  const python = await loaded.python;
+  const drop = python.globals.get('drop_cell') as (
+    cellName: string,
+    path: string,
+    generation: number
+  ) => void;
+  drop(request.cellName, request.modulePath, request.generation);
+  printedByGeneration.delete(request.generation);
+}
+
 /** @sideEffect Loads Pyodide and the cell's packages, runs the cell, and posts its printing. */
 async function runCell(request: LaneRunRequest): Promise<LaneReply> {
   running.cellName = request.cellName;
+  running.generation = request.generation;
   try {
     const python = await readPython();
     const packageFailure = await loadImportedPackages(python, request);
@@ -89,7 +113,8 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
       request.modulePath,
       request.source,
       python.toPy(request.inputs),
-      python.toPy(request.livePaths)
+      python.toPy(request.livePaths),
+      request.generation
     );
     const outcome = readOutcome(result);
     if ('error' in outcome) {
@@ -106,6 +131,7 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
   } finally {
     flushPrinted();
     running.cellName = undefined;
+    running.generation = undefined;
   }
 }
 
@@ -148,7 +174,7 @@ async function loadImportedPackages(python: Pyodide, request: LaneRunRequest): P
     .catch(rethrowUnlessSyntaxError);
   const {failures, others} = readPackageFailures(written);
   for (const line of others) {
-    recordPrinted(request.cellName, 'error', line);
+    recordPrinted(request.cellName, request.generation, 'error', line);
   }
   return failures.length === 0 ? undefined : failures.join('\n');
 }
@@ -165,11 +191,16 @@ function readOutcome(result: PyProxy): RunOutcome {
 /**
  * Only the newest lines the log keeps are held, and the rest are counted, so a loop that prints a
  * million lines holds a few hundred.
- * @sideEffect Writes `printedByCell`, and queues its flush.
+ * @sideEffect Writes `printedByGeneration`, and queues its flush.
  */
-function recordPrinted(cellName: string, level: LaneLogEntry['level'], text: string): void {
-  const printed = printedByCell.get(cellName) ?? {entries: [], omitted: 0};
-  printedByCell.set(cellName, printed);
+function recordPrinted(
+  cellName: string,
+  generation: number,
+  level: LaneLogEntry['level'],
+  text: string
+): void {
+  const printed = printedByGeneration.get(generation) ?? {cellName, entries: [], omitted: 0};
+  printedByGeneration.set(generation, printed);
   printed.entries.push({level, text: truncateEntry(text)});
   if (printed.entries.length > MAX_LOG_ENTRIES * 2) {
     const dropped = printed.entries.length - MAX_LOG_ENTRIES;
@@ -184,20 +215,26 @@ function recordPrinted(cellName: string, level: LaneLogEntry['level'], text: str
 
 /** @sideEffect Records the line for the running cell, or drops it when none runs. */
 function recordRunningPrinted(level: LaneLogEntry['level'], text: string): void {
-  if (running.cellName !== undefined) {
-    recordPrinted(running.cellName, level, text);
+  if (running.cellName !== undefined && running.generation !== undefined) {
+    recordPrinted(running.cellName, running.generation, level, text);
   }
 }
 
-/** @sideEffect Posts what each cell printed, and empties `printedByCell`. */
+/** @sideEffect Posts what each cell incarnation printed, and empties `printedByGeneration`. */
 function flushPrinted(): void {
   flush.isQueued = false;
-  for (const [cellName, printed] of printedByCell) {
+  for (const [generation, printed] of printedByGeneration) {
     const entries = printed.entries.slice(-MAX_LOG_ENTRIES);
     const omitted = printed.omitted + printed.entries.length - entries.length;
-    self.postMessage({type: 'log', cellName, entries, omitted} satisfies LaneReply);
+    self.postMessage({
+      type: 'log',
+      cellName: printed.cellName,
+      generation,
+      entries,
+      omitted
+    } satisfies LaneReply);
   }
-  printedByCell.clear();
+  printedByGeneration.clear();
 }
 
 /** @sideEffect Ends Python on a fatal error, or logs the error to the running cell. */

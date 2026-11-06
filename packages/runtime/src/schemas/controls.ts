@@ -206,13 +206,18 @@ const controlDescriptorSchema = v.variant('kind', [
   })
 ]);
 
+const clockValueSchema = v.strictObject({
+  isPlaying: v.boolean(),
+  seconds: v.optional(v.pipe(finiteSchema, v.minValue(0)))
+});
+
 export const controlValueSchema = v.union([
   finiteSchema,
   numberPairSchema,
   longTextSchema,
   pickedSchema,
   v.boolean(),
-  v.strictObject({isPlaying: v.boolean(), seconds: v.optional(v.pipe(finiteSchema, v.minValue(0)))})
+  clockValueSchema
 ]);
 
 /** The value of each kind that needs no range or options to check. */
@@ -227,10 +232,44 @@ const VALUE_SCHEMA_BY_KIND = {
   play: v.strictObject({isPlaying: v.boolean(), seconds: v.optional(v.literal(0))})
 } as const;
 
+const SNAPSHOT_VALUE_SCHEMA_BY_KIND = {
+  ...VALUE_SCHEMA_BY_KIND,
+  slider: finiteSchema,
+  number: finiteSchema,
+  range: numberPairSchema,
+  choice: labelSchema,
+  multiselect: pickedSchema,
+  play: clockValueSchema
+} as const;
+
+const controlSnapshotSchema = v.pipe(
+  v.strictObject({
+    kind: v.picklist(controlDescriptorSchema.options.map(option => option.entries.kind.literal)),
+    id: controlIdSchema,
+    label: optionalLabelSchema,
+    exportName: optionalLabelSchema,
+    value: controlValueSchema
+  }),
+  v.check(
+    snapshot => v.is(SNAPSHOT_VALUE_SCHEMA_BY_KIND[snapshot.kind], snapshot.value),
+    'A saved control value must fit its kind.'
+  )
+);
+
 /** The length is checked first, so a forged list of millions costs nothing to refuse. */
 export const controlDescriptorsSchema = v.pipe(
   v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_CONTROLS),
   v.array(controlDescriptorSchema)
+);
+
+/** Counts first, so an oversized saved state is refused before any of its controls are read. */
+export const controlSnapshotsSchema = v.pipe(
+  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_CONTROLS),
+  v.array(controlSnapshotSchema),
+  v.check(
+    snapshots => new Set(snapshots.map(snapshot => snapshot.id)).size === snapshots.length,
+    'Saved control identities must be unique.'
+  )
 );
 
 /*
@@ -238,6 +277,9 @@ export const controlDescriptorsSchema = v.pipe(
  */
 
 export type ControlDescriptor = v.InferOutput<typeof controlDescriptorSchema>;
+
+/** A control's author label, export identity and full acknowledged value, including kept clock time. */
+export type ControlSnapshot = v.InferOutput<typeof controlSnapshotSchema>;
 
 export type ControlValue = v.InferOutput<typeof controlValueSchema>;
 

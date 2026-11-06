@@ -27,7 +27,11 @@ const forgeries = [
 ];
 for (let index = 0; index < 150; index += 1) {
   for (const forged of forgeries) {
-    window.parent.postMessage(forged, '*');
+    if ('runId' in forged) {
+      window.parent.postMessage({channel, event: forged}, '*');
+    } else {
+      window.parent.postMessage({channel, event: forged, generation: 0}, '*');
+    }
   }
 }
 

@@ -15,6 +15,7 @@
 export type StyleMirror = {
   /** Keeps `viewDocument` in step with the packages' styles from now on. Call after each mount. */
   readonly attach: (viewDocument: Document) => void;
+  readonly detach: (viewDocument: Document) => void;
 };
 
 type PackageStyles = {
@@ -84,6 +85,9 @@ export function createStyleMirror(source: Document): StyleMirror {
     attach: viewDocument => {
       targets.add(viewDocument);
       applyPackageStyles(viewDocument, collectPackageStyles(source));
+    },
+    detach: viewDocument => {
+      targets.delete(viewDocument);
     }
   };
 }

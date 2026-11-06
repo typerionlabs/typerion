@@ -106,6 +106,13 @@
     if (isNamespaceLoaded(name)) .Internal(unregisterNamespace(name))
   }
 
+  drop <- function(namespace) {
+    unregister(namespace)
+    if (exists(namespace, envir = imported, inherits = FALSE)) {
+      rm(list = namespace, envir = imported)
+    }
+  }
+
   vec <- function(x) {
     if (is.factor(x)) return(list(t = "factor", levels = levels(x), v = as.character(x)))
     if (inherits(x, "Date")) return(list(t = "date", v = format(x, "%Y-%m-%d")))

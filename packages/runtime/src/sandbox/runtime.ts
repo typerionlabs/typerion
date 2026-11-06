@@ -21,7 +21,7 @@ import {
 } from '#/sandbox/cellModules.ts';
 import type {RerunCause} from '#/sandbox/cellModules.ts';
 import {createControlSession} from '#/sandbox/controlSession.ts';
-import type {ControlSession, KeptControl} from '#/sandbox/controlSession.ts';
+import type {ControlSession} from '#/sandbox/controlSession.ts';
 import {describeOversizedFigure} from '#/sandbox/figures.ts';
 import {formatError, formatLogArgument, formatPreview} from '#/sandbox/formatValue.ts';
 import {createLogQueue} from '#/sandbox/logQueue.ts';
@@ -46,7 +46,7 @@ import {
   untrack
 } from '#/sandbox/signals.ts';
 import type {Signal, StateSignal} from '#/sandbox/signals.ts';
-import {createTableSelections} from '#/sandbox/tableSelection.ts';
+import {createTableSelections, type DroppedPicks} from '#/sandbox/tableSelection.ts';
 import {applyViewTheme, mountView} from '#/sandbox/views.ts';
 import type {MountedView} from '#/sandbox/views.ts';
 import {readLaneInput} from '#/sandbox/workerLane.ts';
@@ -60,7 +60,7 @@ import type {
 } from '#/sandbox/workerLane.ts';
 import {readParentOrigin} from '#/sandboxConfig.ts';
 import {findUnheldControl} from '#/schemas/controls.ts';
-import type {ControlValue} from '#/schemas/controls.ts';
+import type {ControlSnapshot, ControlValue} from '#/schemas/controls.ts';
 import type {DisplayValue} from '#/schemas/displays.ts';
 import {
   hostMessageSchema,
@@ -90,6 +90,11 @@ type CellStep = RunCell & {readonly cellImports: readonly string[] | undefined};
 
 type TypeScriptStep = Exclude<CellStep, LaneCell>;
 
+type ImportedCellModule = {
+  readonly namespace: Readonly<Record<string, unknown>>;
+  readonly moduleUrl: string;
+};
+
 type LaneStep = Extract<CellStep, LaneCell>;
 
 type CellLanguage = LaneInput['language'];
@@ -118,10 +123,18 @@ type RuntimeMessageBody = RuntimeMessage extends infer Message
     : never
   : never;
 
+type AsyncCellMessageBody = Exclude<
+  Extract<RuntimeMessageBody, {readonly name: string}>,
+  {readonly runId: number}
+>;
+
+type CellGeneration = Extract<HostMessage, {readonly type: 'run'}>['cellGenerations'][number];
+
 type Invalidation = Parameters<Parameters<typeof beginTracking>[0]>[0];
 
 type CellRun = {
   readonly key: number;
+  readonly generation: number;
   readonly beginBody: () => void;
   readonly hasBodyBegun: () => boolean;
   readonly bodyBegun: Promise<void>;
@@ -132,6 +145,7 @@ type CellRun = {
   readonly stopEffects: () => void;
   readonly dispose: () => void;
   readonly controls: ControlSession;
+  readonly disposed: Promise<void>;
   readonly readDisplay: () => DisplayValue | undefined;
   readonly readTable: () => TableData | undefined;
   readonly watchControls: (onChange: (controlId: number, value: ControlValue) => void) => void;
@@ -159,19 +173,23 @@ const NATIVE_CONSOLE = Object.fromEntries(
 const HOST_MESSAGE_HANDLERS: {
   readonly [Type in HostMessage['type']]: (message: Extract<HostMessage, {readonly type: Type}>) => void;
 } = {
-  run: message =>
-    queueWork(() =>
-      runNotebook(message.runId, message.cells, new Map(Object.entries(message.moduleUrlByPackage)))
-    ),
+  run: message => queueNotebook(message),
   tick: message => tickVisibleClocks(message.deltaMs),
   'set-visible': message => setVisible(message.cellName, message.isVisible),
   'set-theme': message => setTheme(message.theme),
   'set-control': message => moveControl(message),
   'query-table': message => answerTableQuery(message),
-  'set-table-selection': message => tableSelections.set(message.cellName, message.rowIds, message.revision),
-  'set-table-match': message => tableSelections.setMatch(message.cellName, message.match, message.revision),
+  'set-table-selection': message =>
+    withTableSelectionGeneration(generationByCell.get(message.cellName), () =>
+      tableSelections.set(message.cellName, message.rowIds, message.revision)
+    ),
+  'set-table-match': message =>
+    withTableSelectionGeneration(generationByCell.get(message.cellName), () =>
+      tableSelections.setMatch(message.cellName, message.match, message.revision)
+    ),
   // Only a Python or R cell can run past the loop check, so only their lanes have a cell to stop.
-  'stop-cell': message => stopLaneCell(message.cellName)
+  'stop-cell': message => stopLaneCell(message.cellName),
+  'drop-cells': message => dropCells(message.names)
 };
 
 const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo} = {
@@ -202,7 +220,7 @@ const theme = signal(readStartTheme(window.location.href));
 /** The device owns this preference, so the frame reads it itself. */
 const reducedMotion = watchMedia(REDUCED_MOTION_QUERY);
 
-/** Kept across runs, so a cell dropped and brought back keeps its state. */
+/** Each live cell's visibility, shared by its runs until the cell is permanently dropped. */
 const visibleByCell = new Map<string, StateSignal<boolean>>();
 
 const viewByCell = new Map<string, MountedView>();
@@ -213,6 +231,8 @@ const moduleUrlByCell = new Map<string, string>();
 const cellNameByModuleUrl = new Map<string, string>();
 
 const runByCell = new Map<string, CellRun>();
+
+const generationByCell = new Map<string, number>();
 
 /** Each cell's exports from its last finished run, which a Python or R cell that imports it reads. */
 const exportsByCell = new Map<string, SharedExports>();
@@ -229,8 +249,8 @@ const lanes = Object.fromEntries(
     const cellsInWorker = new Set<string>();
     const lane = LANE_LANGUAGES[language].start({
       onLog: queuePrinted,
-      onPackages: (name, ecosystem, packages) =>
-        postToHost({type: 'cell-packages', name, ecosystem, packages}),
+      onPackages: (name, generation, ecosystem, packages) =>
+        postToHost({type: 'cell-packages', name, ecosystem, packages}, generation),
       onEnd: endedBy => loseWorkerState(cellsInWorker, endedBy)
     });
     return [language, {lane, cellsInWorker}];
@@ -276,18 +296,48 @@ const runningBody: {addDisposer: ((dispose: () => void) => void) | undefined} = 
 /** Every run and re-run, one after another, so each sees the cells as the one before left them. */
 const work = {tail: Promise.resolve()};
 
-const keptControlsByCell = new Map<string, readonly KeptControl[]>();
+const pendingRuns = new Set<{cells: readonly RunCell[]; cellGenerations: readonly CellGeneration[]}>();
+
+const keptControlsByCell = new Map<string, readonly ControlSnapshot[]>();
 
 /** The cells the host said are off screen. A cell it never measured counts as on screen. */
 const hiddenCells = new Set<string>();
 
-/** The rows each reader picked from each cell's table, which outlive the runs that show them. */
-const tableSelections = createTableSelections((name, rowIds, droppedCount, revision) =>
-  postToHost({type: 'table-selection', name, rowIds: [...rowIds], droppedCount, revision})
-);
+const selectionOrigin: {generation: number | undefined} = {generation: undefined};
 
-const logQueue = createLogQueue((name, entries, omitted) =>
-  postMessageToHost({type: 'cell-log', name, entries: [...entries], omitted})
+/** The rows each reader picked from each cell's table, which outlive the runs that show them. */
+const tableSelections = createTableSelections((change: DroppedPicks) => {
+  const generation = selectionOrigin.generation;
+  if (generation === undefined) {
+    throw new Error('A table selection changed without its originating cell incarnation.');
+  }
+  if (change.kind === 'match') {
+    postToHost(
+      {
+        type: 'table-match',
+        name: change.name,
+        match: change.match,
+        droppedCount: change.droppedCount,
+        revision: change.revision
+      },
+      generation
+    );
+    return;
+  }
+  postToHost(
+    {
+      type: 'table-selection',
+      name: change.name,
+      rowIds: [...change.rowIds],
+      droppedCount: change.droppedCount,
+      revision: change.revision
+    },
+    generation
+  );
+});
+
+const logQueue = createLogQueue((name, generation, entries, omitted) =>
+  postMessageToHost({type: 'cell-log', name, entries: [...entries], omitted}, generation)
 );
 
 installLoopCheck();
@@ -347,18 +397,31 @@ function readVisible(cellName: string): StateSignal<boolean> {
   return visible;
 }
 
+/** @sideEffect Attributes synchronous table resolution to the command or cell run that caused it. */
+function withTableSelectionGeneration<Value>(generation: number | undefined, run: () => Value): Value {
+  const previous = selectionOrigin.generation;
+  selectionOrigin.generation = generation;
+  try {
+    return run();
+  } finally {
+    selectionOrigin.generation = previous;
+  }
+}
+
 /**
  * A cell's message waits for that cell's log queued before it, so its lines arrive before it
  * finishes. Other cells' logs keep to their own batches. A message of no cell waits for every log.
  * @sideEffect Posts to the parent window.
  */
-function postToHost(message: RuntimeMessageBody): void {
+function postToHost(message: AsyncCellMessageBody, generation: number): void;
+function postToHost(message: Exclude<RuntimeMessageBody, AsyncCellMessageBody>): void;
+function postToHost(message: RuntimeMessageBody, generation?: number): void {
   if (message.type === 'run-finished') {
     logQueue.flush();
   } else if (checkIsCellResult(message)) {
     logQueue.flush(message.name);
   }
-  postMessageToHost(message);
+  postMessageToHost(message, generation);
 }
 
 function checkIsCellResult(
@@ -370,21 +433,37 @@ function checkIsCellResult(
 }
 
 /** @sideEffect Posts to the parent window. */
-function postMessageToHost(message: RuntimeMessageBody): void {
-  window.parent.postMessage({...message, channel: RUNTIME_CHANNEL}, parentOrigin);
+function postMessageToHost(message: RuntimeMessageBody, generation?: number): void {
+  const event = {...message, channel: RUNTIME_CHANNEL};
+  if ('name' in message && !('runId' in message)) {
+    if (generation === undefined) {
+      throw new Error('An asynchronous cell event lost its originating incarnation.');
+    }
+    window.parent.postMessage({channel: RUNTIME_CHANNEL, event, generation}, parentOrigin);
+    return;
+  }
+  window.parent.postMessage({channel: RUNTIME_CHANNEL, event}, parentOrigin);
 }
 
 /** Only the log levels are the cell's own. Every other key, `constructor` included, is the browser's. */
 function createCellConsole(cellName: string): Console {
+  const cellRun = runByCell.get(cellName);
   const levels = new Map<PropertyKey, (...values: unknown[]) => void>(
-    LOG_LEVELS.map(level => [level, (...values: unknown[]) => queueLog(cellName, level, values)])
+    LOG_LEVELS.map(level => [
+      level,
+      (...values: unknown[]) => {
+        if (cellRun !== undefined && runByCell.get(cellName) === cellRun && !cellRun.isAbandoned()) {
+          queueLog(cellName, cellRun.generation, level, values);
+        }
+      }
+    ])
   );
   return new Proxy(console, {get: (target, key) => levels.get(key) ?? Reflect.get(target, key)});
 }
 
 /** @sideEffect Queues a cell's log entry, and writes it to the browser's console while it isn't a flood. */
-function queueLog(cellName: string, level: LogLevel, values: readonly unknown[]): void {
-  if (logQueue.add(cellName, level, values.map(describeLogArgument).join(' '))) {
+function queueLog(cellName: string, generation: number, level: LogLevel, values: readonly unknown[]): void {
+  if (logQueue.add(cellName, generation, level, values.map(describeLogArgument).join(' '))) {
     NATIVE_CONSOLE[level](`[cell:${cellName}]`, ...values);
   }
 }
@@ -506,13 +585,33 @@ function queueWork(job: () => Promise<void>): void {
   });
 }
 
+/** @sideEffect Holds the queued cells so a drop can remove them before the run starts. */
+function queueNotebook(message: Extract<HostMessage, {readonly type: 'run'}>): void {
+  const pending = {cells: message.cells, cellGenerations: message.cellGenerations};
+  pendingRuns.add(pending);
+  queueWork(async () => {
+    pendingRuns.delete(pending);
+    await runNotebook(
+      message.runId,
+      pending.cells,
+      new Map(Object.entries(message.moduleUrlByPackage)),
+      pending.cellGenerations
+    );
+  });
+}
+
 /** @sideEffect Runs every cell, and posts their results and the run's end. */
 async function runNotebook(
   runId: number,
   cells: readonly RunCell[],
-  moduleUrlByPackage: ReadonlyMap<string, string>
+  moduleUrlByPackage: ReadonlyMap<string, string>,
+  cellGenerations: readonly CellGeneration[]
 ): Promise<void> {
   const names = new Set(cells.map(cell => cell.name));
+  generationByCell.clear();
+  for (const cell of cellGenerations) {
+    generationByCell.set(cell.name, cell.generation);
+  }
   const steps = cells.map(cell => computeStep(cell, names));
   for (const cellName of new Set([...runByCell.keys(), ...keptControlsByCell.keys()])) {
     if (!names.has(cellName)) {
@@ -575,9 +674,15 @@ async function runSteps(runId: number, steps: readonly CellStep[]): Promise<void
  * @sideEffect Runs the cell, or skips it, and posts its result.
  */
 async function runStep(runId: number, step: CellStep): Promise<void> {
+  if (!notebook.steps.includes(step)) {
+    return;
+  }
   const blockedBy = step.cellImports?.find(name => outcomeByCell.get(name) !== 'finished');
   if (blockedBy === undefined) {
-    outcomeByCell.set(step.name, await runCell(runId, step));
+    const outcome = await runCell(runId, step);
+    if (notebook.steps.includes(step)) {
+      outcomeByCell.set(step.name, outcome);
+    }
     return;
   }
   dropCell(step.name);
@@ -598,11 +703,15 @@ async function runCell(runId: number, step: CellStep): Promise<StepOutcome> {
   const {name} = step;
   postToHost({type: 'cell-started', runId, name});
   stopCellRun(name);
+  restoreCellControls(step);
   if ('language' in step) {
     return runLaneCell(runId, step);
   }
   const startedAt = performance.now();
   const mount = await mountCellView(step);
+  if (!notebook.steps.includes(step)) {
+    return 'skipped';
+  }
   if (mount.kind === 'failed') {
     runByCell.delete(name);
     postToHost({
@@ -642,6 +751,9 @@ async function runLaneCell(runId: number, step: LaneStep): Promise<StepOutcome> 
   const cellRun = createCellRun(name, undefined, change => invalidateCell(name, change));
   runByCell.set(name, cellRun);
   const result = await readInputsAndRun(step, cellRun);
+  if (runByCell.get(name) !== cellRun) {
+    return 'skipped';
+  }
   const durationMs = performance.now() - startedAt;
   try {
     if (result.kind === 'failed') {
@@ -658,7 +770,7 @@ async function runLaneCell(runId: number, step: LaneStep): Promise<StepOutcome> 
         preview: `${info.name} ${type}`
       }))
     ].slice(0, MAX_EXPORTS);
-    const finished = computeFinished({runId, name, exports, controls: []}, undefined);
+    const finished = computeFinished({runId, name, exports, controls: []}, undefined, []);
     checkIsReadable(finished);
     replaceModuleUrl(name, createModuleUrl(computeSharedValuesModuleSource(name, sharedNames)));
     exportsByCell.set(name, {language, values: result.exports, code: result.code});
@@ -699,6 +811,7 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
     return await lane.run({
       cellName: step.name,
       modulePath: info.computeModulePath(step.name),
+      generation: cellRun.generation,
       source: step.source,
       inputs,
       livePaths: [...cellsInWorker].map(info.computeModulePath),
@@ -718,12 +831,13 @@ function readPins(step: LaneStep): Readonly<Record<string, PackagePin>> {
 /** @sideEffect Queues a lane's cell's printing as its log, as a TypeScript cell's `console` is. */
 function queuePrinted(
   cellName: string,
+  generation: number,
   entries: readonly {readonly level: LogLevel; readonly text: string}[],
   omitted: number
 ): void {
-  logQueue.omit(cellName, omitted);
+  logQueue.omit(cellName, generation, omitted);
   for (const {level, text} of entries) {
-    if (logQueue.add(cellName, level, text)) {
+    if (logQueue.add(cellName, generation, level, text)) {
       NATIVE_CONSOLE[level](`[cell:${cellName}]`, text);
     }
   }
@@ -791,32 +905,22 @@ async function evaluateCell(
       moduleUrlByCell,
       moduleUrlByPackage: notebook.moduleUrlByPackage
     };
-    const {namespace, moduleUrl} = await importCellModule(parts, cellRun, created);
-    cellRun.endBody();
-    const exports = Object.keys(namespace)
-      .slice(0, MAX_EXPORTS)
-      .map(exportName => ({name: exportName, preview: describeExport(exportName, namespace[exportName])}));
-    const controls = cellRun.controls.finish(namespace);
-    const result = computeFinished({runId, name, exports, controls}, cellRun.readDisplay());
-    checkIsReadable(result);
-    replaceModuleUrl(name, moduleUrl);
-    exportsByCell.set(name, {language: 'typescript', values: namespace, code: {}});
-    postToHost({...result, durationMs: performance.now() - startedAt});
-    cellRun.watchControls((controlId, value) =>
-      postToHost({type: 'control-changed', name, controlId, value})
-    );
-    watchSignalExports(name, cellRun, exports, namespace);
-    return 'finished';
+    const imported = await Promise.race([
+      importCellModule(parts, cellRun, created),
+      cellRun.disposed.then(() => undefined)
+    ]);
+    return finishCellModule(runId, name, cellRun, imported, created.moduleUrl, startedAt);
   } catch (error) {
     cellRun.endBody();
+    if (runByCell.get(name) !== cellRun) {
+      return 'skipped';
+    }
     cellRun.stopEffects();
     const durationMs = performance.now() - startedAt;
     const failure = describeCellError(error, step.javascript);
     postToHost({type: 'cell-failed', runId, name, durationMs, error: failure});
     removeModuleUrl(name);
-    if (created.moduleUrl !== undefined) {
-      revokeModuleUrl(created.moduleUrl);
-    }
+    revokeModuleUrl(created.moduleUrl);
     return 'failed';
   } finally {
     // A module, once linked, keeps what it imported, so its preludes' URLs are no longer needed.
@@ -824,6 +928,44 @@ async function evaluateCell(
       URL.revokeObjectURL(preludeUrl);
     }
   }
+}
+
+/**
+ * A retired import cannot publish into a new cell with the same name.
+ * @sideEffect Publishes the cell's controls and exports, and starts watching their changes.
+ */
+function finishCellModule(
+  runId: number,
+  name: string,
+  cellRun: CellRun,
+  imported: ImportedCellModule | undefined,
+  createdModuleUrl: string | undefined,
+  startedAt: number
+): StepOutcome {
+  if (imported === undefined || runByCell.get(name) !== cellRun) {
+    revokeModuleUrl(createdModuleUrl);
+    return 'skipped';
+  }
+  const {namespace, moduleUrl} = imported;
+  cellRun.endBody();
+  const exports = Object.keys(namespace)
+    .slice(0, MAX_EXPORTS)
+    .map(exportName => ({name: exportName, preview: describeExport(exportName, namespace[exportName])}));
+  const controls = cellRun.controls.finish(namespace);
+  const result = computeFinished(
+    {runId, name, exports, controls},
+    cellRun.readDisplay(),
+    cellRun.controls.keep()
+  );
+  checkIsReadable(result);
+  replaceModuleUrl(name, moduleUrl);
+  exportsByCell.set(name, {language: 'typescript', values: namespace, code: {}});
+  postToHost({...result, durationMs: performance.now() - startedAt});
+  cellRun.watchControls((controlId, value) =>
+    postToHost({type: 'control-changed', name, controlId, value}, cellRun.generation)
+  );
+  watchSignalExports(name, cellRun, exports, namespace);
+  return 'finished';
 }
 
 /**
@@ -843,7 +985,7 @@ function watchSignalExports(
     timer.id = undefined;
     const exports = [...changed].map(([exportName, preview]) => ({name: exportName, preview}));
     changed.clear();
-    postToHost({type: 'exports-changed', name: cellName, exports});
+    postToHost({type: 'exports-changed', name: cellName, exports}, cellRun.generation);
   };
   cellRun.scope.addDisposer(() => clearTimeout(timer.id));
   for (const {name: exportName, preview} of shown) {
@@ -885,7 +1027,7 @@ async function importCellModule(
   parts: Omit<Parameters<typeof computeCellModuleSource>[0], 'console'>,
   cellRun: CellRun,
   created: {moduleUrl: string | undefined}
-): Promise<{readonly namespace: Readonly<Record<string, unknown>>; readonly moduleUrl: string}> {
+): Promise<ImportedCellModule> {
   try {
     return await importModuleSource(
       computeCellModuleSource({...parts, console: 'runtime'}),
@@ -894,13 +1036,11 @@ async function importCellModule(
       created
     );
   } catch (error) {
-    if (!checkIsBeforeBody(error, cellRun)) {
+    if (cellRun.isAbandoned() || !checkIsBeforeBody(error, cellRun)) {
       throw error;
     }
   }
-  if (created.moduleUrl !== undefined) {
-    revokeModuleUrl(created.moduleUrl);
-  }
+  revokeModuleUrl(created.moduleUrl);
   return importModuleSource(
     computeCellModuleSource({...parts, console: 'cell'}),
     parts.cellName,
@@ -924,7 +1064,7 @@ async function importModuleSource(
   cellName: string,
   cellRun: CellRun,
   created: {moduleUrl: string | undefined}
-): Promise<{readonly namespace: Readonly<Record<string, unknown>>; readonly moduleUrl: string}> {
+): Promise<ImportedCellModule> {
   const moduleUrl = createModuleUrl(source);
   created.moduleUrl = moduleUrl;
   cellNameByModuleUrl.set(moduleUrl, cellName);
@@ -945,6 +1085,10 @@ async function mountCellView(step: TypeScriptStep): Promise<ViewMount> {
   }
   try {
     const view = await mountView(step.name, step.viewShell, parentOrigin, () => untrack(() => theme.get()));
+    if (!notebook.steps.includes(step)) {
+      clearView(view);
+      return {kind: 'mounted', view: undefined};
+    }
     viewByCell.set(step.name, view);
     // After each mount, since writing a view's document drops its styles and listeners.
     packageStyles.attach(view.document);
@@ -956,12 +1100,23 @@ async function mountCellView(step: TypeScriptStep): Promise<ViewMount> {
   }
 }
 
+/** @sideEffect Seeds a fresh runtime once, leaving later reruns to the cell's live kept controls. */
+function restoreCellControls(step: CellStep): void {
+  if (step.restoreControls !== undefined && !keptControlsByCell.has(step.name)) {
+    keptControlsByCell.set(step.name, step.restoreControls);
+  }
+}
+
 /** An effect made after the run ended, as by a timer it left behind, stops at once. */
 function createCellRun(
   cellName: string,
   view: MountedView | undefined,
   onInvalidate: (change: Invalidation) => void
 ): CellRun {
+  const generation = generationByCell.get(cellName);
+  if (generation === undefined) {
+    throw new Error(`cell:${cellName}'s run has no originating incarnation.`);
+  }
   const stops = new Set<() => void>();
   const state: {
     tracking: ReturnType<typeof beginTracking> | undefined;
@@ -971,17 +1126,21 @@ function createCellRun(
     isAbandoned: boolean;
   } = {tracking: undefined, isBodyDone: false, isStopped: false, isDisposed: false, isAbandoned: false};
   const key = nextRunKey.value;
+  // The ES2023 target uses the synchronous Promise constructor to initialize its disposal callback.
+  let resolveDisposed: () => void;
+  const disposed = new Promise<void>(resolve => {
+    resolveDisposed = resolve;
+  });
   nextRunKey.value += 1;
   const body: {resolve: () => void} = {resolve: () => undefined};
   const bodyBegun = new Promise<void>(resolve => {
     body.resolve = resolve;
   });
   const runEffect: typeof effect = run => {
-    const stop = effect(run);
     if (state.isStopped) {
-      stop();
-      return stop;
+      return stopEffects;
     }
+    const stop = effect(run);
     stops.add(stop);
     return () => {
       stops.delete(stop);
@@ -1000,12 +1159,23 @@ function createCellRun(
   const modules = createBuiltInModules(runEffect, controls.placer, {
     binding: view === undefined ? undefined : {...view, theme},
     scope: {effect: runEffect, addDisposer},
-    onLegend: entries => postToHost({type: 'cell-legend', name: cellName, entries: [...entries]}),
+    onLegend: entries => {
+      if (!state.isDisposed) {
+        postToHost({type: 'cell-legend', name: cellName, entries: [...entries]}, generation);
+      }
+    },
     visible: readVisible(cellName),
     theme,
     reducedMotion,
     face,
-    selectRows: (data, rows, selection) => tableSelections.bind(cellName, data, rows, selection)
+    selectRows: (data, rows, selection) => {
+      if (state.isDisposed) {
+        throw new Error(`cell:${cellName}'s run ended before it drew its table.`);
+      }
+      return withTableSelectionGeneration(generation, () =>
+        tableSelections.bind(cellName, data, rows, selection)
+      );
+    }
   });
   const stopEffects = (): void => {
     state.isStopped = true;
@@ -1028,6 +1198,7 @@ function createCellRun(
   };
   return {
     key,
+    generation,
     beginBody: () => {
       state.tracking ??= beginTracking(onInvalidate);
       runningBody.addDisposer = addDisposer;
@@ -1050,11 +1221,14 @@ function createCellRun(
     stopEffects,
     dispose: () => {
       state.isDisposed = true;
+      state.isAbandoned = true;
+      resolveDisposed();
       endBody();
       state.tracking?.dispose();
       stopEffects();
     },
     controls,
+    disposed,
     readDisplay: face.read,
     // A run that's over shows no table, so a query while the cell runs again waits for the new one's.
     readTable: () => (state.isDisposed ? undefined : face.readTable()),
@@ -1131,13 +1305,52 @@ function stopLoop(cellName: string, signals: readonly Signal<unknown>[]): void {
   postToHost({type: 'cell-failed', runId: notebook.runId, name: cellName, durationMs: 0, error});
 }
 
+/** @sideEffect Permanently removes cells and their queued work without disturbing the other cells. */
+function dropCells(names: readonly string[]): void {
+  const dropped = new Set(names);
+  for (const pending of pendingRuns) {
+    pending.cells = pending.cells.filter(cell => !dropped.has(cell.name));
+    pending.cellGenerations = pending.cellGenerations.filter(cell => !dropped.has(cell.name));
+  }
+  notebook.steps = notebook.steps.filter(step => !dropped.has(step.name));
+  tableSelections.dropCells(names);
+  for (const name of dropped) {
+    generationByCell.delete(name);
+    dropCell(name);
+    keptControlsByCell.delete(name);
+    visibleByCell.delete(name);
+    hiddenCells.delete(name);
+    invalidated.delete(name);
+    staleCells.delete(name);
+    selfRerunsByCell.delete(name);
+    logQueue.drop(name);
+    for (const [language, {lane}] of Object.entries(lanes)) {
+      lane.dropCell(name, LANE_LANGUAGES[language as LaneLanguage].computeModulePath(name));
+    }
+    heldBack.delete(name);
+  }
+}
+
 /** @sideEffect Stops the cell's run and drops its module. */
 function dropCell(cellName: string): void {
   stopCellRun(cellName);
   runByCell.delete(cellName);
   outcomeByCell.delete(cellName);
+  const view = viewByCell.get(cellName);
+  if (view !== undefined) {
+    packageStyles.detach(view.document);
+    packageGlobals.detach(view);
+    clearView(view);
+  }
   viewByCell.delete(cellName);
   removeModuleUrl(cellName);
+}
+
+/** @sideEffect Replaces a dropped view's document so its DOM and listeners are forgotten. */
+function clearView(view: MountedView): void {
+  view.document.open();
+  view.document.write('<!doctype html><html><head></head><body></body></html>');
+  view.document.close();
 }
 
 /** @sideEffect Stops the cell's run, and writes `keptControlsByCell`. */
@@ -1188,13 +1401,14 @@ function removeModuleUrl(cellName: string): void {
   for (const {cellsInWorker} of Object.values(lanes)) {
     cellsInWorker.delete(cellName);
   }
-  if (moduleUrl !== undefined) {
-    revokeModuleUrl(moduleUrl);
-  }
+  revokeModuleUrl(moduleUrl);
 }
 
 /** @sideEffect Revokes a cell module's blob, and forgets its name. */
-function revokeModuleUrl(moduleUrl: string): void {
+function revokeModuleUrl(moduleUrl: string | undefined): void {
+  if (moduleUrl === undefined) {
+    return;
+  }
   URL.revokeObjectURL(moduleUrl);
   cellNameByModuleUrl.delete(moduleUrl);
 }
@@ -1206,11 +1420,19 @@ function revokeModuleUrl(moduleUrl: string): void {
 function computeFinished(
   result: Omit<
     Extract<RuntimeMessageBody, {readonly type: 'cell-finished'}>,
-    'type' | 'durationMs' | 'display'
+    'type' | 'durationMs' | 'display' | 'controlState'
   >,
-  display: DisplayValue | undefined
+  display: DisplayValue | undefined,
+  controlState: readonly ControlSnapshot[]
 ): Extract<RuntimeMessageBody, {readonly type: 'cell-finished'}> {
-  const finished = {...result, type: 'cell-finished' as const, durationMs: 0};
+  const finished: Extract<RuntimeMessageBody, {readonly type: 'cell-finished'}> = {
+    ...result,
+    type: 'cell-finished',
+    durationMs: 0
+  };
+  if (controlState.length > 0) {
+    finished.controlState = [...controlState];
+  }
   if (display === undefined) {
     return finished;
   }

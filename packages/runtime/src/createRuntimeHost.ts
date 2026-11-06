@@ -1,14 +1,16 @@
 import * as v from 'valibot';
 
 import {computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
-import {checkIsControlValue, findUnheldControl} from '#/schemas/controls.ts';
+import {checkIsControlValue, controlSnapshotsSchema, findUnheldControl} from '#/schemas/controls.ts';
 import type {ControlDescriptor, ControlValue} from '#/schemas/controls.ts';
 import type {DisplayValue} from '#/schemas/displays.ts';
 import {
   hostMessageSchema,
+  MAX_DROP_CELLS,
   MAX_TICK_MS,
   moduleUrlByPackageSchema,
   RUNTIME_CHANNEL,
+  runtimeEnvelopeSchema,
   runtimeMessageSchema
 } from '#/schemas/messages.ts';
 import type {FrameTheme, HostMessage, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
@@ -27,10 +29,11 @@ import type {TableMatch, TablePage, TableQuery, TableSelection} from '#/schemas/
  */
 export type RuntimeHost = {
   /**
-   * A run sent before the runtime is ready waits for it. Returns the run's id, which every result carries.
-   * `moduleUrlByPackage` is the build's, which a TypeScript cell's package imports load from. A cell
-   * that imports a package it doesn't hold fails, naming the package.
-   * @throws When a module URL isn't on the package CDN, which the runtime can't load.
+   * A run sent before the runtime is ready waits for it. Returns the run's id, which every result
+   * carries. `moduleUrlByPackage` is the build's, which a TypeScript cell's package imports load from. A
+   * cell that imports a package it doesn't hold fails, naming the package. `restoreControls` restores
+   * the last acknowledged checkpoint once, preserving author and export identities.
+   * @throws When package modules can't load or a restored control checkpoint is invalid.
    */
   readonly run: (cells: readonly RunCell[], moduleUrlByPackage?: ReadonlyMap<string, string>) => number;
   /** Dropped before the runtime is ready, since there is no control to reach yet. */
@@ -58,10 +61,11 @@ export type RuntimeHost = {
   readonly setTableSelection: (cellName: string, rowIds: readonly string[], revision: number) => void;
   /**
    * The rows a reader picked from a cell's table as a match: every row its search and filters keep,
-   * but the rows `exceptRowIds` names, which has no cap however many rows it picks. It's held as
-   * `setTableSelection`'s picks are, and each replaces the other. A query `withPicks` answers which
-   * rows of its page the picks hold, and how many there are. A match the table can't resolve, as one
-   * whose filter names a column it no longer has, drops to no picks, and a `table-selection` says so.
+   * plus `includeRowIds`, minus `exceptRowIds`. Exclusion wins on overlap. Matched rows have no cap.
+   * It's held as `setTableSelection`'s picks are, and each replaces the other. A query `withPicks`
+   * answers which rows of its page the picks hold, and how many there are. A match the table can't
+   * resolve drops to no picks, and a `table-selection` says so. Missing included IDs are pruned and
+   * announced by `table-match`.
    * @throws When the match is past its caps, or the cell's table takes one pick.
    */
   readonly setTableMatch: (cellName: string, match: TableMatch, revision: number) => void;
@@ -71,11 +75,17 @@ export type RuntimeHost = {
    * as it is.
    */
   readonly stopCell: (cellName: string) => void;
+  /** Permanently forgets these cells, including runs, controls, picks and buffered work. */
+  readonly dropCells: (names: readonly string[]) => void;
   /** The caller removes the frame. */
   readonly dispose: () => void;
 };
 
 type PickMessage = Extract<HostMessage, {readonly type: 'set-table-selection' | 'set-table-match'}>;
+
+type RowPicksInput = Omit<Extract<PickMessage, {readonly type: 'set-table-selection'}>, 'rowIds'> & {
+  readonly rowIds: readonly string[];
+};
 
 /*
  * Constants.
@@ -98,7 +108,7 @@ export const MAX_MESSAGES_PER_SECOND = 8000;
 const MAX_TRACKED_RUNS = 50;
 
 /** Each message type the runtime sends, which keys the problems logged, so forged keys can't grow it. */
-const RUNTIME_MESSAGE_TYPES: ReadonlySet<string> = new Set(
+const RUNTIME_MESSAGE_TYPES: ReadonlySet<unknown> = new Set(
   runtimeMessageSchema.options.map(option => option.entries.type.literal)
 );
 
@@ -133,6 +143,7 @@ export function createRuntimeHost(
   const state: {
     isReady: boolean;
     nextRunId: number;
+    nextGeneration: number;
     waiting: readonly HostMessage[];
     second: {startedAt: number; count: number};
     /** What the runtime is painting now, so an unchanged theme isn't sent again. */
@@ -141,6 +152,7 @@ export function createRuntimeHost(
   } = {
     isReady: false,
     nextRunId: 0,
+    nextGeneration: 0,
     waiting: [],
     second: {startedAt: 0, count: 0},
     shownTheme: options.theme,
@@ -148,6 +160,14 @@ export function createRuntimeHost(
   };
   const runs = createRunTracker();
   const queries = createTableQueries();
+  const generationByCell = new Map<string, number>();
+  const forgetUntrackedGenerations = (): void => {
+    for (const name of generationByCell.keys()) {
+      if (!runs.checkIsTracked(name)) {
+        generationByCell.delete(name);
+      }
+    }
+  };
   /** Each cell's latest visibility, which a runtime that starts gets before any run. */
   const visibleByCell = new Map<string, boolean>();
   /** Each cell's latest picks, in either form, which a runtime that starts gets before any run. */
@@ -159,14 +179,18 @@ export function createRuntimeHost(
   const send = (message: HostMessage): void => {
     frame.contentWindow?.postMessage(message, sandboxOrigin);
   };
-  const sendPicks = (message: PickMessage): void => {
+  const sendPicks = (message: PickMessage | RowPicksInput): void => {
     const parsed = v.safeParse(hostMessageSchema, message);
     if (!parsed.success) {
       throw new Error(`These picks can't reach the runtime: ${parsed.issues[0].message}`);
     }
-    picksByCell.set(message.cellName, message);
+    const picks = parsed.output as PickMessage;
+    if (picks.revision <= (picksByCell.get(picks.cellName)?.revision ?? -1)) {
+      return;
+    }
+    picksByCell.set(picks.cellName, picks);
     if (state.isReady) {
-      send(message);
+      send(picks);
     }
   };
   const sendTheme = (): void => {
@@ -193,19 +217,10 @@ export function createRuntimeHost(
     if (message.type === 'uncaught') {
       return true;
     }
-    if (
-      message.type === 'cell-log' ||
-      message.type === 'cell-legend' ||
-      message.type === 'table-selection' ||
-      message.type === 'exports-changed' ||
-      message.type === 'cell-packages'
-    ) {
-      return runs.checkIsTracked(message.name);
-    }
     if (message.type === 'control-changed') {
       return checkIsHeldChange(runs, message);
     }
-    return checkIsRunResult(runs, message);
+    return 'runId' in message ? checkIsRunResult(runs, message) : runs.checkIsTracked(message.name);
   };
   /** Everything held for a runtime that wasn't ready, sent as it is. */
   const sendHeld = (): void => {
@@ -232,6 +247,7 @@ export function createRuntimeHost(
     }
     if (message.type === 'run-finished') {
       runs.untrackBefore(message.runId);
+      forgetUntrackedGenerations();
     }
   };
   const handleMessage = (event: MessageEvent): void => {
@@ -239,12 +255,19 @@ export function createRuntimeHost(
     if (!checkIsFromFrame(event, frame, sandboxOrigin) || !checkIsWithinRate()) {
       return;
     }
-    const message = readRuntimeMessage(event.data, loggedProblems);
-    if (message?.type === 'table-page') {
+    const envelope = readRuntimeMessage(event.data, loggedProblems);
+    if (envelope === undefined) {
+      return;
+    }
+    const {event: message} = envelope;
+    if (checkIsRetiredCellMessage(envelope, generationByCell)) {
+      return;
+    }
+    if (message.type === 'table-page') {
       queries.answer(message.requestId, message.page);
       return;
     }
-    if (message === undefined || !checkIsExpected(message)) {
+    if (!checkIsExpected(message)) {
       return;
     }
     markRead(message);
@@ -260,10 +283,33 @@ export function createRuntimeHost(
 
   return {
     run: (cells, moduleUrlByPackage = new Map()) => {
+      if (cells.length > MAX_DROP_CELLS) {
+        throw new Error(`A run holds at most ${MAX_DROP_CELLS} cells.`);
+      }
       const packages = checkModuleUrls(moduleUrlByPackage);
+      const runCells = cells.map(cell => {
+        if (cell.restoreControls === undefined) {
+          return cell;
+        }
+        const parsed = v.safeParse(controlSnapshotsSchema, cell.restoreControls);
+        if (!parsed.success) {
+          throw new Error(`cell:${cell.name}'s controls can't be restored: ${parsed.issues[0].message}`);
+        }
+        return {...cell, restoreControls: parsed.output};
+      });
       const runId = state.nextRunId;
       state.nextRunId += 1;
       const names = new Set(cells.map(cell => cell.name));
+      const cellGenerations = [...names].map(name => {
+        const known = generationByCell.get(name);
+        if (known !== undefined) {
+          return {name, generation: known};
+        }
+        const generation = state.nextGeneration;
+        state.nextGeneration += 1;
+        generationByCell.set(name, generation);
+        return {name, generation};
+      });
       for (const cellName of picksByCell.keys()) {
         if (!names.has(cellName)) {
           picksByCell.delete(cellName);
@@ -273,11 +319,13 @@ export function createRuntimeHost(
         runId,
         cells.map(cell => cell.name)
       );
+      forgetUntrackedGenerations();
       const message: HostMessage = {
         channel: RUNTIME_CHANNEL,
         type: 'run',
         runId,
-        cells: [...cells],
+        cells: [...runCells],
+        cellGenerations,
         moduleUrlByPackage: packages
       };
       if (state.isReady) {
@@ -312,6 +360,37 @@ export function createRuntimeHost(
         send({channel: RUNTIME_CHANNEL, type: 'stop-cell', cellName});
       }
     },
+    dropCells: names => {
+      const parsed = v.safeParse(hostMessageSchema, {channel: RUNTIME_CHANNEL, type: 'drop-cells', names});
+      if (!parsed.success || parsed.output.type !== 'drop-cells') {
+        throw new Error(`These cells can't be dropped: ${parsed.issues?.[0]?.message ?? 'Invalid names.'}`);
+      }
+      const dropped = new Set(parsed.output.names);
+      if (dropped.size === 0) {
+        return;
+      }
+      runs.dropCells(dropped);
+      queries.dropCells(dropped);
+      for (const name of dropped) {
+        generationByCell.delete(name);
+        visibleByCell.delete(name);
+        picksByCell.delete(name);
+        selectModeByCell.delete(name);
+      }
+      state.waiting = state.waiting.map(message => {
+        if (message.type !== 'run') {
+          return message;
+        }
+        return {
+          ...message,
+          cells: message.cells.filter(cell => !dropped.has(cell.name)),
+          cellGenerations: message.cellGenerations.filter(cell => !dropped.has(cell.name))
+        };
+      });
+      if (state.isReady) {
+        send(parsed.output);
+      }
+    },
     queryTable: (cellName, query) => {
       // The runtime refuses a question past its caps, which would never be answered.
       const isAskable = v.is(hostMessageSchema, {
@@ -324,7 +403,7 @@ export function createRuntimeHost(
       if (!state.isReady || !isAskable) {
         return Promise.resolve(undefined);
       }
-      const {requestId, page} = queries.ask();
+      const {requestId, page} = queries.ask(cellName);
       send({channel: RUNTIME_CHANNEL, type: 'query-table', requestId, cellName, query});
       return page;
     },
@@ -333,7 +412,7 @@ export function createRuntimeHost(
         channel: RUNTIME_CHANNEL,
         type: 'set-table-selection',
         cellName,
-        rowIds: [...rowIds],
+        rowIds,
         revision
       }),
     setTableMatch: (cellName, match, revision) => {
@@ -346,7 +425,7 @@ export function createRuntimeHost(
         channel: RUNTIME_CHANNEL,
         type: 'set-table-match',
         cellName,
-        match: {...match, exceptRowIds: [...match.exceptRowIds]},
+        match,
         revision
       });
     },
@@ -414,16 +493,18 @@ function checkIsFromFrame(event: MessageEvent, frame: HTMLIFrameElement, sandbox
  * makes up.
  * @sideEffect Logs a rejected message with `console.error`, and writes `loggedProblems`.
  */
-function readRuntimeMessage(data: unknown, loggedProblems: Set<string>): RuntimeMessage | undefined {
+function readRuntimeMessage(
+  data: unknown,
+  loggedProblems: Set<string>
+): v.InferOutput<typeof runtimeEnvelopeSchema> | undefined {
   if (!v.is(envelopeSchema, data)) {
     return undefined;
   }
-  const parsed = v.safeParse(runtimeMessageSchema, data);
+  const parsed = v.safeParse(runtimeEnvelopeSchema, data);
   if (parsed.success) {
     return parsed.output;
   }
-  const {type} = data as {readonly type?: unknown};
-  const messageType = typeof type === 'string' && RUNTIME_MESSAGE_TYPES.has(type) ? type : 'unknown';
+  const messageType = readMessageType(data.event);
   const problem = `${messageType} ${parsed.issues[0].type}`;
   if (!loggedProblems.has(problem)) {
     loggedProblems.add(problem);
@@ -432,6 +513,22 @@ function readRuntimeMessage(data: unknown, loggedProblems: Set<string>): Runtime
     );
   }
   return undefined;
+}
+
+/** Run results use run membership. Other cell output keeps its producer's incarnation. */
+function checkIsRetiredCellMessage(
+  {event, generation}: v.InferOutput<typeof runtimeEnvelopeSchema>,
+  generationByCell: ReadonlyMap<string, number>
+): boolean {
+  return 'name' in event && !('runId' in event) && generation !== generationByCell.get(event.name);
+}
+
+function readMessageType(event: unknown): string {
+  if (event === null || typeof event !== 'object') {
+    return 'unknown';
+  }
+  const type: unknown = Reflect.get(event, 'type');
+  return RUNTIME_MESSAGE_TYPES.has(type) ? String(type) : 'unknown';
 }
 
 /** A change to a control the cell last drew, to a value that control could hold. */
@@ -460,21 +557,33 @@ function checkIsRunResult(
  * only for a question still waiting, and once.
  */
 export function createTableQueries(): {
-  readonly ask: () => {readonly requestId: number; readonly page: Promise<TablePage | undefined>};
+  readonly ask: (cellName: string) => {
+    readonly requestId: number;
+    readonly page: Promise<TablePage | undefined>;
+  };
   readonly answer: (requestId: number, page: TablePage | undefined) => void;
+  readonly dropCells: (names: ReadonlySet<string>) => void;
   readonly letGoAll: () => void;
 } {
-  const waiting = new Map<number, (page: TablePage | undefined) => void>();
+  const waiting = new Map<
+    number,
+    {
+      readonly cellName: string;
+      readonly resolve: (page: TablePage | undefined) => void;
+    }
+  >();
   const next = {requestId: 0};
   const answer = (requestId: number, page: TablePage | undefined): void => {
-    waiting.get(requestId)?.(page);
+    waiting.get(requestId)?.resolve(page);
     waiting.delete(requestId);
   };
   return {
-    ask: () => {
+    ask: cellName => {
       const requestId = next.requestId;
       next.requestId += 1;
-      const page = new Promise<TablePage | undefined>(resolve => waiting.set(requestId, resolve));
+      const page = new Promise<TablePage | undefined>(resolve => {
+        waiting.set(requestId, {cellName, resolve});
+      });
       // Questions go in by id, so the map's first key is the oldest.
       for (const oldest of [...waiting.keys()].slice(0, Math.max(0, waiting.size - MAX_PENDING_QUERIES))) {
         answer(oldest, undefined);
@@ -482,6 +591,13 @@ export function createTableQueries(): {
       return {requestId, page};
     },
     answer,
+    dropCells: names => {
+      for (const [requestId, query] of waiting) {
+        if (names.has(query.cellName)) {
+          answer(requestId, undefined);
+        }
+      }
+    },
     letGoAll: () => {
       for (const requestId of waiting.keys()) {
         answer(requestId, undefined);
@@ -497,13 +613,14 @@ export function createTableQueries(): {
 export function createRunTracker(): {
   readonly track: (runId: number, cellNames: readonly string[]) => void;
   readonly untrackBefore: (runId: number) => void;
+  readonly dropCells: (names: ReadonlySet<string>) => void;
   readonly checkIsTracked: (cellName: string) => boolean;
   /** Whether the run is tracked and holds the cell, or with no cell, whether it's tracked. */
   readonly checkIsInRun: (runId: number, cellName: string | undefined) => boolean;
   readonly setControls: (cellName: string, controls: readonly ControlDescriptor[]) => void;
   readonly readControls: (cellName: string) => readonly ControlDescriptor[] | undefined;
 } {
-  const cellsByRun = new Map<number, ReadonlySet<string>>();
+  const cellsByRun = new Map<number, Set<string>>();
   const runCountByCell = new Map<string, number>();
   const controlsByCell = new Map<string, readonly ControlDescriptor[]>();
   const untrack = (runId: number): void => {
@@ -533,6 +650,17 @@ export function createRunTracker(): {
     untrackBefore: runId => {
       for (const earlier of [...cellsByRun.keys()].filter(tracked => tracked < runId)) {
         untrack(earlier);
+      }
+    },
+    dropCells: names => {
+      for (const cells of cellsByRun.values()) {
+        for (const name of names) {
+          cells.delete(name);
+        }
+      }
+      for (const name of names) {
+        runCountByCell.delete(name);
+        controlsByCell.delete(name);
       }
     },
     checkIsTracked: cellName => runCountByCell.has(cellName),

@@ -30,11 +30,20 @@ const RUN_CALL = '.typerion$run(code, namespace, exports_code, inputs_code, live
 
 const loaded: {r: Promise<WebR> | undefined} = {r: undefined};
 
-answerLaneRuns(runCell);
+answerLaneRuns(runCell, dropCell);
 
 /*
  * Helpers.
  */
+
+/** @sideEffect Forgets a dropped namespace without loading an unused language. */
+async function dropCell(request: {readonly modulePath: string}): Promise<void> {
+  if (loaded.r === undefined) {
+    return;
+  }
+  const webR = await loaded.r;
+  await webR.evalRVoid(`.typerion$drop(${writeRLiteral(request.modulePath)})`);
+}
 
 /** @sideEffect Loads webR and the cell's packages, runs the cell, and posts its printing and packages. */
 async function runCell(request: LaneRunRequest): Promise<LaneReply> {
@@ -85,7 +94,7 @@ async function runInR(webR: WebR, request: LaneRunRequest): Promise<LaneReply> {
       withAutoprint: false,
       captureGraphics: false
     });
-    postPrinted(request.cellName, output);
+    postPrinted(request.cellName, request.generation, output);
     const outcome = readRunOutcome((await result.toJs()) as RJsNode);
     if ('error' in outcome) {
       return {type: 'failed', id: request.id, error: capError(outcome.error), isFatal: false};
@@ -130,14 +139,14 @@ function reportCrash(reason: string): void {
  * the rest.
  * @sideEffect Posts the cell's log.
  */
-function postPrinted(cellName: string, output: readonly RPrinted[]): void {
+function postPrinted(cellName: string, generation: number, output: readonly RPrinted[]): void {
   const printed = readPrintedEntries(output);
   if (printed.length === 0) {
     return;
   }
   const entries = printed.slice(-MAX_LOG_ENTRIES).map(entry => ({...entry, text: truncateEntry(entry.text)}));
   const omitted = printed.length - entries.length;
-  self.postMessage({type: 'log', cellName, entries, omitted} satisfies LaneReply);
+  self.postMessage({type: 'log', cellName, generation, entries, omitted} satisfies LaneReply);
 }
 
 function capError(error: string): string {

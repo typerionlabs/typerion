@@ -1,0 +1,138 @@
+import * as v from 'valibot';
+import {describe, expect, test} from 'vite-plus/test';
+
+import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
+import {
+  hostMessageSchema,
+  MAX_DROP_CELLS,
+  RUNTIME_CHANNEL,
+  runtimeEnvelopeSchema,
+  runtimeMessageSchema
+} from '#/schemas/messages.ts';
+
+/*
+ * Tests.
+ */
+
+describe('drop-cells messages', () => {
+  test.each([undefined, 'cell', [undefined], [12], [''], ['x'.repeat(MAX_TEXT_LENGTH + 1)]])(
+    'rejects malformed names %j',
+    names => {
+      expect(v.is(hostMessageSchema, {channel: RUNTIME_CHANNEL, type: 'drop-cells', names})).toBe(false);
+    }
+  );
+
+  test('refuses a flooding list before reading any name', () => {
+    const names = Array.from({length: MAX_DROP_CELLS + 1}, () => 'cell');
+    Object.defineProperty(names, 0, {
+      get: () => {
+        throw new Error('Names must not be read.');
+      }
+    });
+
+    expect(v.is(hostMessageSchema, {channel: RUNTIME_CHANNEL, type: 'drop-cells', names})).toBe(false);
+  });
+
+  test('accepts empty and duplicate names within the bound', () => {
+    for (const names of [[], ['cell', 'cell'], Array.from({length: MAX_DROP_CELLS}, () => 'cell')]) {
+      expect(v.is(hostMessageSchema, {channel: RUNTIME_CHANNEL, type: 'drop-cells', names})).toBe(true);
+    }
+  });
+});
+
+describe('table-match messages', () => {
+  test('bounds a pruned match as strictly as a host match', () => {
+    const message = {
+      channel: RUNTIME_CHANNEL,
+      type: 'table-match',
+      name: 'table',
+      match: {search: '', filters: [], includeRowIds: ['kept'], exceptRowIds: []},
+      droppedCount: 1,
+      revision: 2
+    };
+    expect(v.is(runtimeMessageSchema, message)).toBe(true);
+    expect(
+      v.is(runtimeMessageSchema, {
+        ...message,
+        match: {...message.match, includeRowIds: Array.from({length: 10_001}, String)}
+      })
+    ).toBe(false);
+    expect(v.is(runtimeMessageSchema, {...message, droppedCount: -1})).toBe(false);
+    expect(v.is(runtimeMessageSchema, {...message, revision: 0.5})).toBe(false);
+  });
+});
+
+describe('control checkpoint messages', () => {
+  test('validates the same canonical state on run input and finished output', () => {
+    const saved = {kind: 'toggle', id: 0, label: 'Pinned', exportName: 'flag', value: true};
+    const run = {
+      channel: RUNTIME_CHANNEL,
+      type: 'run',
+      runId: 0,
+      moduleUrlByPackage: {},
+      cellGenerations: [{name: 'panel', generation: 0}],
+      cells: [{name: 'panel', javascript: '', restoreControls: [saved]}]
+    };
+    const finished = {
+      channel: RUNTIME_CHANNEL,
+      type: 'cell-finished',
+      runId: 0,
+      name: 'panel',
+      durationMs: 0,
+      exports: [],
+      controls: [],
+      controlState: [saved]
+    };
+
+    expect(v.is(hostMessageSchema, run)).toBe(true);
+    expect(v.is(runtimeMessageSchema, finished)).toBe(true);
+    expect(
+      v.is(hostMessageSchema, {
+        ...run,
+        cells: [{...run.cells[0], restoreControls: [{...saved, value: 'wrong'}]}]
+      })
+    ).toBe(false);
+    expect(v.is(runtimeMessageSchema, {...finished, controlState: [{...saved, value: 'wrong'}]})).toBe(false);
+  });
+});
+
+describe('runtime transport envelopes', () => {
+  test('requires an originating generation for async cell events without changing semantic events', () => {
+    const event = {channel: RUNTIME_CHANNEL, type: 'cell-log', name: 'old', entries: [], omitted: 0};
+
+    expect(v.is(runtimeMessageSchema, event)).toBe(true);
+    expect(v.is(runtimeEnvelopeSchema, {channel: RUNTIME_CHANNEL, event, generation: 0})).toBe(true);
+    expect(v.is(runtimeEnvelopeSchema, {channel: RUNTIME_CHANNEL, event})).toBe(false);
+    expect(v.is(runtimeEnvelopeSchema, event)).toBe(false);
+    expect(v.is(runtimeEnvelopeSchema, {channel: RUNTIME_CHANNEL, event, generation: -1})).toBe(false);
+    const ready = {channel: RUNTIME_CHANNEL, type: 'ready'};
+    expect(v.is(runtimeEnvelopeSchema, {channel: RUNTIME_CHANNEL, event: ready})).toBe(true);
+    expect(v.is(runtimeEnvelopeSchema, {channel: RUNTIME_CHANNEL, event: ready, generation: 0})).toBe(false);
+  });
+
+  test('bounds cell generations before reading entries and requires exact run-cell membership', () => {
+    const entries = Array.from({length: MAX_DROP_CELLS + 1}, (_, generation) => ({
+      name: String(generation),
+      generation
+    }));
+    Object.defineProperty(entries, 0, {
+      get: () => {
+        throw new Error('Incarnation entries were read.');
+      }
+    });
+    const run = {
+      channel: RUNTIME_CHANNEL,
+      type: 'run',
+      runId: 0,
+      moduleUrlByPackage: {},
+      cells: [{name: '__proto__', javascript: ''}]
+    };
+
+    expect(v.is(hostMessageSchema, {...run, cellGenerations: entries})).toBe(false);
+    expect(v.is(hostMessageSchema, {...run, cellGenerations: [{name: '__proto__', generation: 0}]})).toBe(
+      true
+    );
+    expect(v.is(hostMessageSchema, {...run, cellGenerations: [{name: 'other', generation: 0}]})).toBe(false);
+    expect(v.is(hostMessageSchema, {...run, cellGenerations: []})).toBe(false);
+  });
+});

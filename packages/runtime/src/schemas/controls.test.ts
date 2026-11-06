@@ -1,6 +1,12 @@
+import * as v from 'valibot';
 import {describe, expect, test} from 'vite-plus/test';
 
-import {checkIsControlValue, findUnheldControl} from '#/schemas/controls.ts';
+import {
+  checkIsControlValue,
+  controlSnapshotsSchema,
+  findUnheldControl,
+  MAX_CONTROLS
+} from '#/schemas/controls.ts';
 import type {ControlDescriptor, ControlValue} from '#/schemas/controls.ts';
 
 /*
@@ -97,6 +103,49 @@ describe('checkIsControlValue', () => {
     ]
   ])('reads whether %o could hold %o', (descriptor, value, isHeld) => {
     expect(checkIsControlValue(descriptor, value)).toBe(isHeld);
+  });
+});
+
+describe('controlSnapshotsSchema', () => {
+  test('bounds saved state before reading its elements', () => {
+    const snapshots = Array.from({length: MAX_CONTROLS + 1}, () => ({}));
+    Object.defineProperty(snapshots, 0, {
+      get: () => {
+        throw new Error('Snapshot elements were read.');
+      }
+    });
+
+    expect(v.is(controlSnapshotsSchema, snapshots)).toBe(false);
+  });
+
+  test('keeps author and export identity separate, including a clock checkpoint', () => {
+    const snapshots = [
+      {kind: 'toggle', id: 0, label: 'Pinned', exportName: 'enabled', value: true},
+      {kind: 'play', id: 1, label: undefined, exportName: 'clock', value: {isPlaying: true, seconds: 1.25}}
+    ];
+
+    expect(v.parse(controlSnapshotsSchema, snapshots)).toEqual(snapshots);
+  });
+
+  test.each([
+    {kind: 'unknown'},
+    {id: MAX_CONTROLS},
+    {label: 'x'.repeat(1001)},
+    {exportName: 'x'.repeat(1001)},
+    {value: 'not a toggle'},
+    {kind: 'play', value: {isPlaying: true, seconds: -1}}
+  ])('refuses malformed saved state %j', changed => {
+    expect(
+      v.is(controlSnapshotsSchema, [
+        {kind: 'toggle', id: 0, label: undefined, exportName: 'flag', value: true, ...changed}
+      ])
+    ).toBe(false);
+  });
+
+  test('refuses duplicate control identities', () => {
+    const saved = {kind: 'toggle', id: 0, label: undefined, exportName: 'flag', value: true};
+
+    expect(v.is(controlSnapshotsSchema, [saved, saved])).toBe(false);
   });
 });
 

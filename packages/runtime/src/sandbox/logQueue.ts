@@ -14,14 +14,15 @@ export type LogEntry = {readonly level: LogLevel; readonly text: string};
 
 export type LogQueue = {
   /** Queues an entry. True while the browser's console should get it too, which a flood stops. */
-  readonly add: (name: string, level: LogLevel, text: string) => boolean;
+  readonly add: (name: string, generation: number, level: LogLevel, text: string) => boolean;
   /** Counts entries left out before they reached the queue, so the batch still says how many there were. */
-  readonly omit: (name: string, count: number) => void;
+  readonly omit: (name: string, generation: number, count: number) => void;
   /** Sends one cell's batch now, or every cell's when no cell is named. */
   readonly flush: (name?: string) => void;
+  readonly drop: (name: string) => void;
 };
 
-type Batch = {entries: LogEntry[]; omitted: number; added: number};
+type Batch = {readonly generation: number; entries: LogEntry[]; omitted: number; added: number};
 
 /*
  * Constants.
@@ -43,7 +44,7 @@ const MAX_MIRRORED_ENTRIES = 200;
  * @sideEffect The returned queue schedules timers and posts batches.
  */
 export function createLogQueue(
-  post: (name: string, entries: readonly LogEntry[], omitted: number) => void,
+  post: (name: string, generation: number, entries: readonly LogEntry[], omitted: number) => void,
   schedule: (flush: () => void) => void = flush => setTimeout(flush, FLUSH_DELAY_MS)
 ): LogQueue {
   const batches = new Map<string, Batch>();
@@ -52,7 +53,7 @@ export function createLogQueue(
   const send = (name: string, batch: Batch): void => {
     batches.delete(name);
     const kept = keepWithinBudget(batch.entries);
-    post(name, kept, batch.omitted + batch.entries.length - kept.length);
+    post(name, batch.generation, kept, batch.omitted + batch.entries.length - kept.length);
   };
   const flushAll = (): void => {
     timer.isScheduled = false;
@@ -61,8 +62,15 @@ export function createLogQueue(
     }
   };
 
-  const readBatch = (name: string): Batch => {
-    const batch = batches.get(name) ?? {entries: [], omitted: 0, added: 0};
+  const readBatch = (name: string, generation: number): Batch => {
+    const known = batches.get(name);
+    if (known?.generation === generation) {
+      return known;
+    }
+    if (known !== undefined) {
+      send(name, known);
+    }
+    const batch = {generation, entries: [], omitted: 0, added: 0};
     batches.set(name, batch);
     return batch;
   };
@@ -74,8 +82,8 @@ export function createLogQueue(
   };
 
   return {
-    add: (name, level, text) => {
-      const batch = readBatch(name);
+    add: (name, generation, level, text) => {
+      const batch = readBatch(name, generation);
       batch.entries.push({level, text: truncateEntry(text)});
       // In chunks, so a flood costs a copy now and then rather than one for every line.
       if (batch.entries.length > MAX_LOG_ENTRIES * 2) {
@@ -87,12 +95,15 @@ export function createLogQueue(
       scheduleFlush();
       return batch.added <= MAX_MIRRORED_ENTRIES;
     },
-    omit: (name, count) => {
+    omit: (name, generation, count) => {
       if (count === 0) {
         return;
       }
-      readBatch(name).omitted += count;
+      readBatch(name, generation).omitted += count;
       scheduleFlush();
+    },
+    drop: name => {
+      batches.delete(name);
     },
     flush: name => {
       if (name === undefined) {

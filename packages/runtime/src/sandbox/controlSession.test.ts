@@ -2,9 +2,8 @@ import {describe, expect, test} from 'vite-plus/test';
 
 import {createControls} from '#/sandbox/controls.ts';
 import {createControlSession} from '#/sandbox/controlSession.ts';
-import type {KeptControl} from '#/sandbox/controlSession.ts';
 import {effect} from '#/sandbox/signals.ts';
-import type {ControlValue} from '#/schemas/controls.ts';
+import type {ControlSnapshot, ControlValue} from '#/schemas/controls.ts';
 
 /*
  * Types.
@@ -172,6 +171,25 @@ describe('createControlSession', () => {
     expect(changes).toEqual([{isPlaying: false, seconds: 0}]);
   });
 
+  test('uses the author default when a restored export now declares a different control kind', () => {
+    const restored = startRun([{kind: 'toggle', id: 0, label: undefined, exportName: 'value', value: true}]);
+    const value = restored.controls.slider({min: 0, max: 10, value: 3});
+    finishRun(restored, {value});
+
+    expect(value.get()).toBe(3);
+  });
+
+  test('keeps a deliberate body change after restoring the same control identity', () => {
+    const run = startRun([{kind: 'text', id: 0, label: undefined, exportName: 'value', value: 'saved'}]);
+    const value = run.controls.text({value: 'default'});
+    expect(value.get()).toBe('saved');
+
+    value.set('body change');
+    finishRun(run, {value});
+
+    expect(value.get()).toBe('body change');
+  });
+
   test('refuses a control made after its cell finished', () => {
     const {controls, session} = startRun();
     session.endBody();
@@ -184,7 +202,7 @@ describe('createControlSession', () => {
  * Helpers.
  */
 
-function startRun(kept: readonly KeptControl[] = []): Run {
+function startRun(kept: readonly ControlSnapshot[] = []): Run {
   const session = createControlSession('knobs', kept);
   return {session, controls: createControls(session.placer)};
 }

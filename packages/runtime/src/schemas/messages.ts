@@ -5,7 +5,12 @@
 
 import * as v from 'valibot';
 
-import {controlDescriptorsSchema, controlIdSchema, controlValueSchema} from '#/schemas/controls.ts';
+import {
+  controlDescriptorsSchema,
+  controlIdSchema,
+  controlSnapshotsSchema,
+  controlValueSchema
+} from '#/schemas/controls.ts';
 import {displayFailureSchema, displayValueSchema, figureValueSchema} from '#/schemas/displays.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {rowIdsSchema, tableMatchSchema, tablePageSchema, tableQuerySchema} from '#/schemas/tables.ts';
@@ -80,6 +85,9 @@ const MAX_PACKAGE_IMPORTS = 1000;
 /** Caps one tick, so a tab back from the background moves clocks by a step, not by the time away. */
 export const MAX_TICK_MS = 100;
 
+/** More cells than a notebook removes at once, so a forged list is refused before its entries are read. */
+export const MAX_DROP_CELLS = 10_000;
+
 /*
  * Schemas.
  */
@@ -104,6 +112,7 @@ const viewShellSchema = v.strictObject({html: v.string(), css: v.string()});
 
 const typeScriptCellSchema = v.strictObject({
   name: textSchema,
+  restoreControls: v.optional(controlSnapshotsSchema),
   javascript: v.string(),
   viewShell: v.optional(viewShellSchema)
 });
@@ -111,6 +120,7 @@ const typeScriptCellSchema = v.strictObject({
 /** A Python cell runs from its source, in Pyodide. */
 const pythonCellSchema = v.strictObject({
   name: textSchema,
+  restoreControls: v.optional(controlSnapshotsSchema),
   language: v.literal('python'),
   source: v.string()
 });
@@ -141,6 +151,7 @@ export const installedPackagesSchema = v.pipe(
  */
 const rCellSchema = v.strictObject({
   name: textSchema,
+  restoreControls: v.optional(controlSnapshotsSchema),
   language: v.literal('r'),
   source: v.string(),
   packages: v.optional(
@@ -175,14 +186,40 @@ export const moduleUrlByPackageSchema = v.pipe(
   v.record(textSchema, packageModuleUrlSchema)
 );
 
+const droppedNamesSchema = v.pipe(
+  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_DROP_CELLS),
+  v.array(v.pipe(textSchema, v.minLength(1)))
+);
+
+const cellGenerationsSchema = v.pipe(
+  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_DROP_CELLS),
+  v.array(v.strictObject({name: textSchema, generation: runIdSchema})),
+  v.check(
+    entries => new Set(entries.map(entry => entry.name)).size === entries.length,
+    'Each cell has one incarnation.'
+  )
+);
+
 export const hostMessageSchema = v.variant('type', [
-  v.strictObject({
-    channel: channelSchema,
-    type: v.literal('run'),
-    runId: runIdSchema,
-    cells: v.array(runCellSchema),
-    moduleUrlByPackage: moduleUrlByPackageSchema
-  }),
+  v.pipe(
+    v.strictObject({
+      channel: channelSchema,
+      type: v.literal('run'),
+      runId: runIdSchema,
+      cellGenerations: cellGenerationsSchema,
+      cells: v.pipe(
+        v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_DROP_CELLS),
+        v.array(runCellSchema)
+      ),
+      moduleUrlByPackage: moduleUrlByPackageSchema
+    }),
+    v.check(run => {
+      const names = new Set(run.cells.map(cell => cell.name));
+      return (
+        names.size === run.cellGenerations.length && run.cellGenerations.every(cell => names.has(cell.name))
+      );
+    }, 'Every run cell names its incarnation.')
+  ),
   v.strictObject({
     channel: channelSchema,
     type: v.literal('set-control'),
@@ -227,6 +264,7 @@ export const hostMessageSchema = v.variant('type', [
   }),
   /** Stops a cell that runs on and on, as a Python or R loop that never ends. */
   v.strictObject({channel: channelSchema, type: v.literal('stop-cell'), cellName: textSchema}),
+  v.strictObject({channel: channelSchema, type: v.literal('drop-cells'), names: droppedNamesSchema}),
   v.strictObject({
     channel: channelSchema,
     type: v.literal('tick'),
@@ -282,6 +320,8 @@ export const runtimeMessageSchema = v.variant('type', [
     durationMs: v.number(),
     exports: exportsSchema,
     controls: controlDescriptorsSchema,
+    /** The acknowledged recovery checkpoint, including author/export identity and kept clock time. */
+    controlState: v.optional(controlSnapshotsSchema),
     /** The figure the cell shows, which the host draws in a display frame. */
     display: v.optional(displayValueSchema)
   }),
@@ -350,6 +390,15 @@ export const runtimeMessageSchema = v.variant('type', [
     requestId: requestIdSchema,
     page: v.optional(tablePageSchema)
   }),
+  /** A match whose manually included IDs lost rows, without enumerating the uncapped matched rows. */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('table-match'),
+    name: textSchema,
+    match: tableMatchSchema,
+    droppedCount: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+    revision: revisionSchema
+  }),
   /**
    * A table's picks lost rows its table no longer has, as after its cell ran again with new rows.
    * `rowIds` is what stays picked, worked out from the reader's `revision`th change.
@@ -364,6 +413,19 @@ export const runtimeMessageSchema = v.variant('type', [
   }),
   v.strictObject({channel: channelSchema, type: v.literal('uncaught'), error: errorSchema})
 ]);
+
+/** The transport keeps retired async messages separate from the public semantic event. */
+export const runtimeEnvelopeSchema = v.pipe(
+  v.strictObject({
+    channel: channelSchema,
+    event: runtimeMessageSchema,
+    generation: v.optional(runIdSchema)
+  }),
+  v.check(envelope => {
+    const isAsyncCellEvent = 'name' in envelope.event && !('runId' in envelope.event);
+    return isAsyncCellEvent === (envelope.generation !== undefined);
+  }, 'An asynchronous cell event names its originating incarnation.')
+);
 
 /** Sent by a frame's page straight to the app. Cell code can forge it, so the host bounds the height. */
 export const viewSizeMessageSchema = v.strictObject({

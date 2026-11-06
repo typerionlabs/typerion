@@ -48,6 +48,7 @@ describe('createWorkerLane', () => {
       );
     const request = {
       cellName: 'reader',
+      generation: 0,
       modulePath: 'cell.reader',
       source: '',
       inputs: {},
@@ -58,7 +59,7 @@ describe('createWorkerLane', () => {
     await startLane(undefined).run(request);
     expect(reported).toEqual([]);
     await startLane('cran').run(request);
-    expect(reported).toEqual([['reader', 'cran', {glue: {version: '1.8.1', sha256: SHA_256}}]]);
+    expect(reported).toEqual([['reader', 0, 'cran', {glue: {version: '1.8.1', sha256: SHA_256}}]]);
   });
 });
 

@@ -1,9 +1,8 @@
 /*
- * The controls of one run of a cell, and where the reader left them on its last run. A control the
- * author labeled is found again by its label and how many of that label came before it. One bound to
- * an export is found by the export's name, once the body has run and the name is known, and until
- * then by its place. A reader's move can land while the body runs, before it makes the control: the
- * move names the control as the host last drew it, so it waits on that control's kept value.
+ * The controls of one run of a cell and the reader's values from its last run. Author labels identify
+ * controls before the body reads them. Unlabeled controls guess by position and reconcile export
+ * identity after the body. Reader moves arriving during a run follow the kept control to its new
+ * record.
  */
 
 import * as v from 'valibot';
@@ -12,28 +11,19 @@ import type {ControlPlacer, ControlRecord} from '#/sandbox/controls.ts';
 import type {effect} from '#/sandbox/signals.ts';
 import {untrack} from '#/sandbox/signals.ts';
 import {checkIsControlValue, controlValueSchema, MAX_CONTROLS} from '#/schemas/controls.ts';
-import type {ControlDescriptor, ControlKind, ControlValue} from '#/schemas/controls.ts';
+import type {ControlDescriptor, ControlKind, ControlSnapshot, ControlValue} from '#/schemas/controls.ts';
 
 /*
  * Types.
  */
 
-export type KeptControl = {
-  readonly kind: ControlKind;
-  readonly id: number;
-  readonly label: string | undefined;
-  /** The export the control was bound to, when its run finished. */
-  readonly exportName: string | undefined;
-  readonly value: ControlValue;
-};
-
 export type ControlSession = {
   readonly placer: ControlPlacer;
   readonly endBody: () => void;
-  readonly keep: () => readonly KeptControl[];
+  readonly keep: () => readonly ControlSnapshot[];
   /**
-   * Each control as the host draws it, once the body has run. A control bound to an export first
-   * takes the kept value of the control that export was bound to, when its place gave it another's.
+   * Each control as the host draws it after the body. An unlabeled control takes its export's kept
+   * value when its positional guess belonged to a different export.
    * @sideEffect May set controls' signals, which notifies their readers.
    */
   readonly finish: (namespace: Readonly<Record<string, unknown>>) => ControlDescriptor[];
@@ -55,7 +45,7 @@ export type ControlSession = {
 };
 
 /** A kept control, the move the host sent it while the body ran, and the record that took it. */
-type KeptEntry = KeptControl & {move: ControlValue | undefined; takenBy: ControlRecord | undefined};
+type KeptEntry = ControlSnapshot & {move: ControlValue | undefined; takenBy: ControlRecord | undefined};
 
 /*
  * Constants.
@@ -63,7 +53,7 @@ type KeptEntry = KeptControl & {move: ControlValue | undefined; takenBy: Control
 
 const NO_STARTS: readonly ControlValue[] = [];
 
-export function createControlSession(cellName: string, kept: readonly KeptControl[]): ControlSession {
+export function createControlSession(cellName: string, kept: readonly ControlSnapshot[]): ControlSession {
   const entries: KeptEntry[] = kept.map(control => ({...control, move: undefined, takenBy: undefined}));
   const records: ControlRecord[] = [];
   const startedFrom = new Map<ControlRecord, KeptEntry>();
@@ -163,8 +153,8 @@ export function createControlSession(cellName: string, kept: readonly KeptContro
  */
 
 /**
- * The kept control a new one takes the place of: the `nth` of the same label, or for an unlabeled
- * one, the unlabeled control at the same place.
+ * The kept control a new one takes the place of: the `nth` with its author label, or for an unlabeled
+ * control, the unlabeled one at the same position.
  */
 function findKept(
   entries: readonly KeptEntry[],
@@ -172,10 +162,11 @@ function findKept(
   label: string | undefined,
   nth: number
 ): KeptEntry | undefined {
-  const entry =
-    label === undefined
-      ? entries.find(candidate => candidate.label === undefined && candidate.id === nth)
-      : entries.filter(candidate => candidate.label === label)[nth];
+  if (label !== undefined) {
+    const entry = entries.filter(candidate => candidate.label === label)[nth];
+    return entry?.kind === kind ? entry : undefined;
+  }
+  const entry = entries.find(candidate => candidate.label === undefined && candidate.id === nth);
   return entry?.kind === kind ? entry : undefined;
 }
 
@@ -219,7 +210,7 @@ function restoreByExport(
 }
 
 /** A control code left holding what no control shows starts from its default on the next run. */
-function keepControl(record: ControlRecord, exportName: string | undefined): KeptControl | undefined {
+function keepControl(record: ControlRecord, exportName: string | undefined): ControlSnapshot | undefined {
   try {
     return {kind: record.kind, id: record.id, label: record.label, exportName, value: record.keep()};
   } catch {
