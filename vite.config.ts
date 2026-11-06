@@ -20,7 +20,7 @@ import {defineConfig} from 'vite-plus';
 /** Third-party code kept exactly as its upstream ships it, so an update is a plain copy. */
 const VENDORED = 'packages/*/src/vendor/**';
 
-const REACT_WORKSPACES = ['packages/ui/**', 'apps/local/**'];
+const REACT_WORKSPACES = ['packages/ui/**', 'packages/editor/**', 'apps/local/**'];
 
 /** The runtime runs cells and reports what they did. What it reports is drawn by the editor, above it. */
 const RUNTIME_DRAWS_NOTHING = {
@@ -38,6 +38,18 @@ const RUNTIME_DRAWS_NOTHING = {
     '@typerionlabs/editor/*'
   ],
   message: 'The runtime draws nothing: React, `ui` and `editor` belong above it.'
+};
+
+const EDITOR_SITS_BELOW_APPS = {
+  group: [
+    '@typerionlabs/local',
+    '@typerionlabs/local/*',
+    '@typerionlabs/typerion',
+    '@typerionlabs/typerion/*',
+    // It reads the compiler's files from disk, which a page can't.
+    '@typerionlabs/compiler/node'
+  ],
+  message: 'The editor builds on `format`, `compiler`, `runtime` and `ui`, and runs in the browser.'
 };
 
 /*
@@ -103,6 +115,15 @@ export default defineConfig({
         }
       },
       {
+        files: ['packages/editor/src/**'],
+        rules: {
+          'no-restricted-imports': [
+            'error',
+            {paths: [REACT_ARIA_IMPORT], patterns: [RELATIVE_IMPORTS, DEEP_IMPORTS, EDITOR_SITS_BELOW_APPS]}
+          ]
+        }
+      },
+      {
         files: ['packages/ui/**'],
         excludeFiles: ['packages/ui/src/**'],
         rules: {'no-restricted-imports': ['error', {patterns: [DEEP_IMPORTS]}]}
@@ -111,6 +132,15 @@ export default defineConfig({
         // Tests and stories sit outside Panda's `include` on purpose, since what they render isn't shipped.
         files: ['packages/ui/**/*.test.tsx', 'packages/ui/**/*.stories.tsx'],
         rules: {'@pandacss/ui/file-not-included': 'off'}
+      },
+      {
+        files: ['packages/editor/**'],
+        jsPlugins: [{name: '@pandacss/editor', specifier: './packages/editor/oxlint-panda.ts'}],
+        rules: computePandaRules('@pandacss/editor')
+      },
+      {
+        files: ['packages/editor/**/*.test.tsx', 'packages/editor/**/*.stories.tsx'],
+        rules: {'@pandacss/editor/file-not-included': 'off'}
       },
       {
         // Vitest's `ProvidedContext` merges only with an interface.

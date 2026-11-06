@@ -1,0 +1,97 @@
+import type {EditorHost, NotebookOpening, NotebookStore} from '#/types/host.ts';
+
+/*
+ * Constants.
+ */
+
+const SAMPLE_TEXT = `---
+typerion: 1
+title: 'Circle'
+summary: ''
+---
+
+\`\`\`ts {#circle}
+export const radius = 2;
+\`\`\`
+
+\`\`\`ts {#area}
+import {radius} from 'cell:circle';
+
+export const area = Math.PI * radius ** 2;
+\`\`\`
+`;
+
+export const SAMPLE_ID = 'sample';
+
+/** A second notebook, of one cell, for a page that moves between notebooks. */
+export const OTHER_ID = 'other';
+
+const OTHER_TEXT = `---
+typerion: 1
+title: 'Other'
+summary: ''
+---
+
+\`\`\`ts {#other}
+export const other = 1;
+\`\`\`
+`;
+
+/*
+ * Helpers.
+ */
+
+/** A host over notebooks kept in memory, for a page that must not touch a browser's storage. */
+export function createMemoryHost(options: {readonly sandboxOrigin: string}): EditorHost {
+  return {
+    store: createMemoryStore(),
+    paths: {home: '/', edit: id => `/drafts/${id}/edit`},
+    navigate: () => undefined,
+    sandboxOrigin: () => options.sandboxOrigin,
+    resolve: () => Promise.resolve({kind: 'missing'})
+  };
+}
+
+export const SAMPLE_OPENING: NotebookOpening = {
+  id: SAMPLE_ID,
+  text: SAMPLE_TEXT,
+  savedText: SAMPLE_TEXT,
+  version: '1',
+  conflict: undefined,
+  journals: []
+};
+
+function createMemoryStore(): NotebookStore {
+  const texts = new Map([
+    [SAMPLE_ID, {text: SAMPLE_TEXT, version: 1}],
+    [OTHER_ID, {text: OTHER_TEXT, version: 1}]
+  ]);
+  return {
+    list: () => Promise.resolve([...texts.keys()].map(id => ({id, title: id, editedAt: 0}))),
+    readKeptList: () => [],
+    subscribe: () => () => undefined,
+    create: () => Promise.reject(new Error('The sample host keeps no new notebooks.')),
+    open: id => {
+      const kept = texts.get(id);
+      return Promise.resolve(
+        kept === undefined
+          ? undefined
+          : {...SAMPLE_OPENING, id, text: kept.text, savedText: kept.text, version: String(kept.version)}
+      );
+    },
+    save: (id, text, over) => {
+      const kept = texts.get(id);
+      if (kept === undefined || String(kept.version) !== over) {
+        return Promise.resolve({kind: 'conflict', current: String(kept?.version)});
+      }
+      texts.set(id, {text, version: kept.version + 1});
+      return Promise.resolve({kind: 'saved', version: String(kept.version + 1)});
+    },
+    journal: () => undefined,
+    dropJournal: () => undefined,
+    remove: id => {
+      texts.delete(id);
+      return Promise.resolve();
+    }
+  };
+}

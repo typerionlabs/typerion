@@ -1,0 +1,73 @@
+import type {CompileProblem, ProblemSeverity} from '@typerionlabs/compiler';
+
+/*
+ * Types.
+ */
+
+/** A problem in one cell, at offsets into its source as the editor holds it. */
+export type CellProblem = {
+  readonly from: number;
+  readonly to: number;
+  readonly line: number;
+  readonly column: number;
+  readonly severity: ProblemSeverity;
+  readonly message: string;
+  /** TypeScript's own code, as `TS2322`, or `undefined` for the compiler's own problems. */
+  readonly code: string | undefined;
+};
+
+/*
+ * Constants.
+ */
+
+const TYPESCRIPT_CODE = /^ts(\d+)$/;
+
+/*
+ * Helpers.
+ */
+
+/**
+ * A check can finish after typing has shortened the cell, so each range is clamped to `source`. A
+ * problem with no range covers the cell's first line.
+ */
+export function computeCellProblems(
+  problems: readonly CompileProblem[],
+  cellName: string,
+  source: string
+): readonly CellProblem[] {
+  const lineStarts = computeLineStarts(source);
+  return problems.flatMap(problem => {
+    if (problem.kind !== 'cell' || problem.cell !== cellName) {
+      return [];
+    }
+    const range = problem.range ?? {line: 1, column: 1, endLine: 1, endColumn: 1};
+    const from = computeOffset(lineStarts, source.length, range.line, range.column);
+    const to = Math.max(from, computeOffset(lineStarts, source.length, range.endLine, range.endColumn));
+    const code = TYPESCRIPT_CODE.exec(problem.code)?.[1];
+    return [
+      {
+        from,
+        to,
+        line: range.line,
+        column: range.column,
+        severity: problem.severity,
+        message: problem.message,
+        code: code === undefined ? undefined : `TS${code}`
+      }
+    ];
+  });
+}
+
+/** Where each line of `source` starts, as a UTF-16 offset. */
+function computeLineStarts(source: string): readonly number[] {
+  return [0, ...[...source.matchAll(/\n/g)].map(match => match.index + 1)];
+}
+
+function computeOffset(lineStarts: readonly number[], length: number, line: number, column: number): number {
+  const lineStart = lineStarts[line - 1];
+  if (lineStart === undefined) {
+    return length;
+  }
+  const lineEnd = (lineStarts[line] ?? length + 1) - 1;
+  return Math.min(lineStart + column - 1, lineEnd);
+}

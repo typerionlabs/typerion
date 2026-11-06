@@ -1,0 +1,87 @@
+import {defineConfig} from '@pandacss/dev';
+
+/*
+ * Config.
+ */
+
+export default defineConfig({
+  designSystem: '@typerionlabs/ui',
+  include: ['src/**/*.{ts,tsx}'],
+  // Tests render components to check their behavior. What they render is never the app's.
+  exclude: ['src/**/*.test.{ts,tsx}'],
+  outdir: 'styled-system',
+  theme: {
+    extend: {
+      // The editor's roles, each named for what it styles and drawn from the design system's scale.
+      // `none`, `codeSelection`, `cardBody` and the `article` container name restate ui's tokens under a
+      // reference, since the Panda lint takes a token valued `0`, a mix or a `calc` as primitive.
+      tokens: {containerNames: {article: {value: 'article'}}},
+      semanticTokens: {
+        colors: {codeSelection: {value: '{colors.selection}'}},
+        spacing: {
+          none: {value: '{spacing.0}'},
+          page: {value: '{spacing.4}'},
+          notice: {
+            gap: {value: '{spacing.3}'},
+            block: {value: '{spacing.3}'},
+            inline: {value: '{spacing.4}'}
+          },
+          sidebar: {DEFAULT: {value: '{spacing.3}'}, gap: {value: '{spacing.3}'}},
+          notebook: {DEFAULT: {value: '{spacing.4}'}, cells: {value: '{spacing.6}'}},
+          cell: {
+            block: {value: '{spacing.2}'},
+            inline: {value: '{spacing.3}'},
+            gap: {DEFAULT: {value: '{spacing.3}'}, narrow: {value: '{spacing.2}'}},
+            // Draws the language badge and the name as one label, closer than the header's other parts.
+            badgeOverlap: {value: '{spacing.1}'}
+          },
+          badge: {block: {value: '{spacing.0.6}'}, inline: {value: '{spacing.1.2}'}},
+          code: {value: '{spacing.3}'},
+          problems: {
+            block: {value: '{spacing.2}'},
+            gap: {value: '{spacing.1.5}'},
+            column: {value: '{spacing.2}'}
+          },
+          output: {
+            DEFAULT: {value: '{spacing.3}'},
+            gap: {value: '{spacing.2}'},
+            section: {value: '{spacing.3}'},
+            label: {value: '{spacing.1}'},
+            error: {value: '{spacing.2}'}
+          },
+          valueRow: {gap: {value: '{spacing.1.6}'}, block: {value: '{spacing.0.4}'}},
+          log: {value: '{spacing.0.5}'}
+        },
+        sizes: {none: {value: '{sizes.0}'}},
+        fontSizes: {
+          code: {value: '{fontSizes.0.85}'},
+          badge: {value: '{fontSizes.0.7}'},
+          status: {value: '{fontSizes.0.8}'},
+          log: {value: '{fontSizes.0.8}'},
+          note: {value: '{fontSizes.0.9}'},
+          notice: {value: '{fontSizes.0.95}'},
+          caption: {value: '{fontSizes.0.75}'},
+          title: {value: '{fontSizes.1.5}'}
+        },
+        fontWeights: {
+          badge: {value: '{fontWeights.semibold}'},
+          title: {value: '{fontWeights.regular}'},
+          name: {value: '{fontWeights.regular}'},
+          current: {value: '{fontWeights.semibold}'}
+        },
+        lineHeights: {
+          badge: {value: '{lineHeights.1.4}'}
+        },
+        radii: {
+          cardBody: {value: '{radii.card.inner}'},
+          badge: {value: '{radii.4}'},
+          notice: {value: '{radii.8}'}
+        },
+        borderWidths: {
+          none: {value: '{borderWidths.0}'},
+          errorBar: {value: '{borderWidths.2}'}
+        }
+      }
+    }
+  }
+});

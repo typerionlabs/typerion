@@ -1,0 +1,39 @@
+import type {CheckOutcome} from '@typerionlabs/compiler/browser';
+import type {Notebook} from '@typerionlabs/format';
+import type {RunCell} from '@typerionlabs/runtime';
+
+/*
+ * Constants.
+ */
+
+const TYPE_ERRORS_REASON = 'The notebook has type errors. Fix them to run it.';
+
+/*
+ * Helpers.
+ */
+
+/**
+ * What a press of Run does: run every built cell in the notebook's order, since a run drops any cell it
+ * leaves out, or say why it can't.
+ */
+export function planRun(
+  outcome: CheckOutcome,
+  notebook: Notebook
+):
+  | {readonly kind: 'run'; readonly cells: readonly RunCell[]}
+  | {readonly kind: 'blocked'; readonly reason: string} {
+  if (outcome.kind === 'crashed') {
+    return {kind: 'blocked', reason: `The notebook couldn’t be checked, so it can’t run: ${outcome.message}`};
+  }
+  const {built} = outcome.result;
+  if (built === undefined) {
+    return {kind: 'blocked', reason: TYPE_ERRORS_REASON};
+  }
+  return {
+    kind: 'run',
+    cells: notebook.cells.flatMap(cell => {
+      const javascript = built.javascriptByCell.get(cell.name);
+      return javascript === undefined ? [] : [{name: cell.name, javascript}];
+    })
+  };
+}

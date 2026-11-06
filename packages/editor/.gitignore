@@ -1,0 +1,3 @@
+storybook-static
+# Vitest browser mode writes failure screenshots here.
+.vitest

@@ -1,0 +1,105 @@
+/*
+ * Everything that touches CodeMirror. `CellEditor` loads this module on demand, so a page hydrates its
+ * buttons before the editor's code has arrived, and a server render never loads it.
+ */
+
+import {closeBrackets, closeBracketsKeymap} from '@codemirror/autocomplete';
+import {defaultKeymap, history, historyKeymap, indentWithTab} from '@codemirror/commands';
+import {javascript} from '@codemirror/lang-javascript';
+import {bracketMatching, indentOnInput} from '@codemirror/language';
+import {setDiagnostics} from '@codemirror/lint';
+import type {Diagnostic} from '@codemirror/lint';
+import {Compartment, EditorState} from '@codemirror/state';
+import {drawSelection, EditorView, keymap, lineNumbers} from '@codemirror/view';
+
+import type {CellProblem} from '#/cellProblems.ts';
+import {editorTheme} from '#/editorTheme.ts';
+
+/*
+ * Types.
+ */
+
+/** A mounted editor, driven through plain calls rather than CodeMirror's types. */
+export type CellEditorView = {
+  readonly relabel: (label: string) => void;
+  readonly showProblems: (problems: readonly CellProblem[]) => void;
+  readonly focus: () => void;
+  readonly destroy: () => void;
+};
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Creates a CodeMirror editor inside `parent`. */
+export function createCellEditorView(options: {
+  readonly parent: HTMLElement;
+  readonly source: string;
+  readonly label: string;
+  readonly onSourceChange: (source: string) => void;
+  readonly onRun: () => void;
+}): CellEditorView {
+  const {parent, source, label, onSourceChange, onRun} = options;
+  const labelCompartment = new Compartment();
+  const view = new EditorView({
+    parent,
+    state: EditorState.create({
+      doc: source,
+      extensions: [
+        lineNumbers(),
+        history(),
+        drawSelection(),
+        indentOnInput(),
+        bracketMatching(),
+        closeBrackets(),
+        // Before the default keymap, so Mod-Enter runs the cell instead of inserting a blank line.
+        keymap.of([
+          {
+            key: 'Mod-Enter',
+            run: () => {
+              onRun();
+              return true;
+            }
+          }
+        ]),
+        keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
+        javascript({typescript: true, jsx: true}),
+        labelCompartment.of(computeLabel(label)),
+        // Editable content is focusable already. Saying so lets accessibility checks see that the
+        // scrolling editor is reachable by keyboard.
+        EditorView.contentAttributes.of({tabindex: '0'}),
+        EditorView.updateListener.of(update => {
+          if (update.docChanged) {
+            onSourceChange(update.state.doc.toString());
+          }
+        }),
+        editorTheme
+      ]
+    })
+  });
+  return {
+    relabel: nextLabel => view.dispatch({effects: labelCompartment.reconfigure(computeLabel(nextLabel))}),
+    showProblems: problems =>
+      view.dispatch(setDiagnostics(view.state, computeDiagnostics(problems, view.state.doc.length))),
+    focus: () => view.focus(),
+    destroy: () => view.destroy()
+  };
+}
+
+function computeLabel(label: string) {
+  return EditorView.contentAttributes.of({'aria-label': label});
+}
+
+/** Problems from a check of older text are clamped to the text as it stands. */
+function computeDiagnostics(problems: readonly CellProblem[], length: number): Diagnostic[] {
+  return problems.map(problem => {
+    const from = Math.min(problem.from, length);
+    return {
+      from,
+      to: Math.min(Math.max(problem.to, from), length),
+      severity: problem.severity,
+      message: problem.message,
+      source: problem.code
+    };
+  });
+}

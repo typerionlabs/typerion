@@ -1,0 +1,73 @@
+import type {DependencyResolver} from '@typerionlabs/compiler';
+import type {Notebook} from '@typerionlabs/format';
+
+/*
+ * Types.
+ */
+
+/** A notebook as a list of them shows it. `editedAt` is milliseconds since the epoch. */
+export type NotebookSummary = {
+  readonly id: string;
+  readonly title: string;
+  readonly editedAt: number;
+};
+
+/** A notebook as its editor opens it, with the version its saves go over. */
+export type NotebookOpening = {
+  readonly id: string;
+  /** The text the editor starts from, which may be newer than the saved text. */
+  readonly text: string;
+  readonly savedText: string;
+  readonly version: string;
+  /** The version another tab saved since `text` was written, or `undefined` when none did. */
+  readonly conflict: string | undefined;
+  /**
+   * The journals of pages that went away, newest first, which `text` came from the first of. Saving or
+   * discarding the opening's text resolves them all, and `dropJournal` forgets each. Empty when `text`
+   * is the saved text.
+   */
+  readonly journals: readonly string[];
+};
+
+export type SaveAnswer =
+  | {readonly kind: 'saved'; readonly version: string}
+  | {readonly kind: 'conflict'; readonly current: string}
+  /** The store's own words, said to the author as they are. */
+  | {readonly kind: 'refused'; readonly message: string};
+
+/**
+ * Where notebooks live. A version is opaque: only the store compares one with another.
+ */
+export type NotebookStore = {
+  readonly list: () => Promise<readonly NotebookSummary[]>;
+  /** Synchronous, so a list draws its rows in the first paint. */
+  readonly readKeptList: () => readonly NotebookSummary[];
+  /** Calls `onChange` when any notebook changes, in this tab or another. Returns how to stop. */
+  readonly subscribe: (onChange: () => void) => () => void;
+  /** Keeps `notebook`, or a new one with one empty TypeScript cell. */
+  readonly create: (notebook?: Notebook) => Promise<{readonly id: string}>;
+  readonly open: (id: string) => Promise<NotebookOpening | undefined>;
+  readonly save: (id: string, text: string, over: string) => Promise<SaveAnswer>;
+  /**
+   * Synchronous, for a page going away, which can't wait for a save. The next `open` takes it. Best
+   * effort: a journal storage refuses is lost, never thrown.
+   */
+  readonly journal: (id: string, text: string, over: string) => void;
+  /** Forgets this page's journal, or with `journal`, one an opening listed. */
+  readonly dropJournal: (id: string, journal?: string) => void;
+  readonly remove: (id: string) => Promise<void>;
+};
+
+/** What an app gives the editor: where notebooks live, its addresses, and where cells run. */
+export type EditorHost = {
+  readonly store: NotebookStore;
+  readonly paths: {readonly home: string; readonly edit: (id: string) => string};
+  readonly navigate: (href: string, options?: {readonly replace?: boolean}) => void;
+  /**
+   * The sandbox origin a notebook's cells run on. Each notebook has its own, so one notebook's code
+   * never reaches another's storage.
+   */
+  readonly sandboxOrigin: (notebookId: string) => string;
+  /** Finds what a `typerion:` import brings, for the checker. */
+  readonly resolve: DependencyResolver;
+};

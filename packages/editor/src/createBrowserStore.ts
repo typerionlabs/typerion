@@ -1,0 +1,494 @@
+/*
+ * Local mode's notebooks: drafts in this browser's IndexedDB, so a reload or a closed tab keeps each one
+ * and its edits. Storage outlives the code that wrote it, so every read is parsed, and a browser that
+ * refuses storage fails loudly rather than losing an author's work later.
+ */
+
+import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
+import type {Notebook} from '@typerionlabs/format';
+import * as v from 'valibot';
+
+import type {NotebookOpening, NotebookStore, NotebookSummary, SaveAnswer} from '#/types/host.ts';
+
+/*
+ * Constants.
+ */
+
+const DATABASE_NAME = 'typerion';
+
+const DATABASE_VERSION = 1;
+
+const STORE_NAME = 'drafts';
+
+/** The list of drafts, kept beside them so a page draws its rows before IndexedDB answers. */
+const KEPT_LIST_KEY = 'typerion:drafts';
+
+/**
+ * Where a page going away leaves a draft's latest text, as `<prefix><id>:<page>`, for the next `open` to
+ * take. Each page has its own, so no page's journal is ever written over or dropped by another's.
+ */
+const JOURNAL_PREFIX = 'typerion:draft-journal:';
+
+const PAGE_ID_BYTES = 8;
+
+/** The Web Lock a page holds while it lives, so another page never takes or drops its journal. */
+const PAGE_LOCK_PREFIX = 'typerion:page:';
+
+/** The channel the app's other tabs hear a change on, since they share this browser's drafts. */
+const CHANGE_CHANNEL = 'typerion:drafts';
+
+/** Short enough for a sandbox's host name, and from an alphabet a host name can hold. */
+const ID_LENGTH = 16;
+
+const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
+
+const FIRST_CELL_NAME = 'cell-1';
+
+/** A draft's id, which names its sandbox's host, so only ids `createId` could make are read. */
+const ID_PATTERN = new RegExp(`^[${ID_ALPHABET}]{${ID_LENGTH}}$`);
+
+/*
+ * Schemas.
+ */
+
+const idSchema = v.pipe(v.string(), v.regex(ID_PATTERN));
+
+const draftSchema = v.strictObject({
+  id: idSchema,
+  text: v.string(),
+  title: v.string(),
+  editedAt: v.number(),
+  version: v.pipe(v.number(), v.safeInteger(), v.minValue(1))
+});
+
+const summariesSchema = v.array(v.strictObject({id: idSchema, title: v.string(), editedAt: v.number()}));
+
+/** `at` is when it was written, so the newest of several is taken first. */
+const journalSchema = v.strictObject({text: v.string(), over: v.string(), at: v.number()});
+
+/*
+ * Inferred types.
+ */
+
+type Draft = v.InferOutput<typeof draftSchema>;
+
+type Journal = v.InferOutput<typeof journalSchema>;
+
+/**
+ * Nothing touches storage until a call, so the store can be made while a page server-renders. IndexedDB
+ * holds the drafts. The kept list and the journal sit in `localStorage` as best effort: a write there that
+ * storage refuses is logged, and never fails a draft IndexedDB has already kept.
+ */
+export function createBrowserStore(): NotebookStore {
+  // Every tab hears a change on the channel, this one included, so it's the only notice.
+  const announcer: {channel: BroadcastChannel | undefined} = {channel: undefined};
+  // This page, as its journals name it. A store is made once per page load.
+  const pageId = createPageId();
+  holdPageLock(pageId);
+  // A notice that can't be sent only leaves other lists a moment behind, never a save failed.
+  const announce = (): void => {
+    try {
+      announcer.channel ??= new BroadcastChannel(CHANGE_CHANNEL);
+      announcer.channel.postMessage('change');
+    } catch (error) {
+      console.warn(`Other tabs couldn't be told of a change: ${describeError(error)}`);
+    }
+  };
+  return {
+    list: async () => {
+      const summaries = await listDrafts();
+      writeKeptList(summaries);
+      return summaries;
+    },
+    readKeptList,
+    subscribe: onChange => {
+      try {
+        const channel = new BroadcastChannel(CHANGE_CHANNEL);
+        channel.addEventListener('message', onChange);
+        return () => channel.close();
+      } catch (error) {
+        console.warn(`Changes in other tabs won't show until a reload: ${describeError(error)}`);
+        return () => undefined;
+      }
+    },
+    create: async notebook => {
+      const text = writeNotebookFile(notebook ?? computeNewNotebook());
+      const draft: Draft = {id: createId(), text, title: readTitle(text), editedAt: Date.now(), version: 1};
+      await withStore('readwrite', store => request(store.add(draft)));
+      updateKeptList(draft.id, computeSummary(draft));
+      announce();
+      return {id: draft.id};
+    },
+    open: async id => {
+      const draft = await withStore('readonly', store => readDraft(store, id));
+      return draft === undefined
+        ? undefined
+        : computeOpening(draft, await takeJournals(id, pageId, draft.text));
+    },
+    save: async (id, text, over) => {
+      const saved = await withStore('readwrite', store => saveDraft(store, id, text, over));
+      if (saved.draft === undefined) {
+        return saved.answer;
+      }
+      rebaseJournal(journalKey(id, pageId), over, String(saved.draft.version));
+      updateKeptList(id, computeSummary(saved.draft));
+      announce();
+      return saved.answer;
+    },
+    journal: (id, text, over) => {
+      writeLocal(journalKey(id, pageId), JSON.stringify({text, over, at: Date.now()}));
+    },
+    dropJournal: (id, journal) => {
+      // Without Web Locks no page can tell another's journal from a live page's, so none is dropped.
+      if (journal === undefined || checkHasPageLocks()) {
+        removeLocal(journal ?? journalKey(id, pageId));
+      }
+    },
+    remove: async id => {
+      await withStore('readwrite', store => request(store.delete(id)));
+      for (const {key} of listJournals(id)) {
+        removeLocal(key);
+      }
+      updateKeptList(id, undefined);
+      announce();
+    }
+  };
+}
+
+/*
+ * Helpers.
+ */
+
+/** Newest first. A draft that doesn't parse is left out and logged, never shown as a blank row. */
+async function listDrafts(): Promise<readonly NotebookSummary[]> {
+  const records = await withStore('readonly', store => request(store.getAll()));
+  const drafts = records.flatMap(record => {
+    const parsed = v.safeParse(draftSchema, record);
+    if (!parsed.success) {
+      console.error(`A kept notebook doesn't read and is left out: ${parsed.issues[0].message}`);
+      return [];
+    }
+    return [{id: parsed.output.id, title: parsed.output.title, editedAt: parsed.output.editedAt}];
+  });
+  return drafts.toSorted((first, second) => second.editedAt - first.editedAt);
+}
+
+function readKeptList(): readonly NotebookSummary[] {
+  const parsed = v.safeParse(summariesSchema, parseJson(readLocal(KEPT_LIST_KEY)));
+  return parsed.success ? parsed.output : [];
+}
+
+/** @sideEffect Writes `localStorage`, as best effort. */
+function writeKeptList(summaries: readonly NotebookSummary[]): void {
+  writeLocal(KEPT_LIST_KEY, JSON.stringify(summaries));
+}
+
+/**
+ * The kept list with one draft's row replaced, or removed for `undefined`, so a save never reads every
+ * draft to rewrite it.
+ * @sideEffect Writes `localStorage`, as best effort.
+ */
+function updateKeptList(id: string, summary: NotebookSummary | undefined): void {
+  const others = readKeptList().filter(kept => kept.id !== id);
+  const summaries = summary === undefined ? others : [summary, ...others];
+  writeKeptList(summaries.toSorted((first, second) => second.editedAt - first.editedAt));
+}
+
+function computeSummary(draft: Draft): NotebookSummary {
+  return {id: draft.id, title: draft.title, editedAt: draft.editedAt};
+}
+
+function journalKey(id: string, pageId: string): string {
+  return `${JOURNAL_PREFIX}${id}:${pageId}`;
+}
+
+function readJournal(key: string): Journal | undefined {
+  const parsed = v.safeParse(journalSchema, parseJson(readLocal(key)));
+  return parsed.success ? parsed.output : undefined;
+}
+
+/** Every page's journal of the draft, newest first. */
+function listJournals(id: string): readonly (Journal & {readonly key: string})[] {
+  const prefix = `${JOURNAL_PREFIX}${id}:`;
+  return readLocalKeys()
+    .filter(key => key.startsWith(prefix))
+    .flatMap(key => {
+      const journal = readJournal(key);
+      return journal === undefined ? [] : [{...journal, key}];
+    })
+    .toSorted((first, second) => second.at - first.at);
+}
+
+/**
+ * The journals of pages that went away, holding something the saved text doesn't. A live page's journal
+ * is its own to keep or drop, so it's left out and left alone. One holding the saved text has nothing to
+ * give, and one with the text and version of a newer one says nothing more, so each goes.
+ * @sideEffect Writes `localStorage`, as best effort.
+ */
+async function takeJournals(
+  id: string,
+  pageId: string,
+  savedText: string
+): Promise<ReturnType<typeof listJournals>> {
+  const prefix = `${JOURNAL_PREFIX}${id}:`;
+  const livePages = await listLivePages();
+  const journals = listJournals(id).filter(entry => {
+    const owner = entry.key.slice(prefix.length);
+    return owner === pageId || (livePages !== undefined && !livePages.has(owner));
+  });
+  const kept = journals.filter(
+    (entry, index) =>
+      entry.text !== savedText &&
+      journals.findIndex(other => other.text === entry.text && other.over === entry.over) === index
+  );
+  // Without Web Locks, a journal another page may still own is never dropped.
+  if (livePages !== undefined) {
+    for (const entry of journals.filter(journal => !kept.includes(journal))) {
+      removeLocal(entry.key);
+    }
+  }
+  return kept;
+}
+
+/**
+ * The pages holding their lock, or `undefined` where Web Locks is missing, so none can be told apart.
+ */
+async function listLivePages(): Promise<ReadonlySet<string> | undefined> {
+  if (!checkHasPageLocks()) {
+    return undefined;
+  }
+  const {held = []} = await navigator.locks.query();
+  return new Set(
+    held.flatMap(lock =>
+      lock.name?.startsWith(PAGE_LOCK_PREFIX) ? [lock.name.slice(PAGE_LOCK_PREFIX.length)] : []
+    )
+  );
+}
+
+/** Only a browser page holds a page lock, never a server rendering one. */
+function checkHasPageLocks(): boolean {
+  return typeof window !== 'undefined' && 'locks' in navigator;
+}
+
+/**
+ * Holds this page's lock until the page goes, never letting it go before.
+ * @sideEffect Requests a Web Lock.
+ */
+function holdPageLock(pageId: string): void {
+  if (checkHasPageLocks()) {
+    void navigator.locks.request(`${PAGE_LOCK_PREFIX}${pageId}`, () => new Promise<never>(() => undefined));
+  }
+}
+
+/**
+ * This page's journal, written over the version its save just replaced, holds edits at least as new as
+ * that save, made as the page went away while the save was on its way. It moves over the new version,
+ * so the next open takes it with no false conflict. Other pages' journals stay where they are, so the
+ * next open asks which to keep rather than replacing this save unasked.
+ * @sideEffect Writes `localStorage`, as best effort.
+ */
+function rebaseJournal(key: string, over: string, version: string): void {
+  const journal = readJournal(key);
+  if (journal?.over === over) {
+    writeLocal(key, JSON.stringify({...journal, over: version}));
+  }
+}
+
+/** None where storage is refused. */
+function readLocalKeys(): readonly string[] {
+  try {
+    return Array.from({length: localStorage.length}, (_, index) => localStorage.key(index) ?? '');
+  } catch {
+    return [];
+  }
+}
+
+/** `undefined` where storage is refused, as a sandboxed or locked-down page refuses it. */
+function readLocal(key: string): string | undefined {
+  try {
+    return localStorage.getItem(key) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** @sideEffect Writes `localStorage`, or logs why it couldn't. */
+function writeLocal(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch (error) {
+    console.warn(`This browser refused to keep ${key}: ${describeError(error)}`);
+  }
+}
+
+/** @sideEffect Writes `localStorage`, or logs why it couldn't. */
+function removeLocal(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch (error) {
+    console.warn(`This browser refused to forget ${key}: ${describeError(error)}`);
+  }
+}
+
+/**
+ * The newest journal holding text the saved one doesn't is newer than it, and the editor starts from it.
+ * When the version it was written over is still the saved one, and it's the only one, its saves go on as
+ * if the page that wrote it never left. Otherwise someone saved since, or several pages left edits, and
+ * the opening says so, so the author chooses rather than any text replacing another unasked.
+ */
+function computeOpening(draft: Draft, journals: ReturnType<typeof listJournals>): NotebookOpening {
+  const version = String(draft.version);
+  const [newest, ...others] = journals;
+  if (newest === undefined) {
+    const opening = {id: draft.id, text: draft.text, savedText: draft.text, version};
+    return {...opening, conflict: undefined, journals: []};
+  }
+  const isSettled = newest.over === version && others.length === 0;
+  return {
+    id: draft.id,
+    text: newest.text,
+    savedText: draft.text,
+    version: isSettled ? version : newest.over,
+    conflict: isSettled ? undefined : version,
+    journals: journals.map(journal => journal.key)
+  };
+}
+
+/**
+ * Reads and writes in one transaction, so two tabs' saves over one version can't both land. Returns the
+ * draft as kept, when the save landed.
+ */
+async function saveDraft(
+  store: IDBObjectStore,
+  id: string,
+  text: string,
+  over: string
+): Promise<{readonly answer: SaveAnswer; readonly draft: Draft | undefined}> {
+  const found = await readDraft(store, id);
+  if (found === undefined) {
+    return {
+      answer: {kind: 'refused', message: 'This notebook was deleted, in this tab or another.'},
+      draft: undefined
+    };
+  }
+  if (String(found.version) !== over) {
+    return {answer: {kind: 'conflict', current: String(found.version)}, draft: undefined};
+  }
+  const draft = {...found, text, title: readTitle(text), editedAt: Date.now(), version: found.version + 1};
+  await request(store.put(draft));
+  return {answer: {kind: 'saved', version: String(draft.version)}, draft};
+}
+
+/** @throws When the record doesn't parse, so a corrupt draft is never opened as an empty one. */
+async function readDraft(store: IDBObjectStore, id: string): Promise<Draft | undefined> {
+  const record: unknown = await request(store.get(id));
+  if (record === undefined) {
+    return undefined;
+  }
+  const parsed = v.safeParse(draftSchema, record);
+  if (!parsed.success) {
+    throw new Error(`This notebook's saved copy doesn't read: ${parsed.issues[0].message}`);
+  }
+  return parsed.output;
+}
+
+/**
+ * @sideEffect Opens IndexedDB, and writes it for a `readwrite` transaction.
+ * @throws When the browser refuses storage.
+ */
+async function withStore<Result>(
+  mode: IDBTransactionMode,
+  work: (store: IDBObjectStore) => Promise<Result>
+): Promise<Result> {
+  const database = await openDatabase();
+  try {
+    const transaction = database.transaction(STORE_NAME, mode);
+    const committed = new Promise<void>((resolve, reject) => {
+      transaction.addEventListener('complete', () => resolve());
+      transaction.addEventListener('abort', () =>
+        reject(transaction.error ?? new Error('A save was cut off.'))
+      );
+    });
+    // Awaited below. Marked handled now, since `work` can throw first, and the abort then has no reader.
+    committed.catch(() => undefined);
+    const result = await work(transaction.objectStore(STORE_NAME));
+    await committed;
+    return result;
+  } finally {
+    database.close();
+  }
+}
+
+/** @sideEffect Opens IndexedDB, creating its store the first time. */
+function openDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const opening = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+    opening.addEventListener('upgradeneeded', () => {
+      opening.result.createObjectStore(STORE_NAME, {keyPath: 'id'});
+    });
+    opening.addEventListener('success', () => resolve(opening.result));
+    opening.addEventListener('error', () =>
+      reject(new Error(`This browser refused to open its notebook storage: ${describeError(opening.error)}`))
+    );
+  });
+}
+
+function request<Result>(pending: IDBRequest<Result>): Promise<Result> {
+  return new Promise((resolve, reject) => {
+    pending.addEventListener('success', () => resolve(pending.result));
+    pending.addEventListener('error', () => reject(pending.error ?? new Error('Storage refused a request.')));
+  });
+}
+
+function computeNewNotebook(): Notebook {
+  return {
+    title: '',
+    summary: '',
+    preview: undefined,
+    frontMatter: {},
+    cells: [
+      {
+        name: FIRST_CELL_NAME,
+        language: 'ts',
+        source: '',
+        read: undefined,
+        classes: [],
+        attributes: [],
+        shell: undefined
+      }
+    ],
+    references: '',
+    lock: {packages: {}, resolved: {}, kept: {}}
+  };
+}
+
+/** The title the text names, `''` for none or for a text that doesn't read. */
+function readTitle(text: string): string {
+  return readNotebookFile(text).notebook?.title ?? '';
+}
+
+function createId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(ID_LENGTH));
+  return Array.from(bytes, byte => ID_ALPHABET[byte % ID_ALPHABET.length]).join('');
+}
+
+function parseJson(text: string | undefined): unknown {
+  if (text === undefined) {
+    return undefined;
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** A page's id, made with `getRandomValues`, which works where `randomUUID` needs a secure context. */
+function createPageId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(PAGE_ID_BYTES));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
