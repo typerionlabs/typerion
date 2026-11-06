@@ -58,6 +58,7 @@
   "scripts": {
     "build": "panda codegen && panda lib",
     "dev": "panda codegen && panda lib --watch",
+    "panda:mcp": "panda-mcp --config panda.config.ts",
     "prepare": "panda codegen && panda lib",
     "test": "vp test",
     "typecheck": "tsc --noEmit"
@@ -68,6 +69,7 @@
   "devDependencies": {
     "@pandacss/dev": "2.5.0",
     "@pandacss/eslint-plugin": "2.5.0",
+    "@pandacss/mcp": "2.5.0",
     "@pandacss/preset-base": "2.5.0",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",

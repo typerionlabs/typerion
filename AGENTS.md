@@ -47,12 +47,14 @@ every rule here applies there too.
   2. `bun run comment-fmt:check`.
   3. `bun run test`.
   4. `bun run fallow:audit`, with zero findings.
-- **Before every commit,** run `/review-changes`: it culls low-value tests, curates comments, then
-  reviews correctness, tests, security and conventions.
+- **Before every commit, review the change against this bar:**
+  - Every test can fail for a real reason. Delete tests for cases that can't happen.
+  - Comments say why, never restate the code, and follow **Comments** below.
+  - A review finds no correctness, test-coverage, security or convention problems.
 
 ## Fallow
 
-We run fallow strictly. A finding means reduce: delete dead code, merge the duplicate, simplify the
+We run fallow strictly. A finding means reduce: delete dead code, merge a duplicate that must change in step (copies meant to diverge are fine, per **Components and reuse**), simplify the
 function. Never suppress to make it pass.
 
 - Exceptions live only in `.fallowrc.jsonc`, each with its reason as a config comment. Never an inline
@@ -149,14 +151,19 @@ Panda's docs; don't invent a pattern.
 - **Lint:** `@pandacss/eslint-plugin` runs through Oxlint `jsPlugins`, with each rule listed:
   `no-dynamic-styling`, `no-invalid-token-paths`, `file-not-included`, `no-invalid-nesting`,
   `extraction-diagnostics`, `prefer-token`, `no-primitive-token`.
-- Panda v2 is pinned. Read the changelog before every upgrade.
+- **Ask the Panda MCP server** (`.mcp.json`) for tokens, recipes and patterns before styling
+  anything.
+- Panda v2 is pinned, with its MCP server at the same version. Read the changelog before every
+  upgrade.
 
 ## Components and reuse
 
 - **The React Compiler memoizes for us.** Write plain components with no manual `useMemo`,
   `useCallback` or `memo`, and keep to its rules (no reading refs during render); lint enforces them.
-- **Build it once.** Before adding a component, search `ui` and the editor. Extend the shared layer
-  rather than forking it.
+- **Prefer WET to DRY, with judgment.** A second copy is fine while the two may still diverge.
+  Extract when copies must change together, or on the third use. Go DRY at once for design-system
+  primitives, tokens, and anything that must never drift, such as validation or security checks.
+  Before adding a component, search `ui` and the editor.
 - **`ui` owns every primitive.** Each wraps React Aria, even when the wrapper is thin, and fixes our
   defaults once: touch targets, focus rings, the tooltip on an icon-only control. Callers pass only
   what varies.
