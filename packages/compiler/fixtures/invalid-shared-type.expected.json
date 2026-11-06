@@ -1,0 +1,10 @@
+{
+  "problems": [
+    {
+      "cell": "fit",
+      "severity": "error",
+      "code": "invalid-shared-type",
+      "message": "The type of `count` from this cell's last run, `number[[[`, isn't one TypeScript reads, so TypeScript cells can't import it."
+    }
+  ]
+}

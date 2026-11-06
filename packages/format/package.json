@@ -8,6 +8,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./cells": "./src/cells/index.ts",
     "./schemas": "./src/schemas/notebook.ts"
   },
   "scripts": {
@@ -15,6 +16,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "es-module-lexer": "3.0.4",
     "markdown-it": "15.0.3",
     "smol-toml": "1.9.1",
     "valibot": "1.5.0",

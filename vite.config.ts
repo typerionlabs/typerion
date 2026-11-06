@@ -15,6 +15,9 @@ const REPO_TS_FMT_OPTIONS = {
   sortImports: true
 };
 
+/** Third-party code kept exactly as its upstream ships it, so an update is a plain copy. */
+const VENDORED = 'packages/*/src/vendor/**';
+
 const PANDA_RULE_NAMES = [
   'no-dynamic-styling',
   'no-invalid-token-paths',
@@ -84,7 +87,10 @@ export default defineConfig({
       '**/styled-system/**',
       '**/routeTree.gen.ts',
       // Conformance fixtures are byte-exact inputs; formatting them would change what they test.
-      'packages/format/conformance/**'
+      'packages/format/conformance/**',
+      // A compiler fixture's expected problems sit at its file lines, which formatting could move.
+      'packages/compiler/fixtures/*.typerion.md',
+      VENDORED
     ]
   },
   lint: {
@@ -102,7 +108,7 @@ export default defineConfig({
       // `ui` wraps every React Aria primitive once, with the app's defaults.
       'no-restricted-imports': ['error', {paths: [REACT_ARIA_IMPORT], patterns: [DEEP_IMPORTS]}]
     },
-    ignorePatterns: ['**/styled-system/**', '**/routeTree.gen.ts'],
+    ignorePatterns: ['**/styled-system/**', '**/routeTree.gen.ts', VENDORED],
     overrides: [
       {
         files: ['packages/ui/**'],

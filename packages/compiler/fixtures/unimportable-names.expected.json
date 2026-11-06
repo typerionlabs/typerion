@@ -1,0 +1,19 @@
+{
+  "problems": [
+    {
+      "cell": "table",
+      "severity": "warning",
+      "code": "unimportable-name",
+      "message": "TypeScript cells can't import `default`, since it's a reserved word in JavaScript. Python cells still can."
+    },
+    {
+      "cell": "fit",
+      "severity": "warning",
+      "code": "unimportable-name",
+      "message": "TypeScript cells can't import `my.data`, since it isn't a name JavaScript can write. R cells still can."
+    }
+  ],
+  "javascript": {
+    "summary": "import { rows } from 'cell:table';\nexport const first = rows;\n"
+  }
+}

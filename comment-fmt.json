@@ -1,5 +1,5 @@
 {
-  "ignore": ["apps/local/src/routeTree.gen.ts"],
+  "ignore": ["apps/local/src/routeTree.gen.ts", "packages/*/src/vendor/**"],
   "maxLength": 110,
   "targetLength": 105
 }

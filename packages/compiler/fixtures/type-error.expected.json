@@ -1,0 +1,24 @@
+{
+  "problems": [
+    {
+      "cell": "period",
+      "line": 13,
+      "column": 14,
+      "endLine": 13,
+      "endColumn": 20,
+      "severity": "error",
+      "code": "ts2322",
+      "message": "Type 'number' is not assignable to type 'string'."
+    },
+    {
+      "cell": "period",
+      "line": 15,
+      "column": 14,
+      "endLine": 15,
+      "endColumn": 22,
+      "severity": "error",
+      "code": "ts2322",
+      "message": "Type '(period: number) => string' is not assignable to type '(period: string) => string'.\n  Types of parameters 'period' and 'period' are incompatible.\n    Type 'string' is not assignable to type 'number'."
+    }
+  ]
+}

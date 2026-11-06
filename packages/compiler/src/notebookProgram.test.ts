@@ -1,0 +1,53 @@
+import {readNotebookFile} from '@typerionlabs/format';
+import {describe, expect, it} from 'vite-plus/test';
+
+import {checkIsNodeSpecifier, computeNotebookProgram} from '#/notebookProgram.ts';
+
+/*
+ * Constants.
+ */
+
+const R_CELLS = `---
+typerion: 1
+---
+
+\`\`\`r {#fit shares="count:number model:R"}
+#' @export
+count <- 3
+#' @export
+model <- lm(y ~ x)
+\`\`\`
+
+\`\`\`r {#not-run-yet}
+#' @export
+total <- 4
+\`\`\`
+`;
+
+/*
+ * Tests.
+ */
+
+describe('computeNotebookProgram', () => {
+  it("declares an R cell's names by its last run, leaving out the ones only R cells read", () => {
+    const {notebook} = readNotebookFile(R_CELLS);
+    if (notebook === undefined) {
+      throw new Error('Expected the R cells to read.');
+    }
+    const {files} = computeNotebookProgram(notebook.cells, []);
+    expect(files.get('/notebook/cells/fit.ts')).toBe('export declare const count: number;');
+    expect(files.get('/notebook/cells/not-run-yet.ts')).toBe('export declare const total: unknown;');
+  });
+});
+
+describe('checkIsNodeSpecifier', () => {
+  it('takes a node, scoped or not, and no built-in module, cell, package or malformed name', () => {
+    expect(checkIsNodeSpecifier('typerion:physics/constants')).toBe(true);
+    expect(checkIsNodeSpecifier('typerion:@lab/constants')).toBe(true);
+    expect(checkIsNodeSpecifier('typerion:view')).toBe(false);
+    expect(checkIsNodeSpecifier('cell:constants')).toBe(false);
+    expect(checkIsNodeSpecifier('physics/constants')).toBe(false);
+    expect(checkIsNodeSpecifier('typerion:Physics/constants')).toBe(false);
+    expect(checkIsNodeSpecifier('typerion:physics/constants/light')).toBe(false);
+  });
+});

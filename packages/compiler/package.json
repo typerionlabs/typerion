@@ -1,0 +1,20 @@
+{
+  "name": "@typerionlabs/compiler",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node.ts"
+  },
+  "scripts": {
+    "test": "vp test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@typerionlabs/format": "workspace:*"
+  }
+}

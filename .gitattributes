@@ -1,1 +1,4 @@
 * text=auto eol=lf
+
+# Vendored code is kept byte for byte as upstream ships it.
+packages/*/src/vendor/** -text

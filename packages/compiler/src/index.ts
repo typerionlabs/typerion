@@ -1,0 +1,11 @@
+export {buildNotebook} from '#/buildNotebook.ts';
+export type {CompileTools} from '#/compileTools.ts';
+export type {
+  BuildResult,
+  BuiltNotebook,
+  CellRange,
+  CompileProblem,
+  DependencyResolution,
+  DependencyResolver,
+  ProblemSeverity
+} from '#/types/compile.ts';

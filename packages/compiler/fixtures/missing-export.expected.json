@@ -1,0 +1,14 @@
+{
+  "problems": [
+    {
+      "cell": "area",
+      "line": 12,
+      "column": 9,
+      "endLine": 12,
+      "endColumn": 15,
+      "severity": "error",
+      "code": "ts2459",
+      "message": "Module '\"cell:circle\"' declares 'radius' locally, but it is not exported."
+    }
+  ]
+}

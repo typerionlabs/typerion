@@ -1,0 +1,89 @@
+/*
+ * Types.
+ */
+
+/**
+ * Finds what a `typerion:<workspace>/<name>` import brings. The app supplies it, over the library and
+ * any published notebooks.
+ */
+export type DependencyResolver = (specifier: string) => Promise<DependencyResolution>;
+
+/** A constants set is found as one TypeScript module of published constants. */
+export type DependencyResolution =
+  | {readonly kind: 'found'; readonly source: string}
+  | {readonly kind: 'missing'}
+  | {readonly kind: 'failed'; readonly reason: string};
+
+export type ProblemSeverity = 'error' | 'warning' | 'info';
+
+/** Where a problem sits in its cell's source: lines and columns count from 1, and the end is exclusive. */
+export type CellRange = {
+  readonly line: number;
+  readonly column: number;
+  readonly endLine: number;
+  readonly endColumn: number;
+};
+
+/**
+ * A problem in the editor's words. A cell's has a range, or none for the cell as a whole. Its code is
+ * namespaced by the checker that found it, as `ts2322`, or plain for the compiler's own.
+ */
+export type CompileProblem = {
+  readonly severity: ProblemSeverity;
+  readonly code: string;
+  readonly message: string;
+} & (
+  | {readonly kind: 'cell'; readonly cell: string; readonly range: CellRange | undefined}
+  | {readonly kind: 'notebook'}
+);
+
+/** What the runtime runs: each TypeScript cell's JavaScript, with its imports' specifiers as written. */
+export type BuiltNotebook = {
+  readonly javascriptByCell: ReadonlyMap<string, string>;
+};
+
+/**
+ * Every problem, in cell order, then the notebook's own, and the built notebook when none is an error.
+ */
+export type BuildResult = {
+  readonly problems: readonly CompileProblem[];
+  readonly built: BuiltNotebook | undefined;
+};
+
+/**
+ * The one seam the TypeScript compiler sits behind, so a swap of compiler touches one module. Its
+ * diagnostics take the TypeScript API's own shape, which any compiler built on TypeScript can give.
+ */
+export type TypeScriptChecker = {
+  /** A session reads `files` once, so files that change between checks are opened instead. */
+  readonly startSession: (root: string, files: Readonly<Record<string, string>>) => TypeScriptSession;
+};
+
+/** A long-lived program, which an edit updates in place rather than rebuilds. */
+export type TypeScriptSession = {
+  readonly open: (path: string, text: string) => void;
+  readonly change: (path: string, text: string) => void;
+  readonly close: (path: string) => void;
+  /** Type-checks the open files at `paths` and emits their JavaScript. */
+  readonly check: (paths: readonly string[]) => Promise<TypeScriptCheck>;
+  readonly dispose: () => void;
+};
+
+export type TypeScriptCheck = {
+  /** Diagnostics that belong to no file, such as a broken configuration, come first. */
+  readonly diagnostics: readonly TypeScriptDiagnostic[];
+  /** The emitted JavaScript, by path. A file emits even with type errors. */
+  readonly emitted: ReadonlyMap<string, string>;
+};
+
+export type TypeScriptDiagnostic = {
+  readonly fileName?: string;
+  /** UTF-16 offsets into the file. */
+  readonly pos: number;
+  readonly end: number;
+  readonly code: number;
+  /** 0 warning, 1 error, 2 suggestion, 3 message. */
+  readonly category: 0 | 1 | 2 | 3;
+  readonly text: string;
+  readonly messageChain?: readonly TypeScriptDiagnostic[];
+};

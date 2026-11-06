@@ -1,0 +1,240 @@
+import type {Cell, RCell} from '@typerionlabs/format';
+import {listPythonExports, listRExports, R_ONLY} from '@typerionlabs/format/cells';
+
+import {BUILT_IN_MODULE_TYPES} from '#/builtInModules.ts';
+import type {CompileProblem} from '#/types/compile.ts';
+
+/*
+ * Types.
+ */
+
+/** A notebook laid out as the open files of one TypeScript program. */
+export type NotebookProgram = {
+  readonly files: ReadonlyMap<string, string>;
+  readonly cells: readonly {
+    readonly name: string;
+    readonly source: string;
+    readonly path: string;
+    readonly emittedPath: string;
+  }[];
+  /**
+   * The modules TypeScript reads Python and R cells as, one declaration per line, so a diagnostic's line
+   * names its name.
+   */
+  readonly sharedModules: readonly {
+    readonly cell: string;
+    readonly path: string;
+    readonly text: string;
+    readonly names: readonly string[];
+    readonly typeByName: ReadonlyMap<string, string>;
+  }[];
+  readonly specifierByPath: ReadonlyMap<string, string>;
+  /** Names a Python or R cell shares that TypeScript can't import. */
+  readonly problems: readonly CompileProblem[];
+};
+
+export type ProgramDependency = {readonly specifier: string; readonly source: string};
+
+type ProgramCell = NotebookProgram['cells'][number];
+
+type SharedModule = NotebookProgram['sharedModules'][number];
+
+/*
+ * Constants.
+ */
+
+export const PROGRAM_ROOT = '/notebook';
+
+const CELLS_DIR = `${PROGRAM_ROOT}/cells`;
+
+const DEPS_DIR = `${PROGRAM_ROOT}/deps`;
+
+const OUT_DIR = `${PROGRAM_ROOT}/out`;
+
+const BUILT_IN_MODULES_FILE = 'built-in-modules.d.ts';
+
+/** A node such as `typerion:physics/constants`, as against a built-in module such as `typerion:view`. */
+const NODE_SPECIFIER_PATTERN = /^typerion:(?:[a-z][a-z0-9-]*|@[a-z][a-z0-9-]*)\/[a-z][a-z0-9-]*$/;
+
+const JS_IDENTIFIER_PATTERN = /^[A-Za-z_$][\w$]*$/;
+
+/** Words a module can't declare as a name, since it's strict code. */
+const RESERVED_WORDS: ReadonlySet<string> = new Set([
+  'await',
+  'break',
+  'case',
+  'catch',
+  'class',
+  'const',
+  'continue',
+  'debugger',
+  'default',
+  'delete',
+  'do',
+  'else',
+  'enum',
+  'export',
+  'extends',
+  'false',
+  'finally',
+  'for',
+  'function',
+  'if',
+  'implements',
+  'import',
+  'in',
+  'instanceof',
+  'interface',
+  'let',
+  'new',
+  'null',
+  'package',
+  'private',
+  'protected',
+  'public',
+  'return',
+  'static',
+  'super',
+  'switch',
+  'this',
+  'throw',
+  'true',
+  'try',
+  'typeof',
+  'var',
+  'void',
+  'while',
+  'with',
+  'yield'
+]);
+
+const LANGUAGE_NAMES = {py: 'Python', r: 'R'} as const;
+
+/**
+ * A Python or R cell is a module of declarations, so `cell:<name>` finds every cell the same way. Emitted
+ * JavaScript keeps every specifier as written, so the runtime can point them at its own module URLs.
+ */
+const TSCONFIG = JSON.stringify({
+  compilerOptions: {
+    strict: true,
+    target: 'es2022',
+    module: 'esnext',
+    moduleResolution: 'bundler',
+    moduleDetection: 'force',
+    jsx: 'react-jsx',
+    lib: ['es2023', 'dom', 'dom.iterable'],
+    types: [],
+    skipLibCheck: true,
+    rootDir: PROGRAM_ROOT,
+    outDir: OUT_DIR,
+    paths: {'cell:*': ['./cells/*'], 'typerion:*': ['./deps/*']}
+  },
+  include: ['cells', 'deps', BUILT_IN_MODULES_FILE]
+});
+
+/** The files every notebook's program shares, which never change between builds. */
+export const STATIC_FILES: Readonly<Record<string, string>> = {
+  [`${PROGRAM_ROOT}/tsconfig.json`]: TSCONFIG,
+  [`${PROGRAM_ROOT}/${BUILT_IN_MODULES_FILE}`]: BUILT_IN_MODULE_TYPES
+};
+
+/**
+ * The notebook's TypeScript cells, each as its own file, beside the modules its `typerion:` imports
+ * bring and the modules TypeScript reads its Python and R cells as.
+ */
+export function computeNotebookProgram(
+  cells: readonly Cell[],
+  dependencies: readonly ProgramDependency[]
+): NotebookProgram {
+  const programCells = cells
+    .filter(cell => cell.language === 'ts')
+    .map((cell): ProgramCell => ({
+      name: cell.name,
+      source: cell.source,
+      path: `${CELLS_DIR}/${cell.name}.tsx`,
+      emittedPath: `${OUT_DIR}/cells/${cell.name}.js`
+    }));
+  const shared = cells.flatMap(cell => computeSharedModule(cell) ?? []);
+  const dependencyFiles = dependencies.map(
+    ({specifier, source}) => [computeDependencyPath(specifier), source] as const
+  );
+  return {
+    files: new Map([
+      ...programCells.map(cell => [cell.path, cell.source] as const),
+      ...shared.map(({module}) => [module.path, module.text] as const),
+      ...dependencyFiles
+    ]),
+    cells: programCells,
+    sharedModules: shared.map(({module}) => module),
+    specifierByPath: new Map(
+      dependencies.map(({specifier}) => [computeDependencyPath(specifier), specifier])
+    ),
+    problems: shared.flatMap(({problems}) => problems)
+  };
+}
+
+/*
+ * Helpers.
+ */
+
+export function checkIsNodeSpecifier(specifier: string): boolean {
+  return NODE_SPECIFIER_PATTERN.test(specifier);
+}
+
+function computeDependencyPath(specifier: string): string {
+  return `${DEPS_DIR}/${specifier.slice('typerion:'.length)}.tsx`;
+}
+
+/**
+ * A Python cell's shared names are `unknown` until a Python checker types them. An R cell's are typed by
+ * its last run, and `unknown` before it, and one only R cells can read is left out.
+ */
+function computeSharedModule(
+  cell: Cell
+): {readonly module: SharedModule; readonly problems: readonly CompileProblem[]} | undefined {
+  if (cell.language !== 'py' && cell.language !== 'r') {
+    return undefined;
+  }
+  const typeByName = cell.language === 'r' ? readRTypes(cell) : new Map<string, string>();
+  const exported = cell.language === 'r' ? listRExports(cell.source) : listPythonExports(cell.source);
+  const shared = exported.filter(name => typeByName.get(name) !== R_ONLY);
+  const names = shared.filter(name => describeUnimportable(name) === undefined);
+  const lines = names.map(name => `export declare const ${name}: ${typeByName.get(name) ?? 'unknown'};`);
+  const module: SharedModule = {
+    cell: cell.name,
+    path: `${CELLS_DIR}/${cell.name}.ts`,
+    text: lines.join('\n'),
+    names,
+    typeByName
+  };
+  const language = LANGUAGE_NAMES[cell.language];
+  const problems = shared.flatMap((name): readonly CompileProblem[] => {
+    const reason = describeUnimportable(name);
+    if (reason === undefined) {
+      return [];
+    }
+    const message = `TypeScript cells can't import \`${name}\`, since ${reason}. ${language} cells still can.`;
+    return [
+      {
+        kind: 'cell',
+        cell: cell.name,
+        range: undefined,
+        severity: 'warning',
+        code: 'unimportable-name',
+        message
+      }
+    ];
+  });
+  return {module, problems};
+}
+
+function readRTypes(cell: RCell): ReadonlyMap<string, string> {
+  return new Map((cell.shares ?? []).map(share => [share.name, share.type]));
+}
+
+function describeUnimportable(name: string): string | undefined {
+  if (!JS_IDENTIFIER_PATTERN.test(name)) {
+    return "it isn't a name JavaScript can write";
+  }
+  return RESERVED_WORDS.has(name) ? "it's a reserved word in JavaScript" : undefined;
+}
