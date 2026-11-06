@@ -1,4 +1,13 @@
 export {createRuntimeHost} from '#/createRuntimeHost.ts';
 export type {RuntimeHost} from '#/createRuntimeHost.ts';
+export {listenForFrameHeight} from '#/frameHeight.ts';
+export {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX} from '#/frames.ts';
 export type {ControlDescriptor, ControlValue} from '#/schemas/controls.ts';
-export type {LogLevel, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
+export type {
+  FrameTheme,
+  LegendEntry,
+  LogLevel,
+  RunCell,
+  RuntimeMessage,
+  ViewShell
+} from '#/schemas/messages.ts';

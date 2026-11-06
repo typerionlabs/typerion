@@ -6,6 +6,7 @@
 import * as v from 'valibot';
 
 import {controlDescriptorsSchema, controlIdSchema, controlValueSchema} from '#/schemas/controls.ts';
+import {INK_NAMES} from '#/theme.ts';
 
 /*
  * Constants.
@@ -15,6 +16,12 @@ import {controlDescriptorsSchema, controlIdSchema, controlValueSchema} from '#/s
 export const RUNTIME_CHANNEL = 'typerion-runtime';
 
 export const PARENT_ORIGIN_PARAM = 'parent';
+
+/** Sets the first-frame theme, since no message can arrive before it. */
+export const THEME_PARAM = 'theme';
+
+/** Only the resolved theme is sent. Contrast and forced colors are the device's, so each frame reads them. */
+export const FRAME_THEMES = ['light', 'dark'] as const;
 
 /**
  * The caps on what a message holds, which the runtime keeps to. A message past them is forged, and the
@@ -36,6 +43,9 @@ export const MAX_LOG_BATCH_LENGTH = 1_000_000;
 
 export const LOG_LEVELS = ['log', 'info', 'warn', 'error', 'debug'] as const;
 
+/** Few enough that a forged legend costs nothing to refuse. */
+export const MAX_LEGEND_ENTRIES = 50;
+
 /** Caps one tick, so a tab back from the background moves clocks by a step, not by the time away. */
 export const MAX_TICK_MS = 100;
 
@@ -51,7 +61,15 @@ const textSchema = v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH));
 
 const errorSchema = v.pipe(v.string(), v.maxLength(MAX_ERROR_LENGTH));
 
-const runCellSchema = v.strictObject({name: textSchema, javascript: v.string()});
+const frameThemeSchema = v.picklist(FRAME_THEMES);
+
+const viewShellSchema = v.strictObject({html: v.string(), css: v.string()});
+
+const runCellSchema = v.strictObject({
+  name: textSchema,
+  javascript: v.string(),
+  viewShell: v.optional(viewShellSchema)
+});
 
 export const hostMessageSchema = v.variant('type', [
   v.strictObject({
@@ -74,6 +92,7 @@ export const hostMessageSchema = v.variant('type', [
     cellName: textSchema,
     isVisible: v.boolean()
   }),
+  v.strictObject({channel: channelSchema, type: v.literal('set-theme'), theme: frameThemeSchema}),
   v.strictObject({
     channel: channelSchema,
     type: v.literal('tick'),
@@ -103,6 +122,14 @@ const logEntriesSchema = v.pipe(
     entries => entries.reduce((total, entry) => total + entry.text.length, 0) <= MAX_LOG_BATCH_LENGTH,
     'A batch of a log holds at most its cap of text.'
   )
+);
+
+const legendEntrySchema = v.strictObject({ink: v.picklist(INK_NAMES), label: textSchema});
+
+/** The count is checked first, so a forged list of millions costs nothing to refuse. */
+const legendEntriesSchema = v.pipe(
+  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_LEGEND_ENTRIES),
+  v.array(legendEntrySchema)
 );
 
 export const runtimeMessageSchema = v.variant('type', [
@@ -152,8 +179,21 @@ export const runtimeMessageSchema = v.variant('type', [
     entries: logEntriesSchema,
     omitted: v.pipe(v.number(), v.safeInteger(), v.minValue(0))
   }),
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('cell-legend'),
+    name: textSchema,
+    entries: legendEntriesSchema
+  }),
   v.strictObject({channel: channelSchema, type: v.literal('uncaught'), error: errorSchema})
 ]);
+
+/** Sent by a frame's page straight to the app. Cell code can forge it, so the host bounds the height. */
+export const viewSizeMessageSchema = v.strictObject({
+  channel: channelSchema,
+  type: v.literal('view-size'),
+  height: v.pipe(v.number(), v.finite())
+});
 
 /*
  * Inferred types.
@@ -163,11 +203,19 @@ export type RunCell = v.InferOutput<typeof runCellSchema>;
 
 export type HostMessage = v.InferOutput<typeof hostMessageSchema>;
 
+export type FrameTheme = v.InferOutput<typeof frameThemeSchema>;
+
+export type ViewShell = v.InferOutput<typeof viewShellSchema>;
+
+export type LegendEntry = v.InferOutput<typeof legendEntrySchema>;
+
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
 /**
  * Every cell of a run gets a `cell-started`, then a `cell-finished` or `cell-failed`, or a `cell-skipped`
  * alone when a cell it imports didn't finish. `uncaught` is an error thrown outside a run, as by an
- * effect or a timer. A cell's log arrives in batches, each before the message that follows it.
+ * effect or a timer. A cell's log arrives in batches, each before the message that follows it. A view
+ * cell's legend arrives whenever it changes, for the host to show as page text under the frame. A run
+ * that draws no legend sends none, so the host clears a cell's legend at its `cell-started`.
  */
 export type RuntimeMessage = v.InferOutput<typeof runtimeMessageSchema>;

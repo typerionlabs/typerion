@@ -1,0 +1,133 @@
+/*
+ * Cell code can reach every frame on the sandbox origin and report any height, so whatever arrives is
+ * held to a height the page can lay out.
+ */
+
+import * as v from 'valibot';
+
+import {viewSizeMessageSchema} from '#/schemas/messages.ts';
+
+/*
+ * Types.
+ */
+
+/**
+ * A content sized by its frame, such as one set to `100vh`, grows by the same amount each time the
+ * frame grows to fit it, and would never settle. This tracks reports to catch that.
+ */
+export type GrowthGuard = {
+  readonly height: number | undefined;
+  readonly step: number | undefined;
+  readonly streak: number;
+  readonly reportedAt: number | undefined;
+  readonly ceiling: number | undefined;
+};
+
+/*
+ * Constants.
+ */
+
+const RUNAWAY_STREAK = 5;
+
+const STEP_TOLERANCE = 1;
+
+/**
+ * A content that follows its frame answers each resize within a
+ * frame or two. A slower grower, such as a log, is left alone.
+ */
+const RUNAWAY_GAP_MS = 100;
+
+/**
+ * About twenty tall screens, so a notebook reporting millions
+ * of pixels can't stretch the page past what a browser lays out.
+ */
+export const MAX_FRAME_HEIGHT = 20_000;
+
+/**
+ * A real frame reports at most once per rendered frame (about
+ * 120 a second). Past this it is a flood from cell code.
+ */
+const MAX_REPORTS_PER_SECOND = 250;
+
+const SECOND_MS = 1000;
+
+const FRESH_GUARD: GrowthGuard = {
+  height: undefined,
+  step: undefined,
+  streak: 0,
+  reportedAt: undefined,
+  ceiling: undefined
+};
+
+/**
+ * @sideEffect Listens for the window's messages until the returned removal.
+ */
+export function listenForFrameHeight(
+  frame: HTMLIFrameElement,
+  sandboxOrigin: string,
+  onHeight: (height: number) => void
+): () => void {
+  const state: {guard: GrowthGuard; second: {startedAt: number; count: number}} = {
+    guard: FRESH_GUARD,
+    second: {startedAt: 0, count: 0}
+  };
+  const checkIsWithinRate = (now: number): boolean => {
+    if (now - state.second.startedAt >= SECOND_MS) {
+      state.second = {startedAt: now, count: 0};
+    }
+    state.second.count += 1;
+    return state.second.count <= MAX_REPORTS_PER_SECOND;
+  };
+  const handleMessage = (event: MessageEvent): void => {
+    const isFromFrame =
+      event.isTrusted && event.origin === sandboxOrigin && event.source === frame.contentWindow;
+    const now = performance.now();
+    if (!isFromFrame || !checkIsWithinRate(now)) {
+      return;
+    }
+    const parsed = v.safeParse(viewSizeMessageSchema, event.data);
+    if (!parsed.success) {
+      return;
+    }
+    state.guard = computeGrowthGuard(
+      state.guard,
+      {height: parsed.output.height, at: now},
+      window.innerHeight
+    );
+    onHeight(state.guard.height ?? 0);
+  };
+  window.addEventListener('message', handleMessage);
+  return () => window.removeEventListener('message', handleMessage);
+}
+
+/*
+ * Helpers.
+ */
+
+/**
+ * A content that grows by one same step every time the frame
+ * grows is sized by the frame, so it is held to the screen height.
+ */
+export function computeGrowthGuard(
+  guard: GrowthGuard,
+  {height: reported, at}: {readonly height: number; readonly at: number},
+  screenHeight: number
+): GrowthGuard {
+  const height = Math.ceil(Math.min(Math.max(reported, 0), MAX_FRAME_HEIGHT));
+  if (guard.ceiling !== undefined) {
+    return {...guard, height: Math.min(height, guard.ceiling), reportedAt: at};
+  }
+  const step = guard.height === undefined ? undefined : height - guard.height;
+  const isQuick = guard.reportedAt !== undefined && at - guard.reportedAt <= RUNAWAY_GAP_MS;
+  const isSameStep =
+    step !== undefined &&
+    step > 0 &&
+    guard.step !== undefined &&
+    Math.abs(step - guard.step) <= STEP_TOLERANCE;
+  const streak = isQuick && isSameStep ? guard.streak + 1 : 0;
+  if (streak + 1 < RUNAWAY_STREAK) {
+    return {height, step, streak, reportedAt: at, ceiling: undefined};
+  }
+  const ceiling = Math.max(screenHeight, guard.height ?? 0);
+  return {height: Math.min(height, ceiling), step, streak, reportedAt: at, ceiling};
+}

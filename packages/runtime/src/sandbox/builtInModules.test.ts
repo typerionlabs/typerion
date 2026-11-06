@@ -8,8 +8,7 @@ import {BUILT_IN_EXPORTS} from '#/sandbox/builtInModules.ts';
 
 const DECLARED = inject('declaredBuiltInExports');
 
-/** The built-in modules the compiler declares that this runtime doesn't give yet. */
-const NOT_YET = ['typerion:sql', 'typerion:text', 'typerion:view'];
+const NOT_YET = ['typerion:sql', 'typerion:text'];
 
 /*
  * Tests.

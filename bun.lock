@@ -60,6 +60,7 @@
       "name": "@typerionlabs/runtime",
       "dependencies": {
         "@typerionlabs/format": "workspace:*",
+        "@typerionlabs/ui": "workspace:*",
         "valibot": "1.5.0",
       },
       "devDependencies": {

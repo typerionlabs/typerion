@@ -5,6 +5,7 @@
 
 import * as v from 'valibot';
 
+import {readFrameTheme} from '#/frames.ts';
 import {BUILT_IN_EXPORTS, createBuiltInModules} from '#/sandbox/builtInModules.ts';
 import {
   computeBodyPreludeSource,
@@ -20,8 +21,17 @@ import type {ControlSession, KeptControl} from '#/sandbox/controlSession.ts';
 import {formatError, formatLogArgument, formatPreview} from '#/sandbox/formatValue.ts';
 import {createLogQueue} from '#/sandbox/logQueue.ts';
 import {installLoopCheck} from '#/sandbox/loopCheck.ts';
-import {beginTracking, checkIsSignal, effect, setEffectErrorHandler, untrack} from '#/sandbox/signals.ts';
-import type {Signal} from '#/sandbox/signals.ts';
+import {
+  beginTracking,
+  checkIsSignal,
+  effect,
+  setEffectErrorHandler,
+  signal,
+  untrack
+} from '#/sandbox/signals.ts';
+import type {Signal, StateSignal} from '#/sandbox/signals.ts';
+import {applyViewTheme, mountView} from '#/sandbox/views.ts';
+import type {MountedView} from '#/sandbox/views.ts';
 import {readAllowedAppOrigins} from '#/sandboxConfig.ts';
 import {findUnheldControl} from '#/schemas/controls.ts';
 import type {ControlValue} from '#/schemas/controls.ts';
@@ -34,13 +44,17 @@ import {
   RUNTIME_CHANNEL,
   runtimeMessageSchema
 } from '#/schemas/messages.ts';
-import type {HostMessage, LogLevel, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
+import type {FrameTheme, HostMessage, LogLevel, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 
 /*
  * Types.
  */
 
 type CellStep = RunCell & {readonly cellImports: readonly string[] | undefined};
+
+type ViewMount =
+  | {readonly kind: 'mounted'; readonly view: MountedView | undefined}
+  | {readonly kind: 'failed'; readonly error: unknown};
 
 type StepOutcome = 'finished' | 'failed' | 'skipped';
 
@@ -73,16 +87,38 @@ type CellRun = {
  */
 const MAX_SELF_RERUNS = 100;
 
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
 /** Bound now, so a cell that replaces its `console` methods can't intercept the runtime's own logs. */
 const NATIVE_CONSOLE = Object.fromEntries(
   LOG_LEVELS.map(level => [level, console[level].bind(console)])
 ) as Readonly<Record<LogLevel, (...values: unknown[]) => void>>;
+
+const HOST_MESSAGE_HANDLERS: {
+  readonly [Type in HostMessage['type']]: (message: Extract<HostMessage, {readonly type: Type}>) => void;
+} = {
+  run: message => queueWork(() => runNotebook(message.runId, message.cells)),
+  tick: message => tickVisibleClocks(message.deltaMs),
+  'set-visible': message => setVisible(message.cellName, message.isVisible),
+  'set-theme': message => setTheme(message.theme),
+  'set-control': message => moveControl(message)
+};
 
 /*
  * Script.
  */
 
 const parentOrigin = readParentOrigin(window.location.href, readAllowedAppOrigins(document));
+
+const theme = signal(readStartTheme(window.location.href));
+
+/** The device owns this preference, so the frame reads it itself. */
+const reducedMotion = watchMedia(REDUCED_MOTION_QUERY);
+
+/** Kept across runs, so a cell dropped and brought back keeps its state. */
+const visibleByCell = new Map<string, StateSignal<boolean>>();
+
+const viewByCell = new Map<string, MountedView>();
 
 const moduleUrlByCell = new Map<string, string>();
 
@@ -160,6 +196,37 @@ function readParentOrigin(pageUrl: string, allowedOrigins: readonly string[]): s
   return named;
 }
 
+/** @throws When the URL names no theme, which the host always does. */
+function readStartTheme(pageUrl: string): FrameTheme {
+  const named = readFrameTheme(pageUrl);
+  if (named === undefined) {
+    throw new Error('This sandbox page names no theme to paint in, such as `?theme=light`.');
+  }
+  return named;
+}
+
+/** @sideEffect Listens for the query's changes for as long as the page lives. */
+function watchMedia(query: string): Signal<boolean> {
+  const list = window.matchMedia(query);
+  const matches = signal(list.matches);
+  list.addEventListener('change', () => matches.set(list.matches));
+  return matches;
+}
+
+/**
+ * A cell the host never measured counts as on screen.
+ * @sideEffect Writes `visibleByCell`.
+ */
+function readVisible(cellName: string): StateSignal<boolean> {
+  const known = visibleByCell.get(cellName);
+  if (known !== undefined) {
+    return known;
+  }
+  const visible = signal(!hiddenCells.has(cellName));
+  visibleByCell.set(cellName, visible);
+  return visible;
+}
+
 /**
  * A cell's message waits for that cell's log queued before it, so its lines arrive before it
  * finishes. Other cells' logs keep to their own batches. A message of no cell waits for every log.
@@ -224,25 +291,27 @@ function handleHostMessage(event: MessageEvent): void {
   handleParsedMessage(parsed.output);
 }
 
-/** @sideEffect Queues a run, moves a control, or moves every playing clock on. */
+/** @sideEffect Queues a run, moves a control or every playing clock on, or follows the page. */
 function handleParsedMessage(message: HostMessage): void {
-  if (message.type === 'run') {
-    queueWork(() => runNotebook(message.runId, message.cells));
-    return;
-  }
-  if (message.type === 'tick') {
-    tickVisibleClocks(message.deltaMs);
-    return;
-  }
-  if (message.type === 'set-visible') {
-    setVisible(message.cellName, message.isVisible);
-    return;
-  }
-  moveControl(message);
+  // TypeScript can't tie each handler to its message type through the lookup.
+  const handle = HOST_MESSAGE_HANDLERS[message.type] as (message: HostMessage) => void;
+  handle(message);
 }
 
-/** @sideEffect Writes `hiddenCells`, and runs a stale cell that's back on screen. */
+/**
+ * The documents go first, so a drawing that runs again on the signal reads colors for the new theme.
+ * @sideEffect Recolors every view, and sets the `theme` signal.
+ */
+function setTheme(next: FrameTheme): void {
+  for (const view of viewByCell.values()) {
+    applyViewTheme(view.document, next);
+  }
+  theme.set(next);
+}
+
+/** @sideEffect Writes `hiddenCells` and the cell's `visible`, and runs a stale cell that's back on screen. */
 function setVisible(cellName: string, isVisible: boolean): void {
+  readVisible(cellName).set(isVisible);
   if (!isVisible) {
     hiddenCells.add(cellName);
     return;
@@ -360,17 +429,43 @@ async function runSteps(runId: number, steps: readonly CellStep[]): Promise<void
 }
 
 /**
- * The cell's last run stops first, so none of its effects outlive it. A run that fails keeps its
- * tracker, so a change to what it read runs it again.
- * @sideEffect Evaluates the cell, replaces its module, and posts its result.
+ * The cell's last run stops first, so none of its effects outlive it. A view cell's frame is written
+ * before its code runs, which renders into it.
+ * @sideEffect Mounts the cell's view, evaluates the cell, and posts its result.
  */
 async function runCell(runId: number, step: CellStep): Promise<StepOutcome> {
   const {name} = step;
   postToHost({type: 'cell-started', runId, name});
   stopCellRun(name);
-  const cellRun = createCellRun(name, change => invalidateCell(name, change));
-  runByCell.set(name, cellRun);
   const startedAt = performance.now();
+  const mount = await mountCellView(step);
+  if (mount.kind === 'failed') {
+    runByCell.delete(name);
+    postToHost({
+      type: 'cell-failed',
+      runId,
+      name,
+      durationMs: performance.now() - startedAt,
+      error: describeError(mount.error)
+    });
+    return 'failed';
+  }
+  return evaluateCell(runId, step, mount.view, startedAt);
+}
+
+/**
+ * A run that fails keeps its tracker, so a change to what it read runs it again.
+ * @sideEffect Evaluates the cell, replaces its module, and posts its result.
+ */
+async function evaluateCell(
+  runId: number,
+  step: CellStep,
+  view: MountedView | undefined,
+  startedAt: number
+): Promise<StepOutcome> {
+  const {name} = step;
+  const cellRun = createCellRun(name, view, change => invalidateCell(name, change));
+  runByCell.set(name, cellRun);
   const bodyPreludeUrl = createModuleUrl(computeBodyPreludeSource(name));
   const preludeUrlByModule = new Map(
     Object.entries(BUILT_IN_EXPORTS).map(([specifier, names]) => [
@@ -473,8 +568,30 @@ async function importModuleSource(
   return {namespace, moduleUrl};
 }
 
+/**
+ * @sideEffect Replaces the view frame's document, and writes `viewByCell`.
+ */
+async function mountCellView(step: CellStep): Promise<ViewMount> {
+  if (step.viewShell === undefined) {
+    viewByCell.delete(step.name);
+    return {kind: 'mounted', view: undefined};
+  }
+  try {
+    const view = await mountView(step.name, step.viewShell, parentOrigin, () => untrack(() => theme.get()));
+    viewByCell.set(step.name, view);
+    return {kind: 'mounted', view};
+  } catch (error) {
+    viewByCell.delete(step.name);
+    return {kind: 'failed', error};
+  }
+}
+
 /** An effect made after the run ended, as by a timer it left behind, stops at once. */
-function createCellRun(cellName: string, onInvalidate: (change: Invalidation) => void): CellRun {
+function createCellRun(
+  cellName: string,
+  view: MountedView | undefined,
+  onInvalidate: (change: Invalidation) => void
+): CellRun {
   const stops = new Set<() => void>();
   const state: {
     tracking: ReturnType<typeof beginTracking> | undefined;
@@ -494,7 +611,21 @@ function createCellRun(cellName: string, onInvalidate: (change: Invalidation) =>
     };
   };
   const controls = createControlSession(cellName, keptControlsByCell.get(cellName) ?? []);
-  const modules = createBuiltInModules(runEffect, controls.placer);
+  const addDisposer = (dispose: () => void): void => {
+    if (state.isStopped) {
+      dispose();
+      return;
+    }
+    stops.add(dispose);
+  };
+  const modules = createBuiltInModules(runEffect, controls.placer, {
+    binding: view === undefined ? undefined : {...view, theme},
+    scope: {effect: runEffect, addDisposer},
+    onLegend: entries => postToHost({type: 'cell-legend', name: cellName, entries: [...entries]}),
+    visible: readVisible(cellName),
+    theme,
+    reducedMotion
+  });
   const stopEffects = (): void => {
     state.isStopped = true;
     for (const stop of stops) {
@@ -604,6 +735,7 @@ function dropCell(cellName: string): void {
   stopCellRun(cellName);
   runByCell.delete(cellName);
   outcomeByCell.delete(cellName);
+  viewByCell.delete(cellName);
   removeModuleUrl(cellName);
 }
 

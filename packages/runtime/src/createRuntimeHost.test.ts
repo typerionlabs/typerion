@@ -7,8 +7,11 @@ import {
   MAX_MESSAGES_PER_SECOND
 } from '#/createRuntimeHost.ts';
 import type {RuntimeHost} from '#/createRuntimeHost.ts';
+import {listenForFrameHeight, MAX_FRAME_HEIGHT} from '#/frameHeight.ts';
+import {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX} from '#/frames.ts';
 import {LOOP_STOPPED_MESSAGE} from '#/sandbox/loopCheck.ts';
-import type {RuntimeMessage} from '#/schemas/messages.ts';
+import type {FrameTheme, RuntimeMessage} from '#/schemas/messages.ts';
+import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '#/theme.ts';
 
 /*
  * Types.
@@ -18,7 +21,6 @@ type Runtime = {
   readonly frame: HTMLIFrameElement;
   readonly host: RuntimeHost;
   readonly messages: readonly RuntimeMessage[];
-  /** Resolves with the first message, from now on or already in, that `isWanted` picks. */
   readonly waitFor: (isWanted: (message: RuntimeMessage) => boolean) => Promise<RuntimeMessage>;
 };
 
@@ -32,7 +34,6 @@ const SANDBOX_ORIGIN = inject('sandboxOrigin');
 
 const REFUSING_SANDBOX_ORIGIN = inject('refusingSandboxOrigin');
 
-/** Longer than a runtime page takes to start and say it's ready. */
 const REFUSAL_WAIT_MS = 1000;
 
 const BUILT_FIXTURES = inject('builtFixtures');
@@ -41,6 +42,20 @@ const BUILT_FIXTURES = inject('builtFixtures');
 const LOOP_TEST_TIMEOUT_MS = 20_000;
 
 const HOST_SECRET_KEY = 'typerion-host-secret';
+
+/** Longer than the runtime waits for a view frame to come before it fails the cell. */
+const MISSING_VIEW_TEST_TIMEOUT_MS = 10_000;
+
+/** Long enough for a frame sized by its content to have grown many times over, were it not held. */
+const SETTLE_MS = 500;
+
+/** Long enough for a theme switch to reach a runtime that is waiting for a view's frame. */
+const THEME_REACH_MS = 200;
+
+const DRAWN = {
+  dark: 'dark rgb(129, 194, 253) rgb(11, 14, 20)',
+  light: 'light rgb(41, 99, 202) rgb(243, 245, 249)'
+} as const;
 
 const disposers: (() => void)[] = [];
 
@@ -185,12 +200,11 @@ describe('createRuntimeHost', () => {
     const results = await runFixture(runtime, 'huge-messages');
 
     expect(results).toEqual([
-      finished('forge', {sent: '900'}),
+      finished('forge', {sent: '1200'}),
       finished('after', {message: '"runs after the forgeries"'})
     ]);
-    expect(
-      runtime.messages.filter(message => message.type === 'cell-log' || message.type === 'control-changed')
-    ).toEqual([]);
+    const forgedTypes = new Set(['cell-log', 'control-changed', 'cell-legend']);
+    expect(runtime.messages.filter(message => forgedTypes.has(message.type))).toEqual([]);
   });
 
   test('forged messages with fields made up each time log a few problems, not one for each', async () => {
@@ -388,6 +402,101 @@ describe('createRuntimeHost', () => {
     );
   });
 
+  test('a view draws in the theme the page opened with, and again in the one it switches to', async () => {
+    const runtime = startRuntime(SANDBOX_ORIGIN, 'dark');
+    await addViewFrame('sketch', 'dark');
+    const [first] = await runFixture(runtime, 'view-canvas');
+    const ranUpTo = runtime.messages.length;
+
+    runtime.host.setTheme('light');
+    const second = await runtime.waitFor(
+      message => message.type === 'cell-finished' && runtime.messages.indexOf(message) >= ranUpTo
+    );
+
+    expect(first).toEqual(finished('sketch', {drawn: JSON.stringify(DRAWN.dark)}));
+    expect(readExport(second, 'sketch', 'drawn')).toBe(JSON.stringify(DRAWN.light));
+    expect(runtime.messages.find(message => message.type === 'cell-legend')).toEqual({
+      channel: expect.any(String),
+      type: 'cell-legend',
+      name: 'sketch',
+      entries: [{ink: 'blue', label: 'the water'}]
+    });
+  });
+
+  test(
+    'a view cell whose frame never comes fails, and says why',
+    async () => {
+      const [result] = await runFixture(startRuntime(), 'view-canvas');
+
+      expect(result?.type === 'cell-failed' && result.error).toMatch(
+        /The view for cell:sketch isn't on the page/
+      );
+    },
+    MISSING_VIEW_TEST_TIMEOUT_MS
+  );
+
+  test('a theme switched while a view’s frame loads reaches that view', async () => {
+    const runtime = startRuntime();
+    const runId = runtime.host.run(readFixture('view-canvas'));
+    await runtime.waitFor(message => message.type === 'cell-started');
+    runtime.host.setTheme('dark');
+    await new Promise(resolve => setTimeout(resolve, THEME_REACH_MS));
+    await addViewFrame('sketch', 'light');
+
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+
+    expect(runtime.messages.flatMap(message => readExport(message, 'sketch', 'drawn') ?? [])).toEqual([
+      JSON.stringify(DRAWN.dark)
+    ]);
+  });
+
+  test("a view millions of pixels tall is held to the frame's cap, and no other frame sizes it", async () => {
+    const runtime = startRuntime();
+    const frame = await addViewFrame('tall', 'light');
+    const heights: number[] = [];
+    disposers.push(listenForFrameHeight(frame, SANDBOX_ORIGIN, height => heights.push(height)));
+
+    await runFixture(runtime, 'tall-view');
+    await vi.waitFor(() => expect(heights.length).toBeGreaterThan(0));
+
+    expect(new Set(heights)).toEqual(new Set([MAX_FRAME_HEIGHT]));
+  });
+
+  test('a view sized by its frame is held to the screen, not grown forever', async () => {
+    const runtime = startRuntime();
+    const frame = await addViewFrame('screen', 'light');
+    const heights: number[] = [];
+    disposers.push(
+      listenForFrameHeight(frame, SANDBOX_ORIGIN, height => {
+        heights.push(height);
+        frame.style.height = `${height}px`;
+      })
+    );
+
+    await runFixture(runtime, 'screen-view');
+    await vi.waitFor(() => expect(heights.at(-1)).toBe(window.innerHeight));
+    await new Promise(resolve => setTimeout(resolve, SETTLE_MS));
+
+    expect(Math.max(...heights)).toBe(window.innerHeight);
+  });
+
+  test("the sandbox serves the chart font's faces from the design system's files", async () => {
+    const runtime = startRuntime();
+    const javascript = `const loaded = await Promise.all(${JSON.stringify(CHART_FONT_FACES)}.map(async face => {
+  const response = await fetch(face.path);
+  const font = new FontFace(${JSON.stringify(CHART_FONT_FAMILY)}, await response.arrayBuffer(), {weight: face.weight});
+  await font.load();
+  return face.weight + ' ' + font.status;
+}));
+export const faces = loaded.join(', ');`;
+
+    await runAndWait(runtime, [{name: 'font', javascript}]);
+
+    expect(runtime.messages.flatMap(message => readExport(message, 'font', 'faces') ?? [])).toEqual([
+      '"400 loaded, 600 loaded"'
+    ]);
+  });
+
   test("a cell can't reach the host page's document or storage", async () => {
     localStorage.setItem(HOST_SECRET_KEY, 'host');
     document.cookie = `${HOST_SECRET_KEY}=host`;
@@ -414,7 +523,7 @@ describe('createRuntimeHost', () => {
  */
 
 /** @sideEffect Adds a frame to the page, and its removal to the test's teardown. */
-function startRuntime(sandboxOrigin = SANDBOX_ORIGIN): Runtime {
+function startRuntime(sandboxOrigin = SANDBOX_ORIGIN, theme: FrameTheme = 'light'): Runtime {
   const frame = document.createElement('iframe');
   document.body.append(frame);
   const messages: RuntimeMessage[] = [];
@@ -422,13 +531,18 @@ function startRuntime(sandboxOrigin = SANDBOX_ORIGIN): Runtime {
     readonly isWanted: (message: RuntimeMessage) => boolean;
     readonly resolve: (message: RuntimeMessage) => void;
   }[] = [];
-  const host = createRuntimeHost(frame, sandboxOrigin, message => {
-    messages.push(message);
-    for (const waiter of waiters.filter(candidate => candidate.isWanted(message))) {
-      waiters.splice(waiters.indexOf(waiter), 1);
-      waiter.resolve(message);
-    }
-  });
+  const host = createRuntimeHost(
+    frame,
+    sandboxOrigin,
+    message => {
+      messages.push(message);
+      for (const waiter of waiters.filter(candidate => candidate.isWanted(message))) {
+        waiters.splice(waiters.indexOf(waiter), 1);
+        waiter.resolve(message);
+      }
+    },
+    {theme}
+  );
   disposers.push(() => {
     host.dispose();
     frame.remove();
@@ -447,7 +561,21 @@ function startRuntime(sandboxOrigin = SANDBOX_ORIGIN): Runtime {
   };
 }
 
-/** Runs a fixture, and gives each of its cells' results once the run has ended, in the order they came. */
+/**
+ * @sideEffect Adds a frame to the page, and its removal to the test's teardown.
+ */
+async function addViewFrame(cellName: string, theme: FrameTheme): Promise<HTMLIFrameElement> {
+  const frame = document.createElement('iframe');
+  frame.name = computeViewFrameName(cellName);
+  frame.setAttribute('sandbox', FRAME_SANDBOX);
+  frame.src = computeFrameUrl('view', SANDBOX_ORIGIN, {appOrigin: window.location.origin, theme});
+  const loaded = new Promise(resolve => frame.addEventListener('load', resolve, {once: true}));
+  document.body.append(frame);
+  disposers.push(() => frame.remove());
+  await loaded;
+  return frame;
+}
+
 async function runFixture(runtime: Runtime, fixtureName: string): Promise<readonly CellResult[]> {
   const runId = runtime.host.run(readFixture(fixtureName));
   await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
@@ -468,7 +596,6 @@ function readCellResult(message: RuntimeMessage): CellResult | undefined {
   return isResult ? message : undefined;
 }
 
-/** A finished cell, its exports by name, and any duration. */
 function finished(name: string, previews: Readonly<Record<string, string>>): unknown {
   return {
     channel: expect.any(String),

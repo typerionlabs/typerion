@@ -1,9 +1,10 @@
 import * as v from 'valibot';
 
+import {computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
 import {checkIsControlValue, findUnheldControl} from '#/schemas/controls.ts';
 import type {ControlDescriptor, ControlValue} from '#/schemas/controls.ts';
-import {MAX_TICK_MS, PARENT_ORIGIN_PARAM, RUNTIME_CHANNEL, runtimeMessageSchema} from '#/schemas/messages.ts';
-import type {HostMessage, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
+import {MAX_TICK_MS, RUNTIME_CHANNEL, runtimeMessageSchema} from '#/schemas/messages.ts';
+import type {FrameTheme, HostMessage, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 
 /*
  * Types.
@@ -13,6 +14,8 @@ import type {HostMessage, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
  * Cell code shares the runtime's origin, so it can still send any message the runtime could about
  * the cells of a run this host tracks: a result, a log, or a change to one of their controls that the
  * control could hold. Such a message misreports the notebook's own cells, and reaches nothing else.
+ * Whoever shows a cell's legend clears it at the cell's `cell-started`, since a run that draws none
+ * sends none.
  */
 export type RuntimeHost = {
   /**
@@ -24,6 +27,8 @@ export type RuntimeHost = {
   readonly tick: (deltaMs: number) => void;
   /** Ticks move a cell's clocks only while it's on screen. A cell is until the host says otherwise. */
   readonly setVisible: (cellName: string, isVisible: boolean) => void;
+  /** Held until the runtime is ready. */
+  readonly setTheme: (theme: FrameTheme) => void;
   /** The caller removes the frame. */
   readonly dispose: () => void;
 };
@@ -31,11 +36,6 @@ export type RuntimeHost = {
 /*
  * Constants.
  */
-
-const RUNTIME_PAGE_PATH = '/runtime.html';
-
-/** Scripts as its own origin and nothing else: no navigating the app, opening windows or submitting forms. */
-const FRAME_SANDBOX = 'allow-scripts allow-same-origin';
 
 /**
  * Past what a notebook's own traffic reaches, so only a flood from cell code meets it. A tick runs
@@ -79,7 +79,8 @@ const envelopeSchema = v.looseObject({channel: v.literal(RUNTIME_CHANNEL)});
 export function createRuntimeHost(
   frame: HTMLIFrameElement,
   sandboxOrigin: string,
-  onMessage: (message: RuntimeMessage) => void
+  onMessage: (message: RuntimeMessage) => void,
+  options: {readonly theme: FrameTheme}
 ): RuntimeHost {
   checkSandboxOrigin(sandboxOrigin, window.location.origin);
   const state: {
@@ -87,12 +88,28 @@ export function createRuntimeHost(
     nextRunId: number;
     waiting: readonly HostMessage[];
     second: {startedAt: number; count: number};
-  } = {isReady: false, nextRunId: 0, waiting: [], second: {startedAt: 0, count: 0}};
+    /** What the runtime is painting now, so an unchanged theme isn't sent again. */
+    shownTheme: FrameTheme;
+    theme: FrameTheme;
+  } = {
+    isReady: false,
+    nextRunId: 0,
+    waiting: [],
+    second: {startedAt: 0, count: 0},
+    shownTheme: options.theme,
+    theme: options.theme
+  };
   const runs = createRunTracker();
   /** The problems already logged, by message type and kind of problem, so a flood logs each once. */
   const loggedProblems = new Set<string>();
   const send = (message: HostMessage): void => {
     frame.contentWindow?.postMessage(message, sandboxOrigin);
+  };
+  const sendTheme = (): void => {
+    if (state.isReady && state.theme !== state.shownTheme) {
+      state.shownTheme = state.theme;
+      send({channel: RUNTIME_CHANNEL, type: 'set-theme', theme: state.theme});
+    }
   };
   const checkIsWithinRate = (): boolean => {
     const now = performance.now();
@@ -112,7 +129,7 @@ export function createRuntimeHost(
     if (message.type === 'uncaught') {
       return true;
     }
-    if (message.type === 'cell-log') {
+    if (message.type === 'cell-log' || message.type === 'cell-legend') {
       return runs.checkIsTracked(message.name);
     }
     if (message.type === 'control-changed') {
@@ -123,6 +140,7 @@ export function createRuntimeHost(
   const markRead = (message: RuntimeMessage): void => {
     if (message.type === 'ready') {
       state.isReady = true;
+      sendTheme();
       for (const waiting of state.waiting) {
         send(waiting);
       }
@@ -149,10 +167,11 @@ export function createRuntimeHost(
   };
   // Listening starts before the frame loads, so the runtime's `ready` is never missed.
   window.addEventListener('message', handleMessage);
-  const pageUrl = new URL(RUNTIME_PAGE_PATH, sandboxOrigin);
-  pageUrl.searchParams.set(PARENT_ORIGIN_PARAM, window.location.origin);
   frame.setAttribute('sandbox', FRAME_SANDBOX);
-  frame.src = pageUrl.href;
+  frame.src = computeFrameUrl('runtime', sandboxOrigin, {
+    appOrigin: window.location.origin,
+    theme: options.theme
+  });
 
   return {
     run: cells => {
@@ -184,6 +203,10 @@ export function createRuntimeHost(
       if (state.isReady) {
         send({channel: RUNTIME_CHANNEL, type: 'set-visible', cellName, isVisible});
       }
+    },
+    setTheme: theme => {
+      state.theme = theme;
+      sendTheme();
     },
     dispose: () => window.removeEventListener('message', handleMessage)
   };

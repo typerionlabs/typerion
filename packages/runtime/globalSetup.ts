@@ -1,5 +1,8 @@
 import {readdirSync, readFileSync} from 'node:fs';
+import type {IncomingMessage, ServerResponse} from 'node:http';
+import {createRequire} from 'node:module';
 import type {AddressInfo} from 'node:net';
+import {basename} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {buildNotebook, listBuiltInExports} from '@typerionlabs/compiler';
@@ -9,13 +12,16 @@ import {readNotebookFile} from '@typerionlabs/format';
 import {createServer} from 'vite-plus';
 import type {TestProject} from 'vite-plus/test/node';
 
+import {RUNTIME_PAGE_PATH} from '#/frames.ts';
 import {fillSandboxConfig} from '#/sandboxConfig.ts';
+import type {RunCell} from '#/schemas/messages.ts';
+import {CHART_FONT_FACES} from '#/theme.ts';
 
 /*
  * Types.
  */
 
-type BuiltFixture = readonly {readonly name: string; readonly javascript: string}[];
+type BuiltFixture = readonly RunCell[];
 
 declare module 'vite-plus/test' {
   export interface ProvidedContext {
@@ -91,13 +97,39 @@ async function startSandbox(
     plugins: [
       {
         name: 'fill-sandbox-config',
-        transformIndexHtml: html => fillSandboxConfig(html, {appOrigins: [...appOrigins]})
+        // Only the runtime page is configured with app origins.
+        transformIndexHtml: (html, context) =>
+          context.path.startsWith(RUNTIME_PAGE_PATH)
+            ? fillSandboxConfig(html, {appOrigins: [...appOrigins]})
+            : html
+      },
+      {
+        name: 'serve-chart-font',
+        configureServer: viteServer => {
+          viteServer.middlewares.use(serveChartFont);
+        }
       }
     ]
   });
   await server.listen();
   const {port} = server.httpServer!.address() as AddressInfo;
   return {origin: `http://${SANDBOX_HOST}:${port}`, close: () => server.close()};
+}
+
+/**
+ * A sandbox serves the design system's copy of the fonts rather than keeping its own.
+ * @sideEffect Answers a request for a chart font face with the design system's file.
+ */
+function serveChartFont(request: IncomingMessage, response: ServerResponse, next: () => void): void {
+  const face = CHART_FONT_FACES.find(candidate => candidate.path === request.url);
+  if (face === undefined) {
+    next();
+    return;
+  }
+  response.setHeader('Content-Type', 'font/woff2');
+  response.end(
+    readFileSync(createRequire(import.meta.url).resolve(`@typerionlabs/ui/fonts/${basename(face.path)}`))
+  );
 }
 
 async function buildFixtures(): Promise<Readonly<Record<string, BuiltFixture>>> {
@@ -122,9 +154,10 @@ async function buildFixture(tools: CompileTools, name: string): Promise<readonly
   if (result.built === undefined) {
     throw new Error(`The fixture ${name} doesn't build: ${JSON.stringify(result.problems)}`);
   }
-  const cells = [...result.built.javascriptByCell].map(([cellName, javascript]) => ({
-    name: cellName,
-    javascript
-  }));
+  const shellByCell = new Map(read.notebook.cells.map(cell => [cell.name, cell.shell]));
+  const cells = [...result.built.javascriptByCell].map(([cellName, javascript]): RunCell => {
+    const viewShell = shellByCell.get(cellName);
+    return viewShell === undefined ? {name: cellName, javascript} : {name: cellName, javascript, viewShell};
+  });
   return [name, cells];
 }
