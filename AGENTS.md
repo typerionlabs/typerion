@@ -37,14 +37,15 @@ submodule and extends it. saturn adds infra rules of its own; every rule here ap
 
 ## Toolchain
 
-- **Vite+ (`vp`)** for checks, tests and builds; **Bun** for installs and scripts (`bun install`,
-  `bun run …`). Prefer the Bun or `vp` equivalent of any `npm`/`npx` command in upstream docs.
+- **Vite+ (`vp`)** for checks, tests and builds, always through a `package.json` script: run
+  `bun run <script>`, never `vp` directly, and never `bun test` (that's Bun's own runner). **Bun** for
+  installs (`bun install`). Prefer the Bun or `vp` equivalent of any `npm`/`npx` command in upstream docs.
 - **Latest stable versions** of every tool and library, React Compiler included.
 - **Validation loop**, after every meaningful chunk of work, not only before a commit. Shortest first;
   stop at the first failure:
-  1. `vp check`: format, lint, typecheck.
+  1. `bun run check`: format, lint, typecheck.
   2. `bun run comment-fmt:check`.
-  3. `vp run -r test`.
+  3. `bun run test`.
   4. `bun run fallow:audit`, with zero findings.
 - **Before every commit,** run `/review-changes`: it culls low-value tests, curates comments, then
   reviews correctness, tests, security and conventions.

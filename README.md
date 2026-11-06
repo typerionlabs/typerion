@@ -8,8 +8,8 @@ separate repo that builds on this one.
 
 ```sh
 bun install
-vp check
-vp run -r test
+bun run check
+bun run test
 ```
 
 ## Scripts
