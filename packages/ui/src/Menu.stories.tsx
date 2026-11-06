@@ -1,10 +1,9 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
-import {userEvent} from 'storybook/test';
 
 import {Button} from '#/Button.tsx';
 import {closeGlyph, newTabGlyph, settingsGlyph} from '#/glyphs.tsx';
 import {Menu, MenuItem, MenuSection, MenuSeparator, MenuTrigger} from '#/Menu.tsx';
-import {clickFirst, focusByKeyboard} from '#/storybook.fixture.tsx';
+import {clickFirst, openByKeyboard} from '#/storybook.fixture.tsx';
 
 /*
  * Constants.
@@ -48,9 +47,4 @@ type Story = StoryObj<typeof meta>;
 export const Open: Story = {play: context => clickFirst(context, 'button')};
 
 /** Opened from the keyboard, which rings the first row. */
-export const OpenByKeyboard: Story = {
-  play: async () => {
-    await focusByKeyboard();
-    await userEvent.keyboard('{Enter}');
-  }
-};
+export const OpenByKeyboard: Story = {play: openByKeyboard};

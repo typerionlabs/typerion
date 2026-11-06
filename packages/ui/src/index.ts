@@ -17,6 +17,8 @@ export {Menu, MenuItem, MenuSection, MenuSeparator, MenuTrigger} from '#/Menu.ts
 export type {MenuItemProps, MenuProps, MenuSectionProps} from '#/Menu.tsx';
 export {NativeSelect} from '#/NativeSelect.tsx';
 export type {NativeSelectProps, SelectOption} from '#/NativeSelect.tsx';
+export {Popover, PopoverTrigger} from '#/Popover.tsx';
+export type {PopoverProps} from '#/Popover.tsx';
 export {TextField} from '#/TextField.tsx';
 export type {TextFieldProps} from '#/TextField.tsx';
 export {Tooltip} from '#/Tooltip.tsx';

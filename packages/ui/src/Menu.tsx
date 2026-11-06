@@ -77,7 +77,7 @@ export function MenuItem<T extends object>({
           {isSelected && <Icon glyph={checkGlyph} className={classes.check} />}
           {iconEnd !== undefined && (
             <span className={classes.trailing}>
-              <Icon glyph={iconEnd} />
+              <Icon glyph={iconEnd} size="label" />
             </span>
           )}
         </>

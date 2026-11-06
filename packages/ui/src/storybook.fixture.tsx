@@ -36,10 +36,22 @@ export async function focusByKeyboard(): Promise<void> {
 }
 
 /**
+ * Opens what the story's first control opens, such as a menu or a popover, from the keyboard.
+ * @sideEffect Moves focus and presses Enter.
+ */
+export async function openByKeyboard(): Promise<void> {
+  await userEvent.tab();
+  await userEvent.keyboard('{Enter}');
+}
+
+/**
  * Rests a mouse on the story's first element with `role`.
  * @sideEffect Moves the pointer.
  */
 export async function hoverFirst({canvasElement}: PlayContext, role: string): Promise<void> {
+  // A real mouse crosses the page on its way, so React Aria knows it's a mouse before it arrives, even
+  // after a keyboard story. A hover that jumps straight onto a control shows no tooltip.
+  await userEvent.hover(canvasElement);
   await userEvent.hover(findFirst(canvasElement, role));
 }
 
@@ -57,6 +69,11 @@ export async function pressFirst({canvasElement}: PlayContext, role: string): Pr
  */
 export async function clickFirst({canvasElement}: PlayContext, role: string): Promise<void> {
   await userEvent.click(findFirst(canvasElement, role));
+}
+
+/** The tooltip loads lazily at the first hover or focus, so a check that follows must wait for it. */
+export async function waitForTooltip(): Promise<void> {
+  await within(document.body).findByRole('tooltip');
 }
 
 function findFirst(canvasElement: HTMLElement, role: string): HTMLElement {

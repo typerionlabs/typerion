@@ -1,20 +1,15 @@
-import {defineConfig, defineGlobalFontface} from '@pandacss/dev';
+import {defineConfig} from '@pandacss/dev';
 
 import {buttonRecipe} from './src/recipes/button.ts';
 import {iconRecipe} from './src/recipes/icon.ts';
 import {linkRecipe} from './src/recipes/link.ts';
 import {menuRecipe} from './src/recipes/menu.ts';
 import {nativeSelectRecipe} from './src/recipes/nativeSelect.ts';
+import {popoverRecipe} from './src/recipes/popover.ts';
 import {textFieldRecipe} from './src/recipes/textField.ts';
 import {tooltipRecipe} from './src/recipes/tooltip.ts';
+import {FONT_FACES} from './src/theme/fontFaces.ts';
 import {breakpoints, NARROW_WITH_MOTION, semanticTokens, tokens} from './src/theme/tokens.ts';
-
-/*
- * Constants.
- */
-
-/** Where an app resolves the font files from: this package's `fonts` export. */
-const FONTS_URL = '@typerionlabs/ui/fonts';
 
 /*
  * Config.
@@ -49,16 +44,7 @@ export default defineConfig({
       narrowWithMotion: NARROW_WITH_MOTION
     }
   },
-  // `optional` gives a font the browser's short block period and no swap after it, so text never
-  // reflows when a font lands late. With the body face preloaded, a fast connection paints in it at
-  // once, and a slow one keeps the system font for that page and has the font cached for the next.
-  globalFontface: defineGlobalFontface({
-    'Typerion Sans': [
-      computeFontFace('typerion-sans-latin-400.woff2', 400),
-      computeFontFace('typerion-sans-latin-600.woff2', 600)
-    ],
-    Michroma: computeFontFace('michroma-latin-400.woff2', 400)
-  }),
+  globalFontface: FONT_FACES,
   globalCss: {
     html: {
       colorScheme: 'light dark',
@@ -83,27 +69,14 @@ export default defineConfig({
     recipes: {
       button: buttonRecipe,
       icon: iconRecipe,
-      link: linkRecipe,
-      tooltip: tooltipRecipe
+      link: linkRecipe
     },
     slotRecipes: {
       menu: menuRecipe,
       nativeSelect: nativeSelectRecipe,
-      textField: textFieldRecipe
+      popover: popoverRecipe,
+      textField: textFieldRecipe,
+      tooltip: tooltipRecipe
     }
   }
 });
-
-/*
- * Helpers.
- */
-
-/** A face of one of this package's subset fonts, `file`, at `weight`. */
-function computeFontFace(file: string, weight: 400 | 600) {
-  return {
-    src: `url('${FONTS_URL}/${file}') format('woff2')`,
-    fontWeight: weight,
-    fontStyle: 'normal',
-    fontDisplay: 'optional'
-  } as const;
-}

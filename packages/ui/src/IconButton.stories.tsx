@@ -2,7 +2,7 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import {closeGlyph, settingsGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
-import {focusByKeyboard, hoverFirst, pressFirst, Row} from '#/storybook.fixture.tsx';
+import {focusByKeyboard, hoverFirst, pressFirst, Row, waitForTooltip} from '#/storybook.fixture.tsx';
 
 /*
  * Constants.
@@ -10,12 +10,19 @@ import {focusByKeyboard, hoverFirst, pressFirst, Row} from '#/storybook.fixture.
 
 const meta = {
   component: IconButton,
-  args: {glyph: closeGlyph, label: 'Close', variant: 'quiet', size: 'md', isDisabled: false},
+  args: {
+    glyph: closeGlyph,
+    label: 'Close',
+    shortcut: 'Escape',
+    variant: 'quiet',
+    size: 'md',
+    isDisabled: false
+  },
   argTypes: {
     variant: {control: 'inline-radio', options: ['primary', 'secondary', 'quiet']},
     size: {control: 'inline-radio', options: ['md', 'sm']}
   },
-  parameters: {controls: {include: ['label', 'variant', 'size', 'isDisabled']}}
+  parameters: {controls: {include: ['label', 'shortcut', 'variant', 'size', 'isDisabled']}}
 } satisfies Meta<typeof IconButton>;
 
 export default meta;
@@ -40,9 +47,19 @@ export const Looks: Story = {
 };
 
 /** Keyboard focus rings it and shows its tooltip at once. */
-export const Focused: Story = {play: focusByKeyboard};
+export const Focused: Story = {
+  play: async () => {
+    await focusByKeyboard();
+    await waitForTooltip();
+  }
+};
 
 /** A resting mouse tints it, and shows its tooltip after a moment. */
-export const Hovered: Story = {play: context => hoverFirst(context, 'button')};
+export const Hovered: Story = {
+  play: async context => {
+    await hoverFirst(context, 'button');
+    await waitForTooltip();
+  }
+};
 
 export const Pressed: Story = {play: context => pressFirst(context, 'button')};

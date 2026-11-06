@@ -1,7 +1,9 @@
 import {defineSemanticTokens, defineTokens} from '@pandacss/dev';
 
-import {FONT_STACKS, MORE_CONTRAST, PALETTE} from '#/palette.ts';
+import {MORE_CONTRAST, PALETTE} from '#/palette.ts';
 import type {ColorScheme, PaletteRole} from '#/palette.ts';
+import {FONT_STACKS} from '#/theme/fontFaces.ts';
+import {POPOVER_EDGE_PX} from '#/theme/popoverEdge.ts';
 import {FILLED_SHADE, FILLED_TINT_PERCENT, TINT_PERCENT} from '#/theme/tints.ts';
 
 /*
@@ -334,6 +336,7 @@ export const semanticTokens = defineSemanticTokens({
     splitColumn: {value: '{sizes.232}'},
     // A finger's reach on a coarse pointer. Past WCAG 2.5.8's 24px, as the platform guidelines ask.
     touchTarget: {value: '{sizes.11}'},
+    popover: {value: `calc(100vw - ${2 * POPOVER_EDGE_PX}px)`},
     pointerTarget: {value: '{sizes.pointer}'}
   },
   spacing: {
@@ -342,7 +345,11 @@ export const semanticTokens = defineSemanticTokens({
       inline: {DEFAULT: {value: '{spacing.3}'}, sm: {value: '{spacing.2.4}'}}
     },
     underlineOffset: {value: '{spacing.em15}'},
-    tooltip: {block: {value: '{spacing.1}'}, inline: {value: '{spacing.2}'}},
+    tooltip: {
+      block: {value: '{spacing.1}'},
+      inline: {value: '{spacing.2}'},
+      shortcut: {value: '{spacing.2}'}
+    },
     focusRing: {offset: {value: '{spacing.0.5}'}, field: {value: '{spacing.px}'}},
     row: {
       gap: {value: '{spacing.2.4}'},
@@ -351,7 +358,7 @@ export const semanticTokens = defineSemanticTokens({
       headingTop: {value: '{spacing.1.2}'},
       headingBottom: {value: '{spacing.1.8}'}
     },
-    popover: {value: '{spacing.1}'},
+    popover: {value: '{spacing.3}'},
     menu: {DEFAULT: {value: '{spacing.1.5}'}, trailing: {value: '{spacing.3}'}},
     separator: {block: {value: '{spacing.1}'}, inline: {value: '{spacing.1.4}'}},
     field: {gap: {value: '{spacing.1.2}'}, inline: {value: '{spacing.2.4}'}, block: {value: '{spacing.1.8}'}},

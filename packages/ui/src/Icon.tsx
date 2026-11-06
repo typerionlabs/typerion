@@ -2,6 +2,7 @@ import type {ReactElement} from 'react';
 
 import {cx} from '#styled-system/css/index.js';
 import {icon} from '#styled-system/recipes/index.js';
+import type {IconVariant} from '#styled-system/recipes/index.js';
 
 /*
  * Types.
@@ -13,7 +14,7 @@ import {icon} from '#styled-system/recipes/index.js';
  */
 export type Glyph = ReactElement;
 
-export type IconProps = {glyph: Glyph; label?: string; className?: string};
+export type IconProps = Pick<IconVariant, 'size'> & {glyph: Glyph; label?: string; className?: string};
 
 /*
  * Components.
@@ -23,11 +24,11 @@ export type IconProps = {glyph: Glyph; label?: string; className?: string};
  * An icon, drawn in the color of the text around it. Given a `label`, it stands alone as an image with
  * that name. Without one, it's decoration beside the name its control already has.
  */
-export function Icon({glyph, label, className}: IconProps) {
+export function Icon({glyph, size, label, className}: IconProps) {
   const role = label === undefined ? undefined : 'img';
   return (
     <svg
-      className={cx(icon(), className)}
+      className={cx(icon({size}), className)}
       viewBox="0 0 24 24"
       role={role}
       aria-label={label}

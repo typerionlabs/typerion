@@ -1,0 +1,23 @@
+import {defineSlotRecipe} from '@pandacss/dev';
+
+import {POPOVER_PANEL} from '#/recipes/popoverPanel.ts';
+
+/** A popover that holds content of its own, such as a picker or a card, rather than a menu's rows. */
+export const popoverRecipe = defineSlotRecipe({
+  className: 'popover',
+  slots: ['popover', 'dialog'],
+  base: {
+    popover: {
+      ...POPOVER_PANEL,
+      maxWidth: 'popover',
+      padding: 'popover'
+    },
+    dialog: {
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'flex-start',
+      gap: 'popover',
+      outline: 'none'
+    }
+  }
+});

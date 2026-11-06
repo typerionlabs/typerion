@@ -1,5 +1,7 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
+import {POPOVER_PANEL} from '#/recipes/popoverPanel.ts';
+
 /** Rows are inset from the popover's edges, so a row's tint is a shape of its own rather than a band. */
 export const menuRecipe = defineSlotRecipe({
   className: 'menu',
@@ -7,17 +9,9 @@ export const menuRecipe = defineSlotRecipe({
   slots: ['popover', 'list', 'item', 'iconRoom', 'trailing', 'heading', 'separator', 'check'],
   base: {
     popover: {
-      display: 'flex',
-      flexDirection: 'column',
+      ...POPOVER_PANEL,
       minWidth: 'menu',
-      padding: 'menu',
-      backgroundColor: 'surface',
-      borderWidth: 'control',
-      borderStyle: 'solid',
-      borderColor: 'border',
-      borderRadius: 'popover',
-      boxShadow: 'popover',
-      outline: 'none'
+      padding: 'menu'
     },
     list: {
       display: 'flex',
@@ -80,8 +74,7 @@ export const menuRecipe = defineSlotRecipe({
       display: 'flex',
       flex: 'none',
       marginInlineStart: 'auto',
-      paddingInlineStart: 'menu.trailing',
-      '& svg': {width: 'icon.label', height: 'icon.label'}
+      paddingInlineStart: 'menu.trailing'
     }
   },
   variants: {

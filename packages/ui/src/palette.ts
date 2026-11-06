@@ -1,5 +1,5 @@
 /*
- * The design system's colors and font stacks as plain data, for whatever can't read its CSS variables,
+ * The design system's colors as plain data, for whatever can't read its CSS variables,
  * such as a cell's frame or a `theme-color` meta tag. The tokens are built from it, so the page and
  * anything drawn from this data can't drift apart.
  */
@@ -124,15 +124,4 @@ export const MORE_CONTRAST: Readonly<Record<ColorScheme, Readonly<Partial<Record
     syntaxComment: '#96a1b5',
     syntaxPunctuation: '#97a1b3'
   }
-};
-
-/**
- * `display` (Michroma) is for titles and headings, at weight 400 only. `body` (Typerion Sans) is for
- * running text and every number, since Michroma has no tabular figures. `mono` is for code and cell
- * names.
- */
-export const FONT_STACKS: {readonly body: string; readonly display: string; readonly mono: string} = {
-  body: "'Typerion Sans', system-ui, sans-serif",
-  display: "'Michroma', system-ui, sans-serif",
-  mono: "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace"
 };
