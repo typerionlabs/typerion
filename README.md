@@ -21,5 +21,5 @@ bun run test
 | `dev`               | Builds `ui`'s styles, then runs the local app and rebuilds them as they change.         |
 | `fallow:audit`      | Finds dead code, unused exports and dependencies, and dupes.                            |
 | `prepare`           | Installs the Git hooks, then generates each workspace's Panda code in dependency order. |
-| `test`              | Runs every workspace's `test` script.                                                   |
-| `typecheck`         | Runs every workspace's `typecheck` script.                                              |
+| `test`              | Runs every workspace's `test` script, uncached.                                         |
+| `typecheck`         | Runs every workspace's `typecheck` script, uncached.                                    |

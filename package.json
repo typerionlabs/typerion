@@ -13,8 +13,8 @@
     "dev": "vp run --filter @typerionlabs/ui codegen && vp run -r --parallel dev",
     "fallow:audit": "fallow audit",
     "prepare": "vp config && vp run -r codegen",
-    "test": "vp run -r test",
-    "typecheck": "vp run -r typecheck"
+    "test": "vp run -r --no-cache test",
+    "typecheck": "vp run -r --no-cache typecheck"
   },
   "devDependencies": {
     "@typerionlabs/config": "workspace:*",
