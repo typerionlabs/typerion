@@ -1,11 +1,12 @@
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Notebook} from '@typerionlabs/format';
-import type {ControlValue} from '@typerionlabs/runtime';
+import type {ControlValue, DisplayValue, FigureValue} from '@typerionlabs/runtime';
 import {useEffect, useEffectEvent, useRef} from 'react';
 
 import {computeCellProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {CellView} from '#/CellView.tsx';
+import {DisplayFrame} from '#/DisplayFrame.tsx';
 import {useEditor} from '#/EditorProvider.tsx';
 import {listCellsEditedSince, planRun} from '#/runPlan.ts';
 import {sendControlValue} from '#/runStates.ts';
@@ -172,7 +173,8 @@ export function NotebookView({
                 initialSource={cell.source}
                 readSource={() => sourcesRef.current.get(cell.name) ?? cell.source}
                 runs={runs}
-                sandboxOrigin={cell.shell === undefined ? undefined : host.sandboxOrigin(notebookId)}
+                sandboxOrigin={host.sandboxOrigin(notebookId)}
+                shape={cell.shell === undefined ? 'plain' : 'view'}
                 onSourceChange={source => handleSourceChange(cell.name, source)}
                 onRun={() => void runNotebook(cell.name)}
                 onControlChange={(controlId, value) => changeControl(cell.name, controlId, value)}
@@ -200,6 +202,7 @@ function NotebookCell({
   readSource,
   runs,
   sandboxOrigin,
+  shape,
   onSourceChange,
   onRun,
   onControlChange
@@ -208,14 +211,17 @@ function NotebookCell({
   initialSource: string;
   readSource: () => string;
   runs: RunStore;
-  /** The sandbox a view cell's frame loads from, or `undefined` for a cell with no view. */
-  sandboxOrigin: string | undefined;
+  /** The sandbox the cell's view and figure frames load from. */
+  sandboxOrigin: string;
+  /** A view cell draws in a frame of its own, where a plain cell's output shows. */
+  shape: 'plain' | 'view';
   onSourceChange: (source: string) => void;
   onRun: () => void;
   onControlChange: (controlId: number, value: ControlValue) => void;
 }) {
   const cell = useEditorSelector(state => selectCell(state, cellName));
   const run = useCellRun(runs, cellName);
+  const figure = readFigure(run.display);
   return (
     <CellView
       cellName={cellName}
@@ -230,8 +236,13 @@ function NotebookCell({
       onRun={onRun}
       onControlChange={onControlChange}
       view={
-        sandboxOrigin === undefined ? undefined : (
+        shape === 'view' ? (
           <ViewFrame cellName={cellName} sandboxOrigin={sandboxOrigin} legend={run.legend} />
+        ) : undefined
+      }
+      figure={
+        figure === undefined ? undefined : (
+          <DisplayFrame cellName={cellName} sandboxOrigin={sandboxOrigin} display={figure} />
         )
       }
     />
@@ -289,6 +300,11 @@ function computeCheckLine(check: CheckState, uncaught: string | undefined): Chec
     return {text: check.errorCount === 1 ? '1 type error' : `${check.errorCount} type errors`, tone: 'error'};
   }
   return {text: 'No type errors', tone: 'ok'};
+}
+
+/** The figure a display frame draws, or `undefined` for none, or for a table, which no frame draws. */
+function readFigure(display: DisplayValue | undefined): FigureValue | undefined {
+  return display === undefined || display.kind === 'table' ? undefined : display;
 }
 
 function readSources(notebook: Notebook): Map<string, string> {

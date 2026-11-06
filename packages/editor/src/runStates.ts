@@ -6,6 +6,7 @@
 import type {
   ControlDescriptor,
   ControlValue,
+  DisplayValue,
   LegendEntry,
   LogLevel,
   RuntimeMessage
@@ -31,6 +32,8 @@ export type CellRun = {
   readonly controls: readonly ControlDescriptor[];
   /** What the cell's view says its inks stand for, as page text beside it. */
   readonly legend: readonly LegendEntry[];
+  /** The figure the cell's last run shows, which stays up while the cell runs again. */
+  readonly display: DisplayValue | undefined;
   /**
    * The log and legend of the run under way, which take the last run's place when it ends, so a rerun,
    * as each tick of a playing clock makes, never blanks them while it runs.
@@ -66,6 +69,7 @@ export const IDLE_RUN: CellRun = {
   omittedLogs: 0,
   controls: [],
   legend: [],
+  display: undefined,
   next: undefined
 };
 
@@ -94,7 +98,8 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
           exports: message.exports,
           error: undefined,
           blockedBy: undefined,
-          controls: message.controls
+          controls: message.controls,
+          display: message.display
         })),
         message.name
       );
@@ -105,7 +110,8 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         durationMs: message.durationMs,
         exports: [],
         error: message.error,
-        blockedBy: undefined
+        blockedBy: undefined,
+        display: undefined
       }));
     case 'cell-skipped':
       return updateCell(run, message.name, () => ({

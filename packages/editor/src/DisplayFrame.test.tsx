@@ -1,0 +1,114 @@
+import '#/index.css';
+import type * as Runtime from '@typerionlabs/runtime';
+import {afterEach, expect, test, vi} from 'vitest';
+import {userEvent} from 'vitest/browser';
+import type {Locator} from 'vitest/browser';
+
+import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
+
+/*
+ * Constants.
+ */
+
+/** Each figure the page posts into a frame, so a test can see it drawn again. */
+const shown = vi.hoisted(() => [] as {readonly theme: string}[]);
+
+vi.mock('@typerionlabs/runtime', async original => {
+  const actual = await original<typeof Runtime>();
+  return {
+    ...actual,
+    showDisplay: (...args: Parameters<typeof actual.showDisplay>) => {
+      shown.push({theme: args[3]});
+      actual.showDisplay(...args);
+    }
+  };
+});
+
+/**
+ * The chart's Vega-Lite loads live from jsDelivr, as the sandbox's own pages load it, so this suite needs
+ * the network.
+ */
+const NOTEBOOK = `---
+typerion: 1
+title: 'Figures'
+summary: ''
+---
+
+\`\`\`ts {#sketch}
+import {svg} from 'typerion:view';
+
+svg('<svg viewBox="0 0 10 10" width="200" height="200"><circle cx="5" cy="5" r="4" data-ink="blue" /></svg>');
+\`\`\`
+
+\`\`\`ts {#rain}
+import {chart} from 'typerion:view';
+
+chart({
+  $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
+  data: {values: [{day: 'Mon', rain: 3}, {day: 'Tue', rain: 1.25}]},
+  mark: 'bar',
+  encoding: {x: {field: 'day', type: 'nominal'}, y: {field: 'rain', type: 'quantitative'}}
+});
+\`\`\`
+
+\`\`\`ts {#broken}
+import {chart} from 'typerion:view';
+
+chart({$schema: 'https://vega.github.io/schema/vega-lite/v6.json', mark: 'no-such-mark'} as never);
+\`\`\`
+`;
+
+/** The first check loads the checker, and the chart its library from the CDN, which outlasts the default. */
+const LOAD_TIMEOUT_MS = 30_000;
+
+const TEST_TIMEOUT_MS = 60_000;
+
+/*
+ * Tests.
+ */
+
+afterEach(() => {
+  document.documentElement.classList.remove('dark');
+});
+
+test(
+  'an SVG and a Vega-Lite chart each draw in a frame as tall as the figure, and draw again in a new theme',
+  async () => {
+    const screen = await renderRunnablePage(NOTEBOOK);
+    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Run cell rain'}));
+
+    await waitForHeight(screen.getByTitle('Figure of cell sketch'));
+    await waitForHeight(screen.getByTitle('Figure of cell rain'));
+    document.documentElement.classList.add('dark');
+    await vi.waitFor(() => expect(shown.at(-1)?.theme).toBe('dark'));
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a chart its library throws drawing says so',
+  async () => {
+    const screen = await renderRunnablePage(NOTEBOOK);
+    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Run cell broken'}));
+
+    await expect
+      .element(screen.getByText('The chart couldn’t be drawn.'), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
+  },
+  TEST_TIMEOUT_MS
+);
+
+/*
+ * Helpers.
+ */
+
+/** Waits until the frame has grown to the figure it draws. */
+async function waitForHeight(frame: Locator): Promise<void> {
+  await vi.waitFor(() => expect(frame.element().getBoundingClientRect().height).toBeGreaterThan(50), {
+    timeout: LOAD_TIMEOUT_MS
+  });
+}

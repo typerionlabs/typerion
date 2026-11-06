@@ -38,6 +38,7 @@ export function CellView({
   runBlock,
   edits,
   view,
+  figure,
   onSourceChange,
   onRun,
   onControlChange
@@ -54,6 +55,8 @@ export function CellView({
   readonly edits: 'edited' | 'unedited';
   /** A view cell's frame, which draws where its output shows, with its controls under it. */
   readonly view: ReactNode | undefined;
+  /** The frame the cell's figure draws in, which its exports' list doesn't repeat as text. */
+  readonly figure: ReactNode | undefined;
   readonly onSourceChange: (source: string) => void;
   readonly onRun: () => void;
   readonly onControlChange: (controlId: number, value: ControlValue) => void;
@@ -100,7 +103,7 @@ export function CellView({
           {view === undefined && controls}
           {view}
           {view !== undefined && controls}
-          <CellOutput run={run} />
+          <CellOutput run={run} figure={figure} />
         </section>
       </div>
     </article>
@@ -137,7 +140,7 @@ function ProblemList({problems}: {problems: readonly CellProblem[]}) {
   );
 }
 
-function CellOutput({run}: {run: CellRun}) {
+function CellOutput({run, figure}: {run: CellRun; figure: ReactNode | undefined}) {
   if (run.status === 'idle') {
     return <p className={outputPlaceholder}>{RUN_HINT}</p>;
   }
@@ -151,13 +154,22 @@ function CellOutput({run}: {run: CellRun}) {
   return (
     <div className={outputBody}>
       {run.error !== undefined && <pre className={outputError}>{run.error}</pre>}
-      {run.status === 'finished' && run.exports.length === 0 && (
-        <p className={outputPlaceholder}>No exports.</p>
-      )}
-      {run.exports.length > 0 && <ExportList exports={run.exports} />}
+      {figure}
+      <RunExports run={run} figure={figure} />
       {run.logs.length > 0 && <ConsoleLog run={run} />}
     </div>
   );
+}
+
+/** The values the run exports, less the default when the figure already shows it. */
+function RunExports({run, figure}: {run: CellRun; figure: ReactNode | undefined}) {
+  const exports = figure === undefined ? run.exports : run.exports.filter(entry => entry.name !== 'default');
+  if (exports.length > 0) {
+    return <ExportList exports={exports} />;
+  }
+  return run.status === 'finished' && figure === undefined ? (
+    <p className={outputPlaceholder}>No exports.</p>
+  ) : undefined;
 }
 
 function ExportList({exports}: {exports: CellRun['exports']}) {
