@@ -23,6 +23,9 @@ export type MountedView = {
 
 export type ViewWindow = Window & typeof globalThis;
 
+/** What the view page's script gives the runtime. */
+type ViewPage = {readonly observeSize: (appOrigin: string, channel: string) => void};
+
 /*
  * Constants.
  */
@@ -33,6 +36,9 @@ const TANSTACK_SERIES_COLORS = 6;
 const VIEW_FRAME_TIMEOUT_MS = 5000;
 
 const VIEW_FRAME_POLL_MS = 50;
+
+/** What the view page's own script gives the runtime, by a key no cell name can take. */
+const VIEW_PAGE_KEY = Symbol.for('typerion.view');
 
 /**
  * The ink that stands back, which forced colors give the system's own neutral, as they give axes and
@@ -84,8 +90,9 @@ export async function mountView(
   const viewWindow = await waitForViewWindow(cellName);
   const viewDocument = viewWindow.document;
   viewDocument.open();
-  viewDocument.write(computeShellDocument(shell, appOrigin));
+  viewDocument.write(computeShellDocument(shell));
   viewDocument.close();
+  observeSize(viewWindow, appOrigin);
   // Lets a screen reader user tell which view this is.
   viewDocument.title = `View of cell ${cellName}`;
   // Read once the frame is here, since the page's theme may have changed while it loaded.
@@ -162,25 +169,28 @@ function readNamedFrame(frameName: string): ViewWindow | undefined {
   }
 }
 
-/**
- * The size reporter posts straight to the app, so sizing never waits on the runtime frame. It measures
- * the root element's box because `scrollHeight` never drops below the frame's own height.
- */
-function computeShellDocument(shell: ViewShell, appOrigin: string): string {
-  const sizeMessage = JSON.stringify({channel: RUNTIME_CHANNEL, type: 'view-size'});
+function computeShellDocument(shell: ViewShell): string {
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <style>${VIEW_CSS}</style>
 <style>${shell.css}</style>
-<script>
-new ResizeObserver(() => {
-  const height = Math.ceil(document.documentElement.getBoundingClientRect().height);
-  parent.postMessage({...${sizeMessage}, height}, ${JSON.stringify(appOrigin)});
-}).observe(document.documentElement);
-</script>
 </head>
 <body>${shell.html}</body>
 </html>`;
+}
+
+/**
+ * The view page's own script watches the new shell's size, so its reports come from the view's realm,
+ * and the view holds no inline script of ours.
+ * @sideEffect Starts the view's size reports to the app.
+ * @throws When the frame isn't a view page, which only a host's mistake gives.
+ */
+function observeSize(viewWindow: ViewWindow, appOrigin: string): void {
+  const viewPage = (viewWindow as unknown as Record<symbol, ViewPage | undefined>)[VIEW_PAGE_KEY];
+  if (viewPage === undefined) {
+    throw new Error("The view's frame isn't Typerion's view page, so it can't report its size.");
+  }
+  viewPage.observeSize(appOrigin, RUNTIME_CHANNEL);
 }

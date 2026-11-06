@@ -480,6 +480,30 @@ describe('createRuntimeHost', () => {
     expect(Math.max(...heights)).toBe(window.innerHeight);
   });
 
+  test('a view frame paints in the theme its URL names before any shell is written', async () => {
+    const runtime = startRuntime();
+    await addViewFrame('unwritten', 'dark');
+    const frameName = computeViewFrameName('unwritten');
+    const javascript = `export const scheme = window.parent[${JSON.stringify(frameName)}].document.documentElement.style.colorScheme;`;
+
+    await runAndWait(runtime, [{name: 'probe', javascript}]);
+
+    expect(runtime.messages.flatMap(message => readExport(message, 'probe', 'scheme') ?? [])).toEqual([
+      '"dark"'
+    ]);
+  });
+
+  test('the sandbox answers a path with a malformed escape with not found', async () => {
+    const runtime = startRuntime();
+    const javascript = "export const status = (await fetch('/%E0%A4%A')).status;";
+
+    await runAndWait(runtime, [{name: 'probe', javascript}]);
+
+    expect(runtime.messages.flatMap(message => readExport(message, 'probe', 'status') ?? [])).toEqual([
+      '404'
+    ]);
+  });
+
   test("the sandbox serves the chart font's faces from the design system's files", async () => {
     const runtime = startRuntime();
     const javascript = `const loaded = await Promise.all(${JSON.stringify(CHART_FONT_FACES)}.map(async face => {

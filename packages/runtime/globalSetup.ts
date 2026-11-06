@@ -1,21 +1,20 @@
-import {readdirSync, readFileSync} from 'node:fs';
+import {existsSync, readdirSync, readFileSync} from 'node:fs';
+import {createServer} from 'node:http';
 import type {IncomingMessage, ServerResponse} from 'node:http';
-import {createRequire} from 'node:module';
 import type {AddressInfo} from 'node:net';
-import {basename} from 'node:path';
+import {extname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {buildNotebook, listBuiltInExports} from '@typerionlabs/compiler';
 import type {CompileTools} from '@typerionlabs/compiler';
 import {loadCompileTools} from '@typerionlabs/compiler/node';
 import {readNotebookFile} from '@typerionlabs/format';
-import {createServer} from 'vite-plus';
+import {build} from 'vite-plus';
 import type {TestProject} from 'vite-plus/test/node';
 
-import {RUNTIME_PAGE_PATH} from '#/frames.ts';
-import {fillSandboxConfig} from '#/sandboxConfig.ts';
+import {CONFIGURED_PAGE_PATHS, computeFrameAncestors, fillSandboxConfig, SANDBOX_DIR} from '#/pages.ts';
+import type {SandboxConfig} from '#/pages.ts';
 import type {RunCell} from '#/schemas/messages.ts';
-import {CHART_FONT_FACES} from '#/theme.ts';
 
 /*
  * Types.
@@ -43,12 +42,26 @@ const FIXTURES = new URL('./fixtures/', import.meta.url);
 
 const FILE_SUFFIX = '.typerion.md';
 
-const SANDBOX_ROOT = fileURLToPath(new URL('./src/sandbox/', import.meta.url));
+const VITE_CONFIG = fileURLToPath(new URL('./vite.config.ts', import.meta.url));
+
+/** Anything else under the build is not served. */
+const CONTENT_TYPES: Readonly<Record<string, string>> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8'
+};
 
 /** A host every browser should send to this machine, which gives the sandbox an origin of its own. */
 const SANDBOX_HOST = 'sandbox.localhost';
 
 const LOOPBACK_ADDRESS = '127.0.0.1';
+
+/**
+ * Scripts from the sandbox origin, a cell's own blob modules and code it builds at run time, but no
+ * inline script, so a page of ours that slips one in fails every test that loads it.
+ */
+const TEST_SCRIPT_POLICY = "script-src 'self' blob: 'unsafe-eval'";
 
 const OTHER_APP_ORIGIN = 'http://other-app.localhost:1';
 
@@ -57,17 +70,19 @@ const OTHER_APP_ORIGIN = 'http://other-app.localhost:1';
  */
 
 /**
- * Serves the runtime page on a second origin, as a deployed sandbox is.
- * @sideEffect Starts a dev server for the sandbox until the returned teardown.
+ * Builds the sandbox pages as a release does, and serves the build on a second origin as a host does.
+ * @sideEffect Writes `SANDBOX_DIR`, and starts two sandbox servers until the returned teardown.
  */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
+  await build({configFile: VITE_CONFIG});
   project.provide('builtFixtures', await buildFixtures());
   project.provide('declaredBuiltInExports', listBuiltInExports());
   const {host, port} = project.config.api;
+  const testPageOrigin = `http://${String(host)}:${String(port)}`;
   const servers = await Promise.all([
-    startSandbox([`http://${String(host)}:${String(port)}`], 'warn'),
-    // Its refusal of the test page is what the tests expect, so its server keeps quiet about it.
-    startSandbox([OTHER_APP_ORIGIN], 'silent')
+    startSandbox({appOrigins: [testPageOrigin]}, {appOrigins: [testPageOrigin]}),
+    // Its policy lets the test page frame it, so only the page's own check of its tag can refuse it.
+    startSandbox({appOrigins: [OTHER_APP_ORIGIN]}, {appOrigins: [testPageOrigin]})
   ]);
   const [allowing, refusing] = servers;
   project.provide('sandboxOrigin', allowing.origin);
@@ -82,54 +97,72 @@ export default async function setup(project: TestProject): Promise<() => Promise
  */
 
 /**
- * A sandbox server whose pages' config allows `appOrigins`, as a host fills it at serve time.
- * @sideEffect Starts a dev server until its `close`.
+ * A sandbox server as a host serves the built pages, filling their tag from `tagConfig` and sending
+ * the policy for `policyConfig`, which a host keeps the same.
+ * @sideEffect Starts a server on loopback until its `close`.
  */
 async function startSandbox(
-  appOrigins: readonly string[],
-  logLevel: 'warn' | 'silent'
+  tagConfig: SandboxConfig,
+  policyConfig: SandboxConfig
 ): Promise<{readonly origin: string; readonly close: () => Promise<void>}> {
-  const server = await createServer({
-    configFile: false,
-    root: SANDBOX_ROOT,
-    logLevel,
-    server: {host: LOOPBACK_ADDRESS, port: 0, hmr: false},
-    plugins: [
-      {
-        name: 'fill-sandbox-config',
-        // Only the runtime page is configured with app origins.
-        transformIndexHtml: (html, context) =>
-          context.path.startsWith(RUNTIME_PAGE_PATH)
-            ? fillSandboxConfig(html, {appOrigins: [...appOrigins]})
-            : html
-      },
-      {
-        name: 'serve-chart-font',
-        configureServer: viteServer => {
-          viteServer.middlewares.use(serveChartFont);
-        }
-      }
-    ]
-  });
-  await server.listen();
-  const {port} = server.httpServer!.address() as AddressInfo;
-  return {origin: `http://${SANDBOX_HOST}:${port}`, close: () => server.close()};
+  const server = createServer((request, response) =>
+    serveSandboxFile(request, response, {tagConfig, policyConfig})
+  );
+  await new Promise<void>(listening => server.listen(0, LOOPBACK_ADDRESS, listening));
+  const {port} = server.address() as AddressInfo;
+  return {
+    origin: `http://${SANDBOX_HOST}:${port}`,
+    close: () => new Promise(closed => server.close(() => closed()))
+  };
 }
 
 /**
- * A sandbox serves the design system's copy of the fonts rather than keeping its own.
- * @sideEffect Answers a request for a chart font face with the design system's file.
+ * A file of the build, with each configured page's tag filled, and sent with the policy that keeps
+ * other sites from framing it, which only a page heeds.
+ * @sideEffect Answers the request.
  */
-function serveChartFont(request: IncomingMessage, response: ServerResponse, next: () => void): void {
-  const face = CHART_FONT_FACES.find(candidate => candidate.path === request.url);
-  if (face === undefined) {
-    next();
+function serveSandboxFile(
+  request: IncomingMessage,
+  response: ServerResponse,
+  configs: {readonly tagConfig: SandboxConfig; readonly policyConfig: SandboxConfig}
+): void {
+  const {pathname} = new URL(request.url ?? '/', 'http://sandbox.localhost');
+  const file = readSandboxFile(pathname);
+  if (file === undefined) {
+    response.writeHead(404).end();
     return;
   }
-  response.setHeader('Content-Type', 'font/woff2');
-  response.end(
-    readFileSync(createRequire(import.meta.url).resolve(`@typerionlabs/ui/fonts/${basename(face.path)}`))
+  response.setHeader('Content-Type', file.contentType);
+  response.setHeader(
+    'Content-Security-Policy',
+    `${computeFrameAncestors(configs.policyConfig)}; ${TEST_SCRIPT_POLICY}`
   );
+  const isConfigured = CONFIGURED_PAGE_PATHS.includes(pathname);
+  response.end(
+    isConfigured ? fillSandboxConfig(file.content.toString('utf8'), configs.tagConfig) : file.content
+  );
+}
+
+/** A file of the build by its served path, or `undefined` for none, or one outside the build. */
+function readSandboxFile(
+  pathname: string
+): {readonly content: Buffer; readonly contentType: string} | undefined {
+  const filePath = resolveSandboxPath(pathname);
+  if (filePath === undefined || !existsSync(filePath)) {
+    return undefined;
+  }
+  const contentType = CONTENT_TYPES[extname(filePath)];
+  return contentType === undefined ? undefined : {content: readFileSync(filePath), contentType};
+}
+
+/** A path with a malformed escape, or one that climbs out of the build, names no file of it. */
+function resolveSandboxPath(pathname: string): string | undefined {
+  try {
+    const filePath = resolve(SANDBOX_DIR, `.${decodeURIComponent(pathname)}`);
+    return filePath.startsWith(SANDBOX_DIR) ? filePath : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function buildFixtures(): Promise<Readonly<Record<string, BuiltFixture>>> {

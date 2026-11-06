@@ -1,0 +1,66 @@
+import {describe, expect, test} from 'vite-plus/test';
+
+import {computeFrameAncestors, fillSandboxConfig, readAllowedAppOrigins} from '#/sandboxConfig.ts';
+
+/*
+ * Constants.
+ */
+
+const BUILT_PAGE = '<head><meta name="typerion-sandbox-config" content="" /></head>';
+
+const APP_ORIGINS = ['http://127.0.0.1:5280', 'https://typerion.dev'];
+
+/*
+ * Tests.
+ */
+
+describe('computeFrameAncestors', () => {
+  test('lets every app origin the config allows frame the page, and no other', () => {
+    expect(computeFrameAncestors({appOrigins: APP_ORIGINS})).toBe(
+      'frame-ancestors http://127.0.0.1:5280 https://typerion.dev'
+    );
+  });
+
+  test('refuses a config with no app origin, which would let any site frame the page', () => {
+    expect(() => computeFrameAncestors({appOrigins: []})).toThrow("The sandbox config isn't valid");
+  });
+
+  test.each([
+    'https://*',
+    'https://*.example.com',
+    'https://a.dev;sandbox',
+    'https://a.dev,*',
+    "https://a.dev'",
+    'https://a$`.dev',
+    'http://[::1]:5280',
+    "http://a.test 'unsafe-inline'",
+    'ws://a.dev',
+    'https://a.dev/'
+  ])('refuses %s as an app origin, which would widen or break the policy', origin => {
+    expect(() => computeFrameAncestors({appOrigins: [origin]})).toThrow('an origin with a plain host');
+  });
+});
+
+describe('fillSandboxConfig', () => {
+  test('fills the tag with what the page reads back', () => {
+    const filled = fillSandboxConfig(BUILT_PAGE, {appOrigins: APP_ORIGINS});
+
+    expect(readAllowedAppOrigins(parsePage(filled))).toEqual(APP_ORIGINS);
+  });
+});
+
+describe('readAllowedAppOrigins', () => {
+  test('refuses a page whose tag its server never filled, so it never starts', () => {
+    expect(() => readAllowedAppOrigins(parsePage(BUILT_PAGE))).toThrow(
+      'has no valid typerion-sandbox-config tag'
+    );
+  });
+});
+
+/*
+ * Helpers.
+ */
+
+function parsePage(html: string): Document {
+  return new DOMParser().parseFromString(html, 'text/html');
+}

@@ -8,10 +8,12 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./pages": "./src/pages.ts",
     "./schemas": "./src/schemas/messages.ts",
     "./theme": "./src/theme.ts"
   },
   "scripts": {
+    "build": "vp build",
     "test": "vp test",
     "typecheck": "tsc --noEmit"
   },

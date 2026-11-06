@@ -3,15 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <title>Typerion view</title>
-    <!-- Without the page's color scheme from first paint, the browser gives the frame an opaque backdrop. -->
-    <script>
-      try {
-        const theme = new URLSearchParams(location.search).get('theme');
-        if (theme === 'light' || theme === 'dark') {
-          document.documentElement.style.colorScheme = theme;
-        }
-      } catch {}
-    </script>
+    <script src="./view.js"></script>
   </head>
   <body></body>
 </html>

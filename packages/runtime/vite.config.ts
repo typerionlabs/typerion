@@ -1,14 +1,60 @@
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {basename, posix} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
 import {defineConfig} from 'vite-plus';
+import type {Plugin} from 'vite-plus';
 import {playwright} from 'vite-plus/test/browser-playwright';
+
+import {SANDBOX_DIR} from '#/pages.ts';
+import {CHART_FONT_FACES} from '#/theme.ts';
+
+/*
+ * Constants.
+ */
+
+const PACKAGE_ROOT = fileURLToPath(new URL('./', import.meta.url));
+
+const SANDBOX_ROOT = fileURLToPath(new URL('./src/sandbox/', import.meta.url));
+
+/** Each page a sandbox serves, by the name its built file takes. */
+const SANDBOX_PAGES = ['runtime', 'view'] as const;
+
+/**
+ * The view page's classic script, which runs before the frame's first paint. A bundler leaves a classic
+ * script as it is, so the build copies it beside the page.
+ */
+const VIEW_SCRIPT = 'view.js';
+
+/** The font's licence, which must ship wherever the font does. */
+const FONT_LICENCE = 'LICENSE-NebulaSans.txt';
 
 /*
  * Config.
  */
 
+/**
+ * The build is the sandbox pages, built once with no host in them, into `SANDBOX_DIR`. Every script of
+ * theirs is a file on the sandbox origin, never inline or a `data:` URL, so a host's policy needs no
+ * `'unsafe-inline'`.
+ */
 export default defineConfig({
+  root: SANDBOX_ROOT,
+  publicDir: false,
+  build: {
+    outDir: SANDBOX_DIR,
+    emptyOutDir: true,
+    assetsInlineLimit: 0,
+    rollupOptions: {
+      input: Object.fromEntries(SANDBOX_PAGES.map(page => [page, `${SANDBOX_ROOT}${page}.html`]))
+    }
+  },
+  plugins: [copyChartFont(), copyViewScript()],
   // Bundled before the first test loads, since a dependency found mid-run reloads the page under it.
   optimizeDeps: {include: ['valibot', '@typerionlabs/format > es-module-lexer/js']},
   test: {
+    root: PACKAGE_ROOT,
     include: ['src/**/*.test.ts'],
     globalSetup: ['./globalSetup.ts'],
     // The test page, at a known origin the sandbox's server allows, on a host that shares no cookies
@@ -24,3 +70,37 @@ export default defineConfig({
     }
   }
 });
+
+/*
+ * Helpers.
+ */
+
+function copyChartFont(): Plugin {
+  const require = createRequire(import.meta.url);
+  const readFont = (file: string): Buffer => readFileSync(require.resolve(`@typerionlabs/ui/fonts/${file}`));
+  const files = [
+    ...CHART_FONT_FACES.map(face => face.path.slice(1)),
+    ...new Set(CHART_FONT_FACES.map(face => `${posix.dirname(face.path).slice(1)}/${FONT_LICENCE}`))
+  ];
+  return {
+    name: 'copy-chart-font',
+    generateBundle() {
+      for (const fileName of files) {
+        this.emitFile({type: 'asset', fileName, source: readFont(basename(fileName))});
+      }
+    }
+  };
+}
+
+function copyViewScript(): Plugin {
+  return {
+    name: 'copy-view-script',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: VIEW_SCRIPT,
+        source: readFileSync(`${SANDBOX_ROOT}${VIEW_SCRIPT}`)
+      });
+    }
+  };
+}
