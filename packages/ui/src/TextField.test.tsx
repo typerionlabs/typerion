@@ -20,6 +20,27 @@ test('a field takes keyboard focus by its label and reports what is typed', asyn
   expect(onChange).toHaveBeenCalledWith('A');
 });
 
+test('a disabled field takes no typing, and an empty one shows its placeholder', async () => {
+  const onChange = vi.fn();
+  const screen = await render(
+    <>
+      <TextField label="Name" value="" onChange={onChange} autoComplete="name" isDisabled />
+      <TextField
+        label="Email"
+        value=""
+        onChange={() => undefined}
+        autoComplete="email"
+        placeholder="you@example.com"
+      />
+    </>
+  );
+
+  await expect.element(screen.getByRole('textbox', {name: 'Name'})).toBeDisabled();
+  await expect
+    .element(screen.getByRole('textbox', {name: 'Email'}))
+    .toHaveAttribute('placeholder', 'you@example.com');
+});
+
 test('a problem replaces the description, marks the field invalid and describes it', async () => {
   const screen = await render(
     <TextField

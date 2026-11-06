@@ -20,6 +20,9 @@ export type TextFieldProps = {
   isRequired?: boolean;
   minLength?: number;
   name?: string;
+  /** A hint of what to type, shown while the field is empty. Never the field's only name. */
+  placeholder?: string;
+  isDisabled?: boolean;
 };
 
 /*
@@ -33,6 +36,7 @@ export function TextField({
   description,
   problem,
   isRequired = false,
+  placeholder,
   ...props
 }: TextFieldProps) {
   const classes = textField();
@@ -49,9 +53,9 @@ export function TextField({
     >
       <Label className={classes.label}>{label}</Label>
       {rows === undefined ? (
-        <Input className={classes.input} />
+        <Input className={classes.input} placeholder={placeholder} />
       ) : (
-        <TextArea className={classes.input} rows={rows} />
+        <TextArea className={classes.input} rows={rows} placeholder={placeholder} />
       )}
       {description !== undefined && !isInvalid && (
         <Text slot="description" className={classes.description}>

@@ -1,6 +1,7 @@
 import '#/index.css';
-import {afterEach, expect, test} from 'vitest';
+import {afterEach, expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
+import {userEvent} from 'vitest/browser';
 
 import {Checkbox} from '#/Checkbox.tsx';
 import {emulateReaderMode} from '#/media.fixture.ts';
@@ -29,6 +30,32 @@ test('in forced colors, a disabled checkbox draws its box apart from an enabled 
   const [enabled, disabled] = ['Enabled', 'Disabled'].map(name => readBox(screen.getByText(name).element()));
 
   expect(disabled?.backgroundColor).not.toBe(enabled?.backgroundColor);
+});
+
+test('a box over some picked items reads as mixed, and a press on it picks them all', async () => {
+  const onChange = vi.fn();
+  const screen = await render(
+    <Checkbox isSelected={false} isIndeterminate onChange={onChange}>
+      Pick all rows
+    </Checkbox>
+  );
+  const box = screen.getByRole('checkbox', {name: 'Pick all rows'});
+
+  await expect.element(box).toBePartiallyChecked();
+  await userEvent.click(screen.getByText('Pick all rows'));
+
+  expect(onChange).toHaveBeenCalledWith(true);
+});
+
+test('a hidden label still names the box, and takes no room beside it', async () => {
+  const screen = await render(
+    <Checkbox isSelected={false} isLabelHidden onChange={() => undefined}>
+      Pick Mercury
+    </Checkbox>
+  );
+
+  await expect.element(screen.getByRole('checkbox', {name: 'Pick Mercury'})).toBeInTheDocument();
+  expect(screen.getByText('Pick Mercury').element().getBoundingClientRect().width).toBeLessThanOrEqual(1);
 });
 
 /*

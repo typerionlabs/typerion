@@ -1,9 +1,10 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
+/** A checkbox's square box and a radio's round one share their look, edge and states. */
 export const checkboxRecipe = defineSlotRecipe({
   className: 'checkbox',
-  jsx: ['Checkbox'],
-  slots: ['root', 'box', 'mark'],
+  jsx: ['Checkbox', 'Radio'],
+  slots: ['root', 'box', 'mark', 'label'],
   base: {
     root: {
       display: 'flex',
@@ -33,10 +34,12 @@ export const checkboxRecipe = defineSlotRecipe({
       '@media (hover: hover)': {
         '[data-hovered]:not([data-selected], [data-disabled]) > &': {borderColor: 'text'}
       },
-      '[data-selected] > &': {backgroundColor: 'accent', borderColor: 'accent'},
+      '[data-selected] > &, [data-indeterminate] > &': {backgroundColor: 'accent', borderColor: 'accent'},
       // Forced colors drop the fade, so the system's color for what can't act says so instead.
       '[data-disabled] > &': {opacity: 'disabled', _highContrast: {borderColor: 'text.disabled'}},
-      '[data-disabled][data-selected] > &': {_highContrast: {backgroundColor: 'text.disabled'}},
+      '[data-disabled]:is([data-selected], [data-indeterminate]) > &': {
+        _highContrast: {backgroundColor: 'text.disabled'}
+      },
       '[data-focus-visible] > &': {
         outlineWidth: 'focusRing',
         outlineStyle: 'solid',
@@ -50,8 +53,24 @@ export const checkboxRecipe = defineSlotRecipe({
       height: 'checkbox.mark',
       color: 'onAccent',
       visibility: 'hidden',
-      '[data-selected] > * > &': {visibility: 'visible'},
+      '[data-selected] > * > &, [data-indeterminate] > * > &': {visibility: 'visible'},
       '[data-disabled] > * > &': {_highContrast: {color: 'surface'}}
-    }
-  }
+    },
+    // Out of sight, while it still names the control, as a table row's box beside the row it picks.
+    label: {}
+  },
+  variants: {
+    shape: {
+      square: {},
+      // A radio's dot, sized as a share of its box, in place of a check.
+      round: {
+        box: {borderRadius: 'circle'},
+        mark: {width: 'radio.dot', height: 'radio.dot', borderRadius: 'circle', backgroundColor: 'onAccent'}
+      }
+    },
+    labelVisibility: {shown: {}, hidden: {label: {srOnly: true}}}
+  },
+  defaultVariants: {shape: 'square', labelVisibility: 'shown'},
+  // Its components pick both at run time, which static extraction can't see.
+  staticCss: ['*']
 });

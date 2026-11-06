@@ -21,7 +21,11 @@ const meta = {
     isRequired: false
   },
   argTypes: {type: {control: 'inline-radio', options: ['text', 'email', 'password']}},
-  parameters: {controls: {include: ['label', 'type', 'description', 'problem', 'isRequired', 'rows']}},
+  parameters: {
+    controls: {
+      include: ['label', 'type', 'description', 'problem', 'isRequired', 'rows', 'placeholder', 'isDisabled']
+    }
+  },
   render: args => <ControlledTextField {...args} />
 } satisfies Meta<typeof TextField>;
 
@@ -35,6 +39,12 @@ export const Focused: Story = {play: focusByKeyboard};
 
 /** Its problem shows in the description's place, in the danger color. */
 export const Invalid: Story = {args: {value: 'greg@', problem: 'Enter a whole email address.'}};
+
+/** A hint of what to type while it's empty, quieter than what's typed. */
+export const Placeholder: Story = {args: {placeholder: 'name@example.com'}};
+
+/** Faded, with its label quieted, so it reads as unavailable on a touch screen too. */
+export const Disabled: Story = {args: {isDisabled: true, value: 'greg@example.com'}};
 
 /** A few sentences rather than one value. */
 export const Multiline: Story = {

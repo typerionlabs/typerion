@@ -156,6 +156,7 @@ export const tokens = defineTokens({
   },
   sizes: {
     0: {value: '0'},
+    2: {value: '0.5rem'},
     3: {value: '0.75rem'},
     4: {value: '1rem'},
     7: {value: '1.75rem'},
@@ -419,6 +420,7 @@ export const semanticTokens = defineSemanticTokens({
     field: {value: '{sizes.9}'},
     segment: {value: 'calc({sizes.control.md} - 2 * {spacing.segment.inset})'},
     checkbox: {box: {value: '{sizes.4.5}'}, mark: {value: '{sizes.em80}'}},
+    radio: {dot: {value: '{sizes.2}'}},
     switch: {
       track: {width: {value: '{sizes.9}'}, height: {value: '{sizes.5}'}},
       thumb: {value: 'calc({sizes.switch.track.height} - 2 * {spacing.switch.inset})'}

@@ -17,7 +17,9 @@ const meta = {
     isDisabled: false,
     children: 'Also save its data cells'
   },
-  parameters: {controls: {include: ['isSelected', 'isDisabled', 'children']}},
+  parameters: {
+    controls: {include: ['isSelected', 'isDisabled', 'isIndeterminate', 'isLabelHidden', 'children']}
+  },
   render: args => <ControlledCheckbox {...args} />
 } satisfies Meta<typeof Checkbox>;
 
@@ -30,6 +32,12 @@ export const Default: Story = {};
 export const Checked: Story = {args: {isSelected: true}};
 
 export const Focused: Story = {play: focusByKeyboard};
+
+/** A dash, for a box over a list of which only some are picked. */
+export const Indeterminate: Story = {args: {isIndeterminate: true}};
+
+/** Its label names it for a screen reader alone, as a table row's box beside the row it picks. */
+export const HiddenLabel: Story = {args: {isLabelHidden: true, children: 'Pick Mercury'}};
 
 /** Its box fades and its label quiets, so it reads as unavailable on a touch screen too. */
 export const Disabled: Story = {args: {isDisabled: true, isSelected: true}};

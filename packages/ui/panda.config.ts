@@ -10,6 +10,7 @@ import {menuRecipe} from './src/recipes/menu.ts';
 import {nativeSelectRecipe} from './src/recipes/nativeSelect.ts';
 import {numberFieldRecipe} from './src/recipes/numberField.ts';
 import {popoverRecipe} from './src/recipes/popover.ts';
+import {radioGroupRecipe} from './src/recipes/radioGroup.ts';
 import {searchFieldRecipe} from './src/recipes/searchField.ts';
 import {segmentedControlRecipe} from './src/recipes/segmentedControl.ts';
 import {sliderRecipe} from './src/recipes/slider.ts';
@@ -104,6 +105,7 @@ export default defineConfig({
       nativeSelect: nativeSelectRecipe,
       numberField: numberFieldRecipe,
       popover: popoverRecipe,
+      radioGroup: radioGroupRecipe,
       searchField: searchFieldRecipe,
       segmentedControl: segmentedControlRecipe,
       slider: sliderRecipe,

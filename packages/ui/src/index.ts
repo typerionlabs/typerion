@@ -30,6 +30,8 @@ export {NumberField} from '#/NumberField.tsx';
 export type {NumberFieldProps} from '#/NumberField.tsx';
 export {Popover, PopoverTrigger} from '#/Popover.tsx';
 export type {PopoverProps} from '#/Popover.tsx';
+export {Radio, RadioGroup} from '#/RadioGroup.tsx';
+export type {RadioGroupProps, RadioProps} from '#/RadioGroup.tsx';
 export {RangeSlider} from '#/RangeSlider.tsx';
 export type {RangeSliderProps, RangeValue} from '#/RangeSlider.tsx';
 export {SearchField} from '#/SearchField.tsx';

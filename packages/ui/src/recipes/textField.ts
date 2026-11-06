@@ -17,7 +17,8 @@ export const textFieldRecipe = defineSlotRecipe({
       fontFamily: 'body',
       fontSize: 'label',
       fontWeight: 'label',
-      color: 'text'
+      color: 'text',
+      '[data-disabled] > &': {color: 'text.muted', _highContrast: {color: 'text.disabled'}}
     },
     input: {
       ...FIELD_BOX,
@@ -26,6 +27,7 @@ export const textFieldRecipe = defineSlotRecipe({
       paddingInline: 'field.inline',
       fontSize: 'field',
       _pointerCoarse: {...FIELD_COARSE, height: 'touchTarget'},
+      _placeholder: {color: 'text.muted'},
       // A few lines, as tall as the field's `rows`, and resizable only up and down. The element in the
       // selector outranks the touch height.
       '&:is(textarea)': {

@@ -42,6 +42,11 @@ export const checkGlyph: Glyph = (
   />
 );
 
+/** A level bar across the middle, a checkbox's mark for some of its items picked. */
+export const mixedGlyph: Glyph = (
+  <path d="M5 12H19" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+);
+
 /** Nucleo Sharp's `arrow-up-right`. */
 export const newTabGlyph: Glyph = (
   <>
