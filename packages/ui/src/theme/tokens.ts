@@ -56,7 +56,7 @@ export const tokens = defineTokens({
   },
   fonts: {
     sans: {value: "'Typerion Sans', system-ui, sans-serif"},
-    // Michroma is for titles and headings, in sentence case, at weight 400 only.
+    // Michroma is for titles and headings. It has one weight, 400.
     display: {value: "'Michroma', system-ui, sans-serif"}
   },
   fontSizes: {

@@ -113,7 +113,8 @@ A lean single-export file needs no sections. Leave a blank line before and after
 
 ## Comments
 
-- **Why, not what.** Drop a comment that restates the code.
+- **Why, not what.** Drop a comment that restates the code, the name, the type, or a convention that
+  holds everywhere (sentence case, the design system's look).
 - **A comment carries its own why,** never a pointer to `AGENTS.md` or a Notion page.
 - **State intent positively,** and layer once: put the shared why on the constant or type, not on
   every caller.

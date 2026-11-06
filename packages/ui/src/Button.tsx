@@ -17,7 +17,7 @@ export type ButtonProps = ButtonLook & Omit<AriaButtonProps, 'className'> & {cla
  * Components.
  */
 
-/** A button in the app's one look, in sentence case. It's React Aria's, so it works in any of its slots. */
+/** React Aria's button, so it works in any of its slots, such as a `TooltipTrigger`. */
 export function Button({variant, size, className, ...props}: ButtonProps) {
   return <AriaButton {...props} className={cx(button({variant, size}), className)} />;
 }
