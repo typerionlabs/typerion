@@ -220,6 +220,8 @@ export interface Session {
     signatureHelp(path: string, position: Position, triggerCharacter?: string): SignatureHelp | null;
     /** Where the symbol at `position` is defined. Empty when it isn't a symbol or has no source. */
     definition(path: string, position: Position): Location[];
+    /** Every place the program uses the symbol at `position`, its declarations included. Empty when it isn't a symbol. */
+    references(path: string, position: Position): Location[];
     /**
      * The quick fixes for the diagnostic with `code` at `range`, such as the imports that would declare a missing name.
      * Empty when it has none.

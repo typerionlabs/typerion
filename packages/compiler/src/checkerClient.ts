@@ -13,6 +13,7 @@ import type {
   CellCompletions,
   CellHover,
   CellOffset,
+  CellReferences,
   CellSignatureHelp,
   DefinitionTarget,
   RenameOutcome,
@@ -31,8 +32,8 @@ import type {
  * A newer question of the same feature cancels the one before, so fast typing never queues stale work.
  *
  * An answer holds for the text it was asked about, which may have changed by the time it arrives. A
- * completion, a resolved completion and each cell of a rename carry that text, and the caller applies
- * their edits only while the cell still reads exactly so.
+ * completion, a resolved completion, and each cell of a rename or of references carry that text, and the
+ * caller applies their edits or spans only while the cell still reads exactly so.
  */
 export type NotebookChecker = {
   /** Never rejects: a checker that crashed or was stopped answers `crashed`, and the next check recovers. */
@@ -58,6 +59,11 @@ export type NotebookChecker = {
     at: CellOffset,
     options?: QuestionOptions
   ) => Promise<LanguageOutcome<readonly DefinitionTarget[]>>;
+  /** Every place the cells use the name at `at`, its definitions included. */
+  readonly references: (
+    at: CellOffset,
+    options?: QuestionOptions
+  ) => Promise<LanguageOutcome<readonly CellReferences[]>>;
   readonly rename: (
     at: CellOffset,
     newName: string,
@@ -291,6 +297,7 @@ export function createCheckerClient(
     signatureHelp: (at, options = {}) =>
       ask({feature: 'signatureHelp', ...at, triggerCharacter: options.triggerCharacter}, options.signal),
     definition: (at, options = {}) => ask({feature: 'definition', ...at}, options.signal),
+    references: (at, options = {}) => ask({feature: 'references', ...at}, options.signal),
     rename: (at, newName, options = {}) => ask({feature: 'rename', ...at, newName}, options.signal),
     dispose: () => {
       stop(STOPPED_MESSAGE);

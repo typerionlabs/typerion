@@ -18,6 +18,7 @@ export type {
   CellEdit,
   CellHover,
   CellOffset,
+  CellReferences,
   CellRenameChange,
   CellSignature,
   CellSignatureHelp,

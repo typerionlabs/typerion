@@ -5,6 +5,7 @@ import type {
   CellCompletions,
   CellHover,
   CellOffset,
+  CellReferences,
   CellSignatureHelp,
   DefinitionTarget,
   RenameOutcome,
@@ -27,6 +28,7 @@ export type LanguageAnswers = {
   readonly resolveCompletion: ResolvedCompletion;
   readonly signatureHelp: CellSignatureHelp | undefined;
   readonly definition: readonly DefinitionTarget[];
+  readonly references: readonly CellReferences[];
   readonly rename: RenameOutcome;
 };
 
@@ -44,6 +46,7 @@ export type LanguageQuestion =
     }
   | (CellOffset & {readonly feature: 'signatureHelp'; readonly triggerCharacter: string | undefined})
   | (CellOffset & {readonly feature: 'definition'})
+  | (CellOffset & {readonly feature: 'references'})
   | (CellOffset & {readonly feature: 'rename'; readonly newName: string});
 
 export type LanguageAnswer = {

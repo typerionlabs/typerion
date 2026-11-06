@@ -1,0 +1,999 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 33efa062..04202d39 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1488,6 +1488,10 @@ dependencies = [
+  "tsrs_core",
+  "tsrs_diagnostics",
+  "tsrs_execute",
++ "tsrs_ls",
++ "tsrs_lsproto",
++ "tsrs_modulespecifiers",
++ "tsrs_project",
+  "tsrs_scanner",
+  "tsrs_vfs",
+ ]
+diff --git a/crates/tsrs_project/src/background/queue.rs b/crates/tsrs_project/src/background/queue.rs
+index af95aab2..8eece57b 100644
+--- a/crates/tsrs_project/src/background/queue.rs
++++ b/crates/tsrs_project/src/background/queue.rs
+@@ -1,3 +1,4 @@
++use std::cell::RefCell;
+ use std::collections::VecDeque;
+ use std::sync::{Arc, Condvar, Mutex, OnceLock, RwLock};
+ 
+@@ -67,13 +68,38 @@ fn worker_pool() -> &'static workerPool {
+     })
+ }
+ 
+-// Go `go f()` for work that is not tracked by a Queue (timer callbacks): runs `f` on the shared workers.
+-pub fn go(f: impl FnOnce() + Send + 'static) {
++thread_local! {
++    // Without threads (tsrs_core::NO_THREADS), tasks wait here for `run_pending`, which the wasm session calls
++    // after each request: the moment a goroutine would have run, once the request that enqueued it has returned.
++    static DEFERRED: RefCell<VecDeque<task>> = const { RefCell::new(VecDeque::new()) };
++}
++
++fn push_task(task: task) {
++    if tsrs_core::NO_THREADS {
++        DEFERRED.with_borrow_mut(|deferred| deferred.push_back(task));
++        return;
++    }
+     let pool = worker_pool();
+-    pool.tasks.lock().unwrap().push_back(Box::new(f));
++    pool.tasks.lock().unwrap().push_back(task);
+     pool.available.notify_one();
+ }
+ 
++/// Without threads, runs every task enqueued so far, and the tasks those enqueue, on the calling thread. A no-op
++/// with threads, where the workers run them.
++pub fn run_pending() {
++    if !tsrs_core::NO_THREADS {
++        return;
++    }
++    while let Some(task) = DEFERRED.with_borrow_mut(VecDeque::pop_front) {
++        task();
++    }
++}
++
++// Go `go f()` for work that is not tracked by a Queue (timer callbacks): runs `f` on the shared workers.
++pub fn go(f: impl FnOnce() + Send + 'static) {
++    push_task(Box::new(f));
++}
++
+ // queue.go:16
+ // NewQueue creates a new background queue for managing background tasks execution.
+ pub fn new_queue() -> Queue {
+@@ -107,15 +133,17 @@ impl Queue {
+             f(&ctx);
+             drop(done);
+         });
+-        let pool = worker_pool();
+-        pool.tasks.lock().unwrap().push_back(task);
+-        pool.available.notify_one();
++        push_task(task);
+     }
+ 
+     // queue.go:44
+     // Wait waits for all active tasks to complete.
+     // It does not prevent new tasks from being enqueued while waiting.
+     pub fn wait(&self) {
++        if tsrs_core::NO_THREADS {
++            run_pending();
++            return;
++        }
+         // Waits for background workers, without holding a run slot (`tsrs_core::runslots`).
+         tsrs_core::runslots::blocking(|| {
+             let mut count = self.pending.count.lock().unwrap();
+diff --git a/crates/tsrs_project/src/background/timer.rs b/crates/tsrs_project/src/background/timer.rs
+index 491682f3..119df55f 100644
+--- a/crates/tsrs_project/src/background/timer.rs
++++ b/crates/tsrs_project/src/background/timer.rs
+@@ -81,8 +81,13 @@ pub struct Timer {
+ 
+ // Go `time.AfterFunc(d, f)`.
+ pub fn after_func(d: Duration, f: impl Fn() + Send + Sync + 'static) -> Timer {
+-    let t = timer_thread();
+     let f: callback = Arc::new(f);
++    // Without threads (tsrs_core::NO_THREADS) there is no timer thread: a timer stays armed and never fires. The
++    // wasm session needs none of them, since they only clean idle caches and debounce work a request also runs.
++    if tsrs_core::NO_THREADS {
++        return Timer { id: 0, f };
++    }
++    let t = timer_thread();
+     let mut st = t.st.lock().unwrap();
+     st.next_id += 1;
+     let id = st.next_id;
+@@ -102,12 +107,18 @@ fn schedule(st: &mut timerState, id: u64, d: Duration, f: callback) {
+ impl Timer {
+     // Go `t.Stop()`: reports whether the call stopped the timer (false if it already fired or was stopped).
+     pub fn stop(&self) -> bool {
++        if tsrs_core::NO_THREADS {
++            return false;
++        }
+         let t = timer_thread();
+         t.st.lock().unwrap().pending.remove(&self.id).is_some()
+     }
+ 
+     // Go `t.Reset(d)`: re-arms the timer (also after it fired); reports whether it was pending.
+     pub fn reset(&self, d: Duration) -> bool {
++        if tsrs_core::NO_THREADS {
++            return true;
++        }
+         let t = timer_thread();
+         let mut st = t.st.lock().unwrap();
+         let was_pending = st.pending.contains_key(&self.id);
+diff --git a/crates/tsrs_wasm/Cargo.toml b/crates/tsrs_wasm/Cargo.toml
+index 4ca18555..3ec84566 100644
+--- a/crates/tsrs_wasm/Cargo.toml
++++ b/crates/tsrs_wasm/Cargo.toml
+@@ -26,6 +26,11 @@ tsrs_vfs.workspace = true
+ tsrs_compiler.workspace = true
+ tsrs_execute = { path = "../tsrs_execute" }
+ tsrs_contentmapper = { path = "../tsrs_contentmapper" }
++# The language service session (src/session.rs).
++tsrs_project.workspace = true
++tsrs_ls.workspace = true
++tsrs_lsproto.workspace = true
++tsrs_modulespecifiers.workspace = true
+ 
+ [dev-dependencies]
+ # Only the encoder-equality test uses it; dev-dependencies never link into the module.
+diff --git a/crates/tsrs_wasm/src/lib.rs b/crates/tsrs_wasm/src/lib.rs
+index 12893959..e9a8cd66 100644
+--- a/crates/tsrs_wasm/src/lib.rs
++++ b/crates/tsrs_wasm/src/lib.rs
+@@ -12,6 +12,7 @@
+ 
+ mod host;
+ mod json;
++pub mod session;
+ mod sys;
+ 
+ use std::io::Write;
+@@ -98,6 +99,17 @@ mod abi {
+         status
+     }
+ 
++    /// Runs the session request in the input buffer (`crate::session`) and returns its status. The session lives
++    /// as long as the instance.
++    #[unsafe(no_mangle)]
++    pub extern "C" fn tsrs_session() -> i32 {
++        super::session::install_panic_hook();
++        let request = INPUT.with_borrow_mut(std::mem::take);
++        let (status, reply) = super::session::handle(&request);
++        OUTPUT.with_borrow_mut(|output| *output = reply.into_bytes());
++        status
++    }
++
+     #[unsafe(no_mangle)]
+     pub extern "C" fn tsrs_output() -> *const u8 {
+         OUTPUT.with_borrow(Vec::as_ptr)
+diff --git a/crates/tsrs_wasm/src/session.rs b/crates/tsrs_wasm/src/session.rs
+new file mode 100644
+index 00000000..cdb5b6ef
+--- /dev/null
++++ b/crates/tsrs_wasm/src/session.rs
+@@ -0,0 +1,471 @@
++// A language service session that lives as long as the instance, for editor features: hover, completions,
++// signature help, go to definition, find references, quick fixes and rename. Unlike `crate::run`, which checks once and ends, a session keeps its
++// program between requests, so a request after an edit only reparses the edited file.
++//
++// The host writes a request to the input buffer (`tsrs_input`), calls `tsrs_session`, and reads the reply at
++// `tsrs_output`. A request is NUL-separated UTF-8 fields, the command first:
++//
++// | command | fields | reply |
++// | --- | --- | --- |
++// | `init` | cwd, flags (`REQUEST_CASE_INSENSITIVE`) | empty |
++// | `open` | path, version, text | empty |
++// | `change` | path, version, text (the whole document) | empty |
++// | `close` | path | empty |
++// | `hover` | path, line, character | LSP `Hover` JSON, or `null` |
++// | `completion` | path, line, character, trigger character (may be empty) | LSP `CompletionList` JSON, or `null` |
++// | `resolve` | the JSON of one `CompletionItem` from a `completion` reply | LSP `CompletionItem` JSON |
++// | `signature` | path, line, character, trigger character (may be empty) | LSP `SignatureHelp` JSON, or `null` |
++// | `definition` | path, line, character | LSP `Location[]` JSON |
++// | `references` | path, line, character | LSP `Location[]` JSON, declarations included |
++// | `fixes` | path, start line, start character, end line, end character, diagnostic code | LSP `CodeAction[]` JSON |
++// | `declarations` | the paths of the open cells to declare | `{path: text}` of each `.d.ts` |
++// | `rename` | path, line, character, new name | LSP `WorkspaceEdit` JSON, or `null` |
++// | `check` | the paths of every open cell | `{"diagnostics": DiagnosticResponse[], "files": {path: text}}` |
++//
++// `declarations` writes each file's declarations, as `tsc --declaration` would, whether or not the options ask
++// for them, so another language can read the types the files export. It reports no diagnostics.
++//
++// `fixes` asks for the quick fixes of one diagnostic, such as the imports that would declare a missing name.
++//
++// `check` type-checks the files on the session's program and emits their JavaScript, so a per-edit check does
++// not build a program from scratch as `tsc` does. Its diagnostics are the `DiagnosticResponse` shape of
++// `crate::run`'s JSON reply, and `files` maps each emitted path to its text.
++//
++// Positions are UTF-16, as in a browser editor. Files that are not open (the tsconfig, declaration files) come
++// from the host file system. When they change, the host makes a new instance: a session caches what it reads.
++// `tsrs_session` returns 0, or 1 with an error text as the reply.
++//
++// The session's background work (snapshot updates, auto-import adoption) runs on worker threads natively. Without
++// threads it waits in `tsrs_project::background`, and `handle` runs it after each request, which is when a
++// goroutine would have got the processor.
++
++use std::cell::RefCell;
++use std::sync::{Arc, Mutex, Once};
++use std::time::Duration;
++
++use tsrs_ast::Diagnostic;
++use tsrs_compiler::{EmitOnly, EmitOptions, WriteFileData, sort_and_deduplicate_diagnostics};
++use tsrs_core::collections::OrderedMap;
++use tsrs_core::json::Value;
++use tsrs_core::tspath::normalize_path;
++use tsrs_core::{CheckerLifetime, Context, P, Tristate, with_checker_lifetime};
++use tsrs_ls::{LanguageService, lsconv, lsutil};
++use tsrs_lsproto as lsproto;
++use tsrs_modulespecifiers::ImportModuleSpecifierPreference;
++use tsrs_project::{CheckerPoolOptions, Session, SessionInit, SessionOptions, new_session};
++use tsrs_vfs::bundled;
++
++thread_local! {
++    static SESSION: RefCell<Option<Arc<Session>>> = const { RefCell::new(None) };
++}
++
++/// Installs the panic hook once: a panic prints Rust's message on stderr and exits with status 5, as `tsrs_run`
++/// does for every run.
++pub fn install_panic_hook() {
++    static ONCE: Once = Once::new();
++    ONCE.call_once(|| {
++        let default_hook = std::panic::take_hook();
++        std::panic::set_hook(Box::new(move |info| {
++            default_hook(info);
++            std::process::exit(tsrs_execute::tsc::ExitStatus::NotImplemented as i32);
++        }));
++    });
++}
++
++/// Runs one session request (see the module comment). Returns the status and the reply.
++#[must_use]
++pub fn handle(request: &[u8]) -> (i32, String) {
++    let request = tsrs_core::utf8::from_utf8_lossy(request).into_owned();
++    let fields: Vec<&str> = request.split('\0').collect();
++    let outcome = dispatch(&fields);
++    // The work the request queued runs now, before the next request, as a goroutine would have.
++    tsrs_project::background::run_pending();
++    match outcome {
++        Ok(reply) => (0, reply),
++        Err(error) => (1, error),
++    }
++}
++
++fn dispatch(fields: &[&str]) -> Result<String, String> {
++    let field = |index: usize| -> Result<&str, String> {
++        fields.get(index).copied().ok_or_else(|| format!("{}: missing field {index}", fields[0]))
++    };
++    let number = |index: usize| -> Result<u32, String> {
++        field(index)?.parse().map_err(|_| format!("{}: field {index} is not a number", fields[0]))
++    };
++    let position = || -> Result<lsproto::Position, String> {
++        Ok(lsproto::Position { line: number(2)?, character: number(3)? })
++    };
++    let trigger = || fields.get(4).copied().filter(|trigger| !trigger.is_empty());
++    match field(0)? {
++        "init" => {
++            init(field(1)?, field(2)?.parse().unwrap_or(0));
++            Ok(String::new())
++        }
++        "open" => {
++            let version = i32::try_from(number(2)?).unwrap_or(i32::MAX);
++            session()?.did_open_file(
++                &Context::background(),
++                uri(field(1)?),
++                version,
++                field(3)?.to_string(),
++                lsproto::LanguageKind::TypeScriptReact,
++            );
++            Ok(String::new())
++        }
++        "change" => {
++            let version = i32::try_from(number(2)?).unwrap_or(i32::MAX);
++            let change = lsproto::TextDocumentContentChangePartialOrWholeDocument {
++                partial: None,
++                whole_document: Some(lsproto::TextDocumentContentChangeWholeDocument {
++                    text: field(3)?.to_string(),
++                }),
++            };
++            session()?.did_change_file(&Context::background(), uri(field(1)?), version, vec![change]);
++            Ok(String::new())
++        }
++        "close" => {
++            session()?.did_close_file(&Context::background(), uri(field(1)?));
++            Ok(String::new())
++        }
++        "hover" => {
++            let params = lsproto::HoverParams {
++                text_document: lsproto::TextDocumentIdentifier { uri: uri(field(1)?) },
++                position: position()?,
++                work_done_token: None,
++                verbosity_level: None,
++            };
++            let ctx = request_context();
++            let service = session()?
++                .get_language_service(&ctx, &params.text_document.uri)
++                .map_err(to_text)?;
++            let response = service.provide_hover(&ctx, &params).map_err(to_text)?;
++            marshal_option(response.hover.as_ref())
++        }
++        "completion" => {
++            let document = uri(field(1)?);
++            let position = position()?;
++            let trigger = trigger();
++            let completion_context = lsproto::CompletionContext {
++                trigger_kind: if trigger.is_some() {
++                    lsproto::CompletionTriggerKind::TriggerCharacter
++                } else {
++                    lsproto::CompletionTriggerKind::Invoked
++                },
++                trigger_character: trigger.map(str::to_string),
++            };
++            let response = with_auto_imports(&document, |ctx, service| {
++                service.provide_completion(ctx, &document, position, Some(&completion_context))
++            })?;
++            if let Some(list) = &response.list {
++                return lsproto::marshal(list);
++            }
++            match &response.items {
++                Some(items) => Ok(format!(
++                    "{{\"isIncomplete\":false,\"items\":{}}}",
++                    lsproto::marshal(items)?
++                )),
++                None => Ok("null".to_string()),
++            }
++        }
++        "resolve" => resolve(field(1)?),
++        "check" => check(&fields[1..]),
++        "declarations" => declarations(&fields[1..]),
++        "signature" => {
++            let document = uri(field(1)?);
++            let position = position()?;
++            let trigger = trigger();
++            let signature_context = lsproto::SignatureHelpContext {
++                trigger_kind: if trigger.is_some() {
++                    lsproto::SignatureHelpTriggerKind::TriggerCharacter
++                } else {
++                    lsproto::SignatureHelpTriggerKind::Invoked
++                },
++                trigger_character: trigger.map(str::to_string),
++                is_retrigger: false,
++                active_signature_help: None,
++            };
++            let ctx = request_context();
++            let service = session()?.get_language_service(&ctx, &document).map_err(to_text)?;
++            let response = service
++                .provide_signature_help(&ctx, &document, position, Some(&signature_context))
++                .map_err(to_text)?;
++            marshal_option(response.signature_help.as_ref())
++        }
++        "definition" => {
++            let document = uri(field(1)?);
++            let position = position()?;
++            let ctx = request_context();
++            let service = session()?.get_language_service(&ctx, &document).map_err(to_text)?;
++            let response = service.provide_definition(&ctx, &document, position).map_err(to_text)?;
++            // One shape for the host: a list of locations, however the service answered.
++            let locations: Vec<lsproto::Location> = response
++                .location
++                .into_iter()
++                .chain(response.locations.into_iter().flatten())
++                .chain(response.definition_links.into_iter().flatten().map(|link| {
++                    lsproto::Location { uri: link.target_uri, range: link.target_selection_range }
++                }))
++                .collect();
++            lsproto::marshal(&locations)
++        }
++        "references" => {
++            let params = lsproto::ReferenceParams {
++                text_document: lsproto::TextDocumentIdentifier { uri: uri(field(1)?) },
++                position: position()?,
++                work_done_token: None,
++                partial_result_token: None,
++                context: lsproto::ReferenceContext { include_declaration: true },
++            };
++            let ctx = request_context();
++            let service = session()?
++                .get_language_service(&ctx, &params.text_document.uri)
++                .map_err(to_text)?;
++            let response = service.provide_references(&ctx, &params, None).map_err(to_text)?;
++            lsproto::marshal(&response.locations.unwrap_or_default())
++        }
++        "fixes" => {
++            let document = uri(field(1)?);
++            let range = lsproto::Range {
++                start: lsproto::Position { line: number(2)?, character: number(3)? },
++                end: lsproto::Position { line: number(4)?, character: number(5)? },
++            };
++            let code = i32::try_from(number(6)?).map_err(|error| error.to_string())?;
++            let diagnostic = lsproto::Diagnostic {
++                range,
++                code: Some(lsproto::IntegerOrString { integer: Some(code), string: None }),
++                // The providers read only the range and the code, but the message must be set to serialize.
++                message: lsproto::StringOrMarkupContent { string: Some(String::new()), markup_content: None },
++                ..Default::default()
++            };
++            let params = lsproto::CodeActionParams {
++                work_done_token: None,
++                partial_result_token: None,
++                text_document: lsproto::TextDocumentIdentifier { uri: document.clone() },
++                range,
++                context: lsproto::CodeActionContext {
++                    diagnostics: vec![diagnostic],
++                    only: Some(vec![lsproto::CodeActionKind::QuickFix]),
++                    trigger_kind: None,
++                },
++            };
++            // An import fix reads the auto-import registry, as an auto-import completion does.
++            let response = with_auto_imports(&document, |ctx, service| service.provide_code_actions(ctx, &params))?;
++            let actions: Vec<lsproto::CodeAction> = response
++                .command_or_code_action_array
++                .into_iter()
++                .flatten()
++                .filter_map(|entry| entry.code_action)
++                .collect();
++            lsproto::marshal(&actions)
++        }
++        "rename" => {
++            let params = lsproto::RenameParams {
++                text_document: lsproto::TextDocumentIdentifier { uri: uri(field(1)?) },
++                position: position()?,
++                work_done_token: None,
++                new_name: field(4)?.to_string(),
++            };
++            let ctx = request_context();
++            let service = session()?
++                .get_language_service(&ctx, &params.text_document.uri)
++                .map_err(to_text)?;
++            let response = service.provide_rename(&ctx, &params, None).map_err(to_text)?;
++            marshal_option(response.workspace_edit.as_ref())
++        }
++        command => Err(format!("unknown command {command}")),
++    }
++}
++
++/// Starts the session over the host file system. Libs come from the module's bundled copies.
++fn init(cwd: &str, flags: u32) {
++    // The one-thread rayon pool must exist before any other rayon use (tsrs_compiler::worker_pool).
++    tsrs_compiler::worker_pool();
++    let case_sensitive = flags & crate::REQUEST_CASE_INSENSITIVE == 0;
++    let cwd = normalize_path(if cwd.is_empty() { "/" } else { cwd });
++    let options = SessionOptions {
++        current_directory: cwd,
++        default_library_path: bundled::lib_path(),
++        typings_location: String::new(),
++        position_encoding: lsproto::PositionEncodingKind::UTF16,
++        watch_enabled: false,
++        logging_enabled: false,
++        telemetry_enabled: false,
++        push_diagnostics_enabled: false,
++        run_external_code: false,
++        debounce_delay: Duration::ZERO,
++        checker_pool_options: CheckerPoolOptions::default(),
++    };
++    let session = new_session(&SessionInit {
++        background_ctx: request_context(),
++        options: Arc::new(options),
++        fs: Arc::new(bundled::wrap_fs(crate::host::HostFs::new(case_sensitive))),
++        client: None,
++        logger: None,
++        npm_executor: None,
++        parse_cache: None,
++        content_mapped_parse_cache: None,
++    });
++    // Auto-imports name a file by its `paths` alias rather than a relative path, so an import of a notebook
++    // cell reads `cell:<name>`, and they write braces without inner spaces and single quotes
++    // (`import {a} from 'cell:config'`), even in a file with no import to copy the style from.
++    let mut preferences = lsutil::new_default_user_preferences();
++    preferences.import_module_specifier_preference = ImportModuleSpecifierPreference::NonRelative;
++    preferences.quote_preference = lsutil::QuotePreference::Single;
++    preferences.format_code_settings.insert_space_after_opening_and_before_closing_nonempty_braces =
++        Tristate::False;
++    session.initialize_with_user_config(preferences);
++    SESSION.with(|slot| *slot.borrow_mut() = Some(session));
++}
++
++/// Diagnostics and emit for `cell_paths` on the session's program: each file's syntactic and semantic
++/// diagnostics, then the project's own (config, program, and global ones such as a name declared in two files),
++/// then emit's.
++fn check(cell_paths: &[&str]) -> Result<String, String> {
++    let first = cell_paths.first().ok_or_else(|| "check: no cell paths".to_string())?;
++    let ctx = with_checker_lifetime(&request_context(), CheckerLifetime::Diagnostics);
++    let session = session()?;
++    let (project, service, _) =
++        session.get_language_service_and_projects_for_file(&ctx, &uri(first)).map_err(to_text)?;
++    let program = service.get_program();
++
++    let mut diagnostics: Vec<P<Diagnostic>> = Vec::new();
++    let mut files = Vec::with_capacity(cell_paths.len());
++    for path in cell_paths {
++        let Some(file) = program.get_source_file(path) else {
++            continue;
++        };
++        diagnostics.extend(program.get_syntactic_diagnostics(&ctx, Some(file)));
++        diagnostics.extend(program.get_semantic_diagnostics(&ctx, Some(file)));
++        files.push(file);
++    }
++    diagnostics.extend(project.get_project_diagnostics(&ctx));
++
++    let written: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
++    let write = |path: &str, text: &str, _data: &mut WriteFileData| -> Result<(), String> {
++        written.lock().unwrap().push((path.to_string(), text.to_string()));
++        Ok(())
++    };
++    let emitted = program.emit(
++        &ctx,
++        &EmitOptions {
++            target_source_files: Some(files),
++            emit_only: EmitOnly::EmitOnlyJs,
++            force_emit: false,
++            write_file: Some(&write),
++        },
++    );
++    diagnostics.extend(emitted.diagnostics);
++
++    let sorted = sort_and_deduplicate_diagnostics(&diagnostics);
++    let diagnostics_json = String::from_utf8(crate::json::encode(&sorted)).map_err(|error| error.to_string())?;
++    let mut files_object: OrderedMap<String, Value> = OrderedMap::default();
++    for (path, text) in written.into_inner().unwrap() {
++        files_object.insert(path, Value::String(text));
++    }
++    let files_json = tsrs_core::json::marshal(&Value::Object(files_object))?;
++    Ok(format!("{{\"diagnostics\":{diagnostics_json},\"files\":{files_json}}}"))
++}
++
++/// Each of `paths`' declarations, forced, on the session's program.
++fn declarations(paths: &[&str]) -> Result<String, String> {
++    let first = paths.first().ok_or_else(|| "declarations: no paths".to_string())?;
++    let ctx = request_context();
++    let session = session()?;
++    let (_, service, _) = session.get_language_service_and_projects_for_file(&ctx, &uri(first)).map_err(to_text)?;
++    let program = service.get_program();
++    let files: Vec<_> = paths.iter().filter_map(|path| program.get_source_file(path)).collect();
++    let written: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
++    let write = |path: &str, text: &str, _data: &mut WriteFileData| -> Result<(), String> {
++        written.lock().unwrap().push((path.to_string(), text.to_string()));
++        Ok(())
++    };
++    program.emit(
++        &ctx,
++        &EmitOptions {
++            target_source_files: Some(files),
++            emit_only: EmitOnly::EmitOnlyDts,
++            force_emit: true,
++            write_file: Some(&write),
++        },
++    );
++    let mut files_object: OrderedMap<String, Value> = OrderedMap::default();
++    for (path, text) in written.into_inner().unwrap() {
++        files_object.insert(path, Value::String(text));
++    }
++    tsrs_core::json::marshal(&Value::Object(files_object))
++}
++
++fn resolve(item_json: &str) -> Result<String, String> {
++    let item: lsproto::CompletionItem =
++        lsproto::unmarshal(item_json.as_bytes()).map_err(|error| error.to_string())?;
++    let data = item.data.clone().ok_or_else(|| "resolve: the item has no data".to_string())?;
++    let ctx = request_context();
++    let service = session()?
++        .get_language_service(&ctx, &lsconv::file_name_to_document_uri(&data.file_name))
++        .map_err(to_text)?;
++    let resolved = service.resolve_completion_item(&ctx, item, Some(&data)).map_err(to_text)?;
++    lsproto::marshal(&resolved)
++}
++
++/// Runs `request` on the language service for `document`. A request that can offer imports from other files
++/// needs the auto-import registry, which the session builds only on demand. Then the request runs again on a
++/// snapshot that has it, as the language server does.
++fn with_auto_imports<T>(
++    document: &lsproto::DocumentUri,
++    request: impl Fn(&Context, &LanguageService) -> Result<T, lsproto::Error>,
++) -> Result<T, String> {
++    let ctx = request_context();
++    let session = session()?;
++    let mut outcome: Option<Result<T, lsproto::Error>> = None;
++    session
++        .with_language_service_and_snapshot(&ctx, document, |service, snapshot| {
++            let first = request(&ctx, &service);
++            outcome = Some(match first {
++                Err(error) if tsrs_ls::is_err_needs_auto_imports(&error) => session
++                    .get_language_service_with_auto_imports(&ctx, &snapshot, document)
++                    .and_then(|service| request(&ctx, &service)),
++                other => other,
++            });
++            Ok(None)
++        })
++        .map_err(to_text)?;
++    outcome.ok_or_else(|| "the request did not run".to_string())?.map_err(to_text)
++}
++
++fn session() -> Result<Arc<Session>, String> {
++    SESSION
++        .with(|slot| slot.borrow().clone())
++        .ok_or_else(|| "the session has not been started (init)".to_string())
++}
++
++fn uri(path: &str) -> lsproto::DocumentUri {
++    lsconv::file_name_to_document_uri(path)
++}
++
++fn to_text(error: lsproto::Error) -> String {
++    error.to_string()
++}
++
++fn marshal_option<T: lsproto::Json>(value: Option<&T>) -> Result<String, String> {
++    match value {
++        Some(value) => lsproto::marshal(value),
++        None => Ok("null".to_string()),
++    }
++}
++
++/// A request's context: the capabilities of a browser editor that renders Markdown and inserts snippets.
++fn request_context() -> Context {
++    let mut caps = lsproto::ResolvedClientCapabilities::default();
++    caps.text_document.hover.content_format = vec![lsproto::MarkupKind::Markdown];
++    let item = &mut caps.text_document.completion.completion_item;
++    item.documentation_format = vec![lsproto::MarkupKind::Markdown];
++    item.label_details_support = true;
++    item.insert_replace_support = true;
++    caps.text_document.completion.context_support = true;
++    let signature = &mut caps.text_document.signature_help.signature_information;
++    signature.documentation_format = vec![lsproto::MarkupKind::Markdown];
++    signature.parameter_information.label_offset_support = true;
++    signature.active_parameter_support = true;
++    lsproto::with_client_capabilities(&Context::background(), Arc::new(caps))
++}
+diff --git a/npm/tsrs-wasm/browser.d.ts b/npm/tsrs-wasm/browser.d.ts
+new file mode 100644
+index 00000000..c3044fb8
+--- /dev/null
++++ b/npm/tsrs-wasm/browser.d.ts
+@@ -0,0 +1,12 @@
++// The browser entry: the index declarations, with `loadModule` as the browser implements it (always asynchronous).
++import type { WasmModule } from "./core.js";
++
++export * from "./index.js";
++
++/**
++ * Compiles tsrs.wasm (next to this file by default) from a URL, a Response, the bytes or a compiled module. The first
++ * call that succeeds decides; later calls return the same module. A failed load is not cached.
++ */
++export declare function loadModule(
++    source?: string | { readonly href: string } | Response | ArrayBuffer | ArrayBufferView | WasmModule,
++): Promise<WasmModule>;
+diff --git a/npm/tsrs-wasm/browser.js b/npm/tsrs-wasm/browser.js
+index 76559932..250a715a 100644
+--- a/npm/tsrs-wasm/browser.js
++++ b/npm/tsrs-wasm/browser.js
+@@ -4,13 +4,21 @@
+ // asynchronously.
+ import { makeRequest, memoryFileSystem, parseReply, runTscAsync } from "./core.js";
+ 
++export { createSession, memoryFileSystem, runTsc, runTscAsync } from "./core.js";
++
+ let loading;
+ 
+-/** Fetches and compiles tsrs.wasm (next to this file by default). A failed load is not cached. */
+-export function loadModule(url = new URL("./tsrs.wasm", import.meta.url)) {
++/**
++ * Compiles tsrs.wasm (next to this file by default). `source` is where to load it from: a URL, a Response, the bytes
++ * or a compiled `WebAssembly.Module`, so a script can hand over bytes it read itself. The first call that succeeds
++ * decides; later calls return the same module. A failed load is not cached.
++ */
++export function loadModule(source = new URL("./tsrs.wasm", import.meta.url)) {
+     loading ??= (async () => {
+-        const response = await fetch(url);
+-        if (!response.ok) throw new Error(`tsrs-wasm: fetching ${url} failed with ${response.status}`);
++        if (source instanceof WebAssembly.Module) return source;
++        if (source instanceof ArrayBuffer || ArrayBuffer.isView(source)) return WebAssembly.compile(source);
++        const response = source instanceof Response ? source : await fetch(source);
++        if (!response.ok) throw new Error(`tsrs-wasm: fetching ${source} failed with ${response.status}`);
+         if (WebAssembly.compileStreaming && (response.headers.get("content-type") ?? "").startsWith("application/wasm")) {
+             return WebAssembly.compileStreaming(response);
+         }
+diff --git a/npm/tsrs-wasm/core.d.ts b/npm/tsrs-wasm/core.d.ts
+index 276b86a4..3e32dd44 100644
+--- a/npm/tsrs-wasm/core.d.ts
++++ b/npm/tsrs-wasm/core.d.ts
+@@ -103,3 +103,151 @@ export interface Diagnostic {
+ }
+ 
+ export declare function parseReply(reply: Uint8Array): Diagnostic[];
++
++/** An LSP position: a zero-based line and UTF-16 character. */
++export interface Position {
++    line: number;
++    character: number;
++}
++
++/** An LSP range. */
++export interface Range {
++    start: Position;
++    end: Position;
++}
++
++/** An LSP `TextEdit`. */
++export interface TextEdit {
++    range: Range;
++    newText: string;
++}
++
++/** An LSP `MarkupContent`. The session asks for Markdown. */
++export interface MarkupContent {
++    kind: "markdown" | "plaintext";
++    value: string;
++}
++
++/** An LSP `Hover`, as the session returns it. */
++export interface Hover {
++    contents: MarkupContent;
++    range?: Range;
++}
++
++/** An LSP `CompletionItem`. `data` is the language service's own: pass the item back unchanged to `resolve`. */
++export interface CompletionItem {
++    label: string;
++    labelDetails?: { detail?: string; description?: string };
++    /** An LSP `CompletionItemKind`, for example 2 for a method. */
++    kind?: number;
++    detail?: string;
++    documentation?: MarkupContent | string;
++    sortText?: string;
++    filterText?: string;
++    insertText?: string;
++    /** 1 plain text, 2 a snippet. */
++    insertTextFormat?: 1 | 2;
++    textEdit?: TextEdit | { newText: string; insert: Range; replace: Range };
++    /** Edits elsewhere in the file, such as the import line of an auto-import. */
++    additionalTextEdits?: TextEdit[];
++    commitCharacters?: string[];
++    data?: unknown;
++}
++
++/** An LSP `CompletionList`. */
++export interface CompletionList {
++    isIncomplete: boolean;
++    items: CompletionItem[];
++}
++
++/** An LSP `ParameterInformation`. The label is the parameter's text, or its offsets in the signature label. */
++export interface ParameterInformation {
++    label: string | [number, number];
++    documentation?: MarkupContent | string;
++}
++
++/** An LSP `SignatureInformation`. */
++export interface SignatureInformation {
++    label: string;
++    documentation?: MarkupContent | string;
++    parameters?: ParameterInformation[];
++    activeParameter?: number;
++}
++
++/** An LSP `SignatureHelp`. */
++export interface SignatureHelp {
++    signatures: SignatureInformation[];
++    activeSignature?: number;
++    activeParameter?: number;
++}
++
++/** An LSP `Location`. The uri is a `file://` URL of a path in the host file system. */
++export interface Location {
++    uri: string;
++    range: Range;
++}
++
++/** An LSP `CodeAction` the session offers as a quick fix. `edit.changes` maps a `file://` URL to its edits. */
++export interface CodeAction {
++    title: string;
++    kind?: string;
++    isPreferred?: boolean;
++    edit?: { changes?: Record<string, TextEdit[]> };
++}
++
++export interface SessionOptions {
++    /** The file system for files that are not open. */
++    fs: HostFileSystem;
++    /** Absolute, with `/` separators. Default `/`. */
++    cwd?: string;
++    caseInsensitive?: boolean;
++}
++
++/**
++ * A language service session that keeps its program between requests. Paths are absolute. A crash ends the session:
++ * that call throws, and so does every later one.
++ */
++export interface Session {
++    open(path: string, version: number, text: string): void;
++    /** Replaces the whole text of an open file. */
++    change(path: string, version: number, text: string): void;
++    close(path: string): void;
++    hover(path: string, position: Position): Hover | null;
++    completion(path: string, position: Position, triggerCharacter?: string): CompletionList | null;
++    /** Adds an item's details: its documentation and, for an auto-import, the import edit. */
++    resolve(item: CompletionItem): CompletionItem;
++    /** The signatures of the call around `position`, with the active parameter. */
++    signatureHelp(path: string, position: Position, triggerCharacter?: string): SignatureHelp | null;
++    /** Where the symbol at `position` is defined. Empty when it isn't a symbol or has no source. */
++    definition(path: string, position: Position): Location[];
++    /** Every place the program uses the symbol at `position`, its declarations included. Empty when it isn't a symbol. */
++    references(path: string, position: Position): Location[];
++    /**
++     * The quick fixes for the diagnostic with `code` at `range`, such as the imports that would declare a missing name.
++     * Empty when it has none.
++     */
++    fixes(path: string, range: Range, code: number): CodeAction[];
++    /**
++     * Type-checks the open files at `paths` on the session's program and emits their JavaScript, as a `tsc` run would,
++     * without building a program from scratch. `files` maps each emitted path to its text. Diagnostics that belong to
++     * no file, such as a broken configuration, come first.
++     */
++    check(paths: string[]): { diagnostics: Diagnostic[]; files: Record<string, string> };
++    /**
++     * Each open file's declarations, as `tsc --declaration` would write them, by the `.d.ts` path, whether or not the
++     * options ask for them. No diagnostics: a declaration that cannot be written is left out.
++     */
++    declarations(paths: string[]): Record<string, string>;
++    /**
++     * The edits that rename the symbol at `position` to `newName` everywhere the program uses it, or `null` when there
++     * is no symbol there. Throws when the symbol can't be renamed, such as a library's.
++     */
++    rename(path: string, position: Position, newName: string): { changes?: Record<string, TextEdit[]> } | null;
++    dispose(): void;
++}
++
++/**
++ * Starts a language service session in a new instance of `module`, on the calling thread. The session caches the
++ * files that are not open: when they change, start a new session.
++ */
++export declare function createSession(module: WasmModule, options: SessionOptions): Session;
+diff --git a/npm/tsrs-wasm/core.js b/npm/tsrs-wasm/core.js
+index 241b8275..bd34d645 100644
+--- a/npm/tsrs-wasm/core.js
++++ b/npm/tsrs-wasm/core.js
+@@ -201,7 +201,14 @@ function prepare(module, request, host, io) {
+         memory = instance.exports.memory;
+         return finish();
+     };
+-    return { imports, start };
++    // For a session (`createSession`): binds the instance without running a request.
++    const attach = (inst) => {
++        instance = inst;
++        memory = instance.exports.memory;
++        instance.exports._initialize?.();
++        return instance;
++    };
++    return { imports, start, attach };
+ 
+     function finish() {
+     let exitCode;
+@@ -354,3 +361,86 @@ export function memoryFileSystem(files = {}, { caseInsensitive = false } = {}) {
+ export function parseReply(reply) {
+     return reply.length === 0 ? [] : JSON.parse(decoder.decode(reply));
+ }
++
++/**
++ * A language service session in one instance of `module` that lives until `dispose` (crates/tsrs_wasm/src/session.rs).
++ * It keeps its program between requests, so a request after an edit reparses only the edited file.
++ *
++ * - `fs`: the host file system for files that are not open (the tsconfig, declaration files). The session caches what
++ *   it reads: when those files change, make a new session.
++ * - `cwd`, `caseInsensitive`: as in `runTsc`.
++ *
++ * Paths are absolute. Positions are zero-based lines and UTF-16 characters. A crash (a panic, a trap, or running out
++ * of stack or memory) ends the session: that call throws, and so does every later one.
++ */
++export function createSession(module, options) {
++    const { cwd = "/", caseInsensitive = false } = options;
++    let stderrText = "";
++    const stderrDecoder = new TextDecoder();
++    const flags = caseInsensitive ? REQUEST_CASE_INSENSITIVE : 0;
++    const run = prepare(module, { cwd, flags, args: [] }, options.fs, {
++        stderr: (chunk) => {
++            stderrText += stderrDecoder.decode(chunk, { stream: true });
++        },
++    });
++    const { exports } = run.attach(new WebAssembly.Instance(module, run.imports));
++    let crash;
++
++    const call = (fields) => {
++        if (crash !== undefined) throw crash;
++        for (const field of fields) {
++            if (field.includes("\0")) throw new TypeError("tsrs: session fields must not contain NUL bytes");
++        }
++        const request = encoder.encode(fields.join("\0"));
++        const input = exports.tsrs_input(request.length);
++        new Uint8Array(exports.memory.buffer).set(request, input);
++        let status;
++        try {
++            status = exports.tsrs_session();
++        } catch (error) {
++            const detail = stderrText + stderrDecoder.decode();
++            crash = new Error(`tsrs: the session crashed${error instanceof WasiExit ? ` (exit ${error.code})` : ""}: ${detail || error}`);
++            crash.cause = error;
++            throw crash;
++        }
++        const ptr = exports.tsrs_output();
++        const reply = decoder.decode(new Uint8Array(exports.memory.buffer).slice(ptr, ptr + exports.tsrs_output_len()));
++        if (status !== 0) throw new Error(`tsrs: ${reply}`);
++        return reply;
++    };
++    const json = (reply) => (reply === "" ? null : JSON.parse(reply));
++
++    call(["init", cwd, String(flags)]);
++    return {
++        open: (path, version, text) => void call(["open", path, String(version), text]),
++        change: (path, version, text) => void call(["change", path, String(version), text]),
++        close: (path) => void call(["close", path]),
++        hover: (path, position) => json(call(["hover", path, String(position.line), String(position.character)])),
++        completion: (path, position, triggerCharacter = "") =>
++            json(call(["completion", path, String(position.line), String(position.character), triggerCharacter])),
++        resolve: (item) => json(call(["resolve", JSON.stringify(item)])),
++        signatureHelp: (path, position, triggerCharacter = "") =>
++            json(call(["signature", path, String(position.line), String(position.character), triggerCharacter])),
++        definition: (path, position) => json(call(["definition", path, String(position.line), String(position.character)])) ?? [],
++        references: (path, position) => json(call(["references", path, String(position.line), String(position.character)])) ?? [],
++        fixes: (path, range, code) =>
++            json(
++                call([
++                    "fixes",
++                    path,
++                    String(range.start.line),
++                    String(range.start.character),
++                    String(range.end.line),
++                    String(range.end.character),
++                    String(code),
++                ]),
++            ) ?? [],
++        check: (paths) => json(call(["check", ...paths])),
++        declarations: (paths) => json(call(["declarations", ...paths])),
++        rename: (path, position, newName) =>
++            json(call(["rename", path, String(position.line), String(position.character), newName])),
++        dispose: () => {
++            crash = new Error("tsrs: the session was disposed");
++        },
++    };
++}
+diff --git a/npm/tsrs-wasm/index.d.ts b/npm/tsrs-wasm/index.d.ts
+index 377f3125..fa6ef926 100644
+--- a/npm/tsrs-wasm/index.d.ts
++++ b/npm/tsrs-wasm/index.d.ts
+@@ -1,6 +1,26 @@
+ import type { Diagnostic, WasmModule } from "./core.js";
+ 
+-export type { Diagnostic, HostFileSystem, MemoryFileSystem, WasmModule } from "./core.js";
++export type {
++    CodeAction,
++    CompletionItem,
++    CompletionList,
++    Diagnostic,
++    Hover,
++    HostFileSystem,
++    Location,
++    MarkupContent,
++    MemoryFileSystem,
++    ParameterInformation,
++    Position,
++    Range,
++    Session,
++    SessionOptions,
++    SignatureHelp,
++    SignatureInformation,
++    TextEdit,
++    WasmModule,
++} from "./core.js";
++export { createSession, memoryFileSystem, runTsc, runTscAsync } from "./core.js";
+ 
+ export interface TscOptions {
+     /** The current directory (Node: process.cwd() on the real file system; "/" with `files`). */
+@@ -39,4 +59,6 @@ export interface TscResult {
+ export declare function tsc(args: string[], options?: TscOptions): Promise<TscResult>;
+ 
+ /** Node: the compiled module. Browser: loads and compiles it (from `url`, default ./tsrs.wasm next to browser.js). */
+-export declare function loadModule(url?: string | { readonly href: string }): WasmModule | Promise<WasmModule>;
++export declare function loadModule(
++    source?: string | { readonly href: string } | Response | ArrayBuffer | ArrayBufferView | WasmModule,
++): WasmModule | Promise<WasmModule>;

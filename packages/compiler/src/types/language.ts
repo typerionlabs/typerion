@@ -77,6 +77,13 @@ export type CellRenameChange = {
   readonly edits: readonly CellEdit[];
 };
 
+/** One cell's uses of a symbol, in source order. Its spans apply only to `source`. */
+export type CellReferences = {
+  readonly cell: string;
+  readonly source: string;
+  readonly spans: readonly CellSpan[];
+};
+
 export type RenameOutcome =
   | {readonly kind: 'renamed'; readonly changes: readonly CellRenameChange[]}
   | {readonly kind: 'refused'; readonly reason: string};

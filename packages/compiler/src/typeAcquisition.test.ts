@@ -282,12 +282,11 @@ describe('createTypeAcquisition', () => {
       }
       if (url.endsWith('/b.d.ts') && !hasFailed) {
         hasFailed = true;
-        return {
-          ok: true,
-          status: 200,
-          url,
-          text: () => Promise.reject(new Error('too much recursion'))
-        } as Response;
+        return new Response(
+          new ReadableStream({
+            pull: controller => controller.error(new Error('too much recursion'))
+          })
+        );
       }
       return response;
     }) as typeof fetch;
@@ -451,9 +450,9 @@ describe('createTypeAcquisition', () => {
   });
 
   it('takes a CDN that never answers as out of reach, rather than waiting for good', async () => {
-    const hanging = ((_input: string | URL | Request, init?: RequestInit) =>
+    const hanging = ((input: Request) =>
       new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        input.signal.addEventListener('abort', () => reject(input.signal.reason));
       })) as typeof fetch;
     const acquisition = createAcquisition(hanging);
     vi.useFakeTimers();
@@ -601,10 +600,10 @@ describe('createTypeAcquisition', () => {
       },
       [`GET ${LIB_TYPES}`]: {text: 'export const a: 1;'}
     });
-    const flaky = (async (input: string | URL | Request, init?: RequestInit) =>
-      isUp.value || init?.method === 'HEAD'
-        ? answer(input, init)
-        : ({ok: false, status: 503} as Response)) as typeof fetch;
+    const flaky = (async (input: Request) =>
+      isUp.value || input.method === 'HEAD'
+        ? answer(input)
+        : new Response(null, {status: 503})) as typeof fetch;
     const acquisition = createAcquisition(flaky);
 
     await acquisition.acquire(['lib']);
@@ -691,8 +690,8 @@ describe('createTypeAcquisition', () => {
     const fileCount = 200;
     const fileText = 'x'.repeat(1_000_000);
     const counted = {gets: 0, bytes: 0};
-    const fetchFile = (async (url: string, init?: RequestInit) => {
-      if (init?.method === 'HEAD') {
+    const fetchFile = (async ({method, url}: Request) => {
+      if (method === 'HEAD') {
         return new Response(undefined, {
           headers: {'x-esm-path': '/lib@1.0.0/es2022/lib.mjs', 'x-typescript-types': LIB_TYPES}
         });

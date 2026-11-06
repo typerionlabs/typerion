@@ -422,6 +422,7 @@ export function createSession(module, options) {
         signatureHelp: (path, position, triggerCharacter = "") =>
             json(call(["signature", path, String(position.line), String(position.character), triggerCharacter])),
         definition: (path, position) => json(call(["definition", path, String(position.line), String(position.character)])) ?? [],
+        references: (path, position) => json(call(["references", path, String(position.line), String(position.character)])) ?? [],
         fixes: (path, range, code) =>
             json(
                 call([

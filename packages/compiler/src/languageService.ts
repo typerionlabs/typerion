@@ -5,6 +5,7 @@ import {computeDefinitionTarget} from '#/definition.ts';
 import {computeCellHover} from '#/hover.ts';
 import {checkIsCellPath, computeNotebookProgram} from '#/notebookProgram.ts';
 import type {NotebookProgram, ProgramCell} from '#/notebookProgram.ts';
+import {computeCellReferences} from '#/references.ts';
 import {checkRenameName, computeRenameOutcome, describeRenameRefusal} from '#/rename.ts';
 import {computeCellSignatureHelp} from '#/signatureHelp.ts';
 import {computePosition, readIdentifier, readWordAt} from '#/sourcePositions.ts';
@@ -80,6 +81,11 @@ function answerOnSession(context: QuestionContext, question: LanguageQuestion): 
       };
     case 'definition':
       return {feature: 'definition', value: answerDefinition(context, question.offset)};
+    case 'references': {
+      const {session, files, program, cell} = context;
+      const locations = session.references(cell.path, computePosition(cell.source, question.offset));
+      return {feature: 'references', value: computeCellReferences(locations, program, files)};
+    }
     case 'rename':
       return {feature: 'rename', value: renameSymbol(context, question.offset, question.newName)};
   }

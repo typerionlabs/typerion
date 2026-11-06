@@ -18,6 +18,8 @@ const ACCEPT_ALL = {admit: (): boolean => true, charge: (): boolean => true};
 
 const FIRST_URL = 'https://esm.sh/lib@1.0.0/f0.d.ts';
 
+const SECOND_URL = 'https://esm.sh/lib@1.0.0/f1.d.ts';
+
 /*
  * Tests.
  */
@@ -59,6 +61,21 @@ describe('createCdnClient', () => {
     expect(pulled.count).toBeLessThan(MAX_FILE_BYTES / chunk.byteLength + 3);
   });
 
+  it('fetches a file again after a network failure, but takes an error status as final', async () => {
+    const requests: string[] = [];
+    const client = createCdnClient((async (input: Request) => {
+      requests.push(input.url);
+      if (requests.length === 1) {
+        throw new TypeError('NetworkError when attempting to fetch resource.');
+      }
+      return new Response('', {status: input.url === FIRST_URL ? 200 : 503});
+    }) as typeof fetch);
+
+    expect(await client.getFile(FIRST_URL, ACCEPT_ALL)).toMatchObject({kind: 'file'});
+    await expect(client.getFile(SECOND_URL, ACCEPT_ALL)).rejects.toThrow('esm.sh answered 503');
+    expect(requests).toEqual([FIRST_URL, FIRST_URL, SECOND_URL]);
+  });
+
   it('keeps no more than its limit of requests in flight', async () => {
     const flight = {current: 0, most: 0};
     const release: (() => void)[] = [];
@@ -74,11 +91,15 @@ describe('createCdnClient', () => {
     const files = Array.from({length: 100}, (_, index) =>
       client.getFile(`https://esm.sh/lib@1.0.0/f${index}.d.ts`, ACCEPT_ALL)
     );
-    while (release.length > 0 || flight.current > 0) {
+    const progress = {isSettled: false};
+    void Promise.all(files).then(() => {
+      progress.isSettled = true;
+    });
+    // A request reaches `fetch` a few ticks after its slot opens, so slots are freed until all settle.
+    while (!progress.isSettled) {
       release.shift()?.();
       await new Promise(resolve => setTimeout(resolve, 0));
     }
-    await Promise.all(files);
 
     expect(flight.most).toBe(MAX_CONCURRENT_REQUESTS);
   });
@@ -88,8 +109,8 @@ describe('createCdnClient', () => {
     const urls = Array.from({length: fileCount}, (_, index) => `https://esm.sh/lib@1.0.0/f${index}.d.ts`);
     const countFetches = async (hold: ReadonlySet<string>): Promise<number> => {
       const requests: string[] = [];
-      const client = createCdnClient((async (input: string) => {
-        requests.push(input);
+      const client = createCdnClient((async (input: Request) => {
+        requests.push(input.url);
         return new Response(LARGE_TEXT);
       }) as typeof fetch);
       client.hold(hold);

@@ -24,4 +24,5 @@ bun run test
 | `prepare`           | Installs the Git hooks, then generates each workspace's Panda code in dependency order.                  |
 | `storybook`         | Serves `ui`'s Storybook at `127.0.0.1:6006`, on this machine only.                                       |
 | `test`              | Runs every workspace's `test` script, uncached.                                                          |
+| `tsrs:build`        | Rebuilds the compiler's vendored tsrs from its pinned release and patch. `--check` compares instead.     |
 | `typecheck`         | Runs every workspace's `typecheck` script, uncached.                                                     |

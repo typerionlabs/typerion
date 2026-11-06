@@ -19,16 +19,16 @@ export function createFakeFetch(
   requests: string[] = []
 ): typeof fetch {
   return (async (input: string | URL | Request, init?: RequestInit) => {
-    const url = input instanceof Request ? input.url : input.toString();
-    const key = `${init?.method ?? 'GET'} ${url}`;
+    const request = new Request(input, init);
+    const key = `${request.method} ${request.url}`;
     requests.push(key);
     const response = responses[key] ?? {status: 404};
-    return {
-      ok: (response.status ?? 200) < 400,
+    const answer = new Response(response.text, {
       status: response.status ?? 200,
-      url: response.url ?? url,
-      headers: new Headers(response.headers ?? {}),
-      text: async () => response.text ?? ''
-    } as Response;
+      headers: response.headers
+    });
+    // A constructed response has no URL of its own, which a fetch sets to where it ended up.
+    Object.defineProperty(answer, 'url', {value: response.url ?? request.url});
+    return answer;
   }) as typeof fetch;
 }

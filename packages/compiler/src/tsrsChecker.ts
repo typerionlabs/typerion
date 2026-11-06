@@ -139,6 +139,11 @@ function createTsrsChecker(module: WasmModule): TypeScriptChecker {
             path: readFilePath(location.uri),
             range: location.range
           })),
+        references: (path, position) =>
+          guard(() => session.references(path, position)).map(location => ({
+            path: readFilePath(location.uri),
+            range: location.range
+          })),
         rename: (path, position, newName) => guard(() => renameOrRefuse(session, path, position, newName)),
         hasCrashed: () => isCrashed,
         dispose: () => {

@@ -113,6 +113,8 @@ export type TypeScriptSession = {
     triggerCharacter: string | undefined
   ) => TypeScriptSignatureHelp | undefined;
   readonly definition: (path: string, position: TypeScriptPosition) => readonly TypeScriptLocation[];
+  /** Every use of the symbol at `position`, its declarations included. */
+  readonly references: (path: string, position: TypeScriptPosition) => readonly TypeScriptLocation[];
   readonly rename: (path: string, position: TypeScriptPosition, newName: string) => TypeScriptRename;
   /**
    * Whether a call ended the session, as against failing one request it couldn't serve, such as text

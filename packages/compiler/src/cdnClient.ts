@@ -1,3 +1,6 @@
+import ky from 'ky';
+import type {KyInstance} from 'ky';
+
 /*
  * Types.
  */
@@ -57,7 +60,8 @@ export const MISSING_STATUSES: ReadonlySet<number> = new Set([404, 410]);
  * How many times a declaration file is fetched before its package is called unreachable, and the wait
  * between tries. Retrying here deliberately breaks the app-wide rule that only TanStack Query retries:
  * Firefox sometimes fails a single fetch in a thousand-file crawl (about one load in ten), and a
- * second try has always succeeded.
+ * second try has always succeeded. Only a network failure is tried again: a response, even an error
+ * status, is final.
  */
 const FETCH_ATTEMPTS = 3;
 const FETCH_RETRY_MS = 200;
@@ -90,6 +94,7 @@ const UNSAFE_PATH_PATTERN = /['"\\\n\r]/;
  * @sideEffect The returned client fetches from esm.sh and caches the declaration files it fetched.
  */
 export function createCdnClient(fetchFile: typeof fetch): CdnClient {
+  const cdn = createCdnFetcher(fetchFile);
   const runLimited = createLimiter(MAX_CONCURRENT_REQUESTS);
   // In the order they were last read, so the first is the one read longest ago.
   const entryByUrl = new Map<string, CacheEntry>();
@@ -111,7 +116,7 @@ export function createCdnClient(fetchFile: typeof fetch): CdnClient {
   };
 
   return {
-    head: url => runLimited(() => withDeadline(url, signal => fetchFile(url, {method: 'HEAD', signal}))),
+    head: url => runLimited(() => withDeadline(url, async signal => cdn.head(url, {signal}))),
     getFile: (url, budget) => {
       const known = entryByUrl.get(url);
       if (known !== undefined) {
@@ -124,7 +129,7 @@ export function createCdnClient(fetchFile: typeof fetch): CdnClient {
         if (!budget.admit()) {
           return {kind: 'refused'};
         }
-        return withDeadline(url, signal => fetchDeclaration(fetchFile, url, signal, budget.charge));
+        return withDeadline(url, signal => fetchDeclaration(cdn, url, signal, budget.charge));
       });
       const entry: CacheEntry = {file, chars: 0};
       entryByUrl.set(url, entry);
@@ -192,14 +197,32 @@ function parseUrl(reference: string, base: string | undefined): URL | undefined 
   }
 }
 
+/**
+ * ky over `fetchFile`. Every status comes back as a response, never retried, since a missing file is an
+ * answer. The deadline's signal is the only timeout, because ky's own stops short of the body, which
+ * this module reads itself to cap it as it streams.
+ */
+function createCdnFetcher(fetchFile: typeof fetch): KyInstance {
+  return ky.create({
+    fetch: fetchFile,
+    throwHttpErrors: false,
+    timeout: false,
+    retry: {
+      limit: FETCH_ATTEMPTS - 1,
+      methods: ['get'],
+      delay: () => FETCH_RETRY_MS
+    }
+  });
+}
+
 /** @sideEffect Async I/O. */
 async function fetchDeclaration(
-  fetchFile: typeof fetch,
+  cdn: KyInstance,
   url: string,
   signal: AbortSignal,
   charge: FileBudget['charge']
 ): Promise<CdnFile> {
-  const response = await fetchWithRetries(fetchFile, url, signal);
+  const response = await cdn.get(url, {signal});
   if (MISSING_STATUSES.has(response.status)) {
     return {kind: 'absent'};
   }
@@ -276,27 +299,6 @@ function readWhole(
     return {kind: 'too-large'};
   }
   return charge(text.length) ? {kind: 'text', text} : {kind: 'refused'};
-}
-
-/**
- * `fetchFile`, tried again after a network failure. A response, even an error status, is final.
- * @sideEffect Async I/O.
- */
-async function fetchWithRetries(
-  fetchFile: typeof fetch,
-  url: string,
-  signal: AbortSignal
-): Promise<Response> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await fetchFile(url, {signal});
-    } catch (error) {
-      if (attempt >= FETCH_ATTEMPTS || signal.aborted) {
-        throw error;
-      }
-      await new Promise(resolve => setTimeout(resolve, FETCH_RETRY_MS));
-    }
-  }
 }
 
 /**

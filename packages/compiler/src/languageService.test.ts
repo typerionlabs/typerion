@@ -206,6 +206,28 @@ describe('answerLanguageQuestion', () => {
     ]);
   });
 
+  it("finds a name's definition and uses across cells, in the source each was found in", async () => {
+    await buildNotebook(tools, MIXED, resolveConstants);
+
+    const references = ask(tools, {
+      feature: 'references',
+      notebook: MIXED,
+      cell: 'orbit',
+      offset: offsetAfter('orbit', 'export const per', MIXED)
+    });
+
+    expect(
+      references.map(({cell, source, spans}) => ({
+        cell,
+        isCurrent: source === readSource(cell, MIXED),
+        words: spans.map(span => source.slice(span.from, span.to))
+      }))
+    ).toEqual([
+      {cell: 'orbit', isCurrent: true, words: ['period']},
+      {cell: 'caption', isCurrent: true, words: ['period', 'period']}
+    ]);
+  });
+
   it('answers from the cells as the question has them, not as the last check had them', () => {
     const edited = editCell(NOTEBOOK, 'config', source =>
       source.replace('export const speed = 299_792_458;', "export const speed = 'fast';")

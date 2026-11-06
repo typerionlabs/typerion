@@ -16,6 +16,7 @@
     "prepare": "vp config && vp run -r codegen",
     "storybook": "vp run --filter @typerionlabs/ui storybook",
     "test": "vp run -r --no-cache test",
+    "tsrs:build": "packages/compiler/scripts/tsrs/build.sh",
     "typecheck": "vp run -r --no-cache typecheck"
   },
   "devDependencies": {
