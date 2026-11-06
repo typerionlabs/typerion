@@ -40,7 +40,7 @@ every rule here applies there too.
 - **Vite+ (`vp`)** for checks, tests and builds, always through a `package.json` script: run
   `bun run <script>`, never `vp` directly, and never `bun test` (that's Bun's own runner). **Bun** for
   installs (`bun install`). Prefer the Bun or `vp` equivalent of any `npm`/`npx` command in upstream docs.
-- **Latest stable versions** of every tool and library, React Compiler included.
+- **Latest stable versions** of every tool and library.
 - **Validation loop**, after every meaningful chunk of work, not only before a commit. Shortest first;
   stop at the first failure:
   1. `bun run check`: format, lint, typecheck.
@@ -153,6 +153,8 @@ Panda's docs; don't invent a pattern.
 
 ## Components and reuse
 
+- **The React Compiler memoizes for us.** Write plain components with no manual `useMemo`,
+  `useCallback` or `memo`, and keep to its rules (no reading refs during render); lint enforces them.
 - **Build it once.** Before adding a component, search `ui` and the editor. Extend the shared layer
   rather than forking it.
 - **`ui` owns every primitive.** Each wraps React Aria, even when the wrapper is thin, and fixes our
