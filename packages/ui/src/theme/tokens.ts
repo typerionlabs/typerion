@@ -77,6 +77,17 @@ const HALO_PERCENT = {hover: 18, pressed: 32} as const;
 
 const NARROW = '30rem';
 
+const SPLIT_COLUMN = '58rem';
+
+/**
+ * Container widths, used as `@<name>/<size>`, such as `@article/split`. `split` is as wide as two
+ * columns side by side need.
+ */
+export const containers = {split: SPLIT_COLUMN} as const;
+
+/** Containers a layout names, so a query can ask about one past nearer containers. */
+export const containerNames = ['article'];
+
 /** Width breakpoints, for layout and typography only. Tap targets follow the pointer, never the width. */
 export const breakpoints = {narrow: NARROW, panelSheet: '40rem', sidebar: '60rem'} as const;
 
@@ -141,6 +152,7 @@ export const tokens = defineTokens({
     wide: {value: '0.08em'}
   },
   sizes: {
+    0: {value: '0'},
     3: {value: '0.75rem'},
     4: {value: '1rem'},
     7: {value: '1.75rem'},
@@ -151,18 +163,26 @@ export const tokens = defineTokens({
     11: {value: '2.75rem'},
     44: {value: '11rem'},
     28: {value: '7rem'},
+    60: {value: '15rem'},
     64: {value: '16rem'},
+    75: {value: '18.75rem'},
     96: {value: '24rem'},
-    232: {value: '58rem'},
+    232: {value: SPLIT_COLUMN},
     // WCAG 2.5.8's minimum target, in CSS pixels whatever the text size.
     pointer: {value: '24px'},
+    px20: {value: '20px'},
+    ch400: {value: '4ch'},
+    dvh100: {value: '100dvh'},
     em40: {value: '0.4em'},
     em80: {value: '0.8em'},
     em100: {value: '1em'},
     em110: {value: '1.1em'}
   },
   spacing: {
+    0: {value: '0'},
     px: {value: '1px'},
+    px3: {value: '3px'},
+    px5: {value: '5px'},
     em15: {value: '0.15em'},
     0.4: {value: '0.1rem'},
     0.5: {value: '0.125rem'},
@@ -187,6 +207,7 @@ export const tokens = defineTokens({
     7: {value: '1.75rem'}
   },
   borderWidths: {
+    0: {value: '0'},
     1: {value: '1px'},
     1.5: {value: '1.5px'},
     2: {value: '2px'}
@@ -263,6 +284,13 @@ export const semanticTokens = defineSemanticTokens({
       )
     },
     focusRing: computeRole('accent'),
+    // Selected text. Forced colors give it the system's own selection color.
+    selection: {
+      value: computeSchemeModes(
+        ref => computeMix(ref('accent'), ACCENT_HOVER_PERCENT),
+        '{colors.system.highlight}'
+      )
+    },
     // The thumb is white in either scheme so it shows on both tracks. Forced colors use system colors.
     toggle: {
       track: {
@@ -383,6 +411,15 @@ export const semanticTokens = defineSemanticTokens({
     sidePanel: {value: '{sizes.96}'},
     readableColumn: {value: '{sizes.64}'},
     splitColumn: {value: '{sizes.232}'},
+    sidebar: {value: '{sizes.75}'},
+    // How tall a log grows before it scrolls.
+    log: {value: '{sizes.60}'},
+    // A short badge, as wide as four characters.
+    badge: {value: '{sizes.ch400}'},
+    // A code gutter's narrowest, so line numbers don't shift the code as they gain a digit.
+    gutter: {value: '{sizes.px20}'},
+    // The visible window's height, which a phone's browser bars don't overflow.
+    fullHeight: {value: '{sizes.dvh100}'},
     // A finger's reach on a coarse pointer. Past WCAG 2.5.8's 24px, as the platform guidelines ask.
     touchTarget: {value: '{sizes.11}'},
     popover: {value: `calc(100vw - ${2 * POPOVER_EDGE_PX}px)`},
@@ -394,6 +431,8 @@ export const semanticTokens = defineSemanticTokens({
       inline: {DEFAULT: {value: '{spacing.3}'}, sm: {value: '{spacing.2.4}'}}
     },
     underlineOffset: {value: '{spacing.em15}'},
+    // The room either side of a code gutter's line numbers.
+    gutter: {start: {value: '{spacing.px5}'}, end: {value: '{spacing.px3}'}},
     tooltip: {
       block: {value: '{spacing.1}'},
       inline: {value: '{spacing.2}'},
@@ -455,6 +494,11 @@ export const semanticTokens = defineSemanticTokens({
     tooltip: {value: '{radii.4}'},
     row: {value: '{radii.4}'},
     popover: {value: '{radii.8}'},
+    // `inner` is a card's body, which meets the curve inside its border.
+    card: {
+      DEFAULT: {value: '{radii.10}'},
+      inner: {value: 'calc({radii.card} - {borderWidths.control})'}
+    },
     pill: {value: '{radii.999}'},
     circle: {value: '{radii.half}'}
   },

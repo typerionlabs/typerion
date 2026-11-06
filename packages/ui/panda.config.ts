@@ -14,7 +14,14 @@ import {switchControlRecipe} from './src/recipes/switchControl.ts';
 import {textFieldRecipe} from './src/recipes/textField.ts';
 import {tooltipRecipe} from './src/recipes/tooltip.ts';
 import {FONT_FACES} from './src/theme/fontFaces.ts';
-import {breakpoints, NARROW_WITH_MOTION, semanticTokens, tokens} from './src/theme/tokens.ts';
+import {
+  breakpoints,
+  containerNames,
+  containers,
+  NARROW_WITH_MOTION,
+  semanticTokens,
+  tokens
+} from './src/theme/tokens.ts';
 
 /*
  * Config.
@@ -76,6 +83,8 @@ export default defineConfig({
   },
   theme: {
     breakpoints,
+    containerNames,
+    containers,
     tokens,
     semanticTokens,
     recipes: {
