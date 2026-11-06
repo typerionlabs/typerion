@@ -1,5 +1,4 @@
 import type {Cell, Lock, LockTables} from '@typerionlabs/format';
-import {listTypeScriptImports} from '@typerionlabs/format/cells';
 
 import {checkIsPackageSpecifier, parsePackageSpecifier} from '#/typeAcquisition.ts';
 import type {ResolvedPackage, TypeAcquisition} from '#/typeAcquisition.ts';
@@ -23,16 +22,18 @@ const MISSING_MODULE_PROBLEM_CODES: ReadonlySet<string> = new Set(
 
 const QUOTES = ["'", '"'] as const;
 
-/**
- * The npm packages the notebook's TypeScript cells write an import of, type-only ones included, since
- * their types are fetched however a cell uses them. A cell the module lexer can't read, such as one with
- * JSX, names its packages through its emitted JavaScript and the compiler's diagnostics instead.
- */
-export function listWrittenPackages(cells: readonly Cell[]): readonly string[] {
-  const specifiers = cells.flatMap(cell =>
-    cell.language === 'ts' ? (listTypeScriptImports(cell.source) ?? []).map(entry => entry.specifier) : []
-  );
-  return [...new Set(specifiers.filter(checkIsPackageSpecifier))];
+/** The npm imports a module needs, including the packages a built-in module implies. */
+export function listPackageSpecifiers(specifiers: readonly string[]): readonly string[] {
+  const packages = new Set<string>();
+  for (const specifier of specifiers) {
+    if (specifier === 'typerion:react') {
+      packages.add('react');
+      packages.add('react-dom/client');
+    } else if (checkIsPackageSpecifier(specifier)) {
+      packages.add(specifier);
+    }
+  }
+  return [...packages];
 }
 
 /*

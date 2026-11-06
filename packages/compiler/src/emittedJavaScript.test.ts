@@ -24,6 +24,20 @@ describe('readEmittedModule', () => {
     expect(readEmittedModule(javascript)?.importSpecifiers).toEqual(['cell:b', 'cell:a', 'cell:c']);
   });
 
+  it('reads literal dynamic templates without treating computed templates or template text as imports', () => {
+    const javascript = [
+      'export const plain = () => import(`typerion:physics/constants`);',
+      'export const escaped = () => import(`typerion:phys\\u0069cs/types`);',
+      'export const computed = name => import(`typerion:physics/${name}`);',
+      'export const text = `import("typerion:physics/lookalike")`;'
+    ].join('\n');
+
+    expect(readEmittedModule(javascript)?.importSpecifiers).toEqual([
+      'typerion:physics/constants',
+      'typerion:physics/types'
+    ]);
+  });
+
   it("finds a name with the loop guard's prefix, which could turn the guard off", () => {
     expect(readEmittedModule('const __typerionLoopCheck = () => {};')?.usesReservedName).toBe(true);
     expect(readEmittedModule('const typerionLoopCheck = () => {};')?.usesReservedName).toBe(false);

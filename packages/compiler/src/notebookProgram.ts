@@ -174,7 +174,10 @@ export function computeNotebookProgram(
  * declared a module of `any`, so importing it isn't an error that keeps the cell from running. Emitted
  * JavaScript keeps every specifier as written, so the runtime can point them at its own module URLs.
  */
-export function computeBaseFiles(packageTypes: PackageTypes): BaseFiles {
+export function computeBaseFiles(
+  packageTypes: PackageTypes,
+  moduleTypes: string = BUILT_IN_MODULE_TYPES
+): BaseFiles {
   const resolved = [...packageTypes.packages.values()];
   const packagePaths = resolved.flatMap(({specifier, typesPath}) =>
     typesPath === undefined ? [] : [[specifier, [typesPath]] as const]
@@ -204,14 +207,15 @@ export function computeBaseFiles(packageTypes: PackageTypes): BaseFiles {
   // they stand in for the contents.
   const key = [
     ...resolved.map(({moduleUrl, typesPath}) => `${moduleUrl} ${typesPath ?? ''}`).toSorted(),
-    packageTypes.revision
+    packageTypes.revision,
+    moduleTypes === BUILT_IN_MODULE_TYPES ? 'built-in' : `custom:${moduleTypes}`
   ].join('\n');
   return {
     key,
     files: {
       ...Object.fromEntries(packageTypes.declarationFiles),
       [`${PROGRAM_ROOT}/tsconfig.json`]: tsconfig,
-      [`${PROGRAM_ROOT}/${BUILT_IN_MODULES_FILE}`]: BUILT_IN_MODULE_TYPES,
+      [`${PROGRAM_ROOT}/${BUILT_IN_MODULES_FILE}`]: moduleTypes,
       [`${PROGRAM_ROOT}/${UNTYPED_PACKAGES_FILE}`]: untyped
     }
   };

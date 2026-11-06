@@ -452,6 +452,21 @@ declare module 'typerion:view' {
   ): Signal<TableSelected<R, Mode>>;
 }
 
+declare module 'typerion:react' {
+  import type {ReactNode} from 'react';
+  import type {Signal} from 'typerion:signal';
+  /**
+   * A signal's current value inside a component, which renders again when the signal changes. The cell
+   * does not run again, so the rest of the tree keeps its state.
+   */
+  export function useSignal<T>(signal: Signal<T>): T;
+  /**
+   * Renders \`node\` into this cell's view. Each call replaces the last, and the tree unmounts when the
+   * cell runs again.
+   */
+  export function mount(node: ReactNode): void;
+}
+
 declare module 'typerion:text' {
   import type {Signal} from 'typerion:signal';
   export type Displayable = string | number | bigint | boolean | Date | undefined | null;

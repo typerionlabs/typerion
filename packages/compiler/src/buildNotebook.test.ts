@@ -2,12 +2,13 @@ import {readdirSync, readFileSync} from 'node:fs';
 
 import {readNotebookFile} from '@typerionlabs/format';
 import type {CellPosition, Notebook} from '@typerionlabs/format';
-import {beforeAll, describe, expect, it} from 'vite-plus/test';
+import {beforeAll, describe, expect, it, vi} from 'vite-plus/test';
 
 import {buildNotebook} from '#/buildNotebook.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {createFakeFetch} from '#/fakeFetch.fixture.ts';
 import type {FakeResponse} from '#/fakeFetch.fixture.ts';
+import {answerLanguageQuestion} from '#/languageService.ts';
 import {loadCompileTools} from '#/node.ts';
 import type {BuildResult, DependencyResolution, DependencyResolver} from '#/types/compile.ts';
 
@@ -49,32 +50,15 @@ const NODES: ReadonlyMap<string, DependencyResolution> = new Map([
 ]);
 
 /**
- * esm.sh's answers for the fixtures' packages, recorded 2026-11-06, beside two it can't be relied on to
- * give: an outage, and a JSX runtime small enough to keep in the repo.
+ * Recorded esm.sh responses beside synthetic React declarations and an outage, so builds never depend
+ * on the network.
  */
 const ESM_SH_RESPONSES: Readonly<Record<string, FakeResponse>> = {
   ...(JSON.parse(readFileSync(new URL('esm-sh.responses.json', FIXTURES), 'utf8')) as Record<
     string,
     FakeResponse
   >),
-  'HEAD https://esm.sh/registry-down?target=es2022': {status: 503},
-  'HEAD https://esm.sh/react/jsx-runtime?target=es2022': {
-    headers: {
-      'x-esm-path': '/react@19.3.1/es2022/jsx-runtime.mjs',
-      'x-typescript-types': 'https://esm.sh/@types/react@19.3.0/jsx-runtime.d.ts'
-    }
-  },
-  'GET https://esm.sh/@types/react@19.3.0/jsx-runtime.d.ts': {
-    text: [
-      'export namespace JSX {',
-      '  type Element = unknown;',
-      '  interface IntrinsicElements { [name: string]: Record<string, unknown> }',
-      '}',
-      'export declare function jsx(type: unknown, props: unknown): JSX.Element;',
-      'export declare function jsxs(type: unknown, props: unknown): JSX.Element;',
-      'export declare const Fragment: unknown;'
-    ].join('\n')
-  }
+  'HEAD https://esm.sh/registry-down?target=es2022': {status: 503}
 };
 
 /** Past the ceiling on one declaration file's size. */
@@ -109,9 +93,329 @@ describe.shuffle('buildNotebook', () => {
     ) as Expected;
     expect(placeInFile(result, read.positions)).toEqual(expected);
   });
+
+  it.each([
+    {type: 'number', codes: []},
+    {type: 'string', codes: ['ts2322']}
+  ])('checks a JSX cell against a resolved node export as $type', async ({type, codes}) => {
+    const resolve = vi.fn(resolveNode);
+    const notebook = readNotebook(
+      [
+        "import {speedOfLight} from 'typerion:physics/constants';",
+        `export const light: ${type} = speedOfLight;`,
+        'export const box = <div>{light}</div>;'
+      ].join('\n')
+    );
+
+    const result = await buildNotebook(tools, notebook, resolve);
+
+    expect(resolve.mock.calls).toEqual([['typerion:physics/constants']]);
+    expect(result.problems.map(problem => problem.code)).toEqual(codes);
+    if (codes.length === 0) {
+      expect(result.built?.javascriptByCell.get('cell-1')).toContain('typerion:physics/constants');
+    }
+  });
+
+  it.each([
+    {value: '42', codes: []},
+    {value: "'wrong'", codes: ['ts2322']}
+  ])('checks erased JSX node imports with value $value', async ({value, codes}) => {
+    const resolve = vi.fn<DependencyResolver>().mockResolvedValue({
+      kind: 'found',
+      source: 'export type Quantity = {value: number};'
+    });
+    const notebook = readNotebook(
+      [
+        "import type {Quantity} from 'typerion:physics/types';",
+        "export type {Quantity} from 'typerion:physics/types';",
+        `export const measurement: Quantity = {value: ${value}};`,
+        'export const box = <div>{measurement.value}</div>;'
+      ].join('\n')
+    );
+
+    const result = await buildNotebook(tools, notebook, resolve);
+
+    expect(resolve.mock.calls).toEqual([['typerion:physics/types']]);
+    expect(result.problems.map(problem => problem.code)).toEqual(codes);
+    if (codes.length === 0) {
+      const javascript = result.built?.javascriptByCell.get('cell-1');
+      expect(javascript).toBeDefined();
+      expect(javascript).not.toContain('typerion:physics/types');
+    }
+  });
+
+  it('resolves a JSX node re-export and dynamic literal import only once', async () => {
+    const resolve = vi.fn(resolveNode);
+    const notebook = readNotebook(
+      [
+        "export {speedOfLight} from 'typerion:physics/constants';",
+        "export const load = () => import('typerion:physics/constants');",
+        "export const box = <div>{'Ready'}</div>;"
+      ].join('\n')
+    );
+
+    const result = await buildNotebook(tools, notebook, resolve);
+
+    expect(resolve.mock.calls).toEqual([['typerion:physics/constants']]);
+    expect(result.problems).toEqual([]);
+    expect(result.built?.javascriptByCell.get('cell-1')).toContain('typerion:physics/constants');
+  });
+
+  it('resolves a literal template dynamic import in lexer-unreadable JSX', async () => {
+    const resolve = vi.fn(resolveNode);
+    const notebook = readNotebook(
+      [
+        'export const load = () => import(`typerion:physics/constants`);',
+        "export const box = <div>{'Ready'}</div>;"
+      ].join('\n')
+    );
+
+    const result = await buildNotebook(tools, notebook, resolve);
+
+    expect(resolve.mock.calls).toEqual([['typerion:physics/constants']]);
+    expect(result.problems).toEqual([]);
+    expect(result.built).toBeDefined();
+  });
+
+  it.each([
+    "import {moonMass} from 'typerion:physics/offline';",
+    "import type {Quantity} from 'typerion:physics/offline';",
+    "export {moonMass} from 'typerion:physics/offline';",
+    "export type {Quantity} from 'typerion:physics/offline';",
+    "export const load = () => import('typerion:physics/offline');"
+  ])('positions a failed JSX dependency in %s instead of ts2307', async statement => {
+    const resolve = vi.fn(resolveNode);
+    const notebook = readNotebook(`${statement}\nexport const box = <div>{'Ready'}</div>;`);
+    const column = statement.indexOf("'typerion:physics/offline'") + 1;
+
+    const result = await buildNotebook(tools, notebook, resolve);
+
+    expect(resolve.mock.calls).toEqual([['typerion:physics/offline']]);
+    expect(result.built).toBeUndefined();
+    expect(result.problems).toEqual([
+      {
+        kind: 'cell',
+        cell: 'cell-1',
+        range: {line: 1, column, endLine: 1, endColumn: column + "'typerion:physics/offline'".length},
+        severity: 'error',
+        code: 'dependency-failed',
+        message: "Couldn't load typerion:physics/offline: the library is out of reach."
+      }
+    ]);
+  });
+
+  it('keeps the positioned missing-node error in a JSX cell', async () => {
+    const resolve = vi.fn(resolveNode);
+    const statement = "export {missing} from 'typerion:physics/unknown';";
+    const notebook = readNotebook(`${statement}\nexport const box = <div>{'Ready'}</div>;`);
+    const column = statement.indexOf("'typerion:physics/unknown'") + 1;
+
+    const result = await buildNotebook(tools, notebook, resolve);
+
+    expect(resolve.mock.calls).toEqual([['typerion:physics/unknown']]);
+    expect(result.built).toBeUndefined();
+    expect(result.problems).toEqual([
+      {
+        kind: 'cell',
+        cell: 'cell-1',
+        range: {line: 1, column, endLine: 1, endColumn: column + "'typerion:physics/unknown'".length},
+        severity: 'error',
+        code: 'ts2307',
+        message: "Cannot find module 'typerion:physics/unknown' or its corresponding type declarations."
+      }
+    ]);
+  });
+
+  it.each(['@ts-ignore', '@ts-nocheck'])(
+    'resolves a runtime JSX node import hidden from diagnostics by %s',
+    async directive => {
+      const resolve = vi.fn(resolveNode);
+      const notebook = readNotebook(
+        [
+          `// ${directive}`,
+          "import {speedOfLight} from 'typerion:physics/constants';",
+          'export const box = <div>{speedOfLight}</div>;'
+        ].join('\n')
+      );
+
+      const result = await buildNotebook(tools, notebook, resolve);
+
+      expect(resolve.mock.calls).toEqual([['typerion:physics/constants']]);
+      expect(result.problems).toEqual([]);
+      expect(result.built?.javascriptByCell.get('cell-1')).toContain('typerion:physics/constants');
+    }
+  );
+
+  it('reports a suppressed runtime JSX dependency failure without inventing a source range', async () => {
+    const notebook = readNotebook(
+      [
+        '// @ts-nocheck',
+        "import {moonMass} from 'typerion:physics/offline';",
+        'export const box = <div>{moonMass}</div>;'
+      ].join('\n')
+    );
+
+    const result = await buildNotebook(tools, notebook, resolveNode);
+
+    expect(result.built).toBeUndefined();
+    expect(result.problems).toEqual([
+      {
+        kind: 'cell',
+        cell: 'cell-1',
+        range: undefined,
+        severity: 'error',
+        code: 'dependency-failed',
+        message: "Couldn't load typerion:physics/offline: the library is out of reach."
+      }
+    ]);
+  });
+
+  it('never resolves import lookalikes in JSX text, attributes, strings or comments', async () => {
+    const resolve = vi.fn(resolveNode);
+    const notebook = readNotebook(
+      [
+        'export const text = "import fake from \'typerion:physics/string\'";',
+        "// import fake from 'typerion:physics/comment'",
+        "export const box = <div title=\"import fake from 'typerion:physics/attribute'\">import fake from 'typerion:physics/text'</div>;"
+      ].join('\n')
+    );
+
+    const result = await buildNotebook(tools, notebook, resolve);
+
+    expect(resolve).not.toHaveBeenCalled();
+    expect(result.problems).toEqual([]);
+    expect(result.built).toBeDefined();
+  });
+});
+
+describe('buildNotebook implicit packages', () => {
+  it.each([
+    {kind: 'plain', node: "'Hello'", status: 404},
+    {kind: 'plain', node: "'Hello'", status: 503},
+    {kind: 'JSX', node: "<div>{'Hello'}</div>", status: 404},
+    {kind: 'JSX', node: "<div>{'Hello'}</div>", status: 503}
+  ])('blocks $kind mount when the renderer responds $status', async ({kind, node, status}) => {
+    const tools = await loadCompileTools({
+      fetch: createFakeFetch({
+        ...ESM_SH_RESPONSES,
+        'HEAD https://esm.sh/react-dom/client?target=es2022': {status}
+      })
+    });
+    const statement = "import {mount} from 'typerion:react';";
+    const notebook = readNotebook(`${statement}\nmount(${node});`);
+    const column = statement.indexOf("'typerion:react'") + 1;
+    const reason =
+      status === 404
+        ? "npm has no package for 'react-dom/client'."
+        : "Could not reach the package registry for 'react-dom/client'. Types and imports for it need a connection.";
+    const range =
+      kind === 'plain'
+        ? {line: 1, column, endLine: 1, endColumn: column + "'typerion:react'".length}
+        : undefined;
+
+    const result = await buildNotebook(tools, notebook, resolveNode);
+
+    expect(result.built).toBeUndefined();
+    expect(result.problems).toEqual([
+      {
+        kind: 'cell',
+        cell: 'cell-1',
+        range,
+        severity: 'error',
+        code: status === 404 ? 'package-missing' : 'package-unreachable',
+        message: `Couldn't load typerion:react: ${reason}`
+      }
+    ]);
+    expect(result.packageFailures).toEqual([{ecosystem: 'npm', name: 'react-dom', reason}]);
+  });
+
+  it.each([
+    {node: "'Ready'", codes: []},
+    {node: "{label: 'invalid'}", codes: ['ts2353']}
+  ])('types an erased JSX built-in import with node $node in fresh tools', async ({node, codes}) => {
+    const tools = await loadCompileTools({fetch: createFakeFetch(ESM_SH_RESPONSES)});
+    const notebook = readNotebook(
+      [
+        "import type {mount} from 'typerion:react';",
+        'export function check(node: Parameters<typeof mount>[0]) { return node; }',
+        `check(${node});`,
+        "export const box = <div>{check('Ready')}</div>;"
+      ].join('\n')
+    );
+
+    const result = await buildNotebook(tools, notebook, resolveNode);
+
+    expect(result.problems.map(problem => problem.code)).toEqual(codes);
+    expect(result.lockAdditions).toEqual({
+      npm: {
+        react: {version: '19.3.1', sha256: undefined},
+        'react-dom': {version: '19.3.1', sha256: undefined}
+      }
+    });
+    if (codes.length === 0) {
+      expect(result.built?.moduleUrlByPackage.get('react')).toBe('https://esm.sh/react@19.3.1?target=es2022');
+    } else {
+      expect(result.built).toBeUndefined();
+    }
+  });
+
+  it('does not fetch packages for other built-ins or import-shaped strings and comments', async () => {
+    const fetch = vi.fn(createFakeFetch(ESM_SH_RESPONSES));
+    const tools = await loadCompileTools({fetch});
+    const notebook = readNotebook(
+      [
+        "import {signal} from 'typerion:signal';",
+        'export const count = signal(1);',
+        `export const quoted = "import {mount} from 'typerion:react'";`,
+        "// import 'not-a-package'"
+      ].join('\n')
+    );
+
+    const result = await buildNotebook(tools, notebook, resolveNode);
+
+    expect(result.problems).toEqual([]);
+    expect(result.built).toBeDefined();
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });
 
 describe('buildNotebook across builds', () => {
+  it('keeps checked node types available while a repeated JSX build waits for its resolver', async () => {
+    const tools = await loadCompileTools({fetch: createFakeFetch(ESM_SH_RESPONSES)});
+    const source = [
+      "import {speedOfLight} from 'typerion:physics/constants';",
+      'export const box = <div>{speedOfLight}</div>;'
+    ].join('\n');
+    const notebook = readNotebook(source);
+    const initial = await buildNotebook(tools, notebook, resolveNode);
+    expect(initial.problems).toEqual([]);
+    const question = {
+      feature: 'hover' as const,
+      notebook,
+      cell: 'cell-1',
+      offset: source.lastIndexOf('speedOfLight') + 1
+    };
+    const checked = answerLanguageQuestion(tools, question);
+    expect(checked).toMatchObject({
+      feature: 'hover',
+      value: {markdown: expect.stringContaining('299792458')}
+    });
+    const entered = createDeferred<void>();
+    const released = createDeferred<DependencyResolution>();
+    const rebuilding = buildNotebook(tools, notebook, () => {
+      entered.resolve();
+      return released.promise;
+    });
+    await entered.promise;
+
+    try {
+      expect(answerLanguageQuestion(tools, question)).toEqual(checked);
+    } finally {
+      released.resolve({kind: 'found', source: 'export const speedOfLight = 299_792_458;\n'});
+      await rebuilding;
+    }
+  });
+
   it('asks again, once online, for a JSX runtime that only the check found missing', async () => {
     const isOnline = {value: false};
     const answer = createFakeFetch(ESM_SH_RESPONSES);
@@ -160,6 +464,19 @@ describe('buildNotebook across builds', () => {
 /*
  * Helpers.
  */
+
+/** The package's ES2023 type surface has no `Promise.withResolvers`. */
+function createDeferred<T>(): {readonly promise: Promise<T>; readonly resolve: (value: T) => void} {
+  const pending: {resolve?: (value: T) => void} = {};
+  const promise = new Promise<T>(resolve => {
+    pending.resolve = resolve;
+  });
+  const {resolve} = pending;
+  if (resolve === undefined) {
+    throw new Error('The promise did not provide its resolver.');
+  }
+  return {promise, resolve};
+}
 
 /** A notebook of one TypeScript cell. */
 function readNotebook(source: string): Notebook {

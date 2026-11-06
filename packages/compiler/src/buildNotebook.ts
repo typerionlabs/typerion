@@ -1,6 +1,5 @@
 import type {Cell, Notebook} from '@typerionlabs/format';
 import {listPythonExports, listRExports, listTypeScriptImports} from '@typerionlabs/format/cells';
-import type {TypeScriptImport} from '@typerionlabs/format/cells';
 
 import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
@@ -19,13 +18,12 @@ import {
   computePackageWarnings,
   listMissingPackages,
   listPackageFailures,
-  listWrittenPackages,
+  listPackageSpecifiers,
   readLockedVersions,
   relabelPackageFailures
 } from '#/npmPackages.ts';
 import {computeSqlTableProblems} from '#/sqlCells.ts';
 import type {SqlSourceCell} from '#/sqlCells.ts';
-import {checkIsPackageSpecifier} from '#/typeAcquisition.ts';
 import type {TypeAcquisition} from '#/typeAcquisition.ts';
 import type {
   BuildResult,
@@ -42,7 +40,12 @@ import type {
  * Types.
  */
 
-type NodeImport = {readonly cell: string; readonly source: string; readonly entry: TypeScriptImport};
+type SourceImport = {
+  readonly cell: string;
+  readonly source: string;
+  readonly specifier: string;
+  readonly span: SourceProblem['span'];
+};
 
 /*
  * Constants.
@@ -63,9 +66,9 @@ const MESSAGE_CHAIN_INDENT = '  ';
 const CELL_PREFIX = 'cell:';
 
 /**
- * A check finds the packages it's missing, fetches them, and checks again. A package's declarations
- * bring their own dependencies, so only the JSX runtime, which no cell writes, can ask for more: two
- * follow-ups always suffice.
+ * A check finds packages through diagnostics and emitted imports, including the JSX runtime and a
+ * built-in module's dependencies. Their declarations bring their own dependencies, so two follow-ups
+ * always suffice.
  */
 const MAX_CHECK_ROUNDS = 3;
 
@@ -79,8 +82,9 @@ export async function buildNotebook(
   notebook: Notebook,
   resolve: DependencyResolver
 ): Promise<BuildResult> {
-  const imports = listNodeImports(notebook);
-  const specifiers = [...new Set(imports.map(({entry}) => entry.specifier))];
+  const imports = await listSourceImports(tools, notebook);
+  const nodeImports = imports.filter(({specifier}) => checkIsNodeSpecifier(specifier));
+  const specifiers = [...new Set(nodeImports.map(({specifier}) => specifier))];
   const resolutions = await Promise.all(
     specifiers.map(async specifier => ({specifier, resolution: await resolve(specifier)}))
   );
@@ -93,7 +97,7 @@ export async function buildNotebook(
     )
   );
   const layout = computeNotebookProgram(notebook.cells, dependencies);
-  const written = listWrittenPackages(notebook.cells);
+  const written = listPackageSpecifiers(imports.map(({specifier}) => specifier));
   const acquisition = readCompilers(tools).readTypeAcquisition(readLockedVersions(notebook.lock), written);
   const {diagnostics, emitted} = await checkWithPackages(tools, layout.files, acquisition, written);
   const modules = new Map(
@@ -102,9 +106,7 @@ export async function buildNotebook(
   const packages = [
     ...new Set([
       ...written,
-      ...[...modules.values()]
-        .flatMap(module => module?.importSpecifiers ?? [])
-        .filter(checkIsPackageSpecifier),
+      ...listPackageSpecifiers([...modules.values()].flatMap(module => module?.importSpecifiers ?? [])),
       ...listMissingPackages(diagnostics)
     ])
   ];
@@ -113,6 +115,7 @@ export async function buildNotebook(
     ...computeOrderProblems(notebook.cells, layout.cells, modules),
     ...computeEmittedProblems(layout.cells, modules),
     ...computeSqlProblems(notebook.cells, modules),
+    ...computeImplicitPackageProblems(layout.cells, modules, acquisition),
     ...computePackageWarnings(notebook.cells, packages, acquisition)
   ];
   const checked = [
@@ -124,7 +127,7 @@ export async function buildNotebook(
       acquisition
     ),
     ...placeSourceProblems(notebook.cells, sourceProblems),
-    ...describeFailures(imports, failures)
+    ...describeFailures(nodeImports, failures)
   ];
   const problems = orderProblems(notebook, [
     ...checked,
@@ -176,9 +179,12 @@ async function checkWithPackages(
   // `let` because each round replaces the check.
   let check = await checkTypeScript(readBase(), files);
   for (let round = 1; round < MAX_CHECK_ROUNDS; round += 1) {
-    const missing = listMissingPackages(check.diagnostics).filter(
-      specifier => !acquisition.getPackages().has(specifier) && !asked.has(specifier)
+    const emittedImports = [...check.emitted.values()].flatMap(
+      javascript => listTypeScriptImports(javascript)?.map(entry => entry.specifier) ?? []
     );
+    const missing = [
+      ...new Set([...listMissingPackages(check.diagnostics), ...listPackageSpecifiers(emittedImports)])
+    ].filter(specifier => !acquisition.getPackages().has(specifier) && !asked.has(specifier));
     if (missing.length === 0) {
       return check;
     }
@@ -195,18 +201,81 @@ async function checkWithPackages(
 }
 
 /**
- * Each `typerion:` node import in a TypeScript cell. A cell the module lexer can't read, such as one with
- * JSX, gives none.
+ * The lexer handles ordinary cells without a check. For JSX, missing-module diagnostics retain erased
+ * type imports and their source spans, while emission retains runtime imports hidden by directives.
+ * @sideEffect Async: runs the compiler for cells the lexer cannot read.
  */
-function listNodeImports(notebook: Notebook): readonly NodeImport[] {
-  return notebook.cells.flatMap(cell => {
-    if (cell.language !== 'ts') {
-      return [];
+async function listSourceImports(tools: CompileTools, notebook: Notebook): Promise<readonly SourceImport[]> {
+  const scanned = notebook.cells.flatMap(cell =>
+    cell.language === 'ts' ? [{cell, imports: listTypeScriptImports(cell.source)}] : []
+  );
+  const unread = scanned.filter(({imports}) => imports === undefined).map(({cell}) => cell);
+  const discovered =
+    unread.length === 0
+      ? new Map<string, readonly SourceImport[]>()
+      : await listCompiledImports(tools, unread);
+  return scanned.flatMap(({cell, imports}): readonly SourceImport[] => {
+    if (imports === undefined) {
+      return discovered.get(cell.name) ?? [];
     }
-    return (listTypeScriptImports(cell.source) ?? [])
-      .filter(entry => checkIsNodeSpecifier(entry.specifier))
-      .map(entry => ({cell: cell.name, source: cell.source, entry}));
+    return imports.map(({specifier, from, to}) => ({
+      cell: cell.name,
+      source: cell.source,
+      specifier,
+      span: {from, to}
+    }));
   });
+}
+
+/** @sideEffect Async: checks lexer-unreadable cells without fetching packages or resolving nodes. */
+async function listCompiledImports(
+  tools: CompileTools,
+  cells: readonly Cell[]
+): Promise<ReadonlyMap<string, readonly SourceImport[]>> {
+  const layout = computeNotebookProgram(cells, []);
+  const {diagnostics, emitted} = await readCompilers(tools).checkImportDiscovery(layout.files);
+  const diagnosticsByPath = new Map<string, Set<TypeScriptDiagnostic>>();
+  for (const diagnostic of diagnostics) {
+    if (diagnostic.fileName === undefined || diagnostic.code !== MISSING_MODULE_CODE) {
+      continue;
+    }
+    const entries = diagnosticsByPath.get(diagnostic.fileName) ?? new Set<TypeScriptDiagnostic>();
+    entries.add(diagnostic);
+    diagnosticsByPath.set(diagnostic.fileName, entries);
+  }
+  return new Map(
+    layout.cells.map(cell => {
+      const positioned = [...(diagnosticsByPath.get(cell.path) ?? [])].flatMap(
+        (diagnostic): readonly SourceImport[] => {
+          // Only a compiler-identified module literal reaches the lexer, never arbitrary source text.
+          const literal = cell.source.slice(diagnostic.pos, diagnostic.end);
+          const entry = listTypeScriptImports(`import(${literal});`)?.[0];
+          if (entry === undefined) {
+            return [];
+          }
+          return [
+            {
+              cell: cell.name,
+              source: cell.source,
+              specifier: entry.specifier,
+              span: {from: diagnostic.pos, to: diagnostic.end}
+            }
+          ];
+        }
+      );
+      const known = new Set(positioned.map(({specifier}) => specifier));
+      const module = readEmittedModule(readEmitted(emitted, cell));
+      const unpositioned = [...new Set(module?.importSpecifiers ?? [])]
+        .filter(specifier => !known.has(specifier))
+        .map(specifier => ({
+          cell: cell.name,
+          source: cell.source,
+          specifier,
+          span: undefined
+        }));
+      return [cell.name, [...positioned, ...unpositioned]] as const;
+    })
+  );
 }
 
 function readEmitted(emitted: ReadonlyMap<string, string>, cell: ProgramCell): string {
@@ -257,6 +326,35 @@ function listCellImports(
   return lexed
     .filter(entry => !entry.isTypeOnly)
     .map(entry => ({specifier: entry.specifier, span: {from: entry.from, to: entry.to}}));
+}
+
+/** Built-ins need runtime packages that declaration diagnostics may never name. */
+function computeImplicitPackageProblems(
+  programCells: readonly ProgramCell[],
+  modules: ReadonlyMap<string, EmittedModule | undefined>,
+  acquisition: TypeAcquisition
+): readonly SourceProblem[] {
+  const failures = acquisition.getFailures();
+  const unreachable = acquisition.getUnreachable();
+  return programCells.flatMap(cell =>
+    listCellImports(cell, modules.get(cell.name)).flatMap(({specifier, span}) =>
+      listPackageSpecifiers([specifier]).flatMap((required): readonly SourceProblem[] => {
+        const reason = required === specifier ? undefined : failures.get(required);
+        if (reason === undefined) {
+          return [];
+        }
+        return [
+          {
+            cell: cell.name,
+            span,
+            severity: 'error',
+            code: unreachable.has(required) ? 'package-unreachable' : 'package-missing',
+            message: `Couldn't load ${specifier}: ${reason}`
+          }
+        ];
+      })
+    )
+  );
 }
 
 /**
@@ -367,16 +465,17 @@ function checkRepeatsFailure(
 }
 
 function describeFailures(
-  imports: readonly NodeImport[],
+  imports: readonly SourceImport[],
   failures: ReadonlyMap<string, string>
 ): readonly CompileProblem[] {
-  return imports.flatMap(({cell, source, entry}): readonly CompileProblem[] => {
-    const reason = failures.get(entry.specifier);
+  return imports.flatMap(({cell, source, specifier, span}): readonly CompileProblem[] => {
+    const reason = failures.get(specifier);
     if (reason === undefined) {
       return [];
     }
-    const range = computeRange(computeLineStarts(source), entry.from, entry.to);
-    const message = `Couldn't load ${entry.specifier}: ${reason}`;
+    const range =
+      span === undefined ? undefined : computeRange(computeLineStarts(source), span.from, span.to);
+    const message = `Couldn't load ${specifier}: ${reason}`;
     return [{kind: 'cell', cell, range, severity: 'error', code: 'dependency-failed', message}];
   });
 }

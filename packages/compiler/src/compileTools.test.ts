@@ -1,13 +1,19 @@
-import {describe, expect, it} from 'vite-plus/test';
+import {readFile} from 'node:fs/promises';
+
+import {describe, expect, it, vi} from 'vite-plus/test';
 
 import {createCompileTools, readCompilers} from '#/compileTools.ts';
 import {createFakeFetch} from '#/fakeFetch.fixture.ts';
 import type {FakeResponse} from '#/fakeFetch.fixture.ts';
+import {computeBaseFiles} from '#/notebookProgram.ts';
+import {loadTsrsChecker} from '#/tsrsChecker.ts';
 import type {TypeScriptChecker} from '#/types/compile.ts';
 
 /*
  * Constants.
  */
+
+const TSRS_WASM_URL = new URL('./vendor/tsrs/tsrs.wasm', import.meta.url);
 
 const UNUSED_CHECKER: TypeScriptChecker = {
   startSession: () => {
@@ -23,6 +29,125 @@ const LIB_RESPONSES = {
 /*
  * Tests.
  */
+
+describe('checkImportDiscovery', () => {
+  it('keeps language requests on the checked notebook and reuses both compiler sessions', async () => {
+    const checker = await loadTsrsChecker(await readFile(TSRS_WASM_URL));
+    const startSession = vi.fn(checker.startSession);
+    const fetchFile = vi.fn(createFakeFetch({}));
+    const compilers = readCompilers(createCompileTools({startSession}, fetchFile));
+    const path = '/notebook/cells/current.tsx';
+    const libraryPath = '/notebook/cells/library.ts';
+    const source = "import {total} from 'cell:library';\nexport const doubled = total * 2;";
+    const files = new Map([
+      [path, source],
+      [libraryPath, 'export const total = 2;']
+    ]);
+    const base = computeBaseFiles({packages: new Map(), declarationFiles: new Map(), revision: ''});
+    const position = {line: 1, character: 'export const doubled = '.length + 1};
+    const readLanguage = () =>
+      compilers.askTypeScript(
+        open => open,
+        (session, open) => ({
+          files: new Map(open),
+          hover: session.hover(path, position),
+          definitions: session.definition(path, position)
+        })
+      );
+
+    await compilers.checkTypeScript(base, files);
+    expect(startSession).toHaveBeenCalledTimes(1);
+    const before = readLanguage();
+    const discoveryFiles = new Map([
+      [path, "import type {ReactNode} from 'typerion:react';\nexport const box = <div>Hi</div>;"]
+    ]);
+
+    const discovery = await compilers.checkImportDiscovery(discoveryFiles);
+    const during = readLanguage();
+    await compilers.checkImportDiscovery(discoveryFiles);
+    await compilers.checkTypeScript(base, files);
+
+    expect(before.hover?.contents.value).toContain('total');
+    expect(before.definitions.map(location => location.path)).toEqual([libraryPath]);
+    expect(during).toEqual(before);
+    expect(readLanguage()).toEqual(before);
+    expect(startSession).toHaveBeenCalledTimes(2);
+    expect(
+      discovery.diagnostics.some(
+        diagnostic => diagnostic.code === 2307 && diagnostic.text.includes("'typerion:react'")
+      )
+    ).toBe(true);
+    expect(discovery.emitted.get('/notebook/out/cells/current.js')).toContain('react/jsx-runtime');
+    expect(fetchFile).not.toHaveBeenCalled();
+    for (const result of startSession.mock.results) {
+      if (result.type === 'return') {
+        result.value.dispose();
+      }
+    }
+  });
+
+  it('closes previous discovery files without changing the reusable discovery session', async () => {
+    const checker = await loadTsrsChecker(await readFile(TSRS_WASM_URL));
+    const startSession = vi.fn(checker.startSession);
+    const compilers = readCompilers(createCompileTools({startSession}, createFakeFetch({})));
+    const library = '/notebook/cells/library.ts';
+    await compilers.checkImportDiscovery(new Map([[library, 'export const total = 2;']]));
+
+    const check = await compilers.checkImportDiscovery(
+      new Map([
+        [
+          '/notebook/cells/current.tsx',
+          "import {total} from 'cell:library';\nexport const box = <div>{total}</div>;"
+        ]
+      ])
+    );
+
+    expect(startSession).toHaveBeenCalledTimes(1);
+    expect(
+      check.diagnostics.some(
+        diagnostic => diagnostic.code === 2307 && diagnostic.text.includes("'cell:library'")
+      )
+    ).toBe(true);
+    for (const result of startSession.mock.results) {
+      if (result.type === 'return') {
+        result.value.dispose();
+      }
+    }
+  });
+
+  it('keeps discovery after a request failure, but disposes and recreates it after a crash', async () => {
+    const checker = await loadTsrsChecker(await readFile(TSRS_WASM_URL));
+    const startSession = vi.fn(checker.startSession);
+    const compilers = readCompilers(createCompileTools({startSession}, createFakeFetch({})));
+    const files = new Map([['/notebook/cells/current.tsx', 'export const value = 1;']]);
+    await compilers.checkImportDiscovery(files);
+    const first = startSession.mock.results[0];
+    if (first.type !== 'return') {
+      throw new Error('Expected a discovery session.');
+    }
+    const check = vi.spyOn(first.value, 'check');
+    check.mockRejectedValueOnce(new Error('Request failed'));
+
+    await expect(compilers.checkImportDiscovery(files)).rejects.toThrow('Request failed');
+    await compilers.checkImportDiscovery(files);
+    expect(startSession).toHaveBeenCalledTimes(1);
+
+    const dispose = vi.spyOn(first.value, 'dispose');
+    vi.spyOn(first.value, 'hasCrashed').mockReturnValue(true);
+    check.mockRejectedValueOnce(new Error('Session crashed'));
+
+    await expect(compilers.checkImportDiscovery(files)).rejects.toThrow('Session crashed');
+    expect(dispose).toHaveBeenCalledTimes(1);
+    const recovered = await compilers.checkImportDiscovery(files);
+    expect(recovered.diagnostics).toEqual([]);
+    expect(recovered.emitted.get('/notebook/out/cells/current.js')).toContain('value');
+    expect(startSession).toHaveBeenCalledTimes(2);
+    const replacement = startSession.mock.results[1];
+    if (replacement.type === 'return') {
+      replacement.value.dispose();
+    }
+  });
+});
 
 describe('readTypeAcquisition', () => {
   it('starts over when the lock moves a version already acquired, so two versions never meet', async () => {

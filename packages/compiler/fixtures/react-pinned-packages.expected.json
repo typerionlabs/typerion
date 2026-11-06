@@ -1,0 +1,15 @@
+{
+  "problems": [],
+  "javascript": {
+    "counter": "import { jsx as _jsx } from \"react/jsx-runtime\";\nimport { signal } from 'typerion:signal';\nimport { mount, useSignal } from 'typerion:react';\nconst count = signal(1);\nfunction Counter() {\n    return _jsx(\"div\", { children: useSignal(count).toFixed(0) });\n}\nmount(_jsx(Counter, {}));\n"
+  },
+  "packages": {
+    "moduleUrls": {
+      "react": "https://esm.sh/react@19.2.0?target=es2022",
+      "react-dom/client": "https://esm.sh/react-dom@19.2.0/client?target=es2022",
+      "react/jsx-runtime": "https://esm.sh/react@19.2.0/jsx-runtime?target=es2022"
+    },
+    "lockAdditions": {},
+    "failures": []
+  }
+}

@@ -1,4 +1,67 @@
 {
+  "GET https://esm.sh/@types/react@19.3.0/index.d.ts": {
+    "text": "export type ReactElement = {type: string | ((props: any) => ReactNode); props: unknown; key: string | null};\nexport type ReactPortal = ReactElement & {children: ReactNode};\ntype AwaitedReactNode = ReactElement | string | number | bigint | Iterable<ReactNode> | ReactPortal | boolean | null | undefined;\nexport type ReactNode = ReactElement | string | number | bigint | Iterable<ReactNode> | ReactPortal | boolean | null | undefined | Promise<AwaitedReactNode>;\n"
+  },
+  "GET https://esm.sh/@types/react@19.3.0/jsx-runtime.d.ts": {
+    "text": "import type {ReactElement} from './index.d.ts';\nexport namespace JSX {\n  type Element = ReactElement;\n  interface IntrinsicElements { [name: string]: Record<string, unknown> }\n}\nexport declare function jsx(type: unknown, props: unknown): JSX.Element;\nexport declare function jsxs(type: unknown, props: unknown): JSX.Element;\nexport declare const Fragment: unknown;\n"
+  },
+  "GET https://esm.sh/@types/react-dom@19.3.0/client.d.ts": {
+    "text": "import type {ReactNode} from '/@types/react@19.3.0/index.d.ts';\nexport type Root = {render(children: ReactNode): void; unmount(): void};\nexport declare function createRoot(container: Element | DocumentFragment): Root;\n"
+  },
+  "HEAD https://esm.sh/react?target=es2022": {
+    "headers": {
+      "x-esm-path": "/react@19.3.1/es2022/react.mjs",
+      "x-typescript-types": "https://esm.sh/@types/react@19.3.0/index.d.ts"
+    }
+  },
+  "HEAD https://esm.sh/react@19.3.1?target=es2022": {
+    "headers": {
+      "x-esm-path": "/react@19.3.1/es2022/react.mjs",
+      "x-typescript-types": "https://esm.sh/@types/react@19.3.0/index.d.ts"
+    }
+  },
+  "HEAD https://esm.sh/react@19.2.0?target=es2022": {
+    "headers": {
+      "x-esm-path": "/react@19.2.0/es2022/react.mjs",
+      "x-typescript-types": "https://esm.sh/@types/react@19.3.0/index.d.ts"
+    }
+  },
+  "HEAD https://esm.sh/react/jsx-runtime?target=es2022": {
+    "headers": {
+      "x-esm-path": "/react@19.3.1/es2022/jsx-runtime.mjs",
+      "x-typescript-types": "https://esm.sh/@types/react@19.3.0/jsx-runtime.d.ts"
+    }
+  },
+  "HEAD https://esm.sh/react@19.3.1/jsx-runtime?target=es2022": {
+    "headers": {
+      "x-esm-path": "/react@19.3.1/es2022/jsx-runtime.mjs",
+      "x-typescript-types": "https://esm.sh/@types/react@19.3.0/jsx-runtime.d.ts"
+    }
+  },
+  "HEAD https://esm.sh/react@19.2.0/jsx-runtime?target=es2022": {
+    "headers": {
+      "x-esm-path": "/react@19.2.0/es2022/jsx-runtime.mjs",
+      "x-typescript-types": "https://esm.sh/@types/react@19.3.0/jsx-runtime.d.ts"
+    }
+  },
+  "HEAD https://esm.sh/react-dom/client?target=es2022": {
+    "headers": {
+      "x-esm-path": "/react-dom@19.3.1/es2022/client.mjs",
+      "x-typescript-types": "https://esm.sh/@types/react-dom@19.3.0/client.d.ts"
+    }
+  },
+  "HEAD https://esm.sh/react-dom@19.3.1/client?target=es2022": {
+    "headers": {
+      "x-esm-path": "/react-dom@19.3.1/es2022/client.mjs",
+      "x-typescript-types": "https://esm.sh/@types/react-dom@19.3.0/client.d.ts"
+    }
+  },
+  "HEAD https://esm.sh/react-dom@19.2.0/client?target=es2022": {
+    "headers": {
+      "x-esm-path": "/react-dom@19.2.0/es2022/client.mjs",
+      "x-typescript-types": "https://esm.sh/@types/react-dom@19.3.0/client.d.ts"
+    }
+  },
   "GET https://esm.sh/clsx@2.1.0/clsx.d.mts": {
     "status": 200,
     "url": "https://esm.sh/clsx@2.1.0/clsx.d.mts",

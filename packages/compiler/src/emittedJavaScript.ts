@@ -1,5 +1,5 @@
 import {parse} from 'acorn';
-import type {ModuleDeclaration, Node, Pattern, Program, Statement} from 'acorn';
+import type {Expression, ModuleDeclaration, Node, Pattern, Program, Statement} from 'acorn';
 
 import {guardLoops, LOOP_TYPES} from '#/loopGuard.ts';
 import type {LoopNode} from '#/loopGuard.ts';
@@ -22,6 +22,13 @@ export type EmittedModule = {
 
 /** The prefix of the names the loop guard declares, which no cell's own code may use. */
 export const RESERVED_PREFIX = '__typerion';
+
+const MODULE_SOURCE_TYPES: Readonly<Record<string, true>> = {
+  ImportDeclaration: true,
+  ImportExpression: true,
+  ExportAllDeclaration: true,
+  ExportNamedDeclaration: true
+};
 
 /** `undefined` for JavaScript that doesn't parse, which only a cell's already reported syntax error gives. */
 export function readEmittedModule(javascript: string): EmittedModule | undefined {
@@ -119,17 +126,17 @@ function checkIsReservedName(node: Node): boolean {
 }
 
 function readImportSource(node: Node): string | undefined {
-  const {type} = node;
-  const isModuleSource =
-    type === 'ImportDeclaration' ||
-    type === 'ImportExpression' ||
-    type === 'ExportAllDeclaration' ||
-    type === 'ExportNamedDeclaration';
-  if (!isModuleSource) {
+  if (!Object.hasOwn(MODULE_SOURCE_TYPES, node.type)) {
     return undefined;
   }
-  const {source} = node as {readonly source?: {readonly type: string; readonly value?: unknown} | null};
-  return source?.type === 'Literal' && typeof source.value === 'string' ? source.value : undefined;
+  const {source} = node as {readonly source?: Expression | null};
+  if (source?.type === 'Literal' && typeof source.value === 'string') {
+    return source.value;
+  }
+  if (source?.type === 'TemplateLiteral' && source.expressions.length === 0) {
+    return source.quasis[0]?.value.cooked ?? undefined;
+  }
+  return undefined;
 }
 
 /** @sideEffect Calls `visit` on every node. */

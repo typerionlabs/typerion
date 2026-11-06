@@ -1,12 +1,37 @@
 import type {Cell, Lock} from '@typerionlabs/format';
 import {describe, expect, it} from 'vite-plus/test';
 
-import {computeLockAdditions, computePackageWarnings} from '#/npmPackages.ts';
+import {computeLockAdditions, computePackageWarnings, listPackageSpecifiers} from '#/npmPackages.ts';
 import type {ResolvedPackage, TypeAcquisition} from '#/typeAcquisition.ts';
 
 /*
  * Tests.
  */
+
+describe('listPackageSpecifiers', () => {
+  it('expands React built-ins without fetching other built-ins, nodes or local modules', () => {
+    expect(
+      listPackageSpecifiers([
+        'typerion:react',
+        'react',
+        'react-dom/client',
+        'typerion:signal',
+        'typerion:physics/constants',
+        'cell:earlier',
+        './local.ts',
+        'node:fs',
+        'https://example.com/module.js',
+        '@scope/package/subpath',
+        'clsx@2.1.0',
+        'typerion:react'
+      ])
+    ).toEqual(['react', 'react-dom/client', '@scope/package/subpath', 'clsx@2.1.0']);
+  });
+
+  it('does not imply React for ordinary imports', () => {
+    expect(listPackageSpecifiers(['typerion:view', 'typerion:physics/constants', 'clsx'])).toEqual(['clsx']);
+  });
+});
 
 describe('computeLockAdditions', () => {
   it("adds only what the lock lacks, leaving an imported notebook's versioned specifier to it", () => {

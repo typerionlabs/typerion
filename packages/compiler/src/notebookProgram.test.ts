@@ -53,6 +53,17 @@ describe('checkIsNodeSpecifier', () => {
 });
 
 describe('computeBaseFiles', () => {
+  it('can omit built-in declarations for discovery, with a different session key', () => {
+    const packages = {packages: new Map(), declarationFiles: new Map(), revision: ''};
+    const checked = computeBaseFiles(packages);
+    const discovery = computeBaseFiles(packages, '');
+    const modulePath = '/notebook/built-in-modules.d.ts';
+
+    expect(checked.files[modulePath]).not.toBe('');
+    expect(discovery.files[modulePath]).toBe('');
+    expect(discovery.key).not.toBe(checked.key);
+  });
+
   it('changes its key when a declaration file changes at the same count', () => {
     const packages = new Map([
       [
