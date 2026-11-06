@@ -1,0 +1,548 @@
+import '#/index.css';
+import type {TablePage, TableQuery} from '@typerionlabs/runtime';
+import {useState} from 'react';
+import {expect, test, vi} from 'vitest';
+import {render} from 'vitest-browser-react';
+import {page, userEvent} from 'vitest/browser';
+import type {Locator} from 'vitest/browser';
+
+import {DataTable} from '#/DataTable.tsx';
+import type {PickOutcome, TableDisplay} from '#/DataTable.tsx';
+import type {TablePicks} from '#/runStates.ts';
+import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
+
+/*
+ * Types.
+ */
+
+/** A runtime that answers from rows it holds, and can hold its answers back until released. */
+type FakeRuntime = {
+  readonly display: (tableId: number, rowCount: number, mode?: 'one' | 'many') => TableDisplay;
+  readonly onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
+  readonly queries: TableQuery[];
+  readonly hold: () => void;
+  /** Answers without the kept rows' identities, as the runtime does past its cap on them. */
+  readonly dropRowIds: () => void;
+  readonly release: () => void;
+};
+
+/*
+ * Constants.
+ */
+
+const NOTEBOOK = `---
+typerion: 1
+title: 'Planets'
+summary: ''
+---
+
+\`\`\`ts {#planets}
+import {table} from 'typerion:view';
+
+const rows = Array.from({length: 23}, (_, index) => ({name: \`p\${String(index).padStart(2, '0')}\`, mass: index}));
+export const picked = table(rows, {select: 'many', key: 'name'});
+\`\`\`
+
+\`\`\`ts {#reader}
+import {picked} from 'cell:planets';
+
+export const count = picked.get().length;
+\`\`\`
+`;
+
+const LOAD_TIMEOUT_MS = 30_000;
+
+const NO_PICKS: TablePicks = {rowIds: [], revision: 0, dropped: 0};
+
+const COLUMNS: TableDisplay['columns'] = [
+  {name: 'name', align: 'start'},
+  {name: 'mass', align: 'end'}
+];
+
+/** As many columns as a phone can't show at once. */
+const WIDE_COLUMNS: TableDisplay['columns'] = ['name', 'mass', 'radius', 'moons', 'year', 'kind'].map(
+  name => ({
+    name,
+    align: 'start' as const
+  })
+);
+
+const TEST_TIMEOUT_MS = 60_000;
+
+/** The rows a display brings with it, as the runtime's first page. */
+const FIRST_ROWS = 10;
+
+const PHONE_WIDTH = 390;
+
+const PHONE_HEIGHT = 844;
+
+const DESKTOP_WIDTH = 1280;
+
+/*
+ * Tests.
+ */
+
+test(
+  'a search, an order and a page each ask the runtime for that page of the whole table',
+  async () => {
+    const screen = await renderRunnablePage(NOTEBOOK);
+    await runPlanets(screen.getByRole);
+    const footer = screen.getByRole('group', {name: 'Table of cell planets'});
+    await waitForText(footer, /Rows 1–10 of 23\./);
+
+    await userEvent.click(screen.getByRole('button', {name: 'mass'}));
+    await userEvent.click(screen.getByRole('button', {name: 'mass'}));
+    await waitForText(footer, /p22/);
+    await userEvent.click(screen.getByRole('button', {name: 'Next page'}));
+    await waitForText(footer, /Rows 11–20 of 23\./);
+
+    await userEvent.fill(screen.getByRole('searchbox', {name: 'Search Table of cell planets'}), 'p2');
+
+    await waitForText(footer, /3 rows \(23 in all\)\./);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a row a reader picks reaches the cells that read the picks',
+  async () => {
+    const screen = await renderRunnablePage(NOTEBOOK);
+    await runPlanets(screen.getByRole);
+
+    await userEvent.click(screen.getByRole('checkbox', {name: 'Select p03'}), {force: true});
+
+    await waitForText(screen.getByRole('region', {name: 'Output of cell reader'}), /count1/);
+    await waitForText(screen.getByRole('group', {name: 'Table of cell planets'}), /1 selected/);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a rerun with fewer rows moves the reader to a page that exists, showing the last rows until then',
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(<TableHarness table={runtime.display(1, 23)} onQuery={runtime.onQuery} />);
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    await userEvent.click(screen.getByRole('button', {name: 'Next page'}));
+    await waitForText(table, /Rows 11–20 of 23\./);
+    await userEvent.click(screen.getByRole('button', {name: 'Next page'}));
+    await waitForText(table, /Rows 21–23 of 23\./);
+    runtime.hold();
+
+    await screen.rerender(<TableHarness table={runtime.display(2, 5)} onQuery={runtime.onQuery} />);
+
+    expect(table.element().textContent).toMatch(/p21/);
+    expect(table.element().textContent).not.toMatch(/p00/);
+    runtime.release();
+    await waitForText(table, /^(?!.*p21).*5 rows\./);
+    expect(table.element().textContent).not.toMatch(/of 5/);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a rerun with the same columns keeps the search, and one with other columns starts afresh',
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(<TableHarness table={runtime.display(1, 23)} onQuery={runtime.onQuery} />);
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    await userEvent.fill(screen.getByRole('searchbox'), 'p1');
+    await waitForText(table, /10 rows \(23 in all\)\./);
+
+    await screen.rerender(<TableHarness table={runtime.display(2, 15)} onQuery={runtime.onQuery} />);
+    await waitForText(table, /5 rows \(15 in all\)\./);
+    await screen.rerender(
+      <TableHarness
+        table={{...runtime.display(3, 15), columns: COLUMNS.slice(0, 1)}}
+        onQuery={runtime.onQuery}
+      />
+    );
+
+    await waitForText(table, /Rows 1–10 of 15\./);
+    expect(screen.getByRole('searchbox').element()).toHaveValue('');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a query the runtime leaves unanswered undims the table and says so, as a search past its cap does',
+  async () => {
+    const screen = await render(
+      <TableHarness table={createFakeRuntime().display(1, 23)} onQuery={() => Promise.resolve(undefined)} />
+    );
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+
+    await userEvent.click(screen.getByRole('button', {name: 'mass'}));
+
+    await waitForText(table, /The table didn’t answer\. Run its cell again\./);
+    expect(table.element().querySelector('[aria-busy="true"]')).toBeNull();
+    await userEvent.fill(screen.getByRole('searchbox'), 'x'.repeat(1001));
+    await waitForText(table, /A search holds at most 1,000 characters\./);
+    expect(table.element().querySelector('[aria-busy="true"]')).toBeNull();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a filter waits for typing to rest, shows which column it narrows, and goes with one press',
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(<TableHarness table={runtime.display(1, 23)} onQuery={runtime.onQuery} />);
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    await userEvent.click(screen.getByRole('button', {name: 'Filter'}));
+
+    await userEvent.type(screen.getByRole('textbox', {name: 'name'}), 'p2');
+    await userEvent.keyboard('{Escape}');
+
+    await waitForText(table, /name has “p2”/);
+    expect(
+      runtime.queries.map(query => query.filters[0]?.kind === 'text' && query.filters[0].contains)
+    ).toEqual(['p2']);
+    await userEvent.click(screen.getByRole('button', {name: 'Remove the filter on name'}));
+    await waitForText(table, /^(?!.*name has).*Rows 1–10 of 23\./);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Shift adds a column to the order, and picks the rows from the last one clicked',
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(
+      <TableHarness table={runtime.display(1, 8, 'many')} onQuery={runtime.onQuery} />
+    );
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+
+    await userEvent.click(screen.getByRole('button', {name: 'name'}));
+    await userEvent.click(screen.getByRole('button', {name: 'mass'}), {modifiers: ['Shift']});
+    await userEvent.click(screen.getByRole('checkbox', {name: 'Select p01'}), {force: true});
+    await userEvent.click(screen.getByRole('checkbox', {name: 'Select p04'}), {
+      force: true,
+      modifiers: ['Shift']
+    });
+
+    await waitForText(table, /4 selected/);
+    expect(runtime.queries.at(-1)?.sorting).toEqual([
+      {column: 'name', isDescending: false},
+      {column: 'mass', isDescending: false}
+    ]);
+    await expect
+      .element(screen.getByRole('columnheader', {name: /^name/}))
+      .toHaveAttribute('aria-sort', 'ascending');
+    await expect.element(screen.getByRole('columnheader', {name: /mass/})).not.toHaveAttribute('aria-sort');
+    await expect
+      .element(screen.getByRole('button', {name: /mass\s*, sort 2, ascending/}))
+      .toBeInTheDocument();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  "the header's box over some rows reads as mixed and lets them go",
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(
+      <TableHarness table={runtime.display(1, 8, 'many')} onQuery={runtime.onQuery} />
+    );
+    await userEvent.click(screen.getByRole('checkbox', {name: 'Select p02'}), {force: true});
+
+    const header = screen.getByRole('checkbox', {name: 'Deselect all rows'});
+    await expect.element(header).toBePartiallyChecked();
+    await userEvent.click(header, {force: true});
+
+    await expect.element(screen.getByRole('checkbox', {name: 'Select all rows'})).not.toBeChecked();
+    await expect.element(screen.getByRole('checkbox', {name: 'Select p02'})).not.toBeChecked();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a click anywhere on a row of a table of one pick picks it',
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(
+      <TableHarness table={runtime.display(1, 4, 'one')} onQuery={runtime.onQuery} />
+    );
+
+    await userEvent.click(screen.getByRole('cell', {name: '2', exact: true}));
+
+    await expect.element(screen.getByRole('radio', {name: 'Select p02'})).toBeChecked();
+    await expect.element(screen.getByRole('radiogroup')).toBeInTheDocument();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'picks the runtime refuses stay unpicked, and the footer says why, beside the dropped ones',
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(
+      <TableHarness
+        table={runtime.display(1, 8, 'many')}
+        onQuery={runtime.onQuery}
+        initialPicks={{rowIds: ['p01'], revision: 1, dropped: 1}}
+        onRuntimePick={() => 'refused'}
+      />
+    );
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    await waitForText(table, /1 selected\. 1 selected row is no longer in the table\./);
+
+    await userEvent.click(screen.getByRole('checkbox', {name: 'Select p02'}), {force: true});
+
+    await waitForText(table, /Too many rows to pick at once\. Narrow the filter first\./);
+    await expect.element(screen.getByRole('checkbox', {name: 'Select p02'})).not.toBeChecked();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a wide table on a phone holds its first column still as it scrolls',
+  async () => {
+    await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
+    const runtime = createFakeRuntime();
+    const wide = {
+      ...runtime.display(1, 4, 'many'),
+      columns: WIDE_COLUMNS,
+      rows: runtime.display(1, 4).rows.map(computeWideRow)
+    };
+    const screen = await render(<TableHarness table={wide} onQuery={runtime.onQuery} />);
+
+    await expect
+      .element(screen.getByRole('columnheader', {name: 'name'}))
+      .toHaveAttribute('data-frozen', 'edge');
+    await page.viewport(DESKTOP_WIDTH, PHONE_HEIGHT);
+    await expect.element(screen.getByRole('columnheader', {name: 'name'})).not.toHaveAttribute('data-frozen');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a Shift that began another key never reaches a later pick that comes without its own press',
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(
+      <TableHarness table={runtime.display(1, 8, 'many')} onQuery={runtime.onQuery} />
+    );
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    await userEvent.click(screen.getByRole('checkbox', {name: 'Select p01'}), {force: true});
+    await waitForText(table, /1 selected/);
+
+    const body = table.element().querySelector('tbody');
+    body?.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', shiftKey: true, bubbles: true}));
+    // A screen reader's click, which comes with no pointer down or key of its own.
+    (screen.getByRole('checkbox', {name: 'Select p04'}).element() as HTMLInputElement).click();
+
+    await waitForText(table, /2 selected/);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a number typed into a filter counts when Escape closes the filters',
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(<TableHarness table={runtime.display(1, 23)} onQuery={runtime.onQuery} />);
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    await userEvent.click(screen.getByRole('button', {name: 'Filter'}));
+
+    await userEvent.type(screen.getByRole('textbox', {name: 'At least'}), '20');
+    await userEvent.keyboard('{Escape}');
+
+    await waitForText(table, /mass ≥ 20/);
+    expect(runtime.queries.at(-1)?.filters).toEqual([
+      {column: 'mass', kind: 'range', min: 20, max: undefined}
+    ]);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a table of one pick keeps a tab stop on a page that doesn’t show the pick',
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(
+      <TableHarness table={runtime.display(1, 23, 'one')} onQuery={runtime.onQuery} />
+    );
+    await userEvent.click(screen.getByRole('radio', {name: 'Select p02'}), {force: true});
+    await expect.element(screen.getByRole('radio', {name: 'Select p02'})).toBeChecked();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Next page'}));
+    await expect.element(screen.getByRole('radio', {name: 'Select p10'})).toBeInTheDocument();
+
+    (screen.getByRole('button', {name: 'mass'}).element() as HTMLElement).focus();
+    await userEvent.keyboard('{Tab}');
+
+    expect(document.activeElement?.getAttribute('type')).toBe('radio');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a rerun that only renews the table keeps its last answer up without dimming it',
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(<TableHarness table={runtime.display(1, 23)} onQuery={runtime.onQuery} />);
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    await userEvent.click(screen.getByRole('button', {name: 'Next page'}));
+    await waitForText(table, /Rows 11–20 of 23\./);
+    runtime.hold();
+
+    await screen.rerender(<TableHarness table={runtime.display(2, 23)} onQuery={runtime.onQuery} />);
+
+    await vi.waitFor(() => expect(runtime.queries.at(-1)?.pageIndex).toBe(1));
+    expect(table.element().querySelector('[aria-busy="true"]')).toBeNull();
+    expect(table.element().textContent).toMatch(/Rows 11–20 of 23\./);
+    runtime.release();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  "the header's box waits on kept rows, and past the runtime's cap on them, the footer says why",
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(
+      <TableHarness table={runtime.display(1, 23, 'many')} onQuery={runtime.onQuery} />
+    );
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    const header = screen.getByRole('checkbox', {name: 'Select all rows'});
+
+    await userEvent.fill(screen.getByRole('searchbox'), 'zzz');
+    await waitForText(table, /No rows match\./);
+    await expect.element(header).toBeDisabled();
+    runtime.dropRowIds();
+    await userEvent.fill(screen.getByRole('searchbox'), 'p');
+
+    await waitForText(table, /Too many rows to select all at once\. Narrow the filter first\./);
+    await expect.element(header).toBeDisabled();
+  },
+  TEST_TIMEOUT_MS
+);
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Runs the notebook once its check is in. */
+async function runPlanets(getByRole: (role: string, options: {name: string}) => Locator): Promise<void> {
+  await vi.waitFor(() => expect(document.body.textContent).toContain('No type errors'), {
+    timeout: LOAD_TIMEOUT_MS
+  });
+  await userEvent.click(getByRole('button', {name: 'Run cell planets'}));
+}
+
+/** Waits until `locator`'s text matches `pattern`, as the runtime's answers arrive. */
+async function waitForText(locator: Locator, pattern: RegExp): Promise<void> {
+  await vi.waitFor(() => expect(locator.element().textContent).toMatch(pattern), {timeout: LOAD_TIMEOUT_MS});
+}
+
+/** A table's harness, holding its picks as the editor's run state does. */
+function TableHarness({
+  table,
+  onQuery,
+  initialPicks = NO_PICKS,
+  onRuntimePick = () => 'sent'
+}: {
+  table: TableDisplay;
+  onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
+  initialPicks?: TablePicks;
+  onRuntimePick?: () => PickOutcome;
+}) {
+  const [picks, setPicks] = useState(initialPicks);
+  return (
+    <DataTable
+      cellName="planets"
+      table={table}
+      picks={picks}
+      onQuery={onQuery}
+      onPick={rowIds => {
+        const outcome = onRuntimePick();
+        if (outcome === 'sent') {
+          setPicks(current => ({rowIds, revision: current.revision + 1, dropped: 0}));
+        }
+        return outcome;
+      }}
+    />
+  );
+}
+
+/**
+ * Rows `p00` on, each of mass its index, searched by name, filtered, ordered by the first column asked,
+ * and paged as the runtime does.
+ */
+function createFakeRuntime(): FakeRuntime {
+  const state = {
+    rows: computeRows(0),
+    tableId: 0,
+    isHeld: false,
+    isPastIdCap: false,
+    held: [] as (() => void)[]
+  };
+  const queries: TableQuery[] = [];
+  const answer = (query: TableQuery): TablePage => {
+    const kept = state.rows
+      .filter(row => row[0]?.includes(query.search) === true)
+      .filter(row =>
+        query.filters.every(filter => filter.kind !== 'text' || row[0]?.includes(filter.contains))
+      );
+    const [sort] = query.sorting;
+    const ordered = sort?.isDescending === true ? kept.toReversed() : kept;
+    const pageRows = ordered.slice(query.pageIndex * query.pageSize, (query.pageIndex + 1) * query.pageSize);
+    return {
+      rows: pageRows,
+      rowCount: kept.length,
+      tableId: state.tableId,
+      pageRowIds: query.withRowIds === undefined ? undefined : pageRows.map(row => row[0] ?? ''),
+      rowIds:
+        query.withRowIds === undefined || state.isPastIdCap ? undefined : ordered.map(row => row[0] ?? '')
+    };
+  };
+  return {
+    display: (tableId, rowCount, mode) => {
+      state.rows = computeRows(rowCount);
+      state.tableId = tableId;
+      const firstRows = state.rows.slice(0, FIRST_ROWS);
+      return {
+        kind: 'table',
+        columns: COLUMNS,
+        rows: firstRows,
+        rowCount,
+        tableId,
+        selection: mode === undefined ? undefined : {mode, key: 'name'},
+        pageRowIds: mode === undefined ? undefined : firstRows.map(row => row[0] ?? '')
+      };
+    },
+    onQuery: (_cellName, query) => {
+      queries.push(query);
+      return new Promise(resolve => {
+        const reply = (): void => resolve(answer(query));
+        if (state.isHeld) {
+          state.held.push(reply);
+        } else {
+          reply();
+        }
+      });
+    },
+    queries,
+    dropRowIds: () => {
+      state.isPastIdCap = true;
+    },
+    hold: () => {
+      state.isHeld = true;
+    },
+    release: () => {
+      state.isHeld = false;
+      for (const reply of state.held.splice(0)) {
+        reply();
+      }
+    }
+  };
+}
+
+function computeRows(rowCount: number): string[][] {
+  return Array.from({length: rowCount}, (_, index) => [`p${String(index).padStart(2, '0')}`, String(index)]);
+}
+
+function computeWideRow(row: readonly string[]): string[] {
+  return WIDE_COLUMNS.map((_, index) => row[index] ?? `a long value ${index}`);
+}

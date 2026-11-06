@@ -110,7 +110,7 @@ const legendEntry = css({
   _before: {
     content: "''",
     display: 'inline-block',
-    width: 'swatch',
+    width: 'legendSwatch',
     height: 'swatch.stroke',
     marginRight: 'legend.swatch',
     verticalAlign: 'middle',

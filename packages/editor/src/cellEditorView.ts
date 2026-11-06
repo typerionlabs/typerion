@@ -27,6 +27,9 @@ export type CellEditorView = {
   readonly destroy: () => void;
 };
 
+/** The languages a cell's editor reads, as the notebook format names them. */
+export type CellEditorLanguage = 'ts' | 'py';
+
 /*
  * Helpers.
  */
@@ -36,10 +39,11 @@ export function createCellEditorView(options: {
   readonly parent: HTMLElement;
   readonly source: string;
   readonly label: string;
+  readonly language: CellEditorLanguage;
   readonly onSourceChange: (source: string) => void;
   readonly onRun: () => void;
 }): CellEditorView {
-  const {parent, source, label, onSourceChange, onRun} = options;
+  const {parent, source, label, language, onSourceChange, onRun} = options;
   const labelCompartment = new Compartment();
   const view = new EditorView({
     parent,
@@ -63,7 +67,7 @@ export function createCellEditorView(options: {
           }
         ]),
         keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
-        javascript({typescript: true, jsx: true}),
+        computeGrammar(language),
         labelCompartment.of(computeLabel(label)),
         // Editable content is focusable already. Saying so lets accessibility checks see that the
         // scrolling editor is reachable by keyboard.
@@ -94,6 +98,11 @@ export function createCellEditorView(options: {
     focus: () => view.focus(),
     destroy: () => view.destroy()
   };
+}
+
+/** Python's grammar isn't a dependency yet, so a Python cell's source shows plain. */
+function computeGrammar(language: CellEditorLanguage) {
+  return language === 'ts' ? javascript({typescript: true, jsx: true}) : [];
 }
 
 function computeLabel(label: string) {

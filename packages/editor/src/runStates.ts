@@ -34,6 +34,10 @@ export type CellRun = {
   readonly legend: readonly LegendEntry[];
   /** The figure the cell's last run shows, which stays up while the cell runs again. */
   readonly display: DisplayValue | undefined;
+  /** The rows a reader picked from the cell's table, as their `revision`th change. */
+  readonly picks: TablePicks;
+  /** Whether the reader stopped the run, which its failure then says instead of the runtime's words. */
+  readonly stop: 'none' | 'asked' | 'stopped';
   /**
    * The log and legend of the run under way, which take the last run's place when it ends, so a rerun,
    * as each tick of a playing clock makes, never blanks them while it runs.
@@ -41,6 +45,13 @@ export type CellRun = {
   readonly next:
     | {readonly logs: CellRun['logs']; readonly omittedLogs: number; readonly legend: CellRun['legend']}
     | undefined;
+};
+
+/** `dropped` counts the picks a rerun's rows no longer held, which the table says once. */
+export type TablePicks = {
+  readonly rowIds: readonly string[];
+  readonly revision: number;
+  readonly dropped: number;
 };
 
 export type NotebookRun = {
@@ -70,6 +81,8 @@ export const IDLE_RUN: CellRun = {
   controls: [],
   legend: [],
   display: undefined,
+  picks: {rowIds: [], revision: 0, dropped: 0},
+  stop: 'none',
   next: undefined
 };
 
@@ -88,7 +101,12 @@ const FRESH_NEXT = {logs: [], omittedLogs: 0, legend: []};
 export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): NotebookRun {
   switch (message.type) {
     case 'cell-started':
-      return updateCell(run, message.name, cell => ({...cell, status: 'running', next: FRESH_NEXT}));
+      return updateCell(run, message.name, cell => ({
+        ...cell,
+        status: 'running',
+        stop: 'none',
+        next: FRESH_NEXT
+      }));
     case 'cell-finished':
       return drawSentControls(
         updateCell(run, message.name, cell => ({
@@ -107,6 +125,7 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
       return updateCell(run, message.name, cell => ({
         ...settleNext(cell),
         status: 'failed',
+        stop: cell.stop === 'asked' ? 'stopped' : 'none',
         durationMs: message.durationMs,
         exports: [],
         error: message.error,
@@ -114,10 +133,12 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         display: undefined
       }));
     case 'cell-skipped':
-      return updateCell(run, message.name, () => ({
+      // The runtime keeps a table's picks while its cell can't run, so they hold here too.
+      return updateCell(run, message.name, cell => ({
         ...IDLE_RUN,
         status: 'skipped',
-        blockedBy: message.blockedBy
+        blockedBy: message.blockedBy,
+        picks: cell.picks
       }));
     case 'cell-log':
       return updateCell(run, message.name, cell => appendLog(cell, message.entries, message.omitted));
@@ -127,17 +148,55 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
           ? {...cell, legend: message.entries}
           : {...cell, next: {...cell.next, legend: message.entries}}
       );
+    case 'exports-changed':
+      // A signal the cell exports changed after its run, as a picked table's does, so its preview moves.
+      return updateCell(run, message.name, cell => ({
+        ...cell,
+        exports: cell.exports.map(
+          entry => message.exports.find(changed => changed.name === entry.name) ?? entry
+        )
+      }));
     case 'control-changed': {
       // The cell's own code set it, which outranks any move still on its way.
       const sent = new Map(run.sent);
       sent.delete(controlKey(message.name, message.controlId));
       return setControlValue({...run, sent}, message.name, message.controlId, message.value);
     }
+    case 'table-selection':
+      // Only the answer to the reader's latest change says what stays picked.
+      return updateCell(run, message.name, cell =>
+        cell.picks.revision === message.revision
+          ? {
+              ...cell,
+              picks: {rowIds: message.rowIds, revision: message.revision, dropped: message.droppedCount}
+            }
+          : cell
+      );
     case 'uncaught':
       return {...run, uncaught: message.error};
     default:
       return run;
   }
+}
+
+/** `run` with the reader's Stop of a cell's run under way, which its failure then reports. */
+export function askToStop(run: NotebookRun, cellName: string): NotebookRun {
+  return updateCell(run, cellName, cell => (cell.status === 'running' ? {...cell, stop: 'asked'} : cell));
+}
+
+/** The revision the reader's next change to a cell's picks takes, which the runtime is sent with it. */
+export function readNextPickRevision(run: NotebookRun, cellName: string): number {
+  return (run.cells.get(cellName)?.picks.revision ?? 0) + 1;
+}
+
+/** `run` with the reader's picks from a cell's table, as their `revision`th change. */
+export function pickTableRows(
+  run: NotebookRun,
+  cellName: string,
+  rowIds: readonly string[],
+  revision: number
+): NotebookRun {
+  return updateCell(run, cellName, cell => ({...cell, picks: {rowIds, revision, dropped: 0}}));
 }
 
 /** `run` with a reader's move drawn at once, and held over older runs until a run draws it. */

@@ -1,6 +1,6 @@
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
-import type {CellEditorView} from '#/cellEditorView.ts';
+import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -15,6 +15,7 @@ import {css} from '#styled-system/css/index.js';
  */
 export function CellEditor({
   cellName,
+  language,
   initialSource,
   readSource,
   problems,
@@ -23,6 +24,7 @@ export function CellEditor({
   onRun
 }: {
   readonly cellName: string;
+  readonly language: CellEditorLanguage;
   /** The source as server-rendered, which the stand-in shows until the editor loads. */
   readonly initialSource: string;
   /** The source when the editor loads, which may hold edits made since the page rendered. */
@@ -43,8 +45,12 @@ export function CellEditor({
   // CodeMirror calls back through these, so it reaches the latest props without being rebuilt.
   const handleSourceChange = useEffectEvent((source: string) => onSourceChange(source));
   const handleRun = useEffectEvent(() => onRun());
-  const readCurrentSource = useEffectEvent(() => readSource());
-  const readLabel = useEffectEvent(() => computeEditorLabel(cellName));
+  // What the editor opens with, read as it loads.
+  const readOpening = useEffectEvent(() => ({
+    source: readSource(),
+    label: computeEditorLabel(cellName),
+    language
+  }));
 
   useEffect(() => {
     const host = hostRef.current;
@@ -64,8 +70,7 @@ export function CellEditor({
       host.removeEventListener('focusin', onFocus);
       mount.view = createCellEditorView({
         parent: host,
-        source: readCurrentSource(),
-        label: readLabel(),
+        ...readOpening(),
         onSourceChange: handleSourceChange,
         onRun: handleRun
       });

@@ -36,6 +36,10 @@ export function computeCellStatus(
     case 'running':
       return {text: 'Running…', shortText: 'Running…', tone: 'busy'};
     case 'failed':
+      if (run.stop === 'stopped') {
+        const seconds = Math.round((run.durationMs ?? 0) / 1000);
+        return {text: `Stopped after ${seconds} s.`, shortText: 'Stopped', tone: 'error'};
+      }
       return {text: 'Failed', shortText: 'Failed', tone: 'error'};
     case 'skipped':
       return {text: 'Skipped', shortText: 'Skipped', tone: 'muted'};

@@ -73,6 +73,7 @@ function Editor({checkedSource}: {checkedSource: string}) {
   return (
     <CellEditor
       cellName="a"
+      language="ts"
       initialSource={SOURCE}
       readSource={() => SOURCE}
       problems={[PROBLEM]}

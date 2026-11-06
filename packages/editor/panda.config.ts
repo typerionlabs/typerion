@@ -16,12 +16,10 @@ export default defineConfig({
       // `none`, `codeSelection`, `cardBody` and the `article` container name restate ui's tokens under a
       // reference, since the Panda lint takes a token valued `0`, a mix or a `calc` as primitive.
       tokens: {
-        containerNames: {article: {value: 'article'}},
-        // A legend swatch's stroke, which the design system's scale lacks.
-        sizes: {px4: {value: '4px'}}
+        containerNames: {article: {value: 'article'}}
       },
       semanticTokens: {
-        colors: {codeSelection: {value: '{colors.selection}'}},
+        colors: {codeSelection: {value: '{colors.selection}'}, picked: {value: '{colors.selection}'}},
         spacing: {
           none: {value: '{spacing.0}'},
           page: {value: '{spacing.4}'},
@@ -32,6 +30,12 @@ export default defineConfig({
           },
           sidebar: {DEFAULT: {value: '{spacing.3}'}, gap: {value: '{spacing.3}'}},
           notebook: {DEFAULT: {value: '{spacing.4}'}, cells: {value: '{spacing.6}'}},
+          table: {
+            gap: {value: '{spacing.1.6}'},
+            block: {value: '{spacing.1.2}'},
+            inline: {value: '{spacing.3}'},
+            mark: {value: '{spacing.1}'}
+          },
           legend: {
             column: {value: '{spacing.4}'},
             row: {value: '{spacing.1}'},
@@ -64,7 +68,9 @@ export default defineConfig({
         sizes: {
           none: {value: '{sizes.0}'},
           // A legend's swatch is a short thick stroke, the shape a drawn line has in the picture.
-          swatch: {DEFAULT: {value: '{sizes.4.5}'}, stroke: {value: '{sizes.px4}'}}
+          legendSwatch: {value: '{sizes.4.5}'},
+          // A sort's arrow and its rank among several columns.
+          sortMark: {value: '{sizes.5}'}
         },
         fontSizes: {
           code: {value: '{fontSizes.0.85}'},

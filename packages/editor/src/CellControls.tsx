@@ -1,5 +1,15 @@
 import type {ControlDescriptor, ControlValue} from '@typerionlabs/runtime';
-import {Button, Checkbox, NativeSelect, NumberField, Switch, TextField} from '@typerionlabs/ui';
+import {
+  ChoicePills,
+  ColorPicker,
+  NativeButton,
+  NativeSelect,
+  NumberField,
+  RangeSlider,
+  Slider,
+  Switch,
+  TextField
+} from '@typerionlabs/ui';
 import {useEffect, useRef, useState} from 'react';
 import type {ComponentType} from 'react';
 
@@ -20,11 +30,12 @@ type ControlViewProps<Descriptor extends ControlDescriptor> = {
   onChange: Change;
 };
 
-type Pick = 'picked' | 'unpicked';
-
 /*
  * Constants.
  */
+
+/** Past this many options, a choice is a menu rather than pills. */
+const MAX_PILLS = 6;
 
 /** How long typing pauses before a text control's cell hears it. */
 const TEXT_SETTLE_MS = 300;
@@ -57,12 +68,12 @@ const CONTROL_VIEWS: {
   toggle: ToggleControl,
   button: ButtonControl,
   play: PlayControl,
-  slider: UndrawnControl,
-  range: UndrawnControl,
+  slider: SliderControl,
+  range: RangeControl,
   date: UndrawnControl,
   dateRange: UndrawnControl,
   datetime: UndrawnControl,
-  color: UndrawnControl
+  color: ColorControl
 };
 
 /*
@@ -165,8 +176,25 @@ function TextControl({control, name, onChange}: ControlViewProps<KindOf<'text'>>
   );
 }
 
+/**
+ * A choice is pills, one per option, wrapping onto a second line on a narrow phone, and a menu once there
+ * are more than a handful, where a wrapped row would be a wall of pills. The form follows the count
+ * alone, so a control looks the same on every screen.
+ */
 function ChoiceControl({control, name, onChange}: ControlViewProps<KindOf<'choice'>>) {
-  return <NativeSelect label={name} value={control.value} options={control.options} onChange={onChange} />;
+  const options = readOptions(control.options);
+  if (options.length > MAX_PILLS) {
+    return <NativeSelect label={name} value={control.value} options={options} onChange={onChange} />;
+  }
+  return (
+    <ChoicePills
+      label={name}
+      options={options}
+      selectionMode="single"
+      value={control.value}
+      onChange={onChange}
+    />
+  );
 }
 
 function ToggleControl({control, name, onChange}: ControlViewProps<KindOf<'toggle'>>) {
@@ -180,36 +208,23 @@ function ToggleControl({control, name, onChange}: ControlViewProps<KindOf<'toggl
 /** It sends the next count rather than the press, so the runtime never counts a press twice. */
 function ButtonControl({control, onChange}: ControlViewProps<KindOf<'button'>>) {
   return (
-    <Button size="sm" onPress={() => onChange(control.value + 1)}>
+    <NativeButton size="sm" onPress={() => onChange(control.value + 1)}>
       {control.label}
-    </Button>
+    </NativeButton>
   );
 }
 
 /** Each option turns on and off by itself. The picks go back in the options' order. */
 function MultiselectControl({control, name, onChange}: ControlViewProps<KindOf<'multiselect'>>) {
-  const flip = (value: string, pick: Pick): void => {
-    const picks = new Set(control.value);
-    if (pick === 'picked') {
-      picks.add(value);
-    } else {
-      picks.delete(value);
-    }
-    onChange(control.options.map(option => option.value).filter(option => picks.has(option)));
-  };
+  const options = readOptions(control.options);
   return (
-    <fieldset className={controlGroup}>
-      <legend className={controlLegend}>{name}</legend>
-      {control.options.map(option => (
-        <Checkbox
-          key={option.value}
-          isSelected={control.value.includes(option.value)}
-          onChange={isPicked => flip(option.value, isPicked ? 'picked' : 'unpicked')}
-        >
-          {option.label}
-        </Checkbox>
-      ))}
-    </fieldset>
+    <ChoicePills
+      label={name}
+      options={options}
+      selectionMode="multiple"
+      value={control.value}
+      onChange={picks => onChange([...picks])}
+    />
   );
 }
 
@@ -220,21 +235,61 @@ function MultiselectControl({control, name, onChange}: ControlViewProps<KindOf<'
 function PlayControl({control, name, onChange}: ControlViewProps<KindOf<'play'>>) {
   return (
     <div className={transport} role="group" aria-label={name}>
-      <Button
+      <NativeButton
         size="sm"
         aria-label={`${control.isPlaying ? 'Pause' : 'Play'} ${name}`}
         onPress={() => onChange({isPlaying: !control.isPlaying})}
       >
         {control.isPlaying ? 'Pause' : 'Play'}
-      </Button>
-      <Button
+      </NativeButton>
+      <NativeButton
         size="sm"
         aria-label={`Restart ${name}`}
         onPress={() => onChange({isPlaying: control.isPlaying, seconds: 0})}
       >
         Restart
-      </Button>
+      </NativeButton>
     </div>
+  );
+}
+
+function SliderControl({control, name, onChange}: ControlViewProps<KindOf<'slider'>>) {
+  return (
+    <Slider
+      label={name}
+      value={control.value}
+      min={control.min}
+      max={control.max}
+      step={control.step}
+      defaultValue={control.defaultValue}
+      scale={control.scale}
+      isReversed={control.isReversed}
+      unit={control.unit}
+      onChange={onChange}
+    />
+  );
+}
+
+function RangeControl({control, name, onChange}: ControlViewProps<KindOf<'range'>>) {
+  return (
+    <RangeSlider
+      label={name}
+      value={control.value}
+      min={control.min}
+      max={control.max}
+      step={control.step}
+      defaultValue={control.defaultValue}
+      scale={control.scale}
+      isReversed={control.isReversed}
+      unit={control.unit}
+      onChange={value => onChange([value[0], value[1]])}
+    />
+  );
+}
+
+function ColorControl({control, name, onChange}: ControlViewProps<KindOf<'color'>>) {
+  return (
+    <ColorPicker label={name} value={control.value} defaultValue={control.defaultValue} onChange={onChange} />
   );
 }
 
@@ -252,8 +307,6 @@ function UndrawnControl({control, name}: ControlViewProps<ControlDescriptor>) {
  */
 
 const controlList = css({display: 'flex', flexDirection: 'column', gap: 'output.gap'});
-
-const controlGroup = css({display: 'flex', flexDirection: 'column', gap: 'output.label'});
 
 const controlLegend = css({fontSize: 'caption', color: 'text.muted'});
 
@@ -273,4 +326,14 @@ function computeValueText(control: ControlDescriptor): string {
   return Array.isArray(control.value)
     ? `${control.value.join(' to ')}${unit}`
     : `${String(control.value)}${unit}`;
+}
+
+/**
+ * The options as the design system draws them. An option's icon is left out, since `ui` has no play,
+ * pause or restart glyph to draw it with yet, and its label says the same.
+ */
+function readOptions(
+  options: KindOf<'choice'>['options']
+): readonly {readonly value: string; readonly label: string}[] {
+  return options.map(option => ({value: option.value, label: option.label}));
 }

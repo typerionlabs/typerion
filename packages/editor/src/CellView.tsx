@@ -5,6 +5,7 @@ import type {ReactNode} from 'react';
 
 import {CellControls} from '#/CellControls.tsx';
 import {CellEditor} from '#/CellEditor.tsx';
+import type {CellEditorLanguage} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
@@ -17,6 +18,21 @@ import {css, cva} from '#styled-system/css/index.js';
  * Constants.
  */
 
+/** A cell's language as its badge marks it, and as the badge's tooltip and accessible name read. */
+const LANGUAGE_NAMES: Readonly<Record<CellEditorLanguage, {readonly short: string; readonly full: string}>> =
+  {
+    ts: {short: 'TS', full: 'TypeScript'},
+    py: {short: 'PY', full: 'Python'}
+  };
+
+/**
+ * A Python cell that runs this long offers to stop, since its loop may never end. A TypeScript loop
+ * stops itself once it runs too long without a pause.
+ */
+const STILL_RUNNING_MS = 10_000;
+
+const STILL_RUNNING_STATUS: CellStatus = {text: 'Still running', shortText: 'Running…', tone: 'busy'};
+
 /** How to run a cell, which every empty output says the same way. */
 const RUN_HINT = 'Run this cell with Run or ⌘/Ctrl+Enter.';
 
@@ -27,9 +43,10 @@ const SPLIT_COLUMN = '@article/split';
  * Components.
  */
 
-/** One TypeScript cell: its name, its editor and problems, and its output beside them on wide screens. */
+/** One code cell: its name, its editor and problems, and its output beside them on wide screens. */
 export function CellView({
   cellName,
+  language,
   initialSource,
   readSource,
   problems,
@@ -41,9 +58,11 @@ export function CellView({
   figure,
   onSourceChange,
   onRun,
+  onStop,
   onControlChange
 }: {
   readonly cellName: string;
+  readonly language: CellEditorLanguage;
   readonly initialSource: string;
   readonly readSource: () => string;
   readonly problems: readonly CellProblem[];
@@ -59,31 +78,29 @@ export function CellView({
   readonly figure: ReactNode | undefined;
   readonly onSourceChange: (source: string) => void;
   readonly onRun: () => void;
+  /** Stops the cell's run under way. */
+  readonly onStop: () => void;
   readonly onControlChange: (controlId: number, value: ControlValue) => void;
 }) {
-  const status = computeCellStatus(problems, run, edits);
   const controls =
     run.controls.length === 0 ? undefined : (
       <CellControls cellName={cellName} controls={run.controls} onChange={onControlChange} />
     );
-  // Run is a React handler, so it waits for hydration rather than doing nothing before it.
-  const isHydrated = useIsHydrated();
   return (
     <article className={cell} aria-label={`Cell ${cellName}`}>
-      <header className={cellHeader}>
-        <abbr className={languageBadge} title="TypeScript" aria-label="TypeScript">
-          TS
-        </abbr>
-        <h2 className={cellHeading}>{cellName}</h2>
-        <StatusText status={useSettledStatus(status, run.status)} />
-        <Button size="sm" isDisabled={!isHydrated} onPress={onRun} aria-label={`Run cell ${cellName}`}>
-          Run
-        </Button>
-      </header>
+      <CellHeader
+        cellName={cellName}
+        language={language}
+        status={computeCellStatus(problems, run, edits)}
+        runStatus={run.status}
+        onRun={onRun}
+        onStop={onStop}
+      />
       <div className={cellBody}>
         <div className={cellSource}>
           <CellEditor
             cellName={cellName}
+            language={language}
             initialSource={initialSource}
             readSource={readSource}
             problems={problems}
@@ -107,6 +124,45 @@ export function CellView({
         </section>
       </div>
     </article>
+  );
+}
+
+/** The cell's language, name and status, with Run, and Stop once a Python run goes on and on. */
+function CellHeader({
+  cellName,
+  language,
+  status,
+  runStatus,
+  onRun,
+  onStop
+}: {
+  cellName: string;
+  language: CellEditorLanguage;
+  status: CellStatus;
+  runStatus: CellRun['status'];
+  onRun: () => void;
+  onStop: () => void;
+}) {
+  const isStoppable = useIsLongRunning(runStatus) && language === 'py';
+  const languageNames = LANGUAGE_NAMES[language];
+  // Run is a React handler, so it waits for hydration rather than doing nothing before it.
+  const isHydrated = useIsHydrated();
+  return (
+    <header className={cellHeader}>
+      <abbr className={languageBadge} title={languageNames.full} aria-label={languageNames.full}>
+        {languageNames.short}
+      </abbr>
+      <h2 className={cellHeading}>{cellName}</h2>
+      <StatusText status={useSettledStatus(isStoppable ? STILL_RUNNING_STATUS : status, runStatus)} />
+      {isStoppable && (
+        <Button size="sm" onPress={onStop} aria-label={`Stop cell ${cellName}`}>
+          Stop
+        </Button>
+      )}
+      <Button size="sm" isDisabled={!isHydrated} onPress={onRun} aria-label={`Run cell ${cellName}`}>
+        Run
+      </Button>
+    </header>
   );
 }
 
@@ -153,7 +209,8 @@ function CellOutput({run, figure}: {run: CellRun; figure: ReactNode | undefined}
   }
   return (
     <div className={outputBody}>
-      {run.error !== undefined && <pre className={outputError}>{run.error}</pre>}
+      {/* A stop the reader made says so in the status, in place of the runtime's words. */}
+      {run.error !== undefined && run.stop !== 'stopped' && <pre className={outputError}>{run.error}</pre>}
       {figure}
       <RunExports run={run} figure={figure} />
       {run.logs.length > 0 && <ConsoleLog run={run} />}
@@ -439,6 +496,25 @@ const logLine = cva({
 /*
  * Helpers.
  */
+
+/**
+ * Whether the run under way has gone on past `STILL_RUNNING_MS`.
+ * @sideEffect Times the run.
+ */
+function useIsLongRunning(runStatus: CellRun['status']): boolean {
+  const [isLong, setIsLong] = useState(false);
+  useEffect(() => {
+    if (runStatus !== 'running') {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setIsLong(true), STILL_RUNNING_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setIsLong(false);
+    };
+  }, [runStatus]);
+  return runStatus === 'running' && isLong;
+}
 
 /**
  * The status the header shows, changed only when there's something new to tell, so a quick run never

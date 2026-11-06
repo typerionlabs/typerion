@@ -1,15 +1,20 @@
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Notebook} from '@typerionlabs/format';
-import type {ControlValue, DisplayValue, FigureValue} from '@typerionlabs/runtime';
-import {useEffect, useEffectEvent, useRef} from 'react';
+import type {ControlValue, DisplayValue, FigureValue, TablePage, TableQuery} from '@typerionlabs/runtime';
+import {useEffect, useEffectEvent, useRef, useState} from 'react';
+import type {ReactNode} from 'react';
 
+import type {CellEditorLanguage} from '#/cellEditorView.ts';
 import {computeCellProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {CellView} from '#/CellView.tsx';
+import {DataTable} from '#/DataTable.tsx';
+import type {PickOutcome} from '#/DataTable.tsx';
 import {DisplayFrame} from '#/DisplayFrame.tsx';
 import {useEditor} from '#/EditorProvider.tsx';
 import {listCellsEditedSince, planRun} from '#/runPlan.ts';
-import {sendControlValue} from '#/runStates.ts';
+import {askToStop, pickTableRows, readNextPickRevision, sendControlValue} from '#/runStates.ts';
+import type {CellRun} from '#/runStates.ts';
 import {useCellRun, useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 import {
@@ -157,6 +162,23 @@ export function NotebookView({
     runs.update(current => sendControlValue(current, cellName, controlId, value));
     runtimeRef.current?.setControl(cellName, controlId, value);
   };
+  // One function for the notebook's life, so a table asks again only as what it asks changes.
+  const [queryTable] = useState(
+    () =>
+      (cellName: string, query: TableQuery): Promise<TablePage | undefined> =>
+        runtimeRef.current?.queryTable(cellName, query) ?? Promise.resolve(undefined)
+  );
+  // The runtime hears the picks first, so picks it refuses never show as made.
+  const pickRows = (cellName: string, rowIds: readonly string[]): PickOutcome => {
+    const revision = readNextPickRevision(runs.read(), cellName);
+    try {
+      runtimeRef.current?.setTableSelection(cellName, rowIds, revision);
+    } catch {
+      return 'refused';
+    }
+    runs.update(current => pickTableRows(current, cellName, rowIds, revision));
+    return 'sent';
+  };
 
   const line = computeCheckLine(check, uncaught);
   return (
@@ -167,9 +189,10 @@ export function NotebookView({
       <ol className={cellList} ref={listRef}>
         {notebook.cells.map(cell => (
           <li key={cell.name} data-cell={cell.name}>
-            {cell.language === 'ts' ? (
+            {cell.language === 'ts' || cell.language === 'py' ? (
               <NotebookCell
                 cellName={cell.name}
+                language={cell.language}
                 initialSource={cell.source}
                 readSource={() => sourcesRef.current.get(cell.name) ?? cell.source}
                 runs={runs}
@@ -177,7 +200,13 @@ export function NotebookView({
                 shape={cell.shell === undefined ? 'plain' : 'view'}
                 onSourceChange={source => handleSourceChange(cell.name, source)}
                 onRun={() => void runNotebook(cell.name)}
+                onStop={() => {
+                  runs.update(current => askToStop(current, cell.name));
+                  runtimeRef.current?.stopCell(cell.name);
+                }}
                 onControlChange={(controlId, value) => changeControl(cell.name, controlId, value)}
+                onQueryTable={queryTable}
+                onPickRows={rowIds => pickRows(cell.name, rowIds)}
               />
             ) : (
               <p className={unsupportedCell}>
@@ -198,6 +227,7 @@ export function NotebookView({
  */
 function NotebookCell({
   cellName,
+  language,
   initialSource,
   readSource,
   runs,
@@ -205,9 +235,13 @@ function NotebookCell({
   shape,
   onSourceChange,
   onRun,
-  onControlChange
+  onStop,
+  onControlChange,
+  onQueryTable,
+  onPickRows
 }: {
   cellName: string;
+  language: CellEditorLanguage;
   initialSource: string;
   readSource: () => string;
   runs: RunStore;
@@ -217,7 +251,10 @@ function NotebookCell({
   shape: 'plain' | 'view';
   onSourceChange: (source: string) => void;
   onRun: () => void;
+  onStop: () => void;
   onControlChange: (controlId: number, value: ControlValue) => void;
+  onQueryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
+  onPickRows: (rowIds: readonly string[]) => PickOutcome;
 }) {
   const cell = useEditorSelector(state => selectCell(state, cellName));
   const run = useCellRun(runs, cellName);
@@ -225,6 +262,7 @@ function NotebookCell({
   return (
     <CellView
       cellName={cellName}
+      language={language}
       initialSource={initialSource}
       readSource={readSource}
       problems={cell?.checked?.problems ?? NO_PROBLEMS}
@@ -234,17 +272,14 @@ function NotebookCell({
       edits={cell?.isEditedSinceRun === true ? 'edited' : 'unedited'}
       onSourceChange={onSourceChange}
       onRun={onRun}
+      onStop={onStop}
       onControlChange={onControlChange}
       view={
         shape === 'view' ? (
           <ViewFrame cellName={cellName} sandboxOrigin={sandboxOrigin} legend={run.legend} />
         ) : undefined
       }
-      figure={
-        figure === undefined ? undefined : (
-          <DisplayFrame cellName={cellName} sandboxOrigin={sandboxOrigin} display={figure} />
-        )
-      }
+      figure={computeFigure(cellName, run, sandboxOrigin, figure, {onQueryTable, onPickRows})}
     />
   );
 }
@@ -300,6 +335,33 @@ function computeCheckLine(check: CheckState, uncaught: string | undefined): Chec
     return {text: check.errorCount === 1 ? '1 type error' : `${check.errorCount} type errors`, tone: 'error'};
   }
   return {text: 'No type errors', tone: 'ok'};
+}
+
+/** What shows a cell's display: a frame for a figure, or its table as page content. */
+function computeFigure(
+  cellName: string,
+  run: CellRun,
+  sandboxOrigin: string,
+  figure: FigureValue | undefined,
+  tables: {
+    readonly onQueryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
+    readonly onPickRows: (rowIds: readonly string[]) => PickOutcome;
+  }
+): ReactNode {
+  if (run.display?.kind === 'table') {
+    return (
+      <DataTable
+        cellName={cellName}
+        table={run.display}
+        picks={run.picks}
+        onQuery={tables.onQueryTable}
+        onPick={tables.onPickRows}
+      />
+    );
+  }
+  return figure === undefined ? undefined : (
+    <DisplayFrame cellName={cellName} sandboxOrigin={sandboxOrigin} display={figure} />
+  );
 }
 
 /** The figure a display frame draws, or `undefined` for none, or for a table, which no frame draws. */

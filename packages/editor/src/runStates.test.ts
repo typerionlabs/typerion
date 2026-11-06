@@ -2,7 +2,14 @@ import type {ControlDescriptor, RuntimeMessage} from '@typerionlabs/runtime';
 import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
 import {expect, test} from 'vitest';
 
-import {applyRuntimeMessage, NO_RUN, sendControlValue} from '#/runStates.ts';
+import {
+  applyRuntimeMessage,
+  askToStop,
+  NO_RUN,
+  pickTableRows,
+  readNextPickRevision,
+  sendControlValue
+} from '#/runStates.ts';
 import type {NotebookRun} from '#/runStates.ts';
 
 /*
@@ -103,6 +110,86 @@ test('a move a reader sent stays drawn over a run that started before it, until 
   expect(caughtUp.cells.get('a')).toMatchObject({controls: [{value: 'set by code'}]});
 });
 
+test("only the runtime's answer to the reader's latest picks says what stays picked", () => {
+  const picked = pickTableRows(NO_RUN, 'a', ['x', 'y'], readNextPickRevision(NO_RUN, 'a'));
+  const repicked = pickTableRows(picked, 'a', ['x', 'y', 'z'], readNextPickRevision(picked, 'a'));
+
+  const stale = applyAll([selection(['x'], 1)], repicked);
+  const current = applyAll([selection(['x'], 2)], repicked);
+
+  expect(repicked.cells.get('a')?.picks).toEqual({rowIds: ['x', 'y', 'z'], revision: 2, dropped: 0});
+  expect(stale.cells.get('a')?.picks).toEqual({rowIds: ['x', 'y', 'z'], revision: 2, dropped: 0});
+  expect(current.cells.get('a')?.picks).toEqual({rowIds: ['x'], revision: 2, dropped: 2});
+});
+
+test('a skipped run keeps the picks the runtime keeps, so the next pick counts on from them', () => {
+  const picked = pickTableRows(NO_RUN, 'a', ['x'], 3);
+
+  const skipped = applyAll(
+    [{channel: CHANNEL, type: 'cell-skipped', runId: 1, name: 'a', blockedBy: 'b'}],
+    picked
+  );
+
+  expect(skipped.cells.get('a')?.picks).toEqual({rowIds: ['x'], revision: 3, dropped: 0});
+  expect(readNextPickRevision(skipped, 'a')).toBe(4);
+});
+
+test("a signal's new value after its cell's run replaces that export's preview alone", () => {
+  const run = applyAll([
+    started(0),
+    {
+      channel: CHANNEL,
+      type: 'cell-finished',
+      runId: 0,
+      name: 'a',
+      durationMs: 1,
+      exports: [
+        {name: 'picked', preview: 'signal []'},
+        {name: 'other', preview: '1'}
+      ],
+      controls: [],
+      display: undefined
+    }
+  ]);
+
+  const changed = applyAll(
+    [
+      {
+        channel: CHANNEL,
+        type: 'exports-changed',
+        name: 'a',
+        exports: [{name: 'picked', preview: 'signal [1]'}]
+      }
+    ],
+    run
+  );
+
+  expect(changed.cells.get('a')?.exports).toEqual([
+    {name: 'picked', preview: 'signal [1]'},
+    {name: 'other', preview: '1'}
+  ]);
+});
+
+test('a run the reader stopped fails as stopped, and the next run starts unstopped', () => {
+  const running = applyAll([started(0)]);
+  const failed: RuntimeMessage = {
+    channel: CHANNEL,
+    type: 'cell-failed',
+    runId: 0,
+    name: 'a',
+    durationMs: 10_000,
+    error: 'This cell was stopped before it finished.'
+  };
+
+  const stopped = applyAll([failed], askToStop(running, 'a'));
+  const failedAlone = applyAll([failed], running);
+  const rerun = applyAll([started(1)], stopped);
+
+  expect(stopped.cells.get('a')?.stop).toBe('stopped');
+  expect(failedAlone.cells.get('a')?.stop).toBe('none');
+  expect(rerun.cells.get('a')?.stop).toBe('none');
+});
+
 /*
  * Helpers.
  */
@@ -124,5 +211,16 @@ function finished(runId: number, controls: readonly ControlDescriptor[]): Runtim
     durationMs: 1,
     exports: [],
     controls: [...controls]
+  };
+}
+
+function selection(rowIds: readonly string[], revision: number): RuntimeMessage {
+  return {
+    channel: CHANNEL,
+    type: 'table-selection',
+    name: 'a',
+    rowIds: [...rowIds],
+    droppedCount: 2,
+    revision
   };
 }

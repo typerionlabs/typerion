@@ -11,6 +11,8 @@ import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {rowIdsSchema, tablePageSchema, tableQuerySchema} from '#/schemas/tables.ts';
 import {INK_NAMES} from '#/theme.ts';
 
+export {FIRST_PAGE_SIZE} from '#/schemas/tables.ts';
+
 /*
  * Constants.
  */

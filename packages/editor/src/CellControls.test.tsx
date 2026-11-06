@@ -68,7 +68,7 @@ test(
     const reader = screen.getByRole('region', {name: 'Output of cell reader'});
     await waitForText(reader, /picked"a"/, LOAD_TIMEOUT_MS);
 
-    await userEvent.selectOptions(screen.getByLabelText('Mode'), 'b');
+    await userEvent.click(screen.getByRole('radio', {name: 'b'}), {force: true});
 
     await waitForText(reader, /picked"b"/, LOAD_TIMEOUT_MS);
   },

@@ -25,3 +25,14 @@ test('a type error outranks the last run, which no longer reflects the code', ()
   });
   expect(computeCellStatus([], finished, 'edited')).toMatchObject({text: 'Ran in 3 ms, edited since'});
 });
+
+test('a run the reader stopped says how long it ran, not that it failed', () => {
+  const stopped = {...IDLE_RUN, status: 'failed' as const, durationMs: 12_400, stop: 'stopped' as const};
+  const failed = {...stopped, stop: 'none' as const};
+
+  expect(computeCellStatus([], stopped, 'unedited')).toMatchObject({
+    text: 'Stopped after 12 s.',
+    tone: 'error'
+  });
+  expect(computeCellStatus([], failed, 'unedited')).toMatchObject({text: 'Failed'});
+});

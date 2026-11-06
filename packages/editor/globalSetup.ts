@@ -37,7 +37,12 @@ export default async function setup(): Promise<() => Promise<void>> {
   }
   const server = createServer(serveSandboxPage);
   await new Promise<void>(resolve => server.listen(SANDBOX_PORT, '127.0.0.1', resolve));
-  return () => new Promise(resolve => server.close(() => resolve()));
+  return () =>
+    new Promise(resolve => {
+      server.close(() => resolve());
+      // A browser keeps its connections open, which would hold the close, and the run, forever.
+      server.closeAllConnections();
+    });
 }
 
 /*
