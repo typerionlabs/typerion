@@ -24,8 +24,9 @@ export const MAX_TABLE_COLUMNS = 200;
 export const MAX_CELL_TEXT_LENGTH = 1000;
 
 /**
- * The most row identities one message names: a page's every kept row, or a reader's picks. Past it a
- * page carries none, so selecting every row the filter shows needs a narrower filter.
+ * The most row identities one message names: a page's every kept row, a reader's picks, or the rows
+ * they unpicked from a match. Past it a page carries none, and a reader who picks every row the filter
+ * shows picks a match instead, which has no cap.
  */
 export const MAX_ROW_IDS = 10_000;
 
@@ -97,11 +98,26 @@ const columnFilterSchema = v.variant('kind', [
   })
 ]);
 
+/** Kept when its text appears in any column, ignoring case. Empty keeps every row. */
+const searchSchema = textSchema;
+
+/** Each column's filter. A row is kept when it passes all of them. */
+const columnFiltersSchema = computeCappedList(columnFilterSchema, MAX_TABLE_COLUMNS);
+
+/**
+ * Every row a search and filters keep, but the rows named, by identity. It's resolved against the
+ * table each time it changes, so a pick of every row a filter shows needs no identities, and picks the
+ * rows the filter keeps after the cell runs again.
+ */
+export const tableMatchSchema = v.strictObject({
+  search: searchSchema,
+  filters: columnFiltersSchema,
+  exceptRowIds: rowIdsSchema
+});
+
 export const tableQuerySchema = v.strictObject({
-  /** Kept when its text appears in any column, ignoring case. Empty keeps every row. */
-  search: textSchema,
-  /** Each column's filter. A row is kept when it passes all of them. */
-  filters: computeCappedList(columnFilterSchema, MAX_TABLE_COLUMNS),
+  search: searchSchema,
+  filters: columnFiltersSchema,
   /** The order, the first column first, ties broken by the next. Empty keeps the table's own. */
   sorting: computeCappedList(
     v.strictObject({column: textSchema, isDescending: v.boolean()}),
@@ -113,7 +129,12 @@ export const tableQuerySchema = v.strictObject({
    * Asks for every kept row's identity too, for a table a reader selects from: its header selects every
    * row the filter shows, and its footer counts the picks the filter hides.
    */
-  withRowIds: v.optional(v.strictObject({key: v.optional(textSchema)}))
+  withRowIds: v.optional(v.strictObject({key: v.optional(textSchema)})),
+  /**
+   * Asks which rows the reader picked too, for a table a reader selects from, as the runtime resolved
+   * their picks, so a match draws its checks without naming its rows.
+   */
+  withPicks: v.optional(v.literal(true))
 });
 
 export const tablePageSchema = v.strictObject({
@@ -124,7 +145,11 @@ export const tablePageSchema = v.strictObject({
   /** Each row's identity, when asked for with `withRowIds`, since a row's text may be cut. */
   pageRowIds: v.optional(pageRowIdsSchema),
   /** Every kept row's identity, in the query's order, when asked for and within the caps. */
-  rowIds: v.optional(rowIdsSchema)
+  rowIds: v.optional(rowIdsSchema),
+  /** Whether each row of the page is picked, when asked for with `withPicks`. */
+  pagePicked: v.optional(computeCappedList(v.boolean(), MAX_PAGE_SIZE)),
+  /** How many picked rows the search and filters keep, and how many the table holds in all. */
+  pickedCount: v.optional(v.strictObject({kept: rowCountSchema, total: rowCountSchema}))
 });
 
 /*
@@ -141,6 +166,9 @@ export type TableSelection = v.InferOutput<typeof tableSelectionSchema>;
  * whose number lies between its ends, both included, and an open end keeps everything past it.
  */
 export type TableQuery = v.InferOutput<typeof tableQuerySchema>;
+
+/** Every row a search and filters keep, but those its `exceptRowIds` name. */
+export type TableMatch = v.InferOutput<typeof tableMatchSchema>;
 
 /** One page of a table as a query left it, with how many rows the search and filters kept in all. */
 export type TablePage = v.InferOutput<typeof tablePageSchema>;

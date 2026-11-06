@@ -3,9 +3,16 @@ import * as v from 'valibot';
 import {computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
 import {checkIsControlValue, findUnheldControl} from '#/schemas/controls.ts';
 import type {ControlDescriptor, ControlValue} from '#/schemas/controls.ts';
-import {hostMessageSchema, MAX_TICK_MS, RUNTIME_CHANNEL, runtimeMessageSchema} from '#/schemas/messages.ts';
+import type {DisplayValue} from '#/schemas/displays.ts';
+import {
+  hostMessageSchema,
+  MAX_TICK_MS,
+  moduleUrlByPackageSchema,
+  RUNTIME_CHANNEL,
+  runtimeMessageSchema
+} from '#/schemas/messages.ts';
 import type {FrameTheme, HostMessage, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
-import type {TablePage, TableQuery} from '#/schemas/tables.ts';
+import type {TableMatch, TablePage, TableQuery, TableSelection} from '#/schemas/tables.ts';
 
 /*
  * Types.
@@ -21,8 +28,11 @@ import type {TablePage, TableQuery} from '#/schemas/tables.ts';
 export type RuntimeHost = {
   /**
    * A run sent before the runtime is ready waits for it. Returns the run's id, which every result carries.
+   * `moduleUrlByPackage` is the build's, which a TypeScript cell's package imports load from. A cell
+   * that imports a package it doesn't hold fails, naming the package.
+   * @throws When a module URL isn't on the package CDN, which the runtime can't load.
    */
-  readonly run: (cells: readonly RunCell[]) => number;
+  readonly run: (cells: readonly RunCell[], moduleUrlByPackage?: ReadonlyMap<string, string>) => number;
   /** Dropped before the runtime is ready, since there is no control to reach yet. */
   readonly setControl: (cellName: string, controlId: number, value: ControlValue) => void;
   readonly tick: (deltaMs: number) => void;
@@ -47,6 +57,15 @@ export type RuntimeHost = {
    */
   readonly setTableSelection: (cellName: string, rowIds: readonly string[], revision: number) => void;
   /**
+   * The rows a reader picked from a cell's table as a match: every row its search and filters keep,
+   * but the rows `exceptRowIds` names, which has no cap however many rows it picks. It's held as
+   * `setTableSelection`'s picks are, and each replaces the other. A query `withPicks` answers which
+   * rows of its page the picks hold, and how many there are. A match the table can't resolve, as one
+   * whose filter names a column it no longer has, drops to no picks, and a `table-selection` says so.
+   * @throws When the match is past its caps, or the cell's table takes one pick.
+   */
+  readonly setTableMatch: (cellName: string, match: TableMatch, revision: number) => void;
+  /**
    * Stops a cell that runs on and on, such as a Python loop that never ends, which fails it. Python
    * starts afresh, so the Python cells that ran before it run again. A cell that isn't running is left
    * as it is.
@@ -55,6 +74,8 @@ export type RuntimeHost = {
   /** The caller removes the frame. */
   readonly dispose: () => void;
 };
+
+type PickMessage = Extract<HostMessage, {readonly type: 'set-table-selection' | 'set-table-match'}>;
 
 /*
  * Constants.
@@ -129,12 +150,24 @@ export function createRuntimeHost(
   const queries = createTableQueries();
   /** Each cell's latest visibility, which a runtime that starts gets before any run. */
   const visibleByCell = new Map<string, boolean>();
-  /** Each cell's latest picks, which a runtime that starts gets before any run. */
-  const picksByCell = new Map<string, {readonly rowIds: readonly string[]; readonly revision: number}>();
+  /** Each cell's latest picks, in either form, which a runtime that starts gets before any run. */
+  const picksByCell = new Map<string, PickMessage>();
+  /** How each cell's table, as it last finished, lets a reader pick, which a match must fit. */
+  const selectModeByCell = new Map<string, TableSelection['mode'] | undefined>();
   /** The problems already logged, by message type and kind of problem, so a flood logs each once. */
   const loggedProblems = new Set<string>();
   const send = (message: HostMessage): void => {
     frame.contentWindow?.postMessage(message, sandboxOrigin);
+  };
+  const sendPicks = (message: PickMessage): void => {
+    const parsed = v.safeParse(hostMessageSchema, message);
+    if (!parsed.success) {
+      throw new Error(`These picks can't reach the runtime: ${parsed.issues[0].message}`);
+    }
+    picksByCell.set(message.cellName, message);
+    if (state.isReady) {
+      send(message);
+    }
   };
   const sendTheme = (): void => {
     if (state.isReady && state.theme !== state.shownTheme) {
@@ -174,29 +207,28 @@ export function createRuntimeHost(
     }
     return checkIsRunResult(runs, message);
   };
+  /** Everything held for a runtime that wasn't ready, sent as it is. */
+  const sendHeld = (): void => {
+    state.isReady = true;
+    sendTheme();
+    for (const [cellName, isVisible] of visibleByCell) {
+      send({channel: RUNTIME_CHANNEL, type: 'set-visible', cellName, isVisible});
+    }
+    for (const picks of picksByCell.values()) {
+      send(picks);
+    }
+    for (const waiting of state.waiting) {
+      send(waiting);
+    }
+    state.waiting = [];
+  };
   const markRead = (message: RuntimeMessage): void => {
     if (message.type === 'ready') {
-      state.isReady = true;
-      sendTheme();
-      for (const [cellName, isVisible] of visibleByCell) {
-        send({channel: RUNTIME_CHANNEL, type: 'set-visible', cellName, isVisible});
-      }
-      for (const [cellName, {rowIds, revision}] of picksByCell) {
-        send({
-          channel: RUNTIME_CHANNEL,
-          type: 'set-table-selection',
-          cellName,
-          rowIds: [...rowIds],
-          revision
-        });
-      }
-      for (const waiting of state.waiting) {
-        send(waiting);
-      }
-      state.waiting = [];
+      sendHeld();
     }
     if (message.type === 'cell-finished') {
       runs.setControls(message.name, message.controls);
+      selectModeByCell.set(message.name, readSelectMode(message.display));
     }
     if (message.type === 'run-finished') {
       runs.untrackBefore(message.runId);
@@ -227,7 +259,8 @@ export function createRuntimeHost(
   });
 
   return {
-    run: cells => {
+    run: (cells, moduleUrlByPackage = new Map()) => {
+      const packages = checkModuleUrls(moduleUrlByPackage);
       const runId = state.nextRunId;
       state.nextRunId += 1;
       const names = new Set(cells.map(cell => cell.name));
@@ -240,7 +273,13 @@ export function createRuntimeHost(
         runId,
         cells.map(cell => cell.name)
       );
-      const message: HostMessage = {channel: RUNTIME_CHANNEL, type: 'run', runId, cells: [...cells]};
+      const message: HostMessage = {
+        channel: RUNTIME_CHANNEL,
+        type: 'run',
+        runId,
+        cells: [...cells],
+        moduleUrlByPackage: packages
+      };
       if (state.isReady) {
         send(message);
       } else {
@@ -289,22 +328,27 @@ export function createRuntimeHost(
       send({channel: RUNTIME_CHANNEL, type: 'query-table', requestId, cellName, query});
       return page;
     },
-    setTableSelection: (cellName, rowIds, revision) => {
-      const message: HostMessage = {
+    setTableSelection: (cellName, rowIds, revision) =>
+      sendPicks({
         channel: RUNTIME_CHANNEL,
         type: 'set-table-selection',
         cellName,
         rowIds: [...rowIds],
         revision
-      };
-      const parsed = v.safeParse(hostMessageSchema, message);
-      if (!parsed.success) {
-        throw new Error(`These picks can't reach the runtime: ${parsed.issues[0].message}`);
+      }),
+    setTableMatch: (cellName, match, revision) => {
+      if (selectModeByCell.get(cellName) === 'one') {
+        throw new Error(
+          `cell:${cellName}'s table takes one pick, so it can't take every row a filter keeps. Pick its row with \`setTableSelection\`.`
+        );
       }
-      picksByCell.set(cellName, {rowIds, revision});
-      if (state.isReady) {
-        send(message);
-      }
+      sendPicks({
+        channel: RUNTIME_CHANNEL,
+        type: 'set-table-match',
+        cellName,
+        match: {...match, exceptRowIds: [...match.exceptRowIds]},
+        revision
+      });
     },
     dispose: () => {
       window.removeEventListener('message', handleMessage);
@@ -338,6 +382,22 @@ export function checkSandboxOrigin(sandboxOrigin: string, appOrigin: string): vo
       `The sandbox at ${sandboxOrigin} shares the app’s host, ${appHost}, so a cell could reach the app’s storage or cookies. Serve it from a host of its own.`
     );
   }
+}
+
+function readSelectMode(display: DisplayValue | undefined): TableSelection['mode'] | undefined {
+  return display?.kind === 'table' ? display.selection?.mode : undefined;
+}
+
+/**
+ * The runtime drops a run it can't read, so a module URL it would refuse throws here instead.
+ * @throws When a URL isn't on the package CDN, or the map is past its cap.
+ */
+function checkModuleUrls(moduleUrlByPackage: ReadonlyMap<string, string>): Record<string, string> {
+  const parsed = v.safeParse(moduleUrlByPackageSchema, Object.fromEntries(moduleUrlByPackage));
+  if (!parsed.success) {
+    throw new Error(`The run's package modules can't load: ${parsed.issues[0].message}`);
+  }
+  return parsed.output;
 }
 
 /**

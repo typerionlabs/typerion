@@ -33,6 +33,8 @@ export const SANDBOX_ORIGIN = inject('sandboxOrigin');
 
 const BUILT_FIXTURES = inject('builtFixtures');
 
+const FIXTURE_PACKAGES = inject('fixturePackages');
+
 /** Each test's teardowns, which its suite runs after each test. */
 export const disposers: (() => void)[] = [];
 
@@ -81,7 +83,7 @@ export function startRuntime(sandboxOrigin = SANDBOX_ORIGIN, theme: FrameTheme =
 
 /** @sideEffect Runs the fixture, and waits for the run to finish. */
 export async function runFixture(runtime: Runtime, fixtureName: string): Promise<readonly CellResult[]> {
-  const runId = runtime.host.run(readFixture(fixtureName));
+  const runId = runtime.host.run(readFixture(fixtureName), readFixturePackages(fixtureName));
   await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
   return runtime.messages.flatMap(message => readCellResult(message) ?? []);
 }
@@ -98,6 +100,10 @@ export function readFixture(fixtureName: string): (typeof BUILT_FIXTURES)[string
 export async function runAndWait(runtime: Runtime, cells: (typeof BUILT_FIXTURES)[string]): Promise<void> {
   const runId = runtime.host.run(cells);
   await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+}
+
+export function readFixturePackages(fixtureName: string): ReadonlyMap<string, string> {
+  return new Map(Object.entries(FIXTURE_PACKAGES[fixtureName] ?? {}));
 }
 
 export function readExport(

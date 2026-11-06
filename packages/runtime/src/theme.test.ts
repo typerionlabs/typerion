@@ -2,7 +2,7 @@ import {PALETTE} from '@typerionlabs/ui/palette';
 import type {ColorScheme} from '@typerionlabs/ui/palette';
 import {describe, expect, test} from 'vite-plus/test';
 
-import {INK_COLORS, INK_NAMES} from '#/theme.ts';
+import {INK_COLORS, INK_NAMES, MORE_CONTRAST_INK_COLORS} from '#/theme.ts';
 
 /*
  * Types.
@@ -17,6 +17,8 @@ type ForcedPalette = {readonly canvas: string; readonly text: string};
 
 type Ink = {readonly name: string; readonly color: LinearRgb};
 
+type InkColors = typeof INK_COLORS;
+
 /*
  * Constants.
  */
@@ -24,8 +26,15 @@ type Ink = {readonly name: string; readonly color: LinearRgb};
 /** A view's text is `CanvasText`, black or white by theme. Inks share the picture with it. */
 const TEXT_COLOR: Readonly<Record<ColorScheme, string>> = {light: '#000000', dark: '#ffffff'};
 
-/** WCAG AA, for legend text. */
-const MIN_CONTRAST = 4.5;
+/** Each set, with the contrast its legend text meets: WCAG AA, and AAA for more contrast. */
+const INK_SETS: readonly {
+  readonly label: string;
+  readonly colors: InkColors;
+  readonly minContrast: number;
+}[] = [
+  {label: 'inks', colors: INK_COLORS, minContrast: 4.5},
+  {label: 'more-contrast inks', colors: MORE_CONTRAST_INK_COLORS, minContrast: 7}
+];
 
 /** Comfortably past the 10 or so CIE76 at which two colors read as one. */
 const MIN_DISTANCE_COMMON = 20;
@@ -83,20 +92,20 @@ const WHITE = {x: 0.95047, y: 1, z: 1.08883};
  * Tests.
  */
 
-describe('the inks', () => {
+describe.each(INK_SETS)('the $label', ({colors, minContrast}) => {
   for (const scheme of SCHEMES) {
     const page = hexToLinearRgb(PALETTE[scheme].page);
 
-    test(`meet AA contrast against the ${scheme} page`, () => {
+    test(`meet ${minContrast}:1 against the ${scheme} page`, () => {
       for (const name of INK_NAMES) {
-        const ratio = computeContrastRatio(hexToLinearRgb(INK_COLORS[name][scheme]), page);
-        expect(ratio, `${name} on the ${scheme} page`).toBeGreaterThanOrEqual(MIN_CONTRAST);
+        const ratio = computeContrastRatio(hexToLinearRgb(colors[name][scheme]), page);
+        expect(ratio, `${name} on the ${scheme} page`).toBeGreaterThanOrEqual(minContrast);
       }
     });
 
     test(`stay apart from each other and the ${scheme} text, with typical vision and the common deficiencies`, () => {
       for (const deficiency of [undefined, 'protanopia', 'deuteranopia'] as const) {
-        const closest = computeClosestPair(readInks(scheme), deficiency);
+        const closest = computeClosestPair(readInks(colors, scheme), deficiency);
         expect(
           closest.distance,
           `${closest.pair} under ${deficiency ?? 'typical vision'}`
@@ -104,6 +113,15 @@ describe('the inks', () => {
       }
     });
 
+    test(`don't collapse in ${scheme} under tritanopia`, () => {
+      const closest = computeClosestPair(readInks(colors, scheme), 'tritanopia');
+      expect(closest.distance, closest.pair).toBeGreaterThanOrEqual(MIN_DISTANCE_TRITAN);
+    });
+  }
+});
+
+describe('the inks under forced colors', () => {
+  for (const scheme of SCHEMES) {
     test(`stand out as marks on the ${scheme} forced palettes, apart from their text`, () => {
       for (const palette of FORCED_PALETTES[scheme]) {
         for (const name of FORCED_INKS) {
@@ -123,11 +141,6 @@ describe('the inks', () => {
         }
       }
     });
-
-    test(`don't collapse in ${scheme} under tritanopia`, () => {
-      const closest = computeClosestPair(readInks(scheme), 'tritanopia');
-      expect(closest.distance, closest.pair).toBeGreaterThanOrEqual(MIN_DISTANCE_TRITAN);
-    });
   }
 });
 
@@ -135,9 +148,9 @@ describe('the inks', () => {
  * Helpers.
  */
 
-function readInks(scheme: ColorScheme): readonly Ink[] {
+function readInks(colors: InkColors, scheme: ColorScheme): readonly Ink[] {
   return [
-    ...INK_NAMES.map(name => ({name, color: hexToLinearRgb(INK_COLORS[name][scheme])})),
+    ...INK_NAMES.map(name => ({name, color: hexToLinearRgb(colors[name][scheme])})),
     {name: 'text', color: hexToLinearRgb(TEXT_COLOR[scheme])}
   ];
 }

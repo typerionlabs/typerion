@@ -1,7 +1,7 @@
 import {describe, expect, test} from 'vite-plus/test';
 
 import {computeInkProperty, VIEW_CSS} from '#/sandbox/views.ts';
-import {INK_COLORS, INK_NAMES} from '#/theme.ts';
+import {INK_COLORS, INK_NAMES, MORE_CONTRAST_INK_COLORS} from '#/theme.ts';
 
 /*
  * Constants.
@@ -11,9 +11,23 @@ const FORCED = '(forced-colors: active)';
 
 const FORCED_DARK = '(forced-colors: active) and (prefers-color-scheme: dark)';
 
+const MORE_CONTRAST = '(prefers-contrast: more)';
+
 /*
  * Tests.
  */
+
+describe('VIEW_CSS under more contrast', () => {
+  test('gives each ink its more-contrast pair, before forced colors so a forced palette keeps its own', () => {
+    for (const name of INK_NAMES) {
+      const {light, dark} = MORE_CONTRAST_INK_COLORS[name];
+      expect(readRule(MORE_CONTRAST, ':root').getPropertyValue(computeInkProperty(name))).toBe(
+        `light-dark(${light}, ${dark})`
+      );
+    }
+    expect(VIEW_CSS.indexOf(MORE_CONTRAST)).toBeLessThan(VIEW_CSS.indexOf(FORCED));
+  });
+});
 
 describe('VIEW_CSS under forced colors', () => {
   test("puts the drawing on the reader's own background", () => {

@@ -13,6 +13,7 @@ import {
   readCellResult,
   readExport,
   readFixture,
+  readFixturePackages,
   runAndWait,
   runFixture,
   SANDBOX_ORIGIN,
@@ -35,6 +36,9 @@ const REFUSAL_WAIT_MS = 1000;
 const LOOP_TEST_TIMEOUT_MS = 20_000;
 
 const HOST_SECRET_KEY = 'typerion-host-secret';
+
+/** A version of a package that doesn't exist, which esm.sh answers with an error. */
+const MISSING_PACKAGE_URL = 'https://esm.sh/clsx@0.0.0-typerion-missing?target=es2022';
 
 /** Longer than the runtime waits for a view frame to come before it fails the cell. */
 const MISSING_VIEW_TEST_TIMEOUT_MS = 10_000;
@@ -462,6 +466,45 @@ describe('createRuntimeHost', () => {
     await runtime.waitFor(message => readExport(message, 'reader', 'names') === '"Venus, Earth"');
   });
 
+  test('a match picks every row its filter keeps but those it names, past the cap of row identities, and pages answer which', async () => {
+    const runtime = startRuntime();
+    const evens = {search: '', filters: [{column: 'parity', kind: 'text', contains: 'even'}] as const};
+    runtime.host.setTableMatch(
+      'numbers',
+      {...evens, filters: [...evens.filters], exceptRowIds: ['0', '2']},
+      1
+    );
+    await runFixture(runtime, 'table-match');
+
+    expect(runtime.messages.flatMap(message => readExport(message, 'count', 'count') ?? [])).toEqual([
+      '9998'
+    ]);
+    const page = await runtime.host.queryTable('numbers', {
+      search: '',
+      filters: [],
+      sorting: [],
+      pageIndex: 0,
+      pageSize: 5,
+      withPicks: true
+    });
+    expect(page).toMatchObject({
+      pagePicked: [false, false, false, false, true],
+      pickedCount: {kept: 9998, total: 9998}
+    });
+    expect(() =>
+      runtime.host.setTableMatch(
+        'numbers',
+        {search: '', filters: [], exceptRowIds: Array.from({length: 10_001}, String)},
+        2
+      )
+    ).toThrow("These picks can't reach the runtime");
+    expect(() =>
+      runtime.host.setTableMatch('single', {search: '', filters: [], exceptRowIds: []}, 2)
+    ).toThrow("cell:single's table takes one pick");
+    runtime.host.setTableSelection('numbers', ['1'], 3);
+    await runtime.waitFor(message => readExport(message, 'count', 'count') === '1');
+  });
+
   test("a cell's log reaches the host in batches, before the cell finishes, keeping its newest lines", async () => {
     const runtime = startRuntime();
     const results = await runFixture(runtime, 'logs');
@@ -622,6 +665,47 @@ export const faces = loaded.join(', ');`;
     expect(runtime.messages.flatMap(message => readExport(message, 'font', 'faces') ?? [])).toEqual([
       '"400 loaded, 600 loaded"'
     ]);
+  });
+
+  test('cells import npm packages at their pinned versions from esm.sh, live', async () => {
+    const results = await runFixture(startRuntime(), 'npm-packages');
+
+    expect(results).toEqual([
+      finished('classes', {classes: '"card active"'}),
+      finished('greeting', {greeting: '"card active ready"'}),
+      finished('badge', {badge: expect.any(String)})
+    ]);
+  });
+
+  test('a package that fails to load fails its cell by name, and the cells that read it skip, live on esm.sh', async () => {
+    const runtime = startRuntime();
+    const runId = runtime.host.run(
+      readFixture('npm-packages'),
+      new Map([...readFixturePackages('npm-packages'), ['clsx', MISSING_PACKAGE_URL]])
+    );
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+
+    expect(runtime.messages.flatMap(message => readCellResult(message) ?? []).slice(0, 2)).toEqual([
+      {
+        ...failed('classes'),
+        error: "`clsx` couldn't load from esm.sh. Check the connection, then reload the page to try again."
+      },
+      expect.objectContaining({type: 'cell-skipped', name: 'greeting', blockedBy: 'classes'})
+    ]);
+  });
+
+  test('refuses a package module off esm.sh, which the runtime page would never load, or past the cap', () => {
+    const runtime = startRuntime();
+
+    expect(() =>
+      runtime.host.run(readFixture('npm-packages'), new Map([['clsx', 'https://cdn.example/clsx.js']]))
+    ).toThrow("A package's module URL is on https://esm.sh");
+    const tooMany = new Map(
+      Array.from({length: 1001}, (_, index) => [`package-${index}`, `https://esm.sh/package-${index}@1.0.0`])
+    );
+    expect(() => runtime.host.run(readFixture('npm-packages'), tooMany)).toThrow(
+      'A run names at most 1000 package modules.'
+    );
   });
 
   test("a cell can't reach the host page's document or storage", async () => {

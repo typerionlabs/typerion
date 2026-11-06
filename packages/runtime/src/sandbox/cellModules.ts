@@ -31,20 +31,22 @@ const BRIDGE = `globalThis[Symbol.for(${JSON.stringify(RUNTIME_BRIDGE_KEY.descri
 
 /**
  * The module that starts tracking the cell's body, which its module imports last of all. Its `console`
- * keeps a log with the cell that wrote it, even from a timer after the cell finished.
+ * keeps a log with the cell that wrote it, even from a timer after the cell finished. It names its run
+ * by `runKey`, so a module that arrives after its run gave up on it never begins another run's body.
  */
-export function computeBodyPreludeSource(cellName: string): string {
+export function computeBodyPreludeSource(cellName: string, runKey: number): string {
   const name = JSON.stringify(cellName);
-  return `${BRIDGE}.beginBody(${name});\nexport const console = ${BRIDGE}.createConsole(${name});\n`;
+  return `${BRIDGE}.beginBody(${name}, ${runKey});\nexport const console = ${BRIDGE}.createConsole(${name});\n`;
 }
 
 /** One built-in module for one run of a cell: the run's values of the names it exports. */
 export function computeModulePreludeSource(
   cellName: string,
+  runKey: number,
   specifier: string,
   names: readonly string[]
 ): string {
-  const read = `${BRIDGE}.readModule(${JSON.stringify(cellName)}, ${JSON.stringify(specifier)})`;
+  const read = `${BRIDGE}.readModule(${JSON.stringify(cellName)}, ${runKey}, ${JSON.stringify(specifier)})`;
   return `export const {${names.join(', ')}} = ${read};\n`;
 }
 
@@ -61,10 +63,13 @@ export function computeCellModuleSource(parts: {
   readonly bodyPreludeUrl: string;
   readonly preludeUrlByModule: ReadonlyMap<string, string>;
   readonly moduleUrlByCell: ReadonlyMap<string, string>;
+  /** Each npm specifier's pinned module, as the run's build resolved it. */
+  readonly moduleUrlByPackage: ReadonlyMap<string, string>;
   /** Whose `console` the cell reads: the runtime's, or one the cell declares itself. */
   readonly console: 'runtime' | 'cell';
 }): string {
-  const {cellName, javascript, bodyPreludeUrl, preludeUrlByModule, moduleUrlByCell} = parts;
+  const {cellName, javascript, bodyPreludeUrl, preludeUrlByModule, moduleUrlByCell, moduleUrlByPackage} =
+    parts;
   const imports = listTypeScriptImports(javascript);
   if (imports === undefined) {
     throw new Error("Typerion couldn't read the JavaScript this cell compiles to. That's a bug in Typerion.");
@@ -85,7 +90,13 @@ export function computeCellModuleSource(parts: {
       const given = [...preludeUrlByModule.keys()].map(name => `\`${name}\``).join(' and ');
       throw new Error(`\`${specifier}\` isn't in this runtime yet. It gives ${given}.`);
     }
-    throw new Error(`This runtime loads no packages yet, so \`${specifier}\` can't load.`);
+    const packageUrl = moduleUrlByPackage.get(specifier);
+    if (packageUrl === undefined) {
+      throw new Error(
+        `\`${specifier}\` has no pinned version in this run, so it can't load. Check the notebook again once it can reach esm.sh.`
+      );
+    }
+    return packageUrl;
   };
   const pieces = imports.map((entry, index) => {
     const previousEnd = index === 0 ? 0 : (imports[index - 1]?.to ?? 0);
@@ -108,6 +119,14 @@ export function computeSharedValuesModuleSource(cellName: string, names: readonl
     return `const $${index} = $shared[${quoted}];\nexport {$${index} as ${quoted}};`;
   });
   return [`const $shared = ${read};`, ...exports, `//# sourceURL=${CELL_PREFIX}${cellName}`].join('\n');
+}
+
+/** The npm packages a cell's JavaScript imports, each once by its name, in source order. */
+export function listCellPackages(javascript: string): readonly string[] {
+  const names = (listTypeScriptImports(javascript) ?? []).flatMap(({specifier}) =>
+    specifier.startsWith(CELL_PREFIX) || specifier.startsWith(SCHEME) ? [] : [readPackageName(specifier)]
+  );
+  return [...new Set(names)];
 }
 
 export function listCellImports(javascript: string): readonly string[] | undefined {
@@ -150,4 +169,11 @@ export function planRerun(
     reached.set(name, 'tick');
   }
   return {toRun: new Set(reached.keys()), stale};
+}
+
+/** `@scope/name/sub` is `@scope/name`, and `name/sub` is `name`. */
+function readPackageName(specifier: string): string {
+  const parts = specifier.split('/');
+  const nameParts = specifier.startsWith('@') ? 2 : 1;
+  return parts.slice(0, nameParts).join('/');
 }

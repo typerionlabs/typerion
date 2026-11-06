@@ -8,7 +8,7 @@ import * as v from 'valibot';
 import {controlDescriptorsSchema, controlIdSchema, controlValueSchema} from '#/schemas/controls.ts';
 import {displayFailureSchema, displayValueSchema, figureValueSchema} from '#/schemas/displays.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
-import {rowIdsSchema, tablePageSchema, tableQuerySchema} from '#/schemas/tables.ts';
+import {rowIdsSchema, tableMatchSchema, tablePageSchema, tableQuerySchema} from '#/schemas/tables.ts';
 import {INK_NAMES} from '#/theme.ts';
 
 export {FIRST_PAGE_SIZE} from '#/schemas/tables.ts';
@@ -66,6 +66,16 @@ const PACKAGE_ECOSYSTEMS = ['cran'] as const;
 
 /** More CRAN packages than any notebook uses, with all they need, so a forged list costs little. */
 export const MAX_PACKAGES = 2000;
+
+/**
+ * Where a TypeScript cell's npm packages load from. The compiler pins each import to an exact version
+ * there, and it is the one host the runtime page's policy takes scripts from, beside the sandbox's own
+ * files and the cells' blob modules.
+ */
+export const PACKAGE_ORIGIN = 'https://esm.sh';
+
+/** More package imports than any notebook writes, so a forged map costs little. */
+const MAX_PACKAGE_IMPORTS = 1000;
 
 /** Caps one tick, so a tab back from the background moves clocks by a step, not by the time away. */
 export const MAX_TICK_MS = 100;
@@ -143,12 +153,35 @@ const rCellSchema = v.strictObject({
 
 const runCellSchema = v.union([typeScriptCellSchema, pythonCellSchema, rCellSchema]);
 
+/** A module of the package CDN by its full URL, which is all the runtime page's policy lets load. */
+const packageModuleUrlSchema = v.pipe(
+  v.string(),
+  v.maxLength(MAX_TEXT_LENGTH),
+  v.check(
+    url => URL.parse(url)?.origin === PACKAGE_ORIGIN,
+    `A package's module URL is on ${PACKAGE_ORIGIN}, as the compiler resolves it.`
+  )
+);
+
+/**
+ * The module URL of each package specifier the run's cells import, such as `clsx` or
+ * `react/jsx-runtime`, as the compiler pinned them.
+ */
+export const moduleUrlByPackageSchema = v.pipe(
+  v.custom<Readonly<Record<string, unknown>>>(
+    input => typeof input === 'object' && input !== null && Object.keys(input).length <= MAX_PACKAGE_IMPORTS,
+    `A run names at most ${MAX_PACKAGE_IMPORTS} package modules.`
+  ),
+  v.record(textSchema, packageModuleUrlSchema)
+);
+
 export const hostMessageSchema = v.variant('type', [
   v.strictObject({
     channel: channelSchema,
     type: v.literal('run'),
     runId: runIdSchema,
-    cells: v.array(runCellSchema)
+    cells: v.array(runCellSchema),
+    moduleUrlByPackage: moduleUrlByPackageSchema
   }),
   v.strictObject({
     channel: channelSchema,
@@ -179,6 +212,17 @@ export const hostMessageSchema = v.variant('type', [
     type: v.literal('set-table-selection'),
     cellName: textSchema,
     rowIds: rowIdsSchema,
+    revision: revisionSchema
+  }),
+  /**
+   * The rows a reader picked from a cell's table as a match, every row a search and filters keep but
+   * some, as their `revision`th change. It replaces any picks by identity, and they replace it.
+   */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('set-table-match'),
+    cellName: textSchema,
+    match: tableMatchSchema,
     revision: revisionSchema
   }),
   /** Stops a cell that runs on and on, as a Python or R loop that never ends. */

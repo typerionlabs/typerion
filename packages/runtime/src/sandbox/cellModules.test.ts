@@ -4,6 +4,7 @@ import {
   computeCellModuleSource,
   computeSharedValuesModuleSource,
   listCellImports,
+  listCellPackages,
   planRerun,
   RUNTIME_BRIDGE_KEY
 } from '#/sandbox/cellModules.ts';
@@ -22,6 +23,11 @@ const PRELUDE_URL_BY_MODULE: ReadonlyMap<string, string> = new Map([
 const MODULE_URL_BY_CELL: ReadonlyMap<string, string> = new Map([
   ['circle', 'blob:circle'],
   ['config', 'blob:config']
+]);
+
+const MODULE_URL_BY_PACKAGE: ReadonlyMap<string, string> = new Map([
+  ['clsx', 'https://esm.sh/clsx@2.1.1?target=es2022'],
+  ['react/jsx-runtime', 'https://esm.sh/react@19.3.1/jsx-runtime?target=es2022']
 ]);
 
 /*
@@ -54,6 +60,7 @@ describe('computeCellModuleSource', () => {
       "import {radius} from 'cell:circle';",
       "import {signal} from 'typerion:signal';",
       "import {slider} from 'typerion:input';",
+      "import {clsx} from 'clsx';",
       'const text = "import \'cell:circle\'";',
       "export const config = await import('cell:config');"
     ].join('\n');
@@ -63,6 +70,7 @@ describe('computeCellModuleSource', () => {
         'import {radius} from "blob:circle";',
         'import {signal} from "blob:signal";',
         'import {slider} from "blob:input";',
+        'import {clsx} from "https://esm.sh/clsx@2.1.1?target=es2022";',
         'const text = "import \'cell:circle\'";',
         'export const config = await import("blob:config");',
         'import {console} from "blob:body";',
@@ -73,10 +81,19 @@ describe('computeCellModuleSource', () => {
 
   test.each([
     ["import {view} from 'typerion:view';", "`typerion:view` isn't in this runtime yet"],
-    ["import _ from 'lodash';", "This runtime loads no packages yet, so `lodash` can't load."],
+    ["import _ from 'lodash';", '`lodash` has no pinned version in this run'],
     ["import {x} from 'cell:missing';", "`cell:missing` hasn't run"]
   ])('says why it can not resolve %s', (javascript, message) => {
     expect(() => compute(javascript)).toThrow(message);
+  });
+});
+
+describe('listCellPackages', () => {
+  test('names each package once, by its name without a subpath', () => {
+    const javascript =
+      "import {a} from 'cell:config';\nimport {jsx} from 'react/jsx-runtime';\nimport {b} from '@scope/pkg/sub';\nimport React from 'react';\nimport 'typerion:signal';";
+
+    expect(listCellPackages(javascript)).toEqual(['react', '@scope/pkg']);
   });
 });
 
@@ -122,6 +139,7 @@ function compute(javascript: string): string {
     bodyPreludeUrl: BODY_PRELUDE_URL,
     preludeUrlByModule: PRELUDE_URL_BY_MODULE,
     moduleUrlByCell: MODULE_URL_BY_CELL,
+    moduleUrlByPackage: MODULE_URL_BY_PACKAGE,
     console: 'runtime'
   });
 }

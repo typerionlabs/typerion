@@ -126,6 +126,26 @@ describe('queryTableData', () => {
     expect(byKey.pageRowIds?.every(rowId => rowId.length <= MAX_ROW_ID_LENGTH)).toBe(true);
   });
 
+  test('answers which rows of the page are picked, and how many picks the filter keeps and hides, when asked', () => {
+    // Miami and Lima, by position.
+    const picked = new Set([1, 2]);
+    const query = ask({search: 'm', sorting: [{column: 'high', isDescending: true}], pageSize: 2});
+
+    expect(queryTableData(CITIES, {...query, withPicks: true}, picked)).toMatchObject({
+      rows: [
+        ['Muscat', '38'],
+        ['Miami', '30']
+      ],
+      pagePicked: [false, true],
+      pickedCount: {kept: 2, total: 2}
+    });
+    expect(queryTableData(CITIES, ask({search: 'oslo', withPicks: true}), picked).pickedCount).toEqual({
+      kept: 0,
+      total: 2
+    });
+    expect(queryTableData(CITIES, query, picked)).not.toHaveProperty('pagePicked');
+  });
+
   test('ties equal numbers, infinities too, so the next column decides', () => {
     const data = makeCities([
       ['b', Infinity],

@@ -5,7 +5,7 @@ export {listenForFrameHeight} from '#/frameHeight.ts';
 export {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX} from '#/frames.ts';
 export type {ControlDescriptor, ControlValue} from '#/schemas/controls.ts';
 export type {DisplayFailure, DisplayValue, FigureValue} from '#/schemas/displays.ts';
-export type {TablePage, TableQuery} from '#/schemas/tables.ts';
+export type {TableMatch, TablePage, TableQuery} from '#/schemas/tables.ts';
 export type {
   FrameTheme,
   LegendEntry,

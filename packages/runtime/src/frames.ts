@@ -31,8 +31,10 @@ const PAGE_PATH_BY_KIND: Readonly<Record<FrameKind, string>> = {
 
 export const DISPLAY_PAGE_PATH = PAGE_PATH_BY_KIND.display;
 
+export const RUNTIME_PAGE_PATH = PAGE_PATH_BY_KIND.runtime;
+
 /** The pages that take messages from the app, and so check whom they take them from. */
-export const MESSAGED_PAGE_PATHS: readonly string[] = [PAGE_PATH_BY_KIND.runtime, PAGE_PATH_BY_KIND.display];
+export const MESSAGED_PAGE_PATHS: readonly string[] = [RUNTIME_PAGE_PATH, DISPLAY_PAGE_PATH];
 
 const VIEW_FRAME_NAME_PREFIX = 'typerion-view-';
 

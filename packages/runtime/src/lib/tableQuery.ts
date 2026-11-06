@@ -30,8 +30,12 @@ const ELLIPSIS = '…';
 /** The last code point one UTF-16 unit holds. Past it a code point takes two. */
 const LAST_SINGLE_UNIT = 0xffff;
 
-export function queryTableData(data: TableData, query: TableQuery): TablePage {
-  const index = new Map(data.columns.map((column, position) => [column.name, position]));
+/**
+ * `picked` holds the row positions a reader's picks resolved to, for a table they select from, which a
+ * query `withPicks` answers with.
+ */
+export function queryTableData(data: TableData, query: TableQuery, picked?: ReadonlySet<number>): TablePage {
+  const index = computeColumnIndex(data);
   const kept = keepRows(data, query, index);
   const sorting = query.sorting.flatMap(({column, isDescending}) => {
     const position = index.get(column);
@@ -45,12 +49,14 @@ export function queryTableData(data: TableData, query: TableQuery): TablePage {
     rowCount: sorted.length,
     tableId: data.tableId
   };
+  const askedPicks = query.withPicks === undefined ? undefined : picked;
+  const withPicks = addPicks(page, {shown, sorted, picked: askedPicks});
   if (query.withRowIds === undefined) {
-    return page;
+    return withPicks;
   }
   const keyIndex = computeKeyIndex(data.columns, query.withRowIds.key);
   const readId = (rowIndex: number): string => computeRowId(data.rows[rowIndex] ?? [], keyIndex);
-  const withPageIds = {...page, pageRowIds: shown.map(readId)};
+  const withPageIds = {...withPicks, pageRowIds: shown.map(readId)};
   const rowIds = sorted.slice(0, MAX_ROW_IDS + 1).map(readId);
   return checkAreRowIdsWithinCaps(rowIds) ? {...withPageIds, rowIds} : withPageIds;
 }
@@ -58,6 +64,22 @@ export function queryTableData(data: TableData, query: TableQuery): TablePage {
 /*
  * Helpers.
  */
+
+/**
+ * The positions of the rows the search and filters keep, in the table's own order, or `undefined` when
+ * a filter names a column the table lacks. A query passes over such a filter, but a pick that did would
+ * take rows the reader never meant.
+ */
+export function listMatchingRows(
+  data: TableData,
+  filter: Pick<TableQuery, 'search' | 'filters'>
+): readonly number[] | undefined {
+  const index = computeColumnIndex(data);
+  if (filter.filters.some(({column}) => !index.has(column))) {
+    return undefined;
+  }
+  return keepRows(data, filter, index);
+}
 
 /** A row as a page shows it: a missing value as empty, and a long text cut to its cap. */
 export function computePageRow(row: readonly (string | undefined)[]): string[] {
@@ -67,7 +89,35 @@ export function computePageRow(row: readonly (string | undefined)[]): string[] {
   });
 }
 
-function keepRows(data: TableData, query: TableQuery, index: ReadonlyMap<string, number>): readonly number[] {
+/** A query that didn't ask, or a table no reader selects from, has no picks to answer with. */
+function addPicks(
+  page: TablePage,
+  rows: {
+    readonly shown: readonly number[];
+    readonly sorted: readonly number[];
+    readonly picked: ReadonlySet<number> | undefined;
+  }
+): TablePage {
+  const {shown, sorted, picked} = rows;
+  if (picked === undefined) {
+    return page;
+  }
+  return {
+    ...page,
+    pagePicked: shown.map(rowIndex => picked.has(rowIndex)),
+    pickedCount: {kept: sorted.filter(rowIndex => picked.has(rowIndex)).length, total: picked.size}
+  };
+}
+
+function computeColumnIndex(data: TableData): ReadonlyMap<string, number> {
+  return new Map(data.columns.map((column, position) => [column.name, position]));
+}
+
+function keepRows(
+  data: TableData,
+  query: Pick<TableQuery, 'search' | 'filters'>,
+  index: ReadonlyMap<string, number>
+): readonly number[] {
   const needle = query.search.trim().toLowerCase();
   const filters = query.filters.flatMap(filter => {
     const position = index.get(filter.column);

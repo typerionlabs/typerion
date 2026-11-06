@@ -84,6 +84,44 @@ describe('createTableSelections', () => {
     expect(dropped).toEqual([['planets', ['Mars'], 1, 4]]);
   });
 
+  test('picks every row a match keeps but the ones it names, and follows the match into new rows', () => {
+    const {selections, dropped, bind} = createRecorded();
+    const binding = bind(PLANETS, {select: 'many', key: 'name'});
+
+    selections.setMatch('planets', {search: 'r', filters: [], exceptRowIds: ['Mars', 'Pluto']}, 1);
+    expect(binding.value.get()).toEqual([PLANETS[1]]);
+    expect([...(selections.readPicked('planets') ?? [])]).toEqual([1]);
+
+    const next = [...PLANETS, {name: 'Jupiter', moons: 95}];
+    expect(bind(next, {select: 'many', key: 'name'}).value.get()).toEqual([next[1], next[3]]);
+    expect(dropped).toEqual([]);
+  });
+
+  test('drops a match whose filter names a column the new rows lack to no picks, and tells the page, never picking every row', () => {
+    const {selections, dropped, bind} = createRecorded();
+    bind(PLANETS, {select: 'many', key: 'name'});
+    selections.setMatch(
+      'planets',
+      {search: '', filters: [{column: 'moons', kind: 'range', min: 1}], exceptRowIds: []},
+      2
+    );
+
+    const binding = bind([{name: 'Earth'}, {name: 'Jupiter'}], {select: 'many', key: 'name'});
+
+    expect(binding.value.get()).toEqual([]);
+    expect(dropped).toEqual([['planets', [], 2, 2]]);
+  });
+
+  test('drops a match held for a table that runs again as one of one pick, and tells the page', () => {
+    const {selections, dropped, bind} = createRecorded();
+    selections.setMatch('planets', {search: '', filters: [], exceptRowIds: []}, 1);
+
+    const binding = bind(PLANETS, {select: 'one', key: 'name'});
+
+    expect(binding.value.get()).toBeUndefined();
+    expect(dropped).toEqual([['planets', [], 1, 1]]);
+  });
+
   test('forgets the picks of a cell the notebook no longer has, though it never ran', () => {
     const {selections, bind} = createRecorded();
     selections.set('planets', ['Mars'], 1);

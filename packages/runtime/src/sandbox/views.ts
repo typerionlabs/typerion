@@ -8,7 +8,7 @@ import {PALETTE} from '@typerionlabs/ui/palette';
 import {computeViewFrameName} from '#/frames.ts';
 import {RUNTIME_CHANNEL} from '#/schemas/messages.ts';
 import type {FrameTheme, ViewShell} from '#/schemas/messages.ts';
-import {CATEGORY_COLORS, INK_COLORS, INK_NAMES} from '#/theme.ts';
+import {CATEGORY_COLORS, INK_COLORS, INK_NAMES, MORE_CONTRAST_INK_COLORS} from '#/theme.ts';
 import type {InkName} from '#/theme.ts';
 
 /*
@@ -46,6 +46,9 @@ const VIEW_PAGE_KEY = Symbol.for('typerion.view');
  */
 const NEUTRAL_INK: InkName = 'grey';
 
+/** Before the forced colors rules, so a forced palette, which reports more contrast too, keeps its inks. */
+const MORE_CONTRAST_CSS = `@media (prefers-contrast: more) { :root { ${computeInkDeclarations(MORE_CONTRAST_INK_COLORS)} } }`;
+
 /**
  * Under forced colors the paper, the text and inked words take the reader's system colors. A graphic
  * mark keeps its ink, since ink is what tells series apart. The ink set follows
@@ -67,7 +70,8 @@ const SVG_INK_CSS = `:where(svg[data-ink]:not([fill]), svg [data-ink]:not([fill]
  * win on specificity. Plot sets its background under `:where()` too, later, so this names Plot's
  * classes instead.
  */
-export const VIEW_CSS = `:root { color-scheme: light dark; ${computeInkDeclarations()} ${computeChartColorDeclarations()} }
+export const VIEW_CSS = `:root { color-scheme: light dark; ${computePaperDeclaration()} ${computeInkDeclarations(INK_COLORS)} ${computeChartColorDeclarations()} }
+${MORE_CONTRAST_CSS}
 ${FORCED_COLORS_CSS}
 body { margin: 0; padding: 12px; font-family: system-ui, sans-serif; color: CanvasText; }
 ${INK_NAMES.map(name => `:where([data-ink='${name}']) { color: var(${computeInkProperty(name)}); }`).join('\n')}
@@ -134,14 +138,16 @@ function computeForcedInkValues(scheme: FrameTheme): string {
   }).join(' ');
 }
 
+function computePaperDeclaration(): string {
+  return `--paper: light-dark(${PALETTE.light.page}, ${PALETTE.dark.page});`;
+}
+
 /** `light-dark()` pairs, so a `color` set from one resolves for the view's color scheme. */
-function computeInkDeclarations(): string {
-  const paper = `--paper: light-dark(${PALETTE.light.page}, ${PALETTE.dark.page});`;
-  const inks = INK_NAMES.map(name => {
-    const {light, dark} = INK_COLORS[name];
+function computeInkDeclarations(inks: typeof INK_COLORS): string {
+  return INK_NAMES.map(name => {
+    const {light, dark} = inks[name];
     return `${computeInkProperty(name)}: light-dark(${light}, ${dark});`;
-  });
-  return [paper, ...inks].join(' ');
+  }).join(' ');
 }
 
 /**

@@ -21,6 +21,14 @@ describe('computeSandboxPolicy', () => {
     );
   });
 
+  test('lets the runtime page take scripts from esm.sh, where cell packages load, and a view page from no host', () => {
+    const runtimePolicy = computeSandboxPolicy('/runtime.html', {appOrigins: APP_ORIGINS});
+    const viewPolicy = computeSandboxPolicy('/view.html', {appOrigins: APP_ORIGINS});
+
+    expect(runtimePolicy).toMatch(/^script-src 'self' blob: 'unsafe-eval' https:\/\/esm\.sh;/);
+    expect(viewPolicy).toMatch(/^script-src 'self' blob: 'unsafe-eval';/);
+  });
+
   test('lets a display page reach no host but its own and its chart libraries’ CDN', () => {
     const policy = computeSandboxPolicy('/display.html', {appOrigins: APP_ORIGINS});
 

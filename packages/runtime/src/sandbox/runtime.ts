@@ -16,6 +16,7 @@ import {
   computeSharedValuesModuleSource,
   planRerun,
   listCellImports,
+  listCellPackages,
   RUNTIME_BRIDGE_KEY
 } from '#/sandbox/cellModules.ts';
 import type {RerunCause} from '#/sandbox/cellModules.ts';
@@ -25,6 +26,9 @@ import {describeOversizedFigure} from '#/sandbox/figures.ts';
 import {formatError, formatLogArgument, formatPreview} from '#/sandbox/formatValue.ts';
 import {createLogQueue} from '#/sandbox/logQueue.ts';
 import {installLoopCheck} from '#/sandbox/loopCheck.ts';
+import {checkIsModuleLoadFailure, importModule} from '#/sandbox/moduleLoad.ts';
+import {createPackageGlobals} from '#/sandbox/packageGlobals.ts';
+import {createStyleMirror} from '#/sandbox/packageStyles.ts';
 import {
   computePythonModulePath,
   describeOutOfMemory,
@@ -117,8 +121,12 @@ type RuntimeMessageBody = RuntimeMessage extends infer Message
 type Invalidation = Parameters<Parameters<typeof beginTracking>[0]>[0];
 
 type CellRun = {
+  readonly key: number;
   readonly beginBody: () => void;
   readonly hasBodyBegun: () => boolean;
+  readonly bodyBegun: Promise<void>;
+  readonly abandon: () => void;
+  readonly isAbandoned: () => boolean;
   readonly readModule: (specifier: string) => Readonly<Record<string, unknown>>;
   readonly endBody: () => void;
   readonly stopEffects: () => void;
@@ -151,13 +159,17 @@ const NATIVE_CONSOLE = Object.fromEntries(
 const HOST_MESSAGE_HANDLERS: {
   readonly [Type in HostMessage['type']]: (message: Extract<HostMessage, {readonly type: Type}>) => void;
 } = {
-  run: message => queueWork(() => runNotebook(message.runId, message.cells)),
+  run: message =>
+    queueWork(() =>
+      runNotebook(message.runId, message.cells, new Map(Object.entries(message.moduleUrlByPackage)))
+    ),
   tick: message => tickVisibleClocks(message.deltaMs),
   'set-visible': message => setVisible(message.cellName, message.isVisible),
   'set-theme': message => setTheme(message.theme),
   'set-control': message => moveControl(message),
   'query-table': message => answerTableQuery(message),
   'set-table-selection': message => tableSelections.set(message.cellName, message.rowIds, message.revision),
+  'set-table-match': message => tableSelections.setMatch(message.cellName, message.match, message.revision),
   // Only a Python or R cell can run past the loop check, so only their lanes have a cell to stop.
   'stop-cell': message => stopLaneCell(message.cellName)
 };
@@ -227,7 +239,12 @@ const lanes = Object.fromEntries(
 
 const outcomeByCell = new Map<string, StepOutcome>();
 
-const notebook: {runId: number; steps: readonly CellStep[]} = {runId: -1, steps: []};
+/** The latest run's cells, and the package modules its build pinned, which its reruns keep. */
+const notebook: {
+  runId: number;
+  steps: readonly CellStep[];
+  moduleUrlByPackage: ReadonlyMap<string, string>;
+} = {runId: -1, steps: [], moduleUrlByPackage: new Map()};
 
 const invalidated = new Map<string, RerunCause>();
 
@@ -246,6 +263,15 @@ const selfRerunsByCell = new Map<string, number>();
 
 /** Each exported signal's name, which a loop's problem names it by. */
 const exportNameBySignal = new WeakMap<Signal<unknown>, string>();
+
+/** Counts every cell run, so each run's modules name their own. */
+const nextRunKey = {value: 0};
+
+/**
+ * The run whose body is running now, which owns what packages add to the page meanwhile, so it ends
+ * with that run.
+ */
+const runningBody: {addDisposer: ((dispose: () => void) => void) | undefined} = {addDisposer: undefined};
 
 /** Every run and re-run, one after another, so each sees the cells as the one before left them. */
 const work = {tail: Promise.resolve()};
@@ -267,8 +293,9 @@ const logQueue = createLogQueue((name, entries, omitted) =>
 installLoopCheck();
 Object.defineProperty(globalThis, RUNTIME_BRIDGE_KEY, {
   value: {
-    beginBody: (cellName: string) => readCellRun(cellName).beginBody(),
-    readModule: (cellName: string, specifier: string) => readCellRun(cellName).readModule(specifier),
+    beginBody: (cellName: string, runKey: number) => readCellRun(cellName, runKey).beginBody(),
+    readModule: (cellName: string, runKey: number, specifier: string) =>
+      readCellRun(cellName, runKey).readModule(specifier),
     readSharedValues: (cellName: string) => exportsByCell.get(cellName)?.values,
     createConsole: createCellConsole
   }
@@ -279,6 +306,10 @@ window.addEventListener('unhandledrejection', event =>
   postToHost({type: 'uncaught', error: describeError(event.reason)})
 );
 window.addEventListener('message', handleHostMessage);
+// After the runtime's own listeners, so only what packages add from here on reaches the views.
+const packageGlobals = createPackageGlobals(window, () => runningBody.addDisposer);
+/** The styles packages write into this document, carried into every view the cells draw in. */
+const packageStyles = createStyleMirror(document);
 postToHost({type: 'ready'});
 
 /*
@@ -446,7 +477,8 @@ function moveControl(message: Extract<HostMessage, {readonly type: 'set-control'
  */
 function answerTableQuery(message: Extract<HostMessage, {readonly type: 'query-table'}>): void {
   const table = runByCell.get(message.cellName)?.readTable();
-  const page = table === undefined ? undefined : queryTableData(table, message.query);
+  const picked = tableSelections.readPicked(message.cellName);
+  const page = table === undefined ? undefined : queryTableData(table, message.query, picked);
   postToHost({type: 'table-page', requestId: message.requestId, page});
 }
 
@@ -475,7 +507,11 @@ function queueWork(job: () => Promise<void>): void {
 }
 
 /** @sideEffect Runs every cell, and posts their results and the run's end. */
-async function runNotebook(runId: number, cells: readonly RunCell[]): Promise<void> {
+async function runNotebook(
+  runId: number,
+  cells: readonly RunCell[],
+  moduleUrlByPackage: ReadonlyMap<string, string>
+): Promise<void> {
   const names = new Set(cells.map(cell => cell.name));
   const steps = cells.map(cell => computeStep(cell, names));
   for (const cellName of new Set([...runByCell.keys(), ...keptControlsByCell.keys()])) {
@@ -487,6 +523,7 @@ async function runNotebook(runId: number, cells: readonly RunCell[]): Promise<vo
   tableSelections.keepOnly(names);
   notebook.runId = runId;
   notebook.steps = steps;
+  notebook.moduleUrlByPackage = moduleUrlByPackage;
   invalidated.clear();
   staleCells.clear();
   selfRerunsByCell.clear();
@@ -737,11 +774,11 @@ async function evaluateCell(
   const {name} = step;
   const cellRun = createCellRun(name, view, change => invalidateCell(name, change));
   runByCell.set(name, cellRun);
-  const bodyPreludeUrl = createModuleUrl(computeBodyPreludeSource(name));
+  const bodyPreludeUrl = createModuleUrl(computeBodyPreludeSource(name, cellRun.key));
   const preludeUrlByModule = new Map(
     Object.entries(BUILT_IN_EXPORTS).map(([specifier, names]) => [
       specifier,
-      createModuleUrl(computeModulePreludeSource(name, specifier, names))
+      createModuleUrl(computeModulePreludeSource(name, cellRun.key, specifier, names))
     ])
   );
   const created: {moduleUrl: string | undefined} = {moduleUrl: undefined};
@@ -751,7 +788,8 @@ async function evaluateCell(
       javascript: step.javascript,
       bodyPreludeUrl,
       preludeUrlByModule,
-      moduleUrlByCell
+      moduleUrlByCell,
+      moduleUrlByPackage: notebook.moduleUrlByPackage
     };
     const {namespace, moduleUrl} = await importCellModule(parts, cellRun, created);
     cellRun.endBody();
@@ -773,7 +811,8 @@ async function evaluateCell(
     cellRun.endBody();
     cellRun.stopEffects();
     const durationMs = performance.now() - startedAt;
-    postToHost({type: 'cell-failed', runId, name, durationMs, error: describeError(error)});
+    const failure = describeCellError(error, step.javascript);
+    postToHost({type: 'cell-failed', runId, name, durationMs, error: failure});
     removeModuleUrl(name);
     if (created.moduleUrl !== undefined) {
       revokeModuleUrl(created.moduleUrl);
@@ -851,6 +890,7 @@ async function importCellModule(
     return await importModuleSource(
       computeCellModuleSource({...parts, console: 'runtime'}),
       parts.cellName,
+      cellRun,
       created
     );
   } catch (error) {
@@ -861,7 +901,12 @@ async function importCellModule(
   if (created.moduleUrl !== undefined) {
     revokeModuleUrl(created.moduleUrl);
   }
-  return importModuleSource(computeCellModuleSource({...parts, console: 'cell'}), parts.cellName, created);
+  return importModuleSource(
+    computeCellModuleSource({...parts, console: 'cell'}),
+    parts.cellName,
+    cellRun,
+    created
+  );
 }
 
 /** A parse or link error, which comes before any of the cell's body runs. */
@@ -869,16 +914,24 @@ function checkIsBeforeBody(error: unknown, cellRun: CellRun): boolean {
   return error instanceof SyntaxError && !cellRun.hasBodyBegun();
 }
 
-/** @sideEffect Imports the source as a blob module, and points `created` at its URL. */
+/**
+ * A cell's packages load as its module does, so a graph that stops arriving fails it rather than hold
+ * the run forever. Once the body begins, it may wait as long as it likes.
+ * @sideEffect Imports the source as a blob module, and points `created` at its URL.
+ */
 async function importModuleSource(
   source: string,
   cellName: string,
+  cellRun: CellRun,
   created: {moduleUrl: string | undefined}
 ): Promise<{readonly namespace: Readonly<Record<string, unknown>>; readonly moduleUrl: string}> {
   const moduleUrl = createModuleUrl(source);
   created.moduleUrl = moduleUrl;
   cellNameByModuleUrl.set(moduleUrl, cellName);
-  const namespace = (await import(/* @vite-ignore */ moduleUrl)) as Readonly<Record<string, unknown>>;
+  const namespace = (await importModule(moduleUrl, {
+    fetched: cellRun.bodyBegun,
+    onStall: cellRun.abandon
+  })) as Readonly<Record<string, unknown>>;
   return {namespace, moduleUrl};
 }
 
@@ -893,6 +946,9 @@ async function mountCellView(step: TypeScriptStep): Promise<ViewMount> {
   try {
     const view = await mountView(step.name, step.viewShell, parentOrigin, () => untrack(() => theme.get()));
     viewByCell.set(step.name, view);
+    // After each mount, since writing a view's document drops its styles and listeners.
+    packageStyles.attach(view.document);
+    packageGlobals.attach(view);
     return {kind: 'mounted', view};
   } catch (error) {
     viewByCell.delete(step.name);
@@ -912,7 +968,14 @@ function createCellRun(
     isBodyDone: boolean;
     isStopped: boolean;
     isDisposed: boolean;
-  } = {tracking: undefined, isBodyDone: false, isStopped: false, isDisposed: false};
+    isAbandoned: boolean;
+  } = {tracking: undefined, isBodyDone: false, isStopped: false, isDisposed: false, isAbandoned: false};
+  const key = nextRunKey.value;
+  nextRunKey.value += 1;
+  const body: {resolve: () => void} = {resolve: () => undefined};
+  const bodyBegun = new Promise<void>(resolve => {
+    body.resolve = resolve;
+  });
   const runEffect: typeof effect = run => {
     const stop = effect(run);
     if (state.isStopped) {
@@ -952,6 +1015,9 @@ function createCellRun(
     stops.clear();
   };
   const endBody = (): void => {
+    if (runningBody.addDisposer === addDisposer) {
+      runningBody.addDisposer = undefined;
+    }
     controls.endBody();
     face.end();
     if (state.tracking === undefined || state.isBodyDone) {
@@ -961,10 +1027,18 @@ function createCellRun(
     state.tracking.end();
   };
   return {
+    key,
     beginBody: () => {
       state.tracking ??= beginTracking(onInvalidate);
+      runningBody.addDisposer = addDisposer;
+      body.resolve();
     },
     hasBodyBegun: () => state.tracking !== undefined,
+    bodyBegun,
+    abandon: () => {
+      state.isAbandoned = true;
+    },
+    isAbandoned: () => state.isAbandoned,
     readModule: specifier => {
       const values = modules[specifier];
       if (values === undefined) {
@@ -989,11 +1063,14 @@ function createCellRun(
   };
 }
 
-/** @throws For a cell with no run, which only a module evaluated outside one gives. */
-function readCellRun(cellName: string): CellRun {
+/**
+ * @throws For a run that isn't the cell's live one, or one given up on as its modules stopped
+ * arriving, so a module that arrives late never runs its body or draws.
+ */
+function readCellRun(cellName: string, runKey: number): CellRun {
   const cellRun = runByCell.get(cellName);
-  if (cellRun === undefined) {
-    throw new Error(`cell:${cellName} isn't running.`);
+  if (cellRun?.key !== runKey || cellRun.isAbandoned()) {
+    throw new Error(`cell:${cellName}'s run ended before its modules arrived.`);
   }
   return cellRun;
 }
@@ -1160,6 +1237,20 @@ function checkIsReadable(message: Extract<RuntimeMessageBody, {readonly type: 'c
       `This cell's controls.${unheld.id} holds a value its control can't, outside its range, step or options.`
     );
   }
+}
+
+/**
+ * A package that didn't load says so by name, since the engine's own words name only the cell's blob.
+ * Every engine keeps the failure for the document's life, so only a fresh page loads it again.
+ */
+function describeCellError(error: unknown, javascript: string): string {
+  const packages = listCellPackages(javascript);
+  if (!checkIsModuleLoadFailure(error) || packages.length === 0) {
+    return describeError(error);
+  }
+  const named = new Intl.ListFormat('en', {type: 'conjunction'}).format(packages.map(name => `\`${name}\``));
+  const subject = packages.length === 1 ? named : `One of ${named}`;
+  return `${subject} couldn't load from esm.sh. Check the connection, then reload the page to try again.`;
 }
 
 /** Cut to the cap a message holds, so a cell's huge error still reaches the host. */

@@ -21,9 +21,16 @@ import type {RunCell} from '#/schemas/messages.ts';
 
 type BuiltFixture = readonly RunCell[];
 
+type FixtureBuild = {
+  readonly cells: BuiltFixture;
+  readonly packages: Readonly<Record<string, string>>;
+};
+
 declare module 'vite-plus/test' {
   export interface ProvidedContext {
     readonly builtFixtures: Readonly<Record<string, BuiltFixture>>;
+    /** The module URL of each npm import of each fixture, as its build pinned them on esm.sh. */
+    readonly fixturePackages: Readonly<Record<string, Readonly<Record<string, string>>>>;
     /** Another host and port than the test page's, whose server allows the test page. */
     readonly sandboxOrigin: string;
     /** A sandbox whose server allows only another app, so it refuses the test page. */
@@ -67,7 +74,15 @@ const BEACON_HITS_PATH = '/hits';
  */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
   await build({configFile: VITE_CONFIG});
-  project.provide('builtFixtures', await buildFixtures());
+  const fixtures = await buildFixtures();
+  project.provide(
+    'builtFixtures',
+    Object.fromEntries(Object.entries(fixtures).map(([name, fixture]) => [name, fixture.cells]))
+  );
+  project.provide(
+    'fixturePackages',
+    Object.fromEntries(Object.entries(fixtures).map(([name, fixture]) => [name, fixture.packages]))
+  );
   project.provide('declaredBuiltInExports', listBuiltInExports());
   const {host, port} = project.config.api;
   const testPageOrigin = `http://${String(host)}:${String(port)}`;
@@ -169,12 +184,12 @@ function closeServer(server: Server): Promise<void> {
   return new Promise(closed => server.close(() => closed()));
 }
 
-async function buildFixtures(): Promise<Readonly<Record<string, BuiltFixture>>> {
+async function buildFixtures(): Promise<Readonly<Record<string, FixtureBuild>>> {
   const tools = await loadCompileTools();
   const names = readdirSync(FIXTURES)
     .filter(name => name.endsWith(FILE_SUFFIX))
     .map(name => name.slice(0, -FILE_SUFFIX.length));
-  const built: (readonly [string, BuiltFixture])[] = [];
+  const built: (readonly [string, FixtureBuild])[] = [];
   // One at a time, since the builds share the compiler's one session.
   for (const name of names) {
     built.push(await buildFixture(tools, name));
@@ -182,12 +197,19 @@ async function buildFixtures(): Promise<Readonly<Record<string, BuiltFixture>>> 
   return Object.fromEntries(built);
 }
 
-async function buildFixture(tools: CompileTools, name: string): Promise<readonly [string, BuiltFixture]> {
+/** A fixture that imports a package resolves it on esm.sh, as the editor's check does. */
+async function buildFixture(tools: CompileTools, name: string): Promise<readonly [string, FixtureBuild]> {
   const read = readNotebookFile(readFileSync(new URL(`${name}${FILE_SUFFIX}`, FIXTURES), 'utf8'));
   if (read.notebook === undefined) {
     throw new Error(`The fixture ${name} doesn't read: ${read.problems[0].code}.`);
   }
   const result = await buildNotebook(tools, read.notebook, () => Promise.resolve({kind: 'missing'}));
+  if (result.packageFailures.length > 0) {
+    const reasons = result.packageFailures.map(failure => `${failure.name}: ${failure.reason}`).join('; ');
+    throw new Error(
+      `The fixture ${name} imports npm packages, so building it needs esm.sh, which didn't serve them (${reasons}).`
+    );
+  }
   if (result.built === undefined) {
     throw new Error(`The fixture ${name} doesn't build: ${JSON.stringify(result.problems)}`);
   }
@@ -212,5 +234,5 @@ async function buildFixture(tools: CompileTools, name: string): Promise<readonly
     const built = builtByCell.get(cell.name);
     return built === undefined ? [] : [built];
   });
-  return [name, cells];
+  return [name, {cells, packages: Object.fromEntries(result.built.moduleUrlByPackage)}];
 }

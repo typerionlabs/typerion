@@ -6,8 +6,8 @@
 
 import * as v from 'valibot';
 
-import {DISPLAY_PAGE_PATH, MESSAGED_PAGE_PATHS} from '#/frames.ts';
-import {PARENT_ORIGIN_PARAM} from '#/schemas/messages.ts';
+import {DISPLAY_PAGE_PATH, MESSAGED_PAGE_PATHS, RUNTIME_PAGE_PATH} from '#/frames.ts';
+import {PACKAGE_ORIGIN, PARENT_ORIGIN_PARAM} from '#/schemas/messages.ts';
 
 /*
  * Constants.
@@ -35,6 +35,13 @@ export const CHART_LIBRARY_ORIGIN = 'https://cdn.jsdelivr.net';
  * `connect-src`.
  */
 const CELL_PAGE_POLICY = "script-src 'self' blob: 'unsafe-eval'";
+
+/**
+ * The runtime page also imports the npm packages a cell's module names, each pinned on the package CDN.
+ * A package's own imports stay on that origin, so it needs no other script source, and its fetches go
+ * where a cell's may.
+ */
+const RUNTIME_PAGE_POLICY = `${CELL_PAGE_POLICY} ${PACKAGE_ORIGIN}`;
 
 /**
  * A display frame runs only Typerion's code, on figures from notebook code, so it reaches nothing but
@@ -101,8 +108,7 @@ export function fillSandboxConfig(html: string, config: SandboxConfig): string {
  */
 export function computeSandboxPolicy(pathname: string, config: SandboxConfig): string {
   const frameAncestors = `frame-ancestors ${checkSandboxConfig(config).appOrigins.join(' ')}`;
-  const pagePolicy = pathname === DISPLAY_PAGE_PATH ? DISPLAY_PAGE_POLICY : CELL_PAGE_POLICY;
-  return `${pagePolicy}; ${frameAncestors}`;
+  return `${readPagePolicy(pathname)}; ${frameAncestors}`;
 }
 
 /**
@@ -133,6 +139,13 @@ export function readParentOrigin(page: Document, pageUrl: string): string {
     );
   }
   return named;
+}
+
+function readPagePolicy(pathname: string): string {
+  if (pathname === DISPLAY_PAGE_PATH) {
+    return DISPLAY_PAGE_POLICY;
+  }
+  return pathname === RUNTIME_PAGE_PATH ? RUNTIME_PAGE_POLICY : CELL_PAGE_POLICY;
 }
 
 /** @throws When the config isn't valid, naming why. */

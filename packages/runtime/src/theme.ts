@@ -35,6 +35,22 @@ export const INK_COLORS: Readonly<Record<InkName, {readonly light: string; reado
 };
 
 /**
+ * The inks for a reader who asks for more contrast: each meets 7:1 against its theme's page, and keeps
+ * the same 20 ΔE apart as `INK_COLORS`. 7:1 leaves the light inks only the darkest third of lightness,
+ * so its orange reads as a deep brown.
+ */
+export const MORE_CONTRAST_INK_COLORS: Readonly<
+  Record<InkName, {readonly light: string; readonly dark: string}>
+> = {
+  grey: {light: '#2d373c', dark: '#96a0a5'},
+  blue: {light: '#1e3273', dark: '#37a0ff'},
+  orange: {light: '#411900', dark: '#dc9b19'},
+  green: {light: '#375a3c', dark: '#00f0af'},
+  red: {light: '#aa0000', dark: '#dc876e'},
+  violet: {light: '#6e05c8', dark: '#d2beff'}
+};
+
+/**
  * Vega's `tableau10`, the same in both themes. A series,
  * category or mark that maps nothing takes them in order.
  */
