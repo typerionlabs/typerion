@@ -56,6 +56,13 @@ const FORCED_COLORS_CSS = `@media (forced-colors: active) { :root { --paper: Can
 @media (forced-colors: active) and (prefers-color-scheme: dark) { :root { ${computeForcedInkValues('dark')} } }`;
 
 /**
+ * An SVG shape paints with its fill and stroke, not its `color`, so an inked one takes its ink as both,
+ * where its markup doesn't set its own: a fill unless it names one, and a stroke where it draws one.
+ */
+const SVG_INK_CSS = `:where(svg[data-ink]:not([fill]), svg [data-ink]:not([fill])) { fill: currentColor; }
+:where(svg[data-ink][stroke]:not([stroke='none']), svg [data-ink][stroke]:not([stroke='none'])) { stroke: currentColor; }`;
+
+/**
  * Defaults beneath the cell's stylesheet. Authorable rules sit under `:where()` so the cell's own rules
  * win on specificity. Plot sets its background under `:where()` too, later, so this names Plot's
  * classes instead.
@@ -64,6 +71,7 @@ export const VIEW_CSS = `:root { color-scheme: light dark; ${computeInkDeclarati
 ${FORCED_COLORS_CSS}
 body { margin: 0; padding: 12px; font-family: system-ui, sans-serif; color: CanvasText; }
 ${INK_NAMES.map(name => `:where([data-ink='${name}']) { color: var(${computeInkProperty(name)}); }`).join('\n')}
+${SVG_INK_CSS}
 :where(canvas[data-view]) { display: block; width: 100%; height: auto; margin-inline: auto; }
 [class^='plot-'] { --plot-background: var(--paper); }`;
 

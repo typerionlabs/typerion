@@ -28,7 +28,10 @@ const NAMES_ONLY_VIEW: ViewModuleParts = {
   visible: signal(true),
   theme: signal('light'),
   reducedMotion: signal(false),
-  face: createCellFace()
+  face: createCellFace(),
+  selectRows: () => {
+    throw new Error('These built-in modules give names only.');
+  }
 };
 
 /** Each built-in module's export names, by its specifier, read off the values themselves. */

@@ -6,7 +6,9 @@
 import * as v from 'valibot';
 
 import {controlDescriptorsSchema, controlIdSchema, controlValueSchema} from '#/schemas/controls.ts';
-import {displayFailureSchema, displayValueSchema} from '#/schemas/displays.ts';
+import {displayFailureSchema, displayValueSchema, figureValueSchema} from '#/schemas/displays.ts';
+import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
+import {rowIdsSchema, tablePageSchema, tableQuerySchema} from '#/schemas/tables.ts';
 import {INK_NAMES} from '#/theme.ts';
 
 /*
@@ -25,11 +27,9 @@ export const THEME_PARAM = 'theme';
 export const FRAME_THEMES = ['light', 'dark'] as const;
 
 /**
- * The caps on what a message holds, which the runtime keeps to. A message past them is forged, and the
- * host drops it before it reads further.
+ * The most an error holds. This and the caps below are what a message holds, which the runtime keeps
+ * to. A message past them is forged, and the host drops it before it reads further.
  */
-export const MAX_TEXT_LENGTH = 1000;
-
 export const MAX_ERROR_LENGTH = 20_000;
 
 export const MAX_EXPORTS = 1000;
@@ -57,6 +57,12 @@ export const MAX_TICK_MS = 100;
 const channelSchema = v.literal(RUNTIME_CHANNEL);
 
 const runIdSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+
+/** Ties an answer to its question. */
+const requestIdSchema = runIdSchema;
+
+/** Counts a reader's changes to a table's picks, so the page can tell which an answer is about. */
+const revisionSchema = runIdSchema;
 
 const textSchema = v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH));
 
@@ -94,6 +100,22 @@ export const hostMessageSchema = v.variant('type', [
     isVisible: v.boolean()
   }),
   v.strictObject({channel: channelSchema, type: v.literal('set-theme'), theme: frameThemeSchema}),
+  /** Asks a cell's table for one page, answered by `table-page`. */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('query-table'),
+    requestId: requestIdSchema,
+    cellName: textSchema,
+    query: tableQuerySchema
+  }),
+  /** The rows a reader picked from a cell's table, by identity, as their `revision`th change. */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('set-table-selection'),
+    cellName: textSchema,
+    rowIds: rowIdsSchema,
+    revision: revisionSchema
+  }),
   v.strictObject({
     channel: channelSchema,
     type: v.literal('tick'),
@@ -188,6 +210,25 @@ export const runtimeMessageSchema = v.variant('type', [
     name: textSchema,
     entries: legendEntriesSchema
   }),
+  /** A page of a cell's table, or none for a cell that shows no table. */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('table-page'),
+    requestId: requestIdSchema,
+    page: v.optional(tablePageSchema)
+  }),
+  /**
+   * A table's picks lost rows its table no longer has, as after its cell ran again with new rows.
+   * `rowIds` is what stays picked, worked out from the reader's `revision`th change.
+   */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('table-selection'),
+    name: textSchema,
+    rowIds: rowIdsSchema,
+    droppedCount: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+    revision: revisionSchema
+  }),
   v.strictObject({channel: channelSchema, type: v.literal('uncaught'), error: errorSchema})
 ]);
 
@@ -210,7 +251,7 @@ export const viewSizeMessageSchema = v.strictObject({
 export const displayFrameMessageSchema = v.strictObject({
   channel: channelSchema,
   type: v.literal('show-display'),
-  display: displayValueSchema,
+  display: figureValueSchema,
   theme: frameThemeSchema
 });
 

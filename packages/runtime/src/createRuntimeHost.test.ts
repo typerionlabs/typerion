@@ -1,6 +1,11 @@
 import {afterEach, describe, expect, inject, test, vi} from 'vite-plus/test';
 
-import {checkSandboxOrigin, createRunTracker, MAX_MESSAGES_PER_SECOND} from '#/createRuntimeHost.ts';
+import {
+  checkSandboxOrigin,
+  createRunTracker,
+  createTableQueries,
+  MAX_MESSAGES_PER_SECOND
+} from '#/createRuntimeHost.ts';
 import {listenForFrameHeight, MAX_FRAME_HEIGHT} from '#/frameHeight.ts';
 import {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX} from '#/frames.ts';
 import {
@@ -90,6 +95,32 @@ describe('createRunTracker', () => {
     runs.untrackBefore(1);
 
     expect(runs.readControls('knobs')).toBeUndefined();
+  });
+});
+
+describe('createTableQueries', () => {
+  test('takes one answer per question, and none for a question never asked', async () => {
+    const queries = createTableQueries();
+    const first = queries.ask();
+    const page = {rows: [], rowCount: 0, tableId: 1};
+
+    queries.answer(first.requestId + 1, page);
+    queries.answer(first.requestId, page);
+    queries.answer(first.requestId, undefined);
+    const second = queries.ask();
+    queries.letGoAll();
+
+    expect([await first.page, await second.page]).toEqual([page, undefined]);
+  });
+
+  test('lets the oldest question go unanswered past fifty waiting', async () => {
+    const queries = createTableQueries();
+    const [oldest, next] = Array.from({length: 51}, () => queries.ask());
+    const page = {rows: [], rowCount: 0, tableId: 0};
+
+    queries.answer(next?.requestId ?? -1, page);
+
+    expect([await oldest?.page, await next?.page]).toEqual([undefined, page]);
   });
 });
 
@@ -356,6 +387,61 @@ describe('createRuntimeHost', () => {
     await runtime.waitFor(message => readExport(message, 'reader', 'seconds') === '0.05');
 
     expect(runtime.messages.some(message => readExport(message, 'reader', 'seconds') === '0.1')).toBe(false);
+  });
+
+  test('a table shows its first page, and the host pages through the whole of it', async () => {
+    const runtime = startRuntime();
+    const results = await runFixture(runtime, 'tables');
+
+    const planets = results.find(result => result.name === 'planets');
+    expect(planets?.type === 'cell-finished' && planets.display).toMatchObject({
+      kind: 'table',
+      rowCount: 12,
+      rows: expect.arrayContaining([['Planet 00', '0']])
+    });
+    const page = await runtime.host.queryTable('planets', {
+      search: '',
+      filters: [{column: 'moons', kind: 'range', min: 3}],
+      sorting: [{column: 'name', isDescending: true}],
+      pageIndex: 1,
+      pageSize: 2
+    });
+    expect(page).toEqual({rows: [['Planet 03', '3']], rowCount: 3, tableId: expect.any(Number)});
+    const tooLong = {search: '', filters: [], sorting: [], pageIndex: 0, pageSize: 1000};
+    expect(await runtime.host.queryTable('planets', tooLong)).toBeUndefined();
+    expect(() => runtime.host.setTableSelection('picker', Array.from({length: 10_001}, String), 1)).toThrow(
+      "These picks can't reach the runtime"
+    );
+    expect(
+      await runtime.host.queryTable('reader', {
+        search: '',
+        filters: [],
+        sorting: [],
+        pageIndex: 0,
+        pageSize: 1
+      })
+    ).toBeUndefined();
+  });
+
+  test('picks made before the runtime is ready count, and a later pick runs the cells that read it', async () => {
+    const runtime = startRuntime();
+    runtime.host.setTableSelection('picker', ['Mars', 'Pluto'], 1);
+    await runFixture(runtime, 'tables');
+
+    runtime.host.setTableSelection('picker', ['Earth', 'Venus'], 2);
+
+    expect(runtime.messages.find(message => message.type === 'table-selection')).toEqual({
+      channel: expect.any(String),
+      type: 'table-selection',
+      name: 'picker',
+      rowIds: ['Mars'],
+      droppedCount: 1,
+      revision: 1
+    });
+    expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'names') ?? [])).toEqual([
+      '"Mars"'
+    ]);
+    await runtime.waitFor(message => readExport(message, 'reader', 'names') === '"Venus, Earth"');
   });
 
   test("a cell's log reaches the host in batches, before the cell finishes, keeping its newest lines", async () => {

@@ -6,6 +6,7 @@
 import * as v from 'valibot';
 
 import {readFrameTheme} from '#/frames.ts';
+import {queryTableData} from '#/lib/tableQuery.ts';
 import {BUILT_IN_EXPORTS, createBuiltInModules} from '#/sandbox/builtInModules.ts';
 import {createCellFace} from '#/sandbox/cellFace.ts';
 import {
@@ -32,6 +33,7 @@ import {
   untrack
 } from '#/sandbox/signals.ts';
 import type {Signal, StateSignal} from '#/sandbox/signals.ts';
+import {createTableSelections} from '#/sandbox/tableSelection.ts';
 import {applyViewTheme, mountView} from '#/sandbox/views.ts';
 import type {MountedView} from '#/sandbox/views.ts';
 import {readParentOrigin} from '#/sandboxConfig.ts';
@@ -47,6 +49,7 @@ import {
   runtimeMessageSchema
 } from '#/schemas/messages.ts';
 import type {FrameTheme, HostMessage, LogLevel, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
+import type {TableData} from '#/schemas/tables.ts';
 
 /*
  * Types.
@@ -77,6 +80,7 @@ type CellRun = {
   readonly dispose: () => void;
   readonly controls: ControlSession;
   readonly readDisplay: () => DisplayValue | undefined;
+  readonly readTable: () => TableData | undefined;
   readonly watchControls: (onChange: (controlId: number, value: ControlValue) => void) => void;
 };
 
@@ -104,7 +108,9 @@ const HOST_MESSAGE_HANDLERS: {
   tick: message => tickVisibleClocks(message.deltaMs),
   'set-visible': message => setVisible(message.cellName, message.isVisible),
   'set-theme': message => setTheme(message.theme),
-  'set-control': message => moveControl(message)
+  'set-control': message => moveControl(message),
+  'query-table': message => answerTableQuery(message),
+  'set-table-selection': message => tableSelections.set(message.cellName, message.rowIds, message.revision)
 };
 
 /*
@@ -159,6 +165,11 @@ const keptControlsByCell = new Map<string, readonly KeptControl[]>();
 
 /** The cells the host said are off screen. A cell it never measured counts as on screen. */
 const hiddenCells = new Set<string>();
+
+/** The rows each reader picked from each cell's table, which outlive the runs that show them. */
+const tableSelections = createTableSelections((name, rowIds, droppedCount, revision) =>
+  postToHost({type: 'table-selection', name, rowIds: [...rowIds], droppedCount, revision})
+);
 
 const logQueue = createLogQueue((name, entries, omitted) =>
   postMessageToHost({type: 'cell-log', name, entries: [...entries], omitted})
@@ -340,6 +351,16 @@ function moveControl(message: Extract<HostMessage, {readonly type: 'set-control'
 }
 
 /**
+ * A cell with no table, as one that hasn't run or shows something else, answers with no page.
+ * @sideEffect Posts the page to the host.
+ */
+function answerTableQuery(message: Extract<HostMessage, {readonly type: 'query-table'}>): void {
+  const table = runByCell.get(message.cellName)?.readTable();
+  const page = table === undefined ? undefined : queryTableData(table, message.query);
+  postToHost({type: 'table-page', requestId: message.requestId, page});
+}
+
+/**
  * A message a script made up, as `dispatchEvent` can, or from any other window or origin, isn't the host's.
  */
 function checkIsFromParent(event: MessageEvent): boolean {
@@ -373,6 +394,7 @@ async function runNotebook(runId: number, cells: readonly RunCell[]): Promise<vo
       keptControlsByCell.delete(cellName);
     }
   }
+  tableSelections.keepOnly(names);
   notebook.runId = runId;
   notebook.steps = steps;
   invalidated.clear();
@@ -579,7 +601,8 @@ function createCellRun(
     tracking: ReturnType<typeof beginTracking> | undefined;
     isBodyDone: boolean;
     isStopped: boolean;
-  } = {tracking: undefined, isBodyDone: false, isStopped: false};
+    isDisposed: boolean;
+  } = {tracking: undefined, isBodyDone: false, isStopped: false, isDisposed: false};
   const runEffect: typeof effect = run => {
     const stop = effect(run);
     if (state.isStopped) {
@@ -608,7 +631,8 @@ function createCellRun(
     visible: readVisible(cellName),
     theme,
     reducedMotion,
-    face
+    face,
+    selectRows: (data, rows, selection) => tableSelections.bind(cellName, data, rows, selection)
   });
   const stopEffects = (): void => {
     state.isStopped = true;
@@ -641,12 +665,15 @@ function createCellRun(
     endBody,
     stopEffects,
     dispose: () => {
+      state.isDisposed = true;
       endBody();
       state.tracking?.dispose();
       stopEffects();
     },
     controls,
     readDisplay: face.read,
+    // A run that's over shows no table, so a query while the cell runs again waits for the new one's.
+    readTable: () => (state.isDisposed ? undefined : face.readTable()),
     watchControls: onChange => controls.watch(runEffect, onChange)
   };
 }

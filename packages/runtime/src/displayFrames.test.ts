@@ -5,7 +5,7 @@ import {listenForFrameHeight} from '#/frameHeight.ts';
 import {computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
 import {disposers, runAndWait, runFixture, SANDBOX_ORIGIN, startRuntime} from '#/runtimeHost.fixture.ts';
 import type {Runtime} from '#/runtimeHost.fixture.ts';
-import type {DisplayFailure, DisplayValue} from '#/schemas/displays.ts';
+import type {DisplayFailure, FigureValue} from '#/schemas/displays.ts';
 import type {FrameTheme} from '#/schemas/messages.ts';
 
 /*
@@ -37,6 +37,9 @@ const SCRIPTED_SVG = `<svg viewBox="0 0 10 10" onload="window.sneaked = 'onload'
 </svg>`;
 
 const frameCount = {next: 0};
+
+/** The blue ink on a light page, as a browser computes it. */
+const BLUE_INK_LIGHT = 'rgb(41, 99, 202)';
 
 /*
  * Tests.
@@ -89,7 +92,7 @@ describe('a cell’s figure', () => {
 });
 
 describe('a display frame', () => {
-  test('shows an SVG that runs nothing, named for a screen reader', async () => {
+  test('shows an SVG that runs nothing, in its inks, named for a screen reader', async () => {
     const runtime = startRuntime();
     const frame = await addDisplayFrame('light');
 
@@ -105,6 +108,7 @@ describe('a display frame', () => {
           handler: svg.getAttribute('onload'),
           link: doc.querySelector('a').getAttribute('href'),
           circles: doc.querySelectorAll('circle').length,
+          fill: doc.defaultView.getComputedStyle(doc.querySelector('circle')).fill,
           name: svg.getAttribute('aria-label')
         };
       }`
@@ -116,6 +120,7 @@ describe('a display frame', () => {
       handler: null,
       link: null,
       circles: 1,
+      fill: BLUE_INK_LIGHT,
       name: 'Chart'
     });
   });
@@ -126,8 +131,8 @@ describe('a display frame', () => {
       const runtime = startRuntime();
       const [rain] = await runFixture(runtime, 'figures');
       const display = rain?.type === 'cell-finished' ? rain.display : undefined;
-      if (display === undefined) {
-        throw new Error('The chart cell showed no figure.');
+      if (display?.kind !== 'vega-lite') {
+        throw new Error('The chart cell showed no chart.');
       }
       const frame = await addDisplayFrame('dark');
 
@@ -247,11 +252,7 @@ async function addDisplayFrame(theme: FrameTheme): Promise<HTMLIFrameElement> {
 }
 
 /** @sideEffect Posts the figure to the frame, and waits for the frame to say it drew. */
-async function showAndWait(
-  frame: HTMLIFrameElement,
-  display: DisplayValue,
-  theme: FrameTheme
-): Promise<void> {
+async function showAndWait(frame: HTMLIFrameElement, display: FigureValue, theme: FrameTheme): Promise<void> {
   const drawn = new Promise<void>(resolve => {
     disposers.push(
       listenForFrameHeight(frame, SANDBOX_ORIGIN, (_height, report) => {

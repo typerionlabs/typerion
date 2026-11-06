@@ -18,7 +18,10 @@ const MODULE = createViewModule({
   visible: signal(true),
   theme: THEME,
   reducedMotion: signal(false),
-  face: createCellFace()
+  face: createCellFace(),
+  selectRows: () => {
+    throw new Error('No table selects here.');
+  }
 });
 
 /*

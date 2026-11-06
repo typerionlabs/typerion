@@ -5,7 +5,7 @@
 
 import * as v from 'valibot';
 
-import type {DisplayFailure, DisplayValue} from '#/schemas/displays.ts';
+import type {DisplayFailure, FigureValue} from '#/schemas/displays.ts';
 import {displayFailedMessageSchema, RUNTIME_CHANNEL} from '#/schemas/messages.ts';
 import type {DisplayFrameMessage, FrameTheme} from '#/schemas/messages.ts';
 
@@ -17,7 +17,7 @@ import type {DisplayFrameMessage, FrameTheme} from '#/schemas/messages.ts';
 export function showDisplay(
   frame: HTMLIFrameElement,
   sandboxOrigin: string,
-  display: DisplayValue,
+  display: FigureValue,
   theme: FrameTheme
 ): void {
   const message: DisplayFrameMessage = {channel: RUNTIME_CHANNEL, type: 'show-display', display, theme};

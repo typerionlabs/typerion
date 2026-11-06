@@ -1,0 +1,170 @@
+/*
+ * A cell's table as it crosses between the runtime and the host: its columns, a page of rows as text,
+ * what a reader asks it to show, and what they pick. The whole table stays with the cell, so each
+ * message holds one page, within caps a forged one can't pass.
+ */
+
+import * as v from 'valibot';
+
+import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
+
+/*
+ * Constants.
+ */
+
+/** A table's first page, which travels with its display. Later pages are asked for. */
+export const FIRST_PAGE_SIZE = 10;
+
+/** The most rows a page holds, so a page is a page, whatever size the host asks for. */
+const MAX_PAGE_SIZE = 100;
+
+export const MAX_TABLE_COLUMNS = 200;
+
+/** A cell's text on a page is cut to this, with an ellipsis. Search, filters and sorting read it whole. */
+export const MAX_CELL_TEXT_LENGTH = 1000;
+
+/**
+ * The most row identities one message names: a page's every kept row, or a reader's picks. Past it a
+ * page carries none, so selecting every row the filter shows needs a narrower filter.
+ */
+export const MAX_ROW_IDS = 10_000;
+
+/** A row's identity is its text up to this. A longer one is named by a hash of it instead. */
+export const MAX_ROW_ID_LENGTH = 1000;
+
+/** The most text the row identities of one message hold, in all. */
+export const MAX_ROW_IDS_LENGTH = 1_000_000;
+
+export const SELECT_MODES = ['one', 'many'] as const;
+
+/*
+ * Schemas.
+ */
+
+const textSchema = v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH));
+
+const tableColumnSchema = v.strictObject({name: textSchema, align: v.picklist(['start', 'end'])});
+
+const tableColumnsSchema = computeCappedList(tableColumnSchema, MAX_TABLE_COLUMNS);
+
+/** One more than the cap, for the ellipsis a cut text ends with. */
+const cellTextSchema = v.pipe(v.string(), v.maxLength(MAX_CELL_TEXT_LENGTH + 1));
+
+const textRowSchema = computeCappedList(cellTextSchema, MAX_TABLE_COLUMNS);
+
+const textRowsSchema = computeCappedList(textRowSchema, MAX_PAGE_SIZE);
+
+const rowCountSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+
+/** Capped by count, and then by the text they hold in all. */
+export const rowIdsSchema = v.pipe(
+  computeCappedList(v.string(), MAX_ROW_IDS),
+  v.check(
+    rowIds => rowIds.reduce((total, rowId) => total + rowId.length, 0) <= MAX_ROW_IDS_LENGTH,
+    'A list of row identities holds at most its cap of text.'
+  )
+);
+
+const tableIdSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+
+const pageRowIdsSchema = computeCappedList(v.pipe(v.string(), v.maxLength(MAX_ROW_ID_LENGTH)), MAX_PAGE_SIZE);
+
+/** How a reader picks rows: one or many, each known by its `key` column's text, or by all of its text. */
+const tableSelectionSchema = v.strictObject({
+  mode: v.picklist(SELECT_MODES),
+  key: v.optional(textSchema)
+});
+
+export const tableDisplaySchema = v.strictObject({
+  kind: v.literal('table'),
+  columns: tableColumnsSchema,
+  rows: textRowsSchema,
+  rowCount: rowCountSchema,
+  /** Which table of the cell's this is, so a page of an earlier run's table is told from this one's. */
+  tableId: tableIdSchema,
+  selection: v.optional(tableSelectionSchema),
+  /** Each shown row's identity, for a table a reader selects from, since a row's text may be cut. */
+  pageRowIds: v.optional(pageRowIdsSchema)
+});
+
+const columnFilterSchema = v.variant('kind', [
+  v.strictObject({column: textSchema, kind: v.literal('text'), contains: textSchema}),
+  v.strictObject({
+    column: textSchema,
+    kind: v.literal('range'),
+    min: v.optional(v.pipe(v.number(), v.finite())),
+    max: v.optional(v.pipe(v.number(), v.finite()))
+  })
+]);
+
+export const tableQuerySchema = v.strictObject({
+  /** Kept when its text appears in any column, ignoring case. Empty keeps every row. */
+  search: textSchema,
+  /** Each column's filter. A row is kept when it passes all of them. */
+  filters: computeCappedList(columnFilterSchema, MAX_TABLE_COLUMNS),
+  /** The order, the first column first, ties broken by the next. Empty keeps the table's own. */
+  sorting: computeCappedList(
+    v.strictObject({column: textSchema, isDescending: v.boolean()}),
+    MAX_TABLE_COLUMNS
+  ),
+  pageIndex: rowCountSchema,
+  pageSize: v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(MAX_PAGE_SIZE)),
+  /**
+   * Asks for every kept row's identity too, for a table a reader selects from: its header selects every
+   * row the filter shows, and its footer counts the picks the filter hides.
+   */
+  withRowIds: v.optional(v.strictObject({key: v.optional(textSchema)}))
+});
+
+export const tablePageSchema = v.strictObject({
+  rows: textRowsSchema,
+  rowCount: rowCountSchema,
+  /** The table this page is of, as its display named it. */
+  tableId: tableIdSchema,
+  /** Each row's identity, when asked for with `withRowIds`, since a row's text may be cut. */
+  pageRowIds: v.optional(pageRowIdsSchema),
+  /** Every kept row's identity, in the query's order, when asked for and within the caps. */
+  rowIds: v.optional(rowIdsSchema)
+});
+
+/*
+ * Inferred types.
+ */
+
+export type TableColumn = v.InferOutput<typeof tableColumnSchema>;
+
+export type TableSelection = v.InferOutput<typeof tableSelectionSchema>;
+
+/**
+ * What a reader asked a table to show: a search over every column, filters, an order, and one page.
+ * A text filter keeps rows whose text holds its `contains`, ignoring case. A range filter keeps rows
+ * whose number lies between its ends, both included, and an open end keeps everything past it.
+ */
+export type TableQuery = v.InferOutput<typeof tableQuerySchema>;
+
+/** One page of a table as a query left it, with how many rows the search and filters kept in all. */
+export type TablePage = v.InferOutput<typeof tablePageSchema>;
+
+/**
+ * A whole table as the runtime queries it. `undefined` marks a missing value. `numbers` holds a number
+ * column's values under its position, and `undefined` for any other column.
+ */
+export type TableData = {
+  /** Which table of the cell's this is, counted across every table the runtime made. */
+  readonly tableId: number;
+  readonly columns: readonly TableColumn[];
+  readonly rows: readonly (readonly (string | undefined)[])[];
+  readonly numbers: readonly (readonly (number | undefined)[] | undefined)[];
+};
+
+/*
+ * Helpers.
+ */
+
+/** A list of at most `max` items, its length checked first, so a forged list of millions costs nothing. */
+function computeCappedList<T extends v.GenericSchema>(item: T, max: number) {
+  return v.pipe(
+    v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= max),
+    v.array(item)
+  );
+}

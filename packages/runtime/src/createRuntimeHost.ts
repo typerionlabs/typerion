@@ -3,8 +3,9 @@ import * as v from 'valibot';
 import {computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
 import {checkIsControlValue, findUnheldControl} from '#/schemas/controls.ts';
 import type {ControlDescriptor, ControlValue} from '#/schemas/controls.ts';
-import {MAX_TICK_MS, RUNTIME_CHANNEL, runtimeMessageSchema} from '#/schemas/messages.ts';
+import {hostMessageSchema, MAX_TICK_MS, RUNTIME_CHANNEL, runtimeMessageSchema} from '#/schemas/messages.ts';
 import type {FrameTheme, HostMessage, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
+import type {TablePage, TableQuery} from '#/schemas/tables.ts';
 
 /*
  * Types.
@@ -32,6 +33,19 @@ export type RuntimeHost = {
   readonly setVisible: (cellName: string, isVisible: boolean) => void;
   /** Held until the runtime is ready. */
   readonly setTheme: (theme: FrameTheme) => void;
+  /**
+   * One page of a cell's table, or `undefined` for a cell that shows none or is running again, a
+   * runtime not yet ready, a query past the caps, or a question the host lets go unanswered. A page
+   * names its table, so a page of a run before the cell's last display is told apart.
+   */
+  readonly queryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
+  /**
+   * The rows a reader picked from a cell's table, as their `revision`th change. The latest for each
+   * cell is held until the runtime is ready, so picks made before it loads count. A cell the next run
+   * doesn't hold loses its picks.
+   * @throws When the picks are past their caps, which the runtime would refuse.
+   */
+  readonly setTableSelection: (cellName: string, rowIds: readonly string[], revision: number) => void;
   /** The caller removes the frame. */
   readonly dispose: () => void;
 };
@@ -62,6 +76,9 @@ const RUNTIME_MESSAGE_TYPES: ReadonlySet<string> = new Set(
 );
 
 const SECOND_MS = 1000;
+
+/** The most table questions waiting at once. The oldest is let go first, as unanswered. */
+const MAX_PENDING_QUERIES = 50;
 
 const FLOOD_MESSAGE =
   "The notebook's runtime sent more messages in a second than Typerion reads, so Typerion dropped the rest.";
@@ -103,8 +120,11 @@ export function createRuntimeHost(
     theme: options.theme
   };
   const runs = createRunTracker();
+  const queries = createTableQueries();
   /** Each cell's latest visibility, which a runtime that starts gets before any run. */
   const visibleByCell = new Map<string, boolean>();
+  /** Each cell's latest picks, which a runtime that starts gets before any run. */
+  const picksByCell = new Map<string, {readonly rowIds: readonly string[]; readonly revision: number}>();
   /** The problems already logged, by message type and kind of problem, so a flood logs each once. */
   const loggedProblems = new Set<string>();
   const send = (message: HostMessage): void => {
@@ -127,14 +147,14 @@ export function createRuntimeHost(
     }
     return state.second.count <= MAX_MESSAGES_PER_SECOND;
   };
-  const checkIsExpected = (message: RuntimeMessage): boolean => {
+  const checkIsExpected = (message: Exclude<RuntimeMessage, {readonly type: 'table-page'}>): boolean => {
     if (message.type === 'ready') {
       return !state.isReady;
     }
     if (message.type === 'uncaught') {
       return true;
     }
-    if (message.type === 'cell-log' || message.type === 'cell-legend') {
+    if (message.type === 'cell-log' || message.type === 'cell-legend' || message.type === 'table-selection') {
       return runs.checkIsTracked(message.name);
     }
     if (message.type === 'control-changed') {
@@ -148,6 +168,15 @@ export function createRuntimeHost(
       sendTheme();
       for (const [cellName, isVisible] of visibleByCell) {
         send({channel: RUNTIME_CHANNEL, type: 'set-visible', cellName, isVisible});
+      }
+      for (const [cellName, {rowIds, revision}] of picksByCell) {
+        send({
+          channel: RUNTIME_CHANNEL,
+          type: 'set-table-selection',
+          cellName,
+          rowIds: [...rowIds],
+          revision
+        });
       }
       for (const waiting of state.waiting) {
         send(waiting);
@@ -167,6 +196,10 @@ export function createRuntimeHost(
       return;
     }
     const message = readRuntimeMessage(event.data, loggedProblems);
+    if (message?.type === 'table-page') {
+      queries.answer(message.requestId, message.page);
+      return;
+    }
     if (message === undefined || !checkIsExpected(message)) {
       return;
     }
@@ -185,6 +218,12 @@ export function createRuntimeHost(
     run: cells => {
       const runId = state.nextRunId;
       state.nextRunId += 1;
+      const names = new Set(cells.map(cell => cell.name));
+      for (const cellName of picksByCell.keys()) {
+        if (!names.has(cellName)) {
+          picksByCell.delete(cellName);
+        }
+      }
       runs.track(
         runId,
         cells.map(cell => cell.name)
@@ -217,7 +256,43 @@ export function createRuntimeHost(
       state.theme = theme;
       sendTheme();
     },
-    dispose: () => window.removeEventListener('message', handleMessage)
+    queryTable: (cellName, query) => {
+      // The runtime refuses a question past its caps, which would never be answered.
+      const isAskable = v.is(hostMessageSchema, {
+        channel: RUNTIME_CHANNEL,
+        type: 'query-table',
+        requestId: 0,
+        cellName,
+        query
+      });
+      if (!state.isReady || !isAskable) {
+        return Promise.resolve(undefined);
+      }
+      const {requestId, page} = queries.ask();
+      send({channel: RUNTIME_CHANNEL, type: 'query-table', requestId, cellName, query});
+      return page;
+    },
+    setTableSelection: (cellName, rowIds, revision) => {
+      const message: HostMessage = {
+        channel: RUNTIME_CHANNEL,
+        type: 'set-table-selection',
+        cellName,
+        rowIds: [...rowIds],
+        revision
+      };
+      const parsed = v.safeParse(hostMessageSchema, message);
+      if (!parsed.success) {
+        throw new Error(`These picks can't reach the runtime: ${parsed.issues[0].message}`);
+      }
+      picksByCell.set(cellName, {rowIds, revision});
+      if (state.isReady) {
+        send(message);
+      }
+    },
+    dispose: () => {
+      window.removeEventListener('message', handleMessage);
+      queries.letGoAll();
+    }
   };
 }
 
@@ -301,6 +376,41 @@ function checkIsRunResult(
   }
   const isHeld = message.type !== 'cell-finished' || findUnheldControl(message.controls) === undefined;
   return isHeld && runs.checkIsInRun(message.runId, message.name);
+}
+
+/**
+ * The table questions waiting for their page. Cell code can answer as the runtime, so an answer counts
+ * only for a question still waiting, and once.
+ */
+export function createTableQueries(): {
+  readonly ask: () => {readonly requestId: number; readonly page: Promise<TablePage | undefined>};
+  readonly answer: (requestId: number, page: TablePage | undefined) => void;
+  readonly letGoAll: () => void;
+} {
+  const waiting = new Map<number, (page: TablePage | undefined) => void>();
+  const next = {requestId: 0};
+  const answer = (requestId: number, page: TablePage | undefined): void => {
+    waiting.get(requestId)?.(page);
+    waiting.delete(requestId);
+  };
+  return {
+    ask: () => {
+      const requestId = next.requestId;
+      next.requestId += 1;
+      const page = new Promise<TablePage | undefined>(resolve => waiting.set(requestId, resolve));
+      // Questions go in by id, so the map's first key is the oldest.
+      for (const oldest of [...waiting.keys()].slice(0, Math.max(0, waiting.size - MAX_PENDING_QUERIES))) {
+        answer(oldest, undefined);
+      }
+      return {requestId, page};
+    },
+    answer,
+    letGoAll: () => {
+      for (const requestId of waiting.keys()) {
+        answer(requestId, undefined);
+      }
+    }
+  };
 }
 
 /**

@@ -5,6 +5,8 @@
 
 import * as v from 'valibot';
 
+import {tableDisplaySchema} from '#/schemas/tables.ts';
+
 /*
  * Constants.
  */
@@ -46,7 +48,15 @@ const vegaLiteDisplaySchema = v.strictObject({
   specJson: v.pipe(v.string(), v.maxLength(FIGURE_CAPS['vega-lite'].length))
 });
 
-export const displayValueSchema = v.variant('kind', [svgDisplaySchema, vegaLiteDisplaySchema]);
+/** What a display frame draws. */
+export const figureValueSchema = v.variant('kind', [svgDisplaySchema, vegaLiteDisplaySchema]);
+
+/** What a cell shows: a figure, or a table, which the host shows as page content. */
+export const displayValueSchema = v.variant('kind', [
+  svgDisplaySchema,
+  vegaLiteDisplaySchema,
+  tableDisplaySchema
+]);
 
 /** Why a display frame drew nothing: its chart library didn't load, or it threw drawing the figure. */
 export const displayFailureSchema = v.picklist(['load', 'draw']);
@@ -56,6 +66,9 @@ export const displayFailureSchema = v.picklist(['load', 'draw']);
  */
 
 /** A figure a display frame draws: an SVG document, or a Vega-Lite spec. */
+export type FigureValue = v.InferOutput<typeof figureValueSchema>;
+
+/** A cell's figure, or its table's columns and first page. */
 export type DisplayValue = v.InferOutput<typeof displayValueSchema>;
 
 /**

@@ -2,9 +2,14 @@ import type {CellFace} from '#/sandbox/cellFace.ts';
 import {computeChartDisplay, computeSvgDisplay} from '#/sandbox/figures.ts';
 import {computed} from '#/sandbox/signals.ts';
 import type {Signal} from '#/sandbox/signals.ts';
+import {computeTableData, computeTableDisplay} from '#/sandbox/tables.ts';
+import type {TableRow} from '#/sandbox/tables.ts';
+import {readTableSelection} from '#/sandbox/tableSelection.ts';
+import type {TableSelectBinding} from '#/sandbox/tableSelection.ts';
 import {createViewApi} from '#/sandbox/viewApi.ts';
 import type {ViewBinding, ViewScope} from '#/sandbox/viewApi.ts';
 import type {FrameTheme, LegendEntry} from '#/schemas/messages.ts';
+import type {TableData, TableSelection} from '#/schemas/tables.ts';
 import {INK_NAMES} from '#/theme.ts';
 
 /*
@@ -19,6 +24,12 @@ export type ViewModuleParts = {
   readonly theme: Signal<FrameTheme>;
   readonly reducedMotion: Signal<boolean>;
   readonly face: CellFace;
+  /** Binds a selecting table to the reader's picks for this cell. */
+  readonly selectRows: (
+    data: TableData,
+    rows: readonly TableRow[],
+    selection: TableSelection
+  ) => TableSelectBinding;
 };
 
 /*
@@ -26,7 +37,7 @@ export type ViewModuleParts = {
  */
 
 /** Declared now, but each throws until its display lands. */
-const NOT_YET_NAMES = ['caption', 'readout', 'table'] as const;
+const NOT_YET_NAMES = ['caption', 'readout'] as const;
 
 const INKS = Object.freeze([...INK_NAMES]);
 
@@ -57,6 +68,19 @@ export function createViewModule(parts: ViewModuleParts): Readonly<Record<string
       parts.face.claim('chart', computeChartDisplay(spec));
     },
     svg: (markup: unknown) => parts.face.claim('SVG', computeSvgDisplay(markup)),
+    table: (rows: unknown, options?: unknown) => {
+      const {data, rows: checked} = computeTableData(rows);
+      if (options === undefined) {
+        parts.face.claim('table', computeTableDisplay(data, undefined), data);
+        return undefined;
+      }
+      const selection = readTableSelection(options, data);
+      // The face first, so a second face binds no picks.
+      parts.face.claim('table', computeTableDisplay(data, selection), data);
+      const binding = parts.selectRows(data, checked, selection);
+      parts.scope.addDisposer(binding.dispose);
+      return binding.value;
+    },
     ...notYet
   };
 }

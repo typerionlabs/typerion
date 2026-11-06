@@ -1,0 +1,176 @@
+import {describe, expect, test} from 'vite-plus/test';
+
+import {queryTableData} from '#/lib/tableQuery.ts';
+import {computeRowId} from '#/lib/tableRowIds.ts';
+import {MAX_CELL_TEXT_LENGTH, MAX_ROW_ID_LENGTH, MAX_ROW_IDS} from '#/schemas/tables.ts';
+import type {TableData, TableQuery} from '#/schemas/tables.ts';
+
+/*
+ * Constants.
+ */
+
+const CITIES = makeCities([
+  ['Oslo', 9],
+  ['Miami', 30],
+  ['Lima', undefined],
+  ['Madrid', 30],
+  ['Muscat', 38]
+]);
+
+/*
+ * Tests.
+ */
+
+describe('queryTableData', () => {
+  test('searches every column, sorts by value with ties broken by the next column, and pages', () => {
+    const sorting = [
+      {column: 'high', isDescending: true},
+      {column: 'city', isDescending: false}
+    ];
+
+    expect(queryTableData(CITIES, ask({search: 'm', sorting, pageSize: 3}))).toEqual({
+      rows: [
+        ['Muscat', '38'],
+        ['Madrid', '30'],
+        ['Miami', '30']
+      ],
+      rowCount: 4,
+      tableId: 0
+    });
+    expect(readCities(CITIES, {search: 'm', pageIndex: 1, pageSize: 3})).toEqual(['Muscat']);
+  });
+
+  test('keeps a missing value last whichever way its column sorts, and finds no text in it', () => {
+    for (const isDescending of [false, true]) {
+      expect(readCities(CITIES, {sorting: [{column: 'high', isDescending}]}).at(-1)).toBe('Lima');
+    }
+    expect(
+      readCities(
+        makeCities([
+          [undefined, 1],
+          ['undefined', 2]
+        ]),
+        {search: 'undefined'}
+      )
+    ).toEqual(['undefined']);
+  });
+
+  test('keeps the rows that pass every column filter, and never a missing value', () => {
+    const filters = [
+      {column: 'city', kind: 'text', contains: 'M'},
+      {column: 'high', kind: 'range', max: 30}
+    ] as const;
+
+    expect(readCities(CITIES, {filters: [...filters]})).toEqual(['Miami', 'Madrid']);
+    expect(readCities(CITIES, {filters: [{column: 'high', kind: 'range', min: 10}]})).toEqual([
+      'Miami',
+      'Madrid',
+      'Muscat'
+    ]);
+  });
+
+  test('sorts text ignoring case, by code point, keeping tied rows in their order', () => {
+    const names = makeCities([
+      ['b', 1],
+      ['a2', 2],
+      ['A', 3],
+      ['a10', 4],
+      ['a', 5],
+      ['😀', 6],
+      ['￯', 7]
+    ]);
+
+    expect(readCities(names, {sorting: [{column: 'city', isDescending: false}]})).toEqual([
+      'A',
+      'a',
+      'a10',
+      'a2',
+      'b',
+      '￯',
+      '😀'
+    ]);
+  });
+
+  test('gives every kept row’s identity in the query’s order when asked, by key or by every column', () => {
+    const page = queryTableData(
+      CITIES,
+      ask({
+        search: 'm',
+        sorting: [{column: 'high', isDescending: true}],
+        pageSize: 1,
+        withRowIds: {key: 'city'}
+      })
+    );
+
+    expect(page.rows).toEqual([['Muscat', '38']]);
+    expect(page.rowIds).toEqual(['Muscat', 'Miami', 'Madrid', 'Lima']);
+    expect(queryTableData(CITIES, ask({search: 'lima', withRowIds: {}})).rowIds).toEqual([
+      JSON.stringify(['Lima', ''])
+    ]);
+  });
+
+  test('names each row of a page by its whole text, which the page may show cut', () => {
+    const long = 'x'.repeat(2 * MAX_CELL_TEXT_LENGTH);
+    const data = makeCities([
+      [`${long}a`, 1],
+      [`${long}b`, 1]
+    ]);
+
+    const byRow = queryTableData(data, ask({withRowIds: {}}));
+    const byKey = queryTableData(data, ask({withRowIds: {key: 'city'}}));
+
+    expect(byRow.rows[0]).toEqual(byRow.rows[1]);
+    expect(byRow.pageRowIds).toEqual(data.rows.map(row => computeRowId(row, undefined)));
+    expect(new Set(byRow.pageRowIds).size).toBe(2);
+    expect(new Set(byKey.pageRowIds).size).toBe(2);
+    expect(byKey.pageRowIds?.every(rowId => rowId.length <= MAX_ROW_ID_LENGTH)).toBe(true);
+  });
+
+  test('ties equal numbers, infinities too, so the next column decides', () => {
+    const data = makeCities([
+      ['b', Infinity],
+      ['a', Infinity],
+      ['c', -Infinity]
+    ]);
+    const sorting = [
+      {column: 'high', isDescending: false},
+      {column: 'city', isDescending: false}
+    ];
+
+    expect(readCities(data, {sorting})).toEqual(['c', 'a', 'b']);
+  });
+
+  test('cuts a long text on the page, and names no rows past the cap of identities', () => {
+    const many = makeCities(Array.from({length: MAX_ROW_IDS + 1}, (_, index) => ['x'.repeat(2000), index]));
+
+    const page = queryTableData(many, ask({pageSize: 1, withRowIds: {}}));
+
+    expect(page.rows[0]?.[0]).toHaveLength(MAX_CELL_TEXT_LENGTH + 1);
+    expect(page.rowIds).toBeUndefined();
+  });
+});
+
+/*
+ * Helpers.
+ */
+
+/** A table of a text column `city` and a number column `high`. */
+function makeCities(rows: readonly (readonly [string | undefined, number | undefined])[]): TableData {
+  return {
+    tableId: 0,
+    columns: [
+      {name: 'city', align: 'start'},
+      {name: 'high', align: 'end'}
+    ],
+    rows: rows.map(([city, high]) => [city, high === undefined ? undefined : String(high)]),
+    numbers: [undefined, rows.map(([, high]) => high)]
+  };
+}
+
+function ask(query: Partial<TableQuery>): TableQuery {
+  return {search: '', filters: [], sorting: [], pageIndex: 0, pageSize: 10, ...query};
+}
+
+function readCities(data: TableData, query: Partial<TableQuery>): readonly string[] {
+  return queryTableData(data, ask(query)).rows.map(([city]) => city ?? '');
+}

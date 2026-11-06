@@ -12,7 +12,7 @@ import {showSvg} from '#/sandbox/display/svgDisplay.ts';
 import {checkIsNarrow, showVegaLite} from '#/sandbox/display/vegaDisplay.ts';
 import {applyViewTheme, VIEW_CSS} from '#/sandbox/views.ts';
 import {readParentOrigin} from '#/sandboxConfig.ts';
-import type {DisplayFailure, DisplayValue} from '#/schemas/displays.ts';
+import type {DisplayFailure, FigureValue} from '#/schemas/displays.ts';
 import {displayFrameMessageSchema, RUNTIME_CHANNEL} from '#/schemas/messages.ts';
 import type {DisplayFrameMessage, FrameTheme} from '#/schemas/messages.ts';
 import {CHART_FONT_STACK} from '#/theme.ts';
@@ -54,7 +54,7 @@ const state: {
   /** True until the latest figure has drawn. The frame starts empty, which is not the figure either. */
   isPending: boolean;
   /** The latest figure, so the same one again is left as it is. */
-  latest: {readonly display: DisplayValue; readonly theme: FrameTheme} | undefined;
+  latest: {readonly display: FigureValue; readonly theme: FrameTheme} | undefined;
   /** Releases the drawn figure: its library's view and listeners, and its hover. */
   release: (() => void) | undefined;
   /** Whether the latest figure drew for a narrow frame, and the frame's width then. */
@@ -130,7 +130,7 @@ function showFigure(message: DisplayFrameMessage): void {
 }
 
 /** @sideEffect Draws the figure, and reports the frame's size once it has, or why it drew nothing. */
-function draw(display: DisplayValue, theme: FrameTheme): void {
+function draw(display: FigureValue, theme: FrameTheme): void {
   state.wasNarrow = checkIsNarrow();
   state.drawnWidth = document.documentElement.clientWidth;
   state.shown += 1;
@@ -159,7 +159,7 @@ function draw(display: DisplayValue, theme: FrameTheme): void {
 }
 
 /** @sideEffect Releases the last figure, and draws this one into the frame. */
-async function drawFigure(display: DisplayValue, theme: FrameTheme, isCurrent: () => boolean): Promise<void> {
+async function drawFigure(display: FigureValue, theme: FrameTheme, isCurrent: () => boolean): Promise<void> {
   applyViewTheme(document, theme);
   // A figure drawn again keeps the reader's focus on it.
   const hadFocus = document.activeElement === root;
@@ -182,7 +182,7 @@ function releaseFigure(): void {
 
 /** @sideEffect Draws the figure into the frame, and returns its release, if it holds anything. */
 async function drawKind(
-  display: DisplayValue,
+  display: FigureValue,
   theme: FrameTheme,
   isCurrent: () => boolean
 ): Promise<(() => void) | undefined> {
@@ -208,7 +208,7 @@ function checkShouldRedrawForWidth(): boolean {
 }
 
 /** A figure's one string, which tells it from another of its kind. */
-function readFigureText(display: DisplayValue): string {
+function readFigureText(display: FigureValue): string {
   return display.kind === 'svg' ? `svg ${display.markup}` : `vega-lite ${display.specJson}`;
 }
 

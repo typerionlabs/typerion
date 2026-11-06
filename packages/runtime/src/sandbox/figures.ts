@@ -4,7 +4,7 @@
  */
 
 import {FIGURE_CAPS, KIBIBYTE, MEBIBYTE} from '#/schemas/displays.ts';
-import type {DisplayValue} from '#/schemas/displays.ts';
+import type {DisplayValue, FigureValue} from '#/schemas/displays.ts';
 
 /*
  * Constants.
@@ -24,7 +24,7 @@ const VEGA_LITE_SCHEMA_PATTERN = /vega-lite/;
  * as JSON text, so one holding a function can't be drawn.
  * @throws When `spec` isn't a Vega-Lite spec of plain data.
  */
-export function computeChartDisplay(spec: unknown): Extract<DisplayValue, {readonly kind: 'vega-lite'}> {
+export function computeChartDisplay(spec: unknown): Extract<FigureValue, {readonly kind: 'vega-lite'}> {
   const schema: unknown =
     typeof spec === 'object' && spec !== null ? (spec as {readonly $schema?: unknown}).$schema : undefined;
   if (typeof schema !== 'string' || !VEGA_LITE_SCHEMA_PATTERN.test(schema)) {
@@ -38,7 +38,7 @@ export function computeChartDisplay(spec: unknown): Extract<DisplayValue, {reado
 }
 
 /** @throws When `markup` isn't an SVG document. */
-export function computeSvgDisplay(markup: unknown): Extract<DisplayValue, {readonly kind: 'svg'}> {
+export function computeSvgDisplay(markup: unknown): Extract<FigureValue, {readonly kind: 'svg'}> {
   if (typeof markup !== 'string' || !SVG_START_PATTERN.test(markup)) {
     throw new TypeError('svg takes the markup of an SVG document, starting with <svg>.');
   }
@@ -50,7 +50,7 @@ export function computeSvgDisplay(markup: unknown): Extract<DisplayValue, {reado
  * one within it, or none.
  */
 export function describeOversizedFigure(display: DisplayValue | undefined): string | undefined {
-  if (display === undefined) {
+  if (display === undefined || display.kind === 'table') {
     return undefined;
   }
   const cap = FIGURE_CAPS[display.kind];

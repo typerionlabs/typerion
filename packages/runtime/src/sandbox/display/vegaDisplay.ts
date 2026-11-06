@@ -15,7 +15,7 @@ import {HOVER_NUMBER_FORMAT, loadVegaEmbed} from '#/sandbox/display/vegaLibrary.
 import type {VegaEmbedOptions} from '#/sandbox/display/vegaLibrary.ts';
 import {readVegaDecimals, readVegaMarks} from '#/sandbox/display/vegaMarks.ts';
 import {withTooltipFields} from '#/sandbox/display/vegaTooltip.ts';
-import type {DisplayValue} from '#/schemas/displays.ts';
+import type {FigureValue} from '#/schemas/displays.ts';
 import type {FrameTheme} from '#/schemas/messages.ts';
 import {CATEGORY_COLORS, CHART_FONT_STACK, SEQUENTIAL_COLORS} from '#/theme.ts';
 
@@ -60,7 +60,7 @@ const VIEW_KEYS = ['layer', 'hconcat', 'vconcat', 'concat'] as const;
  */
 export async function showVegaLite(
   root: HTMLElement,
-  display: Extract<DisplayValue, {readonly kind: 'vega-lite'}>,
+  display: Extract<FigureValue, {readonly kind: 'vega-lite'}>,
   theme: FrameTheme,
   isCurrent: () => boolean
 ): Promise<(() => void) | undefined> {
