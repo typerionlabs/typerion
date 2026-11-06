@@ -76,12 +76,15 @@ function. Never suppress to make it pass.
 
 ## Imports and boundaries
 
-- **`#/*` → `./src/*`** inside a workspace, with the `.ts`/`.tsx` suffix. No relative paths between
-  `src/` files.
+Lint and the type checker enforce these, so a violation fails `bun run check`.
+
+- **Within a workspace, import as `#/…`** (`#/*` → `./src/*`), with the `.ts`/`.tsx` suffix. No relative
+  paths between `src/` files.
+- **Across workspaces, import the package by name,** and only what its `exports` lists.
 - `import type` for type-only imports.
-- **Across workspaces, import only what a package's `exports` lists.** No deep imports.
 - **Dependencies flow one way:** `format` underlies everything; `compiler` and `runtime` build on it;
-  `editor` builds on those and `ui`; the apps build on `editor`. Lint enforces these rules.
+  `editor` builds on those and `ui`; the apps build on `editor`. A package declares what it imports in
+  its `package.json`, and never a package above it.
 - **A package exists only with two or more consumers, or a deploy boundary.** Otherwise it's a folder.
 
 ## File layout

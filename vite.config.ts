@@ -43,6 +43,23 @@ const REACT_COMPILER_RULES = {
 
 const REACT_WORKSPACES = ['packages/ui/**', 'apps/local/**'];
 
+/** A workspace's own modules import each other as `#/…`, never by relative path. */
+const RELATIVE_IMPORTS = {
+  group: ['./*', '../*'],
+  message: 'Import a module of this workspace as `#/…`.'
+};
+
+/** Another workspace is reached only through what its `exports` lists. */
+const DEEP_IMPORTS = {
+  group: ['@typerionlabs/*/src/*', '@typerionlabs/*/dist/*'],
+  message: "Import what the package's `exports` lists."
+};
+
+const REACT_ARIA_IMPORT = {
+  name: 'react-aria-components',
+  message: 'Use the `@typerionlabs/ui` primitive that wraps it.'
+};
+
 /*
  * Config.
  */
@@ -60,7 +77,15 @@ export default defineConfig({
   fmt: {
     ...REPO_TS_FMT_OPTIONS,
     sortPackageJson: {sortScripts: true},
-    ignorePatterns: ['dist/**', '.vite/**', 'node_modules/**', '**/styled-system/**', '**/routeTree.gen.ts']
+    ignorePatterns: [
+      'dist/**',
+      '.vite/**',
+      'node_modules/**',
+      '**/styled-system/**',
+      '**/routeTree.gen.ts',
+      // Conformance fixtures are byte-exact inputs; formatting them would change what they test.
+      'packages/format/conformance/**'
+    ]
   },
   lint: {
     // Listing plugins replaces Oxlint's defaults, so `unicorn` and `oxc` are listed alongside ours.
@@ -75,21 +100,34 @@ export default defineConfig({
       'typescript/consistent-type-imports': 'error',
       'unicorn/no-array-for-each': 'error',
       // `ui` wraps every React Aria primitive once, with the app's defaults.
-      'no-restricted-imports': [
-        'error',
-        {
-          paths: [
-            {name: 'react-aria-components', message: 'Use the `@typerionlabs/ui` primitive that wraps it.'}
-          ]
-        }
-      ]
+      'no-restricted-imports': ['error', {paths: [REACT_ARIA_IMPORT], patterns: [DEEP_IMPORTS]}]
     },
     ignorePatterns: ['**/styled-system/**', '**/routeTree.gen.ts'],
     overrides: [
       {
         files: ['packages/ui/**'],
         jsPlugins: [{name: '@pandacss/ui', specifier: './packages/ui/oxlint-panda.ts'}],
-        rules: {...computePandaRules('@pandacss/ui'), 'no-restricted-imports': 'off'}
+        rules: computePandaRules('@pandacss/ui')
+      },
+      {
+        // An override replaces the rule's options, so each scope restates the full set.
+        files: ['**/src/**'],
+        excludeFiles: ['packages/ui/**'],
+        rules: {
+          'no-restricted-imports': [
+            'error',
+            {paths: [REACT_ARIA_IMPORT], patterns: [RELATIVE_IMPORTS, DEEP_IMPORTS]}
+          ]
+        }
+      },
+      {
+        files: ['packages/ui/src/**'],
+        rules: {'no-restricted-imports': ['error', {patterns: [RELATIVE_IMPORTS, DEEP_IMPORTS]}]}
+      },
+      {
+        files: ['packages/ui/**'],
+        excludeFiles: ['packages/ui/src/**'],
+        rules: {'no-restricted-imports': ['error', {patterns: [DEEP_IMPORTS]}]}
       },
       {
         // Tests and stories sit outside Panda's `include` on purpose, since what they render isn't shipped.

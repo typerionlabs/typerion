@@ -1,4 +1,5 @@
 {
+  "ignore": ["apps/local/src/routeTree.gen.ts"],
   "maxLength": 110,
   "targetLength": 105
 }
