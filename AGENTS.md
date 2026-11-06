@@ -241,7 +241,8 @@ Panda's docs; don't invent a pattern.
 
 ## Commits
 
-- One gitmoji commit per coherent change, with a sentence-case subject that says why.
+- One gitmoji commit per coherent change, with the emoji itself (✨, not `:sparkles:`) and a
+  sentence-case subject that says why.
 - No trailers. Never add `Co-Authored-By`, `Assisted-by`, session links, or any other mark of the tool
   that wrote the change.
 
