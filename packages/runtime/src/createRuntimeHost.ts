@@ -25,7 +25,10 @@ export type RuntimeHost = {
   /** Dropped before the runtime is ready, since there is no control to reach yet. */
   readonly setControl: (cellName: string, controlId: number, value: ControlValue) => void;
   readonly tick: (deltaMs: number) => void;
-  /** Ticks move a cell's clocks only while it's on screen. A cell is until the host says otherwise. */
+  /**
+   * Ticks move a cell's clocks only while it's on screen. A cell is until the host says otherwise. The
+   * latest for each cell is held until the runtime is ready, so a cell that opens off screen starts so.
+   */
   readonly setVisible: (cellName: string, isVisible: boolean) => void;
   /** Held until the runtime is ready. */
   readonly setTheme: (theme: FrameTheme) => void;
@@ -100,6 +103,8 @@ export function createRuntimeHost(
     theme: options.theme
   };
   const runs = createRunTracker();
+  /** Each cell's latest visibility, which a runtime that starts gets before any run. */
+  const visibleByCell = new Map<string, boolean>();
   /** The problems already logged, by message type and kind of problem, so a flood logs each once. */
   const loggedProblems = new Set<string>();
   const send = (message: HostMessage): void => {
@@ -141,6 +146,9 @@ export function createRuntimeHost(
     if (message.type === 'ready') {
       state.isReady = true;
       sendTheme();
+      for (const [cellName, isVisible] of visibleByCell) {
+        send({channel: RUNTIME_CHANNEL, type: 'set-visible', cellName, isVisible});
+      }
       for (const waiting of state.waiting) {
         send(waiting);
       }
@@ -200,6 +208,7 @@ export function createRuntimeHost(
       }
     },
     setVisible: (cellName, isVisible) => {
+      visibleByCell.set(cellName, isVisible);
       if (state.isReady) {
         send({channel: RUNTIME_CHANNEL, type: 'set-visible', cellName, isVisible});
       }

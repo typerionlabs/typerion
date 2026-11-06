@@ -1,5 +1,6 @@
 import {describe, expect, test} from 'vite-plus/test';
 
+import {createCellFace} from '#/sandbox/cellFace.ts';
 import {effect, signal} from '#/sandbox/signals.ts';
 import type {Signal} from '#/sandbox/signals.ts';
 import {createViewModule} from '#/sandbox/viewModule.ts';
@@ -16,7 +17,8 @@ const MODULE = createViewModule({
   onLegend: () => undefined,
   visible: signal(true),
   theme: THEME,
-  reducedMotion: signal(false)
+  reducedMotion: signal(false),
+  face: createCellFace()
 });
 
 /*

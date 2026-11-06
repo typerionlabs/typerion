@@ -60,12 +60,13 @@ const FRESH_GUARD: GrowthGuard = {
 };
 
 /**
+ * `isPending` is true while a display frame is still drawing, so its height is not yet the figure's.
  * @sideEffect Listens for the window's messages until the returned removal.
  */
 export function listenForFrameHeight(
   frame: HTMLIFrameElement,
   sandboxOrigin: string,
-  onHeight: (height: number) => void
+  onHeight: (height: number, report: {readonly isPending: boolean}) => void
 ): () => void {
   const state: {guard: GrowthGuard; second: {startedAt: number; count: number}} = {
     guard: FRESH_GUARD,
@@ -94,7 +95,7 @@ export function listenForFrameHeight(
       {height: parsed.output.height, at: now},
       window.innerHeight
     );
-    onHeight(state.guard.height ?? 0);
+    onHeight(state.guard.height ?? 0, {isPending: parsed.output.isPending ?? false});
   };
   window.addEventListener('message', handleMessage);
   return () => window.removeEventListener('message', handleMessage);

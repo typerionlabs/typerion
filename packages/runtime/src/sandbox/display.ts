@@ -1,0 +1,237 @@
+/*
+ * A display frame: where the host draws one cell's figure. It lives on the sandbox origin, like a view,
+ * so markup and specs from notebook code never enter the app's document, and it takes the same inks
+ * and theme as a view does. The host posts the figure in, and the frame reports its height out.
+ */
+
+import * as v from 'valibot';
+
+import {CHART_FONT_FACE_CSS, loadChartFont} from '#/sandbox/display/chartFont.ts';
+import {checkIsLoadFailure} from '#/sandbox/display/loadFailure.ts';
+import {showSvg} from '#/sandbox/display/svgDisplay.ts';
+import {checkIsNarrow, showVegaLite} from '#/sandbox/display/vegaDisplay.ts';
+import {applyViewTheme, VIEW_CSS} from '#/sandbox/views.ts';
+import {readParentOrigin} from '#/sandboxConfig.ts';
+import type {DisplayFailure, DisplayValue} from '#/schemas/displays.ts';
+import {displayFrameMessageSchema, RUNTIME_CHANNEL} from '#/schemas/messages.ts';
+import type {DisplayFrameMessage, FrameTheme} from '#/schemas/messages.ts';
+import {CHART_FONT_STACK} from '#/theme.ts';
+
+/*
+ * Constants.
+ */
+
+const DISPLAY_CSS = `${VIEW_CSS}
+${CHART_FONT_FACE_CSS}
+body { font-family: ${CHART_FONT_STACK}; }
+:where(svg) { display: block; max-width: 100%; height: auto; margin-inline: auto; }
+:where([data-display]) { width: 100%; }`;
+
+/*
+ * Script.
+ */
+
+const parentOrigin = readParentOrigin(document, window.location.href);
+
+const style = document.createElement('style');
+style.textContent = DISPLAY_CSS;
+document.head.append(style);
+
+/**
+ * Every chart waits for the chart font, so none lays its words out in a fallback. It starts loading
+ * now, and a failure is a figure's to report once one arrives, not an unhandled rejection before.
+ */
+const chartFont = loadChartFont(document.fonts);
+void chartFont.catch(() => undefined);
+
+const root = document.createElement('div');
+root.setAttribute('data-display', '');
+document.body.append(root);
+
+const state: {
+  /** Counts each draw, so a draw that awaits its library and is overtaken draws nothing. */
+  shown: number;
+  /** True until the latest figure has drawn. The frame starts empty, which is not the figure either. */
+  isPending: boolean;
+  /** The latest figure, so the same one again is left as it is. */
+  latest: {readonly display: DisplayValue; readonly theme: FrameTheme} | undefined;
+  /** Releases the drawn figure: its library's view and listeners, and its hover. */
+  release: (() => void) | undefined;
+  /** Whether the latest figure drew for a narrow frame, and the frame's width then. */
+  wasNarrow: boolean;
+  drawnWidth: number;
+} = {
+  shown: 0,
+  isPending: true,
+  latest: undefined,
+  release: undefined,
+  wasNarrow: checkIsNarrow(),
+  drawnWidth: document.documentElement.clientWidth
+};
+
+new ResizeObserver(() => {
+  // A width that draws the chart again is reported pending, with the drawing still shown, so whoever
+  // reads the size knows a new one is on its way.
+  const shouldRedraw = checkShouldRedrawForWidth();
+  if (shouldRedraw) {
+    state.isPending = true;
+  }
+  reportSize();
+  // Drawn in a task of its own, outside this delivery, since a chart drawn again can grow taller, and a
+  // size that changes while the observer delivers would go unobserved. Not in an animation frame, which
+  // a browser holds back in a frame scrolled off the screen.
+  if (shouldRedraw) {
+    setTimeout(() => {
+      if (state.latest !== undefined) {
+        draw(state.latest.display, state.latest.theme);
+      }
+    });
+  }
+}).observe(document.documentElement);
+
+window.addEventListener('message', handleHostMessage);
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Draws the figure the host sent. */
+function handleHostMessage(event: MessageEvent): void {
+  if (!checkIsFromParent(event)) {
+    return;
+  }
+  const parsed = v.safeParse(displayFrameMessageSchema, event.data);
+  if (!parsed.success) {
+    reportUnreadable(event.data, parsed.issues[0].message);
+    return;
+  }
+  showFigure(parsed.output);
+}
+
+/**
+ * A message a script made up, as `dispatchEvent` can, or from any other window or origin, isn't the host's.
+ */
+function checkIsFromParent(event: MessageEvent): boolean {
+  return event.isTrusted && event.origin === parentOrigin && event.source === window.parent;
+}
+
+/**
+ * The live run's figure is often the one the page drew from its record, so drawing it again would
+ * replace the chart under a reader's pointer.
+ * @sideEffect Draws the figure, unless it's the one shown.
+ */
+function showFigure(message: DisplayFrameMessage): void {
+  const {latest} = state;
+  if (latest?.theme === message.theme && readFigureText(latest.display) === readFigureText(message.display)) {
+    return;
+  }
+  state.latest = {display: message.display, theme: message.theme};
+  draw(message.display, message.theme);
+}
+
+/** @sideEffect Draws the figure, and reports the frame's size once it has, or why it drew nothing. */
+function draw(display: DisplayValue, theme: FrameTheme): void {
+  state.wasNarrow = checkIsNarrow();
+  state.drawnWidth = document.documentElement.clientWidth;
+  state.shown += 1;
+  const token = state.shown;
+  state.isPending = true;
+  const isCurrent = (): boolean => token === state.shown;
+  void drawFigure(display, theme, isCurrent).then(
+    () => {
+      if (!isCurrent()) {
+        return;
+      }
+      state.isPending = false;
+      // Said once more as the draw ends, since a figure the same height as before resizes nothing.
+      reportSize();
+    },
+    (error: unknown) => {
+      if (!isCurrent()) {
+        return;
+      }
+      console.error('The figure could not be drawn.', error);
+      // The frame stays pending, so a recorded box keeps its height while the page offers a fresh frame
+      // or says what went wrong.
+      postFailed(checkIsLoadFailure(error) ? 'load' : 'draw');
+    }
+  );
+}
+
+/** @sideEffect Releases the last figure, and draws this one into the frame. */
+async function drawFigure(display: DisplayValue, theme: FrameTheme, isCurrent: () => boolean): Promise<void> {
+  applyViewTheme(document, theme);
+  // A figure drawn again keeps the reader's focus on it.
+  const hadFocus = document.activeElement === root;
+  releaseFigure();
+  await chartFont;
+  if (!isCurrent()) {
+    return;
+  }
+  state.release = await drawKind(display, theme, isCurrent);
+  if (hadFocus && isCurrent()) {
+    root.focus();
+  }
+}
+
+/** @sideEffect Releases the drawn figure's library view, listeners and hover. */
+function releaseFigure(): void {
+  state.release?.();
+  state.release = undefined;
+}
+
+/** @sideEffect Draws the figure into the frame, and returns its release, if it holds anything. */
+async function drawKind(
+  display: DisplayValue,
+  theme: FrameTheme,
+  isCurrent: () => boolean
+): Promise<(() => void) | undefined> {
+  if (display.kind === 'svg') {
+    showSvg(root, display);
+    return undefined;
+  }
+  return showVegaLite(root, display, theme, isCurrent);
+}
+
+/**
+ * True when the frame's width calls for the chart to be drawn again: as it crosses the narrow width, so
+ * its legend moves, and as a narrow frame's width changes, since its legend's columns fit the width it
+ * drew at, and a phone turned on its side fits two where it fitted one.
+ */
+function checkShouldRedrawForWidth(): boolean {
+  if (state.latest?.display.kind !== 'vega-lite') {
+    return false;
+  }
+  const isNarrow = checkIsNarrow();
+  const isSameWidth = document.documentElement.clientWidth === state.drawnWidth;
+  return isNarrow !== state.wasNarrow || (isNarrow && !isSameWidth);
+}
+
+/** A figure's one string, which tells it from another of its kind. */
+function readFigureText(display: DisplayValue): string {
+  return display.kind === 'svg' ? `svg ${display.markup}` : `vega-lite ${display.specJson}`;
+}
+
+/** @sideEffect Posts the frame's content height to the app, and whether it is still drawing. */
+function reportSize(): void {
+  const height = Math.ceil(document.documentElement.getBoundingClientRect().height);
+  window.parent.postMessage(
+    {channel: RUNTIME_CHANNEL, type: 'view-size', height, isPending: state.isPending},
+    parentOrigin
+  );
+}
+
+/** @sideEffect Tells the app the figure drew nothing, and why. */
+function postFailed(failure: DisplayFailure): void {
+  window.parent.postMessage({channel: RUNTIME_CHANNEL, type: 'display-failed', failure}, parentOrigin);
+}
+
+/**
+ * Other channels are not the host's, so only Typerion's own unreadable message is a bug.
+ * @sideEffect Logs with `console.error`.
+ */
+function reportUnreadable(data: unknown, reason: string): void {
+  if ((data as {readonly channel?: unknown} | undefined)?.channel === RUNTIME_CHANNEL) {
+    console.error(`The display frame got a message from its host that it can't read: ${reason}`);
+  }
+}

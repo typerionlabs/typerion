@@ -3,6 +3,7 @@
  * a cell that imports a name from the wrong module fails as it links, as the checker says it would.
  */
 
+import {createCellFace} from '#/sandbox/cellFace.ts';
 import {createControls} from '#/sandbox/controls.ts';
 import type {ControlPlacer} from '#/sandbox/controls.ts';
 import {computed, effect, signal, untrack} from '#/sandbox/signals.ts';
@@ -26,7 +27,8 @@ const NAMES_ONLY_VIEW: ViewModuleParts = {
   onLegend: () => undefined,
   visible: signal(true),
   theme: signal('light'),
-  reducedMotion: signal(false)
+  reducedMotion: signal(false),
+  face: createCellFace()
 };
 
 /** Each built-in module's export names, by its specifier, read off the values themselves. */

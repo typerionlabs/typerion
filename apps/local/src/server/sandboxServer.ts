@@ -9,7 +9,7 @@ import type {IncomingMessage, Server, ServerResponse} from 'node:http';
 
 import {
   CONFIGURED_PAGE_PATHS,
-  computeFrameAncestors,
+  computeSandboxPolicy,
   fillSandboxConfig,
   readSandboxFile,
   SANDBOX_DIR
@@ -28,12 +28,6 @@ type SandboxFile = {readonly content: Buffer | string; readonly contentType: str
 /*
  * Constants.
  */
-
-/**
- * Scripts from the sandbox origin, a cell's own blob modules and code it builds at run time, and no
- * inline script, which the pages never need.
- */
-const SCRIPT_POLICY = "script-src 'self' blob: 'unsafe-eval'";
 
 /** A sandbox's host name: one notebook's label under `localhost`. */
 const SANDBOX_HOSTNAME = /^[a-z0-9-]+\.localhost$/;
@@ -58,7 +52,7 @@ export async function startSandboxServer(appPort: number): Promise<readonly Serv
   const config: SandboxConfig = {appOrigins: [computeAppOrigin(appPort)]};
   const options = {
     sandboxPort,
-    policy: `${computeFrameAncestors(config)}; ${SCRIPT_POLICY}`,
+    config,
     filledPages: fillConfiguredPages(config)
   };
   const handler = (request: IncomingMessage, response: ServerResponse): void =>
@@ -109,7 +103,7 @@ function serveSandboxRequest(
   response: ServerResponse,
   options: {
     readonly sandboxPort: number;
-    readonly policy: string;
+    readonly config: SandboxConfig;
     readonly filledPages: ReadonlyMap<string, SandboxFile>;
   }
 ): void {
@@ -124,6 +118,6 @@ function serveSandboxRequest(
     return;
   }
   response.setHeader('Content-Type', file.contentType);
-  response.setHeader('Content-Security-Policy', options.policy);
+  response.setHeader('Content-Security-Policy', computeSandboxPolicy(pathname, options.config));
   response.end(file.content);
 }

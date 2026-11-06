@@ -1,13 +1,13 @@
 /*
  * The built sandbox pages, for a server to serve on the sandbox origin. Node only. The server fills
- * each configured page's tag and sends the frame-ancestors policy with every page.
+ * each configured page's tag and sends each file's policy with it.
  */
 
 import {readFileSync, realpathSync} from 'node:fs';
 import {extname, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-export {CONFIGURED_PAGE_PATHS, computeFrameAncestors, fillSandboxConfig} from '#/sandboxConfig.ts';
+export {CONFIGURED_PAGE_PATHS, computeSandboxPolicy, fillSandboxConfig} from '#/sandboxConfig.ts';
 export type {SandboxConfig} from '#/sandboxConfig.ts';
 
 /*

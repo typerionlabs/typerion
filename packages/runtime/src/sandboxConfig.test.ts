@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vite-plus/test';
 
-import {computeFrameAncestors, fillSandboxConfig, readAllowedAppOrigins} from '#/sandboxConfig.ts';
+import {computeSandboxPolicy, fillSandboxConfig, readAllowedAppOrigins} from '#/sandboxConfig.ts';
 
 /*
  * Constants.
@@ -14,15 +14,25 @@ const APP_ORIGINS = ['http://127.0.0.1:5280', 'https://typerion.dev'];
  * Tests.
  */
 
-describe('computeFrameAncestors', () => {
+describe('computeSandboxPolicy', () => {
   test('lets every app origin the config allows frame the page, and no other', () => {
-    expect(computeFrameAncestors({appOrigins: APP_ORIGINS})).toBe(
-      'frame-ancestors http://127.0.0.1:5280 https://typerion.dev'
+    expect(computeSandboxPolicy('/runtime.html', {appOrigins: APP_ORIGINS})).toMatch(
+      /; frame-ancestors http:\/\/127\.0\.0\.1:5280 https:\/\/typerion\.dev$/
     );
   });
 
+  test('lets a display page reach no host but its own and its chart libraries’ CDN', () => {
+    const policy = computeSandboxPolicy('/display.html', {appOrigins: APP_ORIGINS});
+
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain('connect-src https://cdn.jsdelivr.net;');
+    expect(policy).not.toMatch(/img-src[^;]*(https?:|\*)/);
+  });
+
   test('refuses a config with no app origin, which would let any site frame the page', () => {
-    expect(() => computeFrameAncestors({appOrigins: []})).toThrow("The sandbox config isn't valid");
+    expect(() => computeSandboxPolicy('/runtime.html', {appOrigins: []})).toThrow(
+      "The sandbox config isn't valid"
+    );
   });
 
   test.each([
@@ -37,7 +47,9 @@ describe('computeFrameAncestors', () => {
     'ws://a.dev',
     'https://a.dev/'
   ])('refuses %s as an app origin, which would widen or break the policy', origin => {
-    expect(() => computeFrameAncestors({appOrigins: [origin]})).toThrow('an origin with a plain host');
+    expect(() => computeSandboxPolicy('/runtime.html', {appOrigins: [origin]})).toThrow(
+      'an origin with a plain host'
+    );
   });
 });
 

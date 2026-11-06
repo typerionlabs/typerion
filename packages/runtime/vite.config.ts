@@ -19,13 +19,13 @@ const PACKAGE_ROOT = fileURLToPath(new URL('./', import.meta.url));
 const SANDBOX_ROOT = fileURLToPath(new URL('./src/sandbox/', import.meta.url));
 
 /** Each page a sandbox serves, by the name its built file takes. */
-const SANDBOX_PAGES = ['runtime', 'view'] as const;
+const SANDBOX_PAGES = ['runtime', 'view', 'display'] as const;
 
 /**
- * The view page's classic script, which runs before the frame's first paint. A bundler leaves a classic
- * script as it is, so the build copies it beside the page.
+ * The pages' classic scripts, which run before a frame's first paint. A bundler leaves a classic script
+ * as it is, so the build copies each beside the pages.
  */
-const VIEW_SCRIPT = 'view.js';
+const CLASSIC_SCRIPTS = ['frameTheme.js', 'view.js'] as const;
 
 /** The font's licence, which must ship wherever the font does. */
 const FONT_LICENCE = 'LICENSE-NebulaSans.txt';
@@ -50,7 +50,7 @@ export default defineConfig({
       input: Object.fromEntries(SANDBOX_PAGES.map(page => [page, `${SANDBOX_ROOT}${page}.html`]))
     }
   },
-  plugins: [copyChartFont(), copyViewScript()],
+  plugins: [copyChartFont(), copyClassicScripts()],
   // Bundled before the first test loads, since a dependency found mid-run reloads the page under it.
   optimizeDeps: {include: ['valibot', '@typerionlabs/format > es-module-lexer/js']},
   test: {
@@ -92,15 +92,13 @@ function copyChartFont(): Plugin {
   };
 }
 
-function copyViewScript(): Plugin {
+function copyClassicScripts(): Plugin {
   return {
-    name: 'copy-view-script',
+    name: 'copy-classic-scripts',
     generateBundle() {
-      this.emitFile({
-        type: 'asset',
-        fileName: VIEW_SCRIPT,
-        source: readFileSync(`${SANDBOX_ROOT}${VIEW_SCRIPT}`)
-      });
+      for (const fileName of CLASSIC_SCRIPTS) {
+        this.emitFile({type: 'asset', fileName, source: readFileSync(`${SANDBOX_ROOT}${fileName}`)});
+      }
     }
   };
 }

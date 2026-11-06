@@ -6,6 +6,7 @@
 import * as v from 'valibot';
 
 import {controlDescriptorsSchema, controlIdSchema, controlValueSchema} from '#/schemas/controls.ts';
+import {displayFailureSchema, displayValueSchema} from '#/schemas/displays.ts';
 import {INK_NAMES} from '#/theme.ts';
 
 /*
@@ -147,7 +148,9 @@ export const runtimeMessageSchema = v.variant('type', [
     name: textSchema,
     durationMs: v.number(),
     exports: exportsSchema,
-    controls: controlDescriptorsSchema
+    controls: controlDescriptorsSchema,
+    /** The figure the cell shows, which the host draws in a display frame. */
+    display: v.optional(displayValueSchema)
   }),
   v.strictObject({
     channel: channelSchema,
@@ -192,7 +195,30 @@ export const runtimeMessageSchema = v.variant('type', [
 export const viewSizeMessageSchema = v.strictObject({
   channel: channelSchema,
   type: v.literal('view-size'),
-  height: v.pipe(v.number(), v.finite())
+  height: v.pipe(v.number(), v.finite()),
+  /**
+   * True while a display frame is still drawing, such as while its chart library loads, so its height
+   * is not yet the figure's. A view frame never sends it.
+   */
+  isPending: v.optional(v.boolean())
+});
+
+/**
+ * What the host posts into a display frame: the figure to draw, in the page's theme. A frame on the
+ * sandbox origin can be reached by cell code too, so the frame parses this before it draws.
+ */
+export const displayFrameMessageSchema = v.strictObject({
+  channel: channelSchema,
+  type: v.literal('show-display'),
+  display: displayValueSchema,
+  theme: frameThemeSchema
+});
+
+/** Sent by a display frame straight to the app when its figure drew nothing. */
+export const displayFailedMessageSchema = v.strictObject({
+  channel: channelSchema,
+  type: v.literal('display-failed'),
+  failure: displayFailureSchema
 });
 
 /*
@@ -210,6 +236,8 @@ export type ViewShell = v.InferOutput<typeof viewShellSchema>;
 export type LegendEntry = v.InferOutput<typeof legendEntrySchema>;
 
 export type LogLevel = (typeof LOG_LEVELS)[number];
+
+export type DisplayFrameMessage = v.InferOutput<typeof displayFrameMessageSchema>;
 
 /**
  * Every cell of a run gets a `cell-started`, then a `cell-finished` or `cell-failed`, or a `cell-skipped`

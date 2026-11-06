@@ -1,3 +1,5 @@
+import type {CellFace} from '#/sandbox/cellFace.ts';
+import {computeChartDisplay, computeSvgDisplay} from '#/sandbox/figures.ts';
 import {computed} from '#/sandbox/signals.ts';
 import type {Signal} from '#/sandbox/signals.ts';
 import {createViewApi} from '#/sandbox/viewApi.ts';
@@ -16,6 +18,7 @@ export type ViewModuleParts = {
   readonly visible: Signal<boolean>;
   readonly theme: Signal<FrameTheme>;
   readonly reducedMotion: Signal<boolean>;
+  readonly face: CellFace;
 };
 
 /*
@@ -23,7 +26,7 @@ export type ViewModuleParts = {
  */
 
 /** Declared now, but each throws until its display lands. */
-const NOT_YET_NAMES = ['caption', 'readout', 'chart', 'svg', 'table'] as const;
+const NOT_YET_NAMES = ['caption', 'readout', 'table'] as const;
 
 const INKS = Object.freeze([...INK_NAMES]);
 
@@ -44,8 +47,16 @@ export function createViewModule(parts: ViewModuleParts): Readonly<Record<string
     reducedMotion: readOnly(parts.reducedMotion),
     size: api.size,
     INKS,
-    canvas: api.canvas,
+    canvas: (draw: Parameters<typeof api.canvas>[0]) => {
+      parts.face.claim('canvas', undefined);
+      return api.canvas(draw);
+    },
     legend: api.legend,
+    chart: (spec: unknown, options?: unknown) => {
+      checkIsChartSpec(spec, options);
+      parts.face.claim('chart', computeChartDisplay(spec));
+    },
+    svg: (markup: unknown) => parts.face.claim('SVG', computeSvgDisplay(markup)),
     ...notYet
   };
 }
@@ -57,6 +68,20 @@ export function createViewModule(parts: ViewModuleParts): Readonly<Record<string
 /** What the page and the device say is theirs to set, so a cell reads it and never writes it. */
 function readOnly<T>(source: Signal<T>): Signal<T> {
   return computed(() => source.get());
+}
+
+/**
+ * The chart forms this runtime draws: a Vega-Lite spec, with no pick.
+ * @throws For an Observable Plot figure or a pick, which aren't in this runtime yet.
+ */
+function checkIsChartSpec(spec: unknown, options: unknown): void {
+  // Known by its node type, since a figure made in a view's document is another realm's `Element`.
+  if (typeof (spec as {readonly nodeType?: unknown} | undefined)?.nodeType === 'number') {
+    throw new Error("`chart` of an Observable Plot figure isn't in this runtime yet.");
+  }
+  if (options !== undefined) {
+    throw new Error("`chart` with a pick isn't in this runtime yet.");
+  }
 }
 
 /** Makes any use of a missing view say what's missing. */

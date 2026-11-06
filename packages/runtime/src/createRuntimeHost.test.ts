@@ -1,42 +1,29 @@
 import {afterEach, describe, expect, inject, test, vi} from 'vite-plus/test';
 
-import {
-  checkSandboxOrigin,
-  createRunTracker,
-  createRuntimeHost,
-  MAX_MESSAGES_PER_SECOND
-} from '#/createRuntimeHost.ts';
-import type {RuntimeHost} from '#/createRuntimeHost.ts';
+import {checkSandboxOrigin, createRunTracker, MAX_MESSAGES_PER_SECOND} from '#/createRuntimeHost.ts';
 import {listenForFrameHeight, MAX_FRAME_HEIGHT} from '#/frameHeight.ts';
 import {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX} from '#/frames.ts';
+import {
+  disposers,
+  readCellResult,
+  readExport,
+  readFixture,
+  runAndWait,
+  runFixture,
+  SANDBOX_ORIGIN,
+  startRuntime
+} from '#/runtimeHost.fixture.ts';
 import {LOOP_STOPPED_MESSAGE} from '#/sandbox/loopCheck.ts';
-import type {FrameTheme, RuntimeMessage} from '#/schemas/messages.ts';
+import type {FrameTheme} from '#/schemas/messages.ts';
 import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '#/theme.ts';
-
-/*
- * Types.
- */
-
-type Runtime = {
-  readonly frame: HTMLIFrameElement;
-  readonly host: RuntimeHost;
-  readonly messages: readonly RuntimeMessage[];
-  readonly waitFor: (isWanted: (message: RuntimeMessage) => boolean) => Promise<RuntimeMessage>;
-};
-
-type CellResult = Extract<RuntimeMessage, {readonly type: 'cell-finished' | 'cell-failed' | 'cell-skipped'}>;
 
 /*
  * Constants.
  */
 
-const SANDBOX_ORIGIN = inject('sandboxOrigin');
-
 const REFUSING_SANDBOX_ORIGIN = inject('refusingSandboxOrigin');
 
 const REFUSAL_WAIT_MS = 1000;
-
-const BUILT_FIXTURES = inject('builtFixtures');
 
 /** Longer than the loop check's budget, which a loop runs through before it's stopped. */
 const LOOP_TEST_TIMEOUT_MS = 20_000;
@@ -56,8 +43,6 @@ const DRAWN = {
   dark: 'dark rgb(129, 194, 253) rgb(11, 14, 20)',
   light: 'light rgb(41, 99, 202) rgb(243, 245, 249)'
 } as const;
-
-const disposers: (() => void)[] = [];
 
 /*
  * Tests.
@@ -359,6 +344,20 @@ describe('createRuntimeHost', () => {
     expect(runtime.messages.some(message => readExport(message, 'reader', 'seconds') === '0.1')).toBe(false);
   });
 
+  test('a cell said to be off screen before the runtime is ready starts off screen', async () => {
+    const runtime = startRuntime();
+    runtime.host.setVisible('knobs', false);
+    await runFixture(runtime, 'controls');
+
+    runtime.host.setControl('knobs', 2, {isPlaying: true});
+    runtime.host.tick(50);
+    runtime.host.setVisible('knobs', true);
+    runtime.host.tick(50);
+    await runtime.waitFor(message => readExport(message, 'reader', 'seconds') === '0.05');
+
+    expect(runtime.messages.some(message => readExport(message, 'reader', 'seconds') === '0.1')).toBe(false);
+  });
+
   test("a cell's log reaches the host in batches, before the cell finishes, keeping its newest lines", async () => {
     const runtime = startRuntime();
     const results = await runFixture(runtime, 'logs');
@@ -546,45 +545,6 @@ export const faces = loaded.join(', ');`;
  * Helpers.
  */
 
-/** @sideEffect Adds a frame to the page, and its removal to the test's teardown. */
-function startRuntime(sandboxOrigin = SANDBOX_ORIGIN, theme: FrameTheme = 'light'): Runtime {
-  const frame = document.createElement('iframe');
-  document.body.append(frame);
-  const messages: RuntimeMessage[] = [];
-  const waiters: {
-    readonly isWanted: (message: RuntimeMessage) => boolean;
-    readonly resolve: (message: RuntimeMessage) => void;
-  }[] = [];
-  const host = createRuntimeHost(
-    frame,
-    sandboxOrigin,
-    message => {
-      messages.push(message);
-      for (const waiter of waiters.filter(candidate => candidate.isWanted(message))) {
-        waiters.splice(waiters.indexOf(waiter), 1);
-        waiter.resolve(message);
-      }
-    },
-    {theme}
-  );
-  disposers.push(() => {
-    host.dispose();
-    frame.remove();
-  });
-  return {
-    frame,
-    host,
-    messages,
-    waitFor: isWanted => {
-      const arrived = messages.find(isWanted);
-      if (arrived !== undefined) {
-        return Promise.resolve(arrived);
-      }
-      return new Promise(resolve => waiters.push({isWanted, resolve}));
-    }
-  };
-}
-
 /**
  * @sideEffect Adds a frame to the page, and its removal to the test's teardown.
  */
@@ -600,26 +560,6 @@ async function addViewFrame(cellName: string, theme: FrameTheme): Promise<HTMLIF
   return frame;
 }
 
-async function runFixture(runtime: Runtime, fixtureName: string): Promise<readonly CellResult[]> {
-  const runId = runtime.host.run(readFixture(fixtureName));
-  await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
-  return runtime.messages.flatMap(message => readCellResult(message) ?? []);
-}
-
-function readFixture(fixtureName: string): (typeof BUILT_FIXTURES)[string] {
-  const cells = BUILT_FIXTURES[fixtureName];
-  if (cells === undefined) {
-    throw new Error(`There's no fixture named ${fixtureName}.`);
-  }
-  return cells;
-}
-
-function readCellResult(message: RuntimeMessage): CellResult | undefined {
-  const isResult =
-    message.type === 'cell-finished' || message.type === 'cell-failed' || message.type === 'cell-skipped';
-  return isResult ? message : undefined;
-}
-
 function finished(name: string, previews: Readonly<Record<string, string>>): unknown {
   return {
     channel: expect.any(String),
@@ -630,19 +570,6 @@ function finished(name: string, previews: Readonly<Record<string, string>>): unk
     exports: Object.entries(previews).map(([exportName, preview]) => ({name: exportName, preview})),
     controls: []
   };
-}
-
-/** @sideEffect Runs the cells, and waits for the run to finish. */
-async function runAndWait(runtime: Runtime, cells: (typeof BUILT_FIXTURES)[string]): Promise<void> {
-  const runId = runtime.host.run(cells);
-  await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
-}
-
-function readExport(message: RuntimeMessage, cellName: string, exportName: string): string | undefined {
-  if (message.type !== 'cell-finished' || message.name !== cellName) {
-    return undefined;
-  }
-  return message.exports.find(entry => entry.name === exportName)?.preview;
 }
 
 function failed(name: string): Readonly<Record<string, unknown>> {

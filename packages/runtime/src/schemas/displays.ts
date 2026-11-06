@@ -1,0 +1,65 @@
+/*
+ * A cell's figure, as it crosses from the runtime to the host and on into a display frame. Each kind is
+ * one string, so its cap is a length check that costs nothing, whatever a forged message holds.
+ */
+
+import * as v from 'valibot';
+
+/*
+ * Constants.
+ */
+
+export const KIBIBYTE = 1024;
+
+export const MEBIBYTE = 1024 * KIBIBYTE;
+
+/**
+ * Each kind's cap, a guard against a runaway chart rather than a limit on style: past it, a figure would
+ * take more than about 10 to 15 s to draw on a phone's CPU. Measured with Chromium's CPU slowed 4 times,
+ * from a cell's end to its figure on screen, for a scatter of points:
+ *
+ * - Vega-Lite, about 36 bytes a point: 2.0 MiB in 5.2 s, 4.0 MiB in 10.7 s, 5.0 MiB in 17.4 s and
+ *   8.1 MiB in 22.0 s.
+ * - Plotly's WebGL, about 39 bytes a point: 394 KB in 1.0 s, 3.9 MB in 2.6 s.
+ * - SVG, such as ggplot2's, about 235 bytes a point: 2.3 MB in 0.2 s, 16 MB in 6.1 s, 157 MB in 81 s.
+ *
+ * So 4 MiB holds about 100,000 Vega-Lite points, and 8 MiB about 35,000 ggplot2 points. A figure is
+ * nearly all ASCII, so its length counts its bytes.
+ */
+export const FIGURE_CAPS = {
+  'vega-lite': {length: 4 * MEBIBYTE, name: 'a Vega-Lite'},
+  svg: {length: 8 * MEBIBYTE, name: 'an SVG'}
+} as const;
+
+/*
+ * Schemas.
+ */
+
+const svgDisplaySchema = v.strictObject({
+  kind: v.literal('svg'),
+  markup: v.pipe(v.string(), v.maxLength(FIGURE_CAPS.svg.length))
+});
+
+/** The spec as JSON text, so it holds plain data by construction and the frame parses it once. */
+const vegaLiteDisplaySchema = v.strictObject({
+  kind: v.literal('vega-lite'),
+  specJson: v.pipe(v.string(), v.maxLength(FIGURE_CAPS['vega-lite'].length))
+});
+
+export const displayValueSchema = v.variant('kind', [svgDisplaySchema, vegaLiteDisplaySchema]);
+
+/** Why a display frame drew nothing: its chart library didn't load, or it threw drawing the figure. */
+export const displayFailureSchema = v.picklist(['load', 'draw']);
+
+/*
+ * Inferred types.
+ */
+
+/** A figure a display frame draws: an SVG document, or a Vega-Lite spec. */
+export type DisplayValue = v.InferOutput<typeof displayValueSchema>;
+
+/**
+ * A library that failed to load stays failed in the frame's document, so only a fresh frame loads it
+ * again. A draw that failed fails the same way until the figure changes.
+ */
+export type DisplayFailure = v.InferOutput<typeof displayFailureSchema>;

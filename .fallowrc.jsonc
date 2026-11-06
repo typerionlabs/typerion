@@ -5,5 +5,9 @@
   // update from a plain copy into a hand merge.
   "ignorePatterns": ["packages/*/src/vendor/**"],
   // The sandbox's pages, which a browser loads on the sandbox origin rather than anything importing them.
-  "entry": ["packages/runtime/src/sandbox/runtime.html", "packages/runtime/src/sandbox/view.html"]
+  "entry": [
+    "packages/runtime/src/sandbox/runtime.html",
+    "packages/runtime/src/sandbox/view.html",
+    "packages/runtime/src/sandbox/display.html"
+  ]
 }

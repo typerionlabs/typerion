@@ -6,7 +6,8 @@
 
 import * as v from 'valibot';
 
-import {RUNTIME_PAGE_PATH} from '#/frames.ts';
+import {DISPLAY_PAGE_PATH, MESSAGED_PAGE_PATHS} from '#/frames.ts';
+import {PARENT_ORIGIN_PARAM} from '#/schemas/messages.ts';
 
 /*
  * Constants.
@@ -15,13 +16,38 @@ import {RUNTIME_PAGE_PATH} from '#/frames.ts';
 const CONFIG_META_NAME = 'typerion-sandbox-config';
 
 /** The pages that hold the config tag, which their server fills. The rest are served as built. */
-export const CONFIGURED_PAGE_PATHS: readonly string[] = [RUNTIME_PAGE_PATH];
+export const CONFIGURED_PAGE_PATHS = MESSAGED_PAGE_PATHS;
 
 /**
  * A host of plain letters, digits, dots and hyphens. A URL parser accepts more, such as `*` or `;`,
  * which in a `frame-ancestors` source would widen whom it lets frame the page.
  */
 const PLAIN_HOST = /^[a-z0-9.-]+$/;
+
+/** Where a display frame loads its chart libraries from, each pinned to its file's hash. */
+export const CHART_LIBRARY_ORIGIN = 'https://cdn.jsdelivr.net';
+
+/**
+ * A cell's code runs in the runtime's realm and draws into views, so their pages take scripts from the
+ * sandbox origin, a cell's own blob modules and code it builds at run time, and no inline script.
+ */
+const CELL_PAGE_POLICY = "script-src 'self' blob: 'unsafe-eval'";
+
+/**
+ * A display frame runs only Typerion's code, on figures from notebook code, so it reaches nothing but
+ * its own files and its chart libraries' CDN: a figure's styles, pictures and data can't contact any
+ * other host. It builds no code at run time either, since Vega interprets every expression.
+ */
+const DISPLAY_PAGE_POLICY = [
+  "default-src 'none'",
+  "script-src 'self' blob:",
+  `connect-src ${CHART_LIBRARY_ORIGIN}`,
+  'img-src data: blob:',
+  "font-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "base-uri 'none'",
+  "form-action 'none'"
+].join('; ');
 
 /** The tag as a built page holds it, empty until its server fills it. */
 const UNFILLED_TAG = new RegExp(`<meta name="${CONFIG_META_NAME}" content=""\\s*/?>`, 'g');
@@ -65,12 +91,15 @@ export function fillSandboxConfig(html: string, config: SandboxConfig): string {
 }
 
 /**
- * The `Content-Security-Policy` a server sends with every sandbox page, so a browser refuses to frame
- * one on any other site before a script of it runs.
+ * The `Content-Security-Policy` a server sends with the sandbox file at `pathname`: what its page may
+ * load and run, and who may frame it, so a browser refuses to frame one on any other site before a
+ * script of it runs.
  * @throws When the config isn't valid.
  */
-export function computeFrameAncestors(config: SandboxConfig): string {
-  return `frame-ancestors ${checkSandboxConfig(config).appOrigins.join(' ')}`;
+export function computeSandboxPolicy(pathname: string, config: SandboxConfig): string {
+  const frameAncestors = `frame-ancestors ${checkSandboxConfig(config).appOrigins.join(' ')}`;
+  const pagePolicy = pathname === DISPLAY_PAGE_PATH ? DISPLAY_PAGE_POLICY : CELL_PAGE_POLICY;
+  return `${pagePolicy}; ${frameAncestors}`;
 }
 
 /**
@@ -84,6 +113,23 @@ export function readAllowedAppOrigins(page: Document): readonly string[] {
     throw new Error(`This sandbox page has no valid ${CONFIG_META_NAME} tag, so it takes no app's messages.`);
   }
   return parsed.output.appOrigins;
+}
+
+/**
+ * The parent the page's URL names, which must be one its server allows. Any page can frame the sandbox
+ * and name itself, so the URL alone proves nothing.
+ * @throws When the page's tag isn't valid, or its URL names no parent, or one the server doesn't allow,
+ * so the page never starts.
+ */
+export function readParentOrigin(page: Document, pageUrl: string): string {
+  const allowedOrigins = readAllowedAppOrigins(page);
+  const named = new URL(pageUrl).searchParams.get(PARENT_ORIGIN_PARAM) ?? '';
+  if (!allowedOrigins.includes(named)) {
+    throw new Error(
+      `This sandbox takes messages only from ${allowedOrigins.join(', ')}, and refuses "${named}".`
+    );
+  }
+  return named;
 }
 
 /** @throws When the config isn't valid, naming why. */

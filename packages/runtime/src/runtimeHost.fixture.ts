@@ -1,0 +1,118 @@
+/*
+ * A runtime framed on the test sandbox's origin, as a host frames one, for the suites that run built
+ * fixture notebooks in it.
+ */
+
+import {inject} from 'vite-plus/test';
+
+import {createRuntimeHost} from '#/createRuntimeHost.ts';
+import type {RuntimeHost} from '#/createRuntimeHost.ts';
+import type {FrameTheme, RuntimeMessage} from '#/schemas/messages.ts';
+
+/*
+ * Types.
+ */
+
+export type Runtime = {
+  readonly frame: HTMLIFrameElement;
+  readonly host: RuntimeHost;
+  readonly messages: readonly RuntimeMessage[];
+  readonly waitFor: (isWanted: (message: RuntimeMessage) => boolean) => Promise<RuntimeMessage>;
+};
+
+export type CellResult = Extract<
+  RuntimeMessage,
+  {readonly type: 'cell-finished' | 'cell-failed' | 'cell-skipped'}
+>;
+
+/*
+ * Constants.
+ */
+
+export const SANDBOX_ORIGIN = inject('sandboxOrigin');
+
+const BUILT_FIXTURES = inject('builtFixtures');
+
+/** Each test's teardowns, which its suite runs after each test. */
+export const disposers: (() => void)[] = [];
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Adds a frame to the page, and its removal to the test's teardown. */
+export function startRuntime(sandboxOrigin = SANDBOX_ORIGIN, theme: FrameTheme = 'light'): Runtime {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  const messages: RuntimeMessage[] = [];
+  const waiters: {
+    readonly isWanted: (message: RuntimeMessage) => boolean;
+    readonly resolve: (message: RuntimeMessage) => void;
+  }[] = [];
+  const host = createRuntimeHost(
+    frame,
+    sandboxOrigin,
+    message => {
+      messages.push(message);
+      for (const waiter of waiters.filter(candidate => candidate.isWanted(message))) {
+        waiters.splice(waiters.indexOf(waiter), 1);
+        waiter.resolve(message);
+      }
+    },
+    {theme}
+  );
+  disposers.push(() => {
+    host.dispose();
+    frame.remove();
+  });
+  return {
+    frame,
+    host,
+    messages,
+    waitFor: isWanted => {
+      const arrived = messages.find(isWanted);
+      if (arrived !== undefined) {
+        return Promise.resolve(arrived);
+      }
+      return new Promise(resolve => waiters.push({isWanted, resolve}));
+    }
+  };
+}
+
+/** @sideEffect Runs the fixture, and waits for the run to finish. */
+export async function runFixture(runtime: Runtime, fixtureName: string): Promise<readonly CellResult[]> {
+  const runId = runtime.host.run(readFixture(fixtureName));
+  await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+  return runtime.messages.flatMap(message => readCellResult(message) ?? []);
+}
+
+export function readFixture(fixtureName: string): (typeof BUILT_FIXTURES)[string] {
+  const cells = BUILT_FIXTURES[fixtureName];
+  if (cells === undefined) {
+    throw new Error(`There's no fixture named ${fixtureName}.`);
+  }
+  return cells;
+}
+
+/** @sideEffect Runs the cells, and waits for the run to finish. */
+export async function runAndWait(runtime: Runtime, cells: (typeof BUILT_FIXTURES)[string]): Promise<void> {
+  const runId = runtime.host.run(cells);
+  await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+}
+
+export function readExport(
+  message: RuntimeMessage,
+  cellName: string,
+  exportName: string
+): string | undefined {
+  if (message.type !== 'cell-finished' || message.name !== cellName) {
+    return undefined;
+  }
+  return message.exports.find(entry => entry.name === exportName)?.preview;
+}
+
+export function readCellResult(message: RuntimeMessage): CellResult | undefined {
+  const isResult =
+    message.type === 'cell-finished' || message.type === 'cell-failed' || message.type === 'cell-skipped';
+  return isResult ? message : undefined;
+}

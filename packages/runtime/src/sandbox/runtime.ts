@@ -7,6 +7,7 @@ import * as v from 'valibot';
 
 import {readFrameTheme} from '#/frames.ts';
 import {BUILT_IN_EXPORTS, createBuiltInModules} from '#/sandbox/builtInModules.ts';
+import {createCellFace} from '#/sandbox/cellFace.ts';
 import {
   computeBodyPreludeSource,
   computeCellModuleSource,
@@ -18,6 +19,7 @@ import {
 import type {RerunCause} from '#/sandbox/cellModules.ts';
 import {createControlSession} from '#/sandbox/controlSession.ts';
 import type {ControlSession, KeptControl} from '#/sandbox/controlSession.ts';
+import {describeOversizedFigure} from '#/sandbox/figures.ts';
 import {formatError, formatLogArgument, formatPreview} from '#/sandbox/formatValue.ts';
 import {createLogQueue} from '#/sandbox/logQueue.ts';
 import {installLoopCheck} from '#/sandbox/loopCheck.ts';
@@ -32,15 +34,15 @@ import {
 import type {Signal, StateSignal} from '#/sandbox/signals.ts';
 import {applyViewTheme, mountView} from '#/sandbox/views.ts';
 import type {MountedView} from '#/sandbox/views.ts';
-import {readAllowedAppOrigins} from '#/sandboxConfig.ts';
+import {readParentOrigin} from '#/sandboxConfig.ts';
 import {findUnheldControl} from '#/schemas/controls.ts';
 import type {ControlValue} from '#/schemas/controls.ts';
+import type {DisplayValue} from '#/schemas/displays.ts';
 import {
   hostMessageSchema,
   LOG_LEVELS,
   MAX_ERROR_LENGTH,
   MAX_EXPORTS,
-  PARENT_ORIGIN_PARAM,
   RUNTIME_CHANNEL,
   runtimeMessageSchema
 } from '#/schemas/messages.ts';
@@ -74,6 +76,7 @@ type CellRun = {
   readonly stopEffects: () => void;
   readonly dispose: () => void;
   readonly controls: ControlSession;
+  readonly readDisplay: () => DisplayValue | undefined;
   readonly watchControls: (onChange: (controlId: number, value: ControlValue) => void) => void;
 };
 
@@ -108,7 +111,7 @@ const HOST_MESSAGE_HANDLERS: {
  * Script.
  */
 
-const parentOrigin = readParentOrigin(window.location.href, readAllowedAppOrigins(document));
+const parentOrigin = readParentOrigin(document, window.location.href);
 
 const theme = signal(readStartTheme(window.location.href));
 
@@ -180,21 +183,6 @@ postToHost({type: 'ready'});
 /*
  * Helpers.
  */
-
-/**
- * The parent the page's URL names, which must be one its server allows. Any page can frame the sandbox
- * and name itself, so the URL alone proves nothing.
- * @throws When the URL names none, or one the server doesn't allow, so the page never starts.
- */
-function readParentOrigin(pageUrl: string, allowedOrigins: readonly string[]): string {
-  const named = new URL(pageUrl).searchParams.get(PARENT_ORIGIN_PARAM) ?? '';
-  if (!allowedOrigins.includes(named)) {
-    throw new Error(
-      `This sandbox takes messages only from ${allowedOrigins.join(', ')}, and refuses "${named}".`
-    );
-  }
-  return named;
-}
 
 /** @throws When the URL names no theme, which the host always does. */
 function readStartTheme(pageUrl: string): FrameTheme {
@@ -488,16 +476,10 @@ async function evaluateCell(
       .slice(0, MAX_EXPORTS)
       .map(exportName => ({name: exportName, preview: describeExport(exportName, namespace[exportName])}));
     const controls = cellRun.controls.finish(namespace);
-    checkIsReadable({type: 'cell-finished', runId, name, durationMs: 0, exports, controls});
+    const result = computeFinished({runId, name, exports, controls}, cellRun.readDisplay());
+    checkIsReadable(result);
     replaceModuleUrl(name, moduleUrl);
-    postToHost({
-      type: 'cell-finished',
-      runId,
-      name,
-      durationMs: performance.now() - startedAt,
-      exports,
-      controls
-    });
+    postToHost({...result, durationMs: performance.now() - startedAt});
     cellRun.watchControls((controlId, value) =>
       postToHost({type: 'control-changed', name, controlId, value})
     );
@@ -611,6 +593,7 @@ function createCellRun(
     };
   };
   const controls = createControlSession(cellName, keptControlsByCell.get(cellName) ?? []);
+  const face = createCellFace();
   const addDisposer = (dispose: () => void): void => {
     if (state.isStopped) {
       dispose();
@@ -624,7 +607,8 @@ function createCellRun(
     onLegend: entries => postToHost({type: 'cell-legend', name: cellName, entries: [...entries]}),
     visible: readVisible(cellName),
     theme,
-    reducedMotion
+    reducedMotion,
+    face
   });
   const stopEffects = (): void => {
     state.isStopped = true;
@@ -635,6 +619,7 @@ function createCellRun(
   };
   const endBody = (): void => {
     controls.endBody();
+    face.end();
     if (state.tracking === undefined || state.isBodyDone) {
       return;
     }
@@ -661,6 +646,7 @@ function createCellRun(
       stopEffects();
     },
     controls,
+    readDisplay: face.read,
     watchControls: onChange => controls.watch(runEffect, onChange)
   };
 }
@@ -792,6 +778,28 @@ function removeModuleUrl(cellName: string): void {
 function revokeModuleUrl(moduleUrl: string): void {
   URL.revokeObjectURL(moduleUrl);
   cellNameByModuleUrl.delete(moduleUrl);
+}
+
+/**
+ * A cell's result, carrying its figure when it shows one.
+ * @throws When the figure is past its kind's cap, naming its size and the cap.
+ */
+function computeFinished(
+  result: Omit<
+    Extract<RuntimeMessageBody, {readonly type: 'cell-finished'}>,
+    'type' | 'durationMs' | 'display'
+  >,
+  display: DisplayValue | undefined
+): Extract<RuntimeMessageBody, {readonly type: 'cell-finished'}> {
+  const finished = {...result, type: 'cell-finished' as const, durationMs: 0};
+  if (display === undefined) {
+    return finished;
+  }
+  const oversized = describeOversizedFigure(display);
+  if (oversized !== undefined) {
+    throw new Error(oversized);
+  }
+  return {...finished, display};
 }
 
 /**

@@ -51,7 +51,30 @@ export const CATEGORY_COLORS = [
   '#bab0ac'
 ] as const;
 
+/**
+ * A continuous fill takes this scale, such as a heat map's, low to high: viridis, at nine even stops,
+ * which reads in light and dark and to a reader who can't tell red from green. It is Matplotlib's own
+ * default colormap, which keeps it whole.
+ */
+export const SEQUENTIAL_COLORS = [
+  '#440154',
+  '#472d7b',
+  '#3b528b',
+  '#2c728e',
+  '#21908c',
+  '#27ad81',
+  '#5dc863',
+  '#aadc32',
+  '#fde725'
+] as const;
+
 export const CHART_FONT_FAMILY = 'Typerion Sans';
+
+/**
+ * A script the chart font lacks, such as CJK, falls to Helvetica or Arial, which measure the same
+ * wherever a chart is measured, then to the system's own.
+ */
+export const CHART_FONT_STACK = `'${CHART_FONT_FAMILY}', Helvetica, Arial, sans-serif`;
 
 /**
  * A sandbox serves each file at its path, so the page and its

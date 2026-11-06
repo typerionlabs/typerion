@@ -1,6 +1,7 @@
 /*
- * The hidden runtime frame, and one view frame per view cell beside it on the same origin, which the
- * runtime reaches by name through the shared parent.
+ * The hidden runtime frame, one view frame per view cell beside it on the same origin, which the runtime
+ * reaches by name through the shared parent, and one display frame per figure, which the host posts
+ * into.
  */
 
 import {FRAME_THEMES, PARENT_ORIGIN_PARAM, THEME_PARAM} from '#/schemas/messages.ts';
@@ -10,7 +11,7 @@ import type {FrameTheme} from '#/schemas/messages.ts';
  * Types.
  */
 
-export type FrameKind = 'runtime' | 'view';
+export type FrameKind = 'runtime' | 'view' | 'display';
 
 /*
  * Constants.
@@ -24,10 +25,14 @@ export const FRAME_SANDBOX = 'allow-scripts allow-same-origin';
 
 const PAGE_PATH_BY_KIND: Readonly<Record<FrameKind, string>> = {
   runtime: '/runtime.html',
-  view: '/view.html'
+  view: '/view.html',
+  display: '/display.html'
 };
 
-export const RUNTIME_PAGE_PATH = PAGE_PATH_BY_KIND.runtime;
+export const DISPLAY_PAGE_PATH = PAGE_PATH_BY_KIND.display;
+
+/** The pages that take messages from the app, and so check whom they take them from. */
+export const MESSAGED_PAGE_PATHS: readonly string[] = [PAGE_PATH_BY_KIND.runtime, PAGE_PATH_BY_KIND.display];
 
 const VIEW_FRAME_NAME_PREFIX = 'typerion-view-';
 

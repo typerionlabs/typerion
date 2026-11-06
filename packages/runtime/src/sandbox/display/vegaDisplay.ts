@@ -1,0 +1,300 @@
+/*
+ * A Vega-Lite figure, drawn by vega-embed in the page's look: its font, colors and theme, a plot that
+ * keeps its size as its data moves, a legend under a narrow chart, and hover details by pointer, tap
+ * and keyboard.
+ */
+
+import {PALETTE} from '@typerionlabs/ui/palette';
+
+import {attachHover, computeHoverName, computeTooltipLines, sortMarks} from '#/sandbox/display/chartHover.ts';
+import type {ChartHover} from '#/sandbox/display/chartHover.ts';
+import {computeAxesName} from '#/sandbox/display/chartName.ts';
+import {clipSetDomains} from '#/sandbox/display/vegaClip.ts';
+import {holdPlotFrame} from '#/sandbox/display/vegaFrame.ts';
+import {HOVER_NUMBER_FORMAT, loadVegaEmbed} from '#/sandbox/display/vegaLibrary.ts';
+import type {VegaEmbedOptions} from '#/sandbox/display/vegaLibrary.ts';
+import {readVegaDecimals, readVegaMarks} from '#/sandbox/display/vegaMarks.ts';
+import {withTooltipFields} from '#/sandbox/display/vegaTooltip.ts';
+import type {DisplayValue} from '#/schemas/displays.ts';
+import type {FrameTheme} from '#/schemas/messages.ts';
+import {CATEGORY_COLORS, CHART_FONT_STACK, SEQUENTIAL_COLORS} from '#/theme.ts';
+
+/*
+ * Types.
+ */
+
+type Spec = Record<string, unknown>;
+
+/*
+ * Constants.
+ */
+
+/** Below this width, in CSS pixels, a legend beside a chart would squeeze it, so it goes underneath. */
+const NARROW_WIDTH = 520;
+
+/**
+ * A legend under a narrow chart, set from the plot's left edge, as a list is, with its labels whole.
+ * It takes two columns when they fit the frame, and one when a long label would push them past it.
+ */
+const NARROW_COLUMNS = [2, 1] as const;
+
+/**
+ * The ink of a mark Vega-Lite draws black by default, a text, a rule or a tick, on a dark page: the
+ * white the dark chart theme gives its axis labels.
+ */
+const DARK_INK_COLOR = '#fff';
+
+/** Gridlines and the plot's frame on a dark page recede behind the marks, as the page's borders do. */
+const DARK_GRID_COLOR = PALETTE.dark.border;
+
+/** A plain day, as a data cell or an ISO date writes it. */
+const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+const VIEW_KEYS = ['layer', 'hconcat', 'vconcat', 'concat'] as const;
+
+/**
+ * Draws the figure in `root`, or nothing once `isCurrent` says a newer figure replaced it. Returns its
+ * release: Vega's view, and the resize listener a chart as wide as its container keeps on the window.
+ * @sideEffect Loads Vega once per frame, replaces `root`'s content, and adds the chart's hover.
+ * @throws When the spec isn't a JSON object, or Vega can't load or draw it.
+ */
+export async function showVegaLite(
+  root: HTMLElement,
+  display: Extract<DisplayValue, {readonly kind: 'vega-lite'}>,
+  theme: FrameTheme,
+  isCurrent: () => boolean
+): Promise<(() => void) | undefined> {
+  const spec = parseSpec(display.specJson);
+  const embed = await loadVegaEmbed();
+  if (!isCurrent()) {
+    return undefined;
+  }
+  // A mark past an axis's set domain stays inside the plot, as every other library draws it. Each field
+  // shows once in the hover details, once its days are on a UTC scale.
+  const drawnSpec = withTooltipFields(useUtcForDays(clipSetDomains(spec)));
+  const name = computeChartName(spec);
+  // On a narrow frame a legend goes under the chart, unless the spec places it, so an author need not
+  // plan for a phone.
+  const legends = checkIsNarrow() ? NARROW_COLUMNS : [undefined];
+  // Vega's tooltip handler outlives no chart, and shows through the hover of the chart it belongs to.
+  const shown: {hover: ChartHover | undefined} = {hover: undefined};
+  for (const [index, columns] of legends.entries()) {
+    root.replaceChildren();
+    // A spec without a width of its own fills the figure, the way a view does. Its description is its
+    // name for a screen reader, and one without takes its title, as an R or Matplotlib chart does.
+    const {view, finalize} = await embed(
+      root,
+      {width: 'container', ...drawnSpec, description: name},
+      computeEmbedOptions(theme, columns, (event, value) =>
+        shown.hover?.hover(computeTooltipLines(value, readVegaDecimals(view)), {
+          x: event.clientX,
+          y: event.clientY
+        })
+      )
+    );
+    // A draw a newer one replaced releases its own chart, leaving the newer one's to be released.
+    if (!isCurrent()) {
+      finalize();
+      return undefined;
+    }
+    if (index < legends.length - 1 && checkIsLegendCut(root)) {
+      finalize();
+      continue;
+    }
+    const readMarks = () =>
+      sortMarks(readVegaMarks(view, (root.querySelector('svg') ?? root).getBoundingClientRect()));
+    const hover = attachHover(root, readMarks, 'library', name);
+    shown.hover = hover;
+    return () => {
+      hover.dispose();
+      finalize();
+    };
+  }
+  return undefined;
+}
+
+/*
+ * Helpers.
+ */
+
+/** Whether the frame is narrow enough that a chart drawn wide would lay its legend out otherwise. */
+export function checkIsNarrow(): boolean {
+  return document.documentElement.clientWidth < NARROW_WIDTH;
+}
+
+/** The spec's description, else its title's words, else its axes' names. */
+export function computeChartName(spec: Record<string, unknown>): string {
+  if (typeof spec.description === 'string' && spec.description.trim() !== '') {
+    return spec.description;
+  }
+  const title = checkIsRecord(spec.title) ? spec.title.text : spec.title;
+  const words = Array.isArray(title) ? title.join(' ') : title;
+  if (typeof words === 'string' && words.trim() !== '') {
+    return words.trim();
+  }
+  return computeAxesName(readEncodingName(spec, 'x'), readEncodingName(spec, 'y'));
+}
+
+/**
+ * A field of plain days on a time axis, whose scale is left to Vega-Lite, reads on UTC: Vega parses a
+ * bare day as midnight UTC, and on a local scale it would sit on the day before west of Greenwich.
+ */
+export function useUtcForDays(spec: Record<string, unknown>): Record<string, unknown> {
+  const rows = readSpecRows(spec);
+  const checkHoldsDays = (field: unknown): boolean =>
+    typeof field === 'string' &&
+    rows !== undefined &&
+    rows.length > 0 &&
+    rows.every(row => {
+      const value: unknown = checkIsRecord(row) ? row[field] : undefined;
+      return typeof value === 'string' && DAY_PATTERN.test(value);
+    });
+  const rewriteEntry = (entry: unknown): unknown => {
+    const isDays =
+      checkIsRecord(entry) &&
+      entry.type === 'temporal' &&
+      entry.timeUnit === undefined &&
+      !(checkIsRecord(entry.scale) && entry.scale.type !== undefined) &&
+      checkHoldsDays(entry.field);
+    return isDays ? {...entry, scale: {...readRecord(entry.scale), type: 'utc'}} : entry;
+  };
+  const rewrite = (node: unknown): unknown => {
+    if (!checkIsRecord(node)) {
+      return node;
+    }
+    const views = Object.fromEntries(
+      VIEW_KEYS.flatMap(key => (Array.isArray(node[key]) ? [[key, node[key].map(rewrite)]] : []))
+    );
+    if (!checkIsRecord(node.encoding)) {
+      return {...node, ...views};
+    }
+    const encoding = Object.fromEntries(
+      Object.entries(node.encoding).map(([channel, entry]) => [channel, rewriteEntry(entry)])
+    );
+    return {...node, encoding, ...views};
+  };
+  return rewrite(spec) as Spec;
+}
+
+/**
+ * The spec without `usermeta.embedOptions`, which vega-embed would read over the frame's own options:
+ * its renderer, patches, tooltip, and a loader that could post to any host with the reader's cookies.
+ * @throws When the text isn't a JSON object, which only a forged display gives.
+ */
+export function parseSpec(specJson: string): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(specJson);
+  if (!checkIsRecord(parsed)) {
+    throw new TypeError('A Vega-Lite figure is a spec object.');
+  }
+  if (!checkIsRecord(parsed.usermeta)) {
+    return parsed;
+  }
+  const {embedOptions: _embedOptions, ...usermeta} = parsed.usermeta;
+  return {...parsed, usermeta};
+}
+
+function computeEmbedOptions(
+  theme: FrameTheme,
+  legendColumns: number | undefined,
+  onTooltip: (event: MouseEvent, value: unknown) => void
+): VegaEmbedOptions {
+  const base: VegaEmbedOptions = {
+    ast: true,
+    actions: false,
+    renderer: 'svg',
+    // The plot keeps its size as its data moves, and a mark at its edge draws whole.
+    patch: holdPlotFrame,
+    // The page's own details, in its look, by pointer, tap and keyboard, rather than vega-tooltip's.
+    tooltip: (_handler, event, _item, value) => onTooltip(event, value),
+    config: computeConfig(theme, legendColumns)
+  };
+  return theme === 'dark' ? {...base, theme: 'dark'} : base;
+}
+
+function computeConfig(theme: FrameTheme, legendColumns: number | undefined): Spec {
+  const config: Spec = {
+    background: 'transparent',
+    // Vega measures each word in its font to lay the chart out, so it is the chart font, loaded.
+    font: CHART_FONT_STACK,
+    // Every mark has details to show, its encoded fields where the spec names none.
+    mark: {tooltip: {content: 'encoding'}},
+    // Tooltips carry numbers as numbers, which the hover rounds. Axes and legends keep Vega's.
+    customFormatTypes: true,
+    tooltipFormat: {numberFormatType: HOVER_NUMBER_FORMAT},
+    // A category axis draws over the bars, so its line stays whole where each bar starts.
+    axisBand: {zindex: 1},
+    // A category axis's labels read level, as words do. Where they would collide, every other one drops
+    // until they fit, and a mark's hover still names it. An author's own angle or overlap wins.
+    axisXDiscrete: {labelAngle: 0, labelOverlap: true},
+    // The page's chart colors, as every other library draws in, and one sequential scale for any
+    // continuous fill.
+    range: {category: CATEGORY_COLORS, heatmap: SEQUENTIAL_COLORS, ramp: SEQUENTIAL_COLORS}
+  };
+  const themed = theme === 'dark' ? {...config, ...computeDarkConfig()} : config;
+  return legendColumns === undefined ? themed : {...themed, legend: computeNarrowLegend(legendColumns)};
+}
+
+/**
+ * The dark theme lightens guides but not the marks Vega-Lite inks black, a text, a rule or a tick, and
+ * its mid-grey gridlines and frame outweigh the marks. An author's own color still wins.
+ */
+function computeDarkConfig(): Spec {
+  return {
+    text: {color: DARK_INK_COLOR},
+    rule: {color: DARK_INK_COLOR},
+    tick: {color: DARK_INK_COLOR},
+    axis: {gridColor: DARK_GRID_COLOR},
+    view: {stroke: DARK_GRID_COLOR}
+  };
+}
+
+function computeNarrowLegend(columns: number): Spec {
+  return {
+    orient: 'bottom',
+    direction: 'horizontal',
+    columns,
+    // No limit, so a label is never cut. A label too long for two columns gets one instead.
+    labelLimit: 0,
+    layout: {bottom: {anchor: 'start'}}
+  };
+}
+
+/** True when a legend runs past the chart's right edge, where the chart's SVG cuts it off. */
+function checkIsLegendCut(root: HTMLElement): boolean {
+  const legend = root.querySelector('.role-legend');
+  const chart = legend?.closest('svg');
+  if (legend === null || chart === null || chart === undefined) {
+    return false;
+  }
+  return legend.getBoundingClientRect().right > chart.getBoundingClientRect().right;
+}
+
+/** The rows the spec draws from: its own values, or the dataset its data names. */
+function readSpecRows(spec: Spec): readonly unknown[] | undefined {
+  const data = readRecord(spec.data);
+  const rows =
+    data.values ?? (typeof data.name === 'string' ? readRecord(spec.datasets)[data.name] : undefined);
+  return Array.isArray(rows) ? rows : undefined;
+}
+
+/** A channel's name as its axis titles it, or its field, at the top or in the first layer with one. */
+function readEncodingName(spec: Spec, channel: 'x' | 'y'): string | undefined {
+  const encoding = checkIsRecord(spec.encoding) ? spec.encoding[channel] : undefined;
+  if (checkIsRecord(encoding)) {
+    // An untitled field is named as its hover details name it: `average_high` as "Average high".
+    if (encoding.title === undefined) {
+      return typeof encoding.field === 'string' ? computeHoverName(encoding.field) : undefined;
+    }
+    return typeof encoding.title === 'string' ? encoding.title : undefined;
+  }
+  const layers = Array.isArray(spec.layer) ? spec.layer.filter(checkIsRecord) : [];
+  return layers.map(layer => readEncodingName(layer, channel)).find(name => name !== undefined);
+}
+
+function readRecord(value: unknown): Spec {
+  return checkIsRecord(value) ? value : {};
+}
+
+function checkIsRecord(value: unknown): value is Spec {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}

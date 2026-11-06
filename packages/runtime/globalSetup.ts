@@ -1,6 +1,6 @@
 import {readdirSync, readFileSync} from 'node:fs';
 import {createServer} from 'node:http';
-import type {IncomingMessage, ServerResponse} from 'node:http';
+import type {IncomingMessage, Server, ServerResponse} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {fileURLToPath} from 'node:url';
 
@@ -11,7 +11,7 @@ import {readNotebookFile} from '@typerionlabs/format';
 import {build} from 'vite-plus';
 import type {TestProject} from 'vite-plus/test/node';
 
-import {CONFIGURED_PAGE_PATHS, computeFrameAncestors, fillSandboxConfig, readSandboxFile} from '#/pages.ts';
+import {CONFIGURED_PAGE_PATHS, computeSandboxPolicy, fillSandboxConfig, readSandboxFile} from '#/pages.ts';
 import type {SandboxConfig} from '#/pages.ts';
 import type {RunCell} from '#/schemas/messages.ts';
 
@@ -30,6 +30,11 @@ declare module 'vite-plus/test' {
     readonly refusingSandboxOrigin: string;
     /** What the compiler declares each built-in module exports, which the runtime must give. */
     readonly declaredBuiltInExports: Readonly<Record<string, readonly string[]>>;
+    /**
+     * A host apart from the sandbox, which counts every request it gets: `/hits` lists their paths, so a
+     * test can tell whether a figure reached it.
+     */
+    readonly beaconOrigin: string;
   }
 }
 
@@ -48,13 +53,9 @@ const SANDBOX_HOST = 'sandbox.localhost';
 
 const LOOPBACK_ADDRESS = '127.0.0.1';
 
-/**
- * Scripts from the sandbox origin, a cell's own blob modules and code it builds at run time, but no
- * inline script, so a page of ours that slips one in fails every test that loads it.
- */
-const TEST_SCRIPT_POLICY = "script-src 'self' blob: 'unsafe-eval'";
-
 const OTHER_APP_ORIGIN = 'http://other-app.localhost:1';
+
+const BEACON_HITS_PATH = '/hits';
 
 /*
  * Config.
@@ -73,11 +74,13 @@ export default async function setup(project: TestProject): Promise<() => Promise
   const servers = await Promise.all([
     startSandbox({appOrigins: [testPageOrigin]}, {appOrigins: [testPageOrigin]}),
     // Its policy lets the test page frame it, so only the page's own check of its tag can refuse it.
-    startSandbox({appOrigins: [OTHER_APP_ORIGIN]}, {appOrigins: [testPageOrigin]})
+    startSandbox({appOrigins: [OTHER_APP_ORIGIN]}, {appOrigins: [testPageOrigin]}),
+    startBeacon()
   ]);
-  const [allowing, refusing] = servers;
+  const [allowing, refusing, beacon] = servers;
   project.provide('sandboxOrigin', allowing.origin);
   project.provide('refusingSandboxOrigin', refusing.origin);
+  project.provide('beaconOrigin', beacon.origin);
   return async () => {
     await Promise.all(servers.map(server => server.close()));
   };
@@ -103,7 +106,7 @@ async function startSandbox(
   const {port} = server.address() as AddressInfo;
   return {
     origin: `http://${SANDBOX_HOST}:${port}`,
-    close: () => new Promise(closed => server.close(() => closed()))
+    close: () => closeServer(server)
   };
 }
 
@@ -124,14 +127,46 @@ function serveSandboxFile(
     return;
   }
   response.setHeader('Content-Type', file.contentType);
-  response.setHeader(
-    'Content-Security-Policy',
-    `${computeFrameAncestors(configs.policyConfig)}; ${TEST_SCRIPT_POLICY}`
-  );
+  // Each page's own policy, as a host sends it. The cells' pages allow no inline script, so a page of
+  // ours that slips one in fails every test that loads it.
+  response.setHeader('Content-Security-Policy', computeSandboxPolicy(pathname, configs.policyConfig));
   const isConfigured = CONFIGURED_PAGE_PATHS.includes(pathname);
   response.end(
     isConfigured ? fillSandboxConfig(file.content.toString('utf8'), configs.tagConfig) : file.content
   );
+}
+
+/**
+ * A server that answers every request empty, and lists the paths it got at `/hits`, to any page.
+ * @sideEffect Starts a server on loopback until its `close`.
+ */
+async function startBeacon(): Promise<{readonly origin: string; readonly close: () => Promise<void>}> {
+  const hits: string[] = [];
+  const server = createServer((request, response) => {
+    response.setHeader('Access-Control-Allow-Origin', '*');
+    if (request.url === BEACON_HITS_PATH) {
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify(hits));
+      return;
+    }
+    hits.push(request.url ?? '');
+    response.end();
+  });
+  await new Promise<void>(listening => server.listen(0, LOOPBACK_ADDRESS, listening));
+  const {port} = server.address() as AddressInfo;
+  return {
+    origin: `http://${LOOPBACK_ADDRESS}:${port}`,
+    close: () => closeServer(server)
+  };
+}
+
+/**
+ * A browser keeps its connections open, so they're closed first, or the server would wait on them.
+ * @sideEffect Closes the server and every connection to it.
+ */
+function closeServer(server: Server): Promise<void> {
+  server.closeAllConnections();
+  return new Promise(closed => server.close(() => closed()));
 }
 
 async function buildFixtures(): Promise<Readonly<Record<string, BuiltFixture>>> {
