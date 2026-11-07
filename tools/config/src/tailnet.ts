@@ -15,6 +15,9 @@ import * as v from 'valibot';
 /** Set by a dev launcher to the tailnet's base URL, such as `https://mac.tail1234.ts.net`. */
 const TAILNET_URL_SETTING = 'TYPERION_TAILNET_URL';
 
+/** Vite's own default for `server.cors`: any loopback origin, at any port. */
+const LOOPBACK_ORIGIN = /^https?:\/\/(?:(?:[^:]+\.)?localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/;
+
 /** A DNS name of plain letters, digits, dots and hyphens, which a host allowlist compares as it is. */
 const PLAIN_HOSTNAME = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
@@ -73,6 +76,36 @@ export function readTailnet(env: NodeJS.ProcessEnv): Tailnet | undefined {
  */
 export function computeAllowedHosts(tailnet: Tailnet | undefined): string[] {
   return tailnet === undefined ? [] : [tailnet.hostname];
+}
+
+/**
+ * A workspace Storybook's `security`, so a composed Storybook on the tailnet can show it. In dev,
+ * Storybook 10 lets only its own origin or a loopback page embed and message it, and the composer on
+ * the tailnet is neither. Storybook has no list of allowed origins, so while a tailnet is served any
+ * page, on this machine or any tailnet device, may embed and message this Storybook, its manager
+ * included, over loopback too. Off the tailnet, both protections stay on.
+ */
+export function computeStorybookSecurity(tailnet: Tailnet | undefined): {
+  readonly insecureRemoteIframeEmbed: boolean;
+  readonly insecureIframeMessaging: boolean;
+} {
+  const isServedOnTailnet = tailnet !== undefined;
+  return {insecureRemoteIframeEmbed: isServedOnTailnet, insecureIframeMessaging: isServedOnTailnet};
+}
+
+/**
+ * A workspace Storybook's `server.cors`: Vite's own loopback default, and the composed Storybook's
+ * tailnet origin, at `composerPort`, when a tailnet is served. The composer asks each ref for optional
+ * files that may 404, and without its origin here the browser reports each 404 as a CORS error.
+ */
+export function computeStorybookCors(
+  tailnet: Tailnet | undefined,
+  composerPort: number
+): {origin: (RegExp | string)[]} {
+  if (tailnet === undefined) {
+    return {origin: [LOOPBACK_ORIGIN]};
+  }
+  return {origin: [LOOPBACK_ORIGIN, computeTailnetOrigin(tailnet, composerPort)]};
 }
 
 /** The origin a server at `port` has on the tailnet. */

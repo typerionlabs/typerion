@@ -62,7 +62,7 @@
     "codegen": "panda codegen && panda lib",
     "dev": "panda codegen && panda lib --watch",
     "panda:mcp": "panda-mcp --config panda.config.ts",
-    "storybook": "panda codegen && storybook dev --host 127.0.0.1 --port 6006",
+    "storybook": "panda codegen && storybook dev --host 127.0.0.1 --port 6006 --exact-port",
     "test": "vp test",
     "typecheck": "tsc --noEmit"
   },
@@ -79,6 +79,7 @@
     "@storybook/addon-a11y": "10.6.6",
     "@storybook/addon-themes": "10.6.6",
     "@storybook/react-vite": "10.6.6",
+    "@typerionlabs/storybook": "workspace:*",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitest/browser-playwright": "5.1.0",

@@ -249,8 +249,8 @@ Panda's docs; don't invent a pattern.
 - **A test earns its place.** It fails without its change, and covers a failure we could actually
   ship. No tests for cases that can't happen.
 - **axe** runs on every `ui` component and every Storybook story from the start.
-- **Storybook** per workspace (`ui`, `editor`), composed into one root. A story shows only controls
-  that change it: omit Storybook's inferred no-op controls on purpose.
+- **Storybook** per workspace (`ui`, `editor`), composed by `tools/storybook`, which holds no stories.
+  A story shows only controls that change it: omit Storybook's inferred no-op controls on purpose.
 
 ## Accessibility and touch
 

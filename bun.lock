@@ -94,6 +94,7 @@
         "@storybook/addon-themes": "10.6.6",
         "@storybook/react-vite": "10.6.6",
         "@tanstack/react-query": "5.106.1",
+        "@typerionlabs/storybook": "workspace:*",
         "@types/react": "19.3.0",
         "@types/react-dom": "19.3.0",
         "@vitest/browser-playwright": "5.1.0",
@@ -150,6 +151,7 @@
         "@storybook/addon-a11y": "10.6.6",
         "@storybook/addon-themes": "10.6.6",
         "@storybook/react-vite": "10.6.6",
+        "@typerionlabs/storybook": "workspace:*",
         "@types/react": "19.3.0",
         "@types/react-dom": "19.3.0",
         "@vitest/browser-playwright": "5.1.0",
@@ -178,7 +180,22 @@
     "tools/repo": {
       "name": "@typerionlabs/repo",
       "devDependencies": {
+        "@typerionlabs/storybook": "workspace:*",
         "@types/bun": "1.4.0",
+      },
+    },
+    "tools/storybook": {
+      "name": "@typerionlabs/storybook",
+      "devDependencies": {
+        "@storybook/addon-a11y": "10.6.6",
+        "@storybook/addon-themes": "10.6.6",
+        "@storybook/react-vite": "10.6.6",
+        "@typerionlabs/config": "workspace:*",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "storybook": "10.6.6",
+        "valibot": "1.5.0",
+        "vite": "npm:@voidzero-dev/vite-plus-core@1.5.0",
       },
     },
   },
@@ -772,6 +789,8 @@
     "@typerionlabs/repo": ["@typerionlabs/repo@workspace:tools/repo"],
 
     "@typerionlabs/runtime": ["@typerionlabs/runtime@workspace:packages/runtime"],
+
+    "@typerionlabs/storybook": ["@typerionlabs/storybook@workspace:tools/storybook"],
 
     "@typerionlabs/ui": ["@typerionlabs/ui@workspace:packages/ui"],
 

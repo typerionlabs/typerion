@@ -6,7 +6,7 @@
 
 import type {TailnetChoice} from '#/tailnet/tailnetArgs.ts';
 import {startTailnetProxy} from '#/tailnet/tailnetProxy.ts';
-import {announceTailnet, serveTailnet} from '#/tailnet/tailnetServing.ts';
+import {announceTailnet, serveTailnet, waitForServers} from '#/tailnet/tailnetServing.ts';
 import type {ServedTailnet} from '#/tailnet/tailnetServing.ts';
 import type {TailnetServer} from '#/tailnet/tailnetSummary.ts';
 
@@ -48,6 +48,17 @@ export function announceWhenAnswering(served: ServedTailnet, exited: Promise<unk
     pause: () => Bun.sleep(READY_POLL_MS),
     print: console.log
   });
+}
+
+/**
+ * Whether every one of `urls` answers before `exited` settles.
+ * @sideEffect Polls the servers.
+ */
+export function waitUntilAnswering(
+  urls: readonly string[],
+  exited: Promise<unknown>
+): Promise<'answering' | 'exited'> {
+  return waitForServers(urls, exited, {checkIsAnswering, pause: () => Bun.sleep(READY_POLL_MS)});
 }
 
 /**

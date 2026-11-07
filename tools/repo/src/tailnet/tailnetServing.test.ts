@@ -1,6 +1,6 @@
 import {expect, test} from 'vitest';
 
-import {announceTailnet, computeServerEnv, serveTailnet} from '#/tailnet/tailnetServing.ts';
+import {announceTailnet, computeServerEnv, serveTailnet, waitForServers} from '#/tailnet/tailnetServing.ts';
 import type {AnnouncingDeps, ServedTailnet, ServingDeps} from '#/tailnet/tailnetServing.ts';
 import type {TailnetServer} from '#/tailnet/tailnetSummary.ts';
 import type {CliRun} from '#/tailnet/tailscale.ts';
@@ -120,6 +120,11 @@ test('the addresses print once every shown server answers', async () => {
   expect(printed).toEqual(['\nAlso on the tailnet:\n  App  rows\n']);
 });
 
+test('a wait ends when the servers exit first, saying so', async () => {
+  const deps = {checkIsAnswering: () => Promise.resolve(false), pause: () => Promise.resolve()};
+  expect(await waitForServers(['http://127.0.0.1:6006/index.json'], Promise.resolve(1), deps)).toBe('exited');
+});
+
 test('nothing prints once the servers have exited', async () => {
   const {deps, printed} = createAnnouncingDeps(() => Promise.resolve(false));
   await announceTailnet(createServed(), Promise.resolve(1), deps);
@@ -176,6 +181,7 @@ function createAnnouncingDeps(checkIsAnswering: AnnouncingDeps['checkIsAnswering
 
 function createServed(): ServedTailnet {
   return {
+    url: `https://${HOSTNAME}`,
     env: {},
     rows: '  App  rows',
     loopbackUrls: ['http://127.0.0.1:5380/'],

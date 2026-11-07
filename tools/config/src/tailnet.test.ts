@@ -1,6 +1,6 @@
 import {expect, test} from 'vitest';
 
-import {computeAllowedHosts, readTailnet} from '#/tailnet.ts';
+import {computeAllowedHosts, computeStorybookCors, computeStorybookSecurity, readTailnet} from '#/tailnet.ts';
 
 /*
  * Constants.
@@ -49,4 +49,34 @@ test('a server allows the tailnet name only while one is served', () => {
   expect(computeAllowedHosts({protocol: 'https:', hostname: 'mac.tail1234.ts.net'})).toEqual([
     'mac.tail1234.ts.net'
   ]);
+});
+
+test('a Storybook lets other origins embed and message it only while the tailnet is served', () => {
+  expect(computeStorybookSecurity(undefined)).toEqual({
+    insecureRemoteIframeEmbed: false,
+    insecureIframeMessaging: false
+  });
+  expect(computeStorybookSecurity({protocol: 'https:', hostname: 'mac.tail1234.ts.net'})).toEqual({
+    insecureRemoteIframeEmbed: true,
+    insecureIframeMessaging: true
+  });
+});
+
+test('CORS lets in loopback origins, and only the composed Storybook on the tailnet while one is served', () => {
+  const tailnet = {protocol: 'https:', hostname: 'mac.tail1234.ts.net'} as const;
+  const allows = (cors: ReturnType<typeof computeStorybookCors>, origin: string): boolean =>
+    cors.origin.some(allowed => (typeof allowed === 'string' ? allowed === origin : allowed.test(origin)));
+  const loopbackOnly = computeStorybookCors(undefined, 6008);
+  const withTailnet = computeStorybookCors(tailnet, 6008);
+  expect(allows(loopbackOnly, 'http://127.0.0.1:6008')).toBe(true);
+  expect(allows(loopbackOnly, 'https://mac.tail1234.ts.net:6008')).toBe(false);
+  expect(allows(withTailnet, 'http://localhost:6008')).toBe(true);
+  expect(allows(withTailnet, 'https://mac.tail1234.ts.net:6008')).toBe(true);
+  for (const origin of [
+    'https://mac.tail1234.ts.net:5381',
+    'http://mac.tail1234.ts.net:6008',
+    'https://evil.mac.tail1234.ts.net:6008'
+  ]) {
+    expect(allows(withTailnet, origin), origin).toBe(false);
+  }
 });

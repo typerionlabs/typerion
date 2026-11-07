@@ -27,6 +27,20 @@ off, it gets plain HTTP, and `dev:tailscale` says how to turn them on.
 On this machine, each notebook runs on its own sandbox origin, `<id>.localhost:5381`. The tailnet has
 one name, so all notebooks there share the sandbox origin at port 5381 on it.
 
+## Storybook
+
+`bun run storybook` serves one Storybook at `http://127.0.0.1:6008` that shows the `ui` and editor
+stories together. Each workspace's own Storybook runs beside it, `ui` at port 6006 and the editor at
+6007, and the composed one shows them as refs. `bun run storybook:tailscale`, or
+`bun run storybook --tailscale`, also serves all three on your tailnet, as `dev:tailscale` serves the
+app.
+
+In dev, Storybook lets only its own origin or a loopback page embed and message it, and the composed
+Storybook on the tailnet is neither. Storybook has no list of allowed origins, so while
+`storybook:tailscale` runs, any page, on this machine or any tailnet device, can embed and message the
+`ui` and editor Storybooks, their manager pages included, over loopback too. Their CORS also lets the
+composed Storybook's tailnet origin fetch from them. Plain `storybook` keeps Storybook's defaults.
+
 ## Local notebooks
 
 Choose or drop a `.typerion.md` file on the local app’s home page to open a fresh draft in this
@@ -123,16 +137,17 @@ cleanup may remove its own nodes, so this is retained output rather than a unive
 
 ## Scripts
 
-| Script              | What it does                                                                                                         |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `check`             | Formats, lints and type-checks the repo with Vite+.                                                                  |
-| `comment-fmt:check` | Checks that comments are wrapped and formatted.                                                                      |
-| `dev`               | Builds `ui`'s and the editor's styles, then runs the local app and rebuilds them as they change.                     |
-| `dev:tailscale`     | Runs `dev`, and also serves the local app on this machine's tailnet, over HTTPS where Tailscale issues certificates. |
-| `e2e`               | Builds `ui`'s and the editor's styles, then runs the local app's Playwright specs on its own dev server.             |
-| `fallow:audit`      | Finds dead code, unused exports and dependencies, and dupes.                                                         |
-| `prepare`           | Installs the Git hooks, then generates each workspace's Panda code in dependency order.                              |
-| `storybook`         | Serves `ui`'s Storybook at `127.0.0.1:6006`, on this machine only.                                                   |
-| `test`              | Runs every workspace's `test` script, uncached.                                                                      |
-| `tsrs:build`        | Rebuilds the compiler's vendored tsrs from its pinned release and patch. `--check` compares instead.                 |
-| `typecheck`         | Runs every workspace's `typecheck` script, uncached.                                                                 |
+| Script                | What it does                                                                                                         |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `check`               | Formats, lints and type-checks the repo with Vite+.                                                                  |
+| `comment-fmt:check`   | Checks that comments are wrapped and formatted.                                                                      |
+| `dev`                 | Builds `ui`'s and the editor's styles, then runs the local app and rebuilds them as they change.                     |
+| `dev:tailscale`       | Runs `dev`, and also serves the local app on this machine's tailnet, over HTTPS where Tailscale issues certificates. |
+| `e2e`                 | Builds `ui`'s and the editor's styles, then runs the local app's Playwright specs on its own dev server.             |
+| `fallow:audit`        | Finds dead code, unused exports and dependencies, and dupes.                                                         |
+| `prepare`             | Installs the Git hooks, then generates each workspace's Panda code in dependency order.                              |
+| `storybook`           | Serves the `ui` and editor Storybooks, composed into one at `127.0.0.1:6008`.                                        |
+| `storybook:tailscale` | Runs `storybook`, and also serves every Storybook on this machine's tailnet.                                         |
+| `test`                | Runs every workspace's `test` script, uncached.                                                                      |
+| `tsrs:build`          | Rebuilds the compiler's vendored tsrs from its pinned release and patch. `--check` compares instead.                 |
+| `typecheck`           | Runs every workspace's `typecheck` script, uncached.                                                                 |

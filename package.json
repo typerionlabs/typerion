@@ -15,7 +15,8 @@
     "e2e": "vp run --filter @typerionlabs/ui codegen && vp run --filter @typerionlabs/editor codegen && vp run --no-cache --filter @typerionlabs/local e2e",
     "fallow:audit": "fallow audit",
     "prepare": "vp config && vp run -r codegen",
-    "storybook": "vp run --filter @typerionlabs/ui storybook",
+    "storybook": "bun tools/repo/src/storybook.ts",
+    "storybook:tailscale": "bun tools/repo/src/storybook.ts --tailscale",
     "test": "vp run -r --no-cache test",
     "tsrs:build": "packages/compiler/scripts/tsrs/build.sh",
     "typecheck": "vp run -r --no-cache typecheck"

@@ -38,6 +38,8 @@ export type AnnouncingDeps = {
 
 /** The tailnet a dev command serves: the servers' environment, its addresses, and how to stop it. */
 export type ServedTailnet = {
+  /** The tailnet's base URL, such as `https://mac.tail1234.ts.net`, which each server's port follows. */
+  readonly url: string;
   /** Names the tailnet for the servers, which answer under its name alone beside the loopback's. */
   readonly env: Readonly<Record<string, string>>;
   /** One line for each shown server, its loopback and tailnet addresses side by side. */
@@ -130,18 +132,30 @@ export async function announceTailnet(
   exited: Promise<unknown>,
   deps: AnnouncingDeps
 ): Promise<void> {
+  if ((await waitForServers(served.loopbackUrls, exited, deps)) === 'answering') {
+    deps.print(`\nAlso on the tailnet:\n${served.rows}\n`);
+  }
+}
+
+/**
+ * Waits until every one of `urls` answers, or `exited` settles first, and says which came.
+ * @sideEffect Asks the servers, through `deps`.
+ */
+export async function waitForServers(
+  urls: readonly string[],
+  exited: Promise<unknown>,
+  deps: Pick<AnnouncingDeps, 'checkIsAnswering' | 'pause'>
+): Promise<'answering' | 'exited'> {
   const state = {hasExited: false};
   void exited.finally(() => {
     state.hasExited = true;
   });
-  for (const url of served.loopbackUrls) {
+  for (const url of urls) {
     while (!state.hasExited && !(await deps.checkIsAnswering(url))) {
       await deps.pause();
     }
   }
-  if (!state.hasExited) {
-    deps.print(`\nAlso on the tailnet:\n${served.rows}\n`);
-  }
+  return state.hasExited ? 'exited' : 'answering';
 }
 
 /**
@@ -173,6 +187,7 @@ async function startProxies(
   const scheme = credentials === undefined ? 'http' : 'https';
   const tailnetUrl = computeTailnetUrl(tailnet.hostname, scheme);
   return {
+    url: tailnetUrl,
     env: {[TAILNET_URL_SETTING]: tailnetUrl},
     rows: formatServerRows(servers, tailnetUrl),
     loopbackUrls: computeLoopbackUrls(servers),

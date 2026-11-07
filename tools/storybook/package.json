@@ -1,0 +1,28 @@
+{
+  "name": "@typerionlabs/storybook",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "exports": {
+    "./composed": "./src/composedStorybook.ts",
+    "./workspace": "./src/workspaceStorybook.ts"
+  },
+  "scripts": {
+    "storybook": "storybook dev --host 127.0.0.1 --port 6008 --exact-port",
+    "test": "vp test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@storybook/addon-a11y": "10.6.6",
+    "@storybook/addon-themes": "10.6.6",
+    "@storybook/react-vite": "10.6.6",
+    "@typerionlabs/config": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "storybook": "10.6.6",
+    "valibot": "1.5.0",
+    "vite": "npm:@voidzero-dev/vite-plus-core@1.5.0"
+  }
+}
