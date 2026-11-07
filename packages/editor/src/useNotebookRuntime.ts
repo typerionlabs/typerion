@@ -4,7 +4,7 @@
  */
 
 import {createRuntimeHost} from '@typerionlabs/runtime';
-import type {RuntimeHost} from '@typerionlabs/runtime';
+import type {RuntimeHost, SandboxSeparation} from '@typerionlabs/runtime';
 import {useEffect, useRef, useState} from 'react';
 import type {RefObject} from 'react';
 
@@ -24,7 +24,10 @@ type ScreenPlace = 'on-screen' | 'off-screen';
  * Starts the runtime once the returned `frameRef` and `listRef` are on the page, and stops it with them.
  * @sideEffect Starts and stops the runtime, observes the list's cells, and ticks playing clocks.
  */
-export function useNotebookRuntime(sandboxOrigin: string): {
+export function useNotebookRuntime(
+  sandboxOrigin: string,
+  separation: SandboxSeparation
+): {
   readonly runs: RunStore;
   readonly runtimeRef: RefObject<RuntimeHost | undefined>;
   readonly frameRef: RefObject<HTMLIFrameElement | null>;
@@ -57,7 +60,7 @@ export function useNotebookRuntime(sandboxOrigin: string): {
       frame,
       sandboxOrigin,
       message => runs.update(current => applyRuntimeMessage(current, message)),
-      {theme: readFrameTheme()}
+      {theme: readFrameTheme(), separation}
     );
     runtimeRef.current = runtime;
     restartingRef.current?.resolve(runtime);
@@ -77,7 +80,7 @@ export function useNotebookRuntime(sandboxOrigin: string): {
       runtime.dispose();
       runtimeRef.current = undefined;
     };
-  }, [sandboxOrigin, runs, frameKey]);
+  }, [sandboxOrigin, separation, runs, frameKey]);
 
   useEffect(
     () => () => {

@@ -130,7 +130,8 @@ export function NotebookView({
   const {hero, rows} = useNotebookShape(notebookId, notebook);
   const sourcesRef = useRef(readSources(notebook));
   const {runs, runtimeRef, frameRef, frameKey, restartRuntime, listRef} = useNotebookRuntime(
-    host.sandboxOrigin(notebookId)
+    host.sandboxOrigin(notebookId),
+    host.sandboxSeparation ?? 'host'
   );
   const restoreRuntimeRef = useRef<RuntimeHost | undefined>(undefined);
   const checkingRef = useRef<{

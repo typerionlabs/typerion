@@ -72,11 +72,28 @@ describe('checkSandboxOrigin', () => {
     ['https://notebooks.typerion.dev', 'a subdomain of the app’s host'],
     ['https://dev', 'a parent domain of the app’s host']
   ])('refuses %s, %s', sandboxOrigin => {
-    expect(() => checkSandboxOrigin(sandboxOrigin, 'https://typerion.dev')).toThrow('shares the app’s host');
+    expect(() => checkSandboxOrigin(sandboxOrigin, 'https://typerion.dev', 'host')).toThrow(
+      /the app’s own origin|shares the app’s host/
+    );
   });
 
   test('allows a host of its own, though its name ends in the app’s', () => {
-    expect(() => checkSandboxOrigin('https://xtyperion.dev', 'https://typerion.dev')).not.toThrow();
+    expect(() => checkSandboxOrigin('https://xtyperion.dev', 'https://typerion.dev', 'host')).not.toThrow();
+  });
+
+  test('separation by port allows the app’s host at another port, and still refuses its own origin', () => {
+    const appOrigin = 'https://mac.tail1.ts.net:5380';
+    expect(() => checkSandboxOrigin('https://mac.tail1.ts.net:5381', appOrigin, 'port')).not.toThrow();
+    expect(() => checkSandboxOrigin(appOrigin, appOrigin, 'port')).toThrow('the app’s own origin');
+    expect(() => checkSandboxOrigin('https://sub.mac.tail1.ts.net:5381', appOrigin, 'port')).toThrow(
+      'shares the app’s host'
+    );
+    expect(() => checkSandboxOrigin('http://mac.tail1.ts.net:5380', appOrigin, 'port')).toThrow(
+      'shares the app’s host'
+    );
+    expect(() =>
+      checkSandboxOrigin('http://mac.tail1.ts.net', 'https://mac.tail1.ts.net:80', 'port')
+    ).toThrow('shares the app’s host');
   });
 });
 

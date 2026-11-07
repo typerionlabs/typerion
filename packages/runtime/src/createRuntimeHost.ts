@@ -81,6 +81,13 @@ export type RuntimeHost = {
   readonly dispose: () => void;
 };
 
+/**
+ * How the sandbox origin stands apart from the app's: on a host of its own, or only at another port of
+ * the app's host. An origin's ports share its cookies, so `port` suits only an app that keeps nothing in
+ * cookies, such as one served on a single name with no subdomains to give.
+ */
+export type SandboxSeparation = 'host' | 'port';
+
 type PickMessage = Extract<HostMessage, {readonly type: 'set-table-selection' | 'set-table-match'}>;
 
 type RowPicksInput = Omit<Extract<PickMessage, {readonly type: 'set-table-selection'}>, 'rowIds'> & {
@@ -114,6 +121,10 @@ const RUNTIME_MESSAGE_TYPES: ReadonlySet<unknown> = new Set(
 
 const SECOND_MS = 1000;
 
+const HTTP_PORT = '80';
+
+const HTTPS_PORT = '443';
+
 /** The most table questions waiting at once. The oldest is let go first, as unanswered. */
 const MAX_PENDING_QUERIES = 50;
 
@@ -137,9 +148,9 @@ export function createRuntimeHost(
   frame: HTMLIFrameElement,
   sandboxOrigin: string,
   onMessage: (message: RuntimeMessage) => void,
-  options: {readonly theme: FrameTheme}
+  options: {readonly theme: FrameTheme; readonly separation?: SandboxSeparation}
 ): RuntimeHost {
-  checkSandboxOrigin(sandboxOrigin, window.location.origin);
+  checkSandboxOrigin(sandboxOrigin, window.location.origin, options.separation ?? 'host');
   const state: {
     isReady: boolean;
     nextRunId: number;
@@ -442,25 +453,47 @@ export function createRuntimeHost(
 
 /**
  * The sandbox must be another site's origin to the app. On the app's own origin a cell reaches the
- * app's storage. On the app's host, at another port, it shares the app's cookies. On a subdomain of the
- * app's host, or a parent domain of it, the two can read or set each other's domain cookies.
+ * app's storage. On the app's host, at another port, it shares the app's cookies, which only
+ * `separation: 'port'` accepts. On a subdomain of the app's host, or a parent domain of it, the two
+ * can read or set each other's domain cookies.
  * @throws When `sandboxOrigin` is any of them, or isn't an origin.
  */
-export function checkSandboxOrigin(sandboxOrigin: string, appOrigin: string): void {
+export function checkSandboxOrigin(
+  sandboxOrigin: string,
+  appOrigin: string,
+  separation: SandboxSeparation
+): void {
   const sandboxHost = URL.parse(sandboxOrigin)?.hostname;
   if (sandboxHost === undefined || URL.parse(sandboxOrigin)?.origin !== sandboxOrigin) {
     throw new Error(
       `The sandbox origin must be an origin, such as http://sandbox.localhost:5174, not "${sandboxOrigin}".`
     );
   }
-  const appHost = new URL(appOrigin).hostname;
+  if (sandboxOrigin === new URL(appOrigin).origin) {
+    throw new Error(
+      `The sandbox at ${sandboxOrigin} is the app’s own origin, so a cell could reach the app’s storage. Serve it from an origin of its own.`
+    );
+  }
+  const appUrl = new URL(appOrigin);
+  const appHost = appUrl.hostname;
+  // Under `port`, the app's host is taken only at a port of its own, never the app's under another scheme.
+  const isSamePort = readPort(new URL(sandboxOrigin)) === readPort(appUrl);
+  const isHostRefused = sandboxHost === appHost && (separation === 'host' || isSamePort);
   const isShared =
-    sandboxHost === appHost || sandboxHost.endsWith(`.${appHost}`) || appHost.endsWith(`.${sandboxHost}`);
+    isHostRefused || sandboxHost.endsWith(`.${appHost}`) || appHost.endsWith(`.${sandboxHost}`);
   if (isShared) {
     throw new Error(
       `The sandbox at ${sandboxOrigin} shares the app’s host, ${appHost}, so a cell could reach the app’s storage or cookies. Serve it from a host of its own.`
     );
   }
+}
+
+/** The port `url` names, or its scheme's own. */
+function readPort(url: URL): string {
+  if (url.port !== '') {
+    return url.port;
+  }
+  return url.protocol === 'https:' ? HTTPS_PORT : HTTP_PORT;
 }
 
 function readSelectMode(display: DisplayValue | undefined): TableSelection['mode'] | undefined {

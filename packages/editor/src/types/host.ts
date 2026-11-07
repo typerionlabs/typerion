@@ -1,5 +1,6 @@
 import type {DependencyResolver} from '@typerionlabs/compiler';
 import type {Notebook} from '@typerionlabs/format';
+import type {SandboxSeparation} from '@typerionlabs/runtime';
 
 /*
  * Types.
@@ -72,10 +73,12 @@ export type EditorHost = {
   };
   readonly navigate: (href: string, options?: {readonly replace?: boolean}) => void;
   /**
-   * The sandbox origin a notebook's cells run on. Each notebook has its own, so one notebook's code
-   * never reaches another's storage.
+   * The sandbox origin a notebook's cells run on. Give each notebook its own where the host has names
+   * to give, so one notebook's code never reaches another's storage.
    */
   readonly sandboxOrigin: (notebookId: string) => string;
+  /** How the sandbox origins stand apart from the app's, by default on a host of their own. */
+  readonly sandboxSeparation?: SandboxSeparation;
   /** Finds what a `typerion:` import brings, for the checker. */
   readonly resolve: DependencyResolver;
 };
