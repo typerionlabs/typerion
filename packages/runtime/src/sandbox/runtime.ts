@@ -148,6 +148,9 @@ type CellRun = {
   readonly readModule: (specifier: string) => Readonly<Record<string, unknown>>;
   readonly endBody: () => void;
   readonly stopEffects: () => void;
+  readonly throwIfFailed: () => void;
+  readonly hasFinished: () => boolean;
+  readonly markFinished: () => void;
   readonly dispose: () => void;
   readonly controls: ControlSession;
   readonly disposed: Promise<void>;
@@ -989,6 +992,7 @@ async function evaluateCell(
       importCellModule(parts, cellRun, created),
       cellRun.disposed.then(() => undefined)
     ]);
+    cellRun.throwIfFailed();
     return finishCellModule(runId, name, cellRun, imported, created.moduleUrl, startedAt);
   } catch (error) {
     cellRun.endBody();
@@ -1053,14 +1057,27 @@ function finishCellModule(
     cellRun.readDisplay(),
     cellRun.controls.keep()
   );
+  const pendingControlChanges: {readonly controlId: number; readonly value: ControlValue}[] = [];
+  cellRun.watchControls((controlId, value) => {
+    if (!cellRun.hasFinished()) {
+      pendingControlChanges.push({controlId, value});
+      return;
+    }
+    postToHost({type: 'control-changed', name, controlId, value}, cellRun.generation);
+  });
+  watchSignalExports(name, cellRun, exports, namespace);
   checkIsReadable(result);
+  // Export previews, control recovery and watch initialization can all execute authored reads.
+  cellRun.throwIfFailed();
+  readCellRun(name, cellRun.key);
   replaceModuleUrl(name, moduleUrl);
   exportsByCell.set(name, {language: 'typescript', values: namespace, code: {}});
   postToHost({...result, durationMs: performance.now() - startedAt});
-  cellRun.watchControls((controlId, value) =>
-    postToHost({type: 'control-changed', name, controlId, value}, cellRun.generation)
-  );
-  watchSignalExports(name, cellRun, exports, namespace);
+  cellRun.markFinished();
+  for (const {controlId, value} of pendingControlChanges) {
+    postToHost({type: 'control-changed', name, controlId, value}, cellRun.generation);
+  }
+  pendingControlChanges.length = 0;
   return 'finished';
 }
 
@@ -1076,14 +1093,25 @@ function watchSignalExports(
   namespace: Readonly<Record<string, unknown>>
 ): void {
   const changed = new Map<string, string>();
-  const timer: {id: ReturnType<typeof setTimeout> | undefined} = {id: undefined};
+  const timer: {id: ReturnType<typeof setTimeout> | undefined; isStopped: boolean} = {
+    id: undefined,
+    isStopped: false
+  };
   const send = (): void => {
     timer.id = undefined;
+    if (timer.isStopped) {
+      return;
+    }
     const exports = [...changed].map(([exportName, preview]) => ({name: exportName, preview}));
     changed.clear();
     postToHost({type: 'exports-changed', name: cellName, exports}, cellRun.generation);
   };
-  cellRun.scope.addDisposer(() => clearTimeout(timer.id));
+  cellRun.scope.addDisposer(() => {
+    timer.isStopped = true;
+    clearTimeout(timer.id);
+    timer.id = undefined;
+    changed.clear();
+  });
   for (const {name: exportName, preview} of shown) {
     const value = namespace[exportName];
     if (!checkIsSignal(value)) {
@@ -1092,7 +1120,8 @@ function watchSignalExports(
     const last = {preview};
     cellRun.scope.effect(() => {
       const next = describeSignalPreview(value);
-      if (next === last.preview) {
+      // An authored preview getter can stop the run before this callback returns.
+      if (timer.isStopped || next === last.preview) {
         return;
       }
       last.preview = next;
@@ -1224,23 +1253,29 @@ function createCellRun(
     isTrackingEnded: boolean;
     previousDisposer: typeof runningBody.addDisposer;
     isBodyDone: boolean;
+    isFinished: boolean;
     isStopped: boolean;
     isDisposed: boolean;
     isAbandoned: boolean;
+    failure: {readonly error: unknown} | undefined;
   } = {
     tracking: undefined,
     isTrackingEnded: false,
     previousDisposer: undefined,
     isBodyDone: false,
+    isFinished: false,
     isStopped: false,
     isDisposed: false,
-    isAbandoned: false
+    isAbandoned: false,
+    failure: undefined
   };
   const key = nextRunKey.value;
   // The ES2023 target uses the synchronous Promise constructor to initialize its disposal callback.
   let resolveDisposed: () => void;
-  const disposed = new Promise<void>(resolve => {
+  let rejectDisposed: (error: unknown) => void;
+  const disposed = new Promise<void>((resolve, reject) => {
     resolveDisposed = resolve;
+    rejectDisposed = reject;
   });
   nextRunKey.value += 1;
   const body: {resolve: () => void} = {resolve: () => undefined};
@@ -1252,6 +1287,10 @@ function createCellRun(
       return stopEffects;
     }
     const stop = effect(run);
+    if (state.isStopped) {
+      stop();
+      return stopEffects;
+    }
     stops.add(stop);
     return () => {
       stops.delete(stop);
@@ -1281,10 +1320,44 @@ function createCellRun(
       runningBody.addDisposer = state.previousDisposer;
     }
   };
+  // Every replacement disposes its previous run, which also marks that run abandoned.
+  const checkIsTextActive = (): boolean =>
+    !state.isStopped && !state.isAbandoned && generationByCell.get(cellName) === generation;
   const modules = createBuiltInModules(
     runEffect,
     controls.placer,
     createRunViewParts(cellName, generation, view, scope, face, state),
+    {
+      effect: runEffect,
+      checkIsActive: checkIsTextActive,
+      onText: values => {
+        if (checkIsTextActive()) {
+          const message = {type: 'cell-text' as const, name: cellName, values};
+          postToHost(message, generation);
+        }
+      },
+      onError: error => {
+        if (!checkIsTextActive()) {
+          return;
+        }
+        state.failure = {error};
+        state.isAbandoned = true;
+        rejectDisposed(error);
+        stopEffects();
+        if (!state.isFinished) {
+          return;
+        }
+        outcomeByCell.set(cellName, 'failed');
+        removeModuleUrl(cellName);
+        postToHost({
+          type: 'cell-failed',
+          runId: notebook.runId,
+          name: cellName,
+          durationMs: 0,
+          error: describeError(error)
+        });
+      }
+    },
     language === 'sql' ? finishSqlInputs : undefined
   );
   const stopEffects = (): void => {
@@ -1330,6 +1403,15 @@ function createCellRun(
     },
     endBody,
     stopEffects,
+    throwIfFailed: () => {
+      if (state.failure !== undefined) {
+        throw state.failure.error;
+      }
+    },
+    hasFinished: () => state.isFinished,
+    markFinished: () => {
+      state.isFinished = true;
+    },
     dispose: () => {
       state.isDisposed = true;
       state.isAbandoned = true;

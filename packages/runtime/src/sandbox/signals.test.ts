@@ -42,6 +42,159 @@ describe('signals', () => {
     expect(runs.get()).toBe(3);
   });
 
+  test('does not invoke an effect disposed while refreshing its computed dependency', async () => {
+    const trigger = signal(0);
+    const seen: number[] = [];
+    const cleanups = {count: 0};
+    const value = computed(() => {
+      const current = trigger.get();
+      if (current === 1) {
+        stop();
+      }
+      return current;
+    });
+    const stop = effect(() => {
+      seen.push(value.get());
+      return () => {
+        cleanups.count += 1;
+      };
+    });
+
+    trigger.set(1);
+    await settle();
+
+    expect(seen).toEqual([0]);
+    expect(cleanups.count).toBe(1);
+    trigger.set(2);
+    await settle();
+    stop();
+    expect(seen).toEqual([0]);
+    expect(cleanups.count).toBe(1);
+  });
+
+  test('does not refresh or reactivate late computed reads after stopping inside its callback', async () => {
+    const trigger = signal(0);
+    const source = signal(0);
+    const reads = {count: 0};
+    const cleanups: string[] = [];
+    const late = computed(() => {
+      reads.count += 1;
+      return source.get();
+    });
+    const stop = effect(() => {
+      if (trigger.get() === 0) {
+        return () => {
+          cleanups.push('initial');
+        };
+      }
+      stop();
+      late.get();
+      // A disposed finalizer must neither refresh nor activate this now-stale computed.
+      source.set(1);
+      return () => {
+        cleanups.push('stopped');
+      };
+    });
+
+    trigger.set(1);
+    await settle();
+
+    expect(reads.count).toBe(1);
+    expect(cleanups).toEqual(['initial', 'stopped']);
+    source.set(2);
+    await settle();
+    stop();
+    expect(reads.count).toBe(1);
+    expect(cleanups).toEqual(['initial', 'stopped']);
+  });
+
+  test('keeps dormant computed dependency versions when its last observer stops during refresh', async () => {
+    const amount = signal(1);
+    const previous = signal(4);
+    const current = signal(8);
+    const reads = {count: 0};
+    const value = computed(() => {
+      reads.count += 1;
+      if (amount.get() === 2) {
+        stop();
+        return current.get();
+      }
+      return previous.get();
+    });
+    const stop = effect(() => {
+      value.get();
+    });
+
+    amount.set(2);
+    await settle();
+    expect(value.get()).toBe(8);
+    expect(reads.count).toBe(2);
+    current.set(9);
+    expect(value.get()).toBe(9);
+    expect(reads.count).toBe(3);
+    previous.set(5);
+    expect(value.get()).toBe(9);
+    expect(reads.count).toBe(3);
+    stop();
+  });
+
+  test('does not activate later computed dependencies after deactivation during relinking', async () => {
+    const amount = signal(1);
+    const firstInput = signal(0);
+    const laterInput = signal(0);
+    const laterReads = {count: 0};
+    const first = computed(() => {
+      const value = firstInput.get();
+      if (value === 1) {
+        stop();
+      }
+      return value;
+    });
+    const later = computed(() => {
+      laterReads.count += 1;
+      return laterInput.get();
+    });
+    const value = computed(() => {
+      if (amount.get() === 1) {
+        return 0;
+      }
+      const result = first.get() + later.get();
+      firstInput.set(1);
+      laterInput.set(1);
+      return result;
+    });
+    const seen: number[] = [];
+    const stop = effect(() => {
+      seen.push(value.get());
+    });
+
+    amount.set(2);
+    await settle();
+
+    expect(laterReads.count).toBe(1);
+    expect(seen).toEqual([0]);
+    stop();
+  });
+
+  test('does not activate reads collected after a body tracker is disposed', async () => {
+    const source = signal(0);
+    const reads = {count: 0};
+    const invalidations: unknown[] = [];
+    const value = computed(() => {
+      reads.count += 1;
+      return source.get();
+    });
+    const tracking = beginTracking(change => invalidations.push(change));
+    tracking.dispose();
+    value.get();
+    source.set(1);
+    tracking.end();
+    await settle();
+
+    expect(reads.count).toBe(1);
+    expect(invalidations).toEqual([]);
+  });
+
   test('a tracker invalidates once, for a change that came before it ended too, and names it', async () => {
     const count = signal(1);
     const invalidations: unknown[] = [];

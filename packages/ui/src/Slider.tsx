@@ -1,9 +1,10 @@
+import {formatControlValue} from '@typerionlabs/format/numbers';
 import {useId, useRef, useState} from 'react';
 import type {CSSProperties} from 'react';
 import {useLocale} from 'react-aria-components';
 
 import {useEarlyInput} from '#/earlyInput.ts';
-import {formatControlValue, joinUnit} from '#/numberText.ts';
+import {joinUnit} from '#/numberText.ts';
 import {ResetButton} from '#/ResetButton.tsx';
 import {readThumbPx, useValueText} from '#/sliderInput.ts';
 import {

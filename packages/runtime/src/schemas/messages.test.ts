@@ -5,6 +5,8 @@ import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {
   hostMessageSchema,
   MAX_DROP_CELLS,
+  MAX_CELL_TEXT_LENGTH,
+  MAX_CELL_TEXT_VALUES,
   RUNTIME_CHANNEL,
   runtimeEnvelopeSchema,
   runtimeMessageSchema
@@ -134,5 +136,84 @@ describe('runtime transport envelopes', () => {
     );
     expect(v.is(hostMessageSchema, {...run, cellGenerations: [{name: 'other', generation: 0}]})).toBe(false);
     expect(v.is(hostMessageSchema, {...run, cellGenerations: []})).toBe(false);
+  });
+});
+
+describe('cell-text messages', () => {
+  test('holds ordered prose without applying the short-label cap', () => {
+    const values = ['', '<literal> & prose', 'x'.repeat(MAX_TEXT_LENGTH + 1)];
+    const event = {channel: RUNTIME_CHANNEL, type: 'cell-text', name: 'prose', values};
+    const parsed = v.safeParse(runtimeMessageSchema, event);
+
+    expect(parsed.success && parsed.output).toEqual(event);
+    expect(v.is(runtimeEnvelopeSchema, {channel: RUNTIME_CHANNEL, event, generation: 2})).toBe(true);
+    expect(v.is(runtimeEnvelopeSchema, {channel: RUNTIME_CHANNEL, event})).toBe(false);
+  });
+
+  test.each([undefined, 'prose', [12], [null], [undefined], [{text: 'prose'}]])(
+    'rejects malformed text values %j',
+    values => {
+      expect(
+        v.is(runtimeMessageSchema, {
+          channel: RUNTIME_CHANNEL,
+          type: 'cell-text',
+          name: 'prose',
+          values
+        })
+      ).toBe(false);
+    }
+  );
+
+  test('refuses excess counts before reading any entry', () => {
+    const values = Array.from({length: MAX_CELL_TEXT_VALUES + 1}, () => '');
+    Object.defineProperty(values, 0, {
+      get: () => {
+        throw new Error('Text entries must not be read.');
+      }
+    });
+
+    expect(
+      v.is(runtimeMessageSchema, {
+        channel: RUNTIME_CHANNEL,
+        type: 'cell-text',
+        name: 'prose',
+        values
+      })
+    ).toBe(false);
+  });
+
+  test.each([12, 'x'.repeat(MAX_CELL_TEXT_LENGTH + 1)])(
+    'refuses an invalid prefix without traversing the remaining values',
+    first => {
+      const values = [first, 'unread'];
+      Object.defineProperty(values, 1, {
+        get: () => {
+          throw new Error('The refused suffix must not be read.');
+        }
+      });
+
+      expect(
+        v.is(runtimeMessageSchema, {
+          channel: RUNTIME_CHANNEL,
+          type: 'cell-text',
+          name: 'prose',
+          values
+        })
+      ).toBe(false);
+    }
+  );
+
+  test('applies the aggregate budget across values and accepts its exact boundary', () => {
+    const message = {channel: RUNTIME_CHANNEL, type: 'cell-text', name: 'prose'};
+    const first = 'x'.repeat(MAX_CELL_TEXT_LENGTH - 1);
+
+    expect(v.is(runtimeMessageSchema, {...message, values: [first, 'y']})).toBe(true);
+    expect(v.is(runtimeMessageSchema, {...message, values: [first, 'yz']})).toBe(false);
+    expect(
+      v.is(runtimeMessageSchema, {
+        ...message,
+        values: Array.from({length: MAX_CELL_TEXT_VALUES}, () => '')
+      })
+    ).toBe(true);
   });
 });

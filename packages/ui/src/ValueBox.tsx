@@ -1,15 +1,10 @@
+import {formatControlValue} from '@typerionlabs/format/numbers';
 import {useRef, useState} from 'react';
 import type {CSSProperties} from 'react';
 import {useLocale} from 'react-aria-components';
 
 import {useEarlyInput} from '#/earlyInput.ts';
-import {
-  formatControlInput,
-  formatControlValue,
-  parseLocaleNumber,
-  readReaderLocale,
-  SERVER_LOCALE
-} from '#/numberText.ts';
+import {formatControlInput, parseLocaleNumber, readReaderLocale, SERVER_LOCALE} from '#/numberText.ts';
 import {VALUE_BOX_VARS} from '#/theme/controlVars.ts';
 
 /*

@@ -74,6 +74,17 @@ Pass the build's `moduleUrlByPackage` to `RuntimeHost.run`. The runtime fixture
 `packages/runtime/fixtures/react-view.typerion.md` demonstrates slider subscriptions, React-local
 counter state, repeated mounting and retirement.
 
+## Live text
+
+`typerion:text` exports `display(...values)`. Pass signals directly: their text updates without
+rerunning the cell body. The host receives ordered `cell-text` values for the current run generation.
+Numbers use the reader's locale and the shared `@typerionlabs/format/numbers` policy.
+
+One update accepts at most 1,000 values and 1,000,000 aggregate UTF-16 code units. Exact boundaries
+pass. Count refusal happens before signal reads, and an oversized prefix stops before the next
+value is formatted. A refusal fails its originating cell even if authored code catches the error.
+Retirement stops its subscriptions and makes retained `display` functions reject further use.
+
 ## Stopping Python and R cells
 
 `RuntimeHost.stopCell` fails the running cell and retires its language worker. Subsequent cells use a

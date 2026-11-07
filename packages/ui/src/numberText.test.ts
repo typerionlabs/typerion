@@ -1,6 +1,7 @@
+import {formatControlValue} from '@typerionlabs/format/numbers';
 import {describe, expect, test} from 'vitest';
 
-import {formatControlInput, formatControlValue, parseLocaleNumber} from '#/numberText.ts';
+import {formatControlInput, parseLocaleNumber} from '#/numberText.ts';
 
 /*
  * Tests.

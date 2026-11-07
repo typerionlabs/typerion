@@ -8,17 +8,13 @@ import {BUILT_IN_EXPORTS} from '#/sandbox/builtInModules.ts';
 
 const DECLARED = inject('declaredBuiltInExports');
 
-const NOT_YET = ['typerion:text'];
-
 /*
  * Tests.
  */
 
 describe('BUILT_IN_EXPORTS', () => {
-  test('gives the modules the compiler declares, but those not yet built', () => {
-    expect(Object.keys(DECLARED).toSorted()).toEqual(
-      [...Object.keys(BUILT_IN_EXPORTS), ...NOT_YET].toSorted()
-    );
+  test('gives exactly the modules the compiler declares', () => {
+    expect(Object.keys(DECLARED).toSorted()).toEqual(Object.keys(BUILT_IN_EXPORTS).toSorted());
   });
 
   test.each(Object.keys(BUILT_IN_EXPORTS))('gives exactly the values %s declares', specifier => {

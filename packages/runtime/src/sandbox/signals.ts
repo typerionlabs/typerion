@@ -23,6 +23,11 @@ type Source = {
 
 type Consumer = {
   reads: Map<Source, number>;
+  /** Effects can retire while an authored dependency refresh or callback is still on the stack. */
+  isDisposed?: boolean;
+  /** An unobserved computed keeps its cached read versions without subscribing to them. */
+  isLive?: boolean;
+  previousReads?: Map<Source, number>;
   readonly notify: () => void;
 };
 
@@ -83,16 +88,21 @@ export function computed<T>(
   options?: {readonly equals?: (a: T, b: T) => boolean}
 ): Signal<T> {
   const equals = options?.equals ?? Object.is;
-  const state: {value: T | undefined; hasValue: boolean; isLive: boolean; checkedEpoch: number} = {
+  const state: {value: T | undefined; hasValue: boolean; checkedEpoch: number} = {
     value: undefined,
     hasValue: false,
-    isLive: false,
     checkedEpoch: -1
   };
-  const consumer: Consumer = {reads: new Map(), notify: () => notifyObservers(node)};
+  const consumer: Consumer = {
+    reads: new Map(),
+    isLive: false,
+    previousReads: undefined,
+    notify: () => notifyObservers(node)
+  };
 
   const recompute = (): void => {
     const previous = consumer.reads;
+    consumer.previousReads = previous;
     consumer.reads = new Map();
     try {
       const next = runAs(consumer, compute);
@@ -107,8 +117,12 @@ export function computed<T>(
       node.version += 1;
       throw error;
     } finally {
-      if (state.isLive) {
-        relink(consumer, previous);
+      try {
+        if (consumer.isLive) {
+          relink(consumer, previous);
+        }
+      } finally {
+        consumer.previousReads = undefined;
       }
     }
   };
@@ -142,16 +156,15 @@ export function computed<T>(
     refresh,
     activate() {
       refresh();
-      state.isLive = true;
-      for (const source of consumer.reads.keys()) {
-        subscribe(source, consumer);
+      if (node.observers.size === 0) {
+        return;
       }
+      consumer.isLive = true;
+      subscribeReads(consumer);
     },
     deactivate() {
-      state.isLive = false;
-      for (const source of consumer.reads.keys()) {
-        unsubscribe(source, consumer);
-      }
+      consumer.isLive = false;
+      detachReads(consumer);
     }
   };
   registry.add(handle);
@@ -166,11 +179,10 @@ export function computed<T>(
 export function effect(run: () => void | (() => void)): () => void {
   const state: {
     cleanup: (() => void) | undefined;
-    isDisposed: boolean;
     isQueued: boolean;
     isRunning: boolean;
     hasRun: boolean;
-  } = {cleanup: undefined, isDisposed: false, isQueued: false, isRunning: false, hasRun: false};
+  } = {cleanup: undefined, isQueued: false, isRunning: false, hasRun: false};
 
   const runCleanup = (): void => {
     const current = state.cleanup;
@@ -184,8 +196,10 @@ export function effect(run: () => void | (() => void)): () => void {
 
   const consumer: Consumer = {
     reads: new Map(),
+    isDisposed: false,
+    previousReads: undefined,
     notify() {
-      if (!state.isDisposed && !state.isQueued && !state.isRunning) {
+      if (!consumer.isDisposed && !state.isQueued && !state.isRunning) {
         state.isQueued = true;
         enqueue(execute);
       }
@@ -194,12 +208,19 @@ export function effect(run: () => void | (() => void)): () => void {
 
   const execute = (): void => {
     state.isQueued = false;
-    if (state.isDisposed || (state.hasRun && !hasChangedDependency(consumer.reads))) {
+    if (consumer.isDisposed || (state.hasRun && !hasChangedDependency(consumer.reads))) {
+      return;
+    }
+    if (consumer.isDisposed) {
       return;
     }
     state.hasRun = true;
     runCleanup();
+    if (consumer.isDisposed) {
+      return;
+    }
     const previous = consumer.reads;
+    consumer.previousReads = previous;
     consumer.reads = new Map();
     state.isRunning = true;
     try {
@@ -209,17 +230,16 @@ export function effect(run: () => void | (() => void)): () => void {
       graph.reportEffectError(error);
     } finally {
       state.isRunning = false;
-      markReadsCurrent(consumer);
-      relink(consumer, previous);
+      settleEffect(consumer, previous, runCleanup);
     }
   };
 
   execute();
   return () => {
-    if (state.isDisposed) {
+    if (consumer.isDisposed) {
       return;
     }
-    state.isDisposed = true;
+    consumer.isDisposed = true;
     runCleanup();
     unlinkAll(consumer);
   };
@@ -256,16 +276,16 @@ export function beginTracking(
   readonly end: () => void;
   readonly dispose: () => void;
 } {
-  const state = {isDone: false, isQueued: false};
+  const state = {isQueued: false};
 
   const dispose = (): void => {
-    state.isDone = true;
+    consumer.isDisposed = true;
     unlinkAll(consumer);
   };
 
   const invalidate = (timing: 'during-body' | 'after-body'): void => {
     const signals = listChangedSignals(consumer.reads);
-    if (state.isDone || signals.length === 0) {
+    if (consumer.isDisposed || signals.length === 0) {
       return;
     }
     dispose();
@@ -283,8 +303,9 @@ export function beginTracking(
 
   const consumer: Consumer = {
     reads: new Map(),
+    isDisposed: false,
     notify() {
-      if (!state.isDone && !state.isQueued) {
+      if (!consumer.isDisposed && !state.isQueued) {
         state.isQueued = true;
         enqueue(fire);
       }
@@ -295,6 +316,9 @@ export function beginTracking(
   return {
     end: () => {
       graph.activeConsumer = previous;
+      if (consumer.isDisposed) {
+        return;
+      }
       relink(consumer, new Map());
       // A change that came before the subscription, such as the body's own set, invalidates now.
       invalidate('during-body');
@@ -328,7 +352,7 @@ function runAs<T>(consumer: Consumer | undefined, read: () => T): T {
 /** @sideEffect Records `source` on the active consumer. */
 function trackRead(source: Source): void {
   const consumer = graph.activeConsumer;
-  if (consumer !== undefined && !consumer.reads.has(source)) {
+  if (consumer !== undefined && !consumer.isDisposed && !consumer.reads.has(source)) {
     consumer.reads.set(source, source.version);
   }
 }
@@ -345,13 +369,24 @@ function subscribe(source: Source, consumer: Consumer): void {
   const wasUnobserved = source.observers.size === 0;
   source.observers.add(consumer);
   if (wasUnobserved) {
-    source.activate?.();
+    try {
+      source.activate?.();
+    } finally {
+      deactivateIfUnobserved(source);
+    }
   }
 }
 
 /** @sideEffect Removes `consumer` from `source`'s observers, putting a computed left with none to sleep. */
 function unsubscribe(source: Source, consumer: Consumer): void {
-  if (source.observers.delete(consumer) && source.observers.size === 0) {
+  if (source.observers.delete(consumer)) {
+    deactivateIfUnobserved(source);
+  }
+}
+
+/** An activating computed can lose its last observer during its authored refresh. */
+function deactivateIfUnobserved(source: Source): void {
+  if (source.observers.size === 0) {
     source.deactivate?.();
   }
 }
@@ -363,35 +398,66 @@ function relink(consumer: Consumer, previous: ReadonlyMap<Source, number>): void
       unsubscribe(source, consumer);
     }
   }
+  subscribeReads(consumer);
+}
+
+/** @sideEffect Subscribes only while the consumer still owns its current read set. */
+function subscribeReads(consumer: Consumer): void {
   for (const source of consumer.reads.keys()) {
+    if (consumer.isDisposed || consumer.isLive === false) {
+      return;
+    }
     subscribe(source, consumer);
+  }
+}
+
+/** @sideEffect Detaches both sides of a read-set swap without invalidating a computed's cache. */
+function detachReads(consumer: Consumer): void {
+  for (const source of consumer.reads.keys()) {
+    unsubscribe(source, consumer);
+  }
+  if (consumer.previousReads !== undefined) {
+    for (const source of consumer.previousReads.keys()) {
+      unsubscribe(source, consumer);
+    }
   }
 }
 
 /** @sideEffect Ends every subscription of `consumer`. */
 function unlinkAll(consumer: Consumer): void {
-  for (const source of consumer.reads.keys()) {
-    unsubscribe(source, consumer);
+  detachReads(consumer);
+  // Clearing in place also ends any dependency iterator whose authored refresh disposed this reader.
+  consumer.reads.clear();
+  if (consumer.previousReads !== undefined) {
+    consumer.previousReads.clear();
+    consumer.previousReads = undefined;
   }
-  consumer.reads = new Map();
 }
 
 /** A source that throws counts as changed. */
 function listChangedSignals(reads: ReadonlyMap<Source, number>): readonly Signal<unknown>[] {
-  return [...reads].flatMap(([source, seenVersion]) => {
+  const changed: Signal<unknown>[] = [];
+  for (const [source, seenVersion] of reads) {
     try {
       source.refresh();
+      if (source.version !== seenVersion) {
+        changed.push(source.handle);
+      }
     } catch {
-      return [source.handle];
+      changed.push(source.handle);
     }
-    return source.version === seenVersion ? [] : [source.handle];
-  });
+  }
+  return changed;
 }
 
 /** @sideEffect Records each of `consumer`'s reads at its version now. */
 function markReadsCurrent(consumer: Consumer): void {
   for (const source of consumer.reads.keys()) {
-    consumer.reads.set(source, readCurrentVersion(source));
+    const version = readCurrentVersion(source);
+    if (consumer.isDisposed) {
+      return;
+    }
+    consumer.reads.set(source, version);
   }
 }
 
@@ -455,4 +521,22 @@ function flush(): void {
   graph.chainedFlushes = 0;
   graph.queue = [];
   graph.reportEffectError(new Error(LOOP_MESSAGE));
+}
+
+/** @sideEffect Settles reads and releases work created while the effect was being disposed. */
+function settleEffect(consumer: Consumer, previous: Map<Source, number>, runCleanup: () => void): void {
+  try {
+    if (!consumer.isDisposed) {
+      markReadsCurrent(consumer);
+    }
+    if (!consumer.isDisposed) {
+      relink(consumer, previous);
+    }
+  } finally {
+    if (consumer.isDisposed) {
+      runCleanup();
+      unlinkAll(consumer);
+    }
+    consumer.previousReads = undefined;
+  }
 }

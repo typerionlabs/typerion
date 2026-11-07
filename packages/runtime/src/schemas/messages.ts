@@ -49,6 +49,12 @@ export const MAX_LOG_ENTRY_LENGTH = 10_000;
 /** The most text one batch of a cell's log holds, so a flood of long entries stays a small message. */
 export const MAX_LOG_BATCH_LENGTH = 1_000_000;
 
+/** Prose can hold long values, but one update stays within the same text budget as a log batch. */
+export const MAX_CELL_TEXT_LENGTH = 1_000_000;
+
+/** Bounds placeholder lists before either formatting or schema traversal. */
+export const MAX_CELL_TEXT_VALUES = 1000;
+
 export const LOG_LEVELS = ['log', 'info', 'warn', 'error', 'debug'] as const;
 
 /** Few enough that a forged legend costs nothing to refuse. */
@@ -311,6 +317,29 @@ const legendEntriesSchema = v.pipe(
   v.array(legendEntrySchema)
 );
 
+/** Checks the count and aggregate text before Valibot visits individual values. */
+export const cellTextValuesSchema = v.pipe(
+  v.custom<readonly unknown[]>(
+    input => Array.isArray(input) && input.length <= MAX_CELL_TEXT_VALUES,
+    `Text display accepts at most ${MAX_CELL_TEXT_VALUES} values.`
+  ),
+  v.custom<readonly string[]>(input => {
+    // A refused prefix must not make the boundary read any remaining entries.
+    let totalLength = 0;
+    for (const value of input as readonly unknown[]) {
+      if (typeof value !== 'string') {
+        return false;
+      }
+      totalLength += value.length;
+      if (totalLength > MAX_CELL_TEXT_LENGTH) {
+        return false;
+      }
+    }
+    return true;
+  }, `Text display accepts strings totaling at most ${MAX_CELL_TEXT_LENGTH} UTF-16 code units.`),
+  v.array(v.string())
+);
+
 export const runtimeMessageSchema = v.variant('type', [
   v.strictObject({channel: channelSchema, type: v.literal('ready')}),
   v.strictObject({
@@ -389,6 +418,12 @@ export const runtimeMessageSchema = v.variant('type', [
     type: v.literal('cell-legend'),
     name: textSchema,
     entries: legendEntriesSchema
+  }),
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('cell-text'),
+    name: textSchema,
+    values: cellTextValuesSchema
   }),
   /** A page of a cell's table, or none for a cell that shows no table. */
   v.strictObject({

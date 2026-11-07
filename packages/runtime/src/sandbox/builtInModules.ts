@@ -9,6 +9,8 @@ import type {ControlPlacer} from '#/sandbox/controls.ts';
 import {createReactModule} from '#/sandbox/reactModule.ts';
 import {computed, effect, signal, untrack} from '#/sandbox/signals.ts';
 import {createSqlModule} from '#/sandbox/sql/sqlModule.ts';
+import {createTextModule} from '#/sandbox/textModule.ts';
+import type {TextModuleParts} from '#/sandbox/textModule.ts';
 import {createViewModule} from '#/sandbox/viewModule.ts';
 import type {ViewModuleParts} from '#/sandbox/viewModule.ts';
 
@@ -36,9 +38,16 @@ const NAMES_ONLY_VIEW: ViewModuleParts = {
   }
 };
 
+const NAMES_ONLY_TEXT: TextModuleParts = {
+  effect,
+  checkIsActive: () => false,
+  onText: () => undefined,
+  onError: () => undefined
+};
+
 /** Each built-in module's export names, by its specifier, read off the values themselves. */
 export const BUILT_IN_EXPORTS: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
-  Object.entries(createBuiltInModules(effect, NAMES_ONLY_PLACER, NAMES_ONLY_VIEW)).map(
+  Object.entries(createBuiltInModules(effect, NAMES_ONLY_PLACER, NAMES_ONLY_VIEW, NAMES_ONLY_TEXT)).map(
     ([specifier, values]) => [specifier, Object.keys(values)]
   )
 );
@@ -52,11 +61,13 @@ export function createBuiltInModules(
   runEffect: typeof effect,
   placer: ControlPlacer,
   view: ViewModuleParts,
+  text: TextModuleParts,
   finishSqlInputs?: () => void
 ): Readonly<Record<string, Readonly<Record<string, unknown>>>> {
   return {
     'typerion:signal': {signal, computed, effect: runEffect, untrack},
     'typerion:input': createControls(placer),
+    'typerion:text': createTextModule(text),
     'typerion:sql': createSqlModule(view.scope, finishSqlInputs),
     'typerion:view': createViewModule(view),
     'typerion:react': createReactModule(view)
