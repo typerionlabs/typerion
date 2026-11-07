@@ -1,7 +1,8 @@
 /*
- * The app answers under `127.0.0.1` alone. Browser storage is kept per origin, so `localhost` and
- * `[::1]` redirect there, where the drafts are, and any other name is refused, so a page elsewhere can't
- * reach the app through a name it points at this machine.
+ * The app answers under `127.0.0.1`, and under this machine's tailnet name when the dev script serves
+ * the tailnet. Browser storage is kept per origin, so `localhost` and `[::1]` redirect to `127.0.0.1`,
+ * where the drafts are, and any other name is refused, so a page elsewhere can't reach the app through
+ * a name it points at this machine.
  */
 
 import type {IncomingMessage, Server, ServerResponse} from 'node:http';
@@ -27,9 +28,15 @@ const MISDIRECTED = 421;
 
 /**
  * Whether the app serves a request sent with `host` for `target`, sends it to its own name, or refuses
- * it. A target that isn't a path, such as a whole URL, is malformed.
+ * it. A target that isn't a path, such as a whole URL, is malformed. `tailnetHostname` is the one more
+ * name served, and a tailnet address is refused, since it has no certificate of its own.
  */
-export function routeAppRequest(host: string | undefined, target: string, appPort: number) {
+export function routeAppRequest(
+  host: string | undefined,
+  target: string,
+  appPort: number,
+  tailnetHostname: string | undefined
+) {
   if (!target.startsWith('/')) {
     return {kind: 'malformed'} as const;
   }
@@ -37,7 +44,7 @@ export function routeAppRequest(host: string | undefined, target: string, appPor
   if (url === null || readPort(url) !== appPort) {
     return {kind: 'refuse'} as const;
   }
-  if (url.hostname === APP_HOSTNAME) {
+  if (url.hostname === APP_HOSTNAME || url.hostname === tailnetHostname) {
     return {kind: 'serve'} as const;
   }
   if (REDIRECTED_HOSTNAMES.includes(url.hostname)) {
@@ -53,9 +60,10 @@ export function routeAppRequest(host: string | undefined, target: string, appPor
 export function answerOffAppRequest(
   request: IncomingMessage,
   response: ServerResponse,
-  appPort: number
+  appPort: number,
+  tailnetHostname: string | undefined
 ): 'answered' | 'serve' {
-  const route = routeAppRequest(request.headers.host, request.url ?? '/', appPort);
+  const route = routeAppRequest(request.headers.host, request.url ?? '/', appPort, tailnetHostname);
   if (route.kind === 'serve') {
     return 'serve';
   }
@@ -71,12 +79,12 @@ export function answerOffAppRequest(
 
 /**
  * The app's port on `[::1]`, which sends every request to the app. A machine without IPv6 gets
- * `undefined`.
+ * `undefined`. The tailnet's proxy reaches the app on `127.0.0.1`, so its name is refused here.
  * @sideEffect Listens on `[::1]:appPort`.
  */
 export function startIpv6Redirect(appPort: number): Promise<Server | undefined> {
   return listenIpv6(
-    (request, response) => void answerOffAppRequest(request, response, appPort),
+    (request, response) => void answerOffAppRequest(request, response, appPort, undefined),
     appPort,
     'the app under localhost'
   );

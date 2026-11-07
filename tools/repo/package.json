@@ -2,8 +2,14 @@
   "name": "@typerionlabs/repo",
   "private": true,
   "type": "module",
+  "imports": {
+    "#/*": "./src/*"
+  },
   "scripts": {
     "test": "vp test",
     "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.0"
   }
 }

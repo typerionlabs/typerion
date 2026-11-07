@@ -2,7 +2,9 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023"],
-    "types": ["node"]
+    "types": ["node", "bun"],
+    // Bun 1.4 doesn't resolve the package's `#/*` imports when it runs a script, but it reads these.
+    "paths": {"#/*": ["./src/*"]}
   },
   "include": ["src"]
 }

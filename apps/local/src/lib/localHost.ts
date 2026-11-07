@@ -1,7 +1,7 @@
 import {createBrowserStore} from '@typerionlabs/editor';
 import type {EditorHost} from '@typerionlabs/editor';
 
-import {computeSandboxOrigin, readPort} from '#/lib/origins.ts';
+import {computeSandboxOrigin} from '#/lib/origins.ts';
 
 /*
  * Helpers.
@@ -17,7 +17,9 @@ export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
     store: createBrowserStore(),
     paths: {home: '/', edit: id => `/drafts/${id}/edit`},
     navigate,
-    sandboxOrigin: notebookId => computeSandboxOrigin(notebookId, readPort(new URL(window.location.href))),
+    sandboxOrigin: notebookId => computeSandboxOrigin(notebookId, new URL(window.location.href)),
+    // The app keeps no cookies, so a sandbox at another port of its tailnet name reaches nothing of it.
+    sandboxSeparation: 'port',
     // Libraries and other notebooks aren't served locally, so every `typerion:` import is missing.
     resolve: () => Promise.resolve({kind: 'missing'})
   };

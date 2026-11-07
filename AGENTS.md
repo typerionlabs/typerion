@@ -226,8 +226,9 @@ Panda's docs; don't invent a pattern.
   provider) or a sandbox origin template. Dev tooling may detect the machine, such as a running
   Tailscale, and turns what it finds into config.
 - **The environments:** pure localhost, the tailnet (dev on this machine, reached from another device),
-  staging and production. Localhost and the tailnet share one dev config: `bun run dev` detects
-  Tailscale and derives the tailnet's origins itself, and `--no-tailnet` turns that off.
+  staging and production. Localhost and the tailnet share one dev config: `bun run dev` serves
+  localhost, and `bun run dev:tailscale` (or `--tailscale`) also serves the tailnet, deriving its
+  origins from Tailscale.
 - **Use the runtime's own loading, never a hand-written parser.** Bun loads `.env`, `.env.<NODE_ENV>`
   and `.env.local` by itself; a file elsewhere, such as one every worktree shares, is passed with
   `bun --env-file=<path>`. A value already in the shell wins over the file.

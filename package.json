@@ -10,7 +10,8 @@
   "scripts": {
     "check": "vp check",
     "comment-fmt:check": "comment-fmt --check",
-    "dev": "vp run --filter @typerionlabs/ui codegen && vp run --filter @typerionlabs/editor codegen && vp run -r --parallel dev",
+    "dev": "bun tools/repo/src/dev.ts",
+    "dev:tailscale": "bun tools/repo/src/dev.ts --tailscale",
     "e2e": "vp run --filter @typerionlabs/ui codegen && vp run --filter @typerionlabs/editor codegen && vp run --no-cache --filter @typerionlabs/local e2e",
     "fallow:audit": "fallow audit",
     "prepare": "vp config && vp run -r codegen",

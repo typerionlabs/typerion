@@ -6,6 +6,7 @@ import {defineConfig} from 'vite-plus';
 
 import {APP_HOSTNAME} from '#/lib/origins.ts';
 import {localServers} from '#/server/localServers.ts';
+import {readTailnet} from '#/server/tailnet.ts';
 
 /*
  * Constants.
@@ -17,6 +18,9 @@ import {localServers} from '#/server/localServers.ts';
  */
 const DEV_PORT = 5380;
 
+/** Set when the repo's dev script also serves this machine's tailnet name, on a proxy to the loopback. */
+const tailnet = readTailnet(process.env);
+
 /*
  * Config.
  */
@@ -26,6 +30,8 @@ export default defineConfig({
     host: APP_HOSTNAME,
     port: DEV_PORT,
     strictPort: true,
+    // Vite refuses a name it doesn't know, which keeps DNS rebinding out, so the tailnet's is named.
+    allowedHosts: tailnet === undefined ? [] : [tailnet.hostname],
     // Vite answers any origin by default, which would let a notebook's sandbox, another site on this
     // machine, read the app's pages and source.
     cors: false
@@ -40,7 +46,7 @@ export default defineConfig({
     ]
   },
   plugins: [
-    localServers(),
+    localServers(tailnet),
     pandacss(),
     tanstackStart(),
     // React's plugin comes after Start's.

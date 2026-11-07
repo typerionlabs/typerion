@@ -12,6 +12,21 @@ bun run check
 bun run test
 ```
 
+## Dev server
+
+`bun run dev` serves the local app at `http://127.0.0.1:5380`, on this machine only.
+`bun run dev:tailscale`, or `bun run dev --tailscale`, also serves it on your tailnet at
+`https://<machine>.<tailnet>.ts.net:5380`, so a phone on the tailnet can open it. Tailscale must be
+running and signed in. Otherwise the app stays on this machine, and `dev:tailscale` says why.
+
+The servers listen on the loopback only, and a proxy listens on the Tailscale addresses alone, so no
+other network reaches them. The tailnet uses Tailscale's HTTPS certificate, because phones turn off
+browser APIs such as `crypto.subtle` on plain-HTTP pages. If your tailnet has HTTPS certificates
+off, it gets plain HTTP, and `dev:tailscale` says how to turn them on.
+
+On this machine, each notebook runs on its own sandbox origin, `<id>.localhost:5381`. The tailnet has
+one name, so all notebooks there share the sandbox origin at port 5381 on it.
+
 ## Local notebooks
 
 Choose or drop a `.typerion.md` file on the local app’s home page to open a fresh draft in this
@@ -104,15 +119,16 @@ cleanup may remove its own nodes, so this is retained output rather than a unive
 
 ## Scripts
 
-| Script              | What it does                                                                                             |
-| ------------------- | -------------------------------------------------------------------------------------------------------- |
-| `check`             | Formats, lints and type-checks the repo with Vite+.                                                      |
-| `comment-fmt:check` | Checks that comments are wrapped and formatted.                                                          |
-| `dev`               | Builds `ui`'s and the editor's styles, then runs the local app and rebuilds them as they change.         |
-| `e2e`               | Builds `ui`'s and the editor's styles, then runs the local app's Playwright specs on its own dev server. |
-| `fallow:audit`      | Finds dead code, unused exports and dependencies, and dupes.                                             |
-| `prepare`           | Installs the Git hooks, then generates each workspace's Panda code in dependency order.                  |
-| `storybook`         | Serves `ui`'s Storybook at `127.0.0.1:6006`, on this machine only.                                       |
-| `test`              | Runs every workspace's `test` script, uncached.                                                          |
-| `tsrs:build`        | Rebuilds the compiler's vendored tsrs from its pinned release and patch. `--check` compares instead.     |
-| `typecheck`         | Runs every workspace's `typecheck` script, uncached.                                                     |
+| Script              | What it does                                                                                                         |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `check`             | Formats, lints and type-checks the repo with Vite+.                                                                  |
+| `comment-fmt:check` | Checks that comments are wrapped and formatted.                                                                      |
+| `dev`               | Builds `ui`'s and the editor's styles, then runs the local app and rebuilds them as they change.                     |
+| `dev:tailscale`     | Runs `dev`, and also serves the local app on this machine's tailnet, over HTTPS where Tailscale issues certificates. |
+| `e2e`               | Builds `ui`'s and the editor's styles, then runs the local app's Playwright specs on its own dev server.             |
+| `fallow:audit`      | Finds dead code, unused exports and dependencies, and dupes.                                                         |
+| `prepare`           | Installs the Git hooks, then generates each workspace's Panda code in dependency order.                              |
+| `storybook`         | Serves `ui`'s Storybook at `127.0.0.1:6006`, on this machine only.                                                   |
+| `test`              | Runs every workspace's `test` script, uncached.                                                                      |
+| `tsrs:build`        | Rebuilds the compiler's vendored tsrs from its pinned release and patch. `--check` compares instead.                 |
+| `typecheck`         | Runs every workspace's `typecheck` script, uncached.                                                                 |

@@ -1,7 +1,8 @@
 /*
- * The sandbox server: the runtime's built pages, on `<id>.localhost` at the app's next port. Each
- * configured page's tag names the app as the one parent it takes, and every response says so to the
- * browser too, so no other site frames a sandbox or drives its code.
+ * The sandbox server: the runtime's built pages, on `<id>.localhost` at the app's next port, and on the
+ * tailnet's name there when the dev script serves the tailnet. Each configured page's tag names the app
+ * on the same network as the one parent it takes, and every response says so to the browser too, so no
+ * other site frames a sandbox or drives its code.
  */
 
 import {createServer} from 'node:http';
@@ -18,12 +19,23 @@ import type {SandboxConfig} from '@typerionlabs/runtime/pages';
 
 import {APP_HOSTNAME, computeAppOrigin, computeSandboxPort} from '#/lib/origins.ts';
 import {listen, listenIpv6} from '#/server/listen.ts';
+import {computeTailnetOrigin} from '#/server/tailnet.ts';
+import type {Tailnet} from '#/server/tailnet.ts';
 
 /*
  * Types.
  */
 
 type SandboxFile = {readonly content: Buffer | string; readonly contentType: string};
+
+/** Where a request reached the sandboxes: this machine's `localhost` names, or the tailnet's. */
+export type SandboxNetwork = 'loopback' | 'tailnet';
+
+/** The app a network's sandbox pages take as their parent, and those pages filled to say so. */
+type SandboxSite = {
+  readonly config: SandboxConfig;
+  readonly filledPages: ReadonlyMap<string, SandboxFile>;
+};
 
 /*
  * Constants.
@@ -43,18 +55,21 @@ const PURPOSE = 'its sandboxes';
  */
 
 /**
- * Serves the sandboxes of the app at `appPort`, on its next port, under each loopback address.
+ * Serves the sandboxes of the app at `appPort`, on its next port, under each loopback address. The
+ * tailnet's proxy reaches them on `127.0.0.1`.
  * @sideEffect Listens on `127.0.0.1` and `[::1]` at the sandbox port.
  * @throws When the runtime's pages aren't built, or the port is taken.
  */
-export async function startSandboxServer(appPort: number): Promise<readonly Server[]> {
+export async function startSandboxServer(
+  appPort: number,
+  tailnet: Tailnet | undefined
+): Promise<readonly Server[]> {
   const sandboxPort = computeSandboxPort(appPort);
-  const config: SandboxConfig = {appOrigins: [computeAppOrigin(appPort)]};
-  const options = {
-    sandboxPort,
-    config,
-    filledPages: fillConfiguredPages(config)
-  };
+  const sites = new Map<SandboxNetwork, SandboxSite>([['loopback', createSite(computeAppOrigin(appPort))]]);
+  if (tailnet !== undefined) {
+    sites.set('tailnet', createSite(computeTailnetOrigin(tailnet, appPort)));
+  }
+  const options = {sandboxPort, tailnetHostname: tailnet?.hostname, sites};
   const handler = (request: IncomingMessage, response: ServerResponse): void =>
     serveSandboxRequest(request, response, options);
   const server = createServer(handler);
@@ -64,18 +79,43 @@ export async function startSandboxServer(appPort: number): Promise<readonly Serv
 }
 
 /**
- * The path a request asks a sandbox for, or `undefined` for one sent to any other host. A page under the
- * app's own name would share its site, so only a notebook's own name is served.
+ * The network a request reached a sandbox on and the path it asks for, or `undefined` for one sent to
+ * any other host. A page under the app's own loopback name would share its site, so on this machine
+ * only a notebook's own name is served. The tailnet has one name, `tailnetHostname`, so its sandboxes
+ * share it.
  */
-export function readSandboxPath(
+export function readSandboxRequest(
   host: string | undefined,
   requestPath: string,
-  sandboxPort: number
-): string | undefined {
+  sandboxPort: number,
+  tailnetHostname: string | undefined
+): {readonly network: SandboxNetwork; readonly pathname: string} | undefined {
   const url = URL.parse(`http://${host ?? ''}`);
-  const isSandboxHost =
-    url !== null && url.port === String(sandboxPort) && SANDBOX_HOSTNAME.test(url.hostname);
-  return isSandboxHost ? URL.parse(requestPath, url.origin)?.pathname : undefined;
+  if (url === null || url.port !== String(sandboxPort)) {
+    return undefined;
+  }
+  const network = readNetwork(url.hostname, tailnetHostname);
+  const pathname = URL.parse(requestPath, url.origin)?.pathname;
+  if (network === undefined || pathname === undefined) {
+    return undefined;
+  }
+  return {network, pathname};
+}
+
+/**
+ * The site whose pages take `appOrigin` as their one parent.
+ * @throws When the runtime's pages aren't built.
+ */
+function createSite(appOrigin: string): SandboxSite {
+  const config: SandboxConfig = {appOrigins: [appOrigin]};
+  return {config, filledPages: fillConfiguredPages(config)};
+}
+
+function readNetwork(hostname: string, tailnetHostname: string | undefined): SandboxNetwork | undefined {
+  if (SANDBOX_HOSTNAME.test(hostname)) {
+    return 'loopback';
+  }
+  return hostname === tailnetHostname ? 'tailnet' : undefined;
 }
 
 /**
@@ -103,21 +143,28 @@ function serveSandboxRequest(
   response: ServerResponse,
   options: {
     readonly sandboxPort: number;
-    readonly config: SandboxConfig;
-    readonly filledPages: ReadonlyMap<string, SandboxFile>;
+    readonly tailnetHostname: string | undefined;
+    readonly sites: ReadonlyMap<SandboxNetwork, SandboxSite>;
   }
 ): void {
-  const pathname = readSandboxPath(request.headers.host, request.url ?? '/', options.sandboxPort);
-  if (pathname === undefined) {
+  const sandboxRequest = readSandboxRequest(
+    request.headers.host,
+    request.url ?? '/',
+    options.sandboxPort,
+    options.tailnetHostname
+  );
+  const site = sandboxRequest === undefined ? undefined : options.sites.get(sandboxRequest.network);
+  if (sandboxRequest === undefined || site === undefined) {
     response.writeHead(MISDIRECTED).end();
     return;
   }
-  const file = options.filledPages.get(pathname) ?? readSandboxFile(pathname);
+  const {pathname} = sandboxRequest;
+  const file = site.filledPages.get(pathname) ?? readSandboxFile(pathname);
   if (file === undefined) {
     response.writeHead(NOT_FOUND).end();
     return;
   }
   response.setHeader('Content-Type', file.contentType);
-  response.setHeader('Content-Security-Policy', computeSandboxPolicy(pathname, options.config));
+  response.setHeader('Content-Security-Policy', computeSandboxPolicy(pathname, site.config));
   response.end(file.content);
 }
