@@ -103,17 +103,19 @@ const REPO_PATH = 'repo/';
 
 /**
  * webR, from its checked files, started with R's own packages and nothing else. `onCrash` hears an
- * error nothing in webR's Worker caught, after which R can't go on.
+ * error nothing in webR's Worker caught. Aborting `signal` closes its child, even during initialization.
  * @sideEffect Downloads webR, starts its Worker, and swaps `self.Worker` while webR starts it.
  * @throws When a file doesn't arrive or doesn't match its hash, naming it, or when R doesn't start.
  */
-export async function loadWebR(onCrash: (reason: string) => void): Promise<WebR> {
+export async function loadWebR(onCrash: (reason: string) => void, signal: AbortSignal): Promise<WebR> {
+  signal.throwIfAborted();
   const fetched = await Promise.all(
     CORE_FILES.map(async file => {
       const bytes = await fetchPinnedFile({url: `${WEBR_URL}${file}`, sha256: WEBR_HASHES[file]});
       return [file, bytes] as const;
     })
   );
+  signal.throwIfAborted();
   const blobUrls = new Map(
     fetched.map(([file, bytes]) => [
       file,
@@ -126,18 +128,73 @@ export async function loadWebR(onCrash: (reason: string) => void): Promise<WebR>
   );
   const OwnWorker = self.Worker;
   const webRWorker = `${pinnedBase}webr-worker.js`;
+  const owned: {
+    webR: WebR | undefined;
+    worker: Worker | undefined;
+    hasReleasedResources: boolean;
+  } = {webR: undefined, worker: undefined, hasReleasedResources: false};
+  const reportCrash = (event: ErrorEvent): void => {
+    if (!signal.aborted) {
+      onCrash(event.message);
+    }
+  };
+  const closeOwned = (): void => {
+    const webR = owned.webR;
+    const worker = owned.worker;
+    owned.webR = undefined;
+    owned.worker = undefined;
+    worker?.removeEventListener('error', reportCrash);
+    if (webR !== undefined) {
+      webR.close();
+      return;
+    }
+    worker?.terminate();
+  };
+  const releaseResources = (): void => {
+    if (owned.hasReleasedResources) {
+      return;
+    }
+    owned.hasReleasedResources = true;
+    self.Worker = OwnWorker;
+    URL.revokeObjectURL(workerUrl);
+    for (const url of blobUrls.values()) {
+      URL.revokeObjectURL(url);
+    }
+  };
+  const cancellation: {reject?: (reason: unknown) => void} = {};
+  const aborted = new Promise<never>((_resolve, reject) => {
+    cancellation.reject = reject;
+  });
+  const abort = (): void => {
+    try {
+      closeOwned();
+    } finally {
+      releaseResources();
+      cancellation.reject?.(signal.reason);
+    }
+  };
+  signal.addEventListener('abort', abort, {once: true});
   self.Worker = class extends OwnWorker {
     constructor(url: string | URL, options?: WorkerOptions) {
       const isWebR = String(url) === webRWorker;
       super(isWebR ? workerUrl : url, options);
       if (isWebR) {
-        this.addEventListener('error', event => onCrash(event.message));
+        owned.worker = this;
+        if (signal.aborted) {
+          closeOwned();
+          return;
+        }
+        this.addEventListener('error', reportCrash);
       }
     }
   };
   try {
     const moduleUrl = blobUrls.get('webr.mjs') ?? '';
-    const {WebR, ChannelType} = (await import(/* @vite-ignore */ moduleUrl)) as WebRModule;
+    const {WebR, ChannelType} = (await Promise.race([
+      import(/* @vite-ignore */ moduleUrl),
+      aborted
+    ])) as WebRModule;
+    signal.throwIfAborted();
     // The sandbox isn't cross-origin isolated, so webR talks to its Worker by `postMessage`.
     // R's own installers read their repository under the pinned path too, where the boot refuses
     // every file, so a package installs only through the checked install a cell's first use runs.
@@ -147,13 +204,18 @@ export async function loadWebR(onCrash: (reason: string) => void): Promise<WebR>
       channelType: ChannelType.PostMessage,
       interactive: false
     });
-    await webR.init();
+    owned.webR = webR;
+    signal.throwIfAborted();
+    // `close()` leaves initialization and requests pending, so cancellation cannot await them.
+    await Promise.race([webR.init(), aborted]);
+    signal.throwIfAborted();
     return webR;
+  } catch (error) {
+    signal.removeEventListener('abort', abort);
+    closeOwned();
+    throw error;
   } finally {
-    self.Worker = OwnWorker;
-    for (const url of [workerUrl, ...blobUrls.values()]) {
-      URL.revokeObjectURL(url);
-    }
+    releaseResources();
   }
 }
 

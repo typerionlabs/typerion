@@ -25,6 +25,14 @@ Pass the build's `moduleUrlByPackage` to `RuntimeHost.run`. The runtime fixture
 `packages/runtime/fixtures/react-view.typerion.md` demonstrates slider subscriptions, React-local
 counter state, repeated mounting and retirement.
 
+## Stopping Python and R cells
+
+`RuntimeHost.stopCell` fails the running cell and retires its language worker. Subsequent cells use a
+fresh worker. Earlier cells rerun when their lost language values are needed.
+
+An R stop closes the nested interpreter before its enclosing worker closes itself, including during
+startup. Disposal does not await initialization or an active R evaluation.
+
 ## Scripts
 
 | Script              | What it does                                                                                             |

@@ -53,7 +53,7 @@ describe('R cells, with webR live from its CDN', () => {
         return networkFetch(input, init);
       });
 
-      const webR = await loadWebR(() => undefined);
+      const webR = await loadWebR(() => undefined, new AbortController().signal);
       const shelter = await new webR.Shelter();
       const {result} = await shelter.captureR(
         'format(as.POSIXct("2026-11-06 12:00", tz = "UTC"), tz = "America/Los_Angeles", usetz = TRUE)',

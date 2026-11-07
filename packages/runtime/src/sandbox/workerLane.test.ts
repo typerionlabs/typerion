@@ -1,4 +1,4 @@
-import {describe, expect, test} from 'vite-plus/test';
+import {describe, expect, test, vi} from 'vite-plus/test';
 
 import {signal, untrack} from '#/sandbox/signals.ts';
 import {createWorkerLane, readLaneInput} from '#/sandbox/workerLane.ts';
@@ -36,6 +36,7 @@ describe('createWorkerLane', () => {
         {
           startWorker: () =>
             new Worker(URL.createObjectURL(new Blob([REPORTING_WORKER], {type: 'text/javascript'}))),
+          disposal: 'terminate',
           languageName: 'Test',
           sharedNamePattern: /^\w+$/,
           packageEcosystem
@@ -60,6 +61,57 @@ describe('createWorkerLane', () => {
     expect(reported).toEqual([]);
     await startLane('cran').run(request);
     expect(reported).toEqual([['reader', 0, 'cran', {glue: {version: '1.8.1', sha256: SHA_256}}]]);
+  });
+
+  test('fails owed work immediately while the old Worker closes, then starts queued work with fresh state', async () => {
+    const workers = new Set<Worker>();
+    const notices = new Map<string, () => void>();
+    const entered = new Promise<void>(resolve => notices.set('entered', resolve));
+    const disposed = new Promise<void>(resolve => notices.set('disposed', resolve));
+    const onEnd = vi.fn();
+    const lane = createWorkerLane(
+      {
+        startWorker: () => {
+          const worker = new Worker(new URL('./laneWorker.fixture.ts', import.meta.url), {type: 'module'});
+          workers.add(worker);
+          worker.addEventListener('message', (event: MessageEvent<{readonly type: string}>) => {
+            notices.get(event.data.type)?.();
+          });
+          return worker;
+        },
+        disposal: 'close',
+        languageName: 'Test',
+        sharedNamePattern: /^\w+$/,
+        packageEcosystem: undefined
+      },
+      {onLog: () => undefined, onPackages: () => undefined, onEnd}
+    );
+    const request = {
+      cellName: 'held',
+      generation: 0,
+      modulePath: 'cell.held',
+      source: '',
+      inputs: {},
+      livePaths: [],
+      pins: {}
+    };
+    try {
+      expect(await lane.run(request)).toMatchObject({kind: 'finished', exports: {runs: 1}});
+      const held = lane.run({...request, source: 'park'});
+      await entered;
+      const queued = lane.run({...request, cellName: 'next', modulePath: 'cell.next'});
+
+      expect(lane.stop('held')).toBe(true);
+      expect(onEnd).toHaveBeenCalledExactlyOnceWith('held');
+      expect(await held).toMatchObject({kind: 'failed'});
+      await disposed;
+      expect(await queued).toMatchObject({kind: 'finished', exports: {runs: 1}});
+      expect(workers.size).toBe(2);
+    } finally {
+      for (const worker of workers) {
+        worker.terminate();
+      }
+    }
   });
 });
 

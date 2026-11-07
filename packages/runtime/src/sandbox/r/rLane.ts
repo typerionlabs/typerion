@@ -20,6 +20,7 @@ export function createRLane(events: LaneEvents): Lane {
   return createWorkerLane(
     {
       startWorker: () => new Worker(new URL('./rWorker.ts', import.meta.url), {type: 'module'}),
+      disposal: 'close',
       languageName: 'R',
       sharedNamePattern: SHARED_NAME_PATTERN,
       packageEcosystem: 'cran'

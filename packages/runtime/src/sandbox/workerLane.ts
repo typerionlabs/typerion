@@ -49,6 +49,9 @@ export type LaneRunRequest = {
   readonly pins: Readonly<Record<string, PackagePin>>;
 };
 
+/** A private request to end a Worker after it closes the interpreter it owns. */
+export type LaneDisposeRequest = {readonly type: 'dispose'};
+
 export type LaneResult =
   | {
       readonly kind: 'finished';
@@ -138,6 +141,8 @@ export function createWorkerLane(
   config: {
     /** Starts the lane's Worker, which Vite finds and builds by its `new Worker(new URL(…))`. */
     readonly startWorker: () => Worker;
+    /** Whether the parent ends the Worker or asks it to close its owned interpreter first. */
+    readonly disposal: 'terminate' | 'close';
     /** The language as its messages name it: `Python`. */
     readonly languageName: string;
     /** A name the language can share. */
@@ -169,7 +174,11 @@ export function createWorkerLane(
       return;
     }
     state.worker = undefined;
-    stopped.terminate();
+    if (config.disposal === 'terminate') {
+      stopped.terminate();
+    } else {
+      stopped.postMessage({type: 'dispose'} satisfies LaneDisposeRequest);
+    }
     const endedBy = [...pending.values()][0]?.cellName;
     for (const waiting of pending.values()) {
       waiting.resolve({kind: 'failed', error});

@@ -29,8 +29,9 @@ const RUN_CALL = '.typerion$run(code, namespace, exports_code, inputs_code, live
  */
 
 const loaded: {r: Promise<WebR> | undefined} = {r: undefined};
+const lifetime = new AbortController();
 
-answerLaneRuns(runCell, dropCell);
+answerLaneRuns(runCell, dropCell, lifetime);
 
 /*
  * Helpers.
@@ -42,6 +43,7 @@ async function dropCell(request: {readonly modulePath: string}): Promise<void> {
     return;
   }
   const webR = await loaded.r;
+  lifetime.signal.throwIfAborted();
   await webR.evalRVoid(`.typerion$drop(${writeRLiteral(request.modulePath)})`);
 }
 
@@ -49,6 +51,7 @@ async function dropCell(request: {readonly modulePath: string}): Promise<void> {
 async function runCell(request: LaneRunRequest): Promise<LaneReply> {
   try {
     const webR = await readWebR();
+    lifetime.signal.throwIfAborted();
     const packageFailure = await installPackages(webR, request);
     return packageFailure ?? (await runInR(webR, request));
   } catch (error) {
@@ -68,6 +71,7 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
  */
 async function installPackages(webR: WebR, request: LaneRunRequest): Promise<LaneReply | undefined> {
   const {installed, error} = await installRPackages(webR, request.source, request.pins);
+  lifetime.signal.throwIfAborted();
   if (Object.keys(installed).length > 0) {
     self.postMessage({type: 'packages', id: request.id, installed} satisfies LaneReply);
   }
@@ -79,6 +83,7 @@ async function installPackages(webR: WebR, request: LaneRunRequest): Promise<Lan
 /** @sideEffect Runs the cell in R, and posts its printing. */
 async function runInR(webR: WebR, request: LaneRunRequest): Promise<LaneReply> {
   const shelter = await new webR.Shelter();
+  lifetime.signal.throwIfAborted();
   try {
     // Each value crosses as R source, which R's parser builds, and the cell's code as a string R
     // parses itself, so nothing of either is ever read as this file's code.
@@ -89,19 +94,25 @@ async function runInR(webR: WebR, request: LaneRunRequest): Promise<LaneReply> {
       inputs_code: writeRInputs(request.inputs),
       live_code: writeRLiteral(request.livePaths)
     });
+    lifetime.signal.throwIfAborted();
     const {result, output} = await shelter.captureR(RUN_CALL, {
       env,
       withAutoprint: false,
       captureGraphics: false
     });
+    lifetime.signal.throwIfAborted();
     postPrinted(request.cellName, request.generation, output);
-    const outcome = readRunOutcome((await result.toJs()) as RJsNode);
+    const value = await result.toJs();
+    lifetime.signal.throwIfAborted();
+    const outcome = readRunOutcome(value as RJsNode);
     if ('error' in outcome) {
       return {type: 'failed', id: request.id, error: capError(outcome.error), isFatal: false};
     }
     return {type: 'finished', id: request.id, ...outcome};
   } finally {
-    await shelter.purge();
+    if (!lifetime.signal.aborted) {
+      await shelter.purge();
+    }
   }
 }
 
@@ -110,9 +121,11 @@ async function runInR(webR: WebR, request: LaneRunRequest): Promise<LaneReply> {
  * @sideEffect Loads webR on first use, and R's helpers into it.
  */
 function readWebR(): Promise<WebR> {
-  loaded.r ??= loadWebR(reportCrash).then(
+  loaded.r ??= loadWebR(reportCrash, lifetime.signal).then(
     async webR => {
+      lifetime.signal.throwIfAborted();
       await webR.evalRVoid(RUN_CELL);
+      lifetime.signal.throwIfAborted();
       return webR;
     },
     (error: unknown) => {
@@ -125,6 +138,9 @@ function readWebR(): Promise<WebR> {
 
 /** @sideEffect Says R can't go on, which ends this Worker. */
 function reportCrash(reason: string): void {
+  if (lifetime.signal.aborted) {
+    return;
+  }
   const because = reason === '' ? '' : `: ${reason}`;
   self.postMessage({
     type: 'fatal',
@@ -140,6 +156,9 @@ function reportCrash(reason: string): void {
  * @sideEffect Posts the cell's log.
  */
 function postPrinted(cellName: string, generation: number, output: readonly RPrinted[]): void {
+  if (lifetime.signal.aborted) {
+    return;
+  }
   const printed = readPrintedEntries(output);
   if (printed.length === 0) {
     return;

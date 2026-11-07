@@ -18,6 +18,7 @@ export function createPythonLane(events: LaneEvents): Lane {
   return createWorkerLane(
     {
       startWorker: () => new Worker(new URL('./pythonWorker.ts', import.meta.url), {type: 'module'}),
+      disposal: 'terminate',
       languageName: 'Python',
       sharedNamePattern: IDENTIFIER_PATTERN,
       packageEcosystem: undefined

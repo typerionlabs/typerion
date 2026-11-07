@@ -62,7 +62,7 @@ const printedByGeneration = new Map<number, Printed>();
 
 const flush = {isQueued: false};
 
-answerLaneRuns(runCell, dropCell);
+answerLaneRuns(runCell, dropCell, undefined);
 // An error a cell's callback or task threw after its code returned is the cell's to read, not the
 // end of Python, unless Pyodide itself can't go on.
 self.addEventListener('error', event => {
