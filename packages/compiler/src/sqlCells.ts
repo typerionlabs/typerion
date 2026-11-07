@@ -75,7 +75,11 @@ export function compileSqlCell(
   const rowType = `/** One row of the query's result. */\nexport type ${ROW_TYPE} = ${computeRowType(columns)};\n`;
   if (blankSqlStringsAndComments(source).trim() === '') {
     const rows = `/** The query's result, empty until it has a query. */\nexport const ${TABLE_EXPORT}: readonly ${ROW_TYPE}[] = [];\n`;
-    return {typescript: `${rowType}${rows}`, importSpan: {from: 0, to: 0}};
+    const metadata =
+      columns === undefined
+        ? ''
+        : `Object.defineProperty(${TABLE_EXPORT}, 'columnTypes', {value: ${JSON.stringify(columns)}});\n`;
+    return {typescript: `${rowType}${rows}${metadata}`, importSpan: {from: 0, to: 0}};
   }
   const tables = dedupeByName(listTableReferences(source, cellNamesAbove));
   const parameters = dedupeByName(listParameterReferences(source, cellNamesAbove));

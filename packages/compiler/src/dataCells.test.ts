@@ -1,11 +1,8 @@
-import {readFile} from 'node:fs/promises';
-
 import type {DataCell} from '@typerionlabs/format';
 import {describe, expect, it} from 'vite-plus/test';
 
 import {compileDataCell} from '#/dataCells.ts';
-import {computeBaseFiles, PROGRAM_ROOT} from '#/notebookProgram.ts';
-import {loadTsrsChecker} from '#/tsrsChecker.ts';
+import {executeEmittedCell} from '#/emittedCell.fixture.ts';
 
 /*
  * Types.
@@ -21,16 +18,6 @@ type ExecutedDataCell = {
  */
 
 const MEGABYTE = 1_000_000;
-
-const TSRS_WASM_URL = new URL('./vendor/tsrs/tsrs.wasm', import.meta.url);
-
-const VIEW_STUB_URL = `data:text/javascript,${encodeURIComponent('export function table() {}')}`;
-
-const BASE_FILES = computeBaseFiles({
-  packages: new Map(),
-  declarationFiles: new Map(),
-  revision: ''
-}).files;
 
 /*
  * Tests.
@@ -118,24 +105,7 @@ describe('compileDataCell', () => {
 async function executeDataCell(cell: DataCell): Promise<ExecutedDataCell> {
   const {typescript, problems} = compileDataCell(cell);
   expect(problems).toEqual([]);
-  const checker = await loadTsrsChecker(await readFile(TSRS_WASM_URL));
-  const session = checker.startSession(PROGRAM_ROOT, BASE_FILES);
-  try {
-    const path = `${PROGRAM_ROOT}/cells/${cell.name}.ts`;
-    session.open(path, typescript);
-    const result = await session.check([path]);
-    expect(result.diagnostics).toEqual([]);
-    const javascript = result.emitted.get(`${PROGRAM_ROOT}/out/cells/${cell.name}.js`);
-    if (javascript === undefined) {
-      throw new Error(`Expected emitted JavaScript for ${cell.name}.`);
-    }
-    const source = javascript.replace("'typerion:view'", JSON.stringify(VIEW_STUB_URL));
-    const url = `data:text/javascript,${encodeURIComponent(source)}`;
-    // The module is compiled from this test's CSV, so no static import can name it.
-    return (await import(/* @vite-ignore */ url)) as ExecutedDataCell;
-  } finally {
-    session.dispose();
-  }
+  return executeEmittedCell<ExecutedDataCell>(cell.name, typescript);
 }
 
 function createDataCell(source: string): DataCell {

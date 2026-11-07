@@ -1,7 +1,14 @@
 import {describe, expect, it} from 'vite-plus/test';
 
+import {executeEmittedCell} from '#/emittedCell.fixture.ts';
 import {compileSqlCell, computeSqlTableProblems} from '#/sqlCells.ts';
 import type {SqlSourceCell} from '#/sqlCells.ts';
+
+/*
+ * Types.
+ */
+
+type ExecutedSqlCell = {readonly rows: readonly unknown[]};
 
 /*
  * Constants.
@@ -57,8 +64,25 @@ describe('compileSqlCell', () => {
     );
   });
 
-  it('runs nothing for a query of only comments', () => {
-    expect(compileSqlCell('-- later', undefined, []).typescript).not.toContain('query(');
+  it('keeps an unwritten query empty without inventing a schema', async () => {
+    const {typescript} = compileSqlCell('-- later', undefined, []);
+    const {rows} = await executeEmittedCell<ExecutedSqlCell>('query', typescript);
+    expect(rows).toEqual([]);
+    expect(Object.hasOwn(rows, 'columnTypes')).toBe(false);
+  });
+
+  it('keeps declared schemas private on unwritten query rows', async () => {
+    const columns = [
+      {name: 'value', type: 'number', hasBlank: true},
+      {name: 'day', type: 'date', hasBlank: false}
+    ] as const;
+    const {typescript} = compileSqlCell('-- later', columns, []);
+    const {rows} = await executeEmittedCell<ExecutedSqlCell>('query', typescript);
+    expect(rows).toEqual([]);
+    expect(Object.getOwnPropertyDescriptor(rows, 'columnTypes')).toMatchObject({
+      value: columns,
+      enumerable: false
+    });
   });
 });
 

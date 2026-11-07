@@ -61,6 +61,8 @@ all-null tables. JavaScript receives ordinary arrays, not table wrappers.
 
 CSV column names such as `__proto__` keep their values without changing a row's prototype.
 
+Unwritten SQL cells keep their declared column types on empty rows without loading the SQL engine.
+
 If collecting metadata would read an accessor, the whole transferred value travels without private
 column hints. Hint discovery does not evaluate authored getters or iterators.
 
