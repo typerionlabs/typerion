@@ -47,6 +47,8 @@ startup. Disposal does not await initialization or an active R evaluation.
 Dropping a Python or R cell also retires its queued work. Other cells keep their queue order, and
 reusing the dropped name starts fresh work.
 
+The runtime's drop/recovery tests report their current wait and captured host messages on failure.
+
 ## Table values
 
 Python and R workers preserve table column types through nested values, including empty and all-null

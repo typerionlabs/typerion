@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import {afterEach, describe, expect, inject, test, vi} from 'vite-plus/test';
+import {afterEach, describe, expect, inject, onTestFailed, test, vi} from 'vite-plus/test';
 
 import {
   checkSandboxOrigin,
@@ -618,10 +618,19 @@ export const fresh = 'fresh';`
     async language => {
       const runtime = startRuntime();
       const runId = runtime.host.run(readFixture(`${language}-stop`));
+      let recoveryPhase = 'waiting for spin';
+      onTestFailed(() => {
+        console.error(
+          'LANE_DROP_RECOVERY_DIAGNOSTIC',
+          JSON.stringify({language, recoveryPhase, runId, messages: runtime.messages})
+        );
+      });
       await runtime.waitFor(message => message.type === 'cell-started' && message.name === 'spin');
 
       runtime.host.dropCells(['spin']);
+      recoveryPhase = 'waiting for initial run-finished';
       await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      recoveryPhase = 'waiting for recovered reader 21';
       await runtime.waitFor(message => readExport(message, 'reader', 'shown') === '21');
 
       expect(
