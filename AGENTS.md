@@ -215,6 +215,24 @@ Panda's docs; don't invent a pattern.
   - A schema shared across workspaces lives in the package that owns the data it describes, exported through that package's `./schemas` subpath: notebook-shaped data in `format`, runtime messages in `runtime`, tool inputs in `agent`. No grab-bag schemas package.
   - Schemas are strict: `v.optional` only where the data really omits the field.
 
+## Configuration
+
+- **Config comes from the environment, as in a 12-factor app.** Code never branches on where it runs;
+  each environment gives it different values.
+- **The environments:** pure localhost, the tailnet (dev on this machine, reached from another device),
+  staging and production. Localhost and the tailnet share one dev config: `bun run dev` detects
+  Tailscale and derives the tailnet's origins itself, and `--no-tailnet` turns that off.
+- **Use the runtime's own loading, never a hand-written parser.** Bun loads `.env`, `.env.<NODE_ENV>`
+  and `.env.local` by itself; a file elsewhere, such as one every worktree shares, is passed with
+  `bun --env-file=<path>`. A value already in the shell wins over the file.
+- **Browser code reads only `import.meta.env.VITE_*`.** Vite puts nothing else in the bundle.
+- **Published packages read no environment.** They take what they need as arguments or options, so
+  they run the same under Node and Bun.
+- **Core needs no secrets.** `.env` files are gitignored; a committed `.env.example` lists each
+  variable's name and purpose, never a value, and is added with the first variable.
+- **Parse config once, at startup, with valibot,** and fail with the variable's name when one is
+  missing or malformed.
+
 ## Testing
 
 - **Test each behavior at the lowest layer that can catch its failure:**
