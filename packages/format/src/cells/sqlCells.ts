@@ -31,6 +31,11 @@ const TABLE_AFTER_KEYWORD_PATTERN = /\b(?:from|join)\s+/gi;
 
 const PARAMETER_PATTERN = /\$cell\.([A-Za-z_]\w*)(?:\.([A-Za-z_]\w*))?/gi;
 
+const DOLLAR_DELIMITER_PATTERN = /\$(?:[A-Za-z_\u0080-\uFFFF][A-Za-z_0-9\u0080-\uFFFF]*)?\$/y;
+
+/** Keeps dollar signs inside identifiers from becoming string openers. */
+const SQL_LEXICAL_TOKEN_PATTERN = /--|\/\*|'|"|\$|[A-Za-z_\u0080-\uFFFF][A-Za-z_0-9$\u0080-\uFFFF]*/g;
+
 const TABLE_NAME_PATTERN = /([A-Za-z_]\w*)(?:\s*\.\s*([A-Za-z_]\w*))?(?:\s*\.\s*([A-Za-z_]\w*))?/y;
 
 /** A `(` after a name makes it a function such as `read_csv(…)`, not a table. */
@@ -176,7 +181,14 @@ function checkIsClauseWord(word: string | undefined): boolean {
 
 function findStringOrCommentEnd(source: string, index: number): number | undefined {
   if (source[index] === "'") {
-    return findStringEnd(source, index + 1);
+    return findStringEnd(source, index + 1, "'");
+  }
+  if (source[index] === '$') {
+    const delimiter = readDollarDelimiter(source, index);
+    if (delimiter !== undefined) {
+      const close = source.indexOf(delimiter, index + delimiter.length);
+      return close === -1 ? source.length : close + delimiter.length;
+    }
   }
   if (source.startsWith('--', index)) {
     const lineBreak = source.indexOf('\n', index);
@@ -189,14 +201,14 @@ function findStringOrCommentEnd(source: string, index: number): number | undefin
   return undefined;
 }
 
-function findStringEnd(source: string, from: number): number {
+function findStringEnd(source: string, from: number, quoteCharacter: "'" | '"'): number {
   let index = from;
   for (;;) {
-    const quote = source.indexOf("'", index);
+    const quote = source.indexOf(quoteCharacter, index);
     if (quote === -1) {
       return source.length;
     }
-    if (source[quote + 1] !== "'") {
+    if (source[quote + 1] !== quoteCharacter) {
       return quote + 1;
     }
     index = quote + 2;
@@ -204,17 +216,31 @@ function findStringEnd(source: string, from: number): number {
 }
 
 function findNextStringOrComment(source: string, from: number): number {
-  for (let index = from + 1; index < source.length; index += 1) {
-    const character = source[index];
-    const isStart =
-      character === "'" ||
-      (character === '-' && source[index + 1] === '-') ||
-      (character === '/' && source[index + 1] === '*');
-    if (isStart) {
-      return index;
+  SQL_LEXICAL_TOKEN_PATTERN.lastIndex = from;
+  for (;;) {
+    const token = SQL_LEXICAL_TOKEN_PATTERN.exec(source);
+    if (token === null) {
+      return source.length;
+    }
+    switch (token[0]) {
+      case '"':
+        SQL_LEXICAL_TOKEN_PATTERN.lastIndex = findStringEnd(source, token.index + 1, '"');
+        break;
+      case '$':
+        if (readDollarDelimiter(source, token.index) !== undefined) {
+          return token.index;
+        }
+        break;
+      case "'":
+      case '--':
+      case '/*':
+        return token.index;
     }
   }
-  return source.length;
+}
+
+function readDollarDelimiter(source: string, index: number): string | undefined {
+  return execAt(DOLLAR_DELIMITER_PATTERN, source, index)?.[0];
 }
 
 /** Matches without slicing, so a long query scans once. */

@@ -23,6 +23,11 @@ Malformed files report their name and line; fix the file and choose it again to 
 Pass `isDisabled` to `FileField` while an operation is pending. Choosing, dropping, pasting and Remove
 stay unavailable, and the field keeps its current files.
 
+## SQL references
+
+The compiler treats `$$...$$` and `$tag$...$tag$` as literals, not cell references.
+Closing tags are case-sensitive.
+
 ## React cells
 
 Import `mount` and `useSignal` from `typerion:react` in a cell with a container view shell, such as
