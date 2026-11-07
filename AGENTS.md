@@ -217,10 +217,11 @@ Panda's docs; don't invent a pattern.
 
 ## Configuration
 
-- **Config comes from the environment, as in a 12-factor app.** Code branches on what its config
-  says, never on which environment it's in: no `isProd`, `isDev` or environment-name checks. Name the
-  behavior instead, such as a mail transport (`capture` or a provider) or a sandbox origin template.
-  Dev tooling may detect the machine, such as a running Tailscale, and turns what it finds into config.
+- **Config comes from the environment, as in a [twelve-factor app](https://12factor.net/config).**
+  Code branches on what its config says, never on which environment it's in: no `isProd`, `isDev` or
+  environment-name checks. Name the behavior instead, such as a mail transport (`capture` or a
+  provider) or a sandbox origin template. Dev tooling may detect the machine, such as a running
+  Tailscale, and turns what it finds into config.
 - **The environments:** pure localhost, the tailnet (dev on this machine, reached from another device),
   staging and production. Localhost and the tailnet share one dev config: `bun run dev` detects
   Tailscale and derives the tailnet's origins itself, and `--no-tailnet` turns that off.
