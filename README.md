@@ -38,6 +38,14 @@ fresh worker. Earlier cells rerun when their lost language values are needed.
 An R stop closes the nested interpreter before its enclosing worker closes itself, including during
 startup. Disposal does not await initialization or an active R evaluation.
 
+## Table values
+
+Python and R workers preserve table column types through nested values, including empty and all-null
+tables. JavaScript receives ordinary arrays, not table wrappers.
+
+If collecting metadata would read an accessor, the whole transferred value travels without private
+column hints. Hint discovery does not evaluate authored getters or iterators.
+
 ## Editing and runs
 
 Add, rename, reorder and delete cells from their controls. Renaming a cell rewrites its readers'

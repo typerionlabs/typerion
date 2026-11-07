@@ -7,6 +7,7 @@
 import * as v from 'valibot';
 
 import {checkIsSignal} from '#/sandbox/signals.ts';
+import {prepareTableClone, restoreTableColumns} from '#/sandbox/tableColumns.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {
   LOG_LEVELS,
@@ -177,7 +178,7 @@ export function createWorkerLane(
     if (config.disposal === 'terminate') {
       stopped.terminate();
     } else {
-      stopped.postMessage({type: 'dispose'} satisfies LaneDisposeRequest);
+      stopped.postMessage(prepareTableClone({type: 'dispose'} satisfies LaneDisposeRequest));
     }
     const endedBy = [...pending.values()][0]?.cellName;
     for (const waiting of pending.values()) {
@@ -253,11 +254,18 @@ export function createWorkerLane(
       if (state.worker !== started) {
         return;
       }
-      const parsed = v.safeParse(replySchema, event.data);
-      if (parsed.success) {
-        answer(started, parsed.output);
-      } else {
-        refuse(event.data, parsed.issues[0].message);
+      try {
+        const value = restoreTableColumns(event.data);
+        const parsed = v.safeParse(replySchema, value);
+        if (parsed.success) {
+          answer(started, parsed.output);
+        } else {
+          refuse(value, parsed.issues[0].message);
+        }
+      } catch (error) {
+        const data = event.data;
+        const value = data !== null && typeof data === 'object' && 'value' in data ? data.value : undefined;
+        refuse(value, error instanceof Error ? error.message : String(error));
       }
     });
     return started;
@@ -269,7 +277,15 @@ export function createWorkerLane(
       state.nextId += 1;
       generationByCell.set(request.cellName, request.generation);
       pending.set(id, {cellName: request.cellName, generation: request.generation, resolve});
-      readWorker().postMessage({...request, id} satisfies LaneRunRequest);
+      try {
+        const transport = prepareTableClone({...request, id} satisfies LaneRunRequest);
+        readWorker().postMessage(transport);
+      } catch (error) {
+        settle(id, {
+          kind: 'failed',
+          error: (error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR_LENGTH)
+        });
+      }
     });
 
   return {
@@ -298,7 +314,7 @@ export function createWorkerLane(
         return;
       }
       if (generation !== undefined) {
-        state.worker.postMessage({type: 'drop-cell', cellName, modulePath, generation});
+        state.worker.postMessage(prepareTableClone({type: 'drop-cell', cellName, modulePath, generation}));
       }
     }
   };

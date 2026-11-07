@@ -35,6 +35,21 @@ const LAST_SINGLE_UNIT = 0xffff;
  * query `withPicks` answers with.
  */
 export function queryTableData(data: TableData, query: TableQuery, picked?: ReadonlySet<number>): TablePage {
+  const isPlainPage =
+    query.search.trim() === '' &&
+    query.filters.length === 0 &&
+    query.sorting.length === 0 &&
+    query.withRowIds === undefined &&
+    query.withPicks === undefined;
+  if (isPlainPage) {
+    const start = query.pageIndex * query.pageSize;
+    const length = Math.max(0, Math.min(query.pageSize, data.rowCount - start));
+    return {
+      tableId: data.tableId,
+      rowCount: data.rowCount,
+      rows: Array.from({length}, (_, offset) => computePageRow(readRow(data, start + offset)))
+    };
+  }
   const index = computeColumnIndex(data);
   const kept = keepRows(data, query, index);
   const sorting = query.sorting.flatMap(({column, isDescending}) => {
@@ -45,7 +60,7 @@ export function queryTableData(data: TableData, query: TableQuery, picked?: Read
   const start = query.pageIndex * query.pageSize;
   const shown = sorted.slice(start, start + query.pageSize);
   const page = {
-    rows: shown.map(rowIndex => computePageRow(data.rows[rowIndex] ?? [])),
+    rows: shown.map(rowIndex => computePageRow(readRow(data, rowIndex))),
     rowCount: sorted.length,
     tableId: data.tableId
   };
@@ -55,7 +70,13 @@ export function queryTableData(data: TableData, query: TableQuery, picked?: Read
     return withPicks;
   }
   const keyIndex = computeKeyIndex(data.columns, query.withRowIds.key);
-  const readId = (rowIndex: number): string => computeRowId(data.rows[rowIndex] ?? [], keyIndex);
+  const readId = (rowIndex: number): string =>
+    computeRowId(
+      data.columns.map((_, column) =>
+        keyIndex === undefined || column === keyIndex ? data.readCell(rowIndex, column) : undefined
+      ),
+      keyIndex
+    );
   const withPageIds = {...withPicks, pageRowIds: shown.map(readId)};
   const rowIds = sorted.slice(0, MAX_ROW_IDS + 1).map(readId);
   return checkAreRowIdsWithinCaps(rowIds) ? {...withPageIds, rowIds} : withPageIds;
@@ -108,6 +129,9 @@ function addPicks(
     pickedCount: {kept: sorted.filter(rowIndex => picked.has(rowIndex)).length, total: picked.size}
   };
 }
+function readRow(data: TableData, row: number): readonly (string | undefined)[] {
+  return data.columns.map((_, column) => data.readCell(row, column));
+}
 
 function computeColumnIndex(data: TableData): ReadonlyMap<string, number> {
   return new Map(data.columns.map((column, position) => [column.name, position]));
@@ -123,12 +147,15 @@ function keepRows(
     const position = index.get(filter.column);
     return position === undefined ? [] : [{position, filter}];
   });
-  return data.rows.flatMap((row, rowIndex) => {
-    const isFound = needle === '' || row.some(text => checkHolds(text, needle));
-    const isKept =
-      isFound && filters.every(({position, filter}) => checkPasses(data, rowIndex, position, filter));
-    return isKept ? [rowIndex] : [];
-  });
+  const kept: number[] = [];
+  for (let rowIndex = 0; rowIndex < data.rowCount; rowIndex += 1) {
+    const isFound =
+      needle === '' || data.columns.some((_, column) => checkHolds(data.readCell(rowIndex, column), needle));
+    if (isFound && filters.every(({position, filter}) => checkPasses(data, rowIndex, position, filter))) {
+      kept.push(rowIndex);
+    }
+  }
+  return kept;
 }
 
 function sortRows(data: TableData, kept: readonly number[], sorting: readonly Sort[]): readonly number[] {
@@ -138,17 +165,23 @@ function sortRows(data: TableData, kept: readonly number[], sorting: readonly So
     if (known !== undefined) {
       return known;
     }
-    const column = data.rows.map(row => row[position]?.toLowerCase());
+    const column = Array.from({length: data.rowCount}, (_, row) =>
+      data.readCell(row, position)?.toLowerCase()
+    );
     lowered.set(position, column);
     return column;
   };
   const compareBy = ({position, direction}: Sort, a: number, b: number): number => {
-    const numbers = data.numbers[position];
-    if (numbers === undefined) {
+    if (data.columns[position]?.align !== 'end') {
       const texts = readLowered(position);
       return compareMissingLast(texts[a], texts[b], direction, compareCodePoints);
     }
-    return compareMissingLast(numbers[a], numbers[b], direction, compareNumbers);
+    return compareMissingLast(
+      data.readNumber(a, position),
+      data.readNumber(b, position),
+      direction,
+      compareNumbers
+    );
   };
   return kept.toSorted((a, b) => {
     for (const sort of sorting) {
@@ -176,9 +209,9 @@ function checkHolds(text: string | undefined, needle: string): boolean {
 function checkPasses(data: TableData, rowIndex: number, position: number, filter: ColumnFilter): boolean {
   if (filter.kind === 'text') {
     const needle = filter.contains.trim().toLowerCase();
-    return needle === '' || checkHolds(data.rows[rowIndex]?.[position], needle);
+    return needle === '' || checkHolds(data.readCell(rowIndex, position), needle);
   }
-  const value = data.numbers[position]?.[rowIndex];
+  const value = data.readNumber(rowIndex, position);
   return (
     value !== undefined &&
     (filter.min === undefined || value >= filter.min) &&

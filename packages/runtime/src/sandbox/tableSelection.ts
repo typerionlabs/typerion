@@ -7,10 +7,13 @@
  * never moved to another row, and the page hears which picks remain without expanding a match.
  */
 
+import type {ResultColumn} from '@typerionlabs/format';
+
 import {listMatchingRows} from '#/lib/tableQuery.ts';
 import {computeKeyIndex, computeRowId} from '#/lib/tableRowIds.ts';
 import {signal} from '#/sandbox/signals.ts';
 import type {Signal, StateSignal} from '#/sandbox/signals.ts';
+import {attachTableColumns, describeTableColumns} from '#/sandbox/tableColumns.ts';
 import type {TableRow} from '#/sandbox/tables.ts';
 import {SELECT_MODES} from '#/schemas/tables.ts';
 import type {TableData, TableMatch, TableSelection} from '#/schemas/tables.ts';
@@ -39,6 +42,7 @@ type RunRows = {
   readonly ids: readonly string[];
   readonly indexById: ReadonlyMap<string, number>;
   readonly rows: readonly TableRow[];
+  readonly columns: readonly ResultColumn[] | undefined;
   readonly mode: TableSelection['mode'];
 };
 
@@ -171,6 +175,7 @@ export function createTableSelections(onDropped: (change: DroppedPicks) => void)
         ids,
         indexById: new Map(ids.map((id, index) => [id, index])),
         rows,
+        columns: describeTableColumns(rows),
         mode: selection.mode
       };
       const picked = resolvePicks(cellName, runRows, picksByCell.get(cellName) ?? NO_PICKS);
@@ -221,7 +226,7 @@ function checkSelectKey(key: unknown, data: TableData): string {
     throw new TypeError(`key names a column, as a string, not ${formatGiven(key)}.`);
   }
   // A table with no rows has no columns to check a key against, and nothing to pick.
-  if (data.rows.length > 0 && computeKeyIndex(data.columns, key) === undefined) {
+  if (data.rowCount > 0 && computeKeyIndex(data.columns, key) === undefined) {
     const names = data.columns.map(column => column.name).join(', ');
     throw new TypeError(`key "${key}" is not a column of this table. Its columns are ${names}.`);
   }
@@ -234,13 +239,15 @@ function checkSelectKey(key: unknown, data: TableData): string {
  */
 function computeUniqueRowIds(data: TableData, key: string | undefined): readonly string[] {
   const keyIndex = computeKeyIndex(data.columns, key);
-  const ids = data.rows.map(row => computeRowId(row, keyIndex));
+  const ids = Array.from({length: data.rowCount}, (_, row) =>
+    computeRowId(readIdentityRow(data, row, keyIndex), keyIndex)
+  );
   if (keyIndex === undefined) {
     return ids;
   }
   const firstRowById = new Map<string, number>();
-  for (const [index, row] of data.rows.entries()) {
-    if (row[keyIndex] === undefined) {
+  for (let index = 0; index < data.rowCount; index += 1) {
+    if (data.readCell(index, keyIndex) === undefined) {
       throw new TypeError(`Row ${index + 1} has no ${key}. A key names every row, so each needs one.`);
     }
     const id = ids[index] ?? '';
@@ -253,6 +260,16 @@ function computeUniqueRowIds(data: TableData, key: string | undefined): readonly
     firstRowById.set(id, index);
   }
   return ids;
+}
+
+function readIdentityRow(
+  data: TableData,
+  row: number,
+  keyIndex: number | undefined
+): readonly (string | undefined)[] {
+  return data.columns.map((_, column) =>
+    keyIndex === undefined || column === keyIndex ? data.readCell(row, column) : undefined
+  );
 }
 
 /** The picks the run's rows hold, in the order they came, and how many they don't. */
@@ -289,7 +306,10 @@ function resolveMatch(match: TableMatch, runRows: RunRows): ReadonlySet<number> 
 /** The picked rows in the table's own order, or for a table of one pick, its row or `undefined`. */
 function computeSelectedValue(picked: ReadonlySet<number>, runRows: RunRows): unknown {
   const rows = [...picked].toSorted((a, b) => a - b).flatMap(index => runRows.rows[index] ?? []);
-  return runRows.mode === 'one' ? rows[0] : rows;
+  if (runRows.mode === 'one') {
+    return rows[0];
+  }
+  return runRows.columns === undefined ? rows : attachTableColumns(rows, runRows.columns);
 }
 
 /** The same rows, so a reader's repeat of the same picks notifies no reader of the signal. */

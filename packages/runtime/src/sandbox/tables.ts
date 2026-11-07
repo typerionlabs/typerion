@@ -6,10 +6,15 @@
 
 import {computePageRow} from '#/lib/tableQuery.ts';
 import {computeKeyIndex, computeRowId} from '#/lib/tableRowIds.ts';
+import {
+  attachTableColumns,
+  describeTableColumns,
+  listTableColumnNames,
+  readTableColumns
+} from '#/sandbox/tableColumns.ts';
 import type {DisplayValue} from '#/schemas/displays.ts';
-import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
-import {FIRST_PAGE_SIZE, MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
-import type {TableColumn, TableData, TableSelection} from '#/schemas/tables.ts';
+import {FIRST_PAGE_SIZE} from '#/schemas/tables.ts';
+import type {TableData, TableSelection} from '#/schemas/tables.ts';
 
 /*
  * Types.
@@ -40,19 +45,48 @@ export function computeTableData(rows: unknown): {
   readonly rows: readonly TableRow[];
 } {
   const checked = checkTableRows(rows);
-  const columns = computeTableColumns(checked);
+  const declared = readTableColumns(checked);
+  if (declared === undefined) {
+    listTableColumnNames(checked);
+  }
+  const declaredNames = declared?.map(column => column.name);
+  const authorRows = [...checked];
+  const backing = authorRows.map(row =>
+    Object.fromEntries((declaredNames ?? Object.keys(row)).map(name => [name, readOwnValue(row, name)]))
+  );
+  if (declared !== undefined) {
+    attachTableColumns(backing, declared);
+  }
+  const columnTypes = describeTableColumns(backing) ?? [];
+  const columns = columnTypes.map(column => ({
+    name: column.name,
+    align: column.type === 'number' ? ('end' as const) : ('start' as const)
+  }));
+  // One display backing keeps primitive values raw and captures mutable cells as their display text.
+  for (const row of backing) {
+    for (const name of Object.keys(row)) {
+      const value = row[name];
+      if (!checkIsPlain(value)) {
+        row[name] = formatCell(value);
+      }
+    }
+  }
   const tableId = tableCount.next;
   tableCount.next += 1;
   return {
     data: {
       tableId,
       columns,
-      rows: checked.map(row => columns.map(column => formatCell(readOwnValue(row, column.name)))),
-      numbers: columns.map(column =>
-        column.align === 'end' ? checked.map(row => readNumber(readOwnValue(row, column.name))) : undefined
-      )
+      rowCount: backing.length,
+      readCell: (row, column) => formatCell(readOwnValue(backing[row] ?? {}, columns[column]?.name ?? '')),
+      readNumber: (row, column) => {
+        if (columns[column]?.align !== 'end') {
+          return undefined;
+        }
+        return readNumber(readOwnValue(backing[row] ?? {}, columns[column]?.name ?? ''));
+      }
     },
-    rows: checked
+    rows: attachTableColumns(authorRows, columnTypes)
   };
 }
 
@@ -65,12 +99,14 @@ export function computeTableDisplay(
   data: TableData,
   selection: TableSelection | undefined
 ): Extract<DisplayValue, {readonly kind: 'table'}> {
-  const firstRows = data.rows.slice(0, FIRST_PAGE_SIZE);
+  const firstRows = Array.from({length: Math.min(data.rowCount, FIRST_PAGE_SIZE)}, (_, row) =>
+    data.columns.map((_, column) => data.readCell(row, column))
+  );
   const display = {
     kind: 'table' as const,
     columns: [...data.columns],
     rows: firstRows.map(computePageRow),
-    rowCount: data.rows.length,
+    rowCount: data.rowCount,
     tableId: data.tableId
   };
   if (selection === undefined) {
@@ -87,33 +123,12 @@ function checkTableRows(rows: unknown): readonly TableRow[] {
   return rows;
 }
 
-function computeTableColumns(rows: readonly TableRow[]): readonly TableColumn[] {
-  const names = [...new Set(rows.flatMap(row => Object.keys(row)))];
-  if (names.length > MAX_TABLE_COLUMNS) {
-    throw new RangeError(
-      `A table shows at most ${MAX_TABLE_COLUMNS} columns, and these rows have ${names.length}.`
-    );
-  }
-  const long = names.find(name => name.length > MAX_TEXT_LENGTH);
-  if (long !== undefined) {
-    throw new RangeError(`A table's column name holds at most ${MAX_TEXT_LENGTH} characters.`);
-  }
-  return names.map(name => ({name, align: checkIsNumericColumn(rows, name) ? 'end' : 'start'}));
-}
-
 function readOwnValue(row: TableRow, name: string): unknown {
   return Object.hasOwn(row, name) ? row[name] : undefined;
 }
 
 function checkIsRow(value: unknown): value is TableRow {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function checkIsNumericColumn(rows: readonly TableRow[], name: string): boolean {
-  const values = rows
-    .map(row => readOwnValue(row, name))
-    .filter(value => value !== undefined && value !== null);
-  return values.length > 0 && values.every(value => typeof value === 'number' || typeof value === 'bigint');
 }
 
 /** A missing value's number is `undefined`, and so is NaN, which sorts and filters as missing. */

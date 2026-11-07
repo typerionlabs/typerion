@@ -8,6 +8,7 @@ own lines, so an error reads as the notebook's, never Pyodide's.
 import asyncio
 import contextvars
 import datetime
+import gc
 import io
 import sys
 import traceback
@@ -38,6 +39,10 @@ _running_generation = contextvars.ContextVar('typerion_running_generation', defa
 # Each Python cell's shared objects from its last run that finished, so a Python cell that imports
 # another gets the objects themselves, a function or a frame as it is, rather than their JavaScript copy.
 _cell_objects = {}
+
+# Each live namespace owns its table metadata and list references, preventing object-ID reuse.
+_table_columns_by_cell = {}
+_schema_owner = contextvars.ContextVar('typerion_schema_owner', default=None)
 
 # What each imported cell shares, by module: its language, and the names it left behind since they have
 # no Python form, such as a TypeScript function. An import of a name that isn't there says why.
@@ -100,6 +105,12 @@ def set_printer(printer):
     _printer[0] = printer
 
 
+def forget_cell(module_path):
+    """Release retained exports and schema without cancelling the cell's background tasks."""
+    _cell_objects.pop(module_path, None)
+    _table_columns_by_cell.pop(module_path, None)
+
+
 def drop_cell(cell_name, module_path, generation):
     """Cancel the cell's tasks and forget its retained objects and imported namespace."""
     for task in asyncio.all_tasks(asyncio.get_event_loop()):
@@ -108,7 +119,7 @@ def drop_cell(cell_name, module_path, generation):
             task.cancel()
     _stdout._partial.pop((cell_name, generation), None)
     _stderr._partial.pop((cell_name, generation), None)
-    _cell_objects.pop(module_path, None)
+    forget_cell(module_path)
     _imported.pop(module_path, None)
     sys.modules.pop(module_path, None)
     parent, _, name = module_path.rpartition('.')
@@ -126,7 +137,11 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
     """
     for path in [path for path in _cell_objects if path not in live_paths]:
         del _cell_objects[path]
-    _cell_objects.pop(module_path, None)
+    for path in [path for path in _table_columns_by_cell if path not in live_paths]:
+        del _table_columns_by_cell[path]
+    forget_cell(module_path)
+    _table_columns_by_cell[module_path] = {}
+    schema_token = _schema_owner.set(module_path)
     token = _running_cell.set(cell_name)
     generation_token = _running_generation.set(generation)
     try:
@@ -143,6 +158,9 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
         sys.stderr.flush()
         _running_cell.reset(token)
         _running_generation.reset(generation_token)
+        if module_path not in _cell_objects:
+            _table_columns_by_cell.pop(module_path, None)
+        _schema_owner.reset(schema_token)
 
 
 def _share_all(inputs):
@@ -158,9 +176,13 @@ def _share_all(inputs):
 def _share(path, shared):
     # A Python cell's own objects, or another language's values in their Python form.
     language = shared['language']
-    values = _cell_objects.get(path) if language == 'python' else _from_js(shared['values'], {})
+    values = _cell_objects.get(path) if language == 'python' else _from_js(shared['values'], {}, shared.get('columnTypes'))
     if values is None:
         raise _CellError(path + ' ran in a Python that has since stopped, so it runs again before this cell.')
+    if language == 'python':
+        owner = _schema_owner.get()
+        if owner is not None:
+            _table_columns_by_cell[owner].update(_table_columns_by_cell.get(path, {}))
     module = types.ModuleType(path)
     module.__dict__.update(values)
     module.__all__ = list(values)
@@ -200,18 +222,20 @@ def _shared_of(namespace, module_path):
         else:
             code[name] = type(value).__name__
     _cell_objects[module_path] = shared
+    _retain_table_columns(module_path, shared)
     return {'exports': exports, 'code': code}
 
 
 def _plain_or_none(value):
     # A value that holds itself stays in Python, as code does, since only Python can hold it.
     try:
-        return (_for_js(_plain(value), set()),)
+        rows = _plain(value)
+        return (_for_js(rows, set(), _frame_columns(value, rows)),)
     except _HoldsItself:
         return None
 
 
-def _from_js(value, made):
+def _from_js(value, made, column_types=None):
     # A value as the value model gives it to Python: null as None, a Date as a datetime in UTC, a big
     # integer as an int, and binary as bytes. Pyodide leaves those as JavaScript objects. `made` holds
     # each container already made, so one that holds itself does so in Python too.
@@ -230,11 +254,18 @@ def _from_js(value, made):
         return made[id(value)]
     if isinstance(value, dict):
         result = made[id(value)] = {}
-        result.update((key, _from_js(item, made)) for key, item in value.items())
+        result.update((key, _from_js(item, made, column_types.get(key) if column_types else None)) for key, item in value.items())
         return result
     if isinstance(value, list):
         result = made[id(value)] = []
-        result.extend(_from_js(item, made) for item in value)
+        columns = column_types.get('columnTypes') if column_types else None
+        if columns is not None:
+            _remember_table_columns(result, columns)
+        children = column_types.get('values', {}) if column_types else {}
+        result.extend(
+            _from_js(item, made, children.get(str(index)))
+            for index, item in enumerate(value)
+        )
         return result
     if isinstance(value, set):
         return {_from_js(item, made) for item in value}
@@ -254,7 +285,12 @@ def _plain(value):
     if hasattr(value, 'to_dicts'):
         return value.to_dicts()
     if hasattr(value, 'to_dict') and hasattr(value, 'columns'):
-        return value.to_dict(orient='records')
+        rows = value.to_dict(orient='records')
+        for name, column in value.items():
+            for row, missing in zip(rows, column.isna()):
+                if missing:
+                    row[name] = None
+        return rows
     if hasattr(value, 'to_list'):
         return value.to_list()
     if hasattr(value, 'dtype') and hasattr(value, 'tolist'):
@@ -262,7 +298,67 @@ def _plain(value):
     return value
 
 
-def _for_js(value, holding):
+def _frame_columns(value, rows):
+    if hasattr(value, 'to_dicts') and hasattr(value, 'schema'):
+        kinds = ((name, _polars_kind(dtype)) for name, dtype in value.schema.items())
+    elif hasattr(value, 'to_dict') and hasattr(value, 'dtypes') and hasattr(value, 'columns'):
+        kinds = ((name, _pandas_kind(dtype)) for name, dtype in value.dtypes.items())
+    else:
+        return None
+    return [
+        {'name': str(js.String(to_js(name, create_pyproxies=False))), 'type': kind if kind is not None else _column_kind(rows, name),
+         'hasBlank': any(row.get(name) is None for row in rows)}
+        for name, kind in kinds
+    ]
+
+
+def _polars_kind(dtype):
+    name = dtype.base_type().__name__
+    if dtype.is_numeric():
+        return 'number'
+    if name == 'Boolean':
+        return 'boolean'
+    if name in ('String', 'Categorical', 'Enum'):
+        return 'text'
+    if name in ('Date', 'Datetime'):
+        return 'date'
+    return 'other'
+
+
+def _pandas_kind(dtype):
+    kind = getattr(dtype, 'kind', None)
+    if kind in ('i', 'u', 'f'):
+        return 'number'
+    if kind == 'b':
+        return 'boolean'
+    if kind == 'M':
+        return 'date'
+    name = str(dtype)
+    if kind in ('U', 'S') or name == 'category' or name.startswith(('string', 'str')):
+        return 'text'
+    return None
+
+
+def _column_kind(rows, name):
+    kinds = set()
+    for row in rows:
+        value = row.get(name)
+        if value is None:
+            continue
+        if isinstance(value, bool):
+            kinds.add('boolean')
+        elif isinstance(value, (int, float)):
+            kinds.add('number')
+        elif isinstance(value, str):
+            kinds.add('text')
+        elif isinstance(value, (datetime.date, datetime.datetime)):
+            kinds.add('date')
+        else:
+            kinds.add('other')
+    return next(iter(kinds)) if len(kinds) == 1 else 'text' if kinds else 'other'
+
+
+def _for_js(value, holding, column_types=None):
     # A value as the value model gives it to JavaScript. Pyodide turns None into undefined, which a
     # type that says null doesn't hold, so None is null. A datetime is a Date, a naive one read as UTC,
     # and a date is its midnight in UTC. `holding` is the containers being read, to find one that
@@ -281,6 +377,12 @@ def _for_js(value, holding):
     try:
         if isinstance(value, dict):
             return {key: _for_js(item, holding) for key, item in value.items()}
+        if column_types is None:
+            column_types = _find_table_columns(value)
+        if column_types is not None:
+            rows = to_js([_for_js(item, holding) for item in value], create_pyproxies=False, dict_converter=js.Object.fromEntries)
+            rows.columnTypes = to_js(column_types, create_pyproxies=False, dict_converter=js.Object.fromEntries)
+            return rows
         return [_for_js(item, holding) for item in value]
     finally:
         holding.discard(id(value))
@@ -343,3 +445,67 @@ def _keep_cell_frames(report, seen):
     )
     _keep_cell_frames(report.__cause__, seen)
     _keep_cell_frames(report.__context__, seen)
+
+
+def _remember_table_columns(value, columns):
+    owner = _schema_owner.get()
+    if owner is not None:
+        _table_columns_by_cell[owner][id(value)] = (value, columns)
+
+
+def _find_table_columns(value):
+    if not isinstance(value, list):
+        return None
+    for tables in _table_columns_by_cell.values():
+        entry = tables.get(id(value))
+        if entry is not None and entry[0] is value:
+            _remember_table_columns(value, entry[1])
+            return entry[1]
+    return None
+
+
+def _retain_table_columns(module_path, shared):
+    # GC references include native containers without invoking authored iterators. Interpreter frames
+    # and the runner's own registries are not ownership roots for a cell's schema.
+    tables = _table_columns_by_cell[module_path]
+    if not tables:
+        return
+    retained = {}
+    seen = {id(globals()), id(_cell_objects), id(_table_columns_by_cell), id(_imported),
+            id(sys.modules), id(tables), id(retained)}
+
+    def visit(value):
+        if len(retained) == len(tables):
+            return
+        identity = id(value)
+        if identity in seen:
+            return
+        seen.add(identity)
+        entry = tables.get(identity)
+        if entry is not None and entry[0] is value:
+            retained[identity] = entry
+        if isinstance(value, (types.FrameType, types.TracebackType, types.CodeType)):
+            return
+        if isinstance(value, types.ModuleType):
+            if value.__name__.startswith(_CELL_PACKAGE + '.'):
+                visit(vars(value))
+            return
+        if isinstance(value, type) and not value.__module__.startswith(_CELL_PACKAGE + '.'):
+            return
+        if isinstance(value, types.FunctionType):
+            if (value.__module__ or '').startswith(_CELL_PACKAGE + '.'):
+                visit(value.__globals__)
+            visit(value.__dict__)
+            visit(value.__defaults__)
+            visit(value.__kwdefaults__)
+            for cell in value.__closure__ or ():
+                try:
+                    visit(cell.cell_contents)
+                except ValueError:
+                    pass
+            return
+        for item in gc.get_referents(value):
+            visit(item)
+
+    visit(shared)
+    _table_columns_by_cell[module_path] = retained

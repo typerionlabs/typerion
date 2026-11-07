@@ -3,12 +3,14 @@
  * loads on the first cell, and each cell's packages from Pyodide's own set load from its imports.
  */
 
-import {answerLaneRuns} from '#/sandbox/laneWorker.ts';
+import {answerLaneRuns, postLaneReply} from '#/sandbox/laneWorker.ts';
 import {truncateEntry} from '#/sandbox/logQueue.ts';
 import {checkIsFatal, loadPyodide, readPackageFailures} from '#/sandbox/python/pyodide.ts';
 import type {Pyodide} from '#/sandbox/python/pyodide.ts';
+import {readPythonColumnSidecar} from '#/sandbox/python/pythonColumns.ts';
 import RUN_CELL from '#/sandbox/python/runCell.py?raw';
-import type {LaneLogEntry, LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
+import {prepareTableClone, restoreTableColumns} from '#/sandbox/tableColumns.ts';
+import type {LaneInput, LaneLogEntry, LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
 import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES} from '#/schemas/messages.ts';
 
 /*
@@ -23,14 +25,15 @@ type PyProxy = {
   readonly destroy: () => void;
 };
 
-type RunCell = (
+type RunCell = ((
   cellName: string,
   modulePath: string,
   source: string,
   inputs: unknown,
   livePaths: unknown,
   generation: number
-) => Promise<PyProxy>;
+) => Promise<PyProxy>) &
+  Pick<PyProxy, 'destroy'>;
 
 type RunOutcome =
   | {readonly exports: Record<string, unknown>; readonly code: Record<string, string>}
@@ -105,34 +108,59 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
     const python = await readPython();
     const packageFailure = await loadImportedPackages(python, request);
     if (packageFailure !== undefined) {
+      forgetCell(python, request.modulePath);
       return {type: 'failed', id: request.id, error: capError(packageFailure), isFatal: false};
     }
-    const run = python.globals.get('run_cell') as RunCell;
-    const result = await run(
-      request.cellName,
-      request.modulePath,
-      request.source,
-      python.toPy(request.inputs),
-      python.toPy(request.livePaths),
-      request.generation
-    );
+    const result = await runInPython(python, request);
     const outcome = readOutcome(result);
     if ('error' in outcome) {
       return {type: 'failed', id: request.id, error: capError(outcome.error), isFatal: false};
     }
     return {type: 'finished', id: request.id, ...outcome};
   } catch (error) {
+    const isFatal = checkIsFatal(error);
+    if (!isFatal && loaded.python !== undefined) {
+      forgetCell(await loaded.python, request.modulePath);
+    }
     return {
       type: 'failed',
       id: request.id,
       error: capError(describeFailure(error)),
-      isFatal: checkIsFatal(error)
+      isFatal
     };
   } finally {
     flushPrinted();
     running.cellName = undefined;
     running.generation = undefined;
   }
+}
+
+/** Releases Pyodide's argument proxies after Python has taken its own references. */
+async function runInPython(python: Pyodide, request: LaneRunRequest): Promise<PyProxy> {
+  const run = python.globals.get('run_cell') as RunCell;
+  // Pyodide converts these known dict/list inputs into owned container proxies.
+  const inputs = python.toPy(withTableColumns(request.inputs)) as PyProxy;
+  const livePaths = python.toPy(request.livePaths) as PyProxy;
+  try {
+    return await run(
+      request.cellName,
+      request.modulePath,
+      request.source,
+      inputs,
+      livePaths,
+      request.generation
+    );
+  } finally {
+    run.destroy();
+    inputs.destroy();
+    livePaths.destroy();
+  }
+}
+
+/** Releases exports when failure happens before or after Python's own run boundary. */
+function forgetCell(python: Pyodide, modulePath: string): void {
+  const forget = python.globals.get('forget_cell') as (path: string) => void;
+  forget(modulePath);
 }
 
 /**
@@ -182,10 +210,22 @@ async function loadImportedPackages(python: Pyodide, request: LaneRunRequest): P
 /** @sideEffect Frees the result's proxy. */
 function readOutcome(result: PyProxy): RunOutcome {
   try {
-    return result.toJs({dict_converter: Object.fromEntries, create_proxies: false}) as RunOutcome;
+    const outcome = result.toJs({dict_converter: Object.fromEntries, create_proxies: false}) as RunOutcome;
+    if ('exports' in outcome) {
+      restoreTableColumns(prepareTableClone(outcome.exports));
+    }
+    return outcome;
   } finally {
     result.destroy();
   }
+}
+
+function withTableColumns(inputs: Readonly<Record<string, LaneInput>>) {
+  const roots = Object.fromEntries(Object.entries(inputs).map(([path, input]) => [path, input.values]));
+  const columns = readPythonColumnSidecar(roots);
+  return Object.fromEntries(
+    Object.entries(inputs).map(([path, input]) => [path, {...input, columnTypes: columns?.get(path)}])
+  );
 }
 
 /**
@@ -226,7 +266,7 @@ function flushPrinted(): void {
   for (const [generation, printed] of printedByGeneration) {
     const entries = printed.entries.slice(-MAX_LOG_ENTRIES);
     const omitted = printed.omitted + printed.entries.length - entries.length;
-    self.postMessage({
+    postLaneReply({
       type: 'log',
       cellName: printed.cellName,
       generation,
@@ -240,7 +280,7 @@ function flushPrinted(): void {
 /** @sideEffect Ends Python on a fatal error, or logs the error to the running cell. */
 function reportUncaught(error: unknown): void {
   if (checkIsFatal(error)) {
-    self.postMessage({type: 'fatal', error: capError(describeFailure(error))} satisfies LaneReply);
+    postLaneReply({type: 'fatal', error: capError(describeFailure(error))} satisfies LaneReply);
     return;
   }
   recordRunningPrinted('error', describeThrown(error));

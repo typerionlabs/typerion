@@ -131,6 +131,9 @@
     if (depth > max_depth || is.function(x) || is.environment(x)) return(list(t = "r"))
     if (is.data.frame(x)) {
       return(list(t = "table", names = names(x), columns = unname(lapply(x, function(column) {
+        if (is.list(column) && (is.null(attr(column, "class")) || identical(class(column), "AsIs"))) {
+          return(list(t = "array", values = unname(lapply(column, to_js, depth = depth + 1))))
+        }
         if (is.atomic(column) || is.factor(column)) vec(column) else list(t = "r")
       }))))
     }

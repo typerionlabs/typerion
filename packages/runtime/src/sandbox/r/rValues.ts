@@ -6,7 +6,11 @@
  * JavaScript value.
  */
 
+import type {ResultColumn, ResultColumnType} from '@typerionlabs/format';
+
+import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
 import type {LaneInput} from '#/sandbox/workerLane.ts';
+import {MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 
 /*
  * Types.
@@ -20,6 +24,12 @@ export type RJsNode = {
 };
 
 type ScalarKind = 'number' | 'boolean' | 'string' | 'date';
+
+type FrameColumn = {
+  readonly name: string;
+  readonly values: readonly unknown[];
+  readonly type: ResultColumnType;
+};
 
 /*
  * Constants.
@@ -44,6 +54,31 @@ const R_STRING_ESCAPES: Readonly<Record<string, string>> = {
 };
 
 const NUL = '\u0000';
+
+const COLUMN_TYPE_BY_R_KIND: Readonly<Record<string, ResultColumnType>> = {
+  num: 'number',
+  lgl: 'boolean',
+  chr: 'text',
+  factor: 'text',
+  date: 'date',
+  time: 'date'
+};
+
+const EMPTY_R_COLUMN: Readonly<Record<ResultColumnType, string>> = {
+  number: 'numeric(0)',
+  text: 'character(0)',
+  boolean: 'logical(0)',
+  date: 'as.POSIXct(character(0), tz = "UTC")',
+  other: 'list()'
+};
+
+const MISSING_R_COLUMN: Readonly<Record<ResultColumnType, string>> = {
+  number: 'NA_real_',
+  text: 'NA_character_',
+  boolean: 'NA',
+  date: 'as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")',
+  other: 'list(NULL)'
+};
 
 /*
  * Helpers.
@@ -84,13 +119,13 @@ export function writeRLiteral(value: unknown, depth = 0): string {
     return 'NULL';
   }
   if (Array.isArray(value)) {
-    return writeRArray(value, depth);
+    return writeRArray(value, depth, readTableColumns(value));
   }
   if (ArrayBuffer.isView(value) && !(value instanceof DataView)) {
-    return writeRArray(Array.from(value as unknown as ArrayLike<number | bigint>), depth);
+    return writeRArray(Array.from(value as unknown as ArrayLike<number | bigint>), depth, undefined);
   }
   if (value instanceof Set) {
-    return writeRArray([...value], depth);
+    return writeRArray([...value], depth, undefined);
   }
   if (value instanceof Map) {
     return writeRList(
@@ -119,7 +154,7 @@ export function readRValue(node: RJsNode, depth = 0): {readonly value: unknown} 
     case 'null':
       return {value: null};
     case 'table':
-      return {value: readTable(members)};
+      return {value: readTable(members, depth)};
     case 'named':
       return readNamed(members);
     case 'object':
@@ -160,20 +195,58 @@ function convertVectorValue(kind: string, item: unknown): unknown {
   return (kind === 'date' || kind === 'time') && typeof item === 'string' ? new Date(item) : item;
 }
 
-/** A data frame as rows, one object per row. A column only R can read is left out. */
-function readTable(members: ReadonlyMap<string, RJsNode>): readonly Readonly<Record<string, unknown>>[] {
-  const names = readStrings(members.get('names'));
-  const columns = (members.get('columns')?.values ?? []).map(column =>
-    readVector(readMembers(column as RJsNode), 'column')
-  );
-  const kept = names.flatMap((name, index) => {
-    const column = columns[index];
-    return column === undefined ? [] : [{name, values: column.value as readonly unknown[]}];
-  });
+/** A data frame as rows. A column containing a value only R can read is left out. */
+function readTable(
+  members: ReadonlyMap<string, RJsNode>,
+  depth: number
+): readonly Readonly<Record<string, unknown>>[] {
+  const kept = readFrameColumns(members, depth);
   const rowCount = kept[0]?.values.length ?? 0;
-  return Array.from({length: rowCount}, (_, row) =>
+  const rows = Array.from({length: rowCount}, (_, row) =>
     Object.fromEntries(kept.map(column => [column.name, column.values[row]]))
   );
+  if (kept.length > 0) {
+    return attachTableColumns(
+      rows,
+      kept.map(column => ({
+        name: column.name,
+        type: column.type,
+        hasBlank: column.values.some(value => value === null || value === undefined)
+      }))
+    );
+  }
+  return rows;
+}
+
+function readFrameColumns(members: ReadonlyMap<string, RJsNode>, depth: number): readonly FrameColumn[] {
+  if (
+    (members.get('names')?.values?.length ?? 0) > MAX_TABLE_COLUMNS ||
+    (members.get('columns')?.values?.length ?? 0) > MAX_TABLE_COLUMNS
+  ) {
+    throw new RangeError(`A table shows at most ${MAX_TABLE_COLUMNS} columns, and this R frame has more.`);
+  }
+  const names = readStrings(members.get('names'));
+  const columns = (members.get('columns')?.values ?? []).map(column => {
+    const fields = readMembers(column as RJsNode);
+    const kind = readText(fields.get('t'));
+    if (kind === 'array' && depth <= MAX_DEPTH) {
+      const values = (fields.get('values')?.values ?? []).map(member =>
+        readRValue(member as RJsNode, depth + 1)
+      );
+      return values.some(value => value === undefined)
+        ? undefined
+        : {value: values.map(value => value?.value), type: 'other' as const};
+    }
+    const vector = readVector(fields, 'column');
+    const type = COLUMN_TYPE_BY_R_KIND[kind ?? ''];
+    return vector === undefined || type === undefined ? undefined : {...vector, type};
+  });
+  return names.flatMap((name, index) => {
+    const column = columns[index];
+    return column === undefined
+      ? []
+      : [{name, values: column.value as readonly unknown[], type: column.type}];
+  });
 }
 
 /** A named vector, `c(a = 1, b = 2)`, as an object of its names. */
@@ -232,11 +305,23 @@ function computeScalarKind(value: unknown): ScalarKind | undefined {
  * An array as R builds it: a vector when its values share one scalar kind, with `null` as `NA`, a
  * data frame when they are rows of plain objects with the same keys, and a list otherwise.
  */
-function writeRArray(values: readonly unknown[], depth: number): string {
+function writeRArray(
+  values: readonly unknown[],
+  depth: number,
+  columns: readonly ResultColumn[] | undefined
+): string {
+  if (columns !== undefined) {
+    if (values.length === 0) {
+      return writeRTable([], depth, columns);
+    }
+    if (checkAreRows(values)) {
+      return writeRTable(values, depth, columns);
+    }
+  }
   const present = values.filter(value => value !== null && value !== undefined);
   const kinds = new Set(present.map(computeScalarKind));
   const [kind] = kinds;
-  if (present.length > 0 && kinds.size === 1 && kind !== undefined) {
+  if (kinds.size === 1 && kind !== undefined) {
     return writeRVector(kind, values);
   }
   if (present.length > 0 && present.length === values.length && checkAreRows(present)) {
@@ -317,7 +402,7 @@ function writeRNames(names: readonly string[]): string {
   return names.length === 0 ? 'character(0)' : `c(${names.map(writeRString).join(', ')})`;
 }
 
-/** Rows of plain objects with the same keys, each value a scalar or missing. */
+/** Rows of plain objects with the same keys. */
 function checkAreRows(values: readonly unknown[]): values is readonly Readonly<Record<string, unknown>>[] {
   const first = values[0];
   if (typeof first !== 'object' || first === null || Array.isArray(first) || first instanceof Date) {
@@ -329,10 +414,7 @@ function checkAreRows(values: readonly unknown[]): values is readonly Readonly<R
       typeof value === 'object' &&
       value !== null &&
       Object.getPrototypeOf(value) === Object.prototype &&
-      Object.keys(value).join(NUL) === keys &&
-      Object.values(value).every(
-        member => member === null || member === undefined || computeScalarKind(member) !== undefined
-      )
+      Object.keys(value).join(NUL) === keys
   );
 }
 
@@ -340,20 +422,55 @@ function checkAreRows(values: readonly unknown[]): values is readonly Readonly<R
  * Rows as a data frame, built as R stores one, so a column may have any name, even `row.names`. A
  * column whose values are of more than one kind is a list column, which keeps each as it is.
  */
-function writeRTable(rows: readonly Readonly<Record<string, unknown>>[], depth: number): string {
-  const names = Object.keys(rows[0] ?? {});
+function writeRTable(
+  rows: readonly Readonly<Record<string, unknown>>[],
+  depth: number,
+  declared?: readonly ResultColumn[]
+): string {
+  const names = declared?.map(column => column.name) ?? Object.keys(rows[0] ?? {});
+  const declaredByName = new Map(declared?.map(column => [column.name, column]) ?? []);
   const columns = names.map((name): readonly [string, string] => {
     const values = rows.map(row => row[name]);
+    const declaration = declaredByName.get(name);
+    if (declaration !== undefined) {
+      if (values.length === 0) {
+        return [name, EMPTY_R_COLUMN[declaration.type]];
+      }
+      if (values.every(value => value === null || value === undefined)) {
+        return [name, `rep(${MISSING_R_COLUMN[declaration.type]}, ${values.length})`];
+      }
+    }
     const kinds = new Set(
       values.filter(value => value !== null && value !== undefined).map(computeScalarKind)
     );
     const [kind] = kinds;
-    if (kinds.size > 1) {
-      return [name, `list(${values.map(value => writeRLiteral(value, depth + 1)).join(', ')})`];
+    if (kinds.size > 1 || kinds.has(undefined) || declaration?.type === 'other') {
+      return [name, `list(${values.map(value => writeRColumnValue(value, depth + 1)).join(', ')})`];
     }
     // A column of one value is still a vector, and a column of no values a missing one per row.
     const vector = kind === undefined ? `rep(NA, ${values.length})` : writeRVector(kind, values);
     return [name, vector];
   });
-  return writeRNamedList(columns, ['class = "data.frame"', `row.names = c(NA, -${rows.length}L)`]);
+  const rowNames = rows.length === 0 ? 'row.names = integer(0)' : `row.names = c(NA, -${rows.length}L)`;
+  return writeRNamedList(columns, ['class = "data.frame"', rowNames]);
+}
+
+/** List-column members keep array shape even when an array holds one scalar. */
+function writeRColumnValue(value: unknown, depth: number): string {
+  if (depth > MAX_DEPTH) {
+    throw new Error(`R reads a value nested at most ${MAX_DEPTH} deep, and this one goes deeper.`);
+  }
+  if (Array.isArray(value)) {
+    const columns = readTableColumns(value);
+    if (columns !== undefined) {
+      return writeRArray(value, depth, columns);
+    }
+    return `list(${value.map(member => writeRColumnValue(member, depth + 1)).join(', ')})`;
+  }
+  if (value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    return writeRNamedList(
+      Object.entries(value).map(([name, member]) => [name, writeRColumnValue(member, depth + 1)])
+    );
+  }
+  return writeRLiteral(value, depth);
 }

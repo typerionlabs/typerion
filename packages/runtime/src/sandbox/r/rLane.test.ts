@@ -160,6 +160,15 @@ describe('R cells, with webR live from its CDN', () => {
   );
 
   test(
+    'nested empty and populated table columns survive an R to TypeScript to R round trip',
+    async () => {
+      const {results} = await runShared(readFixture('r-nested-tables'));
+      expect(readExports(results.find(result => result.name === 'seen'))).toEqual([['answer', '42']]);
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
     'keep what values mean across languages, and keep R code in R',
     async () => {
       const {results} = await runShared(readFixture('r-values'));

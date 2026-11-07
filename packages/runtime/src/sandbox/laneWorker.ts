@@ -2,10 +2,12 @@
  * The Worker's side of a lane: each run the runtime sends gets one reply, which the runtime checks.
  */
 
+import {prepareTableClone, restoreTableColumns} from '#/sandbox/tableColumns.ts';
+import type {TableCloneTransport} from '#/sandbox/tableColumns.ts';
 import type {LaneDisposeRequest, LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
 import {MAX_ERROR_LENGTH} from '#/schemas/messages.ts';
 
-/** @sideEffect Serializes runs and namespace drops. Disposal bypasses pending work. */
+/** @sideEffect Answers ordered lane work, with disposal allowed to interrupt a parked interpreter. */
 export function answerLaneRuns(
   runCell: (request: LaneRunRequest) => Promise<LaneReply>,
   dropCell: (request: {
@@ -16,54 +18,69 @@ export function answerLaneRuns(
   lifetime: AbortController | undefined
 ): void {
   const work = {tail: Promise.resolve(), isDisposed: false};
+  const reportFailure = (error: unknown): void => {
+    if (work.isDisposed) {
+      return;
+    }
+    const text = error instanceof Error ? error.message : String(error);
+    postLaneReply({type: 'fatal', error: text.slice(0, MAX_ERROR_LENGTH)});
+  };
   self.addEventListener(
     'message',
     (
       event: MessageEvent<
-        | LaneRunRequest
-        | LaneDisposeRequest
-        | {
-            readonly type: 'drop-cell';
-            readonly cellName: string;
-            readonly modulePath: string;
-            readonly generation: number;
-          }
+        TableCloneTransport & {
+          readonly value:
+            | LaneRunRequest
+            | LaneDisposeRequest
+            | {
+                readonly type: 'drop-cell';
+                readonly cellName: string;
+                readonly modulePath: string;
+                readonly generation: number;
+              };
+        }
       >
     ) => {
-      const request = event.data;
       if (work.isDisposed) {
         return;
       }
-      if ('type' in request && request.type === 'dispose') {
-        work.isDisposed = true;
-        try {
-          lifetime?.abort();
-        } finally {
-          self.close();
+      try {
+        const transport = event.data;
+        restoreTableColumns(transport);
+        const request = transport.value;
+        if ('type' in request && request.type === 'dispose') {
+          work.isDisposed = true;
+          try {
+            lifetime?.abort();
+          } finally {
+            self.close();
+          }
+          return;
         }
-        return;
+        work.tail = work.tail
+          .then(async () => {
+            if (work.isDisposed) {
+              return;
+            }
+            if ('type' in request) {
+              await dropCell(request);
+              return;
+            }
+            const reply = await runCell(request);
+            if (!work.isDisposed) {
+              postLaneReply(reply);
+            }
+          })
+          .catch(reportFailure);
+      } catch (error) {
+        reportFailure(error);
       }
-      work.tail = work.tail
-        .then(async () => {
-          if (work.isDisposed) {
-            return;
-          }
-          if ('type' in request) {
-            await dropCell(request);
-            return;
-          }
-          const reply = await runCell(request);
-          if (!work.isDisposed) {
-            self.postMessage(reply);
-          }
-        })
-        .catch((error: unknown) => {
-          if (work.isDisposed) {
-            return;
-          }
-          const text = error instanceof Error ? error.message : String(error);
-          self.postMessage({type: 'fatal', error: text.slice(0, MAX_ERROR_LENGTH)} satisfies LaneReply);
-        });
     }
   );
+}
+
+/** Posts one private lane message together with its table-schema sidecar. */
+export function postLaneReply(reply: LaneReply): void {
+  self.postMessage(prepareTableClone(reply));
 }

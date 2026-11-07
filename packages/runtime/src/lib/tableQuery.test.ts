@@ -120,7 +120,14 @@ describe('queryTableData', () => {
     const byKey = queryTableData(data, ask({withRowIds: {key: 'city'}}));
 
     expect(byRow.rows[0]).toEqual(byRow.rows[1]);
-    expect(byRow.pageRowIds).toEqual(data.rows.map(row => computeRowId(row, undefined)));
+    expect(byRow.pageRowIds).toEqual(
+      Array.from({length: data.rowCount}, (_, row) =>
+        computeRowId(
+          data.columns.map((_, column) => data.readCell(row, column)),
+          undefined
+        )
+      )
+    );
     expect(new Set(byRow.pageRowIds).size).toBe(2);
     expect(new Set(byKey.pageRowIds).size).toBe(2);
     expect(byKey.pageRowIds?.every(rowId => rowId.length <= MAX_ROW_ID_LENGTH)).toBe(true);
@@ -182,8 +189,12 @@ function makeCities(rows: readonly (readonly [string | undefined, number | undef
       {name: 'city', align: 'start'},
       {name: 'high', align: 'end'}
     ],
-    rows: rows.map(([city, high]) => [city, high === undefined ? undefined : String(high)]),
-    numbers: [undefined, rows.map(([, high]) => high)]
+    rowCount: rows.length,
+    readCell: (row, column) => {
+      const value = rows[row]?.[column];
+      return value === undefined ? undefined : String(value);
+    },
+    readNumber: (row, column) => (column === 1 ? rows[row]?.[1] : undefined)
   };
 }
 

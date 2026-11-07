@@ -5,7 +5,7 @@
 
 import {listRExports} from '@typerionlabs/format/cells';
 
-import {answerLaneRuns} from '#/sandbox/laneWorker.ts';
+import {answerLaneRuns, postLaneReply} from '#/sandbox/laneWorker.ts';
 import {truncateEntry} from '#/sandbox/logQueue.ts';
 import {installRPackages} from '#/sandbox/r/rInstall.ts';
 import {readPrintedEntries, readRunOutcome} from '#/sandbox/r/rOutput.ts';
@@ -73,7 +73,7 @@ async function installPackages(webR: WebR, request: LaneRunRequest): Promise<Lan
   const {installed, error} = await installRPackages(webR, request.source, request.pins);
   lifetime.signal.throwIfAborted();
   if (Object.keys(installed).length > 0) {
-    self.postMessage({type: 'packages', id: request.id, installed} satisfies LaneReply);
+    postLaneReply({type: 'packages', id: request.id, installed} satisfies LaneReply);
   }
   return error === undefined
     ? undefined
@@ -142,7 +142,7 @@ function reportCrash(reason: string): void {
     return;
   }
   const because = reason === '' ? '' : `: ${reason}`;
-  self.postMessage({
+  postLaneReply({
     type: 'fatal',
     error: capError(
       `R stopped after an error it can't recover from${because}. It starts afresh for the next run.`
@@ -165,7 +165,7 @@ function postPrinted(cellName: string, generation: number, output: readonly RPri
   }
   const entries = printed.slice(-MAX_LOG_ENTRIES).map(entry => ({...entry, text: truncateEntry(entry.text)}));
   const omitted = printed.length - entries.length;
-  self.postMessage({type: 'log', cellName, generation, entries, omitted} satisfies LaneReply);
+  postLaneReply({type: 'log', cellName, generation, entries, omitted} satisfies LaneReply);
 }
 
 function capError(error: string): string {

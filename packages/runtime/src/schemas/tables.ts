@@ -174,16 +174,14 @@ export type TableMatch = v.InferOutput<typeof tableMatchSchema>;
 /** One page of a table as a query left it, with how many rows the search and filters kept in all. */
 export type TablePage = v.InferOutput<typeof tablePageSchema>;
 
-/**
- * A whole table as the runtime queries it. `undefined` marks a missing value. `numbers` holds a number
- * column's values under its position, and `undefined` for any other column.
- */
+/** A table's raw backing, read only for the rows and columns a page, filter or pick needs. */
 export type TableData = {
   /** Which table of the cell's this is, counted across every table the runtime made. */
   readonly tableId: number;
   readonly columns: readonly TableColumn[];
-  readonly rows: readonly (readonly (string | undefined)[])[];
-  readonly numbers: readonly (readonly (number | undefined)[] | undefined)[];
+  readonly rowCount: number;
+  readonly readCell: (row: number, column: number) => string | undefined;
+  readonly readNumber: (row: number, column: number) => number | undefined;
 };
 
 /*

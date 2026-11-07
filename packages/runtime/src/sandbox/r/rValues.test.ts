@@ -2,6 +2,12 @@ import {describe, expect, test} from 'vite-plus/test';
 
 import {readRValue, writeRInputs, writeRLiteral} from '#/sandbox/r/rValues.ts';
 import type {RJsNode} from '#/sandbox/r/rValues.ts';
+import {
+  attachTableColumns,
+  prepareTableClone,
+  readTableColumns,
+  restoreTableColumns
+} from '#/sandbox/tableColumns.ts';
 
 /*
  * Tests.
@@ -79,6 +85,86 @@ describe('readRValue', () => {
       readRValue(tag({t: 'object', names: ['keep', 'code'], values: [{t: 'num', v: [1]}, {t: 'r'}]}))
     ).toEqual({value: {keep: 1}});
     expect(readRValue(tag({t: 'r'}))).toBeUndefined();
+  });
+
+  test('preserves known empty and all-null R columns through the worker-facing JavaScript value', () => {
+    const columns = [
+      {name: 'number', type: 'number', hasBlank: false},
+      {name: 'date', type: 'date', hasBlank: false},
+      {name: 'ok', type: 'boolean', hasBlank: false}
+    ];
+    const empty = readRValue(
+      tag({
+        t: 'table',
+        names: ['number', 'date', 'ok'],
+        columns: [
+          {t: 'num', v: []},
+          {t: 'date', v: []},
+          {t: 'lgl', v: []}
+        ]
+      })
+    )?.value;
+    if (!Array.isArray(empty)) {
+      throw new Error('An empty R frame must remain rows.');
+    }
+    expect(Object.keys(empty)).toEqual([]);
+    const cloned = restoreTableColumns(structuredClone(prepareTableClone(empty)));
+    if (!Array.isArray(cloned)) {
+      throw new Error('Transport must restore the R rows, not expose its private envelope.');
+    }
+    expect(readTableColumns(cloned)).toEqual(columns);
+    expect(writeRLiteral(empty)).toBe(
+      'structure(list(numeric(0), as.POSIXct(character(0), tz = "UTC"), logical(0)), names = c("number", "date", "ok"), class = "data.frame", row.names = integer(0))'
+    );
+    const missing = Object.assign([{number: null, date: null, ok: null}], {
+      columnTypes: columns.map(column => ({...column, hasBlank: true}))
+    });
+    expect(writeRLiteral(missing)).toContain('rep(NA_real_, 1)');
+    expect(writeRLiteral(missing)).toContain(
+      'rep(as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC"), 1)'
+    );
+  });
+
+  test('retains empty, missing and populated list columns without shifting unsupported members', () => {
+    const empty = readRValue(
+      tag({
+        t: 'table',
+        names: ['items', 'object'],
+        columns: [
+          {t: 'array', values: []},
+          {t: 'array', values: []}
+        ]
+      })
+    )?.value as unknown[];
+    expect(readTableColumns(empty)).toEqual([
+      {name: 'items', type: 'other', hasBlank: false},
+      {name: 'object', type: 'other', hasBlank: false}
+    ]);
+    const rows = readRValue(
+      tag({
+        t: 'table',
+        names: ['items', 'object', 'unsupported'],
+        columns: [
+          {t: 'array', values: [{t: 'array', values: [{t: 'num', v: [1]}]}, {t: 'null'}]},
+          {t: 'array', values: [{t: 'object', names: ['ok'], values: [{t: 'lgl', v: [true]}]}, {t: 'null'}]},
+          {t: 'array', values: [{t: 'num', v: [2]}, {t: 'r'}]}
+        ]
+      })
+    )?.value as unknown[];
+    expect(rows).toEqual([
+      {items: [1], object: {ok: true}},
+      {items: null, object: null}
+    ]);
+    expect(Object.keys(rows)).toEqual(['0', '1']);
+    expect(readTableColumns(rows)).toEqual([
+      {name: 'items', type: 'other', hasBlank: true},
+      {name: 'object', type: 'other', hasBlank: true}
+    ]);
+    expect(writeRLiteral(rows)).toContain('list(list(1), NULL)');
+    expect(writeRLiteral(empty)).toContain('list(list(), list())');
+    expect(
+      writeRLiteral(attachTableColumns([{items: null}], [{name: 'items', type: 'other', hasBlank: true}]))
+    ).toContain('rep(list(NULL), 1)');
   });
 });
 

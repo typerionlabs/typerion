@@ -1,6 +1,7 @@
 import {afterEach, describe, expect, test, vi} from 'vite-plus/test';
 
 import {answerLaneRuns} from '#/sandbox/laneWorker.ts';
+import {prepareTableClone} from '#/sandbox/tableColumns.ts';
 import type {LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
 
 /*
@@ -47,7 +48,7 @@ describe('answerLaneRuns disposal', () => {
       const drop = vi.fn(async () => undefined);
       answerLaneRuns(run, drop, lifetime);
       const send = (data: unknown): void => {
-        scope.dispatchEvent(new MessageEvent('message', {data}));
+        scope.dispatchEvent(new MessageEvent('message', {data: prepareTableClone(data)}));
       };
 
       send(REQUEST);
@@ -78,8 +79,8 @@ describe('answerLaneRuns disposal', () => {
     const run = vi.fn(async (): Promise<LaneReply> => ({type: 'finished', id: 1, exports: {}, code: {}}));
     answerLaneRuns(run, async () => undefined, undefined);
 
-    scope.dispatchEvent(new MessageEvent('message', {data: REQUEST}));
-    scope.dispatchEvent(new MessageEvent('message', {data: {type: 'dispose'}}));
+    scope.dispatchEvent(new MessageEvent('message', {data: prepareTableClone(REQUEST)}));
+    scope.dispatchEvent(new MessageEvent('message', {data: prepareTableClone({type: 'dispose'})}));
     await nextTask();
 
     expect(close).toHaveBeenCalledTimes(1);
