@@ -21,7 +21,11 @@ export function planRun(
   outcome: CheckOutcome,
   notebook: Notebook
 ):
-  | {readonly kind: 'run'; readonly cells: readonly RunCell[]}
+  | {
+      readonly kind: 'run';
+      readonly cells: readonly RunCell[];
+      readonly moduleUrlByPackage: ReadonlyMap<string, string>;
+    }
   | {readonly kind: 'blocked'; readonly reason: string} {
   if (outcome.kind === 'crashed') {
     return {kind: 'blocked', reason: `The notebook couldn’t be checked, so it can’t run: ${outcome.message}`};
@@ -30,7 +34,11 @@ export function planRun(
   if (built === undefined) {
     return {kind: 'blocked', reason: TYPE_ERRORS_REASON};
   }
-  return {kind: 'run', cells: notebook.cells.flatMap(cell => computeRunCell(cell, built.javascriptByCell))};
+  return {
+    kind: 'run',
+    cells: notebook.cells.flatMap(cell => computeRunCell(cell, built.javascriptByCell)),
+    moduleUrlByPackage: built.moduleUrlByPackage
+  };
 }
 
 /**

@@ -1,4 +1,4 @@
-import type {DisplayValue, TablePage, TableQuery} from '@typerionlabs/runtime';
+import type {DisplayValue, TableMatch, TablePage, TableQuery} from '@typerionlabs/runtime';
 import {
   Button,
   Checkbox,
@@ -35,6 +35,7 @@ import {
   computeTableQuery,
   describeDropped,
   describeFilter,
+  describeMatchedSelection,
   describePage,
   describeRows,
   describeSelection,
@@ -48,7 +49,7 @@ import {
   readReaderLocale,
   replaceFilter,
   selectRange,
-  toggleAll,
+  toggleMatchRow,
   toggleRow
 } from '#/tableState.ts';
 import type {TableAsk, TableDraft, TableFilter} from '#/tableState.ts';
@@ -67,16 +68,19 @@ export type TableDisplay = Extract<DisplayValue, {kind: 'table'}>;
 type PressReach = 'one' | 'add';
 
 /** The page on screen, with the ask it answers, so the footer always says what the rows are. */
-type ShownPage = {readonly page: TablePage; readonly ask: TableAsk};
+type ShownPage = {readonly page: TablePage; readonly ask: TableAsk; readonly picks?: TablePicks};
 
 /** The runtime's word on an ask of a table: a page, or nothing. */
-type Reply = {readonly ask: TableAsk; readonly tableId: number; readonly isAnswered: boolean};
+type Reply = {
+  readonly ask: TableAsk;
+  readonly tableId: number;
+  readonly picks: TablePicks;
+  readonly isAnswered: boolean;
+};
 
 /** What a table shows: a page and the ask it answers, the kept rows' identities, and how it stands. */
 type TableView = ShownPage & {
   readonly keptIds: readonly string[] | undefined;
-  /** The answer left out the kept rows' identities, as past the runtime's cap on them. */
-  readonly isPastIdCap: boolean;
   readonly isBusy: boolean;
   readonly problem: string | undefined;
 };
@@ -106,8 +110,6 @@ const UNANSWERED = 'The table didn’t answer. Run its cell again.';
 
 const PICKS_REFUSED = 'Too many rows to pick at once. Narrow the filter first.';
 
-const PAST_ID_CAP = 'Too many rows to select all at once. Narrow the filter first.';
-
 /*
  * Components.
  */
@@ -125,18 +127,19 @@ export function DataTable(props: {
   /** Asks the runtime for a page of a cell's table. The same function across renders. */
   onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
   onPick: (rowIds: readonly string[]) => PickOutcome;
+  onMatch: (match: TableMatch) => PickOutcome;
 }) {
   return <ShapedTable key={computeShapeKey(props.table)} {...props} />;
 }
 
 /** A table of one set of columns. A table a reader picks from has a box on each row. */
-function ShapedTable({cellName, table, picks, onQuery, onPick}: ComponentProps<typeof DataTable>) {
+function ShapedTable({cellName, table, picks, onQuery, onPick, onMatch}: ComponentProps<typeof DataTable>) {
   const label = `Table of cell ${cellName}`;
   const [ask, setAsk] = useState(FIRST_ASK);
   const [draft, setDraft] = useState<TableDraft>({search: '', filters: []});
   const [pickProblem, setPickProblem] = useState<string | undefined>(undefined);
   const chrome = computeTableChrome(table.rowCount, table.columns.length);
-  const shown = useTablePage(cellName, table, ask, onQuery, setAsk);
+  const shown = useTablePage(cellName, table, ask, picks, onQuery, setAsk);
   const scrollRef = useRef<HTMLDivElement>(null);
   // A page's first row stands for the page, whose table a one-pick group draws afresh.
   const pageKey = shown.page.pageRowIds?.[0] ?? '';
@@ -168,6 +171,8 @@ function ShapedTable({cellName, table, picks, onQuery, onPick}: ComponentProps<t
   };
   const pick = (rowIds: readonly string[]): void =>
     setPickProblem(onPick(rowIds) === 'refused' ? PICKS_REFUSED : undefined);
+  const match = (nextMatch: TableMatch): void =>
+    setPickProblem(onMatch(nextMatch) === 'refused' ? PICKS_REFUSED : undefined);
 
   return (
     <div className={dataTable} role="group" aria-label={label}>
@@ -207,6 +212,8 @@ function ShapedTable({cellName, table, picks, onQuery, onPick}: ComponentProps<t
               ask={ask}
               picks={picks}
               keptIds={shown.keptIds}
+              page={shown.page}
+              isBusy={shown.isBusy}
               freeze={freeze}
               onSort={(column, reach) =>
                 setAsk(current => ({
@@ -216,14 +223,17 @@ function ShapedTable({cellName, table, picks, onQuery, onPick}: ComponentProps<t
                 }))
               }
               onPick={pick}
+              onMatch={match}
             />
             <TableRows
               table={table}
               page={shown.page}
               picks={picks}
               keptIds={shown.keptIds}
+              isBusy={shown.isBusy}
               freeze={freeze}
               onPick={pick}
+              onMatch={match}
             />
           </table>
         </PickGroup>
@@ -286,22 +296,29 @@ function TableHead({
   ask,
   picks,
   keptIds,
+  page,
+  isBusy,
   freeze,
   onSort,
-  onPick
+  onPick,
+  onMatch
 }: {
   table: TableDisplay;
   ask: TableAsk;
   picks: TablePicks;
   keptIds: readonly string[] | undefined;
+  page: TablePage;
+  isBusy: boolean;
   freeze: Freeze;
   onSort: (column: string, reach: PressReach) => void;
   onPick: (rowIds: readonly string[]) => void;
+  onMatch: (match: TableMatch) => void;
 }) {
   // Shift with a press adds its column to the order.
   const reach = usePressReach();
   const {selection} = table;
-  const headerPick = keptIds === undefined ? 'none' : computeHeaderPick(picks.rowIds, keptIds);
+  const pickedCount = readKeptPickCount(picks, page, keptIds);
+  const headerPick = computeHeaderPick(pickedCount, page.rowCount);
   return (
     <thead onPointerDownCapture={reach.note} onKeyDownCapture={reach.note}>
       <tr>
@@ -318,12 +335,17 @@ function TableHead({
                 isLabelHidden
                 isSelected={headerPick === 'all'}
                 isIndeterminate={headerPick === 'some'}
-                // The kept rows' identities come with the first answer, or not at all past their cap,
-                // which the footer says. With no row kept, there's nothing to pick.
-                isDisabled={keptIds === undefined || keptIds.length === 0}
-                onChange={() => onPick(toggleAll(picks.rowIds, keptIds ?? []))}
+                isDisabled={isBusy || page.rowCount === 0}
+                onChange={() => {
+                  if (headerPick !== 'none') {
+                    onPick([]);
+                    return;
+                  }
+                  const query = computeTableQuery(ask, selection, readReaderLocale());
+                  onMatch({search: query.search, filters: query.filters, exceptRowIds: []});
+                }}
               >
-                {headerPick === 'some' ? 'Deselect all rows' : 'Select all rows'}
+                {headerPick === 'none' ? 'Select all rows' : 'Deselect all rows'}
               </Checkbox>
             )}
           </th>
@@ -391,14 +413,18 @@ function TableRows({
   picks,
   keptIds,
   freeze,
-  onPick
+  isBusy,
+  onPick,
+  onMatch
 }: {
   table: TableDisplay;
   page: TablePage;
   picks: TablePicks;
   keptIds: readonly string[] | undefined;
   freeze: Freeze;
+  isBusy: boolean;
   onPick: (rowIds: readonly string[]) => void;
+  onMatch: (match: TableMatch) => void;
 }) {
   const {selection} = table;
   const locale = readReaderLocale();
@@ -416,8 +442,20 @@ function TableRows({
     }
     const anchor = anchorRef.current;
     anchorRef.current = rowId;
+    const pressReach = reach.take();
+    if (picks.match !== undefined) {
+      const rowIndex = pageIds.indexOf(rowId);
+      const action = readIsRowPicked(picks, page, rowIndex, rowId) ? 'unpick' : 'pick';
+      if (pressReach === 'add') {
+        const range = selectRange([], keptIds ?? pageIds, anchor, rowId);
+        onMatch(range.reduce((match, id) => toggleMatchRow(match, id, action), picks.match));
+        return;
+      }
+      onMatch(toggleMatchRow(picks.match, rowId, action));
+      return;
+    }
     onPick(
-      reach.take() === 'add' && selection.mode === 'many'
+      pressReach === 'add' && selection.mode === 'many'
         ? selectRange(picks.rowIds, keptIds ?? pageIds, anchor, rowId)
         : toggleRow(picks.rowIds, rowId, selection.mode)
     );
@@ -435,7 +473,7 @@ function TableRows({
     >
       {page.rows.map((row, rowIndex) => {
         const rowId = pageIds[rowIndex];
-        const isPicked = rowId !== undefined && picks.rowIds.includes(rowId);
+        const isPicked = readIsRowPicked(picks, page, rowIndex, rowId);
         const name = `Select ${row[nameIndex] ?? ''}`;
         return (
           // A page's rows have no identity the page can rely on, and every page replaces them all.
@@ -453,7 +491,12 @@ function TableRows({
             {selection !== undefined && (
               <td className={selectCell} data-select="" data-frozen={freeze.isFrozen ? 'select' : undefined}>
                 {rowId !== undefined && selection.mode === 'many' && (
-                  <Checkbox isLabelHidden isSelected={isPicked} onChange={() => pickRow(rowId)}>
+                  <Checkbox
+                    isLabelHidden
+                    isSelected={isPicked}
+                    isDisabled={isBusy}
+                    onChange={() => pickRow(rowId)}
+                  >
                     {name}
                   </Checkbox>
                 )}
@@ -504,10 +547,11 @@ function TableFooter({
   const {rowCount} = shown.page;
   const pageCount = Math.max(1, Math.ceil(rowCount / shown.ask.pageSize));
   const status = joinSentences([
-    describeSelection(picks.rowIds, shown.keptIds),
+    picks.match === undefined
+      ? describeSelection(picks.rowIds, shown.keptIds)
+      : describeMatchedSelection(shown.page.pickedCount),
     describeDropped(picks.dropped),
-    pickProblem,
-    shown.isPastIdCap ? PAST_ID_CAP : undefined
+    pickProblem
   ]);
   return (
     <div className={footer}>
@@ -551,7 +595,7 @@ function TableFooter({
               {describeWidestSelection(table.rowCount)}
             </span>
           </span>
-          <span className={clearHolder} data-hidden={picks.rowIds.length === 0}>
+          <span className={clearHolder} data-hidden={picks.match === undefined && picks.rowIds.length === 0}>
             <NativeButton size="sm" onPress={() => onPick([])}>
               Clear
             </NativeButton>
@@ -801,6 +845,30 @@ function computeShapeKey(table: TableDisplay): string {
   return JSON.stringify([table.columns, table.selection]);
 }
 
+function readKeptPickCount(
+  picks: TablePicks,
+  page: TablePage,
+  keptIds: readonly string[] | undefined
+): number {
+  if (picks.match !== undefined || keptIds === undefined) {
+    return page.pickedCount?.kept ?? 0;
+  }
+  const picked = new Set(picks.rowIds);
+  return keptIds.reduce((count, rowId) => count + Number(picked.has(rowId)), 0);
+}
+
+function readIsRowPicked(
+  picks: TablePicks,
+  page: TablePage,
+  rowIndex: number,
+  rowId: string | undefined
+): boolean {
+  if (picks.match !== undefined) {
+    return page.pagePicked?.[rowIndex] ?? false;
+  }
+  return rowId !== undefined && picks.rowIds.includes(rowId);
+}
+
 /**
  * The page to show for `ask`, which the display's own first page answers when it can, and the runtime
  * answers otherwise. The last answer stays while the next is asked for, even across a rerun, so a rerun
@@ -811,13 +879,14 @@ function useTablePage(
   cellName: string,
   table: TableDisplay,
   ask: TableAsk,
+  picks: TablePicks,
   onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>,
   onClamp: (ask: TableAsk) => void
 ): TableView {
   const [reply, setReply] = useState<Reply | undefined>(undefined);
   const [answered, setAnswered] = useState<ShownPage | undefined>(undefined);
   const {selection, tableId} = table;
-  const isOwnPage = checkIsOwnPage(table, ask);
+  const isOwnPage = picks.match === undefined && checkIsOwnPage(table, ask);
   const queryProblem = isOwnPage
     ? undefined
     : readQueryProblem(cellName, computeTableQuery(ask, selection, readReaderLocale()));
@@ -828,14 +897,14 @@ function useTablePage(
     const request = {isCurrent: true};
     void onQuery(cellName, computeTableQuery(ask, selection, readReaderLocale())).then(answer => {
       if (request.isCurrent) {
-        settleAnswer(answer, ask, tableId, {onReply: setReply, onPage: setAnswered, onClamp});
+        settleAnswer(answer, ask, picks, tableId, {onReply: setReply, onPage: setAnswered, onClamp});
       }
     });
     return () => {
       request.isCurrent = false;
     };
-  }, [isOwnPage, queryProblem, ask, selection, tableId, onQuery, onClamp, cellName]);
-  return computeTableView(table, ask, {isOwnPage, queryProblem, reply, answered});
+  }, [isOwnPage, queryProblem, ask, picks, selection, tableId, onQuery, onClamp, cellName]);
+  return computeTableView(table, ask, picks, {isOwnPage, queryProblem, reply, answered});
 }
 
 /**
@@ -854,6 +923,7 @@ function checkIsOwnPage(table: TableDisplay, ask: TableAsk): boolean {
 function settleAnswer(
   answer: TablePage | undefined,
   ask: TableAsk,
+  picks: TablePicks,
   tableId: number,
   outcome: {
     readonly onReply: (reply: Reply) => void;
@@ -862,7 +932,7 @@ function settleAnswer(
   }
 ): void {
   if (answer === undefined || answer.tableId !== tableId) {
-    outcome.onReply({ask, tableId, isAnswered: answer !== undefined});
+    outcome.onReply({ask, picks, tableId, isAnswered: answer !== undefined});
     return;
   }
   const clamped = clampPage(ask, answer.rowCount);
@@ -870,14 +940,15 @@ function settleAnswer(
     outcome.onClamp(clamped);
     return;
   }
-  outcome.onReply({ask, tableId, isAnswered: true});
-  outcome.onPage({page: answer, ask});
+  outcome.onReply({ask, picks, tableId, isAnswered: true});
+  outcome.onPage({page: answer, ask, picks});
 }
 
 /** What the table shows of `ask`, and whether it waits on the runtime or the runtime can't answer. */
 function computeTableView(
   table: TableDisplay,
   ask: TableAsk,
+  picks: TablePicks,
   state: {
     readonly isOwnPage: boolean;
     readonly queryProblem: string | undefined;
@@ -893,29 +964,47 @@ function computeTableView(
     pageRowIds: table.pageRowIds
   };
   const shown = readShownPage(isOwnPage, ask, ownPage, answered);
-  const replied = reply?.ask === ask && reply.tableId === table.tableId ? reply : undefined;
+  const replied = readCurrentReply(reply, table.tableId, ask, picks);
   return {
     ...shown,
     keptIds: shown.page.rowIds ?? (isOwnPage ? table.pageRowIds : undefined),
-    isPastIdCap: checkIsPastIdCap(table, isOwnPage, answered),
-    isBusy: !isOwnPage && queryProblem === undefined && checkIsWaiting(ask, replied, answered),
+    isBusy: checkIsWaiting(ask, picks, replied, answered, state),
     problem: queryProblem ?? readReplyProblem(replied)
   };
 }
 
-/** A rerun that only renews the table keeps its last answer up quietly while it asks again. */
-function checkIsWaiting(ask: TableAsk, replied: Reply | undefined, answered: ShownPage | undefined): boolean {
-  return replied === undefined && answered?.ask !== ask;
+function readCurrentReply(
+  reply: Reply | undefined,
+  tableId: number,
+  ask: TableAsk,
+  picks: TablePicks
+): Reply | undefined {
+  if (reply === undefined || reply.tableId !== tableId) {
+    return undefined;
+  }
+  return checkIsMatchingAsk(reply, ask, picks) ? reply : undefined;
 }
 
-/** A table a reader picks from asks for every kept row's identity, which the runtime omits past a cap. */
-function checkIsPastIdCap(table: TableDisplay, isOwnPage: boolean, answered: ShownPage | undefined): boolean {
-  return (
-    !isOwnPage &&
-    table.selection !== undefined &&
-    answered !== undefined &&
-    answered.page.rowIds === undefined
-  );
+function checkIsMatchingAsk(
+  answer: Pick<ShownPage, 'ask' | 'picks'> | undefined,
+  ask: TableAsk,
+  picks: TablePicks
+): boolean {
+  return answer !== undefined && answer.ask === ask && answer.picks === picks;
+}
+
+/** A rerun that only renews the table keeps its last answer up quietly while it asks again. */
+function checkIsWaiting(
+  ask: TableAsk,
+  picks: TablePicks,
+  replied: Reply | undefined,
+  answered: ShownPage | undefined,
+  state: {readonly isOwnPage: boolean; readonly queryProblem: string | undefined}
+): boolean {
+  if (state.isOwnPage || state.queryProblem !== undefined) {
+    return false;
+  }
+  return replied === undefined && !checkIsMatchingAsk(answered, ask, picks);
 }
 
 function readReplyProblem(reply: Reply | undefined): string | undefined {

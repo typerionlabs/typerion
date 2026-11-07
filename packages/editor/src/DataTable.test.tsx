@@ -1,11 +1,12 @@
 import '#/index.css';
-import type {TablePage, TableQuery} from '@typerionlabs/runtime';
-import {useState} from 'react';
+import type {TableMatch, TablePage, TableQuery} from '@typerionlabs/runtime';
+import {act, useState} from 'react';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
+import {createDeferred} from '#/async.fixture.ts';
 import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome, TableDisplay} from '#/DataTable.tsx';
 import type {TablePicks} from '#/runStates.ts';
@@ -49,6 +50,11 @@ import {picked} from 'cell:planets';
 export const count = picked.get().length;
 \`\`\`
 `;
+
+const LARGE_NOTEBOOK = NOTEBOOK.replace('length: 23', 'length: 20_002').replace(
+  'mass: index}',
+  "mass: index, parity: index % 2 === 0 ? 'even' : 'odd'}"
+);
 
 const LOAD_TIMEOUT_MS = 30_000;
 
@@ -113,6 +119,138 @@ test(
 
     await waitForText(screen.getByRole('region', {name: 'Output of cell reader'}), /count1/);
     await waitForText(screen.getByRole('group', {name: 'Table of cell planets'}), /1 selected/);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a runtime match selects more than the identity cap, excludes across pages, adds outside rows and clears',
+  async () => {
+    const screen = await renderRunnablePage(LARGE_NOTEBOOK);
+    await runPlanets(screen.getByRole);
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    const reader = screen.getByRole('region', {name: 'Output of cell reader'});
+    await userEvent.click(screen.getByRole('button', {name: 'Filter'}));
+    await userEvent.fill(screen.getByRole('textbox', {name: 'parity'}), 'even');
+    await userEvent.keyboard('{Escape}');
+    await waitForText(table, /Rows 1–10 of 10,001 \(20,002 in all\)/);
+
+    await userEvent.click(screen.getByRole('checkbox', {name: 'Select all rows'}), {force: true});
+    await waitForText(table, /10,001 selected/);
+    await waitForText(reader, /count10001/);
+    await expect.element(screen.getByRole('checkbox', {name: 'Select p00'})).toBeChecked();
+    await userEvent.click(screen.getByRole('checkbox', {name: 'Select p00'}), {force: true});
+    await waitForText(table, /10,000 selected/);
+    await waitForText(reader, /count10000/);
+    await expect.element(screen.getByRole('checkbox', {name: 'Deselect all rows'})).toBePartiallyChecked();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Next page'}));
+    await expect.element(screen.getByRole('checkbox', {name: 'Select p20'})).toBeChecked();
+    await userEvent.click(screen.getByRole('button', {name: 'Previous page'}));
+    await expect.element(screen.getByRole('checkbox', {name: 'Select p00'})).not.toBeChecked();
+    await userEvent.click(screen.getByRole('button', {name: 'Remove the filter on parity'}));
+    await waitForText(table, /Rows 1–10 of 20,002\./);
+    await userEvent.click(screen.getByRole('checkbox', {name: 'Select p01'}), {force: true});
+    await waitForText(table, /10,001 selected/);
+    await waitForText(reader, /count10001/);
+    await expect.element(screen.getByRole('checkbox', {name: 'Select p01'})).toBeChecked();
+
+    await userEvent.fill(screen.getByRole('searchbox'), 'p01');
+    await waitForText(table, /1 rows? \(20,002 in all\)/);
+    await waitForText(table, /10,001 selected, 10,000 hidden by the filter/);
+    await userEvent.click(screen.getByRole('button', {name: 'Clear', exact: true}));
+    await expect.element(screen.getByRole('checkbox', {name: 'Select p01'})).not.toBeChecked();
+    await waitForText(reader, /count0/);
+    await expect.element(screen.getByRole('checkbox', {name: 'Select all rows'})).not.toBeChecked();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a delayed older filter reply cannot replace newer matched rows, checks or counts',
+  async () => {
+    const table = createFakeRuntime().display(1, 23, 'many');
+    const older = createDeferred<TablePage | undefined>();
+    const latest = createDeferred<TablePage | undefined>();
+    const excluded = [...(table.pageRowIds ?? []), 'p21'];
+    const olderRows = computeRows(20).slice(10);
+    const onQuery = vi.fn((_cellName: string, query: TableQuery): Promise<TablePage | undefined> => {
+      if (query.search === 'p1') {
+        return older.promise;
+      }
+      if (query.search === 'p2') {
+        return latest.promise;
+      }
+      return Promise.resolve({
+        tableId: 1,
+        rowCount: 23,
+        rows: table.rows,
+        pageRowIds: table.pageRowIds,
+        pagePicked: table.rows.map(() => false),
+        pickedCount: {kept: 12, total: 12}
+      });
+    });
+    const screen = await render(
+      <TableHarness
+        table={table}
+        onQuery={onQuery}
+        initialPicks={{
+          rowIds: [],
+          revision: 1,
+          dropped: 0,
+          match: {search: '', filters: [], exceptRowIds: excluded}
+        }}
+      />
+    );
+    const group = screen.getByRole('group', {name: 'Table of cell planets'});
+    await waitForText(group, /12 selected/);
+
+    await userEvent.fill(screen.getByRole('searchbox'), 'p1');
+    await vi.waitFor(() =>
+      expect(onQuery).toHaveBeenCalledWith('planets', expect.objectContaining({search: 'p1'}))
+    );
+    await userEvent.fill(screen.getByRole('searchbox'), 'p2');
+    await vi.waitFor(() =>
+      expect(onQuery).toHaveBeenCalledWith('planets', expect.objectContaining({search: 'p2'}))
+    );
+    await act(async () => {
+      latest.resolve({
+        tableId: 1,
+        rowCount: 3,
+        rows: [
+          ['p20', '20'],
+          ['p21', '21'],
+          ['p22', '22']
+        ],
+        pageRowIds: ['p20', 'p21', 'p22'],
+        pagePicked: [true, false, true],
+        pickedCount: {kept: 2, total: 12}
+      });
+      await latest.promise;
+    });
+    await waitForText(group, /12 selected, 10 hidden by the filter/);
+    await expect.element(screen.getByRole('checkbox', {name: 'Select p20'})).toBeChecked();
+    await expect.element(screen.getByRole('checkbox', {name: 'Select p21'})).not.toBeChecked();
+
+    await act(async () => {
+      older.resolve({
+        tableId: 1,
+        rowCount: 10,
+        rows: olderRows,
+        pageRowIds: olderRows.map(row => row[0] ?? ''),
+        pagePicked: olderRows.map(() => true),
+        pickedCount: {kept: 10, total: 12}
+      });
+      await older.promise;
+    });
+
+    expect(group.element().textContent).toContain('3 rows (23 in all).');
+    expect(group.element().textContent).toContain('12 selected, 10 hidden by the filter');
+    expect(group.element().textContent).not.toContain('12 selected, 2 hidden by the filter');
+    await expect.element(screen.getByRole('checkbox', {name: 'Select p10'})).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('checkbox', {name: 'Select p20'})).toBeChecked();
+    await expect.element(screen.getByRole('checkbox', {name: 'Select p21'})).not.toBeChecked();
+    await expect.element(screen.getByRole('checkbox', {name: 'Deselect all rows'})).toBePartiallyChecked();
   },
   TEST_TIMEOUT_MS
 );
@@ -401,11 +539,16 @@ test(
 );
 
 test(
-  "the header's box waits on kept rows, and past the runtime's cap on them, the footer says why",
+  'the header selects by filter even when the runtime omits the capped identity list',
   async () => {
     const runtime = createFakeRuntime();
+    const onMatch = vi.fn<(match: TableMatch) => PickOutcome>(() => 'sent');
     const screen = await render(
-      <TableHarness table={runtime.display(1, 23, 'many')} onQuery={runtime.onQuery} />
+      <TableHarness
+        table={runtime.display(1, 23, 'many')}
+        onQuery={runtime.onQuery}
+        onRuntimeMatch={onMatch}
+      />
     );
     const table = screen.getByRole('group', {name: 'Table of cell planets'});
     const header = screen.getByRole('checkbox', {name: 'Select all rows'});
@@ -416,8 +559,10 @@ test(
     runtime.dropRowIds();
     await userEvent.fill(screen.getByRole('searchbox'), 'p');
 
-    await waitForText(table, /Too many rows to select all at once\. Narrow the filter first\./);
-    await expect.element(header).toBeDisabled();
+    await waitForText(table, /Rows 1–10 of 23\./);
+    await expect.element(header).toBeEnabled();
+    await userEvent.click(header, {force: true});
+    expect(onMatch).toHaveBeenCalledWith({search: 'p', filters: [], exceptRowIds: []});
   },
   TEST_TIMEOUT_MS
 );
@@ -444,12 +589,14 @@ function TableHarness({
   table,
   onQuery,
   initialPicks = NO_PICKS,
-  onRuntimePick = () => 'sent'
+  onRuntimePick = () => 'sent',
+  onRuntimeMatch = () => 'sent'
 }: {
   table: TableDisplay;
   onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
   initialPicks?: TablePicks;
   onRuntimePick?: () => PickOutcome;
+  onRuntimeMatch?: (match: TableMatch) => PickOutcome;
 }) {
   const [picks, setPicks] = useState(initialPicks);
   return (
@@ -462,6 +609,13 @@ function TableHarness({
         const outcome = onRuntimePick();
         if (outcome === 'sent') {
           setPicks(current => ({rowIds, revision: current.revision + 1, dropped: 0}));
+        }
+        return outcome;
+      }}
+      onMatch={match => {
+        const outcome = onRuntimeMatch(match);
+        if (outcome === 'sent') {
+          setPicks(current => ({rowIds: [], match, revision: current.revision + 1, dropped: 0}));
         }
         return outcome;
       }}

@@ -5,11 +5,13 @@
 
 import type {
   ControlDescriptor,
+  ControlSnapshot,
   ControlValue,
   DisplayValue,
   LegendEntry,
   LogLevel,
-  RuntimeMessage
+  RuntimeMessage,
+  TableMatch
 } from '@typerionlabs/runtime';
 import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
 
@@ -21,6 +23,8 @@ import {applyControlValue} from '#/controlValues.ts';
 
 export type CellRun = {
   readonly status: 'idle' | 'running' | 'finished' | 'failed' | 'skipped';
+  /** Advances only when the runtime commits a successful output, not on reader moves or failures. */
+  readonly completedRevision: number;
   readonly durationMs: number | undefined;
   readonly exports: Extract<RuntimeMessage, {type: 'cell-finished'}>['exports'];
   readonly error: string | undefined;
@@ -30,6 +34,8 @@ export type CellRun = {
   readonly omittedLogs: number;
   /** The controls the cell drew, at their values as they stand. */
   readonly controls: readonly ControlDescriptor[];
+  /** Canonical author/export identities and values, retained separately from display labels. */
+  readonly controlState: readonly ControlSnapshot[];
   /** What the cell's view says its inks stand for, as page text beside it. */
   readonly legend: readonly LegendEntry[];
   /** The figure the cell's last run shows, which stays up while the cell runs again. */
@@ -47,11 +53,13 @@ export type CellRun = {
     | undefined;
 };
 
-/** `dropped` counts the picks a rerun's rows no longer held, which the table says once. */
+/** Picks are explicit identities or a filter match. `dropped` counts picks a rerun could not retain. */
 export type TablePicks = {
   readonly rowIds: readonly string[];
   readonly revision: number;
   readonly dropped: number;
+  /** When present, replaces `rowIds` without enumerating every matched row. */
+  readonly match?: TableMatch;
 };
 
 export type NotebookRun = {
@@ -72,6 +80,7 @@ export type NotebookRun = {
 
 export const IDLE_RUN: CellRun = {
   status: 'idle',
+  completedRevision: 0,
   durationMs: undefined,
   exports: [],
   error: undefined,
@@ -79,6 +88,7 @@ export const IDLE_RUN: CellRun = {
   logs: [],
   omittedLogs: 0,
   controls: [],
+  controlState: [],
   legend: [],
   display: undefined,
   picks: {rowIds: [], revision: 0, dropped: 0},
@@ -107,20 +117,25 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         stop: 'none',
         next: FRESH_NEXT
       }));
-    case 'cell-finished':
+    case 'cell-finished': {
+      const previous = run.cells.get(message.name)?.controlState ?? [];
       return drawSentControls(
         updateCell(run, message.name, cell => ({
           ...settleNext(cell),
           status: 'finished',
+          completedRevision: cell.completedRevision + 1,
           durationMs: message.durationMs,
           exports: message.exports,
           error: undefined,
           blockedBy: undefined,
           controls: message.controls,
+          controlState: message.controlState ?? [],
           display: message.display
         })),
-        message.name
+        message.name,
+        previous
       );
+    }
     case 'cell-failed':
       return updateCell(run, message.name, cell => ({
         ...settleNext(cell),
@@ -137,8 +152,10 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
       return updateCell(run, message.name, cell => ({
         ...IDLE_RUN,
         status: 'skipped',
+        completedRevision: cell.completedRevision,
         blockedBy: message.blockedBy,
-        picks: cell.picks
+        picks: cell.picks,
+        controlState: cell.controlState
       }));
     case 'cell-log':
       return updateCell(run, message.name, cell => appendLog(cell, message.entries, message.omitted));
@@ -165,10 +182,24 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
     case 'table-selection':
       // Only the answer to the reader's latest change says what stays picked.
       return updateCell(run, message.name, cell =>
-        cell.picks.revision === message.revision
+        cell.picks.revision <= message.revision
           ? {
               ...cell,
               picks: {rowIds: message.rowIds, revision: message.revision, dropped: message.droppedCount}
+            }
+          : cell
+      );
+    case 'table-match':
+      return updateCell(run, message.name, cell =>
+        cell.picks.revision <= message.revision
+          ? {
+              ...cell,
+              picks: {
+                rowIds: [],
+                match: message.match,
+                revision: message.revision,
+                dropped: message.droppedCount
+              }
             }
           : cell
       );
@@ -196,7 +227,21 @@ export function pickTableRows(
   rowIds: readonly string[],
   revision: number
 ): NotebookRun {
-  return updateCell(run, cellName, cell => ({...cell, picks: {rowIds, revision, dropped: 0}}));
+  return updateCell(run, cellName, cell =>
+    revision > cell.picks.revision ? {...cell, picks: {rowIds, revision, dropped: 0}} : cell
+  );
+}
+
+/** `run` with every row a filter keeps picked, without enumerating its identities. */
+export function pickTableMatch(
+  run: NotebookRun,
+  cellName: string,
+  match: TableMatch,
+  revision: number
+): NotebookRun {
+  return updateCell(run, cellName, cell =>
+    revision > cell.picks.revision ? {...cell, picks: {rowIds: [], match, revision, dropped: 0}} : cell
+  );
 }
 
 /** `run` with a reader's move drawn at once, and held over older runs until a run draws it. */
@@ -220,6 +265,9 @@ function setControlValue(
     ...cell,
     controls: cell.controls.map(control =>
       control.id === controlId ? applyControlValue(control, value) : control
+    ),
+    controlState: cell.controlState.map(control =>
+      control.id === controlId ? setSnapshotValue(control, value) : control
     )
   }));
 }
@@ -228,7 +276,11 @@ function setControlValue(
  * The cell's controls as its run drew them, except where a sent value is newer. A run that drew the sent
  * value acknowledges it, which stops holding it.
  */
-function drawSentControls(run: NotebookRun, cellName: string): NotebookRun {
+function drawSentControls(
+  run: NotebookRun,
+  cellName: string,
+  previous: readonly ControlSnapshot[]
+): NotebookRun {
   const cell = run.cells.get(cellName);
   if (cell === undefined) {
     return run;
@@ -240,13 +292,51 @@ function drawSentControls(run: NotebookRun, cellName: string): NotebookRun {
     if (value === undefined) {
       return control;
     }
+    const before = previous.find(snapshot => snapshot.id === control.id);
+    const snapshot = cell.controlState.find(candidate => candidate.id === control.id);
+    if (!checkIsSameControl(before, snapshot)) {
+      sent.delete(key);
+      return control;
+    }
     const drawn = applyControlValue(control, value);
-    if (JSON.stringify(drawn) === JSON.stringify(control)) {
+    const isAcknowledged =
+      snapshot === undefined
+        ? JSON.stringify(drawn) === JSON.stringify(control)
+        : JSON.stringify(setSnapshotValue(snapshot, value).value) === JSON.stringify(snapshot.value);
+    if (isAcknowledged) {
       sent.delete(key);
     }
     return drawn;
   });
-  return updateCell({...run, sent}, cellName, () => ({...cell, controls}));
+  const controlState = cell.controlState.map(snapshot => {
+    const value = sent.get(controlKey(cellName, snapshot.id));
+    return value === undefined ? snapshot : setSnapshotValue(snapshot, value);
+  });
+  return updateCell({...run, sent}, cellName, () => ({...cell, controls, controlState}));
+}
+
+function checkIsSameControl(
+  before: ControlSnapshot | undefined,
+  after: ControlSnapshot | undefined
+): boolean {
+  if (before === undefined || after === undefined) {
+    return before === after;
+  }
+  return before.kind === after.kind && before.label === after.label && before.exportName === after.exportName;
+}
+
+/** A partial play/pause move keeps the clock's elapsed time unless the reader explicitly resets it. */
+function setSnapshotValue(snapshot: ControlSnapshot, value: ControlValue): ControlSnapshot {
+  if (
+    snapshot.kind === 'play' &&
+    typeof snapshot.value === 'object' &&
+    !Array.isArray(snapshot.value) &&
+    typeof value === 'object' &&
+    !Array.isArray(value)
+  ) {
+    return {...snapshot, value: {...snapshot.value, ...value}};
+  }
+  return {...snapshot, value};
 }
 
 function controlKey(cellName: string, controlId: number): string {

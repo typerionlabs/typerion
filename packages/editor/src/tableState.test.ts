@@ -3,9 +3,11 @@ import {expect, test} from 'vitest';
 import {
   checkIsSettled,
   clampPage,
+  computeHeaderPick,
   computeNextSorting,
   computeTableQuery,
   describeFilter,
+  describeMatchedSelection,
   describeRows,
   describeSelection,
   FIRST_ASK,
@@ -14,7 +16,7 @@ import {
   localizeNumberText,
   readQueryProblem,
   selectRange,
-  toggleAll,
+  toggleMatchRow,
   toggleRow
 } from '#/tableState.ts';
 
@@ -42,9 +44,35 @@ test("a header's presses order its column ascending, then descending, then not a
   ]);
 });
 
-test("the header's box picks every row the filter keeps when none is, and lets them all go when any is", () => {
-  expect(toggleAll(['hidden'], ['a', 'b'])).toEqual(['hidden', 'a', 'b']);
-  expect(toggleAll(['hidden', 'a'], ['a', 'b'])).toEqual(['hidden']);
+test('the header counts a match without enumerating row identities', () => {
+  expect(computeHeaderPick(20_000, 20_000)).toBe('all');
+  expect(computeHeaderPick(19_999, 20_000)).toBe('some');
+  expect(computeHeaderPick(0, 20_000)).toBe('none');
+  expect(describeMatchedSelection({kept: 19_999, total: 20_000})).toBe(
+    '20,000 selected, 1 hidden by the filter'
+  );
+});
+
+test('explicit match row changes add inclusions and exclusions without changing its filter', () => {
+  const match = {search: 'x', filters: [], exceptRowIds: ['x1']};
+  const excluded = toggleMatchRow(match, 'x2', 'unpick');
+  expect(excluded).toEqual({...match, includeRowIds: [], exceptRowIds: ['x1', 'x2']});
+  expect(toggleMatchRow(excluded, 'x1', 'pick')).toEqual({
+    ...match,
+    includeRowIds: ['x1'],
+    exceptRowIds: ['x2']
+  });
+  expect(toggleMatchRow(match, 'outside', 'pick')).toEqual({
+    ...match,
+    includeRowIds: ['outside']
+  });
+  const included = toggleMatchRow(match, 'outside', 'pick');
+  expect(toggleMatchRow(included, 'outside', 'unpick')).toEqual({
+    ...match,
+    includeRowIds: [],
+    exceptRowIds: ['x1', 'outside']
+  });
+  expect(match.exceptRowIds).toEqual(['x1']);
 });
 
 test('a table of one pick holds the row picked last, which picking again keeps', () => {

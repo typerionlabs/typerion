@@ -324,7 +324,7 @@ export function createRuntimeHost(
         channel: RUNTIME_CHANNEL,
         type: 'run',
         runId,
-        cells: [...runCells],
+        cells: runCells,
         cellGenerations,
         moduleUrlByPackage: packages
       };

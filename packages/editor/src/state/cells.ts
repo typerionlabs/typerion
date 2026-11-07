@@ -7,6 +7,7 @@ import {createAction, createEntityAdapter, createSlice} from '@reduxjs/toolkit';
 import type {PayloadAction} from '@reduxjs/toolkit';
 
 import type {CellProblem} from '#/cellProblems.ts';
+import {cellAdded, cellRemoved, cellRenamed} from '#/state/notebook.ts';
 
 /*
  * Types.
@@ -35,6 +36,8 @@ export type CheckSummary =
 
 const cellsAdapter = createEntityAdapter<CellEntry, string>({selectId: cell => cell.name});
 
+const FRESH_ENTRY = {isEditedSinceRun: false, runBlock: undefined, checked: undefined} as const;
+
 /** The view closed its notebook, so nothing of it shows when the next one opens. */
 export const notebookClosed = createAction('notebook/closed');
 
@@ -46,12 +49,13 @@ export const checkLanded = createAction<{
 
 export const cellsSlice = createSlice({
   name: 'cells',
-  initialState: cellsAdapter.getInitialState(),
+  // `runNotice` is why the last Run all did nothing, which the notebook's status line says.
+  initialState: cellsAdapter.getInitialState({runNotice: undefined as string | undefined}),
   reducers: {
     notebookOpened: (state, action: PayloadAction<readonly string[]>) => {
       cellsAdapter.setAll(
         state,
-        action.payload.map(name => ({name, isEditedSinceRun: false, runBlock: undefined, checked: undefined}))
+        action.payload.map(name => ({name, ...FRESH_ENTRY}))
       );
     },
     /** Immer keeps the state as it was for a cell already marked, so a keystroke re-renders nothing. */
@@ -66,19 +70,39 @@ export const cellsSlice = createSlice({
      * since the run doesn't hold those edits.
      */
     runStarted: (state, action: PayloadAction<readonly string[]>) => {
+      state.runNotice = undefined;
       for (const cell of Object.values(state.entities)) {
         cell.isEditedSinceRun = action.payload.includes(cell.name);
         cell.runBlock = undefined;
       }
     },
-    runBlocked: (state, action: PayloadAction<{readonly cellName: string; readonly reason: string}>) => {
+    /** A run that did nothing, from a cell's Run, or with no `cellName`, from Run all. */
+    runBlocked: (
+      state,
+      action: PayloadAction<{readonly cellName: string | undefined; readonly reason: string}>
+    ) => {
+      state.runNotice = action.payload.cellName === undefined ? action.payload.reason : undefined;
       for (const cell of Object.values(state.entities)) {
         cell.runBlock = cell.name === action.payload.cellName ? action.payload.reason : undefined;
       }
     }
   },
   extraReducers: builder => {
-    builder.addCase(notebookClosed, state => cellsAdapter.removeAll(state));
+    builder.addCase(notebookClosed, state => {
+      cellsAdapter.removeAll(state);
+      state.runNotice = undefined;
+    });
+    builder.addCase(cellAdded, (state, action) => {
+      cellsAdapter.addOne(state, {name: action.payload.cell.name, ...FRESH_ENTRY});
+    });
+    builder.addCase(cellRemoved, (state, action) => cellsAdapter.removeOne(state, action.payload.name));
+    builder.addCase(cellRenamed, (state, action) => {
+      const entry = state.entities[action.payload.from];
+      if (entry !== undefined) {
+        cellsAdapter.removeOne(state, action.payload.from);
+        cellsAdapter.addOne(state, {...entry, name: action.payload.to});
+      }
+    });
     builder.addCase(checkLanded, (state, action) => {
       for (const cell of Object.values(state.entities)) {
         const checked = action.payload.cells[cell.name];
@@ -90,10 +114,11 @@ export const cellsSlice = createSlice({
     });
   },
   selectors: {
-    selectCell: cellsAdapter.getSelectors().selectById
+    selectCell: cellsAdapter.getSelectors().selectById,
+    selectRunNotice: state => state.runNotice
   }
 });
 
 export const {notebookOpened, cellEdited, runStarted, runBlocked} = cellsSlice.actions;
 
-export const {selectCell} = cellsSlice.selectors;
+export const {selectCell, selectRunNotice} = cellsSlice.selectors;

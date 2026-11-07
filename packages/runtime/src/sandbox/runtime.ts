@@ -227,6 +227,9 @@ const visibleByCell = new Map<string, StateSignal<boolean>>();
 
 const viewByCell = new Map<string, MountedView>();
 
+/** Theme follows retained output without keeping its document, binding or run alive. */
+const themedDocuments = new Set<WeakRef<Document>>();
+
 const moduleUrlByCell = new Map<string, string>();
 
 /** Names the frames of an error's stack. */
@@ -504,10 +507,59 @@ function handleParsedMessage(message: HostMessage): void {
  * @sideEffect Recolors every view, and sets the `theme` signal.
  */
 function setTheme(next: FrameTheme): void {
-  for (const view of viewByCell.values()) {
-    applyViewTheme(view.document, next);
+  for (const reference of themedDocuments) {
+    const viewDocument = readThemedDocument(reference);
+    if (viewDocument !== undefined) {
+      applyViewTheme(viewDocument, next);
+    }
   }
   theme.set(next);
+}
+
+/** @sideEffect Remembers one initialized document and prunes retired browsing contexts. */
+function rememberViewTheme(viewDocument: Document): void {
+  // Keep pruning after finding a duplicate rather than returning early.
+  let isKnown = false;
+  for (const reference of themedDocuments) {
+    const known = readThemedDocument(reference);
+    if (known === viewDocument) {
+      isKnown = true;
+    }
+  }
+  if (!isKnown) {
+    themedDocuments.add(new WeakRef(viewDocument));
+  }
+}
+
+/** @sideEffect Removes weak records for collected, removed or navigated documents. */
+function pruneViewThemes(): void {
+  for (const reference of themedDocuments) {
+    readThemedDocument(reference);
+  }
+}
+
+/** @sideEffect Prunes collected or retired document references. */
+function readThemedDocument(reference: WeakRef<Document>): Document | undefined {
+  const viewDocument = reference.deref();
+  if (viewDocument !== undefined && checkIsCurrentViewDocument(viewDocument)) {
+    return viewDocument;
+  }
+  themedDocuments.delete(reference);
+  return undefined;
+}
+
+/** @sideEffect Reads the document's browsing context. */
+function checkIsCurrentViewDocument(viewDocument: Document): boolean {
+  const viewWindow = viewDocument.defaultView;
+  if (viewWindow === null || viewWindow.closed) {
+    return false;
+  }
+  try {
+    return viewWindow.document === viewDocument;
+  } catch {
+    // Navigation can leave the old document's window on another origin.
+    return false;
+  }
 }
 
 /** @sideEffect Writes `hiddenCells` and the cell's `visible`, and runs a stale cell that's back on screen. */
@@ -621,6 +673,7 @@ async function runNotebook(
       keptControlsByCell.delete(cellName);
     }
   }
+  pruneViewThemes();
   tableSelections.keepOnly(names);
   notebook.runId = runId;
   notebook.steps = steps;
@@ -688,6 +741,7 @@ async function runStep(runId: number, step: CellStep): Promise<void> {
     return;
   }
   dropCell(step.name);
+  restoreCellControls(step);
   outcomeByCell.set(step.name, 'skipped');
   postToHost({type: 'cell-skipped', runId, name: step.name, blockedBy});
 }
@@ -1110,6 +1164,7 @@ async function mountCellView(step: TypeScriptStep): Promise<ViewMount> {
       clearView(view);
       return {kind: 'mounted', view: undefined};
     }
+    rememberViewTheme(view.document);
     viewByCell.set(step.name, view);
     // After each mount, since writing a view's document drops its styles and listeners.
     packageStyles.attach(view.document);
@@ -1350,9 +1405,10 @@ function dropCells(names: readonly string[]): void {
     }
     heldBack.delete(name);
   }
+  pruneViewThemes();
 }
 
-/** @sideEffect Stops the cell's run and drops its module. */
+/** @sideEffect Retires the cell's resources without clearing its completed view document. */
 function dropCell(cellName: string): void {
   stopCellRun(cellName);
   runByCell.delete(cellName);
@@ -1361,13 +1417,12 @@ function dropCell(cellName: string): void {
   if (view !== undefined) {
     packageStyles.detach(view.document);
     packageGlobals.detach(view);
-    clearView(view);
   }
   viewByCell.delete(cellName);
   removeModuleUrl(cellName);
 }
 
-/** @sideEffect Replaces a dropped view's document so its DOM and listeners are forgotten. */
+/** @sideEffect Clears a view whose mount completed after its step retired. */
 function clearView(view: MountedView): void {
   view.document.open();
   view.document.write('<!doctype html><html><head></head><body></body></html>');
@@ -1452,7 +1507,7 @@ function computeFinished(
     durationMs: 0
   };
   if (controlState.length > 0) {
-    finished.controlState = [...controlState];
+    finished.controlState = controlState;
   }
   if (display === undefined) {
     return finished;

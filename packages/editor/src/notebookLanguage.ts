@@ -1,0 +1,308 @@
+/*
+ * The checker's language service for a notebook's TypeScript cells, with what its answers ask of the
+ * page: showing a definition in another cell, applying a rename to every cell it touches, and listing
+ * references. Every answer holds for the text it was asked about, so each is checked against the cells
+ * as they stand before it changes or shows anything.
+ */
+
+import type {CellEdit, CellReferences, CellSpan, DefinitionTarget} from '@typerionlabs/compiler';
+import type {NotebookChecker} from '@typerionlabs/compiler/browser';
+import type {Cell, Notebook} from '@typerionlabs/format';
+
+import type {
+  CellLanguageService,
+  ImportableSpecifier,
+  SymbolReference,
+  SymbolReferences
+} from '#/types/language.ts';
+
+/*
+ * Types.
+ */
+
+/** What the language service asks of the page its cells are on. */
+export type LanguagePage = {
+  /** The notebook with each cell's latest text. */
+  readonly readNotebook: () => Notebook;
+  /** Applies `edits`, made against the cell's current text, to the cell. */
+  readonly editCell: (cellName: string, edits: readonly CellEdit[]) => void;
+  /** Shows `span` of the cell in its editor. */
+  readonly reveal: (cellName: string, span: CellSpan) => void;
+  /** The name of the cell drawn as `cellId`, or `undefined` once it's gone. */
+  readonly readCellName: (cellId: string) => string | undefined;
+  /** Reserves a window during the gesture, before the checker finds an external definition. */
+  readonly prepareNodeNavigation: () => {
+    readonly open: (specifier: string, name: string | undefined) => string | undefined;
+    /** Closes the reservation only if it has not navigated. */
+    readonly close: () => void;
+  };
+};
+
+/** A feature's questions, of which a cell has one in flight at a time. */
+type Feature = 'hover' | 'complete' | 'resolve' | 'signatureHelp' | 'definition' | 'references' | 'rename';
+
+/*
+ * Constants.
+ */
+
+const CHANGED_WHILE_RENAMING = 'The notebook changed while renaming. Rename again.';
+
+const CHANGED_WHILE_FINDING = 'The notebook changed while finding references. Find them again.';
+
+const NO_DEFINITION = 'There’s no definition to go to here.';
+
+const DECLARED_ELSEWHERE = 'This is defined in a package’s or the language’s types, which don’t open here.';
+
+const NO_REFERENCES = 'There’s no name here to find references to.';
+
+/** Each kind of cell as an import specifier's list names it. */
+const LANGUAGE_NAMES: Readonly<Record<Cell['language'], string>> = {
+  ts: 'TypeScript',
+  py: 'Python',
+  r: 'R',
+  sql: 'SQL',
+  data: 'Data',
+  md: 'Text'
+};
+
+/**
+ * The ways a Python or R cell writes a name at the start of a line, most telling first: a `def` or
+ * `class`, an assignment, which Python may annotate, and R's `<-`. Each captures the name.
+ */
+const SHARE_DEFINITIONS: readonly ((name: string) => RegExp)[] = [
+  name => new RegExp(String.raw`^(?:def|class)\s+(${name})\b`, 'dm'),
+  name => new RegExp(String.raw`^(${name})\s*(?::[^=\n]*)?=(?!=)`, 'dm'),
+  name => new RegExp(String.raw`^(${name})\s*<-`, 'dm')
+];
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect The returned service asks `checker` questions, and calls back to show and change cells. */
+export function createNotebookLanguage(checker: NotebookChecker): {
+  /** The service for the cell drawn as `cellId`, which keeps its id through a rename. */
+  readonly forCell: (cellId: string) => CellLanguageService;
+  /** Gives the service the page it shows and changes cells in, which a newer render replaces. */
+  readonly attach: (page: LanguagePage) => void;
+} {
+  const attached: {page: LanguagePage | undefined} = {page: undefined};
+  const readPage = (): LanguagePage => {
+    if (attached.page === undefined) {
+      throw new Error('The language service was asked a question before its page was attached.');
+    }
+    return attached.page;
+  };
+  const readNotebook = (): Notebook => readPage().readNotebook();
+  const inFlight = new Map<string, AbortController>();
+
+  /** A fresh signal for `feature` in the cell, which ends the question asked before it. */
+  const startQuestion = (cellId: string, feature: Feature): AbortSignal => {
+    const key = `${cellId}\n${feature}`;
+    inFlight.get(key)?.abort();
+    const controller = new AbortController();
+    inFlight.set(key, controller);
+    return controller.signal;
+  };
+
+  const ask = (cellName: string, source: string, offset: number) => ({
+    notebook: computeNotebookWith(readNotebook(), cellName, source),
+    cell: cellName,
+    offset
+  });
+
+  const showDefinition = (
+    targets: readonly DefinitionTarget[],
+    navigation: ReturnType<LanguagePage['prepareNodeNavigation']>
+  ): string | undefined => {
+    const target = targets.find(candidate => candidate.kind !== 'declaration');
+    if (target === undefined) {
+      return targets.length === 0 ? NO_DEFINITION : DECLARED_ELSEWHERE;
+    }
+    if (target.kind === 'node') {
+      return navigation.open(target.specifier, target.name);
+    }
+    if (target.kind === 'cell') {
+      readPage().reveal(target.cell, {from: target.from, to: target.to});
+      return undefined;
+    }
+    if (target.kind === 'export') {
+      const cell = readNotebook().cells.find(candidate => candidate.name === target.cell);
+      if (cell === undefined) {
+        return NO_DEFINITION;
+      }
+      readPage().reveal(target.cell, computeShareDefinition(cell.source, target.name));
+    }
+    return undefined;
+  };
+
+  const forCell = (cellId: string): CellLanguageService => {
+    // Read at each question, so a cell renamed since its editor loaded is asked about by its new name.
+    const readName = (): string => readPage().readCellName(cellId) ?? cellId;
+    return {
+      hover: async (source, offset) => {
+        const signal = startQuestion(cellId, 'hover');
+        const outcome = await checker.hover(ask(readName(), source, offset), {signal});
+        return outcome.kind === 'answered' ? outcome.value : undefined;
+      },
+      complete: async (source, offset, triggerCharacter) => {
+        const signal = startQuestion(cellId, 'complete');
+        const outcome = await checker.complete(ask(readName(), source, offset), {signal, triggerCharacter});
+        return outcome.kind === 'answered' ? outcome.value : undefined;
+      },
+      resolve: async (source, item) => {
+        const signal = startQuestion(cellId, 'resolve');
+        const {notebook, cell} = ask(readName(), source, 0);
+        const outcome = await checker.resolveCompletion({notebook, cell}, item, {signal});
+        return outcome.kind === 'answered' ? outcome.value : undefined;
+      },
+      signatureHelp: async (source, offset, triggerCharacter) => {
+        const signal = startQuestion(cellId, 'signatureHelp');
+        const outcome = await checker.signatureHelp(ask(readName(), source, offset), {
+          signal,
+          triggerCharacter
+        });
+        return outcome.kind === 'answered' ? outcome.value : undefined;
+      },
+      goToDefinition: async (source, offset) => {
+        const navigation = readPage().prepareNodeNavigation();
+        try {
+          const signal = startQuestion(cellId, 'definition');
+          const outcome = await checker.definition(ask(readName(), source, offset), {signal});
+          if (outcome.kind === 'cancelled' || signal.aborted) {
+            return undefined;
+          }
+          return outcome.kind === 'crashed' ? outcome.message : showDefinition(outcome.value, navigation);
+        } finally {
+          navigation.close();
+        }
+      },
+      rename: async (source, offset, newName) => {
+        const signal = startQuestion(cellId, 'rename');
+        const outcome = await checker.rename(ask(readName(), source, offset), newName, {signal});
+        if (outcome.kind === 'cancelled') {
+          return CHANGED_WHILE_RENAMING;
+        }
+        if (outcome.kind === 'crashed') {
+          return outcome.message;
+        }
+        if (outcome.value.kind === 'refused') {
+          return outcome.value.reason;
+        }
+        const {changes} = outcome.value;
+        const current = readNotebook();
+        if (!changes.every(change => readCellSource(current, change.cell) === change.source)) {
+          return CHANGED_WHILE_RENAMING;
+        }
+        for (const change of changes) {
+          readPage().editCell(change.cell, change.edits);
+        }
+        return undefined;
+      },
+      findReferences: async (source, offset) => {
+        const signal = startQuestion(cellId, 'references');
+        const outcome = await checker.references(ask(readName(), source, offset), {signal});
+        if (outcome.kind === 'cancelled') {
+          return CHANGED_WHILE_FINDING;
+        }
+        if (outcome.kind === 'crashed') {
+          return outcome.message;
+        }
+        return computeSymbolReferences(outcome.value, readNotebook());
+      },
+      revealReference: reference => readPage().reveal(reference.cellName, reference.span),
+      cancel: () => {
+        for (const [key, controller] of inFlight) {
+          if (key.startsWith(`${cellId}\n`)) {
+            controller.abort();
+            inFlight.delete(key);
+          }
+        }
+      },
+      readImportableSpecifiers: () => listImportableSpecifiers(readNotebook(), readName())
+    };
+  };
+
+  return {
+    forCell,
+    attach: page => {
+      attached.page = page;
+    }
+  };
+}
+
+/**
+ * The references in notebook order, each with its line, or why there are none to list. They hold only
+ * while every cell they're in reads as it did when they were found.
+ */
+export function computeSymbolReferences(
+  found: readonly CellReferences[],
+  notebook: Notebook
+): SymbolReferences | string {
+  if (!found.every(entry => readCellSource(notebook, entry.cell) === entry.source)) {
+    return CHANGED_WHILE_FINDING;
+  }
+  const order = new Map(notebook.cells.map((cell, index) => [cell.name, index]));
+  const references = found
+    .toSorted((a, b) => (order.get(a.cell) ?? 0) - (order.get(b.cell) ?? 0))
+    .flatMap(entry => entry.spans.map(span => computeReference(entry.cell, entry.source, span)));
+  const [first] = references;
+  if (first === undefined) {
+    return NO_REFERENCES;
+  }
+  return {name: first.text.slice(first.match.from, first.match.to), references};
+}
+
+/**
+ * Where a cell of another language writes a name it shares: its assignment, or its `def` or `class`. The
+ * cell's start when its text names none, as a name an R cell shares through a list may.
+ */
+export function computeShareDefinition(source: string, name: string | undefined): CellSpan {
+  if (name === undefined) {
+    return {from: 0, to: 0};
+  }
+  // An R name may hold a `.`, which a pattern would read as any character.
+  const escaped = name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  const match = SHARE_DEFINITIONS.map(computePattern => computePattern(escaped).exec(source)).find(
+    found => found !== null
+  );
+  if (match?.indices?.[1] === undefined) {
+    return {from: 0, to: 0};
+  }
+  const [from, to] = match.indices[1];
+  return {from, to};
+}
+
+/** The cells above `cellName` it may import, as `cell:` specifiers. Prose shares nothing to import. */
+function listImportableSpecifiers(notebook: Notebook, cellName: string): readonly ImportableSpecifier[] {
+  const index = notebook.cells.findIndex(cell => cell.name === cellName);
+  return notebook.cells
+    .slice(0, Math.max(index, 0))
+    .filter(cell => cell.language !== 'md')
+    .map(cell => ({specifier: `cell:${cell.name}`, detail: LANGUAGE_NAMES[cell.language]}));
+}
+
+function computeReference(cellName: string, source: string, span: CellSpan): SymbolReference {
+  const lineStart = source.lastIndexOf('\n', span.from - 1) + 1;
+  const nextBreak = source.indexOf('\n', span.from);
+  const lineEnd = nextBreak === -1 ? source.length : nextBreak;
+  const line = source.slice(0, lineStart).split('\n').length;
+  return {
+    cellName,
+    span,
+    line,
+    text: source.slice(lineStart, lineEnd),
+    match: {from: span.from - lineStart, to: Math.min(span.to, lineEnd) - lineStart}
+  };
+}
+
+function computeNotebookWith(notebook: Notebook, cellName: string, source: string): Notebook {
+  return {
+    ...notebook,
+    cells: notebook.cells.map(cell => (cell.name === cellName ? {...cell, source} : cell))
+  };
+}
+
+function readCellSource(notebook: Notebook, cellName: string): string | undefined {
+  return notebook.cells.find(cell => cell.name === cellName)?.source;
+}

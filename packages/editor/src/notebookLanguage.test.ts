@@ -1,0 +1,259 @@
+import type {CellEdit, CellSpan, DefinitionTarget} from '@typerionlabs/compiler';
+import type {LanguageOutcome, NotebookChecker} from '@typerionlabs/compiler/browser';
+import type {Cell, Notebook} from '@typerionlabs/format';
+import {expect, test, vi} from 'vitest';
+
+import {createDeferred} from '#/async.fixture.ts';
+import {computeShareDefinition, computeSymbolReferences, createNotebookLanguage} from '#/notebookLanguage.ts';
+
+/*
+ * Types.
+ */
+
+type Calls = {
+  readonly edits: (readonly [string, readonly CellEdit[]])[];
+  readonly reveals: (readonly [string, CellSpan])[];
+};
+
+/*
+ * Constants.
+ */
+
+const CONFIG = 'export const speed = 3;\nexport const unit = "m/s";';
+
+const USE = "import {speed} from 'cell:config';\n\nconsole.log(speed * 2);";
+
+const NOTEBOOK: Notebook = {
+  title: '',
+  summary: '',
+  preview: undefined,
+  frontMatter: {},
+  references: '',
+  lock: {packages: {}, resolved: {}, kept: {}},
+  cells: [
+    computeCell('intro', 'md', 'Prose.'),
+    computeCell('config', 'ts', CONFIG),
+    computeCell('shared', 'py', 'import math\n\ndef area(r):\n    return math.pi * r ** 2\n'),
+    computeCell('use', 'ts', USE)
+  ]
+};
+
+const RENAMED: LanguageOutcome<unknown> = {
+  kind: 'answered',
+  value: {
+    kind: 'renamed',
+    changes: [
+      {cell: 'config', source: CONFIG, edits: [{from: 13, to: 18, insert: 'pace'}]},
+      {
+        cell: 'use',
+        source: USE,
+        edits: [
+          {from: 8, to: 13, insert: 'pace'},
+          {from: 48, to: 53, insert: 'pace'}
+        ]
+      }
+    ]
+  }
+};
+
+/*
+ * Tests.
+ */
+
+test('a rename edits every cell it touches while each still reads as the checker read it', async () => {
+  const {service, calls} = setUp({rename: RENAMED});
+
+  await expect(service.rename(USE, 9, 'pace')).resolves.toBeUndefined();
+
+  expect(calls.edits.map(([cellName, edits]) => [cellName, edits.length])).toEqual([
+    ['config', 1],
+    ['use', 2]
+  ]);
+});
+
+test('a rename whose cells changed while it was asked edits none of them, and says why', async () => {
+  const {service, calls, setSource} = setUp({rename: RENAMED});
+  setSource('config', `${CONFIG}\n// typed while the rename was asked`);
+
+  await expect(service.rename(USE, 9, 'pace')).resolves.toMatch(/changed while renaming/);
+
+  expect(calls.edits).toEqual([]);
+});
+
+test("references list in the notebook's order, by line, with the name marked in its line", () => {
+  const found = computeSymbolReferences(
+    [
+      {cell: 'use', source: USE, spans: [{from: 48, to: 53}]},
+      {cell: 'config', source: CONFIG, spans: [{from: 13, to: 18}]}
+    ],
+    NOTEBOOK
+  );
+
+  expect(found).toEqual({
+    name: 'speed',
+    references: [
+      {
+        cellName: 'config',
+        span: {from: 13, to: 18},
+        line: 1,
+        text: 'export const speed = 3;',
+        match: {from: 13, to: 18}
+      },
+      {
+        cellName: 'use',
+        span: {from: 48, to: 53},
+        line: 3,
+        text: 'console.log(speed * 2);',
+        match: {from: 12, to: 17}
+      }
+    ]
+  });
+});
+
+test('references found in a cell that has changed since are refused, not shown at moved offsets', () => {
+  const found = computeSymbolReferences([{cell: 'config', source: 'older text', spans: []}], NOTEBOOK);
+
+  expect(found).toMatch(/changed while finding references/);
+});
+
+test('a definition in another cell shows there, and one in a Python cell lands on its `def`', async () => {
+  const definitions: DefinitionTarget[][] = [
+    [{kind: 'cell', cell: 'config', from: 13, to: 18}],
+    [{kind: 'export', cell: 'shared', name: 'area'}]
+  ];
+  const {service, calls} = setUp({definition: () => ({kind: 'answered', value: definitions.shift()})});
+
+  await service.goToDefinition(USE, 50);
+  await service.goToDefinition(USE, 50);
+
+  expect(calls.reveals).toEqual([
+    ['config', {from: 13, to: 18}],
+    ['shared', {from: 17, to: 21}]
+  ]);
+});
+
+test("a definition in another notebook or a package's types says why it doesn't open", async () => {
+  const answers: DefinitionTarget[][] = [
+    [{kind: 'node', specifier: 'typerion:physics', name: 'g'}],
+    [{kind: 'declaration', path: '/node_modules/typescript/lib/lib.es5.d.ts'}]
+  ];
+  const {service, calls} = setUp({definition: () => ({kind: 'answered', value: answers.shift()})});
+
+  await expect(service.goToDefinition(USE, 50)).resolves.toBe(
+    'This is defined in typerion:physics, which can’t be opened here.'
+  );
+  await expect(service.goToDefinition(USE, 50)).resolves.toMatch(/package’s or the language’s types/);
+  expect(calls.reveals).toEqual([]);
+});
+
+test("an edit ends the cell's questions in flight, and a newer question ends the one before it", async () => {
+  const signals: AbortSignal[] = [];
+  const {service} = setUp({
+    hover: options => {
+      signals.push(options.signal);
+      return new Promise(() => undefined);
+    }
+  });
+
+  void service.hover(USE, 1);
+  void service.hover(USE, 2);
+  expect(signals.map(signal => signal.aborted)).toEqual([true, false]);
+
+  service.cancel();
+  expect(signals.map(signal => signal.aborted)).toEqual([true, true]);
+});
+
+test('a cell imports only the cells above it, and never prose', () => {
+  const {language} = setUp({});
+
+  expect(language.forCell('use').readImportableSpecifiers()).toEqual([
+    {specifier: 'cell:config', detail: 'TypeScript'},
+    {specifier: 'cell:shared', detail: 'Python'}
+  ]);
+});
+
+test("a name another language shares is found at its assignment, its `def`, or R's `<-`", () => {
+  const source = 'rate.max <- 3\nlimit: int = 4\nlimits = 5\n\nclass Fit:\n    pass\n';
+
+  expect(computeShareDefinition(source, 'rate.max')).toEqual({from: 0, to: 8});
+  expect(computeShareDefinition(source, 'limit')).toEqual({from: 14, to: 19});
+  expect(computeShareDefinition(source, 'Fit')).toEqual({from: 47, to: 50});
+  expect(computeShareDefinition(source, 'missing')).toEqual({from: 0, to: 0});
+});
+
+test('external definition reserves its navigation during the gesture and opens only after the answer', async () => {
+  const pending = createDeferred<LanguageOutcome<readonly DefinitionTarget[]>>();
+  const {service, prepareNodeNavigation, navigation} = setUp({definition: () => pending.promise});
+
+  const following = service.goToDefinition(USE, 50);
+
+  expect(prepareNodeNavigation).toHaveBeenCalledOnce();
+  expect(navigation.open).not.toHaveBeenCalled();
+  pending.resolve({kind: 'answered', value: [{kind: 'node', specifier: 'typerion:physics', name: 'g'}]});
+  await following;
+  expect(navigation.open).toHaveBeenCalledExactlyOnceWith('typerion:physics', 'g');
+  expect(navigation.close).toHaveBeenCalledOnce();
+});
+
+test('cancelling a definition releases its window even if the checker returns an answer', async () => {
+  const pending = createDeferred<LanguageOutcome<readonly DefinitionTarget[]>>();
+  const {service, navigation} = setUp({definition: () => pending.promise});
+  const following = service.goToDefinition(USE, 50);
+  service.cancel();
+
+  pending.resolve({kind: 'answered', value: [{kind: 'node', specifier: 'typerion:physics', name: 'g'}]});
+  await following;
+
+  expect(navigation.open).not.toHaveBeenCalled();
+  expect(navigation.close).toHaveBeenCalledOnce();
+});
+
+/*
+ * Helpers.
+ */
+
+/** The `use` cell's service over a checker answering as `answers` say, and what it asked of the page. */
+function setUp(answers: {
+  readonly rename?: LanguageOutcome<unknown>;
+  readonly definition?: () => LanguageOutcome<unknown> | Promise<LanguageOutcome<unknown>>;
+  readonly hover?: (options: {readonly signal: AbortSignal}) => Promise<LanguageOutcome<unknown>>;
+}) {
+  const sources = new Map(NOTEBOOK.cells.map(cell => [cell.name, cell.source]));
+  const calls: Calls = {edits: [], reveals: []};
+  const checker = {
+    rename: vi.fn(() => Promise.resolve(answers.rename)),
+    definition: vi.fn(() => Promise.resolve(answers.definition?.())),
+    hover: vi.fn((_at: unknown, options: {readonly signal: AbortSignal}) => answers.hover?.(options))
+  } as unknown as NotebookChecker;
+  const language = createNotebookLanguage(checker);
+  const navigation = {
+    open: vi.fn(
+      (specifier: string, _name: string | undefined) =>
+        `This is defined in ${specifier}, which can’t be opened here.`
+    ),
+    close: vi.fn()
+  };
+  const prepareNodeNavigation = vi.fn(() => navigation);
+  language.attach({
+    readNotebook: () => ({
+      ...NOTEBOOK,
+      cells: NOTEBOOK.cells.map(cell => ({...cell, source: sources.get(cell.name) ?? cell.source}))
+    }),
+    editCell: (cellName, edits) => calls.edits.push([cellName, edits]),
+    reveal: (cellName, span) => calls.reveals.push([cellName, span]),
+    readCellName: cellId => cellId,
+    prepareNodeNavigation
+  });
+  return {
+    language,
+    service: language.forCell('use'),
+    calls,
+    prepareNodeNavigation,
+    navigation,
+    setSource: (cellName: string, source: string) => sources.set(cellName, source)
+  };
+}
+
+function computeCell(name: string, language: 'md' | 'ts' | 'py', source: string): Cell {
+  return {name, language, source, read: undefined, classes: [], attributes: [], shell: undefined};
+}

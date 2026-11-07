@@ -1,4 +1,4 @@
-import type {ControlDescriptor, RuntimeMessage} from '@typerionlabs/runtime';
+import type {ControlDescriptor, ControlSnapshot, RuntimeMessage} from '@typerionlabs/runtime';
 import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
 import {expect, test} from 'vitest';
 
@@ -6,6 +6,7 @@ import {
   applyRuntimeMessage,
   askToStop,
   NO_RUN,
+  pickTableMatch,
   pickTableRows,
   readNextPickRevision,
   sendControlValue
@@ -134,6 +135,65 @@ test('a skipped run keeps the picks the runtime keeps, so the next pick counts o
   expect(readNextPickRevision(skipped, 'a')).toBe(4);
 });
 
+test('matches and explicit picks share revisions, and stale reconciliation cannot replace a newer pick', () => {
+  const match = {search: 'x', filters: [], exceptRowIds: ['x2']};
+  const matched = pickTableMatch(NO_RUN, 'a', match, readNextPickRevision(NO_RUN, 'a'));
+  const cleared = pickTableRows(matched, 'a', [], readNextPickRevision(matched, 'a'));
+
+  expect(matched.cells.get('a')?.picks).toEqual({rowIds: [], match, revision: 1, dropped: 0});
+  expect(applyRuntimeMessage(cleared, selection([], 1)).cells.get('a')?.picks).toEqual({
+    rowIds: [],
+    revision: 2,
+    dropped: 0
+  });
+  expect(pickTableMatch(cleared, 'a', match, 1).cells.get('a')?.picks).toBe(cleared.cells.get('a')?.picks);
+  expect(pickTableRows(matched, 'a', ['old'], 0).cells.get('a')?.picks).toBe(matched.cells.get('a')?.picks);
+});
+
+test('an invalidated match drops to runtime row picks, while a successful rerun retains its match', () => {
+  const match = {
+    search: '',
+    filters: [{column: 'kind', kind: 'text' as const, contains: 'x'}],
+    exceptRowIds: []
+  };
+  const matched = pickTableMatch(NO_RUN, 'a', match, 1);
+  const rerun = applyAll([started(1), finished(1, [])], matched);
+  const dropped = applyRuntimeMessage(rerun, selection([], 1));
+
+  expect(rerun.cells.get('a')?.picks.match).toEqual(match);
+  expect(dropped.cells.get('a')?.picks).toEqual({rowIds: [], revision: 1, dropped: 2});
+});
+
+test('runtime reconciliation prunes vanished inclusions without losing the uncapped match', () => {
+  const match = {search: 'x', filters: [], includeRowIds: ['outside'], exceptRowIds: ['x2']};
+  const matched = pickTableMatch(NO_RUN, 'a', match, 1);
+  const retained = {...match, includeRowIds: []};
+  const message: RuntimeMessage = {
+    channel: CHANNEL,
+    type: 'table-match',
+    name: 'a',
+    match: retained,
+    droppedCount: 1,
+    revision: 1
+  };
+
+  const reconciled = applyRuntimeMessage(matched, message);
+  expect(reconciled.cells.get('a')?.picks).toEqual({
+    rowIds: [],
+    match: retained,
+    revision: 1,
+    dropped: 1
+  });
+  const newer = pickTableRows(reconciled, 'a', ['new'], 2);
+  expect(applyRuntimeMessage(newer, message).cells.get('a')?.picks).toBe(newer.cells.get('a')?.picks);
+  expect(applyRuntimeMessage(NO_RUN, {...message, revision: 3}).cells.get('a')?.picks).toEqual({
+    rowIds: [],
+    match: retained,
+    revision: 3,
+    dropped: 1
+  });
+});
+
 test("a signal's new value after its cell's run replaces that export's preview alone", () => {
   const run = applyAll([
     started(0),
@@ -190,9 +250,114 @@ test('a run the reader stopped fails as stopped, and the next run starts unstopp
   expect(rerun.cells.get('a')?.stop).toBe('none');
 });
 
+test('canonical clock state keeps elapsed seconds across play/pause and honors explicit reset', () => {
+  const snapshot: ControlSnapshot = {
+    kind: 'play',
+    id: 0,
+    label: undefined,
+    exportName: 'clock',
+    value: {isPlaying: false, seconds: 17}
+  };
+  const first = applyRuntimeMessage(
+    NO_RUN,
+    finishedWithState([{kind: 'play', id: 0, label: 'clock', isPlaying: false}], [snapshot])
+  );
+  const playing = sendControlValue(first, 'a', 0, {isPlaying: true});
+  expect(playing.cells.get('a')?.controlState[0]?.value).toEqual({isPlaying: true, seconds: 17});
+  const reset = sendControlValue(playing, 'a', 0, {isPlaying: true, seconds: 0});
+  const stale = applyRuntimeMessage(
+    reset,
+    finishedWithState(
+      [{kind: 'play', id: 0, label: 'clock', isPlaying: true}],
+      [{...snapshot, value: {isPlaying: true, seconds: 17}}]
+    )
+  );
+  expect(stale.cells.get('a')?.controlState[0]?.value).toEqual({isPlaying: true, seconds: 0});
+  expect(stale.sent.get('a#0')).toEqual({isPlaying: true, seconds: 0});
+  const changedByCode = applyRuntimeMessage(stale, {
+    channel: CHANNEL,
+    type: 'control-changed',
+    name: 'a',
+    controlId: 0,
+    value: {isPlaying: false, seconds: 4}
+  });
+  expect(changedByCode.cells.get('a')?.controlState[0]?.value).toEqual({isPlaying: false, seconds: 4});
+  expect(changedByCode.sent.has('a#0')).toBe(false);
+});
+
+test('a pending move cannot overwrite a different control after source reorders control ids', () => {
+  const first: ControlSnapshot = {kind: 'text', id: 0, label: undefined, exportName: 'first', value: 'one'};
+  const second: ControlSnapshot = {kind: 'text', id: 1, label: undefined, exportName: 'second', value: 'two'};
+  const original = applyRuntimeMessage(
+    NO_RUN,
+    finishedWithState(
+      [
+        {...TEXT, label: 'first', value: 'one'},
+        {...TEXT, id: 1, label: 'second', value: 'two'}
+      ],
+      [first, second]
+    )
+  );
+  const pending = sendControlValue(original, 'a', 0, 'typed');
+  const reordered = applyRuntimeMessage(
+    pending,
+    finishedWithState(
+      [
+        {...TEXT, label: 'second', value: 'two'},
+        {...TEXT, id: 1, label: 'first', value: 'typed'}
+      ],
+      [
+        {...second, id: 0},
+        {...first, id: 1, value: 'typed'}
+      ]
+    )
+  );
+  expect(reordered.cells.get('a')?.controls.map(control => control.kind === 'text' && control.value)).toEqual(
+    ['two', 'typed']
+  );
+  expect(reordered.cells.get('a')?.controlState).toEqual([
+    {...second, id: 0},
+    {...first, id: 1, value: 'typed'}
+  ]);
+  expect(reordered.sent.has('a#0')).toBe(false);
+});
+
+test('only a successful output commit advances the view revision through reader moves and failed runs', () => {
+  const first = applyAll([finished(0, [TOGGLE])]);
+  const moved = sendControlValue(first, 'a', 0, true);
+  const running = applyAll([started(1)], moved);
+  const failed = applyAll(
+    [{channel: CHANNEL, type: 'cell-failed', runId: 1, name: 'a', durationMs: 1, error: 'Failed'}],
+    running
+  );
+  const skipped = applyAll(
+    [{channel: CHANNEL, type: 'cell-skipped', runId: 2, name: 'a', blockedBy: 'dependency'}],
+    failed
+  );
+  expect([first, moved, running, failed, skipped].map(run => run.cells.get('a')?.completedRevision)).toEqual([
+    1, 1, 1, 1, 1
+  ]);
+  expect(applyAll([finished(3, [TOGGLE])], skipped).cells.get('a')?.completedRevision).toBe(2);
+});
+
 /*
  * Helpers.
  */
+function finishedWithState(
+  controls: readonly ControlDescriptor[],
+  controlState: readonly ControlSnapshot[]
+): RuntimeMessage {
+  return {
+    channel: CHANNEL,
+    type: 'cell-finished',
+    runId: 0,
+    name: 'a',
+    durationMs: 1,
+    exports: [],
+    controls: [...controls],
+    controlState: [...controlState]
+  };
+}
 
 function applyAll(messages: readonly RuntimeMessage[], run: NotebookRun = NO_RUN): NotebookRun {
   return messages.reduce(applyRuntimeMessage, run);

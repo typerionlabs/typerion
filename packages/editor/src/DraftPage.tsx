@@ -137,25 +137,28 @@ function DraftNotebook({opening, notebook}: {opening: NotebookOpening; notebook:
   };
   return (
     <div className={page}>
-      <h1 className={title}>{notebook.title === '' ? 'Untitled' : notebook.title}</h1>
-      {saveState.kind === 'conflict' && (
-        <DraftConflict
-          problem={saveState.problem}
-          onKeepMine={() => void saver.keepMine()}
-          onDownloadMine={() => downloadText(saver.readText(), notebook.title)}
-          onTakeTheirs={takeTheirs}
-        />
-      )}
-      {saveState.kind === 'failed' && (
-        <p className={saveProblem} role="alert">
-          {saveState.retry === 'later'
-            ? `This notebook couldn’t be saved: ${saveState.message} Your edits stay on this page, and Typerion tries again shortly.`
-            : saveState.message}
-        </p>
-      )}
       <NotebookView
         notebookId={opening.id}
         notebook={notebook}
+        notices={
+          <>
+            {saveState.kind === 'conflict' && (
+              <DraftConflict
+                problem={saveState.problem}
+                onKeepMine={() => void saver.keepMine()}
+                onDownloadMine={() => downloadText(saver.readText(), notebook.title)}
+                onTakeTheirs={takeTheirs}
+              />
+            )}
+            {saveState.kind === 'failed' && (
+              <p className={saveProblem} role="alert">
+                {saveState.retry === 'later'
+                  ? `This notebook couldn’t be saved: ${saveState.message} Your edits stay on this page, and Typerion tries again shortly.`
+                  : saveState.message}
+              </p>
+            )}
+          </>
+        }
         onEdit={read => saver.edit(() => writeNotebookFile(read()))}
       />
     </div>

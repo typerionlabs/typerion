@@ -4,7 +4,9 @@ import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
+import type {CellEditorLinks} from '#/CellEditor.tsx';
 import type {CellEditorLanguage} from '#/cellEditorView.ts';
+import type {CellAuthoring} from '#/CellHeading.tsx';
 import {CellView} from '#/CellView.tsx';
 import {IDLE_RUN} from '#/runStates.ts';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
@@ -45,6 +47,29 @@ const PYODIDE_TIMEOUT_MS = 60_000;
 const STILL_RUNNING_TIMEOUT_MS = 20_000;
 
 const TEST_TIMEOUT_MS = 120_000;
+
+/** A cell the author leaves as it is. */
+const IDLE_AUTHORING: CellAuthoring = {
+  isRenaming: false,
+  onRenamingChange: () => undefined,
+  validateName: () => undefined,
+  onRename: () => undefined,
+  actions: {
+    onRename: () => undefined,
+    onAddBelow: () => undefined,
+    onMoveUp: undefined,
+    onMoveDown: undefined,
+    onDelete: () => undefined
+  }
+};
+
+/** An editor whose notebook asks and hears nothing. */
+const IDLE_LINKS: CellEditorLinks = {
+  onSourceChange: () => undefined,
+  onRun: () => undefined,
+  languageService: undefined,
+  onViewChange: () => undefined
+};
 
 /*
  * Tests.
@@ -118,8 +143,8 @@ function RunningCell({language}: {language: CellEditorLanguage}) {
       edits="unedited"
       view={undefined}
       figure={undefined}
-      onSourceChange={() => undefined}
-      onRun={() => undefined}
+      links={IDLE_LINKS}
+      authoring={IDLE_AUTHORING}
       onStop={() => undefined}
       onControlChange={() => undefined}
     />

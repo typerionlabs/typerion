@@ -1,0 +1,116 @@
+import type {Cell, CellLanguage} from '@typerionlabs/format';
+import type {Ref, ReactNode} from 'react';
+import {useId, useState} from 'react';
+
+import type {NotebookAuthoring} from '#/cellAuthoring.ts';
+import {AddCellRow, CellGap} from '#/CellGap.tsx';
+import type {CellAuthoring} from '#/CellHeading.tsx';
+import type {CellRow} from '#/state/notebook.ts';
+import {css} from '#styled-system/css/index.js';
+
+/*
+ * Components.
+ */
+
+/**
+ * The notebook's cells in order, each with the + under it that adds a cell there, and the row of every
+ * kind under the last. It holds which cell is being renamed and which + is open, so a cell's menu can
+ * open either.
+ */
+export function CellList({
+  rows,
+  listRef,
+  authoring,
+  renderCell
+}: {
+  readonly rows: readonly CellRow[];
+  readonly listRef: Ref<HTMLOListElement>;
+  /** Made as each change starts, since it reaches the page's live text. */
+  readonly authoring: () => NotebookAuthoring;
+  readonly renderCell: (row: CellRow, cell: Cell, cellAuthoring: CellAuthoring) => ReactNode;
+}) {
+  const [choosingAfter, setChoosingAfter] = useState<string | undefined>(undefined);
+  const [renamingId, setRenamingId] = useState<string | undefined>(undefined);
+  const [addRefusal, setAddRefusal] = useState<
+    | {
+        readonly afterId: string | undefined;
+        readonly reason: string;
+      }
+    | undefined
+  >(undefined);
+  const addRowId = useId();
+
+  const add = (afterId: string | undefined, language: CellLanguage): void => {
+    setChoosingAfter(undefined);
+    const refusal = authoring().add(afterId, language);
+    setAddRefusal(refusal === undefined ? undefined : {afterId, reason: refusal});
+  };
+
+  const computeAuthoring = (row: CellRow, index: number): CellAuthoring => ({
+    isRenaming: renamingId === row.id,
+    onRenamingChange: renaming => setRenamingId(renaming === 'open' ? row.id : undefined),
+    validateName: typed => authoring().validateName(row, typed),
+    onRename: typed => {
+      const refusal = authoring().rename(row, typed);
+      if (refusal === undefined) {
+        setAddRefusal(undefined);
+      }
+      return refusal;
+    },
+    actions: {
+      onRename: () => setRenamingId(row.id),
+      // The last cell has no + under it, so its choice is the row of kinds.
+      onAddBelow: () => {
+        if (index < rows.length - 1) {
+          setChoosingAfter(row.id);
+          return;
+        }
+        document.getElementById(addRowId)?.querySelector('button')?.focus();
+      },
+      onMoveUp: index === 0 ? undefined : () => authoring().move(row, -1),
+      onMoveDown: index === rows.length - 1 ? undefined : () => authoring().move(row, 1),
+      onDelete: () => {
+        authoring().remove(row);
+        setAddRefusal(undefined);
+        if (rows.length === 1) {
+          requestAnimationFrame(() => document.getElementById(addRowId)?.querySelector('button')?.focus());
+        }
+      }
+    }
+  });
+
+  return (
+    <>
+      <ol className={cellList} ref={listRef} role="list">
+        {rows.map((row, index) => (
+          <li key={row.id} data-cell={row.cell.name}>
+            {renderCell(row, row.cell, computeAuthoring(row, index))}
+            {index < rows.length - 1 && (
+              <CellGap
+                cellName={row.cell.name}
+                isChoosing={choosingAfter === row.id}
+                onChoosingChange={choosing => setChoosingAfter(choosing === 'open' ? row.id : undefined)}
+                onAdd={kind => add(row.id, kind)}
+              />
+            )}
+            {index < rows.length - 1 && addRefusal?.afterId === row.id && (
+              <p role="alert">{addRefusal.reason}</p>
+            )}
+          </li>
+        ))}
+      </ol>
+      <div id={addRowId}>
+        <AddCellRow onAdd={kind => add(rows.at(-1)?.id, kind)} />
+        {addRefusal !== undefined && addRefusal.afterId === rows.at(-1)?.id && (
+          <p role="alert">{addRefusal.reason}</p>
+        )}
+      </div>
+    </>
+  );
+}
+
+/*
+ * Styles.
+ */
+
+const cellList = css({display: 'flex', flexDirection: 'column'});

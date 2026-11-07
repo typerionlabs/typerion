@@ -1,6 +1,8 @@
 import {defineConfig} from 'vite-plus';
 import {playwright} from 'vite-plus/test/browser-playwright';
+import type {BrowserCommandContext} from 'vitest/node';
 
+import type {ViewFrameReading} from '#/runtimePage.fixture.tsx';
 import {TEST_PAGE_PORT} from '#/sandbox.fixture.ts';
 
 /*
@@ -48,6 +50,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             provider: playwright(),
+            commands: {readViewFrame},
             headless: true,
             instances: [{browser: 'chromium'}]
           }
@@ -56,3 +59,18 @@ export default defineConfig({
     ]
   }
 });
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Reads the sandbox view through Playwright. */
+async function readViewFrame({iframe}: BrowserCommandContext, selector: string): Promise<ViewFrameReading> {
+  const frame = iframe.locator(selector);
+  const body = frame.contentFrame().locator('body');
+  return {
+    bodyText: await body.innerText(),
+    frameVisible: await frame.isVisible(),
+    bodyVisible: await body.isVisible()
+  };
+}

@@ -1,10 +1,35 @@
 import {QueryClient} from '@tanstack/react-query';
+import {expect} from 'vitest';
 import {render} from 'vitest-browser-react';
+import {commands} from 'vitest/browser';
+import type {Locator} from 'vitest/browser';
 
 import {DraftPage} from '#/DraftPage.tsx';
 import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
+
+/*
+ * Types.
+ */
+
+export type ViewFrameReading = {
+  readonly bodyText: string;
+  readonly frameVisible: boolean;
+  readonly bodyVisible: boolean;
+};
+
+declare module 'vitest/browser' {
+  interface BrowserCommands {
+    readViewFrame: (selector: string) => Promise<ViewFrameReading>;
+  }
+}
+
+/*
+ * Constants.
+ */
+
+const VIEW_READ_TIMEOUT_MS = 30_000;
 
 /*
  * Helpers.
@@ -25,4 +50,14 @@ export function renderRunnablePage(text: string): ReturnType<typeof render> {
       <DraftPage id="runnable" />
     </EditorProvider>
   );
+}
+
+/**
+ * Cross-origin frame assertions need the native provider, not the in-page DOM selector engine.
+ * @sideEffect Reads a sandbox view.
+ */
+export async function expectViewFrameText(frame: Locator, text: string): Promise<void> {
+  await expect
+    .poll(() => commands.readViewFrame(frame.selector), {timeout: VIEW_READ_TIMEOUT_MS})
+    .toMatchObject({bodyText: expect.stringContaining(text), frameVisible: true, bodyVisible: true});
 }

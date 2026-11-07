@@ -3,6 +3,7 @@ import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {CellEditor} from '#/CellEditor.tsx';
+import type {CellEditorLinks} from '#/CellEditor.tsx';
 import type {CellEditorLanguage} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 
@@ -13,6 +14,14 @@ import type {CellProblem} from '#/cellProblems.ts';
 const SOURCE = 'const a: string = 1;';
 
 const PHONE_WIDTH = 390;
+
+/** An editor whose notebook asks and hears nothing. */
+const IDLE_LINKS: CellEditorLinks = {
+  onSourceChange: () => undefined,
+  onRun: () => undefined,
+  languageService: undefined,
+  onViewChange: () => undefined
+};
 
 const PHONE_HEIGHT = 844;
 
@@ -81,6 +90,16 @@ test("a TypeScript block's next line indents two spaces", async () => {
   expect(sources.at(-1)).toBe('function f() {\n  ');
 });
 
+test.each(['md', 'data', 'r', 'sql'] as const)(
+  'a %s cell accepts edits without a code grammar',
+  async language => {
+    const {content, sources} = await pressEnterAtEnd(language, 'plain source');
+    expect(sources.at(-1)).toBe('plain source\n');
+    expect(document.activeElement).toBe(content);
+    expect(content.querySelectorAll('.cm-line span')).toHaveLength(0);
+  }
+);
+
 /*
  * Components.
  */
@@ -94,8 +113,7 @@ function Editor({checkedSource}: {checkedSource: string}) {
       readSource={() => SOURCE}
       problems={[PROBLEM]}
       checkedSource={checkedSource}
-      onSourceChange={() => undefined}
-      onRun={() => undefined}
+      links={IDLE_LINKS}
     />
   );
 }
@@ -112,7 +130,7 @@ async function pressEnterAtEnd(
   language: CellEditorLanguage,
   source: string
 ): Promise<{readonly content: HTMLElement; readonly sources: readonly string[]}> {
-  const sources: string[] = [];
+  const sources: {current: readonly string[]} = {current: []};
   const screen = await render(
     <CellEditor
       cellName="a"
@@ -121,8 +139,12 @@ async function pressEnterAtEnd(
       readSource={() => source}
       problems={[]}
       checkedSource={undefined}
-      onSourceChange={next => sources.push(next)}
-      onRun={() => undefined}
+      links={{
+        ...IDLE_LINKS,
+        onSourceChange: next => {
+          sources.current = [...sources.current, next];
+        }
+      }}
     />
   );
   const content = await vi.waitFor(() => {
@@ -134,5 +156,5 @@ async function pressEnterAtEnd(
   });
   await userEvent.click(content);
   await userEvent.keyboard('{End}{Enter}');
-  return {content, sources};
+  return {content, sources: sources.current};
 }

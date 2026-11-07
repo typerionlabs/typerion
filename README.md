@@ -33,6 +33,25 @@ fresh worker. Earlier cells rerun when their lost language values are needed.
 An R stop closes the nested interpreter before its enclosing worker closes itself, including during
 startup. Disposal does not await initialization or an active R evaluation.
 
+## Editing and runs
+
+Add, rename, reorder and delete cells from their controls. Renaming a cell rewrites its readers'
+imports. TypeScript source has hover, completion, signature help, definition and reference navigation,
+and symbol rename.
+
+Run all checks the latest edits before execution. Retry runtime creates fresh sandbox frames,
+restoring the latest controls and table picks.
+
+## Retired view output
+
+`RuntimeHost.dropCells` retires runs, effects, controls and picks and releases their view ownership.
+When renaming, the editor keeps the completed document as previous output and gives the new name a
+fresh writable iframe. A successful output commit removes the previous document; Retry and delete
+remove it too. Failed or skipped replacements keep the previous output and its legend.
+
+A retained raw DOM reference can change only the retired document, never the replacement. Renderer
+cleanup may remove its own nodes, so this is retained output rather than a universal pixel snapshot.
+
 ## Scripts
 
 | Script              | What it does                                                                                             |

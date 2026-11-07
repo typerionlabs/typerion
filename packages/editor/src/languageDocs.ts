@@ -1,0 +1,193 @@
+/*
+ * The language service describes code in Markdown: a fenced TypeScript signature, then JSDoc prose with
+ * inline code, emphasis and links. This draws that subset for hover and completion tooltips, without a
+ * Markdown library and without ever parsing HTML from the text.
+ */
+
+import {typescriptLanguage} from '@codemirror/lang-javascript';
+import {highlightCode} from '@lezer/highlight';
+import type {Highlighter} from '@lezer/highlight';
+
+/*
+ * Types.
+ */
+
+type Inline = {
+  readonly kind: 'text' | 'code' | 'emphasis' | 'strong';
+  readonly text: string;
+};
+
+type DocBlock =
+  | {readonly kind: 'code'; readonly text: string}
+  | {readonly kind: 'paragraph'; readonly inlines: readonly Inline[]};
+
+/*
+ * Constants.
+ */
+
+const FENCE = /^```(\w*)\s*$/;
+
+/**
+ * Inline code, strong, emphasis and links. Underscore emphasis must stand apart from words, so names like
+ * `snake_case_name` stay whole.
+ */
+const INLINE_PATTERN = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*|(?<!\w)_([^_]+)_(?!\w)|\[([^\]]+)\]\([^)]*\)/g;
+
+const INLINE_TAGS: Readonly<Record<Exclude<Inline['kind'], 'text'>, string>> = {
+  code: 'code',
+  emphasis: 'em',
+  strong: 'strong'
+};
+
+/*
+ * Helpers.
+ */
+
+/**
+ * Markdown as a tooltip's content, its code colored as the editor colors it.
+ * @sideEffect Creates DOM elements.
+ */
+export function renderLanguageDocs(
+  markdown: string,
+  highlighter: Highlighter,
+  className: string
+): HTMLElement {
+  const root = document.createElement('div');
+  root.className = className;
+  for (const block of computeDocBlocks(markdown)) {
+    root.append(block.kind === 'code' ? renderCode(block.text, highlighter) : renderParagraph(block.inlines));
+  }
+  return root;
+}
+
+/**
+ * A completion's signature and documentation as one tooltip, or `undefined` when it has neither.
+ * @sideEffect Creates DOM elements.
+ */
+export function renderCompletionDocs(
+  detail: string | undefined,
+  documentation: string | undefined,
+  highlighter: Highlighter,
+  className: string
+): HTMLElement | undefined {
+  const signature = detail === undefined || detail === '' ? '' : `\`\`\`ts\n${detail}\n\`\`\``;
+  const markdown = [signature, documentation ?? ''].filter(part => part !== '').join('\n\n');
+  return markdown === '' ? undefined : renderLanguageDocs(markdown, highlighter, className);
+}
+
+/** The words of a docs tooltip, with its Markdown fences and marks dropped, for a live region. */
+export function readPlainText(markdown: string): string {
+  return markdown
+    .replaceAll(/```\w*\n?/g, '')
+    .replaceAll(/[`*_]/g, '')
+    .replaceAll(/\s+/g, ' ')
+    .trim();
+}
+
+/** Splits Markdown into code blocks and paragraphs. A blank line or a fence ends a paragraph. */
+function computeDocBlocks(markdown: string): readonly DocBlock[] {
+  type Pending = {
+    readonly blocks: readonly DocBlock[];
+    readonly prose: readonly string[];
+    readonly code?: readonly string[];
+  };
+
+  const flushProse = (pending: Pending): readonly DocBlock[] => {
+    const text = pending.prose.join('\n').trim();
+    return text === ''
+      ? pending.blocks
+      : [...pending.blocks, {kind: 'paragraph', inlines: computeInlines(text)}];
+  };
+
+  const final = markdown.split('\n').reduce<Pending>(
+    (pending, line) => {
+      if (pending.code !== undefined) {
+        return FENCE.test(line)
+          ? {blocks: [...pending.blocks, {kind: 'code', text: pending.code.join('\n')}], prose: []}
+          : {...pending, code: [...pending.code, line]};
+      }
+      if (FENCE.test(line)) {
+        return {blocks: flushProse(pending), prose: [], code: []};
+      }
+      if (line.trim() === '') {
+        return {blocks: flushProse(pending), prose: []};
+      }
+      return {...pending, prose: [...pending.prose, line]};
+    },
+    {blocks: [], prose: []}
+  );
+  // An unclosed fence still shows its code.
+  if (final.code !== undefined) {
+    return [...final.blocks, {kind: 'code', text: final.code.join('\n')}];
+  }
+  return flushProse(final);
+}
+
+function computeInlines(text: string): readonly Inline[] {
+  const matches = [...text.matchAll(INLINE_PATTERN)];
+  const pieces = matches.flatMap((match, index) => {
+    const previous = matches[index - 1];
+    const previousEnd = previous === undefined ? 0 : previous.index + previous[0].length;
+    const before = text.slice(previousEnd, match.index);
+    const [, code, strong, emphasis, underscored, link] = match;
+    const inline = computeInline(code, strong, emphasis ?? underscored, link);
+    return before === '' ? [inline] : [{kind: 'text' as const, text: before}, inline];
+  });
+  const last = matches.at(-1);
+  const rest = last === undefined ? text : text.slice(last.index + last[0].length);
+  return rest === '' ? pieces : [...pieces, {kind: 'text', text: rest}];
+}
+
+function computeInline(
+  code: string | undefined,
+  strong: string | undefined,
+  emphasis: string | undefined,
+  link: string | undefined
+): Inline {
+  if (code !== undefined) {
+    return {kind: 'code', text: code};
+  }
+  if (strong !== undefined) {
+    return {kind: 'strong', text: strong};
+  }
+  if (emphasis !== undefined) {
+    return {kind: 'emphasis', text: emphasis};
+  }
+  // A link keeps its text. Its target came from a package's comments, so the tooltip doesn't follow it.
+  return {kind: 'text', text: link ?? ''};
+}
+
+function renderCode(code: string, highlighter: Highlighter): HTMLElement {
+  const pre = document.createElement('pre');
+  highlightCode(
+    code,
+    typescriptLanguage.parser.parse(code),
+    highlighter,
+    (text, classes) => {
+      if (classes === '') {
+        pre.append(text);
+        return;
+      }
+      const span = document.createElement('span');
+      span.className = classes;
+      span.textContent = text;
+      pre.append(span);
+    },
+    () => pre.append('\n')
+  );
+  return pre;
+}
+
+function renderParagraph(inlines: readonly Inline[]): HTMLElement {
+  const paragraph = document.createElement('p');
+  for (const inline of inlines) {
+    if (inline.kind === 'text') {
+      paragraph.append(inline.text);
+      continue;
+    }
+    const element = document.createElement(INLINE_TAGS[inline.kind]);
+    element.textContent = inline.text;
+    paragraph.append(element);
+  }
+  return paragraph;
+}

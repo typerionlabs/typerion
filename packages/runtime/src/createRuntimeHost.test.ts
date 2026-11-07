@@ -276,6 +276,42 @@ export const seen = title.get();`
     }
   );
 
+  test('retains a checkpoint across repeated dependency skips and forgets it on permanent drop', async () => {
+    const runtime = startRuntime();
+    const broken = {name: 'dependency', javascript: "throw new Error('blocked for checkpoint recovery');"};
+    const panel = {
+      name: 'renamed',
+      javascript: `import {slider} from 'typerion:input';
+import {offset} from 'cell:dependency';
+export const level = slider({min: 0, max: 10, value: 2});
+export const reading = level.get() + offset;`
+    };
+    const checkpoint = [{kind: 'slider' as const, id: 0, label: undefined, exportName: 'level', value: 8}];
+    await runAndWait(runtime, [broken, {...panel, restoreControls: checkpoint}]);
+    await runAndWait(runtime, [broken, panel]);
+    const skipped = runtime.messages.filter(
+      message => message.type === 'cell-skipped' && message.name === 'renamed'
+    );
+    expect(skipped).toEqual([
+      expect.objectContaining({blockedBy: 'dependency'}),
+      expect.objectContaining({blockedBy: 'dependency'})
+    ]);
+
+    const dependency = {name: 'dependency', javascript: 'export const offset = 1;'};
+    await runAndWait(runtime, [dependency, panel]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'renamed', 'reading') ?? [])).toEqual([
+      '9'
+    ]);
+    runtime.host.setControl('renamed', 0, 4);
+    await runtime.waitFor(message => readExport(message, 'renamed', 'reading') === '5');
+
+    runtime.host.dropCells(['renamed']);
+    await runAndWait(runtime, [dependency, panel]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'renamed', 'reading') ?? []).at(-1)).toBe(
+      '3'
+    );
+  });
+
   test('rejects malformed or flooding restore checkpoints before copying their controls', () => {
     const runtime = startRuntime();
     const saved = {kind: 'toggle' as const, id: 0, label: undefined, exportName: 'flag', value: 'wrong'};
@@ -330,7 +366,7 @@ export const seen = title.get();`
     expect(page).toMatchObject({pagePicked: [false, false, false], pickedCount: {kept: 0, total: 0}});
   });
 
-  test('permanent disposal stops effects and timers, clears views, and preserves unrelated controls', async () => {
+  test('permanent disposal stops effects and timers, retains completed DOM and preserves unrelated controls', async () => {
     const runtime = startRuntime();
     await addViewFrame('gone', 'light');
     const keeper = {
@@ -345,7 +381,15 @@ export const value = slider({min: 0, max: 100, value: 20});`
     const gone = {
       name: 'gone',
       javascript: `import {effect} from 'typerion:signal';
-globalThis.dropState = {ticks: 0, stops: 0, finalTicks: -1};
+import {theme} from 'typerion:view';
+const packageStyle = document.createElement('style');
+packageStyle.textContent = '[data-view] { border-top: 1px solid rgb(56, 34, 12); }';
+document.head.append(packageStyle);
+globalThis.dropState = {ticks: 0, stops: 0, finalTicks: -1, themeRuns: 0};
+effect(() => {
+  theme.get();
+  globalThis.dropState.themeRuns += 1;
+});
 effect(() => {
   const timer = setInterval(() => { globalThis.dropState.ticks += 1; }, 10);
   return () => {
@@ -355,13 +399,14 @@ effect(() => {
   };
 });
 export const old = 'old';`,
-      viewShell: {html: '<div data-view>old view</div>', css: ''}
+      viewShell: {html: '<div data-view>old view</div>', css: '[data-view] { color: rgb(12, 34, 56); }'}
     };
     await runAndWait(runtime, [keeper, reader, gone]);
     runtime.host.setControl('keeper', 0, 44);
     await runtime.waitFor(message => readExport(message, 'survivor', 'seen') === '44');
 
     runtime.host.dropCells(['gone', 'gone', 'unknown']);
+    runtime.host.setTheme('dark');
     runtime.host.setControl('keeper', 0, 45);
     await runtime.waitFor(message => readExport(message, 'survivor', 'seen') === '45');
     const viewName = JSON.stringify(computeViewFrameName('gone'));
@@ -374,15 +419,118 @@ export const old = 'old';`,
         javascript: `await new Promise(resolve => setTimeout(resolve, 100));
 export const stopped = globalThis.dropState.stops === 1 &&
   globalThis.dropState.ticks === globalThis.dropState.finalTicks;
-export const cleared = window.parent[${viewName}].document.body.childElementCount === 0;`
+const retired = window.parent[${viewName}];
+const element = retired.document.querySelector('[data-view]');
+const styles = retired.getComputedStyle(element);
+export const retained = element.textContent === 'old view';
+export const styled = styles.color === 'rgb(12, 34, 56)' && styles.borderTopColor === 'rgb(56, 34, 12)';
+export const themed = retired.document.documentElement.style.colorScheme === 'dark';
+export const themeEffectStopped = globalThis.dropState.themeRuns === 1;`
       }
     ]);
     expect(runtime.messages.flatMap(message => readExport(message, 'probe', 'stopped') ?? [])).toEqual([
       'true'
     ]);
-    expect(runtime.messages.flatMap(message => readExport(message, 'probe', 'cleared') ?? [])).toEqual([
+    expect(runtime.messages.flatMap(message => readExport(message, 'probe', 'retained') ?? [])).toEqual([
       'true'
     ]);
+    for (const name of ['styled', 'themed', 'themeEffectStopped']) {
+      expect(runtime.messages.flatMap(message => readExport(message, 'probe', name) ?? [])).toEqual(['true']);
+    }
+  });
+
+  test('retired theme references cannot own a replacement frame or restore its controls and picks', async () => {
+    const runtime = startRuntime();
+    const oldFrame = await addViewFrame('view', 'light');
+    const viewName = JSON.stringify(computeViewFrameName('view'));
+    const picker = readFixture('tables').filter(cell => cell.name === 'picker');
+    const query = {
+      search: '',
+      filters: [],
+      sorting: [],
+      pageIndex: 0,
+      pageSize: 3,
+      withPicks: true as const
+    };
+    await runAndWait(runtime, [
+      {
+        name: 'view',
+        javascript: `import {slider} from 'typerion:input';
+export const level = slider({min: 0, max: 10, value: 2});
+export const reading = level.get();
+globalThis.retiredControl = level;
+globalThis.retiredWindow = window.parent[${viewName}];
+globalThis.retiredDocument = globalThis.retiredWindow.document;`,
+        viewShell: {html: '<div data-view>retired output</div>', css: ''}
+      },
+      ...picker
+    ]);
+    runtime.host.setControl('view', 0, 5);
+    await runtime.waitFor(message => readExport(message, 'view', 'reading') === '5');
+    runtime.host.setTableSelection('picker', ['Mars'], 1);
+    expect(await runtime.host.queryTable('picker', query)).toMatchObject({
+      pagePicked: [false, false, true],
+      pickedCount: {kept: 1, total: 1}
+    });
+
+    runtime.host.dropCells(['view', 'picker']);
+    oldFrame.name = '';
+    runtime.host.setTheme('dark');
+    runtime.host.setControl('view', 0, 9);
+    await runAndWait(runtime, [
+      {
+        name: 'retired-probe',
+        javascript: `export const scheme = globalThis.retiredDocument.documentElement.style.colorScheme;
+export const value = globalThis.retiredControl.get();`
+      }
+    ]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'retired-probe', 'scheme') ?? [])).toEqual(
+      ['"dark"']
+    );
+    expect(runtime.messages.flatMap(message => readExport(message, 'retired-probe', 'value') ?? [])).toEqual([
+      '5'
+    ]);
+    expect(await runtime.host.queryTable('picker', query)).toBeUndefined();
+
+    oldFrame.remove();
+    await addViewFrame('view', 'light');
+    runtime.host.setTheme('light');
+    await runAndWait(runtime, [
+      {
+        name: 'view',
+        javascript: `import {slider} from 'typerion:input';
+export const level = slider({min: 0, max: 10, value: 2});`,
+        viewShell: {html: '<div data-view>fresh output</div>', css: ''}
+      },
+      ...picker,
+      {
+        name: 'replacement-probe',
+        javascript: `import {level} from 'cell:view';
+const fresh = window.parent[${viewName}];
+globalThis.retiredDocument.body.textContent = 'old raw reference changed';
+export const isolated = globalThis.retiredDocument !== fresh.document && globalThis.retiredWindow !== fresh;
+export const retiredScheme = globalThis.retiredDocument.documentElement.style.colorScheme;
+export const currentScheme = fresh.document.documentElement.style.colorScheme;
+export const currentText = fresh.document.querySelector('[data-view]').textContent;
+export const currentValue = level.get();`
+      }
+    ]);
+    const expected = {
+      isolated: 'true',
+      retiredScheme: '"dark"',
+      currentScheme: '"light"',
+      currentText: '"fresh output"',
+      currentValue: '2'
+    };
+    for (const [name, value] of Object.entries(expected)) {
+      expect(
+        runtime.messages.flatMap(message => readExport(message, 'replacement-probe', name) ?? [])
+      ).toEqual([value]);
+    }
+    expect(await runtime.host.queryTable('picker', query)).toMatchObject({
+      pagePicked: [false, false, false],
+      pickedCount: {kept: 0, total: 0}
+    });
   });
 
   test('drop during an awaited body releases the queue and never resurrects its exports on completion', async () => {

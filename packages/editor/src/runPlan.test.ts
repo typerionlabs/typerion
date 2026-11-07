@@ -31,7 +31,7 @@ test('a Run sends Python cells from their source, in the notebook’s order amon
             ['a', 'export const a = 1;'],
             ['c', 'export const c = 2;']
           ]),
-          moduleUrlByPackage: new Map()
+          moduleUrlByPackage: new Map([['pkg', 'https://esm.sh/pkg@1.0.0']])
         },
         lockAdditions: {},
         packageFailures: []
@@ -46,7 +46,8 @@ test('a Run sends Python cells from their source, in the notebook’s order amon
       {name: 'a', javascript: 'export const a = 1;'},
       {name: 'b', language: 'python', source: "from cell.a import a\nb = a\n__all__ = ['b']"},
       {name: 'c', javascript: 'export const c = 2;'}
-    ]
+    ],
+    moduleUrlByPackage: new Map([['pkg', 'https://esm.sh/pkg@1.0.0']])
   });
 });
 

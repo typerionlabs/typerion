@@ -1,0 +1,154 @@
+/*
+ * An author's changes to a notebook's shape: adding a cell of any kind, moving, renaming and deleting
+ * one. Each lands in the store and in the page's live text together, then is saved and checked.
+ */
+
+import type {CellEdit} from '@typerionlabs/compiler';
+import type {Cell, CellLanguage} from '@typerionlabs/format';
+
+import {
+  computeCellRenameEdits,
+  computeNextCellName,
+  normalizeCellNameInput,
+  validateCellName
+} from '#/cellNames.ts';
+import {computeCellStarter} from '#/cellStarters.ts';
+import {cellAdded, cellMoved, cellRemoved, cellRenamed, selectRows, selectShape} from '#/state/notebook.ts';
+import type {CellRow, CellStep} from '#/state/notebook.ts';
+import type {EditorDispatch, EditorState} from '#/state/store.ts';
+
+/*
+ * Types.
+ */
+
+/** What authoring asks of the page its cells are on. */
+export type AuthoringPage = {
+  readonly notebookId: string;
+  readonly readState: () => EditorState;
+  readonly dispatch: EditorDispatch;
+  /** A cell's live text, which its editor owns. */
+  readonly readSource: (cellName: string) => string | undefined;
+  /** Sets a cell's live text, or forgets it with `undefined`. */
+  readonly writeSource: (cellName: string, source: string | undefined) => void;
+  /** Moves what the page keeps of a cell, its live text and its editor, to its new name. */
+  readonly moveCellName: (from: string, to: string) => void;
+  readonly editCell: (cellName: string, edits: readonly CellEdit[]) => void;
+  /** Whether a cell's check or last run failed. */
+  readonly checkIsInError: (cellName: string) => boolean;
+  /** Saves and checks the notebook, since its cells changed. */
+  readonly noteCellsChange: () => void;
+  /** Focuses a cell once its editor is mounted. */
+  readonly focusCell: (cellName: string) => void;
+};
+
+/** An author's changes to the notebook's cells. */
+export type NotebookAuthoring = {
+  /** Adds and focuses a cell, or returns why no cell can be added. */
+  readonly add: (afterId: string | undefined, language: CellLanguage) => string | undefined;
+  readonly remove: (row: CellRow) => void;
+  readonly move: (row: CellRow, step: CellStep) => void;
+  /** Why `typed` can't name the cell, or `undefined` when it can. */
+  readonly validateName: (row: CellRow, typed: string) => string | undefined;
+  /**
+   * Renames the cell, and points every other cell's reads of it at the new name. Returns why it
+   * couldn't, or `undefined` once it has.
+   */
+  readonly rename: (row: CellRow, typed: string) => string | undefined;
+};
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect The returned functions change the store and the page, and save. */
+export function createCellAuthoring(page: AuthoringPage): NotebookAuthoring {
+  const readRows = (): readonly CellRow[] => {
+    const state = page.readState();
+    return selectShape(state, page.notebookId) === undefined ? [] : selectRows(state);
+  };
+  const readNames = (): readonly string[] => readRows().map(row => row.cell.name);
+
+  return {
+    add: (afterId: string | undefined, language: CellLanguage): string | undefined => {
+      const rows = readRows();
+      const shape = selectShape(page.readState(), page.notebookId);
+      const names = rows.map(row => row.cell.name);
+      const name = computeNextCellName(names, shape?.highestIssued ?? '0');
+      if (name === undefined) {
+        if (computeNextCellName(names, '0') === undefined) {
+          return 'Automatic cell names are exhausted. Rename the highest-numbered cell, then reopen this notebook.';
+        }
+        return 'Automatic cell names are exhausted. Reopen this notebook to add cells.';
+      }
+      const above = afterId === undefined ? [] : rows.slice(0, rows.findIndex(row => row.id === afterId) + 1);
+      const source = computeCellStarter(
+        language,
+        above.map(row => ({
+          name: row.cell.name,
+          language: row.cell.language,
+          source: page.readSource(row.cell.name) ?? row.cell.source,
+          isInError: page.checkIsInError(row.cell.name)
+        }))
+      );
+      page.writeSource(name, source);
+      page.dispatch(cellAdded({afterId, cell: computeNewCell(language, name, source)}));
+      page.noteCellsChange();
+      page.focusCell(name);
+      return undefined;
+    },
+    remove: (row: CellRow): void => {
+      const rows = readRows();
+      const index = rows.findIndex(candidate => candidate.id === row.id);
+      const neighbour = rows[index + 1] ?? rows[index - 1];
+      page.dispatch(cellRemoved({id: row.id, name: row.cell.name}));
+      page.writeSource(row.cell.name, undefined);
+      page.noteCellsChange();
+      if (neighbour !== undefined) {
+        page.focusCell(neighbour.cell.name);
+      }
+    },
+    move: (row: CellRow, step: CellStep): void => {
+      page.dispatch(cellMoved({id: row.id, step}));
+      page.noteCellsChange();
+    },
+    validateName: (row: CellRow, typed: string): string | undefined =>
+      validateCellName(normalizeCellNameInput(typed), readNames(), row.cell.name),
+    rename: (row: CellRow, typed: string): string | undefined => {
+      const from = row.cell.name;
+      const to = normalizeCellNameInput(typed);
+      const refusal = validateCellName(to, readNames(), from);
+      if (refusal !== undefined || to === from) {
+        return refusal;
+      }
+      const editsByCell = readRows().flatMap(other => {
+        const cell = {...other.cell, source: page.readSource(other.cell.name) ?? other.cell.source};
+        const edits = other.id === row.id ? [] : computeCellRenameEdits(cell, from, to);
+        return edits.length === 0 ? [] : [{cellName: other.cell.name, edits}];
+      });
+      page.moveCellName(from, to);
+      page.dispatch(cellRenamed({id: row.id, from, to}));
+      for (const {cellName, edits} of editsByCell) {
+        page.editCell(cellName, edits);
+      }
+      page.noteCellsChange();
+      return undefined;
+    }
+  };
+}
+
+/** A new cell of `language`, with no attributes yet, as a file's fence with only its name reads. */
+function computeNewCell(language: CellLanguage, name: string, source: string): Cell {
+  const fields = {name, source, read: undefined, classes: [], attributes: [], shell: undefined};
+  switch (language) {
+    case 'data':
+      return {...fields, language, key: undefined, set: [], types: []};
+    case 'sql':
+      return {...fields, language, columns: undefined};
+    case 'r':
+      return {...fields, language, shares: undefined};
+    case 'ts':
+    case 'py':
+    case 'md':
+      return {...fields, language};
+  }
+}

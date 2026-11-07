@@ -1,10 +1,14 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
+import type {Notebook} from '@typerionlabs/format';
+import type * as RuntimeModule from '@typerionlabs/runtime';
 import {StrictMode} from 'react';
-import {expect, test, vi} from 'vitest';
+import {beforeEach, expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
+import {userEvent} from 'vitest/browser';
 
+import {createDeferred} from '#/async.fixture.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
@@ -14,15 +18,52 @@ import type {EditorHost} from '#/types/host.ts';
  * Constants.
  */
 
-/** Each check the page asks for, which the test answers when it chooses. */
-const checks = vi.hoisted(() => [] as ((outcome: CheckOutcome) => void)[]);
+type PendingCheck = {readonly notebook: Notebook; readonly resolve: (outcome: CheckOutcome) => void};
+type Runtime = {
+  readonly frame: HTMLIFrameElement;
+  readonly host: RuntimeModule.RuntimeHost;
+  readonly report: (message: RuntimeModule.RuntimeMessage) => void;
+};
+
+const state = vi.hoisted(() => ({
+  checks: [] as readonly PendingCheck[],
+  runtimes: [] as readonly Runtime[]
+}));
 
 vi.mock('@typerionlabs/compiler/browser', () => ({
   createNotebookChecker: () => ({
-    check: () => new Promise<CheckOutcome>(settle => checks.push(settle)),
+    check: (notebook: Notebook) => {
+      const {promise, resolve} = createDeferred<CheckOutcome>();
+      state.checks = [...state.checks, {notebook, resolve}];
+      return promise;
+    },
     dispose: () => undefined
   })
 }));
+
+vi.mock('@typerionlabs/runtime', async importOriginal => {
+  const runtime = await importOriginal<typeof RuntimeModule>();
+  return {
+    ...runtime,
+    createRuntimeHost: (frame: HTMLIFrameElement, _origin: string, report: Runtime['report']) => {
+      const host = {
+        run: vi.fn(() => 1),
+        dispose: vi.fn(),
+        dropCells: vi.fn(),
+        setTheme: vi.fn(),
+        setVisible: vi.fn(),
+        setControl: vi.fn(),
+        tick: vi.fn(),
+        queryTable: vi.fn(async () => undefined),
+        setTableSelection: vi.fn(),
+        setTableMatch: vi.fn(),
+        stopCell: vi.fn()
+      };
+      state.runtimes = [...state.runtimes, {frame, host, report}];
+      return host;
+    }
+  };
+});
 
 /** Another site than the test page's, which no server answers, since these tests never run a cell. */
 const SANDBOX_ORIGIN = 'http://sandbox.localhost:1';
@@ -31,40 +72,385 @@ const SANDBOX_ORIGIN = 'http://sandbox.localhost:1';
  * Tests.
  */
 
+beforeEach(() => {
+  state.checks = [];
+  state.runtimes = [];
+});
+
 test("a closed notebook's late check says nothing about the notebook opened after it", async () => {
-  checks.length = 0;
   const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
   const queryClient = new QueryClient();
   const screen = await render(<Page host={host} queryClient={queryClient} id={SAMPLE_ID} />);
-  await vi.waitFor(() => expect(checks).toHaveLength(1));
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
 
   await screen.rerender(<Page host={host} queryClient={queryClient} id={OTHER_ID} />);
-  await vi.waitFor(() => expect(checks).toHaveLength(2));
-  checks[0]?.({kind: 'crashed', message: 'The closed notebook’s checker stopped.'});
+  await vi.waitFor(() => expect(state.checks).toHaveLength(2));
+  state.checks[0]?.resolve({kind: 'crashed', message: 'The closed notebook’s checker stopped.'});
 
   await expect.element(screen.getByRole('status').filter({hasText: 'Type-checking…'})).toBeVisible();
   expect(screen.container.textContent).not.toContain('The closed notebook’s checker stopped.');
+  expect(state.runtimes[0]?.host.run).not.toHaveBeenCalled();
 });
 
 test('a notebook whose effects React closes and reopens, as strict mode does, still hears its check', async () => {
-  checks.length = 0;
   const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
   const screen = await render(
     <StrictMode>
       <Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />
     </StrictMode>
   );
-  await vi.waitFor(() => expect(checks.length).toBeGreaterThan(0));
+  await vi.waitFor(() => expect(state.checks.length).toBeGreaterThan(0));
 
-  for (const settle of checks) {
-    settle({
-      kind: 'checked',
-      result: {problems: [], built: undefined, lockAdditions: {}, packageFailures: []}
-    });
+  for (const checked of state.checks) {
+    checked.resolve(successfulCheck(checked.notebook));
   }
 
   await expect.element(screen.getByText('No type errors')).toBeVisible();
+  await vi.waitFor(() => expect(state.runtimes.at(-1)?.host.run).toHaveBeenCalledTimes(1));
+  for (const runtime of state.runtimes.slice(0, -1)) {
+    expect(runtime.host.run).not.toHaveBeenCalled();
+  }
 });
+
+test('Run during the load check shares one run, and a later Run all click starts another', async () => {
+  const screen = await render(
+    <Page
+      host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
+      queryClient={new QueryClient()}
+      id={SAMPLE_ID}
+    />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  await userEvent.click(screen.getByRole('button', {name: 'Run all', exact: true}));
+  await userEvent.click(screen.getByRole('button', {name: 'Run cell circle'}));
+  const checked = state.checks[0]!;
+  const outcome = successfulCheck(checked.notebook);
+  checked.resolve(outcome);
+  const runtime = state.runtimes[0]!.host;
+  await vi.waitFor(() => expect(runtime.run).toHaveBeenCalledTimes(1));
+  expect(runtime.run).toHaveBeenLastCalledWith(
+    [
+      {name: 'circle', javascript: checked.notebook.cells[0]!.source},
+      {name: 'area', javascript: checked.notebook.cells[1]!.source}
+    ],
+    outcome.kind === 'checked' ? outcome.result.built!.moduleUrlByPackage : undefined
+  );
+  await userEvent.click(screen.getByRole('button', {name: 'Run all', exact: true}));
+  await vi.waitFor(() => expect(runtime.run).toHaveBeenCalledTimes(2));
+});
+
+test.each(['rename', 'add', 'move', 'delete'] as const)(
+  '%s during the load check rechecks the current shape before one run',
+  async change => {
+    const screen = await render(
+      <Page
+        host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
+        queryClient={new QueryClient()}
+        id={SAMPLE_ID}
+      />
+    );
+    await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+    const opening = state.checks[0]!;
+    if (change === 'rename') {
+      await userEvent.click(screen.getByRole('button', {name: 'circle', exact: true}));
+      await userEvent.fill(screen.getByRole('textbox', {name: 'Cell name'}), 'radius');
+      await userEvent.keyboard('{Enter}');
+    } else if (change === 'add') {
+      await userEvent.click(screen.getByRole('button', {name: 'Add a TypeScript cell'}));
+    } else {
+      await userEvent.click(screen.getByRole('button', {name: 'Actions for cell circle'}));
+      await userEvent.click(
+        screen.getByRole('menuitem', {name: change === 'move' ? 'Move down' : 'Delete', exact: true})
+      );
+      if (change === 'delete') {
+        await userEvent.click(screen.getByRole('menuitem', {name: 'Press again to delete'}));
+      }
+    }
+    await vi.waitFor(() => expect(state.checks.length).toBeGreaterThan(1));
+    const current = state.checks.at(-1)!;
+    const names = {
+      rename: ['radius', 'area'],
+      add: ['circle', 'area', 'cell-1'],
+      move: ['area', 'circle'],
+      delete: ['area']
+    };
+    expect(current.notebook.cells.map(cell => cell.name)).toEqual(names[change]);
+    if (change === 'rename') {
+      expect(current.notebook.cells[1]?.source).toContain("'cell:radius'");
+    }
+    opening.resolve(successfulCheck(opening.notebook));
+    await Promise.resolve();
+    expect(state.runtimes[0]!.host.run).not.toHaveBeenCalled();
+    current.resolve(successfulCheck(current.notebook));
+    await vi.waitFor(() => expect(state.runtimes[0]!.host.run).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(state.runtimes[0]!.host.run).mock.calls[0]?.[0]).toEqual(
+      current.notebook.cells.map(cell => ({name: cell.name, javascript: cell.source}))
+    );
+  }
+);
+
+test('Retry replaces both the failed host and its iframe and forwards package URLs again', async () => {
+  const screen = await render(
+    <Page
+      host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
+      queryClient={new QueryClient()}
+      id={OTHER_ID}
+    />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  const checked = state.checks[0]!;
+  checked.resolve(successfulCheck(checked.notebook));
+  const first = state.runtimes[0]!;
+  await vi.waitFor(() => expect(first.host.run).toHaveBeenCalledTimes(1));
+  first.report({
+    channel: 'typerion-runtime',
+    type: 'cell-failed',
+    runId: 1,
+    name: 'other',
+    durationMs: 1,
+    error: 'The package could not load.'
+  });
+  await userEvent.click(screen.getByRole('button', {name: 'Retry runtime'}));
+  await vi.waitFor(() => expect(state.runtimes).toHaveLength(2));
+  const second = state.runtimes[1]!;
+  expect(first.host.dispose).toHaveBeenCalledTimes(1);
+  expect(first.frame.isConnected).toBe(false);
+  expect(second.frame).not.toBe(first.frame);
+  await vi.waitFor(() => expect(second.host.run).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(second.host.run).mock.calls[0]?.[1]).toEqual(
+    new Map([['example', 'https://esm.sh/example@1.0.0']])
+  );
+});
+
+test('row picks, clearing and select-all matches share one runtime revision counter', async () => {
+  const screen = await render(
+    <Page
+      host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
+      queryClient={new QueryClient()}
+      id={OTHER_ID}
+    />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  state.checks[0]!.resolve(successfulCheck(state.checks[0]!.notebook));
+  const runtime = state.runtimes[0]!;
+  await vi.waitFor(() => expect(runtime.host.run).toHaveBeenCalledTimes(1));
+  const table = {
+    kind: 'table' as const,
+    tableId: 1,
+    columns: [{name: 'name', align: 'start' as const}],
+    rows: [['a'], ['b']],
+    rowCount: 2,
+    selection: {mode: 'many' as const, key: 'name'},
+    pageRowIds: ['a', 'b']
+  };
+  vi.mocked(runtime.host.queryTable).mockResolvedValue({
+    tableId: 1,
+    rows: table.rows,
+    rowCount: 2,
+    pageRowIds: ['a', 'b'],
+    rowIds: ['a', 'b'],
+    pagePicked: [true, true],
+    pickedCount: {kept: 2, total: 2}
+  });
+  runtime.report({
+    channel: 'typerion-runtime',
+    type: 'cell-finished',
+    runId: 1,
+    name: 'other',
+    durationMs: 1,
+    exports: [],
+    controls: [],
+    display: table
+  });
+  await userEvent.click(screen.getByRole('checkbox', {name: 'Select a'}), {force: true});
+  expect(runtime.host.setTableSelection).toHaveBeenLastCalledWith('other', ['a'], 1);
+  await userEvent.click(screen.getByRole('checkbox', {name: 'Deselect all rows'}), {force: true});
+  expect(runtime.host.setTableSelection).toHaveBeenLastCalledWith('other', [], 2);
+  await userEvent.click(screen.getByRole('checkbox', {name: 'Select all rows'}), {force: true});
+  expect(runtime.host.setTableMatch).toHaveBeenLastCalledWith(
+    'other',
+    {search: '', filters: [], exceptRowIds: []},
+    3
+  );
+  await vi.waitFor(() =>
+    expect(runtime.host.queryTable).toHaveBeenCalledWith('other', expect.objectContaining({withPicks: true}))
+  );
+});
+
+test('a new cell does not import values from a cell whose last run failed', async () => {
+  const screen = await render(
+    <Page
+      host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
+      queryClient={new QueryClient()}
+      id={OTHER_ID}
+    />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  const checked = state.checks[0]!;
+  checked.resolve(successfulCheck(checked.notebook));
+  const runtime = state.runtimes[0]!;
+  await vi.waitFor(() => expect(runtime.host.run).toHaveBeenCalledTimes(1));
+  runtime.report({
+    channel: 'typerion-runtime',
+    type: 'cell-failed',
+    runId: 1,
+    name: 'other',
+    durationMs: 1,
+    error: 'This cell threw before producing its exports.'
+  });
+  await expect.element(screen.getByRole('button', {name: 'Retry runtime'})).toBeVisible();
+  await userEvent.click(screen.getByRole('button', {name: 'Add a TypeScript cell'}));
+  await vi.waitFor(() => expect(state.checks).toHaveLength(2));
+  expect(state.checks[1]!.notebook.cells.at(-1)?.source).toBe('');
+});
+
+test('a source edit during the load check waits for and runs the edited build once', async () => {
+  await render(
+    <Page
+      host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
+      queryClient={new QueryClient()}
+      id={OTHER_ID}
+    />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  const opening = state.checks[0]!;
+  const editor = await vi.waitFor(() => {
+    const content = document.querySelector<HTMLElement>('.cm-content[aria-label="Source of cell other"]');
+    expect(content).not.toBeNull();
+    return content!;
+  });
+  await userEvent.click(editor);
+  await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}');
+  await userEvent.keyboard('export const other = 2;');
+  await vi.waitFor(() => expect(state.checks).toHaveLength(2));
+  const edited = state.checks[1]!;
+  expect(edited.notebook.cells[0]?.source).toBe('export const other = 2;');
+  opening.resolve(successfulCheck(opening.notebook));
+  await Promise.resolve();
+  expect(state.runtimes[0]!.host.run).not.toHaveBeenCalled();
+  edited.resolve(successfulCheck(edited.notebook));
+  await vi.waitFor(() => expect(state.runtimes[0]!.host.run).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(state.runtimes[0]!.host.run).mock.calls[0]?.[0]).toEqual([
+    {name: 'other', javascript: 'export const other = 2;'}
+  ]);
+});
+
+test.each(['rows', 'match'] as const)(
+  'Retry restores current controls and %s picks before replacement evaluation, only once',
+  async selection => {
+    const screen = await render(
+      <Page
+        host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
+        queryClient={new QueryClient()}
+        id={SAMPLE_ID}
+      />
+    );
+    await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+    const checked = state.checks[0]!;
+    checked.resolve(successfulCheck(checked.notebook));
+    const first = state.runtimes[0]!;
+    await vi.waitFor(() => expect(first.host.run).toHaveBeenCalledTimes(1));
+    const display = {
+      kind: 'table' as const,
+      tableId: 1,
+      columns: [{name: 'name', align: 'start' as const}],
+      rows: [['a'], ['b']],
+      rowCount: 2,
+      selection: {mode: 'many' as const, key: 'name'},
+      pageRowIds: ['a', 'b']
+    };
+    const finished: RuntimeModule.RuntimeMessage = {
+      channel: 'typerion-runtime',
+      type: 'cell-finished',
+      runId: 1,
+      name: 'circle',
+      durationMs: 1,
+      exports: [],
+      controls: [{kind: 'play', id: 0, label: 'Clock', isPlaying: false}],
+      display,
+      controlState: [
+        {
+          kind: 'play',
+          id: 0,
+          label: undefined,
+          exportName: 'Clock',
+          value: {isPlaying: false, seconds: 17}
+        }
+      ]
+    };
+    vi.mocked(first.host.queryTable).mockResolvedValue({
+      tableId: 1,
+      rows: display.rows,
+      rowCount: 2,
+      pageRowIds: ['a', 'b'],
+      rowIds: ['a', 'b'],
+      pagePicked: [true, true],
+      pickedCount: {kept: 2, total: 2}
+    });
+    first.report(finished);
+    await userEvent.click(screen.getByRole('button', {name: 'Play Clock'}));
+    if (selection === 'rows') {
+      await userEvent.click(screen.getByRole('button', {name: 'Pause Clock'}));
+    }
+    await userEvent.click(
+      screen.getByRole('checkbox', {
+        name: selection === 'rows' ? 'Select a' : 'Select all rows'
+      }),
+      {force: true}
+    );
+    // An older run arriving after the move cannot replace the reader's latest control value.
+    first.report(finished);
+    first.report({
+      channel: 'typerion-runtime',
+      type: 'cell-failed',
+      runId: 1,
+      name: 'area',
+      durationMs: 1,
+      error: 'A package in the other cell failed to load.'
+    });
+    await userEvent.click(screen.getByRole('button', {name: 'Retry runtime'}));
+    await vi.waitFor(() => expect(state.runtimes).toHaveLength(2));
+    const second = state.runtimes[1]!;
+    await vi.waitFor(() => expect(second.host.run).toHaveBeenCalledTimes(1));
+    const restored = vi.mocked(second.host.run).mock.calls[0]?.[0];
+    expect(restored?.find(cell => cell.name === 'circle')?.restoreControls).toEqual([
+      {
+        kind: 'play',
+        id: 0,
+        label: undefined,
+        exportName: 'Clock',
+        value: {isPlaying: selection === 'match', seconds: 17}
+      }
+    ]);
+    const sendPicks = selection === 'rows' ? second.host.setTableSelection : second.host.setTableMatch;
+    const expectedPicks = selection === 'rows' ? ['a'] : {search: '', filters: [], exceptRowIds: []};
+    expect(sendPicks).toHaveBeenCalledWith('circle', expectedPicks, 1);
+    expect(vi.mocked(sendPicks).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(second.host.run).mock.invocationCallOrder[0]!
+    );
+    expect(second.host.setControl).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', {name: 'Run all', exact: true}));
+    await vi.waitFor(() => expect(second.host.run).toHaveBeenCalledTimes(2));
+    expect(
+      vi.mocked(second.host.run).mock.calls[1]?.[0].every(cell => cell.restoreControls === undefined)
+    ).toBe(true);
+  }
+);
+
+function successfulCheck(notebook: Notebook): CheckOutcome {
+  return {
+    kind: 'checked',
+    result: {
+      problems: [],
+      lockAdditions: {},
+      packageFailures: [],
+      built: {
+        javascriptByCell: new Map(notebook.cells.map(cell => [cell.name, cell.source])),
+        moduleUrlByPackage: new Map([['example', 'https://esm.sh/example@1.0.0']])
+      }
+    }
+  };
+}
 
 /*
  * Components.

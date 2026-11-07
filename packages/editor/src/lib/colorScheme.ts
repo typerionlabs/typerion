@@ -1,5 +1,7 @@
 import type {FrameTheme} from '@typerionlabs/runtime';
 
+import {readMediaQuery} from '#/lib/mediaQuery.ts';
+
 /*
  * Constants.
  */
@@ -19,7 +21,7 @@ export function readFrameTheme(): FrameTheme {
   if (pinned !== undefined) {
     return pinned;
   }
-  return window.matchMedia(DARK_SCHEME).matches ? 'dark' : 'light';
+  return readMediaQuery(DARK_SCHEME)?.matches ? 'dark' : 'light';
 }
 
 /**
@@ -28,13 +30,13 @@ export function readFrameTheme(): FrameTheme {
  * @sideEffect Listens to a media query and to the page's classes.
  */
 export function subscribeToFrameTheme(onChange: (theme: FrameTheme) => void): () => void {
-  const scheme = window.matchMedia(DARK_SCHEME);
+  const scheme = readMediaQuery(DARK_SCHEME);
   const listener = (): void => onChange(readFrameTheme());
-  scheme.addEventListener('change', listener);
+  scheme?.addEventListener('change', listener);
   const observer = new MutationObserver(listener);
   observer.observe(document.documentElement, {attributes: true, attributeFilter: ['class']});
   return () => {
-    scheme.removeEventListener('change', listener);
+    scheme?.removeEventListener('change', listener);
     observer.disconnect();
   };
 }

@@ -61,7 +61,15 @@ export type NotebookStore = {
 /** What an app gives the editor: where notebooks live, its addresses, and where cells run. */
 export type EditorHost = {
   readonly store: NotebookStore;
-  readonly paths: {readonly home: string; readonly edit: (id: string) => string};
+  readonly paths: {
+    readonly home: string;
+    readonly edit: (id: string) => string;
+    /**
+     * Where another notebook a `typerion:` import names shows its definition of `name`, or `undefined`
+     * when the app can't show that notebook.
+     */
+    readonly node?: (specifier: string, name: string | undefined) => string | undefined;
+  };
   readonly navigate: (href: string, options?: {readonly replace?: boolean}) => void;
   /**
    * The sandbox origin a notebook's cells run on. Each notebook has its own, so one notebook's code

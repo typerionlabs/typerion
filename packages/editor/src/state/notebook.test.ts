@@ -1,0 +1,135 @@
+import type {Cell, Notebook} from '@typerionlabs/format';
+import {expect, test} from 'vitest';
+
+import {computeNextCellName} from '#/cellNames.ts';
+import {
+  cellAdded,
+  cellMoved,
+  cellRemoved,
+  cellRenamed,
+  notebookLaidOut,
+  notebookSlice
+} from '#/state/notebook.ts';
+import type {NotebookShape} from '#/state/notebook.ts';
+
+/*
+ * Constants.
+ */
+
+const NOTEBOOK: Notebook = {
+  title: 'Speeds',
+  summary: '',
+  preview: 'b',
+  frontMatter: {},
+  references: '',
+  lock: {packages: {}, resolved: {}, kept: {}},
+  cells: [computeCell('a'), computeCell('b'), computeCell('c')]
+};
+
+const LAID_OUT = notebookSlice.reducer(undefined, notebookLaidOut({id: 'speeds', notebook: NOTEBOOK}));
+
+/*
+ * Tests.
+ */
+
+test('a new cell goes right after the row it was added below, or first, and its name is never given again', () => {
+  const afterA = notebookSlice.reducer(LAID_OUT, cellAdded({afterId: 'a', cell: computeCell('cell-7')}));
+  const first = notebookSlice.reducer(afterA, cellAdded({afterId: undefined, cell: computeCell('cell-8')}));
+
+  expect(readNames(first)).toEqual(['cell-8', 'a', 'cell-7', 'b', 'c']);
+});
+
+test('a cell moves one step, and a move past either end changes nothing', () => {
+  const up = notebookSlice.reducer(LAID_OUT, cellMoved({id: 'c', step: -1}));
+  const pastTop = notebookSlice.reducer(LAID_OUT, cellMoved({id: 'a', step: -1}));
+
+  expect(readNames(up)).toEqual(['a', 'c', 'b']);
+  expect(readNames(pastTop)).toEqual(['a', 'b', 'c']);
+});
+
+test('the preview follows its cell through a rename, and falls back to the first figure once it is deleted', () => {
+  const renamed = notebookSlice.reducer(LAID_OUT, cellRenamed({id: 'b', from: 'b', to: 'chart'}));
+  const removed = notebookSlice.reducer(renamed, cellRemoved({id: 'b', name: 'chart'}));
+
+  expect(renamed.preview).toBe('chart');
+  expect(renamed.rows.ids).toEqual(['a', 'b', 'c']);
+  expect(removed.preview).toBeUndefined();
+  expect(readNames(removed)).toEqual(['a', 'c']);
+});
+
+test('adding beside a saved generated-looking name never replaces or drops either cell', () => {
+  const opened = notebookSlice.reducer(
+    undefined,
+    notebookLaidOut({
+      id: 'collision',
+      notebook: {...NOTEBOOK, cells: [computeCell('new-0'), computeCell('new-1')]}
+    })
+  );
+  const added = notebookSlice.reducer(opened, cellAdded({afterId: 'new-0', cell: computeCell('added')}));
+  expect(readNames(added)).toEqual(['new-0', 'added', 'new-1']);
+  expect(added.rows.entities['new-0']?.cell.name).toBe('new-0');
+});
+
+test('deleting or renaming an opened default name never gives its number to another cell', () => {
+  const opened = notebookSlice.reducer(
+    undefined,
+    notebookLaidOut({
+      id: 'issued',
+      notebook: {...NOTEBOOK, cells: [computeCell('cell-1'), computeCell('cell-7')]}
+    })
+  );
+  const renamed = notebookSlice.reducer(opened, cellRenamed({id: 'cell-7', from: 'cell-7', to: 'named'}));
+  const removed = notebookSlice.reducer(renamed, cellRemoved({id: 'cell-1', name: 'cell-1'}));
+  const name = computeNextCellName(readNames(removed), removed.highestIssued);
+  if (name === undefined) {
+    throw new Error('The next default name unexpectedly exceeded the name limit.');
+  }
+  const added = notebookSlice.reducer(removed, cellAdded({afterId: undefined, cell: computeCell(name)}));
+  expect(name).toBe('cell-8');
+  expect(readNames(added)).toEqual(['cell-8', 'named']);
+});
+
+test('a default name first issued by rename stays retired after deletion', () => {
+  const renamed = notebookSlice.reducer(LAID_OUT, cellRenamed({id: 'a', from: 'a', to: 'cell-1'}));
+  const removed = notebookSlice.reducer(renamed, cellRemoved({id: 'a', name: 'cell-1'}));
+  expect(computeNextCellName(readNames(removed), removed.highestIssued)).toBe('cell-2');
+});
+
+test('opened and renamed large counters stay exact and serializable after their cells are removed', () => {
+  const opened = notebookSlice.reducer(
+    undefined,
+    notebookLaidOut({
+      id: 'large',
+      notebook: {...NOTEBOOK, cells: [computeCell('cell-9007199254740992')]}
+    })
+  );
+  const renamed = notebookSlice.reducer(
+    opened,
+    cellRenamed({
+      id: 'cell-9007199254740992',
+      from: 'cell-9007199254740992',
+      to: 'cell-9007199254740993'
+    })
+  );
+  const removed = notebookSlice.reducer(
+    renamed,
+    cellRemoved({
+      id: 'cell-9007199254740992',
+      name: 'cell-9007199254740993'
+    })
+  );
+  const restored = JSON.parse(JSON.stringify(removed)) as NotebookShape;
+  expect(computeNextCellName(readNames(restored), restored.highestIssued)).toBe('cell-9007199254740994');
+});
+
+/*
+ * Helpers.
+ */
+
+function computeCell(name: string): Cell {
+  return {name, language: 'ts', source: '', read: undefined, classes: [], attributes: [], shell: undefined};
+}
+
+function readNames(state: NotebookShape): readonly string[] {
+  return state.rows.ids.map(id => state.rows.entities[id]?.cell.name ?? '');
+}

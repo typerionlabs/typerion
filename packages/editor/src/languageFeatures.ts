@@ -1,0 +1,571 @@
+/*
+ * Hover, completion and go to definition from the checker's language service, which answers in its own
+ * worker.
+ */
+
+import {pickedCompletion} from '@codemirror/autocomplete';
+import type {
+  Completion,
+  CompletionContext,
+  CompletionResult,
+  CompletionSource
+} from '@codemirror/autocomplete';
+import {StateEffect} from '@codemirror/state';
+import type {EditorState, Extension} from '@codemirror/state';
+import {EditorView, hoverTooltip, keymap, ViewPlugin} from '@codemirror/view';
+import type {Tooltip} from '@codemirror/view';
+import type {Highlighter} from '@lezer/highlight';
+import type {CellCompletion, CellEdit, CellHover, ResolvedCompletion} from '@typerionlabs/compiler';
+
+import {readPlainText, renderCompletionDocs, renderLanguageDocs} from '#/languageDocs.ts';
+import {readMediaQuery} from '#/lib/mediaQuery.ts';
+import {openReferencesAt} from '#/symbolReferences.ts';
+import {openRenameAt} from '#/symbolRename.ts';
+import {defineTooltipField} from '#/tooltipField.ts';
+import type {Announce, CellLanguageService, ImportableSpecifier} from '#/types/language.ts';
+
+/*
+ * Types.
+ */
+
+type Resolve = (completion: CellCompletion, source: string) => Promise<ResolvedCompletion | undefined>;
+
+/*
+ * Constants.
+ */
+
+/** The class on drawn docs, which the editor's theme styles. */
+const LANGUAGE_DOCS_CLASS = 'cm-typerion-docs';
+
+/**
+ * How long the pointer rests before a hover shows. Under about 150 ms a passing pointer opens tooltips,
+ * and over about 250 ms a deliberate hover feels broken.
+ */
+const HOVER_DELAY_MS = 200;
+
+/** After a hover closes, a hover within this window opens at once: long enough to reach the next symbol. */
+const HOVER_WARM_MS = 300;
+
+/**
+ * When a hover last closed, shared by every editor on the page, so moving from a symbol in one cell to a
+ * symbol in the next feels like one gesture.
+ */
+const hoverWarmth = {closedAt: Number.NEGATIVE_INFINITY};
+
+/** Sets or clears the hover shown at the cursor. */
+const setCursorHover = StateEffect.define<CellHover | undefined>();
+
+const viewLifetime = ViewPlugin.define(() => ({
+  isActive: true,
+  destroy() {
+    this.isActive = false;
+  }
+}));
+
+/** On touch screens there is no pointer to hover with, so selecting a word shows its hover instead. */
+const COARSE_POINTER_QUERY = '(pointer: coarse)';
+
+/** Identifier characters: typing more of them narrows the current list instead of asking again. */
+const IDENTIFIER_PATTERN = /^[\w$]*$/;
+
+/** A completion that writes a whole import statement, as the language service offers after `import {`. */
+const IMPORT_STATEMENT_START = /^\s*import\b/;
+
+/** What can follow a completed import statement on its line: the `}` the editor closed when `{` was typed. */
+const CLOSED_BRACE_AFTER = /^[ \t]*\}[ \t]*$/;
+
+const WORD_BEFORE_CURSOR = /[\w$]+$/;
+
+/** A bare npm specifier, optionally scoped, with an optional subpath: not a relative or absolute path. */
+const PACKAGE_SPECIFIER_PATTERN = /^(?:@[\w.-]+\/)?\w[\w.-]*(?:\/[\w.-]+)*$/;
+
+/** The text of an import specifier being typed, from its opening quote. */
+const IMPORT_SPECIFIER_PATTERN = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])([\w:@/.-]*)$/;
+
+/** The characters after which the language service has member or path suggestions. */
+const TRIGGER_CHARACTERS: ReadonlySet<string> = new Set(['.', '"', "'", '`', '/', '@', '<', '#']);
+
+/** The kind icons CodeMirror draws, by LSP `CompletionItemKind`. */
+const COMPLETION_TYPES: Readonly<Record<number, string>> = {
+  1: 'text',
+  2: 'method',
+  3: 'function',
+  4: 'function',
+  5: 'property',
+  6: 'variable',
+  7: 'class',
+  8: 'interface',
+  9: 'namespace',
+  10: 'property',
+  13: 'enum',
+  14: 'keyword',
+  20: 'enum',
+  21: 'constant',
+  22: 'class',
+  25: 'type'
+};
+
+/** CodeMirror ranks by match quality, then by `boost`, which it caps at 99 each way. */
+const MAX_BOOST = 99;
+
+/** The gap in boost between the language service's ranks: locals, then members, then globals, and so on. */
+const BOOST_STEP = 10;
+
+/*
+ * Helpers.
+ */
+
+/**
+ * Shows the type and docs of the code under the pointer. The pointer must rest for a moment first, so
+ * sweeping across code doesn't flash tooltips. Once one has shown, the next symbol's opens at once.
+ */
+export function languageHover(service: CellLanguageService, highlighter: Highlighter): Extension {
+  return hoverTooltip(
+    async (view, pos): Promise<Tooltip | null> => {
+      // The editor drops an answer once the pointer moves within the code, but not once it leaves the
+      // code, so a hover the reader passed over on the way elsewhere is dropped here.
+      if (performance.now() - hoverWarmth.closedAt >= HOVER_WARM_MS) {
+        await wait(HOVER_DELAY_MS);
+      }
+      if (!checkIsPointerOver(view)) {
+        return null;
+      }
+      const hover = await service.hover(view.state.doc.toString(), pos);
+      if (hover === undefined || hover.markdown.trim() === '' || !checkIsPointerOver(view)) {
+        return null;
+      }
+      return {
+        pos: hover.from,
+        end: hover.to,
+        above: true,
+        create: () => {
+          const dom = renderLanguageDocs(hover.markdown, highlighter, LANGUAGE_DOCS_CLASS);
+          dom.setAttribute('role', 'tooltip');
+          return {
+            dom,
+            destroy: () => {
+              hoverWarmth.closedAt = performance.now();
+            }
+          };
+        }
+      };
+    },
+    // The delay is the source's, above, so the warm window can skip it. Not 0: the editor reads that as
+    // "use the default", 300 ms.
+    {hoverTime: 1}
+  );
+}
+
+/**
+ * The hover at the cursor, for keyboards and touch screens. `Mod-k Mod-i` shows it, as in VS Code, and on
+ * a touch screen selecting a word shows it too. Escape or any edit dismisses it.
+ */
+export function cursorHover(
+  service: CellLanguageService,
+  highlighter: Highlighter,
+  announce: Announce
+): Extension {
+  const field = defineTooltipField<CellHover>({
+    set: setCursorHover,
+    carry: (open, transaction) =>
+      transaction.docChanged || transaction.selection !== undefined ? undefined : open,
+    show: open => ({
+      pos: open.from,
+      end: open.to,
+      above: true,
+      create: view => ({dom: renderCursorHover(open, view, {service, highlighter, announce})})
+    })
+  });
+
+  const pending = {revision: 0};
+  const show = (view: EditorView): boolean => {
+    const revision = ++pending.revision;
+    const {doc, selection} = view.state;
+    const offset = selection.main.head;
+    void service.hover(doc.toString(), offset).then(hover => {
+      if (
+        view.plugin(viewLifetime)?.isActive !== true ||
+        pending.revision !== revision ||
+        view.state.doc !== doc ||
+        !view.state.selection.eq(selection)
+      ) {
+        return;
+      }
+      const isEmpty = hover === undefined || hover.markdown.trim() === '';
+      view.dispatch({effects: setCursorHover.of(isEmpty ? undefined : hover)});
+      announce(isEmpty ? 'Nothing to show here.' : readPlainText(hover.markdown));
+    });
+    return true;
+  };
+
+  return [
+    viewLifetime,
+    EditorView.updateListener.of(update => {
+      if (update.docChanged || update.selectionSet) {
+        pending.revision++;
+      }
+    }),
+    field,
+    keymap.of([
+      {key: 'Mod-k Mod-i', run: show},
+      {
+        key: 'Escape',
+        run: view => {
+          pending.revision++;
+          if (view.state.field(field) === undefined) {
+            return false;
+          }
+          view.dispatch({effects: setCursorHover.of(undefined)});
+          return true;
+        }
+      }
+    ]),
+    readMediaQuery(COARSE_POINTER_QUERY)?.matches
+      ? EditorView.updateListener.of(update => {
+          const selection = update.state.selection.main;
+          const isWordSelection =
+            !selection.empty &&
+            update.state.doc.lineAt(selection.from).number === update.state.doc.lineAt(selection.to).number;
+          if (
+            isWordSelection &&
+            update.transactions.some(transaction => transaction.isUserEvent('select.pointer'))
+          ) {
+            show(update.view);
+          }
+        })
+      : []
+  ];
+}
+
+/**
+ * Jumps to the definition of the symbol at the cursor with `F12`, or of the symbol under a `Mod`-click.
+ * A symbol with no definition to show says so through `announce`.
+ */
+export function goToDefinition(service: CellLanguageService, announce: Announce): Extension {
+  const go = (view: EditorView, offset: number): void => followDefinition(view, offset, service, announce);
+  return [
+    keymap.of([
+      {
+        key: 'F12',
+        run: view => {
+          go(view, view.state.selection.main.head);
+          return true;
+        }
+      }
+    ]),
+    EditorView.domEventHandlers({
+      mousedown: (event, view) => {
+        if (!(event.metaKey || event.ctrlKey) || event.button !== 0) {
+          return false;
+        }
+        const offset = view.posAtCoords({x: event.clientX, y: event.clientY});
+        if (offset === null) {
+          return false;
+        }
+        go(view, offset);
+        return true;
+      }
+    })
+  ];
+}
+
+/**
+ * Suggests what the language service knows at the cursor: locals, members after a dot, globals, and the
+ * exports of the cells above, which it imports on accept. Inside an import specifier it offers those
+ * cells' specifiers instead.
+ */
+export function languageCompletionSources(
+  service: CellLanguageService,
+  highlighter: Highlighter
+): readonly CompletionSource[] {
+  const languageSource = computeLanguageSource(service, highlighter);
+  return [
+    context => completeImportSpecifier(context, service.readImportableSpecifiers()),
+    context => (context.matchBefore(IMPORT_SPECIFIER_PATTERN) === null ? languageSource(context) : null)
+  ];
+}
+
+function computeLanguageSource(service: CellLanguageService, highlighter: Highlighter): CompletionSource {
+  return async (context: CompletionContext): Promise<CompletionResult | null> => {
+    const ask = readCompletionAsk(context);
+    if (ask === undefined) {
+      return null;
+    }
+    const askedSource = context.state.doc.toString();
+    const completions = await service.complete(askedSource, context.pos, ask.triggerCharacter);
+    // An answer for other text than this ask's has offsets that don't fit it.
+    if (context.aborted || completions === undefined || completions.cellSource !== askedSource) {
+      return null;
+    }
+    const importable = new Set(service.readImportableSpecifiers().map(entry => entry.specifier));
+    const items = completions.items.filter(
+      completion => completion.source === undefined || checkIsImportableSource(completion.source, importable)
+    );
+    const boostBySortText = computeBoostBySortText(items);
+    const resolve = createResolver(service);
+    return {
+      from: completions.from,
+      options: items.map(completion =>
+        computeOption(completion, {
+          askedSource,
+          boost: boostBySortText.get(completion.sortText),
+          resolve,
+          highlighter
+        })
+      ),
+      validFor: completions.isIncomplete ? undefined : IDENTIFIER_PATTERN
+    };
+  };
+}
+
+/**
+ * Whether to ask at all, and with which trigger character: a word typed, a character after which members
+ * or paths follow, or an explicit ask. A word sends none, since the service completes the word.
+ */
+function readCompletionAsk(
+  context: CompletionContext
+): {readonly triggerCharacter: string | undefined} | undefined {
+  const word = context.matchBefore(WORD_BEFORE_CURSOR);
+  if (word !== null) {
+    return {triggerCharacter: undefined};
+  }
+  const characterBefore = context.state.sliceDoc(context.pos - 1, context.pos);
+  if (TRIGGER_CHARACTERS.has(characterBefore)) {
+    return {triggerCharacter: characterBefore};
+  }
+  return context.explicit ? {triggerCharacter: undefined} : undefined;
+}
+
+/** Successful details are reusable for the same text. Cancellation must leave the next ask free to retry. */
+function createResolver(service: CellLanguageService): Resolve {
+  const resolved = new Map<
+    CellCompletion,
+    {source: string; answer: Promise<ResolvedCompletion | undefined>}
+  >();
+  return (completion, source) => {
+    const known = resolved.get(completion);
+    if (known?.source === source) {
+      return known.answer;
+    }
+    const answer = service.resolve(source, completion.item).then(details => {
+      if (details === undefined && resolved.get(completion)?.answer === answer) {
+        resolved.delete(completion);
+      }
+      return details;
+    });
+    resolved.set(completion, {source, answer});
+    return answer;
+  };
+}
+
+function computeOption(
+  completion: CellCompletion,
+  {
+    askedSource,
+    boost,
+    resolve,
+    highlighter
+  }: {
+    readonly askedSource: string;
+    readonly boost: number | undefined;
+    readonly resolve: Resolve;
+    readonly highlighter: Highlighter;
+  }
+): Completion {
+  return {
+    label: completion.label,
+    detail: completion.source ?? completion.labelDetail,
+    type: completion.kind === undefined ? undefined : COMPLETION_TYPES[completion.kind],
+    boost,
+    info: async () => {
+      const details = await resolve(completion, askedSource);
+      const docs = renderCompletionDocs(
+        details?.detail ?? completion.detail,
+        details?.documentation,
+        highlighter,
+        LANGUAGE_DOCS_CLASS
+      );
+      return docs ?? null;
+    },
+    apply: (view, applied, _from, to) => {
+      if (completion.source === undefined) {
+        applyCompletion(view, applied, completion, to, []);
+        return;
+      }
+      if (view.plugin(viewLifetime) === null) {
+        view.dispatch({effects: StateEffect.appendConfig.of(viewLifetime)});
+      }
+      const lifetime = view.plugin(viewLifetime);
+      // An auto-import's import line comes with its details, which hold only for the text as it is now,
+      // so accepting asks for them afresh when the text has moved on.
+      const sourceAtAccept = view.state.doc.toString();
+      void resolve(completion, sourceAtAccept).then(details => {
+        if (lifetime?.isActive !== true || view.state.doc.toString() !== sourceAtAccept) {
+          return;
+        }
+        const additionalEdits = details?.cellSource === sourceAtAccept ? details.additionalEdits : [];
+        applyCompletion(view, applied, completion, to, additionalEdits);
+      });
+    }
+  };
+}
+
+/**
+ * The cursor hover's docs with ways to jump to the definition, list the references and rename that need
+ * no pointer or function key: on a touch screen this tooltip opens from a double tap, and the buttons
+ * are what a thumb can reach.
+ * @sideEffect Creates DOM elements.
+ */
+function renderCursorHover(
+  hover: CellHover,
+  view: EditorView,
+  {
+    service,
+    highlighter,
+    announce
+  }: {
+    readonly service: CellLanguageService;
+    readonly highlighter: Highlighter;
+    readonly announce: Announce;
+  }
+): HTMLElement {
+  const root = renderLanguageDocs(hover.markdown, highlighter, LANGUAGE_DOCS_CLASS);
+  root.setAttribute('role', 'tooltip');
+  const actions = document.createElement('div');
+  actions.className = 'cm-typerion-docs-actions';
+  const close = (): void => view.dispatch({effects: setCursorHover.of(undefined)});
+  actions.append(
+    renderAction('Go to definition', () => {
+      close();
+      followDefinition(view, hover.from, service, announce);
+    }),
+    renderAction('Find references', () => {
+      close();
+      openReferencesAt(view, hover.from);
+    }),
+    renderAction('Rename…', () => {
+      close();
+      openRenameAt(view, hover.from);
+    })
+  );
+  root.append(actions);
+  return root;
+}
+
+/** @sideEffect Shows the definition at `offset`, or says why there's none. */
+function followDefinition(
+  view: EditorView,
+  offset: number,
+  service: CellLanguageService,
+  announce: Announce
+): void {
+  void service.goToDefinition(view.state.doc.toString(), offset).then(refusal => {
+    if (refusal !== undefined) {
+      announce(refusal);
+    }
+  });
+}
+
+function renderAction(label: string, onClick: () => void): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function checkIsPointerOver(view: EditorView): boolean {
+  return view.dom.matches(':hover');
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+/**
+ * Replaces the typed word with the completion, applies any edits that come with it, and puts the cursor
+ * after the inserted text.
+ * @sideEffect Dispatches a transaction to `view`.
+ */
+function applyCompletion(
+  view: EditorView,
+  applied: Completion,
+  completion: CellCompletion,
+  to: number,
+  additionalEdits: readonly CellEdit[]
+): void {
+  const {insert} = completion.edit;
+  const main = {
+    from: completion.edit.from,
+    to: extendOverClosedBrace(view.state, Math.max(to, completion.edit.to), insert),
+    insert
+  };
+  const changes = view.state.changes([...additionalEdits, main]);
+  view.dispatch({
+    changes,
+    selection: {anchor: changes.mapPos(main.to, 1)},
+    annotations: pickedCompletion.of(applied),
+    userEvent: 'input.complete',
+    scrollIntoView: true
+  });
+}
+
+/**
+ * Where a completed import statement's edit ends. Typing `import {` closes the brace after the cursor,
+ * and a statement that brings its own braces replaces that one too, so none is left over.
+ */
+function extendOverClosedBrace(state: EditorState, to: number, insert: string): number {
+  if (!IMPORT_STATEMENT_START.test(insert)) {
+    return to;
+  }
+  const line = state.doc.lineAt(to);
+  return CLOSED_BRACE_AFTER.test(state.sliceDoc(to, line.to)) ? line.to : to;
+}
+
+/**
+ * An auto-import may name a cell above this one, a node, or a package. Anything else, such as a cell
+ * below or a path into a package's fetched declarations, can't run in the notebook.
+ */
+function checkIsImportableSource(source: string, importable: ReadonlySet<string>): boolean {
+  if (source.startsWith('typerion:')) {
+    return true;
+  }
+  if (source.includes(':')) {
+    return importable.has(source);
+  }
+  return PACKAGE_SPECIFIER_PATTERN.test(source);
+}
+
+/** Turns the language service's sort keys into boosts. Lower keys rank higher. */
+function computeBoostBySortText(completions: readonly CellCompletion[]): ReadonlyMap<string, number> {
+  const sortTexts = [...new Set(completions.map(completion => completion.sortText))].toSorted();
+  return new Map(
+    sortTexts.map((sortText, rank) => [sortText, Math.max(-MAX_BOOST, MAX_BOOST - rank * BOOST_STEP)])
+  );
+}
+
+/**
+ * Offers every cell this one may import while an import specifier is typed, as in `from '` or
+ * `import('`. The list opens once the typed text could begin one, so a package name gets none.
+ */
+function completeImportSpecifier(
+  context: CompletionContext,
+  importable: readonly ImportableSpecifier[]
+): CompletionResult | null {
+  const match = context.matchBefore(IMPORT_SPECIFIER_PATTERN);
+  if (match === null) {
+    return null;
+  }
+  const typed = IMPORT_SPECIFIER_PATTERN.exec(match.text)?.[2] ?? '';
+  const options = importable.filter(
+    entry => entry.specifier.startsWith(typed) || typed.startsWith(entry.specifier.split(':')[0] ?? '')
+  );
+  if (options.length === 0) {
+    return null;
+  }
+  return {
+    from: match.to - typed.length,
+    options: options.map(entry => ({label: entry.specifier, type: 'variable', detail: entry.detail})),
+    validFor: /^[\w:@/-]*$/
+  };
+}

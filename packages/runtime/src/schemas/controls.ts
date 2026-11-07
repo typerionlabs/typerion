@@ -262,14 +262,18 @@ export const controlDescriptorsSchema = v.pipe(
   v.array(controlDescriptorSchema)
 );
 
-/** Counts first, so an oversized saved state is refused before any of its controls are read. */
+/**
+ * Counts first, so oversized saved state never visits its controls. Callers can retain immutable
+ * checkpoints without copying them.
+ */
 export const controlSnapshotsSchema = v.pipe(
   v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_CONTROLS),
   v.array(controlSnapshotSchema),
   v.check(
     snapshots => new Set(snapshots.map(snapshot => snapshot.id)).size === snapshots.length,
     'Saved control identities must be unique.'
-  )
+  ),
+  v.readonly()
 );
 
 /*

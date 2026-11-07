@@ -143,8 +143,8 @@ export default defineConfig({
         rules: {'@pandacss/editor/file-not-included': 'off'}
       },
       {
-        // Vitest's `ProvidedContext` merges only with an interface.
-        files: ['packages/runtime/globalSetup.ts'],
+        // Vitest's `ProvidedContext` and `BrowserCommands` merge only with interfaces.
+        files: ['packages/runtime/globalSetup.ts', 'packages/editor/src/runtimePage.fixture.tsx'],
         rules: {'typescript/consistent-type-definitions': 'off'}
       },
       {

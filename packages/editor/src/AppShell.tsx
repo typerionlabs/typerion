@@ -1,5 +1,5 @@
 import {useQuery, useQueryClient} from '@tanstack/react-query';
-import {Button, Link, useIsHydrated} from '@typerionlabs/ui';
+import {Button, Link, ThemeToggle, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useId, useState} from 'react';
 import type {ReactNode} from 'react';
 
@@ -22,9 +22,12 @@ export function AppShell({currentId, children}: {currentId: string | undefined; 
   return (
     <div className={shell}>
       <nav className={sidebar} aria-label="Your notebooks">
-        <span className={linkTarget}>
-          <Link href={host.paths.home}>Typerion</Link>
-        </span>
+        <div className={brandRow}>
+          <span className={linkTarget}>
+            <Link href={host.paths.home}>Typerion</Link>
+          </span>
+          <ThemeToggle />
+        </div>
         <NewNotebookButton />
         <NotebookRows currentId={currentId} />
       </nav>
@@ -131,6 +134,14 @@ const sidebar = css({
     borderRightStyle: 'solid',
     borderRightColor: 'border'
   }
+});
+
+const brandRow = css({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 'sidebar.gap',
+  alignSelf: 'stretch'
 });
 
 const content = css({flex: '1', minWidth: 'none', padding: 'page'});

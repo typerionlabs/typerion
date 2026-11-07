@@ -64,7 +64,28 @@ export default defineConfig({
             error: {value: '{spacing.2}'}
           },
           valueRow: {gap: {value: '{spacing.1.6}'}, block: {value: '{spacing.0.4}'}},
-          log: {value: '{spacing.0.5}'}
+          log: {value: '{spacing.0.5}'},
+          nameField: {inline: {value: '{spacing.1}'}},
+          // Past the far edge of what it's set against, as a note hangs under its field.
+          below: {value: '{sizes.pct100}'},
+          addCell: {gap: {value: '{spacing.2}'}, top: {value: '{spacing.1}'}},
+          hero: {
+            gap: {value: '{spacing.1}'},
+            inline: {value: '{spacing.1}'},
+            block: {value: '{spacing.0.4}'}
+          },
+          // The editor's tooltips: docs, their buttons, the rename field and the references list.
+          tip: {
+            block: {value: '{spacing.1.6}'},
+            inline: {value: '{spacing.2.4}'},
+            gap: {value: '{spacing.1.2}'},
+            popup: {value: '{spacing.2}'},
+            actions: {value: '{spacing.2}'},
+            button: {value: '{spacing.1.2}'},
+            field: {block: {value: '{spacing.0.8}'}, inline: {value: '{spacing.1.6}'}},
+            list: {value: '{spacing.0.6}'},
+            entry: {DEFAULT: {value: '{spacing.0.4}'}, inline: {value: '{spacing.2}'}}
+          }
         },
         sizes: {
           none: {value: '{sizes.0}'},
@@ -72,7 +93,17 @@ export default defineConfig({
           // A legend's swatch is a short thick stroke, the shape a drawn line has in the picture.
           legendSwatch: {value: '{sizes.4.5}'},
           // A sort's arrow and its rank among several columns.
-          sortMark: {value: '{sizes.5}'}
+          sortMark: {value: '{sizes.5}'},
+          // The editor's tooltips, wide enough for a signature. A symbol's docs scroll past their
+          // height, and the references list past its own.
+          languageDocs: {width: {value: '{sizes.96}'}, height: {value: '{sizes.75}'}},
+          referenceList: {value: '{sizes.64}'},
+          renameField: {value: '{sizes.58}'},
+          // The space between two cells, which holds the + that adds one there.
+          cellGap: {DEFAULT: {value: '{sizes.11}'}, coarse: {value: '{sizes.12}'}},
+          tipButton: {value: '{sizes.8}'},
+          referenceEntry: {value: '{sizes.11}'},
+          renameRefusal: {value: '{sizes.64}'}
         },
         fontSizes: {
           code: {value: '{fontSizes.0.85}'},
@@ -93,16 +124,20 @@ export default defineConfig({
         },
         lineHeights: {
           badge: {value: '{lineHeights.1.4}'},
+          docs: {value: '{lineHeights.1.5}'},
           legend: {value: '{lineHeights.1.25}'}
         },
         radii: {
           cardBody: {value: '{radii.card.inner}'},
           badge: {value: '{radii.4}'},
-          notice: {value: '{radii.8}'}
+          notice: {value: '{radii.8}'},
+          tipButton: {value: '{radii.4}'},
+          mark: {value: '{radii.2}'}
         },
         borderWidths: {
           none: {value: '{borderWidths.0}'},
-          errorBar: {value: '{borderWidths.2}'}
+          errorBar: {value: '{borderWidths.2}'},
+          connector: {value: '{borderWidths.2}'}
         }
       }
     }

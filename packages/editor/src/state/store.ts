@@ -1,15 +1,16 @@
 import {combineSlices, configureStore} from '@reduxjs/toolkit';
-import {useDispatch, useSelector} from 'react-redux';
+import {useDispatch, useSelector, useStore} from 'react-redux';
 
 import {cellsSlice} from '#/state/cells.ts';
 import {checkSlice} from '#/state/check.ts';
 import {draftSlice} from '#/state/draft.ts';
+import {notebookSlice} from '#/state/notebook.ts';
 
 /*
  * Constants.
  */
 
-const rootReducer = combineSlices(cellsSlice, checkSlice, draftSlice);
+const rootReducer = combineSlices(cellsSlice, checkSlice, draftSlice, notebookSlice);
 
 /*
  * Inferred types.
@@ -33,3 +34,5 @@ export function createEditorStore() {
 export const useEditorDispatch = useDispatch.withTypes<EditorDispatch>();
 
 export const useEditorSelector = useSelector.withTypes<EditorState>();
+
+export const useEditorStore = useStore.withTypes<ReturnType<typeof createEditorStore>>();

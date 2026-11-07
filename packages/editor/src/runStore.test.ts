@@ -1,0 +1,82 @@
+import type {RuntimeMessage} from '@typerionlabs/runtime';
+import {expect, test, vi} from 'vitest';
+
+import {applyRuntimeMessage, sendControlValue} from '#/runStates.ts';
+import {createRunStore, moveRunCellName, removeRunCell} from '#/runStore.ts';
+
+/*
+ * Tests.
+ */
+
+test('rename moves output and pending controls without mutating the previous run or another cell', () => {
+  const store = createRunStore();
+  store.update(run => applyRuntimeMessage(run, finished('old')));
+  store.update(run => applyRuntimeMessage(run, finished('old-reader')));
+  store.update(run => sendControlValue(run, 'old', 0, {isPlaying: true}));
+  store.update(run => sendControlValue(run, 'old-reader', 0, {isPlaying: true}));
+  const before = store.read();
+  const onChange = vi.fn();
+  store.subscribe(onChange);
+
+  store.update(run => moveRunCellName(run, 'old', 'renamed'));
+
+  const after = store.read();
+  expect(after.cells.has('old')).toBe(false);
+  expect(after.cells.get('renamed')).toBe(before.cells.get('old'));
+  expect(after.cells.get('old-reader')).toBe(before.cells.get('old-reader'));
+  expect([...after.sent]).toEqual([
+    ['renamed#0', {isPlaying: true}],
+    ['old-reader#0', {isPlaying: true}]
+  ]);
+  expect(before.cells.has('old')).toBe(true);
+  expect(before.cells.has('renamed')).toBe(false);
+  expect(before.sent.has('old#0')).toBe(true);
+  expect(onChange).toHaveBeenCalledTimes(1);
+
+  store.update(run => applyRuntimeMessage(run, finished('renamed')));
+  expect(store.read().cells.get('renamed')?.controls).toEqual([
+    {kind: 'play', id: 0, label: 'Clock', isPlaying: true}
+  ]);
+  expect(store.read().cells.get('renamed')?.controlState).toEqual([
+    {kind: 'play', id: 0, label: undefined, exportName: 'Clock', value: {isPlaying: true, seconds: 17}}
+  ]);
+});
+
+test('deleting a renamed cell clears its checkpoint and pending moves without touching prefix neighbours', () => {
+  const store = createRunStore();
+  store.update(run => applyRuntimeMessage(run, finished('old')));
+  store.update(run => applyRuntimeMessage(run, finished('renamed-reader')));
+  store.update(run => sendControlValue(run, 'old', 0, {isPlaying: true}));
+  store.update(run => sendControlValue(run, 'renamed-reader', 0, {isPlaying: true}));
+  store.update(run => moveRunCellName(run, 'old', 'renamed'));
+  store.update(run => removeRunCell(run, 'renamed'));
+  expect(store.read().cells.has('renamed')).toBe(false);
+  expect(store.read().sent.has('renamed#0')).toBe(false);
+  expect(store.read().cells.get('renamed-reader')?.controlState[0]?.value).toEqual({
+    isPlaying: true,
+    seconds: 17
+  });
+  expect(store.read().sent.has('renamed-reader#0')).toBe(true);
+});
+
+function finished(name: string): RuntimeMessage {
+  return {
+    channel: 'typerion-runtime',
+    type: 'cell-finished',
+    runId: 1,
+    name,
+    durationMs: 1,
+    exports: [{name: 'value', preview: '42'}],
+    controls: [{kind: 'play', id: 0, label: 'Clock', isPlaying: false}],
+    display: undefined,
+    controlState: [
+      {
+        kind: 'play',
+        id: 0,
+        label: undefined,
+        exportName: 'Clock',
+        value: {isPlaying: false, seconds: 17}
+      }
+    ]
+  };
+}

@@ -1,0 +1,63 @@
+import type {
+  CellCompletion,
+  CellCompletions,
+  CellHover,
+  CellSignatureHelp,
+  CellSpan,
+  ResolvedCompletion
+} from '@typerionlabs/compiler';
+
+/*
+ * Types.
+ */
+
+/**
+ * The checker's language service, scoped to one TypeScript cell. Offsets are UTF-16 offsets into
+ * `source`, the cell's text as its editor held it when it asked.
+ */
+export type CellLanguageService = {
+  readonly hover: (source: string, offset: number) => Promise<CellHover | undefined>;
+  readonly complete: (
+    source: string,
+    offset: number,
+    triggerCharacter: string | undefined
+  ) => Promise<CellCompletions | undefined>;
+  readonly resolve: (source: string, item: CellCompletion['item']) => Promise<ResolvedCompletion | undefined>;
+  readonly signatureHelp: (
+    source: string,
+    offset: number,
+    triggerCharacter: string | undefined
+  ) => Promise<CellSignatureHelp | undefined>;
+  /** Shows the definition of the symbol at `offset`, which may be in another cell. Returns why not. */
+  readonly goToDefinition: (source: string, offset: number) => Promise<string | undefined>;
+  /** Renames the symbol at `offset` in every cell that uses it. Returns why it couldn't. */
+  readonly rename: (source: string, offset: number, newName: string) => Promise<string | undefined>;
+  /** Every place the cells use the symbol at `offset`, or why there are none to list. */
+  readonly findReferences: (source: string, offset: number) => Promise<SymbolReferences | string>;
+  readonly revealReference: (reference: SymbolReference) => void;
+  /** Drops the cell's questions still in flight, whose answers an edit has made stale. */
+  readonly cancel: () => void;
+  /** The specifiers this cell may import: the cells above it. */
+  readonly readImportableSpecifiers: () => readonly ImportableSpecifier[];
+};
+
+/** One place a symbol is used, as the references list shows it. */
+export type SymbolReference = {
+  readonly cellName: string;
+  readonly span: CellSpan;
+  /** One-based. */
+  readonly line: number;
+  /** The line's code, which `match` marks the name in. */
+  readonly text: string;
+  readonly match: CellSpan;
+};
+
+export type SymbolReferences = {
+  readonly name: string;
+  readonly references: readonly SymbolReference[];
+};
+
+export type ImportableSpecifier = {readonly specifier: string; readonly detail: string};
+
+/** Speaks `text` through a live region, for screen reader users who can't see a tooltip. */
+export type Announce = (text: string) => void;

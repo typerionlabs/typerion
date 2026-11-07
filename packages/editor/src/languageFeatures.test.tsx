@@ -1,0 +1,269 @@
+import '#/index.css';
+import {expect, test, vi} from 'vitest';
+import {page, userEvent} from 'vitest/browser';
+
+import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
+
+/*
+ * Constants.
+ */
+
+/** `config` shares two values, `use` reads one, and `more` is where completions are typed. */
+const NOTEBOOK = `---
+typerion: 1
+title: 'Speeds'
+summary: ''
+---
+
+\`\`\`ts {#config}
+/** How fast, in metres a second. */
+export const speed = 3;
+export const unit = 'm/s';
+\`\`\`
+
+\`\`\`ts {#use}
+import {speed} from 'cell:config';
+
+export const doubled = speed * 2;
+\`\`\`
+
+\`\`\`ts {#more}
+export const more = 1;
+\`\`\`
+`;
+
+/** The checker's first answer waits for its worker and TypeScript's own declarations to load. */
+const CHECKER_TIMEOUT_MS = 30_000;
+
+const TEST_TIMEOUT_MS = 60_000;
+
+const PHONE_WIDTH = 390;
+
+const PHONE_HEIGHT = 844;
+
+/*
+ * Tests.
+ */
+
+test(
+  "hovering a name shows its type and docs, in a tooltip a phone's width holds",
+  async () => {
+    await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
+    await openNotebook();
+
+    const word = await findWord('use', 'speed', 'last');
+    await userEvent.hover(word.line, {position: word.position});
+
+    const tooltip = await findTooltip('.cm-tooltip-hover');
+    expect(tooltip.textContent).toContain('const speed: 3');
+    expect(tooltip.textContent).toContain('How fast, in metres a second.');
+    const box = tooltip.getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(PHONE_WIDTH);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a completion from a cell above imports it on accept',
+  async () => {
+    await openNotebook();
+    await typeAtEnd('more', '\nconsole.log(uni');
+
+    const unit = await vi.waitFor(() => {
+      const option = [...document.querySelectorAll('.cm-tooltip-autocomplete [role="option"]')].find(
+        candidate => candidate.querySelector('.cm-completionLabel')?.textContent === 'unit'
+      );
+      expect(option?.querySelector('.cm-completionDetail')?.textContent).toBe('cell:config');
+      return option!;
+    });
+    await userEvent.click(unit);
+
+    await vi.waitFor(() =>
+      expect(readSource('more')).toBe(
+        "import {unit} from 'cell:config';\n\nexport const more = 1;\nconsole.log(unit)"
+      )
+    );
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  "signature help opens on a call's paren and marks the parameter being typed",
+  async () => {
+    await openNotebook();
+    await typeAtEnd('more', '\nMath.pow(2, ');
+
+    const tooltip = await findTooltip('.cm-typerion-signature');
+    expect(tooltip.textContent).toContain('pow(x: number, y: number): number');
+    await vi.waitFor(() =>
+      expect(tooltip.querySelector('.cm-typerion-active-parameter')?.textContent).toBe('y: number')
+    );
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'F12 on a name shows its definition in the cell that writes it, selected and focused',
+  async () => {
+    await openNotebook();
+    await placeCursor(await findWord('use', 'speed', 'last'));
+
+    await userEvent.keyboard('{F12}');
+
+    const config = findEditor('config');
+    await vi.waitFor(() => expect(document.activeElement).toBe(config));
+    expect(document.getSelection()?.toString()).toBe('speed');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'F2 renames a name in every cell that uses it, and a reserved word is refused in the field',
+  async () => {
+    await openNotebook();
+    await placeCursor(await findWord('use', 'speed', 'last'));
+
+    await userEvent.keyboard('{F2}');
+    const field = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLInputElement>('.cm-typerion-rename input');
+      expect(found).toBe(document.activeElement);
+      return found!;
+    });
+    await userEvent.fill(field, 'class');
+    await userEvent.keyboard('{Enter}');
+    await vi.waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
+    const refusal = document.getElementById(field.getAttribute('aria-describedby') ?? '');
+    expect(refusal?.textContent).toMatch(/class/);
+    expect(refusal?.hasAttribute('role')).toBe(false);
+
+    await userEvent.fill(field, 'pace');
+    await userEvent.keyboard('{Enter}');
+
+    await vi.waitFor(() => expect(readSource('config')).toContain('export const pace = 3;'));
+    expect(readSource('use')).toBe("import {pace} from 'cell:config';\n\nexport const doubled = pace * 2;");
+    expect(document.activeElement).toBe(findEditor('use'));
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Shift-F12 lists the uses of a name across cells, and picking one goes there',
+  async () => {
+    await openNotebook();
+    await placeCursor(await findWord('config', 'speed', 'first'));
+
+    await userEvent.keyboard('{Shift>}{F12}{/Shift}');
+
+    // The list is drawn afresh once the checker answers.
+    const list = await vi.waitFor(() => {
+      const found = document.querySelector('.cm-typerion-references');
+      expect(found?.textContent).toContain('3 references to speed');
+      return found!;
+    });
+    const entries = [...list.querySelectorAll('button')].map(button => button.getAttribute('aria-label'));
+    expect(entries).toEqual([
+      'config, line 2: export const speed = 3;',
+      "use, line 1: import {speed} from 'cell:config';",
+      'use, line 3: export const doubled = speed * 2;'
+    ]);
+    await vi.waitFor(() => expect(document.activeElement?.closest('.cm-typerion-references')).not.toBeNull());
+    expect(list.getAttribute('aria-label')).toBe('3 references to speed');
+
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(findEditor('use')));
+    expect(document.querySelector('.cm-typerion-references')).toBeNull();
+  },
+  TEST_TIMEOUT_MS
+);
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Renders the notebook, and waits for its first check. */
+async function openNotebook(): Promise<void> {
+  await renderRunnablePage(NOTEBOOK);
+  await vi.waitFor(() => expect(document.body.textContent).toContain('No type errors'), {
+    timeout: CHECKER_TIMEOUT_MS
+  });
+  for (const cellName of ['config', 'use', 'more']) {
+    await vi.waitFor(() => findEditor(cellName));
+  }
+}
+
+function findEditor(cellName: string): HTMLElement {
+  const found = document.querySelector<HTMLElement>(`.cm-content[aria-label="Source of cell ${cellName}"]`);
+  if (found === null) {
+    throw new Error(`Cell ${cellName}’s editor hasn’t loaded.`);
+  }
+  return found;
+}
+
+function readSource(cellName: string): string {
+  return [...findEditor(cellName).querySelectorAll('.cm-line')].map(line => line.textContent).join('\n');
+}
+
+/**
+ * Where `word` sits in a cell's editor, at its first or last appearance: its line, and its middle within
+ * that line, for a press or a hover there.
+ */
+async function findWord(
+  cellName: string,
+  word: string,
+  which: 'first' | 'last'
+): Promise<{readonly line: HTMLElement; readonly position: {readonly x: number; readonly y: number}}> {
+  return vi.waitFor(() => {
+    const places = [...findEditor(cellName).querySelectorAll<HTMLElement>('.cm-line')].flatMap(line => {
+      const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+      const found: {line: HTMLElement; node: Text; index: number}[] = [];
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        const index = (node.textContent ?? '').indexOf(word);
+        if (index !== -1 && node instanceof Text) {
+          found.push({line, node, index});
+        }
+      }
+      return found;
+    });
+    const place = which === 'first' ? places[0] : places.at(-1);
+    if (place === undefined) {
+      throw new Error(`No ${word} in cell ${cellName}.`);
+    }
+    const range = document.createRange();
+    range.setStart(place.node, place.index);
+    range.setEnd(place.node, place.index + word.length);
+    const box = range.getBoundingClientRect();
+    const lineBox = place.line.getBoundingClientRect();
+    return {
+      line: place.line,
+      position: {x: box.left + box.width / 2 - lineBox.left, y: box.top + box.height / 2 - lineBox.top}
+    };
+  });
+}
+
+async function findTooltip(selector: string): Promise<HTMLElement> {
+  return vi.waitFor(
+    () => {
+      const found = document.querySelector<HTMLElement>(selector);
+      if (found === null) {
+        throw new Error(`No ${selector} yet.`);
+      }
+      return found;
+    },
+    {timeout: CHECKER_TIMEOUT_MS}
+  );
+}
+
+/** @sideEffect Clicks in the middle of a word, which puts the cursor inside it. */
+async function placeCursor(word: Awaited<ReturnType<typeof findWord>>): Promise<void> {
+  await userEvent.click(word.line, {position: word.position});
+}
+
+/** @sideEffect Types `text` at the end of a cell's editor. */
+async function typeAtEnd(cellName: string, text: string): Promise<void> {
+  await userEvent.click(findEditor(cellName));
+  // Down a page reaches a short cell's last line, whose end is the cell's.
+  await userEvent.keyboard('{PageDown}{End}');
+  await userEvent.keyboard(text);
+}

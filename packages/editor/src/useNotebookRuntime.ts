@@ -28,11 +28,22 @@ export function useNotebookRuntime(sandboxOrigin: string): {
   readonly runs: RunStore;
   readonly runtimeRef: RefObject<RuntimeHost | undefined>;
   readonly frameRef: RefObject<HTMLIFrameElement | null>;
+  /** Replaces the iframe as well as its host, clearing the browser's failed module cache. */
+  readonly frameKey: number;
+  readonly restartRuntime: () => Promise<RuntimeHost | undefined>;
   readonly listRef: RefObject<HTMLOListElement | null>;
 } {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
   const runtimeRef = useRef<RuntimeHost | undefined>(undefined);
+  const [frameKey, setFrameKey] = useState(0);
+  const restartingRef = useRef<
+    | {
+        readonly promise: Promise<RuntimeHost | undefined>;
+        readonly resolve: (runtime: RuntimeHost | undefined) => void;
+      }
+    | undefined
+  >(undefined);
   const [runs] = useState(createRunStore);
   // The cells on screen. Every cell counts as on screen until the observer first says otherwise.
   const [cellsOnScreen, setCellsOnScreen] = useState<ReadonlySet<string> | undefined>(undefined);
@@ -49,6 +60,8 @@ export function useNotebookRuntime(sandboxOrigin: string): {
       {theme: readFrameTheme()}
     );
     runtimeRef.current = runtime;
+    restartingRef.current?.resolve(runtime);
+    restartingRef.current = undefined;
     const stopTheme = subscribeToFrameTheme(theme => runtime.setTheme(theme));
     const list = listRef.current;
     if (list === null) {
@@ -64,7 +77,33 @@ export function useNotebookRuntime(sandboxOrigin: string): {
       runtime.dispose();
       runtimeRef.current = undefined;
     };
-  }, [sandboxOrigin, runs]);
+  }, [sandboxOrigin, runs, frameKey]);
+
+  useEffect(
+    () => () => {
+      restartingRef.current?.resolve(undefined);
+      restartingRef.current = undefined;
+    },
+    []
+  );
+
+  /** @sideEffect Mounts a fresh runtime frame and resolves when its host can accept a run. */
+  const restartRuntime = (): Promise<RuntimeHost | undefined> => {
+    const pending = restartingRef.current;
+    if (pending !== undefined) {
+      return pending.promise;
+    }
+    const completion: {resolve?: (runtime: RuntimeHost | undefined) => void} = {};
+    const promise = new Promise<RuntimeHost | undefined>(resolve => {
+      completion.resolve = resolve;
+    });
+    if (completion.resolve === undefined) {
+      throw new Error('A runtime restart promise did not provide its resolver.');
+    }
+    restartingRef.current = {promise, resolve: completion.resolve};
+    setFrameKey(current => current + 1);
+    return promise;
+  };
 
   // Off screen, or paused, nothing ticks.
   const isTicking = useRunValue(runs, run => checkIsClockPlaying(run, cellsOnScreen));
@@ -74,9 +113,9 @@ export function useNotebookRuntime(sandboxOrigin: string): {
       return undefined;
     }
     return startTicking(runtime);
-  }, [isTicking]);
+  }, [isTicking, frameKey]);
 
-  return {runs, runtimeRef, frameRef, listRef};
+  return {runs, runtimeRef, frameRef, frameKey, restartRuntime, listRef};
 }
 
 /*
@@ -84,25 +123,62 @@ export function useNotebookRuntime(sandboxOrigin: string): {
  */
 
 /**
- * Calls `onChange` as each cell comes on screen or goes off it. Returns how to stop.
- * @sideEffect Observes the list's cells.
+ * Calls `onChange` as each cell comes on screen or goes off it, cells added since included. Returns how
+ * to stop.
+ * @sideEffect Observes the list and its cells.
  */
 function watchCellsOnScreen(
   list: HTMLElement,
   onChange: (cellName: string, place: ScreenPlace) => void
 ): () => void {
+  const tracked = new Map<Element, {readonly name: string; readonly place: ScreenPlace}>();
+  const update = (cell: Element, name: string, place: ScreenPlace): void => {
+    const previous = tracked.get(cell);
+    if (previous?.name !== undefined && previous.name !== name) {
+      onChange(previous.name, 'off-screen');
+    }
+    tracked.set(cell, {name, place});
+    onChange(name, place);
+  };
   const observer = new IntersectionObserver(entries => {
     for (const entry of entries) {
-      const cellName = (entry.target as HTMLElement).dataset.cell;
-      if (cellName !== undefined) {
-        onChange(cellName, entry.isIntersecting ? 'on-screen' : 'off-screen');
+      const name = (entry.target as HTMLElement).dataset.cell;
+      if (name !== undefined && list.contains(entry.target)) {
+        update(entry.target, name, entry.isIntersecting ? 'on-screen' : 'off-screen');
       }
     }
   });
-  for (const cell of list.querySelectorAll('[data-cell]')) {
-    observer.observe(cell);
-  }
-  return () => observer.disconnect();
+  const observe = (): void => {
+    const cells = new Set(list.querySelectorAll<HTMLElement>('[data-cell]'));
+    for (const [cell, previous] of tracked) {
+      if (!cells.has(cell as HTMLElement)) {
+        observer.unobserve(cell);
+        tracked.delete(cell);
+        onChange(previous.name, 'off-screen');
+      }
+    }
+    for (const cell of cells) {
+      const name = cell.dataset.cell!;
+      const previous = tracked.get(cell);
+      if (previous === undefined) {
+        update(cell, name, 'on-screen');
+        observer.observe(cell);
+      } else if (previous.name !== name) {
+        update(cell, name, previous.place);
+      }
+    }
+  };
+  observe();
+  const additions = new MutationObserver(records => {
+    if (records.some(record => record.type === 'attributes' || record.target === list)) {
+      observe();
+    }
+  });
+  additions.observe(list, {childList: true, attributes: true, attributeFilter: ['data-cell'], subtree: true});
+  return () => {
+    additions.disconnect();
+    observer.disconnect();
+  };
 }
 
 /** `current` with the cell on or off screen, or `current` itself when nothing changed. */

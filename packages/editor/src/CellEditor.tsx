@@ -2,7 +2,22 @@ import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
 import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
+import type {CellLanguageService} from '#/types/language.ts';
 import {css} from '#styled-system/css/index.js';
+
+/*
+ * Types.
+ */
+
+/** How a cell's editor reaches the notebook around it. */
+export type CellEditorLinks = {
+  readonly onSourceChange: (source: string) => void;
+  readonly onRun: () => void;
+  /** Hover, completion and the rest, for a TypeScript cell. The editor reads it once, as it loads. */
+  readonly languageService: CellLanguageService | undefined;
+  /** The loaded editor, or `undefined` once it's gone, so the notebook can show and edit its text. */
+  readonly onViewChange: (view: CellEditorView | undefined) => void;
+};
 
 /*
  * Components.
@@ -20,8 +35,7 @@ export function CellEditor({
   readSource,
   problems,
   checkedSource,
-  onSourceChange,
-  onRun
+  links
 }: {
   readonly cellName: string;
   readonly language: CellEditorLanguage;
@@ -35,21 +49,22 @@ export function CellEditor({
    * through each edit, stay until the next check lands, rather than ones placed at offsets that moved.
    */
   readonly checkedSource: string | undefined;
-  readonly onSourceChange: (source: string) => void;
-  readonly onRun: () => void;
+  readonly links: CellEditorLinks;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<CellEditorView | undefined>(undefined);
   // A focus that reached the stand-in, which the editor takes once it's there.
   const isFocusWaiting = useRef(false);
   // CodeMirror calls back through these, so it reaches the latest props without being rebuilt.
-  const handleSourceChange = useEffectEvent((source: string) => onSourceChange(source));
-  const handleRun = useEffectEvent(() => onRun());
+  const handleSourceChange = useEffectEvent((source: string) => links.onSourceChange(source));
+  const handleRun = useEffectEvent(() => links.onRun());
+  const handleViewChange = useEffectEvent((next: CellEditorView | undefined) => links.onViewChange(next));
   // What the editor opens with, read as it loads.
   const readOpening = useEffectEvent(() => ({
     source: readSource(),
     label: computeEditorLabel(cellName),
-    language
+    language,
+    languageService: links.languageService
   }));
 
   useEffect(() => {
@@ -75,6 +90,7 @@ export function CellEditor({
         onRun: handleRun
       });
       setView(mount.view);
+      handleViewChange(mount.view);
       if (isFocusWaiting.current) {
         mount.view.focus();
       }
@@ -82,6 +98,7 @@ export function CellEditor({
     return () => {
       mount.isCurrent = false;
       host.removeEventListener('focusin', onFocus);
+      handleViewChange(undefined);
       mount.view?.destroy();
       setView(undefined);
     };

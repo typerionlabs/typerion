@@ -1,0 +1,184 @@
+import '#/index.css';
+import {EditorView} from '@codemirror/view';
+import {renderToString} from 'react-dom/server';
+import {expect, test, vi} from 'vitest';
+import {userEvent} from 'vitest/browser';
+
+import {RunAllButton} from '#/RunAllButton.tsx';
+import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
+
+/*
+ * Constants.
+ */
+
+const NOTEBOOK = `---
+typerion: 1
+title: 'Speeds'
+summary: ''
+---
+
+\`\`\`ts {#config}
+export const speed = 3;
+\`\`\`
+
+\`\`\`ts {#use}
+import {speed} from 'cell:config';
+
+export const doubled = speed * 2;
+\`\`\`
+`;
+
+/** The first check waits for the checker's worker, and the first run for the sandbox's frame. */
+const FIRST_RUN_TIMEOUT_MS = 30_000;
+
+const TEST_TIMEOUT_MS = 60_000;
+
+/*
+ * Tests.
+ */
+
+test('Run all names its loading state before hydration and cannot run yet', () => {
+  const onRunAll = vi.fn();
+  const html = renderToString(<RunAllButton onRunAll={onRunAll} />);
+  expect(html).toContain('aria-label="Run all, loading"');
+  expect(html).toMatch(/<button[^>]*disabled/);
+  expect(onRunAll).not.toHaveBeenCalled();
+});
+
+test(
+  'a notebook runs as it opens, with no press of Run',
+  async () => {
+    const screen = await renderRunnablePage(NOTEBOOK);
+
+    await expect
+      .poll(() => readExports(screen.getByRole('article', {name: 'Cell use'}).element()), {
+        timeout: FIRST_RUN_TIMEOUT_MS
+      })
+      .toContain('doubled6');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Run all runs an edit, from its ▶ or by its key from inside a cell, and says on the line why it can’t',
+  async () => {
+    const screen = await renderRunnablePage(NOTEBOOK);
+    const use = screen.getByRole('article', {name: 'Cell use'});
+    await expect
+      .poll(() => readExports(use.element()), {timeout: FIRST_RUN_TIMEOUT_MS})
+      .toContain('doubled6');
+
+    await replaceSource('config', 'export const speed = 5;');
+    await userEvent.click(screen.getByRole('button', {name: 'Run all'}));
+    await expect
+      .poll(() => readExports(use.element()), {timeout: FIRST_RUN_TIMEOUT_MS})
+      .toContain('doubled10');
+
+    await replaceSource('config', 'export const speed = 7;');
+    await userEvent.keyboard('{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}');
+    await expect
+      .poll(() => readExports(use.element()), {timeout: FIRST_RUN_TIMEOUT_MS})
+      .toContain('doubled14');
+
+    await replaceSource('config', "export const speed: number = 'fast';");
+    await userEvent.click(screen.getByRole('button', {name: 'Run all'}));
+    await expect
+      .poll(() => document.body.textContent, {timeout: FIRST_RUN_TIMEOUT_MS})
+      .toContain('The notebook has type errors. Fix them to run it.');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Retry preserves reader values by authored control label after source reorders declarations',
+  async () => {
+    const initialSource = [
+      "import {text} from 'typerion:input';",
+      "export const first = text({value: 'one', label: 'First'});",
+      "export const second = text({value: 'two', label: 'Second'});"
+    ].join('\n');
+    const screen = await renderRunnablePage(`---
+typerion: 1
+title: 'Retained controls'
+summary: ''
+---
+
+\`\`\`ts {#controls}
+${initialSource}
+\`\`\`
+
+\`\`\`ts {#reader}
+import {first, second} from 'cell:controls';
+export const combined = first.get() + '/' + second.get();
+\`\`\`
+
+\`\`\`ts {#failure}
+throw new Error('Retry this run.');
+\`\`\`
+`);
+    const reader = screen.getByRole('article', {name: 'Cell reader'});
+    await expect
+      .poll(() => readExports(reader.element()), {timeout: FIRST_RUN_TIMEOUT_MS})
+      .toContain('one/two');
+    const controls = screen.getByRole('list', {name: 'Controls of cell controls'});
+    await userEvent.fill(controls.getByRole('textbox', {name: 'First', exact: true}), 'left');
+    await userEvent.fill(controls.getByRole('textbox', {name: 'Second', exact: true}), 'right');
+    await userEvent.click(screen.getByRole('button', {name: 'Run cell reader'}));
+    await expect
+      .poll(() => readExports(reader.element()), {timeout: FIRST_RUN_TIMEOUT_MS})
+      .toContain('left/right');
+    await replaceSource(
+      'controls',
+      [
+        "import {text} from 'typerion:input';",
+        "export const second = text({value: 'two', label: 'Second'});",
+        "export const first = text({value: 'one', label: 'First'});"
+      ].join('\n')
+    );
+    await replaceSource(
+      'reader',
+      [
+        "import {first, second} from 'cell:controls';",
+        "export const combined = 'new:' + first.get() + '/' + second.get();"
+      ].join('\n')
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Retry runtime'}));
+
+    await expect
+      .poll(() => readExports(reader.element()), {timeout: FIRST_RUN_TIMEOUT_MS})
+      .toContain('new:left/right');
+    await expect.element(controls.getByRole('textbox', {name: 'First', exact: true})).toHaveValue('left');
+    await expect.element(controls.getByRole('textbox', {name: 'Second', exact: true})).toHaveValue('right');
+  },
+  TEST_TIMEOUT_MS
+);
+
+/*
+ * Helpers.
+ */
+
+/** Each export as its name and value run together, as the list's text reads. */
+function readExports(cell: Element): string {
+  const exports = cell.querySelector('[role="group"][aria-label="Exports"]');
+  return [...(exports?.querySelectorAll('li') ?? [])].map(row => row.textContent).join('\n');
+}
+
+async function findEditor(cellName: string): Promise<HTMLElement> {
+  return vi.waitFor(() => {
+    const found = document.querySelector<HTMLElement>(`.cm-content[aria-label="Source of cell ${cellName}"]`);
+    if (found === null) {
+      throw new Error(`Cell ${cellName}’s editor hasn’t loaded.`);
+    }
+    return found;
+  });
+}
+
+/** @sideEffect Replaces a cell's whole source, leaving the focus in its editor. */
+async function replaceSource(cellName: string, source: string): Promise<void> {
+  const content = await findEditor(cellName);
+  await userEvent.click(content);
+  const view = EditorView.findFromDOM(content);
+  expect(view).not.toBeNull();
+  view!.dispatch({changes: {from: 0, to: view!.state.doc.length, insert: source}});
+}

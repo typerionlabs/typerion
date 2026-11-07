@@ -5,7 +5,11 @@ import type {ReactNode} from 'react';
 
 import {CellControls} from '#/CellControls.tsx';
 import {CellEditor} from '#/CellEditor.tsx';
+import type {CellEditorLinks} from '#/CellEditor.tsx';
 import type {CellEditorLanguage} from '#/cellEditorView.ts';
+import {CellHeading} from '#/CellHeading.tsx';
+import type {CellAuthoring} from '#/CellHeading.tsx';
+import {CellMenu} from '#/CellMenu.tsx';
 import type {CellProblem} from '#/cellProblems.ts';
 import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
@@ -18,13 +22,6 @@ import {css, cva} from '#styled-system/css/index.js';
 /*
  * Constants.
  */
-
-/** A cell's language as its badge marks it, and as the badge's tooltip and accessible name read. */
-const LANGUAGE_NAMES: Readonly<Record<CellEditorLanguage, {readonly short: string; readonly full: string}>> =
-  {
-    ts: {short: 'TS', full: 'TypeScript'},
-    py: {short: 'PY', full: 'Python'}
-  };
 
 /**
  * A Python cell that runs this long offers to stop, since its loop may never end. A TypeScript loop
@@ -57,8 +54,8 @@ export function CellView({
   edits,
   view,
   figure,
-  onSourceChange,
-  onRun,
+  links,
+  authoring,
   onStop,
   onControlChange
 }: {
@@ -77,8 +74,9 @@ export function CellView({
   readonly view: ReactNode | undefined;
   /** The frame the cell's figure draws in, which its exports' list doesn't repeat as text. */
   readonly figure: ReactNode | undefined;
-  readonly onSourceChange: (source: string) => void;
-  readonly onRun: () => void;
+  /** The editor's ways to the notebook, whose `onRun` the header's Run takes too. */
+  readonly links: CellEditorLinks;
+  readonly authoring: CellAuthoring;
   /** Stops the cell's run under way. */
   readonly onStop: () => void;
   readonly onControlChange: (controlId: number, value: ControlValue) => void;
@@ -94,7 +92,8 @@ export function CellView({
         language={language}
         status={computeCellStatus(problems, run, edits)}
         runStatus={run.status}
-        onRun={onRun}
+        authoring={authoring}
+        onRun={links.onRun}
         onStop={onStop}
       />
       <div className={cellBody}>
@@ -106,8 +105,7 @@ export function CellView({
             readSource={readSource}
             problems={problems}
             checkedSource={checkedSource}
-            onSourceChange={onSourceChange}
-            onRun={onRun}
+            links={links}
           />
           <ProblemList problems={problems} />
         </div>
@@ -136,6 +134,7 @@ function CellHeader({
   language,
   status,
   runStatus,
+  authoring,
   onRun,
   onStop
 }: {
@@ -143,19 +142,16 @@ function CellHeader({
   language: CellEditorLanguage;
   status: CellStatus;
   runStatus: CellRun['status'];
+  authoring: CellAuthoring;
   onRun: () => void;
   onStop: () => void;
 }) {
   const isStoppable = useIsLongRunning(runStatus) && language === 'py';
-  const languageNames = LANGUAGE_NAMES[language];
   // Run is a React handler, so it waits for hydration rather than doing nothing before it.
   const isHydrated = useIsHydrated();
   return (
     <header className={cellHeader}>
-      <abbr className={languageBadge} title={languageNames.full} aria-label={languageNames.full}>
-        {languageNames.short}
-      </abbr>
-      <h2 className={cellHeading}>{cellName}</h2>
+      <CellHeading cellName={cellName} language={language} authoring={authoring} />
       <StatusText status={useSettledStatus(isStoppable ? STILL_RUNNING_STATUS : status, runStatus)} />
       {isStoppable && (
         <Button size="sm" onPress={onStop} aria-label={`Stop cell ${cellName}`}>
@@ -165,6 +161,7 @@ function CellHeader({
       <Button size="sm" isDisabled={!isHydrated} onPress={onRun} aria-label={`Run cell ${cellName}`}>
         Run
       </Button>
+      <CellMenu cellName={cellName} actions={authoring.actions} />
     </header>
   );
 }
@@ -298,41 +295,6 @@ const cellHeader = css({
   narrowDown: {gap: 'cell.gap.narrow'}
 });
 
-const languageBadge = css({
-  flex: 'none',
-  boxSizing: 'content-box',
-  width: 'badge',
-  paddingBlock: 'badge.block',
-  paddingInline: 'badge.inline',
-  marginRight: '-cell.badgeOverlap',
-  borderRadius: 'badge',
-  backgroundColor: 'code.bg',
-  fontFamily: 'code',
-  fontSize: 'badge',
-  fontWeight: 'badge',
-  lineHeight: 'badge',
-  textAlign: 'center',
-  color: 'text.muted',
-  // An `abbr` is underlined by default, and its tooltip already explains it.
-  textDecoration: 'none',
-  cursor: 'default',
-  userSelect: 'none'
-});
-
-const cellHeading = css({
-  minWidth: 'none',
-  overflow: 'hidden',
-  fontFamily: 'code',
-  fontSize: 'code',
-  fontWeight: 'name',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap'
-});
-
-/**
- * Takes the room the name and Run leave, so on a narrow phone it gives way rather than pushing Run past
- * the edge.
- */
 const cellStatus = cva({
   base: {
     flex: '1 1 0',

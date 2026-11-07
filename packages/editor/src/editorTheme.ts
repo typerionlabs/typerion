@@ -12,6 +12,14 @@ import {token} from '#styled-system/tokens/index.js';
 /** Safari on a phone zooms into a focused field whose text is under 16px. */
 const COARSE_POINTER = '(pointer: coarse)';
 
+/** Hover styling only where a pointer hovers, since a tap leaves a bare `:hover` stuck on. */
+const HOVER_POINTER = '(hover: hover)';
+
+/** The editor's tooltips keep inside the window, with the page's margin either side on a phone. */
+const TIP_WIDTH = `min(${token.var('sizes.languageDocs.width')}, calc(100vw - 2 * ${token.var('spacing.page')}))`;
+
+const BORDER = `${token.var('borderWidths.control')} solid ${token.var('colors.border')}`;
+
 /**
  * Drawn from the design system's CSS variables, so the editor follows the page's light, dark and
  * contrast modes without rebuilding its extensions. Its metrics match `EditorStandIn`'s, so the swap
@@ -22,10 +30,6 @@ const chromeTheme = EditorView.theme({
     color: token.var('colors.code.text'),
     backgroundColor: token.var('colors.code.bg'),
     fontSize: token.var('fontSizes.code')
-  },
-  // On the scroller, since a theme's `&` can't sit inside an at-rule.
-  [`@media ${COARSE_POINTER}`]: {
-    '.cm-scroller': {fontSize: token.var('fontSizes.field')}
   },
   '.cm-scroller': {
     fontFamily: token.var('fonts.code'),
@@ -66,6 +70,151 @@ const chromeTheme = EditorView.theme({
     border: `${token.var('borderWidths.control')} solid ${token.var('colors.border')}`,
     borderRadius: token.var('radii.control')
   },
+  // A symbol's docs from the language service: a colored signature, then prose.
+  '.cm-typerion-docs': {
+    maxWidth: TIP_WIDTH,
+    maxHeight: token.var('sizes.languageDocs.height'),
+    overflowY: 'auto',
+    padding: `${token.var('spacing.tip.block')} ${token.var('spacing.tip.inline')}`,
+    fontSize: token.var('fontSizes.log'),
+    lineHeight: token.var('lineHeights.docs')
+  },
+  '.cm-typerion-docs pre': {
+    margin: '0',
+    fontFamily: token.var('fonts.code'),
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'anywhere'
+  },
+  '.cm-typerion-docs p': {margin: `${token.var('spacing.tip.block')} 0 0`},
+  '.cm-typerion-docs code': {fontFamily: token.var('fonts.code')},
+  '.cm-typerion-docs-actions': {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: token.var('spacing.tip.block'),
+    marginTop: token.var('spacing.tip.actions')
+  },
+  '.cm-typerion-active-parameter': {
+    fontWeight: token.var('fontWeights.current'),
+    textDecoration: 'underline',
+    textUnderlineOffset: token.var('spacing.underlineOffset')
+  },
+  '.cm-typerion-overloads': {color: token.var('colors.text.muted')},
+  // Each button in a tooltip: the hover's actions and each reference. A finger's size on a touch screen.
+  '.cm-typerion-docs-actions button, .cm-typerion-references button': {
+    font: 'inherit',
+    minHeight: token.var('sizes.tipButton'),
+    color: token.var('colors.text'),
+    backgroundColor: 'transparent',
+    borderRadius: token.var('radii.tipButton')
+  },
+  '.cm-typerion-docs-actions button': {
+    padding: `${token.var('spacing.tip.button')} ${token.var('spacing.tip.inline')}`,
+    border: BORDER
+  },
+  // The rename field: its label above the name, and a line for a refusal.
+  '.cm-typerion-rename': {
+    display: 'grid',
+    gap: token.var('spacing.tip.gap'),
+    padding: `${token.var('spacing.tip.popup')} ${token.var('spacing.tip.inline')}`,
+    fontSize: token.var('fontSizes.log')
+  },
+  '.cm-typerion-rename label': {
+    display: 'grid',
+    gap: token.var('spacing.tip.gap'),
+    color: token.var('colors.text.muted')
+  },
+  '.cm-typerion-rename input': {
+    font: 'inherit',
+    fontFamily: token.var('fonts.code'),
+    minWidth: token.var('sizes.renameField'),
+    minHeight: token.var('sizes.tipButton'),
+    padding: `${token.var('spacing.tip.field.block')} ${token.var('spacing.tip.field.inline')}`,
+    color: token.var('colors.text'),
+    backgroundColor: token.var('colors.code.bg'),
+    border: BORDER,
+    borderRadius: token.var('radii.tipButton')
+  },
+  // The font on the scroller, since a theme's `&` can't sit inside an at-rule.
+  [`@media ${COARSE_POINTER}`]: {
+    '.cm-scroller': {fontSize: token.var('fontSizes.field')},
+    '.cm-typerion-docs-actions button, .cm-typerion-references button, .cm-typerion-rename input': {
+      minHeight: token.var('sizes.touchTarget')
+    }
+  },
+  '.cm-typerion-rename input:focus-visible': {
+    outline: `${token.var('borderWidths.focusRing')} solid ${token.var('colors.focusRing')}`,
+    outlineOffset: token.var('spacing.focusRing.offset')
+  },
+  '.cm-typerion-rename p': {
+    margin: '0',
+    maxWidth: token.var('sizes.renameRefusal'),
+    color: token.var('colors.text.muted')
+  },
+  '.cm-typerion-rename p[data-tone="error"]': {color: token.var('colors.danger')},
+  '.cm-typerion-rename p:empty': {display: 'none'},
+  // The references list: its count, then a row per place, by cell and line over that line's code.
+  '.cm-typerion-references': {
+    display: 'grid',
+    gap: token.var('spacing.tip.gap'),
+    maxWidth: TIP_WIDTH,
+    padding: `${token.var('spacing.tip.popup')} ${token.var('spacing.tip.inline')}`,
+    fontSize: token.var('fontSizes.log')
+  },
+  '.cm-typerion-references p': {margin: '0', color: token.var('colors.text.muted')},
+  '.cm-typerion-references ul': {
+    display: 'grid',
+    gap: token.var('spacing.tip.list'),
+    maxHeight: token.var('sizes.referenceList'),
+    overflowY: 'auto',
+    margin: '0',
+    padding: '0',
+    listStyle: 'none'
+  },
+  '.cm-typerion-references button': {
+    display: 'grid',
+    gap: token.var('spacing.tip.entry'),
+    width: token.var('sizes.fill'),
+    minHeight: token.var('sizes.referenceEntry'),
+    padding: `${token.var('spacing.tip.button')} ${token.var('spacing.tip.entry.inline')}`,
+    textAlign: 'start',
+    border: `${token.var('borderWidths.control')} solid transparent`
+  },
+  '.cm-typerion-references button:focus-visible': {
+    backgroundColor: token.var('colors.code.bg'),
+    borderColor: token.var('colors.focusRing'),
+    outline: 'none'
+  },
+  [`@media ${HOVER_POINTER}`]: {
+    '.cm-typerion-docs-actions button:hover': {borderColor: token.var('colors.accent')},
+    '.cm-typerion-references button:hover': {
+      backgroundColor: token.var('colors.code.bg'),
+      borderColor: token.var('colors.border')
+    }
+  },
+  '.cm-typerion-references-place': {
+    display: 'flex',
+    alignItems: 'baseline',
+    gap: token.var('spacing.tip.entry.inline'),
+    color: token.var('colors.text')
+  },
+  '.cm-typerion-references-line': {
+    fontSize: token.var('fontSizes.caption'),
+    color: token.var('colors.text.muted')
+  },
+  '.cm-typerion-references code': {
+    overflow: 'hidden',
+    fontFamily: token.var('fonts.code'),
+    color: token.var('colors.code.text'),
+    whiteSpace: 'nowrap',
+    textOverflow: 'ellipsis'
+  },
+  '.cm-typerion-references mark': {
+    color: 'inherit',
+    backgroundColor: token.var('colors.codeSelection'),
+    borderRadius: token.var('radii.mark')
+  },
+  '.cm-completionInfo': {padding: '0'},
+  '.cm-completionDetail': {color: token.var('colors.text.muted'), fontStyle: 'normal'},
   '.cm-diagnostic': {
     fontFamily: token.var('fonts.code'),
     fontSize: token.var('fontSizes.log'),
@@ -82,7 +231,8 @@ const chromeTheme = EditorView.theme({
   }
 });
 
-const highlightStyle = HighlightStyle.define([
+/** The editor's syntax colors, which color code in the language service's tooltips too. */
+export const highlightStyle = HighlightStyle.define([
   {
     tag: [tags.keyword, tags.modifier, tags.controlKeyword, tags.operatorKeyword],
     color: token.var('colors.syntax.keyword')

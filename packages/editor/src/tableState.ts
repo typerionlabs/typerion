@@ -4,7 +4,7 @@
  * by the identity the runtime gave it.
  */
 
-import type {TableQuery} from '@typerionlabs/runtime';
+import type {TableMatch, TablePage, TableQuery} from '@typerionlabs/runtime';
 import {FIRST_PAGE_SIZE, hostMessageSchema, RUNTIME_CHANNEL} from '@typerionlabs/runtime/schemas';
 import * as v from 'valibot';
 
@@ -62,10 +62,7 @@ const numberMarks = new Map<string, NumberMarks>();
  * Helpers.
  */
 
-/**
- * The query for `ask`. A table a reader picks from asks for every kept row's identity too, so its header
- * box picks what the filter shows, and its footer counts the picks the filter hides.
- */
+/** The page query includes identities for row picks and runtime counts for filter matches. */
 export function computeTableQuery(
   ask: TableAsk,
   selectKey: {readonly key?: string} | undefined,
@@ -77,7 +74,8 @@ export function computeTableQuery(
     sorting: [...ask.sorting],
     pageIndex: ask.pageIndex,
     pageSize: ask.pageSize,
-    withRowIds: selectKey === undefined ? undefined : {key: selectKey.key}
+    withRowIds: selectKey === undefined ? undefined : {key: selectKey.key},
+    withPicks: selectKey === undefined ? undefined : true
   };
 }
 
@@ -227,28 +225,11 @@ export function selectRange(
   return [...picked, ...[...range].filter(id => !picked.includes(id))];
 }
 
-/**
- * The header's box: every row the filter keeps, picked when none is, and let go together when any is.
- * Letting go is the reset, since nothing picked reads as every row to the cells that read the pick.
- */
-export function toggleAll(picked: readonly string[], keptIds: readonly string[]): readonly string[] {
-  if (computeHeaderPick(picked, keptIds) === 'none') {
-    return [...picked, ...keptIds];
-  }
-  const kept = new Set(keptIds);
-  return picked.filter(id => !kept.has(id));
-}
-
-export function computeHeaderPick(
-  picked: readonly string[],
-  keptIds: readonly string[]
-): 'all' | 'some' | 'none' {
-  const pickedSet = new Set(picked);
-  const count = keptIds.filter(id => pickedSet.has(id)).length;
-  if (count === 0) {
+export function computeHeaderPick(pickedCount: number, rowCount: number): 'all' | 'some' | 'none' {
+  if (pickedCount === 0) {
     return 'none';
   }
-  return count === keptIds.length ? 'all' : 'some';
+  return pickedCount === rowCount ? 'all' : 'some';
 }
 
 /** What the footer says of the picks: "3 selected", and how many the filter hides. Empty with none. */
@@ -260,6 +241,26 @@ export function describeSelection(picked: readonly string[], keptIds: readonly s
   const hiddenCount = picked.filter(id => !kept.has(id)).length;
   const hidden = hiddenCount === 0 ? '' : `, ${formatCount(hiddenCount)} hidden by the filter`;
   return `${formatCount(picked.length)} selected${hidden}`;
+}
+
+/** A matched selection's count comes from the runtime, not a capped list of identities. */
+export function describeMatchedSelection(count: TablePage['pickedCount']): string {
+  if (count === undefined || count.total === 0) {
+    return '';
+  }
+  const hiddenCount = count.total - count.kept;
+  const hidden = hiddenCount === 0 ? '' : `, ${formatCount(hiddenCount)} hidden by the filter`;
+  return `${formatCount(count.total)} selected${hidden}`;
+}
+
+/** Explicit row changes preserve the match and keep inclusions separate from exclusions. */
+export function toggleMatchRow(match: TableMatch, rowId: string, action: 'pick' | 'unpick'): TableMatch {
+  const included = (match.includeRowIds ?? []).filter(id => id !== rowId);
+  const excluded = match.exceptRowIds.filter(id => id !== rowId);
+  if (action === 'pick') {
+    return {...match, includeRowIds: [...included, rowId], exceptRowIds: excluded};
+  }
+  return {...match, includeRowIds: included, exceptRowIds: [...excluded, rowId]};
 }
 
 /** The widest the footer's count of picks gets for a table of `rowCount`, which it keeps room for. */
