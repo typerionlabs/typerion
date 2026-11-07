@@ -122,6 +122,11 @@ export function compileDataCell(cell: DataCell): {
     table.issues.flatMap(issue => (issue.misfitAt === undefined ? [] : [issue.misfitAt]))
   );
   const included = table.columns.filter(column => column.isValid);
+  const columnTypes = included.map(column => ({
+    name: column.name,
+    type: column.type,
+    hasBlank: column.hasBlank
+  }));
   const key = included.find(column => column.role === 'key');
   const valuesByColumn = new Map(
     included
@@ -148,6 +153,7 @@ export function compileDataCell(cell: DataCell): {
     ...unionTypes,
     `export type ${ROW_TYPE} = {${fields.join('; ')}};\n`,
     writeRowsExport(table, included, misfits),
+    `Object.defineProperty(${ROWS_EXPORT}, 'columnTypes', {value: ${JSON.stringify(columnTypes)}});\n`,
     keyed,
     `table(${ROWS_EXPORT});\n`
   ].join('');
@@ -169,8 +175,7 @@ function writeRowsExport(
 ): string {
   const exportStart = `/** Every row, in order. */\nexport const ${ROWS_EXPORT}: readonly ${ROW_TYPE}[] = `;
   if (table.rows.length === 0) {
-    // A query reads a table's columns from `columns`, as d3's parsers set it, even with no rows.
-    return `${exportStart}Object.assign([], {columns: ${JSON.stringify(included.map(column => column.name))}});\n`;
+    return `${exportStart}[];\n`;
   }
   const partCount = Math.ceil(table.rows.length / ROWS_PER_PART);
   const parts = Array.from({length: partCount}, (_, index) => {

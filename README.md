@@ -51,8 +51,8 @@ The runtime's drop/recovery tests report their current wait and captured host me
 
 ## Table values
 
-Python and R workers preserve table column types through nested values, including empty and all-null
-tables. JavaScript receives ordinary arrays, not table wrappers.
+CSV data cells and Python/R workers preserve column types through nested values, including empty and
+all-null tables. JavaScript receives ordinary arrays, not table wrappers.
 
 If collecting metadata would read an accessor, the whole transferred value travels without private
 column hints. Hint discovery does not evaluate authored getters or iterators.

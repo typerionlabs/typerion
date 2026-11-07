@@ -1,7 +1,7 @@
 {
   "problems": [],
   "javascript": {
-    "planets": "import { table } from 'typerion:view';\n/** Every row, in order. */\nexport const rows = [\n    { name: \"Mercury\", kind: \"rocky\", moons: 0, found: undefined, ringed: false },\n    { name: \"Saturn\", kind: \"giant\", moons: 146, found: new Date(\"1610-01-01T00:00:00.000Z\"), ringed: true }\n];\n/** Each row by its `name`. */\nexport const byName = Object.fromEntries(rows.map((row) => [row.name, row]));\ntable(rows);\n",
+    "planets": "import { table } from 'typerion:view';\n/** Every row, in order. */\nexport const rows = [\n    { name: \"Mercury\", kind: \"rocky\", moons: 0, found: undefined, ringed: false },\n    { name: \"Saturn\", kind: \"giant\", moons: 146, found: new Date(\"1610-01-01T00:00:00.000Z\"), ringed: true }\n];\nObject.defineProperty(rows, 'columnTypes', { value: [{ \"name\": \"name\", \"type\": \"text\", \"hasBlank\": false }, { \"name\": \"kind\", \"type\": \"text\", \"hasBlank\": false }, { \"name\": \"moons\", \"type\": \"number\", \"hasBlank\": false }, { \"name\": \"found\", \"type\": \"date\", \"hasBlank\": true }, { \"name\": \"ringed\", \"type\": \"boolean\", \"hasBlank\": false }] });\n/** Each row by its `name`. */\nexport const byName = Object.fromEntries(rows.map((row) => [row.name, row]));\ntable(rows);\n",
     "rings": "import { byName, rows } from 'cell:planets';\nconst saturn = byName.Saturn;\nconst kinds = rows.map(row => row.kind);\nconst names = ['Mercury', 'Saturn'];\nexport const ringed = rows.filter(row => row.ringed).map(row => row.found?.getUTCFullYear() ?? saturn.moons);\nexport const summary = `${names.length} planets, ${kinds.length} kinds`;\n"
   }
 }

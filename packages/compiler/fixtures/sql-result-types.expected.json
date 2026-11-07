@@ -1,7 +1,7 @@
 {
   "problems": [],
   "javascript": {
-    "missions": "import { table } from 'typerion:view';\n/** Every row, in order. */\nexport const rows = [\n    { target: \"Mars\", launched: new Date(\"1965-07-14T00:00:00.000Z\") },\n    { target: \"Venus\", launched: new Date(\"1962-12-14T00:00:00.000Z\") }\n];\ntable(rows);\n",
+    "missions": "import { table } from 'typerion:view';\n/** Every row, in order. */\nexport const rows = [\n    { target: \"Mars\", launched: new Date(\"1965-07-14T00:00:00.000Z\") },\n    { target: \"Venus\", launched: new Date(\"1962-12-14T00:00:00.000Z\") }\n];\nObject.defineProperty(rows, 'columnTypes', { value: [{ \"name\": \"target\", \"type\": \"text\", \"hasBlank\": false }, { \"name\": \"launched\", \"type\": \"date\", \"hasBlank\": false }] });\ntable(rows);\n",
     "controls": "export const since = new Date('1960-01-01');\n",
     "launches": "import { query } from 'typerion:sql';\nimport { table } from 'typerion:view';\nimport { rows as $t0 } from 'cell:missions';\nimport { since as $v0 } from 'cell:controls';\n/** The query's result, a row each. */\nexport const rows = (await query(\"-- Missions per target, from cell.ignored in this comment.\\nselect target, count(*) as missions, min(launched) as \\\"first launch\\\"\\nfrom cell.missions\\nwhere launched > $cell.controls.since\\ngroup by target\", { \"cell.missions\": $t0 }, { \"cell.controls.since\": $v0 }));\ntable(rows);\n",
     "busiest": "import { rows } from 'cell:launches';\nexport const busiest = rows.toSorted((left, right) => right.missions - left.missions)[0]?.target;\nexport const first = rows[0]?.['first launch'];\n"
