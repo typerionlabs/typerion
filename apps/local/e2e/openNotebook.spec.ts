@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 
 import {expect, test} from '@playwright/test';
@@ -23,6 +24,12 @@ const EDIT_PATH = /\/drafts\/([a-z2-7]+)\/edit$/;
 const EDITOR_LOAD_MS = 20_000;
 
 const CELL_SOURCE = 'export const answer = 42;';
+
+const EDITED_TITLE = 'Orbits in motion';
+
+const EDITED_SUMMARY = 'The latest local observations, ready to share.';
+
+const LIVE_SOURCE = 'export const answer = 84;';
 
 const NOTEBOOK_TEXT = `---
 typerion: 1
@@ -69,17 +76,7 @@ test('a chosen notebook opens a fresh draft and keeps all content and metadata t
 
   const [created] = await readDrafts(page);
   expect(created).toBeDefined();
-  // Parse in the browser so Vite resolves the workspace's source aliases.
-  const notebooks = await page.evaluate(
-    async ({moduleUrl, texts}) => {
-      const {readNotebookFile} = (await import(moduleUrl)) as typeof NotebookFormat;
-      return texts.map(text => readNotebookFile(text).notebook);
-    },
-    {
-      moduleUrl: `/@fs${fileURLToPath(import.meta.resolve('@typerionlabs/format'))}`,
-      texts: [created!.text, NOTEBOOK_TEXT]
-    }
-  );
+  const notebooks = await readNotebooks(page, [created!.text, NOTEBOOK_TEXT]);
   expect(notebooks[0]).toEqual(notebooks[1]);
   await page.screenshot({path: testInfo.outputPath('imported.png'), fullPage: true});
 
@@ -89,6 +86,149 @@ test('a chosen notebook opens a fresh draft and keeps all content and metadata t
   expect(await readDrafts(page)).toEqual([created]);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await page.screenshot({path: testInfo.outputPath('imported-reloaded.png'), fullPage: true});
+});
+
+test('offline Download captures live edits and all metadata, then its native file reopens as a fresh draft', async ({
+  page,
+  context
+}, testInfo) => {
+  await gotoHydrated(page, '/');
+  await chooseNotebook(page, NOTEBOOK_TEXT);
+  await expect(page).toHaveURL(EDIT_PATH);
+  await expectImportedEditor(page);
+  const originalAddress = page.url();
+  const originalId = EDIT_PATH.exec(originalAddress)![1];
+  const [opening] = await readNotebooks(page, [NOTEBOOK_TEXT]);
+  const expected = withLiveEdits(opening!);
+
+  const offlineEvent = await page.evaluateHandle(() => {
+    return {
+      observed: new Promise<boolean>(resolve => {
+        window.addEventListener('offline', () => resolve(navigator.onLine), {once: true});
+      })
+    };
+  });
+  const downloadPath = testInfo.outputPath('orbits-in-motion.typerion.md');
+  try {
+    await context.setOffline(true);
+    expect(await page.evaluate(event => event.observed, offlineEvent)).toBe(false);
+    expect(await page.evaluate(() => navigator.onLine)).toBe(false);
+    await editImportedNotebook(page);
+    const downloading = page.waitForEvent('download');
+    // Download must read the live editor, without waiting for a save, check or run.
+    await page.getByRole('button', {name: 'Download', exact: true}).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe('orbits-in-motion.typerion.md');
+    await download.saveAs(downloadPath);
+  } finally {
+    await context.setOffline(false);
+    await offlineEvent.dispose();
+  }
+  const downloadedText = await readFile(downloadPath, 'utf8');
+  expect(await readNotebooks(page, [downloadedText])).toEqual([expected]);
+
+  await page.getByRole('navigation', {name: 'Your notebooks'}).getByRole('link', {name: 'Typerion'}).click();
+  await expect(page.getByRole('heading', {name: 'Open notebook'})).toBeVisible();
+  await expect
+    .poll(async () => {
+      const drafts = await readDrafts(page);
+      return readNotebooks(
+        page,
+        drafts.map(draft => draft.text)
+      );
+    })
+    .toEqual([expected]);
+  const [originalDraft] = await readDrafts(page);
+  expect(originalDraft!.id).toBe(originalId);
+
+  await notebookPicker(page).setInputFiles(downloadPath);
+  await expect(page).toHaveURL(EDIT_PATH);
+  expect(page.url()).not.toBe(originalAddress);
+  await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue(EDITED_TITLE);
+  await expect(page.getByRole('textbox', {name: 'Description', exact: true})).toHaveValue(EDITED_SUMMARY);
+  await expect(page.locator('.cm-content[aria-label="Source of cell answer"]')).toHaveText(LIVE_SOURCE, {
+    timeout: EDITOR_LOAD_MS
+  });
+  const reopenedId = EDIT_PATH.exec(page.url())![1];
+  const drafts = await readDrafts(page);
+  expect(drafts).toHaveLength(2);
+  expect(drafts.find(draft => draft.id === originalId)).toEqual(originalDraft);
+  const reopened = drafts.find(draft => draft.id === reopenedId);
+  expect(reopened).toBeDefined();
+  expect(await readNotebooks(page, [reopened!.text])).toEqual([expected]);
+
+  await page.goto(originalAddress);
+  await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue(EDITED_TITLE);
+  await expect(page.getByRole('textbox', {name: 'Description', exact: true})).toHaveValue(EDITED_SUMMARY);
+  await expect(page.locator('.cm-content[aria-label="Source of cell answer"]')).toHaveText(LIVE_SOURCE, {
+    timeout: EDITOR_LOAD_MS
+  });
+});
+
+test('a native download failure is readable, keeps the edited draft, and permits a successful retry', async ({
+  page
+}, testInfo) => {
+  await gotoHydrated(page, '/');
+  await chooseNotebook(page, NOTEBOOK_TEXT);
+  await expect(page).toHaveURL(EDIT_PATH);
+  await expectImportedEditor(page);
+  const originalAddress = page.url();
+  const originalId = EDIT_PATH.exec(originalAddress)![1];
+  const [opening] = await readNotebooks(page, [NOTEBOOK_TEXT]);
+  const expected = withLiveEdits(opening!);
+  const message = 'This browser refused to create the notebook download.';
+  const original = await page.evaluateHandle(() => Object.getOwnPropertyDescriptor(URL, 'createObjectURL'));
+  try {
+    await page.evaluate(message => {
+      const createObjectURL = URL.createObjectURL.bind(URL);
+      URL.createObjectURL = object => {
+        if (object instanceof Blob && object.type === 'text/markdown') {
+          throw new Error(message);
+        }
+        return createObjectURL(object);
+      };
+    }, message);
+    await editImportedNotebook(page);
+    await page.getByRole('button', {name: 'Download', exact: true}).click();
+    const problem = page.getByRole('dialog');
+    await expect(problem).toBeVisible();
+    await expect(problem).toContainText(message);
+    await expect(page).toHaveURL(originalAddress);
+    await problem.getByRole('button', {name: 'Close', exact: true}).click();
+    await expect(problem).not.toBeVisible();
+  } finally {
+    await page.evaluate(descriptor => {
+      if (descriptor === undefined) {
+        Reflect.deleteProperty(URL, 'createObjectURL');
+      } else {
+        Object.defineProperty(URL, 'createObjectURL', descriptor);
+      }
+    }, original);
+    await original.dispose();
+  }
+
+  await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue(EDITED_TITLE);
+  await expect(page.getByRole('textbox', {name: 'Description', exact: true})).toHaveValue(EDITED_SUMMARY);
+  await expect(page.locator('.cm-content[aria-label="Source of cell answer"]')).toHaveText(LIVE_SOURCE);
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', {name: 'Download', exact: true}).click();
+  const download = await downloading;
+  const downloadPath = testInfo.outputPath(download.suggestedFilename());
+  await download.saveAs(downloadPath);
+  expect(await readNotebooks(page, [await readFile(downloadPath, 'utf8')])).toEqual([expected]);
+  await expect(page).toHaveURL(originalAddress);
+  await expect
+    .poll(async () => {
+      const drafts = await readDrafts(page);
+      return {
+        ids: drafts.map(draft => draft.id),
+        notebooks: await readNotebooks(
+          page,
+          drafts.map(draft => draft.text)
+        )
+      };
+    })
+    .toEqual({ids: [originalId], notebooks: [expected]});
 });
 
 test('a malformed drop reports its file and line, leaves an existing draft intact, and can be replaced', async ({
@@ -285,15 +425,56 @@ test('a file picked before hydration is opened once when the page takes over', a
  * Helpers.
  */
 
+function notebookPicker(page: Page) {
+  return page.getByLabel('Open notebook', {exact: true}).and(page.locator('input'));
+}
+
 async function chooseNotebook(page: Page, text: string): Promise<void> {
-  await page
-    .getByLabel('Open notebook', {exact: true})
-    .and(page.locator('input'))
-    .setInputFiles({
-      name: FILE_NAME,
-      mimeType: 'text/markdown',
-      buffer: Buffer.from(text)
-    });
+  await notebookPicker(page).setInputFiles({
+    name: FILE_NAME,
+    mimeType: 'text/markdown',
+    buffer: Buffer.from(text)
+  });
+}
+
+async function editImportedNotebook(page: Page): Promise<void> {
+  await page.getByRole('textbox', {name: 'Title', exact: true}).fill(EDITED_TITLE);
+  await page.getByRole('textbox', {name: 'Description', exact: true}).fill(EDITED_SUMMARY);
+  await page.locator('.cm-content[aria-label="Source of cell answer"]').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type(LIVE_SOURCE);
+}
+
+function withLiveEdits(notebook: NotebookFormat.Notebook): NotebookFormat.Notebook {
+  return {
+    ...notebook,
+    title: EDITED_TITLE,
+    summary: EDITED_SUMMARY,
+    cells: notebook.cells.map(cell => (cell.name === 'answer' ? {...cell, source: LIVE_SOURCE} : cell))
+  };
+}
+
+/** Imports in the browser so Vite, not the Node runner, resolves the public module's workspace aliases. */
+async function readNotebooks(
+  page: Page,
+  texts: readonly string[]
+): Promise<readonly NotebookFormat.Notebook[]> {
+  return page.evaluate(
+    async ({moduleUrl, texts}) => {
+      const {readNotebookFile} = (await import(moduleUrl)) as typeof NotebookFormat;
+      return texts.map(text => {
+        const read = readNotebookFile(text);
+        if (read.notebook === undefined) {
+          throw new Error(read.problems.map(problem => problem.message).join('\n'));
+        }
+        return read.notebook;
+      });
+    },
+    {
+      moduleUrl: `/@fs${fileURLToPath(import.meta.resolve('@typerionlabs/format'))}`,
+      texts
+    }
+  );
 }
 
 /**

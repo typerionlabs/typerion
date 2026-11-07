@@ -33,6 +33,10 @@ Choose or drop a `.typerion.md` file on the local app’s home page to open a fr
 browser. Opening keeps the notebook’s metadata and lock, without replacing an existing draft.
 Malformed files report their name and line; fix the file and choose it again to retry.
 
+Choose Download in the editor to export the current notebook as `.typerion.md`, including unsaved
+source, metadata and the lock. Download works offline and does not wait for checks or runs.
+A save conflict still offers Download mine, keeping your local edits.
+
 ## File fields
 
 Pass `isDisabled` to `FileField` while an operation is pending. Choosing, dropping, pasting and Remove

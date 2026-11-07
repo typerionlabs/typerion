@@ -9,11 +9,8 @@ import {TEST_PAGE_PORT} from '#/sandbox.fixture.ts';
  * Constants.
  */
 
-/**
- * Suites that server-render a page in Node, where a page that reaches for `window` fails. Every other
- * suite runs in a real browser, with its storage, focus and layout.
- */
-const SERVER_SUITES = ['src/DraftPage.test.tsx'];
+/** These suites must work without browser globals, including the file-naming helper. */
+const NODE_SUITES = ['src/DraftPage.test.tsx', 'src/lib/notebookDownload.test.ts'];
 
 /*
  * Config.
@@ -32,14 +29,14 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: {name: 'node', include: SERVER_SUITES}
+        test: {name: 'node', include: NODE_SUITES}
       },
       {
         extends: true,
         test: {
           name: 'browser',
           include: ['src/**/*.test.{ts,tsx}'],
-          exclude: SERVER_SUITES,
+          exclude: NODE_SUITES,
           // One file at a time: files share the browser's one pointer and keyboard, so a click or key in
           // one file lands in another's page when they run together, as a first run's order lets them.
           fileParallelism: false,

@@ -7,6 +7,7 @@ import {useEffect, useEffectEvent, useId, useState} from 'react';
 import {DraftConflict} from '#/DraftConflict.tsx';
 import {computeOpeningState, createDraftSaver} from '#/draftSaver.ts';
 import {useEditor} from '#/EditorProvider.tsx';
+import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import {NotebookView} from '#/NotebookView.tsx';
 import {saveStateChanged, selectSaveState, sessionClosed} from '#/state/draft.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
@@ -17,12 +18,7 @@ import {css} from '#styled-system/css/index.js';
  * Constants.
  */
 
-const FILE_SUFFIX = '.typerion.md';
-
 const NOT_FOUND = 'not-found';
-
-/** A file name for a notebook whose title gives none. */
-const FALLBACK_NAME = 'notebook';
 
 /*
  * Components.
@@ -146,7 +142,12 @@ function DraftNotebook({opening, notebook}: {opening: NotebookOpening; notebook:
               <DraftConflict
                 problem={saveState.problem}
                 onKeepMine={() => void saver.keepMine()}
-                onDownloadMine={() => downloadText(saver.readText(), notebook.title)}
+                onDownloadMine={() => {
+                  const text = saver.readText();
+                  if (text !== undefined) {
+                    downloadNotebookText(text, notebook.title);
+                  }
+                }}
                 onTakeTheirs={takeTheirs}
               />
             )}
@@ -183,30 +184,4 @@ const saveProblem = css({fontSize: 'note', color: 'danger'});
 
 function computeOpeningKey(id: string): readonly ['notebook', string] {
   return ['notebook', id];
-}
-
-/**
- * Saves `text` as a notebook file named for its title.
- * @sideEffect Starts a download in the browser.
- */
-function downloadText(text: string | undefined, notebookTitle: string): void {
-  if (text === undefined) {
-    return;
-  }
-  const url = URL.createObjectURL(new Blob([text], {type: 'text/markdown'}));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${computeFileName(notebookTitle)}${FILE_SUFFIX}`;
-  link.click();
-  // The click has handed the file to the browser, so the URL can go once this task ends.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
-/** The title as a file name's safe letters, as `circle-area` for "Circle area". */
-function computeFileName(notebookTitle: string): string {
-  const name = notebookTitle
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/g, '-')
-    .replaceAll(/^-|-$/g, '');
-  return name === '' ? FALLBACK_NAME : name;
 }

@@ -27,6 +27,7 @@ import {CellView} from '#/CellView.tsx';
 import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
 import {DisplayFrame} from '#/DisplayFrame.tsx';
+import {DownloadButton} from '#/DownloadButton.tsx';
 import {useEditor} from '#/EditorProvider.tsx';
 import {createEditorRegistry} from '#/editorRegistry.ts';
 import {NotebookHero} from '#/NotebookHero.tsx';
@@ -420,6 +421,7 @@ export function NotebookView({
       {notices}
       <div className={statusRow}>
         <CheckLine runs={runs} onRetry={() => void retryRuntime()} />
+        <DownloadButton readNotebook={readNotebook} />
         <RunAllButton onRunAll={() => void runNotebook(undefined, 'press')} />
       </div>
       <CellList
