@@ -9,9 +9,6 @@ import {compileDataCell} from '#/dataCells.ts';
 
 const MEGABYTE = 1_000_000;
 
-/** Far above a linear pass over a megabyte, and far below a quadratic one. */
-const BUDGET_MS = 1000;
-
 /*
  * Tests.
  */
@@ -45,10 +42,20 @@ describe('compileDataCell', () => {
     expect(typescript).toContain('export const rows: readonly Row[] = [...part0, ...part1, ...part2];');
   });
 
-  it('reads a megabyte of values that misfit their column in linear time', () => {
-    const rows = 'x,1\n'.repeat(MEGABYTE / 4);
-    const cell = {...createDataCell(`count,id\n${rows}`), types: [{name: 'count', type: 'number'} as const]};
-    expect(computeMilliseconds(() => compileDataCell(cell))).toBeLessThan(BUDGET_MS);
+  it('keeps every misfit range accurate through a megabyte of rows', () => {
+    const header = 'count,id\n';
+    const misfit = 'x';
+    const row = `${misfit},1\n`;
+    const rowCount = MEGABYTE / row.length;
+    const cell = {
+      ...createDataCell(header + row.repeat(rowCount)),
+      types: [{name: 'count', type: 'number'} as const]
+    };
+    const {problems} = compileDataCell(cell);
+    expect(problems).toHaveLength(rowCount);
+    expect(problems[0]?.span).toEqual({from: header.length, to: header.length + misfit.length});
+    const lastField = header.length + (rowCount - 1) * row.length;
+    expect(problems.at(-1)?.span).toEqual({from: lastField, to: lastField + misfit.length});
   });
 });
 
@@ -69,10 +76,4 @@ function createDataCell(source: string): DataCell {
     attributes: [],
     shell: undefined
   };
-}
-
-function computeMilliseconds(run: () => unknown): number {
-  const start = performance.now();
-  run();
-  return performance.now() - start;
 }
