@@ -8,6 +8,8 @@
 import {createServer} from 'node:http';
 import type {IncomingMessage, Server, ServerResponse} from 'node:http';
 
+import {computeTailnetOrigin} from '@typerionlabs/config/tailnet';
+import type {Tailnet} from '@typerionlabs/config/tailnet';
 import {
   CONFIGURED_PAGE_PATHS,
   computeSandboxPolicy,
@@ -19,8 +21,6 @@ import type {SandboxConfig} from '@typerionlabs/runtime/pages';
 
 import {APP_HOSTNAME, computeAppOrigin, computeSandboxPort} from '#/lib/origins.ts';
 import {listen, listenIpv6} from '#/server/listen.ts';
-import {computeTailnetOrigin} from '#/server/tailnet.ts';
-import type {Tailnet} from '#/server/tailnet.ts';
 
 /*
  * Types.

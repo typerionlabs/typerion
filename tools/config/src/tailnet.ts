@@ -1,7 +1,7 @@
 /*
- * The tailnet the dev server also answers on, as the repo's dev script names it. The script serves this
- * machine's tailnet name on a proxy to the loopback, so the servers here only learn the one more name
- * they answer under, and the scheme a page there was reached by.
+ * The tailnet a dev server also answers on, as the repo's dev launchers name it. A launcher serves this
+ * machine's tailnet name on a proxy to the loopback, so a server only learns the one more name it
+ * answers under, and the scheme a page there was reached by.
  */
 
 import {isIP} from 'node:net';
@@ -12,7 +12,7 @@ import * as v from 'valibot';
  * Constants.
  */
 
-/** Set by the dev script to the tailnet's base URL, such as `https://mac.tail1234.ts.net`. */
+/** Set by a dev launcher to the tailnet's base URL, such as `https://mac.tail1234.ts.net`. */
 const TAILNET_URL_SETTING = 'TYPERION_TAILNET_URL';
 
 /** A DNS name of plain letters, digits, dots and hyphens, which a host allowlist compares as it is. */
@@ -51,8 +51,8 @@ export type Tailnet = v.InferOutput<typeof tailnetSchema>;
  */
 
 /**
- * The tailnet `env` names, or `undefined` when the dev script serves none. Read once, as the dev
- * server's config loads.
+ * The tailnet `env` names, or `undefined` when no launcher serves one. Read once, as a dev server's
+ * config loads.
  * @throws When the setting isn't a tailnet name's URL, naming the variable.
  */
 export function readTailnet(env: NodeJS.ProcessEnv): Tailnet | undefined {
@@ -65,6 +65,14 @@ export function readTailnet(env: NodeJS.ProcessEnv): Tailnet | undefined {
     throw new Error(`${parsed.issues[0].message} It is "${setting}".`);
   }
   return parsed.output;
+}
+
+/**
+ * The names a dev server answers beside the loopback's, for its `allowedHosts`: the tailnet's name when
+ * one is served, and none otherwise. A server refuses any other name, which keeps DNS rebinding out.
+ */
+export function computeAllowedHosts(tailnet: Tailnet | undefined): string[] {
+  return tailnet === undefined ? [] : [tailnet.hostname];
 }
 
 /** The origin a server at `port` has on the tailnet. */

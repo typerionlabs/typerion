@@ -1,11 +1,11 @@
 import type {Server} from 'node:http';
 
+import type {Tailnet} from '@typerionlabs/config/tailnet';
 import type {Plugin, ViteDevServer} from 'vite-plus';
 
 import {close} from '#/server/listen.ts';
 import {answerOffAppRequest, startIpv6Redirect} from '#/server/loopback.ts';
 import type * as SandboxServerModule from '#/server/sandboxServer.ts';
-import type {Tailnet} from '#/server/tailnet.ts';
 
 /*
  * Constants.

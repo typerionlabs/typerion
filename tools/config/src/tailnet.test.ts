@@ -1,6 +1,6 @@
 import {expect, test} from 'vitest';
 
-import {readTailnet} from '#/server/tailnet.ts';
+import {computeAllowedHosts, readTailnet} from '#/tailnet.ts';
 
 /*
  * Constants.
@@ -42,4 +42,11 @@ test('anything else throws, so a typo never widens what the servers answer', () 
   ]) {
     expect(() => readTailnet({[SETTING]: setting}), setting).toThrow(SETTING);
   }
+});
+
+test('a server allows the tailnet name only while one is served', () => {
+  expect(computeAllowedHosts(undefined)).toEqual([]);
+  expect(computeAllowedHosts({protocol: 'https:', hostname: 'mac.tail1234.ts.net'})).toEqual([
+    'mac.tail1234.ts.net'
+  ]);
 });

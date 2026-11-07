@@ -2,13 +2,21 @@
   "name": "@typerionlabs/config",
   "private": true,
   "type": "module",
+  "imports": {
+    "#/*": "./src/*"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./fallow.jsonc": "./fallow.jsonc",
-    "./tsconfig.base.json": "./tsconfig.base.json"
+    "./tsconfig.base.json": "./tsconfig.base.json",
+    "./tailnet": "./src/tailnet.ts"
   },
   "scripts": {
+    "test": "vp test",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "valibot": "1.5.0"
   },
   "devDependencies": {
     "vite-plus": "1.5.0"

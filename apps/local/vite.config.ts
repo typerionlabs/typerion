@@ -1,12 +1,12 @@
 import {pandacss} from '@pandacss/vite';
 import babel from '@rolldown/plugin-babel';
 import {tanstackStart} from '@tanstack/react-start/plugin/vite';
+import {computeAllowedHosts, readTailnet} from '@typerionlabs/config/tailnet';
 import react, {reactCompilerPreset} from '@vitejs/plugin-react';
 import {defineConfig} from 'vite-plus';
 
 import {APP_HOSTNAME} from '#/lib/origins.ts';
 import {localServers} from '#/server/localServers.ts';
-import {readTailnet} from '#/server/tailnet.ts';
 
 /*
  * Constants.
@@ -30,8 +30,7 @@ export default defineConfig({
     host: APP_HOSTNAME,
     port: DEV_PORT,
     strictPort: true,
-    // Vite refuses a name it doesn't know, which keeps DNS rebinding out, so the tailnet's is named.
-    allowedHosts: tailnet === undefined ? [] : [tailnet.hostname],
+    allowedHosts: computeAllowedHosts(tailnet),
     // Vite answers any origin by default, which would let a notebook's sandbox, another site on this
     // machine, read the app's pages and source.
     cors: false
