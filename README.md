@@ -68,7 +68,7 @@ column hints. Hint discovery does not evaluate authored getters or iterators.
 
 ## SQL queries
 
-SQL cells and `typerion:sql.query` use DuckDB, loaded when a query first runs. Results are ordinary
+SQL cells and `query()` from `typerion:sql` use DuckDB, loaded when a query first runs. Results are ordinary
 JavaScript arrays with private column types; table display pages those arrays in memory.
 
 Queries bind earlier cells and controls as data. A script's first `SELECT` reads the state after its
@@ -86,8 +86,11 @@ Add, rename, reorder and delete cells from their controls. Renaming a cell rewri
 imports. TypeScript source has hover, completion, signature help, definition and reference navigation,
 and symbol rename.
 
-Run all checks the latest edits before execution. Retry runtime creates fresh sandbox frames,
-restoring the latest controls and table picks.
+Run all checks the latest edits before execution. It includes Python and R source cells.
+R uses the notebook's direct and resolved CRAN pins, with direct pins taking precedence.
+Invalid R pins block the run and identify the refused field or limit.
+
+Retry runtime creates fresh sandbox frames, restoring the latest controls and table picks.
 
 ## Retired view output
 

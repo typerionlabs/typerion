@@ -148,6 +148,15 @@ export const installedPackagesSchema = v.pipe(
   v.check(packages => Object.keys(packages).length <= MAX_PACKAGES)
 );
 
+/** The fixed-version CRAN archives a run may install, with a digest when already known. */
+export const cranPinsSchema = v.pipe(
+  v.record(packageNameSchema, packagePinSchema),
+  v.check(
+    pins => Object.keys(pins).length <= MAX_PACKAGES,
+    `A run can pin at most ${MAX_PACKAGES} CRAN packages.`
+  )
+);
+
 /**
  * An R cell runs from its source, in webR. `packages` is what the notebook's lock pins for CRAN, both
  * the packages cells use and what those need, which the run installs at their pins.
@@ -157,12 +166,7 @@ const rCellSchema = v.strictObject({
   restoreControls: v.optional(controlSnapshotsSchema),
   language: v.literal('r'),
   source: v.string(),
-  packages: v.optional(
-    v.pipe(
-      v.record(packageNameSchema, packagePinSchema),
-      v.check(pins => Object.keys(pins).length <= MAX_PACKAGES)
-    )
-  )
+  packages: v.optional(cranPinsSchema)
 });
 
 const runCellSchema = v.union([typeScriptCellSchema, pythonCellSchema, rCellSchema, sqlCellSchema]);

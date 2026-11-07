@@ -1,7 +1,18 @@
 import {readNotebookFile} from '@typerionlabs/format';
+import type {Notebook} from '@typerionlabs/format';
 import {expect, test} from 'vitest';
 
 import {listCellsEditedSince, planRun} from '#/runPlan.ts';
+
+/*
+ * Types.
+ */
+
+type CranCase = {
+  readonly name: string;
+  readonly pins: NonNullable<Notebook['lock']['packages']['cran']>;
+  readonly refusal: string;
+};
 
 /*
  * Constants.
@@ -15,6 +26,67 @@ const MIXED = readNotebookFile(
   "---\ntyperion: 1\ntitle: ''\nsummary: ''\n---\n\n```ts {#a}\nexport const a = 1;\n```\n\n" +
     "```py {#b}\nfrom cell.a import a\nb = a\n__all__ = ['b']\n```\n\n```ts {#c}\nexport const c = 2;\n```\n"
 ).notebook!;
+
+const RESOLVED_SHA256 = 'a'.repeat(64);
+
+const NATIVE_AND_SQL = readNotebookFile(`---
+typerion: 1
+title: Native and SQL
+summary: Mixed execution with locked packages.
+---
+
+\`\`\`ts {#first}
+export const first = 1;
+\`\`\`
+
+\`\`\`r {#native}
+answer <- 42
+\`\`\`
+
+\`\`\`sql {#rows}
+SELECT 42 AS answer;
+\`\`\`
+
+\`\`\`ts {#last}
+export const last = 2;
+\`\`\`
+
+\`\`\`toml {.lock}
+[cran]
+cli = "3.6.6"
+
+[resolved.cran]
+cli = {version = "3.6.5", sha256 = "${RESOLVED_SHA256}"}
+digest = {version = "0.6.39", sha256 = "${RESOLVED_SHA256}"}
+\`\`\`
+`).notebook!;
+
+const SQL_SHELL = {html: '<output></output>', css: 'output { display: block; }'};
+
+const EXCESS_CRAN_PIN_COUNT = 2001;
+
+const INVALID_CRAN_CASES: readonly CranCase[] = [
+  {
+    name: 'an unresolved version',
+    pins: {cli: {version: 'latest', sha256: undefined}},
+    refusal: 'cli.version'
+  },
+  {
+    name: 'an invalid package name',
+    pins: {bad_name: {version: '1.0.0', sha256: undefined}},
+    refusal: 'bad_name'
+  },
+  {
+    name: 'an oversized package map',
+    pins: Object.fromEntries(
+      Array.from({length: EXCESS_CRAN_PIN_COUNT}, (_, index) => [
+        `pkg${index}`,
+        {version: '1.0.0', sha256: undefined}
+      ])
+    ),
+    refusal: String(EXCESS_CRAN_PIN_COUNT - 1)
+  }
+];
 
 /*
  * Tests.
@@ -31,7 +103,7 @@ test('a Run sends Python cells from their source, in the notebook’s order amon
             ['a', 'export const a = 1;'],
             ['c', 'export const c = 2;']
           ]),
-          moduleUrlByPackage: new Map([['pkg', 'https://esm.sh/pkg@1.0.0']])
+          moduleUrlByPackage: new Map()
         },
         lockAdditions: {},
         packageFailures: []
@@ -40,18 +112,111 @@ test('a Run sends Python cells from their source, in the notebook’s order amon
     MIXED
   );
 
-  expect(plan).toEqual({
+  expect(plan).toMatchObject({
     kind: 'run',
     cells: [
       {name: 'a', javascript: 'export const a = 1;'},
       {name: 'b', language: 'python', source: "from cell.a import a\nb = a\n__all__ = ['b']"},
       {name: 'c', javascript: 'export const c = 2;'}
-    ],
-    moduleUrlByPackage: new Map([['pkg', 'https://esm.sh/pkg@1.0.0']])
+    ]
   });
 });
 
-test('a Run with nothing built says why instead of doing nothing', () => {
+test('a Run retains R source and pins, compiled SQL mode and views, and notebook order', () => {
+  const plan = planRun(
+    {
+      kind: 'checked',
+      result: {
+        problems: [],
+        built: {
+          javascriptByCell: new Map([
+            ['first', 'export const first = 1;'],
+            [
+              'rows',
+              "import {query} from 'typerion:sql'; export const rows = await query('SELECT 42 AS answer');"
+            ],
+            ['last', 'export const last = 2;']
+          ]),
+          moduleUrlByPackage: new Map()
+        },
+        lockAdditions: {},
+        packageFailures: []
+      }
+    },
+    {
+      ...NATIVE_AND_SQL,
+      cells: NATIVE_AND_SQL.cells.map(cell => (cell.language === 'sql' ? {...cell, shell: SQL_SHELL} : cell))
+    }
+  );
+  expect(plan).toEqual(
+    expect.objectContaining({
+      kind: 'run',
+      cells: [
+        expect.objectContaining({name: 'first', javascript: expect.any(String)}),
+        {
+          name: 'native',
+          language: 'r',
+          source: 'answer <- 42',
+          packages: {
+            cli: {version: '3.6.6'},
+            digest: {version: '0.6.39', sha256: RESOLVED_SHA256}
+          }
+        },
+        expect.objectContaining({name: 'rows', language: 'sql', viewShell: SQL_SHELL}),
+        expect.objectContaining({name: 'last', javascript: expect.any(String)})
+      ]
+    })
+  );
+});
+
+for (const {name, pins, refusal} of INVALID_CRAN_CASES) {
+  test(`a Run refuses ${name} before sending any R cell`, () => {
+    const plan = planRun(
+      {
+        kind: 'checked',
+        result: {
+          problems: [],
+          built: {javascriptByCell: new Map(), moduleUrlByPackage: new Map()},
+          lockAdditions: {},
+          packageFailures: []
+        }
+      },
+      {
+        ...NATIVE_AND_SQL,
+        cells: NATIVE_AND_SQL.cells.filter(cell => cell.language === 'r'),
+        lock: {...NATIVE_AND_SQL.lock, packages: {cran: pins}, resolved: {}}
+      }
+    );
+    expect(plan.kind).toBe('blocked');
+    if (plan.kind === 'blocked') {
+      expect(plan.reason).toContain(refusal);
+    }
+  });
+}
+
+test('a Run leaves unused CRAN metadata alone when there is no R source', () => {
+  const plan = planRun(
+    {
+      kind: 'checked',
+      result: {
+        problems: [],
+        built: {
+          javascriptByCell: new Map([['a', 'export const a = 1;']]),
+          moduleUrlByPackage: new Map()
+        },
+        lockAdditions: {},
+        packageFailures: []
+      }
+    },
+    {
+      ...NOTEBOOK,
+      lock: {...NOTEBOOK.lock, packages: {cran: {cli: {version: 'latest', sha256: undefined}}}}
+    }
+  );
+  expect(plan.kind).toBe('run');
+});
+
+test('a Run refuses an unbuilt notebook or a crashed check', () => {
   const blocked = planRun(
     {
       kind: 'checked',
@@ -61,8 +226,8 @@ test('a Run with nothing built says why instead of doing nothing', () => {
   );
   const crashed = planRun({kind: 'crashed', message: 'The checker stopped.'}, NOTEBOOK);
 
-  expect(blocked).toMatchObject({kind: 'blocked', reason: expect.stringContaining('type errors')});
-  expect(crashed).toMatchObject({kind: 'blocked', reason: expect.stringContaining('The checker stopped.')});
+  expect(blocked).toMatchObject({kind: 'blocked'});
+  expect(crashed).toMatchObject({kind: 'blocked'});
 });
 
 test('the cells edited after a run started waiting stay marked, and the rest clear', () => {

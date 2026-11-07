@@ -1,6 +1,9 @@
+import type {BuiltNotebook} from '@typerionlabs/compiler';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook} from '@typerionlabs/format';
 import type {RunCell} from '@typerionlabs/runtime';
+import {cranPinsSchema} from '@typerionlabs/runtime/schemas';
+import * as v from 'valibot';
 
 /*
  * Constants.
@@ -13,9 +16,8 @@ const TYPE_ERRORS_REASON = 'The notebook has type errors. Fix them to run it.';
  */
 
 /**
- * What a press of Run does: run every built TypeScript cell and every Python cell in the notebook's
- * order, since a run drops any cell it leaves out, or say why it can't. Type errors anywhere block the
- * whole run, Python included, since a Python cell may read the TypeScript that failed.
+ * Runs built cells and native sources in notebook order, keeping SQL's compiled import graph.
+ * Type errors block every language because a reader may depend on the cell that failed its check.
  */
 export function planRun(
   outcome: CheckOutcome,
@@ -34,11 +36,7 @@ export function planRun(
   if (built === undefined) {
     return {kind: 'blocked', reason: TYPE_ERRORS_REASON};
   }
-  return {
-    kind: 'run',
-    cells: notebook.cells.flatMap(cell => computeRunCell(cell, built.javascriptByCell)),
-    moduleUrlByPackage: built.moduleUrlByPackage
-  };
+  return computeCheckedRun(built, notebook);
 }
 
 /**
@@ -52,7 +50,25 @@ export function listCellsEditedSince(
   return [...lastEditByCell].flatMap(([cellName, count]) => (count > startedAt ? [cellName] : []));
 }
 
-/** A cell as the runtime runs it: TypeScript as its built JavaScript, and Python from its source. */
+function computeCheckedRun(built: BuiltNotebook, notebook: Notebook): ReturnType<typeof planRun> {
+  const cranPins = computeCranPins(notebook);
+  if (cranPins?.success === false) {
+    return {kind: 'blocked', reason: computeCranPinProblem(cranPins.issues[0])};
+  }
+  const packages = cranPins?.output;
+  return {
+    kind: 'run',
+    cells: notebook.cells.flatMap((cell): readonly RunCell[] => {
+      if (cell.language === 'r') {
+        return [{name: cell.name, language: 'r', source: cell.source, packages}];
+      }
+      return computeRunCell(cell, built.javascriptByCell);
+    }),
+    moduleUrlByPackage: built.moduleUrlByPackage
+  };
+}
+
+/** Built SQL retains the same import graph and view shell as other compiled cells. */
 function computeRunCell(cell: Cell, javascriptByCell: ReadonlyMap<string, string>): readonly RunCell[] {
   if (cell.language === 'py') {
     return [{name: cell.name, language: 'python', source: cell.source}];
@@ -61,8 +77,22 @@ function computeRunCell(cell: Cell, javascriptByCell: ReadonlyMap<string, string
   if (javascript === undefined) {
     return [];
   }
-  // A view cell's shell goes with it, which the runtime writes into the cell's view frame.
-  return cell.shell === undefined
-    ? [{name: cell.name, javascript}]
-    : [{name: cell.name, javascript, viewShell: cell.shell}];
+  if (cell.language === 'sql') {
+    return [{name: cell.name, language: 'sql', javascript, viewShell: cell.shell}];
+  }
+  return [{name: cell.name, javascript, viewShell: cell.shell}];
+}
+
+/** The format's broad lock strings must fit the stricter run protocol before any cell is sent. */
+function computeCranPins(notebook: Notebook): v.SafeParseResult<typeof cranPinsSchema> | undefined {
+  if (!notebook.cells.some(cell => cell.language === 'r')) {
+    return undefined;
+  }
+  return v.safeParse(cranPinsSchema, {...notebook.lock.resolved.cran, ...notebook.lock.packages.cran});
+}
+
+function computeCranPinProblem(issue: v.BaseIssue<unknown>): string {
+  const path = v.getDotPath(issue);
+  const location = path === undefined ? 'CRAN lock' : `CRAN lock "${path}"`;
+  return `${location}: ${issue.message}`;
 }
