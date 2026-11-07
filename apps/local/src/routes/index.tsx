@@ -1,6 +1,7 @@
 import {createFileRoute} from '@tanstack/react-router';
 import {AppShell} from '@typerionlabs/editor';
 
+import {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -12,10 +13,12 @@ export const Route = createFileRoute('/')({
 });
 
 function Home() {
+  const {host} = Route.useRouteContext();
   return (
     <AppShell currentId={undefined}>
       <h1 className={title}>Typerion</h1>
       <p className={lede}>Interactive notebooks in your browser, kept in this browser’s storage.</p>
+      <OpenNotebookFile host={host} />
     </AppShell>
   );
 }

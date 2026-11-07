@@ -12,6 +12,12 @@ bun run check
 bun run test
 ```
 
+## Local notebooks
+
+Choose or drop a `.typerion.md` file on the local app’s home page to open a fresh draft in this
+browser. Opening keeps the notebook’s metadata and lock, without replacing an existing draft.
+Malformed files report their name and line; fix the file and choose it again to retry.
+
 ## File fields
 
 Pass `isDisabled` to `FileField` while an operation is pending. Choosing, dropping, pasting and Remove

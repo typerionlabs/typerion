@@ -1,6 +1,8 @@
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
+import {gotoHydrated, waitForHydration} from './page.fixture.ts';
+
 /*
  * Constants.
  */
@@ -86,24 +88,6 @@ test.describe('in a browser set to German', () => {
 /*
  * Helpers.
  */
-
-/** @sideEffect Opens `path`, and waits until its page has hydrated. */
-async function gotoHydrated(page: Page, path: string): Promise<void> {
-  await page.goto(path);
-  await waitForHydration(page);
-}
-
-/**
- * Waits until React has taken over the server's markup. A press before then reaches no handler, so a
- * spec that presses at once would test the network rather than the app.
- */
-async function waitForHydration(page: Page): Promise<void> {
-  await page.waitForFunction(() => {
-    const control = document.querySelector('nav button');
-    // React tags each element it hydrates with its own properties.
-    return control !== null && Object.keys(control).some(key => key.startsWith('__reactProps'));
-  });
-}
 
 /**
  * Chromium lists a frame as a target of its own only when it runs out of the page's process, so notebook

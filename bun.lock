@@ -22,6 +22,7 @@
         "@tanstack/react-router": "1.170.46",
         "@tanstack/react-start": "1.169.4",
         "@typerionlabs/editor": "workspace:*",
+        "@typerionlabs/format": "workspace:*",
         "@typerionlabs/runtime": "workspace:*",
         "@typerionlabs/ui": "workspace:*",
         "react": "19.3.1",

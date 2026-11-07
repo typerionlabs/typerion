@@ -12,7 +12,7 @@ import {routeTree} from '#/routeTree.gen.ts';
 /** One router per request on the server, with its own query cache and editor host. */
 export function getRouter() {
   const queryClient = new QueryClient();
-  const host = createLocalHost((href, options) => void router.navigate({href, replace: options?.replace}));
+  const host = createLocalHost((href, options) => router.navigate({href, replace: options?.replace}));
   // Every route's error page, since a route without its own takes no parent's.
   const router = createRouter({
     routeTree,
