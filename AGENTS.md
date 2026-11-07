@@ -18,6 +18,9 @@ every rule here applies there too.
 - **Nothing operational enters core:** moderation rules, providers, internal hosts, costs or abuse
   handling.
 - **Plans and decisions live in Notion,** not in this repo. Code and its comments carry their own why.
+- **Nothing about a maintainer's own setup:** no real machine or tailnet names, addresses, usernames
+  or home paths in code, tests, docs or fixtures. Use generic ones, such as `mac.tail1234.ts.net`, and
+  `milo` when a person's name is needed. A license's attribution is the exception.
 - **Typerion looks, feels and behaves as it does today.** This repo is a clean rebuild of a working product, not a new app: keep its design, interactions, shortcuts and hard-won fixes, and improve the architecture underneath.
 
 ## Product principles

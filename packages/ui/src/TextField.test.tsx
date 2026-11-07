@@ -45,7 +45,7 @@ test('a problem replaces the description, marks the field invalid and describes 
   const screen = await render(
     <TextField
       label="Email"
-      value="greg@"
+      value="milo@"
       onChange={() => undefined}
       autoComplete="email"
       type="email"
