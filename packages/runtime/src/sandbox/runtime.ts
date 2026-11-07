@@ -48,7 +48,9 @@ import {
   untrack
 } from '#/sandbox/signals.ts';
 import type {Signal, StateSignal} from '#/sandbox/signals.ts';
+import {disposeSqlRuntime} from '#/sandbox/sql/sqlModule.ts';
 import {createTableSelections, type DroppedPicks} from '#/sandbox/tableSelection.ts';
+import type {ViewModuleParts} from '#/sandbox/viewModule.ts';
 import {applyViewTheme, mountView} from '#/sandbox/views.ts';
 import type {MountedView} from '#/sandbox/views.ts';
 import {readLaneInput} from '#/sandbox/workerLane.ts';
@@ -99,7 +101,7 @@ type ImportedCellModule = {
 
 type LaneStep = Extract<CellStep, LaneCell>;
 
-type CellLanguage = LaneInput['language'];
+type CellLanguage = LaneInput['language'] | 'sql';
 
 /** What the runtime reads of each language that runs in a Worker of its own. */
 type LaneLanguageInfo = {
@@ -139,6 +141,7 @@ type CellRun = {
   readonly generation: number;
   readonly beginBody: () => void;
   readonly hasBodyBegun: () => boolean;
+  readonly hasBodyEnded: () => boolean;
   readonly bodyBegun: Promise<void>;
   readonly abandon: () => void;
   readonly isAbandoned: () => boolean;
@@ -189,7 +192,6 @@ const HOST_MESSAGE_HANDLERS: {
     withTableSelectionGeneration(generationByCell.get(message.cellName), () =>
       tableSelections.setMatch(message.cellName, message.match, message.revision)
     ),
-  // Only a Python or R cell can run past the loop check, so only their lanes have a cell to stop.
   'stop-cell': message => stopLaneCell(message.cellName),
   'drop-cells': message => dropCells(message.names)
 };
@@ -261,6 +263,12 @@ const lanes = Object.fromEntries(
     return [language, {lane, cellsInWorker}];
   })
 ) as {readonly [Language in LaneLanguage]: {readonly lane: Lane; readonly cellsInWorker: Set<string>}};
+
+window.addEventListener('pagehide', event => {
+  if (!event.persisted) {
+    disposeSqlRuntime();
+  }
+});
 
 const outcomeByCell = new Map<string, StepOutcome>();
 
@@ -760,7 +768,7 @@ async function runCell(runId: number, step: CellStep): Promise<StepOutcome> {
   postToHost({type: 'cell-started', runId, name});
   stopCellRun(name);
   restoreCellControls(step);
-  if ('language' in step) {
+  if ('source' in step) {
     return runLaneCell(runId, step);
   }
   const startedAt = performance.now();
@@ -787,7 +795,7 @@ async function runCell(runId: number, step: CellStep): Promise<StepOutcome> {
  * own words.
  */
 function computeStep(cell: RunCell, names: ReadonlySet<string>): CellStep {
-  if ('language' in cell) {
+  if ('source' in cell) {
     const cellImports = LANE_LANGUAGES[cell.language].listCellImports(cell.source);
     return {...cell, cellImports: cellImports.filter(name => names.has(name))};
   }
@@ -804,7 +812,7 @@ async function runLaneCell(runId: number, step: LaneStep): Promise<StepOutcome> 
   const {name, language} = step;
   const info = LANE_LANGUAGES[language];
   const startedAt = performance.now();
-  const cellRun = createCellRun(name, undefined, change => invalidateCell(name, change));
+  const cellRun = createCellRun(name, undefined, change => invalidateCell(name, change), language);
   runByCell.set(name, cellRun);
   const result = await readInputsAndRun(step, cellRun);
   if (runByCell.get(name) !== cellRun) {
@@ -919,11 +927,24 @@ function loseWorkerState(cellsInWorker: Set<string>, endedBy: string | undefined
 
 /** @sideEffect Stops the cell in whichever lane is running it. */
 function stopLaneCell(cellName: string): void {
-  for (const {lane} of Object.values(lanes)) {
-    if (lane.stop(cellName)) {
-      return;
-    }
+  const step = notebook.steps.find(candidate => candidate.name === cellName);
+  if (step === undefined) {
+    return;
   }
+  if ('javascript' in step) {
+    stopPendingScriptCell(cellName);
+    return;
+  }
+  lanes[step.language].lane.stop(cellName);
+}
+
+/** @sideEffect Stops the pending body's owned effects and query disposers. */
+function stopPendingScriptCell(cellName: string): void {
+  const cellRun = runByCell.get(cellName);
+  if (cellRun === undefined || cellRun.hasBodyEnded()) {
+    return;
+  }
+  cellRun.stopEffects();
 }
 
 /** A lane's error is already the cell's own words, with only its own lines, so it's sent as it is. */
@@ -942,7 +963,7 @@ async function evaluateCell(
   startedAt: number
 ): Promise<StepOutcome> {
   const {name} = step;
-  const cellRun = createCellRun(name, view, change => invalidateCell(name, change));
+  const cellRun = createCellRun(name, view, change => invalidateCell(name, change), readLanguage(step));
   runByCell.set(name, cellRun);
   const bodyPreludeUrl = createModuleUrl(computeBodyPreludeSource(name, cellRun.key));
   const preludeUrlByModule = new Map(
@@ -1183,11 +1204,15 @@ function restoreCellControls(step: CellStep): void {
   }
 }
 
-/** An effect made after the run ended, as by a timer it left behind, stops at once. */
+/**
+ * An effect made after the run ended, as by a timer it left behind, stops at once.
+ * @sideEffect Creates run-owned controls, bindings and teardown state.
+ */
 function createCellRun(
   cellName: string,
   view: MountedView | undefined,
-  onInvalidate: (change: Invalidation) => void
+  onInvalidate: (change: Invalidation) => void,
+  language: CellLanguage
 ): CellRun {
   const generation = generationByCell.get(cellName);
   if (generation === undefined) {
@@ -1196,11 +1221,21 @@ function createCellRun(
   const stops = new Set<() => void>();
   const state: {
     tracking: ReturnType<typeof beginTracking> | undefined;
+    isTrackingEnded: boolean;
+    previousDisposer: typeof runningBody.addDisposer;
     isBodyDone: boolean;
     isStopped: boolean;
     isDisposed: boolean;
     isAbandoned: boolean;
-  } = {tracking: undefined, isBodyDone: false, isStopped: false, isDisposed: false, isAbandoned: false};
+  } = {
+    tracking: undefined,
+    isTrackingEnded: false,
+    previousDisposer: undefined,
+    isBodyDone: false,
+    isStopped: false,
+    isDisposed: false,
+    isAbandoned: false
+  };
   const key = nextRunKey.value;
   // The ES2023 target uses the synchronous Promise constructor to initialize its disposal callback.
   let resolveDisposed: () => void;
@@ -1232,27 +1267,26 @@ function createCellRun(
     }
     stops.add(dispose);
   };
-  const modules = createBuiltInModules(runEffect, controls.placer, {
-    binding: view === undefined ? undefined : {...view, theme},
-    scope: {effect: runEffect, addDisposer},
-    onLegend: entries => {
-      if (!state.isDisposed) {
-        postToHost({type: 'cell-legend', name: cellName, entries: [...entries]}, generation);
-      }
-    },
-    visible: readVisible(cellName),
-    theme,
-    reducedMotion,
-    face,
-    selectRows: (data, rows, selection) => {
-      if (state.isDisposed) {
-        throw new Error(`cell:${cellName}'s run ended before it drew its table.`);
-      }
-      return withTableSelectionGeneration(generation, () =>
-        tableSelections.bind(cellName, data, rows, selection)
-      );
+  const scope = {effect: runEffect, addDisposer};
+  const endTracking = (): void => {
+    if (state.tracking === undefined || state.isTrackingEnded) {
+      return;
     }
-  });
+    state.isTrackingEnded = true;
+    state.tracking.end();
+  };
+  const finishSqlInputs = (): void => {
+    endTracking();
+    if (runningBody.addDisposer === addDisposer) {
+      runningBody.addDisposer = state.previousDisposer;
+    }
+  };
+  const modules = createBuiltInModules(
+    runEffect,
+    controls.placer,
+    createRunViewParts(cellName, generation, view, scope, face, state),
+    language === 'sql' ? finishSqlInputs : undefined
+  );
   const stopEffects = (): void => {
     state.isStopped = true;
     for (const stop of stops) {
@@ -1266,21 +1300,22 @@ function createCellRun(
     }
     controls.endBody();
     face.end();
-    if (state.tracking === undefined || state.isBodyDone) {
-      return;
-    }
     state.isBodyDone = true;
-    state.tracking.end();
+    endTracking();
   };
   return {
     key,
     generation,
     beginBody: () => {
+      if (language === 'sql') {
+        state.previousDisposer = runningBody.addDisposer;
+      }
       state.tracking ??= beginTracking(onInvalidate);
       runningBody.addDisposer = addDisposer;
       body.resolve();
     },
     hasBodyBegun: () => state.tracking !== undefined,
+    hasBodyEnded: () => state.isBodyDone,
     bodyBegun,
     abandon: () => {
       state.isAbandoned = true;
@@ -1309,7 +1344,39 @@ function createCellRun(
     // A run that's over shows no table, so a query while the cell runs again waits for the new one's.
     readTable: () => (state.isDisposed ? undefined : face.readTable()),
     watchControls: onChange => controls.watch(runEffect, onChange),
-    scope: {effect: runEffect, addDisposer}
+    scope
+  };
+}
+
+/** @sideEffect Binds view callbacks to this incarnation and its teardown state. */
+function createRunViewParts(
+  cellName: string,
+  generation: number,
+  view: MountedView | undefined,
+  scope: CellRun['scope'],
+  face: ViewModuleParts['face'],
+  state: {readonly isDisposed: boolean}
+): ViewModuleParts {
+  return {
+    binding: view === undefined ? undefined : {...view, theme},
+    scope,
+    onLegend: entries => {
+      if (!state.isDisposed) {
+        postToHost({type: 'cell-legend', name: cellName, entries: [...entries]}, generation);
+      }
+    },
+    visible: readVisible(cellName),
+    theme,
+    reducedMotion,
+    face,
+    selectRows: (data, rows, selection) => {
+      if (state.isDisposed) {
+        throw new Error(`cell:${cellName}'s run ended before it drew its table.`);
+      }
+      return withTableSelectionGeneration(generation, () =>
+        tableSelections.bind(cellName, data, rows, selection)
+      );
+    }
   };
 }
 

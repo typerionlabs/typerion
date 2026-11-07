@@ -1,0 +1,652 @@
+import {AsyncDuckDBConnection} from '@duckdb/duckdb-wasm';
+import {afterEach, describe, expect, test, vi} from 'vite-plus/test';
+
+import {createSqlRunner} from '#/sandbox/sql/sqlRunner.ts';
+import type {SqlRunner} from '#/sandbox/sql/sqlRunner.ts';
+import {readTableColumns} from '#/sandbox/tableColumns.ts';
+import {computeTableData} from '#/sandbox/tables.ts';
+import {createTableSelections} from '#/sandbox/tableSelection.ts';
+
+/*
+ * Constants.
+ */
+
+const SQL_TIMEOUT_MS = 90_000;
+const runners: SqlRunner[] = [];
+
+/*
+ * Tests.
+ */
+
+afterEach(() => {
+  for (const runner of runners.splice(0)) {
+    runner.dispose();
+  }
+  vi.unstubAllGlobals();
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('SQL with the checked DuckDB engine', () => {
+  test(
+    'queries typed rows and bound values, preserves result values, and recovers after bad SQL',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const tables = {
+        'cell.data': [
+          {
+            name: "a'); drop table data; --",
+            count: 1,
+            day: new Date('2024-01-01'),
+            ok: true,
+            data: {x: [1, 2]}
+          },
+          {name: 'second', count: 2, day: new Date('2024-02-01'), ok: false, data: {x: []}}
+        ]
+      };
+      const rows = await runner.run(
+        'select * from cell.data where name = $cell.controls.name',
+        tables,
+        {'cell.controls.name': "a'); drop table data; --"},
+        signal
+      );
+      expect([...rows]).toEqual([tables['cell.data'][0]]);
+      expect(Object.keys(rows)).toEqual(['0']);
+      expect(
+        (await runner.run("select getvariable('cell.controls.name') as leftover", {}, {}, signal))[0]
+      ).toEqual({leftover: undefined});
+      const next = await runner.run(
+        'select count(*) as count from cell.data where count in $cell.controls.counts',
+        tables,
+        {'cell.controls.counts': [1, 2]},
+        signal
+      );
+      expect(next[0]).toEqual({count: 2});
+      await expect(runner.run('select broken syntax from', {}, {}, signal)).rejects.toThrow();
+      await expect(runner.run('select * from cell.absent', {}, {}, signal)).rejects.toThrow('has no data');
+      expect((await runner.run('select 42 as answer', {}, {}, signal))[0]).toEqual({answer: 42});
+      const empty = Object.assign([], {columnTypes: [{name: 'value', type: 'number', hasBlank: false}]});
+      const emptyResult = await runner.run(
+        'select value + 1 as next from cell.empty',
+        {'cell.empty': empty},
+        {},
+        signal
+      );
+      expect([...emptyResult]).toEqual([]);
+      expect(
+        (
+          await runner.run(
+            'select count(*) as count from cell.empty',
+            {'cell.empty': emptyResult},
+            {},
+            signal
+          )
+        )[0]
+      ).toEqual({count: 0});
+      const sourceRows = [{id: 1, day: new Date('2024-01-01')}];
+      const selection = createTableSelections(() => undefined).bind(
+        'source',
+        computeTableData(sourceRows).data,
+        sourceRows,
+        {mode: 'many', key: 'id'}
+      );
+      const picked = selection.value.get();
+      expect(
+        (await runner.run('select id, day from cell.picked', {'cell.picked': picked}, {}, signal)).length
+      ).toBe(0);
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'keeps integer table arithmetic and binds bigint lists without rounding their values',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const divided = await runner.run(
+        'select id // 2 as half from cell.input order by id',
+        {'cell.input': [{id: 3}, {id: 5}]},
+        {},
+        signal
+      );
+      expect([...divided]).toEqual([{half: 1}, {half: 2}]);
+      const exact = await runner.run(
+        'select cast($cell.controls.ids[1] as varchar) as first_id, cast($cell.controls.ids[2] as varchar) as second_id, array_length($cell.controls.ids) as count',
+        {},
+        {'cell.controls.ids': [9007199254740993n, 9007199254740995n]},
+        signal
+      );
+      expect(exact[0]).toEqual({first_id: '9007199254740993', second_id: '9007199254740995', count: 2});
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'binds ASCII-case aliases of each logical table only once',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const rows = [{id: 1}, {id: 2}];
+      const joined = await runner.run(
+        'select a.id from cell.data a join CELL.DATA b on a.id = b.id order by a.id',
+        {'cell.data': rows, 'CELL.DATA': rows},
+        {},
+        signal
+      );
+      expect([...joined]).toEqual(rows);
+      const exported = await runner.run(
+        'select a.id from cell.main.data a join CELL.MAIN.DATA b on a.id = b.id order by a.id',
+        {'cell.main.data': rows, 'CELL.MAIN.DATA': rows},
+        {},
+        signal
+      );
+      expect([...exported]).toEqual(rows);
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'keeps root data separate from a main cell export and preserves qualified column references',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const tables = {
+        'cell.data': [{id: 1, root: 'root data'}],
+        'cell.main.data': [{id: 1, exported: 'main export'}]
+      };
+      expect(
+        (
+          await runner.run(
+            'select a.root, b.exported from cell.data a join cell.main.data b on a.id = b.id',
+            tables,
+            {},
+            signal
+          )
+        )[0]
+      ).toEqual({root: 'root data', exported: 'main export'});
+      expect(
+        (
+          await runner.run(
+            'select cell.data.root, cell.main.data.exported from cell.data cross join cell.main.data',
+            tables,
+            {},
+            signal
+          )
+        )[0]
+      ).toEqual({root: 'root data', exported: 'main export'});
+      expect(
+        (await runner.run('select cell.data.root as value from cell.data', tables, {}, signal))[0]
+      ).toEqual({value: 'root data'});
+      expect(
+        (
+          await runner.run(
+            `select 'é🙂' as unicode, CELL.MAIN.DATA.exported as "cell.main.data.exported",
+              'cell.main.data.exported' as literal, $$cell.main.data.exported$$ as dollar
+             from cell.main.data`,
+            tables,
+            {},
+            signal
+          )
+        )[0]
+      ).toEqual({
+        unicode: 'é🙂',
+        'cell.main.data.exported': 'main export',
+        literal: 'cell.main.data.exported',
+        dollar: 'cell.main.data.exported'
+      });
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test.each(['native', 'collision'] as const)(
+    'leaves alias, struct, CTE and correlated scope resolution to DuckDB with %s table paths',
+    async mode => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const tables = {
+        'cell.data': [{id: 1}],
+        ...(mode === 'collision' ? {'cell.main.data': [{id: 9}]} : {})
+      };
+      const queries = [
+        [
+          "select cell.data.id as value from (select {'id': 2} as data) as cell cross join cell.data as src",
+          2
+        ],
+        [
+          "with cell as (select {'id': 3} as data) select cell.data.id as value from cell cross join cell.data as src",
+          3
+        ],
+        [
+          "select (select cell.data.id + src.id) as value from (select {'id': 4} as data) as cell cross join cell.data as src",
+          5
+        ]
+      ] as const;
+      for (const [source, value] of queries) {
+        expect((await runner.run(source, tables, {}, signal))[0]).toEqual({value});
+      }
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test.each(['native', 'collision'] as const)(
+    'executes appended UPDATE, INSERT and DELETE on original %s root and export paths',
+    async mode => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const target = mode === 'collision' ? 'cell.main.data' : 'cell.source.rows';
+      const tables = {'cell.data': [{id: 10}], [target]: [{id: 1}]};
+      const rows = await runner.run(
+        `select id, (select max(id) from cell.data) as root_id from ${target} order by id;
+         update ${target} set id = 2;
+         insert into ${target} values (3), (4);
+         delete from ${target} where id = 4;
+         update cell.data set id = 11;
+         insert into cell.data values (12);
+         delete from cell.data where id = 12`,
+        tables,
+        {},
+        signal
+      );
+      expect([...rows]).toEqual([
+        {id: 2, root_id: 11},
+        {id: 3, root_id: 11}
+      ]);
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test.each(['implicit', 'explicit', 'prior-cell'] as const)(
+    'preserves the default database/schema and restores the exact %s search path after a collision',
+    async configuration => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      if (configuration !== 'implicit') {
+        await runner.run(
+          configuration === 'explicit'
+            ? "select 0 as value; create schema search_context; set search_path = 'search_context,main'"
+            : "select 0 as value; set search_path = 'main,cell.main'",
+          {},
+          {},
+          signal
+        );
+      }
+      const context =
+        "current_setting('search_path') as path, current_database() as database_name, current_schema() as schema_name";
+      const before = (await runner.run(`select ${context}`, {}, {}, signal))[0];
+      const during = (
+        await runner.run(
+          `select ${context}, root.id as root_id, exported.id as export_id
+           from cell.data root cross join cell.main.data exported`,
+          {'cell.data': [{id: 1}], 'cell.main.data': [{id: 9}]},
+          {},
+          signal
+        )
+      )[0];
+      expect(during).toMatchObject({
+        database_name: before?.database_name,
+        schema_name: before?.schema_name,
+        root_id: 1,
+        export_id: 9
+      });
+      expect((await runner.run(`select ${context}`, {}, {}, signal))[0]).toEqual(before);
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'retires a generation if restoring its collision search path fails',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      await runner.run('select 0 as value', {}, {}, signal);
+      const nativeQuery = vi.spyOn(AsyncDuckDBConnection.prototype, 'query');
+      nativeQuery.mockRestore();
+      const query = vi.spyOn(AsyncDuckDBConnection.prototype, 'query').mockImplementation(function (
+        this: AsyncDuckDBConnection,
+        source: string
+      ) {
+        if (source === "set search_path = ''") {
+          return Promise.reject(new Error('The search path could not be restored.'));
+        }
+        return nativeQuery.call(this, source);
+      });
+      try {
+        const outcomes = await Promise.allSettled([
+          runner.run(
+            'select root.id from cell.data root cross join cell.main.data exported',
+            {'cell.data': [{id: 1}], 'cell.main.data': [{id: 2}]},
+            {},
+            signal
+          ),
+          runner.run('select 3 as value', {}, {}, signal)
+        ]);
+        expect(outcomes.map(outcome => outcome.status)).toEqual(['rejected', 'rejected']);
+        const failed = outcomes[0];
+        if (failed?.status !== 'rejected') {
+          throw new Error('The failed search-path restoration unexpectedly succeeded.');
+        }
+        expect(String(failed.reason)).toContain('Restoring the SQL search path failed');
+        expect(String(failed.reason)).toContain('could not be restored');
+      } finally {
+        query.mockRestore();
+      }
+      expect((await runner.run('select 4 as value', {}, {}, signal))[0]).toEqual({value: 4});
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'returns precision-qualified timestamps as dates with schema retained by subsequent SQL',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const rows = await runner.run(
+        `select
+          timestamp_s '2024-01-01 00:00:00' as seconds,
+          timestamp_ms '2024-01-01 00:00:00.123' as millis,
+          timestamp_ns '2024-01-01 00:00:00.123000000' as nanos,
+          cast(null as timestamp_ns) as blank`,
+        {},
+        {},
+        signal
+      );
+      expect(rows[0]).toEqual({
+        seconds: new Date('2024-01-01T00:00:00.000Z'),
+        millis: new Date('2024-01-01T00:00:00.123Z'),
+        nanos: new Date('2024-01-01T00:00:00.123Z'),
+        blank: undefined
+      });
+      expect(readTableColumns(rows)).toEqual([
+        {name: 'seconds', type: 'date', hasBlank: false},
+        {name: 'millis', type: 'date', hasBlank: false},
+        {name: 'nanos', type: 'date', hasBlank: false},
+        {name: 'blank', type: 'date', hasBlank: true}
+      ]);
+      expect(
+        (
+          await runner.run(
+            `select typeof(seconds) as seconds_kind, typeof(millis) as millis_kind,
+              typeof(nanos) as nanos_kind, typeof(blank) as blank_kind,
+              millis + interval 1 day as tomorrow from cell.dates`,
+            {'cell.dates': rows},
+            {},
+            signal
+          )
+        )[0]
+      ).toEqual({
+        seconds_kind: 'TIMESTAMP',
+        millis_kind: 'TIMESTAMP',
+        nanos_kind: 'TIMESTAMP',
+        blank_kind: 'TIMESTAMP',
+        tomorrow: new Date('2024-01-02T00:00:00.123Z')
+      });
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'retires queued queries without running them or disturbing the surviving query',
+    async () => {
+      const runner = start();
+      const retired = new AbortController();
+      const running = runner.run('select 1 as value', {}, {}, new AbortController().signal);
+      const dropped = runner.run('select * from missing_table', {}, {}, retired.signal);
+      retired.abort(new Error('The SQL cell was dropped.'));
+      const rejected = expect(dropped).rejects.toThrow('was dropped');
+      const survivor = runner.run('select 3 as value', {}, {}, new AbortController().signal);
+      await rejected;
+      expect((await running)[0]).toEqual({value: 1});
+      expect((await survivor)[0]).toEqual({value: 3});
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test('disposing during an engine download settles pending work without waiting for the download', async () => {
+    vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
+    const runner = start();
+    const pending = runner.run('select 1', {}, {}, new AbortController().signal);
+    await Promise.resolve();
+    runner.dispose();
+    await expect(pending).rejects.toThrow('was disposed');
+    await expect(runner.run('select 2', {}, {}, new AbortController().signal)).rejects.toThrow(
+      'was disposed'
+    );
+  });
+
+  test(
+    'fails already-queued work with its crashed generation and restarts only for a later invocation',
+    async () => {
+      const NativeWorker = Worker;
+      const count = {started: 0};
+      const url = URL.createObjectURL(
+        new Blob(["throw new Error('SQL worker load failed');"], {type: 'text/javascript'})
+      );
+      vi.stubGlobal(
+        'Worker',
+        class extends NativeWorker {
+          constructor(script: string | URL, options?: WorkerOptions) {
+            count.started += 1;
+            super(count.started === 1 ? url : script, options);
+          }
+        }
+      );
+      try {
+        const runner = start();
+        const signal = new AbortController().signal;
+        const outcomes = await Promise.allSettled([
+          runner.run('select 1 as value', {}, {}, signal),
+          runner.run('select 2 as value', {}, {}, signal),
+          runner.run('select 3 as value', {}, {}, signal)
+        ]);
+        expect(outcomes.map(outcome => outcome.status)).toEqual(['rejected', 'rejected', 'rejected']);
+        for (const outcome of outcomes) {
+          if (outcome.status === 'rejected') {
+            expect(String(outcome.reason)).toContain('SQL stopped unexpectedly');
+          }
+        }
+        expect(count.started).toBe(1);
+        expect((await runner.run('select 4 as value', {}, {}, signal))[0]).toEqual({value: 4});
+        expect(count.started).toBe(2);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'does not execute a query retired after DESCRIBE and leaves its sequence untouched',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      await runner.run('select 1 as value; create sequence retirement_probe', {}, {}, signal);
+      const retired = new AbortController();
+      // A restored spy keeps its native delegate separate from the cancellation spy.
+      const send = vi.spyOn(AsyncDuckDBConnection.prototype, 'send');
+      send.mockRestore();
+      const boundary = vi.spyOn(AsyncDuckDBConnection.prototype, 'send').mockImplementation(async function (
+        this: AsyncDuckDBConnection,
+        source: string
+      ) {
+        const result = await send.call(this, source);
+        if (source === 'describe __typerion_result') {
+          retired.abort(new Error('The SQL cell was retired after its columns arrived.'));
+        }
+        return result;
+      });
+      try {
+        await expect(
+          runner.run("select nextval('retirement_probe') as value", {}, {}, retired.signal)
+        ).rejects.toThrow('retired after its columns arrived');
+      } finally {
+        boundary.mockRestore();
+      }
+      expect((await runner.run("select nextval('retirement_probe') as value", {}, {}, signal))[0]).toEqual({
+        value: 1
+      });
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'preserves a query error, reports every failed cleanup, and retires an aborted transaction',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const outcomes = await Promise.allSettled([
+        runner.run(
+          "select $cell.controls.keep as value; begin; select cast('bad' as integer)",
+          {},
+          {'cell.controls.keep': 1},
+          signal
+        ),
+        runner.run('select 2 as value', {}, {}, signal)
+      ]);
+      expect(outcomes.map(outcome => outcome.status)).toEqual(['rejected', 'rejected']);
+      const first = outcomes[0];
+      if (first?.status !== 'rejected') {
+        throw new Error('The failing transaction unexpectedly finished.');
+      }
+      const message = String(first.reason);
+      expect(message).toContain("Could not convert string 'bad'");
+      expect(message).toContain('Dropping the SQL result failed');
+      expect(message).toContain('Resetting SQL parameter cell.controls.keep failed');
+      expect(message).toContain('Detaching SQL input tables failed');
+      expect(
+        (await runner.run("select getvariable('cell.controls.keep') is null as cleared", {}, {}, signal))[0]
+      ).toEqual({cleared: true});
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'preserves Unicode, quoted semicolons, comments and macro statements in their original order',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const first = await runner.run(
+        "select 'l''é;🙂' as label; -- ignored ;\ncreate macro probe_text() as $$a;b$$; /* ignored ; */ create macro probe_rows() as table (select probe_text() as text union all select 'é;🙂' as text); select probe_text(); -- trailing ;",
+        {},
+        {},
+        signal
+      );
+      expect(first[0]).toEqual({label: "l'é;🙂"});
+      expect([...(await runner.run('select * from probe_rows()', {}, {}, signal))]).toEqual([
+        {text: 'a;b'},
+        {text: 'é;🙂'}
+      ]);
+      await expect(
+        runner.run('select 1 as value; create sequence parse_guard; select from', {}, {}, signal)
+      ).rejects.toThrow('syntax error');
+      await runner.run('select 1 as value; create sequence parse_guard', {}, {}, signal);
+      expect((await runner.run("select nextval('parse_guard') as value", {}, {}, signal))[0]).toEqual({
+        value: 1
+      });
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'retiring a long appended setup statement lets already-queued SQL finish in the same engine',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      await runner.run('select 0 as value', {}, {}, signal);
+      const retired = new AbortController();
+      const query = vi.spyOn(AsyncDuckDBConnection.prototype, 'query');
+      query.mockRestore();
+      const send = vi.spyOn(AsyncDuckDBConnection.prototype, 'send');
+      send.mockRestore();
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      const retireSource = (source: string): void => {
+        if (source.includes('range(1000000000000)') && !source.startsWith('select json_serialize_sql(')) {
+          timers.push(setTimeout(() => retired.abort(new Error('Retired during authored setup.')), 0));
+        }
+      };
+      vi.spyOn(AsyncDuckDBConnection.prototype, 'query').mockImplementation(function (
+        this: AsyncDuckDBConnection,
+        source: string
+      ) {
+        const result = query.call(this, source);
+        retireSource(source);
+        return result;
+      });
+      vi.spyOn(AsyncDuckDBConnection.prototype, 'send').mockImplementation(function (
+        this: AsyncDuckDBConnection,
+        source: string
+      ) {
+        const result = send.call(this, source);
+        retireSource(source);
+        return result;
+      });
+      try {
+        const outcomes = await Promise.allSettled([
+          runner.run(
+            'select 1 as value; select sum(i) as ignored from range(1000000000000) t(i)',
+            {},
+            {},
+            retired.signal
+          ),
+          runner.run('select 9 as value', {}, {}, signal)
+        ]);
+        expect(outcomes.map(outcome => outcome.status)).toEqual(['rejected', 'fulfilled']);
+        const stopped = outcomes[0];
+        const survived = outcomes[1];
+        if (stopped?.status !== 'rejected' || survived?.status !== 'fulfilled') {
+          throw new Error('Retiring the setup statement failed to release the queued query.');
+        }
+        expect(String(stopped.reason)).toContain('Retired during authored setup.');
+        expect(survived.value[0]).toEqual({value: 9});
+      } finally {
+        for (const timer of timers) {
+          clearTimeout(timer);
+        }
+      }
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'blocks author-selected network files and extensions without preventing bound table reads',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      await expect(
+        runner.run("select * from read_text('https://example.com/private.csv')", {}, {}, signal)
+      ).rejects.toThrow();
+      await expect(
+        runner.run("select 1 as value; load 'https://example.com/untrusted.duckdb_extension'", {}, {}, signal)
+      ).rejects.toThrow();
+      expect(
+        (await runner.run('select value from cell.input', {'cell.input': [{value: 7}]}, {}, signal))[0]
+      ).toEqual({value: 7});
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test('never starts a Worker or fetches engine files until a query runs', () => {
+    const fetcher = vi.fn(() => {
+      throw new Error('unexpected download');
+    });
+    const worker = vi.fn(() => {
+      throw new Error('unexpected Worker');
+    });
+    vi.stubGlobal('fetch', fetcher);
+    vi.stubGlobal('Worker', worker);
+    start().dispose();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(worker).not.toHaveBeenCalled();
+  });
+});
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Tracks the runner so each real-engine case releases it during teardown. */
+function start(): SqlRunner {
+  const runner = createSqlRunner();
+  runners.push(runner);
+  return runner;
+}

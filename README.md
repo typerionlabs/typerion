@@ -66,6 +66,20 @@ Unwritten SQL cells keep their declared column types on empty rows without loadi
 If collecting metadata would read an accessor, the whole transferred value travels without private
 column hints. Hint discovery does not evaluate authored getters or iterators.
 
+## SQL queries
+
+SQL cells and `typerion:sql.query` use DuckDB, loaded when a query first runs. Results are ordinary
+JavaScript arrays with private column types; table display pages those arrays in memory.
+
+Queries bind earlier cells and controls as data. A script's first `SELECT` reads the state after its
+remaining setup statements. Use table aliases if DuckDB reports ambiguous references.
+
+Stop cancels an active query from a SQL or TypeScript cell. Other cells keep their queue order.
+SQL numbers become JavaScript numbers and may round wide integers; cast to `VARCHAR` to retain digits.
+
+The Worker uses pinned, verified engine and JSON-extension bytes. Author-selected file URLs and
+unapproved extension `LOAD`s cannot make network requests through its loader.
+
 ## Editing and runs
 
 Add, rename, reorder and delete cells from their controls. Renaming a cell rewrites its readers'

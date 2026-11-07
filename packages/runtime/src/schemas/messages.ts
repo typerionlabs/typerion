@@ -117,6 +117,9 @@ const typeScriptCellSchema = v.strictObject({
   viewShell: v.optional(viewShellSchema)
 });
 
+/** SQL keeps its compiled import metadata and runs its query in DuckDB's lazy Worker. */
+const sqlCellSchema = v.strictObject({...typeScriptCellSchema.entries, language: v.literal('sql')});
+
 /** A Python cell runs from its source, in Pyodide. */
 const pythonCellSchema = v.strictObject({
   name: textSchema,
@@ -162,7 +165,7 @@ const rCellSchema = v.strictObject({
   )
 });
 
-const runCellSchema = v.union([typeScriptCellSchema, pythonCellSchema, rCellSchema]);
+const runCellSchema = v.union([typeScriptCellSchema, pythonCellSchema, rCellSchema, sqlCellSchema]);
 
 /** A module of the package CDN by its full URL, which is all the runtime page's policy lets load. */
 const packageModuleUrlSchema = v.pipe(

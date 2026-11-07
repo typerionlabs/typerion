@@ -8,6 +8,7 @@ import {buildNotebook, listBuiltInExports} from '@typerionlabs/compiler';
 import type {CompileTools} from '@typerionlabs/compiler';
 import {loadCompileTools} from '@typerionlabs/compiler/node';
 import {readNotebookFile} from '@typerionlabs/format';
+import type {Cell} from '@typerionlabs/format';
 import {build} from 'vite-plus';
 import type {TestProject} from 'vite-plus/test/node';
 
@@ -20,6 +21,8 @@ import type {RunCell} from '#/schemas/messages.ts';
  */
 
 type BuiltFixture = readonly RunCell[];
+
+type CompiledFixtureCell = Extract<RunCell, {readonly javascript: string}>;
 
 type FixtureBuild = {
   readonly cells: BuiltFixture;
@@ -197,7 +200,10 @@ async function buildFixtures(): Promise<Readonly<Record<string, FixtureBuild>>> 
   return Object.fromEntries(built);
 }
 
-/** A fixture that imports a package resolves it on esm.sh, as the editor's check does. */
+/**
+ * A fixture that imports a package resolves it on esm.sh, as the editor's check does.
+ * @sideEffect Reads and compiles the fixture source.
+ */
 async function buildFixture(tools: CompileTools, name: string): Promise<readonly [string, FixtureBuild]> {
   const read = readNotebookFile(readFileSync(new URL(`${name}${FILE_SUFFIX}`, FIXTURES), 'utf8'));
   if (read.notebook === undefined) {
@@ -213,26 +219,46 @@ async function buildFixture(tools: CompileTools, name: string): Promise<readonly
   if (result.built === undefined) {
     throw new Error(`The fixture ${name} doesn't build: ${JSON.stringify(result.problems)}`);
   }
-  const shellByCell = new Map(read.notebook.cells.map(cell => [cell.name, cell.shell]));
-  const builtByCell = new Map(
-    [...result.built.javascriptByCell].map(([cellName, javascript]): [string, RunCell] => {
-      const viewShell = shellByCell.get(cellName);
-      return [
-        cellName,
-        viewShell === undefined ? {name: cellName, javascript} : {name: cellName, javascript, viewShell}
-      ];
-    })
-  );
-  // In the notebook's order, as an editor sends a run, with each Python and R cell as its source.
-  const cells = read.notebook.cells.flatMap((cell): readonly RunCell[] => {
-    if (cell.language === 'py') {
-      return [{name: cell.name, language: 'python', source: cell.source}];
-    }
-    if (cell.language === 'r') {
-      return [{name: cell.name, language: 'r', source: cell.source}];
-    }
-    const built = builtByCell.get(cell.name);
-    return built === undefined ? [] : [built];
-  });
+  const builtByCell = computeCompiledFixtureCells(read.notebook.cells, result.built.javascriptByCell);
+  // Native-language cells have no emitted JavaScript, so preserve the notebook's full order.
+  const cells = read.notebook.cells.flatMap(cell => computeFixtureRunCells(cell, builtByCell));
   return [name, {cells, packages: Object.fromEntries(result.built.moduleUrlByPackage)}];
+}
+
+function computeCompiledFixtureCells(
+  cells: readonly Cell[],
+  javascriptByCell: ReadonlyMap<string, string>
+): ReadonlyMap<string, CompiledFixtureCell> {
+  const metadataByCell = new Map(cells.map(cell => [cell.name, cell] as const));
+  const builtByCell = new Map<string, CompiledFixtureCell>();
+  for (const [cellName, javascript] of javascriptByCell) {
+    builtByCell.set(cellName, computeCompiledFixtureCell(cellName, javascript, metadataByCell.get(cellName)));
+  }
+  return builtByCell;
+}
+
+function computeCompiledFixtureCell(
+  cellName: string,
+  javascript: string,
+  cell: Cell | undefined
+): CompiledFixtureCell {
+  const viewShell = cell?.shell;
+  if (cell?.language === 'sql') {
+    return {name: cellName, javascript, viewShell, language: 'sql'};
+  }
+  return {name: cellName, javascript, viewShell};
+}
+
+function computeFixtureRunCells(
+  cell: Cell,
+  builtByCell: ReadonlyMap<string, CompiledFixtureCell>
+): readonly RunCell[] {
+  if (cell.language === 'py') {
+    return [{name: cell.name, language: 'python', source: cell.source}];
+  }
+  if (cell.language === 'r') {
+    return [{name: cell.name, language: 'r', source: cell.source}];
+  }
+  const built = builtByCell.get(cell.name);
+  return built === undefined ? [] : [built];
 }

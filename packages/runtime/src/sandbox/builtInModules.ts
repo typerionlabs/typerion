@@ -8,6 +8,7 @@ import {createControls} from '#/sandbox/controls.ts';
 import type {ControlPlacer} from '#/sandbox/controls.ts';
 import {createReactModule} from '#/sandbox/reactModule.ts';
 import {computed, effect, signal, untrack} from '#/sandbox/signals.ts';
+import {createSqlModule} from '#/sandbox/sql/sqlModule.ts';
 import {createViewModule} from '#/sandbox/viewModule.ts';
 import type {ViewModuleParts} from '#/sandbox/viewModule.ts';
 
@@ -50,11 +51,13 @@ export const BUILT_IN_EXPORTS: Readonly<Record<string, readonly string[]>> = Obj
 export function createBuiltInModules(
   runEffect: typeof effect,
   placer: ControlPlacer,
-  view: ViewModuleParts
+  view: ViewModuleParts,
+  finishSqlInputs?: () => void
 ): Readonly<Record<string, Readonly<Record<string, unknown>>>> {
   return {
     'typerion:signal': {signal, computed, effect: runEffect, untrack},
     'typerion:input': createControls(placer),
+    'typerion:sql': createSqlModule(view.scope, finishSqlInputs),
     'typerion:view': createViewModule(view),
     'typerion:react': createReactModule(view)
   };

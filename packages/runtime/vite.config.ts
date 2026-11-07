@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-import {basename, posix} from 'node:path';
+import {basename, dirname, posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {defineConfig} from 'vite-plus';
@@ -46,15 +46,16 @@ export default defineConfig({
     outDir: SANDBOX_DIR,
     emptyOutDir: true,
     assetsInlineLimit: 0,
+    license: {fileName: 'LICENSE-dependencies.txt'},
     rollupOptions: {
       input: Object.fromEntries(SANDBOX_PAGES.map(page => [page, `${SANDBOX_ROOT}${page}.html`]))
     }
   },
   // Workers build as modules, since they import modules of their own at run time, as Pyodide's.
   worker: {format: 'es'},
-  plugins: [copyChartFont(), copyClassicScripts()],
+  plugins: [copyChartFont(), copyClassicScripts(), copySqlLicense()],
   // Bundled before the first test loads, since a dependency found mid-run reloads the page under it.
-  optimizeDeps: {include: ['valibot', '@typerionlabs/format > es-module-lexer/js']},
+  optimizeDeps: {include: ['valibot', '@duckdb/duckdb-wasm', '@typerionlabs/format > es-module-lexer/js']},
   test: {
     root: PACKAGE_ROOT,
     include: ['src/**/*.test.ts'],
@@ -104,6 +105,23 @@ function copyClassicScripts(): Plugin {
       for (const fileName of CLASSIC_SCRIPTS) {
         this.emitFile({type: 'asset', fileName, source: readFileSync(`${SANDBOX_ROOT}${fileName}`)});
       }
+    }
+  };
+}
+
+function copySqlLicense(): Plugin {
+  const require = createRequire(import.meta.url);
+  const duckdbRequire = createRequire(require.resolve('@duckdb/duckdb-wasm'));
+  const arrowNotice = `${dirname(duckdbRequire.resolve('apache-arrow'))}/NOTICE.txt`;
+  return {
+    name: 'copy-sql-license',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'LICENSE-DuckDB.txt',
+        source: readFileSync(`${SANDBOX_ROOT}sql/LICENSE-DuckDB.txt`)
+      });
+      this.emitFile({type: 'asset', fileName: 'NOTICE-Arrow.txt', source: readFileSync(arrowNotice)});
     }
   };
 }

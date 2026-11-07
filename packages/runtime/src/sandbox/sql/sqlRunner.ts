@@ -1,0 +1,653 @@
+import type {
+  AsyncDuckDBConnection,
+  AsyncPreparedStatement,
+  ScriptTokens,
+  TokenType
+} from '@duckdb/duckdb-wasm';
+import type {ResultColumn} from '@typerionlabs/format';
+import {listSqlTableMentions, SQL_CELL_CATALOG} from '@typerionlabs/format/cells';
+import type {SqlTableMention} from '@typerionlabs/format/cells';
+import * as v from 'valibot';
+
+import {checkIsSignal} from '#/sandbox/signals.ts';
+import {loadSqlDatabase} from '#/sandbox/sql/duckdb.ts';
+import type {SqlDatabase} from '#/sandbox/sql/duckdb.ts';
+import {
+  computeBinding,
+  convertSqlRow,
+  planSqlColumn,
+  quoteSql,
+  quoteSqlText,
+  readInputColumns,
+  rewriteSqlParameters,
+  toInputRows
+} from '#/sandbox/sql/sqlValues.ts';
+import type {ColumnPlan, InputColumn} from '#/sandbox/sql/sqlValues.ts';
+import {attachTableColumns} from '#/sandbox/tableColumns.ts';
+import type {TableRow} from '#/sandbox/tables.ts';
+import {MAX_ERROR_LENGTH} from '#/schemas/messages.ts';
+import {MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
+
+/*
+ * Types.
+ */
+
+export type SqlRunner = {
+  readonly run: (
+    source: string,
+    tables: Readonly<Record<string, unknown>>,
+    parameters: Readonly<Record<string, unknown>>,
+    signal: AbortSignal
+  ) => Promise<readonly TableRow[]>;
+  readonly dispose: () => void;
+};
+
+type Opened = SqlDatabase & {readonly connection: AsyncDuckDBConnection};
+
+type SqlTableBinding = {
+  readonly name: string;
+  readonly value: unknown;
+  readonly schema: string | undefined;
+  readonly qualified: string;
+};
+
+type SqlTableBindings = {
+  readonly tables: ReadonlyMap<string, SqlTableBinding>;
+  readonly rootSchema: string | undefined;
+};
+
+type SqlGeneration = {opening: Promise<Opened> | undefined; failure: Error | undefined};
+
+type QueryResources = {
+  isAttached: boolean;
+  searchPath: string | undefined;
+  readonly bound: Set<string>;
+  readonly files: Set<string>;
+  readonly statements: Set<AsyncPreparedStatement>;
+};
+
+type QueryFailure = {hasError: boolean; error: unknown; cleanupError: Error | undefined};
+
+/*
+ * Constants.
+ */
+
+const SEMICOLON_BYTE = 59;
+const OPERATOR_TOKEN: TokenType.OPERATOR = 3;
+const COMMENT_TOKEN: TokenType.COMMENT = 5;
+const DEFAULT_SQL_SCHEMA = 'main';
+// Colons distinguish root data from every valid cell name without changing authored SQL paths.
+const PRIVATE_ROOT_SCHEMA = 'typerion:rows';
+const NON_SELECT_SERIALIZATION = {
+  type: 'not implemented',
+  message: 'Only SELECT statements can be serialized to json!'
+};
+
+/*
+ * Schemas.
+ */
+
+const syntaxResultSchema = v.variant('error', [
+  v.looseObject({error: v.literal(false)}),
+  v.looseObject({error: v.literal(true), error_type: v.string(), error_message: v.string()})
+]);
+
+const searchPathSchema = v.object({
+  path: v.string(),
+  database_name: v.string(),
+  schema_name: v.string()
+});
+
+/** @sideEffect Owns the lazy SQL engine and its temporary catalog. */
+export function createSqlRunner(): SqlRunner {
+  const lifetime = new AbortController();
+  const state: {generation: SqlGeneration; tail: Promise<unknown>; isDisposed: boolean} = {
+    generation: {opening: undefined, failure: undefined},
+    tail: Promise.resolve(),
+    isDisposed: false
+  };
+  const read = (generation: SqlGeneration): Promise<Opened> => {
+    if (generation.failure !== undefined) {
+      return Promise.reject(generation.failure);
+    }
+    generation.opening ??= open(generation).catch((error: unknown) => {
+      throw failGeneration(generation, error);
+    });
+    return generation.opening;
+  };
+  const open = async (generation: SqlGeneration): Promise<Opened> => {
+    const opened = await loadSqlDatabase(lifetime.signal);
+    void opened.failed.catch((error: unknown) => {
+      failGeneration(generation, error);
+    });
+    if (state.isDisposed) {
+      opened.dispose();
+      throw new Error('This SQL runtime was disposed.');
+    }
+    try {
+      const connection = await Promise.race([opened.database.connect(), opened.failed]);
+      return {...opened, connection};
+    } catch (error) {
+      opened.dispose();
+      throw error;
+    }
+  };
+  return {
+    run: (source, tables, parameters, signal) => {
+      const values = readValues(parameters);
+      const inputs = readValues(tables);
+      if (state.generation.failure !== undefined) {
+        state.generation = {opening: undefined, failure: undefined};
+      }
+      // An invocation owns this generation even when another query has not finished starting it.
+      const generation = state.generation;
+      const operation = state.tail.then(async () => {
+        signal.throwIfAborted();
+        if (state.isDisposed) {
+          throw new Error('This SQL runtime was disposed.');
+        }
+        const opened = await read(generation);
+        signal.throwIfAborted();
+        const failure: QueryFailure = {hasError: false, error: undefined, cleanupError: undefined};
+        return Promise.race([
+          runQuery(opened, source, inputs, values, signal, failure, error => {
+            failGeneration(generation, error);
+            opened.dispose();
+          }),
+          opened.failed.catch((error: unknown) => {
+            const stopped = failGeneration(generation, error);
+            if (failure.cleanupError !== undefined) {
+              throw failure.cleanupError;
+            }
+            if (failure.hasError) {
+              throw new Error(
+                `${cleanSqlError(failure.error)}\nSQL stopped during cleanup: ${cleanSqlError(stopped)}`
+              );
+            }
+            throw stopped;
+          })
+        ]);
+      });
+      state.tail = operation.catch(() => undefined);
+      return untilAborted(operation, [signal, lifetime.signal]).catch((error: unknown) => {
+        throw new Error(cleanSqlError(error));
+      });
+    },
+    dispose: () => {
+      state.isDisposed = true;
+      lifetime.abort(new Error('This SQL runtime was disposed.'));
+      void state.generation.opening?.then(
+        opened => opened.dispose(),
+        () => undefined
+      );
+    }
+  };
+}
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Creates and drops the catalog and registered files belonging only to this query. */
+async function runQuery(
+  opened: Opened,
+  source: string,
+  tables: Readonly<Record<string, unknown>>,
+  parameters: Readonly<Record<string, unknown>>,
+  signal: AbortSignal,
+  failure: QueryFailure,
+  retire: (error: Error) => void
+): Promise<readonly TableRow[]> {
+  const {connection} = opened;
+  const bindings = readTableBindings(tables);
+  const sql = rewriteSqlParameters(source, parameters).replace(/;\s*$/, '');
+  checkTableMentions(source, bindings);
+  const resources: QueryResources = {
+    isAttached: false,
+    searchPath: undefined,
+    bound: new Set(),
+    files: new Set(),
+    statements: new Set()
+  };
+  const cancel = (): void => {
+    void connection.cancelSent().catch(() => undefined);
+  };
+  signal.addEventListener('abort', cancel, {once: true});
+  let result: readonly TableRow[] | undefined;
+  try {
+    signal.throwIfAborted();
+    await connection.query(`attach ':memory:' as ${quoteSql(SQL_CELL_CATALOG)}`);
+    resources.isAttached = true;
+    await bindInputTables(opened, bindings, resources, signal);
+    await bindParameters(connection, parameters, resources, signal);
+    await runSourceStatements(opened, `create or replace temp view __typerion_result as ${sql}`, signal);
+    const plans = await describeResult(connection, signal);
+    result = await readResult(connection, plans, signal);
+  } catch (error) {
+    failure.hasError = true;
+    failure.error = error;
+  }
+  signal.removeEventListener('abort', cancel);
+  const errors = await cleanQueryResources(opened, resources);
+  if (errors.length > 0) {
+    await retireAfterCleanupFailure(opened, errors, failure, retire);
+  }
+  if (result === undefined) {
+    throw failure.error;
+  }
+  return result;
+}
+
+function checkTableMentions(source: string, bindings: SqlTableBindings): void {
+  for (const mention of listSqlTableMentions(source)) {
+    const name = readCellTableMention(mention);
+    if (name !== undefined && !bindings.tables.has(foldSqlName(name))) {
+      throw new Error(`SQL table \`${name}\` has no data. Run its source cell first.`);
+    }
+  }
+}
+
+function readCellTableMention(mention: SqlTableMention): string | undefined {
+  const catalog = mention.parts[0];
+  if (catalog === undefined || mention.parts.length < 2) {
+    return undefined;
+  }
+  if (foldSqlName(catalog.text) !== SQL_CELL_CATALOG) {
+    return undefined;
+  }
+  return mention.parts.map(part => part.text).join('.');
+}
+
+/** @sideEffect Binds input tables under their native cell catalog paths. */
+async function bindInputTables(
+  opened: Opened,
+  bindings: SqlTableBindings,
+  resources: QueryResources,
+  signal: AbortSignal
+): Promise<void> {
+  if (bindings.rootSchema !== undefined) {
+    await configureTableSearchPath(opened.connection, resources, bindings.rootSchema);
+  }
+  for (const table of bindings.tables.values()) {
+    signal.throwIfAborted();
+    await bindInputTable(opened, table, resources);
+  }
+}
+
+/** @sideEffect Validates an input and creates its owning schema before materialization. */
+async function bindInputTable(
+  opened: Opened,
+  table: SqlTableBinding,
+  resources: QueryResources
+): Promise<void> {
+  const rows = checkRows(table.name, table.value);
+  const columns = readInputColumns(rows, table.name);
+  if (columns.length === 0 || columns.length > MAX_TABLE_COLUMNS) {
+    throw new Error(`SQL tables need between 1 and ${MAX_TABLE_COLUMNS} columns.`);
+  }
+  if (table.schema !== undefined) {
+    await opened.connection.query(`create schema if not exists ${table.schema}`);
+  }
+  await materializeInputTable(opened, table, rows, columns, resources);
+}
+
+/** @sideEffect Creates a typed table, retaining registered input files until their drop succeeds. */
+async function materializeInputTable(
+  opened: Opened,
+  table: SqlTableBinding,
+  rows: readonly TableRow[],
+  columns: readonly InputColumn[],
+  resources: QueryResources
+): Promise<void> {
+  const {connection, database} = opened;
+  if (rows.length === 0) {
+    await connection.query(
+      `create table ${table.qualified} (${columns.map(column => `${quoteSql(column.name)} ${column.type}`).join(', ')})`
+    );
+    return;
+  }
+  const file = `typerion-sql-input-${table.name}.json`;
+  resources.files.add(file);
+  await database.registerFileText(file, JSON.stringify(toInputRows(rows, columns)));
+  const typed = columns
+    .map(column => `${quoteSqlText(column.name)}: ${quoteSqlText(column.type)}`)
+    .join(', ');
+  await connection.query(
+    `create table ${table.qualified} as select * from read_json(${quoteSqlText(file)}, format='array', columns={${typed}})`
+  );
+  await database.dropFile(file);
+  resources.files.delete(file);
+}
+
+/** @sideEffect Tracks prepared statements and bound variables until their cleanup succeeds. */
+async function bindParameters(
+  connection: AsyncDuckDBConnection,
+  parameters: Readonly<Record<string, unknown>>,
+  resources: QueryResources,
+  signal: AbortSignal
+): Promise<void> {
+  for (const [name, value] of Object.entries(parameters)) {
+    signal.throwIfAborted();
+    const binding = computeBinding(name, value);
+    const statement = await connection.prepare(`set variable ${quoteSql(name)} = ${binding.expression}`);
+    resources.statements.add(statement);
+    await statement.query(...binding.values);
+    resources.bound.add(name);
+    await statement.close();
+    resources.statements.delete(statement);
+  }
+}
+
+/** @sideEffect Reads and bounds the result schema before opening its data stream. */
+async function describeResult(
+  connection: AsyncDuckDBConnection,
+  signal: AbortSignal
+): Promise<readonly ColumnPlan[]> {
+  const described: TableRow[] = [];
+  await sendStatement(connection, 'describe __typerion_result', signal, row => {
+    described.push(row);
+  });
+  const plans = described.map(column =>
+    planSqlColumn(String(column.column_name), String(column.column_type))
+  );
+  if (plans.length > MAX_TABLE_COLUMNS) {
+    throw new Error(`A SQL result shows at most ${MAX_TABLE_COLUMNS} columns.`);
+  }
+  return plans;
+}
+
+/** @sideEffect Drains the result stream and preserves column metadata on converted rows. */
+async function readResult(
+  connection: AsyncDuckDBConnection,
+  plans: readonly ColumnPlan[],
+  signal: AbortSignal
+): Promise<readonly TableRow[]> {
+  signal.throwIfAborted();
+  const stream = await connection.send(
+    `select ${plans.map(plan => plan.select).join(', ')} from __typerion_result`
+  );
+  const rows: TableRow[] = [];
+  for await (const batch of stream) {
+    signal.throwIfAborted();
+    for (const row of batch) {
+      rows.push(convertSqlRow(row.toJSON(), plans));
+    }
+  }
+  const columnTypes: readonly ResultColumn[] = plans.map(plan => ({
+    name: plan.name,
+    type: plan.type,
+    hasBlank: rows.some(row => row[plan.name] === undefined)
+  }));
+  return attachTableColumns(rows, columnTypes);
+}
+
+/** @sideEffect Retires an unclean connection before reporting the query and cleanup failures. */
+async function retireAfterCleanupFailure(
+  opened: Opened,
+  errors: readonly string[],
+  failure: QueryFailure,
+  retire: (error: Error) => void
+): Promise<never> {
+  let cleanupMessage = errors.join('\n');
+  try {
+    await Promise.race([opened.connection.close(), opened.failed]);
+  } catch (error) {
+    cleanupMessage += `\nClosing the SQL connection failed: ${cleanSqlError(error)}`;
+  }
+  const cleanupError = new Error(`SQL cleanup failed:\n${cleanupMessage}`);
+  const message = failure.hasError
+    ? `${cleanSqlError(failure.error)}\n${cleanupError.message}`
+    : cleanupError.message;
+  const reported = new Error(message);
+  failure.cleanupError = reported;
+  retire(reported);
+  throw reported;
+}
+
+/** @sideEffect Validates the script with DuckDB before executing any authored statement. */
+async function runSourceStatements(opened: Opened, source: string, signal: AbortSignal): Promise<void> {
+  const validation: TableRow[] = [];
+  await sendStatement(
+    opened.connection,
+    `select json_serialize_sql(${quoteSqlText(source)}) as syntax`,
+    signal,
+    row => {
+      validation.push(row);
+    }
+  );
+  const syntax = validation[0]?.syntax;
+  if (typeof syntax !== 'string' || syntax.length > MAX_ERROR_LENGTH) {
+    throw new Error("SQL's parser returned a result the runtime can't read.");
+  }
+  const parsed = v.safeParse(syntaxResultSchema, JSON.parse(syntax));
+  if (!parsed.success) {
+    throw new Error("SQL's parser returned a result the runtime can't read.");
+  }
+  // DuckDB parses the whole script before refusing the wrapper's CREATE VIEW syntax tree.
+  // This exact serialization limit confirms parsing succeeded, without executing the script.
+  if (
+    parsed.output.error &&
+    !(
+      parsed.output.error_type === NON_SELECT_SERIALIZATION.type &&
+      parsed.output.error_message === NON_SELECT_SERIALIZATION.message
+    )
+  ) {
+    throw new Error(parsed.output.error_message);
+  }
+  signal.throwIfAborted();
+  const tokens = await opened.database.tokenize(source);
+  for (const statement of splitStatements(source, tokens)) {
+    await sendStatement(opened.connection, statement, signal);
+  }
+}
+
+/** @sideEffect Drains a statement's stream before releasing its place in the query queue. */
+async function sendStatement(
+  connection: AsyncDuckDBConnection,
+  source: string,
+  signal: AbortSignal,
+  readRow?: (row: TableRow) => void
+): Promise<void> {
+  signal.throwIfAborted();
+  const stream = await connection.send(source);
+  signal.throwIfAborted();
+  for await (const batch of stream) {
+    signal.throwIfAborted();
+    if (readRow !== undefined) {
+      for (const row of batch) {
+        readRow(row.toJSON());
+      }
+    }
+  }
+  signal.throwIfAborted();
+}
+
+function splitStatements(source: string, tokens: ScriptTokens): readonly string[] {
+  // DuckDB offsets address UTF-8 bytes, not JavaScript's UTF-16 code units.
+  const bytes = new TextEncoder().encode(source);
+  const decoder = new TextDecoder();
+  const statements: string[] = [];
+  const state = {start: 0, hasTokens: false};
+  for (const [index, offset] of tokens.offsets.entries()) {
+    if (tokens.types[index] === COMMENT_TOKEN) {
+      continue;
+    }
+    if (tokens.types[index] === OPERATOR_TOKEN && bytes[offset] === SEMICOLON_BYTE) {
+      if (state.hasTokens) {
+        statements.push(decoder.decode(bytes.subarray(state.start, offset)));
+      }
+      state.start = offset + 1;
+      state.hasTokens = false;
+    } else {
+      state.hasTokens = true;
+    }
+  }
+  if (state.hasTokens) {
+    statements.push(decoder.decode(bytes.subarray(state.start)));
+  }
+  return statements;
+}
+
+/** @sideEffect Releases query resources while retaining every cleanup failure. */
+async function cleanQueryResources(opened: Opened, resources: QueryResources): Promise<string[]> {
+  const errors: string[] = [];
+  const attempt = async (description: string, clean: () => Promise<unknown>): Promise<void> => {
+    try {
+      await Promise.race([clean(), opened.failed]);
+    } catch (error) {
+      errors.push(`${description}: ${cleanSqlError(error)}`);
+    }
+  };
+  for (const statement of resources.statements) {
+    await attempt('Closing a SQL statement failed', () => statement.close());
+  }
+  if (resources.isAttached) {
+    await attempt('Dropping the SQL result failed', () =>
+      opened.connection.query('drop view if exists __typerion_result')
+    );
+  }
+  for (const name of resources.bound) {
+    await attempt(`Resetting SQL parameter ${name} failed`, () =>
+      opened.connection.query(`reset variable ${quoteSql(name)}`)
+    );
+  }
+  for (const file of resources.files) {
+    await attempt(`Dropping SQL input ${file} failed`, () => opened.database.dropFile(file));
+  }
+  if (resources.searchPath !== undefined) {
+    const searchPath = resources.searchPath;
+    await attempt('Restoring the SQL search path failed', async () => {
+      // Reset the temporary explicit catalog so DuckDB preserves unqualified saved paths.
+      await opened.connection.query('reset search_path');
+      await opened.connection.query(`set search_path = ${quoteSqlText(searchPath)}`);
+    });
+  }
+  if (resources.isAttached) {
+    await attempt('Detaching SQL input tables failed', () =>
+      opened.connection.query(`detach ${quoteSql(SQL_CELL_CATALOG)}`)
+    );
+  }
+  return errors;
+}
+
+/** @sideEffect Marks this generation failed without reassigning its queued work. */
+function failGeneration(generation: SqlGeneration, error: unknown): Error {
+  generation.failure ??= error instanceof Error ? error : new Error(String(error));
+  generation.opening = undefined;
+  return generation.failure;
+}
+
+/** @sideEffect Tracks reactive reads before the query enters its asynchronous queue. */
+function readValues(values: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+  return Object.fromEntries(
+    Object.entries(values).map(([name, value]) => [name, checkIsSignal(value) ? value.get() : value])
+  );
+}
+
+function checkRows(name: string, value: unknown): readonly TableRow[] {
+  if (
+    !Array.isArray(value) ||
+    !value.every(
+      row => typeof row === 'object' && row !== null && !Array.isArray(row) && !(row instanceof Date)
+    )
+  ) {
+    throw new TypeError(
+      `\`${name}\` isn't a SQL table. Use an array of rows, each an object of column names to values.`
+    );
+  }
+  return value;
+}
+
+function readTableBindings(tables: Readonly<Record<string, unknown>>): SqlTableBindings {
+  const entries = Object.entries(tables).map(([name, value]) => ({
+    name,
+    value,
+    canonical: foldSqlName(name)
+  }));
+  const names = new Set(entries.map(entry => entry.canonical));
+  const rootSchema = entries.some(entry => {
+    const parts = entry.canonical.split('.');
+    return parts.length === 2 && names.has(`${SQL_CELL_CATALOG}.${DEFAULT_SQL_SCHEMA}.${parts[1]}`);
+  })
+    ? PRIVATE_ROOT_SCHEMA
+    : undefined;
+  const bindings = new Map<string, SqlTableBinding>();
+  for (const {name, value, canonical} of entries) {
+    if (!bindings.has(canonical)) {
+      bindings.set(canonical, {name, value, ...readTableName(name, rootSchema ?? DEFAULT_SQL_SCHEMA)});
+    }
+  }
+  return {tables: bindings, rootSchema};
+}
+
+/** @sideEffect Adds root-table resolution while preserving the current database and schema. */
+async function configureTableSearchPath(
+  connection: AsyncDuckDBConnection,
+  resources: QueryResources,
+  rootSchema: string
+): Promise<void> {
+  const schema = `${quoteSql(SQL_CELL_CATALOG)}.${quoteSql(rootSchema)}`;
+  await connection.query(`create schema ${schema}`);
+  const configuration = await connection.query(
+    "select current_setting('search_path') as path, current_database() as database_name, current_schema() as schema_name"
+  );
+  const previous = v.parse(searchPathSchema, configuration.get(0)?.toJSON());
+  const defaultPath = `${quoteSql(previous.database_name)}.${quoteSql(previous.schema_name)}`;
+  const searchPath = previous.path ? `${defaultPath},${schema},${previous.path}` : `${defaultPath},${schema}`;
+  resources.searchPath = previous.path;
+  await connection.query(`set search_path = ${quoteSqlText(searchPath)}`);
+}
+
+function foldSqlName(name: string): string {
+  return name.replace(/[A-Z]/g, character => character.toLowerCase());
+}
+
+function readTableName(
+  name: string,
+  rootSchema: string
+): {readonly schema: string | undefined; readonly qualified: string} {
+  const parts = name.split('.');
+  if (foldSqlName(parts[0] ?? '') !== SQL_CELL_CATALOG || (parts.length !== 2 && parts.length !== 3)) {
+    throw new Error(`\`${name}\` isn't a cell table name. Use cell.name or cell.name.export.`);
+  }
+  const [catalog = '', first = '', second] = parts;
+  if (second === undefined) {
+    const schema = `${quoteSql(catalog)}.${quoteSql(rootSchema)}`;
+    return {
+      schema: rootSchema === DEFAULT_SQL_SCHEMA ? undefined : schema,
+      qualified: `${schema}.${quoteSql(first)}`
+    };
+  }
+  const schema = `${quoteSql(catalog)}.${quoteSql(first)}`;
+  return {schema, qualified: `${schema}.${quoteSql(second)}`};
+}
+
+function untilAborted<Value>(operation: Promise<Value>, signals: readonly AbortSignal[]): Promise<Value> {
+  const aborted = signals.find(signal => signal.aborted);
+  if (aborted !== undefined) {
+    return Promise.reject(aborted.reason);
+  }
+  return new Promise((resolve, reject) => {
+    const listeners = signals.map(signal => {
+      const abort = (): void => reject(signal.reason);
+      signal.addEventListener('abort', abort, {once: true});
+      return () => signal.removeEventListener('abort', abort);
+    });
+    void operation.then(resolve, reject).finally(() => {
+      for (const remove of listeners) {
+        remove();
+      }
+    });
+  });
+}
+
+function cleanSqlError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const lines = message.split('\n');
+  return lines
+    .filter((line, index) => !/^LINE \d+:/.test(line) && !/^LINE \d+:/.test(lines[index - 1] ?? ''))
+    .join('\n')
+    .replace(/^[A-Z][A-Za-z ]* Error: /, '')
+    .trim()
+    .slice(0, MAX_ERROR_LENGTH);
+}
