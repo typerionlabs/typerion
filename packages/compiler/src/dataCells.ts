@@ -196,11 +196,12 @@ function writeRows(
   included: readonly DataColumn[],
   misfits: ReadonlySet<string>
 ): string {
+  const propertyNames = included.map(column => JSON.stringify(column.name));
   const literals = rows.map((row, offset) => {
-    const entries = included.map(column => {
+    const entries = included.map((column, index) => {
       const field = row[column.index];
       const isMisfit = field === undefined || misfits.has(computeFieldKey(firstIndex + offset, column.index));
-      return `${column.name}: ${isMisfit ? MISFIT_VALUE : writeValue(field.value, column.type)}`;
+      return `[${propertyNames[index]}]: ${isMisfit ? MISFIT_VALUE : writeValue(field.value, column.type)}`;
     });
     return `  {${entries.join(', ')}}`;
   });
