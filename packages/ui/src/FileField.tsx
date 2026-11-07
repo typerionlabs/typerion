@@ -32,6 +32,7 @@ export type FileFieldProps = {
   count: FileCount;
   value: readonly ChosenFile[];
   onChange: (files: readonly File[]) => void;
+  isDisabled?: boolean;
   /** Why files of a type it takes are still turned away, such as being too large to read. */
   checkFiles?: (files: readonly File[]) => string | undefined;
 };
@@ -58,37 +59,22 @@ const KIND_GLYPHS: Readonly<Record<FileKind, Glyph>> = {
  * page's code loads is taken once it does. A file copied to the clipboard can be pasted while the field
  * has focus.
  */
-export function FileField({labelId, accept, count, value, onChange, checkFiles}: FileFieldProps) {
+export function FileField({
+  labelId,
+  accept,
+  count,
+  value,
+  onChange,
+  checkFiles,
+  isDisabled = false
+}: FileFieldProps) {
   const classes = fileField();
-  const inputId = useId();
-  const hintId = `${inputId}-hint`;
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [refused, setRefused] = useState<string | undefined>(undefined);
+  const hintId = useId();
+  const {refused, choose, remove} = useFileChoice({accept, count, onChange, checkFiles, isDisabled});
   useRefuseStrayDrops();
 
   const noun = computeNoun(accept, count);
-  const choose = (files: readonly File[]) => {
-    const choice = computeChoice(files, accept, count, checkFiles);
-    if (choice.kind === 'none') {
-      return;
-    }
-    if (choice.kind === 'refused') {
-      setRefused(choice.reason);
-      return;
-    }
-    setRefused(undefined);
-    onChange(choice.files);
-  };
-  // A file picked before the page hydrated waits in the native input, unheard, so it is taken now.
-  const adoptEarlyChoice = useEffectEvent(() => {
-    if (inputRef.current !== null) {
-      takePicked(inputRef.current, choose);
-    }
-  });
-  useEffect(() => {
-    adoptEarlyChoice();
-  }, []);
-  const {zoneProps, isDropTarget} = useFileDrop(choose);
+  const {zoneProps, isDropTarget} = useFileDrop({choose, isDisabled});
 
   const [first] = value;
   return (
@@ -100,33 +86,76 @@ export function FileField({labelId, accept, count, value, onChange, checkFiles}:
         hintId={hintId}
         isRefused={refused !== undefined}
       />
-      <div className={classes.actions}>
-        <input
-          ref={inputRef}
-          className={css({srOnly: true})}
-          id={inputId}
-          type="file"
-          accept={accept.length > 0 ? accept.join(',') : undefined}
-          multiple={count === 'several'}
-          aria-labelledby={labelId}
-          aria-describedby={hintId}
-          onChange={event => takePicked(event.currentTarget, choose)}
-        />
-        <label className={cx(button({element: 'native'}), classes.action)} htmlFor={inputId}>
-          {first === undefined ? `Choose ${noun}` : 'Replace'}
-        </label>
-        {first !== undefined && (
-          <Button
-            className={classes.action}
-            onPress={() => {
-              setRefused(undefined);
-              onChange([]);
-            }}
-          >
-            Remove
-          </Button>
-        )}
-      </div>
+      <FileActions
+        labelId={labelId}
+        hintId={hintId}
+        accept={accept}
+        count={count}
+        isDisabled={isDisabled}
+        hasFile={first !== undefined}
+        noun={noun}
+        choose={choose}
+        remove={remove}
+      />
+    </div>
+  );
+}
+
+function FileActions({
+  labelId,
+  hintId,
+  accept,
+  count,
+  isDisabled,
+  hasFile,
+  noun,
+  choose,
+  remove
+}: Pick<FileFieldProps, 'labelId' | 'accept' | 'count' | 'isDisabled'> & {
+  hintId: string;
+  hasFile: boolean;
+  noun: string;
+  choose: (files: readonly File[]) => void;
+  remove: () => void;
+}) {
+  const classes = fileField();
+  const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  // A file picked before the page hydrated waits in the native input, unheard, so it is taken now.
+  const adoptEarlyChoice = useEffectEvent(() => {
+    if (inputRef.current !== null) {
+      takePicked(inputRef.current, choose);
+    }
+  });
+  useEffect(() => {
+    adoptEarlyChoice();
+  }, []);
+  return (
+    <div className={classes.actions}>
+      <input
+        ref={inputRef}
+        className={css({srOnly: true})}
+        id={inputId}
+        type="file"
+        accept={accept.length > 0 ? accept.join(',') : undefined}
+        multiple={count === 'several'}
+        disabled={isDisabled}
+        aria-labelledby={labelId}
+        aria-describedby={hintId}
+        onChange={event => takePicked(event.currentTarget, choose)}
+      />
+      <label
+        className={cx(button({element: 'native'}), classes.action)}
+        htmlFor={inputId}
+        data-disabled={isDisabled || undefined}
+      >
+        {hasFile ? 'Replace' : `Choose ${noun}`}
+      </label>
+      {hasFile && (
+        <Button className={classes.action} isDisabled={isDisabled} onPress={remove}>
+          Remove
+        </Button>
+      )}
     </div>
   );
 }
@@ -176,12 +205,43 @@ function FileSummary({
  * Helpers.
  */
 
+function useFileChoice({
+  accept,
+  count,
+  onChange,
+  checkFiles,
+  isDisabled
+}: Pick<FileFieldProps, 'accept' | 'count' | 'onChange' | 'checkFiles' | 'isDisabled'>) {
+  const [refused, setRefused] = useState<string | undefined>(undefined);
+  const choose = (files: readonly File[]) => {
+    if (isDisabled) {
+      return;
+    }
+    const choice = computeChoice(files, accept, count, checkFiles);
+    switch (choice.kind) {
+      case 'none':
+        return;
+      case 'refused':
+        setRefused(choice.reason);
+        return;
+      case 'chosen':
+        setRefused(undefined);
+        onChange(choice.files);
+    }
+  };
+  const remove = () => {
+    setRefused(undefined);
+    onChange([]);
+  };
+  return {refused, choose, remove};
+}
+
 /**
  * The zone's handlers for files dropped or pasted on it, which it hands `choose`, and whether a drag of
  * files is over it. A drag of anything else, such as text, is no drop target.
  * @sideEffect Hands `choose` the files of each drop and paste.
  */
-function useFileDrop(choose: (files: readonly File[]) => void) {
+function useFileDrop({choose, isDisabled}: {choose: (files: readonly File[]) => void; isDisabled: boolean}) {
   const zoneRef = useRef<HTMLDivElement>(null);
   // Whether what's dragged over the zone holds files, which only the browser's own event says.
   const draggedRef = useRef({hasFiles: false});
@@ -190,6 +250,7 @@ function useFileDrop(choose: (files: readonly File[]) => void) {
   };
   const {dropProps, isDropTarget} = useDrop({
     ref: zoneRef,
+    isDisabled,
     getDropOperation: () => (draggedRef.current.hasFiles ? 'copy' : 'cancel'),
     onDrop: event => void drop(event.items)
   });

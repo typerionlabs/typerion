@@ -85,11 +85,34 @@ test('Remove empties the field', async () => {
   await expect.element(screen.getByText('Drop a file here')).toBeVisible();
 });
 
+test('a disabled chosen field keeps its file through a drop, then accepts a replacement when enabled', async () => {
+  const onChange = vi.fn();
+  const screen = await render(<LaunchesField onChange={onChange} />);
+  await userEvent.upload(screen.getByLabelText('launches'), new File(['a,b'], 'launches.csv'));
+  await screen.rerender(<LaunchesField onChange={onChange} isDisabled />);
+  await expect.element(screen.getByLabelText('launches')).toBeDisabled();
+  await expect.element(screen.getByRole('button', {name: 'Remove'})).toBeDisabled();
+  const zone = screen.getByText('launches.csv').element();
+  await dropFiles(zone, [new File(['c,d'], 'missions.csv')]);
+  await expect.element(screen.getByText('launches.csv')).toBeVisible();
+  expect(onChange).toHaveBeenCalledOnce();
+
+  await screen.rerender(<LaunchesField onChange={onChange} />);
+  await dropFiles(zone, [new File(['c,d'], 'missions.csv')]);
+  await expect.element(screen.getByText('missions.csv')).toBeVisible();
+});
+
 /*
  * Helpers.
  */
 
-function LaunchesField({onChange}: {onChange: (files: readonly File[]) => void}) {
+function LaunchesField({
+  onChange,
+  isDisabled
+}: {
+  onChange: (files: readonly File[]) => void;
+  isDisabled?: boolean;
+}) {
   const labelId = useId();
   const [value, setValue] = useState<readonly ChosenFile[]>([]);
   return (
@@ -100,6 +123,7 @@ function LaunchesField({onChange}: {onChange: (files: readonly File[]) => void})
         accept={['.csv', '.tsv']}
         count="one"
         value={value}
+        isDisabled={isDisabled}
         onChange={files => {
           setValue(files);
           onChange(files);

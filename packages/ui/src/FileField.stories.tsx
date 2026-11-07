@@ -11,7 +11,7 @@ import {css} from '#styled-system/css/index.js';
  * Types.
  */
 
-type DemoProps = Pick<FileFieldProps, 'accept' | 'count'> & {initial: readonly ChosenFile[]};
+type DemoProps = Pick<FileFieldProps, 'accept' | 'count' | 'isDisabled'> & {initial: readonly ChosenFile[]};
 
 /*
  * Constants.
@@ -42,6 +42,17 @@ export const Chosen: Story = {
   )
 };
 
+export const Disabled: Story = {
+  render: () => (
+    <FileFieldDemo
+      accept={['.csv', '.tsv']}
+      count="one"
+      initial={[{name: 'launches-2026.csv', size: 48_213, type: 'text/csv'}]}
+      isDisabled
+    />
+  )
+};
+
 /** Photos, several at once, so large together that reading them may be slow. */
 export const LargePhotos: Story = {
   render: () => (
@@ -63,7 +74,7 @@ export const Focused: Story = {play: focusByKeyboard};
  * Helpers.
  */
 
-function FileFieldDemo({accept, count, initial}: DemoProps) {
+function FileFieldDemo({accept, count, initial, isDisabled}: DemoProps) {
   const labelId = useId();
   const [value, setValue] = useState<readonly ChosenFile[]>(initial);
   return (
@@ -71,7 +82,14 @@ function FileFieldDemo({accept, count, initial}: DemoProps) {
       <span id={labelId} className={css({fontFamily: 'code', fontSize: 'authorControl'})}>
         launches
       </span>
-      <FileField labelId={labelId} accept={accept} count={count} value={value} onChange={setValue} />
+      <FileField
+        labelId={labelId}
+        accept={accept}
+        count={count}
+        value={value}
+        onChange={setValue}
+        isDisabled={isDisabled}
+      />
     </div>
   );
 }

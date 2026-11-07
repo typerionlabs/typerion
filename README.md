@@ -12,6 +12,11 @@ bun run check
 bun run test
 ```
 
+## File fields
+
+Pass `isDisabled` to `FileField` while an operation is pending. Choosing, dropping, pasting and Remove
+stay unavailable, and the field keeps its current files.
+
 ## React cells
 
 Import `mount` and `useSignal` from `typerion:react` in a cell with a container view shell, such as
