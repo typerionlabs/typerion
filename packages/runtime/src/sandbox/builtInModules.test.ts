@@ -8,7 +8,7 @@ import {BUILT_IN_EXPORTS} from '#/sandbox/builtInModules.ts';
 
 const DECLARED = inject('declaredBuiltInExports');
 
-const NOT_YET = ['typerion:react', 'typerion:sql', 'typerion:text'];
+const NOT_YET = ['typerion:sql', 'typerion:text'];
 
 /*
  * Tests.

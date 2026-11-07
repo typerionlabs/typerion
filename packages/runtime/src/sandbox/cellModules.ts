@@ -121,11 +121,16 @@ export function computeSharedValuesModuleSource(cellName: string, names: readonl
   return [`const $shared = ${read};`, ...exports, `//# sourceURL=${CELL_PREFIX}${cellName}`].join('\n');
 }
 
-/** The npm packages a cell's JavaScript imports, each once by its name, in source order. */
+/** The npm packages a cell needs, including React's bindings, each once without its subpath. */
 export function listCellPackages(javascript: string): readonly string[] {
-  const names = (listTypeScriptImports(javascript) ?? []).flatMap(({specifier}) =>
-    specifier.startsWith(CELL_PREFIX) || specifier.startsWith(SCHEME) ? [] : [readPackageName(specifier)]
-  );
+  const names = (listTypeScriptImports(javascript) ?? []).flatMap(({specifier}) => {
+    if (specifier === 'typerion:react') {
+      return ['react', 'react-dom'];
+    }
+    return specifier.startsWith(CELL_PREFIX) || specifier.startsWith(SCHEME)
+      ? []
+      : [readPackageName(specifier)];
+  });
   return [...new Set(names)];
 }
 

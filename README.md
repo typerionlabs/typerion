@@ -12,6 +12,19 @@ bun run check
 bun run test
 ```
 
+## React cells
+
+Import `mount` and `useSignal` from `typerion:react` in a cell with a container view shell, such as
+`<div data-view></div>`. Pin `react` and `react-dom` to matching versions in the notebook's lock.
+The runtime loads the same pinned modules as authored React imports and JSX, not its own React copy.
+`useSignal` updates the component without subscribing the cell body. Repeated `mount` calls reuse the
+run's root, and retiring the run unmounts it. Retained `mount` and `useSignal` functions reject use
+after retirement.
+
+Pass the build's `moduleUrlByPackage` to `RuntimeHost.run`. The runtime fixture
+`packages/runtime/fixtures/react-view.typerion.md` demonstrates slider subscriptions, React-local
+counter state, repeated mounting and retirement.
+
 ## Scripts
 
 | Script              | What it does                                                                                             |

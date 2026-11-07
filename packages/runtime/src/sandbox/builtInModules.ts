@@ -6,6 +6,7 @@
 import {createCellFace} from '#/sandbox/cellFace.ts';
 import {createControls} from '#/sandbox/controls.ts';
 import type {ControlPlacer} from '#/sandbox/controls.ts';
+import {createReactModule} from '#/sandbox/reactModule.ts';
 import {computed, effect, signal, untrack} from '#/sandbox/signals.ts';
 import {createViewModule} from '#/sandbox/viewModule.ts';
 import type {ViewModuleParts} from '#/sandbox/viewModule.ts';
@@ -54,6 +55,7 @@ export function createBuiltInModules(
   return {
     'typerion:signal': {signal, computed, effect: runEffect, untrack},
     'typerion:input': createControls(placer),
-    'typerion:view': createViewModule(view)
+    'typerion:view': createViewModule(view),
+    'typerion:react': createReactModule(view)
   };
 }

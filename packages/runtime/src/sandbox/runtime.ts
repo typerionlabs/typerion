@@ -3,6 +3,7 @@
  * or cookies.
  */
 
+import {listTypeScriptImports} from '@typerionlabs/format/cells';
 import * as v from 'valibot';
 
 import {readFrameTheme} from '#/frames.ts';
@@ -37,6 +38,7 @@ import {
 import {createPythonLane} from '#/sandbox/python/pythonLane.ts';
 import {computeRNamespace, describeROutOfMemory, listRCellImports} from '#/sandbox/r/rCells.ts';
 import {createRLane} from '#/sandbox/r/rLane.ts';
+import {computeReactModuleSource, REACT_MODULE_SPECIFIER} from '#/sandbox/reactModule.ts';
 import {
   beginTracking,
   checkIsSignal,
@@ -890,13 +892,16 @@ async function evaluateCell(
   runByCell.set(name, cellRun);
   const bodyPreludeUrl = createModuleUrl(computeBodyPreludeSource(name, cellRun.key));
   const preludeUrlByModule = new Map(
-    Object.entries(BUILT_IN_EXPORTS).map(([specifier, names]) => [
-      specifier,
-      createModuleUrl(computeModulePreludeSource(name, cellRun.key, specifier, names))
-    ])
+    Object.entries(BUILT_IN_EXPORTS)
+      .filter(([specifier]) => specifier !== REACT_MODULE_SPECIFIER)
+      .map(([specifier, names]) => [
+        specifier,
+        createModuleUrl(computeModulePreludeSource(name, cellRun.key, specifier, names))
+      ])
   );
   const created: {moduleUrl: string | undefined} = {moduleUrl: undefined};
   try {
+    addReactPrelude(preludeUrlByModule, step.javascript, name, cellRun.key);
     const parts = {
       cellName: name,
       javascript: step.javascript,
@@ -928,6 +933,22 @@ async function evaluateCell(
       URL.revokeObjectURL(preludeUrl);
     }
   }
+}
+
+/** @sideEffect Adds the optional, lock-pinned React bridge to this run. */
+function addReactPrelude(
+  preludeUrlByModule: Map<string, string>,
+  javascript: string,
+  cellName: string,
+  runKey: number
+): void {
+  if (!listTypeScriptImports(javascript)?.some(entry => entry.specifier === REACT_MODULE_SPECIFIER)) {
+    return;
+  }
+  preludeUrlByModule.set(
+    REACT_MODULE_SPECIFIER,
+    createModuleUrl(computeReactModuleSource(cellName, runKey, notebook.moduleUrlByPackage))
+  );
 }
 
 /**

@@ -1,6 +1,6 @@
 /*
- * What a cell shows: one face per run, a canvas or a figure. The figure travels with the cell's result,
- * so a face asked for after the cell's body ended would never reach the page.
+ * What a cell shows: one face per run, a canvas, React tree or figure. The figure travels with the
+ * cell's result, so a face asked for after the cell's body ended would never reach the page.
  */
 
 import type {DisplayValue} from '#/schemas/displays.ts';
@@ -11,12 +11,12 @@ import type {TableData} from '#/schemas/tables.ts';
  */
 
 /** Each kind as the author's error names it. */
-export type FaceKind = 'canvas' | 'chart' | 'SVG' | 'table';
+export type FaceKind = 'canvas' | 'chart' | 'SVG' | 'table' | 'React view';
 
 export type CellFace = {
   /** @throws When the cell already shows a face, or its body has ended. */
   readonly claim: (kind: FaceKind, display: DisplayValue | undefined, table?: TableData) => void;
-  /** The figure or table the cell shows, or `undefined` for none, or a canvas. */
+  /** The figure or table the cell shows, or `undefined` for none, a canvas or a React tree. */
   readonly read: () => DisplayValue | undefined;
   /** The whole table the cell shows, which a reader's queries page through. */
   readonly readTable: () => TableData | undefined;
@@ -28,7 +28,13 @@ export type CellFace = {
  * Constants.
  */
 
-const ARTICLE_BY_KIND: Readonly<Record<FaceKind, string>> = {canvas: 'a', chart: 'a', SVG: 'an', table: 'a'};
+const ARTICLE_BY_KIND: Readonly<Record<FaceKind, string>> = {
+  canvas: 'a',
+  chart: 'a',
+  SVG: 'an',
+  table: 'a',
+  'React view': 'a'
+};
 
 export function createCellFace(): CellFace {
   const state: {
