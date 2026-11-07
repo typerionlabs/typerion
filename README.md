@@ -44,6 +44,9 @@ fresh worker. Earlier cells rerun when their lost language values are needed.
 An R stop closes the nested interpreter before its enclosing worker closes itself, including during
 startup. Disposal does not await initialization or an active R evaluation.
 
+Dropping a Python or R cell also retires its queued work. Other cells keep their queue order, and
+reusing the dropped name starts fresh work.
+
 ## Table values
 
 Python and R workers preserve table column types through nested values, including empty and all-null

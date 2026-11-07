@@ -79,40 +79,7 @@ describe('createWorkerLane', () => {
   });
 
   test('fails owed work immediately while the old Worker closes, then starts queued work with fresh state', async () => {
-    const workers = new Set<Worker>();
-    const notices = new Map<string, () => void>();
-    const entered = new Promise<void>(resolve => notices.set('entered', resolve));
-    const disposed = new Promise<void>(resolve => notices.set('disposed', resolve));
-    const onEnd = vi.fn();
-    const lane = createWorkerLane(
-      {
-        startWorker: () => {
-          const worker = new Worker(new URL('./laneWorker.fixture.ts', import.meta.url), {type: 'module'});
-          workers.add(worker);
-          worker.addEventListener(
-            'message',
-            (event: MessageEvent<{readonly value: {readonly type: string}}>) => {
-              notices.get(event.data.value.type)?.();
-            }
-          );
-          return worker;
-        },
-        disposal: 'close',
-        languageName: 'Test',
-        sharedNamePattern: /^\w+$/,
-        packageEcosystem: undefined
-      },
-      {onLog: () => undefined, onPackages: () => undefined, onEnd}
-    );
-    const request = {
-      cellName: 'held',
-      generation: 0,
-      modulePath: 'cell.held',
-      source: 'count',
-      inputs: {},
-      livePaths: [],
-      pins: {}
-    };
+    const {lane, workers, entered, disposed, onEnd, request, dispose} = createLaneFixture();
     try {
       expect(await lane.run(request)).toMatchObject({kind: 'finished', exports: {runs: 1}});
       const held = lane.run({...request, source: 'park'});
@@ -126,9 +93,29 @@ describe('createWorkerLane', () => {
       expect(await queued).toMatchObject({kind: 'finished', exports: {runs: 1}});
       expect(workers.size).toBe(2);
     } finally {
-      for (const worker of workers) {
-        worker.terminate();
-      }
+      dispose();
+    }
+  });
+
+  test('retires queued work without executing it or cancelling a later incarnation', async () => {
+    const {lane, entered, disposed, request, dispose} = createLaneFixture();
+    try {
+      const held = lane.run({...request, source: 'park'});
+      await entered;
+      const retired = lane.run({...request, cellName: 'gone', modulePath: 'cell.gone'});
+      const kept = lane.run({...request, cellName: 'kept', modulePath: 'cell.kept'});
+
+      lane.dropCell('gone', 'cell.gone');
+      expect(lane.stop('held')).toBe(true);
+      expect(await held).toMatchObject({kind: 'failed'});
+      await disposed;
+      expect(await retired).toMatchObject({kind: 'failed'});
+      expect(await kept).toMatchObject({kind: 'finished', exports: {runs: 1}});
+      expect(
+        await lane.run({...request, cellName: 'gone', modulePath: 'cell.gone', generation: 1})
+      ).toMatchObject({kind: 'finished', exports: {runs: 2}});
+    } finally {
+      dispose();
     }
   });
 
@@ -369,6 +356,56 @@ describe('readLaneInput', () => {
 /*
  * Helpers.
  */
+
+/** @sideEffect Starts fixture Workers lazily and records their lifecycle messages. */
+function createLaneFixture() {
+  const workers = new Set<Worker>();
+  const notices = new Map<string, () => void>();
+  const entered = new Promise<void>(resolve => notices.set('entered', resolve));
+  const disposed = new Promise<void>(resolve => notices.set('disposed', resolve));
+  const onEnd = vi.fn();
+  const lane = createWorkerLane(
+    {
+      startWorker: () => {
+        const worker = new Worker(new URL('./laneWorker.fixture.ts', import.meta.url), {type: 'module'});
+        workers.add(worker);
+        worker.addEventListener(
+          'message',
+          (event: MessageEvent<{readonly value: {readonly type: string}}>) => {
+            notices.get(event.data.value.type)?.();
+          }
+        );
+        return worker;
+      },
+      disposal: 'close',
+      languageName: 'Test',
+      sharedNamePattern: /^\w+$/,
+      packageEcosystem: undefined
+    },
+    {onLog: () => undefined, onPackages: () => undefined, onEnd}
+  );
+  return {
+    lane,
+    workers,
+    entered,
+    disposed,
+    onEnd,
+    request: {
+      cellName: 'held',
+      generation: 0,
+      modulePath: 'cell.held',
+      source: 'count',
+      inputs: {},
+      livePaths: [],
+      pins: {}
+    },
+    dispose: () => {
+      for (const worker of workers) {
+        worker.terminate();
+      }
+    }
+  };
+}
 
 function assertGraphRows(value: unknown): asserts value is {readonly rows: readonly unknown[]} {
   if (value === null || typeof value !== 'object' || !('rows' in value) || !Array.isArray(value.rows)) {

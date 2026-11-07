@@ -158,12 +158,14 @@ export function createWorkerLane(
 ): Lane {
   const replySchema = createReplySchema(config.sharedNamePattern);
   const stoppedMessage = `This cell was stopped before it finished. ${config.languageName} starts afresh for the next run.`;
+  const retiredMessage = 'This cell was retired before its queued run started.';
   const state: {worker: Worker | undefined; nextId: number; tail: Promise<unknown>} = {
     worker: undefined,
     nextId: 1,
     tail: Promise.resolve()
   };
   const generationByCell = new Map<string, number>();
+  const queuedByCell = new Map<string, {count: number; isRetired: boolean}>();
   const pending = new Map<
     number,
     {readonly cellName: string; readonly generation: number; readonly resolve: (result: LaneResult) => void}
@@ -290,7 +292,24 @@ export function createWorkerLane(
 
   return {
     run: request => {
-      const result = state.tail.then(() => runNow(request));
+      const cellName = request.cellName;
+      const queuedCell = queuedByCell.get(cellName);
+      const queued = queuedCell ?? {count: 0, isRetired: false};
+      if (queuedCell === undefined) {
+        queuedByCell.set(cellName, queued);
+      }
+      queued.count += 1;
+      const result = state.tail.then<LaneResult>(() => {
+        queued.count -= 1;
+        // A retired queue can drain after a new incarnation has queued under the same name.
+        if (queued.count === 0 && queuedByCell.get(cellName) === queued) {
+          queuedByCell.delete(cellName);
+        }
+        if (queued.isRetired) {
+          return {kind: 'failed', error: retiredMessage};
+        }
+        return runNow(request);
+      });
       state.tail = result;
       return result;
     },
@@ -303,6 +322,11 @@ export function createWorkerLane(
       return true;
     },
     dropCell: (cellName, modulePath) => {
+      const queued = queuedByCell.get(cellName);
+      if (queued !== undefined) {
+        queued.isRetired = true;
+        queuedByCell.delete(cellName);
+      }
       const generation = generationByCell.get(cellName);
       generationByCell.delete(cellName);
       if (state.worker === undefined) {
