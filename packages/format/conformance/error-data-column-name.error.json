@@ -1,0 +1,5 @@
+{
+  "code": "invalid-column-name",
+  "line": 7,
+  "message": "\"%zz\" is not a column name: percent-encode the name, or write % for an empty name."
+}

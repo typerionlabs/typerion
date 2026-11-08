@@ -47,6 +47,7 @@ export const ERROR_CODES = [
   'invalid-read-part',
   'csv-unclosed-quote',
   'csv-row-length',
+  'invalid-column-name',
   'invalid-column-type',
   'invalid-result-column',
   'invalid-shared-name',

@@ -19,12 +19,6 @@ const BRACES_WORD = /^[\w-]+$/;
 
 const ONE_LINE = /^[^\n\r]*$/;
 
-/** A `set` entry, split on single spaces, so it holds none. */
-const SET_ENTRY = /^\S*$/;
-
-/** A `types` entry's column, split from its type at the first colon. */
-const TYPES_COLUMN = /^[^\s:]+$/;
-
 export const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
 export const INVISIBLE_TEXT = /^[\s\p{Z}\p{Cf}\p{Cc}]*$/u;
@@ -57,15 +51,11 @@ const cellSchema = v.variant('language', [
   v.strictObject({
     ...cellFields,
     language: v.literal('data'),
-    key: v.undefinedable(oneLineSchema),
-    set: v.pipe(
-      v.array(v.pipe(v.string(), v.regex(SET_ENTRY, 'holds a space, which separates set columns.'))),
-      // One empty column writes `set=""`, which reads as no columns.
-      v.check(set => set.length !== 1 || set[0] !== '', 'has one empty column, which reads as none.')
-    ),
+    key: v.undefinedable(v.string()),
+    set: v.array(v.string()),
     types: v.array(
       v.strictObject({
-        name: v.pipe(v.string(), v.regex(TYPES_COLUMN, 'needs a column with no space or colon.')),
+        name: v.string(),
         type: v.picklist(DATA_COLUMN_TYPES)
       })
     )

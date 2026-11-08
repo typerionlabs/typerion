@@ -248,6 +248,36 @@ This cell keeps `[["width", "wide"]]`. Each language reads these attributes and 
 So `columns=` on a TypeScript cell is kept, not read. A cell keeps its classes too, in order, such as
 `.wide` in `{#a .wide}`.
 
+## Metadata names
+
+Names in data `key`, `set` and `types`, SQL `columns`, and R `shares` use one encoding. A writer
+percent-encodes each name once, as JavaScript's `encodeURIComponent` does. A reader decodes it once.
+The decoded model holds the actual name, with no trimming or Unicode normalization.
+
+The empty name has the token `%`, which no nonempty name encodes to:
+
+| Actual name  | Name token     |
+| ------------ | -------------- |
+| `""`         | `%`            |
+| `first name` | `first%20name` |
+| `a:b`        | `a%3Ab`        |
+| `%`          | `%25`          |
+| `%20`        | `%2520`        |
+| `"quoted"`   | `%22quoted%22` |
+
+An empty token is not a name. An empty whole list, such as `set=""`, has no entries. Thus `set=%`
+holds one empty column, while `set=""` holds none. A space separates entries, so a name's space is
+`%20`, never an extra separator.
+
+A malformed escape such as `%zz`, an incomplete escape such as `%2`, or an invalid UTF-8 escape is
+an error. The lone `%` token is the empty-name spelling, not a malformed escape. This rule applies
+only to names, not R shared types or the `read` display enum.
+
+Names can hold any valid Unicode text. A lone UTF-16 surrogate is not Unicode text and a writer
+refuses it with `unwritable-attribute`. Encoded NUL and CR are valid metadata characters without
+placing those bytes in the file. CSV source still follows the whole-file rules: raw NUL is refused
+and raw CR is normalized. Encoding metadata does not rewrite the CSV header.
+
 ## Data cells
 
 A data cell is CSV in a `csv` fence, with a header row first.
@@ -260,11 +290,16 @@ Betelgeuse,left,red,
 ```
 ````
 
-- `key=<column>` names the column other cells look a row up by.
-- `set="<column> <column>"` lists the columns that hold a fixed set of values. Separate columns with
-  single spaces. `set=""` means none.
-- `types="<column>:<type> …"` sets a column's type. The type is `number`, `text`, `boolean` or
-  `date`. Any other entry, such as `born:time`, is `invalid-column-type`. `types=""` means none.
+- `key=<name>` names the column other cells look a row up by. `key=%` names an empty header. With no
+  `key` attribute, no key column is set.
+- `set="<name> <name>"` lists the columns that hold a fixed set of values. Names use the common
+  metadata encoding and entries have single spaces between them. `set=""` means none.
+- `types="<name>:<type> …"` sets a column's type. The type is `number`, `text`, `boolean` or
+  `date`. The name uses the common metadata encoding. An entry with a bad name, a missing colon,
+  extra type suffixes or an unknown type is `invalid-column-type`. `types=""` means none.
+- A repeated type name keeps its first place and its last type.
+- A malformed name in `key` or `set` is `invalid-column-name`, reported on the fence's line.
+  A raw empty key or an empty entry in a nonempty `set` list is malformed. Use `%` for an empty name.
 - A writer writes `key`, `set` and `types` in that order, before `read`, and only those the author
   set.
 
@@ -295,7 +330,7 @@ group by target
 - Each entry is `<name>:<type>`, separated by single spaces. A `?` after the type means the column
   held a null.
 - The type is `number`, `text`, `boolean`, `date` or `other`.
-- The name is percent-encoded where it needs it, as JavaScript's `encodeURIComponent` does. A reader
+- The name uses the common metadata encoding, including `%` for an empty column name. A reader
   splits the entry at its last colon and decodes the name.
 - An entry that breaks these rules, such as `year:integer`, is `invalid-result-column`. So is a bad
   percent-escape, such as `%zz`.
@@ -316,13 +351,15 @@ count <- 3
 
 - Each entry is `<name>:<type>`, separated by single spaces. A reader splits it at its first colon.
 - The type `R` marks a value only R cells can read.
+- A shared name uses the common metadata encoding and must be nonempty: it names an R binding,
+  not a data or SQL column.
 - A writer writes the type without spaces, except inside string literals, where it percent-encodes
-  each space and `%`. It percent-encodes the name where it needs it.
-- A reader percent-decodes both the name and the type. So a writer refuses a type that would read back
-  otherwise: one with a space outside its strings, such as `number | null`, or a `%` escape outside
-  them.
-- An entry with no colon, or nothing on one side of it, is `invalid-shared-name`. So is a bad
-  percent-escape, such as `%zz`.
+  each space and `%`.
+- A reader percent-decodes the type once, without interpreting the empty-name token. A writer
+  refuses a type that would read back otherwise: one with a space outside its strings, such as
+  `number | null`, or a `%` escape outside them.
+- An entry with no colon, an empty decoded name or an empty type is `invalid-shared-name`. So is a
+  bad percent-escape, such as `%zz`.
 - `shares=""` shares nothing, `[]`. No `shares` attribute means the cell hasn't run, `null`.
 
 ## Text cells
@@ -523,15 +560,16 @@ A writer must not write a file its reader refuses or reads as a different notebo
 | `unwritable-attribute` | An attribute can't be written so it reads back the same.                          |
 | `unwritable-prose`     | Prose would start a new block, or leave one open before more blocks.              |
 | `trailing-whitespace`  | A text cell's source ends with whitespace.                                        |
-| `unwritable-character` | The notebook holds a NUL byte or a carriage return.                               |
+| `unwritable-character` | The emitted file would hold raw NUL or CR.                                        |
 | `read-back-differs`    | The file would read back as anything else. The writer checks this last.           |
 
 The schema holds what can be checked of one value alone:
 
-- A cell name follows the naming rule. A class or key holds letters, digits, `_` and `-`. An
-  attribute value holds no line break.
-- A `set` column holds no space, and `set` is not one empty column. A `types` column is not empty and
-  holds no space or colon. A shared name and type are not empty.
+- A cell name follows the naming rule. A class or attribute name holds letters, digits, `_` and `-`.
+  An ordinary attribute value holds no line break.
+- Decoded data `key`, `set` and `types` names and SQL column names are strings, including empty
+  strings. The writer encodes them before checking the emitted text. R shared names and types are
+  not empty.
 - A `sha256` is 64 lowercase hex digits, and an ecosystem in the lock has entries.
 - A title is `""` or holds something visible. A kept front matter value is text, a finite number, a
   boolean, `null`, or a list or plain mapping of them. A kept lock value is the same, without `null`
@@ -589,6 +627,7 @@ reports each warning with a code, a line and a reason, and still returns the not
 | `invalid-read-part`          | The fence or marker        | `read` holds something other than `code` or `output`. |
 | `csv-unclosed-quote`         | The field's line           | A quoted CSV field never closes.                      |
 | `csv-row-length`             | The row's line             | A CSV row's field count differs from the header's.    |
+| `invalid-column-name`        | The fence                  | A data `key` or `set` name is malformed.              |
 | `invalid-column-type`        | The fence                  | A `types` entry is malformed.                         |
 | `invalid-result-column`      | The fence                  | A `columns` entry is malformed.                       |
 | `invalid-shared-name`        | The fence                  | A `shares` entry is malformed.                        |
@@ -743,16 +782,14 @@ This version reads every file the PoC (proof of concept) wrote as the PoC did, a
   as a duplicate. A file the PoC read names its prose the same way.
 - **Lock entries sort by code point, lowercase first,** where the PoC sorted by the runtime's locale.
   Every lock the PoC wrote keeps its order.
+- **Metadata names use the common percent encoding and `%` empty-name token.** A literal `%20`
+  name writes as `%2520`. There is no legacy decoding fallback. Empty raw list entries and ignored
+  type suffixes, such as `set="a  b"` and `types="b:date:x"`, are errors rather than alternate spellings.
 
-## Open questions
+## Open question
 
-These behaviors look accidental rather than designed. The fixtures don't pin them, and a reader keeps
-them as they are, since changing either could reject or rewrite a file Typerion has written.
-
-1. **The lock drops what it doesn't read in some places.** Extra keys in an entry, such as
-   `module = "yaml"`, a table under `[resolved]` that isn't an ecosystem, and a `resolved` that isn't
-   a table are all lost on write, while other unknown tables are kept. Keeping them needs a place in
-   the lock model for each, and a writer for any TOML value inside an inline table.
-2. **List attributes split on single spaces.** `set="a  b"` yields an empty column name, and
-   `types="b:date:x"` ignores `:x`. Refusing either would reject a file that reads today, and splitting
-   on runs of spaces would read `set="a  b"` differently.
+The lock drops what it doesn't read in some places. Extra keys in an entry, such as
+`module = "yaml"`, a table under `[resolved]` that isn't an ecosystem, and a `resolved` that isn't
+a table are all lost on write, while other unknown tables are kept. The fixtures don't pin this
+behavior, and a reader keeps it as it is. Preserving these values needs a place in the lock model
+for each, and a writer for any TOML value inside an inline table.

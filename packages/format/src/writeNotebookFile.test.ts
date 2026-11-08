@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import {describe, expect, it} from 'vite-plus/test';
 
 import {NotebookWriteError} from '#/problems.ts';
@@ -37,7 +38,7 @@ const CODE_CELL: Cell = {
   shell: undefined
 };
 
-const DATA_CELL: Cell = {
+const DATA_CELL: Extract<Cell, {language: 'data'}> = {
   ...CODE_CELL,
   name: 'data',
   language: 'data',
@@ -49,7 +50,13 @@ const DATA_CELL: Cell = {
 
 const R_CELL: Cell = {...CODE_CELL, name: 'fit', language: 'r', source: 'x <- 1', shares: []};
 
-const SQL_CELL: Cell = {...CODE_CELL, name: 'query', language: 'sql', source: 'select 1', columns: []};
+const SQL_CELL: Extract<Cell, {language: 'sql'}> = {
+  ...CODE_CELL,
+  name: 'query',
+  language: 'sql',
+  source: 'select 1',
+  columns: []
+};
 
 const HASH = 'a'.repeat(64);
 
@@ -58,17 +65,37 @@ const MEGABYTE = 1_000_000;
 /** Far above a linear scan of a megabyte, and far below a quadratic one. */
 const BUDGET_MS = 100;
 
+const NUL_CODE_POINT = 0;
+const CR_CODE_POINT = 0x0d;
+const FIRST_SURROGATE_CODE_POINT = 0xd800;
+const LAST_SURROGATE_CODE_POINT = 0xdfff;
+const LAST_UNICODE_CODE_POINT = 0x10ffff;
+const MAX_COLUMN_NAME_LENGTH = 64;
+const COLUMN_PROPERTY_RUNS = 200;
+const COLUMN_PROPERTY_SEED = 0x17a649;
+
+const UNICODE_SCALAR = fc.oneof(
+  fc.integer({min: NUL_CODE_POINT, max: FIRST_SURROGATE_CODE_POINT - 1}),
+  fc.integer({min: LAST_SURROGATE_CODE_POINT + 1, max: LAST_UNICODE_CODE_POINT})
+);
+
+/** CSV headers are raw file text, so NUL is forbidden and CR cannot survive unchanged. */
+const CSV_HEADER_SCALAR = fc.oneof(
+  fc.integer({min: NUL_CODE_POINT + 1, max: CR_CODE_POINT - 1}),
+  fc.integer({min: CR_CODE_POINT + 1, max: FIRST_SURROGATE_CODE_POINT - 1}),
+  fc.integer({min: LAST_SURROGATE_CODE_POINT + 1, max: LAST_UNICODE_CODE_POINT})
+);
+
+const METADATA_COLUMN_NAME = fc
+  .array(UNICODE_SCALAR, {maxLength: MAX_COLUMN_NAME_LENGTH})
+  .map(points => String.fromCodePoint(...points));
+
+const CSV_COLUMN_NAME = fc
+  .array(CSV_HEADER_SCALAR, {maxLength: MAX_COLUMN_NAME_LENGTH})
+  .map(points => String.fromCodePoint(...points));
+
 /** Each case either refuses with its code or reads back as the same notebook, never anything between. */
 const CASES: readonly WriteCase[] = [
-  [
-    'a types column with a space',
-    withCells([{...DATA_CELL, types: [{name: 'a b', type: 'text'}]}]),
-    'invalid-notebook'
-  ],
-  ['a set column with a space', withCells([{...DATA_CELL, set: ['first name']}]), 'invalid-notebook'],
-  ['one empty set column', withCells([{...DATA_CELL, set: ['']}]), 'invalid-notebook'],
-  ['an empty set column among others', withCells([{...DATA_CELL, set: ['a', '', 'b']}]), undefined],
-  ['a key with a space', withCells([{...DATA_CELL, key: 'first name'}]), undefined],
   [
     'an empty shared name',
     withCells([{...R_CELL, shares: [{name: '', type: 'number'}]}]),
@@ -205,6 +232,35 @@ describe('writeNotebookFile', () => {
     expect(readNotebookFile(writeNotebookFile(notebook)).notebook).toEqual(notebook);
   });
 
+  it('round-trips arbitrary Unicode metadata names, including encoded CR and NUL', () => {
+    fc.assert(
+      fc.property(METADATA_COLUMN_NAME, name => {
+        const notebook = withColumnName(name, DATA_CELL.source);
+        expect(readNotebookFile(writeNotebookFile(notebook)).notebook).toEqual(notebook);
+      }),
+      {
+        numRuns: COLUMN_PROPERTY_RUNS,
+        seed: COLUMN_PROPERTY_SEED,
+        examples: [[''], ['\0'], ['\r'], ['\r\n'], ['%20'], ['%25']]
+      }
+    );
+  });
+
+  it('round-trips arbitrary canonical CSV headers without changing their names', () => {
+    fc.assert(
+      fc.property(CSV_COLUMN_NAME, name => {
+        const source = `"${name.replaceAll('"', '""')}"\nvalue`;
+        const notebook = withColumnName(name, source);
+        expect(readNotebookFile(writeNotebookFile(notebook)).notebook).toEqual(notebook);
+      }),
+      {
+        numRuns: COLUMN_PROPERTY_RUNS,
+        seed: COLUMN_PROPERTY_SEED,
+        examples: [[''], ['first name'], ['a:b'], ['%'], ['"quoted"'], ['line\nbreak']]
+      }
+    );
+  });
+
   it('throws a `NotebookWriteError`', () => {
     expect(() => writeNotebookFile(withCells([CODE_CELL, CODE_CELL]))).toThrow(NotebookWriteError);
   });
@@ -221,6 +277,13 @@ describe('writeNotebookFile', () => {
 /*
  * Helpers.
  */
+
+function withColumnName(name: string, source: string): Notebook {
+  return withCells([
+    {...DATA_CELL, source, key: name, set: [name], types: [{name, type: 'text'}]},
+    {...SQL_CELL, columns: [{name, type: 'text', hasBlank: false}]}
+  ]);
+}
 
 function withCells(cells: readonly Cell[]): Notebook {
   return {...EMPTY_NOTEBOOK, cells};

@@ -13,6 +13,7 @@ import {
 import {splitBody} from '#/body.ts';
 import {LOCK_CLASS, REFERENCES_CLASS, writeLock} from '#/closingBlocks.ts';
 import {FORMAT_VERSION} from '#/frontMatter.ts';
+import {decodePercentPart, encodeMetadataName} from '#/metadataNames.ts';
 import {NotebookWriteError} from '#/problems.ts';
 import type {Attribute, Cell, CellLanguage, Notebook, TextCell} from '#/types/notebook.ts';
 import {checkNotebook, checkReadsBack} from '#/writeChecks.ts';
@@ -120,9 +121,13 @@ function writeShell(cell: Cell): readonly string[] {
 
 function writeLanguageAttributes(cell: Cell): readonly Attribute[] {
   if (cell.language === 'data') {
-    const key: readonly Attribute[] = cell.key === undefined ? [] : [[KEY_ATTRIBUTE, cell.key]];
-    const set: readonly Attribute[] = cell.set.length === 0 ? [] : [[SET_ATTRIBUTE, cell.set.join(' ')]];
-    const typeEntries = cell.types.map(({name, type}) => `${name}:${type}`);
+    const key: readonly Attribute[] =
+      cell.key === undefined ? [] : [[KEY_ATTRIBUTE, encodeMetadataName(cell.key, cell.name)]];
+    const set: readonly Attribute[] =
+      cell.set.length === 0
+        ? []
+        : [[SET_ATTRIBUTE, cell.set.map(name => encodeMetadataName(name, cell.name)).join(' ')]];
+    const typeEntries = cell.types.map(({name, type}) => `${encodeMetadataName(name, cell.name)}:${type}`);
     const types: readonly Attribute[] =
       typeEntries.length === 0 ? [] : [[TYPES_ATTRIBUTE, typeEntries.join(' ')]];
     return [...key, ...set, ...types];
@@ -132,7 +137,7 @@ function writeLanguageAttributes(cell: Cell): readonly Attribute[] {
       return [];
     }
     const entries = cell.columns.map(
-      ({name, type, hasBlank}) => `${encodeName(cell, name)}:${type}${hasBlank ? '?' : ''}`
+      ({name, type, hasBlank}) => `${encodeMetadataName(name, cell.name)}:${type}${hasBlank ? '?' : ''}`
     );
     return [[COLUMNS_ATTRIBUTE, entries.join(' ')]];
   }
@@ -141,7 +146,7 @@ function writeLanguageAttributes(cell: Cell): readonly Attribute[] {
       return [];
     }
     const entries = cell.shares.map(
-      ({name, type}) => `${encodeName(cell, name)}:${writeSharedType(cell, type)}`
+      ({name, type}) => `${encodeMetadataName(name, cell.name)}:${writeSharedType(cell, type)}`
     );
     return [[SHARES_ATTRIBUTE, entries.join(' ')]];
   }
@@ -152,36 +157,16 @@ function writeReadAttribute(cell: Cell): readonly Attribute[] {
   return cell.read === undefined ? [] : [[READ_ATTRIBUTE, cell.read.join(' ')]];
 }
 
-/** `encodeURIComponent` refuses a lone surrogate, which no column or shared name can then hold. */
-function encodeName(cell: Cell, name: string): string {
-  try {
-    return encodeURIComponent(name);
-  } catch {
-    throw new NotebookWriteError(
-      'unwritable-attribute',
-      `Cell "${cell.name}" has a name with a lone surrogate.`
-    );
-  }
-}
-
 /** A reader percent-decodes a shared type whole, so spaces or `%` outside literals can't round-trip. */
 function writeSharedType(cell: Cell, type: string): string {
   const compact = compactType(type);
-  if (decodeOrUndefined(compact) !== type) {
+  if (decodePercentPart(compact) !== type) {
     throw new NotebookWriteError(
       'unwritable-attribute',
       `Cell "${cell.name}" shares the type "${type}", which a reader would not read back as written.`
     );
   }
   return compact;
-}
-
-function decodeOrUndefined(text: string): string | undefined {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return undefined;
-  }
 }
 
 /** Once a quote never closes, no later one is tried, so the scan stays one pass. */

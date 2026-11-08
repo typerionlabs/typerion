@@ -10,6 +10,7 @@ import {
 } from '#/attributes.ts';
 import type {Braces} from '#/attributes.ts';
 import {findCsvProblem} from '#/csv.ts';
+import {decodeMetadataName, decodePercentPart} from '#/metadataNames.ts';
 import {NotebookFileError} from '#/problems.ts';
 import {DATA_COLUMN_TYPES, RESULT_COLUMN_TYPES} from '#/schemas/notebook.ts';
 import type {
@@ -86,11 +87,12 @@ export function readCodeCell(fence: CellFence, language: CodeLanguage): Cell {
     shell: undefined
   };
   if (language === 'data') {
+    const key = findAttribute(attributes, KEY_ATTRIBUTE);
     return {
       ...fields,
       language,
-      key: findAttribute(attributes, KEY_ATTRIBUTE),
-      set: readSet(findAttribute(attributes, SET_ATTRIBUTE)),
+      key: key === undefined ? undefined : readColumnName(key, fence.line),
+      set: readSet(findAttribute(attributes, SET_ATTRIBUTE), fence.line),
       types: readColumnTypes(findAttribute(attributes, TYPES_ATTRIBUTE), fence.line)
     };
   }
@@ -121,8 +123,20 @@ function checkCsv(source: string, firstLine: number): void {
   throw new NotebookFileError(problem.code, line, problem.message);
 }
 
-function readSet(text: string | undefined): readonly string[] {
-  return text === undefined || text === '' ? [] : text.split(' ');
+function readColumnName(text: string, line: number): string {
+  const name = decodeMetadataName(text);
+  if (name === undefined) {
+    throw new NotebookFileError(
+      'invalid-column-name',
+      line,
+      `"${text}" is not a column name: percent-encode the name, or write % for an empty name.`
+    );
+  }
+  return name;
+}
+
+function readSet(text: string | undefined, line: number): readonly string[] {
+  return text === undefined || text === '' ? [] : text.split(' ').map(name => readColumnName(name, line));
 }
 
 /** A repeated column keeps its first place and its last type. */
@@ -132,8 +146,10 @@ function readColumnTypes(text: string | undefined, line: number): DataCell['type
   }
   const types = new Map<string, DataColumnType>();
   for (const entry of text.split(' ')) {
-    const [name = '', type = ''] = entry.split(':');
-    if (name === '' || !(DATA_COLUMN_TYPES as readonly string[]).includes(type)) {
+    const separator = entry.indexOf(':');
+    const name = separator <= 0 ? undefined : decodeMetadataName(entry.slice(0, separator));
+    const type = entry.slice(separator + 1);
+    if (name === undefined || !(DATA_COLUMN_TYPES as readonly string[]).includes(type)) {
       throw new NotebookFileError(
         'invalid-column-type',
         line,
@@ -154,7 +170,7 @@ function readResultColumns(text: string | undefined, line: number): readonly Res
     const separator = entry.lastIndexOf(':');
     const hasBlank = entry.endsWith(BLANK_MARK);
     const type = entry.slice(separator + 1, hasBlank ? -BLANK_MARK.length : undefined);
-    const name = separator <= 0 ? undefined : decodePart(entry.slice(0, separator));
+    const name = separator <= 0 ? undefined : decodeMetadataName(entry.slice(0, separator));
     if (name === undefined || !(RESULT_COLUMN_TYPES as readonly string[]).includes(type)) {
       throw new NotebookFileError(
         'invalid-result-column',
@@ -173,27 +189,23 @@ function readSharedNames(text: string | undefined, line: number): readonly Share
   }
   const shares = new Map<string, string>();
   for (const entry of text === '' ? [] : text.split(' ')) {
-    const separator = entry.indexOf(':');
-    const isSplit = separator > 0 && separator < entry.length - 1;
-    const name = isSplit ? decodePart(entry.slice(0, separator)) : undefined;
-    const type = isSplit ? decodePart(entry.slice(separator + 1)) : undefined;
-    if (name === undefined || type === undefined) {
-      throw new NotebookFileError(
-        'invalid-shared-name',
-        line,
-        `"${entry}" is not a shared name: write the name, a colon, and its TypeScript type, or R for one only R cells read.`
-      );
-    }
-    shares.set(name, type);
+    addSharedName(shares, entry, line);
   }
   return [...shares].map(([name, type]) => ({name, type}));
 }
 
-/** A percent-encoded part, or `undefined` for a bad escape such as `%zz`. */
-function decodePart(text: string): string | undefined {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return undefined;
+/** @sideEffect Stores a validated shared declaration in `shares`. */
+function addSharedName(shares: Map<string, string>, entry: string, line: number): void {
+  const separator = entry.indexOf(':');
+  const isSplit = separator > 0 && separator < entry.length - 1;
+  const name = isSplit ? decodeMetadataName(entry.slice(0, separator)) : undefined;
+  const type = isSplit ? decodePercentPart(entry.slice(separator + 1)) : undefined;
+  if (name === undefined || name === '' || type === undefined) {
+    throw new NotebookFileError(
+      'invalid-shared-name',
+      line,
+      `"${entry}" is not a shared name: write the name, a colon, and its TypeScript type, or R for one only R cells read.`
+    );
   }
+  shares.set(name, type);
 }

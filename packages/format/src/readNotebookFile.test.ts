@@ -23,6 +23,16 @@ const FILE = [
   ''
 ].join('\n');
 
+const MALFORMED_COLUMN_ATTRIBUTES = [
+  ['key=""', 'invalid-column-name'],
+  ['key=%zz', 'invalid-column-name'],
+  ['key=%ED%A0%80', 'invalid-column-name'],
+  ['set="%20 %zz"', 'invalid-column-name'],
+  ['set="first  second"', 'invalid-column-name'],
+  ['types="%zz:text"', 'invalid-column-type'],
+  ['types="first:text:ignored"', 'invalid-column-type']
+] as const;
+
 /*
  * Tests.
  */
@@ -34,5 +44,21 @@ describe('readNotebookFile', () => {
       {name: 'intro', line: 7, sourceLine: 8},
       {name: 'a', line: 11, sourceLine: 12}
     ]);
+  });
+
+  it.each(MALFORMED_COLUMN_ATTRIBUTES)('refuses malformed column metadata %s', (attributes, code) => {
+    const source = [
+      '---',
+      'typerion: 1',
+      '---',
+      '',
+      `\`\`\`csv {#data ${attributes}}`,
+      'name',
+      'value',
+      '```'
+    ].join('\n');
+    const result = readNotebookFile(source);
+    expect(result.notebook).toBeUndefined();
+    expect(result.problems).toEqual([expect.objectContaining({severity: 'error', code, line: 5})]);
   });
 });

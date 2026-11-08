@@ -1,0 +1,191 @@
+{
+  "version": 1,
+  "title": "Column names",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "classes": [],
+      "attributes": [],
+      "shell": null,
+      "name": "data",
+      "language": "data",
+      "source": "\"\",\"first name\",\"a:b\",\"%\",\"%20\",\"\"\"quoted\"\"\",\"back`tick\",\"brace}name\",\"two\nlines\",\"😀\"\nv,v,v,v,v,v,v,v,v,v",
+      "read": [
+        "code",
+        "output"
+      ],
+      "key": "",
+      "set": [
+        "",
+        "first name",
+        "a:b",
+        "%",
+        "%20",
+        "\"quoted\"",
+        "back`tick",
+        "brace}name",
+        "two\nlines",
+        "😀"
+      ],
+      "types": [
+        {
+          "name": "",
+          "type": "text"
+        },
+        {
+          "name": "first name",
+          "type": "text"
+        },
+        {
+          "name": "a:b",
+          "type": "text"
+        },
+        {
+          "name": "%",
+          "type": "text"
+        },
+        {
+          "name": "%20",
+          "type": "text"
+        },
+        {
+          "name": "\"quoted\"",
+          "type": "text"
+        },
+        {
+          "name": "back`tick",
+          "type": "text"
+        },
+        {
+          "name": "brace}name",
+          "type": "text"
+        },
+        {
+          "name": "two\nlines",
+          "type": "text"
+        },
+        {
+          "name": "😀",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "classes": [],
+      "attributes": [],
+      "shell": null,
+      "name": "query",
+      "language": "sql",
+      "source": "select 1",
+      "read": null,
+      "columns": [
+        {
+          "name": "",
+          "type": "text",
+          "hasBlank": true
+        },
+        {
+          "name": "first name",
+          "type": "text",
+          "hasBlank": false
+        },
+        {
+          "name": "a:b",
+          "type": "text",
+          "hasBlank": false
+        },
+        {
+          "name": "%",
+          "type": "text",
+          "hasBlank": false
+        },
+        {
+          "name": "%20",
+          "type": "text",
+          "hasBlank": false
+        },
+        {
+          "name": "\"quoted\"",
+          "type": "text",
+          "hasBlank": false
+        },
+        {
+          "name": "back`tick",
+          "type": "text",
+          "hasBlank": false
+        },
+        {
+          "name": "brace}name",
+          "type": "text",
+          "hasBlank": false
+        },
+        {
+          "name": "two\nlines",
+          "type": "text",
+          "hasBlank": false
+        },
+        {
+          "name": "😀",
+          "type": "text",
+          "hasBlank": false
+        }
+      ]
+    },
+    {
+      "classes": [],
+      "attributes": [],
+      "shell": null,
+      "name": "fit",
+      "language": "r",
+      "source": "value <- 1",
+      "read": null,
+      "shares": [
+        {
+          "name": "first name",
+          "type": "number"
+        },
+        {
+          "name": "a:b",
+          "type": "number"
+        },
+        {
+          "name": "%",
+          "type": "number"
+        },
+        {
+          "name": "%20",
+          "type": "number"
+        },
+        {
+          "name": "\"quoted\"",
+          "type": "number"
+        },
+        {
+          "name": "back`tick",
+          "type": "number"
+        },
+        {
+          "name": "brace}name",
+          "type": "number"
+        },
+        {
+          "name": "two\nlines",
+          "type": "number"
+        },
+        {
+          "name": "😀",
+          "type": "number"
+        }
+      ]
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": []
+}
