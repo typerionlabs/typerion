@@ -301,6 +301,155 @@ describe.shuffle('buildNotebook', () => {
     expect(result.problems).toEqual([]);
     expect(result.built).toBeDefined();
   });
+
+  it.each(['\n', '\r\n'])(
+    'diagnoses a missing live name after tilde code, not the literal missing name inside it (%j)',
+    async newline => {
+      const source = ['~~~text', '[^hidden]: ${insideMissing}', '~~~', 'Live ${outsideMissing}'].join(
+        newline
+      );
+      const result = await buildNotebook(tools, readTextNotebook(source), resolveNode);
+      expect(result.problems).toMatchObject([
+        {
+          kind: 'cell',
+          cell: 'caption',
+          code: 'ts2304',
+          range: {line: 4, column: 8, endLine: 4, endColumn: 22}
+        }
+      ]);
+      expect(result.problems[0].message).toContain('outsideMissing');
+    }
+  );
+
+  it.each([
+    {name: 'list paragraph', source: '- item\n\n    Live ${value}', active: 'value', line: 3, column: 12},
+    {
+      name: 'list-indented code',
+      source: '- item\n\n      ${insideMissing}\n\nLive ${outsideMissing}',
+      active: 'outsideMissing',
+      line: 5,
+      column: 8
+    },
+    {
+      name: 'list fence',
+      source: '- ~~~text\n  ${insideMissing}\n  ~~~\n\nLive ${outsideMissing}',
+      active: 'outsideMissing',
+      line: 5,
+      column: 8
+    },
+    {
+      name: 'nested list fence',
+      source: '- outer\n  - ~~~text\n    ${insideMissing}\n    ~~~\n\nLive ${outsideMissing}',
+      active: 'outsideMissing',
+      line: 6,
+      column: 8
+    },
+    {
+      name: 'blockquote fence',
+      source: '> ~~~text\n> ${insideMissing}\n> ~~~\n\nLive ${outsideMissing}',
+      active: 'outsideMissing',
+      line: 5,
+      column: 8
+    },
+    {
+      name: 'quoted indented code',
+      source: '>     ${insideMissing}\n>\nLive ${outsideMissing}',
+      active: 'outsideMissing',
+      line: 3,
+      column: 8
+    },
+    {
+      name: 'note continuation',
+      source:
+        'See [^n].\n\n[^n]: Winning ${insideMissing}\n    Continued ${alsoInside}\n\nLive ${outsideMissing}',
+      active: 'outsideMissing',
+      line: 6,
+      column: 8
+    }
+  ])('diagnoses only the active expression in $name', async ({source, active, line, column}) => {
+    const result = await buildNotebook(tools, readTextNotebook(source), resolveNode);
+    expect(result.problems).toMatchObject([
+      {
+        kind: 'cell',
+        cell: 'caption',
+        code: 'ts2304',
+        range: {line, column, endLine: line, endColumn: column + active.length}
+      }
+    ]);
+    expect(result.problems[0].message).toContain(`'${active}'`);
+  });
+
+  it.each(['~~~text', '```text'])('checks live prose after a note-local fence (%s)', async marker => {
+    const source = ['[^n]: note', marker, '', 'Live ${outsideMissing}'].join('\n');
+    const result = await buildNotebook(tools, readTextNotebook(source), resolveNode);
+    expect(result.problems).toMatchObject([
+      {
+        kind: 'cell',
+        cell: 'caption',
+        code: 'ts2304',
+        range: {line: 4, column: 8, endLine: 4, endColumn: 22}
+      }
+    ]);
+  });
+
+  it('checks both live names around a new outer fence after a static note', async () => {
+    const source = [
+      '[^n]: note',
+      '~~~text',
+      '',
+      'Live ${beforeMissing}',
+      '~~~',
+      '${insideMissing}',
+      '~~~',
+      '',
+      'Live ${afterMissing}'
+    ].join('\n');
+    const result = await buildNotebook(tools, readTextNotebook(source), resolveNode);
+    expect(result.problems).toMatchObject([
+      {kind: 'cell', cell: 'caption', code: 'ts2304', range: {line: 4, column: 8, endLine: 4, endColumn: 21}},
+      {kind: 'cell', cell: 'caption', code: 'ts2304', range: {line: 9, column: 8, endLine: 9, endColumn: 20}}
+    ]);
+  });
+
+  it.each(['\n', '\r\n'])(
+    'checks live prose after a note-looking line inside an expression (%j)',
+    async newline => {
+      const expression = ['`start', '[^n]: note', '~~~text', '', '~~~', '`'].join(newline);
+      const source = `\${${expression}}${newline}Live \${outsideMissing}`;
+      const result = await buildNotebook(tools, readTextNotebook(source), resolveNode);
+      expect(result.problems).toMatchObject([
+        {
+          kind: 'cell',
+          cell: 'caption',
+          code: 'ts2304',
+          range: {line: 7, column: 8, endLine: 7, endColumn: 22}
+        }
+      ]);
+    }
+  );
+  it.each(['\n', '\r\n'])(
+    'checks live prose after a rolled-back reference title and genuine note (%j)',
+    async newline => {
+      const source = [
+        '[ref]: /url',
+        '    "${`',
+        '[^n]: note',
+        '~~~text',
+        '',
+        'Live ${outsideMissing}',
+        '`} .'
+      ].join(newline);
+      const result = await buildNotebook(tools, readTextNotebook(source), resolveNode);
+      expect(result.problems).toMatchObject([
+        {
+          kind: 'cell',
+          cell: 'caption',
+          code: 'ts2304',
+          range: {line: 6, column: 8, endLine: 6, endColumn: 22}
+        }
+      ]);
+    }
+  );
 });
 
 describe('buildNotebook implicit packages', () => {
@@ -491,6 +640,16 @@ function createDeferred<T>(): {readonly promise: Promise<T>; readonly resolve: (
     throw new Error('The promise did not provide its resolver.');
   }
   return {promise, resolve};
+}
+
+function readTextNotebook(source: string): Notebook {
+  const read = readNotebookFile(
+    `---\ntyperion: 1\ntitle: 'One text cell'\nsummary: ''\n---\n\n<!-- cell caption -->\n${source}\n`
+  );
+  if (read.notebook === undefined) {
+    throw new Error(`Expected the notebook to read, not ${read.problems[0].code}.`);
+  }
+  return read.notebook;
 }
 
 /** A notebook of one TypeScript cell. */

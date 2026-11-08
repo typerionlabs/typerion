@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./cells": "./src/cells/index.ts",
     "./numbers": "./src/numberText.ts",
+    "./references": "./src/references/index.ts",
     "./schemas": "./src/schemas/notebook.ts"
   },
   "scripts": {

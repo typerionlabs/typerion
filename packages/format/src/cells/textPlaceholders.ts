@@ -1,3 +1,7 @@
+import {readTextCodeBlocks} from '#/cells/textMarkdown.ts';
+import type {ReadInlineEnd, TextCodeBlock} from '#/cells/textMarkdown.ts';
+import {findNoteDefinitionEnd, matchNoteDefinition} from '#/cells/textNotes.ts';
+
 /*
  * Types.
  */
@@ -7,6 +11,51 @@ export type TextPlaceholder = {
   readonly from: number;
   readonly to: number;
 };
+
+export type TextCitation = {
+  readonly key: string;
+  readonly locator: string | undefined;
+  readonly from: number;
+  readonly to: number;
+  readonly keyFrom: number;
+  readonly keyTo: number;
+};
+
+export type TextSegment =
+  | {readonly text: string}
+  | {readonly placeholder: TextPlaceholder}
+  | {readonly citations: readonly TextCitation[]}
+  | {readonly noteReference: string; readonly from: number; readonly to: number}
+  | {
+      readonly noteDefinition: {
+        readonly id: string;
+        readonly content: string;
+        readonly from: number;
+        readonly to: number;
+        readonly idFrom: number;
+        readonly idTo: number;
+        readonly contentFrom: number;
+      };
+    }
+  | {
+      readonly math: {
+        readonly mode: 'inline' | 'display';
+        readonly parts: readonly (string | TextPlaceholder)[];
+        readonly from: number;
+        readonly to: number;
+        readonly texFrom: number;
+        readonly texTo: number;
+      };
+    }
+  | {
+      readonly diagram: {
+        readonly language: 'mermaid' | 'dot';
+        readonly parts: readonly (string | TextPlaceholder)[];
+        readonly from: number;
+        readonly to: number;
+        readonly bodyFrom: number;
+      };
+    };
 
 type MathMode = 'inline' | 'display';
 
@@ -23,6 +72,15 @@ type ScanTables = {
 };
 
 type Placeholders = TextPlaceholder[];
+
+type TextScanState = {
+  readonly source: string;
+  readonly tables: ScanTables;
+  readonly placeholders: Placeholders;
+  readonly segments: TextSegment[] | undefined;
+  index: number;
+  literalFrom: number;
+};
 
 /*
  * Constants.
@@ -42,13 +100,7 @@ const NONE = -1;
 
 const UNKNOWN = -2;
 
-const FENCE_OPEN_PATTERN = / {0,3}(`{3,})([^\n]*)(?:\n|$)/y;
-
-const DIAGRAM_LANGUAGES: ReadonlySet<string> = new Set(['mermaid', 'dot']);
-
 const NOTE_REFERENCE_PATTERN = /\[\^([^\]\s^]+)\]/y;
-
-const NOTE_DEFINITION_PATTERN = /\[\^([^\]\s^]+)\]:[ \t]*/y;
 
 const CITATION_KEY_CHARACTER = /[\w:.#$%&+?<>~/-]/;
 
@@ -60,44 +112,255 @@ const DIGIT_CHARACTER = /\d/;
 
 const SOURCE_ENDS: ReadonlySet<string> = new Set([';', ']']);
 
-/** Every live value in a text cell, in order, including those in formulas and diagrams. */
-export function listTextPlaceholders(markdown: string): readonly TextPlaceholder[] {
-  const tables = computeScanTables(markdown);
+/** Every live value outside actual Markdown code and static notes, in compiler order. */
+export function listTextPlaceholders(source: string): readonly TextPlaceholder[] {
   const placeholders: Placeholders = [];
-  let index = 0;
-  while (index < markdown.length) {
-    const isLineStart = index === 0 || markdown[index - 1] === '\n';
-    const blockEnd = isLineStart ? readBlock(markdown, index, tables, placeholders) : undefined;
-    index = blockEnd ?? readInline(markdown, index, tables, placeholders) ?? index + 1;
-  }
+  scanTextCell(source, placeholders);
   return placeholders;
+}
+
+export function splitTextCell(source: string): readonly TextSegment[] {
+  const placeholders: Placeholders = [];
+  const segments: TextSegment[] = [];
+  scanTextCell(source, placeholders, segments);
+  return segments;
+}
+
+/** Shares one native block pass and one optimized inline scan when both views are required. */
+export function parseTextCell(source: string): {
+  readonly placeholders: readonly TextPlaceholder[];
+  readonly segments: readonly TextSegment[];
+} {
+  const placeholders: Placeholders = [];
+  const segments: TextSegment[] = [];
+  scanTextCell(source, placeholders, segments);
+  return {placeholders, segments};
+}
+
+function scanTextCell(source: string, placeholders: Placeholders, segments?: TextSegment[]): void {
+  const tables = computeScanTables(source);
+  const readInlineEnd: ReadInlineEnd = index => readInline(source, index, tables);
+  const codeBlocks = readTextCodeBlocks(source, readInlineEnd);
+  const scan: TextScanState = {source, tables, placeholders, segments, index: 0, literalFrom: 0};
+  let blockIndex = 0;
+  while (scan.index < source.length) {
+    const block = codeBlocks[blockIndex];
+    if (block !== undefined && block.from <= scan.index) {
+      blockIndex += 1;
+      scanCodeBlock(scan, block);
+      continue;
+    }
+    scanInlineToken(scan);
+  }
+  if (segments !== undefined) {
+    appendLiteralSegment(segments, source, scan.literalFrom, source.length);
+  }
+}
+
+function scanCodeBlock(scan: TextScanState, block: TextCodeBlock): void {
+  if (block.to <= scan.index) {
+    return;
+  }
+  if (block.diagram === undefined || block.from !== scan.index) {
+    scan.index = block.to;
+    return;
+  }
+  const firstPlaceholder = scan.placeholders.length;
+  const {language, bodyFrom, bodyTo} = block.diagram;
+  readDiagramBody(scan.source, bodyFrom, bodyTo, scan.tables, scan.placeholders);
+  const segments = scan.segments;
+  if (segments !== undefined) {
+    appendRichSegment(
+      scan,
+      segments,
+      {
+        diagram: {
+          language,
+          bodyFrom,
+          from: block.from,
+          to: block.to,
+          parts: splitParts(scan.source, bodyFrom, bodyTo, scan.placeholders.slice(firstPlaceholder))
+        }
+      },
+      block.to
+    );
+  }
+  scan.index = block.to;
+}
+
+function scanInlineToken(scan: TextScanState): void {
+  const {source, tables, placeholders, segments, index} = scan;
+  const firstPlaceholder = placeholders.length;
+  const isLineStart = index === 0 || source[index - 1] === '\n';
+  const end =
+    (isLineStart ? findNoteDefinitionEnd(source, index) : undefined) ??
+    readInline(source, index, tables, placeholders);
+  if (end === undefined) {
+    scan.index += 1;
+    return;
+  }
+  if (segments !== undefined) {
+    const segment = readRichSegment(source, index, end, placeholders.slice(firstPlaceholder), tables);
+    if (segment !== undefined) {
+      appendRichSegment(scan, segments, segment, end);
+    }
+  }
+  scan.index = end;
+}
+
+function appendRichSegment(
+  scan: TextScanState,
+  segments: TextSegment[],
+  segment: TextSegment,
+  to: number
+): void {
+  appendLiteralSegment(segments, scan.source, scan.literalFrom, scan.index);
+  segments.push(segment);
+  scan.literalFrom = to;
+}
+
+function appendLiteralSegment(segments: TextSegment[], source: string, from: number, to: number): void {
+  if (from < to) {
+    segments.push({text: source.slice(from, to)});
+  }
 }
 
 /*
  * Helpers.
  */
 
-/**
- * @sideEffect Appends a diagram's live values to `placeholders`.
- */
-function readBlock(
+function readRichSegment(
   source: string,
-  lineStart: number,
-  tables: ScanTables,
-  placeholders: Placeholders
-): number | undefined {
-  return readFence(source, lineStart, tables, placeholders) ?? findNoteDefinitionEnd(source, lineStart);
+  from: number,
+  to: number,
+  placeholders: readonly TextPlaceholder[],
+  tables: ScanTables
+): TextSegment | undefined {
+  const definition = matchNoteDefinition(source, from);
+  if (definition !== null) {
+    return readNoteDefinitionSegment(source, from, to, definition);
+  }
+  if (source[from - 1] === '\\') {
+    return undefined;
+  }
+  switch (source[from]) {
+    case '[':
+      return readBracketSegment(source, from, to, tables);
+    case '$':
+      return readDollarSegment(source, from, to, placeholders);
+    default:
+      return undefined;
+  }
+}
+
+function readNoteDefinitionSegment(
+  source: string,
+  from: number,
+  to: number,
+  definition: RegExpExecArray
+): TextSegment {
+  return {
+    noteDefinition: {
+      id: definition[1] ?? '',
+      content: source.slice(from + definition[0].length, to),
+      from,
+      to,
+      idFrom: from + 2,
+      idTo: from + 2 + (definition[1]?.length ?? 0),
+      contentFrom: from + definition[0].length
+    }
+  };
+}
+
+function readBracketSegment(
+  source: string,
+  from: number,
+  to: number,
+  tables: ScanTables
+): TextSegment | undefined {
+  if (source.startsWith('[^', from)) {
+    return {noteReference: source.slice(from + 2, to - 1), from, to};
+  }
+  if (source.startsWith('[@', from)) {
+    return {citations: readCitations(source, from, to, tables)};
+  }
+  return undefined;
+}
+
+function readDollarSegment(
+  source: string,
+  from: number,
+  to: number,
+  placeholders: readonly TextPlaceholder[]
+): TextSegment | undefined {
+  if (source.startsWith(PLACEHOLDER_OPEN, from)) {
+    const placeholder = placeholders[0];
+    return placeholder === undefined ? undefined : {placeholder};
+  }
+  const mode = source.startsWith(DISPLAY_MATH, from) ? 'display' : 'inline';
+  const width = mode === 'display' ? 2 : 1;
+  return {
+    math: {
+      mode,
+      parts: splitParts(source, from + width, to - width, placeholders),
+      from,
+      to,
+      texFrom: from + width,
+      texTo: to - width
+    }
+  };
+}
+
+function splitParts(
+  source: string,
+  from: number,
+  to: number,
+  placeholders: readonly TextPlaceholder[]
+): readonly (string | TextPlaceholder)[] {
+  const parts = placeholders.flatMap((placeholder, index) => {
+    const previous = placeholders[index - 1];
+    return [source.slice(previous?.to ?? from, placeholder.from), placeholder];
+  });
+  return [...parts, source.slice(placeholders.at(-1)?.to ?? from, to)];
+}
+
+function readCitations(
+  source: string,
+  from: number,
+  to: number,
+  tables: ScanTables
+): readonly TextCitation[] {
+  const citations: TextCitation[] = [];
+  let at = from + 1;
+  while (at < to - 1) {
+    const keyFrom = at + 1;
+    const keyTo = findCitationKeyEnd(source, keyFrom);
+    const end = findCitedSourceEnd(source, at, tables);
+    const afterKey = readAt(tables.nextNonSpace, keyTo);
+    const locator = source[afterKey] === ',' ? source.slice(afterKey + 1, end).trim() : undefined;
+    citations.push({
+      key: source.slice(keyFrom, keyTo),
+      locator,
+      from: at === from + 1 ? from : at,
+      to: end === to - 1 ? to : end,
+      keyFrom,
+      keyTo
+    });
+    at = readAt(tables.nextNonSpace, end + 1);
+  }
+  return citations;
 }
 
 /**
  * Where the token at `index` ends, or `undefined` for plain text.
- * @sideEffect Appends the token's live values to `placeholders`.
+ * Native note reachability uses this same precedence without collecting live values.
+ * @sideEffect Appends live values when `placeholders` is supplied.
  */
 function readInline(
   source: string,
   index: number,
   tables: ScanTables,
-  placeholders: Placeholders
+  placeholders?: Placeholders
 ): number | undefined {
   if (source[index] === BACKTICK) {
     return findCodeSpanEnd(index, tables);
@@ -118,50 +381,24 @@ function readInline(
 }
 
 /**
- * @sideEffect Appends the live value to `placeholders`.
+ * @sideEffect Appends the live value when `placeholders` is supplied.
  */
 function readPlaceholderToken(
   source: string,
   open: number,
   tables: ScanTables,
-  placeholders: Placeholders
+  placeholders?: Placeholders
 ): number {
   const close = readAt(tables.closingBrace, open + 1);
   if (close === NONE) {
     return open + PLACEHOLDER_OPEN.length;
   }
-  placeholders.push(readPlaceholder(source, open, close));
+  placeholders?.push(readPlaceholder(source, open, close));
   return close + 1;
 }
 
 function readPlaceholder(source: string, open: number, close: number): TextPlaceholder {
   return {expression: source.slice(open + PLACEHOLDER_OPEN.length, close), from: open, to: close + 1};
-}
-
-/**
- * Only a diagram's body holds live values, other fenced code holds none.
- * @sideEffect Appends a diagram's live values to `placeholders`.
- */
-function readFence(
-  source: string,
-  lineStart: number,
-  tables: ScanTables,
-  placeholders: Placeholders
-): number | undefined {
-  FENCE_OPEN_PATTERN.lastIndex = lineStart;
-  const open = FENCE_OPEN_PATTERN.exec(source);
-  if (open === null) {
-    return undefined;
-  }
-  const markerLength = open[1]?.length ?? 0;
-  const bodyFrom = lineStart + open[0].length;
-  const end = findFenceEnd(source, bodyFrom, markerLength);
-  const infoWord = (open[2] ?? '').trim().split(/\s/)[0] ?? '';
-  if (DIAGRAM_LANGUAGES.has(infoWord)) {
-    const bodyTo = findFenceBodyEnd(source, bodyFrom, end, markerLength);
-    readDiagramBody(source, bodyFrom, bodyTo, tables, placeholders);
-  }
-  return end;
 }
 
 /**
@@ -187,52 +424,11 @@ function readDiagramBody(
   }
 }
 
-function findFenceEnd(source: string, bodyFrom: number, markerLength: number): number {
-  const closePattern = new RegExp(` {0,3}\`{${markerLength},}[ \\t]*(?:\\n|$)`, 'y');
-  let lineStart = bodyFrom;
-  while (lineStart < source.length) {
-    closePattern.lastIndex = lineStart;
-    const close = closePattern.exec(source);
-    if (close !== null) {
-      return lineStart + close[0].length;
-    }
-    const lineBreak = source.indexOf('\n', lineStart);
-    lineStart = lineBreak === -1 ? source.length : lineBreak + 1;
-  }
-  return source.length;
-}
-
-function findFenceBodyEnd(source: string, bodyFrom: number, end: number, markerLength: number): number {
-  const lastLineEnd = source[end - 1] === '\n' ? end - 1 : end;
-  const lastLineStart = Math.max(source.lastIndexOf('\n', lastLineEnd - 1) + 1, bodyFrom);
-  const closePattern = new RegExp(`^ {0,3}\`{${markerLength},}[ \\t]*$`);
-  return closePattern.test(source.slice(lastLineStart, lastLineEnd)) ? lastLineStart : end;
-}
-
 function findCodeSpanEnd(start: number, tables: ScanTables): number | undefined {
   const runLength = readAt(tables.backtickRunEnd, start) - start;
   const runs = tables.backtickRunsByLength.get(runLength) ?? [];
   const close = runs[findFirstAtLeast(runs, start + runLength)];
   return close === undefined ? undefined : close + runLength;
-}
-
-function findNoteDefinitionEnd(source: string, lineStart: number): number | undefined {
-  NOTE_DEFINITION_PATTERN.lastIndex = lineStart;
-  if (NOTE_DEFINITION_PATTERN.exec(source) === null) {
-    return undefined;
-  }
-  let lineEnd = source.indexOf('\n', NOTE_DEFINITION_PATTERN.lastIndex);
-  while (lineEnd !== -1) {
-    const nextStart = lineEnd + 1;
-    const nextEnd = source.indexOf('\n', nextStart);
-    const nextLine = source.slice(nextStart, nextEnd === -1 ? source.length : nextEnd);
-    NOTE_DEFINITION_PATTERN.lastIndex = nextStart;
-    if (nextLine.trim() === '' || NOTE_DEFINITION_PATTERN.test(source)) {
-      return nextStart;
-    }
-    lineEnd = nextEnd;
-  }
-  return source.length;
 }
 
 function findNoteReferenceEnd(source: string, start: number): number | undefined {
@@ -303,13 +499,13 @@ function findCitationKeyEnd(source: string, from: number): number {
 /**
  * The end of the formula opening at `start`, by pandoc's rules, or `undefined` when the dollar is money
  * or text.
- * @sideEffect Appends the formula's live values to `placeholders`.
+ * @sideEffect Appends formula live values when `placeholders` is supplied.
  */
 function readMath(
   source: string,
   start: number,
   tables: ScanTables,
-  placeholders: Placeholders
+  placeholders?: Placeholders
 ): number | undefined {
   const mode: MathMode = source.startsWith(DISPLAY_MATH, start) ? 'display' : 'inline';
   const delimiter = mode === 'display' ? DISPLAY_MATH : INLINE_MATH;
@@ -322,13 +518,15 @@ function readMath(
   if (close === NONE) {
     return undefined;
   }
-  let index = texStart;
-  while (index < close) {
-    const next = stepMath(source, index, tables);
-    if (checkStepsOverPlaceholder(source, index, next)) {
-      placeholders.push(readPlaceholder(source, index, next - 1));
+  if (placeholders !== undefined) {
+    let index = texStart;
+    while (index < close) {
+      const next = stepMath(source, index, tables);
+      if (checkStepsOverPlaceholder(source, index, next)) {
+        placeholders.push(readPlaceholder(source, index, next - 1));
+      }
+      index = next;
     }
-    index = next;
   }
   return close + delimiter.length;
 }
@@ -442,7 +640,7 @@ function computeBacktickRuns(source: string): {
 
 function computeBlankLines(source: string): Uint8Array {
   const blankLineAt = new Uint8Array(source.length);
-  for (const blank of source.matchAll(/\n(?=[ \t]*\n)/g)) {
+  for (const blank of source.matchAll(/\n(?=[ \t]*\r?\n)/g)) {
     blankLineAt[blank.index] = 1;
   }
   return blankLineAt;

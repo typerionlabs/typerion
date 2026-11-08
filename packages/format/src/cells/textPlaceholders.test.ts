@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vite-plus/test';
 
-import {listTextPlaceholders} from '#/cells/textPlaceholders.ts';
+import {listTextPlaceholders, splitTextCell} from '#/cells/textPlaceholders.ts';
 
 /*
  * Constants.
@@ -46,6 +46,312 @@ describe('listTextPlaceholders', () => {
     expect(listTextPlaceholders(markdown)).toEqual([]);
   });
 
+  it.each(['\n', '\r\n'])(
+    'does not let a note definition inside tilde code consume trailing live prose (%j)',
+    newline => {
+      const source = ['🌙', '~~~text', '[^hidden]: ${insideMissing}', '~~~', 'Live ${outsideMissing}'].join(
+        newline
+      );
+      const from = source.indexOf('${outsideMissing}');
+      expect(listTextPlaceholders(source)).toEqual([
+        {expression: 'outsideMissing', from, to: from + '${outsideMissing}'.length}
+      ]);
+    }
+  );
+
+  it.each([
+    '    ${insideMissing}\n\nLive ${outsideMissing}',
+    '\t${insideMissing}\n\nLive ${outsideMissing}',
+    '~~~text\n${insideMissing}\n```\n${alsoInside}\n~~~\nLive ${outsideMissing}',
+    '~~~text\n${insideMissing}\n~~~~\nLive ${outsideMissing}'
+  ])('keeps literal block values out of the compiler while retaining following prose', source => {
+    expect(listTextPlaceholders(source).map(placeholder => placeholder.expression)).toEqual([
+      'outsideMissing'
+    ]);
+  });
+
+  it('does not mistake indentation continuing a paragraph for an executable-code exclusion', () => {
+    const source = 'A paragraph\n    Live ${stillProse}';
+    expect(listTextPlaceholders(source).map(placeholder => placeholder.expression)).toEqual(['stillProse']);
+  });
+
+  it.each([
+    {name: 'list paragraph', source: '- item\n\n    Live ${value}', expressions: ['value']},
+    {
+      name: 'list-indented code',
+      source: '- item\n\n      ${insideMissing}\n\nLive ${outsideMissing}',
+      expressions: ['outsideMissing']
+    },
+    {
+      name: 'list fence',
+      source: '- ~~~text\n  ${insideMissing}\n  ~~~\n\nLive ${outsideMissing}',
+      expressions: ['outsideMissing']
+    },
+    {
+      name: 'nested list fence',
+      source: '- outer\n  - ~~~text\n    ${insideMissing}\n    ~~~\n\nLive ${outsideMissing}',
+      expressions: ['outsideMissing']
+    },
+    {
+      name: 'blockquote fence',
+      source: '> ~~~text\n> ${insideMissing}\n> ~~~\n\nLive ${outsideMissing}',
+      expressions: ['outsideMissing']
+    },
+    {
+      name: 'quoted indented code',
+      source: '>     ${insideMissing}\n>\nLive ${outsideMissing}',
+      expressions: ['outsideMissing']
+    },
+    {
+      name: 'note continuation',
+      source:
+        'See [^n].\n\n[^n]: Winning ${insideMissing}\n    Continued ${alsoInside}\n\nLive ${outsideMissing}',
+      expressions: ['outsideMissing']
+    }
+  ])('respects Markdown container boundaries in $name', ({source, expressions}) => {
+    const expected = expressions.map(expression => {
+      const literal = `\${${expression}}`;
+      const from = source.indexOf(literal);
+      return {expression, from, to: from + literal.length};
+    });
+    expect(listTextPlaceholders(source)).toEqual(expected);
+    expect(
+      splitTextCell(source).flatMap(segment => ('placeholder' in segment ? [segment.placeholder] : []))
+    ).toEqual(expected);
+  });
+
+  it.each(['~~~text', '```text'])(
+    'keeps a note-local fence out of the following prose context (%s)',
+    marker => {
+      const source = ['[^n]: note', marker, '', 'Live ${outsideMissing}'].join('\n');
+      const from = source.indexOf('${outsideMissing}');
+      const expected = [{expression: 'outsideMissing', from, to: from + '${outsideMissing}'.length}];
+      expect(listTextPlaceholders(source)).toEqual(expected);
+      expect(
+        splitTextCell(source).flatMap(segment => ('placeholder' in segment ? [segment.placeholder] : []))
+      ).toEqual(expected);
+    }
+  );
+
+  it('starts a fresh outer fence after a static note ends instead of reusing its local opener', () => {
+    const source = [
+      '[^n]: note',
+      '~~~text',
+      '',
+      'Live ${beforeMissing}',
+      '~~~',
+      '${insideMissing}',
+      '~~~',
+      '',
+      'Live ${afterMissing}'
+    ].join('\n');
+    expect(listTextPlaceholders(source).map(placeholder => placeholder.expression)).toEqual([
+      'beforeMissing',
+      'afterMissing'
+    ]);
+  });
+
+  it.each(
+    [
+      {
+        name: 'paragraph interruption',
+        lines: ['🌙 ${before}', '[^n]: static ${hidden}', '~~~text', '', 'Live ${after}'],
+        expressions: ['before', 'after'],
+        notes: ['n']
+      },
+      {
+        name: 'adjacent definitions with local fences',
+        lines: [
+          '[^a]: first ${hidden}',
+          '~~~text',
+          '[^b]: second ${alsoHidden}',
+          '```text',
+          '',
+          'Live ${after}'
+        ],
+        expressions: ['after'],
+        notes: ['a', 'b']
+      },
+      {
+        name: 'root definition interrupting a quote',
+        lines: ['> quoted paragraph', '[^n]: static ${hidden}', '~~~text', '', 'Live ${after}'],
+        expressions: ['after'],
+        notes: ['n']
+      },
+      {
+        name: 'root definition interrupting a list',
+        lines: ['- item', '[^n]: static ${hidden}', '~~~text', '', 'Live ${after}'],
+        expressions: ['after'],
+        notes: ['n']
+      },
+      {
+        name: 'quoted label remaining inside its container',
+        lines: ['> [^n]: not a root definition', '> ~~~text', '> ${hidden}', '> ~~~', '', 'Live ${after}'],
+        expressions: ['after'],
+        notes: []
+      },
+      {
+        name: 'list label remaining inside its container',
+        lines: ['- [^n]: not a root definition', '  ~~~text', '  ${hidden}', '  ~~~', '', 'Live ${after}'],
+        expressions: ['after'],
+        notes: []
+      },
+      {
+        name: 'literal indented note-looking text',
+        lines: ['    [^n]: literal', '    ~~~text', '    ${hidden}', '', 'Live ${after}'],
+        expressions: ['after'],
+        notes: []
+      }
+    ].flatMap(scenario => ['\n', '\r\n'].map(newline => ({...scenario, newline})))
+  )('honors the shared static-note boundary in $name ($newline)', ({lines, expressions, notes, newline}) => {
+    const source = lines.join(newline);
+    const expected = expressions.map(expression => {
+      const literal = `\${${expression}}`;
+      const from = source.indexOf(literal);
+      return {expression, from, to: from + literal.length};
+    });
+    const segments = splitTextCell(source);
+    expect(listTextPlaceholders(source)).toEqual(expected);
+    expect(segments.flatMap(segment => ('placeholder' in segment ? [segment.placeholder] : []))).toEqual(
+      expected
+    );
+    expect(
+      segments.flatMap(segment => ('noteDefinition' in segment ? [segment.noteDefinition.id] : []))
+    ).toEqual(notes);
+  });
+
+  it.each(['\n', '\r\n'])('does not promote a note-looking line inside a live expression (%j)', newline => {
+    const expression = ['`start', '[^n]: note', '~~~text', '', '~~~', '`'].join(newline);
+    const source = `\${${expression}}${newline}Live \${outsideMissing}`;
+    expect(listTextPlaceholders(source).map(placeholder => placeholder.expression)).toEqual([
+      expression,
+      'outsideMissing'
+    ]);
+    expect(splitTextCell(source).filter(segment => 'noteDefinition' in segment)).toEqual([]);
+  });
+
+  it.each(['\n', '\r\n'])(
+    'does not commit a speculative reference title over a genuine note (%j)',
+    newline => {
+      const source = [
+        '[ref]: /url',
+        '    "${`',
+        '[^n]: note',
+        '~~~text',
+        '',
+        'Live ${outsideMissing}',
+        '`} .'
+      ].join(newline);
+      const from = source.indexOf('${outsideMissing}');
+      expect(listTextPlaceholders(source)).toEqual([
+        {expression: 'outsideMissing', from, to: from + '${outsideMissing}'.length}
+      ]);
+      expect(
+        splitTextCell(source).flatMap(segment =>
+          'noteDefinition' in segment ? [segment.noteDefinition.id] : []
+        )
+      ).toEqual(['n']);
+    }
+  );
+
+  it.each(['\n', '\r\n'])('keeps a live expression in an accepted native reference title (%j)', newline => {
+    const expression = ['`start', '[^n]: still template text', '`'].join(newline);
+    const source = `[ref]: /url${newline}    "\${${expression}}"${newline}Live \${outside}`;
+    const from = source.indexOf('${outside}');
+    const expressionFrom = source.indexOf('${');
+    expect(listTextPlaceholders(source)).toEqual([
+      {expression, from: expressionFrom, to: expressionFrom + expression.length + '${}'.length},
+      {expression: 'outside', from, to: from + '${outside}'.length}
+    ]);
+    expect(splitTextCell(source).some(segment => 'noteDefinition' in segment)).toBe(false);
+  });
+
+  it.each(
+    [
+      {name: 'root fence', lines: ['~~~text', '${`', '~~~']},
+      {name: 'quote fence', lines: ['> ~~~text', '> ${`', '> ~~~']},
+      {name: 'list fence', lines: ['- ~~~text', '  ${`', '  ~~~']},
+      {name: 'indented code after a native setext heading', lines: ['> heading', '> ===', '>     ${`']}
+    ].flatMap(scenario => ['\n', '\r\n'].map(newline => ({...scenario, newline})))
+  )(
+    'does not let a literal expression opener hide a genuine note after $name ($newline)',
+    ({lines, newline}) => {
+      const source = [
+        ...lines,
+        '[^n]: genuine note',
+        '~~~text',
+        '',
+        'Live ${before}',
+        '~~~text',
+        '${insideMissing}',
+        '~~~',
+        '',
+        '`}',
+        'Live ${after}'
+      ].join(newline);
+      const expected = ['before', 'after'].map(expression => {
+        const literal = `\${${expression}}`;
+        const from = source.indexOf(literal);
+        return {expression, from, to: from + literal.length};
+      });
+      const segments = splitTextCell(source);
+      expect(listTextPlaceholders(source)).toEqual(expected);
+      expect(segments.flatMap(segment => ('placeholder' in segment ? [segment.placeholder] : []))).toEqual(
+        expected
+      );
+      expect(
+        segments.flatMap(segment => ('noteDefinition' in segment ? [segment.noteDefinition.id] : []))
+      ).toEqual(['n']);
+    }
+  );
+
+  it.each(['> ', '- '].flatMap(prefix => ['\n', '\r\n'].map(newline => ({prefix, newline}))))(
+    'keeps a note-looking template-literal line inside its prose container ($prefix, $newline)',
+    ({prefix, newline}) => {
+      const expression = ['`start', '[^n]: not a note`'].join(newline);
+      const source = `${prefix}\${${expression}}${newline}    Live \${outside}`;
+      const from = source.indexOf('${outside}');
+      const expected = [
+        {expression, from: prefix.length, to: prefix.length + expression.length + '${}'.length},
+        {expression: 'outside', from, to: from + '${outside}'.length}
+      ];
+      const segments = splitTextCell(source);
+      expect(listTextPlaceholders(source)).toEqual(expected);
+      expect(segments.flatMap(segment => ('placeholder' in segment ? [segment.placeholder] : []))).toEqual(
+        expected
+      );
+      expect(segments.some(segment => 'noteDefinition' in segment)).toBe(false);
+    }
+  );
+
+  it.each(['\n', '\r\n'])(
+    'does not promote a header skipped by the shared inline-code reader (%j)',
+    newline => {
+      const source = ['`start', '[^n]: not a note', '~~~text', '', '~~~', 'end`', 'Live ${outside}'].join(
+        newline
+      );
+      const from = source.indexOf('${outside}');
+      expect(listTextPlaceholders(source)).toEqual([
+        {expression: 'outside', from, to: from + '${outside}'.length}
+      ]);
+      expect(splitTextCell(source).some(segment => 'noteDefinition' in segment)).toBe(false);
+    }
+  );
+
+  it.each(['\n', '\r\n'])('keeps a genuine lazy note ahead of a native setext underline (%j)', newline => {
+    const source = ['> heading', '[^n]: genuine note', '> ===', '~~~text', '', 'Live ${outside}'].join(
+      newline
+    );
+    const from = source.indexOf('${outside}');
+    const segments = splitTextCell(source);
+    expect(listTextPlaceholders(source)).toEqual([
+      {expression: 'outside', from, to: from + '${outside}'.length}
+    ]);
+    expect(
+      segments.flatMap(segment => ('noteDefinition' in segment ? [segment.noteDefinition.id] : []))
+    ).toEqual(['n']);
+  });
+
   it('reads a value in a link whose text looks like a citation', () => {
     expect(listTextPlaceholders('[@key, ${a}](https://example.com)').map(entry => entry.expression)).toEqual([
       'a'
@@ -64,6 +370,174 @@ describe('listTextPlaceholders', () => {
   ])('scans a megabyte of %s in linear time', (_, markdown) => {
     expect(computeMilliseconds(() => listTextPlaceholders(markdown))).toBeLessThan(BUDGET_MS);
   });
+
+  it('reuses false note probes after a long prefix inside one large live expression', () => {
+    const prefix = 'p'.repeat(MEGABYTE / 2);
+    const line = '[^n]: still template text\n';
+    const body = line.repeat(Math.floor((MEGABYTE - prefix.length) / line.length));
+    const expression = `\`start\n${body}\``;
+    const source = `${prefix}\${${expression}}\nLive \${outside}`;
+    const from = source.indexOf('${outside}');
+    let placeholders: unknown;
+    expect(
+      computeMilliseconds(() => {
+        placeholders = listTextPlaceholders(source);
+      })
+    ).toBeLessThan(BUDGET_MS);
+    expect(placeholders).toEqual([
+      {expression, from: prefix.length, to: prefix.length + expression.length + '${}'.length},
+      {expression: 'outside', from, to: from + '${outside}'.length}
+    ]);
+  });
+});
+
+describe('splitTextCell', () => {
+  it('shares exact live-value offsets and ordering with compilation across formulas and diagrams', () => {
+    const source = '🌍 ${first} $x=${nested({a: 1})}$\n\n```dot\na[label="${last}"]\n```\n';
+    const segments = splitTextCell(source);
+    const values = segments.flatMap(segment => {
+      if ('placeholder' in segment) {
+        return [segment.placeholder];
+      }
+      if ('math' in segment || 'diagram' in segment) {
+        const parts = 'math' in segment ? segment.math.parts : segment.diagram.parts;
+        return parts.flatMap(part => (typeof part === 'string' ? [] : [part]));
+      }
+      return [];
+    });
+    expect(values).toEqual(listTextPlaceholders(source));
+    expect(values.map(value => source.slice(value.from, value.to))).toEqual([
+      '${first}',
+      '${nested({a: 1})}',
+      '${last}'
+    ]);
+    expect(
+      segments.flatMap(segment =>
+        'math' in segment ? [source.slice(segment.math.texFrom, segment.math.texTo)] : []
+      )
+    ).toEqual(['x=${nested({a: 1})}']);
+    expect(
+      segments.flatMap(segment =>
+        'diagram' in segment ? [source.slice(segment.diagram.bodyFrom, segment.diagram.to)] : []
+      )
+    ).toEqual(['a[label="${last}"]\n```\n']);
+  });
+
+  it.each([
+    {name: 'empty closed fence', body: '', closer: '```'},
+    {name: 'closed fence at EOF', body: 'digraph {a[label="${value}"]}\n', closer: '```'},
+    {name: 'open fence at EOF without a newline', body: 'digraph {a[label="${value}"]}', closer: ''},
+    {name: 'open fence at EOF with a newline', body: 'digraph {a[label="${value}"]}\n', closer: ''},
+    {name: 'longer closing fence', body: 'digraph {a[label="${value}"]}\n', closer: '````'},
+    {name: 'short backticks inside the body', body: 'digraph {a[label="${value}"]}\n``\n', closer: '```'}
+  ])('preserves exact native diagram body boundaries for $name', ({body, closer}) => {
+    for (const newline of ['\n', '\r\n']) {
+      const prefix = `🌙${newline}${newline}`;
+      const opening = `\`\`\`dot${newline}`;
+      const originalBody = body.replaceAll('\n', newline);
+      const source = `${prefix}${opening}${originalBody}${closer}`;
+      const diagrams = splitTextCell(source).flatMap(segment =>
+        'diagram' in segment ? [segment.diagram] : []
+      );
+      expect(diagrams).toHaveLength(1);
+      expect(diagrams[0]).toMatchObject({
+        language: 'dot',
+        from: prefix.length,
+        to: source.length,
+        bodyFrom: prefix.length + opening.length
+      });
+      expect(
+        diagrams[0]?.parts.map(part => (typeof part === 'string' ? part : `\${${part.expression}}`)).join('')
+      ).toBe(originalBody);
+      expect(listTextPlaceholders(source)).toEqual(
+        diagrams[0]?.parts.flatMap(part => (typeof part === 'string' ? [] : [part]))
+      );
+    }
+  });
+
+  it('keeps a native indented fence’s blank EOF line in the raw diagram body', () => {
+    const source = '   ```dot\n   ';
+    const diagrams = splitTextCell(source).flatMap(segment =>
+      'diagram' in segment ? [segment.diagram] : []
+    );
+    expect(diagrams).toHaveLength(1);
+    expect(diagrams[0]?.parts).toEqual(['   ']);
+    expect(diagrams[0]?.bodyFrom).toBe('   ```dot\n'.length);
+  });
+
+  it('keeps code and escaped values literal while recognizing citations, notes and money', () => {
+    const source =
+      '`$x$ ${code}` \\${escaped} $5 and $10 [@paper, p. 2; @data] [^n]\n\n[^n]: A note ${literal} with $a$ and [@paper].\n';
+    const segments = splitTextCell(source);
+    expect(
+      segments.flatMap(segment =>
+        'citations' in segment
+          ? segment.citations.map(citation => ({
+              key: citation.key,
+              locator: citation.locator,
+              keyText: source.slice(citation.keyFrom, citation.keyTo)
+            }))
+          : []
+      )
+    ).toEqual([
+      {key: 'paper', locator: 'p. 2', keyText: 'paper'},
+      {key: 'data', locator: undefined, keyText: 'data'}
+    ]);
+    expect(segments.filter(segment => 'noteReference' in segment)).toMatchObject([
+      {noteReference: 'n', from: source.indexOf('[^n]'), to: source.indexOf('[^n]') + 4}
+    ]);
+    const definitions = segments.flatMap(segment =>
+      'noteDefinition' in segment ? [segment.noteDefinition] : []
+    );
+    expect(definitions).toMatchObject([{id: 'n', content: 'A note ${literal} with $a$ and [@paper].\n'}]);
+    expect(definitions.map(note => source.slice(note.idFrom, note.idTo))).toEqual(['n']);
+    expect(definitions.map(note => source.slice(note.contentFrom, note.to))).toEqual(
+      definitions.map(note => note.content)
+    );
+    expect(listTextPlaceholders(source)).toEqual([]);
+  });
+
+  it('does not turn a linked citation or an inline note label into a definition', () => {
+    const segments = splitTextCell('Text [^n]: value [@paper, ${live}](https://example.com)');
+    expect(segments.some(segment => 'noteDefinition' in segment || 'citations' in segment)).toBe(false);
+    expect(segments.filter(segment => 'placeholder' in segment)).toHaveLength(1);
+  });
+
+  it('uses canonical literal blocks without changing original UTF-16/CRLF positions or compiler ordering', () => {
+    const code = '~~~text\r\n[@hidden] ${hidden}\r\n~~~\r\n';
+    const source = `🌙\r\n${code}\r\n\${shown} [@shown]`;
+    const segments = splitTextCell(source);
+    const shownFrom = source.indexOf('${shown}');
+    expect(segments[0]).toEqual({text: source.slice(0, shownFrom)});
+    expect(segments.filter(segment => 'placeholder' in segment)).toEqual([
+      {placeholder: {expression: 'shown', from: shownFrom, to: shownFrom + '${shown}'.length}}
+    ]);
+    expect(
+      segments.flatMap(segment =>
+        'citations' in segment ? segment.citations.map(citation => citation.key) : []
+      )
+    ).toEqual(['shown']);
+    expect(listTextPlaceholders(source).map(placeholder => placeholder.expression)).toEqual(['shown']);
+  });
+
+  it('checks many native literal blocks with one forward cursor', () => {
+    const block = '~~~text\n${literal}\n~~~\n\n';
+    const source = block.repeat(Math.floor(MEGABYTE / block.length));
+    let segments: unknown;
+    expect(
+      computeMilliseconds(() => {
+        segments = splitTextCell(source);
+      })
+    ).toBeLessThan(BUDGET_MS);
+    expect(segments).toEqual([{text: source}]);
+  });
+
+  it.each(['${'.repeat(MEGABYTE / 2), '$a '.repeat(MEGABYTE / 3), '[@a, b '.repeat(MEGABYTE / 7)])(
+    'keeps rich-segment scanning linear on adversarial input',
+    source => {
+      expect(computeMilliseconds(() => splitTextCell(source))).toBeLessThan(BUDGET_MS);
+    }
+  );
 });
 
 /*
