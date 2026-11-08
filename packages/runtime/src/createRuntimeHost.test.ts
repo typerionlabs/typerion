@@ -21,8 +21,8 @@ import {
   startRuntime
 } from '#/runtimeHost.fixture.ts';
 import {LOOP_STOPPED_MESSAGE} from '#/sandbox/loopCheck.ts';
-import {EXPORT_PREVIEW_MS, runtimeEnvelopeSchema} from '#/schemas/messages.ts';
-import type {FrameTheme} from '#/schemas/messages.ts';
+import {EXPORT_PREVIEW_MS, MAX_DROP_CELLS, runtimeEnvelopeSchema} from '#/schemas/messages.ts';
+import type {FrameTheme, RunCell} from '#/schemas/messages.ts';
 import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '#/theme.ts';
 
 /*
@@ -182,6 +182,695 @@ describe('createRuntimeHost', () => {
     const runtime = startRuntime();
 
     await runtime.waitFor(message => message.type === 'ready');
+  });
+
+  test('remounts the queued current manifest once it is ready without rerunning its upstream', async () => {
+    await addViewFrame('view', 'light');
+    const runtime = startRuntime();
+    const runId = runtime.host.run([
+      {
+        name: 'upstream',
+        javascript: 'export const bodies = globalThis.upstreamBodies = (globalThis.upstreamBodies ?? 0) + 1;'
+      },
+      {
+        name: 'view',
+        javascript: `import {bodies} from 'cell:upstream';
+export const upstream = bodies;
+export const paints = globalThis.viewPaints = (globalThis.viewPaints ?? 0) + 1;`,
+        viewShell: {html: '', css: ''}
+      }
+    ]);
+    runtime.host.remountViews(['view']);
+    const remounted = await runtime.waitFor(message => readExport(message, 'view', 'paints') === '2');
+    expect(remounted.type === 'cell-finished' && remounted.runId).toBe(runId);
+    expect(readExport(remounted, 'view', 'upstream')).toBe('1');
+    expect(runtime.messages.flatMap(message => readExport(message, 'upstream', 'bodies') ?? [])).toEqual([
+      '1'
+    ]);
+  });
+
+  test('keeps unrelated queued work and control invalidations behind a remount', async () => {
+    await addViewFrame('view', 'light');
+    const runtime = startRuntime();
+    const runId = runtime.host.run([
+      {
+        name: 'knobs',
+        javascript: `import {slider} from 'typerion:input';
+export const level = slider({min: 0, max: 10, value: 2});`
+      },
+      {
+        name: 'view',
+        javascript: 'export const paints = globalThis.viewPaints = (globalThis.viewPaints ?? 0) + 1;',
+        viewShell: {html: '', css: ''}
+      },
+      {
+        name: 'reader',
+        javascript: `import {level} from 'cell:knobs';
+export const reading = level.get();`
+      },
+      {
+        name: 'blocker',
+        javascript: `console.log('holding queued work');
+await new Promise(() => {});`
+      },
+      {
+        name: 'tail',
+        javascript: 'export const bodies = globalThis.tailBodies = (globalThis.tailBodies ?? 0) + 1;'
+      }
+    ]);
+    await runtime.waitFor(message => message.type === 'cell-log' && message.name === 'blocker');
+    runtime.host.remountViews(['view']);
+    runtime.host.setControl('knobs', 0, 8);
+    runtime.host.dropCells(['blocker']);
+    await runtime.waitFor(message => readExport(message, 'reader', 'reading') === '8');
+    expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'reading') ?? [])).toEqual([
+      '2',
+      '8'
+    ]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'view', 'paints') ?? [])).toEqual([
+      '1',
+      '2'
+    ]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'tail', 'bodies') ?? [])).toEqual(['1']);
+    expect(
+      runtime.messages
+        .filter(message => message.type === 'cell-finished')
+        .every(message => message.runId === runId)
+    ).toBe(true);
+  });
+
+  test.each(['python', 'r'] as const)(
+    'keeps a stopped %s dependent retired across worker recovery and remount until an explicit source run',
+    async language => {
+      await addViewFrame('view', 'light');
+      await addViewFrame('barrier', 'light');
+      const runtime = startRuntime();
+      const cells: readonly RunCell[] = [
+        {
+          name: 'view',
+          javascript: 'export const value = 2;',
+          viewShell: {html: '', css: ''}
+        },
+        {
+          name: 'before',
+          language,
+          source: language === 'python' ? "base = 20\n__all__ = ['base']" : "#' @export\nbase <- 20"
+        },
+        {
+          name: 'checkpoint',
+          javascript: `import {base} from 'cell:before';
+export const value = Number(base);`
+        },
+        {
+          name: 'spin',
+          language,
+          source:
+            language === 'python'
+              ? 'from cell.view import value\nfrom cell.before import base\nfrom cell.checkpoint import value as checkpoint\nwhile True:\n    pass'
+              : 'input <- cell.view::value + cell.before::base + cell.checkpoint::value\nrepeat {}'
+        },
+        {
+          name: 'barrier',
+          javascript: 'export const paints = globalThis.barrierPaints = (globalThis.barrierPaints ?? 0) + 1;',
+          viewShell: {html: '', css: ''}
+        }
+      ];
+      try {
+        const runId = runtime.host.run(cells);
+        await runtime.waitFor(message => message.type === 'cell-started' && message.name === 'spin');
+        runtime.host.stopCell('spin');
+        await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+        await runtime.waitFor(
+          message =>
+            readExport(message, 'checkpoint', 'value') === '20' &&
+            runtime.messages.filter(
+              candidate => candidate.type === 'cell-finished' && candidate.name === 'checkpoint'
+            ).length === 2
+        );
+        expect(
+          runtime.messages.filter(message => message.type === 'cell-finished' && message.name === 'before')
+        ).toHaveLength(2);
+        const since = runtime.messages.length;
+        // A regression must fail an assertion, not leave a restarted interpreter loop running.
+        void runtime
+          .waitFor(
+            message =>
+              runtime.messages.indexOf(message) >= since &&
+              message.type === 'cell-started' &&
+              message.name === 'spin' &&
+              message.runId === runId
+          )
+          .then(() => runtime.host.stopCell('spin'));
+        runtime.host.remountViews(['view']);
+        runtime.host.remountViews(['barrier']);
+        await runtime.waitFor(message => readExport(message, 'barrier', 'paints') === '2');
+        expect(
+          runtime.messages
+            .slice(since)
+            .filter(message => message.type === 'cell-started' && message.name === 'spin')
+        ).toEqual([]);
+
+        const retrySource =
+          language === 'python'
+            ? "from cell.view import value\nfrom cell.before import base\nresult = value + base\n__all__ = ['result']"
+            : "#' @export\nresult <- cell.view::value + cell.before::base";
+        await runAndWait(
+          runtime,
+          cells.map(cell => (cell.name === 'spin' ? {name: 'spin', language, source: retrySource} : cell))
+        );
+        expect(runtime.messages.flatMap(message => readExport(message, 'spin', 'result') ?? [])).toEqual([
+          '22'
+        ]);
+      } finally {
+        runtime.host.stopCell('spin');
+        runtime.host.dropCells(['spin']);
+        runtime.host.dispose();
+        runtime.frame.remove();
+      }
+    },
+    120_000
+  );
+
+  test.each(['python', 'r'] as const)(
+    'remounts a %s dependent that resumed through ordinary reactivity after Stop recovery',
+    async language => {
+      await addViewFrame('view', 'light');
+      await addViewFrame('barrier', 'light');
+      const runtime = startRuntime();
+      try {
+        const runId = runtime.host.run([
+          {
+            name: 'knobs',
+            javascript: `import {slider} from 'typerion:input';
+export const level = slider({min: 0, max: 1, value: 0});`
+          },
+          {
+            name: 'view',
+            javascript: `import {level} from 'cell:knobs';
+export const input = level.get();
+export const paints = globalThis.viewPaints = (globalThis.viewPaints ?? 0) + 1;`,
+            viewShell: {html: '', css: ''}
+          },
+          {
+            name: 'before',
+            language,
+            source: language === 'python' ? "base = 20\n__all__ = ['base']" : "#' @export\nbase <- 20"
+          },
+          {
+            name: 'checkpoint',
+            javascript: `import {base} from 'cell:before';
+export const value = Number(base);`
+          },
+          {
+            name: 'dependent',
+            language,
+            source:
+              language === 'python'
+                ? "from cell.view import input, paints\nfrom cell.before import base\nfrom cell.checkpoint import value as checkpoint\nif input == 0:\n    while True:\n        pass\nresult = paints\n__all__ = ['result']"
+                : "prior <- cell.before::base + cell.checkpoint::value\nif (cell.view::input == 0) { repeat {} }\n#' @export\nresult <- cell.view::paints"
+          },
+          {
+            name: 'observer',
+            javascript: `import {paints} from 'cell:view';
+import {result} from 'cell:dependent';
+export const consistency = paints + ':' + Number(result);`
+          },
+          {
+            name: 'barrier',
+            javascript:
+              'export const paints = globalThis.barrierPaints = (globalThis.barrierPaints ?? 0) + 1;',
+            viewShell: {html: '', css: ''}
+          }
+        ]);
+        await runtime.waitFor(message => message.type === 'cell-started' && message.name === 'dependent');
+        const recovery = {isPending: true};
+        const sinceStop = runtime.messages.length;
+        // A recovery regression must not leave another zero-input interpreter loop running.
+        void runtime
+          .waitFor(
+            message =>
+              runtime.messages.indexOf(message) >= sinceStop &&
+              message.type === 'cell-started' &&
+              message.name === 'dependent' &&
+              message.runId === runId
+          )
+          .then(() => {
+            if (recovery.isPending) {
+              runtime.host.stopCell('dependent');
+            }
+          });
+        runtime.host.stopCell('dependent');
+        await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+        await runtime.waitFor(
+          message =>
+            readExport(message, 'checkpoint', 'value') === '20' &&
+            runtime.messages.filter(
+              candidate => candidate.type === 'cell-finished' && candidate.name === 'checkpoint'
+            ).length === 2
+        );
+        recovery.isPending = false;
+        runtime.host.setControl('knobs', 0, 1);
+        await runtime.waitFor(message => readExport(message, 'observer', 'consistency') === '"2:2"');
+        const sinceRemount = runtime.messages.length;
+        runtime.host.remountViews(['view']);
+        runtime.host.remountViews(['barrier']);
+        await runtime.waitFor(message => readExport(message, 'barrier', 'paints') === '2');
+        expect(
+          runtime.messages.flatMap(message => readExport(message, 'observer', 'consistency') ?? [])
+        ).toEqual(['"2:2"', '"3:3"']);
+        expect(runtime.messages.flatMap(message => readExport(message, 'dependent', 'result') ?? [])).toEqual(
+          ['2', '3']
+        );
+        expect(
+          runtime.messages
+            .slice(sinceRemount)
+            .filter(
+              message =>
+                message.type === 'cell-started' && message.name === 'dependent' && message.runId === runId
+            )
+        ).toHaveLength(1);
+      } finally {
+        runtime.host.stopCell('dependent');
+        runtime.host.dropCells(['dependent']);
+        runtime.host.dispose();
+        runtime.frame.remove();
+      }
+    },
+    120_000
+  );
+
+  test('coalesces queued target and dependent invalidations into one remount cascade while preserving an unrelated reader', async () => {
+    await addViewFrame('view', 'light');
+    const runtime = startRuntime();
+    try {
+      runtime.host.run([
+        {
+          name: 'knobs',
+          javascript: `import {slider} from 'typerion:input';
+export const level = slider({min: 0, max: 10, value: 2});
+export const detail = slider({min: 0, max: 10, value: 3});
+export const unrelated = slider({min: 0, max: 10, value: 4});`
+        },
+        {
+          name: 'view',
+          javascript: `import {level} from 'cell:knobs';
+export const reading = level.get();
+export const paints = globalThis.viewPaints = (globalThis.viewPaints ?? 0) + 1;`,
+          viewShell: {html: '', css: ''}
+        },
+        {
+          name: 'dependent',
+          javascript: `import {reading} from 'cell:view';
+import {detail} from 'cell:knobs';
+export const value = reading + ':' + detail.get();
+export const bodies = globalThis.dependentBodies = (globalThis.dependentBodies ?? 0) + 1;`
+        },
+        {
+          name: 'reader',
+          javascript: `import {unrelated} from 'cell:knobs';
+import {table} from 'typerion:view';
+export const reading = unrelated.get();
+table([{reading}]);`
+        },
+        {name: 'blocker', javascript: "console.log('queued overlap'); await new Promise(() => {});"}
+      ]);
+      await runtime.waitFor(message => message.type === 'cell-log' && message.name === 'blocker');
+      runtime.host.remountViews(['view']);
+      runtime.host.setControl('knobs', 0, 8);
+      runtime.host.setControl('knobs', 1, 9);
+      runtime.host.setControl('knobs', 2, 10);
+      expect(
+        await runtime.host.queryTable('reader', {
+          search: '',
+          filters: [],
+          sorting: [],
+          pageIndex: 0,
+          pageSize: 1
+        })
+      ).toMatchObject({rows: [['4']]});
+      runtime.host.dropCells(['blocker']);
+      await runtime.waitFor(message => readExport(message, 'reader', 'reading') === '10');
+      expect(runtime.messages.flatMap(message => readExport(message, 'view', 'reading') ?? [])).toEqual([
+        '2',
+        '8'
+      ]);
+      expect(runtime.messages.flatMap(message => readExport(message, 'view', 'paints') ?? [])).toEqual([
+        '1',
+        '2'
+      ]);
+      expect(runtime.messages.flatMap(message => readExport(message, 'dependent', 'value') ?? [])).toEqual([
+        '"2:3"',
+        '"8:9"'
+      ]);
+      expect(runtime.messages.flatMap(message => readExport(message, 'dependent', 'bodies') ?? [])).toEqual([
+        '1',
+        '2'
+      ]);
+      expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'reading') ?? [])).toEqual([
+        '4',
+        '10'
+      ]);
+    } finally {
+      runtime.host.dropCells(['blocker']);
+      runtime.host.dispose();
+      runtime.frame.remove();
+    }
+  });
+
+  test('preserves input invalidations that arrive during an awaited remount body', async () => {
+    await addViewFrame('view', 'light');
+    await addViewFrame('barrier', 'light');
+    const runtime = startRuntime();
+    try {
+      await runAndWait(runtime, [
+        {
+          name: 'knobs',
+          javascript: `import {slider} from 'typerion:input';
+export const level = slider({min: 0, max: 10, value: 2});
+export const release = slider({min: 0, max: 1, value: 0});`
+        },
+        {
+          name: 'view',
+          javascript: `import {level, release} from 'cell:knobs';
+import {effect} from 'typerion:signal';
+export const reading = level.get();
+export const paints = globalThis.viewPaints = (globalThis.viewPaints ?? 0) + 1;
+if (paints === 2) {
+  console.log('remount awaiting input');
+  const {promise, resolve} = Promise.withResolvers();
+  effect(() => {
+    if (release.get() === 1) { resolve(); }
+  });
+  await promise;
+}`,
+          viewShell: {html: '', css: ''}
+        },
+        {
+          name: 'dependent',
+          javascript: `import {reading, paints} from 'cell:view';
+export const value = reading + ':' + paints;`
+        },
+        {
+          name: 'barrier',
+          javascript: 'export const paints = globalThis.barrierPaints = (globalThis.barrierPaints ?? 0) + 1;',
+          viewShell: {html: '', css: ''}
+        }
+      ]);
+      runtime.host.remountViews(['view']);
+      await runtime.waitFor(message => message.type === 'cell-log' && message.name === 'view');
+      runtime.host.setControl('knobs', 0, 8);
+      runtime.host.setControl('knobs', 1, 1);
+      runtime.host.remountViews(['barrier']);
+      await runtime.waitFor(message => readExport(message, 'barrier', 'paints') === '2');
+      expect(runtime.messages.flatMap(message => readExport(message, 'view', 'reading') ?? [])).toEqual([
+        '2',
+        '2',
+        '8'
+      ]);
+      expect(runtime.messages.flatMap(message => readExport(message, 'view', 'paints') ?? [])).toEqual([
+        '1',
+        '2',
+        '3'
+      ]);
+      expect(runtime.messages.flatMap(message => readExport(message, 'dependent', 'value') ?? [])).toEqual([
+        '"2:1"',
+        '"2:2"',
+        '"8:3"'
+      ]);
+    } finally {
+      runtime.host.dropCells(['view']);
+      runtime.host.dispose();
+      runtime.frame.remove();
+    }
+  });
+
+  test('explicitly remounts a hidden stale view without changing its clock visibility policy', async () => {
+    await addViewFrame('view', 'light');
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {
+        name: 'clock',
+        javascript: `import {play} from 'typerion:input';
+export const time = play({duration: 10});`
+      },
+      {
+        name: 'reader',
+        javascript: `import {time} from 'cell:clock';
+export const seconds = time.get();`
+      },
+      {
+        name: 'view',
+        javascript: `import {time} from 'cell:clock';
+export const seconds = time.get();
+export const paints = globalThis.viewPaints = (globalThis.viewPaints ?? 0) + 1;`,
+        viewShell: {html: '', css: ''}
+      }
+    ]);
+    runtime.host.setVisible('view', false);
+    runtime.host.setControl('clock', 0, {isPlaying: true});
+    runtime.host.tick(50);
+    await runtime.waitFor(message => readExport(message, 'reader', 'seconds') === '0.05');
+    runtime.host.remountViews(['view']);
+    const remounted = await runtime.waitFor(message => readExport(message, 'view', 'paints') === '2');
+    expect(readExport(remounted, 'view', 'seconds')).toBe('0.05');
+    const since = runtime.messages.length;
+    runtime.host.tick(50);
+    await runtime.waitFor(message => readExport(message, 'reader', 'seconds') === '0.1');
+    expect(
+      runtime.messages
+        .slice(since)
+        .filter(message => message.type === 'cell-started' && message.name === 'view')
+    ).toEqual([]);
+    runtime.host.setVisible('view', true);
+    const reached = await runtime.waitFor(message => readExport(message, 'view', 'paints') === '3');
+    expect(readExport(reached, 'view', 'seconds')).toBe('0.1');
+  });
+
+  test.each(['explicit', 'match'] as const)(
+    'remounts detached view owners and dependents without restarting live imports, effects, controls or %s picks',
+    async pickKind => {
+      const runtime = startRuntime();
+      const oldFrame = await addViewFrame('drawing', 'light');
+      const otherFrame = await addViewFrame('other-view', 'light');
+      const tables = readFixture('tables').filter(cell => cell.name !== 'reader');
+      const runId = runtime.host.run(
+        [
+          {
+            name: 'upstream',
+            javascript: `import {slider} from 'typerion:input';
+import {effect} from 'typerion:signal';
+globalThis.remountCounts ??= {upstream: 0, other: 0, paints: 0, stops: 0, viewStops: 0};
+globalThis.remountCounts.upstream += 1;
+export const counts = globalThis.remountCounts;
+export const identity = {};
+globalThis.remountIdentity ??= identity;
+export const level = slider({min: 0, max: 10, value: 2});
+effect(() => () => { counts.stops += 1; });`
+          },
+          ...tables,
+          ...readFixture('npm-packages').filter(cell => cell.name === 'classes'),
+          {
+            name: 'other-view',
+            javascript: `import {counts} from 'cell:upstream';
+import {view} from 'typerion:view';
+counts.other += 1;
+export const identity = {};
+globalThis.otherRemountIdentity ??= identity;
+view.textContent = 'unrelated live view';`,
+            viewShell: {html: '<div data-view></div>', css: ''}
+          },
+          {
+            name: 'drawing',
+            javascript: `import {level, counts, identity} from 'cell:upstream';
+import {identity as otherIdentity} from 'cell:other-view';
+import {picked} from 'cell:picker';
+import {slider} from 'typerion:input';
+import {effect} from 'typerion:signal';
+import {view} from 'typerion:view';
+import {clsx} from 'clsx';
+export const local = slider({min: 0, max: 10, value: 3});
+export const paint = ++counts.paints;
+export const reading = level.get();
+export const names = picked.get().map(row => row.name).join(', ');
+view.textContent = clsx(reading + ':' + names);
+export const drawn = view.textContent;
+export const retained = identity === globalThis.remountIdentity && otherIdentity === globalThis.otherRemountIdentity;
+effect(() => () => { counts.viewStops += 1; });`,
+            viewShell: {html: '<div data-view></div>', css: ''}
+          },
+          {
+            name: 'dependent',
+            javascript: `import {local, paint, reading, drawn, retained} from 'cell:drawing';
+import {counts} from 'cell:upstream';
+export const result = [
+  local.get(), paint, reading, drawn, retained,
+  counts.upstream, counts.other, counts.stops, counts.viewStops
+].join('|');`
+          }
+        ],
+        readFixturePackages('npm-packages')
+      );
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      if (pickKind === 'explicit') {
+        runtime.host.setTableSelection('picker', ['Mars'], 1);
+      } else {
+        runtime.host.setTableMatch(
+          'picker',
+          {search: 'Earth', filters: [], includeRowIds: ['Mars'], exceptRowIds: ['Earth']},
+          1
+        );
+      }
+      await runtime.waitFor(message => readExport(message, 'drawing', 'names') === '"Mars"');
+      const query = {
+        search: '',
+        filters: [],
+        sorting: [],
+        pageIndex: 0,
+        pageSize: 3,
+        withPicks: true as const
+      };
+      const before = await runtime.host.queryTable('picker', query);
+      expect(before).toMatchObject({pagePicked: [false, false, true], pickedCount: {kept: 1, total: 1}});
+      const beforePlanets = await runtime.host.queryTable('planets', query);
+      runtime.host.setControl('drawing', 0, 7);
+      const since = runtime.messages.length;
+      oldFrame.remove();
+      runtime.host.setVisible('drawing', false);
+      runtime.host.remountViews(['drawing', 'drawing']);
+      const replacement = await addViewFrame('drawing', 'light');
+      const painted = await runtime.waitFor(
+        message =>
+          runtime.messages.indexOf(message) >= since &&
+          message.type === 'cell-finished' &&
+          message.name === 'dependent' &&
+          runtime.messages
+            .slice(since, runtime.messages.indexOf(message))
+            .some(earlier => earlier.type === 'cell-finished' && earlier.name === 'drawing')
+      );
+      expect(painted.type === 'cell-finished' && painted.runId).toBe(runId);
+      expect(readExport(painted, 'dependent', 'result')).toBe('"7|3|2|2:Mars|true|1|1|0|2"');
+      const started = runtime.messages
+        .slice(since)
+        .flatMap(message => (message.type === 'cell-started' ? [message.name] : []));
+      expect([...new Set(started)].toSorted()).toEqual(['dependent', 'drawing']);
+      expect(started.filter(name => name === 'drawing')).toHaveLength(1);
+      expect(replacement).not.toBe(oldFrame);
+      expect(otherFrame.isConnected).toBe(true);
+      expect(await runtime.host.queryTable('picker', query)).toEqual(before);
+      expect(await runtime.host.queryTable('planets', query)).toEqual(beforePlanets);
+      runtime.host.setTableSelection('picker', ['Venus'], 1);
+      expect(await runtime.host.queryTable('picker', query)).toEqual(before);
+
+      runtime.host.setControl('upstream', 0, 8);
+      await runtime.waitFor(message => readExport(message, 'drawing', 'drawn') === '"8:Mars"');
+      expect(runtime.messages.filter(message => message.type === 'uncaught')).toEqual([]);
+    }
+  );
+
+  test('validates current view ownership atomically and makes empty or disposed requests explicit', async () => {
+    const runtime = startRuntime();
+    expect(() => runtime.host.remountViews([])).not.toThrow();
+    expect(() => runtime.host.remountViews(['view'])).toThrow('Run a complete notebook');
+    await runAndWait(runtime, []);
+    expect(() => runtime.host.remountViews(['view'])).toThrow("isn't a view");
+    await addViewFrame('view', 'light');
+    await runAndWait(runtime, [
+      {name: 'plain', javascript: 'export const value = 1;'},
+      {name: 'view', javascript: 'export const value = 2;', viewShell: {html: '', css: ''}}
+    ]);
+    const since = runtime.messages.length;
+    expect(() => runtime.host.remountViews(['view', 'missing'])).toThrow("isn't a view");
+    expect(() => runtime.host.remountViews(['plain'])).toThrow("isn't a view");
+    expect(() => runtime.host.remountViews([12] as unknown as readonly string[])).toThrow(
+      "can't be remounted"
+    );
+    const flooding = Array.from({length: MAX_DROP_CELLS + 1}, () => 'view');
+    Object.defineProperty(flooding, 0, {
+      get: () => {
+        throw new Error('A flooding request must not read its names.');
+      }
+    });
+    expect(() => runtime.host.remountViews(flooding)).toThrow(`at most ${MAX_DROP_CELLS}`);
+    runtime.host.dropCells(['view']);
+    expect(() => runtime.host.remountViews(['view'])).toThrow("isn't a view");
+    await runAndWait(runtime, [{name: 'plain', javascript: 'export const value = 1;'}]);
+    expect(
+      runtime.messages
+        .slice(since)
+        .filter(message => message.type === 'cell-started' && message.name === 'view')
+    ).toEqual([]);
+    runtime.host.dispose();
+    expect(() => runtime.host.remountViews(['view'])).toThrow('disposed host');
+    expect(() => runtime.host.remountViews([])).not.toThrow();
+  });
+
+  test('buffers a remount against its queued manifest and removes retired targets before readiness', async () => {
+    const runtime = startRuntime();
+    const runId = runtime.host.run([
+      {name: 'view', javascript: "throw new Error('retired view ran');", viewShell: {html: '', css: ''}},
+      {name: 'kept', javascript: 'export const value = 1;'}
+    ]);
+    runtime.host.remountViews(['view']);
+    runtime.host.dropCells(['view']);
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+    await addViewFrame('view', 'light');
+    await runAndWait(runtime, [
+      {
+        name: 'view',
+        javascript:
+          'export const bodies = globalThis.replacementBodies = (globalThis.replacementBodies ?? 0) + 1;',
+        viewShell: {html: '', css: ''}
+      }
+    ]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'view', 'bodies') ?? [])).toEqual(['1']);
+    expect(runtime.messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+  });
+
+  test('retires a remount queued behind an awaited body before a removed name is reused', async () => {
+    const runtime = startRuntime();
+    await addViewFrame('view', 'light');
+    await addViewFrame('sibling', 'light');
+    const first = runtime.host.run([
+      {
+        name: 'sibling',
+        javascript: 'export const paints = globalThis.siblingPaints = (globalThis.siblingPaints ?? 0) + 1;',
+        viewShell: {html: '', css: ''}
+      },
+      {
+        name: 'view',
+        javascript: `globalThis.retiredBodies = (globalThis.retiredBodies ?? 0) + 1;
+console.log('awaiting retirement');
+await new Promise(() => {});`,
+        viewShell: {html: '', css: ''}
+      },
+      {name: 'after', javascript: 'export const value = 1;'}
+    ]);
+    await runtime.waitFor(message => message.type === 'cell-log' && message.name === 'view');
+    runtime.host.remountViews(['view', 'sibling']);
+    runtime.host.dropCells(['view']);
+    const replacement = runtime.host.run([
+      {
+        name: 'view',
+        javascript: `export const bodies = globalThis.replacementBodies = (globalThis.replacementBodies ?? 0) + 1;
+export const retiredBodies = globalThis.retiredBodies;`,
+        viewShell: {html: '', css: ''}
+      }
+    ]);
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === replacement);
+    expect(runtime.messages.flatMap(message => readExport(message, 'view', 'bodies') ?? [])).toEqual(['1']);
+    expect(runtime.messages.flatMap(message => readExport(message, 'view', 'retiredBodies') ?? [])).toEqual([
+      '1'
+    ]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'sibling', 'paints') ?? [])).toEqual([
+      '1',
+      '2'
+    ]);
+    expect(
+      runtime.messages.filter(
+        message => message.type === 'cell-finished' && message.name === 'view' && message.runId === first
+      )
+    ).toEqual([]);
+    expect(runtime.messages.filter(message => message.type === 'uncaught')).toEqual([]);
   });
 
   test('a sandbox whose server allows only other apps refuses to start', async () => {

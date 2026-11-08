@@ -50,6 +50,7 @@ vi.mock('@typerionlabs/runtime', async importOriginal => {
         run: vi.fn(() => 1),
         dispose: vi.fn(),
         dropCells: vi.fn(),
+        remountViews: vi.fn(),
         setTheme: vi.fn(),
         setVisible: vi.fn(),
         setControl: vi.fn(),

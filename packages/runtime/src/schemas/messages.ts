@@ -235,6 +235,12 @@ export const hostMessageSchema = v.variant('type', [
   ),
   v.strictObject({
     channel: channelSchema,
+    type: v.literal('remount-views'),
+    runId: runIdSchema,
+    cellGenerations: cellGenerationsSchema
+  }),
+  v.strictObject({
+    channel: channelSchema,
     type: v.literal('set-control'),
     cellName: textSchema,
     controlId: controlIdSchema,

@@ -1,10 +1,20 @@
 import {describe, expect, test} from 'vite-plus/test';
 
-import {computeFrameUrl, readFrameTheme} from '#/frames.ts';
+import {checkOwnsViewFrame, computeFrameUrl, readFrameTheme} from '#/frames.ts';
 
 /*
  * Tests.
  */
+
+describe('checkOwnsViewFrame', () => {
+  test('distinguishes an empty owned shell from an absent or undefined shell', () => {
+    const cell = {name: 'view', javascript: ''};
+
+    expect(checkOwnsViewFrame(cell)).toBe(false);
+    expect(checkOwnsViewFrame({...cell, viewShell: undefined})).toBe(false);
+    expect(checkOwnsViewFrame({...cell, viewShell: {html: '', css: ''}})).toBe(true);
+  });
+});
 
 describe('readFrameTheme', () => {
   test('reads the theme a frame URL names', () => {

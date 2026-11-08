@@ -5,7 +5,7 @@
  */
 
 import {FRAME_THEMES, PARENT_ORIGIN_PARAM, THEME_PARAM} from '#/schemas/messages.ts';
-import type {FrameTheme} from '#/schemas/messages.ts';
+import type {FrameTheme, RunCell} from '#/schemas/messages.ts';
 
 /*
  * Types.
@@ -41,6 +41,11 @@ const VIEW_FRAME_NAME_PREFIX = 'typerion-view-';
 /*
  * Helpers.
  */
+
+/** A defined shell owns a view frame, even when its markup is empty or the frame is detached. */
+export function checkOwnsViewFrame(cell: RunCell): boolean {
+  return 'viewShell' in cell && cell.viewShell !== undefined;
+}
 
 export function computeFrameUrl(
   kind: FrameKind,

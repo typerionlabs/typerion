@@ -42,6 +42,55 @@ describe('drop-cells messages', () => {
   });
 });
 
+describe('view remount messages', () => {
+  const message = {
+    channel: RUNTIME_CHANNEL,
+    type: 'remount-views',
+    runId: 3,
+    cellGenerations: [{name: 'view', generation: 2}]
+  };
+
+  test('requires a strict owning manifest and unique target incarnations', () => {
+    expect(v.is(hostMessageSchema, message)).toBe(true);
+    expect(v.is(hostMessageSchema, {...message, cellGenerations: []})).toBe(true);
+    expect(v.is(hostMessageSchema, {...message, runId: undefined})).toBe(false);
+    expect(v.is(hostMessageSchema, {...message, runId: -1})).toBe(false);
+    expect(v.is(hostMessageSchema, {...message, cells: []})).toBe(false);
+    expect(v.is(hostMessageSchema, {...message, cellGenerations: [{name: 'view'}]})).toBe(false);
+    expect(
+      v.is(hostMessageSchema, {
+        ...message,
+        cellGenerations: [{name: 'view', generation: 2, javascript: 'untrusted'}]
+      })
+    ).toBe(false);
+    expect(
+      v.is(hostMessageSchema, {
+        ...message,
+        cellGenerations: [
+          {name: 'view', generation: 2},
+          {name: 'view', generation: 3}
+        ]
+      })
+    ).toBe(false);
+  });
+
+  test('reuses the cell-count boundary before traversing target incarnations', () => {
+    const entries = Array.from({length: MAX_DROP_CELLS + 1});
+    Object.defineProperty(entries, 0, {
+      get: () => {
+        throw new Error('Target incarnations must not be read.');
+      }
+    });
+    expect(v.is(hostMessageSchema, {...message, cellGenerations: entries})).toBe(false);
+    expect(
+      v.is(hostMessageSchema, {
+        ...message,
+        cellGenerations: [{name: 'x'.repeat(MAX_TEXT_LENGTH + 1), generation: 0}]
+      })
+    ).toBe(false);
+  });
+});
+
 describe('table-match messages', () => {
   test('bounds a pruned match as strictly as a host match', () => {
     const message = {

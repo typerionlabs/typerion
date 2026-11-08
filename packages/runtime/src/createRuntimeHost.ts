@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 
-import {computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
+import {checkOwnsViewFrame, computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
 import {checkIsControlValue, controlSnapshotsSchema, findUnheldControl} from '#/schemas/controls.ts';
 import type {ControlDescriptor, ControlValue} from '#/schemas/controls.ts';
 import type {DisplayValue} from '#/schemas/displays.ts';
@@ -36,6 +36,14 @@ export type RuntimeHost = {
    * @throws When package modules can't load or a restored control checkpoint is invalid.
    */
   readonly run: (cells: readonly RunCell[], moduleUrlByPackage?: ReadonlyMap<string, string>) => number;
+  /**
+   * Remounts named view owners and their dependents in the current complete manifest, retaining other
+   * cells and their live state. Empty requests do nothing, including after disposal. Duplicates count
+   * once. Hidden targets remount without changing visibility. Stopped dependents stay held. Requests
+   * wait behind earlier work. A replaced manifest discards the request. A retired target is omitted.
+   * @throws For unknown or non-view targets, no current manifest, invalid names, or a disposed host.
+   */
+  readonly remountViews: (names: readonly string[]) => void;
   /** Dropped before the runtime is ready, since there is no control to reach yet. */
   readonly setControl: (cellName: string, controlId: number, value: ControlValue) => void;
   readonly tick: (deltaMs: number) => void;
@@ -93,6 +101,10 @@ type PickMessage = Extract<HostMessage, {readonly type: 'set-table-selection' | 
 type RowPicksInput = Omit<Extract<PickMessage, {readonly type: 'set-table-selection'}>, 'rowIds'> & {
   readonly rowIds: readonly string[];
 };
+
+type ViewManifest = {readonly runId: number; readonly viewNames: Set<string>};
+
+type ViewRemountMessage = Extract<HostMessage, {readonly type: 'remount-views'}>;
 
 /*
  * Constants.
@@ -153,6 +165,8 @@ export function createRuntimeHost(
   checkSandboxOrigin(sandboxOrigin, window.location.origin, options.separation ?? 'host');
   const state: {
     isReady: boolean;
+    isDisposed: boolean;
+    manifest: ViewManifest | undefined;
     nextRunId: number;
     nextGeneration: number;
     waiting: readonly HostMessage[];
@@ -162,6 +176,8 @@ export function createRuntimeHost(
     theme: FrameTheme;
   } = {
     isReady: false,
+    isDisposed: false,
+    manifest: undefined,
     nextRunId: 0,
     nextGeneration: 0,
     waiting: [],
@@ -339,12 +355,27 @@ export function createRuntimeHost(
         cellGenerations,
         moduleUrlByPackage: packages
       };
+      state.manifest = {
+        runId,
+        viewNames: new Set(cells.flatMap(cell => (checkOwnsViewFrame(cell) ? [cell.name] : [])))
+      };
       if (state.isReady) {
         send(message);
       } else {
         state.waiting = [...state.waiting, message];
       }
       return runId;
+    },
+    remountViews: names => {
+      const message = prepareViewRemount(names, state, generationByCell);
+      if (message === undefined) {
+        return;
+      }
+      if (state.isReady) {
+        send(message);
+      } else {
+        state.waiting = [...state.waiting, message];
+      }
     },
     setControl: (cellName, controlId, value) => {
       if (state.isReady) {
@@ -383,12 +414,19 @@ export function createRuntimeHost(
       runs.dropCells(dropped);
       queries.dropCells(dropped);
       for (const name of dropped) {
+        state.manifest?.viewNames.delete(name);
         generationByCell.delete(name);
         visibleByCell.delete(name);
         picksByCell.delete(name);
         selectModeByCell.delete(name);
       }
       state.waiting = state.waiting.map(message => {
+        if (message.type === 'remount-views') {
+          return {
+            ...message,
+            cellGenerations: message.cellGenerations.filter(cell => !dropped.has(cell.name))
+          };
+        }
         if (message.type !== 'run') {
           return message;
         }
@@ -441,6 +479,9 @@ export function createRuntimeHost(
       });
     },
     dispose: () => {
+      state.isDisposed = true;
+      state.manifest = undefined;
+      state.waiting = [];
       window.removeEventListener('message', handleMessage);
       queries.letGoAll();
     }
@@ -486,6 +527,55 @@ export function checkSandboxOrigin(
       `The sandbox at ${sandboxOrigin} shares the app’s host, ${appHost}, so a cell could reach the app’s storage or cookies. Serve it from a host of its own.`
     );
   }
+}
+
+/** Refuses unusable requests before binding names or sending any work. */
+function prepareViewRemount(
+  names: readonly string[],
+  state: {readonly isDisposed: boolean; readonly manifest: ViewManifest | undefined},
+  generationByCell: ReadonlyMap<string, number>
+): ViewRemountMessage | undefined {
+  if (!Array.isArray(names) || names.length > MAX_DROP_CELLS) {
+    throw new Error(`A view remount names at most ${MAX_DROP_CELLS} cells.`);
+  }
+  if (names.length === 0) {
+    return undefined;
+  }
+  if (state.isDisposed) {
+    throw new Error("A disposed host can't remount views.");
+  }
+  return bindViewRemount(names, state.manifest, generationByCell);
+}
+
+/** Binds all validated targets to one current manifest, or refuses the whole request. */
+function bindViewRemount(
+  names: readonly string[],
+  manifest: ViewManifest | undefined,
+  generationByCell: ReadonlyMap<string, number>
+): ViewRemountMessage {
+  if (manifest === undefined) {
+    throw new Error('Run a complete notebook before remounting its views.');
+  }
+  const cellGenerations = Array.from(new Set(names), name => ({
+    name,
+    generation: generationByCell.get(name) ?? 0
+  }));
+  const parsed = v.safeParse(hostMessageSchema, {
+    channel: RUNTIME_CHANNEL,
+    type: 'remount-views',
+    runId: manifest.runId,
+    cellGenerations
+  });
+  if (!parsed.success) {
+    throw new Error(`These views can't be remounted: ${parsed.issues[0].message}`);
+  }
+  const unknown = cellGenerations.find(
+    cell => !manifest.viewNames.has(cell.name) || !generationByCell.has(cell.name)
+  );
+  if (unknown !== undefined) {
+    throw new Error(`cell:${unknown.name} isn't a view in the current notebook.`);
+  }
+  return parsed.output as ViewRemountMessage;
 }
 
 /** The port `url` names, or its scheme's own. */

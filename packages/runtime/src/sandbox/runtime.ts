@@ -6,7 +6,7 @@
 import {listTypeScriptImports} from '@typerionlabs/format/cells';
 import * as v from 'valibot';
 
-import {readFrameTheme} from '#/frames.ts';
+import {checkOwnsViewFrame, readFrameTheme} from '#/frames.ts';
 import {queryTableData} from '#/lib/tableQuery.ts';
 import {BUILT_IN_EXPORTS, createBuiltInModules} from '#/sandbox/builtInModules.ts';
 import {createCellFace} from '#/sandbox/cellFace.ts';
@@ -182,6 +182,7 @@ const HOST_MESSAGE_HANDLERS: {
   readonly [Type in HostMessage['type']]: (message: Extract<HostMessage, {readonly type: Type}>) => void;
 } = {
   run: message => queueNotebook(message),
+  'remount-views': message => queueViewRemount(message),
   tick: message => tickVisibleClocks(message.deltaMs),
   'set-visible': message => setVisible(message.cellName, message.isVisible),
   'set-theme': message => setTheme(message.theme),
@@ -249,6 +250,9 @@ const exportsByCell = new Map<string, SharedExports>();
 
 /** The cell that ended a lane's Worker, which the reruns that follow leave for a run of its own. */
 const heldBack = new Set<string>();
+
+/** Stopped source steps that view remounts must not restart after lane recovery. */
+const stoppedSteps = new Set<CellStep>();
 
 /**
  * Each lane, and its cells that finished in the Worker running now, whose objects only it holds. A
@@ -665,6 +669,55 @@ function queueNotebook(message: Extract<HostMessage, {readonly type: 'run'}>): v
   });
 }
 
+/**
+ * A request owns its manifest and incarnations, including while that manifest is still queued.
+ * Retired targets are discarded rather than resolved by name against a replacement.
+ * @sideEffect Queues selective execution, consuming only invalidations its selected steps satisfy.
+ */
+function queueViewRemount(message: Extract<HostMessage, {readonly type: 'remount-views'}>): void {
+  queueWork(async () => {
+    const steps = prepareViewRemount(message);
+    if (steps === undefined) {
+      return;
+    }
+    await runSteps(notebook.runId, steps);
+  });
+}
+
+/** @sideEffect Consumes only preexisting invalidations covered by this current-manifest plan. */
+function prepareViewRemount(
+  message: Extract<HostMessage, {readonly type: 'remount-views'}>
+): readonly CellStep[] | undefined {
+  if (notebook.runId !== message.runId) {
+    return undefined;
+  }
+  const targets = readViewRemountTargets(message.cellGenerations);
+  const plan = planRerun(notebook.steps, targets, cellName => hiddenCells.has(cellName));
+  const steps = notebook.steps.filter(
+    step =>
+      plan.toRun.has(step.name) &&
+      (!heldBack.has(step.name) || targets.has(step.name)) &&
+      !stoppedSteps.has(step)
+  );
+  for (const step of steps) {
+    invalidated.delete(step.name);
+    staleCells.delete(step.name);
+  }
+  return steps;
+}
+
+/** Resolves request incarnations only against view owners in the complete current manifest. */
+function readViewRemountTargets(cellGenerations: readonly CellGeneration[]): ReadonlyMap<string, RerunCause> {
+  const requested = new Map(cellGenerations.map(cell => [cell.name, cell.generation]));
+  const targets = new Map<string, RerunCause>();
+  for (const step of notebook.steps) {
+    if (checkOwnsViewFrame(step) && requested.get(step.name) === generationByCell.get(step.name)) {
+      targets.set(step.name, 'change');
+    }
+  }
+  return targets;
+}
+
 /** @sideEffect Runs every cell, and posts their results and the run's end. */
 async function runNotebook(
   runId: number,
@@ -678,6 +731,7 @@ async function runNotebook(
     generationByCell.set(cell.name, cell.generation);
   }
   const steps = cells.map(cell => computeStep(cell, names));
+  stoppedSteps.clear();
   for (const cellName of new Set([...runByCell.keys(), ...keptControlsByCell.keys()])) {
     if (!names.has(cellName)) {
       dropCell(cellName);
@@ -745,6 +799,7 @@ async function runStep(runId: number, step: CellStep): Promise<void> {
   }
   const blockedBy = step.cellImports?.find(name => outcomeByCell.get(name) !== 'finished');
   if (blockedBy === undefined) {
+    stoppedSteps.delete(step);
     const outcome = await runCell(runId, step);
     if (notebook.steps.includes(step)) {
       outcomeByCell.set(step.name, outcome);
@@ -938,7 +993,9 @@ function stopLaneCell(cellName: string): void {
     stopPendingScriptCell(cellName);
     return;
   }
-  lanes[step.language].lane.stop(cellName);
+  if (lanes[step.language].lane.stop(cellName)) {
+    stoppedSteps.add(step);
+  }
 }
 
 /** @sideEffect Stops the pending body's owned effects and query disposers. */
@@ -1537,7 +1594,13 @@ function dropCells(names: readonly string[]): void {
     pending.cells = pending.cells.filter(cell => !dropped.has(cell.name));
     pending.cellGenerations = pending.cellGenerations.filter(cell => !dropped.has(cell.name));
   }
-  notebook.steps = notebook.steps.filter(step => !dropped.has(step.name));
+  notebook.steps = notebook.steps.filter(step => {
+    if (dropped.has(step.name)) {
+      stoppedSteps.delete(step);
+      return false;
+    }
+    return true;
+  });
   tableSelections.dropCells(names);
   for (const name of dropped) {
     generationByCell.delete(name);
