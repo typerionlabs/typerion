@@ -75,6 +75,8 @@ const OUT_DIR = `${PROGRAM_ROOT}/out`;
 
 const BUILT_IN_MODULES_FILE = 'built-in-modules.d.ts';
 
+export const BUILT_IN_MODULES_PATH = `${PROGRAM_ROOT}/${BUILT_IN_MODULES_FILE}`;
+
 const DEPENDENCY_EXTENSION = '.tsx';
 
 /** A node such as `typerion:physics/constants`, as against a built-in module such as `typerion:view`. */
@@ -215,7 +217,7 @@ export function computeBaseFiles(
     files: {
       ...Object.fromEntries(packageTypes.declarationFiles),
       [`${PROGRAM_ROOT}/tsconfig.json`]: tsconfig,
-      [`${PROGRAM_ROOT}/${BUILT_IN_MODULES_FILE}`]: moduleTypes,
+      [BUILT_IN_MODULES_PATH]: moduleTypes,
       [`${PROGRAM_ROOT}/${UNTYPED_PACKAGES_FILE}`]: untyped
     }
   };

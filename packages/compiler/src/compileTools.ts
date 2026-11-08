@@ -1,5 +1,5 @@
 import {createCdnClient} from '#/cdnClient.ts';
-import {computeBaseFiles, PROGRAM_ROOT} from '#/notebookProgram.ts';
+import {BUILT_IN_MODULES_PATH, computeBaseFiles, PROGRAM_ROOT} from '#/notebookProgram.ts';
 import type {BaseFiles} from '#/notebookProgram.ts';
 import {createTypeAcquisition} from '#/typeAcquisition.ts';
 import type {TypeAcquisition} from '#/typeAcquisition.ts';
@@ -87,7 +87,7 @@ export function createCompileTools(checker: TypeScriptChecker, fetchFile: typeof
     const current = readSession(base);
     try {
       syncOpenFiles(current, openFiles, files);
-      return await current.check([...files.keys()]);
+      return await current.check(computeCheckPaths(files));
     } catch (error) {
       dropCrashed(current);
       throw error;
@@ -103,7 +103,7 @@ export function createCompileTools(checker: TypeScriptChecker, fetchFile: typeof
     discoverySession = current;
     try {
       syncOpenFiles(current, discoveryFiles, files);
-      return await current.check([...files.keys()]);
+      return await current.check(computeCheckPaths(files));
     } catch (error) {
       if (current.hasCrashed()) {
         disposeCrashed(current);
@@ -154,6 +154,11 @@ export function createCompileTools(checker: TypeScriptChecker, fetchFile: typeof
 
 export function readCompilers(tools: CompileTools): CompileTools[typeof COMPILERS] {
   return tools[COMPILERS];
+}
+
+/** An empty notebook still checks its real base declarations and project diagnostics. */
+function computeCheckPaths(files: ReadonlyMap<string, string>): readonly string[] {
+  return files.size === 0 ? [BUILT_IN_MODULES_PATH] : [...files.keys()];
 }
 
 /** @sideEffect Opens, changes and closes `session`'s files. */

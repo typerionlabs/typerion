@@ -81,6 +81,21 @@ describe.shuffle('buildNotebook', () => {
     tools = await loadCompileTools({fetch: createFakeFetch(ESM_SH_RESPONSES)});
   });
 
+  it('builds an empty notebook with no emitted cells or problems', async () => {
+    const read = readNotebookFile('---\ntyperion: 1\n---\n');
+    if (read.notebook === undefined) {
+      throw new Error(`Expected an empty notebook to read, not ${read.problems[0].code}.`);
+    }
+    const result = await buildNotebook(tools, read.notebook, resolveNode);
+
+    expect(result).toEqual({
+      problems: [],
+      built: {javascriptByCell: new Map(), moduleUrlByPackage: new Map()},
+      lockAdditions: {},
+      packageFailures: []
+    });
+  });
+
   it.each(CASES)('%s', async caseName => {
     const text = readFileSync(new URL(`${caseName}${FILE_SUFFIX}`, FIXTURES), 'utf8');
     const read = readNotebookFile(text);
