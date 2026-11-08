@@ -3,22 +3,11 @@
     {
       "cell": "stars",
       "line": 8,
-      "column": 30,
-      "endLine": 8,
-      "endColumn": 34,
-      "severity": "error",
-      "code": "data-header",
-      "message": "Column `2bad` needs a name of letters, digits and underscores, starting with a letter or underscore."
-    },
-    {
-      "cell": "stars",
-      "line": 8,
       "column": 35,
       "endLine": 8,
       "endColumn": 39,
       "severity": "error",
-      "code": "data-header",
-      "message": "Another column is named `mass`."
+      "code": "data-header"
     },
     {
       "cell": "stars",
@@ -27,8 +16,7 @@
       "endLine": 9,
       "endColumn": 12,
       "severity": "error",
-      "code": "data-misfit",
-      "message": "`heavy` isn’t a number, and column `mass` holds numbers."
+      "code": "data-misfit"
     },
     {
       "cell": "stars",
@@ -37,8 +25,7 @@
       "endLine": 10,
       "endColumn": 6,
       "severity": "error",
-      "code": "data-key",
-      "message": "`Rigel` is already a key in column `name`. Each key is unique."
+      "code": "data-key"
     },
     {
       "cell": "stars",
@@ -47,8 +34,7 @@
       "endLine": 10,
       "endColumn": 15,
       "severity": "warning",
-      "code": "data-number-as-text",
-      "message": "`34085` looks like a number, in text column `catalogue`. It stays text."
+      "code": "data-number-as-text"
     },
     {
       "cell": "stars",
@@ -57,14 +43,12 @@
       "endLine": 11,
       "endColumn": 1,
       "severity": "error",
-      "code": "data-key",
-      "message": "The key column `name` needs a value in every row."
+      "code": "data-key"
     },
     {
       "cell": "bands",
       "severity": "error",
-      "code": "data-unknown-column",
-      "message": "`set=` names `absent`, which isn't a column. Name a column from the header."
+      "code": "data-unknown-column"
     },
     {
       "cell": "bands",
@@ -73,8 +57,7 @@
       "endLine": 15,
       "endColumn": 5,
       "severity": "error",
-      "code": "data-header",
-      "message": "Column `band` is a key column, so it stays text and can't be typed `number`. Leave it out of `types=`, or out of `key=`."
+      "code": "data-header"
     },
     {
       "cell": "bands",
@@ -83,8 +66,7 @@
       "endLine": 16,
       "endColumn": 14,
       "severity": "error",
-      "code": "data-misfit",
-      "message": "`2024-02-30` isn’t a date, and column `seen` holds dates."
+      "code": "data-misfit"
     },
     {
       "cell": "letters",
@@ -93,18 +75,7 @@
       "endLine": 20,
       "endColumn": 7,
       "severity": "warning",
-      "code": "data-header",
-      "message": "Column `letter` holds 21 different values, more than a fixed set usually has. Its header menu makes it a text column."
-    },
-    {
-      "cell": "ranks",
-      "line": 45,
-      "column": 1,
-      "endLine": 45,
-      "endColumn": 5,
-      "severity": "error",
-      "code": "data-header",
-      "message": "Column `_2nd` can’t be a key or fixed set: its type would be named `2nd`, and a type's name can't start with a digit."
+      "code": "data-header"
     }
   ]
 }

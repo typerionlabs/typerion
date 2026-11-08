@@ -3,8 +3,7 @@
     {
       "cell": "spin",
       "severity": "error",
-      "code": "reserved-name",
-      "message": "Names that start with `__typerion` are Typerion’s own, so a cell can’t use one."
+      "code": "reserved-name"
     }
   ]
 }

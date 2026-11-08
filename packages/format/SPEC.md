@@ -274,9 +274,9 @@ an error. The lone `%` token is the empty-name spelling, not a malformed escape.
 only to names, not R shared types or the `read` display enum.
 
 Names can hold any valid Unicode text. A lone UTF-16 surrogate is not Unicode text and a writer
-refuses it with `unwritable-attribute`. Encoded NUL and CR are valid metadata characters without
-placing those bytes in the file. CSV source still follows the whole-file rules: raw NUL is refused
-and raw CR is normalized. Encoding metadata does not rewrite the CSV header.
+refuses it with `unwritable-attribute`. Encoded NUL and CR are valid name characters without placing
+those bytes in the file. CSV header names use this same codec at the notebook file boundary. The
+parsed model's CSV source always holds plain, decoded names.
 
 ## Data cells
 
@@ -311,6 +311,40 @@ The CSV must read as a table:
   on the row's line.
 - One final line break ends the last row. A blank line after it is a row of one empty field.
 - An empty source is an empty table.
+
+### Header names in the file
+
+Only the header names use the common percent encoding in a notebook file. Data values are ordinary
+CSV and a value such as `%00` stays literal text. Raw CSV and TSV imports and exports are ordinary
+CSV too, with no notebook name decoding.
+
+The encoding retains CSV quote wrappers and restores doubled quotes in decoded source:
+
+| Plain model CSV header | Notebook file header |
+| ---------------------- | -------------------- |
+| `first name`           | `first%20name`       |
+| `"first name"`         | `"first%20name"`     |
+| `""`                   | `"%"`                |
+| `,next`                | `%,next`             |
+| `%20`                  | `%2520`              |
+| `"a""b"`               | `"a%22b"`            |
+| `""tail`               | `""tail`             |
+
+A quoted name's CR, NUL or LF uses `%0D`, `%00` or `%0A` inside its quote wrappers. A BOM in a name
+uses `%EF%BB%BF`. A writer preserves the exact plain CSV source, including its quote placement and
+quoted-prefix/unquoted-suffix forms, when the file is read back. A manually written wire name whose
+decoded value needs quotes gets valid plain CSV quoting. The parsed source is never an encoded CSV
+dialect.
+
+Decode the whole name once. A raw empty name token, including `""`, is malformed. Use `%` or `"%"`
+for an empty name. A malformed escape or invalid encoded UTF-8 is `invalid-column-name`, reported
+on that header field's starting file line. Empty source still means no records, not one empty header.
+
+Physical CR and NUL outside encoded header names keep the whole-file rules. In particular, this
+encoding makes no new promise that arbitrary control characters in row values survive a notebook
+file. An ordinary CSV or TSV import preserves quoted CR payloads and recognizes structural CRLF.
+A file export quotes a first field beginning with a literal BOM, keeping it distinct from the one
+optional transport BOM.
 
 Whether each value fits its column's type is not part of the format. The compiler checks that.
 
@@ -740,11 +774,18 @@ Beside the notebook, a reader gives each cell's place in the file, in the order 
 can report a problem inside a cell's source on its file line. The positions are not part of the model,
 and no fixture holds them.
 
-| Key          | Meaning                                                                                  |
-| ------------ | ---------------------------------------------------------------------------------------- |
-| `name`       | The cell's name.                                                                         |
-| `line`       | The line of its fence or marker, or of its first block for prose with no marker.         |
-| `sourceLine` | The line its source starts on. Line `n` of the source is file line `sourceLine + n - 1`. |
+| Key          | Meaning                                                                          |
+| ------------ | -------------------------------------------------------------------------------- |
+| `name`       | The cell's name.                                                                 |
+| `line`       | The line of its fence or marker, or of its first block for prose with no marker. |
+| `sourceLine` | The physical file line its source starts on.                                     |
+
+Data header decoding can add source line breaks and change UTF-16 column widths. The reference
+reader includes an optional `sourceMapping` for these transformations. Use
+`mapCellSourceRange(position, range)` to map a decoded cell range to physical file coordinates,
+instead of adding `sourceLine` to a data range. Its input and output use 1-based lines and UTF-16
+columns, with an exclusive end. Other cells keep the linear mapping. Compiler and CLI cell-relative
+ranges still refer to the plain decoded source.
 
 ## Conformance
 

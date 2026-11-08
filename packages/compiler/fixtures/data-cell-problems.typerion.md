@@ -1,7 +1,7 @@
 ---
 typerion: 1
 title: 'Data cell problems'
-summary: 'Values that do not fit, keys that repeat, and headers that cannot name a column.'
+summary: 'Values that do not fit, keys that repeat, and duplicate column headers.'
 ---
 
 ```csv {#stars key=name types="mass:number" set="spectrum"}

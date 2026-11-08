@@ -3,20 +3,17 @@
     {
       "cell": "above",
       "severity": "error",
-      "code": "live-value-statement",
-      "message": "A live value is one expression."
+      "code": "live-value-statement"
     },
     {
       "cell": "below",
       "severity": "error",
-      "code": "import-from-below",
-      "message": "`cell:circle` is below this cell. A cell imports only the cells above it."
+      "code": "import-from-below"
     },
     {
       "cell": "below",
       "severity": "error",
-      "code": "live-value-statement",
-      "message": "A live value is one expression."
+      "code": "live-value-statement"
     }
   ]
 }

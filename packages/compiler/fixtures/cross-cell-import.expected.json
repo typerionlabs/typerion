@@ -1,7 +1,3 @@
 {
-  "problems": [],
-  "javascript": {
-    "circle": "export const radius = 2;\n",
-    "area": "import { radius } from 'cell:circle';\nexport const area = Math.PI * radius ** 2;\n"
-  }
+  "problems": []
 }

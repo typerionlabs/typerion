@@ -1,8 +1,5 @@
 {
   "problems": [],
-  "javascript": {
-    "counter": "import { jsx as _jsx } from \"react/jsx-runtime\";\nimport { signal } from 'typerion:signal';\nimport { mount, useSignal } from 'typerion:react';\nconst count = signal(1);\nfunction Counter() {\n    return _jsx(\"div\", { children: useSignal(count).toFixed(0) });\n}\nmount(_jsx(Counter, {}));\n"
-  },
   "packages": {
     "moduleUrls": {
       "react": "https://esm.sh/react@19.3.1?target=es2022",

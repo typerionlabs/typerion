@@ -7,8 +7,7 @@
       "endLine": 12,
       "endColumn": 33,
       "severity": "error",
-      "code": "ts2339",
-      "message": "Property 'days' does not exist on type 'typeof import(\"cell:orbit\")'."
+      "code": "ts2339"
     },
     {
       "cell": "caption",
@@ -17,8 +16,7 @@
       "endLine": 14,
       "endColumn": 51,
       "severity": "error",
-      "code": "ts2339",
-      "message": "Property 'toUpperCase' does not exist on type '365.25'."
+      "code": "ts2339"
     },
     {
       "cell": "caption",
@@ -27,8 +25,7 @@
       "endLine": 14,
       "endColumn": 85,
       "severity": "error",
-      "code": "ts2339",
-      "message": "Property 'later' does not exist on type '{ readonly orbit: typeof import(\"cell:orbit\"); }'."
+      "code": "ts2339"
     }
   ]
 }

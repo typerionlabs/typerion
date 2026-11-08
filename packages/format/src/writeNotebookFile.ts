@@ -12,6 +12,7 @@ import {
 } from '#/attributes.ts';
 import {splitBody} from '#/body.ts';
 import {LOCK_CLASS, REFERENCES_CLASS, writeLock} from '#/closingBlocks.ts';
+import {encodeDataFileSource} from '#/dataFileSource.ts';
 import {FORMAT_VERSION} from '#/frontMatter.ts';
 import {decodePercentPart, encodeMetadataName} from '#/metadataNames.ts';
 import {NotebookWriteError} from '#/problems.ts';
@@ -106,7 +107,8 @@ function writeCell(cell: Cell, placement: TextPlacement): string {
     return [`<!-- cell ${cell.name}${braces} -->\n${cell.source}`, ...shell].join('\n\n');
   }
   const info = `{${[`#${cell.name}`, ...words].join(' ')}}`;
-  return [writeFence(TAG_BY_LANGUAGE[cell.language], info, cell.source), ...shell].join('\n\n');
+  const source = cell.language === 'data' ? encodeDataFileSource(cell.source, cell.name) : cell.source;
+  return [writeFence(TAG_BY_LANGUAGE[cell.language], info, source), ...shell].join('\n\n');
 }
 
 /** Empty CSS is left out, since a missing CSS fence reads back as empty. */

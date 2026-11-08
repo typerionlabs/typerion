@@ -1,6 +1,3 @@
 {
-  "problems": [],
-  "javascript": {
-    "controls": "import { slider } from 'typerion:input';\nimport { computed } from 'typerion:signal';\nimport { caption } from 'typerion:view';\nexport const radius = slider({ min: 1, max: 10, value: 2 });\nexport const area = computed(() => Math.PI * radius.get() ** 2);\ncaption(area);\n"
-  }
+  "problems": []
 }

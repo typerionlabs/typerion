@@ -3,6 +3,8 @@ import {splitBody} from '#/body.ts';
 import type {BodyBlock, Fence} from '#/body.ts';
 import {readLock} from '#/closingBlocks.ts';
 import {checkIsCellTag, readCellLanguage, readCodeCell} from '#/codeCells.ts';
+import {decodeDataFileSource, mapDataSourcePoint} from '#/dataFileSource.ts';
+import type {DataSourceMapping} from '#/dataFileSource.ts';
 import {readFrontMatter} from '#/frontMatter.ts';
 import {NotebookFileError} from '#/problems.ts';
 import type {NotebookError, NotebookWarning} from '#/problems.ts';
@@ -14,6 +16,7 @@ import {
 } from '#/textCells.ts';
 import type {TextCellFields} from '#/textCells.ts';
 import type {Cell, Lock, Notebook} from '#/types/notebook.ts';
+import type {SourceRange} from '#/types/source.ts';
 
 /*
  * Types.
@@ -35,16 +38,14 @@ export type NotebookFileRead =
       readonly positions: undefined;
     };
 
-/**
- * Where a cell sits in its file, in the order of the notebook's cells, so a tool can map a line inside a
- * cell's source back to a file line: `sourceLine + index`. Lines count from 1.
- */
+/** A cell's physical file start and optional mapping from decoded CSV header positions. */
 export type CellPosition = {
   readonly name: string;
   /** The line of the cell's fence or marker, or of its first block for prose with no marker. */
   readonly line: number;
   /** The line the cell's source starts on. */
   readonly sourceLine: number;
+  readonly sourceMapping?: DataSourceMapping;
 };
 
 type BodyRead = {
@@ -103,6 +104,22 @@ export function readNotebookFile(input: string): NotebookFileRead {
 /*
  * Helpers.
  */
+
+/** Maps a decoded cell range to physical file lines and UTF-16 columns, with an exclusive end. */
+export function mapCellSourceRange(position: CellPosition, range: SourceRange): SourceRange {
+  const start = mapDataSourcePoint(position.sourceMapping, range, 'start');
+  const end = mapDataSourcePoint(
+    position.sourceMapping,
+    {line: range.endLine, column: range.endColumn},
+    'end'
+  );
+  return {
+    line: position.sourceLine + start.line - 1,
+    column: start.column,
+    endLine: position.sourceLine + end.line - 1,
+    endColumn: end.column
+  };
+}
 
 function readFile(input: string): NotebookFileRead {
   if (input.includes('\0')) {
@@ -171,13 +188,7 @@ function takeBlock(walk: BodyWalk, block: BodyBlock): void {
   }
   requireClosed(block.fence, line);
   if (block.kind === 'cell') {
-    const name = block.fence.braces.id ?? '';
-    const language = readCellLanguage(block.fence.tag, line);
-    claimCellName(walk.names, name, line);
-    walk.cells.push(
-      readCodeCell({name, braces: block.fence.braces, source: block.fence.source, line}, language)
-    );
-    walk.positions.push({name, line, sourceLine: line + 1});
+    takeCell(walk, block.fence, line);
     return;
   }
   if (block.kind === 'companion') {
@@ -185,6 +196,19 @@ function takeBlock(walk: BodyWalk, block: BodyBlock): void {
     return;
   }
   takeClosingBlock(walk, block.kind, block.fence.source, line);
+}
+
+/** @sideEffect Claims a cell name and appends its decoded cell and file position to `walk`. */
+function takeCell(walk: BodyWalk, fence: Fence, line: number): void {
+  const name = fence.braces.id ?? '';
+  const language = readCellLanguage(fence.tag, line);
+  claimCellName(walk.names, name, line);
+  const data = language === 'data' ? decodeDataFileSource(fence.source, line + 1) : undefined;
+  const source = data?.source ?? fence.source;
+  const mapping = data?.mapping;
+  walk.cells.push(readCodeCell({name, braces: fence.braces, source, line}, language, mapping));
+  const position = {name, line, sourceLine: line + 1};
+  walk.positions.push(mapping === undefined ? position : {...position, sourceMapping: mapping});
 }
 
 /**

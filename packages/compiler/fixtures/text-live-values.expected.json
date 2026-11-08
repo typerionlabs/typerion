@@ -1,7 +1,3 @@
 {
-  "problems": [],
-  "javascript": {
-    "orbit": "export const period = 365.25;\nexport const planet = 'Earth';\n",
-    "caption": "import * as CellModule0 from 'cell:orbit';\nconst cell = { orbit: CellModule0 };\nimport { display } from 'typerion:text';\ndisplay(cell.orbit.planet, cell.orbit.period.toFixed(1), cell.orbit.period);\n"
-  }
+  "problems": []
 }

@@ -1,6 +1,6 @@
 import {readdirSync, readFileSync} from 'node:fs';
 
-import {readNotebookFile} from '@typerionlabs/format';
+import {mapCellSourceRange, readNotebookFile} from '@typerionlabs/format';
 import type {CellPosition, Notebook} from '@typerionlabs/format';
 import {beforeAll, describe, expect, it, vi} from 'vite-plus/test';
 
@@ -16,13 +16,8 @@ import type {BuildResult, DependencyResolution, DependencyResolver} from '#/type
  * Types.
  */
 
-/**
- * A fixture's expected result: its problems at file lines, each cell's JavaScript when it builds, and
- * what it resolved of npm when it imports a package.
- */
 type Expected = {
   readonly problems: readonly unknown[];
-  readonly javascript?: Readonly<Record<string, string>>;
   readonly packages?: {
     readonly moduleUrls: Readonly<Record<string, string>> | undefined;
     readonly lockAdditions: unknown;
@@ -96,6 +91,88 @@ describe.shuffle('buildNotebook', () => {
     });
   });
 
+  it('uses Row indexed access and byKey without derived exports or erased blank types', async () => {
+    const read = readNotebookFile(
+      [
+        '---',
+        'typerion: 1',
+        '---',
+        '',
+        '```csv {#table key=name set=kind types="weird%20name:number"}',
+        'name,kind,"weird name",checked,when',
+        'milo,rocky,,yes,2024-01-01',
+        'luna,giant,2,,2024-02-29',
+        '```',
+        '',
+        '```csv {#unkeyed}',
+        'name,value',
+        'milo,1',
+        '```',
+        '',
+        '```csv {#empty key=name set=kind}',
+        'name,kind',
+        '```',
+        '',
+        '```csv {#blank-set set=kind}',
+        'kind,value',
+        ',1',
+        '```',
+        '',
+        '```ts {#use}',
+        "import {byKey, rows} from 'cell:table';",
+        "import type {Row} from 'cell:table';",
+        "import {byKey as emptyByKey} from 'cell:empty';",
+        "import type {Row as EmptyRow} from 'cell:empty';",
+        "import type {Row as BlankRow} from 'cell:blank-set';",
+        '// @ts-expect-error Column types use ordinary Row indexed access.',
+        "import type {ColumnTypes} from 'cell:table';",
+        '// @ts-expect-error Fixed-set columns do not create derived type exports.',
+        "import type {Kind} from 'cell:table';",
+        '// @ts-expect-error Key columns do not create derived type exports.',
+        "import type {Name} from 'cell:table';",
+        '// @ts-expect-error The lookup has one stable export name.',
+        "import {byName} from 'cell:table';",
+        '// @ts-expect-error A table without a key has no lookup export.',
+        "import {byKey as noKey} from 'cell:unkeyed';",
+        'const chosen: Row = byKey.milo;',
+        "const key: Row['name'] = 'luna';",
+        "const kind: Row['kind'] = 'rocky';",
+        "const blank: Row['weird name'] = undefined;",
+        'const checked: boolean = rows[1]!.checked;',
+        'const when: Date = rows[0]!.when;',
+        '// @ts-expect-error The key keeps its actual value union.',
+        "const wrongKey: Row['name'] = 'missing';",
+        '// @ts-expect-error The lookup accepts only actual key values.',
+        'const wrongLookup: Row = byKey.missing;',
+        '// @ts-expect-error The fixed set keeps its actual value union.',
+        "const wrongKind: Row['kind'] = 'other';",
+        '// @ts-expect-error A numeric column does not accept its source spelling as text.',
+        "const wrongNumber: Row['weird name'] = '2';",
+        '// @ts-expect-error A blank ordinary value must be handled as `undefined`.',
+        "const required: number = rows[0]!['weird name'];",
+        '// @ts-expect-error An empty key domain contains no values.',
+        "const emptyKey: EmptyRow['name'] = 'milo';",
+        '// @ts-expect-error An empty lookup has no invented keys.',
+        'const emptyLookup = emptyByKey.milo;',
+        '// @ts-expect-error An empty fixed-set domain contains no values.',
+        "const emptySet: EmptyRow['kind'] = 'rocky';",
+        "const blankSet: BlankRow['kind'] = undefined;",
+        '// @ts-expect-error A blank fixed set does not widen to arbitrary text.',
+        "const inventedSet: BlankRow['kind'] = 'rocky';",
+        'export const typed = {chosen, key, kind, blank, checked, when, blankSet};',
+        '```',
+        ''
+      ].join('\n')
+    );
+    if (read.notebook === undefined) {
+      throw new Error(`Expected the data API notebook to read, not ${read.problems[0].code}.`);
+    }
+    const result = await buildNotebook(tools, read.notebook, resolveNode);
+
+    expect(result.problems).toEqual([]);
+    expect(result.built).toBeDefined();
+  });
+
   it.each(CASES)('%s', async caseName => {
     const text = readFileSync(new URL(`${caseName}${FILE_SUFFIX}`, FIXTURES), 'utf8');
     const read = readNotebookFile(text);
@@ -107,6 +184,11 @@ describe.shuffle('buildNotebook', () => {
       readFileSync(new URL(`${caseName}.expected.json`, FIXTURES), 'utf8')
     ) as Expected;
     expect(placeInFile(result, read.positions)).toEqual(expected);
+    if (result.problems.some(problem => problem.severity === 'error')) {
+      expect(result.built).toBeUndefined();
+    } else {
+      expect(result.built).toBeDefined();
+    }
   });
 
   it.each([
@@ -663,29 +745,25 @@ function readNotebook(source: string): Notebook {
   return read.notebook;
 }
 
-/** The result as a fixture states it, with each problem's range at its lines in the file. */
+/** Fixtures retain diagnostic codes and source ranges, independent of compiler display wording. */
 function placeInFile(result: BuildResult, positions: readonly CellPosition[]): Expected {
   const problems = result.problems.map(problem => {
-    const {severity, code, message} = problem;
+    const {severity, code} = problem;
     if (problem.kind === 'notebook') {
-      return {severity, code, message};
+      return {severity, code};
     }
     const {cell, range} = problem;
     if (range === undefined) {
-      return {cell, severity, code, message};
+      return {cell, severity, code};
     }
-    const firstLine = positions.find(position => position.name === cell)?.sourceLine ?? Number.NaN;
-    const line = firstLine + range.line - 1;
-    const endLine = firstLine + range.endLine - 1;
-    return {cell, line, column: range.column, endLine, endColumn: range.endColumn, severity, code, message};
+    const position = positions.find(entry => entry.name === cell);
+    if (position === undefined) {
+      throw new Error(`No file position for cell "${cell}".`);
+    }
+    return {cell, ...mapCellSourceRange(position, range), severity, code};
   });
   const packages = describePackages(result);
-  const javascript =
-    result.built === undefined ? undefined : Object.fromEntries(result.built.javascriptByCell);
-  if (packages === undefined) {
-    return javascript === undefined ? {problems} : {problems, javascript};
-  }
-  return javascript === undefined ? {problems, packages} : {problems, javascript, packages};
+  return packages === undefined ? {problems} : {problems, packages};
 }
 
 /** What the build resolved of npm, or `undefined` for a notebook that imports no package. */

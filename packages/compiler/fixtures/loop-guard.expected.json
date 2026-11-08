@@ -1,6 +1,3 @@
 {
-  "problems": [],
-  "javascript": {
-    "count": "let __typerionLoopTicks = 0; const __typerionLoopCheck = globalThis[Symbol.for('typerion.loopCheck')] ?? (() => {}); let total = 0;\nfor (let step = 0; step < 10; step += 1) {if (++__typerionLoopTicks === 4096) { __typerionLoopTicks = 0; __typerionLoopCheck(); } \n    while (total < step)\n        { if (++__typerionLoopTicks === 4096) { __typerionLoopTicks = 0; __typerionLoopCheck(); } total += 1; }\n}\nexport const counted = total;\n"
-  }
+  "problems": []
 }

@@ -11,12 +11,12 @@ Saturn,giant,146,1610-01-01,yes
 ```
 
 ```ts {#rings}
-import {byName, rows} from 'cell:planets';
-import type {Kind, Name, Row} from 'cell:planets';
+import {byKey, rows} from 'cell:planets';
+import type {Row} from 'cell:planets';
 
-const saturn: Row = byName.Saturn;
-const kinds: readonly Kind[] = rows.map(row => row.kind);
-const names: readonly Name[] = ['Mercury', 'Saturn'];
+const saturn: Row = byKey.Saturn;
+const kinds: readonly Row['kind'][] = rows.map(row => row.kind);
+const names: readonly Row['name'][] = ['Mercury', 'Saturn'];
 export const ringed = rows.filter(row => row.ringed).map(row => row.found?.getUTCFullYear() ?? saturn.moons);
 export const summary = `${names.length} planets, ${kinds.length} kinds`;
 ```

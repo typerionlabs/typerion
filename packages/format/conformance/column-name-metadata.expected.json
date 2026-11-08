@@ -11,7 +11,7 @@
       "shell": null,
       "name": "data",
       "language": "data",
-      "source": "\"\",\"first name\",\"a:b\",\"%\",\"%20\",\"\"\"quoted\"\"\",\"back`tick\",\"brace}name\",\"two\nlines\",\"😀\"\nv,v,v,v,v,v,v,v,v,v",
+      "source": "\"\",\"first name\",\"a:b\",\"%\",\"%20\",\"\"\"quoted\"\"\",\"back`tick\",\"brace}name\",\"two\nlines\",\"😀\",\"two\rlines\",\"zero\u0000name\",\"\uFEFFname\"\nv,v,v,v,v,v,v,v,v,v,v,v,v",
       "read": [
         "code",
         "output"
@@ -27,7 +27,10 @@
         "back`tick",
         "brace}name",
         "two\nlines",
-        "😀"
+        "😀",
+        "two\rlines",
+        "zero\u0000name",
+        "\uFEFFname"
       ],
       "types": [
         {
@@ -68,6 +71,18 @@
         },
         {
           "name": "😀",
+          "type": "text"
+        },
+        {
+          "name": "two\rlines",
+          "type": "text"
+        },
+        {
+          "name": "zero\u0000name",
+          "type": "text"
+        },
+        {
+          "name": "\uFEFFname",
           "type": "text"
         }
       ]

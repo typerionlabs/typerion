@@ -34,15 +34,20 @@ export const picked = table(rows, {select: 'many', key: 'name'});
 <!-- cell reading -->
 ## Reading it
 
-A cell imports the table's `rows`, or one planet by its name from `byName`. Each column keeps what it
-holds: moons are numbers, rings are checked or not, and a discovery is a date, or nothing at all.
+A cell imports the table's `rows`, or one planet by its chosen key from `byKey`. Without a key column, the
+table has no `byKey` export.
+
+In TypeScript, `Row` describes one row, and `Row['kind']` gives its kind column's type. Column names
+stay exact, including spaces and punctuation. Each column keeps what it holds: moons are numbers,
+rings are checked or not, and a discovery is a date, or `undefined` when blank.
 
 ```ts {#lookups read="code output"}
-import {byName, rows} from 'cell:planets';
+import {byKey, rows} from 'cell:planets';
+import type {Row} from 'cell:planets';
 
-// A name the table doesn't hold, such as byName.Saturnn, is an error here.
-export const saturnMoons = byName.Saturn.moons;
-export const saturnKind = byName.Saturn.kind;
+// A name the table doesn't hold, such as byKey.Saturnn, is an error here.
+export const saturnMoons = byKey.Saturn.moons;
+export const saturnKind: Row['kind'] = byKey.Saturn.kind;
 
 // A checkbox reads as true or false.
 export const ringed = rows.filter(planet => planet.rings).map(planet => planet.name);
@@ -116,12 +121,12 @@ Python reads the same table, by the same names. A row is a dictionary of its col
 `None`.
 
 ```python {#giants read="code output"}
-from cell.planets import byName, rows
+from cell.planets import byKey, rows
 
 gas_giant_moons = sum(planet['moons'] for planet in rows if planet['kind'] == 'gas giant')
 print(f'The gas giants have {gas_giant_moons} known moons between them.')
 
-uranus_found = byName['Uranus']['discovered']
+uranus_found = byKey['Uranus']['discovered']
 if uranus_found is not None:
     print(f'Uranus was discovered in {uranus_found.year}.')
 

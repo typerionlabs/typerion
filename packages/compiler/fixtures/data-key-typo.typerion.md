@@ -11,7 +11,7 @@ Saturn,146
 ```
 
 ```ts {#moons}
-import {byName} from 'cell:planets';
+import {byKey} from 'cell:planets';
 
-export const moons: number = byName.Saturnn.moons;
+export const moons: number = byKey.Saturnn.moons;
 ```

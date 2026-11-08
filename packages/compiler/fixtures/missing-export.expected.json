@@ -7,8 +7,7 @@
       "endLine": 12,
       "endColumn": 15,
       "severity": "error",
-      "code": "ts2459",
-      "message": "Module '\"cell:circle\"' declares 'radius' locally, but it is not exported."
+      "code": "ts2459"
     }
   ]
 }

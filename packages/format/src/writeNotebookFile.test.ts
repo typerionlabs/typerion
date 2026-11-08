@@ -1,6 +1,7 @@
 import fc from 'fast-check';
 import {describe, expect, it} from 'vite-plus/test';
 
+import {COLUMN_NAME} from '#/columnName.fixture.ts';
 import {NotebookWriteError} from '#/problems.ts';
 import type {WriteErrorCode} from '#/problems.ts';
 import {readNotebookFile} from '#/readNotebookFile.ts';
@@ -65,34 +66,8 @@ const MEGABYTE = 1_000_000;
 /** Far above a linear scan of a megabyte, and far below a quadratic one. */
 const BUDGET_MS = 100;
 
-const NUL_CODE_POINT = 0;
-const CR_CODE_POINT = 0x0d;
-const FIRST_SURROGATE_CODE_POINT = 0xd800;
-const LAST_SURROGATE_CODE_POINT = 0xdfff;
-const LAST_UNICODE_CODE_POINT = 0x10ffff;
-const MAX_COLUMN_NAME_LENGTH = 64;
 const COLUMN_PROPERTY_RUNS = 200;
 const COLUMN_PROPERTY_SEED = 0x17a649;
-
-const UNICODE_SCALAR = fc.oneof(
-  fc.integer({min: NUL_CODE_POINT, max: FIRST_SURROGATE_CODE_POINT - 1}),
-  fc.integer({min: LAST_SURROGATE_CODE_POINT + 1, max: LAST_UNICODE_CODE_POINT})
-);
-
-/** CSV headers are raw file text, so NUL is forbidden and CR cannot survive unchanged. */
-const CSV_HEADER_SCALAR = fc.oneof(
-  fc.integer({min: NUL_CODE_POINT + 1, max: CR_CODE_POINT - 1}),
-  fc.integer({min: CR_CODE_POINT + 1, max: FIRST_SURROGATE_CODE_POINT - 1}),
-  fc.integer({min: LAST_SURROGATE_CODE_POINT + 1, max: LAST_UNICODE_CODE_POINT})
-);
-
-const METADATA_COLUMN_NAME = fc
-  .array(UNICODE_SCALAR, {maxLength: MAX_COLUMN_NAME_LENGTH})
-  .map(points => String.fromCodePoint(...points));
-
-const CSV_COLUMN_NAME = fc
-  .array(CSV_HEADER_SCALAR, {maxLength: MAX_COLUMN_NAME_LENGTH})
-  .map(points => String.fromCodePoint(...points));
 
 /** Each case either refuses with its code or reads back as the same notebook, never anything between. */
 const CASES: readonly WriteCase[] = [
@@ -234,7 +209,7 @@ describe('writeNotebookFile', () => {
 
   it('round-trips arbitrary Unicode metadata names, including encoded CR and NUL', () => {
     fc.assert(
-      fc.property(METADATA_COLUMN_NAME, name => {
+      fc.property(COLUMN_NAME, name => {
         const notebook = withColumnName(name, DATA_CELL.source);
         expect(readNotebookFile(writeNotebookFile(notebook)).notebook).toEqual(notebook);
       }),
@@ -246,9 +221,9 @@ describe('writeNotebookFile', () => {
     );
   });
 
-  it('round-trips arbitrary canonical CSV headers without changing their names', () => {
+  it('round-trips every valid Unicode header name through the whole notebook file', () => {
     fc.assert(
-      fc.property(CSV_COLUMN_NAME, name => {
+      fc.property(COLUMN_NAME, name => {
         const source = `"${name.replaceAll('"', '""')}"\nvalue`;
         const notebook = withColumnName(name, source);
         expect(readNotebookFile(writeNotebookFile(notebook)).notebook).toEqual(notebook);
@@ -256,9 +231,41 @@ describe('writeNotebookFile', () => {
       {
         numRuns: COLUMN_PROPERTY_RUNS,
         seed: COLUMN_PROPERTY_SEED,
-        examples: [[''], ['first name'], ['a:b'], ['%'], ['"quoted"'], ['line\nbreak']]
+        examples: [
+          [''],
+          ['\0'],
+          ['\r'],
+          ['\r\n'],
+          ['\uFEFFname'],
+          ['first name'],
+          ['a:b'],
+          ['%'],
+          ['%00'],
+          ['%20'],
+          ['"quoted"'],
+          ['line\nbreak'],
+          ['🪐']
+        ]
       }
     );
+  });
+
+  it.each([
+    '"two\rlines",plain\n%00,%0D',
+    '"two\r\nlines",plain\n%20,%25',
+    '"zero\0name",plain\n%00,%2520',
+    '\uFEFFname,plain\n%00,%0D',
+    '"",plain\n%00,%0D',
+    ',plain\n%00,%0D',
+    '""tail,"a""b","a"suffix\nfirst,second,third',
+    'name,',
+    ',',
+    '\n',
+    ''
+  ])('preserves exact decoded CSV source and quoting through file encoding: %j', source => {
+    const notebook = withCells([{...DATA_CELL, source}]);
+
+    expect(readNotebookFile(writeNotebookFile(notebook)).notebook).toEqual(notebook);
   });
 
   it('throws a `NotebookWriteError`', () => {

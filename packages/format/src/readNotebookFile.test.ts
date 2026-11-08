@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vite-plus/test';
 
+import {readDataTable} from '#/data.ts';
 import {readNotebookFile} from '#/readNotebookFile.ts';
 
 /*
@@ -33,6 +34,25 @@ const MALFORMED_COLUMN_ATTRIBUTES = [
   ['types="first:text:ignored"', 'invalid-column-type']
 ] as const;
 
+const DATA_FILE_PREFIX = ['---', 'typerion: 1', '---', '', '```csv {#data}', ''].join('\n');
+const DATA_SOURCE_LINE = DATA_FILE_PREFIX.split('\n').length;
+const LITERAL_BODY_VALUE = 'literal%00%0D%2520';
+
+const HEADER_NAMES = [
+  {wire: '%', name: ''},
+  {wire: '"%"', name: ''},
+  {wire: '%25', name: '%'},
+  {wire: '%2520', name: '%20'},
+  {wire: '%00', name: '\0'},
+  {wire: '%0D', name: '\r'},
+  {wire: '%EF%BB%BFname', name: '\uFEFFname'},
+  {wire: '"two%0Alines"', name: 'two\nlines'},
+  {wire: '"a%22b"', name: 'a"b'},
+  {wire: '%22quoted%22', name: '"quoted"'}
+] as const;
+
+const MALFORMED_HEADER_NAMES = ['', '""', '%zz', '%2', '%C3%28', '%ED%A0%80', '%F4%90%80%80'];
+
 /*
  * Tests.
  */
@@ -60,5 +80,47 @@ describe('readNotebookFile', () => {
     const result = readNotebookFile(source);
     expect(result.notebook).toBeUndefined();
     expect(result.problems).toEqual([expect.objectContaining({severity: 'error', code, line: 5})]);
+  });
+
+  it.each(HEADER_NAMES)('decodes header $wire without interpreting body values', ({wire, name}) => {
+    const source = `${DATA_FILE_PREFIX}${wire}\n${LITERAL_BODY_VALUE}\n\`\`\``;
+    const result = readNotebookFile(source);
+    const cell = result.notebook?.cells.find(candidate => candidate.language === 'data');
+    if (cell?.language !== 'data') {
+      throw new Error('Expected the decoded data cell.');
+    }
+    const table = readDataTable(cell);
+
+    expect(table.issues).toEqual([]);
+    expect(table.columns.map(column => column.name)).toEqual([name]);
+    expect(table.rows.map(row => row.map(field => field.value))).toEqual([[LITERAL_BODY_VALUE]]);
+  });
+
+  it.each(MALFORMED_HEADER_NAMES)('refuses malformed header wire %j', wire => {
+    const result = readNotebookFile(`${DATA_FILE_PREFIX}${wire}\nvalue\n\`\`\``);
+
+    expect(result.notebook).toBeUndefined();
+    expect(result.problems).toEqual([
+      expect.objectContaining({code: 'invalid-column-name', line: DATA_SOURCE_LINE})
+    ]);
+  });
+
+  it('reports a malformed header token on its actual file line', () => {
+    const result = readNotebookFile(`${DATA_FILE_PREFIX}"first\nline",%zz\none,two\n\`\`\``);
+
+    expect(result.notebook).toBeUndefined();
+    expect(result.problems).toEqual([
+      expect.objectContaining({code: 'invalid-column-name', line: DATA_SOURCE_LINE + 1})
+    ]);
+  });
+
+  it.each([
+    {row: 'one', code: 'csv-row-length'},
+    {row: '"open', code: 'csv-unclosed-quote'}
+  ])('keeps $code on its wire row after decoding a header line break', ({row, code}) => {
+    const result = readNotebookFile(`${DATA_FILE_PREFIX}"two%0Alines",count\n${row}\n\`\`\``);
+
+    expect(result.notebook).toBeUndefined();
+    expect(result.problems).toEqual([expect.objectContaining({code, line: DATA_SOURCE_LINE + 1})]);
   });
 });

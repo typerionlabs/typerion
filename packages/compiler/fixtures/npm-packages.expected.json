@@ -7,14 +7,9 @@
       "endLine": 9,
       "endColumn": 25,
       "severity": "warning",
-      "code": "package-untyped",
-      "message": "'noop3' has no type declarations, on esm.sh or in a types package, so its values are typed `any`. It runs, but the checker can't catch mistakes in how this cell uses it."
+      "code": "package-untyped"
     }
   ],
-  "javascript": {
-    "classes": "import { clsx } from 'clsx';\nimport noop from 'noop3';\nexport const classes = clsx('card', { active: true });\nexport const run = noop;\n",
-    "box": "import { jsx as _jsx } from \"react/jsx-runtime\";\nexport const box = _jsx(\"div\", { className: \"card\", children: \"Hi\" });\n"
-  },
   "packages": {
     "moduleUrls": {
       "clsx": "https://esm.sh/clsx@2.1.1?target=es2022",

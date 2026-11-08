@@ -1,44 +1,74 @@
 import {describe, expect, it} from 'vite-plus/test';
 
-import {findCsvProblem} from '#/csv.ts';
+import {parseCsv, readCsvHeader} from '#/csv.ts';
+import {writeCsv} from '#/data.ts';
 
 /*
  * Tests.
  */
 
-describe('findCsvProblem', () => {
-  it.each([
-    ['empty input', ''],
-    ['an escaped quote', 'a,b\n"say ""hi""",2\n'],
-    ['a line break and a comma inside quotes', 'a,b\n"one\ntwo, three",2'],
-    ['one trailing newline', 'a,b\n1,2\n'],
-    ['a trailing delimiter as an empty last field', 'a,b\n1,\n'],
-    ['a header alone', 'a,b']
-  ])('accepts %s', (_label, text) => {
-    expect(findCsvProblem(text)).toBeUndefined();
+describe('CSV grammar', () => {
+  it('keeps original UTF16 spans through CRLF and multiline quoted fields', () => {
+    const source = 'name,note\r\n🪐,"a\r\nb, ""c"""\r\n';
+    const parsed = parseCsv(source);
+    expect(parsed.problem).toBeUndefined();
+    const field = parsed.records[1]?.[1];
+    expect(field?.value).toBe('a\r\nb, "c"');
+    expect(source.slice(field?.from, field?.to)).toBe('"a\r\nb, ""c"""');
+    expect(parsed.records[1]?.[0]).toEqual({value: '🪐', from: 11, to: 13});
+    expect(parsed.records).toHaveLength(2);
   });
 
-  it('reports a quote that closes only as an escaped pair', () => {
-    expect(findCsvProblem('a\n"never ""closed""')).toMatchObject({code: 'csv-unclosed-quote', offset: 2});
+  it('distinguishes a final newline, a blank record and a trailing empty field', () => {
+    expect(parseCsv('a,b\n1,\n').records.map(row => row.map(field => field.value))).toEqual([
+      ['a', 'b'],
+      ['1', '']
+    ]);
+    expect(
+      parseCsv('a,b\n1,\n\n')
+        .records.at(-1)
+        ?.map(field => field.value)
+    ).toEqual(['']);
+    expect(writeCsv([['a'], ['']])).toBe('a\n""');
+    expect(parseCsv(writeCsv([['a'], ['']])).records.at(-1)?.[0]?.value).toBe('');
   });
 
-  it('counts a blank line after the trailing newline as a row of one field', () => {
-    expect(findCsvProblem('a,b\n1,2\n\n')).toMatchObject({
-      code: 'csv-row-length',
-      offset: 8,
-      message: 'This row has 1 value, and the header has 2.'
+  it('reports the original unclosed quote span without dropping completed records', () => {
+    const source = 'a,b\r\n1,2\r\n3,"open';
+    const parsed = parseCsv(source);
+    expect(parsed.records).toHaveLength(2);
+    expect(parsed.problem).toMatchObject({
+      from: source.indexOf('"'),
+      to: source.length
     });
   });
+});
 
-  it('reports a ragged last row at its offset', () => {
-    expect(findCsvProblem('a,b\n1,2\n3,4,5')).toMatchObject({
-      code: 'csv-row-length',
-      offset: 8,
-      message: 'This row has 3 values, and the header has 2.'
-    });
+describe('first CSV record', () => {
+  it('stops before malformed body rows and retains quoted-prefix boundaries', () => {
+    const source = '"a""b"tail,c\r\n"open';
+    const header = readCsvHeader(source);
+    const [first] = header.fields;
+
+    expect(header.problem).toBeUndefined();
+    expect(header.fields.map(field => field.value)).toEqual(['a"btail', 'c']);
+    expect(header.end).toBe(source.indexOf('\r'));
+    expect(source.slice(first?.from, first?.quotedEnd)).toBe('"a""b"');
+    expect(first?.quotedValue).toBe('a"b');
+    expect(parseCsv(source).problem).toMatchObject({from: source.indexOf('"open'), to: source.length});
   });
 
-  it('reports a short row before the trailing newline', () => {
-    expect(findCsvProblem('a,b\n1\n')).toMatchObject({code: 'csv-row-length'});
+  it('distinguishes no records from a quoted empty name and a trailing empty header', () => {
+    expect(readCsvHeader('').fields).toEqual([]);
+    expect(readCsvHeader('""').fields.map(field => field.value)).toEqual(['']);
+    expect(readCsvHeader('first,\nvalue,last').fields.map(field => field.value)).toEqual(['first', '']);
+  });
+
+  it('keeps CRLF inside a quoted header instead of ending its record', () => {
+    const source = '"two\r\nlines",next\r\nvalue,other';
+    const header = readCsvHeader(source);
+
+    expect(header.fields.map(field => field.value)).toEqual(['two\r\nlines', 'next']);
+    expect(header.end).toBe(source.indexOf('\r\nvalue'));
   });
 });

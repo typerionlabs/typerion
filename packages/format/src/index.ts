@@ -7,7 +7,7 @@ export type {
   WarningCode,
   WriteErrorCode
 } from '#/problems.ts';
-export {readNotebookFile} from '#/readNotebookFile.ts';
+export {mapCellSourceRange, readNotebookFile} from '#/readNotebookFile.ts';
 export type {CellPosition, NotebookFileRead} from '#/readNotebookFile.ts';
 export type {
   Attribute,

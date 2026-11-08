@@ -38,7 +38,7 @@
     {
       "name": "reading",
       "language": "md",
-      "source": "## Reading it\n\nA cell imports the table's `rows`, or one planet by its name from `byName`. Each column keeps what it\nholds: moons are numbers, rings are checked or not, and a discovery is a date, or nothing at all.",
+      "source": "## Reading it\n\nA cell imports the table's `rows`, or one planet by its chosen key from `byKey`. Without a key column, the\ntable has no `byKey` export.\n\nIn TypeScript, `Row` describes one row, and `Row['kind']` gives its kind column's type. Column names\nstay exact, including spaces and punctuation. Each column keeps what it holds: moons are numbers,\nrings are checked or not, and a discovery is a date, or `undefined` when blank.",
       "read": null,
       "classes": [],
       "attributes": [],
@@ -47,7 +47,7 @@
     {
       "name": "lookups",
       "language": "ts",
-      "source": "import {byName, rows} from 'cell:planets';\n\n// A name the table doesn't hold, such as byName.Saturnn, is an error here.\nexport const saturnMoons = byName.Saturn.moons;\nexport const saturnKind = byName.Saturn.kind;\n\n// A checkbox reads as true or false.\nexport const ringed = rows.filter(planet => planet.rings).map(planet => planet.name);",
+      "source": "import {byKey, rows} from 'cell:planets';\nimport type {Row} from 'cell:planets';\n\n// A name the table doesn't hold, such as byKey.Saturnn, is an error here.\nexport const saturnMoons = byKey.Saturn.moons;\nexport const saturnKind: Row['kind'] = byKey.Saturn.kind;\n\n// A checkbox reads as true or false.\nexport const ringed = rows.filter(planet => planet.rings).map(planet => planet.name);",
       "read": ["code", "output"],
       "classes": [],
       "attributes": [],
@@ -92,7 +92,7 @@
     {
       "name": "giants",
       "language": "py",
-      "source": "from cell.planets import byName, rows\n\ngas_giant_moons = sum(planet['moons'] for planet in rows if planet['kind'] == 'gas giant')\nprint(f'The gas giants have {gas_giant_moons} known moons between them.')\n\nuranus_found = byName['Uranus']['discovered']\nif uranus_found is not None:\n    print(f'Uranus was discovered in {uranus_found.year}.')\n\n__all__ = ['gas_giant_moons']",
+      "source": "from cell.planets import byKey, rows\n\ngas_giant_moons = sum(planet['moons'] for planet in rows if planet['kind'] == 'gas giant')\nprint(f'The gas giants have {gas_giant_moons} known moons between them.')\n\nuranus_found = byKey['Uranus']['discovered']\nif uranus_found is not None:\n    print(f'Uranus was discovered in {uranus_found.year}.')\n\n__all__ = ['gas_giant_moons']",
       "read": ["code", "output"],
       "classes": [],
       "attributes": [],

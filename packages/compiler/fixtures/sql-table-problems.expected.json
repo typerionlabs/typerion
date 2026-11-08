@@ -7,8 +7,7 @@
       "endLine": 19,
       "endColumn": 24,
       "severity": "error",
-      "code": "sql-table",
-      "message": "`cell.missions` is the table itself, so nothing follows it."
+      "code": "sql-table"
     },
     {
       "cell": "counts",
@@ -17,8 +16,7 @@
       "endLine": 20,
       "endColumn": 20,
       "severity": "error",
-      "code": "sql-table",
-      "message": "TypeScript cell `catalogue` isn't a table. Name one of the tables it shares after it, as in `cell.catalogue.rows`."
+      "code": "sql-table"
     },
     {
       "cell": "counts",
@@ -27,8 +25,7 @@
       "endLine": 21,
       "endColumn": 27,
       "severity": "error",
-      "code": "sql-table",
-      "message": "Cell `catalogue` shares no `planet`. Did you mean `cell.catalogue.planets`?"
+      "code": "sql-table"
     },
     {
       "cell": "counts",
@@ -37,8 +34,7 @@
       "endLine": 22,
       "endColumn": 17,
       "severity": "error",
-      "code": "sql-table",
-      "message": "No cell above this one is named `mision`. Did you mean `cell.missions`?"
+      "code": "sql-table"
     },
     {
       "cell": "counts",
@@ -47,8 +43,7 @@
       "endLine": 23,
       "endColumn": 16,
       "severity": "error",
-      "code": "sql-table",
-      "message": "Cell `later` is below this one. A query reads the cells above it."
+      "code": "sql-table"
     },
     {
       "cell": "counts",
@@ -57,8 +52,7 @@
       "endLine": 24,
       "endColumn": 32,
       "severity": "error",
-      "code": "sql-table",
-      "message": "Cell `catalogue` shares no `cutof`. Did you mean `$cell.catalogue.cutoff`?"
+      "code": "sql-table"
     },
     {
       "cell": "counts",
@@ -67,8 +61,7 @@
       "endLine": 24,
       "endColumn": 55,
       "severity": "error",
-      "code": "sql-table",
-      "message": "`$cell.missions` is a table, so a query reads it with `from cell.missions`. A parameter is a value another cell shares."
+      "code": "sql-table"
     },
     {
       "cell": "counts",
@@ -77,8 +70,7 @@
       "endLine": 24,
       "endColumn": 79,
       "severity": "error",
-      "code": "sql-table",
-      "message": "Name a value cell `catalogue` shares after it."
+      "code": "sql-table"
     }
   ]
 }

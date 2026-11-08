@@ -10,6 +10,8 @@ import {
 } from '#/attributes.ts';
 import type {Braces} from '#/attributes.ts';
 import {findCsvProblem} from '#/csv.ts';
+import {mapDataSourcePoint} from '#/dataFileSource.ts';
+import type {DataSourceMapping} from '#/dataFileSource.ts';
 import {decodeMetadataName, decodePercentPart} from '#/metadataNames.ts';
 import {NotebookFileError} from '#/problems.ts';
 import {DATA_COLUMN_TYPES, RESULT_COLUMN_TYPES} from '#/schemas/notebook.ts';
@@ -73,10 +75,14 @@ export function readCellLanguage(tag: string, line: number): CodeLanguage {
   return language;
 }
 
-export function readCodeCell(fence: CellFence, language: CodeLanguage): Cell {
+export function readCodeCell(
+  fence: CellFence,
+  language: CodeLanguage,
+  mapping: DataSourceMapping | undefined
+): Cell {
   const {attributes, classes} = fence.braces;
   if (language === 'data') {
-    checkCsv(fence.source, fence.line + 1);
+    checkCsv(fence.source, fence.line + 1, mapping);
   }
   const fields = {
     name: fence.name,
@@ -113,14 +119,24 @@ export function readCodeCell(fence: CellFence, language: CodeLanguage): Cell {
   return {...fields, language};
 }
 
-/** `firstLine` is the file line of the CSV's first line. */
-function checkCsv(source: string, firstLine: number): void {
+/** Encoded header line breaks must not shift file diagnostics. */
+function checkCsv(source: string, firstLine: number, mapping: DataSourceMapping | undefined): void {
   const problem = findCsvProblem(source);
   if (problem === undefined) {
     return;
   }
-  const line = firstLine + source.slice(0, problem.offset).split('\n').length - 1;
-  throw new NotebookFileError(problem.code, line, problem.message);
+  let line = 1;
+  let column = 1;
+  for (let index = 0; index < problem.offset; index += 1) {
+    if (source[index] === '\n') {
+      line += 1;
+      column = 1;
+    } else {
+      column += 1;
+    }
+  }
+  const filePoint = mapDataSourcePoint(mapping, {line, column}, 'start');
+  throw new NotebookFileError(problem.code, firstLine + filePoint.line - 1, problem.message);
 }
 
 function readColumnName(text: string, line: number): string {

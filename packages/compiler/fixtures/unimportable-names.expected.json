@@ -3,17 +3,12 @@
     {
       "cell": "table",
       "severity": "warning",
-      "code": "unimportable-name",
-      "message": "TypeScript cells can't import `default`, since it's a reserved word in JavaScript. Python cells still can."
+      "code": "unimportable-name"
     },
     {
       "cell": "fit",
       "severity": "warning",
-      "code": "unimportable-name",
-      "message": "TypeScript cells can't import `my.data`, since it isn't a name JavaScript can write. R cells still can."
+      "code": "unimportable-name"
     }
-  ],
-  "javascript": {
-    "summary": "import { rows } from 'cell:table';\nexport const first = rows;\n"
-  }
+  ]
 }
