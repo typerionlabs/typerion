@@ -1,28 +1,23 @@
-import {readDependencySpecifier} from '#/notebookProgram.ts';
+import {checkIsCellSourcePath, readDependencySpecifier} from '#/notebookProgram.ts';
 import type {NotebookProgram} from '#/notebookProgram.ts';
-import {computeOffset, computeSpan, readIdentifier} from '#/sourcePositions.ts';
+import {computeSpan, readIdentifier} from '#/sourcePositions.ts';
+import {mapTextSpan} from '#/textCells.ts';
 import type {DefinitionTarget, TypeScriptLocation} from '#/types/language.ts';
 
 export function computeDefinitionTarget(
   location: TypeScriptLocation,
   program: NotebookProgram,
   files: ReadonlyMap<string, string>
-): DefinitionTarget {
+): DefinitionTarget | undefined {
   const {path, range} = location;
   const text = files.get(path) ?? '';
-  const cell = program.cells.find(candidate => candidate.path === path);
+  const cell = program.cells.find(candidate => checkIsCellSourcePath(candidate, path));
   if (cell?.module.kind === 'source') {
     return {kind: 'cell', cell: cell.name, ...computeSpan(cell.source, range)};
   }
   if (cell?.module.kind === 'text') {
-    const {mapOffset} = cell.module;
-    const from = mapOffset(computeOffset(text, range.start));
-    return {
-      kind: 'cell',
-      cell: cell.name,
-      from,
-      to: Math.max(from, mapOffset(computeOffset(text, range.end)))
-    };
+    const span = mapTextSpan(cell.module.mapping, computeSpan(text, range), path);
+    return span === undefined ? undefined : {kind: 'cell', cell: cell.name, ...span};
   }
   if (cell !== undefined) {
     return {kind: 'export', cell: cell.name, name: readIdentifier(text, range)};

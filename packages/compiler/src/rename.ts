@@ -1,7 +1,13 @@
 import {RESERVED_PREFIX} from '#/emittedJavaScript.ts';
-import {describeUnimportable, LANGUAGE_NAMES, readDependencySpecifier} from '#/notebookProgram.ts';
+import {
+  checkIsCellSourcePath,
+  describeUnimportable,
+  LANGUAGE_NAMES,
+  readDependencySpecifier
+} from '#/notebookProgram.ts';
 import type {NotebookProgram, ProgramCell} from '#/notebookProgram.ts';
 import {computeSpan} from '#/sourcePositions.ts';
+import {mapTextSpan} from '#/textCells.ts';
 import type {
   CellEdit,
   CellRenameChange,
@@ -46,7 +52,7 @@ export function describeRenameRefusal(
   switch (target.kind) {
     case 'cell': {
       const cell = program.cells.find(candidate => candidate.name === target.cell);
-      return cell?.module.kind === 'source'
+      return cell?.module.kind === 'source' || cell?.module.kind === 'text'
         ? undefined
         : "That name is defined outside a code cell, so it can't be renamed here.";
     }
@@ -109,9 +115,9 @@ function placeEdits(
   program: NotebookProgram,
   files: ReadonlyMap<string, string>
 ): PlacedEdits {
-  const cell = program.cells.find(candidate => candidate.path === path);
+  const cell = program.cells.find(candidate => checkIsCellSourcePath(candidate, path));
   if (cell !== undefined) {
-    return placeCellEdits(cell, edits, files.get(path) ?? '', program);
+    return placeCellEdits(cell, edits, files.get(path) ?? '', program, path);
   }
   const shared = program.sharedModules.find(module => module.path === path);
   if (shared !== undefined) {
@@ -129,7 +135,8 @@ function placeCellEdits(
   cell: ProgramCell,
   edits: readonly TypeScriptTextEdit[],
   text: string,
-  program: NotebookProgram
+  program: NotebookProgram,
+  path: string
 ): PlacedEdits {
   const {module} = cell;
   if (module.kind === 'source') {
@@ -138,11 +145,8 @@ function placeCellEdits(
   }
   if (module.kind === 'text') {
     const placed = edits.map(edit => {
-      const span = computeSpan(text, edit.range);
-      const from = module.mapOffset(span.from);
-      const to = from + (span.to - span.from);
-      const isCopied = cell.source.slice(from, to) === text.slice(span.from, span.to);
-      return isCopied ? {from, to, insert: edit.newText} : undefined;
+      const span = mapTextSpan(module.mapping, computeSpan(text, edit.range), path);
+      return span === undefined ? undefined : {...span, insert: edit.newText};
     });
     if (placed.every(edit => edit !== undefined)) {
       return {kind: 'placed', change: {cell: cell.name, source: cell.source, edits: placed}};

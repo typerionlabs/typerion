@@ -73,11 +73,19 @@ type ScanTables = {
 
 type Placeholders = TextPlaceholder[];
 
+type ExpressionSpan = {readonly from: number; to: number};
+
+type TextQuery = {
+  readonly spans: ExpressionSpan[];
+  unfinished: ExpressionSpan | undefined;
+};
+
 type TextScanState = {
   readonly source: string;
   readonly tables: ScanTables;
-  readonly placeholders: Placeholders;
+  readonly placeholders: Placeholders | undefined;
   readonly segments: TextSegment[] | undefined;
+  readonly query: TextQuery | undefined;
   index: number;
   literalFrom: number;
 };
@@ -112,6 +120,18 @@ const DIGIT_CHARACTER = /\d/;
 
 const SOURCE_ENDS: ReadonlySet<string> = new Set([';', ']']);
 
+/**
+ * Raw UTF-16 inner spans. A complete value's `to` points to its closing brace, otherwise it marks the
+ * editing region's boundary.
+ */
+export function listTextExpressionSpans(
+  source: string
+): readonly {readonly from: number; readonly to: number}[] {
+  const query: TextQuery = {spans: [], unfinished: undefined};
+  scanTextCell(source, undefined, undefined, query);
+  return query.spans;
+}
+
 /** Every live value outside actual Markdown code and static notes, in compiler order. */
 export function listTextPlaceholders(source: string): readonly TextPlaceholder[] {
   const placeholders: Placeholders = [];
@@ -137,16 +157,23 @@ export function parseTextCell(source: string): {
   return {placeholders, segments};
 }
 
-function scanTextCell(source: string, placeholders: Placeholders, segments?: TextSegment[]): void {
+/** @sideEffect Captures expressions and rich segments in the supplied scan state. */
+function scanTextCell(
+  source: string,
+  placeholders: Placeholders | undefined,
+  segments?: TextSegment[],
+  query?: TextQuery
+): void {
   const tables = computeScanTables(source);
   const readInlineEnd: ReadInlineEnd = index => readInline(source, index, tables);
   const codeBlocks = readTextCodeBlocks(source, readInlineEnd);
-  const scan: TextScanState = {source, tables, placeholders, segments, index: 0, literalFrom: 0};
+  const scan: TextScanState = {source, tables, placeholders, segments, query, index: 0, literalFrom: 0};
   let blockIndex = 0;
   while (scan.index < source.length) {
     const block = codeBlocks[blockIndex];
     if (block !== undefined && block.from <= scan.index) {
       blockIndex += 1;
+      closeQueryExpression(query, block.from);
       scanCodeBlock(scan, block);
       continue;
     }
@@ -157,6 +184,7 @@ function scanTextCell(source: string, placeholders: Placeholders, segments?: Tex
   }
 }
 
+/** @sideEffect Advances `scan` and captures its diagram body when present. */
 function scanCodeBlock(scan: TextScanState, block: TextCodeBlock): void {
   if (block.to <= scan.index) {
     return;
@@ -165,11 +193,12 @@ function scanCodeBlock(scan: TextScanState, block: TextCodeBlock): void {
     scan.index = block.to;
     return;
   }
-  const firstPlaceholder = scan.placeholders.length;
+  const placeholders = scan.placeholders;
+  const firstPlaceholder = placeholders?.length ?? 0;
   const {language, bodyFrom, bodyTo} = block.diagram;
-  readDiagramBody(scan.source, bodyFrom, bodyTo, scan.tables, scan.placeholders);
+  readDiagramBody(scan.source, bodyFrom, bodyTo, scan.tables, placeholders, scan.query);
   const segments = scan.segments;
-  if (segments !== undefined) {
+  if (segments !== undefined && placeholders !== undefined) {
     appendRichSegment(
       scan,
       segments,
@@ -179,7 +208,7 @@ function scanCodeBlock(scan: TextScanState, block: TextCodeBlock): void {
           bodyFrom,
           from: block.from,
           to: block.to,
-          parts: splitParts(scan.source, bodyFrom, bodyTo, scan.placeholders.slice(firstPlaceholder))
+          parts: splitParts(scan.source, bodyFrom, bodyTo, placeholders.slice(firstPlaceholder))
         }
       },
       block.to
@@ -188,24 +217,55 @@ function scanCodeBlock(scan: TextScanState, block: TextCodeBlock): void {
   scan.index = block.to;
 }
 
+/** @sideEffect Advances `scan` and captures its current token. */
 function scanInlineToken(scan: TextScanState): void {
-  const {source, tables, placeholders, segments, index} = scan;
-  const firstPlaceholder = placeholders.length;
+  const {source, tables, placeholders, query, index} = scan;
+  const firstPlaceholder = placeholders?.length ?? 0;
   const isLineStart = index === 0 || source[index - 1] === '\n';
-  const end =
-    (isLineStart ? findNoteDefinitionEnd(source, index) : undefined) ??
-    readInline(source, index, tables, placeholders);
+  const noteEnd = isLineStart ? findNoteDefinitionEnd(source, index) : undefined;
+  if (noteEnd !== undefined) {
+    closeQueryExpression(query, index);
+  }
+  const end = noteEnd ?? readInline(source, index, tables, placeholders, query);
   if (end === undefined) {
     scan.index += 1;
     return;
   }
-  if (segments !== undefined) {
-    const segment = readRichSegment(source, index, end, placeholders.slice(firstPlaceholder), tables);
-    if (segment !== undefined) {
-      appendRichSegment(scan, segments, segment, end);
-    }
-  }
+  appendInlineSegment(scan, end, firstPlaceholder);
   scan.index = end;
+}
+
+/** @sideEffect Appends the captured rich token to `scan.segments` when requested. */
+function appendInlineSegment(scan: TextScanState, to: number, firstPlaceholder: number): void {
+  const {source, index, segments, placeholders, tables} = scan;
+  if (segments === undefined || placeholders === undefined) {
+    return;
+  }
+  const segment = readRichSegment(source, index, to, placeholders.slice(firstPlaceholder), tables);
+  if (segment !== undefined) {
+    appendRichSegment(scan, segments, segment, to);
+  }
+}
+
+/** @sideEffect Caps the unfinished query span at an opaque Markdown boundary. */
+function closeQueryExpression(query: TextQuery | undefined, to: number): void {
+  if (query?.unfinished === undefined) {
+    return;
+  }
+  query.unfinished.to = to;
+  query.unfinished = undefined;
+}
+
+/** @sideEffect Ends the preceding unfinished query only when a real opaque token exists. */
+function closeQueryAtToken(
+  query: TextQuery | undefined,
+  from: number,
+  to: number | undefined
+): number | undefined {
+  if (to !== undefined) {
+    closeQueryExpression(query, from);
+  }
+  return to;
 }
 
 function appendRichSegment(
@@ -354,46 +414,58 @@ function readCitations(
 /**
  * Where the token at `index` ends, or `undefined` for plain text.
  * Native note reachability uses this same precedence without collecting live values.
- * @sideEffect Appends live values when `placeholders` is supplied.
+ * @sideEffect Appends live values and query spans when capture is requested.
  */
 function readInline(
   source: string,
   index: number,
   tables: ScanTables,
-  placeholders?: Placeholders
+  placeholders?: Placeholders,
+  query?: TextQuery
 ): number | undefined {
   if (source[index] === BACKTICK) {
-    return findCodeSpanEnd(index, tables);
+    return closeQueryAtToken(query, index, findCodeSpanEnd(index, tables));
   }
   if (source[index - 1] === '\\') {
-    return source.startsWith(ESCAPED_PLACEHOLDER_OPEN, index - 1) ? index + 2 : undefined;
+    return source.startsWith(ESCAPED_PLACEHOLDER_OPEN, index - 1)
+      ? closeQueryAtToken(query, index - 1, index + 2)
+      : undefined;
   }
   if (source.startsWith('[^', index)) {
-    return findNoteReferenceEnd(source, index);
+    return closeQueryAtToken(query, index, findNoteReferenceEnd(source, index));
   }
   if (source.startsWith('[@', index)) {
-    return findCitationEnd(source, index, tables);
+    return closeQueryAtToken(query, index, findCitationEnd(source, index, tables));
   }
   if (source.startsWith(PLACEHOLDER_OPEN, index)) {
-    return readPlaceholderToken(source, index, tables, placeholders);
+    return readPlaceholderToken(source, index, tables, placeholders, query);
   }
-  return source[index] === INLINE_MATH ? readMath(source, index, tables, placeholders) : undefined;
+  return source[index] === INLINE_MATH ? readMath(source, index, tables, placeholders, query) : undefined;
 }
 
 /**
- * @sideEffect Appends the live value when `placeholders` is supplied.
+ * @sideEffect Appends a complete live value or an unfinished query span.
  */
 function readPlaceholderToken(
   source: string,
   open: number,
   tables: ScanTables,
-  placeholders?: Placeholders
+  placeholders?: Placeholders,
+  query?: TextQuery,
+  limit: number = source.length
 ): number {
   const close = readAt(tables.closingBrace, open + 1);
-  if (close === NONE) {
+  if (close === NONE || close >= limit) {
+    if (query !== undefined && query.unfinished === undefined) {
+      const span = {from: open + PLACEHOLDER_OPEN.length, to: limit};
+      query.spans.push(span);
+      query.unfinished = span;
+    }
     return open + PLACEHOLDER_OPEN.length;
   }
+  closeQueryExpression(query, open);
   placeholders?.push(readPlaceholder(source, open, close));
+  query?.spans.push({from: open + PLACEHOLDER_OPEN.length, to: close});
   return close + 1;
 }
 
@@ -402,26 +474,25 @@ function readPlaceholder(source: string, open: number, close: number): TextPlace
 }
 
 /**
- * @sideEffect Appends the live values to `placeholders`.
+ * @sideEffect Appends diagram live values and bounded query spans.
  */
 function readDiagramBody(
   source: string,
   bodyFrom: number,
   bodyTo: number,
   tables: ScanTables,
-  placeholders: Placeholders
+  placeholders?: Placeholders,
+  query?: TextQuery
 ): void {
   let index = bodyFrom;
   while (index < bodyTo) {
-    const isOpen = source.startsWith(PLACEHOLDER_OPEN, index) && source[index - 1] !== '\\';
-    const close = isOpen ? readAt(tables.closingBrace, index + 1) : NONE;
-    if (close === NONE || close >= bodyTo) {
+    if (source.startsWith(PLACEHOLDER_OPEN, index) && source[index - 1] !== '\\') {
+      index = readPlaceholderToken(source, index, tables, placeholders, query, bodyTo);
+    } else {
       index += 1;
-      continue;
     }
-    placeholders.push(readPlaceholder(source, index, close));
-    index = close + 1;
   }
+  closeQueryExpression(query, bodyTo);
 }
 
 function findCodeSpanEnd(start: number, tables: ScanTables): number | undefined {
@@ -499,13 +570,14 @@ function findCitationKeyEnd(source: string, from: number): number {
 /**
  * The end of the formula opening at `start`, by pandoc's rules, or `undefined` when the dollar is money
  * or text.
- * @sideEffect Appends formula live values when `placeholders` is supplied.
+ * @sideEffect Caches math boundaries and captures live values or query spans.
  */
 function readMath(
   source: string,
   start: number,
   tables: ScanTables,
-  placeholders?: Placeholders
+  placeholders?: Placeholders,
+  query?: TextQuery
 ): number | undefined {
   const mode: MathMode = source.startsWith(DISPLAY_MATH, start) ? 'display' : 'inline';
   const delimiter = mode === 'display' ? DISPLAY_MATH : INLINE_MATH;
@@ -518,17 +590,30 @@ function readMath(
   if (close === NONE) {
     return undefined;
   }
-  if (placeholders !== undefined) {
-    let index = texStart;
-    while (index < close) {
-      const next = stepMath(source, index, tables);
-      if (checkStepsOverPlaceholder(source, index, next)) {
-        placeholders.push(readPlaceholder(source, index, next - 1));
-      }
-      index = next;
-    }
-  }
+  closeQueryExpression(query, start);
+  collectMathExpressions(source, texStart, close, tables, placeholders, query);
   return close + delimiter.length;
+}
+
+/** @sideEffect Collects complete runtime values and bounded query spans inside an established formula. */
+function collectMathExpressions(
+  source: string,
+  from: number,
+  to: number,
+  tables: ScanTables,
+  placeholders: Placeholders | undefined,
+  query: TextQuery | undefined
+): void {
+  if (placeholders === undefined && query === undefined) {
+    return;
+  }
+  let index = from;
+  while (index < to) {
+    index = source.startsWith(PLACEHOLDER_OPEN, index)
+      ? readPlaceholderToken(source, index, tables, placeholders, query, to)
+      : stepMath(source, index, tables);
+  }
+  closeQueryExpression(query, to);
 }
 
 function checkOpensMath(source: string, texStart: number, mode: MathMode, tables: ScanTables): boolean {

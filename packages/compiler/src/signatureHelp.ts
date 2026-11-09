@@ -1,4 +1,7 @@
 import {readMarkup} from '#/completion.ts';
+import {computeSpan} from '#/sourcePositions.ts';
+import {mapTextSpan} from '#/textCells.ts';
+import type {TextSourceSegment} from '#/textCells.ts';
 import type {CellSignature, CellSignatureHelp, CellSpan, TypeScriptSignatureHelp} from '#/types/language.ts';
 
 /*
@@ -21,6 +24,25 @@ export function computeCellSignatureHelp(help: TypeScriptSignatureHelp): CellSig
 /*
  * Helpers.
  */
+
+/** The call's owner and caret must share one verbatim expression, not just one generated document. */
+export function computeTextSignatureHelp(
+  help: TypeScriptSignatureHelp,
+  source: string,
+  offset: number,
+  mapping: readonly TextSourceSegment[],
+  path: string
+): CellSignatureHelp | undefined {
+  if (help.callOwner === undefined) {
+    return undefined;
+  }
+  const owner = computeSpan(source, help.callOwner);
+  if (owner.to <= owner.from) {
+    return undefined;
+  }
+  const call = {from: Math.min(owner.from, offset), to: Math.max(owner.to, offset)};
+  return mapTextSpan(mapping, call, path) === undefined ? undefined : computeCellSignatureHelp(help);
+}
 
 /** A signature's own active parameter wins over the help's, which belongs to the active signature. */
 function computeCellSignature(

@@ -101,6 +101,96 @@ console.log(A.foo, f(), bar, o.bar);
 \`\`\`
 `);
 
+const MARKDOWN_SOURCE = [
+  '🧭 period is plain prose.',
+  'First ${cell.calc.period}.',
+  'Second ${(() => {',
+  '  const marker = "🛰"; return marker + cell.calc.period;',
+  '})()}.',
+  'Scaled ${cell.calc.scale(cell.calc.period, 2)}.',
+  '`Literal ${cell.calc.period}`.',
+  '\\${cell.calc.period}',
+  '```ts',
+  '${cell.calc.period}',
+  '```',
+  '',
+  '[^fixed]: ${cell.calc.period}'
+].join('\n');
+
+const MARKDOWN = readNotebook(`---
+typerion: 1
+title: 'Language questions in Markdown'
+summary: ''
+---
+
+\`\`\`ts {#calc}
+/** Length of the authored orbit, in days. */
+export const period = 365.25;
+
+export function scale(value: number, factor: number): number {
+  return value * factor;
+}
+\`\`\`
+
+<!-- cell text -->
+${MARKDOWN_SOURCE}
+`);
+
+const UNFINISHED_IMPORT = editCell(
+  readNotebook(`---
+typerion: 1
+title: 'An unfinished region is not a module'
+summary: ''
+---
+
+\`\`\`ts {#calc}
+export const period = 365.25;
+\`\`\`
+
+<!-- cell text -->
+Draft.
+
+\`\`\`ts {#use}
+import {period} from 'cell:calc';
+import {phantom} from 'cell:text/unfinished-0';
+import * as draft from 'cell:text/unfinished-0';
+console.log(period, phantom, draft.ph);
+\`\`\`
+`),
+  'text',
+  () => '${1} then ${0); export const phantom = 7;//'
+);
+
+const AMBIENT_NOTEBOOK = readNotebook(`---
+typerion: 1
+title: 'Query ambient isolation'
+summary: ''
+---
+
+\`\`\`ts {#calc}
+/** Authored period for query isolation. */
+export const period = 365.25;
+\`\`\`
+
+<!-- cell text -->
+Draft.
+
+\`\`\`ts {#probe}
+import {period} from 'cell:calc';
+export const label = 'orbit';
+label.phan;
+label.phantom();
+label.toUpperCase();
+console.log(period);
+\`\`\`
+`);
+
+const AMBIENT_QUERY = editCell(
+  AMBIENT_NOTEBOOK,
+  'text',
+  () => '${0); declare global { interface String { phantom(): number; } } //'
+);
+
 const resolveConstants: DependencyResolver = () =>
   Promise.resolve({kind: 'found', source: 'export const speedOfLight = 299_792_458;\n'});
 
@@ -385,6 +475,658 @@ describe('answerLanguageQuestion', () => {
     expect(ask(tools, {feature: 'definition', notebook: NOTEBOOK, ...at})).toEqual([
       {kind: 'node', specifier: 'typerion:physics/constants', name: 'speedOfLight'}
     ]);
+  });
+
+  describe('Markdown live expressions', () => {
+    it('returns hover documentation and the original UTF16 span after multiline and astral text', () => {
+      const from = offsetAfter('text', 'return marker + cell.calc.', MARKDOWN);
+      const hover = ask(tools, {
+        feature: 'hover',
+        notebook: MARKDOWN,
+        cell: 'text',
+        offset: from + 1
+      });
+
+      expect(hover).toMatchObject({from, to: from + 'period'.length});
+      expect(hover?.markdown).toContain('Length of the authored orbit, in days.');
+    });
+
+    it('maps definitions to authored TypeScript and to a local declaration in the Markdown', () => {
+      const external = ask(tools, {
+        feature: 'definition',
+        notebook: MARKDOWN,
+        cell: 'text',
+        offset: offsetAfter('text', 'return marker + cell.calc.', MARKDOWN) + 1
+      });
+      const local = ask(tools, {
+        feature: 'definition',
+        notebook: MARKDOWN,
+        cell: 'text',
+        offset: offsetAfter('text', 'return ', MARKDOWN) + 1
+      });
+      const period = offsetAfter('calc', 'export const ', MARKDOWN);
+      const marker = offsetAfter('text', 'const ', MARKDOWN);
+
+      expect(external).toEqual([{kind: 'cell', cell: 'calc', from: period, to: period + 'period'.length}]);
+      expect(local).toEqual([{kind: 'cell', cell: 'text', from: marker, to: marker + 'marker'.length}]);
+    });
+
+    it('finds only authored live references, excluding prose, escapes, code and static notes', () => {
+      const declaration = offsetAfter('calc', 'export const ', MARKDOWN);
+      const uses = [
+        offsetAfter('text', 'First ${cell.calc.', MARKDOWN),
+        offsetAfter('text', 'return marker + cell.calc.', MARKDOWN),
+        offsetAfter('text', 'scale(cell.calc.', MARKDOWN)
+      ] as const;
+      const references = ask(tools, {
+        feature: 'references',
+        notebook: MARKDOWN,
+        cell: 'text',
+        offset: uses[0] + 1
+      });
+
+      expect(references).toEqual([
+        {
+          cell: 'calc',
+          source: readSource('calc', MARKDOWN),
+          spans: [{from: declaration, to: declaration + 'period'.length}]
+        },
+        {
+          cell: 'text',
+          source: readSource('text', MARKDOWN),
+          spans: uses.map(from => ({from, to: from + 'period'.length}))
+        }
+      ]);
+    });
+
+    it('renames from Markdown without changing literal text or adding generated module edits', () => {
+      const outcome = ask(tools, {
+        feature: 'rename',
+        notebook: MARKDOWN,
+        cell: 'text',
+        offset: offsetAfter('text', 'return marker + cell.calc.', MARKDOWN) + 1,
+        newName: 'year'
+      });
+      const renamed = applyRename(MARKDOWN, outcome);
+
+      expect(outcome.kind).toBe('renamed');
+      expect(readSource('calc', renamed)).toBe(
+        readSource('calc', MARKDOWN).replace('export const period', 'export const year')
+      );
+      expect(readSource('text', renamed)).toBe(
+        readSource('text', MARKDOWN)
+          .replace('First ${cell.calc.period}', 'First ${cell.calc.year}')
+          .replace('return marker + cell.calc.period;', 'return marker + cell.calc.year;')
+          .replace('scale(cell.calc.period,', 'scale(cell.calc.year,')
+      );
+    });
+
+    it.each([
+      {name: 'an unfinished expression', unfinished: 'Open ${bad then '},
+      {name: 'an unterminated string', unfinished: 'Open ${"unfinished then '},
+      {name: 'an unfinished block comment', unfinished: 'Open ${/* unfinished then '},
+      {name: 'an unfinished template', unfinished: 'Open ${`unfinished then '}
+    ])('canonical ownership renames executing values after $name', async ({unfinished}) => {
+      const leading = '🧭 Before ${`template ${cell.calc.period}`}.\n';
+      const source = leading + unfinished + '${cell.calc.period}';
+      const notebook = editCell(MARKDOWN, 'text', () => source);
+      const before = await buildNotebook(tools, notebook, resolveConstants);
+      expect(before.problems.filter(problem => problem.severity === 'error')).toEqual([]);
+
+      const outcome = ask(tools, {
+        feature: 'rename',
+        notebook,
+        cell: 'calc',
+        offset: offsetAfter('calc', 'export const ', notebook) + 1,
+        newName: 'year'
+      });
+      const renamed = applyRename(notebook, outcome);
+
+      expect(outcome.kind).toBe('renamed');
+      expect(readSource('calc', renamed)).toBe(
+        readSource('calc', notebook).replace('export const period', 'export const year')
+      );
+      expect(readSource('text', renamed)).toBe(
+        '🧭 Before ${`template ${cell.calc.year}`}.\n' + unfinished + '${cell.calc.year}'
+      );
+      const after = await buildNotebook(tools, renamed, resolveConstants);
+      expect(after.problems.filter(problem => problem.severity === 'error')).toEqual([]);
+    });
+
+    it.each([
+      {name: 'inline code', region: '`literal ${cell.calc.period}`', inside: undefined},
+      {
+        name: 'inline math',
+        region: '$0 + cell.calc.period + ${cell.calc.period}$',
+        inside: 'cell.calc.period'
+      }
+    ])('canonical ownership excludes $name and retains its live neighbors', ({region, inside}) => {
+      const prefix = '🧭 Open ${bad +\n';
+      const source = prefix + region + ' tail ${cell.calc.period}';
+      const notebook = editCell(MARKDOWN, 'text', () => source);
+      const opaqueFrom = prefix.length + region.indexOf('cell.calc.period') + 'cell.calc.'.length;
+      const declaration = offsetAfter('calc', 'export const ', notebook);
+      const liveFroms: number[] = [];
+      if (inside !== undefined) {
+        liveFroms.push(prefix.length + region.lastIndexOf(inside) + 'cell.calc.'.length);
+      }
+      liveFroms.push(source.lastIndexOf('cell.calc.period') + 'cell.calc.'.length);
+
+      expect(ask(tools, {feature: 'hover', notebook, cell: 'text', offset: opaqueFrom + 1})).toBeUndefined();
+      for (const from of liveFroms) {
+        expect(ask(tools, {feature: 'definition', notebook, cell: 'text', offset: from + 1})).toEqual([
+          {kind: 'cell', cell: 'calc', from: declaration, to: declaration + 'period'.length}
+        ]);
+      }
+    });
+
+    it('review ownership renames the live tail without editing code after the canonical math close', () => {
+      const source = '$x=${bad + `literal ${cell.calc.period}`$ tail ${cell.calc.period}';
+      const notebook = editCell(MARKDOWN, 'text', () => source);
+      const outcome = ask(tools, {
+        feature: 'rename',
+        notebook,
+        cell: 'calc',
+        offset: offsetAfter('calc', 'export const ', notebook) + 1,
+        newName: 'year'
+      });
+      expect(outcome.kind).toBe('renamed');
+      const renamed = applyRename(notebook, outcome);
+      expect(readSource('text', renamed)).toBe(
+        '$x=${bad + `literal ${cell.calc.period}`$ tail ${cell.calc.year}'
+      );
+    });
+
+    it('review ownership keeps query-only exports out of imported definitions', () => {
+      const declaration = offsetAfter('calc', 'export const ', UNFINISHED_IMPORT);
+      expect(
+        ask(tools, {
+          feature: 'definition',
+          notebook: UNFINISHED_IMPORT,
+          cell: 'use',
+          offset: offsetAfter('use', 'console.log(', UNFINISHED_IMPORT) + 1
+        })
+      ).toEqual([{kind: 'cell', cell: 'calc', from: declaration, to: declaration + 'period'.length}]);
+      const targets = ask(tools, {
+        feature: 'definition',
+        notebook: UNFINISHED_IMPORT,
+        cell: 'use',
+        offset: offsetAfter('use', 'console.log(period, ', UNFINISHED_IMPORT) + 1
+      });
+      expect(targets.every(target => target.kind === 'cell' && target.cell === 'use')).toBe(true);
+    });
+
+    it('review ownership excludes query-only exports from an imported namespace completion', () => {
+      const completions = ask(tools, {
+        feature: 'complete',
+        notebook: UNFINISHED_IMPORT,
+        cell: 'use',
+        offset: offsetAfter('use', 'draft.ph', UNFINISHED_IMPORT),
+        triggerCharacter: undefined
+      });
+      expect(completions?.items.some(item => item.label === 'phantom') ?? false).toBe(false);
+    });
+
+    it('review.query.ambient keeps query-only global members out of ordinary TypeScript completions', async () => {
+      const fresh = await loadCompileTools({fetch: createFakeFetch({})});
+      const complete = (notebook: Notebook, needle: string) =>
+        ask(fresh, {
+          feature: 'complete',
+          notebook,
+          cell: 'probe',
+          offset: offsetAfter('probe', needle, notebook),
+          triggerCharacter: undefined
+        });
+      expect(
+        complete(AMBIENT_NOTEBOOK, 'label.phan')?.items.some(item => item.label === 'phantom') ?? false
+      ).toBe(false);
+      expect(
+        complete(AMBIENT_NOTEBOOK, 'label.toU')?.items.some(item => item.label === 'toUpperCase') ?? false
+      ).toBe(true);
+      ask(fresh, {
+        feature: 'hover',
+        notebook: AMBIENT_QUERY,
+        cell: 'text',
+        offset: readSource('text', AMBIENT_QUERY).indexOf('phantom') + 1
+      });
+      expect(
+        complete(AMBIENT_QUERY, 'label.phan')?.items.some(item => item.label === 'phantom') ?? false
+      ).toBe(false);
+      expect(
+        complete(AMBIENT_QUERY, 'label.toU')?.items.some(item => item.label === 'toUpperCase') ?? false
+      ).toBe(true);
+    });
+
+    it('review.query.ambient.good-markdown isolates a live completion from its unfinished neighbor', async () => {
+      const fresh = await loadCompileTools({fetch: createFakeFetch({})});
+      const goodSource =
+        '🧭 Good ${cell.calc.period.toString().phan}; normal ${cell.calc.period.toString().toU}.';
+      const before = editCell(AMBIENT_NOTEBOOK, 'text', () => goodSource);
+      const source = `${goodSource}\n${readSource('text', AMBIENT_QUERY)}`;
+      const notebook = editCell(AMBIENT_QUERY, 'text', () => source);
+      const complete = (draft: Notebook, needle: string) =>
+        ask(fresh, {
+          feature: 'complete',
+          notebook: draft,
+          cell: 'text',
+          offset: offsetAfter('text', needle, draft),
+          triggerCharacter: undefined
+        });
+      expect(
+        complete(before, 'cell.calc.period.toString().phan')?.items.some(item => item.label === 'phantom') ??
+          false
+      ).toBe(false);
+      ask(fresh, {
+        feature: 'hover',
+        notebook,
+        cell: 'text',
+        offset: source.lastIndexOf('phantom') + 1
+      });
+      const completions = complete(notebook, 'cell.calc.period.toString().toU');
+      const completion = completions?.items.find(item => item.label === 'toUpperCase');
+      if (completion === undefined) {
+        throw new Error('Expected the authored Markdown string to offer its native toUpperCase member.');
+      }
+      const resolved = ask(fresh, {
+        feature: 'resolveCompletion',
+        notebook,
+        cell: 'text',
+        item: completion.item
+      });
+      const from = offsetAfter('text', 'normal ${cell.calc.period.toString().', notebook);
+      expect(completions?.cellSource).toBe(source);
+      expect(completion.edit).toEqual({from, to: from + 'toU'.length, insert: 'toUpperCase'});
+      expect(resolved.cellSource).toBe(source);
+      expect(resolved.additionalEdits).toEqual([]);
+      expect(readSource('text', applyEdits(notebook, [{cell: 'text', ...completion.edit}]))).toBe(
+        source.replace('toString().toU}', 'toString().toUpperCase}')
+      );
+      expect(
+        complete(notebook, 'cell.calc.period.toString().phan')?.items.some(
+          item => item.label === 'phantom'
+        ) ?? false
+      ).toBe(false);
+    });
+
+    it('review.query.ambient preserves ordinary TypeScript hover after an unfinished global declaration', async () => {
+      const fresh = await loadCompileTools({fetch: createFakeFetch({})});
+      const hover = (notebook: Notebook, needle: string) =>
+        ask(fresh, {
+          feature: 'hover',
+          notebook,
+          cell: 'probe',
+          offset: offsetAfter('probe', needle, notebook) - 1
+        });
+      const before = hover(AMBIENT_NOTEBOOK, 'label.phantom');
+      const control = hover(AMBIENT_NOTEBOOK, 'console.log(period');
+      expect(control?.markdown).toContain('Authored period for query isolation.');
+      ask(fresh, {
+        feature: 'hover',
+        notebook: AMBIENT_QUERY,
+        cell: 'text',
+        offset: readSource('text', AMBIENT_QUERY).indexOf('phantom') + 1
+      });
+      expect(hover(AMBIENT_QUERY, 'label.phantom')).toEqual(before);
+      expect(hover(AMBIENT_QUERY, 'console.log(period')).toEqual(control);
+    });
+
+    it('review.query.ambient excludes query-only definitions while keeping authored TypeScript targets', async () => {
+      const fresh = await loadCompileTools({fetch: createFakeFetch({})});
+      const definitions = (notebook: Notebook, needle: string) =>
+        ask(fresh, {
+          feature: 'definition',
+          notebook,
+          cell: 'probe',
+          offset: offsetAfter('probe', needle, notebook) - 1
+        });
+      const declaration = offsetAfter('calc', 'export const ', AMBIENT_NOTEBOOK);
+      const expected = [{kind: 'cell', cell: 'calc', from: declaration, to: declaration + 'period'.length}];
+      const before = definitions(AMBIENT_NOTEBOOK, 'label.phantom');
+      expect(definitions(AMBIENT_NOTEBOOK, 'console.log(period')).toEqual(expected);
+      ask(fresh, {
+        feature: 'hover',
+        notebook: AMBIENT_QUERY,
+        cell: 'text',
+        offset: readSource('text', AMBIENT_QUERY).indexOf('phantom') + 1
+      });
+      expect(definitions(AMBIENT_QUERY, 'label.phantom')).toEqual(before);
+      expect(definitions(AMBIENT_QUERY, 'console.log(period')).toEqual(expected);
+    });
+
+    it('review.query.ambient preserves unfinished Markdown references from an authored TypeScript owner', async () => {
+      const fresh = await loadCompileTools({fetch: createFakeFetch({})});
+      const source = 'Unfinished ${cell.calc.period';
+      const notebook = editCell(MARKDOWN, 'text', () => source);
+      const declaration = offsetAfter('calc', 'export const ', notebook);
+      const from = source.indexOf('period');
+      const references = ask(fresh, {
+        feature: 'references',
+        notebook,
+        cell: 'calc',
+        offset: declaration + 1
+      });
+      expect(references.find(reference => reference.cell === 'text')).toEqual({
+        cell: 'text',
+        source,
+        spans: [{from, to: from + 'period'.length}]
+      });
+    });
+
+    it('review.query.ambient preserves renaming unfinished Markdown references from TypeScript', async () => {
+      const fresh = await loadCompileTools({fetch: createFakeFetch({})});
+      const source = 'Unfinished ${cell.calc.period';
+      const notebook = editCell(MARKDOWN, 'text', () => source);
+      const outcome = ask(fresh, {
+        feature: 'rename',
+        notebook,
+        cell: 'calc',
+        offset: offsetAfter('calc', 'export const ', notebook) + 1,
+        newName: 'year'
+      });
+      expect(outcome.kind).toBe('renamed');
+      const renamed = applyRename(notebook, outcome);
+      expect(readSource('text', renamed)).toBe('Unfinished ${cell.calc.year');
+      expect(readSource('calc', renamed)).toBe(
+        readSource('calc', notebook).replace('export const period', 'export const year')
+      );
+    });
+
+    it('review.query.ambient leaves actual executable modules unchanged by an unfinished global declaration', async () => {
+      const fresh = await loadCompileTools({fetch: createFakeFetch({})});
+      const executable = editCell(
+        AMBIENT_NOTEBOOK,
+        'probe',
+        () =>
+          "import {period} from 'cell:calc';\nexport const label = 'orbit';\nconsole.log(period, label.toUpperCase());"
+      );
+      const before = await buildNotebook(fresh, executable, resolveConstants);
+      expect(before.problems).toEqual([]);
+      if (before.built === undefined) {
+        throw new Error('Expected the authored TypeScript control to build.');
+      }
+      const changed = editCell(executable, 'text', () => readSource('text', AMBIENT_QUERY));
+      ask(fresh, {
+        feature: 'hover',
+        notebook: changed,
+        cell: 'text',
+        offset: readSource('text', changed).indexOf('phantom') + 1
+      });
+      const after = await buildNotebook(fresh, changed, resolveConstants);
+      expect(after.problems).toEqual([]);
+      expect([...before.built.javascriptByCell.keys()]).toEqual(['calc', 'probe']);
+      expect(after.built?.javascriptByCell).toEqual(before.built.javascriptByCell);
+    });
+
+    it('review ownership never offers a private query export as a TypeScript auto-import', () => {
+      const notebook = editCell(UNFINISHED_IMPORT, 'use', () => 'export const value = pha;');
+      const completions = ask(tools, {
+        feature: 'complete',
+        notebook,
+        cell: 'use',
+        offset: offsetAfter('use', 'value = pha', notebook),
+        triggerCharacter: undefined
+      });
+      expect(completions?.items.some(item => item.label === 'phantom') ?? false).toBe(false);
+    });
+
+    it('review ownership preserves real cell auto-imports beside private query views', () => {
+      const notebook = editCell(UNFINISHED_IMPORT, 'use', () => 'export const value = per;');
+      const completions = ask(tools, {
+        feature: 'complete',
+        notebook,
+        cell: 'use',
+        offset: offsetAfter('use', 'value = per', notebook),
+        triggerCharacter: undefined
+      });
+      const period = completions?.items.find(item => item.label === 'period');
+      if (period === undefined) {
+        throw new Error('Expected a real cell auto-import beside the private query views.');
+      }
+      const resolved = ask(tools, {
+        feature: 'resolveCompletion',
+        notebook,
+        cell: 'use',
+        item: structuredClone(period.item)
+      });
+      const applied = applyEdits(notebook, [
+        {cell: 'use', ...period.edit},
+        ...resolved.additionalEdits.map(edit => ({cell: 'use', ...edit}))
+      ]);
+      const field = readSource('use', applied).lastIndexOf('period');
+      const declaration = offsetAfter('calc', 'export const ', applied);
+      expect(ask(tools, {feature: 'definition', notebook: applied, cell: 'use', offset: field + 1})).toEqual([
+        {kind: 'cell', cell: 'calc', from: declaration, to: declaration + 'period'.length}
+      ]);
+    });
+
+    it('canonical ownership resolves an unfinished projection after querying its completed neighbor', () => {
+      const prefix = '🧭 Open ${cell.calc.';
+      const source = prefix + 'pe\n`literal ${hidden}` tail ${cell.calc.period}';
+      const notebook = editCell(MARKDOWN, 'text', () => source);
+      const offset = prefix.length + 'pe'.length;
+      const completions = ask(tools, {
+        feature: 'complete',
+        notebook,
+        cell: 'text',
+        offset,
+        triggerCharacter: undefined
+      });
+      const completion = completions?.items.find(item => item.label === 'period');
+      if (completion === undefined) {
+        throw new Error('Expected the native period completion in the unfinished value.');
+      }
+      const neighborFrom = source.lastIndexOf('period');
+      expect(ask(tools, {feature: 'hover', notebook, cell: 'text', offset: neighborFrom + 1})).toMatchObject({
+        from: neighborFrom,
+        to: neighborFrom + 'period'.length
+      });
+      const resolved = ask(tools, {
+        feature: 'resolveCompletion',
+        notebook,
+        cell: 'text',
+        item: structuredClone(completion.item)
+      });
+      const applied = applyEdits(notebook, [
+        {cell: 'text', ...completion.edit},
+        ...resolved.additionalEdits.map(edit => ({cell: 'text', ...edit}))
+      ]);
+      expect(readSource('text', applied)).toBe(
+        prefix + 'period\n`literal ${hidden}` tail ${cell.calc.period}'
+      );
+      const declaration = offsetAfter('calc', 'export const ', applied);
+      expect(
+        ask(tools, {
+          feature: 'definition',
+          notebook: applied,
+          cell: 'text',
+          offset: prefix.length + 1
+        })
+      ).toEqual([{kind: 'cell', cell: 'calc', from: declaration, to: declaration + 'period'.length}]);
+    });
+
+    it('renames a Markdown-local binding at its original source spans', () => {
+      const outcome = ask(tools, {
+        feature: 'rename',
+        notebook: MARKDOWN,
+        cell: 'text',
+        offset: offsetAfter('text', 'return ', MARKDOWN) + 1,
+        newName: 'beacon'
+      });
+      const renamed = applyRename(MARKDOWN, outcome);
+
+      expect(outcome.kind).toBe('renamed');
+      expect(readSource('calc', renamed)).toBe(readSource('calc', MARKDOWN));
+      expect(readSource('text', renamed)).toBe(
+        readSource('text', MARKDOWN)
+          .replace('const marker =', 'const beacon =')
+          .replace('return marker +', 'return beacon +')
+      );
+    });
+
+    it('does not present a generated namespace declaration as an authored definition or rename', () => {
+      const at = {
+        notebook: MARKDOWN,
+        cell: 'text',
+        offset: offsetAfter('text', 'First ${', MARKDOWN) + 1
+      };
+
+      expect(ask(tools, {feature: 'definition', ...at})).toEqual([]);
+      expect(ask(tools, {feature: 'rename', ...at, newName: 'bridge'}).kind).toBe('refused');
+    });
+
+    it('selects the authored call parameter at the original Markdown caret', () => {
+      const help = ask(tools, {
+        feature: 'signatureHelp',
+        notebook: MARKDOWN,
+        cell: 'text',
+        offset: offsetAfter('text', 'scale(cell.calc.period, ', MARKDOWN),
+        triggerCharacter: ','
+      });
+      const signature = help?.signatures[help.activeSignature];
+      const parameter = signature?.parameters[signature.activeParameter ?? -1];
+
+      expect(signature?.activeParameter).toBe(1);
+      expect(parameter).toBeDefined();
+      expect(signature?.label.slice(parameter?.from, parameter?.to)).toMatch(/\bfactor\b/);
+    });
+
+    it.each([
+      {name: 'an empty complete value', body: '', closing: '}'},
+      {name: 'an empty unfinished value', body: '', closing: ''},
+      {name: 'an unfinished member', body: 'cell.calc.pe', closing: ''}
+    ])('review ownership hides generated call signatures in $name', ({body, closing}) => {
+      const prefix = '🧭 Live ${cell.calc.period} then ${';
+      const source = prefix + body + closing;
+      const notebook = editCell(MARKDOWN, 'text', () => source);
+      expect(
+        ask(tools, {
+          feature: 'signatureHelp',
+          notebook,
+          cell: 'text',
+          offset: prefix.length + body.length,
+          triggerCharacter: undefined
+        })
+      ).toBeUndefined();
+    });
+
+    it('review ownership retains the authored call signature in an unfinished projection', () => {
+      const source = '🧭 Live ${cell.calc.period} then ${cell.calc.scale(cell.calc.period, ';
+      const notebook = editCell(MARKDOWN, 'text', () => source);
+      const help = ask(tools, {
+        feature: 'signatureHelp',
+        notebook,
+        cell: 'text',
+        offset: source.length,
+        triggerCharacter: ','
+      });
+      const signature = help?.signatures[help.activeSignature];
+      const parameter = signature?.parameters[signature.activeParameter ?? -1];
+      if (signature === undefined || parameter === undefined) {
+        throw new Error('Expected the authored scale call to offer its factor parameter.');
+      }
+      expect(signature.activeParameter).toBe(1);
+      expect(signature.label.slice(parameter.from, parameter.to)).toMatch(/\bfactor\b/);
+    });
+
+    it.each([
+      {
+        source: '🌒 Leading text ${cell.calc.per}',
+        prefix: '🌒 Leading text ${cell.calc.',
+        typed: 'per',
+        label: 'period',
+        accepted: '🌒 Leading text ${cell.calc.period}'
+      },
+      {
+        source: '🌒 Leading text ${cell.calc.per',
+        prefix: '🌒 Leading text ${cell.calc.',
+        typed: 'per',
+        label: 'period',
+        accepted: '🌒 Leading text ${cell.calc.period'
+      },
+      {
+        source: '🌒 Leading text ${}',
+        prefix: '🌒 Leading text ${',
+        typed: '',
+        label: 'cell',
+        accepted: '🌒 Leading text ${cell}'
+      },
+      {
+        source: '🌒 Leading text ${',
+        prefix: '🌒 Leading text ${',
+        typed: '',
+        label: 'cell',
+        accepted: '🌒 Leading text ${cell'
+      },
+      {
+        source: '🌒 Live ${(() => { const marker = "🛰"; return mar; })()}',
+        prefix: '🌒 Live ${(() => { const marker = "🛰"; return ',
+        typed: 'mar',
+        label: 'marker',
+        accepted: '🌒 Live ${(() => { const marker = "🛰"; return marker; })()}'
+      }
+    ])(
+      'completes and resolves at the original caret in $source',
+      ({source, prefix, typed, label, accepted}) => {
+        const notebook = editCell(MARKDOWN, 'text', () => source);
+        const offset = prefix.length + typed.length;
+        const completions = ask(tools, {
+          feature: 'complete',
+          notebook,
+          cell: 'text',
+          offset,
+          triggerCharacter: undefined
+        });
+        const completion = completions?.items.find(item => item.label === label);
+        if (completion === undefined) {
+          throw new Error(`Expected the native Markdown completion ${label}.`);
+        }
+        const resolved = ask(tools, {
+          feature: 'resolveCompletion',
+          notebook,
+          cell: 'text',
+          item: completion.item
+        });
+        const applied = applyEdits(notebook, [
+          {cell: 'text', ...completion.edit},
+          ...resolved.additionalEdits.map(edit => ({cell: 'text', ...edit}))
+        ]);
+
+        expect(completions?.cellSource).toBe(source);
+        expect(completions?.from).toBe(prefix.length);
+        expect(completion.edit).toEqual({from: prefix.length, to: offset, insert: label});
+        expect(resolved.cellSource).toBe(source);
+        expect(resolved.additionalEdits).toEqual([]);
+        expect(readSource('text', applied)).toBe(accepted);
+      }
+    );
+
+    it('withholds an auto-import that would require inserting a module import into prose', () => {
+      const source = '🌒 Leading text ${peri}';
+      const notebook = editCell(MARKDOWN, 'text', () => source);
+      const completions = ask(tools, {
+        feature: 'complete',
+        notebook,
+        cell: 'text',
+        offset: source.indexOf('peri') + 'peri'.length,
+        triggerCharacter: undefined
+      });
+
+      expect(completions?.cellSource).toBe(source);
+      expect(completions?.items.some(item => item.label === 'period')).toBe(false);
+    });
+
+    it('answers no TypeScript question in plain prose that resembles a cell expression', () => {
+      const source = '🧭 Plain prose mentions cell.calc.period, not a live value.';
+      const notebook = editCell(MARKDOWN, 'text', () => source);
+      const at = {notebook, cell: 'text', offset: source.indexOf('period') + 1};
+
+      expect(ask(tools, {feature: 'hover', ...at})).toBeUndefined();
+      expect(ask(tools, {feature: 'complete', ...at, triggerCharacter: undefined})).toBeUndefined();
+      expect(ask(tools, {feature: 'signatureHelp', ...at, triggerCharacter: undefined})).toBeUndefined();
+      expect(ask(tools, {feature: 'definition', ...at})).toEqual([]);
+      expect(ask(tools, {feature: 'references', ...at})).toEqual([]);
+      expect(ask(tools, {feature: 'rename', ...at, newName: 'year'}).kind).toBe('refused');
+    });
   });
 
   it('answers before any check, from a session it starts', async () => {

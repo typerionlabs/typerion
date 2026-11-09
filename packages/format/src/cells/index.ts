@@ -8,7 +8,12 @@ export {
   SQL_CELL_CATALOG
 } from '#/cells/sqlCells.ts';
 export type {SqlParameterMention, SqlTableMention} from '#/cells/sqlCells.ts';
-export {listTextPlaceholders, parseTextCell, splitTextCell} from '#/cells/textPlaceholders.ts';
+export {
+  listTextExpressionSpans,
+  listTextPlaceholders,
+  parseTextCell,
+  splitTextCell
+} from '#/cells/textPlaceholders.ts';
 export type {TextCitation, TextPlaceholder, TextSegment} from '#/cells/textPlaceholders.ts';
 export {createTextMarkdown} from '#/cells/textMarkdown.ts';
 export {listTypeScriptImports} from '#/cells/typeScriptCells.ts';

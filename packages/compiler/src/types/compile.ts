@@ -107,6 +107,7 @@ export type TypeScriptSession = {
     triggerCharacter: string | undefined
   ) => TypeScriptCompletionList | undefined;
   readonly resolveCompletion: (item: TypeScriptCompletionItem) => TypeScriptCompletionItem;
+  /** Includes the selected invocation's native owner range in the queried document. */
   readonly signatureHelp: (
     path: string,
     position: TypeScriptPosition,

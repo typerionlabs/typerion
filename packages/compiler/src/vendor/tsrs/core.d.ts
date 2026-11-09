@@ -179,6 +179,8 @@ export interface SignatureHelp {
     signatures: SignatureInformation[];
     activeSignature?: number;
     activeParameter?: number;
+    /** The native callee or contextual token in this document's UTF-16 coordinates. */
+    callOwner?: Range;
 }
 
 /** An LSP `Location`. The uri is a `file://` URL of a path in the host file system. */

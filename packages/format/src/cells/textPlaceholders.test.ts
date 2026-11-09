@@ -1,6 +1,11 @@
 import {describe, expect, it} from 'vite-plus/test';
 
-import {listTextPlaceholders, splitTextCell} from '#/cells/textPlaceholders.ts';
+import {
+  listTextExpressionSpans,
+  listTextPlaceholders,
+  parseTextCell,
+  splitTextCell
+} from '#/cells/textPlaceholders.ts';
 
 /*
  * Constants.
@@ -14,6 +19,186 @@ const BUDGET_MS = 300;
 /*
  * Tests.
  */
+
+describe('listTextExpressionSpans', () => {
+  it('keeps raw UTF16 and CRLF bounds through nested braces, a template literal and an empty value', () => {
+    const prefix = '🧭\r\nValue ${';
+    const expression = ['({label: "🛰", nested: {n: 1}, text: `first', '~~~text', 'last`}).nested.n'].join(
+      '\r\n'
+    );
+    const source = `${prefix}${expression}} and \${}`;
+    const emptyFrom = source.indexOf('${}') + '${'.length;
+
+    expect(listTextExpressionSpans(source)).toEqual([
+      {from: prefix.length, to: prefix.length + expression.length},
+      {from: emptyFrom, to: emptyFrom}
+    ]);
+  });
+
+  it.each([
+    {name: 'empty unfinished value', source: '🧭 Value ${', expression: ''},
+    {name: 'unfinished member', source: '🧭 Value ${cell.calc.per', expression: 'cell.calc.per'}
+  ])('ends an $name at the real source end', ({source, expression}) => {
+    expect(listTextExpressionSpans(source)).toEqual([
+      {from: source.length - expression.length, to: source.length}
+    ]);
+  });
+
+  it('keeps ordinary prose and unfinished openers in literal Markdown contexts out of query code', () => {
+    const source = [
+      'Ordinary prose mentions cell.calc.period.',
+      'Code `${inline` and an escape \\${escaped.',
+      '',
+      '```ts',
+      '${fenced',
+      '```',
+      '',
+      '    ${indented',
+      '',
+      '[@paper, ${located}]',
+      '',
+      '[^n]: ${noted',
+      '    ${continued'
+    ].join('\n');
+
+    expect(listTextExpressionSpans(source)).toEqual([]);
+  });
+
+  it.each([
+    {name: 'an unfinished expression', unfinished: 'Open ${bad then '},
+    {name: 'an unterminated string', unfinished: 'Open ${"unfinished then '},
+    {name: 'an unfinished block comment', unfinished: 'Open ${/* unfinished then '},
+    {name: 'an unfinished template', unfinished: 'Open ${`unfinished then '}
+  ])('canonical ownership preserves complete values after $name', ({unfinished}) => {
+    const before = '🧭 Before ';
+    const template = '${`template ${cell.calc.period}`}';
+    const leading = `${before}${template}.\r\n`;
+    const source = leading + unfinished + '${cell.calc.period}';
+    const completeFrom = leading.length + unfinished.length;
+
+    expect(listTextPlaceholders(source)).toEqual([
+      {
+        expression: '`template ${cell.calc.period}`',
+        from: before.length,
+        to: before.length + template.length
+      },
+      {expression: 'cell.calc.period', from: completeFrom, to: source.length}
+    ]);
+    expect(listTextExpressionSpans(source)).toEqual([
+      {from: before.length + '${'.length, to: before.length + template.length - '}'.length},
+      {from: leading.length + 'Open ${'.length, to: completeFrom},
+      {from: completeFrom + '${'.length, to: source.length - '}'.length}
+    ]);
+  });
+
+  it.each([
+    {name: 'inline code', region: '`literal ${hidden}`', inside: undefined},
+    {name: 'inline math', region: '$x=${inside}$', inside: 'inside'}
+  ])('canonical ownership caps unfinished prose at $name', ({region, inside}) => {
+    const prefix = '🧭 Open ${bad +\n';
+    const source = prefix + region + ' tail ${outside}';
+    const expected = [{from: '🧭 Open ${'.length, to: prefix.length}];
+    if (inside !== undefined) {
+      const from = prefix.length + region.indexOf('${') + '${'.length;
+      expected.push({from, to: from + inside.length});
+    }
+    const outsideFrom = source.lastIndexOf('${') + '${'.length;
+    expected.push({from: outsideFrom, to: outsideFrom + 'outside'.length});
+
+    expect(listTextExpressionSpans(source)).toEqual(expected);
+    expect(listTextPlaceholders(source).map(value => value.expression)).toEqual(
+      inside === undefined ? ['outside'] : [inside, 'outside']
+    );
+  });
+
+  it.each([
+    {
+      name: 'an unfinished opener at the formula delimiter',
+      source: '$x=${cell.calc.per$ then ${outside}',
+      expression: 'outside'
+    },
+    {
+      name: 'a backtick span after the formula',
+      source: '$x=${bad + `literal ${cell.calc.period}`$ tail ${cell.calc.period}',
+      expression: 'cell.calc.period'
+    }
+  ])('review ownership preserves the canonical math boundary before $name', ({source, expression}) => {
+    const tail = source.lastIndexOf('${');
+    expect(listTextPlaceholders(source)).toEqual([{expression, from: tail, to: source.length}]);
+    expect(listTextExpressionSpans(source)).toEqual([
+      {from: tail + '${'.length, to: source.length - '}'.length}
+    ]);
+  });
+
+  it.each([
+    {name: 'literal fence', block: '~~~text\n${hidden}\n~~~\n'},
+    {name: 'static note', block: '[^n]: ${hidden}\n\n'}
+  ])('stops an unfinished prose expression before a real $name', ({block}) => {
+    const prefix = 'Open ${cell.calc.\n';
+    const source = `${prefix}${block}After \${outside}`;
+    const outsideFrom = source.lastIndexOf('${') + '${'.length;
+
+    expect(listTextExpressionSpans(source)).toEqual([
+      {from: 'Open ${'.length, to: prefix.length},
+      {from: outsideFrom, to: outsideFrom + 'outside'.length}
+    ]);
+  });
+
+  it.each([
+    {name: 'inline math', delimiter: '$', source: '$x= ${cell.calc.per$ then ${outside}'},
+    {name: 'display math', delimiter: '$$', source: '$$x=${cell.calc.per$$ then ${outside}'}
+  ])('bounds an unfinished expression to its actual $name region', ({source, delimiter}) => {
+    const from = source.indexOf('${') + '${'.length;
+    const outsideFrom = source.lastIndexOf('${') + '${'.length;
+
+    expect(listTextExpressionSpans(source)).toEqual([
+      {from, to: source.indexOf(delimiter, from)},
+      {from: outsideFrom, to: outsideFrom + 'outside'.length}
+    ]);
+  });
+
+  it.each([
+    {
+      name: 'closed Mermaid fence',
+      opening: '```mermaid\n',
+      body: '${cell.calc.per\n',
+      suffix: '```\nLiteral } then ${outside}',
+      outside: 'outside'
+    },
+    {
+      name: 'unfinished DOT fence at EOF',
+      opening: '```dot\n',
+      body: '${cell.calc.per',
+      suffix: '',
+      outside: undefined
+    }
+  ])('keeps unfinished diagram code inside the raw body of a $name', ({opening, body, suffix, outside}) => {
+    const source = `${opening}${body}${suffix}`;
+    const expected = [{from: opening.length + '${'.length, to: opening.length + body.length}];
+    if (outside !== undefined) {
+      const from = source.lastIndexOf('${') + '${'.length;
+      expected.push({from, to: from + outside.length});
+    }
+
+    expect(listTextExpressionSpans(source)).toEqual(expected);
+  });
+
+  it('retains unfinished source as literal text in execution parsing after computing query spans', () => {
+    const source = 'Live ${ready} then unfinished ${cell.calc.per';
+    const readyFrom = 'Live '.length;
+    const unfinishedFrom = source.lastIndexOf('${') + '${'.length;
+    const ready = {expression: 'ready', from: readyFrom, to: readyFrom + '${ready}'.length};
+
+    expect(listTextExpressionSpans(source)).toEqual([
+      {from: readyFrom + '${'.length, to: readyFrom + '${ready'.length},
+      {from: unfinishedFrom, to: source.length}
+    ]);
+    expect(parseTextCell(source)).toEqual({
+      placeholders: [ready],
+      segments: [{text: 'Live '}, {placeholder: ready}, {text: ' then unfinished ${cell.calc.per'}]
+    });
+  });
+});
 
 describe('listTextPlaceholders', () => {
   it('reads each live value in prose, a formula and a diagram, with a nested brace kept whole', () => {

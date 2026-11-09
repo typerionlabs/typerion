@@ -1,4 +1,5 @@
 import '#/index.css';
+import {completionStatus} from '@codemirror/autocomplete';
 import {EditorView} from '@codemirror/view';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
@@ -25,6 +26,7 @@ const LOAD_TIMEOUT_MS = 30_000;
 const TEST_TIMEOUT_MS = 60_000;
 const CITATION_FOCUS_TIMEOUT_MS = 2_000;
 const METADATA_PUBLICATION_TIMEOUT_MS = 2_000;
+const LANGUAGE_FOCUS_TIMEOUT_MS = 5_000;
 const FAILED_VIEW_HEIGHT_PX = 600;
 const CITATION_MISS_PX = 4;
 
@@ -55,6 +57,130 @@ const ADJACENT_CITATION_CASES = [
 /*
  * Tests.
  */
+
+test.each([
+  {kind: 'prose', source: "import('cel"},
+  {kind: 'inline code', source: "`import('cel`"},
+  {kind: 'fenced code', source: "```text\nimport('cel\n```"},
+  {kind: 'live expression', source: "Value ${import('cel"}
+] as const)(
+  'Markdown import suggestions respect $kind ownership',
+  async ({kind, source}) => {
+    await renderRunnablePage(`---
+typerion: 1
+title: Import ownership
+summary: ''
+---
+
+\`\`\`ts {#calc}
+export const period = 3;
+\`\`\`
+
+<!-- cell prose -->
+
+${source}
+`);
+    await userEvent.click(page.getByRole('button', {name: 'Edit text of cell prose', exact: true}));
+    const content = page.getByRole('textbox', {name: 'Source of cell prose'});
+    const view = await vi.waitFor(() => readEditorView('prose'), {timeout: LOAD_TIMEOUT_MS});
+    await userEvent.click(content);
+    view.dispatch({
+      selection: {anchor: source.indexOf("import('cel") + "import('cel".length}
+    });
+    await userEvent.keyboard('{Control>}{Space}{/Control}');
+    await expect.poll(() => completionStatus(view.state)).not.toBe('pending');
+    const option = page.getByRole('option', {name: /^cell:calc/});
+    if (kind === 'live expression') {
+      await expect.element(option, {timeout: LANGUAGE_FOCUS_TIMEOUT_MS}).toBeVisible();
+    } else {
+      await expect.element(option, {timeout: LANGUAGE_FOCUS_TIMEOUT_MS}).not.toBeInTheDocument();
+    }
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Markdown live expressions complete and navigate to their real TypeScript definitions',
+  async () => {
+    const targetSource = '/** Orbital period. */\nexport const period = 3;';
+    const source = 'Period ${cell.calc.period}.';
+    await renderRunnablePage(`---
+typerion: 1
+title: Markdown language
+summary: ''
+---
+
+\`\`\`ts {#calc}
+${targetSource}
+\`\`\`
+
+<!-- cell prose -->
+
+${source}
+`);
+    await userEvent.click(page.getByRole('button', {name: 'Edit text of cell prose', exact: true}));
+    const origin = page.getByRole('textbox', {name: 'Source of cell prose'});
+    const target = page.getByRole('textbox', {name: 'Source of cell calc'});
+    const originView = await vi.waitFor(() => readEditorView('prose'), {timeout: LOAD_TIMEOUT_MS});
+    await vi.waitFor(() => readEditorView('calc'), {timeout: LOAD_TIMEOUT_MS});
+    await userEvent.click(origin);
+    originView.dispatch({selection: {anchor: source.indexOf('period') + 1}});
+    await userEvent.keyboard('{F12}');
+    await expect.element(target, {timeout: LANGUAGE_FOCUS_TIMEOUT_MS}).toHaveFocus();
+    await expect.poll(() => readSelectedText('calc')).toBe('period');
+
+    const draft = 'Period ${cell.calc.per}.';
+    await userEvent.click(origin);
+    originView.dispatch({
+      changes: {from: 0, to: originView.state.doc.length, insert: draft},
+      selection: {anchor: draft.indexOf('.per') + '.per'.length}
+    });
+    await userEvent.keyboard('{Control>}{Space}{/Control}');
+    const completion = page.getByRole('option', {name: /period/});
+    await expect.element(completion).toBeVisible();
+    await expect
+      .poll(() => document.querySelector('.cm-completionInfo')?.textContent)
+      .toContain('Orbital period.');
+    await userEvent.click(completion);
+    await expect.poll(() => originView.state.doc.toString()).toBe(source);
+    originView.dispatch({selection: {anchor: source.indexOf('period') + 1}});
+    await userEvent.keyboard('{F12}');
+    await expect.element(target, {timeout: LANGUAGE_FOCUS_TIMEOUT_MS}).toHaveFocus();
+    await expect.poll(() => readSelectedText('calc')).toBe('period');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Markdown native import keyword keeps the authored expression brace',
+  async () => {
+    const source = 'Value ${imp}';
+    await renderRunnablePage(`---
+typerion: 1
+title: Import keyword
+summary: ''
+---
+
+<!-- cell prose -->
+
+${source}
+`);
+    await userEvent.click(page.getByRole('button', {name: 'Edit text of cell prose', exact: true}));
+    const content = page.getByRole('textbox', {name: 'Source of cell prose'});
+    const view = await vi.waitFor(() => readEditorView('prose'), {timeout: LOAD_TIMEOUT_MS});
+    await userEvent.click(content);
+    view.dispatch({
+      changes: {from: 0, to: view.state.doc.length, insert: source},
+      selection: {anchor: source.indexOf('imp') + 'imp'.length}
+    });
+    await userEvent.keyboard('{Control>}{Space}{/Control}');
+    const keyword = page.getByRole('option', {name: /^import(?:\s|$)/});
+    await expect.element(keyword, {timeout: LANGUAGE_FOCUS_TIMEOUT_MS}).toBeVisible();
+    await userEvent.click(keyword);
+    await expect.poll(() => view.state.doc.toString()).toBe('Value ${import}');
+  },
+  TEST_TIMEOUT_MS
+);
 
 test(
   'failed prose retires hidden note ownership while last-good output and recovery stay current',
@@ -775,6 +901,24 @@ async function tapInlinePoint(point: {readonly x: number; readonly y: number}): 
   };
   await cdp().send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [touchPoint]});
   await cdp().send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+}
+
+function readEditorView(cellName: string): EditorView {
+  const content = document.querySelector<HTMLElement>(`.cm-content[aria-label="Source of cell ${cellName}"]`);
+  if (content === null) {
+    throw new Error(`The source editor for ${cellName} must be mounted.`);
+  }
+  const view = EditorView.findFromDOM(content);
+  if (view === null) {
+    throw new Error(`The source editor for ${cellName} must own a real CodeMirror view.`);
+  }
+  return view;
+}
+
+function readSelectedText(cellName: string): string {
+  const view = readEditorView(cellName);
+  const selected = view.state.selection.main;
+  return view.state.sliceDoc(selected.from, selected.to);
 }
 
 function notebookWithCell(name: string, source: string): string {

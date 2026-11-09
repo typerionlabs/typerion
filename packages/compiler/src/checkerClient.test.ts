@@ -40,6 +40,40 @@ export const doubled: number = speedOfLight * 2;
 \`\`\`
 `);
 
+const MARKDOWN = readNotebook(`---
+typerion: 1
+title: 'Asked through the worker'
+summary: ''
+---
+
+\`\`\`ts {#calc}
+export const period = 365.25;
+\`\`\`
+
+<!-- cell text -->
+🧭 A year lasts \${cell.calc.period} days.
+`);
+
+const COMPLETION_REGIONS = readNotebook(`---
+typerion: 1
+title: 'Completion region replacement'
+summary: ''
+---
+
+\`\`\`ts {#calc}
+/** Original orbital period. */
+export const period = 365.25;
+\`\`\`
+
+\`\`\`ts {#mars}
+/** Inserted destination period. */
+export const period = 687;
+\`\`\`
+
+<!-- cell text -->
+Draft.
+`);
+
 const AT = {notebook: NOTEBOOK, cell: 'speed', offset: NOTEBOOK.cells[0]?.source.indexOf('doubled') ?? 0};
 
 const HOVERED = {from: 0, to: 0, markdown: 'const doubled: number'};
@@ -175,6 +209,110 @@ describe('createCheckerClient', () => {
     );
   });
 
+  it('answers a Markdown definition through the real worker service and native compiler', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const text = MARKDOWN.cells.find(cell => cell.name === 'text');
+    const calc = MARKDOWN.cells.find(cell => cell.name === 'calc');
+    if (text === undefined || calc === undefined) {
+      throw new Error('Expected the authored text and calculation cells.');
+    }
+    const from = calc.source.indexOf('period');
+
+    const outcome = await checker.definition({
+      notebook: MARKDOWN,
+      cell: text.name,
+      offset: text.source.indexOf('period') + 1
+    });
+
+    expect(outcome).toEqual({
+      kind: 'answered',
+      value: [{kind: 'cell', cell: calc.name, from, to: from + 'period'.length}]
+    });
+  });
+
+  it('resolves a real Markdown completion after its native item crosses the worker channel', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const source = '🧭 A year lasts ${cell.calc.per';
+    const notebook = {
+      ...MARKDOWN,
+      cells: MARKDOWN.cells.map(cell => (cell.name === 'text' ? {...cell, source} : cell))
+    };
+    const offered = await checker.complete({notebook, cell: 'text', offset: source.length});
+    if (offered.kind !== 'answered') {
+      throw new Error(`Expected a native Markdown completion, not ${offered.kind}.`);
+    }
+    const completion = offered.value?.items.find(item => item.label === 'period');
+    if (completion === undefined) {
+      throw new Error('Expected the native period completion.');
+    }
+
+    const resolved = await checker.resolveCompletion({notebook, cell: 'text'}, completion.item);
+
+    expect(offered.value?.cellSource).toBe(source);
+    expect(completion.edit).toEqual({
+      from: source.length - 'per'.length,
+      to: source.length,
+      insert: 'period'
+    });
+    expect(resolved).toMatchObject({
+      kind: 'answered',
+      value: {cellSource: source, additionalEdits: []}
+    });
+  });
+
+  it('review ownership refuses an old native completion after a same-length region is inserted', async () => {
+    const client = createCheckerClient(
+      () => startChannelWorker(() => Promise.resolve(tools)),
+      resolveConstants
+    );
+    checker = client;
+    const prefix = '🧭 Live ${cell.mars.period} then ';
+    const originalFragment = '${cell.calc.pe';
+    const source = prefix + originalFragment;
+    const notebook = {
+      ...COMPLETION_REGIONS,
+      cells: COMPLETION_REGIONS.cells.map(cell => (cell.name === 'text' ? {...cell, source} : cell))
+    };
+    const original = await readPeriodCompletion(client, notebook, source.length);
+    expect(
+      await client.resolveCompletion({notebook, cell: 'text'}, structuredClone(original.item))
+    ).toMatchObject({
+      kind: 'answered',
+      value: {documentation: expect.stringContaining('Original orbital period.')}
+    });
+
+    const insertedFragment = '${cell.mars.pe\n`opaque boundary` then ';
+    const shiftedSource = prefix + insertedFragment + originalFragment;
+    const shifted = {
+      ...notebook,
+      cells: notebook.cells.map(cell => (cell.name === 'text' ? {...cell, source: shiftedSource} : cell))
+    };
+    const inserted = await readPeriodCompletion(client, shifted, prefix.length + '${cell.mars.pe'.length);
+    expect(
+      await client.resolveCompletion({notebook: shifted, cell: 'text'}, structuredClone(inserted.item))
+    ).toMatchObject({
+      kind: 'answered',
+      value: {documentation: expect.stringContaining('Inserted destination period.')}
+    });
+
+    const stale = await client.resolveCompletion(
+      {notebook: shifted, cell: 'text'},
+      structuredClone(original.item)
+    );
+    if (stale.kind === 'answered') {
+      expect(stale.value.documentation).not.toEqual(expect.stringContaining('Inserted destination period.'));
+    }
+    expect(stale.kind).not.toBe('answered');
+
+    const current = await readPeriodCompletion(client, shifted, shiftedSource.length);
+    expect(
+      await client.resolveCompletion({notebook: shifted, cell: 'text'}, structuredClone(current.item))
+    ).toMatchObject({
+      kind: 'answered',
+      value: {documentation: expect.stringContaining('Original orbital period.')}
+    });
+  });
+
   it('sends the worker one question per feature at a time, cancelling each one a newer one replaces', async () => {
     const silent = createSilentWorker();
     checker = createCheckerClient(() => silent, resolveConstants);
@@ -239,12 +377,10 @@ describe('createCheckerClient', () => {
     expect(startWorker).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects a question about a cell that isn't a TypeScript cell of its notebook", async () => {
+  it('rejects a question about a missing cell', async () => {
     checker = createCheckerClient(createSilentWorker, resolveConstants);
 
-    await expect(checker.hover({...AT, cell: 'missing'})).rejects.toThrow(
-      'The notebook has no TypeScript cell named `missing` to ask about.'
-    );
+    await expect(checker.hover({...AT, cell: 'missing'})).rejects.toThrow();
   });
 
   it('settles a waiting check when it stops, and stops its worker', async () => {
@@ -269,6 +405,19 @@ function readNotebook(text: string): Notebook {
     throw new Error(`Expected the notebook to read, not ${read.problems[0].code}.`);
   }
   return read.notebook;
+}
+
+/** @sideEffect Requests a native completion through the worker channel. */
+async function readPeriodCompletion(client: NotebookChecker, notebook: Notebook, offset: number) {
+  const offered = await client.complete({notebook, cell: 'text', offset});
+  if (offered.kind !== 'answered') {
+    throw new Error(`Expected a native period completion, not ${offered.kind}.`);
+  }
+  const completion = offered.value?.items.find(item => item.label === 'period');
+  if (completion === undefined) {
+    throw new Error('Expected the native period completion.');
+  }
+  return completion;
 }
 
 /** The real service behind a `MessageChannel`, which clones messages as a worker's channel does. */

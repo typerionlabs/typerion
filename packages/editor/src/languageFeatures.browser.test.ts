@@ -185,7 +185,7 @@ async function setUpCompletion(
     readImportableSpecifiers: () => [{specifier: 'cell:config', detail: 'TypeScript'}]
   } as unknown as CellLanguageService;
   const view = mount('uni', []);
-  const source = languageCompletionSources(service, classHighlighter)[1]!;
+  const source = languageCompletionSources(service, classHighlighter, 'code')[1]!;
   const result = await source(new CompletionContext(view.state, 3, true));
   if (result === null || result.options[0] === undefined) {
     throw new Error('Expected a completion for uni.');

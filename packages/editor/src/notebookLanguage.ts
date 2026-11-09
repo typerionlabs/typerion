@@ -1,6 +1,6 @@
 /*
- * The checker's language service for a notebook's TypeScript cells, with what its answers ask of the
- * page: showing a definition in another cell, applying a rename to every cell it touches, and listing
+ * The checker's language service for TypeScript cells and Markdown expressions: showing a definition
+ * in another cell, applying a rename to every cell it touches, and listing
  * references. Every answer holds for the text it was asked about, so each is checked against the cells
  * as they stand before it changes or shows anything.
  */

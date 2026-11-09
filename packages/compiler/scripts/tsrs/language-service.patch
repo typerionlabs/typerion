@@ -174,7 +174,7 @@ new file mode 100644
 index 00000000..cdb5b6ef
 --- /dev/null
 +++ b/crates/tsrs_wasm/src/session.rs
-@@ -0,0 +1,471 @@
+@@ -0,0 +1,480 @@
 +// A language service session that lives as long as the instance, for editor features: hover, completions,
 +// signature help, go to definition, find references, quick fixes and rename. Unlike `crate::run`, which checks once and ends, a session keeps its
 +// program between requests, so a request after an edit only reparses the edited file.
@@ -227,7 +227,7 @@ index 00000000..cdb5b6ef
 +use tsrs_core::tspath::normalize_path;
 +use tsrs_core::{CheckerLifetime, Context, P, Tristate, with_checker_lifetime};
 +use tsrs_ls::{LanguageService, lsconv, lsutil};
-+use tsrs_lsproto as lsproto;
++use tsrs_lsproto::{self as lsproto, Json};
 +use tsrs_modulespecifiers::ImportModuleSpecifierPreference;
 +use tsrs_project::{CheckerPoolOptions, Session, SessionInit, SessionOptions, new_session};
 +use tsrs_vfs::bundled;
@@ -364,10 +364,19 @@ index 00000000..cdb5b6ef
 +            };
 +            let ctx = request_context();
 +            let service = session()?.get_language_service(&ctx, &document).map_err(to_text)?;
-+            let response = service
-+                .provide_signature_help(&ctx, &document, position, Some(&signature_context))
++            let (response, call_owner) = service
++                .provide_signature_help_with_owner(&ctx, &document, position, Some(&signature_context))
 +                .map_err(to_text)?;
-+            marshal_option(response.signature_help.as_ref())
++            let Some(help) = response.signature_help else {
++                return Ok("null".to_string());
++            };
++            let Value::Object(mut reply) = help.to_json() else {
++                return Err("signature: native help is not an object".to_string());
++            };
++            if let Some(call_owner) = call_owner {
++                reply.insert("callOwner".to_string(), call_owner.to_json());
++            }
++            tsrs_core::json::marshal(&Value::Object(reply))
 +        }
 +        "definition" => {
 +            let document = uri(field(1)?);
@@ -698,7 +707,7 @@ diff --git a/npm/tsrs-wasm/core.d.ts b/npm/tsrs-wasm/core.d.ts
 index 276b86a4..3e32dd44 100644
 --- a/npm/tsrs-wasm/core.d.ts
 +++ b/npm/tsrs-wasm/core.d.ts
-@@ -103,3 +103,151 @@ export interface Diagnostic {
+@@ -103,3 +103,153 @@ export interface Diagnostic {
  }
  
  export declare function parseReply(reply: Uint8Array): Diagnostic[];
@@ -778,6 +787,8 @@ index 276b86a4..3e32dd44 100644
 +    signatures: SignatureInformation[];
 +    activeSignature?: number;
 +    activeParameter?: number;
++    /** The native callee or contextual token in this document's UTF-16 coordinates. */
++    callOwner?: Range;
 +}
 +
 +/** An LSP `Location`. The uri is a `file://` URL of a path in the host file system. */
@@ -997,3 +1008,90 @@ index 377f3125..fa6ef926 100644
 +export declare function loadModule(
 +    source?: string | { readonly href: string } | Response | ArrayBuffer | ArrayBufferView | WasmModule,
 +): WasmModule | Promise<WasmModule>;
+diff --git a/crates/tsrs_ls/src/signaturehelp.rs b/crates/tsrs_ls/src/signaturehelp.rs
+--- a/crates/tsrs_ls/src/signaturehelp.rs
++++ b/crates/tsrs_ls/src/signaturehelp.rs
+@@ -66,4 +66,30 @@ impl LanguageService {
+         position: lsproto::Position,
+         context: Option<&lsproto::SignatureHelpContext>,
+     ) -> Result<lsproto::SignatureHelpResponse, lsproto::Error> {
++        self.provide_signature_help_impl(ctx, document_uri, position, context, None)
++    }
++
++    /// Returns the standard answer with its selected source invocation owner.
++    pub fn provide_signature_help_with_owner(
++        &self,
++        ctx: &Context,
++        document_uri: &lsproto::DocumentUri,
++        position: lsproto::Position,
++        context: Option<&lsproto::SignatureHelpContext>,
++    ) -> Result<(lsproto::SignatureHelpResponse, Option<lsproto::Range>), lsproto::Error> {
++        let mut call_owner = None;
++        let response = self.provide_signature_help_impl(
++            ctx, document_uri, position, context, Some(&mut call_owner),
++        )?;
++        Ok((response, call_owner))
++    }
++
++    fn provide_signature_help_impl(
++        &self,
++        ctx: &Context,
++        document_uri: &lsproto::DocumentUri,
++        position: lsproto::Position,
++        context: Option<&lsproto::SignatureHelpContext>,
++        mut call_owner_output: Option<&mut Option<lsproto::Range>>,
++    ) -> Result<lsproto::SignatureHelpResponse, lsproto::Error> {
+         let (program, source_file) = self.get_program_and_file(document_uri);
+@@ -79,9 +105,14 @@ impl LanguageService {
+-            let items = self.get_signature_help_items(
++            let mut call_owner = None;
++            let items = self.get_signature_help_items_with_owner(
+                 ctx,
+                 projection.position,
+                 program,
+                 projection.script,
+                 context,
++                call_owner_output.as_ref().map(|_| &mut call_owner),
+             );
+             if let Some(items) = items {
++                if let Some(output) = call_owner_output.as_deref_mut() {
++                    *output = call_owner;
++                }
+                 return Some(Ok(lsproto::SignatureHelpOrNull { signature_help: Some(items) }));
+@@ -103,5 +134,17 @@ impl LanguageService {
+         source_file: P<SourceFile>,
+         context: Option<&lsproto::SignatureHelpContext>,
+     ) -> Option<lsproto::SignatureHelp> {
++        self.get_signature_help_items_with_owner(ctx, position, program, source_file, context, None)
++    }
++
++    fn get_signature_help_items_with_owner(
++        &self,
++        ctx: &Context,
++        position: u32,
++        program: &'static Program,
++        source_file: P<SourceFile>,
++        context: Option<&lsproto::SignatureHelpContext>,
++        call_owner_output: Option<&mut Option<lsproto::Range>>,
++    ) -> Option<lsproto::SignatureHelp> {
+         let mut checker_handle = program.get_type_checker_for_file(ctx, source_file);
+         let type_checker: &mut Checker = &mut checker_handle;
+@@ -171,5 +214,18 @@ impl LanguageService {
+         if ctx.err().is_some() {
+             return None;
+         }
++        if let Some(output) = call_owner_output {
++            let owner = argument_info.invocation.contextual_invocation
++                .map(|contextual| contextual.node)
++                .unwrap_or_else(|| get_expression_from_invocation(&argument_info));
++            let start = scanner::get_token_pos_of_node(owner, source_file, false);
++            let end = owner.end().expect_source("parsed signature owners have source positions");
++            let (range, fidelity) = self.converters.to_lsp_range_for_feature(
++                &source_file,
++                TextRange::new(start, end),
++                Feature::SignatureHelp,
++            );
++            *output = fidelity.is_single_segment().then_some(range);
++        }
+ 
+         // Extra syntactic and semantic filtering of signature help

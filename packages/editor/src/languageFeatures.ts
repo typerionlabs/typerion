@@ -16,13 +16,14 @@ import {EditorView, hoverTooltip, keymap, ViewPlugin} from '@codemirror/view';
 import type {Tooltip} from '@codemirror/view';
 import type {Highlighter} from '@lezer/highlight';
 import type {CellCompletion, CellEdit, CellHover, ResolvedCompletion} from '@typerionlabs/compiler';
+import {listTextExpressionSpans} from '@typerionlabs/format/cells';
 
 import {readPlainText, renderCompletionDocs, renderLanguageDocs} from '#/languageDocs.ts';
 import {readMediaQuery} from '#/lib/mediaQuery.ts';
 import {openReferencesAt} from '#/symbolReferences.ts';
 import {openRenameAt} from '#/symbolRename.ts';
 import {defineTooltipField} from '#/tooltipField.ts';
-import type {Announce, CellLanguageService, ImportableSpecifier} from '#/types/language.ts';
+import type {Announce, CellLanguageService} from '#/types/language.ts';
 
 /*
  * Types.
@@ -276,16 +277,21 @@ export function goToDefinition(service: CellLanguageService, announce: Announce)
  */
 export function languageCompletionSources(
   service: CellLanguageService,
-  highlighter: Highlighter
+  highlighter: Highlighter,
+  sourceMode: 'code' | 'markdown'
 ): readonly CompletionSource[] {
-  const languageSource = computeLanguageSource(service, highlighter);
+  const languageSource = computeLanguageSource(service, highlighter, sourceMode);
   return [
-    context => completeImportSpecifier(context, service.readImportableSpecifiers()),
+    context => completeImportSpecifier(context, service, sourceMode),
     context => (context.matchBefore(IMPORT_SPECIFIER_PATTERN) === null ? languageSource(context) : null)
   ];
 }
 
-function computeLanguageSource(service: CellLanguageService, highlighter: Highlighter): CompletionSource {
+function computeLanguageSource(
+  service: CellLanguageService,
+  highlighter: Highlighter,
+  sourceMode: 'code' | 'markdown'
+): CompletionSource {
   return async (context: CompletionContext): Promise<CompletionResult | null> => {
     const ask = readCompletionAsk(context);
     if (ask === undefined) {
@@ -310,7 +316,8 @@ function computeLanguageSource(service: CellLanguageService, highlighter: Highli
           askedSource,
           boost: boostBySortText.get(completion.sortText),
           resolve,
-          highlighter
+          highlighter,
+          sourceMode
         })
       ),
       validFor: completions.isIncomplete ? undefined : IDENTIFIER_PATTERN
@@ -364,12 +371,14 @@ function computeOption(
     askedSource,
     boost,
     resolve,
-    highlighter
+    highlighter,
+    sourceMode
   }: {
     readonly askedSource: string;
     readonly boost: number | undefined;
     readonly resolve: Resolve;
     readonly highlighter: Highlighter;
+    readonly sourceMode: 'code' | 'markdown';
   }
 ): Completion {
   return {
@@ -389,7 +398,7 @@ function computeOption(
     },
     apply: (view, applied, _from, to) => {
       if (completion.source === undefined) {
-        applyCompletion(view, applied, completion, to, []);
+        applyCompletion(view, applied, completion, to, [], sourceMode);
         return;
       }
       if (view.plugin(viewLifetime) === null) {
@@ -404,7 +413,7 @@ function computeOption(
           return;
         }
         const additionalEdits = details?.cellSource === sourceAtAccept ? details.additionalEdits : [];
-        applyCompletion(view, applied, completion, to, additionalEdits);
+        applyCompletion(view, applied, completion, to, additionalEdits, sourceMode);
       });
     }
   };
@@ -492,12 +501,14 @@ function applyCompletion(
   applied: Completion,
   completion: CellCompletion,
   to: number,
-  additionalEdits: readonly CellEdit[]
+  additionalEdits: readonly CellEdit[],
+  sourceMode: 'code' | 'markdown'
 ): void {
   const {insert} = completion.edit;
+  const editTo = Math.max(to, completion.edit.to);
   const main = {
     from: completion.edit.from,
-    to: extendOverClosedBrace(view.state, Math.max(to, completion.edit.to), insert),
+    to: sourceMode === 'code' ? extendOverClosedBrace(view.state, editTo, insert) : editTo,
     insert
   };
   const changes = view.state.changes([...additionalEdits, main]);
@@ -550,16 +561,27 @@ function computeBoostBySortText(completions: readonly CellCompletion[]): Readonl
  */
 function completeImportSpecifier(
   context: CompletionContext,
-  importable: readonly ImportableSpecifier[]
+  service: CellLanguageService,
+  sourceMode: 'code' | 'markdown'
 ): CompletionResult | null {
   const match = context.matchBefore(IMPORT_SPECIFIER_PATTERN);
   if (match === null) {
     return null;
   }
+  if (
+    sourceMode === 'markdown' &&
+    !listTextExpressionSpans(context.state.doc.toString()).some(
+      span => match.from >= span.from && context.pos <= span.to
+    )
+  ) {
+    return null;
+  }
   const typed = IMPORT_SPECIFIER_PATTERN.exec(match.text)?.[2] ?? '';
-  const options = importable.filter(
-    entry => entry.specifier.startsWith(typed) || typed.startsWith(entry.specifier.split(':')[0] ?? '')
-  );
+  const options = service
+    .readImportableSpecifiers()
+    .filter(
+      entry => entry.specifier.startsWith(typed) || typed.startsWith(entry.specifier.split(':')[0] ?? '')
+    );
   if (options.length === 0) {
     return null;
   }

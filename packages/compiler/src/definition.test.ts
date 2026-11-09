@@ -41,7 +41,7 @@ describe('computeDefinitionTarget', () => {
     const target = computeDefinitionTarget(location, PROGRAM, PROGRAM.files);
 
     const caption = NOTEBOOK?.cells.find(cell => cell.name === 'caption')?.source ?? '';
-    expect(target.kind === 'cell' ? caption.slice(target.from, target.to) : target).toBe('period');
+    expect(target?.kind === 'cell' ? caption.slice(target.from, target.to) : target).toBe('period');
   });
 
   it("names what a data cell's module defines, for the editor to find in the cell", () => {

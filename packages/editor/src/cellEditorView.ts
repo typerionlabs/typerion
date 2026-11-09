@@ -102,7 +102,7 @@ export function createCellEditorView(options: {
   readonly language: CellEditorLanguage;
   readonly onSourceChange: (source: string) => void;
   readonly onRun: () => void;
-  /** Hover, completion and the rest, for a TypeScript cell. */
+  /** Hover, completion and navigation for code or Markdown live expressions. */
   readonly languageService: CellLanguageService | undefined;
 }): CellEditorView {
   const {parent, source, label, language, onSourceChange, onRun, languageService} = options;
@@ -140,7 +140,7 @@ export function createCellEditorView(options: {
             }
           }
         ]),
-        computeLanguageFeatures(languageService, announce),
+        computeLanguageFeatures(languageService, announce, language === 'md' ? 'markdown' : 'code'),
         keymap.of([
           ...closeBracketsKeymap,
           ...completionKeymap,
@@ -206,13 +206,16 @@ export function createCellEditorView(options: {
   };
 }
 
-/** The language service's features, in a TypeScript cell. Python's checker answers no questions yet. */
-function computeLanguageFeatures(service: CellLanguageService | undefined, announce: Announce): Extension {
+function computeLanguageFeatures(
+  service: CellLanguageService | undefined,
+  announce: Announce,
+  sourceMode: 'code' | 'markdown'
+): Extension {
   if (service === undefined) {
     return [];
   }
   return [
-    autocompletion({override: [...languageCompletionSources(service, highlightStyle)]}),
+    autocompletion({override: languageCompletionSources(service, highlightStyle, sourceMode)}),
     languageHover(service, highlightStyle),
     cursorHover(service, highlightStyle, announce),
     signatureHelp(service, highlightStyle, announce),

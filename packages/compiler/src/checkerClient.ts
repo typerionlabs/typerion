@@ -244,9 +244,9 @@ export function createCheckerClient(
     question: Extract<LanguageQuestion, {readonly feature: Feature}>,
     signal: AbortSignal | undefined
   ): Promise<LanguageOutcome<LanguageAnswers[Feature]>> => {
-    if (!checkIsTypeScriptCell(question.notebook, question.cell)) {
+    if (!checkIsLanguageCell(question.notebook, question.cell)) {
       return Promise.reject(
-        new Error(`The notebook has no TypeScript cell named \`${question.cell}\` to ask about.`)
+        new Error(`The notebook has no TypeScript or Markdown cell named \`${question.cell}\` to ask about.`)
       );
     }
     if (signal?.aborted === true) {
@@ -330,8 +330,10 @@ function readLanguageOutcome(reply: SettlingReply, feature: LanguageFeature): La
   return {kind: 'crashed', message: `The checker answered a ${feature} question with something else.`};
 }
 
-function checkIsTypeScriptCell(notebook: Notebook, cellName: string): boolean {
-  return notebook.cells.some(cell => cell.name === cellName && cell.language === 'ts');
+function checkIsLanguageCell(notebook: Notebook, cellName: string): boolean {
+  return notebook.cells.some(
+    cell => cell.name === cellName && (cell.language === 'ts' || cell.language === 'md')
+  );
 }
 
 /** A resolver that threw fails its node's import, in the resolver's own words, rather than the check. */

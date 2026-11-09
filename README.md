@@ -183,8 +183,9 @@ unapproved extension `LOAD`s cannot make network requests through its loader.
 ## Editing and runs
 
 Add, rename, reorder and delete cells from their controls. Renaming a cell rewrites its readers'
-imports. TypeScript source has hover, completion, signature help, definition and reference navigation,
-and symbol rename.
+imports. TypeScript source and Markdown's live `${…}` expressions have hover, completion, signature
+help, definition and reference navigation, and symbol rename. Plain prose and literal code stay outside
+the language service.
 
 Run all checks the latest edits before execution. It includes Python and R source cells.
 R uses the notebook's direct and resolved CRAN pins, with direct pins taking precedence.

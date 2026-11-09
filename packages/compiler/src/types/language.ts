@@ -134,6 +134,8 @@ export type TypeScriptSignatureHelp = {
   }[];
   readonly activeSignature?: number;
   readonly activeParameter?: number;
+  /** The native callee or contextual token in the queried document's UTF-16 coordinates. */
+  readonly callOwner?: TypeScriptRange;
 };
 
 export type TypeScriptLocation = {readonly path: string; readonly range: TypeScriptRange};

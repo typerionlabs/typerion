@@ -1,5 +1,7 @@
+import {checkIsCellSourcePath} from '#/notebookProgram.ts';
 import type {NotebookProgram, ProgramCell} from '#/notebookProgram.ts';
 import {computeSpan} from '#/sourcePositions.ts';
+import {mapTextSpan} from '#/textCells.ts';
 import type {CellReferences, CellSpan, TypeScriptLocation} from '#/types/language.ts';
 
 /**
@@ -13,8 +15,8 @@ export function computeCellReferences(
 ): readonly CellReferences[] {
   return program.cells.flatMap(cell => {
     const spans = locations
-      .filter(location => location.path === cell.path)
-      .map(location => placeSpan(cell, files.get(cell.path) ?? '', location))
+      .filter(location => checkIsCellSourcePath(cell, location.path))
+      .map(location => placeSpan(cell, files.get(location.path) ?? '', location))
       .filter(span => span !== undefined);
     if (spans.length === 0) {
       return [];
@@ -44,7 +46,5 @@ function placeSpan(cell: ProgramCell, text: string, location: TypeScriptLocation
   if (module.kind !== 'text') {
     return undefined;
   }
-  const from = module.mapOffset(span.from);
-  const to = from + (span.to - span.from);
-  return cell.source.slice(from, to) === text.slice(span.from, span.to) ? {from, to} : undefined;
+  return mapTextSpan(module.mapping, span, location.path);
 }

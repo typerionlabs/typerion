@@ -5,6 +5,7 @@ import {BUILT_IN_MODULE_TYPES} from '#/builtInModules.ts';
 import {compileDataCell} from '#/dataCells.ts';
 import {compileSqlCell} from '#/sqlCells.ts';
 import {compileTextCell} from '#/textCells.ts';
+import type {TextSourceSegment} from '#/textCells.ts';
 import type {PackageTypes} from '#/typeAcquisition.ts';
 import type {SourceProblem} from '#/types/compile.ts';
 
@@ -48,6 +49,7 @@ export type ProgramCell = {
     | {
         readonly kind: 'text';
         readonly mapOffset: (offset: number) => number;
+        readonly mapping: readonly TextSourceSegment[];
         readonly imports: readonly string[];
       }
     | {readonly kind: 'data'}
@@ -68,6 +70,10 @@ type SharedModule = NotebookProgram['sharedModules'][number];
 export const PROGRAM_ROOT = '/notebook';
 
 const CELLS_DIR = `${PROGRAM_ROOT}/cells`;
+
+const QUERY_FOLDER = 'queries';
+
+const QUERY_DIR = `${PROGRAM_ROOT}/${QUERY_FOLDER}`;
 
 const DEPS_DIR = `${PROGRAM_ROOT}/deps`;
 
@@ -152,12 +158,13 @@ export function computeNotebookProgram(
   const dependencyFiles = dependencies.map(
     ({specifier, source}) => [computeDependencyPath(specifier), source] as const
   );
+  const files = new Map([
+    ...built.map(({programCell, typescript}) => [programCell.path, typescript] as const),
+    ...shared.map(({module}) => [module.path, module.text] as const),
+    ...dependencyFiles
+  ]);
   return {
-    files: new Map([
-      ...built.map(({programCell, typescript}) => [programCell.path, typescript] as const),
-      ...shared.map(({module}) => [module.path, module.text] as const),
-      ...dependencyFiles
-    ]),
+    files,
     cells: programCells,
     sharedModules: shared.map(({module}) => module),
     specifierByPath: new Map(
@@ -170,6 +177,40 @@ export function computeNotebookProgram(
 /*
  * Helpers.
  */
+
+/** Private query views keep public cell imports on their actual execution modules. */
+export function computeNotebookQueryProgram(
+  program: NotebookProgram,
+  cells: readonly Cell[],
+  namespace: string
+): NotebookProgram {
+  const files = new Map(program.files);
+  const byName = new Map(program.cells.map(cell => [cell.name, cell] as const));
+  const queryCells: ProgramCell[] = [];
+  const namesAbove: string[] = [];
+  for (const cell of cells) {
+    const execution = byName.get(cell.name);
+    if (cell.language !== 'md') {
+      if (execution !== undefined) {
+        queryCells.push(execution);
+      }
+      namesAbove.push(cell.name);
+      continue;
+    }
+    const query = computeCellQuery(cell, namesAbove, namespace, execution);
+    if (query === undefined) {
+      continue;
+    }
+    queryCells.push(query.programCell);
+    files.set(query.path, query.typescript);
+    if (query.additionalFiles !== undefined) {
+      for (const [path, source] of query.additionalFiles) {
+        files.set(path, source);
+      }
+    }
+  }
+  return {...program, files, cells: queryCells};
+}
 
 /**
  * The files a session reads once, under a key that changes whenever they do. An untyped package is
@@ -199,7 +240,7 @@ export function computeBaseFiles(
       outDir: OUT_DIR,
       paths: {'cell:*': ['./cells/*'], 'typerion:*': ['./deps/*'], ...Object.fromEntries(packagePaths)}
     },
-    include: ['cells', 'deps', BUILT_IN_MODULES_FILE, UNTYPED_PACKAGES_FILE]
+    include: ['cells', QUERY_FOLDER, 'deps', BUILT_IN_MODULES_FILE, UNTYPED_PACKAGES_FILE]
   });
   const untyped = resolved
     .filter(({typesPath}) => typesPath === undefined)
@@ -232,8 +273,33 @@ export function checkIsNodeSpecifier(specifier: string): boolean {
   return NODE_SPECIFIER_PATTERN.test(specifier);
 }
 
-export function checkIsCellPath(path: string): boolean {
-  return path.startsWith(`${CELLS_DIR}/`);
+export function checkIsNotebookSourcePath(path: string): boolean {
+  return path.startsWith(`${CELLS_DIR}/`) || path.startsWith(`${QUERY_DIR}/`);
+}
+
+/** Query views are editor inputs, never module sources offered to an author. */
+export function checkIsQueryModuleSpecifier(specifier: string, importerPath: string): boolean {
+  const cellPrefix = 'cell:';
+  const isCellSpecifier = specifier.startsWith(cellPrefix);
+  if (
+    !isCellSpecifier &&
+    !specifier.startsWith('.') &&
+    !specifier.startsWith('/') &&
+    !specifier.startsWith('file:')
+  ) {
+    return false;
+  }
+  const reference = isCellSpecifier ? specifier.slice(cellPrefix.length) : specifier;
+  const base = isCellSpecifier ? `file://${CELLS_DIR}/` : `file://${importerPath}`;
+  return new URL(reference, base).pathname.startsWith(`${QUERY_DIR}/`);
+}
+
+/** Native query documents are source projections of their one real Markdown cell. */
+export function checkIsCellSourcePath(cell: ProgramCell, path: string): boolean {
+  return (
+    cell.path === path ||
+    (cell.module.kind === 'text' && cell.module.mapping.some(segment => segment.path === path))
+  );
 }
 
 export function readDependencySpecifier(path: string): string | undefined {
@@ -251,6 +317,48 @@ export function describeUnimportable(name: string): string | undefined {
   return RESERVED_WORDS.has(name) ? "it's a reserved word in JavaScript" : undefined;
 }
 
+function computeCellFields(cell: Cell) {
+  return {
+    name: cell.name,
+    source: cell.source,
+    path: `${CELLS_DIR}/${cell.name}.ts`,
+    emittedPath: `${OUT_DIR}/cells/${cell.name}.js`
+  };
+}
+
+function computeCellQuery(
+  cell: Extract<Cell, {readonly language: 'md'}>,
+  namesAbove: readonly string[],
+  namespace: string,
+  execution: ProgramCell | undefined
+) {
+  const path = `${QUERY_DIR}/${namespace}/${cell.name}.ts`;
+  const text = compileTextCell(cell.source, namesAbove, 'query', path);
+  if (text === undefined) {
+    return undefined;
+  }
+  let mapping = text.mapping;
+  if (execution?.module.kind === 'text') {
+    const copied = [...mapping];
+    for (const segment of execution.module.mapping) {
+      copied.push({...segment, path: execution.path});
+    }
+    mapping = copied;
+  }
+  const module = {
+    kind: 'text',
+    mapOffset: text.mapOffset,
+    mapping,
+    imports: text.imports
+  } as const;
+  return {
+    programCell: {...computeCellFields(cell), module},
+    path,
+    typescript: text.typescript,
+    additionalFiles: text.additionalFiles
+  };
+}
+
 /** `undefined` for a cell that doesn't run: Python and R cells are read through their shared module. */
 function computeProgramCell(
   cell: Cell,
@@ -262,12 +370,7 @@ function computeProgramCell(
       readonly problems: readonly SourceProblem[];
     }
   | undefined {
-  const fields = {
-    name: cell.name,
-    source: cell.source,
-    path: `${CELLS_DIR}/${cell.name}.ts`,
-    emittedPath: `${OUT_DIR}/cells/${cell.name}.js`
-  };
+  const fields = computeCellFields(cell);
   const namesAbove = cellsAbove.filter(above => above.language !== 'md').map(above => above.name);
   switch (cell.language) {
     case 'ts':
@@ -289,8 +392,17 @@ function computeProgramCell(
       if (text === undefined) {
         return undefined;
       }
-      const module = {kind: 'text', mapOffset: text.mapOffset, imports: text.imports} as const;
-      return {programCell: {...fields, module}, typescript: text.typescript, problems: []};
+      const module = {
+        kind: 'text',
+        mapOffset: text.mapOffset,
+        mapping: text.mapping,
+        imports: text.imports
+      } as const;
+      return {
+        programCell: {...fields, module},
+        typescript: text.typescript,
+        problems: []
+      };
     }
     default:
       return undefined;
