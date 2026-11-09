@@ -162,14 +162,28 @@ function draw(display: FigureValue, theme: FrameTheme): void {
 async function drawFigure(display: FigureValue, theme: FrameTheme, isCurrent: () => boolean): Promise<void> {
   applyViewTheme(document, theme);
   // A figure drawn again keeps the reader's focus on it.
-  const hadFocus = document.activeElement === root;
+  const focus = document.activeElement === root ? 'restore' : 'preserve';
   releaseFigure();
   await chartFont;
   if (!isCurrent()) {
     return;
   }
-  state.release = await drawKind(display, theme, isCurrent);
-  if (hadFocus && isCurrent()) {
+  const release = await drawKind(display, theme, isCurrent);
+  commitFigure(release, isCurrent, focus);
+}
+
+/** @sideEffect Releases a retired draw, or publishes the current figure and restores its focus. */
+function commitFigure(
+  release: (() => void) | undefined,
+  isCurrent: () => boolean,
+  focus: 'restore' | 'preserve'
+): void {
+  if (!isCurrent()) {
+    release?.();
+    return;
+  }
+  state.release = release;
+  if (focus === 'restore') {
     root.focus();
   }
 }

@@ -115,6 +115,12 @@ App builds ship one `THIRD_PARTY_NOTICES.txt` for the whole application, includi
 inventory and additional font and embedded-engine terms. Development serves the rendering
 supplement; production adds the dependency inventory. Notices are not stored in notebooks.
 
+## Vega-Lite chart scrolling
+
+When an interval selection binds scales (`bind: "scales"`), plain wheel scrolling stays with the
+page. Hold Ctrl or ⌘ while scrolling to zoom the chart. If a nested chart binds scales, this policy
+applies to its whole figure.
+
 ## Matplotlib figures
 
 Python cells use `from typerion import chart` and `chart(figure, alt='Trial yields')` to show a real

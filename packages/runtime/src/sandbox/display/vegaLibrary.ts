@@ -29,7 +29,8 @@ export type VegaEmbedOptions = {
   /** Changes the Vega spec Vega-Lite compiles, before Vega draws it. */
   readonly patch: (spec: Record<string, unknown>) => Record<string, unknown>;
   readonly theme?: 'dark';
-  readonly tooltip: (handler: unknown, event: MouseEvent, item: unknown, value: unknown) => void;
+  /** Native finalization clears the tooltip with a null event. */
+  readonly tooltip: (handler: unknown, event: MouseEvent | null, item: unknown, value: unknown) => void;
   readonly config: Record<string, unknown>;
 };
 

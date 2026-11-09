@@ -41,6 +41,10 @@ const frameCount = {next: 0};
 /** The blue ink on a light page, as a browser computes it. */
 const BLUE_INK_LIGHT = 'rgb(41, 99, 202)';
 
+const ZOOM_WHEEL_DELTA = -120;
+const META_WHEEL_DELTA = -600;
+const PAN_DISTANCE = 40;
+
 /*
  * Tests.
  */
@@ -226,6 +230,304 @@ describe('a display frame', () => {
 
     await vi.waitFor(() => expect(failures).toEqual(['draw']));
   });
+
+  test.each(['params', 'selection'] as const)(
+    `a scale-bound chart zooms with a modifier and leaves plain wheel to the page using %s ${NEEDS_JSDELIVR}`,
+    async bindingSyntax => {
+      const runtime = startRuntime();
+      const frame = await addDisplayFrame('light');
+      await showAndWait(
+        frame,
+        {
+          kind: 'vega-lite',
+          specJson: JSON.stringify({
+            $schema: VEGA_LITE_SCHEMA,
+            data: {
+              values: [
+                {time: 0, value: 0},
+                {time: 100, value: 100}
+              ]
+            },
+            ...(bindingSyntax === 'params'
+              ? {params: [{name: 'reader', select: {type: 'interval', encodings: ['x']}, bind: 'scales'}]}
+              : {selection: {reader: {type: 'interval', encodings: ['x'], bind: 'scales'}}}),
+            mark: 'point',
+            encoding: {
+              x: {field: 'time', type: 'quantitative', scale: {domain: [0, 100], nice: false}},
+              y: {field: 'value', type: 'quantitative'}
+            }
+          })
+        },
+        'light'
+      );
+      const readTicks = () =>
+        readFrame(
+          runtime,
+          frame,
+          `[...doc.querySelectorAll('.role-axis-label text')].map(node => node.textContent)`
+        );
+      const readPlot = (body: string) =>
+        readFrame(
+          runtime,
+          frame,
+          `{
+            const plot = doc.querySelector('[data-display] svg .mark-group.role-frame > g > path.background');
+            if (plot === null || plot.__data__?.mark?.marktype !== 'group') {
+              throw new Error('The Vega plot background has no bound scenegraph group.');
+            }
+            const box = plot.getBoundingClientRect();
+            ${body}
+          }`
+        );
+      await readPlot(`return plot.dispatchEvent(new doc.defaultView.PointerEvent('pointermove', {
+        bubbles: true, pointerType: 'mouse', isPrimary: true,
+        clientX: box.left + box.width / 2, clientY: box.top + box.height / 2
+      }));`);
+      const original = await readTicks();
+      const modifierPrevented = await readPlot(`{
+        const event = new doc.defaultView.WheelEvent('wheel', {
+          bubbles: true, cancelable: true, ctrlKey: true, deltaY: ${ZOOM_WHEEL_DELTA},
+          clientX: box.left + box.width / 2, clientY: box.top + box.height / 2
+        });
+        plot.dispatchEvent(event);
+        return event.defaultPrevented;
+      }`);
+      expect(modifierPrevented).toBe(true);
+      await vi.waitFor(async () => expect(await readTicks()).not.toEqual(original));
+      const zoomed = await readTicks();
+      const prevented = await readPlot(`{
+        const event = new doc.defaultView.WheelEvent('wheel', {
+          bubbles: true, cancelable: true, deltaY: ${ZOOM_WHEEL_DELTA},
+          clientX: box.left + box.width / 2, clientY: box.top + box.height / 2
+        });
+        plot.dispatchEvent(event);
+        return event.defaultPrevented;
+      }`);
+      expect(prevented).toBe(false);
+      expect(await readTicks()).toEqual(zoomed);
+      const metaPrevented = await readPlot(`{
+        const event = new doc.defaultView.WheelEvent('wheel', {
+          bubbles: true, cancelable: true, metaKey: true, deltaY: ${META_WHEEL_DELTA},
+          clientX: box.left + box.width / 2, clientY: box.top + box.height / 2
+        });
+        plot.dispatchEvent(event);
+        return event.defaultPrevented;
+      }`);
+      expect(metaPrevented).toBe(true);
+      await vi.waitFor(async () => expect(await readTicks()).not.toEqual(zoomed));
+    },
+    CHART_TEST_TIMEOUT_MS
+  );
+
+  test(
+    `a native chart finalizes before its replacement draws ${NEEDS_JSDELIVR}`,
+    async () => {
+      const runtime = startRuntime();
+      const frame = await addDisplayFrame('light');
+      const failures: DisplayFailure[] = [];
+      disposers.push(listenForDisplayFailure(frame, SANDBOX_ORIGIN, failure => failures.push(failure)));
+      await showAndWait(
+        frame,
+        {
+          kind: 'vega-lite',
+          specJson: JSON.stringify({
+            $schema: VEGA_LITE_SCHEMA,
+            data: {
+              values: [
+                {time: 0, value: 0},
+                {time: 100, value: 100}
+              ]
+            },
+            mark: 'point',
+            encoding: {
+              x: {field: 'time', type: 'quantitative'},
+              y: {field: 'value', type: 'quantitative'}
+            }
+          })
+        },
+        'light'
+      );
+      showDisplay(
+        frame,
+        SANDBOX_ORIGIN,
+        {
+          kind: 'svg',
+          markup: '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" data-ink="blue" /></svg>'
+        },
+        'light'
+      );
+      await vi.waitFor(async () => {
+        const hasReplacement = await readFrame(
+          runtime,
+          frame,
+          `Boolean(doc.querySelector('[data-display] svg circle[data-ink="blue"]'))`
+        );
+        expect({failures, hasReplacement}).toEqual({failures: [], hasReplacement: true});
+      });
+    },
+    CHART_TEST_TIMEOUT_MS
+  );
+
+  test(
+    `a retired embed cannot orphan the current chart's native listeners ${NEEDS_JSDELIVR}`,
+    async () => {
+      const runtime = startRuntime();
+      const frame = await addDisplayFrame('light');
+      const chart = (description: string): FigureValue => ({
+        kind: 'vega-lite',
+        specJson: JSON.stringify({
+          $schema: VEGA_LITE_SCHEMA,
+          description,
+          data: {
+            values: [
+              {time: 0, value: 0},
+              {time: 100, value: 100}
+            ]
+          },
+          params: [{name: 'reader', select: {type: 'interval', encodings: ['x']}, bind: 'scales'}],
+          mark: 'point',
+          encoding: {
+            x: {field: 'time', type: 'quantitative', scale: {domain: [0, 100], nice: false}},
+            y: {field: 'value', type: 'quantitative'}
+          }
+        })
+      });
+      await readFrame(
+        runtime,
+        frame,
+        `{
+          const win = doc.defaultView;
+          const state = win.rendererLifetime = {isFirst: true};
+          let implementation = win.vegaEmbed;
+          const invoke = async (...args) => {
+            const isFirst = state.isFirst;
+            state.isFirst = false;
+            const result = await implementation(...args);
+            if (isFirst) {
+              const finalize = result.finalize;
+              result.finalize = () => {
+                finalize();
+                state.firstFinished = true;
+              };
+              state.firstReady = true;
+              await new Promise(resolve => { state.releaseFirst = resolve; });
+            } else {
+              const axis = result.vgSpec.axes.find(axis => axis.orient === 'bottom');
+              if (!axis) {
+                throw new Error('The real chart has no compiled x axis.');
+              }
+              state.current = result;
+              state.scaleName = axis.scale;
+            }
+            return result;
+          };
+          Object.defineProperty(win, 'vegaEmbed', {
+            configurable: true,
+            get: () => implementation === undefined ? undefined : invoke,
+            set: value => { implementation = value; }
+          });
+          return true;
+        }`
+      );
+      const readDomain = () =>
+        readFrame(
+          runtime,
+          frame,
+          `doc.defaultView.rendererLifetime.current.view.scale(doc.defaultView.rendererLifetime.scaleName).domain()`
+        );
+      const armPan = async (): Promise<void> => {
+        await readFrame(
+          runtime,
+          frame,
+          `{
+          const plot = doc.querySelector('[data-display] svg .mark-group.role-frame > g > path.background');
+          if (plot === null || plot.__data__?.mark?.marktype !== 'group') {
+            throw new Error('The current chart has no bound plot background.');
+          }
+          const box = plot.getBoundingClientRect();
+          const state = doc.defaultView.rendererLifetime;
+          state.pointer = {clientX: box.left + box.width / 2, clientY: box.top + box.height / 2};
+          return plot.dispatchEvent(new doc.defaultView.PointerEvent('pointermove', {
+            bubbles: true, pointerType: 'mouse', ...state.pointer
+          }));
+        }`
+        );
+        await readFrame(
+          runtime,
+          frame,
+          `{
+          const plot = doc.querySelector('[data-display] svg .mark-group.role-frame > g > path.background');
+          return plot.dispatchEvent(new doc.defaultView.PointerEvent('pointerdown', {
+            bubbles: true, cancelable: true, pointerType: 'mouse', button: 0, buttons: 1,
+            ...doc.defaultView.rendererLifetime.pointer
+          }));
+        }`
+        );
+      };
+      const movePan = (distance: number) =>
+        readFrame(
+          runtime,
+          frame,
+          `{
+          const win = doc.defaultView;
+          const point = win.rendererLifetime.pointer;
+          return win.dispatchEvent(new win.PointerEvent('pointermove', {
+            pointerType: 'mouse', buttons: 1,
+            clientX: point.clientX + ${distance}, clientY: point.clientY
+          }));
+        }`
+        );
+      try {
+        showDisplay(frame, SANDBOX_ORIGIN, chart('Pending chart'), 'light');
+        await vi.waitFor(
+          async () =>
+            expect(
+              await readFrame(runtime, frame, 'doc.defaultView.rendererLifetime.firstReady === true')
+            ).toBe(true),
+          {timeout: CHART_TEST_TIMEOUT_MS}
+        );
+        await showAndWait(frame, chart('Current chart'), 'light');
+        await readFrame(runtime, frame, '{ doc.defaultView.rendererLifetime.releaseFirst(); return true; }');
+        await vi.waitFor(
+          async () =>
+            expect(
+              await readFrame(runtime, frame, 'doc.defaultView.rendererLifetime.firstFinished === true')
+            ).toBe(true),
+          {timeout: CHART_TEST_TIMEOUT_MS}
+        );
+        await armPan();
+        const original = await readDomain();
+        await movePan(PAN_DISTANCE);
+        await vi.waitFor(async () => expect(await readDomain()).not.toEqual(original));
+        await readFrame(
+          runtime,
+          frame,
+          `doc.defaultView.dispatchEvent(new doc.defaultView.PointerEvent('pointerup'))`
+        );
+        await armPan();
+        const retired = await readDomain();
+        await showAndWait(
+          frame,
+          {kind: 'svg', markup: '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" /></svg>'},
+          'light'
+        );
+        await movePan(PAN_DISTANCE * 2);
+        expect(await readDomain()).toEqual(retired);
+      } finally {
+        await readFrame(
+          runtime,
+          frame,
+          `{
+          const state = doc.defaultView.rendererLifetime;
+          state.releaseFirst?.();
+          state.current?.finalize();
+          return true;
+        }`
+        );
+      }
+    },
+    CHART_TEST_TIMEOUT_MS
+  );
 });
 
 /*

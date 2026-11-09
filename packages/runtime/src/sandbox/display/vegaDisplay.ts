@@ -12,7 +12,7 @@ import {computeAxesName} from '#/sandbox/display/chartName.ts';
 import {clipSetDomains} from '#/sandbox/display/vegaClip.ts';
 import {holdPlotFrame} from '#/sandbox/display/vegaFrame.ts';
 import {HOVER_NUMBER_FORMAT, loadVegaEmbed} from '#/sandbox/display/vegaLibrary.ts';
-import type {VegaEmbedOptions} from '#/sandbox/display/vegaLibrary.ts';
+import type {VegaEmbedOptions, VegaView} from '#/sandbox/display/vegaLibrary.ts';
 import {readVegaDecimals, readVegaMarks} from '#/sandbox/display/vegaMarks.ts';
 import {withTooltipFields} from '#/sandbox/display/vegaTooltip.ts';
 import type {FigureValue} from '#/schemas/displays.ts';
@@ -24,6 +24,8 @@ import {CATEGORY_COLORS, CHART_FONT_STACK, SEQUENTIAL_COLORS} from '#/theme.ts';
  */
 
 type Spec = Record<string, unknown>;
+
+type ShownHover = {hover: ChartHover | undefined};
 
 /*
  * Constants.
@@ -53,9 +55,9 @@ const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const VIEW_KEYS = ['layer', 'hconcat', 'vconcat', 'concat'] as const;
 
 /**
- * Draws the figure in `root`, or nothing once `isCurrent` says a newer figure replaced it. Returns its
- * release: Vega's view, and the resize listener a chart as wide as its container keeps on the window.
- * @sideEffect Loads Vega once per frame, replaces `root`'s content, and adds the chart's hover.
+ * Draws the figure in `root`, or nothing once `isCurrent` says a newer figure replaced it. Scale-bound
+ * intervals leave plain wheel to page scrolling and keep modifier-wheel with Vega.
+ * @sideEffect Loads Vega once per frame, replaces `root`'s content, and owns its hover and wheel guard.
  * @throws When the spec isn't a JSON object, or Vega can't load or draw it.
  */
 export async function showVegaLite(
@@ -77,38 +79,53 @@ export async function showVegaLite(
   // plan for a phone.
   const legends = checkIsNarrow() ? NARROW_COLUMNS : [undefined];
   // Vega's tooltip handler outlives no chart, and shows through the hover of the chart it belongs to.
-  const shown: {hover: ChartHover | undefined} = {hover: undefined};
+  const shown: ShownHover = {hover: undefined};
+  const hasBoundScales = checkHasScaleBoundInterval(spec);
   for (const [index, columns] of legends.entries()) {
     root.replaceChildren();
     // A spec without a width of its own fills the figure, the way a view does. Its description is its
     // name for a screen reader, and one without takes its title, as an R or Matplotlib chart does.
-    const {view, finalize} = await embed(
-      root,
-      {width: 'container', ...drawnSpec, description: name},
-      computeEmbedOptions(theme, columns, (event, value) =>
-        shown.hover?.hover(computeTooltipLines(value, readVegaDecimals(view)), {
-          x: event.clientX,
-          y: event.clientY
+    const releaseWheel = hasBoundScales ? attachCooperativeWheel(root, isCurrent) : undefined;
+    let result: Awaited<ReturnType<typeof embed>>;
+    try {
+      result = await embed(
+        root,
+        {width: 'container', ...drawnSpec, description: name},
+        computeEmbedOptions(theme, columns, (event, value) => {
+          const hover = shown.hover;
+          if (hover === undefined) {
+            return;
+          }
+          if (event === null) {
+            hover.show(undefined);
+            return;
+          }
+          hover.hover(computeTooltipLines(value, readVegaDecimals(view)), {
+            x: event.clientX,
+            y: event.clientY
+          });
         })
-      )
-    );
-    // A draw a newer one replaced releases its own chart, leaving the newer one's to be released.
-    if (!isCurrent()) {
-      finalize();
-      return undefined;
+      );
+    } catch (error) {
+      releaseWheel?.();
+      throw error;
     }
-    if (index < legends.length - 1 && checkIsLegendCut(root)) {
-      finalize();
-      continue;
-    }
-    const readMarks = () =>
-      sortMarks(readVegaMarks(view, (root.querySelector('svg') ?? root).getBoundingClientRect()));
-    const hover = attachHover(root, readMarks, 'library', name);
-    shown.hover = hover;
-    return () => {
-      hover.dispose();
+    const {view, finalize} = result;
+    const release = (): void => {
+      shown.hover = undefined;
+      releaseWheel?.();
       finalize();
     };
+    // A draw a newer one replaced releases its own chart, leaving the newer one's to be released.
+    if (!isCurrent()) {
+      release();
+      return undefined;
+    }
+    if (checkShouldRetryLegend(root, index, legends.length)) {
+      release();
+      continue;
+    }
+    return attachVegaHover(root, view, name, shown, release);
   }
   return undefined;
 }
@@ -193,10 +210,76 @@ export function parseSpec(specJson: string): Record<string, unknown> {
   return {...parsed, usermeta};
 }
 
+/** Whether a nested authored interval binds scales, with Vega-Lite's legacy `selection` precedence. */
+export function checkHasScaleBoundInterval(spec: Record<string, unknown>): boolean {
+  const legacy = spec.selection;
+  const hasLegacySelection = Boolean(legacy);
+  const hasBoundScales = hasLegacySelection
+    ? checkIsRecord(legacy) &&
+      Object.values(legacy).some(
+        selection => checkIsRecord(selection) && selection.type === 'interval' && selection.bind === 'scales'
+      )
+    : Array.isArray(spec.params) &&
+      spec.params.some(
+        param =>
+          checkIsRecord(param) &&
+          param.bind === 'scales' &&
+          (param.select === 'interval' || (checkIsRecord(param.select) && param.select.type === 'interval'))
+      );
+  if (hasBoundScales) {
+    return true;
+  }
+  for (const key of VIEW_KEYS) {
+    const views = spec[key];
+    if (Array.isArray(views) && views.some(view => checkIsRecord(view) && checkHasScaleBoundInterval(view))) {
+      return true;
+    }
+  }
+  return checkIsRecord(spec.spec) && checkHasScaleBoundInterval(spec.spec);
+}
+
+/** @sideEffect Attaches the native chart's hover and releases the chart even if hover disposal fails. */
+function attachVegaHover(
+  root: HTMLElement,
+  view: VegaView,
+  name: string,
+  shown: ShownHover,
+  release: () => void
+): () => void {
+  const readMarks = () =>
+    sortMarks(readVegaMarks(view, (root.querySelector('svg') ?? root).getBoundingClientRect()));
+  let hover: ChartHover;
+  try {
+    hover = attachHover(root, readMarks, 'library', name);
+  } catch (error) {
+    release();
+    throw error;
+  }
+  shown.hover = hover;
+  return () => {
+    try {
+      hover.dispose();
+    } finally {
+      release();
+    }
+  };
+}
+
+/** @sideEffect Keeps plain wheel away from Vega's consuming handlers without cancelling scrolling. */
+function attachCooperativeWheel(root: HTMLElement, isCurrent: () => boolean): () => void {
+  const onWheel = (event: WheelEvent): void => {
+    if (isCurrent() && !event.ctrlKey && !event.metaKey) {
+      event.stopPropagation();
+    }
+  };
+  root.addEventListener('wheel', onWheel, {capture: true, passive: true});
+  return () => root.removeEventListener('wheel', onWheel, {capture: true});
+}
+
 function computeEmbedOptions(
   theme: FrameTheme,
   legendColumns: number | undefined,
-  onTooltip: (event: MouseEvent, value: unknown) => void
+  onTooltip: (event: MouseEvent | null, value: unknown) => void
 ): VegaEmbedOptions {
   const base: VegaEmbedOptions = {
     ast: true,
@@ -259,8 +342,14 @@ function computeNarrowLegend(columns: number): Spec {
   };
 }
 
-/** True when a legend runs past the chart's right edge, where the chart's SVG cuts it off. */
-function checkIsLegendCut(root: HTMLElement): boolean {
+/**
+ * Whether another layout can recover a legend clipped past the chart's right edge.
+ * @sideEffect Reads the legend and chart bounds only while another attempt remains.
+ */
+function checkShouldRetryLegend(root: HTMLElement, attempt: number, attemptCount: number): boolean {
+  if (attempt >= attemptCount - 1) {
+    return false;
+  }
   const legend = root.querySelector('.role-legend');
   const chart = legend?.closest('svg');
   if (legend === null || chart === null || chart === undefined) {
