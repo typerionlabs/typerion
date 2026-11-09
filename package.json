@@ -18,7 +18,7 @@
     "storybook": "bun tools/repo/src/storybook.ts",
     "storybook:tailscale": "bun tools/repo/src/storybook.ts --tailscale",
     "test": "vp run -r --no-cache test",
-    "tsrs:build": "packages/compiler/scripts/tsrs/build.sh",
+    "tsrs:build": "bun tools/repo/src/tsrs/build.ts",
     "typecheck": "vp run -r --no-cache typecheck"
   },
   "devDependencies": {
