@@ -80,6 +80,9 @@ counter state, repeated mounting and retirement.
 rerunning the cell body. The host receives ordered `cell-text` values for the current run generation.
 Numbers use the reader's locale and the shared `@typerionlabs/format/numbers` policy.
 
+The canonical Markdown text parser keeps fence-looking lines inside a live JavaScript string or
+template in that expression. Fenced and indented code outside live expressions stays literal.
+
 One update accepts at most 1,000 values and 1,000,000 aggregate UTF-16 code units. Exact boundaries
 pass. Count refusal happens before signal reads, and an oversized prefix stops before the next
 value is formatted. A refusal fails its originating cell even if authored code catches the error.

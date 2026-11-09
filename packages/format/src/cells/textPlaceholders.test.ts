@@ -120,6 +120,43 @@ describe('listTextPlaceholders', () => {
     ).toEqual(expected);
   });
 
+  it.each(
+    ['\n', '\r\n'].flatMap(newline =>
+      ['Second ${outside}', '~~~js\n${literalMissing}\n~~~\n\nSecond ${outside}'].map(tail => ({
+        newline,
+        tail: tail.replaceAll('\n', newline)
+      }))
+    )
+  )('keeps a fence-looking line inside a live expression ($newline, $tail)', ({newline, tail}) => {
+    const expression = ['`first', '~~~text', 'last`'].join(newline);
+    const source = `\${${expression}}${newline}${newline}${tail}`;
+    const outsideFrom = source.indexOf('${outside}');
+    expect(listTextPlaceholders(source)).toEqual([
+      {expression, from: 0, to: expression.length + 3},
+      {expression: 'outside', from: outsideFrom, to: outsideFrom + '${outside}'.length}
+    ]);
+  });
+
+  it.each(['\n', '\r\n'])(
+    'keeps a native literal fence after an unmatched inline-code opener (%j)',
+    newline => {
+      const source = [
+        '`unclosed',
+        '',
+        '~~~text',
+        '`',
+        '${console.log("must stay literal")}',
+        '~~~',
+        '',
+        'Live ${outside}'
+      ].join(newline);
+      const from = source.indexOf('${outside}');
+      expect(listTextPlaceholders(source)).toEqual([
+        {expression: 'outside', from, to: from + '${outside}'.length}
+      ]);
+    }
+  );
+
   it.each(['~~~text', '```text'])(
     'keeps a note-local fence out of the following prose context (%s)',
     marker => {

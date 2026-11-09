@@ -19,15 +19,17 @@ export type TextCodeBlock = {
 
 export type ReadInlineEnd = (index: number) => number | undefined;
 
-type ReachabilityCursor = {index: number; blockIndex: number};
+type ReachabilityCursor = {index: number; blockIndex: number; isCodeSpan: boolean};
+
+type TextBlockBoundary = 'code' | 'note';
 
 type TextBlockContext = {
   readonly source: string;
   readonly lineStarts: readonly number[];
   readonly codeBlocks: readonly TextCodeBlock[];
   readonly collectCodeBlocks: () => void;
-  readonly confirmThrough: (offset: number) => boolean;
-  readonly probeReachability: (offset: number) => boolean;
+  readonly confirmThrough: (offset: number, boundary: TextBlockBoundary) => boolean;
+  readonly probeReachability: (offset: number, boundary: TextBlockBoundary) => boolean;
 };
 
 /*
@@ -36,6 +38,9 @@ type TextBlockContext = {
 
 const FENCE_BOUNDARY_LINES = 2;
 const markdown = createTextMarkdown();
+for (const ruleName of ['code', 'fence'] as const) {
+  installReachableCodeRule(ruleName);
+}
 markdown.block.ruler.before('table', 'typerion_note', readStaticNote, {
   alt: ['paragraph', 'reference', 'blockquote', 'list']
 });
@@ -71,6 +76,30 @@ export function readTextCodeBlocks(source: string, readInlineEnd: ReadInlineEnd)
   return context.codeBlocks;
 }
 
+/** @sideEffect Installs guards so multiline JavaScript owns its Markdown-looking lines. */
+function installReachableCodeRule(ruleName: 'code' | 'fence'): void {
+  const rule = markdown.block.ruler.__rules__.find(candidate => candidate.name === ruleName);
+  if (rule === undefined) {
+    throw new Error(`MarkdownIt is missing its native ${ruleName} rule.`);
+  }
+  const {fn, alt} = rule;
+  markdown.block.ruler.at(
+    ruleName,
+    (state, startLine, endLine, silent) => {
+      const context = state.env as TextBlockContext;
+      const from = context.lineStarts[startLine];
+      if (from === undefined) {
+        throw new Error('A Markdown code block starts outside its source.');
+      }
+      const canStart = silent
+        ? context.probeReachability(from, 'code')
+        : context.confirmThrough(from, 'code');
+      return canStart && fn(state, startLine, endLine, silent);
+    },
+    {alt}
+  );
+}
+
 function computeTextLineStarts(source: string): readonly number[] {
   const lineStarts = [0];
   for (let index = 0; index < source.length; index += 1) {
@@ -96,13 +125,13 @@ function readStaticNote(state: StateBlock, startLine: number, endLine: number, s
     return false;
   }
   // This first native block rule can confirm the preceding prefix, not the current rule's lookahead.
-  const reached = silent ? undefined : context.confirmThrough(from);
+  const reached = silent ? undefined : context.confirmThrough(from, 'note');
   // Quote pre-scans have not parsed their child code yet. Actual prose handles lazy root boundaries.
   if ((silent && state.parentType === 'blockquote') || matchNoteDefinition(source, from) === null) {
     return false;
   }
   if (silent) {
-    return context.probeReachability(from);
+    return context.probeReachability(from, 'note');
   }
   if (!reached) {
     return false;
@@ -127,7 +156,7 @@ function consumeStaticNote(
     nextLine += 1;
   }
   state.line = nextLine;
-  context.confirmThrough(to);
+  context.confirmThrough(to, 'note');
   return true;
 }
 
@@ -224,11 +253,12 @@ function createTextBlockContext(
 ): TextBlockContext {
   const codeBlocks: TextCodeBlock[] = [];
   let tokenIndex = 0;
-  const committed: ReachabilityCursor = {index: 0, blockIndex: 0};
-  const provisional: ReachabilityCursor = {index: 0, blockIndex: 0};
+  const committed: ReachabilityCursor = {index: 0, blockIndex: 0, isCodeSpan: false};
+  const provisional: ReachabilityCursor = {index: 0, blockIndex: 0, isCodeSpan: false};
   const resetProvisional = (): void => {
     provisional.index = committed.index;
     provisional.blockIndex = committed.blockIndex;
+    provisional.isCodeSpan = committed.isCodeSpan;
   };
   const collectCodeBlocks = (): void => {
     const previousBlockCount = codeBlocks.length;
@@ -243,38 +273,47 @@ function createTextBlockContext(
       resetProvisional();
     }
   };
-  const advance = (cursor: ReachabilityCursor, offset: number): boolean => {
+  const advance = (cursor: ReachabilityCursor, offset: number, boundary: TextBlockBoundary): boolean => {
     while (true) {
       const block = codeBlocks[cursor.blockIndex];
       if (block !== undefined && block.from <= cursor.index) {
         cursor.blockIndex += 1;
         cursor.index = Math.max(cursor.index, block.to);
+        cursor.isCodeSpan = false;
         continue;
       }
       if (cursor.index >= offset) {
-        return cursor.index === offset;
+        // Native code blocks outrank Markdown code-span lookahead, unlike live JavaScript spans.
+        return cursor.index === offset || (boundary === 'code' && cursor.isCodeSpan);
       }
-      const noteEnd =
-        cursor.index === 0 || source[cursor.index - 1] === '\n'
-          ? findNoteDefinitionEnd(source, cursor.index)
-          : undefined;
-      cursor.index = noteEnd ?? readInlineEnd(cursor.index) ?? cursor.index + 1;
+      advanceInlineCursor(source, cursor, readInlineEnd);
     }
   };
-  const confirmThrough = (offset: number): boolean => {
+  const confirmThrough = (offset: number, boundary: TextBlockBoundary): boolean => {
     collectCodeBlocks();
-    const reached = advance(committed, offset);
+    const reached = advance(committed, offset, boundary);
     // Without new code ownership both cursors follow the same path; keep useful forward probes.
     if (provisional.index < committed.index || provisional.blockIndex < committed.blockIndex) {
       resetProvisional();
     }
     return reached;
   };
-  const probeReachability = (offset: number): boolean => {
+  const probeReachability = (offset: number, boundary: TextBlockBoundary): boolean => {
     collectCodeBlocks();
-    return advance(provisional, offset);
+    return advance(provisional, offset, boundary);
   };
   return {source, lineStarts, codeBlocks, collectCodeBlocks, confirmThrough, probeReachability};
+}
+
+/** @sideEffect Records inline ownership so code blocks and notes retain their distinct precedence. */
+function advanceInlineCursor(source: string, cursor: ReachabilityCursor, readInlineEnd: ReadInlineEnd): void {
+  const noteEnd =
+    cursor.index === 0 || source[cursor.index - 1] === '\n'
+      ? findNoteDefinitionEnd(source, cursor.index)
+      : undefined;
+  const inlineEnd = noteEnd === undefined ? readInlineEnd(cursor.index) : undefined;
+  cursor.isCodeSpan = inlineEnd !== undefined && source[cursor.index] === '`';
+  cursor.index = noteEnd ?? inlineEnd ?? cursor.index + 1;
 }
 
 function readTextCodeBlock(source: string, lineStarts: readonly number[], token: Token): TextCodeBlock {
