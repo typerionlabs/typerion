@@ -2,9 +2,12 @@
  * The Worker's side of a lane: each run the runtime sends gets one reply, which the runtime checks.
  */
 
+import * as v from 'valibot';
+
 import {prepareTableClone, restoreTableColumns} from '#/sandbox/tableColumns.ts';
 import type {TableCloneTransport} from '#/sandbox/tableColumns.ts';
-import type {LaneDisposeRequest, LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
+import {laneChartRequestSchema} from '#/sandbox/workerLane.ts';
+import type {LaneChartRequest, LaneDisposeRequest, LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
 import {MAX_ERROR_LENGTH} from '#/schemas/messages.ts';
 
 /** @sideEffect Answers ordered lane work, with disposal allowed to interrupt a parked interpreter. */
@@ -15,7 +18,8 @@ export function answerLaneRuns(
     readonly modulePath: string;
     readonly generation: number;
   }) => Promise<void>,
-  lifetime: AbortController | undefined
+  lifetime: AbortController | undefined,
+  redrawChart?: (request: LaneChartRequest) => Promise<LaneReply>
 ): void {
   const work = {tail: Promise.resolve(), isDisposed: false};
   const reportFailure = (error: unknown): void => {
@@ -33,6 +37,7 @@ export function answerLaneRuns(
           readonly value:
             | LaneRunRequest
             | LaneDisposeRequest
+            | LaneChartRequest
             | {
                 readonly type: 'drop-cell';
                 readonly cellName: string;
@@ -61,6 +66,17 @@ export function answerLaneRuns(
         work.tail = work.tail
           .then(async () => {
             if (work.isDisposed) {
+              return;
+            }
+            if ('type' in request && request.type === 'redraw-chart') {
+              const parsed = v.safeParse(laneChartRequestSchema, request);
+              if (!parsed.success || redrawChart === undefined) {
+                throw new Error('This language cannot answer that chart request.');
+              }
+              const reply = await redrawChart(parsed.output);
+              if (!work.isDisposed) {
+                postLaneReply(reply);
+              }
               return;
             }
             if ('type' in request) {

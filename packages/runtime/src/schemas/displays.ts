@@ -1,6 +1,6 @@
 /*
- * A cell's figure, as it crosses from the runtime to the host and on into a display frame. Each kind is
- * one string, so its cap is a length check that costs nothing, whatever a forged message holds.
+ * A cell's figure crosses from the runtime to the host and into a display frame. Its variable content
+ * is one capped string, so refusing an oversized figure does not traverse its marks.
  */
 
 import * as v from 'valibot';
@@ -37,9 +37,69 @@ export const FIGURE_CAPS = {
  * Schemas.
  */
 
-const svgDisplaySchema = v.strictObject({
+const finiteNumberSchema = v.pipe(v.number(), v.finite());
+
+const axisPairSchema = v.pipe(
+  v.strictTuple([finiteNumberSchema, finiteNumberSchema]),
+  v.check(pair => pair[0] !== pair[1], 'Axis limits must be distinct.'),
+  v.readonly()
+);
+
+export const chartIdSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
+
+export const chartLimitsSchema = v.strictObject({
+  x: v.optional(axisPairSchema),
+  y: v.optional(axisPairSchema)
+});
+
+const continuousAxisSchema = v.pipe(
+  v.strictObject({
+    kind: v.literal('continuous'),
+    domain: axisPairSchema,
+    range: axisPairSchema,
+    scale: v.picklist(['linear', 'log'])
+  }),
+  v.check(
+    axis => axis.scale !== 'log' || axis.domain.every(value => value > 0),
+    'A logarithmic axis needs positive limits.'
+  )
+);
+
+const svgZoomMapSchema = v.pipe(
+  v.strictObject({
+    box: v.strictObject({
+      left: finiteNumberSchema,
+      top: finiteNumberSchema,
+      width: v.pipe(finiteNumberSchema, v.minValue(Number.MIN_VALUE)),
+      height: v.pipe(finiteNumberSchema, v.minValue(Number.MIN_VALUE))
+    }),
+    x: v.optional(continuousAxisSchema),
+    y: v.optional(continuousAxisSchema),
+    isZoomed: v.boolean()
+  }),
+  v.check(map => map.x !== undefined || map.y !== undefined, 'A zoomable plot needs a continuous axis.')
+);
+
+const svgMarkupSchema = v.pipe(v.string(), v.maxLength(FIGURE_CAPS.svg.length));
+
+const svgDisplaySchema = v.pipe(
+  v.strictObject({
+    kind: v.literal('svg'),
+    markup: svgMarkupSchema,
+    chartId: v.optional(chartIdSchema),
+    zoom: v.optional(svgZoomMapSchema)
+  }),
+  v.check(
+    figure => (figure.chartId === undefined) === (figure.zoom === undefined),
+    'A zoomable figure names its retained chart.'
+  )
+);
+
+export const chartRedrawSchema = v.strictObject({
   kind: v.literal('svg'),
-  markup: v.pipe(v.string(), v.maxLength(FIGURE_CAPS.svg.length))
+  markup: svgMarkupSchema,
+  chartId: chartIdSchema,
+  zoom: svgZoomMapSchema
 });
 
 /** The spec as JSON text, so it holds plain data by construction and the frame parses it once. */
@@ -64,6 +124,10 @@ export const displayFailureSchema = v.picklist(['load', 'draw']);
 /*
  * Inferred types.
  */
+
+export type ChartLimits = v.InferOutput<typeof chartLimitsSchema>;
+
+export type ChartRedraw = v.InferOutput<typeof chartRedrawSchema>;
 
 /** A figure a display frame draws: an SVG document, or a Vega-Lite spec. */
 export type FigureValue = v.InferOutput<typeof figureValueSchema>;

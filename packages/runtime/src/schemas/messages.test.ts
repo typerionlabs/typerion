@@ -266,3 +266,68 @@ describe('cell-text messages', () => {
     ).toBe(true);
   });
 });
+
+describe('chart redraw coordinate pairs', () => {
+  const request = {
+    channel: RUNTIME_CHANNEL,
+    type: 'redraw-chart',
+    requestId: 0,
+    cellName: 'figure',
+    generation: 0,
+    chartId: 1,
+    limits: {x: [1, 2], y: [1, 2]}
+  };
+  const axis = {kind: 'continuous', domain: [1, 2], range: [0, 10], scale: 'linear'};
+  const redraw = {
+    kind: 'svg',
+    markup: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    chartId: 1,
+    zoom: {
+      box: {left: 0, top: 0, width: 10, height: 10},
+      isZoomed: false,
+      x: axis,
+      y: axis
+    }
+  };
+  const reply = {
+    channel: RUNTIME_CHANNEL,
+    generation: 0,
+    event: {
+      channel: RUNTIME_CHANNEL,
+      type: 'chart-redrawn',
+      requestId: 0,
+      name: 'figure',
+      chartId: 1,
+      redraw
+    }
+  };
+
+  test.each(['x', 'y'])('rejects a third %s request coordinate', channel => {
+    expect(v.safeParse(hostMessageSchema, request).success).toBe(true);
+    const malformed = {
+      ...request,
+      limits: {...request.limits, [channel]: [1, 2, 3]}
+    };
+    expect(v.safeParse(hostMessageSchema, malformed).success).toBe(false);
+  });
+
+  test.each([
+    ['x', 'domain'],
+    ['x', 'range'],
+    ['y', 'domain'],
+    ['y', 'range']
+  ])('rejects a third %s %s reply coordinate', (channel, coordinate) => {
+    expect(v.safeParse(runtimeEnvelopeSchema, reply).success).toBe(true);
+    const malformed = {
+      ...reply,
+      event: {
+        ...reply.event,
+        redraw: {
+          ...redraw,
+          zoom: {...redraw.zoom, [channel]: {...axis, [coordinate]: [1, 2, 3]}}
+        }
+      }
+    };
+    expect(v.safeParse(runtimeEnvelopeSchema, malformed).success).toBe(false);
+  });
+});

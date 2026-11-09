@@ -1,5 +1,6 @@
 import {expect, test} from 'vite-plus/test';
 
+import MATPLOTLIB_CHART from '#/sandbox/python/matplotlibChart.py?raw';
 import {loadPyodide} from '#/sandbox/python/pyodide.ts';
 import RUN_CELL from '#/sandbox/python/runCell.py?raw';
 import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
@@ -11,14 +12,18 @@ test(
   'table schema follows live Python exports and aliases, not retired namespaces or object IDs',
   async () => {
     const python = await loadPyodide();
+    python.runPython(MATPLOTLIB_CHART);
     python.runPython(RUN_CELL);
     python.runPython(`
 async def probe_table_ownership():
     columns = [{'name': 'n', 'type': 'number', 'hasBlank': False}]
     selected = {'cell.selected': {'language': 'typescript', 'values': {'rows': []},
                                 'columnTypes': {'rows': {'columnTypes': columns, 'values': {}}}, 'leftBehind': {}}}
+    next_chart_id = 0
     async def run(name, source, inputs=None, live=()):
-        return await run_cell(name, 'cell.' + name, source, inputs or {}, list(live), 1)
+        nonlocal next_chart_id
+        next_chart_id += 1
+        return await run_cell(name, 'cell.' + name, source, inputs or {}, list(live), 1, next_chart_id)
     def imported(name):
         return {'cell.' + name: {'language': 'python', 'values': {}, 'leftBehind': {}}}
 

@@ -8,6 +8,8 @@ import * as v from 'valibot';
 
 import {checkIsSignal} from '#/sandbox/signals.ts';
 import {prepareTableClone, restoreTableColumns} from '#/sandbox/tableColumns.ts';
+import {chartIdSchema, chartLimitsSchema, chartRedrawSchema, figureValueSchema} from '#/schemas/displays.ts';
+import type {ChartLimits, ChartRedraw, FigureValue} from '#/schemas/displays.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {
   LOG_LEVELS,
@@ -60,6 +62,7 @@ export type LaneResult =
       readonly exports: Readonly<Record<string, unknown>>;
       /** Each shared name that stays the lane's code, such as a function, by its type there. */
       readonly code: Readonly<Record<string, string>>;
+      display?: FigureValue;
     }
   | {readonly kind: 'failed'; readonly error: string};
 
@@ -72,6 +75,33 @@ export type Lane = {
   readonly stop: (cellName: string) => boolean;
   /** Forgets a cell's retained namespace, ending the Worker only if that cell is running. */
   readonly dropCell: (cellName: string, modulePath: string) => void;
+};
+
+export type ChartLane = Lane & {
+  readonly redrawChart: (
+    cellName: string,
+    generation: number,
+    chartId: number,
+    limits: ChartLimits | undefined
+  ) => Promise<ChartRedraw | undefined>;
+  readonly dispose: () => void;
+};
+
+type PendingRedraw = {
+  readonly cellName: string;
+  readonly generation: number;
+  readonly chartId: number;
+  readonly worker: Worker;
+  readonly resolve: (redraw: ChartRedraw | undefined) => void;
+  readonly reject: (error: Error) => void;
+  isSent: boolean;
+};
+
+type PendingRun = {
+  readonly cellName: string;
+  readonly modulePath: string;
+  readonly generation: number;
+  readonly resolve: (result: LaneResult) => void;
 };
 
 export type LaneEvents = {
@@ -110,6 +140,8 @@ export type SharedExports = {
 
 const RESTART_HINT = 'It starts afresh for the next run.';
 
+const MAX_SCHEDULED_REDRAWS = 50;
+
 /*
  * Schemas.
  */
@@ -127,6 +159,15 @@ const logEntrySchema = v.strictObject({
 
 const cellNameSchema = v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH));
 
+export const laneChartRequestSchema = v.strictObject({
+  type: v.literal('redraw-chart'),
+  id: idSchema,
+  cellName: cellNameSchema,
+  generation: generationSchema,
+  chartId: chartIdSchema,
+  limits: v.undefinedable(chartLimitsSchema)
+});
+
 /*
  * Inferred types.
  */
@@ -137,9 +178,11 @@ export type LanePackages = v.InferOutput<typeof installedPackagesSchema>;
 
 export type LaneReply = v.InferOutput<ReturnType<typeof createReplySchema>>;
 
+export type LaneChartRequest = v.InferOutput<typeof laneChartRequestSchema>;
+
 /** @sideEffect The lane starts its Worker on its first run. */
-export function createWorkerLane(
-  config: {
+export function createWorkerLane<
+  const Config extends {
     /** Starts the lane's Worker, which Vite finds and builds by its `new Worker(new URL(…))`. */
     readonly startWorker: () => Worker;
     /** Whether the parent ends the Worker or asks it to close its owned interpreter first. */
@@ -153,26 +196,29 @@ export function createWorkerLane(
      * without one has no packages to report, so a report from its cells' code is dropped.
      */
     readonly packageEcosystem: PackageEcosystem | undefined;
-  },
-  events: LaneEvents
-): Lane {
+    readonly chartRedraw?: 'supported';
+  }
+>(config: Config, events: LaneEvents): Config extends {readonly chartRedraw: 'supported'} ? ChartLane : Lane {
   const replySchema = createReplySchema(config.sharedNamePattern);
   const stoppedMessage = `This cell was stopped before it finished. ${config.languageName} starts afresh for the next run.`;
   const retiredMessage = 'This cell was retired before its queued run started.';
-  const state: {worker: Worker | undefined; nextId: number; tail: Promise<unknown>} = {
+  const disposedMessage = `${config.languageName} was disposed.`;
+  const state: {worker: Worker | undefined; nextId: number; tail: Promise<unknown>; isDisposed: boolean} = {
     worker: undefined,
     nextId: 1,
-    tail: Promise.resolve()
+    tail: Promise.resolve(),
+    isDisposed: false
   };
   const generationByCell = new Map<string, number>();
   const queuedByCell = new Map<string, {count: number; isRetired: boolean}>();
-  const pending = new Map<
-    number,
-    {readonly cellName: string; readonly generation: number; readonly resolve: (result: LaneResult) => void}
-  >();
+  const redraws = config.chartRedraw === 'supported' ? new Map<number, PendingRedraw>() : undefined;
+  const pending = new Map<number, PendingRun>();
 
-  /** @sideEffect Ends the Worker, fails every run it owes with `error`, and says so. */
-  const end = (stopped: Worker, error: string): void => {
+  /**
+   * @sideEffect Ends the Worker and settles its work,
+   * recovering live cells only while the runtime remains open.
+   */
+  const end = (stopped: Worker, error: string, ending: 'recover' | 'dispose' = 'recover'): void => {
     if (state.worker !== stopped) {
       return;
     }
@@ -182,18 +228,64 @@ export function createWorkerLane(
     } else {
       stopped.postMessage(prepareTableClone({type: 'dispose'} satisfies LaneDisposeRequest));
     }
-    const endedBy = [...pending.values()][0]?.cellName;
-    for (const waiting of pending.values()) {
-      waiting.resolve({kind: 'failed', error});
+    const endedBy = pending.values().next().value?.cellName ?? findSentRedraw(redraws, undefined)?.cellName;
+    settleLaneWork(pending, generationByCell, redraws, error);
+    if (ending === 'recover') {
+      events.onEnd(endedBy);
     }
-    pending.clear();
-    generationByCell.clear();
-    events.onEnd(endedBy);
   };
 
   const settle = (id: number, result: LaneResult): void => {
     pending.get(id)?.resolve(result);
     pending.delete(id);
+  };
+
+  /** @sideEffect Drops a refused Python body before its result unlocks the next queued run. */
+  const retireRefusedRun = (id: number): void => {
+    const owner = pending.get(id);
+    const worker = state.worker;
+    if (
+      config.chartRedraw !== 'supported' ||
+      owner === undefined ||
+      worker === undefined ||
+      generationByCell.get(owner.cellName) !== owner.generation
+    ) {
+      return;
+    }
+    generationByCell.delete(owner.cellName);
+    worker.postMessage(
+      prepareTableClone({
+        type: 'drop-cell',
+        cellName: owner.cellName,
+        modulePath: owner.modulePath,
+        generation: owner.generation
+      })
+    );
+  };
+
+  const answerRedraw = (id: number, redraw: ChartRedraw | undefined, error: string | undefined): void => {
+    const query = redraws?.get(id);
+    if (query === undefined) {
+      return;
+    }
+    redraws?.delete(id);
+    if (error !== undefined) {
+      query.reject(new Error(error));
+    } else if (redraw !== undefined && redraw.chartId !== query.chartId) {
+      query.reject(new Error('Python answered for a different retained figure.'));
+    } else {
+      query.resolve(redraw);
+    }
+  };
+  const cancelQueuedRedraws = (cellName: string): void => {
+    if (redraws === undefined) {
+      return;
+    }
+    for (const [id, query] of redraws) {
+      if (query.cellName === cellName && !query.isSent) {
+        answerRedraw(id, undefined, undefined);
+      }
+    }
   };
 
   const answer = (worker: Worker, reply: LaneReply): void => {
@@ -212,7 +304,14 @@ export function createWorkerLane(
           events.onPackages(waiting.cellName, waiting.generation, config.packageEcosystem, installed);
         }
       },
-      finished: ({id, exports, code}) => settle(id, {kind: 'finished', exports, code}),
+      finished: ({id, exports, code, display}) => {
+        const result: Extract<LaneResult, {readonly kind: 'finished'}> = {kind: 'finished', exports, code};
+        if (display !== undefined) {
+          result.display = display;
+        }
+        settle(id, result);
+      },
+      'chart-redrawn': ({id, redraw, error}) => answerRedraw(id, redraw, error),
       failed: ({id, error, isFatal}) => {
         if (isFatal) {
           end(worker, error);
@@ -229,7 +328,12 @@ export function createWorkerLane(
   /** A reply the runtime can't read still ends its run, so the cell never waits for good. */
   const refuse = (data: unknown, issue: string): void => {
     const id = readReplyId(data);
+    if (id !== undefined && redraws?.has(id)) {
+      answerRedraw(id, undefined, `${config.languageName} sent an unreadable figure: ${issue}`);
+      return;
+    }
     if (id !== undefined) {
+      retireRefusedRun(id);
       settle(id, {
         kind: 'failed',
         error: `${config.languageName} sent a result the runtime can't read: ${issue}`
@@ -278,7 +382,12 @@ export function createWorkerLane(
       const id = state.nextId;
       state.nextId += 1;
       generationByCell.set(request.cellName, request.generation);
-      pending.set(id, {cellName: request.cellName, generation: request.generation, resolve});
+      pending.set(id, {
+        cellName: request.cellName,
+        modulePath: request.modulePath,
+        generation: request.generation,
+        resolve
+      });
       try {
         const transport = prepareTableClone({...request, id} satisfies LaneRunRequest);
         readWorker().postMessage(transport);
@@ -290,9 +399,10 @@ export function createWorkerLane(
       }
     });
 
-  return {
+  const lane: Lane = {
     run: request => {
       const cellName = request.cellName;
+      cancelQueuedRedraws(cellName);
       const queuedCell = queuedByCell.get(cellName);
       const queued = queuedCell ?? {count: 0, isRetired: false};
       if (queuedCell === undefined) {
@@ -305,6 +415,9 @@ export function createWorkerLane(
         if (queued.count === 0 && queuedByCell.get(cellName) === queued) {
           queuedByCell.delete(cellName);
         }
+        if (state.isDisposed) {
+          return {kind: 'failed', error: disposedMessage};
+        }
         if (queued.isRetired) {
           return {kind: 'failed', error: retiredMessage};
         }
@@ -314,7 +427,10 @@ export function createWorkerLane(
       return result;
     },
     stop: cellName => {
-      const isRunning = [...pending.values()].some(waiting => waiting.cellName === cellName);
+      cancelQueuedRedraws(cellName);
+      const isRunning =
+        [...pending.values()].some(waiting => waiting.cellName === cellName) ||
+        findSentRedraw(redraws, cellName) !== undefined;
       if (state.worker === undefined || !isRunning) {
         return false;
       }
@@ -322,6 +438,9 @@ export function createWorkerLane(
       return true;
     },
     dropCell: (cellName, modulePath) => {
+      const isRunning =
+        [...pending.values()].some(waiting => waiting.cellName === cellName) ||
+        findSentRedraw(redraws, cellName) !== undefined;
       const queued = queuedByCell.get(cellName);
       if (queued !== undefined) {
         queued.isRetired = true;
@@ -332,16 +451,75 @@ export function createWorkerLane(
       if (state.worker === undefined) {
         return;
       }
-      const isRunning = [...pending.values()].some(waiting => waiting.cellName === cellName);
       if (isRunning) {
         end(state.worker, stoppedMessage);
         return;
+      }
+      if (redraws !== undefined) {
+        for (const [id, query] of redraws) {
+          if (query.cellName === cellName) {
+            answerRedraw(id, undefined, undefined);
+          }
+        }
       }
       if (generation !== undefined) {
         state.worker.postMessage(prepareTableClone({type: 'drop-cell', cellName, modulePath, generation}));
       }
     }
   };
+  if (redraws === undefined) {
+    return lane as Config extends {readonly chartRedraw: 'supported'} ? ChartLane : Lane;
+  }
+  // Cancelled queries retain their callback until the shared tail drains it.
+  let scheduledRedrawCount = 0;
+  const redrawChart: ChartLane['redrawChart'] = (cellName, generation, chartId, limits) => {
+    const worker = state.worker;
+    if (worker === undefined || generationByCell.get(cellName) !== generation) {
+      return Promise.resolve(undefined);
+    }
+    if (scheduledRedrawCount >= MAX_SCHEDULED_REDRAWS) {
+      return Promise.reject(
+        new Error('Too many chart redraws are scheduled. Wait for pending work to finish.')
+      );
+    }
+    scheduledRedrawCount += 1;
+    const id = state.nextId;
+    state.nextId += 1;
+    const request: LaneChartRequest = {type: 'redraw-chart', id, cellName, generation, chartId, limits};
+    const answered = new Promise<ChartRedraw | undefined>((resolve, reject) => {
+      redraws.set(id, {cellName, generation, chartId, worker, resolve, reject, isSent: false});
+    });
+    state.tail = state.tail.then(async () => {
+      try {
+        const query = redraws.get(id);
+        if (query === undefined) {
+          return;
+        }
+        if (state.worker !== query.worker || generationByCell.get(cellName) !== generation) {
+          answerRedraw(id, undefined, undefined);
+          return;
+        }
+        query.isSent = true;
+        worker.postMessage(prepareTableClone(request));
+        await answered;
+      } catch (error) {
+        answerRedraw(id, undefined, error instanceof Error ? error.message : String(error));
+      } finally {
+        scheduledRedrawCount -= 1;
+      }
+    });
+    return answered;
+  };
+  return {
+    ...lane,
+    redrawChart,
+    dispose: () => {
+      state.isDisposed = true;
+      if (state.worker !== undefined) {
+        end(state.worker, disposedMessage, 'dispose');
+      }
+    }
+  } as Config extends {readonly chartRedraw: 'supported'} ? ChartLane : Lane;
 }
 
 /*
@@ -373,6 +551,27 @@ export function readLaneInput(exported: SharedExports, readerName: string, owner
   return {language: exported.language, values, leftBehind};
 }
 
+/** @sideEffect Settles the ended Worker's runs and redraws, and clears their generations. */
+function settleLaneWork(
+  pending: Map<number, PendingRun>,
+  generationByCell: Map<string, number>,
+  redraws: Map<number, PendingRedraw> | undefined,
+  error: string
+): void {
+  for (const waiting of pending.values()) {
+    waiting.resolve({kind: 'failed', error});
+  }
+  pending.clear();
+  generationByCell.clear();
+  if (redraws === undefined) {
+    return;
+  }
+  for (const query of redraws.values()) {
+    query.resolve(undefined);
+  }
+  redraws.clear();
+}
+
 /**
  * A lane's cell code can post from the Worker as the runner does, so the runtime reads every reply
  * through this before it trusts one.
@@ -395,7 +594,14 @@ function createReplySchema(sharedNamePattern: RegExp) {
       code: v.pipe(
         v.record(sharedNameSchema, v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))),
         v.check(checkIsWithinExports)
-      )
+      ),
+      display: v.optional(figureValueSchema)
+    }),
+    v.strictObject({
+      type: v.literal('chart-redrawn'),
+      id: idSchema,
+      redraw: v.optional(chartRedrawSchema),
+      error: v.optional(errorSchema)
     }),
     /** `isFatal` when the language can't go on, so the Worker must end. */
     v.strictObject({type: v.literal('failed'), id: idSchema, error: errorSchema, isFatal: v.boolean()}),
@@ -433,4 +639,19 @@ function describeUncloneable(value: unknown, languageName: string): string | und
   } catch {
     return `a value with no ${languageName} form`;
   }
+}
+
+function findSentRedraw(
+  queries: ReadonlyMap<number, PendingRedraw> | undefined,
+  cellName: string | undefined
+): PendingRedraw | undefined {
+  if (queries === undefined) {
+    return undefined;
+  }
+  for (const query of queries.values()) {
+    if (query.isSent && (cellName === undefined || query.cellName === cellName)) {
+      return query;
+    }
+  }
+  return undefined;
 }

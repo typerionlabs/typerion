@@ -56,6 +56,7 @@ vi.mock('@typerionlabs/runtime', async importOriginal => {
         setControl: vi.fn(),
         tick: vi.fn(),
         queryTable: vi.fn(async () => undefined),
+        redrawChart: vi.fn(async () => undefined),
         setTableSelection: vi.fn(),
         setTableMatch: vi.fn(),
         stopCell: vi.fn()

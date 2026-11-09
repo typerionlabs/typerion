@@ -3,7 +3,7 @@ import * as v from 'valibot';
 import {checkOwnsViewFrame, computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
 import {checkIsControlValue, controlSnapshotsSchema, findUnheldControl} from '#/schemas/controls.ts';
 import type {ControlDescriptor, ControlValue} from '#/schemas/controls.ts';
-import type {DisplayValue} from '#/schemas/displays.ts';
+import type {ChartLimits, ChartRedraw, DisplayValue} from '#/schemas/displays.ts';
 import {
   hostMessageSchema,
   MAX_DROP_CELLS,
@@ -13,7 +13,13 @@ import {
   runtimeEnvelopeSchema,
   runtimeMessageSchema
 } from '#/schemas/messages.ts';
-import type {FrameTheme, HostMessage, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
+import type {
+  chartRedrawnMessageSchema,
+  FrameTheme,
+  HostMessage,
+  RunCell,
+  RuntimeMessage
+} from '#/schemas/messages.ts';
 import type {TableMatch, TablePage, TableQuery, TableSelection} from '#/schemas/tables.ts';
 
 /*
@@ -61,6 +67,16 @@ export type RuntimeHost = {
    */
   readonly queryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
   /**
+   * Redraws the current retained Matplotlib figure without evaluating its author.
+   * Reset with `undefined` limits. Retired figures and cancelled queries resolve to `undefined`.
+   * @throws For invalid limits, a full pending queue or a figure that cannot be redrawn.
+   */
+  readonly redrawChart: (
+    cellName: string,
+    chartId: number,
+    limits: ChartLimits | undefined
+  ) => Promise<ChartRedraw | undefined>;
+  /**
    * The rows a reader picked from a cell's table, as their `revision`th change. The latest for each
    * cell is held until the runtime is ready, so picks made before it loads count. A cell the next run
    * doesn't hold loses its picks.
@@ -106,6 +122,17 @@ type ViewManifest = {readonly runId: number; readonly viewNames: Set<string>};
 
 type ViewRemountMessage = Extract<HostMessage, {readonly type: 'remount-views'}>;
 
+type ChartOwner = {readonly chartId: number; readonly generation: number};
+
+type ChartRequest = Extract<HostMessage, {readonly type: 'redraw-chart'}>;
+
+type PendingChartRedraw = {
+  readonly cellName: string;
+  readonly owner: ChartOwner;
+  readonly resolve: (redraw: ChartRedraw | undefined) => void;
+  readonly reject: (error: Error) => void;
+};
+
 /*
  * Constants.
  */
@@ -137,7 +164,7 @@ const HTTP_PORT = '80';
 
 const HTTPS_PORT = '443';
 
-/** The most table questions waiting at once. The oldest is let go first, as unanswered. */
+/** Chart work may outlive its answer, so only table queries evict their oldest question. */
 const MAX_PENDING_QUERIES = 50;
 
 const FLOOD_MESSAGE =
@@ -206,6 +233,7 @@ export function createRuntimeHost(
   const send = (message: HostMessage): void => {
     frame.contentWindow?.postMessage(message, sandboxOrigin);
   };
+  const chartQueries = createChartQueries(state, generationByCell, send);
   const sendPicks = (message: PickMessage | RowPicksInput): void => {
     const parsed = v.safeParse(hostMessageSchema, message);
     if (!parsed.success) {
@@ -265,6 +293,7 @@ export function createRuntimeHost(
     state.waiting = [];
   };
   const markRead = (message: RuntimeMessage): void => {
+    chartQueries.read(message);
     if (message.type === 'ready') {
       sendHeld();
     }
@@ -288,6 +317,10 @@ export function createRuntimeHost(
     }
     const {event: message} = envelope;
     if (checkIsRetiredCellMessage(envelope, generationByCell)) {
+      return;
+    }
+    if (message.type === 'chart-redrawn') {
+      chartQueries.answer(message);
       return;
     }
     if (message.type === 'table-page') {
@@ -326,6 +359,7 @@ export function createRuntimeHost(
       });
       const runId = state.nextRunId;
       state.nextRunId += 1;
+      chartQueries.reset();
       const names = new Set(cells.map(cell => cell.name));
       const cellGenerations = [...names].map(name => {
         const known = generationByCell.get(name);
@@ -398,6 +432,7 @@ export function createRuntimeHost(
       sendTheme();
     },
     stopCell: cellName => {
+      chartQueries.cancelCell(cellName);
       if (state.isReady) {
         send({channel: RUNTIME_CHANNEL, type: 'stop-cell', cellName});
       }
@@ -413,6 +448,7 @@ export function createRuntimeHost(
       }
       runs.dropCells(dropped);
       queries.dropCells(dropped);
+      chartQueries.dropCells(dropped);
       for (const name of dropped) {
         state.manifest?.viewNames.delete(name);
         generationByCell.delete(name);
@@ -479,12 +515,14 @@ export function createRuntimeHost(
       });
     },
     dispose: () => {
+      chartQueries.dispose();
       state.isDisposed = true;
       state.manifest = undefined;
       state.waiting = [];
       window.removeEventListener('message', handleMessage);
       queries.letGoAll();
-    }
+    },
+    redrawChart: chartQueries.redrawChart
   };
 }
 
@@ -673,6 +711,142 @@ function checkIsRunResult(
   }
   const isHeld = message.type !== 'cell-finished' || findUnheldControl(message.controls) === undefined;
   return isHeld && runs.checkIsInRun(message.runId, message.name);
+}
+
+function createChartQueries(
+  state: {
+    readonly isReady: boolean;
+    readonly isDisposed: boolean;
+    readonly manifest: ViewManifest | undefined;
+  },
+  generationByCell: ReadonlyMap<string, number>,
+  send: (message: HostMessage) => void
+) {
+  const figures = new Map<string, ChartOwner>();
+  const waiting = new Map<number, PendingChartRedraw>();
+  const next = {requestId: 0};
+  const cancel = (requestId: number): void => {
+    waiting.get(requestId)?.resolve(undefined);
+    waiting.delete(requestId);
+  };
+  const cancelCell = (cellName: string): void => {
+    for (const [requestId, query] of waiting) {
+      if (query.cellName === cellName) {
+        cancel(requestId);
+      }
+    }
+  };
+  const reset = (): void => {
+    for (const requestId of waiting.keys()) {
+      cancel(requestId);
+    }
+    figures.clear();
+  };
+  return {
+    cancelCell,
+    reset,
+    read: (message: RuntimeMessage): void => {
+      if (!('runId' in message) || !('name' in message) || message.runId !== state.manifest?.runId) {
+        return;
+      }
+      cancelCell(message.name);
+      figures.delete(message.name);
+      if (message.type !== 'cell-finished' || message.display?.kind !== 'svg') {
+        return;
+      }
+      recordFigure(figures, generationByCell, message.name, message.display);
+    },
+    answer: (message: v.InferOutput<typeof chartRedrawnMessageSchema>): void => {
+      const query = waiting.get(message.requestId);
+      if (query === undefined || query.cellName !== message.name || query.owner.chartId !== message.chartId) {
+        return;
+      }
+      waiting.delete(message.requestId);
+      if (figures.get(message.name) !== query.owner) {
+        query.resolve(undefined);
+      } else if (message.error !== undefined) {
+        query.reject(new Error(message.error));
+      } else {
+        if (message.redraw === undefined) {
+          figures.delete(message.name);
+        }
+        query.resolve(message.redraw);
+      }
+    },
+    dropCells: (names: ReadonlySet<string>): void => {
+      for (const name of names) {
+        cancelCell(name);
+        figures.delete(name);
+      }
+    },
+    dispose: (): void => {
+      if (state.isReady && figures.size > 0) {
+        const names = [...figures.keys()];
+        for (let offset = 0; offset < names.length; offset += MAX_DROP_CELLS) {
+          send({
+            channel: RUNTIME_CHANNEL,
+            type: 'drop-cells',
+            names: names.slice(offset, offset + MAX_DROP_CELLS)
+          });
+        }
+      }
+      reset();
+    },
+    redrawChart: (
+      cellName: string,
+      chartId: number,
+      limits: ChartLimits | undefined
+    ): Promise<ChartRedraw | undefined> => {
+      const owner = figures.get(cellName);
+      if (state.isDisposed || !state.isReady || owner === undefined || owner.chartId !== chartId) {
+        return Promise.resolve(undefined);
+      }
+      if (waiting.size >= MAX_PENDING_QUERIES) {
+        throw new Error('Too many chart redraws are pending. Wait for one to finish.');
+      }
+      const requestId = next.requestId;
+      const request = parseChartRequest({
+        channel: RUNTIME_CHANNEL,
+        type: 'redraw-chart',
+        requestId,
+        cellName,
+        generation: owner.generation,
+        chartId,
+        limits
+      });
+      next.requestId += 1;
+      const result = new Promise<ChartRedraw | undefined>((resolve, reject) => {
+        waiting.set(requestId, {cellName, owner, resolve, reject});
+      });
+      send(request);
+      return result;
+    }
+  };
+}
+
+/** @sideEffect Writes `figures`. */
+function recordFigure(
+  figures: Map<string, ChartOwner>,
+  generationByCell: ReadonlyMap<string, number>,
+  cellName: string,
+  display: Extract<DisplayValue, {readonly kind: 'svg'}>
+): void {
+  const generation = generationByCell.get(cellName);
+  if (display.chartId !== undefined && generation !== undefined) {
+    figures.set(cellName, {chartId: display.chartId, generation});
+  }
+}
+
+/** @throws When a chart request cannot cross the runtime boundary. */
+function parseChartRequest(request: ChartRequest): ChartRequest {
+  const parsed = v.safeParse(hostMessageSchema, request);
+  if (!parsed.success) {
+    throw new TypeError(`These chart limits cannot be used: ${parsed.issues[0].message}`);
+  }
+  if (parsed.output.type !== 'redraw-chart') {
+    throw new TypeError('These chart limits cannot be used: Invalid request.');
+  }
+  return parsed.output;
 }
 
 /**

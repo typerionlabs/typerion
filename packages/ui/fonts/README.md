@@ -13,3 +13,8 @@ few symbols the site uses. A character outside it falls back to the system font 
 Typerion Sans is Nebula Sans with its family names renamed in the `name` table, since the SIL Open
 Font License forbids a modified version from using its Reserved Font Names, Nebula and Source. Its
 copyright notice is kept, and `LICENSE-NebulaSans.txt` and `OFL-Michroma.txt` apply.
+
+The chart `.woff` faces are unchanged copies from `poc/sandbox/public/fonts/` in the frozen PoC
+at `8d88769d`. They keep the same glyphs and advance widths as the page subset and share the
+family name Typerion Sans across weights. Matplotlib's fontTools reads WOFF without an additional
+Brotli package. `LICENSE-NebulaSans.txt` also covers these chart faces.

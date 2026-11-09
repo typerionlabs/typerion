@@ -113,6 +113,7 @@ def forget_cell(module_path):
 
 def drop_cell(cell_name, module_path, generation):
     """Cancel the cell's tasks and forget its retained objects and imported namespace."""
+    retire_chart(cell_name, generation)
     for task in asyncio.all_tasks(asyncio.get_event_loop()):
         context = task.get_context()
         if context.get(_running_cell) == cell_name and context.get(_running_generation) == generation:
@@ -128,7 +129,7 @@ def drop_cell(cell_name, module_path, generation):
         delattr(package, name)
 
 
-async def run_cell(cell_name, module_path, source, inputs, live_paths, generation):
+async def run_cell(cell_name, module_path, source, inputs, live_paths, generation, chart_id):
     """Run one cell, given each cell it imports by the module Python imports it as.
 
     `live_paths` are the modules of the Python cells whose last run finished, whose objects are kept.
@@ -144,11 +145,18 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
     schema_token = _schema_owner.set(module_path)
     token = _running_cell.set(cell_name)
     generation_token = _running_generation.set(generation)
+    owner, chart_token = begin_chart(cell_name, generation, chart_id)
+    outcome = 'failed'
     try:
+        await prepare_matplotlib()
         _share_all(inputs)
         namespace = {'__name__': module_path}
         await eval_code_async(source, globals=namespace, filename=_CELL_FILE_PREFIX + cell_name, return_mode='none')
-        return _shared_of(namespace, module_path)
+        result = _shared_of(namespace, module_path)
+        if owner['display'] is not None:
+            result['display'] = owner['display']
+        outcome = 'finished'
+        return result
     except _CellError as error:
         return {'error': str(error)}
     except BaseException as error:
@@ -156,6 +164,7 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
     finally:
         sys.stdout.flush()
         sys.stderr.flush()
+        finish_chart(owner, chart_token, outcome)
         _running_cell.reset(token)
         _running_generation.reset(generation_token)
         if module_path not in _cell_objects:

@@ -85,6 +85,31 @@ pass. Count refusal happens before signal reads, and an oversized prefix stops b
 value is formatted. A refusal fails its originating cell even if authored code catches the error.
 Retirement stops its subscriptions and makes retained `display` functions reject further use.
 
+## Matplotlib figures
+
+Python cells use `from typerion import chart` and `chart(figure, alt='Trial yields')` to show a real
+Matplotlib `Figure`. A cell shows one figure. Ordinary `__all__` exports keep their Python object
+identity, and drawing a figure does not require `__all__`.
+
+`chart(figure, zoom=True)` requires rectilinear 2D axes and retains the first plot's continuous axes.
+Its SVG display includes a `chartId` and zoom metadata in SVG points, with date domains in epoch
+milliseconds. Linear and logarithmic axes may be reversed. Category axes are excluded. A fully
+categorical plot or a 3D figure refuses zoom. A nonzoom 3D figure remains supported.
+
+Hosts call `RuntimeHost.redrawChart(cellName, chartId, {x: [left, right], y: [bottom, top]})` to redraw
+the actual retained figure without evaluating its author. Omitted axes return home. Pass `undefined`
+or `{}` to reset both axes. Limits must be finite and distinct. Logarithmic limits must be positive.
+An unknown or retired figure resolves to `undefined`, never an empty SVG. Replacing, dropping or
+renaming its author, a failed body, Python worker retirement and host disposal followed by frame
+removal retire ownership and settle pending redraws. A successful same-incarnation author rerun keeps
+eligible reader limits.
+The host refuses excess pending redraws before sending more work. Wait for an accepted question to
+finish before requesting another.
+
+This Python binding supports Matplotlib, `alt` and `zoom`. Altair, Plotly, picks, marks and Show data
+remain unsupported. JavaScript's raw `svg(markup)` has no retained zoom capability. Reader gestures
+and the combined SVG/Vega zoom controls are separate from this runtime API.
+
 ## Stopping Python and R cells
 
 `RuntimeHost.stopCell` fails the running cell and retires its language worker. Subsequent cells use a

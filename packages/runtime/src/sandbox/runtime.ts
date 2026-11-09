@@ -65,7 +65,7 @@ import type {
 import {readParentOrigin} from '#/sandboxConfig.ts';
 import {findUnheldControl} from '#/schemas/controls.ts';
 import type {ControlSnapshot, ControlValue} from '#/schemas/controls.ts';
-import type {DisplayValue} from '#/schemas/displays.ts';
+import type {ChartRedraw, DisplayValue, FigureValue} from '#/schemas/displays.ts';
 import {
   hostMessageSchema,
   EXPORT_PREVIEW_MS,
@@ -134,11 +134,14 @@ type AsyncCellMessageBody = Exclude<
 
 type CellGeneration = Extract<HostMessage, {readonly type: 'run'}>['cellGenerations'][number];
 
+type ChartQuery = Extract<HostMessage, {readonly type: 'redraw-chart'}>;
+
 type Invalidation = Parameters<Parameters<typeof beginTracking>[0]>[0];
 
 type CellRun = {
   readonly key: number;
   readonly generation: number;
+  readonly language: CellLanguage;
   readonly beginBody: () => void;
   readonly hasBodyBegun: () => boolean;
   readonly hasBodyEnded: () => boolean;
@@ -155,6 +158,7 @@ type CellRun = {
   readonly controls: ControlSession;
   readonly disposed: Promise<void>;
   readonly readDisplay: () => DisplayValue | undefined;
+  nativeDisplay: FigureValue | undefined;
   readonly readTable: () => TableData | undefined;
   readonly watchControls: (onChange: (controlId: number, value: ControlValue) => void) => void;
   /** The run's own effects and teardowns, which end as it does. */
@@ -188,6 +192,7 @@ const HOST_MESSAGE_HANDLERS: {
   'set-theme': message => setTheme(message.theme),
   'set-control': message => moveControl(message),
   'query-table': message => answerTableQuery(message),
+  'redraw-chart': message => void answerChartQuery(message),
   'set-table-selection': message =>
     withTableSelectionGeneration(generationByCell.get(message.cellName), () =>
       tableSelections.set(message.cellName, message.rowIds, message.revision)
@@ -200,7 +205,7 @@ const HOST_MESSAGE_HANDLERS: {
   'drop-cells': message => dropCells(message.names)
 };
 
-const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo} = {
+const LANE_LANGUAGES = {
   python: {
     name: 'Python',
     start: createPythonLane,
@@ -215,7 +220,7 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo} = 
     listCellImports: listRCellImports,
     describeOutOfMemory: describeROutOfMemory
   }
-};
+} satisfies {readonly [Language in LaneLanguage]: LaneLanguageInfo};
 
 /*
  * Script.
@@ -269,10 +274,16 @@ const lanes = Object.fromEntries(
     });
     return [language, {lane, cellsInWorker}];
   })
-) as {readonly [Language in LaneLanguage]: {readonly lane: Lane; readonly cellsInWorker: Set<string>}};
+) as {
+  readonly [Language in LaneLanguage]: {
+    readonly lane: ReturnType<(typeof LANE_LANGUAGES)[Language]['start']>;
+    readonly cellsInWorker: Set<string>;
+  };
+};
 
 window.addEventListener('pagehide', event => {
   if (!event.persisted) {
+    lanes.python.lane.dispose();
     disposeSqlRuntime();
   }
 });
@@ -630,6 +641,87 @@ function answerTableQuery(message: Extract<HostMessage, {readonly type: 'query-t
   postToHost({type: 'table-page', requestId: message.requestId, page});
 }
 
+/** @sideEffect Redraws only the figure and incarnation named by the checked request. */
+async function answerChartQuery(message: ChartQuery): Promise<void> {
+  const owner = readChartOwner(message);
+  if (owner === undefined) {
+    postChartAnswer(message, undefined, undefined);
+    return;
+  }
+  try {
+    const redraw = await lanes.python.lane.redrawChart(
+      message.cellName,
+      message.generation,
+      message.chartId,
+      message.limits
+    );
+    commitChartRedraw(message, owner, redraw);
+  } catch (error) {
+    postChartAnswer(message, undefined, readChartOwner(message) === owner ? describeError(error) : undefined);
+  }
+}
+
+/** @sideEffect Commits a redraw only while its original owner remains current. */
+function commitChartRedraw(message: ChartQuery, owner: CellRun, redraw: ChartRedraw | undefined): void {
+  if (readChartOwner(message) !== owner) {
+    postChartAnswer(message, undefined, undefined);
+    return;
+  }
+  if (redraw !== undefined) {
+    owner.nativeDisplay = redraw;
+  }
+  postChartAnswer(message, redraw, undefined);
+}
+
+function readChartOwner(message: ChartQuery): CellRun | undefined {
+  const owner = runByCell.get(message.cellName);
+  if (owner === undefined) {
+    return undefined;
+  }
+  if (!checkIsCurrentChartGeneration(owner, message)) {
+    return undefined;
+  }
+  return checkOwnsRetainedChart(owner.nativeDisplay, message.chartId) ? owner : undefined;
+}
+
+/** A retained figure belongs to both the live Python run and the host's incarnation. */
+function checkIsCurrentChartGeneration(owner: CellRun, message: ChartQuery): boolean {
+  return (
+    owner.language === 'python' &&
+    !owner.isAbandoned() &&
+    owner.generation === message.generation &&
+    generationByCell.get(message.cellName) === message.generation
+  );
+}
+
+function checkOwnsRetainedChart(display: FigureValue | undefined, chartId: number): boolean {
+  return display?.kind === 'svg' && display.chartId === chartId;
+}
+
+/** @sideEffect Answers a chart question without publishing another cell completion. */
+function postChartAnswer(
+  message: ChartQuery,
+  redraw: ChartRedraw | undefined,
+  error: string | undefined
+): void {
+  window.parent.postMessage(
+    {
+      channel: RUNTIME_CHANNEL,
+      generation: message.generation,
+      event: {
+        channel: RUNTIME_CHANNEL,
+        type: 'chart-redrawn',
+        requestId: message.requestId,
+        name: message.cellName,
+        chartId: message.chartId,
+        redraw,
+        error
+      }
+    },
+    parentOrigin
+  );
+}
+
 /**
  * A message a script made up, as `dispatchEvent` can, or from any other window or origin, isn't the host's.
  */
@@ -734,6 +826,7 @@ async function runNotebook(
   stoppedSteps.clear();
   for (const cellName of new Set([...runByCell.keys(), ...keptControlsByCell.keys()])) {
     if (!names.has(cellName)) {
+      retireChartCell(cellName, runByCell.get(cellName));
       dropCell(cellName);
       keptControlsByCell.delete(cellName);
     }
@@ -806,6 +899,7 @@ async function runStep(runId: number, step: CellStep): Promise<void> {
     }
     return;
   }
+  retireChartCell(step.name, runByCell.get(step.name));
   dropCell(step.name);
   restoreCellControls(step);
   outcomeByCell.set(step.name, 'skipped');
@@ -823,9 +917,7 @@ function readLanguage(step: CellStep): CellLanguage {
  */
 async function runCell(runId: number, step: CellStep): Promise<StepOutcome> {
   const {name} = step;
-  postToHost({type: 'cell-started', runId, name});
-  stopCellRun(name);
-  restoreCellControls(step);
+  beginCellStep(runId, step);
   if ('source' in step) {
     return runLaneCell(runId, step);
   }
@@ -846,6 +938,17 @@ async function runCell(runId: number, step: CellStep): Promise<StepOutcome> {
     return 'failed';
   }
   return evaluateCell(runId, step, mount.view, startedAt);
+}
+
+/** @sideEffect Retires the previous run, announces the step, and restores its controls. */
+function beginCellStep(runId: number, step: CellStep): void {
+  const {name} = step;
+  if (readLanguage(step) !== 'python') {
+    retireChartCell(name, runByCell.get(name));
+  }
+  postToHost({type: 'cell-started', runId, name});
+  stopCellRun(name);
+  restoreCellControls(step);
 }
 
 /**
@@ -892,14 +995,17 @@ async function runLaneCell(runId: number, step: LaneStep): Promise<StepOutcome> 
         preview: `${info.name} ${type}`
       }))
     ].slice(0, MAX_EXPORTS);
-    const finished = computeFinished({runId, name, exports, controls: []}, undefined, []);
+    const finished = computeFinished({runId, name, exports, controls: []}, result.display, []);
     checkIsReadable(finished);
+    cellRun.nativeDisplay = result.display;
+    cellRun.markFinished();
     replaceModuleUrl(name, createModuleUrl(computeSharedValuesModuleSource(name, sharedNames)));
     exportsByCell.set(name, {language, values: result.exports, code: result.code});
     lanes[language].cellsInWorker.add(name);
     postToHost({...finished, durationMs});
     return 'finished';
   } catch (error) {
+    retireChartCell(name, cellRun);
     cellRun.stopEffects();
     removeModuleUrl(name);
     postToHost({type: 'cell-failed', runId, name, durationMs, error: describeLaneError(error)});
@@ -965,6 +1071,16 @@ function queuePrinted(
   }
 }
 
+/** @sideEffect Retires the current Python incarnation, including a display refused before acceptance. */
+function retireChartCell(cellName: string, owner: CellRun | undefined): void {
+  if (owner?.language !== 'python' || runByCell.get(cellName) !== owner) {
+    return;
+  }
+  lanes.python.lane.dropCell(cellName, computePythonModulePath(cellName));
+  lanes.python.cellsInWorker.delete(cellName);
+  owner.nativeDisplay = undefined;
+}
+
 /**
  * Every cell that finished in a lane's Worker lost its objects with it, so each counts as not
  * finished, and runs again in order with the cells that read it. The cell that ended the Worker isn't
@@ -978,6 +1094,10 @@ function loseWorkerState(cellsInWorker: Set<string>, endedBy: string | undefined
     heldBack.add(endedBy);
   }
   for (const cellName of lost) {
+    const owner = runByCell.get(cellName);
+    if (owner !== undefined) {
+      owner.nativeDisplay = undefined;
+    }
     outcomeByCell.delete(cellName);
     queueRerun(cellName, 'change');
   }
@@ -1433,9 +1553,11 @@ function createCellRun(
     state.isBodyDone = true;
     endTracking();
   };
-  return {
+  const cellRun: CellRun = {
     key,
     generation,
+    language,
+    nativeDisplay: undefined,
     beginBody: () => {
       if (language === 'sql') {
         state.previousDisposer = runningBody.addDisposer;
@@ -1472,6 +1594,7 @@ function createCellRun(
     dispose: () => {
       state.isDisposed = true;
       state.isAbandoned = true;
+      cellRun.nativeDisplay = undefined;
       resolveDisposed();
       endBody();
       state.tracking?.dispose();
@@ -1485,6 +1608,7 @@ function createCellRun(
     watchControls: onChange => controls.watch(runEffect, onChange),
     scope
   };
+  return cellRun;
 }
 
 /** @sideEffect Binds view callbacks to this incarnation and its teardown state. */

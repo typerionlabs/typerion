@@ -11,7 +11,14 @@ import {
   controlSnapshotsSchema,
   controlValueSchema
 } from '#/schemas/controls.ts';
-import {displayFailureSchema, displayValueSchema, figureValueSchema} from '#/schemas/displays.ts';
+import {
+  chartIdSchema,
+  chartLimitsSchema,
+  chartRedrawSchema,
+  displayFailureSchema,
+  displayValueSchema,
+  figureValueSchema
+} from '#/schemas/displays.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {rowIdsSchema, tableMatchSchema, tablePageSchema, tableQuerySchema} from '#/schemas/tables.ts';
 import {INK_NAMES} from '#/theme.ts';
@@ -262,6 +269,15 @@ export const hostMessageSchema = v.variant('type', [
     cellName: textSchema,
     query: tableQuerySchema
   }),
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('redraw-chart'),
+    requestId: requestIdSchema,
+    cellName: textSchema,
+    generation: runIdSchema,
+    chartId: chartIdSchema,
+    limits: v.undefinedable(chartLimitsSchema)
+  }),
   /** The rows a reader picked from a cell's table, by identity, as their `revision`th change. */
   v.strictObject({
     channel: channelSchema,
@@ -462,11 +478,30 @@ export const runtimeMessageSchema = v.variant('type', [
   v.strictObject({channel: channelSchema, type: v.literal('uncaught'), error: errorSchema})
 ]);
 
+/** A retained figure query is answered privately, outside the host's cell event stream. */
+export const chartRedrawnMessageSchema = v.pipe(
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('chart-redrawn'),
+    requestId: requestIdSchema,
+    name: textSchema,
+    chartId: chartIdSchema,
+    redraw: v.optional(chartRedrawSchema),
+    error: v.optional(errorSchema)
+  }),
+  v.check(
+    answer =>
+      !(answer.redraw !== undefined && answer.error !== undefined) &&
+      (answer.redraw === undefined || answer.redraw.chartId === answer.chartId),
+    'A chart answer holds its figure or its failure.'
+  )
+);
+
 /** The transport keeps retired async messages separate from the public semantic event. */
 export const runtimeEnvelopeSchema = v.pipe(
   v.strictObject({
     channel: channelSchema,
-    event: runtimeMessageSchema,
+    event: v.union([runtimeMessageSchema, chartRedrawnMessageSchema]),
     generation: v.optional(runIdSchema)
   }),
   v.check(envelope => {
