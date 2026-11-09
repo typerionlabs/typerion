@@ -11,6 +11,6 @@
   },
   "devDependencies": {
     "@typerionlabs/storybook": "workspace:*",
-    "@types/bun": "1.4.0"
+    "@types/bun": "1.4.4"
   }
 }
