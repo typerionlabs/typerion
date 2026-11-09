@@ -1,5 +1,5 @@
+import type {ComponentProps} from 'react';
 import {Button as AriaButton} from 'react-aria-components';
-import type {ButtonProps as AriaButtonProps} from 'react-aria-components';
 
 import {cx} from '#styled-system/css/index.js';
 import {button} from '#styled-system/recipes/index.js';
@@ -17,7 +17,7 @@ export type ButtonLook = {
 
 export type ButtonProps = ButtonLook &
   Pick<ButtonVariant, 'tone'> &
-  Omit<AriaButtonProps, 'className'> & {className?: string};
+  Omit<ComponentProps<typeof AriaButton>, 'className'> & {className?: string};
 
 /*
  * Components.

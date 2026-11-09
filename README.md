@@ -51,6 +51,35 @@ Choose Download in the editor to export the current notebook as `.typerion.md`, 
 source, metadata and the lock. Download works offline and does not wait for checks or runs.
 A save conflict still offers Download mine, keeping your local edits.
 
+## Authoring data cells
+
+Data cells (`csv` fences) open as editable grids. Type to replace a value, double-click or press
+Enter to edit it, and use arrows, Tab and Shift+arrows to move or select a range. Copy, cut and paste
+work with spreadsheets. Enter or Tab past the last stored row offers a new row. Leaving it blank
+does not change the CSV. Undo and redo restore the CSV and column settings together.
+Row line endings may normalize on read, write or field edits. Column names stay exact.
+
+Rename a column by editing its header. Use its menu to insert or delete columns, choose an automatic
+or explicit type, or mark a key or fixed set. Checkbox columns accept checkbox words such as `yes`
+and `no`. Find searches the whole table, including rows outside the visible window. Diagnostics
+reveal their original CSV field.
+
+Use the cell's menu to import a CSV or TSV file to replace the table or append rows by column name.
+Export CSV in the same menu downloads the current table. Grid edits use normal checking, autosave
+and download. Unknown attributes, classes, read settings and front matter stay intact.
+Imports with short or long rows, or duplicate decoded column names, report the problem without
+changing the existing table or its undo history.
+
+Open Settings from the gear at the foot of the sidebar to choose Vim key bindings for every code
+editor and data grid. The browser remembers the choice and shares changes across tabs. A browser
+that blocks storage still changes the current page. In Vim, `j` and `k` cross cell boundaries,
+`yy` and `p` share the editors' register in grid input order, and `V` selects rows. Language popups take keys before Vim,
+and Vim takes them before the app's standard shortcuts.
+Native editors stay read-only until Vim's shared register and earlier accepted grid commands are ready.
+A Vim row paste refuses rows wider than the table rather than discard fields. Refusal leaves the
+source, column settings, undo history and shared register unchanged.
+Visual tooltips repeat the control's name or description. Screen readers receive that information from the control once.
+
 ## File fields
 
 Pass `isDisabled` to `FileField` while an operation is pending. Choosing, dropping, pasting and Remove

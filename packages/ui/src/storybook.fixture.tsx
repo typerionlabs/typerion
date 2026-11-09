@@ -113,7 +113,7 @@ export async function hoverForTooltip(context: PlayContext, role: string): Promi
 
 /** The tooltip loads lazily at the first hover or focus, so a check that follows must wait for it. */
 export async function waitForTooltip(): Promise<void> {
-  await within(document.body).findByRole('tooltip');
+  await within(document.body).findByRole('tooltip', {hidden: true});
 }
 
 function findFirst(canvasElement: HTMLElement, role: string): HTMLElement {

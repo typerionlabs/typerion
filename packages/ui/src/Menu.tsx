@@ -27,7 +27,7 @@ import type {MenuVariant} from '#styled-system/recipes/index.js';
  */
 
 export type MenuProps<T extends object> = Omit<AriaMenuProps<T>, 'className' | 'style'> &
-  Pick<PopoverProps, 'placement'>;
+  Pick<PopoverProps, 'placement' | 'isOpen' | 'onOpenChange' | 'triggerRef'>;
 
 export type MenuItemProps<T extends object> = Pick<MenuVariant, 'tone'> &
   Omit<AriaMenuItemProps<T>, 'className' | 'style' | 'children' | 'textValue'> & {
@@ -48,10 +48,24 @@ export type MenuSectionProps<T extends object> = Omit<AriaMenuSectionProps<T>, '
  * Components.
  */
 
-export function Menu<T extends object>({placement, ...props}: MenuProps<T>) {
+export function Menu<T extends object>({
+  placement,
+  isOpen,
+  onOpenChange,
+  triggerRef,
+  ...props
+}: MenuProps<T>) {
   const classes = menu();
   return (
-    <Popover className={classes.popover} placement={placement}>
+    <Popover
+      className={classes.popover}
+      placement={placement}
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      triggerRef={triggerRef}
+      aria-label={props['aria-label']}
+      aria-labelledby={props['aria-labelledby']}
+    >
       <AriaMenu {...props} className={classes.list} />
     </Popover>
   );

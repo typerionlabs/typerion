@@ -1,5 +1,7 @@
 import {
   addGlyph,
+  downloadGlyph,
+  fileTableGlyph,
   deleteGlyph,
   IconButton,
   Menu,
@@ -12,6 +14,7 @@ import {
 } from '@typerionlabs/ui';
 import {useEffect, useId, useState} from 'react';
 
+import type {DataGridActions} from '#/types/dataGrid.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -40,10 +43,18 @@ const DELETE_CONFIRM_MS = 4000;
 
 /**
  * A cell's less frequent actions. Delete takes a second press, since a deleted cell can't be brought
- * back. The menu closes before an action runs, so the action can move the focus on, as to the name's
- * field or the add-cell choice.
+ * back. Shape edits wait for the menu to close so they can move focus to the name's field or the
+ * add-cell choice. File actions keep the original menu gesture so the browser permits the picker.
  */
-export function CellMenu({cellName, actions}: {readonly cellName: string; readonly actions: CellActions}) {
+export function CellMenu({
+  cellName,
+  actions,
+  dataActions
+}: {
+  readonly cellName: string;
+  readonly actions: CellActions;
+  readonly dataActions?: DataGridActions | 'loading' | undefined;
+}) {
   const isHydrated = useIsHydrated();
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [announcement, setAnnouncement] = useState('');
@@ -61,6 +72,19 @@ export function CellMenu({cellName, actions}: {readonly cellName: string; readon
   }, [isConfirmingDelete]);
 
   const act = (key: string | number): void => {
+    if (key === 'import-table' || key === 'export-table') {
+      if (dataActions === undefined || dataActions === 'loading') {
+        throw new Error('The data grid is not ready for file actions.');
+      }
+      setIsConfirmingDelete(false);
+      // File pickers need this actual menu gesture, not the deferred shape-edit path.
+      if (key === 'import-table') {
+        dataActions.chooseFile();
+      } else {
+        dataActions.exportTable();
+      }
+      return;
+    }
     if (key === 'delete' && !isConfirmingDelete) {
       setIsConfirmingDelete(true);
       setAnnouncement('Press again to delete.');
@@ -113,6 +137,17 @@ export function CellMenu({cellName, actions}: {readonly cellName: string; readon
           <MenuItem id="move-down" lead="icon-room" isDisabled={actions.onMoveDown === undefined}>
             Move down
           </MenuItem>
+          {dataActions !== undefined && (
+            <>
+              <MenuSeparator />
+              <MenuItem id="import-table" icon={fileTableGlyph} isDisabled={dataActions === 'loading'}>
+                Import table…
+              </MenuItem>
+              <MenuItem id="export-table" icon={downloadGlyph} isDisabled={dataActions === 'loading'}>
+                Export CSV
+              </MenuItem>
+            </>
+          )}
           <MenuSeparator />
           <MenuItem id="delete" icon={deleteGlyph} tone="danger" shouldCloseOnSelect={isConfirmingDelete}>
             {isConfirmingDelete ? 'Press again to delete' : 'Delete'}

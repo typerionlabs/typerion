@@ -1,4 +1,4 @@
-import type {ReactNode} from 'react';
+import type {ComponentProps, ReactNode} from 'react';
 import {Checkbox as AriaCheckbox} from 'react-aria-components';
 
 import {checkGlyph, mixedGlyph} from '#/glyphs.tsx';
@@ -9,7 +9,10 @@ import {checkbox} from '#styled-system/recipes/index.js';
  * Types.
  */
 
-export type CheckboxProps = {
+export type CheckboxProps = Pick<
+  ComponentProps<typeof AriaCheckbox>,
+  'excludeFromTabOrder' | 'inputRef' | 'onMouseDownCapture' | 'onPointerDownCapture'
+> & {
   isSelected: boolean;
   onChange: (isSelected: boolean) => void;
   isDisabled?: boolean;
@@ -30,6 +33,10 @@ export function Checkbox({
   isDisabled = false,
   isIndeterminate = false,
   isLabelHidden = false,
+  excludeFromTabOrder,
+  inputRef,
+  onMouseDownCapture,
+  onPointerDownCapture,
   children
 }: CheckboxProps) {
   const classes = checkbox({labelVisibility: isLabelHidden ? 'hidden' : 'shown'});
@@ -40,6 +47,10 @@ export function Checkbox({
       isIndeterminate={isIndeterminate}
       isDisabled={isDisabled}
       onChange={onChange}
+      excludeFromTabOrder={excludeFromTabOrder}
+      inputRef={inputRef}
+      onMouseDownCapture={onMouseDownCapture}
+      onPointerDownCapture={onPointerDownCapture}
     >
       <span className={classes.box}>
         <Icon glyph={isIndeterminate ? mixedGlyph : checkGlyph} className={classes.mark} />

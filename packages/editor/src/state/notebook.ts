@@ -6,6 +6,7 @@
 import {createEntityAdapter, createSlice} from '@reduxjs/toolkit';
 import type {EntityState, PayloadAction} from '@reduxjs/toolkit';
 import type {Cell, Notebook} from '@typerionlabs/format';
+import type {DataSettings} from '@typerionlabs/format/data';
 
 import {readDefaultNameNumber} from '#/cellNames.ts';
 import {createEntityState} from '#/state/entityState.ts';
@@ -140,6 +141,21 @@ export const notebookSlice = createSlice({
         state.preview = action.payload.to;
       }
     },
+    /** CSV and its schema metadata change together, so saves never observe half an edit. */
+    dataCellChanged: (
+      state,
+      action: PayloadAction<{readonly id: string; readonly source: string; readonly settings: DataSettings}>
+    ) => {
+      const row = state.rows.entities[action.payload.id];
+      if (row?.cell.language !== 'data') {
+        return;
+      }
+      const {source, settings} = action.payload;
+      row.cell.source = source;
+      row.cell.key = settings.key;
+      row.cell.set = [...settings.set];
+      row.cell.types = settings.types.map(entry => ({...entry}));
+    },
     /** Prose follows typing. External edits also update code that has no mounted editor. */
     cellSourceSet: (state, action: PayloadAction<{readonly id: string; readonly source: string}>) => {
       const row = state.rows.entities[action.payload.id];
@@ -165,7 +181,8 @@ export const {
   cellRemoved,
   cellMoved,
   cellRenamed,
-  cellSourceSet
+  cellSourceSet,
+  dataCellChanged
 } = notebookSlice.actions;
 
 export const {selectShape, selectRows} = notebookSlice.selectors;

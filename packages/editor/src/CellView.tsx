@@ -1,13 +1,10 @@
-import type {CellLanguage} from '@typerionlabs/format';
+import type {Cell, CellLanguage} from '@typerionlabs/format';
 import type {ControlValue} from '@typerionlabs/runtime';
 import {Button, useIsHydrated} from '@typerionlabs/ui';
-import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useId, useState} from 'react';
 import type {ComponentProps, ReactNode} from 'react';
 
 import {CellControls} from '#/CellControls.tsx';
-import {CellEditor} from '#/CellEditor.tsx';
-import type {CellEditorLinks} from '#/CellEditor.tsx';
-import type {CellEditorView} from '#/cellEditorView.ts';
 import {CellHeading} from '#/CellHeading.tsx';
 import type {CellAuthoring} from '#/CellHeading.tsx';
 import {CellMenu} from '#/CellMenu.tsx';
@@ -20,6 +17,8 @@ import {createStatusSettler} from '#/statusSettler.ts';
 import type {StatusPhase} from '#/statusSettler.ts';
 import {TextProse} from '#/TextProse.tsx';
 import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
+import type {DataGridActions} from '#/types/dataGrid.ts';
+import type {CellEditorLinks, CellSourceView} from '#/types/source.ts';
 import {css, cva} from '#styled-system/css/index.js';
 
 /*
@@ -44,16 +43,13 @@ const SPLIT_COLUMN = '@article/split';
  * Components.
  */
 
-/** One notebook cell, with prose for text and an editor beside output for code. */
+/** One notebook cell, with prose for text and a pluggable source surface beside code output. */
 export function CellView(props: {
-  readonly cellName: string;
-  readonly language: CellLanguage;
-  /** Current controlled Markdown source, or the opening source for a code cell. */
-  readonly initialSource: string;
-  readonly readSource: () => string;
+  readonly cell: Pick<Cell, 'name' | 'language' | 'source'>;
+  /** Called only when source is visible, with the links owned by the current surface. */
+  readonly renderSource: (links: CellEditorLinks) => ReactNode;
+  readonly links: CellEditorLinks;
   readonly problems: readonly CellProblem[];
-  /** The source `problems` were found in, or `undefined` before the first check. */
-  readonly checkedSource: string | undefined;
   readonly run: CellRun;
   /** Why the last press of Run in this cell did nothing. */
   readonly runBlock: string | undefined;
@@ -62,8 +58,8 @@ export function CellView(props: {
   readonly view: ReactNode | undefined;
   /** The frame the cell's figure draws in, which its exports' list doesn't repeat as text. */
   readonly figure: ReactNode | undefined;
-  /** The editor's ways to the notebook, whose `onRun` the header's Run takes too. */
-  readonly links: CellEditorLinks;
+  readonly onRevealProblem?: (problem: CellProblem) => void;
+  readonly dataActions?: DataGridActions | undefined;
   readonly authoring: CellAuthoring;
   readonly marks?: TextMarks;
   readonly anchorPrefix?: string;
@@ -72,70 +68,90 @@ export function CellView(props: {
   readonly onStop: () => void;
   readonly onControlChange: (controlId: number, value: ControlValue) => void;
 }) {
-  if (props.language === 'md') {
+  if (props.cell.language === 'md') {
     return <TextCellView {...props} />;
   }
   const {
-    cellName,
-    language,
-    initialSource,
-    readSource,
+    cell: sourceCell,
     problems,
-    checkedSource,
+    renderSource,
+    links,
     run,
     runBlock,
     edits,
     view,
     figure,
-    links,
+    onRevealProblem,
+    dataActions,
     authoring,
     onStop,
     onControlChange
   } = props;
-  const controls =
-    run.controls.length === 0 ? undefined : (
-      <CellControls cellName={cellName} controls={run.controls} onChange={onControlChange} />
-    );
   return (
-    <article className={cell} aria-label={`Cell ${cellName}`}>
+    <article className={cell} aria-label={`Cell ${sourceCell.name}`}>
       <CellHeader
-        cellName={cellName}
-        language={language}
+        cellName={sourceCell.name}
+        language={sourceCell.language}
         status={computeCellStatus(problems, run, edits)}
         runStatus={run.status}
         authoring={authoring}
+        dataActions={dataActions}
         onRun={links.onRun}
         onStop={onStop}
       />
       <div className={cellBody}>
         <div className={cellSource}>
-          <CellEditor
-            cellName={cellName}
-            language={language}
-            initialSource={initialSource}
-            readSource={readSource}
-            problems={problems}
-            checkedSource={checkedSource}
-            links={links}
-          />
-          <ProblemList problems={problems} />
+          {renderSource(links)}
+          <ProblemList problems={problems} onReveal={onRevealProblem} />
         </div>
-        <section className={output} aria-label={`Output of cell ${cellName}`}>
-          <span className={outputLabel}>Output</span>
-          {runBlock !== undefined && (
-            <p className={outputNotice} role="alert">
-              {runBlock}
-            </p>
-          )}
-          <OutputBoundary cellName={cellName} drawnFrom={[run.controls, run.display, run.error]}>
-            {view === undefined && controls}
-            {view}
-            {view !== undefined && controls}
-            <CellOutput run={run} figure={figure} />
-          </OutputBoundary>
-        </section>
+        <CellOutputArea
+          cellName={sourceCell.name}
+          run={run}
+          runBlock={runBlock}
+          view={view}
+          figure={figure}
+          onControlChange={onControlChange}
+        />
       </div>
     </article>
+  );
+}
+
+/** The runtime's output and controls, independent of the cell's source editor. */
+function CellOutputArea({
+  cellName,
+  run,
+  runBlock,
+  view,
+  figure,
+  onControlChange
+}: {
+  readonly cellName: string;
+  readonly run: CellRun;
+  readonly runBlock: string | undefined;
+  readonly view: ReactNode | undefined;
+  readonly figure: ReactNode | undefined;
+  readonly onControlChange: (controlId: number, value: ControlValue) => void;
+}) {
+  const controls =
+    run.controls.length === 0 ? undefined : (
+      <CellControls cellName={cellName} controls={run.controls} onChange={onControlChange} />
+    );
+  return (
+    <section className={output} aria-label={`Output of cell ${cellName}`}>
+      <span className={outputLabel}>Output</span>
+      {runBlock !== undefined && (
+        <p className={outputNotice} role="alert">
+          {runBlock}
+        </p>
+      )}
+      <OutputBoundary cellName={cellName} drawnFrom={[run.controls, run.display, run.error]}>
+        {view === undefined && controls}
+        {view}
+        {view !== undefined && controls}
+        <CellOutput run={run} figure={figure} />
+      </OutputBoundary>
+    </section>
   );
 }
 
@@ -143,11 +159,10 @@ type CellViewProps = ComponentProps<typeof CellView>;
 
 function TextCellView(props: CellViewProps) {
   const {
-    cellName,
-    initialSource,
-    readSource,
+    cell: sourceCell,
+    renderSource,
     problems,
-    checkedSource,
+    onRevealProblem,
     run,
     edits,
     links,
@@ -155,35 +170,33 @@ function TextCellView(props: CellViewProps) {
     onStop,
     onControlChange
   } = props;
-  const [mode, setMode] = useState<'article' | 'editing'>(() =>
+  const {name: cellName, source: initialSource} = sourceCell;
+  const [mode, setMode] = useState<'article' | 'editing' | 'opening'>(() =>
     initialSource.trim() === '' ? 'editing' : 'article'
   );
   const actionId = useId();
-  const focusOnLoad = useRef(false);
+  const isEditing = mode !== 'article';
   const isHydrated = useIsHydrated();
   const startEditing = (): void => {
-    focusOnLoad.current = links.onFocusRequested === undefined;
     links.onFocusRequested?.();
-    setMode('editing');
+    setMode(links.onFocusRequested === undefined ? 'opening' : 'editing');
   };
   const revealEditor = useEffectEvent(() => {
-    focusOnLoad.current = false;
     setMode('editing');
   });
   const {subscribeToReveals} = links;
   useEffect(() => subscribeToReveals?.(revealEditor), [subscribeToReveals]);
   const finishEditing = (): void => {
-    focusOnLoad.current = false;
     setMode('article');
     document.getElementById(actionId)?.focus();
     if (run.status === 'idle') {
       links.onRun();
     }
   };
-  const handleViewChange = (editor: CellEditorView | undefined): void => {
+  const handleViewChange = (editor: CellSourceView | undefined): void => {
     links.onViewChange(editor);
-    if (editor !== undefined && focusOnLoad.current) {
-      focusOnLoad.current = false;
+    if (editor !== undefined && mode === 'opening') {
+      setMode('editing');
       editor.focus();
     }
   };
@@ -191,7 +204,7 @@ function TextCellView(props: CellViewProps) {
     run.controls.length === 0 ? undefined : (
       <CellControls cellName={cellName} controls={run.controls} onChange={onControlChange} />
     );
-  const prose = renderTextProse(props, mode);
+  const prose = renderTextProse(props, isEditing ? 'editing' : 'article');
   const runOutput = renderTextRunOutput(props, controls);
   return (
     <article className={cell} aria-label={`Cell ${cellName}`}>
@@ -201,6 +214,7 @@ function TextCellView(props: CellViewProps) {
         status={computeCellStatus(problems, run, edits)}
         runStatus={run.status}
         authoring={authoring}
+        dataActions={undefined}
         onRun={links.onRun}
         onStop={onStop}
         textAction={
@@ -208,26 +222,18 @@ function TextCellView(props: CellViewProps) {
             id={actionId}
             size="sm"
             isDisabled={!isHydrated}
-            onPress={mode === 'editing' ? finishEditing : startEditing}
-            aria-label={`${mode === 'editing' ? 'Finish editing' : 'Edit'} text of cell ${cellName}`}
+            onPress={isEditing ? finishEditing : startEditing}
+            aria-label={`${isEditing ? 'Finish editing' : 'Edit'} text of cell ${cellName}`}
           >
-            {mode === 'editing' ? 'Done' : 'Edit'}
+            {isEditing ? 'Done' : 'Edit'}
           </Button>
         }
       />
-      {mode === 'editing' ? (
+      {isEditing ? (
         <div className={cellBody}>
           <div className={cellSource}>
-            <CellEditor
-              cellName={cellName}
-              language="md"
-              initialSource={initialSource}
-              readSource={readSource}
-              problems={problems}
-              checkedSource={checkedSource}
-              links={{...links, onRun: finishEditing, onViewChange: handleViewChange}}
-            />
-            <ProblemList problems={problems} />
+            {renderSource({...links, onRun: finishEditing, onViewChange: handleViewChange})}
+            <ProblemList problems={problems} onReveal={onRevealProblem} />
           </div>
           <section className={output} aria-label={`Output of cell ${cellName}`}>
             <span className={outputLabel}>Output</span>
@@ -247,7 +253,7 @@ function TextCellView(props: CellViewProps) {
           >
             {prose}
           </div>
-          <ProblemList problems={problems} />
+          <ProblemList problems={problems} onReveal={onRevealProblem} />
           {runOutput}
         </div>
       )}
@@ -256,7 +262,7 @@ function TextCellView(props: CellViewProps) {
 }
 
 function renderTextProse(
-  {initialSource, run, marks, anchorPrefix, onTemplateChange}: CellViewProps,
+  {cell: {source: initialSource}, run, marks, anchorPrefix, onTemplateChange}: CellViewProps,
   mode: 'article' | 'editing'
 ) {
   return (
@@ -278,7 +284,10 @@ function renderTextProse(
   );
 }
 
-function renderTextRunOutput({cellName, run, runBlock, view, figure}: CellViewProps, controls: ReactNode) {
+function renderTextRunOutput(
+  {cell: {name: cellName}, run, runBlock, view, figure}: CellViewProps,
+  controls: ReactNode
+) {
   return (
     <>
       {runBlock !== undefined && (
@@ -310,6 +319,7 @@ function CellHeader({
   status,
   runStatus,
   authoring,
+  dataActions,
   onRun,
   onStop,
   textAction
@@ -319,6 +329,7 @@ function CellHeader({
   status: CellStatus;
   runStatus: CellRun['status'];
   authoring: CellAuthoring;
+  dataActions: DataGridActions | undefined;
   onRun: () => void;
   onStop: () => void;
   textAction?: ReactNode;
@@ -340,7 +351,11 @@ function CellHeader({
           Run
         </Button>
       )}
-      <CellMenu cellName={cellName} actions={authoring.actions} />
+      <CellMenu
+        cellName={cellName}
+        actions={authoring.actions}
+        dataActions={language === 'data' ? (dataActions ?? 'loading') : undefined}
+      />
     </header>
   );
 }
@@ -356,7 +371,13 @@ function StatusText({status}: {status: CellStatus}) {
 }
 
 /** The cell's problems as text, readable without hovering an underline, which touch screens can't do. */
-function ProblemList({problems}: {problems: readonly CellProblem[]}) {
+function ProblemList({
+  problems,
+  onReveal
+}: {
+  problems: readonly CellProblem[];
+  onReveal: ((problem: CellProblem) => void) | undefined;
+}) {
   if (problems.length === 0) {
     return undefined;
   }
@@ -365,7 +386,18 @@ function ProblemList({problems}: {problems: readonly CellProblem[]}) {
       {problems.map(problem => (
         <li className={problemItem} key={`${problem.from}:${problem.code}:${problem.message}`}>
           <span className={problemLocation}>
-            {problem.line}:{problem.column}
+            {onReveal === undefined ? (
+              `${problem.line}:${problem.column}`
+            ) : (
+              <Button
+                variant="quiet"
+                size="sm"
+                onPress={() => onReveal(problem)}
+                aria-label={`Reveal ${problem.message}`}
+              >
+                {problem.line}:{problem.column}
+              </Button>
+            )}
           </span>
           <span>{problem.message}</span>
           {problem.code !== undefined && <span className={problemCode}>{problem.code}</span>}

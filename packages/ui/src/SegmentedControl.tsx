@@ -114,7 +114,7 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
 
 /**
  * Places the pill under the chosen option, and again when the options' widths change.
- * @sideEffect Writes the pill's place and observes the options' sizes.
+ * @sideEffect Writes the pill's place and tracks its native motion and option sizes.
  */
 function usePillPlace(groupRef: RefObject<HTMLDivElement | null>, selected: string): void {
   const placedFor = useRef<string | undefined>(undefined);
@@ -148,6 +148,16 @@ function usePillPlace(groupRef: RefObject<HTMLDivElement | null>, selected: stri
     place(isChange ? 'slide' : 'jump');
     placedFor.current = selected;
 
+    const motions = pill.getAnimations();
+    const syncMotion = (): void => {
+      group.toggleAttribute('data-moving', motions.some(checkIsUnsettledAnimation));
+    };
+    for (const motion of motions) {
+      motion.addEventListener('finish', syncMotion);
+      motion.addEventListener('cancel', syncMotion);
+    }
+    syncMotion();
+
     const segments = [...group.querySelectorAll<HTMLElement>('[data-segment]')];
     const readWidths = (): string => segments.map(segment => segment.offsetWidth).join();
     const measured = {widths: readWidths()};
@@ -159,10 +169,27 @@ function usePillPlace(groupRef: RefObject<HTMLDivElement | null>, selected: stri
       }
       measured.widths = widths;
       place('jump');
+      for (const motion of motions) {
+        if (checkIsUnsettledAnimation(motion)) {
+          motion.cancel();
+        }
+      }
+      syncMotion();
     });
     for (const segment of segments) {
       observer.observe(segment);
     }
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      for (const motion of motions) {
+        motion.removeEventListener('finish', syncMotion);
+        motion.removeEventListener('cancel', syncMotion);
+      }
+      group.removeAttribute('data-moving');
+    };
   }, [groupRef, selected]);
+}
+
+function checkIsUnsettledAnimation(animation: Animation): boolean {
+  return animation.playState === 'running' || animation.playState === 'paused';
 }

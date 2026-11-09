@@ -1,6 +1,6 @@
 import {useQuery, useQueryClient} from '@tanstack/react-query';
-import {Button, Link, ThemeToggle, useIsHydrated} from '@typerionlabs/ui';
-import {useEffect, useId, useState} from 'react';
+import {Button, IconButton, Link, settingsGlyph, ThemeToggle, useIsHydrated} from '@typerionlabs/ui';
+import {lazy, Suspense, useEffect, useId, useState} from 'react';
 import type {ReactNode} from 'react';
 
 import {useEditor} from '#/EditorProvider.tsx';
@@ -11,6 +11,10 @@ import {css} from '#styled-system/css/index.js';
  */
 
 const NOTEBOOKS_QUERY_KEY = ['notebooks'] as const;
+
+const SettingsDialog = lazy(() =>
+  import('#/SettingsDialog.tsx').then(module => ({default: module.SettingsDialog}))
+);
 
 /*
  * Components.
@@ -30,8 +34,38 @@ export function AppShell({currentId, children}: {currentId: string | undefined; 
         </div>
         <NewNotebookButton />
         <NotebookRows currentId={currentId} />
+        <SettingsCorner />
       </nav>
       <main className={content}>{children}</main>
+    </div>
+  );
+}
+
+function SettingsCorner() {
+  const [isOpen, setIsOpen] = useState(false);
+  const [hasOpened, setHasOpened] = useState(false);
+  const isHydrated = useIsHydrated();
+  return (
+    <div className={settingsCorner}>
+      <IconButton
+        glyph={settingsGlyph}
+        label="Settings"
+        isDisabled={!isHydrated}
+        variant="quiet"
+        onPress={event => {
+          // Safari otherwise leaves focus behind, so the dialog would restore it to the wrong control.
+          if (event.target instanceof HTMLElement) {
+            event.target.focus();
+          }
+          setHasOpened(true);
+          setIsOpen(true);
+        }}
+      />
+      {hasOpened && (
+        <Suspense>
+          <SettingsDialog isOpen={isOpen} onOpenChange={setIsOpen} />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -145,6 +179,13 @@ const brandRow = css({
 });
 
 const content = css({flex: '1', minWidth: 'none', padding: 'page'});
+
+const settingsCorner = css({
+  display: 'flex',
+  justifyContent: 'flex-end',
+  alignSelf: 'stretch',
+  marginTop: 'auto'
+});
 
 const listHeading = css({
   paddingBlock: 'row.headingTop',

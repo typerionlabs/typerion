@@ -1,14 +1,14 @@
 import '#/index.css';
 import {writeNotebookFile, type CellLanguage} from '@typerionlabs/format';
 import type {ControlValue} from '@typerionlabs/runtime';
+import {useState} from 'react';
+import {Provider} from 'react-redux';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
 import {CellEditor} from '#/CellEditor.tsx';
-import type {CellEditorLinks} from '#/CellEditor.tsx';
-import type {CellEditorView} from '#/cellEditorView.ts';
 import type * as EditorModule from '#/cellEditorView.ts';
 import type {CellAuthoring} from '#/CellHeading.tsx';
 import type {CellProblem} from '#/cellProblems.ts';
@@ -17,9 +17,11 @@ import {createEditorRegistry} from '#/editorRegistry.ts';
 import {IDLE_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
+import {createEditorStore} from '#/state/store.ts';
 import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
 import {captureTextOutput} from '#/textOutput.fixture.ts';
 import type {TextMarks} from '#/textTemplate.ts';
+import type {CellEditorLinks, CellSourceView} from '#/types/source.ts';
 
 const editorLoading = await vi.hoisted(async () => {
   const {createDeferred} = await import('#/async.fixture.ts');
@@ -132,14 +134,12 @@ test('opening prose source cannot steal a newer deferred editor focus', async ()
   const proseLinks = {
     ...IDLE_LINKS,
     onFocusRequested: () => registry.focusOnLoad('text'),
-    onViewChange: (view: CellEditorView | undefined) => registry.attach('text', view)
+    onViewChange: (view: CellSourceView | undefined) => registry.attach('text', view)
   };
   const screen = await render(
-    <>
+    <Provider store={createEditorStore()}>
       <CellEditor
-        cellName="calculation"
-        language="ts"
-        initialSource={code}
+        cell={{name: 'calculation', language: 'ts', source: code}}
         readSource={() => code}
         problems={[]}
         checkedSource={code}
@@ -149,7 +149,7 @@ test('opening prose source cannot steal a newer deferred editor focus', async ()
       <button type="button" onClick={() => registry.focusOnLoad('calculation')}>
         Focus calculation
       </button>
-    </>
+    </Provider>
   );
   await userEvent.click(screen.getByRole('button', {name: 'Edit text of cell text'}));
   await userEvent.click(screen.getByRole('button', {name: 'Focus calculation'}));
@@ -221,6 +221,47 @@ test('nonempty Markdown opens as prose and follows controlled current source wit
   expect(readSource).not.toHaveBeenCalled();
 });
 
+test('prose creates its pluggable source surface only while editing', async () => {
+  const cell = {name: 'lazy', language: 'md' as const, source: 'A closed article'};
+  const renderSource = vi.fn((links: CellEditorLinks) => (
+    <CellEditor
+      cell={cell}
+      readSource={() => cell.source}
+      problems={[]}
+      checkedSource={cell.source}
+      links={links}
+    />
+  ));
+  const screen = await render(
+    <Provider store={createEditorStore()}>
+      <CellView
+        cell={cell}
+        renderSource={renderSource}
+        links={IDLE_LINKS}
+        problems={[]}
+        run={IDLE_RUN}
+        runBlock={undefined}
+        edits="unedited"
+        view={undefined}
+        figure={undefined}
+        authoring={IDLE_AUTHORING}
+        onStop={() => undefined}
+        onControlChange={() => undefined}
+      />
+    </Provider>
+  );
+  expect(renderSource).not.toHaveBeenCalled();
+
+  await userEvent.click(screen.getByRole('button', {name: 'Edit text of cell lazy'}));
+  await waitForEditor(screen.container);
+  expect(renderSource).toHaveBeenCalled();
+  const beforeDone = renderSource.mock.calls.length;
+  await userEvent.click(screen.getByRole('button', {name: 'Finish editing text of cell lazy'}));
+
+  expect(screen.container.querySelector('.cm-editor')).toBeNull();
+  expect(renderSource).toHaveBeenCalledTimes(beforeDone);
+});
+
 test('an initially empty Markdown editor does not take focus from another control', async () => {
   const screen = await render(
     <>
@@ -257,7 +298,7 @@ test.each(['pointer', 'keyboard'] as const)(
     const content = await waitForEditor(screen.container);
     await vi.waitFor(() => expect(document.activeElement).toBe(content));
     const controller = onViewChange.mock.calls.find(([view]) => view !== undefined)?.[0] as
-      | CellEditorView
+      | CellSourceView
       | undefined;
     expect(controller).toBeDefined();
     controller?.reveal({from: 0, to: 1}, 'focus');
@@ -475,24 +516,33 @@ async function waitForText(locator: Locator, pattern: RegExp, timeout: number): 
 
 /** A cell whose run is under way. */
 function RunningCell({language}: {language: CellLanguage}) {
+  const [store] = useState(createEditorStore);
+  const cell = {name: 'running', language, source: ''};
   return (
-    <CellView
-      cellName="running"
-      language={language}
-      initialSource=""
-      readSource={() => ''}
-      problems={[]}
-      checkedSource={undefined}
-      run={{...IDLE_RUN, status: 'running'}}
-      runBlock={undefined}
-      edits="unedited"
-      view={undefined}
-      figure={undefined}
-      links={IDLE_LINKS}
-      authoring={IDLE_AUTHORING}
-      onStop={() => undefined}
-      onControlChange={() => undefined}
-    />
+    <Provider store={store}>
+      <CellView
+        cell={cell}
+        problems={[]}
+        run={{...IDLE_RUN, status: 'running'}}
+        runBlock={undefined}
+        edits="unedited"
+        view={undefined}
+        figure={undefined}
+        links={IDLE_LINKS}
+        authoring={IDLE_AUTHORING}
+        onStop={() => undefined}
+        onControlChange={() => undefined}
+        renderSource={links => (
+          <CellEditor
+            cell={cell}
+            readSource={() => ''}
+            problems={[]}
+            checkedSource={undefined}
+            links={links}
+          />
+        )}
+      />
+    </Provider>
   );
 }
 
@@ -517,26 +567,35 @@ function TextCell({
   anchorPrefix?: string;
   onControlChange?: (controlId: number, value: ControlValue) => void;
 }) {
+  const [store] = useState(createEditorStore);
+  const cell = {name: 'text', language: 'md' as const, source};
   return (
-    <CellView
-      cellName="text"
-      language="md"
-      initialSource={source}
-      readSource={readSource}
-      problems={problems}
-      checkedSource={source}
-      run={run}
-      runBlock={runBlock}
-      edits="unedited"
-      view={undefined}
-      figure={undefined}
-      links={links}
-      authoring={IDLE_AUTHORING}
-      marks={marks}
-      anchorPrefix={anchorPrefix}
-      onStop={() => undefined}
-      onControlChange={onControlChange}
-    />
+    <Provider store={store}>
+      <CellView
+        cell={cell}
+        renderSource={sourceLinks => (
+          <CellEditor
+            cell={cell}
+            readSource={readSource}
+            problems={problems}
+            checkedSource={source}
+            links={sourceLinks}
+          />
+        )}
+        problems={problems}
+        run={run}
+        runBlock={runBlock}
+        edits="unedited"
+        view={undefined}
+        figure={undefined}
+        links={links}
+        authoring={IDLE_AUTHORING}
+        marks={marks}
+        anchorPrefix={anchorPrefix}
+        onStop={() => undefined}
+        onControlChange={onControlChange}
+      />
+    </Provider>
   );
 }
 

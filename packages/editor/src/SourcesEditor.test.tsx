@@ -1,11 +1,13 @@
 import '#/index.css';
 import axe from 'axe-core';
+import {Provider} from 'react-redux';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
 import type {CellProblem} from '#/cellProblems.ts';
 import {SourcesEditor} from '#/SourcesEditor.tsx';
+import {createEditorStore} from '#/state/store.ts';
 
 /*
  * Constants.
@@ -27,6 +29,7 @@ const PROBLEM: CellProblem = {
  */
 
 test('edits real BibTeX, preserves the mounted editor and undo, and runs the current parent callback', async () => {
+  const store = createEditorStore();
   const current = {source: SOURCE};
   const onSourceChange = vi.fn((source: string) => {
     current.source = source;
@@ -40,10 +43,12 @@ test('edits real BibTeX, preserves the mounted editor and undo, and runs the cur
     onRun
   };
   const screen = await render(
-    <main>
-      <h1>Notebook</h1>
-      <SourcesEditor {...props} />
-    </main>
+    <Provider store={store}>
+      <main>
+        <h1>Notebook</h1>
+        <SourcesEditor {...props} />
+      </main>
+    </Provider>
   );
   const content = await waitForEditor(screen.container);
   expect(document.activeElement).not.toBe(content);
@@ -55,10 +60,12 @@ test('edits real BibTeX, preserves the mounted editor and undo, and runs the cur
   expect(current.source).toBe(`${SOURCE}\na note`);
   const nextRun = vi.fn();
   await screen.rerender(
-    <main>
-      <h1>Notebook</h1>
-      <SourcesEditor {...props} source={current.source} onRun={nextRun} />
-    </main>
+    <Provider store={store}>
+      <main>
+        <h1>Notebook</h1>
+        <SourcesEditor {...props} source={current.source} onRun={nextRun} />
+      </main>
+    </Provider>
   );
   expect(screen.container.querySelector('.cm-content')).toBe(content);
   await userEvent.keyboard('{ControlOrMeta>}z{/ControlOrMeta}');
@@ -82,16 +89,18 @@ test.each([
     line: prefix.split('\n').length
   };
   const screen = await render(
-    <main>
-      <h1>Notebook</h1>
-      <SourcesEditor
-        source={source}
-        readSource={() => source}
-        problems={[problem]}
-        onSourceChange={vi.fn()}
-        onRun={vi.fn()}
-      />
-    </main>
+    <Provider store={createEditorStore()}>
+      <main>
+        <h1>Notebook</h1>
+        <SourcesEditor
+          source={source}
+          readSource={() => source}
+          problems={[problem]}
+          onSourceChange={vi.fn()}
+          onRun={vi.fn()}
+        />
+      </main>
+    </Provider>
   );
   const content = await waitForEditor(screen.container);
   await vi.waitFor(() =>

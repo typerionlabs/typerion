@@ -23,6 +23,23 @@ export default defineConfig({
         colors: {codeSelection: {value: '{colors.selection}'}, picked: {value: '{colors.selection}'}},
         spacing: {
           none: {value: '{spacing.0}'},
+          dataGrid: {
+            gap: {value: '{spacing.2}'},
+            padding: {value: '{spacing.3}'},
+            cell: {value: '{spacing.2.4}'},
+            toolbar: {value: '{spacing.2.4}'},
+            compact: {value: '{spacing.0.8}'},
+            focusRing: {value: '{spacing.focusRing.inside}'},
+            detail: {value: '{spacing.1.6}'}
+          },
+          floating: {
+            center: {value: '{spacing.pct50}'},
+            edge: {value: '{spacing.3}'},
+            gap: {value: '{spacing.2}'},
+            window: {value: '{spacing.6}'},
+            block: {value: '{spacing.1.4}'},
+            modeBlock: {value: '{spacing.1.2}'}
+          },
           page: {value: '{spacing.4}'},
           notice: {
             gap: {value: '{spacing.3}'},
@@ -90,6 +107,14 @@ export default defineConfig({
         sizes: {
           none: {value: '{sizes.0}'},
           fill: {value: '{sizes.pct100}'},
+          contentFit: {value: '{sizes.fitContent}'},
+          contentMax: {value: '{sizes.maxContent}'},
+          dataGrid: {
+            compactRowHeader: {value: '{sizes.9}'},
+            addColumn: {value: '{sizes.9}'},
+            compactAddColumn: {value: '{sizes.8}'},
+            status: {value: '{sizes.em140}'}
+          },
           // A legend's swatch is a short thick stroke, the shape a drawn line has in the picture.
           legendSwatch: {value: '{sizes.4.5}'},
           // A sort's arrow and its rank among several columns.
@@ -114,13 +139,23 @@ export default defineConfig({
           notice: {value: '{fontSizes.0.95}'},
           legend: {value: '{fontSizes.0.875}'},
           caption: {value: '{fontSizes.0.75}'},
-          title: {value: '{fontSizes.1.5}'}
+          title: {value: '{fontSizes.1.5}'},
+          dataGrid: {
+            DEFAULT: {value: '{fontSizes.0.8}'},
+            note: {value: '{fontSizes.0.85}'},
+            type: {value: '{fontSizes.0.68}'},
+            rowNumber: {value: '{fontSizes.0.7}'},
+            addAction: {value: '{fontSizes.1}'}
+          }
         },
         fontWeights: {
           badge: {value: '{fontWeights.semibold}'},
           title: {value: '{fontWeights.regular}'},
           name: {value: '{fontWeights.regular}'},
-          current: {value: '{fontWeights.semibold}'}
+          current: {value: '{fontWeights.semibold}'},
+          dataGridHeader: {value: '{fontWeights.semibold}'},
+          dataGridType: {value: '{fontWeights.regular}'},
+          settingHeading: {value: '{fontWeights.semibold}'}
         },
         lineHeights: {
           badge: {value: '{lineHeights.1.4}'},
@@ -128,6 +163,8 @@ export default defineConfig({
           legend: {value: '{lineHeights.1.25}'}
         },
         radii: {
+          none: {value: '{borderWidths.0}'},
+          dataGridAction: {value: '{radii.4}'},
           cardBody: {value: '{radii.card.inner}'},
           badge: {value: '{radii.4}'},
           notice: {value: '{radii.8}'},

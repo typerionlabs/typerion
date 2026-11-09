@@ -6,6 +6,7 @@ import {createContext, useContext, useEffect, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Provider} from 'react-redux';
 
+import {connectBrowserPreferences} from '#/browserPreferences.ts';
 import {createEditorStore} from '#/state/store.ts';
 import type {EditorHost} from '#/types/host.ts';
 
@@ -38,6 +39,7 @@ export function EditorProvider({
   const [checker] = useState(() => createNotebookChecker({resolve: host.resolve}));
   const [store] = useState(createEditorStore);
   useEffect(() => () => checker.dispose(), [checker]);
+  useEffect(() => connectBrowserPreferences(store, window), [store]);
   return (
     <QueryClientProvider client={queryClient}>
       <Provider store={store}>

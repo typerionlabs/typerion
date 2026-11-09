@@ -2,7 +2,7 @@ import {parseCsv, writeCsvField} from '#/csv.ts';
 import type {CsvRecord} from '#/csv.ts';
 import type {DataCell, DataColumnType} from '#/types/notebook.ts';
 
-export {parseCsv} from '#/csv.ts';
+export {parseCsv, readCsvHeader} from '#/csv.ts';
 export type {CsvRecord} from '#/csv.ts';
 
 /*

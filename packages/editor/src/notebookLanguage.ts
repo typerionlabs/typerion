@@ -183,8 +183,9 @@ export function createNotebookLanguage(checker: NotebookChecker): {
       },
       rename: async (source, offset, newName) => {
         const signal = startQuestion(cellId, 'rename');
-        const outcome = await checker.rename(ask(readName(), source, offset), newName, {signal});
-        if (outcome.kind === 'cancelled') {
+        const cellName = readName();
+        const outcome = await checker.rename(ask(cellName, source, offset), newName, {signal});
+        if (outcome.kind === 'cancelled' || signal.aborted || readPage().readCellName(cellId) !== cellName) {
           return CHANGED_WHILE_RENAMING;
         }
         if (outcome.kind === 'crashed') {

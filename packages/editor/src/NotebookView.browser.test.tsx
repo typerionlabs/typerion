@@ -2,6 +2,8 @@ import '#/index.css';
 import {completionStatus} from '@codemirror/autocomplete';
 import {EditorView} from '@codemirror/view';
 import {QueryClient} from '@tanstack/react-query';
+import type * as CompilerModule from '@typerionlabs/compiler/browser';
+import type {NotebookChecker} from '@typerionlabs/compiler/browser';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import {emulateTouchScreen} from '@typerionlabs/ui/testing/pointer';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -9,6 +11,7 @@ import {render} from 'vitest-browser-react';
 import {cdp, page, userEvent} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
+import {DraftPage} from '#/DraftPage.tsx';
 import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {NotebookView} from '#/NotebookView.tsx';
@@ -17,6 +20,18 @@ import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {renderTextTemplate} from '#/textRendering.ts';
 
 vi.mock('#/textRendering.ts', {spy: true});
+
+/*
+ * Types.
+ */
+
+type RenameAnswer = Awaited<ReturnType<NotebookChecker['rename']>>;
+
+type HeldRename = {
+  readonly release: Promise<void>;
+  readonly onAnswer: (answer: RenameAnswer) => void;
+  delivery: Promise<RenameAnswer> | undefined;
+};
 
 /*
  * Constants.
@@ -53,6 +68,35 @@ const ADJACENT_CITATION_CASES = [
   {name: 'Source 2', key: SECOND_CITED_SOURCE_KEY, entry: SECOND_CITED_SOURCE_ENTRY, side: 'above'},
   {name: 'Source 2', key: SECOND_CITED_SOURCE_KEY, entry: SECOND_CITED_SOURCE_ENTRY, side: 'below'}
 ] as const;
+
+const renameDelivery = vi.hoisted(() => ({current: undefined as HeldRename | undefined}));
+
+vi.mock('@typerionlabs/compiler/browser', async original => {
+  const actual = await original<typeof CompilerModule>();
+  return {
+    ...actual,
+    createNotebookChecker: (...options: Parameters<typeof actual.createNotebookChecker>) => {
+      const checker = actual.createNotebookChecker(...options);
+      return {
+        ...checker,
+        rename: (...args: Parameters<NotebookChecker['rename']>) => {
+          const held = renameDelivery.current;
+          const delivery = checker.rename(...args).then(async answer => {
+            if (held !== undefined) {
+              held.onAnswer(answer);
+              await held.release;
+            }
+            return answer;
+          });
+          if (held !== undefined) {
+            held.delivery = delivery;
+          }
+          return delivery;
+        }
+      };
+    }
+  };
+});
 
 /*
  * Tests.
@@ -473,6 +517,94 @@ Keep **this authored Markdown** unchanged.
       )
       .toBeVisible();
     expect(onEdit.mock.lastCall?.[0]().cells).toEqual([survivor]);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'review.rename.retired: a real late rename cannot replace another notebook’s same-name data cell',
+  async () => {
+    const original = 'export const value = 1;';
+    const source = 'name,count,kind\nmilo,3,first\nVega,4,second';
+    const current = `---\ntyperion: 1\ntitle: Current data\nsummary: ''\n---\n\n\`\`\`csv {#shared key=name set=kind types=count:number .wide custom=kept}\n${source}\n\`\`\`\n`;
+    const expected = readNotebookFile(current).notebook?.cells[0];
+    if (expected?.language !== 'data') {
+      throw new Error('The current notebook fixture must contain its data cell.');
+    }
+    const answered = createDeferred<RenameAnswer>();
+    const release = createDeferred<void>();
+    const held: HeldRename = {
+      release: release.promise,
+      onAnswer: answered.resolve,
+      delivery: undefined
+    };
+    renameDelivery.current = held;
+    const host = createMemoryHost({
+      sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`,
+      notebooks: {retired: notebookWithCell('shared', original), current}
+    });
+    const queryClient = new QueryClient();
+    onTestFinished(() => {
+      release.resolve();
+      renameDelivery.current = undefined;
+      queryClient.clear();
+    });
+    const screen = await render(
+      <EditorProvider host={host} queryClient={queryClient}>
+        <DraftPage id="retired" />
+      </EditorProvider>
+    );
+    const content = screen.getByRole('textbox', {name: 'Source of cell shared'});
+    await expect.element(content, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    const editor = EditorView.findFromDOM(content.element() as HTMLElement);
+    if (editor === null) {
+      throw new Error('The rename must start in the real mounted editor.');
+    }
+    editor.focus();
+    editor.dispatch({selection: {anchor: original.indexOf('value')}});
+    await userEvent.keyboard('{F2}');
+    await userEvent.fill(screen.getByRole('textbox', {name: 'Rename value to'}), 'amount');
+    await userEvent.keyboard('{Enter}');
+    expect(await answered.promise).toMatchObject({
+      kind: 'answered',
+      value: {
+        kind: 'renamed',
+        changes: [{cell: 'shared', source: original, edits: [{insert: 'amount'}]}]
+      }
+    });
+
+    await screen.rerender(
+      <EditorProvider host={host} queryClient={queryClient}>
+        <DraftPage id="current" />
+      </EditorProvider>
+    );
+    const grid = screen.getByRole('grid', {name: 'Data of cell shared'});
+    await expect.element(grid, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect.element(grid.getByRole('gridcell', {name: 'milo', exact: true})).toBeVisible();
+    if (held.delivery === undefined) {
+      throw new Error('The native rename answer must be held before the notebook changes.');
+    }
+    release.resolve();
+    await held.delivery;
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
+    await expect.element(grid.getByRole('gridcell', {name: 'milo', exact: true})).toBeVisible();
+    const count = grid.element().querySelector<HTMLElement>('[data-row="0"][data-column="1"]');
+    if (count === null) {
+      throw new Error('The current data cell must retain its count field.');
+    }
+    await userEvent.dblClick(count);
+    await userEvent.fill(screen.getByRole('textbox', {name: 'Value'}), '9');
+    await userEvent.keyboard('{Enter}');
+    await expect
+      .poll(
+        async () => {
+          const saved = await host.store.open('current');
+          return saved === undefined ? undefined : readNotebookFile(saved.text).notebook?.cells[0];
+        },
+        {timeout: LOAD_TIMEOUT_MS}
+      )
+      .toEqual({...expected, source: source.replace('milo,3', 'milo,9')});
   },
   TEST_TIMEOUT_MS
 );

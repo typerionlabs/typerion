@@ -1,0 +1,398 @@
+import '#/index.css';
+import {completionStatus, startCompletion} from '@codemirror/autocomplete';
+import {EditorView} from '@codemirror/view';
+import {getCM} from '@replit/codemirror-vim';
+import {QueryClient} from '@tanstack/react-query';
+import {readNotebookFile} from '@typerionlabs/format';
+import {Provider} from 'react-redux';
+import {expect, onTestFinished, test, vi} from 'vitest';
+import {render} from 'vitest-browser-react';
+import {userEvent} from 'vitest/browser';
+
+import {DataCellBody} from '#/DataCellBody.tsx';
+import type * as GridModule from '#/DataGrid.tsx';
+import {DraftPage} from '#/DraftPage.tsx';
+import {EditorProvider} from '#/EditorProvider.tsx';
+import {createEditorRegistry} from '#/editorRegistry.ts';
+import {createMemoryHost} from '#/host.fixture.ts';
+import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
+import {createEditorStore} from '#/state/store.ts';
+import {moveToNeighborCell} from '#/vimCells.ts';
+
+// The hoisted load barrier must exist before static imports can request the real grid module.
+const gridLoading = await vi.hoisted(async () => {
+  const {createDeferred} = await import('#/async.fixture.ts');
+  return {gate: createDeferred<void>(), state: {requested: false}};
+});
+
+vi.mock('#/DataGrid.tsx', async original => {
+  gridLoading.state.requested = true;
+  await gridLoading.gate.promise;
+  return original<typeof GridModule>();
+});
+
+const TIMEOUT_MS = 60_000;
+const NOTEBOOK = `---
+typerion: 1
+title: Observations
+summary: ''
+custom: retained
+---
+
+\`\`\`csv {#observations key=name read=output .wide custom=kept}
+name,count
+milo,1
+Vega,2
+\`\`\`
+
+\`\`\`ts {#total}
+import {rows} from 'cell:observations';
+export const total = rows.reduce((sum, row) => sum + row.count, 0);
+\`\`\`
+`;
+
+test('a newer pending registry reveal wins over ordinary and Vim stand-in arrivals', async () => {
+  onTestFinished(() => gridLoading.gate.resolve());
+  const opened = readNotebookFile(NOTEBOOK).notebook!.cells[0]!;
+  if (opened.language !== 'data') {
+    throw new Error('The reveal fixture must open a data cell.');
+  }
+  const cells = ['focus-pending', 'vim-pending'].map(name => ({...opened, name}));
+  const registry = createEditorRegistry();
+  const screen = await render(
+    <Provider store={createEditorStore()}>
+      {cells.map(cell => (
+        <DataCellBody
+          key={cell.name}
+          cell={cell}
+          onChange={() => undefined}
+          onActionsChange={() => undefined}
+          links={{
+            onSourceChange: () => undefined,
+            onRun: () => undefined,
+            languageService: undefined,
+            onViewChange: view => registry.attach(cell.name, view)
+          }}
+        />
+      ))}
+    </Provider>
+  );
+  await expect.poll(() => gridLoading.state.requested).toBe(true);
+  const ordinary = screen.getByLabelText('Data of cell focus-pending').element() as HTMLElement;
+  const vim = screen.getByLabelText('Data of cell vim-pending');
+  await expect.element(vim).toHaveAttribute('data-grid-stand-in', '');
+  await userEvent.click(ordinary);
+  const from = opened.source.lastIndexOf('2');
+  expect(registry.reveal('focus-pending', {from, to: from + 1})).toBe('waiting');
+  expect(moveToNeighborCell(ordinary, 'next', {unit: 'field', index: 0})).toBe(true);
+  await expect.element(vim).toHaveFocus();
+  expect(registry.reveal('vim-pending', {from, to: from + 1})).toBe('waiting');
+  expect(registry.find('focus-pending')).toBeUndefined();
+  expect(registry.find('vim-pending')).toBeUndefined();
+
+  gridLoading.gate.resolve();
+
+  for (const cell of cells) {
+    const grid = screen.getByRole('grid', {name: `Data of cell ${cell.name}`});
+    await expect.element(grid).toBeVisible();
+    const target = grid.element().querySelector<HTMLElement>('[data-row="1"][data-column="1"]')!;
+    await expect.element(target).toHaveAttribute('aria-selected', 'true');
+    await expect.element(target).toHaveAttribute('tabindex', '0');
+    const stale = grid.element().querySelector<HTMLElement>('[data-row="0"][data-column="0"]')!;
+    await expect.element(stale).toHaveAttribute('aria-selected', 'false');
+  }
+  const lastGrid = screen.getByRole('grid', {name: 'Data of cell vim-pending'});
+  await expect
+    .element(lastGrid.element().querySelector<HTMLElement>('[data-row="1"][data-column="1"]')!)
+    .toHaveFocus();
+});
+
+test(
+  'grid edits check, run, autosave, rename and remove through the real notebook snapshot',
+  async () => {
+    const host = createMemoryHost({
+      sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`,
+      notebooks: {data: NOTEBOOK}
+    });
+    const screen = await render(
+      <EditorProvider host={host} queryClient={new QueryClient()}>
+        <DraftPage id="data" />
+      </EditorProvider>
+    );
+    const grid = screen.getByRole('grid', {name: 'Data of cell observations'});
+    await expect.element(grid, {timeout: TIMEOUT_MS}).toBeVisible();
+    const count = grid.element().querySelector<HTMLElement>('[data-row="0"][data-column="1"]')!;
+    await userEvent.dblClick(count);
+    await userEvent.fill(screen.getByRole('textbox', {name: 'Value'}), '5');
+    await userEvent.keyboard('{Enter}');
+    await userEvent.click(screen.getByRole('button', {name: 'Run all', exact: true}));
+    await expect
+      .element(
+        screen
+          .getByRole('region', {name: 'Output of cell total'})
+          .getByRole('group', {name: 'Exports'})
+          .getByRole('listitem'),
+        {timeout: TIMEOUT_MS}
+      )
+      .toHaveTextContent('total7');
+
+    const header = grid.element().querySelector<HTMLElement>('[data-row="-1"][data-column="0"]')!;
+    await userEvent.dblClick(header);
+    await userEvent.fill(screen.getByRole('textbox', {name: 'Value'}), 'person');
+    await userEvent.keyboard('{Enter}');
+    await expect
+      .poll(
+        async () => {
+          const saved = await host.store.open('data');
+          return readNotebookFile(saved!.text).notebook?.cells[0];
+        },
+        {timeout: TIMEOUT_MS}
+      )
+      .toMatchObject({
+        language: 'data',
+        key: 'person',
+        source: 'person,count\nmilo,5\nVega,2',
+        classes: ['wide'],
+        read: ['output'],
+        attributes: [['custom', 'kept']]
+      });
+    const saved = await host.store.open('data');
+    expect(readNotebookFile(saved!.text).notebook?.frontMatter).toMatchObject({custom: 'retained'});
+
+    await userEvent.click(screen.getByRole('button', {name: 'Actions for cell observations'}));
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Rename', exact: true}));
+    const name = screen.getByRole('textbox', {name: 'Cell name'});
+    await userEvent.fill(name, 'measurements');
+    await userEvent.keyboard('{Enter}');
+    await expect.element(screen.getByRole('grid', {name: 'Data of cell measurements'})).toBeVisible();
+    await userEvent.click(screen.getByRole('button', {name: 'Run all', exact: true}));
+    await expect
+      .element(
+        screen
+          .getByRole('region', {name: 'Output of cell total'})
+          .getByRole('group', {name: 'Exports'})
+          .getByRole('listitem'),
+        {timeout: TIMEOUT_MS}
+      )
+      .toHaveTextContent('total7');
+    await expect
+      .poll(async () => (await host.store.open('data'))?.text, {timeout: TIMEOUT_MS})
+      .toContain("from 'cell:measurements'");
+
+    await userEvent.click(screen.getByRole('button', {name: 'Actions for cell measurements'}));
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Delete', exact: true}));
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Press again to delete'}));
+    await expect
+      .element(screen.getByRole('grid', {name: 'Data of cell measurements'}))
+      .not.toBeInTheDocument();
+    await expect
+      .poll(
+        async () => {
+          const opening = await host.store.open('data');
+          return readNotebookFile(opening!.text).notebook?.cells.map(cell => cell.name);
+        },
+        {timeout: TIMEOUT_MS}
+      )
+      .toEqual(['total']);
+  },
+  TIMEOUT_MS
+);
+
+test(
+  'connected append infers the merged table without rewriting authored checkbox words',
+  async () => {
+    const source = 'value\nyes';
+    const host = createMemoryHost({
+      sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`,
+      notebooks: {
+        append: `---\ntyperion: 1\ntitle: Append inference\nsummary: ''\n---\n\n\`\`\`csv {#observations .wide custom=kept}\n${source}\n\`\`\`\n`
+      }
+    });
+    const screen = await render(
+      <EditorProvider host={host} queryClient={new QueryClient()}>
+        <DraftPage id="append" />
+      </EditorProvider>
+    );
+    const grid = screen.getByRole('grid', {name: 'Data of cell observations'});
+    await expect.element(grid, {timeout: TIMEOUT_MS}).toBeVisible();
+    const article = screen.getByRole('article', {name: 'Cell observations'}).element();
+    const input = article.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await userEvent.upload(input, new File(['value\nalpha\nbeta'], 'text.csv', {type: 'text/csv'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Add its rows'}));
+    await expect
+      .poll(
+        async () => {
+          const saved = await host.store.open('append');
+          return readNotebookFile(saved!.text).notebook?.cells[0];
+        },
+        {timeout: TIMEOUT_MS}
+      )
+      .toMatchObject({
+        language: 'data',
+        source: 'value\nyes\nalpha\nbeta',
+        key: undefined,
+        set: [],
+        types: [],
+        classes: ['wide'],
+        attributes: [['custom', 'kept']]
+      });
+    const value = grid.element().querySelector<HTMLElement>('[data-row="0"][data-column="0"]')!;
+    await userEvent.click(value);
+    await userEvent.keyboard('{Control>}z{/Control}');
+    await expect
+      .poll(
+        async () => {
+          const saved = await host.store.open('append');
+          return readNotebookFile(saved!.text).notebook?.cells[0];
+        },
+        {timeout: TIMEOUT_MS}
+      )
+      .toMatchObject({
+        language: 'data',
+        source,
+        key: undefined,
+        set: [],
+        types: [],
+        classes: ['wide'],
+        attributes: [['custom', 'kept']]
+      });
+  },
+  TIMEOUT_MS
+);
+
+test(
+  'Vim leaves F2 rename and Shift-F12 references to the real notebook language service',
+  async () => {
+    const previous = localStorage.getItem('typerion:key-bindings');
+    localStorage.setItem('typerion:key-bindings', 'vim');
+    onTestFinished(() => {
+      if (previous === null) {
+        localStorage.removeItem('typerion:key-bindings');
+      } else {
+        localStorage.setItem('typerion:key-bindings', previous);
+      }
+    });
+    const notebook = `---\ntyperion: 1\ntitle: Vim language tools\nsummary: ''\n---\n\n\`\`\`ts {#source}\nexport const value = 1;\n\`\`\`\n\n\`\`\`ts {#reader}\nimport {value} from 'cell:source';\nexport const result = value + 1;\n\`\`\`\n`;
+    const host = createMemoryHost({
+      sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`,
+      notebooks: {vim: notebook}
+    });
+    const screen = await render(
+      <EditorProvider host={host} queryClient={new QueryClient()}>
+        <DraftPage id="vim" />
+      </EditorProvider>
+    );
+    await expect.element(screen.getByText('No type errors'), {timeout: TIMEOUT_MS}).toBeVisible();
+    await expect
+      .poll(() => screen.container.querySelector('.cm-content[aria-label="Source of cell source"]'))
+      .not.toBeNull();
+    const content = screen.container.querySelector<HTMLElement>(
+      '.cm-content[aria-label="Source of cell source"]'
+    )!;
+    const source = EditorView.findFromDOM(content)!;
+    await expect.poll(() => getCM(source) !== null).toBe(true);
+    source.focus();
+    source.dispatch({selection: {anchor: source.state.doc.toString().indexOf('value')}});
+    await userEvent.keyboard('{F2}');
+    await userEvent.fill(screen.getByRole('textbox', {name: 'Rename value to'}), 'amount');
+    await userEvent.keyboard('{Enter}');
+    await expect
+      .poll(() => source.state.doc.toString(), {timeout: TIMEOUT_MS})
+      .toContain('export const amount = 1');
+    source.dispatch({selection: {anchor: source.state.doc.toString().indexOf('amount')}});
+    await userEvent.keyboard('{Shift>}{F12}{/Shift}');
+    const reference = screen.getByRole('button', {name: /reader, line 2:.*amount/});
+    await expect.element(reference, {timeout: TIMEOUT_MS}).toBeVisible();
+    await userEvent.click(reference);
+    const readerContent = screen.container.querySelector<HTMLElement>(
+      '.cm-content[aria-label="Source of cell reader"]'
+    )!;
+    await expect.poll(() => document.activeElement).toBe(readerContent);
+    const reader = EditorView.findFromDOM(readerContent)!;
+    expect(reader.state.sliceDoc(reader.state.selection.main.from, reader.state.selection.main.to)).toBe(
+      'amount'
+    );
+  },
+  TIMEOUT_MS
+);
+
+test(
+  'a compiler data diagnostic reveals the actual typed CSV field',
+  async () => {
+    const notebook = NOTEBOOK.replace('key=name read=', 'key=name types=count:number read=');
+    const host = createMemoryHost({
+      sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`,
+      notebooks: {diagnostic: notebook}
+    });
+    const screen = await render(
+      <EditorProvider host={host} queryClient={new QueryClient()}>
+        <DraftPage id="diagnostic" />
+      </EditorProvider>
+    );
+    const grid = screen.getByRole('grid', {name: 'Data of cell observations'});
+    await expect.element(grid, {timeout: TIMEOUT_MS}).toBeVisible();
+    const field = grid.element().querySelector<HTMLElement>('[data-row="0"][data-column="1"]')!;
+    await userEvent.dblClick(field);
+    await userEvent.fill(screen.getByRole('textbox', {name: 'Value'}), 'oops');
+    await userEvent.keyboard('{Enter}');
+    const reveal = screen.getByRole('button', {name: /Reveal.*oops.*number/});
+    await expect.element(reveal, {timeout: TIMEOUT_MS}).toBeVisible();
+    await userEvent.click(reveal);
+    await expect.poll(() => document.activeElement).toBe(field);
+    await expect.element(field).toHaveAttribute('aria-invalid', 'true');
+  },
+  TIMEOUT_MS
+);
+
+test(
+  'Escape dismisses real completion before signature help without leaving Vim insert mode',
+  async () => {
+    const previous = localStorage.getItem('typerion:key-bindings');
+    localStorage.setItem('typerion:key-bindings', 'vim');
+    onTestFinished(() => {
+      if (previous === null) {
+        localStorage.removeItem('typerion:key-bindings');
+      } else {
+        localStorage.setItem('typerion:key-bindings', previous);
+      }
+    });
+    const notebook = `---\ntyperion: 1\ntitle: Vim language dismissal\nsummary: ''\n---\n\n\`\`\`ts {#source}\nexport const value = Math.max(1);\n\`\`\`\n`;
+    const host = createMemoryHost({
+      sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`,
+      notebooks: {escape: notebook}
+    });
+    const screen = await render(
+      <EditorProvider host={host} queryClient={new QueryClient()}>
+        <DraftPage id="escape" />
+      </EditorProvider>
+    );
+    await expect.element(screen.getByText('No type errors'), {timeout: TIMEOUT_MS}).toBeVisible();
+    await expect
+      .poll(() => screen.container.querySelector('.cm-content[aria-label="Source of cell source"]'))
+      .not.toBeNull();
+    const content = screen.container.querySelector<HTMLElement>(
+      '.cm-content[aria-label="Source of cell source"]'
+    )!;
+    const view = EditorView.findFromDOM(content)!;
+    await expect.poll(() => getCM(view) !== null).toBe(true);
+    view.focus();
+    view.dispatch({selection: {anchor: view.state.doc.toString().indexOf(')')}});
+    await userEvent.keyboard('i,');
+    await expect
+      .poll(() => screen.container.querySelector('.cm-typerion-signature'), {timeout: TIMEOUT_MS})
+      .not.toBeNull();
+    expect(getCM(view)?.state.vim?.insertMode).toBe(true);
+    startCompletion(view);
+    await expect.poll(() => completionStatus(view.state), {timeout: TIMEOUT_MS}).toBe('active');
+    await userEvent.keyboard('{Escape}');
+    expect(completionStatus(view.state)).toBeNull();
+    expect(screen.container.querySelector('.cm-typerion-signature')).not.toBeNull();
+    expect(getCM(view)?.state.vim?.insertMode).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.container.querySelector('.cm-typerion-signature')).toBeNull();
+    expect(getCM(view)?.state.vim?.insertMode).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    expect(getCM(view)?.state.vim?.insertMode).toBe(false);
+  },
+  TIMEOUT_MS
+);

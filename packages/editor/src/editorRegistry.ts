@@ -1,6 +1,6 @@
 import type {CellSpan} from '@typerionlabs/compiler';
 
-import type {CellEditorView} from '#/cellEditorView.ts';
+import type {CellSourceView} from '#/types/source.ts';
 
 /*
  * Types.
@@ -9,8 +9,8 @@ import type {CellEditorView} from '#/cellEditorView.ts';
 /** The page's loaded cell editors by cell name, and what waits for an editor that hasn't loaded. */
 export type EditorRegistry = {
   /** A cell's editor loaded, or went with `undefined`. What waited for it happens now. */
-  readonly attach: (cellName: string, view: CellEditorView | undefined) => void;
-  readonly find: (cellName: string) => CellEditorView | undefined;
+  readonly attach: (cellName: string, view: CellSourceView | undefined) => void;
+  readonly find: (cellName: string) => CellSourceView | undefined;
   /** Shows `span` in the cell's editor, now or once it loads. Returns whether it waits. */
   readonly reveal: (cellName: string, span: CellSpan) => 'shown' | 'waiting';
   readonly subscribeToReveals: (cellName: string, listener: () => void) => () => void;
@@ -36,7 +36,7 @@ type RevealRegistration = {cellName: string; readonly listener: () => void};
 
 /** @sideEffect The returned registry focuses and scrolls the editors it holds. */
 export function createEditorRegistry(): EditorRegistry {
-  const views = new Map<string, CellEditorView>();
+  const views = new Map<string, CellSourceView>();
   const reveals = new Map<string, CellSpan>();
   const registrations = new Map<string, RevealRegistration>();
   const waiting: {focus: FocusTarget | undefined} = {focus: undefined};

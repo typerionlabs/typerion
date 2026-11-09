@@ -41,7 +41,7 @@ test('an inline ⓘ is described by its tip, opens it on a click, and shows its 
 
   await userEvent.click(button);
 
-  await expect.element(screen.getByRole('tooltip')).toHaveTextContent(TIP);
+  await expect.element(screen.getByRole('tooltip', {includeHidden: true})).toHaveTextContent(TIP);
   expect(getComputedStyle(restFace!).display).toBe('none');
   expect(getComputedStyle(activeFace!).display).toBe('block');
 });

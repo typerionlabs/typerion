@@ -6,12 +6,13 @@
 
 import {StateEffect} from '@codemirror/state';
 import type {Extension} from '@codemirror/state';
-import {keymap, ViewPlugin} from '@codemirror/view';
+import {ViewPlugin} from '@codemirror/view';
 import type {EditorView, Tooltip, ViewUpdate} from '@codemirror/view';
 import type {Highlighter} from '@lezer/highlight';
 import type {CellSignatureHelp} from '@typerionlabs/compiler';
 
 import {renderLanguageDocs} from '#/languageDocs.ts';
+import {languageKeymap} from '#/languageKeymap.ts';
 import {defineTooltipField} from '#/tooltipField.ts';
 import type {Announce, CellLanguageService} from '#/types/language.ts';
 
@@ -152,7 +153,7 @@ export function signatureHelp(
   return [
     field,
     plugin,
-    keymap.of([
+    languageKeymap([
       {
         key: 'Mod-Shift-Space',
         run: view => {

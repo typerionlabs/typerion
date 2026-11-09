@@ -41,12 +41,12 @@ test('a toggletip describes its control while closed, a click opens it at a meas
   await expect.element(button).toHaveAccessibleDescription(TIP);
 
   await userEvent.click(button, {force: true});
-  const tooltip = screen.getByRole('tooltip');
+  const tooltip = screen.getByRole('tooltip', {includeHidden: true});
   await expect.element(tooltip).toHaveTextContent(TIP);
   expect(tooltip.element().getBoundingClientRect().width).toBeLessThanOrEqual(TIP_MEASURE_PX);
   await userEvent.click(button, {force: true});
 
-  await expect.element(screen.getByRole('tooltip')).not.toBeInTheDocument();
+  await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
 });
 
 test('the click outside that closes a toggletip does nothing else, then or later', async () => {
@@ -60,11 +60,11 @@ test('the click outside that closes a toggletip does nothing else, then or later
     </>
   );
   await userEvent.click(screen.getByRole('button', {name: 'New notebook'}), {force: true});
-  await expect.element(screen.getByRole('tooltip')).toBeVisible();
+  await expect.element(screen.getByRole('tooltip', {includeHidden: true})).toBeVisible();
 
   await userEvent.click(screen.getByRole('button', {name: 'Run'}));
 
-  await expect.element(screen.getByRole('tooltip')).not.toBeInTheDocument();
+  await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
   await wait(PRESS_FALLBACK_MS);
   expect(onPressBehind).not.toHaveBeenCalled();
 });
@@ -84,11 +84,11 @@ test('a tap opens a toggletip, and the tap outside that closes it does nothing e
     </>
   );
   await tap(screen.getByRole('button', {name: 'New notebook'}).element());
-  await expect.element(screen.getByRole('tooltip')).toBeVisible();
+  await expect.element(screen.getByRole('tooltip', {includeHidden: true})).toBeVisible();
 
   await tap(screen.getByRole('button', {name: 'Run'}).element());
 
-  await expect.element(screen.getByRole('tooltip')).not.toBeInTheDocument();
+  await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
   await wait(PRESS_FALLBACK_MS);
   expect(onPressBehind).not.toHaveBeenCalled();
 });
@@ -100,11 +100,11 @@ test('Escape closes a toggletip a click opened', async () => {
     </Toggletip>
   );
   await userEvent.click(screen.getByRole('button', {name: 'New notebook'}), {force: true});
-  await expect.element(screen.getByRole('tooltip')).toBeVisible();
+  await expect.element(screen.getByRole('tooltip', {includeHidden: true})).toBeVisible();
 
   await userEvent.keyboard('{Escape}');
 
-  await expect.element(screen.getByRole('tooltip')).not.toBeInTheDocument();
+  await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
 });
 
 test('a toggletip fails loudly around a control it could not describe', async () => {

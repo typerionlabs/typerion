@@ -1,5 +1,7 @@
-import {FieldError, Input, Label, Text, TextArea, TextField as AriaTextField} from 'react-aria-components';
+import {FieldError, Label, Text, TextField as AriaTextField} from 'react-aria-components';
 
+import {TextArea} from '#/TextArea.tsx';
+import {TextInput} from '#/TextInput.tsx';
 import {textField} from '#styled-system/recipes/index.js';
 
 /*
@@ -53,9 +55,9 @@ export function TextField({
     >
       <Label className={classes.label}>{label}</Label>
       {rows === undefined ? (
-        <Input className={classes.input} placeholder={placeholder} />
+        <TextInput placeholder={placeholder} />
       ) : (
-        <TextArea className={classes.input} rows={rows} placeholder={placeholder} />
+        <TextArea rows={rows} placeholder={placeholder} />
       )}
       {description !== undefined && !isInvalid && (
         <Text slot="description" className={classes.description}>

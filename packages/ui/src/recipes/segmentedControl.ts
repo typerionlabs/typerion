@@ -56,7 +56,8 @@ export const segmentedControlRecipe = defineSlotRecipe({
       '&[data-slide]': {
         transitionProperty: 'transform, width',
         transitionDuration: 'slide',
-        transitionTimingFunction: 'out'
+        transitionTimingFunction: 'out',
+        _motionReduce: {transitionProperty: 'none'}
       },
       ':not([data-placed]) > &': {visibility: 'hidden'},
       _highContrast: CHOSEN_OUTLINE
@@ -70,6 +71,7 @@ export const segmentedControlRecipe = defineSlotRecipe({
       paddingInline: 'segment.inline',
       font: 'inherit',
       color: 'text.muted',
+      '[data-moving] &': {color: 'text'},
       backgroundColor: 'transparent',
       borderStyle: 'none',
       borderRadius: 'segment',

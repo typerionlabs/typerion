@@ -45,9 +45,7 @@ export function SourcesEditor({
       </p>
       <div className={sourcesBody}>
         <CellEditor
-          cellName="sources"
-          language="bibtex"
-          initialSource={source}
+          cell={{name: 'sources', language: 'bibtex', source}}
           readSource={readSource}
           problems={editorProblems}
           checkedSource={checkedSource}

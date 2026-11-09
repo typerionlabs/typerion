@@ -15,7 +15,7 @@ const TOOLTIP_OFFSET_PX = 6;
  * Components.
  */
 
-/** The tooltip itself, shown while its `TooltipTrigger` says so. */
+/** A visual copy of the trigger's accessible name or description, never a second announcement. */
 export function TooltipPopup({
   label,
   shortcut,
@@ -23,7 +23,12 @@ export function TooltipPopup({
 }: Required<TooltipVariant> & {label: string; shortcut?: HotkeyChord}) {
   const classes = tooltip({kind});
   return (
-    <AriaTooltip className={classes.tooltip} placement="bottom" offset={TOOLTIP_OFFSET_PX}>
+    <AriaTooltip
+      className={classes.tooltip}
+      placement="bottom"
+      offset={TOOLTIP_OFFSET_PX}
+      render={props => <div {...props} aria-hidden="true" />}
+    >
       {label}
       {shortcut !== undefined && <span className={classes.shortcut}>{computeShortcutText(shortcut)}</span>}
     </AriaTooltip>

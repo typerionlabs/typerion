@@ -1,10 +1,12 @@
 import '#/index.css';
+import axe from 'axe-core';
 import {useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {cdp, userEvent} from 'vitest/browser';
 
 import {editGlyph, previewGlyph} from '#/glyphs.tsx';
+import {emulateReaderMode} from '#/media.fixture.ts';
 import {SegmentedControl} from '#/SegmentedControl.tsx';
 
 /*
@@ -66,6 +68,70 @@ test('the pill sits evenly inset under the chosen option, and slides only when t
   await expect.poll(() => readUnevenness(track, pill)).toBeLessThanOrEqual(TOLERANCE_PX);
 });
 
+test('a moving pill keeps inactive text readable while its native transition is paused', async () => {
+  await cdp().send('Animation.enable');
+  onTestFinished(async () => {
+    await cdp().send('Animation.setPlaybackRate', {playbackRate: 1});
+    await cdp().send('Animation.disable');
+    await emulateReaderMode('light');
+  });
+  await cdp().send('Emulation.setEmulatedMedia', {
+    features: [
+      {name: 'prefers-color-scheme', value: 'dark'},
+      {name: 'prefers-reduced-motion', value: 'no-preference'}
+    ]
+  });
+  await cdp().send('Animation.setPlaybackRate', {playbackRate: 0});
+  const screen = await render(
+    <main>
+      <h1>Appearance</h1>
+      <ThemeChoice initial="light" />
+    </main>
+  );
+  await document.fonts.ready;
+  await userEvent.hover(document.body);
+  const light = screen.getByRole('radio', {name: 'Light'});
+  const dark = screen.getByRole('radio', {name: 'Dark'});
+  const inactiveColor = getComputedStyle(dark.element()).color;
+  const track = screen.getByRole('radiogroup', {name: 'Appearance'}).element();
+  const pill = readPill(track);
+  const restingBox = pill.getBoundingClientRect();
+  onTestFinished(() => {
+    for (const animation of pill.getAnimations()) {
+      animation.cancel();
+    }
+  });
+  expect((await axe.run(screen.container)).violations).toEqual([]);
+
+  await userEvent.click(dark);
+  const motions = pill.getAnimations();
+  const transform = motions.find(
+    animation => animation instanceof CSSTransition && animation.transitionProperty === 'transform'
+  );
+  if (transform === undefined) {
+    throw new Error('Choosing Dark did not start a native pill transform transition.');
+  }
+  for (const animation of motions) {
+    animation.pause();
+    animation.currentTime = 0;
+  }
+  await expect.element(light).not.toBeChecked();
+  await expect.element(dark).toBeChecked();
+  const pausedBox = pill.getBoundingClientRect();
+  const lightBox = light.element().getBoundingClientRect();
+  const labelCenter = lightBox.left + lightBox.width / 2;
+  expect(Math.abs(pausedBox.left - restingBox.left)).toBeLessThanOrEqual(TOLERANCE_PX);
+  expect(pausedBox.left).toBeLessThan(labelCenter);
+  expect(pausedBox.right).toBeGreaterThan(labelCenter);
+  expect((await axe.run(screen.container)).violations).toEqual([]);
+
+  for (const animation of motions) {
+    animation.finish();
+  }
+  await Promise.all(motions.map(animation => animation.finished));
+  await expect.poll(() => getComputedStyle(light.element()).color).toBe(inactiveColor);
+});
+
 test('options shown as icons are squares, each named, and a hover shows the name and the shortcut', async () => {
   const screen = await render(
     <SegmentedControl
@@ -85,7 +151,9 @@ test('options shown as icons are squares, each named, and a hover shows the name
   await userEvent.hover(document.body);
   await userEvent.hover(preview);
 
-  await expect.element(screen.getByRole('tooltip')).toHaveTextContent(`Preview${MODE_SHORTCUT_TEXT}`);
+  await expect
+    .element(screen.getByRole('tooltip', {includeHidden: true}))
+    .toHaveTextContent(`Preview${MODE_SHORTCUT_TEXT}`);
   await expect.element(preview).not.toHaveAttribute('aria-describedby');
   await expect
     .element(screen.getByRole('radiogroup', {name: 'Mode'}))
@@ -128,8 +196,8 @@ test('under a finger, an option shown as its icon alone reaches a full target bo
  * Helpers.
  */
 
-function ThemeChoice() {
-  const [theme, setTheme] = useState<Theme>('system');
+function ThemeChoice({initial = 'system'}: {initial?: Theme}) {
+  const [theme, setTheme] = useState<Theme>(initial);
   return <SegmentedControl label="Appearance" options={THEMES} selected={theme} onChange={setTheme} />;
 }
 

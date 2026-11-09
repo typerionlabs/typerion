@@ -191,6 +191,12 @@ export const tokens = defineTokens({
     75: {value: '18.75rem'},
     96: {value: '24rem'},
     128: {value: '32rem'},
+    14: {value: '3.5rem'},
+    160: {value: '40rem'},
+    px6: {value: '6px'},
+    px30: {value: '30px'},
+    fitContent: {value: 'fit-content'},
+    maxContent: {value: 'max-content'},
     232: {value: SPLIT_COLUMN},
     // WCAG 2.5.8's minimum target, in CSS pixels whatever the text size.
     pointer: {value: '24px'},
@@ -215,6 +221,7 @@ export const tokens = defineTokens({
     px2: {value: '2px'},
     px3: {value: '3px'},
     px5: {value: '5px'},
+    pct50: {value: '50%'},
     em15: {value: '0.15em'},
     em35: {value: '0.35em'},
     'em37.5': {value: '0.375em'},
@@ -484,6 +491,12 @@ export const semanticTokens = defineSemanticTokens({
     file: {title: {value: '{lineHeights.rem130}'}, hint: {value: '{lineHeights.rem115}'}}
   },
   sizes: {
+    dataGrid: {
+      row: {value: '{sizes.px30}'},
+      rowHeader: {value: '{sizes.14}'},
+      flag: {value: '{sizes.px6}'}
+    },
+    vim: {commandLine: {value: '{sizes.160}'}},
     control: {md: {value: '{sizes.8}'}, sm: {value: '{sizes.7}'}},
     field: {value: '{sizes.9}'},
     segment: {value: 'calc({sizes.control.md} - 2 * {spacing.segment.inset})'},

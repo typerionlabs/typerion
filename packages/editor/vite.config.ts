@@ -12,6 +12,8 @@ import {TEST_PAGE_PORT} from '#/sandbox.fixture.ts';
 /** These suites must work without browser globals, including the file-naming helper. */
 const NODE_SUITES = [
   'src/DraftPage.test.tsx',
+  'src/dataGrid.test.ts',
+  'src/gridVim.test.ts',
   'src/dotWorkerClient.test.ts',
   'src/notebookText.test.ts',
   'src/state/text.test.ts',

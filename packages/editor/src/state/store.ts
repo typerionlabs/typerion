@@ -5,13 +5,21 @@ import {cellsSlice} from '#/state/cells.ts';
 import {checkSlice} from '#/state/check.ts';
 import {draftSlice} from '#/state/draft.ts';
 import {notebookSlice} from '#/state/notebook.ts';
+import {preferencesSlice} from '#/state/preferences.ts';
 import {textSlice} from '#/state/text.ts';
 
 /*
  * Constants.
  */
 
-const rootReducer = combineSlices(cellsSlice, checkSlice, draftSlice, notebookSlice, textSlice);
+const rootReducer = combineSlices(
+  cellsSlice,
+  checkSlice,
+  draftSlice,
+  notebookSlice,
+  preferencesSlice,
+  textSlice
+);
 
 /*
  * Inferred types.

@@ -8,6 +8,7 @@ import {
   cellMoved,
   cellRemoved,
   cellRenamed,
+  dataCellChanged,
   listShapeCells,
   notebookLaidOut,
   notebookSlice
@@ -148,6 +149,38 @@ test('prototype-named cells survive opening and saving an unrelated title edit',
     writeNotebookFile({...parsed.notebook, title: edited.title, cells: listShapeCells(edited)})
   );
   expect(saved.notebook?.cells).toEqual(parsed.notebook.cells);
+});
+
+test('a data edit changes CSV and settings atomically while retaining notebook and cell metadata', () => {
+  const original = {
+    ...computeCell('observations'),
+    language: 'data' as const,
+    source: 'name,n\nmilo,1',
+    key: 'name',
+    set: ['n'],
+    types: [],
+    read: ['output' as const],
+    classes: ['wide'],
+    attributes: [['custom', 'kept'] as const]
+  };
+  const notebook = {...NOTEBOOK, frontMatter: {custom: 'retained'}, cells: [original]};
+  const opened = notebookSlice.reducer(undefined, notebookLaidOut({id: 'data', notebook}));
+  const source = 'person,n\nmilo,2';
+  const settings = {key: 'person', set: [], types: [{name: 'n', type: 'number' as const}]};
+  const edited = notebookSlice.reducer(opened, dataCellChanged({id: 'observations', source, settings}));
+  expect(edited.rows.entities.observations?.cell).toEqual({...original, source, ...settings});
+  expect(edited.rows.ids).toEqual(opened.rows.ids);
+  expect(edited.title).toBe(opened.title);
+  const renamed = notebookSlice.reducer(
+    edited,
+    cellRenamed({id: 'observations', from: 'observations', to: 'measurements'})
+  );
+  expect(renamed.rows.entities.observations?.cell).toEqual({
+    ...original,
+    source,
+    ...settings,
+    name: 'measurements'
+  });
 });
 
 /*

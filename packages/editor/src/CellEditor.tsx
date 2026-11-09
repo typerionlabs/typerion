@@ -1,27 +1,29 @@
-import {useEffect, useEffectEvent, useRef, useState} from 'react';
+import type {Extension} from '@codemirror/state';
+import {useEffect, useEffectEvent, useLayoutEffect, useRef, useState} from 'react';
 
 import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
-import type {CellLanguageService} from '#/types/language.ts';
+import {useKeyBindings} from '#/keyBindings.ts';
+import type {CellEditorLinks} from '#/types/source.ts';
+import {readEntryColumn, VIM_ENTER_EVENT} from '#/vimCells.ts';
+import type {VimEntry} from '#/vimCells.ts';
+import {loadEditorVim} from '#/vimLoad.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
  * Types.
  */
 
-/** How a cell's editor reaches the notebook around it. */
-export type CellEditorLinks = {
-  readonly onSourceChange: (source: string) => void;
-  readonly onRun: () => void;
-  /** Hover, completion and the rest, for a TypeScript cell. The editor reads it once, as it loads. */
-  readonly languageService: CellLanguageService | undefined;
-  /** The loaded editor, or `undefined` once it's gone, so the notebook can show and edit its text. */
-  readonly onViewChange: (view: CellEditorView | undefined) => void;
-  /** Coordinates deferred source focus with the notebook. */
-  readonly onFocusRequested?: () => void;
-  /** Opens a source editor that prose currently leaves unmounted. */
-  readonly subscribeToReveals?: (listener: () => void) => () => void;
+type EditorBindings = {
+  readonly bindings: Extension | undefined;
+  readonly problem: string | undefined;
 };
+
+/*
+ * Constants.
+ */
+
+const STANDARD_BINDINGS: EditorBindings = {bindings: [], problem: undefined};
 
 /*
  * Components.
@@ -33,18 +35,18 @@ export type CellEditorLinks = {
  * gutter, so the swap moves nothing.
  */
 export function CellEditor({
-  cellName,
-  language,
-  initialSource,
+  cell,
   readSource,
   problems,
   checkedSource,
   links
 }: {
-  readonly cellName: string;
-  readonly language: CellEditorLanguage;
-  /** The source as server-rendered, which the stand-in shows until the editor loads. */
-  readonly initialSource: string;
+  /** The canonical cell's opening text, not the editor's live source. */
+  readonly cell: {
+    readonly name: string;
+    readonly language: CellEditorLanguage;
+    readonly source: string;
+  };
   /** The source when the editor loads, which may hold edits made since the page rendered. */
   readonly readSource: () => string;
   readonly problems: readonly CellProblem[];
@@ -53,57 +55,17 @@ export function CellEditor({
    * through each edit, stay until the next check lands, rather than ones placed at offsets that moved.
    */
   readonly checkedSource: string | undefined;
-  readonly links: CellEditorLinks;
+  readonly links: CellEditorLinks<CellEditorView>;
 }) {
-  const hostRef = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<CellEditorView | undefined>(undefined);
-  // CodeMirror calls back through these, so it reaches the latest props without being rebuilt.
-  const handleSourceChange = useEffectEvent((source: string) => links.onSourceChange(source));
-  const handleRun = useEffectEvent(() => links.onRun());
-  const handleViewChange = useEffectEvent((next: CellEditorView | undefined) => links.onViewChange(next));
-  // What the editor opens with, read as it loads.
-  const readOpening = useEffectEvent(() => ({
-    source: readSource(),
-    label: computeEditorLabel(cellName, language),
-    language,
-    languageService: links.languageService
-  }));
-
+  const keyBindings = useEditorKeyBindings();
+  const {hostRef, view} = useMountedCellEditor(cell, readSource, links, keyBindings.bindings);
+  const isLoadingBindings = keyBindings.bindings === undefined && keyBindings.problem === undefined;
+  useLayoutEffect(() => {
+    view?.setKeyBindings(keyBindings.bindings);
+  }, [view, keyBindings.bindings]);
   useEffect(() => {
-    const host = hostRef.current;
-    if (host === null) {
-      throw new Error('A cell editor rendered without its host element.');
-    }
-    // An object, so the load can see whether this mount is still current.
-    const mount: {isCurrent: boolean; view: CellEditorView | undefined} = {isCurrent: true, view: undefined};
-    void import('#/cellEditorView.ts').then(({createCellEditorView}) => {
-      if (!mount.isCurrent) {
-        return;
-      }
-      const hasFocus = host.contains(host.ownerDocument.activeElement);
-      mount.view = createCellEditorView({
-        parent: host,
-        ...readOpening(),
-        onSourceChange: handleSourceChange,
-        onRun: handleRun
-      });
-      setView(mount.view);
-      if (hasFocus) {
-        mount.view.focus();
-      }
-      handleViewChange(mount.view);
-    });
-    return () => {
-      mount.isCurrent = false;
-      handleViewChange(undefined);
-      mount.view?.destroy();
-      setView(undefined);
-    };
-  }, []);
-
-  useEffect(() => {
-    view?.relabel(computeEditorLabel(cellName, language));
-  }, [view, cellName, language]);
+    view?.relabel(computeEditorLabel(cell.name, cell.language));
+  }, [view, cell.name, cell.language]);
 
   const isCurrent = useEffectEvent(() => readSource() === checkedSource);
   useEffect(() => {
@@ -113,13 +75,23 @@ export function CellEditor({
   }, [view, problems]);
 
   return (
-    <div className={editorHost} ref={hostRef}>
+    <div className={editorHost} ref={hostRef} aria-busy={isLoadingBindings}>
       {view === undefined && (
         <EditorStandIn
-          source={initialSource}
-          label={computeEditorLabel(cellName, language)}
-          language={language}
+          source={cell.source}
+          label={computeEditorLabel(cell.name, cell.language)}
+          language={cell.language}
         />
+      )}
+      {isLoadingBindings && (
+        <p className={standIn} role="status">
+          Loading Vim key bindings…
+        </p>
+      )}
+      {keyBindings.problem !== undefined && (
+        <p className={standIn} role="alert">
+          {keyBindings.problem}
+        </p>
       )}
     </div>
   );
@@ -146,7 +118,14 @@ function EditorStandIn({
         </div>
       )}
       {/* Focusable, so a keyboard can scroll a long line before the editor loads. */}
-      <pre className={standInCode} tabIndex={0} aria-label={label} data-language={language}>
+      <pre
+        className={standInCode}
+        data-editor-stand-in=""
+        tabIndex={0}
+        role="region"
+        aria-label={label}
+        data-language={language}
+      >
         <code>{source}</code>
       </pre>
     </div>
@@ -199,6 +178,117 @@ const standInCode = css({
  * Helpers.
  */
 
+/** Owns one editor mount, including focus and Vim arrivals while its module is still loading. */
+function useMountedCellEditor(
+  cell: Parameters<typeof CellEditor>[0]['cell'],
+  readSource: () => string,
+  links: CellEditorLinks<CellEditorView>,
+  keyBindings: Extension | undefined
+) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<CellEditorView | undefined>(undefined);
+  // CodeMirror reaches current notebook ownership without rebuilding its document or history.
+  const handleSourceChange = useEffectEvent((source: string) => links.onSourceChange(source));
+  const handleRun = useEffectEvent(() => links.onRun());
+  const handleViewChange = useEffectEvent((next: CellEditorView | undefined) => links.onViewChange(next));
+  const readOpening = useEffectEvent(() => ({
+    source: readSource(),
+    label: computeEditorLabel(cell.name, cell.language),
+    language: cell.language,
+    keyBindings,
+    languageService: links.languageService
+  }));
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (host === null) {
+      throw new Error('A cell editor rendered without its host element.');
+    }
+    const mount: {
+      isCurrent: boolean;
+      view: CellEditorView | undefined;
+      entry: VimEntry | undefined;
+    } = {isCurrent: true, view: undefined, entry: undefined};
+    const onEnter = (event: Event) => {
+      mount.entry = (event as CustomEvent<VimEntry>).detail;
+    };
+    host.addEventListener(VIM_ENTER_EVENT, onEnter, {capture: true});
+    void import('#/cellEditorView.ts').then(({createCellEditorView}) => {
+      if (!mount.isCurrent) {
+        return;
+      }
+      host.removeEventListener(VIM_ENTER_EVENT, onEnter, {capture: true});
+      const opening = readOpening();
+      const intent = host.contains(host.ownerDocument.activeElement) ? 'focus' : 'select';
+      mount.view = createCellEditorView({
+        parent: host,
+        ...opening,
+        onSourceChange: handleSourceChange,
+        onRun: handleRun
+      });
+      setView(mount.view);
+      if (mount.entry !== undefined) {
+        mount.view.reveal(computeEntrySpan(opening.source, mount.entry), intent);
+      } else if (intent === 'focus') {
+        mount.view.focus();
+      }
+      // A newer registry reveal wins over the stand-in arrival replayed above.
+      handleViewChange(mount.view);
+    });
+    return () => {
+      mount.isCurrent = false;
+      host.removeEventListener(VIM_ENTER_EVENT, onEnter, {capture: true});
+      handleViewChange(undefined);
+      mount.view?.destroy();
+      setView(undefined);
+    };
+  }, []);
+  return {hostRef, view};
+}
+
+/**
+ * Requested Vim stays unavailable rather than interpreting commands as text.
+ * @sideEffect Loads Vim bindings.
+ */
+function useEditorKeyBindings(): EditorBindings {
+  const keyBindings = useKeyBindings();
+  const [vim, setVim] = useState<EditorBindings>({bindings: undefined, problem: undefined});
+  useEffect(() => {
+    if (keyBindings === 'standard' || vim.bindings !== undefined) {
+      return;
+    }
+    const load = {isCurrent: true};
+    void loadEditorVim().then(
+      ({computeVimBindings}) => {
+        if (load.isCurrent) {
+          setVim({bindings: computeVimBindings(), problem: undefined});
+        }
+      },
+      () => {
+        if (load.isCurrent) {
+          setVim({
+            bindings: undefined,
+            problem:
+              "Vim couldn't load its key bindings. Reload the page or choose Standard keys in Settings to continue."
+          });
+        }
+      }
+    );
+    return () => {
+      load.isCurrent = false;
+    };
+  }, [keyBindings, vim.bindings]);
+  return keyBindings === 'standard' ? STANDARD_BINDINGS : vim;
+}
+
 function computeEditorLabel(cellName: string, language: CellEditorLanguage): string {
   return language === 'bibtex' ? 'Notebook sources' : `Source of cell ${cellName}`;
+}
+
+function computeEntrySpan(source: string, entry: VimEntry): {readonly from: number; readonly to: number} {
+  const from = entry.edge === 'first' ? 0 : source.lastIndexOf('\n') + 1;
+  const newline = source.indexOf('\n', from);
+  const end = newline === -1 ? source.length : newline;
+  const head = from + Math.min(readEntryColumn(entry, 'character'), end - from);
+  return {from: head, to: head};
 }

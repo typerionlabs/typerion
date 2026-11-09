@@ -12,13 +12,14 @@ import type {
 } from '@codemirror/autocomplete';
 import {StateEffect} from '@codemirror/state';
 import type {EditorState, Extension} from '@codemirror/state';
-import {EditorView, hoverTooltip, keymap, ViewPlugin} from '@codemirror/view';
+import {EditorView, hoverTooltip, ViewPlugin} from '@codemirror/view';
 import type {Tooltip} from '@codemirror/view';
 import type {Highlighter} from '@lezer/highlight';
 import type {CellCompletion, CellEdit, CellHover, ResolvedCompletion} from '@typerionlabs/compiler';
 import {listTextExpressionSpans} from '@typerionlabs/format/cells';
 
 import {readPlainText, renderCompletionDocs, renderLanguageDocs} from '#/languageDocs.ts';
+import {languageKeymap} from '#/languageKeymap.ts';
 import {readMediaQuery} from '#/lib/mediaQuery.ts';
 import {openReferencesAt} from '#/symbolReferences.ts';
 import {openRenameAt} from '#/symbolRename.ts';
@@ -207,7 +208,7 @@ export function cursorHover(
       }
     }),
     field,
-    keymap.of([
+    languageKeymap([
       {key: 'Mod-k Mod-i', run: show},
       {
         key: 'Escape',
@@ -245,7 +246,7 @@ export function cursorHover(
 export function goToDefinition(service: CellLanguageService, announce: Announce): Extension {
   const go = (view: EditorView, offset: number): void => followDefinition(view, offset, service, announce);
   return [
-    keymap.of([
+    languageKeymap([
       {
         key: 'F12',
         run: view => {

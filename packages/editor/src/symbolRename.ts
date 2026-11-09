@@ -7,9 +7,10 @@
 
 import {StateEffect, StateField} from '@codemirror/state';
 import type {Extension} from '@codemirror/state';
-import {keymap, showTooltip} from '@codemirror/view';
+import {showTooltip} from '@codemirror/view';
 import type {EditorView} from '@codemirror/view';
 
+import {languageKeymap} from '#/languageKeymap.ts';
 import {watchPopupFocus} from '#/popupFocus.ts';
 import type {Announce, CellLanguageService} from '#/types/language.ts';
 
@@ -81,7 +82,7 @@ export function symbolRename(service: CellLanguageService, announce: Announce): 
   });
   return [
     field,
-    keymap.of([
+    languageKeymap([
       {
         key: 'F2',
         run: view => {

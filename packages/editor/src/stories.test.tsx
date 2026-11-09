@@ -58,9 +58,7 @@ for (const [path, storyModule] of Object.entries(STORY_MODULES)) {
 
           const results = await axe.run(document.body);
 
-          expect(
-            results.violations.map(({id, nodes}) => ({id, targets: nodes.map(node => node.target)}))
-          ).toEqual([]);
+          expect(results.violations).toEqual([]);
         },
         STORY_TIMEOUT_MS
       );

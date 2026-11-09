@@ -1,27 +1,35 @@
+import '#/index.css';
+import {cursorCharRight} from '@codemirror/commands';
 import {EditorView} from '@codemirror/view';
 import type {CellSignatureHelp} from '@typerionlabs/compiler';
 import {createNotebookChecker} from '@typerionlabs/compiler/browser';
 import {readNotebookFile} from '@typerionlabs/format';
+import {useState} from 'react';
+import {Provider} from 'react-redux';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
 import {CellEditor} from '#/CellEditor.tsx';
-import type {CellEditorLinks} from '#/CellEditor.tsx';
 import type {CellEditorLanguage} from '#/cellEditorView.ts';
 import type * as EditorModule from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {createEditorRegistry} from '#/editorRegistry.ts';
 import {createNotebookLanguage} from '#/notebookLanguage.ts';
+import {createEditorStore} from '#/state/store.ts';
+import type {CellEditorLinks} from '#/types/source.ts';
+import {moveToNeighborCell} from '#/vimCells.ts';
 
+// The hoisted load barrier must exist before static imports can request the real editor module.
 const editorLoading = await vi.hoisted(async () => {
   const {createDeferred} = await import('#/async.fixture.ts');
-  return createDeferred<void>();
+  return {gate: createDeferred<void>(), state: {requested: false}};
 });
 
 vi.mock('#/cellEditorView.ts', async original => {
-  await editorLoading.promise;
+  editorLoading.state.requested = true;
+  await editorLoading.gate.promise;
   return original<typeof EditorModule>();
 });
 
@@ -58,57 +66,106 @@ const PROBLEM: CellProblem = {
  * Tests.
  */
 
-test('a late code editor preserves a newer sources selection and focus', async () => {
-  onTestFinished(() => editorLoading.resolve());
-  const registry = createEditorRegistry();
+test('late code, Vim and BibTeX editors retain spans while the newest sources request owns focus', async () => {
+  onTestFinished(() => editorLoading.gate.resolve());
+  const source = 'const first = 1;\nexport const target = 2;';
   const cells = [
-    {name: 'references', language: 'bibtex', source: '@article{target, title={A measured result}}'},
-    {name: 'calculation', language: 'ts', source: 'const first = 1;\nexport const target = 2;'}
-  ] as const;
+    ...['focus-pending', 'vim-pending'].map(name => ({name, language: 'ts' as const, source})),
+    {name: 'references', language: 'bibtex' as const, source: '@article{target, title={A measured result}}'}
+  ];
+  const registry = createEditorRegistry();
   const screen = await render(
-    <>
+    <Provider store={createEditorStore()}>
       {cells.map(cell => (
         <CellEditor
           key={cell.name}
-          cellName={cell.name}
-          language={cell.language}
-          initialSource={cell.source}
+          cell={cell}
           readSource={() => cell.source}
           problems={[]}
-          checkedSource={cell.source}
+          checkedSource={undefined}
           links={{...IDLE_LINKS, onViewChange: view => registry.attach(cell.name, view)}}
         />
       ))}
-    </>
+    </Provider>
   );
-  for (const cell of [cells[1], cells[0]]) {
+  await expect.poll(() => editorLoading.state.requested).toBe(true);
+  const ordinary = screen.getByLabelText('Source of cell focus-pending').element() as HTMLElement;
+  const vim = screen.getByLabelText('Source of cell vim-pending');
+  await expect.element(vim).toHaveAttribute('data-editor-stand-in', '');
+  await userEvent.click(ordinary);
+  const from = source.indexOf('target');
+  const to = from + 'target'.length;
+  expect(registry.reveal('focus-pending', {from, to})).toBe('waiting');
+  expect(moveToNeighborCell(ordinary, 'next', {unit: 'character', index: 0})).toBe(true);
+  await expect.element(vim).toHaveFocus();
+  expect(registry.reveal('vim-pending', {from, to})).toBe('waiting');
+  expect(registry.find('focus-pending')).toBeUndefined();
+  expect(registry.find('vim-pending')).toBeUndefined();
+  const references = screen.getByLabelText('Notebook sources');
+  await userEvent.click(references);
+  const referenceSource = cells[2]!.source;
+  const referenceFrom = referenceSource.indexOf('target');
+  expect(registry.reveal('references', {from: referenceFrom, to: referenceFrom + 'target'.length})).toBe(
+    'waiting'
+  );
+  expect(registry.find('references')).toBeUndefined();
+
+  editorLoading.gate.resolve();
+
+  for (const cell of cells) {
     const label = cell.language === 'bibtex' ? 'Notebook sources' : `Source of cell ${cell.name}`;
-    await userEvent.click(page.getByLabelText(label));
+    await expect
+      .poll(() => screen.container.querySelector(`.cm-content[aria-label="${label}"]`))
+      .not.toBeNull();
+    const content = screen.container.querySelector<HTMLElement>(`.cm-content[aria-label="${label}"]`)!;
     const from = cell.source.indexOf('target');
-    registry.reveal(cell.name, {from, to: from + 'target'.length});
+    const to = from + 'target'.length;
+    const editor = EditorView.findFromDOM(content)!;
+    await expect.poll(() => editor.state.selection.main.from).toBe(from);
+    expect(editor.state.selection.main.to).toBe(to);
+    expect(editor.state.sliceDoc(from, to)).toBe('target');
   }
-  editorLoading.resolve();
-  await vi.waitFor(() => {
-    for (const cell of cells) {
-      const label = cell.language === 'bibtex' ? 'Notebook sources' : `Source of cell ${cell.name}`;
-      const content = screen.container.querySelector<HTMLElement>(`.cm-content[aria-label="${label}"]`);
-      const editor = content?.closest<HTMLElement>('.cm-editor');
-      if (editor === null || editor === undefined) {
-        throw new Error(`The editor for ${cell.name} has not loaded.`);
-      }
-      const view = EditorView.findFromDOM(editor);
-      const from = cell.source.indexOf('target');
-      expect(view?.state.selection.main.from).toBe(from);
-      expect(view?.state.selection.main.to).toBe(from + 'target'.length);
-    }
-  });
-  await expect.element(page.getByLabelText('Notebook sources')).toHaveFocus();
+  await expect.element(screen.getByLabelText('Notebook sources')).toHaveFocus();
+  registry.reveal('vim-pending', {from, to});
+  await expect.element(screen.getByLabelText('Source of cell vim-pending')).toHaveFocus();
+});
+
+test('a selection-only reveal preserves outside focus and page position', async () => {
+  const source = Array.from({length: 200}, (_, index) => `export const value${index} = ${index};`).join('\n');
+  const registry = createEditorRegistry();
+  const screen = await render(
+    <Provider store={createEditorStore()}>
+      <button type="button">Stay here</button>
+      <CellEditor
+        cell={{name: 'quiet', language: 'ts', source}}
+        readSource={() => source}
+        problems={[]}
+        checkedSource={undefined}
+        links={{...IDLE_LINKS, onViewChange: view => registry.attach('quiet', view)}}
+      />
+    </Provider>
+  );
+  await expect.poll(() => registry.find('quiet')).toBeDefined();
+  const content = screen.container.querySelector<HTMLElement>('.cm-content')!;
+  const editor = EditorView.findFromDOM(content)!;
+  const outside = screen.getByRole('button', {name: 'Stay here'});
+  await userEvent.click(outside);
+  const before = {page: window.scrollY, editor: editor.scrollDOM.scrollTop};
+  const from = source.lastIndexOf('value199');
+  const to = from + 'value199'.length;
+
+  registry.find('quiet')!.reveal({from, to}, 'select');
+
+  await expect.poll(() => editor.state.selection.main.from).toBe(from);
+  expect(editor.state.selection.main.to).toBe(to);
+  await expect.element(outside).toHaveFocus();
+  expect({page: window.scrollY, editor: editor.scrollDOM.scrollTop}).toEqual(before);
 });
 
 test.each(['refresh', 'in-flight'] as const)(
   'a quiet reveal stays silent with real signature help (%s delivery)',
   async mode => {
-    editorLoading.resolve();
+    editorLoading.gate.resolve();
     const notebook = readNotebookFile(`---
 typerion: 1
 title: Quiet signature
@@ -156,15 +213,13 @@ pair(11, 22);
       checker.dispose();
     });
     const screen = await render(
-      <>
+      <Provider store={createEditorStore()}>
         <label>
           Outside signature
           <input aria-label="Outside signature" />
         </label>
         <CellEditor
-          cellName={cell.name}
-          language="ts"
-          initialSource={cell.source}
+          cell={cell}
           readSource={() => cell.source}
           problems={[]}
           checkedSource={undefined}
@@ -174,7 +229,7 @@ pair(11, 22);
             onViewChange: view => registry.attach(cell.name, view)
           }}
         />
-      </>
+      </Provider>
     );
     await expect.poll(() => registry.find(cell.name)).toBeDefined();
     const content = screen.container.querySelector<HTMLElement>('.cm-content')!;
@@ -226,7 +281,7 @@ pair(11, 22);
 test.each(['editor-closed', 'row-removed'] as const)(
   'a late real definition cannot reclaim focus after its origin is %s',
   async retirement => {
-    editorLoading.resolve();
+    editorLoading.gate.resolve();
     const notebook = readNotebookFile(`---
 typerion: 1
 title: Late definition
@@ -286,14 +341,12 @@ export const copied = count;
       checker.dispose();
     });
     const draw = (originEditor: 'shown' | 'hidden') => (
-      <>
+      <Provider store={createEditorStore()}>
         <button type="button">Keep this focus</button>
         {originEditor === 'shown' && (
           <CellEditor
             key={origin.name}
-            cellName={origin.name}
-            language="ts"
-            initialSource={origin.source}
+            cell={origin}
             readSource={() => origin.source}
             problems={[]}
             checkedSource={undefined}
@@ -306,15 +359,13 @@ export const copied = count;
         )}
         <CellEditor
           key={target.name}
-          cellName={target.name}
-          language="ts"
-          initialSource={target.source}
+          cell={target}
           readSource={() => target.source}
           problems={[]}
           checkedSource={undefined}
           links={{...IDLE_LINKS, onViewChange: view => registry.attach(target.name, view)}}
         />
-      </>
+      </Provider>
     );
     const screen = await render(draw('shown'));
     await expect.poll(() => registry.find(origin.name)).toBeDefined();
@@ -352,6 +403,96 @@ export const copied = count;
   },
   LANGUAGE_TIMEOUT_MS
 );
+
+test('an older editor cursor frame cannot scroll away from newer editor navigation', async () => {
+  editorLoading.gate.resolve();
+  const registry = createEditorRegistry();
+  const screen = await render(
+    <Provider store={createEditorStore()}>
+      <CellEditor
+        cell={{name: 'above', language: 'ts', source: 'const above = 1;'}}
+        readSource={() => 'const above = 1;'}
+        problems={[]}
+        checkedSource={undefined}
+        links={{...IDLE_LINKS, onViewChange: view => registry.attach('above', view)}}
+      />
+      <div style={{height: '200vh'}} aria-hidden="true" />
+      <CellEditor
+        cell={{name: 'below', language: 'ts', source: 'const below = 2;'}}
+        readSource={() => 'const below = 2;'}
+        problems={[]}
+        checkedSource={undefined}
+        links={{...IDLE_LINKS, onViewChange: view => registry.attach('below', view)}}
+      />
+    </Provider>
+  );
+  await expect.poll(() => registry.find('above')).toBeDefined();
+  await expect.poll(() => registry.find('below')).toBeDefined();
+  const above = screen.getByRole('textbox', {name: 'Source of cell above'});
+  const below = screen.getByRole('textbox', {name: 'Source of cell below'});
+  await userEvent.click(above);
+  const editor = EditorView.findFromDOM(above.element() as HTMLElement)!;
+  editor.dispatch({selection: {anchor: 0}});
+  const deliver = holdCursorScrollFrame(editor);
+
+  registry.find('below')!.reveal({from: 6, to: 11}, 'focus');
+  await expect.element(below).toHaveFocus();
+  await expect.poll(() => below.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+  await expect
+    .poll(() => below.element().getBoundingClientRect().bottom)
+    .toBeLessThanOrEqual(window.innerHeight);
+  expect(above.element().getBoundingClientRect().bottom).toBeLessThan(0);
+  const before = window.scrollY;
+  await deliver();
+
+  await expect.element(below).toHaveFocus();
+  expect(window.scrollY).toBe(before);
+});
+
+test('a quiet reveal retires an older cursor frame even while its editor keeps focus', async () => {
+  editorLoading.gate.resolve();
+  const source = Array.from({length: 200}, (_, index) => `export const value${index} = ${index};`).join('\n');
+  const registry = createEditorRegistry();
+  const screen = await render(
+    <Provider store={createEditorStore()}>
+      <CellEditor
+        cell={{name: 'quiet-frame', language: 'ts', source}}
+        readSource={() => source}
+        problems={[]}
+        checkedSource={undefined}
+        links={{...IDLE_LINKS, onViewChange: view => registry.attach('quiet-frame', view)}}
+      />
+    </Provider>
+  );
+  await expect.poll(() => registry.find('quiet-frame')).toBeDefined();
+  const content = screen.getByRole('textbox', {name: 'Source of cell quiet-frame'});
+  await userEvent.click(content);
+  const editor = EditorView.findFromDOM(content.element() as HTMLElement)!;
+  registry.find('quiet-frame')!.reveal({from: 0, to: 0}, 'focus');
+  const positioned = createDeferred<void>();
+  requestAnimationFrame(() => positioned.resolve());
+  await positioned.promise;
+  expect(editor.coordsAtPos(0)!.top).toBeGreaterThanOrEqual(0);
+  const target = Array.from({length: editor.state.doc.lines}, (_, index) =>
+    editor.state.doc.line(index + 1)
+  ).find(line => {
+    const box = editor.coordsAtPos(line.from);
+    return box !== null && box.top > window.innerHeight;
+  });
+  expect(target).toBeDefined();
+  const deliver = holdCursorScrollFrame(editor);
+  const from = target!.from;
+  const to = target!.to;
+  const before = {page: window.scrollY, editor: editor.scrollDOM.scrollTop};
+
+  registry.find('quiet-frame')!.reveal({from, to}, 'select');
+  await deliver();
+
+  expect(editor.state.selection.main.from).toBe(from);
+  expect(editor.state.selection.main.to).toBe(to);
+  await expect.element(content).toHaveFocus();
+  expect({page: window.scrollY, editor: editor.scrollDOM.scrollTop}).toEqual(before);
+});
 
 test('problems found in older text are left to the next check, not drawn at offsets that moved', async () => {
   const screen = await render(<Editor checkedSource={`// a line typed since\n${SOURCE}`} />);
@@ -452,14 +593,17 @@ test('relabeling preserves the editor’s text, history and current diagnostic r
     onViewChange
   };
   const props = {
-    language: 'ts' as const,
-    initialSource: current.source,
+    cell: {name: 'sources', language: 'ts' as const, source: current.source},
     readSource: () => current.source,
     checkedSource: current.source,
     problems: [PROBLEM],
     links
   };
-  const screen = await render(<CellEditor {...props} cellName="sources" />);
+  const screen = await render(
+    <Provider store={createEditorStore()}>
+      <CellEditor {...props} />
+    </Provider>
+  );
   const content = await vi.waitFor(() => {
     const found = screen.container.querySelector<HTMLElement>('.cm-content');
     if (found === null) {
@@ -472,12 +616,16 @@ test('relabeling preserves the editor’s text, history and current diagnostic r
   );
   await userEvent.click(content);
   await userEvent.keyboard('{ControlOrMeta>}{End}{/ControlOrMeta}x');
-  await screen.rerender(<CellEditor {...props} cellName="bibliography" />);
+  await screen.rerender(
+    <Provider store={createEditorStore()}>
+      <CellEditor {...props} cell={{...props.cell, name: 'bibliography'}} />
+    </Provider>
+  );
   expect(screen.container.querySelector('.cm-content')).toBe(content);
   expect(content.getAttribute('aria-label')).toBe('Source of cell bibliography');
   expect(screen.container.querySelector('.cm-lintRange-error')?.textContent).toBe('a');
   await userEvent.keyboard('{ControlOrMeta>}z{/ControlOrMeta}');
-  expect(current.source).toBe(props.initialSource);
+  expect(current.source).toBe(props.cell.source);
 });
 
 /*
@@ -485,16 +633,17 @@ test('relabeling preserves the editor’s text, history and current diagnostic r
  */
 
 function Editor({checkedSource}: {checkedSource: string}) {
+  const [store] = useState(createEditorStore);
   return (
-    <CellEditor
-      cellName="a"
-      language="ts"
-      initialSource={SOURCE}
-      readSource={() => SOURCE}
-      problems={[PROBLEM]}
-      checkedSource={checkedSource}
-      links={IDLE_LINKS}
-    />
+    <Provider store={store}>
+      <CellEditor
+        cell={{name: 'a', language: 'ts', source: SOURCE}}
+        readSource={() => SOURCE}
+        problems={[PROBLEM]}
+        checkedSource={checkedSource}
+        links={IDLE_LINKS}
+      />
+    </Provider>
   );
 }
 
@@ -502,44 +651,7 @@ function Editor({checkedSource}: {checkedSource: string}) {
  * Helpers.
  */
 
-/**
- * An editor of `language` on `source`, with Enter pressed at its end, and every source it reported.
- * @sideEffect Renders the editor and types in it.
- */
-async function pressEnterAtEnd(
-  language: CellEditorLanguage,
-  source: string
-): Promise<{readonly content: HTMLElement; readonly sources: readonly string[]}> {
-  const sources: {current: readonly string[]} = {current: []};
-  const screen = await render(
-    <CellEditor
-      cellName="a"
-      language={language}
-      initialSource={source}
-      readSource={() => source}
-      problems={[]}
-      checkedSource={undefined}
-      links={{
-        ...IDLE_LINKS,
-        onSourceChange: next => {
-          sources.current = [...sources.current, next];
-        }
-      }}
-    />
-  );
-  const content = await vi.waitFor(() => {
-    const found = screen.container.querySelector<HTMLElement>('.cm-content');
-    if (found === null) {
-      throw new Error('CodeMirror hasn’t replaced its stand-in yet.');
-    }
-    return found;
-  });
-  await userEvent.click(content);
-  await userEvent.keyboard('{ControlOrMeta>}{End}{/ControlOrMeta}{Enter}');
-  return {content, sources: sources.current};
-}
-
-/** @sideEffect Waits for checker replies and the frames they schedule. */
+/** Drains actual checker replies and any signature refresh they schedule, without timing guesses. */
 async function settleSignatureReplies(
   readReplies: () => readonly Promise<CellSignatureHelp | undefined>[]
 ): Promise<void> {
@@ -551,4 +663,82 @@ async function settleSignatureReplies(
   if (readReplies().length !== replies.length) {
     await settleSignatureReplies(readReplies);
   }
+}
+
+/** Holds cursor work for native frame delivery after a newer action has taken ownership. */
+function holdCursorScrollFrame(editor: EditorView): () => Promise<void> {
+  const request = window.requestAnimationFrame.bind(window);
+  const cancel = window.cancelAnimationFrame.bind(window);
+  const frames = new Map<number, FrameRequestCallback>();
+  // Keep CodeMirror's own measurement queued normally before holding the cursor command's new work.
+  editor.requestMeasure();
+  const requestSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
+    const id = request(() => undefined);
+    frames.set(id, callback);
+    return id;
+  });
+  const cancelSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => {
+    frames.delete(id);
+    cancel(id);
+  });
+  onTestFinished(() => {
+    requestSpy.mockRestore();
+    cancelSpy.mockRestore();
+    for (const id of frames.keys()) {
+      cancel(id);
+    }
+    frames.clear();
+  });
+  expect(cursorCharRight(editor)).toBe(true);
+  requestSpy.mockRestore();
+  expect(frames.size).toBeGreaterThan(0);
+  return () => {
+    const frame = createDeferred<void>();
+    request(time => {
+      const pending = [...frames.values()];
+      frames.clear();
+      for (const callback of pending) {
+        callback(time);
+      }
+      frame.resolve();
+    });
+    return frame.promise;
+  };
+}
+
+/**
+ * An editor of `language` on `source`, with Enter pressed at its end, and every source it reported.
+ * @sideEffect Renders the editor and types in it.
+ */
+async function pressEnterAtEnd(
+  language: CellEditorLanguage,
+  source: string
+): Promise<{readonly content: HTMLElement; readonly sources: readonly string[]}> {
+  const sources: {current: readonly string[]} = {current: []};
+  const screen = await render(
+    <Provider store={createEditorStore()}>
+      <CellEditor
+        cell={{name: 'a', language, source}}
+        readSource={() => source}
+        problems={[]}
+        checkedSource={undefined}
+        links={{
+          ...IDLE_LINKS,
+          onSourceChange: next => {
+            sources.current = [...sources.current, next];
+          }
+        }}
+      />
+    </Provider>
+  );
+  const content = await vi.waitFor(() => {
+    const found = screen.container.querySelector<HTMLElement>('.cm-content');
+    if (found === null) {
+      throw new Error('CodeMirror hasn’t replaced its stand-in yet.');
+    }
+    return found;
+  });
+  await userEvent.click(content);
+  await userEvent.keyboard('{ControlOrMeta>}{End}{/ControlOrMeta}{Enter}');
+  return {content, sources: sources.current};
 }

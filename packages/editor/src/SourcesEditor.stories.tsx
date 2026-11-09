@@ -1,10 +1,12 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 import {useState} from 'react';
+import {Provider} from 'react-redux';
 import {expect, userEvent, waitFor, within} from 'storybook/test';
 
 import type {CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {SourcesEditor} from '#/SourcesEditor.tsx';
+import {createEditorStore} from '#/state/store.ts';
 
 /*
  * Constants.
@@ -59,23 +61,26 @@ export const UncitedSource: Story = {args: {problems: PROBLEMS}};
  */
 
 function SourcesExample({problems}: {problems: readonly CellProblem[]}) {
+  const [store] = useState(createEditorStore);
   const [source, setSource] = useState(SOURCE);
   const [runs, setRuns] = useState(0);
   const [view, setView] = useState<CellEditorView | undefined>(undefined);
   return (
-    <main>
-      <h1>Notebook sources</h1>
-      <SourcesEditor
-        source={source}
-        readSource={() => source}
-        problems={problems}
-        checkedSource={SOURCE}
-        onSourceChange={setSource}
-        onRun={() => setRuns(count => count + 1)}
-        onViewChange={setView}
-      />
-      <p role="status">Run all requested: {runs}</p>
-      <p>{view === undefined ? 'Loading editor…' : 'Editor ready'}</p>
-    </main>
+    <Provider store={store}>
+      <main>
+        <h1>Notebook sources</h1>
+        <SourcesEditor
+          source={source}
+          readSource={() => source}
+          problems={problems}
+          checkedSource={SOURCE}
+          onSourceChange={setSource}
+          onRun={() => setRuns(count => count + 1)}
+          onViewChange={setView}
+        />
+        <p role="status">Run all requested: {runs}</p>
+        <p>{view === undefined ? 'Loading editor…' : 'Editor ready'}</p>
+      </main>
+    </Provider>
   );
 }

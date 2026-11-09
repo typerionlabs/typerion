@@ -19,20 +19,24 @@ import {
 import type {StreamParser, StringStream} from '@codemirror/language';
 import {setDiagnostics} from '@codemirror/lint';
 import type {Diagnostic} from '@codemirror/lint';
-import {Compartment, EditorState} from '@codemirror/state';
+import {Compartment, EditorSelection, EditorState} from '@codemirror/state';
 import type {Extension} from '@codemirror/state';
 import {drawSelection, EditorView, keymap, lineNumbers, tooltips} from '@codemirror/view';
 import {tags} from '@lezer/highlight';
-import type {CellEdit, CellSpan} from '@typerionlabs/compiler';
 import type {CellLanguage} from '@typerionlabs/format';
 
 import type {CellProblem} from '#/cellProblems.ts';
 import {editorTheme, highlightStyle} from '#/editorTheme.ts';
 import {cursorHover, goToDefinition, languageCompletionSources, languageHover} from '#/languageFeatures.ts';
+import {languageKeymap} from '#/languageKeymap.ts';
+import {scrollClearOfOverlays} from '#/overlayClearance.ts';
 import {QUIET_REVEAL_USER_EVENT, signatureHelp} from '#/signatureHelp.ts';
 import {symbolReferences} from '#/symbolReferences.ts';
 import {symbolRename} from '#/symbolRename.ts';
 import type {Announce, CellLanguageService} from '#/types/language.ts';
+import type {CellSourceView} from '#/types/source.ts';
+import {readEntryColumn, VIM_ENTER_EVENT} from '#/vimCells.ts';
+import type {VimEntry} from '#/vimCells.ts';
 import {css} from '#styled-system/css/index.js';
 import {token} from '#styled-system/tokens/index.js';
 
@@ -41,14 +45,11 @@ import {token} from '#styled-system/tokens/index.js';
  */
 
 /** A mounted editor, driven through plain calls rather than CodeMirror's types. */
-export type CellEditorView = {
+export type CellEditorView = CellSourceView & {
   readonly relabel: (label: string) => void;
   readonly showProblems: (problems: readonly CellProblem[]) => void;
-  /** Applies edits made outside the editor, such as a rename's, against its current text. */
-  readonly applyEdits: (edits: readonly CellEdit[]) => void;
-  /** Selects `span`, transferring focus and scrolling only for the current navigation. */
-  readonly reveal: (span: CellSpan, intent: 'focus' | 'select', announcement?: string) => void;
-  readonly focus: () => void;
+  /** Undefined keeps native editing read-only without replacing the document or history. */
+  readonly setKeyBindings: (bindings: Extension | undefined) => void;
   readonly destroy: () => void;
 };
 
@@ -100,13 +101,17 @@ export function createCellEditorView(options: {
   readonly source: string;
   readonly label: string;
   readonly language: CellEditorLanguage;
+  readonly keyBindings: Extension | undefined;
   readonly onSourceChange: (source: string) => void;
   readonly onRun: () => void;
   /** Hover, completion and navigation for code or Markdown live expressions. */
   readonly languageService: CellLanguageService | undefined;
 }): CellEditorView {
-  const {parent, source, label, language, onSourceChange, onRun, languageService} = options;
+  const {parent, source, label, language, keyBindings, onSourceChange, onRun, languageService} = options;
   const labelCompartment = new Compartment();
+  const keyBindingsCompartment = new Compartment();
+  let appliedKeyBindings = keyBindings;
+  const cursorScroll: {frame: number | undefined} = {frame: undefined};
   // Tooltips are made as they open, too late for a screen reader to notice them. This region is there
   // from the start, and they speak through it.
   const liveRegion = document.createElement('div');
@@ -130,6 +135,9 @@ export function createCellEditorView(options: {
         indentOnInput(),
         bracketMatching(),
         closeBrackets(),
+        languageKeymap(completionKeymap),
+        computeLanguageFeatures(languageService, announce, language === 'md' ? 'markdown' : 'code'),
+        keyBindingsCompartment.of(computeKeyBindings(keyBindings)),
         // Before the default keymap, so Mod-Enter runs the cell instead of inserting a blank line.
         keymap.of([
           {
@@ -140,14 +148,7 @@ export function createCellEditorView(options: {
             }
           }
         ]),
-        computeLanguageFeatures(languageService, announce, language === 'md' ? 'markdown' : 'code'),
-        keymap.of([
-          ...closeBracketsKeymap,
-          ...completionKeymap,
-          ...defaultKeymap,
-          ...historyKeymap,
-          indentWithTab
-        ]),
+        keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
         computeGrammar(language),
         labelCompartment.of(computeLabel(label)),
         // Editable content is focusable already. Saying so lets accessibility checks see that the
@@ -168,6 +169,21 @@ export function createCellEditorView(options: {
             languageService?.cancel();
             onSourceChange(update.state.doc.toString());
           }
+          if (update.view.hasFocus && update.transactions.some(transaction => transaction.scrollIntoView)) {
+            if (cursorScroll.frame !== undefined) {
+              cancelAnimationFrame(cursorScroll.frame);
+            }
+            cursorScroll.frame = requestAnimationFrame(() => {
+              cursorScroll.frame = undefined;
+              if (!view.hasFocus) {
+                return;
+              }
+              const box = view.coordsAtPos(view.state.selection.main.head);
+              if (box !== null) {
+                scrollClearOfOverlays(view.dom.ownerDocument, box);
+              }
+            });
+          }
         }),
         // The cell's body clips to its rounded corners, which would cut off a tooltip over the first
         // lines, and on iOS let the header take its presses. The cell itself clips nothing, and is near
@@ -177,21 +193,47 @@ export function createCellEditorView(options: {
       ]
     })
   });
+  const enter = (event: Event) => {
+    const entry = (event as CustomEvent<VimEntry>).detail;
+    const {doc} = view.state;
+    const line = entry.edge === 'first' ? doc.line(1) : doc.line(doc.lines);
+    const head = line.from + Math.min(readEntryColumn(entry, 'character'), line.length);
+    view.focus();
+    view.dispatch({
+      selection: EditorSelection.cursor(head),
+      effects: EditorView.scrollIntoView(head, {y: 'nearest'})
+    });
+  };
+  view.contentDOM.addEventListener(VIM_ENTER_EVENT, enter);
   return {
     relabel: nextLabel => view.dispatch({effects: labelCompartment.reconfigure(computeLabel(nextLabel))}),
+    setKeyBindings: bindings => {
+      if (bindings === appliedKeyBindings) {
+        return;
+      }
+      view.dispatch({effects: keyBindingsCompartment.reconfigure(computeKeyBindings(bindings))});
+      appliedKeyBindings = bindings;
+    },
     showProblems: problems =>
       view.dispatch(setDiagnostics(view.state, computeDiagnostics(problems, view.state.doc.length))),
     applyEdits: edits => view.dispatch({changes: [...edits], userEvent: 'input.rename'}),
     reveal: (span, intent, announcement) => {
       const length = view.state.doc.length;
       const from = Math.min(span.from, length);
-      if (intent === 'focus') {
-        view.focus();
+      const selection = {anchor: from, head: Math.min(span.to, length)};
+      if (intent === 'select') {
+        if (cursorScroll.frame !== undefined) {
+          cancelAnimationFrame(cursorScroll.frame);
+          cursorScroll.frame = undefined;
+        }
+        view.dispatch({selection, userEvent: QUIET_REVEAL_USER_EVENT});
+        return;
       }
+      // Focus first, so the page scrolls to the span rather than the editor's edge.
+      view.focus();
       view.dispatch({
-        selection: {anchor: from, head: Math.min(span.to, length)},
-        userEvent: intent === 'select' ? QUIET_REVEAL_USER_EVENT : undefined,
-        effects: intent === 'focus' ? EditorView.scrollIntoView(from, {y: 'center'}) : undefined
+        selection,
+        effects: EditorView.scrollIntoView(from, {y: 'center'})
       });
       if (intent === 'focus' && announcement !== undefined) {
         announce(announcement);
@@ -200,6 +242,10 @@ export function createCellEditorView(options: {
     focus: () => view.focus(),
     destroy: () => {
       languageService?.cancel();
+      view.contentDOM.removeEventListener(VIM_ENTER_EVENT, enter);
+      if (cursorScroll.frame !== undefined) {
+        cancelAnimationFrame(cursorScroll.frame);
+      }
       view.destroy();
       liveRegion.remove();
     }
@@ -215,7 +261,10 @@ function computeLanguageFeatures(
     return [];
   }
   return [
-    autocompletion({override: languageCompletionSources(service, highlightStyle, sourceMode)}),
+    autocompletion({
+      defaultKeymap: false,
+      override: languageCompletionSources(service, highlightStyle, sourceMode)
+    }),
     languageHover(service, highlightStyle),
     cursorHover(service, highlightStyle, announce),
     signatureHelp(service, highlightStyle, announce),
@@ -410,4 +459,14 @@ function readBibtexQuotedValue(stream: StringStream, state: BibtexState): void {
       return;
     }
   }
+}
+
+function computeKeyBindings(bindings: Extension | undefined): Extension {
+  const isReadOnly = bindings === undefined;
+  return [
+    bindings ?? [],
+    EditorState.readOnly.of(isReadOnly),
+    EditorView.editable.of(!isReadOnly),
+    EditorView.contentAttributes.of({'aria-readonly': String(isReadOnly)})
+  ];
 }

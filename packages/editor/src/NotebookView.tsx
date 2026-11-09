@@ -2,6 +2,7 @@ import type {CellEdit, CellSpan} from '@typerionlabs/compiler';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook} from '@typerionlabs/format';
 import type {listTextPlaceholders} from '@typerionlabs/format/cells';
+import type {DataSettings} from '@typerionlabs/format/data';
 import type {
   ControlValue,
   DisplayValue,
@@ -18,13 +19,14 @@ import type {MouseEvent, ReactNode} from 'react';
 
 import {createCellAuthoring} from '#/cellAuthoring.ts';
 import type {AuthoringPage, NotebookAuthoring} from '#/cellAuthoring.ts';
-import type {CellEditorLinks} from '#/CellEditor.tsx';
+import {CellEditor} from '#/CellEditor.tsx';
 import type {CellEditorView} from '#/cellEditorView.ts';
 import type {CellAuthoring} from '#/CellHeading.tsx';
 import {CellList} from '#/CellList.tsx';
 import {computeCellProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {CellView} from '#/CellView.tsx';
+import {DataCellBody} from '#/DataCellBody.tsx';
 import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
 import {DisplayFrame} from '#/DisplayFrame.tsx';
@@ -65,6 +67,7 @@ import {selectCheck} from '#/state/check.ts';
 import type {CheckState} from '#/state/check.ts';
 import {
   cellSourceSet,
+  dataCellChanged,
   listShapeCells,
   notebookLaidOut,
   referencesChanged,
@@ -84,6 +87,8 @@ import {
 } from '#/state/text.ts';
 import {checkCanFollowTextAnchor} from '#/textAnchors.ts';
 import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
+import type {DataGridActions} from '#/types/dataGrid.ts';
+import type {CellEditorLinks} from '#/types/source.ts';
 import {useNotebookRuntime} from '#/useNotebookRuntime.ts';
 import {ViewFrame} from '#/ViewFrame.tsx';
 import {css, cva} from '#styled-system/css/index.js';
@@ -137,6 +142,31 @@ type SourceNavigation = {
   view: CellEditorView | undefined;
   pendingKey: string | undefined;
   isCurrent: boolean;
+};
+
+type CellRuntimeActions = {
+  readonly onStop: () => void;
+  readonly onControlChange: (controlId: number, value: ControlValue) => void;
+  readonly onQueryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
+  readonly onPickRows: (rowIds: readonly string[]) => PickOutcome;
+  readonly onMatchRows: (match: TableMatch) => PickOutcome;
+};
+
+type NotebookCellProps = {
+  row: CellRow;
+  readSource: () => string;
+  onDataChange: (source: string, settings: DataSettings) => void;
+  onRevealProblem: (problem: CellProblem) => void;
+  runs: RunStore;
+  /** The sandbox the cell's view and figure frames load from. */
+  sandboxOrigin: string;
+  runtimeKey: number;
+  links: CellEditorLinks;
+  authoring: CellAuthoring;
+  textProblems: TextCellProblems | undefined;
+  marks: TextMarks | undefined;
+  onTemplateChange: (template: PreparedTextTemplate | undefined) => void;
+  runtimeActions: CellRuntimeActions;
 };
 
 /*
@@ -204,6 +234,14 @@ export function NotebookView({
   const readNotebook = (): Notebook =>
     composeNotebook(notebook, selectShape(store.getState(), notebookId), sourcesRef.current);
 
+  // Successive notebook pages share one Redux row namespace.
+  const readCurrentRows = (): readonly CellRow[] | undefined => {
+    const state = store.getState();
+    return checkingRef.current.isOpen && selectShape(state, notebookId) !== undefined
+      ? selectRows(state)
+      : undefined;
+  };
+
   const checkNow = (): NotebookCheck => {
     const checking = checkingRef.current;
     window.clearTimeout(checking.timer);
@@ -259,13 +297,17 @@ export function NotebookView({
 
   /** Edits a cell from outside its editor, through the editor when it's there, so its undo keeps them. */
   const editCell = (cellName: string, edits: readonly CellEdit[]): void => {
+    const currentRows = readCurrentRows();
+    if (currentRows === undefined) {
+      return;
+    }
     const view = editors.find(cellName);
     if (view !== undefined) {
       view.applyEdits(edits);
       return;
     }
     const source = sourcesRef.current.get(cellName);
-    const row = selectRows(store.getState()).find(candidate => candidate.cell.name === cellName);
+    const row = currentRows.find(candidate => candidate.cell.name === cellName);
     if (source === undefined || row === undefined) {
       return;
     }
@@ -278,7 +320,7 @@ export function NotebookView({
     prepareNodeDefinition(host.paths.node);
 
   const readCellName = (cellId: string): string | undefined =>
-    selectRows(store.getState()).find(row => row.id === cellId)?.cell.name;
+    readCurrentRows()?.find(row => row.id === cellId)?.cell.name;
 
   // One for the notebook's life, so an editor reads it once as it loads. Each render attaches its own
   // functions, once it's drawn, so an answer acts on the page as it stands.
@@ -412,38 +454,12 @@ export function NotebookView({
     };
   }, [dispatch, editors]);
 
-  const changeControl = (cellName: string, controlId: number, value: ControlValue): void => {
-    runs.update(current => sendControlValue(current, cellName, controlId, value));
-    runtimeRef.current?.setControl(cellName, controlId, value);
-  };
   // One function for the notebook's life, so a table asks again only as what it asks changes.
   const [queryTable] = useState(
     () =>
       (cellName: string, query: TableQuery): Promise<TablePage | undefined> =>
         runtimeRef.current?.queryTable(cellName, query) ?? Promise.resolve(undefined)
   );
-  // The runtime hears the picks first, so picks it refuses never show as made.
-  const pickRows = (cellName: string, rowIds: readonly string[]): PickOutcome => {
-    const revision = readNextPickRevision(runs.read(), cellName);
-    try {
-      runtimeRef.current?.setTableSelection(cellName, rowIds, revision);
-    } catch {
-      return 'refused';
-    }
-    runs.update(current => pickTableRows(current, cellName, rowIds, revision));
-    return 'sent';
-  };
-
-  const matchRows = (cellName: string, match: TableMatch): PickOutcome => {
-    const revision = readNextPickRevision(runs.read(), cellName);
-    try {
-      runtimeRef.current?.setTableMatch(cellName, match, revision);
-    } catch {
-      return 'refused';
-    }
-    runs.update(current => pickTableMatch(current, cellName, match, revision));
-    return 'sent';
-  };
 
   const retryRuntime = async (): Promise<void> => {
     const {openings} = checkingRef.current;
@@ -462,6 +478,11 @@ export function NotebookView({
   const renderCell = (row: CellRow, cell: Cell, cellAuthoring: CellAuthoring): ReactNode => (
     <NotebookCell
       row={row}
+      onDataChange={(source, settings) => {
+        dispatch(dataCellChanged({id: row.id, source, settings}));
+        handleSourceChange(cell.name, source);
+      }}
+      onRevealProblem={problem => revealCell(cell.name, {from: problem.from, to: problem.to})}
       readSource={() => sourcesRef.current.get(cell.name) ?? cell.source}
       runs={runs}
       sandboxOrigin={host.sandboxOrigin(notebookId)}
@@ -484,14 +505,19 @@ export function NotebookView({
       textProblems={text?.cells.get(row.id)}
       marks={text?.marks}
       onTemplateChange={template => publishText(row, template)}
-      onStop={() => {
-        runs.update(current => askToStop(current, cell.name));
-        runtimeRef.current?.stopCell(cell.name);
+      runtimeActions={{
+        onStop: () => {
+          runs.update(current => askToStop(current, cell.name));
+          runtimeRef.current?.stopCell(cell.name);
+        },
+        onControlChange: (controlId, value) => {
+          runs.update(current => sendControlValue(current, cell.name, controlId, value));
+          runtimeRef.current?.setControl(cell.name, controlId, value);
+        },
+        onQueryTable: queryTable,
+        onPickRows: rowIds => pickRows(runtimeRef.current, runs, cell.name, rowIds),
+        onMatchRows: match => matchRows(runtimeRef.current, runs, cell.name, match)
       }}
-      onControlChange={(controlId, value) => changeControl(cell.name, controlId, value)}
-      onQueryTable={queryTable}
-      onPickRows={rowIds => pickRows(cell.name, rowIds)}
-      onMatchRows={match => matchRows(cell.name, match)}
     />
   );
 
@@ -562,6 +588,8 @@ function CheckLine({runs, onRetry}: {runs: RunStore; onRetry: () => void}) {
 function NotebookCell({
   row,
   readSource,
+  onDataChange,
+  onRevealProblem,
   runs,
   sandboxOrigin,
   runtimeKey,
@@ -570,54 +598,36 @@ function NotebookCell({
   textProblems,
   marks,
   onTemplateChange,
-  onStop,
-  onControlChange,
-  onQueryTable,
-  onPickRows,
-  onMatchRows
-}: {
-  row: CellRow;
-  readSource: () => string;
-  runs: RunStore;
-  /** The sandbox the cell's view and figure frames load from. */
-  sandboxOrigin: string;
-  runtimeKey: number;
-  links: CellEditorLinks;
-  authoring: CellAuthoring;
-  textProblems: TextCellProblems | undefined;
-  marks: TextMarks | undefined;
-  onTemplateChange: (template: PreparedTextTemplate | undefined) => void;
-  onStop: () => void;
-  onControlChange: (controlId: number, value: ControlValue) => void;
-  onQueryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
-  onPickRows: (rowIds: readonly string[]) => PickOutcome;
-  onMatchRows: (match: TableMatch) => PickOutcome;
-}) {
+  runtimeActions
+}: NotebookCellProps) {
   const cellName = row.cell.name;
+  const [dataActions, setDataActions] = useState<DataGridActions | undefined>(undefined);
   const cell = useEditorSelector(state => selectCell(state, cellName)) ?? UNCHECKED_CELL;
   const run = useCellRun(runs, cellName);
   const figure = readFigure(run.display);
   const problems = computeNotebookCellProblems(cell.checked, textProblems);
+  const edits = cell.isEditedSinceRun === true ? 'edited' : 'unedited';
   return (
     <CellView
-      cellName={cellName}
-      language={row.cell.language}
-      initialSource={row.cell.source}
-      readSource={readSource}
+      cell={row.cell}
+      renderSource={sourceLinks =>
+        computeCellSource(row.cell, cell.checked, readSource, sourceLinks, onDataChange, setDataActions)
+      }
       problems={problems}
-      checkedSource={cell.checked?.source}
+      dataActions={dataActions}
+      onRevealProblem={onRevealProblem}
       run={run}
       runBlock={cell.runBlock}
-      edits={cell.isEditedSinceRun === true ? 'edited' : 'unedited'}
+      edits={edits}
       links={links}
       authoring={authoring}
       marks={marks}
       anchorPrefix={row.id}
       onTemplateChange={onTemplateChange}
-      onStop={onStop}
-      onControlChange={onControlChange}
+      onStop={runtimeActions.onStop}
+      onControlChange={runtimeActions.onControlChange}
       view={computeViewFrame(row.cell, run, sandboxOrigin, runtimeKey)}
-      figure={computeFigure(cellName, run, sandboxOrigin, figure, {onQueryTable, onPickRows, onMatchRows})}
+      figure={computeFigure(cellName, run, sandboxOrigin, figure, runtimeActions)}
     />
   );
 }
@@ -734,6 +744,63 @@ function publishCurrentText(
   );
 }
 
+/** Data cells edit source and schema together. CodeMirror owns a code cell's live text. */
+function computeCellSource(
+  cell: Cell,
+  checked: CheckedCell | undefined,
+  readSource: () => string,
+  links: CellEditorLinks,
+  onDataChange: (source: string, settings: DataSettings) => void,
+  onActionsChange: (actions: DataGridActions | undefined) => void
+): ReactNode {
+  if (cell.language === 'data') {
+    return (
+      <DataCellBody cell={cell} onChange={onDataChange} links={links} onActionsChange={onActionsChange} />
+    );
+  }
+  return (
+    <CellEditor
+      cell={cell}
+      readSource={readSource}
+      problems={checked?.problems ?? NO_PROBLEMS}
+      checkedSource={checked?.source}
+      links={links}
+    />
+  );
+}
+
+/** The runtime hears picks first, so a refused selection never appears to have been made. */
+function pickRows(
+  runtime: RuntimeHost | undefined,
+  runs: RunStore,
+  cellName: string,
+  rowIds: readonly string[]
+): PickOutcome {
+  const revision = readNextPickRevision(runs.read(), cellName);
+  try {
+    runtime?.setTableSelection(cellName, rowIds, revision);
+  } catch {
+    return 'refused';
+  }
+  runs.update(current => pickTableRows(current, cellName, rowIds, revision));
+  return 'sent';
+}
+
+function matchRows(
+  runtime: RuntimeHost | undefined,
+  runs: RunStore,
+  cellName: string,
+  match: TableMatch
+): PickOutcome {
+  const revision = readNextPickRevision(runs.read(), cellName);
+  try {
+    runtime?.setTableMatch(cellName, match, revision);
+  } catch {
+    return 'refused';
+  }
+  runs.update(current => pickTableMatch(current, cellName, match, revision));
+  return 'sent';
+}
 /**
  * Seeds fresh cell incarnations before any cell reads its controls or picked rows.
  * @sideEffect Sends retained table selections to the runtime.
@@ -805,7 +872,7 @@ function computeViewFrame(cell: Cell, run: CellRun, sandboxOrigin: string, runti
   );
 }
 
-/** What shows a cell's display: a frame for a figure, or its table as page content. */
+/** The table on the page, or the sandbox frame for a figure. */
 function computeFigure(
   cellName: string,
   run: CellRun,

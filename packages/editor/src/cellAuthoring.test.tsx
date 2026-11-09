@@ -2,6 +2,7 @@ import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
+import {parseCsv} from '@typerionlabs/format/data';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
@@ -197,8 +198,45 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test(
+  'a new Data cell is focusable, editable and saved',
+  async () => {
+    const {host, screen} = await openPage();
+    await userEvent.click(screen.getByRole('button', {name: 'Add a Data cell'}));
+    const grid = screen.getByRole('grid', {name: 'Data of cell cell-1', exact: true});
+    await expect.element(grid).toBeVisible();
+    await vi.waitFor(() => expect(grid.element().contains(document.activeElement)).toBe(true));
+    const initial = await waitForSave(host, notebook => notebook.cells.at(-1)?.language === 'data');
+    const originalRows = readLastDataRows(initial);
+    const row = originalRows.length - 1;
+    await userEvent.click(screen.getByRole('button', {name: 'Add row', exact: true}));
+
+    for (const [column, value] of ['edited', '2'].entries()) {
+      const field = await vi.waitFor(() => {
+        const found = grid
+          .element()
+          .querySelector<HTMLElement>(`[data-row="${row}"][data-column="${column}"]`);
+        if (found === null) {
+          throw new Error(`The appended grid field ${row}:${column} is not rendered.`);
+        }
+        return found;
+      });
+      await userEvent.dblClick(field);
+      await userEvent.fill(screen.getByRole('textbox', {name: 'Value', exact: true}), value);
+      await userEvent.keyboard('{Enter}');
+    }
+
+    const saved = await waitForSave(host, notebook => {
+      const last = readLastDataRows(notebook).at(-1);
+      return last?.[0] === 'edited' && last[1] === '2';
+    });
+    expect(saved.cells.at(-1)?.language).toBe('data');
+    expect(readLastDataRows(saved)).toEqual([...originalRows, ['edited', '2']]);
+  },
+  TEST_TIMEOUT_MS
+);
+
 test.each([
-  ['Data', 'data', 'name,value\nfirst,1'],
   ['R', 'r', ''],
   ['SQL', 'sql', 'select * from cell.x.rows']
 ] as const)(
@@ -209,15 +247,11 @@ test.each([
     const editor = await vi.waitFor(() => findEditor('cell-1'));
     await vi.waitFor(() => expect(document.activeElement).toBe(editor));
     expect(readSource('cell-1')).toBe(starter);
-    const edit = language === 'data' ? 'edited,2' : 'edited';
+    const edit = 'edited';
     await userEvent.keyboard(`{ControlOrMeta>}{End}{/ControlOrMeta}{Enter}${edit}`);
     const saved = await waitForSave(host, notebook => notebook.cells.at(-1)?.source.includes(edit) === true);
     const savedCell = saved.cells.at(-1);
     expect(savedCell?.language).toBe(language);
-    if (savedCell?.language === 'data') {
-      const row = savedCell.source.trimEnd().split('\n').at(-1)?.split(',');
-      expect(row).toEqual(['edited', '2']);
-    }
   },
   TEST_TIMEOUT_MS
 );
@@ -374,6 +408,18 @@ async function waitForSave(host: EditorHost, isSaved: (notebook: Notebook) => bo
     },
     {timeout: SAVE_DELAY_MS * 4}
   );
+}
+
+function readLastDataRows(notebook: Notebook): readonly (readonly string[])[] {
+  const cell = notebook.cells.at(-1);
+  if (cell?.language !== 'data') {
+    throw new Error('The saved notebook has no final Data cell.');
+  }
+  const parsed = parseCsv(cell.source);
+  if (parsed.problem !== undefined) {
+    throw new Error(JSON.stringify(parsed.problem));
+  }
+  return parsed.records.map(row => row.map(field => field.value));
 }
 
 function readSingleCellText(name: string): string {

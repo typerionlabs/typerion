@@ -7,9 +7,10 @@
 
 import {Facet, StateEffect} from '@codemirror/state';
 import type {Extension} from '@codemirror/state';
-import {keymap, ViewPlugin} from '@codemirror/view';
+import {ViewPlugin} from '@codemirror/view';
 import type {EditorView} from '@codemirror/view';
 
+import {languageKeymap} from '#/languageKeymap.ts';
 import {watchPopupFocus} from '#/popupFocus.ts';
 import {defineTooltipField} from '#/tooltipField.ts';
 import type {Announce, CellLanguageService, SymbolReference, SymbolReferences} from '#/types/language.ts';
@@ -103,7 +104,7 @@ export function symbolReferences(service: CellLanguageService, announce: Announc
     referencesLifetime,
     referencesField,
     referencesConfig.of({service, announce}),
-    keymap.of([
+    languageKeymap([
       {
         key: 'Shift-F12',
         run: view => {

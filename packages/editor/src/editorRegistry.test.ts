@@ -1,13 +1,13 @@
 import {expect, test, vi} from 'vitest';
 
-import type {CellEditorView} from '#/cellEditorView.ts';
 import {createEditorRegistry} from '#/editorRegistry.ts';
+import type {CellSourceView} from '#/types/source.ts';
 
 /*
  * Tests.
  */
 
-test('a pending reveal and focus follow a renamed cell before its editor loads', () => {
+test('a renamed deferred request is not replayed when its editor remounts', () => {
   const registry = createEditorRegistry();
   const view = createView();
   registry.reveal('before', {from: 3, to: 8});
@@ -60,17 +60,71 @@ test('new cell navigation and gestures retire older metadata focus', () => {
   expect(registry.consumeFocus(owner)).toBe('select');
 });
 
+test.each([
+  ['older', 'newer'],
+  ['newer', 'older']
+] as const)('only the latest reveal focuses when views attach %s then %s', (first, second) => {
+  const registry = createEditorRegistry();
+  const older = createView();
+  const newer = createView();
+  const views = {older, newer};
+  registry.reveal('older', {from: 1, to: 3});
+  registry.reveal('newer', {from: 5, to: 8});
+
+  registry.attach(first, views[first]);
+  registry.attach(second, views[second]);
+
+  expect(older.reveal).toHaveBeenCalledExactlyOnceWith({from: 1, to: 3}, 'select');
+  expect(newer.reveal).toHaveBeenCalledExactlyOnceWith({from: 5, to: 8}, 'focus');
+});
+
+test('a new gesture retires pending focus without losing the remembered selection', () => {
+  const registry = createEditorRegistry();
+  const view = createView();
+  registry.reveal('cell', {from: 2, to: 6});
+
+  registry.cancelPendingFocus();
+  registry.attach('cell', view);
+
+  expect(view.reveal).toHaveBeenCalledExactlyOnceWith({from: 2, to: 6}, 'select');
+  expect(view.focus).not.toHaveBeenCalled();
+});
+
+test('navigation to a loaded editor retires an older deferred reveal', () => {
+  const registry = createEditorRegistry();
+  const older = createView();
+  const loaded = createView();
+  registry.reveal('older', {from: 1, to: 2});
+  registry.attach('loaded', loaded);
+  registry.focusOnLoad('loaded');
+  registry.attach('older', older);
+
+  expect(loaded.focus).toHaveBeenCalledOnce();
+  expect(older.reveal).toHaveBeenCalledExactlyOnceWith({from: 1, to: 2}, 'select');
+});
+
+test('an attachment consumes its focus intent before dispatch can request another', () => {
+  const registry = createEditorRegistry();
+  const next = createView();
+  const first: CellSourceView = {
+    ...createView(),
+    reveal: vi.fn(() => registry.focusOnLoad('next'))
+  };
+  registry.reveal('first', {from: 1, to: 2});
+  registry.attach('first', first);
+  registry.attach('next', next);
+
+  expect(next.focus).toHaveBeenCalledOnce();
+});
+
 /*
  * Helpers.
  */
 
-function createView(): CellEditorView {
+function createView(): CellSourceView {
   return {
-    relabel: vi.fn(),
-    showProblems: vi.fn(),
     applyEdits: vi.fn(),
     reveal: vi.fn(),
-    focus: vi.fn(),
-    destroy: vi.fn()
+    focus: vi.fn()
   };
 }

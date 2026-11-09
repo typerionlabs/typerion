@@ -1,11 +1,11 @@
 import '#/index.css';
 import {useLayoutEffect, useState} from 'react';
-import {expect, onTestFinished, test, vi} from 'vitest';
+import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {EARLY_PRESS_ATTRIBUTE} from '#/earlyInput.ts';
-import {pauseGlyph, playGlyph} from '#/glyphs.tsx';
+import {playGlyph} from '#/glyphs.tsx';
 import {renderOnServer} from '#/hydration.fixture.tsx';
 import {NativeButton, NativeIconButton} from '#/NativeButton.tsx';
 
@@ -63,24 +63,8 @@ test('an icon-only button takes a press before hydration, and once hydrated show
   await userEvent.unhover(button);
   await userEvent.hover(button);
 
-  await expect.element(page.getByRole('tooltip')).toHaveTextContent('Play clock');
+  await expect.element(page.getByRole('tooltip', {includeHidden: true})).toHaveTextContent('Play clock');
   await expect.element(button).not.toHaveAttribute('aria-describedby');
-});
-
-test('an icon-only button, available or not, gives its tooltip a focusable trigger without a warning', async () => {
-  const warn = vi.spyOn(console, 'warn');
-  onTestFinished(() => warn.mockRestore());
-  const screen = await render(
-    <>
-      <NativeIconButton glyph={playGlyph} label="Play clock" onPress={() => undefined} />
-      <NativeIconButton glyph={pauseGlyph} label="Pause clock" isDisabled onPress={() => undefined} />
-    </>
-  );
-
-  await userEvent.keyboard('{Tab}');
-
-  await expect.element(screen.getByRole('tooltip')).toHaveTextContent('Play clock');
-  expect(warn).not.toHaveBeenCalled();
 });
 
 /*

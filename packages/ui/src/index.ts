@@ -119,6 +119,8 @@ export {TabBar} from '#/TabBar.tsx';
 export type {Tab, TabBarProps} from '#/TabBar.tsx';
 export {TextField} from '#/TextField.tsx';
 export type {TextFieldProps} from '#/TextField.tsx';
+export {TextInput} from '#/TextInput.tsx';
+export {TextArea} from '#/TextArea.tsx';
 export {chooseTheme, computeThemeToggleLabel, THEME_SCRIPT, useShownTheme} from '#/themeScript.ts';
 export {ThemeToggle} from '#/ThemeToggle.tsx';
 export {Toggletip} from '#/Toggletip.tsx';

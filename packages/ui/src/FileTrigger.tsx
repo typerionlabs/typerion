@@ -1,5 +1,5 @@
-import type {ReactNode} from 'react';
-import {FileTrigger as AriaFileTrigger} from 'react-aria-components';
+import type {ReactNode, Ref} from 'react';
+import {FileTrigger as AriaFileTrigger, Input} from 'react-aria-components';
 
 import type {FileCount} from '#/fileChoice.ts';
 
@@ -13,28 +13,52 @@ export type FileTriggerProps = {
   count: FileCount;
   /** Hears the files picked. A picker closed with nothing picked says nothing. */
   onSelect: (files: readonly File[]) => void;
-  /** The `Button` that opens the picker. */
-  children: ReactNode;
-};
+} & (
+  | {children: ReactNode; inputRef?: NonNullable<Ref<HTMLInputElement>>}
+  | {children?: never; inputRef: NonNullable<Ref<HTMLInputElement>>}
+);
 
 /*
  * Components.
  */
 
 /**
- * Opens the device's file picker from its button's press, such as an Open button's. It needs the
- * page's code, so a field that must work before then is a `FileField`.
+ * A pressable child or composite menu can open this picker. The native input ref lets a menu retain
+ * the actual user gesture. A field that must work before the page's code loads is a `FileField`.
  */
-export function FileTrigger({accept, count, onSelect, children}: FileTriggerProps) {
+export function FileTrigger({accept, count, onSelect, children, inputRef}: FileTriggerProps) {
+  const hasChild = children !== undefined && children !== null && typeof children !== 'boolean';
+  if (!hasChild && inputRef === undefined) {
+    throw new Error('FileTrigger needs a pressable child or a native input ref.');
+  }
+  const choose = (files: FileList | null) => {
+    if (files !== null && files.length > 0) {
+      onSelect([...files]);
+    }
+  };
+  if (!hasChild) {
+    // A childless RAC FileTrigger installs an unused PressResponder. A composite needs only its real input.
+    return (
+      <Input
+        type="file"
+        ref={inputRef}
+        hidden
+        accept={accept.join(',')}
+        multiple={count === 'several'}
+        onClick={event => {
+          event.stopPropagation();
+          event.currentTarget.value = '';
+        }}
+        onChange={event => choose(event.currentTarget.files)}
+      />
+    );
+  }
   return (
     <AriaFileTrigger
+      ref={inputRef}
       acceptedFileTypes={accept}
       allowsMultiple={count === 'several'}
-      onSelect={files => {
-        if (files !== null && files.length > 0) {
-          onSelect([...files]);
-        }
-      }}
+      onSelect={choose}
     >
       {children}
     </AriaFileTrigger>
