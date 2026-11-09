@@ -1,7 +1,6 @@
 /*
- * The open notebook's shape as its author edits it: its title and description, and its cells in order
- * with each one's name and kind. CodeMirror owns each code cell's live text, so a row's source is the
- * text as the notebook opened, or as a cell was added or a rename rewrote it.
+ * The open notebook's shape as its author edits it. CodeMirror owns live code. Markdown also lives
+ * here so its preview follows typing.
  */
 
 import {createEntityAdapter, createSlice} from '@reduxjs/toolkit';
@@ -9,6 +8,7 @@ import type {EntityState, PayloadAction} from '@reduxjs/toolkit';
 import type {Cell, Notebook} from '@typerionlabs/format';
 
 import {readDefaultNameNumber} from '#/cellNames.ts';
+import {createEntityState} from '#/state/entityState.ts';
 
 /*
  * Types.
@@ -24,11 +24,14 @@ export type NotebookShape = {
   readonly title: string;
   readonly summary: string;
   readonly preview: string | undefined;
+  readonly references: string;
   readonly rows: EntityState<CellRow, string>;
   /** The highest default-name number opened or issued on this page, as exact decimal text. */
   readonly highestIssued: string;
   /** The next new row's id. */
   readonly nextRow: number;
+  /** Opening IDs remain reserved so deleted-row work never targets a new cell. */
+  readonly openingRowIds: Readonly<Record<string, true>>;
 };
 
 export type CellStep = -1 | 1;
@@ -36,6 +39,8 @@ export type CellStep = -1 | 1;
 /*
  * Constants.
  */
+
+const NEW_ROW_ID_PREFIX = 'new-';
 
 const rowsAdapter = createEntityAdapter<CellRow, string>({selectId: row => row.id});
 
@@ -46,9 +51,11 @@ const initialState: NotebookShape = {
   title: '',
   summary: '',
   preview: undefined,
-  rows: rowsAdapter.getInitialState(),
+  references: '',
+  rows: createEntityState<CellRow>(),
   highestIssued: '0',
-  nextRow: 0
+  nextRow: 0,
+  openingRowIds: {}
 };
 
 export const notebookSlice = createSlice({
@@ -58,20 +65,24 @@ export const notebookSlice = createSlice({
     /** A notebook opened. Each cell's id is its name as opened, which a later rename leaves alone. */
     notebookLaidOut: (_state, action: PayloadAction<{readonly id: string; readonly notebook: Notebook}>) => {
       const {id, notebook} = action.payload;
+      const rows: CellRow[] = [];
+      const openingRowIds: Record<string, true> = Object.create(null);
+      let highestIssued = initialState.highestIssued;
+      for (const cell of notebook.cells) {
+        rows.push({id: cell.name, cell});
+        openingRowIds[cell.name] = true;
+        highestIssued = computeHighestIssued(highestIssued, cell.name);
+      }
       return {
         ...initialState,
         notebookId: id,
         title: notebook.title,
         summary: notebook.summary,
         preview: notebook.preview,
-        highestIssued: notebook.cells.reduce(
-          (highest, cell) => computeHighestIssued(highest, cell.name),
-          '0'
-        ),
-        rows: rowsAdapter.setAll(
-          rowsAdapter.getInitialState(),
-          notebook.cells.map(cell => ({id: cell.name, cell}))
-        )
+        references: notebook.references,
+        highestIssued,
+        openingRowIds,
+        rows: rowsAdapter.addMany(createEntityState<CellRow>(), rows)
       };
     },
     titleChanged: (state, action: PayloadAction<string>) => {
@@ -80,18 +91,20 @@ export const notebookSlice = createSlice({
     summaryChanged: (state, action: PayloadAction<string>) => {
       state.summary = action.payload;
     },
+    referencesChanged: (state, action: PayloadAction<string>) => {
+      state.references = action.payload;
+    },
     /** A new cell after the row `afterId`, or first with none. */
     cellAdded: (
       state,
       action: PayloadAction<{readonly afterId: string | undefined; readonly cell: Cell}>
     ) => {
       const {afterId, cell} = action.payload;
-      // Opened names can already occupy generated row IDs.
-      while (state.rows.entities[`new-${state.nextRow}`] !== undefined) {
+      let id: string;
+      do {
+        id = `${NEW_ROW_ID_PREFIX}${state.nextRow}`;
         state.nextRow += 1;
-      }
-      const id = `new-${state.nextRow}`;
-      state.nextRow += 1;
+      } while (state.openingRowIds[id] === true);
       state.highestIssued = computeHighestIssued(state.highestIssued, cell.name);
       rowsAdapter.addOne(state.rows, {id, cell});
       const ids = state.rows.ids.filter(candidate => candidate !== id);
@@ -127,7 +140,7 @@ export const notebookSlice = createSlice({
         state.preview = action.payload.to;
       }
     },
-    /** A cell's text changed outside an editor, as a rename rewrites a cell no editor shows. */
+    /** Prose follows typing. External edits also update code that has no mounted editor. */
     cellSourceSet: (state, action: PayloadAction<{readonly id: string; readonly source: string}>) => {
       const row = state.rows.entities[action.payload.id];
       if (row !== undefined) {
@@ -147,6 +160,7 @@ export const {
   notebookLaidOut,
   titleChanged,
   summaryChanged,
+  referencesChanged,
   cellAdded,
   cellRemoved,
   cellMoved,

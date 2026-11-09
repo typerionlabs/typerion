@@ -1,12 +1,13 @@
+import type {CellLanguage} from '@typerionlabs/format';
 import type {ControlValue} from '@typerionlabs/runtime';
 import {Button, useIsHydrated} from '@typerionlabs/ui';
-import {useEffect, useState} from 'react';
-import type {ReactNode} from 'react';
+import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
+import type {ComponentProps, ReactNode} from 'react';
 
 import {CellControls} from '#/CellControls.tsx';
 import {CellEditor} from '#/CellEditor.tsx';
 import type {CellEditorLinks} from '#/CellEditor.tsx';
-import type {CellEditorLanguage} from '#/cellEditorView.ts';
+import type {CellEditorView} from '#/cellEditorView.ts';
 import {CellHeading} from '#/CellHeading.tsx';
 import type {CellAuthoring} from '#/CellHeading.tsx';
 import {CellMenu} from '#/CellMenu.tsx';
@@ -17,6 +18,8 @@ import {OutputBoundary} from '#/OutputBoundary.tsx';
 import type {CellRun} from '#/runStates.ts';
 import {createStatusSettler} from '#/statusSettler.ts';
 import type {StatusPhase} from '#/statusSettler.ts';
+import {TextProse} from '#/TextProse.tsx';
+import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
 import {css, cva} from '#styled-system/css/index.js';
 
 /*
@@ -41,26 +44,11 @@ const SPLIT_COLUMN = '@article/split';
  * Components.
  */
 
-/** One code cell: its name, its editor and problems, and its output beside them on wide screens. */
-export function CellView({
-  cellName,
-  language,
-  initialSource,
-  readSource,
-  problems,
-  checkedSource,
-  run,
-  runBlock,
-  edits,
-  view,
-  figure,
-  links,
-  authoring,
-  onStop,
-  onControlChange
-}: {
+/** One notebook cell, with prose for text and an editor beside output for code. */
+export function CellView(props: {
   readonly cellName: string;
-  readonly language: CellEditorLanguage;
+  readonly language: CellLanguage;
+  /** Current controlled Markdown source, or the opening source for a code cell. */
   readonly initialSource: string;
   readonly readSource: () => string;
   readonly problems: readonly CellProblem[];
@@ -77,10 +65,33 @@ export function CellView({
   /** The editor's ways to the notebook, whose `onRun` the header's Run takes too. */
   readonly links: CellEditorLinks;
   readonly authoring: CellAuthoring;
+  readonly marks?: TextMarks;
+  readonly anchorPrefix?: string;
+  readonly onTemplateChange?: (template: PreparedTextTemplate | undefined) => void;
   /** Stops the cell's run under way. */
   readonly onStop: () => void;
   readonly onControlChange: (controlId: number, value: ControlValue) => void;
 }) {
+  if (props.language === 'md') {
+    return <TextCellView {...props} />;
+  }
+  const {
+    cellName,
+    language,
+    initialSource,
+    readSource,
+    problems,
+    checkedSource,
+    run,
+    runBlock,
+    edits,
+    view,
+    figure,
+    links,
+    authoring,
+    onStop,
+    onControlChange
+  } = props;
   const controls =
     run.controls.length === 0 ? undefined : (
       <CellControls cellName={cellName} controls={run.controls} onChange={onControlChange} />
@@ -128,7 +139,171 @@ export function CellView({
   );
 }
 
-/** The cell's language, name and status, with Run, and Stop once a Python run goes on and on. */
+type CellViewProps = ComponentProps<typeof CellView>;
+
+function TextCellView(props: CellViewProps) {
+  const {
+    cellName,
+    initialSource,
+    readSource,
+    problems,
+    checkedSource,
+    run,
+    edits,
+    links,
+    authoring,
+    onStop,
+    onControlChange
+  } = props;
+  const [mode, setMode] = useState<'article' | 'editing'>(() =>
+    initialSource.trim() === '' ? 'editing' : 'article'
+  );
+  const actionId = useId();
+  const focusOnLoad = useRef(false);
+  const isHydrated = useIsHydrated();
+  const startEditing = (): void => {
+    focusOnLoad.current = links.onFocusRequested === undefined;
+    links.onFocusRequested?.();
+    setMode('editing');
+  };
+  const revealEditor = useEffectEvent(() => {
+    focusOnLoad.current = false;
+    setMode('editing');
+  });
+  const {subscribeToReveals} = links;
+  useEffect(() => subscribeToReveals?.(revealEditor), [subscribeToReveals]);
+  const finishEditing = (): void => {
+    focusOnLoad.current = false;
+    setMode('article');
+    document.getElementById(actionId)?.focus();
+    if (run.status === 'idle') {
+      links.onRun();
+    }
+  };
+  const handleViewChange = (editor: CellEditorView | undefined): void => {
+    links.onViewChange(editor);
+    if (editor !== undefined && focusOnLoad.current) {
+      focusOnLoad.current = false;
+      editor.focus();
+    }
+  };
+  const controls =
+    run.controls.length === 0 ? undefined : (
+      <CellControls cellName={cellName} controls={run.controls} onChange={onControlChange} />
+    );
+  const prose = renderTextProse(props, mode);
+  const runOutput = renderTextRunOutput(props, controls);
+  return (
+    <article className={cell} aria-label={`Cell ${cellName}`}>
+      <CellHeader
+        cellName={cellName}
+        language="md"
+        status={computeCellStatus(problems, run, edits)}
+        runStatus={run.status}
+        authoring={authoring}
+        onRun={links.onRun}
+        onStop={onStop}
+        textAction={
+          <Button
+            id={actionId}
+            size="sm"
+            isDisabled={!isHydrated}
+            onPress={mode === 'editing' ? finishEditing : startEditing}
+            aria-label={`${mode === 'editing' ? 'Finish editing' : 'Edit'} text of cell ${cellName}`}
+          >
+            {mode === 'editing' ? 'Done' : 'Edit'}
+          </Button>
+        }
+      />
+      {mode === 'editing' ? (
+        <div className={cellBody}>
+          <div className={cellSource}>
+            <CellEditor
+              cellName={cellName}
+              language="md"
+              initialSource={initialSource}
+              readSource={readSource}
+              problems={problems}
+              checkedSource={checkedSource}
+              links={{...links, onRun: finishEditing, onViewChange: handleViewChange}}
+            />
+            <ProblemList problems={problems} />
+          </div>
+          <section className={output} aria-label={`Output of cell ${cellName}`}>
+            <span className={outputLabel}>Output</span>
+            {prose}
+            {runOutput}
+          </section>
+        </div>
+      ) : (
+        <div className={textBody}>
+          {/* The header's Edit is the accessible control. A prose tap is only a pointer convenience. */}
+          <div
+            onClick={event => {
+              if (!(event.target instanceof Element) || event.target.closest('a') === null) {
+                startEditing();
+              }
+            }}
+          >
+            {prose}
+          </div>
+          <ProblemList problems={problems} />
+          {runOutput}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function renderTextProse(
+  {initialSource, run, marks, anchorPrefix, onTemplateChange}: CellViewProps,
+  mode: 'article' | 'editing'
+) {
+  return (
+    <>
+      {mode === 'article' && initialSource.trim() === '' && (
+        <p>
+          Tap to write. Markdown, with live values as {'${'}expression{'}'}.
+        </p>
+      )}
+      <TextProse
+        source={initialSource}
+        output={run.text}
+        marks={marks}
+        anchorPrefix={anchorPrefix}
+        mode={mode}
+        onTemplateChange={onTemplateChange}
+      />
+    </>
+  );
+}
+
+function renderTextRunOutput({cellName, run, runBlock, view, figure}: CellViewProps, controls: ReactNode) {
+  return (
+    <>
+      {runBlock !== undefined && (
+        <p className={outputNotice} role="alert">
+          {runBlock}
+        </p>
+      )}
+      <OutputBoundary cellName={cellName} drawnFrom={[run.controls, run.display, run.error]}>
+        {view === undefined && controls}
+        {view}
+        {view !== undefined && controls}
+        {figure}
+        {run.status === 'skipped' && (
+          <p className={outputNotice}>
+            Skipped because cell <code>{run.blockedBy}</code> did not finish.
+          </p>
+        )}
+        {run.error !== undefined && run.stop !== 'stopped' && <pre className={outputError}>{run.error}</pre>}
+        {run.logs.length > 0 && <ConsoleLog run={run} />}
+      </OutputBoundary>
+    </>
+  );
+}
+
+/** The cell's language, name, status and actions, with Stop once a Python run goes on and on. */
 function CellHeader({
   cellName,
   language,
@@ -136,15 +311,17 @@ function CellHeader({
   runStatus,
   authoring,
   onRun,
-  onStop
+  onStop,
+  textAction
 }: {
   cellName: string;
-  language: CellEditorLanguage;
+  language: CellLanguage;
   status: CellStatus;
   runStatus: CellRun['status'];
   authoring: CellAuthoring;
   onRun: () => void;
   onStop: () => void;
+  textAction?: ReactNode;
 }) {
   const isStoppable = useIsLongRunning(runStatus) && language === 'py';
   // Run is a React handler, so it waits for hydration rather than doing nothing before it.
@@ -158,9 +335,11 @@ function CellHeader({
           Stop
         </Button>
       )}
-      <Button size="sm" isDisabled={!isHydrated} onPress={onRun} aria-label={`Run cell ${cellName}`}>
-        Run
-      </Button>
+      {textAction ?? (
+        <Button size="sm" isDisabled={!isHydrated} onPress={onRun} aria-label={`Run cell ${cellName}`}>
+          Run
+        </Button>
+      )}
       <CellMenu cellName={cellName} actions={authoring.actions} />
     </header>
   );
@@ -331,6 +510,14 @@ const cellBody = css({
 });
 
 const cellSource = css({display: 'flex', flexDirection: 'column', minWidth: 'none'});
+
+const textBody = css({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'output.gap',
+  minWidth: 'none',
+  padding: 'output'
+});
 
 const problemList = css({
   display: 'flex',

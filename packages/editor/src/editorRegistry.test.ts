@@ -16,26 +16,12 @@ test('a pending reveal and focus follow a renamed cell before its editor loads',
 
   registry.attach('after', view);
 
-  expect(view.reveal).toHaveBeenCalledExactlyOnceWith({from: 3, to: 8});
-  expect(view.focus).toHaveBeenCalledOnce();
+  expect(vi.mocked(view.reveal).mock.calls.map(([, intent]) => intent)).toEqual(['focus']);
+  expect(registry.find('after')).toBe(view);
   registry.attach('after', undefined);
   const replacement = createView();
   registry.attach('after', replacement);
-  expect(replacement.reveal).not.toHaveBeenCalled();
-  expect(replacement.focus).not.toHaveBeenCalled();
-});
-
-test('focusOnLoad focuses an already loaded editor without leaving a pending focus', () => {
-  const registry = createEditorRegistry();
-  const first = createView();
-  registry.attach('first', first);
-  registry.focusOnLoad('first');
-  expect(first.focus).toHaveBeenCalledOnce();
-
-  registry.attach('first', undefined);
-  const replacement = createView();
-  registry.attach('first', replacement);
-  expect(replacement.focus).not.toHaveBeenCalled();
+  expect(registry.find('after')).toBe(replacement);
 });
 
 test('renaming a loaded editor moves lookup and reveal to its new name', () => {
@@ -47,7 +33,31 @@ test('renaming a loaded editor moves lookup and reveal to its new name', () => {
   expect(registry.find('before')).toBeUndefined();
   expect(registry.find('after')).toBe(view);
   expect(registry.reveal('after', {from: 1, to: 4})).toBe('shown');
-  expect(view.reveal).toHaveBeenCalledWith({from: 1, to: 4});
+});
+
+test('metadata focus owns no cell name and survives an older cell attachment', () => {
+  const registry = createEditorRegistry();
+  const owner = Symbol('sources');
+  const view = createView();
+  registry.reveal('sources', {from: 3, to: 8});
+  registry.claimFocus(owner);
+  registry.attach('sources', view);
+
+  expect(vi.mocked(view.reveal).mock.calls.map(([, intent]) => intent)).toEqual(['select']);
+  expect(registry.consumeFocus(owner)).toBe('focus');
+  expect(registry.consumeFocus(owner)).toBe('select');
+});
+
+test('new cell navigation and gestures retire older metadata focus', () => {
+  const registry = createEditorRegistry();
+  const owner = Symbol('sources');
+  registry.claimFocus(owner);
+  registry.focusOnLoad('calculation');
+  expect(registry.consumeFocus(owner)).toBe('select');
+
+  registry.claimFocus(owner);
+  registry.cancelPendingFocus();
+  expect(registry.consumeFocus(owner)).toBe('select');
 });
 
 /*

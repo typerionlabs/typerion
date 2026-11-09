@@ -10,7 +10,7 @@ import type {RefObject} from 'react';
 
 import {checkIsClockPlaying, startTicking} from '#/clockTicks.ts';
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
-import {applyRuntimeMessage} from '#/runStates.ts';
+import {applyRuntimeMessage, NO_RUN} from '#/runStates.ts';
 import {createRunStore, useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 
@@ -78,6 +78,9 @@ export function useNotebookRuntime(
       stopWatching();
       stopTheme();
       runtime.dispose();
+      runs.update(current =>
+        current.sourcesByRun.size === 0 ? current : {...current, sourcesByRun: NO_RUN.sourcesByRun}
+      );
       runtimeRef.current = undefined;
     };
   }, [sandboxOrigin, separation, runs, frameKey]);

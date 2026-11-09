@@ -17,6 +17,10 @@ export type CellEditorLinks = {
   readonly languageService: CellLanguageService | undefined;
   /** The loaded editor, or `undefined` once it's gone, so the notebook can show and edit its text. */
   readonly onViewChange: (view: CellEditorView | undefined) => void;
+  /** Coordinates deferred source focus with the notebook. */
+  readonly onFocusRequested?: () => void;
+  /** Opens a source editor that prose currently leaves unmounted. */
+  readonly subscribeToReveals?: (listener: () => void) => () => void;
 };
 
 /*
@@ -24,9 +28,9 @@ export type CellEditorLinks = {
  */
 
 /**
- * A CodeMirror editor for one cell. CodeMirror owns its text, so typing never re-renders React. Its code
- * loads after the page hydrates. Until then, and in the server render, the source shows as plain text
- * laid out like the editor, so the swap moves nothing.
+ * A CodeMirror editor for one cell. It owns live code, while Markdown also reports edits to its
+ * preview. Its code loads after hydration. The server-rendered stand-in matches its wrapping and
+ * gutter, so the swap moves nothing.
  */
 export function CellEditor({
   cellName,
@@ -53,8 +57,6 @@ export function CellEditor({
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<CellEditorView | undefined>(undefined);
-  // A focus that reached the stand-in, which the editor takes once it's there.
-  const isFocusWaiting = useRef(false);
   // CodeMirror calls back through these, so it reaches the latest props without being rebuilt.
   const handleSourceChange = useEffectEvent((source: string) => links.onSourceChange(source));
   const handleRun = useEffectEvent(() => links.onRun());
@@ -62,7 +64,7 @@ export function CellEditor({
   // What the editor opens with, read as it loads.
   const readOpening = useEffectEvent(() => ({
     source: readSource(),
-    label: computeEditorLabel(cellName),
+    label: computeEditorLabel(cellName, language),
     language,
     languageService: links.languageService
   }));
@@ -72,17 +74,13 @@ export function CellEditor({
     if (host === null) {
       throw new Error('A cell editor rendered without its host element.');
     }
-    const onFocus = (): void => {
-      isFocusWaiting.current = true;
-    };
-    host.addEventListener('focusin', onFocus);
     // An object, so the load can see whether this mount is still current.
     const mount: {isCurrent: boolean; view: CellEditorView | undefined} = {isCurrent: true, view: undefined};
     void import('#/cellEditorView.ts').then(({createCellEditorView}) => {
       if (!mount.isCurrent) {
         return;
       }
-      host.removeEventListener('focusin', onFocus);
+      const hasFocus = host.contains(host.ownerDocument.activeElement);
       mount.view = createCellEditorView({
         parent: host,
         ...readOpening(),
@@ -90,14 +88,13 @@ export function CellEditor({
         onRun: handleRun
       });
       setView(mount.view);
-      handleViewChange(mount.view);
-      if (isFocusWaiting.current) {
+      if (hasFocus) {
         mount.view.focus();
       }
+      handleViewChange(mount.view);
     });
     return () => {
       mount.isCurrent = false;
-      host.removeEventListener('focusin', onFocus);
       handleViewChange(undefined);
       mount.view?.destroy();
       setView(undefined);
@@ -105,8 +102,8 @@ export function CellEditor({
   }, []);
 
   useEffect(() => {
-    view?.relabel(computeEditorLabel(cellName));
-  }, [view, cellName]);
+    view?.relabel(computeEditorLabel(cellName, language));
+  }, [view, cellName, language]);
 
   const isCurrent = useEffectEvent(() => readSource() === checkedSource);
   useEffect(() => {
@@ -117,23 +114,39 @@ export function CellEditor({
 
   return (
     <div className={editorHost} ref={hostRef}>
-      {view === undefined && <EditorStandIn source={initialSource} label={computeEditorLabel(cellName)} />}
+      {view === undefined && (
+        <EditorStandIn
+          source={initialSource}
+          label={computeEditorLabel(cellName, language)}
+          language={language}
+        />
+      )}
     </div>
   );
 }
 
-/** The source with a line-number gutter laid out like the editor's. */
-function EditorStandIn({source, label}: {source: string; label: string}) {
-  const lineNumbers = source.split('\n').map((_, index) => index + 1);
+/** Keeps the hydration swap still for wrapped prose and numbered code. */
+function EditorStandIn({
+  source,
+  label,
+  language
+}: {
+  source: string;
+  label: string;
+  language: CellEditorLanguage;
+}) {
+  const lineNumbers = language === 'md' ? undefined : source.split('\n').map((_, index) => index + 1);
   return (
     <div className={standIn}>
-      <div className={standInGutter} aria-hidden="true">
-        {lineNumbers.map(lineNumber => (
-          <div key={lineNumber}>{lineNumber}</div>
-        ))}
-      </div>
+      {lineNumbers !== undefined && (
+        <div className={standInGutter} aria-hidden="true">
+          {lineNumbers.map(lineNumber => (
+            <div key={lineNumber}>{lineNumber}</div>
+          ))}
+        </div>
+      )}
       {/* Focusable, so a keyboard can scroll a long line before the editor loads. */}
-      <pre className={standInCode} tabIndex={0} aria-label={label}>
+      <pre className={standInCode} tabIndex={0} aria-label={label} data-language={language}>
         <code>{source}</code>
       </pre>
     </div>
@@ -170,12 +183,22 @@ const standInGutter = css({
   color: 'text.muted'
 });
 
-const standInCode = css({paddingInline: 'code', font: 'inherit', tabSize: '2'});
+const standInCode = css({
+  paddingInline: 'code',
+  font: 'inherit',
+  tabSize: '2',
+  '&[data-language=md], &[data-language=bibtex]': {
+    minWidth: 'none',
+    flex: '1',
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'anywhere'
+  }
+});
 
 /*
  * Helpers.
  */
 
-function computeEditorLabel(cellName: string): string {
-  return `Source of cell ${cellName}`;
+function computeEditorLabel(cellName: string, language: CellEditorLanguage): string {
+  return language === 'bibtex' ? 'Notebook sources' : `Source of cell ${cellName}`;
 }

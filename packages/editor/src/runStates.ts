@@ -16,10 +16,13 @@ import type {
 import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
 
 import {applyControlValue} from '#/controlValues.ts';
+import type {TextRunOutput} from '#/textTemplate.ts';
 
 /*
  * Types.
  */
+
+export type RunSources = ReadonlyMap<string, NonNullable<CellRun['textSource']>>;
 
 export type CellRun = {
   readonly status: 'idle' | 'running' | 'finished' | 'failed' | 'skipped';
@@ -29,6 +32,9 @@ export type CellRun = {
   readonly exports: Extract<RuntimeMessage, {type: 'cell-finished'}>['exports'];
   readonly error: string | undefined;
   readonly blockedBy: string | undefined;
+  /** A skipped run's checked source also owns its later reactive recovery. */
+  readonly textSource: Pick<TextRunOutput, 'source' | 'expressions'> | undefined;
+  readonly text: TextRunOutput | undefined;
   readonly logs: readonly {readonly level: LogLevel; readonly text: string}[];
   /** The oldest entries the log left out, which it says it did. */
   readonly omittedLogs: number;
@@ -64,6 +70,8 @@ export type TablePicks = {
 
 export type NotebookRun = {
   readonly cells: ReadonlyMap<string, CellRun>;
+  /** Queued requests may reach the same cell with different expression orders. */
+  readonly sourcesByRun: ReadonlyMap<number, RunSources>;
   /** An error thrown outside any cell's run, as by a timer. */
   readonly uncaught: string | undefined;
   /**
@@ -85,6 +93,8 @@ export const IDLE_RUN: CellRun = {
   exports: [],
   error: undefined,
   blockedBy: undefined,
+  textSource: undefined,
+  text: undefined,
   logs: [],
   omittedLogs: 0,
   controls: [],
@@ -96,13 +106,23 @@ export const IDLE_RUN: CellRun = {
   next: undefined
 };
 
-export const NO_RUN: NotebookRun = {cells: new Map(), uncaught: undefined, sent: new Map()};
+export const NO_RUN: NotebookRun = {
+  cells: new Map(),
+  sourcesByRun: new Map(),
+  uncaught: undefined,
+  sent: new Map()
+};
 
 const FRESH_NEXT = {logs: [], omittedLogs: 0, legend: []};
 
 /*
  * Helpers.
  */
+
+/** Captures checked sources under the request whose results use them. */
+export function prepareRunSources(run: NotebookRun, runId: number, sources: RunSources): NotebookRun {
+  return {...run, sourcesByRun: new Map(run.sourcesByRun).set(runId, sources)};
+}
 
 /**
  * `run` after `message`. A cell keeps everything it shows while it runs again, so a quick rerun never
@@ -115,6 +135,7 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         ...cell,
         status: 'running',
         stop: 'none',
+        textSource: readRequestTextSource(run, message, cell),
         next: FRESH_NEXT
       }));
     case 'cell-finished': {
@@ -155,8 +176,17 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         completedRevision: cell.completedRevision,
         blockedBy: message.blockedBy,
         picks: cell.picks,
-        controlState: cell.controlState
+        controlState: cell.controlState,
+        textSource: readRequestTextSource(run, message, cell),
+        text: cell.text
       }));
+    case 'cell-text':
+      return updateCell(run, message.name, cell => {
+        if (cell.textSource === undefined) {
+          throw new Error('Text output arrived before its checked source was prepared.');
+        }
+        return {...cell, text: {...cell.textSource, values: message.values}};
+      });
     case 'cell-log':
       return updateCell(run, message.name, cell => appendLog(cell, message.entries, message.omitted));
     case 'cell-legend':
@@ -203,6 +233,8 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
             }
           : cell
       );
+    case 'run-finished':
+      return finishRunSources(run, message.runId);
     case 'uncaught':
       return {...run, uncaught: message.error};
     default:
@@ -253,6 +285,31 @@ export function sendControlValue(
 ): NotebookRun {
   const sent = new Map(run.sent).set(controlKey(cellName, controlId), value);
   return setControlValue({...run, sent}, cellName, controlId, value);
+}
+
+function readRequestTextSource(
+  run: NotebookRun,
+  message: Extract<RuntimeMessage, {type: 'cell-started' | 'cell-skipped'}>,
+  cell: CellRun
+): CellRun['textSource'] {
+  const sources = run.sourcesByRun.get(message.runId);
+  return sources === undefined ? cell.textSource : sources.get(message.name);
+}
+
+/** Completed requests also retire earlier sources whose host results may have been evicted. */
+function finishRunSources(run: NotebookRun, runId: number): NotebookRun {
+  let sourcesByRun: Map<number, RunSources> | undefined;
+  for (const pendingRunId of run.sourcesByRun.keys()) {
+    if (pendingRunId > runId) {
+      continue;
+    }
+    sourcesByRun ??= new Map(run.sourcesByRun);
+    sourcesByRun.delete(pendingRunId);
+  }
+  if (sourcesByRun === undefined) {
+    return run;
+  }
+  return {...run, sourcesByRun: sourcesByRun.size === 0 ? NO_RUN.sourcesByRun : sourcesByRun};
 }
 
 function setControlValue(

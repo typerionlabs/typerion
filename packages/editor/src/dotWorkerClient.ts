@@ -1,0 +1,124 @@
+import * as v from 'valibot';
+
+import {computeDotProblem, DOT_JOB_TIMEOUT_MS, dotReplySchema, dotRequestSchema} from '#/dotProtocol.ts';
+import type {DotReply, DotRequest} from '#/dotProtocol.ts';
+
+/*
+ * Types.
+ */
+
+type Job = {
+  readonly request: DotRequest;
+  readonly complete: (reply: DotReply) => void;
+  readonly deadline: number;
+  timeout: number | NodeJS.Timeout | undefined;
+  cleanup: (() => void) | undefined;
+  settled: boolean;
+};
+
+/*
+ * Helpers.
+ */
+
+/** One active WASM worker; queueing, startup and layout share each request's deadline. */
+export function createDotWorkerClient(
+  createWorker: () => {
+    postMessage(message: DotRequest): void;
+    addEventListener(type: string, listener: EventListener): void;
+    removeEventListener(type: string, listener: EventListener): void;
+    terminate(): void;
+  }
+) {
+  const queued = new Set<Job>();
+  let active: Job | undefined;
+  const finish = (job: Job, reply: DotReply): void => {
+    if (job.settled) {
+      return;
+    }
+    job.settled = true;
+    clearTimeout(job.timeout);
+    job.cleanup?.();
+    queued.delete(job);
+    if (active === job) {
+      active = undefined;
+    }
+    job.complete(reply);
+    queueMicrotask(startNext);
+  };
+  const startNext = (): void => {
+    if (active !== undefined) {
+      return;
+    }
+    const job = queued.values().next().value;
+    if (job === undefined) {
+      return;
+    }
+    queued.delete(job);
+    active = job;
+    if (performance.now() >= job.deadline) {
+      finish(job, deadlineReply());
+      return;
+    }
+    try {
+      const worker = createWorker();
+      const receive: EventListener = event => {
+        if (performance.now() >= job.deadline) {
+          finish(job, deadlineReply());
+          return;
+        }
+        const parsed = v.safeParse(dotReplySchema, event instanceof MessageEvent ? event.data : undefined);
+        finish(
+          job,
+          parsed.success
+            ? parsed.output
+            : {type: 'problem', problem: computeDotProblem(parsed.issues, 'reply')}
+        );
+      };
+      const fail: EventListener = event => {
+        event.preventDefault();
+        finish(job, {
+          type: 'problem',
+          problem: 'The Graphviz worker stopped before completing this diagram.'
+        });
+      };
+      job.cleanup = () => {
+        worker.removeEventListener('message', receive);
+        worker.removeEventListener('error', fail);
+        worker.removeEventListener('messageerror', fail);
+        worker.terminate();
+      };
+      worker.addEventListener('message', receive);
+      worker.addEventListener('error', fail);
+      worker.addEventListener('messageerror', fail);
+      worker.postMessage(job.request);
+    } catch {
+      finish(job, {type: 'problem', problem: 'The Graphviz worker could not start or receive this diagram.'});
+    }
+  };
+  return (request: DotRequest): Promise<DotReply> => {
+    const parsed = v.safeParse(dotRequestSchema, request);
+    if (!parsed.success) {
+      return Promise.resolve({type: 'problem', problem: computeDotProblem(parsed.issues, 'request')});
+    }
+    return new Promise(resolve => {
+      const job: Job = {
+        request: parsed.output,
+        complete: resolve,
+        deadline: performance.now() + DOT_JOB_TIMEOUT_MS,
+        timeout: undefined,
+        cleanup: undefined,
+        settled: false
+      };
+      job.timeout = setTimeout(() => finish(job, deadlineReply()), DOT_JOB_TIMEOUT_MS);
+      queued.add(job);
+      startNext();
+    });
+  };
+}
+
+function deadlineReply(): DotReply {
+  return {
+    type: 'problem',
+    problem: `Graphviz exceeded its ${DOT_JOB_TIMEOUT_MS / 1_000}-second drawing deadline. Simplify this diagram.`
+  };
+}

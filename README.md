@@ -88,6 +88,33 @@ pass. Count refusal happens before signal reads, and an oversized prefix stops b
 value is formatted. A refusal fails its originating cell even if authored code catches the error.
 Retirement stops its subscriptions and makes retained `display` functions reject further use.
 
+Markdown cells show prose with live expressions such as `${cell.code.count}`. Edit opens the source
+and its preview; Done returns to prose. Editing keeps values matched by expression and occurrence
+until the next run supplies replacements.
+
+Use `$…$` or `$$…$$` for formulas, `[^note]` with a `[^note]: …` definition for static notes, and
+`[@source]` for citations. Edit the notebook's BibTeX in Sources after its cells. Activate a citation
+while authoring to focus Sources and select its exact BibTeX entry; the editor announces the source key.
+In reading mode, citations still navigate to the source list. Note ownership and citation numbering
+follow the notebook's cell order. Live strings remain text, not Markdown, HTML, TeX or diagram
+instructions.
+Reference syntax inside a Markdown link label stays literal, so the authored link keeps its whole label
+and destination.
+
+Root-level `mermaid` and `dot` fences draw diagrams. Diagram source is limited to 50,000 UTF-16 code
+units. DOT runs off the main thread, refuses SVG above 2,000,000 units, and terminates after a
+5-second deadline that includes queued time. These bounds are not a RAM cap.
+
+Live DOT values belong in quoted `label`, `xlabel`, `headlabel` or `taillabel` text, never syntax,
+HTML labels or other attributes. Live Mermaid values belong in plain quoted rectangular flowchart
+node labels declared on their own lines. Text requiring Mermaid escaping refuses clearly, with DOT
+as the alternative. In diagrams with live values, set direction in the `flowchart` or `graph` header,
+not a `direction` statement. Static diagrams retain their native syntax.
+
+App builds ship one `THIRD_PARTY_NOTICES.txt` for the whole application, including the dependency
+inventory and additional font and embedded-engine terms. Development serves the rendering
+supplement; production adds the dependency inventory. Notices are not stored in notebooks.
+
 ## Matplotlib figures
 
 Python cells use `from typerion import chart` and `chart(figure, alt='Trial yields')` to show a real

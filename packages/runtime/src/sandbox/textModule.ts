@@ -2,7 +2,13 @@ import * as v from 'valibot';
 
 import type {effect} from '#/sandbox/signals.ts';
 import {formatTextValue} from '#/sandbox/textFormatting.ts';
-import {cellTextValuesSchema, MAX_CELL_TEXT_LENGTH, MAX_CELL_TEXT_VALUES} from '#/schemas/messages.ts';
+import {
+  cellTextValuesSchema,
+  computeTextCountProblem,
+  computeTextLengthProblem,
+  MAX_CELL_TEXT_LENGTH,
+  MAX_CELL_TEXT_VALUES
+} from '#/schemas/messages.ts';
 
 /*
  * Types.
@@ -29,7 +35,7 @@ export function createTextModule(parts: TextModuleParts): {
         throw new Error("This cell's run ended before it displayed text.");
       }
       if (values.length > MAX_CELL_TEXT_VALUES) {
-        const error = new Error(`Text display accepts at most ${MAX_CELL_TEXT_VALUES} values.`);
+        const error = new Error(computeTextCountProblem());
         parts.onError(error);
         throw error;
       }
@@ -75,9 +81,7 @@ function formatTextValues(values: readonly unknown[]): string[] {
     const text = formatTextValue(value);
     totalLength += text.length;
     if (totalLength > MAX_CELL_TEXT_LENGTH) {
-      throw new Error(
-        `Text display accepts strings totaling at most ${MAX_CELL_TEXT_LENGTH} UTF-16 code units.`
-      );
+      throw new Error(computeTextLengthProblem());
     }
     formatted.push(text);
   }

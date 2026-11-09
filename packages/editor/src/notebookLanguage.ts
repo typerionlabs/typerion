@@ -169,7 +169,11 @@ export function createNotebookLanguage(checker: NotebookChecker): {
         try {
           const signal = startQuestion(cellId, 'definition');
           const outcome = await checker.definition(ask(readName(), source, offset), {signal});
-          if (outcome.kind === 'cancelled' || signal.aborted) {
+          if (
+            outcome.kind === 'cancelled' ||
+            signal.aborted ||
+            readPage().readCellName(cellId) === undefined
+          ) {
             return undefined;
           }
           return outcome.kind === 'crashed' ? outcome.message : showDefinition(outcome.value, navigation);

@@ -1,3 +1,4 @@
+import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Cell, Notebook} from '@typerionlabs/format';
 import {expect, test} from 'vitest';
 
@@ -7,6 +8,7 @@ import {
   cellMoved,
   cellRemoved,
   cellRenamed,
+  listShapeCells,
   notebookLaidOut,
   notebookSlice
 } from '#/state/notebook.ts';
@@ -120,6 +122,32 @@ test('opened and renamed large counters stay exact and serializable after their 
   );
   const restored = JSON.parse(JSON.stringify(removed)) as NotebookShape;
   expect(computeNextCellName(readNames(restored), restored.highestIssued)).toBe('cell-9007199254740994');
+});
+
+test('prototype-named cells survive opening and saving an unrelated title edit', () => {
+  const original = {
+    ...NOTEBOOK,
+    preview: undefined,
+    cells: ['before', 'constructor', 'after'].map(name => ({
+      ...computeCell(name),
+      language: 'md' as const,
+      source: `Retain the complete ${name} cell.`
+    }))
+  };
+  const parsed = readNotebookFile(writeNotebookFile(original));
+  if (parsed.notebook === undefined) {
+    throw new Error('Prototype-named cells must be admitted by the notebook format.');
+  }
+  const opened = notebookSlice.reducer(
+    undefined,
+    notebookLaidOut({id: 'prototype-names', notebook: parsed.notebook})
+  );
+  expect(listShapeCells(opened)).toEqual(parsed.notebook.cells);
+  const edited = notebookSlice.reducer(opened, notebookSlice.actions.titleChanged('Another title'));
+  const saved = readNotebookFile(
+    writeNotebookFile({...parsed.notebook, title: edited.title, cells: listShapeCells(edited)})
+  );
+  expect(saved.notebook?.cells).toEqual(parsed.notebook.cells);
 });
 
 /*

@@ -24,7 +24,7 @@ export default defineConfig({
   timeout: 90_000,
   use: {baseURL: `http://127.0.0.1:${E2E_PORT}`, trace: 'retain-on-failure'},
   projects: [
-    {name: 'desktop', use: CHROMIUM},
+    {name: 'desktop', testIgnore: '**/*.touch.spec.ts', use: CHROMIUM},
     // The servers' answers don't depend on the screen, so a phone runs only the pages.
     {
       name: 'phone',

@@ -56,7 +56,7 @@ export const MAX_LOG_ENTRY_LENGTH = 10_000;
 /** The most text one batch of a cell's log holds, so a flood of long entries stays a small message. */
 export const MAX_LOG_BATCH_LENGTH = 1_000_000;
 
-/** Prose can hold long values, but one update stays within the same text budget as a log batch. */
+/** UTF-16 code units match JavaScript string lengths and bound each transported text update. */
 export const MAX_CELL_TEXT_LENGTH = 1_000_000;
 
 /** Bounds placeholder lists before either formatting or schema traversal. */
@@ -343,7 +343,7 @@ const legendEntriesSchema = v.pipe(
 export const cellTextValuesSchema = v.pipe(
   v.custom<readonly unknown[]>(
     input => Array.isArray(input) && input.length <= MAX_CELL_TEXT_VALUES,
-    `Text display accepts at most ${MAX_CELL_TEXT_VALUES} values.`
+    computeTextCountProblem
   ),
   v.custom<readonly string[]>(input => {
     // A refused prefix must not make the boundary read any remaining entries.
@@ -358,7 +358,7 @@ export const cellTextValuesSchema = v.pipe(
       }
     }
     return true;
-  }, `Text display accepts strings totaling at most ${MAX_CELL_TEXT_LENGTH} UTF-16 code units.`),
+  }, computeTextLengthProblem),
   v.array(v.string())
 );
 
@@ -573,3 +573,16 @@ export type DisplayFrameMessage = v.InferOutput<typeof displayFrameMessageSchema
  * that draws no legend sends none, so the host clears a cell's legend at its `cell-started`.
  */
 export type RuntimeMessage = v.InferOutput<typeof runtimeMessageSchema>;
+
+/*
+ * Helpers.
+ */
+
+/** Fixed English grouping matches the author-facing copy, not the displayed values' locale. */
+export function computeTextCountProblem(): string {
+  return `Text output is limited to ${MAX_CELL_TEXT_VALUES.toLocaleString('en-US')} values per update.`;
+}
+
+export function computeTextLengthProblem(): string {
+  return `Text output is limited to ${MAX_CELL_TEXT_LENGTH.toLocaleString('en-US')} characters per update.`;
+}

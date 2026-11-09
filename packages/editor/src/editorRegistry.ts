@@ -13,11 +13,22 @@ export type EditorRegistry = {
   readonly find: (cellName: string) => CellEditorView | undefined;
   /** Shows `span` in the cell's editor, now or once it loads. Returns whether it waits. */
   readonly reveal: (cellName: string, span: CellSpan) => 'shown' | 'waiting';
+  readonly subscribeToReveals: (cellName: string, listener: () => void) => () => void;
   /** Gives the cell's editor the focus once it loads, as a new cell's does. */
   readonly focusOnLoad: (cellName: string) => void;
+  /** Reserves deferred focus for a source editor outside the cell map. */
+  readonly claimFocus: (owner: symbol) => void;
+  /** Takes this owner's focus without disturbing a newer owner. */
+  readonly consumeFocus: (owner: symbol) => 'focus' | 'select';
+  /** Retires deferred focus while keeping each editor's pending selection. */
+  readonly cancelPendingFocus: () => void;
   /** Follows a cell to its new name. */
   readonly rename: (from: string, to: string) => void;
 };
+
+type FocusTarget = string | symbol;
+
+type RevealRegistration = {cellName: string; readonly listener: () => void};
 
 /*
  * Helpers.
@@ -27,7 +38,18 @@ export type EditorRegistry = {
 export function createEditorRegistry(): EditorRegistry {
   const views = new Map<string, CellEditorView>();
   const reveals = new Map<string, CellSpan>();
-  const waiting: {focus: string | undefined} = {focus: undefined};
+  const registrations = new Map<string, RevealRegistration>();
+  const waiting: {focus: FocusTarget | undefined} = {focus: undefined};
+
+  /** @sideEffect Consumes only this target's pending focus. */
+  function takeFocus(target: FocusTarget): 'focus' | 'select' {
+    if (waiting.focus !== target) {
+      return 'select';
+    }
+    waiting.focus = undefined;
+    return 'focus';
+  }
+
   return {
     attach: (cellName, view) => {
       if (view === undefined) {
@@ -37,32 +59,53 @@ export function createEditorRegistry(): EditorRegistry {
       views.set(cellName, view);
       const reveal = reveals.get(cellName);
       reveals.delete(cellName);
+      const intent = takeFocus(cellName);
       if (reveal !== undefined) {
-        view.reveal(reveal);
-      }
-      if (waiting.focus === cellName) {
-        waiting.focus = undefined;
+        view.reveal(reveal, intent);
+      } else if (intent === 'focus') {
         view.focus();
       }
     },
     find: cellName => views.get(cellName),
+    subscribeToReveals: (cellName, listener) => {
+      const registration = {cellName, listener};
+      registrations.set(cellName, registration);
+      if (reveals.has(cellName)) {
+        listener();
+      }
+      return () => {
+        if (registrations.get(registration.cellName) === registration) {
+          registrations.delete(registration.cellName);
+        }
+      };
+    },
     reveal: (cellName, span) => {
+      waiting.focus = cellName;
       const view = views.get(cellName);
       if (view !== undefined) {
-        view.reveal(span);
+        view.reveal(span, takeFocus(cellName));
         return 'shown';
       }
       reveals.set(cellName, span);
+      registrations.get(cellName)?.listener();
       return 'waiting';
     },
     focusOnLoad: cellName => {
+      waiting.focus = cellName;
       const view = views.get(cellName);
       if (view !== undefined) {
-        waiting.focus = undefined;
+        takeFocus(cellName);
         view.focus();
         return;
       }
-      waiting.focus = cellName;
+      registrations.get(cellName)?.listener();
+    },
+    claimFocus: owner => {
+      waiting.focus = owner;
+    },
+    consumeFocus: takeFocus,
+    cancelPendingFocus: () => {
+      waiting.focus = undefined;
     },
     rename: (from, to) => {
       const view = views.get(from);
@@ -74,6 +117,12 @@ export function createEditorRegistry(): EditorRegistry {
       reveals.delete(from);
       if (reveal !== undefined) {
         reveals.set(to, reveal);
+      }
+      const registration = registrations.get(from);
+      registrations.delete(from);
+      if (registration !== undefined) {
+        registration.cellName = to;
+        registrations.set(to, registration);
       }
       if (waiting.focus === from) {
         waiting.focus = to;

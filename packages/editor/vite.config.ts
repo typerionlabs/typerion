@@ -10,7 +10,18 @@ import {TEST_PAGE_PORT} from '#/sandbox.fixture.ts';
  */
 
 /** These suites must work without browser globals, including the file-naming helper. */
-const NODE_SUITES = ['src/DraftPage.test.tsx', 'src/lib/notebookDownload.test.ts'];
+const NODE_SUITES = [
+  'src/DraftPage.test.tsx',
+  'src/dotWorkerClient.test.ts',
+  'src/notebookText.test.ts',
+  'src/state/text.test.ts',
+  'src/runStates.test.ts',
+  'src/textValues.test.ts',
+  'src/textUrls.test.ts',
+  'src/TextProse.server.test.tsx',
+  'src/lib/notebookDownload.test.ts',
+  'src/lib/sourceCoordinates.test.ts'
+];
 
 /*
  * Config.
@@ -20,6 +31,13 @@ export default defineConfig({
   // Bundled before the first test loads, since a dependency found mid-run reloads the page under it.
   optimizeDeps: {
     include: [
+      '@codemirror/lang-markdown',
+      '@viz-js/viz',
+      'dompurify',
+      'katex',
+      'markdown-it',
+      'mermaid',
+      'mermaid > katex',
       '@typerionlabs/compiler > acorn',
       '@typerionlabs/compiler > ky',
       '@typerionlabs/format > es-module-lexer/js'

@@ -7,6 +7,7 @@ import {createAction, createEntityAdapter, createSlice} from '@reduxjs/toolkit';
 import type {PayloadAction} from '@reduxjs/toolkit';
 
 import type {CellProblem} from '#/cellProblems.ts';
+import {createEntityState} from '#/state/entityState.ts';
 import {cellAdded, cellRemoved, cellRenamed} from '#/state/notebook.ts';
 
 /*
@@ -38,6 +39,11 @@ const cellsAdapter = createEntityAdapter<CellEntry, string>({selectId: cell => c
 
 const FRESH_ENTRY = {isEditedSinceRun: false, runBlock: undefined, checked: undefined} as const;
 
+const initialState = {
+  ...createEntityState<CellEntry>(),
+  runNotice: undefined as string | undefined
+};
+
 /** The view closed its notebook, so nothing of it shows when the next one opens. */
 export const notebookClosed = createAction('notebook/closed');
 
@@ -49,14 +55,14 @@ export const checkLanded = createAction<{
 
 export const cellsSlice = createSlice({
   name: 'cells',
-  // `runNotice` is why the last Run all did nothing, which the notebook's status line says.
-  initialState: cellsAdapter.getInitialState({runNotice: undefined as string | undefined}),
+  initialState,
   reducers: {
     notebookOpened: (state, action: PayloadAction<readonly string[]>) => {
-      cellsAdapter.setAll(
-        state,
+      const entries = cellsAdapter.addMany(
+        createEntityState<CellEntry>(),
         action.payload.map(name => ({name, ...FRESH_ENTRY}))
       );
+      return {...state, ...entries};
     },
     /** Immer keeps the state as it was for a cell already marked, so a keystroke re-renders nothing. */
     cellEdited: (state, action: PayloadAction<string>) => {
@@ -88,10 +94,7 @@ export const cellsSlice = createSlice({
     }
   },
   extraReducers: builder => {
-    builder.addCase(notebookClosed, state => {
-      cellsAdapter.removeAll(state);
-      state.runNotice = undefined;
-    });
+    builder.addCase(notebookClosed, () => initialState);
     builder.addCase(cellAdded, (state, action) => {
       cellsAdapter.addOne(state, {name: action.payload.cell.name, ...FRESH_ENTRY});
     });

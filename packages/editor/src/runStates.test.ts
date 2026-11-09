@@ -8,10 +8,12 @@ import {
   NO_RUN,
   pickTableMatch,
   pickTableRows,
+  prepareRunSources,
   readNextPickRevision,
   sendControlValue
 } from '#/runStates.ts';
 import type {NotebookRun} from '#/runStates.ts';
+import {projectTextValues} from '#/textValues.ts';
 
 /*
  * Constants.
@@ -34,6 +36,186 @@ const TEXT: ControlDescriptor = {
 /*
  * Tests.
  */
+
+test('a pending source never relabels an old live update before the next cell start', () => {
+  const original = {source: '${left} ${right}', expressions: ['left', 'right']};
+  const replacement = {source: '${right} ${left}', expressions: ['right', 'left']};
+  let run = prepareRunSources(NO_RUN, 0, new Map([['a', original]]));
+  run = applyAll(
+    [started(0), {channel: CHANNEL, type: 'cell-text', name: 'a', values: ['left one', 'right one']}],
+    run
+  );
+  run = prepareRunSources(run, 1, new Map([['a', replacement]]));
+  run = applyRuntimeMessage(run, {
+    channel: CHANNEL,
+    type: 'cell-text',
+    name: 'a',
+    values: ['left two', 'right two']
+  });
+  expect(run.cells.get('a')?.text?.source).toBe(original.source);
+  expect(projectTextValues(run.cells.get('a')?.text).get('left')).toEqual(['left two']);
+  expect(projectTextValues(run.cells.get('a')?.text).get('right')).toEqual(['right two']);
+
+  run = applyAll(
+    [started(1), {channel: CHANNEL, type: 'cell-text', name: 'a', values: ['right three', 'left three']}],
+    run
+  );
+  expect(run.cells.get('a')?.text?.source).toBe(replacement.source);
+  expect(projectTextValues(run.cells.get('a')?.text).get('left')).toEqual(['left three']);
+  expect(projectTextValues(run.cells.get('a')?.text).get('right')).toEqual(['right three']);
+});
+
+test('queued checked runs keep the source belonging to each runtime request', () => {
+  const original = {source: '${left} ${right}', expressions: ['left', 'right']};
+  const replacement = {source: '${right} ${left}', expressions: ['right', 'left']};
+  let run = prepareRunSources(NO_RUN, 0, new Map([['a', original]]));
+  run = prepareRunSources(run, 1, new Map([['a', replacement]]));
+  run = applyAll(
+    [started(0), {channel: CHANNEL, type: 'cell-text', name: 'a', values: ['left one', 'right one']}],
+    run
+  );
+  expect(projectTextValues(run.cells.get('a')?.text)).toEqual(
+    new Map([
+      ['left', ['left one']],
+      ['right', ['right one']]
+    ])
+  );
+
+  run = applyAll(
+    [
+      {channel: CHANNEL, type: 'run-finished', runId: 0},
+      started(0),
+      {channel: CHANNEL, type: 'cell-text', name: 'a', values: ['left two', 'right two']}
+    ],
+    run
+  );
+  expect(projectTextValues(run.cells.get('a')?.text)).toEqual(
+    new Map([
+      ['left', ['left two']],
+      ['right', ['right two']]
+    ])
+  );
+
+  run = applyAll(
+    [started(1), {channel: CHANNEL, type: 'cell-text', name: 'a', values: ['right three', 'left three']}],
+    run
+  );
+  expect(projectTextValues(run.cells.get('a')?.text)).toEqual(
+    new Map([
+      ['left', ['left three']],
+      ['right', ['right three']]
+    ])
+  );
+});
+
+test.each(['first', 'replacement'] as const)(
+  'a skipped %s run recovers with its checked expression order after completion',
+  scenario => {
+    const original = {source: '${left} ${right}', expressions: ['left', 'right']};
+    const replacement = {source: '${right} ${left}', expressions: ['right', 'left']};
+    let run = NO_RUN;
+    if (scenario === 'replacement') {
+      run = prepareRunSources(run, 0, new Map([['a', original]]));
+      run = applyAll(
+        [
+          started(0),
+          {channel: CHANNEL, type: 'cell-text', name: 'a', values: ['left kept', 'right kept']},
+          {channel: CHANNEL, type: 'run-finished', runId: 0}
+        ],
+        run
+      );
+    }
+    run = prepareRunSources(run, 1, new Map([['a', replacement]]));
+    run = applyRuntimeMessage(run, {
+      channel: CHANNEL,
+      type: 'cell-skipped',
+      runId: 1,
+      name: 'a',
+      blockedBy: 'origin'
+    });
+    if (scenario === 'replacement') {
+      expect(projectTextValues(run.cells.get('a')?.text)).toEqual(
+        new Map([
+          ['left', ['left kept']],
+          ['right', ['right kept']]
+        ])
+      );
+    }
+    run = applyAll(
+      [
+        {channel: CHANNEL, type: 'run-finished', runId: 1},
+        started(1),
+        {
+          channel: CHANNEL,
+          type: 'cell-text',
+          name: 'a',
+          values: ['right recovered', 'left recovered']
+        }
+      ],
+      run
+    );
+    expect(projectTextValues(run.cells.get('a')?.text)).toEqual(
+      new Map([
+        ['left', ['left recovered']],
+        ['right', ['right recovered']]
+      ])
+    );
+  }
+);
+
+test('a completion releases older unreported sources but keeps later queued requests', () => {
+  const original = {source: '${left} ${right}', expressions: ['left', 'right']};
+  const replacement = {source: '${right} ${left}', expressions: ['right', 'left']};
+  let run = prepareRunSources(NO_RUN, 0, new Map([['a', original]]));
+  run = prepareRunSources(run, 1, new Map([['a', original]]));
+  run = prepareRunSources(run, 2, new Map([['a', replacement]]));
+  run = applyRuntimeMessage(run, {channel: CHANNEL, type: 'run-finished', runId: 1});
+  expect([...run.sourcesByRun.keys()]).toEqual([2]);
+  run = applyAll(
+    [started(2), {channel: CHANNEL, type: 'cell-text', name: 'a', values: ['right queued', 'left queued']}],
+    run
+  );
+  expect(projectTextValues(run.cells.get('a')?.text)).toEqual(
+    new Map([
+      ['left', ['left queued']],
+      ['right', ['right queued']]
+    ])
+  );
+  run = applyRuntimeMessage(run, {channel: CHANNEL, type: 'run-finished', runId: 2});
+  expect([...run.sourcesByRun.keys()]).toEqual([]);
+});
+
+test.each(['failed', 'skipped'] as const)(
+  'a %s replacement retains the last complete text and its own expression order',
+  outcome => {
+    const original = {source: '${left} ${right}', expressions: ['left', 'right']};
+    const replacement = {source: '${right} ${left}', expressions: ['right', 'left']};
+    let run = prepareRunSources(NO_RUN, 0, new Map([['a', original]]));
+    run = applyAll(
+      [started(0), {channel: CHANNEL, type: 'cell-text', name: 'a', values: ['left kept', 'right kept']}],
+      run
+    );
+    run = prepareRunSources(run, 1, new Map([['a', replacement]]));
+    const messages: readonly RuntimeMessage[] =
+      outcome === 'failed'
+        ? [
+            started(1),
+            {
+              channel: CHANNEL,
+              type: 'cell-failed',
+              runId: 1,
+              name: 'a',
+              durationMs: 1,
+              error: 'Replacement failed.'
+            }
+          ]
+        : [{channel: CHANNEL, type: 'cell-skipped', runId: 1, name: 'a', blockedBy: 'origin'}];
+    run = applyAll(messages, run);
+    expect(run.cells.get('a')?.text?.source).toBe(original.source);
+    expect(projectTextValues(run.cells.get('a')?.text).get('left')).toEqual(['left kept']);
+    expect(projectTextValues(run.cells.get('a')?.text).get('right')).toEqual(['right kept']);
+  }
+);
 
 test("a rerun, as a clock's tick makes, keeps the last run's log and legend until its own run ends", () => {
   const first = applyAll([

@@ -1,9 +1,12 @@
+import {readFile} from 'node:fs/promises';
+
 import {pandacss} from '@pandacss/vite';
 import babel from '@rolldown/plugin-babel';
 import {tanstackStart} from '@tanstack/react-start/plugin/vite';
 import {computeAllowedHosts, readTailnet} from '@typerionlabs/config/tailnet';
 import react, {reactCompilerPreset} from '@vitejs/plugin-react';
 import {defineConfig} from 'vite-plus';
+import type {Plugin} from 'vite-plus';
 
 import {APP_HOSTNAME} from '#/lib/origins.ts';
 import {localServers} from '#/server/localServers.ts';
@@ -18,6 +21,8 @@ import {localServers} from '#/server/localServers.ts';
  */
 const DEV_PORT = 5380;
 
+const NOTICES_FILE_NAME = 'THIRD_PARTY_NOTICES.txt';
+
 /** Set when the repo's dev script also serves this machine's tailnet name, on a proxy to the loopback. */
 const tailnet = readTailnet(process.env);
 
@@ -26,6 +31,7 @@ const tailnet = readTailnet(process.env);
  */
 
 export default defineConfig({
+  build: {license: {fileName: NOTICES_FILE_NAME}},
   server: {
     host: APP_HOSTNAME,
     port: DEV_PORT,
@@ -39,6 +45,15 @@ export default defineConfig({
   // start, since a dependency found later reloads the page under the reader.
   optimizeDeps: {
     include: [
+      '@typerionlabs/editor > @codemirror/lang-markdown',
+      '@typerionlabs/editor > @viz-js/viz',
+      '@typerionlabs/editor > dompurify',
+      '@typerionlabs/editor > katex',
+      '@typerionlabs/editor > markdown-it',
+      '@typerionlabs/editor > mdurl',
+      '@typerionlabs/editor > mermaid',
+      '@typerionlabs/editor > mermaid > katex',
+      '@typerionlabs/editor > punycode.js',
       '@typerionlabs/editor > @typerionlabs/compiler > acorn',
       '@typerionlabs/editor > @typerionlabs/compiler > ky',
       '@typerionlabs/editor > @typerionlabs/format > es-module-lexer/js'
@@ -46,6 +61,7 @@ export default defineConfig({
   },
   plugins: [
     localServers(tailnet),
+    textRenderingNotices(),
     pandacss(),
     tanstackStart(),
     // React's plugin comes after Start's.
@@ -55,3 +71,57 @@ export default defineConfig({
   // Playwright runs the specs under `e2e`.
   test: {include: ['src/**/*.test.{ts,tsx}']}
 });
+
+/*
+ * Helpers.
+ */
+
+/** Fonts and embedded Wasm carry notices beyond npm's package-level license inventory. */
+function textRenderingNotices(): Plugin {
+  const supplementUrls = [
+    new URL(import.meta.resolve('@typerionlabs/editor/text-notice')),
+    new URL(import.meta.resolve('@typerionlabs/ui/fonts/LICENSE-NebulaSans.txt')),
+    new URL(import.meta.resolve('@typerionlabs/ui/fonts/OFL-Michroma.txt'))
+  ];
+  return {
+    name: 'text-rendering-notices',
+    applyToEnvironment(environment) {
+      return environment.config.consumer === 'client';
+    },
+    async configureServer(server) {
+      const noticesPath = `${server.config.base}${NOTICES_FILE_NAME}`;
+      const supplement = await readNoticeSupplement(supplementUrls);
+      const text =
+        'Development rendering supplement. Production builds also include the dependency inventory.\n\n' +
+        supplement;
+      server.middlewares.use((request, response, next) => {
+        if (request.url !== noticesPath) {
+          next();
+          return;
+        }
+        response.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        response.setHeader('X-Content-Type-Options', 'nosniff');
+        response.end(text);
+      });
+    },
+    generateBundle: {
+      order: 'post',
+      async handler(_options, bundle) {
+        const notice = bundle[NOTICES_FILE_NAME];
+        if (notice?.type !== 'asset') {
+          throw new Error('The native dependency notice was not emitted.');
+        }
+        const inventory =
+          typeof notice.source === 'string' ? notice.source : new TextDecoder().decode(notice.source);
+        const supplement = await readNoticeSupplement(supplementUrls);
+        notice.source = `${inventory}\n\n${supplement}`;
+      }
+    }
+  };
+}
+
+/** @sideEffect Reads the renderer and font notice files. */
+async function readNoticeSupplement(supplementUrls: readonly URL[]): Promise<string> {
+  const notices = await Promise.all(supplementUrls.map(url => readFile(url, 'utf8')));
+  return notices.join('\n\n');
+}

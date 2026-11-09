@@ -1,0 +1,23 @@
+import type {ColorScheme} from '@typerionlabs/ui/palette';
+
+import {sanitizeDiagramSvg} from '#/diagramSvg.ts';
+import {createDotWorkerClient} from '#/dotWorkerClient.ts';
+import type {DiagramDrawing} from '#/textTemplate.ts';
+
+/*
+ * Constants.
+ */
+
+const draw = createDotWorkerClient(
+  () => new Worker(new URL('./dotDrawing.worker.ts', import.meta.url), {type: 'module', name: 'typerion-dot'})
+);
+
+/*
+ * Helpers.
+ */
+
+/** Native Graphviz parsing/layout runs only in a terminable worker, never on the trusted UI thread. */
+export async function drawDot(source: string, theme: ColorScheme): Promise<DiagramDrawing> {
+  const reply = await draw({source, theme});
+  return reply.type === 'problem' ? {problem: reply.problem} : {svg: sanitizeDiagramSvg(reply.svg)};
+}

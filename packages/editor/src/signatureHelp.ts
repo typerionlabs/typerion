@@ -29,6 +29,9 @@ type OpenHelp = {
  * Constants.
  */
 
+/** A background source selection must not refresh or announce signature feedback. */
+export const QUIET_REVEAL_USER_EVENT = 'select.reveal.quiet';
+
 /** The class on the tooltip, which the editor's theme styles. */
 const SIGNATURE_CLASS = 'cm-typerion-signature';
 
@@ -120,6 +123,11 @@ export function signatureHelp(
 
     return {
       update: (update: ViewUpdate) => {
+        if (update.transactions.some(transaction => transaction.isUserEvent(QUIET_REVEAL_USER_EVENT))) {
+          flight.revision++;
+          flight.next = undefined;
+          return;
+        }
         const typed = readTypedCharacter(update);
         const isOpen = update.state.field(field) !== undefined;
         if (typed !== undefined && TRIGGER_CHARACTERS.has(typed)) {

@@ -6,24 +6,35 @@
 import {autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap} from '@codemirror/autocomplete';
 import {defaultKeymap, history, historyKeymap, indentWithTab} from '@codemirror/commands';
 import {javascript} from '@codemirror/lang-javascript';
+import {markdown} from '@codemirror/lang-markdown';
 import {python} from '@codemirror/lang-python';
-import {bracketMatching, indentOnInput, indentUnit} from '@codemirror/language';
+import {
+  bracketMatching,
+  HighlightStyle,
+  indentOnInput,
+  indentUnit,
+  StreamLanguage,
+  syntaxHighlighting
+} from '@codemirror/language';
+import type {StreamParser, StringStream} from '@codemirror/language';
 import {setDiagnostics} from '@codemirror/lint';
 import type {Diagnostic} from '@codemirror/lint';
 import {Compartment, EditorState} from '@codemirror/state';
 import type {Extension} from '@codemirror/state';
 import {drawSelection, EditorView, keymap, lineNumbers, tooltips} from '@codemirror/view';
+import {tags} from '@lezer/highlight';
 import type {CellEdit, CellSpan} from '@typerionlabs/compiler';
 import type {CellLanguage} from '@typerionlabs/format';
 
 import type {CellProblem} from '#/cellProblems.ts';
 import {editorTheme, highlightStyle} from '#/editorTheme.ts';
 import {cursorHover, goToDefinition, languageCompletionSources, languageHover} from '#/languageFeatures.ts';
-import {signatureHelp} from '#/signatureHelp.ts';
+import {QUIET_REVEAL_USER_EVENT, signatureHelp} from '#/signatureHelp.ts';
 import {symbolReferences} from '#/symbolReferences.ts';
 import {symbolRename} from '#/symbolRename.ts';
 import type {Announce, CellLanguageService} from '#/types/language.ts';
 import {css} from '#styled-system/css/index.js';
+import {token} from '#styled-system/tokens/index.js';
 
 /*
  * Types.
@@ -35,14 +46,22 @@ export type CellEditorView = {
   readonly showProblems: (problems: readonly CellProblem[]) => void;
   /** Applies edits made outside the editor, such as a rename's, against its current text. */
   readonly applyEdits: (edits: readonly CellEdit[]) => void;
-  /** Selects `span`, centers it, and focuses the editor, as for a definition another cell jumped to. */
-  readonly reveal: (span: CellSpan) => void;
+  /** Selects `span`, transferring focus and scrolling only for the current navigation. */
+  readonly reveal: (span: CellSpan, intent: 'focus' | 'select', announcement?: string) => void;
   readonly focus: () => void;
   readonly destroy: () => void;
 };
 
-/** The languages a cell's editor reads, as the notebook format names them. */
-export type CellEditorLanguage = CellLanguage;
+/** BibTeX edits notebook sources, but is not a notebook cell language. */
+export type CellEditorLanguage = CellLanguage | 'bibtex';
+
+type BibtexPhase = 'outside' | 'opening' | 'key' | 'afterKey' | 'field' | 'value';
+
+type BibtexState = {
+  phase: BibtexPhase;
+  valueDepth: number;
+  isInQuotes: boolean;
+};
 
 /*
  * Constants.
@@ -51,6 +70,25 @@ export type CellEditorLanguage = CellLanguage;
 const PYTHON_INDENT = '    ';
 
 const liveRegionClass = css({srOnly: true});
+
+const bibtexParser: StreamParser<BibtexState> = {
+  name: 'bibtex',
+  startState: () => ({phase: 'outside', valueDepth: 0, isInQuotes: false}),
+  copyState: state => ({...state}),
+  token: readBibtexToken,
+  languageData: {commentTokens: {}}
+};
+
+const bibtexLanguage = StreamLanguage.define(bibtexParser);
+
+const proseHighlighting = syntaxHighlighting(
+  HighlightStyle.define([
+    {tag: tags.strong, fontWeight: token.var('fontWeights.current')},
+    {tag: tags.emphasis, fontStyle: 'italic'},
+    {tag: [tags.heading, tags.link, tags.url], color: token.var('colors.accent')},
+    {tag: [tags.labelName, tags.propertyName], color: token.var('colors.syntax.type')}
+  ])
+);
 
 /*
  * Helpers.
@@ -85,7 +123,8 @@ export function createCellEditorView(options: {
     state: EditorState.create({
       doc: source,
       extensions: [
-        lineNumbers(),
+        language === 'md' ? [] : lineNumbers(),
+        language === 'md' || language === 'bibtex' ? EditorView.lineWrapping : [],
         history(),
         drawSelection(),
         indentOnInput(),
@@ -143,18 +182,24 @@ export function createCellEditorView(options: {
     showProblems: problems =>
       view.dispatch(setDiagnostics(view.state, computeDiagnostics(problems, view.state.doc.length))),
     applyEdits: edits => view.dispatch({changes: [...edits], userEvent: 'input.rename'}),
-    reveal: span => {
+    reveal: (span, intent, announcement) => {
       const length = view.state.doc.length;
       const from = Math.min(span.from, length);
-      // Focus first, so the page doesn't scroll to the editor's edge and then again to the span.
-      view.focus();
+      if (intent === 'focus') {
+        view.focus();
+      }
       view.dispatch({
         selection: {anchor: from, head: Math.min(span.to, length)},
-        effects: EditorView.scrollIntoView(from, {y: 'center'})
+        userEvent: intent === 'select' ? QUIET_REVEAL_USER_EVENT : undefined,
+        effects: intent === 'focus' ? EditorView.scrollIntoView(from, {y: 'center'}) : undefined
       });
+      if (intent === 'focus' && announcement !== undefined) {
+        announce(announcement);
+      }
     },
     focus: () => view.focus(),
     destroy: () => {
+      languageService?.cancel();
       view.destroy();
       liveRegion.remove();
     }
@@ -188,6 +233,12 @@ function computeGrammar(language: CellEditorLanguage) {
   if (language === 'py') {
     return [python(), indentUnit.of(PYTHON_INDENT)];
   }
+  if (language === 'md') {
+    return [markdown(), proseHighlighting];
+  }
+  if (language === 'bibtex') {
+    return [bibtexLanguage, proseHighlighting];
+  }
   return [];
 }
 
@@ -207,4 +258,153 @@ function computeDiagnostics(problems: readonly CellProblem[], length: number): D
       source: problem.code
     };
   });
+}
+
+/** @sideEffect Advances the BibTeX stream and carries open values across lines. */
+function readBibtexToken(stream: StringStream, state: BibtexState): string | null {
+  if (state.valueDepth > 0) {
+    readBibtexBracedValue(stream, state);
+    return 'string';
+  }
+  if (state.isInQuotes) {
+    readBibtexQuotedValue(stream, state);
+    return 'string';
+  }
+  if (stream.eatSpace()) {
+    return null;
+  }
+  return readBibtexPhase(stream, state);
+}
+
+function readBibtexPhase(stream: StringStream, state: BibtexState): string | null {
+  switch (state.phase) {
+    case 'outside':
+      return readBibtexOutside(stream, state);
+    case 'opening':
+      return readBibtexOpening(stream, state);
+    case 'key':
+    case 'afterKey':
+      return readBibtexKey(stream, state);
+    case 'field':
+      return readBibtexField(stream, state);
+    case 'value':
+      return readBibtexValue(stream, state);
+  }
+}
+
+function readBibtexOpening(stream: StringStream, state: BibtexState): string {
+  if (stream.eat(/[{(]/)) {
+    state.phase = 'key';
+    return 'bracket';
+  }
+  state.phase = 'outside';
+  return readBibtexOutside(stream, state);
+}
+
+function readBibtexOutside(stream: StringStream, state: BibtexState): string {
+  if (stream.match(/^@\s*[A-Za-z]+/)) {
+    state.phase = 'opening';
+    return 'keyword';
+  }
+  stream.next();
+  stream.eatWhile(/[^@]/);
+  return 'comment';
+}
+
+function readBibtexKey(stream: StringStream, state: BibtexState): string | null {
+  if (stream.eat(',')) {
+    state.phase = 'field';
+    return 'punctuation';
+  }
+  if (stream.eat(/[})]/)) {
+    state.phase = 'outside';
+    return 'bracket';
+  }
+  if (state.phase === 'key' && stream.match(/^[^,\s})]+/)) {
+    state.phase = 'afterKey';
+    return 'labelName';
+  }
+  stream.next();
+  return null;
+}
+
+function readBibtexField(stream: StringStream, state: BibtexState): string | null {
+  if (stream.eat(/[})]/)) {
+    state.phase = 'outside';
+    return 'bracket';
+  }
+  if (stream.eat(',')) {
+    return 'punctuation';
+  }
+  if (stream.match(/^[A-Za-z][\w-]*/)) {
+    return 'propertyName';
+  }
+  if (stream.eat('=')) {
+    state.phase = 'value';
+    return 'operator';
+  }
+  stream.next();
+  return null;
+}
+
+function readBibtexValue(stream: StringStream, state: BibtexState): string | null {
+  if (stream.eat('{')) {
+    state.valueDepth = 1;
+    readBibtexBracedValue(stream, state);
+    return 'string';
+  }
+  if (stream.eat('"')) {
+    state.isInQuotes = true;
+    readBibtexQuotedValue(stream, state);
+    return 'string';
+  }
+  if (stream.match(/^\d+/)) {
+    return 'number';
+  }
+  if (stream.eat('#')) {
+    return 'operator';
+  }
+  if (stream.eat(',')) {
+    state.phase = 'field';
+    return 'punctuation';
+  }
+  if (stream.eat(/[})]/)) {
+    state.phase = 'outside';
+    return 'bracket';
+  }
+  if (stream.match(/^[A-Za-z][\w-]*/)) {
+    return 'variableName';
+  }
+  stream.next();
+  return null;
+}
+
+/** @sideEffect Reads a nested value through its closing brace or the line's end. */
+function readBibtexBracedValue(stream: StringStream, state: BibtexState): void {
+  while (!stream.eol()) {
+    const char = stream.next();
+    if (char === '\\') {
+      stream.next();
+    } else if (char === '{') {
+      state.valueDepth += 1;
+    } else if (char === '}') {
+      state.valueDepth -= 1;
+      if (state.valueDepth === 0) {
+        return;
+      }
+    }
+  }
+}
+
+/** @sideEffect Reads a quoted value through its unescaped closing quote or the line's end. */
+function readBibtexQuotedValue(stream: StringStream, state: BibtexState): void {
+  while (!stream.eol()) {
+    const char = stream.next();
+    if (char === '\\') {
+      stream.next();
+    } else if (char === '"') {
+      state.isInQuotes = false;
+      return;
+    }
+  }
 }

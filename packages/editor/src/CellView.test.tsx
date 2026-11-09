@@ -1,15 +1,35 @@
 import '#/index.css';
-import {expect, test, vi} from 'vitest';
+import {writeNotebookFile, type CellLanguage} from '@typerionlabs/format';
+import type {ControlValue} from '@typerionlabs/runtime';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
+import {CellEditor} from '#/CellEditor.tsx';
 import type {CellEditorLinks} from '#/CellEditor.tsx';
-import type {CellEditorLanguage} from '#/cellEditorView.ts';
+import type {CellEditorView} from '#/cellEditorView.ts';
+import type * as EditorModule from '#/cellEditorView.ts';
 import type {CellAuthoring} from '#/CellHeading.tsx';
+import type {CellProblem} from '#/cellProblems.ts';
 import {CellView} from '#/CellView.tsx';
+import {createEditorRegistry} from '#/editorRegistry.ts';
 import {IDLE_RUN} from '#/runStates.ts';
+import type {CellRun} from '#/runStates.ts';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
+import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
+import {captureTextOutput} from '#/textOutput.fixture.ts';
+import type {TextMarks} from '#/textTemplate.ts';
+
+const editorLoading = await vi.hoisted(async () => {
+  const {createDeferred} = await import('#/async.fixture.ts');
+  return createDeferred<void>();
+});
+
+vi.mock('#/cellEditorView.ts', async original => {
+  await editorLoading.promise;
+  return original<typeof EditorModule>();
+});
 
 /*
  * Constants.
@@ -39,6 +59,36 @@ while True:
     pass
 \`\`\`
 `;
+
+const REFERENCE_CODE = 'export const count = 1;';
+const REFERENCE_NOTEBOOK = writeNotebookFile({
+  title: 'References',
+  summary: '',
+  preview: undefined,
+  frontMatter: {},
+  references: '',
+  lock: {packages: {}, resolved: {}, kept: {}},
+  cells: [
+    {
+      name: 'code',
+      language: 'ts',
+      source: REFERENCE_CODE,
+      read: undefined,
+      classes: [],
+      attributes: [],
+      shell: undefined
+    },
+    {
+      name: 'text',
+      language: 'md',
+      source: 'Count ${cell.code.count}',
+      read: undefined,
+      classes: [],
+      attributes: [],
+      shell: undefined
+    }
+  ]
+});
 
 /** Pyodide loads live from jsDelivr on the first Python run, which takes a while on a slow network. */
 const PYODIDE_TIMEOUT_MS = 60_000;
@@ -74,6 +124,42 @@ const IDLE_LINKS: CellEditorLinks = {
 /*
  * Tests.
  */
+
+test('opening prose source cannot steal a newer deferred editor focus', async () => {
+  onTestFinished(() => editorLoading.resolve());
+  const registry = createEditorRegistry();
+  const code = 'export const value = 1;';
+  const proseLinks = {
+    ...IDLE_LINKS,
+    onFocusRequested: () => registry.focusOnLoad('text'),
+    onViewChange: (view: CellEditorView | undefined) => registry.attach('text', view)
+  };
+  const screen = await render(
+    <>
+      <CellEditor
+        cellName="calculation"
+        language="ts"
+        initialSource={code}
+        readSource={() => code}
+        problems={[]}
+        checkedSource={code}
+        links={{...IDLE_LINKS, onViewChange: view => registry.attach('calculation', view)}}
+      />
+      <TextCell source="A paragraph" links={proseLinks} />
+      <button type="button" onClick={() => registry.focusOnLoad('calculation')}>
+        Focus calculation
+      </button>
+    </>
+  );
+  await userEvent.click(screen.getByRole('button', {name: 'Edit text of cell text'}));
+  await userEvent.click(screen.getByRole('button', {name: 'Focus calculation'}));
+  editorLoading.resolve();
+  await vi.waitFor(() => {
+    expect(registry.find('text')).toBeDefined();
+    expect(registry.find('calculation')).toBeDefined();
+  });
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Source of cell calculation');
+});
 
 test(
   'a Python cell reads a TypeScript export, and one that never ends offers a Stop that ends it, said in its status',
@@ -119,6 +205,265 @@ test('a Python cell offers Stop once it has run 10 s, and a TypeScript cell neve
   }
 });
 
+test('nonempty Markdown opens as prose and follows controlled current source without reading an editor', async () => {
+  const readSource = vi.fn(() => 'A buffer that is not the controlled source');
+  const screen = await render(<TextCell source="## First article" readSource={readSource} />);
+
+  await expect.element(screen.getByRole('heading', {name: 'First article'})).toBeVisible();
+  expect(screen.container.querySelector('.cm-editor')).toBeNull();
+  expect(readSource).not.toHaveBeenCalled();
+  expect(screen.container.textContent).not.toContain('Run this cell with Run');
+  expect(screen.container.textContent).not.toContain('No exports.');
+
+  await screen.rerender(<TextCell source="## External revision" readSource={readSource} />);
+  await expect.element(screen.getByRole('heading', {name: 'External revision'})).toBeVisible();
+  expect(screen.container.textContent).not.toContain('First article');
+  expect(readSource).not.toHaveBeenCalled();
+});
+
+test('an initially empty Markdown editor does not take focus from another control', async () => {
+  const screen = await render(
+    <>
+      <button type="button" ref={element => element?.focus()}>
+        Elsewhere
+      </button>
+      <TextCell source="  " />
+    </>
+  );
+  await waitForEditor(screen.container);
+
+  await expect.element(screen.getByRole('button', {name: 'Elsewhere'})).toHaveFocus();
+  await expect
+    .element(screen.getByRole('button', {name: 'Finish editing text of cell text'}))
+    .toHaveTextContent('Done');
+});
+
+test.each(['pointer', 'keyboard'] as const)(
+  'Edit by %s focuses the loaded editor, preserves its registry callback and Done returns focus without rerunning finished output',
+  async activation => {
+    const onRun = vi.fn();
+    const onViewChange = vi.fn();
+    const links = {...IDLE_LINKS, onRun, onViewChange};
+    const screen = await render(
+      <TextCell source="A paragraph" links={links} run={{...IDLE_RUN, status: 'finished'}} />
+    );
+    const edit = screen.getByRole('button', {name: 'Edit text of cell text'});
+    if (activation === 'pointer') {
+      await userEvent.click(edit);
+    } else {
+      (edit.element() as HTMLButtonElement).focus();
+      await userEvent.keyboard('{Enter}');
+    }
+    const content = await waitForEditor(screen.container);
+    await vi.waitFor(() => expect(document.activeElement).toBe(content));
+    const controller = onViewChange.mock.calls.find(([view]) => view !== undefined)?.[0] as
+      | CellEditorView
+      | undefined;
+    expect(controller).toBeDefined();
+    controller?.reveal({from: 0, to: 1}, 'focus');
+    expect(document.activeElement).toBe(content);
+
+    await userEvent.click(screen.getByRole('button', {name: 'Finish editing text of cell text'}));
+
+    await expect.element(screen.getByRole('button', {name: 'Edit text of cell text'})).toHaveFocus();
+    expect(screen.container.querySelector('.cm-editor')).toBeNull();
+  }
+);
+
+test('revealing a live text reference opens and selects its source again after Done', async () => {
+  const screen = await renderRunnablePage(REFERENCE_NOTEBOOK);
+  await expect.element(screen.getByText('No type errors')).toBeVisible();
+  for (const incarnation of ['initial', 'after Done']) {
+    const code = screen.getByRole('textbox', {name: 'Source of cell code'});
+    await userEvent.click(code);
+    await userEvent.keyboard(
+      '{Home}' + '{ArrowRight}'.repeat(REFERENCE_CODE.indexOf('count') + 1) + '{Shift>}{F12}{/Shift}'
+    );
+    await userEvent.click(screen.getByRole('button', {name: /^text, line 1:/}));
+    const text = screen.getByRole('textbox', {name: 'Source of cell text'});
+    await expect.element(text, {message: `Reference reveal ${incarnation}`}).toHaveFocus();
+    expect(document.getSelection()?.toString()).toBe('count');
+    await userEvent.click(screen.getByRole('button', {name: 'Finish editing text of cell text'}));
+    expect(screen.container.querySelector('.cm-content[aria-label="Source of cell text"]')).toBeNull();
+  }
+});
+
+test('prose links remain native links while a pointer tap on non-link prose enters editing', async () => {
+  const screen = await render(<TextCell source="A **paragraph** with [a link](#text-link-target)." />);
+  const link = screen.getByRole('link', {name: 'a link'});
+  await expect.element(link).toBeVisible();
+  expect(link.element().closest('[role="button"]')).toBeNull();
+  const preventNavigation = (event: Event): void => event.preventDefault();
+  link.element().addEventListener('click', preventNavigation);
+  try {
+    await userEvent.click(link);
+  } finally {
+    link.element().removeEventListener('click', preventNavigation);
+  }
+  expect(screen.container.querySelector('.cm-editor')).toBeNull();
+  await expect.element(screen.getByRole('button', {name: 'Edit text of cell text'})).toBeVisible();
+
+  await userEvent.click(screen.getByText('paragraph', {exact: true}));
+
+  const content = await waitForEditor(screen.container);
+  await vi.waitFor(() => expect(document.activeElement).toBe(content));
+});
+
+test.each(['Done', 'Mod-Enter'] as const)(
+  '%s finishes Markdown editing, runs idle cells once and leaves focus on Edit',
+  async action => {
+    const onRun = vi.fn();
+    const screen = await render(<TextCell source="" links={{...IDLE_LINKS, onRun}} />);
+    const content = await waitForEditor(screen.container);
+    if (action === 'Done') {
+      await userEvent.click(screen.getByRole('button', {name: 'Finish editing text of cell text'}));
+    } else {
+      await userEvent.click(content);
+      await userEvent.keyboard('{ControlOrMeta>}{Enter}{/ControlOrMeta}');
+    }
+
+    await expect.element(screen.getByRole('button', {name: 'Edit text of cell text'})).toHaveFocus();
+    expect(screen.container.querySelector('.cm-editor')).toBeNull();
+    expect(onRun).toHaveBeenCalledTimes(1);
+  }
+);
+
+test.each(['running', 'failed', 'skipped'] as const)('Done leaves a %s Markdown run alone', async status => {
+  const onRun = vi.fn();
+  const screen = await render(
+    <TextCell source="" links={{...IDLE_LINKS, onRun}} run={{...IDLE_RUN, status}} />
+  );
+  await waitForEditor(screen.container);
+  await userEvent.click(screen.getByRole('button', {name: 'Finish editing text of cell text'}));
+
+  await expect.element(screen.getByRole('button', {name: 'Edit text of cell text'})).toHaveFocus();
+  expect(onRun).not.toHaveBeenCalled();
+});
+
+test('Markdown preview follows controlled edits without replacing CodeMirror or borrowing new-expression values', async () => {
+  const source = 'Old ${first} and ${first}';
+  const run: CellRun = {...IDLE_RUN, status: 'finished', text: captureTextOutput(source, ['one', 'two'])};
+  const onViewChange = vi.fn();
+  const onSourceChange = vi.fn();
+  const links = {...IDLE_LINKS, onViewChange, onSourceChange};
+  const screen = await render(<TextCell source={source} run={run} links={links} />);
+  await userEvent.click(screen.getByRole('button', {name: 'Edit text of cell text'}));
+  const content = await waitForEditor(screen.container);
+  await userEvent.click(content);
+  await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}New ${{fresh} and ${{first} and ${{first}');
+  const nextSource = 'New ${fresh} and ${first} and ${first}';
+  expect(onSourceChange).toHaveBeenLastCalledWith(nextSource);
+
+  await screen.rerender(<TextCell source={nextSource} run={run} links={links} />);
+  const preview = screen.getByRole('region', {name: 'Output of cell text'});
+  await vi.waitFor(() =>
+    expect(Array.from(preview.element().querySelectorAll('data'), value => value.textContent)).toEqual([
+      '…',
+      'one',
+      'two'
+    ])
+  );
+  expect(screen.container.querySelector('.cm-content')).toBe(content);
+
+  await userEvent.click(screen.getByRole('button', {name: 'Finish editing text of cell text'}));
+  await vi.waitFor(() =>
+    expect(Array.from(screen.container.querySelectorAll('data'), value => value.textContent)).toEqual([
+      '…',
+      'one',
+      'two'
+    ])
+  );
+  expect(screen.container.textContent).toContain('New');
+});
+
+test('Markdown keeps readable check, blocked-run and runtime errors in prose and editing modes', async () => {
+  const problem: CellProblem = {
+    from: 0,
+    to: 1,
+    line: 1,
+    column: 1,
+    severity: 'error',
+    message: 'Unknown live value',
+    code: undefined
+  };
+  const screen = await render(
+    <TextCell
+      source="## Readable prose"
+      problems={[problem]}
+      runBlock="Another run is active."
+      run={{...IDLE_RUN, status: 'failed', error: 'The live expression failed.'}}
+    />
+  );
+  await expect.element(screen.getByRole('heading', {name: 'Readable prose'})).toBeVisible();
+  await expect.element(screen.getByText('Unknown live value')).toBeVisible();
+  await expect.element(screen.getByRole('alert')).toHaveTextContent('Another run is active.');
+  await expect.element(screen.getByText('The live expression failed.')).toBeVisible();
+
+  await userEvent.click(screen.getByRole('button', {name: 'Edit text of cell text'}));
+  await waitForEditor(screen.container);
+  await expect.element(screen.getByText('Unknown live value')).toBeVisible();
+  await expect.element(screen.getByRole('alert')).toHaveTextContent('Another run is active.');
+  await expect.element(screen.getByText('The live expression failed.')).toBeVisible();
+});
+
+test('Markdown forwards notebook-global marks and stable cell anchors in article and preview modes', async () => {
+  const marks: TextMarks = {
+    citations: new Map([['paper', 7]]),
+    notes: new Map([['n', 3]]),
+    idPrefix: 'notebook'
+  };
+  const screen = await render(
+    <TextCell source={'See [@paper] and [^n].\n\n[^n]: A note.'} marks={marks} anchorPrefix="cell-text" />
+  );
+  const referenceId = computeTextNoteReferenceId('cell-text', 3, 1, 'notebook');
+  const sourceTarget = `#${encodeURIComponent(computeTextMarkId('source', 7, 'notebook'))}`;
+  await expect.element(screen.getByRole('link', {name: 'Source 7'})).toHaveAttribute('href', sourceTarget);
+  await expect
+    .element(screen.getByRole('link', {name: 'Note 3', exact: true}))
+    .toHaveAttribute('id', referenceId);
+
+  await userEvent.click(screen.getByRole('button', {name: 'Edit text of cell text'}));
+
+  await expect.element(screen.getByRole('link', {name: 'Source 7'})).toHaveAttribute('href', sourceTarget);
+  await expect
+    .element(screen.getByRole('link', {name: 'Note 3', exact: true}))
+    .toHaveAttribute('id', referenceId);
+});
+
+test('live controls remain usable without opening prose editing and remain present in its preview', async () => {
+  const onControlChange = vi.fn();
+  const screen = await render(
+    <TextCell
+      source="## A control article"
+      onControlChange={onControlChange}
+      run={{
+        ...IDLE_RUN,
+        status: 'finished',
+        controls: [
+          {
+            kind: 'choice',
+            id: 0,
+            label: 'Transport',
+            options: [
+              {value: 'go', label: 'Go', icon: undefined},
+              {value: 'stop', label: 'Stop', icon: undefined}
+            ],
+            value: 'go'
+          }
+        ]
+      }}
+    />
+  );
+  await expect.element(screen.getByRole('heading', {name: 'A control article'})).toBeVisible();
+  await userEvent.click(screen.getByRole('radio', {name: 'Stop'}), {force: true});
+  expect(onControlChange).toHaveBeenCalledExactlyOnceWith(0, 'stop');
+  expect(screen.container.querySelector('.cm-editor')).toBeNull();
+
+  await userEvent.click(screen.getByRole('button', {name: 'Edit text of cell text'}));
+
+  await expect.element(screen.getByRole('radio', {name: 'Stop'})).toBeVisible();
+});
+
 /*
  * Helpers.
  */
@@ -129,7 +474,7 @@ async function waitForText(locator: Locator, pattern: RegExp, timeout: number): 
 }
 
 /** A cell whose run is under way. */
-function RunningCell({language}: {language: CellEditorLanguage}) {
+function RunningCell({language}: {language: CellLanguage}) {
   return (
     <CellView
       cellName="running"
@@ -149,6 +494,60 @@ function RunningCell({language}: {language: CellEditorLanguage}) {
       onControlChange={() => undefined}
     />
   );
+}
+
+function TextCell({
+  source,
+  readSource = () => source,
+  links = IDLE_LINKS,
+  run = IDLE_RUN,
+  problems = [],
+  runBlock,
+  marks,
+  anchorPrefix,
+  onControlChange = () => undefined
+}: {
+  source: string;
+  readSource?: () => string;
+  links?: CellEditorLinks;
+  run?: CellRun;
+  problems?: readonly CellProblem[];
+  runBlock?: string;
+  marks?: TextMarks;
+  anchorPrefix?: string;
+  onControlChange?: (controlId: number, value: ControlValue) => void;
+}) {
+  return (
+    <CellView
+      cellName="text"
+      language="md"
+      initialSource={source}
+      readSource={readSource}
+      problems={problems}
+      checkedSource={source}
+      run={run}
+      runBlock={runBlock}
+      edits="unedited"
+      view={undefined}
+      figure={undefined}
+      links={links}
+      authoring={IDLE_AUTHORING}
+      marks={marks}
+      anchorPrefix={anchorPrefix}
+      onStop={() => undefined}
+      onControlChange={onControlChange}
+    />
+  );
+}
+
+async function waitForEditor(container: HTMLElement): Promise<HTMLElement> {
+  return vi.waitFor(() => {
+    const content = container.querySelector<HTMLElement>('.cm-content');
+    if (content === null) {
+      throw new Error('CodeMirror has not replaced its stand-in yet.');
+    }
+    return content;
+  });
 }
 
 /** Two frames, by which React has drawn what a timer set. */

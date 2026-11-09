@@ -1,10 +1,21 @@
 import '#/index.css';
 import {EditorView} from '@codemirror/view';
+import {QueryClient} from '@tanstack/react-query';
+import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
+import {emulateTouchScreen} from '@typerionlabs/ui/testing/pointer';
 import {expect, onTestFinished, test, vi} from 'vitest';
-import {page, userEvent} from 'vitest/browser';
+import {render} from 'vitest-browser-react';
+import {cdp, page, userEvent} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
+import {EditorProvider} from '#/EditorProvider.tsx';
+import {createMemoryHost} from '#/host.fixture.ts';
+import {NotebookView} from '#/NotebookView.tsx';
 import {expectViewFrameText, renderRunnablePage} from '#/runtimePage.fixture.tsx';
+import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
+import {renderTextTemplate} from '#/textRendering.ts';
+
+vi.mock('#/textRendering.ts', {spy: true});
 
 /*
  * Constants.
@@ -12,7 +23,10 @@ import {expectViewFrameText, renderRunnablePage} from '#/runtimePage.fixture.tsx
 
 const LOAD_TIMEOUT_MS = 30_000;
 const TEST_TIMEOUT_MS = 60_000;
+const CITATION_FOCUS_TIMEOUT_MS = 2_000;
+const METADATA_PUBLICATION_TIMEOUT_MS = 2_000;
 const FAILED_VIEW_HEIGHT_PX = 600;
+const CITATION_MISS_PX = 4;
 
 const SLIDER_SOURCE = [
   "import {slider} from 'typerion:input';",
@@ -20,9 +34,322 @@ const SLIDER_SOURCE = [
   'export const seen = amount.get();'
 ].join('\n');
 
+const CITED_SOURCE_KEY = 'orbit:2024/a';
+const CITED_SOURCE_ENTRY = String.raw`@article{orbit:2024/a, title = "The {outer} orbit" # { --- } # {revisited}, author = {Milo Reed and {Survey {Group}}}, note = {Keep \{escaped\} braces}, year = 2024}`;
+const SECOND_CITED_SOURCE_KEY = 'decoy';
+const SECOND_CITED_SOURCE_ENTRY = '@misc{decoy, title = {Not the cited entry}, year = 2020}';
+const CITATION_SOURCES = [
+  '🌍 References follow.',
+  SECOND_CITED_SOURCE_ENTRY,
+  '',
+  CITED_SOURCE_ENTRY,
+  ''
+].join('\r\n');
+const ADJACENT_CITATION_CASES = [
+  {name: 'Source 1', key: CITED_SOURCE_KEY, entry: CITED_SOURCE_ENTRY, side: 'above'},
+  {name: 'Source 1', key: CITED_SOURCE_KEY, entry: CITED_SOURCE_ENTRY, side: 'below'},
+  {name: 'Source 2', key: SECOND_CITED_SOURCE_KEY, entry: SECOND_CITED_SOURCE_ENTRY, side: 'above'},
+  {name: 'Source 2', key: SECOND_CITED_SOURCE_KEY, entry: SECOND_CITED_SOURCE_ENTRY, side: 'below'}
+] as const;
+
 /*
  * Tests.
  */
+
+test(
+  'failed prose retires hidden note ownership while last-good output and recovery stay current',
+  async () => {
+    const parsed = readNotebookFile(`---
+typerion: 1
+title: Rendering failure
+summary: ''
+---
+
+<!-- cell first -->
+
+First [^n].
+
+[^n]: First definition.
+
+<!-- cell second -->
+
+Second [^n].
+
+[^n]: Second definition.
+`);
+    if (parsed.notebook === undefined || parsed.notebook.cells.length !== 2) {
+      throw new Error('The rendering failure fixture must contain both Markdown cells.');
+    }
+    const screen = await renderRunnablePage(writeNotebookFile(parsed.notebook));
+    await expect.element(screen.getByText('First definition.')).toBeVisible();
+    await expect.element(screen.getByText('Second definition.')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Edit text of cell first'}));
+    const editor = screen.getByRole('textbox', {name: 'Source of cell first'});
+    await expect.element(editor).toBeVisible();
+    await vi.waitFor(() =>
+      expect(screen.container.querySelector('.cm-content[aria-label="Source of cell first"]')).not.toBeNull()
+    );
+    await expect.element(screen.getByText('First definition.')).toBeVisible();
+    const original = await vi.importActual<{renderTextTemplate: typeof renderTextTemplate}>(
+      '#/textRendering.ts'
+    );
+    const failedSource = 'Changed $z$ without a note.';
+    const recoveredSource = 'Recovered [^n].\n\n[^n]: Recovered definition.';
+    const pending = createDeferred<void>();
+    const started = createDeferred<void>();
+    const pendingRecovery = createDeferred<void>();
+    const recoveryStarted = createDeferred<void>();
+    onTestFinished(() => {
+      vi.mocked(renderTextTemplate).mockImplementation(original.renderTextTemplate);
+      pending.resolve();
+      pendingRecovery.resolve();
+    });
+    vi.mocked(renderTextTemplate).mockImplementation(async (...args) => {
+      if (args[0] === failedSource) {
+        started.resolve();
+        await pending.promise;
+        throw new Error('The requested formula chunk failed to load.');
+      }
+      if (args[0] === recoveredSource) {
+        recoveryStarted.resolve();
+        await pendingRecovery.promise;
+      }
+      return original.renderTextTemplate(...args);
+    });
+    await userEvent.fill(editor, failedSource);
+    await started.promise;
+    await expect.element(screen.getByText('First definition.')).toBeVisible();
+    pending.resolve();
+    await expect
+      .element(screen.getByText('This text can’t be rendered. Its Markdown source is shown below.'))
+      .toBeVisible();
+    await expect.element(screen.getByText('First definition.')).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText('Second definition.'), {timeout: METADATA_PUBLICATION_TIMEOUT_MS})
+      .toBeVisible();
+    const note = screen.getByRole('link', {name: 'Note 1', exact: true}).element();
+    const targetId = decodeURIComponent(note.getAttribute('href')?.slice(1) ?? '');
+    expect(document.getElementById(targetId)?.textContent).toContain('Second definition.');
+    await userEvent.fill(editor, recoveredSource);
+    await recoveryStarted.promise;
+    const first = screen.getByRole('article', {name: 'Cell first', exact: true});
+    await expect
+      .poll(() => first.element().querySelector('[data-text-prose] pre')?.textContent, {
+        timeout: METADATA_PUBLICATION_TIMEOUT_MS
+      })
+      .toBe(recoveredSource);
+    await expect.element(screen.getByText('Second definition.')).toBeVisible();
+    pendingRecovery.resolve();
+    await expect.element(screen.getByText('Recovered definition.')).toBeVisible();
+    await expect.element(screen.getByText('Second definition.')).not.toBeInTheDocument();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'keyboard citation activation focuses and selects its exact authored source entry and announces its key',
+  async () => {
+    const parsed = readNotebookFile(`---
+typerion: 1
+title: 'Author citation navigation'
+summary: ''
+---
+
+See [@${CITED_SOURCE_KEY}].
+
+\`\`\`ts {#ready}
+export const ready = true;
+\`\`\`
+`);
+    if (parsed.notebook === undefined) {
+      throw new Error('The citation navigation fixture must be a valid notebook.');
+    }
+    const notebook = {...parsed.notebook, references: CITATION_SOURCES};
+    const onEdit = vi.fn();
+    const screen = await render(
+      <EditorProvider
+        host={createMemoryHost({sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`})}
+        queryClient={new QueryClient()}
+      >
+        <NotebookView notebookId="author-citation" notebook={notebook} notices={null} onEdit={onEdit} />
+      </EditorProvider>
+    );
+    const sources = screen.getByRole('region', {name: 'Sources', exact: true});
+    await expect.element(sources).toBeVisible();
+    const editor = sources.getByRole('textbox', {name: 'Notebook sources', exact: true});
+    await expect.element(editor).toBeVisible();
+    await expect.element(editor).toHaveAttribute('contenteditable', 'true');
+    const citation = screen.getByRole('link', {name: 'Source 1', exact: true});
+    await expect.element(citation).toBeVisible();
+    const citationLink = citation.element() as HTMLAnchorElement;
+    citationLink.focus();
+    await expect.element(citation).toHaveFocus();
+    const originalUrl = location.href;
+    const originalHistory = history.length;
+
+    await userEvent.keyboard('{Enter}');
+
+    await expect.element(editor, {timeout: CITATION_FOCUS_TIMEOUT_MS}).toHaveFocus();
+    await expect.poll(() => window.getSelection()?.toString()).toBe(CITED_SOURCE_ENTRY);
+    await expect.element(sources.getByRole('status').filter({hasText: CITED_SOURCE_KEY})).toBeInTheDocument();
+    expect(location.href).toBe(originalUrl);
+    expect(history.length).toBe(originalHistory);
+    expect(onEdit).not.toHaveBeenCalled();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test.each(ADJACENT_CITATION_CASES)(
+  'inline citation touch just $side $name selects its own source beside the other citation without reflow during activation',
+  async ({name, key, entry, side}) => {
+    const {sources, editor, sourceView, proseCell, paragraph, citations, onEdit} =
+      await renderAdjacentCitations();
+    const originalSource = sourceView.state.doc.toString();
+    const originalUrl = location.href;
+    const originalHistory = history.length;
+
+    await emulateTouchScreen();
+    await expect.poll(() => matchMedia('(pointer: coarse)').matches).toBe(true);
+    paragraph.scrollIntoView({block: 'center'});
+    const originalLayout = readCitationLayout(paragraph, citations);
+    const citation = proseCell.getByRole('link', {name, exact: true});
+    const point = computeCitationMiss(citation.element(), paragraph, side);
+
+    await tapInlinePoint(point);
+
+    await expect.element(editor, {timeout: CITATION_FOCUS_TIMEOUT_MS}).toHaveFocus();
+    await expect.poll(() => window.getSelection()?.toString()).toBe(entry);
+    expect(
+      sourceView.state.sliceDoc(sourceView.state.selection.main.from, sourceView.state.selection.main.to)
+    ).toBe(entry);
+    await expect.element(sources.getByRole('status').filter({hasText: key})).toBeInTheDocument();
+    await expect.element(proseCell.getByRole('button', {name: /^Edit text of cell /})).toBeVisible();
+    expect(proseCell.element().querySelector('[role="textbox"]')).toBeNull();
+    expect(readCitationLayout(paragraph, citations)).toEqual(originalLayout);
+    expect(sourceView.state.doc.toString()).toBe(originalSource);
+    expect(location.href).toBe(originalUrl);
+    expect(history.length).toBe(originalHistory);
+    expect(onEdit).not.toHaveBeenCalled();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test.each(['fine mouse', 'coarse mouse', 'modified coarse mouse'] as const)(
+  'inline citation near misses from a %s keep the normal prose-edit action instead of navigating sources',
+  async pointer => {
+    const {editor, sourceView, proseCell, paragraph, citations, onEdit} = await renderAdjacentCitations();
+    const originalSource = sourceView.state.doc.toString();
+    const originalUrl = location.href;
+    const originalHistory = history.length;
+    if (pointer !== 'fine mouse') {
+      await emulateTouchScreen();
+    }
+    expect(matchMedia('(pointer: coarse)').matches).toBe(pointer !== 'fine mouse');
+    paragraph.scrollIntoView({block: 'center'});
+    const point = computeCitationMiss(citations[0]!, paragraph, 'below');
+    const target = document.elementFromPoint(point.x, point.y);
+    if (!(target instanceof HTMLElement) || !proseCell.element().contains(target)) {
+      throw new Error('The mouse near miss must land on the real prose cell.');
+    }
+    const box = target.getBoundingClientRect();
+
+    await userEvent.click(target, {
+      position: {x: point.x - box.left, y: point.y - box.top},
+      modifiers: pointer === 'modified coarse mouse' ? ['Shift'] : []
+    });
+
+    await expect
+      .element(proseCell.getByRole('button', {name: /^Finish editing text of cell /}))
+      .toBeVisible();
+    await expect.element(editor).not.toHaveFocus();
+    expect(sourceView.state.selection.main.empty).toBe(true);
+    expect(sourceView.state.doc.toString()).toBe(originalSource);
+    expect(location.href).toBe(originalUrl);
+    expect(history.length).toBe(originalHistory);
+    expect(onEdit).not.toHaveBeenCalled();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'deleting a neighboring code cell opens and focuses the surviving article-mode Markdown source',
+  async () => {
+    const parsed = readNotebookFile(`---
+typerion: 1
+title: 'Deferred Markdown focus'
+summary: ''
+---
+
+\`\`\`ts {#discard}
+export const discard = true;
+\`\`\`
+
+## Surviving text
+
+Keep **this authored Markdown** unchanged.
+`);
+    const survivor = parsed.notebook?.cells.find(cell => cell.language === 'md');
+    if (parsed.notebook === undefined || survivor === undefined) {
+      throw new Error('The deferred focus fixture must contain a valid nonempty Markdown cell.');
+    }
+    const notebook = parsed.notebook;
+    const onEdit = vi.fn<(readNotebook: () => typeof notebook) => void>();
+    const screen = await render(
+      <EditorProvider
+        host={createMemoryHost({sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`})}
+        queryClient={new QueryClient()}
+      >
+        <NotebookView
+          notebookId="deferred-markdown-focus"
+          notebook={notebook}
+          notices={null}
+          onEdit={onEdit}
+        />
+      </EditorProvider>
+    );
+    const proseCell = screen.getByRole('article', {name: `Cell ${survivor.name}`, exact: true});
+    await expect.element(proseCell.getByRole('heading', {name: 'Surviving text', exact: true})).toBeVisible();
+    await expect
+      .element(proseCell.getByRole('button', {name: `Edit text of cell ${survivor.name}`, exact: true}))
+      .toBeVisible();
+    const survivorElement = proseCell.element();
+    const editor = proseCell.getByRole('textbox', {name: `Source of cell ${survivor.name}`, exact: true});
+    await expect.element(editor).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole('textbox', {name: 'Source of cell discard', exact: true}))
+      .toHaveAttribute('contenteditable', 'true');
+
+    await userEvent.click(screen.getByRole('button', {name: 'Actions for cell discard', exact: true}));
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Delete', exact: true}));
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Press again to delete', exact: true}));
+
+    await expect
+      .element(screen.getByRole('article', {name: 'Cell discard', exact: true}))
+      .not.toBeInTheDocument();
+    await expect.poll(() => onEdit.mock.lastCall?.[0]().cells).toEqual([survivor]);
+    expect(proseCell.element()).toBe(survivorElement);
+    await expect.element(editor, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect.element(editor).toHaveAttribute('contenteditable', 'true');
+    await expect.element(editor).toHaveFocus();
+    const content = editor.element();
+    if (!(content instanceof HTMLElement)) {
+      throw new Error('The surviving Markdown source must mount an HTML editor element.');
+    }
+    const sourceView = EditorView.findFromDOM(content);
+    if (sourceView === null) {
+      throw new Error('The surviving Markdown source must mount its real CodeMirror view.');
+    }
+    expect(sourceView.hasFocus).toBe(true);
+    expect(sourceView.state.doc.toString()).toBe(survivor.source);
+    await expect
+      .element(
+        proseCell.getByRole('button', {name: `Finish editing text of cell ${survivor.name}`, exact: true})
+      )
+      .toBeVisible();
+    expect(onEdit.mock.lastCall?.[0]().cells).toEqual([survivor]);
+  },
+  TEST_TIMEOUT_MS
+);
 
 test(
   'a renamed incarnation runs the latest reader value once, including moves after rename and a refused run',
@@ -344,6 +671,111 @@ export const selected = picked.get().map(row => row.id).join(',');
 /*
  * Helpers.
  */
+
+async function renderAdjacentCitations() {
+  const parsed = readNotebookFile(`---
+typerion: 1
+title: 'Adjacent citation navigation'
+summary: ''
+---
+
+See [@${CITED_SOURCE_KEY}][@${SECOND_CITED_SOURCE_KEY}].
+
+\`\`\`ts {#ready}
+export const ready = true;
+\`\`\`
+`);
+  const textCell = parsed.notebook?.cells.find(cell => cell.language === 'md');
+  if (parsed.notebook === undefined || textCell === undefined) {
+    throw new Error('The adjacent citation fixture must contain a valid prose cell.');
+  }
+  const notebook = {...parsed.notebook, references: CITATION_SOURCES};
+  const onEdit = vi.fn();
+  const screen = await render(
+    <EditorProvider
+      host={createMemoryHost({sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`})}
+      queryClient={new QueryClient()}
+    >
+      <NotebookView notebookId="adjacent-citations" notebook={notebook} notices={null} onEdit={onEdit} />
+    </EditorProvider>
+  );
+  const sources = screen.getByRole('region', {name: 'Sources', exact: true});
+  const editor = sources.getByRole('textbox', {name: 'Notebook sources', exact: true});
+  await expect.element(editor).toBeVisible();
+  await expect.element(editor).toHaveAttribute('contenteditable', 'true');
+  const sourceElement = editor.element();
+  if (!(sourceElement instanceof HTMLElement)) {
+    throw new Error('The Sources textbox must be an HTML editor element.');
+  }
+  const sourceView = EditorView.findFromDOM(sourceElement);
+  if (sourceView === null) {
+    throw new Error('The Sources editor must expose its mounted CodeMirror view.');
+  }
+  expect(sourceView.state.doc.toString()).toBe(CITATION_SOURCES.replace(/\r\n?/g, '\n'));
+  const proseCell = screen.getByRole('article', {name: `Cell ${textCell.name}`, exact: true});
+  const first = proseCell.getByRole('link', {name: 'Source 1', exact: true});
+  const second = proseCell.getByRole('link', {name: 'Source 2', exact: true});
+  await expect.element(first).toBeVisible();
+  await expect.element(second).toBeVisible();
+  const paragraph = first.element().closest('p');
+  if (paragraph === null || !paragraph.contains(second.element())) {
+    throw new Error('Both adjacent citations must share their actual rendered paragraph.');
+  }
+  const citations = [first.element(), second.element()];
+  const firstBox = citations[0]!.getBoundingClientRect();
+  const secondBox = citations[1]!.getBoundingClientRect();
+  expect(secondBox.left).toBeGreaterThanOrEqual(firstBox.right);
+  expect(secondBox.top).toBe(firstBox.top);
+  return {sources, editor, sourceView, proseCell, paragraph, citations, onEdit};
+}
+
+function readCitationLayout(paragraph: HTMLElement, citations: readonly Element[]) {
+  const paragraphBox = paragraph.getBoundingClientRect();
+  return {
+    width: paragraphBox.width,
+    height: paragraphBox.height,
+    citations: citations.map(citation =>
+      [...citation.getClientRects()].map(box => ({
+        x: box.left - paragraphBox.left,
+        y: box.top - paragraphBox.top,
+        width: box.width,
+        height: box.height
+      }))
+    )
+  };
+}
+
+function computeCitationMiss(citation: Element, paragraph: HTMLElement, side: 'above' | 'below') {
+  const box = citation.getBoundingClientRect();
+  const paragraphBox = paragraph.getBoundingClientRect();
+  const point = {
+    x: box.left + box.width / 2,
+    y:
+      side === 'above'
+        ? Math.min(box.top, paragraphBox.top) - CITATION_MISS_PX
+        : Math.max(box.bottom, paragraphBox.bottom) + CITATION_MISS_PX
+  };
+  if (side === 'above') {
+    expect(point.y).toBeLessThan(paragraphBox.top);
+    expect(point.y).toBeLessThan(box.top);
+  } else {
+    expect(point.y).toBeGreaterThan(paragraphBox.bottom);
+    expect(point.y).toBeGreaterThan(box.bottom);
+  }
+  return point;
+}
+
+async function tapInlinePoint(point: {readonly x: number; readonly y: number}): Promise<void> {
+  // Like the shared pointer fixture, CDP input uses the runner window, not its scaled test frame.
+  const frame = window.frameElement?.getBoundingClientRect();
+  const scale = frame === undefined ? 1 : frame.width / window.innerWidth;
+  const touchPoint = {
+    x: (frame?.left ?? 0) + point.x * scale,
+    y: (frame?.top ?? 0) + point.y * scale
+  };
+  await cdp().send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [touchPoint]});
+  await cdp().send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+}
 
 function notebookWithCell(name: string, source: string): string {
   return `---\ntyperion: 1\ntitle: 'Reader state'\nsummary: ''\n---\n\n\`\`\`ts {#${name}}\n${source}\n\`\`\`\n`;

@@ -11,6 +11,7 @@
     ".": "./src/index.ts",
     "./palette": "./src/palette.ts",
     "./markShapes": "./src/markShapes.ts",
+    "./testing/pointer": "./src/pointer.fixture.ts",
     "./panda/*": "./dist/panda/*",
     "./css": {
       "types": "./styled-system/css/index.d.ts",
