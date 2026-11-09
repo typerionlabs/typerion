@@ -104,6 +104,7 @@ CSV data cells and Python/R workers preserve column types through nested values,
 all-null tables. JavaScript receives ordinary arrays, not table wrappers.
 
 CSV column names such as `__proto__` keep their values without changing a row's prototype.
+Spreadsheet clipboard parsing keeps line breaks inside quoted fields and column names intact.
 
 Unwritten SQL cells keep their declared column types on empty rows without loading the SQL engine.
 

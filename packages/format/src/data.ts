@@ -202,17 +202,14 @@ export function readTableFile(
   return {records: parsed.records.map(record => record.map(field => field.value))};
 }
 
-/**
- * Pasted text as rows of fields: tab-separated, as spreadsheets copy, with quoted fields, and any line
- * endings. A final line break ends the last row.
- */
+/** Reads spreadsheet records without normalizing their quoted payloads. */
 export function parsePastedText(text: string): readonly (readonly string[])[] {
-  const normalized = text.replace(/\r\n?/g, '\n');
-  const delimiter = readClipboardDelimiter(normalized);
-  const parsed = parseCsv(normalized, delimiter);
+  const delimiter = readClipboardDelimiter(text);
+  const parsed = parseCsv(text, delimiter);
   if (parsed.problem !== undefined) {
     // An unmatched quote is a stray character to a spreadsheet, so the text is read without quoting.
-    return normalized
+    return text
+      .replace(/\r\n?/g, '\n')
       .replace(/\n$/, '')
       .split('\n')
       .map(line => line.split(delimiter));
@@ -499,7 +496,11 @@ function readClipboardDelimiter(text: string): ',' | '\t' {
     if (character === '\t') {
       return '\t';
     }
-    isAtFieldStart = character === ',' || character === '\n';
+    isAtFieldStart = isClipboardFieldBoundary(character);
   }
   return isQuoted && text.includes('\t') ? '\t' : ',';
+}
+
+function isClipboardFieldBoundary(character: string | undefined): boolean {
+  return character === ',' || character === '\n' || character === '\r';
 }

@@ -19,6 +19,9 @@ const EMPTY_SETTINGS: DataSettings = {key: undefined, set: [], types: []};
 const CSV_FILE_PROPERTY_RUNS = 200;
 const CSV_FILE_PROPERTY_SEED = 0x71b022;
 
+const CLIPBOARD_PROPERTY_RUNS = 200;
+const CLIPBOARD_PROPERTY_SEED = 0x31ce09;
+
 describe('portable CSV', () => {
   it('round trips commas, escaped quotes and embedded line breaks without trimming', () => {
     const records = [
@@ -51,6 +54,58 @@ describe('portable CSV', () => {
   it('round trips a comma-containing single-column clipboard value', () => {
     const records = [['a,b'], ['keep']];
     expect(parsePastedText(writeTsv(records))).toEqual(records);
+  });
+
+  it('keeps distinct CR and LF names and original quoted CR and CRLF payloads', () => {
+    const records = [
+      ['two\rlines', 'two\nlines', 'two\r\nlines', 'quote"name'],
+      ['raw\rvalue', 'raw\nvalue', 'raw\r\nvalue', 'comma,\tquote"']
+    ];
+
+    expect(parsePastedText(writeTsv(records))).toEqual(records);
+  });
+
+  it('round trips every valid Unicode clipboard name without interpreting percent text', () => {
+    fc.assert(
+      fc.property(COLUMN_NAME, name => {
+        const records = [[name], ['literal%00%0D%2520']];
+
+        expect(parsePastedText(writeTsv(records))).toEqual(records);
+      }),
+      {
+        numRuns: CLIPBOARD_PROPERTY_RUNS,
+        seed: CLIPBOARD_PROPERTY_SEED,
+        examples: [
+          [''],
+          ['\0'],
+          ['\r'],
+          ['\r\n'],
+          ['\uFEFFname'],
+          ['%'],
+          ['%00'],
+          ['%20'],
+          ['%2520'],
+          ['%zz'],
+          ['"quoted"'],
+          ['with\ttab'],
+          ['🪐']
+        ]
+      }
+    );
+  });
+
+  it.each([
+    {recordBreak: '\r\n', delimiter: ','},
+    {recordBreak: '\r', delimiter: ','},
+    {recordBreak: '\r\n', delimiter: '\t'},
+    {recordBreak: '\r', delimiter: '\t'}
+  ])('recognizes structural records without changing quoted tabs or CRLF: %j', ({recordBreak, delimiter}) => {
+    const source = `name${delimiter}note${recordBreak}"left\tright"${delimiter}"one\r\ntwo"${recordBreak}`;
+
+    expect(parsePastedText(source)).toEqual([
+      ['name', 'note'],
+      ['left\tright', 'one\r\ntwo']
+    ]);
   });
 });
 
