@@ -135,6 +135,7 @@ export function DataTable(props: {
 /** A table of one set of columns. A table a reader picks from has a box on each row. */
 function ShapedTable({cellName, table, picks, onQuery, onPick, onMatch}: ComponentProps<typeof DataTable>) {
   const label = `Table of cell ${cellName}`;
+  const columnLabels = computeColumnLabels(table.columns);
   const [ask, setAsk] = useState(FIRST_ASK);
   const [draft, setDraft] = useState<TableDraft>({search: '', filters: []});
   const [pickProblem, setPickProblem] = useState<string | undefined>(undefined);
@@ -187,9 +188,14 @@ function ShapedTable({cellName, table, picks, onQuery, onPick, onMatch}: Compone
             />
           )}
           {chrome.isFilterShown && (
-            <FilterPopover table={table} filters={draft.filters} onFilter={setFilter} />
+            <FilterPopover
+              table={table}
+              columnLabels={columnLabels}
+              filters={draft.filters}
+              onFilter={setFilter}
+            />
           )}
-          <FilterMarkers filters={ask.filters} onRemove={removeFilter} />
+          <FilterMarkers filters={ask.filters} columnLabels={columnLabels} onRemove={removeFilter} />
         </div>
       )}
       <div
@@ -209,6 +215,7 @@ function ShapedTable({cellName, table, picks, onQuery, onPick, onMatch}: Compone
           <table className={tableStyle}>
             <TableHead
               table={table}
+              columnLabels={columnLabels}
               ask={ask}
               picks={picks}
               keptIds={shown.keptIds}
@@ -293,6 +300,7 @@ function PickGroup({
 /** The headers: each sorts its column, and a table of many picks has a box that picks every kept row. */
 function TableHead({
   table,
+  columnLabels,
   ask,
   picks,
   keptIds,
@@ -304,6 +312,7 @@ function TableHead({
   onMatch
 }: {
   table: TableDisplay;
+  columnLabels: ReadonlyMap<string, string>;
   ask: TableAsk;
   picks: TablePicks;
   keptIds: readonly string[] | undefined;
@@ -354,6 +363,7 @@ function TableHead({
           <SortHeader
             key={column.name}
             column={column}
+            label={readColumnLabel(columnLabels, column.name)}
             sorting={ask.sorting}
             isFrozen={freeze.isFrozen && columnIndex === 0}
             onSort={() => onSort(column.name, reach.take())}
@@ -366,11 +376,13 @@ function TableHead({
 
 function SortHeader({
   column,
+  label,
   sorting,
   isFrozen,
   onSort
 }: {
   column: TableDisplay['columns'][number];
+  label: string;
   sorting: TableAsk['sorting'];
   isFrozen: boolean;
   onSort: () => void;
@@ -393,7 +405,7 @@ function SortHeader({
       <NativeButton variant="quiet" size="sm" className={sortButton} onPress={onSort}>
         {/* The mark sits on the side away from the values' edge, so the name lines up with them. */}
         {column.align === 'end' && mark}
-        {column.name}
+        {label}
         {rank !== -1 && sorting.length > 1 && (
           <span className={srOnly}>{`, sort ${rank + 1}, ${direction}`}</span>
         )}
@@ -609,10 +621,12 @@ function TableFooter({
 /** Each column's filter: the text it holds, or for a number column, a range. */
 function FilterPopover({
   table,
+  columnLabels,
   filters,
   onFilter
 }: {
   table: TableDisplay;
+  columnLabels: ReadonlyMap<string, string>;
   filters: readonly TableFilter[];
   onFilter: (column: string, filter: TableFilter | undefined) => void;
 }) {
@@ -630,12 +644,19 @@ function FilterPopover({
         <div className={filterList} ref={listRef}>
           {table.columns.map(column => {
             const filter = filters.find(existing => existing.column === column.name);
+            const label = readColumnLabel(columnLabels, column.name);
             return column.align === 'end' ? (
-              <RangeFilter key={column.name} column={column.name} filter={filter} onFilter={onFilter} />
+              <RangeFilter
+                key={column.name}
+                column={column.name}
+                label={label}
+                filter={filter}
+                onFilter={onFilter}
+              />
             ) : (
               <TextField
                 key={column.name}
-                label={column.name}
+                label={label}
                 autoComplete="off"
                 value={filter?.kind === 'text' ? filter.contains : ''}
                 onChange={contains =>
@@ -656,10 +677,12 @@ function FilterPopover({
 /** A number column's filter: its rows between a least and a most, either open. */
 function RangeFilter({
   column,
+  label,
   filter,
   onFilter
 }: {
   column: string;
+  label: string;
   filter: TableFilter | undefined;
   onFilter: (column: string, filter: TableFilter | undefined) => void;
 }) {
@@ -668,7 +691,7 @@ function RangeFilter({
     onFilter(column, min === undefined && max === undefined ? undefined : {column, kind: 'range', min, max});
   return (
     <fieldset className={rangeFilter}>
-      <legend className={filterLegend}>{column}</legend>
+      <legend className={filterLegend}>{label}</legend>
       <NumberField label="At least" value={range.min} onChange={min => set(min, range.max)} />
       <NumberField label="At most" value={range.max} onChange={max => set(range.min, max)} />
     </fieldset>
@@ -693,9 +716,11 @@ function SortMark({sorting, column}: {sorting: TableAsk['sorting']; column: stri
 /** Which columns a filter narrows, each with the button that removes it. */
 function FilterMarkers({
   filters,
+  columnLabels,
   onRemove
 }: {
   filters: readonly TableFilter[];
+  columnLabels: ReadonlyMap<string, string>;
   onRemove: (column: string) => void;
 }) {
   if (filters.length === 0) {
@@ -704,18 +729,21 @@ function FilterMarkers({
   return (
     // `display: contents` drops a list's role in some browsers, so it says its role itself.
     <ul className={markers} role="list" aria-label="Filters">
-      {filters.map(filter => (
-        <li key={filter.column} className={marker}>
-          {describeFilter(filter)}
-          <IconButton
-            glyph={closeGlyph}
-            label={`Remove the filter on ${filter.column}`}
-            variant="quiet"
-            size="sm"
-            onPress={() => onRemove(filter.column)}
-          />
-        </li>
-      ))}
+      {filters.map(filter => {
+        const label = readColumnLabel(columnLabels, filter.column);
+        return (
+          <li key={filter.column} className={marker}>
+            {describeFilter(filter, label)}
+            <IconButton
+              glyph={closeGlyph}
+              label={`Remove the filter on ${label}`}
+              variant="quiet"
+              size="sm"
+              onPress={() => onRemove(filter.column)}
+            />
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -839,6 +867,37 @@ const filterLegend = css({fontSize: 'caption', color: 'text.muted'});
 /*
  * Helpers.
  */
+
+/** Blank headers need distinct reader labels without changing their query keys. */
+function computeColumnLabels(columns: TableDisplay['columns']): ReadonlyMap<string, string> {
+  const used = new Set<string>();
+  for (const column of columns) {
+    used.add(column.name.replace(/\s+/gu, ' ').trim());
+  }
+  const labels = new Map<string, string>();
+  let position = 0;
+  for (const column of columns) {
+    position += 1;
+    let label = column.name;
+    if (label.trim() === '') {
+      label = `Column ${position}`;
+      while (used.has(label)) {
+        label += ' (unnamed)';
+      }
+      used.add(label);
+    }
+    labels.set(column.name, label);
+  }
+  return labels;
+}
+
+function readColumnLabel(labels: ReadonlyMap<string, string>, column: string): string {
+  const label = labels.get(column);
+  if (label === undefined) {
+    throw new Error(`This table has no column ${JSON.stringify(column)}.`);
+  }
+  return label;
+}
 
 /** A table's columns and how it's picked from. A rerun that changes them shows a new table. */
 function computeShapeKey(table: TableDisplay): string {

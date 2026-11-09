@@ -1,5 +1,6 @@
 import '#/index.css';
 import type {TableMatch, TablePage, TableQuery} from '@typerionlabs/runtime';
+import axe from 'axe-core';
 import {act, useState} from 'react';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -56,6 +57,23 @@ const LARGE_NOTEBOOK = NOTEBOOK.replace('length: 23', 'length: 20_002').replace(
   "mass: index, parity: index % 2 === 0 ? 'even' : 'odd'}"
 );
 
+const BLANK_HEADER_NOTEBOOK = `---
+typerion: 1
+title: Blank output headers
+summary: ''
+---
+
+\`\`\`ts {#observations}
+import {table} from 'typerion:view';
+
+table([
+  {'': 'cedar', '   ': 20, name: 'milo', tag: 'west'},
+  {'': 'birch', '   ': 30, name: 'nora', tag: 'east'},
+  {'': 'ash', '   ': 10, name: 'ari', tag: 'north'}
+]);
+\`\`\`
+`;
+
 const LOAD_TIMEOUT_MS = 30_000;
 
 const NO_PICKS: TablePicks = {rowIds: [], revision: 0, dropped: 0};
@@ -105,6 +123,144 @@ test(
     await userEvent.fill(screen.getByRole('searchbox', {name: 'Search Table of cell planets'}), 'p2');
 
     await waitForText(footer, /3 rows \(23 in all\)\./);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'blank output-table headers retain raw-key sorting and filtering with accessible labels',
+  async () => {
+    const screen = await renderRunnablePage(BLANK_HEADER_NOTEBOOK);
+    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await userEvent.click(screen.getByRole('button', {name: 'Run cell observations'}));
+    const table = screen.getByRole('group', {name: 'Table of cell observations'});
+    const originalRows = [
+      ['cedar', '20', 'milo', 'west'],
+      ['birch', '30', 'nora', 'east'],
+      ['ash', '10', 'ari', 'north']
+    ];
+    const rows = () =>
+      [...table.element().querySelectorAll('tbody tr')].map(row =>
+        [...row.querySelectorAll('td')].map(cell => cell.textContent)
+      );
+    await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual(originalRows);
+    const headers = table.element().querySelectorAll<HTMLTableCellElement>('thead th');
+    const emptyHeader = headers[0];
+    const whitespaceHeader = headers[1];
+    if (emptyHeader === undefined || whitespaceHeader === undefined) {
+      throw new Error('The actual output table did not render both blank-name columns.');
+    }
+    const sortButton = (column: number) => {
+      const button = headers[column]?.querySelector('button');
+      if (button === undefined || button === null) {
+        throw new Error(`The output header at column ${column} has no native sort button.`);
+      }
+      return button;
+    };
+    const emptySort = sortButton(0);
+    const whitespaceSort = sortButton(1);
+    const emptyLabel = emptySort.getAttribute('aria-label') ?? emptySort.textContent?.trim() ?? '';
+    const whitespaceLabel =
+      whitespaceSort.getAttribute('aria-label') ?? whitespaceSort.textContent?.trim() ?? '';
+    const initialAxe = await axe.run(table.element());
+    await userEvent.click(emptySort);
+    await expect
+      .poll(rows, {timeout: LOAD_TIMEOUT_MS})
+      .toEqual([originalRows[2], originalRows[1], originalRows[0]]);
+    await userEvent.click(whitespaceSort);
+    await expect
+      .poll(rows, {timeout: LOAD_TIMEOUT_MS})
+      .toEqual([originalRows[2], originalRows[0], originalRows[1]]);
+    await userEvent.keyboard('{Enter}');
+    const descendingRows = [originalRows[1], originalRows[0], originalRows[2]];
+    await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual(descendingRows);
+    await userEvent.click(table.getByRole('button', {name: 'Filter', exact: true}));
+    const filters = screen.getByRole('dialog', {name: "Filter the table's rows"});
+    await expect.element(filters).toBeVisible();
+    const filterAxe = await axe.run(filters.element());
+    const rangeLegend = filters.element().querySelector('legend')?.textContent?.trim();
+    await userEvent.fill(filters.getByRole('textbox', {name: 'At least', exact: true}), '20');
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual([originalRows[1], originalRows[0]]);
+    const rangeMarker = table.getByRole('list', {name: 'Filters'});
+    const rangeDescription = rangeMarker.element().textContent;
+    const rangeRemoval = rangeMarker.getByRole('button').element().getAttribute('aria-label');
+    await userEvent.click(rangeMarker.getByRole('button'));
+    await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual(descendingRows);
+    await userEvent.click(table.getByRole('button', {name: 'Filter', exact: true}));
+    await userEvent.fill(filters.getByRole('textbox', {name: emptyLabel, exact: true}), 'ir');
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual([originalRows[1]]);
+    const textMarker = table.getByRole('list', {name: 'Filters'});
+    const textDescription = textMarker.element().textContent;
+    const textRemoval = textMarker.getByRole('button').element().getAttribute('aria-label');
+    await userEvent.click(textMarker.getByRole('button'));
+    await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual(descendingRows);
+    await userEvent.click(table.getByRole('button', {name: 'Filter', exact: true}));
+    await userEvent.fill(filters.getByRole('textbox', {name: 'name', exact: true}), 'milo');
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual([originalRows[0]]);
+    expect(
+      initialAxe.violations.map(({id, nodes}) => ({id, targets: nodes.map(node => node.target)}))
+    ).toEqual([]);
+    expect(
+      filterAxe.violations.map(({id, nodes}) => ({id, targets: nodes.map(node => node.target)}))
+    ).toEqual([]);
+    await expect.element(emptySort).toHaveAccessibleName(/\S/);
+    await expect.element(whitespaceSort).toHaveAccessibleName(/\S/);
+    await expect.element(emptyHeader).toHaveAccessibleName(emptyLabel);
+    await expect.element(whitespaceHeader).toHaveAccessibleName(whitespaceLabel);
+    await expect.element(sortButton(2)).toHaveAccessibleName('name');
+    expect(emptyLabel).not.toBe(whitespaceLabel);
+    expect(rangeLegend).toBe(whitespaceLabel);
+    expect(rangeDescription).toContain(whitespaceLabel);
+    expect(rangeRemoval).toContain(whitespaceLabel);
+    expect(textDescription).toContain(emptyLabel);
+    expect(textRemoval).toContain(emptyLabel);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'blank output-table labels do not alias an authored column name',
+  async () => {
+    const screen = await renderRunnablePage(BLANK_HEADER_NOTEBOOK.replaceAll('tag:', "'Column 1':"));
+    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await userEvent.click(screen.getByRole('button', {name: 'Run cell observations'}));
+    const table = screen.getByRole('group', {name: 'Table of cell observations'});
+    const rows = () =>
+      [...table.element().querySelectorAll('tbody tr')].map(row =>
+        [...row.querySelectorAll('td')].map(cell => cell.textContent)
+      );
+    await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual([
+      ['cedar', '20', 'milo', 'west'],
+      ['birch', '30', 'nora', 'east'],
+      ['ash', '10', 'ari', 'north']
+    ]);
+    const ordinary = table.getByRole('button', {name: 'Column 1', exact: true});
+    await expect.element(ordinary).toBeVisible();
+    const emptySort = table.element().querySelector('thead th button');
+    if (!(emptySort instanceof HTMLButtonElement)) {
+      throw new Error('The blank output header has no native sort control.');
+    }
+    await expect.element(emptySort).not.toHaveAccessibleName('Column 1');
+    await userEvent.click(ordinary);
+    await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual([
+      ['birch', '30', 'nora', 'east'],
+      ['ash', '10', 'ari', 'north'],
+      ['cedar', '20', 'milo', 'west']
+    ]);
+    await userEvent.click(emptySort);
+    await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual([
+      ['ash', '10', 'ari', 'north'],
+      ['birch', '30', 'nora', 'east'],
+      ['cedar', '20', 'milo', 'west']
+    ]);
+    await userEvent.click(table.getByRole('button', {name: 'Filter', exact: true}));
+    const filters = screen.getByRole('dialog', {name: "Filter the table's rows"});
+    await userEvent.fill(filters.getByRole('textbox', {name: 'Column 1', exact: true}), 'north');
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual([['ash', '10', 'ari', 'north']]);
   },
   TEST_TIMEOUT_MS
 );

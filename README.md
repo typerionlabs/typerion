@@ -196,6 +196,10 @@ all-null tables. JavaScript receives ordinary arrays, not table wrappers.
 CSV column names such as `__proto__` keep their values without changing a row's prototype.
 Spreadsheet clipboard parsing keeps line breaks inside quoted fields and column names intact.
 
+Output tables give blank or whitespace-only headers distinct numbered labels in their sort and filter
+controls. The labels avoid collisions with authored names. Column names, query keys and saved data stay
+unchanged, and nonblank headers keep their authored labels.
+
 Unwritten SQL cells keep their declared column types on empty rows without loading the SQL engine.
 
 If collecting metadata would read an accessor, the whole transferred value travels without private

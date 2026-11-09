@@ -180,19 +180,19 @@ export function replaceFilter(
   return filter === undefined ? others : [...others, filter];
 }
 
-/** A filter as its marker reads it, such as "year 2015 to 2020" or "planet has “kep”". */
-export function describeFilter(filter: TableFilter): string {
+/** A marker's label can differ from the raw column key sent in the query. */
+export function describeFilter(filter: TableFilter, columnLabel = filter.column): string {
   if (filter.kind === 'text') {
-    return `${filter.column} has “${filter.contains.trim()}”`;
+    return `${columnLabel} has “${filter.contains.trim()}”`;
   }
-  const {column, min, max} = filter;
+  const {min, max} = filter;
   if (min !== undefined && max !== undefined) {
-    return `${column} ${formatNumber(min)} to ${formatNumber(max)}`;
+    return `${columnLabel} ${formatNumber(min)} to ${formatNumber(max)}`;
   }
   if (max !== undefined) {
-    return `${column} ≤ ${formatNumber(max)}`;
+    return `${columnLabel} ≤ ${formatNumber(max)}`;
   }
-  return min === undefined ? column : `${column} ≥ ${formatNumber(min)}`;
+  return min === undefined ? columnLabel : `${columnLabel} ≥ ${formatNumber(min)}`;
 }
 
 /** One row picked or let go. A table of one pick holds the row picked last, which a pick never lets go. */
