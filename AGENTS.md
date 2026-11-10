@@ -48,7 +48,11 @@ every rule here applies there too.
   stop at the first failure:
   1. `bun run check`: format, lint, typecheck.
   2. `bun run comment-fmt:check`.
-  3. `bun run test`.
+  3. The tests of every package the change touches, plus every package that consumes them as a
+     production or test dependency (`runtime` consumes `ui` and `compiler`; `editor` and the apps
+     consume `runtime`'s built pages), and `bun run e2e` when an app could be affected. A change to
+     dependencies, the lockfile, root config or shared tooling runs everything with `bun run test`.
+     Every package's suite also runs on `main` on a schedule, which catches what this map misses.
   4. `bun run fallow:audit`, with zero findings.
 - **Before every commit, review the change against this bar:**
   - Every test can fail for a real reason. Delete tests for cases that can't happen.
