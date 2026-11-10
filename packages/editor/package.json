@@ -9,6 +9,9 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./app": "./src/app.ts",
+    "./reader": "./src/reader.ts",
+    "./reader/prepare": "./src/readerPreparation.ts",
     "./panda/*": "./dist/panda/*",
     "./text-notice": "./src/textRendering.NOTICE.txt",
     "./css": {
@@ -75,6 +78,9 @@
     "@lezer/highlight": "1.2.5",
     "@reduxjs/toolkit": "2.14.0",
     "@replit/codemirror-vim": "6.4.0",
+    "@shikijs/core": "4.6.0",
+    "@shikijs/engine-javascript": "4.6.0",
+    "@shikijs/langs": "4.6.0",
     "@tanstack/react-hotkeys": "0.22.3",
     "@typerionlabs/compiler": "workspace:*",
     "@typerionlabs/format": "workspace:*",

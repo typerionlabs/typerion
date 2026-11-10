@@ -11,7 +11,7 @@ import {
 } from '@typerionlabs/ui';
 import {lazy, Suspense, useId, useState} from 'react';
 
-import {useEditor} from '#/EditorProvider.tsx';
+import {useApp} from '#/AppProvider.tsx';
 import {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
 import type {NotebookSummary} from '#/types/host.ts';
@@ -54,7 +54,7 @@ export function SidebarContents({
   currentId: string | undefined;
   notebooks: UseQueryResult<readonly NotebookSummary[], Error>;
 }) {
-  const {host} = useEditor();
+  const {host} = useApp();
   return (
     <>
       <div className={brandRow}>
@@ -96,7 +96,7 @@ export function SidebarContents({
 }
 
 function SettingsCorner() {
-  const {host} = useEditor();
+  const {host} = useApp();
   const [isOpen, setIsOpen] = useState(false);
   const [hasOpened, setHasOpened] = useState(false);
   const isHydrated = useIsHydrated();
@@ -125,7 +125,7 @@ function SettingsCorner() {
 }
 
 function NewNotebookButton() {
-  const {host} = useEditor();
+  const {host} = useApp();
   const [error, setError] = useState<string | undefined>(undefined);
   const [isStarting, setIsStarting] = useState(false);
   const isHydrated = useIsHydrated();
@@ -163,7 +163,7 @@ function NotebookRows({
   currentId: string | undefined;
   notebooks: UseQueryResult<readonly NotebookSummary[], Error>;
 }) {
-  const {host} = useEditor();
+  const {host} = useApp();
   const headingId = useId();
   const listId = useId();
   const templateId = useId();

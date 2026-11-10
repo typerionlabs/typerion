@@ -7,7 +7,7 @@ import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
-import {EditorProvider} from '#/EditorProvider.tsx';
+import {AppProvider} from '#/AppProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {PageFrame} from '#/PageFrame.tsx';
 import type {PageAction, PageFrameProps} from '#/types/chrome.ts';
@@ -207,8 +207,8 @@ function TestProvider({children, host: suppliedHost}: {children: ReactNode; host
   );
   const [queryClient] = useState(() => new QueryClient());
   return (
-    <EditorProvider host={host} queryClient={queryClient}>
+    <AppProvider host={host} queryClient={queryClient}>
       {children}
-    </EditorProvider>
+    </AppProvider>
   );
 }

@@ -8,8 +8,8 @@ import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
+import {AppProvider} from '#/AppProvider.tsx';
 import {DraftPage} from '#/DraftPage.tsx';
-import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import type * as Bindings from '#/vimBindings.ts';
@@ -59,9 +59,9 @@ test(
       }
     });
     const screen = await render(
-      <EditorProvider host={host} queryClient={new QueryClient()}>
+      <AppProvider host={host} queryClient={new QueryClient()}>
         <DraftPage id="order" />
-      </EditorProvider>
+      </AppProvider>
     );
     const destination = screen.getByRole('grid', {name: 'Data of cell destination'});
     const origin = screen.getByRole('grid', {name: 'Data of cell origin'});

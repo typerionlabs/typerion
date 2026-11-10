@@ -1,5 +1,5 @@
 import {createFileRoute} from '@tanstack/react-router';
-import {AppShell, OpenNotebookFile, PageFrame} from '@typerionlabs/editor';
+import {AppShell, OpenNotebookFile, PageFrame} from '@typerionlabs/editor/app';
 import {BrandMark} from '@typerionlabs/ui';
 
 import {css} from '#styled-system/css/index.js';

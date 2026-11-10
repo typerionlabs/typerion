@@ -5,11 +5,11 @@ import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
+import {AppProvider} from '#/AppProvider.tsx';
 import {createClosedPageStore} from '#/browserStore.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {SAVE_DELAY_MS} from '#/draftSaver.ts';
-import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
 import type {EditorHost} from '#/types/host.ts';
 
@@ -111,9 +111,9 @@ test('a page whose effects React closes and reopens, as strict mode does, still 
 
 function Page({host, queryClient, id}: {host: EditorHost; queryClient: QueryClient; id: string}) {
   return (
-    <EditorProvider host={host} queryClient={queryClient}>
+    <AppProvider host={host} queryClient={queryClient}>
       <DraftPage id={id} />
-    </EditorProvider>
+    </AppProvider>
   );
 }
 

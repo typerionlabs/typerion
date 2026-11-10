@@ -2,8 +2,9 @@ import {QueryClient} from '@tanstack/react-query';
 import {renderToString} from 'react-dom/server';
 import {expect, test} from 'vitest';
 
+import {AppProvider, AppShell} from '#/app.ts';
 import {createMemoryHost, SAMPLE_ID, SAMPLE_OPENING} from '#/host.fixture.ts';
-import {AppShell, DraftPage, EditorProvider} from '#/index.ts';
+import {DraftPage} from '#/index.ts';
 
 /*
  * Tests.
@@ -37,14 +38,14 @@ function renderDraftPage(): string {
   queryClient.setQueryData(['notebook', SAMPLE_ID], SAMPLE_OPENING);
 
   return renderToString(
-    <EditorProvider
+    <AppProvider
       host={createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'})}
       queryClient={queryClient}
     >
       <AppShell currentId={SAMPLE_ID}>
         <DraftPage id={SAMPLE_ID} />
       </AppShell>
-    </EditorProvider>
+    </AppProvider>
   );
 }
 

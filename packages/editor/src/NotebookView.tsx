@@ -1,12 +1,9 @@
 import type {CellEdit, CellSpan} from '@typerionlabs/compiler';
-import type {CheckOutcome} from '@typerionlabs/compiler/browser';
+import type {CheckOutcome, NotebookChecker} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook} from '@typerionlabs/format';
-import type {listTextPlaceholders} from '@typerionlabs/format/cells';
 import type {DataSettings} from '@typerionlabs/format/data';
 import type {
   ControlValue,
-  DisplayValue,
-  FigureValue,
   RunCell,
   RuntimeHost,
   TableMatch,
@@ -15,7 +12,7 @@ import type {
 } from '@typerionlabs/runtime';
 import {Button} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
-import type {MouseEvent, ReactNode} from 'react';
+import type {MouseEvent, ReactNode, RefObject} from 'react';
 
 import {createCellAuthoring} from '#/cellAuthoring.ts';
 import type {AuthoringPage, NotebookAuthoring} from '#/cellAuthoring.ts';
@@ -23,30 +20,34 @@ import {CellEditor} from '#/CellEditor.tsx';
 import type {CellEditorView} from '#/cellEditorView.ts';
 import type {CellAuthoring} from '#/CellHeading.tsx';
 import {CellList} from '#/CellList.tsx';
-import {computeCellProblems} from '#/cellProblems.ts';
+import {computeCellProblems, mergeCellProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
+import {computeFigure, computeViewFrame, readFigure} from '#/cellRuntimeView.tsx';
 import {CellView} from '#/CellView.tsx';
 import {DataCellBody} from '#/DataCellBody.tsx';
-import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
-import {DisplayFrame} from '#/DisplayFrame.tsx';
 import {useEditor} from '#/EditorProvider.tsx';
 import {createEditorRegistry, type EditorRegistry} from '#/editorRegistry.ts';
 import {createSourceEditorSpanMapper} from '#/lib/sourceCoordinates.ts';
+import {ModeSwitch} from '#/ModeSwitch.tsx';
+import {NotebookArticle} from '#/NotebookArticle.tsx';
 import {NotebookHero} from '#/NotebookHero.tsx';
 import {createNotebookLanguage} from '#/notebookLanguage.ts';
 import type {LanguagePage} from '#/notebookLanguage.ts';
 import type {NotebookText} from '#/notebookText.ts';
-import {listCellsEditedSince, planRun} from '#/runPlan.ts';
+import {prepareArticleText} from '#/readerPreparation.ts';
 import {
-  askToStop,
-  pickTableMatch,
-  pickTableRows,
-  prepareRunSources,
-  readNextPickRevision,
-  sendControlValue
-} from '#/runStates.ts';
-import type {CellRun, NotebookRun, RunSources} from '#/runStates.ts';
+  changeReaderControl,
+  matchRows,
+  pickRows,
+  readRunSources,
+  restoreReaderState,
+  runReaderProgram
+} from '#/readerSession.ts';
+import {ReadHeading} from '#/ReadHeading.tsx';
+import {listCellsEditedSince, planRun} from '#/runPlan.ts';
+import {askToStop} from '#/runStates.ts';
+import type {RunSources} from '#/runStates.ts';
 import {moveRunCellName, removeRunCell, useCellRun, useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 import {SourcesEditor} from '#/SourcesEditor.tsx';
@@ -76,7 +77,7 @@ import {
 } from '#/state/notebook.ts';
 import type {CellRow, NotebookShape} from '#/state/notebook.ts';
 import {useEditorSelector, useEditorStore} from '#/state/store.ts';
-import type {EditorDispatch, EditorState} from '#/state/store.ts';
+import type {EditorDispatch, EditorState, EditorStore} from '#/state/store.ts';
 import {
   createSelectNotebookText,
   selectPreparedTextCell,
@@ -85,13 +86,13 @@ import {
 } from '#/state/text.ts';
 import {checkCanFollowTextAnchor} from '#/textAnchors.ts';
 import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
-import type {PageAction, PageFrameProps} from '#/types/chrome.ts';
+import type {NotebookMode, PageAction, PageFrameProps} from '#/types/chrome.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
+import type {ArticleCell, ArticleProblems, ArticleText, ReaderRuntime} from '#/types/reader.ts';
 import type {CellEditorLinks} from '#/types/source.ts';
 import {useNotebookDownload} from '#/useNotebookDownload.tsx';
 import {useNotebookRuntime} from '#/useNotebookRuntime.ts';
 import {useRunAllAction} from '#/useRunAllAction.ts';
-import {ViewFrame} from '#/ViewFrame.tsx';
 import {css, cva} from '#styled-system/css/index.js';
 
 /*
@@ -123,6 +124,11 @@ type NotebookChecking = {
   running: (RunRequest & {readonly promise: Promise<void>}) | undefined;
   restoringCells: Set<string>;
   restoreRuntime: RuntimeHost | undefined;
+  presentation: NotebookMode;
+  admittedRuntime: RuntimeHost | undefined;
+  admittedNames: ReadonlySet<string>;
+  admittedCells: readonly RunCell[];
+  lastRunEditCount: number | undefined;
 };
 
 type StartCheckedRun = (
@@ -171,6 +177,25 @@ type NotebookCellProps = {
   runtimeActions: CellRuntimeActions;
 };
 
+type ArticleSnapshot = {
+  readonly cells: readonly ArticleCell[];
+  readonly text: ArticleText;
+  readonly problems: ArticleProblems;
+};
+
+type PresentationPage = {
+  readonly notebookId: string;
+  readonly store: EditorStore;
+  readonly checking: RefObject<NotebookChecking>;
+  readonly runtime: RefObject<RuntimeHost | undefined>;
+  readonly templates: RefObject<Map<string, PreparedTextTemplate>>;
+  readonly readNotebook: () => Notebook;
+  readonly runNotebook: () => Promise<void>;
+  readonly mode: NotebookMode;
+  readonly setMode: (mode: NotebookMode) => void;
+  readonly onAdmissionChange: (mode: NotebookMode) => void;
+};
+
 /*
  * Constants.
  */
@@ -179,8 +204,9 @@ type NotebookCellProps = {
 const CHECK_DELAY_MS = 250;
 
 const NO_PROBLEMS: readonly CellProblem[] = [];
-const NO_TEXT_EXPRESSIONS: readonly string[] = [];
 const NO_RUN_SOURCES: RunSources = new Map();
+const NO_ADMITTED_NAMES: ReadonlySet<string> = new Set();
+const NO_ADMITTED_CELLS: readonly RunCell[] = [];
 const UNCHECKED_CELL = {checked: undefined, runBlock: undefined, isEditedSinceRun: false} as const;
 
 /** The `target` a new tab opens in, apart from this one, which stays on the notebook being edited. */
@@ -217,24 +243,36 @@ export function NotebookView({
   const {host, checker} = useEditor();
   const store = useEditorStore();
   const {dispatch} = store;
-  const [editors] = useState(createEditorRegistry);
+  const {
+    editors,
+    mode,
+    setMode,
+    readerRunId,
+    setReaderRunId,
+    templatesRef,
+    sourcesRef,
+    checkingRef,
+    language
+  } = useNotebookOpening(notebook, checker);
   const {hero, rows, text, references, sourceNavigation} = useNotebookDocument(notebookId, notebook, editors);
-  const sourcesRef = useRef(readSources(notebook));
-  const {runs, runtimeRef, frameRef, frameKey, restartRuntime, listRef, queryTable} = useNotebookRuntime(
-    host.sandboxOrigin(notebookId),
-    host.sandboxSeparation ?? 'host'
-  );
-  const checkingRef = useRef<NotebookChecking>({
-    latest: undefined,
-    timer: undefined,
-    editCount: 0,
-    lastEditByCell: new Map(),
-    isOpen: true,
-    openings: 0,
-    running: undefined,
-    restoringCells: new Set(),
-    restoreRuntime: undefined
+  const preview = useEditorSelector(state => {
+    const shape = selectShape(state, notebookId);
+    return shape === undefined ? notebook.preview : shape.preview;
   });
+  const runtimeSession = useNotebookRuntime(host.sandboxOrigin(notebookId), host.sandboxSeparation, mode);
+  const {
+    runs,
+    runtimeRef,
+    frameRef,
+    frameKey,
+    restartRuntime,
+    listRef,
+    queryTable,
+    onStopCell,
+    onControlChange,
+    onPickRows,
+    onMatchRows
+  } = runtimeSession;
 
   const readNotebook = (): Notebook =>
     composeNotebook(notebook, selectShape(store.getState(), notebookId), sourcesRef.current);
@@ -283,7 +321,15 @@ export function NotebookView({
     if (!checkingRef.current.isOpen) {
       return;
     }
-    publishCurrentText(store.getState(), dispatch, notebookId, row, sourcesRef.current, template);
+    publishCurrentText(
+      store.getState(),
+      dispatch,
+      notebookId,
+      row,
+      sourcesRef.current,
+      template,
+      templatesRef.current
+    );
   };
 
   const revealCell = (cellName: string, span: CellSpan): void => {
@@ -327,9 +373,6 @@ export function NotebookView({
   const readCellName = (cellId: string): string | undefined =>
     readCurrentRows()?.find(row => row.id === cellId)?.cell.name;
 
-  // One for the notebook's life, so an editor reads it once as it loads. Each render attaches its own
-  // functions, once it's drawn, so an answer acts on the page as it stands.
-  const [language] = useState(() => createNotebookLanguage(checker));
   const languagePage: LanguagePage = {
     readNotebook,
     editCell,
@@ -347,6 +390,7 @@ export function NotebookView({
     writeSource: (cellName, source) => {
       if (source === undefined) {
         sourcesRef.current.delete(cellName);
+        templatesRef.current.delete(cellName);
         checkingRef.current.restoringCells.delete(cellName);
         runs.update(current => removeRunCell(current, cellName));
         runtimeRef.current?.dropCells([cellName]);
@@ -357,6 +401,7 @@ export function NotebookView({
     moveCellName: (from, to) => {
       moveKey(sourcesRef.current, from, to);
       moveKey(checkingRef.current.lastEditByCell, from, to);
+      moveKey(templatesRef.current, from, to);
       checkingRef.current.restoringCells.delete(from);
       checkingRef.current.restoringCells.add(to);
       runs.update(current => moveRunCellName(current, from, to));
@@ -367,6 +412,7 @@ export function NotebookView({
     checkIsInError: cellName =>
       checkHasTypeError(store.getState(), cellName) || runs.read().cells.get(cellName)?.status === 'failed',
     noteCellsChange,
+    noteNotebookChange: () => onEdit(readNotebook),
     focusCell: cellName => editors.focusOnLoad(cellName)
   };
   // Made as each change starts, never in a render, since it reaches the page's live text.
@@ -394,41 +440,30 @@ export function NotebookView({
     dispatch(runStarted(listCellsEditedSince(checking.lastEditByCell, checked.editCount)));
     const restore = checking.restoreRuntime === runtime ? 'all' : checking.restoringCells;
     const cells = restoreReaderState(runtime, plan.cells, runs.read(), restore);
-    const runId = runtime.run(cells, plan.moduleUrlByPackage);
-    runs.update(current => prepareRunSources(current, runId, sources));
-    for (const cell of plan.cells) {
-      checking.restoringCells.delete(cell.name);
-    }
-    checking.restoreRuntime = undefined;
+    const admission = checking.presentation === 'read' && active.trigger === 'load' ? 'near' : 'all';
+    const runId = runReaderProgram(runtimeSession, cells, plan.moduleUrlByPackage, sources, admission);
+    recordRunAdmission(checking, runtime, plan.cells, checked.editCount);
+    setReaderRunId(runId);
   };
 
   /**
    * Runs every cell, once the newest check says the notebook builds. A press says why it can't, in the
    * cell pressed or, for Run all, on the notebook's line. A run as the notebook opens says nothing.
    */
-  const runNotebook = (pressedIn: string | undefined, trigger: RunTrigger): Promise<void> => {
-    const checking = checkingRef.current;
-    if (checking.running !== undefined) {
-      if (trigger === 'press') {
-        checking.running.pressedIn = pressedIn;
-        checking.running.trigger = trigger;
-      }
-      return checking.running.promise;
-    }
-    const {openings} = checking;
-    const request = {pressedIn, trigger};
-    const runChecked = (checked: NotebookCheck): Promise<void> =>
-      runCheckedNotebook(checked, checking, openings, request, checkNow, startCheckedRun);
-    const checked =
-      checking.timer !== undefined || checking.latest === undefined ? checkNow() : checking.latest;
-    const promise = runChecked(checked).finally(() => {
-      if (checking.running?.promise === promise) {
-        checking.running = undefined;
-      }
-    });
-    checking.running = {...request, promise};
-    return promise;
-  };
+  const runNotebook = (pressedIn: string | undefined, trigger: RunTrigger): Promise<void> =>
+    requestNotebookRun(checkingRef.current, pressedIn, trigger, checkNow, startCheckedRun);
+  const presentation = useNotebookPresentation({
+    notebookId,
+    store,
+    checking: checkingRef,
+    runtime: runtimeRef,
+    templates: templatesRef,
+    readNotebook,
+    runNotebook: () => runNotebook(undefined, 'load'),
+    mode,
+    setMode,
+    onAdmissionChange: next => changeRuntimePresentation(checkingRef.current, runtimeRef.current, next)
+  });
   const pageActions = useNotebookActions(readNotebook, () => void runNotebook(undefined, 'press'));
 
   // The cells' chrome starts afresh with each notebook, before its first check lands.
@@ -452,13 +487,16 @@ export function NotebookView({
       editors.cancelPendingFocus();
       checking.isOpen = false;
       checking.restoringCells.clear();
+      checking.admittedRuntime = undefined;
+      checking.admittedNames = NO_ADMITTED_NAMES;
+      checking.admittedCells = NO_ADMITTED_CELLS;
       checking.restoreRuntime = undefined;
       checking.latest = undefined;
       checking.running = undefined;
       window.clearTimeout(checking.timer);
       dispatch(notebookClosed());
     };
-  }, [dispatch, editors]);
+  }, [checkingRef, dispatch, editors]);
 
   const retryRuntime = async (): Promise<void> => {
     const {openings} = checkingRef.current;
@@ -509,10 +547,8 @@ export function NotebookView({
           runs.update(current => askToStop(current, cell.name));
           runtimeRef.current?.stopCell(cell.name);
         },
-        onControlChange: (controlId, value) => {
-          runtimeRef.current?.setControl(cell.name, controlId, value);
-          runs.update(current => sendControlValue(current, cell.name, controlId, value));
-        },
+        onControlChange: (controlId, value) =>
+          changeReaderControl(runtimeRef.current, runs, cell.name, controlId, value),
         onQueryTable: queryTable,
         onPickRows: rowIds => pickRows(runtimeRef.current, runs, cell.name, rowIds),
         onMatchRows: match => matchRows(runtimeRef.current, runs, cell.name, match)
@@ -522,45 +558,85 @@ export function NotebookView({
 
   const readReferences = (): string =>
     selectShape(store.getState(), notebookId)?.references ?? notebook.references;
-  const referenceProblems = text?.referenceProblems ?? NO_PROBLEMS;
+  const {article} = presentation;
+  const readerRuntime: ReaderRuntime = {
+    runs,
+    sandboxOrigin: host.sandboxOrigin(notebookId),
+    runtimeKey: frameKey,
+    runId: readerRunId,
+    onReachCell: cellName => {
+      const current = runtimeRef.current;
+      const owner = checkingRef.current;
+      if (current !== undefined && owner.admittedRuntime === current && owner.admittedNames.has(cellName)) {
+        current.startCells([cellName]);
+      }
+    },
+    onRunCell: cellName => void runNotebook(cellName, 'press'),
+    onStopCell,
+    onControlChange,
+    onQueryTable: queryTable,
+    onPickRows,
+    onMatchRows,
+    onRetry: () => void retryRuntime()
+  };
+  const cellContent =
+    article === undefined ? (
+      <CellList
+        rows={rows}
+        preview={preview}
+        listRef={listRef}
+        authoring={authoring}
+        renderCell={renderCell}
+      />
+    ) : (
+      <NotebookArticle
+        cells={article.cells}
+        text={article.text}
+        problems={article.problems}
+        runtime={readerRuntime}
+        listRef={listRef}
+      />
+    );
+  const sourcesEditor =
+    mode === 'edit' ? (
+      <SourcesEditor
+        source={references}
+        readSource={readReferences}
+        problems={text?.referenceProblems}
+        checkedSource={references}
+        onViewChange={sourceNavigation.onViewChange}
+        onFocusRequested={editors.cancelPendingFocus}
+        onSourceChange={source => {
+          dispatch(referencesChanged(source));
+          noteCellsChange();
+        }}
+        onRun={() => {
+          checkNow();
+        }}
+      />
+    ) : undefined;
 
   return (
-    <div onClickCapture={sourceNavigation.onCitationClick}>
+    <div onClickCapture={mode === 'edit' ? sourceNavigation.onCitationClick : undefined}>
       {renderFrame({
         title: hero.title,
-        heading: (
-          <div className={notebookHeading}>
-            <NotebookHero
-              title={hero.title}
-              summary={hero.summary}
-              onTitleChange={title => changeHero(titleChanged(title))}
-              onSummaryChange={summary => changeHero(summaryChanged(summary))}
-            />
-            {notices}
-          </div>
-        ),
+        heading: <NotebookHeading mode={mode} hero={hero} changeHero={changeHero} notices={notices} />,
         actions: pageActions.actions,
+        modeSwitch: (
+          <ModeSwitch
+            mode={mode}
+            onModeChange={presentation.onModeChange}
+            isDisabled={presentation.isPreparing}
+          />
+        ),
         children: (
           <div className={notebookColumn}>
             <div className={statusRow}>
               <CheckLine runs={runs} onRetry={() => void retryRuntime()} />
             </div>
-            <CellList rows={rows} listRef={listRef} authoring={authoring} renderCell={renderCell} />
-            <SourcesEditor
-              source={references}
-              readSource={readReferences}
-              problems={referenceProblems}
-              checkedSource={references}
-              onViewChange={sourceNavigation.onViewChange}
-              onFocusRequested={editors.cancelPendingFocus}
-              onSourceChange={source => {
-                dispatch(referencesChanged(source));
-                noteCellsChange();
-              }}
-              onRun={() => {
-                checkNow();
-              }}
-            />
+            {renderPreviewNotice(presentation)}
+            {cellContent}
+            {sourcesEditor}
             <iframe key={frameKey} ref={frameRef} title="Notebook runtime" hidden />
             {pageActions.dialog}
           </div>
@@ -652,7 +728,7 @@ function computeNotebookCellProblems(
     textProblems.source === checked?.source &&
     textProblems.problems.length > 0
   ) {
-    return [...checkedProblems, ...textProblems.problems];
+    return mergeCellProblems(checkedProblems, textProblems.problems);
   }
   return checkedProblems;
 }
@@ -732,7 +808,8 @@ function publishCurrentText(
   notebookId: string,
   renderedRow: CellRow,
   sources: ReadonlyMap<string, string>,
-  template: PreparedTextTemplate | undefined
+  template: PreparedTextTemplate | undefined,
+  templates: Map<string, PreparedTextTemplate>
 ): void {
   const cellId = renderedRow.id;
   const row = selectShape(state, notebookId)?.rows.entities[cellId];
@@ -750,6 +827,7 @@ function publishCurrentText(
   if (source !== template.source) {
     return;
   }
+  templates.set(row.cell.name, template);
   const prepared = selectPreparedTextCell(state, notebookId, cellId);
   if (prepared?.source === template.source && prepared.marks === template.marks) {
     return;
@@ -790,71 +868,6 @@ function computeCellSource(
   );
 }
 
-/** The runtime hears picks first, so a refused selection never appears to have been made. */
-function pickRows(
-  runtime: RuntimeHost | undefined,
-  runs: RunStore,
-  cellName: string,
-  rowIds: readonly string[]
-): PickOutcome {
-  const revision = readNextPickRevision(runs.read(), cellName);
-  try {
-    runtime?.setTableSelection(cellName, rowIds, revision);
-  } catch {
-    return 'refused';
-  }
-  runs.update(current => pickTableRows(current, cellName, rowIds, revision));
-  return 'sent';
-}
-
-function matchRows(
-  runtime: RuntimeHost | undefined,
-  runs: RunStore,
-  cellName: string,
-  match: TableMatch
-): PickOutcome {
-  const revision = readNextPickRevision(runs.read(), cellName);
-  try {
-    runtime?.setTableMatch(cellName, match, revision);
-  } catch {
-    return 'refused';
-  }
-  runs.update(current => pickTableMatch(current, cellName, match, revision));
-  return 'sent';
-}
-/**
- * Seeds fresh cell incarnations before any cell reads its controls or picked rows.
- * @sideEffect Sends retained table selections to the runtime.
- */
-function restoreReaderState(
-  runtime: RuntimeHost,
-  cells: readonly RunCell[],
-  run: NotebookRun,
-  restore: 'all' | ReadonlySet<string>
-): readonly RunCell[] {
-  if (restore !== 'all' && restore.size === 0) {
-    return cells;
-  }
-  return cells.map(cell => {
-    if (restore !== 'all' && !restore.has(cell.name)) {
-      return cell;
-    }
-    const retained = run.cells.get(cell.name);
-    if (retained === undefined) {
-      return cell;
-    }
-    const {picks} = retained;
-    if (picks.revision > 0) {
-      if (picks.match === undefined) {
-        runtime.setTableSelection(cell.name, picks.rowIds, picks.revision);
-      } else {
-        runtime.setTableMatch(cell.name, picks.match, picks.revision);
-      }
-    }
-    return retained.controlState.length === 0 ? cell : {...cell, restoreControls: retained.controlState};
-  });
-}
-
 /**
  * The notebook's one line about itself: an error thrown outside any cell or why Run all did nothing,
  * then the check's answer.
@@ -876,55 +889,6 @@ function computeCheckLine(check: CheckState, notice: string | undefined): CheckL
     return {text: check.errorCount === 1 ? '1 type error' : `${check.errorCount} type errors`, tone: 'error'};
   }
   return {text: 'No type errors', tone: 'ok'};
-}
-
-function computeViewFrame(cell: Cell, run: CellRun, sandboxOrigin: string, runtimeKey: number): ReactNode {
-  if (cell.shell === undefined) {
-    return undefined;
-  }
-  return (
-    <ViewFrame
-      key={runtimeKey}
-      cellName={cell.name}
-      sandboxOrigin={sandboxOrigin}
-      legend={run.legend}
-      completedRevision={run.completedRevision}
-    />
-  );
-}
-
-/** The table on the page, or the sandbox frame for a figure. */
-function computeFigure(
-  cellName: string,
-  run: CellRun,
-  sandboxOrigin: string,
-  figure: FigureValue | undefined,
-  tables: {
-    readonly onQueryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
-    readonly onPickRows: (rowIds: readonly string[]) => PickOutcome;
-    readonly onMatchRows: (match: TableMatch) => PickOutcome;
-  }
-): ReactNode {
-  if (run.display?.kind === 'table') {
-    return (
-      <DataTable
-        cellName={cellName}
-        table={run.display}
-        picks={run.picks}
-        onQuery={tables.onQueryTable}
-        onPick={tables.onPickRows}
-        onMatch={tables.onMatchRows}
-      />
-    );
-  }
-  return figure === undefined ? undefined : (
-    <DisplayFrame cellName={cellName} sandboxOrigin={sandboxOrigin} display={figure} />
-  );
-}
-
-/** The figure a display frame draws, or `undefined` for none, or for a table, which no frame draws. */
-function readFigure(display: DisplayValue | undefined): FigureValue | undefined {
-  return display === undefined || display.kind === 'table' ? undefined : display;
 }
 
 /** `edits`, which don't overlap and are made against `source`, applied to it. */
@@ -1179,20 +1143,343 @@ function summarizeCheck(outcome: CheckOutcome): CheckSummary {
   };
 }
 
-/** @sideEffect Loads the canonical text lexer only when a checked notebook first runs. */
-async function readRunSources(cells: readonly Cell[]): Promise<RunSources> {
-  const sources = new Map<string, {readonly source: string; readonly expressions: readonly string[]}>();
-  let readText: typeof listTextPlaceholders | undefined;
-  for (const cell of cells) {
-    let expressions = NO_TEXT_EXPRESSIONS;
-    if (cell.language === 'md') {
-      readText ??= (await import('@typerionlabs/format/cells')).listTextPlaceholders;
-      const placeholders = readText(cell.source);
-      if (placeholders.length > 0) {
-        expressions = placeholders.map(placeholder => placeholder.expression.trim());
+/**
+ * Preview captures one draft and keeps its runtime. Late preparation belongs to the opening that asked
+ * for it, never a replacement notebook or newer edit.
+ * @sideEffect Prepares prose, changes presentation and remounts view frames.
+ */
+function useNotebookPresentation(page: PresentationPage): {
+  readonly article: ReturnType<typeof readPreparedArticle> | undefined;
+  readonly isPreparing: boolean;
+  readonly problem: string | undefined;
+  readonly onModeChange: (mode: NotebookMode) => void;
+} {
+  const {checking, runtime, mode, setMode, onAdmissionChange} = page;
+  const idPrefix = useId();
+  const [snapshot, setSnapshot] = useState<ArticleSnapshot>();
+  const [isPreparing, setIsPreparing] = useState(false);
+  const [problem, setProblem] = useState<string>();
+
+  useEffect(() => {
+    const host = runtime.current;
+    const owner = checking.current;
+    if (host === undefined || owner.admittedRuntime !== host) {
+      return;
+    }
+    const names: string[] = [];
+    for (const cell of owner.admittedCells) {
+      if ('viewShell' in cell && cell.viewShell !== undefined) {
+        names.push(cell.name);
       }
     }
-    sources.set(cell.name, {source: cell.source, expressions});
+    if (names.length > 0) {
+      host.remountViews(names);
+    }
+  }, [mode, runtime, checking]);
+
+  const changeMode = async (next: NotebookMode): Promise<void> => {
+    const owner = checking.current;
+    if (next === mode || isPreparing || !owner.isOpen) {
+      return;
+    }
+    blurAuthorInput();
+    if (next === 'edit') {
+      onAdmissionChange('edit');
+      setMode('edit');
+      setProblem(undefined);
+      return;
+    }
+    const {openings} = owner;
+    setIsPreparing(true);
+    setProblem(undefined);
+    try {
+      await enterPreview(page, idPrefix, setSnapshot);
+    } catch (error) {
+      if (checkIsOpeningCurrent(owner, openings)) {
+        onAdmissionChange('edit');
+        setProblem(error instanceof Error ? error.message : String(error));
+      }
+    } finally {
+      if (checkIsOpeningCurrent(owner, openings)) {
+        setIsPreparing(false);
+      }
+    }
+  };
+  return {
+    article: mode === 'read' ? readPreparedArticle(snapshot) : undefined,
+    isPreparing,
+    problem,
+    onModeChange: next => void changeMode(next)
+  };
+}
+
+function checkIsCurrentPreview(
+  owner: NotebookChecking,
+  openings: number,
+  editCount: number,
+  shape: NotebookShape,
+  store: EditorStore,
+  notebookId: string
+): boolean {
+  return (
+    checkIsOpeningCurrent(owner, openings) &&
+    owner.editCount === editCount &&
+    selectShape(store.getState(), notebookId) === shape
+  );
+}
+
+function readArticleProblems(
+  cells: readonly ArticleCell[],
+  text: ArticleText,
+  state: EditorState
+): ArticleProblems {
+  const problems = new Map<string, readonly CellProblem[]>();
+  for (const {id, cell} of cells) {
+    const checked = selectCell(state, cell.name)?.checked;
+    const compiled = checked?.source === cell.source ? checked.problems : NO_PROBLEMS;
+    const current = mergeCellProblems(compiled, text.notebook.cells.get(id)?.problems ?? NO_PROBLEMS);
+    if (current.length > 0) {
+      problems.set(cell.name, current);
+    }
   }
-  return sources;
+  return problems;
+}
+
+function readPreparedArticle(snapshot: ArticleSnapshot | undefined): ArticleSnapshot {
+  if (snapshot === undefined) {
+    throw new Error('Preview rendered without its prepared notebook.');
+  }
+  return snapshot;
+}
+
+/** @sideEffect Retires restored fields and binds this opening to its newly admitted manifest. */
+function recordRunAdmission(
+  checking: NotebookChecking,
+  runtime: RuntimeHost,
+  cells: readonly RunCell[],
+  editCount: number
+): void {
+  const names = new Set<string>();
+  for (const cell of cells) {
+    checking.restoringCells.delete(cell.name);
+    names.add(cell.name);
+  }
+  checking.restoreRuntime = undefined;
+  checking.admittedRuntime = runtime;
+  checking.admittedNames = names;
+  checking.admittedCells = cells;
+  checking.lastRunEditCount = editCount;
+}
+
+function checkIsOpeningCurrent(owner: NotebookChecking, openings: number): boolean {
+  return owner.isOpen && owner.openings === openings;
+}
+
+/** @sideEffect Commits the active author field before capturing its draft. */
+function blurAuthorInput(): void {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && (active.matches('input, textarea') || active.isContentEditable)) {
+    active.blur();
+  }
+}
+
+/** @sideEffect Prepares and admits one exact draft, then commits only its still-current opening. */
+async function enterPreview(
+  page: PresentationPage,
+  idPrefix: string,
+  publish: (snapshot: ArticleSnapshot) => void
+): Promise<void> {
+  const owner = page.checking.current;
+  const {openings, editCount} = owner;
+  const state = page.store.getState();
+  const shape = selectShape(state, page.notebookId);
+  if (shape === undefined) {
+    throw new Error('This notebook is no longer open.');
+  }
+  const document = page.readNotebook();
+  const cells = readPreviewCells(document, selectRows(state));
+  const previous = readCachedTemplates(cells, page.templates.current);
+  const text = await prepareArticleText({cells, references: document.references, idPrefix, previous});
+  if (!checkIsCurrentPreview(owner, openings, editCount, shape, page.store, page.notebookId)) {
+    throw new Error('The notebook changed. Open Preview again.');
+  }
+  page.onAdmissionChange('read');
+  if (owner.lastRunEditCount !== editCount) {
+    await page.runNotebook();
+  }
+  if (!checkIsCurrentPreview(owner, openings, editCount, shape, page.store, page.notebookId)) {
+    throw new Error('The notebook changed. Open Preview again.');
+  }
+  rememberPreparedTemplates(cells, text.templates, page.templates.current);
+  publish({cells, text, problems: readArticleProblems(cells, text, page.store.getState())});
+  page.setMode('read');
+}
+
+function readPreviewCells(notebook: Notebook, rows: readonly CellRow[]): readonly ArticleCell[] {
+  return notebook.cells.map((cell, index): ArticleCell => {
+    const row = rows[index];
+    if (row?.cell.name !== cell.name) {
+      throw new Error('The notebook changed while Preview was being prepared.');
+    }
+    return {id: row.id, cell};
+  });
+}
+
+function readCachedTemplates(
+  cells: readonly ArticleCell[],
+  templates: ReadonlyMap<string, PreparedTextTemplate>
+): ReadonlyMap<string, PreparedTextTemplate> {
+  const previous = new Map<string, PreparedTextTemplate>();
+  for (const entry of cells) {
+    const template = templates.get(entry.cell.name);
+    if (template !== undefined) {
+      previous.set(entry.id, template);
+    }
+  }
+  return previous;
+}
+
+/** @sideEffect Retains prepared prose by its author cell name for the next presentation. */
+function rememberPreparedTemplates(
+  cells: readonly ArticleCell[],
+  templates: ReadonlyMap<string, PreparedTextTemplate>,
+  cache: Map<string, PreparedTextTemplate>
+): void {
+  for (const entry of cells) {
+    const template = templates.get(entry.id);
+    if (template !== undefined) {
+      cache.set(entry.cell.name, template);
+    }
+  }
+}
+
+function NotebookHeading({
+  mode,
+  hero,
+  changeHero,
+  notices
+}: {
+  mode: NotebookMode;
+  hero: Pick<Notebook, 'title' | 'summary'>;
+  changeHero: (change: ReturnType<typeof titleChanged | typeof summaryChanged>) => void;
+  notices: ReactNode;
+}): ReactNode {
+  return (
+    <div className={notebookHeading}>
+      {mode === 'edit' ? (
+        <NotebookHero
+          title={hero.title}
+          summary={hero.summary}
+          onTitleChange={title => changeHero(titleChanged(title))}
+          onSummaryChange={summary => changeHero(summaryChanged(summary))}
+        />
+      ) : (
+        <ReadHeading title={hero.title} summary={hero.summary} />
+      )}
+      {notices}
+    </div>
+  );
+}
+
+function renderPreviewNotice(presentation: ReturnType<typeof useNotebookPresentation>): ReactNode {
+  if (presentation.isPreparing) {
+    return <p role="status">Preparing preview…</p>;
+  }
+  if (presentation.problem === undefined) {
+    return undefined;
+  }
+  return (
+    <div role="alert">
+      <p>{presentation.problem}</p>
+      <Button onPress={() => presentation.onModeChange('read')}>Retry preview</Button>
+    </div>
+  );
+}
+
+/** @sideEffect Changes the live presentation and admits its held cells when editing resumes. */
+function changeRuntimePresentation(
+  owner: NotebookChecking,
+  runtime: RuntimeHost | undefined,
+  mode: NotebookMode
+): void {
+  owner.presentation = mode;
+  if (
+    mode !== 'edit' ||
+    runtime === undefined ||
+    owner.admittedRuntime !== runtime ||
+    owner.admittedNames.size === 0
+  ) {
+    return;
+  }
+  runtime.startCells(Array.from(owner.admittedNames));
+}
+
+/** @sideEffect Coalesces checks and presses into this opening's current run. */
+function requestNotebookRun(
+  checking: NotebookChecking,
+  pressedIn: string | undefined,
+  trigger: RunTrigger,
+  checkNow: () => NotebookCheck,
+  startCheckedRun: StartCheckedRun
+): Promise<void> {
+  if (checking.running !== undefined) {
+    if (trigger === 'press') {
+      checking.running.pressedIn = pressedIn;
+      checking.running.trigger = trigger;
+    }
+    return checking.running.promise;
+  }
+  const {openings} = checking;
+  const request = {pressedIn, trigger};
+  const runChecked = (checked: NotebookCheck): Promise<void> =>
+    runCheckedNotebook(checked, checking, openings, request, checkNow, startCheckedRun);
+  const checked =
+    checking.timer !== undefined || checking.latest === undefined ? checkNow() : checking.latest;
+  const promise = runChecked(checked).finally(() => {
+    if (checking.running?.promise === promise) {
+      checking.running = undefined;
+    }
+  });
+  checking.running = {...request, promise};
+  return promise;
+}
+
+/**
+ * @sideEffect Retains the source, check and editor owners for this notebook opening.
+ */
+function useNotebookOpening(notebook: Notebook, checker: NotebookChecker) {
+  const [editors] = useState(createEditorRegistry);
+  const [mode, setMode] = useState<NotebookMode>('edit');
+  const [readerRunId, setReaderRunId] = useState<number>();
+  const templatesRef = useRef(new Map<string, PreparedTextTemplate>());
+  const sourcesRef = useRef(readSources(notebook));
+  const checkingRef = useRef<NotebookChecking>({
+    latest: undefined,
+    timer: undefined,
+    editCount: 0,
+    lastEditByCell: new Map(),
+    isOpen: true,
+    openings: 0,
+    running: undefined,
+    restoringCells: new Set(),
+    restoreRuntime: undefined,
+    presentation: 'edit',
+    admittedRuntime: undefined,
+    admittedNames: NO_ADMITTED_NAMES,
+    admittedCells: NO_ADMITTED_CELLS,
+    lastRunEditCount: undefined
+  });
+  // Each editor keeps this service while later renders attach the page's current callbacks.
+  const [language] = useState(() => createNotebookLanguage(checker));
+  return {
+    editors,
+    mode,
+    setMode,
+    readerRunId,
+    setReaderRunId,
+    templatesRef,
+    sourcesRef,
+    checkingRef,
+    language
+  };
 }

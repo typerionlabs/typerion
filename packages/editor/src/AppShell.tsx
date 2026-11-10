@@ -4,10 +4,12 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {lazy, Suspense, useEffect, useRef} from 'react';
 import type {ReactNode} from 'react';
 
-import {useEditor} from '#/EditorProvider.tsx';
+import {useApp} from '#/AppProvider.tsx';
 import {ShellContext} from '#/shellContext.ts';
 import {SHELL_SCRIPT, SIDEBAR_CHROME, SIDEBAR_HOTKEY} from '#/shellScript.ts';
 import {SidebarContents} from '#/SidebarContents.tsx';
+import {useAppDispatch, useAppSelector, useAppStore} from '#/state/app.ts';
+import type {AppState} from '#/state/app.ts';
 import {
   drawerClosed,
   drawerOpened,
@@ -19,8 +21,6 @@ import {
   shellViewportChanged,
   sidebarToggled
 } from '#/state/chrome.ts';
-import {useEditorDispatch, useEditorSelector, useEditorStore} from '#/state/store.ts';
-import type {EditorState} from '#/state/store.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -38,15 +38,15 @@ const SidebarDrawer = lazy(() =>
 
 /** The notebooks column or phone drawer around a page whose `PageFrame` owns its main landmark. */
 export function AppShell({currentId, children}: {currentId: string | undefined; children: ReactNode}) {
-  const {host} = useEditor();
-  const store = useEditorStore();
-  const dispatch = useEditorDispatch();
+  const {host} = useApp();
+  const store = useAppStore();
+  const dispatch = useAppDispatch();
   const queryClient = useQueryClient();
   const notebooks = useQuery({queryKey: NOTEBOOKS_QUERY_KEY, queryFn: host.store.list});
-  const isSidebarShown = useEditorSelector(selectIsSidebarShown);
-  const isDrawerOpen = useEditorSelector(selectIsDrawerOpen);
-  const hasDrawer = useEditorSelector(selectHasDrawer);
-  const mode = useEditorSelector(selectShellMode);
+  const isSidebarShown = useAppSelector(selectIsSidebarShown);
+  const isDrawerOpen = useAppSelector(selectIsDrawerOpen);
+  const hasDrawer = useAppSelector(selectHasDrawer);
+  const mode = useAppSelector(selectShellMode);
   const previousId = useRef(currentId);
   const Script = host.Script;
 
@@ -163,7 +163,7 @@ const content = css({flex: '1', minWidth: 'none'});
  */
 
 /** @sideEffect Connects one shell's Redux ownership to the first-paint markup and browser viewport. */
-function connectShell(store: Store<EditorState>, browser: Window): () => void {
+function connectShell(store: Store<AppState>, browser: Window): () => void {
   const root = browser.document.documentElement;
   const column = browser.matchMedia(SIDEBAR_CHROME.columnQuery);
   store.dispatch(

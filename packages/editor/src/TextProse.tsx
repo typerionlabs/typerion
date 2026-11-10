@@ -11,7 +11,8 @@ import type {
   PreparedTextTemplate,
   ShownDiagram,
   TextMarks,
-  TextRunOutput
+  TextRunOutput,
+  TextTemplateParts
 } from '#/textTemplate.ts';
 import {css} from '#styled-system/css/index.js';
 import {token} from '#styled-system/tokens/index.js';
@@ -57,7 +58,8 @@ export function TextProse({
   anchorPrefix,
   prepared,
   onTemplateChange,
-  mode = 'editing'
+  mode = 'editing',
+  parts = 'all'
 }: {
   readonly source: string;
   readonly output?: TextRunOutput;
@@ -67,35 +69,19 @@ export function TextProse({
   readonly prepared?: PreparedTextTemplate;
   readonly onTemplateChange?: (template: PreparedTextTemplate | undefined) => void;
   readonly mode?: 'article' | 'editing';
+  readonly parts?: TextTemplateParts;
 }) {
   const namespace = useId();
-  const {template, problem} = usePreparedText(source, prepared, mode);
-  const displayedTemplate = problem === undefined ? template : undefined;
-  useTemplatePublication(source, displayedTemplate, onTemplateChange);
-  const root = useTextAnchorNavigation(displayedTemplate, problem);
-  const diagrams = useTextDiagrams(displayedTemplate, output);
-  if (problem !== undefined) {
-    return (
-      <div className={prose} data-text-prose="">
-        <p role="status">{problem}</p>
-        <pre>{source}</pre>
-      </div>
-    );
+  const {template, problem} = usePreparedText(source, prepared, mode, onTemplateChange);
+  const root = useTextAnchorNavigation(template, problem);
+  const prefix = anchorPrefix ?? namespace;
+  const displayedParts = mode === 'article' || parts === 'notes' ? parts : undefined;
+  const diagrams = useTextDiagrams(template, output, marks, prefix, displayedParts);
+  if (problem !== undefined || template === undefined) {
+    return <TextProseFallback source={source} problem={problem} parts={parts} />;
   }
-  if (template === undefined) {
-    return (
-      <div className={prose} data-text-prose="" aria-busy="true">
-        <pre>{source}</pre>
-      </div>
-    );
-  }
-  const shownDiagrams = diagrams.map(shown => {
-    if (mode === 'article' && shown.problem !== undefined) {
-      return {drawing: {problem: shown.problem}, isStale: false};
-    }
-    return shown;
-  });
-  const html = fillTextTemplate(template, output, marks, shownDiagrams, anchorPrefix ?? namespace);
+  const shownDiagrams = computeShownDiagrams(diagrams, mode);
+  const html = fillTextTemplate(template, output, marks, shownDiagrams, prefix, displayedParts);
   const hasMath = template.slots.some(slot => 'formula' in slot);
   // This HTML comes only from our html:false Markdown renderer, fixed wrappers and sanitized SVG images.
   return (
@@ -116,6 +102,38 @@ export function TextProse({
   );
 }
 
+function TextProseFallback({
+  source,
+  problem,
+  parts
+}: {
+  readonly source: string;
+  readonly problem: string | undefined;
+  readonly parts: TextTemplateParts;
+}) {
+  return (
+    <div className={prose} data-text-prose="" aria-busy={problem === undefined ? true : undefined}>
+      {problem !== undefined && (
+        <p role="status">{parts === 'notes' ? 'These notes can’t be rendered.' : problem}</p>
+      )}
+      {parts !== 'notes' && <pre>{source}</pre>}
+    </div>
+  );
+}
+
+function computeShownDiagrams(
+  diagrams: readonly ShownDiagram[],
+  mode: 'article' | 'editing'
+): readonly ShownDiagram[] {
+  if (mode === 'editing') {
+    return diagrams;
+  }
+  // Reading shows a drawing's error rather than its outdated image.
+  return diagrams.map(shown =>
+    shown.problem === undefined ? shown : {drawing: {problem: shown.problem}, isStale: false}
+  );
+}
+
 /*
  * Hooks.
  */
@@ -123,7 +141,8 @@ export function TextProse({
 function usePreparedText(
   source: string,
   prepared: PreparedTextTemplate | undefined,
-  mode: 'article' | 'editing'
+  mode: 'article' | 'editing',
+  onTemplateChange: ((template: PreparedTextTemplate | undefined) => void) | undefined
 ): {readonly template: PreparedTextTemplate | undefined; readonly problem: string | undefined} {
   const [rendered, setRendered] = useState<PreparedTextTemplate | undefined>(() =>
     prepared?.source === source ? prepared : undefined
@@ -170,7 +189,9 @@ function usePreparedText(
     };
   }, [source, matchingPrepared, mode]);
 
-  return {template, problem};
+  const displayedTemplate = problem === undefined ? template : undefined;
+  useTemplatePublication(source, displayedTemplate, onTemplateChange);
+  return {template: displayedTemplate, problem};
 }
 
 function useTemplatePublication(
@@ -208,7 +229,10 @@ function useTextAnchorNavigation(template: PreparedTextTemplate | undefined, pro
 
 function useTextDiagrams(
   template: PreparedTextTemplate | undefined,
-  output: TextRunOutput | undefined
+  output: TextRunOutput | undefined,
+  marks: TextMarks | undefined,
+  anchorPrefix: string,
+  parts: TextTemplateParts | undefined
 ): readonly ShownDiagram[] {
   const theme = useShownTheme();
   const [diagrams, setDiagrams] = useState<readonly ShownDiagram[]>([]);
@@ -218,8 +242,17 @@ function useTextDiagrams(
     return () => scheduler.stop();
   }, [scheduler]);
   useEffect(() => {
-    scheduler.update(template === undefined ? [] : listTemplateDiagrams(template, output), theme);
-  }, [template, output, theme, scheduler]);
+    scheduler.update(
+      template === undefined
+        ? []
+        : listTemplateDiagrams(
+            template,
+            output,
+            parts === undefined ? undefined : {marks, anchorPrefix, parts}
+          ),
+      theme
+    );
+  }, [template, output, marks, anchorPrefix, parts, theme, scheduler]);
   return diagrams;
 }
 

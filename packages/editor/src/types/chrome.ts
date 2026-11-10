@@ -1,6 +1,8 @@
 import type {Glyph, IconButtonProps} from '@typerionlabs/ui';
 import type {ReactNode} from 'react';
 
+export type NotebookMode = 'edit' | 'read';
+
 /** One operation, shared by its bar button and its narrow-bar menu item. */
 export type PageAction = {
   readonly id: string;
@@ -16,6 +18,7 @@ export type PageAction = {
 export type PageFrameProps = {
   readonly title: string;
   readonly heading?: ReactNode;
+  readonly modeSwitch?: ReactNode;
   readonly actions?: readonly PageAction[];
   readonly primary?: PageAction;
   readonly children: ReactNode;

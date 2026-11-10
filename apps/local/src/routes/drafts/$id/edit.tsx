@@ -1,5 +1,6 @@
 import {createFileRoute} from '@tanstack/react-router';
-import {AppShell, DraftPage} from '@typerionlabs/editor';
+import {DraftPage} from '@typerionlabs/editor';
+import {AppShell} from '@typerionlabs/editor/app';
 
 /*
  * Components.

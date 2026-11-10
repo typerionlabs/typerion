@@ -14,13 +14,17 @@ import type {CellAuthoring} from '#/CellHeading.tsx';
 import type {CellProblem} from '#/cellProblems.ts';
 import {CellView} from '#/CellView.tsx';
 import {createEditorRegistry} from '#/editorRegistry.ts';
-import {IDLE_RUN} from '#/runStates.ts';
+import {ReadCell} from '#/ReadCell.tsx';
+import {applyRuntimeMessage, IDLE_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
+import {createRunStore, useCellRun} from '#/runStore.ts';
+import type {RunStore} from '#/runStore.ts';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
 import {createEditorStore} from '#/state/store.ts';
 import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
 import {captureTextOutput} from '#/textOutput.fixture.ts';
 import type {TextMarks} from '#/textTemplate.ts';
+import type {ArticleCell, ReaderRuntime} from '#/types/reader.ts';
 import type {CellEditorLinks, CellSourceView} from '#/types/source.ts';
 
 const editorLoading = await vi.hoisted(async () => {
@@ -107,6 +111,10 @@ const IDLE_AUTHORING: CellAuthoring = {
   validateName: () => undefined,
   onRename: () => undefined,
   actions: {
+    readParts: ['output'],
+    onReadPartsChange: () => undefined,
+    isPreview: false,
+    onTogglePreview: () => undefined,
     onRename: () => undefined,
     onAddBelow: () => undefined,
     onMoveUp: undefined,
@@ -188,7 +196,7 @@ test(
 );
 
 test('a Python cell offers Stop once it has run 10 s, and a TypeScript cell never does', async () => {
-  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'performance']});
   try {
     const python = await render(<RunningCell language="py" />);
     const typescript = await render(<RunningCell language="ts" />);
@@ -200,6 +208,101 @@ test('a Python cell offers Stop once it has run 10 s, and a TypeScript cell neve
 
     await expect.element(python.getByRole('button', {name: 'Stop cell running'})).toBeVisible();
     expect(typescript.container.textContent).not.toContain('Stop');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('a Python execution keeps its elapsed Stop deadline across author and preview switches, but a fresh run resets it', async () => {
+  const stopDelayMs = 10_000;
+  const channel = 'typerion-runtime';
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'performance']});
+  try {
+    const runs = createRunStore();
+    runs.update(run => applyRuntimeMessage(run, {channel, type: 'cell-started', runId: 1, name: 'running'}));
+    const execution = runs.read().cells.get('running');
+    const runtime: ReaderRuntime = {
+      runs,
+      sandboxOrigin: location.origin,
+      runtimeKey: 0,
+      runId: 1,
+      onReachCell: () => undefined,
+      onRunCell: () => undefined,
+      onStopCell: () => undefined,
+      onControlChange: () => undefined,
+      onQueryTable: async () => undefined,
+      onPickRows: () => 'refused',
+      onMatchRows: () => 'refused',
+      onRetry: () => undefined
+    };
+    const entry: ArticleCell = {
+      id: 'running',
+      cell: {
+        name: 'running',
+        language: 'py',
+        source: '',
+        read: ['output'],
+        classes: [],
+        attributes: [],
+        shell: undefined
+      }
+    };
+    const author = <RunningCell language="py" runs={runs} />;
+    const preview = (
+      <ol>
+        <ReadCell
+          entry={entry}
+          prepared={undefined}
+          marks={{citations: new Map(), notes: new Map()}}
+          problems={[]}
+          runtime={runtime}
+        />
+      </ol>
+    );
+    const screen = await render(author);
+    const stop = (): HTMLButtonElement | null =>
+      screen.container.querySelector('button[aria-label="Stop cell running"]');
+
+    await vi.advanceTimersByTimeAsync(stopDelayMs);
+    await settleRender();
+    await expect.element(screen.getByRole('button', {name: 'Stop cell running'})).toBeVisible();
+
+    await screen.rerender(preview);
+    expect(runs.read().cells.get('running')).toBe(execution);
+    expect(stop()).not.toBeNull();
+    await expect.element(screen.getByRole('button', {name: 'Stop cell running'})).toBeVisible();
+
+    await screen.rerender(author);
+    expect(runs.read().cells.get('running')).toBe(execution);
+    expect(stop()).not.toBeNull();
+    await expect.element(screen.getByRole('button', {name: 'Stop cell running'})).toBeVisible();
+
+    runs.update(run =>
+      applyRuntimeMessage(
+        applyRuntimeMessage(run, {
+          channel,
+          type: 'cell-failed',
+          runId: 1,
+          name: 'running',
+          durationMs: stopDelayMs,
+          error: 'Execution interrupted'
+        }),
+        {channel, type: 'cell-started', runId: 2, name: 'running'}
+      )
+    );
+    await settleRender();
+    expect(stop()).toBeNull();
+    await vi.advanceTimersByTimeAsync(stopDelayMs - 1);
+    await settleRender();
+    expect(stop()).toBeNull();
+
+    await screen.rerender(preview);
+    expect(stop()).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    await settleRender();
+    await expect.element(screen.getByRole('button', {name: 'Stop cell running'})).toBeVisible();
+    await screen.rerender(author);
+    expect(stop()).not.toBeNull();
   } finally {
     vi.useRealTimers();
   }
@@ -515,15 +618,31 @@ async function waitForText(locator: Locator, pattern: RegExp, timeout: number): 
 }
 
 /** A cell whose run is under way. */
-function RunningCell({language}: {language: CellLanguage}) {
+function RunningCell({language, runs}: {language: CellLanguage; runs?: RunStore}) {
   const [store] = useState(createEditorStore);
+  const [executionStore] = useState(() => {
+    if (runs !== undefined) {
+      return runs;
+    }
+    const started = createRunStore();
+    started.update(run =>
+      applyRuntimeMessage(run, {
+        channel: 'typerion-runtime',
+        type: 'cell-started',
+        runId: 1,
+        name: 'running'
+      })
+    );
+    return started;
+  });
+  const run = useCellRun(executionStore, 'running');
   const cell = {name: 'running', language, source: ''};
   return (
     <Provider store={store}>
       <CellView
         cell={cell}
         problems={[]}
-        run={{...IDLE_RUN, status: 'running'}}
+        run={run}
         runBlock={undefined}
         edits="unedited"
         view={undefined}

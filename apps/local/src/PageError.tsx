@@ -1,5 +1,5 @@
 import type {ErrorComponentProps} from '@tanstack/react-router';
-import {AppShell, PageFrame} from '@typerionlabs/editor';
+import {AppShell, PageFrame} from '@typerionlabs/editor/app';
 
 import {css} from '#styled-system/css/index.js';
 

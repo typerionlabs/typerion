@@ -42,7 +42,8 @@ export const segmentedControlRecipe = defineSlotRecipe({
       lineHeight: 'control',
       whiteSpace: 'nowrap',
       bgGradient: 'hoverTint',
-      borderRadius: 'control'
+      borderRadius: 'control',
+      _disabled: {opacity: 'disabled'}
     },
     pill: {
       position: 'absolute',

@@ -27,6 +27,8 @@ export type RunSources = ReadonlyMap<string, NonNullable<CellRun['textSource']>>
 
 export type CellRun = {
   readonly status: 'idle' | 'running' | 'finished' | 'failed' | 'skipped';
+  /** The host's monotonic execution start, shared by author and reader Stop deadlines. */
+  readonly startedAtMs: number | undefined;
   /** Advances only when the runtime commits a successful output, not on reader moves or failures. */
   readonly completedRevision: number;
   readonly durationMs: number | undefined;
@@ -93,6 +95,7 @@ export type NotebookRun = {
 
 export const IDLE_RUN: CellRun = {
   status: 'idle',
+  startedAtMs: undefined,
   completedRevision: 0,
   durationMs: undefined,
   exports: [],
@@ -133,6 +136,7 @@ export function prepareRunSources(run: NotebookRun, runId: number, sources: RunS
 /**
  * `run` after `message`. A cell keeps everything it shows while it runs again, so a quick rerun never
  * blanks its output, and each run's log and legend replace the last run's once it ends.
+ * @sideEffect Reads the monotonic clock when a cell execution starts.
  */
 export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): NotebookRun {
   switch (message.type) {
@@ -140,6 +144,7 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
       return updateCell(run, message.name, cell => ({
         ...cell,
         status: 'running',
+        startedAtMs: performance.now(),
         stop: 'none',
         textSource: readRequestTextSource(run, message, cell),
         next: FRESH_NEXT
@@ -150,6 +155,7 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         updateCell(run, message.name, cell => ({
           ...settleNext(cell),
           status: 'finished',
+          startedAtMs: undefined,
           completedRevision: cell.completedRevision + 1,
           durationMs: message.durationMs,
           exports: message.exports,
@@ -173,6 +179,7 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
       const failed = updateCell(run, message.name, cell => ({
         ...settleNext(cell),
         status: 'failed',
+        startedAtMs: undefined,
         stop: cell.stop === 'asked' ? 'stopped' : 'none',
         durationMs: message.durationMs,
         exports: [],
@@ -402,11 +409,15 @@ function readRequestTextSource(
   return sources === undefined ? cell.textSource : sources.get(message.name);
 }
 
-/** Completed requests also retire earlier sources whose host results may have been evicted. */
+/** Held cells can first start after completion, so the newest manifest keeps its checked sources. */
 function finishRunSources(run: NotebookRun, runId: number): NotebookRun {
+  let latestRunId = runId;
+  for (const pendingRunId of run.sourcesByRun.keys()) {
+    latestRunId = Math.max(latestRunId, pendingRunId);
+  }
   let sourcesByRun: Map<number, RunSources> | undefined;
   for (const pendingRunId of run.sourcesByRun.keys()) {
-    if (pendingRunId > runId) {
+    if (pendingRunId > runId || pendingRunId === latestRunId) {
       continue;
     }
     sourcesByRun ??= new Map(run.sourcesByRun);

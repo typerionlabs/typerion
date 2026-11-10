@@ -1,10 +1,10 @@
 /*
- * An author's changes to a notebook's shape: adding a cell of any kind, moving, renaming and deleting
- * one. Each lands in the store and in the page's live text together, then is saved and checked.
+ * Shape edits keep the live sources and saved notebook together. Presentation choices leave the
+ * running cells alone.
  */
 
 import type {CellEdit} from '@typerionlabs/compiler';
-import type {Cell, CellLanguage} from '@typerionlabs/format';
+import type {Cell, CellLanguage, ReadPart} from '@typerionlabs/format';
 
 import {
   computeCellRenameEdits,
@@ -13,7 +13,16 @@ import {
   validateCellName
 } from '#/cellNames.ts';
 import {computeCellStarter} from '#/cellStarters.ts';
-import {cellAdded, cellMoved, cellRemoved, cellRenamed, selectRows, selectShape} from '#/state/notebook.ts';
+import {
+  cellAdded,
+  cellMoved,
+  cellReadPartsChanged,
+  cellRemoved,
+  cellRenamed,
+  previewChanged,
+  selectRows,
+  selectShape
+} from '#/state/notebook.ts';
 import type {CellRow, CellStep} from '#/state/notebook.ts';
 import type {EditorDispatch, EditorState} from '#/state/store.ts';
 
@@ -37,6 +46,8 @@ export type AuthoringPage = {
   readonly checkIsInError: (cellName: string) => boolean;
   /** Saves and checks the notebook, since its cells changed. */
   readonly noteCellsChange: () => void;
+  /** Saves a presentation choice without checking or rerunning the cell bodies. */
+  readonly noteNotebookChange: () => void;
   /** Focuses a cell once its editor is mounted. */
   readonly focusCell: (cellName: string) => void;
 };
@@ -54,6 +65,8 @@ export type NotebookAuthoring = {
    * couldn't, or `undefined` once it has.
    */
   readonly rename: (row: CellRow, typed: string) => string | undefined;
+  readonly setReadParts: (row: CellRow, parts: readonly ReadPart[]) => void;
+  readonly togglePreview: (row: CellRow) => void;
 };
 
 /*
@@ -132,6 +145,24 @@ export function createCellAuthoring(page: AuthoringPage): NotebookAuthoring {
       }
       page.noteCellsChange();
       return undefined;
+    },
+    setReadParts: (row, parts): void => {
+      const current = readRows().find(candidate => candidate.id === row.id);
+      if (current === undefined) {
+        return;
+      }
+      const read = parts.length === 1 && parts[0] === 'output' ? undefined : parts;
+      page.dispatch(cellReadPartsChanged({id: current.id, read}));
+      page.noteNotebookChange();
+    },
+    togglePreview: (row): void => {
+      const shape = selectShape(page.readState(), page.notebookId);
+      const current = shape?.rows.entities[row.id];
+      if (current === undefined) {
+        return;
+      }
+      page.dispatch(previewChanged(shape?.preview === current.cell.name ? undefined : current.cell.name));
+      page.noteNotebookChange();
     }
   };
 }

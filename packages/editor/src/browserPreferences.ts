@@ -1,17 +1,17 @@
 import type {Store} from '@reduxjs/toolkit';
 
+import type {AppState} from '#/state/app.ts';
 import {
   keyBindingsChanged,
   preferencesLoaded,
   readStoredKeyBindings,
   selectKeyBindings
 } from '#/state/preferences.ts';
-import type {EditorState} from '#/state/store.ts';
 
 const KEY_BINDINGS_STORAGE_KEY = 'typerion:key-bindings';
 
 /** @sideEffect Connects one page's Redux preference to browser storage and other tabs. */
-export function connectBrowserPreferences(store: Store<EditorState>, browser: Window): () => void {
+export function connectBrowserPreferences(store: Store<AppState>, browser: Window): () => void {
   const read = () => {
     try {
       return readStoredKeyBindings(browser.localStorage.getItem(KEY_BINDINGS_STORAGE_KEY));

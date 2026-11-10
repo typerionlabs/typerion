@@ -5,8 +5,8 @@ import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
+import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
-import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {PageFrame} from '#/PageFrame.tsx';
 
@@ -32,13 +32,13 @@ test('the sidebar gear opens local appearance and editor settings, and every dis
   });
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const screen = await render(
-    <EditorProvider host={host} queryClient={new QueryClient()}>
+    <AppProvider host={host} queryClient={new QueryClient()}>
       <AppShell currentId={undefined}>
         <PageFrame title="Notebooks">
           <h1>Notebooks</h1>
         </PageFrame>
       </AppShell>
-    </EditorProvider>
+    </AppProvider>
   );
   await userEvent.click(screen.getByRole('button', {name: 'Open sidebar', exact: true}));
   const gear = screen.getByRole('button', {name: 'Settings', exact: true});

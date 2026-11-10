@@ -9,6 +9,7 @@ import {CellHeading} from '#/CellHeading.tsx';
 import type {CellAuthoring} from '#/CellHeading.tsx';
 import {CellMenu} from '#/CellMenu.tsx';
 import type {CellProblem} from '#/cellProblems.ts';
+import {ConsoleLogList, useIsLongRunning} from '#/cellRuntimeView.tsx';
 import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
@@ -24,12 +25,6 @@ import {css, cva} from '#styled-system/css/index.js';
 /*
  * Constants.
  */
-
-/**
- * A Python cell that runs this long offers to stop, since its loop may never end. A TypeScript loop
- * stops itself once it runs too long without a pause.
- */
-const STILL_RUNNING_MS = 10_000;
 
 const STILL_RUNNING_STATUS: CellStatus = {text: 'Still running', shortText: 'Running…', tone: 'busy'};
 
@@ -93,7 +88,7 @@ export function CellView(props: {
         cellName={sourceCell.name}
         language={sourceCell.language}
         status={computeCellStatus(problems, run, edits)}
-        runStatus={run.status}
+        run={run}
         authoring={authoring}
         dataActions={dataActions}
         onRun={links.onRun}
@@ -212,7 +207,7 @@ function TextCellView(props: CellViewProps) {
         cellName={cellName}
         language="md"
         status={computeCellStatus(problems, run, edits)}
-        runStatus={run.status}
+        run={run}
         authoring={authoring}
         dataActions={undefined}
         onRun={links.onRun}
@@ -320,7 +315,7 @@ function CellHeader({
   cellName,
   language,
   status,
-  runStatus,
+  run,
   authoring,
   dataActions,
   onRun,
@@ -330,20 +325,20 @@ function CellHeader({
   cellName: string;
   language: CellLanguage;
   status: CellStatus;
-  runStatus: CellRun['status'];
+  run: CellRun;
   authoring: CellAuthoring;
   dataActions: DataGridActions | undefined;
   onRun: () => void;
   onStop: () => void;
   textAction?: ReactNode;
 }) {
-  const isStoppable = useIsLongRunning(runStatus) && language === 'py';
+  const isStoppable = useIsLongRunning(run) && language === 'py';
   // Run is a React handler, so it waits for hydration rather than doing nothing before it.
   const isHydrated = useIsHydrated();
   return (
     <header className={cellHeader}>
       <CellHeading cellName={cellName} language={language} authoring={authoring} />
-      <StatusText status={useSettledStatus(isStoppable ? STILL_RUNNING_STATUS : status, runStatus)} />
+      <StatusText status={useSettledStatus(isStoppable ? STILL_RUNNING_STATUS : status, run.status)} />
       {isStoppable && (
         <Button size="sm" onPress={onStop} aria-label={`Stop cell ${cellName}`}>
           Stop
@@ -481,19 +476,7 @@ function ConsoleLog({run}: {run: CellRun}) {
   return (
     <div role="group" aria-label="Console">
       <span className={outputSectionLabel}>Console</span>
-      <ol className={logList} tabIndex={0} aria-label="Console output">
-        {run.omittedLogs > 0 && (
-          <li className={logLine({level: 'info'})}>
-            … {run.omittedLogs} earlier {run.omittedLogs === 1 ? 'line' : 'lines'}
-          </li>
-        )}
-        {run.logs.map((entry, index) => (
-          // A run's log only grows, so a line's place is a stable identity.
-          <li className={logLine({level: entry.level})} key={index}>
-            {entry.text}
-          </li>
-        ))}
-      </ol>
+      <ConsoleLogList run={run} />
     </div>
   );
 }
@@ -667,36 +650,6 @@ const valuePreview = css({
   whiteSpace: 'nowrap'
 });
 
-const logList = css({
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 'log',
-  maxHeight: 'log',
-  overflowY: 'auto',
-  overscrollBehavior: 'contain'
-});
-
-const logLine = cva({
-  base: {
-    fontFamily: 'code',
-    fontSize: 'log',
-    lineHeight: 'body',
-    color: 'text',
-    // A logged value can be long or span lines, as a stack trace does.
-    whiteSpace: 'pre-wrap',
-    overflowWrap: 'anywhere'
-  },
-  variants: {
-    level: {
-      log: {},
-      info: {},
-      warn: {color: 'warning'},
-      error: {color: 'danger'},
-      debug: {color: 'text.muted'}
-    }
-  }
-});
-
 /*
  * Helpers.
  */
@@ -714,25 +667,6 @@ function readOutputError(run: CellRun): string | undefined {
     return undefined;
   }
   return run.error;
-}
-
-/**
- * Whether the run under way has gone on past `STILL_RUNNING_MS`.
- * @sideEffect Times the run.
- */
-function useIsLongRunning(runStatus: CellRun['status']): boolean {
-  const [isLong, setIsLong] = useState(false);
-  useEffect(() => {
-    if (runStatus !== 'running') {
-      return undefined;
-    }
-    const timer = window.setTimeout(() => setIsLong(true), STILL_RUNNING_MS);
-    return () => {
-      window.clearTimeout(timer);
-      setIsLong(false);
-    };
-  }, [runStatus]);
-  return runStatus === 'running' && isLong;
 }
 
 /**

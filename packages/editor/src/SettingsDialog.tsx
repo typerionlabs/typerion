@@ -12,8 +12,8 @@ import type {SegmentOption} from '@typerionlabs/ui';
 import {useId} from 'react';
 
 import {useKeyBindings} from '#/keyBindings.ts';
+import {useAppDispatch} from '#/state/app.ts';
 import {keyBindingsChanged} from '#/state/preferences.ts';
-import {useEditorDispatch} from '#/state/store.ts';
 import type {EditorHost} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -34,7 +34,7 @@ export function SettingsDialog({
 }) {
   const hintId = useId();
   const keyBindings = useKeyBindings();
-  const dispatch = useEditorDispatch();
+  const dispatch = useAppDispatch();
   const shownTheme = useShownTheme();
   return (
     <Dialog

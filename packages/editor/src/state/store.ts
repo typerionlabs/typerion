@@ -1,41 +1,43 @@
-import {combineSlices, configureStore} from '@reduxjs/toolkit';
+import type {WithSlice} from '@reduxjs/toolkit';
 import {useDispatch, useSelector, useStore} from 'react-redux';
 
+import {createAppStore} from '#/state/app.ts';
+import type {AppState, AppStore} from '#/state/app.ts';
 import {cellsSlice} from '#/state/cells.ts';
 import {checkSlice} from '#/state/check.ts';
-import {chromeSlice} from '#/state/chrome.ts';
 import {draftSlice} from '#/state/draft.ts';
 import {notebookSlice} from '#/state/notebook.ts';
-import {preferencesSlice} from '#/state/preferences.ts';
 import {textSlice} from '#/state/text.ts';
 
-/*
- * Constants.
- */
+export type EditorState = AppState &
+  WithSlice<typeof cellsSlice> &
+  WithSlice<typeof checkSlice> &
+  WithSlice<typeof draftSlice> &
+  WithSlice<typeof notebookSlice> &
+  WithSlice<typeof textSlice>;
 
-const rootReducer = combineSlices(
-  cellsSlice,
-  checkSlice,
-  chromeSlice,
-  draftSlice,
-  notebookSlice,
-  preferencesSlice,
-  textSlice
-);
+export type EditorStore = Omit<AppStore, 'getState'> & {getState(): EditorState};
+export type EditorDispatch = EditorStore['dispatch'];
 
-/*
- * Inferred types.
- */
+/** Adds author state to this page's store without dispatching during a React render. */
+export function injectEditorStore(store: AppStore): EditorStore {
+  const reducer = store.reducer
+    .inject(cellsSlice)
+    .inject(checkSlice)
+    .inject(draftSlice)
+    .inject(notebookSlice)
+    .inject(textSlice);
+  // RTK supplies real slice defaults before the first action, including on the server.
+  // Its snapshots are cached by state identity. Dispatch and subscriptions remain the app store's.
+  const selectState = reducer.selector(state => state);
+  return {...store, getState: () => selectState(store.getState())};
+}
 
-export type EditorState = ReturnType<typeof rootReducer>;
-
-export type EditorDispatch = ReturnType<typeof createEditorStore>['dispatch'];
-
-/**
- * One store per page in the browser and per request on the server, so no two readers ever share one.
- */
-export function createEditorStore() {
-  return configureStore({reducer: rootReducer});
+/** A standalone, fully initialized author store for consumers without an app provider. */
+export function createEditorStore(): EditorStore {
+  const store = injectEditorStore(createAppStore());
+  store.dispatch({type: 'editor/initialized'});
+  return store;
 }
 
 /*
@@ -46,4 +48,4 @@ export const useEditorDispatch = useDispatch.withTypes<EditorDispatch>();
 
 export const useEditorSelector = useSelector.withTypes<EditorState>();
 
-export const useEditorStore = useStore.withTypes<ReturnType<typeof createEditorStore>>();
+export const useEditorStore = useStore.withTypes<EditorStore>();

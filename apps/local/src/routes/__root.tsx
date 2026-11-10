@@ -1,7 +1,7 @@
 import type {QueryClient} from '@tanstack/react-query';
 import {createRootRouteWithContext, HeadContent, Outlet, Scripts, useRouter} from '@tanstack/react-router';
-import {AppShell, EditorProvider, PageFrame, SHELL_HEAD_SCRIPT} from '@typerionlabs/editor';
-import type {EditorHost} from '@typerionlabs/editor';
+import {AppProvider, AppShell, PageFrame, SHELL_HEAD_SCRIPT} from '@typerionlabs/editor/app';
+import type {EditorHost} from '@typerionlabs/editor/app';
 import {
   EARLY_INPUT_SCRIPT,
   FONT_PRELOADS,
@@ -65,9 +65,9 @@ function RootDocument() {
       <body>
         {/* Every address is a path of this app, with no base path to add, so a link's href is as written. */}
         <LinkProvider navigate={href => void router.navigate({href})}>
-          <EditorProvider host={host} queryClient={queryClient}>
+          <AppProvider host={host} queryClient={queryClient}>
             <Outlet />
-          </EditorProvider>
+          </AppProvider>
         </LinkProvider>
         <Scripts />
       </body>

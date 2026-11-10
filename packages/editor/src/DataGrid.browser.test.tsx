@@ -26,6 +26,10 @@ const PHONE_WIDTH = 390;
 const PHONE_HEIGHT = 844;
 
 const ACTIONS: CellActions = {
+  readParts: ['output'],
+  onReadPartsChange: () => undefined,
+  isPreview: false,
+  onTogglePreview: () => undefined,
   onRename: () => undefined,
   onAddBelow: () => undefined,
   onMoveUp: undefined,

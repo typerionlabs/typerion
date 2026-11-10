@@ -6,7 +6,7 @@ import {useEffect, useEffectEvent, useId, useState} from 'react';
 
 import {DraftConflict} from '#/DraftConflict.tsx';
 import {computeOpeningState, createDraftSaver} from '#/draftSaver.ts';
-import {useEditor} from '#/EditorProvider.tsx';
+import {EditorProvider, useEditor} from '#/EditorProvider.tsx';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import {NotebookView} from '#/NotebookView.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
@@ -27,6 +27,14 @@ const NOT_FOUND = 'not-found';
 
 /** A notebook's editor, which keeps every edit in the host's store. */
 export function DraftPage({id}: {id: string}) {
+  return (
+    <EditorProvider>
+      <DraftPageContent id={id} />
+    </EditorProvider>
+  );
+}
+
+function DraftPageContent({id}: {id: string}) {
   const {host} = useEditor();
   const opening = useQuery({
     queryKey: computeOpeningKey(id),

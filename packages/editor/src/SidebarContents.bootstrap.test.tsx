@@ -6,8 +6,8 @@ import {renderToString} from 'react-dom/server';
 import {expect, onTestFinished, test} from 'vitest';
 import {page} from 'vitest/browser';
 
+import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
-import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {PageFrame} from '#/PageFrame.tsx';
 import {SHELL_HEAD_SCRIPT, SIDEBAR_CHROME} from '#/shellScript.ts';
@@ -58,13 +58,13 @@ test('cached first-paint links keep prototype ids and literal titles without run
   runServerScript(SHELL_HEAD_SCRIPT);
   container.innerHTML = renderToString(
     <LinkProvider navigate={host.navigate}>
-      <EditorProvider host={host} queryClient={query}>
+      <AppProvider host={host} queryClient={query}>
         <AppShell currentId="__proto__">
           <PageFrame title="Cached notebooks" heading={<h1>Cached notebooks</h1>}>
             <p>Notebook content</p>
           </PageFrame>
         </AppShell>
-      </EditorProvider>
+      </AppProvider>
     </LinkProvider>
   );
   document.body.appendChild(container);

@@ -2,6 +2,7 @@ import {useHotkey} from '@tanstack/react-hotkeys';
 import type {HotkeyChord} from '@tanstack/react-hotkeys';
 import {playGlyph, useIsHydrated} from '@typerionlabs/ui';
 
+import {checkIsPageCovered} from '#/lib/appHotkeys.ts';
 import type {PageAction} from '#/types/chrome.ts';
 
 /*
@@ -32,17 +33,4 @@ export function useRunAllAction(onRunAll: () => void): PageAction {
     isDisabled: !isHydrated,
     onAction: onRunAll
   };
-}
-
-/*
- * Helpers.
- */
-
-/**
- * Whether a modal dialog covers the page, as React Aria hides everything outside one. A key that acts on
- * the notebook behind it waits until it closes.
- */
-function checkIsPageCovered(): boolean {
-  const main = document.querySelector('main');
-  return main !== null && main.closest('[aria-hidden="true"], [inert]') !== null;
 }

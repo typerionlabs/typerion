@@ -7,10 +7,10 @@ import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
+import {AppProvider} from '#/AppProvider.tsx';
 import {createCellAuthoring} from '#/cellAuthoring.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {SAVE_DELAY_MS} from '#/draftSaver.ts';
-import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {notebookLaidOut, selectRows} from '#/state/notebook.ts';
@@ -340,6 +340,7 @@ test('an exhausted add leaves sources, notebook state, focus and saves untouched
     editCell: vi.fn(),
     checkIsInError: () => false,
     noteCellsChange,
+    noteNotebookChange: vi.fn(),
     focusCell
   });
   const before = store.getState();
@@ -375,9 +376,9 @@ async function openPage(text = TEXT) {
     notebooks: {[NOTEBOOK_ID]: text}
   });
   const screen = await render(
-    <EditorProvider host={host} queryClient={new QueryClient()}>
+    <AppProvider host={host} queryClient={new QueryClient()}>
       <DraftPage id={NOTEBOOK_ID} />
-    </EditorProvider>
+    </AppProvider>
   );
   await expect.element(screen.getByRole('button', {name: 'Add a TypeScript cell'})).toBeEnabled();
   return {host, screen};

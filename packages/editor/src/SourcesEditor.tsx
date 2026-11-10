@@ -8,6 +8,12 @@ import {createSourceEditorSpanMapper} from '#/lib/sourceCoordinates.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
+ * Constants.
+ */
+
+const NO_PROBLEMS: readonly CellProblem[] = [];
+
+/*
  * Components.
  */
 
@@ -15,7 +21,7 @@ import {css} from '#styled-system/css/index.js';
 export function SourcesEditor({
   source,
   readSource,
-  problems,
+  problems = NO_PROBLEMS,
   checkedSource = source,
   onSourceChange,
   onRun,
@@ -24,7 +30,7 @@ export function SourcesEditor({
 }: {
   readonly source: string;
   readonly readSource: () => string;
-  readonly problems: readonly CellProblem[];
+  readonly problems?: readonly CellProblem[];
   readonly checkedSource?: string;
   readonly onSourceChange: (source: string) => void;
   readonly onRun: () => void;

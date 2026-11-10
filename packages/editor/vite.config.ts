@@ -18,6 +18,8 @@ const NODE_SUITES = [
   'src/gridVim.test.ts',
   'src/dotWorkerClient.test.ts',
   'src/notebookText.test.ts',
+  'src/readerPreparation.test.ts',
+  'src/ReadCodeBlock.server.test.tsx',
   'src/state/text.test.ts',
   'src/runStates.test.ts',
   'src/textValues.test.ts',

@@ -20,7 +20,7 @@ import {
 import {useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {RefObject} from 'react';
 
-import {useEditor} from '#/EditorProvider.tsx';
+import {useApp} from '#/AppProvider.tsx';
 import {ShellContext} from '#/shellContext.ts';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
 import type {PageAction, PageFrameProps} from '#/types/chrome.ts';
@@ -33,8 +33,15 @@ const NO_ACTIONS: readonly PageAction[] = [];
 type Fold = 'none' | 'normal' | 'wide';
 
 /** The page's sole main landmark, with its own sticky bar and editable heading. */
-export function PageFrame({title, heading, actions = NO_ACTIONS, primary, children}: PageFrameProps) {
-  const {host} = useEditor();
+export function PageFrame({
+  title,
+  heading,
+  modeSwitch,
+  actions = NO_ACTIONS,
+  primary,
+  children
+}: PageFrameProps) {
+  const {host} = useApp();
   const pathname = host.usePathname();
   const isInShell = useContext(ShellContext) !== undefined;
   const barRef = useRef<HTMLElement>(null);
@@ -58,6 +65,7 @@ export function PageFrame({title, heading, actions = NO_ACTIONS, primary, childr
             </div>
           )}
         </div>
+        {modeSwitch}
         <div className={barEnd({fold})}>
           {controls.map(action => (
             <ActionButton

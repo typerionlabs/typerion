@@ -5,6 +5,7 @@ import {useId, useState} from 'react';
 import type {NotebookAuthoring} from '#/cellAuthoring.ts';
 import {AddCellRow, CellGap} from '#/CellGap.tsx';
 import type {CellAuthoring} from '#/CellHeading.tsx';
+import {DEFAULT_READ_PARTS} from '#/readPresentation.ts';
 import type {CellRow} from '#/state/notebook.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -19,11 +20,13 @@ import {css} from '#styled-system/css/index.js';
  */
 export function CellList({
   rows,
+  preview,
   listRef,
   authoring,
   renderCell
 }: {
   readonly rows: readonly CellRow[];
+  readonly preview: string | undefined;
   readonly listRef: Ref<HTMLOListElement>;
   /** Made as each change starts, since it reaches the page's live text. */
   readonly authoring: () => NotebookAuthoring;
@@ -58,6 +61,10 @@ export function CellList({
       return refusal;
     },
     actions: {
+      readParts: row.cell.read ?? DEFAULT_READ_PARTS,
+      onReadPartsChange: parts => authoring().setReadParts(row, parts),
+      isPreview: preview === row.cell.name,
+      onTogglePreview: () => authoring().togglePreview(row),
       onRename: () => setRenamingId(row.id),
       // The last cell has no + under it, so its choice is the row of kinds.
       onAddBelow: () => {

@@ -166,6 +166,29 @@ App builds ship one `THIRD_PARTY_NOTICES.txt` for the whole application, includi
 inventory and additional font and embedded-engine terms. Development serves the rendering
 supplement; production adds the dependency inventory. Notices are not stored in notebooks.
 
+## Notebook presentation
+
+Edit and Preview share the same running notebook. Switching with the mode control or Mod+E keeps
+module values and chosen controls. Preview shows an article, without cell editors or Sources.
+The cell menu's Code and Output choices persist in the notebook: an omitted `read` shows output,
+`read: []` shows neither, and `read: ['code']` shows source without starting that body. A displayed
+output can still run hidden inputs it needs.
+
+Hosts import `AppProvider` and app chrome from `@typerionlabs/editor/app`. Load `DraftPage` from
+`@typerionlabs/editor` only for authoring. It injects the editing reducers into that provider's
+existing store rather than creating another store.
+
+For a standalone reader, prepare the exact notebook and its real compiler build with
+`prepareNotebookReader` from `@typerionlabs/editor/reader/prepare` at the build or server boundary.
+Pass the trusted result to `NotebookReader` from `@typerionlabs/editor/reader`; it needs no editor
+provider. Keep the preparation entry out of the browser reader bundle. Replacing its source object
+or sandbox origin starts a separate runtime owner.
+
+Prepared prose and plain source render on the server. Syntax coloring loads near its code block,
+without CodeMirror. Output bodies start within 400 px of the notebook document's viewport, through
+the full held manifest. Visibility separately controls clock ticks. App shortcuts currently apply
+to the notebook document, not a focused view iframe.
+
 ## Vega-Lite chart scrolling
 
 When an interval selection binds scales (`bind: "scales"`), plain wheel scrolling stays with the

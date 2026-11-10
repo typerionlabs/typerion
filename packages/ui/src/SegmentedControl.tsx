@@ -25,6 +25,7 @@ export type SegmentedControlProps<Id extends string> = {
   label: string;
   selected: Id;
   onChange: (id: Id) => void;
+  isDisabled?: boolean;
 } & (
   | {show?: 'iconAndLabel'; options: readonly SegmentOption<Id>[]}
   | {show: 'icon'; options: readonly (SegmentOption<Id> & {readonly icon: Glyph})[]; shortcut?: HotkeyChord}
@@ -60,6 +61,7 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
       ref={groupRef}
       className={classes.track}
       aria-label={label}
+      isDisabled={props.isDisabled}
       // React Aria passes only the attributes it knows, which leaves out `aria-keyshortcuts`.
       render={groupProps => <div {...groupProps} aria-keyshortcuts={ariaShortcuts} />}
       selectionMode="single"

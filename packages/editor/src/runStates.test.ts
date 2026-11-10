@@ -1,7 +1,7 @@
 import type {ControlDescriptor, ControlSnapshot, ControlValue, RuntimeMessage} from '@typerionlabs/runtime';
 import {describeFileChoice} from '@typerionlabs/runtime';
 import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
-import {expect, test} from 'vitest';
+import {describe, expect, test} from 'vitest';
 
 import {
   applyRuntimeMessage,
@@ -182,8 +182,6 @@ test('a completion releases older unreported sources but keeps later queued requ
       ['right', ['right queued']]
     ])
   );
-  run = applyRuntimeMessage(run, {channel: CHANNEL, type: 'run-finished', runId: 2});
-  expect([...run.sourcesByRun.keys()]).toEqual([]);
 });
 
 test.each(['failed', 'skipped'] as const)(
@@ -662,6 +660,42 @@ test('reader-file: a compatible pending choice waits for actual runtime acceptan
   expect(
     await readFileSnapshotValue(accepted.cells.get('a')?.controlState ?? [], 'picked').files[0]?.text()
   ).toBe('new csv bytes');
+});
+
+describe('held manifest sources', () => {
+  test('a first delayed text result uses its manifest after completion and after replacement', () => {
+    let run = prepareRunSources(
+      NO_RUN,
+      0,
+      new Map([['a', {source: 'First ${left}.', expressions: ['left']}]])
+    );
+    run = applyAll(
+      [
+        {channel: CHANNEL, type: 'run-finished', runId: 0},
+        started(0),
+        {channel: CHANNEL, type: 'cell-text', name: 'a', values: ['first result']}
+      ],
+      run
+    );
+    expect(projectTextValues(run.cells.get('a')?.text)).toEqual(new Map([['left', ['first result']]]));
+
+    run = prepareRunSources(
+      run,
+      1,
+      new Map([['a', {source: 'Replacement ${right}.', expressions: ['right']}]])
+    );
+    run = applyAll(
+      [
+        {channel: CHANNEL, type: 'run-finished', runId: 0},
+        {channel: CHANNEL, type: 'run-finished', runId: 1},
+        started(1),
+        {channel: CHANNEL, type: 'cell-text', name: 'a', values: ['replacement result']}
+      ],
+      run
+    );
+    expect(projectTextValues(run.cells.get('a')?.text)).toEqual(new Map([['right', ['replacement result']]]));
+    expect([...run.sourcesByRun.keys()]).toEqual([1]);
+  });
 });
 
 /*

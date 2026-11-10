@@ -9,10 +9,10 @@ import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
+import {AppProvider} from '#/AppProvider.tsx';
 import {DataCellBody} from '#/DataCellBody.tsx';
 import type * as GridModule from '#/DataGrid.tsx';
 import {DraftPage} from '#/DraftPage.tsx';
-import {EditorProvider} from '#/EditorProvider.tsx';
 import {createEditorRegistry} from '#/editorRegistry.ts';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {pressRunAll} from '#/runtimePage.fixture.tsx';
@@ -116,9 +116,9 @@ test(
       notebooks: {data: NOTEBOOK}
     });
     const screen = await render(
-      <EditorProvider host={host} queryClient={new QueryClient()}>
+      <AppProvider host={host} queryClient={new QueryClient()}>
         <DraftPage id="data" />
-      </EditorProvider>
+      </AppProvider>
     );
     const grid = screen.getByRole('grid', {name: 'Data of cell observations'});
     await expect.element(grid, {timeout: TIMEOUT_MS}).toBeVisible();
@@ -210,9 +210,9 @@ test(
       }
     });
     const screen = await render(
-      <EditorProvider host={host} queryClient={new QueryClient()}>
+      <AppProvider host={host} queryClient={new QueryClient()}>
         <DraftPage id="append" />
-      </EditorProvider>
+      </AppProvider>
     );
     const grid = screen.getByRole('grid', {name: 'Data of cell observations'});
     await expect.element(grid, {timeout: TIMEOUT_MS}).toBeVisible();
@@ -279,9 +279,9 @@ test(
       notebooks: {vim: notebook}
     });
     const screen = await render(
-      <EditorProvider host={host} queryClient={new QueryClient()}>
+      <AppProvider host={host} queryClient={new QueryClient()}>
         <DraftPage id="vim" />
-      </EditorProvider>
+      </AppProvider>
     );
     await expect.element(screen.getByText('No type errors'), {timeout: TIMEOUT_MS}).toBeVisible();
     await expect
@@ -326,9 +326,9 @@ test(
       notebooks: {diagnostic: notebook}
     });
     const screen = await render(
-      <EditorProvider host={host} queryClient={new QueryClient()}>
+      <AppProvider host={host} queryClient={new QueryClient()}>
         <DraftPage id="diagnostic" />
-      </EditorProvider>
+      </AppProvider>
     );
     const grid = screen.getByRole('grid', {name: 'Data of cell observations'});
     await expect.element(grid, {timeout: TIMEOUT_MS}).toBeVisible();
@@ -363,9 +363,9 @@ test(
       notebooks: {escape: notebook}
     });
     const screen = await render(
-      <EditorProvider host={host} queryClient={new QueryClient()}>
+      <AppProvider host={host} queryClient={new QueryClient()}>
         <DraftPage id="escape" />
-      </EditorProvider>
+      </AppProvider>
     );
     await expect.element(screen.getByText('No type errors'), {timeout: TIMEOUT_MS}).toBeVisible();
     await expect

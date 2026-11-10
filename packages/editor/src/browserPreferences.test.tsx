@@ -1,8 +1,8 @@
 import {expect, onTestFinished, test, vi} from 'vitest';
 
 import {connectBrowserPreferences} from '#/browserPreferences.ts';
+import {createAppStore} from '#/state/app.ts';
 import {keyBindingsChanged, selectKeyBindings} from '#/state/preferences.ts';
-import {createEditorStore} from '#/state/store.ts';
 
 const STORAGE_KEY = 'typerion:key-bindings';
 
@@ -10,7 +10,7 @@ test('the page loads a browser choice, persists edits and follows validated cros
   const previous = localStorage.getItem(STORAGE_KEY);
   onTestFinished(() => restore(previous));
   localStorage.setItem(STORAGE_KEY, 'vim');
-  const store = createEditorStore();
+  const store = createAppStore();
   const disconnect = connectBrowserPreferences(store, window);
   onTestFinished(disconnect);
   expect(selectKeyBindings(store.getState())).toBe('vim');
@@ -36,7 +36,7 @@ test('blocked storage still changes this page and survives effect reconnection w
     get.mockRestore();
     set.mockRestore();
   });
-  const store = createEditorStore();
+  const store = createAppStore();
   const disconnect = connectBrowserPreferences(store, window);
   store.dispatch(keyBindingsChanged('vim'));
   expect(selectKeyBindings(store.getState())).toBe('vim');
@@ -44,7 +44,7 @@ test('blocked storage still changes this page and survives effect reconnection w
   const reconnect = connectBrowserPreferences(store, window);
   onTestFinished(reconnect);
   expect(selectKeyBindings(store.getState())).toBe('vim');
-  const other = createEditorStore();
+  const other = createAppStore();
   const disconnectOther = connectBrowserPreferences(other, window);
   onTestFinished(disconnectOther);
   expect(selectKeyBindings(other.getState())).toBe('standard');

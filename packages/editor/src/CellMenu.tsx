@@ -1,3 +1,4 @@
+import type {ReadPart} from '@typerionlabs/format';
 import {
   addGlyph,
   downloadGlyph,
@@ -6,10 +7,12 @@ import {
   IconButton,
   Menu,
   MenuItem,
+  MenuSection,
   MenuSeparator,
   MenuTrigger,
   moreHorizontalGlyph,
   renameGlyph,
+  previewGlyph,
   useIsHydrated
 } from '@typerionlabs/ui';
 import {useEffect, useId, useState} from 'react';
@@ -28,6 +31,10 @@ export type CellActions = {
   readonly onMoveUp: (() => void) | undefined;
   readonly onMoveDown: (() => void) | undefined;
   readonly onDelete: () => void;
+  readonly readParts: readonly ReadPart[];
+  readonly onReadPartsChange: (parts: readonly ReadPart[]) => void;
+  readonly isPreview: boolean;
+  readonly onTogglePreview: () => void;
 };
 
 /*
@@ -36,6 +43,9 @@ export type CellActions = {
 
 /** How long a first press of Delete waits for the confirming second. */
 const DELETE_CONFIRM_MS = 4000;
+
+const PREVIEW_KEYS = ['preview'] as const;
+const NO_PREVIEW_KEYS = [] as const;
 
 /*
  * Components.
@@ -72,16 +82,18 @@ export function CellMenu({
   }, [isConfirmingDelete]);
 
   const act = (key: string | number): void => {
+    if (key === 'code' || key === 'output' || key === 'preview') {
+      setIsConfirmingDelete(false);
+      return;
+    }
     if (key === 'import-table' || key === 'export-table') {
-      if (dataActions === undefined || dataActions === 'loading') {
-        throw new Error('The data grid is not ready for file actions.');
-      }
+      const fileActions = readFileActions(dataActions);
       setIsConfirmingDelete(false);
       // File pickers need this actual menu gesture, not the deferred shape-edit path.
       if (key === 'import-table') {
-        dataActions.chooseFile();
+        fileActions.chooseFile();
       } else {
-        dataActions.exportTable();
+        fileActions.exportTable();
       }
       return;
     }
@@ -149,6 +161,38 @@ export function CellMenu({
             </>
           )}
           <MenuSeparator />
+          <MenuSection
+            title="In read mode"
+            selectionMode="multiple"
+            selectedKeys={actions.readParts}
+            shouldCloseOnSelect={false}
+            onSelectionChange={keys => {
+              const parts: ReadPart[] = [];
+              if (keys === 'all' || keys.has('code')) {
+                parts.push('code');
+              }
+              if (keys === 'all' || keys.has('output')) {
+                parts.push('output');
+              }
+              actions.onReadPartsChange(parts);
+            }}
+          >
+            <MenuItem id="code">Code</MenuItem>
+            <MenuItem id="output">Output</MenuItem>
+          </MenuSection>
+          <MenuSeparator />
+          <MenuSection
+            aria-label="Notebook preview"
+            selectionMode="multiple"
+            selectedKeys={actions.isPreview ? PREVIEW_KEYS : NO_PREVIEW_KEYS}
+            shouldCloseOnSelect={false}
+            onSelectionChange={actions.onTogglePreview}
+          >
+            <MenuItem id="preview" icon={previewGlyph}>
+              Use as preview
+            </MenuItem>
+          </MenuSection>
+          <MenuSeparator />
           <MenuItem id="delete" icon={deleteGlyph} tone="danger" shouldCloseOnSelect={isConfirmingDelete}>
             {isConfirmingDelete ? 'Press again to delete' : 'Delete'}
           </MenuItem>
@@ -161,4 +205,19 @@ export function CellMenu({
   );
 }
 
+/*
+ * Styles.
+ */
+
 const announcementOnly = css({srOnly: true});
+
+/*
+ * Helpers.
+ */
+
+function readFileActions(actions: DataGridActions | 'loading' | undefined): DataGridActions {
+  if (actions === undefined || actions === 'loading') {
+    throw new Error('The data grid is not ready for file actions.');
+  }
+  return actions;
+}

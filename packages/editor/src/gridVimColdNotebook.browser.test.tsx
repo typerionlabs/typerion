@@ -5,8 +5,8 @@ import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
+import {AppProvider} from '#/AppProvider.tsx';
 import {DraftPage} from '#/DraftPage.tsx';
-import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import type * as Register from '#/vimRegister.ts';
@@ -54,9 +54,9 @@ test(
       }
     });
     const screen = await render(
-      <EditorProvider host={host} queryClient={new QueryClient()}>
+      <AppProvider host={host} queryClient={new QueryClient()}>
         <DraftPage id="queue" />
-      </EditorProvider>
+      </AppProvider>
     );
     const grid = screen.getByRole('grid', {name: 'Data of cell observations'});
     await expect.element(grid, {timeout: TIMEOUT_MS}).toBeVisible();

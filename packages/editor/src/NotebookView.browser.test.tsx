@@ -10,6 +10,7 @@ import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {cdp, page, userEvent} from 'vitest/browser';
 
+import {AppProvider} from '#/AppProvider.tsx';
 import {createDeferred} from '#/async.fixture.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {EditorProvider} from '#/EditorProvider.tsx';
@@ -45,6 +46,7 @@ const METADATA_PUBLICATION_TIMEOUT_MS = 2_000;
 const LANGUAGE_FOCUS_TIMEOUT_MS = 5_000;
 const FAILED_VIEW_HEIGHT_PX = 600;
 const CITATION_MISS_PX = 4;
+const MODE_KEYS = '{ControlOrMeta>}e{/ControlOrMeta}';
 
 const SLIDER_SOURCE = [
   "import {slider} from 'typerion:input';",
@@ -338,18 +340,20 @@ export const ready = true;
     const notebook = {...parsed.notebook, references: CITATION_SOURCES};
     const onEdit = vi.fn();
     const screen = await render(
-      <EditorProvider
+      <AppProvider
         host={createMemoryHost({sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`})}
         queryClient={new QueryClient()}
       >
-        <NotebookView
-          notebookId="author-citation"
-          notebook={notebook}
-          notices={null}
-          onEdit={onEdit}
-          renderFrame={frame => <PageFrame {...frame} />}
-        />
-      </EditorProvider>
+        <EditorProvider>
+          <NotebookView
+            notebookId="author-citation"
+            notebook={notebook}
+            notices={null}
+            onEdit={onEdit}
+            renderFrame={frame => <PageFrame {...frame} />}
+          />
+        </EditorProvider>
+      </AppProvider>
     );
     const sources = screen.getByRole('region', {name: 'Sources', exact: true});
     await expect.element(sources).toBeVisible();
@@ -472,18 +476,20 @@ Keep **this authored Markdown** unchanged.
     const notebook = parsed.notebook;
     const onEdit = vi.fn<(readNotebook: () => typeof notebook) => void>();
     const screen = await render(
-      <EditorProvider
+      <AppProvider
         host={createMemoryHost({sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`})}
         queryClient={new QueryClient()}
       >
-        <NotebookView
-          notebookId="deferred-markdown-focus"
-          notebook={notebook}
-          notices={null}
-          onEdit={onEdit}
-          renderFrame={frame => <PageFrame {...frame} />}
-        />
-      </EditorProvider>
+        <EditorProvider>
+          <NotebookView
+            notebookId="deferred-markdown-focus"
+            notebook={notebook}
+            notices={null}
+            onEdit={onEdit}
+            renderFrame={frame => <PageFrame {...frame} />}
+          />
+        </EditorProvider>
+      </AppProvider>
     );
     const proseCell = screen.getByRole('article', {name: `Cell ${survivor.name}`, exact: true});
     await expect.element(proseCell.getByRole('heading', {name: 'Surviving text', exact: true})).toBeVisible();
@@ -558,9 +564,9 @@ test(
       queryClient.clear();
     });
     const screen = await render(
-      <EditorProvider host={host} queryClient={queryClient}>
+      <AppProvider host={host} queryClient={queryClient}>
         <DraftPage id="retired" />
-      </EditorProvider>
+      </AppProvider>
     );
     const content = screen.getByRole('textbox', {name: 'Source of cell shared'});
     await expect.element(content, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
@@ -582,9 +588,9 @@ test(
     });
 
     await screen.rerender(
-      <EditorProvider host={host} queryClient={queryClient}>
+      <AppProvider host={host} queryClient={queryClient}>
         <DraftPage id="current" />
-      </EditorProvider>
+      </AppProvider>
     );
     const grid = screen.getByRole('grid', {name: 'Data of cell shared'});
     await expect.element(grid, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
@@ -613,6 +619,190 @@ test(
         {timeout: LOAD_TIMEOUT_MS}
       )
       .toEqual({...expected, source: source.replace('milo,3', 'milo,9')});
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Preview preserves live controls and unrelated module identity through Edit → Preview → Edit',
+  async () => {
+    const bodyMessage = crypto.randomUUID();
+    const evaluations = new Map<number, string>();
+    const receive = (event: MessageEvent<unknown>): void => {
+      if (
+        event.origin === `http://runnable.localhost:${SANDBOX_PORT}` &&
+        typeof event.data === 'object' &&
+        event.data !== null &&
+        'type' in event.data &&
+        event.data.type === bodyMessage &&
+        'identity' in event.data &&
+        typeof event.data.identity === 'string'
+      ) {
+        evaluations.set(evaluations.size, event.data.identity);
+      }
+    };
+    window.addEventListener('message', receive);
+    onTestFinished(() => window.removeEventListener('message', receive));
+    await renderRunnablePage(`---
+typerion: 1
+title: Live preview
+summary: ''
+---
+
+\`\`\`ts {#controls}
+${SLIDER_SOURCE}
+\`\`\`
+
+\`\`\`ts {#unrelated}
+export const identity = crypto.randomUUID();
+window.parent.postMessage({type: ${JSON.stringify(bodyMessage)}, identity}, ${JSON.stringify(window.location.origin)});
+\`\`\`
+`);
+    await waitForExport('controls', 'seen', '5');
+    await expect.poll(() => evaluations.size, {timeout: LOAD_TIMEOUT_MS}).toBe(1);
+    const identity = evaluations.get(0);
+    if (identity === undefined) {
+      throw new Error('The unrelated module must publish its real evaluation identity.');
+    }
+    await waitForExport('unrelated', 'identity', JSON.stringify(identity));
+    const runtimeFrame = page.getByTitle('Notebook runtime').element();
+    await nudgeAmount(2);
+    await waitForExport('controls', 'seen', '7');
+
+    const mode = page.getByRole('radiogroup', {name: 'Mode', exact: true});
+    await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+    await expect
+      .element(page.getByRole('textbox', {name: 'Source of cell controls'}))
+      .not.toBeInTheDocument();
+    const values = page.getByLabelText('Values of cell controls', {exact: true});
+    await expect.element(values.getByText('7', {exact: true})).toBeVisible();
+    await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('7');
+    await expect
+      .element(
+        page
+          .getByLabelText('Values of cell unrelated', {exact: true})
+          .getByText(JSON.stringify(identity), {exact: true})
+      )
+      .toBeVisible();
+    expect(page.getByTitle('Notebook runtime').element()).toBe(runtimeFrame);
+    expect(evaluations.size).toBe(1);
+
+    await nudgeAmount(1);
+    await expect.element(values.getByText('8', {exact: true})).toBeVisible();
+    await userEvent.click(mode.getByRole('radio', {name: 'Edit', exact: true}));
+    await waitForExport('controls', 'seen', '8');
+    await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('8');
+    await nudgeAmount(-1);
+    await waitForExport('controls', 'seen', '7');
+    await waitForExport('unrelated', 'identity', JSON.stringify(identity));
+    expect(page.getByTitle('Notebook runtime').element()).toBe(runtimeFrame);
+    expect(evaluations.size).toBe(1);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Preview flushes a pending text control before its mode shortcut returns to Edit',
+  async () => {
+    const screen = await renderRunnablePage(
+      notebookWithCell(
+        'words',
+        [
+          "import {text} from 'typerion:input';",
+          "export const note = text({label: 'Note', value: 'saved'});",
+          'export const echoed = note.get();'
+        ].join('\n')
+      )
+    );
+    await waitForExport('words', 'echoed', JSON.stringify('saved'));
+    const mode = screen.getByRole('radiogroup', {name: 'Mode', exact: true});
+    await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+    const field = screen.getByRole('textbox', {name: 'Note', exact: true});
+    await expect.element(field).toHaveValue('saved');
+    await userEvent.click(field);
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    try {
+      await userEvent.keyboard('{End}!');
+      await userEvent.keyboard(MODE_KEYS);
+    } finally {
+      vi.useRealTimers();
+    }
+    await expect.element(mode.getByRole('radio', {name: 'Edit', exact: true})).toBeChecked();
+    await waitForExport('words', 'echoed', JSON.stringify('saved!'));
+    await expect.element(screen.getByRole('textbox', {name: 'Note', exact: true})).toHaveValue('saved!');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Code and Output choices save an explicit empty presentation without losing the live result',
+  async () => {
+    const text = notebookWithCell('controls', SLIDER_SOURCE);
+    const notebook = readNotebookFile(text).notebook;
+    if (notebook === undefined) {
+      throw new Error('The presentation fixture must contain a valid notebook.');
+    }
+    expect(notebook.cells[0]?.read).toBeUndefined();
+    const host = createMemoryHost({
+      sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`,
+      notebooks: {presentation: text}
+    });
+    const queryClient = new QueryClient();
+    onTestFinished(() => queryClient.clear());
+    const screen = await render(
+      <AppProvider host={host} queryClient={queryClient}>
+        <DraftPage id="presentation" />
+      </AppProvider>
+    );
+    const readSavedCells = async () => {
+      const saved = await host.store.open('presentation');
+      return saved === undefined ? undefined : readNotebookFile(saved.text).notebook?.cells;
+    };
+    await waitForExport('controls', 'seen', '5');
+    await nudgeAmount(2);
+    await waitForExport('controls', 'seen', '7');
+    await expect.poll(readSavedCells, {timeout: LOAD_TIMEOUT_MS}).toEqual(notebook.cells);
+
+    await userEvent.click(screen.getByRole('button', {name: 'Actions for cell controls'}));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', {name: 'Output', exact: true}));
+    await userEvent.keyboard('{Escape}');
+    await expect
+      .poll(readSavedCells, {timeout: LOAD_TIMEOUT_MS})
+      .toEqual(notebook.cells.map(cell => ({...cell, read: []})));
+    const mode = screen.getByRole('radiogroup', {name: 'Mode', exact: true});
+    await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+    await expect
+      .element(screen.getByRole('textbox', {name: 'Source of cell controls'}))
+      .not.toBeInTheDocument();
+    await expect.element(screen.getByRole('slider', {name: 'Amount'})).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByLabelText('Values of cell controls', {exact: true}))
+      .not.toBeInTheDocument();
+
+    await userEvent.click(mode.getByRole('radio', {name: 'Edit', exact: true}));
+    await userEvent.click(screen.getByRole('button', {name: 'Actions for cell controls'}));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', {name: 'Code', exact: true}));
+    await userEvent.keyboard('{Escape}');
+    await expect
+      .poll(readSavedCells, {timeout: LOAD_TIMEOUT_MS})
+      .toEqual(notebook.cells.map(cell => ({...cell, read: ['code']})));
+    await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+    const code = screen.getByRole('region', {name: 'TypeScript source', exact: true});
+    await expect.element(code).toBeVisible();
+    expect(code.element().textContent).toBe(SLIDER_SOURCE);
+    await expect.element(screen.getByRole('slider', {name: 'Amount'})).not.toBeInTheDocument();
+
+    await userEvent.click(mode.getByRole('radio', {name: 'Edit', exact: true}));
+    await userEvent.click(screen.getByRole('button', {name: 'Actions for cell controls'}));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', {name: 'Output', exact: true}));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', {name: 'Code', exact: true}));
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(readSavedCells, {timeout: LOAD_TIMEOUT_MS}).toEqual(notebook.cells);
+    await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+    await expect.element(screen.getByRole('slider', {name: 'Amount'})).toHaveValue('7');
+    await expect
+      .element(screen.getByLabelText('Values of cell controls', {exact: true}).getByText('7', {exact: true}))
+      .toBeVisible();
   },
   TEST_TIMEOUT_MS
 );
@@ -958,18 +1148,20 @@ export const ready = true;
   const notebook = {...parsed.notebook, references: CITATION_SOURCES};
   const onEdit = vi.fn();
   const screen = await render(
-    <EditorProvider
+    <AppProvider
       host={createMemoryHost({sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`})}
       queryClient={new QueryClient()}
     >
-      <NotebookView
-        notebookId="adjacent-citations"
-        notebook={notebook}
-        notices={null}
-        onEdit={onEdit}
-        renderFrame={frame => <PageFrame {...frame} />}
-      />
-    </EditorProvider>
+      <EditorProvider>
+        <NotebookView
+          notebookId="adjacent-citations"
+          notebook={notebook}
+          notices={null}
+          onEdit={onEdit}
+          renderFrame={frame => <PageFrame {...frame} />}
+        />
+      </EditorProvider>
+    </AppProvider>
   );
   const sources = screen.getByRole('region', {name: 'Sources', exact: true});
   const editor = sources.getByRole('textbox', {name: 'Notebook sources', exact: true});

@@ -4,8 +4,8 @@ import {render} from 'vitest-browser-react';
 import {commands, page, userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
+import {AppProvider} from '#/AppProvider.tsx';
 import {DraftPage} from '#/DraftPage.tsx';
-import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 
@@ -46,9 +46,9 @@ export function renderRunnablePage(text: string): ReturnType<typeof render> {
     notebooks: {runnable: text}
   });
   return render(
-    <EditorProvider host={host} queryClient={new QueryClient()}>
+    <AppProvider host={host} queryClient={new QueryClient()}>
       <DraftPage id="runnable" />
-    </EditorProvider>
+    </AppProvider>
   );
 }
 

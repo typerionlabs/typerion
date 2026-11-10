@@ -58,6 +58,20 @@ export function computeCellProblems(
   });
 }
 
+/** Keeps both checkers' diagnostics in compiler-then-prose order. */
+export function mergeCellProblems(
+  compiled: readonly CellProblem[],
+  prose: readonly CellProblem[]
+): readonly CellProblem[] {
+  if (compiled.length === 0) {
+    return prose;
+  }
+  if (prose.length === 0) {
+    return compiled;
+  }
+  return compiled.concat(prose);
+}
+
 /** Where each line of `source` starts, as a UTF-16 offset. */
 function computeLineStarts(source: string): readonly number[] {
   return [0, ...[...source.matchAll(/\n/g)].map(match => match.index + 1)];

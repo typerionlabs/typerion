@@ -3,9 +3,9 @@ import {QueryClient} from '@tanstack/react-query';
 import {useState} from 'react';
 import {within} from 'storybook/test';
 
+import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
 import {DraftPage} from '#/DraftPage.tsx';
-import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost, SAMPLE_ID} from '#/host.fixture.ts';
 
 /*
@@ -44,10 +44,10 @@ function DraftStory({id}: {id: string}) {
   const [queryClient] = useState(() => new QueryClient());
   const [host] = useState(() => createMemoryHost({sandboxOrigin: UNSERVED_SANDBOX}));
   return (
-    <EditorProvider host={host} queryClient={queryClient}>
+    <AppProvider host={host} queryClient={queryClient}>
       <AppShell currentId={id}>
         <DraftPage id={id} />
       </AppShell>
-    </EditorProvider>
+    </AppProvider>
   );
 }

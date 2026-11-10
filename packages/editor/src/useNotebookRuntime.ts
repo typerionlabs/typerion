@@ -10,15 +10,19 @@ import type {RefObject} from 'react';
 
 import {checkIsClockPlaying, startTicking} from '#/clockTicks.ts';
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
-import {applyRuntimeMessage, NO_RUN} from '#/runStates.ts';
+import {changeReaderControl, matchRows, pickRows} from '#/readerSession.ts';
+import {applyRuntimeMessage, askToStop, NO_RUN} from '#/runStates.ts';
 import {createRunStore, useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
+import type {NotebookMode} from '#/types/chrome.ts';
+import type {ReaderRuntime} from '#/types/reader.ts';
 
 /*
  * Types.
  */
 
 type ScreenPlace = 'on-screen' | 'off-screen';
+type CellSurface = 'shown' | 'omitted';
 
 /**
  * Starts the runtime once the returned `frameRef` and `listRef` are on the page, and stops it with them.
@@ -26,7 +30,8 @@ type ScreenPlace = 'on-screen' | 'off-screen';
  */
 export function useNotebookRuntime(
   sandboxOrigin: string,
-  separation: SandboxSeparation
+  separation: SandboxSeparation = 'host',
+  presentation: NotebookMode
 ): {
   readonly runs: RunStore;
   readonly runtimeRef: RefObject<RuntimeHost | undefined>;
@@ -36,6 +41,10 @@ export function useNotebookRuntime(
   readonly restartRuntime: () => Promise<RuntimeHost | undefined>;
   readonly listRef: RefObject<HTMLOListElement | null>;
   readonly queryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
+  readonly onStopCell: ReaderRuntime['onStopCell'];
+  readonly onControlChange: ReaderRuntime['onControlChange'];
+  readonly onPickRows: ReaderRuntime['onPickRows'];
+  readonly onMatchRows: ReaderRuntime['onMatchRows'];
 } {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
@@ -73,16 +82,7 @@ export function useNotebookRuntime(
     restartingRef.current?.resolve(runtime);
     restartingRef.current = undefined;
     const stopTheme = subscribeToFrameTheme(theme => runtime.setTheme(theme));
-    const list = listRef.current;
-    if (list === null) {
-      throw new Error('A notebook rendered without its cell list.');
-    }
-    const stopWatching = watchCellsOnScreen(list, (cellName, place) => {
-      runtime.setVisible(cellName, place === 'on-screen');
-      setCellsOnScreen(current => computeOnScreen(current, cellName, place));
-    });
     return () => {
-      stopWatching();
       stopTheme();
       runtime.dispose();
       runs.update(current =>
@@ -91,6 +91,23 @@ export function useNotebookRuntime(
       runtimeRef.current = undefined;
     };
   }, [sandboxOrigin, separation, runs, frameKey]);
+
+  // Each presentation owns a different list. The runtime frame and live modules stay in place.
+  useEffect(() => {
+    const list = listRef.current;
+    const runtime = runtimeRef.current;
+    if (list === null || runtime === undefined) {
+      throw new Error('A notebook rendered without its runtime or cell list.');
+    }
+    return watchCellsOnScreen(
+      list,
+      (cellName, place) => {
+        runtime.setVisible(cellName, place === 'on-screen');
+        setCellsOnScreen(current => computeOnScreen(current, cellName, place));
+      },
+      presentation
+    );
+  }, [sandboxOrigin, separation, frameKey, presentation]);
 
   useEffect(
     () => () => {
@@ -128,7 +145,29 @@ export function useNotebookRuntime(
     return startTicking(runtime);
   }, [isTicking, frameKey]);
 
-  return {runs, runtimeRef, frameRef, frameKey, restartRuntime, listRef, queryTable};
+  const onStopCell: ReaderRuntime['onStopCell'] = cellName => {
+    runs.update(current => askToStop(current, cellName));
+    runtimeRef.current?.stopCell(cellName);
+  };
+  const onControlChange: ReaderRuntime['onControlChange'] = (cellName, controlId, value) =>
+    changeReaderControl(runtimeRef.current, runs, cellName, controlId, value);
+  const onPickRows: ReaderRuntime['onPickRows'] = (cellName, rowIds) =>
+    pickRows(runtimeRef.current, runs, cellName, rowIds);
+  const onMatchRows: ReaderRuntime['onMatchRows'] = (cellName, match) =>
+    matchRows(runtimeRef.current, runs, cellName, match);
+  return {
+    runs,
+    runtimeRef,
+    frameRef,
+    frameKey,
+    restartRuntime,
+    listRef,
+    queryTable,
+    onStopCell,
+    onControlChange,
+    onPickRows,
+    onMatchRows
+  };
 }
 
 /*
@@ -142,26 +181,62 @@ export function useNotebookRuntime(
  */
 function watchCellsOnScreen(
   list: HTMLElement,
-  onChange: (cellName: string, place: ScreenPlace) => void
+  onChange: (cellName: string, place: ScreenPlace) => void,
+  presentation: NotebookMode
 ): () => void {
-  const tracked = new Map<Element, {readonly name: string; readonly place: ScreenPlace}>();
-  const update = (cell: Element, name: string, place: ScreenPlace): void => {
+  const tracked = new Map<
+    Element,
+    {
+      readonly name: string;
+      readonly place: ScreenPlace;
+      readonly surface: CellSurface;
+    }
+  >();
+  let isWatching = true;
+  const update = (cell: Element, name: string, place: ScreenPlace, surface: CellSurface): void => {
     const previous = tracked.get(cell);
     if (previous?.name !== undefined && previous.name !== name) {
       onChange(previous.name, 'off-screen');
     }
-    tracked.set(cell, {name, place});
+    tracked.set(cell, {name, place, surface});
     onChange(name, place);
   };
   const observer = new IntersectionObserver(entries => {
+    if (!isWatching) {
+      return;
+    }
     for (const entry of entries) {
       const name = (entry.target as HTMLElement).dataset.cell;
-      if (name !== undefined && list.contains(entry.target)) {
-        update(entry.target, name, entry.isIntersecting ? 'on-screen' : 'off-screen');
+      if (
+        name !== undefined &&
+        list.contains(entry.target) &&
+        computeCellSurface(entry.target, presentation) === 'shown'
+      ) {
+        update(entry.target, name, entry.isIntersecting ? 'on-screen' : 'off-screen', 'shown');
       }
     }
   });
+  const observeSurface = (cell: HTMLElement): void => {
+    const name = cell.dataset.cell!;
+    const previous = tracked.get(cell);
+    const surface = computeCellSurface(cell, presentation);
+    if (previous !== undefined && previous.name === name && previous.surface === surface) {
+      return;
+    }
+    if (previous !== undefined) {
+      observer.unobserve(cell);
+    }
+    const previousPlace = previous?.place ?? 'on-screen';
+    const place = surface === 'omitted' ? 'on-screen' : previousPlace;
+    update(cell, name, place, surface);
+    if (surface === 'shown') {
+      observer.observe(cell);
+    }
+  };
   const observe = (): void => {
+    if (!isWatching) {
+      return;
+    }
     const cells = new Set(list.querySelectorAll<HTMLElement>('[data-cell]'));
     for (const [cell, previous] of tracked) {
       if (!cells.has(cell as HTMLElement)) {
@@ -171,14 +246,7 @@ function watchCellsOnScreen(
       }
     }
     for (const cell of cells) {
-      const name = cell.dataset.cell!;
-      const previous = tracked.get(cell);
-      if (previous === undefined) {
-        update(cell, name, 'on-screen');
-        observer.observe(cell);
-      } else if (previous.name !== name) {
-        update(cell, name, previous.place);
-      }
+      observeSurface(cell);
     }
   };
   observe();
@@ -187,11 +255,22 @@ function watchCellsOnScreen(
       observe();
     }
   });
-  additions.observe(list, {childList: true, attributes: true, attributeFilter: ['data-cell'], subtree: true});
+  additions.observe(list, {
+    childList: true,
+    attributes: true,
+    attributeFilter: ['data-cell', 'data-reader-section'],
+    subtree: true
+  });
   return () => {
+    isWatching = false;
     additions.disconnect();
     observer.disconnect();
   };
+}
+
+/** Omitted article cells keep their clocks available to visible dependents without starting a body. */
+function computeCellSurface(cell: Element, presentation: NotebookMode): CellSurface {
+  return presentation === 'read' && !cell.hasAttribute('data-reader-section') ? 'omitted' : 'shown';
 }
 
 /** `current` with the cell on or off screen, or `current` itself when nothing changed. */

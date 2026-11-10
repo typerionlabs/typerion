@@ -5,6 +5,7 @@ import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {cdp, userEvent} from 'vitest/browser';
 
+import {Button} from '#/Button.tsx';
 import {editGlyph, previewGlyph} from '#/glyphs.tsx';
 import {emulateReaderMode} from '#/media.fixture.ts';
 import {SegmentedControl} from '#/SegmentedControl.tsx';
@@ -53,6 +54,23 @@ test('Tab into the control keeps the choice, and the arrow keys choose the optio
   await userEvent.keyboard('{ArrowRight}');
 
   expect(onChange).toHaveBeenCalledWith('dark');
+});
+
+test('an unavailable choice leaves the native tab order and reads as unavailable without hover', async () => {
+  const screen = await render(
+    <>
+      <Button>Before</Button>
+      <SegmentedControl label="Appearance" options={THEMES} selected="light" onChange={vi.fn()} isDisabled />
+      <Button>After</Button>
+    </>
+  );
+  await userEvent.click(screen.getByRole('button', {name: 'Before', exact: true}));
+  await userEvent.keyboard('{Tab}');
+  await expect.element(screen.getByRole('button', {name: 'After', exact: true})).toHaveFocus();
+  await expect.element(screen.getByRole('radio', {name: 'Light', exact: true})).toBeDisabled();
+  const track = screen.getByRole('radiogroup', {name: 'Appearance'}).element();
+  expect(Number(getComputedStyle(track).opacity)).toBeLessThan(1);
+  expect((await axe.run(screen.container)).violations).toEqual([]);
 });
 
 test('the pill sits evenly inset under the chosen option, and slides only when the choice changes', async () => {

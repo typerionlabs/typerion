@@ -1,6 +1,6 @@
 import {ScriptOnce, useRouterState} from '@tanstack/react-router';
-import {createBrowserStore} from '@typerionlabs/editor';
-import type {EditorHost} from '@typerionlabs/editor';
+import {createBrowserStore} from '@typerionlabs/editor/app';
+import type {EditorHost} from '@typerionlabs/editor/app';
 
 import {computeSandboxOrigin} from '#/lib/origins.ts';
 

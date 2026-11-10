@@ -100,6 +100,8 @@ export type TextMarks = {
   >;
 };
 
+export type TextTemplateParts = 'all' | 'notes';
+
 /*
  * Constants.
  */
@@ -122,15 +124,16 @@ export function fillTextTemplate(
   output?: TextRunOutput,
   marks: TextMarks = NO_MARKS,
   diagrams: readonly ShownDiagram[] = [],
-  anchorPrefix = 'text'
+  anchorPrefix = 'text',
+  parts?: TextTemplateParts
 ): string {
   const values = projectTextValues(output);
   const readValue = (key: TextValueKey): string | undefined => values.get(key.expression)?.[key.occurrence];
   const problems = new Set<string>();
   const diagramIndices = new Map(
-    template.slots
-      .flatMap((slot, index) => ('diagram' in slot ? [index] : []))
-      .map((slot, index) => [slot, index])
+    listDiagramSlotIndices(template, parts === undefined ? undefined : {marks, anchorPrefix, parts}).map(
+      (slot, index) => [slot, index]
+    )
   );
   const shownDefinitions = selectNoteDefinitions(template, marks, anchorPrefix);
   const localBacklinks = collectNoteBacklinks(template, marks, anchorPrefix, shownDefinitions);
@@ -174,7 +177,7 @@ export function fillTextTemplate(
     ];
   });
   const notesHtml = notes.length === 0 ? '' : `<ol class="notes" aria-label="Notes">${notes.join('')}</ol>`;
-  const html = fill(template.html) + notesHtml;
+  const html = (parts === 'notes' ? '' : fill(template.html)) + notesHtml;
   const problemHtml = [...problems]
     .map(problem => `<p class="text-problem" role="status">${escapeHtml(problem)}</p>`)
     .join('');
@@ -307,10 +310,44 @@ function formatNoteReference(
 
 export function listTemplateDiagrams(
   template: PreparedTextTemplate,
-  output?: TextRunOutput
+  output?: TextRunOutput,
+  selection?: {
+    readonly marks?: TextMarks;
+    readonly anchorPrefix: string;
+    readonly parts: TextTemplateParts;
+  }
 ): readonly FilledDiagram[] {
   const values = projectTextValues(output);
-  return template.slots.flatMap(slot => ('diagram' in slot ? [fillDiagram(slot.diagram, values)] : []));
+  return listDiagramSlotIndices(template, selection).flatMap(index => {
+    const slot = template.slots[index];
+    return slot !== undefined && 'diagram' in slot ? [fillDiagram(slot.diagram, values)] : [];
+  });
+}
+
+function listDiagramSlotIndices(
+  template: PreparedTextTemplate,
+  selection: Parameters<typeof listTemplateDiagrams>[2]
+): readonly number[] {
+  if (selection === undefined) {
+    return template.slots.flatMap((slot, index) => ('diagram' in slot ? [index] : []));
+  }
+  const usedSlots = new Set<number>();
+  const collect = (html: string): void => {
+    for (const match of html.matchAll(SLOT_PATTERN)) {
+      usedSlots.add(Number(match[1]));
+    }
+  };
+  if (selection.parts === 'all') {
+    collect(template.html);
+  }
+  for (const index of selectNoteDefinitions(
+    template,
+    selection.marks ?? NO_MARKS,
+    selection.anchorPrefix
+  ).keys()) {
+    collect(template.notes[index]!.html);
+  }
+  return template.slots.flatMap((slot, index) => ('diagram' in slot && usedSlots.has(index) ? [index] : []));
 }
 
 function fillDiagram(

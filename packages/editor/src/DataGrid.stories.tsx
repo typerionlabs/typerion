@@ -5,10 +5,10 @@ import {useState} from 'react';
 import {Provider} from 'react-redux';
 import {expect, userEvent, waitFor, within} from 'storybook/test';
 
+import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
 import {DataGrid} from '#/DataGrid.tsx';
 import {DraftPage} from '#/DraftPage.tsx';
-import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {createEditorStore} from '#/state/store.ts';
 
@@ -135,10 +135,10 @@ function ConnectedGridStory() {
     })
   );
   return (
-    <EditorProvider host={host} queryClient={queryClient}>
+    <AppProvider host={host} queryClient={queryClient}>
       <AppShell currentId="grid">
         <DraftPage id="grid" />
       </AppShell>
-    </EditorProvider>
+    </AppProvider>
   );
 }

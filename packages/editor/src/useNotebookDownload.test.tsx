@@ -6,7 +6,7 @@ import {useState} from 'react';
 import {beforeEach, expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 
-import {EditorProvider} from '#/EditorProvider.tsx';
+import {AppProvider} from '#/AppProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import {PageFrame} from '#/PageFrame.tsx';
@@ -57,9 +57,9 @@ function DownloadPage({readNotebook}: {readNotebook: () => Notebook}) {
   const [host] = useState(() => createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}));
   const [queryClient] = useState(() => new QueryClient());
   return (
-    <EditorProvider host={host} queryClient={queryClient}>
+    <AppProvider host={host} queryClient={queryClient}>
       <DownloadFrame readNotebook={readNotebook} />
-    </EditorProvider>
+    </AppProvider>
   );
 }
 

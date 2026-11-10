@@ -7,8 +7,8 @@ import {renderToString} from 'react-dom/server';
 import {onTestFinished} from 'vitest';
 import {page} from 'vitest/browser';
 
+import {AppProvider, useApp} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
-import {EditorProvider, useEditor} from '#/EditorProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {PageFrame} from '#/PageFrame.tsx';
 import {SHELL_HEAD_SCRIPT, SHELL_SCRIPT, SIDEBAR_CHROME} from '#/shellScript.ts';
@@ -40,9 +40,9 @@ export async function renderEarlyShell(
   const clientQuery = new QueryClient();
   const tree = (query: QueryClient) => (
     <LinkProvider navigate={host.navigate}>
-      <EditorProvider host={host} queryClient={query}>
+      <AppProvider host={host} queryClient={query}>
         <HydrationPage />
-      </EditorProvider>
+      </AppProvider>
     </LinkProvider>
   );
   let root: Root | undefined;
@@ -93,7 +93,7 @@ export async function renderEarlyShell(
 }
 
 function HydrationPage() {
-  const {host} = useEditor();
+  const {host} = useApp();
   const currentId = host.usePathname().endsWith('/other/edit') ? 'other' : 'sample';
   return (
     <AppShell currentId={currentId}>

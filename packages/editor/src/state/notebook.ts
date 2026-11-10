@@ -5,7 +5,7 @@
 
 import {createEntityAdapter, createSlice} from '@reduxjs/toolkit';
 import type {EntityState, PayloadAction} from '@reduxjs/toolkit';
-import type {Cell, Notebook} from '@typerionlabs/format';
+import type {Cell, Notebook, ReadPart} from '@typerionlabs/format';
 import type {DataSettings} from '@typerionlabs/format/data';
 
 import {readDefaultNameNumber} from '#/cellNames.ts';
@@ -92,6 +92,18 @@ export const notebookSlice = createSlice({
     summaryChanged: (state, action: PayloadAction<string>) => {
       state.summary = action.payload;
     },
+    previewChanged: (state, action: PayloadAction<string | undefined>) => {
+      state.preview = action.payload;
+    },
+    cellReadPartsChanged: (
+      state,
+      action: PayloadAction<{readonly id: string; readonly read: readonly ReadPart[] | undefined}>
+    ) => {
+      const row = state.rows.entities[action.payload.id];
+      if (row !== undefined) {
+        row.cell.read = action.payload.read === undefined ? undefined : [...action.payload.read];
+      }
+    },
     referencesChanged: (state, action: PayloadAction<string>) => {
       state.references = action.payload;
     },
@@ -176,6 +188,8 @@ export const {
   notebookLaidOut,
   titleChanged,
   summaryChanged,
+  previewChanged,
+  cellReadPartsChanged,
   referencesChanged,
   cellAdded,
   cellRemoved,

@@ -6,9 +6,9 @@ import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
+import {AppProvider, useApp} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
 import {createDeferred} from '#/async.fixture.ts';
-import {EditorProvider, useEditor} from '#/EditorProvider.tsx';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID, SAMPLE_OPENING} from '#/host.fixture.ts';
 import {PageFrame} from '#/PageFrame.tsx';
 import {SIDEBAR_CHROME} from '#/shellScript.ts';
@@ -161,13 +161,13 @@ function ShellPage({currentId}: {currentId: string | undefined}) {
   const [host] = useState(() => createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}));
   const [queryClient] = useState(() => new QueryClient());
   return (
-    <EditorProvider host={host} queryClient={queryClient}>
+    <AppProvider host={host} queryClient={queryClient}>
       <AppShell currentId={currentId}>
         <PageFrame title="Notebooks" heading={<h1>Notebooks</h1>}>
           <p>The current notebook page.</p>
         </PageFrame>
       </AppShell>
-    </EditorProvider>
+    </AppProvider>
   );
 }
 
@@ -176,15 +176,15 @@ function RoutedPage() {
   const [queryClient] = useState(() => new QueryClient());
   return (
     <LinkProvider navigate={host.navigate}>
-      <EditorProvider host={host} queryClient={queryClient}>
+      <AppProvider host={host} queryClient={queryClient}>
         <RouteBody />
-      </EditorProvider>
+      </AppProvider>
     </LinkProvider>
   );
 }
 
 function RouteBody() {
-  const {host} = useEditor();
+  const {host} = useApp();
   return host.usePathname() === '/' ? <HomeRoute /> : <NotebookRoute />;
 }
 
@@ -213,13 +213,13 @@ function ImportRoute({host, queryClient}: {host: EditorHost; queryClient: QueryC
   const currentId = [SAMPLE_ID, OTHER_ID, IMPORTED_ID].find(id => host.paths.edit(id) === pathname);
   return (
     <LinkProvider navigate={host.navigate}>
-      <EditorProvider host={host} queryClient={queryClient}>
+      <AppProvider host={host} queryClient={queryClient}>
         <AppShell currentId={currentId}>
           <PageFrame title="Current notebook" heading={<h1>{pathname}</h1>}>
             <p>The chosen notebook is open.</p>
           </PageFrame>
         </AppShell>
-      </EditorProvider>
+      </AppProvider>
     </LinkProvider>
   );
 }

@@ -1,0 +1,193 @@
+import '#/index.css';
+import {createNotebookChecker} from '@typerionlabs/compiler/browser';
+import {readNotebookFile} from '@typerionlabs/format';
+import {expect, test} from 'vitest';
+import {render} from 'vitest-browser-react';
+import {page, userEvent} from 'vitest/browser';
+
+import {NotebookReader} from '#/NotebookReader.tsx';
+import {prepareNotebookReader} from '#/readerPreparation.ts';
+import {expectViewFrameText} from '#/runtimePage.fixture.tsx';
+import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
+import type {NotebookReaderSource} from '#/types/reader.ts';
+
+/*
+ * Constants.
+ */
+
+const LOAD_TIMEOUT_MS = 30_000;
+const TEST_TIMEOUT_MS = 60_000;
+const SANDBOX_ORIGIN = `http://reader.localhost:${SANDBOX_PORT}`;
+const REPLACEMENT_ORIGIN = `http://replacement-reader.localhost:${SANDBOX_PORT}`;
+const NEAR_SCREEN_GAP_PX = 200;
+const LONG_PROSE = Array.from({length: 120}, (_, index) => `Paragraph ${index}: the article continues.`).join(
+  '\n\n'
+);
+
+/*
+ * Tests.
+ */
+
+test(
+  'a provider-free reader reacts in prepared prose and its native iframe, and retains the control on retry',
+  async () => {
+    const source = await prepare(
+      [
+        sliderCell(3, 7),
+        '<!-- cell result -->\n\nChosen total: ${cell.measure.total}.',
+        '```ts {#drawing}\n' +
+          "import {total} from 'cell:measure';\n" +
+          "import {view} from 'typerion:view';\n" +
+          'view.textContent = `Native total: ${total}`;\n' +
+          '```',
+        '```html {for=drawing}\n<div data-view style="min-height: 80px"></div>\n```',
+        '```ts {#failure}\nthrow new Error("Reader retry is available.");\n```'
+      ].join('\n\n')
+    );
+    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    await expect.element(screen.getByText('Chosen total: 21.', {exact: true})).toBeVisible();
+    await expectViewFrameText(screen.getByTitle('View of cell drawing', {exact: true}), 'Native total: 21');
+    await nudgeAmount(2);
+    await expect.element(screen.getByRole('slider', {name: 'Amount'})).toHaveValue('5');
+    await expect.element(screen.getByText('Chosen total: 35.', {exact: true})).toBeVisible();
+    await expectViewFrameText(screen.getByTitle('View of cell drawing', {exact: true}), 'Native total: 35');
+
+    const oldRuntime = screen.getByTitle('Notebook runtime', {exact: true}).element();
+    const oldView = screen.getByTitle('View of cell drawing', {exact: true}).element();
+    await userEvent.click(screen.getByRole('button', {name: 'Retry runtime', exact: true}));
+    await expect.poll(() => oldRuntime.isConnected).toBe(false);
+    await expect.poll(() => oldView.isConnected).toBe(false);
+    await expect.element(screen.getByRole('slider', {name: 'Amount'})).toHaveValue('5');
+    await expect.element(screen.getByText('Chosen total: 35.', {exact: true})).toBeVisible();
+    await expectViewFrameText(screen.getByTitle('View of cell drawing', {exact: true}), 'Native total: 35');
+    await nudgeAmount(1);
+    await expect.element(screen.getByText('Chosen total: 42.', {exact: true})).toBeVisible();
+    await expectViewFrameText(screen.getByTitle('View of cell drawing', {exact: true}), 'Native total: 42');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'holds an offscreen shown body, then starts it and its hidden dependency before it enters the viewport',
+  async () => {
+    const source = await prepare(
+      [
+        '```ts {#ledger read=""}\nexport const ledger = {starts: 0, sourceStarts: 0};\n```',
+        '```ts {#source-only read="code"}\n' +
+          "import {ledger} from 'cell:ledger';\n" +
+          'ledger.sourceStarts += 1;\n' +
+          '```',
+        '```ts {#probe}\n' +
+          "import {slider} from 'typerion:input';\n" +
+          "import {ledger} from 'cell:ledger';\n" +
+          "const amount = slider({label: 'Amount', min: 0, max: 10, step: 1, value: 1});\n" +
+          'export const observed = amount.get() + ledger.starts * 100;\n' +
+          'export const sourceStarts = ledger.sourceStarts;\n' +
+          '```',
+        '<!-- cell distance -->\n\n' + LONG_PROSE,
+        '```ts {#dependency read=""}\nexport const answer = 41;\n```',
+        '```ts {#later}\n' +
+          "import {ledger} from 'cell:ledger';\n" +
+          "import {answer} from 'cell:dependency';\n" +
+          'ledger.starts += 1;\n' +
+          'export const reached = answer + ledger.starts;\n' +
+          '```',
+        '<!-- cell tail -->\n\n' + LONG_PROSE
+      ].join('\n\n')
+    );
+    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    await waitForValue('probe', 'observed', '1');
+    const later = screen.getByRole('listitem', {name: 'Cell later', exact: true}).element();
+    expect(later.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+    await nudgeAmount(1);
+    await waitForValue('probe', 'observed', '2');
+    await waitForValue('probe', 'sourceStarts', '0');
+    expect(readValue('later', 'reached')).toBeUndefined();
+
+    window.scrollBy({
+      top: later.getBoundingClientRect().top - window.innerHeight - NEAR_SCREEN_GAP_PX,
+      behavior: 'instant'
+    });
+    await waitForValue('later', 'reached', '42');
+    expect(later.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+    screen.getByRole('slider', {name: 'Amount'}).element().scrollIntoView({block: 'center'});
+    await nudgeAmount(1);
+    await waitForValue('probe', 'observed', '103');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test.each(['source', 'origin'] as const)(
+  'replacing the immutable %s discards a same-name cell’s old values and chosen control',
+  async replacement => {
+    const source = await prepare(sliderCell(2, 7));
+    const nextSource = replacement === 'source' ? await prepare(sliderCell(4, 11)) : source;
+    const nextOrigin = replacement === 'origin' ? REPLACEMENT_ORIGIN : SANDBOX_ORIGIN;
+    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    await waitForValue('measure', 'total', '14');
+    await nudgeAmount(3);
+    await waitForValue('measure', 'total', '35');
+    await expect.element(screen.getByRole('slider', {name: 'Amount'})).toHaveValue('5');
+    const retiredRuntime = screen.getByTitle('Notebook runtime', {exact: true}).element();
+
+    await screen.rerender(<NotebookReader source={nextSource} sandboxOrigin={nextOrigin} />);
+    await expect.poll(() => retiredRuntime.isConnected).toBe(false);
+    await waitForValue('measure', 'total', replacement === 'source' ? '44' : '14');
+    await expect
+      .element(screen.getByRole('slider', {name: 'Amount'}))
+      .toHaveValue(replacement === 'source' ? '4' : '2');
+    await nudgeAmount(1);
+    await waitForValue('measure', 'total', replacement === 'source' ? '55' : '21');
+  },
+  TEST_TIMEOUT_MS
+);
+
+/*
+ * Helpers.
+ */
+
+async function prepare(body: string): Promise<NotebookReaderSource> {
+  const parsed = readNotebookFile(
+    `---\ntyperion: 1\ntitle: Standalone reader\nsummary: A live article.\n---\n\n${body}\n`
+  );
+  if (parsed.notebook === undefined) {
+    throw new Error(`The reader fixture did not parse: ${JSON.stringify(parsed.problems)}`);
+  }
+  const notebook = parsed.notebook;
+  const checker = createNotebookChecker({resolve: async () => ({kind: 'missing'})});
+  try {
+    const outcome = await checker.check(notebook);
+    if (outcome.kind !== 'checked') {
+      throw new Error(outcome.message);
+    }
+    expect(outcome.result.problems).toEqual([]);
+    return await prepareNotebookReader({notebook, build: outcome.result, idPrefix: 'standalone-reader'});
+  } finally {
+    checker.dispose();
+  }
+}
+
+function sliderCell(value: number, multiplier: number): string {
+  return (
+    '```ts {#measure}\n' +
+    "import {slider} from 'typerion:input';\n" +
+    `export const amount = slider({label: 'Amount', min: 0, max: 10, step: 1, value: ${value}});\n` +
+    `export const total = amount.get() * ${multiplier};\n` +
+    '```'
+  );
+}
+
+async function nudgeAmount(steps: number): Promise<void> {
+  (page.getByRole('slider', {name: 'Amount'}).element() as HTMLElement).focus();
+  await userEvent.keyboard('{ArrowRight}'.repeat(steps));
+}
+
+function readValue(cellName: string, exportName: string): string | undefined {
+  const values = document.querySelector(`[aria-label="Values of cell ${cellName}"]`);
+  const term = [...(values?.querySelectorAll('dt') ?? [])].find(item => item.textContent === exportName);
+  return term?.nextElementSibling?.textContent ?? undefined;
+}
+
+async function waitForValue(cellName: string, exportName: string, value: string): Promise<void> {
+  await expect.poll(() => readValue(cellName, exportName), {timeout: LOAD_TIMEOUT_MS}).toBe(value);
+}

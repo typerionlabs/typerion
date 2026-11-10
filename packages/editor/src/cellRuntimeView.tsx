@@ -1,0 +1,131 @@
+import type {Cell} from '@typerionlabs/format';
+import type {DisplayValue, FigureValue, TableMatch, TablePage, TableQuery} from '@typerionlabs/runtime';
+import {useEffect, useState} from 'react';
+import type {ReactNode} from 'react';
+
+import {DataTable} from '#/DataTable.tsx';
+import type {PickOutcome} from '#/DataTable.tsx';
+import {DisplayFrame} from '#/DisplayFrame.tsx';
+import type {CellRun} from '#/runStates.ts';
+import {ViewFrame} from '#/ViewFrame.tsx';
+import {css, cva} from '#styled-system/css/index.js';
+
+const STILL_RUNNING_MS = 10_000;
+
+export function computeViewFrame(
+  cell: Cell,
+  run: CellRun,
+  sandboxOrigin: string,
+  runtimeKey: number
+): ReactNode {
+  if (cell.shell === undefined) {
+    return undefined;
+  }
+  return (
+    <ViewFrame
+      key={runtimeKey}
+      cellName={cell.name}
+      sandboxOrigin={sandboxOrigin}
+      legend={run.legend}
+      completedRevision={run.completedRevision}
+    />
+  );
+}
+
+/** The table on the page, or the sandbox frame for a figure. */
+export function computeFigure(
+  cellName: string,
+  run: CellRun,
+  sandboxOrigin: string,
+  figure: FigureValue | undefined,
+  tables: {
+    readonly onQueryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
+    readonly onPickRows: (rowIds: readonly string[]) => PickOutcome;
+    readonly onMatchRows: (match: TableMatch) => PickOutcome;
+  }
+): ReactNode {
+  if (run.display?.kind === 'table') {
+    return (
+      <DataTable
+        cellName={cellName}
+        table={run.display}
+        picks={run.picks}
+        onQuery={tables.onQueryTable}
+        onPick={tables.onPickRows}
+        onMatch={tables.onMatchRows}
+      />
+    );
+  }
+  return figure === undefined ? undefined : (
+    <DisplayFrame cellName={cellName} sandboxOrigin={sandboxOrigin} display={figure} />
+  );
+}
+
+/** The figure a display frame draws, or `undefined` for none, or for a table, which no frame draws. */
+export function readFigure(display: DisplayValue | undefined): FigureValue | undefined {
+  return display === undefined || display.kind === 'table' ? undefined : display;
+}
+
+export function ConsoleLogList({run}: {readonly run: CellRun}) {
+  return (
+    <ol className={logList} tabIndex={0} aria-label="Console output">
+      {run.omittedLogs > 0 && (
+        <li className={logLine({level: 'info'})}>
+          … {run.omittedLogs} earlier {run.omittedLogs === 1 ? 'line' : 'lines'}
+        </li>
+      )}
+      {run.logs.map((entry, index) => (
+        // A run's log only grows, so a line's place is a stable identity.
+        <li className={logLine({level: entry.level})} key={index}>
+          {entry.text}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** @sideEffect Reads the monotonic clock and schedules an execution's shared Stop deadline. */
+export function useIsLongRunning({status, startedAtMs}: CellRun): boolean {
+  const deadline = startedAtMs === undefined ? undefined : startedAtMs + STILL_RUNNING_MS;
+  const [elapsedDeadline, setElapsedDeadline] = useState<number | undefined>(() =>
+    status === 'running' && deadline !== undefined && performance.now() >= deadline ? deadline : undefined
+  );
+  useEffect(() => {
+    if (status !== 'running' || deadline === undefined) {
+      return;
+    }
+    const remainingMs = Math.max(0, Math.ceil(deadline - performance.now()));
+    const timer = window.setTimeout(() => setElapsedDeadline(deadline), remainingMs);
+    return () => window.clearTimeout(timer);
+  }, [status, deadline]);
+  return status === 'running' && deadline !== undefined && elapsedDeadline === deadline;
+}
+
+const logList = css({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'log',
+  maxHeight: 'log',
+  overflowY: 'auto',
+  overscrollBehavior: 'contain'
+});
+
+const logLine = cva({
+  base: {
+    fontFamily: 'code',
+    fontSize: 'log',
+    lineHeight: 'body',
+    color: 'text',
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'anywhere'
+  },
+  variants: {
+    level: {
+      log: {},
+      info: {},
+      warn: {color: 'warning'},
+      error: {color: 'danger'},
+      debug: {color: 'text.muted'}
+    }
+  }
+});

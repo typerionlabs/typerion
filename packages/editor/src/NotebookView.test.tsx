@@ -9,9 +9,9 @@ import {beforeEach, expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
+import {AppProvider} from '#/AppProvider.tsx';
 import {createDeferred} from '#/async.fixture.ts';
 import {DraftPage} from '#/DraftPage.tsx';
-import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
 import {pressRunAll} from '#/runtimePage.fixture.tsx';
 import type {EditorHost} from '#/types/host.ts';
@@ -467,8 +467,8 @@ function successfulCheck(notebook: Notebook): CheckOutcome {
 
 function Page({host, queryClient, id}: {host: EditorHost; queryClient: QueryClient; id: string}) {
   return (
-    <EditorProvider host={host} queryClient={queryClient}>
+    <AppProvider host={host} queryClient={queryClient}>
       <DraftPage id={id} />
-    </EditorProvider>
+    </AppProvider>
   );
 }
