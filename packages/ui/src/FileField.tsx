@@ -35,6 +35,8 @@ export type FileFieldProps = {
   isDisabled?: boolean;
   /** Why files of a type it takes are still turned away, such as being too large to read. */
   checkFiles?: (files: readonly File[]) => string | undefined;
+  /** Refuses the whole picker, paste or drop batch before type filtering or choosing its first file. */
+  checkSelection?: (files: readonly File[]) => string | undefined;
 };
 
 /*
@@ -66,11 +68,19 @@ export function FileField({
   value,
   onChange,
   checkFiles,
+  checkSelection,
   isDisabled = false
 }: FileFieldProps) {
   const classes = fileField();
   const hintId = useId();
-  const {refused, choose, remove} = useFileChoice({accept, count, onChange, checkFiles, isDisabled});
+  const {refused, choose, remove} = useFileChoice({
+    accept,
+    count,
+    onChange,
+    checkFiles,
+    checkSelection,
+    isDisabled
+  });
   useRefuseStrayDrops();
 
   const noun = computeNoun(accept, count);
@@ -210,14 +220,15 @@ function useFileChoice({
   count,
   onChange,
   checkFiles,
+  checkSelection,
   isDisabled
-}: Pick<FileFieldProps, 'accept' | 'count' | 'onChange' | 'checkFiles' | 'isDisabled'>) {
+}: Pick<FileFieldProps, 'accept' | 'count' | 'onChange' | 'checkFiles' | 'checkSelection' | 'isDisabled'>) {
   const [refused, setRefused] = useState<string | undefined>(undefined);
   const choose = (files: readonly File[]) => {
     if (isDisabled) {
       return;
     }
-    const choice = computeChoice(files, accept, count, checkFiles);
+    const choice = computeChoice(files, accept, count, checkFiles, checkSelection);
     switch (choice.kind) {
       case 'none':
         return;

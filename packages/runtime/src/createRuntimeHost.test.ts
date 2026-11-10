@@ -20,9 +20,10 @@ import {
   SANDBOX_ORIGIN,
   startRuntime
 } from '#/runtimeHost.fixture.ts';
+import type {CellResult, Runtime} from '#/runtimeHost.fixture.ts';
 import {LOOP_STOPPED_MESSAGE} from '#/sandbox/loopCheck.ts';
 import {EXPORT_PREVIEW_MS, MAX_DROP_CELLS, runtimeEnvelopeSchema} from '#/schemas/messages.ts';
-import type {FrameTheme, RunCell} from '#/schemas/messages.ts';
+import type {FrameTheme, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '#/theme.ts';
 
 /*
@@ -54,6 +55,89 @@ const DRAWN = {
   dark: 'dark rgb(129, 194, 253) rgb(11, 14, 20)',
   light: 'light rgb(41, 99, 202) rgb(243, 245, 249)'
 } as const;
+
+const READER_FILE_NATIVE_TIMEOUT_MS = 120_000;
+
+const EMPTY_READER_FILE_CELL = {
+  name: 'upload',
+  javascript: `import {file} from 'typerion:input';
+export const picked = file({accept: ['.txt'], label: 'Notes'});
+export const fallback = picked.isEmpty ? 7 : (await picked.get().text()).length;`
+} satisfies RunCell;
+
+const READER_FILE_CONSUMERS = [
+  {
+    name: 'reader',
+    language: 'python',
+    source: `from cell.upload import fallback
+answer = fallback + 1
+__all__ = ['answer']`
+  },
+  {
+    name: 'reader',
+    language: 'r',
+    source: `#' @export
+answer <- cell.upload::fallback + 1`
+  }
+] satisfies readonly RunCell[];
+
+const READER_FILE_ORIGINS = [
+  {
+    language: 'python',
+    source: `import os
+from pathlib import Path
+import typerion.input as ui
+picked = ui.file(accept=['.txt'], multiple=True, label='Notes')
+if not picked:
+    raise ValueError('Choose notes before reading.')
+names = [file.name for file in picked]
+sizes = [file.size for file in picked]
+checksums = [sum(Path(file).read_bytes()) for file in picked]
+paths = [os.fspath(file) for file in picked]
+__all__ = ['picked', 'names', 'sizes', 'checksums', 'paths']`,
+    large: `import os
+import typerion.input as ui
+picked = ui.file(label='Bytes')
+if picked is None:
+    raise ValueError('Choose bytes before reading.')
+with open(picked, 'rb') as stream:
+    first = stream.read(1)[0]
+    stream.seek(-1, os.SEEK_END)
+    last = stream.read(1)[0]
+answer = [os.stat(picked).st_size, first, last]
+__all__ = ['answer']`
+  },
+  {
+    language: 'r',
+    source: `#' @export
+picked <- typerion::file(accept = c(".txt"), multiple = TRUE, label = "Notes")
+if (length(picked) == 0) stop("Choose notes before reading.")
+#' @export
+names <- picked$name
+#' @export
+sizes <- picked$size
+#' @export
+checksums <- unname(vapply(as.character(picked), function(path) {
+  sum(as.integer(readBin(path, "raw", n = file.info(path)$size)))
+}, numeric(1)))
+#' @export
+paths <- picked$path`,
+    large: `picked <- typerion::file(label = "Bytes")
+if (is.null(picked)) stop("Choose bytes before reading.")
+stream <- file(picked, "rb")
+first <- as.integer(readBin(stream, "raw", n = 1))
+invisible(seek(stream, where = -1, origin = "end"))
+last <- as.integer(readBin(stream, "raw", n = 1))
+close(stream)
+#' @export
+answer <- c(file.info(picked)$size, first, last)`
+  }
+] satisfies readonly {readonly language: 'python' | 'r'; readonly source: string; readonly large: string}[];
+
+const READER_FILE_LARGE_BLOCK_BYTES = 1_000_000;
+const READER_FILE_LARGE_MIDDLE_BLOCKS = 98;
+
+const READER_FILE_NATIVE_LANGUAGES: readonly ('python' | 'r')[] = ['python', 'r'];
 
 /*
  * Tests.
@@ -1670,6 +1754,1020 @@ print('current replacement')`
     ]);
   });
 
+  test.each(READER_FILE_CONSUMERS)(
+    'reader-file: $language imports a fallback beside an empty exported file',
+    async reader => {
+      const runtime = startRuntime();
+      const baselineId = runtime.host.run([
+        {name: 'upload', javascript: 'export const fallback = 7;'},
+        reader
+      ]);
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === baselineId);
+      const baseline = runtime.messages.find(
+        message =>
+          message.type === 'cell-finished' && message.runId === baselineId && message.name === reader.name
+      );
+      expect(baseline).toMatchObject({exports: [{name: 'answer', preview: '8'}]});
+
+      const runId = runtime.host.run([EMPTY_READER_FILE_CELL, reader]);
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      const results = runtime.messages.flatMap(message =>
+        'runId' in message && message.runId === runId ? (readCellResult(message) ?? []) : []
+      );
+      expect(results.find(result => result.name === 'upload')).toMatchObject({
+        type: 'cell-finished',
+        exports: expect.arrayContaining([{name: 'fallback', preview: '7'}])
+      });
+      expect(results.find(result => result.name === reader.name)).toMatchObject({
+        type: 'cell-finished',
+        exports: [{name: 'answer', preview: '8'}]
+      });
+    },
+    READER_FILE_NATIVE_TIMEOUT_MS
+  );
+
+  test.each(READER_FILE_CONSUMERS)(
+    'reader-file: security RF-6 $language imports a scalar beside an unused throwing Proxy',
+    async reader => {
+      const runtime = startRuntime();
+      const baseline = await runReaderFileResults(runtime, [
+        {name: 'upload', javascript: 'export const fallback = 7;'},
+        reader
+      ]);
+      expect(readExport(readReaderFileResult(baseline, 'reader'), 'reader', 'answer')).toBe('8');
+      const results = await runReaderFileResults(runtime, [
+        {
+          name: 'upload',
+          javascript: `export const fallback = 7;
+export const unused = new Proxy({}, {
+  ownKeys() {
+    throw new Error('The unused Proxy export was inspected.');
+  }
+});`
+        },
+        reader
+      ]);
+      expect(readReaderFileResult(results, 'upload')).toMatchObject({
+        type: 'cell-finished',
+        exports: expect.arrayContaining([{name: 'fallback', preview: '7'}])
+      });
+      expect(readReaderFileResult(results, 'reader')).toMatchObject({
+        type: 'cell-finished',
+        exports: [{name: 'answer', preview: '8'}]
+      });
+    },
+    READER_FILE_NATIVE_TIMEOUT_MS
+  );
+
+  test('reader-file: an empty choice keeps its slot through another control rerun', async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {
+        name: 'files',
+        javascript: `import {button, file} from 'typerion:input';
+export const picked = file({accept: ['.txt'], label: 'Notes'});
+const refresh = button({label: 'Refresh'});
+export const clicks = refresh.get();
+export const fallback = picked.isEmpty ? 7 : (await picked.get().text()).length;`
+      }
+    ]);
+    const result = runtime.messages.find(
+      message => message.type === 'cell-finished' && message.name === 'files'
+    );
+    expect(result).toMatchObject({
+      controls: [
+        {kind: 'file', id: 0, label: 'Notes', accept: ['.txt'], count: 'one', value: []},
+        {kind: 'button', id: 1, label: 'Refresh', value: 0}
+      ]
+    });
+
+    runtime.host.setControl('files', 1, 1);
+    const rerun = await runtime.waitFor(message => readExport(message, 'files', 'clicks') === '1');
+    expect(rerun).toMatchObject({
+      type: 'cell-finished',
+      controls: [
+        {kind: 'file', id: 0, label: 'Notes', accept: ['.txt'], count: 'one', value: []},
+        {kind: 'button', id: 1, label: 'Refresh', value: 1}
+      ],
+      exports: expect.arrayContaining([{name: 'fallback', preview: '7'}])
+    });
+  });
+
+  test('reader-file: invalid peer controls still publish a usable chooser and readable failure', async () => {
+    const runtime = startRuntime();
+    const runId = runtime.host.run([
+      {
+        name: 'files',
+        javascript: `import {file, slider, toggle} from 'typerion:input';
+const level = slider({min: 0, max: 10, value: 5});
+export const picked = file({label: 'Notes'});
+const enabled = toggle({label: 'Enabled', value: false});
+const active = enabled.get();
+const empty = picked.isEmpty;
+const chosen = empty ? undefined : picked.get();
+const snapshot = chosen === undefined ? null : {
+  name: chosen.name,
+  type: chosen.type,
+  size: chosen.size,
+  lastModified: chosen.lastModified,
+  bytes: [...new Uint8Array(await chosen.arrayBuffer())]
+};
+level.set(Number.NaN);
+throw new Error(JSON.stringify({empty, active, snapshot}));`
+      }
+    ]);
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+    const initial = runtime.messages.find(
+      message => message.type === 'cell-failed' && message.name === 'files' && message.runId === runId
+    );
+    expect(initial).toMatchObject({
+      type: 'cell-failed',
+      name: 'files',
+      controls: [
+        {kind: 'file', id: 1, label: 'Notes', value: []},
+        {kind: 'toggle', id: 2, label: 'Enabled', value: false}
+      ]
+    });
+    if (initial?.type !== 'cell-failed') {
+      throw new Error('The completed run did not publish a readable cell failure.');
+    }
+    expect(initial.error).toContain(JSON.stringify({empty: true, active: false, snapshot: null}));
+    const chooser = readReaderFileControl(initial);
+    const bytes = [0, 255, 13];
+    const chosen = new File([new Uint8Array(bytes)], 'notes.txt', {
+      type: 'text/plain',
+      lastModified: 17
+    });
+    const selectionStart = runtime.messages.length;
+    runtime.host.setControl('files', chooser.id, {files: [chosen], key: chooser.key, revision: 1});
+    await expectReaderFileFailedChoice(runtime, selectionStart, {
+      file: chosen,
+      key: chooser.key,
+      bytes,
+      active: false
+    });
+    const toggleStart = runtime.messages.length;
+    runtime.host.setControl('files', 2, true);
+    await expectReaderFileFailedChoice(runtime, toggleStart, {
+      file: chosen,
+      key: chooser.key,
+      bytes,
+      active: true
+    });
+  });
+
+  test.each(READER_FILE_NATIVE_LANGUAGES)(
+    'reader-file: generic %s imports repeated selected files and same-metadata replacements',
+    async language => {
+      const runtime = startRuntime();
+      const upload: RunCell = {
+        name: 'upload',
+        javascript: `import {file} from 'typerion:input';
+const picked = file({accept: ['.bin'], label: 'Shared bytes'});
+const selected = picked.get();
+export const payload = {direct: selected, nested: {file: selected}, files: [selected]};`
+      };
+      const reader: RunCell = {
+        name: 'reader',
+        language,
+        source:
+          language === 'python'
+            ? `import os
+from pathlib import Path
+from cell.upload import payload
+picked = [payload['direct'], payload['nested']['file'], payload['files'][0]]
+names = [file.name for file in picked]
+sizes = [file.size for file in picked]
+types = [file.type for file in picked]
+contents = [list(Path(file).read_bytes()) for file in picked]
+assert picked[0] is picked[1] and picked[1] is picked[2]
+paths = [os.fspath(file) for file in picked]
+__all__ = ['names', 'sizes', 'types', 'contents', 'paths']`
+            : `payload <- cell.upload::payload
+picked <- list(payload$direct, payload$nested$file, payload$files[[1]])
+#' @export
+names <- vapply(picked, function(file) file$name, character(1))
+#' @export
+sizes <- vapply(picked, function(file) file$size, numeric(1))
+#' @export
+types <- vapply(picked, function(file) file$type, character(1))
+#' @export
+contents <- lapply(picked, function(file) as.integer(readBin(file$path, "raw", n = file$size)))
+#' @export
+paths <- vapply(picked, function(file) file$path, character(1))`
+      };
+      const initialRun = runtime.host.run([upload, reader]);
+      const empty = await runtime.waitFor(
+        message => message.type === 'cell-failed' && message.runId === initialRun && message.name === 'upload'
+      );
+      expect(empty).toMatchObject({waitingForFile: 'upload'});
+      let chooser = readReaderFileControl(empty);
+      const name = 'notes.bin';
+      const type = 'application/octet-stream';
+      const lastModified = 1;
+      const choices = [
+        [0, 255, 13],
+        [7, 8, 9]
+      ] as const;
+      for (const bytes of choices) {
+        const file = new File([new Uint8Array(bytes)], name, {type, lastModified});
+        runtime.host.setControl('upload', chooser.id, {
+          key: chooser.key,
+          revision: chooser.revision + 1,
+          files: [file]
+        });
+        const expected = {
+          names: [name, name, name],
+          sizes: [file.size, file.size, file.size],
+          types: [type, type, type],
+          contents: [bytes, bytes, bytes]
+        };
+        const verify: RunCell = {
+          name: 'verify',
+          javascript: `import {names, sizes, types, contents, paths} from 'cell:reader';
+export const actual = {names, sizes, types, contents};
+export const result = JSON.stringify(actual) === ${JSON.stringify(JSON.stringify(expected))}
+  && new Set(paths).size === 1;`
+        };
+        const runId = runtime.host.run([upload, reader, verify]);
+        const verified = await runtime.waitFor(
+          message =>
+            'runId' in message &&
+            message.runId === runId &&
+            (message.type === 'cell-failed' || readExport(message, 'verify', 'result') !== undefined)
+        );
+        expect(verified).toMatchObject({type: 'cell-finished', name: 'verify'});
+        expect(readExport(verified, 'verify', 'result'), readExport(verified, 'verify', 'actual')).toBe(
+          'true'
+        );
+        const published = runtime.messages.find(
+          message => message.type === 'cell-finished' && message.runId === runId && message.name === 'upload'
+        );
+        if (published === undefined) {
+          throw new Error('The selected file producer did not publish its real control state.');
+        }
+        chooser = readReaderFileControl(published);
+      }
+    },
+    READER_FILE_NATIVE_TIMEOUT_MS
+  );
+
+  test(
+    'reader-file: security RF-4 an R path alone cannot mint an original browser File',
+    async () => {
+      const runtime = startRuntime();
+      const selectedBytes = [0, 255, 13];
+      const owned: RunCell = {
+        name: 'owner',
+        language: 'r',
+        source: `#' @export
+chosen <- typerion::file(label = "Private bytes")
+if (is.null(chosen)) stop("Choose private bytes before reading.")`
+      };
+      const initialRun = runtime.host.run([owned]);
+      const empty = await runtime.waitFor(
+        message => message.type === 'cell-failed' && message.runId === initialRun && message.name === 'owner'
+      );
+      expect(empty).toMatchObject({waitingForFile: 'owner'});
+      const chooser = readReaderFileControl(empty);
+      runtime.host.setControl('owner', chooser.id, {
+        key: chooser.key,
+        revision: chooser.revision + 1,
+        files: [new File([new Uint8Array(selectedBytes)], 'private.bin', {type: 'application/octet-stream'})]
+      });
+      const peer: RunCell = {
+        name: 'peer',
+        language: 'r',
+        source: `#' @export
+returned <- cell.owner::chosen`
+      };
+      const positive: RunCell = {
+        name: 'positive',
+        javascript: `import {chosen} from 'cell:owner';
+import {returned} from 'cell:peer';
+const originals = [chosen, returned];
+export const result = originals.every(file => file instanceof File)
+  && JSON.stringify(await Promise.all(originals.map(async file =>
+    Array.from(new Uint8Array(await file.arrayBuffer()))
+  ))) === ${JSON.stringify(JSON.stringify([selectedBytes, selectedBytes]))};`
+      };
+      const ownedRun = runtime.host.run([owned, peer, positive]);
+      const original = await runtime.waitFor(
+        message =>
+          'runId' in message &&
+          message.runId === ownedRun &&
+          (message.type === 'cell-failed' || readExport(message, 'positive', 'result') !== undefined)
+      );
+      expect(original).toMatchObject({type: 'cell-finished', name: 'positive'});
+      expect(readExport(original, 'positive', 'result')).toBe('true');
+
+      const privateOwner: RunCell = {
+        name: 'owner',
+        language: 'r',
+        source: `chosen <- typerion::file(label = "Private bytes")
+if (is.null(chosen)) stop("Choose private bytes before reading.")
+stopifnot(identical(as.integer(readBin(chosen$path, "raw", n = chosen$size)), c(0L, 255L, 13L)))
+#' @export
+path <- chosen$path`
+      };
+      const pathPeer: RunCell = {
+        name: 'pathpeer',
+        language: 'r',
+        source: `path <- cell.owner::path
+#' @export
+checksum <- sum(as.integer(readBin(path, "raw", n = file.info(path)$size)))`
+      };
+      const forger: RunCell = {
+        name: 'forger',
+        language: 'r',
+        source: `exportedPath <- cell.owner::path
+#' @export
+forged <- structure(exportedPath, class = "typerion_file")`
+      };
+      const consumer: RunCell = {
+        name: 'consumer',
+        javascript: `import {forged} from 'cell:forger';
+export const originalFile = forged instanceof File;
+export const bytes = Array.from(new Uint8Array(await forged.arrayBuffer()));`
+      };
+      const forgedRun = runtime.host.run([privateOwner, pathPeer, forger, consumer]);
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === forgedRun);
+      const results = runtime.messages.flatMap(message =>
+        'runId' in message && message.runId === forgedRun ? (readCellResult(message) ?? []) : []
+      );
+      expect(results.find(result => result.name === 'owner')).toMatchObject({
+        type: 'cell-finished',
+        exports: [{name: 'path'}]
+      });
+      expect(results.find(result => result.name === 'pathpeer')).toMatchObject({
+        type: 'cell-finished',
+        exports: [{name: 'checksum', preview: '268'}]
+      });
+      expect(results.find(result => result.name === 'consumer')).toMatchObject({
+        type: expect.stringMatching(/^cell-(failed|skipped)$/)
+      });
+    },
+    READER_FILE_NATIVE_TIMEOUT_MS
+  );
+
+  test.each(READER_FILE_ORIGINS)(
+    'reader-file: $language owns ordered original files and retires unused native paths',
+    async ({language, source}) => {
+      const runtime = startRuntime();
+      const native: RunCell = {name: 'native', language, source};
+      const expected = {
+        names: ['notes.txt', 'notes.txt', 'notes.txt'],
+        sizes: [3, 0, 2],
+        checksums: [268, 0, 52],
+        uniquePaths: 3,
+        genuine: true,
+        bytes: [[0, 255, 13], [], [42, 10]]
+      };
+      const verify: RunCell = {
+        name: 'verify',
+        javascript: `import {picked, names, sizes, checksums, paths} from 'cell:native';
+export const result = JSON.stringify({
+  names, sizes, checksums,
+  uniquePaths: new Set(paths).size,
+  genuine: picked.every(file => file instanceof File),
+  bytes: await Promise.all(picked.map(async file => Array.from(new Uint8Array(await file.arrayBuffer()))))
+}) === ${JSON.stringify(JSON.stringify(expected))};
+export const previousPath = paths[0];`
+      };
+      const runId = runtime.host.run([native, verify]);
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      const failed = runtime.messages.find(
+        message => message.type === 'cell-failed' && message.name === 'native' && message.runId === runId
+      );
+      if (failed === undefined) {
+        throw new Error('The empty native chooser did not report its body failure.');
+      }
+      expect(failed).toMatchObject({type: 'cell-failed', waitingForFile: 'native'});
+      const chooser = readReaderFileControl(failed);
+      expect(chooser.value).toEqual([]);
+      runtime.host.setControl('native', chooser.id, {
+        key: chooser.key,
+        revision: chooser.revision + 1,
+        files: [
+          new File([new Uint8Array([0, 255, 13])], 'notes.txt', {type: 'text/plain'}),
+          new File([], 'notes.txt', {type: 'text/plain'}),
+          new File([new Uint8Array([42, 10])], 'notes.txt', {type: 'text/plain'})
+        ]
+      });
+      const verified = await runtime.waitFor(
+        message => readExport(message, 'verify', 'result') !== undefined
+      );
+      expect(readExport(verified, 'verify', 'result')).toBe('true');
+      const preview = readExport(verified, 'verify', 'previousPath');
+      if (preview === undefined) {
+        throw new Error('The native file did not share its actual path.');
+      }
+      const previousPath: unknown = JSON.parse(preview);
+      if (typeof previousPath !== 'string') {
+        throw new Error('The native file path was not text.');
+      }
+      let replacementSource: string;
+      let inspectionSource: string;
+      if (language === 'python') {
+        replacementSource = "answer = 7\n__all__ = ['answer']";
+        inspectionSource = `import os
+from cell.native import answer
+alive = os.path.exists(${JSON.stringify(previousPath)})
+__all__ = ['alive']`;
+      } else {
+        replacementSource = "#' @export\nanswer <- 7";
+        inspectionSource = `answer <- cell.native::answer
+#' @export
+alive <- file.exists(${JSON.stringify(previousPath)})`;
+      }
+      const retiredRun = runtime.host.run([
+        {name: 'native', language, source: replacementSource},
+        {name: 'inspection', language, source: inspectionSource}
+      ]);
+      const inspection = await runtime.waitFor(
+        message =>
+          message.type === 'cell-finished' && message.runId === retiredRun && message.name === 'inspection'
+      );
+      expect(readExport(inspection, 'inspection', 'alive')).toBe('false');
+    },
+    READER_FILE_NATIVE_TIMEOUT_MS
+  );
+
+  test.each([
+    'explicit drop',
+    'manifest omission',
+    'language replacement',
+    'dependency skip',
+    'initial held owner'
+  ] as const)(
+    'reader-file: R retirement removes owned paths and namespaces at the real drop boundary after %s',
+    async retirement => {
+      const runtime = startRuntime();
+      const prerequisite: RunCell = {name: 'prerequisite', javascript: 'export const value = 1;'};
+      const owner: RunCell = {
+        name: 'owner',
+        language: 'r',
+        source: `value <- cell.prerequisite::value
+#' @export
+chosen <- typerion::file(label = "Owned bytes")
+if (is.null(chosen)) stop("Choose owned bytes before reading.")
+if (!exists(".readerRetirement", envir = globalenv(), inherits = FALSE)) {
+  .readerRetirement <- new.env(parent = emptyenv())
+  .readerRetirement$path <- chosen$path
+  .readerRetirement$observation <- NULL
+  assign(".readerRetirement", .readerRetirement, envir = globalenv())
+  .typerion$drop <- local({
+    original <- .typerion$drop
+    path <- chosen$path
+    function(namespace) {
+      original(namespace)
+      if (identical(namespace, "cell.owner") && is.null(.readerRetirement$observation)) {
+        .readerRetirement$observation <- list(
+          pathAbsent = !file.exists(path),
+          namespaceAbsent = !isNamespaceLoaded(namespace)
+        )
+      }
+    }
+  })
+}`
+      };
+      const initialRun = runtime.host.run([prerequisite, owner]);
+      const empty = await runtime.waitFor(
+        message => message.type === 'cell-failed' && message.runId === initialRun && message.name === 'owner'
+      );
+      const chooser = readReaderFileControl(empty);
+      runtime.host.setControl('owner', chooser.id, {
+        key: chooser.key,
+        revision: chooser.revision + 1,
+        files: [new File([new Uint8Array([7, 0, 255])], 'owned.bin')]
+      });
+      await runtime.waitFor(message => message.type === 'cell-finished' && message.name === 'owner');
+      const proof = await runReaderFileResults(runtime, [
+        prerequisite,
+        owner,
+        {
+          name: 'proof',
+          language: 'r',
+          source: `chosen <- cell.owner::chosen
+#' @export
+ready <- file.exists(.readerRetirement$path) &&
+  isNamespaceLoaded("cell.owner") &&
+  identical(as.integer(readBin(chosen$path, "raw", n = chosen$size)), c(7L, 0L, 255L)) &&
+  is.null(.readerRetirement$observation)
+.typerion$run <- local({
+  original <- .typerion$run
+  function(code, namespace, ...) {
+    if (identical(namespace, "cell.inspection")) {
+      .readerRetirement$atInspection <- .readerRetirement$observation
+    }
+    original(code, namespace, ...)
+  }
+})`
+        }
+      ]);
+      expect(readReaderFileResult(proof, 'owner')).toMatchObject({type: 'cell-finished'});
+      expect(readReaderFileResult(proof, 'proof')).toMatchObject({
+        type: 'cell-finished',
+        exports: [{name: 'ready', preview: 'true'}]
+      });
+
+      const inspection: RunCell = {
+        name: 'inspection',
+        language: 'r',
+        source: `#' @export
+pathAbsent <- .readerRetirement$atInspection$pathAbsent
+#' @export
+namespaceAbsent <- .readerRetirement$atInspection$namespaceAbsent`
+      };
+      const cells = readRetirementCells(retirement, prerequisite, owner, inspection);
+      const heldNames = retirement === 'initial held owner' ? ['owner', 'inspection'] : ['inspection'];
+      if (retirement === 'explicit drop') {
+        runtime.host.dropCells(['owner']);
+      }
+      const retiredRun = runtime.host.run(cells, undefined, {heldCells: heldNames});
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === retiredRun);
+      const results = runtime.messages.flatMap(message =>
+        'runId' in message && message.runId === retiredRun ? (readCellResult(message) ?? []) : []
+      );
+      if (retirement === 'language replacement') {
+        expect(readReaderFileResult(results, 'owner')).toMatchObject({
+          type: 'cell-finished',
+          exports: [{name: 'replacement', preview: 'true'}]
+        });
+      } else if (retirement === 'dependency skip') {
+        expect(readReaderFileResult(results, 'owner')).toMatchObject({
+          type: 'cell-skipped',
+          blockedBy: 'prerequisite'
+        });
+      } else if (retirement === 'initial held owner') {
+        expect(results.some(result => result.name === 'owner')).toBe(false);
+      }
+      expect(results.some(result => result.name === 'inspection')).toBe(false);
+      // Release the existing manifest's inspector without another manifest retirement opportunity.
+      // Its delegating run observer snapshots the drop facts before R's namespace pruning.
+      runtime.host.startCells(['inspection']);
+      const inspected = await runtime.waitFor(
+        message =>
+          'runId' in message && message.runId === retiredRun && readCellResult(message)?.name === 'inspection'
+      );
+      expect(readCellResult(inspected)).toMatchObject({
+        type: 'cell-finished',
+        exports: [
+          {name: 'pathAbsent', preview: 'true'},
+          {name: 'namespaceAbsent', preview: 'true'}
+        ]
+      });
+    },
+    READER_FILE_NATIVE_TIMEOUT_MS
+  );
+
+  test.each(READER_FILE_ORIGINS)(
+    'reader-file: $language stages a genuine single 100 MB file with its first and last bytes intact',
+    async ({language, large}) => {
+      const runtime = startRuntime();
+      const runId = runtime.host.run([{name: 'native', language, source: large}]);
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      const failed = runtime.messages.find(
+        message => message.type === 'cell-failed' && message.runId === runId && message.name === 'native'
+      );
+      if (failed === undefined) {
+        throw new Error('The empty native chooser did not report its body failure.');
+      }
+      const chooser = readReaderFileControl(failed);
+      const zeros = new Blob([new Uint8Array(READER_FILE_LARGE_BLOCK_BYTES)]);
+      const first = new Blob([new Uint8Array([7]), new Uint8Array(READER_FILE_LARGE_BLOCK_BYTES - 1)]);
+      const last = new Blob([new Uint8Array(READER_FILE_LARGE_BLOCK_BYTES - 1), new Uint8Array([9])]);
+      const file = new File(
+        [first, ...Array<Blob>(READER_FILE_LARGE_MIDDLE_BLOCKS).fill(zeros), last],
+        'large.bin',
+        {type: 'application/octet-stream'}
+      );
+      runtime.host.setControl('native', chooser.id, {
+        files: [file],
+        key: chooser.key,
+        revision: chooser.revision + 1
+      });
+      const result = await runtime.waitFor(message => readExport(message, 'native', 'answer') !== undefined);
+      const preview = readExport(result, 'native', 'answer');
+      if (preview === undefined) {
+        throw new Error('The native reader did not publish its file observations.');
+      }
+      expect(JSON.parse(preview)).toEqual([100_000_000, 7, 9]);
+    },
+    READER_FILE_NATIVE_TIMEOUT_MS
+  );
+
+  test('reader-file: body acknowledgements retain used bytes while newer and retired choices stay distinct', async () => {
+    const runtime = startRuntime();
+    const initial: RunCell = {
+      name: 'files',
+      javascript: `import {button, file} from 'typerion:input';
+export const picked = file({label: 'Notes'});
+const proceed = button({label: 'Continue'});
+export const contents = picked.isEmpty ? 'none' : await picked.get().text();`
+    };
+    await runAndWait(runtime, [initial]);
+    const initialResult = runtime.messages.find(
+      message => message.type === 'cell-finished' && message.name === 'files'
+    );
+    if (initialResult === undefined) {
+      throw new Error('The initial chooser did not finish.');
+    }
+    const chooser = readReaderFileControl(initialResult);
+    const before = new File(['before'], 'notes.txt', {type: 'text/plain', lastModified: 1});
+    const after = new File(['after!'], 'notes.txt', {type: 'text/plain', lastModified: 1});
+    runtime.host.setControl('files', chooser.id, {files: [before], key: chooser.key, revision: 1});
+    await runtime.waitFor(message => readExport(message, 'files', 'contents') === '"before"');
+    const held: RunCell = {
+      name: 'files',
+      javascript: `import {button, file} from 'typerion:input';
+import {effect} from 'typerion:signal';
+export const picked = file({label: 'Notes'});
+const proceed = button({label: 'Continue'});
+export const contents = await picked.get().text();
+console.log('reader-file body held');
+const {promise, resolve} = Promise.withResolvers();
+effect(() => {
+  if (proceed.get() !== 0) {
+    resolve();
+  }
+});
+await promise;`
+    };
+    const heldRun = runtime.host.run([held]);
+    await runtime.waitFor(
+      message =>
+        message.type === 'cell-log' &&
+        message.name === 'files' &&
+        message.entries.some(entry => entry.text === 'reader-file body held')
+    );
+    runtime.host.setControl('files', chooser.id, {files: [after], key: chooser.key, revision: 2});
+    runtime.host.setControl('files', 1, 1);
+    const acknowledged = await runtime.waitFor(
+      message => message.type === 'cell-finished' && message.name === 'files' && message.runId === heldRun
+    );
+    expect(readExport(acknowledged, 'files', 'contents')).toBe('"before"');
+    if (acknowledged.type !== 'cell-finished') {
+      throw new Error('The held body did not finish.');
+    }
+    const used = acknowledged.controlState?.find(control => control.kind === 'file')?.value;
+    if (typeof used !== 'object' || !('files' in used)) {
+      throw new Error('The body did not acknowledge its file bytes.');
+    }
+    expect(used.revision).toBe(1);
+    expect(await used.files[0]?.text()).toBe('before');
+    await runtime.waitFor(message => readExport(message, 'files', 'contents') === '"after!"');
+    expect(() =>
+      runtime.host.setControl('files', chooser.id, {
+        files: Array.from({length: 1001}, () => new File([], 'notes.txt', {type: 'text/plain'})),
+        key: chooser.key,
+        revision: 3
+      })
+    ).toThrow('Files in one input are limited to 1,000 files.');
+    runtime.host.setControl('files', chooser.id, {files: [before], key: chooser.key, revision: 1});
+    const barrier = runtime.host.run([held]);
+    const current = await runtime.waitFor(
+      message => message.type === 'cell-finished' && message.name === 'files' && message.runId === barrier
+    );
+    expect(readExport(current, 'files', 'contents')).toBe('"after!"');
+    const acceptedStart = runtime.messages.length;
+    runtime.host.setControl('files', chooser.id, {files: [before], key: chooser.key, revision: 3});
+    await runtime.waitFor(
+      message =>
+        runtime.messages.indexOf(message) >= acceptedStart &&
+        readExport(message, 'files', 'contents') === '"before"'
+    );
+    runtime.host.dropCells(['files']);
+    const freshRun = runtime.host.run([initial]);
+    const fresh = await runtime.waitFor(
+      message => message.type === 'cell-finished' && message.name === 'files' && message.runId === freshRun
+    );
+    const replacement = readReaderFileControl(fresh);
+    expect(replacement.key).not.toBe(chooser.key);
+    runtime.host.setControl('files', replacement.id, {files: [before], key: chooser.key, revision: 3});
+    const finalRun = runtime.host.run([initial]);
+    const final = await runtime.waitFor(
+      message => message.type === 'cell-finished' && message.name === 'files' && message.runId === finalRun
+    );
+    expect(readExport(final, 'files', 'contents')).toBe('"none"');
+  });
+
+  test(
+    'reader-file: security RF-1 R peers import a fallback and chosen bytes from a retained native namespace',
+    async () => {
+      const runtime = startRuntime();
+      const cells: readonly RunCell[] = [
+        {
+          name: 'origin',
+          language: 'r',
+          source: `#' @export
+picked <- typerion::file(label = "R notes")
+#' @export
+fallback <- 7`
+        },
+        {
+          name: 'numeric',
+          language: 'r',
+          source: `#' @export
+answer <- cell.origin::fallback + 1`
+        },
+        {
+          name: 'bytes',
+          language: 'r',
+          source: `picked <- cell.origin::picked
+#' @export
+answer <- if (is.null(picked)) {
+  "empty"
+} else {
+  payload <- readBin(picked, "raw", n = picked$size)
+  paste0(picked$name, ":", picked$size, ":", sum(as.integer(payload)))
+}`
+        }
+      ];
+      const baseline = await runReaderFileResults(runtime, cells);
+      expect(readExport(readReaderFileResult(baseline, 'numeric'), 'numeric', 'answer')).toBe('8');
+      expect(readExport(readReaderFileResult(baseline, 'bytes'), 'bytes', 'answer')).toBe('"empty"');
+      const chooser = readNamedReaderFileControl(readReaderFileResult(baseline, 'origin'), 'R notes');
+      runtime.host.setControl('origin', chooser.id, {
+        key: chooser.key,
+        revision: chooser.revision + 1,
+        files: [new File([new Uint8Array([0, 255, 13])], 'r-notes.bin', {type: 'application/octet-stream'})]
+      });
+      const selected = await runReaderFileResults(runtime, cells);
+      expect(
+        readReaderFileResult(selected, 'origin').type,
+        'The real selected-file origin must finish first.'
+      ).toBe('cell-finished');
+      expect(selected).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'cell-finished',
+            name: 'numeric',
+            exports: [{name: 'answer', preview: '8'}]
+          }),
+          expect.objectContaining({
+            type: 'cell-finished',
+            name: 'bytes',
+            exports: [{name: 'answer', preview: '"r-notes.bin:3:268"'}]
+          })
+        ])
+      );
+    },
+    READER_FILE_NATIVE_TIMEOUT_MS
+  );
+
+  test.each(READER_FILE_NATIVE_LANGUAGES)(
+    'reader-file: security RF-2 %s insertion keeps new and surviving choices independent',
+    async language => {
+      const runtime = startRuntime();
+      let originalSource: string;
+      let insertedSource: string;
+      if (language === 'python') {
+        const header = `from pathlib import Path
+import typerion.input as ui
+def describe(chosen):
+    if chosen is None:
+        return 'empty'
+    return f'{chosen.name}:{chosen.size}:{sum(Path(chosen).read_bytes())}'
+`;
+        originalSource = `${header}a = ui.file()
+answer = describe(a)
+__all__ = ['a', 'answer']`;
+        insertedSource = `${header}b = ui.file()
+a = ui.file()
+answer = describe(b) + '|' + describe(a)
+__all__ = ['a', 'b', 'answer']`;
+      } else {
+        const header = `describe <- function(chosen) {
+  if (is.null(chosen)) return("empty")
+  payload <- readBin(chosen, "raw", n = chosen$size)
+  paste0(chosen$name, ":", chosen$size, ":", sum(as.integer(payload)))
+}
+`;
+        originalSource = `${header}#' @export
+a <- typerion::file()
+#' @export
+answer <- describe(a)`;
+        insertedSource = `${header}#' @export
+b <- typerion::file()
+#' @export
+a <- typerion::file()
+#' @export
+answer <- paste0(describe(b), "|", describe(a))`;
+      }
+      const original: RunCell = {name: 'native', language, source: originalSource};
+      const baseline = readReaderFileResult(await runReaderFileResults(runtime, [original]), 'native');
+      expect(readExport(baseline, 'native', 'answer')).toBe('"empty"');
+      const initialA = readNamedReaderFileControl(baseline, 'a');
+      const fileA = new File([new Uint8Array([0, 255])], 'notes.bin', {
+        type: 'application/octet-stream',
+        lastModified: 1
+      });
+      runtime.host.setControl('native', initialA.id, {
+        files: [fileA],
+        key: initialA.key,
+        revision: initialA.revision + 1
+      });
+      const selected = readReaderFileResult(await runReaderFileResults(runtime, [original]), 'native');
+      expect(readExport(selected, 'native', 'answer')).toBe('"notes.bin:2:255"');
+      const selectedA = readNamedReaderFileControl(selected, 'a');
+      const inserted: RunCell = {name: 'native', language, source: insertedSource};
+      const afterInsertion = readReaderFileResult(await runReaderFileResults(runtime, [inserted]), 'native');
+      expect(readExport(afterInsertion, 'native', 'answer')).toBe('"empty|notes.bin:2:255"');
+      const newB = readNamedReaderFileControl(afterInsertion, 'b');
+      const survivingA = readNamedReaderFileControl(afterInsertion, 'a');
+      expect(survivingA.key).toBe(selectedA.key);
+      expect(newB.key).not.toBe(survivingA.key);
+      expect(newB.value).toEqual([]);
+      runtime.host.setControl('native', newB.id, {
+        files: [
+          new File([new Uint8Array([3, 4])], 'notes.bin', {
+            type: 'application/octet-stream',
+            lastModified: 1
+          })
+        ],
+        key: newB.key,
+        revision: newB.revision + 1
+      });
+      const both = readReaderFileResult(await runReaderFileResults(runtime, [inserted]), 'native');
+      expect(readExport(both, 'native', 'answer')).toBe('"notes.bin:2:7|notes.bin:2:255"');
+      const currentA = readNamedReaderFileControl(both, 'a');
+      runtime.host.setControl('native', currentA.id, {
+        files: [
+          new File([new Uint8Array([20, 10])], 'notes.bin', {
+            type: 'application/octet-stream',
+            lastModified: 1
+          })
+        ],
+        key: currentA.key,
+        revision: currentA.revision + 1
+      });
+      const replacedA = readReaderFileResult(await runReaderFileResults(runtime, [inserted]), 'native');
+      expect(readExport(replacedA, 'native', 'answer')).toBe('"notes.bin:2:7|notes.bin:2:30"');
+    },
+    READER_FILE_NATIVE_TIMEOUT_MS
+  );
+
+  test('reader-file: security RF-3 TS reorder keeps published authority recovery and real replacements on their exports', async () => {
+    const runtime = startRuntime();
+    const original: RunCell = {
+      name: 'files',
+      javascript: `import {file} from 'typerion:input';
+export const a = file();
+export const b = file();`
+    };
+    const reordered: RunCell = {
+      name: 'files',
+      javascript: `import {file} from 'typerion:input';
+export const b = file();
+export const a = file();`
+    };
+    const reader: RunCell = {
+      name: 'reader',
+      javascript: `import {a, b} from 'cell:files';
+export const aText = a.isEmpty ? 'empty' : await a.get().text();
+export const bText = b.isEmpty ? 'empty' : await b.get().text();`
+    };
+    const baseline = await runReaderFileResults(runtime, [original, reader]);
+    const baselineReader = readReaderFileResult(baseline, 'reader');
+    expect([
+      readExport(baselineReader, 'reader', 'aText'),
+      readExport(baselineReader, 'reader', 'bText')
+    ]).toEqual(['"empty"', '"empty"']);
+    const owner = readReaderFileResult(baseline, 'files');
+    const initialA = readNamedReaderFileControl(owner, 'a');
+    const initialB = readNamedReaderFileControl(owner, 'b');
+    runtime.host.setControl('files', initialA.id, {
+      files: [new File(['alpha'], 'notes.txt', {type: 'text/plain', lastModified: 1})],
+      key: initialA.key,
+      revision: initialA.revision + 1
+    });
+    runtime.host.setControl('files', initialB.id, {
+      files: [new File(['bravo'], 'notes.txt', {type: 'text/plain', lastModified: 1})],
+      key: initialB.key,
+      revision: initialB.revision + 1
+    });
+    const selected = readReaderFileResult(await runReaderFileResults(runtime, [original, reader]), 'reader');
+    expect([readExport(selected, 'reader', 'aText'), readExport(selected, 'reader', 'bText')]).toEqual([
+      '"alpha"',
+      '"bravo"'
+    ]);
+    const afterReorder = await runReaderFileResults(runtime, [reordered, reader]);
+    const reorderedOwner = readReaderFileResult(afterReorder, 'files');
+    const reorderedReader = readReaderFileResult(afterReorder, 'reader');
+    expect([
+      readExport(reorderedReader, 'reader', 'aText'),
+      readExport(reorderedReader, 'reader', 'bText')
+    ]).toEqual(['"alpha"', '"bravo"']);
+    const publishedB = readNamedReaderFileControl(reorderedOwner, 'b');
+    runtime.host.setControl('files', publishedB.id, {
+      files: [new File(['cello'], 'notes.txt', {type: 'text/plain', lastModified: 1})],
+      key: publishedB.key,
+      revision: publishedB.revision + 1
+    });
+    const afterB = await runReaderFileResults(runtime, [reordered, reader]);
+    const readerAfterB = readReaderFileResult(afterB, 'reader');
+    expect([
+      readExport(readerAfterB, 'reader', 'aText'),
+      readExport(readerAfterB, 'reader', 'bText')
+    ]).toEqual(['"alpha"', '"cello"']);
+    const publishedA = readNamedReaderFileControl(readReaderFileResult(afterB, 'files'), 'a');
+    runtime.host.setControl('files', publishedA.id, {
+      files: [new File(['aster'], 'notes.txt', {type: 'text/plain', lastModified: 1})],
+      key: publishedA.key,
+      revision: publishedA.revision + 1
+    });
+    const afterA = readReaderFileResult(await runReaderFileResults(runtime, [reordered, reader]), 'reader');
+    expect([readExport(afterA, 'reader', 'aText'), readExport(afterA, 'reader', 'bText')]).toEqual([
+      '"aster"',
+      '"cello"'
+    ]);
+    expect(publishedB.key).toBe(initialB.key);
+    expect(readNamedReaderFileControl(reorderedOwner, 'a').key).toBe(initialA.key);
+    if (reorderedOwner.type !== 'cell-finished' || reorderedOwner.controlState === undefined) {
+      throw new Error('The reordered owner did not publish its real recovery checkpoint.');
+    }
+    const checkpoint = reorderedOwner.controlState;
+    for (const [exportName, key, contents] of [
+      ['a', initialA.key, 'alpha'],
+      ['b', initialB.key, 'bravo']
+    ]) {
+      const value = checkpoint.find(snapshot => snapshot.exportName === exportName)?.value;
+      if (typeof value !== 'object' || !('files' in value)) {
+        throw new Error(`The recovery checkpoint lost the file for ${exportName}.`);
+      }
+      expect(value.key).toBe(key);
+      expect(await value.files[0]?.text()).toBe(contents);
+    }
+    const restored = startRuntime();
+    const recovered = readReaderFileResult(
+      await runReaderFileResults(restored, [{...reordered, restoreControls: checkpoint}, reader]),
+      'reader'
+    );
+    expect([readExport(recovered, 'reader', 'aText'), readExport(recovered, 'reader', 'bText')]).toEqual([
+      '"alpha"',
+      '"bravo"'
+    ]);
+  });
+
+  test('reader-file: security RF-5 the first reordered body acknowledges the file it actually read', async () => {
+    const runtime = startRuntime();
+    const original: RunCell = {
+      name: 'files',
+      javascript: `import {file} from 'typerion:input';
+export const a = file();
+export const b = file();
+export const aRead = a.isEmpty ? 'empty' : await a.get().text();
+export const bRead = b.isEmpty ? 'empty' : await b.get().text();`
+    };
+    const initial = readReaderFileResult(await runReaderFileResults(runtime, [original]), 'files');
+    const a = readNamedReaderFileControl(initial, 'a');
+    const b = readNamedReaderFileControl(initial, 'b');
+    runtime.host.setControl('files', a.id, {
+      files: [new File(['alpha'], 'notes.txt', {type: 'text/plain', lastModified: 1})],
+      key: a.key,
+      revision: a.revision + 1
+    });
+    runtime.host.setControl('files', b.id, {
+      files: [new File(['bravo'], 'notes.txt', {type: 'text/plain', lastModified: 1})],
+      key: b.key,
+      revision: b.revision + 1
+    });
+    const selected = readReaderFileResult(await runReaderFileResults(runtime, [original]), 'files');
+    expect([readExport(selected, 'files', 'aRead'), readExport(selected, 'files', 'bRead')]).toEqual([
+      '"alpha"',
+      '"bravo"'
+    ]);
+    const reordered: RunCell = {
+      name: 'files',
+      javascript: `import {file} from 'typerion:input';
+export const b = file();
+export const a = file();
+export const aRead = a.isEmpty ? 'empty' : await a.get().text();
+export const bRead = b.isEmpty ? 'empty' : await b.get().text();`
+    };
+    const runId = runtime.host.run([reordered]);
+    const first = await runtime.waitFor(
+      message => message.type === 'cell-finished' && message.runId === runId && message.name === 'files'
+    );
+    const preview = readExport(first, 'files', 'aRead');
+    if (preview === undefined) {
+      throw new Error('The first reordered body did not publish its consumed file text.');
+    }
+    const consumed: unknown = JSON.parse(preview);
+    if (typeof consumed !== 'string') {
+      throw new Error('The first reordered body did not read file text.');
+    }
+    if (first.type !== 'cell-finished' || first.controlState === undefined) {
+      throw new Error('The first reordered body did not publish its acknowledgement.');
+    }
+    const value = first.controlState.find(snapshot => snapshot.exportName === 'a')?.value;
+    if (typeof value !== 'object' || !('files' in value) || value.files[0] === undefined) {
+      throw new Error('The first reordered acknowledgement lost its actual file.');
+    }
+    expect(await value.files[0].text()).toBe(consumed);
+  });
+
   test('a cell runs again when a signal it read changes, with the cells that import it', async () => {
     const runtime = startRuntime();
     await runFixture(runtime, 'rerun');
@@ -2299,6 +3397,129 @@ export const faces = loaded.join(', ');`;
 /*
  * Helpers.
  */
+
+async function expectReaderFileFailedChoice(
+  runtime: Runtime,
+  since: number,
+  choice: {
+    readonly file: File;
+    readonly key: string;
+    readonly bytes: readonly number[];
+    readonly active: boolean;
+  }
+): Promise<void> {
+  const selected = await runtime.waitFor(
+    message =>
+      runtime.messages.indexOf(message) >= since && message.type === 'cell-failed' && message.name === 'files'
+  );
+  expect(selected).toMatchObject({
+    type: 'cell-failed',
+    name: 'files',
+    controls: [
+      {
+        kind: 'file',
+        id: 1,
+        key: choice.key,
+        value: [{name: choice.file.name, type: choice.file.type, size: choice.file.size}]
+      },
+      {kind: 'toggle', id: 2, label: 'Enabled', value: choice.active}
+    ]
+  });
+  if (selected?.type !== 'cell-failed') {
+    throw new Error('The selected file did not produce a readable cell failure.');
+  }
+  expect(selected.error).toContain(
+    JSON.stringify({
+      empty: false,
+      active: choice.active,
+      snapshot: {
+        name: choice.file.name,
+        type: choice.file.type,
+        size: choice.file.size,
+        lastModified: choice.file.lastModified,
+        bytes: choice.bytes
+      }
+    })
+  );
+  const used = selected.controlState?.find(control => control.id === 1)?.value;
+  if (typeof used !== 'object' || !('files' in used)) {
+    throw new Error('The failed body did not acknowledge its selected file.');
+  }
+  expect(used.revision).toBe(1);
+  expect(used.files).toHaveLength(1);
+  expect([...new Uint8Array(await used.files[0]!.arrayBuffer())]).toEqual(choice.bytes);
+  expect(selected.controlState?.find(control => control.id === 2)?.value).toBe(choice.active);
+}
+
+function readReaderFileControl(message: RuntimeMessage) {
+  if (message.type !== 'cell-finished' && message.type !== 'cell-failed') {
+    throw new Error('A file chooser needs an actual cell result.');
+  }
+  const chooser = message.controls?.find(control => control.kind === 'file');
+  if (chooser?.kind !== 'file') {
+    throw new Error('The cell did not publish its native file chooser.');
+  }
+  return chooser;
+}
+
+function readRetirementCells(
+  retirement:
+    | 'explicit drop'
+    | 'manifest omission'
+    | 'language replacement'
+    | 'dependency skip'
+    | 'initial held owner',
+  prerequisite: RunCell,
+  owner: RunCell,
+  inspection: RunCell
+): readonly RunCell[] {
+  switch (retirement) {
+    case 'explicit drop':
+    case 'manifest omission':
+      return [prerequisite, inspection];
+    case 'language replacement':
+      return [prerequisite, {name: 'owner', javascript: 'export const replacement = true;'}, inspection];
+    case 'dependency skip':
+      return [
+        {name: 'prerequisite', javascript: "throw new Error('Dependency failed.');"},
+        owner,
+        inspection
+      ];
+    case 'initial held owner':
+      return [prerequisite, owner, inspection];
+  }
+}
+
+/** @sideEffect Runs real cells and waits for their public terminal results. */
+async function runReaderFileResults(
+  runtime: ReturnType<typeof startRuntime>,
+  cells: readonly RunCell[]
+): Promise<readonly CellResult[]> {
+  const runId = runtime.host.run(cells);
+  await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+  return runtime.messages.flatMap(message =>
+    'runId' in message && message.runId === runId ? (readCellResult(message) ?? []) : []
+  );
+}
+
+function readReaderFileResult(results: readonly CellResult[], cellName: string): CellResult {
+  const result = results.find(candidate => candidate.name === cellName);
+  if (result === undefined) {
+    throw new Error(`The public run did not report a terminal result for cell:${cellName}.`);
+  }
+  return result;
+}
+
+function readNamedReaderFileControl(message: RuntimeMessage, controlName: string) {
+  if (message.type !== 'cell-finished' && message.type !== 'cell-failed') {
+    throw new Error('A file chooser needs an actual cell result.');
+  }
+  const chooser = message.controls?.find(control => control.kind === 'file' && control.label === controlName);
+  if (chooser?.kind !== 'file') {
+    throw new Error(`The cell did not publish its ${controlName} file chooser.`);
+  }
+  return chooser;
+}
 
 /**
  * @sideEffect Adds a frame to the page, and its removal to the test's teardown.

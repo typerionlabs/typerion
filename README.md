@@ -192,6 +192,50 @@ and cell incarnations, so dropping and reusing a name cannot revive its queued w
 Visibility still controls clock ticks, not initial admission. Making a held cell visible or
 remounting its view does not start it. The host starts it when the reader reaches it.
 
+## Reader files
+
+Each `file()` call draws a file chooser. In TypeScript, import `file` from `typerion:input`:
+
+```ts
+export const notes = file({accept: ['.txt'], label: 'Notes'});
+export const contents = notes.isEmpty ? 'Choose notes.' : await notes.get().text();
+```
+
+`get()` returns the original browser `File`, or a readonly array with `multiple: true`. It throws
+when no file is chosen, so check `isEmpty` first. Sharing an empty file signal with Python or R
+does not throw while those cells import other exports.
+
+Python uses `import typerion.input as ui` and `ui.file(accept=['.csv'], label='Data')`.
+An empty single choice is `None`. A chosen file is `os.PathLike`, with `name`, `size` and `type`;
+ordinary calls such as `pandas.read_csv(chosen)` read its staged bytes. `multiple=True` returns
+an ordered list.
+
+R uses `typerion::file(accept = c(".csv"), label = "Data")`. An empty single choice is `NULL`.
+A chosen file is a path usable by ordinary R readers, with `$path`, `$name`, `$size` and `$type`.
+`multiple = TRUE` returns an ordered path vector with the corresponding metadata vectors.
+
+Zero-byte files remain real choices. Different files with the same name keep distinct native paths.
+Python and R receive bounded sequential chunks, not one whole-file JavaScript `arrayBuffer()`.
+Their staged files are read-only and are released when their choice, declaration, importing cell or
+worker retires. Native paths belong to that lifetime, not to saved notebooks.
+
+One input accepts at most **100,000,000 bytes (100 MB) in total** and **1,000 files**. A single
+100 MB file is allowed. Exceeding either bound refuses the whole selection before reading or staging;
+it keeps the previous choice. Limits apply separately to each input, not across the notebook.
+Chunk size and selection limits are not interpreter or notebook RAM limits.
+
+A chooser created before a body error remains available. A failed or skipped cell with a reachable
+empty chooser shows which cell needs a file and reruns when the choice changes; its original error
+remains recorded. Retry runtime restores the latest in-memory choices that the current field can
+still accept. Saving and reopening a notebook does not save the reader's file bytes.
+
+This native input port covers files only. Python and R do not acquire the other TypeScript controls.
+
+The capture boundary uses one native snapshot for the run, preserving aliases between exports and
+cells. If that clone refuses, the runtime probes each export separately, omits only those that
+cannot cross, then captures the rest together. Accessors can run more than once on that refusal path.
+Only the final snapshot supplies the imported values.
+
 ## Stopping Python and R cells
 
 `RuntimeHost.stopCell` fails the running cell and retires its language worker. Subsequent cells use a

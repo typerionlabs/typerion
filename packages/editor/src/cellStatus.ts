@@ -30,6 +30,13 @@ export function computeCellStatus(
       tone: 'error'
     };
   }
+  if (
+    (run.status === 'failed' || run.status === 'skipped') &&
+    run.stop !== 'stopped' &&
+    run.waitingForFile !== undefined
+  ) {
+    return {text: 'Waiting for a file', shortText: 'Waiting', tone: 'muted'};
+  }
   switch (run.status) {
     case 'idle':
       return {text: 'Not run', shortText: 'Not run', tone: 'muted'};

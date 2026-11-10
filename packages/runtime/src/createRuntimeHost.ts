@@ -1,8 +1,13 @@
 import * as v from 'valibot';
 
 import {checkOwnsViewFrame, computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
-import {checkIsControlValue, controlSnapshotsSchema, findUnheldControl} from '#/schemas/controls.ts';
-import type {ControlDescriptor, ControlValue} from '#/schemas/controls.ts';
+import {
+  checkIsControlValue,
+  controlSnapshotsSchema,
+  fileChoiceSchema,
+  findUnheldControl
+} from '#/schemas/controls.ts';
+import type {ControlDescriptor, ControlSnapshot, ControlValue} from '#/schemas/controls.ts';
 import type {ChartLimits, ChartRedraw, DisplayValue} from '#/schemas/displays.ts';
 import {
   cellNamesSchema,
@@ -62,7 +67,7 @@ export type RuntimeHost = {
    * @throws For unknown or non-view targets, no current manifest, invalid names, or a disposed host.
    */
   readonly remountViews: (names: readonly string[]) => void;
-  /** Dropped before the runtime is ready, since there is no control to reach yet. */
+  /** Dropped before ready, except restored file choices, which wait for their live field. */
   readonly setControl: (cellName: string, controlId: number, value: ControlValue) => void;
   readonly tick: (deltaMs: number) => void;
   /**
@@ -147,6 +152,14 @@ type PendingChartRedraw = {
   readonly owner: ChartOwner;
   readonly resolve: (redraw: ChartRedraw | undefined) => void;
   readonly reject: (error: Error) => void;
+};
+
+type FileChoice = Extract<ControlValue, {readonly files: readonly File[]}>;
+
+type PendingFileChoice = {
+  readonly key: string;
+  revision: number;
+  held: FileChoice | undefined;
 };
 
 /*
@@ -235,6 +248,7 @@ export function createRuntimeHost(
     for (const name of generationByCell.keys()) {
       if (!runs.checkIsTracked(name)) {
         generationByCell.delete(name);
+        fileChoices.drop(name);
       }
     }
   };
@@ -249,6 +263,7 @@ export function createRuntimeHost(
   const send = (message: HostMessage): void => {
     frame.contentWindow?.postMessage(message, sandboxOrigin);
   };
+  const fileChoices = createFileChoices(runs.readControls, () => state.isReady, send);
   const chartQueries = createChartQueries(state, generationByCell, send);
   const sendPicks = (message: PickMessage | RowPicksInput): void => {
     const parsed = v.safeParse(hostMessageSchema, message);
@@ -314,8 +329,15 @@ export function createRuntimeHost(
       sendHeld();
     }
     if (message.type === 'cell-finished') {
-      runs.setControls(message.name, message.controls);
       selectModeByCell.set(message.name, readSelectMode(message.display));
+    }
+    if (
+      message.type === 'cell-finished' ||
+      (message.type === 'cell-failed' && message.controls !== undefined)
+    ) {
+      const controls = message.controls ?? [];
+      runs.setControls(message.name, controls);
+      fileChoices.record(message.name, controls);
     }
     if (message.type === 'run-finished') {
       runs.untrackBefore(message.runId);
@@ -375,6 +397,9 @@ export function createRuntimeHost(
         }
         return {...cell, restoreControls: parsed.output};
       });
+      for (const cell of runCells) {
+        fileChoices.seed(cell.name, cell.restoreControls ?? []);
+      }
       const runId = state.nextRunId;
       state.nextRunId += 1;
       chartQueries.reset();
@@ -442,6 +467,10 @@ export function createRuntimeHost(
       }
     },
     setControl: (cellName, controlId, value) => {
+      if (typeof value === 'object' && 'files' in value) {
+        fileChoices.move(cellName, controlId, value);
+        return;
+      }
       if (state.isReady) {
         send({channel: RUNTIME_CHANNEL, type: 'set-control', cellName, controlId, value});
       }
@@ -483,6 +512,7 @@ export function createRuntimeHost(
         state.manifest?.names.delete(name);
         state.manifest?.viewNames.delete(name);
         generationByCell.delete(name);
+        fileChoices.drop(name);
         visibleByCell.delete(name);
         picksByCell.delete(name);
         selectModeByCell.delete(name);
@@ -551,6 +581,7 @@ export function createRuntimeHost(
       state.isDisposed = true;
       state.manifest = undefined;
       state.waiting = [];
+      fileChoices.clear();
       window.removeEventListener('message', handleMessage);
       queries.letGoAll();
     },
@@ -754,7 +785,7 @@ function checkIsHeldChange(
   runs: ReturnType<typeof createRunTracker>,
   message: Extract<RuntimeMessage, {readonly type: 'control-changed'}>
 ): boolean {
-  const descriptor = runs.readControls(message.name)?.[message.controlId];
+  const descriptor = runs.readControls(message.name)?.find(control => control.id === message.controlId);
   return descriptor !== undefined && checkIsControlValue(descriptor, message.value);
 }
 
@@ -766,8 +797,137 @@ function checkIsRunResult(
   if (message.type === 'run-finished') {
     return runs.checkIsInRun(message.runId, undefined);
   }
-  const isHeld = message.type !== 'cell-finished' || findUnheldControl(message.controls) === undefined;
+  let isHeld = true;
+  if (
+    message.type === 'cell-finished' ||
+    (message.type === 'cell-failed' && message.controls !== undefined)
+  ) {
+    isHeld = findUnheldControl(message.controls ?? []) === undefined;
+  }
   return isHeld && runs.checkIsInRun(message.runId, message.name);
+}
+
+/** Keeps only current field identities and their latest unacknowledged reader move. */
+function createFileChoices(
+  readControls: ReturnType<typeof createRunTracker>['readControls'],
+  checkIsReady: () => boolean,
+  send: (message: HostMessage) => void
+) {
+  const byCell = new Map<string, Map<number, PendingFileChoice>>();
+  return {
+    drop: (cellName: string): void => {
+      byCell.delete(cellName);
+    },
+    clear: (): void => {
+      byCell.clear();
+    },
+    seed: (cellName: string, snapshots: readonly ControlSnapshot[]): void => {
+      for (const snapshot of snapshots) {
+        if (snapshot.kind !== 'file' || !v.is(fileChoiceSchema, snapshot.value)) {
+          continue;
+        }
+        const fields = byCell.get(cellName) ?? new Map<number, PendingFileChoice>();
+        const known = fields.get(snapshot.id);
+        if (known?.key !== snapshot.value.key) {
+          fields.set(snapshot.id, {
+            key: snapshot.value.key,
+            revision: snapshot.value.revision,
+            held: undefined
+          });
+        }
+        byCell.set(cellName, fields);
+      }
+    },
+    move: (cellName: string, controlId: number, value: FileChoice): void => {
+      const owner = byCell.get(cellName)?.get(controlId);
+      if (owner === undefined || !checkIsNewFileChoice(owner, value)) {
+        return;
+      }
+      const parsed = parseFileMove(value);
+      const descriptor = readControls(cellName)?.find(control => control.id === controlId);
+      if (descriptor?.kind === 'file' && !checkIsControlValue(descriptor, parsed)) {
+        throw new TypeError('These files do not match the field’s accepted types or count.');
+      }
+      owner.revision = value.revision;
+      if (!checkIsReady() || descriptor === undefined) {
+        owner.held = parsed;
+        return;
+      }
+      send({channel: RUNTIME_CHANNEL, type: 'set-control', cellName, controlId, value: parsed});
+    },
+    record: (cellName: string, controls: readonly ControlDescriptor[]): void => {
+      const previous = byCell.get(cellName);
+      const current = new Map<number, PendingFileChoice>();
+      for (const control of controls) {
+        if (control.kind !== 'file') {
+          continue;
+        }
+        const owner = findFileChoiceOwner(previous, control) ?? {
+          key: control.key,
+          revision: control.revision,
+          held: undefined
+        };
+        owner.revision = Math.max(owner.revision, control.revision);
+        current.set(control.id, owner);
+        replayFileChoice(cellName, control, owner, checkIsReady, send);
+      }
+      if (current.size === 0) {
+        byCell.delete(cellName);
+      } else {
+        byCell.set(cellName, current);
+      }
+    }
+  };
+}
+
+function checkIsNewFileChoice(owner: Pick<FileChoice, 'key' | 'revision'>, value: FileChoice): boolean {
+  return owner.key === value.key && value.revision > owner.revision;
+}
+
+function parseFileMove(value: FileChoice): FileChoice {
+  const parsed = v.safeParse(fileChoiceSchema, value);
+  if (!parsed.success) {
+    throw new RangeError(parsed.issues[0].message);
+  }
+  return parsed.output;
+}
+
+/** Numeric slots can move while the chooser's immutable identity stays the same. */
+function findFileChoiceOwner(
+  fields: ReadonlyMap<number, PendingFileChoice> | undefined,
+  control: Extract<ControlDescriptor, {readonly kind: 'file'}>
+): PendingFileChoice | undefined {
+  const known = fields?.get(control.id);
+  if (known?.key === control.key) {
+    return known;
+  }
+  if (fields === undefined) {
+    return undefined;
+  }
+  for (const candidate of fields.values()) {
+    if (candidate.key === control.key) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
+
+/** @sideEffect Clears a held move and sends it only after the live field can accept it. */
+function replayFileChoice(
+  cellName: string,
+  control: Extract<ControlDescriptor, {readonly kind: 'file'}>,
+  owner: PendingFileChoice,
+  checkIsReady: () => boolean,
+  send: (message: HostMessage) => void
+): void {
+  const value = owner.held;
+  if (value === undefined || !checkIsReady()) {
+    return;
+  }
+  owner.held = undefined;
+  if (checkIsNewFileChoice(control, value) && checkIsControlValue(control, value)) {
+    send({channel: RUNTIME_CHANNEL, type: 'set-control', cellName, controlId: control.id, value});
+  }
 }
 
 function createChartQueries(

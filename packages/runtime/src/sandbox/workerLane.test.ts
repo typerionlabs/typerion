@@ -1,8 +1,9 @@
 import {describe, expect, test, vi} from 'vite-plus/test';
 
+import {prepareReaderFileInputs} from '#/sandbox/readerFiles.ts';
 import {signal, untrack} from '#/sandbox/signals.ts';
 import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
-import {createWorkerLane, readLaneInput} from '#/sandbox/workerLane.ts';
+import {createWorkerLane, readLaneInputs} from '#/sandbox/workerLane.ts';
 import {MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 
 /*
@@ -15,6 +16,13 @@ type TransportGraph = {
   readonly lookup: ReadonlyMap<unknown, unknown>;
   readonly values: ReadonlySet<unknown>;
   self: unknown;
+};
+
+type NativeAtomicFixture = {
+  readonly values: Readonly<Record<string, unknown>>;
+  readonly baseline: Readonly<Record<string, unknown>>;
+  readonly atomicBaselines: Readonly<Record<string, object>>;
+  readonly refusedAtoms: readonly {readonly name: string; readonly value: object}[];
 };
 
 /*
@@ -69,6 +77,7 @@ describe('createWorkerLane', () => {
       source: '',
       inputs: {},
       livePaths: [],
+      rInputOrigins: [],
       pins: {}
     };
 
@@ -152,19 +161,18 @@ describe('createWorkerLane', () => {
       }
     );
     try {
-      const input = readLaneInput(
-        {language: 'typescript', values: {nested: graph}, code: {}},
-        'Test',
-        'TypeScript'
+      const inputs = readLaneInputs(
+        {'cell.source': {language: 'typescript', values: {nested: graph}, code: {}}},
+        'Test'
       );
-      expect(input.values.nested).toBe(graph);
       const request = {
         cellName: 'reader',
         generation: 0,
         modulePath: 'cell.reader',
         source: '',
-        inputs: {'cell.source': input},
+        inputs,
         livePaths: [],
+        rInputOrigins: [],
         pins: {}
       };
       const result = await lane.run(request);
@@ -238,6 +246,7 @@ describe('createWorkerLane', () => {
       source: 'bad',
       inputs: {},
       livePaths: [],
+      rInputOrigins: [],
       pins: {}
     };
     try {
@@ -296,6 +305,7 @@ describe('createWorkerLane', () => {
       source: '',
       inputs: {},
       livePaths: [],
+      rInputOrigins: [],
       pins: {}
     };
     try {
@@ -320,22 +330,24 @@ describe('createWorkerLane', () => {
   });
 });
 
-describe('readLaneInput', () => {
+describe('readLaneInputs', () => {
   test("reads a signal's value, and leaves behind what can't cross, saying what it is and who reads it", () => {
     const count = signal(3);
-
-    const fromTypeScript = untrack(() =>
-      readLaneInput(
+    const inputs = untrack(() =>
+      readLaneInputs(
         {
-          language: 'typescript',
-          values: {count, when: new Date(0), double: (value: number) => value * 2, nodes: new WeakSet()},
-          code: {}
+          'cell.typescript': {
+            language: 'typescript',
+            values: {count, when: new Date(0), double: (value: number) => value * 2, nodes: new WeakSet()},
+            code: {}
+          },
+          'cell.r': {language: 'r', values: {total: 1}, code: {fit: 'lm'}}
         },
-        'Python',
-        'TypeScript'
+        'Python'
       )
     );
-    const fromR = readLaneInput({language: 'r', values: {total: 1}, code: {fit: 'lm'}}, 'Python', 'R');
+    const fromTypeScript = inputs['cell.typescript'];
+    const fromR = inputs['cell.r'];
 
     expect(fromTypeScript).toEqual({
       language: 'typescript',
@@ -351,11 +363,238 @@ describe('readLaneInput', () => {
       leftBehind: {fit: 'an R lm, which only R cells can import'}
     });
   });
+
+  test('captures a successful run once, preserving cross-cell aliases and one accessor evaluation', () => {
+    let reads = 0;
+    let answer = 42;
+    const shared = {
+      get answer() {
+        reads += 1;
+        return answer;
+      }
+    };
+    const clone = vi.spyOn(globalThis, 'structuredClone');
+    try {
+      const inputs = readLaneInputs(
+        {
+          'cell.first': {language: 'typescript', values: {shared}, code: {}},
+          'cell.second': {
+            language: 'typescript',
+            values: {lookup: new Map([[7, shared]])},
+            code: {}
+          }
+        },
+        'Python'
+      );
+      expect(clone).toHaveBeenCalledTimes(1);
+      expect(reads).toBe(1);
+      answer = 99;
+      const captured = inputs['cell.first']?.values.shared;
+      expect(captured).toEqual({answer: 42});
+      const lookup = inputs['cell.second']?.values.lookup;
+      if (!(lookup instanceof Map)) {
+        throw new Error('The native snapshot must preserve the imported Map.');
+      }
+      expect(lookup.get(7)).toBe(captured);
+    } finally {
+      clone.mockRestore();
+    }
+  });
+
+  test('reader-file: native atomic exports discard File expandos without rejecting scalar peers', async () => {
+    const seed = readLaneInputs(
+      {
+        'cell.source': {
+          language: 'typescript',
+          values: {attachment: new File(['x'], 'x.txt')},
+          code: {}
+        }
+      },
+      'Python'
+    );
+    const reference = prepareReaderFileInputs(seed, [], 'python').references[0];
+    if (reference === undefined) {
+      throw new Error('The captured ordinary File must receive a native reference.');
+    }
+    const fixture = await createNativeAtomicFixture(reference.file);
+
+    const clone = vi.spyOn(globalThis, 'structuredClone');
+    try {
+      const inputs = readLaneInputs(
+        {'cell.source': {language: 'typescript', values: fixture.values, code: {}}},
+        'Python'
+      );
+      expect(clone).toHaveBeenCalledTimes(1);
+      const captured = inputs['cell.source'];
+      expect(captured?.leftBehind).toEqual({});
+      expect(captured?.values.scalar).toBe(7);
+      await assertNativeAtomicCapture(captured?.values, fixture);
+      const transported = prepareReaderFileInputs(inputs, [], 'python');
+      expect(transported.references).toHaveLength(1);
+      expect(transported.references[0]?.key).toBe(reference.key);
+      expect(transported.references[0]?.file).toBeInstanceOf(File);
+      expect(transported.occurrences).toHaveLength(1);
+      expect(transported.occurrences[0]).toMatchObject({kind: 'property', name: 'attachment'});
+    } finally {
+      clone.mockRestore();
+    }
+    await assertNativeAtomicRefusals(fixture);
+  });
+
+  test('reader-file: one captured File retains one reference across ordinary occurrences', async () => {
+    const options = {type: 'application/octet-stream', lastModified: 1};
+    const shared = new File([new Uint8Array([0, 255, 13])], 'notes.bin', options);
+    const separate = new File([new Uint8Array([9, 0, 7])], 'notes.bin', options);
+    const inputs = readLaneInputs(
+      {
+        'cell.first': {
+          language: 'typescript',
+          values: {first: shared, nested: {again: shared}},
+          code: {}
+        },
+        'cell.second': {
+          language: 'typescript',
+          values: {list: [shared], separate},
+          code: {}
+        }
+      },
+      'Python'
+    );
+    const {references, occurrences} = prepareReaderFileInputs(inputs, [], 'python');
+    expect(references).toHaveLength(2);
+    const firstKey = occurrences.find(value => value.kind === 'property' && value.name === 'first')?.fileKey;
+    const separateKey = occurrences.find(
+      value => value.kind === 'property' && value.name === 'separate'
+    )?.fileKey;
+    if (firstKey === undefined || separateKey === undefined) {
+      throw new Error('The native input did not retain its actual File property occurrences.');
+    }
+    expect(occurrences.find(value => value.kind === 'property' && value.name === 'again')?.fileKey).toBe(
+      firstKey
+    );
+    expect(occurrences.find(value => value.kind === 'property' && value.name === '0')?.fileKey).toBe(
+      firstKey
+    );
+    expect(separateKey).not.toBe(firstKey);
+    const first = references.find(value => value.key === firstKey);
+    const other = references.find(value => value.key === separateKey);
+    if (first === undefined || other === undefined) {
+      throw new Error('A captured occurrence has no genuine native File reference.');
+    }
+    expect(new Uint8Array(await first.file.arrayBuffer())).toEqual(new Uint8Array([0, 255, 13]));
+    expect(new Uint8Array(await other.file.arrayBuffer())).toEqual(new Uint8Array([9, 0, 7]));
+  });
 });
 
 /*
  * Helpers.
  */
+
+async function createNativeAtomicFixture(attachment: File): Promise<NativeAtomicFixture> {
+  class TaggedRecord {
+    readonly [Symbol.toStringTag] = 'RegExp';
+    readonly attachment = attachment;
+  }
+  const regexp = /x/g;
+  regexp.lastIndex = 1;
+  const imageData = new ImageData(new Uint8ClampedArray([5, 37, 129, 255, 211, 83, 17, 128]), 2, 1);
+  const cryptoKey = await crypto.subtle.generateKey({name: 'AES-GCM', length: 128}, true, [
+    'encrypt',
+    'decrypt'
+  ]);
+  const atoms: Readonly<Record<string, object>> = {
+    regexp: Object.assign(regexp, {attachment}),
+    boxedNumber: Object.assign(Object(7), {attachment}),
+    boxedBoolean: Object.assign(Object(true), {attachment}),
+    boxedString: Object.assign(Object('x'), {attachment}),
+    boxedBigInt: Object.assign(Object(7n), {attachment}),
+    error: Object.assign(new Error('An atomic error.'), {attachment}),
+    imageData: Object.assign(imageData, {attachment}),
+    rect: Object.assign(new DOMRect(2, 3, 5, 7), {attachment}),
+    cryptoKey: Object.assign(cryptoKey, {attachment})
+  };
+  const probes = Object.entries(atoms).map(([name, value]) => {
+    try {
+      return {name, value, baseline: structuredClone(value)};
+    } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== 'DataCloneError') {
+        throw error;
+      }
+      return {name, value, baseline: undefined};
+    }
+  });
+  const accepted = probes.flatMap(({name, value, baseline}) =>
+    baseline === undefined ? [] : [{name, value, baseline}]
+  );
+  const values = {
+    scalar: 7,
+    ...Object.fromEntries(accepted.map(({name, value}) => [name, value] as const)),
+    ordinary: new TaggedRecord()
+  };
+  return {
+    values,
+    baseline: structuredClone(values),
+    atomicBaselines: Object.fromEntries(accepted.map(({name, baseline}) => [name, baseline] as const)),
+    refusedAtoms: probes.filter(({baseline}) => baseline === undefined)
+  };
+}
+
+async function assertNativeAtomicCapture(
+  captured: Readonly<Record<string, unknown>> | undefined,
+  {baseline, atomicBaselines}: NativeAtomicFixture
+) {
+  if (captured === undefined) {
+    throw new Error('The native capture lost its exports.');
+  }
+  expect(captured).toEqual(baseline);
+  for (const [name, nativeAtom] of Object.entries(atomicBaselines)) {
+    const atom = captured[name];
+    if (typeof atom !== 'object' || atom === null) {
+      throw new Error(`The native capture lost its ${name} export.`);
+    }
+    expect(Object.hasOwn(atom, 'attachment')).toBe(false);
+    await assertNativeAtomicPayload(atom, nativeAtom);
+  }
+}
+
+async function assertNativeAtomicPayload(captured: object, baseline: object) {
+  if (baseline instanceof ImageData) {
+    if (!(captured instanceof ImageData)) {
+      throw new Error('The native capture lost its ImageData export.');
+    }
+    expect(captured.data).toEqual(baseline.data);
+    expect(captured.width).toBe(baseline.width);
+    expect(captured.height).toBe(baseline.height);
+  }
+  if (baseline instanceof DOMRect) {
+    if (!(captured instanceof DOMRect)) {
+      throw new Error('The native capture lost its DOMRect export.');
+    }
+    expect(captured.toJSON()).toEqual(baseline.toJSON());
+  }
+  if (baseline instanceof CryptoKey) {
+    if (!(captured instanceof CryptoKey)) {
+      throw new Error('The native capture lost its CryptoKey export.');
+    }
+    expect(new Uint8Array(await crypto.subtle.exportKey('raw', captured))).toEqual(
+      new Uint8Array(await crypto.subtle.exportKey('raw', baseline))
+    );
+  }
+}
+
+async function assertNativeAtomicRefusals(fixture: NativeAtomicFixture) {
+  for (const {name, value} of fixture.refusedAtoms) {
+    const inputs = readLaneInputs(
+      {'cell.source': {language: 'typescript', values: {...fixture.values, [name]: value}, code: {}}},
+      'Python'
+    );
+    const captured = inputs['cell.source'];
+    expect(captured?.leftBehind).toEqual({[name]: expect.any(String)});
+    expect(captured?.values.scalar).toBe(7);
+    expect(captured?.values).not.toHaveProperty(name);
+    await assertNativeAtomicCapture(captured?.values, fixture);
+  }
+}
 
 /** @sideEffect Starts fixture Workers lazily and records their lifecycle messages. */
 function createLaneFixture() {
@@ -397,6 +636,7 @@ function createLaneFixture() {
       source: 'count',
       inputs: {},
       livePaths: [],
+      rInputOrigins: [],
       pins: {}
     },
     dispose: () => {

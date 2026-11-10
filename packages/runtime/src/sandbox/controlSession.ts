@@ -7,11 +7,18 @@
 
 import * as v from 'valibot';
 
+import {createControls} from '#/sandbox/controls.ts';
 import type {ControlPlacer, ControlRecord} from '#/sandbox/controls.ts';
 import type {effect} from '#/sandbox/signals.ts';
 import {untrack} from '#/sandbox/signals.ts';
-import {checkIsControlValue, controlValueSchema, MAX_CONTROLS} from '#/schemas/controls.ts';
-import type {ControlDescriptor, ControlKind, ControlSnapshot, ControlValue} from '#/schemas/controls.ts';
+import {checkIsControlValue, controlValueSchema, fileChoiceSchema, MAX_CONTROLS} from '#/schemas/controls.ts';
+import type {
+  ControlDescriptor,
+  ControlKind,
+  ControlSnapshot,
+  ControlValue,
+  NativeFileControl
+} from '#/schemas/controls.ts';
 
 /*
  * Types.
@@ -21,6 +28,15 @@ export type ControlSession = {
   readonly placer: ControlPlacer;
   readonly endBody: () => void;
   readonly keep: () => readonly ControlSnapshot[];
+  /** Keeps the body's consumed choices stable until terminal publication succeeds. */
+  readonly acknowledge: () => readonly ControlSnapshot[];
+  /** @sideEffect Releases consumed references, keeping undeclared native choices until disposal. */
+  readonly releaseBody: (phase?: 'published' | 'disposed') => void;
+  readonly nativeStarts: () => readonly ControlSnapshot[];
+  /**
+   * @sideEffect Admits the file calls reported by one native body, without reopening authored TS controls.
+   */
+  readonly acceptNativeFiles: (files: readonly NativeFileControl[]) => void;
   /**
    * Each control as the host draws it after the body. An unlabeled control takes its export's kept
    * value when its positional guess belonged to a different export.
@@ -53,19 +69,36 @@ type KeptEntry = ControlSnapshot & {move: ControlValue | undefined; takenBy: Con
 
 const NO_STARTS: readonly ControlValue[] = [];
 
-export function createControlSession(cellName: string, kept: readonly ControlSnapshot[]): ControlSession {
+export function createControlSession(
+  cellName: string,
+  kept: readonly ControlSnapshot[],
+  mode: 'body' | 'native' = 'body'
+): ControlSession {
   const entries: KeptEntry[] = kept.map(control => ({...control, move: undefined, takenBy: undefined}));
   const records: ControlRecord[] = [];
   const startedFrom = new Map<ControlRecord, KeptEntry>();
   const exportNameByRecord = new Map<ControlRecord, string>();
   /** What the host last showed of each control, so a move it sent never echoes back. */
   const shownById = new Map<number, string>();
-  const state: {isBodyDone: boolean; claimed: KeptEntry | undefined} = {
+  const state: {
+    isBodyDone: boolean;
+    isNativePending: boolean;
+    claimed: KeptEntry | undefined;
+  } = {
     isBodyDone: false,
+    isNativePending: mode === 'native',
     claimed: undefined
+  };
+  const releaseStarts = (): void => {
+    entries.length = 0;
+    startedFrom.clear();
+    state.claimed = undefined;
   };
 
   const placer: ControlPlacer = {
+    get isBodyOpen() {
+      return !state.isBodyDone;
+    },
     claim: (kind, label) => {
       if (state.isBodyDone) {
         throw new Error(
@@ -96,7 +129,82 @@ export function createControlSession(cellName: string, kept: readonly ControlSna
     endBody: () => {
       state.isBodyDone = true;
     },
-    keep: () => records.flatMap(record => keepControl(record, exportNameByRecord.get(record)) ?? []),
+    nativeStarts: () =>
+      entries
+        .filter(entry => entry.kind === 'file')
+        .map(entry => ({
+          kind: entry.kind,
+          id: entry.id,
+          label: entry.label,
+          exportName: entry.exportName,
+          value: entry.move ?? entry.value
+        })),
+    acceptNativeFiles: files => {
+      if (!state.isNativePending || records.length !== 0) {
+        throw new Error('A native body admits its file controls exactly once.');
+      }
+      for (const descriptor of files) {
+        if (records.length >= MAX_CONTROLS || descriptor.id !== records.length) {
+          throw new Error('Native file controls must retain their actual call order.');
+        }
+        const entry = entries.find(
+          candidate =>
+            candidate.kind === 'file' &&
+            v.is(fileChoiceSchema, candidate.value) &&
+            candidate.value.key === descriptor.key
+        );
+        const nativePlacer: ControlPlacer = {
+          isBodyOpen: false,
+          claim: () => {
+            state.claimed = entry;
+            let starts: readonly ControlValue[] = [
+              {files: [], key: descriptor.key, revision: descriptor.revision}
+            ];
+            if (entry !== undefined) {
+              starts = listStarts(entry);
+            }
+            return {
+              id: descriptor.id,
+              starts
+            };
+          },
+          add: placer.add
+        };
+        createControls(nativePlacer).file({
+          accept: descriptor.accept,
+          multiple: descriptor.count === 'several',
+          label: descriptor.label
+        });
+        const record = records[descriptor.id];
+        if (record !== undefined && descriptor.exportName !== undefined) {
+          exportNameByRecord.set(record, descriptor.exportName);
+        }
+      }
+      state.isNativePending = false;
+      releaseStarts();
+    },
+    keep: () => {
+      if (state.isNativePending) {
+        return entries.map(entry => ({
+          kind: entry.kind,
+          id: entry.id,
+          label: entry.label,
+          exportName: entry.exportName,
+          value: entry.move ?? entry.value
+        }));
+      }
+      return records.flatMap(record => keepControl(record, exportNameByRecord.get(record), 'current') ?? []);
+    },
+    acknowledge: () =>
+      records.flatMap(record => keepControl(record, exportNameByRecord.get(record), 'body') ?? []),
+    releaseBody: (phase = 'published') => {
+      if (phase === 'disposed' || !state.isNativePending) {
+        releaseStarts();
+      }
+      for (const record of records) {
+        delete record.bodyValue;
+      }
+    },
     finish: namespace => {
       const exportNameByHandle = new Map<unknown, string>();
       for (const [exportName, value] of Object.entries(namespace)) {
@@ -113,10 +221,13 @@ export function createControlSession(cellName: string, kept: readonly ControlSna
           restoreByExport(record, exportName, entries, startedFrom.get(record));
         }
       }
+      if (state.isBodyDone) {
+        releaseStarts();
+      }
       return records.map(record => record.describe(record.label ?? exportNameByRecord.get(record)));
     },
     setControl: (controlId, value) => {
-      if (!state.isBodyDone) {
+      if (!state.isBodyDone || state.isNativePending) {
         return holdMove(entries, controlId, value);
       }
       const record = records[controlId];
@@ -185,6 +296,15 @@ function holdMove(entries: readonly KeptEntry[], controlId: number, value: Contr
   if (entry === undefined) {
     return true;
   }
+  if (entry.kind === 'file') {
+    if (!v.is(fileChoiceSchema, value) || !v.is(fileChoiceSchema, entry.value)) {
+      return false;
+    }
+    const previous = v.is(fileChoiceSchema, entry.move) ? entry.move : entry.value;
+    if (value.key !== previous.key || value.revision <= previous.revision) {
+      return false;
+    }
+  }
   entry.move = value;
   return entry.takenBy === undefined || entry.takenBy.apply(value);
 }
@@ -210,9 +330,17 @@ function restoreByExport(
 }
 
 /** A control code left holding what no control shows starts from its default on the next run. */
-function keepControl(record: ControlRecord, exportName: string | undefined): ControlSnapshot | undefined {
+function keepControl(
+  record: ControlRecord,
+  exportName: string | undefined,
+  reading: 'current' | 'body'
+): ControlSnapshot | undefined {
   try {
-    return {kind: record.kind, id: record.id, label: record.label, exportName, value: record.keep()};
+    let value = record.bodyValue;
+    if (reading === 'current' || value === undefined) {
+      value = record.keep();
+    }
+    return {kind: record.kind, id: record.id, label: record.label, exportName, value};
   } catch {
     return undefined;
   }

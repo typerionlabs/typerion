@@ -15,6 +15,20 @@ export type Pyodide = {
   readonly globals: {readonly get: (name: string) => unknown};
   readonly runPython: (code: string) => unknown;
   readonly toPy: (value: unknown) => unknown;
+  readonly FS: {
+    readonly analyzePath: (path: string) => {readonly exists: boolean};
+    readonly open: (path: string, flags: 'w') => unknown;
+    readonly write: (
+      stream: unknown,
+      bytes: Uint8Array,
+      offset: number,
+      length: number,
+      position: number
+    ) => number;
+    readonly close: (stream: unknown) => void;
+    readonly chmod: (path: string, mode: number) => void;
+    readonly unlink: (path: string) => void;
+  };
   readonly loadPackagesFromImports: (
     code: string,
     options: {

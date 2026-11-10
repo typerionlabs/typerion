@@ -398,14 +398,18 @@ export const runtimeMessageSchema = v.variant('type', [
     runId: runIdSchema,
     name: textSchema,
     durationMs: v.number(),
-    error: errorSchema
+    error: errorSchema,
+    controls: v.optional(controlDescriptorsSchema),
+    controlState: v.optional(controlSnapshotsSchema),
+    waitingForFile: v.optional(textSchema)
   }),
   v.strictObject({
     channel: channelSchema,
     type: v.literal('cell-skipped'),
     runId: runIdSchema,
     name: textSchema,
-    blockedBy: textSchema
+    blockedBy: textSchema,
+    waitingForFile: v.optional(textSchema)
   }),
   v.strictObject({channel: channelSchema, type: v.literal('run-finished'), runId: runIdSchema}),
   /**

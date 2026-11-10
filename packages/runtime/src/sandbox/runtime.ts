@@ -39,6 +39,7 @@ import {createPythonLane} from '#/sandbox/python/pythonLane.ts';
 import {computeRNamespace, describeROutOfMemory, listRCellImports} from '#/sandbox/r/rCells.ts';
 import {createRLane} from '#/sandbox/r/rLane.ts';
 import {computeReactModuleSource, REACT_MODULE_SPECIFIER} from '#/sandbox/reactModule.ts';
+import {prepareReaderFileInputs} from '#/sandbox/readerFiles.ts';
 import {
   beginTracking,
   checkIsSignal,
@@ -50,10 +51,11 @@ import {
 import type {Signal, StateSignal} from '#/sandbox/signals.ts';
 import {disposeSqlRuntime} from '#/sandbox/sql/sqlModule.ts';
 import {createTableSelections, type DroppedPicks} from '#/sandbox/tableSelection.ts';
+import type {TextModuleParts} from '#/sandbox/textModule.ts';
 import type {ViewModuleParts} from '#/sandbox/viewModule.ts';
 import {applyViewTheme, mountView} from '#/sandbox/views.ts';
 import type {MountedView} from '#/sandbox/views.ts';
-import {readLaneInput} from '#/sandbox/workerLane.ts';
+import {readLaneInputs} from '#/sandbox/workerLane.ts';
 import type {
   Lane,
   LaneEvents,
@@ -63,8 +65,13 @@ import type {
   SharedExports
 } from '#/sandbox/workerLane.ts';
 import {readParentOrigin} from '#/sandboxConfig.ts';
-import {findUnheldControl} from '#/schemas/controls.ts';
-import type {ControlSnapshot, ControlValue} from '#/schemas/controls.ts';
+import {checkIsDrawableControl, findUnheldControl} from '#/schemas/controls.ts';
+import type {
+  ControlDescriptor,
+  ControlSnapshot,
+  ControlValue,
+  NativeFileControl
+} from '#/schemas/controls.ts';
 import type {ChartRedraw, DisplayValue, FigureValue} from '#/schemas/displays.ts';
 import {
   hostMessageSchema,
@@ -161,9 +168,12 @@ type CellRun = {
   nativeDisplay: FigureValue | undefined;
   readonly readTable: () => TableData | undefined;
   readonly watchControls: (onChange: (controlId: number, value: ControlValue) => void) => void;
+  nativeFileStarts: readonly ControlSnapshot[];
   /** The run's own effects and teardowns, which end as it does. */
   readonly scope: {readonly effect: typeof effect; readonly addDisposer: (dispose: () => void) => void};
 };
+
+type RunScope = CellRun['scope'] & {readonly stopEffects: () => void};
 
 /*
  * Constants.
@@ -176,6 +186,7 @@ type CellRun = {
 const MAX_SELF_RERUNS = 100;
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+const NO_R_INPUT_ORIGINS: readonly string[] = [];
 
 const NO_HELD_CELLS: ReadonlySet<string> = new Set();
 const NO_CELL_NAMES: readonly string[] = [];
@@ -477,6 +488,7 @@ function checkIsCellResult(
 /** @sideEffect Posts to the parent window. */
 function postMessageToHost(message: RuntimeMessageBody, generation?: number): void {
   const event = {...message, channel: RUNTIME_CHANNEL};
+  prepareCellResultEvent(event);
   if ('name' in message && !('runId' in message)) {
     if (generation === undefined) {
       throw new Error('An asynchronous cell event lost its originating incarnation.');
@@ -485,6 +497,51 @@ function postMessageToHost(message: RuntimeMessageBody, generation?: number): vo
     return;
   }
   window.parent.postMessage({channel: RUNTIME_CHANNEL, event}, parentOrigin);
+}
+
+/** @sideEffect Adds result-only retention and waiting presentation before transport admission. */
+function prepareCellResultEvent(message: RuntimeMessageBody): void {
+  switch (message.type) {
+    case 'cell-finished':
+      keepResultFileControls(message);
+      return;
+    case 'cell-failed':
+      keepResultFileControls(message);
+      markWaitingForFile(message);
+      return;
+    case 'cell-skipped':
+      markWaitingForFile(message);
+  }
+}
+
+/** @sideEffect Annotates an unsuccessful result with its first empty file dependency, if any. */
+function markWaitingForFile(
+  message: Extract<RuntimeMessageBody, {readonly type: 'cell-failed' | 'cell-skipped'}>
+): void {
+  const waitingForFile = readWaitingFile(message.name);
+  if (waitingForFile !== undefined) {
+    message.waitingForFile = waitingForFile;
+  }
+}
+
+/** @sideEffect Retains the current owner's file choices after a body result is ready to publish. */
+function keepResultFileControls(
+  message: Extract<RuntimeMessageBody, {readonly type: 'cell-finished' | 'cell-failed'}>
+): void {
+  const hasFile =
+    checkHasFileControls(message.controls) || checkHasFileControls(keptControlsByCell.get(message.name));
+  if (!hasFile) {
+    return;
+  }
+  const owner = runByCell.get(message.name);
+  if (owner !== undefined) {
+    keptControlsByCell.set(message.name, owner.controls.keep());
+    owner.nativeFileStarts = [];
+  }
+}
+
+function checkHasFileControls(controls: readonly {readonly kind: string}[] | undefined): boolean {
+  return controls?.some(control => control.kind === 'file') ?? false;
 }
 
 /** Only the log levels are the cell's own. Every other key, `constructor` included, is the browser's. */
@@ -633,12 +690,47 @@ function tickVisibleClocks(deltaMs: number): void {
  * @sideEffect Sets the control's signal, or logs with `console.error`.
  */
 function moveControl(message: Extract<HostMessage, {readonly type: 'set-control'}>): void {
-  const isTaken = runByCell.get(message.cellName)?.controls.setControl(message.controlId, message.value);
+  const cellRun = runByCell.get(message.cellName);
+  const isTaken = cellRun?.controls.setControl(message.controlId, message.value);
   if (isTaken === false) {
     console.error(
       `The runtime got a value for control ${message.controlId} of cell:${message.cellName} that it can't take.`
     );
+    return;
   }
+  if (isTaken !== true || cellRun === undefined) {
+    return;
+  }
+  acceptFileControlMove(message, cellRun);
+}
+
+/** @sideEffect Keeps an accepted file choice and schedules bodies that must read its new bytes. */
+function acceptFileControlMove(
+  message: Extract<HostMessage, {readonly type: 'set-control'}>,
+  cellRun: CellRun
+): void {
+  if (!checkIsFileChoice(message.value)) {
+    return;
+  }
+  if (cellRun.hasBodyEnded()) {
+    keptControlsByCell.set(message.cellName, cellRun.controls.keep());
+  }
+  if (checkNeedsFileBodyRun(cellRun)) {
+    queueRerun(message.cellName, 'change');
+  }
+}
+
+function checkIsFileChoice(value: ControlValue): value is Extract<ControlValue, {readonly files: unknown}> {
+  return typeof value === 'object' && 'files' in value;
+}
+
+/** Native readers and unfinished script bodies must evaluate again to consume moved file bytes. */
+function checkNeedsFileBodyRun(cellRun: CellRun): boolean {
+  return checkIsNativeLanguage(cellRun.language) || !cellRun.hasFinished();
+}
+
+function checkIsNativeLanguage(language: CellLanguage): language is LaneLanguage {
+  return language === 'python' || language === 'r';
 }
 
 /**
@@ -855,7 +947,7 @@ function prepareInitialSteps(names: readonly string[]): void {
   refreshHeldCells();
   for (const name of notebook.blockedCells) {
     pendingStarts.add(name);
-    retireChartCell(name, runByCell.get(name));
+    retireNativeCell(name, runByCell.get(name));
     dropCell(name);
   }
 }
@@ -941,7 +1033,7 @@ async function runNotebook(
   stoppedSteps.clear();
   for (const cellName of new Set([...runByCell.keys(), ...keptControlsByCell.keys()])) {
     if (!names.has(cellName)) {
-      retireChartCell(cellName, runByCell.get(cellName));
+      retireNativeCell(cellName, runByCell.get(cellName));
       dropCell(cellName);
       keptControlsByCell.delete(cellName);
     }
@@ -1018,11 +1110,16 @@ async function runStep(runId: number, step: CellStep): Promise<void> {
     }
     return;
   }
-  retireChartCell(step.name, runByCell.get(step.name));
+  retireNativeCell(step.name, runByCell.get(step.name));
   dropCell(step.name);
   restoreCellControls(step);
   outcomeByCell.set(step.name, 'skipped');
-  postToHost({type: 'cell-skipped', runId, name: step.name, blockedBy});
+  postToHost({
+    type: 'cell-skipped',
+    runId,
+    name: step.name,
+    blockedBy
+  });
 }
 
 function readLanguage(step: CellStep): CellLanguage {
@@ -1062,8 +1159,9 @@ async function runCell(runId: number, step: CellStep): Promise<StepOutcome> {
 /** @sideEffect Retires the previous run, announces the step, and restores its controls. */
 function beginCellStep(runId: number, step: CellStep): void {
   const {name} = step;
-  if (readLanguage(step) !== 'python') {
-    retireChartCell(name, runByCell.get(name));
+  const previous = runByCell.get(name);
+  if (previous?.language !== readLanguage(step)) {
+    retireNativeCell(name, previous);
   }
   postToHost({type: 'cell-started', runId, name});
   stopCellRun(name);
@@ -1090,7 +1188,6 @@ function computeStep(cell: RunCell, names: ReadonlySet<string>): CellStep {
  */
 async function runLaneCell(runId: number, step: LaneStep): Promise<StepOutcome> {
   const {name, language} = step;
-  const info = LANE_LANGUAGES[language];
   const startedAt = performance.now();
   const cellRun = createCellRun(name, undefined, change => invalidateCell(name, change), language);
   runByCell.set(name, cellRun);
@@ -1100,36 +1197,144 @@ async function runLaneCell(runId: number, step: LaneStep): Promise<StepOutcome> 
   }
   const durationMs = performance.now() - startedAt;
   try {
-    if (result.kind === 'failed') {
-      throw new Error(info.describeOutOfMemory(result.error));
-    }
-    const sharedNames = Object.keys(result.exports);
-    const exports = [
-      ...sharedNames.map(exportName => ({
-        name: exportName,
-        preview: describeExport(exportName, result.exports[exportName])
-      })),
-      ...Object.entries(result.code).map(([exportName, type]) => ({
-        name: exportName,
-        preview: `${info.name} ${type}`
-      }))
-    ].slice(0, MAX_EXPORTS);
-    const finished = computeFinished({runId, name, exports, controls: []}, result.display, []);
-    checkIsReadable(finished);
-    cellRun.nativeDisplay = result.display;
-    cellRun.markFinished();
-    replaceModuleUrl(name, createModuleUrl(computeSharedValuesModuleSource(name, sharedNames)));
-    exportsByCell.set(name, {language, values: result.exports, code: result.code});
-    lanes[language].cellsInWorker.add(name);
-    postToHost({...finished, durationMs});
+    finishLaneCell(runId, step, cellRun, result, durationMs);
     return 'finished';
   } catch (error) {
-    retireChartCell(name, cellRun);
+    retireNativeCell(name, cellRun);
     cellRun.stopEffects();
     removeModuleUrl(name);
-    postToHost({type: 'cell-failed', runId, name, durationMs, error: describeLaneError(error)});
+    const fileState =
+      result.fileControls === undefined ? undefined : describeNativeFileState(cellRun, result.fileControls);
+    postToHost({
+      type: 'cell-failed',
+      runId,
+      name,
+      durationMs,
+      error: describeLaneError(error),
+      ...fileState
+    });
     return 'failed';
   }
+}
+
+/** @sideEffect Accepts native declarations, validates the result, and publishes its owned module. */
+function finishLaneCell(
+  runId: number,
+  step: LaneStep,
+  cellRun: CellRun,
+  result: LaneResult,
+  durationMs: number
+): void {
+  const {name, language} = step;
+  const info = LANE_LANGUAGES[language];
+  if (result.fileControls !== undefined) {
+    cellRun.controls.acceptNativeFiles(result.fileControls);
+  }
+  if (result.kind === 'failed') {
+    throw new Error(info.describeOutOfMemory(result.error));
+  }
+  if (result.fileControls === undefined) {
+    throw new Error(`${info.name} finished without reporting its native file declarations.`);
+  }
+  const sharedNames = Object.keys(result.exports);
+  const exports = [
+    ...sharedNames.map(exportName => ({
+      name: exportName,
+      preview: describeExport(exportName, result.exports[exportName])
+    })),
+    ...Object.entries(result.code).map(([exportName, type]) => ({
+      name: exportName,
+      preview: `${info.name} ${type}`
+    }))
+  ].slice(0, MAX_EXPORTS);
+  const fileState = describeNativeFileState(cellRun, result.fileControls);
+  const finished = computeFinished(
+    {runId, name, exports, controls: fileState.controls},
+    result.display,
+    fileState.controlState
+  );
+  checkIsReadable(finished);
+  cellRun.nativeDisplay = result.display;
+  cellRun.markFinished();
+  replaceModuleUrl(name, createModuleUrl(computeSharedValuesModuleSource(name, sharedNames)));
+  exportsByCell.set(name, {language, values: result.exports, code: result.code});
+  lanes[language].cellsInWorker.add(name);
+  postToHost({...finished, durationMs});
+}
+
+/** Keeps the acknowledgement tied to the files the native body actually received, not a later move. */
+function describeNativeFileState(cellRun: CellRun, files: readonly NativeFileControl[]) {
+  const controls = files.map(({exportName, label, ...descriptor}) => ({
+    ...descriptor,
+    label: label ?? exportName
+  }));
+  const controlState: ControlSnapshot[] = files.map(file => {
+    const start = cellRun.nativeFileStarts.find(
+      snapshot =>
+        typeof snapshot.value === 'object' && 'files' in snapshot.value && snapshot.value.key === file.key
+    );
+    const value = start?.value ?? {files: [], key: file.key, revision: file.revision};
+    return {kind: 'file', id: file.id, label: file.label, exportName: file.exportName, value};
+  });
+  return {controls, controlState};
+}
+
+/** An empty chooser anywhere in the actual dependency graph keeps the PoC's waiting presentation. */
+function readWaitingFile(cellName: string): string | undefined {
+  const steps = indexNotebookSteps();
+  const pending = [cellName];
+  const seen = new Set<string>();
+  for (const name of pending) {
+    if (seen.has(name)) {
+      continue;
+    }
+    seen.add(name);
+    if (checkHasEmptyFileControl(name)) {
+      return name;
+    }
+    appendCellImports(pending, steps.get(name));
+  }
+  return undefined;
+}
+
+function checkHasEmptyFileControl(cellName: string): boolean {
+  const owner = runByCell.get(cellName);
+  const controls = owner === undefined ? keptControlsByCell.get(cellName) : owner.controls.keep();
+  if (controls === undefined) {
+    return false;
+  }
+  return controls.some(
+    control => control.kind === 'file' && checkIsFileChoice(control.value) && control.value.files.length === 0
+  );
+}
+
+function indexNotebookSteps(): ReadonlyMap<string, CellStep> {
+  const steps = new Map<string, CellStep>();
+  for (const step of notebook.steps) {
+    steps.set(step.name, step);
+  }
+  return steps;
+}
+
+/** @sideEffect Extends a traversal frontier with the dependency edges declared by a live step. */
+function appendCellImports(pending: string[], step: CellStep | undefined): void {
+  if (step?.cellImports === undefined) {
+    return;
+  }
+  pending.push(...step.cellImports);
+}
+
+/** @sideEffect Claims a graph name once before resolving it against the current manifest. */
+function readUnseenDependency(
+  name: string,
+  steps: ReadonlyMap<string, CellStep>,
+  seen: Set<string>
+): CellStep | undefined {
+  if (seen.has(name)) {
+    return undefined;
+  }
+  seen.add(name);
+  return steps.get(name);
 }
 
 /**
@@ -1142,19 +1347,16 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
   const {lane, cellsInWorker} = lanes[step.language];
   cellRun.beginBody();
   try {
-    const inputs = Object.fromEntries(
+    const exported = Object.fromEntries(
       (step.cellImports ?? []).flatMap(cellName => {
-        const exported = exportsByCell.get(cellName);
-        if (exported === undefined) {
-          return [];
-        }
-        const ownerName =
-          exported.language === 'typescript' ? 'TypeScript' : LANE_LANGUAGES[exported.language].name;
-        const input = readLaneInput(exported, info.name, ownerName);
-        return [[info.computeModulePath(cellName), input]];
+        const shared = exportsByCell.get(cellName);
+        return shared === undefined ? [] : [[info.computeModulePath(cellName), shared]];
       })
     );
+    const inputs = readLaneInputs(exported, info.name);
     cellRun.endBody();
+    cellRun.nativeFileStarts = cellRun.controls.nativeStarts();
+    const files = prepareReaderFileInputs(inputs, cellRun.nativeFileStarts, step.language);
     return await lane.run({
       cellName: step.name,
       modulePath: info.computeModulePath(step.name),
@@ -1162,12 +1364,75 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
       source: step.source,
       inputs,
       livePaths: [...cellsInWorker].map(info.computeModulePath),
-      pins: readPins(step)
+      rInputOrigins: computeRInputOrigins(step, inputs),
+      pins: readPins(step),
+      fileControls: files.controls,
+      inputFileReferences: files.inputReferences,
+      fileReferences: files.references,
+      fileOccurrences: files.occurrences
     });
   } catch (error) {
     cellRun.endBody();
     return {kind: 'failed', error: describeError(error)};
   }
+}
+
+/** A namespace can transfer file identity only through the current request's actual R inputs. */
+function computeRInputOrigins(
+  step: LaneStep,
+  inputs: Readonly<Record<string, LaneInput>>
+): readonly string[] {
+  if (step.language !== 'r' || step.cellImports === undefined) {
+    return NO_R_INPUT_ORIGINS;
+  }
+  const pending = readRInputRoots(step.cellImports, inputs);
+  return pending === undefined ? NO_R_INPUT_ORIGINS : readRDependencyOrigins(pending);
+}
+
+/** Allocates a traversal frontier only when the request actually carries an imported R namespace. */
+function readRInputRoots(
+  cellImports: readonly string[],
+  inputs: Readonly<Record<string, LaneInput>>
+): string[] | undefined {
+  let pending: string[] | undefined;
+  for (const name of cellImports) {
+    pending = admitRInputRoot(name, inputs, pending);
+  }
+  return pending;
+}
+
+/** @sideEffect Admits an actual R input, creating the local frontier only for its first root. */
+function admitRInputRoot(
+  name: string,
+  inputs: Readonly<Record<string, LaneInput>>,
+  pending: string[] | undefined
+): string[] | undefined {
+  if (inputs[computeRNamespace(name)]?.language !== 'r') {
+    return pending;
+  }
+  if (pending === undefined) {
+    return [name];
+  }
+  pending.push(name);
+  return pending;
+}
+
+/** @sideEffect Extends the admitted root queue while collecting each reachable R origin once. */
+function readRDependencyOrigins(pending: string[]): readonly string[] {
+  const steps = indexNotebookSteps();
+  const seen = new Set<string>();
+  const origins: string[] = [];
+  for (const name of pending) {
+    const dependency = readUnseenDependency(name, steps, seen);
+    if (dependency === undefined) {
+      continue;
+    }
+    if (readLanguage(dependency) === 'r') {
+      origins.push(computeRNamespace(name));
+    }
+    appendCellImports(pending, dependency);
+  }
+  return origins;
 }
 
 /** What the notebook's lock pins for a cell's packages. Only an R cell installs its own so far. */
@@ -1190,13 +1455,14 @@ function queuePrinted(
   }
 }
 
-/** @sideEffect Retires the current Python incarnation, including a display refused before acceptance. */
-function retireChartCell(cellName: string, owner: CellRun | undefined): void {
-  if (owner?.language !== 'python' || runByCell.get(cellName) !== owner) {
+/** @sideEffect Retires the current native incarnation, including a display refused before acceptance. */
+function retireNativeCell(cellName: string, owner: CellRun | undefined): void {
+  if (owner === undefined || !checkIsNativeLanguage(owner.language) || runByCell.get(cellName) !== owner) {
     return;
   }
-  lanes.python.lane.dropCell(cellName, computePythonModulePath(cellName));
-  lanes.python.cellsInWorker.delete(cellName);
+  const {lane, cellsInWorker} = lanes[owner.language];
+  lane.dropCell(cellName, LANE_LANGUAGES[owner.language].computeModulePath(cellName));
+  cellsInWorker.delete(cellName);
   owner.nativeDisplay = undefined;
 }
 
@@ -1291,23 +1557,65 @@ async function evaluateCell(
     cellRun.throwIfFailed();
     return finishCellModule(runId, name, cellRun, imported, created.moduleUrl, startedAt);
   } catch (error) {
-    cellRun.endBody();
-    if (runByCell.get(name) !== cellRun) {
-      return 'skipped';
-    }
-    cellRun.stopEffects();
-    const durationMs = performance.now() - startedAt;
-    const failure = describeCellError(error, step.javascript);
-    postToHost({type: 'cell-failed', runId, name, durationMs, error: failure});
-    removeModuleUrl(name);
-    revokeModuleUrl(created.moduleUrl);
-    return 'failed';
+    return failCellModule(runId, step, cellRun, error, created.moduleUrl, startedAt);
   } finally {
     // A module, once linked, keeps what it imported, so its preludes' URLs are no longer needed.
     for (const preludeUrl of [bodyPreludeUrl, ...preludeUrlByModule.values()]) {
       URL.revokeObjectURL(preludeUrl);
     }
   }
+}
+
+/** @sideEffect Settles only the current failed body, preserving its file controls and tracker. */
+function failCellModule(
+  runId: number,
+  step: TypeScriptStep,
+  cellRun: CellRun,
+  error: unknown,
+  createdModuleUrl: string | undefined,
+  startedAt: number
+): StepOutcome {
+  const {name} = step;
+  cellRun.endBody();
+  if (runByCell.get(name) !== cellRun) {
+    return 'skipped';
+  }
+  cellRun.stopEffects();
+  const durationMs = performance.now() - startedAt;
+  const failure = describeCellError(error, step.javascript);
+  const finishedControls = cellRun.controls.finish({});
+  const hasFileControl =
+    checkHasFileControls(finishedControls) || checkHasFileControls(keptControlsByCell.get(name));
+  const failed = {
+    type: 'cell-failed' as const,
+    runId,
+    name,
+    durationMs,
+    error: failure
+  };
+  if (hasFileControl) {
+    const controls = finishedControls.filter(checkIsDrawableControl);
+    const controlState = readDrawableControlState(cellRun.controls, controls);
+    postToHost({...failed, controls, controlState});
+  } else {
+    postToHost(failed);
+  }
+  cellRun.controls.releaseBody();
+  removeModuleUrl(name);
+  revokeModuleUrl(createdModuleUrl);
+  return 'failed';
+}
+
+/** Associates the consumed body snapshot only with controls the failure can publish. */
+function readDrawableControlState(
+  session: ControlSession,
+  controls: readonly ControlDescriptor[]
+): readonly ControlSnapshot[] {
+  const controlIds = new Set<number>();
+  for (const control of controls) {
+    controlIds.add(control.id);
+  }
+  return session.acknowledge().filter(snapshot => controlIds.has(snapshot.id));
 }
 
 /** @sideEffect Adds the optional, lock-pinned React bridge to this run. */
@@ -1351,7 +1659,7 @@ function finishCellModule(
   const result = computeFinished(
     {runId, name, exports, controls},
     cellRun.readDisplay(),
-    cellRun.controls.keep()
+    cellRun.controls.acknowledge()
   );
   const pendingControlChanges: {readonly controlId: number; readonly value: ControlValue}[] = [];
   cellRun.watchControls((controlId, value) => {
@@ -1369,6 +1677,7 @@ function finishCellModule(
   replaceModuleUrl(name, moduleUrl);
   exportsByCell.set(name, {language: 'typescript', values: namespace, code: {}});
   postToHost({...result, durationMs: performance.now() - startedAt});
+  cellRun.controls.releaseBody();
   cellRun.markFinished();
   for (const {controlId, value} of pendingControlChanges) {
     postToHost({type: 'control-changed', name, controlId, value}, cellRun.generation);
@@ -1543,7 +1852,6 @@ function createCellRun(
   if (generation === undefined) {
     throw new Error(`cell:${cellName}'s run has no originating incarnation.`);
   }
-  const stops = new Set<() => void>();
   const state: {
     tracking: ReturnType<typeof beginTracking> | undefined;
     isTrackingEnded: boolean;
@@ -1568,7 +1876,7 @@ function createCellRun(
   const key = nextRunKey.value;
   // The ES2023 target uses the synchronous Promise constructor to initialize its disposal callback.
   let resolveDisposed: () => void;
-  let rejectDisposed: (error: unknown) => void;
+  let rejectDisposed!: (error: unknown) => void;
   const disposed = new Promise<void>((resolve, reject) => {
     resolveDisposed = resolve;
     rejectDisposed = reject;
@@ -1578,31 +1886,10 @@ function createCellRun(
   const bodyBegun = new Promise<void>(resolve => {
     body.resolve = resolve;
   });
-  const runEffect: typeof effect = run => {
-    if (state.isStopped) {
-      return stopEffects;
-    }
-    const stop = effect(run);
-    if (state.isStopped) {
-      stop();
-      return stopEffects;
-    }
-    stops.add(stop);
-    return () => {
-      stops.delete(stop);
-      stop();
-    };
-  };
-  const controls = createControlSession(cellName, keptControlsByCell.get(cellName) ?? []);
+  const scope = createRunScope(state);
+  const {effect: runEffect, addDisposer, stopEffects} = scope;
+  const controls = createRunControls(cellName, language);
   const face = createCellFace();
-  const addDisposer = (dispose: () => void): void => {
-    if (state.isStopped) {
-      dispose();
-      return;
-    }
-    stops.add(dispose);
-  };
-  const scope = {effect: runEffect, addDisposer};
   const endTracking = (): void => {
     if (state.tracking === undefined || state.isTrackingEnded) {
       return;
@@ -1616,53 +1903,13 @@ function createCellRun(
       runningBody.addDisposer = state.previousDisposer;
     }
   };
-  // Every replacement disposes its previous run, which also marks that run abandoned.
-  const checkIsTextActive = (): boolean =>
-    !state.isStopped && !state.isAbandoned && generationByCell.get(cellName) === generation;
   const modules = createBuiltInModules(
     runEffect,
     controls.placer,
     createRunViewParts(cellName, generation, view, scope, face, state),
-    {
-      effect: runEffect,
-      checkIsActive: checkIsTextActive,
-      onText: values => {
-        if (checkIsTextActive()) {
-          const message = {type: 'cell-text' as const, name: cellName, values};
-          postToHost(message, generation);
-        }
-      },
-      onError: error => {
-        if (!checkIsTextActive()) {
-          return;
-        }
-        state.failure = {error};
-        state.isAbandoned = true;
-        rejectDisposed(error);
-        stopEffects();
-        if (!state.isFinished) {
-          return;
-        }
-        outcomeByCell.set(cellName, 'failed');
-        removeModuleUrl(cellName);
-        postToHost({
-          type: 'cell-failed',
-          runId: notebook.runId,
-          name: cellName,
-          durationMs: 0,
-          error: describeError(error)
-        });
-      }
-    },
+    createRunTextParts(cellName, generation, scope, state, rejectDisposed),
     language === 'sql' ? finishSqlInputs : undefined
   );
-  const stopEffects = (): void => {
-    state.isStopped = true;
-    for (const stop of stops) {
-      stop();
-    }
-    stops.clear();
-  };
   const endBody = (): void => {
     if (runningBody.addDisposer === addDisposer) {
       runningBody.addDisposer = undefined;
@@ -1716,6 +1963,7 @@ function createCellRun(
       cellRun.nativeDisplay = undefined;
       resolveDisposed();
       endBody();
+      controls.releaseBody('disposed');
       state.tracking?.dispose();
       stopEffects();
     },
@@ -1725,9 +1973,99 @@ function createCellRun(
     // A run that's over shows no table, so a query while the cell runs again waits for the new one's.
     readTable: () => (state.isDisposed ? undefined : face.readTable()),
     watchControls: onChange => controls.watch(runEffect, onChange),
+    nativeFileStarts: [],
     scope
   };
   return cellRun;
+}
+
+/** @sideEffect Restores retained choices into a session with the language's declaration rules. */
+function createRunControls(cellName: string, language: CellLanguage): ControlSession {
+  const mode = language === 'python' || language === 'r' ? 'native' : 'body';
+  return createControlSession(cellName, keptControlsByCell.get(cellName) ?? [], mode);
+}
+
+/** @sideEffect Owns effects and teardowns, stopping late registrations immediately. */
+function createRunScope(state: {isStopped: boolean}): RunScope {
+  const stops = new Set<() => void>();
+  const stopEffects = (): void => {
+    state.isStopped = true;
+    for (const stop of stops) {
+      stop();
+    }
+    stops.clear();
+  };
+  const runEffect: typeof effect = run => {
+    if (state.isStopped) {
+      return stopEffects;
+    }
+    const stop = effect(run);
+    if (state.isStopped) {
+      stop();
+      return stopEffects;
+    }
+    stops.add(stop);
+    return () => {
+      stops.delete(stop);
+      stop();
+    };
+  };
+  const addDisposer = (dispose: () => void): void => {
+    if (state.isStopped) {
+      dispose();
+      return;
+    }
+    stops.add(dispose);
+  };
+  return {effect: runEffect, addDisposer, stopEffects};
+}
+
+/** @sideEffect Publishes text and failures only while this run still owns its incarnation. */
+function createRunTextParts(
+  cellName: string,
+  generation: number,
+  scope: RunScope,
+  state: {
+    readonly isStopped: boolean;
+    isAbandoned: boolean;
+    readonly isFinished: boolean;
+    failure: {readonly error: unknown} | undefined;
+  },
+  rejectDisposed: (error: unknown) => void
+): TextModuleParts {
+  const checkIsActive = (): boolean =>
+    !state.isStopped && !state.isAbandoned && generationByCell.get(cellName) === generation;
+  return {
+    effect: scope.effect,
+    checkIsActive,
+    onText: values => {
+      if (checkIsActive()) {
+        const message = {type: 'cell-text' as const, name: cellName, values};
+        postToHost(message, generation);
+      }
+    },
+    onError: error => {
+      if (!checkIsActive()) {
+        return;
+      }
+      state.failure = {error};
+      state.isAbandoned = true;
+      rejectDisposed(error);
+      scope.stopEffects();
+      if (!state.isFinished) {
+        return;
+      }
+      outcomeByCell.set(cellName, 'failed');
+      removeModuleUrl(cellName);
+      postToHost({
+        type: 'cell-failed',
+        runId: notebook.runId,
+        name: cellName,
+        durationMs: 0,
+        error: describeError(error)
+      });
+    }
+  };
 }
 
 /** @sideEffect Binds view callbacks to this incarnation and its teardown state. */

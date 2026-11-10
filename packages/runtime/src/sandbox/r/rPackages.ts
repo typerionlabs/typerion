@@ -55,6 +55,7 @@ const BUILT_IN_PACKAGES: ReadonlySet<string> = new Set([
   'tcltk',
   'tools',
   'utils',
+  'typerion',
   'webr'
 ]);
 

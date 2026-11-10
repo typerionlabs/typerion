@@ -5,11 +5,14 @@ the names its `__all__` lists, so a cell shares nothing it did not list. A trace
 own lines, so an error reads as the notebook's, never Pyodide's.
 """
 
+import ast
 import asyncio
 import contextvars
 import datetime
 import gc
 import io
+import inspect
+import itertools
 import sys
 import traceback
 import types
@@ -50,6 +53,179 @@ _imported = {}
 
 # Hears each line a cell prints, with the cell and how loud the line is. The Worker sets it.
 _printer = [lambda cell, generation, level, text: None]
+
+_reader_files = contextvars.ContextVar('typerion_reader_files', default=None)
+_reader_value = [None]
+_reader_key = [None]
+_reader_limits = {}
+
+
+class _ReaderFile:
+    """A reader's original file, usable by native file APIs through `os.PathLike`."""
+
+    __slots__ = ('path', 'name', 'size', 'type', '_module_path', '_generation', '_reference_key')
+
+    def __init__(self, reference_key):
+        state = _reader_files.get()
+        if state is None:
+            raise RuntimeError('A native file needs its running cell namespace.')
+        value = _reader_value[0](state['module_path'], state['generation'], reference_key)
+        self.path = str(value.path)
+        self.name = str(value.file.name)
+        self.size = int(value.file.size)
+        self.type = str(value.file.type)
+        self._module_path = str(value.modulePath)
+        self._generation = int(value.generation)
+        self._reference_key = str(value.key)
+
+    def __fspath__(self):
+        return self.path
+
+    def __str__(self):
+        return self.path
+
+    def __repr__(self):
+        return f'File({self.name!r}, {self.size} bytes)'
+
+
+def _reader_file(reference_key):
+    """Reuse a wrapper within the request that qualifies its immutable key.
+
+    @sideEffect Caches the wrapper in the current request.
+    """
+    state = _reader_files.get()
+    if state is None:
+        raise RuntimeError('A native file needs its running cell namespace.')
+    wrappers = state.get('wrappers')
+    if wrappers is None:
+        wrappers = state['wrappers'] = {}
+    wrapper = wrappers.get(reference_key)
+    if wrapper is None:
+        wrapper = wrappers[reference_key] = _ReaderFile(reference_key)
+    return wrapper
+
+
+def configure_reader_files(read_value, read_key, limits):
+    """Keep native values tied to an explicit file key and their current staging namespace."""
+    _reader_value[0] = read_value
+    _reader_key[0] = read_key
+    _reader_limits.update(limits)
+
+
+def _reader_binding(frame, bindings):
+    position = next(itertools.islice(frame.f_code.co_positions(), frame.f_lasti // 2, None), None)
+    return bindings.get(position)
+
+
+def _reader_bindings(source):
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return {}
+    bindings = {}
+    for node in ast.walk(tree):
+        target = None
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target = node.targets[0]
+        elif isinstance(node, ast.AnnAssign):
+            target = node.target
+        value = getattr(node, 'value', None)
+        if isinstance(target, ast.Name) and isinstance(value, ast.Call):
+            bindings[(value.lineno, value.end_lineno, value.col_offset, value.end_col_offset)] = target.id
+    return bindings
+
+
+def _file_input(*, accept=None, multiple=False, label=None):
+    state = _reader_files.get()
+    if state is None or not state['is_body']:
+        raise RuntimeError('Make a file control at the top of its running cell.')
+    accept = [] if accept is None else accept
+    if not isinstance(accept, (list, tuple)) or not all(
+        isinstance(pattern, str) and len(pattern) <= _reader_limits['label'] and
+        (pattern.startswith('.') or '/' in pattern) for pattern in accept
+    ):
+        raise TypeError("file's accept must be extensions or MIME types, such as ['.csv', 'image/*'].")
+    if not isinstance(multiple, bool):
+        raise TypeError("file's multiple must be True or False.")
+    if label is not None and (not isinstance(label, str) or len(label) > _reader_limits['label']):
+        raise TypeError("file's label must be short text.")
+    records = state['records']
+    control_id = len(records)
+    if control_id >= _reader_limits['controls']:
+        raise ValueError(f"A cell makes at most {_reader_limits['controls']} controls.")
+    if state['bindings'] is None:
+        state['bindings'] = _reader_bindings(state['source'])
+    frame = inspect.currentframe()
+    try:
+        binding = _reader_binding(frame.f_back, state['bindings'])
+    finally:
+        del frame
+    kept = state['kept']
+    previous = None
+    if label is not None:
+        occurrence = sum(record.get('label') == label for record in records)
+        matches = [entry for entry in kept if entry.get('label') == label]
+        if occurrence < len(matches):
+            previous = matches[occurrence]
+    else:
+        if binding is not None:
+            previous = next((entry for entry in kept if entry.get('label') is None and entry.get('exportName') == binding), None)
+        if previous is None:
+            previous = next((
+                entry for entry in kept
+                if entry.get('label') is None and entry['id'] == control_id
+                and (binding is None or entry.get('exportName') is None or entry.get('exportName') == binding)
+            ), None)
+    if previous is not None:
+        for record in records:
+            if record['key'] == previous['value']['key']:
+                previous = None
+                break
+    choice = previous['value'] if previous is not None else None
+    file_keys = choice['fileKeys'] if choice is not None else []
+    chosen = [_reader_file(key) for key in file_keys]
+    if (not multiple and len(chosen) > 1) or any(not _reader_accepts(file, accept) for file in chosen):
+        choice, chosen = None, []
+    key = choice['key'] if choice is not None else f"{state['scope']}:{control_id}"
+    revision = choice['revision'] if choice is not None else 0
+    count = 'several' if multiple else 'one'
+    record = {
+        'kind': 'file', 'id': control_id,
+        'accept': list(accept), 'count': count,
+        'key': key, 'revision': revision,
+        'value': [{'name': file.name, 'size': file.size, 'type': file.type} for file in chosen]
+    }
+    if label is not None:
+        record['label'] = label
+    if binding is not None:
+        record['exportName'] = binding
+    records.append(record)
+    if multiple:
+        return chosen
+    return chosen[0] if chosen else None
+
+
+def _reader_accepts(file, accept):
+    if not accept:
+        return True
+    name, mime = str(file.name).lower(), str(file.type).lower()
+    for pattern in accept:
+        pattern = pattern.lower()
+        if pattern.startswith('.') and name.endswith(pattern):
+            return True
+        if pattern.endswith('/*') and mime.startswith(pattern[:-1]):
+            return True
+        if mime == pattern:
+            return True
+    return False
+
+
+_input_module = types.ModuleType('typerion.input')
+_input_module.__all__ = ['file']
+_input_module.file = _file_input
+sys.modules['typerion'].__path__ = []
+sys.modules['typerion'].input = _input_module
+sys.modules['typerion.input'] = _input_module
 
 
 class _CellError(Exception):
@@ -129,7 +305,7 @@ def drop_cell(cell_name, module_path, generation):
         delattr(package, name)
 
 
-async def run_cell(cell_name, module_path, source, inputs, live_paths, generation, chart_id):
+async def run_cell(cell_name, module_path, source, inputs, live_paths, generation, chart_id, file_controls, file_scope):
     """Run one cell, given each cell it imports by the module Python imports it as.
 
     `live_paths` are the modules of the Python cells whose last run finished, whose objects are kept.
@@ -146,6 +322,12 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
     token = _running_cell.set(cell_name)
     generation_token = _running_generation.set(generation)
     owner, chart_token = begin_chart(cell_name, generation, chart_id)
+    file_state = {
+        'kept': file_controls, 'scope': file_scope, 'records': [],
+        'source': source, 'bindings': None, 'is_body': True,
+        'module_path': module_path, 'generation': generation
+    }
+    file_token = _reader_files.set(file_state)
     outcome = 'failed'
     try:
         await prepare_matplotlib()
@@ -153,15 +335,22 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
         namespace = {'__name__': module_path}
         await eval_code_async(source, globals=namespace, filename=_CELL_FILE_PREFIX + cell_name, return_mode='none')
         result = _shared_of(namespace, module_path)
+        result['fileControls'] = file_state['records']
         if owner['display'] is not None:
             result['display'] = owner['display']
         outcome = 'finished'
         return result
     except _CellError as error:
-        return {'error': str(error)}
+        return {'error': str(error), 'fileControls': file_state['records']}
     except BaseException as error:
-        return {'error': _format(error)}
+        return {'error': _format(error), 'fileControls': file_state['records']}
     finally:
+        file_state['is_body'] = False
+        file_state['kept'] = []
+        file_state['source'] = ''
+        file_state['bindings'] = None
+        file_state['records'] = []
+        _reader_files.reset(file_token)
         sys.stdout.flush()
         sys.stderr.flush()
         finish_chart(owner, chart_token, outcome)
@@ -259,6 +448,8 @@ def _from_js(value, made, column_types=None):
         return _python_moment(value.getTime())
     if constructor == 'Uint8Array':
         return bytes(value.to_py())
+    if constructor == 'File':
+        return _reader_file(_reader_key[0](value))
     if isinstance(value, (dict, list)) and id(value) in made:
         return made[id(value)]
     if isinstance(value, dict):
@@ -374,6 +565,8 @@ def _for_js(value, holding, column_types=None):
     # holds itself.
     if value is None:
         return jsnull
+    if isinstance(value, _ReaderFile):
+        return _reader_value[0](value._module_path, value._generation, value._reference_key).file
     if isinstance(value, datetime.datetime):
         return _js_date(value)
     if isinstance(value, datetime.date):

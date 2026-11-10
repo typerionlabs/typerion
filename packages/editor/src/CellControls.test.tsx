@@ -93,6 +93,31 @@ export const echoed = note.get();
 \`\`\`
 `;
 
+const READER_FILE_FALLBACK = 'No reader file yet.';
+const READER_FILE_CONTENT = 'A note for milo: <sample> & 🛰';
+const READER_FILE_NAME = 'notes.txt';
+
+const READER_FILE_NOTEBOOK = `---
+typerion: 1
+title: Reader files
+summary: ''
+---
+
+\`\`\`ts {#upload}
+import {file} from 'typerion:input';
+
+export const notes = file({accept: ['.txt'], label: 'Notes'});
+export const contents = notes.isEmpty ? ${JSON.stringify(READER_FILE_FALLBACK)} : await notes.get().text();
+export const length = contents.length;
+\`\`\`
+
+<!-- cell reader -->
+
+\${cell.upload.contents}
+
+\${cell.upload.length}
+`;
+
 /** Past the text control's settle, so what was typed has gone to the cell. */
 const TEXT_SENT_MS = 400;
 
@@ -153,6 +178,36 @@ test(
     const output = screen.getByRole('region', {name: 'Output of cell words'});
     await waitForText(output, /echoed"hello"/, LOAD_TIMEOUT_MS);
     await expect.element(field).toHaveValue('hello');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'reader-file: a native file choice replaces the fallback and updates downstream content and length',
+  async () => {
+    const screen = await renderRunnablePage(READER_FILE_NOTEBOOK);
+    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await userEvent.click(screen.getByRole('button', {name: 'Run cell upload'}));
+    const reader = screen.getByRole('article', {name: 'Cell reader', exact: true});
+    const readValues = () => {
+      const prose = reader.element().querySelector('[data-text-prose]');
+      if (prose === null) {
+        throw new Error('The downstream reader has not rendered its live text.');
+      }
+      return [...prose.querySelectorAll('p')].map(paragraph => paragraph.textContent);
+    };
+    await expect
+      .poll(readValues, {timeout: LOAD_TIMEOUT_MS})
+      .toEqual([READER_FILE_FALLBACK, String(READER_FILE_FALLBACK.length)]);
+
+    await expect.element(screen.getByText('Notes', {exact: true})).toBeVisible();
+    const field = screen.getByLabelText('Notes', {exact: true});
+    await expect.element(field).toBeEnabled();
+    await userEvent.upload(field, new File([READER_FILE_CONTENT], READER_FILE_NAME, {type: 'text/plain'}));
+    await expect.element(screen.getByText(READER_FILE_NAME, {exact: true})).toBeVisible();
+    await expect
+      .poll(readValues, {timeout: LOAD_TIMEOUT_MS})
+      .toEqual([READER_FILE_CONTENT, String(READER_FILE_CONTENT.length)]);
   },
   TEST_TIMEOUT_MS
 );

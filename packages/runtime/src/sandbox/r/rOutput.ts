@@ -2,9 +2,13 @@
  * What webR gives back from a cell's run, read into the lane's terms.
  */
 
+import * as v from 'valibot';
+
 import {readMembers, readRValue} from '#/sandbox/r/rValues.ts';
-import type {RJsNode} from '#/sandbox/r/rValues.ts';
+import type {RFileReturnContext, RJsNode} from '#/sandbox/r/rValues.ts';
 import type {LaneLogEntry} from '#/sandbox/workerLane.ts';
+import {nativeFileControlsSchema} from '#/schemas/controls.ts';
+import type {NativeFileControl} from '#/schemas/controls.ts';
 
 /*
  * Types.
@@ -29,27 +33,41 @@ const WARNING_PREFIX = 'Warning';
  * that only R can use by its class.
  */
 export function readRunOutcome(
-  node: RJsNode
-):
+  node: RJsNode,
+  files?: RFileReturnContext
+): (
   | {readonly exports: Readonly<Record<string, unknown>>; readonly code: Readonly<Record<string, string>>}
-  | {readonly error: string} {
+  | {readonly error: string}
+) & {readonly fileControls: readonly NativeFileControl[] | undefined} {
   const members = readMembers(node);
+  const fileControls = readFileControls(members.get('fileControls'));
   const error = members.get('error')?.values?.[0];
   if (typeof error === 'string') {
-    return {error};
+    return {error, fileControls};
   }
   const classes = readMembers(members.get('classes') ?? {type: 'null'});
   const exports: Record<string, unknown> = {};
   const code: Record<string, string> = {};
   for (const [name, value] of readMembers(members.get('shared') ?? {type: 'null'})) {
-    const read = readRValue(value);
+    const read = readRValue(value, 0, files);
     if (read === undefined) {
       code[name] = readClass(classes.get(name));
     } else {
       exports[name] = read.value;
     }
   }
-  return {exports, code};
+  return {exports, code, fileControls};
+}
+
+function readFileControls(node: RJsNode | undefined): readonly NativeFileControl[] | undefined {
+  if (node === undefined) {
+    return undefined;
+  }
+  const parsed = v.safeParse(nativeFileControlsSchema, readRValue(node)?.value);
+  if (!parsed.success) {
+    throw new Error(`R reported an invalid file control: ${parsed.issues[0].message}`);
+  }
+  return parsed.output;
 }
 
 /**

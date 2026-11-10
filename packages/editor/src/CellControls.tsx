@@ -1,9 +1,11 @@
 import type {ControlDescriptor, ControlValue} from '@typerionlabs/runtime';
+import {describeReaderFileRefusal} from '@typerionlabs/runtime';
 import {
   ChoicePills,
   ColorPicker,
   DatePicker,
   DateRangePicker,
+  FileField,
   NativeButton,
   NativeIconButton,
   NativeSelect,
@@ -17,7 +19,7 @@ import {
   TextField
 } from '@typerionlabs/ui';
 import type {Glyph, PillOption} from '@typerionlabs/ui';
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useId, useRef, useState} from 'react';
 import type {ComponentType} from 'react';
 
 import {css} from '#styled-system/css/index.js';
@@ -61,7 +63,8 @@ const FALLBACK_NAMES: Readonly<Record<ControlDescriptor['kind'], string>> = {
   date: 'Date',
   dateRange: 'Dates',
   datetime: 'Time',
-  color: 'Color'
+  color: 'Color',
+  file: 'File'
 };
 
 /** The glyph for each icon an author may name beside an option. */
@@ -86,7 +89,8 @@ const CONTROL_VIEWS: {
   date: DateControl,
   dateRange: DateRangeControl,
   datetime: DateTimeControl,
-  color: ColorControl
+  color: ColorControl,
+  file: FileControl
 };
 
 /*
@@ -348,6 +352,29 @@ function DateTimeControl({control, name, onChange}: ControlViewProps<KindOf<'dat
 function ColorControl({control, name, onChange}: ControlViewProps<KindOf<'color'>>) {
   return (
     <ColorPicker label={name} value={control.value} defaultValue={control.defaultValue} onChange={onChange} />
+  );
+}
+
+function FileControl({control, name, onChange}: ControlViewProps<KindOf<'file'>>) {
+  const labelId = useId();
+  const revision = useRef(control.revision);
+  return (
+    <div className={controlStack}>
+      <span id={labelId} className={controlLabel}>
+        {name}
+      </span>
+      <FileField
+        labelId={labelId}
+        accept={control.accept}
+        count={control.count}
+        value={control.value}
+        checkSelection={describeReaderFileRefusal}
+        onChange={files => {
+          revision.current = Math.max(revision.current, control.revision) + 1;
+          onChange({files: [...files], key: control.key, revision: revision.current});
+        }}
+      />
+    </div>
   );
 }
 

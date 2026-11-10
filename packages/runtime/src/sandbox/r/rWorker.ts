@@ -11,24 +11,32 @@ import {installRPackages} from '#/sandbox/r/rInstall.ts';
 import {readPrintedEntries, readRunOutcome} from '#/sandbox/r/rOutput.ts';
 import type {RPrinted} from '#/sandbox/r/rOutput.ts';
 import RUN_CELL from '#/sandbox/r/runCell.R?raw';
-import {writeRInputs, writeRLiteral} from '#/sandbox/r/rValues.ts';
+import {writeRFileControls, writeRInputs, writeRLiteral} from '#/sandbox/r/rValues.ts';
 import type {RJsNode} from '#/sandbox/r/rValues.ts';
 import {loadWebR} from '#/sandbox/r/webR.ts';
 import type {WebR} from '#/sandbox/r/webR.ts';
+import {createReaderFileKey, createReaderFileStager} from '#/sandbox/readerFiles.ts';
+import type {ReaderFileSystem, ReaderFileWriter} from '#/sandbox/readerFiles.ts';
 import type {LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
+import {MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/controls.ts';
+import type {NativeFileControl} from '#/schemas/controls.ts';
 import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES} from '#/schemas/messages.ts';
 
 /*
  * Constants.
  */
 
-const RUN_CALL = '.typerion$run(code, namespace, exports_code, inputs_code, live_code)';
+const RUN_CALL =
+  '.typerion$run(code, namespace, exports_code, inputs_code, live_code, file_controls_code, file_scope, control_limit, label_limit)';
 
 /*
  * Script.
  */
 
-const loaded: {r: Promise<WebR> | undefined} = {r: undefined};
+const loaded: {
+  r: Promise<WebR> | undefined;
+  files: ReturnType<typeof createReaderFileStager> | undefined;
+} = {r: undefined, files: undefined};
 const lifetime = new AbortController();
 
 answerLaneRuns(runCell, dropCell, lifetime);
@@ -38,12 +46,13 @@ answerLaneRuns(runCell, dropCell, lifetime);
  */
 
 /** @sideEffect Forgets a dropped namespace without loading an unused language. */
-async function dropCell(request: {readonly modulePath: string}): Promise<void> {
+async function dropCell(request: {readonly modulePath: string; readonly generation: number}): Promise<void> {
   if (loaded.r === undefined) {
     return;
   }
   const webR = await loaded.r;
   lifetime.signal.throwIfAborted();
+  await readFileStager(webR).drop(request.modulePath, request.generation);
   await webR.evalRVoid(`.typerion$drop(${writeRLiteral(request.modulePath)})`);
 }
 
@@ -53,15 +62,30 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
     const webR = await readWebR();
     lifetime.signal.throwIfAborted();
     const packageFailure = await installPackages(webR, request);
-    return packageFailure ?? (await runInR(webR, request));
+    if (packageFailure !== undefined) {
+      await readFileStager(webR).drop(request.modulePath);
+      return packageFailure;
+    }
+    await readFileStager(webR).stage(
+      request.modulePath,
+      request.generation,
+      request.livePaths,
+      request.fileReferences,
+      request.fileControls
+    );
+    readFileStager(webR).bind(
+      request.modulePath,
+      request.generation,
+      request.inputs,
+      request.fileOccurrences
+    );
+    return await runInR(webR, request);
   } catch (error) {
-    const text = error instanceof Error ? error.message : String(error);
-    return {
-      type: 'failed',
-      id: request.id,
-      error: capError(`R couldn't run this cell: ${text}`),
-      isFatal: false
-    };
+    const interpreter = readCleanupInterpreter();
+    if (interpreter !== undefined) {
+      await readFileStager(await interpreter).drop(request.modulePath);
+    }
+    return createRFailureReply(request.id, error, 'bridge');
   }
 }
 
@@ -75,9 +99,7 @@ async function installPackages(webR: WebR, request: LaneRunRequest): Promise<Lan
   if (Object.keys(installed).length > 0) {
     postLaneReply({type: 'packages', id: request.id, installed} satisfies LaneReply);
   }
-  return error === undefined
-    ? undefined
-    : {type: 'failed', id: request.id, error: capError(error), isFatal: false};
+  return error === undefined ? undefined : createRFailureReply(request.id, error, 'cell');
 }
 
 /** @sideEffect Runs the cell in R, and posts its printing. */
@@ -91,8 +113,12 @@ async function runInR(webR: WebR, request: LaneRunRequest): Promise<LaneReply> {
       code: request.source,
       namespace: request.modulePath,
       exports_code: writeRLiteral(listRExports(request.source)),
-      inputs_code: writeRInputs(request.inputs),
-      live_code: writeRLiteral(request.livePaths)
+      inputs_code: writeRInputs(request.inputs, readFileStager(webR).read, request),
+      live_code: writeRLiteral(request.livePaths),
+      file_controls_code: writeRFileControls(request.fileControls, readFileStager(webR).read, request),
+      file_scope: createReaderFileKey(),
+      control_limit: String(MAX_CONTROLS),
+      label_limit: String(MAX_CONTROL_LABEL_LENGTH)
     });
     lifetime.signal.throwIfAborted();
     const {result, output} = await shelter.captureR(RUN_CALL, {
@@ -104,10 +130,25 @@ async function runInR(webR: WebR, request: LaneRunRequest): Promise<LaneReply> {
     postPrinted(request.cellName, request.generation, output);
     const value = await result.toJs();
     lifetime.signal.throwIfAborted();
-    const outcome = readRunOutcome(value as RJsNode);
+    const outcome = readRunOutcome(value as RJsNode, {
+      owner: request,
+      inputOrigins: request.rInputOrigins,
+      read: readFileStager(webR).read
+    });
     if ('error' in outcome) {
-      return {type: 'failed', id: request.id, error: capError(outcome.error), isFatal: false};
+      await readFileStager(webR).drop(request.modulePath);
+      return createRFailureReply(request.id, outcome.error, 'cell', outcome.fileControls);
     }
+    if (outcome.fileControls === undefined) {
+      throw new Error('R finished without reporting its native file declarations.');
+    }
+    await readFileStager(webR).settle(
+      request.modulePath,
+      request.generation,
+      request.inputFileReferences,
+      request.fileControls,
+      outcome.fileControls
+    );
     return {type: 'finished', id: request.id, ...outcome};
   } finally {
     if (!lifetime.signal.aborted) {
@@ -134,6 +175,47 @@ function readWebR(): Promise<WebR> {
     }
   );
   return loaded.r;
+}
+
+/** @sideEffect Creates the interpreter's file owner on its first staged request. */
+function readFileStager(webR: WebR) {
+  loaded.files ??= createReaderFileStager(createRFileSystem(webR));
+  return loaded.files;
+}
+
+function createRFileSystem(webR: WebR): ReaderFileSystem {
+  return {
+    open: path => openRFile(webR, path),
+    remove: async paths => {
+      lifetime.signal.throwIfAborted();
+      await webR.evalRVoid(
+        `if (unlink(${writeRLiteral(paths)}) != 0L) stop("R could not release the chosen files.")`
+      );
+      lifetime.signal.throwIfAborted();
+    },
+    protect: async paths => {
+      lifetime.signal.throwIfAborted();
+      await webR.evalRVoid(
+        `if (!all(Sys.chmod(${writeRLiteral(paths)}, mode = "0444"))) stop("R could not protect the chosen files.")`
+      );
+      lifetime.signal.throwIfAborted();
+    }
+  };
+}
+
+/** @sideEffect Creates an empty native file, then appends only the current bounded chunk. */
+async function openRFile(webR: WebR, path: string): Promise<ReaderFileWriter> {
+  lifetime.signal.throwIfAborted();
+  await webR.FS.writeFile(path, new Uint8Array(), 'w');
+  lifetime.signal.throwIfAborted();
+  return {
+    write: async bytes => {
+      lifetime.signal.throwIfAborted();
+      await webR.FS.writeFile(path, bytes, 'a');
+      lifetime.signal.throwIfAborted();
+    },
+    close: () => lifetime.signal.throwIfAborted()
+  };
 }
 
 /** @sideEffect Says R can't go on, which ends this Worker. */
@@ -170,4 +252,27 @@ function postPrinted(cellName: string, generation: number, output: readonly RPri
 
 function capError(error: string): string {
   return error.slice(0, MAX_ERROR_LENGTH);
+}
+
+function createRFailureReply(
+  id: number,
+  error: unknown,
+  phase: 'bridge' | 'cell',
+  fileControls?: readonly NativeFileControl[]
+): Extract<LaneReply, {readonly type: 'failed'}> {
+  const text = error instanceof Error ? error.message : String(error);
+  const reply: Extract<LaneReply, {readonly type: 'failed'}> = {
+    type: 'failed',
+    id,
+    error: capError(phase === 'bridge' ? `R couldn't run this cell: ${text}` : text),
+    isFatal: false
+  };
+  if (fileControls !== undefined) {
+    reply.fileControls = fileControls;
+  }
+  return reply;
+}
+
+function readCleanupInterpreter(): Promise<WebR> | undefined {
+  return lifetime.signal.aborted ? undefined : loaded.r;
 }

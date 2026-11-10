@@ -6,8 +6,13 @@
 
 import * as v from 'valibot';
 
+import {readControlSignal} from '#/sandbox/controls.ts';
+import {captureReaderValue} from '#/sandbox/readerFiles.ts';
+import type {NativeFileStart, ReaderFileOccurrence, ReaderFileReference} from '#/sandbox/readerFiles.ts';
 import {checkIsSignal} from '#/sandbox/signals.ts';
 import {prepareTableClone, restoreTableColumns} from '#/sandbox/tableColumns.ts';
+import {nativeFileControlsSchema} from '#/schemas/controls.ts';
+import type {NativeFileControl} from '#/schemas/controls.ts';
 import {chartIdSchema, chartLimitsSchema, chartRedrawSchema, figureValueSchema} from '#/schemas/displays.ts';
 import type {ChartLimits, ChartRedraw, FigureValue} from '#/schemas/displays.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
@@ -48,14 +53,20 @@ export type LaneRunRequest = {
   readonly inputs: Readonly<Record<string, LaneInput>>;
   /** The modules of the lane's cells whose last run finished, whose objects the Worker keeps. */
   readonly livePaths: readonly string[];
+  /** Actual imported R namespaces and their captured notebook dependency closure. */
+  readonly rInputOrigins: readonly string[];
   /** Each package the notebook's lock pins, by name, which the cell's packages install at. */
   readonly pins: Readonly<Record<string, PackagePin>>;
+  readonly fileControls?: readonly NativeFileStart[];
+  readonly fileReferences?: readonly ReaderFileReference[];
+  readonly inputFileReferences?: readonly ReaderFileReference[];
+  readonly fileOccurrences?: readonly ReaderFileOccurrence[];
 };
 
 /** A private request to end a Worker after it closes the interpreter it owns. */
 export type LaneDisposeRequest = {readonly type: 'dispose'};
 
-export type LaneResult =
+export type LaneResult = (
   | {
       readonly kind: 'finished';
       /** Each shared value in its JavaScript form, by name. */
@@ -64,7 +75,8 @@ export type LaneResult =
       readonly code: Readonly<Record<string, string>>;
       display?: FigureValue;
     }
-  | {readonly kind: 'failed'; readonly error: string};
+  | {readonly kind: 'failed'; readonly error: string}
+) & {fileControls?: readonly NativeFileControl[]};
 
 export type Lane = {
   readonly run: (request: Omit<LaneRunRequest, 'id'>) => Promise<LaneResult>;
@@ -141,6 +153,8 @@ export type SharedExports = {
 const RESTART_HINT = 'It starts afresh for the next run.';
 
 const MAX_SCHEDULED_REDRAWS = 50;
+
+const LANGUAGE_NAMES = {typescript: 'TypeScript', python: 'Python', r: 'R'} as const;
 
 /*
  * Schemas.
@@ -304,20 +318,23 @@ export function createWorkerLane<
           events.onPackages(waiting.cellName, waiting.generation, config.packageEcosystem, installed);
         }
       },
-      finished: ({id, exports, code, display}) => {
+      finished: ({id, exports, code, display, fileControls}) => {
         const result: Extract<LaneResult, {readonly kind: 'finished'}> = {kind: 'finished', exports, code};
+        if (fileControls !== undefined) {
+          result.fileControls = fileControls;
+        }
         if (display !== undefined) {
           result.display = display;
         }
         settle(id, result);
       },
       'chart-redrawn': ({id, redraw, error}) => answerRedraw(id, redraw, error),
-      failed: ({id, error, isFatal}) => {
+      failed: ({id, error, isFatal, fileControls}) => {
         if (isFatal) {
           end(worker, error);
           return;
         }
-        settle(id, {kind: 'failed', error});
+        settle(id, {kind: 'failed', error, fileControls});
       },
       fatal: ({error}) => end(worker, error)
     };
@@ -527,28 +544,74 @@ export function createWorkerLane<
  */
 
 /**
- * What a lane's cell receives of a cell's exports: each signal read for its value, which subscribes
- * the reader, and each value the structured clone algorithm can copy. Functions, anything else it
- * can't copy, and the names another lane's cell keeps as its own code stay behind by what they are and
- * who can read them, so an import of one says why.
+ * Captures one run's imported exports together so native aliases survive across names and cells.
+ * Native refusal is isolated per export only after the shared capture fails.
+ * @sideEffect Reads signals and authored accessors.
  */
-export function readLaneInput(exported: SharedExports, readerName: string, ownerName: string): LaneInput {
-  const values: Record<string, unknown> = {};
-  const leftBehind: Record<string, string> = {};
-  for (const [name, shared] of Object.entries(exported.values)) {
-    const value = checkIsSignal(shared) ? shared.get() : shared;
-    const kind = describeUncloneable(value, readerName);
-    if (kind === undefined) {
-      values[name] = value;
-    } else {
-      leftBehind[name] = `${kind}, which only TypeScript cells can import`;
-    }
+export function readLaneInputs(
+  exported: Readonly<Record<string, SharedExports>>,
+  readerName: string
+): Readonly<Record<string, LaneInput>> {
+  const inputs: Record<string, ReturnType<typeof readLaneInput>> = Object.create(null);
+  const entries = Object.entries(exported);
+  if (entries.length === 0) {
+    return inputs;
   }
+  for (const [modulePath, shared] of entries) {
+    inputs[modulePath] = readLaneInput(shared);
+  }
+  const captured = captureReaderValue(inputs);
+  if (captured !== undefined) {
+    return captured.value;
+  }
+  refuseUncloneableExports(inputs, readerName);
+  const remaining = captureReaderValue(inputs);
+  if (remaining === undefined) {
+    throw new Error('The imported values changed while their uncloneable exports were being isolated.');
+  }
+  return remaining.value;
+}
+
+/** @sideEffect Reads signal values while the importing cell owns their subscriptions. */
+function readLaneInput(exported: SharedExports) {
+  const values: Record<string, unknown> = Object.create(null);
+  const leftBehind: Record<string, string> = Object.create(null);
+  for (const [name, shared] of Object.entries(exported.values)) {
+    let value = shared;
+    if (checkIsSignal(shared)) {
+      value = readControlSignal(shared);
+    }
+    if (typeof value === 'function') {
+      leftBehind[name] = 'a function, which only TypeScript cells can import';
+      continue;
+    }
+    values[name] = value;
+  }
+  const ownerName = LANGUAGE_NAMES[exported.language];
   for (const [name, type] of Object.entries(exported.code)) {
     leftBehind[name] =
       `${computeArticle(ownerName)} ${ownerName} ${type}, which only ${ownerName} cells can import`;
   }
   return {language: exported.language, values, leftBehind};
+}
+
+/**
+ * Accessors may run again here and in the final capture. Only that final snapshot reaches the lane.
+ * @sideEffect Removes refused exports from the owned input records.
+ */
+function refuseUncloneableExports(
+  inputs: Record<string, ReturnType<typeof readLaneInput>>,
+  readerName: string
+): void {
+  for (const input of Object.values(inputs)) {
+    for (const [name, value] of Object.entries(input.values)) {
+      if (captureReaderValue(value) !== undefined) {
+        continue;
+      }
+      delete input.values[name];
+      input.leftBehind[name] = `a value with no ${readerName} form, which only TypeScript cells can import`;
+    }
+  }
 }
 
 /** @sideEffect Settles the ended Worker's runs and redraws, and clears their generations. */
@@ -595,7 +658,8 @@ function createReplySchema(sharedNamePattern: RegExp) {
         v.record(sharedNameSchema, v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))),
         v.check(checkIsWithinExports)
       ),
-      display: v.optional(figureValueSchema)
+      display: v.optional(figureValueSchema),
+      fileControls: v.optional(nativeFileControlsSchema)
     }),
     v.strictObject({
       type: v.literal('chart-redrawn'),
@@ -604,7 +668,13 @@ function createReplySchema(sharedNamePattern: RegExp) {
       error: v.optional(errorSchema)
     }),
     /** `isFatal` when the language can't go on, so the Worker must end. */
-    v.strictObject({type: v.literal('failed'), id: idSchema, error: errorSchema, isFatal: v.boolean()}),
+    v.strictObject({
+      type: v.literal('failed'),
+      id: idSchema,
+      error: errorSchema,
+      isFatal: v.boolean(),
+      fileControls: v.optional(nativeFileControlsSchema)
+    }),
     /** The language failed past recovery from an error no code caught, as one a cell's task threw. */
     v.strictObject({type: v.literal('fatal'), error: errorSchema})
   ]);
@@ -627,18 +697,6 @@ function describeCrash(languageName: string, reason: string | undefined): string
 /** `a` or `an`, as a language's name is spoken: an R function, a Python function. */
 function computeArticle(languageName: string): string {
   return /^[AEFHILMNORSX]$|^[AEIOU]/.test(languageName) ? 'an' : 'a';
-}
-
-function describeUncloneable(value: unknown, languageName: string): string | undefined {
-  if (typeof value === 'function') {
-    return 'a function';
-  }
-  try {
-    structuredClone(value);
-    return undefined;
-  } catch {
-    return `a value with no ${languageName} form`;
-  }
 }
 
 function findSentRedraw(

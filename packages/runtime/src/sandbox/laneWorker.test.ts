@@ -16,6 +16,7 @@ const REQUEST: LaneRunRequest = {
   source: '',
   inputs: {},
   livePaths: [],
+  rInputOrigins: [],
   pins: {}
 };
 

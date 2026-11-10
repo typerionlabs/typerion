@@ -4,6 +4,7 @@ export type {RuntimeHost, SandboxSeparation} from '#/createRuntimeHost.ts';
 export {listenForFrameHeight} from '#/frameHeight.ts';
 export {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX} from '#/frames.ts';
 export type {ControlDescriptor, ControlSnapshot, ControlValue} from '#/schemas/controls.ts';
+export {checkIsControlValue, describeFileChoice, describeReaderFileRefusal} from '#/schemas/controls.ts';
 export type {DisplayFailure, DisplayValue, FigureValue} from '#/schemas/displays.ts';
 export type {TableMatch, TablePage, TableQuery} from '#/schemas/tables.ts';
 export type {

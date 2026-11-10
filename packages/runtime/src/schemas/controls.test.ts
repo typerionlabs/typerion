@@ -3,6 +3,8 @@ import {describe, expect, test} from 'vite-plus/test';
 
 import {
   checkIsControlValue,
+  describeReaderFileRefusal,
+  controlDescriptorsSchema,
   controlSnapshotsSchema,
   findUnheldControl,
   MAX_CONTROLS
@@ -70,6 +72,47 @@ const DATE_TIME: ControlDescriptor = {
 /*
  * Tests.
  */
+
+describe('reader-file input limits', () => {
+  test.each([
+    {name: 'one 100 MB file', sizes: [100_000_000], problem: undefined},
+    {name: 'files totaling exactly 100 MB', sizes: [40_000_000, 60_000_000], problem: undefined},
+    {
+      name: 'one file above 100 MB',
+      sizes: [100_000_001],
+      problem: 'Files in one input are limited to 100 MB in total.'
+    },
+    {
+      name: 'a combined total one byte above 100 MB',
+      sizes: [40_000_000, 60_000_001],
+      problem: 'Files in one input are limited to 100 MB in total.'
+    }
+  ])('checks metadata for $name without allocating file bytes', ({sizes, problem}) => {
+    expect(describeReaderFileRefusal(sizes.map(size => ({size})))).toBe(problem);
+  });
+
+  test.each([
+    {count: 1000, problem: undefined},
+    {count: 1001, problem: 'Files in one input are limited to 1,000 files.'}
+  ])('checks a $count-file selection independently of byte size', ({count, problem}) => {
+    const metadata = Array.from({length: count}, () => ({size: 0}));
+    expect(describeReaderFileRefusal(metadata)).toBe(problem);
+  });
+
+  test('two file inputs retain separate budgets at the actual descriptor boundary', () => {
+    const controls: readonly ControlDescriptor[] = ['first', 'second'].map((key, id) => ({
+      kind: 'file',
+      id,
+      key,
+      label: key,
+      accept: [],
+      count: 'several',
+      revision: 0,
+      value: [{name: `${key}.csv`, size: 60_000_000, type: 'text/csv'}]
+    }));
+    expect(v.safeParse(controlDescriptorsSchema, controls).success).toBe(true);
+  });
+});
 
 describe('checkIsControlValue', () => {
   test.each<readonly [ControlDescriptor, ControlValue, boolean]>([

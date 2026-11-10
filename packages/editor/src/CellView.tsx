@@ -288,6 +288,8 @@ function renderTextRunOutput(
   {cell: {name: cellName}, run, runBlock, view, figure}: CellViewProps,
   controls: ReactNode
 ) {
+  const waitingForFile = readWaitingFile(run);
+  const error = readOutputError(run);
   return (
     <>
       {runBlock !== undefined && (
@@ -300,12 +302,13 @@ function renderTextRunOutput(
         {view}
         {view !== undefined && controls}
         {figure}
-        {run.status === 'skipped' && (
+        {waitingForFile !== undefined && <FileWaitNotice cellName={waitingForFile} />}
+        {run.status === 'skipped' && run.waitingForFile === undefined && (
           <p className={outputNotice}>
             Skipped because cell <code>{run.blockedBy}</code> did not finish.
           </p>
         )}
-        {run.error !== undefined && run.stop !== 'stopped' && <pre className={outputError}>{run.error}</pre>}
+        {error !== undefined && <pre className={outputError}>{error}</pre>}
         {run.logs.length > 0 && <ConsoleLog run={run} />}
       </OutputBoundary>
     </>
@@ -407,9 +410,26 @@ function ProblemList({
   );
 }
 
+function FileWaitNotice({cellName}: {cellName: string}) {
+  return (
+    <p className={outputNotice}>
+      Choose a file in cell <code>{cellName}</code> to run this cell.
+    </p>
+  );
+}
+
 function CellOutput({run, figure}: {run: CellRun; figure: ReactNode | undefined}) {
   if (run.status === 'idle') {
     return <p className={outputPlaceholder}>{RUN_HINT}</p>;
+  }
+  const waitingForFile = readWaitingFile(run);
+  if (waitingForFile !== undefined) {
+    return (
+      <>
+        <FileWaitNotice cellName={waitingForFile} />
+        {run.logs.length > 0 && <ConsoleLog run={run} />}
+      </>
+    );
   }
   if (run.status === 'skipped') {
     return (
@@ -418,10 +438,10 @@ function CellOutput({run, figure}: {run: CellRun; figure: ReactNode | undefined}
       </p>
     );
   }
+  const error = readOutputError(run);
   return (
     <div className={outputBody}>
-      {/* A stop the reader made says so in the status, in place of the runtime's words. */}
-      {run.error !== undefined && run.stop !== 'stopped' && <pre className={outputError}>{run.error}</pre>}
+      {error !== undefined && <pre className={outputError}>{error}</pre>}
       {figure}
       <RunExports run={run} figure={figure} />
       {run.logs.length > 0 && <ConsoleLog run={run} />}
@@ -680,6 +700,21 @@ const logLine = cva({
 /*
  * Helpers.
  */
+
+function readWaitingFile(run: CellRun): string | undefined {
+  if (run.waitingForFile === undefined || run.status === 'running' || run.stop === 'stopped') {
+    return undefined;
+  }
+  return run.waitingForFile;
+}
+
+/** Stops and file waits already explain why the body did not finish. */
+function readOutputError(run: CellRun): string | undefined {
+  if (run.error === undefined || run.stop === 'stopped' || run.waitingForFile !== undefined) {
+    return undefined;
+  }
+  return run.error;
+}
 
 /**
  * Whether the run under way has gone on past `STILL_RUNNING_MS`.

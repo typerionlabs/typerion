@@ -3,8 +3,9 @@ import {expect, test} from 'vite-plus/test';
 import MATPLOTLIB_CHART from '#/sandbox/python/matplotlibChart.py?raw';
 import {loadPyodide} from '#/sandbox/python/pyodide.ts';
 import RUN_CELL from '#/sandbox/python/runCell.py?raw';
+import {createReaderFileKey, prepareReaderFileInputs} from '#/sandbox/readerFiles.ts';
 import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
-import {createWorkerLane, readLaneInput} from '#/sandbox/workerLane.ts';
+import {createWorkerLane, readLaneInputs} from '#/sandbox/workerLane.ts';
 
 const PYODIDE_TEST_TIMEOUT_MS = 90_000;
 
@@ -15,7 +16,7 @@ test(
     python.runPython(MATPLOTLIB_CHART);
     python.runPython(RUN_CELL);
     python.runPython(`
-async def probe_table_ownership():
+async def probe_table_ownership(create_file_scope):
     columns = [{'name': 'n', 'type': 'number', 'hasBlank': False}]
     selected = {'cell.selected': {'language': 'typescript', 'values': {'rows': []},
                                 'columnTypes': {'rows': {'columnTypes': columns, 'values': {}}}, 'leftBehind': {}}}
@@ -23,7 +24,7 @@ async def probe_table_ownership():
     async def run(name, source, inputs=None, live=()):
         nonlocal next_chart_id
         next_chart_id += 1
-        return await run_cell(name, 'cell.' + name, source, inputs or {}, list(live), 1, next_chart_id)
+        return await run_cell(name, 'cell.' + name, source, inputs or {}, list(live), 1, next_chart_id, [], create_file_scope())
     def imported(name):
         return {'cell.' + name: {'language': 'python', 'values': {}, 'leftBehind': {}}}
 
@@ -94,8 +95,10 @@ async def probe_table_ownership():
     return True
 `);
     // Pyodide exposes the function defined by the runner as a callable Python proxy.
-    const probe = python.globals.get('probe_table_ownership') as () => Promise<boolean>;
-    expect(await probe()).toBe(true);
+    const probe = python.globals.get('probe_table_ownership') as (
+      createFileScope: typeof createReaderFileKey
+    ) => Promise<boolean>;
+    expect(await probe(createReaderFileKey)).toBe(true);
   },
   PYODIDE_TEST_TIMEOUT_MS
 );
@@ -127,6 +130,7 @@ test(
         generation: 1,
         modulePath: 'cell.nested',
         livePaths: [],
+        rInputOrigins: [],
         pins: {},
         source: [
           'from cell.source import rows, lookup',
@@ -138,13 +142,10 @@ test(
           'assert type(map_only) is list',
           "__all__ = ['rows', 'inner', 'map_only']"
         ].join('\n'),
-        inputs: {
-          'cell.source': readLaneInput(
-            {language: 'typescript', values: {rows, lookup}, code: {}},
-            'Python',
-            'TypeScript'
-          )
-        }
+        inputs: readLaneInputs(
+          {'cell.source': {language: 'typescript', values: {rows, lookup}, code: {}}},
+          'Python'
+        )
       });
       if (result.kind !== 'finished') {
         throw new Error(result.error);
@@ -172,6 +173,173 @@ test(
 );
 
 test(
+  'shared native capture preserves aliases beside an individually refused export',
+  async () => {
+    const shared = {value: 41};
+    const lookup = new Map([[7, shared]]);
+    const refused = new Proxy(
+      {},
+      {
+        ownKeys() {
+          throw new Error('This export cannot be captured.');
+        }
+      }
+    );
+    const inputs = readLaneInputs(
+      {'cell.source': {language: 'typescript', values: {shared, lookup, refused}, code: {}}},
+      'Python'
+    );
+    expect(inputs['cell.source']?.leftBehind).toEqual({refused: expect.any(String)});
+    const worker = new Worker(new URL('./pythonWorker.ts', import.meta.url), {type: 'module'});
+    const lane = createWorkerLane(
+      {
+        startWorker: () => worker,
+        disposal: 'terminate',
+        languageName: 'Python',
+        sharedNamePattern: /^\w+$/,
+        packageEcosystem: undefined
+      },
+      {onLog: () => undefined, onPackages: () => undefined, onEnd: () => undefined}
+    );
+    try {
+      const result = await lane.run({
+        cellName: 'alias',
+        generation: 1,
+        modulePath: 'cell.alias',
+        livePaths: [],
+        rInputOrigins: [],
+        pins: {},
+        source: [
+          'from cell.source import shared, lookup',
+          'assert lookup[7] is shared',
+          "total = shared['value'] + 1",
+          "__all__ = ['total']"
+        ].join('\n'),
+        inputs
+      });
+      if (result.kind !== 'finished') {
+        throw new Error(result.error);
+      }
+      expect(result.exports.total).toBe(42);
+    } finally {
+      worker.terminate();
+    }
+  },
+  PYODIDE_TEST_TIMEOUT_MS
+);
+
+test(
+  'a retained Python helper cannot return an original File after its staging owner retires',
+  async () => {
+    const worker = new Worker(new URL('./pythonWorker.ts', import.meta.url), {type: 'module'});
+    const lane = createWorkerLane(
+      {
+        startWorker: () => worker,
+        disposal: 'terminate',
+        languageName: 'Python',
+        sharedNamePattern: /^\w+$/,
+        packageEcosystem: undefined
+      },
+      {onLog: () => undefined, onPackages: () => undefined, onEnd: () => undefined}
+    );
+    const origin = {
+      cellName: 'origin',
+      generation: 1,
+      modulePath: 'cell.origin',
+      livePaths: [],
+      rInputOrigins: [],
+      pins: {},
+      inputs: {},
+      source: [
+        'import typerion.input as ui',
+        "chosen = ui.file(label='Original')",
+        "if chosen is None: raise ValueError('Choose an original file.')",
+        'def get_chosen(value=chosen): return value',
+        "__all__ = ['get_chosen']"
+      ].join('\n')
+    };
+    try {
+      const empty = await lane.run(origin);
+      const chooser = empty.fileControls?.[0];
+      if (chooser === undefined) {
+        throw new Error('The real Python body did not declare its empty file chooser.');
+      }
+      const bytes = [0, 255, 13];
+      const prepared = prepareReaderFileInputs(
+        {},
+        [
+          {
+            kind: 'file',
+            id: chooser.id,
+            label: chooser.label,
+            exportName: chooser.exportName,
+            value: {
+              key: chooser.key,
+              revision: chooser.revision + 1,
+              files: [new File([new Uint8Array(bytes)], 'notes.bin', {type: 'application/octet-stream'})]
+            }
+          }
+        ],
+        'python'
+      );
+      const selected = await lane.run({
+        ...origin,
+        fileControls: prepared.controls,
+        fileReferences: prepared.references,
+        inputFileReferences: prepared.inputReferences,
+        fileOccurrences: prepared.occurrences
+      });
+      if (selected.kind !== 'finished') {
+        throw new Error(selected.error);
+      }
+      const held = await lane.run({
+        cellName: 'holder',
+        generation: 1,
+        modulePath: 'cell.holder',
+        livePaths: ['cell.origin'],
+        rInputOrigins: [],
+        pins: {},
+        source: "from cell.origin import get_chosen\n__all__ = ['get_chosen']",
+        inputs: readLaneInputs(
+          {
+            'cell.origin': {language: 'python', values: selected.exports, code: selected.code}
+          },
+          'Python'
+        )
+      });
+      if (held.kind !== 'finished') {
+        throw new Error(held.error);
+      }
+      const bridge = {
+        cellName: 'bridge',
+        generation: 1,
+        modulePath: 'cell.bridge',
+        rInputOrigins: [],
+        pins: {},
+        source: "from cell.holder import get_chosen\noriginal = get_chosen()\n__all__ = ['original']",
+        inputs: readLaneInputs(
+          {
+            'cell.holder': {language: 'python', values: held.exports, code: held.code}
+          },
+          'Python'
+        )
+      };
+      const live = await lane.run({...bridge, livePaths: ['cell.origin', 'cell.holder']});
+      if (live.kind !== 'finished' || !(live.exports.original instanceof File)) {
+        throw new Error('The retained helper did not return its live original browser File.');
+      }
+      expect(Array.from(new Uint8Array(await live.exports.original.arrayBuffer()))).toEqual(bytes);
+      lane.dropCell('origin', 'cell.origin');
+      const retired = await lane.run({...bridge, livePaths: ['cell.holder']});
+      expect(retired.kind).toBe('failed');
+    } finally {
+      worker.terminate();
+    }
+  },
+  PYODIDE_TEST_TIMEOUT_MS
+);
+
+test(
   'pandas column metadata names the same Boolean key that its exported rows hold',
   async () => {
     const worker = new Worker(new URL('./pythonWorker.ts', import.meta.url), {type: 'module'});
@@ -191,6 +359,7 @@ test(
         generation: 1,
         modulePath: 'cell.frame',
         livePaths: [],
+        rInputOrigins: [],
         pins: {},
         source: "import pandas as pd\nframe = pd.DataFrame({False: [42]})\n__all__ = ['frame']",
         inputs: {}

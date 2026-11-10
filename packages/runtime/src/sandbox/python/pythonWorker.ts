@@ -14,6 +14,8 @@ import {checkIsFatal, loadPyodide, readPackageFailures} from '#/sandbox/python/p
 import type {Pyodide} from '#/sandbox/python/pyodide.ts';
 import {readPythonColumnSidecar} from '#/sandbox/python/pythonColumns.ts';
 import RUN_CELL from '#/sandbox/python/runCell.py?raw';
+import {createReaderFileKey, createReaderFileStager, readReaderFileKey} from '#/sandbox/readerFiles.ts';
+import type {ReaderFileSystem, ReaderFileWriter} from '#/sandbox/readerFiles.ts';
 import {prepareTableClone, restoreTableColumns} from '#/sandbox/tableColumns.ts';
 import type {
   LaneChartRequest,
@@ -22,6 +24,8 @@ import type {
   LaneReply,
   LaneRunRequest
 } from '#/sandbox/workerLane.ts';
+import {MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/controls.ts';
+import type {NativeFileControl} from '#/schemas/controls.ts';
 import {FIGURE_CAPS} from '#/schemas/displays.ts';
 import type {ChartRedraw, FigureValue} from '#/schemas/displays.ts';
 import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES} from '#/schemas/messages.ts';
@@ -48,17 +52,20 @@ type RunCell = ((
   inputs: unknown,
   livePaths: unknown,
   generation: number,
-  chartId: number
+  chartId: number,
+  fileControls: unknown,
+  fileScope: string
 ) => Promise<PyProxy>) &
   Pick<PyProxy, 'destroy'>;
 
-type RunOutcome =
+type RunOutcome = (
   | {
       readonly exports: Record<string, unknown>;
       readonly code: Record<string, string>;
       readonly display?: FigureValue;
     }
-  | {readonly error: string};
+  | {readonly error: string}
+) & {readonly fileControls: readonly NativeFileControl[] | undefined};
 
 type Printed = {readonly cellName: string; entries: LaneLogEntry[]; omitted: number};
 
@@ -73,7 +80,10 @@ const PRINT_FLUSH_MS = 50;
  * Script.
  */
 
-const loaded: {python: Promise<Pyodide> | undefined} = {python: undefined};
+const loaded: {
+  python: Promise<Pyodide> | undefined;
+  files: ReturnType<typeof createReaderFileStager> | undefined;
+} = {python: undefined, files: undefined};
 
 /** The cell running now, which an error no code caught is logged to. */
 const running: {cellName: string | undefined; generation: number | undefined} = {
@@ -112,6 +122,7 @@ async function dropCell(request: {
     return;
   }
   const python = await loaded.python;
+  await readFileStager(python).drop(request.modulePath, request.generation);
   const drop = python.globals.get('drop_cell') as PythonFunction<[string, string, number], void>;
   try {
     drop(request.cellName, request.modulePath, request.generation);
@@ -125,29 +136,66 @@ async function dropCell(request: {
 async function runCell(request: LaneRunRequest): Promise<LaneReply> {
   running.cellName = request.cellName;
   running.generation = request.generation;
+  let fileControls: readonly NativeFileControl[] | undefined;
   try {
     const python = await readPython();
     const packageFailure = await loadImportedPackages(python, request);
     if (packageFailure !== undefined) {
       forgetCell(python, request);
+      await readFileStager(python).drop(request.modulePath);
       return {type: 'failed', id: request.id, error: capError(packageFailure), isFatal: false};
     }
+    await readFileStager(python).stage(
+      request.modulePath,
+      request.generation,
+      request.livePaths,
+      request.fileReferences,
+      request.fileControls
+    );
+    readFileStager(python).bind(
+      request.modulePath,
+      request.generation,
+      request.inputs,
+      request.fileOccurrences
+    );
     const result = await runInPython(python, request);
     const outcome = readOutcome(result);
+    fileControls = outcome.fileControls;
     if ('error' in outcome) {
-      return {type: 'failed', id: request.id, error: capError(outcome.error), isFatal: false};
+      await readFileStager(python).drop(request.modulePath);
+      return {
+        type: 'failed',
+        id: request.id,
+        error: capError(outcome.error),
+        isFatal: false,
+        fileControls: outcome.fileControls
+      };
     }
+    if (outcome.fileControls === undefined) {
+      throw new Error('Python finished without reporting its native file declarations.');
+    }
+    restoreTableColumns(prepareTableClone(outcome.exports));
+    checkFigureBounds(outcome.display);
+    await readFileStager(python).settle(
+      request.modulePath,
+      request.generation,
+      request.inputFileReferences,
+      request.fileControls,
+      outcome.fileControls
+    );
     return {type: 'finished', id: request.id, ...outcome};
   } catch (error) {
     const isFatal = checkIsFatal(error);
     if (!isFatal && loaded.python !== undefined) {
       forgetCell(await loaded.python, request);
+      await readFileStager(await loaded.python).drop(request.modulePath);
     }
     return {
       type: 'failed',
       id: request.id,
       error: capError(describeFailure(error)),
-      isFatal
+      isFatal,
+      fileControls
     };
   } finally {
     flushPrinted();
@@ -224,6 +272,7 @@ async function runInPython(python: Pyodide, request: LaneRunRequest): Promise<Py
   // Pyodide converts these known dict/list inputs into owned container proxies.
   const inputs = python.toPy(withTableColumns(request.inputs)) as PyProxy;
   const livePaths = python.toPy(request.livePaths) as PyProxy;
+  const fileControls = python.toPy(request.fileControls ?? []) as PyProxy;
   try {
     return await run(
       request.cellName,
@@ -232,12 +281,15 @@ async function runInPython(python: Pyodide, request: LaneRunRequest): Promise<Py
       inputs,
       livePaths,
       request.generation,
-      request.id
+      request.id,
+      fileControls,
+      createReaderFileKey()
     );
   } finally {
     run.destroy();
     inputs.destroy();
     livePaths.destroy();
+    fileControls.destroy();
   }
 }
 
@@ -268,6 +320,7 @@ function readPython(): Promise<Pyodide> {
       python.runPython(MATPLOTLIB_CHART);
       python.runPython(RUN_CELL);
       (python.globals.get('set_printer') as (printer: typeof recordPrinted) => void)(recordPrinted);
+      configureReaderFiles(python);
       configureCharts(python);
       return python;
     },
@@ -298,6 +351,58 @@ function configureCharts(python: Pyodide): void {
     config.destroy();
     configure.destroy();
   }
+}
+
+/** @sideEffect Installs the genuine-file resolver used by native `os.PathLike` values. */
+function configureReaderFiles(python: Pyodide): void {
+  const configure = python.globals.get('configure_reader_files') as PythonFunction<
+    [unknown, unknown, unknown],
+    void
+  >;
+  const limits = python.toPy({controls: MAX_CONTROLS, label: MAX_CONTROL_LABEL_LENGTH}) as PyProxy;
+  try {
+    configure(readFileStager(python).read, readReaderFileKey, limits);
+  } finally {
+    limits.destroy();
+    configure.destroy();
+  }
+}
+
+/** @sideEffect Creates the interpreter's file owner on its first staged request. */
+function readFileStager(python: Pyodide) {
+  loaded.files ??= createReaderFileStager(createPythonFileSystem(python));
+  return loaded.files;
+}
+
+function createPythonFileSystem(python: Pyodide): ReaderFileSystem {
+  return {
+    open: path => openPythonFile(python, path),
+    remove: paths => {
+      for (const path of paths) {
+        if (python.FS.analyzePath(path).exists) {
+          python.FS.unlink(path);
+        }
+      }
+    },
+    protect: paths => {
+      for (const path of paths) {
+        python.FS.chmod(path, 0o444);
+      }
+    }
+  };
+}
+
+/** @sideEffect Opens one native file and releases its stream when its chunks finish. */
+function openPythonFile(python: Pyodide, path: string): ReaderFileWriter {
+  const stream = python.FS.open(path, 'w');
+  return {
+    write: (bytes, position) => {
+      if (python.FS.write(stream, bytes, 0, bytes.byteLength, position) !== bytes.byteLength) {
+        throw new Error('Python could not stage every byte of this reader file.');
+      }
+    },
+    close: () => python.FS.close(stream)
+  };
 }
 
 /**
@@ -333,10 +438,6 @@ function checkFigureBounds(display: FigureValue | undefined): void {
 function readOutcome(result: PyProxy): RunOutcome {
   try {
     const outcome = result.toJs({dict_converter: Object.fromEntries, create_proxies: false}) as RunOutcome;
-    if ('exports' in outcome) {
-      restoreTableColumns(prepareTableClone(outcome.exports));
-      checkFigureBounds(outcome.display);
-    }
     return outcome;
   } finally {
     result.destroy();

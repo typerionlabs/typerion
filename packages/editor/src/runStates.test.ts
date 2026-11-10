@@ -1,4 +1,5 @@
-import type {ControlDescriptor, ControlSnapshot, RuntimeMessage} from '@typerionlabs/runtime';
+import type {ControlDescriptor, ControlSnapshot, ControlValue, RuntimeMessage} from '@typerionlabs/runtime';
+import {describeFileChoice} from '@typerionlabs/runtime';
 import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
 import {expect, test} from 'vitest';
 
@@ -522,9 +523,161 @@ test('only a successful output commit advances the view revision through reader 
   expect(applyAll([finished(3, [TOGGLE])], skipped).cells.get('a')?.completedRevision).toBe(2);
 });
 
+test.each(['read', 'unread'] as const)(
+  'file recovery keeps live keyed choices when the other reordered body is %s',
+  async otherBody => {
+    const firstChoice = {key: 'first-choice', revision: 1, files: [new File(['alpha'], 'notes.txt')]};
+    const secondChoice = {key: 'second-choice', revision: 1, files: [new File(['bravo'], 'notes.txt')]};
+    const first: ControlSnapshot = {
+      kind: 'file',
+      id: 0,
+      label: undefined,
+      exportName: 'first',
+      value: firstChoice
+    };
+    const second: ControlSnapshot = {
+      kind: 'file',
+      id: 1,
+      label: undefined,
+      exportName: 'second',
+      value: secondChoice
+    };
+    const firstControl: ControlDescriptor = {
+      kind: 'file',
+      id: 0,
+      label: 'first',
+      accept: [],
+      count: 'one',
+      ...describeFileChoice(firstChoice)
+    };
+    const secondControl: ControlDescriptor = {
+      kind: 'file',
+      id: 1,
+      label: 'second',
+      accept: [],
+      count: 'one',
+      ...describeFileChoice(secondChoice)
+    };
+    const initial = applyAll([finishedWithState([firstControl, secondControl], [first, second])]);
+    const bodyState: readonly ControlSnapshot[] = [
+      {...second, id: 0, value: otherBody === 'read' ? firstChoice : secondChoice},
+      {...first, id: 1, value: secondChoice}
+    ];
+    const recovered = applyRuntimeMessage(
+      initial,
+      finishedWithState(
+        [
+          {...secondControl, id: 0},
+          {...firstControl, id: 1}
+        ],
+        bodyState
+      )
+    );
+    const snapshots = recovered.cells.get('a')?.controlState ?? [];
+    const firstSaved = readFileSnapshotValue(snapshots, 'first');
+    const secondSaved = readFileSnapshotValue(snapshots, 'second');
+    expect(await firstSaved.files[0]?.text()).toBe('alpha');
+    expect(await secondSaved.files[0]?.text()).toBe('bravo');
+    expect(firstSaved.key).toBe(firstChoice.key);
+    expect(secondSaved.key).toBe(secondChoice.key);
+    expect(await readFileSnapshotValue(bodyState, 'first').files[0]?.text()).toBe('bravo');
+  }
+);
+
+test.each(['accept', 'count'] as const)(
+  'reader-file: an incompatible pending choice cannot replace an empty current field after %s changes',
+  mode => {
+    const empty = {key: 'pending-choice', revision: 0, files: []};
+    const snapshot: ControlSnapshot = {
+      kind: 'file',
+      id: 0,
+      label: undefined,
+      exportName: 'picked',
+      value: empty
+    };
+    const original: Extract<ControlDescriptor, {kind: 'file'}> = {
+      kind: 'file',
+      id: 0,
+      label: 'picked',
+      accept: mode === 'accept' ? ['.txt'] : [],
+      count: mode === 'count' ? 'several' : 'one',
+      ...describeFileChoice(empty)
+    };
+    const initial = applyRuntimeMessage(NO_RUN, finishedWithState([original], [snapshot]));
+    const files =
+      mode === 'accept'
+        ? [new File(['notes'], 'notes.txt')]
+        : [new File(['first'], 'first.csv'), new File(['second'], 'second.csv')];
+    const pending = sendControlValue(initial, 'a', 0, {...empty, revision: 1, files});
+    const current: ControlDescriptor = {
+      ...original,
+      accept: ['.csv'],
+      count: 'one'
+    };
+    const refused = applyRuntimeMessage(pending, finishedWithState([current], [snapshot]));
+    expect(refused.cells.get('a')?.controls[0]).toMatchObject({kind: 'file', value: []});
+    expect(readFileSnapshotValue(refused.cells.get('a')?.controlState ?? [], 'picked').files).toEqual([]);
+    expect(refused.sent.has('a#0')).toBe(false);
+  }
+);
+
+test('reader-file: a compatible pending choice waits for actual runtime acceptance', async () => {
+  const empty = {key: 'pending-choice', revision: 0, files: []};
+  const snapshot: ControlSnapshot = {
+    kind: 'file',
+    id: 0,
+    label: undefined,
+    exportName: 'picked',
+    value: empty
+  };
+  const original: Extract<ControlDescriptor, {kind: 'file'}> = {
+    kind: 'file',
+    id: 0,
+    label: 'picked',
+    accept: [],
+    count: 'one',
+    ...describeFileChoice(empty)
+  };
+  const initial = applyRuntimeMessage(NO_RUN, finishedWithState([original], [snapshot]));
+  const chosen = {...empty, revision: 1, files: [new File(['new csv bytes'], 'valid.csv')]};
+  const pending = sendControlValue(initial, 'a', 0, chosen);
+  const current = {...original, accept: ['.csv']};
+  const unacknowledged = applyRuntimeMessage(pending, finishedWithState([current], [snapshot]));
+  expect(unacknowledged.cells.get('a')?.controls[0]).toMatchObject({
+    kind: 'file',
+    value: [{name: 'valid.csv'}]
+  });
+  expect(
+    await readFileSnapshotValue(unacknowledged.cells.get('a')?.controlState ?? [], 'picked').files[0]?.text()
+  ).toBe('new csv bytes');
+  expect(unacknowledged.sent.has('a#0')).toBe(true);
+  const accepted = applyRuntimeMessage(unacknowledged, {
+    channel: CHANNEL,
+    type: 'control-changed',
+    name: 'a',
+    controlId: 0,
+    value: chosen
+  });
+  expect(accepted.sent.has('a#0')).toBe(false);
+  expect(
+    await readFileSnapshotValue(accepted.cells.get('a')?.controlState ?? [], 'picked').files[0]?.text()
+  ).toBe('new csv bytes');
+});
+
 /*
  * Helpers.
  */
+function readFileSnapshotValue(
+  snapshots: readonly ControlSnapshot[],
+  exportName: string
+): Extract<ControlValue, {readonly files: readonly File[]}> {
+  const value = snapshots.find(snapshot => snapshot.exportName === exportName)?.value;
+  if (typeof value !== 'object' || !('files' in value)) {
+    throw new Error(`The recovery snapshot lost its chosen files for ${exportName}.`);
+  }
+  return value;
+}
+
 function finishedWithState(
   controls: readonly ControlDescriptor[],
   controlState: readonly ControlSnapshot[]

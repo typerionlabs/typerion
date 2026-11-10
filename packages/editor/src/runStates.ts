@@ -3,15 +3,16 @@
  * the runtime. This holds only what it reported of them.
  */
 
-import type {
-  ControlDescriptor,
-  ControlSnapshot,
-  ControlValue,
-  DisplayValue,
-  LegendEntry,
-  LogLevel,
-  RuntimeMessage,
-  TableMatch
+import {
+  checkIsControlValue,
+  type ControlDescriptor,
+  type ControlSnapshot,
+  type ControlValue,
+  type DisplayValue,
+  type LegendEntry,
+  type LogLevel,
+  type RuntimeMessage,
+  type TableMatch
 } from '@typerionlabs/runtime';
 import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
 
@@ -32,6 +33,8 @@ export type CellRun = {
   readonly exports: Extract<RuntimeMessage, {type: 'cell-finished'}>['exports'];
   readonly error: string | undefined;
   readonly blockedBy: string | undefined;
+  /** The actual reachable chooser holding a failed or skipped body, while `error` stays intact. */
+  readonly waitingForFile: string | undefined;
   /** A skipped run's checked source also owns its later reactive recovery. */
   readonly textSource: Pick<TextRunOutput, 'source' | 'expressions'> | undefined;
   readonly text: TextRunOutput | undefined;
@@ -40,7 +43,7 @@ export type CellRun = {
   readonly omittedLogs: number;
   /** The controls the cell drew, at their values as they stand. */
   readonly controls: readonly ControlDescriptor[];
-  /** Canonical author/export identities and values, retained separately from display labels. */
+  /** Live recovery values retain canonical author/export identities, independently of body reads. */
   readonly controlState: readonly ControlSnapshot[];
   /** What the cell's view says its inks stand for, as page text beside it. */
   readonly legend: readonly LegendEntry[];
@@ -68,6 +71,8 @@ export type TablePicks = {
   readonly match?: TableMatch;
 };
 
+type FileChoice = Extract<ControlValue, {readonly files: readonly File[]}>;
+
 export type NotebookRun = {
   readonly cells: ReadonlyMap<string, CellRun>;
   /** Queued requests may reach the same cell with different expression orders. */
@@ -93,6 +98,7 @@ export const IDLE_RUN: CellRun = {
   exports: [],
   error: undefined,
   blockedBy: undefined,
+  waitingForFile: undefined,
   textSource: undefined,
   text: undefined,
   logs: [],
@@ -149,16 +155,22 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
           exports: message.exports,
           error: undefined,
           blockedBy: undefined,
+          waitingForFile: undefined,
           controls: message.controls,
-          controlState: message.controlState ?? [],
+          controlState: keepLiveRecoveryState(
+            cell.controlState,
+            message.controlState ?? [],
+            message.controls
+          ),
           display: message.display
         })),
         message.name,
         previous
       );
     }
-    case 'cell-failed':
-      return updateCell(run, message.name, cell => ({
+    case 'cell-failed': {
+      const previous = run.cells.get(message.name)?.controlState ?? [];
+      const failed = updateCell(run, message.name, cell => ({
         ...settleNext(cell),
         status: 'failed',
         stop: cell.stop === 'asked' ? 'stopped' : 'none',
@@ -166,8 +178,23 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         exports: [],
         error: message.error,
         blockedBy: undefined,
+        waitingForFile: message.waitingForFile,
+        controls: message.controls ?? cell.controls,
+        controlState:
+          message.controlState === undefined
+            ? cell.controlState
+            : keepLiveRecoveryState(
+                cell.controlState,
+                message.controlState,
+                message.controls ?? cell.controls
+              ),
         display: undefined
       }));
+      if (message.controls === undefined) {
+        return failed;
+      }
+      return drawSentControls(failed, message.name, previous);
+    }
     case 'cell-skipped':
       // The runtime keeps a table's picks while its cell can't run, so they hold here too.
       return updateCell(run, message.name, cell => ({
@@ -175,6 +202,7 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         status: 'skipped',
         completedRevision: cell.completedRevision,
         blockedBy: message.blockedBy,
+        waitingForFile: message.waitingForFile,
         picks: cell.picks,
         controlState: cell.controlState,
         textSource: readRequestTextSource(run, message, cell),
@@ -283,8 +311,86 @@ export function sendControlValue(
   controlId: number,
   value: ControlValue
 ): NotebookRun {
+  if (typeof value === 'object' && 'files' in value) {
+    const control = run.cells.get(cellName)?.controls.find(candidate => candidate.id === controlId);
+    if (control?.kind !== 'file' || value.key !== control.key || value.revision <= control.revision) {
+      return run;
+    }
+  }
   const sent = new Map(run.sent).set(controlKey(cellName, controlId), value);
   return setControlValue({...run, sent}, cellName, controlId, value);
+}
+
+/** A body's positional reads can differ from the live fields after export-identity rebinding. */
+function keepLiveRecoveryState(
+  previous: readonly ControlSnapshot[],
+  received: readonly ControlSnapshot[],
+  controls: readonly ControlDescriptor[]
+): readonly ControlSnapshot[] {
+  if (!controls.some(control => control.kind === 'file')) {
+    return received;
+  }
+  const fields = new Map<number | string, ControlDescriptor>();
+  for (const control of controls) {
+    fields.set(control.id, control);
+    if (control.kind === 'file') {
+      fields.set(control.key, control);
+    }
+  }
+  const choices = new Map<string, FileChoice>();
+  rememberFileChoices(choices, previous, fields);
+  rememberFileChoices(choices, received, fields);
+  return received.map(snapshot => {
+    if (snapshot.kind !== 'file') {
+      return snapshot;
+    }
+    const control = fields.get(snapshot.id);
+    if (control?.kind !== 'file') {
+      throw new Error('A file recovery snapshot has no live field.');
+    }
+    const known = choices.get(control.key);
+    if (control.value.length === 0 && (known === undefined || known.revision <= control.revision)) {
+      const value: FileChoice = {key: control.key, revision: control.revision, files: []};
+      return {...snapshot, value};
+    }
+    if (known === undefined || known.revision < control.revision) {
+      throw new Error('The live file choice is missing its recovery bytes.');
+    }
+    return {...snapshot, value: known};
+  });
+}
+
+/** @sideEffect Retains the newest choice per key in `choices`. */
+function rememberFileChoices(
+  choices: Map<string, FileChoice>,
+  snapshots: readonly ControlSnapshot[],
+  fields: ReadonlyMap<number | string, ControlDescriptor>
+): void {
+  for (const snapshot of snapshots) {
+    const value = readCompatibleFileChoice(snapshot, fields);
+    if (value === undefined) {
+      continue;
+    }
+    const previous = choices.get(value.key);
+    if (previous === undefined || value.revision > previous.revision) {
+      choices.set(value.key, value);
+    }
+  }
+}
+
+function readCompatibleFileChoice(
+  snapshot: ControlSnapshot,
+  fields: ReadonlyMap<number | string, ControlDescriptor>
+): FileChoice | undefined {
+  if (snapshot.kind !== 'file') {
+    return undefined;
+  }
+  const value = snapshot.value;
+  if (typeof value !== 'object' || !('files' in value)) {
+    throw new Error('A file recovery snapshot is missing its chosen files.');
+  }
+  const control = fields.get(value.key);
+  return control?.kind === 'file' && checkIsControlValue(control, value) ? value : undefined;
 }
 
 function readRequestTextSource(
@@ -343,17 +449,21 @@ function drawSentControls(
     return run;
   }
   const sent = new Map(run.sent);
+  rebindSentFiles(sent, cellName, previous, cell.controls);
   const controls = cell.controls.map(control => {
     const key = controlKey(cellName, control.id);
     const value = sent.get(key);
     if (value === undefined) {
       return control;
     }
-    const before = previous.find(snapshot => snapshot.id === control.id);
+    const before = findPreviousControl(previous, control);
     const snapshot = cell.controlState.find(candidate => candidate.id === control.id);
     if (!checkIsSameControl(before, snapshot)) {
       sent.delete(key);
       return control;
+    }
+    if (control.kind === 'file') {
+      return drawSentFile(control, value, sent, key);
     }
     const drawn = applyControlValue(control, value);
     const isAcknowledged =
@@ -372,6 +482,63 @@ function drawSentControls(
   return updateCell({...run, sent}, cellName, () => ({...cell, controls, controlState}));
 }
 
+/** @sideEffect Removes rejected or actually acknowledged file moves from `sent`. */
+function drawSentFile(
+  control: Extract<ControlDescriptor, {kind: 'file'}>,
+  value: ControlValue,
+  sent: Map<string, ControlValue>,
+  key: string
+): ControlDescriptor {
+  if (checkIsFileChoice(value) && checkIsControlValue(control, value) && value.revision > control.revision) {
+    return applyControlValue(control, value);
+  }
+  sent.delete(key);
+  return control;
+}
+
+/** @sideEffect Moves pending file choices with their opaque field identity after a declaration reorder. */
+function rebindSentFiles(
+  sent: Map<string, ControlValue>,
+  cellName: string,
+  previous: readonly ControlSnapshot[],
+  controls: readonly ControlDescriptor[]
+): void {
+  const files = new Map<string, ControlValue>();
+  for (const snapshot of previous) {
+    const key = controlKey(cellName, snapshot.id);
+    const value = sent.get(key);
+    if (snapshot.kind === 'file' && typeof value === 'object' && 'files' in value) {
+      files.set(value.key, value);
+      sent.delete(key);
+    }
+  }
+  for (const control of controls) {
+    if (control.kind !== 'file') {
+      continue;
+    }
+    const value = files.get(control.key);
+    if (value !== undefined) {
+      sent.set(controlKey(cellName, control.id), value);
+    }
+  }
+}
+
+function findPreviousControl(
+  previous: readonly ControlSnapshot[],
+  control: ControlDescriptor
+): ControlSnapshot | undefined {
+  if (control.kind === 'file') {
+    return previous.find(
+      snapshot =>
+        snapshot.kind === 'file' &&
+        typeof snapshot.value === 'object' &&
+        'files' in snapshot.value &&
+        snapshot.value.key === control.key
+    );
+  }
+  return previous.find(snapshot => snapshot.id === control.id);
+}
+
 function checkIsSameControl(
   before: ControlSnapshot | undefined,
   after: ControlSnapshot | undefined
@@ -379,7 +546,18 @@ function checkIsSameControl(
   if (before === undefined || after === undefined) {
     return before === after;
   }
+  if (before.kind === 'file' && after.kind === 'file') {
+    return (
+      checkIsFileChoice(before.value) &&
+      checkIsFileChoice(after.value) &&
+      before.value.key === after.value.key
+    );
+  }
   return before.kind === after.kind && before.label === after.label && before.exportName === after.exportName;
+}
+
+function checkIsFileChoice(value: ControlValue) {
+  return typeof value === 'object' && 'files' in value;
 }
 
 /** A partial play/pause move keeps the clock's elapsed time unless the reader explicitly resets it. */
@@ -389,7 +567,9 @@ function setSnapshotValue(snapshot: ControlSnapshot, value: ControlValue): Contr
     typeof snapshot.value === 'object' &&
     !Array.isArray(snapshot.value) &&
     typeof value === 'object' &&
-    !Array.isArray(value)
+    !Array.isArray(value) &&
+    'isPlaying' in value &&
+    'isPlaying' in snapshot.value
   ) {
     return {...snapshot, value: {...snapshot.value, ...value}};
   }

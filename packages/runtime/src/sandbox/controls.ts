@@ -3,6 +3,8 @@
  * what to draw. A control starts where the reader left it, so editing a cell never resets a slider.
  */
 
+import * as v from 'valibot';
+
 import {
   checkIsIsoDay,
   checkIsSameDay,
@@ -16,10 +18,14 @@ import {
   toDay,
   toInstant
 } from '#/lib/calendar.ts';
+import {createReaderFileKey} from '#/sandbox/readerFiles.ts';
 import {registerSignal, signal, untrack} from '#/sandbox/signals.ts';
 import type {Signal, StateSignal} from '#/sandbox/signals.ts';
 import {
   fitToTrack,
+  checkIsAcceptedFile,
+  describeFileChoice,
+  fileChoiceSchema,
   ICON_NAMES,
   MAX_CONTROL_LABEL_LENGTH,
   MAX_CONTROL_TEXT_LENGTH,
@@ -40,6 +46,8 @@ export type ControlRecord = {
   readonly handle: Signal<unknown>;
   readonly describe: (label: string | undefined) => ControlDescriptor;
   readonly keep: () => ControlValue;
+  /** Keeps the owning body's consumed choice stable while exports rebind its live control. */
+  bodyValue?: ControlValue;
   /** Read so that an effect follows it. */
   readonly watch: () => ControlValue;
   /** Takes a value the host sent. False when it can't fit the control, such as text for a slider. */
@@ -50,6 +58,7 @@ export type ControlRecord = {
 };
 
 export type ControlPlacer = {
+  readonly isBodyOpen: boolean;
   /** @throws When the cell can make no more controls now. */
   readonly claim: (
     kind: ControlKind,
@@ -125,7 +134,7 @@ type ChoiceOptions<T> = {
 
 type Clock = StateSignal<number> & {readonly stop: () => void; readonly pause: () => void};
 
-type FileSignal = Signal<never> & {readonly isEmpty: boolean};
+type FileSignal = Signal<File | readonly File[]> & {readonly isEmpty: boolean};
 
 type ControlApi = {
   readonly slider: (options: SliderOptions) => StateSignal<number> | StateSignal<readonly [number, number]>;
@@ -176,6 +185,9 @@ const LATEST_DAY = '9999-12-31';
 const MILLISECONDS_PER_SECOND = 1000;
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
+/** An empty file is a valid shared value even though an author's explicit `get()` must refuse it. */
+const fileValues = new WeakMap<Signal<unknown>, () => unknown>();
 
 export function createControls(placer: ControlPlacer) {
   const addState = <T>(spec: StateSpec<T>): StateSignal<T> => {
@@ -417,21 +429,7 @@ export function createControls(placer: ControlPlacer) {
         describe: shown => ({kind: 'color', ...shown, defaultValue})
       });
     },
-    file: (options = {}) => {
-      checkFileOptions(options);
-      const message =
-        options.label === undefined
-          ? 'This cell reads a file input that has no file yet. Check `isEmpty` first for a fallback.'
-          : `This cell reads ${options.label}, which has no file yet. Check \`isEmpty\` first for a fallback.`;
-      const handle: FileSignal = {
-        get: () => {
-          throw new Error(message);
-        },
-        isEmpty: true
-      };
-      registerSignal(handle);
-      return handle;
-    },
+    file: (options = {}) => createFileControl(placer, options),
     play: (options = {}) => createClock(placer, options),
     choice: options => {
       checkOptions('choice', options);
@@ -515,6 +513,95 @@ export function createControls(placer: ControlPlacer) {
 /*
  * Helpers.
  */
+
+/** Reads file emptiness without turning an unrelated import into an explicit `get()`. */
+export function readControlSignal(value: Signal<unknown>): unknown {
+  const read = fileValues.get(value);
+  if (read === undefined) {
+    return value.get();
+  }
+  return read();
+}
+
+/** @sideEffect Registers a reader-owned file signal and its control record. */
+function createFileControl(placer: ControlPlacer, options: FileOptions): FileSignal {
+  checkFileOptions(options);
+  const {id, starts} = placer.claim('file', options.label);
+  const count = options.multiple === true ? 'several' : 'one';
+  const accept = [...(options.accept ?? [])];
+  const fits = (wire: ControlValue): wire is v.InferOutput<typeof fileChoiceSchema> =>
+    v.is(fileChoiceSchema, wire) &&
+    (count === 'several' || wire.files.length <= 1) &&
+    wire.files.every(file => checkIsAcceptedFile(file, accept));
+  const pickStart = (values: readonly ControlValue[]): v.InferOutput<typeof fileChoiceSchema> => {
+    const candidate = values.find(fits);
+    if (candidate === undefined) {
+      return {files: [], key: createReaderFileKey(), revision: 0};
+    }
+    if (Object.isFrozen(candidate.files)) {
+      return candidate;
+    }
+    return {...candidate, files: Object.freeze([...candidate.files])};
+  };
+  const selected = signal(pickStart(starts));
+  /** @sideEffect Retains a choice only while its owner can still consume it. */
+  const read = (): File | readonly File[] | undefined => {
+    const value = selected.get();
+    if (placer.isBodyOpen && record.bodyValue === undefined) {
+      record.bodyValue = value;
+    }
+    const files = value.files;
+    return count === 'several' ? files : files[0];
+  };
+  const handle: FileSignal = {
+    get: () => {
+      const chosen = read();
+      if (chosen === undefined || (Array.isArray(chosen) && chosen.length === 0)) {
+        throw new Error(
+          `This cell reads ${options.label ?? 'a file input'}, which has no file yet. Check \`isEmpty\` first for a fallback.`
+        );
+      }
+      return chosen;
+    },
+    get isEmpty() {
+      const chosen = read();
+      return chosen === undefined || (Array.isArray(chosen) && chosen.length === 0);
+    }
+  };
+  registerSignal(handle);
+  fileValues.set(handle, read);
+  const record: ControlRecord = {
+    kind: 'file',
+    id,
+    label: options.label,
+    handle,
+    describe: label => ({
+      kind: 'file',
+      id,
+      label,
+      accept,
+      count,
+      ...describeFileChoice(untrack(() => selected.get()))
+    }),
+    keep: () => untrack(() => selected.get()),
+    watch: () => selected.get(),
+    apply: wire => {
+      const current = untrack(() => selected.get());
+      if (!fits(wire) || wire.key !== current.key || wire.revision <= current.revision) {
+        return false;
+      }
+      selected.set({...wire, files: Object.freeze([...wire.files])});
+      return true;
+    },
+    restart: candidates => {
+      const value = pickStart(candidates);
+      selected.set(value);
+    },
+    tick: undefined
+  };
+  placer.add(record);
+  return handle;
+}
 
 /**
  * Only the host's frames tick a clock, so it moves only while a reader can see it. `autoplay` waits
@@ -643,7 +730,7 @@ function checkPlayOptions(options: PlayOptions): void {
 function readClockValue(
   value: ControlValue | undefined
 ): {readonly isPlaying: boolean; readonly seconds: number | undefined} | undefined {
-  if (typeof value !== 'object' || Array.isArray(value)) {
+  if (typeof value !== 'object' || Array.isArray(value) || !('isPlaying' in value)) {
     return undefined;
   }
   return {isPlaying: value.isPlaying, seconds: value.seconds};
@@ -760,6 +847,7 @@ function checkSliderPair(value: unknown, min: number, max: number): void {
 
 function checkFileOptions(options: FileOptions): void {
   const {accept = [], multiple = false} = options;
+  checkText('file', 'label', options.label);
   if (!Array.isArray(accept)) {
     throw new TypeError("file's accept must be a list, such as ['.csv', 'image/*'].");
   }
@@ -769,6 +857,7 @@ function checkFileOptions(options: FileOptions): void {
         `file's accept takes extensions such as '.csv' or types such as 'image/*', and ${JSON.stringify(type)} is neither.`
       );
     }
+    checkText('file', 'accept', type);
   }
   if (typeof multiple !== 'boolean') {
     throw new TypeError(`file's multiple must be true or false, and it is ${String(multiple)}.`);

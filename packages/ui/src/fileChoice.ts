@@ -57,13 +57,18 @@ export function computeChoice(
   files: readonly File[],
   accept: readonly string[],
   count: FileCount,
-  checkFiles: ((files: readonly File[]) => string | undefined) | undefined
+  checkFiles: ((files: readonly File[]) => string | undefined) | undefined,
+  checkSelection?: (files: readonly File[]) => string | undefined
 ):
   | {readonly kind: 'none'}
   | {readonly kind: 'chosen'; readonly files: readonly File[]}
   | {readonly kind: 'refused'; readonly reason: string} {
   if (files.length === 0) {
     return {kind: 'none'};
+  }
+  const refusedSelection = checkSelection?.(files);
+  if (refusedSelection !== undefined) {
+    return {kind: 'refused', reason: refusedSelection};
   }
   const accepted = files.filter(file => checkIsAccepted(file, accept));
   if (accepted.length === 0) {

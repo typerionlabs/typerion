@@ -34,6 +34,14 @@ export const MAX_CONTROL_TEXT_LENGTH = 100_000;
 /** The most lines a text box shows, past which it scrolls. */
 export const MAX_TEXT_LINES = 100;
 
+/** Each file input has its own selection budget. These are not interpreter or notebook RAM limits. */
+const READER_FILE_LIMITS = {totalBytes: 100_000_000, fileCount: 1000} as const;
+
+const BYTES_PER_MB = 1_000_000;
+
+const FILE_TOTAL_REFUSAL = `Files in one input are limited to ${READER_FILE_LIMITS.totalBytes / BYTES_PER_MB} MB in total.`;
+const FILE_COUNT_REFUSAL = `Files in one input are limited to ${READER_FILE_LIMITS.fileCount.toLocaleString('en-US')} files.`;
+
 export const ICON_NAMES = ['play', 'pause', 'restart'] as const;
 
 /** How far a value may sit from its step, for the rounding of decimal steps. */
@@ -90,7 +98,62 @@ const wallClockSchema = v.pipe(v.string(), v.check(checkIsWallClock));
 
 const colorSchema = v.pipe(v.string(), v.hexColor(), v.length('#000000'.length));
 
+const revisionSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+
+const fileKeySchema = v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_CONTROL_LABEL_LENGTH));
+
+const fileMetadataSchema = v.strictObject({
+  name: v.string(),
+  size: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+  type: v.string()
+});
+
+const fileCountSchema = v.custom<readonly unknown[]>(
+  input => Array.isArray(input) && input.length <= READER_FILE_LIMITS.fileCount,
+  FILE_COUNT_REFUSAL
+);
+
+export const fileChoiceSchema = v.strictObject({
+  files: v.pipe(
+    fileCountSchema,
+    v.array(v.instance(File)),
+    v.check(files => describeReaderFileRefusal(files) === undefined, FILE_TOTAL_REFUSAL),
+    v.readonly()
+  ),
+  key: fileKeySchema,
+  revision: revisionSchema
+});
+
+const fileControlSchema = v.strictObject({
+  kind: v.literal('file'),
+  id: controlIdSchema,
+  label: v.optional(labelSchema),
+  accept: v.array(
+    v.pipe(
+      labelSchema,
+      v.check(type => type.startsWith('.') || type.includes('/'))
+    )
+  ),
+  count: v.picklist(['one', 'several']),
+  key: fileKeySchema,
+  revision: revisionSchema,
+  value: v.pipe(
+    fileCountSchema,
+    v.array(fileMetadataSchema),
+    v.check(files => describeReaderFileRefusal(files) === undefined, FILE_TOTAL_REFUSAL)
+  )
+});
+
+/** Native bodies report only the file controls they actually called, including on failure. */
+export const nativeFileControlsSchema = v.pipe(
+  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_CONTROLS),
+  v.array(v.strictObject({...fileControlSchema.entries, exportName: v.optional(labelSchema)})),
+  v.check(controls => controls.every((control, index) => control.id === index)),
+  v.readonly()
+);
+
 const controlDescriptorSchema = v.variant('kind', [
+  fileControlSchema,
   v.strictObject({
     kind: v.literal('slider'),
     id: controlIdSchema,
@@ -217,7 +280,8 @@ export const controlValueSchema = v.union([
   longTextSchema,
   pickedSchema,
   v.boolean(),
-  clockValueSchema
+  clockValueSchema,
+  fileChoiceSchema
 ]);
 
 /** The value of each kind that needs no range or options to check. */
@@ -239,6 +303,7 @@ const SNAPSHOT_VALUE_SCHEMA_BY_KIND = {
   range: numberPairSchema,
   choice: labelSchema,
   multiselect: pickedSchema,
+  file: fileChoiceSchema,
   play: clockValueSchema
 } as const;
 
@@ -289,6 +354,8 @@ export type ControlValue = v.InferOutput<typeof controlValueSchema>;
 
 export type ControlKind = ControlDescriptor['kind'];
 
+export type NativeFileControl = v.InferOutput<typeof nativeFileControlsSchema>[number];
+
 export type IconName = (typeof ICON_NAMES)[number];
 
 /*
@@ -300,6 +367,14 @@ export type IconName = (typeof ICON_NAMES)[number];
  * among its options, and in order, so the host never draws what the control can't be.
  */
 export function checkIsControlValue(descriptor: ControlDescriptor, value: ControlValue): boolean {
+  if (descriptor.kind === 'file') {
+    return (
+      v.is(fileChoiceSchema, value) &&
+      value.key === descriptor.key &&
+      (descriptor.count === 'several' || value.files.length <= 1) &&
+      value.files.every(file => checkIsAcceptedFile(file, descriptor.accept))
+    );
+  }
   if (descriptor.kind === 'slider' || descriptor.kind === 'number') {
     return typeof value === 'number' && checkIsOnTrack(value, descriptor);
   }
@@ -326,37 +401,80 @@ export function checkIsControlValue(descriptor: ControlDescriptor, value: Contro
   return v.is(VALUE_SCHEMA_BY_KIND[descriptor.kind], value);
 }
 
+/** A whole-input refusal from metadata alone, before reading, staging or dropping any chosen file. */
+export function describeReaderFileRefusal(files: readonly {readonly size: number}[]): string | undefined {
+  if (files.length > READER_FILE_LIMITS.fileCount) {
+    return FILE_COUNT_REFUSAL;
+  }
+  let totalBytes = 0;
+  for (const file of files) {
+    totalBytes += file.size;
+    if (totalBytes > READER_FILE_LIMITS.totalBytes) {
+      return FILE_TOTAL_REFUSAL;
+    }
+  }
+  return undefined;
+}
+
+/** Only metadata crosses downward. The original `File` objects remain in recovery checkpoints. */
+export function describeFileChoice(choice: v.InferOutput<typeof fileChoiceSchema>) {
+  return {
+    key: choice.key,
+    revision: choice.revision,
+    value: choice.files.map(file => ({name: file.name, size: file.size, type: file.type}))
+  };
+}
+
+/** A chooser's extensions and MIME patterns apply equally to UI moves and restored values. */
+export function checkIsAcceptedFile(file: File, accept: readonly string[]): boolean {
+  return (
+    accept.length === 0 ||
+    accept.some(pattern => {
+      const lowered = pattern.toLowerCase();
+      if (lowered.startsWith('.')) {
+        return file.name.toLowerCase().endsWith(lowered);
+      }
+      if (lowered.endsWith('/*')) {
+        return file.type.toLowerCase().startsWith(lowered.slice(0, -1));
+      }
+      return file.type.toLowerCase() === lowered;
+    })
+  );
+}
+
 /**
  * The first control the host can't draw: one whose bounds are out of order, whose step doesn't move,
  * whose zone isn't a zone, or whose value or default it couldn't hold. A forged descriptor of any of
  * those would stop the control from drawing, so the host never draws one.
  */
 export function findUnheldControl(controls: readonly ControlDescriptor[]): ControlDescriptor | undefined {
-  return controls.find(
-    descriptor =>
-      !checkIsDrawable(descriptor) ||
-      !checkIsControlValue(descriptor, readDescribedValue(descriptor)) ||
-      !checkIsControlValue(descriptor, readDescribedDefault(descriptor))
+  return controls.find(descriptor => !checkIsHeldControl(descriptor));
+}
+
+/** A failed body may retain only descriptors the host can both parse and draw. */
+export function checkIsDrawableControl(descriptor: ControlDescriptor): boolean {
+  return v.is(controlDescriptorSchema, descriptor) && checkIsHeldControl(descriptor);
+}
+
+function checkIsHeldControl(descriptor: ControlDescriptor): boolean {
+  return (
+    checkIsControlConfiguration(descriptor) &&
+    checkIsControlValue(descriptor, readDescribedValue(descriptor)) &&
+    checkIsControlValue(descriptor, readDescribedDefault(descriptor))
   );
 }
 
-/** Whether a descriptor's bounds, step and zone are ones a control can be drawn with. */
-function checkIsDrawable(descriptor: ControlDescriptor): boolean {
-  if (descriptor.kind === 'slider' || descriptor.kind === 'range' || descriptor.kind === 'number') {
-    return checkIsBelow(descriptor.min, descriptor.max) && checkIsForward(descriptor.step);
+/** Constraints beyond current and default value membership. */
+function checkIsControlConfiguration(descriptor: ControlDescriptor): boolean {
+  if (descriptor.kind === 'file') {
+    return descriptor.count === 'several' || descriptor.value.length <= 1;
   }
-  if (descriptor.kind === 'date' || descriptor.kind === 'dateRange') {
-    return descriptor.min === descriptor.max || checkIsBelow(descriptor.min, descriptor.max);
+  if (descriptor.kind === 'slider' || descriptor.kind === 'range' || descriptor.kind === 'number') {
+    return (
+      (descriptor.min === undefined || descriptor.min !== descriptor.max) && checkIsForward(descriptor.step)
+    );
   }
   return descriptor.kind !== 'datetime' || checkIsNamedZone(descriptor.timeZone);
-}
-
-/** Whether a low bound is below a high one, when both are set. */
-function checkIsBelow<Bound extends number | string>(
-  low: Bound | undefined,
-  high: Bound | undefined
-): boolean {
-  return low === undefined || high === undefined || low < high;
 }
 
 function checkIsForward(step: number | undefined): boolean {
@@ -377,6 +495,9 @@ function readDescribedDefault(descriptor: ControlDescriptor): ControlValue {
 
 /** The value a descriptor draws its control at, in the form a change to it crosses in. */
 function readDescribedValue(descriptor: ControlDescriptor): ControlValue {
+  if (descriptor.kind === 'file') {
+    return {files: [], key: descriptor.key, revision: descriptor.revision};
+  }
   if (descriptor.kind === 'play') {
     return {isPlaying: descriptor.isPlaying};
   }

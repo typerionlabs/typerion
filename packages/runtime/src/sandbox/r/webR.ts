@@ -22,7 +22,7 @@ export type WebR = {
   readonly evalRVoid: (code: string) => Promise<void>;
   readonly Shelter: new () => Promise<Shelter>;
   readonly FS: {
-    readonly writeFile: (path: string, data: Uint8Array) => Promise<unknown>;
+    readonly writeFile: (path: string, data: Uint8Array, flags?: 'w' | 'a') => Promise<unknown>;
     readonly mount: (
       type: 'WORKERFS',
       options: {

@@ -190,6 +190,65 @@ describe('createControlSession', () => {
     expect(value.get()).toBe('body change');
   });
 
+  test('reader-file: a second terminal acknowledgement preserves the consumed choice', async () => {
+    const fileA = new File(['A'], 'a.txt', {type: 'text/plain'});
+    const fileB = new File(['B'], 'b.txt', {type: 'text/plain'});
+    const choiceA = {files: Object.freeze([fileA]), key: 'upload', revision: 1};
+    const choiceB = {files: [fileB], key: choiceA.key, revision: choiceA.revision + 1};
+    const baseline: ControlSnapshot = {
+      kind: 'file',
+      id: 0,
+      label: undefined,
+      exportName: 'upload',
+      value: choiceA
+    };
+    const run = startRun([baseline]);
+    const upload = run.controls.file();
+
+    const consumed = upload.get();
+    if (!(consumed instanceof File)) {
+      throw new Error('The single-file input did not return its chosen file.');
+    }
+    expect(consumed).toBe(fileA);
+    expect(await consumed.text()).toBe('A');
+
+    expect(run.session.setControl(0, choiceB)).toBe(true);
+    expect(upload.get()).toBe(fileB);
+    finishRun(run, {upload});
+    const current = [{...baseline, value: choiceB}];
+    expect(run.session.keep()).toEqual(current);
+
+    const firstAcknowledgement = run.session.acknowledge();
+    expect(firstAcknowledgement).toEqual([baseline]);
+    expect(run.session.keep()).toEqual(current);
+
+    run.session.finish({});
+    const secondAcknowledgement = run.session.acknowledge();
+    expect(secondAcknowledgement).toEqual([baseline]);
+    expect(run.session.keep()).toEqual(current);
+  });
+
+  test('reader-file: publication before native declarations retains a movable choice', () => {
+    const original = {key: 'pending-choice', revision: 1, files: [new File(['A'], 'a.txt')]};
+    const replacement = {...original, revision: 2, files: [new File(['B'], 'b.txt')]};
+    const baseline: ControlSnapshot = {
+      kind: 'file',
+      id: 0,
+      label: undefined,
+      exportName: 'upload',
+      value: original
+    };
+    const session = createControlSession('native', [baseline], 'native');
+    session.endBody();
+    expect(session.acknowledge()).toEqual([]);
+    session.releaseBody();
+    expect(session.keep()).toEqual([baseline]);
+    expect(session.setControl(0, replacement)).toBe(true);
+    expect(session.nativeStarts()).toEqual([{...baseline, value: replacement}]);
+    session.releaseBody('disposed');
+    expect(session.keep()).toEqual([]);
+  });
+
   test('refuses a control made after its cell finished', () => {
     const {controls, session} = startRun();
     session.endBody();

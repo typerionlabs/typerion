@@ -510,8 +510,8 @@ export function NotebookView({
           runtimeRef.current?.stopCell(cell.name);
         },
         onControlChange: (controlId, value) => {
-          runs.update(current => sendControlValue(current, cell.name, controlId, value));
           runtimeRef.current?.setControl(cell.name, controlId, value);
+          runs.update(current => sendControlValue(current, cell.name, controlId, value));
         },
         onQueryTable: queryTable,
         onPickRows: rowIds => pickRows(runtimeRef.current, runs, cell.name, rowIds),

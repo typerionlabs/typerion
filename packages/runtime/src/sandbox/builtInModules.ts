@@ -19,6 +19,7 @@ import type {ViewModuleParts} from '#/sandbox/viewModule.ts';
  */
 
 const NAMES_ONLY_PLACER: ControlPlacer = {
+  isBodyOpen: false,
   claim: () => {
     throw new Error('These built-in modules give names only.');
   },
