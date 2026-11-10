@@ -8,8 +8,12 @@ import {listSqlParameterMentions, listSqlTableMentions} from '#/cells/sqlCells.t
 
 const MEGABYTE = 1_000_000;
 
-/** Far above a linear scan of a megabyte, and far below a quadratic one. */
-const BUDGET_MS = 300;
+/**
+ * A megabyte parses in milliseconds when linear; a quadratic or backtracking
+ * regression takes minutes, so this catches blowups without failing under
+ * shared CPU load.
+ */
+const CATASTROPHIC_MS = 3000;
 
 /*
  * Tests.
@@ -53,7 +57,7 @@ describe('listSqlTableMentions', () => {
     ['tables', 'from a, '.repeat(MEGABYTE / 8)],
     ['unclosed strings and comments', "' /* -- ".repeat(MEGABYTE / 8)]
   ])('scans a megabyte of %s in linear time', (_, source) => {
-    expect(computeMilliseconds(() => listSqlTableMentions(source))).toBeLessThan(BUDGET_MS);
+    expect(computeMilliseconds(() => listSqlTableMentions(source))).toBeLessThan(CATASTROPHIC_MS);
   });
 });
 

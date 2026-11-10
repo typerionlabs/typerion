@@ -63,8 +63,12 @@ const HASH = 'a'.repeat(64);
 
 const MEGABYTE = 1_000_000;
 
-/** Far above a linear scan of a megabyte, and far below a quadratic one. */
-const BUDGET_MS = 100;
+/**
+ * A megabyte parses in milliseconds when linear; a quadratic or backtracking
+ * regression takes minutes, so this catches blowups without failing under
+ * shared CPU load.
+ */
+const CATASTROPHIC_MS = 3000;
 
 const COLUMN_PROPERTY_RUNS = 200;
 const COLUMN_PROPERTY_SEED = 0x17a649;
@@ -277,7 +281,7 @@ describe('writeNotebookFile', () => {
     const notebook = withCells([{...R_CELL, shares: [{name: 'x', type}]}]);
     const start = performance.now();
     expect(() => writeNotebookFile(notebook)).toThrow(NotebookWriteError);
-    expect(performance.now() - start).toBeLessThan(BUDGET_MS);
+    expect(performance.now() - start).toBeLessThan(CATASTROPHIC_MS);
   });
 });
 

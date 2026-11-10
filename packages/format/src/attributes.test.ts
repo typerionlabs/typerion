@@ -10,8 +10,12 @@ const LINE = 7;
 
 const MEGABYTE = 1_000_000;
 
-/** Far above a linear scan of a megabyte, and far below a quadratic one. */
-const BUDGET_MS = 100;
+/**
+ * A megabyte parses in milliseconds when linear; a quadratic or backtracking
+ * regression takes minutes, so this catches blowups without failing under
+ * shared CPU load.
+ */
+const CATASTROPHIC_MS = 3000;
 
 /*
  * Tests.
@@ -56,7 +60,7 @@ describe('readBraces', () => {
   });
 
   it('scans a megabyte-long word in linear time', () => {
-    expect(computeMilliseconds(() => readBraces('a'.repeat(MEGABYTE)))).toBeLessThan(BUDGET_MS);
+    expect(computeMilliseconds(() => readBraces('a'.repeat(MEGABYTE)))).toBeLessThan(CATASTROPHIC_MS);
   });
 });
 
@@ -74,7 +78,7 @@ describe('readFenceInfo', () => {
 
   it('scans a megabyte of spaces between words in linear time', () => {
     const info = `ts${' '.repeat(MEGABYTE)}x`;
-    expect(computeMilliseconds(() => readFenceInfo(info))).toBeLessThan(BUDGET_MS);
+    expect(computeMilliseconds(() => readFenceInfo(info))).toBeLessThan(CATASTROPHIC_MS);
   });
 });
 

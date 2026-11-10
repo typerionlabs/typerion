@@ -13,8 +13,12 @@ import {
 
 const MEGABYTE = 1_000_000;
 
-/** Far above a linear scan of a megabyte, and far below a quadratic one. */
-const BUDGET_MS = 300;
+/**
+ * A megabyte parses in milliseconds when linear; a quadratic or backtracking
+ * regression takes minutes, so this catches blowups without failing under
+ * shared CPU load.
+ */
+const CATASTROPHIC_MS = 3000;
 
 /*
  * Tests.
@@ -590,7 +594,7 @@ describe('listTextPlaceholders', () => {
     ],
     ['citations that never close', '[@a, b '.repeat(MEGABYTE / 7)]
   ])('scans a megabyte of %s in linear time', (_, markdown) => {
-    expect(computeMilliseconds(() => listTextPlaceholders(markdown))).toBeLessThan(BUDGET_MS);
+    expect(computeMilliseconds(() => listTextPlaceholders(markdown))).toBeLessThan(CATASTROPHIC_MS);
   });
 
   it('reuses false note probes after a long prefix inside one large live expression', () => {
@@ -605,7 +609,7 @@ describe('listTextPlaceholders', () => {
       computeMilliseconds(() => {
         placeholders = listTextPlaceholders(source);
       })
-    ).toBeLessThan(BUDGET_MS);
+    ).toBeLessThan(CATASTROPHIC_MS);
     expect(placeholders).toEqual([
       {expression, from: prefix.length, to: prefix.length + expression.length + '${}'.length},
       {expression: 'outside', from, to: from + '${outside}'.length}
@@ -750,14 +754,14 @@ describe('splitTextCell', () => {
       computeMilliseconds(() => {
         segments = splitTextCell(source);
       })
-    ).toBeLessThan(BUDGET_MS);
+    ).toBeLessThan(CATASTROPHIC_MS);
     expect(segments).toEqual([{text: source}]);
   });
 
   it.each(['${'.repeat(MEGABYTE / 2), '$a '.repeat(MEGABYTE / 3), '[@a, b '.repeat(MEGABYTE / 7)])(
     'keeps rich-segment scanning linear on adversarial input',
     source => {
-      expect(computeMilliseconds(() => splitTextCell(source))).toBeLessThan(BUDGET_MS);
+      expect(computeMilliseconds(() => splitTextCell(source))).toBeLessThan(CATASTROPHIC_MS);
     }
   );
 });

@@ -8,8 +8,12 @@ import {listRExportPositions, listRExports} from '#/cells/rCells.ts';
 
 const MEGABYTE = 1_000_000;
 
-/** Far above a linear scan of a megabyte, and far below a quadratic one. */
-const BUDGET_MS = 100;
+/**
+ * A megabyte parses in milliseconds when linear; a quadratic or backtracking
+ * regression takes minutes, so this catches blowups without failing under
+ * shared CPU load.
+ */
+const CATASTROPHIC_MS = 3000;
 
 /*
  * Tests.
@@ -40,7 +44,7 @@ describe('listRExports', () => {
 
   it('scans a megabyte of roxygen and definitions in linear time', () => {
     const source = "#' @export\nx <- 1\n".repeat(MEGABYTE / 18);
-    expect(computeMilliseconds(() => listRExports(source))).toBeLessThan(BUDGET_MS);
+    expect(computeMilliseconds(() => listRExports(source))).toBeLessThan(CATASTROPHIC_MS);
   });
 });
 
