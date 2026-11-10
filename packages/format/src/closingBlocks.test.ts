@@ -1,6 +1,9 @@
+import * as v from 'valibot';
 import {describe, expect, it} from 'vite-plus/test';
 
 import {readLock, writeLock} from '#/closingBlocks.ts';
+import {readNotebookFile, writeNotebookFile} from '#/index.ts';
+import {notebookSchema} from '#/schemas/notebook.ts';
 import type {Lock, LockEntry} from '#/types/notebook.ts';
 
 /*
@@ -94,6 +97,147 @@ describe('writeLock quoting', () => {
 
   it('writes an empty lock as an empty string', () => {
     expect(writeLock({packages: {}, resolved: {}, kept: {}})).toBe('');
+  });
+});
+
+describe('Python resolved roots', () => {
+  it('preserves direct-root provenance separately from transitive entries across file writes', () => {
+    const sha256 = 'a'.repeat(64);
+    const lock = readLock(
+      `[pypi]
+direct = {version = "1.0.0", sha256 = "${sha256}"}
+[resolved.pypi]
+direct = {version = "1.0.0", sha256 = "${sha256}", root = true}
+dependency = {version = "2.0.0", sha256 = "${sha256}"}`,
+      LINE
+    );
+
+    expect(lock.resolved.pypi?.direct).toEqual({version: '1.0.0', sha256, isRoot: true});
+    expect(lock.resolved.pypi?.dependency).toEqual({version: '2.0.0', sha256});
+    expect(readLock(writeLock(lock), LINE)).toEqual(lock);
+  });
+
+  it.each(['false', '"true"', '[]'])('refuses a non-root witness %s rather than discarding it', root => {
+    expect(() => readLock(`[resolved.pypi]\ndirect = {version = "1", root = ${root}}`, LINE)).toThrow(
+      expect.objectContaining({code: 'invalid-lock-entry'})
+    );
+  });
+
+  it.each(['pypi', 'npm', 'resolved.cran'])('refuses a root flag in [%s]', table => {
+    expect(() => readLock(`[${table}]\ndirect = {version = "1", root = true}`, LINE)).toThrow(
+      expect.objectContaining({code: 'invalid-lock-entry'})
+    );
+  });
+});
+
+describe('Python closure digest', () => {
+  const wheel = '353eb2f34c09d098b2880eee8bef21832eae6d174f48c5762fff7e5fcb74d01d';
+  const digest = 'f94742ec3ba846bc166c4aed940e5ac7cc5add1d95cc9fb4b0a987b10ae7e485';
+
+  it('preserves root digest metadata and ordinary transitive pins across writes', () => {
+    const lock = readLock(
+      `[resolved.pypi]
+humanize = {version = "4.16.0", sha256 = "${wheel}", root = true, closure_sha256 = "${digest}"}
+dependency = {version = "2.0.0", sha256 = "${wheel}"}`,
+      LINE
+    );
+    expect(lock.resolved.pypi?.humanize).toEqual({
+      version: '4.16.0',
+      sha256: wheel,
+      isRoot: true,
+      closureSha256: digest
+    });
+    expect(lock.resolved.pypi?.dependency).toEqual({version: '2.0.0', sha256: wheel});
+    const written = writeLock(lock);
+    expect(written).toContain(`closure_sha256 = "${digest}"`);
+    expect(readLock(written, LINE)).toEqual(lock);
+  });
+
+  it('preserves the humanize closure digest through notebook file writes', () => {
+    const text = [
+      '---',
+      'typerion: 1',
+      '---',
+      '',
+      '```toml {.lock}',
+      '[resolved.pypi]',
+      `humanize = {version = "4.16.0", sha256 = "${wheel}", root = true, closure_sha256 = "${digest}"}`,
+      '```',
+      ''
+    ].join('\n');
+    const notebook = readNotebookFile(text).notebook;
+    if (notebook === undefined) {
+      throw new Error('Expected the notebook to read.');
+    }
+    const written = writeNotebookFile(notebook);
+    expect(written).toContain(`closure_sha256 = "${digest}"`);
+    expect(readNotebookFile(written).notebook?.lock).toEqual(notebook.lock);
+  });
+
+  it('keeps a root without a digest as partial data', () => {
+    const lock = readLock('[resolved.pypi]\nhumanize = {version = "4.16.0", root = true}', LINE);
+    expect(lock.resolved.pypi?.humanize).toEqual({version: '4.16.0', sha256: undefined, isRoot: true});
+    expect(writeLock(lock)).not.toContain('closure_sha256');
+    expect(readLock(writeLock(lock), LINE)).toEqual(lock);
+  });
+
+  it.each(['"short"', `"${'g'.repeat(64)}"`, '42', 'true'])('rejects a malformed digest %s', value => {
+    expect(() =>
+      readLock(`[resolved.pypi]\nx = {version = "1", root = true, closure_sha256 = ${value}}`, LINE)
+    ).toThrow(expect.objectContaining({code: 'invalid-lock-entry'}));
+  });
+
+  it.each(['pypi', 'npm', 'cran', 'resolved.npm', 'resolved.cran'])('rejects a digest in [%s]', table => {
+    expect(() => readLock(`[${table}]\nx = {version = "1", closure_sha256 = "${digest}"}`, LINE)).toThrow(
+      expect.objectContaining({code: 'invalid-lock-entry'})
+    );
+  });
+
+  it('rejects a digest on a transitive Python entry', () => {
+    expect(() =>
+      readLock(`[resolved.pypi]\nx = {version = "1", closure_sha256 = "${digest}"}`, LINE)
+    ).toThrow(expect.objectContaining({code: 'invalid-lock-entry'}));
+  });
+
+  it('accepts a digest only on a resolved Python root in the strict notebook schema', () => {
+    const notebook = readNotebookFile('---\ntyperion: 1\n---\n').notebook;
+    expect(notebook).toBeDefined();
+    const entry = {version: '4.16.0', sha256: wheel};
+    const withLock = (packages: unknown, resolved: unknown) => ({
+      ...notebook,
+      lock: {packages, resolved, kept: {}}
+    });
+    expect(
+      v.safeParse(
+        notebookSchema,
+        withLock(
+          {},
+          {
+            pypi: {humanize: {...entry, isRoot: true, closureSha256: digest}}
+          }
+        )
+      ).success
+    ).toBe(true);
+    expect(
+      v.safeParse(
+        notebookSchema,
+        withLock(
+          {},
+          {
+            pypi: {humanize: {...entry, isRoot: true}}
+          }
+        )
+      ).success
+    ).toBe(true);
+    for (const [packages, resolved] of [
+      [{pypi: {humanize: {...entry, closureSha256: digest}}}, {}],
+      [{npm: {humanize: {...entry, closureSha256: digest}}}, {}],
+      [{}, {cran: {humanize: {...entry, closureSha256: digest}}}],
+      [{}, {pypi: {humanize: {...entry, closureSha256: digest}}}],
+      [{}, {pypi: {humanize: {...entry, isRoot: true, closureSha256: 'bad'}}}]
+    ]) {
+      expect(v.safeParse(notebookSchema, withLock(packages, resolved)).success).toBe(false);
+    }
   });
 });
 

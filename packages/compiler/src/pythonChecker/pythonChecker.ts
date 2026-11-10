@@ -1,6 +1,11 @@
 import type {Cell} from '@typerionlabs/format';
 
-import {computePythonProject, PROJECT_ROOT, REVEAL_PATH} from '#/pythonChecker/pythonProject.ts';
+import {
+  computePythonProject,
+  PACKAGE_ROOT,
+  PROJECT_ROOT,
+  REVEAL_PATH
+} from '#/pythonChecker/pythonProject.ts';
 import type {PythonProject} from '#/pythonChecker/pythonProject.ts';
 import {readOwnedPythonTypes} from '#/pythonChecker/pythonTypeOwners.ts';
 import {parsePythonDataType} from '#/pythonChecker/pythonTypes.ts';
@@ -57,8 +62,11 @@ export async function loadPythonChecker(wasm: Uint8Array | Response): Promise<Py
   }
   // Only the current project and plain results survive a query, never native handles.
   let cached: CheckedProject | undefined;
-  const currentProject = (cells: readonly Cell[]): CheckedProject => {
-    const project = computePythonProject(cells);
+  const currentProject = (
+    cells: readonly Cell[],
+    packageSources?: ReadonlyMap<string, string>
+  ): CheckedProject => {
+    const project = computePythonProject(cells, packageSources);
     if (cached !== undefined && checkIsSameProject(cached.project, project)) {
       return cached;
     }
@@ -66,13 +74,13 @@ export async function loadPythonChecker(wasm: Uint8Array | Response): Promise<Py
     return cached;
   };
   return {
-    check: async (cells: readonly Cell[]) => {
-      const current = currentProject(cells);
+    check: async (cells: readonly Cell[], packageSources?: ReadonlyMap<string, string>) => {
+      const current = currentProject(cells, packageSources);
       current.types ??= withProject(current.project, readSharedTypes);
       return current.types;
     },
-    readDefinitions: async (cells: readonly Cell[]) => {
-      const current = currentProject(cells);
+    readDefinitions: async (cells: readonly Cell[], packageSources?: ReadonlyMap<string, string>) => {
+      const current = currentProject(cells, packageSources);
       current.definitions ??= withProject(current.project, readPythonDefinitions);
       return current.definitions;
     }
@@ -139,6 +147,15 @@ function withProject<T>(
   try {
     for (const [path, source] of project.files) {
       handles.set(path, workspace.openFile(path, source));
+    }
+    if ([...project.files.keys()].some(path => path.startsWith(`${PACKAGE_ROOT}/`))) {
+      // Generated cell modules keep priority over equally named wheel modules.
+      workspace.updateOptions({
+        environment: {
+          'python-version': PYTHON_VERSION,
+          'extra-paths': [PROJECT_ROOT, PACKAGE_ROOT]
+        }
+      });
     }
     const reveal = handles.get(REVEAL_PATH);
     if (reveal === undefined) {

@@ -528,8 +528,9 @@ A fence with the class `.references` holds the notebook's sources as BibTeX. Tex
 
 ### Lock
 
-A fence with the class `.lock` holds the package lock as TOML. Typerion writes it as the notebook
-runs. An author leaves it as it is. A writer uses the tag `toml`.
+A fence with the class `.lock` holds the package lock as TOML. Typerion updates checked package pins
+and dependencies. Authors name Python distributions explicitly in `[pypi]`, never by guessing from
+an import. A writer uses the tag `toml`.
 
 ```toml
 [npm]
@@ -541,22 +542,45 @@ plotly = { version = "7.1.0", sha256 = "<64 hex digits>" }
 [cran]
 "data.table" = "1.18.6.1"
 
+[resolved.pypi]
+plotly = { version = "7.1.0", sha256 = "<64 hex digits>", root = true, closure_sha256 = "<64 hex digits>" }
+
 [resolved.cran]
 rlang = "1.1.6"
 ```
 
 - `[npm]`, `[pypi]` and `[cran]` pin the packages cells import, by name.
-- `[resolved.npm]`, `[resolved.pypi]` and `[resolved.cran]` pin what those packages depend on.
+- `[resolved.npm]` and `[resolved.cran]` pin what those packages depend on.
+- `[resolved.pypi]` records the complete Python environment, including direct pins, with every version
+  and SHA-256. Exactly the direct distributions carry `root = true` and the same `closure_sha256`.
+  Transitive entries omit both fields. A root without the digest is readable partial data, but cannot
+  be reused as a complete lock: the browser must resolve it again with micropip. A matching digest,
+  unchanged direct-root set and matching pins permit reuse without an interpreter. A browser check
+  resolves changed roots or pins with micropip. Execution never resolves packages.
 - An entry is a version string, or an inline table with `version` and an optional `sha256`. The
-  `sha256` is the package file's SHA-256 as 64 lowercase hex digits.
+  `sha256` is the package file's SHA-256 as 64 lowercase hex digits. Only `[resolved.pypi]` accepts
+  `root`, and its only accepted value is `true`. The `closure_sha256` is 64 lowercase hex digits and
+  is accepted only alongside `root = true` in `[resolved.pypi]`.
 - Every other top-level table, such as `[nodes]`, is kept as written.
 
-| Problem                         | Code                 | Example          |
-| ------------------------------- | -------------------- | ---------------- |
-| The block is not valid TOML     | `lock-not-toml`      | `[npm`           |
-| An ecosystem is not a table     | `invalid-lock-entry` | `npm = "axios"`  |
-| An entry has no version text    | `invalid-lock-entry` | `axios = 3`      |
-| A `sha256` is not 64 hex digits | `invalid-lock-entry` | `sha256 = "XYZ"` |
+The closure digest is SHA-256 over the UTF-8 bytes of `typerion:pypi-closure:1\n` followed by a
+compact JSON array. Each element is `[canonicalName, version, lowercaseWheelSha256, isRootBoolean]`
+for one resolved Python entry. Canonicalize names under PEP 503: lowercase them and replace each run
+of `.`, `_` or `-` with `-`. Sort the tuples by canonical name in Unicode code point order. Do not
+include `closure_sha256` in the digest. Encode the resulting digest as lowercase hexadecimal.
+
+The digest detects accidental edits and partial locks; it does not establish authenticity or prove
+dependency completeness. Native micropip produces the resolved closure; at execution, the runtime
+remains authoritative for dependency, marker and version validation under PEP 508.
+
+| Problem                                       | Code                 | Example                  |
+| --------------------------------------------- | -------------------- | ------------------------ |
+| The block is not valid TOML                   | `lock-not-toml`      | `[npm`                   |
+| An ecosystem is not a table                   | `invalid-lock-entry` | `npm = "axios"`          |
+| An entry has no version text                  | `invalid-lock-entry` | `axios = 3`              |
+| A `sha256` is not 64 hex digits               | `invalid-lock-entry` | `sha256 = "XYZ"`         |
+| A root witness has another value or ecosystem | `invalid-lock-entry` | `root = false`           |
+| A closure digest is malformed or misplaced    | `invalid-lock-entry` | `closure_sha256 = "XYZ"` |
 
 A TOML syntax error reports the line TOML names. Every other lock error reports the lock fence's
 opening line.
@@ -565,9 +589,9 @@ A writer writes the ecosystems in the order `npm`, `pypi`, `cran`, then the `res
 same order, then the kept tables. Top-level values that aren't tables, which TOML must put before any
 table, come first. It sorts entries by name, by Unicode code point once lowercased, then by code point,
 so the order never depends on the runtime's locale and `R6` sorts among the lowercase names. It
-writes an entry with a hash as an inline table on one line, and every other entry as a version
-string. A writer leaves out an ecosystem with no entries, and leaves out the lock block when the lock
-is empty.
+writes an entry with a hash or root witness as an inline table on one line, and every other entry as a
+version string. A writer leaves out an ecosystem with no entries, and leaves out the lock block when
+the lock is empty.
 
 ## What a writer writes
 
@@ -609,7 +633,8 @@ The schema holds what can be checked of one value alone:
 - Decoded data `key`, `set` and `types` names and SQL column names are strings, including empty
   strings. The writer encodes them before checking the emitted text. R shared names and types are
   not empty.
-- A `sha256` is 64 lowercase hex digits, and an ecosystem in the lock has entries.
+- A `sha256` or `closureSha256` is 64 lowercase hex digits, and an ecosystem in the lock has entries.
+  `closureSha256` is permitted only on a resolved Python entry with `isRoot: true`.
 - A title is `""` or holds something visible. A kept front matter value is text, a finite number, a
   boolean, `null`, or a list or plain mapping of them. A kept lock value is the same, without `null`
   and with dates.
@@ -755,7 +780,8 @@ otherwise.
 | `resolved` | object | The same, for the `[resolved.*]` tables.                  |
 | `kept`     | object | The kept tables and their values.                         |
 
-`sha256` is `null` for an entry with no hash. An ecosystem with no entries is left out.
+`sha256` is `null` for an entry with no hash. A resolved Python root has `isRoot: true` and may have
+`closureSha256`; a root without it is partial data. An ecosystem with no entries is left out.
 
 ```json
 {

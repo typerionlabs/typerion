@@ -11,6 +11,7 @@ export type PythonProject = {
 };
 
 export const PROJECT_ROOT = '/notebook';
+export const PACKAGE_ROOT = '/python-packages';
 export const REVEAL_PATH = `${PROJECT_ROOT}/_shared_types.py`;
 
 const IDENTIFIER_PATTERN = /^[_\p{ID_Start}][_\p{ID_Continue}]*$/u;
@@ -53,7 +54,10 @@ const PYTHON_KEYWORDS: Readonly<Record<string, true>> = {
 };
 
 /** Cell sources stay private. `cell` stubs expose only the canonical shared names. */
-export function computePythonProject(cells: readonly Cell[]): PythonProject {
+export function computePythonProject(
+  cells: readonly Cell[],
+  packageSources: ReadonlyMap<string, string> = new Map()
+): PythonProject {
   const modules = cells
     .filter(cell => cell.language === 'py')
     .map((cell, index) => ({
@@ -95,7 +99,17 @@ export function computePythonProject(cells: readonly Cell[]): PythonProject {
         ].join('\n');
         return [`${PROJECT_ROOT}/cell/${module}.pyi`, stub] as const;
       }),
-      [REVEAL_PATH, [...header, ...reveals, ''].join('\n')]
+      [REVEAL_PATH, [...header, ...reveals, ''].join('\n')],
+      ...[...packageSources].map(([path, source]) => {
+        if (
+          path.includes('\\') ||
+          path.includes('\0') ||
+          path.split('/').some(part => part === '' || part === '.' || part === '..')
+        ) {
+          throw new Error(`Invalid installed Python source path: ${path}`);
+        }
+        return [`${PACKAGE_ROOT}/${path}`, source] as const;
+      })
     ]),
     sourcePathByCell: new Map(modules.map(({cell, sourcePath}) => [cell.name, sourcePath])),
     sharedNames: new Map(

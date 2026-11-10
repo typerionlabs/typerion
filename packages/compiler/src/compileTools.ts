@@ -1,4 +1,5 @@
-import type {Cell} from '@typerionlabs/format';
+import type {Cell, Notebook} from '@typerionlabs/format';
+import type {PythonPackageResolver} from '@typerionlabs/python';
 
 import {createCdnClient} from '#/cdnClient.ts';
 import {BUILT_IN_MODULES_PATH, computeBaseFiles, PROGRAM_ROOT} from '#/notebookProgram.ts';
@@ -6,7 +7,12 @@ import type {BaseFiles} from '#/notebookProgram.ts';
 import {createTypeAcquisition} from '#/typeAcquisition.ts';
 import type {TypeAcquisition} from '#/typeAcquisition.ts';
 import type {TypeScriptCheck, TypeScriptChecker, TypeScriptSession} from '#/types/compile.ts';
-import type {PythonChecker, PythonDefinitions, PythonSharedTypes} from '#/types/python.ts';
+import type {
+  PythonChecker,
+  PythonDefinitions,
+  PythonPackageCheck,
+  PythonSharedTypes
+} from '#/types/python.ts';
 
 /*
  * Types.
@@ -30,12 +36,20 @@ export type CompileTools = {
       files: ReadonlyMap<string, string>,
       ask: (session: TypeScriptSession) => T
     ) => T;
+    /** Prepares checked wheel sources without loading a package backend for non-Python notebooks. */
+    readonly preparePythonPackages: (notebook: Notebook) => Promise<PythonPackageCheck>;
     /** Loads ty only for Python cells and keeps their source-derived shared types. */
-    readonly checkPython: (cells: readonly Cell[]) => Promise<PythonSharedTypes>;
+    readonly checkPython: (
+      notebook: Notebook,
+      packageSources?: ReadonlyMap<string, string>
+    ) => Promise<PythonSharedTypes>;
     /** Loads publication positions without adding definition queries to ordinary type checks. */
-    readonly readPythonDefinitions: (cells: readonly Cell[]) => Promise<PythonDefinitions>;
-    /** A synchronous question can reuse only the current draft's inferred types. */
-    readonly readPythonTypes: (cells: readonly Cell[]) => PythonSharedTypes | undefined;
+    readonly readPythonDefinitions: (
+      notebook: Notebook,
+      packageSources?: ReadonlyMap<string, string>
+    ) => Promise<PythonDefinitions>;
+    /** A synchronous question can reuse only the current draft and Python lock's inferred types. */
+    readonly readPythonTypes: (notebook: Notebook) => PythonSharedTypes | undefined;
     /**
      * The npm packages acquired so far, pinned to `lockedVersions`. A lock the acquisition can't serve
      * starts a new one, which reads its files from the shared cache, and so does a notebook that writes
@@ -55,7 +69,13 @@ export type CompileTools = {
 
 type PythonSnapshot = {
   readonly cells: readonly Pick<Cell, 'name' | 'language' | 'source'>[];
+  readonly lockKey: string;
+  readonly packageSources: ReadonlyMap<string, string>;
   readonly types: PythonSharedTypes;
+};
+
+type PythonPackageTools = {
+  readonly prepare: (notebook: Notebook) => Promise<PythonPackageCheck>;
 };
 
 /*
@@ -65,6 +85,15 @@ type PythonSnapshot = {
 const COMPILERS = Symbol('compilers');
 
 const EMPTY_PYTHON_TYPES: PythonSharedTypes = new Map();
+const EMPTY_PYTHON_SOURCES: ReadonlyMap<string, string> = new Map();
+const EMPTY_PYTHON_PACKAGES: PythonPackageCheck = {
+  sources: EMPTY_PYTHON_SOURCES,
+  environment: undefined,
+  closureSha256: undefined,
+  lockAdditions: {},
+  packageFailures: [],
+  problems: []
+};
 
 const EMPTY_PYTHON_DEFINITIONS: PythonDefinitions = new Map();
 
@@ -76,7 +105,8 @@ const EMPTY_PYTHON_DEFINITIONS: PythonDefinitions = new Map();
 export function createCompileTools(
   checker: TypeScriptChecker,
   fetchFile: typeof fetch,
-  loadPython: () => Promise<PythonChecker> = () => loadBrowserPythonChecker(fetchFile)
+  loadPython: () => Promise<PythonChecker> = () => loadBrowserPythonChecker(fetchFile),
+  loadPackageResolver?: () => Promise<PythonPackageResolver>
 ): CompileTools {
   let session: {readonly key: string; readonly session: TypeScriptSession} | undefined;
   const openFiles = new Map<string, string>();
@@ -86,45 +116,94 @@ export function createCompileTools(
   const cdn = createCdnClient(fetchFile);
   // `let` because a lock it can't serve replaces it.
   let acquisition = createTypeAcquisition(cdn);
-  let python: Promise<PythonChecker> | undefined;
-  let pythonSnapshot: PythonSnapshot | undefined;
-  const readPythonTypes = (cells: readonly Cell[]): PythonSharedTypes | undefined =>
-    pythonSnapshot !== undefined && checkSamePythonDraft(pythonSnapshot.cells, cells)
-      ? pythonSnapshot.types
+  const pythonState: {
+    checker: Promise<PythonChecker> | undefined;
+    packages: Promise<PythonPackageTools> | undefined;
+    snapshot: PythonSnapshot | undefined;
+  } = {checker: undefined, packages: undefined, snapshot: undefined};
+  const preparePythonPackages = async (notebook: Notebook): Promise<PythonPackageCheck> => {
+    if (!notebook.cells.some(cell => cell.language === 'py')) {
+      return EMPTY_PYTHON_PACKAGES;
+    }
+    const loading =
+      pythonState.packages ??
+      import('#/pythonPackages.ts').then(({createPythonPackageTools}) =>
+        createPythonPackageTools(fetchFile, loadPackageResolver)
+      );
+    pythonState.packages = loading;
+    const packages = await loading.catch(error => {
+      if (pythonState.packages === loading) {
+        pythonState.packages = undefined;
+      }
+      throw error;
+    });
+    return packages.prepare(notebook);
+  };
+  const readPythonTypes = (notebook: Notebook): PythonSharedTypes | undefined =>
+    pythonState.snapshot !== undefined &&
+    pythonState.snapshot.lockKey === computePythonLockKey(notebook) &&
+    checkSamePythonDraft(pythonState.snapshot.cells, notebook.cells)
+      ? pythonState.snapshot.types
       : undefined;
   const readPythonChecker = async (): Promise<PythonChecker> => {
-    const loading = python ?? loadPython();
-    python = loading;
+    const loading = pythonState.checker ?? loadPython();
+    pythonState.checker = loading;
     try {
       return await loading;
     } catch (error) {
-      if (python === loading) {
-        python = undefined;
+      if (pythonState.checker === loading) {
+        pythonState.checker = undefined;
       }
       throw error;
     }
   };
-  const checkPython = async (cells: readonly Cell[]): Promise<PythonSharedTypes> => {
-    if (!cells.some(cell => cell.language === 'py')) {
-      pythonSnapshot = undefined;
+  const checkPython = async (
+    notebook: Notebook,
+    packageSources?: ReadonlyMap<string, string>
+  ): Promise<PythonSharedTypes> => {
+    if (!notebook.cells.some(cell => cell.language === 'py')) {
+      pythonState.snapshot = undefined;
       return EMPTY_PYTHON_TYPES;
     }
-    const known = readPythonTypes(cells);
-    if (known !== undefined) {
+    const sources = new Map(packageSources ?? (await preparePythonPackages(notebook)).sources);
+    const known = readPythonTypes(notebook);
+    if (
+      known !== undefined &&
+      pythonState.snapshot !== undefined &&
+      checkSamePythonSources(pythonState.snapshot.packageSources, sources)
+    ) {
       return known;
     }
+    const cells = notebook.cells.map(cell => ({...cell}));
+    const lockKey = computePythonLockKey(notebook);
+    pythonState.snapshot = undefined;
     const current = await readPythonChecker();
-    const types = await current.check(cells);
-    pythonSnapshot = {
+    const types = await current.check(cells, sources);
+    pythonState.snapshot = {
       cells: cells.map(({name, language, source}) => ({name, language, source})),
+      lockKey,
+      packageSources: sources,
       types
     };
     return types;
   };
-  const readPythonDefinitions = async (cells: readonly Cell[]): Promise<PythonDefinitions> =>
-    cells.some(cell => cell.language === 'py')
-      ? (await readPythonChecker()).readDefinitions(cells)
-      : EMPTY_PYTHON_DEFINITIONS;
+  const readPythonDefinitions = async (
+    notebook: Notebook,
+    packageSources?: ReadonlyMap<string, string>
+  ): Promise<PythonDefinitions> => {
+    if (!notebook.cells.some(cell => cell.language === 'py')) {
+      return EMPTY_PYTHON_DEFINITIONS;
+    }
+    const snapshot = pythonState.snapshot;
+    const sources =
+      packageSources ??
+      (snapshot !== undefined &&
+      snapshot.lockKey === computePythonLockKey(notebook) &&
+      checkSamePythonDraft(snapshot.cells, notebook.cells)
+        ? snapshot.packageSources
+        : (await preparePythonPackages(notebook)).sources);
+    return (await readPythonChecker()).readDefinitions(notebook.cells, sources);
+  };
   const readSession = (base: BaseFiles): TypeScriptSession => {
     if (session !== undefined && session.key !== base.key) {
       session.session.dispose();
@@ -234,6 +313,7 @@ export function createCompileTools(
       checkTypeScript,
       checkImportDiscovery,
       askImportDiscovery,
+      preparePythonPackages,
       checkPython,
       readPythonDefinitions,
       readPythonTypes,
@@ -304,5 +384,27 @@ function checkSamePythonDraft(previous: PythonSnapshot['cells'], current: readon
         before.source === cell.source
       );
     })
+  );
+}
+
+function computePythonLockKey(notebook: Notebook): string {
+  return JSON.stringify(
+    [notebook.lock.packages.pypi, notebook.lock.resolved.pypi].map(table =>
+      Object.entries(table ?? {})
+        .toSorted(([left], [right]) => left.localeCompare(right))
+        .map(([name, entry]) => [
+          name,
+          Object.entries(entry).toSorted(([left], [right]) => left.localeCompare(right))
+        ])
+    )
+  );
+}
+
+function checkSamePythonSources(
+  previous: ReadonlyMap<string, string>,
+  current: ReadonlyMap<string, string>
+): boolean {
+  return (
+    previous.size === current.size && [...current].every(([path, source]) => previous.get(path) === source)
   );
 }

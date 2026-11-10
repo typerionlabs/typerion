@@ -4,6 +4,7 @@
  * one at a time, in the order the runtime sends them.
  */
 
+import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
 
 import {readControlSignal} from '#/sandbox/controls.ts';
@@ -57,6 +58,7 @@ export type LaneRunRequest = {
   readonly rInputOrigins: readonly string[];
   /** Each package the notebook's lock pins, by name, which the cell's packages install at. */
   readonly pins: Readonly<Record<string, PackagePin>>;
+  readonly pythonPackages?: PythonPackageEnvironment;
   readonly fileControls?: readonly NativeFileStart[];
   readonly fileReferences?: readonly ReaderFileReference[];
   readonly inputFileReferences?: readonly ReaderFileReference[];
@@ -96,6 +98,8 @@ export type ChartLane = Lane & {
     chartId: number,
     limits: ChartLimits | undefined
   ) => Promise<ChartRedraw | undefined>;
+  /** Ends package-owned state before a replacement environment runs in a fresh interpreter. */
+  readonly reset: () => void;
   readonly dispose: () => void;
 };
 
@@ -530,6 +534,11 @@ export function createWorkerLane<
   return {
     ...lane,
     redrawChart,
+    reset: () => {
+      if (state.worker !== undefined) {
+        end(state.worker, 'Python packages changed.', 'dispose');
+      }
+    },
     dispose: () => {
       state.isDisposed = true;
       if (state.worker !== undefined) {

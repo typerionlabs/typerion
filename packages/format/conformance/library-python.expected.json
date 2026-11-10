@@ -8,7 +8,7 @@
     {
       "name": "intro",
       "language": "md",
-      "source": "A Python cell imports a package by name, and the host finds it the first time the cell runs. Each\ncell below is one kind of package: one from Pyodide's own build, one pure-Python wheel from PyPI, one\nimported by a name its project doesn't share, and one that can't run in a browser. Each reads the same\ntwo weeks of Seattle's days.",
+      "source": "Python cells use Pyodide's fixed package catalog or explicitly pinned PyPI distributions. The checker\nverifies a pure-Python wheel before using its sources for types, and the runtime installs only that\nlocked environment. These cells show SDK packages, a checked PyPI wheel, a differently named module,\nand an explanatory compiled-package example. Each runnable cell reads the same two weeks of days.",
       "read": null,
       "classes": [],
       "attributes": [],
@@ -38,7 +38,7 @@
     {
       "name": "spell",
       "language": "py",
-      "source": "from datetime import timedelta\n\nimport humanize\nfrom cell.days import rows\n\n# Pyodide has no humanize, so it installs from PyPI, as any package with a pure-Python wheel does.\nstreak = longest = 0\nfor row in rows:\n    streak = streak + 1 if row['rain'] == 0 else 0\n    longest = max(longest, streak)\ndry_spell = humanize.naturaldelta(timedelta(days=longest))\n\n__all__ = ['dry_spell']",
+      "source": "from datetime import timedelta\n\nimport humanize\nfrom cell.days import rows\n\n# The explicit humanize pin admits its checked pure-Python wheel and source types.\nstreak = longest = 0\nfor row in rows:\n    streak = streak + 1 if row['rain'] == 0 else 0\n    longest = max(longest, streak)\ndry_spell = humanize.naturaldelta(timedelta(days=longest))\n\n__all__ = ['dry_spell']",
       "read": ["code", "output"],
       "classes": [],
       "attributes": [],
@@ -56,7 +56,7 @@
     {
       "name": "torch",
       "language": "md",
-      "source": "## A package that can't load\n\nPyTorch is compiled code, and neither Pyodide's build nor PyPI has a pure-Python wheel of it, so it\ncan't run in a browser. The editor marks the import while you type, before anything runs:\n\n```python\nimport torch\n```\n\n> `torch` 2.15.0 has no pure-Python wheel on PyPI, so it cannot run in the browser.",
+      "source": "## A package that can't load\n\nThe PyPI path accepts pure-Python wheels, not third-party compiled wheels. A compiled package needs\na build supplied by the pinned Pyodide SDK. This unnamed import is explanatory prose, not a checked\nor executed cell:\n\n```python\nimport torch\n```\n\n> PyPI distribution names are explicit pins, never guesses from import names.",
       "read": null,
       "classes": [],
       "attributes": [],
@@ -65,7 +65,7 @@
     {
       "name": "rules",
       "language": "md",
-      "source": "## What the host does for every package\n\nIt looks for a package in Pyodide's build first, then for a pure-Python wheel on PyPI. A package from\nPyodide's build comes at the version Typerion's Python ships with. A package from PyPI is pinned in the\nnotebook's lock on its first import, so the notebook runs the same code tomorrow, and its types come\nfrom the wheel's own sources. An import that can't run says why at the import line.\n\nNot yet: a PyPI package imported by a name its project doesn't share, as only Pyodide's build maps\nthose, and pins for a wheel's own dependencies, which install at their newest version.",
+      "source": "## What the host does for every package\n\nSDK packages keep the versions and hashes in Typerion's fixed Python distribution. For an explicit\nPyPI pin, the browser resolves direct and transitive dependencies once with native micropip and saves\nevery version and SHA-256 in the lock. Execution verifies the admitted bytes and never resolves again.\n\nWheel sources provide types, and checked wheel contents map import names to their real distributions.\nNo import guesses a project name. A changed direct pin replaces its resolved closure, including its\nroot witness, so removed dependencies cannot linger.",
       "read": null,
       "classes": [],
       "attributes": [],
@@ -82,13 +82,22 @@
         }
       }
     },
-    "resolved": {},
+    "resolved": {
+      "pypi": {
+        "humanize": {
+          "version": "4.16.0",
+          "sha256": "353eb2f34c09d098b2880eee8bef21832eae6d174f48c5762fff7e5fcb74d01d",
+          "isRoot": true,
+          "closureSha256": "f94742ec3ba846bc166c4aed940e5ac7cc5add1d95cc9fb4b0a987b10ae7e485"
+        }
+      }
+    },
     "kept": {}
   },
   "warnings": [
     {
       "code": "unnamed-cell-fence",
-      "line": 75,
+      "line": 76,
       "message": "This python block has no name, so it reads as text and nothing checks or runs it. Name it to make it a cell, as in ```python {#name}."
     }
   ]

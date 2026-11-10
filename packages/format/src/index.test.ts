@@ -81,7 +81,7 @@ function requireNotebook(notebook: Notebook | undefined): Notebook {
   return notebook;
 }
 
-/** A notebook as the specification's JSON model, where absent values are `null`. */
+/** A notebook as the specification's JSON model, with explicit `null` for nullable fields. */
 function toModelJson(notebook: Notebook, warnings: readonly NotebookWarning[]): unknown {
   return {
     version: 1,
@@ -127,10 +127,7 @@ function toLockTablesJson(tables: LockTables): unknown {
     Object.entries(tables).map(([ecosystem, entries]) => [
       ecosystem,
       Object.fromEntries(
-        Object.entries(entries).map(([name, entry]) => [
-          name,
-          {version: entry.version, sha256: entry.sha256 ?? null}
-        ])
+        Object.entries(entries).map(([name, entry]) => [name, {...entry, sha256: entry.sha256 ?? null}])
       )
     ])
   );

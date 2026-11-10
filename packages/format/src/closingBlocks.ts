@@ -23,17 +23,27 @@ const RESOLVED_TABLE = 'resolved';
  * Schemas.
  */
 
-/** A version string, or a table with the version and an optional hash. A table's other keys are dropped. */
+/** Root provenance distinguishes a changed Python request from an unchanged resolved closure. */
 const lockEntrySchema = v.pipe(
   v.union(
     [
       v.pipe(
         v.string(),
-        v.transform((version): {version: string; sha256: unknown} => ({version, sha256: undefined}))
+        v.transform(version => ({version, sha256: undefined, root: undefined, closure_sha256: undefined}))
       ),
       v.pipe(
-        v.looseObject({version: v.string(), sha256: v.optional(v.unknown())}),
-        v.transform(entry => ({version: entry.version, sha256: entry.sha256}))
+        v.looseObject({
+          version: v.string(),
+          sha256: v.optional(v.unknown()),
+          root: v.optional(v.unknown()),
+          closure_sha256: v.optional(v.unknown())
+        }),
+        v.transform(entry => ({
+          version: entry.version,
+          sha256: entry.sha256,
+          root: entry.root,
+          closure_sha256: entry.closure_sha256
+        }))
       )
     ],
     'needs its version, as text in quotes.'
@@ -44,7 +54,27 @@ const lockEntrySchema = v.pipe(
       entry.sha256 === undefined || (typeof entry.sha256 === 'string' && SHA256_PATTERN.test(entry.sha256)),
     'needs its `sha256` as 64 hex digits.'
   ),
-  v.transform((entry): LockEntry => ({version: entry.version, sha256: entry.sha256 as string | undefined}))
+  v.check(entry => entry.root === undefined || entry.root === true, 'needs its `root` flag as `true`.'),
+  v.check(
+    entry =>
+      entry.closure_sha256 === undefined ||
+      (typeof entry.closure_sha256 === 'string' && SHA256_PATTERN.test(entry.closure_sha256)),
+    'needs its `closure_sha256` as 64 lowercase hex digits.'
+  ),
+  v.check(
+    entry => entry.closure_sha256 === undefined || entry.root === true,
+    'needs `root = true` alongside `closure_sha256`.'
+  ),
+  v.transform((entry): LockEntry => {
+    const sha256 = entry.sha256 as string | undefined;
+    if (entry.root !== true) {
+      return {version: entry.version, sha256};
+    }
+    if (entry.closure_sha256 === undefined) {
+      return {version: entry.version, sha256, isRoot: true};
+    }
+    return {version: entry.version, sha256, isRoot: true, closureSha256: entry.closure_sha256 as string};
+  })
 );
 
 const lockTablesSchema = v.looseObject(
@@ -127,7 +157,11 @@ function readLockTables(tables: unknown, line: number, at: string): LockTables {
   return Object.fromEntries(
     LOCK_ECOSYSTEMS.flatMap(ecosystem => {
       const entries = read.output[ecosystem];
-      return entries === undefined || Object.keys(entries).length === 0 ? [] : [[ecosystem, entries]];
+      if (entries === undefined || Object.keys(entries).length === 0) {
+        return [];
+      }
+      checkRootLocation(entries, ecosystem, at, line);
+      return [[ecosystem, entries]];
     })
   );
 }
@@ -163,6 +197,13 @@ function writeLockTable(header: string, entries: Readonly<Record<string, LockEnt
 }
 
 function writeLockEntry(entry: LockEntry): string {
+  if (entry.isRoot === true) {
+    const hash = entry.sha256 === undefined ? '' : `, sha256 = ${writeTomlString(entry.sha256)}`;
+    if (entry.closureSha256 !== undefined) {
+      return `{version = ${writeTomlString(entry.version)}${hash}, root = true, closure_sha256 = ${writeTomlString(entry.closureSha256)}}`;
+    }
+    return `{version = ${writeTomlString(entry.version)}${hash}, root = true}`;
+  }
   if (entry.sha256 === undefined) {
     return writeTomlString(entry.version);
   }
@@ -203,5 +244,24 @@ function checkReservedNames(tables: unknown, line: number, at: string): void {
         `The lock's \`${at}${ecosystem}\` names a package \`${reserved}\`, which a lock can't hold.`
       );
     }
+  }
+}
+
+function checkRootLocation(
+  entries: Readonly<Record<string, LockEntry>>,
+  ecosystem: LockEcosystem,
+  at: string,
+  line: number
+): void {
+  if (at === `${RESOLVED_TABLE}.` && ecosystem === 'pypi') {
+    return;
+  }
+  const root = Object.entries(entries).find(([, entry]) => entry.isRoot === true);
+  if (root !== undefined) {
+    throw new NotebookFileError(
+      'invalid-lock-entry',
+      line,
+      `The lock's \`${at}${ecosystem}.${root[0]}\` marks a root outside \`resolved.pypi\`.`
+    );
   }
 }

@@ -88,8 +88,9 @@ Lint and the type checker enforce these, so a violation fails `bun run check`.
   paths between `src/` files.
 - **Across workspaces, import the package by name,** and only what its `exports` lists.
 - `import type` for type-only imports.
-- **Dependencies flow one way:** `format` underlies everything; `compiler` and `runtime` build on it;
-  `editor` builds on those and `ui`; the apps build on `editor`. `runtime` may read `ui`'s plain-data
+- **Dependencies flow one way:** `format` and `python` underlie `compiler` and `runtime`. `python` owns
+  the pinned Python loader, package resolver and wheel contract. `editor` builds on the compiler,
+  runtime and `ui`; the apps build on `editor`. `runtime` may read `ui`'s plain-data
   `./palette` and its font files, never its components. A package declares what it imports in
   its `package.json`, and never a package above it.
 - **A package exists only with two or more consumers, or a deploy boundary.** Otherwise it's a folder.

@@ -148,6 +148,64 @@ test('Run during the load check shares one run, and a later Run all click starts
   await vi.waitFor(() => expect(runtime.run).toHaveBeenCalledTimes(2));
 });
 
+test('Preview keeps its captured author draft when the pending check fills its Python lock', async () => {
+  const host = createMemoryHost({
+    sandboxOrigin: SANDBOX_ORIGIN,
+    notebooks: {
+      packages: [
+        '---',
+        'typerion: 1',
+        '---',
+        '```py {#values}',
+        'import humanize',
+        'caption = humanize.intcomma(1000)',
+        '__all__ = ["caption"]',
+        '```',
+        '```toml {.lock}',
+        '[pypi]',
+        'humanize = "4.16.0"',
+        '```'
+      ].join('\n')
+    }
+  });
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id="packages" />);
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  const mode = screen.getByRole('radiogroup', {name: 'Mode', exact: true});
+  await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+  const pin = {
+    version: '4.16.0',
+    sha256: '353eb2f34c09d098b2880eee8bef21832eae6d174f48c5762fff7e5fcb74d01d'
+  };
+  state.checks[0]!.resolve({
+    kind: 'checked',
+    result: {
+      problems: [],
+      lockAdditions: {},
+      lockUpdates: {
+        packages: {pypi: {humanize: pin}},
+        resolved: {
+          pypi: {
+            humanize: {
+              ...pin,
+              isRoot: true,
+              closureSha256: 'f94742ec3ba846bc166c4aed940e5ac7cc5add1d95cc9fb4b0a987b10ae7e485'
+            }
+          }
+        }
+      },
+      packageFailures: [],
+      built: {
+        javascriptByCell: new Map(),
+        moduleUrlByPackage: new Map(),
+        definitionPositionsByCell: new Map()
+      }
+    }
+  });
+
+  await expect.element(screen.getByText('No type errors', {exact: true})).toBeVisible();
+  await expect.element(mode.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
+});
+
 test.each(['rename', 'add', 'move', 'delete'] as const)(
   '%s during the load check rechecks the current shape before one run',
   async change => {

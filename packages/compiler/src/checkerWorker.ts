@@ -18,5 +18,13 @@ const TSRS_WASM_URL = new URL('./vendor/tsrs/tsrs.wasm', import.meta.url);
 // Each fetch that settles tells the page the check is still making progress.
 serveNotebookChecker(globalThis as unknown as CheckerPort, async reportProgress => {
   const reportingFetch: typeof fetch = (input, init) => fetch(input, init).finally(reportProgress);
-  return createCompileTools(await loadTsrsChecker(await reportingFetch(TSRS_WASM_URL)), reportingFetch);
+  return createCompileTools(
+    await loadTsrsChecker(await reportingFetch(TSRS_WASM_URL)),
+    reportingFetch,
+    undefined,
+    async () => {
+      const {createPythonPackageResolver} = await import('@typerionlabs/python/resolver');
+      return createPythonPackageResolver(reportingFetch);
+    }
+  );
 });

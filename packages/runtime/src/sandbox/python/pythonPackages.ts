@@ -1,0 +1,241 @@
+import type {PythonPackageEnvironment, PythonWheel} from '@typerionlabs/python';
+import {PythonPackageError} from '@typerionlabs/python/errors';
+import type {Pyodide} from '@typerionlabs/python/pyodide';
+import {createPythonWheelClient} from '@typerionlabs/python/wheels';
+import * as v from 'valibot';
+
+import INSTALL_PACKAGES from '#/sandbox/python/installPackages.py?raw';
+
+type NativeHandle = {readonly destroy: () => void};
+type NativeFunction<Args extends readonly unknown[], Result> = ((...args: Args) => Result) & NativeHandle;
+type NativeAwaitable = PromiseLike<unknown> & NativeHandle;
+type PackageHelpers = NativeHandle & {
+  readonly plan: NativeFunction<[string, string, string], unknown>;
+  readonly stage: NativeFunction<[], unknown>;
+  readonly validate: NativeFunction<[string], unknown>;
+  readonly install: NativeFunction<[], NativeAwaitable>;
+  readonly close: NativeFunction<[], NativeAwaitable | undefined>;
+};
+type NativeOwner = <T extends NativeHandle>(handle: T) => T;
+type InstalledPins = Map<string, v.InferOutput<typeof pinSchema>>;
+
+const pinSchema = v.object({name: v.string(), version: v.string(), sha256: v.string()});
+const errorSchema = v.object({
+  error: v.object({
+    code: v.picklist([
+      'unsupported-wheel',
+      'module-mismatch',
+      'invalid-wheel',
+      'invalid-metadata',
+      'unlocked',
+      'version-conflict'
+    ]),
+    message: v.string()
+  })
+});
+const planSchema = v.object({
+  skip: v.boolean(),
+  sdk: v.array(v.string()),
+  downloads: v.array(v.pipe(v.number(), v.integer(), v.minValue(0))),
+  pins: v.array(pinSchema)
+});
+const validationSchema = v.object({ok: v.literal(true)});
+const EMPTY_ENVIRONMENT: PythonPackageEnvironment = {wheels: [], pyodide: [], modules: []};
+const installedByInterpreter = new WeakMap<Pyodide, InstalledPins>();
+const brokenInterpreters = new WeakSet<Pyodide>();
+
+/** Whether native package state requires the parent to retire this interpreter. */
+export function checkHasBrokenPythonPackages(python: Pyodide): boolean {
+  return brokenInterpreters.has(python);
+}
+
+/**
+ * Admits imports against this environment, not whatever an earlier cell left installed.
+ * @sideEffect Loads pinned SDK packages and installs verified local wheels in the existing interpreter.
+ */
+export async function installPythonPackages(
+  python: Pyodide,
+  source: string,
+  environment: PythonPackageEnvironment | undefined
+): Promise<void> {
+  if (checkHasBrokenPythonPackages(python)) {
+    throw new PythonPackageError(
+      'version-conflict',
+      'This Python interpreter has conflicting or incomplete package state.'
+    );
+  }
+  const admitted = environment ?? EMPTY_ENVIRONMENT;
+  const installed = installedByInterpreter.get(python);
+  const handles = new Set<NativeHandle>();
+  const own = <T extends NativeHandle>(handle: T): T => {
+    handles.add(handle);
+    return handle;
+  };
+  const helpers = own(python.runPython(INSTALL_PACKAGES) as PackageHelpers);
+  let close: PackageHelpers['close'] | undefined;
+  try {
+    python.globals.delete('_create_typerion_package_installer');
+    close = own(helpers.close);
+    const plan = own(helpers.plan);
+    const planned = readNativeResult(
+      planSchema,
+      plan(
+        source,
+        JSON.stringify(admitted),
+        JSON.stringify(installed === undefined ? [] : [...installed.values()])
+      )
+    );
+    if (planned.skip) {
+      return;
+    }
+    await loadSdkPackages(python, planned.sdk);
+    if (admitted.wheels.length === 0) {
+      return;
+    }
+    const paths = await stageWheelFiles(python, helpers, own, admitted.wheels, planned.downloads);
+    const validate = own(helpers.validate);
+    readNativeResult(
+      validationSchema,
+      validate(JSON.stringify([...paths].map(([name, path]) => ({name, path}))))
+    );
+    if (paths.size === 0) {
+      return;
+    }
+    await commitNativeInstallation(python, helpers, own, installed, planned.pins);
+  } catch (cause) {
+    if (cause instanceof PythonPackageError && cause.code === 'version-conflict') {
+      brokenInterpreters.add(python);
+    }
+    throw cause;
+  } finally {
+    try {
+      const closing = close?.();
+      if (closing !== undefined) {
+        await own(closing);
+      }
+    } finally {
+      for (const handle of handles) {
+        handle.destroy();
+      }
+    }
+  }
+}
+
+/** @sideEffect Writes only hash-checked wheels into this installer's temporary directory. */
+async function stageWheelFiles(
+  python: Pyodide,
+  helpers: PackageHelpers,
+  own: NativeOwner,
+  wheels: readonly PythonWheel[],
+  downloads: readonly number[]
+): Promise<ReadonlyMap<string, string>> {
+  const paths = new Map<string, string>();
+  if (downloads.length === 0) {
+    return paths;
+  }
+  const stage = own(helpers.stage);
+  const directory = readNativeString(stage());
+  const client = createPythonWheelClient();
+  for (const index of downloads) {
+    const wheel = wheels[index];
+    if (wheel === undefined) {
+      throw new PythonPackageError(
+        'invalid-metadata',
+        'Python returned an invalid locked wheel installation plan.'
+      );
+    }
+    const bytes = await client.downloadVerified(wheel);
+    const path = `${directory}/${readWheelFilename(wheel)}`;
+    python.FS.writeFile(path, bytes, {canOwn: true});
+    paths.set(wheel.name, path);
+  }
+  return paths;
+}
+
+/** @sideEffect Keeps a partially mutated interpreter retired until installation commits all pins. */
+async function commitNativeInstallation(
+  python: Pyodide,
+  helpers: PackageHelpers,
+  own: NativeOwner,
+  installed: InstalledPins | undefined,
+  pins: readonly v.InferOutput<typeof pinSchema>[]
+): Promise<void> {
+  const install = own(helpers.install);
+  brokenInterpreters.add(python);
+  const installation = own(install());
+  await installation;
+  const next = installed ?? new Map();
+  for (const pin of pins) {
+    next.set(pin.name, pin);
+  }
+  installedByInterpreter.set(python, next);
+  brokenInterpreters.delete(python);
+}
+
+/** @sideEffect Loads hash-checked SDK packages and retires incomplete native package state. */
+async function loadSdkPackages(python: Pyodide, names: readonly string[]): Promise<void> {
+  if (names.length === 0) {
+    return;
+  }
+  const errors = new Set<string>();
+  try {
+    await python.loadPackage(names, {
+      checkIntegrity: true,
+      errorCallback: message => errors.add(message)
+    });
+    if (errors.size > 0) {
+      throw new PythonPackageError(
+        'resolution',
+        `Python could not load its pinned SDK packages:\n${[...errors].join('\n')}`
+      );
+    }
+  } catch (cause) {
+    brokenInterpreters.add(python);
+    throw cause;
+  }
+}
+
+function readNativeString(value: unknown): string {
+  const parsed = v.safeParse(v.string(), value);
+  if (!parsed.success) {
+    throw new PythonPackageError('invalid-metadata', 'Python returned invalid package metadata.');
+  }
+  return parsed.output;
+}
+
+function readNativeResult<const Schema extends v.GenericSchema>(
+  schema: Schema,
+  value: unknown
+): v.InferOutput<Schema> {
+  const result: unknown = JSON.parse(readNativeString(value));
+  const error = v.safeParse(errorSchema, result);
+  if (error.success) {
+    throw new PythonPackageError(error.output.error.code, error.output.error.message);
+  }
+  const parsed = v.safeParse(schema, result);
+  if (!parsed.success) {
+    throw new PythonPackageError('invalid-metadata', 'Python returned invalid package metadata.');
+  }
+  return parsed.output;
+}
+
+function readWheelFilename(wheel: PythonWheel): string {
+  try {
+    const filename = decodeURIComponent(new URL(wheel.url).pathname.split('/').at(-1) ?? '');
+    if (
+      !filename.endsWith('.whl') ||
+      filename.includes('/') ||
+      filename.includes('\\') ||
+      filename.includes('\0')
+    ) {
+      throw new Error('The URL does not contain a safe wheel filename.');
+    }
+    return filename;
+  } catch (cause) {
+    throw new PythonPackageError(
+      'invalid-wheel',
+      `Locked Python package ${wheel.name}@${wheel.version} has an invalid wheel filename.`,
+      {cause}
+    );
+  }
+}

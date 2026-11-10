@@ -52,6 +52,8 @@ export default defineConfig({
       '@typerionlabs/compiler > acorn',
       '@typerionlabs/runtime > @tanstack/hotkeys',
       '@typerionlabs/compiler > ky',
+      '@typerionlabs/compiler > @typerionlabs/python > @lezer/python',
+      '@typerionlabs/compiler > @typerionlabs/python > fflate',
       '@typerionlabs/format > es-module-lexer/js'
     ]
   },

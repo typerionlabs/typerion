@@ -62,18 +62,18 @@ function computeCheckedRun(built: BuiltNotebook, notebook: Notebook): ReturnType
       if (cell.language === 'r') {
         return [{name: cell.name, language: 'r', source: cell.source, packages}];
       }
-      return computeRunCell(cell, built.javascriptByCell);
+      return computeRunCell(cell, built);
     }),
     moduleUrlByPackage: built.moduleUrlByPackage
   };
 }
 
 /** Built SQL retains the same import graph and view shell as other compiled cells. */
-function computeRunCell(cell: Cell, javascriptByCell: ReadonlyMap<string, string>): readonly RunCell[] {
+function computeRunCell(cell: Cell, built: BuiltNotebook): readonly RunCell[] {
   if (cell.language === 'py') {
-    return [{name: cell.name, language: 'python', source: cell.source}];
+    return [{name: cell.name, language: 'python', source: cell.source, packages: built.pythonPackages}];
   }
-  const javascript = javascriptByCell.get(cell.name);
+  const javascript = built.javascriptByCell.get(cell.name);
   if (javascript === undefined) {
     return [];
   }

@@ -1,11 +1,14 @@
 import {readFile} from 'node:fs/promises';
 
+import {readNotebookFile} from '@typerionlabs/format';
+import type {Notebook} from '@typerionlabs/format';
 import {describe, expect, it, vi} from 'vite-plus/test';
 
 import {createCompileTools, readCompilers} from '#/compileTools.ts';
 import {createFakeFetch} from '#/fakeFetch.fixture.ts';
 import type {FakeResponse} from '#/fakeFetch.fixture.ts';
 import {computeBaseFiles} from '#/notebookProgram.ts';
+import {loadPythonChecker} from '#/pythonChecker/pythonChecker.ts';
 import {loadTsrsChecker} from '#/tsrsChecker.ts';
 import type {TypeScriptChecker} from '#/types/compile.ts';
 
@@ -199,6 +202,74 @@ describe('readTypeAcquisition', () => {
   });
 });
 
+describe('Python package ownership', () => {
+  it('does not load Python compilers or resolve packages for TypeScript and Markdown drafts', async () => {
+    const fetchFile = vi.fn(createFakeFetch({}));
+    const loadPython = vi.fn(async () => {
+      throw new Error('Expected no Python checker.');
+    });
+    const loadResolver = vi.fn(async () => {
+      throw new Error('Expected no Python package resolver.');
+    });
+    const compilers = readCompilers(createCompileTools(UNUSED_CHECKER, fetchFile, loadPython, loadResolver));
+    const notebook = readNotebook('```ts {#code}\nexport const value = 1;\n```\n\nA note.\n');
+
+    await compilers.preparePythonPackages(notebook);
+    await compilers.checkPython(notebook);
+    expect(fetchFile).not.toHaveBeenCalled();
+    expect(loadPython).not.toHaveBeenCalled();
+    expect(loadResolver).not.toHaveBeenCalled();
+  });
+
+  it('owns wheel source contents and both Python lock tables before reusing inferred types', async () => {
+    const checker = await loadPythonChecker(await readFile(new URL('./vendor/ty/ty.wasm', import.meta.url)));
+    const check = vi.fn(checker.check);
+    const compilers = readCompilers(
+      createCompileTools(UNUSED_CHECKER, createFakeFetch({}), async () => ({...checker, check}))
+    );
+    const draft = readNotebook(
+      '```py {#producer}\nfrom captions import caption\nvalue = caption()\n__all__ = ["value"]\n```\n'
+    );
+    const pin = {version: '1.0.0', sha256: 'a'.repeat(64)};
+    const notebook: Notebook = {
+      ...draft,
+      lock: {...draft.lock, packages: {pypi: {captions: pin}}, resolved: {pypi: {captions: pin}}}
+    };
+    const sources = new Map([['captions.py', 'def caption() -> str:\n    return "hello"\n']]);
+
+    const original = await compilers.checkPython(notebook, sources);
+    expect(original.get('producer')?.get('value')).toBe('string');
+    await compilers.checkPython(notebook, new Map(sources));
+    expect(check).toHaveBeenCalledTimes(1);
+
+    sources.set('captions.py', 'def caption() -> bool:\n    return True\n');
+    const changed = await compilers.checkPython(notebook, sources);
+    expect(changed.get('producer')?.get('value')).toBe('boolean');
+    expect(check).toHaveBeenCalledTimes(2);
+
+    for (const table of ['packages', 'resolved'] as const) {
+      const edited: Notebook = {
+        ...notebook,
+        lock: {
+          ...notebook.lock,
+          [table]: {pypi: {captions: {...pin, sha256: 'b'.repeat(64)}}}
+        }
+      };
+      expect(compilers.readPythonTypes(edited)).toBeUndefined();
+    }
+    const editedCell: Notebook = {
+      ...notebook,
+      cells: notebook.cells.map(cell => ({...cell, source: `${cell.source}\nvalue = False`}))
+    };
+    expect(compilers.readPythonTypes(editedCell)).toBeUndefined();
+
+    sources.clear();
+    expect((await compilers.checkPython(notebook, sources)).get('producer')?.get('value')).toBeUndefined();
+    expect(check).toHaveBeenCalledTimes(3);
+    expect(original.get('producer')?.get('value')).toBe('string');
+  });
+});
+
 /*
  * Helpers.
  */
@@ -220,4 +291,12 @@ function computeLargePackages(names: readonly string[]): Record<string, FakeResp
       [`GET https://esm.sh/${name}@1.0.0/index.d.ts`, {text}]
     ])
   );
+}
+
+function readNotebook(body: string): Notebook {
+  const read = readNotebookFile(`---\ntyperion: 1\n---\n${body}`);
+  if (read.notebook === undefined) {
+    throw new Error('Expected a valid notebook fixture.');
+  }
+  return read.notebook;
 }

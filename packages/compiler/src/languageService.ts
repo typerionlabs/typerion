@@ -84,7 +84,7 @@ const QUERY_SCOPES = new WeakMap<CompileTools, QueryScope>();
 export function answerLanguageQuestion(
   tools: CompileTools,
   question: LanguageQuestion,
-  pythonTypes: PythonSharedTypes | undefined = readCompilers(tools).readPythonTypes(question.notebook.cells)
+  pythonTypes: PythonSharedTypes | undefined = readCompilers(tools).readPythonTypes(question.notebook)
 ): LanguageAnswer {
   const authored = readLanguageCell(question);
   const program = readQuestionProgram(tools, question.notebook.cells, pythonTypes);

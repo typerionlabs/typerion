@@ -67,7 +67,14 @@ export type RCell = CellFields & {
 
 export type LockEcosystem = 'npm' | 'pypi' | 'cran';
 
-export type LockEntry = {readonly version: string; readonly sha256: string | undefined};
+export type LockEntry = {
+  readonly version: string;
+  readonly sha256: string | undefined;
+  /** Present only for direct roots in the last resolved Python closure. */
+  readonly isRoot?: true;
+  /** Digest of the resolved Python closure, present only on a direct root. */
+  readonly closureSha256?: string;
+};
 
 /** Entries by ecosystem, then package name. An ecosystem with no entries is left out. */
 export type LockTables = Readonly<Partial<Record<LockEcosystem, Readonly<Record<string, LockEntry>>>>>;

@@ -71,6 +71,7 @@ import {
   dataCellChanged,
   listShapeCells,
   notebookLaidOut,
+  packageLockUpdated,
   referencesChanged,
   selectRows,
   selectShape,
@@ -237,6 +238,19 @@ const NO_ADMITTED_NAMES: ReadonlySet<string> = new Set();
 const NO_ADMITTED_CELLS: readonly RunCell[] = [];
 const UNCHECKED_CELL = {checked: undefined, runBlock: undefined, isEditedSinceRun: false} as const;
 
+/** Resolving a package lock keeps the captured author's draft unchanged. */
+const PREVIEW_DRAFT_FIELDS = [
+  'notebookId',
+  'title',
+  'summary',
+  'preview',
+  'references',
+  'rows',
+  'highestIssued',
+  'nextRow',
+  'openingRowIds'
+] as const satisfies readonly Exclude<keyof NotebookShape, 'lock'>[];
+
 /** The `target` a new tab opens in, apart from this one, which stays on the notebook being edited. */
 const NEW_TAB = '_blank';
 
@@ -337,6 +351,11 @@ export function NotebookView({
         const summary = summarizeCheck(outcome);
         draft?.settle(checked, outcome, summary, runtimeRef.current);
         dispatch(checkLanded({cells: placeProblems(outcome, sources), summary}));
+        const updates = outcome.kind === 'checked' ? outcome.result.lockUpdates : undefined;
+        if (updates !== undefined && checking.editCount === checked.editCount) {
+          dispatch(packageLockUpdated(updates));
+          onEdit(readNotebook);
+        }
       }
     });
     return checked;
@@ -1201,6 +1220,7 @@ function composeNotebook(
     summary,
     preview,
     references,
+    lock: shape?.lock === undefined ? notebook.lock : {...notebook.lock, ...shape.lock},
     cells: cells.map(cell => ({...cell, source: sources.get(cell.name) ?? cell.source}))
   };
 }
@@ -1376,8 +1396,20 @@ function checkIsCurrentPreview(
   return (
     checkIsOpeningCurrent(owner, openings) &&
     owner.editCount === editCount &&
-    selectShape(store.getState(), notebookId) === shape
+    checkIsSamePreviewDraft(shape, selectShape(store.getState(), notebookId))
   );
+}
+
+function checkIsSamePreviewDraft(before: NotebookShape, after: NotebookShape | undefined): boolean {
+  if (after === undefined) {
+    return false;
+  }
+  for (const field of PREVIEW_DRAFT_FIELDS) {
+    if (before[field] !== after[field]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function readArticleProblems(

@@ -1,5 +1,7 @@
-import type {Cell, Notebook} from '@typerionlabs/format';
+import type {Cell, LockEntry, Notebook} from '@typerionlabs/format';
 import {listPythonExports, listRExports, listTypeScriptImports} from '@typerionlabs/format/cells';
+import type {PythonNamedPin} from '@typerionlabs/python';
+import {normalizePythonPackageName} from '@typerionlabs/python/names';
 
 import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
@@ -36,6 +38,7 @@ import type {
   TypeScriptCheck,
   TypeScriptDiagnostic
 } from '#/types/compile.ts';
+import type {PythonPackageCheck} from '#/types/python.ts';
 
 /*
  * Types.
@@ -63,6 +66,7 @@ const SEVERITY_BY_CATEGORY: Readonly<Record<TypeScriptDiagnostic['category'], Pr
 const MISSING_MODULE_CODE = 2307;
 
 const MESSAGE_CHAIN_INDENT = '  ';
+const EMPTY_PYTHON_PINS: Readonly<Record<string, LockEntry>> = Object.freeze({});
 
 const CELL_PREFIX = 'cell:';
 
@@ -97,7 +101,8 @@ export async function buildNotebook(
       resolution.kind === 'failed' ? [[specifier, resolution.reason] as const] : []
     )
   );
-  const pythonTypes = await readCompilers(tools).checkPython(notebook.cells);
+  const pythonPackages = await readCompilers(tools).preparePythonPackages(notebook);
+  const pythonTypes = await readCompilers(tools).checkPython(notebook, pythonPackages.sources);
   const layout = computeNotebookProgram(notebook.cells, dependencies, pythonTypes);
   const written = listPackageSpecifiers(imports.map(({specifier}) => specifier));
   const acquisition = readCompilers(tools).readTypeAcquisition(readLockedVersions(notebook.lock), written);
@@ -114,6 +119,7 @@ export async function buildNotebook(
   ];
   const sourceProblems = [
     ...layout.problems,
+    ...pythonPackages.problems,
     ...computeOrderProblems(notebook.cells, layout.cells, modules),
     ...computeEmittedProblems(layout.cells, modules),
     ...computeSqlProblems(notebook.cells, modules),
@@ -137,7 +143,8 @@ export async function buildNotebook(
   ]);
   const packageResults = {
     lockAdditions: computeLockAdditions(notebook.lock, packages, acquisition),
-    packageFailures: listPackageFailures(packages, acquisition)
+    packageFailures: [...listPackageFailures(packages, acquisition), ...pythonPackages.packageFailures],
+    lockUpdates: computePythonLockUpdates(notebook, pythonPackages)
   };
   if (problems.some(problem => problem.severity === 'error')) {
     return {problems, built: undefined, ...packageResults};
@@ -152,7 +159,12 @@ export async function buildNotebook(
   const definitionPositionsByCell = await readDefinitionPositions(tools, notebook, layout, modules);
   return {
     problems,
-    built: {javascriptByCell, moduleUrlByPackage, definitionPositionsByCell},
+    built: {
+      javascriptByCell,
+      moduleUrlByPackage,
+      definitionPositionsByCell,
+      pythonPackages: pythonPackages.environment
+    },
     ...packageResults
   };
 }
@@ -687,4 +699,103 @@ function computeMessage(diagnostic: TypeScriptDiagnostic, depth = 0): string {
   const line = `${MESSAGE_CHAIN_INDENT.repeat(depth)}${describeProgramPaths(diagnostic.text)}`;
   const chain = (diagnostic.messageChain ?? []).map(link => computeMessage(link, depth + 1));
   return [line, ...chain].join('\n');
+}
+
+function computePythonLockUpdates(
+  notebook: Notebook,
+  packages: PythonPackageCheck
+): BuildResult['lockUpdates'] {
+  const direct = readPythonDirectPins(notebook, packages);
+  if (packages.environment === undefined && Object.keys(direct).length > 0) {
+    return undefined;
+  }
+  const resolved = readPythonResolvedPins(notebook, direct, packages);
+  if (
+    checkIsSamePinTable(notebook.lock.packages.pypi, direct) &&
+    checkIsSamePinTable(notebook.lock.resolved.pypi, resolved)
+  ) {
+    return undefined;
+  }
+  return {packages: {pypi: direct}, resolved: {pypi: resolved}};
+}
+
+function readPythonDirectPins(
+  notebook: Notebook,
+  packages: PythonPackageCheck
+): Readonly<Record<string, LockEntry>> {
+  const authored = notebook.lock.packages.pypi ?? EMPTY_PYTHON_PINS;
+  const additions = packages.lockAdditions.pypi;
+  if (additions === undefined) {
+    return authored;
+  }
+  return Object.fromEntries(
+    Object.entries(authored).map(([name, pin]) => {
+      const canonical = normalizePythonPackageName(name);
+      const addition = Object.hasOwn(additions, canonical) ? additions[canonical] : undefined;
+      return [name, addition ?? pin];
+    })
+  );
+}
+
+function readPythonResolvedPins(
+  notebook: Notebook,
+  direct: Readonly<Record<string, LockEntry>>,
+  packages: PythonPackageCheck
+): Readonly<Record<string, LockEntry>> {
+  if (packages.environment === undefined) {
+    return EMPTY_PYTHON_PINS;
+  }
+  if (packages.closureSha256 === undefined) {
+    throw new Error('The checked Python environment has no closure digest.');
+  }
+  const environment = packages.environment;
+  const spellings = new Map<string, string>();
+  for (const name of Object.keys(notebook.lock.resolved.pypi ?? EMPTY_PYTHON_PINS)) {
+    spellings.set(normalizePythonPackageName(name), name);
+  }
+  for (const name of Object.keys(direct)) {
+    spellings.set(normalizePythonPackageName(name), name);
+  }
+  const resolved: Record<string, LockEntry> = Object.create(null);
+  for (const pin of environment.wheels) {
+    recordPythonResolvedPin(resolved, direct, spellings, pin, packages.closureSha256);
+  }
+  for (const pin of environment.pyodide) {
+    recordPythonResolvedPin(resolved, direct, spellings, pin, packages.closureSha256);
+  }
+  return resolved;
+}
+
+/** @sideEffect Writes the admitted pin using the notebook's authored package spelling. */
+function recordPythonResolvedPin(
+  resolved: Record<string, LockEntry>,
+  direct: Readonly<Record<string, LockEntry>>,
+  spellings: ReadonlyMap<string, string>,
+  pin: PythonNamedPin,
+  closureSha256: string
+): void {
+  const name = spellings.get(normalizePythonPackageName(pin.name)) ?? pin.name;
+  resolved[name] = Object.hasOwn(direct, name)
+    ? {version: pin.version, sha256: pin.sha256, isRoot: true, closureSha256}
+    : {version: pin.version, sha256: pin.sha256};
+}
+
+function checkIsSamePinTable(
+  previous: Readonly<Record<string, LockEntry>> | undefined,
+  next: Readonly<Record<string, LockEntry>>
+): boolean {
+  if (previous === undefined) {
+    return Object.keys(next).length === 0;
+  }
+  return (
+    Object.keys(previous).length === Object.keys(next).length &&
+    Object.entries(next).every(
+      ([name, pin]) =>
+        Object.hasOwn(previous, name) &&
+        previous[name]?.version === pin.version &&
+        previous[name]?.sha256 === pin.sha256 &&
+        previous[name]?.isRoot === pin.isRoot &&
+        previous[name]?.closureSha256 === pin.closureSha256
+    )
+  );
 }

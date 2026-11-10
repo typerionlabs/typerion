@@ -5,10 +5,10 @@ summary: "Four kinds of Python package a cell can import, from Pyodide's build, 
 ---
 
 <!-- cell intro -->
-A Python cell imports a package by name, and the host finds it the first time the cell runs. Each
-cell below is one kind of package: one from Pyodide's own build, one pure-Python wheel from PyPI, one
-imported by a name its project doesn't share, and one that can't run in a browser. Each reads the same
-two weeks of Seattle's days.
+Python cells use Pyodide's fixed package catalog or explicitly pinned PyPI distributions. The checker
+verifies a pure-Python wheel before using its sources for types, and the runtime installs only that
+locked environment. These cells show SDK packages, a checked PyPI wheel, a differently named module,
+and an explanatory compiled-package example. Each runnable cell reads the same two weeks of days.
 
 ```csv {#days key=day set=kind read=""}
 day,high,rain,kind
@@ -47,7 +47,7 @@ from datetime import timedelta
 import humanize
 from cell.days import rows
 
-# Pyodide has no humanize, so it installs from PyPI, as any package with a pure-Python wheel does.
+# The explicit humanize pin admits its checked pure-Python wheel and source types.
 streak = longest = 0
 for row in rows:
     streak = streak + 1 if row['rain'] == 0 else 0
@@ -69,27 +69,31 @@ print(yaml.safe_dump({'wettest months': wettest, 'longest dry spell': dry_spell}
 <!-- cell torch -->
 ## A package that can't load
 
-PyTorch is compiled code, and neither Pyodide's build nor PyPI has a pure-Python wheel of it, so it
-can't run in a browser. The editor marks the import while you type, before anything runs:
+The PyPI path accepts pure-Python wheels, not third-party compiled wheels. A compiled package needs
+a build supplied by the pinned Pyodide SDK. This unnamed import is explanatory prose, not a checked
+or executed cell:
 
 ```python
 import torch
 ```
 
-> `torch` 2.15.0 has no pure-Python wheel on PyPI, so it cannot run in the browser.
+> PyPI distribution names are explicit pins, never guesses from import names.
 
 <!-- cell rules -->
 ## What the host does for every package
 
-It looks for a package in Pyodide's build first, then for a pure-Python wheel on PyPI. A package from
-Pyodide's build comes at the version Typerion's Python ships with. A package from PyPI is pinned in the
-notebook's lock on its first import, so the notebook runs the same code tomorrow, and its types come
-from the wheel's own sources. An import that can't run says why at the import line.
+SDK packages keep the versions and hashes in Typerion's fixed Python distribution. For an explicit
+PyPI pin, the browser resolves direct and transitive dependencies once with native micropip and saves
+every version and SHA-256 in the lock. Execution verifies the admitted bytes and never resolves again.
 
-Not yet: a PyPI package imported by a name its project doesn't share, as only Pyodide's build maps
-those, and pins for a wheel's own dependencies, which install at their newest version.
+Wheel sources provide types, and checked wheel contents map import names to their real distributions.
+No import guesses a project name. A changed direct pin replaces its resolved closure, including its
+root witness, so removed dependencies cannot linger.
 
 ```toml {.lock}
 [pypi]
 humanize = {version = "4.16.0", sha256 = "353eb2f34c09d098b2880eee8bef21832eae6d174f48c5762fff7e5fcb74d01d"}
+
+[resolved.pypi]
+humanize = {version = "4.16.0", sha256 = "353eb2f34c09d098b2880eee8bef21832eae6d174f48c5762fff7e5fcb74d01d", root = true, closure_sha256 = "f94742ec3ba846bc166c4aed940e5ac7cc5add1d95cc9fb4b0a987b10ae7e485"}
 ```

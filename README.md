@@ -306,12 +306,51 @@ literals retain their native numeric types. Concrete lists, tuples and dictionar
 member types only when ty confirms their built-in or standard-library identity. Unsupported types,
 authored classes and abstract collection interfaces stay `unknown`.
 
-ty's Wasm loads inside the checker worker only for notebooks with Python cells. Checking does not
-execute Python. This inference includes standard-library types, not third-party package acquisition
-or Python body diagnostics.
+ty's Wasm loads inside the checker worker only for notebooks with Python cells. Checking never
+executes authored cells or wheel code. Inference includes standard-library types and checked wheel
+sources, not Python body diagnostics.
 
 The exact source pin and the reproducible-refresh follow-up are recorded in
 [`packages/compiler/src/vendor/ty/SOURCE`](packages/compiler/src/vendor/ty/SOURCE).
+
+## Python packages
+
+Pin distribution names and exact versions explicitly in a notebook's `.lock` fence:
+
+````md
+```toml {.lock}
+[pypi]
+python-slugify = "8.0.4"
+```
+````
+
+Imports never guess distribution names. `from slugify import slugify` is admitted only when the
+hash-checked wheel actually provides `slugify`; an unmatched import names the missing provider.
+PyPI artifacts must be platform-independent `none-any` wheels. Compiled packages supplied by
+Pyodide keep its own immutable catalog and hashes.
+
+For a new or changed pin, the browser checker lazily starts pinned Pyodide and micropip in its worker.
+Micropip resolves the entire dependency closure once. The saved `[resolved.pypi]` table contains every
+direct and transitive version and SHA-256. Each direct distribution has `root = true` and the same
+`closure_sha256` checksum of the whole closure's metadata; transitive entries omit the checksum.
+A changed root set gets a fresh closure. Removed dependencies are replaced, not retained. Checking
+an existing complete lock needs no interpreter; the check CLI verifies those locks but never resolves
+or bundles Pyodide.
+
+The closure checksum detects partial or manually edited metadata without starting Pyodide. It does not
+authenticate the lock or prove that its dependencies are semantically valid. The runtime remains
+authoritative for dependency validity.
+
+The runtime verifies wheel bytes before installation, installs only the admitted closure without
+dependency resolution, and refuses unlocked or conflicting requirements. Changing the wheel set
+retires Python's installed-package state and retained objects before the replacement notebook runs.
+
+Compiler source admission is limited to 8,000,000 expanded bytes per file, 32,000,000 per wheel,
+5,000 archive entries per wheel and 64,000,000 expanded source bytes per acquisition. Entries are
+checked before inflation. These source limits are not a browser or process memory cap.
+
+`@typerionlabs/python` owns the shared pinned loader, native resolver and wheel contract for the
+compiler and runtime. This full-closure lock is stricter than the PoC's floating transitive installs.
 
 ## R exports
 

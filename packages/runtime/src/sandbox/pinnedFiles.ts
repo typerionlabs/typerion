@@ -3,18 +3,14 @@
  * version, so a CDN that changes or serves another file runs nothing.
  */
 
+import {computeSha256} from '@typerionlabs/python/hash';
+
 /*
  * Types.
  */
 
 /** A file at an exact version, with the SHA-256 its bytes must have, in base64. */
 export type PinnedFile = {readonly url: string; readonly sha256: string};
-
-/*
- * Constants.
- */
-
-const SHA_256 = 'SHA-256';
 
 /**
  * @sideEffect Fetches the file.
@@ -38,8 +34,7 @@ export async function fetchPinnedFile(file: PinnedFile): Promise<ArrayBuffer> {
 
 /** @throws When the bytes' SHA-256 isn't `sha256`, naming the file. */
 export async function checkPinnedHash(bytes: ArrayBuffer, file: PinnedFile): Promise<void> {
-  const digest = new Uint8Array(await crypto.subtle.digest(SHA_256, bytes));
-  const actual = btoa(String.fromCodePoint(...digest));
+  const actual = await computeSha256(bytes, 'base64');
   if (actual !== file.sha256) {
     throw new Error(`${file.url} isn't the file Typerion pinned: its SHA-256 is ${actual}.`);
   }

@@ -11,7 +11,8 @@ import {
   dataCellChanged,
   listShapeCells,
   notebookLaidOut,
-  notebookSlice
+  notebookSlice,
+  packageLockUpdated
 } from '#/state/notebook.ts';
 import type {NotebookShape} from '#/state/notebook.ts';
 
@@ -189,6 +190,64 @@ test('a data edit changes CSV and settings atomically while retaining notebook a
     source,
     ...settings,
     name: 'measurements'
+  });
+});
+
+test('a replaced Python closure removes old dependencies without changing other ecosystem pins', () => {
+  const oldPin = {version: '1.0.0', sha256: 'a'.repeat(64)};
+  const newPin = {version: '2.0.0', sha256: 'b'.repeat(64)};
+  const original: Notebook = {
+    ...NOTEBOOK,
+    lock: {
+      packages: {npm: {client: oldPin}, pypi: {direct: oldPin}},
+      resolved: {cran: {helper: oldPin}, pypi: {direct: oldPin, obsolete: oldPin}},
+      kept: {}
+    }
+  };
+  const opened = notebookSlice.reducer(
+    undefined,
+    notebookLaidOut({id: 'packages', openingId: 'test-opening', notebook: original})
+  );
+  const updated = notebookSlice.reducer(
+    opened,
+    packageLockUpdated({
+      packages: {pypi: {direct: newPin}},
+      resolved: {pypi: {direct: newPin, replacement: newPin}}
+    })
+  );
+
+  expect(updated.lock?.packages).toEqual({npm: {client: oldPin}, pypi: {direct: newPin}});
+  expect(updated.lock?.resolved).toEqual({
+    cran: {helper: oldPin},
+    pypi: {direct: newPin, replacement: newPin}
+  });
+});
+
+test('removing the final Python root keeps the notebook savable without losing other locks', () => {
+  const pin = {version: '1.0.0', sha256: 'a'.repeat(64)};
+  const original: Notebook = {
+    ...NOTEBOOK,
+    lock: {
+      packages: {npm: {client: pin}},
+      resolved: {cran: {helper: pin}, pypi: {removed: {...pin, isRoot: true}}},
+      kept: {notes: {retained: true}}
+    }
+  };
+  const opened = notebookSlice.reducer(
+    undefined,
+    notebookLaidOut({id: 'packages', openingId: 'test-opening', notebook: original})
+  );
+  const updated = notebookSlice.reducer(
+    opened,
+    packageLockUpdated({packages: {pypi: {}}, resolved: {pypi: {}}})
+  );
+  const saved = readNotebookFile(writeNotebookFile({...original, lock: {...original.lock, ...updated.lock}}));
+
+  expect(saved.problems).toEqual([]);
+  expect(saved.notebook?.lock).toEqual({
+    packages: original.lock.packages,
+    resolved: {cran: {helper: pin}},
+    kept: original.lock.kept
   });
 });
 

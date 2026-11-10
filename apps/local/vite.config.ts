@@ -57,6 +57,8 @@ export default defineConfig({
       '@typerionlabs/editor > punycode.js',
       '@typerionlabs/editor > @typerionlabs/compiler > acorn',
       '@typerionlabs/editor > @typerionlabs/compiler > ky',
+      '@typerionlabs/editor > @typerionlabs/compiler > @typerionlabs/python > @lezer/python',
+      '@typerionlabs/editor > @typerionlabs/compiler > @typerionlabs/python > fflate',
       '@typerionlabs/editor > @typerionlabs/format > es-module-lexer/js'
     ]
   },

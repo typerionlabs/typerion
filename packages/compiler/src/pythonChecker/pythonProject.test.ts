@@ -1,7 +1,7 @@
 import type {Cell} from '@typerionlabs/format';
 import {describe, expect, it} from 'vite-plus/test';
 
-import {computePythonProject} from '#/pythonChecker/pythonProject.ts';
+import {computePythonProject, PACKAGE_ROOT} from '#/pythonChecker/pythonProject.ts';
 
 /*
  * Constants.
@@ -78,6 +78,35 @@ describe('computePythonProject', () => {
       new Map([['renamed', '/notebook/_cell/_source_0.py']])
     );
     expect(computePythonProject([]).sourcePathByCell).toEqual(new Map());
+  });
+
+  it('isolates installed wheel paths from generated notebook modules', () => {
+    const project = computePythonProject(
+      [pythonCell('producer', 'value = "notebook"\n__all__ = ["value"]')],
+      new Map([
+        ['_cell/_source_0.py', 'value = False'],
+        ['captions/__init__.py', 'from .api import caption'],
+        ['captions/api.pyi', 'def caption() -> str: ...']
+      ])
+    );
+
+    expect(project.files.get('/notebook/_cell/_source_0.py')).toContain('value = "notebook"');
+    expect(project.files.get(`${PACKAGE_ROOT}/_cell/_source_0.py`)).toBe('value = False');
+    expect(project.files.get(`${PACKAGE_ROOT}/captions/api.pyi`)).toBe('def caption() -> str: ...');
+  });
+
+  it.each([
+    '../notebook/_cell/_source_0.py',
+    '/notebook/_shared_types.py',
+    'captions/../../notebook/_shared_type_owners.py',
+    'captions\\api.py',
+    'captions/./api.py',
+    'captions//api.py',
+    'captions/\0api.py'
+  ])('rejects a non-installed package source path %j', path => {
+    expect(() => computePythonProject([], new Map([[path, 'value = False']]))).toThrow(
+      'Invalid installed Python source path'
+    );
   });
 });
 

@@ -1,7 +1,7 @@
+import {loadPyodide} from '@typerionlabs/python/pyodide';
 import {expect, test} from 'vite-plus/test';
 
 import MATPLOTLIB_CHART from '#/sandbox/python/matplotlibChart.py?raw';
-import {loadPyodide} from '#/sandbox/python/pyodide.ts';
 import RUN_CELL from '#/sandbox/python/runCell.py?raw';
 import {createReaderFileKey, prepareReaderFileInputs} from '#/sandbox/readerFiles.ts';
 import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';

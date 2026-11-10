@@ -289,7 +289,11 @@ describe('R cells, with webR live from its CDN', () => {
 
       const greets = readFixture('r-packages').filter(cell => cell.name === 'greets');
       const pinned = await runShared(
-        greets.map(cell => ({...cell, packages: {glue: {version: glue.version, sha256: '0'.repeat(64)}}}))
+        greets.map(cell =>
+          'language' in cell && cell.language === 'r'
+            ? {...cell, packages: {glue: {version: glue.version, sha256: '0'.repeat(64)}}}
+            : cell
+        )
       );
       expect(readError(pinned.results[0])).toBe(
         `Error: glue ${glue.version} changed since it was pinned: webR's build of CRAN no longer serves the file whose hash the notebook holds.`

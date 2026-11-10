@@ -1,4 +1,5 @@
 import type {LockEcosystem, LockTables} from '@typerionlabs/format';
+import type {PythonPackageEnvironment} from '@typerionlabs/python';
 
 import type {
   CellSpan,
@@ -66,6 +67,7 @@ export type BuiltNotebook = {
   readonly moduleUrlByPackage: ReadonlyMap<string, string>;
   /** Real authored export positions. Missing positions reveal the known cell without a guessed range. */
   readonly definitionPositionsByCell: ReadonlyMap<string, ReadonlyMap<string, CellSpan>>;
+  readonly pythonPackages?: PythonPackageEnvironment;
 };
 
 /** A package a cell imports that couldn't be resolved, and why. */
@@ -83,6 +85,8 @@ export type BuildResult = {
   readonly built: BuiltNotebook | undefined;
   /** Each package the build resolved that the notebook's lock doesn't pin yet, for the caller to merge. */
   readonly lockAdditions: LockTables;
+  /** Complete ecosystem replacements. An empty table removes its ecosystem. */
+  readonly lockUpdates?: {readonly packages: LockTables; readonly resolved: LockTables};
   readonly packageFailures: readonly PackageFailure[];
 };
 

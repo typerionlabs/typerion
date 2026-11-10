@@ -121,17 +121,23 @@ const lockEntrySchema = v.strictObject({
 });
 
 /** An ecosystem with no entries is left out, as a reader leaves it out. */
-const lockEcosystemSchema = v.optional(
-  v.pipe(
-    v.record(v.string(), lockEntrySchema),
-    v.check(entries => Object.keys(entries).length > 0, 'has no entries, so leave the ecosystem out.')
-  )
-);
+const lockEcosystemSchema = createLockEcosystemSchema(lockEntrySchema);
+
+const pythonRootEntrySchema = v.strictObject({
+  ...lockEntrySchema.entries,
+  isRoot: v.literal(true),
+  closureSha256: v.optional(v.pipe(v.string(), v.regex(SHA256_PATTERN, 'is not 64 lowercase hex digits.')))
+});
 
 const lockTablesSchema = v.strictObject({
   npm: lockEcosystemSchema,
   pypi: lockEcosystemSchema,
   cran: lockEcosystemSchema
+});
+
+const resolvedLockTablesSchema = v.strictObject({
+  ...lockTablesSchema.entries,
+  pypi: createLockEcosystemSchema(v.union([lockEntrySchema, pythonRootEntrySchema]))
 });
 
 export const notebookSchema = v.strictObject({
@@ -149,7 +155,7 @@ export const notebookSchema = v.strictObject({
   references: v.string(),
   lock: v.strictObject({
     packages: lockTablesSchema,
-    resolved: lockTablesSchema,
+    resolved: resolvedLockTablesSchema,
     kept: v.record(v.string(), tomlValueSchema)
   })
 }) satisfies v.GenericSchema<unknown, Notebook>;
@@ -168,4 +174,13 @@ function checkIsPlainObject(value: unknown): boolean {
   }
   const prototype: unknown = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
+}
+
+function createLockEcosystemSchema<const Schema extends v.GenericSchema>(entry: Schema) {
+  return v.optional(
+    v.pipe(
+      v.record(v.string(), entry),
+      v.check(entries => Object.keys(entries).length > 0, 'has no entries, so leave the ecosystem out.')
+    )
+  );
 }

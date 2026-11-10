@@ -55,7 +55,7 @@ export async function readDefinitionPositions(
       positionsByCell.set(cell.name, readTypeScriptPositions(cell, module.exportNames, pending));
     }
   }
-  const python = await readCompilers(tools).readPythonDefinitions(notebook.cells);
+  const python = await readCompilers(tools).readPythonDefinitions(notebook);
   for (const cell of notebook.cells) {
     if (cell.language === 'r') {
       positionsByCell.set(cell.name, listRExportPositions(cell.source));

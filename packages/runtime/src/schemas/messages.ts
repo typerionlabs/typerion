@@ -3,6 +3,7 @@
  * receives before it reads one.
  */
 
+import {createPythonPackageEnvironmentSchema} from '@typerionlabs/python/schemas';
 import * as v from 'valibot';
 
 import {FRAME_SHORTCUTS} from '#/frameShortcuts.ts';
@@ -139,7 +140,8 @@ const pythonCellSchema = v.strictObject({
   name: textSchema,
   restoreControls: v.optional(controlSnapshotsSchema),
   language: v.literal('python'),
-  source: v.string()
+  source: v.string(),
+  packages: v.optional(createPythonPackageEnvironmentSchema(MAX_PACKAGES, MAX_TEXT_LENGTH))
 });
 
 /** An archive's SHA-256, as the notebook's lock writes it. */

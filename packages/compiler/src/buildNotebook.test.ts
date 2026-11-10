@@ -1,7 +1,7 @@
 import {readdirSync, readFileSync} from 'node:fs';
 
-import {mapCellSourceRange, readNotebookFile} from '@typerionlabs/format';
-import type {CellPosition, Notebook} from '@typerionlabs/format';
+import {mapCellSourceRange, readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
+import type {CellPosition, LockEntry, Notebook} from '@typerionlabs/format';
 import {beforeAll, describe, expect, it, vi} from 'vite-plus/test';
 
 import {buildNotebook} from '#/buildNotebook.ts';
@@ -10,7 +10,16 @@ import {createFakeFetch} from '#/fakeFetch.fixture.ts';
 import type {FakeResponse} from '#/fakeFetch.fixture.ts';
 import {answerLanguageQuestion} from '#/languageService.ts';
 import {loadCompileTools} from '#/node.ts';
+import {computePythonClosureDigest} from '#/pythonLock.ts';
 import type {BuildResult, DependencyResolution, DependencyResolver} from '#/types/compile.ts';
+
+vi.mock('@typerionlabs/python/distribution', () => ({
+  readPyodideDistribution: vi.fn().mockResolvedValue({
+    lock: {},
+    packages: new Map(),
+    modules: new Set()
+  })
+}));
 
 /*
  * Types.
@@ -56,6 +65,11 @@ const ESM_SH_RESPONSES: Readonly<Record<string, FakeResponse>> = {
   'HEAD https://esm.sh/registry-down?target=es2022': {status: 503}
 };
 
+const PYTHON_WHEEL_URL = 'https://packages.example/milo_typed-1.0.0-py3-none-any.whl';
+const PYTHON_WHEEL_FIXTURES: Readonly<
+  Record<'valid' | 'wrongModule', {readonly bytes: string; readonly sha256: string}>
+> = JSON.parse(readFileSync(new URL('python-wheels.json', FIXTURES), 'utf8'));
+
 /** Past the ceiling on one declaration file's size. */
 const TOO_LARGE_BYTES = 8_000_001;
 
@@ -94,6 +108,74 @@ describe.shuffle('buildNotebook', () => {
       packageFailures: []
     });
   });
+
+  it('PyPI: checks a full locked wheel without an interpreter or package resolution', async () => {
+    const fresh = await loadCompileTools({fetch: createPythonWheelFetch('valid')});
+    const notebook = await readLockedPythonWheelNotebook();
+
+    const result = await buildNotebook(fresh, notebook, resolveNode);
+
+    expect(result.problems).toEqual([]);
+    expect(result.built?.javascriptByCell.get('use')).toBeDefined();
+  });
+
+  it('PyPI: saves a prototype-like authored distribution name without inventing an unsafe key', async () => {
+    const source = await readLockedPythonWheelNotebook();
+    const pin = source.lock.packages.pypi!['milo-typed']!;
+    const root: LockEntry = {...pin, isRoot: true};
+    const closureSha256 = await computePythonClosureDigest([['Constructor', root]]);
+    const notebook: Notebook = {
+      ...source,
+      lock: {
+        ...source.lock,
+        packages: {pypi: {Constructor: pin}},
+        resolved: {pypi: {Constructor: {...root, closureSha256}}}
+      }
+    };
+    const fresh = await loadCompileTools({fetch: createPythonWheelFetch('valid', 'constructor')});
+    const result = await buildNotebook(fresh, notebook, resolveNode);
+    expect(result.problems).toEqual([]);
+    expect(result.packageFailures).toEqual([]);
+
+    const saved = writeNotebookFile({
+      ...notebook,
+      lock: {
+        ...notebook.lock,
+        packages: {...notebook.lock.packages, ...result.lockUpdates?.packages},
+        resolved: {...notebook.lock.resolved, ...result.lockUpdates?.resolved}
+      }
+    });
+    const reopened = readNotebookFile(saved);
+    expect(reopened.problems).toEqual([]);
+    expect(reopened.notebook?.lock).toEqual(notebook.lock);
+  });
+
+  it('PyPI: removes a resolved closure after its final authored root is removed', async () => {
+    const previous = await readLockedPythonWheelNotebook();
+    const source = readPythonNotebook([['values', 'import os\n__all__ = []']], 'export const answer = 1;');
+    const notebook: Notebook = {
+      ...source,
+      lock: {...previous.lock, packages: {pypi: {}}}
+    };
+    const fresh = await loadCompileTools({fetch: createPythonWheelFetch('valid')});
+    const result = await buildNotebook(fresh, notebook, resolveNode);
+
+    expect(result.problems).toEqual([]);
+    expect(result.lockUpdates).toEqual({packages: {pypi: {}}, resolved: {pypi: {}}});
+  });
+
+  it.each(['wrongModule', 'substituted'] as const)(
+    'PyPI: refuses the %s wheel before granting its shared export a type',
+    async variant => {
+      const fresh = await loadCompileTools({fetch: createPythonWheelFetch(variant)});
+      const result = await buildNotebook(fresh, await readLockedPythonWheelNotebook(variant), resolveNode);
+
+      expect(result.built).toBeUndefined();
+      const failure = result.packageFailures.find(packageFailure => packageFailure.ecosystem === 'pypi');
+      expect(failure?.name).toBe('milo-typed');
+      expect(failure?.reason).toContain(variant === 'wrongModule' ? 'milo_typed' : 'SHA-256');
+    }
+  );
 
   it.each(['values', 'class'])(
     'Python typed exports: checks source-inferred data in %s without running the cell',
@@ -1052,4 +1134,58 @@ function readPythonNotebook(
     throw new Error(`Expected the Python notebook to read, not ${read.problems[0].code}.`);
   }
   return read.notebook;
+}
+
+async function readLockedPythonWheelNotebook(
+  variant: 'valid' | 'wrongModule' | 'substituted' = 'valid'
+): Promise<Notebook> {
+  const notebook = readPythonNotebook(
+    [['values', 'from milo_typed import label\ncaption = label(7)\n__all__ = ["caption"]']],
+    'import {caption} from "cell:values";\nexport const upper = caption.toUpperCase();'
+  );
+  const pin = {
+    version: '1.0.0',
+    sha256: PYTHON_WHEEL_FIXTURES[variant === 'wrongModule' ? 'wrongModule' : 'valid'].sha256
+  };
+  const root: LockEntry = {...pin, isRoot: true};
+  const closureSha256 = await computePythonClosureDigest([['milo-typed', root]]);
+  return {
+    ...notebook,
+    lock: {
+      ...notebook.lock,
+      packages: {pypi: {'milo-typed': pin}},
+      resolved: {pypi: {'milo-typed': {...root, closureSha256}}}
+    }
+  };
+}
+
+function createPythonWheelFetch(
+  variant: 'valid' | 'wrongModule' | 'substituted',
+  projectName = 'milo-typed'
+): typeof fetch {
+  const selected = PYTHON_WHEEL_FIXTURES[variant === 'wrongModule' ? 'wrongModule' : 'valid'];
+  return async input => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url === `https://pypi.org/pypi/${projectName}/1.0.0/json`) {
+      return new Response(
+        JSON.stringify({
+          info: {version: '1.0.0'},
+          urls: [
+            {
+              filename: 'milo_typed-1.0.0-py3-none-any.whl',
+              url: PYTHON_WHEEL_URL,
+              packagetype: 'bdist_wheel',
+              digests: {sha256: selected.sha256}
+            }
+          ]
+        }),
+        {headers: {'Content-Type': 'application/json'}}
+      );
+    }
+    if (url === PYTHON_WHEEL_URL) {
+      const bytes = variant === 'substituted' ? PYTHON_WHEEL_FIXTURES.wrongModule.bytes : selected.bytes;
+      return new Response(Uint8Array.from(atob(bytes), character => character.charCodeAt(0)));
+    }
+    throw new Error(`This full-lock check must not load an interpreter or resolve packages: ${url}.`);
+  };
 }

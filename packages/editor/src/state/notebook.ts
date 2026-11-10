@@ -5,7 +5,7 @@
 
 import {createEntityAdapter, createSlice} from '@reduxjs/toolkit';
 import type {EntityState, PayloadAction} from '@reduxjs/toolkit';
-import type {Cell, Notebook, ReadPart} from '@typerionlabs/format';
+import type {Cell, Lock, LockEntry, Notebook, ReadPart} from '@typerionlabs/format';
 import type {DataSettings} from '@typerionlabs/format/data';
 
 import {readDefaultNameNumber} from '#/cellNames.ts';
@@ -28,6 +28,7 @@ export type NotebookShape = {
   readonly summary: string;
   readonly preview: string | undefined;
   readonly references: string;
+  readonly lock: Pick<Lock, 'packages' | 'resolved'> | undefined;
   readonly rows: EntityState<CellRow, string>;
   /** The highest default-name number opened or issued on this page, as exact decimal text. */
   readonly highestIssued: string;
@@ -56,6 +57,7 @@ const initialState: NotebookShape = {
   summary: '',
   preview: undefined,
   references: '',
+  lock: undefined,
   rows: createEntityState<CellRow>(),
   highestIssued: '0',
   nextRow: 0,
@@ -92,6 +94,7 @@ export const notebookSlice = createSlice({
         summary: notebook.summary,
         preview: notebook.preview,
         references: notebook.references,
+        lock: {packages: notebook.lock.packages, resolved: notebook.lock.resolved},
         highestIssued,
         openingRowIds,
         rows: rowsAdapter.addMany(createEntityState<CellRow>(), rows)
@@ -117,6 +120,17 @@ export const notebookSlice = createSlice({
     },
     referencesChanged: (state, action: PayloadAction<string>) => {
       state.references = action.payload;
+    },
+    /** Each changed ecosystem replaces its full closure, so removed dependencies cannot linger. */
+    packageLockUpdated: (state, action: PayloadAction<Pick<Lock, 'packages' | 'resolved'>>) => {
+      if (state.lock === undefined) {
+        return;
+      }
+      state.lock = {
+        ...state.lock,
+        packages: replaceLockTables(state.lock.packages, action.payload.packages),
+        resolved: replaceLockTables(state.lock.resolved, action.payload.resolved)
+      };
     },
     /** A new cell after the row `afterId`, or first with none. */
     cellAdded: (
@@ -202,6 +216,7 @@ export const {
   previewChanged,
   cellReadPartsChanged,
   referencesChanged,
+  packageLockUpdated,
   cellAdded,
   cellRemoved,
   cellMoved,
@@ -218,6 +233,17 @@ export const {selectShape, selectRows} = notebookSlice.selectors;
 
 export function listShapeCells(shape: NotebookShape): readonly Cell[] {
   return rowSelectors.selectAll(shape.rows).map(row => row.cell);
+}
+
+/** The file model represents empty ecosystems by omission. */
+function replaceLockTables(previous: Lock['packages'], replacements: Lock['packages']): Lock['packages'] {
+  const next: Record<string, Readonly<Record<string, LockEntry>>> = {...previous, ...replacements};
+  for (const [ecosystem, entries] of Object.entries(replacements)) {
+    if (Object.keys(entries).length === 0) {
+      delete next[ecosystem];
+    }
+  }
+  return next;
 }
 
 function computeHighestIssued(highest: string, name: string): string {

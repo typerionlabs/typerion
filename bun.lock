@@ -61,6 +61,7 @@
       "name": "@typerionlabs/compiler",
       "dependencies": {
         "@typerionlabs/format": "workspace:*",
+        "@typerionlabs/python": "workspace:*",
         "acorn": "8.19.0",
         "ky": "2.2.0",
         "valibot": "1.5.0",
@@ -140,12 +141,28 @@
         "fast-check": "4.10.2",
       },
     },
+    "packages/python": {
+      "name": "@typerionlabs/python",
+      "dependencies": {
+        "@lezer/common": "1.5.5",
+        "@lezer/python": "1.1.19",
+        "fflate": "0.8.3",
+        "ky": "2.2.0",
+        "valibot": "1.5.0",
+      },
+      "devDependencies": {
+        "@typerionlabs/config": "workspace:*",
+        "@vitest/browser-playwright": "5.1.0",
+        "playwright": "1.65.0",
+      },
+    },
     "packages/runtime": {
       "name": "@typerionlabs/runtime",
       "dependencies": {
         "@duckdb/duckdb-wasm": "1.32.0",
         "@tanstack/hotkeys": "0.26.0",
         "@typerionlabs/format": "workspace:*",
+        "@typerionlabs/python": "workspace:*",
         "@typerionlabs/ui": "workspace:*",
         "valibot": "1.5.0",
       },
@@ -856,6 +873,8 @@
     "@typerionlabs/format": ["@typerionlabs/format@workspace:packages/format"],
 
     "@typerionlabs/local": ["@typerionlabs/local@workspace:apps/local"],
+
+    "@typerionlabs/python": ["@typerionlabs/python@workspace:packages/python"],
 
     "@typerionlabs/repo": ["@typerionlabs/repo@workspace:tools/repo"],
 

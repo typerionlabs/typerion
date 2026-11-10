@@ -1,5 +1,7 @@
-import type {Cell} from '@typerionlabs/format';
+import type {Cell, LockTables} from '@typerionlabs/format';
+import type {PythonPackageEnvironment} from '@typerionlabs/python';
 
+import type {PackageFailure, SourceProblem} from '#/types/compile.ts';
 import type {CellSpan} from '#/types/language.ts';
 
 /** Source-derived TypeScript data types, by Python cell name and shared name. */
@@ -10,9 +12,24 @@ export type PythonDefinitions = ReadonlyMap<string, ReadonlyMap<string, CellSpan
 
 export type PythonChecker = {
   /** Only representable data types of names listed by the cell's canonical `__all__`. */
-  readonly check: (cells: readonly Cell[]) => Promise<PythonSharedTypes>;
+  readonly check: (
+    cells: readonly Cell[],
+    packageSources?: ReadonlyMap<string, string>
+  ) => Promise<PythonSharedTypes>;
   /** Unambiguous native identifier definitions in the owning cell's authored source. */
-  readonly readDefinitions: (cells: readonly Cell[]) => Promise<PythonDefinitions>;
+  readonly readDefinitions: (
+    cells: readonly Cell[],
+    packageSources?: ReadonlyMap<string, string>
+  ) => Promise<PythonDefinitions>;
+};
+
+export type PythonPackageCheck = {
+  readonly sources: ReadonlyMap<string, string>;
+  readonly environment: PythonPackageEnvironment | undefined;
+  readonly closureSha256: string | undefined;
+  readonly lockAdditions: LockTables;
+  readonly packageFailures: readonly PackageFailure[];
+  readonly problems: readonly SourceProblem[];
 };
 
 export type PythonDataType =

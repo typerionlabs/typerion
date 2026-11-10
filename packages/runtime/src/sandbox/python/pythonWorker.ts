@@ -3,6 +3,8 @@
  * loads on the first cell, and each cell's packages from Pyodide's own set load from its imports.
  */
 
+import {loadPyodide} from '@typerionlabs/python/pyodide';
+import type {Pyodide} from '@typerionlabs/python/pyodide';
 import chartRegularFont from '@typerionlabs/ui/fonts/typerion-sans-latin-400.woff?url';
 import chartSemiboldFont from '@typerionlabs/ui/fonts/typerion-sans-latin-600.woff?url';
 
@@ -10,9 +12,9 @@ import {describeOversizedFigure} from '#/sandbox/figures.ts';
 import {answerLaneRuns, postLaneReply} from '#/sandbox/laneWorker.ts';
 import {truncateEntry} from '#/sandbox/logQueue.ts';
 import MATPLOTLIB_CHART from '#/sandbox/python/matplotlibChart.py?raw';
-import {checkIsFatal, loadPyodide, readPackageFailures} from '#/sandbox/python/pyodide.ts';
-import type {Pyodide} from '#/sandbox/python/pyodide.ts';
+import {checkIsFatal} from '#/sandbox/python/pyodide.ts';
 import {readPythonColumnSidecar} from '#/sandbox/python/pythonColumns.ts';
+import {checkHasBrokenPythonPackages, installPythonPackages} from '#/sandbox/python/pythonPackages.ts';
 import RUN_CELL from '#/sandbox/python/runCell.py?raw';
 import {createReaderFileKey, createReaderFileStager, readReaderFileKey} from '#/sandbox/readerFiles.ts';
 import type {ReaderFileSystem, ReaderFileWriter} from '#/sandbox/readerFiles.ts';
@@ -137,14 +139,10 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
   running.cellName = request.cellName;
   running.generation = request.generation;
   let fileControls: readonly NativeFileControl[] | undefined;
+  let python: Pyodide | undefined;
   try {
-    const python = await readPython();
-    const packageFailure = await loadImportedPackages(python, request);
-    if (packageFailure !== undefined) {
-      forgetCell(python, request);
-      await readFileStager(python).drop(request.modulePath);
-      return {type: 'failed', id: request.id, error: capError(packageFailure), isFatal: false};
-    }
+    python = await readPython();
+    await installPythonPackages(python, request.source, request.pythonPackages);
     await readFileStager(python).stage(
       request.modulePath,
       request.generation,
@@ -185,10 +183,10 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
     );
     return {type: 'finished', id: request.id, ...outcome};
   } catch (error) {
-    const isFatal = checkIsFatal(error);
-    if (!isFatal && loaded.python !== undefined) {
-      forgetCell(await loaded.python, request);
-      await readFileStager(await loaded.python).drop(request.modulePath);
+    const isFatal = checkIsFatal(error) || (python !== undefined && checkHasBrokenPythonPackages(python));
+    if (!isFatal && python !== undefined) {
+      forgetCell(python, request);
+      await readFileStager(python).drop(request.modulePath);
     }
     return {
       type: 'failed',
@@ -405,27 +403,6 @@ function openPythonFile(python: Pyodide, path: string): ReaderFileWriter {
   };
 }
 
-/**
- * The packages of Pyodide's own set that the cell imports. A cell Python can't parse loads nothing
- * here, and its run says why in the cell's words.
- * @sideEffect Loads the packages, and logs what Pyodide wrote of them to the cell.
- * @returns Why a package didn't load, in the cell's words, or `undefined` when every one did.
- */
-async function loadImportedPackages(python: Pyodide, request: LaneRunRequest): Promise<string | undefined> {
-  const written: string[] = [];
-  await python
-    .loadPackagesFromImports(request.source, {
-      messageCallback: () => undefined,
-      errorCallback: text => written.push(text)
-    })
-    .catch(rethrowUnlessSyntaxError);
-  const {failures, others} = readPackageFailures(written);
-  for (const line of others) {
-    recordPrinted(request.cellName, request.generation, 'error', line);
-  }
-  return failures.length === 0 ? undefined : failures.join('\n');
-}
-
 /** @throws When a Python figure exceeds its kind's caps. */
 function checkFigureBounds(display: FigureValue | undefined): void {
   const oversized = describeOversizedFigure(display);
@@ -508,13 +485,6 @@ function reportUncaught(error: unknown): void {
     return;
   }
   recordRunningPrinted('error', describeThrown(error));
-}
-
-/** @throws `error`, unless it's the cell's syntax error, which the cell's run reports itself. */
-function rethrowUnlessSyntaxError(error: unknown): void {
-  if ((error as {readonly type?: unknown} | undefined)?.type !== 'SyntaxError') {
-    throw error;
-  }
 }
 
 function describeFailure(error: unknown): string {

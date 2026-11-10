@@ -1,0 +1,38 @@
+{
+  "name": "@typerionlabs/python",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "exports": {
+    ".": "./src/types/packages.ts",
+    "./distribution": "./src/distribution.ts",
+    "./errors": "./src/packageErrors.ts",
+    "./hash": "./src/hash.ts",
+    "./imports": "./src/imports.ts",
+    "./names": "./src/packageNames.ts",
+    "./pyodide": "./src/pyodide.ts",
+    "./resolver": "./src/resolver.ts",
+    "./schemas": "./src/schemas.ts",
+    "./stdlib": "./src/stdlib.ts",
+    "./wheels": "./src/wheels.ts"
+  },
+  "scripts": {
+    "test": "vp test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@lezer/common": "1.5.5",
+    "@lezer/python": "1.1.19",
+    "fflate": "0.8.3",
+    "ky": "2.2.0",
+    "valibot": "1.5.0"
+  },
+  "devDependencies": {
+    "@typerionlabs/config": "workspace:*",
+    "@vitest/browser-playwright": "5.1.0",
+    "playwright": "1.65.0"
+  }
+}

@@ -1,6 +1,7 @@
+import {loadPyodide} from '@typerionlabs/python/pyodide';
 import {afterEach, describe, expect, test, vi} from 'vite-plus/test';
 
-import {checkIsFatal, loadPyodide, readPackageFailures} from '#/sandbox/python/pyodide.ts';
+import {checkIsFatal} from '#/sandbox/python/pyodide.ts';
 
 /*
  * Constants.
@@ -35,8 +36,7 @@ describe('loadPyodide', () => {
       return Promise.resolve(new Response('globalThis.ranPyodide = true;'));
     });
 
-    await expect(loadPyodide()).rejects.toThrow("isn't the file Typerion pinned");
-    expect(asked).toHaveLength(5);
+    await expect(loadPyodide()).rejects.toThrow(/SHA-256/);
     expect('ranPyodide' in globalThis).toBe(false);
   });
 
@@ -82,24 +82,5 @@ describe('checkIsFatal', () => {
     expect(checkIsFatal(new Error('Pyodide already fatally failed and can no longer be used.'))).toBe(true);
     expect(checkIsFatal(new Error('ZeroDivisionError: division by zero'))).toBe(false);
     expect(checkIsFatal('Pyodide already fatally failed')).toBe(false);
-  });
-});
-
-describe('readPackageFailures', () => {
-  test('names each package that failed with its reason, and keeps every other line', () => {
-    expect(
-      readPackageFailures([
-        'URI mismatch, attempting to load package six',
-        'The following error occurred while loading numpy:',
-        'Failed to fetch',
-        'The following error occurred while loading pandas:'
-      ])
-    ).toEqual({
-      failures: [
-        "Python couldn't load numpy: Failed to fetch",
-        "Python couldn't load pandas: Pyodide gave no reason."
-      ],
-      others: ['URI mismatch, attempting to load package six']
-    });
   });
 });

@@ -4,6 +4,7 @@
  */
 
 import {listTypeScriptImports} from '@typerionlabs/format/cells';
+import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
 
 import {checkOwnsViewFrame, readFrameTheme} from '#/frames.ts';
@@ -187,6 +188,7 @@ const MAX_SELF_RERUNS = 100;
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const NO_R_INPUT_ORIGINS: readonly string[] = [];
+const NO_PACKAGE_PINS: Readonly<Record<string, PackagePin>> = {};
 
 const NO_HELD_CELLS: ReadonlySet<string> = new Set();
 const NO_CELL_NAMES: readonly string[] = [];
@@ -273,6 +275,9 @@ const heldBack = new Set<string>();
 
 /** Stopped source steps that view remounts must not restart after lane recovery. */
 const stoppedSteps = new Set<CellStep>();
+
+/** Wheel changes retire the interpreter's shared installed-package state before the next manifest. */
+let pythonPackageKey: string | undefined;
 
 /**
  * Each lane, and its cells that finished in the Worker running now, whose objects only it holds. A
@@ -1030,6 +1035,7 @@ async function runNotebook(
     generationByCell.set(cell.name, cell.generation);
   }
   const steps = cells.map(cell => computeStep(cell, names));
+  replacePythonPackages(cells);
   stoppedSteps.clear();
   for (const cellName of new Set([...runByCell.keys(), ...keptControlsByCell.keys()])) {
     if (!names.has(cellName)) {
@@ -1366,6 +1372,7 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
       livePaths: [...cellsInWorker].map(info.computeModulePath),
       rInputOrigins: computeRInputOrigins(step, inputs),
       pins: readPins(step),
+      pythonPackages: readPythonEnvironment(step),
       fileControls: files.controls,
       inputFileReferences: files.inputReferences,
       fileReferences: files.references,
@@ -1435,9 +1442,56 @@ function readRDependencyOrigins(pending: string[]): readonly string[] {
   return origins;
 }
 
-/** What the notebook's lock pins for a cell's packages. Only an R cell installs its own so far. */
+/** Only R installs from the CRAN pin table. Python receives its prepared wheel environment. */
 function readPins(step: LaneStep): Readonly<Record<string, PackagePin>> {
-  return ('packages' in step ? step.packages : undefined) ?? {};
+  return step.language === 'r' ? (step.packages ?? NO_PACKAGE_PINS) : NO_PACKAGE_PINS;
+}
+
+/** @sideEffect Retires package-owned Python objects while preserving each cell's reader choices. */
+function replacePythonPackages(cells: readonly RunCell[]): void {
+  const key = computePythonPackageKey(cells);
+  if (key === pythonPackageKey) {
+    return;
+  }
+  pythonPackageKey = key;
+  const {lane, cellsInWorker} = lanes.python;
+  lane.reset();
+  for (const cellName of cellsInWorker) {
+    const owner = runByCell.get(cellName);
+    if (owner !== undefined) {
+      owner.nativeDisplay = undefined;
+    }
+    outcomeByCell.delete(cellName);
+    exportsByCell.delete(cellName);
+  }
+  cellsInWorker.clear();
+}
+
+function computePythonPackageKey(cells: readonly RunCell[]): string | undefined {
+  let pins: Set<string> | undefined;
+  for (const cell of cells) {
+    const environment = readPythonEnvironment(cell);
+    if (environment !== undefined) {
+      pins = mergePythonWheelKeys(pins, environment.wheels);
+    }
+  }
+  return pins === undefined ? undefined : JSON.stringify([...pins].sort());
+}
+
+function readPythonEnvironment(cell: RunCell): PythonPackageEnvironment | undefined {
+  return 'language' in cell && cell.language === 'python' ? cell.packages : undefined;
+}
+
+/** @sideEffect Unions immutable wheel identities across the admitted Python cells. */
+function mergePythonWheelKeys(
+  pins: Set<string> | undefined,
+  wheels: PythonPackageEnvironment['wheels']
+): Set<string> | undefined {
+  for (const {name, version, sha256} of wheels) {
+    pins ??= new Set();
+    pins.add(JSON.stringify([name, version, sha256]));
+  }
+  return pins;
 }
 
 /** @sideEffect Queues a lane's cell's printing as its log, as a TypeScript cell's `console` is. */

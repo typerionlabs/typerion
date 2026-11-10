@@ -52,7 +52,7 @@ export function serveNotebookChecker(
   const ask = async (request: Extract<CheckerRequest, {kind: 'ask'}>): Promise<void> => {
     try {
       const current = await readTools();
-      const pythonTypes = await readCompilers(current).checkPython(request.question.notebook.cells);
+      const pythonTypes = await readCompilers(current).checkPython(request.question.notebook);
       const answer = answerLanguageQuestion(current, request.question, pythonTypes);
       port.postMessage({kind: 'answered', id: request.id, answer});
     } catch (error) {
