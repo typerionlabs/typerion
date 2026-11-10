@@ -4,7 +4,7 @@
  */
 
 import {createRuntimeHost} from '@typerionlabs/runtime';
-import type {RuntimeHost, SandboxSeparation} from '@typerionlabs/runtime';
+import type {RuntimeHost, SandboxSeparation, TablePage, TableQuery} from '@typerionlabs/runtime';
 import {useEffect, useRef, useState} from 'react';
 import type {RefObject} from 'react';
 
@@ -35,6 +35,7 @@ export function useNotebookRuntime(
   readonly frameKey: number;
   readonly restartRuntime: () => Promise<RuntimeHost | undefined>;
   readonly listRef: RefObject<HTMLOListElement | null>;
+  readonly queryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
 } {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
@@ -48,6 +49,12 @@ export function useNotebookRuntime(
     | undefined
   >(undefined);
   const [runs] = useState(createRunStore);
+  // A table asks again only when its inputs change, including after the runtime is replaced.
+  const [queryTable] = useState(
+    () =>
+      (cellName: string, query: TableQuery): Promise<TablePage | undefined> =>
+        runtimeRef.current?.queryTable(cellName, query) ?? Promise.resolve(undefined)
+  );
   // The cells on screen. Every cell counts as on screen until the observer first says otherwise.
   const [cellsOnScreen, setCellsOnScreen] = useState<ReadonlySet<string> | undefined>(undefined);
   useEffect(() => {
@@ -121,7 +128,7 @@ export function useNotebookRuntime(
     return startTicking(runtime);
   }, [isTicking, frameKey]);
 
-  return {runs, runtimeRef, frameRef, frameKey, restartRuntime, listRef};
+  return {runs, runtimeRef, frameRef, frameKey, restartRuntime, listRef, queryTable};
 }
 
 /*

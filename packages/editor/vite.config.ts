@@ -40,6 +40,8 @@ export default defineConfig({
       'markdown-it',
       'mermaid',
       'mermaid > katex',
+      'react-dom/client',
+      'react-dom/server',
       '@typerionlabs/compiler > acorn',
       '@typerionlabs/compiler > ky',
       '@typerionlabs/format > es-module-lexer/js'
@@ -57,6 +59,7 @@ export default defineConfig({
           name: 'browser',
           include: ['src/**/*.test.{ts,tsx}'],
           exclude: NODE_SUITES,
+          setupFiles: ['./browserSetup.ts'],
           // One file at a time: files share the browser's one pointer and keyboard, so a click or key in
           // one file lands in another's page when they run together, as a first run's order lets them.
           fileParallelism: false,

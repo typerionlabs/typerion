@@ -1,5 +1,6 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
+import type * as CompilerModule from '@typerionlabs/compiler/browser';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Notebook} from '@typerionlabs/format';
 import type * as RuntimeModule from '@typerionlabs/runtime';
@@ -12,6 +13,7 @@ import {createDeferred} from '#/async.fixture.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
+import {pressRunAll} from '#/runtimePage.fixture.tsx';
 import type {EditorHost} from '#/types/host.ts';
 
 /*
@@ -30,16 +32,20 @@ const state = vi.hoisted(() => ({
   runtimes: [] as readonly Runtime[]
 }));
 
-vi.mock('@typerionlabs/compiler/browser', () => ({
-  createNotebookChecker: () => ({
-    check: (notebook: Notebook) => {
-      const {promise, resolve} = createDeferred<CheckOutcome>();
-      state.checks = [...state.checks, {notebook, resolve}];
-      return promise;
-    },
-    dispose: () => undefined
-  })
-}));
+vi.mock('@typerionlabs/compiler/browser', async importOriginal => {
+  const compiler = await importOriginal<typeof CompilerModule>();
+  return {
+    ...compiler,
+    createNotebookChecker: (...args: Parameters<typeof compiler.createNotebookChecker>) => ({
+      ...compiler.createNotebookChecker(...args),
+      check: (notebook: Notebook) => {
+        const {promise, resolve} = createDeferred<CheckOutcome>();
+        state.checks = [...state.checks, {notebook, resolve}];
+        return promise;
+      }
+    })
+  };
+});
 
 vi.mock('@typerionlabs/runtime', async importOriginal => {
   const runtime = await importOriginal<typeof RuntimeModule>();
@@ -123,7 +129,7 @@ test('Run during the load check shares one run, and a later Run all click starts
     />
   );
   await vi.waitFor(() => expect(state.checks).toHaveLength(1));
-  await userEvent.click(screen.getByRole('button', {name: 'Run all', exact: true}));
+  await pressRunAll();
   await userEvent.click(screen.getByRole('button', {name: 'Run cell circle'}));
   const checked = state.checks[0]!;
   const outcome = successfulCheck(checked.notebook);
@@ -137,7 +143,7 @@ test('Run during the load check shares one run, and a later Run all click starts
     ],
     outcome.kind === 'checked' ? outcome.result.built!.moduleUrlByPackage : undefined
   );
-  await userEvent.click(screen.getByRole('button', {name: 'Run all', exact: true}));
+  await pressRunAll();
   await vi.waitFor(() => expect(runtime.run).toHaveBeenCalledTimes(2));
 });
 
@@ -431,7 +437,7 @@ test.each(['rows', 'match'] as const)(
       vi.mocked(second.host.run).mock.invocationCallOrder[0]!
     );
     expect(second.host.setControl).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', {name: 'Run all', exact: true}));
+    await pressRunAll();
     await vi.waitFor(() => expect(second.host.run).toHaveBeenCalledTimes(2));
     expect(
       vi.mocked(second.host.run).mock.calls[1]?.[0].every(cell => cell.restoreControls === undefined)

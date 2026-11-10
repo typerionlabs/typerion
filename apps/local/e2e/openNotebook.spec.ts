@@ -5,7 +5,7 @@ import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 import type * as NotebookFormat from '@typerionlabs/format';
 
-import {gotoHydrated} from './page.fixture.ts';
+import {gotoHydrated, openSidebar} from './page.fixture.ts';
 
 /*
  * Types.
@@ -88,6 +88,78 @@ test('a chosen notebook opens a fresh draft and keeps all content and metadata t
   await page.screenshot({path: testInfo.outputPath('imported-reloaded.png'), fullPage: true});
 });
 
+test('the sidebar opens a notebook file as a fresh draft without leaving the current editor first', async ({
+  page
+}) => {
+  await gotoHydrated(page, '/');
+  await chooseNotebook(page, NOTEBOOK_TEXT);
+  await expect(page).toHaveURL(EDIT_PATH);
+  await expectImportedEditor(page);
+  const originalAddress = page.url();
+  const [originalDraft] = await readDrafts(page);
+
+  const sidebar = await openSidebar(page);
+  const open = sidebar.getByRole('button', {name: 'Open notebook', exact: true});
+  const refusing = page.waitForEvent('filechooser');
+  await open.click();
+  const refusedPicker = await refusing;
+  await refusedPicker.setFiles({
+    name: FILE_NAME,
+    mimeType: 'text/markdown',
+    buffer: Buffer.from(MALFORMED_TEXT)
+  });
+  await expect(page.getByRole('alert')).toContainText('"1answer" is not a cell name');
+  await expect(page).toHaveURL(originalAddress);
+  expect(await readDrafts(page)).toEqual([originalDraft]);
+
+  const choosing = page.waitForEvent('filechooser');
+  await open.click();
+  const picker = await choosing;
+  await picker.setFiles({
+    name: FILE_NAME,
+    mimeType: 'text/markdown',
+    buffer: Buffer.from(NOTEBOOK_TEXT)
+  });
+
+  await expect(page).toHaveURL(EDIT_PATH);
+  await expect(page).not.toHaveURL(originalAddress);
+  await expectImportedEditor(page);
+  const drafts = await readDrafts(page);
+  expect(drafts).toHaveLength(2);
+  expect(drafts.find(draft => draft.id === originalDraft!.id)).toEqual(originalDraft);
+});
+
+test('the sidebar can import twice across draft route changes while preserving both earlier drafts', async ({
+  page
+}) => {
+  await gotoHydrated(page, '/');
+  await chooseNotebook(page, NOTEBOOK_TEXT);
+  await expect(page).toHaveURL(EDIT_PATH);
+  await expectImportedEditor(page);
+  const firstAddress = page.url();
+  const [firstDraft] = await readDrafts(page);
+
+  await chooseSidebarNotebook(page, NOTEBOOK_TEXT);
+  await expect(page).toHaveURL(EDIT_PATH);
+  await expect(page).not.toHaveURL(firstAddress);
+  await expectImportedEditor(page);
+  const secondAddress = page.url();
+  const originals = await readDrafts(page);
+  expect(originals).toHaveLength(2);
+  expect(originals).toContainEqual(firstDraft);
+
+  await chooseSidebarNotebook(page, NOTEBOOK_TEXT);
+  await expect(page).toHaveURL(EDIT_PATH);
+  await expect(page).not.toHaveURL(firstAddress);
+  await expect(page).not.toHaveURL(secondAddress);
+  await expectImportedEditor(page);
+  const drafts = await readDrafts(page);
+  expect(drafts).toHaveLength(3);
+  for (const original of originals) {
+    expect(drafts).toContainEqual(original);
+  }
+});
+
 test('offline Download captures live edits and all metadata, then its native file reopens as a fresh draft', async ({
   page,
   context
@@ -116,7 +188,7 @@ test('offline Download captures live edits and all metadata, then its native fil
     await editImportedNotebook(page);
     const downloading = page.waitForEvent('download');
     // Download must read the live editor, without waiting for a save, check or run.
-    await page.getByRole('button', {name: 'Download', exact: true}).click();
+    await clickDownload(page);
     const download = await downloading;
     expect(download.suggestedFilename()).toBe('orbits-in-motion.typerion.md');
     await download.saveAs(downloadPath);
@@ -127,7 +199,8 @@ test('offline Download captures live edits and all metadata, then its native fil
   const downloadedText = await readFile(downloadPath, 'utf8');
   expect(await readNotebooks(page, [downloadedText])).toEqual([expected]);
 
-  await page.getByRole('navigation', {name: 'Your notebooks'}).getByRole('link', {name: 'Typerion'}).click();
+  const sidebar = await openSidebar(page);
+  await sidebar.getByRole('link', {name: 'Typerion', exact: true}).click();
   await expect(page.getByRole('heading', {name: 'Open notebook'})).toBeVisible();
   await expect
     .poll(async () => {
@@ -189,7 +262,7 @@ test('a native download failure is readable, keeps the edited draft, and permits
       };
     }, message);
     await editImportedNotebook(page);
-    await page.getByRole('button', {name: 'Download', exact: true}).click();
+    await clickDownload(page);
     const problem = page.getByRole('dialog');
     await expect(problem).toBeVisible();
     await expect(problem).toContainText(message);
@@ -211,7 +284,7 @@ test('a native download failure is readable, keeps the edited draft, and permits
   await expect(page.getByRole('textbox', {name: 'Description', exact: true})).toHaveValue(EDITED_SUMMARY);
   await expect(page.locator('.cm-content[aria-label="Source of cell answer"]')).toHaveText(LIVE_SOURCE);
   const downloading = page.waitForEvent('download');
-  await page.getByRole('button', {name: 'Download', exact: true}).click();
+  await clickDownload(page);
   const download = await downloading;
   const downloadPath = testInfo.outputPath(download.suggestedFilename());
   await download.saveAs(downloadPath);
@@ -241,7 +314,8 @@ test('a malformed drop reports its file and line, leaves an existing draft intac
   const originalAddress = page.url();
   const originalDrafts = await readDrafts(page);
 
-  await page.getByRole('navigation', {name: 'Your notebooks'}).getByRole('link', {name: 'Typerion'}).click();
+  const sidebar = await openSidebar(page);
+  await sidebar.getByRole('link', {name: 'Typerion', exact: true}).click();
   await expect(page.getByRole('heading', {name: 'Open notebook'})).toBeVisible();
   await dropNotebook(page, MALFORMED_TEXT);
 
@@ -275,10 +349,8 @@ for (const failure of [
     await expect(page).toHaveURL(EDIT_PATH);
     await expectImportedEditor(page);
     const originalDrafts = await readDrafts(page);
-    await page
-      .getByRole('navigation', {name: 'Your notebooks'})
-      .getByRole('link', {name: 'Typerion'})
-      .click();
+    const sidebar = await openSidebar(page);
+    await sidebar.getByRole('link', {name: 'Typerion', exact: true}).click();
     await expect(page.getByRole('heading', {name: 'Open notebook'})).toBeVisible();
 
     const originals = await page.evaluateHandle(() => ({
@@ -339,7 +411,7 @@ test('a repeated choice while the file is being read creates only one draft', as
   await gotoHydrated(page, '/');
   await chooseNotebook(page, NOTEBOOK_TEXT);
   await expect(page.getByRole('status')).toHaveText(`Opening ${FILE_NAME}…`);
-  await expect(page.locator('input[type="file"]')).toBeDisabled();
+  await expect(notebookPicker(page)).toBeDisabled();
   await expect(page.getByRole('button', {name: 'Remove', exact: true})).toBeDisabled();
   expect(await readDrafts(page)).toEqual([]);
 
@@ -377,7 +449,7 @@ test('navigation stays busy until it settles, and a rejected navigation permits 
     await chooseNotebook(page, NOTEBOOK_TEXT);
     await expect(page.getByRole('status')).toHaveText(`Opening ${FILE_NAME}…`);
     await expect.poll(() => readDrafts(page)).toHaveLength(1);
-    await expect(page.locator('input[type="file"]')).toBeDisabled();
+    await expect(notebookPicker(page)).toBeDisabled();
     await expect(page.getByRole('button', {name: 'Remove', exact: true})).toBeDisabled();
     const created = await readDrafts(page);
     await chooseNotebook(page, NOTEBOOK_TEXT);
@@ -386,7 +458,7 @@ test('navigation stays busy until it settles, and a rejected navigation permits 
 
     await page.evaluate(() => document.dispatchEvent(new Event('reject-notebook-navigation')));
     await expect(page.getByRole('alert')).toHaveText('Navigation was refused.');
-    await expect(page.locator('input[type="file"]')).toBeEnabled();
+    await expect(notebookPicker(page)).toBeEnabled();
     await expect(page.getByRole('button', {name: 'Remove', exact: true})).toBeEnabled();
     expect(await readDrafts(page)).toEqual(created);
   } finally {
@@ -435,6 +507,34 @@ async function chooseNotebook(page: Page, text: string): Promise<void> {
     mimeType: 'text/markdown',
     buffer: Buffer.from(text)
   });
+}
+
+async function chooseSidebarNotebook(page: Page, text: string): Promise<void> {
+  const sidebar = await openSidebar(page);
+  const open = sidebar.getByRole('button', {name: 'Open notebook', exact: true});
+  await expect(open).toBeEnabled();
+  const choosing = page.waitForEvent('filechooser');
+  await open.click();
+  const picker = await choosing;
+  await picker.setFiles({
+    name: FILE_NAME,
+    mimeType: 'text/markdown',
+    buffer: Buffer.from(text)
+  });
+}
+
+/** @sideEffect Activates Download through the visible bar or its folded menu. */
+async function clickDownload(page: Page): Promise<void> {
+  const download = page.getByRole('button', {name: 'Download', exact: true});
+  if (await download.isVisible()) {
+    await download.click();
+    return;
+  }
+  await page.getByRole('button', {name: 'More actions', exact: true}).click();
+  await page
+    .getByRole('menu', {name: 'More actions', exact: true})
+    .getByRole('menuitem', {name: 'Download', exact: true})
+    .click();
 }
 
 async function editImportedNotebook(page: Page): Promise<void> {

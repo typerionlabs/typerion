@@ -1,3 +1,4 @@
+import type {HotkeyChord} from '@tanstack/react-hotkeys';
 import {useId, useRef} from 'react';
 import type {ComponentProps, MouseEvent, ReactNode} from 'react';
 import {Focusable} from 'react-aria-components';
@@ -6,6 +7,7 @@ import type {ButtonLook} from '#/Button.tsx';
 import {EARLY_PRESS_ATTRIBUTE, takeEarlyInput, useEarlyInput} from '#/earlyInput.ts';
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
+import {computeAriaShortcuts} from '#/shortcuts.ts';
 import {Tooltip} from '#/Tooltip.tsx';
 import {useIsHydrated} from '#/useIsHydrated.ts';
 import {cx} from '#styled-system/css/index.js';
@@ -15,20 +17,36 @@ import {button} from '#styled-system/recipes/index.js';
  * Types.
  */
 
-export type NativeButtonProps = ButtonLook & {
-  onPress: () => void;
-  isDisabled?: boolean;
-  children: ReactNode;
-  /** An icon before the words, as decoration: the words name the action. */
-  glyph?: Glyph;
-  /** A name fuller than the words shown, such as `Restart clock` on a button that reads `Restart`. */
-  'aria-label'?: string;
-  className?: string;
-};
+export type NativeButtonProps = ButtonLook &
+  Pick<
+    ComponentProps<'button'>,
+    'aria-controls' | 'aria-expanded' | 'aria-haspopup' | 'ref' | 'suppressHydrationWarning'
+  > & {
+    onPress: () => void;
+    isDisabled?: boolean;
+    /** A page bootstrap may handle the early press itself, rather than queue it for hydration. */
+    beforeHydration?: 'adopt' | 'external';
+    children: ReactNode;
+    /** An icon before the words, as decoration: the words name the action. */
+    glyph?: Glyph;
+    /** A name fuller than the words shown, such as `Restart clock` on a button that reads `Restart`. */
+    'aria-label'?: string;
+    className?: string;
+  };
 
 /** `label` is both its name and its tooltip, such as `Play clock`. */
 export type NativeIconButtonProps = Pick<ButtonLook, 'size' | 'variant'> &
-  Pick<NativeButtonProps, 'onPress' | 'isDisabled'> & {glyph: Glyph; label: string};
+  Pick<
+    NativeButtonProps,
+    | 'onPress'
+    | 'isDisabled'
+    | 'beforeHydration'
+    | 'aria-controls'
+    | 'aria-expanded'
+    | 'aria-haspopup'
+    | 'ref'
+    | 'suppressHydrationWarning'
+  > & {glyph: Glyph; label: string; shortcut?: HotkeyChord};
 
 /*
  * Constants.
@@ -58,14 +76,17 @@ export function NativeButton({
   variant,
   size,
   className,
-  'aria-label': ariaLabel
+  beforeHydration = 'adopt',
+  'aria-label': ariaLabel,
+  ...attributes
 }: NativeButtonProps) {
-  const pressProps = useNativePress(onPress);
+  const pressProps = useNativePress(onPress, beforeHydration);
   return (
     <button
       className={cx(button({variant, size, element: 'native'}), className)}
       type="button"
       {...KEEP_SERVER_STATE}
+      {...attributes}
       {...pressProps}
       disabled={isDisabled}
       aria-label={ariaLabel}
@@ -83,23 +104,28 @@ export function NativeButton({
 export function NativeIconButton({
   glyph,
   label,
+  shortcut,
   onPress,
   isDisabled = false,
   variant,
-  size
+  size,
+  beforeHydration = 'adopt',
+  ...attributes
 }: NativeIconButtonProps) {
-  const pressProps = useNativePress(onPress);
+  const pressProps = useNativePress(onPress, beforeHydration);
   return (
-    <Tooltip label={label}>
+    <Tooltip label={label} shortcut={shortcut}>
       {/* Told when its button can't take focus, which it otherwise expects of it. */}
       <Focusable isDisabled={isDisabled}>
         <IconFace
           className={button({variant, size, element: 'native', shape: 'icon'})}
           type="button"
           {...KEEP_SERVER_STATE}
+          {...attributes}
           {...pressProps}
           disabled={isDisabled}
           aria-label={label}
+          aria-keyshortcuts={computeAriaShortcuts(shortcut)}
         >
           <Icon glyph={glyph} />
         </IconFace>
@@ -122,16 +148,22 @@ function IconFace(props: ComponentProps<'button'>) {
  * hydrated once, and every press after it once.
  * @sideEffect Adopts a press recorded before hydration.
  */
-function useNativePress(onPress: () => void) {
+function useNativePress(onPress: () => void, beforeHydration: 'adopt' | 'external') {
   const buttonId = useId();
   const isHydrated = useIsHydrated();
   // The time of the early press adopted, so React's replay of that same press, when it came as the page
   // woke, isn't a second one.
   const adoptedRef = useRef<string | undefined>(undefined);
   useEarlyInput(buttonId, pressedAt => {
+    if (beforeHydration === 'external') {
+      return;
+    }
     adoptedRef.current = pressedAt;
     onPress();
   });
+  if (beforeHydration === 'external') {
+    return {id: buttonId, onClick: onPress};
+  }
   return {
     id: buttonId,
     [EARLY_PRESS_ATTRIBUTE]: isHydrated ? undefined : '',

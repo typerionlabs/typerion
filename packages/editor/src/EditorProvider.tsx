@@ -2,11 +2,12 @@ import {QueryClientProvider} from '@tanstack/react-query';
 import type {QueryClient} from '@tanstack/react-query';
 import {createNotebookChecker} from '@typerionlabs/compiler/browser';
 import type {NotebookChecker} from '@typerionlabs/compiler/browser';
-import {createContext, useContext, useEffect, useState} from 'react';
+import {createContext, useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Provider} from 'react-redux';
 
 import {connectBrowserPreferences} from '#/browserPreferences.ts';
+import {drawerClosed} from '#/state/chrome.ts';
 import {createEditorStore} from '#/state/store.ts';
 import type {EditorHost} from '#/types/host.ts';
 
@@ -38,6 +39,14 @@ export function EditorProvider({
 }) {
   const [checker] = useState(() => createNotebookChecker({resolve: host.resolve}));
   const [store] = useState(createEditorStore);
+  const pathname = host.usePathname();
+  const previousPathname = useRef(pathname);
+  useLayoutEffect(() => {
+    if (previousPathname.current !== pathname) {
+      previousPathname.current = pathname;
+      store.dispatch(drawerClosed());
+    }
+  }, [pathname, store]);
   useEffect(() => () => checker.dispose(), [checker]);
   useEffect(() => connectBrowserPreferences(store, window), [store]);
   return (

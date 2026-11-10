@@ -15,7 +15,8 @@ import {DraftPage} from '#/DraftPage.tsx';
 import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {NotebookView} from '#/NotebookView.tsx';
-import {expectViewFrameText, renderRunnablePage} from '#/runtimePage.fixture.tsx';
+import {PageFrame} from '#/PageFrame.tsx';
+import {expectViewFrameText, pressRunAll, renderRunnablePage} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {renderTextTemplate} from '#/textRendering.ts';
 
@@ -341,7 +342,13 @@ export const ready = true;
         host={createMemoryHost({sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`})}
         queryClient={new QueryClient()}
       >
-        <NotebookView notebookId="author-citation" notebook={notebook} notices={null} onEdit={onEdit} />
+        <NotebookView
+          notebookId="author-citation"
+          notebook={notebook}
+          notices={null}
+          onEdit={onEdit}
+          renderFrame={frame => <PageFrame {...frame} />}
+        />
       </EditorProvider>
     );
     const sources = screen.getByRole('region', {name: 'Sources', exact: true});
@@ -474,6 +481,7 @@ Keep **this authored Markdown** unchanged.
           notebook={notebook}
           notices={null}
           onEdit={onEdit}
+          renderFrame={frame => <PageFrame {...frame} />}
         />
       </EditorProvider>
     );
@@ -626,17 +634,17 @@ test(
     await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('8');
 
     await replaceSource('renamed', "export const broken: number = 'not a number';");
-    await userEvent.click(page.getByRole('button', {name: 'Run all', exact: true}));
+    await pressRunAll();
     await expect.element(page.getByText('The notebook has type errors. Fix them to run it.')).toBeVisible();
     expect(readExport('renamed', 'seen')).toBe('7');
     await replaceSource('renamed', SLIDER_SOURCE);
-    await userEvent.click(page.getByRole('button', {name: 'Run all', exact: true}));
+    await pressRunAll();
 
     await waitForExport('renamed', 'seen', '8');
     await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('8');
     await nudgeAmount(1);
     await waitForExport('renamed', 'seen', '9');
-    await userEvent.click(page.getByRole('button', {name: 'Run all', exact: true}));
+    await pressRunAll();
     await waitForExport('renamed', 'seen', '9');
     await nudgeAmount(-1);
     await waitForExport('renamed', 'seen', '8');
@@ -667,7 +675,7 @@ ${SLIDER_SOURCE.replace('value: 5', 'value: 5 + offset')}
     await waitForExport('controls', 'seen', '7');
     await renameCell('controls', 'renamed');
     await replaceSource('dep', "throw new Error('Dependency failed at runtime.');\nexport const offset = 0;");
-    await userEvent.click(page.getByRole('button', {name: 'Run all', exact: true}));
+    await pressRunAll();
     await expect
       .element(
         page
@@ -677,7 +685,7 @@ ${SLIDER_SOURCE.replace('value: 5', 'value: 5 + offset')}
       .toBeVisible();
 
     await replaceSource('dep', 'export const offset = 0;');
-    await userEvent.click(page.getByRole('button', {name: 'Run all', exact: true}));
+    await pressRunAll();
     await waitForExport('renamed', 'seen', '7');
     await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('7');
     await nudgeAmount(1);
@@ -705,7 +713,7 @@ test(
     const name = added.element().getAttribute('aria-label')!.slice('Cell '.length);
     await replaceSource(name, SLIDER_SOURCE.replace('value: 5', 'value: 3'));
     await renameCell(name, 'renamed');
-    await userEvent.click(page.getByRole('button', {name: 'Run all', exact: true}));
+    await pressRunAll();
     await waitForExport('renamed', 'seen', '3');
     await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('3');
     await nudgeAmount(1);
@@ -735,7 +743,7 @@ test(
     await renameCell('clock', 'renamed');
     const checkpoint = Number(readExport('renamed', 'seconds'));
     await expect.element(page.getByRole('button', {name: 'Pause Clock'})).toBeVisible();
-    await userEvent.click(page.getByRole('button', {name: 'Run all', exact: true}));
+    await pressRunAll();
     await expect
       .poll(() => Number(readExport('renamed', 'seconds')), {timeout: LOAD_TIMEOUT_MS})
       .toBeGreaterThan(checkpoint);
@@ -830,7 +838,7 @@ throw new Error('Offer Retry for this notebook.');
     await mutateRetiredSurface(rawReference, 'Retired raw document');
     await expectViewFrameText(previous, 'Retired raw document');
     await replaceSource('renamed', "export const broken: number = 'not a number';");
-    await userEvent.click(page.getByRole('button', {name: 'Run all', exact: true}));
+    await pressRunAll();
     await expect.element(page.getByText('The notebook has type errors. Fix them to run it.')).toBeVisible();
     expect(previous.element()).toBe(oldFrame);
     await expectViewFrameText(previous, 'Retired raw document');
@@ -839,7 +847,7 @@ throw new Error('Offer Retry for this notebook.');
       'renamed',
       `import {view} from 'typerion:view';\nconst document = view.ownerDocument;\ndocument.body.style.minHeight = '${FAILED_VIEW_HEIGHT_PX}px';\nthrow new Error('The replacement failed.');`
     );
-    await userEvent.click(page.getByRole('button', {name: 'Run all', exact: true}));
+    await pressRunAll();
     await expect
       .element(
         page.getByRole('region', {name: 'Output of cell renamed'}).getByText(/The replacement failed\./)
@@ -856,7 +864,7 @@ throw new Error('Offer Retry for this notebook.');
       .replace('Completed output', 'Replacement output')
       .replace('committed = 1', 'committed = 2');
     await replaceSource('renamed', replacementSource);
-    await userEvent.click(page.getByRole('button', {name: 'Run all', exact: true}));
+    await pressRunAll();
     await expectViewFrameText(staged, 'Replacement output');
     await waitForExport('renamed', 'committed', '2');
     expect(staged.element()).toBe(replacement);
@@ -911,7 +919,7 @@ export const selected = picked.get().map(row => row.id).join(',');
     await waitForExport('reader', 'selected', selection === 'rows' ? '"a"' : '"a,b"');
     await renameCell('choices', 'renamed');
     await userEvent.click(page.getByRole('checkbox', {name: 'Select b'}), {force: true});
-    await userEvent.click(page.getByRole('button', {name: 'Run all', exact: true}));
+    await pressRunAll();
     await waitForExport('reader', 'selected', selection === 'rows' ? '"a,b"' : '"a"');
     await expect.element(page.getByRole('checkbox', {name: 'Select a'})).toBeChecked();
     const b = page.getByRole('checkbox', {name: 'Select b'});
@@ -954,7 +962,13 @@ export const ready = true;
       host={createMemoryHost({sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`})}
       queryClient={new QueryClient()}
     >
-      <NotebookView notebookId="adjacent-citations" notebook={notebook} notices={null} onEdit={onEdit} />
+      <NotebookView
+        notebookId="adjacent-citations"
+        notebook={notebook}
+        notices={null}
+        onEdit={onEdit}
+        renderFrame={frame => <PageFrame {...frame} />}
+      />
     </EditorProvider>
   );
   const sources = screen.getByRole('region', {name: 'Sources', exact: true});

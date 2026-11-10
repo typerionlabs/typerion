@@ -1,8 +1,14 @@
+import {configureStore, createAction} from '@reduxjs/toolkit';
+import {createElement, useSyncExternalStore} from 'react';
+
 import type {EditorHost, NotebookOpening, NotebookStore} from '#/types/host.ts';
 
 /*
  * Constants.
  */
+
+const MEMORY_ORIGIN = 'http://memory.localhost';
+const pathnameChanged = createAction<string>('memoryHost/pathnameChanged');
 
 const SAMPLE_TEXT = `---
 typerion: 1
@@ -47,10 +53,19 @@ export function createMemoryHost(options: {
   /** More notebooks to keep, by id, beside the sample and the other. */
   readonly notebooks?: Readonly<Record<string, string>>;
 }): EditorHost {
+  const route = configureStore({
+    reducer: (pathname = '/', action) => (pathnameChanged.match(action) ? action.payload : pathname)
+  });
+  const subscribeToPathname = (onChange: () => void): (() => void) => route.subscribe(onChange);
+  const readPathname = (): string => route.getState();
   return {
     store: createMemoryStore(options.notebooks ?? {}),
     paths: {home: '/', edit: id => `/drafts/${id}/edit`},
-    navigate: () => undefined,
+    navigate: href => {
+      route.dispatch(pathnameChanged(new URL(href, MEMORY_ORIGIN).pathname));
+    },
+    usePathname: () => useSyncExternalStore(subscribeToPathname, readPathname, readPathname),
+    Script: ({children}) => createElement('script', {dangerouslySetInnerHTML: {__html: children}}),
     sandboxOrigin: () => options.sandboxOrigin,
     resolve: () => Promise.resolve({kind: 'missing'})
   };

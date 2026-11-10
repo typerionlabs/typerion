@@ -30,7 +30,6 @@ import {DataCellBody} from '#/DataCellBody.tsx';
 import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
 import {DisplayFrame} from '#/DisplayFrame.tsx';
-import {DownloadButton} from '#/DownloadButton.tsx';
 import {useEditor} from '#/EditorProvider.tsx';
 import {createEditorRegistry, type EditorRegistry} from '#/editorRegistry.ts';
 import {createSourceEditorSpanMapper} from '#/lib/sourceCoordinates.ts';
@@ -38,7 +37,6 @@ import {NotebookHero} from '#/NotebookHero.tsx';
 import {createNotebookLanguage} from '#/notebookLanguage.ts';
 import type {LanguagePage} from '#/notebookLanguage.ts';
 import type {NotebookText} from '#/notebookText.ts';
-import {RunAllButton} from '#/RunAllButton.tsx';
 import {listCellsEditedSince, planRun} from '#/runPlan.ts';
 import {
   askToStop,
@@ -87,9 +85,12 @@ import {
 } from '#/state/text.ts';
 import {checkCanFollowTextAnchor} from '#/textAnchors.ts';
 import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
+import type {PageAction, PageFrameProps} from '#/types/chrome.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
 import type {CellEditorLinks} from '#/types/source.ts';
+import {useNotebookDownload} from '#/useNotebookDownload.tsx';
 import {useNotebookRuntime} from '#/useNotebookRuntime.ts';
+import {useRunAllAction} from '#/useRunAllAction.ts';
 import {ViewFrame} from '#/ViewFrame.tsx';
 import {css, cva} from '#styled-system/css/index.js';
 
@@ -121,6 +122,7 @@ type NotebookChecking = {
   openings: number;
   running: (RunRequest & {readonly promise: Promise<void>}) | undefined;
   restoringCells: Set<string>;
+  restoreRuntime: RuntimeHost | undefined;
 };
 
 type StartCheckedRun = (
@@ -199,7 +201,8 @@ export function NotebookView({
   notebookId,
   notebook,
   notices,
-  onEdit
+  onEdit,
+  renderFrame
 }: {
   readonly notebookId: string;
   /** The notebook as opened. The store holds its shape, and the editors each cell's text, from then on. */
@@ -208,6 +211,8 @@ export function NotebookView({
   readonly notices: ReactNode;
   /** An edit. `readNotebook` reads the whole notebook, which waits until it's needed. */
   readonly onEdit: (readNotebook: () => Notebook) => void;
+  /** The page owns its frame. The notebook supplies its live heading, actions and body. */
+  readonly renderFrame: (frame: PageFrameProps) => ReactNode;
 }) {
   const {host, checker} = useEditor();
   const store = useEditorStore();
@@ -215,11 +220,10 @@ export function NotebookView({
   const [editors] = useState(createEditorRegistry);
   const {hero, rows, text, references, sourceNavigation} = useNotebookDocument(notebookId, notebook, editors);
   const sourcesRef = useRef(readSources(notebook));
-  const {runs, runtimeRef, frameRef, frameKey, restartRuntime, listRef} = useNotebookRuntime(
+  const {runs, runtimeRef, frameRef, frameKey, restartRuntime, listRef, queryTable} = useNotebookRuntime(
     host.sandboxOrigin(notebookId),
     host.sandboxSeparation ?? 'host'
   );
-  const restoreRuntimeRef = useRef<RuntimeHost | undefined>(undefined);
   const checkingRef = useRef<NotebookChecking>({
     latest: undefined,
     timer: undefined,
@@ -228,7 +232,8 @@ export function NotebookView({
     isOpen: true,
     openings: 0,
     running: undefined,
-    restoringCells: new Set()
+    restoringCells: new Set(),
+    restoreRuntime: undefined
   });
 
   const readNotebook = (): Notebook =>
@@ -387,14 +392,14 @@ export function NotebookView({
       return;
     }
     dispatch(runStarted(listCellsEditedSince(checking.lastEditByCell, checked.editCount)));
-    const restore = restoreRuntimeRef.current === runtime ? 'all' : checking.restoringCells;
+    const restore = checking.restoreRuntime === runtime ? 'all' : checking.restoringCells;
     const cells = restoreReaderState(runtime, plan.cells, runs.read(), restore);
     const runId = runtime.run(cells, plan.moduleUrlByPackage);
     runs.update(current => prepareRunSources(current, runId, sources));
     for (const cell of plan.cells) {
       checking.restoringCells.delete(cell.name);
     }
-    restoreRuntimeRef.current = undefined;
+    checking.restoreRuntime = undefined;
   };
 
   /**
@@ -424,6 +429,7 @@ export function NotebookView({
     checking.running = {...request, promise};
     return promise;
   };
+  const pageActions = useNotebookActions(readNotebook, () => void runNotebook(undefined, 'press'));
 
   // The cells' chrome starts afresh with each notebook, before its first check lands.
   const openNotebook = useEffectEvent(() => {
@@ -446,20 +452,13 @@ export function NotebookView({
       editors.cancelPendingFocus();
       checking.isOpen = false;
       checking.restoringCells.clear();
-      restoreRuntimeRef.current = undefined;
+      checking.restoreRuntime = undefined;
       checking.latest = undefined;
       checking.running = undefined;
       window.clearTimeout(checking.timer);
       dispatch(notebookClosed());
     };
   }, [dispatch, editors]);
-
-  // One function for the notebook's life, so a table asks again only as what it asks changes.
-  const [queryTable] = useState(
-    () =>
-      (cellName: string, query: TableQuery): Promise<TablePage | undefined> =>
-        runtimeRef.current?.queryTable(cellName, query) ?? Promise.resolve(undefined)
-  );
 
   const retryRuntime = async (): Promise<void> => {
     const {openings} = checkingRef.current;
@@ -470,7 +469,7 @@ export function NotebookView({
       checkingRef.current.openings === openings &&
       runtimeRef.current === runtime
     ) {
-      restoreRuntimeRef.current = runtime;
+      checkingRef.current.restoreRuntime = runtime;
       await runNotebook(undefined, 'press');
     }
   };
@@ -526,36 +525,47 @@ export function NotebookView({
   const referenceProblems = text?.referenceProblems ?? NO_PROBLEMS;
 
   return (
-    <div className={notebookColumn} onClickCapture={sourceNavigation.onCitationClick}>
-      <NotebookHero
-        title={hero.title}
-        summary={hero.summary}
-        onTitleChange={title => changeHero(titleChanged(title))}
-        onSummaryChange={summary => changeHero(summaryChanged(summary))}
-      />
-      {notices}
-      <div className={statusRow}>
-        <CheckLine runs={runs} onRetry={() => void retryRuntime()} />
-        <DownloadButton readNotebook={readNotebook} />
-        <RunAllButton onRunAll={() => void runNotebook(undefined, 'press')} />
-      </div>
-      <CellList rows={rows} listRef={listRef} authoring={authoring} renderCell={renderCell} />
-      <SourcesEditor
-        source={references}
-        readSource={readReferences}
-        problems={referenceProblems}
-        checkedSource={references}
-        onViewChange={sourceNavigation.onViewChange}
-        onFocusRequested={editors.cancelPendingFocus}
-        onSourceChange={source => {
-          dispatch(referencesChanged(source));
-          noteCellsChange();
-        }}
-        onRun={() => {
-          checkNow();
-        }}
-      />
-      <iframe key={frameKey} ref={frameRef} title="Notebook runtime" hidden />
+    <div onClickCapture={sourceNavigation.onCitationClick}>
+      {renderFrame({
+        title: hero.title,
+        heading: (
+          <div className={notebookHeading}>
+            <NotebookHero
+              title={hero.title}
+              summary={hero.summary}
+              onTitleChange={title => changeHero(titleChanged(title))}
+              onSummaryChange={summary => changeHero(summaryChanged(summary))}
+            />
+            {notices}
+          </div>
+        ),
+        actions: pageActions.actions,
+        children: (
+          <div className={notebookColumn}>
+            <div className={statusRow}>
+              <CheckLine runs={runs} onRetry={() => void retryRuntime()} />
+            </div>
+            <CellList rows={rows} listRef={listRef} authoring={authoring} renderCell={renderCell} />
+            <SourcesEditor
+              source={references}
+              readSource={readReferences}
+              problems={referenceProblems}
+              checkedSource={references}
+              onViewChange={sourceNavigation.onViewChange}
+              onFocusRequested={editors.cancelPendingFocus}
+              onSourceChange={source => {
+                dispatch(referencesChanged(source));
+                noteCellsChange();
+              }}
+              onRun={() => {
+                checkNow();
+              }}
+            />
+            <iframe key={frameKey} ref={frameRef} title="Notebook runtime" hidden />
+            {pageActions.dialog}
+          </div>
+        )
+      })}
     </div>
   );
 }
@@ -651,6 +661,8 @@ function computeNotebookCellProblems(
  * Styles.
  */
 
+const notebookHeading = css({display: 'flex', flexDirection: 'column', gap: 'notebook'});
+
 /** The column a cell lays itself out by: its width, not the window's, since a sidebar takes some. */
 const notebookColumn = css({
   containerName: 'article',
@@ -679,6 +691,15 @@ const checkLine = cva({
 /*
  * Helpers.
  */
+
+function useNotebookActions(
+  readNotebook: () => Notebook,
+  onRunAll: () => void
+): {readonly actions: readonly PageAction[]; readonly dialog: ReactNode} {
+  const download = useNotebookDownload(readNotebook);
+  const runAllAction = useRunAllAction(onRunAll);
+  return {actions: [download.action, runAllAction], dialog: download.dialog};
+}
 
 async function runCheckedNotebook(
   checked: NotebookCheck,

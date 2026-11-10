@@ -3,6 +3,7 @@ import {useDispatch, useSelector, useStore} from 'react-redux';
 
 import {cellsSlice} from '#/state/cells.ts';
 import {checkSlice} from '#/state/check.ts';
+import {chromeSlice} from '#/state/chrome.ts';
 import {draftSlice} from '#/state/draft.ts';
 import {notebookSlice} from '#/state/notebook.ts';
 import {preferencesSlice} from '#/state/preferences.ts';
@@ -15,6 +16,7 @@ import {textSlice} from '#/state/text.ts';
 const rootReducer = combineSlices(
   cellsSlice,
   checkSlice,
+  chromeSlice,
   draftSlice,
   notebookSlice,
   preferencesSlice,

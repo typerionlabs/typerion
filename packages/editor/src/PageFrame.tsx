@@ -1,0 +1,254 @@
+import {
+  BrandMark,
+  Button,
+  chooseTheme,
+  computeThemeToggleLabel,
+  Icon,
+  IconButton,
+  Link,
+  Menu,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+  moreVerticalGlyph,
+  PendingLabel,
+  ThemeToggle,
+  themeDarkGlyph,
+  themeLightGlyph,
+  useShownTheme
+} from '@typerionlabs/ui';
+import {useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import type {RefObject} from 'react';
+
+import {useEditor} from '#/EditorProvider.tsx';
+import {ShellContext} from '#/shellContext.ts';
+import {SidebarToggle} from '#/SidebarToggle.tsx';
+import type {PageAction, PageFrameProps} from '#/types/chrome.ts';
+import {css, cva} from '#styled-system/css/index.js';
+
+const BRAND_MARK_SIZE = 22;
+const WIDE_ACTION_COUNT = 4;
+const NO_ACTIONS: readonly PageAction[] = [];
+
+type Fold = 'none' | 'normal' | 'wide';
+
+/** The page's sole main landmark, with its own sticky bar and editable heading. */
+export function PageFrame({title, heading, actions = NO_ACTIONS, primary, children}: PageFrameProps) {
+  const {host} = useEditor();
+  const pathname = host.usePathname();
+  const isInShell = useContext(ShellContext) !== undefined;
+  const barRef = useRef<HTMLElement>(null);
+  const controls = primary === undefined ? actions : [...actions, primary];
+  const fold = computeFold(controls.length);
+  return (
+    <main className={frame}>
+      <header ref={barRef} className={bar} data-page-bar>
+        <div className={barStart}>
+          {isInShell ? (
+            <>
+              <SidebarToggle placement="page" />
+              <span className={barTitle}>{title}</span>
+            </>
+          ) : (
+            <div className={wordmark}>
+              <Link href={host.paths.home}>
+                <BrandMark size={BRAND_MARK_SIZE} />
+                Typerion
+              </Link>
+            </div>
+          )}
+        </div>
+        <div className={barEnd({fold})}>
+          {controls.map(action => (
+            <ActionButton
+              key={action.id}
+              action={action}
+              emphasis={action === primary ? 'primary' : 'quiet'}
+            />
+          ))}
+          <ThemeToggle />
+        </div>
+        {fold !== 'none' && <BarOverflow key={pathname} actions={controls} barRef={barRef} fold={fold} />}
+      </header>
+      <div className={body}>
+        {heading !== undefined && <div>{heading}</div>}
+        {children}
+      </div>
+    </main>
+  );
+}
+
+function ActionButton({action, emphasis}: {action: PageAction; emphasis: 'primary' | 'quiet'}) {
+  const props = {
+    isDisabled: action.isDisabled,
+    isPending: action.isPending,
+    onPress: action.onAction,
+    variant: emphasis
+  } as const;
+  if (action.shape === 'icon' && action.glyph !== undefined) {
+    return <IconButton {...props} glyph={action.glyph} label={action.label} shortcut={action.shortcut} />;
+  }
+  return (
+    <Button {...props}>
+      {action.glyph !== undefined && <Icon glyph={action.glyph} size="label" />}
+      <PendingLabel isPending={action.isPending === true} placement="trailing">
+        {action.label}
+      </PendingLabel>
+    </Button>
+  );
+}
+
+function BarOverflow({
+  actions,
+  barRef,
+  fold
+}: {
+  actions: readonly PageAction[];
+  barRef: RefObject<HTMLElement | null>;
+  fold: Fold;
+}) {
+  const overflowRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef(actions);
+  const deferredRef = useRef<number | undefined>(undefined);
+  const [isOpen, setIsOpen] = useState(false);
+  const shownTheme = useShownTheme();
+  useLayoutEffect(() => {
+    actionsRef.current = actions;
+  });
+  useLayoutEffect(() => () => window.cancelAnimationFrame(deferredRef.current ?? 0), []);
+  useEffect(() => {
+    const bar = barRef.current;
+    if (bar === null) {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      if (overflowRef.current?.getClientRects().length === 0) {
+        window.cancelAnimationFrame(deferredRef.current ?? 0);
+        setIsOpen(false);
+      }
+    });
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [barRef]);
+
+  // Let the menu restore its trigger's focus before an operation opens another focus scope.
+  const defer = (act: () => void): void => {
+    setIsOpen(false);
+    window.cancelAnimationFrame(deferredRef.current ?? 0);
+    deferredRef.current = window.requestAnimationFrame(() => {
+      deferredRef.current = window.requestAnimationFrame(act);
+    });
+  };
+  return (
+    <div ref={overflowRef} className={overflow({fold})}>
+      <MenuTrigger isOpen={isOpen} onOpenChange={setIsOpen}>
+        <IconButton glyph={moreVerticalGlyph} label="More actions" variant="quiet" />
+        <Menu placement="bottom end" aria-label="More actions" autoFocus="first">
+          {actions.map(action => (
+            <MenuItem
+              key={action.id}
+              id={`page:${action.id}`}
+              icon={action.glyph}
+              lead="icon-room"
+              isDisabled={action.isDisabled === true || action.isPending === true}
+              onAction={() =>
+                defer(() => {
+                  const current = actionsRef.current.find(candidate => candidate.id === action.id);
+                  if (current !== undefined && current.isDisabled !== true && current.isPending !== true) {
+                    current.onAction();
+                  }
+                })
+              }
+            >
+              {action.label}
+            </MenuItem>
+          ))}
+          <MenuSeparator />
+          <MenuItem
+            id="theme"
+            icon={shownTheme === 'light' ? themeDarkGlyph : themeLightGlyph}
+            onAction={() => defer(() => chooseTheme(shownTheme === 'light' ? 'dark' : 'light'))}
+          >
+            {computeThemeToggleLabel(shownTheme)}
+          </MenuItem>
+        </Menu>
+      </MenuTrigger>
+    </div>
+  );
+}
+
+function computeFold(actionCount: number): Fold {
+  if (actionCount === 0) {
+    return 'none';
+  }
+  return actionCount >= WIDE_ACTION_COUNT ? 'wide' : 'normal';
+}
+
+const frame = css({minWidth: 'none'});
+const bar = css({
+  position: 'sticky',
+  top: 'none',
+  zIndex: 'bar',
+  boxSizing: 'border-box',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'pageBar.gap',
+  minHeight: 'pageBar',
+  paddingInline: 'pageBar.inline',
+  paddingBlock: 'pageBar.block',
+  backgroundColor: 'page',
+  borderBlockEndWidth: 'control',
+  borderBlockEndStyle: 'solid',
+  borderBlockEndColor: 'border',
+  containerName: 'pageBar',
+  containerType: 'inline-size'
+});
+const barStart = css({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'pageBar.gap',
+  flex: '1 1 auto',
+  minWidth: 'none'
+});
+const barTitle = css({overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'text'});
+const barEnd = cva({
+  base: {display: 'flex', alignItems: 'center', gap: 'pageBar.gap', flex: 'none'},
+  variants: {
+    fold: {
+      none: {},
+      normal: {'@pageBar/pageActionsDown': {display: 'none'}},
+      wide: {'@pageBar/pageActionsWideDown': {display: 'none'}}
+    }
+  }
+});
+const overflow = cva({
+  base: {display: 'none', flex: 'none'},
+  variants: {
+    fold: {
+      none: {},
+      normal: {'@pageBar/pageActionsDown': {display: 'flex'}},
+      wide: {'@pageBar/pageActionsWideDown': {display: 'flex'}}
+    }
+  }
+});
+const wordmark = css({
+  '& > a': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 'pageBar.gap',
+    fontFamily: 'heading',
+    fontSize: 'pageBrand',
+    letterSpacing: 'pageBrand',
+    textTransform: 'uppercase',
+    color: 'text',
+    textDecoration: 'none',
+    whiteSpace: 'nowrap'
+  }
+});
+const body = css({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'notebook',
+  minWidth: 'none',
+  padding: 'page'
+});

@@ -92,10 +92,16 @@ const SPLIT_COLUMN = '58rem';
  * columns side by side need. Below `dateRangeStack` and `dateTimeStack` a date picker's line can't
  * hold its field and its reset side by side, so the field stacks.
  */
-export const containers = {split: SPLIT_COLUMN, dateRangeStack: '25rem', dateTimeStack: '22rem'} as const;
+export const containers = {
+  split: SPLIT_COLUMN,
+  dateRangeStack: '25rem',
+  dateTimeStack: '22rem',
+  pageActions: NARROW,
+  pageActionsWide: '34.5rem'
+} as const;
 
 /** Containers a layout names, so a query can ask about one past nearer containers. */
-export const containerNames = ['article'];
+export const containerNames = ['article', 'pageBar'];
 
 /** Width breakpoints, for layout and typography only. Tap targets follow the pointer, never the width. */
 export const breakpoints = {narrow: NARROW, panelSheet: '40rem', sidebar: '60rem'} as const;
@@ -208,6 +214,7 @@ export const tokens = defineTokens({
     dvh100: {value: '100dvh'},
     pct100: {value: '100%'},
     pctLessPx: {value: 'calc(100% - 1px)'},
+    pctMorePx: {value: 'calc(100% + 1px)'},
     em40: {value: '0.4em'},
     em60: {value: '0.6em'},
     em80: {value: '0.8em'},
@@ -285,6 +292,7 @@ export const tokens = defineTokens({
     41: {value: 41},
     50: {value: 50},
     60: {value: 60},
+    61: {value: 61},
     100: {value: 100}
   },
   durations: {
@@ -449,6 +457,7 @@ export const semanticTokens = defineSemanticTokens({
   },
   fontSizes: {
     control: {DEFAULT: {value: '{fontSizes.0.85}'}, sm: {value: '{fontSizes.0.8}'}},
+    pageBrand: {value: '{fontSizes.0.8}'},
     tooltip: {value: '{fontSizes.0.8}'},
     dialogHeading: {value: '{fontSizes.0.9}'},
     chip: {value: '{fontSizes.0.7}'},
@@ -480,6 +489,9 @@ export const semanticTokens = defineSemanticTokens({
     // Michroma has one weight.
     heading: {value: '{fontWeights.regular}'}
   },
+  letterSpacings: {
+    pageBrand: {value: '{letterSpacings.wide}'}
+  },
   lineHeights: {
     control: {value: '{lineHeights.1}'},
     body: {value: '{lineHeights.1.5}'},
@@ -491,6 +503,7 @@ export const semanticTokens = defineSemanticTokens({
     file: {title: {value: '{lineHeights.rem130}'}, hint: {value: '{lineHeights.rem115}'}}
   },
   sizes: {
+    pageBar: {value: '{sizes.12}'},
     dataGrid: {
       row: {value: '{sizes.px30}'},
       rowHeader: {value: '{sizes.14}'},
@@ -523,6 +536,7 @@ export const semanticTokens = defineSemanticTokens({
     // React Aria's sheet slides out only while narrower than the window, and would stay mid-exit at its
     // full width, so it leaves a pixel.
     sheet: {value: '{sizes.pctLessPx}'},
+    sheetExit: {value: '{sizes.pctMorePx}'},
     file: {lines: {value: '{sizes.40}'}},
     readableColumn: {value: '{sizes.64}'},
     splitColumn: {value: '{sizes.232}'},
@@ -565,6 +579,11 @@ export const semanticTokens = defineSemanticTokens({
     swatch: {stroke: {value: '{sizes.px4}'}, dot: {value: '{sizes.em60}'}}
   },
   spacing: {
+    pageBar: {
+      inline: {value: '{spacing.4}'},
+      block: {value: '{spacing.1.6}'},
+      gap: {value: '{spacing.2}'}
+    },
     control: {
       gap: {value: '{spacing.1.5}'},
       inline: {DEFAULT: {value: '{spacing.3}'}, sm: {value: '{spacing.2.4}'}}
@@ -748,6 +767,7 @@ export const semanticTokens = defineSemanticTokens({
     bar: {value: '{zIndex.50}'},
     panel: {value: '{zIndex.60}'},
     sheet: {value: '{zIndex.60}'},
+    earlySheet: {value: '{zIndex.61}'},
     dialog: {value: '{zIndex.100}'}
   },
   // Motion jumps for a reader who asks for less. A delay isn't motion, and a pulse is what a spinner

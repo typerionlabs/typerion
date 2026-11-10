@@ -1,7 +1,7 @@
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
-import {gotoHydrated, waitForHydration} from './page.fixture.ts';
+import {gotoHydrated, openSidebar, waitForHydration} from './page.fixture.ts';
 
 /*
  * Constants.
@@ -24,9 +24,11 @@ test('a new notebook checks and runs a TypeScript cell in its sandbox, and a rel
   page
 }, testInfo) => {
   await gotoHydrated(page, '/');
-  await page.getByRole('button', {name: 'New notebook'}).click();
+  const openingSidebar = await openSidebar(page);
+  await openingSidebar.getByRole('button', {name: 'New notebook', exact: true}).click();
   await expect(page).toHaveURL(EDIT_PATH);
   const notebookId = EDIT_PATH.exec(page.url())?.[1];
+  const notebookPath = new URL(page.url()).pathname;
 
   const source = page.locator('.cm-content[aria-label="Source of cell cell-1"]');
   await source.click();
@@ -49,7 +51,8 @@ test('a new notebook checks and runs a TypeScript cell in its sandbox, and a rel
   // A reload is this page coming back, never another tab's change to choose against.
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
-  await expect(page.getByRole('link', {name: 'Untitled'})).toHaveAttribute('aria-current', 'page');
+  const savedSidebar = await openSidebar(page);
+  await expect(savedSidebar.locator(`a[href="${notebookPath}"]`)).toHaveAttribute('aria-current', 'page');
   await page.screenshot({path: testInfo.outputPath('reloaded.png'), fullPage: true});
 });
 
@@ -57,11 +60,12 @@ test('a draft address opens its editor, and an unknown one offers a way home', a
   await page.goto('/drafts/abcdefghijklmnop');
   await expect(page).toHaveURL(/\/drafts\/abcdefghijklmnop\/edit$/);
   await expect(page.getByRole('heading', {name: 'This notebook isn’t here'})).toBeVisible();
-  await page.screenshot({path: testInfo.outputPath('missing-draft.png'), fullPage: true});
+  // Caret hiding edits input styles while these screenshots can overlap hydration.
+  await page.screenshot({path: testInfo.outputPath('missing-draft.png'), fullPage: true, caret: 'initial'});
 
   const missing = await page.goto('/no/such/page');
   expect(missing?.status()).toBe(404);
-  await page.screenshot({path: testInfo.outputPath('not-found.png'), fullPage: true});
+  await page.screenshot({path: testInfo.outputPath('not-found.png'), fullPage: true, caret: 'initial'});
   await waitForHydration(page);
   await page.getByRole('main').getByRole('link', {name: 'Go home'}).click();
   await expect(page.getByRole('heading', {name: 'Typerion'})).toBeVisible();

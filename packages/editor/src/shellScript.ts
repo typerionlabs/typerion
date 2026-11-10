@@ -1,0 +1,329 @@
+import {parseHotkey} from '@tanstack/react-hotkeys';
+
+import {token} from '#styled-system/tokens/index.js';
+
+/*
+ * Types.
+ */
+
+type ChordModifiers = {
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly alt: boolean;
+  readonly shift: boolean;
+};
+
+type SidebarKeyMatching = {
+  readonly letter: RegExp;
+  readonly latin: RegExp;
+  readonly ascii: RegExp;
+  readonly printable: RegExp;
+  readonly collator: Intl.Collator;
+};
+
+type SidebarConfig = {
+  readonly storageKey: string;
+  readonly columnQuery: string;
+  readonly sidebarId: string;
+  readonly openLabel: string;
+  readonly closeLabel: string;
+  readonly earlyDrawer: string;
+  readonly earlyDrawerClosing: string;
+  readonly liveAttribute: string;
+  readonly closedEvent: string;
+  readonly closeAttribute: string;
+  readonly hotkey: {
+    readonly key: string;
+    readonly code: string | undefined;
+    readonly mac: ChordModifiers;
+    readonly other: ChordModifiers;
+  };
+};
+
+/*
+ * Constants.
+ */
+
+export const SIDEBAR_HOTKEY = 'Mod+B';
+
+export const SIDEBAR_CHROME = {
+  storageKey: 'typerion:sidebar',
+  columnQuery: `(min-width: ${token('breakpoints.sidebar')})`,
+  sidebarId: 'notebooks-sidebar',
+  openLabel: 'Open sidebar',
+  closeLabel: 'Close sidebar',
+  earlyDrawer: 'early',
+  earlyDrawerClosing: 'closing',
+  liveAttribute: 'data-shell-live',
+  closedEvent: 'typerion:early-drawer-closed',
+  closeAttribute: 'data-early-drawer-close',
+  hotkey: computeSidebarHotkey()
+} satisfies SidebarConfig;
+
+/** Pins the stored column width before the body paints, independently of client hydration. */
+export const SHELL_HEAD_SCRIPT = `(${initializeSidebar.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)});`;
+
+/** Runs after the shell markup, before hydration. Theme and citation behavior keep their own owners. */
+export const SHELL_SCRIPT = `(${installSidebar.toString()})(${JSON.stringify(SIDEBAR_CHROME)}, ${checkIsSidebarHotkey.toString()}, ${checkIsSidebarKey.toString()});`;
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Sets the first-paint column state from browser storage. */
+function initializeSidebar(storageKey: string): void {
+  const root = document.documentElement;
+  try {
+    if (window.localStorage.getItem(storageKey) === 'open') {
+      root.dataset.sidebar = 'open';
+    } else {
+      root.dataset.sidebar = 'closed';
+    }
+  } catch {
+    root.dataset.sidebar = 'closed';
+  }
+}
+
+function computeSidebarHotkey(): SidebarConfig['hotkey'] {
+  const mac = parseHotkey(SIDEBAR_HOTKEY, 'mac');
+  const other = parseHotkey(SIDEBAR_HOTKEY, 'windows');
+  if (mac.key === undefined || mac.key !== other.key) {
+    throw new Error(`The sidebar shortcut must name the same key on every platform.`);
+  }
+  const pick = ({ctrl, meta, alt, shift}: ChordModifiers): ChordModifiers => ({ctrl, meta, alt, shift});
+  return {
+    key: mac.key,
+    code: /^[A-Z]$/.test(mac.key) ? `Key${mac.key}` : undefined,
+    mac: pick(mac),
+    other: pick(other)
+  };
+}
+
+function checkIsSidebarHotkey(
+  event: KeyboardEvent,
+  hotkey: SidebarConfig['hotkey'],
+  chord: ChordModifiers,
+  matching: SidebarKeyMatching,
+  checkKey: typeof checkIsSidebarKey
+): boolean {
+  const compositionKeyCode = 229;
+  if (
+    event.isComposing ||
+    event.keyCode === compositionKeyCode ||
+    event.key === 'Process' ||
+    event.key === 'Unidentified'
+  ) {
+    return false;
+  }
+  const isModified =
+    event.ctrlKey === chord.ctrl &&
+    event.metaKey === chord.meta &&
+    event.altKey === chord.alt &&
+    event.shiftKey === chord.shift;
+  return isModified && checkKey(event, hotkey, matching);
+}
+
+function checkIsSidebarKey(
+  event: KeyboardEvent,
+  hotkey: SidebarConfig['hotkey'],
+  matching: SidebarKeyMatching
+): boolean {
+  const key = event.key.normalize('NFC');
+  if (key === hotkey.key || (matching.letter.test(key) && matching.collator.compare(key, hotkey.key) === 0)) {
+    return true;
+  }
+  if (event.code !== hotkey.code) {
+    return false;
+  }
+  if (key === 'Dead') {
+    return true;
+  }
+  // Mod+B keeps Latin layout keys logical and uses physical positions only for other printable keys.
+  return matching.printable.test(key) && !matching.ascii.test(key) && !matching.latin.test(key);
+}
+
+/**
+ * Self-contained because the server embeds this function, not a client-module dependency graph.
+ * @sideEffect Adopts stored column visibility and owns the drawer until React takes over.
+ */
+function installSidebar(
+  config: SidebarConfig,
+  checkHotkey: typeof checkIsSidebarHotkey,
+  checkKey: typeof checkIsSidebarKey
+): void {
+  const root = document.documentElement;
+  const column = window.matchMedia(config.columnQuery);
+  const syncToggles = (): void => {
+    const isShown = column.matches
+      ? root.dataset.sidebar === 'open'
+      : root.dataset.sidebarDrawer === config.earlyDrawer;
+    for (const toggle of document.querySelectorAll('[data-sidebar-toggle]')) {
+      toggle.setAttribute('aria-expanded', String(isShown));
+      toggle.setAttribute('aria-label', isShown ? config.closeLabel : config.openLabel);
+    }
+  };
+  const toggle = (): void => {
+    const isOpening = root.dataset.sidebar !== 'open';
+    if (isOpening) {
+      root.dataset.sidebar = 'open';
+    } else {
+      root.dataset.sidebar = 'closed';
+    }
+    try {
+      window.localStorage.setItem(config.storageKey, isOpening ? 'open' : 'closed');
+    } catch {
+      // The current page still works when storage is unavailable.
+    }
+    syncToggles();
+  };
+  const isEarlyDrawerOpen = (): boolean => root.dataset.sidebarDrawer === config.earlyDrawer;
+  const readTrack = (): HTMLElement | undefined =>
+    document.getElementById(config.sidebarId)?.parentElement ?? undefined;
+  const readPageBeside = (): readonly Element[] => {
+    const track = readTrack();
+    return [...(track?.parentElement?.children ?? [])].filter(element => element !== track);
+  };
+  const slide = (track: HTMLElement, left: number): void => {
+    const isReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    track.scrollTo({left, behavior: isReduced ? 'auto' : 'smooth'});
+  };
+  const readShutLeft = (track: HTMLElement): number => track.scrollWidth - track.clientWidth;
+  const SHUT_SLACK_PX = 1;
+  const motion = {isOpening: false};
+  const openEarlyDrawer = (): void => {
+    const track = readTrack();
+    if (track === undefined) {
+      throw new Error('The sidebar drawer needs its rendered track.');
+    }
+    const isShown = root.hasAttribute('data-sidebar-drawer');
+    root.dataset.sidebarDrawer = config.earlyDrawer;
+    for (const element of readPageBeside()) {
+      element.setAttribute('inert', '');
+    }
+    track.querySelector<HTMLElement>(`[${config.closeAttribute}]`)?.focus({preventScroll: true});
+    motion.isOpening = true;
+    syncToggles();
+    if (isShown) {
+      slide(track, 0);
+      return;
+    }
+    // WebKit needs two laid-out frames before a reopened scroller accepts smooth scrolling.
+    track.scrollLeft = readShutLeft(track);
+    window.requestAnimationFrame(() =>
+      window.requestAnimationFrame(() => {
+        if (isEarlyDrawerOpen()) {
+          slide(track, 0);
+        }
+      })
+    );
+  };
+  const releasePage = (): void => {
+    root.dataset.sidebarDrawer = config.earlyDrawerClosing;
+    for (const element of readPageBeside()) {
+      element.removeAttribute('inert');
+    }
+    syncToggles();
+    document.dispatchEvent(new Event(config.closedEvent));
+    document
+      .querySelector<HTMLElement>('[data-page-bar] [data-sidebar-toggle]')
+      ?.focus({preventScroll: true});
+  };
+  const closeEarlyDrawer = (): void => {
+    const track = readTrack();
+    releasePage();
+    if (track === undefined || column.matches) {
+      delete root.dataset.sidebarDrawer;
+      return;
+    }
+    motion.isOpening = false;
+    if (track.scrollLeft >= readShutLeft(track) - SHUT_SLACK_PX) {
+      delete root.dataset.sidebarDrawer;
+      return;
+    }
+    slide(track, readShutLeft(track));
+  };
+  document.addEventListener(
+    'scroll',
+    event => {
+      const track = readTrack();
+      if (track === undefined || event.target !== track) {
+        return;
+      }
+      if (track.scrollLeft <= 0) {
+        motion.isOpening = false;
+        return;
+      }
+      if (motion.isOpening || track.scrollLeft < readShutLeft(track) - SHUT_SLACK_PX) {
+        return;
+      }
+      if (isEarlyDrawerOpen()) {
+        releasePage();
+      }
+      delete root.dataset.sidebarDrawer;
+    },
+    {capture: true}
+  );
+  document.addEventListener(
+    'click',
+    event => {
+      const target = event.target instanceof Element ? event.target : undefined;
+      if (isEarlyDrawerOpen() && target?.closest(`[${config.closeAttribute}]`)) {
+        event.stopImmediatePropagation();
+        closeEarlyDrawer();
+        return;
+      }
+      if (root.hasAttribute(config.liveAttribute) || !target?.closest('[data-sidebar-toggle]')) {
+        return;
+      }
+      // The bootstrap consumes the press, so React must not replay it as another toggle.
+      event.stopImmediatePropagation();
+      if (column.matches) {
+        toggle();
+      } else {
+        openEarlyDrawer();
+      }
+    },
+    {capture: true}
+  );
+  const isMac = `${navigator.platform} ${navigator.userAgent}`.toLowerCase().includes('mac');
+  const chord = isMac ? config.hotkey.mac : config.hotkey.other;
+  const matching: SidebarKeyMatching = {
+    letter: /^\p{Letter}$/u,
+    latin: /^\p{Script_Extensions=Latin}$/u,
+    ascii: /^[!-~]$/,
+    printable: /^.$/su,
+    collator: new Intl.Collator(undefined, {sensitivity: 'accent'})
+  };
+  document.addEventListener(
+    'keydown',
+    event => {
+      const isHotkey =
+        !root.hasAttribute(config.liveAttribute) &&
+        checkHotkey(event, config.hotkey, chord, matching, checkKey);
+      if (
+        isHotkey &&
+        !root.hasAttribute(config.liveAttribute) &&
+        column.matches &&
+        document.getElementById(config.sidebarId) !== null
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        toggle();
+        return;
+      }
+      if (event.key === 'Escape' && isEarlyDrawerOpen()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeEarlyDrawer();
+      }
+    },
+    {capture: true}
+  );
+  column.addEventListener('change', () => {
+    if (column.matches && root.hasAttribute('data-sidebar-drawer')) {
+      closeEarlyDrawer();
+    }
+    syncToggles();
+  });
+  syncToggles();
+}

@@ -15,6 +15,7 @@ import {DraftPage} from '#/DraftPage.tsx';
 import {EditorProvider} from '#/EditorProvider.tsx';
 import {createEditorRegistry} from '#/editorRegistry.ts';
 import {createMemoryHost} from '#/host.fixture.ts';
+import {pressRunAll} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {createEditorStore} from '#/state/store.ts';
 import {moveToNeighborCell} from '#/vimCells.ts';
@@ -125,7 +126,7 @@ test(
     await userEvent.dblClick(count);
     await userEvent.fill(screen.getByRole('textbox', {name: 'Value'}), '5');
     await userEvent.keyboard('{Enter}');
-    await userEvent.click(screen.getByRole('button', {name: 'Run all', exact: true}));
+    await pressRunAll();
     await expect
       .element(
         screen
@@ -165,7 +166,7 @@ test(
     await userEvent.fill(name, 'measurements');
     await userEvent.keyboard('{Enter}');
     await expect.element(screen.getByRole('grid', {name: 'Data of cell measurements'})).toBeVisible();
-    await userEvent.click(screen.getByRole('button', {name: 'Run all', exact: true}));
+    await pressRunAll();
     await expect
       .element(
         screen

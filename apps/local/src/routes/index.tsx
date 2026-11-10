@@ -1,8 +1,14 @@
 import {createFileRoute} from '@tanstack/react-router';
-import {AppShell} from '@typerionlabs/editor';
+import {AppShell, OpenNotebookFile, PageFrame} from '@typerionlabs/editor';
+import {BrandMark} from '@typerionlabs/ui';
 
-import {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
 import {css} from '#styled-system/css/index.js';
+
+/*
+ * Constants.
+ */
+
+const TITLE_MARK_SIZE = 44;
 
 /*
  * Components.
@@ -16,9 +22,24 @@ function Home() {
   const {host} = Route.useRouteContext();
   return (
     <AppShell currentId={undefined}>
-      <h1 className={title}>Typerion</h1>
-      <p className={lede}>Interactive notebooks in your browser, kept in this browser’s storage.</p>
-      <OpenNotebookFile host={host} />
+      <PageFrame
+        title="Typerion"
+        heading={
+          <>
+            <h1 className={title}>
+              <BrandMark size={TITLE_MARK_SIZE} />
+              Typerion
+            </h1>
+            <p className={lede}>
+              Interactive notebooks in your browser, with cells in TypeScript, Python, R, SQL and more. Your
+              local drafts stay in this browser’s storage.
+            </p>
+            <OpenNotebookFile host={host} />
+          </>
+        }
+      >
+        {host.slots?.frontPage}
+      </PageFrame>
     </AppShell>
   );
 }
@@ -27,6 +48,16 @@ function Home() {
  * Styles.
  */
 
-const title = css({fontFamily: 'heading', fontSize: 'title', fontWeight: 'title', color: 'text'});
+const title = css({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 'hero.gap',
+  fontFamily: 'heading',
+  fontSize: 'title',
+  fontWeight: 'title',
+  color: 'text',
+  overflowWrap: 'anywhere'
+});
 
-const lede = css({fontSize: 'note', color: 'text.muted'});
+const lede = css({fontSize: 'note', color: 'text.muted', textWrap: 'balance', overflowWrap: 'break-word'});

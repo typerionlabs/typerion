@@ -1,9 +1,11 @@
 import {useMutation} from '@tanstack/react-query';
 import type {UseMutationResult} from '@tanstack/react-query';
-import type {EditorHost} from '@typerionlabs/editor';
 import {readNotebookFile} from '@typerionlabs/format';
-import {FileField} from '@typerionlabs/ui';
-import {useId, useRef} from 'react';
+import {Button, FileField, FileTrigger, useIsHydrated} from '@typerionlabs/ui';
+import {useId, useLayoutEffect, useRef} from 'react';
+
+import type {EditorHost} from '#/types/host.ts';
+import {css} from '#styled-system/css/index.js';
 
 /*
  * Constants.
@@ -16,15 +18,34 @@ const NOTEBOOK_FILE_TYPES = ['.typerion.md'];
  */
 
 /** Opens a picked or dropped notebook as a new draft, leaving existing drafts alone. */
-export function OpenNotebookFile({host}: {host: EditorHost}) {
+export function OpenNotebookFile({
+  host,
+  presentation = 'drop'
+}: {
+  host: EditorHost;
+  presentation?: 'drop' | 'button';
+}) {
   const labelId = useId();
   const problemId = useId();
+  const isHydrated = useIsHydrated();
   // A second choice can arrive before React paints the pending state.
   const isOpening = useRef(false);
+  const isMounted = useRef(true);
+  useLayoutEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
   const opening = useMutation({
     mutationFn: (file: File) => openNotebookFile(file, host.store),
     retry: false,
-    onSuccess: ({id}) => host.navigate(host.paths.edit(id)),
+    onSuccess: ({id}) => {
+      if (!isMounted.current) {
+        return;
+      }
+      return host.navigate(host.paths.edit(id));
+    },
     onError: () => {
       isOpening.current = false;
     }
@@ -43,6 +64,24 @@ export function OpenNotebookFile({host}: {host: EditorHost}) {
   };
   // Keep the choice unavailable through navigation, not just through the storage write.
   const isLeaving = opening.isPending || opening.isSuccess;
+  if (presentation === 'button') {
+    return (
+      <div aria-busy={isLeaving}>
+        <FileTrigger accept={NOTEBOOK_FILE_TYPES} count="one" onSelect={choose}>
+          <Button
+            className={openButton}
+            variant="quiet"
+            isDisabled={!isHydrated || isLeaving}
+            isPending={isLeaving}
+            aria-describedby={opening.isError ? problemId : undefined}
+          >
+            Open notebook
+          </Button>
+        </FileTrigger>
+        <OpenNotebookFeedback opening={opening} isLeaving={isLeaving} problemId={problemId} />
+      </div>
+    );
+  }
   return (
     <section aria-labelledby={labelId} aria-describedby={opening.isError ? problemId : undefined}>
       <h2 id={labelId}>Open notebook</h2>
@@ -104,3 +143,9 @@ async function openNotebookFile(file: File, store: EditorHost['store']): Promise
     throw new Error(`Couldn’t open ${file.name}: ${message}`, {cause: caught});
   }
 }
+
+/*
+ * Styles.
+ */
+
+const openButton = css({width: 'fill', justifyContent: 'flex-start'});

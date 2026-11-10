@@ -1,9 +1,8 @@
 import '#/index.css';
 import {composeStories} from '@storybook/react-vite';
 import type {composeStory} from '@storybook/react-vite';
-import {THEME_SCRIPT} from '@typerionlabs/ui';
 import axe from 'axe-core';
-import {afterEach, beforeAll, expect, test} from 'vitest';
+import {afterEach, expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {cdp} from 'vitest/browser';
 
@@ -35,12 +34,6 @@ const STORY_TIMEOUT_MS = 60_000;
 /*
  * Tests.
  */
-
-beforeAll(() => {
-  const script = document.createElement('script');
-  script.textContent = THEME_SCRIPT;
-  document.head.append(script);
-});
 
 afterEach(async () => {
   await emulateMedia(READER_MODES.light);

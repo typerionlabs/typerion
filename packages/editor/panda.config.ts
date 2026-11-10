@@ -10,6 +10,9 @@ export default defineConfig({
   // Tests render components to check their behavior. What they render is never the app's.
   exclude: ['src/**/*.test.{ts,tsx}'],
   outdir: 'styled-system',
+  globalCss: {
+    'html[data-sidebar-drawer]': {overflow: 'hidden'}
+  },
   theme: {
     extend: {
       // The editor's roles, each named for what it styles and drawn from the design system's scale.
@@ -17,7 +20,7 @@ export default defineConfig({
       // under a reference, since the Panda lint takes a token valued `0`, `100%`, a mix or a `calc` as
       // primitive.
       tokens: {
-        containerNames: {article: {value: 'article'}}
+        containerNames: {article: {value: 'article'}, pageBar: {value: 'pageBar'}}
       },
       semanticTokens: {
         colors: {codeSelection: {value: '{colors.selection}'}, picked: {value: '{colors.selection}'}},

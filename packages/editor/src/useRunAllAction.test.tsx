@@ -1,11 +1,12 @@
 import '#/index.css';
 import {EditorView} from '@codemirror/view';
+import {IconButton} from '@typerionlabs/ui';
 import {renderToString} from 'react-dom/server';
 import {expect, test, vi} from 'vitest';
 import {userEvent} from 'vitest/browser';
 
-import {RunAllButton} from '#/RunAllButton.tsx';
-import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
+import {pressRunAll, renderRunnablePage} from '#/runtimePage.fixture.tsx';
+import {useRunAllAction} from '#/useRunAllAction.ts';
 
 /*
  * Constants.
@@ -37,12 +38,9 @@ const TEST_TIMEOUT_MS = 60_000;
  * Tests.
  */
 
-test('Run all names its loading state before hydration and cannot run yet', () => {
-  const onRunAll = vi.fn();
-  const html = renderToString(<RunAllButton onRunAll={onRunAll} />);
-  expect(html).toContain('aria-label="Run all, loading"');
+test('Run all is unavailable before hydration', () => {
+  const html = renderToString(<RunAction onRunAll={vi.fn()} />);
   expect(html).toMatch(/<button[^>]*disabled/);
-  expect(onRunAll).not.toHaveBeenCalled();
 });
 
 test(
@@ -69,7 +67,7 @@ test(
       .toContain('doubled6');
 
     await replaceSource('config', 'export const speed = 5;');
-    await userEvent.click(screen.getByRole('button', {name: 'Run all'}));
+    await pressRunAll();
     await expect
       .poll(() => readExports(use.element()), {timeout: FIRST_RUN_TIMEOUT_MS})
       .toContain('doubled10');
@@ -81,7 +79,7 @@ test(
       .toContain('doubled14');
 
     await replaceSource('config', "export const speed: number = 'fast';");
-    await userEvent.click(screen.getByRole('button', {name: 'Run all'}));
+    await pressRunAll();
     await expect
       .poll(() => document.body.textContent, {timeout: FIRST_RUN_TIMEOUT_MS})
       .toContain('The notebook has type errors. Fix them to run it.');
@@ -157,6 +155,19 @@ throw new Error('Retry this run.');
 /*
  * Helpers.
  */
+
+function RunAction({onRunAll}: {onRunAll: () => void}) {
+  const action = useRunAllAction(onRunAll);
+  return (
+    <IconButton
+      glyph={action.glyph!}
+      label={action.label}
+      shortcut={action.shortcut}
+      isDisabled={action.isDisabled}
+      onPress={action.onAction}
+    />
+  );
+}
 
 /** Each export as its name and value run together, as the list's text reads. */
 function readExports(cell: Element): string {

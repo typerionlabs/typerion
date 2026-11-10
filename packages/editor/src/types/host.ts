@@ -1,6 +1,8 @@
 import type {DependencyResolver} from '@typerionlabs/compiler';
 import type {Notebook} from '@typerionlabs/format';
 import type {SandboxSeparation} from '@typerionlabs/runtime';
+import type {Glyph} from '@typerionlabs/ui';
+import type {ComponentType, ReactNode} from 'react';
 
 /*
  * Types.
@@ -43,6 +45,8 @@ export type NotebookStore = {
   readonly list: () => Promise<readonly NotebookSummary[]>;
   /** Synchronous, so a list draws its rows in the first paint. */
   readonly readKeptList: () => readonly NotebookSummary[];
+  /** An optional public-summary cache the shell can paint before hydration. */
+  readonly keptListStorageKey?: string;
   /** Calls `onChange` when any notebook changes, in this tab or another. Returns how to stop. */
   readonly subscribe: (onChange: () => void) => () => void;
   /** Keeps `notebook`, or a new one with one empty TypeScript cell. */
@@ -72,6 +76,16 @@ export type EditorHost = {
     readonly node?: (specifier: string, name: string | undefined) => string | undefined;
   };
   readonly navigate: (href: string, options?: {readonly replace?: boolean}) => void;
+  /** The app's current route, kept reactive by its own router. */
+  readonly usePathname: () => string;
+  /** Executes trusted generated chrome scripts once, including during server rendering. */
+  readonly Script: ComponentType<{children: string}>;
+  readonly slots?: {
+    readonly routes?: readonly {readonly label: string; readonly href: string; readonly glyph?: Glyph}[];
+    readonly corner?: ReactNode;
+    readonly frontPage?: ReactNode;
+    readonly settings?: readonly {readonly label: string; readonly render: () => ReactNode}[];
+  };
   /**
    * The sandbox origin a notebook's cells run on. Give each notebook its own where the host has names
    * to give, so one notebook's code never reaches another's storage.

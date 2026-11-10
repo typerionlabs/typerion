@@ -5,7 +5,7 @@ import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {cdp, page, userEvent} from 'vitest/browser';
 
-import {expectViewFrameText, renderRunnablePage} from '#/runtimePage.fixture.tsx';
+import {expectViewFrameText, pressRunAll, renderRunnablePage} from '#/runtimePage.fixture.tsx';
 import {ViewFrame} from '#/ViewFrame.tsx';
 
 /*
@@ -158,7 +158,7 @@ ${source}
       'renamed',
       `${failedSource}\nthrow new Error('Replacement legend must not commit.');`
     );
-    await userEvent.click(screen.getByRole('button', {name: 'Run all', exact: true}));
+    await pressRunAll();
     await expect
       .element(
         screen
@@ -184,7 +184,7 @@ ${source}
         'dep',
         "throw new Error('Unavailable at runtime.');\nexport const available = 1;"
       );
-      await userEvent.click(screen.getByRole('button', {name: 'Run all', exact: true}));
+      await pressRunAll();
       await expect
         .element(
           screen
@@ -204,7 +204,7 @@ ${source}
           .replace("'blue'", "'green'")
           .replace('Original drawing', 'Replacement drawing')
       );
-      await userEvent.click(screen.getByRole('button', {name: 'Run all', exact: true}));
+      await pressRunAll();
       await expectViewFrameText(
         screen.getByTitle('View of cell renamed', {exact: true}),
         'Replacement drawing'

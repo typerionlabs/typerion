@@ -1,0 +1,126 @@
+import '#/index.css';
+import {expect, test} from 'vitest';
+import {page, userEvent} from 'vitest/browser';
+
+import {renderEarlyShell} from '#/shellHydration.fixture.tsx';
+import {SIDEBAR_CHROME} from '#/shellScript.ts';
+
+/*
+ * Constants.
+ */
+
+const DESKTOP = {width: 1280, height: 900};
+const SIDEBAR_KEYS = [
+  {name: 'a non-ASCII Latin key', key: 'ç', composition: 'idle', isMatch: false},
+  {name: 'an IME-composing key', key: 'b', composition: 'composing', isMatch: false},
+  {name: 'a non-Latin physical B key', key: 'в', composition: 'idle', isMatch: true}
+] as const;
+
+/*
+ * Tests.
+ */
+
+test('desktop bootstrap persists real button and Mod+B changes before hydration adopts the open column', async () => {
+  const shell = await renderEarlyShell({viewport: DESKTOP, storedChoice: 'absent'});
+  const sidebar = page.getByRole('navigation', {name: 'Your notebooks', includeHidden: true});
+  expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBeNull();
+  await expect.element(sidebar).not.toBeVisible();
+
+  await page.getByRole('button', {name: 'Open sidebar', exact: true}).click();
+  await expect.element(sidebar).toBeVisible();
+  expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
+  await userEvent.keyboard('{ControlOrMeta>}b{/ControlOrMeta}');
+  await expect.element(sidebar).not.toBeVisible();
+  expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('closed');
+  await userEvent.keyboard('{ControlOrMeta>}b{/ControlOrMeta}');
+  await expect.element(sidebar).toBeVisible();
+  expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
+
+  await shell.hydrate();
+  await expect.element(sidebar).toBeVisible();
+  await sidebar.getByRole('button', {name: 'Close sidebar', exact: true}).click();
+  await expect.element(sidebar).not.toBeVisible();
+  expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('closed');
+});
+
+test('a saved desktop column is visible before hydration and remains the connected choice', async () => {
+  const shell = await renderEarlyShell({viewport: DESKTOP, storedChoice: 'open'});
+  const sidebar = page.getByRole('navigation', {name: 'Your notebooks', includeHidden: true});
+  await expect.element(sidebar).toBeVisible();
+  expect(document.documentElement.dataset.sidebar).toBe('open');
+
+  await shell.hydrate();
+  await expect.element(sidebar).toBeVisible();
+  await userEvent.keyboard('{ControlOrMeta>}b{/ControlOrMeta}');
+  await expect.element(sidebar).not.toBeVisible();
+  expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('closed');
+});
+
+test.each(SIDEBAR_KEYS)(
+  '$name matches the live shortcut policy before hydration',
+  async ({key, composition, isMatch}) => {
+    const shell = await renderEarlyShell({viewport: DESKTOP, storedChoice: 'closed'});
+    const earlyPrevented = dispatchSidebarKey(key, 'KeyB', composition);
+    const earlyChoice = document.documentElement.dataset.sidebar;
+    await shell.hydrate();
+    const connectedChoice = document.documentElement.dataset.sidebar;
+    const connectedPrevented = dispatchSidebarKey(key, 'KeyB', composition);
+    const oppositeChoice = connectedChoice === 'open' ? 'closed' : 'open';
+    const afterEvent = isMatch ? oppositeChoice : connectedChoice;
+    await userEvent.keyboard('{ControlOrMeta>}b{/ControlOrMeta}');
+    expect(document.documentElement.dataset.sidebar).toBe(afterEvent === 'open' ? 'closed' : 'open');
+    expect(connectedPrevented).toBe(isMatch);
+    expect({earlyChoice, earlyPrevented}).toEqual({
+      earlyChoice: isMatch ? 'open' : 'closed',
+      earlyPrevented: isMatch
+    });
+  }
+);
+
+test('phone bootstrap and native drawer close return focus without changing the saved desktop choice', async () => {
+  const shell = await renderEarlyShell({storedChoice: 'open'});
+  const sidebar = page.getByRole('navigation', {name: 'Your notebooks', includeHidden: true});
+  const trigger = page.getByRole('button', {name: 'Open sidebar', exact: true});
+  await expect.element(sidebar).not.toBeVisible();
+  await trigger.click();
+  await expect.poll(() => document.documentElement.dataset.sidebarDrawer).toBe('early');
+  expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
+  await userEvent.keyboard('{Escape}');
+  await expect.poll(() => document.documentElement.dataset.sidebarDrawer).toBeUndefined();
+  await expect.element(trigger).toHaveFocus();
+  expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
+
+  await shell.hydrate();
+  await trigger.click();
+  const drawer = page.getByRole('dialog', {name: 'Your notebooks'});
+  await expect.element(drawer).toBeVisible();
+  expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
+  await drawer.getByRole('button', {name: 'Close sidebar', exact: true}).click();
+  await expect.element(drawer).not.toBeInTheDocument();
+  await expect.element(trigger).toHaveFocus();
+  expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
+
+  await page.viewport(DESKTOP.width, DESKTOP.height);
+  await expect.element(sidebar).toBeVisible();
+  expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
+});
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Dispatches an actual native key event through the document's current shortcut owner. */
+function dispatchSidebarKey(key: string, code: string, composition: 'idle' | 'composing'): boolean {
+  const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
+  const event = new KeyboardEvent('keydown', {
+    key,
+    code,
+    ctrlKey: !isMac,
+    metaKey: isMac,
+    bubbles: true,
+    cancelable: true,
+    isComposing: composition === 'composing'
+  });
+  document.body.dispatchEvent(event);
+  return event.defaultPrevented;
+}

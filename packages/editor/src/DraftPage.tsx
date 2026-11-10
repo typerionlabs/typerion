@@ -9,6 +9,7 @@ import {computeOpeningState, createDraftSaver} from '#/draftSaver.ts';
 import {useEditor} from '#/EditorProvider.tsx';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import {NotebookView} from '#/NotebookView.tsx';
+import {PageFrame} from '#/PageFrame.tsx';
 import {saveStateChanged, selectSaveState, sessionClosed} from '#/state/draft.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
 import type {NotebookOpening} from '#/types/host.ts';
@@ -38,23 +39,31 @@ export function DraftPage({id}: {id: string}) {
     refetchOnWindowFocus: false
   });
   if (opening.isPending) {
-    return <p className={pageNote}>Opening the notebook…</p>;
+    return (
+      <PageFrame title="Opening notebook">
+        <p className={pageNote}>Opening the notebook…</p>
+      </PageFrame>
+    );
   }
   if (opening.isError) {
     return (
-      <p className={pageNote} role="alert">
-        {opening.error.message}
-      </p>
+      <PageFrame title="Couldn’t open notebook">
+        <p className={pageNote} role="alert">
+          {opening.error.message}
+        </p>
+      </PageFrame>
     );
   }
   if (opening.data === NOT_FOUND) {
     return (
-      <div className={pageNote}>
-        <h1 className={title}>This notebook isn’t here</h1>
-        <p>
-          It may have been deleted, or kept in another browser. <Link href={host.paths.home}>Go home</Link>
-        </p>
-      </div>
+      <PageFrame title="Notebook not found">
+        <div className={pageNote}>
+          <h1 className={title}>This notebook isn’t here</h1>
+          <p>
+            It may have been deleted, or kept in another browser. <Link href={host.paths.home}>Go home</Link>
+          </p>
+        </div>
+      </PageFrame>
     );
   }
   // A new opening, of another notebook or of this one afresh, is a new editor with its own saves.
@@ -65,10 +74,12 @@ function DraftEditor({opening}: {opening: NotebookOpening}) {
   const read = readNotebookFile(opening.text);
   if (read.notebook === undefined) {
     return (
-      <div className={pageNote}>
-        <h1 className={title}>This notebook can’t be opened</h1>
-        <p>Its file doesn’t read: {read.problems[0].code}.</p>
-      </div>
+      <PageFrame title="Couldn’t open notebook">
+        <div className={pageNote}>
+          <h1 className={title}>This notebook can’t be opened</h1>
+          <p>Its file doesn’t read: {read.problems[0].code}.</p>
+        </div>
+      </PageFrame>
     );
   }
   return <DraftNotebook opening={opening} notebook={read.notebook} />;
@@ -132,45 +143,42 @@ function DraftNotebook({opening, notebook}: {opening: NotebookOpening; notebook:
     void queryClient.refetchQueries({queryKey: computeOpeningKey(opening.id)});
   };
   return (
-    <div className={page}>
-      <NotebookView
-        notebookId={opening.id}
-        notebook={notebook}
-        notices={
-          <>
-            {saveState.kind === 'conflict' && (
-              <DraftConflict
-                problem={saveState.problem}
-                onKeepMine={() => void saver.keepMine()}
-                onDownloadMine={() => {
-                  const text = saver.readText();
-                  if (text !== undefined) {
-                    downloadNotebookText(text, notebook.title);
-                  }
-                }}
-                onTakeTheirs={takeTheirs}
-              />
-            )}
-            {saveState.kind === 'failed' && (
-              <p className={saveProblem} role="alert">
-                {saveState.retry === 'later'
-                  ? `This notebook couldn’t be saved: ${saveState.message} Your edits stay on this page, and Typerion tries again shortly.`
-                  : saveState.message}
-              </p>
-            )}
-          </>
-        }
-        onEdit={read => saver.edit(() => writeNotebookFile(read()))}
-      />
-    </div>
+    <NotebookView
+      notebookId={opening.id}
+      notebook={notebook}
+      renderFrame={frame => <PageFrame {...frame} />}
+      notices={
+        <>
+          {saveState.kind === 'conflict' && (
+            <DraftConflict
+              problem={saveState.problem}
+              onKeepMine={() => void saver.keepMine()}
+              onDownloadMine={() => {
+                const text = saver.readText();
+                if (text !== undefined) {
+                  downloadNotebookText(text, notebook.title);
+                }
+              }}
+              onTakeTheirs={takeTheirs}
+            />
+          )}
+          {saveState.kind === 'failed' && (
+            <p className={saveProblem} role="alert">
+              {saveState.retry === 'later'
+                ? `This notebook couldn’t be saved: ${saveState.message} Your edits stay on this page, and Typerion tries again shortly.`
+                : saveState.message}
+            </p>
+          )}
+        </>
+      }
+      onEdit={read => saver.edit(() => writeNotebookFile(read()))}
+    />
   );
 }
 
 /*
  * Styles.
  */
-
-const page = css({display: 'flex', flexDirection: 'column', gap: 'notebook', minWidth: 'none'});
 
 const pageNote = css({fontSize: 'note', color: 'text.muted'});
 

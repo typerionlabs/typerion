@@ -101,6 +101,7 @@ export function createBrowserStore(): NotebookStore {
       return summaries;
     },
     readKeptList,
+    keptListStorageKey: KEPT_LIST_KEY,
     subscribe: onChange => {
       try {
         const channel = new BroadcastChannel(CHANGE_CHANNEL);

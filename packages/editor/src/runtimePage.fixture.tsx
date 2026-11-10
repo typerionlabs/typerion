@@ -1,7 +1,7 @@
 import {QueryClient} from '@tanstack/react-query';
 import {expect} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {commands} from 'vitest/browser';
+import {commands, page, userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
 import {DraftPage} from '#/DraftPage.tsx';
@@ -50,6 +50,17 @@ export function renderRunnablePage(text: string): ReturnType<typeof render> {
       <DraftPage id="runnable" />
     </EditorProvider>
   );
+}
+
+/** @sideEffect Presses Run all through the visible bar or its folded menu. */
+export async function pressRunAll(): Promise<void> {
+  const direct = page.getByRole('button', {name: 'Run all', exact: true});
+  if (direct.query()) {
+    await userEvent.click(direct);
+    return;
+  }
+  await userEvent.click(page.getByRole('button', {name: 'More actions', exact: true}));
+  await userEvent.click(page.getByRole('menuitem', {name: 'Run all', exact: true}));
 }
 
 /**

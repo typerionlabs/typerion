@@ -47,6 +47,10 @@ Choose or drop a `.typerion.md` file on the local app’s home page to open a fr
 browser. Opening keeps the notebook’s metadata and lock, without replacing an existing draft.
 Malformed files report their name and line; fix the file and choose it again to retry.
 
+The sidebar starts closed. Its top-left button opens the notebooks column on a desktop or a temporary
+drawer on a phone. The browser remembers the desktop choice. Theme stays in the top bar, and page
+actions fold into More actions when the bar narrows.
+
 Choose Download in the editor to export the current notebook as `.typerion.md`, including unsaved
 source, metadata and the lock. Download works offline and does not wait for checks or runs.
 A save conflict still offers Download mine, keeping your local edits.
@@ -241,6 +245,17 @@ remove it too. Failed or skipped replacements keep the previous output and its l
 
 A retained raw DOM reference can change only the retired document, never the replacement. Renderer
 cleanup may remove its own nodes, so this is retained output rather than a universal pixel snapshot.
+
+## Editor hosts
+
+`EditorHost` supplies a reactive `usePathname` and a `Script` component for trusted core bootstrap
+scripts. The local app connects these to its router and `ScriptOnce`. Route changes close the phone
+drawer without changing the saved desktop choice. An import that finishes after navigation cannot take
+over the new page.
+
+`AppShell` owns the sidebar; `PageFrame` owns the page's single main landmark, title and actions.
+The same action callbacks serve the bar and its folded menu. Hosts extend navigation, settings,
+the sidebar corner and front-page content through the existing slots.
 
 ## Scripts
 

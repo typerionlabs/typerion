@@ -1,23 +1,17 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
-import {THEME_SCRIPT} from '@typerionlabs/ui';
 import axe from 'axe-core';
-import {beforeAll, expect, onTestFinished, test} from 'vitest';
+import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {AppShell} from '#/AppShell.tsx';
 import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
+import {PageFrame} from '#/PageFrame.tsx';
 
 const STORAGE_KEY = 'typerion:key-bindings';
 const THEME_STORAGE_KEY = 'typerion:theme';
-
-beforeAll(() => {
-  const script = document.createElement('script');
-  script.textContent = THEME_SCRIPT;
-  document.head.append(script);
-});
 
 test('the sidebar gear opens local appearance and editor settings, and every dismissal restores it', async () => {
   const previous = localStorage.getItem(STORAGE_KEY);
@@ -40,10 +34,13 @@ test('the sidebar gear opens local appearance and editor settings, and every dis
   const screen = await render(
     <EditorProvider host={host} queryClient={new QueryClient()}>
       <AppShell currentId={undefined}>
-        <h1>Notebooks</h1>
+        <PageFrame title="Notebooks">
+          <h1>Notebooks</h1>
+        </PageFrame>
       </AppShell>
     </EditorProvider>
   );
+  await userEvent.click(screen.getByRole('button', {name: 'Open sidebar', exact: true}));
   const gear = screen.getByRole('button', {name: 'Settings', exact: true});
   await userEvent.click(gear);
   await expect.element(screen.getByRole('dialog', {name: 'Settings'})).toBeVisible();

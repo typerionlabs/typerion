@@ -14,6 +14,7 @@ import {useId} from 'react';
 import {useKeyBindings} from '#/keyBindings.ts';
 import {keyBindingsChanged} from '#/state/preferences.ts';
 import {useEditorDispatch} from '#/state/store.ts';
+import type {EditorHost} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
 
 const THEMES: readonly SegmentOption<'light' | 'dark'>[] = [
@@ -21,13 +22,15 @@ const THEMES: readonly SegmentOption<'light' | 'dark'>[] = [
   {id: 'dark', label: 'Dark', icon: themeDarkGlyph}
 ];
 
-/** Browser-local preferences need no account or hosted service. */
+/** Browser preferences with optional application sections. */
 export function SettingsDialog({
   isOpen,
-  onOpenChange
+  onOpenChange,
+  sections
 }: {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
+  sections?: NonNullable<EditorHost['slots']>['settings'];
 }) {
   const hintId = useId();
   const keyBindings = useKeyBindings();
@@ -62,6 +65,14 @@ export function SettingsDialog({
           At a cell&apos;s first or last line, j and k move to the next cell.
         </p>
       </section>
+      {sections?.map((extra, index) => (
+        <section className={section} aria-labelledby={`${hintId}-extra-${index}`} key={extra.label}>
+          <h3 className={sectionHeading} id={`${hintId}-extra-${index}`}>
+            {extra.label}
+          </h3>
+          {extra.render()}
+        </section>
+      ))}
     </Dialog>
   );
 }

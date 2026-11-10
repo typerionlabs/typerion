@@ -1,4 +1,12 @@
-import type {Page} from '@playwright/test';
+import {expect, test} from '@playwright/test';
+import type {Locator, Page} from '@playwright/test';
+
+/*
+ * Constants.
+ */
+
+const SIDEBAR_LABEL = 'Your notebooks';
+const SHEET_EDGE_TOLERANCE_PX = 1;
 
 /*
  * Helpers.
@@ -17,4 +25,41 @@ export async function waitForHydration(page: Page): Promise<void> {
     // React tags each element it hydrates with its own properties.
     return control !== null && Object.keys(control).some(key => key.startsWith('__reactProps'));
   });
+}
+
+/** @sideEffect Opens the native sidebar surface, waiting for the phone Sheet rather than its early markup. */
+export async function openSidebar(page: Page): Promise<Locator> {
+  const isPhone = test.info().project.use.isMobile === true;
+  const sidebar = isPhone
+    ? page.getByRole('dialog', {name: SIDEBAR_LABEL, exact: true})
+    : page.getByRole('navigation', {name: SIDEBAR_LABEL, exact: true});
+  if (isPhone) {
+    await expect(page.locator(`[data-exiting] [role="dialog"][aria-label="${SIDEBAR_LABEL}"]`)).toHaveCount(
+      0
+    );
+  }
+  if (!(await sidebar.isVisible())) {
+    await page.getByRole('button', {name: 'Open sidebar', exact: true}).click();
+  }
+  await expect(sidebar).toBeVisible();
+  if (isPhone) {
+    // Native sheet entry is a scroll, so control actionability must wait for its resting edge.
+    await expect
+      .poll(() =>
+        sidebar.evaluate((dialog, tolerance) => {
+          if (dialog.closest('[data-entering], [data-exiting]') !== null) {
+            return false;
+          }
+          const position = dialog.closest('[data-position]')?.getAttribute('data-position');
+          if (position !== 'left' && position !== 'right') {
+            return false;
+          }
+          const box = dialog.getBoundingClientRect();
+          const distance = position === 'left' ? Math.abs(box.left) : Math.abs(box.right - window.innerWidth);
+          return distance < tolerance;
+        }, SHEET_EDGE_TOLERANCE_PX)
+      )
+      .toBe(true);
+  }
+  return sidebar;
 }

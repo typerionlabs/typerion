@@ -1,10 +1,15 @@
 import {useMutation} from '@tanstack/react-query';
 import type {Notebook} from '@typerionlabs/format';
-import {Button, Dialog, PendingLabel, useIsHydrated} from '@typerionlabs/ui';
+import {Button, Dialog, downloadGlyph, useIsHydrated} from '@typerionlabs/ui';
+import type {ReactNode} from 'react';
 
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
+import type {PageAction} from '#/types/chrome.ts';
 
-export function DownloadButton({readNotebook}: {readNotebook: () => Notebook}) {
+export function useNotebookDownload(readNotebook: () => Notebook): {
+  readonly action: PageAction;
+  readonly dialog: ReactNode;
+} {
   const isHydrated = useIsHydrated();
   const download = useMutation<void, unknown, Notebook>({
     mutationFn: async notebook => {
@@ -15,19 +20,16 @@ export function DownloadButton({readNotebook}: {readNotebook: () => Notebook}) {
     networkMode: 'always',
     retry: false
   });
-  return (
-    <>
-      <Button
-        variant="quiet"
-        size="sm"
-        isDisabled={!isHydrated}
-        isPending={download.isPending}
-        onPress={() => download.mutate(readNotebook(), {onSuccess: download.reset})}
-      >
-        <PendingLabel isPending={download.isPending} placement="trailing">
-          Download
-        </PendingLabel>
-      </Button>
+  return {
+    action: {
+      id: 'download',
+      label: 'Download',
+      glyph: downloadGlyph,
+      isDisabled: !isHydrated,
+      isPending: download.isPending,
+      onAction: () => download.mutate(readNotebook(), {onSuccess: download.reset})
+    },
+    dialog: (
       <Dialog
         title="Couldn’t download this notebook"
         isOpen={download.isError}
@@ -42,6 +44,6 @@ export function DownloadButton({readNotebook}: {readNotebook: () => Notebook}) {
           <p>{download.error instanceof Error ? download.error.message : String(download.error)}</p>
         )}
       </Dialog>
-    </>
-  );
+    )
+  };
 }

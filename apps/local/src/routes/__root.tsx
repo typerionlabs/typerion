@@ -1,6 +1,6 @@
 import type {QueryClient} from '@tanstack/react-query';
 import {createRootRouteWithContext, HeadContent, Outlet, Scripts, useRouter} from '@tanstack/react-router';
-import {AppShell, EditorProvider} from '@typerionlabs/editor';
+import {AppShell, EditorProvider, PageFrame, SHELL_HEAD_SCRIPT} from '@typerionlabs/editor';
 import type {EditorHost} from '@typerionlabs/editor';
 import {
   EARLY_INPUT_SCRIPT,
@@ -40,8 +40,13 @@ export const Route = createRootRouteWithContext<{queryClient: QueryClient; host:
       })),
       {rel: 'stylesheet', href: stylesheet}
     ],
-    // Theme, locale and pre-hydration input must be ready before the app's code loads.
-    scripts: [{children: THEME_SCRIPT}, {children: EARLY_INPUT_SCRIPT}, {children: LOCALE_PENDING_SCRIPT}]
+    // Theme, locale, input and shell controls are ready before the app's code loads.
+    scripts: [
+      {children: THEME_SCRIPT},
+      {children: EARLY_INPUT_SCRIPT},
+      {children: LOCALE_PENDING_SCRIPT},
+      {children: SHELL_HEAD_SCRIPT}
+    ]
   }),
   component: RootDocument,
   notFoundComponent: PageNotFound,
@@ -74,10 +79,11 @@ function RootDocument() {
 function PageNotFound() {
   return (
     <AppShell currentId={undefined}>
-      <h1 className={title}>This page isn’t here</h1>
-      <p className={note}>
-        Its address may be mistyped, or the page moved. <Link href="/">Go home</Link>
-      </p>
+      <PageFrame title="Page not found" heading={<h1 className={title}>This page isn’t here</h1>}>
+        <p className={note}>
+          Its address may be mistyped, or the page moved. <Link href="/">Go home</Link>
+        </p>
+      </PageFrame>
     </AppShell>
   );
 }
