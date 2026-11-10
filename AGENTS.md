@@ -246,6 +246,9 @@ Panda's docs; don't invent a pattern.
   - Vitest for logic.
   - Vitest browser mode for `ui` components, so React Aria's focus and keyboard are real.
   - Playwright only for flows that need the whole app.
+- **Parallel sessions run e2e on their own ports.** `bun run e2e` serves the app on 5390 and its sandboxes
+  on 5391; set `TYPERION_E2E_PORT` (1024 to 65534) to move both, such as `TYPERION_E2E_PORT=5420 bun run e2e`.
+  Pick a pair no other session or dev server uses.
 - **A test earns its place.** It fails without its change, and covers a failure we could actually
   ship. No tests for cases that can't happen.
 - **axe** runs on every `ui` component and every Storybook story from the start.

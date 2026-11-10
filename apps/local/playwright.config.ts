@@ -1,11 +1,15 @@
 import {defineConfig, devices} from '@playwright/test';
+import {readE2ePort} from '@typerionlabs/config/e2ePort';
 
 /*
  * Constants.
  */
 
-/** Apart from the dev server's own port, so a spec runs beside it. Its sandboxes take the next port. */
-const E2E_PORT = 5390;
+/**
+ * Apart from the dev server's own port by default, so a spec runs beside it. Its sandboxes take the next
+ * port. `TYPERION_E2E_PORT` moves both, so sessions can run specs at once.
+ */
+const E2E_PORT = readE2ePort(process.env);
 
 /**
  * Chromium itself rather than its headless shell, which keeps every frame in the page's process, as no
