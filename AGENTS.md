@@ -52,7 +52,6 @@ every rule here applies there too.
      production or test dependency (`runtime` consumes `ui` and `compiler`; `editor` and the apps
      consume `runtime`'s built pages), and `bun run e2e` when an app could be affected. A change to
      dependencies, the lockfile, root config or shared tooling runs everything with `bun run test`.
-     Every package's suite also runs on `main` on a schedule, which catches what this map misses.
   4. `bun run fallow:audit`, with zero findings.
 - **Before every commit, review the change against this bar:**
   - Every test can fail for a real reason. Delete tests for cases that can't happen.
@@ -250,9 +249,9 @@ Panda's docs; don't invent a pattern.
   - Vitest for logic.
   - Vitest browser mode for `ui` components, so React Aria's focus and keyboard are real.
   - Playwright only for flows that need the whole app.
-- **Parallel sessions run e2e on their own ports.** `bun run e2e` serves the app on 5390 and its sandboxes
-  on 5391; set `TYPERION_E2E_PORT` (1024 to 65534) to move both, such as `TYPERION_E2E_PORT=5420 bun run e2e`.
-  Pick a pair no other session or dev server uses.
+- `bun run e2e` serves the app on 5390 and its sandboxes on 5391. `TYPERION_E2E_PORT` moves both, such
+  as `TYPERION_E2E_PORT=5420 bun run e2e`.
+  Pick a pair nothing else is using.
 - **A test earns its place.** It fails without its change, and covers a failure we could actually
   ship. No tests for cases that can't happen.
 - **axe** runs on every `ui` component and every Storybook story from the start.
