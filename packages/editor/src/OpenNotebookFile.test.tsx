@@ -22,6 +22,21 @@ const REFUSAL = 'This host has set aside its remaining notebooks.';
  * Tests.
  */
 
+test('the home picker shows a known creation refusal as unavailable', async () => {
+  const memory = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {...memory, store: {...memory.store, readCreationRefusal: () => REFUSAL}};
+  const query = new QueryClient();
+  const screen = await render(
+    <AppProvider host={host} queryClient={query}>
+      <OpenNotebookFile host={host} />
+    </AppProvider>
+  );
+  const field = screen.getByRole('region', {name: 'Open notebook', exact: true});
+
+  await expect.element(field.getByLabelText('Open notebook', {exact: true})).toBeDisabled();
+  await expect.element(field.getByText(REFUSAL, {exact: true})).toBeVisible();
+});
+
 test('Open notebook honors a changing creation policy', async () => {
   const store = createBrowserStore();
   const original = await store.create();

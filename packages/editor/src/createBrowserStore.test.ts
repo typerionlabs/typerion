@@ -14,6 +14,9 @@ import type {NotebookStore} from '#/types/host.ts';
 /** Long enough for a second notice of one change to arrive, were one sent. */
 const LATE_NOTICE_MS = 50;
 
+const QUOTA_CHUNK_CHARACTERS = 64 * 1024;
+const QUOTA_KEY_PREFIX = 'deletion-quota:';
+
 /*
  * Tests.
  */
@@ -145,6 +148,45 @@ test('deleting a notebook prevents another page from journaling its dirty source
   expect(
     Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.includes(unrelated.id)))
   ).toEqual(unrelatedStorage);
+});
+
+test('quota filling during deletion cannot let another page keep the deleted source again', async () => {
+  const deletingPage = createBrowserStore();
+  const editingPage = createBrowserStore();
+  const {id} = await deletingPage.create();
+  const opening = (await editingPage.open(id))!;
+  const deletedSource = 'quota-deleted-private-source';
+  editingPage.journal(id, `${deletedSource}${' '.repeat(QUOTA_CHUNK_CHARACTERS)}`, opening.version);
+  const nativeDelete = IDBObjectStore.prototype.delete;
+  vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
+    fillRecoveryStorage();
+    return nativeDelete.call(this, key);
+  });
+  onTestFinished(clearQuotaFill);
+
+  await deletingPage.remove(id);
+  expect(await deletingPage.readSaved(id)).toBeUndefined();
+  editingPage.journal(id, deletedSource, opening.version);
+
+  expect(Object.values(localStorage).some(value => value.includes(deletedSource))).toBe(false);
+});
+
+test('full recovery storage refuses deletion and preserves its saved source and journals', async () => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  const opening = (await store.open(id))!;
+  const journaledSource = 'quota-preserved-private-source';
+  store.journal(id, journaledSource, opening.version);
+  const journals = Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.includes(id)));
+  fillRecoveryStorage();
+  onTestFinished(clearQuotaFill);
+
+  await expect(store.remove(id)).rejects.toThrow('notebook was kept');
+
+  expect(await store.readSaved(id)).toMatchObject({text: opening.savedText, version: opening.version});
+  expect(Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.includes(id)))).toEqual(
+    journals
+  );
 });
 
 test('the kept list holds every draft, newest first, for a page to draw before IndexedDB answers', async () => {
@@ -560,6 +602,35 @@ test("a closed page's save landing after a reload adopted its journal is no conf
 /*
  * Helpers.
  */
+
+/** @sideEffect Fills the native storage quota, including the remainder smaller than one chunk. */
+function fillRecoveryStorage(): void {
+  let characters = QUOTA_CHUNK_CHARACTERS;
+  let index = 0;
+  while (characters > 0) {
+    const value = 'q'.repeat(characters);
+    try {
+      while (true) {
+        localStorage.setItem(`${QUOTA_KEY_PREFIX}${index}`, value);
+        index += 1;
+      }
+    } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== 'QuotaExceededError') {
+        throw error;
+      }
+    }
+    characters = Math.floor(characters / 2);
+  }
+}
+
+/** @sideEffect Removes only this test's quota fill. */
+function clearQuotaFill(): void {
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith(QUOTA_KEY_PREFIX)) {
+      localStorage.removeItem(key);
+    }
+  }
+}
 
 /** Waits until the draft's saved text is `text`. */
 async function waitForSaved(store: NotebookStore, id: string, text: string): Promise<void> {
