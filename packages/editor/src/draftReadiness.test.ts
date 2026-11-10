@@ -1,0 +1,86 @@
+import {describe, expect, it} from 'vitest';
+
+import {deriveDraftReadiness, INITIAL_DRAFT_OBSERVATION} from '#/draftReadiness.ts';
+import type {DraftObservation} from '#/draftReadiness.ts';
+import {IDLE_RUN, NO_RUN} from '#/runStates.ts';
+
+/*
+ * Constants.
+ */
+
+const green = {kind: 'checked', errorCount: 0, notebookProblem: undefined} as const;
+const settled = {revision: 1, check: green, names: ['a', 'b', 'c', 'd'], blockedReason: undefined};
+const observation: DraftObservation = {
+  ...INITIAL_DRAFT_OBSERVATION,
+  revision: 1,
+  settled,
+  admission: {revision: 1, frameKey: 0, runId: 1, scope: 'near', names: settled.names, previous: new Map()}
+};
+
+/*
+ * Tests.
+ */
+
+describe('draft readiness', () => {
+  it('does not expose an older green check or run after an edit', () => {
+    const result = deriveDraftReadiness({...observation, revision: 2}, NO_RUN, 0);
+    expect(result.check).toEqual({kind: 'checking'});
+    expect(result.run.freshness).toBe('stale');
+    expect(
+      deriveDraftReadiness({...observation, revision: 2, settled: {...settled, revision: 2}}, NO_RUN, 0).check
+    ).toEqual(green);
+  });
+
+  it('distinguishes held, running, failed and skipped cells and keeps uncaught errors independent', () => {
+    const run = {
+      ...NO_RUN,
+      uncaught: 'timer failed',
+      cells: new Map([
+        ['a', {...IDLE_RUN, status: 'running' as const}],
+        ['b', {...IDLE_RUN, status: 'failed' as const}],
+        ['c', {...IDLE_RUN, status: 'skipped' as const}]
+      ])
+    };
+    expect(deriveDraftReadiness(observation, run, 0).run).toMatchObject({
+      freshness: 'current',
+      running: ['a'],
+      failed: ['b'],
+      skipped: ['c'],
+      unrun: ['d'],
+      uncaught: 'timer failed'
+    });
+  });
+
+  it('does not treat output retained across runtime replacement as a new execution', () => {
+    const old = {...IDLE_RUN, status: 'finished' as const, completedRevision: 1};
+    const run = {...NO_RUN, cells: new Map([['a', old]])};
+    expect(deriveDraftReadiness(observation, run, 1).run.freshness).toBe('stale');
+    const replacement = {
+      ...observation,
+      admission: {...observation.admission!, frameKey: 1, previous: run.cells}
+    };
+    expect(deriveDraftReadiness(replacement, run, 1).run.unrun).toContain('a');
+    const moved = {...run, cells: new Map([['a', {...old, picks: {...old.picks, revision: 1}}]])};
+    expect(deriveDraftReadiness(replacement, moved, 1).run.unrun).toContain('a');
+    const finished = {...run, cells: new Map([['a', {...old, completedRevision: 2}]])};
+    expect(deriveDraftReadiness(replacement, finished, 1).run.unrun).not.toContain('a');
+  });
+
+  it('waits for a full admission to settle before accepting unchanged cached outputs', () => {
+    const old = {...IDLE_RUN, status: 'finished' as const, completedRevision: 1};
+    const run = {...NO_RUN, cells: new Map([['a', old]]), sourcesByRun: new Map([[1, new Map()]])};
+    const full: DraftObservation = {
+      ...observation,
+      admission: {...observation.admission!, scope: 'all', previous: run.cells}
+    };
+    const pending = {...run, pendingRunId: 1};
+    expect(deriveDraftReadiness(full, pending, 0).run).toMatchObject({
+      isPreparing: true,
+      unrun: ['a', 'b', 'c', 'd']
+    });
+    expect(deriveDraftReadiness(full, run, 0).run).toMatchObject({
+      isPreparing: false,
+      unrun: ['b', 'c', 'd']
+    });
+  });
+});

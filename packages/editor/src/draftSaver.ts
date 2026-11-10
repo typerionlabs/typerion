@@ -1,71 +1,60 @@
 /*
  * Keeps an open draft's edits in its store: one save at a time, once typing rests, and a journal when
- * the page goes away before a save could land. A save over a version someone else replaced stops saving
- * and waits for the author to choose, while the journal keeps this page's text through a reload.
+ * the page goes away before a save could land.
  */
 
 import {NotebookWriteError} from '@typerionlabs/format';
 
+import type {DraftSavedSnapshot} from '#/types/draftActions.ts';
 import type {NotebookOpening, NotebookStore, SaveAnswer} from '#/types/host.ts';
-
-/*
- * Types.
- */
 
 export type SaveState =
   | {readonly kind: 'saved'}
   | {readonly kind: 'saving'}
-  /** Someone else saved `current` since this page last did. `problem` is why Keep mine didn't land. */
   | {readonly kind: 'conflict'; readonly current: string; readonly problem: string | undefined}
-  /** `retry` says whether it's tried again on its own, or with the next edit. */
   | {readonly kind: 'failed'; readonly message: string; readonly retry: 'later' | 'next-edit'};
 
-/*
- * Constants.
- */
+export type DraftSaver = {
+  readonly start: () => void;
+  readonly edit: (readText: () => string) => void;
+  readonly leave: () => void;
+  readonly keepMine: () => Promise<void>;
+  readonly readText: () => string | undefined;
+  readonly discard: () => void;
+  readonly save: () => Promise<DraftSavedSnapshot>;
+  readonly suspend: () => Promise<void>;
+  readonly resume: () => void;
+  readonly readSavedSnapshot: () => DraftSavedSnapshot;
+  readonly readRevision: () => number;
+};
 
-/** A pause in typing this long saves, so a burst of keys costs one write. */
 export const SAVE_DELAY_MS = 800;
-
-/** How long a save that failed waits before it's sent again, so a broken store isn't hammered. */
 export const RESEND_AFTER_FAILURE_MS = 10_000;
 
-/**
- * @sideEffect The returned saver writes `store` and sets timers.
- */
+/** @sideEffect The returned saver writes `store` and sets timers. */
 export function createDraftSaver(
   store: NotebookStore,
   opening: NotebookOpening,
-  onState: (state: SaveState) => void
-): {
-  /** Saves a journaled text the opening started from. Its own call, so making a saver writes nothing. */
-  readonly start: () => void;
-  /** An edit, whose text is read once typing rests, so a keystroke never writes the whole file. */
-  readonly edit: (readText: () => string) => void;
-  /** The page is going away, or out of sight: journal what hasn't landed, and save it. */
-  readonly leave: () => void;
-  /** Saves this page's text over the version that conflicted. */
-  readonly keepMine: () => Promise<void>;
-  /** This page's text as it stands, or `undefined` when it can't be written. */
-  readonly readText: () => string | undefined;
-  /** Stops saving and journaling for good, as when the author takes the other version. */
-  readonly discard: () => void;
-} {
+  onState: (state: SaveState) => void,
+  checkIsCurrent: () => boolean
+): DraftSaver {
   const state: {
     version: string;
+    savedVersion: string;
     savedText: string;
     text: string;
     readText: (() => string) | undefined;
-    isInFlight: boolean;
+    lane: Promise<void> | undefined;
     isAgain: boolean;
     conflict: string | undefined;
-    /** The text of this page's own journal, while it has one, and how many it has written. */
     journaledText: string | undefined;
     journalCount: number;
-    /** The journals the opening listed, until its text is saved or discarded. */
     journals: readonly string[];
-    isKeeping: boolean;
     isDiscarded: boolean;
+    isSuspended: boolean;
+    revision: number;
+    error: string | undefined;
+    failureRevision: number | undefined;
     restTimer: ReturnType<typeof setTimeout> | undefined;
     retryTimer: ReturnType<typeof setTimeout> | undefined;
     shown: SaveState;
@@ -73,21 +62,26 @@ export function createDraftSaver(
     version: opening.version,
     savedText: opening.savedText,
     text: opening.text,
+    savedVersion: opening.conflict ?? opening.version,
     readText: undefined,
-    isInFlight: false,
+    lane: undefined,
     isAgain: false,
     conflict: opening.conflict,
     journaledText: undefined,
     journalCount: 0,
     journals: opening.journals,
-    isKeeping: false,
     isDiscarded: false,
+    isSuspended: false,
+    revision: 0,
+    error: undefined,
+    failureRevision: undefined,
     restTimer: undefined,
     retryTimer: undefined,
     shown: computeOpeningState(opening)
   };
+  const isLive = (): boolean => !state.isDiscarded && checkIsCurrent();
   const show = (next: SaveState): void => {
-    if (JSON.stringify(next) !== JSON.stringify(state.shown)) {
+    if (isLive() && JSON.stringify(next) !== JSON.stringify(state.shown)) {
       state.shown = next;
       onState(next);
     }
@@ -104,73 +98,131 @@ export function createDraftSaver(
       if (!(error instanceof NotebookWriteError)) {
         throw error;
       }
-      show({kind: 'failed', message: error.message, retry: 'next-edit'});
+      state.error = error.message;
+      state.failureRevision = state.revision;
+      if (state.conflict !== undefined) {
+        show({kind: 'conflict', current: state.conflict, problem: error.message});
+      } else {
+        show({kind: 'failed', message: error.message, retry: 'next-edit'});
+      }
       return undefined;
     }
   };
-  /**
-   * A save that landed resolves every journal the opening listed, so they go. So does
-   * this page's own journal when it holds the very text saved, or was written before the save started,
-   * which then holds older text. One written while the save was on its way holds newer text, so it stays,
-   * and the store moves it over the new version.
-   */
   const markSaved = (version: string, text: string, journalCountAtStart: number): void => {
+    state.savedVersion = version;
     state.version = version;
     state.savedText = text;
-    for (const journal of state.journals) {
-      store.dropJournal(opening.id, journal);
-    }
-    state.journals = [];
     const isSuperseded = state.journaledText === text || state.journalCount === journalCountAtStart;
+    if (state.journaledText === undefined || isSuperseded) {
+      for (const journal of state.journals) {
+        store.dropJournal(opening.id, journal);
+      }
+      state.journals = [];
+    }
     if (state.journaledText !== undefined && isSuperseded) {
       state.journaledText = undefined;
       store.dropJournal(opening.id);
+    } else if (state.journaledText !== undefined) {
+      store.journal(opening.id, state.journaledText, version);
     }
   };
-  const applyAnswer = (answer: SaveAnswer, text: string, journalCountAtStart: number): void => {
+  const applyAnswer = (
+    answer: SaveAnswer,
+    text: string,
+    journalCountAtStart: number,
+    revisionAtStart: number
+  ): void => {
     if (answer.kind === 'saved') {
+      state.conflict = undefined;
+      state.error = undefined;
+      state.failureRevision = undefined;
       markSaved(answer.version, text, journalCountAtStart);
       show({kind: 'saved'});
-      return;
-    }
-    if (answer.kind === 'conflict') {
+    } else if (answer.kind === 'conflict') {
       state.conflict = answer.current;
+      state.error = 'The notebook was changed elsewhere.';
       show({kind: 'conflict', current: answer.current, problem: undefined});
-      return;
+    } else {
+      state.error = answer.message;
+      state.failureRevision = revisionAtStart;
+      if (state.conflict !== undefined) {
+        show({kind: 'conflict', current: state.conflict, problem: answer.message});
+      } else {
+        show({kind: 'failed', message: answer.message, retry: 'next-edit'});
+      }
     }
-    show({kind: 'failed', message: answer.message, retry: 'next-edit'});
   };
-  const flush = async (): Promise<void> => {
+  const flush = (): Promise<void> => {
     clearTimeout(state.restTimer);
-    if (state.isDiscarded || state.conflict !== undefined) {
-      return;
+    if (!isLive() || state.isSuspended || state.conflict !== undefined) {
+      return Promise.resolve();
+    }
+    if (state.lane !== undefined) {
+      state.isAgain = true;
+      return state.lane;
     }
     const text = serialize();
     if (text === undefined || text === state.savedText) {
-      return;
-    }
-    if (state.isInFlight) {
-      state.isAgain = true;
-      return;
+      return Promise.resolve();
     }
     clearTimeout(state.retryTimer);
-    state.isInFlight = true;
-    // A failure stays said until a save lands, so a retry doesn't flicker it away and back.
     if (state.shown.kind !== 'failed') {
       show({kind: 'saving'});
     }
+    return write(text, state.version, 'normal');
+  };
+  const write = (text: string, over: string, mode: 'normal' | 'keep-mine'): Promise<void> => {
     const journalCountAtStart = state.journalCount;
-    try {
-      applyAnswer(await store.save(opening.id, text, state.version), text, journalCountAtStart);
-    } catch (error) {
-      show({kind: 'failed', message: describeError(error), retry: 'later'});
-      state.retryTimer = setTimeout(() => void flush(), RESEND_AFTER_FAILURE_MS);
-    } finally {
-      state.isInFlight = false;
+    const revisionAtStart = state.revision;
+    const pending = (async () => {
+      try {
+        const answer = await store.save(opening.id, text, over);
+        if (isLive()) {
+          applyAnswer(answer, text, journalCountAtStart, revisionAtStart);
+        }
+      } catch (error) {
+        if (isLive()) {
+          state.error = describeError(error);
+          state.failureRevision = revisionAtStart;
+          if (mode === 'keep-mine') {
+            show({kind: 'conflict', current: over, problem: state.error});
+          } else {
+            show({kind: 'failed', message: state.error, retry: 'later'});
+            if (!state.isSuspended) {
+              state.retryTimer = setTimeout(() => void flush(), RESEND_AFTER_FAILURE_MS);
+            }
+          }
+        }
+      }
+    })();
+    const tracked = pending.then(() => {
+      state.lane = undefined;
+      if (state.isAgain) {
+        state.isAgain = false;
+        if (isLive() && !state.isSuspended) {
+          void flush();
+        }
+      }
+    });
+    state.lane = tracked;
+    return tracked;
+  };
+  const readSavedSnapshot = (): DraftSavedSnapshot => ({
+    notebookId: opening.id,
+    text: state.savedText,
+    version: state.savedVersion
+  });
+  const requireSaveAccess = (): void => {
+    if (!isLive()) {
+      throw new Error('This draft is no longer active.');
     }
-    if (state.isAgain) {
-      state.isAgain = false;
-      void flush();
+    if (state.isSuspended) {
+      throw new Error('This draft is temporarily unavailable for saving.');
+    }
+  };
+  const throwIfSaveFailed = (): void => {
+    if (state.error !== undefined) {
+      throw new Error(state.error);
     }
   };
   return {
@@ -180,63 +232,95 @@ export function createDraftSaver(
       }
     },
     edit: readText => {
+      if (!isLive()) {
+        return;
+      }
+      state.revision += 1;
       state.readText = readText;
       clearTimeout(state.restTimer);
-      state.restTimer = setTimeout(() => void flush(), SAVE_DELAY_MS);
+      if (!state.isSuspended) {
+        state.restTimer = setTimeout(() => void flush(), SAVE_DELAY_MS);
+      }
     },
     leave: () => {
-      if (state.isDiscarded) {
+      if (!isLive()) {
         return;
       }
       const text = serialize();
-      if (text !== undefined && text !== state.savedText) {
+      if (text !== undefined && (text !== state.savedText || state.lane !== undefined)) {
         store.journal(opening.id, text, state.version);
         state.journaledText = text;
         state.journalCount += 1;
-        // This page's text was built from the journal it adopted, so its own journal holds that too.
-        const [adopted, ...waiting] = state.journals;
-        if (adopted !== undefined) {
-          store.dropJournal(opening.id, adopted);
-          state.journals = waiting;
-        }
       }
       void flush();
     },
     keepMine: async () => {
-      const text = serialize();
-      const over = state.conflict;
-      // A second press while the first is on its way would save over a version it just replaced.
-      if (text === undefined || over === undefined || state.isKeeping) {
+      if (!isLive() || state.isSuspended || state.lane !== undefined || state.conflict === undefined) {
         return;
       }
-      state.isKeeping = true;
-      const journalCountAtStart = state.journalCount;
-      try {
-        const answer = await store.save(opening.id, text, over);
-        if (answer.kind === 'saved') {
-          state.conflict = undefined;
-        }
-        applyAnswer(answer, text, journalCountAtStart);
-      } catch (error) {
-        show({kind: 'conflict', current: over, problem: describeError(error)});
-      } finally {
-        state.isKeeping = false;
+      const text = serialize();
+      if (text === undefined) {
+        return;
       }
-      // Edits typed while it was on its way are saved in turn.
-      void flush();
+      await write(text, state.conflict, 'keep-mine');
+      if (isLive() && !state.isSuspended) {
+        void flush();
+      }
     },
     readText: serialize,
     discard: () => {
       state.isDiscarded = true;
       clearTimeout(state.restTimer);
       clearTimeout(state.retryTimer);
-    }
+    },
+    save: async () => {
+      while (true) {
+        requireSaveAccess();
+        if (state.lane !== undefined) {
+          await state.lane;
+          throwIfSaveFailed();
+          continue;
+        }
+        if (state.conflict !== undefined) {
+          throw new Error(state.error ?? 'The notebook was changed elsewhere.');
+        }
+        const text = serialize();
+        if (text === undefined) {
+          throw new Error(state.error ?? 'The notebook could not be serialized.');
+        }
+        if (text === state.savedText) {
+          return readSavedSnapshot();
+        }
+        state.error = undefined;
+        await flush();
+        throwIfSaveFailed();
+      }
+    },
+    suspend: async () => {
+      state.isSuspended = true;
+      clearTimeout(state.restTimer);
+      clearTimeout(state.retryTimer);
+      if (state.lane !== undefined) {
+        await state.lane;
+      }
+    },
+    resume: () => {
+      if (!isLive() || !state.isSuspended) {
+        return;
+      }
+      state.isSuspended = false;
+      if (state.shown.kind === 'failed' && state.failureRevision === state.revision) {
+        if (state.shown.retry === 'later') {
+          state.retryTimer = setTimeout(() => void flush(), RESEND_AFTER_FAILURE_MS);
+        }
+        return;
+      }
+      void flush();
+    },
+    readSavedSnapshot,
+    readRevision: () => state.revision
   };
 }
-
-/*
- * Helpers.
- */
 
 export function computeOpeningState(opening: NotebookOpening): SaveState {
   if (opening.conflict !== undefined) {

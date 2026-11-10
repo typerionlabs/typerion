@@ -1,9 +1,13 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
-import {StrictMode} from 'react';
-import {expect, test, vi} from 'vitest';
+import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
+import type {Notebook} from '@typerionlabs/format';
+import {Button, Sheet} from '@typerionlabs/ui';
+import {StrictMode, useState} from 'react';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {userEvent} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
+import type {Locator} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {createClosedPageStore} from '#/browserStore.fixture.ts';
@@ -11,14 +15,21 @@ import {createBrowserStore} from '#/createBrowserStore.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {SAVE_DELAY_MS} from '#/draftSaver.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
+import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
+import type {DraftActionApi, DraftPanelProps, DraftSavedSnapshot} from '#/types/draftActions.ts';
 import type {EditorHost} from '#/types/host.ts';
 
 /*
  * Constants.
  */
 
-/** Another site than the test page's, which no server answers, since these tests never run a cell. */
+/** An unreachable cross-site sandbox keeps storage scenarios independent of runtime execution. */
 const SANDBOX_ORIGIN = 'http://sandbox.localhost:1';
+const REPLACEMENT_TITLE = 'Replaced notebook';
+const DESKTOP_WIDTH = 1000;
+const PHONE_WIDTH = 420;
+const VIEWPORT_HEIGHT = 900;
+const EDGE_TOLERANCE_PX = 1;
 
 /*
  * Tests.
@@ -77,6 +88,14 @@ test("a notebook another tab saved over a closed tab's edits opens asking which 
   await new Promise(resolve => setTimeout(resolve, SAVE_DELAY_MS * 2));
   expect(save).not.toHaveBeenCalled();
   expect((await savingTab.open(id))?.savedText).toBe(`${opened!.text}\n`);
+  const latest = (await savingTab.readSaved(id))!;
+  const latestNotebook = readNotebookFile(latest.text).notebook!;
+  const advanced = writeNotebookFile({...latestNotebook, title: REPLACEMENT_TITLE});
+  await savingTab.save(id, advanced, latest.version);
+  await screen.getByRole('button', {name: 'Take theirs'}).click();
+  await screen.getByRole('button', {name: 'Replace', exact: true}).click();
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue(REPLACEMENT_TITLE);
+  expect((await savingTab.readSaved(id))?.text).toBe(advanced);
   await savingTab.remove(id);
 });
 
@@ -105,6 +124,113 @@ test('a page whose effects React closes and reopens, as strict mode does, still 
     .toBeVisible();
 });
 
+test('the draft action opens and closes a panel that reads the current notebook and saves it', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const host = createSlotHost();
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />);
+  await userEvent.fill(screen.getByRole('textbox', {name: 'Title'}), 'Edited title');
+  await typeAtEnd('Source of cell other', ' // current source');
+
+  await screen.getByRole('button', {name: 'Draft tools', exact: true}).click();
+  await waitForPanel(screen.getByRole('dialog', {name: 'Draft tools panel'}));
+  await screen.getByRole('button', {name: 'Read current'}).click();
+  await expect.element(screen.getByTestId('current-title')).toHaveTextContent('Edited title');
+  await expectSourceContaining(screen.getByTestId('current-source'), 'current source');
+
+  await screen.getByRole('button', {name: 'Save now'}).click();
+  await expectSourceContaining(screen.getByTestId('saved-text'), 'current source');
+  const stored = await host.store.open(OTHER_ID);
+  expect(screen.getByTestId('saved-version').element().textContent).toBe(stored?.version);
+  expect(screen.getByTestId('saved-text').element().textContent).toBe(stored?.savedText);
+  expect(stored?.savedText).toContain('current source');
+  expect(stored?.savedText).toContain('Edited title');
+
+  await screen.getByRole('button', {name: 'Close draft tools'}).click();
+  await expect.element(screen.getByRole('dialog', {name: 'Draft tools panel'})).not.toBeInTheDocument();
+});
+
+test('the narrow action menu opens the panel and a replacement leaves later edits saveable', async () => {
+  await resizeViewport(PHONE_WIDTH);
+  const host = createSlotHost();
+  const queryClient = new QueryClient();
+  const screen = await render(<Page host={host} queryClient={queryClient} id={OTHER_ID} />);
+  await screen.getByRole('button', {name: 'More actions'}).click();
+  await screen.getByRole('menuitem', {name: 'Draft tools'}).click();
+  await expect.element(screen.getByRole('dialog', {name: 'Draft tools panel'})).toBeVisible();
+  await waitForPanel(screen.getByRole('dialog', {name: 'Draft tools panel'}));
+
+  const before = await host.store.open(OTHER_ID);
+  await screen.getByRole('button', {name: 'Replace saved'}).click();
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue(REPLACEMENT_TITLE);
+  const replaced = await host.store.open(OTHER_ID);
+  expect(replaced?.version).not.toBe(before?.version);
+  expect(replaced?.savedText).toContain(REPLACEMENT_TITLE);
+
+  await typeAtEnd('Source of cell other', ' // after replacement');
+  await screen.getByRole('button', {name: 'More actions'}).click();
+  await screen.getByRole('menuitem', {name: 'Draft tools'}).click();
+  await waitForPanel(screen.getByRole('dialog', {name: 'Draft tools panel'}));
+  await screen.getByRole('button', {name: 'Save now'}).click();
+  await expectSourceContaining(screen.getByTestId('saved-text'), 'after replacement');
+  const saved = await host.store.open(OTHER_ID);
+  expect(saved?.version).not.toBe(replaced?.version);
+  expect(saved?.version).toBe(screen.getByTestId('saved-version').element().textContent);
+  expect(saved?.savedText).toBe(screen.getByTestId('saved-text').element().textContent);
+
+  await screen.rerender(<Page host={host} queryClient={queryClient} id={SAMPLE_ID} />);
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Circle');
+  await screen.rerender(<Page host={host} queryClient={queryClient} id={OTHER_ID} />);
+  await vi.waitFor(() =>
+    expect(document.querySelector('.cm-content[aria-label="Source of cell other"]')?.textContent).toContain(
+      'after replacement'
+    )
+  );
+});
+
+test('a failed replacement keeps the editor content and allows it to be saved', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const host = createSlotHost();
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />);
+  await typeAtEnd('Source of cell other', ' // retained edit');
+  await screen.getByRole('button', {name: 'Draft tools', exact: true}).click();
+  await waitForPanel(screen.getByRole('dialog', {name: 'Draft tools panel'}));
+  await screen.getByRole('button', {name: 'Fail replacement'}).click();
+  await expect.element(screen.getByTestId('replacement-result')).toHaveTextContent('replacement failed');
+  await screen.getByRole('button', {name: 'Read current'}).click();
+  await expectSourceContaining(screen.getByTestId('current-source'), 'retained edit');
+  await screen.getByRole('button', {name: 'Save now'}).click();
+  await expectSourceContaining(screen.getByTestId('saved-text'), 'retained edit');
+  const saved = await host.store.open(OTHER_ID);
+  expect(saved?.savedText).toBe(screen.getByTestId('saved-text').element().textContent);
+  expect(saved?.version).toBe(screen.getByTestId('saved-version').element().textContent);
+});
+
+test('a host observes source freshness and the real runtime failure after its Run all request', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const host = createSlotHost(`http://other.localhost:${SANDBOX_PORT}`);
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />);
+  await screen.getByRole('button', {name: 'Draft tools', exact: true}).click();
+  await waitForPanel(screen.getByRole('dialog', {name: 'Draft tools panel'}));
+  await screen.getByRole('button', {name: 'Run from host'}).click();
+  await expect.element(screen.getByTestId('check-kind')).toHaveTextContent('checked');
+  await expect.element(screen.getByTestId('run-freshness')).toHaveTextContent('current');
+  await expect.element(screen.getByTestId('run-pending')).toHaveTextContent('false');
+  await vi.waitFor(() => {
+    expect(screen.getByTestId('run-unrun').element().textContent).toBe('');
+    expect(screen.getByTestId('run-failed').element().textContent).toBe('');
+  });
+
+  await screen.getByRole('button', {name: 'Close draft tools'}).click();
+  await typeAtEnd('Source of cell other', '\nthrow new Error("Host run failed");');
+  await screen.getByRole('button', {name: 'Draft tools', exact: true}).click();
+  await waitForPanel(screen.getByRole('dialog', {name: 'Draft tools panel'}));
+  await expect.element(screen.getByTestId('run-freshness')).toHaveTextContent('stale');
+  await screen.getByRole('button', {name: 'Run from host'}).click();
+  await expect.element(screen.getByTestId('run-failed')).toHaveTextContent(OTHER_ID);
+  await expect.element(screen.getByTestId('run-freshness')).toHaveTextContent('current');
+  await expect.element(screen.getByTestId('run-pending')).toHaveTextContent('false');
+});
+
 /*
  * Components.
  */
@@ -117,9 +243,103 @@ function Page({host, queryClient, id}: {host: EditorHost; queryClient: QueryClie
   );
 }
 
+function createSlotHost(sandboxOrigin: string = SANDBOX_ORIGIN): EditorHost {
+  const host = createMemoryHost({sandboxOrigin});
+  function Panel({api, isOpen, onClose}: DraftPanelProps) {
+    const [current, setCurrent] = useState<Notebook>();
+    const [saved, setSaved] = useState<DraftSavedSnapshot>();
+    const [replacement, setReplacement] = useState('none');
+    return (
+      <Sheet
+        side="end"
+        isOpen={isOpen}
+        onOpenChange={isNextOpen => {
+          if (!isNextOpen) {
+            onClose();
+          }
+        }}
+        label={{text: 'Draft tools panel'}}
+      >
+        <Button onPress={onClose}>Close draft tools</Button>
+        <Button onPress={() => setCurrent(api.readNotebook())}>Read current</Button>
+        <Button onPress={() => void api.save().then(setSaved)}>Save now</Button>
+        <Button
+          onPress={() =>
+            void api
+              .replaceSaved(async expected => {
+                const read = readNotebookFile(expected.text);
+                if (read.notebook === undefined) {
+                  throw new Error('The saved fixture is not a notebook.');
+                }
+                const text = writeNotebookFile({...read.notebook, title: REPLACEMENT_TITLE});
+                const result = await host.store.save(expected.notebookId, text, expected.version);
+                if (result.kind !== 'saved') {
+                  throw new Error('Replacement was not saved');
+                }
+                return {version: result.version};
+              })
+              .catch((error: Error) => setReplacement(error.message))
+          }
+        >
+          Replace saved
+        </Button>
+        <Button
+          onPress={() =>
+            void api
+              .replaceSaved(() => Promise.reject(new Error('replacement failed')))
+              .catch((error: Error) => setReplacement(error.message))
+          }
+        >
+          Fail replacement
+        </Button>
+        <Button onPress={() => void api.runAll()}>Run from host</Button>
+        <output data-testid="check-kind">{api.check.kind}</output>
+        <output data-testid="run-freshness">{api.run.freshness}</output>
+        <output data-testid="run-pending">{String(api.run.isPreparing)}</output>
+        <output data-testid="run-unrun">{api.run.unrun.join(',')}</output>
+        <output data-testid="run-failed">{api.run.failed.join(',')}</output>
+        <output data-testid="current-title">{current?.title}</output>
+        <output data-testid="current-source">{current?.cells[0]?.source}</output>
+        <output data-testid="saved-version">{saved?.version ?? 'none'}</output>
+        <output data-testid="saved-text">{saved?.text}</output>
+        <output data-testid="replacement-result">{replacement}</output>
+      </Sheet>
+    );
+  }
+  return {
+    ...host,
+    slots: {
+      draftAction: (_api: DraftActionApi, openPanel) => ({
+        id: 'draft-tools',
+        label: 'Draft tools',
+        onAction: openPanel
+      }),
+      draftPanel: Panel
+    }
+  };
+}
+
 /*
  * Helpers.
  */
+
+/** @sideEffect Resizes the real viewport and restores it after the test. */
+async function resizeViewport(width: number): Promise<void> {
+  const previous = {width: window.innerWidth, height: window.innerHeight};
+  onTestFinished(() => page.viewport(previous.width, previous.height));
+  await page.viewport(width, VIEWPORT_HEIGHT);
+}
+
+/** @sideEffect Waits for the sheet's slide before a locator can scroll its controls. */
+async function waitForPanel(dialog: Locator): Promise<void> {
+  await vi.waitFor(() => {
+    const element = dialog.element();
+    expect(element.closest('[data-entering]')).toBeNull();
+    expect(Math.abs(element.getBoundingClientRect().right - window.innerWidth)).toBeLessThan(
+      EDGE_TOLERANCE_PX
+    );
+  });
+}
 
 /**
  * Types `text` at the end of the editor labelled `label`, once CodeMirror has replaced its stand-in.
@@ -134,6 +354,11 @@ async function typeAtEnd(label: string, text: string): Promise<void> {
     return found;
   });
   await userEvent.click(editor);
-  await userEvent.keyboard('{Control>}{End}{/Control}');
+  await userEvent.keyboard('{ControlOrMeta>}{End}{/ControlOrMeta}');
   await userEvent.keyboard(text);
+}
+
+/** @sideEffect Waits for rendered notebook source. */
+async function expectSourceContaining(locator: Locator, text: string): Promise<void> {
+  await vi.waitFor(() => expect(locator.element().textContent).toContain(text));
 }

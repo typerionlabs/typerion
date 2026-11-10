@@ -1,10 +1,11 @@
-import {useQuery, useQueryClient} from '@tanstack/react-query';
+import {useQuery} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {Link} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useState} from 'react';
 
 import {DraftConflict} from '#/DraftConflict.tsx';
+import {createDraftReplacement} from '#/draftReplacement.ts';
 import {computeOpeningState, createDraftSaver} from '#/draftSaver.ts';
 import {EditorProvider, useEditor} from '#/EditorProvider.tsx';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
@@ -12,6 +13,8 @@ import {NotebookView} from '#/NotebookView.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
 import {saveStateChanged, selectSaveState, sessionClosed} from '#/state/draft.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
+import type {PageFrameProps} from '#/types/chrome.ts';
+import type {DraftActionApi} from '#/types/draftActions.ts';
 import type {NotebookOpening} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -75,10 +78,24 @@ function DraftPageContent({id}: {id: string}) {
     );
   }
   // A new opening, of another notebook or of this one afresh, is a new editor with its own saves.
-  return <DraftEditor key={`${opening.data.id}:${opening.dataUpdatedAt}`} opening={opening.data} />;
+  return <DraftSession key={`${opening.data.id}:${opening.dataUpdatedAt}`} opening={opening.data} />;
 }
 
-function DraftEditor({opening}: {opening: NotebookOpening}) {
+function DraftSession({opening}: {opening: NotebookOpening}) {
+  const [current, setCurrent] = useState({opening, revision: 0});
+  const install = (next: NotebookOpening): void => {
+    setCurrent(previous => ({opening: next, revision: previous.revision + 1}));
+  };
+  return <DraftEditor key={current.revision} opening={current.opening} install={install} />;
+}
+
+function DraftEditor({
+  opening,
+  install
+}: {
+  opening: NotebookOpening;
+  install: (next: NotebookOpening) => void;
+}) {
   const read = readNotebookFile(opening.text);
   if (read.notebook === undefined) {
     return (
@@ -90,12 +107,19 @@ function DraftEditor({opening}: {opening: NotebookOpening}) {
       </PageFrame>
     );
   }
-  return <DraftNotebook opening={opening} notebook={read.notebook} />;
+  return <DraftNotebook opening={opening} notebook={read.notebook} install={install} />;
 }
 
-function DraftNotebook({opening, notebook}: {opening: NotebookOpening; notebook: Notebook}) {
+function DraftNotebook({
+  opening,
+  notebook,
+  install
+}: {
+  opening: NotebookOpening;
+  notebook: Notebook;
+  install: (next: NotebookOpening) => void;
+}) {
   const {host} = useEditor();
-  const queryClient = useQueryClient();
   const dispatch = useEditorDispatch();
   // This editor's own name for its saves, since the same notebook can open afresh in one store.
   const session = useId();
@@ -105,13 +129,16 @@ function DraftNotebook({opening, notebook}: {opening: NotebookOpening; notebook:
   // React may close and reopen the effect, as its strict mode does, so each setup opens it again.
   const [saver] = useState(() => {
     const presence = {isOpen: false};
-    const created = createDraftSaver(host.store, opening, state => {
-      if (presence.isOpen) {
-        dispatch(saveStateChanged({session, state}));
-      }
-    });
+    const checkIsCurrent = (): boolean => presence.isOpen;
+    const created = createDraftSaver(
+      host.store,
+      opening,
+      state => dispatch(saveStateChanged({session, state})),
+      checkIsCurrent
+    );
     return {
       ...created,
+      checkIsCurrent,
       open: () => {
         presence.isOpen = true;
       },
@@ -120,6 +147,16 @@ function DraftNotebook({opening, notebook}: {opening: NotebookOpening; notebook:
       }
     };
   });
+  const [replaceSaved] = useState(() =>
+    createDraftReplacement({
+      saver,
+      store: host.store,
+      opening,
+      checkIsCurrent: saver.checkIsCurrent,
+      install
+    })
+  );
+  const [replacementProblem, setReplacementProblem] = useState<string | undefined>();
   const leave = useEffectEvent(() => saver.leave());
   useEffect(() => {
     saver.open();
@@ -143,18 +180,32 @@ function DraftNotebook({opening, notebook}: {opening: NotebookOpening; notebook:
     };
   }, [saver, dispatch, session]);
   const takeTheirs = (): void => {
-    saver.discard();
-    host.store.dropJournal(opening.id);
-    for (const journal of opening.journals) {
-      host.store.dropJournal(opening.id, journal);
+    if (saveState.kind !== 'conflict') {
+      return;
     }
-    void queryClient.refetchQueries({queryKey: computeOpeningKey(opening.id)});
+    setReplacementProblem(undefined);
+    void replaceSaved(async () => {
+      const saved = await host.store.readSaved(opening.id);
+      if (saved === undefined) {
+        throw new Error('The saved notebook is no longer available.');
+      }
+      return {version: saved.version};
+    }).catch(error => {
+      if (saver.checkIsCurrent()) {
+        setReplacementProblem(error instanceof Error ? error.message : String(error));
+      }
+    });
   };
   return (
     <NotebookView
       notebookId={opening.id}
       notebook={notebook}
-      renderFrame={frame => <PageFrame {...frame} />}
+      renderFrame={(frame, access) => {
+        if (access === undefined) {
+          return <PageFrame {...frame} />;
+        }
+        return <DraftFrame frame={frame} api={{...access, save: saver.save, replaceSaved}} />;
+      }}
       notices={
         <>
           {saveState.kind === 'conflict' && (
@@ -177,10 +228,41 @@ function DraftNotebook({opening, notebook}: {opening: NotebookOpening; notebook:
                 : saveState.message}
             </p>
           )}
+          {replacementProblem !== undefined && (
+            <p className={saveProblem} role="alert">
+              {replacementProblem}
+            </p>
+          )}
         </>
       }
       onEdit={read => saver.edit(() => writeNotebookFile(read()))}
     />
+  );
+}
+
+function DraftFrame({frame, api}: {frame: PageFrameProps; api: DraftActionApi}) {
+  const {host} = useEditor();
+  const [isPanelOpen, setIsPanelOpen] = useState(false);
+  const Panel = host.slots?.draftPanel;
+  const openPanel = (): void => {
+    if (Panel === undefined) {
+      throw new Error('This draft has no panel to open.');
+    }
+    setIsPanelOpen(true);
+  };
+  const closePanel = (): void => {
+    setIsPanelOpen(false);
+  };
+  const action = host.slots?.draftAction?.(api, openPanel);
+  const page = <PageFrame {...frame} primary={action ?? frame.primary} />;
+  if (Panel === undefined) {
+    return page;
+  }
+  return (
+    <div className={draftFrame}>
+      <div className={draftMain}>{page}</div>
+      <Panel api={api} isOpen={isPanelOpen} onClose={closePanel} />
+    </div>
   );
 }
 
@@ -193,6 +275,9 @@ const pageNote = css({fontSize: 'note', color: 'text.muted'});
 const title = css({fontFamily: 'heading', fontSize: 'title', fontWeight: 'title', color: 'text'});
 
 const saveProblem = css({fontSize: 'note', color: 'danger'});
+
+const draftFrame = css({display: 'flex', alignItems: 'flex-start', minWidth: 'none'});
+const draftMain = css({flex: '1', minWidth: 'none'});
 
 /*
  * Helpers.

@@ -1,0 +1,62 @@
+import type {Notebook} from '@typerionlabs/format';
+import type {ComponentType} from 'react';
+
+import type {PageAction} from '#/types/chrome.ts';
+
+export type DraftCheckReadiness =
+  | {readonly kind: 'checking'}
+  | {readonly kind: 'checked'; readonly errorCount: number; readonly notebookProblem: string | undefined}
+  | {readonly kind: 'crashed'; readonly message: string};
+
+export type DraftRunReadiness = {
+  readonly freshness: 'unrun' | 'stale' | 'current';
+  /** Includes checking, admission and the admitted program's outstanding work. */
+  readonly isPreparing: boolean;
+  readonly running: readonly string[];
+  readonly failed: readonly string[];
+  readonly skipped: readonly string[];
+  readonly unrun: readonly string[];
+  readonly uncaught: string | undefined;
+  readonly blockedReason: string | undefined;
+};
+
+export type DraftNotebookAccess = {
+  readonly notebookId: string;
+  /** Reads source on demand, outside render, so typing never copies every cell. */
+  readonly readNotebook: () => Notebook;
+  readonly check: DraftCheckReadiness;
+  readonly run: DraftRunReadiness;
+  /** Waits for admission, not for cells to finish. Read `run` for their completion. */
+  readonly runAll: () => Promise<void>;
+};
+
+/** Source and version confirmed by the draft's store, never a pending optimistic save. */
+export type DraftSavedSnapshot = {
+  readonly notebookId: string;
+  readonly text: string;
+  readonly version: string;
+};
+
+export type DraftActionApi = DraftNotebookAccess & {
+  /** Rejects on conflict, refusal or failure instead of returning an unconfirmed version. */
+  readonly save: () => Promise<DraftSavedSnapshot>;
+  /**
+   * Replaces confirmed content after the host asks before discarding edits. The callback must compare
+   * `expected.version` at its authoritative write boundary.
+   */
+  readonly replaceSaved: (
+    replace: (expected: DraftSavedSnapshot) => Promise<{readonly version: string}>
+  ) => Promise<void>;
+};
+
+export type DraftPanelProps = {
+  readonly api: DraftActionApi;
+  readonly isOpen: boolean;
+  readonly onClose: () => void;
+};
+
+export type DraftSlots = {
+  /** Describe the action here. Render stateful content in `draftPanel`. */
+  readonly draftAction?: (api: DraftActionApi, openPanel: () => void) => PageAction | undefined;
+  readonly draftPanel?: ComponentType<DraftPanelProps>;
+};

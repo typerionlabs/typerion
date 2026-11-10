@@ -3,6 +3,7 @@ import {describeFileChoice} from '@typerionlabs/runtime';
 import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
 import {describe, expect, test} from 'vitest';
 
+import {deriveDraftReadiness} from '#/draftReadiness.ts';
 import {
   applyRuntimeMessage,
   askToStop,
@@ -695,6 +696,34 @@ describe('held manifest sources', () => {
     );
     expect(projectTextValues(run.cells.get('a')?.text)).toEqual(new Map([['right', ['replacement result']]]));
     expect([...run.sourcesByRun.keys()]).toEqual([1]);
+  });
+
+  test('a completed admission stops preparing without losing delayed source manifests', () => {
+    const pending = prepareRunSources(prepareRunSources(NO_RUN, 1, new Map()), 2, new Map());
+    const readPreparing = (run: NotebookRun): boolean =>
+      deriveDraftReadiness(
+        {
+          revision: 0,
+          settled: undefined,
+          preparing: false,
+          frameKey: 0,
+          admission: {
+            revision: 0,
+            frameKey: 0,
+            runId: 2,
+            scope: 'all',
+            names: [],
+            previous: NO_RUN.cells
+          }
+        },
+        run,
+        0
+      ).run.isPreparing;
+    const earlier = applyRuntimeMessage(pending, {channel: CHANNEL, type: 'run-finished', runId: 1});
+    expect(readPreparing(earlier)).toBe(true);
+    const completed = applyRuntimeMessage(earlier, {channel: CHANNEL, type: 'run-finished', runId: 2});
+    expect(readPreparing(completed)).toBe(false);
+    expect(completed.sourcesByRun.has(2)).toBe(true);
   });
 });
 

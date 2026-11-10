@@ -45,7 +45,7 @@ const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
 const FIRST_CELL_NAME = 'cell-1';
 
 /** A draft's id, which names its sandbox's host, so only ids `createId` could make are read. */
-export const DRAFT_ID_PATTERN = new RegExp(`^[${ID_ALPHABET}]{${ID_LENGTH}}$`);
+const DRAFT_ID_PATTERN = new RegExp(`^[${ID_ALPHABET}]{${ID_LENGTH}}$`);
 
 /*
  * Schemas.
@@ -126,12 +126,15 @@ export function createBrowserStore(): NotebookStore {
         ? undefined
         : computeOpening(draft, await takeJournals(id, pageId, draft.text));
     },
+    readSaved: async id => {
+      const draft = await withStore('readonly', store => readDraft(store, id));
+      return draft === undefined ? undefined : computeOpening(draft, []);
+    },
     save: async (id, text, over) => {
       const saved = await withStore('readwrite', store => saveDraft(store, id, text, over));
       if (saved.draft === undefined) {
         return saved.answer;
       }
-      rebaseJournal(journalKey(id, pageId), over, String(saved.draft.version));
       updateKeptList(id, computeSummary(saved.draft));
       announce();
       return saved.answer;
@@ -278,20 +281,6 @@ function checkHasPageLocks(): boolean {
 function holdPageLock(pageId: string): void {
   if (checkHasPageLocks()) {
     void navigator.locks.request(`${PAGE_LOCK_PREFIX}${pageId}`, () => new Promise<never>(() => undefined));
-  }
-}
-
-/**
- * This page's journal, written over the version its save just replaced, holds edits at least as new as
- * that save, made as the page went away while the save was on its way. It moves over the new version,
- * so the next open takes it with no false conflict. Other pages' journals stay where they are, so the
- * next open asks which to keep rather than replacing this save unasked.
- * @sideEffect Writes `localStorage`, as best effort.
- */
-function rebaseJournal(key: string, over: string, version: string): void {
-  const journal = readJournal(key);
-  if (journal?.over === over) {
-    writeLocal(key, JSON.stringify({...journal, over: version}));
   }
 }
 

@@ -91,14 +91,8 @@ function createMemoryStore(notebooks: Readonly<Record<string, string>>): Noteboo
     readKeptList: () => [],
     subscribe: () => () => undefined,
     create: () => Promise.reject(new Error('The sample host keeps no new notebooks.')),
-    open: id => {
-      const kept = texts.get(id);
-      return Promise.resolve(
-        kept === undefined
-          ? undefined
-          : {...SAMPLE_OPENING, id, text: kept.text, savedText: kept.text, version: String(kept.version)}
-      );
-    },
+    open: read,
+    readSaved: read,
     save: (id, text, over) => {
       const kept = texts.get(id);
       if (kept === undefined || String(kept.version) !== over) {
@@ -114,4 +108,13 @@ function createMemoryStore(notebooks: Readonly<Record<string, string>>): Noteboo
       return Promise.resolve();
     }
   };
+
+  function read(id: string): Promise<NotebookOpening | undefined> {
+    const kept = texts.get(id);
+    return Promise.resolve(
+      kept === undefined
+        ? undefined
+        : {...SAMPLE_OPENING, id, text: kept.text, savedText: kept.text, version: String(kept.version)}
+    );
+  }
 }

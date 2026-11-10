@@ -4,6 +4,8 @@ import type {SandboxSeparation} from '@typerionlabs/runtime';
 import type {Glyph} from '@typerionlabs/ui';
 import type {ComponentType, ReactNode} from 'react';
 
+import type {DraftSlots} from '#/types/draftActions.ts';
+
 /*
  * Types.
  */
@@ -52,6 +54,9 @@ export type NotebookStore = {
   /** Keeps `notebook`, or a new one with one empty TypeScript cell. */
   readonly create: (notebook?: Notebook) => Promise<{readonly id: string}>;
   readonly open: (id: string) => Promise<NotebookOpening | undefined>;
+  /** Reads canonical source and version without adopting or deleting recovery journals. */
+  readonly readSaved: (id: string) => Promise<NotebookOpening | undefined>;
+  /** Writes canonical content. The active editor owns journal rebasing and cleanup. */
   readonly save: (id: string, text: string, over: string) => Promise<SaveAnswer>;
   /**
    * Synchronous, for a page going away, which can't wait for a save. The next `open` takes it. Best
@@ -80,7 +85,7 @@ export type EditorHost = {
   readonly usePathname: () => string;
   /** Executes trusted generated chrome scripts once, including during server rendering. */
   readonly Script: ComponentType<{children: string}>;
-  readonly slots?: {
+  readonly slots?: DraftSlots & {
     readonly routes?: readonly {readonly label: string; readonly href: string; readonly glyph?: Glyph}[];
     readonly corner?: ReactNode;
     readonly frontPage?: ReactNode;

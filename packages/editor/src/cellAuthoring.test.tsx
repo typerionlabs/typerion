@@ -326,7 +326,7 @@ test('an exhausted add leaves sources, notebook state, focus and saves untouched
     throw new Error('The counter-limit fixture must be a readable notebook.');
   }
   const store = createEditorStore();
-  store.dispatch(notebookLaidOut({id: NOTEBOOK_ID, notebook}));
+  store.dispatch(notebookLaidOut({id: NOTEBOOK_ID, openingId: 'test-opening', notebook}));
   const writeSource = vi.fn();
   const noteCellsChange = vi.fn();
   const focusCell = vi.fn();

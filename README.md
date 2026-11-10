@@ -396,6 +396,17 @@ over the new page.
 The same action callbacks serve the bar and its folded menu. Hosts extend navigation, settings,
 the sidebar corner and front-page content through the existing slots.
 
+Draft hosts can fill `slots.draftAction` and `slots.draftPanel`. The action uses the existing bar and
+folded menu. The panel owns its responsive layout and focus. Their `DraftActionApi` reads the current
+notebook on demand, outside render, and reports check and run readiness. `runAll()` waits for admission,
+not completion.
+
+`save()` returns confirmed source and version. After confirmation, `replaceSaved()` pauses autosave
+and calls the host's version-checked replacement. It reopens readable canonical source before retiring
+the old editor. A failed reopen keeps local edits and recovery journals. Stores implement `readSaved`
+without adopting or pruning recovery. Their `save` writes canonical content only; the active editor
+owns journal rebasing and cleanup.
+
 ## Scripts
 
 | Script                | What it does                                                                                                         |

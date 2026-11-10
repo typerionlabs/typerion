@@ -41,6 +41,33 @@ test('a saved edit is what a new page opens', async () => {
   expect(reopened?.text).toBe(edited);
 });
 
+test('reading saved text leaves recovery journals untouched and returns the persisted version', async () => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  const opened = (await store.open(id))!;
+  const saved = await store.save(id, 'saved elsewhere', opened.version);
+  expect(saved.kind).toBe('saved');
+  if (saved.kind !== 'saved') {
+    throw new Error('Expected a saved version.');
+  }
+  createClosedPageStore().journal(id, 'recovery', opened.version);
+  createClosedPageStore().journal(id, 'saved elsewhere', opened.version);
+  const journals = Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.includes(id)));
+
+  expect(await store.readSaved(id)).toEqual({
+    id,
+    text: 'saved elsewhere',
+    savedText: 'saved elsewhere',
+    version: saved.version,
+    conflict: undefined,
+    journals: []
+  });
+  expect(Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.includes(id)))).toEqual(
+    journals
+  );
+  expect(await store.open(id)).toMatchObject({text: 'recovery', conflict: saved.version});
+});
+
 test('a save over a version another tab replaced is a conflict, and changes nothing', async () => {
   const store = createBrowserStore();
   const {id} = await store.create();
@@ -93,18 +120,19 @@ test('the kept list holds every draft, newest first, for a page to draw before I
   ).toEqual([first.id]);
 });
 
-test('a save that lands moves a journal written over its version, so the next open has no false conflict', async () => {
-  const store = createBrowserStore();
+test('a raw canonical save leaves its journal untouched for the saver to resolve', async () => {
+  const store = createClosedPageStore();
   const {id} = await store.create();
-  const opened = await store.open(id);
-  store.journal(id, 'journaled after the save left', opened!.version);
+  const opened = (await store.open(id))!;
+  store.journal(id, 'newer recovery', opened.version);
 
-  const saved = await store.save(id, 'saved', opened!.version);
+  const saved = await store.save(id, 'saved', opened.version);
 
-  expect(await store.open(id)).toMatchObject({
-    text: 'journaled after the save left',
-    version: saved.kind === 'saved' ? saved.version : 'missing',
-    conflict: undefined
+  expect(await createBrowserStore().open(id)).toMatchObject({
+    text: 'newer recovery',
+    savedText: 'saved',
+    version: opened.version,
+    conflict: saved.kind === 'saved' ? saved.version : 'missing'
   });
 });
 
@@ -192,7 +220,12 @@ test("a reload saves a closed page's journal once, so a later reload never offer
   closed.journal(id, 'journaled', (await closed.open(id))!.version);
   const reloaded = createBrowserStore();
   const states: SaveState[] = [];
-  const saver = createDraftSaver(reloaded, (await reloaded.open(id))!, state => states.push(state));
+  const saver = createDraftSaver(
+    reloaded,
+    (await reloaded.open(id))!,
+    state => states.push(state),
+    () => true
+  );
   saver.start();
   // Waits on the saver, since an `open` would itself drop a journal holding the saved text.
   await vi.waitFor(() => expect(states.at(-1)?.kind).toBe('saved'));
@@ -218,7 +251,12 @@ test('a save that lands keeps the newer journal written while it was on its way'
       return pending as ReturnType<NotebookStore['save']>;
     }
   };
-  const saver = createDraftSaver(store, opened, () => undefined);
+  const saver = createDraftSaver(
+    store,
+    opened,
+    () => undefined,
+    () => true
+  );
   saver.edit(() => 'older');
   saver.leave();
   saver.edit(() => 'newer');
@@ -228,12 +266,56 @@ test('a save that lands keeps the newer journal written while it was on its way'
   expect(await createBrowserStore().open(id)).toMatchObject({text: 'newer', conflict: undefined});
 });
 
+test('a retired save cannot rebase its successor’s journal', async () => {
+  const real = createClosedPageStore();
+  const {id} = await real.create();
+  const opening = (await real.open(id))!;
+  const writes: Promise<unknown>[] = [];
+  const store: NotebookStore = {
+    ...real,
+    save: (...args) => {
+      const pending = real.save(...args);
+      writes.push(pending);
+      return pending;
+    }
+  };
+  const owner = {current: true};
+  const saver = createDraftSaver(
+    store,
+    opening,
+    () => undefined,
+    () => owner.current
+  );
+  saver.edit(() => 'old owner');
+  saver.leave();
+  owner.current = false;
+  real.journal(id, 'successor', opening.version);
+  await writes[0];
+
+  expect(await real.open(id)).toMatchObject({
+    text: 'successor',
+    savedText: 'old owner',
+    version: opening.version,
+    conflict: expect.any(String)
+  });
+});
+
 test("one tab's save never drops another tab's journal", async () => {
   const first = createBrowserStore();
   const second = createClosedPageStore();
   const {id} = await first.create();
-  const firstSaver = createDraftSaver(first, (await first.open(id))!, () => undefined);
-  const secondSaver = createDraftSaver(second, (await second.open(id))!, () => undefined);
+  const firstSaver = createDraftSaver(
+    first,
+    (await first.open(id))!,
+    () => undefined,
+    () => true
+  );
+  const secondSaver = createDraftSaver(
+    second,
+    (await second.open(id))!,
+    () => undefined,
+    () => true
+  );
   firstSaver.edit(() => 'first');
   firstSaver.leave();
   await waitForSaved(first, id, 'first');
@@ -251,9 +333,19 @@ test('a second Keep mine while the first is on its way sends nothing', async () 
   const first = createBrowserStore();
   const second = createBrowserStore();
   const {id} = await first.create();
-  const firstSaver = createDraftSaver(first, (await first.open(id))!, () => undefined);
+  const firstSaver = createDraftSaver(
+    first,
+    (await first.open(id))!,
+    () => undefined,
+    () => true
+  );
   const states: SaveState[] = [];
-  const secondSaver = createDraftSaver(second, (await second.open(id))!, state => states.push(state));
+  const secondSaver = createDraftSaver(
+    second,
+    (await second.open(id))!,
+    state => states.push(state),
+    () => true
+  );
   firstSaver.edit(() => 'first');
   firstSaver.leave();
   await waitForSaved(first, id, 'first');
@@ -267,21 +359,87 @@ test('a second Keep mine while the first is on its way sends nothing', async () 
   expect(save).toHaveBeenCalledTimes(2);
 });
 
-test("a page's own journal replaces the one it adopted, so a later page never sees the older text", async () => {
-  const first = createClosedPageStore();
-  const {id} = await first.create();
-  first.journal(id, 'first', (await first.open(id))!.version);
-  const second = createClosedPageStore();
-  const neverLands: NotebookStore = {...second, save: () => new Promise(() => undefined)};
-  const secondSaver = createDraftSaver(neverLands, (await second.open(id))!, () => undefined);
-  secondSaver.edit(() => 'second');
-  secondSaver.leave();
+test('reopening the same store and leaving keeps its newly edited journal while the save is unfinished', async () => {
+  const page = createClosedPageStore();
+  const {id} = await page.create();
+  const original = (await page.open(id))!;
+  page.journal(id, 'before reopening', original.version);
+  const opening = (await page.open(id))!;
+  const pending: NotebookStore = {...page, save: () => new Promise(() => undefined)};
+  const saver = createDraftSaver(
+    pending,
+    opening,
+    () => undefined,
+    () => true
+  );
+  saver.edit(() => 'after reopening');
+  saver.leave();
+  saver.discard();
 
   expect(await createBrowserStore().open(id)).toMatchObject({
-    text: 'second',
-    conflict: undefined,
-    journals: [expect.any(String)]
+    text: 'after reopening',
+    savedText: original.savedText,
+    conflict: undefined
   });
+});
+
+test('repeated leaves retain every distinct adopted recovery alternative', async () => {
+  const first = createClosedPageStore();
+  const second = createClosedPageStore();
+  const {id} = await first.create();
+  const {version} = (await first.open(id))!;
+  first.journal(id, 'first alternative', version);
+  second.journal(id, 'second alternative', version);
+  const page = createClosedPageStore();
+  const opening = (await page.open(id))!;
+  const saver = createDraftSaver(
+    page,
+    opening,
+    () => undefined,
+    () => true
+  );
+  saver.edit(() => 'new edit');
+  saver.leave();
+  saver.edit(() => 'newer edit');
+  saver.leave();
+  saver.discard();
+
+  page.dropJournal(id);
+  expect(await page.open(id)).toMatchObject({
+    conflict: expect.any(String),
+    journals: [expect.any(String), expect.any(String)]
+  });
+  first.dropJournal(id);
+  expect(await page.open(id)).toMatchObject({text: 'second alternative', conflict: undefined});
+});
+
+test('a failed journal handoff preserves the adopted recovery when the save cannot finish', async () => {
+  const closed = createClosedPageStore();
+  const {id} = await closed.create();
+  const {version} = (await closed.open(id))!;
+  closed.journal(id, 'recoverable edit', version);
+  const page = createClosedPageStore();
+  const opening = (await page.open(id))!;
+  const pending: NotebookStore = {...page, save: () => new Promise(() => undefined)};
+  const saver = createDraftSaver(
+    pending,
+    opening,
+    () => undefined,
+    () => true
+  );
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('Full', 'QuotaExceededError');
+  });
+  try {
+    saver.edit(() => 'edit that could not be journaled');
+    saver.leave();
+  } finally {
+    saver.discard();
+    setItem.mockRestore();
+  }
+
+  expect(await createBrowserStore().open(id)).toMatchObject({text: 'recoverable edit', conflict: undefined});
 });
 
 test('Keep mine resolves every journal its opening listed', async () => {
@@ -293,7 +451,12 @@ test('Keep mine resolves every journal its opening listed', async () => {
   const page = createBrowserStore();
   const opening = (await page.open(id))!;
 
-  await createDraftSaver(page, opening, () => undefined).keepMine();
+  await createDraftSaver(
+    page,
+    opening,
+    () => undefined,
+    () => true
+  ).keepMine();
 
   expect(opening.journals).toHaveLength(2);
   expect(await createBrowserStore().open(id)).toMatchObject({conflict: undefined, journals: []});
@@ -336,7 +499,12 @@ test("a closed page's save landing after a reload adopted its journal is no conf
   await closed.save(id, 'typed before the reload', opened.version);
   const states: SaveState[] = [];
 
-  createDraftSaver(reloaded, adopted, state => states.push(state)).start();
+  createDraftSaver(
+    reloaded,
+    adopted,
+    state => states.push(state),
+    () => true
+  ).start();
 
   await vi.waitFor(() => expect(states.at(-1)).toEqual({kind: 'saved'}));
 });

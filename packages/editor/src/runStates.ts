@@ -79,6 +79,8 @@ export type NotebookRun = {
   readonly cells: ReadonlyMap<string, CellRun>;
   /** Queued requests may reach the same cell with different expression orders. */
   readonly sourcesByRun: ReadonlyMap<number, RunSources>;
+  /** Completion is independent of the source manifest retained for held cells. */
+  readonly pendingRunId: number | undefined;
   /** An error thrown outside any cell's run, as by a timer. */
   readonly uncaught: string | undefined;
   /**
@@ -118,6 +120,7 @@ export const IDLE_RUN: CellRun = {
 export const NO_RUN: NotebookRun = {
   cells: new Map(),
   sourcesByRun: new Map(),
+  pendingRunId: undefined,
   uncaught: undefined,
   sent: new Map()
 };
@@ -130,7 +133,7 @@ const FRESH_NEXT = {logs: [], omittedLogs: 0, legend: []};
 
 /** Captures checked sources under the request whose results use them. */
 export function prepareRunSources(run: NotebookRun, runId: number, sources: RunSources): NotebookRun {
-  return {...run, sourcesByRun: new Map(run.sourcesByRun).set(runId, sources)};
+  return {...run, pendingRunId: runId, sourcesByRun: new Map(run.sourcesByRun).set(runId, sources)};
 }
 
 /**
@@ -409,24 +412,36 @@ function readRequestTextSource(
   return sources === undefined ? cell.textSource : sources.get(message.name);
 }
 
-/** Held cells can first start after completion, so the newest manifest keeps its checked sources. */
 function finishRunSources(run: NotebookRun, runId: number): NotebookRun {
-  let latestRunId = runId;
-  for (const pendingRunId of run.sourcesByRun.keys()) {
-    latestRunId = Math.max(latestRunId, pendingRunId);
-  }
-  let sourcesByRun: Map<number, RunSources> | undefined;
-  for (const pendingRunId of run.sourcesByRun.keys()) {
-    if (pendingRunId > runId || pendingRunId === latestRunId) {
-      continue;
-    }
-    sourcesByRun ??= new Map(run.sourcesByRun);
-    sourcesByRun.delete(pendingRunId);
-  }
-  if (sourcesByRun === undefined) {
+  const sourcesByRun = retainRunSources(run.sourcesByRun, runId);
+  const pendingRunId = run.pendingRunId === runId ? undefined : run.pendingRunId;
+  if (sourcesByRun === run.sourcesByRun && pendingRunId === run.pendingRunId) {
     return run;
   }
-  return {...run, sourcesByRun: sourcesByRun.size === 0 ? NO_RUN.sourcesByRun : sourcesByRun};
+  return {...run, pendingRunId, sourcesByRun};
+}
+
+/** Held cells can first start after completion, so the newest manifest keeps its checked sources. */
+function retainRunSources(
+  sources: ReadonlyMap<number, RunSources>,
+  runId: number
+): ReadonlyMap<number, RunSources> {
+  let latestRunId = runId;
+  for (const manifestRunId of sources.keys()) {
+    latestRunId = Math.max(latestRunId, manifestRunId);
+  }
+  let remaining: Map<number, RunSources> | undefined;
+  for (const manifestRunId of sources.keys()) {
+    if (manifestRunId > runId || manifestRunId === latestRunId) {
+      continue;
+    }
+    remaining ??= new Map(sources);
+    remaining.delete(manifestRunId);
+  }
+  if (remaining === undefined) {
+    return sources;
+  }
+  return remaining.size === 0 ? NO_RUN.sourcesByRun : remaining;
 }
 
 function setControlValue(

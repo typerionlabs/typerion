@@ -86,7 +86,9 @@ export function useNotebookRuntime(
       stopTheme();
       runtime.dispose();
       runs.update(current =>
-        current.sourcesByRun.size === 0 ? current : {...current, sourcesByRun: NO_RUN.sourcesByRun}
+        current.sourcesByRun.size === 0 && current.pendingRunId === undefined
+          ? current
+          : {...current, sourcesByRun: NO_RUN.sourcesByRun, pendingRunId: undefined}
       );
       runtimeRef.current = undefined;
     };

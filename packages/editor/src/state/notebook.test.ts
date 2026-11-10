@@ -29,7 +29,10 @@ const NOTEBOOK: Notebook = {
   cells: [computeCell('a'), computeCell('b'), computeCell('c')]
 };
 
-const LAID_OUT = notebookSlice.reducer(undefined, notebookLaidOut({id: 'speeds', notebook: NOTEBOOK}));
+const LAID_OUT = notebookSlice.reducer(
+  undefined,
+  notebookLaidOut({id: 'speeds', openingId: 'test-opening', notebook: NOTEBOOK})
+);
 
 /*
  * Tests.
@@ -65,6 +68,7 @@ test('adding beside a saved generated-looking name never replaces or drops eithe
     undefined,
     notebookLaidOut({
       id: 'collision',
+      openingId: 'test-opening',
       notebook: {...NOTEBOOK, cells: [computeCell('new-0'), computeCell('new-1')]}
     })
   );
@@ -78,6 +82,7 @@ test('deleting or renaming an opened default name never gives its number to anot
     undefined,
     notebookLaidOut({
       id: 'issued',
+      openingId: 'test-opening',
       notebook: {...NOTEBOOK, cells: [computeCell('cell-1'), computeCell('cell-7')]}
     })
   );
@@ -103,6 +108,7 @@ test('opened and renamed large counters stay exact and serializable after their 
     undefined,
     notebookLaidOut({
       id: 'large',
+      openingId: 'test-opening',
       notebook: {...NOTEBOOK, cells: [computeCell('cell-9007199254740992')]}
     })
   );
@@ -141,7 +147,7 @@ test('prototype-named cells survive opening and saving an unrelated title edit',
   }
   const opened = notebookSlice.reducer(
     undefined,
-    notebookLaidOut({id: 'prototype-names', notebook: parsed.notebook})
+    notebookLaidOut({id: 'prototype-names', openingId: 'test-opening', notebook: parsed.notebook})
   );
   expect(listShapeCells(opened)).toEqual(parsed.notebook.cells);
   const edited = notebookSlice.reducer(opened, notebookSlice.actions.titleChanged('Another title'));
@@ -164,7 +170,10 @@ test('a data edit changes CSV and settings atomically while retaining notebook a
     attributes: [['custom', 'kept'] as const]
   };
   const notebook = {...NOTEBOOK, frontMatter: {custom: 'retained'}, cells: [original]};
-  const opened = notebookSlice.reducer(undefined, notebookLaidOut({id: 'data', notebook}));
+  const opened = notebookSlice.reducer(
+    undefined,
+    notebookLaidOut({id: 'data', openingId: 'test-opening', notebook})
+  );
   const source = 'person,n\nmilo,2';
   const settings = {key: 'person', set: [], types: [{name: 'n', type: 'number' as const}]};
   const edited = notebookSlice.reducer(opened, dataCellChanged({id: 'observations', source, settings}));

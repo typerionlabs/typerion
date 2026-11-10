@@ -1,0 +1,157 @@
+import type {CellRun, NotebookRun} from '#/runStates.ts';
+import type {DraftCheckReadiness, DraftRunReadiness} from '#/types/draftActions.ts';
+
+/*
+ * Types.
+ */
+
+export type DraftObservation = {
+  readonly revision: number;
+  readonly settled:
+    | {
+        readonly revision: number;
+        readonly check: Exclude<DraftCheckReadiness, {kind: 'checking'}>;
+        readonly names: readonly string[];
+        readonly blockedReason: string | undefined;
+      }
+    | undefined;
+  readonly preparing: boolean;
+  readonly admission:
+    | {
+        readonly revision: number;
+        readonly frameKey: number;
+        readonly names: readonly string[];
+        readonly runId: number;
+        readonly scope: 'near' | 'all';
+        readonly previous: ReadonlyMap<string, CellRun>;
+      }
+    | undefined;
+  readonly frameKey: number;
+};
+
+type Admission = NonNullable<DraftObservation['admission']>;
+type RunResult = 'pending' | 'partial' | 'full';
+
+/*
+ * Constants.
+ */
+
+const NO_CELL_NAMES: readonly string[] = [];
+
+export const INITIAL_DRAFT_OBSERVATION: DraftObservation = {
+  revision: 0,
+  settled: undefined,
+  preparing: false,
+  admission: undefined,
+  frameKey: 0
+};
+
+/*
+ * Helpers.
+ */
+
+export function deriveDraftReadiness(
+  observation: DraftObservation,
+  run: NotebookRun,
+  frameKey: number
+): {
+  readonly check: DraftCheckReadiness;
+  readonly run: DraftRunReadiness;
+} {
+  const settled = readSettledCheck(observation);
+  const currentAdmission = readCurrentAdmission(observation, frameKey);
+  const names = currentAdmission?.names ?? settled?.names ?? NO_CELL_NAMES;
+  const result = readRunResult(currentAdmission, run);
+  const running: string[] = [];
+  const failed: string[] = [];
+  const skipped: string[] = [];
+  const unrun: string[] = [];
+  for (const name of names) {
+    switch (readStatus(name, run, currentAdmission, result)) {
+      case 'running':
+        running.push(name);
+        break;
+      case 'failed':
+        failed.push(name);
+        break;
+      case 'skipped':
+        skipped.push(name);
+        break;
+      case 'idle':
+        unrun.push(name);
+        break;
+      case 'finished':
+        break;
+    }
+  }
+  return {
+    check: settled?.check ?? {kind: 'checking'},
+    run: {
+      freshness: computeFreshness(observation.admission, currentAdmission),
+      isPreparing: observation.preparing || result === 'pending',
+      running,
+      failed,
+      skipped,
+      unrun,
+      uncaught: run.uncaught,
+      blockedReason: settled?.blockedReason
+    }
+  };
+}
+
+function computeFreshness(
+  admission: Admission | undefined,
+  current: Admission | undefined
+): DraftRunReadiness['freshness'] {
+  if (admission === undefined) {
+    return 'unrun';
+  }
+  return current === undefined ? 'stale' : 'current';
+}
+
+function readSettledCheck(observation: DraftObservation): DraftObservation['settled'] {
+  const settled = observation.settled;
+  return settled?.revision === observation.revision ? settled : undefined;
+}
+
+function readCurrentAdmission(observation: DraftObservation, frameKey: number): Admission | undefined {
+  const admission = observation.admission;
+  if (admission === undefined) {
+    return undefined;
+  }
+  if (admission.revision !== observation.revision || admission.frameKey !== frameKey) {
+    return undefined;
+  }
+  return admission;
+}
+
+/** Full completion validates cached outputs. Held cells still need a successful completion. */
+function readRunResult(admission: Admission | undefined, run: NotebookRun): RunResult {
+  if (admission === undefined) {
+    return 'partial';
+  }
+  if (run.pendingRunId === admission.runId) {
+    return 'pending';
+  }
+  return admission.scope === 'all' ? 'full' : 'partial';
+}
+
+function readStatus(
+  name: string,
+  run: NotebookRun,
+  admission: Admission | undefined,
+  result: RunResult
+): CellRun['status'] {
+  const cell = run.cells.get(name);
+  if (admission === undefined || cell === undefined) {
+    return 'idle';
+  }
+  if (result === 'full') {
+    return cell.status;
+  }
+  const previous = admission.previous.get(name);
+  if (cell.status === 'finished') {
+    return cell.completedRevision > (previous?.completedRevision ?? 0) ? 'finished' : 'idle';
+  }
+  return cell === previous ? 'idle' : cell.status;
+}

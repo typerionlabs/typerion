@@ -22,6 +22,8 @@ export type CellRow = {readonly id: string; readonly cell: Cell};
 export type NotebookShape = {
   /** The notebook this shape is of, or `undefined` before one opened. */
   readonly notebookId: string | undefined;
+  /** Distinguishes fresh openings of the same saved notebook before their first layout. */
+  readonly openingId: string | undefined;
   readonly title: string;
   readonly summary: string;
   readonly preview: string | undefined;
@@ -49,6 +51,7 @@ const rowSelectors = rowsAdapter.getSelectors();
 
 const initialState: NotebookShape = {
   notebookId: undefined,
+  openingId: undefined,
   title: '',
   summary: '',
   preview: undefined,
@@ -64,8 +67,15 @@ export const notebookSlice = createSlice({
   initialState,
   reducers: {
     /** A notebook opened. Each cell's id is its name as opened, which a later rename leaves alone. */
-    notebookLaidOut: (_state, action: PayloadAction<{readonly id: string; readonly notebook: Notebook}>) => {
-      const {id, notebook} = action.payload;
+    notebookLaidOut: (
+      _state,
+      action: PayloadAction<{
+        readonly id: string;
+        readonly openingId: string;
+        readonly notebook: Notebook;
+      }>
+    ) => {
+      const {id, openingId, notebook} = action.payload;
       const rows: CellRow[] = [];
       const openingRowIds: Record<string, true> = Object.create(null);
       let highestIssued = initialState.highestIssued;
@@ -77,6 +87,7 @@ export const notebookSlice = createSlice({
       return {
         ...initialState,
         notebookId: id,
+        openingId,
         title: notebook.title,
         summary: notebook.summary,
         preview: notebook.preview,

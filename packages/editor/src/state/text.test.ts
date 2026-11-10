@@ -25,7 +25,11 @@ import {renderTextTemplate} from '#/textRendering.ts';
 test('the normalized cache stores trusted source metadata without prepared HTML or runtime values', async () => {
   const store = createStore();
   store.dispatch(
-    notebookLaidOut({id: 'book', notebook: makeNotebook([makeCell('row', '[^n]\n\n[^n]: Body.')])})
+    notebookLaidOut({
+      id: 'book',
+      openingId: 'test-opening',
+      notebook: makeNotebook([makeCell('row', '[^n]\n\n[^n]: Body.')])
+    })
   );
   const template = await renderTextTemplate('[^n]\n\n[^n]: Body.');
   store.dispatch(textPrepared({...template, notebookId: 'book', cellId: 'row'}));
@@ -41,9 +45,17 @@ test('the normalized cache stores trusted source metadata without prepared HTML 
 test('late results from another notebook or a closed notebook do not revive metadata', async () => {
   const store = createStore();
   const old = await prepare('old', 'row', '[@old]');
-  store.dispatch(notebookLaidOut({id: 'old', notebook: makeNotebook([makeCell('row', old.source)])}));
+  store.dispatch(
+    notebookLaidOut({
+      id: 'old',
+      openingId: 'test-opening',
+      notebook: makeNotebook([makeCell('row', old.source)])
+    })
+  );
   store.dispatch(textPrepared(old));
-  store.dispatch(notebookLaidOut({id: 'new', notebook: makeNotebook([makeCell('row', 'New')])}));
+  store.dispatch(
+    notebookLaidOut({id: 'new', openingId: 'test-opening', notebook: makeNotebook([makeCell('row', 'New')])})
+  );
   const fresh = store.getState().text;
   store.dispatch(textPrepared(old));
   expect(store.getState().text).toBe(fresh);
@@ -57,7 +69,13 @@ test('late results from another notebook or a closed notebook do not revive meta
 test('removal retires stable IDs even before their first preparation and name reuse gets a different entry', async () => {
   const store = createStore();
   const old = await prepare('book', 'row', 'Old');
-  store.dispatch(notebookLaidOut({id: 'book', notebook: makeNotebook([makeCell('row', old.source)])}));
+  store.dispatch(
+    notebookLaidOut({
+      id: 'book',
+      openingId: 'test-opening',
+      notebook: makeNotebook([makeCell('row', old.source)])
+    })
+  );
   store.dispatch(cellRemoved({id: 'row', name: 'row'}));
   store.dispatch(cellAdded({afterId: undefined, cell: makeCell('row', 'New')}));
   store.dispatch(textPrepared(old));
@@ -83,6 +101,7 @@ test('deleted opening row IDs stay retired when later Markdown cells acquire ref
   store.dispatch(
     notebookLaidOut({
       id: 'book',
+      openingId: 'test-opening',
       notebook: makeNotebook(
         retiredIds.map(cellId => makeCell(cellId, old.source)),
         '@misc{fresh,title={Fresh}}'
@@ -126,9 +145,9 @@ test('deleted opening row IDs stay retired when later Markdown cells acquire ref
 test('a new layout clears previous metadata and row retirement', async () => {
   const store = createStore();
   const notebook = makeNotebook([makeCell('row', 'Text')]);
-  store.dispatch(notebookLaidOut({id: 'first', notebook}));
+  store.dispatch(notebookLaidOut({id: 'first', openingId: 'test-opening', notebook}));
   store.dispatch(cellRemoved({id: 'row', name: 'row'}));
-  store.dispatch(notebookLaidOut({id: 'second', notebook}));
+  store.dispatch(notebookLaidOut({id: 'second', openingId: 'test-opening', notebook}));
   store.dispatch(textPrepared(await prepare('second', 'row', 'Text')));
   expect(store.getState().text.removedCellIds).toEqual({});
   expect(store.getState().text.cells.ids).toEqual(['row']);
@@ -137,7 +156,13 @@ test('a new layout clears previous metadata and row retirement', async () => {
 test('diagnostics stay paired to displayed source through typing, renames and unrelated runtime actions', async () => {
   const store = createStore();
   const displayed = 'See [@missing] [^gone].';
-  store.dispatch(notebookLaidOut({id: 'book', notebook: makeNotebook([makeCell('row', displayed)])}));
+  store.dispatch(
+    notebookLaidOut({
+      id: 'book',
+      openingId: 'test-opening',
+      notebook: makeNotebook([makeCell('row', displayed)])
+    })
+  );
   store.dispatch(textPrepared(await prepare('book', 'row', displayed)));
   const select = createSelectNotebookText();
   const before = select(store.getState(), 'book', 'article');
@@ -167,6 +192,7 @@ test('selectors use current row order and references while anchors keep stable r
   store.dispatch(
     notebookLaidOut({
       id: 'book',
+      openingId: 'test-opening',
       notebook: makeNotebook(
         [makeCell('a', first), makeCell('b', second)],
         '@misc{a,title={A}}\n@misc{b,title={B}}'
@@ -201,7 +227,11 @@ test('selectors use current row order and references while anchors keep stable r
 test('serialized metadata retains enough information to derive numbers and backlinks without rendering again', async () => {
   const store = createStore();
   store.dispatch(
-    notebookLaidOut({id: 'book', notebook: makeNotebook([makeCell('row', '[^n]\n\n[^n]: Note.')])})
+    notebookLaidOut({
+      id: 'book',
+      openingId: 'test-opening',
+      notebook: makeNotebook([makeCell('row', '[^n]\n\n[^n]: Note.')])
+    })
   );
   store.dispatch(textPrepared(await prepare('book', 'row', '[^n]\n\n[^n]: Note.')));
   const restored = JSON.parse(JSON.stringify(store.getState().text)) as TextState;
@@ -217,7 +247,7 @@ test('prototype-named text metadata has no inherited entry and derives real note
   const store = createStore();
   const source = '[@paper] [^n]\n\n[^n]: Current definition.';
   const notebook = makeNotebook([makeCell('constructor', source)], '@misc{paper,title={Kept}}');
-  store.dispatch(notebookLaidOut({id: 'book', notebook}));
+  store.dispatch(notebookLaidOut({id: 'book', openingId: 'test-opening', notebook}));
   expect(selectPreparedTextCell(store.getState(), 'book', 'constructor')).toBeUndefined();
   store.dispatch(textPrepared(await prepare('book', 'constructor', source)));
   const result = createSelectNotebookText()(store.getState(), 'book', 'article');
@@ -227,7 +257,7 @@ test('prototype-named text metadata has no inherited entry and derives real note
     definitionIndex: 0
   });
   store.dispatch(notebookClosed());
-  store.dispatch(notebookLaidOut({id: 'book', notebook}));
+  store.dispatch(notebookLaidOut({id: 'book', openingId: 'test-opening', notebook}));
   expect(selectPreparedTextCell(store.getState(), 'book', 'constructor')).toBeUndefined();
   store.dispatch(textPrepared(await prepare('book', 'constructor', source)));
   expect(
