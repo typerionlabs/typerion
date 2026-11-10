@@ -5,6 +5,7 @@ import type {PythonSharedName} from '#/types/python.ts';
 
 export type PythonProject = {
   readonly files: ReadonlyMap<string, string>;
+  readonly sourcePathByCell: ReadonlyMap<string, string>;
   readonly sharedNames: ReadonlyMap<number, PythonSharedName>;
   readonly imports: readonly string[];
 };
@@ -58,7 +59,8 @@ export function computePythonProject(cells: readonly Cell[]): PythonProject {
     .map((cell, index) => ({
       cell,
       module: cell.name.replaceAll('-', '_').normalize('NFKC'),
-      sourceModule: `_source_${index}`
+      sourceModule: `_source_${index}`,
+      sourcePath: `${PROJECT_ROOT}/_cell/_source_${index}.py`
     }));
   const counts = new Map<string, number>();
   for (const {module} of modules) {
@@ -83,9 +85,7 @@ export function computePythonProject(cells: readonly Cell[]): PythonProject {
     files: new Map([
       [`${PROJECT_ROOT}/_cell/__init__.py`, ''],
       [`${PROJECT_ROOT}/cell/__init__.pyi`, ''],
-      ...modules.map(
-        ({cell, sourceModule}) => [`${PROJECT_ROOT}/_cell/${sourceModule}.py`, cell.source] as const
-      ),
+      ...modules.map(({cell, sourcePath}) => [sourcePath, cell.source] as const),
       ...publicModules.map(({cell, module, sourceModule}) => {
         const names = [...new Set(listPythonExports(cell.source))].filter(checkIsIdentifier);
         const stub = [
@@ -97,6 +97,7 @@ export function computePythonProject(cells: readonly Cell[]): PythonProject {
       }),
       [REVEAL_PATH, [...header, ...reveals, ''].join('\n')]
     ]),
+    sourcePathByCell: new Map(modules.map(({cell, sourcePath}) => [cell.name, sourcePath])),
     sharedNames: new Map(
       shared.map((entry, index) => [
         header.length + index + 1,

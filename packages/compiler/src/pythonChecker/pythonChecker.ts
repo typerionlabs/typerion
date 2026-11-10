@@ -4,12 +4,35 @@ import {computePythonProject, PROJECT_ROOT, REVEAL_PATH} from '#/pythonChecker/p
 import type {PythonProject} from '#/pythonChecker/pythonProject.ts';
 import {readOwnedPythonTypes} from '#/pythonChecker/pythonTypeOwners.ts';
 import {parsePythonDataType} from '#/pythonChecker/pythonTypes.ts';
-import type {PythonChecker, PythonDataType, PythonSharedType, PythonSharedTypes} from '#/types/python.ts';
-import init, {PositionEncoding, Workspace} from '#/vendor/ty/ty_wasm.js';
-import type {Diagnostic, FileHandle} from '#/vendor/ty/ty_wasm.js';
+import type {CellSpan} from '#/types/language.ts';
+import type {
+  PythonChecker,
+  PythonDataType,
+  PythonDefinitions,
+  PythonSharedName,
+  PythonSharedType,
+  PythonSharedTypes
+} from '#/types/python.ts';
+import init, {Position, PositionEncoding, Workspace} from '#/vendor/ty/ty_wasm.js';
+import type {Diagnostic, FileHandle, LocationLink} from '#/vendor/ty/ty_wasm.js';
+
+/*
+ * Types.
+ */
+
+type CheckedProject = {
+  readonly project: PythonProject;
+  types?: PythonSharedTypes;
+  definitions?: PythonDefinitions;
+};
+
+/*
+ * Constants.
+ */
 
 const PYTHON_VERSION = '3.14';
 const REVEALED_TYPE_PATTERN = /^Revealed type: `(.*)`$/s;
+const REVEAL_PREFIX = 'reveal_type(';
 
 // The SDK owns one global instance. Share its in-flight initialization across concurrent loaders.
 let initialization: Promise<unknown> | undefined;
@@ -32,32 +55,66 @@ export async function loadPythonChecker(wasm: Uint8Array | Response): Promise<Py
     }
     throw error;
   }
-  // Only the current project and plain results survive a check, never native handles.
-  let previous: {readonly project: PythonProject; readonly types: PythonSharedTypes} | undefined;
+  // Only the current project and plain results survive a query, never native handles.
+  let cached: CheckedProject | undefined;
+  const currentProject = (cells: readonly Cell[]): CheckedProject => {
+    const project = computePythonProject(cells);
+    if (cached !== undefined && checkIsSameProject(cached.project, project)) {
+      return cached;
+    }
+    cached = {project};
+    return cached;
+  };
   return {
     check: async (cells: readonly Cell[]) => {
-      const project = computePythonProject(cells);
-      if (previous !== undefined && checkIsSameProject(previous.project, project)) {
-        return previous.types;
-      }
-      const types = project.sharedNames.size === 0 ? new Map() : checkProject(project);
-      previous = {project, types};
-      return types;
+      const current = currentProject(cells);
+      current.types ??= withProject(current.project, readSharedTypes);
+      return current.types;
+    },
+    readDefinitions: async (cells: readonly Cell[]) => {
+      const current = currentProject(cells);
+      current.definitions ??= withProject(current.project, readPythonDefinitions);
+      return current.definitions;
     }
   };
 }
 
+/*
+ * Helpers.
+ */
+
 function checkIsSameProject(before: PythonProject, after: PythonProject): boolean {
-  if (before.files.size !== after.files.size || before.sharedNames.size !== after.sharedNames.size) {
+  return (
+    checkIsSameStrings(before.files, after.files) &&
+    checkIsSameStrings(before.sourcePathByCell, after.sourcePathByCell) &&
+    checkIsSameSharedNames(before.sharedNames, after.sharedNames)
+  );
+}
+
+function checkIsSameStrings(
+  before: ReadonlyMap<string, string>,
+  after: ReadonlyMap<string, string>
+): boolean {
+  if (before.size !== after.size) {
     return false;
   }
-  for (const [path, source] of after.files) {
-    if (before.files.get(path) !== source) {
+  for (const [key, value] of after) {
+    if (before.get(key) !== value) {
       return false;
     }
   }
-  for (const [line, shared] of after.sharedNames) {
-    const previous = before.sharedNames.get(line);
+  return true;
+}
+
+function checkIsSameSharedNames(
+  before: PythonProject['sharedNames'],
+  after: PythonProject['sharedNames']
+): boolean {
+  if (before.size !== after.size) {
+    return false;
+  }
+  for (const [line, shared] of after) {
+    const previous = before.get(line);
     if (previous?.cellName !== shared.cellName || previous.name !== shared.name) {
       return false;
     }
@@ -66,7 +123,13 @@ function checkIsSameProject(before: PythonProject, after: PythonProject): boolea
 }
 
 /** @sideEffect Creates and frees a native project workspace. */
-function checkProject(project: PythonProject): PythonSharedTypes {
+function withProject<T>(
+  project: PythonProject,
+  read: (workspace: Workspace, reveal: FileHandle, project: PythonProject) => ReadonlyMap<string, T>
+): ReadonlyMap<string, T> {
+  if (project.sharedNames.size === 0) {
+    return new Map();
+  }
   // This SDK timestamps updates and caches directory discovery without exposing invalidation.
   // A fresh workspace makes changed sources, imports and removals independent of the clock.
   const workspace = new Workspace(PROJECT_ROOT, PositionEncoding.Utf16, {
@@ -81,7 +144,7 @@ function checkProject(project: PythonProject): PythonSharedTypes {
     if (reveal === undefined) {
       return new Map();
     }
-    return readSharedTypes(workspace, reveal, project);
+    return read(workspace, reveal, project);
   } finally {
     for (const handle of handles.values()) {
       handle.free();
@@ -150,6 +213,109 @@ function readDiagnosticLine(diagnostic: Diagnostic, workspace: Workspace): numbe
     const start = range.start;
     try {
       return start.line;
+    } finally {
+      start.free();
+    }
+  } finally {
+    range.free();
+  }
+}
+
+/** @sideEffect Queries native definitions and frees their location and range handles. */
+function readPythonDefinitions(
+  workspace: Workspace,
+  reveal: FileHandle,
+  project: PythonProject
+): PythonDefinitions {
+  const definitions = new Map<string, Map<string, CellSpan>>();
+  const linesByPath = new Map<string, readonly CellSpan[]>();
+  for (const [line, shared] of project.sharedNames) {
+    const span = readPythonDefinition(workspace, reveal, project, line, shared, linesByPath);
+    if (span === undefined) {
+      continue;
+    }
+    const byName = definitions.get(shared.cellName) ?? new Map<string, CellSpan>();
+    byName.set(shared.name, span);
+    definitions.set(shared.cellName, byName);
+  }
+  return definitions;
+}
+
+/** @sideEffect Queries one native target and frees every returned location. */
+function readPythonDefinition(
+  workspace: Workspace,
+  reveal: FileHandle,
+  project: PythonProject,
+  line: number,
+  shared: PythonSharedName,
+  linesByPath: Map<string, readonly CellSpan[]>
+): CellSpan | undefined {
+  const path = project.sourcePathByCell.get(shared.cellName);
+  const source = path === undefined ? undefined : project.files.get(path);
+  if (path === undefined || source === undefined) {
+    return undefined;
+  }
+  const column = REVEAL_PREFIX.length + shared.expression.length - shared.name.length + 1;
+  // The native query consumes its `Position`. Returned locations remain caller-owned.
+  const locations = workspace.gotoDefinition(reveal, new Position(line, column));
+  try {
+    const location = locations[0];
+    if (locations.length !== 1 || location === undefined || location.path !== path) {
+      return undefined;
+    }
+    const lines = linesByPath.get(path) ?? computeSourceLines(source);
+    linesByPath.set(path, lines);
+    return readIdentifierSpan(location, source, lines, shared.name);
+  } finally {
+    for (const location of locations) {
+      location.free();
+    }
+  }
+}
+
+function computeSourceLines(source: string): readonly CellSpan[] {
+  const lines: CellSpan[] = [];
+  let from = 0;
+  for (const newline of source.matchAll(/\r\n|\r|\n/g)) {
+    lines.push({from, to: newline.index});
+    from = newline.index + newline[0].length;
+  }
+  lines.push({from, to: source.length});
+  return lines;
+}
+
+/** @sideEffect Reads and frees the native identifier selection and its positions. */
+function readIdentifierSpan(
+  location: LocationLink,
+  source: string,
+  lines: readonly CellSpan[],
+  name: string
+): CellSpan | undefined {
+  const range = location.selection_range;
+  if (range === undefined) {
+    return undefined;
+  }
+  try {
+    const start = range.start;
+    try {
+      const end = range.end;
+      try {
+        if (start.line !== end.line) {
+          return undefined;
+        }
+        const line = lines[start.line - 1];
+        if (line === undefined || start.column < 1 || end.column <= start.column) {
+          return undefined;
+        }
+        const from = line.from + start.column - 1;
+        const to = line.from + end.column - 1;
+        if (to > line.to || source.slice(from, to) !== name) {
+          return undefined;
+        }
+        return {from, to};
+      } finally {
+        end.free();
+      }
     } finally {
       start.free();
     }

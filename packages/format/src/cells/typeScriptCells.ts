@@ -21,7 +21,7 @@ export type TypeScriptImport = {
  * one with JSX, whose imports only a compiler can find.
  */
 export function listTypeScriptImports(source: string): readonly TypeScriptImport[] | undefined {
-  const lexed = lexImports(source);
+  const lexed = lexModule(source)?.[0];
   if (lexed === undefined) {
     return undefined;
   }
@@ -38,13 +38,40 @@ export function listTypeScriptImports(source: string): readonly TypeScriptImport
   });
 }
 
+/**
+ * Authored export-name tokens at UTF-16 offsets, with an exclusive end. A named default uses its
+ * local identifier. Anonymous defaults have no identifier, and bare stars have no exported name.
+ * `undefined` means the module lexer could not read the source, including unsupported JSX.
+ */
+export function listTypeScriptExportPositions(
+  source: string
+): ReadonlyMap<string, {readonly from: number; readonly to: number}> | undefined {
+  const lexed = lexModule(source);
+  if (lexed === undefined) {
+    return undefined;
+  }
+  const positions = new Map<string, {readonly from: number; readonly to: number}>();
+  for (const entry of lexed[1]) {
+    if (entry.type === 'reexport-all') {
+      continue;
+    }
+    const isDirectDefault = entry.type === 'direct' && entry.name === 'default';
+    const from = isDirectDefault ? entry.localStart : entry.start;
+    const to = isDirectDefault ? entry.localEnd : entry.end;
+    if (from >= 0 && to > from && to <= source.length && !positions.has(entry.name)) {
+      positions.set(entry.name, {from, to});
+    }
+  }
+  return positions;
+}
+
 /*
  * Helpers.
  */
 
-function lexImports(source: string): ReturnType<typeof parse>[0] | undefined {
+function lexModule(source: string): ReturnType<typeof parse> | undefined {
   try {
-    return parse(source)[0];
+    return parse(source);
   } catch {
     return undefined;
   }

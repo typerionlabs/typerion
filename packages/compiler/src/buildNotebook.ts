@@ -3,6 +3,7 @@ import {listPythonExports, listRExports, listTypeScriptImports} from '@typerionl
 
 import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
+import {readDefinitionPositions} from '#/definitionPositions.ts';
 import {readEmittedModule} from '#/emittedJavaScript.ts';
 import type {EmittedModule} from '#/emittedJavaScript.ts';
 import {
@@ -148,7 +149,12 @@ export async function buildNotebook(
     })
   );
   const moduleUrlByPackage = computeModuleUrls(packages, acquisition);
-  return {problems, built: {javascriptByCell, moduleUrlByPackage}, ...packageResults};
+  const definitionPositionsByCell = await readDefinitionPositions(tools, notebook, layout, modules);
+  return {
+    problems,
+    built: {javascriptByCell, moduleUrlByPackage, definitionPositionsByCell},
+    ...packageResults
+  };
 }
 
 /*

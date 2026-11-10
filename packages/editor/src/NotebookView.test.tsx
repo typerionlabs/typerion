@@ -455,7 +455,8 @@ function successfulCheck(notebook: Notebook): CheckOutcome {
       packageFailures: [],
       built: {
         javascriptByCell: new Map(notebook.cells.map(cell => [cell.name, cell.source])),
-        moduleUrlByPackage: new Map([['example', 'https://esm.sh/example@1.0.0']])
+        moduleUrlByPackage: new Map([['example', 'https://esm.sh/example@1.0.0']]),
+        definitionPositionsByCell: new Map()
       }
     }
   };

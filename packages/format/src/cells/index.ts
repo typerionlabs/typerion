@@ -1,5 +1,5 @@
 export {listPythonExports} from '#/cells/pythonCells.ts';
-export {listRExports, R_ONLY} from '#/cells/rCells.ts';
+export {listRExportPositions, listRExports, R_ONLY} from '#/cells/rCells.ts';
 export {
   blankSqlStringsAndComments,
   computeSqlTableName,
@@ -16,5 +16,5 @@ export {
 } from '#/cells/textPlaceholders.ts';
 export type {TextCitation, TextPlaceholder, TextSegment} from '#/cells/textPlaceholders.ts';
 export {createTextMarkdown} from '#/cells/textMarkdown.ts';
-export {listTypeScriptImports} from '#/cells/typeScriptCells.ts';
+export {listTypeScriptExportPositions, listTypeScriptImports} from '#/cells/typeScriptCells.ts';
 export type {TypeScriptImport} from '#/cells/typeScriptCells.ts';

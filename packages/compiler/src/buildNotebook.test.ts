@@ -85,7 +85,11 @@ describe.shuffle('buildNotebook', () => {
 
     expect(result).toEqual({
       problems: [],
-      built: {javascriptByCell: new Map(), moduleUrlByPackage: new Map()},
+      built: {
+        javascriptByCell: new Map(),
+        moduleUrlByPackage: new Map(),
+        definitionPositionsByCell: new Map()
+      },
       lockAdditions: {},
       packageFailures: []
     });

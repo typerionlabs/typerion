@@ -1,11 +1,18 @@
 import type {Cell} from '@typerionlabs/format';
 
+import type {CellSpan} from '#/types/language.ts';
+
 /** Source-derived TypeScript data types, by Python cell name and shared name. */
 export type PythonSharedTypes = ReadonlyMap<string, ReadonlyMap<string, string>>;
+
+/** Authored identifier spans, by Python cell name and canonically shared name. */
+export type PythonDefinitions = ReadonlyMap<string, ReadonlyMap<string, CellSpan>>;
 
 export type PythonChecker = {
   /** Only representable data types of names listed by the cell's canonical `__all__`. */
   readonly check: (cells: readonly Cell[]) => Promise<PythonSharedTypes>;
+  /** Unambiguous native identifier definitions in the owning cell's authored source. */
+  readonly readDefinitions: (cells: readonly Cell[]) => Promise<PythonDefinitions>;
 };
 
 export type PythonDataType =

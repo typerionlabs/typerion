@@ -39,6 +39,46 @@ describe('computePythonProject', () => {
       {cellName: 'valid', name: 'value'}
     ]);
   });
+
+  it('records each verbatim private source path independently of public module aliases', () => {
+    const cells = [
+      pythonCell('fetch-users', 'prefix = "😀"\r\nvalue = 1\r\n__all__ = ["value"]\r\n'),
+      pythonCell('fetch_users', 'other = 2\n__all__ = ["other"]\n'),
+      pythonCell('__init__', 'private = 3\n'),
+      pythonCell('class', 'keyword = 4\n__all__ = ["keyword"]\n')
+    ];
+    const project = computePythonProject(cells);
+    expect(project.sourcePathByCell).toEqual(
+      new Map([
+        ['fetch-users', '/notebook/_cell/_source_0.py'],
+        ['fetch_users', '/notebook/_cell/_source_1.py'],
+        ['__init__', '/notebook/_cell/_source_2.py'],
+        ['class', '/notebook/_cell/_source_3.py']
+      ])
+    );
+    for (const cell of cells) {
+      const path = project.sourcePathByCell.get(cell.name);
+      expect(path).toBeDefined();
+      expect(path === undefined ? undefined : project.files.get(path)).toBe(cell.source);
+    }
+    expect(project.files.has('/notebook/cell/fetch_users.pyi')).toBe(false);
+  });
+
+  it('reassigns private owner paths after cell order, name and membership changes', () => {
+    const first = pythonCell('first', 'value = 1\n__all__ = ["value"]\n');
+    const second = pythonCell('second', 'other = 2\n__all__ = ["other"]\n');
+    expect(computePythonProject([second, first]).sourcePathByCell).toEqual(
+      new Map([
+        ['second', '/notebook/_cell/_source_0.py'],
+        ['first', '/notebook/_cell/_source_1.py']
+      ])
+    );
+    const renamed = {...first, name: 'renamed'};
+    expect(computePythonProject([renamed]).sourcePathByCell).toEqual(
+      new Map([['renamed', '/notebook/_cell/_source_0.py']])
+    );
+    expect(computePythonProject([]).sourcePathByCell).toEqual(new Map());
+  });
 });
 
 /*

@@ -191,6 +191,21 @@ the full held manifest. Visibility separately controls clock ticks.
 The app's Mod+B, Mod+E and Mod+Shift+Enter shortcuts also work from focused views and figures.
 Keys handled inside a view's widget stay local.
 
+## Published definition positions
+
+A successful `buildNotebook` result includes `built.definitionPositionsByCell`: a map from raw cell
+names to maps from raw export names to authored `{from, to}` spans. Offsets use UTF-16, with an
+exclusive end. Keep this manifest with the exact source snapshot and publication version that
+produced it. Transport maps as entry arrays so names such as `__proto__` remain lossless.
+
+TypeScript uses real export tokens, with native definition queries when lexical discovery cannot
+read JSX or locate a declaration. Python uses ty's unique local identifier selections, including
+direct assignments, functions and classes. Native targets in another cell or an external file,
+alias clauses without a local identifier selection, and ambiguous reassignment targets have no
+position. R uses its existing exported-assignment selection. Synthetic data, SQL and text exports
+have no authored declaration position. A missing export position reveals the known whole cell,
+never a guessed offset.
+
 ## Vega-Lite chart scrolling
 
 When an interval selection binds scales (`bind: "scales"`), plain wheel scrolling stays with the

@@ -6,7 +6,7 @@ import type {BaseFiles} from '#/notebookProgram.ts';
 import {createTypeAcquisition} from '#/typeAcquisition.ts';
 import type {TypeAcquisition} from '#/typeAcquisition.ts';
 import type {TypeScriptCheck, TypeScriptChecker, TypeScriptSession} from '#/types/compile.ts';
-import type {PythonChecker, PythonSharedTypes} from '#/types/python.ts';
+import type {PythonChecker, PythonDefinitions, PythonSharedTypes} from '#/types/python.ts';
 
 /*
  * Types.
@@ -25,8 +25,15 @@ export type CompileTools = {
     ) => Promise<TypeScriptCheck>;
     /** Checks imports in an isolated session without acquiring packages or changing language requests. */
     readonly checkImportDiscovery: (files: ReadonlyMap<string, string>) => Promise<TypeScriptCheck>;
+    /** Questions in the isolated build-discovery project never replace the live language program. */
+    readonly askImportDiscovery: <T>(
+      files: ReadonlyMap<string, string>,
+      ask: (session: TypeScriptSession) => T
+    ) => T;
     /** Loads ty only for Python cells and keeps their source-derived shared types. */
     readonly checkPython: (cells: readonly Cell[]) => Promise<PythonSharedTypes>;
+    /** Loads publication positions without adding definition queries to ordinary type checks. */
+    readonly readPythonDefinitions: (cells: readonly Cell[]) => Promise<PythonDefinitions>;
     /** A synchronous question can reuse only the current draft's inferred types. */
     readonly readPythonTypes: (cells: readonly Cell[]) => PythonSharedTypes | undefined;
     /**
@@ -59,6 +66,8 @@ const COMPILERS = Symbol('compilers');
 
 const EMPTY_PYTHON_TYPES: PythonSharedTypes = new Map();
 
+const EMPTY_PYTHON_DEFINITIONS: PythonDefinitions = new Map();
+
 /**
  * One TypeScript session serves every build, while import discovery lazily keeps a separate session so
  * it never replaces the program language requests read. Crashes end only their own session. Acquired
@@ -83,6 +92,18 @@ export function createCompileTools(
     pythonSnapshot !== undefined && checkSamePythonDraft(pythonSnapshot.cells, cells)
       ? pythonSnapshot.types
       : undefined;
+  const readPythonChecker = async (): Promise<PythonChecker> => {
+    const loading = python ?? loadPython();
+    python = loading;
+    try {
+      return await loading;
+    } catch (error) {
+      if (python === loading) {
+        python = undefined;
+      }
+      throw error;
+    }
+  };
   const checkPython = async (cells: readonly Cell[]): Promise<PythonSharedTypes> => {
     if (!cells.some(cell => cell.language === 'py')) {
       pythonSnapshot = undefined;
@@ -92,17 +113,7 @@ export function createCompileTools(
     if (known !== undefined) {
       return known;
     }
-    const loading = python ?? loadPython();
-    python = loading;
-    let current: PythonChecker;
-    try {
-      current = await loading;
-    } catch (error) {
-      if (python === loading) {
-        python = undefined;
-      }
-      throw error;
-    }
+    const current = await readPythonChecker();
     const types = await current.check(cells);
     pythonSnapshot = {
       cells: cells.map(({name, language, source}) => ({name, language, source})),
@@ -110,6 +121,10 @@ export function createCompileTools(
     };
     return types;
   };
+  const readPythonDefinitions = async (cells: readonly Cell[]): Promise<PythonDefinitions> =>
+    cells.some(cell => cell.language === 'py')
+      ? (await readPythonChecker()).readDefinitions(cells)
+      : EMPTY_PYTHON_DEFINITIONS;
   const readSession = (base: BaseFiles): TypeScriptSession => {
     if (session !== undefined && session.key !== base.key) {
       session.session.dispose();
@@ -144,23 +159,41 @@ export function createCompileTools(
       throw error;
     }
   };
+  const readDiscoverySession = (): TypeScriptSession => {
+    discoverySession ??= checker.startSession(
+      PROGRAM_ROOT,
+      computeBaseFiles({packages: new Map(), declarationFiles: new Map(), revision: ''}, '').files
+    );
+    return discoverySession;
+  };
+  const dropDiscovery = (current: TypeScriptSession): void => {
+    if (!current.hasCrashed()) {
+      return;
+    }
+    disposeCrashed(current);
+    discoverySession = undefined;
+    discoveryFiles.clear();
+  };
   const checkImportDiscovery = async (files: ReadonlyMap<string, string>): Promise<TypeScriptCheck> => {
-    const current =
-      discoverySession ??
-      checker.startSession(
-        PROGRAM_ROOT,
-        computeBaseFiles({packages: new Map(), declarationFiles: new Map(), revision: ''}, '').files
-      );
-    discoverySession = current;
+    const current = readDiscoverySession();
     try {
       syncOpenFiles(current, discoveryFiles, files);
       return await current.check(computeCheckPaths(files));
     } catch (error) {
-      if (current.hasCrashed()) {
-        disposeCrashed(current);
-        discoverySession = undefined;
-        discoveryFiles.clear();
-      }
+      dropDiscovery(current);
+      throw error;
+    }
+  };
+  const askImportDiscovery = <T>(
+    files: ReadonlyMap<string, string>,
+    ask: (current: TypeScriptSession) => T
+  ): T => {
+    const current = readDiscoverySession();
+    try {
+      syncOpenFiles(current, discoveryFiles, files);
+      return ask(current);
+    } catch (error) {
+      dropDiscovery(current);
       throw error;
     }
   };
@@ -200,7 +233,9 @@ export function createCompileTools(
     [COMPILERS]: {
       checkTypeScript,
       checkImportDiscovery,
+      askImportDiscovery,
       checkPython,
+      readPythonDefinitions,
       readPythonTypes,
       readTypeAcquisition,
       askTypeScript

@@ -1,6 +1,7 @@
 import type {LockEcosystem, LockTables} from '@typerionlabs/format';
 
 import type {
+  CellSpan,
   TypeScriptCompletionItem,
   TypeScriptCompletionList,
   TypeScriptHover,
@@ -63,6 +64,8 @@ export type BuiltNotebook = {
   readonly javascriptByCell: ReadonlyMap<string, string>;
   /** The exact-version module URL of each package the cells import, by the specifier they write. */
   readonly moduleUrlByPackage: ReadonlyMap<string, string>;
+  /** Real authored export positions. Missing positions reveal the known cell without a guessed range. */
+  readonly definitionPositionsByCell: ReadonlyMap<string, ReadonlyMap<string, CellSpan>>;
 };
 
 /** A package a cell imports that couldn't be resolved, and why. */
