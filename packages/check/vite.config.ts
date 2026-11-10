@@ -12,12 +12,18 @@ import {computeThirdPartyNotices} from './thirdPartyNotices.ts';
  */
 
 /**
- * tsrs's WebAssembly and its licence, which the compiler's Node entry reads beside itself. Bundled into
- * `cli.js`, that entry reads them beside the bundle, at the same relative path.
+ * Native checkers read their Wasm beside the bundled Node entry. Their licenses and source pins
+ * travel with those binaries.
  */
-const TSRS_DIR = 'vendor/tsrs/';
-
-const TSRS_FILES = ['tsrs.wasm', 'LICENSE', 'NOTICE'];
+const NATIVE_FILES = [
+  'vendor/tsrs/tsrs.wasm',
+  'vendor/tsrs/LICENSE',
+  'vendor/tsrs/NOTICE',
+  'vendor/ty/ty.wasm',
+  'vendor/ty/LICENSE',
+  'vendor/ty/COMMIT',
+  'vendor/ty/SOURCE'
+];
 
 const NOTICES_FILE = 'THIRD_PARTY_NOTICES.md';
 
@@ -26,8 +32,8 @@ const NOTICES_FILE = 'THIRD_PARTY_NOTICES.md';
  */
 
 /**
- * The CLI ships as one `dist/cli.js` that Node runs as it is, with every workspace and npm dependency
- * inside it, so the published package has none.
+ * The CLI bundles its workspace and npm dependencies, so the published package has no runtime
+ * package dependencies. Python's checker loads only when a notebook needs it.
  */
 export default defineConfig({
   build: {
@@ -38,7 +44,7 @@ export default defineConfig({
     rollupOptions: {output: {entryFileNames: 'cli.js'}}
   },
   ssr: {noExternal: true},
-  plugins: [copyTsrs(), writeThirdPartyNotices()],
+  plugins: [copyNativeCompilers(), writeThirdPartyNotices()],
   test: {
     include: ['src/**/*.test.ts', '*.test.ts'],
     environment: 'node',
@@ -52,14 +58,13 @@ export default defineConfig({
  * Helpers.
  */
 
-function copyTsrs(): Plugin {
+function copyNativeCompilers(): Plugin {
   return {
-    name: 'copy-tsrs',
+    name: 'copy-native-compilers',
     generateBundle() {
       const require = createRequire(import.meta.url);
       const compilerEntry = pathToFileURL(require.resolve('@typerionlabs/compiler/node'));
-      for (const file of TSRS_FILES) {
-        const fileName = `${TSRS_DIR}${file}`;
+      for (const fileName of NATIVE_FILES) {
         this.emitFile({type: 'asset', fileName, source: readFileSync(new URL(fileName, compilerEntry))});
       }
     }

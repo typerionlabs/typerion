@@ -30,6 +30,7 @@ import type {
   TypeScriptRename,
   TypeScriptTextEdit
 } from '#/types/language.ts';
+import type {PythonSharedTypes} from '#/types/python.ts';
 
 /*
  * Types.
@@ -80,9 +81,13 @@ const QUERY_SCOPES = new WeakMap<CompileTools, QueryScope>();
  * fetches a package.
  * @sideEffect Updates the TypeScript session's open files, and starts a session when none is running.
  */
-export function answerLanguageQuestion(tools: CompileTools, question: LanguageQuestion): LanguageAnswer {
+export function answerLanguageQuestion(
+  tools: CompileTools,
+  question: LanguageQuestion,
+  pythonTypes: PythonSharedTypes | undefined = readCompilers(tools).readPythonTypes(question.notebook.cells)
+): LanguageAnswer {
   const authored = readLanguageCell(question);
-  const program = readQuestionProgram(tools, question.notebook.cells);
+  const program = readQuestionProgram(tools, question.notebook.cells, pythonTypes);
   const cell = program.cells.find(candidate => candidate.name === authored.name);
   if (cell === undefined) {
     return answerOutsideExpression(question);
@@ -129,9 +134,10 @@ export function answerLanguageQuestion(tools: CompileTools, question: LanguageQu
 /** @sideEffect Replaces the compiler's query scope when its draft or canonical modules change. */
 function readQuestionProgram(
   tools: CompileTools,
-  cells: LanguageQuestion['notebook']['cells']
+  cells: LanguageQuestion['notebook']['cells'],
+  pythonTypes: PythonSharedTypes | undefined
 ): NotebookProgram {
-  const program = computeNotebookProgram(cells, []);
+  const program = computeNotebookProgram(cells, [], pythonTypes);
   if (!cells.some(cell => cell.language === 'md')) {
     QUERY_SCOPES.delete(tools);
     return program;

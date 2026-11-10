@@ -1,0 +1,62 @@
+ty WebAssembly source and provenance
+
+VERIFIED source repository: https://github.com/astral-sh/ruff
+VERIFIED source revision: fbf83e2268b833326bb102dcc5e6830b20b0891d
+VERIFIED crate: crates/ty_wasm, version 0.0.0, publish = false
+VERIFIED upstream license: MIT; preserve the complete accompanying LICENSE,
+including its incorporated-source notices.
+
+Pinned upstream evidence:
+https://github.com/astral-sh/ruff/blob/fbf83e2268b833326bb102dcc5e6830b20b0891d/crates/ty_wasm/Cargo.toml
+https://github.com/astral-sh/ruff/blob/fbf83e2268b833326bb102dcc5e6830b20b0891d/Cargo.toml
+https://github.com/astral-sh/ruff/blob/fbf83e2268b833326bb102dcc5e6830b20b0891d/LICENSE
+
+Artifact origin
+
+These five files were copied unchanged from the frozen typerion-next PoC's
+poc/src/pythonChecker/vendor/ty directory using node:fs/promises.copyFile:
+  ty.wasm
+  ty_wasm.js
+  ty_wasm.d.ts
+  COMMIT
+  LICENSE
+
+COMMIT and the PoC's scripts/ty/build-wasm.sh both identify the revision above.
+The copy preserves the original binary, generated SDK, declarations and license
+bytes. It does not establish that a fresh upstream build produces those bytes.
+No Python package bundles, wheels or alternative checker distributions were
+imported.
+
+Known build recipe and reproducibility limit
+
+The PoC recipe checks out the revision above and runs, from that checkout:
+  wasm-pack build crates/ty_wasm --release --target web --out-dir <output>
+It copies ty_wasm.js and ty_wasm.d.ts unchanged, renames ty_wasm_bg.wasm to
+ty.wasm, and copies the upstream LICENSE. No source patch appears in the recipe.
+
+VERIFIED pinned rust-toolchain.toml: Rust 1.99.0.
+VERIFIED required target from the recipe: wasm32-unknown-unknown.
+VERIFIED wasm-pack version specified by the recipe: 0.13.1.
+VERIFIED pinned Cargo.lock wasm-bindgen version: 0.2.123.
+These are recorded build inputs, not a fresh-build attestation.
+
+Build-input evidence:
+https://github.com/astral-sh/ruff/blob/fbf83e2268b833326bb102dcc5e6830b20b0891d/rust-toolchain.toml
+https://github.com/astral-sh/ruff/blob/fbf83e2268b833326bb102dcc5e6830b20b0891d/Cargo.lock
+https://github.com/rustwasm/wasm-pack/blob/v0.13.1/src/wasm_opt.rs
+
+A reproducible refresh/--check is not supplied. The PoC recipe does not record
+which wasm-opt version produced these bytes, or whether optimization was skipped.
+wasm-pack 0.13.1 accepts any wasm-opt on PATH; otherwise it can download one or
+skip optimization on an unsupported platform. The pinned ty_wasm manifest does
+not override that choice. The older spikes/ty experiment uses a different source
+revision and cannot establish the optimizer used for these artifacts.
+
+Before adding a native refresh command, recover the original optimizer choice
+and version, or approve a new fully pinned build and replacement of the frozen
+artifacts. Then run independent clean builds with the pinned Rust target,
+wasm-pack, wasm-bindgen and optimizer; compare the actual generated SDK,
+declarations, Wasm, LICENSE and COMMIT bytes. A --check must rebuild into a
+temporary directory and compare those bytes, following tools/repo/src/tsrs/build.ts;
+comparing only stored checksums would not establish reproducibility. No native
+build, installation or reproducibility check was performed for this import.

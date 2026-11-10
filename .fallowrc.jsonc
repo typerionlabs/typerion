@@ -4,6 +4,18 @@
   // Third-party code kept exactly as its upstream ships it. Trimming its unused exports would turn every
   // update from a plain copy into a hand merge.
   "ignorePatterns": ["packages/*/src/vendor/**"],
+  "overrides": [
+    {
+      // Override arrays replace the parent, so retain its generated-route policy.
+      "files": ["apps/*/src/routeTree.gen.ts"],
+      "rules": {"added-suppression": "off"}
+    },
+    {
+      // Keep the upstream SDK header byte-for-byte. It does not suppress first-party checks.
+      "files": ["packages/compiler/src/vendor/ty/ty_wasm.d.ts"],
+      "rules": {"added-suppression": "off"}
+    }
+  ],
   // The sandbox's pages, which a browser loads on the sandbox origin rather than anything importing them.
   "entry": [
     "packages/runtime/src/sandbox/runtime.html",

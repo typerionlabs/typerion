@@ -254,6 +254,25 @@ cells. If that clone refuses, the runtime probes each export separately, omits o
 cannot cross, then captures the rest together. Accessors can run more than once on that refusal path.
 Only the final snapshot supplies the imported values.
 
+## Python shared types
+
+The compiler uses ty to infer the data types of names in a Python cell's `__all__`, before execution.
+TypeScript cells check against those types. Python-cell imports, source edits and removed cells update
+the inferred declarations.
+
+An unrestricted Python `int` or `float` annotation crosses as `number | bigint | boolean`: Python
+accepts integers where floats are annotated, and booleans are integers. Exact runtime floats and integer
+literals retain their native numeric types. Concrete lists, tuples and dictionaries retain supported
+member types only when ty confirms their built-in or standard-library identity. Unsupported types,
+authored classes and abstract collection interfaces stay `unknown`.
+
+ty's Wasm loads inside the checker worker only for notebooks with Python cells. Checking does not
+execute Python. This inference includes standard-library types, not third-party package acquisition
+or Python body diagnostics.
+
+The exact source pin and the reproducible-refresh follow-up are recorded in
+[`packages/compiler/src/vendor/ty/SOURCE`](packages/compiler/src/vendor/ty/SOURCE).
+
 ## R exports
 
 R preserves authored export names such as `__proto__`, whether the value can be shared between

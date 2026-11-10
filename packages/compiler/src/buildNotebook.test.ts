@@ -91,6 +91,255 @@ describe.shuffle('buildNotebook', () => {
     });
   });
 
+  it.each(['values', 'class'])(
+    'Python typed exports: checks source-inferred data in %s without running the cell',
+    async cellName => {
+      const read = readNotebookFile(
+        [
+          '---',
+          'typerion: 1',
+          '---',
+          '```py {#' + cellName + '}',
+          'def twice(value: int) -> int:',
+          '    return value * 2',
+          'answer = twice(21)',
+          'names = ["milo", "luna"]',
+          'lookup = {"milo": 42}',
+          'maybe: int | None = None',
+          '__all__ = ["answer", "names", "lookup", "maybe"]',
+          '```',
+          '```ts {#use}',
+          `import {answer, names, lookup, maybe} from 'cell:${cellName}';`,
+          'export const formatted = typeof answer === "number" ? answer.toFixed(1) : answer.toString();',
+          'export const upper = names.map(name => name.toUpperCase());',
+          'export const found: number | bigint | boolean = lookup.milo!;',
+          'export const optional: number | bigint | boolean | null = maybe;',
+          '// @ts-expect-error Python integers cross as numeric values, not text.',
+          'const text: string = answer;',
+          '// @ts-expect-error The inferred sequence contains text, not numbers.',
+          'const numeric: number[] = names;',
+          '```'
+        ].join('\n')
+      );
+      if (read.notebook === undefined) {
+        throw new Error(`Expected the Python notebook to read, not ${read.problems[0].code}.`);
+      }
+
+      const result = await buildNotebook(tools, read.notebook, resolveNode);
+
+      expect(result.problems).toEqual([]);
+    }
+  );
+
+  it('Python typed exports: follows Python imports and replaces types after a source edit', async () => {
+    const read = readNotebookFile(
+      [
+        '---',
+        'typerion: 1',
+        '---',
+        '```py {#base-values}',
+        'base = 21.0',
+        '__all__ = ["base"]',
+        '```',
+        '```py {#derived}',
+        'from cell.base_values import base',
+        'answer = base * 2',
+        '__all__ = ["answer"]',
+        '```',
+        '```ts {#use}',
+        "import {answer} from 'cell:derived';",
+        'const numeric: number | bigint | boolean = answer;',
+        'export const shown = typeof numeric === "number" ? numeric.toFixed(1) : numeric.toString();',
+        '```'
+      ].join('\n')
+    );
+    if (read.notebook === undefined) {
+      throw new Error(`Expected the imported Python notebook to read, not ${read.problems[0].code}.`);
+    }
+    expect((await buildNotebook(tools, read.notebook, resolveNode)).problems).toEqual([]);
+
+    const edited: Notebook = {
+      ...read.notebook,
+      cells: read.notebook.cells.map(cell =>
+        cell.name === 'base-values' ? {...cell, source: 'base = "milo"\n__all__ = ["base"]\n'} : cell
+      )
+    };
+    const changed = await buildNotebook(tools, edited, resolveNode);
+
+    expect(changed.problems).toMatchObject([{cell: 'use', severity: 'error'}]);
+    expect(changed.built).toBeUndefined();
+    const repaired: Notebook = {
+      ...edited,
+      cells: edited.cells.map(cell =>
+        cell.name === 'use'
+          ? {
+              ...cell,
+              source: "import {answer} from 'cell:derived';\nexport const shown = answer.toUpperCase();"
+            }
+          : cell
+      )
+    };
+    expect((await buildNotebook(tools, repaired, resolveNode)).problems).toEqual([]);
+    const retired: Notebook = {
+      ...repaired,
+      cells: repaired.cells.filter(cell => cell.name !== 'base-values')
+    };
+    const missing = await buildNotebook(tools, retired, resolveNode);
+    expect(
+      missing.problems.some(
+        problem => problem.kind === 'cell' && problem.cell === 'use' && problem.severity === 'error'
+      )
+    ).toBe(true);
+    expect(missing.built).toBeUndefined();
+  });
+
+  it('Python review: keeps inferred types with their owners when keyword cell names swap', async () => {
+    const initial = readPythonNotebook(
+      [
+        ['class', 'value = 42.0\n__all__ = ["value"]'],
+        ['return', 'value = "milo"\n__all__ = ["value"]']
+      ],
+      "import {value} from 'cell:class';\nexport const shown = value.toFixed(1);"
+    );
+    expect((await buildNotebook(tools, initial, resolveNode)).problems).toEqual([]);
+    const renamed: Notebook = {
+      ...initial,
+      cells: initial.cells.map(cell => {
+        if (cell.name === 'class') {
+          return {...cell, name: 'return'};
+        }
+        if (cell.name === 'return') {
+          return {...cell, name: 'class'};
+        }
+        return {...cell, source: cell.source.replace('toFixed(1)', 'toUpperCase()')};
+      })
+    };
+
+    expect((await buildNotebook(tools, renamed, resolveNode)).problems).toEqual([]);
+  });
+
+  it('Python review: preserves explicitly shared underscore names through wildcard imports', async () => {
+    const notebook = readPythonNotebook(
+      [
+        ['producer', '_value = 21.0\n__all__ = ["_value"]'],
+        ['consumer', 'from cell.producer import *\nvalue = _value * 2\n__all__ = ["value"]']
+      ],
+      "import {value} from 'cell:consumer';\nconst numeric: number | bigint | boolean = value;\nexport const shown = typeof numeric === 'number' ? numeric.toFixed(1) : numeric.toString();"
+    );
+
+    expect((await buildNotebook(tools, notebook, resolveNode)).problems).toEqual([]);
+  });
+
+  it.each([
+    {
+      label: 'unrestricted integers',
+      python: 'def make() -> int:\n    return 18446744073709551617\nvalue = make()',
+      unsafe: 'value.toFixed(1)',
+      safe: 'typeof value === "number" ? value.toFixed(1) : value.toString()'
+    },
+    {
+      label: 'abstract sequences',
+      python: 'from typing import Sequence\ndef make() -> Sequence[str]:\n    return "milo"\nvalue = make()',
+      unsafe: 'value.map(item => item.toUpperCase())',
+      safe: 'typeof value === "string" ? value.toUpperCase() : String(value)'
+    },
+    {
+      label: 'abstract mappings',
+      python:
+        'from typing import Mapping\nfrom types import MappingProxyType\ndef make() -> Mapping[str, float]:\n    return MappingProxyType({"milo": 42.0})\nvalue = make()',
+      unsafe: 'value.milo!.toFixed(1)',
+      safe: 'String(value)'
+    }
+  ])(
+    'Python review: refuses unsupported number or container assumptions for $label',
+    async ({python, unsafe, safe}) => {
+      const notebook = readPythonNotebook(
+        [['producer', `${python}\n__all__ = ["value"]`]],
+        `import {value} from 'cell:producer';\nexport const shown = ${unsafe};`
+      );
+      const rejected = await buildNotebook(tools, notebook, resolveNode);
+      expect(rejected.problems).toEqual(
+        expect.arrayContaining([expect.objectContaining({cell: 'use', severity: 'error'})])
+      );
+      expect(rejected.built).toBeUndefined();
+
+      const guarded: Notebook = {
+        ...notebook,
+        cells: notebook.cells.map(cell =>
+          cell.name === 'use' ? {...cell, source: cell.source.replace(unsafe, safe)} : cell
+        )
+      };
+      expect((await buildNotebook(tools, guarded, resolveNode)).problems).toEqual([]);
+    }
+  );
+
+  it('Python review: types a large integer literal as the bigint that crosses the native boundary', async () => {
+    const notebook = readPythonNotebook(
+      [['producer', 'value = 9007199254740993\n__all__ = ["value"]']],
+      "import {value} from 'cell:producer';\nexport const copied: bigint = value;"
+    );
+
+    expect((await buildNotebook(tools, notebook, resolveNode)).problems).toEqual([]);
+  });
+
+  it.each([
+    {
+      label: 'booleans admitted by a nominal integer annotation',
+      python: 'def make() -> int:\n    return True\nvalue = make()',
+      unsafe: 'typeof value === "bigint" ? value + 1n : value.toFixed(1)'
+    },
+    {
+      label: 'large integers admitted by a float annotation',
+      python: 'def make() -> float:\n    return 9007199254740993\nvalue = make()',
+      unsafe: 'value.toFixed(1)'
+    },
+    {
+      label: 'an authored class named date',
+      python: 'class date:\n    pass\nvalue = date()',
+      unsafe: 'value.getTime()'
+    },
+    {
+      label: 'an authored class named str',
+      python: 'class str:\n    pass\nvalue = str()',
+      unsafe: 'value.toUpperCase()'
+    },
+    {
+      label: 'a list containing an authored class named date',
+      python: 'class date:\n    pass\nvalue = [date()]',
+      unsafe: 'value[0]!.getTime()'
+    },
+    {
+      label: 'a dictionary containing an authored class named date',
+      python: 'class date:\n    pass\nvalue = {"milo": date()}',
+      unsafe: 'value.milo!.getTime()'
+    }
+  ])('Python identity: refuses false JavaScript guarantees for $label', async ({python, unsafe}) => {
+    const notebook = readPythonNotebook(
+      [['producer', `${python}\n__all__ = ["value"]`]],
+      `import {value} from 'cell:producer';\nexport const shown = ${unsafe};`
+    );
+    const rejected = await buildNotebook(tools, notebook, resolveNode);
+
+    expect(rejected.problems).toEqual(
+      expect.arrayContaining([expect.objectContaining({cell: 'use', severity: 'error'})])
+    );
+    expect(rejected.built).toBeUndefined();
+  });
+
+  it('Python identity: preserves actual standard-library dates through containers', async () => {
+    const notebook = readPythonNotebook(
+      [
+        [
+          'producer',
+          'from datetime import date\nvalue = date(2000, 1, 1)\nvalues = [value]\nlookup = {"milo": value}\n__all__ = ["value", "values", "lookup"]'
+        ]
+      ],
+      "import {value, values, lookup} from 'cell:producer';\nexport const times = [value.getTime(), values[0]!.getTime(), lookup.milo!.getTime()];"
+    );
+
+    expect((await buildNotebook(tools, notebook, resolveNode)).problems).toEqual([]);
+  });
+
   it('uses Row indexed access and byKey without derived exports or erased blank types', async () => {
     const read = readNotebookFile(
       [
@@ -778,4 +1027,25 @@ function describePackages(result: BuildResult): Expected['packages'] {
     return undefined;
   }
   return {moduleUrls, lockAdditions: result.lockAdditions, failures: result.packageFailures};
+}
+
+function readPythonNotebook(
+  pythonCells: readonly (readonly [name: string, source: string])[],
+  consumer: string
+): Notebook {
+  const read = readNotebookFile(
+    [
+      '---',
+      'typerion: 1',
+      '---',
+      ...pythonCells.flatMap(([name, source]) => ['```py {#' + name + '}', source, '```']),
+      '```ts {#use}',
+      consumer,
+      '```'
+    ].join('\n')
+  );
+  if (read.notebook === undefined) {
+    throw new Error(`Expected the Python notebook to read, not ${read.problems[0].code}.`);
+  }
+  return read.notebook;
 }

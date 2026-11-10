@@ -26,5 +26,8 @@ const TSRS_WASM_URL = new URL('./vendor/tsrs/tsrs.wasm', import.meta.url);
  */
 export async function loadCompileTools(options: LoadOptions = {}): Promise<CompileTools> {
   const checker = await loadTsrsChecker(await readFile(TSRS_WASM_URL));
-  return createCompileTools(checker, options.fetch ?? fetch);
+  return createCompileTools(checker, options.fetch ?? fetch, async () => {
+    const {loadPythonChecker} = await import('#/pythonChecker/pythonChecker.ts');
+    return loadPythonChecker(await readFile(new URL('./vendor/ty/ty.wasm', import.meta.url)));
+  });
 }

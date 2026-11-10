@@ -1,4 +1,5 @@
 import {buildNotebook} from '#/buildNotebook.ts';
+import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {answerLanguageQuestion} from '#/languageService.ts';
 import type {CheckerPort, CheckerRequest} from '#/types/checker.ts';
@@ -50,7 +51,9 @@ export function serveNotebookChecker(
   };
   const ask = async (request: Extract<CheckerRequest, {kind: 'ask'}>): Promise<void> => {
     try {
-      const answer = answerLanguageQuestion(await readTools(), request.question);
+      const current = await readTools();
+      const pythonTypes = await readCompilers(current).checkPython(request.question.notebook.cells);
+      const answer = answerLanguageQuestion(current, request.question, pythonTypes);
       port.postMessage({kind: 'answered', id: request.id, answer});
     } catch (error) {
       port.postMessage({kind: 'crashed', id: request.id, message: describeError(error)});

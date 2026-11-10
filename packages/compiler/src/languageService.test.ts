@@ -1141,6 +1141,38 @@ describe('answerLanguageQuestion', () => {
 
     expect(hover?.markdown).toContain('function scale(value: number, factor: number): number');
   });
+
+  it('Python typed exports: changes native member completions when the Python source changes', async () => {
+    const fresh = await loadCompileTools({fetch: createFakeFetch({})});
+    const numbers = editCell(NOTEBOOK, 'rows', () => '__all__ = ["users"]\nusers = [1.0, 2.0]\n');
+    const notebook = editCell(numbers, 'use', () => "import {users} from 'cell:rows';\nusers[0]!.");
+    const resolve: DependencyResolver = () => Promise.resolve({kind: 'missing'});
+    await buildNotebook(fresh, notebook, resolve);
+    const numeric = ask(fresh, {
+      feature: 'complete',
+      notebook,
+      cell: 'use',
+      offset: readSource('use', notebook).length,
+      triggerCharacter: '.'
+    });
+
+    expect(numeric?.items.some(item => item.label === 'toString')).toBe(true);
+    expect(numeric?.items.some(item => item.label === 'toFixed')).toBe(false);
+    expect(numeric?.items.some(item => item.label === 'toUpperCase')).toBe(false);
+
+    const edited = editCell(notebook, 'rows', () => '__all__ = ["users"]\nusers = ["milo"]\n');
+    await buildNotebook(fresh, edited, resolve);
+    const textual = ask(fresh, {
+      feature: 'complete',
+      notebook: edited,
+      cell: 'use',
+      offset: readSource('use', edited).length,
+      triggerCharacter: '.'
+    });
+
+    expect(textual?.items.some(item => item.label === 'toUpperCase')).toBe(true);
+    expect(textual?.items.some(item => item.label === 'toFixed')).toBe(false);
+  });
 });
 
 /*

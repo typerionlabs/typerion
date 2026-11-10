@@ -32,6 +32,7 @@ const tailnet = readTailnet(process.env);
 
 export default defineConfig({
   build: {license: {fileName: NOTICES_FILE_NAME}},
+  worker: {format: 'es'},
   server: {
     host: APP_HOSTNAME,
     port: DEV_PORT,
@@ -80,6 +81,7 @@ export default defineConfig({
 function textRenderingNotices(): Plugin {
   const supplementUrls = [
     new URL(import.meta.resolve('@typerionlabs/editor/text-notice')),
+    new URL(import.meta.resolve('@typerionlabs/compiler/python-license')),
     new URL(import.meta.resolve('@typerionlabs/ui/fonts/LICENSE-NebulaSans.txt')),
     new URL(import.meta.resolve('@typerionlabs/ui/fonts/OFL-Michroma.txt'))
   ];

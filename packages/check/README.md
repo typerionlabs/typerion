@@ -88,6 +88,9 @@ Each of these prints a notice on stderr, while stdout can still read `[]`. Read 
 - **Imports of other notebooks,** such as `typerion:examples/stars`:
   `Not checked: imports typerion:examples/stars.` What such an import brings is untyped.
 
+Python shared-export types are inferred from source for their TypeScript consumers. The Python notice
+refers to body diagnostics, which this checker does not report. Unsupported shared types stay `unknown`.
+
 ## The network
 
 It fetches the type declarations of the npm packages a notebook imports from esm.sh, as the editor does.
@@ -99,5 +102,6 @@ offline.
 ## License
 
 MIT, for this package's own code. It bundles tsrs, a Rust port of TypeScript's checker, under
-Apache-2.0, with its licence and `NOTICE` in `dist/vendor/tsrs/`. The npm packages bundled into
-`dist/cli.js` are credited with their licence texts in `dist/THIRD_PARTY_NOTICES.md`.
+Apache-2.0, with its licence and `NOTICE` in `dist/vendor/tsrs/`. It also bundles ty's SDK and Wasm under
+MIT, with its licence and exact source pin in `dist/vendor/ty/`. The npm packages in the JavaScript
+bundle are credited with their licence texts in `dist/THIRD_PARTY_NOTICES.md`.

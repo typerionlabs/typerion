@@ -96,7 +96,8 @@ export async function buildNotebook(
       resolution.kind === 'failed' ? [[specifier, resolution.reason] as const] : []
     )
   );
-  const layout = computeNotebookProgram(notebook.cells, dependencies);
+  const pythonTypes = await readCompilers(tools).checkPython(notebook.cells);
+  const layout = computeNotebookProgram(notebook.cells, dependencies, pythonTypes);
   const written = listPackageSpecifiers(imports.map(({specifier}) => specifier));
   const acquisition = readCompilers(tools).readTypeAcquisition(readLockedVersions(notebook.lock), written);
   const {diagnostics, emitted} = await checkWithPackages(tools, layout.files, acquisition, written);

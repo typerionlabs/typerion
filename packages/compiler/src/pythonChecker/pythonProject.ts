@@ -1,0 +1,112 @@
+import type {Cell} from '@typerionlabs/format';
+import {listPythonExports} from '@typerionlabs/format/cells';
+
+import type {PythonSharedName} from '#/types/python.ts';
+
+export type PythonProject = {
+  readonly files: ReadonlyMap<string, string>;
+  readonly sharedNames: ReadonlyMap<number, PythonSharedName>;
+  readonly imports: readonly string[];
+};
+
+export const PROJECT_ROOT = '/notebook';
+export const REVEAL_PATH = `${PROJECT_ROOT}/_shared_types.py`;
+
+const IDENTIFIER_PATTERN = /^[_\p{ID_Start}][_\p{ID_Continue}]*$/u;
+const PYTHON_KEYWORDS: Readonly<Record<string, true>> = {
+  False: true,
+  None: true,
+  True: true,
+  and: true,
+  as: true,
+  assert: true,
+  async: true,
+  await: true,
+  break: true,
+  class: true,
+  continue: true,
+  def: true,
+  del: true,
+  elif: true,
+  else: true,
+  except: true,
+  finally: true,
+  for: true,
+  from: true,
+  global: true,
+  if: true,
+  import: true,
+  in: true,
+  is: true,
+  lambda: true,
+  nonlocal: true,
+  not: true,
+  or: true,
+  pass: true,
+  raise: true,
+  return: true,
+  try: true,
+  while: true,
+  with: true,
+  yield: true
+};
+
+/** Cell sources stay private. `cell` stubs expose only the canonical shared names. */
+export function computePythonProject(cells: readonly Cell[]): PythonProject {
+  const modules = cells
+    .filter(cell => cell.language === 'py')
+    .map((cell, index) => ({
+      cell,
+      module: cell.name.replaceAll('-', '_').normalize('NFKC'),
+      sourceModule: `_source_${index}`
+    }));
+  const counts = new Map<string, number>();
+  for (const {module} of modules) {
+    counts.set(module, (counts.get(module) ?? 0) + 1);
+  }
+  // Public imports cannot choose between aliases, but every source keeps its own private module.
+  const publicModules = modules.filter(
+    ({module}) => checkIsIdentifier(module) && module !== '__init__' && counts.get(module) === 1
+  );
+  const shared = modules.flatMap(({cell, sourceModule}, index) => {
+    const alias = `_shared_${index}`;
+    return [...new Set(listPythonExports(cell.source))]
+      .filter(checkIsIdentifier)
+      .map(name => ({cellName: cell.name, sourceModule, alias, name}));
+  });
+  const imports = [...new Map(shared.map(entry => [entry.sourceModule, entry.alias]))].map(
+    ([module, alias]) => `import _cell.${module} as ${alias}`
+  );
+  const header = ['from typing import reveal_type', ...imports];
+  const reveals = shared.map(entry => `reveal_type(${entry.alias}.${entry.name})`);
+  return {
+    files: new Map([
+      [`${PROJECT_ROOT}/_cell/__init__.py`, ''],
+      [`${PROJECT_ROOT}/cell/__init__.pyi`, ''],
+      ...modules.map(
+        ({cell, sourceModule}) => [`${PROJECT_ROOT}/_cell/${sourceModule}.py`, cell.source] as const
+      ),
+      ...publicModules.map(({cell, module, sourceModule}) => {
+        const names = [...new Set(listPythonExports(cell.source))].filter(checkIsIdentifier);
+        const stub = [
+          `__all__ = ${JSON.stringify(names)}`,
+          ...names.map(name => `from _cell.${sourceModule} import ${name} as ${name}`),
+          ''
+        ].join('\n');
+        return [`${PROJECT_ROOT}/cell/${module}.pyi`, stub] as const;
+      }),
+      [REVEAL_PATH, [...header, ...reveals, ''].join('\n')]
+    ]),
+    sharedNames: new Map(
+      shared.map((entry, index) => [
+        header.length + index + 1,
+        {cellName: entry.cellName, name: entry.name, expression: `${entry.alias}.${entry.name}`}
+      ])
+    ),
+    imports
+  };
+}
+
+function checkIsIdentifier(name: string): boolean {
+  return IDENTIFIER_PATTERN.test(name) && !Object.hasOwn(PYTHON_KEYWORDS, name);
+}

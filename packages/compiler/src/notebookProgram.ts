@@ -8,6 +8,7 @@ import {compileTextCell} from '#/textCells.ts';
 import type {TextSourceSegment} from '#/textCells.ts';
 import type {PackageTypes} from '#/typeAcquisition.ts';
 import type {SourceProblem} from '#/types/compile.ts';
+import type {PythonSharedTypes} from '#/types/python.ts';
 
 /*
  * Types.
@@ -144,17 +145,20 @@ export const LANGUAGE_NAMES = {py: 'Python', r: 'R'} as const;
 
 const UNTYPED_PACKAGES_FILE = 'untyped-packages.d.ts';
 
+const EMPTY_SHARED_TYPES: ReadonlyMap<string, string> = new Map();
+
 /**
  * Each cell that runs as its own module, beside the modules its `typerion:` imports bring and the
  * modules TypeScript reads its Python and R cells as.
  */
 export function computeNotebookProgram(
   cells: readonly Cell[],
-  dependencies: readonly ProgramDependency[]
+  dependencies: readonly ProgramDependency[],
+  pythonTypes?: PythonSharedTypes
 ): NotebookProgram {
   const built = cells.flatMap((cell, index) => computeProgramCell(cell, cells.slice(0, index)) ?? []);
   const programCells = built.map(({programCell}) => programCell);
-  const shared = cells.flatMap(cell => computeSharedModule(cell) ?? []);
+  const shared = cells.flatMap(cell => computeSharedModule(cell, pythonTypes) ?? []);
   const dependencyFiles = dependencies.map(
     ({specifier, source}) => [computeDependencyPath(specifier), source] as const
   );
@@ -414,16 +418,18 @@ function computeDependencyPath(specifier: string): string {
 }
 
 /**
- * A Python cell's shared names are `unknown` until a Python checker types them. An R cell's are typed by
- * its last run, and `unknown` before it, and one only R cells can read is left out.
+ * Python shares use the checker's source-derived types. R shares use their last run's types. Names
+ * without a representable type stay `unknown`, and one only R cells can read is left out.
  */
 function computeSharedModule(
-  cell: Cell
+  cell: Cell,
+  pythonTypes: PythonSharedTypes | undefined
 ): {readonly module: SharedModule; readonly problems: readonly SourceProblem[]} | undefined {
   if (cell.language !== 'py' && cell.language !== 'r') {
     return undefined;
   }
-  const typeByName = cell.language === 'r' ? readRTypes(cell) : new Map<string, string>();
+  const typeByName =
+    cell.language === 'r' ? readRTypes(cell) : (pythonTypes?.get(cell.name) ?? EMPTY_SHARED_TYPES);
   const exported = cell.language === 'r' ? listRExports(cell.source) : listPythonExports(cell.source);
   const shared = exported.filter(name => typeByName.get(name) !== R_ONLY);
   const names = shared.filter(name => describeUnimportable(name) === undefined);
