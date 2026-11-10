@@ -6,6 +6,7 @@
 import * as v from 'valibot';
 
 import {checkIsFrameMessage} from '#/frames.ts';
+import {MAX_FRAME_HEIGHT} from '#/schemas/limits.ts';
 import {viewSizeMessageSchema} from '#/schemas/messages.ts';
 
 /*
@@ -37,12 +38,6 @@ const STEP_TOLERANCE = 1;
  * frame or two. A slower grower, such as a log, is left alone.
  */
 const RUNAWAY_GAP_MS = 100;
-
-/**
- * About twenty tall screens, so a notebook reporting millions
- * of pixels can't stretch the page past what a browser lays out.
- */
-export const MAX_FRAME_HEIGHT = 20_000;
 
 /**
  * A real frame reports at most once per rendered frame (about

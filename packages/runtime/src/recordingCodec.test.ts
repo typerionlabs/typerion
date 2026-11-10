@@ -1,0 +1,402 @@
+import {describe, expect, test, vi} from 'vite-plus/test';
+
+import {readRecordedView, serializeRecordedView} from '#/recordingCodec.ts';
+import {FIGURE_CAPS} from '#/schemas/displays.ts';
+import type {RecordedCellSnapshot, RecordedViewIdentity, RecordedViewSnapshot} from '#/schemas/recording.ts';
+
+/*
+ * Constants.
+ */
+
+const NOTEBOOK_HASH = 'a'.repeat(64);
+const FRAME_CSS_HASH = 'b'.repeat(64);
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><text>图 😀\n"</text></svg>';
+const VEGA_SPEC = JSON.stringify({
+  data: {values: [{x: 1, y: 2}]},
+  mark: 'point',
+  encoding: {x: {field: 'x', type: 'quantitative'}, y: {field: 'y', type: 'quantitative'}}
+});
+
+const FINISHED: RecordedCellSnapshot = {
+  status: 'finished',
+  logs: [{level: 'info', text: 'newest result'}],
+  omittedLogs: 3,
+  exports: [{name: 'answer', preview: '42'}],
+  controls: [
+    {
+      kind: 'slider',
+      id: 0,
+      label: 'Rate',
+      min: 0,
+      max: 10,
+      step: 0.5,
+      value: 2.5,
+      defaultValue: 1,
+      unit: undefined,
+      scale: 'linear',
+      isReversed: false
+    },
+    {
+      kind: 'text',
+      id: 1,
+      label: undefined,
+      value: 'reader text 😀',
+      defaultValue: '',
+      lines: 2,
+      placeholder: undefined
+    },
+    {kind: 'toggle', id: 2, label: 'Enabled', value: true},
+    {
+      kind: 'file',
+      id: 3,
+      label: 'Source',
+      accept: ['.csv'],
+      count: 'one',
+      value: [{name: 'sample.csv', size: 12, type: 'text/csv'}]
+    }
+  ],
+  text: ['Answer: ', '42', '\u0000'],
+  legend: [{ink: 'blue', label: 'Actual series'}],
+  sizing: {view: {width: 640, height: 120}, display: {width: 640, height: 80}},
+  display: {kind: 'svg', markup: SVG}
+};
+
+const TABLE: RecordedCellSnapshot = {
+  status: 'finished',
+  logs: [],
+  omittedLogs: 0,
+  exports: [],
+  controls: [],
+  display: {
+    kind: 'table',
+    columns: [{name: 'value', align: 'end'}],
+    rows: [['1'], ['2']],
+    rowCount: 1000,
+    selection: {mode: 'many', key: 'value'},
+    pageRowIds: ['1', '2']
+  }
+};
+
+const SNAPSHOT: RecordedViewSnapshot = {
+  version: 1,
+  notebookHash: NOTEBOOK_HASH,
+  frameCssHash: FRAME_CSS_HASH,
+  cells: new Map<string, RecordedCellSnapshot>([
+    ['__proto__', FINISHED],
+    ['constructor', FINISHED],
+    ['toString', {...FINISHED, display: {kind: 'vega-lite', specJson: VEGA_SPEC}}],
+    ['\u0000', TABLE],
+    [
+      'é',
+      {
+        status: 'failed',
+        error: 'Actual failure',
+        logs: [{level: 'error', text: 'failed here'}],
+        omittedLogs: 1,
+        controls: [],
+        waitingForFile: 'Source'
+      }
+    ],
+    ['e\u0301', {status: 'skipped', blockedBy: 'é', waitingForFile: 'Source', logs: [], omittedLogs: 0}],
+    ['图 😀', {...FINISHED, display: undefined}]
+  ]),
+  omitted: ['pending']
+};
+
+const IDENTITY: RecordedViewIdentity = {
+  notebookHash: NOTEBOOK_HASH,
+  frameCssHash: FRAME_CSS_HASH,
+  cellNames: new Set([...SNAPSHOT.cells.keys(), ...SNAPSHOT.omitted])
+};
+
+/*
+ * Tests.
+ */
+
+describe('recorded view JSON transport', () => {
+  test('roundtrips raw names and genuine visible values with separate deduplicated figures', async () => {
+    const {manifest, assets} = await serializeRecordedView(SNAPSHOT);
+    const wire: unknown = JSON.parse(JSON.stringify(manifest));
+    const loader = vi.fn(async (hash: string) => assets.get(hash));
+    const restored = await readRecordedView(wire, IDENTITY, loader);
+
+    expect(restored).toEqual(SNAPSHOT);
+    expect([...restored.cells.keys()]).toEqual([...SNAPSHOT.cells.keys()]);
+    expect(manifest.cells.map(([name]) => name)).toEqual([...SNAPSHOT.cells.keys()]);
+    expect(assets.size).toBe(2);
+    expect(loader).toHaveBeenCalledTimes(2);
+    for (const [hash, json] of assets) {
+      expect(hash).toMatch(/^[0-9a-f]{64}$/);
+      expect(hash).toBe(await hashText(json));
+      expect(JSON.parse(json)).toEqual(
+        json.includes('"kind":"svg"') ? {kind: 'svg', markup: SVG} : {kind: 'vega-lite', specJson: VEGA_SPEC}
+      );
+    }
+    const tableCell = manifest.cells.find(([name]) => name === '\u0000')?.[1];
+    expect(tableCell).toEqual(TABLE);
+    expect(tableCell?.status === 'finished' && tableCell.display).toMatchObject({
+      kind: 'table',
+      rows: [['1'], ['2']],
+      rowCount: 1000
+    });
+  });
+
+  test('preserves an empty notebook without asset lookups', async () => {
+    const identity = {...IDENTITY, cellNames: new Set<string>()};
+    const {manifest} = await serializeRecordedView({...SNAPSHOT, cells: new Map(), omitted: []});
+    const loader = vi.fn(async () => undefined);
+    expect(await readRecordedView(JSON.parse(JSON.stringify(manifest)), identity, loader)).toEqual({
+      ...SNAPSHOT,
+      cells: new Map(),
+      omitted: []
+    });
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  test('refuses native File objects instead of serializing their capability', async () => {
+    const file = new File([new Uint8Array([0, 255, 13])], 'notes.txt', {type: 'text/plain'});
+    const cell: RecordedCellSnapshot = {
+      ...FINISHED,
+      display: undefined,
+      controls: [{kind: 'file', id: 0, accept: ['.txt'], count: 'one', value: [file]}]
+    };
+    await expect(
+      serializeRecordedView({...SNAPSHOT, cells: new Map([['figure', cell]]), omitted: []})
+    ).rejects.toThrow(/Invalid recorded cell/);
+  });
+
+  test('refuses live recovery instead of serializing its authority', async () => {
+    const cell = {
+      ...FINISHED,
+      recovery: [{kind: 'file', key: 'live-choice', revision: 1, files: []}]
+    };
+    await expect(
+      serializeRecordedView({...SNAPSHOT, cells: new Map([['figure', cell]]), omitted: []})
+    ).rejects.toThrow(/Invalid recorded cell.*recovery/);
+  });
+});
+
+describe('recorded manifest boundary', () => {
+  test.each([
+    {version: 0},
+    {version: 2},
+    {version: '1'},
+    {notebookHash: 'c'.repeat(64)},
+    {frameCssHash: 'c'.repeat(64)}
+  ])('refuses unsupported/stale headers before lookup: %j', async patch => {
+    const loader = vi.fn(async () => undefined);
+    await expect(readRecordedView({...baseManifest(), ...patch}, singleIdentity(), loader)).rejects.toThrow(
+      /version|identity/
+    );
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    {
+      cells: [
+        ['figure', unreadableBody()],
+        ['figure', unreadableBody()]
+      ],
+      omitted: []
+    },
+    {cells: [['unknown', unreadableBody()]], omitted: ['other']},
+    {cells: [['figure', unreadableBody()]], omitted: ['figure']},
+    {cells: [['figure', unreadableBody()]], omitted: []},
+    {cells: [], omitted: ['figure', 'figure']},
+    {cells: [['figure', unreadableBody(), 'extra']], omitted: ['other']},
+    {cells: [[42, unreadableBody()]], omitted: ['other']},
+    {cells: [['figure', unreadableBody()]], omitted: ['unknown']}
+  ])('rejects invalid name partitions before touching cell bodies: %#', async patch => {
+    const identity = {...IDENTITY, cellNames: new Set(['figure', 'other'])};
+    const loader = vi.fn(async () => undefined);
+    await expect(readRecordedView({...baseManifest(), ...patch}, identity, loader)).rejects.toThrow(
+      /partition|name|tuple/
+    );
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  test.each(['cells', 'omitted'] as const)('rejects a huge %s array before visiting entries', async field => {
+    const huge: unknown[] = [];
+    huge.length = 1_000_000;
+    Object.defineProperty(huge, 0, {
+      get() {
+        throw new Error('Visited huge payload');
+      }
+    });
+    const loader = vi.fn(async () => undefined);
+    await expect(
+      readRecordedView({...baseManifest(), [field]: huge}, singleIdentity(), loader)
+    ).rejects.toThrow(/partition lengths/);
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    '../figure.json',
+    '/private/file.svg',
+    'https://example.com/figure.json',
+    'A'.repeat(64),
+    '0'.repeat(63)
+  ])('never gives a non-SHA256 reference to the loader: %s', async hash => {
+    const loader = vi.fn(async () => undefined);
+    await expect(readRecordedView(baseManifest(hash), singleIdentity(), loader)).rejects.toThrow(
+      /Invalid recorded view/
+    );
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    {html: '<p>fake</p>'},
+    {recovery: {revision: 1}},
+    {nativePath: '/private/session'},
+    {controlState: new Map()}
+  ])('rejects unsupported cell fields: %j', async extra => {
+    const loader = vi.fn(async () => undefined);
+    const manifest = baseManifest();
+    const cells = [['figure', {...manifest.cells[0][1], ...extra}]];
+    await expect(readRecordedView({...manifest, cells}, singleIdentity(), loader)).rejects.toThrow(
+      /Invalid recorded view/
+    );
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  test('rejects retained file authority and full-table backing data', async () => {
+    const loader = vi.fn(async () => undefined);
+    const cell = {...FINISHED, display: undefined};
+    const file = {
+      kind: 'file',
+      id: 0,
+      accept: ['.csv'],
+      count: 'one',
+      value: [],
+      key: 'live-file',
+      revision: 2
+    };
+    const table = TABLE.status === 'finished' ? TABLE.display : undefined;
+    const invalidCells = [
+      {...cell, controls: [file]},
+      {...cell, display: {...table, tableId: 7}},
+      {...cell, display: {...table, data: [['hidden whole table']]}},
+      {...cell, display: {kind: 'svg', markup: SVG}},
+      {...cell, display: {kind: 'figure', hash: '0'.repeat(64), chartId: 1}}
+    ];
+    for (const invalid of invalidCells) {
+      await expect(
+        readRecordedView({...baseManifest(), cells: [['figure', invalid]]}, singleIdentity(), loader)
+      ).rejects.toThrow(/Invalid recorded view/);
+    }
+    expect(loader).not.toHaveBeenCalled();
+  });
+});
+
+describe('recorded figure assets', () => {
+  test('fails clearly for missing and tampered content rather than returning a partial view', async () => {
+    await expect(readRecordedView(baseManifest(), singleIdentity(), async () => undefined)).rejects.toThrow(
+      /Missing recorded figure asset/
+    );
+    await expect(
+      readRecordedView(baseManifest(), singleIdentity(), async () => '{"kind":"svg","markup":"different"}')
+    ).rejects.toThrow(/SHA-256 mismatch/);
+    const {manifest, assets} = await serializeRecordedView(SNAPSHOT);
+    const svgHash = await hashText(JSON.stringify({kind: 'svg', markup: SVG}));
+    await expect(
+      readRecordedView(manifest, IDENTITY, async hash => (hash === svgHash ? assets.get(hash) : undefined))
+    ).rejects.toThrow(/Missing recorded figure asset/);
+  });
+
+  test('checks the exact UTF8 JSON bytes before attempting JSON parsing', async () => {
+    const malformed = '{not JSON 图😀';
+    await expect(readRecordedView(baseManifest(), singleIdentity(), async () => malformed)).rejects.toThrow(
+      /SHA-256 mismatch/
+    );
+    const hash = await hashText(malformed);
+    await expect(
+      readRecordedView(baseManifest(hash), singleIdentity(), async () => malformed)
+    ).rejects.toThrow(/Invalid JSON/);
+  });
+
+  test('rejects oversized text before JSON parsing or hashing', async () => {
+    const wrapper = JSON.stringify({kind: 'svg', markup: ''}).length;
+    const oversized = ' '.repeat(FIGURE_CAPS.svg.length * 6 + wrapper + 1);
+    await expect(readRecordedView(baseManifest(), singleIdentity(), async () => oversized)).rejects.toThrow(
+      /length limit/
+    );
+  });
+
+  test.each([
+    {kind: 'svg', markup: SVG, chartId: 1},
+    {kind: 'svg', markup: SVG, zoom: {isZoomed: true}},
+    {kind: 'svg', markup: SVG, html: '<p>fake</p>'},
+    {kind: 'svg', markup: SVG, recovery: {key: 'live'}},
+    {kind: 'vega-lite', specJson: VEGA_SPEC, chartId: 2},
+    {kind: 'table', columns: [], rows: [], rowCount: 0},
+    {kind: 'html', html: '<p>fake</p>'}
+  ])('rejects noncanonical or authority-bearing asset data: %j', async payload => {
+    const json = JSON.stringify(payload);
+    const hash = await hashText(json);
+    await expect(readRecordedView(baseManifest(hash), singleIdentity(), async () => json)).rejects.toThrow(
+      /Invalid recorded figure asset/
+    );
+  });
+
+  test.each(['svg', 'vega-lite'] as const)('retains the actual %s figure cap after parsing', async kind => {
+    const text = 'x'.repeat(FIGURE_CAPS[kind].length + 1);
+    const payload = kind === 'svg' ? {kind, markup: text} : {kind, specJson: text};
+    const json = JSON.stringify(payload);
+    const hash = await hashText(json);
+    await expect(readRecordedView(baseManifest(hash), singleIdentity(), async () => json)).rejects.toThrow(
+      /Invalid recorded figure asset/
+    );
+  });
+
+  test('accepts JSON-escaped text at the existing SVG cap', async () => {
+    const markup = '\u0000'.repeat(FIGURE_CAPS.svg.length);
+    const json = JSON.stringify({kind: 'svg', markup});
+    const hash = await hashText(json);
+    const result = await readRecordedView(baseManifest(hash), singleIdentity(), async () => json);
+    const cell = result.cells.get('figure');
+    expect(cell?.status === 'finished' && cell.display).toEqual({kind: 'svg', markup});
+  });
+});
+
+/*
+ * Helpers.
+ */
+
+function singleIdentity(): RecordedViewIdentity {
+  return {...IDENTITY, cellNames: new Set(['figure'])};
+}
+
+function baseManifest(hash = '0'.repeat(64)) {
+  return {
+    version: 1,
+    notebookHash: NOTEBOOK_HASH,
+    frameCssHash: FRAME_CSS_HASH,
+    cells: [
+      [
+        'figure',
+        {
+          status: 'finished',
+          logs: [],
+          omittedLogs: 0,
+          exports: [],
+          controls: [],
+          display: {kind: 'figure', hash}
+        }
+      ]
+    ] as const,
+    omitted: []
+  };
+}
+
+function unreadableBody() {
+  return {
+    get status() {
+      throw new Error('Traversed rejected cell body');
+    }
+  };
+}
+
+async function hashText(text: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+  return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+}

@@ -1,0 +1,213 @@
+import * as v from 'valibot';
+
+import {FIGURE_CAPS, recordedFigureValueSchema} from '#/schemas/displays.ts';
+import type {RecordedFigureValue} from '#/schemas/displays.ts';
+import {
+  RECORDED_VIEW_VERSION,
+  recordedCellSnapshotSchema,
+  serializedRecordedViewSchema
+} from '#/schemas/recording.ts';
+import type {
+  RecordedCellSnapshot,
+  RecordedViewIdentity,
+  RecordedViewSnapshot,
+  SerializedRecordedView
+} from '#/schemas/recording.ts';
+
+/*
+ * Types.
+ */
+
+type ReadAsset = (hash: string) => Promise<string | undefined>;
+
+/*
+ * Constants.
+ */
+
+// A UTF-16 code unit needs at most six JSON characters, including a lone surrogate's escape.
+const MAX_JSON_ESCAPE_LENGTH = 6;
+
+const SHA_256_ALGORITHM = 'SHA-256';
+
+const MAX_FIGURE_ASSET_LENGTH = Math.max(
+  FIGURE_CAPS.svg.length * MAX_JSON_ESCAPE_LENGTH + JSON.stringify({kind: 'svg', markup: ''}).length,
+  FIGURE_CAPS['vega-lite'].length * MAX_JSON_ESCAPE_LENGTH +
+    JSON.stringify({kind: 'vega-lite', specJson: ''}).length
+);
+
+/** Stores actual figures separately. A table remains only its observed first page. */
+export async function serializeRecordedView(snapshot: RecordedViewSnapshot): Promise<{
+  readonly manifest: SerializedRecordedView;
+  readonly assets: ReadonlyMap<string, string>;
+}> {
+  const assets = new Map<string, string>();
+  const hashes = new Map<string, Promise<string>>();
+  const cells = await Promise.all(
+    Array.from(snapshot.cells, async ([name, value]): Promise<SerializedRecordedView['cells'][number]> => {
+      const parsed = v.safeParse(recordedCellSnapshotSchema, value, {abortEarly: true});
+      if (!parsed.success) {
+        throw new Error(`Invalid recorded cell ${JSON.stringify(name)}: ${parsed.issues[0].message}`);
+      }
+      const cell = parsed.output;
+      if (cell.status !== 'finished') {
+        return [name, cell];
+      }
+      const display = cell.display;
+      if (display === undefined || display.kind === 'table') {
+        return [name, {...cell, display}];
+      }
+      const json = JSON.stringify(display);
+      const hashPromise = hashes.get(json) ?? computeSha256(json);
+      hashes.set(json, hashPromise);
+      const hash = await hashPromise;
+      assets.set(hash, json);
+      return [name, {...cell, display: {kind: 'figure', hash}}];
+    })
+  );
+  return {
+    manifest: {
+      version: snapshot.version,
+      notebookHash: snapshot.notebookHash,
+      frameCssHash: snapshot.frameCssHash,
+      cells,
+      omitted: snapshot.omitted
+    },
+    assets
+  };
+}
+
+/**
+ * Refuses a stale or incomplete view before reading any figure assets.
+ * @sideEffect Reads content-addressed JSON through the caller's storage callback.
+ */
+export async function readRecordedView(
+  manifest: unknown,
+  identity: RecordedViewIdentity,
+  readAsset: (hash: string) => Promise<string | undefined>
+): Promise<RecordedViewSnapshot> {
+  checkManifestPartition(manifest, identity);
+  const parsed = v.safeParse(serializedRecordedViewSchema, manifest, {abortEarly: true});
+  if (!parsed.success) {
+    throw new Error(`Invalid recorded view: ${parsed.issues[0].message}`);
+  }
+  const figures = new Map<string, Promise<RecordedFigureValue>>();
+  const cells = await Promise.all(
+    parsed.output.cells.map(async ([name, cell]): Promise<readonly [string, RecordedCellSnapshot]> => {
+      if (cell.status !== 'finished') {
+        return [name, cell];
+      }
+      const display = cell.display;
+      if (display === undefined || display.kind === 'table') {
+        return [name, {...cell, display}];
+      }
+      const figure = figures.get(display.hash) ?? readFigureAsset(display.hash, readAsset);
+      figures.set(display.hash, figure);
+      return [name, {...cell, display: await figure}];
+    })
+  );
+  return {
+    version: parsed.output.version,
+    notebookHash: parsed.output.notebookHash,
+    frameCssHash: parsed.output.frameCssHash,
+    cells: new Map(cells),
+    omitted: parsed.output.omitted
+  };
+}
+
+/*
+ * Helpers.
+ */
+
+// Names and counts precede schema traversal so a rejected cell's body is never visited.
+function checkManifestPartition(manifest: unknown, identity: RecordedViewIdentity): void {
+  if (typeof manifest !== 'object' || manifest === null || Array.isArray(manifest)) {
+    throw new Error('Invalid recorded view manifest.');
+  }
+  checkManifestIdentity(manifest, identity);
+  checkPartitionShape(manifest, identity.cellNames.size);
+  const seen = new Set<string>();
+  for (const tuple of manifest.cells) {
+    if (!Array.isArray(tuple) || tuple.length !== 2) {
+      throw new Error('Invalid recorded view cell tuple.');
+    }
+    checkPartitionName(tuple[0], identity, seen);
+  }
+  for (const name of manifest.omitted) {
+    checkPartitionName(name, identity, seen);
+  }
+}
+
+function checkManifestIdentity(manifest: object, identity: RecordedViewIdentity): void {
+  if (!('version' in manifest) || manifest.version !== RECORDED_VIEW_VERSION) {
+    throw new Error('Unsupported recorded view version.');
+  }
+  if (!('notebookHash' in manifest) || manifest.notebookHash !== identity.notebookHash) {
+    throw new Error('Stale recorded view notebook identity.');
+  }
+  if (!('frameCssHash' in manifest) || manifest.frameCssHash !== identity.frameCssHash) {
+    throw new Error('Stale recorded view frame CSS identity.');
+  }
+}
+
+function checkPartitionShape(
+  manifest: object,
+  expectedCount: number
+): asserts manifest is {readonly cells: readonly unknown[]; readonly omitted: readonly unknown[]} {
+  if (
+    !('cells' in manifest) ||
+    !Array.isArray(manifest.cells) ||
+    !('omitted' in manifest) ||
+    !Array.isArray(manifest.omitted) ||
+    manifest.cells.length > expectedCount ||
+    manifest.omitted.length > expectedCount ||
+    manifest.cells.length + manifest.omitted.length !== expectedCount
+  ) {
+    throw new Error('Invalid recorded view cell partition lengths.');
+  }
+}
+
+/** @sideEffect Adds each admitted name to the partition's unique-name set. */
+function checkPartitionName(name: unknown, identity: RecordedViewIdentity, seen: Set<string>): void {
+  if (typeof name !== 'string' || !identity.cellNames.has(name)) {
+    throw new Error('Unknown recorded view cell name.');
+  }
+  if (seen.has(name)) {
+    throw new Error('Duplicate recorded view cell name in captured/omitted partition.');
+  }
+  seen.add(name);
+}
+
+/** @sideEffect Reads actual figure JSON through the caller's storage callback. */
+async function readFigureAsset(hash: string, readAsset: ReadAsset): Promise<RecordedFigureValue> {
+  const json = await readAsset(hash);
+  if (json === undefined) {
+    throw new Error(`Missing recorded figure asset ${hash}.`);
+  }
+  if (typeof json !== 'string' || json.length > MAX_FIGURE_ASSET_LENGTH) {
+    throw new Error(`Recorded figure asset ${hash} exceeds the figure JSON length limit.`);
+  }
+  if ((await computeSha256(json)) !== hash) {
+    throw new Error(`Recorded figure asset ${hash} has a SHA-256 mismatch.`);
+  }
+  const value: unknown = parseFigureJson(json, hash);
+  const parsed = v.safeParse(recordedFigureValueSchema, value, {abortEarly: true});
+  if (!parsed.success) {
+    throw new Error(`Invalid recorded figure asset ${hash}: ${parsed.issues[0].message}`);
+  }
+  return parsed.output;
+}
+
+function parseFigureJson(json: string, hash: string): unknown {
+  try {
+    return JSON.parse(json);
+  } catch {
+    throw new Error(`Invalid JSON in recorded figure asset ${hash}.`);
+  }
+}
+
+async function computeSha256(text: string): Promise<string> {
+  const digest = new Uint8Array(
+    await crypto.subtle.digest(SHA_256_ALGORITHM, new TextEncoder().encode(text))
+  );
+  return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+}

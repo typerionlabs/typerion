@@ -11,6 +11,7 @@
     "./cells": "./src/cells/index.ts",
     "./data": "./src/data.ts",
     "./numbers": "./src/numberText.ts",
+    "./recording": "./src/recordingHash.ts",
     "./references": "./src/references/index.ts",
     "./schemas": "./src/schemas/notebook.ts"
   },

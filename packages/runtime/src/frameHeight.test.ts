@@ -1,7 +1,8 @@
 import {describe, expect, test} from 'vite-plus/test';
 
-import {computeGrowthGuard, MAX_FRAME_HEIGHT} from '#/frameHeight.ts';
+import {computeGrowthGuard} from '#/frameHeight.ts';
 import type {GrowthGuard} from '#/frameHeight.ts';
+import {MAX_FRAME_HEIGHT} from '#/schemas/limits.ts';
 
 /*
  * Constants.

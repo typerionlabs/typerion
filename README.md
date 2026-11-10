@@ -206,6 +206,39 @@ position. R uses its existing exported-assignment selection. Synthetic data, SQL
 have no authored declaration position. A missing export position reveals the known whole cell,
 never a guessed offset.
 
+## Recorded first-terminal views
+
+`@typerionlabs/runtime/recording` produces portable output from one fresh `RuntimeHost`:
+
+1. Use `computeRecordedSourceHash(notebook, dependencySources)` and
+   `computeRecordedFrameCssHash(frameCss)`. Supply every resolved transitive notebook dependency
+   source. The hash covers the parsed notebook model and exact cell source, not metadata spelling or
+   precision already discarded by the file reader. The helpers also live in `@typerionlabs/format/recording`.
+2. Forward the fresh host's messages to `capture.observe`. Create `capture` with
+   `createFirstRenderCapture({runId, identity})` immediately after `host.run` returns, before its
+   asynchronous results arrive. `identity` holds both hashes and the exact source's raw `cellNames`
+   set. Keep that host on this manifest until capture finishes.
+3. Call `capture.finish(sizingByCell)` after the desired terminal output arrives. Each cell keeps its
+   first finished, failed or skipped output despite later reactive updates. Unobserved cells appear
+   explicitly in `omitted`. Finishing a nonempty manifest without terminal output fails. `finish`
+   closes the capture and releases working state; `dispose` abandons it.
+4. Persist the `manifest` and `assets` returned by `serializeRecordedView(snapshot)`. The version-1
+   JSON manifest uses entry arrays for maps. Actual SVG and Vega-Lite figures become separate
+   SHA-256-addressed JSON assets. `readRecordedView(manifest, identity, readAsset)` validates the
+   expected hashes and complete cell partition before loading any figure.
+
+Snapshots retain visible export previews, bounded logs, controls, live text values, legends and
+displays. Optional `view` and `display` dimensions are caller-observed measurements of those captured
+surfaces. A terminal protocol event does not promise that arbitrary authored DOM has settled.
+Tables retain their observed page and row count, not the remaining rows or a live table-query ID.
+File controls retain visible filename metadata, never original files, recovery state or live choice
+keys. A recorded file control's `accept` list has at most 200 entries (`MAX_OPTIONS`), checked before
+traversal; this snapshot-only bound does not change the live file API.
+
+These hashes identify source and asset bytes, not trusted authorship. Figure data still belongs in
+the isolated display renderer, never injected into the app as HTML. Reader snapshot replay, captions,
+readouts, SQL replay and complete table assets remain outside this producer.
+
 ## Vega-Lite chart scrolling
 
 When an interval selection binds scales (`bind: "scales"`), plain wheel scrolling stays with the

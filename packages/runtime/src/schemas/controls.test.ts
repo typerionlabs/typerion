@@ -3,11 +3,14 @@ import {describe, expect, test} from 'vite-plus/test';
 
 import {
   checkIsControlValue,
+  computeRecordedControls,
   describeReaderFileRefusal,
   controlDescriptorsSchema,
   controlSnapshotsSchema,
   findUnheldControl,
-  MAX_CONTROLS
+  MAX_CONTROLS,
+  MAX_OPTIONS,
+  recordedControlDescriptorsSchema
 } from '#/schemas/controls.ts';
 import type {ControlDescriptor, ControlValue} from '#/schemas/controls.ts';
 
@@ -212,5 +215,73 @@ describe('findUnheldControl', () => {
     expect(
       findUnheldControl([SLIDER, DATE, DATE_RANGE, {...DATE_TIME, timeZone: 'America/New_York'}])
     ).toBeUndefined();
+  });
+});
+
+describe('recorded controls', () => {
+  test('keeps visible choices through JSON without retaining the live file capability', () => {
+    const file: ControlDescriptor = {
+      kind: 'file',
+      id: 7,
+      label: 'Notes',
+      accept: ['.txt'],
+      count: 'one',
+      key: 'live-choice-secret',
+      revision: 12,
+      value: [{name: 'notes.txt', size: 3, type: 'text/plain'}]
+    };
+    const projected = computeRecordedControls([SLIDER, file]);
+    const read = v.safeParse(recordedControlDescriptorsSchema, JSON.parse(JSON.stringify(projected)));
+    if (!read.success) {
+      throw new Error(JSON.stringify(read.issues));
+    }
+
+    expect(read.output[0]).toMatchObject({kind: 'slider', id: 0, value: 5, min: 0, max: 10});
+    expect(read.output[1]).toEqual({
+      kind: 'file',
+      id: 7,
+      label: 'Notes',
+      accept: ['.txt'],
+      count: 'one',
+      value: [{name: 'notes.txt', size: 3, type: 'text/plain'}]
+    });
+    expect(v.is(recordedControlDescriptorsSchema, [file])).toBe(false);
+  });
+
+  test('bounds recorded accept lists without narrowing the live file API', () => {
+    const recorded = {
+      kind: 'file',
+      id: 0,
+      accept: Array.from({length: MAX_OPTIONS}, () => '.txt'),
+      count: 'one',
+      value: []
+    };
+    expect(v.safeParse(recordedControlDescriptorsSchema, [recorded]).success).toBe(true);
+    const beyond = {...recorded, accept: [...recorded.accept, '.csv']};
+    expect(v.safeParse(recordedControlDescriptorsSchema, [beyond]).success).toBe(false);
+    expect(
+      v.safeParse(controlDescriptorsSchema, [{...beyond, key: 'live-choice', revision: 0}]).success
+    ).toBe(true);
+  });
+
+  test('refuses oversized recorded accept lists before visiting their entries', () => {
+    const accept: string[] = [];
+    accept.length = MAX_OPTIONS + 1;
+    Object.defineProperty(accept, 0, {
+      get() {
+        throw new Error('Visited a rejected accepted-type entry.');
+      }
+    });
+    const result = v.safeParse(recordedControlDescriptorsSchema, [
+      {kind: 'file', id: 0, accept, count: 'one', value: []}
+    ]);
+    if (result.success) {
+      throw new Error('The oversized accepted-type list was not refused.');
+    }
+    expect(result.issues[0].message).toContain(String(MAX_OPTIONS));
+  });
+
+  test('refuses duplicate recorded identities instead of merging unrelated controls', () => {
+    expect(v.is(recordedControlDescriptorsSchema, [SLIDER, {...SLIDER, value: 8}])).toBe(false);
   });
 });

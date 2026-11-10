@@ -118,6 +118,18 @@ export const displayValueSchema = v.variant('kind', [
   tableDisplaySchema
 ]);
 
+/** Recorded figures retain their data, never a live retained-chart capability. */
+export const recordedFigureValueSchema = v.variant('kind', [
+  v.strictObject({kind: v.literal('svg'), markup: svgMarkupSchema}),
+  vegaLiteDisplaySchema
+]);
+
+/** A recorded image or first table page carries no live chart or table-query identity. */
+export const recordedDisplayValueSchema = v.variant('kind', [
+  ...recordedFigureValueSchema.options,
+  v.omit(tableDisplaySchema, ['tableId'])
+]);
+
 /** Why a display frame drew nothing: its chart library didn't load, or it threw drawing the figure. */
 export const displayFailureSchema = v.picklist(['load', 'draw']);
 
@@ -135,8 +147,34 @@ export type FigureValue = v.InferOutput<typeof figureValueSchema>;
 /** A cell's figure, or its table's columns and first page. */
 export type DisplayValue = v.InferOutput<typeof displayValueSchema>;
 
+export type RecordedDisplayValue = v.InferOutput<typeof recordedDisplayValueSchema>;
+
+export type RecordedFigureValue = v.InferOutput<typeof recordedFigureValueSchema>;
+
 /**
  * A library that failed to load stays failed in the frame's document, so only a fresh frame loads it
  * again. A draw that failed fails the same way until the figure changes.
  */
 export type DisplayFailure = v.InferOutput<typeof displayFailureSchema>;
+
+/*
+ * Helpers.
+ */
+
+/** Preserves display data without granting retained runtime operations. */
+export function computeRecordedDisplay(display: DisplayValue): RecordedDisplayValue {
+  if (display.kind === 'svg') {
+    return {kind: display.kind, markup: display.markup};
+  }
+  if (display.kind === 'table') {
+    return {
+      kind: display.kind,
+      columns: display.columns,
+      rows: display.rows,
+      rowCount: display.rowCount,
+      selection: display.selection,
+      pageRowIds: display.pageRowIds
+    };
+  }
+  return display;
+}

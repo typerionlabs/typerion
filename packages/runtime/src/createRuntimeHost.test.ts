@@ -7,7 +7,7 @@ import {
   createTableQueries,
   MAX_MESSAGES_PER_SECOND
 } from '#/createRuntimeHost.ts';
-import {listenForFrameHeight, MAX_FRAME_HEIGHT} from '#/frameHeight.ts';
+import {listenForFrameHeight} from '#/frameHeight.ts';
 import {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX} from '#/frames.ts';
 import {
   disposers,
@@ -22,6 +22,7 @@ import {
 } from '#/runtimeHost.fixture.ts';
 import type {CellResult, Runtime} from '#/runtimeHost.fixture.ts';
 import {LOOP_STOPPED_MESSAGE} from '#/sandbox/loopCheck.ts';
+import {MAX_FRAME_HEIGHT} from '#/schemas/limits.ts';
 import {EXPORT_PREVIEW_MS, MAX_DROP_CELLS, runtimeEnvelopeSchema} from '#/schemas/messages.ts';
 import type {FrameTheme, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '#/theme.ts';

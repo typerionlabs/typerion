@@ -22,9 +22,18 @@ import {
   figureValueSchema
 } from '#/schemas/displays.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
+import {exportsSchema, legendEntriesSchema, logEntriesSchema, textSchema} from '#/schemas/outputValues.ts';
+import type {legendEntrySchema, LOG_LEVELS} from '#/schemas/outputValues.ts';
 import {rowIdsSchema, tableMatchSchema, tablePageSchema, tableQuerySchema} from '#/schemas/tables.ts';
-import {INK_NAMES} from '#/theme.ts';
 
+export {
+  LOG_LEVELS,
+  MAX_EXPORTS,
+  MAX_LEGEND_ENTRIES,
+  MAX_LOG_BATCH_LENGTH,
+  MAX_LOG_ENTRIES,
+  MAX_LOG_ENTRY_LENGTH
+} from '#/schemas/outputValues.ts';
 export {FIRST_PAGE_SIZE} from '#/schemas/tables.ts';
 
 /*
@@ -48,26 +57,11 @@ export const FRAME_THEMES = ['light', 'dark'] as const;
  */
 export const MAX_ERROR_LENGTH = 20_000;
 
-export const MAX_EXPORTS = 1000;
-
-/** Past this many entries the oldest are dropped. */
-export const MAX_LOG_ENTRIES = 500;
-
-export const MAX_LOG_ENTRY_LENGTH = 10_000;
-
-/** The most text one batch of a cell's log holds, so a flood of long entries stays a small message. */
-export const MAX_LOG_BATCH_LENGTH = 1_000_000;
-
 /** UTF-16 code units match JavaScript string lengths and bound each transported text update. */
 export const MAX_CELL_TEXT_LENGTH = 1_000_000;
 
 /** Bounds placeholder lists before either formatting or schema traversal. */
 export const MAX_CELL_TEXT_VALUES = 1000;
-
-export const LOG_LEVELS = ['log', 'info', 'warn', 'error', 'debug'] as const;
-
-/** Few enough that a forged legend costs nothing to refuse. */
-export const MAX_LEGEND_ENTRIES = 50;
 
 /** How often an exported signal's preview follows its value at most, so a drag sends a few a second. */
 export const EXPORT_PREVIEW_MS = 100;
@@ -116,8 +110,6 @@ const requestIdSchema = runIdSchema;
 
 /** Counts a reader's changes to a table's picks, so the page can tell which an answer is about. */
 const revisionSchema = runIdSchema;
-
-const textSchema = v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH));
 
 const errorSchema = v.pipe(v.string(), v.maxLength(MAX_ERROR_LENGTH));
 
@@ -318,38 +310,6 @@ export const hostMessageSchema = v.variant('type', [
     deltaMs: v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(MAX_TICK_MS))
   })
 ]);
-
-/** An exported value as one short line, since a function or a class instance can't cross `postMessage`. */
-const exportPreviewSchema = v.strictObject({name: textSchema, preview: textSchema});
-
-/** The length is checked first, so a forged list of millions costs nothing to refuse. */
-const exportsSchema = v.pipe(
-  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_EXPORTS),
-  v.array(exportPreviewSchema)
-);
-
-const logEntrySchema = v.strictObject({
-  level: v.picklist(LOG_LEVELS),
-  text: v.pipe(v.string(), v.maxLength(MAX_LOG_ENTRY_LENGTH))
-});
-
-/** The count and the total length are checked first, so a forged flood costs nothing to refuse. */
-const logEntriesSchema = v.pipe(
-  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_LOG_ENTRIES),
-  v.array(logEntrySchema),
-  v.check(
-    entries => entries.reduce((total, entry) => total + entry.text.length, 0) <= MAX_LOG_BATCH_LENGTH,
-    'A batch of a log holds at most its cap of text.'
-  )
-);
-
-const legendEntrySchema = v.strictObject({ink: v.picklist(INK_NAMES), label: textSchema});
-
-/** The count is checked first, so a forged list of millions costs nothing to refuse. */
-const legendEntriesSchema = v.pipe(
-  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_LEGEND_ENTRIES),
-  v.array(legendEntrySchema)
-);
 
 /** Checks the count and aggregate text before Valibot visits individual values. */
 export const cellTextValuesSchema = v.pipe(

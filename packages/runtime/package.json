@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./pages": "./src/pages.ts",
+    "./recording": "./src/recording.ts",
     "./schemas": "./src/schemas/messages.ts",
     "./theme": "./src/theme.ts"
   },

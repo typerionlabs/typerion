@@ -73,17 +73,21 @@ const numberPairSchema = v.tuple([finiteSchema, finiteSchema]);
 const longTextSchema = v.pipe(v.string(), v.maxLength(MAX_CONTROL_TEXT_LENGTH));
 
 /** The length is checked first, so a forged list of millions costs nothing to refuse. */
-const pickedSchema = v.pipe(
-  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_OPTIONS),
-  v.array(labelSchema)
+const optionCountSchema = v.custom<readonly unknown[]>(
+  input => Array.isArray(input) && input.length <= MAX_OPTIONS
 );
 
-const optionsSchema = v.pipe(
-  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_OPTIONS),
-  v.array(
-    v.strictObject({value: labelSchema, label: labelSchema, icon: v.undefinedable(v.picklist(ICON_NAMES))})
-  )
-);
+const pickedSchema = v.pipe(optionCountSchema, v.array(labelSchema));
+
+const optionSchema = v.strictObject({
+  value: labelSchema,
+  label: labelSchema,
+  icon: v.undefinedable(v.picklist(ICON_NAMES))
+});
+
+const optionsSchema = v.pipe(optionCountSchema, v.array(optionSchema));
+
+const recordedOptionsSchema = v.pipe(optionCountSchema, v.array(v.partial(optionSchema, ['icon'])));
 
 const scaleSchema = v.picklist(['linear', 'log']);
 
@@ -152,8 +156,7 @@ export const nativeFileControlsSchema = v.pipe(
   v.readonly()
 );
 
-const controlDescriptorSchema = v.variant('kind', [
-  fileControlSchema,
+const valueControlSchemas = [
   v.strictObject({
     kind: v.literal('slider'),
     id: controlIdSchema,
@@ -267,6 +270,59 @@ const controlDescriptorSchema = v.variant('kind', [
     label: optionalLabelSchema,
     isPlaying: v.boolean()
   })
+] as const;
+
+const controlDescriptorSchema = v.variant('kind', [fileControlSchema, ...valueControlSchemas]);
+
+const [
+  sliderControlSchema,
+  rangeControlSchema,
+  numberControlSchema,
+  textControlSchema,
+  dateControlSchema,
+  dateRangeControlSchema,
+  datetimeControlSchema,
+  colorControlSchema,
+  choiceControlSchema,
+  multiselectControlSchema,
+  toggleControlSchema,
+  buttonControlSchema,
+  playControlSchema
+] = valueControlSchemas;
+
+const recordedFileControlSchema = v.strictObject({
+  ...v.omit(fileControlSchema, ['key', 'revision']).entries,
+  accept: v.pipe(
+    v.custom<readonly unknown[]>(
+      input => Array.isArray(input) && input.length <= MAX_OPTIONS,
+      `A recorded file input accepts at most ${MAX_OPTIONS} file types.`
+    ),
+    fileControlSchema.entries.accept
+  )
+});
+
+// JSON omits `undefined` properties that live Worker messages retain.
+const recordedControlDescriptorSchema = v.variant('kind', [
+  recordedFileControlSchema,
+  v.partial(sliderControlSchema, ['label', 'step', 'unit']),
+  v.partial(rangeControlSchema, ['label', 'step', 'unit']),
+  v.partial(numberControlSchema, ['label', 'min', 'max', 'step', 'unit']),
+  v.partial(textControlSchema, ['label', 'placeholder']),
+  v.partial(dateControlSchema, ['label', 'min', 'max']),
+  v.partial(dateRangeControlSchema, ['label', 'min', 'max']),
+  v.partial(datetimeControlSchema, ['label', 'timeZone']),
+  v.partial(colorControlSchema, ['label']),
+  v.strictObject({
+    ...v.partial(choiceControlSchema, ['label']).entries,
+    options: recordedOptionsSchema
+  }),
+  v.strictObject({
+    ...v.partial(multiselectControlSchema, ['label']).entries,
+    options: recordedOptionsSchema
+  }),
+  v.partial(toggleControlSchema, ['label']),
+  buttonControlSchema,
+  v.partial(playControlSchema, ['label'])
 ]);
 
 const clockValueSchema = v.strictObject({
@@ -327,6 +383,16 @@ export const controlDescriptorsSchema = v.pipe(
   v.array(controlDescriptorSchema)
 );
 
+/** Recorded choices describe their appearance without retaining a live file capability. */
+export const recordedControlDescriptorsSchema = v.pipe(
+  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_CONTROLS),
+  v.array(recordedControlDescriptorSchema),
+  v.check(
+    controls => new Set(controls.map(control => control.id)).size === controls.length,
+    'Recorded control identities must be unique.'
+  )
+);
+
 /**
  * Counts first, so oversized saved state never visits its controls. Callers can retain immutable
  * checkpoints without copying them.
@@ -347,6 +413,8 @@ export const controlSnapshotsSchema = v.pipe(
 
 export type ControlDescriptor = v.InferOutput<typeof controlDescriptorSchema>;
 
+export type RecordedControlDescriptor = v.InferOutput<typeof recordedControlDescriptorSchema>;
+
 /** A control's author label, export identity and full acknowledged value, including kept clock time. */
 export type ControlSnapshot = v.InferOutput<typeof controlSnapshotSchema>;
 
@@ -361,6 +429,25 @@ export type IconName = (typeof ICON_NAMES)[number];
 /*
  * Helpers.
  */
+
+/** Keeps visible control state, never the original files or their live choice authority. */
+export function computeRecordedControls(
+  controls: readonly ControlDescriptor[]
+): readonly RecordedControlDescriptor[] {
+  return controls.map(control => {
+    if (control.kind !== 'file') {
+      return control;
+    }
+    return {
+      kind: control.kind,
+      id: control.id,
+      label: control.label,
+      accept: control.accept,
+      count: control.count,
+      value: control.value
+    };
+  });
+}
 
 /**
  * Whether `value` is one the control `descriptor` draws could hold: within its range, on its step,

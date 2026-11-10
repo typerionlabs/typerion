@@ -1,0 +1,514 @@
+import * as v from 'valibot';
+import {describe, expect, test} from 'vite-plus/test';
+
+import {createFirstRenderCapture} from '#/recordingCapture.ts';
+import type {FirstRenderCapture} from '#/recordingCapture.ts';
+import {MAX_FRAME_HEIGHT} from '#/schemas/limits.ts';
+import {RUNTIME_CHANNEL, runtimeMessageSchema} from '#/schemas/messages.ts';
+import type {RuntimeMessage} from '#/schemas/messages.ts';
+import {MAX_LOG_ENTRIES} from '#/schemas/outputValues.ts';
+import type {RecordedCellSizing, RecordedViewIdentity} from '#/schemas/recording.ts';
+
+/*
+ * Types.
+ */
+
+type WithoutChannel<T> = T extends {channel: string} ? Omit<T, 'channel'> : never;
+
+type RuntimeEvent = WithoutChannel<RuntimeMessage>;
+
+/*
+ * Constants.
+ */
+
+const RUN_ID = 7;
+const NOTEBOOK_HASH = 'a'.repeat(64);
+const FRAME_CSS_HASH = 'b'.repeat(64);
+
+/*
+ * Tests.
+ */
+
+describe('createFirstRenderCapture', () => {
+  test('freezes the first terminal through reactive reruns that reuse the selected run', () => {
+    const capture = createCapture(['view', 'later']);
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'view'});
+    send(capture, {type: 'cell-log', name: 'view', entries: [{level: 'info', text: 'initial'}], omitted: 0});
+    send(capture, {type: 'cell-text', name: 'view', values: ['old']});
+    send(capture, {type: 'cell-text', name: 'view', values: ['first terminal']});
+    send(capture, {type: 'cell-legend', name: 'view', entries: [{ink: 'blue', label: 'old'}]});
+    send(capture, {type: 'cell-legend', name: 'view', entries: [{ink: 'blue', label: 'observed'}]});
+    send(capture, {
+      ...finished('view'),
+      exports: [{name: 'answer', preview: '1'}],
+      controls: [{kind: 'toggle', id: 0, label: undefined, value: true}],
+      display: {kind: 'svg', markup: '<svg><text>First</text></svg>'}
+    });
+    send(capture, {type: 'run-finished', runId: RUN_ID});
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'view'});
+    send(capture, {type: 'cell-log', name: 'view', entries: [{level: 'error', text: 'later'}], omitted: 9});
+    send(capture, {type: 'cell-text', name: 'view', values: ['later']});
+    send(capture, {type: 'cell-legend', name: 'view', entries: []});
+    send(capture, {type: 'control-changed', name: 'view', controlId: 0, value: false});
+    send(capture, {type: 'exports-changed', name: 'view', exports: [{name: 'answer', preview: '2'}]});
+    send(capture, {...finished('view'), display: {kind: 'svg', markup: '<svg/>'}});
+    send(capture, {type: 'cell-failed', runId: RUN_ID, name: 'view', durationMs: 2, error: 'later'});
+    send(capture, {type: 'cell-skipped', runId: RUN_ID, name: 'view', blockedBy: 'later'});
+    send(capture, finished('later'));
+
+    const snapshot = capture.finish();
+    expect(snapshot.cells.get('view')).toMatchObject({
+      status: 'finished',
+      exports: [{name: 'answer', preview: '1'}],
+      controls: [{kind: 'toggle', value: true}],
+      display: {kind: 'svg', markup: '<svg><text>First</text></svg>'},
+      text: ['first terminal'],
+      legend: [{ink: 'blue', label: 'observed'}],
+      logs: [{level: 'info', text: 'initial'}],
+      omittedLogs: 0
+    });
+    expect(snapshot.omitted).toEqual([]);
+    expect(snapshot.cells.get('later')?.status).toBe('finished');
+  });
+
+  test('filters runs and names and accepts untagged output only after a selected-run start', () => {
+    const capture = createCapture(['kept', 'held']);
+    send(capture, {type: 'cell-started', runId: RUN_ID - 1, name: 'kept'});
+    send(capture, {type: 'cell-log', name: 'kept', entries: [{level: 'log', text: 'old run'}], omitted: 5});
+    send(capture, {type: 'cell-text', name: 'kept', values: ['old run']});
+    send(capture, {type: 'cell-legend', name: 'kept', entries: [{ink: 'blue', label: 'old run'}]});
+    send(capture, {...finished('kept'), runId: RUN_ID - 1});
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'unknown'});
+    send(capture, finished('unknown'));
+    send(capture, {
+      type: 'cell-log',
+      name: 'unknown',
+      entries: [{level: 'log', text: 'unknown'}],
+      omitted: 3
+    });
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'kept'});
+    send(capture, {type: 'cell-started', runId: RUN_ID - 1, name: 'kept'});
+    send(capture, {type: 'cell-log', name: 'kept', entries: [{level: 'log', text: 'selected'}], omitted: 0});
+    send(capture, {...finished('kept'), runId: RUN_ID + 1});
+    send(capture, finished('kept'));
+    send(capture, {type: 'run-finished', runId: RUN_ID});
+
+    const snapshot = capture.finish();
+    expect(Array.from(snapshot.cells.keys())).toEqual(['kept']);
+    expect(snapshot.cells.get('kept')).toMatchObject({
+      logs: [{level: 'log', text: 'selected'}],
+      omittedLogs: 0
+    });
+    expect(snapshot.cells.get('kept')?.text).toBeUndefined();
+    expect(snapshot.cells.get('kept')?.legend).toBeUndefined();
+    expect(snapshot.omitted).toEqual(['held']);
+  });
+
+  test('retains logs only since the latest start and counts wire omissions and ring evictions', () => {
+    const capture = createCapture(['logs']);
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'logs'});
+    send(capture, {
+      type: 'cell-log',
+      name: 'logs',
+      entries: [{level: 'log', text: 'discarded'}],
+      omitted: 100
+    });
+    send(capture, {type: 'cell-text', name: 'logs', values: ['discarded']});
+    send(capture, {type: 'cell-legend', name: 'logs', entries: [{ink: 'blue', label: 'discarded'}]});
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'logs'});
+    send(capture, {
+      type: 'cell-log',
+      name: 'logs',
+      entries: Array.from({length: MAX_LOG_ENTRIES}, (_, index) => ({
+        level: 'log' as const,
+        text: String(index)
+      })),
+      omitted: 8
+    });
+    for (const index of [0, 1, 2]) {
+      send(capture, {
+        type: 'cell-log',
+        name: 'logs',
+        entries: [{level: 'info', text: `tail ${index}`}],
+        omitted: 2
+      });
+    }
+    send(capture, {type: 'cell-log', name: 'logs', entries: [], omitted: 4});
+    send(capture, finished('logs'));
+
+    const cell = capture.finish().cells.get('logs');
+    expect(cell?.logs).toHaveLength(MAX_LOG_ENTRIES);
+    expect(cell?.logs[0]).toEqual({level: 'log', text: '3'});
+    expect(cell?.logs.slice(-3)).toEqual([
+      {level: 'info', text: 'tail 0'},
+      {level: 'info', text: 'tail 1'},
+      {level: 'info', text: 'tail 2'}
+    ]);
+    expect(cell?.omittedLogs).toBe(8 + 6 + 4 + 3);
+    expect(cell?.text).toBeUndefined();
+    expect(cell?.legend).toBeUndefined();
+  });
+
+  test('keeps direct first failure and skip outcomes without inventing startup output', () => {
+    const capture = createCapture(['failed', 'skipped', 'waiting', 'dependent']);
+    send(capture, {type: 'cell-failed', runId: RUN_ID, name: 'failed', durationMs: 0, error: 'body failed'});
+    send(capture, finished('failed'));
+    send(capture, {type: 'cell-skipped', runId: RUN_ID, name: 'skipped', blockedBy: 'failed'});
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'skipped'});
+    send(capture, finished('skipped'));
+    send(capture, {
+      type: 'cell-failed',
+      runId: RUN_ID,
+      name: 'waiting',
+      durationMs: 0,
+      error: 'Choose a file',
+      waitingForFile: 'upload',
+      controls: []
+    });
+    send(capture, {
+      type: 'cell-skipped',
+      runId: RUN_ID,
+      name: 'dependent',
+      blockedBy: 'waiting',
+      waitingForFile: 'upload'
+    });
+
+    const cells = capture.finish().cells;
+    expect(cells.get('failed')).toMatchObject({
+      status: 'failed',
+      error: 'body failed',
+      logs: [],
+      omittedLogs: 0
+    });
+    expect(cells.get('failed')?.text).toBeUndefined();
+    expect(cells.get('skipped')).toMatchObject({status: 'skipped', blockedBy: 'failed', logs: []});
+    expect(cells.get('waiting')).toMatchObject({status: 'failed', waitingForFile: 'upload', controls: []});
+    expect(cells.get('dependent')).toMatchObject({
+      status: 'skipped',
+      blockedBy: 'waiting',
+      waitingForFile: 'upload'
+    });
+  });
+
+  test('distinguishes missing failed controls from an explicit undefined or empty list', () => {
+    const capture = createCapture(['missing', 'undefined', 'empty']);
+    for (const name of ['missing', 'undefined', 'empty']) {
+      send(capture, {type: 'cell-started', runId: RUN_ID, name});
+    }
+    send(capture, {type: 'cell-failed', runId: RUN_ID, name: 'missing', durationMs: 0, error: 'missing'});
+    send(capture, {
+      type: 'cell-failed',
+      runId: RUN_ID,
+      name: 'undefined',
+      durationMs: 0,
+      error: 'undefined',
+      controls: undefined
+    });
+    send(capture, {
+      type: 'cell-failed',
+      runId: RUN_ID,
+      name: 'empty',
+      durationMs: 0,
+      error: 'empty',
+      controls: []
+    });
+
+    const cells = capture.finish().cells;
+    expect(Object.hasOwn(cells.get('missing') ?? {}, 'controls')).toBe(false);
+    expect(Object.hasOwn(cells.get('undefined') ?? {}, 'controls')).toBe(true);
+    expect(cells.get('undefined')).toHaveProperty('controls', undefined);
+    expect(cells.get('empty')).toHaveProperty('controls', []);
+  });
+
+  test('emits declared-name order and explicit omissions instead of unfinished cells', () => {
+    const capture = createCapture(['first', 'running', 'last', 'held']);
+    send(capture, finished('last'));
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'running'});
+    send(capture, {type: 'cell-text', name: 'running', values: ['not terminal']});
+    send(capture, finished('first'));
+    send(capture, {type: 'run-finished', runId: RUN_ID});
+
+    const snapshot = capture.finish();
+    expect(Array.from(snapshot.cells.keys())).toEqual(['first', 'last']);
+    expect(snapshot.omitted).toEqual(['running', 'held']);
+  });
+
+  test('accepts an empty manifest but closes clearly when a nonempty capture has no terminals', () => {
+    expect(createCapture([]).finish()).toMatchObject({version: 1, omitted: []});
+    expect(createCapture([]).finish().cells.size).toBe(0);
+
+    const capture = createCapture(['pending']);
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'pending'});
+    send(capture, {type: 'run-finished', runId: RUN_ID});
+    expect(() => capture.finish()).toThrow('no terminal cells');
+    send(capture, finished('pending'));
+    expect(() => capture.finish()).toThrow('already closed');
+    capture.dispose();
+    capture.dispose();
+  });
+
+  test('copies source identity and expected names and retires observation after finish or dispose', () => {
+    const names = new Set(['original']);
+    const identity = {notebookHash: NOTEBOOK_HASH, frameCssHash: FRAME_CSS_HASH, cellNames: names};
+    const capture = createFirstRenderCapture({runId: RUN_ID, identity});
+    names.clear();
+    names.add('replacement');
+    identity.notebookHash = 'c'.repeat(64);
+    identity.frameCssHash = 'd'.repeat(64);
+    send(capture, finished('replacement'));
+    send(capture, finished('original'));
+    const snapshot = capture.finish();
+    send(capture, {type: 'cell-failed', runId: RUN_ID, name: 'original', durationMs: 0, error: 'late'});
+    capture.dispose();
+    capture.dispose();
+    expect(snapshot.notebookHash).toBe(NOTEBOOK_HASH);
+    expect(snapshot.frameCssHash).toBe(FRAME_CSS_HASH);
+    expect(Array.from(snapshot.cells.keys())).toEqual(['original']);
+    expect(snapshot.cells.get('original')?.status).toBe('finished');
+    expect(() => capture.finish()).toThrow('already closed');
+
+    const disposed = createCapture(['original']);
+    send(disposed, finished('original'));
+    disposed.dispose();
+    disposed.dispose();
+    send(disposed, finished('original'));
+    expect(() => disposed.finish()).toThrow('already closed');
+  });
+
+  test('projects visible file state without checkpoints and strips retained chart and table authority', () => {
+    const capture = createCapture(['chart', 'table', 'failed']);
+    const file = new File(['private contents'], 'notes.txt', {type: 'text/plain'});
+    send(capture, {
+      ...finished('chart'),
+      controls: [
+        {
+          kind: 'file',
+          id: 0,
+          label: 'Notes',
+          accept: ['.txt'],
+          count: 'one',
+          key: 'live-choice',
+          revision: 3,
+          value: [{name: file.name, size: file.size, type: file.type}]
+        }
+      ],
+      controlState: [
+        {
+          kind: 'file',
+          id: 0,
+          label: 'Recovery notes',
+          exportName: 'picked',
+          value: {files: [file], key: 'recovery-choice', revision: 9}
+        }
+      ],
+      display: {
+        kind: 'svg',
+        markup: '<svg><path/></svg>',
+        chartId: 42,
+        zoom: {
+          box: {left: 0, top: 0, width: 100, height: 50},
+          x: {kind: 'continuous', domain: [0, 10], range: [0, 100], scale: 'linear'},
+          isZoomed: false
+        }
+      }
+    });
+    send(capture, {
+      ...finished('table'),
+      display: {
+        kind: 'table',
+        tableId: 73,
+        columns: [{name: 'answer', align: 'end'}],
+        rows: [['42']],
+        rowCount: 100,
+        selection: {mode: 'many', key: 'answer'},
+        pageRowIds: ['row-42']
+      }
+    });
+    send(capture, {
+      type: 'cell-failed',
+      runId: RUN_ID,
+      name: 'failed',
+      durationMs: 0,
+      error: 'Choose notes',
+      waitingForFile: 'upload',
+      controls: [
+        {
+          kind: 'file',
+          id: 0,
+          label: 'Actual failed input',
+          accept: ['.txt'],
+          count: 'one',
+          key: 'failed-live-choice',
+          revision: 4,
+          value: []
+        }
+      ],
+      controlState: [
+        {
+          kind: 'file',
+          id: 0,
+          label: 'Recovery notes',
+          exportName: 'picked',
+          value: {files: [file], key: 'recovery-choice', revision: 9}
+        }
+      ]
+    });
+
+    const cells = capture.finish().cells;
+    const chart = cells.get('chart');
+    expect(chart).toMatchObject({
+      controls: [
+        {
+          kind: 'file',
+          id: 0,
+          label: 'Notes',
+          accept: ['.txt'],
+          count: 'one',
+          value: [{name: 'notes.txt', size: 16, type: 'text/plain'}]
+        }
+      ],
+      display: {kind: 'svg', markup: '<svg><path/></svg>'}
+    });
+    expect(chart).not.toHaveProperty('controlState');
+    if (chart?.status !== 'finished') {
+      throw new Error('Expected a captured chart.');
+    }
+    expect(chart.controls[0]).not.toHaveProperty('key');
+    expect(chart.controls[0]).not.toHaveProperty('revision');
+    expect(chart.display).not.toHaveProperty('chartId');
+    expect(chart.display).not.toHaveProperty('zoom');
+    expect(cells.get('table')).toMatchObject({
+      display: {
+        kind: 'table',
+        columns: [{name: 'answer', align: 'end'}],
+        rows: [['42']],
+        rowCount: 100,
+        selection: {mode: 'many', key: 'answer'},
+        pageRowIds: ['row-42']
+      }
+    });
+    const table = cells.get('table');
+    if (table?.status !== 'finished') {
+      throw new Error('Expected a captured table.');
+    }
+    expect(table.display).not.toHaveProperty('tableId');
+    const failed = cells.get('failed');
+    expect(failed).toMatchObject({
+      status: 'failed',
+      waitingForFile: 'upload',
+      controls: [{kind: 'file', label: 'Actual failed input', value: []}]
+    });
+    expect(failed).not.toHaveProperty('controlState');
+    if (failed?.status !== 'failed') {
+      throw new Error('Expected a captured failure.');
+    }
+    expect(failed.controls?.[0]).not.toHaveProperty('key');
+    expect(failed.controls?.[0]).not.toHaveProperty('revision');
+    expect(JSON.stringify(Array.from(cells))).not.toContain('private contents');
+    expect(JSON.stringify(Array.from(cells))).not.toContain('recovery-choice');
+  });
+
+  test('owns terminal payloads rather than retaining mutable message arrays', () => {
+    const capture = createCapture(['owned']);
+    const log = v.parse(runtimeMessageSchema, {
+      channel: RUNTIME_CHANNEL,
+      type: 'cell-log',
+      name: 'owned',
+      entries: [{level: 'log', text: 'before'}],
+      omitted: 0
+    });
+    const terminal = v.parse(runtimeMessageSchema, {
+      channel: RUNTIME_CHANNEL,
+      ...finished('owned'),
+      exports: [{name: 'x', preview: 'before'}],
+      controls: [{kind: 'file', id: 0, accept: ['.txt'], count: 'one', key: 'live', revision: 0, value: []}],
+      display: {
+        kind: 'table',
+        tableId: 1,
+        columns: [{name: 'x', align: 'start'}],
+        rows: [['before']],
+        rowCount: 1
+      }
+    });
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'owned'});
+    capture.observe(log);
+    if (log.type !== 'cell-log' || terminal.type !== 'cell-finished' || terminal.display?.kind !== 'table') {
+      throw new Error('Expected typed log and table fixtures.');
+    }
+    const entry = log.entries[0];
+    if (entry !== undefined) {
+      entry.text = 'mutated log';
+    }
+    capture.observe(terminal);
+    terminal.exports[0] = {name: 'x', preview: 'mutated export'};
+    const control = terminal.controls[0];
+    if (control?.kind === 'file') {
+      control.accept[0] = '.csv';
+    }
+    terminal.display.rows[0] = ['mutated table'];
+    const cell = capture.finish().cells.get('owned');
+    expect(cell).toMatchObject({
+      logs: [{level: 'log', text: 'before'}],
+      exports: [{name: 'x', preview: 'before'}],
+      controls: [{accept: ['.txt']}],
+      display: {rows: [['before']]}
+    });
+  });
+
+  test('attaches only validated actual sizing for terminal cells and captured displays', () => {
+    const capture = createCapture(['view', 'figure']);
+    send(capture, finished('view'));
+    send(capture, {...finished('figure'), display: {kind: 'vega-lite', specJson: '{"mark":"point"}'}});
+    const sizing = {view: {width: 320, height: 100}};
+    const snapshot = capture.finish(
+      new Map<string, RecordedCellSizing>([
+        ['view', sizing],
+        ['figure', {display: {width: 640, height: MAX_FRAME_HEIGHT}}]
+      ])
+    );
+    sizing.view.height = 200;
+    expect(snapshot.cells.get('view')?.sizing).toEqual({view: {width: 320, height: 100}});
+    expect(snapshot.cells.get('figure')?.sizing).toEqual({display: {width: 640, height: MAX_FRAME_HEIGHT}});
+  });
+
+  test.each([
+    ['unknown name', 'unknown', {view: {width: 100, height: 20}}],
+    ['unfinished name', 'pending', {view: {width: 100, height: 20}}],
+    ['missing display', 'done', {display: {width: 100, height: 20}}],
+    ['zero width', 'done', {view: {width: 0, height: 20}}],
+    ['negative height', 'done', {view: {width: 100, height: -1}}],
+    ['excess height', 'done', {view: {width: 100, height: MAX_FRAME_HEIGHT + 1}}],
+    ['nonfinite measurement', 'done', {view: {width: Infinity, height: 20}}],
+    ['empty sizing', 'done', {}]
+  ] satisfies readonly (readonly [string, string, RecordedCellSizing])[])(
+    'rejects %s sizing and retires the capture',
+    (_label, name, sizing) => {
+      const capture = createCapture(['done', 'pending']);
+      send(capture, finished('done'));
+      send(capture, {type: 'cell-started', runId: RUN_ID, name: 'pending'});
+      expect(() => capture.finish(new Map([[name, sizing]]))).toThrow();
+      expect(() => capture.finish()).toThrow('already closed');
+    }
+  );
+});
+
+/*
+ * Helpers.
+ */
+
+function createCapture(cellNames: readonly string[]): FirstRenderCapture {
+  const identity: RecordedViewIdentity = {
+    notebookHash: NOTEBOOK_HASH,
+    frameCssHash: FRAME_CSS_HASH,
+    cellNames: new Set(cellNames)
+  };
+  return createFirstRenderCapture({runId: RUN_ID, identity});
+}
+
+function finished(name: string): Extract<RuntimeEvent, {type: 'cell-finished'}> {
+  return {type: 'cell-finished', runId: RUN_ID, name, durationMs: 1, exports: [], controls: []};
+}
+
+function send(capture: FirstRenderCapture, event: RuntimeEvent): void {
+  capture.observe(v.parse(runtimeMessageSchema, {channel: RUNTIME_CHANNEL, ...event}));
+}
