@@ -3,6 +3,7 @@ import {
   FRAME_SANDBOX,
   listenForDisplayFailure,
   listenForFrameHeight,
+  listenForFrameShortcuts,
   showDisplay
 } from '@typerionlabs/runtime';
 import type {FigureValue, FrameTheme} from '@typerionlabs/runtime';
@@ -74,11 +75,16 @@ export function DisplayFrame({
       appOrigin: window.location.origin,
       theme: readFrameTheme()
     });
-    return listenForFrameHeight(frame, sandboxOrigin, (reported, {isPending}) => {
+    const stopHeight = listenForFrameHeight(frame, sandboxOrigin, (reported, {isPending}) => {
       // A box with a height keeps it while the frame draws, such as while a chart library loads, so it
       // doesn't shrink to the empty frame and grow back.
       setHeight(current => (isPending && current !== undefined ? current : reported));
     });
+    const stopShortcuts = listenForFrameShortcuts(frame, sandboxOrigin);
+    return () => {
+      stopHeight();
+      stopShortcuts();
+    };
   }, [sandboxOrigin, generation]);
 
   useEffect(() => {

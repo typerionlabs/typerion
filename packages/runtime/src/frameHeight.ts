@@ -5,6 +5,7 @@
 
 import * as v from 'valibot';
 
+import {checkIsFrameMessage} from '#/frames.ts';
 import {viewSizeMessageSchema} from '#/schemas/messages.ts';
 
 /*
@@ -80,8 +81,7 @@ export function listenForFrameHeight(
     return state.second.count <= MAX_REPORTS_PER_SECOND;
   };
   const handleMessage = (event: MessageEvent): void => {
-    const isFromFrame =
-      event.isTrusted && event.origin === sandboxOrigin && event.source === frame.contentWindow;
+    const isFromFrame = checkIsFrameMessage(event, frame, sandboxOrigin);
     const now = performance.now();
     if (!isFromFrame || !checkIsWithinRate(now)) {
       return;

@@ -28,7 +28,7 @@ const SANDBOX_PAGES = ['runtime', 'view', 'display'] as const;
  * The pages' classic scripts, which run before a frame's first paint. A bundler leaves a classic script
  * as it is, so the build copies each beside the pages.
  */
-const CLASSIC_SCRIPTS = ['frameTheme.js', 'view.js'] as const;
+const CLASSIC_SCRIPTS = ['frameTheme.js'] as const;
 
 /** The font's licence, which must ship wherever the font does. */
 const FONT_LICENCE = 'LICENSE-NebulaSans.txt';
@@ -58,7 +58,14 @@ export default defineConfig({
   worker: {format: 'es'},
   plugins: [copyChartFont(), copyClassicScripts(), copySqlLicense()],
   // Bundled before the first test loads, since a dependency found mid-run reloads the page under it.
-  optimizeDeps: {include: ['valibot', '@duckdb/duckdb-wasm', '@typerionlabs/format > es-module-lexer/js']},
+  optimizeDeps: {
+    include: [
+      '@tanstack/hotkeys',
+      'valibot',
+      '@duckdb/duckdb-wasm',
+      '@typerionlabs/format > es-module-lexer/js'
+    ]
+  },
   test: {
     root: PACKAGE_ROOT,
     include: ['src/**/*.test.ts'],

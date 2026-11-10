@@ -4,7 +4,17 @@
  * into.
  */
 
-import {FRAME_THEMES, PARENT_ORIGIN_PARAM, THEME_PARAM} from '#/schemas/messages.ts';
+import * as v from 'valibot';
+
+import {FRAME_CHORDS} from '#/frameBindings.ts';
+import {consumeShortcutBudget} from '#/frameShortcuts.ts';
+import type {FrameShortcut, ShortcutBudget} from '#/frameShortcuts.ts';
+import {
+  FRAME_THEMES,
+  frameShortcutMessageSchema,
+  PARENT_ORIGIN_PARAM,
+  THEME_PARAM
+} from '#/schemas/messages.ts';
 import type {FrameTheme, RunCell} from '#/schemas/messages.ts';
 
 /*
@@ -65,4 +75,78 @@ export function computeViewFrameName(cellName: string): string {
 export function readFrameTheme(pageUrl: string): FrameTheme | undefined {
   const named = new URL(pageUrl).searchParams.get(THEME_PARAM);
   return FRAME_THEMES.find(theme => theme === named);
+}
+
+/**
+ * Authored code can forge these requests. Only sidebar, mode and Run all are allowed, never data,
+ * settings or navigation commands. Current focus and a per-frame budget bound that capability.
+ * @sideEffect Listens until removal, dispatching complete chords to the existing app handlers.
+ */
+export function listenForFrameShortcuts(frame: HTMLIFrameElement, sandboxOrigin: string): () => void {
+  const budget: ShortcutBudget = {startedAt: undefined, count: 0};
+  const handleMessage = (event: MessageEvent): void => {
+    const shortcut = readFrameShortcutRequest(event, frame, sandboxOrigin);
+    if (shortcut === undefined) {
+      return;
+    }
+    if (!consumeShortcutBudget(budget, performance.now())) {
+      return;
+    }
+    dispatchFrameShortcut(frame.ownerDocument, shortcut);
+  };
+  window.addEventListener('message', handleMessage);
+  return () => window.removeEventListener('message', handleMessage);
+}
+
+export function checkIsFrameMessage(
+  event: MessageEvent,
+  frame: HTMLIFrameElement,
+  sandboxOrigin: string
+): boolean {
+  return event.isTrusted && event.origin === sandboxOrigin && event.source === frame.contentWindow;
+}
+
+function checkIsFocusedFrame(frame: HTMLIFrameElement): boolean {
+  return frame.isConnected && frame.ownerDocument.activeElement === frame;
+}
+
+function readFrameShortcutRequest(
+  event: MessageEvent,
+  frame: HTMLIFrameElement,
+  sandboxOrigin: string
+): FrameShortcut | undefined {
+  if (!checkIsFocusedFrame(frame) || !checkIsFrameMessage(event, frame, sandboxOrigin)) {
+    return undefined;
+  }
+  const parsed = v.safeParse(frameShortcutMessageSchema, event.data);
+  return parsed.success ? parsed.output.shortcut : undefined;
+}
+
+/**
+ * A complete chord leaves no held keys behind when its action retires the sending frame.
+ * @sideEffect Dispatches keyboard events.
+ */
+function dispatchFrameShortcut(document: Document, shortcut: FrameShortcut): void {
+  const chord = readFrameChord(shortcut);
+  const options: KeyboardEventInit = {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    key: chord.key,
+    ctrlKey: chord.ctrl,
+    metaKey: chord.meta,
+    shiftKey: chord.shift,
+    altKey: chord.alt
+  };
+  document.dispatchEvent(new KeyboardEvent('keydown', options));
+  document.dispatchEvent(new KeyboardEvent('keyup', options));
+}
+
+function readFrameChord(shortcut: FrameShortcut) {
+  for (const binding of FRAME_CHORDS) {
+    if (binding.shortcut === shortcut) {
+      return binding.chord;
+    }
+  }
+  throw new Error('A frame shortcut has no app chord.');
 }

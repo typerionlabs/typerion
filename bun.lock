@@ -144,6 +144,7 @@
       "name": "@typerionlabs/runtime",
       "dependencies": {
         "@duckdb/duckdb-wasm": "1.32.0",
+        "@tanstack/hotkeys": "0.26.0",
         "@typerionlabs/format": "workspace:*",
         "@typerionlabs/ui": "workspace:*",
         "valibot": "1.5.0",

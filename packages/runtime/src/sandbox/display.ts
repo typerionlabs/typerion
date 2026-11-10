@@ -10,6 +10,7 @@ import {CHART_FONT_FACE_CSS, loadChartFont} from '#/sandbox/display/chartFont.ts
 import {checkIsLoadFailure} from '#/sandbox/display/loadFailure.ts';
 import {showSvg} from '#/sandbox/display/svgDisplay.ts';
 import {checkIsNarrow, showVegaLite} from '#/sandbox/display/vegaDisplay.ts';
+import {forwardFrameShortcuts} from '#/sandbox/view.ts';
 import {applyViewTheme, VIEW_CSS} from '#/sandbox/views.ts';
 import {readParentOrigin} from '#/sandboxConfig.ts';
 import type {DisplayFailure, FigureValue} from '#/schemas/displays.ts';
@@ -32,6 +33,7 @@ body { font-family: ${CHART_FONT_STACK}; }
  */
 
 const parentOrigin = readParentOrigin(document, window.location.href);
+forwardFrameShortcuts(parentOrigin, RUNTIME_CHANNEL);
 
 const style = document.createElement('style');
 style.textContent = DISPLAY_CSS;

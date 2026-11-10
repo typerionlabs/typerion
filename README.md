@@ -186,8 +186,10 @@ or sandbox origin starts a separate runtime owner.
 
 Prepared prose and plain source render on the server. Syntax coloring loads near its code block,
 without CodeMirror. Output bodies start within 400 px of the notebook document's viewport, through
-the full held manifest. Visibility separately controls clock ticks. App shortcuts currently apply
-to the notebook document, not a focused view iframe.
+the full held manifest. Visibility separately controls clock ticks.
+
+The app's Mod+B, Mod+E and Mod+Shift+Enter shortcuts also work from focused views and figures.
+Keys handled inside a view's widget stay local.
 
 ## Vega-Lite chart scrolling
 

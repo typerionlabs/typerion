@@ -2,7 +2,8 @@ import {
   computeFrameUrl,
   computeViewFrameName,
   FRAME_SANDBOX,
-  listenForFrameHeight
+  listenForFrameHeight,
+  listenForFrameShortcuts
 } from '@typerionlabs/runtime';
 import type {LegendEntry} from '@typerionlabs/runtime';
 import {INK_COLORS, MORE_CONTRAST_INK_COLORS} from '@typerionlabs/runtime/theme';
@@ -151,6 +152,16 @@ function ViewSurface({
     frame.src = computeFrameUrl('view', sandboxOrigin, {appOrigin: window.location.origin, theme});
     return listenForFrameHeight(frame, sandboxOrigin, reported => reportHeight(surface.key, reported));
   }, [sandboxOrigin, surface.key]);
+  useEffect(() => {
+    if (phase !== 'live') {
+      return undefined;
+    }
+    const frame = frameRef.current;
+    if (frame === null) {
+      throw new Error('A view rendered without its frame.');
+    }
+    return listenForFrameShortcuts(frame, sandboxOrigin);
+  }, [phase, sandboxOrigin]);
   const {height} = surface;
   const frameStyle = {'--view-height': height === undefined ? '0' : `${height}px`} as CSSProperties;
   const isPrevious = phase === 'previous';

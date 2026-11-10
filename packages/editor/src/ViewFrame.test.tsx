@@ -1,7 +1,7 @@
 import '#/index.css';
 import {EditorView} from '@codemirror/view';
 import {INK_COLORS, MORE_CONTRAST_INK_COLORS} from '@typerionlabs/runtime/theme';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {cdp, page, userEvent} from 'vitest/browser';
 
@@ -29,9 +29,80 @@ legend([{ink: 'blue', label: 'the water'}]);
 \`\`\`
 `;
 
+const FIGURE_NOTEBOOK = `---
+typerion: 1
+title: 'Figure'
+summary: ''
+---
+
+\`\`\`ts {#sketch}
+import {svg} from 'typerion:view';
+svg('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><text x="12" y="30" fill="currentColor">A drawing</text></svg>');
+\`\`\`
+`;
+
+const FORGED_SHORTCUT_NOTEBOOK = `---
+typerion: 1
+title: 'Untrusted shortcut'
+summary: ''
+---
+
+\`\`\`ts {#sketch}
+import {view} from 'typerion:view';
+const button = view.querySelector('button');
+if (button === null) { throw new Error('The probe needs its real button.'); }
+button.addEventListener('click', () => {
+  const appOrigin = new URL(location.href).searchParams.get('parent');
+  if (appOrigin === null) { throw new Error('The runtime needs its parent origin.'); }
+  parent.postMessage({
+    channel: 'typerion-runtime', type: 'frame-shortcut', shortcut: 'Mod+E'
+  }, appOrigin);
+  parent.postMessage({type: 'shortcut-forgery-delivered'}, appOrigin);
+});
+export const ready = true;
+\`\`\`
+
+\`\`\`html {for=sketch}
+<div data-view style="min-height: 120px"><button type="button">Try forged chord</button></div>
+\`\`\`
+`;
+
+const WINDOW_WIDGET_NOTEBOOK = `---
+typerion: 1
+title: 'Window widget'
+summary: ''
+---
+
+\`\`\`ts {#sketch}
+import {view} from 'typerion:view';
+const owner = view.ownerDocument.defaultView;
+if (owner === null) { throw new Error('The widget needs its actual window.'); }
+owner.addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'e') {
+    event.preventDefault();
+    view.textContent = 'Window widget kept the chord';
+  }
+});
+export const ready = true;
+\`\`\`
+
+\`\`\`html {for=sketch}
+<div data-view style="min-height: 120px">Window widget ready</div>
+\`\`\`
+`;
+
 const LOAD_TIMEOUT_MS = 30_000;
 
 const TEST_TIMEOUT_MS = 60_000;
+
+const SHORTCUT_RESPONSE_TIMEOUT_MS = 5000;
+
+const CDP_MODIFIERS = {Control: 2, Meta: 4, none: 0} as const;
+
+const PHYSICAL_E_KEYS = [
+  {name: 'non-Latin', key: 'у', isMatch: true},
+  {name: 'accented Latin', key: 'é', isMatch: false}
+] as const;
 
 /*
  * Tests.
@@ -50,6 +121,133 @@ test(
       .toHaveTextContent('the water');
     const frame = screen.getByTitle('View of cell sketch');
     await vi.waitFor(() => expect(frame.element().getBoundingClientRect().height).toBeGreaterThan(100));
+  },
+  TEST_TIMEOUT_MS
+);
+
+test.each([
+  {kind: 'view', source: NOTEBOOK, frameTitle: 'View of cell sketch'},
+  {kind: 'figure', source: FIGURE_NOTEBOOK, frameTitle: 'Figure of cell sketch'}
+])(
+  'app mode shortcuts from a focused $kind keep the same runtime in Edit and Preview',
+  async ({source, frameTitle}) => {
+    const screen = await renderRunnablePage(source);
+    const mode = screen.getByRole('radiogroup', {name: 'Mode', exact: true});
+    const modifier = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? 'Meta' : 'Control';
+    const shortcut = `{${modifier}>}e{/${modifier}}`;
+    const frame = screen.getByTitle(frameTitle);
+    await expectViewFrameText(frame, 'A drawing');
+    const runtime = screen.getByTitle('Notebook runtime').element();
+    await userEvent.click(page.frameLocator(frame).getByText('A drawing'));
+    await userEvent.keyboard(shortcut);
+    await expect.element(mode.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
+    await expectViewFrameText(frame, 'A drawing');
+    await userEvent.click(page.frameLocator(frame).getByText('A drawing'));
+    await userEvent.keyboard(shortcut);
+    await expect.element(mode.getByRole('radio', {name: 'Edit', exact: true})).toBeChecked();
+    expect(runtime.isConnected).toBe(true);
+    expect(screen.getByTitle('Notebook runtime').element()).toBe(runtime);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test.each(PHYSICAL_E_KEYS)(
+  '$name physical E follows the host shortcut matcher from a view',
+  async ({key, isMatch}) => {
+    const screen = await renderRunnablePage(NOTEBOOK);
+    const frame = screen.getByTitle('View of cell sketch');
+    await expectViewFrameText(frame, 'A drawing');
+    await userEvent.click(page.frameLocator(frame).getByText('A drawing'));
+    expect(document.activeElement).toBe(frame.element());
+    const modifier = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? 'Meta' : 'Control';
+    await cdp().send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key,
+      code: 'KeyE',
+      modifiers: CDP_MODIFIERS[modifier]
+    });
+    await cdp().send('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key,
+      code: 'KeyE',
+      modifiers: CDP_MODIFIERS.none
+    });
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await expect
+      .element(
+        screen
+          .getByRole('radiogroup', {name: 'Mode'})
+          .getByRole('radio', {name: isMatch ? 'Preview' : 'Edit', exact: true}),
+        {timeout: SHORTCUT_RESPONSE_TIMEOUT_MS}
+      )
+      .toBeChecked();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'window-level widget handlers keep their chord before the app bridge',
+  async () => {
+    const screen = await renderRunnablePage(WINDOW_WIDGET_NOTEBOOK);
+    await expect
+      .element(
+        screen
+          .getByRole('article', {name: 'Cell sketch'})
+          .getByRole('group', {name: 'Exports'})
+          .getByRole('listitem')
+      )
+      .toHaveTextContent('readytrue');
+    const frame = screen.getByTitle('View of cell sketch');
+    await userEvent.click(page.frameLocator(frame).getByText('Window widget ready'));
+    const modifier = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? 'Meta' : 'Control';
+    await userEvent.keyboard(`{${modifier}>}e{/${modifier}}`);
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await expect
+      .element(
+        screen.getByRole('radiogroup', {name: 'Mode'}).getByRole('radio', {name: 'Edit', exact: true}),
+        {timeout: SHORTCUT_RESPONSE_TIMEOUT_MS}
+      )
+      .toBeChecked();
+    await expectViewFrameText(frame, 'Window widget kept the chord');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a sandbox sibling cannot forge a focused view shortcut',
+  async () => {
+    const screen = await renderRunnablePage(FORGED_SHORTCUT_NOTEBOOK);
+    await expect
+      .element(
+        screen
+          .getByRole('article', {name: 'Cell sketch'})
+          .getByRole('group', {name: 'Exports'})
+          .getByRole('listitem')
+      )
+      .toHaveTextContent('readytrue');
+    const runtime = document.querySelector<HTMLIFrameElement>('iframe[title="Notebook runtime"]');
+    if (runtime === null) {
+      throw new Error('The actual runtime must publish the forged attempt.');
+    }
+    const controller = new AbortController();
+    onTestFinished(() => controller.abort());
+    const delivered = new Promise<void>(resolve => {
+      window.addEventListener(
+        'message',
+        event => {
+          if (event.source === runtime.contentWindow && event.data?.type === 'shortcut-forgery-delivered') {
+            resolve();
+          }
+        },
+        {signal: controller.signal}
+      );
+    });
+    const frame = screen.getByTitle('View of cell sketch');
+    await userEvent.click(page.frameLocator(frame).getByRole('button', {name: 'Try forged chord'}));
+    await delivered;
+    await expect
+      .element(screen.getByRole('radiogroup', {name: 'Mode'}).getByRole('radio', {name: 'Edit', exact: true}))
+      .toBeChecked();
   },
   TEST_TIMEOUT_MS
 );

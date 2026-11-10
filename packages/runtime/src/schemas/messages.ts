@@ -5,6 +5,7 @@
 
 import * as v from 'valibot';
 
+import {FRAME_SHORTCUTS} from '#/frameShortcuts.ts';
 import {
   controlDescriptorsSchema,
   controlIdSchema,
@@ -533,6 +534,13 @@ export const viewSizeMessageSchema = v.strictObject({
    * is not yet the figure's. A view frame never sends it.
    */
   isPending: v.optional(v.boolean())
+});
+
+/** A focused frame may request only these three nonprivileged app commands. */
+export const frameShortcutMessageSchema = v.strictObject({
+  channel: channelSchema,
+  type: v.literal('frame-shortcut'),
+  shortcut: v.picklist(FRAME_SHORTCUTS)
 });
 
 /**

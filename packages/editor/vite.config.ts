@@ -47,6 +47,7 @@ export default defineConfig({
       'react-dom/client',
       'react-dom/server',
       '@typerionlabs/compiler > acorn',
+      '@typerionlabs/runtime > @tanstack/hotkeys',
       '@typerionlabs/compiler > ky',
       '@typerionlabs/format > es-module-lexer/js'
     ]

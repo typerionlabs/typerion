@@ -2,7 +2,7 @@ export {createRuntimeHost} from '#/createRuntimeHost.ts';
 export {listenForDisplayFailure, showDisplay} from '#/displayFrames.ts';
 export type {RuntimeHost, SandboxSeparation} from '#/createRuntimeHost.ts';
 export {listenForFrameHeight} from '#/frameHeight.ts';
-export {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX} from '#/frames.ts';
+export {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX, listenForFrameShortcuts} from '#/frames.ts';
 export type {ControlDescriptor, ControlSnapshot, ControlValue} from '#/schemas/controls.ts';
 export {checkIsControlValue, describeFileChoice, describeReaderFileRefusal} from '#/schemas/controls.ts';
 export type {DisplayFailure, DisplayValue, FigureValue} from '#/schemas/displays.ts';

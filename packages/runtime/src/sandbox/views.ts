@@ -23,8 +23,11 @@ export type MountedView = {
 
 export type ViewWindow = Window & typeof globalThis;
 
-/** What the view page's script gives the runtime. */
-type ViewPage = {readonly observeSize: (appOrigin: string, channel: string) => void};
+/** The frame's own realm installs listeners that belong to its current document. */
+type FramePage = {
+  readonly observeSize: (appOrigin: string, channel: string) => void;
+  readonly forwardShortcuts: (appOrigin: string, channel: string) => void;
+};
 
 /*
  * Constants.
@@ -104,7 +107,7 @@ export async function mountView(
   viewDocument.open();
   viewDocument.write(computeShellDocument(shell));
   viewDocument.close();
-  observeSize(viewWindow, appOrigin);
+  connectViewPage(viewWindow, appOrigin);
   // Lets a screen reader user tell which view this is.
   viewDocument.title = `View of cell ${cellName}`;
   // Read once the frame is here, since the page's theme may have changed while it loaded.
@@ -123,6 +126,20 @@ export async function mountView(
  */
 export function applyViewTheme(viewDocument: Document, theme: FrameTheme): void {
   viewDocument.documentElement.style.colorScheme = theme;
+}
+
+/**
+ * The frame's own realm reports sizes and keys, so the host can verify their source window.
+ * Replacing a view document removes its listeners, so each new shell reconnects them.
+ * @sideEffect Starts the frame's app bridge.
+ */
+function connectViewPage(frameWindow: ViewWindow, appOrigin: string): void {
+  const page = (frameWindow as unknown as Record<symbol, FramePage | undefined>)[VIEW_PAGE_KEY];
+  if (page === undefined) {
+    throw new Error("The frame isn't Typerion's frame page, so it can't report sizes or shortcuts.");
+  }
+  page.observeSize(appOrigin, RUNTIME_CHANNEL);
+  page.forwardShortcuts(appOrigin, RUNTIME_CHANNEL);
 }
 
 function computeChartColorDeclarations(): string {
@@ -193,18 +210,4 @@ function computeShellDocument(shell: ViewShell): string {
 </head>
 <body>${shell.html}</body>
 </html>`;
-}
-
-/**
- * The view page's own script watches the new shell's size, so its reports come from the view's realm,
- * and the view holds no inline script of ours.
- * @sideEffect Starts the view's size reports to the app.
- * @throws When the frame isn't a view page, which only a host's mistake gives.
- */
-function observeSize(viewWindow: ViewWindow, appOrigin: string): void {
-  const viewPage = (viewWindow as unknown as Record<symbol, ViewPage | undefined>)[VIEW_PAGE_KEY];
-  if (viewPage === undefined) {
-    throw new Error("The view's frame isn't Typerion's view page, so it can't report its size.");
-  }
-  viewPage.observeSize(appOrigin, RUNTIME_CHANNEL);
 }
