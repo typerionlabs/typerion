@@ -1,8 +1,8 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 33efa062..04202d39 100644
+index 676c3034..ccd04b5d 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -1488,6 +1488,10 @@ dependencies = [
+@@ -1579,6 +1579,10 @@ dependencies = [
   "tsrs_core",
   "tsrs_diagnostics",
   "tsrs_execute",
@@ -13,8 +13,93 @@ index 33efa062..04202d39 100644
   "tsrs_scanner",
   "tsrs_vfs",
  ]
+diff --git a/crates/tsrs_ls/src/signaturehelp.rs b/crates/tsrs_ls/src/signaturehelp.rs
+index 2aeaf959..568de4cc 100644
+--- a/crates/tsrs_ls/src/signaturehelp.rs
++++ b/crates/tsrs_ls/src/signaturehelp.rs
+@@ -65,6 +65,32 @@ impl LanguageService {
+         document_uri: &lsproto::DocumentUri,
+         position: lsproto::Position,
+         context: Option<&lsproto::SignatureHelpContext>,
++    ) -> Result<lsproto::SignatureHelpResponse, lsproto::Error> {
++        self.provide_signature_help_impl(ctx, document_uri, position, context, None)
++    }
++
++    /// Returns the standard answer with its selected source invocation owner.
++    pub fn provide_signature_help_with_owner(
++        &self,
++        ctx: &Context,
++        document_uri: &lsproto::DocumentUri,
++        position: lsproto::Position,
++        context: Option<&lsproto::SignatureHelpContext>,
++    ) -> Result<(lsproto::SignatureHelpResponse, Option<lsproto::Range>), lsproto::Error> {
++        let mut call_owner = None;
++        let response = self.provide_signature_help_impl(
++            ctx, document_uri, position, context, Some(&mut call_owner),
++        )?;
++        Ok((response, call_owner))
++    }
++
++    fn provide_signature_help_impl(
++        &self,
++        ctx: &Context,
++        document_uri: &lsproto::DocumentUri,
++        position: lsproto::Position,
++        context: Option<&lsproto::SignatureHelpContext>,
++        mut call_owner_output: Option<&mut Option<lsproto::Range>>,
+     ) -> Result<lsproto::SignatureHelpResponse, lsproto::Error> {
+         let (program, source_file) = self.get_program_and_file(document_uri);
+         let positions = self.converters.from_lsp_position_for_source_file(
+@@ -76,14 +102,19 @@ impl LanguageService {
+             if !projection.fidelity.is_single_segment() {
+                 return None;
+             }
++            let mut call_owner = None;
+             let items = self.get_signature_help_items(
+                 ctx,
+                 projection.position,
+                 program,
+                 projection.script,
+                 context,
++                call_owner_output.as_ref().map(|_| &mut call_owner),
+             );
+             if let Some(items) = items {
++                if let Some(output) = call_owner_output.as_deref_mut() {
++                    *output = call_owner;
++                }
+                 return Some(Ok(lsproto::SignatureHelpOrNull { signature_help: Some(items) }));
+             }
+ 
+@@ -102,6 +133,7 @@ impl LanguageService {
+         program: &'static Program,
+         source_file: P<SourceFile>,
+         context: Option<&lsproto::SignatureHelpContext>,
++        call_owner_output: Option<&mut Option<lsproto::Range>>,
+     ) -> Option<lsproto::SignatureHelp> {
+         #[derive(Clone, Copy, PartialEq, Eq)]
+         enum SignatureHelpTriggerReasonKind {
+@@ -171,6 +203,19 @@ impl LanguageService {
+         if ctx.err().is_some() {
+             return None;
+         }
++        if let Some(output) = call_owner_output {
++            let owner = argument_info.invocation.contextual_invocation
++                .map(|contextual| contextual.node)
++                .unwrap_or_else(|| get_expression_from_invocation(&argument_info));
++            let start = scanner::get_token_pos_of_node(owner, source_file, false);
++            let end = owner.end().expect_source("parsed signature owners have source positions");
++            let (range, fidelity) = self.converters.to_lsp_range_for_feature(
++                &source_file,
++                TextRange::new(start, end),
++                Feature::SignatureHelp,
++            );
++            *output = fidelity.is_single_segment().then_some(range);
++        }
+ 
+         // Extra syntactic and semantic filtering of signature help
+         let candidate_info = get_candidate_or_type_info(
 diff --git a/crates/tsrs_project/src/background/queue.rs b/crates/tsrs_project/src/background/queue.rs
-index af95aab2..8eece57b 100644
+index ea24e7f5..355feac3 100644
 --- a/crates/tsrs_project/src/background/queue.rs
 +++ b/crates/tsrs_project/src/background/queue.rs
 @@ -1,3 +1,4 @@
@@ -22,19 +107,19 @@ index af95aab2..8eece57b 100644
  use std::collections::VecDeque;
  use std::sync::{Arc, Condvar, Mutex, OnceLock, RwLock};
  
-@@ -67,13 +68,38 @@ fn worker_pool() -> &'static workerPool {
+@@ -67,13 +68,38 @@ fn worker_pool() -> &'static WorkerPool {
      })
  }
  
 -// Go `go f()` for work that is not tracked by a Queue (timer callbacks): runs `f` on the shared workers.
--pub fn go(f: impl FnOnce() + Send + 'static) {
+-pub(crate) fn go(f: impl FnOnce() + Send + 'static) {
 +thread_local! {
 +    // Without threads (tsrs_core::NO_THREADS), tasks wait here for `run_pending`, which the wasm session calls
 +    // after each request: the moment a goroutine would have run, once the request that enqueued it has returned.
-+    static DEFERRED: RefCell<VecDeque<task>> = const { RefCell::new(VecDeque::new()) };
++    static DEFERRED: RefCell<VecDeque<Task>> = const { RefCell::new(VecDeque::new()) };
 +}
 +
-+fn push_task(task: task) {
++fn push_task(task: Task) {
 +    if tsrs_core::NO_THREADS {
 +        DEFERRED.with_borrow_mut(|deferred| deferred.push_back(task));
 +        return;
@@ -57,14 +142,14 @@ index af95aab2..8eece57b 100644
 +}
 +
 +// Go `go f()` for work that is not tracked by a Queue (timer callbacks): runs `f` on the shared workers.
-+pub fn go(f: impl FnOnce() + Send + 'static) {
++pub(crate) fn go(f: impl FnOnce() + Send + 'static) {
 +    push_task(Box::new(f));
 +}
 +
  // queue.go:16
  // NewQueue creates a new background queue for managing background tasks execution.
  pub fn new_queue() -> Queue {
-@@ -107,15 +133,17 @@ impl Queue {
+@@ -109,15 +135,17 @@ impl Queue {
              f(&ctx);
              drop(done);
          });
@@ -86,7 +171,7 @@ index af95aab2..8eece57b 100644
          tsrs_core::runslots::blocking(|| {
              let mut count = self.pending.count.lock().unwrap();
 diff --git a/crates/tsrs_project/src/background/timer.rs b/crates/tsrs_project/src/background/timer.rs
-index 491682f3..119df55f 100644
+index 70b3dcbb..5fa0e900 100644
 --- a/crates/tsrs_project/src/background/timer.rs
 +++ b/crates/tsrs_project/src/background/timer.rs
 @@ -81,8 +81,13 @@ pub struct Timer {
@@ -94,7 +179,7 @@ index 491682f3..119df55f 100644
  // Go `time.AfterFunc(d, f)`.
  pub fn after_func(d: Duration, f: impl Fn() + Send + Sync + 'static) -> Timer {
 -    let t = timer_thread();
-     let f: callback = Arc::new(f);
+     let f: Callback = Arc::new(f);
 +    // Without threads (tsrs_core::NO_THREADS) there is no timer thread: a timer stays armed and never fires. The
 +    // wasm session needs none of them, since they only clean idle caches and debounce work a request also runs.
 +    if tsrs_core::NO_THREADS {
@@ -104,7 +189,7 @@ index 491682f3..119df55f 100644
      let mut st = t.st.lock().unwrap();
      st.next_id += 1;
      let id = st.next_id;
-@@ -102,12 +107,18 @@ fn schedule(st: &mut timerState, id: u64, d: Duration, f: callback) {
+@@ -102,12 +107,18 @@ fn schedule(st: &mut TimerState, id: u64, d: Duration, f: Callback) {
  impl Timer {
      // Go `t.Stop()`: reports whether the call stopped the timer (false if it already fired or was stopped).
      pub fn stop(&self) -> bool {
@@ -116,7 +201,7 @@ index 491682f3..119df55f 100644
      }
  
      // Go `t.Reset(d)`: re-arms the timer (also after it fired); reports whether it was pending.
-     pub fn reset(&self, d: Duration) -> bool {
+     pub(crate) fn reset(&self, d: Duration) -> bool {
 +        if tsrs_core::NO_THREADS {
 +            return true;
 +        }
@@ -124,13 +209,13 @@ index 491682f3..119df55f 100644
          let mut st = t.st.lock().unwrap();
          let was_pending = st.pending.contains_key(&self.id);
 diff --git a/crates/tsrs_wasm/Cargo.toml b/crates/tsrs_wasm/Cargo.toml
-index 4ca18555..3ec84566 100644
+index 5c4e90a9..317b0058 100644
 --- a/crates/tsrs_wasm/Cargo.toml
 +++ b/crates/tsrs_wasm/Cargo.toml
 @@ -26,6 +26,11 @@ tsrs_vfs.workspace = true
  tsrs_compiler.workspace = true
- tsrs_execute = { path = "../tsrs_execute" }
- tsrs_contentmapper = { path = "../tsrs_contentmapper" }
+ tsrs_execute.workspace = true
+ tsrs_contentmapper.workspace = true
 +# The language service session (src/session.rs).
 +tsrs_project.workspace = true
 +tsrs_ls.workspace = true
@@ -140,7 +225,7 @@ index 4ca18555..3ec84566 100644
  [dev-dependencies]
  # Only the encoder-equality test uses it; dev-dependencies never link into the module.
 diff --git a/crates/tsrs_wasm/src/lib.rs b/crates/tsrs_wasm/src/lib.rs
-index 12893959..e9a8cd66 100644
+index 523d5695..10ee2552 100644
 --- a/crates/tsrs_wasm/src/lib.rs
 +++ b/crates/tsrs_wasm/src/lib.rs
 @@ -12,6 +12,7 @@
@@ -171,10 +256,10 @@ index 12893959..e9a8cd66 100644
          OUTPUT.with_borrow(Vec::as_ptr)
 diff --git a/crates/tsrs_wasm/src/session.rs b/crates/tsrs_wasm/src/session.rs
 new file mode 100644
-index 00000000..cdb5b6ef
+index 00000000..f718db7f
 --- /dev/null
 +++ b/crates/tsrs_wasm/src/session.rs
-@@ -0,0 +1,480 @@
+@@ -0,0 +1,469 @@
 +// A language service session that lives as long as the instance, for editor features: hover, completions,
 +// signature help, go to definition, find references, quick fixes and rename. Unlike `crate::run`, which checks once and ends, a session keeps its
 +// program between requests, so a request after an edit only reparses the edited file.
@@ -222,8 +307,7 @@ index 00000000..cdb5b6ef
 +
 +use tsrs_ast::Diagnostic;
 +use tsrs_compiler::{EmitOnly, EmitOptions, WriteFileData, sort_and_deduplicate_diagnostics};
-+use tsrs_core::collections::OrderedMap;
-+use tsrs_core::json::Value;
++use tsrs_core::json::{JsonMap, Value};
 +use tsrs_core::tspath::normalize_path;
 +use tsrs_core::{CheckerLifetime, Context, P, Tristate, with_checker_lifetime};
 +use tsrs_ls::{LanguageService, lsconv, lsutil};
@@ -286,7 +370,7 @@ index 00000000..cdb5b6ef
 +                uri(field(1)?),
 +                version,
 +                field(3)?.to_string(),
-+                lsproto::LanguageKind::TypeScriptReact,
++                lsproto::LanguageKind::TYPE_SCRIPT_REACT,
 +            );
 +            Ok(String::new())
 +        }
@@ -325,9 +409,9 @@ index 00000000..cdb5b6ef
 +            let trigger = trigger();
 +            let completion_context = lsproto::CompletionContext {
 +                trigger_kind: if trigger.is_some() {
-+                    lsproto::CompletionTriggerKind::TriggerCharacter
++                    lsproto::CompletionTriggerKind::TRIGGER_CHARACTER
 +                } else {
-+                    lsproto::CompletionTriggerKind::Invoked
++                    lsproto::CompletionTriggerKind::INVOKED
 +                },
 +                trigger_character: trigger.map(str::to_string),
 +            };
@@ -352,16 +436,15 @@ index 00000000..cdb5b6ef
 +            let document = uri(field(1)?);
 +            let position = position()?;
 +            let trigger = trigger();
-+            let signature_context = lsproto::SignatureHelpContext {
-+                trigger_kind: if trigger.is_some() {
-+                    lsproto::SignatureHelpTriggerKind::TriggerCharacter
-+                } else {
-+                    lsproto::SignatureHelpTriggerKind::Invoked
-+                },
-+                trigger_character: trigger.map(str::to_string),
-+                is_retrigger: false,
-+                active_signature_help: None,
++            // The protocol structs keep the fields the service never reads private, so they start from the default.
++            let mut signature_context = lsproto::SignatureHelpContext::default();
++            signature_context.trigger_kind = if trigger.is_some() {
++                lsproto::SignatureHelpTriggerKind::TRIGGER_CHARACTER
++            } else {
++                lsproto::SignatureHelpTriggerKind::INVOKED
 +            };
++            signature_context.trigger_character = trigger.map(str::to_string);
++            signature_context.is_retrigger = false;
 +            let ctx = request_context();
 +            let service = session()?.get_language_service(&ctx, &document).map_err(to_text)?;
 +            let (response, call_owner) = service
@@ -424,17 +507,10 @@ index 00000000..cdb5b6ef
 +                message: lsproto::StringOrMarkupContent { string: Some(String::new()), markup_content: None },
 +                ..Default::default()
 +            };
-+            let params = lsproto::CodeActionParams {
-+                work_done_token: None,
-+                partial_result_token: None,
-+                text_document: lsproto::TextDocumentIdentifier { uri: document.clone() },
-+                range,
-+                context: lsproto::CodeActionContext {
-+                    diagnostics: vec![diagnostic],
-+                    only: Some(vec![lsproto::CodeActionKind::QuickFix]),
-+                    trigger_kind: None,
-+                },
-+            };
++            let mut params = lsproto::CodeActionParams::default();
++            params.text_document = lsproto::TextDocumentIdentifier { uri: document.clone() };
++            params.context.diagnostics = vec![diagnostic];
++            params.context.only = Some(vec![lsproto::CodeActionKind::QUICK_FIX]);
 +            // An import fix reads the auto-import registry, as an auto-import completion does.
 +            let response = with_auto_imports(&document, |ctx, service| service.provide_code_actions(ctx, &params))?;
 +            let actions: Vec<lsproto::CodeAction> = response
@@ -446,12 +522,10 @@ index 00000000..cdb5b6ef
 +            lsproto::marshal(&actions)
 +        }
 +        "rename" => {
-+            let params = lsproto::RenameParams {
-+                text_document: lsproto::TextDocumentIdentifier { uri: uri(field(1)?) },
-+                position: position()?,
-+                work_done_token: None,
-+                new_name: field(4)?.to_string(),
-+            };
++            let mut params = lsproto::RenameParams::default();
++            params.text_document = lsproto::TextDocumentIdentifier { uri: uri(field(1)?) };
++            params.position = position()?;
++            params.new_name = field(4)?.to_string();
 +            let ctx = request_context();
 +            let service = session()?
 +                .get_language_service(&ctx, &params.text_document.uri)
@@ -489,6 +563,8 @@ index 00000000..cdb5b6ef
 +        client: None,
 +        logger: None,
 +        npm_executor: None,
++        spawner: None,
++        content_mapper_logger: None,
 +        parse_cache: None,
 +        content_mapped_parse_cache: None,
 +    });
@@ -545,7 +621,7 @@ index 00000000..cdb5b6ef
 +
 +    let sorted = sort_and_deduplicate_diagnostics(&diagnostics);
 +    let diagnostics_json = String::from_utf8(crate::json::encode(&sorted)).map_err(|error| error.to_string())?;
-+    let mut files_object: OrderedMap<String, Value> = OrderedMap::default();
++    let mut files_object = JsonMap::new();
 +    for (path, text) in written.into_inner().unwrap() {
 +        files_object.insert(path, Value::String(text));
 +    }
@@ -575,7 +651,7 @@ index 00000000..cdb5b6ef
 +            write_file: Some(&write),
 +        },
 +    );
-+    let mut files_object: OrderedMap<String, Value> = OrderedMap::default();
++    let mut files_object = JsonMap::new();
 +    for (path, text) in written.into_inner().unwrap() {
 +        files_object.insert(path, Value::String(text));
 +    }
@@ -643,15 +719,13 @@ index 00000000..cdb5b6ef
 +/// A request's context: the capabilities of a browser editor that renders Markdown and inserts snippets.
 +fn request_context() -> Context {
 +    let mut caps = lsproto::ResolvedClientCapabilities::default();
-+    caps.text_document.hover.content_format = vec![lsproto::MarkupKind::Markdown];
++    caps.text_document.hover.content_format = vec![lsproto::MarkupKind::MARKDOWN];
 +    let item = &mut caps.text_document.completion.completion_item;
-+    item.documentation_format = vec![lsproto::MarkupKind::Markdown];
++    item.documentation_format = vec![lsproto::MarkupKind::MARKDOWN];
 +    item.label_details_support = true;
 +    item.insert_replace_support = true;
-+    caps.text_document.completion.context_support = true;
 +    let signature = &mut caps.text_document.signature_help.signature_information;
-+    signature.documentation_format = vec![lsproto::MarkupKind::Markdown];
-+    signature.parameter_information.label_offset_support = true;
++    signature.documentation_format = vec![lsproto::MarkupKind::MARKDOWN];
 +    signature.active_parameter_support = true;
 +    lsproto::with_client_capabilities(&Context::background(), Arc::new(caps))
 +}
@@ -704,7 +778,7 @@ index 76559932..250a715a 100644
              return WebAssembly.compileStreaming(response);
          }
 diff --git a/npm/tsrs-wasm/core.d.ts b/npm/tsrs-wasm/core.d.ts
-index 276b86a4..3e32dd44 100644
+index 276b86a4..d1a0a74b 100644
 --- a/npm/tsrs-wasm/core.d.ts
 +++ b/npm/tsrs-wasm/core.d.ts
 @@ -103,3 +103,153 @@ export interface Diagnostic {
@@ -862,10 +936,10 @@ index 276b86a4..3e32dd44 100644
 + */
 +export declare function createSession(module: WasmModule, options: SessionOptions): Session;
 diff --git a/npm/tsrs-wasm/core.js b/npm/tsrs-wasm/core.js
-index 241b8275..bd34d645 100644
+index 61e9b62e..08627b9d 100644
 --- a/npm/tsrs-wasm/core.js
 +++ b/npm/tsrs-wasm/core.js
-@@ -201,7 +201,14 @@ function prepare(module, request, host, io) {
+@@ -203,7 +203,14 @@ function prepare(module, request, host, io) {
          memory = instance.exports.memory;
          return finish();
      };
@@ -881,7 +955,7 @@ index 241b8275..bd34d645 100644
  
      function finish() {
      let exitCode;
-@@ -354,3 +361,86 @@ export function memoryFileSystem(files = {}, { caseInsensitive = false } = {}) {
+@@ -355,3 +362,88 @@ export function memoryFileSystem(files = {}, { caseInsensitive = false } = {}) {
  export function parseReply(reply) {
      return reply.length === 0 ? [] : JSON.parse(decoder.decode(reply));
  }
@@ -916,8 +990,9 @@ index 241b8275..bd34d645 100644
 +            if (field.includes("\0")) throw new TypeError("tsrs: session fields must not contain NUL bytes");
 +        }
 +        const request = encoder.encode(fields.join("\0"));
-+        const input = exports.tsrs_input(request.length);
-+        new Uint8Array(exports.memory.buffer).set(request, input);
++        // As in `prepare`: pointers at or above 2 GiB arrive negative, and direct views work where subarray may not.
++        const input = exports.tsrs_input(request.length) >>> 0;
++        new Uint8Array(exports.memory.buffer, input, request.length).set(request);
 +        let status;
 +        try {
 +            status = exports.tsrs_session();
@@ -927,8 +1002,9 @@ index 241b8275..bd34d645 100644
 +            crash.cause = error;
 +            throw crash;
 +        }
-+        const ptr = exports.tsrs_output();
-+        const reply = decoder.decode(new Uint8Array(exports.memory.buffer).slice(ptr, ptr + exports.tsrs_output_len()));
++        const reply = decoder.decode(
++            new Uint8Array(exports.memory.buffer, exports.tsrs_output() >>> 0, exports.tsrs_output_len() >>> 0).slice(),
++        );
 +        if (status !== 0) throw new Error(`tsrs: ${reply}`);
 +        return reply;
 +    };
@@ -1008,90 +1084,3 @@ index 377f3125..fa6ef926 100644
 +export declare function loadModule(
 +    source?: string | { readonly href: string } | Response | ArrayBuffer | ArrayBufferView | WasmModule,
 +): WasmModule | Promise<WasmModule>;
-diff --git a/crates/tsrs_ls/src/signaturehelp.rs b/crates/tsrs_ls/src/signaturehelp.rs
---- a/crates/tsrs_ls/src/signaturehelp.rs
-+++ b/crates/tsrs_ls/src/signaturehelp.rs
-@@ -66,4 +66,30 @@ impl LanguageService {
-         position: lsproto::Position,
-         context: Option<&lsproto::SignatureHelpContext>,
-     ) -> Result<lsproto::SignatureHelpResponse, lsproto::Error> {
-+        self.provide_signature_help_impl(ctx, document_uri, position, context, None)
-+    }
-+
-+    /// Returns the standard answer with its selected source invocation owner.
-+    pub fn provide_signature_help_with_owner(
-+        &self,
-+        ctx: &Context,
-+        document_uri: &lsproto::DocumentUri,
-+        position: lsproto::Position,
-+        context: Option<&lsproto::SignatureHelpContext>,
-+    ) -> Result<(lsproto::SignatureHelpResponse, Option<lsproto::Range>), lsproto::Error> {
-+        let mut call_owner = None;
-+        let response = self.provide_signature_help_impl(
-+            ctx, document_uri, position, context, Some(&mut call_owner),
-+        )?;
-+        Ok((response, call_owner))
-+    }
-+
-+    fn provide_signature_help_impl(
-+        &self,
-+        ctx: &Context,
-+        document_uri: &lsproto::DocumentUri,
-+        position: lsproto::Position,
-+        context: Option<&lsproto::SignatureHelpContext>,
-+        mut call_owner_output: Option<&mut Option<lsproto::Range>>,
-+    ) -> Result<lsproto::SignatureHelpResponse, lsproto::Error> {
-         let (program, source_file) = self.get_program_and_file(document_uri);
-@@ -79,9 +105,14 @@ impl LanguageService {
--            let items = self.get_signature_help_items(
-+            let mut call_owner = None;
-+            let items = self.get_signature_help_items_with_owner(
-                 ctx,
-                 projection.position,
-                 program,
-                 projection.script,
-                 context,
-+                call_owner_output.as_ref().map(|_| &mut call_owner),
-             );
-             if let Some(items) = items {
-+                if let Some(output) = call_owner_output.as_deref_mut() {
-+                    *output = call_owner;
-+                }
-                 return Some(Ok(lsproto::SignatureHelpOrNull { signature_help: Some(items) }));
-@@ -103,5 +134,17 @@ impl LanguageService {
-         source_file: P<SourceFile>,
-         context: Option<&lsproto::SignatureHelpContext>,
-     ) -> Option<lsproto::SignatureHelp> {
-+        self.get_signature_help_items_with_owner(ctx, position, program, source_file, context, None)
-+    }
-+
-+    fn get_signature_help_items_with_owner(
-+        &self,
-+        ctx: &Context,
-+        position: u32,
-+        program: &'static Program,
-+        source_file: P<SourceFile>,
-+        context: Option<&lsproto::SignatureHelpContext>,
-+        call_owner_output: Option<&mut Option<lsproto::Range>>,
-+    ) -> Option<lsproto::SignatureHelp> {
-         let mut checker_handle = program.get_type_checker_for_file(ctx, source_file);
-         let type_checker: &mut Checker = &mut checker_handle;
-@@ -171,5 +214,18 @@ impl LanguageService {
-         if ctx.err().is_some() {
-             return None;
-         }
-+        if let Some(output) = call_owner_output {
-+            let owner = argument_info.invocation.contextual_invocation
-+                .map(|contextual| contextual.node)
-+                .unwrap_or_else(|| get_expression_from_invocation(&argument_info));
-+            let start = scanner::get_token_pos_of_node(owner, source_file, false);
-+            let end = owner.end().expect_source("parsed signature owners have source positions");
-+            let (range, fidelity) = self.converters.to_lsp_range_for_feature(
-+                &source_file,
-+                TextRange::new(start, end),
-+                Feature::SignatureHelp,
-+            );
-+            *output = fidelity.is_single_segment().then_some(range);
-+        }
- 
-         // Extra syntactic and semantic filtering of signature help

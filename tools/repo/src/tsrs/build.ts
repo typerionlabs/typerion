@@ -6,7 +6,7 @@
  *
  * usage: bun run tsrs:build [--check]
  *   --check  builds into a temporary directory and fails when any vendored file differs from the build.
- * needs: git, node, python3, rustup with the toolchain the release pins and its wasm32-wasip1 target, and
+ * needs: git, node, rustup with the toolchain the release pins and its wasm32-wasip1 target, and
  *        binaryen's wasm-opt at `WASM_OPT_VERSION` (brew install binaryen). It installs nothing: a missing
  *        tool fails with the command that adds it.
  *
@@ -34,13 +34,13 @@ import {computeDifferingFiles, parseToolchainChannel, parseWasmOptVersion} from 
  */
 
 const TSRS_REPO = 'https://github.com/oxc-project/tsrs.git';
-const TSRS_TAG = 'v0.18.0';
+const TSRS_TAG = 'v0.23.0';
 
 /** Another binaryen optimizes differently, so the module's bytes would change with it. */
 const WASM_OPT_VERSION = '133';
 
 const WASM_OPT = 'wasm-opt';
-const REQUIRED_TOOLS = ['git', 'node', 'python3', 'rustup', WASM_OPT];
+const REQUIRED_TOOLS = ['git', 'node', 'rustup', WASM_OPT];
 const WASM_TARGET = 'wasm32-wasip1';
 const VENDORED_FILES = ['COMMIT', 'LICENSE', 'NOTICE', 'core.d.ts', 'core.js', 'tsrs.wasm'];
 

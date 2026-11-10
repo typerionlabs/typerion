@@ -4,7 +4,7 @@
 WebAssembly. Every file here but this one is exactly what `bun run tsrs:build` writes, so edit the build,
 never these files:
 
-- `tsrs.wasm`: built from release `v0.18.0`, commit `5f92808` (the full hash is in `COMMIT`), with
+- `tsrs.wasm`: built from release `v0.23.0`, commit `fc38431` (the full hash is in `COMMIT`), with
   `packages/compiler/scripts/tsrs/language-service.patch`, which adds a language service session.
 - `core.js` and `core.d.ts`: the module's JavaScript host, from the same build.
 
