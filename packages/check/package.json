@@ -32,6 +32,7 @@
   "devDependencies": {
     "@typerionlabs/compiler": "workspace:*",
     "@typerionlabs/format": "workspace:*",
+    "@typerionlabs/library": "workspace:*",
     "vite-plus": "1.5.1"
   },
   "engines": {

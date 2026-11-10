@@ -1,6 +1,13 @@
 import {describe, expect, test} from 'vite-plus/test';
 
-import {formatControlValue, formatReadableNumber, readLatinDigits, readNumberSymbols} from '#/numberText.ts';
+import {
+  formatControlValue,
+  formatExactNumber,
+  formatReadableNumber,
+  readLatinDigits,
+  readNumberSymbols,
+  toSuperscript
+} from '#/numberText.ts';
 
 /*
  * Tests.
@@ -25,6 +32,29 @@ describe('formatControlValue', () => {
   test('writes an endless value as the locale writes infinity, not as a power of ten', () => {
     expect(formatControlValue(Number.POSITIVE_INFINITY, 'en-US')).toBe('∞');
   });
+});
+
+describe('formatExactNumber', () => {
+  test.each([
+    [0, '0'],
+    [-0, '-0'],
+    [-0.000001, '-0.000001'],
+    [999_999_999, '999999999'],
+    [1e9, '1 × 10⁹'],
+    [6.62607015e-34, '6.62607015 × 10⁻³⁴'],
+    [1.2345678901234567, '1.2345678901234567']
+  ] as const)('formats %s without losing its significant digits', (value, expected) => {
+    expect(formatExactNumber(value, 'en-US')).toBe(expected);
+  });
+
+  test('localizes exact mantissas and reads non-Latin exponent digits', () => {
+    expect(formatExactNumber(1.23456789e12, 'de-DE')).toBe('1,23456789 × 10¹²');
+    expect(formatExactNumber(1.23456789e12, 'ar-EG')).toBe('١٫٢٣٤٥٦٧٨٩ × 10¹²');
+  });
+});
+
+test('raises decimal digits and minus without changing surrounding text', () => {
+  expect(toSuperscript('-102+x')).toBe('⁻¹⁰²+x');
 });
 
 describe('formatReadableNumber', () => {
@@ -53,15 +83,18 @@ describe('formatReadableNumber', () => {
     expect(formatReadableNumber(5.972e24, 'ar-EG')).toBe('٥٫٩٧ × 10²⁴');
   });
 
-  test('keeps the control and prose precision independent when their cached formats alternate', () => {
+  test('keeps existing control and prose precision when exact values are interleaved', () => {
     expect([
+      formatExactNumber(1.234567, 'en-US'),
       formatControlValue(1.234567, 'en-US'),
       formatReadableNumber(1.234567, 'en-US'),
+      formatExactNumber(1.234567, 'de-DE'),
       formatControlValue(1.234567, 'de-DE'),
       formatReadableNumber(1.234567, 'de-DE'),
+      formatExactNumber(1.234567, 'en-US'),
       formatControlValue(1.234567, 'en-US'),
       formatReadableNumber(1.234567, 'en-US')
-    ]).toEqual(['1.235', '1.23', '1,235', '1,23', '1.235', '1.23']);
+    ]).toEqual(['1.234567', '1.235', '1.23', '1,234567', '1,235', '1,23', '1.234567', '1.235', '1.23']);
   });
 });
 

@@ -1,5 +1,5 @@
 import {execFile} from 'node:child_process';
-import {mkdtempSync, writeFileSync} from 'node:fs';
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -102,6 +102,28 @@ describe('typerion-check', () => {
         language: null
       }
     ]);
+  });
+
+  it('checks real standard-library values instead of treating their imports as unchecked', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'typerion-library-check-'));
+    const file = join(directory, 'gravity.typerion.md');
+    const prefix =
+      "---\ntyperion: 1\n---\n```ts {#use}\nimport {STANDARD_GRAVITY} from 'typerion:physics/constants';\n";
+    try {
+      writeFileSync(file, `${prefix}export const gravity: 9.80665 = STANDARD_GRAVITY;\n\`\`\`\n`);
+      const valid = await runCheck([file, '--json']);
+      expect(valid.code).toBe(0);
+      expect(JSON.parse(valid.stdout)).toEqual([]);
+
+      writeFileSync(file, `${prefix}export const gravity = STANDARD_GRAVITY.toUpperCase();\n\`\`\`\n`);
+      const invalid = await runCheck([file, '--json']);
+      expect(invalid.code).toBe(1);
+      expect(JSON.parse(invalid.stdout)).toContainEqual(
+        expect.objectContaining({cell: 'use', language: 'ts', severity: 'error'})
+      );
+    } finally {
+      rmSync(directory, {recursive: true, force: true});
+    }
   });
 
   it("says on stderr which node import it couldn't check, and passes the cells that use it", async () => {

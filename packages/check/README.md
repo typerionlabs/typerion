@@ -80,6 +80,12 @@ notebook prints `No problems in <file>.`
 
 The exit code is the same as without `--json`.
 
+## Standard constants
+
+Imports from `typerion:math/constants`, `typerion:physics/constants` and
+`typerion:astronomy/constants` are type-checked against their bundled numeric values, without a fetch.
+Other notebooks remain unchecked as described below.
+
 ## What it doesn't check
 
 Each of these prints a notice on stderr, while stdout can still read `[]`. Read stderr too.

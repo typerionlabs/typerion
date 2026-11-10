@@ -1,6 +1,7 @@
 import {ScriptOnce, useRouterState} from '@tanstack/react-router';
 import {createBrowserStore} from '@typerionlabs/editor/app';
 import type {EditorHost} from '@typerionlabs/editor/app';
+import {createLibraryResolver} from '@typerionlabs/library';
 
 import {computeSandboxOrigin} from '#/lib/origins.ts';
 
@@ -23,8 +24,7 @@ export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
     sandboxOrigin: notebookId => computeSandboxOrigin(notebookId, new URL(window.location.href)),
     // The app keeps no cookies, so a sandbox at another port of its tailnet name reaches nothing of it.
     sandboxSeparation: 'port',
-    // Libraries and other notebooks aren't served locally, so every `typerion:` import is missing.
-    resolve: () => Promise.resolve({kind: 'missing'})
+    resolve: createLibraryResolver()
   };
 }
 

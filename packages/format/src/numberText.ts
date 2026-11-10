@@ -2,8 +2,8 @@
  * Types.
  */
 
-type NumberStyle = 'control' | 'prose';
-type FormatStyle = NumberStyle | 'control-power' | 'prose-power' | 'plain' | 'digits';
+type NumberStyle = 'control' | 'prose' | 'exact';
+type FormatStyle = NumberStyle | `${NumberStyle}-power` | 'plain' | 'digits';
 type NumberSymbols = {readonly decimal: string; readonly group: string};
 type DigitReader = {readonly digits: string; readonly pattern: RegExp};
 
@@ -13,6 +13,7 @@ type DigitReader = {readonly digits: string; readonly pattern: RegExp};
 
 const POWER_ABOVE = 1e9;
 const POWER_BELOW = 1e-6;
+const EXACT_DIGITS = 17;
 const SAMPLE_NUMBER = 12_345.6;
 const LATIN_DIGITS = '0123456789';
 const TYPOGRAPHIC_MINUS = /^[\u2212\u2013]/;
@@ -43,8 +44,10 @@ const FORMAT_OPTIONS: Readonly<Record<FormatStyle, Intl.NumberFormatOptions>> = 
     roundingPriority: 'morePrecision',
     useGrouping: 'min2'
   },
+  exact: {maximumSignificantDigits: EXACT_DIGITS, useGrouping: false},
   'control-power': {notation: 'scientific', maximumSignificantDigits: 4},
   'prose-power': {notation: 'scientific', maximumSignificantDigits: 3},
+  'exact-power': {notation: 'scientific', maximumSignificantDigits: EXACT_DIGITS},
   plain: {},
   digits: {useGrouping: false}
 };
@@ -65,6 +68,16 @@ export function formatControlValue(value: number, locale: string): string {
 /** Prose keeps three significant digits without rounding whole digits away, including years. */
 export function formatReadableNumber(value: number, locale: string): string {
   return formatNumber(value, locale, 'prose');
+}
+
+/** Preserves a stored number's significant digits without grouping its whole part. */
+export function formatExactNumber(value: number, locale: string): string {
+  return formatNumber(value, locale, 'exact');
+}
+
+/** Raises decimal digits and the minus sign while preserving other text. */
+export function toSuperscript(text: string): string {
+  return text.replace(/[-\d]/g, digit => SUPERSCRIPT_DIGITS[digit] ?? digit);
 }
 
 /** The locale's decimal mark and group separator, shared by numeric input readers. */
@@ -127,9 +140,7 @@ function readDigitReader(locale: string): DigitReader {
 
 /** A mantissa that rounds to ten carries into the exponent, as `9.9999e9` becomes `1 × 10¹⁰`. */
 function formatPowerOfTen(value: number, locale: string, style: NumberStyle): string {
-  const parts = readNumberFormat(locale, style === 'control' ? 'control-power' : 'prose-power').formatToParts(
-    value
-  );
+  const parts = readNumberFormat(locale, `${style}-power`).formatToParts(value);
   const separator = parts.findIndex(part => part.type === 'exponentSeparator');
   const mantissa = parts
     .slice(0, separator)
@@ -142,5 +153,5 @@ function formatPowerOfTen(value: number, locale: string, style: NumberStyle): st
       .join(''),
     locale
   ).replace(TYPOGRAPHIC_MINUS, '-');
-  return `${mantissa} × 10${exponent.replace(/[-\d]/g, digit => SUPERSCRIPT_DIGITS[digit] ?? digit)}`;
+  return `${mantissa} × 10${toSuperscript(exponent)}`;
 }

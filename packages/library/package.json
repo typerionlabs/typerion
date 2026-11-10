@@ -1,0 +1,22 @@
+{
+  "name": "@typerionlabs/library",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./schemas": "./src/schemas/constants.ts"
+  },
+  "scripts": {
+    "test": "vp test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@typerionlabs/compiler": "workspace:*",
+    "@typerionlabs/format": "workspace:*",
+    "valibot": "1.5.0"
+  }
+}

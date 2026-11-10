@@ -24,6 +24,7 @@
         "@typerionlabs/config": "workspace:*",
         "@typerionlabs/editor": "workspace:*",
         "@typerionlabs/format": "workspace:*",
+        "@typerionlabs/library": "workspace:*",
         "@typerionlabs/runtime": "workspace:*",
         "@typerionlabs/ui": "workspace:*",
         "react": "19.3.1",
@@ -54,6 +55,7 @@
       "devDependencies": {
         "@typerionlabs/compiler": "workspace:*",
         "@typerionlabs/format": "workspace:*",
+        "@typerionlabs/library": "workspace:*",
         "vite-plus": "1.5.1",
       },
     },
@@ -139,6 +141,14 @@
       },
       "devDependencies": {
         "fast-check": "4.10.2",
+      },
+    },
+    "packages/library": {
+      "name": "@typerionlabs/library",
+      "dependencies": {
+        "@typerionlabs/compiler": "workspace:*",
+        "@typerionlabs/format": "workspace:*",
+        "valibot": "1.5.0",
       },
     },
     "packages/python": {
@@ -871,6 +881,8 @@
     "@typerionlabs/editor": ["@typerionlabs/editor@workspace:packages/editor"],
 
     "@typerionlabs/format": ["@typerionlabs/format@workspace:packages/format"],
+
+    "@typerionlabs/library": ["@typerionlabs/library@workspace:packages/library"],
 
     "@typerionlabs/local": ["@typerionlabs/local@workspace:apps/local"],
 

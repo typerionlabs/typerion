@@ -73,6 +73,16 @@ Choose Download in the editor to export the current notebook as `.typerion.md`, 
 source, metadata and the lock. Download works offline and does not wait for checks or runs.
 A save conflict still offers Download mine, keeping your local edits.
 
+## Standard-library catalog
+
+`@typerionlabs/library` owns the math, physics and astronomy constants catalog, its sources, search,
+numeric TypeScript bindings, Python stubs and Markdown rendering. Published constant names and values
+are append-only. The physics set includes `STANDARD_GRAVITY`, exactly `9.80665` m/s².
+
+The local app and check CLI resolve these three constants modules when checking TypeScript imports,
+such as `typerion:physics/constants`. Number presentation shares `@typerionlabs/format/numbers` with
+controls and prose, with exact precision for catalog values.
+
 ## Authoring data cells
 
 Data cells (`csv` fences) open as editable grids. Type to replace a value, double-click or press

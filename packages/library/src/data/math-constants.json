@@ -1,0 +1,88 @@
+{
+  "title": "Mathematical constants",
+  "summary": "Useful mathematical constants that most standard libraries leave out.",
+  "constants": [
+    {
+      "name": "RADIANS_PER_DEGREE",
+      "value": 0.017453292519943295,
+      "unit": "rad/deg",
+      "source": "definition, π / 180",
+      "description": "The radians in one degree. Multiply an angle in degrees by it for the radians the Math functions take."
+    },
+    {
+      "name": "DEGREES_PER_RADIAN",
+      "value": 57.29577951308232,
+      "unit": "deg/rad",
+      "source": "definition, 180 / π",
+      "description": "The degrees in one radian. Multiply an angle the Math functions return by it for degrees."
+    },
+    {
+      "name": "PHI",
+      "value": 1.618033988749895,
+      "unit": "1",
+      "source": "OEIS A001622",
+      "description": "The golden ratio, (1 + √5) / 2. A rectangle with sides in this ratio keeps the ratio when a square is cut from it.",
+      "cites": "oeis"
+    },
+    {
+      "name": "GOLDEN_ANGLE",
+      "value": 2.399963229728653,
+      "unit": "rad",
+      "source": "OEIS A131988",
+      "description": "The golden angle, 2π / φ², about 137.5°. The turn between successive seeds in a sunflower head and leaves on many stems.",
+      "cites": "oeis"
+    },
+    {
+      "name": "EULER_GAMMA",
+      "value": 0.5772156649015329,
+      "unit": "1",
+      "source": "OEIS A001620",
+      "description": "The Euler–Mascheroni constant: the limit of the harmonic series minus the natural logarithm.",
+      "cites": "oeis"
+    },
+    {
+      "name": "CATALAN",
+      "value": 0.915965594177219,
+      "unit": "1",
+      "source": "OEIS A006752",
+      "description": "Catalan's constant, the alternating sum of the inverse odd squares. It appears in combinatorics and lattice problems.",
+      "cites": "oeis"
+    },
+    {
+      "name": "APERY",
+      "value": 1.2020569031595942,
+      "unit": "1",
+      "source": "OEIS A002117",
+      "description": "Apéry's constant, ζ(3), the sum of the inverse cubes.",
+      "cites": "oeis"
+    },
+    {
+      "name": "FEIGENBAUM_DELTA",
+      "value": 4.66920160910299,
+      "unit": "1",
+      "source": "OEIS A006890",
+      "description": "The first Feigenbaum constant: the ratio between successive bifurcation intervals as a system on its way to chaos doubles its period.",
+      "cites": "oeis"
+    },
+    {
+      "name": "FEIGENBAUM_ALPHA",
+      "value": 2.502907875095892,
+      "unit": "1",
+      "source": "OEIS A006891",
+      "description": "The second Feigenbaum constant: the ratio between the widths of successive tines of a bifurcation diagram.",
+      "cites": "oeis"
+    }
+  ],
+  "sources": [
+    {
+      "key": "oeis",
+      "authors": ["OEIS Foundation Inc."],
+      "title": "The On-Line Encyclopedia of Integer Sequences",
+      "year": "2026",
+      "venue": "OEIS Foundation Inc.",
+      "url": "https://oeis.org",
+      "licence": "CC BY-SA 4.0",
+      "note": "Each constant names its own sequence, by its A-number."
+    }
+  ]
+}

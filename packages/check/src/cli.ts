@@ -12,6 +12,7 @@ import {readFile} from 'node:fs/promises';
 import {basename} from 'node:path';
 
 import {loadCompileTools} from '@typerionlabs/compiler/node';
+import {createLibraryResolver} from '@typerionlabs/library';
 
 import {checkNotebook, formatProblems} from '#/checkNotebook.ts';
 import type {ImportResolver} from '#/checkNotebook.ts';
@@ -30,11 +31,7 @@ const EXIT_CLEAN = 0;
 const EXIT_PROBLEMS = 1;
 const EXIT_UNCHECKED = 2;
 
-/**
- * Core carries no library and reads no other notebook, so each `typerion:` node import is unchecked
- * rather than fetched.
- */
-const resolveNoNodes: ImportResolver = () => Promise.resolve({kind: 'unchecked'});
+const resolveLibrary = createLibraryResolver();
 
 /*
  * Script.
@@ -59,7 +56,7 @@ const source = await readFile(file, 'utf8').catch((error: unknown) => {
 });
 
 const checked = await loadCompileTools()
-  .then(tools => checkNotebook(tools, source, resolveNoNodes))
+  .then(tools => checkNotebook(tools, source, resolveImports))
   .catch((error: unknown) => {
     console.error(`Couldn't check ${file}: ${describeError(error)}`);
     process.exit(EXIT_UNCHECKED);
@@ -75,6 +72,12 @@ process.exitCode = problems.some(problem => problem.severity === 'error') ? EXIT
 /*
  * Helpers.
  */
+
+/** The CLI checks bundled constants while leaving host-owned notebook imports to their host. */
+async function resolveImports(specifier: string): ReturnType<ImportResolver> {
+  const resolution = await resolveLibrary(specifier);
+  return resolution.kind === 'missing' ? {kind: 'unchecked'} : resolution;
+}
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
