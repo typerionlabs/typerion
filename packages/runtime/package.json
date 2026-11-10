@@ -25,6 +25,7 @@
   },
   "devDependencies": {
     "@typerionlabs/compiler": "workspace:*",
+    "@typerionlabs/config": "workspace:*",
     "@vitest/browser-playwright": "5.1.0",
     "playwright": "1.65.0"
   }

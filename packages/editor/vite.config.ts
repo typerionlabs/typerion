@@ -1,13 +1,15 @@
+import {readEditorTestPort} from '@typerionlabs/config/testPorts';
 import {defineConfig} from 'vite-plus';
 import {playwright} from 'vite-plus/test/browser-playwright';
 import type {BrowserCommandContext} from 'vitest/node';
 
 import type {ViewFrameReading} from '#/runtimePage.fixture.tsx';
-import {TEST_PAGE_PORT} from '#/sandbox.fixture.ts';
 
 /*
  * Constants.
  */
+
+const TEST_PAGE_PORT = readEditorTestPort(process.env);
 
 /** These suites must work without browser globals, including the file-naming helper. */
 const NODE_SUITES = [

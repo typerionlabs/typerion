@@ -8,9 +8,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./fallow.jsonc": "./fallow.jsonc",
-    "./tsconfig.base.json": "./tsconfig.base.json",
-    "./e2ePort": "./src/e2ePort.ts",
-    "./tailnet": "./src/tailnet.ts"
+    "./tailnet": "./src/tailnet.ts",
+    "./testPorts": "./src/testPorts.ts",
+    "./tsconfig.base.json": "./tsconfig.base.json"
   },
   "scripts": {
     "test": "vp test",

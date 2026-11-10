@@ -12,6 +12,24 @@ bun run check
 bun run test
 ```
 
+## Test servers
+
+| Server                  | Setting                      | Default ports   |
+| ----------------------- | ---------------------------- | --------------- |
+| Runtime API             | `TYPERION_RUNTIME_TEST_PORT` | 63316           |
+| Editor page and sandbox | `TYPERION_EDITOR_TEST_PORT`  | 63317 and 63318 |
+| E2e app and sandbox     | `TYPERION_E2E_PORT`          | 5390 and 5391   |
+
+Set the value before running the package's named test script. Unset or empty values keep the
+defaults. A value must be a decimal whole number from 1024 through 65535. A page paired with a
+sandbox leaves the next port free, so its base is at most 65534. Invalid values fail as the
+configuration loads and name the variable.
+
+```sh
+TYPERION_RUNTIME_TEST_PORT=63616 bun run --cwd packages/runtime test
+TYPERION_EDITOR_TEST_PORT=63617 bun run --cwd packages/editor test
+```
+
 ## Dev server
 
 `bun run dev` serves the local app at `http://127.0.0.1:5380`, on this machine only.

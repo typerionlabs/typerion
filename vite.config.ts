@@ -148,6 +148,11 @@ export default defineConfig({
         rules: {'typescript/consistent-type-definitions': 'off'}
       },
       {
+        // Vitest's `ProvidedContext` merges only as an interface.
+        files: ['packages/editor/src/sandbox.fixture.ts'],
+        rules: {'typescript/consistent-type-definitions': ['error', 'interface']}
+      },
+      {
         files: ['apps/local/**'],
         jsPlugins: [{name: '@pandacss/local', specifier: './apps/local/oxlint-panda.ts'}],
         rules: computePandaRules('@pandacss/local')

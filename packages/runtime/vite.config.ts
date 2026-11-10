@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 import {basename, dirname, posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+import {readRuntimeTestPort} from '@typerionlabs/config/testPorts';
 import {defineConfig} from 'vite-plus';
 import type {Plugin} from 'vite-plus';
 import {playwright} from 'vite-plus/test/browser-playwright';
@@ -13,6 +14,8 @@ import {CHART_FONT_FACES} from '#/theme.ts';
 /*
  * Constants.
  */
+
+const TEST_PAGE_PORT = readRuntimeTestPort(process.env);
 
 const PACKAGE_ROOT = fileURLToPath(new URL('./', import.meta.url));
 
@@ -65,7 +68,7 @@ export default defineConfig({
     fileParallelism: false,
     // The test page, at a known origin the sandbox's server allows, on a host that shares no cookies
     // with the sandbox's `sandbox.localhost`.
-    api: {host: '127.0.0.1', port: 63316, strictPort: true},
+    api: {host: '127.0.0.1', port: TEST_PAGE_PORT, strictPort: true},
     browser: {
       enabled: true,
       provider: playwright(),

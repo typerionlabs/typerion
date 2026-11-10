@@ -1,5 +1,5 @@
 import {defineConfig, devices} from '@playwright/test';
-import {readE2ePort} from '@typerionlabs/config/e2ePort';
+import {readE2ePort} from '@typerionlabs/config/testPorts';
 
 /*
  * Constants.
