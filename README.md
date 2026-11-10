@@ -254,6 +254,11 @@ cells. If that clone refuses, the runtime probes each export separately, omits o
 cannot cross, then captures the rest together. Accessors can run more than once on that refusal path.
 Only the final snapshot supplies the imported values.
 
+## R exports
+
+R preserves authored export names such as `__proto__`, whether the value can be shared between
+languages or is available only in R.
+
 ## Stopping Python and R cells
 
 `RuntimeHost.stopCell` fails the running cell and retires its language worker. Subsequent cells use a

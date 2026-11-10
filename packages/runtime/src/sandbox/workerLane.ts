@@ -653,11 +653,8 @@ function createReplySchema(sharedNamePattern: RegExp) {
     v.strictObject({
       type: v.literal('finished'),
       id: idSchema,
-      exports: v.pipe(v.record(sharedNameSchema, v.unknown()), v.check(checkIsWithinExports)),
-      code: v.pipe(
-        v.record(sharedNameSchema, v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))),
-        v.check(checkIsWithinExports)
-      ),
+      exports: createSharedRecordSchema(sharedNameSchema, v.unknown()),
+      code: createSharedRecordSchema(sharedNameSchema, v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))),
       display: v.optional(figureValueSchema),
       fileControls: v.optional(nativeFileControlsSchema)
     }),
@@ -680,8 +677,37 @@ function createReplySchema(sharedNamePattern: RegExp) {
   ]);
 }
 
-function checkIsWithinExports<Value>(shared: Readonly<Record<string, Value>>): boolean {
-  return Object.keys(shared).length <= MAX_EXPORTS;
+/**
+ * Keeps every own name and value identity. Value schemas validate without transforming their inputs.
+ */
+function createSharedRecordSchema<Value extends v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>>(
+  nameSchema: v.BaseSchema<string, string, v.BaseIssue<unknown>>,
+  valueSchema: Value
+) {
+  return v.custom<Record<string, v.InferOutput<Value>>>(input => {
+    if (input === null || typeof input !== 'object') {
+      return false;
+    }
+    const names = Object.keys(input);
+    return names.length <= MAX_EXPORTS && checkSharedRecordEntries(input, names, nameSchema, valueSchema);
+  }, 'Shared export names and values must fit their lane.');
+}
+
+function checkSharedRecordEntries(
+  record: object,
+  names: readonly string[],
+  nameSchema: v.BaseSchema<string, string, v.BaseIssue<unknown>>,
+  valueSchema: v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>
+): boolean {
+  for (const name of names) {
+    if (!v.is(nameSchema, name)) {
+      return false;
+    }
+    if (!v.is(valueSchema, Reflect.get(record, name))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function readReplyId(data: unknown): number | undefined {

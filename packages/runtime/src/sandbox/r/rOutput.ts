@@ -46,8 +46,8 @@ export function readRunOutcome(
     return {error, fileControls};
   }
   const classes = readMembers(members.get('classes') ?? {type: 'null'});
-  const exports: Record<string, unknown> = {};
-  const code: Record<string, string> = {};
+  const exports: Record<string, unknown> = Object.create(null);
+  const code: Record<string, string> = Object.create(null);
   for (const [name, value] of readMembers(members.get('shared') ?? {type: 'null'})) {
     const read = readRValue(value, 0, files);
     if (read === undefined) {

@@ -47,6 +47,22 @@ self.addEventListener('message', event => {
 });
 `;
 
+const OWNED_EXPORTS_WORKER = `
+self.addEventListener('message', event => {
+  const request = event.data.value;
+  const names = ['__proto__', 'constructor', 'prototype', 'ordinary'];
+  const exports = Object.fromEntries(names.map((name, index) => [name, index + 1]));
+  const code = Object.fromEntries(names.map(name => [name, 'function']));
+  if (request.source === 'invalid-name') {
+    exports['bad-name'] = 0;
+  }
+  if (request.source === 'invalid-code') {
+    code.__proto__ = 42;
+  }
+  self.postMessage({value: {type: 'finished', id: request.id, exports, code}, columns: new Map()});
+});
+`;
+
 /*
  * Tests.
  */
@@ -207,6 +223,49 @@ describe('createWorkerLane', () => {
       expect(ended.has('reader')).toBe(true);
     } finally {
       worker.terminate();
+    }
+  });
+
+  test('retains every own export name without accepting malformed names or code', async () => {
+    const url = URL.createObjectURL(new Blob([OWNED_EXPORTS_WORKER], {type: 'text/javascript'}));
+    const worker = new Worker(url);
+    const lane = createWorkerLane(
+      {
+        startWorker: () => worker,
+        disposal: 'terminate',
+        languageName: 'Test',
+        sharedNamePattern: /^\w+$/,
+        packageEcosystem: undefined
+      },
+      {onLog: () => undefined, onPackages: () => undefined, onEnd: () => undefined}
+    );
+    const request = {
+      cellName: 'reader',
+      generation: 0,
+      modulePath: 'cell.reader',
+      source: '',
+      inputs: {},
+      livePaths: [],
+      rInputOrigins: [],
+      pins: {}
+    };
+    try {
+      expect(await lane.run({...request, source: 'invalid-name'})).toMatchObject({kind: 'failed'});
+      expect(await lane.run({...request, source: 'invalid-code'})).toMatchObject({kind: 'failed'});
+      const result = await lane.run(request);
+      if (result.kind !== 'finished') {
+        throw new Error(result.error);
+      }
+      const names = ['__proto__', 'constructor', 'prototype', 'ordinary'];
+      expect(Object.keys(result.exports)).toEqual(names);
+      expect(Object.keys(result.code)).toEqual(names);
+      for (const [index, name] of names.entries()) {
+        expect(result.exports[name]).toBe(index + 1);
+        expect(result.code[name]).toBe('function');
+      }
+    } finally {
+      worker.terminate();
+      URL.revokeObjectURL(url);
     }
   });
 
