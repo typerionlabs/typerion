@@ -157,10 +157,11 @@ test('quota filling during deletion cannot let another page keep the deleted sou
   const opening = (await editingPage.open(id))!;
   const deletedSource = 'quota-deleted-private-source';
   editingPage.journal(id, `${deletedSource}${' '.repeat(QUOTA_CHUNK_CHARACTERS)}`, opening.version);
-  const nativeDelete = IDBObjectStore.prototype.delete;
-  vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
+  const deletion = vi.spyOn(IDBObjectStore.prototype, 'delete');
+  deletion.mockImplementationOnce(function (this: IDBObjectStore, key) {
+    deletion.mockRestore();
     fillRecoveryStorage();
-    return nativeDelete.call(this, key);
+    return this.delete(key);
   });
   onTestFinished(clearQuotaFill);
 
