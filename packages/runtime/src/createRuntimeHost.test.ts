@@ -184,6 +184,164 @@ describe('createRuntimeHost', () => {
     await runtime.waitFor(message => message.type === 'ready');
   });
 
+  test('lazy cells release their input closure once while unrelated live state keeps running', async () => {
+    await addViewFrame('delayed', 'light');
+    const runtime = startRuntime();
+    const runId = runtime.host.run(
+      [
+        {
+          name: 'knobs',
+          javascript: `import {slider} from 'typerion:input';
+export const level = slider({min: 0, max: 10, value: 2});
+export const identity = {};
+globalThis.originalKnobs = identity;
+export const bodies = globalThis.knobBodies = (globalThis.knobBodies ?? 0) + 1;`
+        },
+        {
+          name: 'live',
+          javascript: `import {level} from 'cell:knobs';
+export const reading = level.get();`
+        },
+        {
+          name: 'delayed',
+          javascript: `import {level, identity} from 'cell:knobs';
+export const reading = level.get();
+export const retained = identity === globalThis.originalKnobs;
+export const bodies = globalThis.delayedBodies = (globalThis.delayedBodies ?? 0) + 1;`,
+          viewShell: {html: '', css: ''}
+        },
+        {
+          name: 'child',
+          javascript: `import {reading} from 'cell:delayed';
+export const answer = reading + 1;`
+        },
+        {
+          name: 'other',
+          javascript: 'export const bodies = globalThis.otherBodies = (globalThis.otherBodies ?? 0) + 1;'
+        }
+      ],
+      undefined,
+      {heldCells: ['delayed']}
+    );
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+    expect(runtime.messages.flatMap(message => readCellResult(message)?.name ?? [])).toEqual([
+      'knobs',
+      'live',
+      'other'
+    ]);
+
+    runtime.host.remountViews(['delayed']);
+    runtime.host.setVisible('delayed', true);
+    runtime.host.setControl('knobs', 0, 6);
+    await runtime.waitFor(message => readExport(message, 'live', 'reading') === '6');
+    expect(runtime.messages.some(message => 'name' in message && message.name === 'delayed')).toBe(false);
+    runtime.host.startCells(['child', 'child']);
+    const first = await runtime.waitFor(message => readExport(message, 'child', 'answer') === '7');
+    expect(first.type === 'cell-finished' && first.runId).toBe(runId);
+    expect(runtime.messages.flatMap(message => readExport(message, 'delayed', 'retained') ?? [])).toEqual([
+      'true'
+    ]);
+
+    runtime.host.startCells(['child']);
+    runtime.host.setControl('knobs', 0, 8);
+    await runtime.waitFor(message => readExport(message, 'child', 'answer') === '9');
+    expect(runtime.messages.flatMap(message => readExport(message, 'delayed', 'bodies') ?? [])).toEqual([
+      '1',
+      '2'
+    ]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'knobs', 'bodies') ?? [])).toEqual(['1']);
+    expect(runtime.messages.flatMap(message => readExport(message, 'other', 'bodies') ?? [])).toEqual(['1']);
+  });
+
+  test.each(['python', 'r'] as const)(
+    'lazy cells defer the real %s body until it is requested',
+    async language => {
+      const runtime = startRuntime();
+      const delayed: RunCell =
+        language === 'python'
+          ? {name: 'delayed', language, source: "__all__ = ['answer']\nanswer = 8"}
+          : {name: 'delayed', language, source: "#' @export\nanswer <- 8"};
+      const runId = runtime.host.run(
+        [{name: 'ready', javascript: 'export const answer = 7;'}, delayed],
+        undefined,
+        {heldCells: ['delayed']}
+      );
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      expect(runtime.messages.flatMap(message => readExport(message, 'ready', 'answer') ?? [])).toEqual([
+        '7'
+      ]);
+      expect(runtime.messages.some(message => 'name' in message && message.name === 'delayed')).toBe(false);
+
+      runtime.host.startCells(['delayed']);
+      const finished = await runtime.waitFor(message => readCellResult(message)?.name === 'delayed');
+      expect(finished).toMatchObject({type: 'cell-finished', runId, name: 'delayed'});
+      expect(readExport(finished, 'delayed', 'answer')).toBe('8');
+    }
+  );
+
+  test('lazy cells bind queued starts to the complete manifest and retired incarnation', async () => {
+    const runtime = startRuntime();
+    const original = runtime.host.run(
+      [
+        {
+          name: 'retired',
+          javascript: 'globalThis.retiredBodies = (globalThis.retiredBodies ?? 0) + 1;'
+        },
+        {name: 'kept', javascript: 'export const value = 1;'}
+      ],
+      undefined,
+      {heldCells: ['retired']}
+    );
+    runtime.host.startCells(['retired']);
+    runtime.host.dropCells(['retired']);
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === original);
+    expect(runtime.messages.some(message => 'name' in message && message.name === 'retired')).toBe(false);
+
+    const replacement = runtime.host.run(
+      [
+        {
+          name: 'retired',
+          javascript: `export const oldBodies = globalThis.retiredBodies ?? 0;
+export const bodies = globalThis.replacementBodies = (globalThis.replacementBodies ?? 0) + 1;`
+        }
+      ],
+      undefined,
+      {heldCells: ['retired']}
+    );
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === replacement);
+    expect(runtime.messages.some(message => 'name' in message && message.name === 'retired')).toBe(false);
+    runtime.host.startCells(['retired']);
+    const finished = await runtime.waitFor(message => readExport(message, 'retired', 'bodies') === '1');
+    expect(finished).toMatchObject({type: 'cell-finished', runId: replacement});
+    expect(readExport(finished, 'retired', 'oldBodies')).toBe('0');
+  });
+
+  test('lazy cells refuse an invalid hold or mixed start atomically before changing admission', async () => {
+    const runtime = startRuntime();
+    const cells = [
+      {name: 'untouched', javascript: "throw new Error('an invalid start partially ran');"},
+      {name: 'chosen', javascript: 'export const answer = 7;'}
+    ];
+    const runId = runtime.host.run(cells, undefined, {heldCells: ['untouched', 'chosen']});
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+    expect(() => runtime.host.startCells(['untouched', 'missing'])).toThrow('current notebook');
+    expect(() => runtime.host.run(cells, undefined, {heldCells: ['missing']})).toThrow('complete notebook');
+    const flooding = Array.from({length: MAX_DROP_CELLS + 1}, () => 'untouched');
+    Object.defineProperty(flooding, 0, {
+      get() {
+        throw new Error('An over-cap hold read its first entry.');
+      }
+    });
+    expect(() => runtime.host.run(cells, undefined, {heldCells: flooding})).toThrow(
+      `at most ${MAX_DROP_CELLS}`
+    );
+    runtime.host.startCells(['chosen']);
+    const finished = await runtime.waitFor(message => readCellResult(message)?.name === 'chosen');
+    expect(finished).toMatchObject({type: 'cell-finished', runId});
+    expect(readExport(finished, 'chosen', 'answer')).toBe('7');
+    expect(runtime.messages.some(message => 'name' in message && message.name === 'untouched')).toBe(false);
+  });
+
   test('remounts the queued current manifest once it is ready without rerunning its upstream', async () => {
     await addViewFrame('view', 'light');
     const runtime = startRuntime();

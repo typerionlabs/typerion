@@ -42,10 +42,10 @@ describe('drop-cells messages', () => {
   });
 });
 
-describe('view remount messages', () => {
+describe.each(['remount-views', 'start-cells'])('%s messages', type => {
   const message = {
     channel: RUNTIME_CHANNEL,
-    type: 'remount-views',
+    type,
     runId: 3,
     cellGenerations: [{name: 'view', generation: 2}]
   };
@@ -88,6 +88,36 @@ describe('view remount messages', () => {
         cellGenerations: [{name: 'x'.repeat(MAX_TEXT_LENGTH + 1), generation: 0}]
       })
     ).toBe(false);
+  });
+});
+
+describe('initial lazy cells', () => {
+  const message = {
+    channel: RUNTIME_CHANNEL,
+    type: 'run',
+    runId: 0,
+    cellGenerations: [{name: 'deferred', generation: 0}],
+    cells: [{name: 'deferred', javascript: 'export const answer = 7;'}],
+    moduleUrlByPackage: {}
+  };
+
+  test('holds only named cells in the complete manifest while omission and an empty list run normally', () => {
+    expect(v.is(hostMessageSchema, message)).toBe(true);
+    expect(v.is(hostMessageSchema, {...message, heldCells: []})).toBe(true);
+    expect(v.is(hostMessageSchema, {...message, heldCells: ['deferred']})).toBe(true);
+    for (const heldCells of [null, {}, ['missing'], [''], [undefined], [3]]) {
+      expect(v.is(hostMessageSchema, {...message, heldCells})).toBe(false);
+    }
+  });
+
+  test('refuses an over-cap hold before reading its first name', () => {
+    const heldCells = Array.from({length: MAX_DROP_CELLS + 1}, () => 'deferred');
+    Object.defineProperty(heldCells, 0, {
+      get() {
+        throw new Error('An over-cap hold read its first entry.');
+      }
+    });
+    expect(v.is(hostMessageSchema, {...message, heldCells})).toBe(false);
   });
 });
 

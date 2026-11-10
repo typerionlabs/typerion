@@ -177,6 +177,9 @@ const MAX_SELF_RERUNS = 100;
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
+const NO_HELD_CELLS: ReadonlySet<string> = new Set();
+const NO_CELL_NAMES: readonly string[] = [];
+
 /** Bound now, so a cell that replaces its `console` methods can't intercept the runtime's own logs. */
 const NATIVE_CONSOLE = Object.fromEntries(
   LOG_LEVELS.map(level => [level, console[level].bind(console)])
@@ -186,6 +189,7 @@ const HOST_MESSAGE_HANDLERS: {
   readonly [Type in HostMessage['type']]: (message: Extract<HostMessage, {readonly type: Type}>) => void;
 } = {
   run: message => queueNotebook(message),
+  'start-cells': message => queueCellStart(message),
   'remount-views': message => queueViewRemount(message),
   tick: message => tickVisibleClocks(message.deltaMs),
   'set-visible': message => setVisible(message.cellName, message.isVisible),
@@ -295,7 +299,14 @@ const notebook: {
   runId: number;
   steps: readonly CellStep[];
   moduleUrlByPackage: ReadonlyMap<string, string>;
-} = {runId: -1, steps: [], moduleUrlByPackage: new Map()};
+  blockedCells: ReadonlySet<string>;
+} = {runId: -1, steps: [], moduleUrlByPackage: new Map(), blockedCells: NO_HELD_CELLS};
+
+/** Explicit admission holds, distinct from off-screen clocks and stopped language work. */
+const heldCells = new Set<string>();
+
+/** Initial bodies not yet admitted, including cells waiting on held imports. */
+const pendingStarts = new Set<string>();
 
 const invalidated = new Map<string, RerunCause>();
 
@@ -756,9 +767,115 @@ function queueNotebook(message: Extract<HostMessage, {readonly type: 'run'}>): v
       message.runId,
       pending.cells,
       new Map(Object.entries(message.moduleUrlByPackage)),
-      pending.cellGenerations
+      pending.cellGenerations,
+      message.heldCells ?? NO_CELL_NAMES
     );
   });
+}
+
+/** @sideEffect Queues initial execution against the request's captured manifest and incarnations. */
+function queueCellStart(message: Extract<HostMessage, {readonly type: 'start-cells'}>): void {
+  queueWork(async () => {
+    if (notebook.runId !== message.runId || !releaseHeldCells(message.cellGenerations)) {
+      return;
+    }
+    refreshHeldCells();
+    const steps = notebook.steps.filter(step => pendingStarts.has(step.name));
+    consumeAdmittedInvalidations(steps);
+    await runSteps(notebook.runId, steps);
+  });
+}
+
+/** @sideEffect Consumes only ready steps' preexisting invalidations before their bodies can await. */
+function consumeAdmittedInvalidations(steps: readonly CellStep[]): void {
+  for (const step of steps) {
+    if (notebook.blockedCells.has(step.name)) {
+      continue;
+    }
+    invalidated.delete(step.name);
+    staleCells.delete(step.name);
+  }
+}
+
+/**
+ * A reached cell needs its complete input closure, while unrelated held work remains deferred.
+ * @sideEffect Removes reached initial holds.
+ */
+function releaseHeldCells(targets: readonly CellGeneration[]): boolean {
+  const reached = readPendingTargets(targets);
+  if (reached.size === 0) {
+    return false;
+  }
+  expandCellInputs(reached, readCellInputGraph());
+  for (const name of reached) {
+    heldCells.delete(name);
+  }
+  return true;
+}
+
+function readPendingTargets(targets: readonly CellGeneration[]): Set<string> {
+  const names = new Set<string>();
+  for (const target of targets) {
+    if (generationByCell.get(target.name) === target.generation && pendingStarts.has(target.name)) {
+      names.add(target.name);
+    }
+  }
+  return names;
+}
+
+function readCellInputGraph(): ReadonlyMap<string, readonly string[]> {
+  const inputs = new Map<string, readonly string[]>();
+  for (const step of notebook.steps) {
+    inputs.set(step.name, step.cellImports ?? NO_CELL_NAMES);
+  }
+  return inputs;
+}
+
+/**
+ * A deep input chain uses Set iteration rather than the call stack or a second work list.
+ * @sideEffect Expands `reached`.
+ */
+function expandCellInputs(reached: Set<string>, inputsByName: ReadonlyMap<string, readonly string[]>): void {
+  for (const name of reached) {
+    for (const imported of inputsByName.get(name) ?? NO_CELL_NAMES) {
+      reached.add(imported);
+    }
+  }
+}
+
+/** @sideEffect Resets initial admission and retires bodies that a replacement manifest defers. */
+function prepareInitialSteps(names: readonly string[]): void {
+  heldCells.clear();
+  pendingStarts.clear();
+  for (const name of names) {
+    if (generationByCell.has(name)) {
+      heldCells.add(name);
+    }
+  }
+  refreshHeldCells();
+  for (const name of notebook.blockedCells) {
+    pendingStarts.add(name);
+    retireChartCell(name, runByCell.get(name));
+    dropCell(name);
+  }
+}
+
+/** @sideEffect Recomputes only the dependency closure affected by initial admission holds. */
+function refreshHeldCells(): void {
+  if (heldCells.size === 0) {
+    notebook.blockedCells = NO_HELD_CELLS;
+    return;
+  }
+  const causes = new Map<string, RerunCause>();
+  for (const name of heldCells) {
+    causes.set(name, 'change');
+  }
+  notebook.blockedCells = planRerun(notebook.steps, causes, ignoreHoldVisibility).toRun;
+}
+
+/** Initial admission is independent of the clock's scroll-visibility policy. */
+function ignoreHoldVisibility(): boolean {
+  return false;
 }
 
 /**
@@ -791,10 +908,7 @@ function prepareViewRemount(
       (!heldBack.has(step.name) || targets.has(step.name)) &&
       !stoppedSteps.has(step)
   );
-  for (const step of steps) {
-    invalidated.delete(step.name);
-    staleCells.delete(step.name);
-  }
+  consumeAdmittedInvalidations(steps);
   return steps;
 }
 
@@ -815,7 +929,8 @@ async function runNotebook(
   runId: number,
   cells: readonly RunCell[],
   moduleUrlByPackage: ReadonlyMap<string, string>,
-  cellGenerations: readonly CellGeneration[]
+  cellGenerations: readonly CellGeneration[],
+  heldNames: readonly string[]
 ): Promise<void> {
   const names = new Set(cells.map(cell => cell.name));
   generationByCell.clear();
@@ -839,6 +954,7 @@ async function runNotebook(
   invalidated.clear();
   staleCells.clear();
   selfRerunsByCell.clear();
+  prepareInitialSteps(heldNames);
   await runSteps(runId, steps);
   postToHost({type: 'run-finished', runId});
 }
@@ -868,9 +984,11 @@ async function rerunInvalidated(): Promise<void> {
  * @sideEffect Runs the cells, and posts their results.
  */
 async function runSteps(runId: number, steps: readonly CellStep[]): Promise<void> {
+  const admitted =
+    notebook.blockedCells.size === 0 ? steps : steps.filter(step => !notebook.blockedCells.has(step.name));
   const endedByCell = new Map<string, Promise<void>>();
   const laneTails = new Map<CellLanguage, Promise<void>>();
-  const ended = steps.map(step => {
+  const ended = admitted.map(step => {
     const language = readLanguage(step);
     const waits = (step.cellImports ?? []).flatMap(name => endedByCell.get(name) ?? []);
     const stepEnded = Promise.all([laneTails.get(language), ...waits]).then(() => runStep(runId, step));
@@ -890,6 +1008,7 @@ async function runStep(runId: number, step: CellStep): Promise<void> {
   if (!notebook.steps.includes(step)) {
     return;
   }
+  pendingStarts.delete(step.name);
   const blockedBy = step.cellImports?.find(name => outcomeByCell.get(name) !== 'finished');
   if (blockedBy === undefined) {
     stoppedSteps.delete(step);
@@ -1728,6 +1847,8 @@ function dropCells(names: readonly string[]): void {
   tableSelections.dropCells(names);
   for (const name of dropped) {
     generationByCell.delete(name);
+    heldCells.delete(name);
+    pendingStarts.delete(name);
     dropCell(name);
     keptControlsByCell.delete(name);
     visibleByCell.delete(name);
@@ -1741,6 +1862,7 @@ function dropCells(names: readonly string[]): void {
     }
     heldBack.delete(name);
   }
+  refreshHeldCells();
   pruneViewThemes();
 }
 

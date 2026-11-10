@@ -179,6 +179,19 @@ This Python binding supports Matplotlib, `alt` and `zoom`. Altair, Plotly, picks
 remain unsupported. JavaScript's raw `svg(markup)` has no retained zoom capability. Reader gestures
 and the combined SVG/Vega zoom controls are separate from this runtime API.
 
+## Lazy cell execution
+
+`RuntimeHost.run(cells, moduleUrlByPackage, {heldCells: names})` admits the complete notebook while
+holding those cells and their dependents. Omit the options to run every cell as before.
+
+`RuntimeHost.startCells(names)` starts pending targets and their inputs once, without replacing the
+manifest or restarting unrelated modules, controls or picks. Completed targets and duplicate names
+do not run twice. Invalid or unknown names are refused atomically. Requests retain their manifest
+and cell incarnations, so dropping and reusing a name cannot revive its queued work.
+
+Visibility still controls clock ticks, not initial admission. Making a held cell visible or
+remounting its view does not start it. The host starts it when the reader reaches it.
+
 ## Stopping Python and R cells
 
 `RuntimeHost.stopCell` fails the running cell and retires its language worker. Subsequent cells use a

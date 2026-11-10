@@ -206,7 +206,7 @@ export const moduleUrlByPackageSchema = v.pipe(
   v.record(textSchema, packageModuleUrlSchema)
 );
 
-const droppedNamesSchema = v.pipe(
+export const cellNamesSchema = v.pipe(
   v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_DROP_CELLS),
   v.array(v.pipe(textSchema, v.minLength(1)))
 );
@@ -227,6 +227,7 @@ export const hostMessageSchema = v.variant('type', [
       type: v.literal('run'),
       runId: runIdSchema,
       cellGenerations: cellGenerationsSchema,
+      heldCells: v.optional(cellNamesSchema),
       cells: v.pipe(
         v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_DROP_CELLS),
         v.array(runCellSchema)
@@ -236,10 +237,18 @@ export const hostMessageSchema = v.variant('type', [
     v.check(run => {
       const names = new Set(run.cells.map(cell => cell.name));
       return (
-        names.size === run.cellGenerations.length && run.cellGenerations.every(cell => names.has(cell.name))
+        names.size === run.cellGenerations.length &&
+        run.cellGenerations.every(cell => names.has(cell.name)) &&
+        (run.heldCells?.every(name => names.has(name)) ?? true)
       );
-    }, 'Every run cell names its incarnation.')
+    }, 'Every run cell, incarnation and held cell belongs to the complete manifest.')
   ),
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('start-cells'),
+    runId: runIdSchema,
+    cellGenerations: cellGenerationsSchema
+  }),
   v.strictObject({
     channel: channelSchema,
     type: v.literal('remount-views'),
@@ -299,7 +308,7 @@ export const hostMessageSchema = v.variant('type', [
   }),
   /** Stops a cell that runs on and on, as a Python or R loop that never ends. */
   v.strictObject({channel: channelSchema, type: v.literal('stop-cell'), cellName: textSchema}),
-  v.strictObject({channel: channelSchema, type: v.literal('drop-cells'), names: droppedNamesSchema}),
+  v.strictObject({channel: channelSchema, type: v.literal('drop-cells'), names: cellNamesSchema}),
   v.strictObject({
     channel: channelSchema,
     type: v.literal('tick'),

@@ -5,6 +5,7 @@ import {checkIsControlValue, controlSnapshotsSchema, findUnheldControl} from '#/
 import type {ControlDescriptor, ControlValue} from '#/schemas/controls.ts';
 import type {ChartLimits, ChartRedraw, DisplayValue} from '#/schemas/displays.ts';
 import {
+  cellNamesSchema,
   hostMessageSchema,
   MAX_DROP_CELLS,
   MAX_TICK_MS,
@@ -39,9 +40,20 @@ export type RuntimeHost = {
    * carries. `moduleUrlByPackage` is the build's, which a TypeScript cell's package imports load from. A
    * cell that imports a package it doesn't hold fails, naming the package. `restoreControls` restores
    * the last acknowledged checkpoint once, preserving author and export identities.
+   * `heldCells` defers those cells and their dependents while retaining the complete manifest.
    * @throws When package modules can't load or a restored control checkpoint is invalid.
    */
-  readonly run: (cells: readonly RunCell[], moduleUrlByPackage?: ReadonlyMap<string, string>) => number;
+  readonly run: (
+    cells: readonly RunCell[],
+    moduleUrlByPackage?: ReadonlyMap<string, string>,
+    options?: {readonly heldCells: readonly string[]}
+  ) => number;
+  /**
+   * Starts held targets and their imports once, retaining unrelated live modules and controls.
+   * Requests own their manifest and incarnations, so retired work cannot start a reused name.
+   * @throws For invalid or unknown names, no current manifest, or a disposed host.
+   */
+  readonly startCells: (names: readonly string[]) => void;
   /**
    * Remounts named view owners and their dependents in the current complete manifest, retaining other
    * cells and their live state. Empty requests do nothing, including after disposal. Duplicates count
@@ -118,9 +130,13 @@ type RowPicksInput = Omit<Extract<PickMessage, {readonly type: 'set-table-select
   readonly rowIds: readonly string[];
 };
 
-type ViewManifest = {readonly runId: number; readonly viewNames: Set<string>};
+type RunManifest = {
+  readonly runId: number;
+  readonly names: Set<string>;
+  readonly viewNames: Set<string>;
+};
 
-type ViewRemountMessage = Extract<HostMessage, {readonly type: 'remount-views'}>;
+type CellRequestMessage = Extract<HostMessage, {readonly type: 'remount-views' | 'start-cells'}>;
 
 type ChartOwner = {readonly chartId: number; readonly generation: number};
 
@@ -193,7 +209,7 @@ export function createRuntimeHost(
   const state: {
     isReady: boolean;
     isDisposed: boolean;
-    manifest: ViewManifest | undefined;
+    manifest: RunManifest | undefined;
     nextRunId: number;
     nextGeneration: number;
     waiting: readonly HostMessage[];
@@ -342,10 +358,12 @@ export function createRuntimeHost(
   });
 
   return {
-    run: (cells, moduleUrlByPackage = new Map()) => {
+    run: (cells, moduleUrlByPackage = new Map(), options) => {
       if (cells.length > MAX_DROP_CELLS) {
         throw new Error(`A run holds at most ${MAX_DROP_CELLS} cells.`);
       }
+      const names = new Set(cells.map(cell => cell.name));
+      const heldCells = readHeldCells(options?.heldCells, names);
       const packages = checkModuleUrls(moduleUrlByPackage);
       const runCells = cells.map(cell => {
         if (cell.restoreControls === undefined) {
@@ -360,7 +378,6 @@ export function createRuntimeHost(
       const runId = state.nextRunId;
       state.nextRunId += 1;
       chartQueries.reset();
-      const names = new Set(cells.map(cell => cell.name));
       const cellGenerations = [...names].map(name => {
         const known = generationByCell.get(name);
         if (known !== undefined) {
@@ -387,10 +404,12 @@ export function createRuntimeHost(
         runId,
         cells: runCells,
         cellGenerations,
+        heldCells,
         moduleUrlByPackage: packages
       };
       state.manifest = {
         runId,
+        names,
         viewNames: new Set(cells.flatMap(cell => (checkOwnsViewFrame(cell) ? [cell.name] : [])))
       };
       if (state.isReady) {
@@ -400,8 +419,19 @@ export function createRuntimeHost(
       }
       return runId;
     },
+    startCells: names => {
+      const message = prepareCellRequest(names, state, generationByCell, 'start-cells');
+      if (message === undefined) {
+        return;
+      }
+      if (state.isReady) {
+        send(message);
+      } else {
+        state.waiting = [...state.waiting, message];
+      }
+    },
     remountViews: names => {
-      const message = prepareViewRemount(names, state, generationByCell);
+      const message = prepareCellRequest(names, state, generationByCell, 'remount-views');
       if (message === undefined) {
         return;
       }
@@ -450,6 +480,7 @@ export function createRuntimeHost(
       queries.dropCells(dropped);
       chartQueries.dropCells(dropped);
       for (const name of dropped) {
+        state.manifest?.names.delete(name);
         state.manifest?.viewNames.delete(name);
         generationByCell.delete(name);
         visibleByCell.delete(name);
@@ -457,7 +488,7 @@ export function createRuntimeHost(
         selectModeByCell.delete(name);
       }
       state.waiting = state.waiting.map(message => {
-        if (message.type === 'remount-views') {
+        if (message.type === 'remount-views' || message.type === 'start-cells') {
           return {
             ...message,
             cellGenerations: message.cellGenerations.filter(cell => !dropped.has(cell.name))
@@ -469,6 +500,7 @@ export function createRuntimeHost(
         return {
           ...message,
           cells: message.cells.filter(cell => !dropped.has(cell.name)),
+          heldCells: message.heldCells?.filter(name => !dropped.has(name)),
           cellGenerations: message.cellGenerations.filter(cell => !dropped.has(cell.name))
         };
       });
@@ -567,32 +599,56 @@ export function checkSandboxOrigin(
   }
 }
 
+/** Refuses holds before any run, incarnation or query state changes. */
+function readHeldCells(
+  heldCells: readonly string[] | undefined,
+  names: ReadonlySet<string>
+): string[] | undefined {
+  if (heldCells === undefined) {
+    return undefined;
+  }
+  const parsed = v.safeParse(cellNamesSchema, heldCells);
+  if (!parsed.success) {
+    throw new Error(`A run can hold at most ${MAX_DROP_CELLS} valid cell names.`);
+  }
+  const unknown = parsed.output.find(name => !names.has(name));
+  if (unknown !== undefined) {
+    throw new Error(`cell:${unknown} isn't in the complete notebook.`);
+  }
+  return parsed.output;
+}
+
 /** Refuses unusable requests before binding names or sending any work. */
-function prepareViewRemount(
+function prepareCellRequest(
   names: readonly string[],
-  state: {readonly isDisposed: boolean; readonly manifest: ViewManifest | undefined},
-  generationByCell: ReadonlyMap<string, number>
-): ViewRemountMessage | undefined {
+  state: {readonly isDisposed: boolean; readonly manifest: RunManifest | undefined},
+  generationByCell: ReadonlyMap<string, number>,
+  kind: CellRequestMessage['type']
+): CellRequestMessage | undefined {
   if (!Array.isArray(names) || names.length > MAX_DROP_CELLS) {
-    throw new Error(`A view remount names at most ${MAX_DROP_CELLS} cells.`);
+    const operation = kind === 'start-cells' ? 'cell start' : 'view remount';
+    throw new Error(`A ${operation} names at most ${MAX_DROP_CELLS} cells.`);
   }
   if (names.length === 0) {
     return undefined;
   }
   if (state.isDisposed) {
-    throw new Error("A disposed host can't remount views.");
+    const operation = kind === 'start-cells' ? 'start cells' : 'remount views';
+    throw new Error(`A disposed host can't ${operation}.`);
   }
-  return bindViewRemount(names, state.manifest, generationByCell);
+  return bindCellRequest(names, state.manifest, generationByCell, kind);
 }
 
 /** Binds all validated targets to one current manifest, or refuses the whole request. */
-function bindViewRemount(
+function bindCellRequest(
   names: readonly string[],
-  manifest: ViewManifest | undefined,
-  generationByCell: ReadonlyMap<string, number>
-): ViewRemountMessage {
+  manifest: RunManifest | undefined,
+  generationByCell: ReadonlyMap<string, number>,
+  kind: CellRequestMessage['type']
+): CellRequestMessage {
   if (manifest === undefined) {
-    throw new Error('Run a complete notebook before remounting its views.');
+    const operation = kind === 'start-cells' ? 'starting its cells' : 'remounting its views';
+    throw new Error(`Run a complete notebook before ${operation}.`);
   }
   const cellGenerations = Array.from(new Set(names), name => ({
     name,
@@ -600,20 +656,21 @@ function bindViewRemount(
   }));
   const parsed = v.safeParse(hostMessageSchema, {
     channel: RUNTIME_CHANNEL,
-    type: 'remount-views',
+    type: kind,
     runId: manifest.runId,
     cellGenerations
   });
   if (!parsed.success) {
-    throw new Error(`These views can't be remounted: ${parsed.issues[0].message}`);
+    const operation = kind === 'start-cells' ? "cells can't be started" : "views can't be remounted";
+    throw new Error(`These ${operation}: ${parsed.issues[0].message}`);
   }
-  const unknown = cellGenerations.find(
-    cell => !manifest.viewNames.has(cell.name) || !generationByCell.has(cell.name)
-  );
+  const allowed = kind === 'start-cells' ? manifest.names : manifest.viewNames;
+  const unknown = cellGenerations.find(cell => !allowed.has(cell.name) || !generationByCell.has(cell.name));
   if (unknown !== undefined) {
-    throw new Error(`cell:${unknown.name} isn't a view in the current notebook.`);
+    const owner = kind === 'start-cells' ? 'cell' : 'view';
+    throw new Error(`cell:${unknown.name} isn't a ${owner} in the current notebook.`);
   }
-  return parsed.output as ViewRemountMessage;
+  return parsed.output as CellRequestMessage;
 }
 
 /** The port `url` names, or its scheme's own. */
@@ -717,7 +774,7 @@ function createChartQueries(
   state: {
     readonly isReady: boolean;
     readonly isDisposed: boolean;
-    readonly manifest: ViewManifest | undefined;
+    readonly manifest: RunManifest | undefined;
   },
   generationByCell: ReadonlyMap<string, number>,
   send: (message: HostMessage) => void

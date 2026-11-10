@@ -54,6 +54,7 @@ vi.mock('@typerionlabs/runtime', async importOriginal => {
     createRuntimeHost: (frame: HTMLIFrameElement, _origin: string, report: Runtime['report']) => {
       const host = {
         run: vi.fn(() => 1),
+        startCells: vi.fn(),
         dispose: vi.fn(),
         dropCells: vi.fn(),
         remountViews: vi.fn(),
