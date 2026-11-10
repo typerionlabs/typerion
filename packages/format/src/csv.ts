@@ -8,6 +8,11 @@ export type CsvRecord = readonly {readonly value: string; readonly from: number;
 
 type CsvField = CsvRecord[number];
 
+type CsvCursor = {
+  to: number;
+  quotedEnd: number | undefined;
+};
+
 export type CsvHeaderField = CsvRecord[number] & {
   readonly quotedEnd: number | undefined;
   readonly quotedValue: string | undefined;
@@ -24,6 +29,7 @@ export type CsvProblem = {
  */
 
 const QUOTE = '"';
+const ESCAPED_QUOTE = QUOTE + QUOTE;
 const DELIMITER = ',';
 const NEEDS_QUOTES_PATTERN = /[",\n\r]/;
 const UNCLOSED_QUOTE_MESSAGE = 'A quoted value has no closing quote.';
@@ -45,16 +51,17 @@ export function parseCsv(
   if (text === '') {
     return {records, problem: undefined};
   }
+  const cursor: CsvCursor = {to: 0, quotedEnd: undefined};
   let fields: CsvField[] = [];
   let index = 0;
   for (;;) {
-    const field = readField(text, index, delimiter);
+    const field = readField(text, index, delimiter, cursor, 'record');
     if (field === undefined) {
-      const problem = {from: index, to: text.length, message: UNCLOSED_QUOTE_MESSAGE};
+      const problem = createUnclosedQuoteProblem(index, text.length);
       return {records, problem};
     }
     fields.push(field);
-    index = field.to + (text[field.to] === '\r' && text[field.to + 1] === '\n' ? 2 : 1);
+    index = computeNextFieldStart(text, field.to);
     if (text[field.to] === delimiter) {
       continue;
     }
@@ -65,6 +72,25 @@ export function parseCsv(
       return {records, problem: undefined};
     }
   }
+}
+
+/** Checks syntax without materializing values or rows, leaving row-width validation to the caller. */
+export function findCsvSyntaxProblem(
+  text: string,
+  delimiter = DELIMITER
+): ReturnType<typeof parseCsv>['problem'] {
+  if (text === '') {
+    return undefined;
+  }
+  const cursor: CsvCursor = {to: 0, quotedEnd: undefined};
+  let index = 0;
+  while (index < text.length) {
+    if (readFieldBounds(text, index, delimiter, cursor) === 'unclosed') {
+      return createUnclosedQuoteProblem(index, text.length);
+    }
+    index = computeNextFieldStart(text, cursor.to);
+  }
+  return undefined;
 }
 
 /** Reads only the first record, retaining its CSV quote boundaries. */
@@ -80,14 +106,15 @@ export function readCsvHeader(
   if (text === '') {
     return {fields, end: 0, problem: undefined};
   }
+  const cursor: CsvCursor = {to: 0, quotedEnd: undefined};
   let index = 0;
   for (;;) {
-    const field = readField(text, index, delimiter, 'header');
+    const field = readField(text, index, delimiter, cursor, 'header');
     if (field === undefined) {
       return {
         fields,
         end: text.length,
-        problem: {from: index, to: text.length, message: UNCLOSED_QUOTE_MESSAGE}
+        problem: createUnclosedQuoteProblem(index, text.length)
       };
     }
     fields.push(field);
@@ -132,54 +159,72 @@ export function writeCsvField(value: string, delimiter: string): string {
     : value;
 }
 
-function readField(text: string, from: number, delimiter: string): CsvField | undefined;
-function readField(text: string, from: number, delimiter: string, mode: 'header'): CsvHeaderField | undefined;
 function readField(
   text: string,
   from: number,
   delimiter: string,
-  mode?: 'header'
-): CsvField | CsvHeaderField | undefined {
-  if (text[from] !== QUOTE) {
-    return readUnquotedField(text, from, delimiter, mode);
-  }
-  const quoted = readQuoted(text, from + 1);
-  if (quoted === 'unclosed') {
-    return undefined;
-  }
-  const to = findFieldEnd(text, quoted.end, delimiter);
-  const value = quoted.value + text.slice(quoted.end, to);
-  if (mode === 'header') {
-    return {value, from, to, quotedEnd: quoted.end, quotedValue: quoted.value};
-  }
-  return {value, from, to};
-}
-
-function readUnquotedField(
+  cursor: CsvCursor,
+  mode: 'record'
+): CsvField | undefined;
+function readField(
   text: string,
   from: number,
   delimiter: string,
-  mode: 'header' | undefined
-): CsvField | CsvHeaderField {
-  const to = findFieldEnd(text, from, delimiter);
-  const value = text.slice(from, to);
+  cursor: CsvCursor,
+  mode: 'header'
+): CsvHeaderField | undefined;
+/** @sideEffect Advances `cursor` through the shared scanner. */
+function readField(
+  text: string,
+  from: number,
+  delimiter: string,
+  cursor: CsvCursor,
+  mode: 'record' | 'header'
+): CsvField | CsvHeaderField | undefined {
+  if (readFieldBounds(text, from, delimiter, cursor) === 'unclosed') {
+    return undefined;
+  }
+  const {to, quotedEnd} = cursor;
+  let value: string;
+  let quotedValue: string | undefined;
+  if (quotedEnd === undefined) {
+    value = text.slice(from, to);
+  } else {
+    quotedValue = text.slice(from + 1, quotedEnd - 1).replaceAll(ESCAPED_QUOTE, QUOTE);
+    value = quotedValue + text.slice(quotedEnd, to);
+  }
   if (mode === 'header') {
-    return {value, from, to, quotedEnd: undefined, quotedValue: undefined};
+    return {value, from, to, quotedEnd, quotedValue};
   }
   return {value, from, to};
 }
 
-function readQuoted(text: string, from: number): {readonly value: string; readonly end: number} | 'unclosed' {
-  const parts: string[] = [];
+/** @sideEffect Mutates `cursor` only after reading a complete field, without constructing its value. */
+function readFieldBounds(
+  text: string,
+  from: number,
+  delimiter: string,
+  cursor: CsvCursor
+): 'complete' | 'unclosed' {
+  const isQuoted = text[from] === QUOTE;
+  const quotedEnd = isQuoted ? findQuotedEnd(text, from + 1) : undefined;
+  if (isQuoted && quotedEnd === undefined) {
+    return 'unclosed';
+  }
+  cursor.quotedEnd = quotedEnd;
+  cursor.to = findFieldEnd(text, quotedEnd ?? from, delimiter);
+  return 'complete';
+}
+
+function findQuotedEnd(text: string, from: number): number | undefined {
   let index = from;
   for (;;) {
     const close = text.indexOf(QUOTE, index);
     if (close === -1) {
-      return 'unclosed';
+      return undefined;
     }
-    parts.push(text.slice(index, close));
     if (text[close + 1] !== QUOTE) {
-      return {value: parts.join(QUOTE), end: close + 1};
+      return close + 1;
     }
     index = close + 2;
   }
@@ -192,4 +237,15 @@ function findFieldEnd(text: string, from: number, delimiter: string): number {
     }
   }
   return text.length;
+}
+
+function computeNextFieldStart(text: string, to: number): number {
+  return to + (text[to] === '\r' && text[to + 1] === '\n' ? 2 : 1);
+}
+
+function createUnclosedQuoteProblem(
+  from: number,
+  to: number
+): NonNullable<ReturnType<typeof parseCsv>['problem']> {
+  return {from, to, message: UNCLOSED_QUOTE_MESSAGE};
 }

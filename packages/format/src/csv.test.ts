@@ -1,7 +1,19 @@
+import {Worker} from 'node:worker_threads';
+
+import fc from 'fast-check';
 import {describe, expect, it} from 'vite-plus/test';
 
 import {parseCsv, readCsvHeader} from '#/csv.ts';
-import {writeCsv} from '#/data.ts';
+import {findCsvSyntaxProblem, writeCsv} from '#/data.ts';
+
+/*
+ * Constants.
+ */
+
+const CSV_GRAMMAR_SEED = 0x435356;
+const CSV_GRAMMAR_RUNS = 300;
+const RESOURCE_INPUT_BYTES = 10 * 1024 * 1024;
+const RESOURCE_HEAP_MIB = 64;
 
 /*
  * Tests.
@@ -72,3 +84,79 @@ describe('first CSV record', () => {
     expect(header.end).toBe(source.indexOf('\r\nvalue'));
   });
 });
+
+describe('CSV syntax without a table', () => {
+  it('accepts ragged records and preserves quoted tails in either delimiter', () => {
+    expect(findCsvSyntaxProblem('a,b\n1\n2,3,4\n')).toBeUndefined();
+    expect(findCsvSyntaxProblem('a\tb\r\n1\r\n2\t3\t4', '\t')).toBeUndefined();
+    expect(findCsvSyntaxProblem('"a""b"tail,c\r\n1')).toBeUndefined();
+  });
+
+  it('reports a late unclosed quote at its original UTF16 span', () => {
+    const source = 'name,note\r\n🪐,value\r\nmilo,"open';
+    expect(findCsvSyntaxProblem(source)).toEqual({
+      from: source.indexOf('"open'),
+      to: source.length,
+      message: 'A quoted value has no closing quote.'
+    });
+  });
+
+  it('agrees with the value reader across arbitrary quote and record boundaries', () => {
+    const source = fc
+      .array(fc.constantFrom('a', '"', ',', '\t', '\r', '\n', '🪐'), {
+        maxLength: 120
+      })
+      .map(parts => parts.join(''));
+    fc.assert(
+      fc.property(source, fc.constantFrom(',', '\t'), (text, delimiter) => {
+        expect(findCsvSyntaxProblem(text, delimiter)).toEqual(parseCsv(text, delimiter).problem);
+      }),
+      {seed: CSV_GRAMMAR_SEED, numRuns: CSV_GRAMMAR_RUNS}
+    );
+  });
+
+  it('checks millions of fields and escapes inside a bounded native heap', async () => {
+    expect(await readBoundedSyntaxCases()).toEqual({
+      plain: undefined,
+      escaped: undefined,
+      late: {
+        from: RESOURCE_INPUT_BYTES,
+        to: RESOURCE_INPUT_BYTES + '"open'.length,
+        message: 'A quoted value has no closing quote.'
+      }
+    });
+  });
+});
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Runs and stops a heap-limited native scanner worker. */
+async function readBoundedSyntaxCases(): Promise<unknown> {
+  const entry = new URL('./csv.ts', import.meta.url).href;
+  const code = `
+    import {parentPort} from 'node:worker_threads';
+    import {findCsvSyntaxProblem} from ${JSON.stringify(entry)};
+    const source = ','.repeat(${RESOURCE_INPUT_BYTES});
+    const plain = findCsvSyntaxProblem(source);
+    const late = findCsvSyntaxProblem(source + '"open');
+    const escaped = findCsvSyntaxProblem('"' + '""'.repeat(${RESOURCE_INPUT_BYTES / 2}) + '"');
+    parentPort.postMessage({plain, escaped, late});
+  `;
+  const worker = new Worker(new URL('data:text/javascript,' + encodeURIComponent(code)), {
+    execArgv: [],
+    resourceLimits: {maxOldGenerationSizeMb: RESOURCE_HEAP_MIB}
+  });
+  try {
+    return await new Promise<unknown>((resolve, reject) => {
+      worker.once('message', resolve);
+      worker.once('error', reject);
+      worker.once('exit', code => {
+        reject(new Error('The bounded CSV worker exited without a result: ' + code + '.'));
+      });
+    });
+  } finally {
+    await worker.terminate();
+  }
+}

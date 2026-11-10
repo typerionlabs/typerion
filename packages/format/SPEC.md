@@ -312,6 +312,11 @@ The CSV must read as a table:
 - One final line break ends the last row. A blank line after it is a row of one empty field.
 - An empty source is an empty table.
 
+For syntax-only consumers, `@typerionlabs/format/data` exports
+`findCsvSyntaxProblem(text, delimiter)`. It scans without materializing values or rows and returns
+the same original-source error span and message as `parseCsv`. It does not enforce row width,
+so syntax-valid ragged CSV and TSV remain accepted. Data cells still apply the table rules above.
+
 ### Header names in the file
 
 Only the header names use the common percent encoding in a notebook file. Data values are ordinary
