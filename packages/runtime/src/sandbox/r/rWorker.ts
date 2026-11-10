@@ -18,8 +18,8 @@ import type {WebR} from '#/sandbox/r/webR.ts';
 import {createReaderFileKey, createReaderFileStager} from '#/sandbox/readerFiles.ts';
 import type {ReaderFileSystem, ReaderFileWriter} from '#/sandbox/readerFiles.ts';
 import type {LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
-import {MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/controls.ts';
 import type {NativeFileControl} from '#/schemas/controls.ts';
+import {MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/controls.ts';
 import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES} from '#/schemas/messages.ts';
 
 /*

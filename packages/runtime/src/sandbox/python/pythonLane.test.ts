@@ -162,7 +162,6 @@ describe('Python cells, with Pyodide live from its CDN', () => {
         ['unknown', 'null'],
         ['point', '[1.5, "x"]'],
         ['aware', '2026-11-06T12:00:00.000Z'],
-        ['not_a_time', '[null]'],
         ['lows', '[NaN, -Infinity]'],
         ['ring', 'Python list'],
         ['triple', 'Python function']

@@ -57,6 +57,280 @@ _printer = [lambda cell, generation, level, text: None]
 _reader_files = contextvars.ContextVar('typerion_reader_files', default=None)
 _reader_value = [None]
 _reader_key = [None]
+_make_pick = [None]
+
+
+def _library(value):
+    module = type(value).__module__.split('.')[0]
+    return module if module in ('polars', 'pandas', 'numpy') else None
+
+
+def _all(value, flag):
+    library = _library(value)
+    if library == 'polars':
+        import polars as pl
+        return pl.lit(flag) if type(value).__name__ == 'Expr' else pl.Series([flag] * len(value))
+    if library == 'pandas' and hasattr(value, 'index'):
+        import pandas as pd
+        return pd.Series(flag, index=value.index)
+    if library == 'numpy' and hasattr(value, 'shape') and value.shape:
+        import numpy as np
+        return np.full(value.shape, flag)
+    if isinstance(value, list):
+        return [flag] * len(value)
+    return flag
+
+
+
+def _category_text(value):
+    if _library(value) == 'numpy' and hasattr(value, 'item'):
+        return _category_text(value.item())
+    if isinstance(value, bool):
+        return 'true' if value else 'false'
+    if value is None:
+        return 'null'
+    if isinstance(value, (int, float)):
+        return str(js.String(value))
+    return str(value)
+
+
+def _category_in(value, categories):
+    names = {_category_text(category) for category in categories}
+    library = _library(value)
+    if library == 'polars':
+        import polars as pl
+        return value.map_batches(
+            lambda series: series.map_elements(lambda item: _category_text(item) in names, return_dtype=pl.Boolean, skip_nulls=False),
+            return_dtype=pl.Boolean,
+        ) if type(value).__name__ == 'Expr' else value.map_elements(
+            lambda item: _category_text(item) in names, return_dtype=pl.Boolean, skip_nulls=False
+        )
+    if library == 'pandas' and hasattr(value, 'map'):
+        return value.map(lambda item: _category_text(item) in names)
+    if library == 'numpy':
+        import numpy as np
+        return np.vectorize(lambda item: _category_text(item) in names, otypes=[bool])(value)
+    if isinstance(value, list):
+        return [_category_text(item) in names for item in value]
+    return _category_text(value) in names
+
+def _datetime_microseconds(moment):
+    aware = datetime.datetime(
+        moment.year, moment.month, moment.day, moment.hour, moment.minute, moment.second,
+        moment.microsecond, tzinfo=moment.tzinfo if moment.tzinfo is not None else datetime.timezone.utc, fold=moment.fold,
+    )
+    delta = aware - datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
+    return (delta.days * 86400 + delta.seconds) * 1000000 + delta.microseconds
+
+
+def _point_same(value, picked):
+    if value is None and isinstance(picked, (datetime.date, datetime.datetime)):
+        return False
+    if _library(value) == 'pandas':
+        import pandas as pd
+        if pd.isna(value):
+            return False
+    if type(value).__name__ == 'datetime64':
+        value = value.astype('datetime64[us]').item()
+    if _library(value) == 'numpy' and hasattr(value, 'item'):
+        value = value.item()
+    if value is None and isinstance(picked, (datetime.date, datetime.datetime)):
+        return False
+    if isinstance(value, (datetime.date, datetime.datetime)) or isinstance(picked, (datetime.date, datetime.datetime)):
+        def moment(item):
+            if isinstance(item, datetime.date):
+                if not isinstance(item, datetime.datetime):
+                    item = datetime.datetime(item.year, item.month, item.day)
+                return _datetime_microseconds(item) / 1000
+            try:
+                return float(js.Number(item))
+            except (TypeError, ValueError):
+                return float('nan')
+        return moment(value) == moment(picked)
+    if isinstance(value, bool) or isinstance(picked, bool):
+        return isinstance(value, bool) and isinstance(picked, bool) and value == picked
+    if isinstance(value, (str, int, float)) and isinstance(picked, (str, int, float)):
+        return value == picked or _category_text(value) == _category_text(picked)
+    return value is picked
+
+
+def _point_in(value, picked):
+    library = _library(value)
+    if library == 'polars':
+        import polars as pl
+        return value.map_batches(
+            lambda series: series.map_elements(lambda item: _point_same(item, picked), return_dtype=pl.Boolean, skip_nulls=False),
+            return_dtype=pl.Boolean,
+        ) if type(value).__name__ == 'Expr' else value.map_elements(
+            lambda item: _point_same(item, picked), return_dtype=pl.Boolean, skip_nulls=False
+        )
+    if library == 'pandas':
+        return value.map(lambda item: _point_same(item, picked)) if hasattr(value, 'map') else _point_same(value, picked)
+    if library == 'numpy':
+        import numpy as np
+        if value.ndim == 0:
+            return _point_same(value[()], picked)
+        return np.fromiter((_point_same(value[index], picked) for index in np.ndindex(value.shape)), dtype=bool).reshape(value.shape)
+    if isinstance(value, list):
+        return [_point_same(item, picked) for item in value]
+    return _point_same(value, picked)
+
+
+def _between(value, low, high, open_end):
+    if _library(value) == 'pandas':
+        import pandas as pd
+        if not isinstance(value, pd.Series) and pd.isna(value):
+            return False
+    if _library(value) == 'pandas' and isinstance(value, pd.Series) and getattr(value.dtype, 'tz', None) is not None:
+        sample = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
+    else:
+        sample = _sample(value)
+    low, high = _like(sample, low), _like(sample, high)
+    closed = {'start': 'right', 'end': 'left'}.get(open_end, 'both')
+    library = _library(value)
+    if library == 'polars':
+        return value.is_between(low, high, closed=closed)
+    if library == 'pandas':
+        import pandas as pd
+        if isinstance(value, pd.Series):
+            return value.between(low, high, inclusive=closed)
+    def check(item):
+        after = item > low if open_end == 'start' else item >= low
+        before = item < high if open_end == 'end' else item <= high
+        return after & before
+    if isinstance(value, list):
+        return [bool(check(item)) for item in value]
+    if library == 'pandas':
+        return bool(check(value))
+    return check(value)
+
+
+def _sample(value):
+    if type(value).__name__ == 'Expr':
+        return None
+    try:
+        for item in value:
+            if item is None:
+                continue
+            if _library(item) == 'pandas':
+                import pandas as pd
+                if pd.isna(item):
+                    continue
+            return item
+    except TypeError:
+        return value
+    return None
+
+
+def _like(sample, bound):
+    if not isinstance(bound, (datetime.date, datetime.datetime)):
+        return bound
+    if isinstance(sample, str):
+        return bound.isoformat()
+    if isinstance(sample, datetime.datetime):
+        moment = bound if isinstance(bound, datetime.datetime) else datetime.datetime(bound.year, bound.month, bound.day)
+        if sample.tzinfo is not None and sample.utcoffset() is not None:
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=datetime.timezone.utc)
+            return moment
+        return moment.replace(tzinfo=None)
+    if type(sample).__name__ == 'datetime64':
+        import numpy as np
+        return np.datetime64(bound)
+    return bound
+
+
+class _ChartPick:
+    def __init__(self, data):
+        self._data = data
+        kind = data['kind']
+        if kind == 'xy':
+            self.x = _new_pick(data['x'])
+            self.y = _new_pick(data['y'])
+        elif kind == 'point':
+            self.row = data['row']
+            self.x = data['x']
+        elif kind == 'points':
+            self.rows = data['rows']
+
+    @property
+    def is_picked(self):
+        kind = self._data['kind']
+        if kind == 'xy':
+            return self.x.is_picked or self.y.is_picked
+        if kind == 'point':
+            return self._data['isPicked']
+        if kind == 'points':
+            return bool(self.rows)
+        return self._data['part']['kind'] != 'all'
+
+
+class _AxisPick(_ChartPick):
+
+    @property
+    def range(self):
+        part = self._data['part']
+        axis = self._data.get('axis') or {}
+        if axis.get('kind') == 'category':
+            return None
+        ends = part.get('range') if part['kind'] == 'range' else axis.get('extent')
+        if ends is None:
+            return None
+        if axis.get('kind') == 'time':
+            moments = [_python_moment(end) for end in ends]
+            if axis.get('isDays'):
+                return tuple(moment.date() if moment is not None else None for moment in moments)
+            return tuple(moment.replace(tzinfo=None) if moment is not None else None for moment in moments)
+        return tuple(ends)
+
+    @property
+    def categories(self):
+        part = self._data['part']
+        axis = self._data.get('axis') or {}
+        if part['kind'] == 'categories':
+            return list(part['categories'])
+        return list(axis['categories']) if axis.get('kind') == 'category' else None
+
+    def contains(self, value):
+        part = self._data['part']
+        if part['kind'] == 'categories':
+            return _category_in(value, part['categories'])
+        if part['kind'] == 'range':
+            low, high = self.range
+            return _between(value, low, high, part.get('open'))
+        return _all(value, True)
+
+
+class _PointPick(_ChartPick):
+    def contains(self, value):
+        return _point_in(value, self.x) if self.is_picked else _all(value, False)
+
+
+class _XYchartPick(_ChartPick):
+    def contains(self, x, y):
+        first, second = self.x.contains(x), self.y.contains(y)
+        if isinstance(first, list) and isinstance(second, list):
+            if len(first) != len(second):
+                raise ValueError('Both XY columns must have the same length.')
+            return [a and b for a, b in zip(first, second)]
+        if isinstance(first, list) and isinstance(second, bool):
+            return [item and second for item in first]
+        if isinstance(first, bool) and isinstance(second, list):
+            return [first and item for item in second]
+        if isinstance(first, bool) and isinstance(second, bool):
+            return first and second
+        return first & second
+
+
+def _new_pick(data):
+    kind = data['kind']
+    if kind == 'axis':
+        return _AxisPick(data)
+    if kind == 'point':
+        return _PointPick(data)
+    if kind == 'xy':
+        return _XYchartPick(data)
+    return _ChartPick(data)
 _reader_limits = {}
 
 
@@ -105,10 +379,11 @@ def _reader_file(reference_key):
     return wrapper
 
 
-def configure_reader_files(read_value, read_key, limits):
+def configure_reader_files(read_value, read_key, limits, make_pick):
     """Keep native values tied to an explicit file key and their current staging namespace."""
     _reader_value[0] = read_value
     _reader_key[0] = read_key
+    _make_pick[0] = make_pick
     _reader_limits.update(limits)
 
 
@@ -367,14 +642,16 @@ def _share_all(inputs):
         del sys.modules[path]
     _imported.clear()
     _package(_CELL_PACKAGE)
+    made = {}
     for path, shared in inputs.items():
-        _share(path, shared)
+        _share(path, shared, made)
 
 
-def _share(path, shared):
+def _share(path, shared, made):
     # A Python cell's own objects, or another language's values in their Python form.
     language = shared['language']
-    values = _cell_objects.get(path) if language == 'python' else _from_js(shared['values'], {}, shared.get('columnTypes'))
+    picks = {id(entry['target']): entry['data'] for entry in shared.get('pickReferences', [])}
+    values = _cell_objects.get(path) if language == 'python' else _from_js(shared['values'], made, shared.get('columnTypes'), picks)
     if values is None:
         raise _CellError(path + ' ran in a Python that has since stopped, so it runs again before this cell.')
     if language == 'python':
@@ -413,27 +690,31 @@ def _shared_of(namespace, module_path):
     shared = {name: namespace[name] for name in names}
     exports = {}
     code = {}
+    picks = {}
     for name, value in shared.items():
-        plain = _plain_or_none(value)
+        previous_picks = set(picks)
+        plain = _plain_or_none(value, picks)
         if plain is not None and _has_js_form(plain[0]):
             exports[name] = plain[0]
         else:
+            for key in picks.keys() - previous_picks:
+                del picks[key]
             code[name] = type(value).__name__
     _cell_objects[module_path] = shared
     _retain_table_columns(module_path, shared)
     return {'exports': exports, 'code': code}
 
 
-def _plain_or_none(value):
+def _plain_or_none(value, picks):
     # A value that holds itself stays in Python, as code does, since only Python can hold it.
     try:
         rows = _plain(value)
-        return (_for_js(rows, set(), _frame_columns(value, rows)),)
+        return (_for_js(rows, set(), _frame_columns(value, rows), picks),)
     except _HoldsItself:
         return None
 
 
-def _from_js(value, made, column_types=None):
+def _from_js(value, made, column_types=None, picks=None):
     # A value as the value model gives it to Python: null as None, a Date as a datetime in UTC, a big
     # integer as an int, and binary as bytes. Pyodide leaves those as JavaScript objects. `made` holds
     # each container already made, so one that holds itself does so in Python too.
@@ -452,9 +733,17 @@ def _from_js(value, made, column_types=None):
         return _reader_file(_reader_key[0](value))
     if isinstance(value, (dict, list)) and id(value) in made:
         return made[id(value)]
+    if isinstance(value, dict) and picks is not None and id(value) in picks:
+        payload_columns = column_types.get('data') if column_types else None
+        kind = picks[id(value)]['kind']
+        cls = {'axis': _AxisPick, 'point': _PointPick, 'xy': _XYchartPick}.get(kind, _ChartPick)
+        result = made[id(value)] = cls.__new__(cls)
+        data = _from_js(picks[id(value)], made, payload_columns, picks)
+        result.__init__(data)
+        return result
     if isinstance(value, dict):
         result = made[id(value)] = {}
-        result.update((key, _from_js(item, made, column_types.get(key) if column_types else None)) for key, item in value.items())
+        result.update((key, _from_js(item, made, column_types.get(key) if column_types else None, picks)) for key, item in value.items())
         return result
     if isinstance(value, list):
         result = made[id(value)] = []
@@ -463,20 +752,20 @@ def _from_js(value, made, column_types=None):
             _remember_table_columns(result, columns)
         children = column_types.get('values', {}) if column_types else {}
         result.extend(
-            _from_js(item, made, children.get(str(index)))
+            _from_js(item, made, children.get(str(index)), picks)
             for index, item in enumerate(value)
         )
         return result
     if isinstance(value, set):
-        return {_from_js(item, made) for item in value}
+        return {_from_js(item, made, None, picks) for item in value}
     return value
 
 
 def _python_moment(milliseconds):
     # An invalid Date, or one past the years Python holds, has no datetime, so it crosses as None.
     try:
-        return datetime.datetime.fromtimestamp(milliseconds / 1000, tz=datetime.timezone.utc)
-    except (ValueError, OverflowError, OSError):
+        return datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc) + datetime.timedelta(milliseconds=milliseconds)
+    except (ValueError, OverflowError, OSError, TypeError):
         return None
 
 
@@ -558,11 +847,22 @@ def _column_kind(rows, name):
     return next(iter(kinds)) if len(kinds) == 1 else 'text' if kinds else 'other'
 
 
-def _for_js(value, holding, column_types=None):
+def _for_js(value, holding, column_types=None, picks=None):
     # A value as the value model gives it to JavaScript. Pyodide turns None into undefined, which a
     # type that says null doesn't hold, so None is null. A datetime is a Date, a naive one read as UTC,
     # and a date is its midnight in UTC. `holding` is the containers being read, to find one that
     # holds itself.
+    if isinstance(value, _ChartPick):
+        if picks is not None and id(value) in picks:
+            return picks[id(value)]
+        placeholder = _make_pick[0](js.JSON.parse('{"kind":"points","rows":[]}'))
+        if picks is not None:
+            picks[id(value)] = placeholder
+        payload = to_js(_for_js(value._data, holding, None, picks), create_pyproxies=False, dict_converter=js.Object.fromEntries)
+        result = _make_pick[0](payload)
+        js.Reflect.deleteProperty(placeholder.data, 'rows')
+        js.Object.assign(placeholder.data, result.data)
+        return placeholder
     if value is None:
         return jsnull
     if isinstance(value, _ReaderFile):
@@ -578,29 +878,36 @@ def _for_js(value, holding, column_types=None):
     holding.add(id(value))
     try:
         if isinstance(value, dict):
-            return {key: _for_js(item, holding) for key, item in value.items()}
+            return {key: _for_js(item, holding, None, picks) for key, item in value.items()}
         if column_types is None:
             column_types = _find_table_columns(value)
         if column_types is not None:
-            rows = to_js([_for_js(item, holding) for item in value], create_pyproxies=False, dict_converter=js.Object.fromEntries)
+            rows = to_js([_for_js(item, holding, None, picks) for item in value], create_pyproxies=False, dict_converter=js.Object.fromEntries)
             rows.columnTypes = to_js(column_types, create_pyproxies=False, dict_converter=js.Object.fromEntries)
             return rows
-        return [_for_js(item, holding) for item in value]
+        return [_for_js(item, holding, None, picks) for item in value]
     finally:
         holding.discard(id(value))
 
 
 def _js_date(moment):
-    # A moment with no timestamp, as pandas' NaT, has no Date, so it crosses as null.
+    # NaT has no Date, so it crosses as null.
+    if _library(moment) == 'pandas':
+        import pandas as pd
+        if pd.isna(moment):
+            return jsnull
     try:
-        aware = moment if moment.tzinfo is not None else moment.replace(tzinfo=datetime.timezone.utc)
-        return js.Date.new(aware.timestamp() * 1000)
-    except (ValueError, OverflowError, OSError):
-        return jsnull
+        micros = _datetime_microseconds(moment)
+        milliseconds = micros // 1000 if micros >= 0 else -((-micros) // 1000)
+        return js.Date.new(milliseconds)
+    except (OverflowError, TypeError, ValueError):
+        raise _HoldsItself() from None
 
 
 def _has_js_form(value):
     # Code, such as a function, a class or an open file, has none, so only Python cells receive it.
+    if isinstance(value, _ChartPick):
+        return True
     try:
         to_js(value, create_pyproxies=False, dict_converter=js.Object.fromEntries)
     except Exception:

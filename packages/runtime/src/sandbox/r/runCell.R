@@ -24,6 +24,168 @@
 
   reader <- new.env(parent = emptyenv())
   reader$active <- FALSE
+  next_pick_id <- 0
+  pick_cache <- new.env(parent = emptyenv())
+  # Reference-free wire snapshots let discarded picks be collected without reading mutable bindings.
+  pick_registry <- new.env(parent = emptyenv())
+
+  # Base R exposes no weak references. Pinned `webr:::obj_address` avoids an `rlang` dependency.
+  pick_address <- function(value) {
+    address <- webr:::obj_address(value)
+    if (!is.character(address) || length(address) != 1 || is.na(address) || !nzchar(address)) {
+      stop("webR obj_address returned an invalid address", call. = FALSE)
+    }
+    address
+  }
+
+  pick_finalizer <- function(key) {
+    force(key)
+    function(value) rm(list = key, envir = pick_registry)
+  }
+
+  point_row <- function(row) {
+    if (is.null(row) || is.data.frame(row)) return(row)
+    columns <- lapply(row, function(cell) {
+      native_class <- is.null(attr(cell, "class")) || identical(class(cell), "Date") ||
+        identical(class(cell), c("POSIXct", "POSIXt")) || identical(class(cell), "factor") ||
+        identical(class(cell), c("ordered", "factor"))
+      if (is.atomic(cell) && length(cell) == 1 && is.null(dim(cell)) && native_class) cell else I(list(cell))
+    })
+    structure(columns, class = "data.frame", row.names = 1L)
+  }
+
+  date_value <- function(milliseconds) {
+    value <- as.POSIXct(milliseconds / 1000, origin = "1970-01-01", tz = "UTC")
+    attr(value, ".typerion_milliseconds") <- milliseconds
+    value
+  }
+
+  js_number <- function(x) {
+    if (is.null(x)) return(0)
+    if (is.logical(x) || is.numeric(x)) return(as.numeric(x))
+    if (!is.character(x)) return(NaN)
+    text <- trimws(x)
+    if (identical(text, "")) return(0)
+    if (grepl("^0[bB][01]+$", text)) {
+      digits <- strsplit(substring(text, 3), "", fixed = TRUE)[[1]]
+      return(sum(as.numeric(digits) * 2 ^ rev(seq_along(digits) - 1)))
+    }
+    if (grepl("^0[oO][0-7]+$", text)) {
+      digits <- strsplit(substring(text, 3), "", fixed = TRUE)[[1]]
+      return(sum(as.numeric(digits) * 8 ^ rev(seq_along(digits) - 1)))
+    }
+    if (!grepl("^(0[xX][0-9a-fA-F]+|[+-]?(Infinity|([0-9]+\\.?[0-9]*|\\.[0-9]+)([eE][+-]?[0-9]+)?))$", text)) return(NaN)
+    suppressWarnings(as.numeric(text))
+  }
+
+  point_same <- function(value, picked, keys) {
+    if (is.factor(value)) value <- as.character(value)
+    if (!is.null(value) && (length(value) != 1 || is.na(value))) return(FALSE)
+    value_date <- inherits(value, c("Date", "POSIXct"))
+    picked_date <- inherits(picked, c("Date", "POSIXct"))
+    if (value_date || picked_date) {
+      if (value_date) {
+        seconds <- as.numeric(as.POSIXct(value, tz = "UTC"))
+        return(isTRUE(seconds == keys$number / 1000))
+      }
+      return(isTRUE(js_number(value) == keys$number))
+    }
+    if (is.null(value) || is.null(picked)) return(is.null(value) && is.null(picked))
+    if (is.logical(value) || is.logical(picked)) {
+      return(is.logical(value) && is.logical(picked) && isTRUE(value == picked))
+    }
+    if (is.numeric(value) && is.numeric(picked)) return(isTRUE(value == picked))
+    if (is.character(value) && is.character(picked)) return(isTRUE(value == picked))
+    if (is.numeric(value) && is.character(picked)) return(isTRUE(value == keys$numericWord))
+    if (is.character(value) && is.numeric(picked)) return(isTRUE(value == keys$text))
+    FALSE
+  }
+
+  category_contains <- function(x, keys) {
+    if (is.list(x)) {
+      numeric_items <- vapply(x, function(value) is.numeric(value) && length(value) == 1, logical(1))
+      result <- rep(FALSE, length(x))
+      result[numeric_items] <- unlist(x[numeric_items]) %in% unlist(keys$numbers)
+      text <- vapply(x[!numeric_items], function(value) {
+        if (is.null(value)) return("null")
+        if (is.logical(value) && length(value) == 1) return(tolower(as.character(value)))
+        if (length(value) == 1) return(as.character(value))
+        NA_character_
+      }, character(1))
+      result[!numeric_items] <- text %in% unlist(keys$text)
+      return(result)
+    }
+    if (is.numeric(x)) return(x %in% unlist(keys$numbers))
+    values <- if (is.logical(x)) tolower(as.character(x)) else as.character(x)
+    values %in% unlist(keys$text)
+  }
+
+  pick_value <- function(data, key = NULL, category_keys = NULL) {
+    if (!is.null(key) && exists(as.character(key), envir = pick_cache, inherits = FALSE)) {
+      return(get(as.character(key), envir = pick_cache, inherits = FALSE))
+    }
+    next_pick_id <<- next_pick_id + 1
+    id <- next_pick_id
+    self <- new.env(parent = emptyenv())
+    kind <- data$kind
+    if (identical(kind, "xy")) {
+      self$x <- pick_value(data$x, category_keys = category_keys$x)
+      self$y <- pick_value(data$y, category_keys = category_keys$y)
+      self$is_picked <- self$x$is_picked || self$y$is_picked
+      self$contains <- function(x, y) self$x$contains(x) & self$y$contains(y)
+    } else if (identical(kind, "point")) {
+      self$is_picked <- isTRUE(data$isPicked)
+      self$row <- point_row(data$row)
+      self$x <- data$x
+      self$contains <- function(x) {
+        if (!self$is_picked) return(rep(FALSE, length(x)))
+        vapply(seq_along(x), function(index) {
+          value <- if (is.list(x)) x[[index]] else x[index]
+          point_same(value, self$x, category_keys)
+        }, logical(1))
+      }
+    } else if (identical(kind, "points")) {
+      self$rows <- data$rows
+      self$is_picked <- if (is.data.frame(data$rows)) nrow(data$rows) > 0 else length(data$rows) > 0
+    } else {
+      part <- data$part
+      axis <- data$axis
+      self$is_picked <- !identical(part$kind, "all")
+      ends <- if (identical(part$kind, "range")) part$range else axis$extent
+      if (!is.null(ends) && identical(axis$kind, "time")) {
+        if (isTRUE(axis$isDays)) ends <- as.Date(ends / 86400000, origin = "1970-01-01")
+        else ends <- date_value(ends)
+      }
+      self$range <- ends
+      self$categories <- if (identical(part$kind, "categories")) part$categories else axis$categories
+      self$contains <- function(x) {
+        if (identical(part$kind, "categories")) {
+          if (is.null(category_keys)) {
+            values <- if (is.logical(x)) tolower(as.character(x)) else as.character(x)
+            return(values %in% as.character(part$categories))
+          }
+          return(category_contains(x, category_keys))
+        }
+        if (!identical(part$kind, "range")) return(rep(TRUE, length(x)))
+        low <- if (identical(part$open, "start")) x > self$range[1] else x >= self$range[1]
+        high <- if (identical(part$open, "end")) x < self$range[2] else x <= self$range[2]
+        low & high
+      }
+    }
+    class(self) <- "typerion_pick"
+    address <- pick_address(self)
+    assign(address, list(id = id, data = to_js(data)), envir = pick_registry)
+    reg.finalizer(self, pick_finalizer(address))
+    if (!is.null(key)) assign(as.character(key), self, envir = pick_cache)
+    self
+  }
+
+  read_pick <- function(value) {
+    if (!is.environment(value)) return(NULL)
+    address <- pick_address(value)
+    if (!exists(address, envir = pick_registry, inherits = FALSE)) return(NULL)
+    get(address, envir = pick_registry, inherits = FALSE)
+  }
 
   file_value <- function(path, name, size, type, multiple = FALSE, reference_keys, namespaces, generations) {
     structure(as.character(path), name = as.character(name), size = as.numeric(size),
@@ -241,7 +403,24 @@
   vec <- function(x) {
     if (is.factor(x)) return(list(t = "factor", levels = levels(x), v = as.character(x)))
     if (inherits(x, "Date")) return(list(t = "date", v = format(x, "%Y-%m-%d")))
-    if (inherits(x, "POSIXct")) return(list(t = "time", v = format(x, "%Y-%m-%dT%H:%M:%OS3Z", tz = "UTC")))
+    if (inherits(x, "POSIXct")) {
+      values <- format(x, "%Y-%m-%dT%H:%M:%OS3Z", tz = "UTC")
+      milliseconds <- attr(x, ".typerion_milliseconds", exact = TRUE)
+      if (is.numeric(milliseconds) && length(milliseconds) == length(x)) {
+        matches <- !is.na(milliseconds) & !is.na(x) & as.numeric(x) == milliseconds / 1000
+        for (index in which(matches)) {
+          seconds <- floor(milliseconds[index] / 1000)
+          parts <- as.POSIXlt(as.POSIXct(seconds, origin = "1970-01-01", tz = "UTC"), tz = "UTC")
+          year <- parts$year + 1900
+          if (year >= 1 && year <= 9999) {
+            values[index] <- sprintf("%04d-%02d-%02dT%02d:%02d:%02d.%03dZ",
+              year, parts$mon + 1, parts$mday, parts$hour, parts$min, as.integer(parts$sec),
+              as.integer(milliseconds[index] - seconds * 1000))
+          }
+        }
+      }
+      return(list(t = "time", v = values))
+    }
     if (is.logical(x)) return(list(t = "lgl", v = as.vector(x)))
     if (is.numeric(x)) return(list(t = "num", v = as.double(x)))
     if (is.character(x)) return(list(t = "chr", v = as.vector(x)))
@@ -252,6 +431,11 @@
   # its levels, a date its day, and anything R alone can use, such as a function or an `lm` model, says
   # so.
   to_js <- function(x, depth = 0) {
+    if (inherits(x, "typerion_pick")) {
+      picked <- read_pick(x)
+      if (is.null(picked)) return(list(t = "r"))
+      return(list(t = "pick", id = picked$id, data = picked$data))
+    }
     if (inherits(x, "typerion_file")) {
       reference_keys <- attr(x, ".typerion_key", exact = TRUE)
       namespaces <- attr(x, ".typerion_module", exact = TRUE)
@@ -292,7 +476,7 @@
     if (is.list(x) && is.null(attr(x, "class"))) {
       values <- unname(lapply(x, to_js, depth = depth + 1))
       named <- names(x)
-      if (!is.null(named) && all(nzchar(named))) return(list(t = "object", names = named, values = values))
+      if (!is.null(named) && !anyDuplicated(named)) return(list(t = "object", names = named, values = values))
       return(list(t = "array", values = values))
     }
     list(t = "r")
@@ -363,12 +547,14 @@
       reader$call <- NULL
       reader$kept <- NULL
       reader$records <- list()
+      pick_cache <<- new.env(parent = emptyenv())
     }, add = TRUE)
     live <- as.character(unlist(eval(parse(text = live_code))))
     for (loaded in loadedNamespaces()) {
       is_cell <- startsWith(loaded, cell_prefix)
       if (is_cell && (!(loaded %in% live) || loaded == namespace)) unregister(loaded)
     }
+    pick_cache <<- new.env(parent = emptyenv())
     inputs <- eval(parse(text = inputs_code))
     rm(list = ls(imported, all.names = TRUE), envir = imported)
     for (path in names(inputs)) {

@@ -1,5 +1,8 @@
 import * as v from 'valibot';
 
+import {checkIsReaderFileLeaf} from '#/sandbox/nativeLeaf.ts';
+import {preparePickClone, registerPickReferences} from '#/sandbox/pickTransport.ts';
+import type {PickReference} from '#/sandbox/pickTransport.ts';
 import {prepareTableClone, restoreTableColumns} from '#/sandbox/tableColumns.ts';
 import type {LaneInput, LaneLanguage} from '#/sandbox/workerLane.ts';
 import {fileChoiceSchema} from '#/schemas/controls.ts';
@@ -73,10 +76,6 @@ type ReaderCloneTransport = {
   readonly occurrences: ReadonlySet<ReaderCaptureOccurrence>;
 };
 
-type ReaderNativeLeafConstructor = {
-  readonly [Symbol.hasInstance]: (value: unknown) => boolean;
-};
-
 /*
  * Constants.
  */
@@ -94,54 +93,6 @@ const EMPTY_FILE_OCCURRENCES: readonly ReaderFileOccurrence[] = [];
 const EMPTY_CAPTURE_FILE_OCCURRENCES: ReadonlySet<ReaderCaptureOccurrence> = new Set();
 const EMPTY_FILE_REFERENCES: readonly ReaderFileReference[] = [];
 const EMPTY_NATIVE_FILE_STARTS: readonly NativeFileStart[] = [];
-
-/**
- * Native clone copies intrinsic payloads, not arbitrary expandos. FileList remains a File container.
- * Catalog:
- * https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm#supported_types
- */
-const READER_NATIVE_LEAF_CONSTRUCTORS = [
-  ...[
-    'Blob',
-    'Date',
-    'RegExp',
-    'Error',
-    'Number',
-    'Boolean',
-    'String',
-    'BigInt',
-    'ArrayBuffer',
-    'SharedArrayBuffer',
-    'AudioData',
-    'CropTarget',
-    'CryptoKey',
-    'DOMException',
-    'DOMMatrix',
-    'DOMMatrixReadOnly',
-    'DOMPoint',
-    'DOMPointReadOnly',
-    'DOMQuad',
-    'DOMRect',
-    'DOMRectReadOnly',
-    'EncodedAudioChunk',
-    'EncodedVideoChunk',
-    'FencedFrameConfig',
-    'FileSystemDirectoryHandle',
-    'FileSystemFileHandle',
-    'FileSystemHandle',
-    'GPUCompilationInfo',
-    'GPUCompilationMessage',
-    'GPUPipelineError',
-    'ImageBitmap',
-    'ImageData',
-    'RTCCertificate',
-    'RTCEncodedAudioFrame',
-    'RTCEncodedVideoFrame',
-    'VideoFrame',
-    'WebTransportError'
-  ].map((name): unknown => Reflect.get(globalThis, name)),
-  typeof WebAssembly === 'undefined' ? undefined : WebAssembly.Module
-].filter((constructor): constructor is ReaderNativeLeafConstructor => typeof constructor === 'function');
 
 /** @sideEffect Owns native files until their choice or importing namespace is replaced or retired. */
 export function createReaderFileStager(fs: ReaderFileSystem) {
@@ -338,18 +289,23 @@ export function captureReaderValue<Value>(value: Value): {readonly value: Value}
   if (value === null || typeof value !== 'object' || checkIsReaderFileLeaf(value)) {
     return captureReaderLeaf(value);
   }
-  const transport = prepareReaderSnapshot(value);
-  if (transport === undefined) {
+  const snapshot = prepareReaderSnapshot(value);
+  if (snapshot === undefined) {
     return undefined;
   }
   let captured: ReaderCloneTransport;
   try {
-    captured = structuredClone(transport);
+    captured = structuredClone(snapshot.transport);
   } catch {
     return undefined;
   }
   restoreReaderSnapshot(captured);
-  return {value: captured.table.value as Value};
+  if (!snapshot.hasPicks) {
+    return {value: captured.table.value as Value};
+  }
+  const cloned = captured.table.value as {value: Value; picks: PickReference[]};
+  registerPickReferences(cloned.picks);
+  return {value: cloned.value};
 }
 
 /** @sideEffect Clones a native leaf once and retains its known file identity. */
@@ -371,11 +327,18 @@ function captureReaderLeaf<Value>(value: Value): {readonly value: Value} | undef
 }
 
 /** @sideEffect Collects sidecars without accessors and probes native refusal only if preparation fails. */
-function prepareReaderSnapshot(value: unknown): ReaderCloneTransport | undefined {
+function prepareReaderSnapshot(
+  value: unknown
+): {transport: ReaderCloneTransport; hasPicks: boolean} | undefined {
   try {
-    const table = prepareTableClone(value);
+    const picks = preparePickClone(value);
+    const hasPicks = picks.picks.length !== 0;
+    const table = prepareTableClone(hasPicks ? picks : picks.value);
     const files = collectCaptureFileMetadata(table);
-    return {table, occurrences: files.isDataGraph ? files.occurrences : EMPTY_CAPTURE_FILE_OCCURRENCES};
+    return {
+      transport: {table, occurrences: files.isDataGraph ? files.occurrences : EMPTY_CAPTURE_FILE_OCCURRENCES},
+      hasPicks
+    };
   } catch (preparationError) {
     // Native refusal is local to this export. Cloneable values must still report preparation faults.
     try {
@@ -601,25 +564,6 @@ function visitReaderFileGraph(part: unknown, containers: WeakSet<object>, onFile
     return visitReaderFileSet(part, containers, onFile);
   }
   return visitReaderFileProperties(part, containers, onFile);
-}
-
-function checkIsReaderFileLeaf(value: object): boolean {
-  if (Array.isArray(value)) {
-    return false;
-  }
-  const prototype: unknown = Object.getPrototypeOf(value);
-  if (prototype === Object.prototype || prototype === null || value instanceof Map || value instanceof Set) {
-    return false;
-  }
-  if (ArrayBuffer.isView(value)) {
-    return true;
-  }
-  for (const constructor of READER_NATIVE_LEAF_CONSTRUCTORS) {
-    if (value instanceof constructor) {
-      return true;
-    }
-  }
-  return false;
 }
 
 /** @sideEffect Reports file leaves or continues through their shared container graph. */

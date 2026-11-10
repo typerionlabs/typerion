@@ -8,6 +8,9 @@
 
 import type {ResultColumn, ResultColumnType} from '@typerionlabs/format';
 
+import {makeTransportPick, readTransportPick} from '#/sandbox/pickTransport.ts';
+import {PICK_PREFLIGHT_WORK_LIMIT} from '#/sandbox/pickValue.ts';
+import type {PickData} from '#/sandbox/pickValue.ts';
 import {readReaderFileKey} from '#/sandbox/readerFiles.ts';
 import type {
   NativeFileStart,
@@ -29,6 +32,12 @@ export type RJsNode = {
   readonly names?: readonly string[] | null;
   readonly values?: readonly unknown[];
 };
+
+export type RPickCache = Map<
+  number,
+  | {readonly state: 'pending'; readonly data: RJsNode}
+  | {readonly state: 'ready'; readonly data: RJsNode; readonly value: object}
+>;
 
 /** The captured request limits which live namespaces may supply an original file. */
 export type RFileReturnContext = {
@@ -54,6 +63,8 @@ type FrameColumn = {
  * bounded and a value that holds itself ends.
  */
 const MAX_DEPTH = 6;
+const MAX_PICK_COMPARISON_DEPTH = 256;
+const pickIds = {next: 0, values: new WeakMap<object, number>()};
 
 const EMPTY_FILE_STARTS: readonly NativeFileStart[] = [];
 
@@ -177,6 +188,24 @@ export function writeRLiteral(
   if (depth > MAX_DEPTH) {
     throw new Error(`R reads a value nested at most ${MAX_DEPTH} deep, and this one goes deeper.`);
   }
+  const pick = readTransportPick(value);
+  if (pick !== undefined) {
+    const data =
+      pick.kind === 'point' || pick.kind === 'points'
+        ? writeRNamedList(
+            Object.entries(pick).map(([name, member]) => {
+              if (name === 'rows' && Array.isArray(member)) {
+                return [name, writeRTable(member, depth + 1, readTableColumns(member), files, owner)];
+              }
+              if (name === 'row') {
+                return [name, writeRColumnValue(member, depth + 1, files, owner)];
+              }
+              return [name, writeRLiteral(member, depth + 1, files, owner)];
+            })
+          )
+        : writeRLiteral(pick, depth, files, owner);
+    return `.typerion$pick_value(${data}, ${readRPickId(value)}, ${writeRLiteral(readRCategoryKeys(pick))})`;
+  }
   if (value === null || value === undefined) {
     return 'NULL';
   }
@@ -186,6 +215,26 @@ export function writeRLiteral(
     }
     return writeRFileValue(files(owner.modulePath, owner.generation, readReaderFileKey(value)));
   }
+  const collection = writeRCollection(value, depth, files, owner);
+  if (collection !== undefined) {
+    return collection;
+  }
+  const scalar = computeScalarKind(value);
+  if (scalar !== undefined) {
+    return writeRVector(scalar, [value]);
+  }
+  if (typeof value === 'object' && !(value instanceof Date)) {
+    return writeRList(Object.entries(value), depth, files, owner);
+  }
+  return 'NULL';
+}
+
+function writeRCollection(
+  value: unknown,
+  depth: number,
+  files: ReaderFileResolver | undefined,
+  owner: ReaderFileOwner | undefined
+): string | undefined {
   if (Array.isArray(value)) {
     return writeRArray(value, depth, readTableColumns(value), files, owner);
   }
@@ -209,14 +258,48 @@ export function writeRLiteral(
       owner
     );
   }
-  const scalar = computeScalarKind(value);
-  if (scalar !== undefined) {
-    return writeRVector(scalar, [value]);
+  return undefined;
+}
+
+function readRCategoryKeys(pick: PickData): unknown {
+  if (pick.kind === 'xy') {
+    return {x: readRCategoryKeys(pick.x), y: readRCategoryKeys(pick.y)};
   }
-  if (typeof value === 'object' && !(value instanceof Date)) {
-    return writeRList(Object.entries(value), depth, files, owner);
+  if (pick.kind === 'point') {
+    return readRPointKeys(pick.x);
   }
-  return 'NULL';
+  if (pick.kind !== 'axis' || pick.part.kind !== 'categories') {
+    return null;
+  }
+  const text = pick.part.categories.map(String);
+  const numbers = text.map(Number).filter((number, index) => String(number) === text[index]);
+  return {text, numbers};
+}
+
+function readRPointKeys(value: unknown): unknown {
+  const isWord = typeof value === 'string' || typeof value === 'number';
+  const number =
+    isWord || typeof value === 'boolean' || value === null || value instanceof Date
+      ? Number(value)
+      : Number.NaN;
+  return {
+    text: isWord ? String(value) : null,
+    number,
+    numericWord: isWord && String(number) === String(value) ? number : null
+  };
+}
+
+function readRPickId(value: unknown): number {
+  if (typeof value !== 'object' || value === null) {
+    throw new TypeError('Invalid chart pick identity.');
+  }
+  const previous = pickIds.values.get(value);
+  if (previous !== undefined) {
+    return previous;
+  }
+  const id = ++pickIds.next;
+  pickIds.values.set(value, id);
+  return id;
 }
 
 /**
@@ -227,28 +310,179 @@ export function writeRLiteral(
 export function readRValue(
   node: RJsNode,
   depth = 0,
-  files?: RFileReturnContext
+  files?: RFileReturnContext,
+  picks: RPickCache = new Map()
 ): {readonly value: unknown} | undefined {
   const members = readMembers(node);
   switch (readText(members.get('t'))) {
+    case 'pick':
+      return readRPick(members, depth, files, picks);
     case 'file':
       return {value: readRFileValue(members, files)};
     case 'null':
       return {value: null};
     case 'table':
-      return {value: readTable(members, depth, files)};
+      return {value: readTable(members, depth, files, picks)};
     case 'named':
       return readNamed(members);
     case 'object':
-      return depth > MAX_DEPTH ? undefined : {value: readObject(members, depth, files)};
+      return depth > MAX_DEPTH ? undefined : {value: readObject(members, depth, files, picks)};
     case 'array':
-      return depth > MAX_DEPTH ? undefined : {value: readArray(members, depth, files)};
+      return depth > MAX_DEPTH ? undefined : {value: readArray(members, depth, files, picks)};
     case 'r':
     case undefined:
       return undefined;
     default:
       return readVector(members, 'scalar');
   }
+}
+
+function readRPick(
+  members: ReadonlyMap<string, RJsNode>,
+  depth: number,
+  files: RFileReturnContext | undefined,
+  picks: RPickCache
+): {readonly value: unknown} | undefined {
+  const id = readGeneration(members.get('id'));
+  const data = members.get('data');
+  if (id === undefined || data === undefined) {
+    return undefined;
+  }
+  const existing = picks.get(id);
+  if (existing !== undefined) {
+    if (existing.state === 'pending') {
+      throw new Error(`R pick ${id} has a recursive or incomplete identity.`);
+    }
+    if (!equalPickData(existing.data, data)) {
+      throw new Error(`R pick ${id} has conflicting payloads.`);
+    }
+    return {value: existing.value};
+  }
+  picks.set(id, {state: 'pending', data});
+  try {
+    const decoded = readRValue(data, depth, files, picks);
+    if (decoded === undefined) {
+      picks.delete(id);
+      return undefined;
+    }
+    const value = makeTransportPick(normalizeRPick(decoded.value));
+    picks.set(id, {state: 'ready', data, value});
+    return {value};
+  } catch (error) {
+    picks.delete(id);
+    throw error;
+  }
+}
+
+function equalPickData(left: RJsNode, right: RJsNode): boolean {
+  const seen = new WeakMap<object, WeakSet<object>>();
+  const count = {value: 0};
+  function compare(a: unknown, b: unknown, depth: number): boolean {
+    if (depth > MAX_PICK_COMPARISON_DEPTH || ++count.value > PICK_PREFLIGHT_WORK_LIMIT) {
+      throw new Error('R pick payload comparison exceeded its limit.');
+    }
+    if (Object.is(a, b)) {
+      return true;
+    }
+    if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) {
+      return false;
+    }
+    return compareObjects(a, b, depth);
+  }
+
+  function compareObjects(a: object, b: object, depth: number): boolean {
+    if (Array.isArray(a) !== Array.isArray(b)) {
+      return false;
+    }
+    const matches = seen.get(a);
+    if (matches?.has(b)) {
+      return true;
+    }
+    if (matches === undefined) {
+      seen.set(a, new WeakSet([b]));
+    } else {
+      matches.add(b);
+    }
+    const aKeys = Object.getOwnPropertyNames(a);
+    const bKeys = Object.getOwnPropertyNames(b);
+    if (aKeys.length !== bKeys.length) {
+      return false;
+    }
+    return aKeys.every(key => {
+      const aField = Object.getOwnPropertyDescriptor(a, key);
+      const bField = Object.getOwnPropertyDescriptor(b, key);
+      return (
+        aField !== undefined &&
+        bField !== undefined &&
+        'value' in aField &&
+        'value' in bField &&
+        compare(aField.value, bField.value, depth + 1)
+      );
+    });
+  }
+  return compare(left, right, 0);
+}
+
+function normalizeRPick(value: unknown): unknown {
+  if (value === null || typeof value !== 'object' || !('kind' in value)) {
+    return value;
+  }
+  switch (value.kind) {
+    case 'xy':
+      return normalizeRXY(value);
+    case 'axis':
+      return normalizeRAxisPick(value);
+    default:
+      return value;
+  }
+}
+
+function normalizeRXY(value: object): unknown {
+  if (!('x' in value) || !('y' in value)) {
+    return value;
+  }
+  return {kind: 'xy', x: normalizeRPick(value.x), y: normalizeRPick(value.y)};
+}
+
+function normalizeRAxisPick(value: object): unknown {
+  if (!('axis' in value) || !('part' in value)) {
+    return value;
+  }
+  return {kind: 'axis', axis: normalizeRAxis(value.axis), part: normalizeRPart(value.part)};
+}
+
+function normalizeRAxis(value: unknown): unknown {
+  if (value === null) {
+    return undefined;
+  }
+  if (typeof value !== 'object' || value === null) {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, member]) => [
+      key,
+      key === 'extent' || key === 'categories' || key === 'colors' ? asRArray(member) : member
+    ])
+  );
+}
+
+function normalizeRPart(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null) {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, member]) => [
+      key,
+      key === 'range' || key === 'categories' || key === 'points' ? asRArray(member) : member
+    ])
+  );
+}
+
+function asRArray(value: unknown): readonly unknown[] {
+  if (value === null || value === undefined) {
+    return [];
+  }
+  return Array.isArray(value) ? value : [value];
 }
 
 /** A list's members by name, as `toJs` gives a named R list. */
@@ -281,9 +515,10 @@ function convertVectorValue(kind: string, item: unknown): unknown {
 function readTable(
   members: ReadonlyMap<string, RJsNode>,
   depth: number,
-  files: RFileReturnContext | undefined
+  files: RFileReturnContext | undefined,
+  picks: RPickCache
 ): readonly Readonly<Record<string, unknown>>[] {
-  const kept = readFrameColumns(members, depth, files);
+  const kept = readFrameColumns(members, depth, files, picks);
   const rowCount = kept[0]?.values.length ?? 0;
   const rows = Array.from({length: rowCount}, (_, row) =>
     Object.fromEntries(kept.map(column => [column.name, column.values[row]]))
@@ -304,7 +539,8 @@ function readTable(
 function readFrameColumns(
   members: ReadonlyMap<string, RJsNode>,
   depth: number,
-  files: RFileReturnContext | undefined
+  files: RFileReturnContext | undefined,
+  picks: RPickCache
 ): readonly FrameColumn[] {
   if (
     (members.get('names')?.values?.length ?? 0) > MAX_TABLE_COLUMNS ||
@@ -318,7 +554,7 @@ function readFrameColumns(
     const kind = readText(fields.get('t'));
     if (kind === 'array' && depth <= MAX_DEPTH) {
       const values = (fields.get('values')?.values ?? []).map(member =>
-        readRValue(member as RJsNode, depth + 1, files)
+        readRValue(member as RJsNode, depth + 1, files, picks)
       );
       return values.some(value => value === undefined)
         ? undefined
@@ -351,11 +587,12 @@ function readNamed(members: ReadonlyMap<string, RJsNode>): {readonly value: unkn
 function readObject(
   members: ReadonlyMap<string, RJsNode>,
   depth: number,
-  files: RFileReturnContext | undefined
+  files: RFileReturnContext | undefined,
+  picks: RPickCache
 ): Readonly<Record<string, unknown>> {
   const names = readStrings(members.get('names'));
   const entries = (members.get('values')?.values ?? []).flatMap((member, index) => {
-    const read = readRValue(member as RJsNode, depth + 1, files);
+    const read = readRValue(member as RJsNode, depth + 1, files, picks);
     const name = names[index];
     return read === undefined || name === undefined ? [] : [[name, read.value] as const];
   });
@@ -366,10 +603,11 @@ function readObject(
 function readArray(
   members: ReadonlyMap<string, RJsNode>,
   depth: number,
-  files: RFileReturnContext | undefined
+  files: RFileReturnContext | undefined,
+  picks: RPickCache
 ): readonly unknown[] {
   return (members.get('values')?.values ?? []).flatMap(member => {
-    const read = readRValue(member as RJsNode, depth + 1, files);
+    const read = readRValue(member as RJsNode, depth + 1, files, picks);
     return read === undefined ? [] : [read.value];
   });
 }
@@ -459,16 +697,21 @@ function writeRArray(
 }
 
 function writeRVector(kind: ScalarKind, values: readonly unknown[]): string {
+  if (kind === 'date') {
+    const milliseconds = values.map(value =>
+      value === null || value === undefined || Number.isNaN((value as Date).getTime())
+        ? 'NA_real_'
+        : String((value as Date).getTime())
+    );
+    return `.typerion$date_value(c(${milliseconds.join(', ')}))`;
+  }
   const items = values.map(value =>
     value === null || value === undefined ? 'NA' : writeRScalar(kind, value)
   );
-  if (kind === 'date') {
-    return `as.POSIXct(c(${items.join(', ')}), format = "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")`;
-  }
   return items.length === 1 ? (items[0] ?? 'NA') : `c(${items.join(', ')})`;
 }
 
-function writeRScalar(kind: ScalarKind, value: unknown): string {
+function writeRScalar(kind: Exclude<ScalarKind, 'date'>, value: unknown): string {
   switch (kind) {
     case 'number':
       return writeRNumber(Number(value));
@@ -476,14 +719,7 @@ function writeRScalar(kind: ScalarKind, value: unknown): string {
       return value === true ? 'TRUE' : 'FALSE';
     case 'string':
       return writeRString(String(value));
-    case 'date':
-      return writeRDate(value as Date);
   }
-}
-
-/** An invalid date has no moment, so it is missing, as `NA`. */
-function writeRDate(date: Date): string {
-  return Number.isNaN(date.getTime()) ? 'NA' : writeRString(date.toISOString());
 }
 
 function writeRNumber(value: number): string {
@@ -548,6 +784,7 @@ function checkAreRows(values: readonly unknown[]): values is readonly Readonly<R
     value =>
       typeof value === 'object' &&
       value !== null &&
+      readTransportPick(value) === undefined &&
       Object.getPrototypeOf(value) === Object.prototype &&
       Object.keys(value).join(NUL) === keys
   );
@@ -604,6 +841,9 @@ function writeRColumnValue(
 ): string {
   if (depth > MAX_DEPTH) {
     throw new Error(`R reads a value nested at most ${MAX_DEPTH} deep, and this one goes deeper.`);
+  }
+  if (readTransportPick(value) !== undefined) {
+    return writeRLiteral(value, depth, files, owner);
   }
   if (Array.isArray(value)) {
     const columns = readTableColumns(value);

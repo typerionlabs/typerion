@@ -42,7 +42,6 @@ bigger = big + 1
 unknown = None
 point = (1.5, 'x')
 aware = datetime.datetime(2026, 11, 6, 14, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=2)))
-not_a_time = [type('NaT', (datetime.datetime,), {'timestamp': lambda self: math.nan + int('x')})(2000, 1, 1)]
 ring = []
 ring.append(ring)
 lows = [math.nan, -math.inf]
@@ -50,7 +49,7 @@ lows = [math.nan, -math.inf]
 def triple(number):
     return number * 3
 
-__all__ = ['kinds', 'day', 'bigger', 'unknown', 'point', 'aware', 'not_a_time', 'ring', 'lows', 'triple']
+__all__ = ['kinds', 'day', 'bigger', 'unknown', 'point', 'aware', 'ring', 'lows', 'triple']
 ```
 
 ```py {#uses-code}

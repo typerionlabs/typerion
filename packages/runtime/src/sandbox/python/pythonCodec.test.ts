@@ -1,6 +1,7 @@
 import {loadPyodide} from '@typerionlabs/python/pyodide';
 import {expect, test} from 'vite-plus/test';
 
+import {revivePickData} from '#/sandbox/pickValue.ts';
 import MATPLOTLIB_CHART from '#/sandbox/python/matplotlibChart.py?raw';
 import RUN_CELL from '#/sandbox/python/runCell.py?raw';
 import {createReaderFileKey, prepareReaderFileInputs} from '#/sandbox/readerFiles.ts';
@@ -375,6 +376,265 @@ test(
       const columns = readTableColumns(rows);
       expect(columns).toEqual([{name: 'false', type: 'number', hasBlank: false}]);
       expect(rows[0]?.[columns?.[0]?.name ?? '']).toBe(42);
+    } finally {
+      worker.terminate();
+    }
+  },
+  PYODIDE_TEST_TIMEOUT_MS
+);
+
+test(
+  'Python preserves open endpoints, timezone-aware dates, XY masks and pick aliases',
+  async () => {
+    const worker = new Worker(new URL('./pythonWorker.ts', import.meta.url), {type: 'module'});
+    const lane = createWorkerLane(
+      {
+        startWorker: () => worker,
+        disposal: 'terminate',
+        languageName: 'Python',
+        sharedNamePattern: /^\w+$/,
+        packageEcosystem: undefined
+      },
+      {onLog: () => undefined, onPackages: () => undefined, onEnd: () => undefined}
+    );
+    const pick = revivePickData({
+      kind: 'axis',
+      axis: {kind: 'number', channel: 'x', title: 'Value', extent: [0, 10]},
+      part: {kind: 'range', range: [2, 5], open: 'end'}
+    });
+    const start = Date.UTC(2024, 0, 1);
+    const end = Date.UTC(2024, 0, 2);
+    const dates = [new Date(start), new Date(end)];
+    const part = {kind: 'range', range: [start, end], open: 'end'} as const;
+    const timePick = revivePickData({
+      kind: 'axis',
+      axis: {kind: 'time', channel: 'x', title: 'Time', extent: [start, end], isDays: false},
+      part
+    });
+    const dayPick = revivePickData({
+      kind: 'axis',
+      axis: {kind: 'time', channel: 'x', title: 'Day', extent: [start, end], isDays: true},
+      part
+    });
+    const xy = revivePickData({
+      kind: 'xy',
+      x: {
+        kind: 'axis',
+        axis: {kind: 'number', channel: 'x', title: 'x', extent: [0, 10]},
+        part: {kind: 'range', range: [2, 5], open: 'end'}
+      },
+      y: {
+        kind: 'axis',
+        axis: {kind: 'number', channel: 'y', title: 'y', extent: [0, 10]},
+        part: {kind: 'all'}
+      }
+    });
+    const category = revivePickData({
+      kind: 'axis',
+      axis: {
+        kind: 'category',
+        channel: 'x',
+        title: 'Flag',
+        categories: ['true', 'false', '1'],
+        isOrdered: false
+      },
+      part: {kind: 'categories', categories: ['true', '1']}
+    });
+    const point = (x: unknown) => revivePickData({kind: 'point', isPicked: true, row: {x}, x});
+    const numberPoint = point(1);
+    const booleanPoint = point(true);
+    const datePoint = point(new Date(start));
+    const millisecondPoint = point(new Date(1001));
+    const cyclicRow: {x: Date; nested: {date: Date}; pick?: unknown} = {
+      x: new Date(1001),
+      nested: {date: new Date(1001)}
+    };
+    const cyclicPoint = revivePickData({kind: 'point', isPicked: true, row: cyclicRow, x: cyclicRow.x});
+    cyclicRow.pick = cyclicPoint;
+    const selfRow: {x: number; self?: unknown} = {x: 7};
+    const selfRowPoint = revivePickData({kind: 'point', isPicked: true, row: selfRow, x: 7});
+    selfRow.self = selfRow;
+    const points = revivePickData({
+      kind: 'points',
+      rows: [{x: new Date(1001), nested: {date: new Date(1001)}}]
+    });
+    const unpickedPoint = revivePickData({kind: 'point', isPicked: false, row: undefined, x: undefined});
+    const maxTime = 253402300799999;
+    const maxTimePick = revivePickData({
+      kind: 'axis',
+      axis: {kind: 'time', channel: 'x', title: 'Time', extent: [maxTime - 1, maxTime], isDays: false},
+      part: {kind: 'range', range: [maxTime - 1, maxTime]}
+    });
+    const minTime = -62135596800000;
+    const minEndpointPick = revivePickData({
+      kind: 'axis',
+      axis: {kind: 'time', channel: 'x', title: 'Time', extent: [minTime, minTime + 86400000], isDays: false},
+      part: {kind: 'range', range: [minTime, minTime + 86400000]}
+    });
+    const maxEndpointPick = revivePickData({
+      kind: 'axis',
+      axis: {kind: 'time', channel: 'x', title: 'Time', extent: [maxTime - 86400000, maxTime], isDays: false},
+      part: {kind: 'range', range: [maxTime - 86400000, maxTime]}
+    });
+    try {
+      const result = await lane.run({
+        cellName: 'picked',
+        generation: 1,
+        modulePath: 'cell.picked',
+        livePaths: [],
+        rInputOrigins: [],
+        pins: {},
+        source: [
+          'import datetime',
+          'import pandas as pd',
+          'from cell.source import selected, alias, time_pick, day_pick, xy, dates, category, number_point, boolean_point, date_point',
+          'from cell.source import ms_point, unpicked_point, max_time_pick, max_date',
+          'from cell.source import min_endpoint_pick, max_endpoint_pick',
+          'from cell.source import cyclic_point, points',
+          'from cell.source import self_row_point',
+          'assert self_row_point.row["self"] is self_row_point.row',
+          'bad_alias = self_row_point',
+          'assert cyclic_point.row["pick"] is cyclic_point',
+          'assert cyclic_point.row["nested"]["date"] == cyclic_point.x',
+          'assert points.rows[0]["nested"]["date"] == cyclic_point.x',
+          'assert selected is alias',
+          'assert selected.contains([2, 5]) == [True, False]',
+          'assert category.contains([True, False, 1, "1", "True"]) == [True, False, True, True, False]',
+          'assert category.contains(pd.Series([True, False])).tolist() == [True, False]',
+          'assert category.contains(pd.NA) is False',
+          'import numpy as np',
+          'assert category.contains(np.array([True, False])).tolist() == [True, False]',
+          'assert number_point.contains([1, "1", True, "1.0"]) == [True, True, False, False]',
+          'assert number_point.contains(pd.Series([1, "1", True], dtype=object)).tolist() == [True, True, False]',
+          'assert number_point.contains(np.array([1, "1", True], dtype=object)).tolist() == [True, True, False]',
+          'assert boolean_point.contains([True, 1, "true"]) == [True, False, False]',
+          'assert date_point.contains([dates[0], 1704067200000, "1704067200000", dates[1]]) == [True, True, True, False]',
+          'assert ms_point.contains([datetime.datetime(1970, 1, 1, 0, 0, 1, 1000, tzinfo=datetime.timezone.utc), 1001, "1001"]) == [True, True, True]',
+          'assert not ms_point.contains(datetime.datetime(1, 1, 1, tzinfo=datetime.timezone(datetime.timedelta(hours=1))))',
+          'assert ms_point.contains(pd.Series([1001, "1001"], dtype=object)).tolist() == [True, True]',
+          'assert ms_point.contains(pd.Series([pd.Timestamp("1970-01-01T00:00:01.001Z"), pd.NaT])).tolist() == [True, False]',
+          'assert ms_point.contains(np.array(["1970-01-01T00:00:01.001", "NaT"], dtype="datetime64[ms]")).tolist() == [True, False]',
+          'assert ms_point.contains(np.array([[1001, 1002], [1001, 0]])).tolist() == [[True, False], [True, False]]',
+          'assert not unpicked_point.contains(np.int64(1))',
+          'assert not unpicked_point.contains(pd.Timestamp("1970-01-01"))',
+          'assert unpicked_point.contains(np.array([[1, 2], [3, 4]])).tolist() == [[False, False], [False, False]]',
+          'assert max_date.microsecond == 999000',
+          'assert max_time_pick.contains(max_date)',
+          'assert time_pick.contains(dates[0])',
+          'assert not time_pick.contains(dates[1])',
+          'assert time_pick.contains(dates) == [True, False]',
+          'assert day_pick.contains(dates) == [True, False]',
+          'assert day_pick.contains(datetime.date(2024, 1, 1))',
+          'assert not day_pick.contains(datetime.date(2024, 1, 2))',
+          'assert time_pick.contains(pd.Series(dates)).tolist() == [True, False]',
+          'assert time_pick.contains(pd.Series([pd.NaT, dates[0], dates[1]], dtype="datetime64[ns, UTC]")).tolist() == [False, True, False]',
+          'assert time_pick.contains(pd.Series([pd.NaT, pd.NaT], dtype="datetime64[ns, UTC]")).tolist() == [False, False]',
+          'assert time_pick.contains(pd.Series([pd.NaT, dates[0], dates[1]], dtype=object)).tolist() == [False, True, False]',
+          'assert time_pick.contains(np.array(["2024-01-01T00:00:00.000", "2024-01-02T00:00:00.000", "NaT"], dtype="datetime64[ms]")).tolist() == [True, False, False]',
+          'min_inside = datetime.datetime(1, 1, 1, 12, tzinfo=datetime.timezone(datetime.timedelta(hours=-1)))',
+          'max_inside = datetime.datetime(9999, 12, 31, 12, tzinfo=datetime.timezone(datetime.timedelta(hours=1)))',
+          'assert min_endpoint_pick.contains(min_inside)',
+          'assert max_endpoint_pick.contains(max_inside)',
+          'assert min_endpoint_pick.contains([min_inside, datetime.datetime(1, 1, 2, 12, tzinfo=datetime.timezone.utc)]) == [True, False]',
+          'assert max_endpoint_pick.contains([max_inside, datetime.datetime(9999, 12, 30, 12, tzinfo=datetime.timezone.utc)]) == [True, False]',
+          'assert time_pick.contains(pd.Series(dates).iloc[0])',
+          'assert time_pick.contains(pd.NA) is False',
+          'assert day_pick.contains(pd.Series(dates)).tolist() == [True, False]',
+          'assert xy.contains([2, 5], [3, 4]) == [True, False]',
+          'assert xy.contains(2, 3)',
+          'assert not xy.contains(5, 3)',
+          'assert xy.contains([2, 5], 3) == [True, False]',
+          'class InvalidOffset(datetime.tzinfo):',
+          '    def utcoffset(self, dt): return datetime.timedelta(days=1)',
+          'bad_date = datetime.datetime(2024, 1, 1, tzinfo=InvalidOffset())',
+          'native_dates = [datetime.datetime(1970, 1, 1, 0, 0, 0, 999, tzinfo=datetime.timezone.utc), datetime.datetime(1969, 12, 31, 23, 59, 59, 999001), datetime.datetime(1969, 12, 31, 23, 59, 59, 998999), datetime.datetime(1970, 1, 1, 0, 0, 1, 1000), datetime.datetime(1, 1, 1), datetime.datetime(1, 1, 1, tzinfo=datetime.timezone(datetime.timedelta(hours=1))), datetime.datetime(9999, 12, 31, 23, 59, 59, 999000), datetime.datetime(9999, 12, 31, 23, 59, 59, 999000, tzinfo=datetime.timezone(datetime.timedelta(hours=-1))), pd.Timestamp("1970-01-01T00:00:01.001Z")]',
+          'missing_pandas = pd.NaT',
+          'missing_numpy = np.datetime64("NaT")',
+          'missing_series = pd.Series([pd.NaT], dtype="datetime64[ms]")',
+          'missing_array = np.array(["NaT"], dtype="datetime64[ms]")',
+          "__all__ = ['selected', 'self_row_point', 'bad_alias', 'bad_date', 'alias', 'ms_point', 'cyclic_point', 'points', 'native_dates', 'missing_pandas', 'missing_numpy', 'missing_series', 'missing_array']"
+        ].join('\n'),
+        inputs: readLaneInputs(
+          {
+            'cell.source': {
+              language: 'typescript',
+              values: {
+                selected: pick,
+                alias: pick,
+                time_pick: timePick,
+                day_pick: dayPick,
+                xy,
+                dates,
+                category,
+                number_point: numberPoint,
+                boolean_point: booleanPoint,
+                date_point: datePoint,
+                ms_point: millisecondPoint,
+                cyclic_point: cyclicPoint,
+                self_row_point: selfRowPoint,
+                points,
+                unpicked_point: unpickedPoint,
+                max_time_pick: maxTimePick,
+                min_endpoint_pick: minEndpointPick,
+                max_endpoint_pick: maxEndpointPick,
+                max_date: new Date(maxTime)
+              },
+              code: {}
+            }
+          },
+          'Python'
+        )
+      });
+      if (result.kind !== 'finished') {
+        throw new Error(result.error);
+      }
+      expect(result.exports.selected).toBe(result.exports.alias);
+      expect(result.exports).not.toHaveProperty('self_row_point');
+      expect(result.exports).not.toHaveProperty('bad_alias');
+      expect(result.exports).not.toHaveProperty('bad_date');
+      expect(result.code).toMatchObject({
+        self_row_point: expect.any(String),
+        bad_alias: expect.any(String),
+        bad_date: expect.any(String)
+      });
+      const returned = result.exports.selected;
+      if (
+        typeof returned !== 'object' ||
+        returned === null ||
+        !('contains' in returned) ||
+        typeof returned.contains !== 'function'
+      ) {
+        throw new Error('The returned pick has no contains method.');
+      }
+      expect(returned.contains(2)).toBe(true);
+      expect(returned.contains(5)).toBe(false);
+      const returnedPoint = result.exports.ms_point as {
+        x: Date;
+        row: {x: Date};
+        contains: (value: Date) => boolean;
+      };
+      expect(returnedPoint.x.getTime()).toBe(1001);
+      expect(returnedPoint.row.x.getTime()).toBe(1001);
+      expect(returnedPoint.contains(new Date(1001))).toBe(true);
+      expect(returnedPoint.contains(new Date(1000))).toBe(false);
+      const returnedCycle = result.exports.cyclic_point as {
+        x: Date;
+        row: {pick: unknown; nested: {date: Date}};
+        contains: (value: Date) => boolean;
+      };
+      expect(returnedCycle.row.pick).toBe(returnedCycle);
+      expect(returnedCycle.row.nested.date.getTime()).toBe(1001);
+      expect(returnedCycle.contains(new Date(1001))).toBe(true);
+      const returnedPoints = result.exports.points as {rows: {x: Date; nested: {date: Date}}[]};
+      expect(returnedPoints.rows[0]!.x.getTime()).toBe(1001);
+      expect(returnedPoints.rows[0]!.nested.date.getTime()).toBe(1001);
+      expect((result.exports.native_dates as Date[]).map(date => date.getTime())).toEqual([
+        0, 0, -1, 1001, -62135596800000, -62135600400000, 253402300799999, 253402304399999, 1001
+      ]);
+      expect(result.exports.missing_pandas).toBeNull();
+      expect(result.exports.missing_numpy).toBeNull();
+      expect(result.exports.missing_series).toEqual([null]);
+      expect(result.exports.missing_array).toEqual([null]);
     } finally {
       worker.terminate();
     }

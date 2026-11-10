@@ -11,6 +11,7 @@ import chartSemiboldFont from '@typerionlabs/ui/fonts/typerion-sans-latin-600.wo
 import {describeOversizedFigure} from '#/sandbox/figures.ts';
 import {answerLaneRuns, postLaneReply} from '#/sandbox/laneWorker.ts';
 import {truncateEntry} from '#/sandbox/logQueue.ts';
+import {collectPickReferences, makeTransportPick} from '#/sandbox/pickTransport.ts';
 import MATPLOTLIB_CHART from '#/sandbox/python/matplotlibChart.py?raw';
 import {checkIsFatal} from '#/sandbox/python/pyodide.ts';
 import {readPythonColumnSidecar} from '#/sandbox/python/pythonColumns.ts';
@@ -354,12 +355,12 @@ function configureCharts(python: Pyodide): void {
 /** @sideEffect Installs the genuine-file resolver used by native `os.PathLike` values. */
 function configureReaderFiles(python: Pyodide): void {
   const configure = python.globals.get('configure_reader_files') as PythonFunction<
-    [unknown, unknown, unknown],
+    [unknown, unknown, unknown, unknown],
     void
   >;
   const limits = python.toPy({controls: MAX_CONTROLS, label: MAX_CONTROL_LABEL_LENGTH}) as PyProxy;
   try {
-    configure(readFileStager(python).read, readReaderFileKey, limits);
+    configure(readFileStager(python).read, readReaderFileKey, limits, makeTransportPick);
   } finally {
     limits.destroy();
     configure.destroy();
@@ -425,7 +426,10 @@ function withTableColumns(inputs: Readonly<Record<string, LaneInput>>) {
   const roots = Object.fromEntries(Object.entries(inputs).map(([path, input]) => [path, input.values]));
   const columns = readPythonColumnSidecar(roots);
   return Object.fromEntries(
-    Object.entries(inputs).map(([path, input]) => [path, {...input, columnTypes: columns?.get(path)}])
+    Object.entries(inputs).map(([path, input]) => [
+      path,
+      {...input, columnTypes: columns?.get(path), pickReferences: collectPickReferences(input.values)}
+    ])
   );
 }
 

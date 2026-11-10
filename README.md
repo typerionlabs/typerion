@@ -436,6 +436,25 @@ Unwritten SQL cells keep their declared column types on empty rows without loadi
 If collecting metadata would read an accessor, the whole transferred value travels without private
 column hints. Hint discovery does not evaluate authored getters or iterators.
 
+## Shared pick values
+
+The runtime preserves registered chart-pick values across TypeScript, Python and R, including open
+range ends, category values, point rows and millisecond dates. Python and R filters accept scalars and
+vectors. Objects that merely resemble picks remain ordinary authored values.
+
+SQL binds axis ranges to `BETWEEN`, category lists to `IN`, a point's x value to a scalar parameter,
+and a points pick to rows. Private comparison indexes leave the original category list unchanged.
+
+Time picks use whole UTC milliseconds within years 1–9999. Unsupported dates fail before native conversion.
+Category picks and open numeric bin bounds currently require `SELECT`.
+Scripts may append data-changing statements that do not use those picks. Category-pick use inside
+data-changing statements is a temporary parity gap and is clearly refused.
+
+R pick identity uses pinned webR 0.6's internal `webr:::obj_address` helper. Before changing that pin,
+run the native address, integrity and garbage-collection cases in
+`packages/runtime/src/sandbox/r/rLane.test.ts`. They guard the dependency's identity contract and
+ensure live picks survive while discarded picks are released.
+
 ## SQL queries
 
 SQL cells and `query()` from `typerion:sql` use DuckDB, loaded when a query first runs. Results are ordinary

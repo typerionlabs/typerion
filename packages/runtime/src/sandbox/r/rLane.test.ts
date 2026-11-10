@@ -9,8 +9,13 @@ import {
   startRuntime
 } from '#/runtimeHost.fixture.ts';
 import type {CellResult, Runtime} from '#/runtimeHost.fixture.ts';
+import {readTransportPick} from '#/sandbox/pickTransport.ts';
+import {revivePickData} from '#/sandbox/pickValue.ts';
 import RUN_CELL from '#/sandbox/r/runCell.R?raw';
+import {readRValue, writeRLiteral} from '#/sandbox/r/rValues.ts';
+import type {RJsNode} from '#/sandbox/r/rValues.ts';
 import {loadWebR} from '#/sandbox/r/webR.ts';
+import {attachTableColumns} from '#/sandbox/tableColumns.ts';
 import type {RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 
 /*
@@ -44,6 +49,316 @@ const shared: {runtime: Runtime | undefined} = {runtime: undefined};
 // Each test downloads webR from its CDN, or reads it from the browser's cache, so these need the network.
 describe('R cells, with webR live from its CDN', () => {
   test(
+    'releases unretained picks while a retained native closure still exports its pick',
+    async () => {
+      const webR = await loadWebR(() => undefined, new AbortController().signal);
+      const shelter = await new webR.Shelter();
+      try {
+        await webR.evalRVoid(RUN_CELL);
+        const {result} = await shelter.captureR(
+          `{
+            data <- list(kind = "axis", axis = NULL, part = list(kind = "range", range = c(2, 5)))
+            finalized <- new.env(parent = emptyenv())
+            finalized$count <- 0
+            finalize <- function(value) finalized$count <- finalized$count + 1
+            local({
+              temporary <- .typerion$pick_value(data)
+              reg.finalizer(temporary, finalize)
+            })
+            held <- local({
+              picked <- .typerion$pick_value(data)
+              function() picked
+            })
+            gc()
+            gc()
+            c(finalized$count == 1, identical(.typerion$to_js(held())$t, "pick"))
+          }`,
+          {env: await new shelter.REnvironment({}), withAutoprint: false, captureGraphics: false}
+        );
+        expect(await result.toJs()).toMatchObject({values: [true, true]});
+      } finally {
+        await shelter.purge();
+        webR.close();
+      }
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'checks the pinned webR address helper and fails loudly on an incompatible result',
+    async () => {
+      const webR = await loadWebR(() => undefined, new AbortController().signal);
+      const shelter = await new webR.Shelter();
+      try {
+        await webR.evalRVoid(RUN_CELL);
+        const {result} = await shelter.captureR(
+          `{
+            a <- new.env(parent = emptyenv())
+            b <- new.env(parent = emptyenv())
+            stable <- identical(.typerion$pick_address(a), .typerion$pick_address(a))
+            distinct <- !identical(.typerion$pick_address(a), .typerion$pick_address(b))
+            ns <- asNamespace("webr")
+            original <- get("obj_address", envir = ns)
+            unlockBinding("obj_address", ns)
+            assign("obj_address", function(x) NULL, envir = ns)
+            lockBinding("obj_address", ns)
+            failed <- tryCatch({.typerion$pick_address(a); FALSE}, error = function(e) TRUE)
+            unlockBinding("obj_address", ns)
+            assign("obj_address", original, envir = ns)
+            lockBinding("obj_address", ns)
+            c(stable, distinct, failed)
+          }`,
+          {env: await new shelter.REnvironment({}), withAutoprint: false, captureGraphics: false}
+        );
+        expect(await result.toJs()).toMatchObject({values: [true, true, true]});
+      } finally {
+        await shelter.purge();
+        webR.close();
+      }
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'exports extracted time-pick ranges without losing milliseconds',
+    async () => {
+      const first = 1001;
+      const last = Date.parse('9999-12-31T23:59:59.999Z');
+      const range = [first, last] as const;
+      const pick = revivePickData({
+        kind: 'axis',
+        axis: {kind: 'time', channel: 'x', title: 'Time', extent: range, isDays: false},
+        part: {kind: 'range', range}
+      });
+      const webR = await loadWebR(() => undefined, new AbortController().signal);
+      const shelter = await new webR.Shelter();
+      try {
+        await webR.evalRVoid(RUN_CELL);
+        const {result} = await shelter.captureR(
+          `{ selected <- ${writeRLiteral(pick)}; .typerion$to_js(selected$range) }`,
+          {env: await new shelter.REnvironment({}), withAutoprint: false, captureGraphics: false}
+        );
+        expect(readRValue((await result.toJs()) as RJsNode)?.value).toEqual([
+          new Date(first),
+          new Date(last)
+        ]);
+      } finally {
+        await shelter.purge();
+        webR.close();
+      }
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'serializes issued picks without forcing classed or promised metadata',
+    async () => {
+      const webR = await loadWebR(() => undefined, new AbortController().signal);
+      const shelter = await new webR.Shelter();
+      try {
+        await webR.evalRVoid(RUN_CELL);
+        const {result} = await shelter.captureR(
+          `{
+            data <- list(kind = "axis", axis = NULL, part = list(kind = "range", range = c(2, 5)))
+            vapply(c("classed", "promised"), function(kind) {
+              value <- .typerion$pick_value(data)
+              issued_id <- .typerion$to_js(value)$id
+              metadata_forced <- FALSE
+              data_forced <- FALSE
+              touch <- function() {
+                metadata_forced <<- TRUE
+                if (exists(".data", envir = value, inherits = FALSE)) rm(".data", envir = value)
+                makeActiveBinding(".data", function(replacement) {
+                  data_forced <<- TRUE
+                  data
+                }, value)
+                issued_id
+              }
+              if (identical(kind, "classed")) {
+                assign("length.typerion_test_id", function(x) { touch(); 1L }, envir = .GlobalEnv)
+                value$.id <- structure(issued_id, class = "typerion_test_id")
+              } else {
+                delayedAssign(".id", touch(), eval.env = environment(), assign.env = value)
+              }
+              encoded <- .typerion$to_js(value)
+              identical(encoded$t, "pick") && identical(encoded$id, issued_id) &&
+                !metadata_forced && !data_forced
+            }, logical(1))
+          }`,
+          {env: await new shelter.REnvironment({}), withAutoprint: false, captureGraphics: false}
+        );
+        expect(await result.toJs()).toMatchObject({values: [true, true]});
+      } finally {
+        await shelter.purge();
+        webR.close();
+      }
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'matches point picks against factor labels while excluding missing values',
+    async () => {
+      const webR = await loadWebR(() => undefined, new AbortController().signal);
+      const shelter = await new webR.Shelter();
+      try {
+        await webR.evalRVoid(RUN_CELL);
+        const {result} = await shelter.captureR(
+          `{
+            word <- .typerion$pick_value(list(kind = "point", isPicked = TRUE,
+              x = "a", row = list(value = "a")))
+            number <- .typerion$pick_value(list(kind = "point", isPicked = TRUE,
+              x = 1, row = list(value = 1)), category_keys = list(text = "1"))
+            c(word$contains(factor(c("a", "b", NA_character_))),
+              number$contains(factor(c("1", "2", NA_character_))))
+          }`,
+          {env: await new shelter.REnvironment({}), withAutoprint: false, captureGraphics: false}
+        );
+        expect(await result.toJs()).toMatchObject({values: [true, false, false, true, false, false]});
+      } finally {
+        await shelter.purge();
+        webR.close();
+      }
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'rejects reconstructed seals without losing genuine peers',
+    async () => {
+      const webR = await loadWebR(() => undefined, new AbortController().signal);
+      const shelter = await new webR.Shelter();
+      try {
+        await webR.evalRVoid(RUN_CELL);
+        const {result} = await shelter.captureR(
+          `{
+            data <- list(kind = "axis", axis = NULL, part = list(kind = "range", range = c(2, 5)))
+            genuine <- .typerion$pick_value(data)
+            peer <- .typerion$pick_value(data)
+            issued_id <- .typerion$to_js(genuine)$id
+            forged <- new.env(parent = emptyenv())
+            forged$.id <- issued_id
+            forged$.data <- list(kind = "axis", axis = NULL, part = list(kind = "range", range = c(8, 9)))
+            attributes(forged) <- attributes(genuine)
+            old_seal <- attr(genuine, ".typerion_pick", exact = TRUE)
+            if (is.environment(old_seal)) {
+              seal <- list2env(list(value = forged, data = forged$.data, id = forged$.id),
+                parent = parent.env(old_seal))
+              lockEnvironment(seal, bindings = TRUE)
+              attr(forged, ".typerion_pick") <- seal
+            }
+            copied <- new.env(parent = emptyenv())
+            copied$.id <- issued_id
+            copied$.data <- data
+            attributes(copied) <- attributes(genuine)
+            active <- new.env(parent = emptyenv())
+            active$.id <- issued_id
+            makeActiveBinding(".data", function(value) stop("active binding"), active)
+            class(active) <- "typerion_pick"
+            .typerion$to_js(list(
+              forged = forged, copied = copied, active = active, genuine = genuine, alias = genuine, peer = peer,
+              picks = list(genuine, peer, genuine)))
+          }`,
+          {env: await new shelter.REnvironment({}), withAutoprint: false, captureGraphics: false}
+        );
+        const returned = readRValue((await result.toJs()) as RJsNode)?.value as Record<string, unknown>;
+        expect(returned.forged).toBeUndefined();
+        expect(returned.copied).toBeUndefined();
+        expect(returned.active).toBeUndefined();
+        expect(returned.genuine).toBe(returned.alias);
+        expect(readTransportPick(returned.genuine)).toMatchObject({part: {kind: 'range', range: [2, 5]}});
+        expect(readTransportPick(returned.peer)).toMatchObject({part: {kind: 'range', range: [2, 5]}});
+        expect((returned.picks as unknown[])[0]).toBe(returned.genuine);
+        expect((returned.picks as unknown[])[1]).toBe(returned.peer);
+        expect((returned.picks as unknown[])[2]).toBe(returned.genuine);
+      } finally {
+        await shelter.purge();
+        webR.close();
+      }
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'retains a closure-held pick after its creator namespace is retired',
+    async () => {
+      const webR = await loadWebR(() => undefined, new AbortController().signal);
+      const shelter = await new webR.Shelter();
+      try {
+        await webR.evalRVoid(RUN_CELL);
+        const {result} = await shelter.captureR(
+          `{
+            held <- local({
+              picked <- .typerion$pick_value(list(kind = "axis", axis = NULL,
+                part = list(kind = "range", range = c(2, 5))))
+              .typerion$register("cell.creator", list(picked = picked))
+              function() picked
+            })
+            .typerion$drop("cell.creator")
+            gc()
+            gc()
+            .typerion$to_js(list(retired = !isNamespaceLoaded("cell.creator"),
+              inside = held()$contains(3), outside = held()$contains(6), value = held()))
+          }`,
+          {env: await new shelter.REnvironment({}), withAutoprint: false, captureGraphics: false}
+        );
+        const returned = readRValue((await result.toJs()) as RJsNode)?.value as Record<string, unknown>;
+        expect(returned).toMatchObject({retired: true, inside: true, outside: false});
+        expect(readTransportPick(returned.value)).toMatchObject({part: {kind: 'range', range: [2, 5]}});
+      } finally {
+        await shelter.purge();
+        webR.close();
+      }
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'exposes point rows as one-row data frames without changing their private records',
+    async () => {
+      const webR = await loadWebR(() => undefined, new AbortController().signal);
+      const shelter = await new webR.Shelter();
+      try {
+        await webR.evalRVoid(RUN_CELL);
+        const {result} = await shelter.captureR(
+          `{
+            date <- as.POSIXct(1, origin = "1970-01-01", tz = "UTC")
+            reference <- new.env(parent = emptyenv())
+            file <- .typerion$file_value("/tmp/file", "file", 1, "text/plain",
+              reference_keys = "key", namespaces = "cell.owner", generations = 1)
+            opaque <- structure("value", class = "opaque")
+            row <- list(x = 4, label = "a", date = date, nested = list(list(1), list()),
+              missing = NULL, reference = reference, array = c(1, 2), file = file, opaque = opaque)
+            point <- .typerion$pick_value(list(kind = "point", isPicked = TRUE, x = 4, row = row))
+            empty <- .typerion$pick_value(list(kind = "point", isPicked = TRUE, x = 4, row = list()))
+            frame <- data.frame(x = 4)
+            selected <- .typerion$pick_value(list(kind = "point", isPicked = TRUE, x = 4, row = frame))
+            unpicked <- .typerion$pick_value(list(kind = "point", isPicked = FALSE, x = NULL, row = NULL))
+            encoded_row <- .typerion$to_js(point$row)
+            encoded_data <- .typerion$to_js(point)$data
+            private_row <- encoded_data$values[[which(encoded_data$names == "row")]]
+            encoded_file <- encoded_row$columns[[which(encoded_row$names == "file")]]$values[[1]]
+            c(is.data.frame(point$row), nrow(point$row) == 1, identical(point$row[1, "x"], 4),
+              identical(point$row$label, "a"), identical(point$row$date, date),
+              identical(point$row$nested[[1]], row$nested), is.null(point$row$missing[[1]]),
+              identical(point$row$reference[[1]], reference), identical(point$row$array[[1]], c(1, 2)),
+              identical(private_row$t, "object"), nrow(empty$row) == 1, ncol(empty$row) == 0,
+              identical(selected$row, frame), is.null(unpicked$row),
+              identical(point$row$file[[1]], file), identical(point$row$opaque[[1]], opaque),
+              identical(encoded_file$t, "file"), identical(encoded_file$key, "key"))
+          }`,
+          {env: await new shelter.REnvironment({}), withAutoprint: false, captureGraphics: false}
+        );
+        expect(await result.toJs()).toMatchObject({values: Array(18).fill(true)});
+      } finally {
+        await shelter.purge();
+        webR.close();
+      }
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
     'start R from checked core files, which read a file R needs later only once it is checked',
     async () => {
       const networkFetch = globalThis.fetch;
@@ -75,12 +390,152 @@ describe('R cells, with webR live from its CDN', () => {
         {env: await new shelter.REnvironment({}), withAutoprint: false, captureGraphics: false}
       );
       const namespaces = await dropped.toJs();
+      const nestedPick = revivePickData({
+        kind: 'axis',
+        axis: {
+          kind: 'category',
+          channel: 'x',
+          title: 'Value',
+          categories: ['1e-7', 'true'],
+          isOrdered: false
+        },
+        part: {kind: 'categories', categories: ['1e-7', 'true']}
+      });
+      const point = (x: unknown) =>
+        revivePickData({kind: 'point', isPicked: true, row: {x, nested: [[1], []]}, x});
+      const numericPoint = point(1);
+      const booleanPoint = point(true);
+      const datePoint = point(new Date(0));
+      const points = revivePickData({kind: 'points', rows: [{nested: [[1], []]}]});
+      const emptyPoints = revivePickData({
+        kind: 'points',
+        rows: attachTableColumns([], [{name: 'nested', type: 'other', hasBlank: false}])
+      });
+      const millisecondPoint = point(new Date(1001));
+      const datedRow = {x: new Date(1001), nested: {date: new Date(2001)}};
+      const datedPoint = revivePickData({kind: 'point', isPicked: true, row: datedRow, x: datedRow.x});
+      const datedPoints = revivePickData({
+        kind: 'points',
+        rows: [{date: new Date(3001)}, {date: new Date(4001)}]
+      });
+      const {result: picked} = await shelter.captureR(
+        `{
+          data <- list(kind = "axis", axis = NULL, part = list(kind = "range", range = c(2, 5), open = "end"))
+          first <- .typerion$pick_value(data, 123)
+          second <- .typerion$pick_value(data, 123)
+          category <- .typerion$pick_value(list(kind = "axis", axis = NULL,
+            part = list(kind = "categories", categories = c("true", "1"))), 124)
+          c(identical(first, second), first$contains(c(2, 5)),
+            category$contains(c(TRUE, FALSE)), category$contains(c(1, 2)),
+            category$contains(c("true", "True")),
+            local({rows <- ${writeRLiteral([{selected: nestedPick}])};
+              c(inherits(rows$selected[[1]], "typerion_pick"),
+                identical(.typerion$to_js(rows)$columns[[1]]$values[[1]]$t, "pick"),
+                rows$selected[[1]]$contains(c(1e-7, 2e-7))) }),
+            local({p <- ${writeRLiteral(numericPoint)}; b <- ${writeRLiteral(booleanPoint)};
+              d <- ${writeRLiteral(datePoint)}; many <- ${writeRLiteral(points)};
+              category <- ${writeRLiteral(nestedPick)};
+              encoded <- .typerion$to_js(p)$data;
+              row <- encoded$values[[which(encoded$names == "row")]];
+              ms <- ${writeRLiteral(millisecondPoint)};
+              empty <- ${writeRLiteral(emptyPoints)};
+              stopifnot(is.data.frame(many$rows), nrow(many$rows) == 1,
+                is.data.frame(empty$rows), nrow(empty$rows) == 0,
+                identical(names(empty$rows), names(many$rows)),
+                identical(many$rows$nested[[1]], list(list(1), list())),
+                !ms$contains(as.POSIXct(1.0011, origin = "1970-01-01", tz = "UTC")),
+                all(ms$contains(list(as.POSIXct(1.001, origin = "1970-01-01", tz = "UTC"), 1001, "1001"))),
+                identical(.typerion$to_js(list(a = 1, 2, 3))$t, "array"),
+                length(.typerion$to_js(list(a = 1, 2, 3))$values) == 3,
+                identical(.typerion$to_js(list(a = 1, a = 2))$t, "array"),
+                identical(.typerion$to_js(structure(list(1, 2), names = c("", "a")))$t, "object"));
+              nested <- row$values[[which(row$names == "nested")]];
+              c(p$contains(list(1, "1", TRUE, "1.0")),
+                b$contains(list(TRUE, 1, "true")),
+                d$contains(list(as.POSIXct(0, origin = "1970-01-01", tz = "UTC"), 0, "0", 1)),
+                category$contains(list(TRUE, 1e-7, FALSE, 2e-7)),
+                identical(p$row$nested[[1]], list(list(1), list())),
+                identical(nested$t, "array"), identical(nested$values[[1]]$t, "array"),
+                identical(nested$values[[2]]$t, "array"),
+                identical(many$rows$nested[[1]], list(list(1), list())),
+                identical(.typerion$to_js(many)$data$values[[2]]$t, "table")) }))
+        }`,
+        {env: await new shelter.REnvironment({}), withAutoprint: false, captureGraphics: false}
+      );
+      const pickedValues = await picked.toJs();
+      const {result: roundtrip} = await shelter.captureR(
+        `{
+          p <- ${writeRLiteral(datedPoint)}
+          many <- ${writeRLiteral(datedPoints)}
+          forged <- structure(list(.id = .typerion$to_js(p)$id, .data = list(kind = "invalid")), class = "typerion_pick")
+          changed <- ${writeRLiteral(new Date(1001))}
+          changed[1] <- as.POSIXct(2, origin = "1970-01-01", tz = "UTC")
+          .typerion$to_js(list(forged = forged, point = p, alias = p, points = many,
+            changed = changed, bounds = ${writeRLiteral([new Date('0001-01-01T00:00:00.001Z'), new Date('9999-12-31T23:59:59.999Z')])}))
+        }`,
+        {env: await new shelter.REnvironment({}), withAutoprint: false, captureGraphics: false}
+      );
+      const returned = readRValue((await roundtrip.toJs()) as RJsNode)?.value as Record<string, unknown>;
+      expect(returned.forged).toBeUndefined();
+      expect(returned.point).toBe(returned.alias);
+      expect(readTransportPick(returned.point)).toMatchObject({
+        kind: 'point',
+        x: new Date(1001),
+        row: {x: new Date(1001), nested: {date: new Date(2001)}}
+      });
+      expect(readTransportPick(returned.points)).toMatchObject({
+        kind: 'points',
+        rows: [{date: new Date(3001)}, {date: new Date(4001)}]
+      });
+      expect(returned.changed).toEqual(new Date(2000));
+      expect(returned.bounds).toEqual([
+        new Date('0001-01-01T00:00:00.001Z'),
+        new Date('9999-12-31T23:59:59.999Z')
+      ]);
       await shelter.purge();
       webR.close();
       vi.unstubAllGlobals();
 
       expect(formatted).toMatchObject({values: ['2026-11-06 04:00:00 PST']});
       expect(namespaces).toMatchObject({values: [false, false, true]});
+      expect(pickedValues).toMatchObject({
+        values: [
+          true,
+          true,
+          false,
+          true,
+          false,
+          true,
+          false,
+          true,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          true,
+          false,
+          false,
+          true,
+          false,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          true,
+          false,
+          false,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      });
       expect(fetched).toEqual(WEBR_CORE_FILES.map(file => `${WEBR_URL}${file}`));
     },
     WEBR_TEST_TIMEOUT_MS

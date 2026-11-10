@@ -276,6 +276,11 @@ describe('createWorkerLane', () => {
           `
       self.addEventListener('message', event => {
         const request = event.data.value;
+        if (request.source === 'bad-pick') {
+          const reply = {type: 'finished', id: request.id, exports: {}, code: {}};
+          self.postMessage({value: {reply, picks: [{target: {}, data: {kind: 'invalid'}}]}, columns: new Map()});
+          return;
+        }
         const columns = new Map();
         if (request.source === 'bad') {
           columns.set([], [{name: 'orphan', type: 'text', hasBlank: false}]);
@@ -313,7 +318,15 @@ describe('createWorkerLane', () => {
         kind: 'failed',
         error: expect.stringContaining("sent a result the runtime can't read")
       });
-      expect(await lane.run({...request, source: 'good'})).toEqual({
+      const [badPick, next] = await Promise.all([
+        lane.run({...request, source: 'bad-pick'}),
+        lane.run({...request, source: 'good'})
+      ]);
+      expect(badPick).toMatchObject({
+        kind: 'failed',
+        error: expect.stringContaining("sent a result the runtime can't read")
+      });
+      expect(next).toEqual({
         kind: 'finished',
         exports: {answer: 1},
         code: {}
@@ -421,6 +434,33 @@ describe('readLaneInputs', () => {
       values: {total: 1},
       leftBehind: {fit: 'an R lm, which only R cells can import'}
     });
+  });
+
+  test('isolates a refused nested proxy while preserving table and file peers', () => {
+    const refused = {
+      nested: new Proxy(
+        {},
+        {
+          ownKeys() {
+            throw new Error('refused');
+          }
+        }
+      )
+    };
+    const rows = attachTableColumns([{n: 1}], [{name: 'n', type: 'number', hasBlank: false}]);
+    const file = new File(['ok'], 'ok.txt');
+    const inputs = readLaneInputs(
+      {'cell.source': {language: 'typescript', values: {refused, rows, file}, code: {}}},
+      'Python'
+    );
+    const source = inputs['cell.source'];
+    expect(source?.leftBehind).toEqual({refused: expect.any(String)});
+    expect(source?.values.rows).toEqual([{n: 1}]);
+    if (!Array.isArray(source?.values.rows)) {
+      throw new Error('The table was not captured.');
+    }
+    expect(readTableColumns(source.values.rows)).toEqual([{name: 'n', type: 'number', hasBlank: false}]);
+    expect(source?.values.file).toBeInstanceOf(File);
   });
 
   test('captures a successful run once, preserving cross-cell aliases and one accessor evaluation', () => {

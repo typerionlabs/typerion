@@ -5,7 +5,7 @@
 import * as v from 'valibot';
 
 import {readMembers, readRValue} from '#/sandbox/r/rValues.ts';
-import type {RFileReturnContext, RJsNode} from '#/sandbox/r/rValues.ts';
+import type {RFileReturnContext, RJsNode, RPickCache} from '#/sandbox/r/rValues.ts';
 import type {LaneLogEntry} from '#/sandbox/workerLane.ts';
 import {nativeFileControlsSchema} from '#/schemas/controls.ts';
 import type {NativeFileControl} from '#/schemas/controls.ts';
@@ -48,8 +48,9 @@ export function readRunOutcome(
   const classes = readMembers(members.get('classes') ?? {type: 'null'});
   const exports: Record<string, unknown> = Object.create(null);
   const code: Record<string, string> = Object.create(null);
+  const picks: RPickCache = new Map();
   for (const [name, value] of readMembers(members.get('shared') ?? {type: 'null'})) {
-    const read = readRValue(value, 0, files);
+    const read = readRValue(value, 0, files, picks);
     if (read === undefined) {
       code[name] = readClass(classes.get(name));
     } else {

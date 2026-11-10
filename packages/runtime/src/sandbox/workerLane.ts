@@ -8,6 +8,8 @@ import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
 
 import {readControlSignal} from '#/sandbox/controls.ts';
+import {collectPickReferences, restorePickReply} from '#/sandbox/pickTransport.ts';
+import type {PickReference} from '#/sandbox/pickTransport.ts';
 import {captureReaderValue} from '#/sandbox/readerFiles.ts';
 import type {NativeFileStart, ReaderFileOccurrence, ReaderFileReference} from '#/sandbox/readerFiles.ts';
 import {checkIsSignal} from '#/sandbox/signals.ts';
@@ -52,6 +54,7 @@ export type LaneRunRequest = {
   readonly modulePath: string;
   readonly source: string;
   readonly inputs: Readonly<Record<string, LaneInput>>;
+  readonly pickReferences?: readonly PickReference[];
   /** The modules of the lane's cells whose last run finished, whose objects the Worker keeps. */
   readonly livePaths: readonly string[];
   /** Actual imported R namespaces and their captured notebook dependency closure. */
@@ -362,6 +365,18 @@ export function createWorkerLane<
     }
   };
 
+  const recoverReply = (started: Worker, data: unknown, error: unknown): void => {
+    const envelope = readReplyEnvelopeField(data, 'value');
+    const value = readReplyEnvelopeField(envelope, 'reply') ?? envelope;
+    const issue = error instanceof Error ? error.message : String(error);
+    const id = readReplyId(value);
+    if (id !== undefined && (pending.has(id) || redraws?.has(id))) {
+      refuse(value, issue);
+    } else {
+      end(started, `${config.languageName} sent a result the runtime can't read: ${issue}`);
+    }
+  };
+
   const readWorker = (): Worker => {
     if (state.worker !== undefined) {
       return state.worker;
@@ -382,7 +397,7 @@ export function createWorkerLane<
         return;
       }
       try {
-        const value = restoreTableColumns(event.data);
+        const value = restorePickReply(restoreTableColumns(event.data));
         const parsed = v.safeParse(replySchema, value);
         if (parsed.success) {
           answer(started, parsed.output);
@@ -390,9 +405,7 @@ export function createWorkerLane<
           refuse(value, parsed.issues[0].message);
         }
       } catch (error) {
-        const data = event.data;
-        const value = data !== null && typeof data === 'object' && 'value' in data ? data.value : undefined;
-        refuse(value, error instanceof Error ? error.message : String(error));
+        recoverReply(started, event.data, error);
       }
     });
     return started;
@@ -410,7 +423,10 @@ export function createWorkerLane<
         resolve
       });
       try {
-        const transport = prepareTableClone({...request, id} satisfies LaneRunRequest);
+        const pickReferences = collectPickReferences(request.inputs);
+        const body: LaneRunRequest = {...request, id};
+        const payload = pickReferences.length === 0 ? body : {...body, pickReferences};
+        const transport = prepareTableClone(payload);
         readWorker().postMessage(transport);
       } catch (error) {
         settle(id, {
@@ -719,9 +735,18 @@ function checkSharedRecordEntries(
   return true;
 }
 
+function readReplyEnvelopeField(value: unknown, name: string): unknown {
+  return value !== null && typeof value === 'object'
+    ? Object.getOwnPropertyDescriptor(value, name)?.value
+    : undefined;
+}
+
 function readReplyId(data: unknown): number | undefined {
-  const id = (data as {readonly id?: unknown} | undefined)?.id;
-  return typeof id === 'number' ? id : undefined;
+  if (data === null || typeof data !== 'object') {
+    return undefined;
+  }
+  const id = Object.getOwnPropertyDescriptor(data, 'id')?.value;
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : undefined;
 }
 
 function describeCrash(languageName: string, reason: string | undefined): string {

@@ -1,7 +1,9 @@
 import {describe, expect, test} from 'vite-plus/test';
 
+import {revivePickData} from '#/sandbox/pickValue.ts';
 import {
   computeBinding,
+  computeCategoryComparisonBinding,
   convertSqlRow,
   planSqlColumn,
   readInputColumns,
@@ -14,6 +16,50 @@ import {
  */
 
 describe('SQL values', () => {
+  test('binds registered chart picks as parameters without trusting lookalikes', () => {
+    const range = revivePickData({
+      kind: 'axis',
+      axis: {kind: 'number', channel: 'x', title: 'Value', extent: [0, 20]},
+      part: {kind: 'range', range: [2, 8], open: 'end'}
+    });
+    expect(computeBinding('picked', range)).toEqual({
+      expression: `from_json(?, '["BIGINT"]')`,
+      values: ['[2,8]']
+    });
+    expect(rewriteSqlParameters('select 4 between $cell.controls.pick', {'cell.controls.pick': range})).toBe(
+      "select 4 between getvariable('cell.controls.pick')[1] and getvariable('cell.controls.pick')[2]"
+    );
+    expect(() => computeBinding('fake', {range: [2, 8], isPicked: true})).toThrow();
+    const point = revivePickData({kind: 'point', isPicked: false, row: undefined, x: undefined});
+    expect(computeBinding('point', point)).toEqual({expression: 'null', values: []});
+  });
+
+  test('binds chart categories with canonical comparisons while retaining raw lists', () => {
+    const axis = {
+      kind: 'category',
+      channel: 'x',
+      title: 'Value',
+      categories: [1, 'other'],
+      isOrdered: false
+    } as const;
+    const all = revivePickData({kind: 'axis', axis, part: {kind: 'all'}});
+    const mixed = revivePickData({kind: 'axis', axis, part: {kind: 'categories', categories: [1, 'other']}});
+    const numeric = revivePickData({kind: 'axis', axis, part: {kind: 'categories', categories: [1, 2]}});
+    for (const pick of [all, mixed]) {
+      expect(computeBinding('pick', pick).values).toEqual(['[1,"other"]']);
+      expect(computeCategoryComparisonBinding(pick)).toBeDefined();
+    }
+    expect(computeBinding('pick', numeric)).toEqual({
+      expression: `from_json(?, '["BIGINT"]')`,
+      values: ['[1,2]']
+    });
+    expect(computeCategoryComparisonBinding(numeric)).toBeDefined();
+    const empty = revivePickData({kind: 'axis', axis, part: {kind: 'categories', categories: []}});
+    expect(computeCategoryComparisonBinding(empty)).toBeDefined();
+    expect(computeCategoryComparisonBinding([1, 2])).toBeUndefined();
+    expect(() => computeBinding('ordinary', [1, 'other'])).toThrow();
+  });
+
   test('rewrites only authored parameters and binds scalar, list, range and quoted values as data', () => {
     const parameters = {'cell.controls.name': "a'); drop table x; --", 'cell.controls.years': [2000, 2020]};
     expect(

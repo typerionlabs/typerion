@@ -9,16 +9,21 @@ import {listSqlTableMentions, SQL_CELL_CATALOG} from '@typerionlabs/format/cells
 import type {SqlTableMention} from '@typerionlabs/format/cells';
 import * as v from 'valibot';
 
+import {readTransportPick} from '#/sandbox/pickTransport.ts';
 import {checkIsSignal} from '#/sandbox/signals.ts';
 import {loadSqlDatabase} from '#/sandbox/sql/duckdb.ts';
 import type {SqlDatabase} from '#/sandbox/sql/duckdb.ts';
+import {rewritePickPredicates} from '#/sandbox/sql/pickPredicates.ts';
 import {
+  categoryComparisonName,
   computeBinding,
+  computeCategoryComparisonBinding,
   convertSqlRow,
   planSqlColumn,
   quoteSql,
   quoteSqlText,
   readInputColumns,
+  computePickPredicates,
   rewriteSqlParameters,
   toInputRows
 } from '#/sandbox/sql/sqlValues.ts';
@@ -75,6 +80,7 @@ type QueryFailure = {hasError: boolean; error: unknown; cleanupError: Error | un
 const SEMICOLON_BYTE = 59;
 const OPERATOR_TOKEN: TokenType.OPERATOR = 3;
 const COMMENT_TOKEN: TokenType.COMMENT = 5;
+const MAX_PICK_SCRIPT_SIZE = 16 * 1024 * 1024;
 const DEFAULT_SQL_SCHEMA = 'main';
 // Colons distinguish root data from every valid cell name without changing authored SQL paths.
 const PRIVATE_ROOT_SCHEMA = 'typerion:rows';
@@ -200,7 +206,7 @@ async function runQuery(
 ): Promise<readonly TableRow[]> {
   const {connection} = opened;
   const bindings = readTableBindings(tables);
-  const sql = rewriteSqlParameters(source, parameters).replace(/;\s*$/, '');
+  const rewritten = rewriteSqlParameters(source, parameters).replace(/;\s*$/, '');
   checkTableMentions(source, bindings);
   const resources: QueryResources = {
     isAttached: false,
@@ -220,7 +226,7 @@ async function runQuery(
     resources.isAttached = true;
     await bindInputTables(opened, bindings, resources, signal);
     await bindParameters(connection, parameters, resources, signal);
-    await runSourceStatements(opened, `create or replace temp view __typerion_result as ${sql}`, signal);
+    await runSourceStatements(opened, source, rewritten, parameters, signal);
     const plans = await describeResult(connection, signal);
     result = await readResult(connection, plans, signal);
   } catch (error) {
@@ -328,13 +334,21 @@ async function bindParameters(
 ): Promise<void> {
   for (const [name, value] of Object.entries(parameters)) {
     signal.throwIfAborted();
-    const binding = computeBinding(name, value);
-    const statement = await connection.prepare(`set variable ${quoteSql(name)} = ${binding.expression}`);
-    resources.statements.add(statement);
-    await statement.query(...binding.values);
-    resources.bound.add(name);
-    await statement.close();
-    resources.statements.delete(statement);
+    const comparison = computeCategoryComparisonBinding(value);
+    const bindings = [
+      [name, computeBinding(name, value)] as const,
+      ...(comparison === undefined ? [] : [[categoryComparisonName(name, parameters), comparison] as const])
+    ];
+    for (const [variable, binding] of bindings) {
+      const statement = await connection.prepare(
+        `set variable ${quoteSql(variable)} = ${binding.expression}`
+      );
+      resources.statements.add(statement);
+      await statement.query(...binding.values);
+      resources.bound.add(variable);
+      await statement.close();
+      resources.statements.delete(statement);
+    }
   }
 }
 
@@ -405,11 +419,32 @@ async function retireAfterCleanupFailure(
 }
 
 /** @sideEffect Validates the script with DuckDB before executing any authored statement. */
-async function runSourceStatements(opened: Opened, source: string, signal: AbortSignal): Promise<void> {
+async function runSourceStatements(
+  opened: Opened,
+  source: string,
+  rewritten: string,
+  parameters: Readonly<Record<string, unknown>>,
+  signal: AbortSignal
+): Promise<void> {
+  await validateSourceScript(opened.connection, rewritten, signal);
+  signal.throwIfAborted();
+  const tokens = await opened.database.tokenize(source);
+  const statements = splitStatements(source, tokens);
+  const prepared = await prepareSourceStatements(opened.connection, statements, parameters, source, signal);
+  for (const statement of prepared) {
+    await sendStatement(opened.connection, statement, signal);
+  }
+}
+
+async function validateSourceScript(
+  connection: AsyncDuckDBConnection,
+  rewritten: string,
+  signal: AbortSignal
+): Promise<void> {
   const validation: TableRow[] = [];
   await sendStatement(
-    opened.connection,
-    `select json_serialize_sql(${quoteSqlText(source)}) as syntax`,
+    connection,
+    `select json_serialize_sql(${quoteSqlText(`create or replace temp view __typerion_result as ${rewritten}`)}) as syntax`,
     signal,
     row => {
       validation.push(row);
@@ -424,7 +459,6 @@ async function runSourceStatements(opened: Opened, source: string, signal: Abort
     throw new Error("SQL's parser returned a result the runtime can't read.");
   }
   // DuckDB parses the whole script before refusing the wrapper's CREATE VIEW syntax tree.
-  // This exact serialization limit confirms parsing succeeded, without executing the script.
   if (
     parsed.output.error &&
     !(
@@ -434,11 +468,36 @@ async function runSourceStatements(opened: Opened, source: string, signal: Abort
   ) {
     throw new Error(parsed.output.error_message);
   }
-  signal.throwIfAborted();
-  const tokens = await opened.database.tokenize(source);
-  for (const statement of splitStatements(source, tokens)) {
-    await sendStatement(opened.connection, statement, signal);
+}
+
+async function prepareSourceStatements(
+  connection: AsyncDuckDBConnection,
+  statements: readonly string[],
+  parameters: Readonly<Record<string, unknown>>,
+  source: string,
+  signal: AbortSignal
+): Promise<readonly string[]> {
+  const predicates = computePickPredicates(source, parameters);
+  const hasPickPredicates = predicates.bounds.size > 0 || predicates.categories.size > 0;
+  const size = {value: 0};
+  const prepared: string[] = [];
+  for (const [index, statement] of statements.entries()) {
+    const statementPredicates = computePickPredicates(statement, parameters);
+    const sql = await rewritePickPredicates(
+      connection,
+      rewriteSqlParameters(statement, parameters),
+      statementPredicates,
+      signal
+    );
+    size.value += sql.length;
+    if (hasPickPredicates && size.value > MAX_PICK_SCRIPT_SIZE) {
+      throw new Error(
+        'SQL pick predicate rewriting exceeds the 16 MiB parser budget. Reduce the query size.'
+      );
+    }
+    prepared.push(index === 0 ? `create or replace temp view __typerion_result as ${sql}` : sql);
   }
+  return prepared;
 }
 
 /** @sideEffect Drains a statement's stream before releasing its place in the query queue. */
@@ -545,6 +604,10 @@ function readValues(values: Readonly<Record<string, unknown>>): Readonly<Record<
 }
 
 function checkRows(name: string, value: unknown): readonly TableRow[] {
+  const pick = readTransportPick(value);
+  if (pick?.kind === 'points') {
+    value = pick.rows;
+  }
   if (
     !Array.isArray(value) ||
     !value.every(

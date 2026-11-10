@@ -1,9 +1,11 @@
 import {AsyncDuckDBConnection} from '@duckdb/duckdb-wasm';
 import {afterEach, describe, expect, test, vi} from 'vite-plus/test';
 
+import {revivePickData} from '#/sandbox/pickValue.ts';
 import {createSqlRunner} from '#/sandbox/sql/sqlRunner.ts';
 import type {SqlRunner} from '#/sandbox/sql/sqlRunner.ts';
-import {readTableColumns} from '#/sandbox/tableColumns.ts';
+import {categoryComparisonName, quoteSqlText} from '#/sandbox/sql/sqlValues.ts';
+import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
 import {computeTableData} from '#/sandbox/tables.ts';
 import {createTableSelections} from '#/sandbox/tableSelection.ts';
 
@@ -74,6 +76,13 @@ describe('SQL with the checked DuckDB engine', () => {
         signal
       );
       expect([...emptyResult]).toEqual([]);
+      const emptyPick = revivePickData({
+        kind: 'points',
+        rows: attachTableColumns([], [{name: 'value', type: 'number', hasBlank: false}])
+      });
+      expect([
+        ...(await runner.run('select value from cell.picked', {'cell.picked': emptyPick}, {}, signal))
+      ]).toEqual([]);
       expect(
         (
           await runner.run(
@@ -118,6 +127,461 @@ describe('SQL with the checked DuckDB engine', () => {
         signal
       );
       expect(exact[0]).toEqual({first_id: '9007199254740993', second_id: '9007199254740995', count: 2});
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'matches mixed chart categories against text columns',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const axis = {
+        kind: 'category',
+        channel: 'x',
+        title: 'Value',
+        categories: [1, 'other'],
+        isOrdered: false
+      } as const;
+      for (const part of [{kind: 'all'}, {kind: 'categories', categories: [1, 'other']}] as const) {
+        const pick = revivePickData({kind: 'axis', axis, part});
+        const rows = await runner.run(
+          'select value from cell.data where value in $cell.picks.category order by value',
+          {'cell.data': [{value: '1'}, {value: 'other'}, {value: '2'}]},
+          {'cell.picks.category': pick},
+          signal
+        );
+        expect([...rows]).toEqual([{value: '1'}, {value: 'other'}]);
+      }
+      const pick = revivePickData({kind: 'axis', axis, part: {kind: 'all'}});
+      const parameters = {'cell.picks.category': pick};
+      const types = await runner.run(
+        `select 1::integer in $cell.picks.category as integer_match,
+          1.0::double in $cell.picks.category as double_match,
+          'other'::varchar in $cell.picks.category as text_match,
+          true::boolean in $cell.picks.category as boolean_match,
+          $cell.picks.category as selected`,
+        {},
+        parameters,
+        signal
+      );
+      expect(types[0]).toEqual({
+        integer_match: true,
+        double_match: true,
+        text_match: true,
+        boolean_match: false,
+        selected: [1, 'other']
+      });
+      const object = await runner.run("select {'num': 1} as authored", {}, {}, signal);
+      expect(object[0]).toEqual({authored: {num: 1}});
+      const projections = await runner.run(
+        `select $cell.picks.category[1] as first, $cell.picks.category[2] as second,
+          array_length(coalesce($cell.picks.category, $cell.picks.category)) as count,
+          {'nested': $cell.picks.category, 'authored': {'num': 1}} as wrapped`,
+        {},
+        parameters,
+        signal
+      );
+      expect(projections[0]).toEqual({
+        first: 1,
+        second: 'other',
+        count: 2,
+        wrapped: {nested: [1, 'other'], authored: {num: 1}}
+      });
+      const unnested = await runner.run(
+        'select unnest($cell.picks.category) as item',
+        {},
+        parameters,
+        signal
+      );
+      expect([...unnested]).toEqual([{item: 1}, {item: 'other'}]);
+      const withFlag = revivePickData({
+        kind: 'axis',
+        axis: {kind: 'category', channel: 'x', title: 'Value', categories: [1, 'true'], isOrdered: false},
+        part: {kind: 'all'}
+      });
+      const flags = await runner.run(
+        'select true in $cell.picks.category as yes, false in $cell.picks.category as no',
+        {},
+        {'cell.picks.category': withFlag},
+        signal
+      );
+      expect(flags[0]).toEqual({yes: true, no: false});
+      const stringFlag = revivePickData({
+        kind: 'axis',
+        axis: {
+          kind: 'category',
+          channel: 'x',
+          title: 'Value',
+          categories: ['true', 'other'],
+          isOrdered: false
+        },
+        part: {kind: 'all'}
+      });
+      const booleanRows = await runner.run(
+        'select true in $cell.picks.category as yes, false in $cell.picks.category as no',
+        {},
+        {'cell.picks.category': stringFlag},
+        signal
+      );
+      expect(booleanRows[0]).toEqual({yes: true, no: false});
+      await runner.run('select 1; create sequence category_refusal_seq start 1', {}, {}, signal);
+      for (const [index, update] of [
+        'update cell.data set value = value + 10 where value in $cell.picks.category',
+        'update cell.data set value = array_length($cell.picks.category)'
+      ].entries()) {
+        await expect(
+          runner.run(
+            `select value from cell.data; select nextval('category_refusal_seq'); ${update}`,
+            {'cell.data': [{value: 1}, {value: 2}]},
+            parameters,
+            signal
+          )
+        ).rejects.toThrow(/category picks.*select/i);
+        const after = await runner.run("select nextval('category_refusal_seq') as value", {}, {}, signal);
+        expect(after[0]).toEqual({value: index + 1});
+      }
+      const retired = await runner.run(
+        `select getvariable(${quoteSqlText(categoryComparisonName('cell.picks.category', parameters))}) as private_value`,
+        {},
+        {},
+        signal
+      );
+      expect(retired[0]).toEqual({private_value: undefined});
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'compares category picks to exact integers without rounding adjacent bigint values',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const axis = {
+        kind: 'category',
+        channel: 'x',
+        title: 'Value',
+        categories: [9007199254740992, 1, 1.5, 'other'],
+        isOrdered: false
+      } as const;
+      const pick = revivePickData({kind: 'axis', axis, part: {kind: 'all'}});
+      const parameters = {'cell.picks.category': pick};
+      const rows = await runner.run(
+        `select cast(value as varchar) as value,
+          value in $cell.picks.category as included,
+          value not in $cell.picks.category as excluded
+         from (values (1::bigint), (2::bigint), (9007199254740992::bigint),
+           (9007199254740993::bigint)) as input(value)
+         order by value`,
+        {},
+        parameters,
+        signal
+      );
+      expect([...rows]).toEqual([
+        {value: '1', included: true, excluded: false},
+        {value: '2', included: false, excluded: true},
+        {value: '9007199254740992', included: true, excluded: false},
+        {value: '9007199254740993', included: false, excluded: true}
+      ]);
+      const floats = await runner.run(
+        `select 1.0::double in $cell.picks.category as integer,
+          1.5::double in $cell.picks.category as fractional,
+          2.5::double not in $cell.picks.category as absent,
+          null::integer in $cell.picks.category as null_in,
+          null::integer not in $cell.picks.category as null_not_in`,
+        {},
+        parameters,
+        signal
+      );
+      expect(floats[0]).toEqual({
+        integer: true,
+        fractional: true,
+        absent: true,
+        null_in: undefined,
+        null_not_in: undefined
+      });
+      const minimum = '-170141183460469231731687303715884105728';
+      const maximum = '170141183460469231731687303715884105727';
+      const wide = revivePickData({
+        kind: 'axis',
+        axis: {...axis, categories: [minimum, maximum]},
+        part: {kind: 'all'}
+      });
+      const wideResult = await runner.run(
+        `select cast(value as varchar) as value, value in $cell.pick as included,
+          value not in $cell.pick as excluded
+         from (values (${quoteSqlText(minimum)}::hugeint),
+           (${quoteSqlText(maximum)}::hugeint)) input(value) order by value`,
+        {},
+        {'cell.pick': wide},
+        signal
+      );
+      expect([...wideResult]).toEqual([
+        {value: minimum, included: true, excluded: false},
+        {value: maximum, included: true, excluded: false}
+      ]);
+      const empty = revivePickData({kind: 'axis', axis, part: {kind: 'categories', categories: []}});
+      const emptyResult = await runner.run(
+        'select 1 in $cell.picks.category as included, 1 not in $cell.picks.category as excluded',
+        {},
+        {'cell.picks.category': empty},
+        signal
+      );
+      expect(emptyResult[0]).toEqual({included: false, excluded: true});
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'compares decimal categories without rounding',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const pick = revivePickData({
+        kind: 'axis',
+        axis: {
+          kind: 'category',
+          channel: 'x',
+          title: 'Value',
+          categories: [9007199254740992, 1.5, '9007199254740993', 'other'],
+          isOrdered: false
+        },
+        part: {kind: 'all'}
+      });
+      const parameters = {'cell.pick': pick};
+      const result = await runner.run(
+        `select
+          9007199254740992::decimal(38,0) in $cell.pick as exact_integer,
+          9007199254740993::decimal(38,0) in $cell.pick as exact_text_integer,
+          9007199254740994::decimal(38,0) not in $cell.pick as adjacent_integer,
+          9007199254740992.00::decimal(38,2) in $cell.pick as exact_scaled,
+          9007199254740993.00::decimal(38,2) in $cell.pick as exact_text_scaled,
+          9007199254740994.00::decimal(38,2) not in $cell.pick as adjacent_scaled,
+          1.5::decimal(3,1) in $cell.pick as fractional,
+          1.50::decimal(38,2) in $cell.pick as fractional_scaled,
+          1.5000::decimal(38,4) in $cell.pick as fractional_more_scale,
+          1.51::decimal(38,2) not in $cell.pick as other_fraction`,
+        {},
+        parameters,
+        signal
+      );
+      expect(result[0]).toEqual({
+        exact_integer: true,
+        exact_text_integer: true,
+        adjacent_integer: true,
+        exact_scaled: true,
+        exact_text_scaled: true,
+        adjacent_scaled: true,
+        fractional: true,
+        fractional_scaled: true,
+        fractional_more_scale: true,
+        other_fraction: true
+      });
+      const numericOnly = revivePickData({
+        kind: 'axis',
+        axis: {
+          kind: 'category',
+          channel: 'x',
+          title: 'Value',
+          categories: [9007199254740992],
+          isOrdered: false
+        },
+        part: {kind: 'all'}
+      });
+      const adjacent = await runner.run(
+        `select 9007199254740993::decimal(38,0) not in $cell.pick as integer,
+          9007199254740993.00::decimal(38,2) not in $cell.pick as scaled`,
+        {},
+        {'cell.pick': numericOnly},
+        signal
+      );
+      expect(adjacent[0]).toEqual({integer: true, scaled: true});
+      expect((await runner.run('select 42 as answer', {}, {}, signal))[0]).toEqual({answer: 42});
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'compares numeric and empty chart categories without coercing booleans',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const axis = {
+        kind: 'category',
+        channel: 'x',
+        title: 'Value',
+        categories: [1],
+        isOrdered: false
+      } as const;
+      for (const categories of [[1], []]) {
+        const pick = revivePickData({kind: 'axis', axis, part: {kind: 'categories', categories}});
+        const rows = await runner.run(
+          `select 1::integer in $cell.pick as numeric_match,
+            '1'::varchar in $cell.pick as text_match,
+            true::boolean in $cell.pick as boolean_match,
+            false::boolean in $cell.pick as false_match,
+            1::integer not in $cell.pick as numeric_excluded,
+            '1'::varchar not in $cell.pick as text_excluded,
+            true::boolean not in $cell.pick as boolean_excluded,
+            $cell.pick as selected`,
+          {},
+          {'cell.pick': pick},
+          signal
+        );
+        expect(rows[0]).toEqual({
+          numeric_match: categories.length > 0,
+          text_match: categories.length > 0,
+          boolean_match: false,
+          false_match: false,
+          numeric_excluded: categories.length === 0,
+          text_excluded: categories.length === 0,
+          boolean_excluded: true,
+          selected: categories
+        });
+      }
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'keeps supplied parameters separate from private category comparisons',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const pick = revivePickData({
+        kind: 'axis',
+        axis: {kind: 'category', channel: 'x', title: 'Value', categories: ['one'], isOrdered: false},
+        part: {kind: 'all'}
+      });
+      for (const name of [
+        '__typerion_chart_categories_0___',
+        '__typerion_chart_categories_0_0',
+        '__TYPERION_CHART_CATEGORIES_0_0'
+      ]) {
+        const rows = await runner.run(
+          `select 'one' in $cell.pick as kept, 'other' not in $cell.pick as excluded, getvariable(${quoteSqlText(name)}) as supplied`,
+          {},
+          {'cell.pick': pick, [name]: 42},
+          signal
+        );
+        expect(rows[0]).toEqual({kept: true, excluded: true, supplied: 42});
+      }
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'preserves open chart bounds with expressions and NOT BETWEEN',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const axis = {kind: 'number', channel: 'x', title: 'x', extent: [0, 10]} as const;
+      const startOpen = revivePickData({
+        kind: 'axis',
+        axis,
+        part: {kind: 'range', range: [2, 8], open: 'start'}
+      });
+      const endOpen = revivePickData({kind: 'axis', axis, part: {kind: 'range', range: [2, 8], open: 'end'}});
+      const rows = await runner.run(
+        'select n, (n + 1)::double between $cell.picks.start_open as a, (n + 1)::double not between $cell.picks.end_open as b from cell.data order by n',
+        {'cell.data': [{n: 1}, {n: 2}, {n: 7}, {n: 8}]},
+        {'cell.picks.start_open': startOpen, 'cell.picks.end_open': endOpen},
+        signal
+      );
+      expect([...rows]).toEqual([
+        {n: 1, a: false, b: false},
+        {n: 2, a: true, b: false},
+        {n: 7, a: true, b: true},
+        {n: 8, a: false, b: true}
+      ]);
+      const exact = await runner.run(
+        `select 9007199254740993::varchar as exact, '__typerion_json_number_123' as literal,
+          3 between $cell.picks.end_open as inside`,
+        {},
+        {'cell.picks.end_open': endOpen},
+        signal
+      );
+      expect(exact[0]).toEqual({
+        exact: '9007199254740993',
+        literal: '__typerion_json_number_123',
+        inside: true
+      });
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'rewrites open bounds without changing literals, exact numbers, or appended statements',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const axis = {kind: 'number', channel: 'x', title: 'x', extent: [0, 10]} as const;
+      const pick = revivePickData({kind: 'axis', axis, part: {kind: 'range', range: [2, 8], open: 'end'}});
+      const parameters = {'cell.picks.range': pick};
+      const longLiteral = `__typerion_json_number_${'_'.repeat(4096)}__typerion_json_number_0_`;
+      const escaped = 'hello"__typerion_json_number_123';
+      const constants = Array.from({length: 1000}, (_, index) => String(index)).join(',');
+      const result = await runner.run(
+        `select value, '${escaped}' as escaped, '${longLiteral}' as literal,
+          array_length([${constants}]) as count,
+          9007199254740993::varchar as integer_value,
+          123456789012345.6789::varchar as decimal_value
+         from cell.data where value between $cell.picks.range order by value;
+         update cell.data set value = value + 1;
+         insert into cell.data values (7);
+         delete from cell.data where value = 9`,
+        {'cell.data': [{value: 2}, {value: 8}]},
+        parameters,
+        signal
+      );
+      expect([...result]).toEqual([
+        {
+          value: 3,
+          escaped,
+          literal: longLiteral,
+          count: 1000,
+          integer_value: '9007199254740993',
+          decimal_value: '123456789012345.6789'
+        },
+        {
+          value: 7,
+          escaped,
+          literal: longLiteral,
+          count: 1000,
+          integer_value: '9007199254740993',
+          decimal_value: '123456789012345.6789'
+        }
+      ]);
+      await expect(
+        runner.run(
+          'select value from cell.data; update cell.data set value = 0 where value between $cell.picks.range',
+          {'cell.data': [{value: 3}]},
+          parameters,
+          signal
+        )
+      ).rejects.toThrow('Open pick bounds are supported only in SELECT statements');
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'evaluates volatile inputs once for open and negated bounds',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const axis = {kind: 'number', channel: 'x', title: 'x', extent: [0, 10]} as const;
+      const pick = revivePickData({kind: 'axis', axis, part: {kind: 'range', range: [2, 8], open: 'end'}});
+      await runner.run('select 1 as value; create sequence open_pick_seq start 2', {}, {}, signal);
+      const rows = await runner.run(
+        "select nextval('open_pick_seq') not between $cell.picks.range as outside",
+        {},
+        {'cell.picks.range': pick},
+        signal
+      );
+      expect(rows[0]).toEqual({outside: false});
+      expect((await runner.run("select nextval('open_pick_seq') as value", {}, {}, signal))[0]).toEqual({
+        value: 3
+      });
     },
     SQL_TIMEOUT_MS
   );

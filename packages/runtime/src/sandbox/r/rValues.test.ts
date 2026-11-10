@@ -1,7 +1,8 @@
 import {describe, expect, test} from 'vite-plus/test';
 
+import {readTransportPick} from '#/sandbox/pickTransport.ts';
 import {readRValue, writeRInputs, writeRLiteral} from '#/sandbox/r/rValues.ts';
-import type {RJsNode} from '#/sandbox/r/rValues.ts';
+import type {RJsNode, RPickCache} from '#/sandbox/r/rValues.ts';
 import {
   attachTableColumns,
   prepareTableClone,
@@ -17,9 +18,6 @@ describe('writeRLiteral', () => {
   test('writes a vector for values of one kind, a data frame for rows, and a list for the rest', () => {
     expect(writeRLiteral([1, null, 3])).toBe('c(1, NA, 3)');
     expect(writeRLiteral([1, 'a'])).toBe('list(1, "a")');
-    expect(writeRLiteral([new Date(0), new Date(Number.NaN)])).toBe(
-      'as.POSIXct(c("1970-01-01T00:00:00.000Z", NA), format = "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")'
-    );
     expect(writeRLiteral([Number.NaN, Number.POSITIVE_INFINITY, 2n])).toBe('c(NaN, Inf, 2)');
   });
 
@@ -65,6 +63,105 @@ describe('writeRInputs', () => {
 });
 
 describe('readRValue', () => {
+  test('decodes an aliased native pick only through its checked tagged data', () => {
+    const node = tag({
+      t: 'pick',
+      id: 1,
+      data: {
+        t: 'object',
+        names: ['kind', 'axis', 'part'],
+        values: [
+          {t: 'chr', v: ['axis']},
+          {t: 'null'},
+          {
+            t: 'object',
+            names: ['kind', 'range', 'open'],
+            values: [
+              {t: 'chr', v: ['range']},
+              {t: 'num', v: [2, 5]},
+              {t: 'chr', v: ['end']}
+            ]
+          }
+        ]
+      }
+    });
+    const picks: RPickCache = new Map();
+    const first = readRValue(node, 0, undefined, picks);
+    const second = readRValue(structuredClone(node), 0, undefined, picks);
+    expect(first?.value).toBe(second?.value);
+    expect(first?.value).toBeDefined();
+  });
+
+  test('accepts aliased category payloads within the shared pick budget', () => {
+    const categoryCount = 100_001;
+    const categories = Array.from({length: categoryCount}, (_, index) => index);
+    const node = tag({
+      t: 'pick',
+      id: 1,
+      data: {
+        t: 'object',
+        names: ['kind', 'axis', 'part'],
+        values: [
+          {t: 'chr', v: ['axis']},
+          {
+            t: 'object',
+            names: ['kind', 'channel', 'title', 'categories', 'isOrdered'],
+            values: [
+              {t: 'chr', v: ['category']},
+              {t: 'chr', v: ['x']},
+              {t: 'chr', v: ['Value']},
+              {t: 'num', v: categories},
+              {t: 'lgl', v: [false]}
+            ]
+          },
+          {t: 'object', names: ['kind'], values: [{t: 'chr', v: ['all']}]}
+        ]
+      }
+    });
+    const picks: RPickCache = new Map();
+    const first = readRValue(node, 0, undefined, picks);
+    const second = readRValue(structuredClone(node), 0, undefined, picks);
+    const data = readTransportPick(second?.value);
+    if (data?.kind !== 'axis' || data.axis?.kind !== 'category') {
+      throw new Error('The native category pick lost its metadata.');
+    }
+    expect(data.axis.categories.at(-1)).toBe(categoryCount - 1);
+    expect(second?.value).toBe(first?.value);
+  });
+
+  test('rejects conflicting payloads without replacing a valid cached identity', () => {
+    const data = (end: number) => ({
+      t: 'object',
+      names: ['kind', 'axis', 'part'],
+      values: [
+        {t: 'chr', v: ['axis']},
+        {t: 'null'},
+        {
+          t: 'object',
+          names: ['kind', 'range', 'open'],
+          values: [
+            {t: 'chr', v: ['range']},
+            {t: 'num', v: [2, end]},
+            {t: 'chr', v: ['end']}
+          ]
+        }
+      ]
+    });
+    const picks: RPickCache = new Map();
+    const original = tag({t: 'pick', id: 1, data: data(5)});
+    const conflict = tag({t: 'pick', id: 1, data: data(6)});
+    const first = readRValue(original, 0, undefined, picks);
+    expect(() => readRValue(conflict, 0, undefined, picks)).toThrow('conflicting payloads');
+    expect(readRValue(structuredClone(original), 0, undefined, picks)?.value).toBe(first?.value);
+  });
+
+  test('rejects a nested pending identity and removes its incomplete cache entry', () => {
+    const picks: RPickCache = new Map();
+    const nested = tag({t: 'pick', id: 1, data: {t: 'pick', id: 1, data: {t: 'null'}}});
+    expect(() => readRValue(nested, 0, undefined, picks)).toThrow('recursive or incomplete identity');
+    expect(picks.has(1)).toBe(false);
+  });
+
   test('reads a vector of one as its value, a data frame as rows, and leaves R code behind', () => {
     expect(readRValue(tag({t: 'num', v: [3]}))).toEqual({value: 3});
     expect(readRValue(tag({t: 'lgl', v: [true, null]}))).toEqual({value: [true, null]});
