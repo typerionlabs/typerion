@@ -5,11 +5,22 @@ import type {ReactNode} from 'react';
 import {Provider} from 'react-redux';
 
 import {connectBrowserPreferences} from '#/browserPreferences.ts';
+import {createDraftSessions} from '#/draftSessions.ts';
 import {createAppStore} from '#/state/app.ts';
 import {drawerClosed} from '#/state/chrome.ts';
 import type {EditorHost} from '#/types/host.ts';
 
-const AppContext = createContext<{readonly host: EditorHost} | undefined>(undefined);
+/*
+ * Constants.
+ */
+
+const AppContext = createContext<
+  {readonly host: EditorHost; readonly drafts: ReturnType<typeof createDraftSessions>} | undefined
+>(undefined);
+
+/*
+ * Components.
+ */
 
 /** Owns the host and lightweight store once per browser page or server request. */
 export function AppProvider({
@@ -22,6 +33,7 @@ export function AppProvider({
   children: ReactNode;
 }) {
   const [store] = useState(createAppStore);
+  const [drafts] = useState(createDraftSessions);
   const pathname = host.usePathname();
   const previousPathname = useRef(pathname);
   useLayoutEffect(() => {
@@ -34,14 +46,18 @@ export function AppProvider({
   return (
     <QueryClientProvider client={queryClient}>
       <Provider store={store}>
-        <AppContext value={{host}}>{children}</AppContext>
+        <AppContext value={{host, drafts}}>{children}</AppContext>
       </Provider>
     </QueryClientProvider>
   );
 }
 
+/*
+ * Helpers.
+ */
+
 /** @throws Outside the page's `AppProvider`. */
-export function useApp(): {readonly host: EditorHost} {
+export function useApp() {
   const context = useContext(AppContext);
   if (context === undefined) {
     throw new Error('An app page rendered outside its `AppProvider`.');

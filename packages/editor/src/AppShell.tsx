@@ -1,7 +1,8 @@
 import type {Store} from '@reduxjs/toolkit';
 import {useHotkey} from '@tanstack/react-hotkeys';
-import {useQuery, useQueryClient} from '@tanstack/react-query';
-import {lazy, Suspense, useEffect, useRef} from 'react';
+import {useQuery} from '@tanstack/react-query';
+import type {UseQueryResult} from '@tanstack/react-query';
+import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
@@ -21,6 +22,7 @@ import {
   shellViewportChanged,
   sidebarToggled
 } from '#/state/chrome.ts';
+import type {EditorHost, NotebookStore, NotebookSummary} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -41,8 +43,8 @@ export function AppShell({currentId, children}: {currentId: string | undefined; 
   const {host} = useApp();
   const store = useAppStore();
   const dispatch = useAppDispatch();
-  const queryClient = useQueryClient();
-  const notebooks = useQuery({queryKey: NOTEBOOKS_QUERY_KEY, queryFn: host.store.list});
+  const notebooks = useNotebooks(host.store);
+  const removeNotebook = useNotebookRemoval(host, currentId, notebooks);
   const isSidebarShown = useAppSelector(selectIsSidebarShown);
   const isDrawerOpen = useAppSelector(selectIsDrawerOpen);
   const hasDrawer = useAppSelector(selectHasDrawer);
@@ -50,10 +52,6 @@ export function AppShell({currentId, children}: {currentId: string | undefined; 
   const previousId = useRef(currentId);
   const Script = host.Script;
 
-  useEffect(
-    () => host.store.subscribe(() => void queryClient.invalidateQueries({queryKey: NOTEBOOKS_QUERY_KEY})),
-    [host, queryClient]
-  );
   useEffect(() => {
     if (previousId.current !== currentId) {
       previousId.current = currentId;
@@ -80,7 +78,12 @@ export function AppShell({currentId, children}: {currentId: string | undefined; 
       <div className={shell}>
         <div className={sidebarTrack}>
           <nav id={SIDEBAR_CHROME.sidebarId} className={sidebar} aria-label="Your notebooks">
-            <SidebarContents placement="sidebar" currentId={currentId} notebooks={notebooks} />
+            <SidebarContents
+              placement="sidebar"
+              currentId={currentId}
+              notebooks={notebooks}
+              onRemove={removeNotebook}
+            />
           </nav>
         </div>
         <div className={content} suppressHydrationWarning>
@@ -96,6 +99,7 @@ export function AppShell({currentId, children}: {currentId: string | undefined; 
             onEntered={() => retireEarlyDrawer(document)}
             currentId={currentId}
             notebooks={notebooks}
+            onRemove={removeNotebook}
           />
         </Suspense>
       )}
@@ -161,6 +165,57 @@ const content = css({flex: '1', minWidth: 'none'});
 /*
  * Helpers.
  */
+/** @sideEffect Subscribes a store-owned query to notebook changes. */
+function useNotebooks(store: NotebookStore) {
+  const listId = useId();
+  const [owner, setOwner] = useState(() => ({store, revision: 0}));
+  if (owner.store !== store) {
+    setOwner({store, revision: owner.revision + 1});
+  }
+  const queryKey = [...NOTEBOOKS_QUERY_KEY, listId, owner.revision];
+  const notebooks = useQuery({queryKey, queryFn: owner.store.list});
+  const {refetch} = notebooks;
+  useEffect(() => owner.store.subscribe(() => void refetch()), [owner, refetch]);
+  return notebooks;
+}
+
+/**
+ * A drawer can retire while its accepted removal still needs to leave the current notebook.
+ * @sideEffect Removes notebooks and navigates only their still-current shell home.
+ */
+function useNotebookRemoval(
+  host: EditorHost,
+  currentId: string | undefined,
+  notebooks: UseQueryResult<readonly NotebookSummary[], Error>
+): (id: string) => Promise<void> {
+  const {drafts} = useApp();
+  const owner = useRef<{currentId: string | undefined} | undefined>(undefined);
+  useLayoutEffect(() => {
+    owner.current = {currentId: undefined};
+    return () => {
+      owner.current = undefined;
+    };
+  }, [host]);
+  useLayoutEffect(() => {
+    if (owner.current !== undefined) {
+      owner.current.currentId = currentId;
+    }
+  }, [host, currentId]);
+  return async id => {
+    const current = owner.current;
+    if (current === undefined) {
+      throw new Error('Deleting a notebook needs its current app shell.');
+    }
+    await drafts.remove(host.store, id);
+    if (owner.current !== current) {
+      return;
+    }
+    if (current.currentId === id) {
+      host.navigate(host.paths.home);
+    }
+    void notebooks.refetch();
+  };
+}
 
 /** @sideEffect Connects one shell's Redux ownership to the first-paint markup and browser viewport. */
 function connectShell(store: Store<AppState>, browser: Window): () => void {

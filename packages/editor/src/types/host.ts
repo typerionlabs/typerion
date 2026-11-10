@@ -53,6 +53,8 @@ export type NotebookStore = {
   readonly subscribe: (onChange: () => void) => () => void;
   /** Keeps `notebook`, or a new one with one empty TypeScript cell. */
   readonly create: (notebook?: Notebook) => Promise<{readonly id: string}>;
+  /** A host's current reason to refuse a new notebook, including a file import. */
+  readonly readCreationRefusal?: () => string | undefined;
   readonly open: (id: string) => Promise<NotebookOpening | undefined>;
   /** Reads canonical source and version without adopting or deleting recovery journals. */
   readonly readSaved: (id: string) => Promise<NotebookOpening | undefined>;

@@ -2,10 +2,18 @@ import {useMutation} from '@tanstack/react-query';
 import type {UseMutationResult} from '@tanstack/react-query';
 import {readNotebookFile} from '@typerionlabs/format';
 import {Button, FileField, FileTrigger, useIsHydrated} from '@typerionlabs/ui';
-import {useId, useLayoutEffect, useRef} from 'react';
+import {useId, useLayoutEffect, useRef, useState} from 'react';
+import type {RefObject} from 'react';
 
 import type {EditorHost} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
+
+/*
+ * Types.
+ */
+
+type OpeningOwner = {readonly host: EditorHost};
+type NotebookImport = {readonly file: File; readonly owner: OpeningOwner};
 
 /*
  * Constants.
@@ -28,62 +36,35 @@ export function OpenNotebookFile({
   const labelId = useId();
   const problemId = useId();
   const isHydrated = useIsHydrated();
-  // A second choice can arrive before React paints the pending state.
-  const isOpening = useRef(false);
-  const isMounted = useRef(true);
-  useLayoutEffect(() => {
-    isMounted.current = true;
-    return () => {
-      isMounted.current = false;
-    };
-  }, []);
-  const opening = useMutation({
-    mutationFn: (file: File) => openNotebookFile(file, host.store),
-    retry: false,
-    onSuccess: ({id}) => {
-      if (!isMounted.current) {
-        return;
-      }
-      return host.navigate(host.paths.edit(id));
-    },
-    onError: () => {
-      isOpening.current = false;
-    }
-  });
-  const choose = (files: readonly File[]): void => {
-    if (isOpening.current) {
-      return;
-    }
-    const [file] = files;
-    if (file === undefined) {
-      opening.reset();
-      return;
-    }
-    isOpening.current = true;
-    opening.mutate(file);
-  };
+  const {picker, creationRefusal, opening, choose, requestPicker} = useNotebookImport(host);
   // Keep the choice unavailable through navigation, not just through the storage write.
   const isLeaving = opening.isPending || opening.isSuccess;
+  const hasProblem = creationRefusal !== undefined || opening.isError;
   if (presentation === 'button') {
     return (
       <div aria-busy={isLeaving}>
-        <FileTrigger accept={NOTEBOOK_FILE_TYPES} count="one" onSelect={choose}>
-          <Button
-            className={openButton}
-            variant="quiet"
-            isDisabled={!isHydrated || isLeaving}
-            isPending={isLeaving}
-            aria-describedby={opening.isError ? problemId : undefined}
-          >
-            Open notebook
-          </Button>
-        </FileTrigger>
-        <OpenNotebookFeedback opening={opening} isLeaving={isLeaving} problemId={problemId} />
+        <FileTrigger inputRef={picker} accept={NOTEBOOK_FILE_TYPES} count="one" onSelect={choose} />
+        <Button
+          className={openButton}
+          variant="quiet"
+          isDisabled={!isHydrated || isLeaving}
+          isPending={isLeaving}
+          aria-describedby={hasProblem ? problemId : undefined}
+          onPress={requestPicker}
+        >
+          Open notebook
+        </Button>
+        <OpenNotebookFeedback
+          opening={opening}
+          isLeaving={isLeaving}
+          problemId={problemId}
+          refusal={creationRefusal}
+        />
       </div>
     );
   }
   return (
-    <section aria-labelledby={labelId} aria-describedby={opening.isError ? problemId : undefined}>
+    <section aria-labelledby={labelId} aria-describedby={hasProblem ? problemId : undefined}>
       <h2 id={labelId}>Open notebook</h2>
       <p>Choose or drop a .typerion.md file to open a new local draft.</p>
       <div aria-busy={isLeaving}>
@@ -91,12 +72,17 @@ export function OpenNotebookFile({
           labelId={labelId}
           accept={NOTEBOOK_FILE_TYPES}
           count="one"
-          value={opening.variables === undefined ? [] : [opening.variables]}
+          value={opening.variables === undefined ? [] : [opening.variables.file]}
           onChange={choose}
           isDisabled={isLeaving}
         />
       </div>
-      <OpenNotebookFeedback opening={opening} isLeaving={isLeaving} problemId={problemId} />
+      <OpenNotebookFeedback
+        opening={opening}
+        isLeaving={isLeaving}
+        problemId={problemId}
+        refusal={creationRefusal}
+      />
     </section>
   );
 }
@@ -104,18 +90,21 @@ export function OpenNotebookFile({
 function OpenNotebookFeedback({
   opening,
   isLeaving,
-  problemId
+  problemId,
+  refusal
 }: {
-  opening: UseMutationResult<{readonly id: string}, Error, File>;
+  opening: UseMutationResult<{readonly id: string}, Error, NotebookImport>;
   isLeaving: boolean;
   problemId: string;
+  refusal: string | undefined;
 }) {
+  const problem = refusal ?? (opening.isError ? opening.error.message : undefined);
   return (
     <>
-      {isLeaving && <p role="status">Opening {opening.variables?.name}…</p>}
-      {opening.isError && (
+      {isLeaving && <p role="status">Opening {opening.variables?.file.name}…</p>}
+      {problem !== undefined && (
         <p id={problemId} role="alert">
-          {opening.error.message}
+          {problem}
         </p>
       )}
     </>
@@ -123,8 +112,99 @@ function OpenNotebookFeedback({
 }
 
 /*
+ * Styles.
+ */
+
+const openButton = css({width: 'fill', justifyContent: 'flex-start'});
+
+/*
  * Helpers.
  */
+
+/**
+ * The chooser and drop zone share one store-owned import and its current refusal.
+ * @sideEffect Reads native file choices, starts imports and resets retired requests.
+ */
+function useNotebookImport(host: EditorHost) {
+  const picker = useRef<HTMLInputElement>(null);
+  const [creationRefusal, setCreationRefusal] = useState<string | undefined>(undefined);
+  const [owner, setOwner] = useState<OpeningOwner>(() => ({host}));
+  if (owner.host !== host) {
+    setOwner({host});
+    setCreationRefusal(undefined);
+  }
+  // A second choice can arrive before React paints the pending state.
+  const isOpening = useRef(false);
+  const opening = useNotebookOpening(owner, isOpening);
+  const checkCanOpen = (): boolean => {
+    const refusal = host.store.readCreationRefusal?.();
+    setCreationRefusal(refusal);
+    if (refusal !== undefined) {
+      opening.reset();
+      return false;
+    }
+    return true;
+  };
+  const choose = (files: readonly File[]): void => {
+    if (isOpening.current) {
+      return;
+    }
+    const [file] = files;
+    if (file === undefined) {
+      setCreationRefusal(undefined);
+      opening.reset();
+      return;
+    }
+    if (!checkCanOpen()) {
+      return;
+    }
+    isOpening.current = true;
+    opening.mutate({file, owner});
+  };
+  const requestPicker = (): void => {
+    if (!checkCanOpen()) {
+      return;
+    }
+    if (picker.current === null) {
+      throw new Error('Opening a notebook needs its native file picker.');
+    }
+    picker.current.click();
+  };
+  return {picker, creationRefusal, opening, choose, requestPicker};
+}
+
+/**
+ * Keeps each import and its navigation bound to the host that accepted its file.
+ * @sideEffect Creates notebooks and resets retired mutation observers.
+ */
+function useNotebookOpening(owner: OpeningOwner, openingRef: RefObject<boolean>) {
+  const currentOwner = useRef<OpeningOwner | undefined>(undefined);
+  const opening = useMutation({
+    mutationFn: (request: NotebookImport) => openNotebookFile(request.file, request.owner.host.store),
+    retry: false,
+    onSuccess: ({id}, request) => {
+      if (currentOwner.current !== request.owner) {
+        return;
+      }
+      return request.owner.host.navigate(request.owner.host.paths.edit(id));
+    },
+    onError: (_error, request) => {
+      if (currentOwner.current === request.owner) {
+        openingRef.current = false;
+      }
+    }
+  });
+  const {reset: resetOpening} = opening;
+  useLayoutEffect(() => {
+    currentOwner.current = owner;
+    openingRef.current = false;
+    resetOpening();
+    return () => {
+      currentOwner.current = undefined;
+    };
+  }, [owner, resetOpening, openingRef]);
+  return opening;
+}
 
 /**
  * Reads a chosen file before creating a fresh draft, so a refused file changes no notebook.
@@ -132,7 +212,16 @@ function OpenNotebookFeedback({
  */
 async function openNotebookFile(file: File, store: EditorHost['store']): Promise<{readonly id: string}> {
   try {
-    const read = readNotebookFile(await file.text());
+    const refusal = store.readCreationRefusal?.();
+    if (refusal !== undefined) {
+      throw new Error(refusal);
+    }
+    const text = await file.text();
+    const currentRefusal = store.readCreationRefusal?.();
+    if (currentRefusal !== undefined) {
+      throw new Error(currentRefusal);
+    }
+    const read = readNotebookFile(text);
     if (read.notebook === undefined) {
       const [problem] = read.problems;
       throw new Error(`line ${problem.line}: ${problem.message}`);
@@ -143,9 +232,3 @@ async function openNotebookFile(file: File, store: EditorHost['store']): Promise
     throw new Error(`Couldn’t open ${file.name}: ${message}`, {cause: caught});
   }
 }
-
-/*
- * Styles.
- */
-
-const openButton = css({width: 'fill', justifyContent: 'flex-start'});

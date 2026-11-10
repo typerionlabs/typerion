@@ -4,6 +4,7 @@ import type {Notebook} from '@typerionlabs/format';
 import {Link} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useState} from 'react';
 
+import {useApp} from '#/AppProvider.tsx';
 import {DraftConflict} from '#/DraftConflict.tsx';
 import {createDraftReplacement} from '#/draftReplacement.ts';
 import {computeOpeningState, createDraftSaver} from '#/draftSaver.ts';
@@ -30,17 +31,23 @@ const NOT_FOUND = 'not-found';
 
 /** A notebook's editor, which keeps every edit in the host's store. */
 export function DraftPage({id}: {id: string}) {
+  const {host} = useApp();
+  const pageId = useId();
+  const [owner, setOwner] = useState(() => ({store: host.store, revision: 0}));
+  if (owner.store !== host.store) {
+    setOwner({store: host.store, revision: owner.revision + 1});
+  }
   return (
-    <EditorProvider>
-      <DraftPageContent id={id} />
+    <EditorProvider key={owner.revision}>
+      <DraftPageContent id={id} pageId={pageId} ownerRevision={owner.revision} />
     </EditorProvider>
   );
 }
 
-function DraftPageContent({id}: {id: string}) {
+function DraftPageContent({id, pageId, ownerRevision}: {id: string; pageId: string; ownerRevision: number}) {
   const {host} = useEditor();
   const opening = useQuery({
-    queryKey: computeOpeningKey(id),
+    queryKey: computeOpeningKey(id, pageId, ownerRevision),
     // A query's data can't be `undefined`, so a notebook that isn't there is said with its own value.
     queryFn: async () => (await host.store.open(id)) ?? NOT_FOUND,
     // The editor owns the text once it's open, so the opening is never fetched again behind it. It's
@@ -120,6 +127,7 @@ function DraftNotebook({
   install: (next: NotebookOpening) => void;
 }) {
   const {host} = useEditor();
+  const {drafts} = useApp();
   const dispatch = useEditorDispatch();
   // This editor's own name for its saves, since the same notebook can open afresh in one store.
   const session = useId();
@@ -138,6 +146,8 @@ function DraftNotebook({
     );
     return {
       ...created,
+      store: host.store,
+      notebookId: opening.id,
       checkIsCurrent,
       open: () => {
         presence.isOpen = true;
@@ -159,6 +169,7 @@ function DraftNotebook({
   const [replacementProblem, setReplacementProblem] = useState<string | undefined>();
   const leave = useEffectEvent(() => saver.leave());
   useEffect(() => {
+    const unregister = drafts.register(saver.store, saver.notebookId, saver.discard);
     saver.open();
     saver.start();
     // A phone can end a tab it put in the background without a `pagehide`, so going out of sight keeps
@@ -175,10 +186,11 @@ function DraftNotebook({
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
       leave();
+      unregister();
       saver.close();
       dispatch(sessionClosed(session));
     };
-  }, [saver, dispatch, session]);
+  }, [drafts, saver, dispatch, session]);
   const takeTheirs = (): void => {
     if (saveState.kind !== 'conflict') {
       return;
@@ -283,6 +295,10 @@ const draftMain = css({flex: '1', minWidth: 'none'});
  * Helpers.
  */
 
-function computeOpeningKey(id: string): readonly ['notebook', string] {
-  return ['notebook', id];
+function computeOpeningKey(
+  id: string,
+  pageId: string,
+  ownerRevision: number
+): readonly ['notebook', string, string, number] {
+  return ['notebook', id, pageId, ownerRevision];
 }

@@ -1,7 +1,8 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
+import {readNotebookFile} from '@typerionlabs/format';
 import {LinkProvider} from '@typerionlabs/ui';
-import {useState} from 'react';
+import {act, useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
@@ -9,6 +10,7 @@ import {page, userEvent} from 'vitest/browser';
 import {AppProvider, useApp} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
 import {createDeferred} from '#/async.fixture.ts';
+import {createBrowserStore} from '#/createBrowserStore.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID, SAMPLE_OPENING} from '#/host.fixture.ts';
 import {PageFrame} from '#/PageFrame.tsx';
 import {SIDEBAR_CHROME} from '#/shellScript.ts';
@@ -128,9 +130,198 @@ test('a retired sidebar import cannot replace the notebook opened while its file
   expect(document.querySelector('main h1')?.textContent).toBe(host.paths.edit(OTHER_ID));
 });
 
+test('replacing a shell host shows the successor store rows before deletion', async () => {
+  await prepareShell(DESKTOP, 'open');
+  const original = titledHost('Original notebook');
+  const successor = titledHost('Successor notebook');
+  const queryClient = new QueryClient();
+  const screen = await render(<OwnedShell host={original} queryClient={queryClient} />);
+  await expect.element(screen.getByRole('link', {name: 'Original notebook', exact: true})).toBeVisible();
+
+  await screen.rerender(<OwnedShell host={successor} queryClient={queryClient} />);
+  await expect.element(screen.getByRole('link', {name: 'Successor notebook', exact: true})).toBeVisible();
+  await expect
+    .element(screen.getByRole('link', {name: 'Original notebook', exact: true}))
+    .not.toBeInTheDocument();
+  await screen.getByRole('button', {name: 'More for Successor notebook'}).click();
+  await screen.getByRole('menuitem', {name: 'Delete…'}).click();
+  await expect.element(screen.getByRole('alertdialog', {name: 'Delete this notebook?'})).toBeVisible();
+  await screen.getByRole('button', {name: 'Delete', exact: true}).click();
+  await expect.poll(async () => successor.store.open(SAMPLE_ID)).toBeUndefined();
+  expect((await original.store.open(SAMPLE_ID))?.text).toContain('Original notebook');
+});
+
+test('a pending New notebook cannot replace a notebook opened from the sidebar', async () => {
+  await prepareShell(DESKTOP, 'open');
+  const {store, heldStore, created, releases} = heldBrowserCreates();
+  const existing = await createExistingNotebook(store);
+  onTestFinished(() => store.remove(existing.id));
+  const opening = await store.open(existing.id);
+  const router = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {...router, store: heldStore};
+  const screen = await render(<NewRoute host={host} queryClient={new QueryClient()} />);
+
+  await screen.getByRole('button', {name: 'New notebook'}).click();
+  const newNotebook = await created[0].promise;
+  await clickNotebookLink(screen.container, host.paths.edit(existing.id));
+  await expect.element(screen.getByRole('heading', {name: host.paths.edit(existing.id)})).toBeVisible();
+  await act(async () => {
+    releases[0].resolve();
+  });
+
+  expect(await store.open(newNotebook.id)).toBeDefined();
+  expect(await store.open(existing.id)).toEqual(opening);
+  await expect.element(screen.getByRole('heading', {name: host.paths.edit(existing.id)})).toBeVisible();
+});
+
+test('a pending New notebook cannot revive navigation or clear a later New after host A to B to A', async () => {
+  await prepareShell(DESKTOP, 'open');
+  const {store, heldStore, created, releases} = heldBrowserCreates();
+  const existing = await createExistingNotebook(store);
+  onTestFinished(() => store.remove(existing.id));
+  const opening = await store.open(existing.id);
+  const router = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const successor = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const hostA: EditorHost = {...router, store: heldStore};
+  const hostB: EditorHost = {...successor, navigate: router.navigate, usePathname: router.usePathname};
+  const successorOpening = await successor.store.open(SAMPLE_ID);
+  const queryClient = new QueryClient();
+  router.navigate(hostA.paths.edit(existing.id));
+  const screen = await render(<NewRoute host={hostA} queryClient={queryClient} />);
+
+  await screen.getByRole('button', {name: 'New notebook'}).click();
+  const first = await created[0].promise;
+  await screen.rerender(<NewRoute host={hostB} queryClient={queryClient} />);
+  await screen.rerender(<NewRoute host={hostA} queryClient={queryClient} />);
+  await expect.element(screen.getByRole('heading', {name: hostA.paths.edit(existing.id)})).toBeVisible();
+  const button = screen.getByRole('button', {name: 'New notebook'});
+  await button.click();
+  const second = await created[1].promise;
+  await expect.element(button).toHaveAttribute('data-pending');
+
+  await act(async () => {
+    releases[0].resolve();
+  });
+  await expect.element(screen.getByRole('heading', {name: hostA.paths.edit(existing.id)})).toBeVisible();
+  await expect.element(button).toHaveAttribute('data-pending');
+  expect(await store.open(first.id)).toBeDefined();
+  expect(await store.open(second.id)).toBeDefined();
+  expect(await store.open(existing.id)).toEqual(opening);
+  expect(await successor.store.open(SAMPLE_ID)).toEqual(successorOpening);
+
+  await act(async () => {
+    releases[1].resolve();
+  });
+  await expect.element(screen.getByRole('heading', {name: hostA.paths.edit(second.id)})).toBeVisible();
+});
+
 /*
  * Helpers.
  */
+/**
+ * Gives the kept control a distinct title from the pending default notebook.
+ * @sideEffect Creates a real stored notebook.
+ */
+async function createExistingNotebook(store: EditorHost['store']): Promise<{readonly id: string}> {
+  const read = readNotebookFile(SAMPLE_OPENING.text);
+  if (read.notebook === undefined) {
+    throw new Error('The stored notebook fixture must parse.');
+  }
+  return store.create({...read.notebook, title: 'New ownership control'});
+}
+
+function heldBrowserCreates() {
+  const store = createBrowserStore();
+  const releases = [createDeferred<void>(), createDeferred<void>()] as const;
+  const created = [createDeferred<{readonly id: string}>(), createDeferred<{readonly id: string}>()] as const;
+  const state: {writes: Promise<{readonly id: string}>[]; count: number} = {writes: [], count: 0};
+  const heldStore: EditorHost['store'] = {
+    ...store,
+    create: async notebook => {
+      const index = state.count++;
+      const release = releases[index];
+      const started = created[index];
+      if (release === undefined || started === undefined) {
+        throw new Error('Unexpected extra New notebook action.');
+      }
+      const write = store.create(notebook);
+      state.writes = [...state.writes, write];
+      const result = await write;
+      started.resolve(result);
+      await release.promise;
+      return result;
+    }
+  };
+  onTestFinished(async () => {
+    for (const release of releases) {
+      release.resolve();
+    }
+    for (const result of await Promise.all(state.writes)) {
+      await store.remove(result.id);
+    }
+  });
+  return {store, heldStore, created, releases};
+}
+
+async function clickNotebookLink(container: HTMLElement, href: string): Promise<void> {
+  await expect.poll(() => container.querySelector(`a[href="${href}"]`)).not.toBeNull();
+  const link = container.querySelector<HTMLAnchorElement>(`a[href="${href}"]`);
+  if (link === null) {
+    throw new Error(`The sidebar did not show the notebook at ${href}.`);
+  }
+  await userEvent.click(page.elementLocator(link));
+}
+
+function NewRoute({host, queryClient}: {host: EditorHost; queryClient: QueryClient}) {
+  const pathname = host.usePathname();
+  const currentId = /^\/drafts\/([^/]+)\/edit$/.exec(pathname)?.[1];
+  return (
+    <LinkProvider navigate={host.navigate}>
+      <AppProvider host={host} queryClient={queryClient}>
+        <AppShell currentId={currentId}>
+          <PageFrame title="Current notebook" heading={<h1>{pathname}</h1>}>
+            <p>The chosen notebook is open.</p>
+          </PageFrame>
+        </AppShell>
+      </AppProvider>
+    </LinkProvider>
+  );
+}
+
+function titledHost(title: string): EditorHost {
+  const memory = createMemoryHost({
+    sandboxOrigin: 'http://sandbox.localhost:1',
+    notebooks: {[SAMPLE_ID]: `---\ntyperion: 1\ntitle: '${title}'\nsummary: ''\n---\n`}
+  });
+  return {
+    ...memory,
+    store: {
+      ...memory.store,
+      list: async () =>
+        Promise.all(
+          (await memory.store.list()).map(async summary => {
+            const opening = await memory.store.open(summary.id);
+            const storedTitle = opening?.text.match(/^title: '([^']+)'$/m)?.[1];
+            return {...summary, title: storedTitle ?? summary.title};
+          })
+        )
+    }
+  };
+}
+
+function OwnedShell({host, queryClient}: {host: EditorHost; queryClient: QueryClient}) {
+  return (
+    <LinkProvider navigate={host.navigate}>
+      <AppProvider host={host} queryClient={queryClient}>
+        <AppShell currentId={undefined}>
+          <PageFrame title="Notebooks" heading={<h1>Notebooks</h1>}>
+            <p>The current notebook page.</p>
+          </PageFrame>
+        </AppShell>
+      </AppProvider>
+    </LinkProvider>
+  );
+}
 
 async function prepareShell(
   viewport: {width: number; height: number},

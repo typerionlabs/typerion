@@ -35,7 +35,7 @@ test('controls that work only once the page hydrates are unavailable in the serv
 /** The sample notebook's page, as a server renders it. */
 function renderDraftPage(): string {
   const queryClient = new QueryClient();
-  queryClient.setQueryData(['notebook', SAMPLE_ID], SAMPLE_OPENING);
+  queryClient.setQueryDefaults(['notebook'], {initialData: SAMPLE_OPENING});
 
   return renderToString(
     <AppProvider

@@ -24,13 +24,15 @@ export function SidebarDrawer({
   onOpenChange,
   onEntered,
   currentId,
-  notebooks
+  notebooks,
+  onRemove
 }: {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   onEntered: () => void;
   currentId: string | undefined;
   notebooks: UseQueryResult<readonly NotebookSummary[], Error>;
+  onRemove: (id: string) => Promise<void>;
 }) {
   useEffect(() => {
     if (!isOpen) {
@@ -56,7 +58,7 @@ export function SidebarDrawer({
       label={{text: DRAWER_LABEL}}
     >
       <nav className={contents} aria-label={DRAWER_LABEL}>
-        <SidebarContents placement="drawer" currentId={currentId} notebooks={notebooks} />
+        <SidebarContents placement="drawer" currentId={currentId} notebooks={notebooks} onRemove={onRemove} />
       </nav>
     </Sheet>
   );

@@ -1,0 +1,293 @@
+import '#/index.css';
+import {QueryClient} from '@tanstack/react-query';
+import {LinkProvider} from '@typerionlabs/ui';
+import {useState} from 'react';
+import {expect, onTestFinished, test, vi} from 'vitest';
+import {render} from 'vitest-browser-react';
+import {page, userEvent} from 'vitest/browser';
+
+import {AppProvider} from '#/AppProvider.tsx';
+import {AppShell} from '#/AppShell.tsx';
+import {createDeferred} from '#/async.fixture.ts';
+import {createBrowserStore} from '#/createBrowserStore.ts';
+import {DraftPage} from '#/DraftPage.tsx';
+import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
+import {SIDEBAR_CHROME} from '#/shellScript.ts';
+import {SidebarToggle} from '#/SidebarToggle.tsx';
+import type {EditorHost} from '#/types/host.ts';
+
+/*
+ * Constants.
+ */
+
+const REFUSAL = 'The host cannot make another notebook just now.';
+const DESKTOP = {width: 1280, height: 900};
+const PHONE = {width: 390, height: 844};
+
+/*
+ * Tests.
+ */
+
+test('New notebook honors a changing creation policy', async () => {
+  const store = createBrowserStore();
+  const original = await store.create();
+  const source = (await store.open(original.id))!.text;
+  const before = await store.list();
+  const capacity: {refusal: string | undefined} = {refusal: REFUSAL};
+  const memory = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {...memory, store: {...store, readCreationRefusal: () => capacity.refusal}};
+  host.navigate(host.paths.edit(original.id));
+  onTestFinished(async () => {
+    const existingIds = new Set(before.map(item => item.id));
+    for (const item of await store.list()) {
+      if (!existingIds.has(item.id) || item.id === original.id) {
+        await store.remove(item.id);
+      }
+    }
+  });
+  await prepareSidebar();
+  const screen = await render(<Route host={host} />);
+  const button = screen.getByRole('button', {name: 'New notebook'});
+  await button.click();
+  await expect.element(screen.getByText(REFUSAL, {exact: true})).toBeVisible();
+  expect(await store.list()).toEqual(before);
+  expect((await store.open(original.id))?.text).toBe(source);
+  await expect.element(screen.getByRole('heading', {name: host.paths.edit(original.id)})).toBeVisible();
+  capacity.refusal = undefined;
+  await button.click();
+  await expect
+    .poll(async () => (await store.list()).some(item => !before.some(previous => previous.id === item.id)))
+    .toBe(true);
+  const created = (await store.list()).find(item => !before.some(previous => previous.id === item.id));
+  if (created === undefined) {
+    throw new Error('The accepted New action did not keep its notebook.');
+  }
+  await expect.element(screen.getByRole('heading', {name: host.paths.edit(created.id)})).toBeVisible();
+  expect((await store.open(original.id))?.text).toBe(source);
+});
+
+test('deleting the current notebook returns home and preserves the other notebook', async () => {
+  await prepareSidebar();
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const other = await host.store.open(OTHER_ID);
+  host.navigate(host.paths.edit(SAMPLE_ID));
+  const screen = await render(<Route host={host} />);
+  await screen.getByRole('button', {name: `More for ${SAMPLE_ID}`}).click();
+  await screen.getByRole('menuitem', {name: 'Delete…'}).click();
+  await screen.getByRole('button', {name: 'Delete', exact: true}).click();
+  await expect.element(screen.getByRole('heading', {name: host.paths.home, exact: true})).toBeVisible();
+  expect(await host.store.open(SAMPLE_ID)).toBeUndefined();
+  expect(await host.store.open(OTHER_ID)).toEqual(other);
+  await expect.element(screen.getByRole('link', {name: SAMPLE_ID, exact: true})).not.toBeInTheDocument();
+});
+
+test('deleting another notebook keeps the current page and focuses the surviving row', async () => {
+  await prepareSidebar();
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const other = await host.store.open(OTHER_ID);
+  host.navigate(host.paths.edit(OTHER_ID));
+  const screen = await render(<Route host={host} />);
+  await screen.getByRole('button', {name: `More for ${SAMPLE_ID}`}).click();
+  await screen.getByRole('menuitem', {name: 'Delete…'}).click();
+  await screen.getByRole('button', {name: 'Delete', exact: true}).click();
+  await expect.element(screen.getByRole('link', {name: SAMPLE_ID, exact: true})).not.toBeInTheDocument();
+  await expect.element(screen.getByRole('link', {name: OTHER_ID, exact: true})).toHaveFocus();
+  await expect.element(screen.getByRole('heading', {name: host.paths.edit(OTHER_ID)})).toBeVisible();
+  expect(await host.store.open(SAMPLE_ID)).toBeUndefined();
+  expect(await host.store.open(OTHER_ID)).toEqual(other);
+});
+
+test('a pending deletion cannot navigate away from a notebook opened afterwards', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const release = createDeferred<void>();
+  onTestFinished(() => release.resolve());
+  const host: EditorHost = {
+    ...base,
+    store: {
+      ...base.store,
+      remove: async id => {
+        await release.promise;
+        await base.store.remove(id);
+      }
+    }
+  };
+  const other = await host.store.open(OTHER_ID);
+  host.navigate(host.paths.edit(SAMPLE_ID));
+  const screen = await render(<Route host={host} />);
+  await screen.getByRole('button', {name: `More for ${SAMPLE_ID}`}).click();
+  await screen.getByRole('menuitem', {name: 'Delete…'}).click();
+  await screen.getByRole('button', {name: 'Delete', exact: true}).click();
+  host.navigate(host.paths.edit(OTHER_ID));
+  await expect.element(screen.getByRole('heading', {name: host.paths.edit(OTHER_ID)})).toBeVisible();
+  release.resolve();
+  await expect.element(screen.getByRole('link', {name: SAMPLE_ID, exact: true})).not.toBeInTheDocument();
+  await expect.element(screen.getByRole('heading', {name: host.paths.edit(OTHER_ID)})).toBeVisible();
+  expect(await host.store.open(SAMPLE_ID)).toBeUndefined();
+  expect(await host.store.open(OTHER_ID)).toEqual(other);
+});
+
+test('an accepted current deletion still returns home after its phone drawer retires', async () => {
+  await prepareSidebar();
+  await page.viewport(PHONE.width, PHONE.height);
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const entered = createDeferred<void>();
+  const release = createDeferred<void>();
+  onTestFinished(() => release.resolve());
+  const host: EditorHost = {
+    ...base,
+    store: {
+      ...base.store,
+      remove: async id => {
+        entered.resolve();
+        await release.promise;
+        await base.store.remove(id);
+      }
+    }
+  };
+  const other = await host.store.open(OTHER_ID);
+  host.navigate(host.paths.edit(SAMPLE_ID));
+  const screen = await render(<Route host={host} />);
+  await screen.getByRole('button', {name: SIDEBAR_CHROME.openLabel, exact: true}).click();
+  await screen.getByRole('button', {name: `More for ${SAMPLE_ID}`}).click();
+  await screen.getByRole('menuitem', {name: 'Delete…'}).click();
+  await screen.getByRole('button', {name: 'Delete', exact: true}).click();
+  await entered.promise;
+
+  await page.viewport(DESKTOP.width, DESKTOP.height);
+  await expect
+    .element(screen.getByRole('alertdialog', {name: 'Delete this notebook?'}))
+    .not.toBeInTheDocument();
+  await expect.element(screen.getByRole('heading', {name: host.paths.edit(SAMPLE_ID)})).toBeVisible();
+  release.resolve();
+
+  await expect.element(screen.getByRole('heading', {name: host.paths.home, exact: true})).toBeVisible();
+  expect(await host.store.open(SAMPLE_ID)).toBeUndefined();
+  expect(await host.store.open(OTHER_ID)).toEqual(other);
+});
+
+test('deleting an edited notebook leaves no journal containing its deleted content', async () => {
+  await prepareSidebar();
+  const store = createBrowserStore();
+  const draft = await store.create();
+  const marker = `deletedContent${draft.id}`;
+  const entered = createDeferred<string>();
+  const release = createDeferred<void>();
+  const pending = new Set<Promise<unknown>>();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {
+    ...base,
+    store: {
+      ...store,
+      save: (...args) => {
+        entered.resolve(args[1]);
+        const save = release.promise.then(() => store.save(...args));
+        pending.add(save);
+        void save.then(
+          () => pending.delete(save),
+          () => pending.delete(save)
+        );
+        return save;
+      }
+    }
+  };
+  host.navigate(host.paths.edit(draft.id));
+  const screen = await render(<DraftRoute host={host} />);
+  onTestFinished(async () => {
+    await screen.unmount();
+    release.resolve();
+    while (pending.size > 0) {
+      await Promise.allSettled(pending);
+    }
+    await store.remove(draft.id);
+    for (const key of Object.keys(localStorage)) {
+      if (localStorage.getItem(key)?.includes(marker)) {
+        localStorage.removeItem(key);
+      }
+    }
+  });
+
+  const editor = await vi.waitFor(() => {
+    const found = document.querySelector<HTMLElement>('.cm-content[aria-label="Source of cell cell-1"]');
+    if (found === null) {
+      throw new Error('The notebook editor is not ready.');
+    }
+    return found;
+  });
+  await userEvent.click(editor);
+  await userEvent.keyboard(marker);
+  expect(await entered.promise).toContain(marker);
+  expect((await store.open(draft.id))?.text).not.toContain(marker);
+  await screen.getByRole('button', {name: 'More for Untitled'}).click();
+  await screen.getByRole('menuitem', {name: 'Delete…'}).click();
+  await screen.getByRole('button', {name: 'Delete', exact: true}).click();
+  await expect.element(screen.getByRole('heading', {name: host.paths.home, exact: true})).toBeVisible();
+  await expect.element(screen.getByRole('link', {name: 'Untitled', exact: true})).not.toBeInTheDocument();
+  expect(await store.open(draft.id)).toBeUndefined();
+  const retainedAfterUnmount = Object.values(localStorage).some(value => value.includes(marker));
+  release.resolve();
+  while (pending.size > 0) {
+    await Promise.allSettled(pending);
+  }
+  expect(await store.open(draft.id)).toBeUndefined();
+  expect(retainedAfterUnmount).toBe(false);
+  expect(Object.values(localStorage).some(value => value.includes(marker))).toBe(false);
+});
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Opens the real desktop sidebar and restores its browser-owned preference afterwards. */
+async function prepareSidebar(): Promise<void> {
+  const previous = localStorage.getItem(SIDEBAR_CHROME.storageKey);
+  const previousChoice = document.documentElement.dataset.sidebar;
+  const viewport = {width: window.innerWidth, height: window.innerHeight};
+  onTestFinished(async () => {
+    if (previous === null) {
+      localStorage.removeItem(SIDEBAR_CHROME.storageKey);
+    } else {
+      localStorage.setItem(SIDEBAR_CHROME.storageKey, previous);
+    }
+    if (previousChoice === undefined) {
+      delete document.documentElement.dataset.sidebar;
+    } else {
+      document.documentElement.dataset.sidebar = previousChoice;
+    }
+    await page.viewport(viewport.width, viewport.height);
+  });
+  localStorage.setItem(SIDEBAR_CHROME.storageKey, 'open');
+  document.documentElement.dataset.sidebar = 'open';
+  await page.viewport(DESKTOP.width, DESKTOP.height);
+}
+
+function Route({host}: {host: EditorHost}) {
+  const pathname = host.usePathname();
+  const [queryClient] = useState(() => new QueryClient());
+  const id = pathname.split('/')[2];
+  return (
+    <LinkProvider navigate={host.navigate}>
+      <AppProvider host={host} queryClient={queryClient}>
+        <AppShell currentId={id}>
+          <main>
+            <SidebarToggle placement="page" />
+            <h1>{pathname}</h1>
+          </main>
+        </AppShell>
+      </AppProvider>
+    </LinkProvider>
+  );
+}
+
+function DraftRoute({host}: {host: EditorHost}) {
+  const pathname = host.usePathname();
+  const [queryClient] = useState(() => new QueryClient());
+  const id = pathname.split('/')[2];
+  return (
+    <LinkProvider navigate={host.navigate}>
+      <AppProvider host={host} queryClient={queryClient}>
+        <AppShell currentId={id}>{id === undefined ? <h1>{pathname}</h1> : <DraftPage id={id} />}</AppShell>
+      </AppProvider>
+    </LinkProvider>
+  );
+}

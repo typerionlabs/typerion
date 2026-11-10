@@ -6,15 +6,17 @@ import {
   IconButton,
   Link,
   addGlyph,
+  moreHorizontalGlyph,
   settingsGlyph,
   useIsHydrated
 } from '@typerionlabs/ui';
-import {lazy, Suspense, useId, useState} from 'react';
+import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
+import type {RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
-import type {NotebookSummary} from '#/types/host.ts';
+import type {EditorHost, NotebookSummary} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -30,6 +32,19 @@ type SnapshotConfig = {
   readonly marker: string;
 };
 
+type NotebookListOwner = {
+  currentId: string | undefined;
+  rows: readonly NotebookSummary[] | undefined;
+};
+
+type RemovedNotebookFocus = {
+  readonly owner: NotebookListOwner;
+  readonly id: string;
+  readonly nextId: string | undefined;
+  readonly currentId: string | undefined;
+  readonly dialog: Element | undefined;
+};
+
 /*
  * Constants.
  */
@@ -38,6 +53,9 @@ const BRAND_MARK_SIZE = 22;
 const PATH_ID_MARKER = 'typerionidmarker';
 const SettingsDialog = lazy(() =>
   import('#/SettingsDialog.tsx').then(module => ({default: module.SettingsDialog}))
+);
+const NotebookRowMenu = lazy(() =>
+  import('#/NotebookRowMenu.tsx').then(module => ({default: module.NotebookRowMenu}))
 );
 
 /*
@@ -48,13 +66,16 @@ const SettingsDialog = lazy(() =>
 export function SidebarContents({
   placement,
   currentId,
-  notebooks
+  notebooks,
+  onRemove
 }: {
   placement: 'sidebar' | 'drawer';
   currentId: string | undefined;
   notebooks: UseQueryResult<readonly NotebookSummary[], Error>;
+  onRemove: (id: string) => Promise<void>;
 }) {
   const {host} = useApp();
+  const newNotebookButton = useRef<HTMLButtonElement>(null);
   return (
     <>
       <div className={brandRow}>
@@ -67,7 +88,10 @@ export function SidebarContents({
         <SidebarToggle placement={placement} />
       </div>
       <div className={actions}>
-        <NewNotebookButton />
+        <NewNotebookButton
+          key={currentId === undefined ? 'new:home' : `new:notebook:${currentId}`}
+          buttonRef={newNotebookButton}
+        />
         <OpenNotebookFile
           key={currentId === undefined ? 'home' : `notebook:${currentId}`}
           host={host}
@@ -86,7 +110,12 @@ export function SidebarContents({
           ))}
         </div>
       )}
-      <NotebookRows currentId={currentId} notebooks={notebooks} />
+      <NotebookRows
+        currentId={currentId}
+        notebooks={notebooks}
+        newNotebookButton={newNotebookButton}
+        onRemove={onRemove}
+      />
       <div className={corner}>
         {host.slots?.corner}
         <SettingsCorner />
@@ -124,26 +153,55 @@ function SettingsCorner() {
   );
 }
 
-function NewNotebookButton() {
+function NewNotebookButton({buttonRef}: {buttonRef: RefObject<HTMLButtonElement | null>}) {
   const {host} = useApp();
   const [error, setError] = useState<string | undefined>(undefined);
   const [isStarting, setIsStarting] = useState(false);
+  const [owner, setOwner] = useState(() => ({host}));
+  const currentOwner = useRef<typeof owner | undefined>(undefined);
+  if (owner.host !== host) {
+    setOwner({host});
+    setIsStarting(false);
+    setError(undefined);
+  }
+  useLayoutEffect(() => {
+    currentOwner.current = owner;
+    return () => {
+      currentOwner.current = undefined;
+    };
+  }, [owner]);
   const isHydrated = useIsHydrated();
   const start = async (): Promise<void> => {
-    setIsStarting(true);
     setError(undefined);
     try {
-      const {id} = await host.store.create();
-      host.navigate(host.paths.edit(id));
+      const refusal = owner.host.store.readCreationRefusal?.();
+      if (refusal !== undefined) {
+        throw new Error(refusal);
+      }
+      setIsStarting(true);
+      const {id} = await owner.host.store.create();
+      if (currentOwner.current === owner) {
+        owner.host.navigate(owner.host.paths.edit(id));
+      }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
+      if (currentOwner.current === owner) {
+        setError(caught instanceof Error ? caught.message : String(caught));
+      }
     } finally {
-      setIsStarting(false);
+      if (currentOwner.current === owner) {
+        setIsStarting(false);
+      }
     }
   };
   return (
     <>
-      <Button variant="quiet" isPending={isStarting} isDisabled={!isHydrated} onPress={() => void start()}>
+      <Button
+        ref={buttonRef}
+        variant="quiet"
+        isPending={isStarting}
+        isDisabled={!isHydrated}
+        onPress={() => void start()}
+      >
         <Icon glyph={addGlyph} size="label" />
         New notebook
       </Button>
@@ -158,15 +216,21 @@ function NewNotebookButton() {
 
 function NotebookRows({
   currentId,
-  notebooks
+  notebooks,
+  newNotebookButton,
+  onRemove
 }: {
   currentId: string | undefined;
   notebooks: UseQueryResult<readonly NotebookSummary[], Error>;
+  newNotebookButton: RefObject<HTMLButtonElement | null>;
+  onRemove: (id: string) => Promise<void>;
 }) {
   const {host} = useApp();
   const headingId = useId();
   const listId = useId();
   const templateId = useId();
+  const list = useRef<HTMLUListElement>(null);
+  const remove = useNotebookRowRemoval(host, currentId, notebooks, list, newNotebookButton, onRemove);
   const Script = host.Script;
   const storageKey = host.store.keptListStorageKey;
   const editPath = host.paths.edit(PATH_ID_MARKER);
@@ -192,6 +256,7 @@ function NotebookRows({
               <template id={templateId}>
                 <li className={row}>
                   <Link href={editPath}>Notebook</Link>
+                  <NotebookRowMenuStandIn />
                 </li>
               </template>
               <Script>
@@ -208,20 +273,30 @@ function NotebookRows({
           )}
         </>
       ) : (
-        <ul>
+        <ul ref={list}>
           {notebooks.data?.map(summary => (
             <li className={row} key={summary.id} data-current={summary.id === currentId}>
               <Link
                 href={host.paths.edit(summary.id)}
+                data-notebook-id={summary.id}
                 aria-current={summary.id === currentId ? 'page' : undefined}
               >
                 {describeNotebookTitle(summary.title)}
               </Link>
+              <Suspense fallback={<NotebookRowMenuStandIn />}>
+                <NotebookRowMenu notebook={summary} onRemove={remove} />
+              </Suspense>
             </li>
           ))}
         </ul>
       )}
     </section>
+  );
+}
+
+function NotebookRowMenuStandIn() {
+  return (
+    <IconButton glyph={moreHorizontalGlyph} label="Notebook actions" variant="quiet" size="sm" isDisabled />
   );
 }
 
@@ -273,11 +348,16 @@ const listHeading = css({
   color: 'text.muted'
 });
 const row = css({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'row.gap',
   paddingBlock: 'row.block',
   fontSize: 'row',
   '&[data-current="true"]': {fontWeight: 'current'},
   '& > a': {
     display: 'block',
+    flex: '1',
+    minWidth: 'none',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
@@ -290,6 +370,86 @@ const problem = css({fontSize: 'hint', color: 'danger'});
 /*
  * Helpers.
  */
+
+/**
+ * Focus belongs to the surviving list, separately from the shell that owns the storage write.
+ * @sideEffect Restores focus after the removed row retires.
+ */
+function useNotebookRowRemoval(
+  host: EditorHost,
+  currentId: string | undefined,
+  notebooks: UseQueryResult<readonly NotebookSummary[], Error>,
+  list: RefObject<HTMLUListElement | null>,
+  newNotebookButton: RefObject<HTMLButtonElement | null>,
+  onRemove: (id: string) => Promise<void>
+): (id: string) => Promise<void> {
+  const owner = useRef<NotebookListOwner | undefined>(undefined);
+  const pendingFocus = useRef<RemovedNotebookFocus | undefined>(undefined);
+  const [focusRevision, advanceFocus] = useState(0);
+  useLayoutEffect(() => {
+    owner.current = {currentId: undefined, rows: undefined};
+    pendingFocus.current = undefined;
+    return () => {
+      owner.current = undefined;
+    };
+  }, [host]);
+  useLayoutEffect(() => {
+    if (owner.current !== undefined) {
+      owner.current.currentId = currentId;
+      owner.current.rows = notebooks.data;
+    }
+  }, [host, currentId, notebooks.data]);
+  useEffect(() => {
+    const focus = pendingFocus.current;
+    if (focus === undefined) {
+      return;
+    }
+    if (focus.owner !== owner.current || focus.currentId !== currentId) {
+      pendingFocus.current = undefined;
+      return;
+    }
+    if (notebooks.data === undefined || notebooks.data.some(notebook => notebook.id === focus.id)) {
+      return;
+    }
+    restoreRemovedNotebookFocus(focus, list.current, newNotebookButton.current);
+    pendingFocus.current = undefined;
+  }, [currentId, focusRevision, notebooks.data, list, newNotebookButton]);
+  return async id => {
+    const current = owner.current;
+    if (current === undefined) {
+      throw new Error('Deleting a notebook needs its current notebook list.');
+    }
+    const startingId = current.currentId;
+    const index = current.rows?.findIndex(notebook => notebook.id === id) ?? -1;
+    const nextId = index < 0 ? undefined : current.rows?.[index + 1]?.id;
+    const dialog = document.activeElement?.closest('[role="alertdialog"]') ?? undefined;
+    await onRemove(id);
+    if (owner.current !== current) {
+      return;
+    }
+    if (current.currentId !== id && current.currentId === startingId) {
+      pendingFocus.current = {owner: current, id, nextId, currentId: startingId, dialog};
+      advanceFocus(revision => revision + 1);
+    }
+  };
+}
+
+/** @sideEffect Moves focus only while the deleted row's confirmation still owns it. */
+function restoreRemovedNotebookFocus(
+  focus: RemovedNotebookFocus,
+  list: HTMLUListElement | null,
+  newNotebookButton: HTMLButtonElement | null
+): void {
+  const active = document.activeElement;
+  if (active !== document.body && focus.dialog?.contains(active) !== true) {
+    return;
+  }
+  const next =
+    focus.nextId === undefined
+      ? undefined
+      : list?.querySelector<HTMLElement>(`[data-notebook-id="${CSS.escape(focus.nextId)}"]`);
+  (next ?? newNotebookButton)?.focus();
+}
 
 function describeNotebookTitle(title: string): string {
   return title.trim() === '' ? 'Untitled' : title;

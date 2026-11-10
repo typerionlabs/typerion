@@ -10,6 +10,7 @@ import {page, userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
+import {createDeferred} from '#/async.fixture.ts';
 import {createClosedPageStore} from '#/browserStore.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
 import {DraftPage} from '#/DraftPage.tsx';
@@ -58,6 +59,92 @@ test('moving between notebooks and back saves each edit to its own notebook, wit
     )
   );
   expect(screen.container.querySelector('[role="alert"]')).toBeNull();
+});
+
+test('switching hosts with the same notebook id keeps drafts and in-flight saves in their own stores', async () => {
+  const notebookA = readNotebookFile(`---
+typerion: 1
+title: Host A
+summary: ''
+---
+
+\`\`\`ts {#shared}
+export const owner = 'A';
+\`\`\`
+`).notebook!;
+  const notebookB = readNotebookFile(`---
+typerion: 1
+title: Host B
+summary: ''
+---
+
+\`\`\`ts {#shared}
+export const owner = 'B';
+\`\`\`
+`).notebook!;
+  const textA = writeNotebookFile(notebookA);
+  const textB = writeNotebookFile(notebookB);
+  const baseA = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN, notebooks: {[SAMPLE_ID]: textA}});
+  const hostB = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN, notebooks: {[SAMPLE_ID]: textB}});
+  const saveStarted = createDeferred<void>();
+  const releaseSave = createDeferred<void>();
+  const hostA: EditorHost = {
+    ...baseA,
+    store: {
+      ...baseA.store,
+      save: async (id, text, version) => {
+        saveStarted.resolve();
+        await releaseSave.promise;
+        return baseA.store.save(id, text, version);
+      }
+    }
+  };
+  const queryClient = new QueryClient();
+  const screen = await render(<Page host={hostA} queryClient={queryClient} id={SAMPLE_ID} />);
+  onTestFinished(async () => {
+    releaseSave.resolve();
+    await screen.unmount();
+    queryClient.clear();
+  });
+  const source = screen.getByRole('textbox', {name: 'Source of cell shared'});
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Host A');
+  await expectSourceContaining(source, "export const owner = 'A';");
+  await typeAtEnd('Source of cell shared', ' // A edit');
+  await saveStarted.promise;
+
+  await screen.rerender(<Page host={hostB} queryClient={queryClient} id={SAMPLE_ID} />);
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Host B');
+  await vi.waitFor(() => expect(source.element().textContent).toBe(notebookB.cells[0]!.source));
+  await typeAtEnd('Source of cell shared', ' // B edit');
+  await vi.waitFor(
+    async () => {
+      const saved = readNotebookFile((await hostB.store.readSaved(SAMPLE_ID))!.text).notebook!;
+      expect(saved.title).toBe('Host B');
+      expect(saved.cells[0]!.source).toBe(`${notebookB.cells[0]!.source} // B edit`);
+    },
+    {timeout: SAVE_DELAY_MS * 4}
+  );
+  expect((await baseA.store.readSaved(SAMPLE_ID))?.text).toBe(textA);
+  const savedB = (await hostB.store.readSaved(SAMPLE_ID))!.text;
+
+  releaseSave.resolve();
+  await vi.waitFor(async () => {
+    const saved = readNotebookFile((await baseA.store.readSaved(SAMPLE_ID))!.text).notebook!;
+    expect(saved.title).toBe('Host A');
+    expect(saved.cells[0]!.source).toBe(`${notebookA.cells[0]!.source} // A edit`);
+  });
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Host B');
+  await vi.waitFor(() =>
+    expect(source.element().textContent).toBe(`${notebookB.cells[0]!.source} // B edit`)
+  );
+  expect((await hostB.store.readSaved(SAMPLE_ID))?.text).toBe(savedB);
+
+  await screen.rerender(<Page host={hostA} queryClient={queryClient} id={SAMPLE_ID} />);
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Host A');
+  await vi.waitFor(() =>
+    expect(source.element().textContent).toBe(`${notebookA.cells[0]!.source} // A edit`)
+  );
+  expect((await hostB.store.readSaved(SAMPLE_ID))?.text).toBe(savedB);
 });
 
 test('a page going out of sight journals its latest edit, before typing rests', async () => {

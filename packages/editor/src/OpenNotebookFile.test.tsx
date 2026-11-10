@@ -1,0 +1,223 @@
+import '#/index.css';
+import {QueryClient} from '@tanstack/react-query';
+import {readNotebookFile} from '@typerionlabs/format';
+import {expect, onTestFinished, test, vi} from 'vitest';
+import {render} from 'vitest-browser-react';
+import {userEvent} from 'vitest/browser';
+
+import {AppProvider} from '#/AppProvider.tsx';
+import {createDeferred} from '#/async.fixture.ts';
+import {createBrowserStore} from '#/createBrowserStore.ts';
+import {createMemoryHost, SAMPLE_ID, SAMPLE_OPENING} from '#/host.fixture.ts';
+import {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
+import type {EditorHost} from '#/types/host.ts';
+
+/*
+ * Constants.
+ */
+
+const REFUSAL = 'This host has set aside its remaining notebooks.';
+
+/*
+ * Tests.
+ */
+
+test('Open notebook honors a changing creation policy', async () => {
+  const store = createBrowserStore();
+  const original = await store.create();
+  const source = (await store.open(original.id))!.text;
+  const before = await store.list();
+  const capacity: {refusal: string | undefined} = {refusal: REFUSAL};
+  const memory = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {...memory, store: {...store, readCreationRefusal: () => capacity.refusal}};
+  host.navigate(host.paths.edit(original.id));
+  onTestFinished(async () => {
+    const existingIds = new Set(before.map(item => item.id));
+    for (const item of await store.list()) {
+      if (!existingIds.has(item.id) || item.id === original.id) {
+        await store.remove(item.id);
+      }
+    }
+  });
+  const readFile = vi.spyOn(File.prototype, 'text');
+  onTestFinished(() => readFile.mockRestore());
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <Route host={host} />
+    </AppProvider>
+  );
+  const field = screen.getByRole('button', {name: 'Open notebook', exact: true});
+  const file = new File([SAMPLE_OPENING.text], 'circle.typerion.md', {type: 'text/markdown'});
+  await userEvent.upload(field, file);
+  await expect.element(screen.getByText(REFUSAL, {exact: true})).toBeVisible();
+  expect(readFile).not.toHaveBeenCalled();
+  expect(await store.list()).toEqual(before);
+  expect((await store.open(original.id))?.text).toBe(source);
+  await expect.element(screen.getByRole('heading', {name: host.paths.edit(original.id)})).toBeVisible();
+  capacity.refusal = undefined;
+  await userEvent.upload(field, file);
+  await expect
+    .poll(async () => (await store.list()).some(item => !before.some(previous => previous.id === item.id)))
+    .toBe(true);
+  const created = (await store.list()).find(item => !before.some(previous => previous.id === item.id));
+  if (created === undefined) {
+    throw new Error('The accepted import did not keep its notebook.');
+  }
+  await expect.element(screen.getByRole('heading', {name: host.paths.edit(created.id)})).toBeVisible();
+  const imported = await store.open(created.id);
+  if (imported === undefined) {
+    throw new Error('The imported notebook did not reopen from its store.');
+  }
+  expect(readNotebookFile(imported.text).notebook).toEqual(readNotebookFile(SAMPLE_OPENING.text).notebook);
+  expect((await store.open(original.id))?.text).toBe(source);
+});
+
+test('Open notebook rechecks creation policy after reading the selected file', async () => {
+  const store = createBrowserStore();
+  const before = await store.list();
+  const original = await store.create();
+  const source = (await store.open(original.id))!.text;
+  const kept = await store.list();
+  const capacity: {refusal: string | undefined} = {refusal: undefined};
+  const memory = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {...memory, store: {...store, readCreationRefusal: () => capacity.refusal}};
+  const query = new QueryClient();
+  host.navigate(host.paths.edit(original.id));
+  const fileName = 'policy-change.typerion.md';
+  const held = holdFileText(fileName);
+  onTestFinished(async () => {
+    held.release();
+    await waitForMutations(query);
+    held.restore();
+    const existingIds = new Set(before.map(item => item.id));
+    for (const item of await store.list()) {
+      if (!existingIds.has(item.id)) {
+        await store.remove(item.id);
+      }
+    }
+  });
+  const screen = await render(
+    <AppProvider host={host} queryClient={query}>
+      <Route host={host} />
+    </AppProvider>
+  );
+  const file = new File([SAMPLE_OPENING.text], fileName, {type: 'text/markdown'});
+  await userEvent.upload(screen.getByRole('button', {name: 'Open notebook', exact: true}), file);
+  await vi.waitFor(() => expect(held.started()).toBe(true));
+  capacity.refusal = REFUSAL;
+  held.release();
+  const alert = screen.getByRole('alert');
+  await expect.element(alert).toBeVisible();
+  expect(alert.element().textContent).toContain(REFUSAL);
+  expect(await store.list()).toEqual(kept);
+  expect((await store.open(original.id))?.text).toBe(source);
+  await expect.element(screen.getByRole('heading', {name: host.paths.edit(original.id)})).toBeVisible();
+});
+
+test('a pending Open notebook import cannot navigate a successor host', async () => {
+  const store = createBrowserStore();
+  const before = await store.list();
+  const original = await store.create();
+  const source = (await store.open(original.id))!.text;
+  const memory = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {...memory, store};
+  const successor = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const successorBefore = await successor.store.list();
+  const successorSource = (await successor.store.open(SAMPLE_ID))!.text;
+  const query = new QueryClient();
+  host.navigate(host.paths.edit(original.id));
+  successor.navigate(successor.paths.edit(SAMPLE_ID));
+  const fileName = 'retired-host.typerion.md';
+  const held = holdFileText(fileName);
+  onTestFinished(async () => {
+    held.release();
+    await waitForMutations(query);
+    held.restore();
+    const existingIds = new Set(before.map(item => item.id));
+    for (const item of await store.list()) {
+      if (!existingIds.has(item.id)) {
+        await store.remove(item.id);
+      }
+    }
+  });
+  const screen = await render(
+    <AppProvider host={host} queryClient={query}>
+      <Route host={host} />
+    </AppProvider>
+  );
+  const file = new File([SAMPLE_OPENING.text], fileName, {type: 'text/markdown'});
+  await userEvent.upload(screen.getByRole('button', {name: 'Open notebook', exact: true}), file);
+  await vi.waitFor(() => expect(held.started()).toBe(true));
+  await screen.rerender(
+    <AppProvider host={successor} queryClient={query}>
+      <Route host={successor} />
+    </AppProvider>
+  );
+  await expect.element(screen.getByRole('heading', {name: successor.paths.edit(SAMPLE_ID)})).toBeVisible();
+  held.release();
+  await vi.waitFor(() =>
+    expect(
+      query
+        .getMutationCache()
+        .getAll()
+        .some(mutation => mutation.state.status === 'success')
+    ).toBe(true)
+  );
+  const after = await store.list();
+  const created = after.find(
+    item => item.id !== original.id && !before.some(previous => previous.id === item.id)
+  );
+  expect(created).toBeDefined();
+  expect((await store.open(created!.id))?.text).toContain('export const area = Math.PI * radius ** 2;');
+  expect((await store.open(original.id))?.text).toBe(source);
+  expect(await successor.store.list()).toEqual(successorBefore);
+  expect((await successor.store.open(SAMPLE_ID))?.text).toBe(successorSource);
+  await expect.element(screen.getByRole('heading', {name: successor.paths.edit(SAMPLE_ID)})).toBeVisible();
+  await expect.element(screen.getByRole('button', {name: 'Open notebook', exact: true})).toBeEnabled();
+});
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Holds one real file read so a host change can precede its creation. */
+function holdFileText(name: string) {
+  const gate = createDeferred<void>();
+  const state: {file: File | undefined; started: boolean} = {file: undefined, started: false};
+  const spy = vi.spyOn(File.prototype, 'text').mockImplementation(async function (this: File) {
+    const text = await Blob.prototype.text.call(this);
+    if (this.name === name && (state.file === undefined || state.file === this)) {
+      state.file = this;
+      state.started = true;
+      await gate.promise;
+    }
+    return text;
+  });
+  return {started: () => state.started, release: () => gate.resolve(), restore: () => spy.mockRestore()};
+}
+
+/** @sideEffect Observes native mutation completion before cleaning up the notebooks it created. */
+async function waitForMutations(query: QueryClient): Promise<void> {
+  const cache = query.getMutationCache();
+  if (!cache.getAll().some(mutation => mutation.state.status === 'pending')) {
+    return;
+  }
+  const settled = createDeferred<void>();
+  const unsubscribe = cache.subscribe(() => {
+    if (!cache.getAll().some(mutation => mutation.state.status === 'pending')) {
+      unsubscribe();
+      settled.resolve();
+    }
+  });
+  await settled.promise;
+}
+
+function Route({host}: {host: EditorHost}) {
+  const pathname = host.usePathname();
+  return (
+    <>
+      <h1>{pathname}</h1>
+      <OpenNotebookFile host={host} />
+    </>
+  );
+}

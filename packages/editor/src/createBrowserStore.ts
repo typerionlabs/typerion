@@ -29,6 +29,11 @@ const KEPT_LIST_KEY = 'typerion:drafts';
  */
 const JOURNAL_PREFIX = 'typerion:draft-journal:';
 
+/** A deleted id stays retired so another page cannot leave its private source behind. */
+const RETIRED_PREFIX = 'typerion:draft-retired:';
+
+const RETIRED_MARKER = '1';
+
 const PAGE_ID_BYTES = 8;
 
 /** The Web Lock a page holds while it lives, so another page never takes or drops its journal. */
@@ -140,7 +145,7 @@ export function createBrowserStore(): NotebookStore {
       return saved.answer;
     },
     journal: (id, text, over) => {
-      writeLocal(journalKey(id, pageId), JSON.stringify({text, over, at: Date.now()}));
+      writeJournal(id, pageId, text, over);
     },
     dropJournal: (id, journal) => {
       // Without Web Locks no page can tell another's journal from a live page's, so none is dropped.
@@ -150,8 +155,12 @@ export function createBrowserStore(): NotebookStore {
     },
     remove: async id => {
       await withStore('readwrite', store => request(store.delete(id)));
-      for (const {key} of listJournals(id)) {
-        removeLocal(key);
+      writeLocal(retiredKey(id), RETIRED_MARKER);
+      const prefix = `${JOURNAL_PREFIX}${id}:`;
+      for (const key of readLocalKeys()) {
+        if (key.startsWith(prefix)) {
+          removeLocal(key);
+        }
       }
       updateKeptList(id, undefined);
       announce();
@@ -204,6 +213,23 @@ function computeSummary(draft: Draft): NotebookSummary {
 
 function journalKey(id: string, pageId: string): string {
   return `${JOURNAL_PREFIX}${id}:${pageId}`;
+}
+
+function retiredKey(id: string): string {
+  return `${RETIRED_PREFIX}${id}`;
+}
+
+/** @sideEffect Writes this page's journal only while its notebook remains unretired. */
+function writeJournal(id: string, pageId: string, text: string, over: string): void {
+  const retirement = retiredKey(id);
+  if (readLocal(retirement) !== undefined) {
+    return;
+  }
+  const key = journalKey(id, pageId);
+  writeLocal(key, JSON.stringify({text, over, at: Date.now()}));
+  if (readLocal(retirement) !== undefined) {
+    removeLocal(key);
+  }
 }
 
 function readJournal(key: string): Journal | undefined {
@@ -463,8 +489,13 @@ function readTitle(text: string): string {
 }
 
 function createId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(ID_LENGTH));
-  return Array.from(bytes, byte => ID_ALPHABET[byte % ID_ALPHABET.length]).join('');
+  while (true) {
+    const bytes = crypto.getRandomValues(new Uint8Array(ID_LENGTH));
+    const id = Array.from(bytes, byte => ID_ALPHABET[byte % ID_ALPHABET.length]).join('');
+    if (readLocal(retiredKey(id)) === undefined) {
+      return id;
+    }
+  }
 }
 
 function parseJson(text: string | undefined): unknown {

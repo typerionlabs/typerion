@@ -69,6 +69,11 @@ The sidebar starts closed. Its top-left button opens the notebooks column on a d
 drawer on a phone. The browser remembers the desktop choice. Theme stays in the top bar, and page
 actions fold into More actions when the bar narrows.
 
+Each notebook's More menu offers Delete…, which asks first. Keep it leaves the notebook untouched.
+Deleting the notebook currently open returns home; deleting another leaves the current page alone.
+An accepted deletion retires its active saves. Local journals also respect deleted notebooks in other
+tabs; refusing a deletion preserves the current edits.
+
 Choose Download in the editor to export the current notebook as `.typerion.md`, including unsaved
 source, metadata and the lock. Download works offline and does not wait for checks or runs.
 A save conflict still offers Download mine, keeping your local edits.
@@ -488,6 +493,11 @@ and calls the host's version-checked replacement. It reopens readable canonical 
 the old editor. A failed reopen keeps local edits and recovery journals. Stores implement `readSaved`
 without adopting or pruning recovery. Their `save` writes canonical content only; the active editor
 owns journal rebasing and cleanup.
+
+A store may supply `readCreationRefusal()` with its current reason to refuse New or Open. `undefined`
+allows an attempt. Core checks before opening the sidebar picker, reading a chosen file and creating
+its notebook; `store.create` still enforces the host's authoritative limits. Lists and pending imports
+stay bound to their owning store when a host changes, as do open editors and their saves.
 
 ## Scripts
 

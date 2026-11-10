@@ -1,5 +1,5 @@
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
-import {afterEach, beforeEach, expect, test, vi} from 'vitest';
+import {afterEach, beforeEach, expect, onTestFinished, test, vi} from 'vitest';
 
 import {createClosedPageStore} from '#/browserStore.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
@@ -97,6 +97,54 @@ test("a closing page's journal is what the next page opens, and says so when ano
     version: opened!.version,
     conflict: other.kind === 'saved' ? other.version : 'missing'
   });
+});
+
+test('deleting a notebook prevents another page from journaling its dirty source on leave', async () => {
+  const deletingPage = createBrowserStore();
+  const editingPage = createBrowserStore();
+  const {id} = await deletingPage.create();
+  const opening = (await editingPage.open(id))!;
+  const deletedSource = 'private-deleted-source-marker';
+  const saver = createDraftSaver(
+    editingPage,
+    opening,
+    () => undefined,
+    () => true
+  );
+  onTestFinished(() => saver.discard());
+
+  const unrelated = await deletingPage.create();
+  const unrelatedOpening = (await editingPage.open(unrelated.id))!;
+  const unrelatedSaved = 'unrelated saved data';
+  const unrelatedJournal = 'unrelated recovery data';
+  expect((await deletingPage.save(unrelated.id, unrelatedSaved, unrelatedOpening.version)).kind).toBe(
+    'saved'
+  );
+  editingPage.journal(unrelated.id, unrelatedJournal, unrelatedOpening.version);
+  expect((await editingPage.save(unrelated.id, unrelatedJournal, unrelatedOpening.version)).kind).toBe(
+    'conflict'
+  );
+  const unrelatedStorage = Object.fromEntries(
+    Object.entries(localStorage).filter(([key]) => key.includes(unrelated.id))
+  );
+  expect(Object.values(unrelatedStorage).some(value => value.includes(unrelatedJournal))).toBe(true);
+
+  editingPage.journal(id, deletedSource, opening.version);
+  saver.edit(() => deletedSource);
+  expect(Object.values(localStorage).some(value => value.includes(deletedSource))).toBe(true);
+  await deletingPage.remove(id);
+  expect(await deletingPage.readSaved(id)).toBeUndefined();
+  expect(Object.values(localStorage).some(value => value.includes(deletedSource))).toBe(false);
+
+  saver.leave();
+  await saver.suspend();
+
+  expect(await editingPage.readSaved(id)).toBeUndefined();
+  expect(Object.values(localStorage).some(value => value.includes(deletedSource))).toBe(false);
+  expect((await deletingPage.readSaved(unrelated.id))?.savedText).toBe(unrelatedSaved);
+  expect(
+    Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.includes(unrelated.id)))
+  ).toEqual(unrelatedStorage);
 });
 
 test('the kept list holds every draft, newest first, for a page to draw before IndexedDB answers', async () => {
