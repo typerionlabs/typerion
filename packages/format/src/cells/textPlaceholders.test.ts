@@ -14,7 +14,7 @@ import {
 const MEGABYTE = 1_000_000;
 
 /**
- * A megabyte parses in milliseconds when linear; a quadratic or backtracking
+ * A megabyte parses in milliseconds when linear. A quadratic or backtracking
  * regression takes minutes, so this catches blowups without failing under
  * shared CPU load.
  */
