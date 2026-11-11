@@ -88,6 +88,15 @@ problems the same way, then `Nothing ran.`
 | `cells[].display`   | The kind of figure the cell shows: `vega-lite`, `svg` or `table`.                                  |
 | `uncaught`          | Errors thrown outside any cell.                                                                    |
 
+## What a run can reach
+
+A notebook's code reaches the web as it does in Typerion. It can't reach your machine or your local
+network by address or by a `localhost` name, over `fetch` or a WebSocket. Each run also starts with no
+cookies.
+
+Not covered yet: a public name that resolves to a private address, and requests made from a shared
+worker.
+
 ## What it doesn't do
 
 - **Interaction:** controls keep their default values, and nothing is clicked or dragged.
