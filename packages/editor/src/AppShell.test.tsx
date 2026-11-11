@@ -215,9 +215,225 @@ test('a pending New notebook cannot revive navigation or clear a later New after
   await expect.element(screen.getByRole('heading', {name: hostA.paths.edit(second.id)})).toBeVisible();
 });
 
+test('groups with matching notebook ids use their own routes and stores', async () => {
+  await prepareShell(DESKTOP, 'open');
+  const router = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const first = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}).store;
+  const second = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}).store;
+  const host: EditorHost = {
+    ...router,
+    notebookGroups: [
+      {
+        key: 'first',
+        label: 'First',
+        store: {...first, list: async () => [{id: SAMPLE_ID, title: 'First row', editedAt: 0}]},
+        edit: id => `/first/${id}`,
+        ownerKey: undefined
+      },
+      {
+        key: 'second',
+        label: 'Second',
+        store: {...second, list: async () => [{id: SAMPLE_ID, title: 'Second row', editedAt: 0}]},
+        edit: id => `/second/${id}`,
+        ownerKey: undefined
+      }
+    ]
+  };
+  host.navigate('/first/sample');
+  const screen = await render(<GroupedShell host={host} queryClient={new QueryClient()} />);
+  const firstLink = screen.getByRole('link', {name: 'First row'});
+  const secondLink = screen.getByRole('link', {name: 'Second row'});
+  await expect.element(firstLink).toHaveAttribute('aria-current', 'page');
+  await expect.element(secondLink).not.toHaveAttribute('aria-current');
+  await userEvent.hover(secondLink);
+  await screen.getByRole('button', {name: 'More for Second row'}).click();
+  await screen.getByRole('menuitem', {name: 'Delete…'}).click();
+  await screen.getByRole('button', {name: 'Delete', exact: true}).click();
+  await expect.poll(async () => second.open(SAMPLE_ID)).toBeUndefined();
+  expect(await first.open(SAMPLE_ID)).toBeDefined();
+  await expect.element(screen.getByRole('heading', {name: '/first/sample'})).toBeVisible();
+});
+
+test('an old group list cannot paint after its owner and store change', async () => {
+  await prepareShell(DESKTOP, 'open');
+  const router = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const delayed = createDeferred<readonly {id: string; title: string; editedAt: number}[]>();
+  const first = {...router.store, list: () => delayed.promise};
+  const second = {...router.store, list: async () => [{id: SAMPLE_ID, title: 'Current row', editedAt: 0}]};
+  const group = {key: 'owned', label: 'Owned', edit: (id: string) => `/owned/${id}`};
+  const original: EditorHost = {...router, notebookGroups: [{...group, store: first, ownerKey: 'first'}]};
+  const successor: EditorHost = {...router, notebookGroups: [{...group, store: second, ownerKey: 'second'}]};
+  const queryClient = new QueryClient();
+  const screen = await render(<GroupedShell host={original} queryClient={queryClient} />);
+  await screen.rerender(<GroupedShell host={successor} queryClient={queryClient} />);
+  await expect.element(screen.getByRole('link', {name: 'Current row'})).toBeVisible();
+  await act(async () => {
+    delayed.resolve([{id: SAMPLE_ID, title: 'Old row', editedAt: 0}]);
+  });
+  await expect.element(screen.getByRole('link', {name: 'Old row'})).not.toBeInTheDocument();
+  await expect.element(screen.getByRole('link', {name: 'Current row'})).toBeVisible();
+});
+
+test('each group reports its own errors and responds to its own store subscription', async () => {
+  await prepareShell(DESKTOP, 'open');
+  const router = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const listeners = new Set<() => void>();
+  const rows = [{id: SAMPLE_ID, title: 'Before update', editedAt: 0}];
+  const changing = {
+    ...router.store,
+    list: async () => [...rows],
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    }
+  };
+  const failing = {
+    ...router.store,
+    list: async () => {
+      throw new Error('List unavailable');
+    }
+  };
+  const host: EditorHost = {
+    ...router,
+    notebookGroups: [
+      {
+        key: 'changing',
+        label: 'Changing',
+        store: changing,
+        edit: id => `/changing/${id}`,
+        ownerKey: undefined
+      },
+      {key: 'failing', label: 'Failing', store: failing, edit: id => `/failing/${id}`, ownerKey: undefined}
+    ]
+  };
+  const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  const screen = await render(<GroupedShell host={host} queryClient={queryClient} />);
+  await expect.element(screen.getByRole('link', {name: 'Before update'})).toBeVisible();
+  await expect.element(screen.getByText('List unavailable')).toBeVisible();
+  rows[0] = {id: SAMPLE_ID, title: 'After update', editedAt: 1};
+  await act(async () => {
+    for (const listener of listeners) {
+      listener();
+    }
+  });
+  await expect.element(screen.getByRole('link', {name: 'After update'})).toBeVisible();
+  await expect.element(screen.getByText('List unavailable')).toBeVisible();
+});
+
+test('the phone drawer reuses the shell group queries', async () => {
+  await prepareShell(PHONE, 'closed');
+  const router = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const list = vi.fn(async () => [{id: SAMPLE_ID, title: 'Shared row', editedAt: 0}]);
+  const host: EditorHost = {
+    ...router,
+    notebookGroups: [
+      {
+        key: 'shared',
+        label: 'Shared',
+        store: {...router.store, list},
+        edit: id => `/shared/${id}`,
+        ownerKey: undefined
+      }
+    ]
+  };
+  const screen = await render(<GroupedShell host={host} queryClient={new QueryClient()} />);
+  await expect.poll(() => list.mock.calls.length).toBe(1);
+  await screen.getByRole('button', {name: 'Open sidebar'}).click();
+  const drawer = screen.getByRole('dialog', {name: 'Your notebooks'});
+  await expect.element(drawer.getByRole('link', {name: 'Shared row'})).toBeVisible();
+  expect(list).toHaveBeenCalledTimes(1);
+});
+
+test('an accepted removal cannot navigate a replacement group home', async () => {
+  await prepareShell(DESKTOP, 'open');
+  const router = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const release = createDeferred<void>();
+  const started = createDeferred<void>();
+  const oldStore = {
+    ...router.store,
+    list: async () => [{id: SAMPLE_ID, title: 'Old removal', editedAt: 0}],
+    remove: async (id: string) => {
+      started.resolve();
+      await release.promise;
+      await router.store.remove(id);
+    }
+  };
+  const replacement = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}).store;
+  const group = {key: 'owned', label: 'Owned', edit: (id: string) => `/owned/${id}`};
+  const original: EditorHost = {...router, notebookGroups: [{...group, store: oldStore, ownerKey: 'first'}]};
+  const successor: EditorHost = {
+    ...router,
+    notebookGroups: [{...group, store: replacement, ownerKey: 'second'}]
+  };
+  router.navigate('/owned/sample');
+  const queryClient = new QueryClient();
+  const screen = await render(<GroupedShell host={original} queryClient={queryClient} />);
+  await userEvent.hover(screen.getByRole('link', {name: 'Old removal'}));
+  await screen.getByRole('button', {name: 'More for Old removal'}).click();
+  await screen.getByRole('menuitem', {name: 'Delete…'}).click();
+  await screen.getByRole('button', {name: 'Delete', exact: true}).click();
+  await started.promise;
+  await screen.rerender(<GroupedShell host={successor} queryClient={queryClient} />);
+  await act(async () => {
+    release.resolve();
+  });
+  await expect.element(screen.getByRole('heading', {name: '/owned/sample'})).toBeVisible();
+  expect(await replacement.open(SAMPLE_ID)).toBeDefined();
+});
+
+test('New and Open use the creation store when a different group is displayed', async () => {
+  await prepareShell(DESKTOP, 'open');
+  const router = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const create = vi.fn(async () => ({id: IMPORTED_ID}));
+  const groupCreate = vi.fn(async () => ({id: 'wrong-store'}));
+  const host: EditorHost = {
+    ...router,
+    store: {...router.store, create},
+    notebookGroups: [
+      {
+        key: 'other',
+        label: 'Other',
+        store: {...router.store, create: groupCreate},
+        edit: id => `/other/${id}`,
+        ownerKey: undefined
+      }
+    ]
+  };
+  const screen = await render(<GroupedShell host={host} queryClient={new QueryClient()} />);
+  await screen.getByRole('button', {name: 'New notebook'}).click();
+  await expect.element(screen.getByRole('heading', {name: host.paths.edit(IMPORTED_ID)})).toBeVisible();
+  const input = screen.container.querySelector<HTMLInputElement>('input[type="file"]');
+  if (input === null) {
+    throw new Error('The sidebar file input did not mount.');
+  }
+  await userEvent.upload(
+    input,
+    new File([SAMPLE_OPENING.text], 'import.typerion.md', {type: 'text/markdown'})
+  );
+  await expect.poll(() => create.mock.calls.length).toBe(2);
+  expect(groupCreate).not.toHaveBeenCalled();
+});
+
 /*
  * Helpers.
  */
+
+function GroupedShell({host, queryClient}: {host: EditorHost; queryClient: QueryClient}) {
+  const pathname = host.usePathname();
+  return (
+    <LinkProvider navigate={host.navigate}>
+      <AppProvider host={host} queryClient={queryClient}>
+        <AppShell currentId={SAMPLE_ID}>
+          <PageFrame title="Current notebook" heading={<h1>{pathname}</h1>}>
+            <p>The chosen notebook is open.</p>
+          </PageFrame>
+        </AppShell>
+      </AppProvider>
+    </LinkProvider>
+  );
+}
 /**
  * Gives the kept control a distinct title from the pending default notebook.
  * @sideEffect Creates a real stored notebook.

@@ -10,29 +10,32 @@ import {
 } from '@typerionlabs/ui';
 import {useLayoutEffect, useRef, useState} from 'react';
 
-import {useApp} from '#/AppProvider.tsx';
-import type {NotebookSummary} from '#/types/host.ts';
+import type {NotebookStore, NotebookSummary} from '#/types/host.ts';
 
 /** Keeps a failed deletion open so its author can retry without losing context. */
 export function NotebookRowMenu({
   notebook,
-  onRemove
+  onRemove,
+  store,
+  ownerKey
 }: {
   readonly notebook: NotebookSummary;
+  readonly store: NotebookStore;
+  readonly ownerKey: string | undefined;
   readonly onRemove: (id: string) => Promise<void>;
 }) {
-  const {host} = useApp();
-  const store = host.store;
   const isHydrated = useIsHydrated();
   const [isOpen, setIsOpen] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
-  const [shownOwner, setShownOwner] = useState(() => ({store, id: notebook.id}));
+  const [shownOwner, setShownOwner] = useState(() => ({store, ownerKey, id: notebook.id}));
   const owner = useRef<object | undefined>(undefined);
   const pending = useRef(false);
-  if (shownOwner.store !== store || shownOwner.id !== notebook.id) {
-    setShownOwner({store, id: notebook.id});
+  if (shownOwner.store !== store || shownOwner.ownerKey !== ownerKey || shownOwner.id !== notebook.id) {
+    setShownOwner({store, ownerKey, id: notebook.id});
     setIsOpen(false);
+    setIsMenuOpen(false);
     setIsBusy(false);
     setProblem(undefined);
   }
@@ -76,7 +79,7 @@ export function NotebookRowMenu({
   const title = notebook.title.trim() === '' ? 'Untitled' : notebook.title;
   return (
     <>
-      <MenuTrigger>
+      <MenuTrigger isOpen={isMenuOpen} onOpenChange={setIsMenuOpen}>
         <IconButton
           glyph={moreHorizontalGlyph}
           label={`More for ${title}`}

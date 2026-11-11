@@ -92,14 +92,61 @@ test('a retired store finishing deletion cannot close its successor dialog', asy
   await userEvent.click(page.getByRole('button', {name: 'Keep it'}));
 });
 
+test('a pending deletion from a previous owner cannot close the new owner dialog', async () => {
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const gate = createDeferred<void>();
+  onTestFinished(() => gate.resolve());
+  const query = new QueryClient();
+  const remove = async () => {
+    await gate.promise;
+  };
+  const screen = await render(row(host, query, remove, 'first'));
+  await openDelete();
+  await userEvent.click(page.getByRole('button', {name: 'Delete', exact: true}));
+  await screen.rerender(row(host, query, remove, 'second'));
+  await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
+  await openDelete();
+  gate.resolve();
+  await expect.element(page.getByRole('alertdialog', {name: 'Delete this notebook?'})).toBeVisible();
+});
+
+test.each(['owner', 'store'] as const)('an open menu retires when its %s changes', async change => {
+  const original = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const successor = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const query = new QueryClient();
+  const originalRemove = vi.fn(async () => undefined);
+  const successorRemove = vi.fn(async () => undefined);
+  const next = {
+    owner: {host: original, ownerKey: 'second'},
+    store: {host: successor, ownerKey: 'first'}
+  }[change];
+  const screen = await render(row(original, query, originalRemove, 'first'));
+  await userEvent.click(page.getByRole('button', {name: 'More for Circle'}));
+  await expect.element(page.getByRole('menu')).toBeVisible();
+
+  await screen.rerender(row(next.host, query, successorRemove, next.ownerKey));
+
+  await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+  expect(originalRemove).not.toHaveBeenCalled();
+  expect(successorRemove).not.toHaveBeenCalled();
+  await openDelete();
+  await userEvent.click(page.getByRole('button', {name: 'Delete', exact: true}));
+  expect(successorRemove).toHaveBeenCalledExactlyOnceWith(NOTEBOOK.id);
+});
+
 /*
  * Helpers.
  */
 
-function row(host: EditorHost, query: QueryClient, onRemove: (id: string) => Promise<void>) {
+function row(
+  host: EditorHost,
+  query: QueryClient,
+  onRemove: (id: string) => Promise<void>,
+  ownerKey?: string
+) {
   return (
     <AppProvider host={host} queryClient={query}>
-      <NotebookRowMenu notebook={NOTEBOOK} onRemove={onRemove} />
+      <NotebookRowMenu notebook={NOTEBOOK} store={host.store} ownerKey={ownerKey} onRemove={onRemove} />
     </AppProvider>
   );
 }

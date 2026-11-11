@@ -10,6 +10,7 @@ import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {PageFrame} from '#/PageFrame.tsx';
+import {renderEarlyShell} from '#/shellHydration.fixture.tsx';
 import {SHELL_HEAD_SCRIPT, SIDEBAR_CHROME} from '#/shellScript.ts';
 
 /*
@@ -19,6 +20,13 @@ import {SHELL_HEAD_SCRIPT, SIDEBAR_CHROME} from '#/shellScript.ts';
 const CACHE_KEY = 'typerion:sidebar-cache-native-test';
 const DESKTOP = {width: 1280, height: 900};
 const LITERAL_TITLE = '<img src=x onerror="document.title=\'Injected\'"> & observations';
+const OWNED_ENTRY = {
+  id: 'a/b',
+  title: LITERAL_TITLE,
+  editedAt: 1,
+  status: {label: '<b>Pending</b>', tone: 'warning'},
+  description: '<img src=x> expires soon'
+};
 
 /*
  * Tests.
@@ -68,10 +76,15 @@ test('cached first-paint links keep prototype ids and literal titles without run
     </LinkProvider>
   );
   document.body.appendChild(container);
+  const serverMarkup = container.querySelector('nav')?.outerHTML;
   const scripts = [...container.querySelectorAll('script')].map(script => script.textContent ?? '');
   for (const source of scripts) {
     runServerScript(source);
   }
+  expect({
+    serverMarkup,
+    firstPaintMarkup: container.querySelector('nav')?.outerHTML
+  }).toMatchSnapshot('default local sidebar markup and first paint');
   const region = page.getByRole('region', {name: 'Notebooks'});
   await expect.element(region).toBeVisible();
   const links = [...region.element().querySelectorAll<HTMLAnchorElement>('a')];
@@ -83,9 +96,173 @@ test('cached first-paint links keep prototype ids and literal titles without run
   expect((await axe.run(container)).violations).toEqual([]);
 });
 
+test.each([
+  {label: 'another owner', cache: {ownerKey: 'owner-b', entries: [OWNED_ENTRY]}},
+  {label: 'a missing owner', cache: {entries: [OWNED_ENTRY]}},
+  {label: 'an unowned array', cache: [OWNED_ENTRY]}
+])('an owned group never paints a cache from $label', ({cache}) => {
+  const {section, paint} = renderOwnedGroup(cache);
+  paint();
+  expect(section.hidden).toBe(true);
+  expect(section.querySelector('a')).toBeNull();
+  expect(localStorage.getItem(CACHE_KEY)).toBe(JSON.stringify(cache));
+});
+
+test('a matching owner paints escaped row titles, descriptions and edit paths', () => {
+  const {section, paint} = renderOwnedGroup({ownerKey: 'owner-a', entries: [OWNED_ENTRY]});
+  expect(section.hidden).toBe(true);
+  paint();
+  expect(section.hidden).toBe(false);
+  const link = section.querySelector('a');
+  if (link === null) {
+    throw new Error('The matching owner needs its cached notebook link.');
+  }
+  expect(link.textContent).toBe(LITERAL_TITLE);
+  expect(link.href).toBe(new URL('/private/a%2Fb', window.location.href).href);
+  expect(section.querySelector('img')).toBeNull();
+  const descriptionId = link.getAttribute('aria-describedby');
+  if (descriptionId === null) {
+    throw new Error('The cached notebook needs its accessible description.');
+  }
+  expect(document.getElementById(descriptionId)?.textContent).toBe('<b>Pending</b> <img src=x> expires soon');
+  expect(section.querySelector('[data-tone="warning"]')).not.toBeNull();
+});
+
+test('an unowned group accepts the existing bare-array cache', () => {
+  const previous = localStorage.getItem(CACHE_KEY);
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host = {
+    ...base,
+    notebookGroups: [
+      {
+        key: 'local',
+        label: 'Local',
+        store: {...base.store, keptListStorageKey: CACHE_KEY},
+        edit: base.paths.edit,
+        ownerKey: undefined,
+        hideWhenEmpty: true
+      }
+    ]
+  };
+  const query = new QueryClient();
+  const container = document.createElement('div');
+  onTestFinished(() => {
+    container.remove();
+    query.clear();
+    restoreStorage(CACHE_KEY, previous);
+  });
+  localStorage.setItem(CACHE_KEY, JSON.stringify([{id: 'local', title: 'Local notebook', editedAt: 0}]));
+  container.innerHTML = renderToString(
+    <LinkProvider navigate={host.navigate}>
+      <AppProvider host={host} queryClient={query}>
+        <AppShell currentId={undefined}>
+          <main>Content</main>
+        </AppShell>
+      </AppProvider>
+    </LinkProvider>
+  );
+  document.body.appendChild(container);
+  const section = container.querySelector('section');
+  const script = section?.querySelector('script');
+  if (script === null || script === undefined) {
+    throw new Error('The group first paint script is missing.');
+  }
+  runServerScript(script.textContent ?? '');
+  expect(section?.hidden).toBe(false);
+  expect(section?.querySelector('a')?.textContent).toBe('Local notebook');
+});
+
+test('an empty live group retires its visible cached first paint after hydration', async () => {
+  const previous = localStorage.getItem(CACHE_KEY);
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host = {
+    ...base,
+    notebookGroups: [
+      {
+        key: 'kept',
+        label: 'Kept',
+        store: {
+          ...base.store,
+          keptListStorageKey: CACHE_KEY,
+          readKeptList: () => [],
+          list: async () => []
+        },
+        edit: base.paths.edit,
+        ownerKey: 'first',
+        hideWhenEmpty: true
+      }
+    ]
+  };
+  onTestFinished(() => restoreStorage(CACHE_KEY, previous));
+  localStorage.setItem(
+    CACHE_KEY,
+    JSON.stringify({
+      ownerKey: 'first',
+      entries: [{id: 'stale', title: 'Cached notebook', editedAt: 0}]
+    })
+  );
+  const shell = await renderEarlyShell({viewport: DESKTOP, storedChoice: 'open', host});
+  const section = shell.container.querySelector('section');
+  const script = section?.querySelector('script');
+  if (script === null || script === undefined) {
+    throw new Error('The group first paint script is missing.');
+  }
+  runServerScript(script.textContent ?? '');
+  expect(section?.hidden).toBe(false);
+  expect(section?.querySelector('a')?.textContent).toBe('Cached notebook');
+
+  await shell.hydrate();
+
+  await expect.poll(() => section?.hidden).toBe(true);
+  await expect.element(page.getByRole('link', {name: 'Cached notebook'})).not.toBeInTheDocument();
+});
+
 /*
  * Helpers.
  */
+
+/** @sideEffect Renders an owned group's server shell with its saved cache. */
+function renderOwnedGroup(cache: unknown) {
+  const previous = localStorage.getItem(CACHE_KEY);
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host = {
+    ...base,
+    notebookGroups: [
+      {
+        key: 'private',
+        label: 'Private',
+        store: {...base.store, keptListStorageKey: CACHE_KEY},
+        edit: (id: string) => `/private/${encodeURIComponent(id)}`,
+        ownerKey: 'owner-a',
+        hideWhenEmpty: true
+      }
+    ]
+  };
+  const query = new QueryClient();
+  const container = document.createElement('div');
+  onTestFinished(() => {
+    container.remove();
+    query.clear();
+    restoreStorage(CACHE_KEY, previous);
+  });
+  localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
+  container.innerHTML = renderToString(
+    <LinkProvider navigate={host.navigate}>
+      <AppProvider host={host} queryClient={query}>
+        <AppShell currentId={undefined}>
+          <main>Content</main>
+        </AppShell>
+      </AppProvider>
+    </LinkProvider>
+  );
+  document.body.appendChild(container);
+  const section = container.querySelector('section');
+  const script = section?.querySelector('script');
+  if (section === null || script === null || script === undefined) {
+    throw new Error('The owned group needs its first paint script.');
+  }
+  return {section, paint: () => runServerScript(script.textContent ?? '')};
+}
 
 /** @sideEffect Executes the server's actual trusted script text as a native browser script. */
 function runServerScript(source: string): void {

@@ -15,6 +15,13 @@ export type NotebookSummary = {
   readonly id: string;
   readonly title: string;
   readonly editedAt: number;
+  /**
+   * The row's established visual meaning. `poc/src/shell/AppShell.css.ts` uses `accent` at line 372,
+   * `warning` at line 373, and `muted` at lines 374 to 375.
+   */
+  readonly status?: {readonly label: string; readonly tone: 'accent' | 'warning' | 'muted'};
+  /** Extra row context, announced with its link. */
+  readonly description?: string;
 };
 
 /** A notebook as its editor opens it, with the version its saves go over. */
@@ -70,9 +77,24 @@ export type NotebookStore = {
   readonly remove: (id: string) => Promise<void>;
 };
 
+/** A labelled notebook list with its own storage, addresses and kept-row ownership. */
+export type NotebookGroup = {
+  readonly key: string;
+  readonly label: string;
+  readonly glyph?: Glyph;
+  readonly info?: string;
+  readonly store: NotebookStore;
+  readonly edit: (id: string) => string;
+  readonly hideWhenEmpty?: boolean;
+  /** A defined key admits only a matching `{ownerKey, entries}` cache. */
+  readonly ownerKey: string | undefined;
+};
+
 /** What an app gives the editor: where notebooks live, its addresses, and where cells run. */
 export type EditorHost = {
   readonly store: NotebookStore;
+  /** An omitted or empty list keeps the single default notebook group. */
+  readonly notebookGroups?: readonly NotebookGroup[];
   readonly paths: {
     readonly home: string;
     readonly edit: (id: string) => string;

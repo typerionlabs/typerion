@@ -12,6 +12,7 @@ import {AppShell} from '#/AppShell.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {PageFrame} from '#/PageFrame.tsx';
 import {SHELL_HEAD_SCRIPT, SHELL_SCRIPT, SIDEBAR_CHROME} from '#/shellScript.ts';
+import type {EditorHost} from '#/types/host.ts';
 
 /*
  * Constants.
@@ -30,12 +31,13 @@ export async function renderEarlyShell(
   options: {
     readonly viewport?: {readonly width: number; readonly height: number};
     readonly storedChoice?: 'absent' | 'open' | 'closed';
+    readonly host?: EditorHost;
   } = {}
 ) {
   const previousViewport = {width: window.innerWidth, height: window.innerHeight};
   const previousChoice = localStorage.getItem(SIDEBAR_CHROME.storageKey);
   const previousMarkupChoice = document.documentElement.dataset.sidebar;
-  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host = options.host ?? createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const serverQuery = new QueryClient();
   const clientQuery = new QueryClient();
   const tree = (query: QueryClient) => (

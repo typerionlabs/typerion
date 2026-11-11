@@ -1,7 +1,7 @@
 import type {Store} from '@reduxjs/toolkit';
 import {useHotkey} from '@tanstack/react-hotkeys';
-import {useQuery} from '@tanstack/react-query';
-import type {UseQueryResult} from '@tanstack/react-query';
+import {useQueries, useQueryClient} from '@tanstack/react-query';
+import {useIsHydrated} from '@typerionlabs/ui';
 import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 
@@ -22,8 +22,26 @@ import {
   shellViewportChanged,
   sidebarToggled
 } from '#/state/chrome.ts';
-import type {EditorHost, NotebookStore, NotebookSummary} from '#/types/host.ts';
+import type {EditorHost, NotebookGroup, NotebookStore} from '#/types/host.ts';
+import type {SidebarNotebookGroup} from '#/types/sidebar.ts';
 import {css} from '#styled-system/css/index.js';
+
+/*
+ * Types.
+ */
+
+type GroupOwner = {
+  readonly key: string;
+  readonly ownerKey: string | undefined;
+  readonly store: NotebookStore;
+  readonly revision: number;
+};
+
+type GroupOwnership = {
+  readonly host: EditorHost;
+  readonly revision: number;
+  readonly groups: readonly GroupOwner[];
+};
 
 /*
  * Constants.
@@ -43,8 +61,7 @@ export function AppShell({currentId, children}: {currentId: string | undefined; 
   const {host} = useApp();
   const store = useAppStore();
   const dispatch = useAppDispatch();
-  const notebooks = useNotebooks(host.store);
-  const removeNotebook = useNotebookRemoval(host, currentId, notebooks);
+  const groups = useNotebookGroups(host, currentId);
   const isSidebarShown = useAppSelector(selectIsSidebarShown);
   const isDrawerOpen = useAppSelector(selectIsDrawerOpen);
   const hasDrawer = useAppSelector(selectHasDrawer);
@@ -78,12 +95,7 @@ export function AppShell({currentId, children}: {currentId: string | undefined; 
       <div className={shell}>
         <div className={sidebarTrack}>
           <nav id={SIDEBAR_CHROME.sidebarId} className={sidebar} aria-label="Your notebooks">
-            <SidebarContents
-              placement="sidebar"
-              currentId={currentId}
-              notebooks={notebooks}
-              onRemove={removeNotebook}
-            />
+            <SidebarContents placement="sidebar" currentId={currentId} groups={groups} />
           </nav>
         </div>
         <div className={content} suppressHydrationWarning>
@@ -98,8 +110,7 @@ export function AppShell({currentId, children}: {currentId: string | undefined; 
             onOpenChange={isOpen => dispatch(isOpen ? drawerOpened() : drawerClosed())}
             onEntered={() => retireEarlyDrawer(document)}
             currentId={currentId}
-            notebooks={notebooks}
-            onRemove={removeNotebook}
+            groups={groups}
           />
         </Suspense>
       )}
@@ -165,55 +176,125 @@ const content = css({flex: '1', minWidth: 'none'});
 /*
  * Helpers.
  */
-/** @sideEffect Subscribes a store-owned query to notebook changes. */
-function useNotebooks(store: NotebookStore) {
+
+/** @sideEffect Subscribes each group to its own notebook changes. */
+function useNotebookGroups(host: EditorHost, currentId: string | undefined): readonly SidebarNotebookGroup[] {
+  const {drafts} = useApp();
   const listId = useId();
-  const [owner, setOwner] = useState(() => ({store, revision: 0}));
-  if (owner.store !== store) {
-    setOwner({store, revision: owner.revision + 1});
+  const queryClient = useQueryClient();
+  const isHydrated = useIsHydrated();
+  const pathname = host.usePathname();
+  const isDefault = host.notebookGroups === undefined || host.notebookGroups.length === 0;
+  const groups: readonly NotebookGroup[] = isDefault
+    ? [{key: 'notebooks', label: 'Notebooks', store: host.store, edit: host.paths.edit, ownerKey: undefined}]
+    : host.notebookGroups!;
+  if (new Set(groups.map(group => group.key)).size !== groups.length) {
+    throw new Error('Notebook group keys must be unique.');
   }
-  const queryKey = [...NOTEBOOKS_QUERY_KEY, listId, owner.revision];
-  const notebooks = useQuery({queryKey, queryFn: owner.store.list});
-  const {refetch} = notebooks;
-  useEffect(() => owner.store.subscribe(() => void refetch()), [owner, refetch]);
-  return notebooks;
+  const [ownership, setOwnership] = useState<GroupOwnership>(() => ({
+    host,
+    revision: 0,
+    groups: groups.map(group => ({key: group.key, ownerKey: group.ownerKey, store: group.store, revision: 0}))
+  }));
+  const activeOwnership = computeGroupOwnership(host, groups, ownership);
+  if (activeOwnership !== ownership) {
+    setOwnership(activeOwnership);
+  }
+  const keys = activeOwnership.groups.map(owner => [
+    ...NOTEBOOKS_QUERY_KEY,
+    listId,
+    owner.key,
+    owner.ownerKey,
+    owner.revision
+  ]);
+  const notebooks = useQueries({
+    queries: groups.map((group, index) => ({
+      queryKey: keys[index]!,
+      queryFn: group.store.list,
+      placeholderData: !isDefault && isHydrated ? () => group.store.readKeptList() : undefined
+    }))
+  });
+  useEffect(() => {
+    const unsubscribes = activeOwnership.groups.map(owner =>
+      owner.store.subscribe(
+        () =>
+          void queryClient.refetchQueries({
+            queryKey: [...NOTEBOOKS_QUERY_KEY, listId, owner.key, owner.ownerKey, owner.revision],
+            exact: true
+          })
+      )
+    );
+    return () => {
+      for (const unsubscribe of unsubscribes) {
+        unsubscribe();
+      }
+    };
+  }, [activeOwnership, queryClient, listId]);
+  const live = useRef<{host: EditorHost; groups: readonly GroupOwner[]; pathname: string} | undefined>(
+    undefined
+  );
+  useLayoutEffect(() => {
+    live.current = {host, groups: activeOwnership.groups, pathname};
+    return () => {
+      live.current = undefined;
+    };
+  }, [host, activeOwnership, pathname]);
+  return groups.map((group, index) => {
+    const owner = activeOwnership.groups[index]!;
+    const query = notebooks[index]!;
+    return {
+      group,
+      currentId:
+        isDefault || (currentId !== undefined && group.edit(currentId) === pathname) ? currentId : undefined,
+      notebooks: query,
+      onRemove: async id => {
+        if (live.current?.host !== host || !live.current.groups.includes(owner)) {
+          throw new Error('Deleting a notebook needs its current app shell.');
+        }
+        await drafts.remove(group.store, id);
+        const current = live.current;
+        if (current?.host !== host || !current.groups.includes(owner)) {
+          return;
+        }
+        if (group.edit(id) === current.pathname) {
+          host.navigate(host.paths.home);
+        }
+        void query.refetch();
+      }
+    };
+  });
 }
 
-/**
- * A drawer can retire while its accepted removal still needs to leave the current notebook.
- * @sideEffect Removes notebooks and navigates only their still-current shell home.
- */
-function useNotebookRemoval(
+/** Keeps unchanged groups' query and pending-removal identities when another group changes. */
+function computeGroupOwnership(
   host: EditorHost,
-  currentId: string | undefined,
-  notebooks: UseQueryResult<readonly NotebookSummary[], Error>
-): (id: string) => Promise<void> {
-  const {drafts} = useApp();
-  const owner = useRef<{currentId: string | undefined} | undefined>(undefined);
-  useLayoutEffect(() => {
-    owner.current = {currentId: undefined};
-    return () => {
-      owner.current = undefined;
-    };
-  }, [host]);
-  useLayoutEffect(() => {
-    if (owner.current !== undefined) {
-      owner.current.currentId = currentId;
-    }
-  }, [host, currentId]);
-  return async id => {
-    const current = owner.current;
-    if (current === undefined) {
-      throw new Error('Deleting a notebook needs its current app shell.');
-    }
-    await drafts.remove(host.store, id);
-    if (owner.current !== current) {
-      return;
-    }
-    if (current.currentId === id) {
-      host.navigate(host.paths.home);
-    }
-    void notebooks.refetch();
+  groups: readonly NotebookGroup[],
+  previous: GroupOwnership
+): GroupOwnership {
+  if (
+    previous.host === host &&
+    groups.length === previous.groups.length &&
+    groups.every((group, index) => {
+      const owner = previous.groups[index];
+      return owner?.key === group.key && owner.ownerKey === group.ownerKey && owner.store === group.store;
+    })
+  ) {
+    return previous;
+  }
+  const revision = previous.revision + 1;
+  return {
+    host,
+    revision,
+    groups: groups.map(group => {
+      const kept =
+        previous.host === host
+          ? previous.groups.find(
+              owner =>
+                owner.key === group.key && owner.ownerKey === group.ownerKey && owner.store === group.store
+            )
+          : undefined;
+      return kept ?? {key: group.key, ownerKey: group.ownerKey, store: group.store, revision};
+    })
   };
 }
 

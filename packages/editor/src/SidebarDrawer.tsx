@@ -1,9 +1,8 @@
-import type {UseQueryResult} from '@tanstack/react-query';
 import {Sheet} from '@typerionlabs/ui';
 import {useEffect} from 'react';
 
 import {SidebarContents} from '#/SidebarContents.tsx';
-import type {NotebookSummary} from '#/types/host.ts';
+import type {SidebarNotebookGroup} from '#/types/sidebar.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -24,15 +23,13 @@ export function SidebarDrawer({
   onOpenChange,
   onEntered,
   currentId,
-  notebooks,
-  onRemove
+  groups
 }: {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   onEntered: () => void;
   currentId: string | undefined;
-  notebooks: UseQueryResult<readonly NotebookSummary[], Error>;
-  onRemove: (id: string) => Promise<void>;
+  groups: readonly SidebarNotebookGroup[];
 }) {
   useEffect(() => {
     if (!isOpen) {
@@ -58,7 +55,7 @@ export function SidebarDrawer({
       label={{text: DRAWER_LABEL}}
     >
       <nav className={contents} aria-label={DRAWER_LABEL}>
-        <SidebarContents placement="drawer" currentId={currentId} notebooks={notebooks} onRemove={onRemove} />
+        <SidebarContents placement="drawer" currentId={currentId} groups={groups} />
       </nav>
     </Sheet>
   );

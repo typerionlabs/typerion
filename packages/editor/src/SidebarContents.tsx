@@ -7,6 +7,8 @@ import {
   Link,
   addGlyph,
   moreHorizontalGlyph,
+  infoFilledGlyph,
+  infoGlyph,
   settingsGlyph,
   useIsHydrated
 } from '@typerionlabs/ui';
@@ -16,8 +18,9 @@ import type {RefObject} from 'react';
 import {useApp} from '#/AppProvider.tsx';
 import {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
-import type {EditorHost, NotebookSummary} from '#/types/host.ts';
-import {css} from '#styled-system/css/index.js';
+import type {EditorHost, NotebookGroup, NotebookStore, NotebookSummary} from '#/types/host.ts';
+import type {SidebarNotebookGroup} from '#/types/sidebar.ts';
+import {css, cva} from '#styled-system/css/index.js';
 
 /*
  * Types.
@@ -32,8 +35,16 @@ type SnapshotConfig = {
   readonly marker: string;
 };
 
+type GroupSnapshotConfig = SnapshotConfig & {
+  readonly ownerKey: string | undefined;
+  readonly sectionId: string;
+  readonly hideWhenEmpty: boolean;
+  readonly statusClasses: Readonly<Record<NonNullable<NotebookSummary['status']>['tone'], string>>;
+};
+
 type NotebookListOwner = {
   currentId: string | undefined;
+  pathname: string | undefined;
   rows: readonly NotebookSummary[] | undefined;
 };
 
@@ -42,6 +53,7 @@ type RemovedNotebookFocus = {
   readonly id: string;
   readonly nextId: string | undefined;
   readonly currentId: string | undefined;
+  readonly pathname: string | undefined;
   readonly dialog: Element | undefined;
 };
 
@@ -63,13 +75,11 @@ const NotebookRowMenu = lazy(() =>
 export function SidebarContents({
   placement,
   currentId,
-  notebooks,
-  onRemove
+  groups
 }: {
   placement: 'sidebar' | 'drawer';
   currentId: string | undefined;
-  notebooks: UseQueryResult<readonly NotebookSummary[], Error>;
-  onRemove: (id: string) => Promise<void>;
+  groups: readonly SidebarNotebookGroup[];
 }) {
   const {host} = useApp();
   const newNotebookButton = useRef<HTMLButtonElement>(null);
@@ -107,12 +117,20 @@ export function SidebarContents({
           ))}
         </div>
       )}
-      <NotebookRows
-        currentId={currentId}
-        notebooks={notebooks}
-        newNotebookButton={newNotebookButton}
-        onRemove={onRemove}
-      />
+      {host.notebookGroups === undefined || host.notebookGroups.length === 0 ? (
+        <NotebookRows
+          currentId={groups[0].currentId}
+          notebooks={groups[0].notebooks}
+          newNotebookButton={newNotebookButton}
+          onRemove={groups[0].onRemove}
+        />
+      ) : (
+        <div className={notebooksSection}>
+          {groups.map(entry => (
+            <GroupedNotebookRows key={entry.group.key} entry={entry} newNotebookButton={newNotebookButton} />
+          ))}
+        </div>
+      )}
       <div className={corner}>
         {host.slots?.corner}
         <SettingsCorner />
@@ -218,7 +236,17 @@ function NotebookRows({
   const listId = useId();
   const templateId = useId();
   const list = useRef<HTMLUListElement>(null);
-  const remove = useNotebookRowRemoval(host, currentId, notebooks, list, newNotebookButton, onRemove);
+  const remove = useNotebookRowRemoval(
+    host,
+    host.store,
+    undefined,
+    currentId,
+    undefined,
+    notebooks,
+    list,
+    newNotebookButton,
+    onRemove
+  );
   const Script = host.Script;
   const storageKey = host.store.keptListStorageKey;
   const editPath = host.paths.edit(PATH_ID_MARKER);
@@ -230,12 +258,8 @@ function NotebookRows({
       <h2 className={listHeading} id={headingId}>
         Notebooks
       </h2>
-      {notebooks.isError && (
-        <p className={problem} role="alert">
-          {notebooks.error.message}
-        </p>
-      )}
-      {notebooks.data?.length === 0 && <p className={emptyLine}>Your notebooks show up here.</p>}
+      {computeNotebookListProblem(notebooks)}
+      {computeNotebookListEmpty(notebooks)}
       {notebooks.isPending ? (
         <>
           <ul id={listId} aria-busy dangerouslySetInnerHTML={{__html: ''}} suppressHydrationWarning />
@@ -272,13 +296,222 @@ function NotebookRows({
                 {describeNotebookTitle(summary.title)}
               </Link>
               <Suspense fallback={<NotebookRowMenuStandIn />}>
-                <NotebookRowMenu notebook={summary} onRemove={remove} />
+                <NotebookRowMenu
+                  notebook={summary}
+                  store={host.store}
+                  ownerKey={undefined}
+                  onRemove={remove}
+                />
               </Suspense>
             </li>
           ))}
         </ul>
       )}
     </section>
+  );
+}
+
+function GroupedNotebookRows({
+  entry,
+  newNotebookButton
+}: {
+  entry: SidebarNotebookGroup;
+  newNotebookButton: RefObject<HTMLButtonElement | null>;
+}) {
+  const {host} = useApp();
+  const {group, currentId, notebooks, onRemove} = entry;
+  const pathname = host.usePathname();
+  const selectedId = currentId !== undefined && group.edit(currentId) === pathname ? currentId : undefined;
+  const headingId = useId();
+  const listId = useId();
+  const templateId = useId();
+  const sectionId = useId();
+  const list = useRef<HTMLUListElement>(null);
+  const section = useRef<HTMLElement>(null);
+  const remove = useNotebookRowRemoval(
+    host,
+    group.store,
+    group.ownerKey,
+    selectedId,
+    pathname,
+    notebooks,
+    list,
+    newNotebookButton,
+    onRemove
+  );
+  const isHidden = group.hideWhenEmpty === true && (notebooks.isPending || notebooks.data?.length === 0);
+  // The first-paint script may have unhidden the server's initially hidden section.
+  useLayoutEffect(() => {
+    if (section.current !== null && !notebooks.isPending) {
+      section.current.hidden = isHidden;
+    }
+  }, [isHidden, notebooks.isPending]);
+  return (
+    <section
+      ref={section}
+      id={sectionId}
+      aria-labelledby={headingId}
+      hidden={isHidden}
+      suppressHydrationWarning
+    >
+      <NotebookGroupHeading group={group} headingId={headingId} />
+      {computeNotebookListProblem(notebooks)}
+      {computeNotebookListEmpty(notebooks)}
+      <GroupedNotebookList
+        entry={entry}
+        selectedId={selectedId}
+        listId={listId}
+        templateId={templateId}
+        sectionId={sectionId}
+        list={list}
+        onRemove={remove}
+      />
+    </section>
+  );
+}
+
+function NotebookGroupHeading({group, headingId}: {group: NotebookGroup; headingId: string}) {
+  return (
+    <div className={groupHeading}>
+      {group.glyph !== undefined && <Icon glyph={group.glyph} size="label" />}
+      <h2 id={headingId}>{group.label}</h2>
+      {group.info !== undefined && (
+        <IconButton
+          glyph={infoGlyph}
+          activeGlyph={infoFilledGlyph}
+          label={`About ${group.label}`}
+          tip={group.info}
+          variant="inline"
+          size="sm"
+        />
+      )}
+    </div>
+  );
+}
+
+function GroupedNotebookList({
+  entry,
+  selectedId,
+  listId,
+  templateId,
+  sectionId,
+  list,
+  onRemove
+}: {
+  entry: SidebarNotebookGroup;
+  selectedId: string | undefined;
+  listId: string;
+  templateId: string;
+  sectionId: string;
+  list: RefObject<HTMLUListElement | null>;
+  onRemove: (id: string) => Promise<void>;
+}) {
+  const {host} = useApp();
+  const {group, notebooks} = entry;
+  const storageKey = group.store.keptListStorageKey;
+  const editPath = group.edit(PATH_ID_MARKER);
+  if (storageKey !== undefined && !editPath.includes(PATH_ID_MARKER)) {
+    throw new Error('Notebook edit paths must retain the notebook id for the saved sidebar rows.');
+  }
+  const Script = host.Script;
+  if (notebooks.isPending) {
+    return (
+      <>
+        <ul id={listId} aria-busy dangerouslySetInnerHTML={{__html: ''}} suppressHydrationWarning />
+        {storageKey !== undefined && (
+          <>
+            <template id={templateId}>
+              <li className={`${row} ${groupRow}`}>
+                <Link href={editPath}>Notebook</Link>
+                <span className={statusDot()} aria-hidden="true" />
+                <span className={screenReaderOnly} />
+                <NotebookRowMenuStandIn />
+              </li>
+            </template>
+            <Script>
+              {computeGroupSnapshotScript({
+                storageKey,
+                listId,
+                templateId,
+                sectionId,
+                currentId: selectedId,
+                editPath,
+                marker: PATH_ID_MARKER,
+                ownerKey: group.ownerKey,
+                hideWhenEmpty: group.hideWhenEmpty === true,
+                statusClasses: {
+                  accent: statusDot({tone: 'accent'}),
+                  warning: statusDot({tone: 'warning'}),
+                  muted: statusDot({tone: 'muted'})
+                }
+              })}
+            </Script>
+          </>
+        )}
+      </>
+    );
+  }
+  return (
+    <ul ref={list}>
+      {notebooks.data?.map(summary => (
+        <GroupedNotebookRow
+          key={summary.id}
+          summary={summary}
+          entry={entry}
+          selectedId={selectedId}
+          onRemove={onRemove}
+        />
+      ))}
+    </ul>
+  );
+}
+
+function GroupedNotebookRow({
+  summary,
+  entry,
+  selectedId,
+  onRemove
+}: {
+  summary: NotebookSummary;
+  entry: SidebarNotebookGroup;
+  selectedId: string | undefined;
+  onRemove: (id: string) => Promise<void>;
+}) {
+  const descriptionId = useId();
+  const description = [summary.status?.label, summary.description]
+    .filter(value => value !== undefined)
+    .join(' ');
+  return (
+    <li className={`${row} ${groupRow}`} data-current={summary.id === selectedId}>
+      <Link
+        href={entry.group.edit(summary.id)}
+        data-notebook-id={summary.id}
+        aria-current={summary.id === selectedId ? 'page' : undefined}
+        aria-describedby={description === '' ? undefined : descriptionId}
+      >
+        {describeNotebookTitle(summary.title)}
+      </Link>
+      {summary.status !== undefined && (
+        <span
+          className={statusDot({tone: summary.status.tone})}
+          data-tone={summary.status.tone}
+          aria-hidden="true"
+        />
+      )}
+      {description !== '' && (
+        <span className={screenReaderOnly} id={descriptionId}>
+          {description}
+        </span>
+      )}
+      <Suspense fallback={<NotebookRowMenuStandIn />}>
+        <NotebookRowMenu
+          notebook={summary}
+          store={entry.group.store}
+          ownerKey={entry.group.ownerKey}
+          onRemove={onRemove}
+        />
+      </Suspense>
+    </li>
   );
 }
 
@@ -352,6 +585,55 @@ const row = css({
     _pointerCoarse: {display: 'flex', alignItems: 'center', minHeight: 'touchTarget'}
   }
 });
+const groupHeading = css({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'row.gap',
+  paddingBlock: 'row.headingTop',
+  fontSize: 'row.heading',
+  fontWeight: 'current',
+  color: 'text.muted'
+});
+const groupRow = css({
+  position: 'relative',
+  '@media (hover: hover) and (pointer: fine)': {
+    '& > span:last-child': {visibility: 'hidden'},
+    '&:hover > span:last-child, &:focus-within > span:last-child, &:has([aria-expanded="true"]) > span:last-child':
+      {visibility: 'visible'},
+    '&:hover [data-tone], &:focus-within [data-tone], &:has([aria-expanded="true"]) [data-tone]': {
+      visibility: 'hidden'
+    }
+  }
+});
+const statusDot = cva({
+  base: {
+    position: 'absolute',
+    insetInlineEnd: 'none',
+    top: 'floating.center',
+    width: 'control.sm',
+    height: 'control.sm',
+    transform: 'translateY(-50%)',
+    display: 'grid',
+    placeItems: 'center',
+    pointerEvents: 'none',
+    _before: {
+      content: '""',
+      width: 'radio.dot',
+      height: 'radio.dot',
+      borderRadius: 'circle',
+      backgroundColor: 'currentColor'
+    },
+    _pointerCoarse: {visibility: 'hidden'}
+  },
+  variants: {
+    tone: {
+      accent: {color: 'accent'},
+      warning: {color: 'warning'},
+      muted: {color: 'text.muted'}
+    }
+  }
+});
+const screenReaderOnly = css({srOnly: true});
 const emptyLine = css({fontSize: 'row', color: 'text.muted'});
 const problem = css({fontSize: 'hint', color: 'danger'});
 
@@ -359,13 +641,34 @@ const problem = css({fontSize: 'hint', color: 'danger'});
  * Helpers.
  */
 
+function computeNotebookListProblem(notebooks: UseQueryResult<readonly NotebookSummary[], Error>) {
+  if (!notebooks.isError) {
+    return undefined;
+  }
+  return (
+    <p className={problem} role="alert">
+      {notebooks.error.message}
+    </p>
+  );
+}
+
+function computeNotebookListEmpty(notebooks: UseQueryResult<readonly NotebookSummary[], Error>) {
+  if (notebooks.data?.length !== 0) {
+    return undefined;
+  }
+  return <p className={emptyLine}>Your notebooks show up here.</p>;
+}
+
 /**
  * Focus belongs to the surviving list, separately from the shell that owns the storage write.
  * @sideEffect Restores focus after the removed row retires.
  */
 function useNotebookRowRemoval(
   host: EditorHost,
+  store: NotebookStore,
+  ownerKey: string | undefined,
   currentId: string | undefined,
+  pathname: string | undefined,
   notebooks: UseQueryResult<readonly NotebookSummary[], Error>,
   list: RefObject<HTMLUListElement | null>,
   newNotebookButton: RefObject<HTMLButtonElement | null>,
@@ -375,24 +678,25 @@ function useNotebookRowRemoval(
   const pendingFocus = useRef<RemovedNotebookFocus | undefined>(undefined);
   const [focusRevision, advanceFocus] = useState(0);
   useLayoutEffect(() => {
-    owner.current = {currentId: undefined, rows: undefined};
+    owner.current = {currentId: undefined, pathname: undefined, rows: undefined};
     pendingFocus.current = undefined;
     return () => {
       owner.current = undefined;
     };
-  }, [host]);
+  }, [host, store, ownerKey]);
   useLayoutEffect(() => {
     if (owner.current !== undefined) {
       owner.current.currentId = currentId;
+      owner.current.pathname = pathname;
       owner.current.rows = notebooks.data;
     }
-  }, [host, currentId, notebooks.data]);
+  }, [host, store, ownerKey, currentId, pathname, notebooks.data]);
   useEffect(() => {
     const focus = pendingFocus.current;
     if (focus === undefined) {
       return;
     }
-    if (focus.owner !== owner.current || focus.currentId !== currentId) {
+    if (focus.owner !== owner.current || focus.currentId !== currentId || focus.pathname !== pathname) {
       pendingFocus.current = undefined;
       return;
     }
@@ -401,25 +705,41 @@ function useNotebookRowRemoval(
     }
     restoreRemovedNotebookFocus(focus, list.current, newNotebookButton.current);
     pendingFocus.current = undefined;
-  }, [currentId, focusRevision, notebooks.data, list, newNotebookButton]);
+  }, [currentId, pathname, focusRevision, notebooks.data, list, newNotebookButton]);
   return async id => {
     const current = owner.current;
     if (current === undefined) {
       throw new Error('Deleting a notebook needs its current notebook list.');
     }
     const startingId = current.currentId;
-    const index = current.rows?.findIndex(notebook => notebook.id === id) ?? -1;
-    const nextId = index < 0 ? undefined : current.rows?.[index + 1]?.id;
+    const startingPathname = current.pathname;
+    const nextId = computeNextNotebookId(current.rows, id);
     const dialog = document.activeElement?.closest('[role="alertdialog"]') ?? undefined;
     await onRemove(id);
     if (owner.current !== current) {
       return;
     }
-    if (current.currentId !== id && current.currentId === startingId) {
-      pendingFocus.current = {owner: current, id, nextId, currentId: startingId, dialog};
+    if (
+      current.currentId !== id &&
+      current.currentId === startingId &&
+      current.pathname === startingPathname
+    ) {
+      pendingFocus.current = {
+        owner: current,
+        id,
+        nextId,
+        currentId: startingId,
+        pathname: startingPathname,
+        dialog
+      };
       advanceFocus(revision => revision + 1);
     }
   };
+}
+
+function computeNextNotebookId(rows: readonly NotebookSummary[] | undefined, id: string): string | undefined {
+  const index = rows?.findIndex(notebook => notebook.id === id) ?? -1;
+  return index < 0 ? undefined : rows?.[index + 1]?.id;
 }
 
 /** @sideEffect Moves focus only while the deleted row's confirmation still owns it. */
@@ -512,4 +832,121 @@ function drawSnapshotRows(
     }
     list.appendChild(entry);
   }
+}
+
+function computeGroupSnapshotScript(config: GroupSnapshotConfig): string {
+  const serialized = JSON.stringify(config)
+    .replaceAll('<', '\\u003c')
+    .replaceAll('\u2028', '\\u2028')
+    .replaceAll('\u2029', '\\u2029');
+  return `(${drawGroupSnapshotRows.toString()})(${serialized}, ${drawSnapshotRows.toString()}, ${describeNotebookTitle.toString()}, ${checkIsSnapshotSummary.toString()}, ${readGroupSnapshotRows.toString()}, ${checkIsGroupSnapshotCache.toString()}, ${decorateGroupSnapshotRow.toString()}, ${checkIsSnapshotStatus.toString()});`;
+}
+
+/** @sideEffect Paints only the cache belonging to this group. */
+function drawGroupSnapshotRows(
+  config: GroupSnapshotConfig,
+  drawRows: typeof drawSnapshotRows,
+  describeTitle: typeof describeNotebookTitle,
+  checkSummary: typeof checkIsSnapshotSummary,
+  readRows: typeof readGroupSnapshotRows,
+  checkCache: typeof checkIsGroupSnapshotCache,
+  decorateRow: typeof decorateGroupSnapshotRow,
+  checkStatus: typeof checkIsSnapshotStatus
+): void {
+  const summaries = readRows(config, checkCache)?.filter(checkSummary);
+  if (summaries === undefined) {
+    return;
+  }
+  drawRows(config, describeTitle, () => summaries, checkSummary);
+  const list = document.getElementById(config.listId);
+  const section = document.getElementById(config.sectionId);
+  if (list === null || section === null) {
+    throw new Error('Saved sidebar rows need their rendered group.');
+  }
+  for (const [index, summary] of summaries.entries()) {
+    decorateRow(list.children.item(index), summary, index, config, checkStatus);
+  }
+  if (config.hideWhenEmpty && summaries.length > 0) {
+    section.hidden = false;
+  }
+}
+
+/** @sideEffect Reads only the cache belonging to the group's current owner. */
+function readGroupSnapshotRows(
+  config: GroupSnapshotConfig,
+  checkCache: typeof checkIsGroupSnapshotCache
+): readonly unknown[] | undefined {
+  try {
+    const text = window.localStorage.getItem(config.storageKey);
+    const value: unknown = text === null ? undefined : JSON.parse(text);
+    if (config.ownerKey === undefined) {
+      return Array.isArray(value) ? value : undefined;
+    }
+    return checkCache(value, config.ownerKey) ? value.entries : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function checkIsGroupSnapshotCache(
+  value: unknown,
+  ownerKey: string
+): value is {readonly entries: readonly unknown[]} {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'ownerKey' in value &&
+    value.ownerKey === ownerKey &&
+    'entries' in value &&
+    Array.isArray(value.entries)
+  );
+}
+
+/** @sideEffect Adds escaped status and description text to a painted row. */
+function decorateGroupSnapshotRow(
+  entry: Element | null,
+  summary: NotebookSummary,
+  index: number,
+  config: GroupSnapshotConfig,
+  checkStatus: typeof checkIsSnapshotStatus
+): void {
+  if (!(entry instanceof HTMLElement)) {
+    throw new Error('Saved sidebar rows need their rendered row.');
+  }
+  const link = entry.querySelector('a');
+  const dot = entry.querySelector<HTMLElement>('[aria-hidden="true"]');
+  const description = entry.querySelector<HTMLElement>('span:not([aria-hidden])');
+  if (link === null || dot === null || description === null) {
+    throw new Error('Saved sidebar rows need their status and description.');
+  }
+  const status = summary.status;
+  const validStatus = checkStatus(status);
+  if (validStatus) {
+    dot.dataset.tone = status.tone;
+    dot.className = config.statusClasses[status.tone];
+  } else {
+    dot.remove();
+  }
+  const text = [
+    validStatus ? status.label : undefined,
+    typeof summary.description === 'string' ? summary.description : undefined
+  ]
+    .filter(value => value !== undefined)
+    .join(' ');
+  if (text !== '') {
+    description.id = `${config.listId}-description-${index}`;
+    description.textContent = text;
+    link.setAttribute('aria-describedby', description.id);
+  }
+}
+
+function checkIsSnapshotStatus(value: unknown): value is NonNullable<NotebookSummary['status']> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'label' in value &&
+    typeof value.label === 'string' &&
+    'tone' in value &&
+    (value.tone === 'accent' || value.tone === 'warning' || value.tone === 'muted')
+  );
 }

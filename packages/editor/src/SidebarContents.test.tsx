@@ -307,6 +307,73 @@ test('deleting an edited notebook leaves no journal containing its deleted conte
   expect(Object.values(localStorage).some(value => value.includes(marker))).toBe(false);
 });
 
+test('groups keep colliding notebook ids, selection, status and removal in their own stores', async () => {
+  await prepareSidebar();
+  const first = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const second = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const firstStore = {
+    ...first.store,
+    list: async () =>
+      (await first.store.list()).map(item => ({
+        ...item,
+        status: {label: 'Pending <review>', tone: 'warning' as const},
+        description: 'Expires <soon>'
+      }))
+  };
+  const host: EditorHost = {
+    ...first,
+    notebookGroups: [
+      {key: 'first', label: 'First', store: firstStore, edit: id => `/drafts/${id}/edit`, ownerKey: 'one'},
+      {key: 'second', label: 'Second', store: second.store, edit: id => `/other/${id}/edit`, ownerKey: 'two'}
+    ]
+  };
+  host.navigate(`/drafts/${SAMPLE_ID}/edit`);
+  const screen = await render(<Route host={host} />);
+  const firstGroup = screen.getByRole('region', {name: 'First'});
+  const secondGroup = screen.getByRole('region', {name: 'Second'});
+  const firstLink = firstGroup.getByRole('link', {name: SAMPLE_ID, exact: true});
+  const secondLink = secondGroup.getByRole('link', {name: SAMPLE_ID, exact: true});
+  await expect.element(firstLink).toHaveAttribute('aria-current', 'page');
+  await expect.element(secondLink).not.toHaveAttribute('aria-current');
+  expect(secondLink.element().getAttribute('href')).toBe(`/other/${SAMPLE_ID}/edit`);
+  const descriptionId = firstLink.element().getAttribute('aria-describedby');
+  expect(document.getElementById(descriptionId!)?.textContent).toBe('Pending <review> Expires <soon>');
+  await userEvent.hover(secondLink);
+  await secondGroup.getByRole('button', {name: `More for ${SAMPLE_ID}`}).click();
+  await screen.getByRole('menuitem', {name: 'Delete…'}).click();
+  await screen.getByRole('button', {name: 'Delete', exact: true}).click();
+  await expect.element(secondLink).not.toBeInTheDocument();
+  await expect.element(secondGroup.getByRole('link', {name: OTHER_ID})).toHaveFocus();
+  await expect.element(firstLink).toHaveAttribute('aria-current', 'page');
+  expect(await first.store.open(SAMPLE_ID)).toBeDefined();
+  expect(await second.store.open(SAMPLE_ID)).toBeUndefined();
+  await expect.element(screen.getByRole('heading', {name: `/drafts/${SAMPLE_ID}/edit`})).toBeVisible();
+});
+
+test('an empty hidden group stays hidden after its live list loads', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const list = vi.fn(async () => []);
+  const store = {...base.store, list, readKeptList: () => []};
+  const host: EditorHost = {
+    ...base,
+    notebookGroups: [
+      {
+        key: 'empty',
+        label: 'Empty',
+        store,
+        edit: id => `/empty/${id}`,
+        ownerKey: undefined,
+        hideWhenEmpty: true
+      }
+    ]
+  };
+  const screen = await render(<Route host={host} />);
+  await expect.element(screen.getByRole('heading', {name: '/'})).toBeVisible();
+  await vi.waitFor(() => expect(list).toHaveBeenCalled());
+  expect(document.querySelector('section[hidden]')).not.toBeNull();
+});
+
 /*
  * Helpers.
  */

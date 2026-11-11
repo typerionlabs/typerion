@@ -216,6 +216,19 @@ Hosts import `AppProvider` and app chrome from `@typerionlabs/editor/app`. Load 
 `@typerionlabs/editor` only for authoring. It injects the editing reducers into that provider's
 existing store rather than creating another store.
 
+`EditorHost.notebookGroups` supplies separate sidebar lists. Each `NotebookGroup` has a stable `key`,
+`label`, optional `glyph` and `info`, its own `store` and `edit(id)` path, and optional `hideWhenEmpty`.
+Omitting the groups or passing an empty list keeps the single **Notebooks** list unchanged.
+`host.store` still receives New and Open. A row's optional `status` supplies an accessible dot using
+`accent`, `warning` or `muted`; `description` supplies extra context announced with the row.
+
+Give each group an explicit `ownerKey`. When defined, its store's `keptListStorageKey` must hold
+`{ownerKey, entries}` with that exact key; another owner's cache never paints. An undefined
+`ownerKey` uses the existing bare-array cache for this browser's own list. Kept entries contain only
+public `NotebookSummary` fields, never notebook source or credentials. The store's `readKeptList()`
+and asynchronous methods must be scoped to the same owner. Changing a group owner or store retires
+the previous query and pending removal's UI effects.
+
 `AppProvider` owns one Settings dialog. Hosts call `useApp().openSettings()` from
 `@typerionlabs/editor/app` to open it from their own menus, with the same host settings sections as
 the sidebar gear.

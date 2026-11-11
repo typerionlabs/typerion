@@ -12,6 +12,7 @@ const MISTYPED_SOURCE = "export const answer: number = 'six';";
 const CELL_SOURCE = 'export const answer: number = 6 * 7;';
 
 const EDITOR_LOAD_MS = 20_000;
+const SIDEBAR_GEOMETRY_TOLERANCE_PX = 0.5;
 
 /** A draft's address, whose id also names its sandbox. */
 const EDIT_PATH = /\/drafts\/([a-z2-7]+)\/edit$/;
@@ -54,6 +55,59 @@ test('a new notebook checks and runs a TypeScript cell in its sandbox, and a rel
   const savedSidebar = await openSidebar(page);
   await expect(savedSidebar.locator(`a[href="${notebookPath}"]`)).toHaveAttribute('aria-current', 'page');
   await page.screenshot({path: testInfo.outputPath('reloaded.png'), fullPage: true});
+});
+
+test('the default sidebar paints its kept row before hydration without moving it', async ({
+  page
+}, testInfo) => {
+  await gotoHydrated(page, '/');
+  const sidebar = await openSidebar(page);
+  await sidebar.getByRole('button', {name: 'New notebook', exact: true}).click();
+  await expect(page).toHaveURL(EDIT_PATH);
+  const notebookPath = new URL(page.url()).pathname;
+  const gate = Promise.withResolvers<void>();
+  await page.route('**/*', async route => {
+    if (route.request().resourceType() === 'script') {
+      await gate.promise;
+    }
+    await route.continue();
+  });
+  try {
+    await page.goto(notebookPath, {waitUntil: 'commit'});
+    await page.waitForFunction(() => document.readyState !== 'loading');
+    const opener = page.getByRole('button', {name: 'Open sidebar', exact: true});
+    if (await opener.isVisible()) {
+      await opener.click();
+    }
+    const row = page
+      .getByRole('region', {name: 'Notebooks', exact: true})
+      .locator(`a[href="${notebookPath}"]`);
+    await expect(row).toBeVisible();
+    await expect(row).toHaveAttribute('aria-current', 'page');
+    await page.evaluate(() => document.fonts.ready);
+    const earlySidebar = page.getByRole('navigation', {name: 'Your notebooks', exact: true});
+    await expect.poll(() => earlySidebar.evaluate(nav => nav.getBoundingClientRect().left)).toBe(0);
+    const before = await row.boundingBox();
+    gate.resolve();
+    await page.unrouteAll({behavior: 'wait'});
+    await waitForHydration(page);
+    if (testInfo.project.use.isMobile === true) {
+      await expect(page.getByRole('dialog', {name: 'Your notebooks', exact: true})).toBeVisible();
+    }
+    await openSidebar(page);
+    const after = await row.boundingBox();
+    if (before === null || after === null) {
+      throw new Error('The kept notebook row needs a box before and after hydration.');
+    }
+    for (const dimension of ['x', 'y', 'width', 'height'] as const) {
+      expect(Math.abs(after[dimension] - before[dimension]), dimension).toBeLessThanOrEqual(
+        SIDEBAR_GEOMETRY_TOLERANCE_PX
+      );
+    }
+  } finally {
+    gate.resolve();
+    await page.unrouteAll({behavior: 'wait'});
+  }
 });
 
 test('a draft address opens its editor, and an unknown one offers a way home', async ({page}, testInfo) => {
