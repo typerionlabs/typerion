@@ -460,6 +460,8 @@ export const semanticTokens = defineSemanticTokens({
     pageBrand: {value: '{fontSizes.0.8}'},
     tooltip: {value: '{fontSizes.0.8}'},
     dialogHeading: {value: '{fontSizes.0.9}'},
+    avatarInitial: {value: '{fontSizes.0.75}'},
+    formHeading: {value: '{fontSizes.1.25}'},
     chip: {value: '{fontSizes.0.7}'},
     file: {
       drop: {value: '{fontSizes.0.95}'},
@@ -539,6 +541,9 @@ export const semanticTokens = defineSemanticTokens({
     sheetExit: {value: '{sizes.pctMorePx}'},
     file: {lines: {value: '{sizes.40}'}},
     readableColumn: {value: '{sizes.64}'},
+    // The widest a single-column form grows, so its fields keep a short line on a wide screen.
+    formColumn: {value: '{sizes.96}'},
+    avatar: {value: '{sizes.6}'},
     splitColumn: {value: '{sizes.232}'},
     sidebar: {value: '{sizes.75}'},
     // How tall a log grows before it scrolls.
@@ -616,6 +621,15 @@ export const semanticTokens = defineSemanticTokens({
     menu: {DEFAULT: {value: '{spacing.1.5}'}, trailing: {value: '{spacing.3}'}},
     separator: {block: {value: '{spacing.1}'}, inline: {value: '{spacing.1.4}'}},
     field: {gap: {value: '{spacing.1.2}'}, inline: {value: '{spacing.2.4}'}, block: {value: '{spacing.1.8}'}},
+    // A single-column form page: its heading, form and links apart, the fields apart, the heading from its
+    // line, and the links under the form apart on a line and between the lines they wrap onto.
+    form: {
+      column: {value: '{spacing.5}'},
+      fields: {value: '{spacing.4}'},
+      head: {value: '{spacing.1.6}'},
+      links: {value: '{spacing.4}'},
+      linkLines: {value: '{spacing.2}'}
+    },
     // The room between a segmented track's edge and its pill, the same on all four sides.
     segment: {
       inset: {value: '{spacing.0.5}'},
