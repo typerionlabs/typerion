@@ -1,4 +1,5 @@
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
+import type {Notebook} from '@typerionlabs/format';
 import {afterEach, beforeEach, expect, onTestFinished, test, vi} from 'vitest';
 
 import {createDeferred} from '#/async.fixture.ts';
@@ -6,6 +7,7 @@ import {createClosedPageStore, resetBrowserStore} from '#/browserStore.fixture.t
 import {createBrowserStore} from '#/createBrowserStore.ts';
 import {createDraftSaver} from '#/draftSaver.ts';
 import type {SaveState} from '#/draftSaver.ts';
+import {StoreRefusal} from '#/storeRefusal.ts';
 import type {NotebookStore} from '#/types/host.ts';
 
 /*
@@ -39,21 +41,34 @@ test('a saved edit is what a new page opens', async () => {
   expect(reopened?.text).toBe(edited);
 });
 
-test('an import keeps its external identity and exact source through reload and editing', async () => {
+test('a notebook created at a chosen id is kept there, listed, and seen by another tab', async () => {
   const id = 'abcdefghijklmnop';
-  const source = "---\ntyperion: 1\ntitle: Imported notebook\nsummary: ''\n---\n\nExact source.  \n";
-  const store = createBrowserStore();
+  const notebook = readNotebookFile(
+    "---\ntyperion: 1\ntitle: Orbits\nsummary: ''\n---\n\nFirst.\n"
+  ).notebook!;
+  const otherTab = createBrowserStore();
+  const heard = vi.fn();
+  onTestFinished(otherTab.subscribe(heard));
 
-  await store.importAt(id, source);
+  expect(await createBrowserStore().create(notebook, {id})).toEqual({id});
 
-  const saved = (await createBrowserStore().readSaved(id))!;
-  expect(saved).toMatchObject({id, text: source, savedText: source});
-  const edited = `${source}\nAn edit.\n`;
-  expect(await store.save(id, edited, saved.version)).toMatchObject({kind: 'saved'});
-  expect(await createBrowserStore().readSaved(id)).toMatchObject({id, text: edited, savedText: edited});
+  expect((await otherTab.open(id))?.text).toBe(writeNotebookFile(notebook));
+  await vi.waitFor(() => expect(heard).toHaveBeenCalled());
+  expect((await otherTab.list()).map(summary => summary.id)).toContain(id);
 });
 
-test('an import refuses an existing identity without changing its source or journals', async () => {
+test('an id with a page’s unsaved work is refused in words fit to show, and nothing is written', async () => {
+  const id = 'bbbbbbbbbbbbbbbb';
+  createClosedPageStore().journal(id, 'Unsent work', '1');
+
+  await expect(createBrowserStore().create(undefined, {id})).rejects.toThrow(
+    new StoreRefusal('This browser already has unsaved work for a notebook with this id.')
+  );
+
+  expect(await rawGet(id)).toBeUndefined();
+});
+
+test('creating at a held id refuses without changing its source or journals', async () => {
   const store = createBrowserStore();
   const {id} = await store.create();
   const saved = (await store.readSaved(id))!;
@@ -61,7 +76,7 @@ test('an import refuses an existing identity without changing its source or jour
   const journals = Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.includes(id)));
   expect(Object.values(journals).some(value => value.includes('Unsent private edits'))).toBe(true);
 
-  await expect(store.importAt(id, 'Replacement source')).rejects.toThrow();
+  await expect(store.create(undefined, {id})).rejects.toBeInstanceOf(StoreRefusal);
 
   expect(await store.readSaved(id)).toEqual(saved);
   expect(Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.includes(id)))).toEqual(
@@ -69,47 +84,51 @@ test('an import refuses an existing identity without changing its source or jour
   );
 });
 
-test('an import refuses a corrupt existing row without replacing it', async () => {
+test('creating at an id with a corrupt row refuses without replacing it', async () => {
   const id = 'efghijklmnopqrst';
   const row = {id, text: 'Private source with damaged metadata'};
   const store = createBrowserStore();
   await rawPut(row);
   try {
-    await expect(store.importAt(id, 'Replacement source')).rejects.toThrow();
+    await expect(store.create(undefined, {id})).rejects.toBeInstanceOf(StoreRefusal);
     expect(await rawGet(id)).toEqual(row);
   } finally {
     await store.remove(id);
   }
 });
 
-test('a concurrent deletion prevents import from resurrecting its identity', async () => {
+test('a concurrent deletion keeps a create at its id from bringing it back', async () => {
   const store = createBrowserStore();
   const {id} = await store.create();
-  const [removed, imported] = await Promise.allSettled([
+  const [removed, created] = await Promise.allSettled([
     store.remove(id),
-    createBrowserStore().importAt(id, 'Source behind the deletion')
+    createBrowserStore().create(undefined, {id})
   ]);
 
   expect(removed.status).toBe('fulfilled');
-  expect(imported.status).toBe('rejected');
+  expect(created.status).toBe('rejected');
   expect(await rawGet(id)).toBeUndefined();
 });
 
-test('concurrent imports accept exactly one source for an identity', async () => {
+test('concurrent creates at one id accept exactly one notebook', async () => {
   const id = 'bcdefghijklmnopq';
-  const sources = ['First contender.\n', 'Second contender.\n'];
-  const results = await Promise.allSettled(sources.map(source => createBrowserStore().importAt(id, source)));
+  const titles = ['First contender', 'Second contender'];
+  const results = await Promise.allSettled(
+    titles.map(title => createBrowserStore().create(computeTitled(title), {id}))
+  );
   const accepted = results.flatMap((result, index) => (result.status === 'fulfilled' ? [index] : []));
 
   expect(accepted).toHaveLength(1);
-  expect(await createBrowserStore().readSaved(id)).toMatchObject({id, text: sources[accepted[0]]});
+  expect((await createBrowserStore().readSaved(id))?.text).toContain(titles[accepted[0]]);
 });
 
 test.each(['abcdefghijklmno', 'abcdefghijklmnopq', 'Abcdefghijklmnop', 'abcdefghijklmno.'])(
-  'an import rejects the invalid identity %s before persistence',
+  'creating at the malformed id %s is refused before anything is written',
   async id => {
     const storage = Object.fromEntries(Object.entries(localStorage));
-    await expect(createBrowserStore().importAt(id, 'Invalid identity source')).rejects.toThrow();
+    await expect(createBrowserStore().create(undefined, {id})).rejects.toThrow(
+      new StoreRefusal("This isn't a notebook's id.")
+    );
     expect(await rawGet(id)).toBeUndefined();
     expect(Object.fromEntries(Object.entries(localStorage))).toEqual(storage);
   }
@@ -120,17 +139,17 @@ test.each([
   ['1', 'defghijklmnopqrs'],
   ['', 'fghijklmnopqrstu'],
   ['unknown', 'ghijklmnopqrstuv']
-])('an import refuses retirement marker %s even without a row', async (marker, id) => {
+])('creating at an id with retirement marker %s is refused even without a row', async (marker, id) => {
   const key = `typerion:draft-retired:${id}`;
   localStorage.setItem(key, marker);
 
-  await expect(createBrowserStore().importAt(id, 'Retired identity source')).rejects.toThrow();
+  await expect(createBrowserStore().create(undefined, {id})).rejects.toBeInstanceOf(StoreRefusal);
 
   expect(await rawGet(id)).toBeUndefined();
   expect(localStorage.getItem(key)).toBe(marker);
 });
 
-test('an import refuses unavailable retirement metadata while IndexedDB remains writable', async () => {
+test('creating at an id refuses when retirement metadata is unavailable while IndexedDB remains writable', async () => {
   const id = 'hijklmnopqrstuvw';
   const key = `typerion:draft-retired:${id}`;
   const getItem = localStorage.getItem.bind(localStorage);
@@ -141,7 +160,7 @@ test('an import refuses unavailable retirement metadata while IndexedDB remains 
     return getItem(name);
   });
   try {
-    await expect(createBrowserStore().importAt(id, 'Source without a retirement check')).rejects.toThrow();
+    await expect(createBrowserStore().create(undefined, {id})).rejects.toThrow();
   } finally {
     reading.mockRestore();
   }
@@ -775,4 +794,8 @@ async function rawGet(id: string): Promise<unknown> {
   } finally {
     database.close();
   }
+}
+
+function computeTitled(title: string): Notebook {
+  return readNotebookFile(`---\ntyperion: 1\ntitle: ${title}\nsummary: ''\n---\n\nBody.\n`).notebook!;
 }

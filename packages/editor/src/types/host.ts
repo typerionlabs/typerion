@@ -62,8 +62,13 @@ export type NotebookStore = {
   readonly keptListStorageKey?: string;
   /** Calls `onChange` when any notebook changes, in this tab or another. Returns how to stop. */
   readonly subscribe: (onChange: () => void) => () => void;
-  /** Keeps `notebook`, or a new one with one empty TypeScript cell. */
-  readonly create: (notebook?: Notebook) => Promise<{readonly id: string}>;
+  /**
+   * Keeps `notebook`, or a new one with one empty TypeScript cell, at a new id, or at `options.id`. An id
+   * the store already holds in any form, retired or journaled included, or one that isn't an id the store
+   * could mint, is refused with a `StoreRefusal`, never written over or swapped for another, so a caller
+   * that chooses the id must be ready for it.
+   */
+  readonly create: (notebook?: Notebook, options?: {readonly id?: string}) => Promise<{readonly id: string}>;
   /** A host's current reason to refuse a new notebook, including a file import. */
   readonly readCreationRefusal?: () => string | undefined;
   readonly open: (id: string) => Promise<NotebookOpening | undefined>;
