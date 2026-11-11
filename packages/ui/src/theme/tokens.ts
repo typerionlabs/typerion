@@ -488,6 +488,7 @@ export const semanticTokens = defineSemanticTokens({
     control: {value: '{fontWeights.medium}'},
     label: {value: '{fontWeights.medium}'},
     chip: {value: '{fontWeights.semibold}'},
+    avatar: {value: '{fontWeights.semibold}'},
     // Michroma has one weight.
     heading: {value: '{fontWeights.regular}'}
   },
