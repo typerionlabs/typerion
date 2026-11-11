@@ -222,7 +222,20 @@ export function createNotebookLanguage(checker: NotebookChecker): {
           }
         }
       },
-      readImportableSpecifiers: () => listImportableSpecifiers(readNotebook(), readName())
+      readImportableSpecifiers: () => listImportableSpecifiers(readNotebook(), readName()),
+      readSqlCompletionCatalog: async () => {
+        const signal = startQuestion(cellId, 'complete');
+        const cell = readName();
+        const notebook = readNotebook();
+        const snapshot = JSON.stringify(notebook.cells);
+        const outcome = await checker.sqlCompletionCatalog({notebook, cell}, {signal});
+        return outcome.kind === 'answered' &&
+          !signal.aborted &&
+          readName() === cell &&
+          JSON.stringify(readNotebook().cells) === snapshot
+          ? outcome.value
+          : undefined;
+      }
     };
   };
 

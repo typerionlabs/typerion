@@ -1,5 +1,6 @@
 import type {Notebook} from '@typerionlabs/format';
 
+import type {SqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
 import type {
   CheckerReply,
   CheckerWorker,
@@ -44,6 +45,10 @@ export type NotebookChecker = {
     notebook: Notebook,
     options?: {readonly imports?: 'pinned' | 'update'}
   ) => Promise<CheckOutcome>;
+  readonly sqlCompletionCatalog: (
+    at: {readonly notebook: Notebook; readonly cell: string},
+    options?: QuestionOptions
+  ) => Promise<LanguageOutcome<SqlCompletionCatalog>>;
   readonly hover: (
     at: CellOffset,
     options?: QuestionOptions
@@ -302,6 +307,35 @@ export function createCheckerClient(
       send(id, {kind: 'check', id, notebook, importPolicy: options?.imports ?? 'pinned'});
       return outcome;
     },
+    sqlCompletionCatalog: (at, options = {}) => {
+      if (options.signal?.aborted === true) {
+        return Promise.resolve(CANCELLED);
+      }
+      const id = nextId;
+      nextId += 1;
+      return new Promise<LanguageOutcome<SqlCompletionCatalog>>(resolveOutcome => {
+        const onAbort = (): void => {
+          pending.delete(id);
+          resolveOutcome(CANCELLED);
+          rearm();
+        };
+        pending.set(id, reply => {
+          options.signal?.removeEventListener('abort', onAbort);
+          if (reply.kind === 'sqlCatalog') {
+            resolveOutcome({kind: 'answered', value: reply.value});
+          } else if (reply.kind === 'crashed') {
+            resolveOutcome({kind: 'crashed', message: reply.message});
+          } else {
+            resolveOutcome({
+              kind: 'crashed',
+              message: 'The checker answered a SQL catalog request with something else.'
+            });
+          }
+        });
+        options.signal?.addEventListener('abort', onAbort, {once: true});
+        send(id, {kind: 'sqlCatalog', id, notebook: at.notebook, cell: at.cell});
+      });
+    },
     hover: (at, options = {}) => ask({feature: 'hover', ...at}, options.signal),
     complete: (at, options = {}) =>
       ask({feature: 'complete', ...at, triggerCharacter: options.triggerCharacter}, options.signal),
@@ -329,6 +363,7 @@ function readCheckOutcome(reply: SettlingReply): CheckOutcome {
     case 'crashed':
       return {kind: 'crashed', message: reply.message};
     case 'answered':
+    case 'sqlCatalog':
       return {kind: 'crashed', message: 'The checker answered a check with a language answer.'};
   }
 }

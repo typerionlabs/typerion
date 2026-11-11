@@ -31,6 +31,7 @@ import {cursorHover, goToDefinition, languageCompletionSources, languageHover} f
 import {languageKeymap} from '#/languageKeymap.ts';
 import {scrollClearOfOverlays} from '#/overlayClearance.ts';
 import {QUIET_REVEAL_USER_EVENT, signatureHelp} from '#/signatureHelp.ts';
+import {sqlCompletionSource} from '#/sqlCompletion.ts';
 import {symbolReferences} from '#/symbolReferences.ts';
 import {symbolRename} from '#/symbolRename.ts';
 import type {Announce, CellLanguageService} from '#/types/language.ts';
@@ -257,7 +258,13 @@ function computeLanguageFeatures(
   announce: Announce,
   language: CellEditorLanguage
 ): Extension {
-  if (service === undefined || (language !== 'ts' && language !== 'py' && language !== 'md')) {
+  if (service === undefined) {
+    return [];
+  }
+  if (language === 'sql') {
+    return autocompletion({defaultKeymap: false, override: [sqlCompletionSource(service, highlightStyle)]});
+  }
+  if (language !== 'ts' && language !== 'py' && language !== 'md') {
     return [];
   }
   const sourceMode = ({ts: 'typescript', py: 'python', md: 'markdown'} as const)[language];

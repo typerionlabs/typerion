@@ -629,6 +629,14 @@ SQL numbers become JavaScript numbers and may round wide integers; cast to `VARC
 The Worker uses pinned, verified engine and JSON-extension bytes. Author-selected file URLs and
 unapproved extension `LOAD`s cannot make network requests through its loader.
 
+SQL completion uses earlier data-cell columns, stored SQL columns and compiler-known Python scalar
+parameters. It also offers SQL keywords and common functions with documentation. Other code exports
+are labeled as names with an unknown kind, not guessed to be tables or parameters. These requests
+do not execute cells or parse export previews.
+
+Column suggestions show the original header and insert a SQL-quoted identifier, doubling embedded
+double quotes. Accepting a suggestion replaces quotes already around the typed name.
+
 ## Editing and runs
 
 Add, rename, reorder and delete cells from their controls. Renaming a cell rewrites its readers'

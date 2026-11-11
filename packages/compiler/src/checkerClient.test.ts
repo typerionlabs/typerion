@@ -107,6 +107,45 @@ describe('createCheckerClient', () => {
     expect(outcome.kind === 'checked' ? outcome.result.problems : outcome).toEqual([]);
   });
 
+  it('answers SQL catalogs from current emitted exports and Python checked types', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const notebook = readNotebook(`---
+typerion: 1
+---
+
+\`\`\`ts {#code}
+export type Shape = {name: string};
+export const view = <div />;
+export const count: number = 1;
+\`\`\`
+
+\`\`\`py {#settings}
+threshold: str = "low"
+__all__ = ["threshold"]
+\`\`\`
+
+\`\`\`sql {#query}
+select 1
+\`\`\`
+`);
+    const result = await checker.sqlCompletionCatalog({notebook, cell: 'query'});
+    expect(result.kind).toBe('answered');
+    if (result.kind !== 'answered') {
+      return;
+    }
+    expect(result.value.names.map(entry => entry.exportName)).toEqual(['view', 'count']);
+    expect(result.value.values.map(entry => [entry.exportName, entry.type])).toEqual([
+      ['threshold', 'string']
+    ]);
+    const cells = notebook.cells.map(cell =>
+      cell.name === 'code' ? {...cell, source: 'export const changed: number = 2;'} : cell
+    );
+    const changed = await checker.sqlCompletionCatalog({notebook: {...notebook, cells}, cell: 'query'});
+    expect(changed.kind === 'answered' && changed.value.names.map(entry => entry.exportName)).toEqual([
+      'changed'
+    ]);
+  });
+
   it('updates a locked notebook import only when requested and then keeps the new pin', async () => {
     const specifier = 'typerion:@milo/analysis';
     const snapshot = async (expression: string) => {

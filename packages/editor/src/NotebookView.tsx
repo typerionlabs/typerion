@@ -604,7 +604,10 @@ export function NotebookView({
         },
         onRun: () => void runNotebook(cell.name, 'press'),
         languageService:
-          cell.language === 'ts' || cell.language === 'py' || cell.language === 'md'
+          cell.language === 'ts' ||
+          cell.language === 'py' ||
+          cell.language === 'md' ||
+          cell.language === 'sql'
             ? language.forCell(row.id)
             : undefined,
         onViewChange: view => editors.attach(cell.name, view),

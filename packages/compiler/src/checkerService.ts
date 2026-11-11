@@ -1,7 +1,11 @@
 import {buildNotebook} from '#/buildNotebook.ts';
 import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
+import {readEmittedModule} from '#/emittedJavaScript.ts';
 import {answerLanguageQuestion} from '#/languageService.ts';
+import {computeNotebookExportCatalog} from '#/notebookExportCatalog.ts';
+import {computeNotebookProgram} from '#/notebookProgram.ts';
+import {readSqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
 import type {CheckerPort, CheckerRequest} from '#/types/checker.ts';
 import type {DependencyResolution, DependencyResolver} from '#/types/compile.ts';
 
@@ -71,6 +75,26 @@ export function serveNotebookChecker(
       port.postMessage({kind: 'crashed', id: request.id, message: describeError(error)});
     }
   };
+  const sqlCatalog = async (request: Extract<CheckerRequest, {kind: 'sqlCatalog'}>): Promise<void> => {
+    try {
+      const current = await readTools();
+      const compilers = readCompilers(current);
+      const pythonTypes = await compilers.checkPython(request.notebook);
+      const program = computeNotebookProgram(request.notebook.cells, [], pythonTypes);
+      const checked = await compilers.checkImportDiscovery(program.files);
+      const modules = new Map(
+        program.cells.map(cell => {
+          const javascript = checked.emitted.get(cell.emittedPath);
+          return [cell.name, javascript === undefined ? undefined : readEmittedModule(javascript)] as const;
+        })
+      );
+      const exports = computeNotebookExportCatalog(request.notebook.cells, modules, new Map(), []).cells;
+      const value = readSqlCompletionCatalog(request.notebook, request.cell, exports, pythonTypes);
+      port.postMessage({kind: 'sqlCatalog', id: request.id, value});
+    } catch (error) {
+      port.postMessage({kind: 'crashed', id: request.id, message: describeError(error)});
+    }
+  };
   port.addEventListener('message', ({data}) => {
     if (data.kind === 'check') {
       void check(data);
@@ -78,6 +102,10 @@ export function serveNotebookChecker(
     }
     if (data.kind === 'ask') {
       void ask(data);
+      return;
+    }
+    if (data.kind === 'sqlCatalog') {
+      void sqlCatalog(data);
       return;
     }
     resolvers.get(data.id)?.(data.resolution);

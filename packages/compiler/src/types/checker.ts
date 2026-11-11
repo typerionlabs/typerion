@@ -1,5 +1,6 @@
 import type {Notebook} from '@typerionlabs/format';
 
+import type {SqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
 import type {BuildResult, DependencyResolution} from '#/types/compile.ts';
 import type {
   CellCompletions,
@@ -64,6 +65,7 @@ export type CheckerRequest =
       readonly importPolicy: 'pinned' | 'update';
     }
   | {readonly kind: 'ask'; readonly id: number; readonly question: LanguageQuestion}
+  | {readonly kind: 'sqlCatalog'; readonly id: number; readonly notebook: Notebook; readonly cell: string}
   | {readonly kind: 'resolved'; readonly id: number; readonly resolution: DependencyResolution};
 
 /**
@@ -72,6 +74,7 @@ export type CheckerRequest =
 export type CheckerReply =
   | (CheckOutcome & {readonly id: number})
   | {readonly kind: 'answered'; readonly id: number; readonly answer: LanguageAnswer}
+  | {readonly kind: 'sqlCatalog'; readonly id: number; readonly value: SqlCompletionCatalog}
   | {
       readonly kind: 'resolve';
       readonly id: number;

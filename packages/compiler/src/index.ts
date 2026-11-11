@@ -1,6 +1,13 @@
 export {buildNotebook} from '#/buildNotebook.ts';
 export {listBuiltInExports} from '#/builtInModules.ts';
 export {checkRenameName} from '#/rename.ts';
+export {readSqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
+export type {
+  SqlCompletionCatalog,
+  SqlCompletionName,
+  SqlCompletionTable,
+  SqlCompletionValue
+} from '#/sqlCompletionCatalog.ts';
 export type {CompileTools} from '#/compileTools.ts';
 export type {
   BuildResult,

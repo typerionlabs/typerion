@@ -4,7 +4,8 @@ import type {
   CellHover,
   CellSignatureHelp,
   CellSpan,
-  ResolvedCompletion
+  ResolvedCompletion,
+  SqlCompletionCatalog
 } from '@typerionlabs/compiler';
 
 /*
@@ -13,6 +14,20 @@ import type {
 
 /** The authored source grammar controls completion edits and documentation. */
 export type CompletionSourceMode = 'typescript' | 'python' | 'markdown';
+
+export type SqlCompletionOption = {
+  readonly label: string;
+  readonly type: string;
+  readonly apply?: string;
+  readonly detail?: string;
+  readonly documentation?: string;
+};
+
+export type SqlCompletions = {
+  readonly from: number;
+  readonly to?: number;
+  readonly options: readonly SqlCompletionOption[];
+};
 
 /**
  * The checker's language service, scoped to one code cell or Markdown cell's live expressions. Offsets
@@ -45,6 +60,7 @@ export type CellLanguageService = {
   readonly cancel: () => void;
   /** The specifiers this cell may import: the cells above it. */
   readonly readImportableSpecifiers: () => readonly ImportableSpecifier[];
+  readonly readSqlCompletionCatalog?: () => Promise<SqlCompletionCatalog | undefined>;
 };
 
 /** One place a symbol is used, as the references list shows it. */
