@@ -86,8 +86,12 @@ type Journal = v.InferOutput<typeof journalSchema>;
  * Nothing touches storage until a call, so the store can be made while a page server-renders. IndexedDB
  * holds the drafts. The kept list and the journal sit in `localStorage` as best effort: a write there that
  * storage refuses is logged, and never fails a draft IndexedDB has already kept.
+ * @sideEffect Holds this page's recovery lock.
  */
-export function createBrowserStore(): NotebookStore {
+export function createBrowserStore(): NotebookStore & {
+  /** @sideEffect Inserts exact source at an unused, unretired browser identity. */
+  readonly importAt: (id: string, text: string) => ReturnType<NotebookStore['create']>;
+} {
   // Every tab hears a change on the channel, this one included, so it's the only notice.
   const announcer: {channel: BroadcastChannel | undefined} = {channel: undefined};
   // This page, as its journals name it. A store is made once per page load.
@@ -102,6 +106,37 @@ export function createBrowserStore(): NotebookStore {
       console.warn(`Other tabs couldn't be told of a change: ${describeError(error)}`);
     }
   };
+
+  /** @sideEffect Exposes the draft to cached lists only after its transaction commits. */
+  const insertDraft = async (id: string, text: string): ReturnType<NotebookStore['create']> => {
+    if (!v.safeParse(idSchema, id).success) {
+      throw new Error('A notebook id is 16 characters from lowercase letters and digits 2–7.');
+    }
+    const draft = await withStore('readwrite', async store => {
+      const found = await request(store.getKey(id));
+      if (found !== undefined) {
+        throw new Error('This browser already has a notebook with this id.');
+      }
+      let retirement: string | null;
+      try {
+        retirement = localStorage.getItem(retiredKey(id));
+      } catch (error) {
+        throw new Error(
+          `This browser couldn’t check whether the notebook was deleted, so it wasn’t added: ${describeError(error)}`
+        );
+      }
+      if (retirement !== null) {
+        throw new Error('This notebook id cannot be used again in this browser. Make a copy instead.');
+      }
+      const added: Draft = {id, text, title: readTitle(text), editedAt: Date.now(), version: 1};
+      await request(store.add(added));
+      return added;
+    });
+    updateKeptList(draft.id, computeSummary(draft));
+    announce();
+    return {id: draft.id};
+  };
+
   return {
     list: async () => {
       const summaries = await listDrafts();
@@ -120,14 +155,8 @@ export function createBrowserStore(): NotebookStore {
         return () => undefined;
       }
     },
-    create: async notebook => {
-      const text = writeNotebookFile(notebook ?? computeNewNotebook());
-      const draft: Draft = {id: createId(), text, title: readTitle(text), editedAt: Date.now(), version: 1};
-      await withStore('readwrite', store => request(store.add(draft)));
-      updateKeptList(draft.id, computeSummary(draft));
-      announce();
-      return {id: draft.id};
-    },
+    create: notebook => insertDraft(createId(), writeNotebookFile(notebook ?? computeNewNotebook())),
+    importAt: insertDraft,
     open: async id => {
       const draft = await withStore('readonly', store => readDraft(store, id));
       return draft === undefined

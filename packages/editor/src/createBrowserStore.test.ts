@@ -1,6 +1,7 @@
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import {afterEach, beforeEach, expect, onTestFinished, test, vi} from 'vitest';
 
+import {createDeferred} from '#/async.fixture.ts';
 import {createClosedPageStore} from '#/browserStore.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
 import {createDraftSaver} from '#/draftSaver.ts';
@@ -42,6 +43,115 @@ test('a saved edit is what a new page opens', async () => {
 
   const reopened = await createBrowserStore().open(id);
   expect(reopened?.text).toBe(edited);
+});
+
+test('an import keeps its external identity and exact source through reload and editing', async () => {
+  const id = 'abcdefghijklmnop';
+  const source = "---\ntyperion: 1\ntitle: Imported notebook\nsummary: ''\n---\n\nExact source.  \n";
+  const store = createBrowserStore();
+
+  await store.importAt(id, source);
+
+  const saved = (await createBrowserStore().readSaved(id))!;
+  expect(saved).toMatchObject({id, text: source, savedText: source});
+  const edited = `${source}\nAn edit.\n`;
+  expect(await store.save(id, edited, saved.version)).toMatchObject({kind: 'saved'});
+  expect(await createBrowserStore().readSaved(id)).toMatchObject({id, text: edited, savedText: edited});
+});
+
+test('an import refuses an existing identity without changing its source or journals', async () => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  const saved = (await store.readSaved(id))!;
+  createClosedPageStore().journal(id, 'Unsent private edits', saved.version);
+  const journals = Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.includes(id)));
+  expect(Object.values(journals).some(value => value.includes('Unsent private edits'))).toBe(true);
+
+  await expect(store.importAt(id, 'Replacement source')).rejects.toThrow();
+
+  expect(await store.readSaved(id)).toEqual(saved);
+  expect(Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.includes(id)))).toEqual(
+    journals
+  );
+});
+
+test('an import refuses a corrupt existing row without replacing it', async () => {
+  const id = 'efghijklmnopqrst';
+  const row = {id, text: 'Private source with damaged metadata'};
+  const store = createBrowserStore();
+  await rawPut(row);
+  try {
+    await expect(store.importAt(id, 'Replacement source')).rejects.toThrow();
+    expect(await rawGet(id)).toEqual(row);
+  } finally {
+    await store.remove(id);
+  }
+});
+
+test('a concurrent deletion prevents import from resurrecting its identity', async () => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  const [removed, imported] = await Promise.allSettled([
+    store.remove(id),
+    createBrowserStore().importAt(id, 'Source behind the deletion')
+  ]);
+
+  expect(removed.status).toBe('fulfilled');
+  expect(imported.status).toBe('rejected');
+  expect(await rawGet(id)).toBeUndefined();
+});
+
+test('concurrent imports accept exactly one source for an identity', async () => {
+  const id = 'bcdefghijklmnopq';
+  const sources = ['First contender.\n', 'Second contender.\n'];
+  const results = await Promise.allSettled(sources.map(source => createBrowserStore().importAt(id, source)));
+  const accepted = results.flatMap((result, index) => (result.status === 'fulfilled' ? [index] : []));
+
+  expect(accepted).toHaveLength(1);
+  expect(await createBrowserStore().readSaved(id)).toMatchObject({id, text: sources[accepted[0]]});
+});
+
+test.each(['abcdefghijklmno', 'abcdefghijklmnopq', 'Abcdefghijklmnop', 'abcdefghijklmno.'])(
+  'an import rejects the invalid identity %s before persistence',
+  async id => {
+    const storage = Object.fromEntries(Object.entries(localStorage));
+    await expect(createBrowserStore().importAt(id, 'Invalid identity source')).rejects.toThrow();
+    expect(await rawGet(id)).toBeUndefined();
+    expect(Object.fromEntries(Object.entries(localStorage))).toEqual(storage);
+  }
+);
+
+test.each([
+  ['0', 'cdefghijklmnopqr'],
+  ['1', 'defghijklmnopqrs'],
+  ['', 'fghijklmnopqrstu'],
+  ['unknown', 'ghijklmnopqrstuv']
+])('an import refuses retirement marker %s even without a row', async (marker, id) => {
+  const key = `typerion:draft-retired:${id}`;
+  localStorage.setItem(key, marker);
+
+  await expect(createBrowserStore().importAt(id, 'Retired identity source')).rejects.toThrow();
+
+  expect(await rawGet(id)).toBeUndefined();
+  expect(localStorage.getItem(key)).toBe(marker);
+});
+
+test('an import refuses unavailable retirement metadata while IndexedDB remains writable', async () => {
+  const id = 'hijklmnopqrstuvw';
+  const key = `typerion:draft-retired:${id}`;
+  const getItem = localStorage.getItem.bind(localStorage);
+  const reading = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(name => {
+    if (name === key) {
+      throw new DOMException('Storage is unavailable', 'SecurityError');
+    }
+    return getItem(name);
+  });
+  try {
+    await expect(createBrowserStore().importAt(id, 'Source without a retirement check')).rejects.toThrow();
+  } finally {
+    reading.mockRestore();
+  }
+  expect(await rawGet(id)).toBeUndefined();
 });
 
 test('reading saved text leaves recovery journals untouched and returns the persisted version', async () => {
@@ -653,4 +763,22 @@ async function rawPut(record: object): Promise<void> {
     transaction.addEventListener('error', () => reject(transaction.error));
   });
   database.close();
+}
+
+/** @sideEffect Reads a raw IndexedDB row without the store's validation. */
+async function rawGet(id: string): Promise<unknown> {
+  const opened = createDeferred<IDBDatabase>();
+  const opening = indexedDB.open('typerion');
+  opening.addEventListener('success', () => opened.resolve(opening.result));
+  opening.addEventListener('error', () => opened.reject(opening.error));
+  const database = await opened.promise;
+  try {
+    const result = createDeferred<unknown>();
+    const request = database.transaction('drafts', 'readonly').objectStore('drafts').get(id);
+    request.addEventListener('success', () => result.resolve(request.result));
+    request.addEventListener('error', () => result.reject(request.error));
+    return await result.promise;
+  } finally {
+    database.close();
+  }
 }
