@@ -17,14 +17,26 @@ export type Glyph = ReactElement;
 export type IconProps = Pick<IconVariant, 'size'> & {glyph: Glyph; label?: string; className?: string};
 
 /*
+ * Constants.
+ */
+
+const EMPTY_LABEL =
+  "Icon's `label` is empty. Omit `label` for a decorative icon, or give it the words that name it.";
+
+/*
  * Components.
  */
 
 /**
  * An icon, drawn in the color of the text around it. Given a `label`, it stands alone as an image with
  * that name. Without one, it's decoration beside the name its control already has.
+ * @throws When `label` is empty or only spaces, which would leave an image with no name.
  */
 export function Icon({glyph, size, label, className}: IconProps) {
+  // An empty name makes an image a screen reader can't name, which is worse than none.
+  if (label !== undefined && label.trim() === '') {
+    throw new Error(EMPTY_LABEL);
+  }
   const role = label === undefined ? undefined : 'img';
   return (
     <svg
