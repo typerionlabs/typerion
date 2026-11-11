@@ -54,6 +54,9 @@ export function renderLanguageDocs(
 ): HTMLElement {
   const root = document.createElement('div');
   root.className = className;
+  root.tabIndex = 0;
+  root.setAttribute('role', 'region');
+  root.setAttribute('aria-label', 'Documentation');
   for (const block of computeDocBlocks(markdown)) {
     root.append(
       block.kind === 'code'
@@ -78,6 +81,18 @@ export function renderCompletionDocs(
   const signature = detail === undefined || detail === '' ? '' : `\`\`\`${language}\n${detail}\n\`\`\``;
   const markdown = [signature, documentation ?? ''].filter(part => part !== '').join('\n\n');
   return markdown === '' ? undefined : renderLanguageDocs(markdown, highlighter, className);
+}
+
+/** @sideEffect Routes a focused scroll region's Escape to its owning popup. */
+export function dismissDocsOnEscape(docs: HTMLElement, dismiss: () => void): void {
+  docs.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    dismiss();
+  });
 }
 
 /** The words of a docs tooltip, with its Markdown fences and marks dropped, for a live region. */

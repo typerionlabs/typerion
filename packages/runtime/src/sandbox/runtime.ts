@@ -47,7 +47,9 @@ import {
 } from '#/sandbox/signals.ts';
 import type {Signal, StateSignal} from '#/sandbox/signals.ts';
 import {disposeSqlRuntime} from '#/sandbox/sql/sqlModule.ts';
+import {computeTableData, computeTableDisplay} from '#/sandbox/tables.ts';
 import {createTableSelections, type DroppedPicks} from '#/sandbox/tableSelection.ts';
+import type {TablePicks} from '#/sandbox/tableSelection.ts';
 import type {TextModuleParts} from '#/sandbox/textModule.ts';
 import type {ViewModuleParts} from '#/sandbox/viewModule.ts';
 import {applyViewTheme, mountView} from '#/sandbox/views.ts';
@@ -59,6 +61,7 @@ import type {
   LaneInput,
   LaneLanguage,
   LaneResult,
+  NativeTable,
   SharedExports
 } from '#/sandbox/workerLane.ts';
 import {readParentOrigin} from '#/sandboxConfig.ts';
@@ -88,7 +91,7 @@ import type {
   RunCell,
   RuntimeMessage
 } from '#/schemas/messages.ts';
-import type {TableData} from '#/schemas/tables.ts';
+import type {TableData, TableSelection} from '#/schemas/tables.ts';
 
 /*
  * Types.
@@ -104,6 +107,10 @@ type ImportedCellModule = {
 };
 
 type LaneStep = Extract<CellStep, LaneCell>;
+
+type FinishedLaneResult = Extract<LaneResult, {readonly kind: 'finished'}> & {
+  readonly fileControls: readonly NativeFileControl[];
+};
 
 type CellLanguage = LaneInput['language'] | 'sql';
 
@@ -163,6 +170,8 @@ type CellRun = {
   readonly disposed: Promise<void>;
   readonly readDisplay: () => DisplayValue | undefined;
   nativeDisplay: FigureValue | undefined;
+  nativeTable: {readonly data: TableData; readonly dispose: (() => void) | undefined} | undefined;
+  nativeTablePicks: TablePicks | undefined;
   readonly readTable: () => TableData | undefined;
   readonly watchControls: (onChange: (controlId: number, value: ControlValue) => void) => void;
   nativeFileStarts: readonly ControlSnapshot[];
@@ -1194,13 +1203,12 @@ async function runLaneCell(runId: number, step: LaneStep): Promise<StepOutcome> 
   const cellRun = createCellRun(name, undefined, change => invalidateCell(name, change), language);
   runByCell.set(name, cellRun);
   const result = await readInputsAndRun(step, cellRun);
-  if (runByCell.get(name) !== cellRun) {
+  if (!checkIsCurrentNativeRun(name, cellRun)) {
     return 'skipped';
   }
   const durationMs = performance.now() - startedAt;
   try {
-    finishLaneCell(runId, step, cellRun, result, durationMs);
-    return 'finished';
+    return finishLaneCell(runId, step, cellRun, result, durationMs);
   } catch (error) {
     retireNativeCell(name, cellRun);
     cellRun.stopEffects();
@@ -1219,6 +1227,10 @@ async function runLaneCell(runId: number, step: LaneStep): Promise<StepOutcome> 
   }
 }
 
+function checkIsCurrentNativeRun(cellName: string, owner: CellRun): boolean {
+  return runByCell.get(cellName) === owner && !owner.isAbandoned();
+}
+
 /** @sideEffect Accepts native declarations, validates the result, and publishes its owned module. */
 function finishLaneCell(
   runId: number,
@@ -1226,18 +1238,28 @@ function finishLaneCell(
   cellRun: CellRun,
   result: LaneResult,
   durationMs: number
+): StepOutcome {
+  const {name, language} = step;
+  const info = LANE_LANGUAGES[language];
+  if (result.kind === 'finished' && !tableSelections.checkIsCurrent(name, cellRun.nativeTablePicks)) {
+    queueRerun(name, 'change');
+    return 'skipped';
+  }
+  acceptNativeOutcome(cellRun, result, info);
+  publishLaneCell(runId, step, cellRun, result, durationMs);
+  return 'finished';
+}
+
+/** @sideEffect Publishes one validated native result with its owned display and module. */
+function publishLaneCell(
+  runId: number,
+  step: LaneStep,
+  cellRun: CellRun,
+  result: FinishedLaneResult,
+  durationMs: number
 ): void {
   const {name, language} = step;
   const info = LANE_LANGUAGES[language];
-  if (result.fileControls !== undefined) {
-    cellRun.controls.acceptNativeFiles(result.fileControls);
-  }
-  if (result.kind === 'failed') {
-    throw new Error(info.describeOutOfMemory(result.error));
-  }
-  if (result.fileControls === undefined) {
-    throw new Error(`${info.name} finished without reporting its native file declarations.`);
-  }
   const sharedNames = Object.keys(result.exports);
   const exports = [
     ...sharedNames.map(exportName => ({
@@ -1250,18 +1272,73 @@ function finishLaneCell(
     }))
   ].slice(0, MAX_EXPORTS);
   const fileState = describeNativeFileState(cellRun, result.fileControls);
+  const table = prepareNativeTable(result.table);
   const finished = computeFinished(
     {runId, name, exports, controls: fileState.controls},
-    result.display,
+    table?.display ?? result.display,
     fileState.controlState
   );
   checkIsReadable(finished);
+  if (table !== undefined) {
+    admitNativeTable(name, cellRun, table.data, table.selection);
+  }
   cellRun.nativeDisplay = result.display;
   cellRun.markFinished();
   replaceModuleUrl(name, createModuleUrl(computeSharedValuesModuleSource(name, sharedNames)));
   exportsByCell.set(name, {language, values: result.exports, code: result.code});
   lanes[language].cellsInWorker.add(name);
   postToHost({...finished, durationMs});
+}
+
+/** @sideEffect Admits native file declarations before validating the body's termination. */
+function acceptNativeOutcome(
+  owner: CellRun,
+  result: LaneResult,
+  info: Pick<LaneLanguageInfo, 'name' | 'describeOutOfMemory'>
+): asserts result is FinishedLaneResult {
+  if (result.fileControls !== undefined) {
+    owner.controls.acceptNativeFiles(result.fileControls);
+  }
+  if (result.kind === 'failed') {
+    throw new Error(info.describeOutOfMemory(result.error));
+  }
+  if (result.fileControls === undefined) {
+    throw new Error(`${info.name} finished without reporting its native file declarations.`);
+  }
+}
+
+/** @sideEffect Gives the display and pageable backing the same runtime-owned table identity. */
+function prepareNativeTable(table: NativeTable | undefined) {
+  if (table === undefined) {
+    return undefined;
+  }
+  const {data} = computeTableData(table.rows);
+  return {data, display: computeTableDisplay(data, table.selection), selection: table.selection};
+}
+
+/** @sideEffect Binds an accepted native table to its run's queries and reader picks. */
+function admitNativeTable(
+  cellName: string,
+  owner: CellRun,
+  data: TableData,
+  selection: TableSelection | undefined
+): void {
+  let dispose: (() => void) | undefined;
+  if (selection !== undefined) {
+    const binding = withTableSelectionGeneration(owner.generation, () =>
+      tableSelections.bindNative(cellName, data, selection)
+    );
+    owner.scope.addDisposer(binding.dispose);
+    dispose = binding.dispose;
+  }
+  owner.nativeTable = {data, dispose};
+}
+
+/** @sideEffect Retires both native query backing and its selection binding. */
+function releaseNativeTable(owner: CellRun): void {
+  const table = owner.nativeTable;
+  owner.nativeTable = undefined;
+  table?.dispose?.();
 }
 
 /** Keeps the acknowledgement tied to the files the native body actually received, not a later move. */
@@ -1356,6 +1433,9 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
       })
     );
     const inputs = readLaneInputs(exported, info.name);
+    if (step.language === 'python') {
+      cellRun.nativeTablePicks = tableSelections.capture(step.name);
+    }
     cellRun.endBody();
     cellRun.nativeFileStarts = cellRun.controls.nativeStarts();
     const files = prepareReaderFileInputs(inputs, cellRun.nativeFileStarts, step.language);
@@ -1372,7 +1452,8 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
       fileControls: files.controls,
       inputFileReferences: files.inputReferences,
       fileReferences: files.references,
-      fileOccurrences: files.occurrences
+      fileOccurrences: files.occurrences,
+      tablePicks: cellRun.nativeTablePicks
     });
   } catch (error) {
     cellRun.endBody();
@@ -1456,6 +1537,7 @@ function replacePythonPackages(cells: readonly RunCell[]): void {
     const owner = runByCell.get(cellName);
     if (owner !== undefined) {
       owner.nativeDisplay = undefined;
+      releaseNativeTable(owner);
     }
     outcomeByCell.delete(cellName);
     exportsByCell.delete(cellName);
@@ -1514,6 +1596,7 @@ function retireNativeCell(cellName: string, owner: CellRun | undefined): void {
   lane.dropCell(cellName, LANE_LANGUAGES[owner.language].computeModulePath(cellName));
   cellsInWorker.delete(cellName);
   owner.nativeDisplay = undefined;
+  releaseNativeTable(owner);
 }
 
 /**
@@ -1532,6 +1615,7 @@ function loseWorkerState(cellsInWorker: Set<string>, endedBy: string | undefined
     const owner = runByCell.get(cellName);
     if (owner !== undefined) {
       owner.nativeDisplay = undefined;
+      releaseNativeTable(owner);
     }
     outcomeByCell.delete(cellName);
     queueRerun(cellName, 'change');
@@ -1974,6 +2058,8 @@ function createCellRun(
     generation,
     language,
     nativeDisplay: undefined,
+    nativeTable: undefined,
+    nativeTablePicks: undefined,
     beginBody: () => {
       if (language === 'sql') {
         state.previousDisposer = runningBody.addDisposer;
@@ -2011,6 +2097,7 @@ function createCellRun(
       state.isDisposed = true;
       state.isAbandoned = true;
       cellRun.nativeDisplay = undefined;
+      releaseNativeTable(cellRun);
       resolveDisposed();
       endBody();
       controls.releaseBody('disposed');
@@ -2021,7 +2108,7 @@ function createCellRun(
     disposed,
     readDisplay: face.read,
     // A run that's over shows no table, so a query while the cell runs again waits for the new one's.
-    readTable: () => (state.isDisposed ? undefined : face.readTable()),
+    readTable: () => (state.isDisposed ? undefined : (cellRun.nativeTable?.data ?? face.readTable())),
     watchControls: onChange => controls.watch(runEffect, onChange),
     nativeFileStarts: [],
     scope

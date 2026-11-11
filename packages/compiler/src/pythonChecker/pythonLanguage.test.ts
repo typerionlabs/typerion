@@ -97,6 +97,82 @@ describe('native Python language features', () => {
     expect(signature.parameters.every(span => span.to > span.from)).toBe(true);
   });
 
+  it('completes both builtin table selection modes without installed package sources', async () => {
+    const checker = await readChecker();
+    const source = 'from typerion.view import table\nrows = [{"city": "Lisbon"}]\ntable(rows, select="';
+    const completions = complete(checker, notebookOf([pythonCell('private', source)]), 'private');
+    for (const mode of ['one', 'many']) {
+      expect(
+        completions.items.some(item => item.edit.insert.includes(mode)),
+        describeOffers(completions.items)
+      ).toBe(true);
+    }
+  });
+
+  it('completes the builtin table key keyword after a selection mode', async () => {
+    const checker = await readChecker();
+    const source =
+      'from typerion.view import table\nrows = [{"city": "Lisbon"}]\ntable(rows, select="many", ke';
+    const completions = complete(checker, notebookOf([pythonCell('private', source)]), 'private');
+    const key = completions.items.find(item => /^key\s*=/.test(item.edit.insert));
+    if (key === undefined) {
+      throw new Error(`Expected the builtin table key keyword: ${describeOffers(completions.items)}`);
+    }
+    expect(key.edit).toMatchObject({from: source.lastIndexOf('ke'), to: source.length});
+  });
+
+  it('maps builtin table hover and native key parameters to their authored spans', async () => {
+    const checker = await readChecker();
+    const prefix = 'from typerion.view import table\nrows = [{"city": "Lisbon"}]\n';
+    const source = `${prefix}table(rows, select="many", key="city")`;
+    const hover = checker.ask({
+      feature: 'hover',
+      notebook: notebookOf([pythonCell('private', source)]),
+      cell: 'private',
+      offset: source.lastIndexOf('table') + 1
+    });
+    if (hover.feature !== 'hover' || hover.value === undefined) {
+      throw new Error('Expected builtin table hover.');
+    }
+    expect(hover.value).toMatchObject({
+      from: source.lastIndexOf('table'),
+      to: source.lastIndexOf('table') + 'table'.length
+    });
+
+    const call = `${prefix}table(rows, select="many", `;
+    const help = checker.ask({
+      feature: 'signatureHelp',
+      notebook: notebookOf([pythonCell('private', call)]),
+      cell: 'private',
+      offset: call.length,
+      triggerCharacter: ','
+    });
+    if (help.feature !== 'signatureHelp' || help.value === undefined) {
+      throw new Error('Expected builtin table signature help.');
+    }
+    expect(
+      help.value.signatures.some(signature =>
+        signature.parameters.some(parameter =>
+          /^key\b/.test(signature.label.slice(parameter.from, parameter.to))
+        )
+      )
+    ).toBe(true);
+  });
+
+  it('preserves selected-list element types through the builtin table overload', async () => {
+    const checker = await readChecker();
+    const prefix =
+      'from typerion.view import table\n' +
+      'rows: list[dict[str, str]] = [{"city": "Lisbon"}]\n' +
+      'picked = table(rows, select="many")\n' +
+      'city = picked[0]["city"]\n';
+    const completions = complete(checker, notebookOf([pythonCell('private', `${prefix}city.up`)]), 'private');
+    expect(
+      completions.items.map(item => item.label),
+      describeOffers(completions.items)
+    ).toContain('upper');
+  });
+
   it('invalidates documented plain completions on source, project, cell and package changes', async () => {
     const checker = await readChecker();
     const source =

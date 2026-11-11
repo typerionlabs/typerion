@@ -317,11 +317,16 @@ test('a refused Python auto-import refreshes suggestions without inserting an un
 
 test('a Python cursor hover shows docs without advertising unsupported symbol actions', async () => {
   const announce = vi.fn();
+  const pending = createDeferred<CellHover | undefined>();
+  const hover = vi
+    .fn()
+    .mockResolvedValueOnce({from: 0, to: 5, markdown: '```python\nspeed: int\n```'})
+    .mockReturnValueOnce(pending.promise);
   const rejectUnsupportedRequest = (): never => {
     throw new Error('This hover fixture does not support another language request.');
   };
   const service: CellLanguageService = {
-    hover: async () => ({from: 0, to: 5, markdown: '```python\nspeed: int\n```'}),
+    hover,
     complete: rejectUnsupportedRequest,
     resolve: rejectUnsupportedRequest,
     signatureHelp: rejectUnsupportedRequest,
@@ -339,9 +344,21 @@ test('a Python cursor hover shows docs without advertising unsupported symbol ac
 
   await vi.waitFor(() => expect(announce).toHaveBeenCalledWith('speed: int'));
   const docs = document.querySelector('.cm-typerion-docs');
-  expect(docs?.getAttribute('role')).toBe('tooltip');
   expect(docs?.querySelector('pre')?.textContent).toBe('speed: int');
   expect(docs?.querySelector('button')).toBeNull();
+  if (!(docs instanceof HTMLElement)) {
+    throw new Error('The opened documentation must have a focusable region.');
+  }
+  await showCursorHover();
+  await vi.waitFor(() => expect(hover).toHaveBeenCalledTimes(2));
+  docs.focus();
+  await userEvent.keyboard('{Escape}');
+  await expect.poll(() => docs.isConnected).toBe(false);
+  expect(document.activeElement).toBe(view.contentDOM);
+  pending.resolve({from: 0, to: 5, markdown: 'A dismissed refresh.'});
+  await pending.promise;
+  expect(announce).toHaveBeenCalledExactlyOnceWith('speed: int');
+  await expect.poll(() => document.querySelector('.cm-typerion-docs')).toBeNull();
 });
 
 /*

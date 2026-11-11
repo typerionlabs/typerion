@@ -14,6 +14,8 @@ import {captureReaderValue} from '#/sandbox/readerFiles.ts';
 import type {NativeFileStart, ReaderFileOccurrence, ReaderFileReference} from '#/sandbox/readerFiles.ts';
 import {checkIsSignal} from '#/sandbox/signals.ts';
 import {prepareTableClone, restoreTableColumns} from '#/sandbox/tableColumns.ts';
+import type {TableRow} from '#/sandbox/tables.ts';
+import type {TablePicks} from '#/sandbox/tableSelection.ts';
 import {nativeFileControlsSchema} from '#/schemas/controls.ts';
 import type {NativeFileControl} from '#/schemas/controls.ts';
 import {chartIdSchema, chartLimitsSchema, chartRedrawSchema, figureValueSchema} from '#/schemas/displays.ts';
@@ -28,6 +30,7 @@ import {
   installedPackagesSchema
 } from '#/schemas/messages.ts';
 import type {PackageEcosystem, PackagePin} from '#/schemas/messages.ts';
+import {tableDisplaySchema} from '#/schemas/tables.ts';
 
 /*
  * Types.
@@ -66,6 +69,7 @@ export type LaneRunRequest = {
   readonly fileReferences?: readonly ReaderFileReference[];
   readonly inputFileReferences?: readonly ReaderFileReference[];
   readonly fileOccurrences?: readonly ReaderFileOccurrence[];
+  readonly tablePicks?: TablePicks;
 };
 
 /** A private request to end a Worker after it closes the interpreter it owns. */
@@ -79,6 +83,7 @@ export type LaneResult = (
       /** Each shared name that stays the lane's code, such as a function, by its type there. */
       readonly code: Readonly<Record<string, string>>;
       display?: FigureValue;
+      table?: NativeTable;
     }
   | {readonly kind: 'failed'; readonly error: string}
 ) & {fileControls?: readonly NativeFileControl[]};
@@ -189,6 +194,15 @@ export const laneChartRequestSchema = v.strictObject({
   limits: v.undefinedable(chartLimitsSchema)
 });
 
+const nativeTableSchema = v.strictObject({
+  rows: v.custom<readonly TableRow[]>(
+    input =>
+      Array.isArray(input) &&
+      input.every(row => typeof row === 'object' && row !== null && !Array.isArray(row))
+  ),
+  selection: tableDisplaySchema.entries.selection
+});
+
 /*
  * Inferred types.
  */
@@ -200,6 +214,8 @@ export type LanePackages = v.InferOutput<typeof installedPackagesSchema>;
 export type LaneReply = v.InferOutput<ReturnType<typeof createReplySchema>>;
 
 export type LaneChartRequest = v.InferOutput<typeof laneChartRequestSchema>;
+
+export type NativeTable = v.InferOutput<typeof nativeTableSchema>;
 
 /** @sideEffect The lane starts its Worker on its first run. */
 export function createWorkerLane<
@@ -325,13 +341,16 @@ export function createWorkerLane<
           events.onPackages(waiting.cellName, waiting.generation, config.packageEcosystem, installed);
         }
       },
-      finished: ({id, exports, code, display, fileControls}) => {
+      finished: ({id, exports, code, display, table, fileControls}) => {
         const result: Extract<LaneResult, {readonly kind: 'finished'}> = {kind: 'finished', exports, code};
         if (fileControls !== undefined) {
           result.fileControls = fileControls;
         }
         if (display !== undefined) {
           result.display = display;
+        }
+        if (table !== undefined) {
+          result.table = table;
         }
         settle(id, result);
       },
@@ -675,14 +694,21 @@ function createReplySchema(sharedNamePattern: RegExp) {
       omitted: v.pipe(v.number(), v.safeInteger(), v.minValue(0))
     }),
     v.strictObject({type: v.literal('packages'), id: idSchema, installed: installedPackagesSchema}),
-    v.strictObject({
-      type: v.literal('finished'),
-      id: idSchema,
-      exports: createSharedRecordSchema(sharedNameSchema, v.unknown()),
-      code: createSharedRecordSchema(sharedNameSchema, v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))),
-      display: v.optional(figureValueSchema),
-      fileControls: v.optional(nativeFileControlsSchema)
-    }),
+    v.pipe(
+      v.strictObject({
+        type: v.literal('finished'),
+        id: idSchema,
+        exports: createSharedRecordSchema(sharedNameSchema, v.unknown()),
+        code: createSharedRecordSchema(sharedNameSchema, v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))),
+        display: v.optional(figureValueSchema),
+        table: v.optional(nativeTableSchema),
+        fileControls: v.optional(nativeFileControlsSchema)
+      }),
+      v.check(
+        reply => reply.display === undefined || reply.table === undefined,
+        'A native cell reports one figure or table.'
+      )
+    ),
     v.strictObject({
       type: v.literal('chart-redrawn'),
       id: idSchema,

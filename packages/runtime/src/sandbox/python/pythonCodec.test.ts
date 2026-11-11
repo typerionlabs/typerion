@@ -3,6 +3,8 @@ import {expect, test} from 'vite-plus/test';
 
 import {revivePickData} from '#/sandbox/pickValue.ts';
 import MATPLOTLIB_CHART from '#/sandbox/python/matplotlibChart.py?raw';
+import PYTHON_TABLE from '#/sandbox/python/pythonTable.py?raw';
+import {createPythonTableScope} from '#/sandbox/python/pythonTable.ts';
 import RUN_CELL from '#/sandbox/python/runCell.py?raw';
 import {createReaderFileKey, prepareReaderFileInputs} from '#/sandbox/readerFiles.ts';
 import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
@@ -16,8 +18,9 @@ test(
     const python = await loadPyodide();
     python.runPython(MATPLOTLIB_CHART);
     python.runPython(RUN_CELL);
+    python.runPython(PYTHON_TABLE);
     python.runPython(`
-async def probe_table_ownership(create_file_scope):
+async def probe_table_ownership(create_file_scope, create_table_scope):
     columns = [{'name': 'n', 'type': 'number', 'hasBlank': False}]
     selected = {'cell.selected': {'language': 'typescript', 'values': {'rows': []},
                                 'columnTypes': {'rows': {'columnTypes': columns, 'values': {}}}, 'leftBehind': {}}}
@@ -25,7 +28,11 @@ async def probe_table_ownership(create_file_scope):
     async def run(name, source, inputs=None, live=()):
         nonlocal next_chart_id
         next_chart_id += 1
-        return await run_cell(name, 'cell.' + name, source, inputs or {}, list(live), 1, next_chart_id, [], create_file_scope())
+        table_scope = create_table_scope()
+        try:
+            return await run_cell(name, 'cell.' + name, source, inputs or {}, list(live), 1, next_chart_id, [], create_file_scope(), table_scope.prepare)
+        finally:
+            table_scope.end()
     def imported(name):
         return {'cell.' + name: {'language': 'python', 'values': {}, 'leftBehind': {}}}
 
@@ -97,9 +104,10 @@ async def probe_table_ownership(create_file_scope):
 `);
     // Pyodide exposes the function defined by the runner as a callable Python proxy.
     const probe = python.globals.get('probe_table_ownership') as (
-      createFileScope: typeof createReaderFileKey
+      createFileScope: typeof createReaderFileKey,
+      createTableScope: typeof createPythonTableScope
     ) => Promise<boolean>;
-    expect(await probe(createReaderFileKey)).toBe(true);
+    expect(await probe(createReaderFileKey, createPythonTableScope)).toBe(true);
   },
   PYODIDE_TEST_TIMEOUT_MS
 );

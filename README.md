@@ -491,6 +491,25 @@ Unwritten SQL cells keep their declared column types on empty rows without loadi
 If collecting metadata would read an accessor, the whole transferred value travels without private
 column hints. Hint discovery does not evaluate authored getters or iterators.
 
+## Python tables
+
+Import `table` from `typerion.view` to show a list of dictionaries, or a pandas or Polars data frame:
+
+```python
+from typerion.view import table
+
+picked = table([{"name": "Mars"}, {"name": "Venus"}], select="many", key="name")
+```
+
+`select="many"` returns the original selected dictionaries in a list, or a same-kind native frame,
+empty before a pick. `select="one"` returns one dictionary or a one-row frame, or `None`.
+Selected rows follow table order, not click order. `key` names a unique, nonmissing column value;
+without a key, each row is known by all its displayed values. Missing or duplicate keys refuse.
+
+With neither `select` nor `key`, the call shows the table and returns `None`. Show each table or chart
+in its own cell. Reader changes rerun the native body, including selections matching a search or
+column filters. Python completion, hover and signature help use the real built-in API declarations.
+
 ## Shared pick values
 
 The runtime preserves registered chart-pick values across TypeScript, Python and R, including open

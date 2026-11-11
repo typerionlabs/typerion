@@ -337,8 +337,8 @@ function TableHead({
             className={selectCell}
             data-select=""
             data-frozen={freeze.isFrozen ? 'select' : undefined}
-            aria-label={selection.mode === 'one' ? 'Selected' : undefined}
           >
+            {selection.mode === 'one' && <span className={srOnly}>Selected</span>}
             {selection.mode === 'many' && (
               <Checkbox
                 isLabelHidden

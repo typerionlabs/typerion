@@ -29,7 +29,7 @@ export type TableSelectBinding = {
 };
 
 /** What the reader last picked from a cell's table, and which of their changes that was. */
-type Picks = {
+export type TablePicks = {
   readonly picked:
     | {readonly kind: 'rows'; readonly rowIds: readonly string[]}
     | (TableMatch & {readonly kind: 'match'});
@@ -41,16 +41,18 @@ type RunRows = {
   readonly data: TableData;
   readonly ids: readonly string[];
   readonly indexById: ReadonlyMap<string, number>;
-  readonly rows: readonly TableRow[];
-  readonly columns: readonly ResultColumn[] | undefined;
   readonly mode: TableSelection['mode'];
 };
 
-type BoundRun = {
-  readonly runRows: RunRows;
-  readonly value: StateSignal<unknown>;
-  picked: ReadonlySet<number>;
+type SignalRunRows = RunRows & {
+  readonly rows: readonly TableRow[];
+  readonly columns: readonly ResultColumn[] | undefined;
 };
+
+type BoundRun = (
+  | {readonly kind: 'signal'; readonly runRows: SignalRunRows; readonly value: StateSignal<unknown>}
+  | {readonly kind: 'native'; readonly runRows: RunRows}
+) & {picked: ReadonlySet<number>};
 
 /** The picks retained after a table loses rows or can no longer resolve its match. */
 export type DroppedPicks = {
@@ -70,6 +72,16 @@ export type TableSelections = {
     rows: readonly TableRow[],
     selection: TableSelection
   ) => TableSelectBinding;
+  /** Binds native values by position, without creating a JavaScript selected value or value signal. */
+  readonly bindNative: (
+    cellName: string,
+    data: TableData,
+    selection: TableSelection
+  ) => Pick<TableSelectBinding, 'dispose'>;
+  /** Reads the retained snapshot and tracks reader changes during the run's synchronous admission. */
+  readonly capture: (cellName: string) => TablePicks;
+  /** A run with no captured table dependency, or one whose actual snapshot is still current. */
+  readonly checkIsCurrent: (cellName: string, snapshot: TablePicks | undefined) => boolean;
   /** The reader's latest picks for a cell's table by identity, applied to the run that shows it now. */
   readonly set: (cellName: string, rowIds: readonly string[], revision: number) => void;
   /**
@@ -90,35 +102,38 @@ export type TableSelections = {
  * Constants.
  */
 
-const NO_PICKS: Picks = {picked: {kind: 'rows', rowIds: []}, revision: 0};
+const NO_PICKS: TablePicks = {picked: {kind: 'rows', rowIds: []}, revision: 0};
 
 /**
  * Every cell's table selection. `onDropped` hears which picks remain without expanding a match.
  */
-export function createTableSelections(onDropped: (change: DroppedPicks) => void): TableSelections {
-  const picksByCell = new Map<string, Picks>();
-  // Each cell's live run, whose signal the reader's next picks set.
+export function createTableSelections(onDropped?: (change: DroppedPicks) => void): TableSelections {
+  const picksByCell = new Map<string, TablePicks>();
+  const changesByCell = new Map<string, StateSignal<TablePicks>>();
+  // Each cell's live run, whose picked positions the reader's next picks set.
   const boundByCell = new Map<string, BoundRun>();
   // How many rows each cell's picks named when last resolved, which a dropped match reports.
   const pickedCountByCell = new Map<string, number>();
+  const commitRowPicks = (
+    cellName: string,
+    rowIds: readonly string[],
+    revision: number,
+    droppedCount: number
+  ): void => {
+    picksByCell.set(cellName, {picked: {kind: 'rows', rowIds}, revision});
+    onDropped?.({kind: 'rows', name: cellName, rowIds, droppedCount, revision});
+  };
   /**
    * The positions of the rows the picks name in the run's rows. Explicit identities the run doesn't
    * hold are pruned, and the page hears without expanding matched rows into identities.
    */
-  const resolvePicks = (cellName: string, runRows: RunRows, picks: Picks): ReadonlySet<number> => {
+  const resolvePicks = (cellName: string, runRows: RunRows, picks: TablePicks): ReadonlySet<number> => {
     const {picked} = picks;
     if (picked.kind === 'match') {
       const matched = runRows.mode === 'many' ? resolveMatch(picked, runRows) : undefined;
       if (matched === undefined) {
         // Invalid matches pick none rather than taking rows the reader never meant.
-        picksByCell.set(cellName, {picked: {kind: 'rows', rowIds: []}, revision: picks.revision});
-        onDropped({
-          kind: 'rows',
-          name: cellName,
-          rowIds: [],
-          droppedCount: Math.max(1, pickedCountByCell.get(cellName) ?? 0),
-          revision: picks.revision
-        });
+        commitRowPicks(cellName, [], picks.revision, Math.max(1, pickedCountByCell.get(cellName) ?? 0));
         return new Set();
       }
       if (picked.includeRowIds === undefined) {
@@ -135,68 +150,91 @@ export function createTableSelections(onDropped: (change: DroppedPicks) => void)
         includeRowIds: kept
       };
       picksByCell.set(cellName, {picked: {...match, kind: 'match'}, revision: picks.revision});
-      onDropped({kind: 'match', name: cellName, match, droppedCount, revision: picks.revision});
+      onDropped?.({kind: 'match', name: cellName, match, droppedCount, revision: picks.revision});
       return matched;
     }
     const {kept, droppedCount} = keepRowIds(picked.rowIds, runRows);
     if (droppedCount > 0) {
-      picksByCell.set(cellName, {picked: {kind: 'rows', rowIds: kept}, revision: picks.revision});
-      onDropped({kind: 'rows', name: cellName, rowIds: kept, droppedCount, revision: picks.revision});
+      commitRowPicks(cellName, kept, picks.revision, droppedCount);
     }
     return new Set(kept.flatMap(id => runRows.indexById.get(id) ?? []));
   };
-  const apply = (cellName: string, picks: Picks): void => {
+  const apply = (cellName: string, picks: TablePicks): void => {
     const previous = picksByCell.get(cellName);
     if (previous !== undefined && picks.revision <= previous.revision) {
       return;
     }
     picksByCell.set(cellName, picks);
     const bound = boundByCell.get(cellName);
-    if (bound === undefined) {
-      return;
+    if (bound !== undefined) {
+      bound.picked = resolvePicks(cellName, bound.runRows, picks);
+      pickedCountByCell.set(cellName, bound.picked.size);
+      if (bound.kind === 'signal') {
+        bound.value.set(computeSelectedValue(bound.picked, bound.runRows));
+      }
     }
-    bound.picked = resolvePicks(cellName, bound.runRows, picks);
-    pickedCountByCell.set(cellName, bound.picked.size);
-    bound.value.set(computeSelectedValue(bound.picked, bound.runRows));
+    changesByCell.get(cellName)?.set(picksByCell.get(cellName) ?? NO_PICKS);
   };
   const dropCells = (cellNames: readonly string[]): void => {
     for (const cellName of cellNames) {
       picksByCell.delete(cellName);
       boundByCell.delete(cellName);
       pickedCountByCell.delete(cellName);
+      changesByCell.delete(cellName);
     }
+  };
+  const disposeBinding = (cellName: string, initial: BoundRun): (() => void) => {
+    let owned: BoundRun | undefined = initial;
+    return () => {
+      const retired = owned;
+      owned = undefined;
+      if (retired !== undefined && boundByCell.get(cellName) === retired) {
+        boundByCell.delete(cellName);
+      }
+    };
   };
 
   return {
     bind: (cellName, data, rows, selection) => {
-      const ids = computeUniqueRowIds(data, selection.key);
-      const runRows: RunRows = {
-        data,
-        ids,
-        indexById: new Map(ids.map((id, index) => [id, index])),
+      const runRows: SignalRunRows = {
+        ...createRunRows(data, selection),
         rows,
-        columns: describeTableColumns(rows),
-        mode: selection.mode
+        columns: describeTableColumns(rows)
       };
       const picked = resolvePicks(cellName, runRows, picksByCell.get(cellName) ?? NO_PICKS);
       pickedCountByCell.set(cellName, picked.size);
       const value = signal(computeSelectedValue(picked, runRows), {equals: checkIsSameValue});
-      const bound: BoundRun = {runRows, value, picked};
+      const bound: BoundRun = {kind: 'signal', runRows, value, picked};
       boundByCell.set(cellName, bound);
-      return {
-        value,
-        dispose: () => {
-          if (boundByCell.get(cellName) === bound) {
-            boundByCell.delete(cellName);
-          }
-        }
-      };
+      return {value, dispose: disposeBinding(cellName, bound)};
     },
+    bindNative: (cellName, data, selection) => {
+      const runRows = createRunRows(data, selection);
+      const picked = resolvePicks(cellName, runRows, picksByCell.get(cellName) ?? NO_PICKS);
+      pickedCountByCell.set(cellName, picked.size);
+      const bound: BoundRun = {kind: 'native', runRows, picked};
+      boundByCell.set(cellName, bound);
+      return {dispose: disposeBinding(cellName, bound)};
+    },
+    capture: cellName => {
+      const snapshot = picksByCell.get(cellName) ?? NO_PICKS;
+      const change = changesByCell.get(cellName) ?? signal(snapshot);
+      changesByCell.set(cellName, change);
+      change.get();
+      return snapshot;
+    },
+    checkIsCurrent: (cellName, snapshot) =>
+      snapshot === undefined || (picksByCell.get(cellName) ?? NO_PICKS) === snapshot,
     set: (cellName, rowIds, revision) => apply(cellName, {picked: {kind: 'rows', rowIds}, revision}),
     setMatch: (cellName, match, revision) => apply(cellName, {picked: {...match, kind: 'match'}, revision}),
     readPicked: cellName => boundByCell.get(cellName)?.picked,
     keepOnly: cellNames => {
-      const known = new Set([...picksByCell.keys(), ...boundByCell.keys(), ...pickedCountByCell.keys()]);
+      const known = new Set([
+        ...picksByCell.keys(),
+        ...boundByCell.keys(),
+        ...pickedCountByCell.keys(),
+        ...changesByCell.keys()
+      ]);
       dropCells([...known].filter(cellName => !cellNames.has(cellName)));
     },
     dropCells
@@ -206,6 +244,16 @@ export function createTableSelections(onDropped: (change: DroppedPicks) => void)
 /*
  * Helpers.
  */
+
+function createRunRows(data: TableData, selection: TableSelection): RunRows {
+  const ids = computeUniqueRowIds(data, selection.key);
+  return {
+    data,
+    ids,
+    indexById: new Map(ids.map((id, index) => [id, index])),
+    mode: selection.mode
+  };
+}
 
 /** The options as a selection, or an error that names what's wrong in the author's terms. */
 export function readTableSelection(options: unknown, data: TableData): TableSelection {
@@ -285,7 +333,7 @@ function keepRowIds(
 
 /** Matched and explicitly included rows, minus exclusions, or `undefined` for an invalid filter. */
 function resolveMatch(match: TableMatch, runRows: RunRows): ReadonlySet<number> | undefined {
-  if (runRows.rows.length === 0) {
+  if (runRows.data.rowCount === 0) {
     return new Set();
   }
   const matching = listMatchingRows(runRows.data, match);
@@ -304,7 +352,7 @@ function resolveMatch(match: TableMatch, runRows: RunRows): ReadonlySet<number> 
 }
 
 /** The picked rows in the table's own order, or for a table of one pick, its row or `undefined`. */
-function computeSelectedValue(picked: ReadonlySet<number>, runRows: RunRows): unknown {
+function computeSelectedValue(picked: ReadonlySet<number>, runRows: SignalRunRows): unknown {
   const rows = [...picked].toSorted((a, b) => a - b).flatMap(index => runRows.rows[index] ?? []);
   if (runRows.mode === 'one') {
     return rows[0];

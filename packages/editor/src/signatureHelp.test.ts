@@ -1,11 +1,14 @@
+import '#/index.css';
 import {EditorState} from '@codemirror/state';
 import {EditorView} from '@codemirror/view';
 import {classHighlighter} from '@lezer/highlight';
 import type {CellSignatureHelp} from '@typerionlabs/compiler';
+import axe from 'axe-core';
 import {expect, onTestFinished, test, vi} from 'vitest';
-import {userEvent} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
+import {editorTheme} from '#/editorTheme.ts';
 import {signatureHelp} from '#/signatureHelp.ts';
 import type {CellLanguageService} from '#/types/language.ts';
 
@@ -27,6 +30,9 @@ const HELP: CellSignatureHelp = {
     }
   ]
 };
+
+const DOCS_VIEWPORT = {width: 800, height: 240};
+const SCROLL_PARAGRAPH_COUNT = 40;
 
 /*
  * Tests.
@@ -87,6 +93,41 @@ test('typing an argument before initial help arrives requests and displays fresh
   expect(announce).toHaveBeenCalledExactlyOnceWith('pow(x: number, y: number): number, on x: number');
 });
 
+test('long documentation keeps editor focus, fits the viewport and scrolls by keyboard accessibly', async () => {
+  const viewport = {width: window.innerWidth, height: window.innerHeight};
+  await page.viewport(DOCS_VIEWPORT.width, DOCS_VIEWPORT.height);
+  onTestFinished(() => page.viewport(viewport.width, viewport.height));
+  const documentation = Array.from(
+    {length: SCROLL_PARAGRAPH_COUNT},
+    (_, index) => `Documentation paragraph ${index}.`
+  ).join('\n\n');
+  const ask = vi.fn().mockResolvedValue({
+    ...HELP,
+    signatures: HELP.signatures.map(signature => ({...signature, documentation}))
+  });
+  const {view, parent} = setUp(ask);
+  parent.style.paddingBlockStart = `${DOCS_VIEWPORT.height / 2}px`;
+  view.focus();
+  typeComma(view);
+  const docs = page.getByRole('region', {name: 'Documentation', exact: true});
+  await expect.element(docs).toBeVisible();
+  expect(document.activeElement).toBe(view.contentDOM);
+  const element = docs.element();
+  expect(element.scrollHeight).toBeGreaterThan(element.clientHeight);
+
+  await userEvent.keyboard('{Tab}');
+  await expect.element(docs).toHaveFocus();
+  await userEvent.keyboard('{End}');
+  await expect.poll(() => element.scrollTop).toBeGreaterThan(0);
+  const box = element.getBoundingClientRect();
+  expect(box.top).toBeGreaterThanOrEqual(0);
+  expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+  expect((await axe.run(element)).violations).toEqual([]);
+  await userEvent.keyboard('{Escape}');
+  await expect.element(docs).not.toBeInTheDocument();
+  expect(document.activeElement).toBe(view.contentDOM);
+});
+
 /*
  * Helpers.
  */
@@ -113,11 +154,10 @@ function setUp(ask: CellLanguageService['signatureHelp']) {
     state: EditorState.create({
       doc: 'pow(2',
       selection: {anchor: 5},
-      extensions: signatureHelp(
-        {signatureHelp: ask} as unknown as CellLanguageService,
-        classHighlighter,
-        announce
-      )
+      extensions: [
+        editorTheme,
+        signatureHelp({signatureHelp: ask} as unknown as CellLanguageService, classHighlighter, announce)
+      ]
     })
   });
   onTestFinished(() => {

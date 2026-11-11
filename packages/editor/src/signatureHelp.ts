@@ -11,7 +11,7 @@ import type {EditorView, Tooltip, ViewUpdate} from '@codemirror/view';
 import type {Highlighter} from '@lezer/highlight';
 import type {CellSignatureHelp} from '@typerionlabs/compiler';
 
-import {renderLanguageDocs} from '#/languageDocs.ts';
+import {dismissDocsOnEscape, renderLanguageDocs} from '#/languageDocs.ts';
 import {languageKeymap} from '#/languageKeymap.ts';
 import {defineTooltipField} from '#/tooltipField.ts';
 import type {Announce, CellLanguageService} from '#/types/language.ts';
@@ -54,7 +54,7 @@ export function signatureHelp(
   const field = defineTooltipField<OpenHelp>({
     set: setHelp,
     carry: (open, transaction) => ({...open, pos: transaction.changes.mapPos(open.pos)}),
-    show: open => computeTooltip(open, highlighter)
+    show: open => computeTooltip(open, highlighter, dismiss)
   });
 
   const plugin = ViewPlugin.define(view => {
@@ -150,6 +150,15 @@ export function signatureHelp(
     };
   });
 
+  const dismiss = (view: EditorView): boolean => {
+    view.plugin(plugin)?.cancel();
+    if (view.state.field(field) === undefined) {
+      return false;
+    }
+    view.dispatch({effects: setHelp.of(undefined)});
+    return true;
+  };
+
   return [
     field,
     plugin,
@@ -163,14 +172,7 @@ export function signatureHelp(
       },
       {
         key: 'Escape',
-        run: (view: EditorView) => {
-          view.plugin(plugin)?.cancel();
-          if (view.state.field(field) === undefined) {
-            return false;
-          }
-          view.dispatch({effects: setHelp.of(undefined)});
-          return true;
-        }
+        run: dismiss
       }
     ])
   ];
@@ -188,14 +190,25 @@ function readTypedCharacter(update: ViewUpdate): string | undefined {
   return update.state.sliceDoc(head - 1, head);
 }
 
-function computeTooltip(open: OpenHelp, highlighter: Highlighter): Tooltip {
+function computeTooltip(
+  open: OpenHelp,
+  highlighter: Highlighter,
+  dismiss: (view: EditorView) => boolean
+): Tooltip {
   return {
     pos: open.pos,
     above: true,
     // The tooltip stays put as the cursor moves along the arguments.
     strictSide: true,
     arrow: false,
-    create: () => ({dom: renderSignatureHelp(open.help, highlighter)})
+    create: view => {
+      const dom = renderSignatureHelp(open.help, highlighter);
+      dismissDocsOnEscape(dom, () => {
+        dismiss(view);
+        view.focus();
+      });
+      return {dom};
+    }
   };
 }
 
@@ -204,10 +217,12 @@ function computeTooltip(open: OpenHelp, highlighter: Highlighter): Tooltip {
  * @sideEffect Creates DOM elements.
  */
 function renderSignatureHelp(help: CellSignatureHelp, highlighter: Highlighter): HTMLElement {
-  const root = document.createElement('div');
-  root.className = `${SIGNATURE_CLASS} cm-typerion-docs`;
-  root.setAttribute('role', 'tooltip');
   const signature = help.signatures[help.activeSignature] ?? help.signatures[0];
+  const root = renderLanguageDocs(
+    signature?.documentation ?? '',
+    highlighter,
+    `${SIGNATURE_CLASS} cm-typerion-docs`
+  );
   if (signature === undefined) {
     return root;
   }
@@ -228,10 +243,7 @@ function renderSignatureHelp(help: CellSignatureHelp, highlighter: Highlighter):
     count.textContent = ` (${help.activeSignature + 1} of ${help.signatures.length})`;
     label.append(count);
   }
-  root.append(label);
-  if (signature.documentation !== undefined) {
-    root.append(...renderLanguageDocs(signature.documentation, highlighter, '').children);
-  }
+  root.prepend(label);
   return root;
 }
 

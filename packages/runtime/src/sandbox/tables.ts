@@ -43,6 +43,8 @@ const tableCount = {next: 0};
 export function computeTableData(rows: unknown): {
   readonly data: TableData;
   readonly rows: readonly TableRow[];
+  /** Captured display values, cloneable without rereading the authored objects. */
+  readonly capturedRows: readonly TableRow[];
 } {
   const checked = checkTableRows(rows);
   const declared = readTableColumns(checked);
@@ -54,10 +56,7 @@ export function computeTableData(rows: unknown): {
   const backing = authorRows.map(row =>
     Object.fromEntries((declaredNames ?? Object.keys(row)).map(name => [name, readOwnValue(row, name)]))
   );
-  if (declared !== undefined) {
-    attachTableColumns(backing, declared);
-  }
-  const columnTypes = describeTableColumns(backing) ?? [];
+  const columnTypes = declared ?? describeTableColumns(backing) ?? [];
   const columns = columnTypes.map(column => ({
     name: column.name,
     align: column.type === 'number' ? ('end' as const) : ('start' as const)
@@ -86,7 +85,8 @@ export function computeTableData(rows: unknown): {
         return readNumber(readOwnValue(backing[row] ?? {}, columns[column]?.name ?? ''));
       }
     },
-    rows: attachTableColumns(authorRows, columnTypes)
+    rows: attachTableColumns(authorRows, columnTypes),
+    capturedRows: attachTableColumns(backing, columnTypes)
   };
 }
 

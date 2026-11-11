@@ -1,6 +1,7 @@
 import {describe, expect, test, vi} from 'vite-plus/test';
 
 import {queryTableData} from '#/lib/tableQuery.ts';
+import {beginTracking, signal} from '#/sandbox/signals.ts';
 import {computeTableData} from '#/sandbox/tables.ts';
 import {createTableSelections, readTableSelection} from '#/sandbox/tableSelection.ts';
 import {MAX_ROW_IDS} from '#/schemas/tables.ts';
@@ -29,6 +30,152 @@ describe('createTableSelections', () => {
     selections.set('planets', ['Mars', 'Venus'], 1);
     expect(binding.value.get()).toEqual([PLANETS[0], PLANETS[2]]);
     expect((binding.value.get() as readonly unknown[])[0]).toBe(PLANETS[0]);
+  });
+
+  test('captures reader changes under the run tracker without tracking later reads', async () => {
+    const selections = createTableSelections();
+    const invalidated = vi.fn();
+    const tracking = beginTracking(invalidated);
+    const snapshot = selections.capture('planets');
+    tracking.end();
+
+    const unrelated = signal(0);
+    unrelated.get();
+    unrelated.set(1);
+    await Promise.resolve();
+    expect(invalidated).not.toHaveBeenCalled();
+    expect(selections.checkIsCurrent('planets', snapshot)).toBe(true);
+
+    selections.set('planets', ['Mars'], 1);
+    await Promise.resolve();
+    expect(invalidated).toHaveBeenCalledExactlyOnceWith({
+      timing: 'after-body',
+      signals: [expect.any(Object)]
+    });
+    expect(selections.checkIsCurrent('planets', snapshot)).toBe(false);
+    expect(selections.capture('planets')).toEqual({
+      picked: {kind: 'rows', rowIds: ['Mars']},
+      revision: 1
+    });
+    tracking.dispose();
+  });
+
+  test('ignores stale revisions, retains snapshot identity, and checks settlement without tracking', async () => {
+    const {selections, bind} = createRecorded();
+    const binding = bind(PLANETS, {select: 'many', key: 'name'});
+    selections.set('planets', ['Earth'], 5);
+    const invalidated = vi.fn();
+    const tracking = beginTracking(invalidated);
+    const snapshot = selections.capture('planets');
+    tracking.end();
+    const value = binding.value.get();
+
+    selections.setMatch('planets', {search: '', filters: [], exceptRowIds: []}, 4);
+    selections.set('planets', ['Mars'], 5);
+    await Promise.resolve();
+    expect(invalidated).not.toHaveBeenCalled();
+    expect(selections.capture('planets')).toBe(snapshot);
+
+    selections.set('planets', ['Earth'], 6);
+    await Promise.resolve();
+    expect(invalidated).toHaveBeenCalledTimes(1);
+    expect(binding.value.get()).toBe(value);
+    expect(selections.checkIsCurrent('planets', snapshot)).toBe(false);
+    expect(snapshot.revision).toBe(5);
+    const current = selections.capture('planets');
+    const settled = vi.fn();
+    const settlement = beginTracking(settled);
+    expect(selections.checkIsCurrent('planets', current)).toBe(true);
+    settlement.end();
+    selections.set('planets', [], 7);
+    await Promise.resolve();
+    expect(settled).not.toHaveBeenCalled();
+    tracking.dispose();
+    settlement.dispose();
+  });
+
+  test('forgets captured-only cells on permanent drop and notebook pruning', async () => {
+    const selections = createTableSelections();
+    const empty = selections.capture('empty');
+    const invalidated = vi.fn();
+    const tracking = beginTracking(invalidated);
+    expect(selections.capture('dropped')).toBe(empty);
+    expect(selections.capture('pruned')).toBe(empty);
+    tracking.end();
+
+    selections.dropCells(['dropped']);
+    selections.keepOnly(new Set(['empty']));
+    selections.set('dropped', ['Mars'], 1);
+    selections.set('pruned', ['Earth'], 1);
+    await Promise.resolve();
+    expect(invalidated).not.toHaveBeenCalled();
+    selections.keepOnly(new Set());
+    expect(selections.capture('dropped')).toBe(empty);
+    expect(selections.capture('pruned')).toBe(empty);
+    tracking.dispose();
+  });
+
+  test('binds native positions by canonical identity and keeps the latest explicit pick in one mode', () => {
+    const selections = createTableSelections();
+    const {data} = computeTableData(PLANETS);
+    selections.bindNative('planets', data, {mode: 'many'});
+    selections.set('planets', [JSON.stringify(['Mars', '2']), JSON.stringify(['Venus', '0'])], 1);
+    expect(selections.readPicked('planets')).toEqual(new Set([0, 2]));
+
+    const one = selections.bindNative('planets', data, {mode: 'one', key: 'name'});
+    selections.set('planets', ['Mars', 'Venus'], 2);
+    expect(selections.readPicked('planets')).toEqual(new Set([0]));
+    expect(selections.capture('planets')).toEqual({
+      picked: {kind: 'rows', rowIds: ['Venus']},
+      revision: 2
+    });
+    one.dispose();
+    expect(selections.readPicked('planets')).toBeUndefined();
+  });
+
+  test('resolves native matches and inclusions against new backing, pruning missing picks', () => {
+    const {selections, dropped} = createRecorded();
+    const match = {
+      search: 'r',
+      filters: [{column: 'moons', kind: 'range' as const, min: 1}],
+      includeRowIds: ['Venus'],
+      exceptRowIds: ['Mars']
+    };
+    selections.setMatch('planets', match, 3);
+    selections.bindNative('planets', computeTableData(PLANETS).data, {mode: 'many', key: 'name'});
+    expect(selections.readPicked('planets')).toEqual(new Set([0, 1]));
+
+    const next = [PLANETS[1], {name: 'Jupiter', moons: 95}];
+    selections.bindNative('planets', computeTableData(next).data, {mode: 'many', key: 'name'});
+    expect(selections.readPicked('planets')).toEqual(new Set([0, 1]));
+    expect(dropped).toHaveBeenCalledExactlyOnceWith({
+      kind: 'match',
+      name: 'planets',
+      match: {...match, includeRowIds: []},
+      droppedCount: 1,
+      revision: 3
+    });
+    selections.dropCells(['planets']);
+    selections.bindNative('planets', computeTableData(next).data, {mode: 'many', key: 'name'});
+    expect(selections.readPicked('planets')).toEqual(new Set());
+  });
+
+  test('stale native and signal disposers cannot remove a newer owner', () => {
+    const {selections, bind} = createRecorded();
+    const {data} = computeTableData(PLANETS);
+    const oldSignal = bind(PLANETS, {select: 'many', key: 'name'});
+    const oldNative = selections.bindNative('planets', data, {mode: 'many', key: 'name'});
+    oldSignal.dispose();
+    selections.set('planets', ['Mars'], 1);
+    expect(selections.readPicked('planets')).toEqual(new Set([2]));
+
+    const current = bind(PLANETS, {select: 'many', key: 'name'});
+    oldNative.dispose();
+    selections.set('planets', ['Earth'], 2);
+    expect(current.value.get()).toEqual([PLANETS[1]]);
+    expect(oldSignal.value.get()).toEqual([]);
+    current.dispose();
+    expect(selections.readPicked('planets')).toBeUndefined();
   });
 
   test('gives one row or undefined for a table of one pick', () => {
@@ -407,7 +554,7 @@ describe('createTableSelections', () => {
 
 /** A store of selections, with every report of dropped picks it made. */
 function createRecorded() {
-  const dropped = vi.fn<Parameters<typeof createTableSelections>[0]>();
+  const dropped = vi.fn<NonNullable<Parameters<typeof createTableSelections>[0]>>();
   const selections = createTableSelections(dropped);
   const bind = (rows: readonly Readonly<Record<string, unknown>>[], options: unknown) => {
     const {data} = computeTableData(rows);

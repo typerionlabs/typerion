@@ -58,6 +58,7 @@ const DRAWN = {
 } as const;
 
 const READER_FILE_NATIVE_TIMEOUT_MS = 120_000;
+const PYTHON_TABLE_TIMEOUT_MS = 120_000;
 
 const EMPTY_READER_FILE_CELL = {
   name: 'upload',
@@ -3393,6 +3394,409 @@ export const faces = loaded.join(', ');`;
       })
     ]);
   });
+});
+
+describe('native Python table', () => {
+  const query = {search: '', filters: [], sorting: [], pageIndex: 0, pageSize: 10};
+
+  test(
+    'draws without selection and returns native None',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'drawn',
+          language: 'python',
+          source: `from typerion.view import table
+result = table([{'name': 'Earth', 'moons': 1}])
+assert result is None
+answer = 'none'
+__all__ = ['answer']`
+        }
+      ]);
+
+      const result = runtime.messages.find(message => readExport(message, 'drawn', 'answer') === '"none"');
+      expect(result).toMatchObject({
+        type: 'cell-finished',
+        display: {kind: 'table', rows: [['Earth', '1']], rowCount: 1}
+      });
+      if (result?.type !== 'cell-finished') {
+        throw new Error('The native table did not finish.');
+      }
+      expect(result.display).not.toHaveProperty('selection');
+      expect(await runtime.host.queryTable('drawn', query)).toMatchObject({
+        rows: [['Earth', '1']],
+        rowCount: 1
+      });
+    },
+    PYTHON_TABLE_TIMEOUT_MS
+  );
+
+  test(
+    'returns original many rows in table order, resolves matches, and prunes changed data by key',
+    async () => {
+      const runtime = startRuntime();
+      const rows = [
+        {id: 'a', name: 'first', group: 'even', amount: 10},
+        {id: 'b', name: 'second', group: 'odd', amount: 20},
+        {id: 'c', name: 'third', group: 'even', amount: 30}
+      ];
+      const picker = (data: typeof rows): RunCell => ({
+        name: 'many',
+        language: 'python',
+        source: `import json
+from typerion.view import table
+rows = ${JSON.stringify(data)}
+picked = table(rows, select='many', key='id')
+assert type(picked) is list
+assert all(any(selected is row for row in rows) for selected in picked)
+assert all(type(row['amount']) is int for row in picked)
+answer = json.dumps([row['id'] for row in picked], separators=(',', ':'))
+__all__ = ['answer']`
+      });
+      await runAndWait(runtime, [picker(rows)]);
+      expect(runtime.messages.some(message => readExport(message, 'many', 'answer') === '"[]"')).toBe(true);
+      const page = await runtime.host.queryTable('many', {
+        ...query,
+        withRowIds: {key: 'id'},
+        withPicks: true
+      });
+      expect(page).toMatchObject({pagePicked: [false, false, false], pickedCount: {kept: 0, total: 0}});
+      const rowIds = page?.pageRowIds;
+      if (rowIds === undefined || rowIds.length !== rows.length) {
+        throw new Error('The native table did not publish its row identities.');
+      }
+
+      runtime.host.setTableSelection('many', [rowIds[2]!, rowIds[0]!], 1);
+      await runtime.waitFor(
+        message => readExport(message, 'many', 'answer') === JSON.stringify(JSON.stringify(['a', 'c']))
+      );
+      expect(await runtime.host.queryTable('many', {...query, withPicks: true})).toMatchObject({
+        pagePicked: [true, false, true],
+        pickedCount: {kept: 2, total: 2}
+      });
+
+      runtime.host.setTableMatch(
+        'many',
+        {
+          search: '',
+          filters: [{column: 'group', kind: 'text', contains: 'even'}],
+          includeRowIds: [rowIds[1]!, rowIds[2]!],
+          exceptRowIds: [rowIds[2]!]
+        },
+        2
+      );
+      await runtime.waitFor(
+        message => readExport(message, 'many', 'answer') === JSON.stringify(JSON.stringify(['a', 'b']))
+      );
+      expect(await runtime.host.queryTable('many', {...query, withPicks: true})).toMatchObject({
+        pagePicked: [true, true, false],
+        pickedCount: {kept: 2, total: 2}
+      });
+
+      const changed = [{...rows[0]!, name: 'updated', amount: 11}, rows[2]!];
+      const since = runtime.messages.length;
+      await runAndWait(runtime, [picker(changed)]);
+      expect(
+        runtime.messages
+          .slice(since)
+          .some(message => readExport(message, 'many', 'answer') === JSON.stringify(JSON.stringify(['a'])))
+      ).toBe(true);
+      expect(await runtime.host.queryTable('many', {...query, withPicks: true})).toMatchObject({
+        rows: [
+          ['a', 'updated', 'even', '11'],
+          ['c', 'third', 'even', '30']
+        ],
+        pagePicked: [true, false],
+        pickedCount: {kept: 1, total: 1}
+      });
+    },
+    PYTHON_TABLE_TIMEOUT_MS
+  );
+
+  test(
+    'returns native None then the original dict for one whole-row pick',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'one',
+          language: 'python',
+          source: `import json
+from typerion.view import table
+rows = [{'name': 'Earth', 'moons': 1}, {'name': 'Mars', 'moons': 2}]
+picked = table(rows, select='one')
+if picked is not None:
+    assert type(picked) is dict
+    assert picked is rows[1]
+    assert type(picked['moons']) is int
+answer = json.dumps(picked, separators=(',', ':'))
+__all__ = ['answer']`
+        }
+      ]);
+      expect(runtime.messages.some(message => readExport(message, 'one', 'answer') === '"null"')).toBe(true);
+      const page = await runtime.host.queryTable('one', {...query, withRowIds: {}});
+      const rowId = page?.pageRowIds?.[1];
+      if (rowId === undefined) {
+        throw new Error('The native table did not publish its whole-row identity.');
+      }
+
+      runtime.host.setTableSelection('one', [rowId], 1);
+      await runtime.waitFor(
+        message =>
+          readExport(message, 'one', 'answer') === JSON.stringify(JSON.stringify({name: 'Mars', moons: 2}))
+      );
+      expect(await runtime.host.queryTable('one', {...query, withPicks: true})).toMatchObject({
+        pagePicked: [false, true],
+        pickedCount: {kept: 1, total: 1}
+      });
+    },
+    PYTHON_TABLE_TIMEOUT_MS
+  );
+
+  test(
+    'refuses invalid native modes and missing, duplicate, or absent key identities',
+    async () => {
+      const runtime = startRuntime();
+      const cases = [
+        {name: 'mode', call: "table([{'id': 'a'}], select='invalid')"},
+        {name: 'column', call: "table([{'id': 'a'}], select='many', key='missing')"},
+        {
+          name: 'duplicate',
+          call: "table([{'id': 'a'}, {'id': 'a'}], select='many', key='id')"
+        },
+        {
+          name: 'absent',
+          call: "table([{'id': 'a'}, {'id': None}], select='many', key='id')"
+        }
+      ];
+      await runAndWait(runtime, [
+        {
+          name: 'valid',
+          language: 'python',
+          source: "from typerion.view import table\ntable([{'id': 'a'}], select='many', key='id')"
+        },
+        ...cases.map(({name, call}) => ({
+          name,
+          language: 'python' as const,
+          source: `from typerion.view import table\n${call}`
+        }))
+      ]);
+      expect(
+        runtime.messages.find(message => message.type === 'cell-finished' && message.name === 'valid')
+      ).toMatchObject({
+        type: 'cell-finished',
+        display: {kind: 'table', selection: {mode: 'many', key: 'id'}}
+      });
+
+      for (const {name} of cases) {
+        const result = runtime.messages.find(
+          message => message.type === 'cell-failed' && message.name === name
+        );
+        expect(result).toMatchObject({type: 'cell-failed', name});
+      }
+    },
+    PYTHON_TABLE_TIMEOUT_MS
+  );
+
+  test(
+    'keeps real pandas and Polars frame kinds, schemas, and native row shapes after picks',
+    async () => {
+      const runtime = startRuntime();
+      const cells: RunCell[] = [
+        {
+          name: 'pandas',
+          language: 'python',
+          source: `import json
+import pandas as pd
+from typerion.view import table
+data = pd.DataFrame({'id': ['a', 'b', 'c'], 'amount': [10, 20, 30]}, index=[7, 9, 11])
+picked = table(data, select='many', key='id')
+assert isinstance(picked, pd.DataFrame)
+assert picked.dtypes.equals(data.dtypes)
+assert list(picked.columns) == list(data.columns)
+assert picked.index.tolist() == ([7, 11] if len(picked) else [])
+assert picked.equals(data.iloc[[0, 2]] if len(picked) else data.iloc[0:0])
+answer = json.dumps(picked.to_dict(orient='records'), separators=(',', ':'))
+__all__ = ['answer']`
+        },
+        {
+          name: 'polars',
+          language: 'python',
+          source: `import json
+import polars as pl
+from typerion.view import table
+data = pl.DataFrame({'id': ['a', 'b', 'c'], 'amount': [10, 20, 30]})
+picked = table(data, select='many', key='id')
+assert isinstance(picked, pl.DataFrame)
+assert picked.schema == data.schema
+assert picked.equals(data.filter(pl.col('id').is_in(['a', 'c'])) if len(picked) else data.head(0))
+answer = json.dumps(picked.to_dicts(), separators=(',', ':'))
+__all__ = ['answer']`
+        }
+      ];
+      await runAndWait(runtime, cells);
+
+      for (const {name} of cells) {
+        expect(runtime.messages.some(message => readExport(message, name, 'answer') === '"[]"')).toBe(true);
+        const page = await runtime.host.queryTable(name, {...query, withRowIds: {key: 'id'}});
+        const rowIds = page?.pageRowIds;
+        if (rowIds === undefined || rowIds.length !== 3) {
+          throw new Error(`The ${name} table did not publish its native frame's row identities.`);
+        }
+        runtime.host.setTableSelection(name, [rowIds[2]!, rowIds[0]!], 1);
+        await runtime.waitFor(
+          message =>
+            readExport(message, name, 'answer') ===
+            JSON.stringify(
+              JSON.stringify([
+                {id: 'a', amount: 10},
+                {id: 'c', amount: 30}
+              ])
+            )
+        );
+        expect(await runtime.host.queryTable(name, {...query, withPicks: true})).toMatchObject({
+          rows: [
+            ['a', '10'],
+            ['b', '20'],
+            ['c', '30']
+          ],
+          pagePicked: [true, false, true]
+        });
+      }
+    },
+    PYTHON_TABLE_TIMEOUT_MS
+  );
+
+  test(
+    'keeps the PoC face after caught table errors and refuses another table or chart',
+    async () => {
+      const runtime = startRuntime();
+      const rejectedCalls = [
+        {name: 'caught_mode', call: "table([{'id': 'a'}], select='all')"},
+        {name: 'caught_key', call: "table([{'id': 'a'}], select='many', key='missing')"}
+      ];
+      await runAndWait(runtime, [
+        ...rejectedCalls.map(({name, call}): RunCell => ({
+          name,
+          language: 'python',
+          source: `from matplotlib.figure import Figure
+from typerion import chart
+from typerion.view import table
+try:
+    ${call}
+except ValueError:
+    pass
+second_refused = False
+chart_refused = False
+try:
+    table([{'id': 'b'}])
+except RuntimeError:
+    second_refused = True
+try:
+    chart(Figure())
+except RuntimeError:
+    chart_refused = True
+assert second_refused and chart_refused
+answer = 'retained'
+__all__ = ['answer']`
+        })),
+        {
+          name: 'chart_first',
+          language: 'python',
+          source: `from matplotlib.figure import Figure
+from typerion import chart
+from typerion.view import table
+figure = Figure()
+figure.subplots().plot([0, 1], [0, 1])
+chart(figure)
+refused = False
+try:
+    table([{'id': 'a'}])
+except RuntimeError:
+    refused = True
+assert refused
+answer = 'chart'
+__all__ = ['answer']`
+        }
+      ]);
+      for (const {name} of rejectedCalls) {
+        const result = runtime.messages.find(message => readExport(message, name, 'answer') === '"retained"');
+        expect(result).toMatchObject({type: 'cell-finished', display: {kind: 'table', rows: [['a']]}});
+        if (result?.type !== 'cell-finished') {
+          throw new Error('Expected the caught-validation cell to finish with its first table.');
+        }
+        expect(result.display).not.toHaveProperty('selection');
+      }
+      expect(
+        runtime.messages.find(message => readExport(message, 'chart_first', 'answer') === '"chart"')
+      ).toMatchObject({type: 'cell-finished', display: {kind: 'svg'}});
+    },
+    PYTHON_TABLE_TIMEOUT_MS
+  );
+
+  test(
+    'publishes a terminal stopped failure even when the admitted table picks moved',
+    async () => {
+      const runtime = startRuntime();
+      const source = "from typerion.view import table\ntable([{'id': 'a'}], select='many', key='id')";
+      await runAndWait(runtime, [{name: 'picker', language: 'python', source}]);
+      const runId = runtime.host.run([
+        {name: 'picker', language: 'python', source: `${source}\nwhile True:\n    pass`}
+      ]);
+      await runtime.waitFor(
+        message => message.type === 'cell-started' && message.name === 'picker' && message.runId === runId
+      );
+      runtime.host.setTableSelection('picker', ['a'], 1);
+      runtime.host.stopCell('picker');
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      expect(
+        runtime.messages.find(
+          message => message.type === 'cell-failed' && message.name === 'picker' && message.runId === runId
+        )
+      ).toMatchObject({type: 'cell-failed'});
+    },
+    PYTHON_TABLE_TIMEOUT_MS
+  );
+
+  test(
+    'retires native table queries when changed packages leave its next body waiting on a dependency',
+    async () => {
+      const runtime = startRuntime();
+      const source =
+        "from cell.gate import token\nfrom typerion.view import table\ntable([{'id': 'a'}], select='many', key='id')";
+      await runAndWait(runtime, [
+        {name: 'gate', javascript: 'export const token = 1;'},
+        {name: 'picker', language: 'python', source}
+      ]);
+      expect(await runtime.host.queryTable('picker', query)).toMatchObject({rows: [['a']]});
+      const runId = runtime.host.run([
+        {name: 'gate', javascript: 'export const token = await new Promise(() => {});'},
+        {
+          name: 'picker',
+          language: 'python',
+          source,
+          packages: {
+            wheels: [
+              {
+                name: 'dacite',
+                version: '1.9.2',
+                sha256: '053f7c3f5128ca2e9aceb66892b1a3c8936d02c686e707bee96e19deef4bc4a0',
+                url: 'https://files.pythonhosted.org/packages/94/35/386550fd60316d1e37eccdda609b074113298f23cef5bddb2049823fe666/dacite-1.9.2-py3-none-any.whl'
+              }
+            ],
+            modules: [{module: 'dacite', packageName: 'dacite'}],
+            pyodide: []
+          }
+        }
+      ]);
+      await runtime.waitFor(
+        message => message.type === 'cell-started' && message.name === 'gate' && message.runId === runId
+      );
+      expect(await runtime.host.queryTable('picker', query)).toBeUndefined();
+    },
+    PYTHON_TABLE_TIMEOUT_MS
+  );
 });
 
 /*

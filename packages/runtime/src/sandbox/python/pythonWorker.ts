@@ -16,6 +16,8 @@ import MATPLOTLIB_CHART from '#/sandbox/python/matplotlibChart.py?raw';
 import {checkIsFatal} from '#/sandbox/python/pyodide.ts';
 import {readPythonColumnSidecar} from '#/sandbox/python/pythonColumns.ts';
 import {checkHasBrokenPythonPackages, installPythonPackages} from '#/sandbox/python/pythonPackages.ts';
+import PYTHON_TABLE from '#/sandbox/python/pythonTable.py?raw';
+import {createPythonTableScope} from '#/sandbox/python/pythonTable.ts';
 import RUN_CELL from '#/sandbox/python/runCell.py?raw';
 import {createReaderFileKey, createReaderFileStager, readReaderFileKey} from '#/sandbox/readerFiles.ts';
 import type {ReaderFileSystem, ReaderFileWriter} from '#/sandbox/readerFiles.ts';
@@ -25,7 +27,8 @@ import type {
   LaneInput,
   LaneLogEntry,
   LaneReply,
-  LaneRunRequest
+  LaneRunRequest,
+  NativeTable
 } from '#/sandbox/workerLane.ts';
 import type {NativeFileControl} from '#/schemas/controls.ts';
 import type {ChartRedraw, FigureValue} from '#/schemas/displays.ts';
@@ -56,7 +59,8 @@ type RunCell = ((
   generation: number,
   chartId: number,
   fileControls: unknown,
-  fileScope: string
+  fileScope: string,
+  prepareTable: (rows: unknown) => unknown
 ) => Promise<PyProxy>) &
   Pick<PyProxy, 'destroy'>;
 
@@ -65,6 +69,7 @@ type RunOutcome = (
       readonly exports: Record<string, unknown>;
       readonly code: Record<string, string>;
       readonly display?: FigureValue;
+      readonly table?: NativeTable;
     }
   | {readonly error: string}
 ) & {readonly fileControls: readonly NativeFileControl[] | undefined};
@@ -156,8 +161,7 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
       request.inputs,
       request.fileOccurrences
     );
-    const result = await runInPython(python, request);
-    const outcome = readOutcome(result);
+    const outcome = await runInPython(python, request);
     fileControls = outcome.fileControls;
     if ('error' in outcome) {
       await readFileStager(python).drop(request.modulePath);
@@ -264,30 +268,41 @@ function readRedrawReply(id: number, result: PyProxy | undefined | null): LaneRe
   }
 }
 
-/** Releases Pyodide's argument proxies after Python has taken its own references. */
-async function runInPython(python: Pyodide, request: LaneRunRequest): Promise<PyProxy> {
+/** Releases Pyodide's proxies and the table scope when the body ends. */
+async function runInPython(python: Pyodide, request: LaneRunRequest): Promise<RunOutcome> {
   const run = python.globals.get('run_cell') as RunCell;
-  // Pyodide converts these known dict/list inputs into owned container proxies.
-  const inputs = python.toPy(withTableColumns(request.inputs)) as PyProxy;
-  const livePaths = python.toPy(request.livePaths) as PyProxy;
-  const fileControls = python.toPy(request.fileControls ?? []) as PyProxy;
+  const scope = createPythonTableScope(request.tablePicks);
+  const arguments_: {inputs?: PyProxy; livePaths?: PyProxy; fileControls?: PyProxy} = {};
   try {
-    return await run(
-      request.cellName,
-      request.modulePath,
-      request.source,
-      inputs,
-      livePaths,
-      request.generation,
-      request.id,
-      fileControls,
-      createReaderFileKey()
+    // Pyodide converts these known dict/list inputs into owned container proxies.
+    arguments_.inputs = python.toPy(withTableColumns(request.inputs)) as PyProxy;
+    arguments_.livePaths = python.toPy(request.livePaths) as PyProxy;
+    arguments_.fileControls = python.toPy(request.fileControls ?? []) as PyProxy;
+    const outcome = readOutcome(
+      await run(
+        request.cellName,
+        request.modulePath,
+        request.source,
+        arguments_.inputs,
+        arguments_.livePaths,
+        request.generation,
+        request.id,
+        arguments_.fileControls,
+        createReaderFileKey(),
+        scope.prepare
+      )
     );
+    if ('error' in outcome) {
+      return outcome;
+    }
+    const table = scope.read();
+    return table === undefined ? outcome : {...outcome, table};
   } finally {
+    scope.end();
     run.destroy();
-    inputs.destroy();
-    livePaths.destroy();
-    fileControls.destroy();
+    arguments_.inputs?.destroy();
+    arguments_.livePaths?.destroy();
+    arguments_.fileControls?.destroy();
   }
 }
 
@@ -317,7 +332,13 @@ function readPython(): Promise<Pyodide> {
       python.setStderr({batched: text => recordRunningPrinted('error', text)});
       python.runPython(MATPLOTLIB_CHART);
       python.runPython(RUN_CELL);
-      (python.globals.get('set_printer') as (printer: typeof recordPrinted) => void)(recordPrinted);
+      python.runPython(PYTHON_TABLE);
+      const setPrinter = python.globals.get('set_printer') as PythonFunction<[typeof recordPrinted], void>;
+      try {
+        setPrinter(recordPrinted);
+      } finally {
+        setPrinter.destroy();
+      }
       configureReaderFiles(python);
       configureCharts(python);
       return python;

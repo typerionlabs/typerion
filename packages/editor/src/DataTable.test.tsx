@@ -128,6 +128,24 @@ test(
 );
 
 test(
+  'a single-selection table has an accessible header for its pick column',
+  async () => {
+    const source = NOTEBOOK.replace("select: 'many'", "select: 'one'").replace(
+      'picked.get().length',
+      'picked.get()?.name'
+    );
+    const screen = await renderRunnablePage(source);
+    await runPlanets(screen.getByRole);
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    await waitForText(table, /Rows 1–10 of 23\./);
+    await expect.element(table.getByRole('radio', {name: 'Select p02'})).toBeInTheDocument();
+
+    expect((await axe.run(table.element())).violations).toEqual([]);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
   'blank output-table headers retain raw-key sorting and filtering with accessible labels',
   async () => {
     const screen = await renderRunnablePage(BLANK_HEADER_NOTEBOOK);

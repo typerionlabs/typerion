@@ -580,7 +580,7 @@ def drop_cell(cell_name, module_path, generation):
         delattr(package, name)
 
 
-async def run_cell(cell_name, module_path, source, inputs, live_paths, generation, chart_id, file_controls, file_scope):
+async def run_cell(cell_name, module_path, source, inputs, live_paths, generation, chart_id, file_controls, file_scope, prepare_table):
     """Run one cell, given each cell it imports by the module Python imports it as.
 
     `live_paths` are the modules of the Python cells whose last run finished, whose objects are kept.
@@ -597,6 +597,7 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
     token = _running_cell.set(cell_name)
     generation_token = _running_generation.set(generation)
     owner, chart_token = begin_chart(cell_name, generation, chart_id)
+    owner['prepare_table'] = prepare_table
     file_state = {
         'kept': file_controls, 'scope': file_scope, 'records': [],
         'source': source, 'bindings': None, 'is_body': True,
@@ -629,6 +630,7 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
         sys.stdout.flush()
         sys.stderr.flush()
         finish_chart(owner, chart_token, outcome)
+        owner['prepare_table'] = None
         _running_cell.reset(token)
         _running_generation.reset(generation_token)
         if module_path not in _cell_objects:

@@ -220,7 +220,7 @@ test(
     await openPythonNotebook();
     await typeAtEnd('geometry', '\nresult = {{"area": 面');
 
-    const area = await vi.waitFor(() => {
+    let area = await vi.waitFor(() => {
       const option = [...document.querySelectorAll('.cm-tooltip-autocomplete [role="option"]')].find(
         candidate => candidate.querySelector('.cm-completionLabel')?.textContent === '面积'
       );
@@ -237,6 +237,22 @@ test(
     const bounds = details.getBoundingClientRect();
     expect(bounds.left).toBeGreaterThanOrEqual(0);
     expect(bounds.right).toBeLessThanOrEqual(PHONE_WIDTH);
+    const docs = details.querySelector<HTMLElement>('.cm-typerion-docs');
+    if (docs === null) {
+      throw new Error('The completion must show its documentation region.');
+    }
+    docs.focus();
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() => expect(document.querySelector('.cm-tooltip-autocomplete')).toBeNull());
+    expect(document.activeElement).toBe(findEditor('geometry'));
+    await userEvent.keyboard('{Control>} {/Control}');
+    area = await vi.waitFor(() => {
+      const option = [...document.querySelectorAll('.cm-tooltip-autocomplete [role="option"]')].find(
+        candidate => candidate.querySelector('.cm-completionLabel')?.textContent === '面积'
+      );
+      expect(option).toBeDefined();
+      return option!;
+    });
     await userEvent.click(area);
 
     await vi.waitFor(() => expect(readSource('geometry')).toBe(`${PYTHON_SOURCE}\nresult = {"area": 面积}`));

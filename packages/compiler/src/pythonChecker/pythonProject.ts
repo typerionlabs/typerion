@@ -56,6 +56,41 @@ const PYTHON_KEYWORDS: Readonly<Record<string, true>> = {
   yield: true
 };
 
+// Native hover and signature help can choose any overload's docstring.
+const TABLE_DOC = `"""Shows a pandas or Polars data frame, or a list of dicts, as a table to search and sort.
+
+    Without select, or with select=None, draws the table and returns None. With select='many', returns
+    the selected rows as the same kind of frame or a list of the original dicts, initially empty.
+    With select='one', returns a one-row frame or an original dict, or None before a pick.
+    Selected rows follow table order, not click order.
+
+    key names a stable column that tells rows apart, so a pick stays on its row when the data changes.
+    Missing columns, missing identities and duplicate identities are refused. Without a key, a row
+    is known by all of its values."""`;
+
+const VIEW_STUB = `"""What a cell shows under its code."""
+from typing import Literal, TypeVar, overload
+
+_Row = TypeVar('_Row')
+_Data = TypeVar('_Data')
+
+@overload
+def table(data: object, *, select: None = None, key: None = None) -> None:
+    ${TABLE_DOC}
+@overload
+def table(data: list[_Row], *, select: Literal['many'], key: str | None = None) -> list[_Row]:
+    ${TABLE_DOC}
+@overload
+def table(data: list[_Row], *, select: Literal['one'], key: str | None = None) -> _Row | None:
+    ${TABLE_DOC}
+@overload
+def table(data: _Data, *, select: Literal['many'], key: str | None = None) -> _Data:
+    ${TABLE_DOC}
+@overload
+def table(data: _Data, *, select: Literal['one'], key: str | None = None) -> _Data | None:
+    ${TABLE_DOC}
+`;
+
 /** Cell sources stay private. `cell` stubs expose only the canonical shared names. */
 export function computePythonProject(
   cells: readonly Cell[],
@@ -92,6 +127,8 @@ export function computePythonProject(
     files: new Map([
       [`${PROJECT_ROOT}/${PRIVATE_SOURCE_MODULE}/__init__.py`, ''],
       [`${PROJECT_ROOT}/cell/__init__.pyi`, ''],
+      [`${PROJECT_ROOT}/typerion/__init__.pyi`, ''],
+      [`${PROJECT_ROOT}/typerion/view.pyi`, VIEW_STUB],
       ...modules.map(({cell, sourcePath}) => [sourcePath, cell.source] as const),
       ...publicModules.map(({cell, module, sourceModule}) => {
         const names = [...new Set(listPythonExports(cell.source))].filter(checkIsIdentifier);

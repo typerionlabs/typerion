@@ -3,7 +3,7 @@
  * worker.
  */
 
-import {pickedCompletion, startCompletion} from '@codemirror/autocomplete';
+import {closeCompletion, pickedCompletion, startCompletion} from '@codemirror/autocomplete';
 import type {
   Completion,
   CompletionContext,
@@ -12,13 +12,18 @@ import type {
 } from '@codemirror/autocomplete';
 import {StateEffect} from '@codemirror/state';
 import type {EditorState, Extension} from '@codemirror/state';
-import {EditorView, hoverTooltip, ViewPlugin} from '@codemirror/view';
+import {closeHoverTooltips, EditorView, hoverTooltip, ViewPlugin} from '@codemirror/view';
 import type {Tooltip} from '@codemirror/view';
 import type {Highlighter} from '@lezer/highlight';
 import type {CellCompletion, CellEdit, CellHover, ResolvedCompletion} from '@typerionlabs/compiler';
 import {listTextExpressionSpans} from '@typerionlabs/format/cells';
 
-import {readPlainText, renderCompletionDocs, renderLanguageDocs} from '#/languageDocs.ts';
+import {
+  dismissDocsOnEscape,
+  readPlainText,
+  renderCompletionDocs,
+  renderLanguageDocs
+} from '#/languageDocs.ts';
 import {languageKeymap} from '#/languageKeymap.ts';
 import {readMediaQuery} from '#/lib/mediaQuery.ts';
 import {openReferencesAt} from '#/symbolReferences.ts';
@@ -144,7 +149,10 @@ export function languageHover(service: CellLanguageService, highlighter: Highlig
         above: true,
         create: () => {
           const dom = renderLanguageDocs(hover.markdown, highlighter, LANGUAGE_DOCS_CLASS);
-          dom.setAttribute('role', 'tooltip');
+          dismissDocsOnEscape(dom, () => {
+            view.dispatch({effects: closeHoverTooltips});
+            view.focus();
+          });
           return {
             dom,
             destroy: () => {
@@ -178,7 +186,9 @@ export function cursorHover(
       pos: open.from,
       end: open.to,
       above: true,
-      create: view => ({dom: renderCursorHover(open, view, {service, highlighter, announce, actions})})
+      create: view => ({
+        dom: renderCursorHover(open, view, {service, highlighter, announce, actions, dismiss})
+      })
     })
   });
 
@@ -203,6 +213,15 @@ export function cursorHover(
     return true;
   };
 
+  const dismiss = (view: EditorView): boolean => {
+    pending.revision++;
+    if (view.state.field(field) === undefined) {
+      return false;
+    }
+    view.dispatch({effects: setCursorHover.of(undefined)});
+    return true;
+  };
+
   return [
     viewLifetime,
     EditorView.updateListener.of(update => {
@@ -215,14 +234,7 @@ export function cursorHover(
       {key: 'Mod-k Mod-i', run: show},
       {
         key: 'Escape',
-        run: view => {
-          pending.revision++;
-          if (view.state.field(field) === undefined) {
-            return false;
-          }
-          view.dispatch({effects: setCursorHover.of(undefined)});
-          return true;
-        }
+        run: dismiss
       }
     ]),
     readMediaQuery(COARSE_POINTER_QUERY)?.matches
@@ -325,7 +337,8 @@ function computeLanguageSource(
           resolve,
           highlighter,
           sourceMode,
-          announce
+          announce,
+          view: context.view
         })
       ),
       validFor: completions.isIncomplete ? undefined : identifierPattern
@@ -396,7 +409,8 @@ function computeOption(
     resolve,
     highlighter,
     sourceMode,
-    announce
+    announce,
+    view
   }: {
     readonly askedSource: string;
     readonly boost: number | undefined;
@@ -404,6 +418,7 @@ function computeOption(
     readonly highlighter: Highlighter;
     readonly sourceMode: CompletionSourceMode;
     readonly announce: Announce;
+    readonly view: EditorView | undefined;
   }
 ): Completion {
   return {
@@ -420,6 +435,12 @@ function computeOption(
         LANGUAGE_DOCS_CLASS,
         sourceMode === 'python' ? 'python' : 'typescript'
       );
+      if (docs !== undefined && view !== undefined) {
+        dismissDocsOnEscape(docs, () => {
+          closeCompletion(view);
+          view.focus();
+        });
+      }
       return docs ?? null;
     },
     apply: (view, applied, from, to) => {
@@ -463,22 +484,29 @@ function renderCursorHover(
     service,
     highlighter,
     announce,
-    actions: actionMode
+    actions: actionMode,
+    dismiss
   }: {
     readonly service: CellLanguageService;
     readonly highlighter: Highlighter;
     readonly announce: Announce;
     readonly actions: 'symbols' | 'docs-only';
+    readonly dismiss: (view: EditorView) => boolean;
   }
 ): HTMLElement {
   const root = renderLanguageDocs(hover.markdown, highlighter, LANGUAGE_DOCS_CLASS);
-  root.setAttribute('role', 'tooltip');
+  const close = (): void => {
+    dismiss(view);
+  };
+  dismissDocsOnEscape(root, () => {
+    close();
+    view.focus();
+  });
   if (actionMode === 'docs-only') {
     return root;
   }
   const actions = document.createElement('div');
   actions.className = 'cm-typerion-docs-actions';
-  const close = (): void => view.dispatch({effects: setCursorHover.of(undefined)});
   actions.append(
     renderAction('Go to definition', () => {
       close();

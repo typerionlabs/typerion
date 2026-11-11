@@ -82,6 +82,7 @@ def begin_chart(cell_name, generation, chart_id):
         'chart_id': chart_id,
         'is_active': True,
         'display': None,
+        'face_kind': None,
         'limits': previous['limits'] if previous is not None else None,
     }
     return owner, _chart_owner.set(owner)
@@ -110,8 +111,10 @@ def chart(figure, *, alt=None, zoom=False):
     owner = _chart_owner.get()
     if owner is None or not owner['is_active']:
         raise RuntimeError('chart must be called while its cell body is running.')
-    if owner['display'] is not None:
-        raise RuntimeError('This cell already shows a figure. Put the next chart in its own cell.')
+    if owner['face_kind'] is not None:
+        if owner['face_kind'] == 'chart':
+            raise RuntimeError('This cell already shows a figure. Put the next chart in its own cell.')
+        raise RuntimeError('This cell already shows a table. Put the chart in its own cell.')
     figure_module = sys.modules.get('matplotlib.figure')
     if figure_module is None or not isinstance(figure, figure_module.Figure):
         raise TypeError('chart supports a Matplotlib Figure. Altair, Plotly and chart picks are not supported yet.')
@@ -141,6 +144,7 @@ def chart(figure, *, alt=None, zoom=False):
     if kept is not None:
         _chart_figures[owner['key']] = kept
     owner['display'] = display
+    owner['face_kind'] = 'chart'
 
 
 def redraw_chart(cell_name, generation, chart_id, limits=None):
