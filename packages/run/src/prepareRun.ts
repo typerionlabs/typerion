@@ -1,0 +1,77 @@
+/*
+ * A notebook file made ready to run: checked as `typerion-check` checks it, then planned as the editor
+ * plans a run of every cell, through the same `planRun`. A notebook with an error, or whose plan is
+ * blocked, comes back as its problems, and runs nothing.
+ */
+
+import type {CompileTools} from '@typerionlabs/compiler';
+import {checkNotebook} from '@typerionlabs/compiler/check';
+import type {ImportResolver, Problem} from '@typerionlabs/compiler/check';
+import {planRun} from '@typerionlabs/editor/run-plan';
+import type {CellLanguage} from '@typerionlabs/format';
+import type {RunCell} from '@typerionlabs/runtime';
+
+/*
+ * Types.
+ */
+
+/** A cell the run sends, with the language the report names it by. */
+export type ReportedCell = {readonly name: string; readonly language: CellLanguage};
+
+/**
+ * A run ready to send to the runtime, in plain data the browser page receives as it is. Its problems
+ * are warnings only, which run anyway.
+ */
+export type PreparedRun =
+  | {
+      readonly kind: 'run';
+      readonly cells: readonly RunCell[];
+      readonly moduleUrlByPackage: readonly (readonly [string, string])[];
+      readonly reported: readonly ReportedCell[];
+      readonly problems: readonly Problem[];
+      readonly notices: readonly string[];
+    }
+  | {readonly kind: 'problems'; readonly problems: readonly Problem[]; readonly notices: readonly string[]};
+
+/*
+ * Helpers.
+ */
+
+/**
+ * The run of every cell in `source`, or the problems that keep it from running.
+ * @sideEffect Async: builds the notebook, which fetches npm packages' types, and asks `resolve` for each
+ * node the cells import.
+ */
+export async function prepareRun(
+  tools: CompileTools,
+  source: string,
+  resolve: ImportResolver
+): Promise<PreparedRun> {
+  const {problems, notices, built} = await checkNotebook(tools, source, resolve);
+  if (built === undefined || problems.some(problem => problem.severity === 'error')) {
+    return {kind: 'problems', problems, notices};
+  }
+  const plan = planRun({kind: 'checked', result: built.build}, built.notebook);
+  if (plan.kind === 'blocked') {
+    const blocked: Problem = {
+      cell: null,
+      line: null,
+      column: null,
+      severity: 'error',
+      message: plan.reason,
+      language: null
+    };
+    return {kind: 'problems', problems: [...problems, blocked], notices};
+  }
+  return {
+    kind: 'run',
+    cells: plan.cells,
+    moduleUrlByPackage: [...plan.moduleUrlByPackage],
+    // Every code cell, so one the plan left out still reports as not run.
+    reported: built.notebook.cells.flatMap(cell =>
+      cell.language === 'md' ? [] : [{name: cell.name, language: cell.language}]
+    ),
+    problems,
+    notices
+  };
+}

@@ -12,6 +12,7 @@
     "./app": "./src/app.ts",
     "./reader": "./src/reader.ts",
     "./reader/prepare": "./src/readerPreparation.ts",
+    "./run-plan": "./src/runPlan.ts",
     "./panda/*": "./dist/panda/*",
     "./text-notice": "./src/textRendering.NOTICE.txt",
     "./css": {

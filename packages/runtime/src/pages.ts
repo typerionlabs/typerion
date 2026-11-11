@@ -34,12 +34,14 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
  * A file of the build by the path it's served at, or `undefined` for none. Only the path as the build
  * wrote it names a file: another spelling, such as other letter case, an escape, a trailing slash or a
  * `..`, names nothing, so no request reaches outside the build or past a configured page's filling.
+ * `root` is where the build sits, such as a copy staged beside a bundle.
  */
 export function readSandboxFile(
-  pathname: string
+  pathname: string,
+  root: string = SANDBOX_DIR
 ): {readonly content: Buffer; readonly contentType: string} | undefined {
   const contentType = CONTENT_TYPES[extname(pathname)];
-  const filePath = resolveSandboxPath(pathname);
+  const filePath = resolveSandboxPath(pathname, root);
   if (contentType === undefined || filePath === undefined) {
     return undefined;
   }
@@ -50,13 +52,13 @@ export function readSandboxFile(
  * The file's real path, when it is exactly the build's own path for `pathname`. The root ends with a
  * separator, so a sibling such as `sandbox-x/` never passes for a path inside it.
  */
-function resolveSandboxPath(pathname: string): string | undefined {
-  const root = readRealPath(SANDBOX_DIR);
-  const filePath = readRealPath(resolve(SANDBOX_DIR, `.${pathname}`));
-  if (root === undefined || filePath === undefined) {
+function resolveSandboxPath(pathname: string, root: string): string | undefined {
+  const realRoot = readRealPath(root);
+  const filePath = readRealPath(resolve(root, `.${pathname}`));
+  if (realRoot === undefined || filePath === undefined) {
     return undefined;
   }
-  return filePath === `${root}${sep}${pathname.slice(1)}` ? filePath : undefined;
+  return filePath === `${realRoot}${sep}${pathname.slice(1)}` ? filePath : undefined;
 }
 
 /** The path as the disk spells it, with links and letter case resolved, or `undefined` for none. */

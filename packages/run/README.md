@@ -1,0 +1,101 @@
+# @typerionlabs/run
+
+Runs every cell of a Typerion notebook file (`.typerion.md`) in headless Chromium on your own machine,
+and reports how each one ended: its error, its logs, its values and what it shows. It checks the file
+first, as `@typerionlabs/check` does, and runs nothing when that finds an error.
+
+It sends nothing to Typerion. Typerion's sandbox pages are served on your machine's loopback, and Python
+(Pyodide), R (webR), SQL (DuckDB) and npm packages load from their public CDNs.
+
+## Run it
+
+```sh
+npx @typerionlabs/run notebook.typerion.md
+npx @typerionlabs/run notebook.typerion.md --json
+npx @typerionlabs/run notebook.typerion.md --timeout=600
+```
+
+It needs Node 22 or later. `--help` prints the usage. `--timeout` is how long the whole run may take, in
+seconds, 300 by default. A notebook's first Python or R run downloads its runtime, and later runs keep it
+in a browser cache under `~/.cache/typerion-run/`.
+
+## The browser
+
+It uses Google Chrome when one is installed, and otherwise Playwright's Chromium headless shell. With
+neither, it exits 2 and says how to get one:
+
+```sh
+npx playwright-core install chromium-headless-shell
+```
+
+## Exit codes
+
+| Code | Meaning                                                                                |
+| ---- | -------------------------------------------------------------------------------------- |
+| `0`  | Every cell finished.                                                                   |
+| `1`  | The notebook has an error, so nothing ran, or a cell failed, was skipped or timed out. |
+| `2`  | The file couldn't be read, the arguments are wrong, or no browser could start.         |
+
+## Output
+
+One line per cell, then a summary:
+
+```text
+load finished in 12 ms
+fit failed: ModuleNotFoundError: No module named 'sklearn'
+plot skipped, since fit didn't finish
+1 of 3 cells finished in notebook.typerion.md.
+```
+
+Warnings come first, in the same form as `@typerionlabs/check`. A notebook with an error prints its
+problems the same way, then `Nothing ran.`
+
+## `--json`
+
+```json
+{
+  "notebook": "notebook.typerion.md",
+  "ok": false,
+  "durationMs": 4120,
+  "problems": [],
+  "cells": [
+    {
+      "name": "fit",
+      "language": "py",
+      "status": "failed",
+      "durationMs": 3100,
+      "error": "ModuleNotFoundError: No module named 'sklearn'",
+      "blockedBy": null,
+      "logs": [{"level": "warn", "text": "…"}],
+      "logsOmitted": 0,
+      "values": [],
+      "display": null
+    }
+  ],
+  "uncaught": []
+}
+```
+
+| Field               | Meaning                                                                                            |
+| ------------------- | -------------------------------------------------------------------------------------------------- |
+| `ok`                | Every cell finished, with no error and nothing thrown outside a cell.                              |
+| `problems`          | The check's problems, in `@typerionlabs/check`'s form. With an error among them, `cells` is empty. |
+| `cells[].status`    | `finished`, `failed`, `skipped`, `timed-out` (still running when time ran out) or `not-run`.       |
+| `cells[].error`     | A failed cell's error, in its language's words.                                                    |
+| `cells[].blockedBy` | For a skipped cell, the cell above it that didn't finish.                                          |
+| `cells[].logs`      | What the cell logged, `{level, text}`, newest last. `logsOmitted` counts older entries left out.   |
+| `cells[].values`    | Each export's preview, `{name, preview}`, as the editor's inspector first shows it.                |
+| `cells[].display`   | The kind of figure the cell shows: `vega-lite`, `svg` or `table`.                                  |
+| `uncaught`          | Errors thrown outside any cell.                                                                    |
+
+## What it doesn't do
+
+- **Interaction:** controls keep their default values, and nothing is clicked or dragged.
+- **Your data files:** a notebook reads the library's own data, but no file of yours.
+- **Other authors' notebooks:** it imports only the library's notebooks.
+
+## Licenses
+
+MIT. The TypeScript checker (tsrs, Apache-2.0) and the Python checker (ty, MIT) ship beside the bundle,
+with their licenses. Pyodide (MPL-2.0), webR (GPL-3.0) and DuckDB-WASM (MIT) load from their CDNs when a
+notebook runs, and aren't part of this package.

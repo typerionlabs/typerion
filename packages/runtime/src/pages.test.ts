@@ -1,0 +1,43 @@
+import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+import {afterAll, describe, expect, it} from 'vite-plus/test';
+
+import {readSandboxFile} from '#/pages.ts';
+
+/*
+ * Constants.
+ */
+
+/** A staged build and a sibling whose name starts with the build's, as `sandbox-x` beside `sandbox`. */
+const PARENT = mkdtempSync(join(tmpdir(), 'sandbox-root-'));
+const ROOT = join(PARENT, 'sandbox');
+const SIBLING = join(PARENT, 'sandbox-x');
+
+/*
+ * Tests.
+ */
+
+describe('readSandboxFile under a given root', () => {
+  mkdirSync(ROOT);
+  mkdirSync(SIBLING);
+  writeFileSync(join(ROOT, 'runtime.html'), '<p>runtime</p>');
+  writeFileSync(join(PARENT, 'outside.html'), '<p>outside</p>');
+  writeFileSync(join(SIBLING, 'runtime.html'), '<p>sibling</p>');
+  afterAll(() => {
+    rmSync(PARENT, {recursive: true, force: true});
+  });
+
+  it('reads a file of the root by the path it is served at', () => {
+    expect(readSandboxFile('/runtime.html', ROOT)?.content.toString('utf8')).toBe('<p>runtime</p>');
+  });
+
+  it('reads nothing outside the root through `..`', () => {
+    expect(readSandboxFile('/../outside.html', ROOT)).toBeUndefined();
+  });
+
+  it('reads nothing from a sibling whose name starts with the root', () => {
+    expect(readSandboxFile('/../sandbox-x/runtime.html', ROOT)).toBeUndefined();
+  });
+});

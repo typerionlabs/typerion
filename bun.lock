@@ -168,6 +168,24 @@
         "playwright": "1.65.0",
       },
     },
+    "packages/run": {
+      "name": "@typerionlabs/run",
+      "version": "0.1.0",
+      "bin": {
+        "typerion-run": "dist/cli.js",
+      },
+      "dependencies": {
+        "playwright-core": "1.65.0",
+      },
+      "devDependencies": {
+        "@typerionlabs/compiler": "workspace:*",
+        "@typerionlabs/editor": "workspace:*",
+        "@typerionlabs/format": "workspace:*",
+        "@typerionlabs/library": "workspace:*",
+        "@typerionlabs/runtime": "workspace:*",
+        "vite-plus": "1.5.1",
+      },
+    },
     "packages/runtime": {
       "name": "@typerionlabs/runtime",
       "dependencies": {
@@ -891,6 +909,8 @@
     "@typerionlabs/python": ["@typerionlabs/python@workspace:packages/python"],
 
     "@typerionlabs/repo": ["@typerionlabs/repo@workspace:tools/repo"],
+
+    "@typerionlabs/run": ["@typerionlabs/run@workspace:packages/run"],
 
     "@typerionlabs/runtime": ["@typerionlabs/runtime@workspace:packages/runtime"],
 

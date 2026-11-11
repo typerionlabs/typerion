@@ -20,6 +20,8 @@
   "entry": [
     "packages/runtime/src/sandbox/runtime.html",
     "packages/runtime/src/sandbox/view.html",
-    "packages/runtime/src/sandbox/display.html"
+    "packages/runtime/src/sandbox/display.html",
+    // The run's host page, which its build bundles for the browser.
+    "packages/run/src/host/host.ts"
   ]
 }

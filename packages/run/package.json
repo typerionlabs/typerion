@@ -1,0 +1,43 @@
+{
+  "name": "@typerionlabs/run",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Run every cell of a Typerion notebook file in headless Chromium, on your own machine, and report what each did.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/typerionlabs/typerion.git",
+    "directory": "packages/run"
+  },
+  "bin": {
+    "typerion-run": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "scripts": {
+    "build": "vp build",
+    "test": "vp test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.0"
+  },
+  "devDependencies": {
+    "@typerionlabs/compiler": "workspace:*",
+    "@typerionlabs/editor": "workspace:*",
+    "@typerionlabs/format": "workspace:*",
+    "@typerionlabs/library": "workspace:*",
+    "@typerionlabs/runtime": "workspace:*",
+    "vite-plus": "1.5.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

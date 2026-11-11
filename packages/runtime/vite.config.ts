@@ -22,6 +22,9 @@ const PACKAGE_ROOT = fileURLToPath(new URL('./', import.meta.url));
 
 const SANDBOX_ROOT = fileURLToPath(new URL('./src/sandbox/', import.meta.url));
 
+/** Suites that read the disk or serve HTTP, which run in Node rather than a browser. */
+const NODE_SUITES = ['src/sandboxPublisher.test.ts', 'src/pages.test.ts'];
+
 /** Each page a sandbox serves, by the name its built file takes. */
 const SANDBOX_PAGES = ['runtime', 'view', 'display'] as const;
 
@@ -75,14 +78,14 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: {name: 'node', include: ['src/sandboxPublisher.test.ts']}
+        test: {name: 'node', include: NODE_SUITES}
       },
       {
         extends: true,
         test: {
           name: 'browser',
           include: ['src/**/*.test.ts'],
-          exclude: ['src/sandboxPublisher.test.ts'],
+          exclude: NODE_SUITES,
           globalSetup: ['./globalSetup.ts'],
           api: {host: '127.0.0.1', port: TEST_PAGE_PORT, strictPort: true},
           browser: {
