@@ -39,14 +39,16 @@ afterEach(async () => {
   localStorage.removeItem(STORAGE_KEY);
   window.dispatchEvent(new StorageEvent('storage', {key: STORAGE_KEY}));
   document.documentElement.classList.remove('light', 'dark');
+  startPageLoad();
   await emulateReaderMode('light');
 });
 
 test('choosing a theme on a page without the head script says what it needs', () => {
   const pageWindow = window as unknown as Record<string, unknown>;
   Reflect.deleteProperty(pageWindow, INSTALLED_KEY);
+  const installed = pageWindow[INSTALLED_KEY];
   onTestFinished(() => {
-    pageWindow[INSTALLED_KEY] = true;
+    pageWindow[INSTALLED_KEY] = installed;
   });
 
   expect(() => chooseTheme('dark')).toThrow(/THEME_SCRIPT/);
@@ -138,9 +140,48 @@ test('the head-script toggle reports user choices and unsubscribe stops reports'
   expect(onChange).toHaveBeenCalledTimes(1);
 });
 
+test('a toggle before anything subscribes reaches the first subscriber once', async () => {
+  renderOnServer(<ThemeToggle />);
+  await userEvent.click(page.getByRole('button', {name: 'Dark mode'}));
+  const first = vi.fn();
+  onTestFinished(subscribeUserThemeChoices(first));
+  expect(first).toHaveBeenCalledExactlyOnceWith('dark');
+  const second = vi.fn();
+  onTestFinished(subscribeUserThemeChoices(second));
+  expect(second).not.toHaveBeenCalled();
+});
+
+test('a pin restored or followed from another tab is never reported as this page’s choice', () => {
+  restoreThemeChoice('dark');
+  localStorage.setItem(STORAGE_KEY, 'light');
+  window.dispatchEvent(new StorageEvent('storage', {key: STORAGE_KEY}));
+  const onChange = vi.fn();
+  onTestFinished(subscribeUserThemeChoices(onChange));
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+test('a toggle while subscribed reaches its subscribers and is never kept for a later one', async () => {
+  const first = vi.fn();
+  onTestFinished(subscribeUserThemeChoices(first));
+  renderOnServer(<ThemeToggle />);
+  await userEvent.click(page.getByRole('button', {name: 'Dark mode'}));
+  expect(first).toHaveBeenCalledExactlyOnceWith('dark');
+  const later = vi.fn();
+  onTestFinished(subscribeUserThemeChoices(later));
+  expect(later).not.toHaveBeenCalled();
+});
+
 /*
  * Helpers.
  */
+
+/**
+ * Clears what the head script kept of earlier choices, as a fresh page load starts with none.
+ * @sideEffect Replaces the head script's record on `window`.
+ */
+function startPageLoad(): void {
+  (window as unknown as Record<string, unknown>)[INSTALLED_KEY] = {};
+}
 
 /**
  * Runs the head script in `pageDocument`, as its head does.

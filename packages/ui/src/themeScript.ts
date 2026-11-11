@@ -17,6 +17,12 @@ import type {ColorScheme} from '#/palette.ts';
 /** The reader's pinned theme, or `undefined` while the page follows the system's. */
 type ThemeOverride = ColorScheme | undefined;
 
+/**
+ * What the head script keeps on `window` for this page load: a user choice made before anything
+ * subscribed, until the first subscriber takes it.
+ */
+type ThemeRecord = {pending?: {readonly choice: ThemeOverride}; isTaken?: boolean};
+
 type ThemeConfig = {
   readonly storageKey: string;
   readonly choiceEvent: string;
@@ -98,7 +104,12 @@ export function restoreThemeChoice(choice: ColorScheme | undefined, browser: Win
   browser.document.dispatchEvent(new CustomEvent(THEME_RESTORE_EVENT, {detail: {choice}}));
 }
 
-/** @sideEffect Observes only user choices made after this subscription. */
+/**
+ * Reports this page's user theme choices: each one made while subscribed, and, to the first subscriber
+ * only and once, the latest one made before anything subscribed, such as a toggle before hydration. A pin
+ * restored from storage, by `restoreThemeChoice` or from another tab, is never a user choice.
+ * @sideEffect Listens for choices, and takes the head script's record of an earlier one.
+ */
 export function subscribeUserThemeChoices(
   onChange: (choice: ColorScheme | undefined) => void,
   browser: Window = window
@@ -110,6 +121,10 @@ export function subscribeUserThemeChoices(
     }
   };
   browser.document.addEventListener(THEME_USER_CHOICE_EVENT, listener);
+  const earlier = takeEarlierChoice(browser);
+  if (earlier !== undefined) {
+    onChange(earlier.choice);
+  }
   return () => browser.document.removeEventListener(THEME_USER_CHOICE_EVENT, listener);
 }
 
@@ -131,6 +146,19 @@ export function computeNextThemeOverride(
   const shownTheme = override ?? systemTheme;
   const nextTheme: ColorScheme = shownTheme === 'light' ? 'dark' : 'light';
   return nextTheme === systemTheme ? undefined : nextTheme;
+}
+
+/** @sideEffect Takes the head script's record of a choice made before anything subscribed, at most once. */
+function takeEarlierChoice(browser: Window): {readonly choice: ThemeOverride} | undefined {
+  const record = (browser as unknown as Record<string, unknown>)[THEME_INSTALLED_KEY];
+  if (typeof record !== 'object' || record === null) {
+    return undefined;
+  }
+  const kept = record as ThemeRecord;
+  const earlier = kept.pending;
+  kept.isTaken = true;
+  kept.pending = undefined;
+  return earlier;
 }
 
 /** The theme `<html>` shows: its pinned class, or else the system's. */
@@ -221,6 +249,11 @@ function installTheme(
   };
   const keepUserChoice = (next: ThemeOverride): void => {
     keep(next);
+    // Installed below, before any press can reach here.
+    const record = (window as unknown as Record<string, ThemeRecord>)[config.installedKey] as ThemeRecord;
+    if (record.isTaken !== true) {
+      record.pending = {choice: next};
+    }
     document.dispatchEvent(new CustomEvent(config.userChoiceEvent, {detail: {choice: next}}));
   };
   document.addEventListener(
@@ -253,7 +286,7 @@ function installTheme(
     }
   });
   darkQuery.addEventListener('change', render);
-  (window as unknown as Record<string, unknown>)[config.installedKey] = true;
+  (window as unknown as Record<string, ThemeRecord>)[config.installedKey] = {};
   render();
 }
 
