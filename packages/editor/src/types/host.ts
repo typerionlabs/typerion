@@ -1,6 +1,6 @@
 import type {DependencyResolver} from '@typerionlabs/compiler';
 import type {Notebook} from '@typerionlabs/format';
-import type {SandboxSeparation} from '@typerionlabs/runtime';
+import type {PackageStores, SandboxSeparation} from '@typerionlabs/runtime';
 import type {Glyph} from '@typerionlabs/ui';
 import type {ComponentType, ReactNode} from 'react';
 
@@ -164,6 +164,11 @@ export type EditorHost = {
   readonly sandboxOrigin: (notebookId: string, store: NotebookStore) => string;
   /** How the sandbox origins stand apart from the app's, by default on a host of their own. */
   readonly sandboxSeparation?: SandboxSeparation;
+  /**
+   * Where pinned package archives may also be fetched, by language, when the language's own source
+   * lacks one. Each is a base address. Absent means the language's own source only.
+   */
+  readonly packageStores?: PackageStores;
   /** Finds what a `typerion:` import brings, for the checker. */
   readonly resolve: DependencyResolver;
 };

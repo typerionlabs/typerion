@@ -99,6 +99,7 @@ import type {
   LaneCell,
   LogLevel,
   PackagePin,
+  PackageStores,
   RunCell,
   RuntimeMessage
 } from '#/schemas/messages.ts';
@@ -137,6 +138,7 @@ type PendingRun = {
   heldCells: readonly string[];
   dependencies: RunDependencies | undefined;
   readonly moduleUrlByPackage: Readonly<Record<string, string>>;
+  readonly packageStores: PackageStores | undefined;
 };
 
 type LaneStep = Extract<CellStep, LaneCell>;
@@ -366,12 +368,14 @@ const notebook: {
   runId: number;
   steps: readonly CellStep[];
   moduleUrlByPackage: ReadonlyMap<string, string>;
+  packageStores: PackageStores | undefined;
   blockedCells: ReadonlySet<string>;
   captured: CapturedExecution | undefined;
 } = {
   runId: -1,
   steps: [],
   moduleUrlByPackage: new Map(),
+  packageStores: undefined,
   blockedCells: NO_HELD_CELLS,
   captured: undefined
 };
@@ -1074,7 +1078,8 @@ function queueNotebook(message: Extract<HostMessage, {readonly type: 'run'}>): v
     cellGenerations: message.cellGenerations,
     heldCells: message.heldCells ?? NO_CELL_NAMES,
     dependencies: message.dependencies,
-    moduleUrlByPackage: message.moduleUrlByPackage
+    moduleUrlByPackage: message.moduleUrlByPackage,
+    packageStores: message.packageStores
   };
   pendingRuns.add(pending);
   queueWork(async () => {
@@ -1289,6 +1294,7 @@ async function runNotebook(pending: PendingRun): Promise<void> {
   notebook.runId = runId;
   notebook.steps = steps;
   notebook.moduleUrlByPackage = new Map(Object.entries(pending.moduleUrlByPackage));
+  notebook.packageStores = pending.packageStores;
   notebook.captured = captured;
   invalidated.clear();
   staleCells.clear();
@@ -1815,6 +1821,7 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
       livePaths: [...cellsInWorker].map(info.computeModulePath),
       rInputOrigins: computeRInputOrigins(step, inputs),
       pins: readPins(step),
+      packageStore: readPackageStore(step),
       pythonPackages: readPythonEnvironment(step),
       fileControls: files.controls,
       inputFileReferences: files.inputReferences,
@@ -1884,6 +1891,11 @@ function readRDependencyOrigins(pending: string[]): readonly string[] {
     appendCellImports(pending, dependency);
   }
   return origins;
+}
+
+/** Only R installs from a package store. */
+function readPackageStore(step: LaneStep): string | undefined {
+  return step.language === 'r' ? notebook.packageStores?.r : undefined;
 }
 
 /** Only R installs from the CRAN pin table. Python receives its prepared wheel environment. */

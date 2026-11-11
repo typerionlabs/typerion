@@ -93,6 +93,9 @@ export const MAX_PACKAGES = 2000;
  */
 export const PACKAGE_ORIGIN = 'https://esm.sh';
 
+/** The hosts a plain `http` package store may be on, since nothing leaves the machine. */
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
+
 /** More package imports than any notebook writes, so a forged map costs little. */
 const MAX_PACKAGE_IMPORTS = 1000;
 
@@ -204,6 +207,21 @@ export const moduleUrlByPackageSchema = v.pipe(
   v.record(textSchema, packageModuleUrlSchema)
 );
 
+/**
+ * Where a language's pinned package archives may also be fetched, when its own source lacks one. The
+ * lane checks every archive against the lock's hash, so a store is trusted with nothing.
+ */
+const packageStoreUrlSchema = v.pipe(
+  v.string(),
+  v.maxLength(MAX_TEXT_LENGTH),
+  v.check(
+    isBaseAddress,
+    'A package store is an https address, or http on a loopback host, with no credentials, query or fragment.'
+  )
+);
+
+export const packageStoresSchema = v.strictObject({r: v.optional(packageStoreUrlSchema)});
+
 export const capturedGraphSchema = createCapturedGraphSchema(
   packageModuleUrlSchema,
   MAX_DROP_CELLS,
@@ -266,7 +284,8 @@ export const hostMessageSchema = v.variant('type', [
       heldCells: v.optional(cellNamesSchema),
       dependencies: v.optional(capturedGraphSchema),
       cells: runCellsSchema,
-      moduleUrlByPackage: moduleUrlByPackageSchema
+      moduleUrlByPackage: moduleUrlByPackageSchema,
+      packageStores: v.optional(packageStoresSchema)
     }),
     v.check(run => {
       const names = new Set(run.cells.map(cell => cell.name));
@@ -594,6 +613,7 @@ export const displayFailedMessageSchema = v.strictObject({
 export type RunCell = v.InferOutput<typeof runCellSchema>;
 
 export type PackagePin = v.InferOutput<typeof packagePinSchema>;
+export type PackageStores = v.InferOutput<typeof packageStoresSchema>;
 
 export type PackageEcosystem = (typeof PACKAGE_ECOSYSTEMS)[number];
 
@@ -626,6 +646,19 @@ export type RuntimeMessage = v.InferOutput<typeof runtimeMessageSchema>;
 /*
  * Helpers.
  */
+
+/**
+ * Whether `value` is an address archives may be fetched under: absolute, `https` (or `http` on a
+ * loopback host), with no credentials, query or fragment. A trailing slash is optional, since readers
+ * add the folder they need after dropping one.
+ */
+export function isBaseAddress(value: string): boolean {
+  const url = URL.parse(value);
+  if (url === null || url.username !== '' || url.password !== '' || /[?#]/.test(value)) {
+    return false;
+  }
+  return url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname));
+}
 
 /** Invalid optional diagnostics must not discard a native cell's error or file declarations. */
 export function readMissingPackage(input: unknown): MissingPackage | undefined {

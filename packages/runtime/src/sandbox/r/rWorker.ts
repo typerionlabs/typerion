@@ -107,7 +107,7 @@ async function installPackages(webR: WebR, request: LaneRunRequest): Promise<Lan
     installed,
     error,
     package: missingPackage
-  } = await installRPackages(webR, request.source, request.pins);
+  } = await installRPackages(webR, request.source, request.pins, request.packageStore);
   lifetime.signal.throwIfAborted();
   if (Object.keys(installed).length > 0) {
     postLaneReply({type: 'packages', id: request.id, installed} satisfies LaneReply);

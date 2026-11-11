@@ -14,6 +14,7 @@ export type {
   FrameTheme,
   LegendEntry,
   LogLevel,
+  PackageStores,
   RunCell,
   RuntimeMessage,
   ViewShell

@@ -65,6 +65,8 @@ export type LaneRunRequest = {
   readonly rInputOrigins: readonly string[];
   /** Each package the notebook's lock pins, by name, which the cell's packages install at. */
   readonly pins: Readonly<Record<string, PackagePin>>;
+  /** Where an R package's pinned archive may also be fetched, when CRAN lacks it. */
+  readonly packageStore?: string;
   readonly pythonPackages?: PythonPackageEnvironment;
   readonly fileControls?: readonly NativeFileStart[];
   readonly fileReferences?: readonly ReaderFileReference[];

@@ -312,7 +312,7 @@ export function NotebookView({
     editors
   );
   const sandboxOrigin = host.sandboxOrigin(notebookId, notebookStore);
-  const runtimeSession = useNotebookRuntime(sandboxOrigin, host.sandboxSeparation, mode);
+  const runtimeSession = useNotebookRuntime(sandboxOrigin, host.sandboxSeparation, mode, host.packageStores);
   const {
     runs,
     runtimeRef,

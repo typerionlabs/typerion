@@ -4,6 +4,7 @@ import {describe, expect, test} from 'vite-plus/test';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {
   hostMessageSchema,
+  isBaseAddress,
   MAX_DROP_CELLS,
   MAX_CELL_TEXT_LENGTH,
   MAX_CELL_TEXT_VALUES,
@@ -417,5 +418,58 @@ describe('chart redraw coordinate pairs', () => {
       }
     };
     expect(v.safeParse(runtimeEnvelopeSchema, malformed).success).toBe(false);
+  });
+});
+
+describe('isBaseAddress', () => {
+  test.each([
+    'https://store.example.test',
+    'https://store.example.test/r',
+    'https://store.example.test/r/',
+    'http://localhost:8080/r',
+    'http://127.0.0.1/r',
+    'http://[::1]:9000'
+  ])('accepts %s', address => {
+    expect(isBaseAddress(address)).toBe(true);
+  });
+
+  test.each([
+    'store.example.test/r',
+    '/r',
+    'http://store.example.test/r',
+    'ftp://store.example.test',
+    'https://milo:secret@store.example.test/r',
+    'https://store.example.test/r?token=1',
+    'https://store.example.test/r?',
+    'https://store.example.test/r#top',
+    'https://store.example.test/r#',
+    ''
+  ])('refuses %s', address => {
+    expect(isBaseAddress(address)).toBe(false);
+  });
+});
+
+describe('run messages with package stores', () => {
+  const message = {
+    channel: RUNTIME_CHANNEL,
+    type: 'run',
+    runId: 0,
+    cellGenerations: [],
+    cells: [],
+    moduleUrlByPackage: {}
+  };
+
+  test('parse without the field, and refuse a store that is not a base address', () => {
+    expect(v.is(hostMessageSchema, message)).toBe(true);
+    expect(v.is(hostMessageSchema, {...message, packageStores: {}})).toBe(true);
+    expect(v.is(hostMessageSchema, {...message, packageStores: {r: 'https://store.example.test/r'}})).toBe(
+      true
+    );
+    expect(v.is(hostMessageSchema, {...message, packageStores: {r: 'http://store.example.test'}})).toBe(
+      false
+    );
+    expect(v.is(hostMessageSchema, {...message, packageStores: {python: 'https://store.example.test'}})).toBe(
+      false
+    );
   });
 });

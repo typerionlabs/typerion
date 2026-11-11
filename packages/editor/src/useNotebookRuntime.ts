@@ -4,7 +4,13 @@
  */
 
 import {createRuntimeHost} from '@typerionlabs/runtime';
-import type {RuntimeHost, SandboxSeparation, TablePage, TableQuery} from '@typerionlabs/runtime';
+import type {
+  PackageStores,
+  RuntimeHost,
+  SandboxSeparation,
+  TablePage,
+  TableQuery
+} from '@typerionlabs/runtime';
 import {useEffect, useRef, useState} from 'react';
 import type {RefObject} from 'react';
 
@@ -31,7 +37,8 @@ type CellSurface = 'shown' | 'omitted';
 export function useNotebookRuntime(
   sandboxOrigin: string,
   separation: SandboxSeparation = 'host',
-  presentation: NotebookMode
+  presentation: NotebookMode,
+  packageStores?: PackageStores
 ): {
   readonly runs: RunStore;
   readonly runtimeRef: RefObject<RuntimeHost | undefined>;
@@ -57,6 +64,8 @@ export function useNotebookRuntime(
       }
     | undefined
   >(undefined);
+  // Read as a string, so a host that rebuilds its object each render doesn't restart the runtime.
+  const packageStoreR = packageStores?.r;
   const [runs] = useState(createRunStore);
   // A table asks again only when its inputs change, including after the runtime is replaced.
   const [queryTable] = useState(
@@ -76,7 +85,11 @@ export function useNotebookRuntime(
       frame,
       sandboxOrigin,
       message => runs.update(current => applyRuntimeMessage(current, message)),
-      {theme: readFrameTheme(), separation}
+      {
+        theme: readFrameTheme(),
+        separation,
+        packageStores: packageStoreR === undefined ? undefined : {r: packageStoreR}
+      }
     );
     runtimeRef.current = runtime;
     restartingRef.current?.resolve(runtime);
@@ -92,7 +105,7 @@ export function useNotebookRuntime(
       );
       runtimeRef.current = undefined;
     };
-  }, [sandboxOrigin, separation, runs, frameKey]);
+  }, [sandboxOrigin, separation, packageStoreR, runs, frameKey]);
 
   // Each presentation owns a different list. The runtime frame and live modules stay in place.
   useEffect(() => {

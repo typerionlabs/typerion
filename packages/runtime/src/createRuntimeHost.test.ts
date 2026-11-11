@@ -4,6 +4,7 @@ import {afterEach, describe, expect, inject, onTestFailed, test, vi} from 'vite-
 import {
   checkSandboxOrigin,
   createRunTracker,
+  createRuntimeHost,
   createTableQueries,
   MAX_MESSAGES_PER_SECOND
 } from '#/createRuntimeHost.ts';
@@ -183,6 +184,19 @@ describe('checkSandboxOrigin', () => {
     expect(() =>
       checkSandboxOrigin('http://mac.tail1.ts.net', 'https://mac.tail1.ts.net:80', 'port')
     ).toThrow('shares the app’s host');
+  });
+});
+
+describe('createRuntimeHost package stores', () => {
+  test('refuses a store that is not a base address when the host is created, naming the option', () => {
+    const frame = document.createElement('iframe');
+
+    expect(() =>
+      createRuntimeHost(frame, SANDBOX_ORIGIN, () => undefined, {
+        theme: 'light',
+        packageStores: {r: 'http://store.example.test/r'}
+      })
+    ).toThrow('packageStores');
   });
 });
 
