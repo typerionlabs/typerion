@@ -4,11 +4,22 @@ export type PythonPackagePin = {readonly version: string; readonly sha256: strin
 /** A single immutable wheel selected for a locked package. */
 export type PythonWheel = PythonPackagePin & {readonly name: string; readonly url: string};
 
+/**
+ * Finds the PyPI project an import names, at the wheel a notebook would pin on first use.
+ * @throws A `PythonPackageError` naming why the module can't be found or run.
+ */
+export type PythonProjectFinder = (module: string) => Promise<PythonWheel>;
+
 /** Source files and real import roots from the same checked wheel. */
 export type PythonWheelContents = {
   readonly wheel: PythonWheel;
   readonly sources: ReadonlyMap<string, string>;
   readonly modules: ReadonlySet<string>;
+  /**
+   * Every distribution its metadata's `Requires-Dist` names, normalized, whatever the requirement's
+   * markers or extras, so it is a superset of what the wheel can need.
+   */
+  readonly requires: ReadonlySet<string>;
 };
 
 /** One acquisition shares expanded-source admission across its checked wheels. */

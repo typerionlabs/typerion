@@ -3,7 +3,7 @@ import type {KyInstance} from 'ky';
 import * as v from 'valibot';
 
 import {PythonPackageError} from '#/packageErrors.ts';
-import type {PythonPackagePin, PythonWheel} from '#/types/packages.ts';
+import type {PythonPackagePin, PythonProjectFinder, PythonWheel} from '#/types/packages.ts';
 
 const PYPI_ORIGIN = 'https://pypi.org';
 const SHA256_PATTERN = /^[a-f\d]{64}$/i;
@@ -40,6 +40,74 @@ export function createPypiClient(fetchFile: typeof fetch) {
     locate: (name: string, pin: PythonPackagePin): Promise<PythonWheel> => locate(client, name, pin),
     download: (wheel: PythonWheel): Promise<Uint8Array<ArrayBuffer>> => download(client, wheel)
   };
+}
+
+/**
+ * Finds the PyPI project an import names, at its newest release's pure-Python wheel, for a notebook
+ * to pin on first use. Each module is asked once a session, except after PyPI couldn't be reached.
+ * @sideEffect The returned finder requests PyPI's newest release metadata.
+ */
+export function createPythonProjectFinder(fetchFile: typeof fetch): PythonProjectFinder {
+  const client = ky.create({fetch: fetchFile, throwHttpErrors: false, retry: 0});
+  const found = new Map<string, Promise<PythonWheel>>();
+  return module => {
+    const known = found.get(module);
+    if (known !== undefined) {
+      return known;
+    }
+    const pending = findNewest(client, module).catch((cause: unknown) => {
+      if (cause instanceof PythonPackageError && cause.code === 'network') {
+        found.delete(module);
+      }
+      throw cause;
+    });
+    found.set(module, pending);
+    return pending;
+  };
+}
+
+/**
+ * The newest release's pure-Python wheel of the project named like `module`. A release with none can't
+ * run in the browser, and older releases aren't searched.
+ * @sideEffect Requests PyPI's project metadata.
+ */
+async function findNewest(client: KyInstance, module: string): Promise<PythonWheel> {
+  const unreachable = `PyPI could not be reached for \`${module}\`.`;
+  const response = await client
+    .get(`${PYPI_ORIGIN}/pypi/${encodeURIComponent(module)}/json`)
+    .catch((cause: unknown) => {
+      throw new PythonPackageError('network', unreachable, {cause});
+    });
+  if (MISSING_STATUSES.has(response.status)) {
+    throw new PythonPackageError(
+      'missing-project',
+      `\`${module}\` is not a Pyodide package or a PyPI project.`
+    );
+  }
+  if (!response.ok) {
+    throw new PythonPackageError('network', unreachable);
+  }
+  const parsed = v.safeParse(releaseSchema, await readMetadata(response, module));
+  if (!parsed.success) {
+    throw new PythonPackageError(
+      'invalid-metadata',
+      `PyPI returned invalid release metadata for ${module}.`,
+      {
+        cause: parsed.issues
+      }
+    );
+  }
+  const {info, urls} = parsed.output;
+  const wheel = urls.find(
+    file => file.packagetype === 'bdist_wheel' && PURE_WHEEL_PATTERN.test(file.filename)
+  );
+  if (wheel === undefined) {
+    throw new PythonPackageError(
+      'unsupported-wheel',
+      `\`${module}\` ${info.version} has no pure-Python wheel on PyPI, so it cannot run in the browser.`
+    );
+  }
+  return {name: module, version: info.version, sha256: wheel.digests.sha256.toLowerCase(), url: wheel.url};
 }
 
 /** @sideEffect Requests the locked release, never a project's latest release. */

@@ -8,6 +8,7 @@ import type {
   PythonWheel
 } from '@typerionlabs/python';
 import {readPyodideDistribution} from '@typerionlabs/python/distribution';
+import {PythonPackageError} from '@typerionlabs/python/errors';
 import {beforeEach, describe, expect, it, vi} from 'vite-plus/test';
 
 import {computePythonClosureDigest} from '#/pythonLock.ts';
@@ -15,8 +16,10 @@ import {createPythonPackageTools} from '#/pythonPackages.ts';
 
 vi.mock('@typerionlabs/python/distribution', () => ({readPyodideDistribution: vi.fn()}));
 
-const FIXTURES: Record<'valid' | 'wrongModule', {readonly bytes: string; readonly sha256: string}> =
-  JSON.parse(readFileSync(new URL('../fixtures/python-wheels.json', import.meta.url), 'utf8'));
+const FIXTURES: Record<
+  'valid' | 'wrongModule' | 'requiring' | 'shadowing' | 'namespaceA' | 'namespaceB',
+  {readonly bytes: string; readonly sha256: string}
+> = JSON.parse(readFileSync(new URL('../fixtures/python-wheels.json', import.meta.url), 'utf8'));
 const PIN = {version: '1.0.0', sha256: FIXTURES.valid.sha256};
 const OTHER_PIN = {version: '1.0.0', sha256: FIXTURES.wrongModule.sha256};
 const SDK_PIN = {version: '2.0.0', sha256: 'a'.repeat(64)};
@@ -197,7 +200,11 @@ describe('locked Python package preparation', () => {
     expect(result.environment).toBeUndefined();
     expect(result.sources.size).toBe(0);
     expect(result.packageFailures).toEqual([
-      {ecosystem: 'pypi', name: 'milo-typed', reason: expect.stringContaining('no checked provider')}
+      {
+        ecosystem: 'pypi',
+        name: 'milo-typed',
+        reason: expect.stringContaining('No package pinned in this notebook provides')
+      }
     ]);
     expect(
       result.problems.map(problem => ({cell: problem.cell, span: problem.span, code: problem.code}))
@@ -571,7 +578,7 @@ describe('lazy native resolution integration', () => {
   });
 
   it.each(['empty', 'complete'] as const)(
-    'never guesses a distribution from an unprovided import with an %s lock',
+    'never guesses a distribution from an unprovided import with an %s lock and no project finder',
     async kind => {
       const resolve = vi.fn<PythonPackageResolver['resolve']>();
       const loadResolver = vi.fn(async () => ({resolve}));
@@ -583,7 +590,7 @@ describe('lazy native resolution integration', () => {
 
       expect(result.packageFailures[0]).toMatchObject({
         name: 'jwt',
-        reason: expect.stringContaining('explicitly pinned [pypi]')
+        reason: expect.stringContaining('No package pinned in this notebook provides')
       });
       expect(result.environment).toBeUndefined();
       expect(result.lockAdditions).toEqual({});
@@ -592,6 +599,269 @@ describe('lazy native resolution integration', () => {
       expect(network).toHaveBeenCalledTimes(kind === 'complete' ? 2 : 0);
     }
   );
+});
+
+describe('finding a project for an unpinned import', () => {
+  it('pins the PyPI project an unpinned import names as a new root, at the version the finder chose', async () => {
+    const findProject = vi.fn(async () => wheel('milo_typed'));
+    const resolve = vi
+      .fn<PythonPackageResolver['resolve']>()
+      .mockResolvedValue(resolved([wheel('milo-typed')]));
+    const result = await createPythonPackageTools(
+      wheelFetch([]),
+      async () => ({resolve}),
+      findProject
+    ).prepare(await notebook('import milo_typed'));
+
+    expect(findProject).toHaveBeenCalledWith('milo_typed');
+    expect(resolve).toHaveBeenCalledWith(['milo-typed==1.0.0'], []);
+    expect(result.packageFailures).toEqual([]);
+    expect(result.lockAdditions).toEqual({pypi: {'milo-typed': PIN}});
+    expect(result.runEnvironment?.wheels.map(entry => entry.name)).toEqual(['milo-typed']);
+  });
+
+  it('keeps a hand pin made before any import, which decides the version, and asks PyPI for nothing', async () => {
+    const findProject = vi.fn(async () => wheel('milo_typed', 'valid', '9.0.0'));
+    const resolve = vi
+      .fn<PythonPackageResolver['resolve']>()
+      .mockResolvedValue(resolved([wheel('milo-typed')]));
+    const result = await createPythonPackageTools(
+      wheelFetch([]),
+      async () => ({resolve}),
+      findProject
+    ).prepare(await notebook('import milo_typed', {'milo-typed': {version: '1.0.0', sha256: undefined}}));
+
+    expect(findProject).not.toHaveBeenCalled();
+    expect(resolve).toHaveBeenCalledWith(['milo-typed==1.0.0'], []);
+    expect(result.lockAdditions).toEqual({pypi: {'milo-typed': PIN}});
+  });
+
+  it('never asks for a project under the locked policy a published notebook runs with', async () => {
+    const findProject = vi.fn(async () => wheel('milo_typed'));
+    const result = await createPythonPackageTools(wheelFetch([]), undefined, findProject).prepare(
+      await notebook('import milo_typed'),
+      'locked'
+    );
+
+    expect(findProject).not.toHaveBeenCalled();
+    expect(result.packageFailures[0]).toMatchObject({name: 'milo_typed'});
+  });
+
+  it("shows the finder's refusal at the import that named the project", async () => {
+    const reason = '`torch` 2.15.0 has no pure-Python wheel on PyPI, so it cannot run in the browser.';
+    const findProject = vi.fn(async () => {
+      throw new PythonPackageError('unsupported-wheel', reason);
+    });
+    const source = 'import torch';
+    const result = await createPythonPackageTools(wheelFetch([]), undefined, findProject).prepare(
+      await notebook(source)
+    );
+
+    expect(result.packageFailures).toEqual([{ecosystem: 'pypi', name: 'torch', reason}]);
+    expect(result.problems).toEqual([
+      expect.objectContaining({span: {from: source.indexOf('torch'), to: source.length}, message: reason})
+    ]);
+  });
+
+  it('refuses a found project whose wheel lacks the module the import names', async () => {
+    const findProject = vi.fn(async () => wheel('other_module', 'valid'));
+    const resolve = vi
+      .fn<PythonPackageResolver['resolve']>()
+      .mockResolvedValue(resolved([wheel('other-module')]));
+    const result = await createPythonPackageTools(
+      wheelFetch([]),
+      async () => ({resolve}),
+      findProject
+    ).prepare(await notebook('import other_module'));
+
+    expect(result.packageFailures[0]).toMatchObject({
+      name: 'other_module',
+      reason:
+        "The PyPI project `other_module` has no module `other_module`. Pin the project that provides it in the notebook's lock."
+    });
+  });
+
+  it('keeps a pinned root no cell imports in the lock, lists it as unimported, and leaves it out of the run', async () => {
+    const resolve = vi
+      .fn<PythonPackageResolver['resolve']>()
+      .mockResolvedValue(resolved([wheel('different-project'), wheel('other-project', 'wrongModule')]));
+    const roots = {
+      'different-project': {version: '1.0.0', sha256: undefined},
+      'other-project': {version: '1.0.0', sha256: undefined}
+    };
+    const result = await createPythonPackageTools(wheelFetch([]), async () => ({resolve})).prepare(
+      await notebook('import milo_typed', roots)
+    );
+
+    expect(result.packageFailures).toEqual([]);
+    expect(result.environment?.wheels.map(entry => entry.name)).toEqual([
+      'different-project',
+      'other-project'
+    ]);
+    expect(result.runEnvironment?.wheels.map(entry => entry.name)).toEqual(['different-project']);
+    expect(result.runEnvironment?.modules).toEqual([
+      {module: 'milo_typed', packageName: 'different-project'}
+    ]);
+    expect(result.unimportedRoots).toEqual(['other-project']);
+  });
+});
+
+describe('reviewed edges of finding and running packages', () => {
+  it('keeps what an imported wheel requires in the run, through a pinned wheel and an SDK package', async () => {
+    const resolve = vi
+      .fn<PythonPackageResolver['resolve']>()
+      .mockResolvedValue(
+        resolved(
+          [wheel('milo-needs', 'requiring'), wheel('other-project', 'wrongModule')],
+          [{name: 'sdk-package', ...SDK_PIN}]
+        )
+      );
+    const roots = {
+      'milo-needs': {version: '1.0.0', sha256: undefined},
+      'other-project': {version: '1.0.0', sha256: undefined}
+    };
+    const result = await createPythonPackageTools(wheelFetch([]), async () => ({resolve})).prepare(
+      await notebook('import milo_needs', roots)
+    );
+
+    expect(result.packageFailures).toEqual([]);
+    expect(result.runEnvironment?.wheels.map(entry => entry.name)).toEqual(['milo-needs', 'other-project']);
+    expect(result.runEnvironment?.pyodide.map(pin => pin.name)).toEqual(['sdk-package']);
+    expect(result.unimportedRoots).toEqual(['other-project']);
+  });
+
+  it("refuses two wheels whose regular modules share a name, so one can't take the other's import", async () => {
+    const resolve = vi
+      .fn<PythonPackageResolver['resolve']>()
+      .mockResolvedValue(resolved([wheel('milo-typed'), wheel('milo-shadow', 'shadowing')]));
+    const roots = {
+      'milo-typed': {version: '1.0.0', sha256: undefined},
+      'milo-shadow': {version: '1.0.0', sha256: undefined}
+    };
+    const result = await createPythonPackageTools(wheelFetch([]), async () => ({resolve})).prepare(
+      await notebook('import milo_typed', roots)
+    );
+
+    expect(result.packageFailures).toEqual([
+      {
+        ecosystem: 'pypi',
+        name: 'milo_typed',
+        reason: 'Python packages milo-typed and milo-shadow both provide module milo_typed.'
+      }
+    ]);
+    expect(result.runEnvironment).toBeUndefined();
+  });
+
+  it('runs every wheel that shares an imported namespace package, and lists none of them as unimported', async () => {
+    const resolve = vi
+      .fn<PythonPackageResolver['resolve']>()
+      .mockResolvedValue(
+        resolved([wheel('milo-space-a', 'namespaceA'), wheel('milo-space-b', 'namespaceB')])
+      );
+    const roots = {
+      'milo-space-a': {version: '1.0.0', sha256: undefined},
+      'milo-space-b': {version: '1.0.0', sha256: undefined}
+    };
+    const result = await createPythonPackageTools(wheelFetch([]), async () => ({resolve})).prepare(
+      await notebook('import milo_space.alpha\nimport milo_space.beta', roots)
+    );
+
+    expect(result.packageFailures).toEqual([]);
+    expect(result.runEnvironment?.wheels.map(entry => entry.name).toSorted()).toEqual([
+      'milo-space-a',
+      'milo-space-b'
+    ]);
+    expect(result.unimportedRoots).toEqual([]);
+  });
+
+  it('pins every project it finds, and shows each refusal at its own import', async () => {
+    const findProject = vi.fn(async (module: string) => {
+      if (module === 'nump') {
+        throw new PythonPackageError('missing-project', '`nump` is not a Pyodide package or a PyPI project.');
+      }
+      return wheel('milo_typed');
+    });
+    const resolve = vi
+      .fn<PythonPackageResolver['resolve']>()
+      .mockResolvedValue(resolved([wheel('milo-typed')]));
+    const source = 'import nump\nimport milo_typed';
+    const result = await createPythonPackageTools(
+      wheelFetch([]),
+      async () => ({resolve}),
+      findProject
+    ).prepare(await notebook(source));
+
+    expect(result.lockAdditions).toEqual({pypi: {'milo-typed': PIN}});
+    expect(result.packageFailures).toEqual([
+      {ecosystem: 'pypi', name: 'nump', reason: '`nump` is not a Pyodide package or a PyPI project.'}
+    ]);
+    expect(result.problems.map(problem => problem.span)).toEqual([
+      {from: source.indexOf('nump'), to: source.indexOf('\n')}
+    ]);
+  });
+
+  it("shows a found project's resolution failure at its own import, not at a hand pin's", async () => {
+    const findProject = vi.fn(async () => wheel('other_module', 'wrongModule'));
+    const resolve = vi
+      .fn<PythonPackageResolver['resolve']>()
+      .mockResolvedValueOnce(resolved([wheel('different-project')]))
+      .mockRejectedValueOnce(new Error('Requires-Python >=3.99'));
+    const source = 'import milo_typed\nimport other_module';
+    const result = await createPythonPackageTools(
+      wheelFetch([]),
+      async () => ({resolve}),
+      findProject
+    ).prepare(await notebook(source, {'different-project': {version: '1.0.0', sha256: undefined}}));
+
+    expect(result.packageFailures).toEqual([expect.objectContaining({name: 'other_module'})]);
+    expect(result.problems.map(problem => problem.span)).toEqual([
+      {from: source.indexOf('other_module'), to: source.length}
+    ]);
+  });
+
+  it.each([
+    [
+      'the editor, which looks projects up',
+      'lookup',
+      "No package pinned in this notebook provides Python module `milo_typed`. Pin the project that provides it in the notebook's lock."
+    ],
+    [
+      'a CLI, which looks nothing up',
+      'no-lookup',
+      "No package pinned in this notebook provides Python module `milo_typed`. Open the notebook in the editor, which finds it on PyPI and pins it, or pin the project that provides it in the notebook's lock."
+    ]
+  ] as const)(
+    'names the remedy %s offers for a hand pin without the module',
+    async (_surface, surface, reason) => {
+      const lookup = vi.fn(async () => wheel('milo_typed'));
+      const findProject = surface === 'lookup' ? lookup : undefined;
+      const resolve = vi
+        .fn<PythonPackageResolver['resolve']>()
+        .mockResolvedValue(resolved([wheel('milo-typed', 'wrongModule')]));
+      const result = await createPythonPackageTools(
+        wheelFetch([]),
+        async () => ({resolve}),
+        findProject
+      ).prepare(await notebook('import milo_typed', {'milo-typed': {version: '1.0.0', sha256: undefined}}));
+
+      expect(result.packageFailures).toEqual([{ecosystem: 'pypi', name: 'milo-typed', reason}]);
+      expect(lookup).not.toHaveBeenCalled();
+    }
+  );
+
+  it('lists every pin when no cell imports one, and none when a failed check cannot tell', async () => {
+    const tools = createPythonPackageTools(wheelFetch([]));
+    const idle = await tools.prepare(
+      await notebook('x = 1', {'milo-typed': PIN, 'other-project': OTHER_PIN})
+    );
+    const failed = await tools.prepare(
+      await notebook('import milo_typed', {'milo-typed': {version: '1.0.0', sha256: undefined}})
+    );
+
+    expect(idle.unimportedRoots).toEqual(['milo-typed', 'other-project']);
+    expect(failed.packageFailures).not.toEqual([]);
+    expect(failed.unimportedRoots).toBeUndefined();
+  });
 });
 
 async function notebook(
@@ -650,7 +920,7 @@ function resolved(
   return {
     wheels: wheels.map(entry => ({
       ...entry,
-      bytes: bytes(entry.sha256 === PIN.sha256 ? 'valid' : 'wrongModule')
+      bytes: bytes(readVariant(entry.sha256))
     })),
     pyodide
   };
@@ -661,7 +931,7 @@ function wheelFetch(wheels: readonly PythonWheel[], substitute?: keyof typeof FI
     const url = input instanceof Request ? input.url : String(input);
     const artifact = wheels.find(entry => entry.url === url);
     if (artifact !== undefined) {
-      return new Response(bytes(substitute ?? (artifact.sha256 === PIN.sha256 ? 'valid' : 'wrongModule')));
+      return new Response(bytes(substitute ?? readVariant(artifact.sha256)));
     }
     const release = wheels.find(entry => url === `https://pypi.org/pypi/${entry.name}/${entry.version}/json`);
     if (release !== undefined) {
@@ -682,4 +952,11 @@ function wheelFetch(wheels: readonly PythonWheel[], substitute?: keyof typeof FI
     }
     throw new Error(`Unexpected network request: ${url}`);
   });
+}
+
+function readVariant(sha256: string): keyof typeof FIXTURES {
+  const variant = (Object.keys(FIXTURES) as (keyof typeof FIXTURES)[]).find(
+    name => FIXTURES[name].sha256 === sha256
+  );
+  return variant ?? 'wrongModule';
 }

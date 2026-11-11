@@ -1,6 +1,7 @@
-import {describe, expect, it} from 'vite-plus/test';
+import {describe, expect, it, vi} from 'vite-plus/test';
 
-import {createPypiClient} from '#/pypiClient.ts';
+import {PythonPackageError} from '#/packageErrors.ts';
+import {createPypiClient, createPythonProjectFinder} from '#/pypiClient.ts';
 
 const NAME = 'example-project';
 const VERSION = '1.2.3';
@@ -129,5 +130,66 @@ describe('PyPI metadata boundary', () => {
     const client = createPypiClient((async () => new Response(null, {status: 503})) as typeof fetch);
 
     await expect(client.locate(NAME, PIN)).rejects.toMatchObject({code: 'network'});
+  });
+});
+
+describe('finding the project an import names', () => {
+  it("pins the newest release's pure-Python wheel, asking PyPI once a session", async () => {
+    const fetchFile = vi.fn(async () =>
+      Response.json(
+        release([
+          artifact('example_project-1.2.3.tar.gz', OTHER_HASH, 'sdist'),
+          artifact('example_project-1.2.3-py3-none-any.whl')
+        ])
+      )
+    );
+    const find = createPythonProjectFinder(fetchFile as unknown as typeof fetch);
+
+    await expect(find(NAME)).resolves.toEqual({name: NAME, ...PIN, url: WHEEL_URL});
+    await find(NAME);
+
+    expect(fetchFile).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [
+      'no such project',
+      () => new Response('', {status: 404}),
+      'missing-project',
+      `\`${NAME}\` is not a Pyodide package or a PyPI project.`
+    ],
+    [
+      'a newest release with no pure-Python wheel',
+      () => Response.json(release([artifact('example_project-1.2.3-cp312-cp312-manylinux_x86_64.whl')])),
+      'unsupported-wheel',
+      `\`${NAME}\` ${VERSION} has no pure-Python wheel on PyPI, so it cannot run in the browser.`
+    ],
+    [
+      'PyPI answering with an error',
+      () => new Response('', {status: 503}),
+      'network',
+      `PyPI could not be reached for \`${NAME}\`.`
+    ]
+  ])('refuses %s in the words the prototype used', async (_case, answer, code, message) => {
+    const find = createPythonProjectFinder((async () => answer()) as unknown as typeof fetch);
+
+    await expect(find(NAME)).rejects.toEqual(expect.objectContaining({code, message}));
+  });
+
+  it('asks again after PyPI could not be reached, and keeps a refusal that PyPI gave', async () => {
+    const answers = [
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      () => Promise.resolve(Response.json(release([artifact('example_project-1.2.3-py3-none-any.whl')]))),
+      () => Promise.resolve(new Response('', {status: 404}))
+    ];
+    const fetchFile = vi.fn(async () => (answers.shift() ?? answers[0])?.());
+    const find = createPythonProjectFinder(fetchFile as unknown as typeof fetch);
+
+    await expect(find(NAME)).rejects.toBeInstanceOf(PythonPackageError);
+    await expect(find(NAME)).resolves.toMatchObject({version: VERSION});
+    await expect(find('missing_project')).rejects.toMatchObject({code: 'missing-project'});
+    await expect(find('missing_project')).rejects.toMatchObject({code: 'missing-project'});
+
+    expect(fetchFile).toHaveBeenCalledTimes(3);
   });
 });

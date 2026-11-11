@@ -1,3 +1,5 @@
+import {createPythonProjectFinder} from '@typerionlabs/python/pypi';
+
 import {serveNotebookChecker} from '#/checkerService.ts';
 import {createCompileTools} from '#/compileTools.ts';
 import {loadTsrsChecker} from '#/tsrsChecker.ts';
@@ -25,6 +27,8 @@ serveNotebookChecker(globalThis as unknown as CheckerPort, async reportProgress 
     async () => {
       const {createPythonPackageResolver} = await import('@typerionlabs/python/resolver');
       return createPythonPackageResolver(reportingFetch);
-    }
+    },
+    // The editor pins the PyPI project an unpinned import names, on first use.
+    createPythonProjectFinder(reportingFetch)
   );
 });

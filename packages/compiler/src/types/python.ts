@@ -33,7 +33,15 @@ export type PythonChecker = {
 
 export type PythonPackageCheck = {
   readonly sources: ReadonlyMap<string, string>;
+  /** Every pinned package, which the lock records. */
   readonly environment: PythonPackageEnvironment | undefined;
+  /** Only what the cells' imports need, which a run installs. */
+  readonly runEnvironment: PythonPackageEnvironment | undefined;
+  /**
+   * The `[pypi]` roots no cell imports, by normalized name, which stay until the author removes them.
+   * `undefined` when the check stopped, since a stopped check can't tell what each root provides.
+   */
+  readonly unimportedRoots: readonly string[] | undefined;
   readonly closureSha256: string | undefined;
   readonly lockAdditions: LockTables;
   readonly packageFailures: readonly PackageFailure[];

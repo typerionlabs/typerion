@@ -146,6 +146,52 @@ describe.shuffle('buildNotebook', () => {
     expect(reopened.notebook?.lock).toEqual(notebook.lock);
   });
 
+  it('PyPI: lists a pin no cell imports, and leaves the list out when the build stops before checking packages', async () => {
+    const pinned = await readLockedPythonWheelNotebook();
+    const idle = readPythonNotebook([['values', 'import os\n__all__ = []']], 'export const answer = 1;');
+    const stopped = readPythonNotebook(
+      [['values', 'import os\n__all__ = []']],
+      'import {x} from "cell:1bad";\nexport const answer = x;'
+    );
+    const fresh = await loadCompileTools({fetch: createPythonWheelFetch('valid')});
+
+    const listed = await buildNotebook(fresh, {...idle, lock: pinned.lock}, resolveNode);
+    const unchecked = await buildNotebook(fresh, {...stopped, lock: pinned.lock}, resolveNode);
+
+    expect(listed.unimportedPins).toEqual({pypi: ['milo-typed']});
+    expect(unchecked.problems).not.toEqual([]);
+    expect(unchecked.unimportedPins).toBeUndefined();
+  });
+
+  it('PyPI: lists every pin for a notebook without Python cells, and leaves the list out when the check stops', async () => {
+    const pinned = await readLockedPythonWheelNotebook();
+    const noPython = readNotebookFile(
+      [
+        '---',
+        'typerion: 1',
+        'title: Pins',
+        '---',
+        '',
+        '```ts {#answer}',
+        'export const answer = 1;',
+        '```',
+        ''
+      ].join('\n')
+    ).notebook;
+    if (noPython === undefined) {
+      throw new Error('Expected the notebook without Python cells to read.');
+    }
+    const fresh = await loadCompileTools({fetch: createPythonWheelFetch('valid')});
+    const refused = await loadCompileTools({fetch: createPythonWheelFetch('wrongModule')});
+
+    const listed = await buildNotebook(fresh, {...noPython, lock: pinned.lock}, resolveNode);
+    const stopped = await buildNotebook(refused, pinned, resolveNode);
+
+    expect(listed.unimportedPins).toEqual({pypi: ['milo-typed']});
+    expect(stopped.packageFailures).not.toEqual([]);
+    expect(stopped.unimportedPins).toBeUndefined();
+  });
+
   it('PyPI: removes a resolved closure after its final authored root is removed', async () => {
     const previous = await readLockedPythonWheelNotebook();
     const source = readPythonNotebook([['values', 'import os\n__all__ = []']], 'export const answer = 1;');

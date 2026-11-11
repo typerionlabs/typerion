@@ -204,6 +204,9 @@ export async function buildNotebook(
     lockAdditions: computeLockAdditions(notebook.lock, packages, acquisition),
     packageFailures: [...listPackageFailures(packages, acquisition), ...pythonPackages.packageFailures],
     lockUpdates: computePythonLockUpdates(notebook, pythonPackages),
+    ...(pythonPackages.unimportedRoots === undefined
+      ? {}
+      : {unimportedPins: {pypi: pythonPackages.unimportedRoots}}),
     ...(notebook.lock.imports === undefined && acquired.nodes.length === 0 ? {} : {importPins: acquired.pins})
   };
   if (problems.some(checkStopsRun)) {
@@ -230,7 +233,7 @@ export async function buildNotebook(
       moduleUrlByPackage,
       definitionPositionsByCell,
       valueExportsByCell: valueExports.cells,
-      pythonPackages: pythonPackages.environment,
+      pythonPackages: pythonPackages.runEnvironment,
       ...(acquired.imports.size === 0
         ? {}
         : {
@@ -860,13 +863,17 @@ function readPythonDirectPins(
   if (additions === undefined) {
     return authored;
   }
-  return Object.fromEntries(
-    Object.entries(authored).map(([name, pin]) => {
+  const authoredNames = new Set(Object.keys(authored).map(normalizePythonPackageName));
+  // A project a check found for an unpinned import joins the pins the author wrote.
+  const found = Object.entries(additions).filter(([name]) => !authoredNames.has(name));
+  return Object.fromEntries([
+    ...Object.entries(authored).map(([name, pin]) => {
       const canonical = normalizePythonPackageName(name);
       const addition = Object.hasOwn(additions, canonical) ? additions[canonical] : undefined;
-      return [name, addition ?? pin];
-    })
-  );
+      return [name, addition ?? pin] as const;
+    }),
+    ...found
+  ]);
 }
 
 function readPythonResolvedPins(

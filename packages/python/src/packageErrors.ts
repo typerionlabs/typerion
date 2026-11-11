@@ -2,6 +2,7 @@
 export class PythonPackageError extends Error {
   readonly code:
     | 'network'
+    | 'missing-project'
     | 'missing-release'
     | 'unsupported-wheel'
     | 'integrity'

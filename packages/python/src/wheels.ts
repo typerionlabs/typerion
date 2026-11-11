@@ -2,6 +2,7 @@ import {Inflate} from 'fflate';
 
 import {computeSha256} from '#/hash.ts';
 import {PythonPackageError} from '#/packageErrors.ts';
+import {normalizePythonPackageName} from '#/packageNames.ts';
 import {createPypiClient} from '#/pypiClient.ts';
 import type {
   PythonPackagePin,
@@ -27,6 +28,12 @@ type ArchiveScan = {
 /*
  * Constants.
  */
+
+/** A wheel's own metadata, which names what it requires. */
+const METADATA_PATH_PATTERN = /^[^/]+\.dist-info\/METADATA$/;
+
+/** Python reads metadata headers in any case, as an email's are read. */
+const REQUIRES_DIST_PATTERN = /^Requires-Dist:\s*([A-Za-z0-9][A-Za-z0-9._-]*)/gim;
 
 const MAX_FILE_SOURCE_BYTES = 8_000_000;
 const MAX_WHEEL_SOURCE_BYTES = 32_000_000;
@@ -105,14 +112,21 @@ function readContents(
       sourceBytes: 0
     };
     const sources = new Map<string, string>();
+    const requires = new Set<string>();
     readWheelArchiveEntries(bytes, MAX_WHEEL_ARCHIVE_ENTRIES, file => {
+      if (METADATA_PATH_PATTERN.test(file.name)) {
+        checkMetadataSize(file);
+        for (const name of readRequiredNames(SOURCE_DECODER.decode(readArchiveSource(bytes, file)))) {
+          requires.add(name);
+        }
+      }
       const path = admitArchiveEntry(file, scan, budget);
       if (path !== undefined) {
         sources.set(path, SOURCE_DECODER.decode(readArchiveSource(bytes, file)));
       }
     });
     budget.bytes += scan.sourceBytes;
-    return {wheel, sources, modules: scan.modules};
+    return {wheel, sources, modules: scan.modules, requires};
   } catch (cause) {
     const reason = cause instanceof Error ? cause.message : String(cause);
     const code = cause instanceof PythonPackageError ? cause.code : 'invalid-wheel';
@@ -256,6 +270,23 @@ function installedPath(path: string): string | undefined {
     return rest.join('/');
   }
   return undefined;
+}
+
+/** A wheel's metadata is read whole, so a size past any real one is refused before it inflates. */
+function checkMetadataSize(file: WheelArchiveEntry): void {
+  if (file.originalSize > MAX_FILE_SOURCE_BYTES) {
+    throw new PythonPackageError(
+      'source-limit',
+      `A Python wheel's metadata is limited to ${MAX_FILE_SOURCE_BYTES} bytes.`
+    );
+  }
+}
+
+/** `Requires-Dist: idna (>=2.5) ; extra == "socks"` names `idna`. */
+function readRequiredNames(metadata: string): readonly string[] {
+  return [...metadata.matchAll(REQUIRES_DIST_PATTERN)].flatMap(match =>
+    match[1] === undefined ? [] : [normalizePythonPackageName(match[1])]
+  );
 }
 
 function runtimeModule(path: string): string | undefined {

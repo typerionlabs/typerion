@@ -117,6 +117,38 @@ describe('verified wheel sources', () => {
   });
 });
 
+describe('wheel requirements', () => {
+  it("names every distribution its metadata requires, normalized, whatever the requirement's markers", async () => {
+    const bytes = archive({
+      'actual.py': 'pass\n',
+      'actual-1.0.0.dist-info/METADATA': [
+        'Metadata-Version: 2.1',
+        'Name: actual',
+        'Version: 1.0.0',
+        'Requires-Dist: Idna (>=2.5)',
+        'Requires-Dist: PySocks!=1.5.7; extra == "socks"',
+        'Requires-Dist: typing_extensions; python_version < "3.8"',
+        ''
+      ].join('\n')
+    });
+
+    const contents = await offlineClient().read(await wheelFor(bytes), bytes);
+
+    expect(contents.requires).toEqual(new Set(['idna', 'pysocks', 'typing-extensions']));
+  });
+
+  it('refuses metadata past the size of any real one before inflating it', async () => {
+    const bytes = archive({
+      'actual.py': 'pass\n',
+      'actual-1.0.0.dist-info/METADATA': `Name: actual\n${'#'.repeat(MAX_SOURCE_FILE_BYTES + 1)}`
+    });
+
+    await expect(offlineClient().read(await wheelFor(bytes), bytes)).rejects.toMatchObject({
+      code: 'source-limit'
+    });
+  });
+});
+
 describe('wheel integrity boundary', () => {
   it('checks downloaded bytes against the lock before reading the archive', async () => {
     const admitted = archive({'actual.py': 'value = 1\n'});

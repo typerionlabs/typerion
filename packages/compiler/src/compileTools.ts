@@ -1,5 +1,6 @@
 import type {Cell, Notebook} from '@typerionlabs/format';
-import type {PythonPackageResolver} from '@typerionlabs/python';
+import type {PythonPackageResolver, PythonProjectFinder} from '@typerionlabs/python';
+import {normalizePythonPackageName} from '@typerionlabs/python/names';
 
 import {createCdnClient} from '#/cdnClient.ts';
 import {BUILT_IN_MODULES_PATH, computeBaseFiles, PROGRAM_ROOT} from '#/notebookProgram.ts';
@@ -100,6 +101,8 @@ const EMPTY_PYTHON_SOURCES: ReadonlyMap<string, string> = new Map();
 const EMPTY_PYTHON_PACKAGES: PythonPackageCheck = {
   sources: EMPTY_PYTHON_SOURCES,
   environment: undefined,
+  runEnvironment: undefined,
+  unimportedRoots: [],
   closureSha256: undefined,
   lockAdditions: {},
   packageFailures: [],
@@ -118,7 +121,8 @@ export function createCompileTools(
   checker: TypeScriptChecker,
   fetchFile: typeof fetch,
   loadPython: () => Promise<PythonChecker> = () => loadBrowserPythonChecker(fetchFile),
-  loadPackageResolver?: () => Promise<PythonPackageResolver>
+  loadPackageResolver?: () => Promise<PythonPackageResolver>,
+  findPythonProject?: PythonProjectFinder
 ): CompileTools {
   let session: {readonly key: string; readonly session: TypeScriptSession} | undefined;
   const openFiles = new Map<string, string>();
@@ -138,12 +142,14 @@ export function createCompileTools(
     policy?: 'resolve' | 'locked'
   ): Promise<PythonPackageCheck> => {
     if (!notebook.cells.some(cell => cell.language === 'py')) {
-      return EMPTY_PYTHON_PACKAGES;
+      // With no Python cell, every pin is one no cell imports.
+      const roots = Object.keys(notebook.lock.packages.pypi ?? {}).map(normalizePythonPackageName);
+      return {...EMPTY_PYTHON_PACKAGES, unimportedRoots: [...new Set(roots)].toSorted()};
     }
     const loading =
       pythonState.packages ??
       import('#/pythonPackages.ts').then(({createPythonPackageTools}) =>
-        createPythonPackageTools(fetchFile, loadPackageResolver)
+        createPythonPackageTools(fetchFile, loadPackageResolver, findPythonProject)
       );
     pythonState.packages = loading;
     const packages = await loading.catch(error => {
