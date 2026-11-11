@@ -36,6 +36,9 @@ Older assets remain until the generated `dist/sandbox` directory is removed for 
 E2e startup opens a disposable draft before timed cases, so cold dev-server compilation does not consume
 their assertion time. Each case still starts with its own browser storage.
 
+Editor tests admit the installed KaTeX fonts even when dependencies are hoisted outside the workspace.
+The general filesystem restriction stays enabled.
+
 ## Dev server
 
 `bun run dev` serves the local app at `http://127.0.0.1:5380`, on this machine only.

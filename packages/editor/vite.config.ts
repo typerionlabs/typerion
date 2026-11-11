@@ -1,5 +1,7 @@
+import {fileURLToPath} from 'node:url';
+
 import {readEditorTestPort} from '@typerionlabs/config/testPorts';
-import {defineConfig} from 'vite-plus';
+import {defineConfig, searchForWorkspaceRoot} from 'vite-plus';
 import {playwright} from 'vite-plus/test/browser-playwright';
 import type {BrowserCommandContext} from 'vitest/node';
 
@@ -9,7 +11,11 @@ import type {ViewFrameReading} from '#/runtimePage.fixture.tsx';
  * Constants.
  */
 
+const PACKAGE_ROOT = fileURLToPath(new URL('.', import.meta.url));
 const TEST_PAGE_PORT = readEditorTestPort(process.env);
+
+/** Hoisting can place these stylesheet assets outside the test workspace. */
+const KATEX_FONT_DIR = fileURLToPath(new URL('./fonts/', import.meta.resolve('katex/dist/katex.min.css')));
 
 /** These suites must work without browser globals, including the file-naming helper. */
 const NODE_SUITES = [
@@ -37,6 +43,7 @@ const NODE_SUITES = [
  */
 
 export default defineConfig({
+  server: {fs: {allow: [searchForWorkspaceRoot(PACKAGE_ROOT), KATEX_FONT_DIR]}},
   // Bundled before the first test loads, since a dependency found mid-run reloads the page under it.
   optimizeDeps: {
     include: [
