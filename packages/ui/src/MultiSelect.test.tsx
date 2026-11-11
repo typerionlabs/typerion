@@ -218,12 +218,53 @@ test('a value none of the options has shows as unpicked, and a repeated value sa
   ).rejects.toThrow('"Moons" needs a whole number of pills, such as 10, not 2.5.');
 });
 
+test('disabling an open list closes it, and no row, Select all or Clear pressed then lands', async () => {
+  const onChange = vi.fn();
+  const moons = (isDisabled: boolean) => (
+    <MultiSelect
+      label="Moons"
+      options={MOONS}
+      selected={['moon-0']}
+      onChange={onChange}
+      isDisabled={isDisabled}
+    />
+  );
+  const screen = await render(moons(false));
+  await userEvent.click(screen.getByRole('button', {name: /Moons/}));
+  await userEvent.keyboard('Pho');
+  const pressed = [
+    screen.getByRole('option', {name: 'Phobos'}).element(),
+    screen.getByRole('button', {name: 'Select all'}).element(),
+    screen.getByRole('button', {name: 'Clear'}).element()
+  ] as HTMLElement[];
+
+  await screen.rerender(moons(true));
+  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+  for (const element of pressed) {
+    element.click();
+  }
+  await screen.rerender(moons(false));
+
+  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+test('a disabled list needs no callback, and its button opens nothing', async () => {
+  const screen = await render(<MultiSelect label="Moons" options={MOONS} selected="all" isDisabled />);
+
+  await expect.element(screen.getByRole('button', {name: /Moons/})).toBeDisabled();
+});
+
 /*
  * Helpers.
  */
 
 /** The selection, kept as a page keeps it, with each change also told to `onChange`. */
-function KeptSelection({selected, onChange, ...props}: MultiSelectProps) {
+function KeptSelection({
+  selected,
+  onChange,
+  ...props
+}: MultiSelectProps & {onChange: (selected: MultiSelection) => void}) {
   const [shownSelection, setShownSelection] = useState<MultiSelection>(selected);
   return (
     <MultiSelect

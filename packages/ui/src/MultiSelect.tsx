@@ -22,6 +22,8 @@ import type {MultiSelection, MultiSelectOption, OptionIndex, ShownOptions} from 
 import {Popover, PopoverTrigger} from '#/Popover.tsx';
 import {SearchField} from '#/SearchField.tsx';
 import {SWATCH_COLOR_VAR} from '#/theme/controlVars.ts';
+import type {ControlInteraction} from '#/types/controls.ts';
+import {useAvailabilityFence} from '#/useAvailabilityFence.ts';
 import {checkbox, choicePills, multiSelect} from '#styled-system/recipes/index.js';
 
 /*
@@ -34,14 +36,12 @@ export type MultiSelectProps = {
   options: readonly MultiSelectOption[];
   /** A value none of the options has shows as unpicked. Whoever holds the selection reconciles it. */
   selected: MultiSelection;
-  onChange: (selected: MultiSelection) => void;
-  isDisabled?: boolean;
   /**
    * The most options drawn as pills. Past it, a list behind a button holds them. A count, not the room
    * they'd take, so the control keeps one form at every width and in the server's markup.
    */
   maxPills?: number;
-};
+} & ControlInteraction<(selected: MultiSelection) => void>;
 
 type ListProps = {
   label: string;
@@ -83,6 +83,19 @@ export function MultiSelect({
   isDisabled = false,
   maxPills = DEFAULT_MAX_PILLS
 }: MultiSelectProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  // Disabling closes the list, and enabling leaves it shut.
+  if (isDisabled && isOpen) {
+    setIsOpen(false);
+  }
+  // A press that lands as the list closes, such as on a row a search still being deferred drew, changes
+  // nothing once the control is disabled.
+  const fenceRef = useAvailabilityFence(isDisabled ? 'disabled' : 'enabled');
+  const change = (next: MultiSelection): void => {
+    if (fenceRef.current.availability === 'enabled') {
+      onChange?.(next);
+    }
+  };
   if (!Number.isInteger(maxPills) || maxPills < 0) {
     throw new Error(`"${label}" needs a whole number of pills, such as 10, not ${maxPills}.`);
   }
@@ -96,8 +109,7 @@ export function MultiSelect({
         label={label}
         options={options}
         value={value}
-        onChange={onChange}
-        isDisabled={isDisabled}
+        {...(isDisabled ? {isDisabled: true as const} : {onChange: change})}
       />
     );
   }
@@ -107,13 +119,13 @@ export function MultiSelect({
   return (
     <fieldset className={classes.root}>
       <legend className={classes.legend}>{label}</legend>
-      <PopoverTrigger>
+      <PopoverTrigger isOpen={isOpen} onOpenChange={isOpening => setIsOpen(isOpening && !isDisabled)}>
         <Button size="sm" isDisabled={isDisabled} aria-label={`${label}: ${summary}`}>
           {summary}
           <Icon glyph={chevronDownGlyph} size="label" />
         </Button>
         <Popover label={label} placement="bottom start" fit="snug">
-          <OptionList label={label} options={options} index={index} selected={known} onChange={onChange} />
+          <OptionList label={label} options={options} index={index} selected={known} onChange={change} />
         </Popover>
       </PopoverTrigger>
     </fieldset>
