@@ -10,6 +10,7 @@ import {
   startRuntime
 } from '#/runtimeHost.fixture.ts';
 import type {CellResult} from '#/runtimeHost.fixture.ts';
+import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import type {RuntimeMessage} from '#/schemas/messages.ts';
 
 /*
@@ -125,6 +126,99 @@ describe('Python cells, with Pyodide live from its CDN', () => {
       expect(readExport(byName.get('still-runs') ?? results[0], 'still-runs', 'message')).toBe(
         '"still runs"'
       );
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'report native missing package names without guessing from other import failures',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'dynamic',
+          language: 'python',
+          source: "import importlib\nimportlib.import_module('package_that_does_not_exist_anywhere')"
+        },
+        {
+          name: 'unlocked',
+          language: 'python',
+          source: 'import package_that_is_not_locked'
+        },
+        {
+          name: 'missing-symbol',
+          language: 'python',
+          source: 'from json import symbol_that_does_not_exist'
+        },
+        {
+          name: 'nameless',
+          language: 'python',
+          source: 'raise ModuleNotFoundError("No module named fabricated")'
+        },
+        {
+          name: 'missing-cell',
+          language: 'python',
+          source: "import importlib\nimportlib.import_module('cell.missing')"
+        },
+        {
+          name: 'missing-typerion',
+          language: 'python',
+          source: "import importlib\nimportlib.import_module('typerion.missing')"
+        }
+      ]);
+
+      const results = new Map(
+        runtime.messages.flatMap(message =>
+          message.type === 'cell-failed' ? [[message.name, message] as const] : []
+        )
+      );
+      expect(results.get('dynamic')).toMatchObject({
+        type: 'cell-failed',
+        package: {ecosystem: 'python', name: 'package_that_does_not_exist_anywhere'}
+      });
+      expect(results.get('unlocked')).toMatchObject({
+        type: 'cell-failed',
+        package: {ecosystem: 'python', name: 'package_that_is_not_locked'}
+      });
+      for (const [name, diagnostic] of [
+        ['missing-symbol', 'ImportError'],
+        ['nameless', 'ModuleNotFoundError'],
+        ['missing-cell', 'ModuleNotFoundError'],
+        ['missing-typerion', 'ModuleNotFoundError']
+      ] as const) {
+        const result = results.get(name);
+        expect(result?.error).toContain(diagnostic);
+        expect(result).not.toHaveProperty('package');
+      }
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'keeps a native error and its file chooser when optional package identity is oversized',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'oversized',
+          language: 'python',
+          source: `import typerion.input as ui
+chosen = ui.file(accept=['.csv'], label='Data')
+raise ModuleNotFoundError('optional metadata', name='m' * ${MAX_TEXT_LENGTH + 1})`
+        }
+      ]);
+
+      const result = runtime.messages.find(
+        message => message.type === 'cell-failed' && message.name === 'oversized'
+      );
+      expect(result).toMatchObject({
+        type: 'cell-failed',
+        controls: [expect.objectContaining({kind: 'file', label: 'Data'})]
+      });
+      expect(readError(result === undefined ? undefined : readCellResult(result))).toContain(
+        'ModuleNotFoundError'
+      );
+      expect(result).not.toHaveProperty('package');
     },
     PYODIDE_TEST_TIMEOUT_MS
   );

@@ -27,9 +27,10 @@ import {
   MAX_LOG_ENTRIES,
   MAX_EXPORTS,
   MAX_LOG_ENTRY_LENGTH,
-  installedPackagesSchema
+  installedPackagesSchema,
+  missingPackageSchema
 } from '#/schemas/messages.ts';
-import type {PackageEcosystem, PackagePin} from '#/schemas/messages.ts';
+import type {MissingPackage, PackageEcosystem, PackagePin} from '#/schemas/messages.ts';
 import {tableDisplaySchema} from '#/schemas/tables.ts';
 
 /*
@@ -85,7 +86,7 @@ export type LaneResult = (
       display?: FigureValue;
       table?: NativeTable;
     }
-  | {readonly kind: 'failed'; readonly error: string}
+  | {readonly kind: 'failed'; readonly error: string; readonly package?: MissingPackage}
 ) & {fileControls?: readonly NativeFileControl[]};
 
 export type Lane = {
@@ -355,12 +356,12 @@ export function createWorkerLane<
         settle(id, result);
       },
       'chart-redrawn': ({id, redraw, error}) => answerRedraw(id, redraw, error),
-      failed: ({id, error, isFatal, fileControls}) => {
+      failed: ({id, error, isFatal, fileControls, package: missingPackage}) => {
         if (isFatal) {
           end(worker, error);
           return;
         }
-        settle(id, {kind: 'failed', error, fileControls});
+        settle(id, {kind: 'failed', error, fileControls, package: missingPackage});
       },
       fatal: ({error}) => end(worker, error)
     };
@@ -721,7 +722,8 @@ function createReplySchema(sharedNamePattern: RegExp) {
       id: idSchema,
       error: errorSchema,
       isFatal: v.boolean(),
-      fileControls: v.optional(nativeFileControlsSchema)
+      fileControls: v.optional(nativeFileControlsSchema),
+      package: v.optional(missingPackageSchema)
     }),
     /** The language failed past recovery from an error no code caught, as one a cell's task threw. */
     v.strictObject({type: v.literal('fatal'), error: errorSchema})

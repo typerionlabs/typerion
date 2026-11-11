@@ -333,11 +333,11 @@
   }
 
   # Runs `code` in `env` as the console would, printing each visible value. Messages and warnings go to
-  # standard error as the console words them. Returns the first error, which stops the cell, or NULL.
+  # standard error as the console words them. Returns the first failure, or NULL.
   evaluate <- function(code, env) {
     exprs <- tryCatch(parse(text = code, keep.source = FALSE), error = function(e) e)
     if (inherits(exprs, "error")) {
-      return(paste0("Error: ", sub("^<text>:", "line ", conditionMessage(exprs))))
+      return(list(error = paste0("Error: ", sub("^<text>:", "line ", conditionMessage(exprs)))))
     }
     for (expr in exprs) {
       failed <- tryCatch({
@@ -362,7 +362,9 @@
       }, error = function(e) {
         note <- explain(e)
         text <- describe("Error", e)
-        if (is.null(note)) text else paste0(text, "\n", note)
+        package <- if (inherits(e, "packageNotFoundError") && is.character(e$package) &&
+            length(e$package) == 1 && !is.na(e$package) && nzchar(e$package)) e$package else NULL
+        list(error = if (is.null(note)) text else paste0(text, "\n", note), package = package)
       })
       if (!is.null(failed)) return(failed)
     }
@@ -619,7 +621,7 @@
     env <- new.env(parent = globalenv())
     reader$env <- env
     failed <- evaluate(code, env)
-    if (!is.null(failed)) return(file_outcome(list(error = failed)))
+    if (!is.null(failed)) return(file_outcome(failed))
     missing <- exports[!vapply(exports, exists, logical(1), envir = env, inherits = FALSE)]
     if (length(missing) > 0) {
       return(file_outcome(list(error = paste0("Error: ", missing[1], " is marked @export, but the cell never defines it."))))

@@ -7,7 +7,10 @@ import {loadPinnedScripts} from '#/sandbox/display/pinnedScripts.ts';
  * Constants.
  */
 
-const SCRIPT = {url: 'https://cdn.example/lib.js', sha256: 'n4bQgYhMfWWaL+qgxVrQFaO/TxsrC4Is0V1sFbDwCgg='};
+const SCRIPT = {
+  url: 'https://cdn.jsdelivr.net/npm/vega@6.2.0/build/vega.min.js',
+  sha256: 'n4bQgYhMfWWaL+qgxVrQFaO/TxsrC4Is0V1sFbDwCgg='
+};
 
 /*
  * Tests.
@@ -24,7 +27,10 @@ describe('loadPinnedScripts', () => {
     const refusal = await loadPinnedScripts([SCRIPT]).catch((error: unknown) => error);
 
     expect(checkIsLoadFailure(refusal)).toBe(true);
-    expect(String(refusal)).toContain("https://cdn.example/lib.js isn't the file Typerion pinned");
+    expect(refusal).toMatchObject({
+      cause: 'package-load',
+      package: {ecosystem: 'npm', name: 'vega'}
+    });
     expect('ran' in globalThis).toBe(false);
   });
 });

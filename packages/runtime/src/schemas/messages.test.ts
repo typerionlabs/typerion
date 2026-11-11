@@ -235,6 +235,47 @@ describe('runtime transport envelopes', () => {
   });
 });
 
+describe('cell-failed package metadata', () => {
+  const failure = {
+    channel: RUNTIME_CHANNEL,
+    type: 'cell-failed',
+    runId: 1,
+    name: 'consumer',
+    durationMs: 0,
+    error: 'A package could not load.'
+  };
+
+  test('admits package identity independently of a reloadable failure cause', () => {
+    const causeOnly = {...failure, cause: 'package-load'};
+    expect(v.safeParse(runtimeMessageSchema, causeOnly)).toMatchObject({
+      success: true,
+      output: causeOnly
+    });
+    for (const ecosystem of ['npm', 'python', 'cran']) {
+      const packageOnly = {...failure, package: {ecosystem, name: 'provider'}};
+      expect(v.safeParse(runtimeMessageSchema, packageOnly)).toMatchObject({
+        success: true,
+        output: packageOnly
+      });
+    }
+    const both = {...causeOnly, package: {ecosystem: 'npm', name: '@scope/provider'}};
+    expect(v.safeParse(runtimeMessageSchema, both)).toMatchObject({success: true, output: both});
+  });
+
+  test('refuses unsupported causes, provider identities and unknown metadata fields', () => {
+    for (const metadata of [
+      {cause: 'network'},
+      {package: {ecosystem: 'pypi', name: 'provider'}},
+      {package: {ecosystem: 'python'}},
+      {package: {ecosystem: 'npm', name: 12}},
+      {package: {ecosystem: 'cran', name: 'provider', version: '1'}},
+      {cause: 'package-load', details: 'unexpected'}
+    ]) {
+      expect(v.is(runtimeMessageSchema, {...failure, ...metadata})).toBe(false);
+    }
+  });
+});
+
 describe('cell-text messages', () => {
   test('holds ordered prose without applying the short-label cap', () => {
     const values = ['', '<literal> & prose', 'x'.repeat(MAX_TEXT_LENGTH + 1)];

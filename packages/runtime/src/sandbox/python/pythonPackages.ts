@@ -30,7 +30,8 @@ const errorSchema = v.object({
       'unlocked',
       'version-conflict'
     ]),
-    message: v.string()
+    message: v.string(),
+    moduleName: v.optional(v.pipe(v.string(), v.minLength(1)))
   })
 });
 const planSchema = v.object({
@@ -43,6 +44,16 @@ const validationSchema = v.object({ok: v.literal(true)});
 const EMPTY_ENVIRONMENT: PythonPackageEnvironment = {wheels: [], pyodide: [], modules: []};
 const installedByInterpreter = new WeakMap<Pyodide, InstalledPins>();
 const brokenInterpreters = new WeakSet<Pyodide>();
+
+/** An admission failure that identifies the Python module involved. */
+export class PythonModuleAdmissionError extends PythonPackageError {
+  readonly moduleName: string;
+
+  constructor(code: PythonPackageError['code'], message: string, moduleName: string) {
+    super(code, message);
+    this.moduleName = moduleName;
+  }
+}
 
 /** Whether native package state requires the parent to retire this interpreter. */
 export function checkHasBrokenPythonPackages(python: Pyodide): boolean {
@@ -210,7 +221,11 @@ function readNativeResult<const Schema extends v.GenericSchema>(
   const result: unknown = JSON.parse(readNativeString(value));
   const error = v.safeParse(errorSchema, result);
   if (error.success) {
-    throw new PythonPackageError(error.output.error.code, error.output.error.message);
+    const {code, message, moduleName} = error.output.error;
+    if (moduleName !== undefined) {
+      throw new PythonModuleAdmissionError(code, message, moduleName);
+    }
+    throw new PythonPackageError(code, message);
   }
   const parsed = v.safeParse(schema, result);
   if (!parsed.success) {

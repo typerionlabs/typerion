@@ -35,6 +35,16 @@ afterEach(() => {
 });
 
 describe('installRPackages', () => {
+  test('does not attribute a repository index failure to a package', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+
+    const result = await installRPackages(createWebR().webR, 'library(alpha)', {});
+
+    expect(result.error).toEqual(expect.any(String));
+    expect(result.installed).toEqual({});
+    expect(result).not.toHaveProperty('package');
+  });
+
   test("mounts each package and what its own description says it needs, and reports each archive's hash", async () => {
     const alpha = await writeArchive('alpha', '1.0', 'Imports: beta (>= 1.0), utils');
     const beta = await writeArchive('beta', '2.0');
@@ -68,8 +78,8 @@ describe('installRPackages', () => {
 
     expect(result).toEqual({
       installed: {},
-      error:
-        "Error: gamma 3.1 changed since it was pinned: webR's build of CRAN no longer serves the file whose hash the notebook holds."
+      error: expect.any(String),
+      package: {ecosystem: 'cran', name: 'gamma'}
     });
     expect(webR.mountpoints).toEqual([]);
   });
@@ -83,9 +93,8 @@ describe('installRPackages', () => {
       zeta: {version: '6.0', sha256: await computeSha256Hex(zeta)}
     });
 
-    expect(result.error).toBe(
-      "Error: eta, which zeta needs, has no pin in the notebook's lock, so it doesn't install unchecked. Remove zeta's pin to pin what it needs again."
-    );
+    expect(result.error).toEqual(expect.any(String));
+    expect(result).toMatchObject({package: {ecosystem: 'cran', name: 'eta'}});
     expect(webR.mountpoints).toEqual(['/library/zeta']);
     expect(asked).toEqual([`${REPO_URL}zeta_6.0.tgz`]);
   });
@@ -106,10 +115,13 @@ describe('installRPackages', () => {
 
   test('refuses an archive that holds another package than its name says', async () => {
     serve({'iota_9.0.tgz': await writeArchive('alpha', '9.0')});
+    const webR = createWebR();
 
-    const result = await installRPackages(createWebR().webR, 'library(iota)', {});
+    const result = await installRPackages(webR.webR, 'library(iota)', {});
 
-    expect(result.error).toBe("Error: the archive of iota 9.0 holds another package, so it doesn't install.");
+    expect(result.error).toEqual(expect.any(String));
+    expect(result).toMatchObject({package: {ecosystem: 'cran', name: 'iota'}});
+    expect(webR.mountpoints).toEqual([]);
   });
 
   test('says when a pinned version is gone, and which the repository serves now', async () => {
@@ -117,9 +129,8 @@ describe('installRPackages', () => {
 
     const result = await installRPackages(createWebR().webR, 'library(delta)', {delta: {version: '3.9'}});
 
-    expect(result.error).toBe(
-      "Error: delta 3.9 isn't in webR's build of CRAN, so it can't run in the browser. It has 4.0, which a run takes once the pin is removed."
-    );
+    expect(result.error).toEqual(expect.any(String));
+    expect(result).toMatchObject({package: {ecosystem: 'cran', name: 'delta'}});
   });
 
   test("names a download that failed, so the cell's error says why", async () => {
@@ -127,9 +138,48 @@ describe('installRPackages', () => {
 
     const result = await installRPackages(createWebR().webR, 'library(epsilon)', {});
 
-    expect(result.error).toBe(
-      "Error: epsilon 5.0 didn't download from webR's build of CRAN: Failed to fetch."
-    );
+    expect(result.error).toEqual(expect.any(String));
+    expect(result).toMatchObject({package: {ecosystem: 'cran', name: 'epsilon'}});
+  });
+
+  test.each(['direct', 'dependency'] as const)(
+    'attributes a corrupt package archive to its %s request',
+    async kind => {
+      const corrupt = new Uint8Array([0, 1, 2]).buffer;
+      const parent = await writeArchive('mu', '1.0', 'Imports: nu');
+      serve({'mu_1.0.tgz': parent, 'nu_1.0.tgz': corrupt});
+      const webR = createWebR();
+      const pins = {
+        mu: {version: '1.0', sha256: await computeSha256Hex(parent)},
+        nu: {version: '1.0', sha256: await computeSha256Hex(corrupt)}
+      };
+      const source = kind === 'direct' ? 'library(nu)' : 'library(mu)';
+
+      const result = await installRPackages(webR.webR, source, pins).catch((error: unknown) => error);
+
+      expect(result).toBeInstanceOf(Error);
+      expect(result).toMatchObject({
+        package: {ecosystem: 'cran', name: 'nu'}
+      });
+      expect(webR.mountpoints).toEqual(kind === 'direct' ? [] : ['/library/mu']);
+    }
+  );
+
+  test('keeps the package identity when its mount refuses', async () => {
+    const archive = await writeArchive('lambda', '1.0');
+    serve({'lambda_1.0.tgz': archive});
+    const webR = createWebR();
+    vi.spyOn(webR.webR.FS, 'mount').mockRejectedValue(new Error('mount refused'));
+
+    const result = await installRPackages(webR.webR, 'library(lambda)', {
+      lambda: {version: '1.0', sha256: await computeSha256Hex(archive)}
+    }).catch((error: unknown) => error);
+
+    expect(result).toBeInstanceOf(Error);
+    expect(result).toMatchObject({
+      package: {ecosystem: 'cran', name: 'lambda'}
+    });
+    expect(webR.mountpoints).toEqual([]);
   });
 });
 

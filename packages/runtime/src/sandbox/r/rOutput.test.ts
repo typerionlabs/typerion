@@ -109,6 +109,16 @@ describe('readRunOutcome', () => {
     expect(() => readRunOutcome(list({table: packet}))).toThrow(/R reported invalid|R reported an invalid/);
   });
 
+  test('reads the package identified by an R failure', () => {
+    expect(
+      readRunOutcome(
+        list({error: strings('Error: missing package'), package: strings('notapackagedynamicanywhere')})
+      )
+    ).toMatchObject({
+      error: 'Error: missing package',
+      package: {ecosystem: 'cran', name: 'notapackagedynamicanywhere'}
+    });
+  });
   test.each(['shared', 'R-only'] as const)(
     'R export names preserve an own __proto__ entry for %s values',
     kind => {

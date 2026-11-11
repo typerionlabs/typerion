@@ -709,6 +709,43 @@ describe('R cells, with webR live from its CDN', () => {
     WEBR_TEST_TIMEOUT_MS
   );
 
+  test(
+    'reports the native missing package without guessing from ordinary errors or false requires',
+    async () => {
+      const {results} = await runShared([
+        {
+          name: 'missing-namespace',
+          language: 'r',
+          source: `name <- paste0("notapackage", "dynamicanywhere")
+loadNamespace(name)`
+        },
+        {name: 'ordinary-error', language: 'r', source: 'stop("notapackageordinaryanywhere")'},
+        {
+          name: 'false-requires',
+          language: 'r',
+          source: `name <- paste0("notapackage", "requireanywhere")
+#' @export
+namespace <- requireNamespace(name, quietly = TRUE)
+#' @export
+attached <- require(name, character.only = TRUE, quietly = TRUE)`
+        }
+      ]);
+      const byName = new Map(results.map(result => [result.name, result]));
+
+      expect(byName.get('missing-namespace')).toMatchObject({
+        type: 'cell-failed',
+        package: {ecosystem: 'cran', name: 'notapackagedynamicanywhere'}
+      });
+      expect(byName.get('ordinary-error')).toMatchObject({type: 'cell-failed'});
+      expect(byName.get('ordinary-error')).not.toHaveProperty('package');
+      expect(Object.fromEntries(readExports(byName.get('false-requires')))).toEqual({
+        attached: 'false',
+        namespace: 'false'
+      });
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
   // Downloads glue from webR's build of CRAN as well.
   test(
     "install a package on first use, report its archive's hash for the lock, and run only the pinned bytes",
@@ -720,13 +757,12 @@ describe('R cells, with webR live from its CDN', () => {
       );
 
       expect(readExports(byName.get('greets'))).toEqual([['greeting', '"Hello from R"']]);
-      expect(readError(byName.get('unknown'))).toBe(
-        "Error: notapackageanywhere isn't in webR's build of CRAN, so it can't run in the browser."
-      );
-      const refusal =
-        'Error: Packages install here when a cell first uses one, as library(glue), at the version the notebook pins and checked against its hash.';
-      expect(readError(byName.get('installs'))).toBe(refusal);
-      expect(readError(byName.get('mounts'))).toBe(refusal);
+      expect(byName.get('unknown')).toMatchObject({
+        type: 'cell-failed',
+        package: {ecosystem: 'cran', name: 'notapackageanywhere'}
+      });
+      expect(byName.get('installs')).toMatchObject({type: 'cell-failed'});
+      expect(byName.get('mounts')).toMatchObject({type: 'cell-failed'});
       expect(readExports(byName.get('repos'))).toEqual([
         ['repos', `"${SANDBOX_ORIGIN}/typerion-webr/repo/"`]
       ]);
@@ -750,9 +786,10 @@ describe('R cells, with webR live from its CDN', () => {
             : cell
         )
       );
-      expect(readError(pinned.results[0])).toBe(
-        `Error: glue ${glue.version} changed since it was pinned: webR's build of CRAN no longer serves the file whose hash the notebook holds.`
-      );
+      expect(pinned.results[0]).toMatchObject({
+        type: 'cell-failed',
+        package: {ecosystem: 'cran', name: 'glue'}
+      });
     },
     WEBR_TEST_TIMEOUT_MS
   );

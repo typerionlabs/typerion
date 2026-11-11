@@ -16,7 +16,11 @@ import {collectPickReferences, makeTransportPick} from '#/sandbox/pickTransport.
 import MATPLOTLIB_CHART from '#/sandbox/python/matplotlibChart.py?raw';
 import {checkIsFatal} from '#/sandbox/python/pyodide.ts';
 import {readPythonColumnSidecar} from '#/sandbox/python/pythonColumns.ts';
-import {checkHasBrokenPythonPackages, installPythonPackages} from '#/sandbox/python/pythonPackages.ts';
+import {
+  checkHasBrokenPythonPackages,
+  installPythonPackages,
+  PythonModuleAdmissionError
+} from '#/sandbox/python/pythonPackages.ts';
 import PYTHON_TABLE from '#/sandbox/python/pythonTable.py?raw';
 import RUN_CELL from '#/sandbox/python/runCell.py?raw';
 import {createReaderFileKey, createReaderFileStager, readReaderFileKey} from '#/sandbox/readerFiles.ts';
@@ -33,7 +37,8 @@ import type {
 import type {NativeFileControl} from '#/schemas/controls.ts';
 import type {ChartRedraw, FigureValue} from '#/schemas/displays.ts';
 import {FIGURE_CAPS, MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
-import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES} from '#/schemas/messages.ts';
+import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES, readMissingPackage} from '#/schemas/messages.ts';
+import type {MissingPackage} from '#/schemas/messages.ts';
 import {CATEGORY_COLORS, CHART_FONT_FAMILY, CHART_FONT_STACK} from '#/theme.ts';
 
 /*
@@ -71,7 +76,7 @@ type RunOutcome = (
       readonly display?: FigureValue;
       readonly table?: NativeTable;
     }
-  | {readonly error: string}
+  | {readonly error: string; readonly package?: MissingPackage}
 ) & {readonly fileControls: readonly NativeFileControl[] | undefined};
 
 type Printed = {readonly cellName: string; entries: LaneLogEntry[]; omitted: number};
@@ -165,13 +170,15 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
     fileControls = outcome.fileControls;
     if ('error' in outcome) {
       await readFileStager(python).drop(request.modulePath);
-      return {
+      const reply: Extract<LaneReply, {type: 'failed'}> = {
         type: 'failed',
         id: request.id,
         error: capError(outcome.error),
         isFatal: false,
-        fileControls: outcome.fileControls
+        fileControls: outcome.fileControls,
+        package: readMissingPackage(outcome.package)
       };
+      return reply;
     }
     if (outcome.fileControls === undefined) {
       throw new Error('Python finished without reporting its native file declarations.');
@@ -192,13 +199,17 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
       forgetCell(python, request);
       await readFileStager(python).drop(request.modulePath);
     }
-    return {
+    const reply: Extract<LaneReply, {type: 'failed'}> = {
       type: 'failed',
       id: request.id,
       error: capError(describeFailure(error)),
       isFatal,
       fileControls
     };
+    if (error instanceof PythonModuleAdmissionError) {
+      reply.package = readMissingPackage({ecosystem: 'python', name: error.moduleName});
+    }
+    return reply;
   } finally {
     flushPrinted();
     running.cellName = undefined;

@@ -11,6 +11,8 @@ import type {TableRow} from '#/sandbox/tables.ts';
 import type {LaneLogEntry, NativeTable} from '#/sandbox/workerLane.ts';
 import {nativeFileControlsSchema} from '#/schemas/controls.ts';
 import type {NativeFileControl} from '#/schemas/controls.ts';
+import {missingPackageSchema} from '#/schemas/messages.ts';
+import type {MissingPackage} from '#/schemas/messages.ts';
 import {tableDisplaySchema} from '#/schemas/tables.ts';
 
 /*
@@ -56,13 +58,15 @@ export function readRunOutcome(
       readonly code: Readonly<Record<string, string>>;
       readonly table?: NativeTable;
     }
-  | {readonly error: string}
+  | {readonly error: string; readonly package?: MissingPackage}
 ) & {readonly fileControls: readonly NativeFileControl[] | undefined} {
   const members = readMembers(node);
   const fileControls = readFileControls(members.get('fileControls'));
   const error = members.get('error')?.values?.[0];
   if (typeof error === 'string') {
-    return {error, fileControls};
+    const name = members.get('package')?.values?.[0];
+    const parsed = v.safeParse(missingPackageSchema, {ecosystem: 'cran', name});
+    return parsed.success ? {error, fileControls, package: parsed.output} : {error, fileControls};
   }
   const classes = readMembers(members.get('classes') ?? {type: 'null'});
   const exports: Record<string, unknown> = Object.create(null);

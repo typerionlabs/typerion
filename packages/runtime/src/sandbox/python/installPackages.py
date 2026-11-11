@@ -18,15 +18,19 @@ def _create_typerion_package_installer():
         return re.sub(r'[-_.]+', '-', name).lower()
 
     class AdmissionError(Exception):
-        def __init__(self, code, message):
+        def __init__(self, code, message, module_name=None):
             super().__init__(message)
             self.code = code
+            self.module_name = module_name
 
     def result(operation):
         try:
             return json.dumps(operation())
         except AdmissionError as error:
-            return json.dumps({'error': {'code': error.code, 'message': str(error)}})
+            details = {'code': error.code, 'message': str(error)}
+            if error.module_name is not None:
+                details['moduleName'] = error.module_name
+            return json.dumps({'error': details})
 
     class Installer:
         def __init__(self):
@@ -98,17 +102,18 @@ def _create_typerion_package_installer():
                 module = entry['module']
                 name = normalize(entry['packageName'])
                 if name not in self.wheels and name not in sdk_pins:
-                    raise AdmissionError('unlocked', f'Python module {module} names {name}, but that package is absent from the admitted environment.')
+                    raise AdmissionError('unlocked', f'Python module {module} names {name}, but that package is absent from the admitted environment.', module)
                 if name in sdk_pins and module not in {
                     imported.split('.', 1)[0] for imported in catalog[name]['imports']
                 }:
-                    raise AdmissionError('module-mismatch', f'Locked SDK package {name} does not provide Python module {module}.')
+                    raise AdmissionError('module-mismatch', f'Locked SDK package {name} does not provide Python module {module}.', module)
                 if module in modules and modules[module] != name:
                     raise AdmissionError('invalid-metadata', f'Python module {module} has conflicting locked packages.')
                 modules[module] = name
 
             sdk_imports = {module: name for name, package in catalog.items() for module in package['imports']}
             imported = set()
+            requested = {}
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
                     names = [alias.name for alias in node.names]
@@ -118,6 +123,7 @@ def _create_typerion_package_installer():
                     continue
                 for name in names:
                     parts = name.split('.')
+                    requested.setdefault(parts[0], name)
                     imported.update('.'.join(parts[:end]) for end in range(1, len(parts) + 1))
             sdk = set(sdk_pins)
             for module in imported:
@@ -125,11 +131,11 @@ def _create_typerion_package_installer():
                 if package is not None:
                     sdk.add(package)
             sdk_roots = {module.split('.', 1)[0] for module in sdk_imports}
-            for root in {module.split('.', 1)[0] for module in imported}:
+            for root, module in requested.items():
                 if root in sdk_roots or root in host_modules or root in sys.stdlib_module_names or root in sys.builtin_module_names:
                     continue
                 if root not in modules:
-                    raise AdmissionError('unlocked', f'Python module {root} is unlocked. Add its package to the notebook and check it before running this cell.')
+                    raise AdmissionError('unlocked', f'Python module {root} is unlocked. Add its package to the notebook and check it before running this cell.', module)
             if self.wheels:
                 sdk.add('micropip')
             return {'skip': False, 'sdk': sorted(sdk), 'downloads': downloads, 'pins': pins}
@@ -196,7 +202,7 @@ def _create_typerion_package_installer():
                         file = '/'.join(parts[2:])
                     return file == prefix + '.py' or (file.startswith(prefix + '/') and file.endswith('.py'))
                 if not any(supplies(file) for file in module_files[name]):
-                    raise AdmissionError('module-mismatch', f'Locked wheel for {name} does not provide Python module {module}.')
+                    raise AdmissionError('module-mismatch', f'Locked wheel for {name} does not provide Python module {module}.', module)
 
             # Check only admitted versions. Installed leftovers never fill a dependency gap.
             admitted = {name: pin['version'] for name, pin in self.wheels.items()}

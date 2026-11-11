@@ -410,6 +410,19 @@ and cell incarnations, so dropping and reusing a name cannot revive its queued w
 Visibility still controls clock ticks, not initial admission. Making a held cell visible or
 remounting its view does not start it. The host starts it when the reader reaches it.
 
+## Cell failure metadata
+
+`RuntimeMessage`'s `cell-failed` has two independent optional diagnostics:
+
+- `cause: 'package-load'` identifies a module or pinned chart-script load failure.
+- `package: {ecosystem: 'npm' | 'python' | 'cran', name: string}` identifies the package when known.
+
+Python names the imported module, not a guessed PyPI distribution. R names the actual missing or
+failed CRAN package, including a dependency. npm names come from the failed request's known CDN URL,
+never the cell's list of imports. Unknown names stay absent. Native package failures need not carry
+a load cause. An optional native identity that exceeds transport bounds is omitted without losing
+the cell's error or file controls.
+
 ## Captured notebook execution
 
 Hosts pass `RunDependencies` through `RuntimeHost.run(cells, moduleUrlByPackage, {dependencies})`.

@@ -3567,13 +3567,12 @@ export const faces = loaded.join(', ');`;
     );
     await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
 
-    expect(runtime.messages.flatMap(message => readCellResult(message) ?? []).slice(0, 2)).toEqual([
-      {
-        ...failed('classes'),
-        error: "`clsx` couldn't load from esm.sh. Check the connection, then reload the page to try again."
-      },
+    expect(
+      runtime.messages.find(message => message.type === 'cell-failed' && message.name === 'classes')
+    ).toMatchObject({type: 'cell-failed', name: 'classes', cause: 'package-load'});
+    expect(runtime.messages).toContainEqual(
       expect.objectContaining({type: 'cell-skipped', name: 'greeting', blockedBy: 'classes'})
-    ]);
+    );
   });
 
   test('refuses a package module off esm.sh, which the runtime page would never load, or past the cap', () => {

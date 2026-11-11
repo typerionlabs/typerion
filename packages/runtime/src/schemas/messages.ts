@@ -374,6 +374,12 @@ export const cellTextValuesSchema = v.pipe(
   v.array(v.string())
 );
 
+/** The npm or CRAN package, or Python import module, named by the actual failure. */
+export const missingPackageSchema = v.strictObject({
+  ecosystem: v.picklist(['npm', 'python', 'cran']),
+  name: textSchema
+});
+
 export const runtimeMessageSchema = v.variant('type', [
   v.strictObject({channel: channelSchema, type: v.literal('ready')}),
   v.strictObject({
@@ -402,6 +408,8 @@ export const runtimeMessageSchema = v.variant('type', [
     name: textSchema,
     durationMs: v.number(),
     error: errorSchema,
+    cause: v.optional(v.literal('package-load')),
+    package: v.optional(missingPackageSchema),
     controls: v.optional(controlDescriptorsSchema),
     controlState: v.optional(controlSnapshotsSchema),
     waitingForFile: v.optional(textSchema)
@@ -604,6 +612,8 @@ export type LogLevel = (typeof LOG_LEVELS)[number];
 
 export type DisplayFrameMessage = v.InferOutput<typeof displayFrameMessageSchema>;
 
+export type MissingPackage = v.InferOutput<typeof missingPackageSchema>;
+
 /**
  * Every cell of a run gets a `cell-started`, then a `cell-finished` or `cell-failed`, or a `cell-skipped`
  * alone when a cell it imports didn't finish. `uncaught` is an error thrown outside a run, as by an
@@ -616,6 +626,15 @@ export type RuntimeMessage = v.InferOutput<typeof runtimeMessageSchema>;
 /*
  * Helpers.
  */
+
+/** Invalid optional diagnostics must not discard a native cell's error or file declarations. */
+export function readMissingPackage(input: unknown): MissingPackage | undefined {
+  if (input === undefined) {
+    return undefined;
+  }
+  const parsed = v.safeParse(missingPackageSchema, input);
+  return parsed.success ? parsed.output : undefined;
+}
 
 /** Fixed English grouping matches the author-facing copy, not the displayed values' locale. */
 export function computeTextCountProblem(): string {

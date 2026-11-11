@@ -7,7 +7,7 @@ import {listRExports} from '@typerionlabs/format/cells';
 
 import {answerLaneRuns, postLaneReply} from '#/sandbox/laneWorker.ts';
 import {truncateEntry} from '#/sandbox/logQueue.ts';
-import {installRPackages} from '#/sandbox/r/rInstall.ts';
+import {installRPackages, RPackageInstallError} from '#/sandbox/r/rInstall.ts';
 import {readPrintedEntries, readRunOutcome} from '#/sandbox/r/rOutput.ts';
 import type {RPrinted} from '#/sandbox/r/rOutput.ts';
 import RUN_CELL from '#/sandbox/r/runCell.R?raw';
@@ -20,7 +20,8 @@ import type {ReaderFileSystem, ReaderFileWriter} from '#/sandbox/readerFiles.ts'
 import type {LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
 import type {NativeFileControl} from '#/schemas/controls.ts';
 import {MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
-import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES} from '#/schemas/messages.ts';
+import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES, readMissingPackage} from '#/schemas/messages.ts';
+import type {MissingPackage} from '#/schemas/messages.ts';
 
 /*
  * Constants.
@@ -102,12 +103,18 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
  * @returns The cell's failure when a package can't run, or `undefined` once every one is installed.
  */
 async function installPackages(webR: WebR, request: LaneRunRequest): Promise<LaneReply | undefined> {
-  const {installed, error} = await installRPackages(webR, request.source, request.pins);
+  const {
+    installed,
+    error,
+    package: missingPackage
+  } = await installRPackages(webR, request.source, request.pins);
   lifetime.signal.throwIfAborted();
   if (Object.keys(installed).length > 0) {
     postLaneReply({type: 'packages', id: request.id, installed} satisfies LaneReply);
   }
-  return error === undefined ? undefined : createRFailureReply(request.id, error, 'cell');
+  return error === undefined
+    ? undefined
+    : createRFailureReply(request.id, error, 'cell', undefined, missingPackage);
 }
 
 /** @sideEffect Runs the cell in R, and posts its printing. */
@@ -148,7 +155,7 @@ async function runInR(webR: WebR, request: LaneRunRequest): Promise<LaneReply> {
     });
     if ('error' in outcome) {
       await readFileStager(webR).drop(request.modulePath);
-      return createRFailureReply(request.id, outcome.error, 'cell', outcome.fileControls);
+      return createRFailureReply(request.id, outcome.error, 'cell', outcome.fileControls, outcome.package);
     }
     if (outcome.fileControls === undefined) {
       throw new Error('R finished without reporting its native file declarations.');
@@ -283,19 +290,25 @@ function createRFailureReply(
   id: number,
   error: unknown,
   phase: 'bridge' | 'cell',
-  fileControls?: readonly NativeFileControl[]
+  fileControls?: readonly NativeFileControl[],
+  missingPackage?: MissingPackage
 ): Extract<LaneReply, {readonly type: 'failed'}> {
   const text = error instanceof Error ? error.message : String(error);
-  const reply: Extract<LaneReply, {readonly type: 'failed'}> = {
+  return {
     type: 'failed',
     id,
     error: capError(phase === 'bridge' ? `R couldn't run this cell: ${text}` : text),
-    isFatal: false
+    isFatal: false,
+    fileControls,
+    package: readRFailurePackage(error, missingPackage)
   };
-  if (fileControls !== undefined) {
-    reply.fileControls = fileControls;
+}
+
+function readRFailurePackage(error: unknown, missingPackage: MissingPackage | undefined) {
+  if (missingPackage !== undefined) {
+    return readMissingPackage(missingPackage);
   }
-  return reply;
+  return error instanceof RPackageInstallError ? readMissingPackage(error.package) : undefined;
 }
 
 function readCleanupInterpreter(): Promise<WebR> | undefined {

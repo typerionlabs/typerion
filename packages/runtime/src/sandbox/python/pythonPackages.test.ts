@@ -176,8 +176,11 @@ test(
       installPythonPackages(python, 'import json\nfrom cell.other import value\nimport typerion', undefined)
     ).resolves.toBeUndefined();
     await expect(
-      installPythonPackages(python, 'import package_that_is_not_locked', undefined)
-    ).rejects.toMatchObject({code: 'unlocked'});
+      installPythonPackages(python, 'import package_that_is_not_locked.submodule', undefined)
+    ).rejects.toMatchObject({
+      code: 'unlocked',
+      moduleName: 'package_that_is_not_locked.submodule'
+    });
     expect(checkHasBrokenPythonPackages(python)).toBe(false);
     await expect(
       installPythonPackages(python, 'import package_that_is_not_locked\nif :', undefined)
@@ -273,10 +276,12 @@ test(
       environment([TEXT_UNIDECODE], [{module: 'text_unidecode', packageName: 'text-unidecode'}])
     );
     const direct = environment([SLUGIFY], [{module: 'slugify', packageName: 'python-slugify'}]);
-    await expect(installPythonPackages(python, 'import slugify', direct)).rejects.toMatchObject({
+    const incomplete = installPythonPackages(python, 'import slugify', direct);
+    await expect(incomplete).rejects.toMatchObject({
       code: 'unlocked',
       message: expect.stringContaining('text-unidecode')
     });
+    await expect(incomplete).rejects.not.toHaveProperty('moduleName');
     expect(
       python.runPython("__import__('importlib.util', fromlist=['find_spec']).find_spec('slugify') is None")
     ).toBe(true);
@@ -291,7 +296,7 @@ test(
         ...complete,
         modules: [{module: 'wrong_root', packageName: 'python-slugify'}]
       })
-    ).rejects.toMatchObject({code: 'module-mismatch'});
+    ).rejects.toMatchObject({code: 'module-mismatch', moduleName: 'wrong_root'});
     expect(checkHasBrokenPythonPackages(python)).toBe(false);
     checkNoStagingArchives(python);
   },

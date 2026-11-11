@@ -619,7 +619,13 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
     except _CellError as error:
         return {'error': str(error), 'fileControls': file_state['records']}
     except BaseException as error:
-        return {'error': _format(error), 'fileControls': file_state['records']}
+        name = error.name if isinstance(error, ModuleNotFoundError) else None
+        result = {'error': _format(error), 'fileControls': file_state['records']}
+        if isinstance(name, str) and name and name.split('.', 1)[0] not in (
+            '__main__', 'cell', 'typerion', 'js', 'pyodide_js', 'pyodide', '_pyodide'
+        ):
+            result['package'] = {'ecosystem': 'python', 'name': name}
+        return result
     finally:
         file_state['is_body'] = False
         file_state['kept'] = []

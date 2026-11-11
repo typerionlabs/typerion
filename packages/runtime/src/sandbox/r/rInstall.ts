@@ -12,7 +12,7 @@ import {listArchiveNames, listRPackages, readDescription, readPackageIndex} from
 import type {PackageIndex} from '#/sandbox/r/rPackages.ts';
 import type {WebR} from '#/sandbox/r/webR.ts';
 import type {LanePackages} from '#/sandbox/workerLane.ts';
-import type {PackagePin} from '#/schemas/messages.ts';
+import type {MissingPackage, PackagePin} from '#/schemas/messages.ts';
 
 /*
  * Types.
@@ -32,6 +32,8 @@ type LockMode = 'locked' | 'open';
 
 /** A package to install, and the package that needs it, when a cell doesn't use it itself. */
 type Wanted = {readonly name: string; readonly neededBy: string | undefined};
+
+type InstallFailure = {readonly error: string; readonly isIndexFailure?: true};
 
 /*
  * Constants.
@@ -58,6 +60,16 @@ const installedPackages = new Map<string, InstalledPackage>();
  * Helpers.
  */
 
+/** Keeps a package-scoped exception's identity without changing its native diagnostic. */
+export class RPackageInstallError extends Error {
+  readonly package: MissingPackage;
+
+  constructor(name: string, cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), {cause});
+    this.package = {ecosystem: 'cran', name};
+  }
+}
+
 /**
  * Installs each package the cell uses, and every package they need, that this webR doesn't have at
  * its pin, each at its pin or else at the version the repository serves now. When the lock pins every
@@ -69,7 +81,11 @@ export async function installRPackages(
   webR: WebR,
   source: string,
   pins: Readonly<Record<string, PackagePin>>
-): Promise<{readonly installed: LanePackages; readonly error: string | undefined}> {
+): Promise<{
+  readonly installed: LanePackages;
+  readonly error: string | undefined;
+  readonly package?: MissingPackage;
+}> {
   const used = listRPackages(source);
   const lockMode: LockMode = used.every(name => pins[name]?.sha256 !== undefined) ? 'locked' : 'open';
   const installed: LanePackages = {};
@@ -79,7 +95,9 @@ export async function installRPackages(
   for (let next = wanted.shift(); next !== undefined; next = wanted.shift()) {
     const done = await installPackage(webR, next, pins, lockMode);
     if ('error' in done) {
-      return {installed, error: done.error};
+      return done.isIndexFailure
+        ? {installed, error: done.error}
+        : {installed, error: done.error, package: {ecosystem: 'cran', name: next.name}};
     }
     if (done.isNew) {
       installed[next.name] = {version: done.package.version, sha256: done.package.sha256};
@@ -102,7 +120,7 @@ async function installPackage(
   {name, neededBy}: Wanted,
   pins: Readonly<Record<string, PackagePin>>,
   lockMode: LockMode
-): Promise<{readonly package: InstalledPackage; readonly isNew: boolean} | {readonly error: string}> {
+): Promise<{readonly package: InstalledPackage; readonly isNew: boolean} | InstallFailure> {
   const pin = pins[name];
   const had = installedPackages.get(name);
   if (had !== undefined && checkMeetsPin(had, pin)) {
@@ -112,14 +130,28 @@ async function installPackage(
   if (typeof version !== 'string') {
     return version;
   }
-  const checked = await readCheckedArchive(name, version, pin);
-  if ('error' in checked) {
-    return checked;
+  return installCheckedArchive(webR, name, version, pin);
+}
+
+/** @sideEffect Checks and mounts one archive, attributing exceptions only after its version is known. */
+async function installCheckedArchive(
+  webR: WebR,
+  name: string,
+  version: string,
+  pin: PackagePin | undefined
+): Promise<{readonly package: InstalledPackage; readonly isNew: boolean} | InstallFailure> {
+  try {
+    const checked = await readCheckedArchive(name, version, pin);
+    if ('error' in checked) {
+      return checked;
+    }
+    await placeArchive(webR, {name, version, ...checked});
+    const placed = {version, sha256: checked.sha256, needs: checked.needs};
+    installedPackages.set(name, placed);
+    return {package: placed, isNew: true};
+  } catch (cause) {
+    throw new RPackageInstallError(name, cause);
   }
-  await placeArchive(webR, {name, version, ...checked});
-  const placed = {version, sha256: checked.sha256, needs: checked.needs};
-  installedPackages.set(name, placed);
-  return {package: placed, isNew: true};
 }
 
 /**
@@ -163,7 +195,7 @@ async function readWantedVersion(
   {name, neededBy}: Wanted,
   pin: PackagePin | undefined,
   lockMode: LockMode
-): Promise<string | {readonly error: string}> {
+): Promise<string | InstallFailure> {
   if (lockMode === 'locked' && pin?.sha256 === undefined) {
     return {error: describeUnpinned(name, neededBy)};
   }
@@ -177,13 +209,13 @@ async function readWantedVersion(
 async function readServedVersion(
   name: string,
   neededBy: string | undefined
-): Promise<string | {readonly error: string}> {
+): Promise<string | InstallFailure> {
   const index = await readIndex().catch(
     (error: unknown) =>
       `Error: webR's build of CRAN didn't send its list of packages: ${describeReason(error)}.`
   );
   if (typeof index === 'string') {
-    return {error: index};
+    return {error: index, isIndexFailure: true};
   }
   return index.get(name) ?? {error: describeMissing(name, neededBy)};
 }

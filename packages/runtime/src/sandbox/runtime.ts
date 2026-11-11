@@ -31,11 +31,12 @@ import {createChartPick} from '#/sandbox/chartSelection.ts';
 import type {ChartPickOptions} from '#/sandbox/chartSelection.ts';
 import {createControlSession} from '#/sandbox/controlSession.ts';
 import type {ControlSession} from '#/sandbox/controlSession.ts';
+import {readPackageLoadFailure} from '#/sandbox/display/loadFailure.ts';
 import {describeOversizedFigure} from '#/sandbox/figures.ts';
 import {formatError, formatLogArgument, formatPreview} from '#/sandbox/formatValue.ts';
 import {createLogQueue} from '#/sandbox/logQueue.ts';
 import {installLoopCheck} from '#/sandbox/loopCheck.ts';
-import {checkIsModuleLoadFailure, importModule} from '#/sandbox/moduleLoad.ts';
+import {checkIsModuleLoadFailure, importModule, readModuleLoadFailure} from '#/sandbox/moduleLoad.ts';
 import {createPackageGlobals} from '#/sandbox/packageGlobals.ts';
 import {createStyleMirror} from '#/sandbox/packageStyles.ts';
 import {computePythonModulePath, describeOutOfMemory} from '#/sandbox/python/pythonCells.ts';
@@ -1286,7 +1287,8 @@ async function runCell(runId: number, step: CellStep): Promise<StepOutcome> {
       runId,
       name,
       durationMs: performance.now() - startedAt,
-      error: describeError(mount.error)
+      error: describeError(mount.error),
+      ...readFailureMetadata(mount.error)
     });
     return 'failed';
   }
@@ -1455,6 +1457,7 @@ async function runLaneCell(runId: number, step: LaneStep): Promise<StepOutcome> 
       name,
       durationMs,
       error: describeLaneError(error),
+      ...readLaneFailureMetadata(result, error),
       ...fileState
     });
     return 'failed';
@@ -2027,7 +2030,8 @@ function failCellModule(
     runId,
     name,
     durationMs,
-    error: failure
+    error: failure,
+    ...readFailureMetadata(error)
   };
   if (hasFileControl) {
     postFailedControls(failed, cellRun.controls, finishedControls);
@@ -2520,7 +2524,8 @@ function createRunTextParts(
         runId: notebook.runId,
         name: cellName,
         durationMs: 0,
-        error: describeError(error)
+        error: describeError(error),
+        ...readFailureMetadata(error)
       });
     }
   };
@@ -2906,6 +2911,17 @@ function checkAreControlsReadable(controls: readonly ControlDescriptor[]): void 
       `This cell's controls.${unheld.id} holds a value its control can't, outside its range, step or options.`
     );
   }
+}
+
+function readLaneFailureMetadata(result: LaneResult, error: unknown) {
+  if (result.kind === 'failed' && result.package !== undefined) {
+    return {package: result.package};
+  }
+  return readFailureMetadata(error);
+}
+
+function readFailureMetadata(error: unknown) {
+  return readPackageLoadFailure(error) ?? readModuleLoadFailure(error);
 }
 
 /**
