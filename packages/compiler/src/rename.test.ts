@@ -29,17 +29,19 @@ const PATH = PROGRAM.cells[0]?.path ?? '';
  */
 
 describe('checkRenameName', () => {
-  it("accepts a plain name, and says why a cell's code can't take any other", () => {
-    expect(checkRenameName('velocity')).toBeUndefined();
+  it("accepts a name every language a cell shares in can write, and says why it can't take any other", () => {
+    expect(checkRenameName('velocity_2')).toBeUndefined();
     expect(checkRenameName('__typerionTicks')).toBe(
       "Names that start with `__typerion` are Typerion's own, so a cell can't use one."
     );
-    expect(checkRenameName('class')).toBe(
-      "`class` can't be a name, since it's a reserved word in JavaScript."
-    );
-    expect(checkRenameName('top speed')).toBe(
-      "`top speed` can't be a name, since it isn't a name JavaScript can write."
-    );
+    for (const reserved of ['class', 'lambda', 'None', 'def', 'implements']) {
+      expect(checkRenameName(reserved)).toBe(`\`${reserved}\` is a reserved word in Python or TypeScript.`);
+    }
+    for (const unwritable of ['top speed', '$velocity', '2nd']) {
+      expect(checkRenameName(unwritable)).toBe(
+        'Use letters, digits and underscores, not starting with a digit.'
+      );
+    }
   });
 });
 

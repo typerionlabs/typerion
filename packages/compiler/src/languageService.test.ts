@@ -455,8 +455,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
     });
     expect(ask(tools, {feature: 'rename', ...at('export const pl'), newName: 'planets$'})).toEqual({
       kind: 'refused',
-      reason:
-        "The SQL cell `moons` reads this name, and a query can't read `planets$`. Use letters, digits and underscores."
+      reason: 'Use letters, digits and underscores, not starting with a digit.'
     });
   });
 

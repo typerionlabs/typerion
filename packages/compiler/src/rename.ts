@@ -6,8 +6,9 @@ import {
   readDependencySpecifier
 } from '#/notebookProgram.ts';
 import type {NotebookProgram, ProgramCell} from '#/notebookProgram.ts';
+import {checkIsPythonKeyword} from '#/pythonChecker/pythonProject.ts';
 import {computeSpan} from '#/sourcePositions.ts';
-import {checkIsSqlName, computeSqlExportRenameEdits, readSqlImport} from '#/sqlCells.ts';
+import {computeSqlExportRenameEdits, readSqlImport} from '#/sqlCells.ts';
 import {mapTextSpan} from '#/textCells.ts';
 import type {
   CellEdit,
@@ -32,13 +33,26 @@ type PlacedEdits =
 
 const OVERLAP_REASON = 'The rename would change one place two different ways, so it changes nothing.';
 
-/** The editor asks before it renames, and a rename asks again. */
+/** A name a cell can share in any of its languages, which `$` and a leading digit aren't. */
+const SHARED_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+const UNWRITABLE_NAME_REASON = 'Use letters, digits and underscores, not starting with a digit.';
+
+/**
+ * The editor asks before it renames, and a rename asks again. A name must be one every language a cell
+ * shares it with can write and doesn't reserve, since a rename follows it into each.
+ */
 export function checkRenameName(newName: string): string | undefined {
   if (newName.startsWith(RESERVED_PREFIX)) {
     return `Names that start with \`${RESERVED_PREFIX}\` are Typerion's own, so a cell can't use one.`;
   }
-  const reason = describeUnimportable(newName);
-  return reason === undefined ? undefined : `\`${newName}\` can't be a name, since ${reason}.`;
+  if (!SHARED_NAME_PATTERN.test(newName)) {
+    return UNWRITABLE_NAME_REASON;
+  }
+  if (checkIsPythonKeyword(newName) || describeUnimportable(newName) !== undefined) {
+    return describeReservedName(newName);
+  }
+  return undefined;
 }
 
 /*
@@ -197,16 +211,16 @@ function placeSqlEdits(
   });
   const followed = placed.filter(queryEdits => queryEdits !== undefined);
   if (followed.length !== placed.length) {
-    return {kind: 'refused', reason: describeSqlRefusal(cell.name, edits[0]?.newText ?? '')};
+    return {
+      kind: 'refused',
+      reason: `The SQL cell \`${cell.name}\` reads this name in a way a rename can't follow. Change the name in the query and here by hand.`
+    };
   }
   return {kind: 'placed', change: {cell: cell.name, source: cell.source, edits: followed.flat()}};
 }
 
-function describeSqlRefusal(cellName: string, newName: string): string {
-  if (!checkIsSqlName(newName)) {
-    return `The SQL cell \`${cellName}\` reads this name, and a query can't read \`${newName}\`. Use letters, digits and underscores.`;
-  }
-  return `The SQL cell \`${cellName}\` reads this name in a way a rename can't follow. Change the name in the query and here by hand.`;
+function describeReservedName(name: string): string {
+  return `\`${name}\` is a reserved word in Python or TypeScript.`;
 }
 
 /** Such a name is renamed in the cell that owns it, which TypeScript can't edit. */

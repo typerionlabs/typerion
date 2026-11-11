@@ -262,6 +262,11 @@ function computeCellModule(cellName: string): string {
   return cellName.replaceAll('-', '_').normalize('NFKC');
 }
 
+/** Whether `name` is a word Python reserves, which no Python name can be. */
+export function checkIsPythonKeyword(name: string): boolean {
+  return Object.hasOwn(PYTHON_KEYWORDS, name);
+}
+
 function checkIsIdentifier(name: string): boolean {
   return IDENTIFIER_PATTERN.test(name) && !Object.hasOwn(PYTHON_KEYWORDS, name);
 }

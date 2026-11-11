@@ -34,9 +34,6 @@ const TABLE_EXPORT = 'rows';
 /** The import a SQL cell's module writes for each table and parameter, which `readSqlImport` reads back. */
 const SQL_IMPORT_LINE = /^import \{([^\s}]+) as \$[tv]\d+\} from 'cell:([^']+)';$/;
 
-/** The names a query can read after `cell.` or `$cell.`. */
-const SQL_NAME_PATTERN = /^[A-Za-z_]\w*$/;
-
 const ROW_TYPE = 'Row';
 
 const TS_TYPE_BY_COLUMN_TYPE: Readonly<Record<ResultColumnType, string>> = {
@@ -104,11 +101,6 @@ export function compileSqlCell(
   };
 }
 
-/** Whether a query can read `name` after `cell.` or `$cell.`. */
-export function checkIsSqlName(name: string): boolean {
-  return SQL_NAME_PATTERN.test(name);
-}
-
 /** The export and cell a line of a SQL cell's module imports, or none for any other line. */
 export function readSqlImport(
   line: string
@@ -119,8 +111,8 @@ export function readSqlImport(
 
 /**
  * The edits that keep a query reading a cell's renamed export, as a table (`cell.c.name`) or a parameter
- * (`$cell.c.name`): its export's part of each. A rename the query can't follow gives none: a name SQL
- * can't read, or a `rows` the query reads by naming the cell alone.
+ * (`$cell.c.name`): its export's part of each. A rename the query can't follow gives none: a `rows` the
+ * query reads by naming the cell alone. A rename's new name is one SQL can read, since every rename's is.
  */
 export function computeSqlExportRenameEdits(
   source: string,
@@ -128,9 +120,6 @@ export function computeSqlExportRenameEdits(
   oldName: string,
   newName: string
 ): readonly CellEdit[] | undefined {
-  if (!checkIsSqlName(newName)) {
-    return undefined;
-  }
   const cellText = computeSqlTableName(cellName).toLowerCase();
   const mentions = listSqlTableMentions(source).filter(
     ({parts: [catalog, cellPart]}) =>
