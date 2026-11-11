@@ -696,6 +696,11 @@ cleanup may remove its own nodes, so this is retained output rather than a unive
 
 ## Editor hosts
 
+`sandboxOrigin(notebookId, store)` receives the draft's selected store. Hosts with more than one store
+must use both arguments to keep notebooks with the same ID on separate origins. The runtime and its
+Edit and Preview view frames share that chosen origin. Hosts with one store may keep a one-argument
+function.
+
 `EditorHost` supplies a reactive `usePathname` and a `Script` component for trusted core bootstrap
 scripts. The local app connects these to its router and `ScriptOnce`. Route changes close the phone
 drawer without changing the saved desktop choice. An import that finishes after navigation cannot take

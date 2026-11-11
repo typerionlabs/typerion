@@ -125,10 +125,10 @@ export type EditorHost = {
     readonly settings?: readonly {readonly label: string; readonly render: () => ReactNode}[];
   };
   /**
-   * The sandbox origin a notebook's cells run on. Give each notebook its own where the host has names
-   * to give, so one notebook's code never reaches another's storage.
+   * The sandbox origin a notebook's cells run on. `store` identifies which of the host's stores holds
+   * the notebook, so different stores holding the same ID can stand apart and keep their storage private.
    */
-  readonly sandboxOrigin: (notebookId: string) => string;
+  readonly sandboxOrigin: (notebookId: string, store: NotebookStore) => string;
   /** How the sandbox origins stand apart from the app's, by default on a host of their own. */
   readonly sandboxSeparation?: SandboxSeparation;
   /** Finds what a `typerion:` import brings, for the checker. */

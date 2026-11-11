@@ -20,6 +20,7 @@ import {PageFrame} from '#/PageFrame.tsx';
 import {expectViewFrameText, pressRunAll, renderRunnablePage} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {renderTextTemplate} from '#/textRendering.ts';
+import type {EditorHost, NotebookStore} from '#/types/host.ts';
 
 vi.mock('#/textRendering.ts', {spy: true});
 
@@ -104,6 +105,55 @@ vi.mock('@typerionlabs/compiler/browser', async original => {
 /*
  * Tests.
  */
+
+test(
+  'a selected store scopes the runtime and both editor and reader view frames',
+  async () => {
+    const text = `---
+typerion: 1
+title: Selected store
+summary: ''
+---
+
+\`\`\`ts {#drawing}
+export const ready = true;
+\`\`\`
+
+\`\`\`html {for=drawing}
+<p>Selected store frame</p>
+\`\`\`
+`;
+    const defaultOrigin = `http://first-store.localhost:${SANDBOX_PORT}`;
+    const selectedOrigin = `http://second-store.localhost:${SANDBOX_PORT}`;
+    const base = createMemoryHost({sandboxOrigin: defaultOrigin, notebooks: {shared: text}});
+    const selected = createMemoryHost({sandboxOrigin: selectedOrigin, notebooks: {shared: text}}).store;
+    const origin = vi.fn((_notebookId: string, store?: NotebookStore) =>
+      store === selected ? selectedOrigin : defaultOrigin
+    );
+    const host: EditorHost = {...base, sandboxOrigin: origin};
+    const screen = await render(
+      <AppProvider host={host} queryClient={new QueryClient()}>
+        <DraftPage id="shared" store={selected} />
+      </AppProvider>
+    );
+    const runtime = screen.getByTitle('Notebook runtime', {exact: true});
+    await expect
+      .poll(() => new URL((runtime.element() as HTMLIFrameElement).src).origin)
+      .toBe(selectedOrigin);
+    const view = screen.getByTitle('View of cell drawing', {exact: true});
+    await expectViewFrameText(view, 'Selected store frame');
+    expect(new URL((view.element() as HTMLIFrameElement).src).origin).toBe(selectedOrigin);
+    await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+    await expect
+      .element(screen.getByRole('textbox', {name: 'Source of cell drawing'}))
+      .not.toBeInTheDocument();
+    await expectViewFrameText(view, 'Selected store frame');
+    expect(new URL((view.element() as HTMLIFrameElement).src).origin).toBe(selectedOrigin);
+    expect(origin).toHaveBeenCalledWith('shared', selected);
+    expect(origin.mock.calls.every(([, store]) => store === selected)).toBe(true);
+  },
+  TEST_TIMEOUT_MS
+);
 
 test.each([
   {kind: 'prose', source: "import('cel"},
@@ -339,14 +389,13 @@ export const ready = true;
     }
     const notebook = {...parsed.notebook, references: CITATION_SOURCES};
     const onEdit = vi.fn();
+    const host = createMemoryHost({sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`});
     const screen = await render(
-      <AppProvider
-        host={createMemoryHost({sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`})}
-        queryClient={new QueryClient()}
-      >
+      <AppProvider host={host} queryClient={new QueryClient()}>
         <EditorProvider>
           <NotebookView
             notebookId="author-citation"
+            notebookStore={host.store}
             notebook={notebook}
             notices={null}
             onEdit={onEdit}
@@ -475,14 +524,13 @@ Keep **this authored Markdown** unchanged.
     }
     const notebook = parsed.notebook;
     const onEdit = vi.fn<(readNotebook: () => typeof notebook) => void>();
+    const host = createMemoryHost({sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`});
     const screen = await render(
-      <AppProvider
-        host={createMemoryHost({sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`})}
-        queryClient={new QueryClient()}
-      >
+      <AppProvider host={host} queryClient={new QueryClient()}>
         <EditorProvider>
           <NotebookView
             notebookId="deferred-markdown-focus"
+            notebookStore={host.store}
             notebook={notebook}
             notices={null}
             onEdit={onEdit}
@@ -1147,14 +1195,13 @@ export const ready = true;
   }
   const notebook = {...parsed.notebook, references: CITATION_SOURCES};
   const onEdit = vi.fn();
+  const host = createMemoryHost({sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`});
   const screen = await render(
-    <AppProvider
-      host={createMemoryHost({sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`})}
-      queryClient={new QueryClient()}
-    >
+    <AppProvider host={host} queryClient={new QueryClient()}>
       <EditorProvider>
         <NotebookView
           notebookId="adjacent-citations"
+          notebookStore={host.store}
           notebook={notebook}
           notices={null}
           onEdit={onEdit}

@@ -229,6 +229,7 @@ function DraftNotebook({
   return (
     <NotebookView
       notebookId={opening.id}
+      notebookStore={store}
       notebook={notebook}
       renderFrame={(frame, access) => {
         const download = frame.actions?.find(action => action.id === NOTEBOOK_DOWNLOAD_ACTION_ID);

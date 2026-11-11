@@ -92,6 +92,7 @@ import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
 import type {NotebookMode, PageAction, PageFrameProps} from '#/types/chrome.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
 import type {DraftNotebookAccess, DraftSlots} from '#/types/draftActions.ts';
+import type {NotebookStore} from '#/types/host.ts';
 import type {ArticleCell, ArticleProblems, ArticleText, ReaderRuntime} from '#/types/reader.ts';
 import type {CellEditorLinks} from '#/types/source.ts';
 import {useNotebookDownload} from '#/useNotebookDownload.tsx';
@@ -267,12 +268,14 @@ const FOCUS_GESTURE_CAPTURE = {capture: true} as const;
  */
 export function NotebookView({
   notebookId,
+  notebookStore,
   notebook,
   notices,
   onEdit,
   renderFrame
 }: {
   readonly notebookId: string;
+  readonly notebookStore: NotebookStore;
   /** The notebook as opened. The store holds its shape, and the editors each cell's text, from then on. */
   readonly notebook: Notebook;
   /** What the page says of its saves, under the title. */
@@ -301,7 +304,8 @@ export function NotebookView({
     notebook,
     editors
   );
-  const runtimeSession = useNotebookRuntime(host.sandboxOrigin(notebookId), host.sandboxSeparation, mode);
+  const sandboxOrigin = host.sandboxOrigin(notebookId, notebookStore);
+  const runtimeSession = useNotebookRuntime(sandboxOrigin, host.sandboxSeparation, mode);
   const {
     runs,
     runtimeRef,
@@ -593,7 +597,7 @@ export function NotebookView({
       onRevealProblem={problem => revealCell(cell.name, {from: problem.from, to: problem.to})}
       readSource={() => sourcesRef.current.get(cell.name) ?? cell.source}
       runs={runs}
-      sandboxOrigin={host.sandboxOrigin(notebookId)}
+      sandboxOrigin={sandboxOrigin}
       runtimeKey={frameKey}
       links={{
         onSourceChange: source => {
@@ -638,7 +642,7 @@ export function NotebookView({
   const {article} = presentation;
   const readerRuntime: ReaderRuntime = {
     runs,
-    sandboxOrigin: host.sandboxOrigin(notebookId),
+    sandboxOrigin,
     runtimeKey: frameKey,
     runId: readerRunId,
     onReachCell: cellName => {
