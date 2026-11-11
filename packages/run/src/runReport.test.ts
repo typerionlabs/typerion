@@ -25,7 +25,13 @@ const EVENTS: readonly RunEvent[] = [
     exports: [{name: 'rows', preview: '3 rows'}],
     display: 'table'
   },
-  {type: 'cell-failed', name: 'fail', durationMs: 4.2, error: 'SyntaxError: bad JSON\n    at parse'},
+  {
+    type: 'cell-failed',
+    name: 'fail',
+    durationMs: 4.2,
+    error: 'SyntaxError: bad JSON\n    at parse',
+    package: null
+  },
   {type: 'cell-skipped', name: 'after', blockedBy: 'fail'}
 ];
 
@@ -71,6 +77,31 @@ describe('computeRunReport', () => {
     });
     expect(report.cells[2]?.blockedBy).toBe('fail');
     expect(report.ok).toBe(false);
+  });
+
+  it('names the package a failed cell is missing, and none for a cell whose runtime named none', () => {
+    const missing = computeRunReport({
+      notebook: 'n.typerion.md',
+      problems: [],
+      cells: [CELLS[0], CELLS[1], CELLS[3]],
+      events: [
+        ...EVENTS.slice(0, 4),
+        {
+          type: 'cell-failed',
+          name: 'slow',
+          durationMs: 9,
+          error: "ModuleNotFoundError: No module named 'sklearn'",
+          package: {ecosystem: 'python', name: 'sklearn'}
+        }
+      ],
+      durationMs: 20,
+      isTimedOut: false
+    });
+    expect(missing.cells.map(cell => [cell.name, cell.missingPackage])).toEqual([
+      ['load', null],
+      ['fail', null],
+      ['slow', {ecosystem: 'python', name: 'sklearn'}]
+    ]);
   });
 
   it('calls a cell the run never reached not run, when time is left', () => {

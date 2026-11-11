@@ -37,10 +37,37 @@ describe('toRunEvent', () => {
   it('keeps a failed cell’s error and an uncaught one', () => {
     expect(
       toRunEvent({channel: CHANNEL, type: 'cell-failed', runId: 1, name: 'a', durationMs: 1, error: 'Boom'})
-    ).toEqual({type: 'cell-failed', name: 'a', durationMs: 1, error: 'Boom'});
+    ).toEqual({type: 'cell-failed', name: 'a', durationMs: 1, error: 'Boom', package: null});
     expect(toRunEvent({channel: CHANNEL, type: 'uncaught', error: 'Late'})).toEqual({
       type: 'uncaught',
       error: 'Late'
+    });
+  });
+
+  it('keeps the package a failed cell is missing, and not whether a fresh runtime could reload it', () => {
+    const failed = {
+      channel: CHANNEL,
+      type: 'cell-failed',
+      runId: 1,
+      name: 'a',
+      durationMs: 1,
+      error: 'Boom'
+    } as const;
+    expect(
+      toRunEvent({...failed, cause: 'package-load', package: {ecosystem: 'npm', name: 'left-pad'}})
+    ).toStrictEqual({
+      type: 'cell-failed',
+      name: 'a',
+      durationMs: 1,
+      error: 'Boom',
+      package: {ecosystem: 'npm', name: 'left-pad'}
+    });
+    expect(toRunEvent({...failed, cause: 'package-load'})).toStrictEqual({
+      type: 'cell-failed',
+      name: 'a',
+      durationMs: 1,
+      error: 'Boom',
+      package: null
     });
   });
 

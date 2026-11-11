@@ -65,6 +65,7 @@ problems the same way, then `Nothing ran.`
       "status": "failed",
       "durationMs": 3100,
       "error": "ModuleNotFoundError: No module named 'sklearn'",
+      "missingPackage": {"ecosystem": "python", "name": "sklearn"},
       "blockedBy": null,
       "logs": [{"level": "warn", "text": "…"}],
       "logsOmitted": 0,
@@ -76,17 +77,18 @@ problems the same way, then `Nothing ran.`
 }
 ```
 
-| Field               | Meaning                                                                                            |
-| ------------------- | -------------------------------------------------------------------------------------------------- |
-| `ok`                | Every cell finished, with no error and nothing thrown outside a cell.                              |
-| `problems`          | The check's problems, in `@typerionlabs/check`'s form. With an error among them, `cells` is empty. |
-| `cells[].status`    | `finished`, `failed`, `skipped`, `timed-out` (still running when time ran out) or `not-run`.       |
-| `cells[].error`     | A failed cell's error, in its language's words.                                                    |
-| `cells[].blockedBy` | For a skipped cell, the cell above it that didn't finish.                                          |
-| `cells[].logs`      | What the cell logged, `{level, text}`, newest last. `logsOmitted` counts older entries left out.   |
-| `cells[].values`    | Each export's preview, `{name, preview}`, as the editor's inspector first shows it.                |
-| `cells[].display`   | The kind of figure the cell shows: `vega-lite`, `svg` or `table`.                                  |
-| `uncaught`          | Errors thrown outside any cell.                                                                    |
+| Field                    | Meaning                                                                                                                                                                                                                |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ok`                     | Every cell finished, with no error and nothing thrown outside a cell.                                                                                                                                                  |
+| `problems`               | The check's problems, in `@typerionlabs/check`'s form. With an error among them, `cells` is empty.                                                                                                                     |
+| `cells[].status`         | `finished`, `failed`, `skipped`, `timed-out` (still running when time ran out) or `not-run`.                                                                                                                           |
+| `cells[].error`          | A failed cell's error, in its language's words.                                                                                                                                                                        |
+| `cells[].missingPackage` | The package a failed cell couldn't load or install, `{ecosystem, name}`: `npm`, `python` (the module as the code imports it, which may differ from the name to install) or `cran`. `null` when the failure names none. |
+| `cells[].blockedBy`      | For a skipped cell, the cell above it that didn't finish.                                                                                                                                                              |
+| `cells[].logs`           | What the cell logged, `{level, text}`, newest last. `logsOmitted` counts older entries left out.                                                                                                                       |
+| `cells[].values`         | Each export's preview, `{name, preview}`, as the editor's inspector first shows it.                                                                                                                                    |
+| `cells[].display`        | The kind of figure the cell shows: `vega-lite`, `svg` or `table`.                                                                                                                                                      |
+| `uncaught`               | Errors thrown outside any cell.                                                                                                                                                                                        |
 
 ## What a run can reach
 

@@ -10,7 +10,7 @@ import type {CellLanguage} from '@typerionlabs/format';
 import type {LogLevel} from '@typerionlabs/runtime';
 
 import type {ReportedCell} from '#/prepareRun.ts';
-import type {RunEvent} from '#/runEvents.ts';
+import type {MissingPackage, RunEvent} from '#/runEvents.ts';
 
 /*
  * Types.
@@ -32,6 +32,8 @@ export type CellReport = {
   readonly status: CellStatus;
   readonly durationMs: number | null;
   readonly error: string | null;
+  /** The package a failed cell couldn't load or install, when the runtime named one. */
+  readonly missingPackage: MissingPackage | null;
   /** The cell above whose failure or skip kept this one from running. */
   readonly blockedBy: string | null;
   readonly logs: readonly {readonly level: LogLevel; readonly text: string}[];
@@ -119,13 +121,26 @@ function computeOutcome(
   end: RunEvent | undefined,
   isTimedOut: boolean
 ): Omit<CellReport, 'name' | 'language' | 'logs' | 'logsOmitted'> {
-  const none = {durationMs: null, error: null, blockedBy: null, values: [], display: null};
+  const none = {
+    durationMs: null,
+    error: null,
+    missingPackage: null,
+    blockedBy: null,
+    values: [],
+    display: null
+  };
   if (end?.type === 'cell-finished') {
     const durationMs = Math.round(end.durationMs);
     return {status: 'finished', ...none, durationMs, values: end.exports, display: end.display ?? null};
   }
   if (end?.type === 'cell-failed') {
-    return {status: 'failed', ...none, durationMs: Math.round(end.durationMs), error: end.error};
+    return {
+      status: 'failed',
+      ...none,
+      durationMs: Math.round(end.durationMs),
+      error: end.error,
+      missingPackage: end.package
+    };
   }
   if (end?.type === 'cell-skipped') {
     return {status: 'skipped', ...none, blockedBy: end.blockedBy};

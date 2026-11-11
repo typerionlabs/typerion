@@ -9,6 +9,12 @@ import type {LogLevel, RunCell, RuntimeMessage} from '@typerionlabs/runtime';
  * Types.
  */
 
+/**
+ * The package a failed cell couldn't load or install, as the runtime named it: an npm package, a Python
+ * module as the code imports it, or a CRAN package.
+ */
+export type MissingPackage = NonNullable<Extract<RuntimeMessage, {readonly type: 'cell-failed'}>['package']>;
+
 export type RunEvent =
   | {
       readonly type: 'cell-log';
@@ -24,7 +30,13 @@ export type RunEvent =
       /** The kind of figure the cell shows, such as `vega-lite` or `table`, if any. */
       readonly display: string | undefined;
     }
-  | {readonly type: 'cell-failed'; readonly name: string; readonly durationMs: number; readonly error: string}
+  | {
+      readonly type: 'cell-failed';
+      readonly name: string;
+      readonly durationMs: number;
+      readonly error: string;
+      readonly package: MissingPackage | null;
+    }
   | {readonly type: 'cell-skipped'; readonly name: string; readonly blockedBy: string}
   | {readonly type: 'uncaught'; readonly error: string};
 
@@ -60,7 +72,13 @@ export function toRunEvent(message: RuntimeMessage): RunEvent | undefined {
         display: message.display?.kind
       };
     case 'cell-failed':
-      return {type: 'cell-failed', name: message.name, durationMs: message.durationMs, error: message.error};
+      return {
+        type: 'cell-failed',
+        name: message.name,
+        durationMs: message.durationMs,
+        error: message.error,
+        package: message.package ?? null
+      };
     case 'cell-skipped':
       return {type: 'cell-skipped', name: message.name, blockedBy: message.blockedBy};
     case 'uncaught':
