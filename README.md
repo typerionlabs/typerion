@@ -387,6 +387,7 @@ remote chart data. Point-pick charts also offer **Picked only**. Chart gestures 
 unless you turned it off. Unchecking a table row keeps it in the current view.
 Table picks use the chart's existing control and re-run its consumers, while changing the table's
 view does not change the pick. Closing the table resets its search, filters, sorting and page.
+Row controls keep keyboard focus while the table refreshes their pick state.
 If the data cannot form a table, **Show data** explains why and the chart still renders.
 
 ## Vega-Lite chart scrolling

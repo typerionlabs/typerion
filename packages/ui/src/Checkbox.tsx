@@ -16,6 +16,7 @@ export type CheckboxProps = Pick<
   isSelected: boolean;
   onChange: (isSelected: boolean) => void;
   isDisabled?: boolean;
+  isReadOnly?: boolean;
   /** Some of what it stands for is picked, as a header's box over some of a table's rows. */
   isIndeterminate?: boolean;
   /** The label names the box for a screen reader without showing, where what it picks is beside it. */
@@ -31,6 +32,7 @@ export function Checkbox({
   isSelected,
   onChange,
   isDisabled = false,
+  isReadOnly = false,
   isIndeterminate = false,
   isLabelHidden = false,
   excludeFromTabOrder,
@@ -46,6 +48,7 @@ export function Checkbox({
       isSelected={isSelected}
       isIndeterminate={isIndeterminate}
       isDisabled={isDisabled}
+      isReadOnly={isReadOnly}
       onChange={onChange}
       excludeFromTabOrder={excludeFromTabOrder}
       inputRef={inputRef}

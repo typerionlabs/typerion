@@ -15,6 +15,7 @@ export type RadioGroupProps = {
   /** The group's name for a screen reader alone, where its options say what they pick. */
   isLabelHidden?: boolean;
   isDisabled?: boolean;
+  isReadOnly?: boolean;
   /** Its `Radio`s, anywhere inside, as one in each row of a table. */
   children: ReactNode;
 };
@@ -38,6 +39,7 @@ export function RadioGroup({
   onChange,
   isLabelHidden = false,
   isDisabled = false,
+  isReadOnly = false,
   children
 }: RadioGroupProps) {
   const classes = radioGroup({labelVisibility: isLabelHidden ? 'hidden' : 'shown'});
@@ -47,6 +49,7 @@ export function RadioGroup({
       // React Aria holds `null` for no pick.
       value={value ?? null}
       isDisabled={isDisabled}
+      isReadOnly={isReadOnly}
       onChange={onChange}
     >
       <Label className={classes.label}>{label}</Label>

@@ -23,6 +23,17 @@ import {ChartData} from '#/ChartData.tsx';
 type Control = Extract<ControlDescriptor, {kind: 'chartPick'}>;
 type Chart = Extract<FigureValue, {kind: 'vega-lite'}>;
 
+type KeyboardPickCase = {
+  mode: 'point' | 'points';
+  role: 'radio' | 'checkbox';
+  key: string;
+  firstName: string;
+  nextName: string;
+  initial: Control['value'];
+  first: Control['value'];
+  next: Control['value'];
+};
+
 /*
  * Constants.
  */
@@ -51,6 +62,29 @@ const FIGURE: Chart = {
   pick: {controlId: 2, bindingId: 'binding', channels: ['points'], axes: CONTROL.axes},
   data: DATA
 };
+
+const KEYBOARD_PICKS: readonly KeyboardPickCase[] = [
+  {
+    mode: 'point',
+    role: 'radio',
+    key: '{ArrowDown}',
+    firstName: 'Select iron',
+    nextName: 'Select copper',
+    initial: [{kind: 'all'}],
+    first: [{kind: 'point', point: POINTS[1]!}],
+    next: [{kind: 'point', point: POINTS[2]!}]
+  },
+  {
+    mode: 'points',
+    role: 'checkbox',
+    key: ' ',
+    firstName: 'Select zinc',
+    nextName: 'Select zinc',
+    initial: [{kind: 'all'}],
+    first: [{kind: 'points', points: [POINTS[0]!]}],
+    next: [{kind: 'all'}]
+  }
+];
 
 /*
  * Tests.
@@ -300,13 +334,15 @@ test('a pending projection retains its visible filtered page with selection unav
     }
     return base(cell, ask);
   });
+  const onChange = vi.fn();
   const control: Control = {...CONTROL, value: [{kind: 'points', points: [POINTS[1]!, POINTS[2]!]}]};
-  const screen = await render(<Harness query={query} control={control} onChange={vi.fn()} />);
+  const screen = await render(<Harness query={query} control={control} onChange={onChange} />);
   await userEvent.click(screen.getByRole('button', {name: 'Show 2 picked'}));
   await userEvent.fill(screen.getByRole('searchbox'), 'gold');
   await expect.element(screen.getByRole('checkbox', {name: 'Select zinc'})).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('checkbox', {name: 'Picked only'}), {force: true});
-  await expect.element(screen.getByRole('checkbox', {name: 'Select gold'})).toBeDisabled();
+  await userEvent.click(screen.getByRole('checkbox', {name: 'Select gold'}), {force: true});
+  expect(onChange).not.toHaveBeenCalled();
   await expect.element(screen.getByRole('checkbox', {name: 'Select zinc'})).not.toBeInTheDocument();
   const ask = query.mock.calls.at(-1)?.[1];
   if (ask === undefined) {
@@ -375,15 +411,99 @@ test('single-point rows cannot send old indices through a replacement binding, e
   );
   await userEvent.click(screen.getByRole('cell', {name: 'gold', exact: true}));
   expect(onControlChange).not.toHaveBeenCalled();
-  await expect.element(screen.getByRole('radio', {name: 'Select gold'})).toBeDisabled();
+  await userEvent.click(screen.getByRole('radio', {name: 'Select gold'}), {force: true});
+  await userEvent.keyboard('{ArrowDown}');
+  expect(onControlChange).not.toHaveBeenCalled();
   await act(async () => {
     pending.resolve(undefined);
     await pending.promise;
   });
   await userEvent.click(screen.getByRole('cell', {name: 'gold', exact: true}));
   expect(onControlChange).not.toHaveBeenCalled();
-  await expect.element(screen.getByRole('radio', {name: 'Select gold'})).toBeDisabled();
+  await userEvent.click(screen.getByRole('radio', {name: 'Select gold'}), {force: true});
+  expect(onControlChange).not.toHaveBeenCalled();
 });
+
+test.each(KEYBOARD_PICKS)(
+  'keyboard $mode rows retain focus while their pick page is pending',
+  async sample => {
+    const base = createQuery();
+    const pending = createDeferred<TablePage>();
+    const requested = createDeferred<TableQuery>();
+    let isPagePending = false;
+    const query = vi.fn(async (cell: string, ask: TableQuery) => {
+      if (isPagePending) {
+        requested.resolve(ask);
+        return pending.promise;
+      }
+      return base(cell, ask);
+    });
+    const onControlChange = vi.fn(() => {
+      isPagePending = true;
+    });
+    const control: Control = {...CONTROL, value: sample.initial};
+    if (sample.mode === 'point') {
+      control.axes = [{kind: 'point', channel: 'point', title: 'Row'}];
+    }
+    const initial: Chart = {
+      ...FIGURE,
+      pick: {
+        controlId: control.id,
+        bindingId: control.bindingId,
+        channels: [sample.mode],
+        axes: control.axes
+      }
+    };
+    const screen = await render(
+      <ChartData
+        cellName="metals"
+        sandboxOrigin={window.location.origin}
+        figure={initial}
+        control={control}
+        onQuery={query}
+        onControlChange={onControlChange}
+      />
+    );
+    const disclosure = screen.getByRole('button', {name: /^Show/});
+    await userEvent.click(disclosure);
+    const first = screen.getByRole(sample.role, {name: 'Select zinc'});
+    await expect.element(first).toBeEnabled();
+    first.element().focus();
+    await userEvent.keyboard(sample.key);
+    expect(onControlChange).toHaveBeenLastCalledWith(control.id, {
+      bindingId: control.bindingId,
+      pick: sample.first
+    });
+    const nextControl: Control = {...control, value: sample.first};
+    await screen.rerender(
+      <ChartData
+        cellName="metals"
+        sandboxOrigin={window.location.origin}
+        figure={initial}
+        control={nextControl}
+        onQuery={query}
+        onControlChange={onControlChange}
+      />
+    );
+    const ask = await requested.promise;
+    const focused = screen.getByRole(sample.role, {name: sample.firstName});
+    const frame = createDeferred<void>();
+    requestAnimationFrame(() => frame.resolve());
+    await frame.promise;
+    expect(document.activeElement).toBe(focused.element());
+    await act(async () => {
+      pending.resolve(await base('metals', ask));
+      await pending.promise;
+    });
+    expect(document.activeElement).toBe(focused.element());
+    await userEvent.keyboard(sample.key);
+    expect(onControlChange).toHaveBeenLastCalledWith(nextControl.id, {
+      bindingId: nextControl.bindingId,
+      pick: sample.next
+    });
+    expect(document.activeElement).toBe(screen.getByRole(sample.role, {name: sample.nextName}).element());
+  }
+);
 
 /*
  * Helpers.

@@ -88,6 +88,7 @@ type Reply = {
 type TableView = ShownPage & {
   readonly keptIds: readonly string[] | undefined;
   readonly isBusy: boolean;
+  /** Pending pages reject old row identities without interrupting keyboard focus. */
   readonly isPickUnavailable: boolean;
   readonly problem: string | undefined;
 };
@@ -255,7 +256,7 @@ function ShapedTable({
         <PickGroup
           table={table}
           selectionMode={selectionMode}
-          isDisabled={shown.isPickUnavailable}
+          isReadOnly={shown.isPickUnavailable}
           label={label}
           picks={picks}
           shownIds={shown.page.pageRowIds}
@@ -310,7 +311,7 @@ function ShapedTable({
 function PickGroup({
   table,
   selectionMode,
-  isDisabled,
+  isReadOnly,
   label,
   picks,
   shownIds,
@@ -320,7 +321,7 @@ function PickGroup({
 }: {
   table: TableDisplay;
   selectionMode: 'one' | 'many' | undefined;
-  isDisabled: boolean;
+  isReadOnly: boolean;
   label: string;
   picks: TablePicks;
   shownIds: readonly string[] | undefined;
@@ -341,10 +342,10 @@ function PickGroup({
       key={pageKey}
       label={`Selected row of ${label}`}
       isLabelHidden
-      isDisabled={isDisabled}
+      isReadOnly={isReadOnly}
       value={shownPick}
       onChange={rowId => {
-        if (isDisabled) {
+        if (isReadOnly) {
           return;
         }
         onPick([rowId]);
@@ -459,7 +460,8 @@ function HeaderPickCell({
           isLabelHidden
           isSelected={headerPick === 'all'}
           isIndeterminate={headerPick === 'some'}
-          isDisabled={isBusy || rowCount === 0}
+          isDisabled={rowCount === 0}
+          isReadOnly={isBusy}
           onChange={onChange}
         >
           {headerPick === 'none' ? 'Select all rows' : 'Deselect all rows'}
@@ -596,7 +598,7 @@ function TableRows({
                   <Checkbox
                     isLabelHidden
                     isSelected={isPicked}
-                    isDisabled={isBusy}
+                    isReadOnly={isBusy}
                     onChange={() => pickRow(rowId)}
                   >
                     {name}
