@@ -23,7 +23,7 @@ export type NotebookMenuProps = {
   readonly store: NotebookStore;
   readonly ownerKey: string | undefined;
   readonly onRemove: (id: string) => Promise<void>;
-  readonly renderTrigger?: (title: string) => ReactNode;
+  readonly renderTrigger?: (title: string, availability: 'enabled' | 'disabled') => ReactNode;
   readonly download?: PageAction;
 };
 
@@ -46,7 +46,7 @@ const NO_ACTIONS: readonly NotebookMenuAction[] = [];
 
 /** Queued notebook operations retire with their owning host and store. */
 export function NotebookMenu(props: NotebookMenuProps) {
-  const {notebook, onRemove, store, ownerKey, renderTrigger, download} = props;
+  const {notebook, onRemove, store, ownerKey, renderTrigger = renderRowTrigger, download} = props;
   const {host} = useApp();
   const isHydrated = useIsHydrated();
   const [isOpen, setIsOpen] = useState(false);
@@ -123,19 +123,8 @@ export function NotebookMenu(props: NotebookMenuProps) {
   };
 
   const title = notebook.title.trim() === '' ? 'Untitled' : notebook.title;
-  const placement = renderTrigger === undefined ? 'bottom end' : 'bottom start';
-  const trigger =
-    renderTrigger === undefined ? (
-      <IconButton
-        glyph={moreHorizontalGlyph}
-        label={`More for ${title}`}
-        variant="quiet"
-        size="sm"
-        isDisabled={!isHydrated}
-      />
-    ) : (
-      renderTrigger(title)
-    );
+  const placement = props.renderTrigger === undefined ? 'bottom end' : 'bottom start';
+  const trigger = renderTrigger(title, isHydrated ? 'enabled' : 'disabled');
   return (
     <>
       <MenuTrigger isOpen={isMenuOpen} onOpenChange={setIsMenuOpen}>
@@ -240,6 +229,18 @@ function NotebookDeletionDialog({
 /*
  * Helpers.
  */
+
+function renderRowTrigger(title: string, availability: 'enabled' | 'disabled') {
+  return (
+    <IconButton
+      glyph={moreHorizontalGlyph}
+      label={`More for ${title}`}
+      variant="quiet"
+      size="sm"
+      isDisabled={availability === 'disabled'}
+    />
+  );
+}
 
 function checkIsSameMenuOwner(owner: NotebookMenuOwner, host: EditorHost, props: NotebookMenuProps): boolean {
   return (

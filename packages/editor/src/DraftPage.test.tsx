@@ -25,7 +25,10 @@ test('controls that work only once the page hydrates are unavailable in the serv
   expect(readButtonTag(html, 'New notebook')).toContain('disabled');
   expect(readButtonTag(html, 'aria-label="Run cell circle"')).toContain('disabled');
   expect(readButtonTag(html, 'aria-label="Run all, loading"')).toContain('disabled');
-  expect(readButtonTag(html, 'Download')).toContain('disabled');
+  const titleMenu = readButtonTag(html, 'aria-label="Circle"');
+  expect(titleMenu).toContain('disabled');
+  expect(titleMenu).toMatch(/\baria-haspopup="(?:true|menu)"/);
+  expect(readButtonTag(html, 'Download')).toBeUndefined();
 });
 
 /*
@@ -50,10 +53,7 @@ function renderDraftPage(): string {
 }
 
 /** The opening tag of the first button whose tag or content holds `marker`. */
-function readButtonTag(html: string, marker: string): string {
+function readButtonTag(html: string, marker: string): string | undefined {
   const button = html.split('<button').find(part => part.split('</button>')[0]?.includes(marker));
-  if (button === undefined) {
-    throw new Error(`The page has no button with ${marker}.`);
-  }
-  return button.slice(0, button.indexOf('>'));
+  return button?.slice(0, button.indexOf('>'));
 }

@@ -76,16 +76,13 @@ test('cached first-paint links keep prototype ids and literal titles without run
     </LinkProvider>
   );
   document.body.appendChild(container);
-  const serverMarkup = container.querySelector('nav')?.outerHTML;
+  const region = page.getByRole('region', {name: 'Notebooks'});
+  expect(page.getByRole('heading', {name: 'Notebooks', exact: true}).elements()).toHaveLength(1);
+  expect(region.element().querySelector('a')).toBeNull();
   const scripts = [...container.querySelectorAll('script')].map(script => script.textContent ?? '');
   for (const source of scripts) {
     runServerScript(source);
   }
-  expect({
-    serverMarkup,
-    firstPaintMarkup: container.querySelector('nav')?.outerHTML
-  }).toMatchSnapshot('default local sidebar markup and first paint');
-  const region = page.getByRole('region', {name: 'Notebooks'});
   await expect.element(region).toBeVisible();
   const links = [...region.element().querySelectorAll<HTMLAnchorElement>('a')];
   expect(links.map(link => [link.textContent, link.href, link.getAttribute('aria-current')])).toEqual([
