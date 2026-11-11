@@ -28,7 +28,7 @@ export type NotebookSummary = {
 /** An operation whose `danger` tone marks a destructive consequence. */
 export type NotebookMenuAction = Omit<PageAction, 'onAction'> & {
   readonly tone?: 'danger';
-  /** Returned text appears briefly beside the menu trigger and is announced once. */
+  /** Returned text appears briefly by the menu trigger and is announced once. */
   readonly onAction: () => void | string | Promise<void | string>;
 };
 

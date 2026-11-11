@@ -10,6 +10,7 @@ import {DraftPage} from '#/DraftPage.tsx';
 import {createMemoryHost, SAMPLE_ID} from '#/host.fixture.ts';
 import type {DraftPanelProps} from '#/types/draftActions.ts';
 import type {DraftIdentity, EditorHost} from '#/types/host.ts';
+import {css} from '#styled-system/css/index.js';
 
 /*
  * Constants.
@@ -67,7 +68,11 @@ function DraftStory({id, createHost}: {id: string; createHost?: () => EditorHost
 function HostPanel({api, isOpen, onOpen, onClose}: DraftPanelProps) {
   return (
     <>
-      {!isOpen && <Button onPress={onOpen}>Open draft tools</Button>}
+      {!isOpen && (
+        <Button className={panelOpener} onPress={onOpen}>
+          Open draft tools
+        </Button>
+      )}
       <SidePanel title="Draft tools" isOpen={isOpen} onClose={onClose}>
         <Button onPress={api.focusTitle}>Go to title</Button>
       </SidePanel>
@@ -98,6 +103,16 @@ function MissingDraftBody({notebookId}: DraftIdentity) {
 }
 
 /*
+ * Styles.
+ */
+
+const panelOpener = css({
+  position: 'fixed',
+  insetInlineEnd: 'row.gap',
+  insetBlockEnd: 'row.gap'
+});
+
+/*
  * Helpers.
  */
 
@@ -126,7 +141,7 @@ function createExtendedHost(): EditorHost {
             if (saved === undefined) {
               throw new Error('This notebook has no saved text.');
             }
-            return 'Saved text ready';
+            return `Saved text ready for ${notebook.title}`;
           }
         },
         ...(api === undefined

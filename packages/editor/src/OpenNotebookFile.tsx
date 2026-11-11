@@ -36,13 +36,17 @@ const NOTEBOOK_FILE_TYPES = ['.typerion.md'];
 /** Opens a picked or dropped notebook as a new draft, leaving existing drafts alone. */
 export function OpenNotebookFile({
   host,
-  presentation = 'drop'
+  presentation = 'drop',
+  problemId: sharedProblemId
 }: {
   host: EditorHost;
   presentation?: 'drop' | 'button';
+  /** The ID of a shared failure or refusal description. */
+  problemId?: string;
 }) {
   const labelId = useId();
-  const problemId = useId();
+  const ownProblemId = useId();
+  const problemId = sharedProblemId ?? ownProblemId;
   const isHydrated = useIsHydrated();
   const {picker, opening, choose, requestPicker} = useNotebookImport(host);
   const refusal = useCreationRefusal(host.store);

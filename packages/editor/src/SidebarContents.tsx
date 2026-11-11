@@ -84,6 +84,7 @@ export function SidebarContents({
 }) {
   const {host} = useApp();
   const newNotebookButton = useRef<HTMLButtonElement>(null);
+  const creationProblemId = useId();
   return (
     <>
       <div className={brandRow}>
@@ -99,11 +100,13 @@ export function SidebarContents({
         <NewNotebookButton
           key={currentId === undefined ? 'new:home' : `new:notebook:${currentId}`}
           buttonRef={newNotebookButton}
+          creationProblemId={creationProblemId}
         />
         <OpenNotebookFile
           key={currentId === undefined ? 'home' : `notebook:${currentId}`}
           host={host}
           presentation="button"
+          problemId={creationProblemId}
         />
       </div>
       {host.slots?.routes !== undefined && (
@@ -159,10 +162,17 @@ function SettingsCorner() {
   );
 }
 
-function NewNotebookButton({buttonRef}: {buttonRef: RefObject<HTMLButtonElement | null>}) {
+function NewNotebookButton({
+  buttonRef,
+  creationProblemId
+}: {
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  creationProblemId: string;
+}) {
   const {host} = useApp();
   const refusal = useCreationRefusal(host.store);
   const problemId = useId();
+  const descriptionId = refusal === undefined ? problemId : creationProblemId;
   const {error, isStarting, start} = useNotebookCreation(host);
   const isHydrated = useIsHydrated();
   return (
@@ -173,15 +183,15 @@ function NewNotebookButton({buttonRef}: {buttonRef: RefObject<HTMLButtonElement 
         isPending={isStarting}
         isDisabled={!isHydrated}
         aria-disabled={refusal !== undefined || undefined}
-        aria-describedby={refusal !== undefined || error !== undefined ? problemId : undefined}
+        aria-describedby={refusal !== undefined || error !== undefined ? descriptionId : undefined}
         onPress={() => void start()}
       >
         <Icon glyph={addGlyph} size="label" />
         New notebook
       </Button>
-      {(refusal !== undefined || error !== undefined) && (
+      {refusal === undefined && error !== undefined && (
         <p id={problemId} className={problem} role="alert">
-          {refusal ?? error}
+          {error}
         </p>
       )}
     </>

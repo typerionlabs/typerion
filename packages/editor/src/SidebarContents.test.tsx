@@ -73,6 +73,10 @@ test('New notebook honors a changing creation policy', async () => {
   const explanation = document.getElementById(button.element().getAttribute('aria-describedby')!);
   expect(explanation?.textContent).toBe(REFUSAL);
   await expect.element(explanation!).toBeVisible();
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(REFUSAL);
+  await expect
+    .element(screen.getByRole('button', {name: 'Open notebook'}))
+    .toHaveAttribute('aria-describedby', explanation!.id);
   expect((button.element() as HTMLButtonElement).tabIndex).toBeGreaterThanOrEqual(0);
   button.element().focus();
   await expect.element(button).toHaveFocus();

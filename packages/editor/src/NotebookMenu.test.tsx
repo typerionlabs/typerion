@@ -10,6 +10,7 @@ import {AppProvider} from '#/AppProvider.tsx';
 import {createDeferred} from '#/async.fixture.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
 import {NotebookMenu} from '#/NotebookMenu.tsx';
+import {PageFrame} from '#/PageFrame.tsx';
 import type {PageAction} from '#/types/chrome.ts';
 import type {EditorHost, NotebookStore} from '#/types/host.ts';
 
@@ -30,10 +31,58 @@ type ClipboardProbe = {
 
 const NOTEBOOK = {id: SAMPLE_ID, title: 'Circle', editedAt: 0};
 const CLIPBOARD_PROBE_TEXT = 'Typerion menu clipboard guard';
+const NARROW_RESULT_VIEWPORT = {width: 320, height: 844};
+const LONG_ACTION_RESULT =
+  'Saved text ready for a notebook with a deliberately long title that stays inside the bar.';
 
 /*
  * Tests.
  */
+
+test('a long title-menu result stays on one line below its trigger and within a narrow bar', async () => {
+  const previous = {width: window.innerWidth, height: window.innerHeight};
+  onTestFinished(() => page.viewport(previous.width, previous.height));
+  await page.viewport(NARROW_RESULT_VIEWPORT.width, NARROW_RESULT_VIEWPORT.height);
+  const host: EditorHost = {
+    ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
+    slots: {
+      notebookMenuActions: () => [{id: 'read', label: 'Read saved text', onAction: () => LONG_ACTION_RESULT}]
+    }
+  };
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <PageFrame
+        title="Circle"
+        titleMenu={
+          <NotebookMenu
+            notebook={NOTEBOOK}
+            store={host.store}
+            ownerKey={undefined}
+            onRemove={host.store.remove}
+            renderTrigger={title => <Button>{title}</Button>}
+          />
+        }
+      >
+        <h1>Circle</h1>
+      </PageFrame>
+    </AppProvider>
+  );
+  const trigger = screen.getByRole('button', {name: 'Circle', exact: true});
+  await userEvent.click(trigger);
+  await userEvent.click(screen.getByRole('menuitem', {name: 'Read saved text'}));
+  const status = screen.getByRole('status');
+  await expect.element(status).toHaveTextContent(LONG_ACTION_RESULT);
+  await expect.element(status).toBeVisible();
+  const bar = document.querySelector('[data-page-bar]')!.getBoundingClientRect();
+  const target = trigger.element().getBoundingClientRect();
+  const note = status.element().getBoundingClientRect();
+  expect(note.top).toBeGreaterThanOrEqual(target.bottom);
+  expect(note.left).toBeGreaterThanOrEqual(bar.left);
+  expect(note.right).toBeLessThanOrEqual(bar.right);
+  expect(note.height).toBeLessThanOrEqual(target.height);
+  const text = status.element().firstElementChild!;
+  expect(text.scrollWidth).toBeGreaterThan(text.clientWidth);
+});
 
 test('a real slot-action click keeps activation for clipboard writes', async () => {
   const direct = createDeferred<ClipboardProbe>();

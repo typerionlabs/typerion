@@ -251,9 +251,11 @@ precede **Download .typerion.md** in the title menu; destructive actions precede
 **Delete…** in both menus. Download reads the live editor and works offline. Other pages may provide
 their own `PageFrame.titleMenu` node without changing their heading.
 
-An action may return or resolve to a short string. Core shows it beside that menu's trigger for a few
-seconds and announces it once, without moving the row. A newer action clears the previous result.
-Late results from an earlier action or a retired menu stay silent. Returning nothing shows nothing.
+An action may return or resolve to a short string. Core shows it by that menu's trigger for a few
+seconds and announces it once, without moving the row. On narrow screens, title-menu results sit
+directly below the trigger. Long results truncate within the bar or row. A newer action clears the
+previous result. Late results from an earlier action or a retired menu stay silent. Returning nothing
+shows nothing.
 
 `slots.notebookMenuNote(notebook, store)` supplies a short heading above the actions in both menus.
 It receives the notebook's `id`, current `title` and actual store. Omit it or return `undefined` for no
@@ -767,6 +769,7 @@ owns journal rebasing and cleanup.
 A store may supply `readCreationRefusal()` with its current reason to refuse New or Open. `undefined`
 allows an attempt. A known reason appears before New or the sidebar's Open is pressed. Both controls
 stay keyboard-focusable and expose the unavailable state and readable reason, including on touch.
+New and Open share one visible explanation.
 `store.subscribe` reports availability changes so clearing the reason enables the controls again.
 Core also checks before opening the sidebar picker, reading a chosen file and creating its notebook.
 `store.create` still enforces the host's authoritative limits. Lists and pending imports stay bound

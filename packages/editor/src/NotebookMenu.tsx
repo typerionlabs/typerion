@@ -9,7 +9,7 @@ import {
   moreHorizontalGlyph,
   useIsHydrated
 } from '@typerionlabs/ui';
-import {useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode} from 'react';
+import {useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import type {AppContextValue} from '#/AppProvider.tsx';
@@ -153,14 +153,16 @@ function NotebookMenuFeedback({
   readonly result: string | undefined;
   readonly side: 'before' | 'after';
 }) {
+  const anchor = useRef<HTMLSpanElement>(null);
+  useMenuResultBoundary(anchor, result, side);
   if (!isEnabled) {
     return children;
   }
   return (
-    <span className={resultAnchor} data-has-result={result === undefined ? undefined : ''}>
+    <span ref={anchor} className={resultAnchor} data-has-result={result === undefined ? undefined : ''}>
       {children}
       <span role="status" className={actionResult({side})}>
-        {result}
+        {result !== undefined && <span className={resultText}>{result}</span>}
       </span>
     </span>
   );
@@ -241,6 +243,12 @@ function NotebookDeletionDialog({
  */
 
 const resultAnchor = css({position: 'relative', display: 'inline-flex', minWidth: 'none'});
+const resultText = css({
+  minWidth: 'none',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap'
+});
 const actionResult = cva({
   base: {
     position: 'absolute',
@@ -250,12 +258,25 @@ const actionResult = cva({
     fontSize: 'caption',
     color: 'text.muted',
     whiteSpace: 'nowrap',
+    maxWidth: 'var(--notebook-menu-result-room)',
+    zIndex: 'popup',
     pointerEvents: 'none'
   },
   variants: {
     side: {
       before: {insetInlineEnd: 'below', marginInlineEnd: 'control.gap', backgroundColor: 'surface'},
-      after: {insetInlineStart: 'below', marginInlineStart: 'control.gap', backgroundColor: 'page'}
+      after: {
+        insetInlineStart: 'below',
+        marginInlineStart: 'control.gap',
+        backgroundColor: 'page',
+        narrowDown: {
+          insetBlockStart: 'below',
+          insetBlockEnd: 'auto',
+          insetInlineStart: 'none',
+          marginInlineStart: 'none',
+          marginBlockStart: 'control.gap'
+        }
+      }
     }
   }
 });
@@ -263,6 +284,63 @@ const actionResult = cva({
 /*
  * Helpers.
  */
+
+/**
+ * Keeps a transient note within its bar or row without changing their layout.
+ * @sideEffect Measures feedback room and observes its boundary.
+ */
+function useMenuResultBoundary(
+  anchorRef: RefObject<HTMLSpanElement | null>,
+  result: string | undefined,
+  side: 'before' | 'after'
+) {
+  useLayoutEffect(() => {
+    if (result === undefined) {
+      return;
+    }
+    const anchor = anchorRef.current;
+    const note = anchor?.querySelector<HTMLElement>('[role="status"]');
+    if (anchor === null || note === undefined || note === null) {
+      throw new Error('The notebook menu feedback anchor is missing.');
+    }
+    const selector = side === 'before' ? 'li' : '[data-page-bar]';
+    const boundary = anchor.closest(selector) ?? document.documentElement;
+    const update = (): void => {
+      const bounds = boundary.getBoundingClientRect();
+      const target = anchor.getBoundingClientRect();
+      const noteBounds = note.getBoundingClientRect();
+      const boundaryStyle = window.getComputedStyle(boundary);
+      const noteStyle = window.getComputedStyle(note);
+      const isRtl = boundaryStyle.direction === 'rtl';
+      const boundaryStart = isRtl ? -bounds.right : bounds.left;
+      const boundaryEnd = isRtl ? -bounds.left : bounds.right;
+      const anchorStart = isRtl ? -target.right : target.left;
+      const anchorEnd = isRtl ? -target.left : target.right;
+      let room: number;
+      if (side === 'before') {
+        room =
+          anchorStart -
+          boundaryStart -
+          Number.parseFloat(boundaryStyle.paddingInlineStart) -
+          Number.parseFloat(noteStyle.marginInlineEnd);
+      } else {
+        const isBelow = noteBounds.top >= target.bottom;
+        const start = isBelow ? anchorStart : anchorEnd;
+        room =
+          boundaryEnd -
+          start -
+          Number.parseFloat(boundaryStyle.paddingInlineEnd) -
+          Number.parseFloat(noteStyle.marginInlineStart);
+      }
+      anchor.style.setProperty('--notebook-menu-result-room', `${Math.max(0, room)}px`);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(boundary);
+    observer.observe(anchor);
+    return () => observer.disconnect();
+  }, [anchorRef, result, side]);
+}
 
 /** @sideEffect Retires dialogs and queued operations with their menu owner. */
 function useNotebookMenuOwner(host: EditorHost, props: NotebookMenuProps) {
