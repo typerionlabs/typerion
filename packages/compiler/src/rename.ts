@@ -7,6 +7,7 @@ import {
 } from '#/notebookProgram.ts';
 import type {NotebookProgram, ProgramCell} from '#/notebookProgram.ts';
 import {computeSpan} from '#/sourcePositions.ts';
+import {checkIsSqlName, computeSqlExportRenameEdits, readSqlImport} from '#/sqlCells.ts';
 import {mapTextSpan} from '#/textCells.ts';
 import type {
   CellEdit,
@@ -156,7 +157,56 @@ function placeCellEdits(
       reason: `A live value in \`${cell.name}\` reads this name in a way a rename can't follow.`
     };
   }
+  if (module.kind === 'sql') {
+    return placeSqlEdits(cell, edits, text, module.importSpan);
+  }
   return {kind: 'refused', reason: describeExportRefusal(cell.name, program)};
+}
+
+/**
+ * A query reads another cell's export through the import its module writes for it, so a rename of that
+ * export renames it where the query names it.
+ */
+function placeSqlEdits(
+  cell: ProgramCell,
+  edits: readonly TypeScriptTextEdit[],
+  text: string,
+  importSpan: {readonly from: number; readonly to: number}
+): PlacedEdits {
+  const placed = edits.map(edit => {
+    const span = computeSpan(text, edit.range);
+    const lineStart = text.lastIndexOf('\n', span.from - 1) + 1;
+    const lineEnd = text.indexOf('\n', span.to);
+    const imported = readSqlImport(text.slice(lineStart, lineEnd));
+    if (
+      span.from < importSpan.from ||
+      span.to > importSpan.to ||
+      imported === undefined ||
+      text.slice(span.from, span.to) !== imported.exportName
+    ) {
+      return undefined;
+    }
+    const queryEdits = computeSqlExportRenameEdits(
+      cell.source,
+      imported.cellName,
+      imported.exportName,
+      edit.newText
+    );
+    // An import with no mention of its export to edit is one the query reads another way.
+    return queryEdits?.length === 0 ? undefined : queryEdits;
+  });
+  const followed = placed.filter(queryEdits => queryEdits !== undefined);
+  if (followed.length !== placed.length) {
+    return {kind: 'refused', reason: describeSqlRefusal(cell.name, edits[0]?.newText ?? '')};
+  }
+  return {kind: 'placed', change: {cell: cell.name, source: cell.source, edits: followed.flat()}};
+}
+
+function describeSqlRefusal(cellName: string, newName: string): string {
+  if (!checkIsSqlName(newName)) {
+    return `The SQL cell \`${cellName}\` reads this name, and a query can't read \`${newName}\`. Use letters, digits and underscores.`;
+  }
+  return `The SQL cell \`${cellName}\` reads this name in a way a rename can't follow. Change the name in the query and here by hand.`;
 }
 
 /** Such a name is renamed in the cell that owns it, which TypeScript can't edit. */

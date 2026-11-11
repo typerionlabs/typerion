@@ -389,7 +389,78 @@ describe('answerLanguageQuestion', () => {
     expect(readSource('orbit', edited)).toContain('export const year = 365.25;');
   });
 
-  it('refuses a rename a SQL cell or a data cell would have to follow, and one of the language', async () => {
+  it('renames an export where queries read it, as a table and as a parameter', async () => {
+    const notebook = readNotebook(`---
+typerion: 1
+title: 'Read by queries'
+summary: ''
+---
+
+\`\`\`ts {#orbit}
+export const planets = [{name: 'Mars', moons: 2}];
+export const since = 1;
+\`\`\`
+
+\`\`\`sql {#moons columns="name:text"}
+select p.name from cell.orbit.planets p
+join cell.orbit.planets q on p.name = q.name
+where p.moons > $cell.orbit.since and 'cell.orbit.planets' <> ''
+\`\`\`
+`);
+    await buildNotebook(tools, notebook, resolveConstants);
+    const at = (text: string) => ({
+      notebook,
+      cell: 'orbit',
+      offset: offsetAfter('orbit', text, notebook) + 1
+    });
+
+    const tables = ask(tools, {feature: 'rename', ...at('export const pl'), newName: 'worlds'});
+    const parameter = ask(tools, {feature: 'rename', ...at('export const si'), newName: 'start'});
+
+    expect(tables.kind === 'renamed' ? readSource('moons', applyRename(notebook, tables)) : tables).toBe(
+      "select p.name from cell.orbit.worlds p\njoin cell.orbit.worlds q on p.name = q.name\nwhere p.moons > $cell.orbit.since and 'cell.orbit.planets' <> ''"
+    );
+    expect(
+      parameter.kind === 'renamed' ? readSource('moons', applyRename(notebook, parameter)) : parameter
+    ).toContain('where p.moons > $cell.orbit.start and');
+  });
+
+  it("refuses an export rename a query can't follow: a name SQL can't read, or rows read by the cell's name", async () => {
+    const notebook = readNotebook(`---
+typerion: 1
+title: 'Read every way'
+summary: ''
+---
+
+\`\`\`ts {#orbit}
+export const rows = [{name: 'Mars'}];
+export const planets = rows;
+\`\`\`
+
+\`\`\`sql {#moons columns="name:text"}
+select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets p on true
+\`\`\`
+`);
+    await buildNotebook(tools, notebook, resolveConstants);
+    const at = (text: string) => ({
+      notebook,
+      cell: 'orbit',
+      offset: offsetAfter('orbit', text, notebook) + 1
+    });
+
+    expect(ask(tools, {feature: 'rename', ...at('export const ro'), newName: 'records'})).toEqual({
+      kind: 'refused',
+      reason:
+        "The SQL cell `moons` reads this name in a way a rename can't follow. Change the name in the query and here by hand."
+    });
+    expect(ask(tools, {feature: 'rename', ...at('export const pl'), newName: 'planets$'})).toEqual({
+      kind: 'refused',
+      reason:
+        "The SQL cell `moons` reads this name, and a query can't read `planets$`. Use letters, digits and underscores."
+    });
+  });
+
+  it('refuses a rename a data cell would have to follow, and one of the language', async () => {
     await buildNotebook(tools, MIXED, resolveConstants);
     const at = (text: string) => ({
       notebook: MIXED,
@@ -397,14 +468,9 @@ describe('answerLanguageQuestion', () => {
       offset: offsetAfter('orbit', text, MIXED) + 1
     });
 
-    const since = ask(tools, {feature: 'rename', ...at('export const si'), newName: 'start'});
     const column = ask(tools, {feature: 'rename', ...at('import {'), newName: 'records'});
     const language = ask(tools, {feature: 'rename', ...at('rows.'), newName: 'size'});
 
-    expect(since).toEqual({
-      kind: 'refused',
-      reason: "The SQL cell `launches` uses this name, so it can't be renamed from code."
-    });
     expect(column).toEqual({
       kind: 'refused',
       reason: 'The data cell `missions` names this as a column, so rename the column there.'

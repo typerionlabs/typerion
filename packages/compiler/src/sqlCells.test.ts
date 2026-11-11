@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vite-plus/test';
 
 import {executeEmittedCell} from '#/emittedCell.fixture.ts';
-import {compileSqlCell, computeSqlTableProblems} from '#/sqlCells.ts';
+import {compileSqlCell, computeSqlExportRenameEdits, computeSqlTableProblems} from '#/sqlCells.ts';
 import type {SqlSourceCell} from '#/sqlCells.ts';
 
 /*
@@ -31,6 +31,30 @@ const CELLS_ABOVE: readonly SqlSourceCell[] = [
 /*
  * Tests.
  */
+
+describe('computeSqlExportRenameEdits', () => {
+  it("edits only the export's part of the cell's tables and parameters, as the query writes the cell", () => {
+    const source = [
+      'select * from CELL.Fetch_Users.people u',
+      'join cell.other.people o on true',
+      'where u.id > $cell.fetch_users.people -- cell.fetch_users.people',
+      "and u.name <> 'cell.fetch_users.people'"
+    ].join('\n');
+
+    const renamed = (
+      computeSqlExportRenameEdits(source, 'fetch-users', 'people', 'members') ?? []
+    ).reduceRight((text, edit) => text.slice(0, edit.from) + edit.insert + text.slice(edit.to), source);
+
+    expect(renamed).toBe(
+      [
+        'select * from CELL.Fetch_Users.members u',
+        'join cell.other.people o on true',
+        'where u.id > $cell.fetch_users.members -- cell.fetch_users.people',
+        "and u.name <> 'cell.fetch_users.people'"
+      ].join('\n')
+    );
+  });
+});
 
 describe('computeSqlTableProblems', () => {
   it('reads a cell by its name with dashes as underscores, in any case, and suggests a near one', () => {

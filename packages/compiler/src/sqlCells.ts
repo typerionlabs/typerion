@@ -9,6 +9,7 @@ import {
 import type {SqlParameterMention} from '@typerionlabs/format/cells';
 
 import type {SourceProblem} from '#/types/compile.ts';
+import type {CellEdit} from '#/types/language.ts';
 
 /*
  * Types.
@@ -29,6 +30,12 @@ type CellReference = ReturnType<typeof listSqlTableReferences>[number];
  */
 
 const TABLE_EXPORT = 'rows';
+
+/** The import a SQL cell's module writes for each table and parameter, which `readSqlImport` reads back. */
+const SQL_IMPORT_LINE = /^import \{([^\s}]+) as \$[tv]\d+\} from 'cell:([^']+)';$/;
+
+/** The names a query can read after `cell.` or `$cell.`. */
+const SQL_NAME_PATTERN = /^[A-Za-z_]\w*$/;
 
 const ROW_TYPE = 'Row';
 
@@ -95,6 +102,54 @@ export function compileSqlCell(
     typescript: `${header}${importLines}${rowType}${run}table(${TABLE_EXPORT});\n`,
     importSpan: {from: header.length, to: header.length + importLines.length}
   };
+}
+
+/** Whether a query can read `name` after `cell.` or `$cell.`. */
+export function checkIsSqlName(name: string): boolean {
+  return SQL_NAME_PATTERN.test(name);
+}
+
+/** The export and cell a line of a SQL cell's module imports, or none for any other line. */
+export function readSqlImport(
+  line: string
+): {readonly exportName: string; readonly cellName: string} | undefined {
+  const [, exportName, cellName] = SQL_IMPORT_LINE.exec(line) ?? [];
+  return exportName === undefined || cellName === undefined ? undefined : {exportName, cellName};
+}
+
+/**
+ * The edits that keep a query reading a cell's renamed export, as a table (`cell.c.name`) or a parameter
+ * (`$cell.c.name`): its export's part of each. A rename the query can't follow gives none: a name SQL
+ * can't read, or a `rows` the query reads by naming the cell alone.
+ */
+export function computeSqlExportRenameEdits(
+  source: string,
+  cellName: string,
+  oldName: string,
+  newName: string
+): readonly CellEdit[] | undefined {
+  if (!checkIsSqlName(newName)) {
+    return undefined;
+  }
+  const cellText = computeSqlTableName(cellName).toLowerCase();
+  const mentions = listSqlTableMentions(source).filter(
+    ({parts: [catalog, cellPart]}) =>
+      catalog?.text.toLowerCase() === SQL_CELL_CATALOG && cellPart?.text.toLowerCase() === cellText
+  );
+  if (oldName === TABLE_EXPORT && mentions.some(({parts}) => parts[2] === undefined)) {
+    return undefined;
+  }
+  const tables = mentions.flatMap(({parts: [, , exportPart]}): readonly CellEdit[] =>
+    exportPart?.text === oldName
+      ? [{from: exportPart.from, to: exportPart.from + oldName.length, insert: newName}]
+      : []
+  );
+  const parameters = listSqlParameterMentions(source).flatMap((mention): readonly CellEdit[] =>
+    mention.cellText.toLowerCase() === cellText && mention.exportName === oldName
+      ? [{from: mention.to - oldName.length, to: mention.to, insert: newName}]
+      : []
+  );
+  return [...tables, ...parameters].toSorted((left, right) => left.from - right.from);
 }
 
 /** DuckDB answers for every name not under `cell` when the query runs. */
