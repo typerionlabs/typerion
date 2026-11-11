@@ -1,5 +1,6 @@
 import {defineConfig} from '@pandacss/dev';
 
+import {breakpoints} from './src/breakpoints.ts';
 import {brandMarkRecipe} from './src/recipes/brandMark.ts';
 import {buttonRecipe} from './src/recipes/button.ts';
 import {checkboxRecipe} from './src/recipes/checkbox.ts';
@@ -31,7 +32,6 @@ import {themeToggleRecipe} from './src/recipes/themeToggle.ts';
 import {tooltipRecipe} from './src/recipes/tooltip.ts';
 import {FONT_FACES} from './src/theme/fontFaces.ts';
 import {
-  breakpoints,
   containerNames,
   containers,
   keyframes,

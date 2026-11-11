@@ -1,5 +1,6 @@
 import {defineSemanticTokens, defineTokens} from '@pandacss/dev';
 
+import {NARROW, SIDE_PANEL_REM, SIDEBAR_REM} from '#/breakpoints.ts';
 import {MORE_CONTRAST, PALETTE} from '#/palette.ts';
 import type {ColorScheme, PaletteRole} from '#/palette.ts';
 import {SLIDER_THUMB_REM} from '#/theme/controlVars.ts';
@@ -83,18 +84,7 @@ const SWATCH_EDGE_PERCENT = 25;
 /** How far the accent fills a calendar day while pressed, and the days between a range's two ends. */
 const CALENDAR_PERCENT = {pressed: 25, between: 22} as const;
 
-const NARROW = '30rem';
-
 const SPLIT_COLUMN = '58rem';
-
-/** The narrowest page whose cells split their output beside their code: their column and its padding. */
-const SPLIT_PAGE_REM = 60;
-
-/** A side panel's width beside the page. */
-const SIDE_PANEL_REM = 24;
-
-/** The notebooks sidebar's width beside the page. */
-const SIDEBAR_REM = 18.75;
 
 /**
  * Container widths, used as `@<name>/<size>`, such as `@article/split`. `split` is as wide as two
@@ -111,23 +101,6 @@ export const containers = {
 
 /** Containers a layout names, so a query can ask about one past nearer containers. */
 export const containerNames = ['article', 'pageBar'];
-
-/**
- * Width breakpoints, for layout and typography only. Tap targets follow the pointer, never the width.
- * They read the window, not a container around the page, since WebKit misplaces a frame inside a
- * container query, as a cell's frame in the page is, and sends its events and scrolls to the wrong place.
- */
-export const breakpoints = {
-  narrow: NARROW,
-  /** Below this a side panel laid over the page would leave too little of it, so it's a sheet instead. */
-  panelSheet: '40rem',
-  /** From this the notebooks sidebar is a column beside the page, and below it a drawer over it. */
-  sidebar: `${SPLIT_PAGE_REM}rem`,
-  /** The narrowest window that keeps a split page beside a side panel, which docks from here. */
-  panelBeside: `${SPLIT_PAGE_REM + SIDE_PANEL_REM}rem`,
-  /** As `panelBeside`, while the notebooks sidebar is open beside the page and takes its width too. */
-  panelBesideSidebar: `${SPLIT_PAGE_REM + SIDE_PANEL_REM + SIDEBAR_REM}rem`
-} as const;
 
 /** A phone whose spinners animate, so a spinner can stand in for its label. */
 export const NARROW_WITH_MOTION = `@media (max-width: ${NARROW}) and (prefers-reduced-motion: no-preference)`;

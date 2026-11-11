@@ -26,6 +26,10 @@ test('nothing the package exports imports Panda, which belongs to the build alon
   expect(pandaImporters).toEqual([]);
 });
 
+test('the breakpoints subpath imports nothing, so a query built from it ships neither Panda nor the token map', () => {
+  expect([...collectReached('./breakpoints.ts')]).toEqual(['./breakpoints.ts']);
+});
+
 /*
  * Helpers.
  */

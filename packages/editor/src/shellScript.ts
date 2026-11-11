@@ -1,6 +1,5 @@
 import {parseHotkey} from '@tanstack/react-hotkeys';
-
-import {token} from '#styled-system/tokens/index.js';
+import {breakpoints} from '@typerionlabs/ui/breakpoints';
 
 /*
  * Types.
@@ -48,7 +47,7 @@ export const SIDEBAR_HOTKEY = 'Mod+B';
 
 export const SIDEBAR_CHROME = {
   storageKey: 'typerion:sidebar',
-  columnQuery: `(min-width: ${token('breakpoints.sidebar')})`,
+  columnQuery: `(min-width: ${breakpoints.sidebar})`,
   sidebarId: 'notebooks-sidebar',
   openLabel: 'Open sidebar',
   closeLabel: 'Close sidebar',

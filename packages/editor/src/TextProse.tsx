@@ -14,7 +14,6 @@ import type {
   TextTemplateParts
 } from '#/textTemplate.ts';
 import {css} from '#styled-system/css/index.js';
-import {token} from '#styled-system/tokens/index.js';
 
 type TouchAnchorGesture = {
   readonly identifier: number;
@@ -33,6 +32,8 @@ type TouchAnchorGesture = {
  */
 
 const OUTPUT_DELAY_MS = 150;
+/** The touch target token's CSS variable. Hit-testing a tap needs its size in pixels, so it's read live. */
+export const TOUCH_TARGET_VARIABLE = '--ty-sizes-touch-target';
 const COARSE_POINTER_QUERY = '(pointer: coarse)';
 const MAX_TOUCH_TAP_MS = 500;
 const PROSE_ROOT = '[data-text-prose]';
@@ -462,8 +463,10 @@ function checkPointInBox(box: DOMRect, x: number, y: number, inlineReach = 0, bl
 }
 
 function readTouchTargetSize(root: HTMLElement): number {
-  const variable = token.var('sizes.touchTarget').slice(4, -1);
-  const value = getComputedStyle(root).getPropertyValue(variable).trim();
+  const value = getComputedStyle(root).getPropertyValue(TOUCH_TARGET_VARIABLE).trim();
+  if (value === '') {
+    throw new Error(`The page defines no ${TOUCH_TARGET_VARIABLE}, so a tap's reach can't be measured.`);
+  }
   const size = Number.parseFloat(value);
   return value.endsWith('rem')
     ? size * Number.parseFloat(getComputedStyle(root.ownerDocument.documentElement).fontSize)

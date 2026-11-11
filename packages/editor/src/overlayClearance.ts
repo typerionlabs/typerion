@@ -4,7 +4,6 @@
  */
 
 import {VIM_MODE_BAR_ATTRIBUTE} from '#/keyBindings.ts';
-import {token} from '#styled-system/tokens/index.js';
 
 /*
  * Constants.
@@ -16,8 +15,11 @@ const PAGE_BAR_SELECTOR = '[data-page-bar]';
 /** Vim's mode bar while it shows. */
 const VIM_MODE_BAR_SELECTOR = `[${VIM_MODE_BAR_ATTRIBUTE}]:not([hidden])`;
 
-/** The CSS property keeps the same semantic gap as the floating controls. */
-const OVERLAY_GAP_PROPERTY = token.var('spacing.floating.gap').slice('var('.length, -')'.length);
+/**
+ * The floating controls' gap token's CSS variable, so a scroll clears an overlay by the same gap. The
+ * scroll needs it in pixels, so it's read live.
+ */
+export const OVERLAY_GAP_VARIABLE = '--ty-spacing-floating-gap';
 
 /*
  * Helpers.
@@ -33,8 +35,11 @@ export function scrollClearOfOverlays(document: Document, box: {top: number; bot
     return;
   }
   const style = window.getComputedStyle(document.documentElement);
-  const gap =
-    Number.parseFloat(style.getPropertyValue(OVERLAY_GAP_PROPERTY)) * Number.parseFloat(style.fontSize);
+  const gapValue = style.getPropertyValue(OVERLAY_GAP_VARIABLE).trim();
+  if (gapValue === '') {
+    throw new Error(`The page defines no ${OVERLAY_GAP_VARIABLE}, so a scroll can't clear its overlays.`);
+  }
+  const gap = Number.parseFloat(gapValue) * Number.parseFloat(style.fontSize);
   const barBottom = document.querySelector(PAGE_BAR_SELECTOR)?.getBoundingClientRect().bottom ?? 0;
   const top = Math.max(barBottom, 0) + gap;
   const barTop =

@@ -1,12 +1,12 @@
 import {useEffect, useId, useLayoutEffect, useRef} from 'react';
 import type {KeyboardEvent, ReactNode, Ref, RefObject} from 'react';
 
+import {breakpoints} from '#/breakpoints.ts';
 import {closeGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
 import {useMediaQuery} from '#/lib/mediaQuery.ts';
 import {Sheet} from '#/Sheet.tsx';
 import {sidePanel} from '#styled-system/recipes/index.js';
-import {token} from '#styled-system/tokens/index.js';
 
 /*
  * Types.
@@ -27,7 +27,7 @@ export type SidePanelProps = {
 const CLOSE_LABEL = 'Close panel';
 
 /** Windows too narrow for a panel beside or over the page, where it's a sheet instead. */
-const SHEET_QUERY = `(width < ${token('breakpoints.panelSheet')})`;
+const SHEET_QUERY = `(width < ${breakpoints.panelSheet})`;
 
 /*
  * Components.

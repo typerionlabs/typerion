@@ -10,6 +10,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./palette": "./src/palette.ts",
+    "./breakpoints": "./src/breakpoints.ts",
     "./markShapes": "./src/markShapes.ts",
     "./testing/pointer": "./src/pointer.fixture.ts",
     "./panda/*": "./dist/panda/*",

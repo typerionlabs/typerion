@@ -139,7 +139,7 @@ export default defineConfig({
         rules: computePandaRules('@pandacss/editor')
       },
       {
-        files: ['packages/editor/**/*.test.tsx', 'packages/editor/**/*.stories.tsx'],
+        files: ['packages/editor/**/*.test.{ts,tsx}', 'packages/editor/**/*.stories.tsx'],
         rules: {'@pandacss/editor/file-not-included': 'off'}
       },
       {
