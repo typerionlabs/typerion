@@ -264,14 +264,13 @@ describe('installRPackages', () => {
     expect(webR.mountpoints).toEqual(['/library/upsilon']);
   });
 
-  test("says neither webR nor the store has a pin's version, and reads a store down as one without the file", async () => {
-    serve({}, () => Promise.reject(new TypeError('Failed to fetch')));
+  test("says neither webR nor the store has a hashed pin's version, and reads a store down as one without the file", async () => {
     const asked = serve({});
 
     const result = await installRPackages(
       createWebR().webR,
       'library(tau)',
-      {tau: {version: '3.9'}},
+      {tau: {version: '3.9', sha256: '0'.repeat(64)}},
       `${STORE_URL}/`
     );
 
@@ -279,6 +278,19 @@ describe('installRPackages', () => {
       "Error: tau 3.9 isn't in webR's build of CRAN, and Typerion has no saved copy of 3.9, so it can't run in the browser. It has 4.0, which a run takes once the pin is removed."
     );
     expect(asked).toContain(`${STORE_URL}/4.6/tau_3.9.tgz`);
+  });
+
+  test('never asks the store for a package whose pin holds no hash, since it could not be checked', async () => {
+    const asked = serve({});
+    const webR = createWebR();
+
+    const unpinned = await installRPackages(webR.webR, 'library(phi)', {}, STORE_URL);
+    const versionOnly = await installRPackages(webR.webR, 'library(chi)', {chi: {version: '1.5'}}, STORE_URL);
+
+    expect(unpinned.error).toContain("phi isn't in webR's build of CRAN");
+    expect(versionOnly.error).toContain("chi 1.5 isn't in webR's build of CRAN");
+    expect(versionOnly.error).not.toContain('Typerion');
+    expect(asked.filter(url => url.startsWith(STORE_URL))).toEqual([]);
   });
 });
 

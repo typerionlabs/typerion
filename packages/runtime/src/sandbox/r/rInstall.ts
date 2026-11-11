@@ -254,7 +254,9 @@ async function readArchive(
   store: string | undefined
 ): Promise<ReadArchive> {
   const label = `${name} ${version}`;
-  const read = await readPinnedArchive(pin?.sha256, listArchiveSources(name, version, label, store));
+  // A store is trusted with nothing, so it is asked only for a file whose hash the lock holds.
+  const hashedStore = pin?.sha256 === undefined ? undefined : store;
+  const read = await readPinnedArchive(pin?.sha256, listArchiveSources(name, version, label, hashedStore));
   switch (read.kind) {
     case 'read': {
       return {bytes: read.bytes, sha256: read.sha256};
@@ -263,14 +265,14 @@ async function readArchive(
       return {error: read.error};
     }
     case 'changed': {
-      return {error: describeChanged(label, store)};
+      return {error: describeChanged(label, hashedStore)};
     }
     case 'missing': {
       const served = await readIndex().then(
         index => index.get(name),
         () => undefined
       );
-      return {error: describeUnserved(name, version, served, store)};
+      return {error: describeUnserved(name, version, served, hashedStore)};
     }
   }
 }

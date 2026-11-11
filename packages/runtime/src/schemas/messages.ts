@@ -75,7 +75,7 @@ export const EXPORT_PREVIEW_MS = 100;
 export const PACKAGE_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9.]*$/;
 
 /** A CRAN package's version, numbers joined by dots or dashes, such as `1.8.1` or `0.23-1`. */
-const PACKAGE_VERSION_PATTERN = /^\d+(?:[.-]\d+)+$/;
+export const PACKAGE_VERSION_PATTERN = /^\d+(?:[.-]\d+)+$/;
 
 /** A SHA-256 as 64 lowercase hex digits. */
 const SHA_256_HEX_PATTERN = /^[0-9a-f]{64}$/;

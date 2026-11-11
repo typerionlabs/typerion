@@ -41,6 +41,17 @@ describe('listRPackages', () => {
 });
 
 describe('readPackageIndex and readDescription', () => {
+  test("leaves out an entry whose name or version isn't R's own shape, since both go into archive URLs", () => {
+    const index = [
+      'Package: glue\nVersion: 1.8.1',
+      'Package: evil\nVersion: 1.0/../../x',
+      'Package: ../evil\nVersion: 1.0',
+      'Package: cli\nVersion: 3.6-5'
+    ].join('\n\n');
+
+    expect([...readPackageIndex(index).keys()]).toEqual(['glue', 'cli']);
+  });
+
   test("read the index's versions, and what a package's own description says it needs", () => {
     expect(readPackageIndex('Package: glue\nVersion: 1.8.1\n\nPackage: cli\nVersion: 3.6.5')).toEqual(
       new Map([

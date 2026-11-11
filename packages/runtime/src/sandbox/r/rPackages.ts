@@ -6,7 +6,7 @@
 
 import {blankRStringsAndComments} from '@typerionlabs/format/cells';
 
-import {PACKAGE_NAME_PATTERN} from '#/schemas/messages.ts';
+import {PACKAGE_NAME_PATTERN, PACKAGE_VERSION_PATTERN} from '#/schemas/messages.ts';
 
 /*
  * Types.
@@ -94,7 +94,13 @@ export function readPackageIndex(text: string): PackageIndex {
     const fields = readFields(block);
     const name = fields.get('Package');
     const version = fields.get('Version');
-    return name === undefined || version === undefined ? [] : [[name, version] as const];
+    // Both go into archive URLs, so an entry whose name or version isn't R's own shape is left out.
+    const isValid =
+      name !== undefined &&
+      version !== undefined &&
+      PACKAGE_NAME_PATTERN.test(name) &&
+      PACKAGE_VERSION_PATTERN.test(version);
+    return isValid ? [[name, version] as const] : [];
   });
   return new Map(entries);
 }
