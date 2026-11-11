@@ -1,7 +1,13 @@
 import * as v from 'valibot';
 import {describe, expect, test} from 'vite-plus/test';
 
-import {capturedGraphSchema, hostMessageSchema, MAX_DROP_CELLS, RUNTIME_CHANNEL} from '#/schemas/messages.ts';
+import {
+  capturedGraphSchema,
+  hostMessageSchema,
+  MAX_DROP_CELLS,
+  readerImportsSchema,
+  RUNTIME_CHANNEL
+} from '#/schemas/messages.ts';
 
 const graph = {
   imports: {'typerion:milo/library': 'entry'},
@@ -55,6 +61,22 @@ describe('captured graph admission', () => {
     expect(v.is(capturedGraphSchema, {...graph, notebooks: [{...graph.notebooks[0], extra: true}]})).toBe(
       false
     );
+  });
+
+  test('takes restored controls on an owned cell in a run, and refuses them in a stored reader build', () => {
+    const restored = {
+      ...graph,
+      notebooks: [
+        {
+          ...graph.notebooks[0],
+          cells: [{module: 'private', cell: {name: 'result', restoreControls: []}}]
+        }
+      ]
+    };
+
+    expect(v.is(hostMessageSchema, {...run, dependencies: restored})).toBe(true);
+    expect(v.is(readerImportsSchema, graph)).toBe(true);
+    expect(v.is(readerImportsSchema, restored)).toBe(false);
   });
 
   test('rejects private cross-owner access while preserving own-property keys', () => {

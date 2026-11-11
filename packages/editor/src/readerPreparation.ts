@@ -2,7 +2,7 @@ import type {BuildResult} from '@typerionlabs/compiler';
 import type {Notebook} from '@typerionlabs/format';
 import {parseBibtex} from '@typerionlabs/format/references';
 import type {RunDependencies} from '@typerionlabs/runtime';
-import {capturedGraphSchema} from '@typerionlabs/runtime/schemas';
+import {readerImportsSchema} from '@typerionlabs/runtime/schemas';
 import {formatFileSize, roundFileSize} from '@typerionlabs/ui/fileSize';
 import * as v from 'valibot';
 
@@ -154,7 +154,7 @@ function composeProgram(
  * @throws When the captured graph isn't one the runtime takes, which only a compiler fault makes.
  */
 function checkImports(imports: RunDependencies): void {
-  const parsed = v.safeParse(capturedGraphSchema, imports);
+  const parsed = v.safeParse(readerImportsSchema, imports);
   if (!parsed.success) {
     throw new Error(`The build captured imports the runtime refuses: ${parsed.issues[0].message}`);
   }

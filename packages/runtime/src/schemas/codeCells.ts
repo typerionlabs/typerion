@@ -12,6 +12,12 @@ export const codeCellMetadataSchema = v.strictObject({
   viewShell: v.optional(viewShellSchema)
 });
 
+/**
+ * A cell as a stored reader build holds it. A build is JSON, which can't hold a file control's value,
+ * so it never restores controls.
+ */
+export const readerCellSchema = v.omit(codeCellMetadataSchema, ['restoreControls']);
+
 export type CodeCellMetadata = {
   readonly name: string;
   readonly restoreControls?: readonly ControlSnapshot[];

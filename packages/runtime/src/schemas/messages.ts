@@ -11,7 +11,7 @@ import {FRAME_SHORTCUTS} from '#/frameShortcuts.ts';
 import {createCapturedGraphSchema} from '#/schemas/capturedGraph.ts';
 import type {RunDependencies} from '#/schemas/capturedGraph.ts';
 import {bindingIdSchema, chartPickPartsSchema} from '#/schemas/chartPicks.ts';
-import {codeCellMetadataSchema} from '#/schemas/codeCells.ts';
+import {codeCellMetadataSchema, readerCellSchema} from '#/schemas/codeCells.ts';
 import type {viewShellSchema} from '#/schemas/codeCells.ts';
 import {
   controlDescriptorsSchema,
@@ -270,7 +270,16 @@ export const packageStoresSchema = v.strictObject({r: v.optional(packageStoreUrl
 export const capturedGraphSchema = createCapturedGraphSchema(
   packageModuleUrlSchema,
   MAX_DROP_CELLS,
-  MAX_PACKAGE_IMPORTS
+  MAX_PACKAGE_IMPORTS,
+  codeCellMetadataSchema
+);
+
+/** The captured graph a stored reader build holds, whose cells restore no controls. */
+export const readerImportsSchema = createCapturedGraphSchema(
+  packageModuleUrlSchema,
+  MAX_DROP_CELLS,
+  MAX_PACKAGE_IMPORTS,
+  readerCellSchema
 );
 
 export const cellNamesSchema = v.pipe(

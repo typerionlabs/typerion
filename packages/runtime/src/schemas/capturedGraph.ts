@@ -1,7 +1,6 @@
 import {checkIsNodeSpecifier} from '@typerionlabs/format/node-specifier';
 import * as v from 'valibot';
 
-import {codeCellMetadataSchema} from '#/schemas/codeCells.ts';
 import type {CodeCellMetadata} from '#/schemas/codeCells.ts';
 import {textSchema} from '#/schemas/outputValues.ts';
 
@@ -29,11 +28,15 @@ export type RunDependencies = {
   }[];
 };
 
-/** Uses the run transport's package validator and limits without depending on its schemas. */
+/**
+ * Uses the run transport's package validator and limits without depending on its schemas. `cellSchema`
+ * is what an owned cell may carry, which differs between a run and a stored reader build.
+ */
 export function createCapturedGraphSchema(
   packageModuleUrlSchema: v.BaseSchema<unknown, string, v.BaseIssue<unknown>>,
   maxCells: number,
-  maxImports: number
+  maxImports: number,
+  cellSchema: v.GenericSchema<Record<string, unknown>, CodeCellMetadata>
 ) {
   const identifier = v.pipe(textSchema, v.minLength(1));
   const record = <T extends v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>>(
@@ -78,7 +81,7 @@ export function createCapturedGraphSchema(
                   ownObject(['module', 'cell']),
                   v.strictObject({
                     module: identifier,
-                    cell: v.pipe(ownObject(['name']), codeCellMetadataSchema),
+                    cell: v.pipe(ownObject(['name']), cellSchema),
                     language: v.optional(v.literal('sql'))
                   })
                 )
