@@ -235,8 +235,13 @@ Pass a group's store to `<DraftPage id={id} store={group.store} />` when that ro
 list. Opening, saving, recovery and draft actions stay in that store, even when another store has the
 same id. Omitting `store` uses `host.store`; changing it opens a new editor.
 
-`host.slots.notebookMenuActions(notebook, store)` supplies extra operations for both a notebook row
-and its title menu. It receives the notebook's `id` and current `title`, plus the store that owns it.
+`host.slots.notebookMenuActions(notebook, store, access)` supplies extra operations for both a notebook
+row and its title menu. It receives the notebook's `id` and current `title`, plus the store that owns it.
+`access` is that store's mounted `DraftActionApi`, including `replaceSaved`, or `undefined` when no
+editor of the notebook is open in this tab. The title menu receives its own editor's access. Sidebar
+rows receive it only for the same notebook and store. Use `access.replaceSaved` to replace an open
+notebook's saved text through its editor, so no stale edit or recovery journal survives the replacement.
+Existing two-argument slot functions remain valid.
 Return page actions, optionally with `tone: 'danger'` for a destructive consequence. Normal actions
 precede **Download .typerion.md** in the title menu; destructive actions precede the confirmed
 **Delete…** in both menus. Download reads the live editor and works offline. Other pages may provide

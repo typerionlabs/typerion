@@ -81,6 +81,125 @@ test('the standalone title menu follows edits and deletes only the selected stor
   expect(await base.store.readSaved(notebookId)).toBeDefined();
 });
 
+test('a notebook menu replaces through its same-store editor without a conflict or stale recovery journal', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const notebook = readNotebookFile(`---
+typerion: 1
+title: Menu source
+summary: ''
+---
+
+\`\`\`ts {#menu}
+export const value = 1;
+\`\`\`
+`).notebook!;
+  const selected = createClosedPageStore();
+  const {id} = await selected.create(notebook);
+  const {id: otherId} = await selected.create({...notebook, title: 'Closed notebook'});
+  const base = createMemoryHost({
+    sandboxOrigin: SANDBOX_ORIGIN,
+    notebooks: {[id]: writeNotebookFile({...notebook, title: 'Another store'})}
+  });
+  const replacement = writeNotebookFile({...notebook, title: REPLACEMENT_TITLE});
+  const replaced = createDeferred<void>();
+  const observed =
+    vi.fn<(notebookId: string, store: NotebookStore, api: DraftActionApi | undefined) => void>();
+  const host: EditorHost = {
+    ...base,
+    notebookGroups: [
+      {
+        key: 'default',
+        label: 'Default',
+        store: base.store,
+        edit: key => `/default/${key}`,
+        ownerKey: undefined
+      },
+      {
+        key: 'selected',
+        label: 'Selected',
+        store: selected,
+        edit: key => `/selected/${key}`,
+        ownerKey: undefined
+      }
+    ],
+    slots: {
+      notebookMenuActions: (summary, store, api) => {
+        observed(summary.id, store, api);
+        return [
+          {
+            id: 'replace-from-menu',
+            label: 'Apply menu replacement',
+            isDisabled: api === undefined,
+            onAction: () => {
+              if (api === undefined) {
+                throw new Error('This notebook has no mounted editor.');
+              }
+              void api
+                .replaceSaved(async saved => {
+                  const answer = await store.save(summary.id, replacement, saved.version);
+                  if (answer.kind !== 'saved') {
+                    throw new Error('The menu replacement could not be saved.');
+                  }
+                  return {version: answer.version};
+                })
+                .then(() => replaced.resolve(), replaced.reject);
+            }
+          }
+        ];
+      }
+    }
+  };
+  host.navigate(`/selected/${id}`);
+  const queryClient = new QueryClient();
+  const screen = await render(
+    <StrictMode>
+      <AppProvider host={host} queryClient={queryClient}>
+        <AppShell currentId={id}>
+          <DraftPage id={id} store={selected} />
+        </AppShell>
+      </AppProvider>
+    </StrictMode>
+  );
+  onTestFinished(async () => {
+    await screen.unmount();
+    await selected.remove(id);
+    await selected.remove(otherId);
+    queryClient.clear();
+  });
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Menu source');
+  await typeAtEnd('Source of cell menu', ' // stale editor text');
+  await screen.getByRole('button', {name: 'Menu source', exact: true}).click();
+  await expect
+    .element(screen.getByRole('menuitem', {name: 'Apply menu replacement'}))
+    .not.toHaveAttribute('aria-disabled', 'true');
+  await userEvent.keyboard('{Escape}');
+  const closedToggle = screen.container.querySelector<HTMLButtonElement>(
+    '[data-page-bar] [data-sidebar-toggle][aria-expanded="false"]'
+  );
+  if (closedToggle !== null) {
+    await userEvent.click(closedToggle);
+  }
+  const group = screen.getByRole('region', {name: 'Selected', exact: true});
+  await userEvent.hover(group.getByRole('link', {name: 'Menu source', exact: true}));
+  await group.getByRole('button', {name: 'More for Menu source', exact: true}).click();
+  await expect
+    .element(screen.getByRole('menuitem', {name: 'Apply menu replacement'}))
+    .not.toHaveAttribute('aria-disabled', 'true');
+  await screen.getByRole('menuitem', {name: 'Apply menu replacement'}).click();
+  await replaced.promise;
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue(REPLACEMENT_TITLE);
+  await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+  expect(observed).toHaveBeenCalledWith(otherId, selected, undefined);
+  expect(observed).toHaveBeenCalledWith(id, base.store, undefined);
+  window.dispatchEvent(new Event('pagehide'));
+  const reopened = await openRequiredNotebook(createClosedPageStore(), id);
+  expect(reopened.text).toBe(replacement);
+  expect(reopened.savedText).toBe(replacement);
+  expect(reopened.conflict).toBeUndefined();
+  expect(reopened.journals).toEqual([]);
+  expect((await base.store.readSaved(id))?.text).toContain('Another store');
+});
+
 test('a pending title deletion cannot navigate a later route', async () => {
   const base = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
   const started = createDeferred<void>();

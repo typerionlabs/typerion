@@ -91,8 +91,8 @@ import {checkCanFollowTextAnchor} from '#/textAnchors.ts';
 import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
 import type {NotebookMode, PageAction, PageFrameProps} from '#/types/chrome.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
-import type {DraftNotebookAccess, DraftSlots} from '#/types/draftActions.ts';
-import type {NotebookStore} from '#/types/host.ts';
+import type {DraftNotebookAccess} from '#/types/draftActions.ts';
+import type {EditorHost, NotebookStore} from '#/types/host.ts';
 import type {ArticleCell, ArticleProblems, ArticleText, ReaderRuntime} from '#/types/reader.ts';
 import type {CellEditorLinks} from '#/types/source.ts';
 import {useNotebookDownload} from '#/useNotebookDownload.tsx';
@@ -543,36 +543,12 @@ export function NotebookView({
   const pageActions = useNotebookActions(readNotebook, () => void runNotebook(undefined, 'press'));
 
   // The cells' chrome starts afresh with each notebook, before its first check lands.
-  const openNotebook = useEffectEvent(() => {
+  useNotebookLifetime(checkingRef, editors, dispatch, () => {
     dispatch(notebookLaidOut({id: notebookId, openingId, notebook}));
     dispatch(notebookOpened(notebook.cells.map(cell => cell.name)));
     // A notebook reads as an article, so it runs as it opens, once its first check says it builds.
     void runNotebook(undefined, 'load');
   });
-  useEffect(() => {
-    const checking = checkingRef.current;
-    // Open again on each setup, since React may close and reopen an effect, as its strict mode does.
-    checking.isOpen = true;
-    checking.openings += 1;
-    window.addEventListener('pointerdown', editors.cancelPendingFocus, FOCUS_GESTURE_CAPTURE);
-    window.addEventListener('keydown', editors.cancelPendingFocus, FOCUS_GESTURE_CAPTURE);
-    openNotebook();
-    return () => {
-      window.removeEventListener('pointerdown', editors.cancelPendingFocus, FOCUS_GESTURE_CAPTURE);
-      window.removeEventListener('keydown', editors.cancelPendingFocus, FOCUS_GESTURE_CAPTURE);
-      editors.cancelPendingFocus();
-      checking.isOpen = false;
-      checking.restoringCells.clear();
-      checking.admittedRuntime = undefined;
-      checking.admittedNames = NO_ADMITTED_NAMES;
-      checking.admittedCells = NO_ADMITTED_CELLS;
-      checking.restoreRuntime = undefined;
-      checking.latest = undefined;
-      checking.running = undefined;
-      window.clearTimeout(checking.timer);
-      dispatch(notebookClosed());
-    };
-  }, [checkingRef, dispatch, editors]);
 
   const retryRuntime = async (): Promise<void> => {
     const {openings} = checkingRef.current;
@@ -609,14 +585,7 @@ export function NotebookView({
           }
         },
         onRun: () => void runNotebook(cell.name, 'press'),
-        languageService:
-          cell.language === 'ts' ||
-          cell.language === 'py' ||
-          cell.language === 'r' ||
-          cell.language === 'md' ||
-          cell.language === 'sql'
-            ? language.forCell(row.id)
-            : undefined,
+        languageService: checkHasLanguageService(cell.language) ? language.forCell(row.id) : undefined,
         onViewChange: view => editors.attach(cell.name, view),
         onFocusRequested: () => editors.focusOnLoad(cell.name),
         subscribeToReveals: listener => editors.subscribeToReveals(cell.name, listener)
@@ -916,6 +885,46 @@ const checkLine = cva({
  * Helpers.
  */
 
+function checkHasLanguageService(language: Cell['language']): boolean {
+  return (
+    language === 'ts' || language === 'py' || language === 'r' || language === 'md' || language === 'sql'
+  );
+}
+
+/** @sideEffect Owns the mounted notebook's admission and focus listeners. */
+function useNotebookLifetime(
+  checkingRef: RefObject<NotebookChecking>,
+  editors: EditorRegistry,
+  dispatch: ReturnType<typeof useEditorStore>['dispatch'],
+  onOpen: () => void
+): void {
+  const openNotebook = useEffectEvent(onOpen);
+  useEffect(() => {
+    const checking = checkingRef.current;
+    // React may close and reopen an effect, so each setup owns a fresh admission.
+    checking.isOpen = true;
+    checking.openings += 1;
+    window.addEventListener('pointerdown', editors.cancelPendingFocus, FOCUS_GESTURE_CAPTURE);
+    window.addEventListener('keydown', editors.cancelPendingFocus, FOCUS_GESTURE_CAPTURE);
+    openNotebook();
+    return () => {
+      window.removeEventListener('pointerdown', editors.cancelPendingFocus, FOCUS_GESTURE_CAPTURE);
+      window.removeEventListener('keydown', editors.cancelPendingFocus, FOCUS_GESTURE_CAPTURE);
+      editors.cancelPendingFocus();
+      checking.isOpen = false;
+      checking.restoringCells.clear();
+      checking.admittedRuntime = undefined;
+      checking.admittedNames = NO_ADMITTED_NAMES;
+      checking.admittedCells = NO_ADMITTED_CELLS;
+      checking.restoreRuntime = undefined;
+      checking.latest = undefined;
+      checking.running = undefined;
+      window.clearTimeout(checking.timer);
+      dispatch(notebookClosed());
+    };
+  }, [checkingRef, dispatch, editors]);
+}
+
 /** @sideEffect Reveals Edit and focuses its mounted title when requested. */
 function useTitleFocus(
   mode: NotebookMode,
@@ -957,9 +966,13 @@ function focusMountedTitle(field: HTMLTextAreaElement | null): void {
   field.focus();
 }
 
-function useDraftObservation(slots: DraftSlots | undefined): DraftObserver | undefined {
+function useDraftObservation(slots: EditorHost['slots']): DraftObserver | undefined {
   const [observation, setObservation] = useState<DraftObservation>(INITIAL_DRAFT_OBSERVATION);
-  if (slots?.draftAction === undefined && slots?.draftPanel === undefined) {
+  if (
+    slots?.draftAction === undefined &&
+    slots?.draftPanel === undefined &&
+    slots?.notebookMenuActions === undefined
+  ) {
     return undefined;
   }
   return {

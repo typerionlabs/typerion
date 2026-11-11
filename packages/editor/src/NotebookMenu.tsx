@@ -8,10 +8,12 @@ import {
   moreHorizontalGlyph,
   useIsHydrated
 } from '@typerionlabs/ui';
-import {useLayoutEffect, useRef, useState, type ReactNode} from 'react';
+import {useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
+import type {AppContextValue} from '#/AppProvider.tsx';
 import type {PageAction} from '#/types/chrome.ts';
+import type {DraftActionApi} from '#/types/draftActions.ts';
 import type {EditorHost, NotebookMenuAction, NotebookStore, NotebookSummary} from '#/types/host.ts';
 
 /*
@@ -23,6 +25,7 @@ export type NotebookMenuProps = {
   readonly store: NotebookStore;
   readonly ownerKey: string | undefined;
   readonly onRemove: (id: string) => Promise<void>;
+  readonly access?: DraftActionApi;
   readonly renderTrigger?: (title: string, availability: 'enabled' | 'disabled') => ReactNode;
   readonly download?: PageAction;
 };
@@ -32,6 +35,11 @@ type NotebookMenuOwner = {
   readonly store: NotebookStore;
   readonly ownerKey: string | undefined;
   readonly id: string;
+};
+
+type NotebookMenuActions = {
+  readonly actions: readonly NotebookMenuAction[];
+  readonly download: PageAction | undefined;
 };
 
 /*
@@ -46,52 +54,18 @@ const NO_ACTIONS: readonly NotebookMenuAction[] = [];
 
 /** Queued notebook operations retire with their owning host and store. */
 export function NotebookMenu(props: NotebookMenuProps) {
-  const {notebook, onRemove, store, ownerKey, renderTrigger = renderRowTrigger, download} = props;
-  const {host} = useApp();
+  const {notebook, onRemove, store, renderTrigger = renderRowTrigger, download} = props;
+  const app = useApp();
+  const {host} = app;
+  const access = useMountedDraftAccess(props, app);
   const isHydrated = useIsHydrated();
-  const [isOpen, setIsOpen] = useState(false);
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [shownOwner, setShownOwner] = useState(() => ({
-    host,
-    store,
-    ownerKey,
-    id: notebook.id,
-    revision: 0
-  }));
-  const owner = useRef<object | undefined>(undefined);
-  const deferred = useRef<number | undefined>(undefined);
-  const actions = host.slots?.notebookMenuActions?.(notebook, store) ?? NO_ACTIONS;
-  const currentActions = useRef({actions, download});
-  if (!checkIsSameMenuOwner(shownOwner, host, props)) {
-    setShownOwner({host, store, ownerKey, id: notebook.id, revision: shownOwner.revision + 1});
-    setIsOpen(false);
-    setIsMenuOpen(false);
-  }
+  const {isOpen, setIsOpen, isMenuOpen, setIsMenuOpen, revision, defer} = useNotebookMenuOwner(host, props);
+  const actions = host.slots?.notebookMenuActions?.(notebook, store, access) ?? NO_ACTIONS;
+  const currentActions = useRef<NotebookMenuActions>({actions, download});
 
   useLayoutEffect(() => {
     currentActions.current = {actions, download};
   });
-  useLayoutEffect(() => {
-    owner.current = shownOwner;
-    return () => {
-      owner.current = undefined;
-      window.cancelAnimationFrame(deferred.current ?? 0);
-    };
-  }, [shownOwner]);
-
-  // Let the menu restore focus before another action opens a focus scope.
-  const defer = (act: () => void): void => {
-    const currentOwner = owner.current;
-    setIsMenuOpen(false);
-    window.cancelAnimationFrame(deferred.current ?? 0);
-    deferred.current = window.requestAnimationFrame(() => {
-      deferred.current = window.requestAnimationFrame(() => {
-        if (currentOwner !== undefined && owner.current === currentOwner) {
-          act();
-        }
-      });
-    });
-  };
 
   const renderAction = (action: PageAction | undefined, scope: 'host' | 'download', tone?: 'danger') => {
     if (action === undefined) {
@@ -105,17 +79,7 @@ export function NotebookMenu(props: NotebookMenuProps) {
         lead="icon-room"
         tone={tone}
         isDisabled={action.isDisabled === true || action.isPending === true}
-        onAction={() =>
-          defer(() => {
-            const current =
-              scope === 'host'
-                ? currentActions.current.actions.find(candidate => candidate.id === action.id)
-                : currentActions.current.download;
-            if (checkCanActivateAction(current, action.id)) {
-              current.onAction();
-            }
-          })
-        }
+        onAction={() => defer(() => activateMenuAction(currentActions.current, action.id, scope))}
       >
         {scope === 'download' ? 'Download .typerion.md' : action.label}
       </MenuItem>
@@ -146,7 +110,7 @@ export function NotebookMenu(props: NotebookMenuProps) {
         </Menu>
       </MenuTrigger>
       <NotebookDeletionDialog
-        key={shownOwner.revision}
+        key={revision}
         notebookId={notebook.id}
         isOpen={isOpen}
         onOpenChange={setIsOpen}
@@ -230,6 +194,70 @@ function NotebookDeletionDialog({
  * Helpers.
  */
 
+/** @sideEffect Retires dialogs and queued operations with their menu owner. */
+function useNotebookMenuOwner(host: EditorHost, props: NotebookMenuProps) {
+  const {store, ownerKey, notebook} = props;
+  const [isOpen, setIsOpen] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [shownOwner, setShownOwner] = useState(() => ({
+    host,
+    store,
+    ownerKey,
+    id: notebook.id,
+    revision: 0
+  }));
+  const owner = useRef<object | undefined>(undefined);
+  const deferred = useRef<number | undefined>(undefined);
+  if (!checkIsSameMenuOwner(shownOwner, host, props)) {
+    setShownOwner({host, store, ownerKey, id: notebook.id, revision: shownOwner.revision + 1});
+    setIsOpen(false);
+    setIsMenuOpen(false);
+  }
+  useLayoutEffect(() => {
+    owner.current = shownOwner;
+    return () => {
+      owner.current = undefined;
+      window.cancelAnimationFrame(deferred.current ?? 0);
+    };
+  }, [shownOwner]);
+  // Let the menu restore focus before another action opens a focus scope.
+  const defer = (act: () => void): void => {
+    const currentOwner = owner.current;
+    setIsMenuOpen(false);
+    window.cancelAnimationFrame(deferred.current ?? 0);
+    deferred.current = window.requestAnimationFrame(() => {
+      deferred.current = window.requestAnimationFrame(() => {
+        if (currentOwner !== undefined && owner.current === currentOwner) {
+          act();
+        }
+      });
+    });
+  };
+  return {isOpen, setIsOpen, isMenuOpen, setIsMenuOpen, revision: shownOwner.revision, defer};
+}
+
+/** @sideEffect Subscribes row actions to their store's mounted editor. */
+function useMountedDraftAccess(
+  {notebook, store, access}: NotebookMenuProps,
+  {host, drafts}: AppContextValue
+): DraftActionApi | undefined {
+  const canReadRegisteredAccess = access === undefined && host.slots?.notebookMenuActions !== undefined;
+  const subscribeAccess = (listener: () => void): (() => void) => {
+    if (!canReadRegisteredAccess) {
+      return unsubscribeNothing;
+    }
+    return drafts.subscribeAccess(store, notebook.id, listener);
+  };
+  const readAccess = (): DraftActionApi | undefined => {
+    if (!canReadRegisteredAccess) {
+      return undefined;
+    }
+    return drafts.readAccess(store, notebook.id);
+  };
+  const registeredAccess = useSyncExternalStore(subscribeAccess, readAccess, readAccess);
+  return access ?? registeredAccess;
+}
+
 function renderRowTrigger(title: string, availability: 'enabled' | 'disabled') {
   return (
     <IconButton
@@ -256,3 +284,18 @@ function checkCanActivateAction(action: PageAction | undefined, actionId: string
     action !== undefined && action.id === actionId && action.isDisabled !== true && action.isPending !== true
   );
 }
+
+/** @sideEffect Invokes the current operation rather than the item captured before focus restoration. */
+function activateMenuAction(
+  current: NotebookMenuActions,
+  actionId: string,
+  scope: 'host' | 'download'
+): void {
+  const action =
+    scope === 'host' ? current.actions.find(candidate => candidate.id === actionId) : current.download;
+  if (checkCanActivateAction(action, actionId)) {
+    action.onAction();
+  }
+}
+
+function unsubscribeNothing(): void {}

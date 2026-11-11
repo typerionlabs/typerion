@@ -16,7 +16,7 @@ test('an untitled draft has a named title menu and returns focus after cancellin
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   await render(
     <AppProvider host={host} queryClient={new QueryClient()}>
-      <DraftTitleMenu id={SAMPLE_ID} title="" store={host.store} download={undefined} />
+      <DraftTitleMenu id={SAMPLE_ID} title="" store={host.store} download={undefined} access={undefined} />
     </AppProvider>
   );
   const trigger = page.getByRole('button');

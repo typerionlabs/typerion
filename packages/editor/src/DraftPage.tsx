@@ -2,7 +2,7 @@ import {useQuery} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {Link} from '@typerionlabs/ui';
-import {useEffect, useEffectEvent, useId, useState} from 'react';
+import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {DraftConflict} from '#/DraftConflict.tsx';
@@ -238,16 +238,25 @@ function DraftNotebook({
       notebookStore={store}
       notebook={notebook}
       renderFrame={(frame, access) => {
+        const api = access === undefined ? undefined : {...access, save: saver.save, replaceSaved};
         const download = frame.actions?.find(action => action.id === NOTEBOOK_DOWNLOAD_ACTION_ID);
         const draftFrame = {
           ...frame,
           actions: frame.actions?.filter(action => action.id !== NOTEBOOK_DOWNLOAD_ACTION_ID),
-          titleMenu: <DraftTitleMenu id={opening.id} title={frame.title} store={store} download={download} />
+          titleMenu: (
+            <DraftTitleMenu
+              id={opening.id}
+              title={frame.title}
+              store={store}
+              download={download}
+              access={api}
+            />
+          )
         };
-        if (access === undefined) {
+        if (api === undefined) {
           return <PageFrame {...draftFrame} />;
         }
-        return <DraftFrame frame={draftFrame} api={{...access, save: saver.save, replaceSaved}} />;
+        return <DraftFrame frame={draftFrame} api={api} store={store} />;
       }}
       notices={
         <>
@@ -283,9 +292,22 @@ function DraftNotebook({
   );
 }
 
-function DraftFrame({frame, api}: {frame: PageFrameProps; api: DraftActionApi}) {
+function DraftFrame({frame, api, store}: {frame: PageFrameProps; api: DraftActionApi; store: NotebookStore}) {
   const {host} = useEditor();
+  const {drafts} = useApp();
+  const connection = useRef<ReturnType<typeof drafts.connectAccess> | undefined>(undefined);
   const [isPanelOpen, setIsPanelOpen] = useState(false);
+  useLayoutEffect(() => {
+    const owned = drafts.connectAccess(store, api.notebookId);
+    connection.current = owned;
+    return () => {
+      owned.close();
+      connection.current = undefined;
+    };
+  }, [drafts, store, api.notebookId]);
+  useLayoutEffect(() => {
+    connection.current?.update(api);
+  }, [api]);
   const Panel = host.slots?.draftPanel;
   const openPanel = (): void => {
     if (Panel === undefined) {

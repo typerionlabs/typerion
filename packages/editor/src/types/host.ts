@@ -5,7 +5,7 @@ import type {Glyph} from '@typerionlabs/ui';
 import type {ComponentType, ReactNode} from 'react';
 
 import type {PageAction} from '#/types/chrome.ts';
-import type {DraftSlots} from '#/types/draftActions.ts';
+import type {DraftActionApi, DraftSlots} from '#/types/draftActions.ts';
 
 /*
  * Types.
@@ -125,10 +125,11 @@ export type EditorHost = {
     readonly frontPage?: ReactNode;
     /** The body of a draft whose store has no opening. */
     readonly draftNotFound?: ComponentType<DraftIdentity>;
-    /** Additional operations in a notebook's row and title menus. */
+    /** Notebook operations with this store's mounted editor access, or `undefined` when closed. */
     readonly notebookMenuActions?: (
       notebook: Pick<NotebookSummary, 'id' | 'title'>,
-      store: NotebookStore
+      store: NotebookStore,
+      access: DraftActionApi | undefined
     ) => readonly NotebookMenuAction[];
     readonly settings?: readonly {
       readonly label: string;

@@ -4,18 +4,21 @@ import {useLayoutEffect, useRef} from 'react';
 import {useApp} from '#/AppProvider.tsx';
 import {NotebookMenu} from '#/NotebookMenu.tsx';
 import type {NotebookMenuProps} from '#/NotebookMenu.tsx';
+import type {DraftActionApi} from '#/types/draftActions.ts';
 import {css} from '#styled-system/css/index.js';
 
 export function DraftTitleMenu({
   id,
   title,
   store,
-  download
+  download,
+  access
 }: {
   id: string;
   title: string;
   store: NotebookMenuProps['store'];
   download: NotebookMenuProps['download'];
+  access: DraftActionApi | undefined;
 }) {
   const {host, drafts} = useApp();
   const pathname = host.usePathname();
@@ -52,6 +55,7 @@ export function DraftTitleMenu({
       ownerKey={ownerKey}
       onRemove={remove}
       download={download}
+      access={access}
       renderTrigger={(displayTitle, availability) => (
         <Button
           variant="quiet"

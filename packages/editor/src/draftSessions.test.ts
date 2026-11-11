@@ -3,6 +3,7 @@ import {expect, onTestFinished, test} from 'vitest';
 import {createDraftSaver} from '#/draftSaver.ts';
 import {createDraftSessions} from '#/draftSessions.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
+import type {DraftActionApi} from '#/types/draftActions.ts';
 import type {NotebookStore} from '#/types/host.ts';
 
 /*
@@ -46,8 +47,13 @@ test('refused removal keeps the active saver able to preserve its actual edited 
   const edited = await createEditedSaver(store, SAMPLE_ID, 'must stay');
   const release = sessions.register(store, SAMPLE_ID, edited.saver.discard);
   onTestFinished(release);
+  const access = sessions.connectAccess(store, SAMPLE_ID);
+  const api = {notebookId: SAMPLE_ID} as DraftActionApi;
+  access.update(api);
+  onTestFinished(access.close);
 
   await expect(sessions.remove(store, SAMPLE_ID)).rejects.toThrow('Storage refused removal.');
+  expect(sessions.readAccess(store, SAMPLE_ID)).toBe(api);
   edited.saver.leave();
 
   expect((await backing.store.open(SAMPLE_ID))?.text).toBe(edited.text);
@@ -69,6 +75,68 @@ test('closing one view does not unregister another live saver for the same noteb
 
   expect(await backing.store.open(SAMPLE_ID)).toBeUndefined();
   expect(backing.journals.has(SAMPLE_ID)).toBe(false);
+});
+
+test('access follows connection priority and notifies only when the visible API changes', () => {
+  const sessions = createDraftSessions();
+  const {store} = createJournaledStore();
+  const firstApi = {notebookId: SAMPLE_ID} as DraftActionApi;
+  const updatedApi = {notebookId: SAMPLE_ID} as DraftActionApi;
+  const secondApi = {notebookId: SAMPLE_ID} as DraftActionApi;
+  const snapshots: (DraftActionApi | undefined)[] = [];
+  const unsubscribe = sessions.subscribeAccess(store, SAMPLE_ID, () => {
+    snapshots.push(sessions.readAccess(store, SAMPLE_ID));
+  });
+  const first = sessions.connectAccess(store, SAMPLE_ID);
+  const second = sessions.connectAccess(store, SAMPLE_ID);
+  expect(sessions.readAccess(store, SAMPLE_ID)).toBeUndefined();
+  first.update(firstApi);
+  second.update(secondApi);
+  first.update(updatedApi);
+  second.update(secondApi);
+  expect(sessions.readAccess(store, SAMPLE_ID)).toBe(secondApi);
+  second.close();
+  expect(sessions.readAccess(store, SAMPLE_ID)).toBe(updatedApi);
+  second.update(secondApi);
+  second.close();
+  first.close();
+  expect(snapshots).toEqual([firstApi, secondApi, updatedApi, undefined]);
+  unsubscribe();
+});
+
+test('accepted removal retires access only for its store and notebook, including stale owners', async () => {
+  const sessions = createDraftSessions();
+  const first = createJournaledStore();
+  const second = createJournaledStore();
+  const deletedApi = {notebookId: SAMPLE_ID} as DraftActionApi;
+  const neighbourApi = {notebookId: OTHER_ID} as DraftActionApi;
+  const foreignApi = {notebookId: SAMPLE_ID} as DraftActionApi;
+  const replacementApi = {notebookId: SAMPLE_ID} as DraftActionApi;
+  const deleted = sessions.connectAccess(first.store, SAMPLE_ID);
+  const neighbour = sessions.connectAccess(first.store, OTHER_ID);
+  const foreign = sessions.connectAccess(second.store, SAMPLE_ID);
+  deleted.update(deletedApi);
+  neighbour.update(neighbourApi);
+  foreign.update(foreignApi);
+  const snapshots: (DraftActionApi | undefined)[] = [];
+  const unsubscribe = sessions.subscribeAccess(first.store, SAMPLE_ID, () => {
+    snapshots.push(sessions.readAccess(first.store, SAMPLE_ID));
+  });
+
+  await sessions.remove(first.store, SAMPLE_ID);
+  expect(sessions.readAccess(first.store, SAMPLE_ID)).toBeUndefined();
+  expect(sessions.readAccess(first.store, OTHER_ID)).toBe(neighbourApi);
+  expect(sessions.readAccess(second.store, SAMPLE_ID)).toBe(foreignApi);
+  const replacement = sessions.connectAccess(first.store, SAMPLE_ID);
+  replacement.update(replacementApi);
+  deleted.close();
+  deleted.update(deletedApi);
+  expect(sessions.readAccess(first.store, SAMPLE_ID)).toBe(replacementApi);
+  expect(snapshots).toEqual([undefined, replacementApi]);
+  unsubscribe();
+  replacement.close();
+  neighbour.close();
+  foreign.close();
 });
 
 /*

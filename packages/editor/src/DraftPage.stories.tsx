@@ -96,6 +96,16 @@ function createExtendedHost(): EditorHost {
       draftAction: api => ({id: 'focus-title', label: 'Focus title', onAction: api.focusTitle}),
       draftPanel: HostPanel,
       draftNotFound: MissingDraftBody,
+      notebookMenuActions: (_notebook, _store, api) =>
+        api === undefined
+          ? []
+          : [
+              {
+                id: 'restore-saved',
+                label: 'Restore saved text',
+                onAction: () => void api.replaceSaved(async saved => ({version: saved.version}))
+              }
+            ],
       settings: [
         {label: 'Extra choices', render: ({onClose}) => <Button onPress={onClose}>Finish choices</Button>}
       ]
