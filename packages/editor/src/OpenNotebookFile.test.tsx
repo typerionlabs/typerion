@@ -199,6 +199,72 @@ test('a pending Open notebook import cannot navigate a successor host', async ()
   await expect.element(screen.getByRole('button', {name: 'Open notebook', exact: true})).toBeEnabled();
 });
 
+test('a pending Open notebook import cannot navigate a later visit to the same route', async () => {
+  const store = createBrowserStore();
+  const before = await store.list();
+  const memory = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {...memory, store};
+  const query = new QueryClient();
+  const firstRoute = '/route-a';
+  const otherRoute = '/route-b';
+  host.navigate(firstRoute);
+  const fileName = 'retired-route.typerion.md';
+  const held = holdFileText(fileName);
+  onTestFinished(async () => {
+    held.release();
+    await waitForMutations(query);
+    held.restore();
+    const existingIds = new Set(before.map(item => item.id));
+    for (const item of await store.list()) {
+      if (!existingIds.has(item.id)) {
+        await store.remove(item.id);
+      }
+    }
+  });
+  const screen = await render(
+    <AppProvider host={host} queryClient={query}>
+      <Route host={host} />
+    </AppProvider>
+  );
+  const file = new File([SAMPLE_OPENING.text], fileName, {type: 'text/markdown'});
+  await userEvent.upload(screen.getByRole('button', {name: 'Open notebook', exact: true}), file);
+  await vi.waitFor(() => expect(held.started()).toBe(true));
+  host.navigate(otherRoute);
+  await expect.element(screen.getByRole('heading', {name: otherRoute, exact: true})).toBeVisible();
+  host.navigate(firstRoute);
+  await expect.element(screen.getByRole('heading', {name: firstRoute, exact: true})).toBeVisible();
+  held.release();
+  await waitForMutations(query);
+
+  const after = await store.list();
+  const created = after.filter(item => !before.some(previous => previous.id === item.id));
+  expect(created).toHaveLength(1);
+  const imported = await store.open(created[0]!.id);
+  expect(imported).toBeDefined();
+  expect(readNotebookFile(imported!.text).notebook).toEqual(readNotebookFile(SAMPLE_OPENING.text).notebook);
+  await expect.element(screen.getByRole('heading', {name: firstRoute, exact: true})).toBeVisible();
+
+  const nextFile = new File([SAMPLE_OPENING.text], 'current-route.typerion.md', {type: 'text/markdown'});
+  await userEvent.upload(screen.getByRole('button', {name: 'Open notebook', exact: true}), nextFile);
+  await vi.waitFor(() =>
+    expect(
+      query
+        .getMutationCache()
+        .getAll()
+        .filter(mutation => mutation.state.status === 'success')
+    ).toHaveLength(2)
+  );
+  const final = await store.list();
+  const next = final.filter(item => !after.some(previous => previous.id === item.id));
+  expect(next).toHaveLength(1);
+  const nextImported = await store.open(next[0]!.id);
+  expect(nextImported).toBeDefined();
+  expect(readNotebookFile(nextImported!.text).notebook).toEqual(
+    readNotebookFile(SAMPLE_OPENING.text).notebook
+  );
+  await expect.element(screen.getByRole('heading', {name: host.paths.edit(next[0]!.id)})).toBeVisible();
+});
+
 /*
  * Helpers.
  */

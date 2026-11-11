@@ -69,6 +69,61 @@ test('New notebook honors a changing creation policy', async () => {
   expect((await store.open(original.id))?.text).toBe(source);
 });
 
+test('a pending New notebook cannot replace a successor non-notebook route', async () => {
+  await prepareSidebar();
+  const {store, heldStore, created, releases, writes} = heldBrowserCreates();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {...base, store: heldStore};
+  host.navigate('/settings');
+  const screen = await render(<Route host={host} />);
+  await expect.element(screen.getByRole('heading', {name: '/settings', exact: true})).toBeVisible();
+
+  await screen.getByRole('button', {name: 'New notebook'}).click();
+  const first = await created[0].promise;
+  const opening = await store.open(first.id);
+  expect(opening).toBeDefined();
+  host.navigate('/about');
+  await expect.element(screen.getByRole('heading', {name: '/about', exact: true})).toBeVisible();
+  releases[0].resolve();
+  await writes[0];
+
+  expect(await store.open(first.id)).toEqual(opening);
+  await expect.element(screen.getByRole('heading', {name: '/about', exact: true})).toBeVisible();
+});
+
+test('a pending New notebook cannot revive after a non-notebook route returns', async () => {
+  await prepareSidebar();
+  const {store, heldStore, created, releases, writes} = heldBrowserCreates();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {...base, store: heldStore};
+  host.navigate('/settings');
+  const screen = await render(<Route host={host} />);
+  await expect.element(screen.getByRole('heading', {name: '/settings', exact: true})).toBeVisible();
+  await screen.getByRole('button', {name: 'New notebook'}).click();
+  const first = await created[0].promise;
+
+  host.navigate('/about');
+  await expect.element(screen.getByRole('heading', {name: '/about', exact: true})).toBeVisible();
+  host.navigate('/settings');
+  await expect.element(screen.getByRole('heading', {name: '/settings', exact: true})).toBeVisible();
+  const button = screen.getByRole('button', {name: 'New notebook'});
+  await expect.element(button).not.toHaveAttribute('data-pending');
+  await button.click();
+  const second = await created[1].promise;
+  await expect.element(button).toHaveAttribute('data-pending');
+
+  releases[0].resolve();
+  await writes[0];
+  await expect.element(screen.getByRole('heading', {name: '/settings', exact: true})).toBeVisible();
+  await expect.element(button).toHaveAttribute('data-pending');
+  expect(await store.open(first.id)).toBeDefined();
+  expect(await store.open(second.id)).toBeDefined();
+
+  releases[1].resolve();
+  await writes[1];
+  await expect.element(screen.getByRole('heading', {name: host.paths.edit(second.id)})).toBeVisible();
+});
+
 test('deleting the current notebook returns home and preserves the other notebook', async () => {
   await prepareSidebar();
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
@@ -255,6 +310,43 @@ test('deleting an edited notebook leaves no journal containing its deleted conte
 /*
  * Helpers.
  */
+
+/** @sideEffect Holds accepted browser creates while their route changes. */
+function heldBrowserCreates() {
+  const store = createBrowserStore();
+  const releases = [createDeferred<void>(), createDeferred<void>()] as const;
+  const created = [createDeferred<{readonly id: string}>(), createDeferred<{readonly id: string}>()] as const;
+  const state: {writes: Promise<{readonly id: string}>[]; count: number} = {writes: [], count: 0};
+  const heldStore: EditorHost['store'] = {
+    ...store,
+    create: notebook => {
+      const index = state.count++;
+      const release = releases[index];
+      const started = created[index];
+      if (release === undefined || started === undefined) {
+        throw new Error('Unexpected extra New notebook action.');
+      }
+      const work = store.create(notebook).then(async result => {
+        started.resolve(result);
+        await release.promise;
+        return result;
+      });
+      state.writes.push(work);
+      return work;
+    }
+  };
+  onTestFinished(async () => {
+    for (const release of releases) {
+      release.resolve();
+    }
+    for (const result of await Promise.allSettled(state.writes)) {
+      if (result.status === 'fulfilled') {
+        await store.remove(result.value.id);
+      }
+    }
+  });
+  return {store, heldStore, created, releases, writes: state.writes};
+}
 
 /** @sideEffect Opens the real desktop sidebar and restores its browser-owned preference afterwards. */
 async function prepareSidebar(): Promise<void> {

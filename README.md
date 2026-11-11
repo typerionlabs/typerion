@@ -67,6 +67,7 @@ composed Storybook's tailnet origin fetch from them. Plain `storybook` keeps Sto
 Choose or drop a `.typerion.md` file on the local app’s home page to open a fresh draft in this
 browser. Opening keeps the notebook’s metadata and lock, without replacing an existing draft.
 Malformed files report their name and line; fix the file and choose it again to retry.
+Pending New and Open actions can change the page only while the route that started them remains current.
 
 The sidebar starts closed. Its top-left button opens the notebooks column on a desktop or a temporary
 drawer on a phone. The browser remembers the desktop choice. Theme stays in the top bar, and page

@@ -12,7 +12,7 @@ import {css} from '#styled-system/css/index.js';
  * Types.
  */
 
-type OpeningOwner = {readonly host: EditorHost};
+type OpeningOwner = {readonly host: EditorHost; readonly pathname: string};
 type NotebookImport = {readonly file: File; readonly owner: OpeningOwner};
 
 /*
@@ -123,11 +123,12 @@ const openButton = css({width: 'fill', justifyContent: 'flex-start'});
  * @sideEffect Reads native file choices, starts imports and resets retired requests.
  */
 function useNotebookImport(host: EditorHost) {
+  const pathname = host.usePathname();
   const picker = useRef<HTMLInputElement>(null);
   const [creationRefusal, setCreationRefusal] = useState<string | undefined>(undefined);
-  const [owner, setOwner] = useState<OpeningOwner>(() => ({host}));
-  if (owner.host !== host) {
-    setOwner({host});
+  const [owner, setOwner] = useState<OpeningOwner>(() => ({host, pathname}));
+  if (owner.host !== host || owner.pathname !== pathname) {
+    setOwner({host, pathname});
     setCreationRefusal(undefined);
   }
   // A second choice can arrive before React paints the pending state.
@@ -171,7 +172,7 @@ function useNotebookImport(host: EditorHost) {
 }
 
 /**
- * Keeps each import and its navigation bound to the host that accepted its file.
+ * Keeps each import and its navigation bound to the route that accepted its file.
  * @sideEffect Creates notebooks and resets retired mutation observers.
  */
 function useNotebookOpening(owner: OpeningOwner, openingRef: RefObject<boolean>) {

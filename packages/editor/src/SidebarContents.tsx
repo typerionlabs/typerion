@@ -142,12 +142,13 @@ function SettingsCorner() {
 
 function NewNotebookButton({buttonRef}: {buttonRef: RefObject<HTMLButtonElement | null>}) {
   const {host} = useApp();
+  const pathname = host.usePathname();
   const [error, setError] = useState<string | undefined>(undefined);
   const [isStarting, setIsStarting] = useState(false);
-  const [owner, setOwner] = useState(() => ({host}));
+  const [owner, setOwner] = useState(() => ({host, pathname}));
   const currentOwner = useRef<typeof owner | undefined>(undefined);
-  if (owner.host !== host) {
-    setOwner({host});
+  if (owner.host !== host || owner.pathname !== pathname) {
+    setOwner({host, pathname});
     setIsStarting(false);
     setError(undefined);
   }
