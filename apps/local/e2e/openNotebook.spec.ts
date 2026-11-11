@@ -523,18 +523,11 @@ async function chooseSidebarNotebook(page: Page, text: string): Promise<void> {
   });
 }
 
-/** @sideEffect Activates Download through the visible bar or its folded menu. */
+/** @sideEffect Downloads the live draft through its title menu. */
 async function clickDownload(page: Page): Promise<void> {
-  const download = page.getByRole('button', {name: 'Download', exact: true});
-  if (await download.isVisible()) {
-    await download.click();
-    return;
-  }
-  await page.getByRole('button', {name: 'More actions', exact: true}).click();
-  await page
-    .getByRole('menu', {name: 'More actions', exact: true})
-    .getByRole('menuitem', {name: 'Download', exact: true})
-    .click();
+  const title = await page.getByRole('textbox', {name: 'Title', exact: true}).inputValue();
+  await page.getByRole('button', {name: title, exact: true}).click();
+  await page.getByRole('menuitem', {name: 'Download .typerion.md', exact: true}).click();
 }
 
 async function editImportedNotebook(page: Page): Promise<void> {

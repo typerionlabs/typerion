@@ -63,8 +63,8 @@ type RemovedNotebookFocus = {
 
 const BRAND_MARK_SIZE = 22;
 const PATH_ID_MARKER = 'typerionidmarker';
-const NotebookRowMenu = lazy(() =>
-  import('#/NotebookRowMenu.tsx').then(module => ({default: module.NotebookRowMenu}))
+const NotebookMenu = lazy(() =>
+  import('#/NotebookMenu.tsx').then(module => ({default: module.NotebookMenu}))
 );
 
 /*
@@ -296,12 +296,7 @@ function NotebookRows({
                 {describeNotebookTitle(summary.title)}
               </Link>
               <Suspense fallback={<NotebookRowMenuStandIn />}>
-                <NotebookRowMenu
-                  notebook={summary}
-                  store={host.store}
-                  ownerKey={undefined}
-                  onRemove={remove}
-                />
+                <NotebookMenu notebook={summary} store={host.store} ownerKey={undefined} onRemove={remove} />
               </Suspense>
             </li>
           ))}
@@ -504,7 +499,7 @@ function GroupedNotebookRow({
         </span>
       )}
       <Suspense fallback={<NotebookRowMenuStandIn />}>
-        <NotebookRowMenu
+        <NotebookMenu
           notebook={summary}
           store={entry.group.store}
           ownerKey={entry.group.ownerKey}

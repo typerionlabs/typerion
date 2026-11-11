@@ -6,6 +6,8 @@ import type {ReactNode} from 'react';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import type {PageAction} from '#/types/chrome.ts';
 
+export const NOTEBOOK_DOWNLOAD_ACTION_ID = 'download';
+
 export function useNotebookDownload(readNotebook: () => Notebook): {
   readonly action: PageAction;
   readonly dialog: ReactNode;
@@ -22,7 +24,7 @@ export function useNotebookDownload(readNotebook: () => Notebook): {
   });
   return {
     action: {
-      id: 'download',
+      id: NOTEBOOK_DOWNLOAD_ACTION_ID,
       label: 'Download',
       glyph: downloadGlyph,
       isDisabled: !isHydrated,

@@ -35,6 +35,7 @@ type Fold = 'none' | 'normal' | 'wide';
 /** The page's sole main landmark, with its own sticky bar and editable heading. */
 export function PageFrame({
   title,
+  titleMenu,
   heading,
   modeSwitch,
   actions = NO_ACTIONS,
@@ -51,12 +52,10 @@ export function PageFrame({
     <main className={frame}>
       <header ref={barRef} className={bar} data-page-bar>
         <div className={barStart}>
-          {isInShell ? (
-            <>
-              <SidebarToggle placement="page" />
-              <span className={barTitle}>{title}</span>
-            </>
-          ) : (
+          {isInShell && <SidebarToggle placement="page" />}
+          {titleMenu !== undefined && titleMenu}
+          {titleMenu === undefined && isInShell && <span className={barTitle}>{title}</span>}
+          {titleMenu === undefined && !isInShell && (
             <div className={wordmark}>
               <Link href={host.paths.home}>
                 <BrandMark size={BRAND_MARK_SIZE} />

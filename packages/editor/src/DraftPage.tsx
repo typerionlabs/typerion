@@ -8,6 +8,7 @@ import {useApp} from '#/AppProvider.tsx';
 import {DraftConflict} from '#/DraftConflict.tsx';
 import {createDraftReplacement} from '#/draftReplacement.ts';
 import {computeOpeningState, createDraftSaver} from '#/draftSaver.ts';
+import {DraftTitleMenu} from '#/DraftTitleMenu.tsx';
 import {EditorProvider, useEditor} from '#/EditorProvider.tsx';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import {NotebookView} from '#/NotebookView.tsx';
@@ -17,6 +18,7 @@ import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
 import type {PageFrameProps} from '#/types/chrome.ts';
 import type {DraftActionApi} from '#/types/draftActions.ts';
 import type {NotebookOpening, NotebookStore} from '#/types/host.ts';
+import {NOTEBOOK_DOWNLOAD_ACTION_ID} from '#/useNotebookDownload.tsx';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -229,10 +231,16 @@ function DraftNotebook({
       notebookId={opening.id}
       notebook={notebook}
       renderFrame={(frame, access) => {
+        const download = frame.actions?.find(action => action.id === NOTEBOOK_DOWNLOAD_ACTION_ID);
+        const draftFrame = {
+          ...frame,
+          actions: frame.actions?.filter(action => action.id !== NOTEBOOK_DOWNLOAD_ACTION_ID),
+          titleMenu: <DraftTitleMenu id={opening.id} title={frame.title} store={store} download={download} />
+        };
         if (access === undefined) {
-          return <PageFrame {...frame} />;
+          return <PageFrame {...draftFrame} />;
         }
-        return <DraftFrame frame={frame} api={{...access, save: saver.save, replaceSaved}} />;
+        return <DraftFrame frame={draftFrame} api={{...access, save: saver.save, replaceSaved}} />;
       }}
       notices={
         <>

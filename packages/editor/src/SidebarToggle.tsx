@@ -64,7 +64,7 @@ export function SidebarToggle({placement}: {placement: 'page' | 'sidebar' | 'dra
 }
 
 const pageToggle = css({
-  ':root[data-sidebar="open"] &': {sidebar: {display: 'none'}}
+  _sidebarOpen: {sidebar: {display: 'none'}}
 });
 const outsideEarlyDrawer = css({':root[data-sidebar-drawer] &': {display: 'none'}});
 const earlyDrawerOnly = css({

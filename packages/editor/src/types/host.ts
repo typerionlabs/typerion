@@ -4,6 +4,7 @@ import type {SandboxSeparation} from '@typerionlabs/runtime';
 import type {Glyph} from '@typerionlabs/ui';
 import type {ComponentType, ReactNode} from 'react';
 
+import type {PageAction} from '#/types/chrome.ts';
 import type {DraftSlots} from '#/types/draftActions.ts';
 
 /*
@@ -23,6 +24,9 @@ export type NotebookSummary = {
   /** Extra row context, announced with its link. */
   readonly description?: string;
 };
+
+/** An operation whose `danger` tone marks a destructive consequence. */
+export type NotebookMenuAction = PageAction & {readonly tone?: 'danger'};
 
 /** A notebook as its editor opens it, with the version its saves go over. */
 export type NotebookOpening = {
@@ -113,6 +117,11 @@ export type EditorHost = {
     readonly routes?: readonly {readonly label: string; readonly href: string; readonly glyph?: Glyph}[];
     readonly corner?: ReactNode;
     readonly frontPage?: ReactNode;
+    /** Additional operations in a notebook's row and title menus. */
+    readonly notebookMenuActions?: (
+      notebook: Pick<NotebookSummary, 'id' | 'title'>,
+      store: NotebookStore
+    ) => readonly NotebookMenuAction[];
     readonly settings?: readonly {readonly label: string; readonly render: () => ReactNode}[];
   };
   /**

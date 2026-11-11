@@ -36,6 +36,79 @@ const EDGE_TOLERANCE_PX = 1;
 /*
  * Tests.
  */
+test('the standalone title menu follows edits and deletes only the selected store notebook', async () => {
+  const selected = createClosedPageStore();
+  const {id: notebookId} = await selected.create();
+  onTestFinished(() => selected.remove(notebookId));
+  const opening = await openRequiredNotebook(selected, notebookId);
+  const base = createMemoryHost({
+    sandboxOrigin: SANDBOX_ORIGIN,
+    notebooks: {[notebookId]: opening.text}
+  });
+  const related = createDeferred<{id: string}>();
+  const host: EditorHost = {
+    ...base,
+    slots: {
+      notebookMenuActions: (notebook, store) => [
+        {
+          id: 'new-related',
+          label: `New after ${notebook.title}`,
+          onAction: () => void store.create().then(related.resolve)
+        }
+      ]
+    }
+  };
+  host.navigate(host.paths.edit(notebookId));
+  const screen = await render(
+    <Page host={host} store={selected} queryClient={new QueryClient()} id={notebookId} />
+  );
+  const title = screen.getByRole('textbox', {name: 'Title'});
+  await expect.element(title).toBeVisible();
+  await userEvent.fill(title, 'New title');
+  const trigger = screen.getByRole('button', {name: 'New title', exact: true});
+  await userEvent.click(trigger);
+  await screen.getByRole('menuitem', {name: 'New after New title'}).click();
+  const created = await related.promise;
+  onTestFinished(() => selected.remove(created.id));
+  expect(await selected.readSaved(created.id)).toBeDefined();
+  expect(await base.store.readSaved(created.id)).toBeUndefined();
+  await userEvent.click(trigger);
+  await expect.element(screen.getByRole('menuitem', {name: 'Download .typerion.md'})).toBeInTheDocument();
+  await expect.element(screen.getByRole('button', {name: 'Download', exact: true})).not.toBeInTheDocument();
+  await screen.getByRole('menuitem', {name: 'Delete…'}).click();
+  await screen.getByRole('button', {name: 'Delete', exact: true}).click();
+  await expect.poll(() => selected.readSaved(notebookId)).toBeUndefined();
+  expect(await base.store.readSaved(notebookId)).toBeDefined();
+});
+
+test('a pending title deletion cannot navigate a later route', async () => {
+  const base = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
+  const started = createDeferred<void>();
+  const release = createDeferred<void>();
+  const store: NotebookStore = {
+    ...base.store,
+    remove: async id => {
+      started.resolve();
+      await release.promise;
+      await base.store.remove(id);
+    }
+  };
+  const navigate = vi.fn(base.navigate);
+  const host: EditorHost = {...base, store, navigate};
+  base.navigate(host.paths.edit(SAMPLE_ID));
+  const queryClient = new QueryClient();
+  const screen = await render(<Page host={host} queryClient={queryClient} id={SAMPLE_ID} />);
+  onTestFinished(() => release.resolve());
+  await screen.getByRole('button', {name: 'Circle', exact: true}).click();
+  await screen.getByRole('menuitem', {name: 'Delete…'}).click();
+  await screen.getByRole('button', {name: 'Delete', exact: true}).click();
+  await started.promise;
+  base.navigate('/another-page');
+  await screen.rerender(<Page host={host} queryClient={queryClient} id={SAMPLE_ID} />);
+  release.resolve();
+  await expect.poll(() => base.store.readSaved(SAMPLE_ID)).toBeUndefined();
+  expect(navigate).not.toHaveBeenCalled();
+});
 
 test('moving between notebooks and back saves each edit to its own notebook, with no false conflict', async () => {
   const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});

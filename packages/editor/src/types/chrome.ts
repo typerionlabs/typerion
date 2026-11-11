@@ -17,6 +17,8 @@ export type PageAction = {
 
 export type PageFrameProps = {
   readonly title: string;
+  /** Replaces the plain bar title without changing the page heading. */
+  readonly titleMenu?: ReactNode;
   readonly heading?: ReactNode;
   readonly modeSwitch?: ReactNode;
   readonly actions?: readonly PageAction[];

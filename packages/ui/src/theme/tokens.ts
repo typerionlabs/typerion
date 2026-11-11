@@ -482,6 +482,7 @@ export const semanticTokens = defineSemanticTokens({
   fontSizes: {
     control: {DEFAULT: {value: '{fontSizes.0.85}'}, sm: {value: '{fontSizes.0.8}'}},
     pageBrand: {value: '{fontSizes.0.8}'},
+    pageTitle: {value: '{fontSizes.0.95}'},
     tooltip: {value: '{fontSizes.0.8}'},
     dialogHeading: {value: '{fontSizes.0.9}'},
     sidePanelHeading: {value: '{fontSizes.1}'},
@@ -510,6 +511,7 @@ export const semanticTokens = defineSemanticTokens({
     authorControl: {value: '{fontSizes.0.8}'}
   },
   fontWeights: {
+    pageTitle: {value: '{fontWeights.semibold}'},
     control: {value: '{fontWeights.medium}'},
     label: {value: '{fontWeights.medium}'},
     chip: {value: '{fontWeights.semibold}'},
@@ -533,6 +535,8 @@ export const semanticTokens = defineSemanticTokens({
   },
   sizes: {
     pageBar: {value: '{sizes.12}'},
+    // The narrowest a page title's text gets before it truncates.
+    pageTitle: {value: '{sizes.16}'},
     dataGrid: {
       row: {value: '{sizes.px30}'},
       rowHeader: {value: '{sizes.14}'},

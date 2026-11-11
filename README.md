@@ -235,6 +235,13 @@ Pass a group's store to `<DraftPage id={id} store={group.store} />` when that ro
 list. Opening, saving, recovery and draft actions stay in that store, even when another store has the
 same id. Omitting `store` uses `host.store`; changing it opens a new editor.
 
+`host.slots.notebookMenuActions(notebook, store)` supplies extra operations for both a notebook row
+and its title menu. It receives the notebook's `id` and current `title`, plus the store that owns it.
+Return page actions, optionally with `tone: 'danger'` for a destructive consequence. Normal actions
+precede **Download .typerion.md** in the title menu; destructive actions precede the confirmed
+**Delete…** in both menus. Download reads the live editor and works offline. Other pages may provide
+their own `PageFrame.titleMenu` node without changing their heading.
+
 `AppProvider` owns one Settings dialog. Hosts call `useApp().openSettings()` from
 `@typerionlabs/editor/app` to open it from their own menus, with the same host settings sections as
 the sidebar gear.

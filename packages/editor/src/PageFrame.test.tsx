@@ -22,6 +22,12 @@ const THEME_STORAGE_KEY = 'typerion:theme';
 /*
  * Tests.
  */
+test('a standalone page renders its title menu in place of the wordmark', async () => {
+  const screen = await render(<Frame width={1000} titleMenu={<button>Notebook menu</button>} />);
+
+  await expect.element(screen.getByRole('button', {name: 'Notebook menu'})).toBeInTheDocument();
+  await expect.element(screen.getByRole('link', {name: 'Typerion'})).not.toBeInTheDocument();
+});
 
 test('actions fold by the bar width and keep their order, state and callbacks', async () => {
   const previousTheme = localStorage.getItem(THEME_STORAGE_KEY);

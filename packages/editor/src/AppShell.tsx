@@ -156,7 +156,7 @@ const sidebar = css({
     borderRightStyle: 'solid',
     borderRightColor: 'border'
   },
-  ':root[data-sidebar="open"] &': {sidebar: {display: 'flex'}},
+  _sidebarOpen: {sidebar: {display: 'flex'}},
   ':root[data-sidebar-drawer] &': {
     position: 'static',
     display: 'flex',
