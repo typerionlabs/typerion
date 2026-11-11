@@ -45,11 +45,15 @@ export function TextField({
 }: TextFieldProps) {
   const classes = textField();
   const inputId = useId();
-  useEarlyInput(inputId, earlyValue => {
-    if (earlyValue !== props.value) {
-      props.onChange(earlyValue);
-    }
-  });
+  useEarlyInput(
+    inputId,
+    earlyValue => {
+      if (earlyValue !== props.value) {
+        props.onChange(earlyValue);
+      }
+    },
+    props.isDisabled ? 'disabled' : 'enabled'
+  );
   const isInvalid = problem !== undefined;
   return (
     <AriaTextField

@@ -118,6 +118,42 @@ test('clearing a field before hydration keeps the empty controlled value', async
   expect(onSubmit).toHaveBeenCalledWith({name: '', email: 'ada@example.com', password: '', description: ''});
 });
 
+test('input recorded before disabled hydration is discarded and never replayed on enabling', async () => {
+  const onChange = vi.fn();
+  function Page() {
+    const [isDisabled, setDisabled] = useState(true);
+    const [value, setValue] = useState('Original');
+    return (
+      <>
+        <TextField
+          label="Name"
+          value={value}
+          onChange={next => {
+            onChange(next);
+            setValue(next);
+          }}
+          autoComplete="name"
+          isDisabled={isDisabled}
+        />
+        <output>{value}</output>
+        <button onClick={() => setDisabled(false)}>Enable</button>
+      </>
+    );
+  }
+  const server = renderOnServer(<Page />);
+  const input = page.getByRole('textbox', {name: 'Name'}).element() as HTMLInputElement;
+  input.disabled = false;
+  await userEvent.fill(input, 'Early');
+  input.disabled = true;
+
+  await server.hydrate();
+  expect(onChange).not.toHaveBeenCalled();
+  await expect.element(page.getByText('Original', {exact: true})).toBeVisible();
+  await userEvent.click(page.getByRole('button', {name: 'Enable'}));
+  await expect.element(page.elementLocator(input)).toHaveValue('Original');
+  expect(onChange).not.toHaveBeenCalled();
+});
+
 /*
  * Helpers.
  */

@@ -1,5 +1,6 @@
 import '#/index.css';
 import {useLayoutEffect, useState} from 'react';
+import type {ReactNode} from 'react';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
@@ -42,6 +43,71 @@ test('a press as the page hydrates, before its effects run, counts beside the on
   expect(onPress).toHaveBeenCalledTimes(2);
 });
 
+for (const [kind, Button] of [
+  [
+    'text',
+    (props: {onPress: () => void; isDisabled: boolean}) => <NativeButton {...props}>Restart</NativeButton>
+  ],
+  [
+    'icon',
+    (props: {onPress: () => void; isDisabled: boolean}) => (
+      <NativeIconButton {...props} glyph={playGlyph} label="Restart" />
+    )
+  ]
+] as const) {
+  test(`a ${kind} button drops a press queued before it hydrates disabled`, async () => {
+    const onPress = vi.fn();
+    const server = renderOnServer(<InitiallyDisabledButton Button={Button} onPress={onPress} />);
+    const button = page.getByRole('button', {name: 'Restart'}).element() as HTMLButtonElement;
+    button.disabled = false;
+    await userEvent.click(page.elementLocator(button));
+    button.disabled = true;
+
+    await server.hydrate();
+    expect(onPress).not.toHaveBeenCalled();
+    await userEvent.click(page.getByRole('button', {name: 'Enable'}));
+    expect(onPress).not.toHaveBeenCalled();
+    await userEvent.click(page.elementLocator(button));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(['button', 'fieldset'] as const)(
+    `a ${kind} button drops the current press when adoption disables its %s through React`,
+    async disabledTarget => {
+      const onPress = vi.fn();
+      function Page() {
+        const [isDisabled, setIsDisabled] = useState(false);
+        return (
+          <>
+            <button type="button" onClick={() => setIsDisabled(false)}>
+              Enable
+            </button>
+            <fieldset disabled={disabledTarget === 'fieldset' && isDisabled}>
+              <Button
+                isDisabled={disabledTarget === 'button' && isDisabled}
+                onPress={() => {
+                  onPress();
+                  setIsDisabled(true);
+                }}
+              />
+              <PressOnCommit />
+            </fieldset>
+          </>
+        );
+      }
+      const server = renderOnServer(<Page />);
+      const button = page.getByRole('button', {name: 'Restart'});
+      await userEvent.click(button);
+      await server.hydrate();
+
+      expect(onPress).toHaveBeenCalledTimes(1);
+      await userEvent.click(page.getByRole('button', {name: 'Enable'}));
+      await userEvent.click(button);
+      expect(onPress).toHaveBeenCalledTimes(2);
+    }
+  );
+}
+
 test('once the page has hydrated, each press is one press', async () => {
   const onPress = vi.fn();
   const screen = await render(<NativeButton onPress={onPress}>Restart</NativeButton>);
@@ -70,6 +136,24 @@ test('an icon-only button takes a press before hydration, and once hydrated show
 /*
  * Helpers.
  */
+
+function InitiallyDisabledButton({
+  Button,
+  onPress
+}: {
+  Button: (props: {onPress: () => void; isDisabled: boolean}) => ReactNode;
+  onPress: () => void;
+}) {
+  const [isDisabled, setIsDisabled] = useState(true);
+  return (
+    <>
+      <button type="button" onClick={() => setIsDisabled(false)}>
+        Enable
+      </button>
+      <Button onPress={onPress} isDisabled={isDisabled} />
+    </>
+  );
+}
 
 /** Presses the page's button as hydration commits, between its layout and its passive effects. */
 function PressOnCommit() {

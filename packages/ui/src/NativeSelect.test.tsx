@@ -8,6 +8,7 @@ import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {EARLY_INPUT_SCRIPT} from '#/earlyInput.ts';
+import {renderOnServer} from '#/hydration.fixture.tsx';
 import {emulateReaderMode} from '#/media.fixture.ts';
 import {NativeSelect} from '#/NativeSelect.tsx';
 
@@ -76,6 +77,41 @@ test('a pick made before the page hydrates survives hydration', async () => {
   expect(select.nextElementSibling?.textContent).toBe('Logarithmic');
   await act(async () => root.unmount());
   container.remove();
+});
+
+test('a pick recorded before disabled hydration is discarded and never replayed on enabling', async () => {
+  const onChange = vi.fn();
+  function Page() {
+    const [isDisabled, setDisabled] = useState(true);
+    const [value, setValue] = useState('linear');
+    return (
+      <>
+        <NativeSelect
+          label="Scale"
+          value={value}
+          onChange={next => {
+            onChange(next);
+            setValue(next);
+          }}
+          options={SCALES}
+          isDisabled={isDisabled}
+        />
+        <button onClick={() => setDisabled(false)}>Enable</button>
+      </>
+    );
+  }
+  const server = renderOnServer(<Page />);
+  const select = page.getByRole('combobox', {name: 'Scale'}).element() as HTMLSelectElement;
+  select.disabled = false;
+  await userEvent.selectOptions(select, 'log');
+  select.disabled = true;
+
+  await server.hydrate();
+  expect(onChange).not.toHaveBeenCalled();
+  expect(select.nextElementSibling?.textContent).toBe('Linear');
+  await userEvent.click(page.getByRole('button', {name: 'Enable'}));
+  await expect.element(page.elementLocator(select)).toHaveValue('linear');
+  expect(onChange).not.toHaveBeenCalled();
 });
 
 /*

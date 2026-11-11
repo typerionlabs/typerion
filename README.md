@@ -228,6 +228,9 @@ system, and restoring a snapshot replaces the local choices without reporting an
 Hosts render `EARLY_INPUT_SCRIPT` from `@typerionlabs/ui` in the page head before their controls.
 `TextField` then adopts text, email, password and multiline input entered before hydration into the
 controlled value, including a cleared field, and retires the captured value after adoption.
+`NativeSelect` adopts an early choice, and native buttons adopt an early press once.
+Controls disabled at hydration discard captured input, so enabling them needs a fresh interaction.
+A native button also stops replay if adopting an earlier press disables it.
 
 For a standalone reader, prepare the exact notebook and its real compiler build with
 `prepareNotebookReader` from `@typerionlabs/editor/reader/prepare` at the build or server boundary.

@@ -28,11 +28,15 @@ export type NativeSelectProps = {
  */
 export function NativeSelect({label, value, onChange, options, isDisabled = false, name}: NativeSelectProps) {
   const selectId = useId();
-  useEarlyInput(selectId, earlyValue => {
-    if (options.some(option => option.value === earlyValue)) {
-      onChange(earlyValue);
-    }
-  });
+  useEarlyInput(
+    selectId,
+    earlyValue => {
+      if (options.some(option => option.value === earlyValue)) {
+        onChange(earlyValue);
+      }
+    },
+    isDisabled ? 'disabled' : 'enabled'
+  );
   const classes = nativeSelect();
   const chosen = options.find(option => option.value === value);
   const disabledMark = isDisabled ? '' : undefined;

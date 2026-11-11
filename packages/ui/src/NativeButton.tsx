@@ -80,7 +80,7 @@ export function NativeButton({
   'aria-label': ariaLabel,
   ...attributes
 }: NativeButtonProps) {
-  const pressProps = useNativePress(onPress, beforeHydration);
+  const pressProps = useNativePress(onPress, beforeHydration, isDisabled ? 'disabled' : 'enabled');
   return (
     <button
       className={cx(button({variant, size, element: 'native'}), className)}
@@ -112,7 +112,7 @@ export function NativeIconButton({
   beforeHydration = 'adopt',
   ...attributes
 }: NativeIconButtonProps) {
-  const pressProps = useNativePress(onPress, beforeHydration);
+  const pressProps = useNativePress(onPress, beforeHydration, isDisabled ? 'disabled' : 'enabled');
   return (
     <Tooltip label={label} shortcut={shortcut}>
       {/* Told when its button can't take focus, which it otherwise expects of it. */}
@@ -148,7 +148,11 @@ function IconFace(props: ComponentProps<'button'>) {
  * hydrated once, and every press after it once.
  * @sideEffect Adopts a press recorded before hydration.
  */
-function useNativePress(onPress: () => void, beforeHydration: 'adopt' | 'external') {
+function useNativePress(
+  onPress: () => void,
+  beforeHydration: 'adopt' | 'external',
+  availability: 'enabled' | 'disabled'
+) {
   const buttonId = useId();
   const isHydrated = useIsHydrated();
   // The time of the early press adopted, so React's replay of that same press, when it came as the page
@@ -159,10 +163,19 @@ function useNativePress(onPress: () => void, beforeHydration: 'adopt' | 'externa
       return;
     }
     adoptedRef.current = pressedAt;
-    onPress();
+    if (availability === 'enabled') {
+      onPress();
+    }
   });
   if (beforeHydration === 'external') {
-    return {id: buttonId, onClick: onPress};
+    return {
+      id: buttonId,
+      onClick: () => {
+        if (availability === 'enabled') {
+          onPress();
+        }
+      }
+    };
   }
   return {
     id: buttonId,
@@ -171,9 +184,21 @@ function useNativePress(onPress: () => void, beforeHydration: 'adopt' | 'externa
       const pressedAt = String(event.timeStamp);
       // A press made before hydration that its effect has yet to adopt, heard here first.
       const early = takeEarlyInput(buttonId);
+      if (availability === 'disabled' || event.currentTarget.matches(':disabled')) {
+        adoptedRef.current = early ?? pressedAt;
+        return;
+      }
       if (early !== undefined && early !== pressedAt) {
+        const button = event.currentTarget;
         adoptedRef.current = early;
         onPress();
+        // Let the owner's React update commit before admitting the distinct, current press.
+        queueMicrotask(() => {
+          if (button.isConnected && !button.matches(':disabled')) {
+            onPress();
+          }
+        });
+        return;
       }
       if (pressedAt !== adoptedRef.current) {
         onPress();
