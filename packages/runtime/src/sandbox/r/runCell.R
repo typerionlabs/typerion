@@ -455,7 +455,8 @@
     if (is.null(x)) return(list(t = "null"))
     if (depth > max_depth || is.function(x) || is.environment(x)) return(list(t = "r"))
     if (is.data.frame(x)) {
-      return(list(t = "table", names = names(x), columns = unname(lapply(x, function(column) {
+      return(list(t = "table", count = nrow(x), names = names(x), columns = unname(lapply(x, function(column) {
+        if (!is.null(dim(column))) return(list(t = "r"))
         if (is.list(column) && (is.null(attr(column, "class")) || identical(class(column), "AsIs"))) {
           return(list(t = "array", values = unname(lapply(column, to_js, depth = depth + 1))))
         }
@@ -482,6 +483,36 @@
     list(t = "r")
   }
 
+  table_bridge <- new.env(parent = emptyenv())
+  table_bridge$active <- FALSE
+
+  # Only the trusted bootstrap invokes JavaScript. Authored values cross as native R objects.
+  run_table_bridge <- function(phase) {
+    table_bridge$phase <- phase
+    webr::eval_js(table_bootstrap, await = FALSE)
+  }
+
+  table_input <- function(data, select = NULL, key = NULL) {
+    if (!isTRUE(reader$active)) {
+      stop("table must be called while its cell body is running.", call. = FALSE)
+    }
+    if (!is.null(select) && (!is.character(select) || length(select) != 1L || is.na(select))) {
+      stop("select takes NULL, 'one', or 'many'.", call. = FALSE)
+    }
+    if (!is.null(key) && (!is.character(key) || length(key) != 1L || is.na(key))) {
+      stop("key names a column as a string, or NULL.", call. = FALSE)
+    }
+    table_bridge$data <- to_js(data)
+    table_bridge$options <- to_js(list(select = select, key = key))
+    positions <- run_table_bridge("table")
+    if (is.null(select) || (identical(select, "one") && length(positions) == 0L)) {
+      return(invisible(NULL))
+    }
+    selected <- data[positions + 1L, , drop = FALSE]
+    row.names(selected) <- NULL
+    selected
+  }
+
   # Clears a package's place in the library for its build to be mounted there, as webR's own install
   # mounts one, and answers the place. A build mounted before is let go first, since it can't be deleted.
   mount_point <- function(name) {
@@ -501,10 +532,13 @@
     invisible(NULL)
   }
 
-  register("typerion", list(file = file_input))
+  register("typerion", list(file = file_input, table = table_input))
 
   file_outcome <- function(result) {
     result$fileControls <- to_js(unname(reader$records))
+    if (is.null(result$error) && isTRUE(table_bridge$active)) {
+      result$table <- to_js(run_table_bridge("collect"))
+    }
     result
   }
 
@@ -533,7 +567,8 @@
   # whose last run finished, which are kept. Returns the cell's shared values, each tagged by `to_js`,
   # with the class of each that only R can use, or the cell's error.
   run <- function(code, namespace, exports_code, inputs_code, live_code,
-      file_controls_code, file_scope, control_limit, label_limit) {
+      file_controls_code, file_scope, control_limit, label_limit,
+      bridge_run, bridge_generation, table_picks_code) {
     reader$kept <- eval(parse(text = file_controls_code))
     reader$scope <- file_scope
     reader$control_limit <- as.integer(control_limit)
@@ -548,7 +583,19 @@
       reader$kept <- NULL
       reader$records <- list()
       pick_cache <<- new.env(parent = emptyenv())
+      tryCatch({
+        if (isTRUE(table_bridge$active)) run_table_bridge("end")
+      }, finally = {
+        table_bridge$active <- FALSE
+        table_bridge$data <- NULL
+        table_bridge$options <- NULL
+        table_bridge$picks <- NULL
+      })
     }, add = TRUE)
+    table_bridge$run <- as.double(bridge_run)
+    table_bridge$generation <- as.double(bridge_generation)
+    table_bridge$modulePath <- namespace
+    table_bridge$picks <- to_js(eval(parse(text = table_picks_code)))
     live <- as.character(unlist(eval(parse(text = live_code))))
     for (loaded in loadedNamespaces()) {
       is_cell <- startsWith(loaded, cell_prefix)

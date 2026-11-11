@@ -566,6 +566,19 @@ With neither `select` nor `key`, the call shows the table and returns `None`. Sh
 in its own cell. Reader changes rerun the native body, including selections matching a search or
 column filters. Python completion, hover and signature help use the real built-in API declarations.
 
+## R tables
+
+Use `typerion::table(data, select = "many", key = "name")` to show an R data frame.
+With `select = "many"`, the result is a native data frame in table order, initially empty.
+With `select = "one"`, it is a one-row frame or `NULL`. Without `select` or `key`, the call shows
+the table and returns invisible `NULL`.
+
+Selections subset the original frame, preserving factors, dates and R-only columns.
+Columns containing unsupported values or matrices stay in R rather than flattening into display
+cells. Frames without readable columns still retain their row count. Keys use the same unique,
+nonmissing displayed values as Python tables. Reader picks and filter matches rerun the cell.
+Show each table in its own cell.
+
 ## Shared pick values
 
 The runtime preserves registered chart-pick values across TypeScript, Python and R, including open

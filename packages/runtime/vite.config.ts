@@ -4,8 +4,8 @@ import {basename, dirname, posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {readRuntimeTestPort} from '@typerionlabs/config/testPorts';
-import {defineConfig} from 'vite-plus';
-import type {Plugin} from 'vite-plus';
+import {build, defineConfig} from 'vite-plus';
+import type {Plugin, Rolldown} from 'vite-plus';
 import {playwright} from 'vite-plus/test/browser-playwright';
 
 import {SANDBOX_DIR} from '#/pages.ts';
@@ -34,6 +34,11 @@ const SANDBOX_PAGES = ['runtime', 'view', 'display'] as const;
  */
 const CLASSIC_SCRIPTS = ['frameTheme.js'] as const;
 
+const R_TABLE_BRIDGE_FILE = 'rTableBridge.js';
+const R_TABLE_BRIDGE_GLOBAL = 'TyperionRTableBridge';
+
+const DEPENDENCIES_LICENCE = 'LICENSE-dependencies.txt';
+
 /** The font's licence, which must ship wherever the font does. */
 const FONT_LICENCE = 'LICENSE-NebulaSans.txt';
 
@@ -53,14 +58,20 @@ export default defineConfig({
     outDir: SANDBOX_DIR,
     emptyOutDir: true,
     assetsInlineLimit: 0,
-    license: {fileName: 'LICENSE-dependencies.txt'},
+    license: {fileName: DEPENDENCIES_LICENCE},
     rollupOptions: {
       input: Object.fromEntries(SANDBOX_PAGES.map(page => [page, `${SANDBOX_ROOT}${page}.html`]))
     }
   },
   // Workers build as modules, since they import modules of their own at run time, as Pyodide's.
   worker: {format: 'es'},
-  plugins: [copyChartFont(), copyClassicScripts(), copySqlLicense(), createSandboxPublisher()],
+  plugins: [
+    copyChartFont(),
+    copyClassicScripts(),
+    buildRTableBridge(),
+    copySqlLicense(),
+    createSandboxPublisher()
+  ],
   // Bundled before the first test loads, since a dependency found mid-run reloads the page under it.
   optimizeDeps: {
     include: [
@@ -134,6 +145,105 @@ function copyClassicScripts(): Plugin {
       }
     }
   };
+}
+
+function buildRTableBridge(): Plugin {
+  return {
+    name: 'build-r-table-bridge',
+    apply: 'build',
+    applyToEnvironment(environment) {
+      return environment.name === 'client' && !environment.config.isWorker;
+    },
+    generateBundle: {
+      order: 'post',
+      async handler(_output, bundle) {
+        const result = await build({
+          configFile: false,
+          root: SANDBOX_ROOT,
+          publicDir: false,
+          build: {
+            write: false,
+            watch: null,
+            sourcemap: false,
+            license: {fileName: DEPENDENCIES_LICENCE},
+            lib: {
+              entry: `${SANDBOX_ROOT}r/rTableBridge.ts`,
+              name: R_TABLE_BRIDGE_GLOBAL,
+              formats: ['iife'],
+              fileName: () => R_TABLE_BRIDGE_FILE
+            },
+            rolldownOptions: {output: {codeSplitting: false}}
+          }
+        });
+        const output = readRTableBridgeOutput(result);
+        const chunk = readRTableBridgeChunk(output);
+        checkRTableBridgeLinkage(chunk);
+        if (bundle[R_TABLE_BRIDGE_FILE] !== undefined) {
+          throw new Error('R table bridge output conflicts with another sandbox asset');
+        }
+
+        appendRTableBridgeLicence(bundle, output);
+        for (const id of chunk.moduleIds) {
+          if (!id.startsWith('\0')) {
+            this.addWatchFile(id);
+          }
+        }
+        this.emitFile({type: 'asset', fileName: R_TABLE_BRIDGE_FILE, source: chunk.code});
+      }
+    }
+  };
+}
+
+function readRTableBridgeOutput(
+  result: Rolldown.RolldownOutput | Rolldown.RolldownOutput[] | Rolldown.RolldownWatcher
+) {
+  const outputs = Array.isArray(result) ? result : [result];
+  const [output] = outputs;
+  if (outputs.length !== 1 || output === undefined || !('output' in output)) {
+    throw new Error('R table bridge build must produce one library output');
+  }
+  return output.output;
+}
+
+function readRTableBridgeChunk(output: Rolldown.RolldownOutput['output']) {
+  const chunks = output.filter(file => file.type === 'chunk');
+  const [chunk] = chunks;
+  if (output.length !== 2 || chunks.length !== 1 || chunk === undefined) {
+    throw new Error('R table bridge must be one classic script and its dependency licence');
+  }
+  return chunk;
+}
+
+function checkRTableBridgeLinkage(chunk: Rolldown.OutputChunk): void {
+  if (
+    chunk.imports.length !== 0 ||
+    chunk.dynamicImports.length !== 0 ||
+    chunk.exports.length !== 1 ||
+    chunk.exports[0] !== 'dispatch'
+  ) {
+    throw new Error('R table bridge must be self-contained and export dispatch');
+  }
+}
+
+/** @sideEffect Publishes notices for the library's separately built dependency closure. */
+function appendRTableBridgeLicence(
+  bundle: Rolldown.OutputBundle,
+  output: Rolldown.RolldownOutput['output']
+): void {
+  const main = readLicenceAsset(bundle[DEPENDENCIES_LICENCE]);
+  const bridge = readLicenceAsset(output.find(file => file.fileName === DEPENDENCIES_LICENCE));
+  main.source = [main.source, bridge.source]
+    .map(source => (typeof source === 'string' ? source : Buffer.from(source).toString('utf8')))
+    .join('\n');
+}
+
+function readLicenceAsset(
+  file: Rolldown.OutputAsset | Rolldown.OutputChunk | undefined
+): Rolldown.OutputAsset {
+  if (file === undefined || file.type !== 'asset') {
+    throw new Error('R table bridge requires the generated dependency licence');
+  }
+  return file;
 }
 
 function copySqlLicense(): Plugin {

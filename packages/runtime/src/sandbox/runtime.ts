@@ -1667,9 +1667,7 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
       })
     );
     const inputs = readLaneInputs(exported, info.name);
-    if (step.language === 'python') {
-      cellRun.nativeTablePicks = tableSelections.capture(step.name);
-    }
+    cellRun.nativeTablePicks = tableSelections.capture(step.name);
     cellRun.endBody();
     cellRun.nativeFileStarts = cellRun.controls.nativeStarts();
     const files = prepareReaderFileInputs(inputs, cellRun.nativeFileStarts, step.language);

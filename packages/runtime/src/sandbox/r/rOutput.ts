@@ -6,9 +6,12 @@ import * as v from 'valibot';
 
 import {readMembers, readRValue} from '#/sandbox/r/rValues.ts';
 import type {RFileReturnContext, RJsNode, RPickCache} from '#/sandbox/r/rValues.ts';
-import type {LaneLogEntry} from '#/sandbox/workerLane.ts';
+import {restoreTableColumns} from '#/sandbox/tableColumns.ts';
+import type {TableRow} from '#/sandbox/tables.ts';
+import type {LaneLogEntry, NativeTable} from '#/sandbox/workerLane.ts';
 import {nativeFileControlsSchema} from '#/schemas/controls.ts';
 import type {NativeFileControl} from '#/schemas/controls.ts';
+import {tableDisplaySchema} from '#/schemas/tables.ts';
 
 /*
  * Types.
@@ -25,6 +28,18 @@ export type RPrinted = {readonly type: string; readonly data: unknown};
 const WARNING_PREFIX = 'Warning';
 
 /*
+ * Schemas.
+ */
+
+const tablePacketSchema = v.strictObject({
+  rows: v.array(
+    v.custom<TableRow>(value => typeof value === 'object' && value !== null && !Array.isArray(value))
+  ),
+  columnTypes: v.unknown(),
+  selection: tableDisplaySchema.entries.selection
+});
+
+/*
  * Helpers.
  */
 
@@ -36,7 +51,11 @@ export function readRunOutcome(
   node: RJsNode,
   files?: RFileReturnContext
 ): (
-  | {readonly exports: Readonly<Record<string, unknown>>; readonly code: Readonly<Record<string, string>>}
+  | {
+      readonly exports: Readonly<Record<string, unknown>>;
+      readonly code: Readonly<Record<string, string>>;
+      readonly table?: NativeTable;
+    }
   | {readonly error: string}
 ) & {readonly fileControls: readonly NativeFileControl[] | undefined} {
   const members = readMembers(node);
@@ -57,7 +76,11 @@ export function readRunOutcome(
       exports[name] = read.value;
     }
   }
-  return {exports, code, fileControls};
+  const table = readTable(members.get('table'));
+  if (table === undefined) {
+    return {exports, code, fileControls};
+  }
+  return {exports, code, fileControls, table};
 }
 
 function readFileControls(node: RJsNode | undefined): readonly NativeFileControl[] | undefined {
@@ -69,6 +92,26 @@ function readFileControls(node: RJsNode | undefined): readonly NativeFileControl
     throw new Error(`R reported an invalid file control: ${parsed.issues[0].message}`);
   }
   return parsed.output;
+}
+
+function readTable(node: RJsNode | undefined): NativeTable | undefined {
+  if (node === undefined) {
+    return undefined;
+  }
+  const parsed = v.safeParse(tablePacketSchema, readRValue(node)?.value);
+  if (!parsed.success) {
+    throw new Error(`R reported an invalid table: ${parsed.issues[0].message}`);
+  }
+  const {rows, columnTypes, selection} = parsed.output;
+  try {
+    restoreTableColumns({value: rows, columns: new Map([[rows, columnTypes]])});
+  } catch (error) {
+    throw new Error(`R reported invalid table column metadata: ${String(error)}`);
+  }
+  if (selection === undefined) {
+    return {rows};
+  }
+  return {rows, selection};
 }
 
 /**

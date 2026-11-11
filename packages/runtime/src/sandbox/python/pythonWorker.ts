@@ -11,13 +11,13 @@ import chartSemiboldFont from '@typerionlabs/ui/fonts/typerion-sans-latin-600.wo
 import {describeOversizedFigure} from '#/sandbox/figures.ts';
 import {answerLaneRuns, postLaneReply} from '#/sandbox/laneWorker.ts';
 import {truncateEntry} from '#/sandbox/logQueue.ts';
+import {createNativeTableScope} from '#/sandbox/nativeTable.ts';
 import {collectPickReferences, makeTransportPick} from '#/sandbox/pickTransport.ts';
 import MATPLOTLIB_CHART from '#/sandbox/python/matplotlibChart.py?raw';
 import {checkIsFatal} from '#/sandbox/python/pyodide.ts';
 import {readPythonColumnSidecar} from '#/sandbox/python/pythonColumns.ts';
 import {checkHasBrokenPythonPackages, installPythonPackages} from '#/sandbox/python/pythonPackages.ts';
 import PYTHON_TABLE from '#/sandbox/python/pythonTable.py?raw';
-import {createPythonTableScope} from '#/sandbox/python/pythonTable.ts';
 import RUN_CELL from '#/sandbox/python/runCell.py?raw';
 import {createReaderFileKey, createReaderFileStager, readReaderFileKey} from '#/sandbox/readerFiles.ts';
 import type {ReaderFileSystem, ReaderFileWriter} from '#/sandbox/readerFiles.ts';
@@ -271,7 +271,7 @@ function readRedrawReply(id: number, result: PyProxy | undefined | null): LaneRe
 /** Releases Pyodide's proxies and the table scope when the body ends. */
 async function runInPython(python: Pyodide, request: LaneRunRequest): Promise<RunOutcome> {
   const run = python.globals.get('run_cell') as RunCell;
-  const scope = createPythonTableScope(request.tablePicks);
+  const scope = createNativeTableScope(request.tablePicks);
   const arguments_: {inputs?: PyProxy; livePaths?: PyProxy; fileControls?: PyProxy} = {};
   try {
     // Pyodide converts these known dict/list inputs into owned container proxies.

@@ -1,10 +1,10 @@
 import {loadPyodide} from '@typerionlabs/python/pyodide';
 import {expect, test} from 'vite-plus/test';
 
+import {createNativeTableScope} from '#/sandbox/nativeTable.ts';
 import {revivePickData} from '#/sandbox/pickValue.ts';
 import MATPLOTLIB_CHART from '#/sandbox/python/matplotlibChart.py?raw';
 import PYTHON_TABLE from '#/sandbox/python/pythonTable.py?raw';
-import {createPythonTableScope} from '#/sandbox/python/pythonTable.ts';
 import RUN_CELL from '#/sandbox/python/runCell.py?raw';
 import {createReaderFileKey, prepareReaderFileInputs} from '#/sandbox/readerFiles.ts';
 import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
@@ -105,9 +105,9 @@ async def probe_table_ownership(create_file_scope, create_table_scope):
     // Pyodide exposes the function defined by the runner as a callable Python proxy.
     const probe = python.globals.get('probe_table_ownership') as (
       createFileScope: typeof createReaderFileKey,
-      createTableScope: typeof createPythonTableScope
+      createTableScope: typeof createNativeTableScope
     ) => Promise<boolean>;
-    expect(await probe(createReaderFileKey, createPythonTableScope)).toBe(true);
+    expect(await probe(createReaderFileKey, createNativeTableScope)).toBe(true);
   },
   PYODIDE_TEST_TIMEOUT_MS
 );

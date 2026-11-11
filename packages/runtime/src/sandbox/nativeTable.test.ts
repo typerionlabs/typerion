@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vite-plus/test';
 
-import {createPythonTableScope} from '#/sandbox/python/pythonTable.ts';
+import {createNativeTableScope} from '#/sandbox/nativeTable.ts';
 import {prepareTableClone, restoreTableColumns} from '#/sandbox/tableColumns.ts';
 import {computeTableData} from '#/sandbox/tables.ts';
 
@@ -8,9 +8,9 @@ import {computeTableData} from '#/sandbox/tables.ts';
  * Tests.
  */
 
-describe('native Python table scope', () => {
+describe('native table scope', () => {
   test('uses canonical date keys and preserves table order while one keeps the latest pick', () => {
-    const scope = createPythonTableScope({
+    const scope = createNativeTableScope({
       picked: {kind: 'rows', rowIds: ['2024-01-02', '2024-01-01']},
       revision: 1
     });
@@ -27,7 +27,7 @@ describe('native Python table scope', () => {
   });
 
   test('keeps the displayed values captured at table call across the real reply clone', () => {
-    const scope = createPythonTableScope({
+    const scope = createNativeTableScope({
       picked: {kind: 'rows', rowIds: ['2024-01-01']},
       revision: 1
     });
@@ -48,11 +48,11 @@ describe('native Python table scope', () => {
   });
 
   test('retired preparation callbacks refuse even while another body owns a live table', () => {
-    const retired = createPythonTableScope();
+    const retired = createNativeTableScope();
     const oldPrepared = retired.prepare([{name: 'old'}]);
     oldPrepared();
     retired.end();
-    const current = createPythonTableScope();
+    const current = createNativeTableScope();
     try {
       current.prepare([{name: 'current'}])();
       expect(() => oldPrepared('many', 'name')).toThrow('while its cell body is running');

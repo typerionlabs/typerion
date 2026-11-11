@@ -27,7 +27,15 @@ import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES} from '#/schemas/messages.ts';
  */
 
 const RUN_CALL =
-  '.typerion$run(code, namespace, exports_code, inputs_code, live_code, file_controls_code, file_scope, control_limit, label_limit)';
+  '.typerion$run(code, namespace, exports_code, inputs_code, live_code, file_controls_code, file_scope, control_limit, label_limit, bridge_run, bridge_generation, table_picks_code)';
+
+/** Only this fixed bootstrap reaches JavaScript. Cell data stays in native R bindings. */
+const TABLE_BOOTSTRAP = `(() => {
+  if (globalThis.TyperionRTableBridge === undefined) {
+    importScripts(${JSON.stringify(`${self.location.origin}/rTableBridge.js`)});
+  }
+  return globalThis.TyperionRTableBridge.dispatch();
+})()`;
 
 /*
  * Script.
@@ -118,7 +126,10 @@ async function runInR(webR: WebR, request: LaneRunRequest): Promise<LaneReply> {
       file_controls_code: writeRFileControls(request.fileControls, readFileStager(webR).read, request),
       file_scope: createReaderFileKey(),
       control_limit: String(MAX_CONTROLS),
-      label_limit: String(MAX_CONTROL_LABEL_LENGTH)
+      label_limit: String(MAX_CONTROL_LABEL_LENGTH),
+      bridge_run: String(request.id),
+      bridge_generation: String(request.generation),
+      table_picks_code: writeTablePicks(request.tablePicks)
     });
     lifetime.signal.throwIfAborted();
     const {result, output} = await shelter.captureR(RUN_CALL, {
@@ -166,6 +177,7 @@ function readWebR(): Promise<WebR> {
     async webR => {
       lifetime.signal.throwIfAborted();
       await webR.evalRVoid(RUN_CELL);
+      await webR.evalRVoid(`.typerion$table_bootstrap <- ${writeRLiteral(TABLE_BOOTSTRAP)}`);
       lifetime.signal.throwIfAborted();
       return webR;
     },
@@ -175,6 +187,19 @@ function readWebR(): Promise<WebR> {
     }
   );
   return loaded.r;
+}
+
+/** Keeps snapshot arrays as R lists, including singleton arrays and optional match fields. */
+function writeTablePicks(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `list(${value.map(writeTablePicks).join(', ')})`;
+  }
+  if (typeof value === 'object' && value !== null) {
+    const entries = Object.entries(value).filter(([, member]) => member !== undefined);
+    const values = entries.map(([, member]) => writeTablePicks(member));
+    return `stats::setNames(list(${values.join(', ')}), ${writeRLiteral(entries.map(([name]) => name))})`;
+  }
+  return writeRLiteral(value);
 }
 
 /** @sideEffect Creates the interpreter's file owner on its first staged request. */

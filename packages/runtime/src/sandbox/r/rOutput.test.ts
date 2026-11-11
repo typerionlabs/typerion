@@ -2,6 +2,7 @@ import {afterAll, describe, expect, test} from 'vite-plus/test';
 
 import {disposers, readExport, startRuntime} from '#/runtimeHost.fixture.ts';
 import {readPrintedEntries, readRunOutcome} from '#/sandbox/r/rOutput.ts';
+import {readTableColumns} from '#/sandbox/tableColumns.ts';
 
 /*
  * Constants.
@@ -34,6 +35,78 @@ describe('readRunOutcome', () => {
         })
       )
     ).toEqual({exports: {total: 2}, code: {fit: 'lm'}});
+  });
+
+  test('reads empty tables and retains their column metadata', () => {
+    const outcome = readRunOutcome(
+      list({
+        table: object({
+          rows: array(),
+          columnTypes: array(
+            object({name: scalar('count'), type: scalar('number'), hasBlank: logical(false)})
+          )
+        })
+      })
+    );
+    if ('error' in outcome || outcome.table === undefined) {
+      throw new Error('Expected a table');
+    }
+    expect(outcome.table.rows).toEqual([]);
+    expect(readTableColumns(outcome.table.rows)).toEqual([{name: 'count', type: 'number', hasBlank: false}]);
+    expect(outcome.table.selection).toBeUndefined();
+  });
+
+  test.each([
+    {selection: object({mode: scalar('one')}), expected: {mode: 'one'}},
+    {selection: object({mode: scalar('many'), key: scalar('name')}), expected: {mode: 'many', key: 'name'}}
+  ])('reads rows in order with selection $expected', ({selection, expected}) => {
+    const outcome = readRunOutcome(
+      list({
+        table: object({
+          rows: array(object({name: scalar('second')}), object({name: scalar('first')})),
+          columnTypes: array(object({name: scalar('name'), type: scalar('text'), hasBlank: logical(false)})),
+          selection
+        })
+      })
+    );
+    if ('error' in outcome || outcome.table === undefined) {
+      throw new Error('Expected a table');
+    }
+    expect(outcome.table.rows).toEqual([{name: 'second'}, {name: 'first'}]);
+    expect(readTableColumns(outcome.table.rows)).toEqual([{name: 'name', type: 'text', hasBlank: false}]);
+    expect(outcome.table.selection).toEqual(expected);
+  });
+
+  test('reads rows without columns and does not publish a table on error', () => {
+    const packet = object({rows: array(object({}), object({})), columnTypes: array()});
+    const outcome = readRunOutcome(list({table: packet}));
+    if ('error' in outcome || outcome.table === undefined) {
+      throw new Error('Expected a table');
+    }
+    expect(outcome.table.rows).toEqual([{}, {}]);
+    expect(readTableColumns(outcome.table.rows)).toEqual([]);
+    expect(readRunOutcome(list({error: strings('failed'), table: scalar('invalid')}))).toEqual({
+      error: 'failed',
+      fileControls: undefined
+    });
+  });
+
+  test.each([
+    object({rows: array()}),
+    object({rows: scalar('not rows'), columnTypes: array()}),
+    object({rows: array(scalar('not a row')), columnTypes: array()}),
+    object({
+      rows: array(),
+      columnTypes: array(object({name: scalar('bad'), type: scalar('wrong'), hasBlank: logical(false)}))
+    }),
+    object({rows: array(), columnTypes: array(), selection: object({mode: scalar('invalid')})}),
+    object({
+      rows: array(),
+      columnTypes: array(),
+      selection: object({mode: scalar('one'), key: logical(false)})
+    })
+  ])('rejects invalid table packets', packet => {
+    expect(() => readRunOutcome(list({table: packet}))).toThrow(/R reported invalid|R reported an invalid/);
   });
 
   test.each(['shared', 'R-only'] as const)(
@@ -134,4 +207,28 @@ function list(members: Readonly<Record<string, unknown>>): {
 
 function strings(...values: string[]): {readonly type: string; readonly values: string[]} {
   return {type: 'character', values};
+}
+
+function object(members: Readonly<Record<string, unknown>>) {
+  return list({
+    t: strings('object'),
+    names: strings(...Object.keys(members)),
+    values: listValues(Object.values(members))
+  });
+}
+
+function array(...values: unknown[]) {
+  return list({t: strings('array'), values: listValues(values)});
+}
+
+function listValues(values: readonly unknown[]) {
+  return {type: 'list', values};
+}
+
+function scalar(value: string) {
+  return list({t: strings('chr'), v: strings(value)});
+}
+
+function logical(value: boolean) {
+  return list({t: strings('lgl'), v: {type: 'logical', values: [value]}});
 }

@@ -16,11 +16,12 @@
       "rules": {"added-suppression": "off"}
     }
   ],
-  // The sandbox's pages, which a browser loads on the sandbox origin rather than anything importing them.
+  // The sandbox's pages and classic R bridge load by URL instead of module imports.
   "entry": [
     "packages/runtime/src/sandbox/runtime.html",
     "packages/runtime/src/sandbox/view.html",
     "packages/runtime/src/sandbox/display.html",
+    "packages/runtime/src/sandbox/r/rTableBridge.ts",
     // The run's host page, which its build bundles for the browser.
     "packages/run/src/host/host.ts"
   ]

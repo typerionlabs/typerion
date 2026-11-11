@@ -64,6 +64,7 @@ type FrameColumn = {
  */
 const MAX_DEPTH = 6;
 const MAX_PICK_COMPARISON_DEPTH = 256;
+const MAX_ARRAY_LENGTH = 2 ** 32 - 1;
 const pickIds = {next: 0, values: new WeakMap<object, number>()};
 
 const EMPTY_FILE_STARTS: readonly NativeFileStart[] = [];
@@ -518,9 +519,18 @@ function readTable(
   files: RFileReturnContext | undefined,
   picks: RPickCache
 ): readonly Readonly<Record<string, unknown>>[] {
+  const count = readGeneration(members.get('count'));
+  if (count === undefined) {
+    throw new TypeError('An R frame must have a nonnegative integer row count.');
+  }
   const kept = readFrameColumns(members, depth, files, picks);
-  const rowCount = kept[0]?.values.length ?? 0;
-  const rows = Array.from({length: rowCount}, (_, row) =>
+  if (count > MAX_ARRAY_LENGTH) {
+    throw new RangeError('An R frame has more rows than a JavaScript array can hold.');
+  }
+  if (kept.some(column => column.values.length !== count)) {
+    throw new TypeError('An R frame column does not match its row count.');
+  }
+  const rows = Array.from({length: count}, (_, row) =>
     Object.fromEntries(kept.map(column => [column.name, column.values[row]]))
   );
   if (kept.length > 0) {

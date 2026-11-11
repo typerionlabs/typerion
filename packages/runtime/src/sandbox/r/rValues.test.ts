@@ -170,6 +170,7 @@ describe('readRValue', () => {
       readRValue(
         tag({
           t: 'table',
+          count: 2,
           names: ['n', 'model'],
           columns: [{t: 'num', v: [1, 2]}, {t: 'r'}]
         })
@@ -184,6 +185,24 @@ describe('readRValue', () => {
     expect(readRValue(tag({t: 'r'}))).toBeUndefined();
   });
 
+  test('preserves rows when a frame has no readable columns and bounds synthesized rows', () => {
+    expect(readRValue(tag({t: 'table', count: 2, names: [], columns: []}))).toEqual({
+      value: [{}, {}]
+    });
+    expect(readRValue(tag({t: 'table', count: 2, names: ['model'], columns: [{t: 'r'}]}))).toEqual({
+      value: [{}, {}]
+    });
+    expect(() => readRValue(tag({t: 'table', count: 2 ** 32, names: [], columns: []}))).toThrow(
+      'more rows than a JavaScript array can hold'
+    );
+    expect(() => readRValue(tag({t: 'table', count: -1, names: [], columns: []}))).toThrow(
+      'nonnegative integer row count'
+    );
+    expect(() =>
+      readRValue(tag({t: 'table', count: 2, names: ['n'], columns: [{t: 'num', v: [1]}]}))
+    ).toThrow('does not match its row count');
+  });
+
   test('preserves known empty and all-null R columns through the worker-facing JavaScript value', () => {
     const columns = [
       {name: 'number', type: 'number', hasBlank: false},
@@ -193,6 +212,7 @@ describe('readRValue', () => {
     const empty = readRValue(
       tag({
         t: 'table',
+        count: 0,
         names: ['number', 'date', 'ok'],
         columns: [
           {t: 'num', v: []},
@@ -226,6 +246,7 @@ describe('readRValue', () => {
     const empty = readRValue(
       tag({
         t: 'table',
+        count: 0,
         names: ['items', 'object'],
         columns: [
           {t: 'array', values: []},
@@ -240,6 +261,7 @@ describe('readRValue', () => {
     const rows = readRValue(
       tag({
         t: 'table',
+        count: 2,
         names: ['items', 'object', 'unsupported'],
         columns: [
           {t: 'array', values: [{t: 'array', values: [{t: 'num', v: [1]}]}, {t: 'null'}]},

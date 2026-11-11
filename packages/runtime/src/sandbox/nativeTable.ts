@@ -4,8 +4,24 @@ import type {TablePicks} from '#/sandbox/tableSelection.ts';
 import type {NativeTable} from '#/sandbox/workerLane.ts';
 import type {TableData, TableSelection} from '#/schemas/tables.ts';
 
+/*
+ * Types.
+ */
+
+export type NativeTableScope = {
+  readonly prepare: (
+    value: unknown
+  ) => (mode?: TableSelection['mode'], key?: string) => readonly number[] | undefined;
+  readonly read: () => NativeTable | undefined;
+  readonly end: () => void;
+};
+
+/*
+ * Helpers.
+ */
+
 /** Each body's callbacks expire together. No native rows are reconstructed from selected JS values. */
-export function createPythonTableScope(picks?: TablePicks) {
+export function createNativeTableScope(picks?: TablePicks): NativeTableScope {
   const state: {isActive: boolean; table: NativeTable | undefined} = {isActive: true, table: undefined};
   return {
     prepare: (value: unknown) => {
@@ -34,10 +50,6 @@ export function createPythonTableScope(picks?: TablePicks) {
     }
   };
 }
-
-/*
- * Helpers.
- */
 
 function computeNativePositions(
   data: TableData,
