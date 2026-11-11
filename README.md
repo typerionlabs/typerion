@@ -109,6 +109,10 @@ The local app and check CLI resolve these three constants modules when checking 
 such as `typerion:physics/constants`. Number presentation shares `@typerionlabs/format/numbers` with
 controls and prose, with exact precision for catalog values.
 
+The library also holds notebooks another notebook imports by address. The first is
+`typerion:examples/stars`. The local app and both CLIs resolve only these catalogued addresses, so any
+other notebook address stays the compiler's named error.
+
 ## Authoring data cells
 
 Data cells (`csv` fences) open as editable grids. Type to replace a value, double-click or press

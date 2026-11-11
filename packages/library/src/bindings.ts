@@ -2,6 +2,7 @@ import type {DependencyResolver} from '@typerionlabs/compiler';
 
 import {readConstantsSet} from '#/catalog.ts';
 import {formatUnit} from '#/formatting.ts';
+import {readLibraryNotebook} from '#/notebookCatalog.ts';
 import {checkIsConstantName} from '#/schemas/constants.ts';
 import type {ConstantDefinition, ConstantsSet} from '#/types/constants.ts';
 
@@ -35,7 +36,10 @@ export function writeConstantsPythonStub(set: ConstantsSet): string {
     .join('\n');
 }
 
-/** Resolves the published library specifiers without depending on a host. */
+/**
+ * Resolves the library's own addresses, a constants set or a catalogued notebook, without depending
+ * on a host. Any other address is missing, which the compiler names.
+ */
 export function createLibraryResolver(): DependencyResolver {
   return async specifier => {
     const prefix = 'typerion:';
@@ -47,10 +51,14 @@ export function createLibraryResolver(): DependencyResolver {
       return {kind: 'missing'};
     }
     const set = readConstantsSet(parts[0], parts[1]);
-    if (set === undefined) {
+    if (set !== undefined) {
+      return {kind: 'found', source: computeConstantsModuleSource(set.constants)};
+    }
+    const snapshot = await readLibraryNotebook(parts[0], parts[1]);
+    if (snapshot === undefined) {
       return {kind: 'missing'};
     }
-    return {kind: 'found', source: computeConstantsModuleSource(set.constants)};
+    return {kind: 'notebook', snapshot};
   };
 }
 

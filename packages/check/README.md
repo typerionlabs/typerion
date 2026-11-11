@@ -127,7 +127,8 @@ offline.
 MIT, for this package's own code. It bundles tsrs, a Rust port of TypeScript's checker, under
 Apache-2.0, with its licence and `NOTICE` in `dist/vendor/tsrs/`. It also bundles ty's SDK and Wasm under
 MIT, with its licence and exact source pin in `dist/vendor/ty/`. The npm packages in the JavaScript
-bundle are credited with their licence texts in `dist/THIRD_PARTY_NOTICES.md`.
+bundle are credited with their licence texts in `dist/THIRD_PARTY_NOTICES.md`, with the HYG star data
+the bundled `typerion:examples/stars` notebook carries, under CC BY-SA 4.0.
 
 webR, which parses R cells, is GPL-3. It isn't bundled: it downloads separately into your cache, as
 described under R cells.

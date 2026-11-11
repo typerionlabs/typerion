@@ -73,6 +73,8 @@ export default defineConfig({
       'packages/format/conformance/**',
       // A compiler fixture's expected problems sit at its file lines, which formatting could move.
       'packages/compiler/fixtures/*.typerion.md',
+      // A library notebook is published as written; formatting it would change its hash and its text.
+      'packages/library/src/notebooks/**',
       VENDORED
     ]
   },

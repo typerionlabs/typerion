@@ -10,9 +10,25 @@ const PACKAGE_PATH = /^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//;
 /** The names a package's licence goes by, such as `LICENSE`, `license.md` or `LICENSE-MIT.txt`. */
 const LICENSE_FILE = /^(licen[cs]e|copying)([-.][\w.-]*)?$/i;
 
+/** Data the library's notebooks carry, credited whenever the bundle holds the notebook. */
+const DATA_NOTICES: readonly {readonly module: RegExp; readonly notice: string}[] = [
+  {
+    module: /\/library\/src\/notebooks\/stars\.typerion\.md(\?|$)/,
+    notice: [
+      '## HYG Database, version 4.0 (CC BY-SA 4.0)',
+      '',
+      'Data, not code: the 1,601 bright stars in the bundled `typerion:examples/stars` notebook, adapted',
+      'from the HYG Database by David Nash, https://codeberg.org/astronexus/hyg. It is shared under',
+      'CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/, and so is the adapted data.',
+      ''
+    ].join('\n')
+  }
+];
+
 /**
  * `THIRD_PARTY_NOTICES.md` for a bundle of `moduleIds`: each npm package among them, with its licence
- * text, as the licences ask of a copy. Workspace modules sit outside `node_modules` and need none.
+ * text, as the licences ask of a copy, then any licensed data a bundled notebook carries. Other
+ * workspace modules sit outside `node_modules` and need none.
  * @sideEffect Reads each package's `package.json` and licence file.
  */
 export function computeThirdPartyNotices(moduleIds: readonly string[]): string {
@@ -20,12 +36,16 @@ export function computeThirdPartyNotices(moduleIds: readonly string[]): string {
     moduleIds.flatMap(id => PACKAGE_PATH.exec(id.replaceAll('\\', '/'))?.[1] ?? [])
   );
   const notices = [...packageDirs].map(describePackage).toSorted((left, right) => left.localeCompare(right));
+  const dataNotices = DATA_NOTICES.filter(({module}) => moduleIds.some(id => module.test(id))).map(
+    ({notice}) => notice
+  );
   return [
     '# Third-party notices',
     '',
     '`cli.js` bundles these npm packages, each under its own licence.',
     '',
-    ...notices
+    ...notices,
+    ...dataNotices
   ].join('\n');
 }
 

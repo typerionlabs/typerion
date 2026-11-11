@@ -120,4 +120,6 @@ The block is best-effort. It doesn't yet cover:
 
 MIT. The TypeScript checker (tsrs, Apache-2.0) and the Python checker (ty, MIT) ship beside the bundle,
 with their licenses. Pyodide (MPL-2.0), webR (GPL-3.0) and DuckDB-WASM (MIT) load from their CDNs when a
-notebook runs, and aren't part of this package.
+notebook runs, and aren't part of this package. The bundled `typerion:examples/stars` notebook carries
+data, not code: stars adapted from the HYG Database by David Nash (https://codeberg.org/astronexus/hyg),
+under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).

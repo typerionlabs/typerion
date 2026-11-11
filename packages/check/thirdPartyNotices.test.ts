@@ -38,6 +38,13 @@ describe('computeThirdPartyNotices', () => {
     );
   });
 
+  it('credits the star data only in a bundle that holds the stars notebook', () => {
+    const notebook = '/repo/packages/library/src/notebooks/stars.typerion.md?raw';
+
+    expect(computeThirdPartyNotices([notebook])).toContain('https://creativecommons.org/licenses/by-sa/4.0/');
+    expect(computeThirdPartyNotices(['/repo/packages/library/src/bindings.ts'])).not.toContain('HYG');
+  });
+
   it('fails the build for a package that names no licence, rather than crediting it as undefined', () => {
     const root = mkdtempSync(join(tmpdir(), 'check-notices-'));
     const dir = writePackage(root, 'unlicensed', {name: 'unlicensed', version: '0.1.0'});

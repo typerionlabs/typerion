@@ -137,7 +137,7 @@ describe('typerion-check', () => {
     expect(await runCheck(['node-import.typerion.md', '--json'])).toEqual({
       code: 0,
       stdout: '[]\n',
-      stderr: 'Not checked: imports typerion:examples/stars.\n'
+      stderr: 'Not checked: imports typerion:examples/missing.\n'
     });
   });
 

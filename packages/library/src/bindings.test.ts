@@ -24,7 +24,11 @@ describe('library bindings', () => {
   it('resolves only exact published specifiers', async () => {
     const resolve = createLibraryResolver();
     expect(await resolve('typerion:physics/constants')).toMatchObject({kind: 'found'});
+    expect(await resolve('typerion:examples/stars')).toMatchObject({kind: 'notebook'});
     for (const specifier of [
+      'typerion:examples/stars/light',
+      'typerion:Examples/stars',
+      'typerion:examples/orbits',
       'typerion:physics/missing',
       'typerion:physics/constants/extra',
       'typerion:/physics/constants',
