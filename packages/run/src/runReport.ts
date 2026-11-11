@@ -9,6 +9,7 @@ import type {Problem} from '@typerionlabs/compiler/check';
 import type {CellLanguage} from '@typerionlabs/format';
 import type {LogLevel} from '@typerionlabs/runtime';
 
+import type {RefusedHost} from '#/localNetwork.ts';
 import type {ReportedCell} from '#/prepareRun.ts';
 import type {MissingPackage, RunEvent} from '#/runEvents.ts';
 
@@ -54,6 +55,17 @@ export type RunReport = {
   readonly cells: readonly CellReport[];
   /** Errors thrown outside any cell, such as in a view's own code after it rendered. */
   readonly uncaught: readonly string[];
+  /** Hosts whose requests the run refused, which the browser reports to the cell as a network error. */
+  readonly refusedHosts: readonly RefusedHost[];
+};
+
+/*
+ * Constants.
+ */
+
+const REFUSAL_REASONS: Readonly<Record<RefusedHost['reason'], string>> = {
+  'local-address': 'it is on this machine or its network',
+  unresolved: "its name didn't resolve, so the run couldn't check it"
 };
 
 /*
@@ -68,6 +80,7 @@ export function computeRunReport(run: {
   readonly events: readonly RunEvent[];
   readonly durationMs: number;
   readonly isTimedOut: boolean;
+  readonly refusedHosts: readonly RefusedHost[];
 }): RunReport {
   const cells = run.cells.map(cell => computeCellReport(cell, run.events, run.isTimedOut));
   const uncaught = run.events.flatMap(event => (event.type === 'uncaught' ? [event.error] : []));
@@ -77,18 +90,20 @@ export function computeRunReport(run: {
     durationMs: run.durationMs,
     problems: run.problems,
     cells,
-    uncaught
+    uncaught,
+    refusedHosts: run.refusedHosts
   };
 }
 
 /** The report of a notebook with an error, or whose run couldn't be planned, which ran nothing. */
 export function computeProblemsReport(notebook: string, problems: readonly Problem[]): RunReport {
-  return {notebook, ok: false, durationMs: 0, problems, cells: [], uncaught: []};
+  return {notebook, ok: false, durationMs: 0, problems, cells: [], uncaught: [], refusedHosts: []};
 }
 
 /**
  * The report as lines a person reads. A notebook that ran nothing reads as `typerion-check` prints it.
- * One that ran lists its warnings, each cell and how it ended, each uncaught error, then a summary.
+ * One that ran lists its warnings, each cell and how it ended, each uncaught error, each host whose
+ * requests it refused, then a summary.
  */
 export function formatRunReport(report: RunReport): string {
   if (report.cells.length === 0 && report.problems.length > 0) {
@@ -98,9 +113,12 @@ export function formatRunReport(report: RunReport): string {
     report.problems.length > 0 ? formatProblems(report.notebook, report.problems).split('\n') : [];
   const cells = report.cells.map(formatCell);
   const uncaught = report.uncaught.map(error => `uncaught ${readErrorLine(error)}`);
+  const refused = report.refusedHosts.map(
+    ({host, reason}) => `refused requests to ${host}: ${REFUSAL_REASONS[reason]}`
+  );
   const finished = report.cells.filter(cell => cell.status === 'finished').length;
   const summary = `${finished} of ${report.cells.length} cells finished in ${report.notebook}.`;
-  return [...warnings, ...cells, ...uncaught, summary].join('\n');
+  return [...warnings, ...cells, ...uncaught, ...refused, summary].join('\n');
 }
 
 function computeCellReport(cell: ReportedCell, events: readonly RunEvent[], isTimedOut: boolean): CellReport {

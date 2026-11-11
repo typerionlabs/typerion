@@ -5,18 +5,22 @@
  * next.
  */
 
-import {isIP} from 'node:net';
-
 import {chromium, errors} from 'playwright-core';
 import type {BrowserContext, Page} from 'playwright-core';
 
+import {createLocalNetworkCheck} from '#/localNetwork.ts';
+import type {HostRefusal, RefusedHost} from '#/localNetwork.ts';
 import type {PageRun, RunEvent, RunWindow} from '#/runEvents.ts';
 
 /*
  * Types.
  */
 
-export type BrowserRun = {readonly events: readonly RunEvent[]; readonly isTimedOut: boolean};
+export type BrowserRun = {
+  readonly events: readonly RunEvent[];
+  readonly isTimedOut: boolean;
+  readonly refusedHosts: readonly RefusedHost[];
+};
 
 /*
  * Constants.
@@ -33,19 +37,6 @@ const LAUNCH_OPTIONS = {headless: true, serviceWorkers: 'block'} as const;
 
 /** The command that downloads the browser this falls back to. */
 const INSTALL_COMMAND = 'npx playwright-core install chromium-headless-shell';
-
-/** Names that always mean this machine. */
-const LOOPBACK_NAME = /^(localhost|.+\.localhost)$/i;
-
-/**
- * Addresses on this machine or its local network, as dotted IPv4 prefixes: `0/8`, `10/8`, `127/8`,
- * `169.254/16`, `172.16/12`, `192.168/16`, and the shared `100.64/10` that tailnets assign from.
- */
-const PRIVATE_IPV4 =
-  /^(0|10|127)\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\.|^192\.168\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./;
-
-/** IPv6 loopback, unspecified, unique-local and link-local addresses, and IPv4 mapped into IPv6. */
-const PRIVATE_IPV6 = /^(::1?|f[cd][0-9a-f]{2}:.*|fe[89ab][0-9a-f]:.*|::ffff:.*)$/i;
 
 /*
  * Helpers.
@@ -75,7 +66,7 @@ export async function runInBrowser(
   try {
     // One notebook's cookies must not ride along with the next one's requests.
     await context.clearCookies();
-    await blockLocalNetwork(context, [new URL(hostUrl).origin, run.sandboxOrigin]);
+    const refused = await blockLocalNetwork(context, [new URL(hostUrl).origin, run.sandboxOrigin]);
     const page = context.pages()[0] ?? (await context.newPage());
     await page.setViewportSize(VIEWPORT);
     await page.goto(hostUrl);
@@ -83,7 +74,8 @@ export async function runInBrowser(
     await page.evaluate(sent => (window as Window & RunWindow).typerionRun?.(sent), run);
     const isTimedOut = await waitForRun(page, options.timeoutMs);
     const events = await page.evaluate(() => (window as Window & RunWindow).typerionEvents ?? []);
-    return {events, isTimedOut};
+    const refusedHosts = [...refused].map(([host, reason]) => ({host, reason}));
+    return {events, isTimedOut, refusedHosts};
   } finally {
     await context.close();
   }
@@ -112,36 +104,46 @@ async function waitForRun(page: Page, timeoutMs: number): Promise<boolean> {
 }
 
 /**
- * Aborts every request and closes every WebSocket to this machine or its local network but `allowed`,
- * from the page, its frames and their workers. A name that only resolves to such an address, and a
- * shared worker's requests, aren't caught here.
- * @sideEffect Routes the context's requests and WebSockets.
+ * Aborts every request to this machine or its local network but `allowed`, from the page, its frames
+ * and their workers, including by a public name that resolves there, and closes every such WebSocket
+ * the page and its frames open. Not caught here: a redirect's later hops, which no route sees, a
+ * worker's WebSockets, a shared worker's requests, and a name whose answer changes between this lookup
+ * and the browser's.
+ * @sideEffect Routes the context's requests and WebSockets, and records each refused host in the map it
+ * returns.
  */
-async function blockLocalNetwork(context: BrowserContext, allowed: readonly string[]): Promise<void> {
-  const isRefused = (url: URL): boolean => !allowed.includes(url.origin) && checkIsLocalHost(url.hostname);
+async function blockLocalNetwork(
+  context: BrowserContext,
+  allowed: readonly string[]
+): Promise<ReadonlyMap<string, HostRefusal>> {
+  const check = createLocalNetworkCheck(allowed);
+  const refused = new Map<string, HostRefusal>();
+  const isRefused = async (url: URL): Promise<boolean> => {
+    const reason = await check(url);
+    if (reason !== undefined) {
+      refused.set(url.hostname, reason);
+    }
+    return reason !== undefined;
+  };
   await context.route('**/*', async route => {
-    if (isRefused(new URL(route.request().url()))) {
+    if (await isRefused(new URL(route.request().url()))) {
       await route.abort('blockedbyclient');
       return;
     }
     await route.fallback();
   });
-  await context.routeWebSocket(isRefused, async socket => {
-    await socket.close();
-  });
-}
-
-function checkIsLocalHost(hostname: string): boolean {
-  // A trailing dot names the same host, as `localhost.` does.
-  const host = hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
-  if (LOOPBACK_NAME.test(host)) {
-    return true;
-  }
-  const version = isIP(host);
-  if (version === 4) {
-    return PRIVATE_IPV4.test(host);
-  }
-  return version === 6 && PRIVATE_IPV6.test(host);
+  // The matcher must answer at once, so every socket outside `allowed` is held here until its host checks.
+  await context.routeWebSocket(
+    url => !allowed.includes(url.origin),
+    async socket => {
+      if (await isRefused(new URL(socket.url()))) {
+        await socket.close();
+        return;
+      }
+      socket.connectToServer();
+    }
+  );
+  return refused;
 }
 
 /**

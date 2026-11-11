@@ -73,7 +73,8 @@ problems the same way, then `Nothing ran.`
       "display": null
     }
   ],
-  "uncaught": []
+  "uncaught": [],
+  "refusedHosts": []
 }
 ```
 
@@ -89,6 +90,7 @@ problems the same way, then `Nothing ran.`
 | `cells[].values`         | Each export's preview, `{name, preview}`, as the editor's inspector first shows it.                                                                                                                                    |
 | `cells[].display`        | The kind of figure the cell shows: `vega-lite`, `svg` or `table`.                                                                                                                                                      |
 | `uncaught`               | Errors thrown outside any cell.                                                                                                                                                                                        |
+| `refusedHosts`           | Hosts whose requests the run refused, `{host, reason}`: `local-address` for this machine or its network, `unresolved` for a name that didn't resolve.                                                                  |
 
 ## What a run can reach
 
@@ -96,8 +98,17 @@ A notebook's code reaches the web as it does in Typerion. It can't reach your ma
 network by address or by a `localhost` name, over `fetch` or a WebSocket. Each run also starts with no
 cookies.
 
-Not covered yet: a public name that resolves to a private address, and requests made from a shared
-worker.
+That includes a public name that resolves to such an address, and a name your system can't resolve
+within 5 seconds, which stays refused for the rest of the run. So on a network that reaches the web
+only through a proxy, a notebook's requests fail. The cell sees a network error, and the report lists
+each refused host and why under `refusedHosts`.
+
+The block is best-effort. It doesn't yet cover:
+
+- a public address that redirects to a local one
+- a WebSocket opened from a worker
+- a name whose answer changes between the run's lookup and the browser's
+- any request a shared worker makes
 
 ## What it doesn't do
 

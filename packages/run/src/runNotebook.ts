@@ -58,7 +58,7 @@ export async function runNotebook(
   const servers = await serveRun(options.hostDir, options.sandboxDir);
   const started = performance.now();
   try {
-    const {events, isTimedOut} = await runInBrowser(
+    const {events, isTimedOut, refusedHosts} = await runInBrowser(
       `${servers.hostOrigin}/host.html`,
       {
         sandboxOrigin: servers.sandboxOrigin,
@@ -73,7 +73,8 @@ export async function runNotebook(
       cells: prepared.reported,
       events,
       durationMs: Math.round(performance.now() - started),
-      isTimedOut
+      isTimedOut,
+      refusedHosts
     });
     return {report, notices: prepared.notices};
   } finally {

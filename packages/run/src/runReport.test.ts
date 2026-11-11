@@ -55,7 +55,8 @@ describe('computeRunReport', () => {
     cells: CELLS,
     events: EVENTS,
     durationMs: 40,
-    isTimedOut: true
+    isTimedOut: true,
+    refusedHosts: []
   });
 
   it('reports each cell by its last outcome, with its logs gathered across batches', () => {
@@ -95,7 +96,8 @@ describe('computeRunReport', () => {
         }
       ],
       durationMs: 20,
-      isTimedOut: false
+      isTimedOut: false,
+      refusedHosts: []
     });
     expect(missing.cells.map(cell => [cell.name, cell.missingPackage])).toEqual([
       ['load', null],
@@ -111,7 +113,8 @@ describe('computeRunReport', () => {
       cells: CELLS,
       events: [],
       durationMs: 1,
-      isTimedOut: false
+      isTimedOut: false,
+      refusedHosts: []
     });
     expect(untimed.cells.map(cell => cell.status)).toEqual(['not-run', 'not-run', 'not-run', 'not-run']);
   });
@@ -123,7 +126,8 @@ describe('computeRunReport', () => {
       cells: [CELLS[0]],
       events: [...EVENTS.slice(0, 3), {type: 'uncaught', error: 'TypeError: x is undefined'}],
       durationMs: 1,
-      isTimedOut: false
+      isTimedOut: false,
+      refusedHosts: []
     });
     expect(uncaught).toMatchObject({ok: false, uncaught: ['TypeError: x is undefined']});
   });
@@ -135,21 +139,26 @@ describe('computeRunReport', () => {
       cells: [CELLS[0]],
       events: EVENTS.slice(0, 3),
       durationMs: 1,
-      isTimedOut: false
+      isTimedOut: false,
+      refusedHosts: []
     });
     expect(warned.ok).toBe(true);
   });
 });
 
 describe('formatRunReport', () => {
-  it('prints a line a cell, each error by its first line, then how many finished', () => {
+  it('prints a line a cell, each error by its first line, each refused host, then how many finished', () => {
     const report = computeRunReport({
       notebook: 'n.typerion.md',
       problems: [WARNING],
       cells: CELLS,
       events: EVENTS,
       durationMs: 40,
-      isTimedOut: false
+      isTimedOut: false,
+      refusedHosts: [
+        {host: 'nas.tail1234.ts.net', reason: 'local-address'},
+        {host: 'data.example', reason: 'unresolved'}
+      ]
     });
     expect(formatRunReport(report)).toBe(
       [
@@ -159,6 +168,8 @@ describe('formatRunReport', () => {
         'fail failed: SyntaxError: bad JSON',
         "after skipped, since fail didn't finish",
         "slow didn't run",
+        'refused requests to nas.tail1234.ts.net: it is on this machine or its network',
+        "refused requests to data.example: its name didn't resolve, so the run couldn't check it",
         '1 of 4 cells finished in n.typerion.md.'
       ].join('\n')
     );
