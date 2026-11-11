@@ -1,18 +1,15 @@
 /*
- * What `typerion-check` reports for one notebook file: each problem the editor's TypeScript checker
- * would show before it runs, in the editor's own words, and where. The file is read and built with the
- * same `format` and `compiler` code as the editor. What this check can't cover is a notice.
+ * What a check of one notebook file reports: each problem the editor's TypeScript checker would show
+ * before it runs, in the editor's own words, and where. The file is read and built with the same
+ * `format` and `compiler` code as the editor. What this check can't cover is a notice.
  */
 
-import {buildNotebook} from '@typerionlabs/compiler';
-import type {
-  CompileProblem,
-  CompileTools,
-  DependencyResolution,
-  ProblemSeverity
-} from '@typerionlabs/compiler';
 import {readNotebookFile} from '@typerionlabs/format';
 import type {CellLanguage, Notebook, Problem as FileProblem} from '@typerionlabs/format';
+
+import {buildNotebook} from '#/buildNotebook.ts';
+import type {CompileTools} from '#/compileTools.ts';
+import type {BuildResult, CompileProblem, DependencyResolution, ProblemSeverity} from '#/types/compile.ts';
 
 /*
  * Types.
@@ -33,10 +30,14 @@ export type Problem = {
   readonly language: CellLanguage | null;
 };
 
-/** A check's problems, and what it couldn't check, such as an import from outside the library. */
+/**
+ * A check's problems, and what it couldn't check, such as an import from outside the library. A file
+ * that reads as a notebook also carries it and its build, which a run plans from.
+ */
 export type CheckResult = {
   readonly problems: readonly Problem[];
   readonly notices: readonly string[];
+  readonly built: {readonly notebook: Notebook; readonly build: BuildResult} | undefined;
 };
 
 /**
@@ -82,7 +83,7 @@ export async function checkNotebook(
   const read = readNotebookFile(source);
   const fileProblems = read.problems.map(describeFileProblem);
   if (read.notebook === undefined) {
-    return {problems: fileProblems, notices: []};
+    return {problems: fileProblems, notices: [], built: undefined};
   }
   const unchecked = new Set<string>();
   const result = await buildNotebook(tools, read.notebook, async (specifier, pinnedHash) => {
@@ -104,7 +105,7 @@ export async function checkNotebook(
     ...[...unchecked].toSorted().map(specifier => `Not checked: imports ${specifier}.`),
     ...listUncheckedLanguages(read.notebook)
   ];
-  return {problems, notices};
+  return {problems, notices, built: {notebook: read.notebook, build: result}};
 }
 
 /**

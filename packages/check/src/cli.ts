@@ -11,11 +11,10 @@
 import {readFile} from 'node:fs/promises';
 import {basename} from 'node:path';
 
+import {checkNotebook, formatProblems} from '@typerionlabs/compiler/check';
+import type {ImportResolver} from '@typerionlabs/compiler/check';
 import {loadCompileTools} from '@typerionlabs/compiler/node';
 import {createLibraryResolver} from '@typerionlabs/library';
-
-import {checkNotebook, formatProblems} from '#/checkNotebook.ts';
-import type {ImportResolver} from '#/checkNotebook.ts';
 
 /*
  * Constants.

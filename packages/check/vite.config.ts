@@ -1,7 +1,4 @@
-import {readFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
-import {pathToFileURL} from 'node:url';
-
+import {copyNativeCompilers} from '@typerionlabs/compiler/native-files';
 import {defineConfig} from 'vite-plus';
 import type {Plugin} from 'vite-plus';
 
@@ -10,20 +7,6 @@ import {computeThirdPartyNotices} from './thirdPartyNotices.ts';
 /*
  * Constants.
  */
-
-/**
- * Native checkers read their Wasm beside the bundled Node entry. Their licenses and source pins
- * travel with those binaries.
- */
-const NATIVE_FILES = [
-  'vendor/tsrs/tsrs.wasm',
-  'vendor/tsrs/LICENSE',
-  'vendor/tsrs/NOTICE',
-  'vendor/ty/ty.wasm',
-  'vendor/ty/LICENSE',
-  'vendor/ty/COMMIT',
-  'vendor/ty/SOURCE'
-];
 
 const NOTICES_FILE = 'THIRD_PARTY_NOTICES.md';
 
@@ -57,19 +40,6 @@ export default defineConfig({
 /*
  * Helpers.
  */
-
-function copyNativeCompilers(): Plugin {
-  return {
-    name: 'copy-native-compilers',
-    generateBundle() {
-      const require = createRequire(import.meta.url);
-      const compilerEntry = pathToFileURL(require.resolve('@typerionlabs/compiler/node'));
-      for (const fileName of NATIVE_FILES) {
-        this.emitFile({type: 'asset', fileName, source: readFileSync(new URL(fileName, compilerEntry))});
-      }
-    }
-  };
-}
 
 /** Credits each npm package the bundle took in with its licence text. */
 function writeThirdPartyNotices(): Plugin {

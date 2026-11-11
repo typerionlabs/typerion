@@ -1,9 +1,9 @@
-import {loadCompileTools} from '@typerionlabs/compiler/node';
 import {computePublishedNotebookHash} from '@typerionlabs/format';
 import {describe, expect, it} from 'vite-plus/test';
 
 import {checkNotebook} from '#/checkNotebook.ts';
 import type {ImportResolver} from '#/checkNotebook.ts';
+import {loadCompileTools} from '#/node.ts';
 
 /*
  * Constants.
