@@ -147,6 +147,24 @@ test('a disabled field needs no callback, and Remove is unavailable', async () =
   await expect.element(screen.getByRole('button', {name: 'Remove'})).toBeDisabled();
 });
 
+test('a pick from a dialog opened before the field was disabled and enabled again is not taken', async () => {
+  const onChange = vi.fn();
+  const screen = await render(<LaunchesField onChange={onChange} />);
+  const input = screen.getByLabelText('launches');
+  input.element().addEventListener('click', event => event.preventDefault());
+  const launches = new File(['a,b'], 'launches.csv');
+
+  (input.element() as HTMLInputElement).click();
+  await screen.rerender(<LaunchesField onChange={onChange} isDisabled />);
+  await screen.rerender(<LaunchesField onChange={onChange} />);
+  await userEvent.upload(input, launches);
+  expect(onChange).not.toHaveBeenCalled();
+
+  (input.element() as HTMLInputElement).click();
+  await userEvent.upload(input, launches);
+  expect(onChange).toHaveBeenCalledOnce();
+});
+
 /*
  * Helpers.
  */

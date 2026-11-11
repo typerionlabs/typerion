@@ -1,4 +1,4 @@
-import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
 import type {ClipboardEvent, DragEvent} from 'react';
 import {isFileDropItem, useDrop} from 'react-aria-components';
 import type {DropItem} from 'react-aria-components';
@@ -18,6 +18,7 @@ import {downloadGlyph, fileImageGlyph, fileOtherGlyph, fileTableGlyph} from '#/g
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
 import type {ControlInteraction} from '#/types/controls.ts';
+import {useAvailabilityFence, useDialogFence} from '#/useAvailabilityFence.ts';
 import {css, cx} from '#styled-system/css/index.js';
 import {button, fileField} from '#styled-system/recipes/index.js';
 
@@ -131,6 +132,7 @@ function FileActions({
   const classes = fileField();
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialog = useDialogFence(isDisabled ? 'disabled' : 'enabled');
   // A file picked before the page hydrated waits in the native input, unheard, so it is taken now.
   const adoptEarlyChoice = useEffectEvent(() => {
     if (inputRef.current !== null) {
@@ -152,7 +154,15 @@ function FileActions({
         disabled={isDisabled}
         aria-labelledby={labelId}
         aria-describedby={hintId}
-        onChange={event => takePicked(event.currentTarget, choose)}
+        onClick={dialog.open}
+        onChange={event => {
+          const input = event.currentTarget;
+          if (dialog.checkPickIsCurrent()) {
+            takePicked(input, choose);
+            return;
+          }
+          input.value = '';
+        }}
       />
       <label
         className={cx(button({element: 'native'}), classes.action)}
@@ -262,17 +272,12 @@ function useFileDrop({choose, isDisabled}: {choose: (files: readonly File[]) => 
   const zoneRef = useRef<HTMLDivElement>(null);
   // Whether what's dragged over the zone holds files, which only the browser's own event says.
   const draggedRef = useRef({hasFiles: false});
-  // The field's availability as last drawn, and how many times it has changed, for a drop to check
-  // once its files arrive. Kept as the field is drawn, before anything else can run.
-  const availabilityRef = useRef({isDisabled, generation: 0});
-  useLayoutEffect(() => {
-    availabilityRef.current = {isDisabled, generation: availabilityRef.current.generation + 1};
-  }, [isDisabled]);
+  const fenceRef = useAvailabilityFence(isDisabled ? 'disabled' : 'enabled');
   const drop = async (items: readonly DropItem[]) => {
-    const {generation} = availabilityRef.current;
+    const {generation} = fenceRef.current;
     const files = await Promise.all(items.filter(isFileDropItem).map(item => item.getFile()));
-    const now = availabilityRef.current;
-    if (!now.isDisabled && now.generation === generation) {
+    const now = fenceRef.current;
+    if (now.availability === 'enabled' && now.generation === generation) {
       choose(files);
     }
   };

@@ -1,5 +1,5 @@
 import '#/index.css';
-import {useState} from 'react';
+import {useLayoutEffect, useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
@@ -51,6 +51,9 @@ const TOUCH_TARGET_PX = 44;
 
 /** Past the pause after typing that sends a typed date. */
 const TYPING_SETTLED_MS = 400;
+
+/** The pause itself, which a typed date's timer waits. */
+const TYPING_SETTLE_MS = 300;
 
 /** Zones a day ahead of and behind most of the world, one of which is on another day than this one. */
 const FAR_ZONES = ['Pacific/Kiritimati', 'Etc/GMT+12'];
@@ -312,9 +315,64 @@ for (const [kind, Picker] of [
   });
 }
 
+test('a typing timer that fires as disabling commits, before its effects run, sends nothing', async () => {
+  const onChange = vi.fn();
+  const settles: (() => void)[] = [];
+  const realSetTimeout = window.setTimeout;
+  const spy = vi.spyOn(window, 'setTimeout').mockImplementation(((handler: () => void, ms?: number) => {
+    if (ms === TYPING_SETTLE_MS) {
+      settles.push(handler);
+    }
+    return realSetTimeout(handler, ms);
+  }) as typeof setTimeout);
+  onTestFinished(() => spy.mockRestore());
+  const fireSettles = () => {
+    for (const settle of settles) {
+      settle();
+    }
+  };
+  const screen = await render(
+    <SettleOnDisable onChange={onChange} isDisabled={false} onDisable={fireSettles} />
+  );
+
+  await userEvent.click(screen.getByRole('spinbutton', {name: /day/}));
+  await userEvent.keyboard('20');
+  await screen.rerender(<SettleOnDisable onChange={onChange} isDisabled onDisable={fireSettles} />);
+
+  expect(settles.length).toBeGreaterThan(0);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
 /*
  * Helpers.
  */
+
+/** The day, beside a probe that runs `onDisable` as the disabling commits, after the day's own layout. */
+function SettleOnDisable({
+  onChange,
+  isDisabled,
+  onDisable
+}: {
+  onChange: (value: string) => void;
+  isDisabled: boolean;
+  onDisable: () => void;
+}) {
+  return (
+    <>
+      <DatePicker {...LAUNCH} onChange={onChange} isDisabled={isDisabled} />
+      <OnDisable isDisabled={isDisabled} onDisable={onDisable} />
+    </>
+  );
+}
+
+function OnDisable({isDisabled, onDisable}: {isDisabled: boolean; onDisable: () => void}) {
+  useLayoutEffect(() => {
+    if (isDisabled) {
+      onDisable();
+    }
+  }, [isDisabled, onDisable]);
+  return undefined;
+}
 
 /** Today as an ISO day, in `timeZone` or this computer's own. */
 function writeToday(timeZone: string | undefined): string {

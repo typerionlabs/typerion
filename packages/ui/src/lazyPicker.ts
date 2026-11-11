@@ -6,10 +6,11 @@
  * opens it.
  */
 
-import {startTransition, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {startTransition, useEffect, useRef, useState} from 'react';
 import type {PointerEvent} from 'react';
 
 import {EARLY_PRESS_ATTRIBUTE, useEarlyInput} from '#/earlyInput.ts';
+import {useAvailabilityFence} from '#/useAvailabilityFence.ts';
 import {useIsHydrated} from '#/useIsHydrated.ts';
 
 /*
@@ -51,11 +52,8 @@ export function useLazyPicker(
     setIsOpenRequested(false);
     setIsFocusedAtStart(false);
   }
-  // Counts each change of availability, so a press begun under one never opens the picker under another.
-  const generationRef = useRef(0);
-  useLayoutEffect(() => {
-    generationRef.current += 1;
-  }, [availability]);
+  // A press begun under one availability never opens the picker under another.
+  const fenceRef = useAvailabilityFence(availability);
   // In a transition, so the resting field stays as it is while the picker loads, and the picker takes
   // its place once, when ready, rather than a second resting field in between.
   const want = (): void => startTransition(() => setIsWanted(true));
@@ -81,7 +79,7 @@ export function useLazyPicker(
       return;
     }
     preload();
-    const generation = generationRef.current;
+    const {generation} = fenceRef.current;
     const pressed = event.currentTarget;
     const pressEnd = new AbortController();
     const endPress = (upEvent: Event): void => {
@@ -89,7 +87,7 @@ export function useLazyPicker(
       const isOnField =
         upEvent.target === pressed ||
         (upEvent.target instanceof Node && hostRef.current?.contains(upEvent.target) === true);
-      if (isOnField && generation === generationRef.current) {
+      if (isOnField && generation === fenceRef.current.generation) {
         requestOpen();
       }
     };

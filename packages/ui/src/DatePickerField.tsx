@@ -1,6 +1,6 @@
 import {parseDate, parseDateTime, toCalendarDateTime, toZoned} from '@internationalized/date';
 import type {CalendarDate, CalendarDateTime, ZonedDateTime} from '@internationalized/date';
-import {useEffect, useRef, useState} from 'react';
+import {useLayoutEffect, useRef, useState} from 'react';
 import {
   Button,
   Calendar,
@@ -23,6 +23,7 @@ import {calendarGlyph, nextGlyph, previousGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import {useRequestedOpen} from '#/lazyPicker.ts';
 import {Popover} from '#/Popover.tsx';
+import {useAvailabilityFence} from '#/useAvailabilityFence.ts';
 import {datePicker} from '#styled-system/recipes/index.js';
 
 /*
@@ -307,8 +308,10 @@ function useTypedDraft<Value, Sent>({
     setDraft(undefined);
   }
   const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  // A send timed under one availability never lands under another.
-  useEffect(() => () => clearTimeout(settle.current), [availability]);
+  // A send timed under one availability never lands under another, even when its timer fires before
+  // the change's passive effects run.
+  const fenceRef = useAvailabilityFence(availability);
+  useLayoutEffect(() => () => clearTimeout(settle.current), [availability]);
   const send = (value: Value): void => {
     clearTimeout(settle.current);
     const sent = computeSent(value);
@@ -333,7 +336,12 @@ function useTypedDraft<Value, Sent>({
         send(value);
         return;
       }
-      settle.current = setTimeout(() => send(value), TYPING_SETTLE_MS);
+      const {generation} = fenceRef.current;
+      settle.current = setTimeout(() => {
+        if (fenceRef.current.generation === generation) {
+          send(value);
+        }
+      }, TYPING_SETTLE_MS);
     },
     /** @sideEffect Sends a whole draft at once, and lets the field show the page's value again. */
     flush: (): void => {
