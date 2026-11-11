@@ -61,11 +61,13 @@ describe('prepareRun', () => {
     });
   });
 
-  it('runs nothing whose plan is blocked, saying why in the editor’s words', async () => {
+  it('runs nothing whose plan is blocked, saying why in the editor’s words and nothing of R syntax', async () => {
     const prepared = await prepareRun(await loadCompileTools(), BAD_CRAN_LOCK, resolveNothing);
     expect(prepared).toMatchObject({
       kind: 'problems',
-      problems: [{cell: null, severity: 'error', message: expect.stringContaining('cli.version')}]
+      problems: [{cell: null, severity: 'error', message: expect.stringContaining('cli.version')}],
+      // A run meets R's syntax errors as its cells run, so it notes nothing about them here.
+      notices: []
     });
   });
 });

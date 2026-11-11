@@ -6,7 +6,7 @@
 
 import type {CompileTools} from '@typerionlabs/compiler';
 import {checkNotebook} from '@typerionlabs/compiler/check';
-import type {ImportResolver, Problem} from '@typerionlabs/compiler/check';
+import type {ImportResolver, Problem, RParserOutcome} from '@typerionlabs/compiler/check';
 import {planRun} from '@typerionlabs/editor/run-plan';
 import type {CellLanguage} from '@typerionlabs/format';
 import type {RunCell} from '@typerionlabs/runtime';
@@ -34,6 +34,13 @@ export type PreparedRun =
   | {readonly kind: 'problems'; readonly problems: readonly Problem[]; readonly notices: readonly string[]};
 
 /*
+ * Constants.
+ */
+
+/** A run meets an R cell's syntax error as that cell's own error when it runs. */
+const R_PARSED_WHEN_RUN: RParserOutcome = {kind: 'skipped'};
+
+/*
  * Helpers.
  */
 
@@ -47,7 +54,12 @@ export async function prepareRun(
   source: string,
   resolve: ImportResolver
 ): Promise<PreparedRun> {
-  const {problems, notices, built} = await checkNotebook(tools, source, resolve);
+  const {problems, notices, built} = await checkNotebook(
+    tools,
+    source,
+    resolve,
+    async () => R_PARSED_WHEN_RUN
+  );
   if (built === undefined || problems.some(problem => problem.severity === 'error')) {
     return {kind: 'problems', problems, notices};
   }

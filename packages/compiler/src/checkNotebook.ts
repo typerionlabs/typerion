@@ -1,7 +1,8 @@
 /*
  * What a check of one notebook file reports: each problem the editor's TypeScript checker would show
- * before it runs, in the editor's own words, and where. The file is read and built with the same
- * `format` and `compiler` code as the editor. What this check can't cover is a notice.
+ * before it runs, in the editor's own words, and where, and each R cell R itself can't parse. The file
+ * is read and built with the same `format` and `compiler` code as the editor. What this check can't
+ * cover is a notice.
  */
 
 import {readNotebookFile} from '@typerionlabs/format';
@@ -50,6 +51,26 @@ export type ImportResolver = (
   pinnedHash?: string
 ) => Promise<DependencyResolution | {readonly kind: 'unchecked'}>;
 
+/** Where a cell's R can't be parsed, counted from 1, in R's own words. */
+export type RSyntaxError = {
+  readonly line: number | null;
+  readonly column: number | null;
+  readonly message: string;
+};
+
+/**
+ * R's parser, or why there isn't one, such as being offline. `close` ends the R it started. `skipped`
+ * is for a caller that meets R's syntax errors another way, such as a run, as each R cell runs.
+ */
+export type RParserOutcome =
+  | {
+      readonly kind: 'parser';
+      readonly parse: (source: string) => Promise<RSyntaxError | undefined>;
+      readonly close: () => void;
+    }
+  | {readonly kind: 'unchecked'; readonly reason: string}
+  | {readonly kind: 'skipped'};
+
 /*
  * Constants.
  */
@@ -65,20 +86,21 @@ const QUOTED_NAME = /'([^']+)'/;
 
 /** The languages the compiler doesn't check yet, and what that leaves unchecked. */
 const UNCHECKED_LANGUAGES: readonly {readonly language: CellLanguage; readonly notice: string}[] = [
-  {language: 'py', notice: 'Python types not checked yet.'},
-  {language: 'r', notice: 'R syntax not checked yet.'}
+  {language: 'py', notice: 'Python types not checked yet.'}
 ];
 
 /**
- * Every problem in `source`: the file's own lines first, then each cell's in cell order, then the
- * notebook's. An import `resolve` leaves unchecked is a notice, and its names are `any`.
- * @sideEffect Async: builds the notebook, which fetches npm packages' types, and asks `resolve` for each
- * node the cells import.
+ * Every problem in `source`: the file's own lines first, then each cell's in cell order, each by line,
+ * then the notebook's. An import `resolve` leaves unchecked is a notice, and its names are `any`. R's
+ * parser loads only for a notebook with R cells.
+ * @sideEffect Async: builds the notebook, which fetches npm packages' types, asks `resolve` for each
+ * node the cells import, and parses R cells with what `loadRParser` gives.
  */
 export async function checkNotebook(
   tools: CompileTools,
   source: string,
-  resolve: ImportResolver
+  resolve: ImportResolver,
+  loadRParser: () => Promise<RParserOutcome>
 ): Promise<CheckResult> {
   const read = readNotebookFile(source);
   const fileProblems = read.problems.map(describeFileProblem);
@@ -101,11 +123,17 @@ export async function checkNotebook(
       .filter(problem => !checkIsUncheckedImport(problem, unchecked))
       .map(problem => describeCompileProblem(problem, languages))
   ];
+  const r = await checkRCells(read.notebook, loadRParser);
   const notices = [
     ...[...unchecked].toSorted().map(specifier => `Not checked: imports ${specifier}.`),
-    ...listUncheckedLanguages(read.notebook)
+    ...listUncheckedLanguages(read.notebook),
+    ...r.notices
   ];
-  return {problems, notices, built: {notebook: read.notebook, build: result}};
+  return {
+    problems: orderByCell(read.notebook, [...problems, ...r.problems]),
+    notices,
+    built: {notebook: read.notebook, build: result}
+  };
 }
 
 /**
@@ -161,6 +189,54 @@ function checkIsUncheckedImport(problem: CompileProblem, unchecked: ReadonlySet<
     return false;
   }
   return [...unchecked].some(specifier => problem.message.includes(`'${specifier}'`));
+}
+
+/**
+ * Each R cell's syntax error, or the notice that says why R's syntax went unchecked.
+ * @sideEffect Async: loads R's parser when the notebook has R cells, parses them, and closes it.
+ */
+async function checkRCells(
+  notebook: Notebook,
+  loadRParser: () => Promise<RParserOutcome>
+): Promise<{readonly problems: readonly Problem[]; readonly notices: readonly string[]}> {
+  const rCells = notebook.cells.filter(cell => cell.language === 'r');
+  if (rCells.length === 0) {
+    return {problems: [], notices: []};
+  }
+  const parser = await loadRParser();
+  if (parser.kind === 'skipped') {
+    return {problems: [], notices: []};
+  }
+  if (parser.kind === 'unchecked') {
+    return {problems: [], notices: [`R syntax not checked: ${parser.reason}.`]};
+  }
+  try {
+    const problems = await Promise.all(
+      rCells.map(async (cell): Promise<readonly Problem[]> => {
+        const error = await parser.parse(cell.source);
+        if (error === undefined) {
+          return [];
+        }
+        const {line, column, message} = error;
+        return [{cell: cell.name, line, column, severity: 'error', message, language: 'r'}];
+      })
+    );
+    return {problems: problems.flat(), notices: []};
+  } finally {
+    parser.close();
+  }
+}
+
+/** Problems in cell order, each cell's by line, after the file's own lines and before the notebook's. */
+function orderByCell(notebook: Notebook, problems: readonly Problem[]): readonly Problem[] {
+  const order = new Map(notebook.cells.map((cell, index) => [cell.name, index]));
+  const rank = (problem: Problem): number => {
+    if (problem.cell === null) {
+      return problem.line === null ? order.size : -1;
+    }
+    return order.get(problem.cell) ?? order.size;
+  };
+  return problems.toSorted((left, right) => rank(left) - rank(right) || (left.line ?? 0) - (right.line ?? 0));
 }
 
 function listUncheckedLanguages(notebook: Notebook): readonly string[] {

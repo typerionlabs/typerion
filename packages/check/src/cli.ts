@@ -2,19 +2,23 @@
 /*
  * `npx @typerionlabs/check <notebook>.typerion.md [--json]`: checks one notebook file on this machine and
  * prints its problems. It runs no cell and sends nothing to Typerion. It does fetch the types of the npm
- * packages the notebook imports from esm.sh, as the editor does.
+ * packages the notebook imports from esm.sh, as the editor does, and, for a notebook with R cells,
+ * webR's Node build once, to parse them with R's own parser.
  *
  * Exit codes: 0 when the notebook has no errors, 1 when it has some, 2 when the file can't be read or
  * checked, or the arguments are wrong.
  */
 
 import {readFile} from 'node:fs/promises';
+import {homedir} from 'node:os';
 import {basename} from 'node:path';
 
 import {checkNotebook, formatProblems} from '@typerionlabs/compiler/check';
 import type {ImportResolver} from '@typerionlabs/compiler/check';
 import {loadCompileTools} from '@typerionlabs/compiler/node';
 import {createLibraryResolver} from '@typerionlabs/library';
+
+import {computeWebRCacheDir, loadRParser} from '#/rParser.ts';
 
 /*
  * Constants.
@@ -55,7 +59,7 @@ const source = await readFile(file, 'utf8').catch((error: unknown) => {
 });
 
 const checked = await loadCompileTools()
-  .then(tools => checkNotebook(tools, source, resolveImports))
+  .then(tools => checkNotebook(tools, source, resolveImports, loadCachedRParser))
   .catch((error: unknown) => {
     console.error(`Couldn't check ${file}: ${describeError(error)}`);
     process.exit(EXIT_UNCHECKED);
@@ -76,6 +80,15 @@ process.exitCode = problems.some(problem => problem.severity === 'error') ? EXIT
 async function resolveImports(specifier: string): ReturnType<ImportResolver> {
   const resolution = await resolveLibrary(specifier);
   return resolution.kind === 'missing' ? {kind: 'unchecked'} : resolution;
+}
+
+/** @sideEffect Async I/O: may download webR into this user's cache, and starts R. */
+function loadCachedRParser(): ReturnType<typeof loadRParser> {
+  return loadRParser({
+    cacheDir: computeWebRCacheDir(homedir()),
+    fetch,
+    report: line => console.error(line)
+  });
 }
 
 function describeError(error: unknown): string {

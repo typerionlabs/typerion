@@ -1,5 +1,5 @@
 import {execFile} from 'node:child_process';
-import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -28,6 +28,13 @@ const PACKAGE_DIR = fileURLToPath(new URL('../', import.meta.url));
 const USAGE = 'Usage: npx @typerionlabs/check <notebook>.typerion.md [--json]\n';
 
 const FIXTURES = new URL('../fixtures/', import.meta.url);
+
+/** It downloads webR the first time, about 21 MB, so it runs only with `TYPERION_CHECK_WEBR=1`. */
+const IS_WEBR_RUN = process.env.TYPERION_CHECK_WEBR === '1';
+
+const WEBR_RUN_MS = 120_000;
+
+const WEBR_FILE_NAMES = ['webr.mjs', 'webr-worker.js', 'R.js', 'R.wasm', 'libRblas.so', 'libRlapack.so'];
 
 /*
  * Tests.
@@ -138,13 +145,52 @@ describe('typerion-check', () => {
     expect(await runCheck(['other-languages.typerion.md'])).toEqual({
       code: 0,
       stdout: [
-        'other-languages.typerion.md:14 warning This ts block has no name, so it reads as text and nothing checks or runs it. Name it to make it a cell, as in ```ts {#name}.',
+        'other-languages.typerion.md:10 warning This ts block has no name, so it reads as text and nothing checks or runs it. Name it to make it a cell, as in ```ts {#name}.',
         '1 problem in other-languages.typerion.md.',
         ''
       ].join('\n'),
-      stderr: 'Python types not checked yet.\nR syntax not checked yet.\n'
+      stderr: 'Python types not checked yet.\n'
     });
   });
+
+  it("refuses a webR in this user's cache that no longer matches its pin, and exits 2", async () => {
+    const home = mkdtempSync(join(tmpdir(), 'typerion-home-'));
+    const cacheDir = join(home, '.cache', 'typerion-check', 'webr-0.6.0');
+    try {
+      mkdirSync(cacheDir, {recursive: true});
+      for (const name of WEBR_FILE_NAMES) {
+        writeFileSync(join(cacheDir, name), 'changed');
+      }
+      const {code, stdout, stderr} = await runCheck(['r-error.typerion.md'], {HOME: home});
+
+      expect({code, stdout}).toEqual({code: 2, stdout: ''});
+      expect(stderr).toMatch(
+        /^Couldn't check r-error\.typerion\.md: webR's webr\.mjs doesn't match the hash check pins \([0-9a-f]{64}\)\. Delete .+ and run again\.\n$/
+      );
+      expect(stderr).toContain(cacheDir);
+    } finally {
+      rmSync(home, {recursive: true, force: true});
+    }
+  });
+
+  it.runIf(IS_WEBR_RUN)(
+    "prints each R cell's syntax error in R's words, in cell order, and exits 1",
+    async () => {
+      const {code, stdout} = await runCheck(['r-error.typerion.md']);
+
+      expect({code, stdout}).toEqual({
+        code: 1,
+        stdout: [
+          "count:1:14 error Type 'string' is not assignable to type 'number'.",
+          'fit:1:12 error unexpected end of input',
+          "total:1:14 error Type 'number' is not assignable to type 'string'.",
+          '3 problems in r-error.typerion.md.',
+          ''
+        ].join('\n')
+      });
+    },
+    WEBR_RUN_MS
+  );
 
   it("exits 2 for a file it can't read, or for arguments it doesn't take", async () => {
     const missing = await runCheck(['nowhere.typerion.md']);
@@ -188,15 +234,23 @@ describe('typerion-check', () => {
  * Helpers.
  */
 
-/** @sideEffect Async: runs the built CLI in a child process, from the fixtures folder. */
-function runCheck(args: readonly string[]): Promise<Run> {
-  return runFile(process.execPath, [CLI, ...args], fileURLToPath(FIXTURES));
+/**
+ * @sideEffect Async: runs the built CLI in a child process, from the fixtures folder, with `env` over
+ * this process's environment.
+ */
+function runCheck(args: readonly string[], env: Readonly<Record<string, string>> = {}): Promise<Run> {
+  return runFile(process.execPath, [CLI, ...args], fileURLToPath(FIXTURES), env);
 }
 
 /** @sideEffect Async: runs `file` in a child process, from `cwd`. */
-function runFile(file: string, args: readonly string[], cwd: string): Promise<Run> {
+function runFile(
+  file: string,
+  args: readonly string[],
+  cwd: string,
+  env: Readonly<Record<string, string>> = {}
+): Promise<Run> {
   return new Promise(resolve => {
-    execFile(file, args, {cwd}, (error, stdout, stderr) => {
+    execFile(file, args, {cwd, env: {...process.env, ...env}}, (error, stdout, stderr) => {
       resolve({code: error === null ? 0 : (error.code as number | null), stdout, stderr});
     });
   });

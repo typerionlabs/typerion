@@ -2,7 +2,7 @@ import {computePublishedNotebookHash} from '@typerionlabs/format';
 import {describe, expect, it} from 'vite-plus/test';
 
 import {checkNotebook} from '#/checkNotebook.ts';
-import type {ImportResolver} from '#/checkNotebook.ts';
+import type {ImportResolver, RParserOutcome} from '#/checkNotebook.ts';
 import {loadCompileTools} from '#/node.ts';
 
 /*
@@ -49,6 +49,30 @@ const PACKAGE_SOURCE = [
   '```'
 ].join('\n');
 
+const R_SOURCE = [
+  '---',
+  'typerion: 1',
+  "title: 'R'",
+  '---',
+  '',
+  '```ts {#count}',
+  "export const count: number = 'three';",
+  '```',
+  '',
+  '```r {#fit}',
+  'x <- c(1, 2',
+  '```',
+  '',
+  '```ts {#total}',
+  'export const total: string = 4;',
+  '```'
+].join('\n');
+
+/** No notebook here has R cells, so R's parser must never load. */
+const loadNoRParser = async (): Promise<RParserOutcome> => {
+  throw new Error("R's parser loaded for a notebook with no R cells.");
+};
+
 /** A machine offline: every request fails before it reaches a server. */
 const fetchOffline: typeof fetch = () => Promise.reject(new TypeError('fetch failed'));
 
@@ -61,7 +85,12 @@ const fetchNotFound: typeof fetch = () => Promise.resolve(new Response(undefined
 
 describe('checkNotebook', () => {
   it("types what the resolver finds, reports what it lacks, and notes what it can't check", async () => {
-    const {problems, notices} = await checkNotebook(await loadCompileTools(), SOURCE, resolveImports);
+    const {problems, notices} = await checkNotebook(
+      await loadCompileTools(),
+      SOURCE,
+      resolveImports,
+      loadNoRParser
+    );
 
     expect(problems).toEqual([
       {
@@ -113,14 +142,16 @@ export const exact: 42 = answer;
       return {kind: 'notebook', snapshot: hash === old.sha256 ? old : latest};
     };
     const tools = await loadCompileTools();
-    const pinned = await checkNotebook(tools, source, resolve);
+    const pinned = await checkNotebook(tools, source, resolve, loadNoRParser);
     expect(pinned.problems).toEqual([]);
     expect(pinned.notices).toEqual([]);
 
-    const tampered = await checkNotebook(tools, source, async () => ({
-      kind: 'notebook',
-      snapshot: {...old, source: latest.source}
-    }));
+    const tampered = await checkNotebook(
+      tools,
+      source,
+      async () => ({kind: 'notebook', snapshot: {...old, source: latest.source}}),
+      loadNoRParser
+    );
     expect(tampered.problems).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -131,16 +162,60 @@ export const exact: 42 = answer;
     );
   });
 
+  it("places each R cell's syntax error in cell order among the others, then closes R", async () => {
+    const parsed: string[] = [];
+    const closes: string[] = [];
+    const loadRParser = async (): Promise<RParserOutcome> => ({
+      kind: 'parser',
+      parse: async rSource => {
+        parsed.push(rSource);
+        return {line: 1, column: 12, message: 'unexpected end of input'};
+      },
+      close: () => closes.push('closed')
+    });
+
+    const {problems, notices} = await checkNotebook(
+      await loadCompileTools(),
+      R_SOURCE,
+      resolveImports,
+      loadRParser
+    );
+
+    expect(problems.map(({cell, line, column, language}) => ({cell, line, column, language}))).toEqual([
+      {cell: 'count', line: 1, column: 14, language: 'ts'},
+      {cell: 'fit', line: 1, column: 12, language: 'r'},
+      {cell: 'total', line: 1, column: 14, language: 'ts'}
+    ]);
+    expect(problems[1]).toMatchObject({severity: 'error', message: 'unexpected end of input'});
+    expect(parsed).toEqual(['x <- c(1, 2']);
+    expect(closes).toEqual(['closed']);
+    expect(notices).toEqual([]);
+  });
+
+  it("checks the rest and says why when R's parser couldn't load", async () => {
+    const {problems, notices} = await checkNotebook(
+      await loadCompileTools(),
+      R_SOURCE,
+      resolveImports,
+      async () => ({kind: 'unchecked', reason: 'offline'})
+    );
+
+    expect(problems.map(({cell}) => cell)).toEqual(['count', 'total']);
+    expect(notices).toEqual(['R syntax not checked: offline.']);
+  });
+
   it("warns, rather than fails, for a package whose types it couldn't fetch, and fails for one npm lacks", async () => {
     const offline = await checkNotebook(
       await loadCompileTools({fetch: fetchOffline}),
       PACKAGE_SOURCE,
-      resolveImports
+      resolveImports,
+      loadNoRParser
     );
     const notFound = await checkNotebook(
       await loadCompileTools({fetch: fetchNotFound}),
       PACKAGE_SOURCE,
-      resolveImports
+      resolveImports,
+      loadNoRParser
     );
 
     expect(offline.problems).toEqual([

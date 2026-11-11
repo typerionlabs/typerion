@@ -7,10 +7,6 @@ title: 'Other languages'
 total: int = "four"
 ```
 
-```r {#fit}
-x <- c(1, 2
-```
-
 ```ts
 export const forgotten = 1;
 ```

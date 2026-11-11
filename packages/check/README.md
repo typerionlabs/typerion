@@ -1,8 +1,8 @@
 # @typerionlabs/check
 
-Checks a Typerion notebook file (`.typerion.md`) on your own machine. It reads the file and type-checks
-its TypeScript cells with the same compiler Typerion's editor uses, then prints each problem with its cell
-and line. Run it after every edit, and fix what it reports before you publish.
+Checks a Typerion notebook file (`.typerion.md`) on your own machine. It reads the file, type-checks
+its TypeScript cells with the same compiler Typerion's editor uses, parses its R cells with R's own
+parser, then prints each problem with its cell and line. Run it after every edit, and fix what it reports before you publish.
 
 It runs no cell. It sends nothing to Typerion.
 
@@ -27,7 +27,7 @@ It needs Node 22 or later. `--help` prints the usage.
 
 ## Output
 
-One line per problem, then a summary:
+One line per problem, in cell order, then a summary:
 
 ```text
 count:1:14 error Type 'string' is not assignable to type 'number'.
@@ -86,11 +86,22 @@ Imports from `typerion:math/constants`, `typerion:physics/constants` and
 `typerion:astronomy/constants` are type-checked against their bundled numeric values, without a fetch.
 Other notebooks remain unchecked as described below.
 
+## R cells
+
+Each R cell's syntax errors come from R's own parser, in R's own words, such as
+`fit:1:12 error unexpected end of input`. R has no types to check.
+
+For a notebook with R cells, it downloads webR's Node build once, about 21 MB, from jsDelivr's npm
+mirror, and keeps it under `~/.cache/typerion-check/`. It checks each file against a SHA-256 the package
+pins, every time it loads. A file that doesn't match stops the check with exit code `2` and names the
+folder to delete. Offline before that first download, it checks everything else and prints
+`R syntax not checked: offline.` on stderr.
+
 ## What it doesn't check
 
 Each of these prints a notice on stderr, while stdout can still read `[]`. Read stderr too.
 
-- **Python and R cells:** `Python types not checked yet.` and `R syntax not checked yet.`
+- **Python cells:** `Python types not checked yet.`
 - **Imports of other notebooks,** such as `typerion:examples/stars`:
   `Not checked: imports typerion:examples/stars.` What such an import brings is untyped.
 
@@ -111,3 +122,6 @@ MIT, for this package's own code. It bundles tsrs, a Rust port of TypeScript's c
 Apache-2.0, with its licence and `NOTICE` in `dist/vendor/tsrs/`. It also bundles ty's SDK and Wasm under
 MIT, with its licence and exact source pin in `dist/vendor/ty/`. The npm packages in the JavaScript
 bundle are credited with their licence texts in `dist/THIRD_PARTY_NOTICES.md`.
+
+webR, which parses R cells, is GPL-3. It isn't bundled: it downloads separately into your cache, as
+described under R cells.
