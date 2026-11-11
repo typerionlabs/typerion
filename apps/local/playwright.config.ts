@@ -24,7 +24,8 @@ const CHROMIUM = {...devices['Desktop Chrome'], channel: 'chromium'};
 export default defineConfig({
   testDir: 'e2e',
   outputDir: 'dist/e2e',
-  // The first check loads the checker's WebAssembly, and a cold dev server compiles the editor first.
+  globalSetup: './e2e/globalSetup.ts',
+  // Each browser's first check loads the checker's WebAssembly.
   timeout: 90_000,
   use: {baseURL: `http://127.0.0.1:${E2E_PORT}`, trace: 'retain-on-failure'},
   projects: [
