@@ -28,6 +28,9 @@ const VIEWPORT = {width: 1200, height: 6000};
 /** Playwright's words for a browser it hasn't downloaded, or a Chrome channel that isn't installed. */
 const MISSING_BROWSER = /Executable doesn't exist|is not found at|Chromium distribution .* is not found/i;
 
+/** Service workers' requests would skip the context's routes, and no notebook needs one. */
+const LAUNCH_OPTIONS = {headless: true, serviceWorkers: 'block'} as const;
+
 /** The command that downloads the browser this falls back to. */
 const INSTALL_COMMAND = 'npx playwright-core install chromium-headless-shell';
 
@@ -36,9 +39,10 @@ const LOOPBACK_NAME = /^(localhost|.+\.localhost)$/i;
 
 /**
  * Addresses on this machine or its local network, as dotted IPv4 prefixes: `0/8`, `10/8`, `127/8`,
- * `169.254/16`, `172.16/12` and `192.168/16`.
+ * `169.254/16`, `172.16/12`, `192.168/16`, and the shared `100.64/10` that tailnets assign from.
  */
-const PRIVATE_IPV4 = /^(0|10|127)\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\.|^192\.168\./;
+const PRIVATE_IPV4 =
+  /^(0|10|127)\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\.|^192\.168\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./;
 
 /** IPv6 loopback, unspecified, unique-local and link-local addresses, and IPv4 mapped into IPv6. */
 const PRIVATE_IPV6 = /^(::1?|f[cd][0-9a-f]{2}:.*|fe[89ab][0-9a-f]:.*|::ffff:.*)$/i;
@@ -60,7 +64,7 @@ class MissingBrowserError extends Error {
  * the run ends or `timeoutMs` passes. Notebook code reaches the web as in the app, but nothing on this
  * machine or its network besides the run's own two origins.
  * @sideEffect Starts a browser with its profile in `profileDir`, and clears that profile's cookies.
- * @throws `MissingBrowserError` when no browser is installed, or when the page crashes.
+ * @throws `MissingBrowserError` when no browser is installed, and an `Error` when the page crashes.
  */
 export async function runInBrowser(
   hostUrl: string,
@@ -108,23 +112,28 @@ async function waitForRun(page: Page, timeoutMs: number): Promise<boolean> {
 }
 
 /**
- * Aborts every request to this machine or its local network but `allowed`, from the page and its frames.
- * A name that only resolves to such an address isn't caught here.
- * @sideEffect Routes the context's requests.
+ * Aborts every request and closes every WebSocket to this machine or its local network but `allowed`,
+ * from the page, its frames and their workers. A name that only resolves to such an address, and a
+ * shared worker's requests, aren't caught here.
+ * @sideEffect Routes the context's requests and WebSockets.
  */
 async function blockLocalNetwork(context: BrowserContext, allowed: readonly string[]): Promise<void> {
+  const isRefused = (url: URL): boolean => !allowed.includes(url.origin) && checkIsLocalHost(url.hostname);
   await context.route('**/*', async route => {
-    const url = new URL(route.request().url());
-    if (allowed.includes(url.origin) || !checkIsLocalHost(url.hostname)) {
-      await route.fallback();
+    if (isRefused(new URL(route.request().url()))) {
+      await route.abort('blockedbyclient');
       return;
     }
-    await route.abort('blockedbyclient');
+    await route.fallback();
+  });
+  await context.routeWebSocket(isRefused, async socket => {
+    await socket.close();
   });
 }
 
 function checkIsLocalHost(hostname: string): boolean {
-  const host = hostname.replace(/^\[|\]$/g, '');
+  // A trailing dot names the same host, as `localhost.` does.
+  const host = hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (LOOPBACK_NAME.test(host)) {
     return true;
   }
@@ -143,14 +152,14 @@ function checkIsLocalHost(hostname: string): boolean {
  */
 async function launch(profileDir: string): Promise<BrowserContext> {
   try {
-    return await chromium.launchPersistentContext(profileDir, {channel: 'chrome', headless: true});
+    return await chromium.launchPersistentContext(profileDir, {...LAUNCH_OPTIONS, channel: 'chrome'});
   } catch (error) {
     if (!checkIsMissingBrowser(error)) {
       throw error;
     }
   }
   try {
-    return await chromium.launchPersistentContext(profileDir, {headless: true});
+    return await chromium.launchPersistentContext(profileDir, LAUNCH_OPTIONS);
   } catch (error) {
     if (checkIsMissingBrowser(error)) {
       throw new MissingBrowserError();

@@ -70,12 +70,16 @@ describe('runNotebook in headless Chromium', () => {
   );
 
   it(
-    'keeps notebook code from reaching a service on this machine',
+    'keeps notebook code from reaching a service on this machine, by any spelling or a socket',
     async () => {
       const hits: string[] = [];
       const service = createServer((request, response) => {
         hits.push(request.url ?? '');
         response.end('secret');
+      });
+      service.on('upgrade', (request, socket) => {
+        hits.push(`socket ${request.url ?? ''}`);
+        socket.destroy();
       });
       await new Promise<void>(resolve => service.listen(0, '127.0.0.1', resolve));
       const {port} = service.address() as AddressInfo;
@@ -88,7 +92,7 @@ describe('runNotebook in headless Chromium', () => {
           {
             name: 'probe',
             status: 'finished',
-            values: [{name: 'reached', preview: expect.stringContaining('blocked')}]
+            values: [{name: 'reached', preview: expect.stringContaining('blocked blocked blocked')}]
           }
         ]);
         expect(hits).toEqual([]);
@@ -141,7 +145,7 @@ async function computeOptions(notebook: string): Promise<RunOptions> {
   };
 }
 
-/** A notebook whose one cell asks a service on this machine's `port` for its answer. */
+/** A notebook whose one cell asks a service on this machine's `port` for its answer, three ways. */
 function computeReachSource(port: number): string {
   return [
     '---',
@@ -150,10 +154,19 @@ function computeReachSource(port: number): string {
     '---',
     '',
     '```ts {#probe}',
-    `export const reached: string = await fetch('http://127.0.0.1:${port}/').then(`,
-    '  response => response.text(),',
-    "  () => 'blocked'",
-    ');',
+    'const tryFetch = (url: string): Promise<string> =>',
+    "  fetch(url).then(response => response.text(), () => 'blocked');",
+    'const trySocket = (url: string): Promise<string> =>',
+    '  new Promise(resolve => {',
+    '    const socket = new WebSocket(url);',
+    "    socket.onopen = () => resolve('open');",
+    "    socket.onclose = () => resolve('blocked');",
+    '  });',
+    'export const reached: string = [',
+    `  await tryFetch('http://127.0.0.1:${port}/'),`,
+    `  await tryFetch('http://localhost.:${port}/dot'),`,
+    `  await trySocket('ws://127.0.0.1:${port}/socket')`,
+    "].join(' ');",
     '```'
   ].join('\n');
 }
