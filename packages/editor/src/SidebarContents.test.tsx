@@ -2,13 +2,14 @@ import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {LinkProvider} from '@typerionlabs/ui';
 import {useState} from 'react';
-import {expect, onTestFinished, test, vi} from 'vitest';
+import {beforeEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
 import {createDeferred} from '#/async.fixture.ts';
+import {resetBrowserStore} from '#/browserStore.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
@@ -27,6 +28,8 @@ const PHONE = {width: 390, height: 844};
 /*
  * Tests.
  */
+
+beforeEach(resetBrowserStore);
 
 test('New notebook honors a changing creation policy', async () => {
   const store = createBrowserStore();

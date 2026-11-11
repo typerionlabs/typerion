@@ -2,7 +2,7 @@ import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import {afterEach, beforeEach, expect, onTestFinished, test, vi} from 'vitest';
 
 import {createDeferred} from '#/async.fixture.ts';
-import {createClosedPageStore} from '#/browserStore.fixture.ts';
+import {createClosedPageStore, resetBrowserStore} from '#/browserStore.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
 import {createDraftSaver} from '#/draftSaver.ts';
 import type {SaveState} from '#/draftSaver.ts';
@@ -26,13 +26,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-beforeEach(async () => {
-  localStorage.clear();
-  const store = createBrowserStore();
-  for (const {id} of await store.list()) {
-    await store.remove(id);
-  }
-});
+beforeEach(resetBrowserStore);
 
 test('a saved edit is what a new page opens', async () => {
   const {id} = await createBrowserStore().create();
