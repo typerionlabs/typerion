@@ -1,3 +1,4 @@
+import {parser} from '@lezer/javascript';
 // The plain JavaScript build. WebKit runs the WebAssembly build wrongly now and then: a parse of a valid
 // module fails at its last bracket, though the same text parses again at once.
 import {parse} from 'es-module-lexer/js';
@@ -15,27 +16,53 @@ export type TypeScriptImport = {
   readonly isTypeOnly: boolean;
 };
 
+type SyntaxNode = ReturnType<typeof typeScriptParser.parse>['topNode'];
+
+/*
+ * Constants.
+ */
+
+const typeScriptParser = parser.configure({dialect: 'ts jsx'});
+const moduleOwnerNames: Record<string, true> = {
+  DynamicImport: true,
+  ImportType: true,
+  ImportDeclaration: true,
+  ExportDeclaration: true
+};
+
 /**
  * Every module a TypeScript cell imports or re-exports by a string literal, in source order, with an
- * import in a comment or a string left out. `undefined` for a source the module lexer can't read, such as
- * one with JSX, whose imports only a compiler can find.
+ * import in a comment or a string left out. Returns `undefined` when a module specifier cannot be read.
  */
 export function listTypeScriptImports(source: string): readonly TypeScriptImport[] | undefined {
   const lexed = lexModule(source)?.[0];
   if (lexed === undefined) {
-    return undefined;
+    return parseTypeScriptImports(source);
   }
-  return lexed.flatMap(entry => {
-    if (typeof entry.specifier !== 'string') {
-      return [];
+  const imports: TypeScriptImport[] = [];
+  appendImports(imports, lexed, 0);
+  return imports;
+}
+
+/** Whether the module declares a default, including anonymous values with no authored name token. */
+export function checkHasTypeScriptDefaultExport(source: string): boolean {
+  const lexed = lexModule(source);
+  if (lexed !== undefined) {
+    return lexed[1].some(checkIsDefaultExport);
+  }
+  const root = typeScriptParser.parse(source).topNode;
+  for (let node = root.firstChild; node !== null; node = node.nextSibling) {
+    if (node.name !== 'ExportDeclaration') {
+      continue;
     }
-    // A dynamic import's offsets cover its argument, quotes and all. A static one's leave them out.
-    const isQuoted = entry.type === 'dynamic';
-    const from = isQuoted ? entry.start : entry.start - 1;
-    const to = isQuoted ? entry.end : entry.end + 1;
-    const isTypeOnly = entry.type !== 'dynamic' && entry.typeOnly;
-    return [{specifier: entry.specifier, from, to, isTypeOnly}];
-  });
+    if (
+      node.getChild('default') !== null ||
+      lexModule(source.slice(node.from, node.to))?.[1].some(checkIsDefaultExport) === true
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -75,4 +102,80 @@ function lexModule(source: string): ReturnType<typeof parse> | undefined {
   } catch {
     return undefined;
   }
+}
+
+function parseTypeScriptImports(source: string): readonly TypeScriptImport[] | undefined {
+  const imports: TypeScriptImport[] = [];
+  let hasUnreadModule = false;
+  typeScriptParser.parse(source).iterate({
+    enter(ref) {
+      if (moduleOwnerNames[ref.name] !== true) {
+        return;
+      }
+      const node = ref.node;
+      if (!isModuleOwner(node)) {
+        return;
+      }
+      const lexed = lexImportOwner(source, node);
+      if (lexed === undefined) {
+        hasUnreadModule = true;
+      } else {
+        appendImports(imports, lexed, node.from, node.name === 'ImportType' ? 'type-only' : 'lexer');
+      }
+      return false;
+    }
+  });
+  return hasUnreadModule ? undefined : imports;
+}
+
+function isModuleOwner(node: SyntaxNode): boolean {
+  if (node.name === 'DynamicImport' || node.name === 'ImportType') {
+    return true;
+  }
+  return (
+    node.getChild('String') !== null && (node.name !== 'ExportDeclaration' || node.getChild('from') !== null)
+  );
+}
+
+function lexImportOwner(source: string, node: SyntaxNode): ReturnType<typeof parse>[0] | undefined {
+  const lexed = lexModule(source.slice(node.from, node.to))?.[0];
+  return lexed === undefined && hasParserError(node) ? [] : lexed;
+}
+
+/** @sideEffect Appends quote-inclusive UTF-16 spans to `imports`. */
+function appendImports(
+  imports: TypeScriptImport[],
+  entries: ReturnType<typeof parse>[0],
+  offset: number,
+  mode: 'lexer' | 'type-only' = 'lexer'
+): void {
+  for (const entry of entries) {
+    if (typeof entry.specifier !== 'string') {
+      continue;
+    }
+    // The lexer excludes quotes only for static module specifiers.
+    const isQuoted = entry.type === 'dynamic';
+    imports.push({
+      specifier: entry.specifier,
+      from: offset + entry.start - (isQuoted ? 0 : 1),
+      to: offset + entry.end + (isQuoted ? 0 : 1),
+      isTypeOnly: mode === 'type-only' || (entry.type !== 'dynamic' && entry.typeOnly)
+    });
+  }
+}
+
+function hasParserError(node: SyntaxNode): boolean {
+  if (node.type.isError) {
+    return true;
+  }
+  for (let child = node.firstChild; child !== null; child = child.nextSibling) {
+    if (hasParserError(child)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function checkIsDefaultExport(entry: ReturnType<typeof parse>[1][number]): boolean {
+  return entry.type !== 'reexport-all' && entry.name === 'default';
 }

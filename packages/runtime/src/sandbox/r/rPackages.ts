@@ -4,7 +4,8 @@
  * version needs, since only the archive's bytes are checked against the notebook's lock.
  */
 
-import {blankStringsAndComments} from '#/sandbox/r/rCells.ts';
+import {blankRStringsAndComments} from '@typerionlabs/format/cells';
+
 import {PACKAGE_NAME_PATTERN} from '#/schemas/messages.ts';
 
 /*
@@ -74,7 +75,7 @@ const NEEDED_NAME_PATTERN = new RegExp(String.raw`^\s*(${NAME})`);
  * Only code counts, and the string a `library()` or `require()` names its package by.
  */
 export function listRPackages(source: string): readonly string[] {
-  const code = blankStringsAndComments(source, before => PACKAGE_ARGUMENT_PATTERN.test(before));
+  const code = blankRStringsAndComments(source, before => PACKAGE_ARGUMENT_PATTERN.test(before));
   const attached = [...code.matchAll(ATTACH_PATTERN)].flatMap(match => {
     const isByVariable = match[3] === ',' && CHARACTER_ONLY_PATTERN.test(readCallRest(code, match));
     return isByVariable ? [] : [match[2]];

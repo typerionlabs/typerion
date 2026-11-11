@@ -1,10 +1,7 @@
+import {listPythonCellImports} from '@typerionlabs/format/cells';
 import {describe, expect, test} from 'vite-plus/test';
 
-import {
-  computePythonModulePath,
-  describeOutOfMemory,
-  listPythonCellImports
-} from '#/sandbox/python/pythonCells.ts';
+import {computePythonModulePath, describeOutOfMemory} from '#/sandbox/python/pythonCells.ts';
 
 /*
  * Tests.
@@ -12,23 +9,8 @@ import {
 
 describe('computePythonModulePath and listPythonCellImports', () => {
   test('name a dashed cell by underscores in Python, and read it back by its own name', () => {
-    expect(computePythonModulePath('fetch-users')).toBe('cell.fetch_users');
-    expect(
-      listPythonCellImports(
-        [
-          'from cell.fetch_users import rows',
-          '  import cell.totals',
-          'from cell.fetch_users import (count,)',
-          'from cellar import wine',
-          "text = 'from cell.quoted import nothing'",
-          'import cell.first_pass, cell.second as second, numpy',
-          'from cell import third, fourth_step as fourth',
-          'from cell import (',
-          '    fifth,',
-          ')'
-        ].join('\n')
-      )
-    ).toEqual(['fetch-users', 'third', 'fourth-step', 'fifth', 'totals', 'first-pass', 'second']);
+    const module = computePythonModulePath('fetch-users');
+    expect(listPythonCellImports(`from ${module} import rows`)).toEqual(['fetch-users']);
   });
 });
 

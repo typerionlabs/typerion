@@ -36,8 +36,14 @@ import type {
  * caller applies their edits or spans only while the cell still reads exactly so.
  */
 export type NotebookChecker = {
-  /** Never rejects: a checker that crashed or was stopped answers `crashed`, and the next check recovers. */
-  readonly check: (notebook: Notebook) => Promise<CheckOutcome>;
+  /**
+   * Never rejects. A stopped or crashed checker recovers
+   * on the next check. Imports stay pinned unless updated.
+   */
+  readonly check: (
+    notebook: Notebook,
+    options?: {readonly imports?: 'pinned' | 'update'}
+  ) => Promise<CheckOutcome>;
   readonly hover: (
     at: CellOffset,
     options?: QuestionOptions
@@ -161,8 +167,13 @@ export function createCheckerClient(
   };
 
   /** An answer the worker can't be sent, such as one holding a function, fails that node's import. */
-  const answerResolve = async (current: CheckerWorker, id: number, specifier: string): Promise<void> => {
-    const resolution = await resolveSafely(resolve, specifier);
+  const answerResolve = async (
+    current: CheckerWorker,
+    id: number,
+    specifier: string,
+    pinnedHash: string | undefined
+  ): Promise<void> => {
+    const resolution = await resolveSafely(resolve, specifier, pinnedHash);
     try {
       current.postMessage({kind: 'resolved', id, resolution});
     } catch (error) {
@@ -179,7 +190,7 @@ export function createCheckerClient(
     const started = startWorker();
     started.addEventListener('message', ({data}: {readonly data: CheckerReply}) => {
       if (data.kind === 'resolve') {
-        void answerResolve(started, data.id, data.specifier);
+        void answerResolve(started, data.id, data.specifier, data.pinnedHash);
       } else if (data.kind !== 'progress') {
         const settle = pending.get(data.id);
         pending.delete(data.id);
@@ -282,13 +293,13 @@ export function createCheckerClient(
   };
 
   return {
-    check: notebook => {
+    check: (notebook, options) => {
       const id = nextId;
       nextId += 1;
       const outcome = new Promise<CheckOutcome>(settle => {
         pending.set(id, reply => settle(readCheckOutcome(reply)));
       });
-      send(id, {kind: 'check', id, notebook});
+      send(id, {kind: 'check', id, notebook, importPolicy: options?.imports ?? 'pinned'});
       return outcome;
     },
     hover: (at, options = {}) => ask({feature: 'hover', ...at}, options.signal),
@@ -340,9 +351,13 @@ function checkIsLanguageCell(notebook: Notebook, cellName: string): boolean {
 }
 
 /** A resolver that threw fails its node's import, in the resolver's own words, rather than the check. */
-async function resolveSafely(resolve: DependencyResolver, specifier: string): Promise<DependencyResolution> {
+async function resolveSafely(
+  resolve: DependencyResolver,
+  specifier: string,
+  pinnedHash: string | undefined
+): Promise<DependencyResolution> {
   try {
-    return await resolve(specifier);
+    return await resolve(specifier, pinnedHash);
   } catch (error) {
     return {kind: 'failed', reason: describeError(error)};
   }

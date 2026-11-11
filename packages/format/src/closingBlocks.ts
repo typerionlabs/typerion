@@ -2,7 +2,7 @@ import {parse as parseToml, stringify as stringifyToml, TomlError} from 'smol-to
 import * as v from 'valibot';
 
 import {NotebookFileError, RESERVED_KEYS} from '#/problems.ts';
-import {SHA256_PATTERN} from '#/schemas/notebook.ts';
+import {notebookImportPinsSchema, SHA256_PATTERN} from '#/schemas/notebook.ts';
 import type {Lock, LockEcosystem, LockEntry, LockTables} from '#/types/notebook.ts';
 
 /*
@@ -18,6 +18,8 @@ const LOCK_ECOSYSTEMS: readonly LockEcosystem[] = ['npm', 'pypi', 'cran'];
 
 /** The table of what the pinned packages depend on, with a table per ecosystem under it. */
 const RESOLVED_TABLE = 'resolved';
+
+const IMPORTS_TABLE = 'imports';
 
 /*
  * Schemas.
@@ -96,15 +98,22 @@ export function readLock(source: string, line: number): Lock {
   const resolved = parsed[RESOLVED_TABLE];
   // A `resolved` that holds no tables, such as a string, resolves nothing.
   const isResolvedTable = typeof resolved === 'object' && !Array.isArray(resolved);
-  return {
+  const lock: Lock = {
     packages: readLockTables(parsed, line, ''),
     resolved: isResolvedTable ? readLockTables(resolved, line, `${RESOLVED_TABLE}.`) : {},
     kept: Object.fromEntries(Object.entries(parsed).filter(([key]) => !checkIsReadLockKey(key)))
   };
+  const imports = readImportPins(parsed[IMPORTS_TABLE], line);
+  if (imports === undefined) {
+    return lock;
+  }
+  return {...lock, imports};
 }
 
 export function checkIsReadLockKey(key: string): boolean {
-  return key === RESOLVED_TABLE || (LOCK_ECOSYSTEMS as readonly string[]).includes(key);
+  return (
+    key === RESOLVED_TABLE || key === IMPORTS_TABLE || (LOCK_ECOSYSTEMS as readonly string[]).includes(key)
+  );
 }
 
 export function writeLock(lock: Lock): string {
@@ -114,6 +123,7 @@ export function writeLock(lock: Lock): string {
   // TOML puts a document's top-level values before its first table, so kept values lead.
   const parts = [
     writeKeptToml(keptValues),
+    writeImportPins(lock.imports),
     ...LOCK_ECOSYSTEMS.map(ecosystem => writeLockTable(ecosystem, lock.packages[ecosystem])),
     ...LOCK_ECOSYSTEMS.map(ecosystem =>
       writeLockTable(`${RESOLVED_TABLE}.${ecosystem}`, lock.resolved[ecosystem])
@@ -124,6 +134,31 @@ export function writeLock(lock: Lock): string {
     .filter(part => part !== '')
     .join('\n')
     .trimEnd();
+}
+
+function readImportPins(value: unknown, line: number): Readonly<Record<string, string>> | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const parsed = v.safeParse(notebookImportPinsSchema, value);
+  if (!parsed.success) {
+    throw new NotebookFileError(
+      'invalid-lock-entry',
+      line,
+      `The lock's \`imports.${v.getDotPath(parsed.issues[0]) ?? ''}\` ${v.summarize(parsed.issues)}`
+    );
+  }
+  return Object.keys(parsed.output).length === 0 ? undefined : parsed.output;
+}
+
+function writeImportPins(imports: Readonly<Record<string, string>> | undefined): string {
+  if (imports === undefined || Object.keys(imports).length === 0) {
+    return '';
+  }
+  const lines = Object.entries(imports)
+    .toSorted(([left], [right]) => compareLockNames(left, right))
+    .map(([name, hash]) => `${writeTomlKey(name)} = ${writeTomlString(hash)}\n`);
+  return `[${IMPORTS_TABLE}]\n${lines.join('')}`;
 }
 
 function parseLockToml(source: string, line: number): Record<string, unknown> {

@@ -1,4 +1,4 @@
-import {readNotebookFile} from '@typerionlabs/format';
+import {computePublishedNotebookHash, readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vite-plus/test';
 
@@ -105,6 +105,78 @@ describe('createCheckerClient', () => {
     const outcome = await checker.check(NOTEBOOK);
 
     expect(outcome.kind === 'checked' ? outcome.result.problems : outcome).toEqual([]);
+  });
+
+  it('updates a locked notebook import only when requested and then keeps the new pin', async () => {
+    const specifier = 'typerion:@milo/analysis';
+    const snapshot = async (expression: string) => {
+      const source = `---\ntyperion: 1\n---\n\n\`\`\`ts {#result}\nexport const answer = ${expression};\n\`\`\`\n`;
+      return {source, manifest: [], sha256: await computePublishedNotebookHash(source, [])};
+    };
+    const old = await snapshot('42');
+    const updated = await snapshot("'later'");
+    const newer = await snapshot('43');
+    const publication = {latest: updated};
+    const resolve: DependencyResolver = async (name, hash) => {
+      if (name !== specifier) {
+        return {kind: 'missing'};
+      }
+      if (hash === old.sha256) {
+        return {kind: 'notebook', snapshot: old};
+      }
+      if (hash === updated.sha256) {
+        return {kind: 'notebook', snapshot: updated};
+      }
+      return {kind: 'notebook', snapshot: publication.latest};
+    };
+    const root = readNotebook(`---
+typerion: 1
+---
+
+\`\`\`ts {#use}
+import {answer} from '${specifier}';
+export const exact: 42 = answer;
+\`\`\`
+
+\`\`\`toml {.lock}
+[imports]
+"${specifier}" = "${old.sha256}"
+\`\`\`
+`);
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolve);
+
+    const pinned = await checker.check(root);
+    expect(pinned.kind).toBe('checked');
+    if (pinned.kind !== 'checked') {
+      throw new Error(pinned.message);
+    }
+    expect(pinned.result.problems).toEqual([]);
+    expect(pinned.result.importPins).toEqual({[specifier]: old.sha256});
+
+    const refreshed = await checker.check(root, {imports: 'update'});
+    expect(refreshed.kind).toBe('checked');
+    if (refreshed.kind !== 'checked') {
+      throw new Error(refreshed.message);
+    }
+    expect(refreshed.result.problems).toEqual([
+      expect.objectContaining({kind: 'cell', cell: 'use', code: 'ts2322', severity: 'error'})
+    ]);
+    expect(refreshed.result.importPins).toEqual({[specifier]: updated.sha256});
+    if (refreshed.result.importPins === undefined) {
+      throw new Error('Expected updated import pins.');
+    }
+
+    publication.latest = newer;
+    const frozen = await checker.check({
+      ...root,
+      lock: {...root.lock, imports: refreshed.result.importPins}
+    });
+    expect(frozen.kind).toBe('checked');
+    if (frozen.kind !== 'checked') {
+      throw new Error(frozen.message);
+    }
+    expect(frozen.result.importPins).toEqual({[specifier]: updated.sha256});
+    expect(frozen.result.problems).toEqual(refreshed.result.problems);
   });
 
   it("fails a node's import in the resolver's words when the resolver throws", async () => {

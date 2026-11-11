@@ -1,3 +1,5 @@
+export {blankRStringsAndComments, listPythonCellImports, listRCellImports} from '#/cells/cellImports.ts';
+export {checkIsNodeSpecifier} from '#/cells/nodeSpecifier.ts';
 export {listPythonExports} from '#/cells/pythonCells.ts';
 export {listRExportPositions, listRExports, R_ONLY} from '#/cells/rCells.ts';
 export {
@@ -16,5 +18,9 @@ export {
 } from '#/cells/textPlaceholders.ts';
 export type {TextCitation, TextPlaceholder, TextSegment} from '#/cells/textPlaceholders.ts';
 export {createTextMarkdown} from '#/cells/textMarkdown.ts';
-export {listTypeScriptExportPositions, listTypeScriptImports} from '#/cells/typeScriptCells.ts';
+export {
+  checkHasTypeScriptDefaultExport,
+  listTypeScriptExportPositions,
+  listTypeScriptImports
+} from '#/cells/typeScriptCells.ts';
 export type {TypeScriptImport} from '#/cells/typeScriptCells.ts';

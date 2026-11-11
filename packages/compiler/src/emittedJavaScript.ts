@@ -11,6 +11,8 @@ import type {LoopNode} from '#/loopGuard.ts';
 export type EmittedModule = {
   readonly javascript: string;
   readonly exportNames: readonly string[];
+  /** Bare-star exports need the target's catalog before their names are known. */
+  readonly exportAllSpecifiers: readonly string[];
   readonly importSpecifiers: readonly string[];
   /** Whether the module names something with the loop guard's prefix, which could turn the guard off. */
   readonly usesReservedName: boolean;
@@ -49,9 +51,22 @@ export function readEmittedModule(javascript: string): EmittedModule | undefined
       imports.push({at: node.start, specifier});
     }
   });
+  const exportNames: string[] = [];
+  const exportAllSpecifiers: string[] = [];
+  for (const statement of program.body) {
+    exportNames.push(...listExportNames(statement));
+    if (
+      statement.type === 'ExportAllDeclaration' &&
+      (statement.exported === null || statement.exported === undefined) &&
+      typeof statement.source.value === 'string'
+    ) {
+      exportAllSpecifiers.push(statement.source.value);
+    }
+  }
   return {
     javascript: guardLoops(javascript, loops),
-    exportNames: program.body.flatMap(listExportNames),
+    exportNames,
+    exportAllSpecifiers,
     importSpecifiers: imports.toSorted((left, right) => left.at - right.at).map(entry => entry.specifier),
     usesReservedName
   };

@@ -1,7 +1,7 @@
 import {readNotebookFile} from '@typerionlabs/format';
 import {describe, expect, it} from 'vite-plus/test';
 
-import {checkIsNodeSpecifier, computeBaseFiles, computeNotebookProgram} from '#/notebookProgram.ts';
+import {computeBaseFiles, computeNotebookProgram} from '#/notebookProgram.ts';
 
 /*
  * Constants.
@@ -37,18 +37,6 @@ describe('computeNotebookProgram', () => {
     const {files} = computeNotebookProgram(notebook.cells, []);
     expect(files.get('/notebook/cells/fit.ts')).toBe('export declare const count: number;');
     expect(files.get('/notebook/cells/not-run-yet.ts')).toBe('export declare const total: unknown;');
-  });
-});
-
-describe('checkIsNodeSpecifier', () => {
-  it('takes a node, scoped or not, and no built-in module, cell, package or malformed name', () => {
-    expect(checkIsNodeSpecifier('typerion:physics/constants')).toBe(true);
-    expect(checkIsNodeSpecifier('typerion:@lab/constants')).toBe(true);
-    expect(checkIsNodeSpecifier('typerion:view')).toBe(false);
-    expect(checkIsNodeSpecifier('cell:constants')).toBe(false);
-    expect(checkIsNodeSpecifier('physics/constants')).toBe(false);
-    expect(checkIsNodeSpecifier('typerion:Physics/constants')).toBe(false);
-    expect(checkIsNodeSpecifier('typerion:physics/constants/light')).toBe(false);
   });
 });
 

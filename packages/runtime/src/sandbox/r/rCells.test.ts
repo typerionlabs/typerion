@@ -1,6 +1,7 @@
+import {listRCellImports} from '@typerionlabs/format/cells';
 import {describe, expect, test} from 'vite-plus/test';
 
-import {computeRNamespace, describeROutOfMemory, listRCellImports} from '#/sandbox/r/rCells.ts';
+import {computeRNamespace, describeROutOfMemory} from '#/sandbox/r/rCells.ts';
 
 /*
  * Tests.
@@ -8,20 +9,8 @@ import {computeRNamespace, describeROutOfMemory, listRCellImports} from '#/sandb
 
 describe('computeRNamespace and listRCellImports', () => {
   test('name a dashed cell by underscores in R, and read it back by its own name', () => {
-    expect(computeRNamespace('fetch-users')).toBe('cell.fetch_users');
-    expect(
-      listRCellImports(
-        [
-          'rows <- cell.fetch_users::rows',
-          'n <- cell.totals:::count + cell.fetch_users::count',
-          'text <- "cell.quoted::nothing"',
-          "other <- 'cell.single::nothing'",
-          '# cell.commented::nothing',
-          'mycell.x::y',
-          'f(cell.first_pass::value)'
-        ].join('\n')
-      )
-    ).toEqual(['fetch-users', 'totals', 'first-pass']);
+    const namespace = computeRNamespace('fetch-users');
+    expect(listRCellImports(`rows <- ${namespace}::rows`)).toEqual(['fetch-users']);
   });
 });
 

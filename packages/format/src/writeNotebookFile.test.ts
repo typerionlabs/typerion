@@ -201,6 +201,61 @@ const CASES: readonly WriteCase[] = [
  */
 
 describe('writeNotebookFile', () => {
+  it('round-trips exact notebook pins with package pins and kept lock tables', () => {
+    const notebook = {
+      ...EMPTY_NOTEBOOK,
+      lock: {
+        packages: {npm: {chart: {version: '1.2.3', sha256: HASH}}},
+        resolved: {pypi: {dep: {version: '2.0.0', sha256: undefined}}},
+        kept: {note: 'kept', extra: {enabled: true}},
+        imports: {'typerion:milo/analysis': HASH, 'typerion:@milo/data-set': 'b'.repeat(64)}
+      }
+    };
+    const source = writeNotebookFile(notebook);
+    const result = readNotebookFile(source);
+
+    expect(source).toContain('[imports]');
+    expect(result.problems).toEqual([]);
+    expect(result.notebook).toEqual(notebook);
+  });
+
+  it.each([
+    ['omitted', EMPTY_NOTEBOOK],
+    ['empty', {...EMPTY_NOTEBOOK, lock: {...EMPTY_NOTEBOOK.lock, imports: {}}}]
+  ])('omits an %s imports table when writing', (_label, notebook) => {
+    const source = writeNotebookFile(notebook);
+    const result = readNotebookFile(source);
+
+    expect(source).not.toContain('[imports]');
+    expect(result.problems).toEqual([]);
+    expect(result.notebook).toEqual(EMPTY_NOTEBOOK);
+  });
+
+  it.each([
+    ['typerion:view', HASH],
+    ['typerion:@milo/', HASH],
+    ['typerion:Milo/data', HASH],
+    ['typerion:milo/data/extra', HASH],
+    ['typerion:milo/data', 'abc'],
+    ['typerion:milo/data', 'A'.repeat(64)],
+    ['typerion:milo/data', 'g'.repeat(64)]
+  ])('refuses an invalid notebook pin at the writer boundary: %s = %j', (specifier, hash) => {
+    const notebook = {
+      ...EMPTY_NOTEBOOK,
+      lock: {...EMPTY_NOTEBOOK.lock, imports: {[specifier]: hash}}
+    };
+
+    expect(() => writeNotebookFile(notebook)).toThrow(NotebookWriteError);
+  });
+
+  it('refuses a kept imports table that would collide with notebook pins', () => {
+    const notebook = withLock({kept: {imports: {'typerion:milo/data': HASH}}});
+
+    expect(() => writeNotebookFile(notebook)).toThrow(
+      expect.objectContaining({name: 'NotebookWriteError', code: 'reserved-key'})
+    );
+  });
+
   it.each(CASES)('%s', (_label, notebook, refusal) => {
     if (refusal !== undefined) {
       expect(() => writeNotebookFile(notebook)).toThrow(

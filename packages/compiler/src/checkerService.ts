@@ -35,15 +35,17 @@ export function serveNotebookChecker(
   const resolvers = new Map<number, (resolution: DependencyResolution) => void>();
   // `let` because each question to the page takes the next id.
   let nextResolveId = 0;
-  const resolve: DependencyResolver = specifier => {
+  const resolve: DependencyResolver = (specifier, pinnedHash) => {
     const id = nextResolveId;
     nextResolveId += 1;
-    port.postMessage({kind: 'resolve', id, specifier});
+    port.postMessage({kind: 'resolve', id, specifier, pinnedHash});
     return new Promise(settle => resolvers.set(id, settle));
   };
   const check = async (request: Extract<CheckerRequest, {kind: 'check'}>): Promise<void> => {
     try {
-      const result = await buildNotebook(await readTools(), request.notebook, resolve);
+      const result = await buildNotebook(await readTools(), request.notebook, resolve, {
+        imports: request.importPolicy
+      });
       port.postMessage({kind: 'checked', id: request.id, result});
     } catch (error) {
       port.postMessage({kind: 'crashed', id: request.id, message: describeError(error)});

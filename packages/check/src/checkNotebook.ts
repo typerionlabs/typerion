@@ -41,10 +41,12 @@ export type CheckResult = {
 
 /**
  * Finds what a `typerion:<workspace>/<name>` import brings. `unchecked` is a node this checker can't
- * read, such as another author's notebook, which checks as if its module were absent.
+ * read, such as another author's notebook, which checks as if its module were absent. `pinnedHash`
+ * identifies the requested published snapshot when the notebook has a lock for that import.
  */
 export type ImportResolver = (
-  specifier: string
+  specifier: string,
+  pinnedHash?: string
 ) => Promise<DependencyResolution | {readonly kind: 'unchecked'}>;
 
 /*
@@ -83,8 +85,8 @@ export async function checkNotebook(
     return {problems: fileProblems, notices: []};
   }
   const unchecked = new Set<string>();
-  const result = await buildNotebook(tools, read.notebook, async specifier => {
-    const resolution = await resolve(specifier);
+  const result = await buildNotebook(tools, read.notebook, async (specifier, pinnedHash) => {
+    const resolution = await resolve(specifier, pinnedHash);
     if (resolution.kind !== 'unchecked') {
       return resolution;
     }

@@ -3,7 +3,7 @@
  * or cookies.
  */
 
-import {listTypeScriptImports} from '@typerionlabs/format/cells';
+import {listPythonCellImports, listRCellImports, listTypeScriptImports} from '@typerionlabs/format/cells';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
 
@@ -31,13 +31,9 @@ import {installLoopCheck} from '#/sandbox/loopCheck.ts';
 import {checkIsModuleLoadFailure, importModule} from '#/sandbox/moduleLoad.ts';
 import {createPackageGlobals} from '#/sandbox/packageGlobals.ts';
 import {createStyleMirror} from '#/sandbox/packageStyles.ts';
-import {
-  computePythonModulePath,
-  describeOutOfMemory,
-  listPythonCellImports
-} from '#/sandbox/python/pythonCells.ts';
+import {computePythonModulePath, describeOutOfMemory} from '#/sandbox/python/pythonCells.ts';
 import {createPythonLane} from '#/sandbox/python/pythonLane.ts';
-import {computeRNamespace, describeROutOfMemory, listRCellImports} from '#/sandbox/r/rCells.ts';
+import {computeRNamespace, describeROutOfMemory} from '#/sandbox/r/rCells.ts';
 import {createRLane} from '#/sandbox/r/rLane.ts';
 import {computeReactModuleSource, REACT_MODULE_SPECIFIER} from '#/sandbox/reactModule.ts';
 import {prepareReaderFileInputs} from '#/sandbox/readerFiles.ts';

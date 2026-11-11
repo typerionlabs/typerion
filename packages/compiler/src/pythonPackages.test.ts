@@ -65,7 +65,8 @@ describe('locked Python package preparation', () => {
     const network = wheelFetch([wheel('different-project')]);
     const loadResolver = vi.fn<() => Promise<PythonPackageResolver>>();
     const result = await createPythonPackageTools(network, loadResolver).prepare(
-      await notebook('from milo_typed import label', {'different-project': PIN}, {'different-project': PIN})
+      await notebook('from milo_typed import label', {'different-project': PIN}, {'different-project': PIN}),
+      'locked'
     );
 
     expect(result.packageFailures).toEqual([]);
@@ -305,6 +306,43 @@ describe('locked Python package preparation', () => {
 });
 
 describe('lazy native resolution integration', () => {
+  it('refuses a mismatched saved lock without loading the resolver', async () => {
+    const resolve = vi
+      .fn<PythonPackageResolver['resolve']>()
+      .mockResolvedValue(resolved([wheel('milo-typed')]));
+    const loadResolver = vi.fn(async () => ({resolve}));
+    const network = wheelFetch([]);
+    const tools = createPythonPackageTools(network, loadResolver);
+    const result = await tools.prepare(await notebook('import milo_typed', {'milo-typed': PIN}), 'locked');
+
+    expect(result.problems[0]?.code).toBe('pypi-unlocked');
+    expect(result.packageFailures[0]).toMatchObject({
+      name: 'milo-typed',
+      reason: expect.stringMatching(/re-resolve and save.*before publishing/i)
+    });
+    expect(result.environment).toBeUndefined();
+    expect(loadResolver).not.toHaveBeenCalled();
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it('does not reuse a newly resolved draft environment under locked policy', async () => {
+    const resolve = vi
+      .fn<PythonPackageResolver['resolve']>()
+      .mockResolvedValue(resolved([wheel('milo-typed')]));
+    const tools = createPythonPackageTools(wheelFetch([]), async () => ({resolve}));
+    const draft = await notebook('import milo_typed', {'milo-typed': PIN});
+
+    const author = await tools.prepare(draft, 'resolve');
+    expect(author.packageFailures).toEqual([]);
+    expect(author.sources.get('milo_typed.py')).toContain('def label');
+    expect(resolve).toHaveBeenCalledOnce();
+
+    const published = await tools.prepare(draft, 'locked');
+    expect(published.problems[0]?.code).toBe('pypi-unlocked');
+    expect(published.environment).toBeUndefined();
+    expect(resolve).toHaveBeenCalledOnce();
+  });
+
   it('fills an explicit root digest and records the complete closure with its root witness and SDK packages', async () => {
     const resolution = resolved(
       [wheel('milo-typed'), wheel('dependency', 'wrongModule')],

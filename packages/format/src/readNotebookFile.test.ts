@@ -58,6 +58,71 @@ const MALFORMED_HEADER_NAMES = ['', '""', '%zz', '%2', '%C3%28', '%ED%A0%80', '%
  */
 
 describe('readNotebookFile', () => {
+  it('reads canonical notebook pins as imports alongside package pins and kept tables', () => {
+    const hash = 'a'.repeat(64);
+    const otherHash = 'b'.repeat(64);
+    const source = [
+      '---',
+      'typerion: 1',
+      '---',
+      '',
+      '```toml {.lock}',
+      'note = "kept"',
+      '[imports]',
+      `"typerion:milo/analysis" = "${hash}"`,
+      `"typerion:@milo/data-set" = "${otherHash}"`,
+      '[npm]',
+      'chart = "1.2.3"',
+      '[extra]',
+      'enabled = true',
+      '```'
+    ].join('\n');
+    const result = readNotebookFile(source);
+
+    expect(result.problems).toEqual([]);
+    expect(result.notebook?.lock).toEqual({
+      imports: {'typerion:milo/analysis': hash, 'typerion:@milo/data-set': otherHash},
+      packages: {npm: {chart: {version: '1.2.3', sha256: undefined}}},
+      resolved: {},
+      kept: {note: 'kept', extra: {enabled: true}}
+    });
+  });
+
+  it.each(['', '[imports]'])('omits notebook pins when the lock has no pins: %j', table => {
+    const source = ['---', 'typerion: 1', '---', '', '```toml {.lock}', table, '```'].join('\n');
+    const result = readNotebookFile(source);
+
+    expect(result.problems).toEqual([]);
+    expect(result.notebook?.lock).toEqual({packages: {}, resolved: {}, kept: {}});
+  });
+
+  it.each([
+    ['typerion:view', `"${'a'.repeat(64)}"`],
+    ['typerion:@milo/', `"${'a'.repeat(64)}"`],
+    ['typerion:Milo/data', `"${'a'.repeat(64)}"`],
+    ['typerion:milo/data/extra', `"${'a'.repeat(64)}"`],
+    ['typerion:milo/data', '"abc"'],
+    ['typerion:milo/data', `"${'A'.repeat(64)}"`],
+    ['typerion:milo/data', `"${'g'.repeat(64)}"`],
+    ['typerion:milo/data', '123'],
+    ['typerion:milo/data', `{sha256 = "${'a'.repeat(64)}"}`]
+  ])('refuses an invalid notebook pin in the wire: %s = %s', (specifier, value) => {
+    const source = [
+      '---',
+      'typerion: 1',
+      '---',
+      '',
+      '```toml {.lock}',
+      '[imports]',
+      `"${specifier}" = ${value}`,
+      '```'
+    ].join('\n');
+    const result = readNotebookFile(source);
+
+    expect(result.notebook).toBeUndefined();
+    expect(result.problems).toEqual(expect.arrayContaining([expect.objectContaining({severity: 'error'})]));
+  });
+
   it("gives each cell's line and its source's first line, in cell order", () => {
     expect(readNotebookFile(FILE).positions).toEqual([
       {name: 'text', line: 5, sourceLine: 5},

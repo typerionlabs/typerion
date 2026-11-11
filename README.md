@@ -228,6 +228,30 @@ the full held manifest. Visibility separately controls clock ticks.
 The app's Mod+B, Mod+E and Mod+Shift+Enter shortcuts also work from focused views and figures.
 Keys handled inside a view's widget stay local.
 
+## Compiler notebook imports
+
+A compiler `DependencyResolver` receives the authored `typerion:workspace/notebook` specifier and
+its saved hash, when pinned. Return `{kind: 'notebook', snapshot}` for a published notebook.
+The snapshot contains the exact file `source`, its `sha256`, and its attachment `manifest`.
+The compiler recomputes the source-and-manifest digest and checks both the supplied and requested
+hashes before reading the source. See the [snapshot contract](packages/format/SPEC.md#published-notebook-snapshots).
+
+The last code cell is the notebook's public entry. Its real sibling and notebook dependencies form
+one checked graph with private, hash-qualified module identities. A successful build includes this
+captured graph in `built.dependencies`, separate from the root's `javascriptByCell`.
+Each captured notebook's optional `moduleByBuiltIn` maps SDK names to context-bound module aliases.
+Hosts bind these aliases to the executing cell's SDK context, rather than caching them as cell bodies.
+
+Save `BuildResult.importPins` in `notebook.lock.imports`. Ordinary checks keep those immutable pins.
+Call `checker.check(notebook, {imports: 'update'})`, or pass the same import option as the fourth
+`buildNotebook` argument, to request newer direct publications explicitly. Published dependencies
+must already pin their own notebook imports and npm versions. They never borrow the root's npm pins
+or resolve a new Python package closure.
+
+One captured graph cannot use conflicting PyPI or CRAN versions: Python and R each share one
+interpreter. The compiler refuses the graph and names both notebooks and versions. npm module
+specifiers retain each imported notebook's own version.
+
 ## Published definition positions
 
 A successful `buildNotebook` result includes `built.definitionPositionsByCell`: a map from raw cell
@@ -242,6 +266,13 @@ alias clauses without a local identifier selection, and ambiguous reassignment t
 position. R uses its existing exported-assignment selection. Synthetic data, SQL and text exports
 have no authored declaration position. A missing export position reveals the known whole cell,
 never a guessed offset.
+
+`built.valueExportsByCell` separately catalogs declared runtime value names. A dependency bundle
+has the same catalogs in `valueExportsByModule`, addressed through its captured module identities.
+Each catalog has `names` and `completeness: 'complete' | 'partial'`. Unresolved or ambiguous star
+exports make it partial, so consumers must not infer that an unlisted name is absent. Type-only
+declarations and definition positions are not runtime value catalogs. Names do not promise that
+their values have run or can cross languages.
 
 ## Recorded first-terminal views
 

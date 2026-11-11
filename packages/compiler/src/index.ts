@@ -10,7 +10,8 @@ export type {
   DependencyResolution,
   DependencyResolver,
   PackageFailure,
-  ProblemSeverity
+  ProblemSeverity,
+  ValueExports
 } from '#/types/compile.ts';
 export type {
   CellCompletion,

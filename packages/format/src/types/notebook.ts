@@ -16,6 +16,19 @@ export type Notebook = {
   readonly lock: Lock;
 };
 
+export type PublishedAttachment = {
+  readonly path: string;
+  readonly sha256: string;
+  readonly bytes: number;
+};
+
+export type PublishedNotebookSnapshot = {
+  /** The exact raw notebook-file string. */
+  readonly source: string;
+  readonly sha256: string;
+  readonly manifest: readonly PublishedAttachment[];
+};
+
 export type Cell = TextCell | ScriptCell | DataCell | SqlCell | RCell;
 
 export type CellLanguage = Cell['language'];
@@ -82,6 +95,8 @@ export type LockTables = Readonly<Partial<Record<LockEcosystem, Readonly<Record<
 export type Lock = {
   readonly packages: LockTables;
   readonly resolved: LockTables;
+  /** Published notebook pins, omitted when there are none. */
+  readonly imports?: Readonly<Record<string, string>>;
   /** The lock's other top-level tables and values, kept as written. */
   readonly kept: Readonly<Record<string, unknown>>;
 };

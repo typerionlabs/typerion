@@ -22,11 +22,7 @@ export type SqlSourceCell = {
 
 type Span = {readonly from: number; readonly to: number};
 
-type CellReference = {
-  readonly name: string;
-  readonly cellName: string;
-  readonly exportName: string;
-};
+type CellReference = ReturnType<typeof listSqlTableReferences>[number];
 
 /*
  * Constants.
@@ -81,8 +77,8 @@ export function compileSqlCell(
         : `Object.defineProperty(${TABLE_EXPORT}, 'columnTypes', {value: ${JSON.stringify(columns)}});\n`;
     return {typescript: `${rowType}${rows}${metadata}`, importSpan: {from: 0, to: 0}};
   }
-  const tables = dedupeByName(listTableReferences(source, cellNamesAbove));
-  const parameters = dedupeByName(listParameterReferences(source, cellNamesAbove));
+  const tables = dedupeByName(listSqlTableReferences(source, cellNamesAbove));
+  const parameters = dedupeByName(listSqlParameterReferences(source, cellNamesAbove));
   const header = "import {query} from 'typerion:sql';\nimport {table} from 'typerion:view';\n";
   const tableLocals = tables.map((reference, index) => ({reference, local: `$t${index}`}));
   const parameterLocals = parameters.map((reference, index) => ({reference, local: `$v${index}`}));
@@ -222,7 +218,10 @@ function describeMissingCell(name: string, below: ReadonlySet<string>, above: re
   return `No cell above this one is named \`${name}\`.${hint}`;
 }
 
-function listTableReferences(source: string, cellNamesAbove: readonly string[]): readonly CellReference[] {
+export function listSqlTableReferences(
+  source: string,
+  cellNamesAbove: readonly string[]
+): readonly {readonly name: string; readonly cellName: string; readonly exportName: string}[] {
   const cellBySqlName = mapCellsBySqlName(cellNamesAbove);
   return listSqlTableMentions(source).flatMap((mention): readonly CellReference[] => {
     const [catalog, cellPart, exportPart] = mention.parts;
@@ -239,10 +238,10 @@ function listTableReferences(source: string, cellNamesAbove: readonly string[]):
   });
 }
 
-function listParameterReferences(
+export function listSqlParameterReferences(
   source: string,
   cellNamesAbove: readonly string[]
-): readonly CellReference[] {
+): ReturnType<typeof listSqlTableReferences> {
   const cellBySqlName = mapCellsBySqlName(cellNamesAbove);
   return listSqlParameterMentions(source).flatMap((mention): readonly CellReference[] => {
     const cellName = cellBySqlName.get(mention.cellText.toLowerCase());

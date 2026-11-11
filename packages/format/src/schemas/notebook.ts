@@ -1,6 +1,13 @@
 import * as v from 'valibot';
 
-import type {DataColumnType, Notebook, ReadPart, ResultColumnType} from '#/types/notebook.ts';
+import {checkIsNodeSpecifier} from '#/cells/nodeSpecifier.ts';
+import type {
+  DataColumnType,
+  Notebook,
+  PublishedNotebookSnapshot,
+  ReadPart,
+  ResultColumnType
+} from '#/types/notebook.ts';
 
 /*
  * Constants.
@@ -26,6 +33,29 @@ export const INVISIBLE_TEXT = /^[\s\p{Z}\p{Cf}\p{Cc}]*$/u;
 /*
  * Schemas.
  */
+
+const sha256Schema = v.pipe(v.string(), v.regex(SHA256_PATTERN, 'is not 64 lowercase hex digits.'));
+
+export const PublishedNotebookSnapshotSchema = v.strictObject({
+  source: v.string(),
+  sha256: sha256Schema,
+  manifest: v.pipe(
+    v.array(
+      v.strictObject({
+        path: v.string(),
+        sha256: sha256Schema,
+        bytes: v.pipe(
+          v.number(),
+          v.check(value => Number.isSafeInteger(value) && value >= 0, 'is not a nonnegative safe integer.')
+        )
+      })
+    ),
+    v.check(
+      entries => entries.every((entry, index) => index === 0 || entries[index - 1].path < entry.path),
+      'must have unique paths in ascending UTF-16 code-unit order.'
+    )
+  )
+}) satisfies v.GenericSchema<unknown, PublishedNotebookSnapshot>;
 
 const oneLineSchema = v.pipe(v.string(), v.regex(ONE_LINE, 'holds a line break, which braces cannot.'));
 
@@ -140,6 +170,15 @@ const resolvedLockTablesSchema = v.strictObject({
   pypi: createLockEcosystemSchema(v.union([lockEntrySchema, pythonRootEntrySchema]))
 });
 
+export const notebookImportPinsSchema = v.pipe(
+  v.custom<Record<string, unknown>>(checkIsPlainObject, 'is not a plain table.'),
+  v.check(
+    entries => Object.getOwnPropertyNames(entries).every(checkIsNodeSpecifier),
+    'has a noncanonical notebook specifier.'
+  ),
+  v.record(v.string(), sha256Schema)
+);
+
 export const notebookSchema = v.strictObject({
   title: v.pipe(
     v.string(),
@@ -156,6 +195,7 @@ export const notebookSchema = v.strictObject({
   lock: v.strictObject({
     packages: lockTablesSchema,
     resolved: resolvedLockTablesSchema,
+    imports: v.optional(notebookImportPinsSchema),
     kept: v.record(v.string(), tomlValueSchema)
   })
 }) satisfies v.GenericSchema<unknown, Notebook>;

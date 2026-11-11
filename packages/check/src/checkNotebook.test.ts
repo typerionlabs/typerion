@@ -1,4 +1,5 @@
 import {loadCompileTools} from '@typerionlabs/compiler/node';
+import {computePublishedNotebookHash} from '@typerionlabs/format';
 import {describe, expect, it} from 'vite-plus/test';
 
 import {checkNotebook} from '#/checkNotebook.ts';
@@ -81,6 +82,53 @@ describe('checkNotebook', () => {
       }
     ]);
     expect(notices).toEqual(['Not checked: imports typerion:examples/stars.']);
+  });
+
+  it('checks the pinned publication and rejects a tampered snapshot', async () => {
+    const specifier = 'typerion:@milo/analysis';
+    const snapshot = async (expression: string) => {
+      const source = `---\ntyperion: 1\n---\n\n\`\`\`ts {#result}\nexport const answer = ${expression};\n\`\`\`\n`;
+      return {source, manifest: [], sha256: await computePublishedNotebookHash(source, [])};
+    };
+    const old = await snapshot('42');
+    const latest = await snapshot("'later'");
+    const source = `---
+typerion: 1
+---
+
+\`\`\`ts {#use}
+import {answer} from '${specifier}';
+export const exact: 42 = answer;
+\`\`\`
+
+\`\`\`toml {.lock}
+[imports]
+"${specifier}" = "${old.sha256}"
+\`\`\`
+`;
+    const resolve: ImportResolver = async (name, hash) => {
+      if (name !== specifier) {
+        return {kind: 'missing'};
+      }
+      return {kind: 'notebook', snapshot: hash === old.sha256 ? old : latest};
+    };
+    const tools = await loadCompileTools();
+    const pinned = await checkNotebook(tools, source, resolve);
+    expect(pinned.problems).toEqual([]);
+    expect(pinned.notices).toEqual([]);
+
+    const tampered = await checkNotebook(tools, source, async () => ({
+      kind: 'notebook',
+      snapshot: {...old, source: latest.source}
+    }));
+    expect(tampered.problems).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          severity: 'error',
+          message: `Published notebook hash mismatch for ${specifier}.`
+        })
+      ])
+    );
   });
 
   it("warns, rather than fails, for a package whose types it couldn't fetch, and fails for one npm lacks", async () => {

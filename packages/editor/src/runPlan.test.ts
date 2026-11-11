@@ -104,7 +104,8 @@ test('a Run sends Python cells from their source, in the notebook’s order amon
             ['c', 'export const c = 2;']
           ]),
           moduleUrlByPackage: new Map(),
-          definitionPositionsByCell: new Map()
+          definitionPositionsByCell: new Map(),
+          valueExportsByCell: new Map()
         },
         lockAdditions: {},
         packageFailures: []
@@ -139,7 +140,8 @@ test('a Run retains R source and pins, compiled SQL mode and views, and notebook
             ['last', 'export const last = 2;']
           ]),
           moduleUrlByPackage: new Map(),
-          definitionPositionsByCell: new Map()
+          definitionPositionsByCell: new Map(),
+          valueExportsByCell: new Map()
         },
         lockAdditions: {},
         packageFailures: []
@@ -181,7 +183,8 @@ for (const {name, pins, refusal} of INVALID_CRAN_CASES) {
           built: {
             javascriptByCell: new Map(),
             moduleUrlByPackage: new Map(),
-            definitionPositionsByCell: new Map()
+            definitionPositionsByCell: new Map(),
+            valueExportsByCell: new Map()
           },
           lockAdditions: {},
           packageFailures: []
@@ -209,7 +212,8 @@ test('a Run leaves unused CRAN metadata alone when there is no R source', () => 
         built: {
           javascriptByCell: new Map([['a', 'export const a = 1;']]),
           moduleUrlByPackage: new Map(),
-          definitionPositionsByCell: new Map()
+          definitionPositionsByCell: new Map(),
+          valueExportsByCell: new Map()
         },
         lockAdditions: {},
         packageFailures: []

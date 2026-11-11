@@ -86,9 +86,6 @@ export const BUILT_IN_MODULES_PATH = `${PROGRAM_ROOT}/${BUILT_IN_MODULES_FILE}`;
 
 const DEPENDENCY_EXTENSION = '.tsx';
 
-/** A node such as `typerion:physics/constants`, as against a built-in module such as `typerion:view`. */
-const NODE_SPECIFIER_PATTERN = /^typerion:(?:[a-z][a-z0-9-]*|@[a-z][a-z0-9-]*)\/[a-z][a-z0-9-]*$/;
-
 const JS_IDENTIFIER_PATTERN = /^[A-Za-z_$][\w$]*$/;
 
 /** Words a module can't declare as a name, since it's strict code. */
@@ -271,10 +268,6 @@ export function computeBaseFiles(
 /** Words a message in the author's terms, never by the file the program holds a module in. */
 export function describeProgramPaths(message: string): string {
   return message.replaceAll(`"${CELLS_DIR}/`, '"cell:').replaceAll(`"${DEPS_DIR}/`, '"typerion:');
-}
-
-export function checkIsNodeSpecifier(specifier: string): boolean {
-  return NODE_SPECIFIER_PATTERN.test(specifier);
 }
 
 export function checkIsNotebookSourcePath(path: string): boolean {

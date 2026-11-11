@@ -52,9 +52,19 @@ export function checkReadsBack(notebook: Notebook, text: string): void {
       `The file would not read back, on line ${problem.line}: ${problem.message}`
     );
   }
-  if (!checkIsSameValue(read.notebook, notebook)) {
+  if (!checkIsSameValue(read.notebook, omitEmptyImports(notebook))) {
     throw new NotebookWriteError('read-back-differs', 'The file would read back as a different notebook.');
   }
+}
+
+function omitEmptyImports(notebook: Notebook): Notebook {
+  const imports = notebook.lock.imports;
+  if (imports === undefined || Object.keys(imports).length !== 0) {
+    return notebook;
+  }
+  const lock = {...notebook.lock};
+  delete lock.imports;
+  return {...notebook, lock};
 }
 
 /** A missing key equals one set to `undefined`, as the model treats them. */

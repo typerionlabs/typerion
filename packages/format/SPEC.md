@@ -528,11 +528,14 @@ A fence with the class `.references` holds the notebook's sources as BibTeX. Tex
 
 ### Lock
 
-A fence with the class `.lock` holds the package lock as TOML. Typerion updates checked package pins
-and dependencies. Authors name Python distributions explicitly in `[pypi]`, never by guessing from
-an import. A writer uses the tag `toml`.
+A fence with the class `.lock` holds the package and notebook import lock as TOML. Typerion updates
+checked package pins and dependencies. Authors name Python distributions explicitly in `[pypi]`,
+never by guessing from an import. A writer uses the tag `toml`.
 
 ```toml
+[imports]
+"typerion:milo/analysis" = "<64 lowercase hex digits>"
+
 [npm]
 axios = "1.20.0"
 
@@ -549,6 +552,12 @@ plotly = { version = "7.1.0", sha256 = "<64 hex digits>", root = true, closure_s
 rlang = "1.1.6"
 ```
 
+- `[imports]` pins published notebooks by their exact authored canonical specifiers. A key must be
+  `typerion:workspace/name` or `typerion:@workspace/name`, where each workspace and name starts
+  with a lowercase ASCII letter and continues with lowercase ASCII letters, digits or hyphens.
+  Each value must be the snapshot SHA-256 as 64 lowercase hex digits. A reader rejects malformed
+  keys, values and non-table `imports` with `invalid-lock-entry`; it omits empty imports from the
+  model. `imports` is reserved and must not appear among kept lock keys.
 - `[npm]`, `[pypi]` and `[cran]` pin the packages cells import, by name.
 - `[resolved.npm]` and `[resolved.cran]` pin what those packages depend on.
 - `[resolved.pypi]` records the complete Python environment, including direct pins, with every version
@@ -581,17 +590,32 @@ remains authoritative for dependency, marker and version validation under PEP 50
 | A `sha256` is not 64 hex digits               | `invalid-lock-entry` | `sha256 = "XYZ"`         |
 | A root witness has another value or ecosystem | `invalid-lock-entry` | `root = false`           |
 | A closure digest is malformed or misplaced    | `invalid-lock-entry` | `closure_sha256 = "XYZ"` |
+| An import table or pin is malformed           | `invalid-lock-entry` | `imports = "x"`          |
 
 A TOML syntax error reports the line TOML names. Every other lock error reports the lock fence's
 opening line.
 
-A writer writes the ecosystems in the order `npm`, `pypi`, `cran`, then the `resolved` tables in the
-same order, then the kept tables. Top-level values that aren't tables, which TOML must put before any
-table, come first. It sorts entries by name, by Unicode code point once lowercased, then by code point,
-so the order never depends on the runtime's locale and `R6` sorts among the lowercase names. It
-writes an entry with a hash or root witness as an inline table on one line, and every other entry as a
-version string. A writer leaves out an ecosystem with no entries, and leaves out the lock block when
-the lock is empty.
+A writer writes `imports`, then the ecosystems in the order `npm`, `pypi`, `cran`, then the
+`resolved` tables in the same order, then the kept tables. Top-level values that aren't tables,
+which TOML must put before any table, come first. It sorts entries by name, by Unicode code point
+once lowercased, then by code point, so the order never depends on the runtime's locale and `R6`
+sorts among the lowercase names. It writes an entry with a hash or root witness as an inline table
+on one line, and every other package entry as a version string. A writer omits empty imports and
+ecosystems, and leaves out the lock block when the lock is empty.
+
+### Published notebook snapshots
+
+A published notebook snapshot contains the exact raw notebook-file string as `source`, its snapshot
+digest as `sha256`, and an attachment `manifest`. Each manifest entry is a strict object with a
+`path` string, a `sha256` of 64 lowercase hexadecimal digits, and a nonnegative safe-integer `bytes`
+count. The snapshot is also a strict object. Manifest paths must be unique and strictly ascending
+in UTF-16 code-unit order.
+
+The snapshot digest is SHA-256 over the UTF-8 encoding of `JSON.stringify(source)`, one newline,
+and a compact JSON manifest array. Each entry's object keys appear in the fixed order `path`,
+`sha256`, `bytes`. Encode the digest as lowercase hexadecimal. Neither source nor paths are
+normalized. The snapshot digest covers the manifest metadata; it is not a substitute for checking
+attachment bytes against their hashes.
 
 ## What a writer writes
 
@@ -635,6 +659,8 @@ The schema holds what can be checked of one value alone:
   not empty.
 - A `sha256` or `closureSha256` is 64 lowercase hex digits, and an ecosystem in the lock has entries.
   `closureSha256` is permitted only on a resolved Python entry with `isRoot: true`.
+- Import pins use canonical notebook specifiers and 64 lowercase hexadecimal digits. An empty
+  `imports` mapping writes as omitted.
 - A title is `""` or holds something visible. A kept front matter value is text, a finite number, a
   boolean, `null`, or a list or plain mapping of them. A kept lock value is the same, without `null`
   and with dates.
@@ -774,11 +800,12 @@ otherwise.
 
 ### The lock
 
-| Key        | Type   | Meaning                                                   |
-| ---------- | ------ | --------------------------------------------------------- |
-| `packages` | object | By ecosystem, then package name: `{"version", "sha256"}`. |
-| `resolved` | object | The same, for the `[resolved.*]` tables.                  |
-| `kept`     | object | The kept tables and their values.                         |
+| Key        | Type   | Meaning                                                     |
+| ---------- | ------ | ----------------------------------------------------------- |
+| `packages` | object | By ecosystem, then package name: `{"version", "sha256"}`.   |
+| `resolved` | object | The same, for the `[resolved.*]` tables.                    |
+| `imports`  | object | Optional published notebook specifiers and snapshot hashes. |
+| `kept`     | object | The kept tables and their values.                           |
 
 `sha256` is `null` for an entry with no hash. A resolved Python root has `isRoot: true` and may have
 `closureSha256`; a root without it is partial data. An ecosystem with no entries is left out.

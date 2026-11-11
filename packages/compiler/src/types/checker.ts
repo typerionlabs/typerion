@@ -57,7 +57,12 @@ export type LanguageAnswer = {
 }[LanguageFeature];
 
 export type CheckerRequest =
-  | {readonly kind: 'check'; readonly id: number; readonly notebook: Notebook}
+  | {
+      readonly kind: 'check';
+      readonly id: number;
+      readonly notebook: Notebook;
+      readonly importPolicy: 'pinned' | 'update';
+    }
   | {readonly kind: 'ask'; readonly id: number; readonly question: LanguageQuestion}
   | {readonly kind: 'resolved'; readonly id: number; readonly resolution: DependencyResolution};
 
@@ -67,7 +72,12 @@ export type CheckerRequest =
 export type CheckerReply =
   | (CheckOutcome & {readonly id: number})
   | {readonly kind: 'answered'; readonly id: number; readonly answer: LanguageAnswer}
-  | {readonly kind: 'resolve'; readonly id: number; readonly specifier: string}
+  | {
+      readonly kind: 'resolve';
+      readonly id: number;
+      readonly specifier: string;
+      readonly pinnedHash: string | undefined;
+    }
   | {readonly kind: 'progress'};
 
 /** The worker as the page sees it, which a test can stand in for. */

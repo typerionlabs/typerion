@@ -65,7 +65,7 @@ export function createPythonPackageTools(
     environment: {readonly key: string; readonly pending: Promise<PreparedEnvironment>} | undefined;
   } = {current: undefined, environment: undefined};
 
-  async function prepare(notebook: Notebook): Promise<PythonPackageCheck> {
+  async function prepare(notebook: Notebook, policy: 'resolve' | 'locked'): Promise<PythonPackageCheck> {
     const imports = notebook.cells
       .flatMap(cell =>
         cell.language === 'py'
@@ -83,6 +83,16 @@ export function createPythonPackageTools(
       if (roots.size === 0) {
         await checkModules(undefined, roots, modules);
         return emptyCheck();
+      }
+      if (policy === 'locked' && !checkHasSameRoots(roots, resolved)) {
+        const name = [...roots.keys()][0] ?? 'Python packages';
+        throw namedError(
+          name,
+          new PythonPackageError(
+            'unlocked',
+            `Python package ${name} needs a complete lock. Re-resolve and save the Python package lock before publishing.`
+          )
+        );
       }
       const environment = await readEnvironment(roots, resolved);
       await checkModules(environment, roots, modules);
@@ -227,8 +237,9 @@ export function createPythonPackageTools(
   }
 
   return {
-    prepare: (notebook: Notebook): Promise<PythonPackageCheck> => {
+    prepare: (notebook: Notebook, policy: 'resolve' | 'locked' = 'resolve'): Promise<PythonPackageCheck> => {
       const key = JSON.stringify([
+        policy,
         notebook.lock.packages.pypi,
         notebook.lock.resolved.pypi,
         notebook.cells.filter(cell => cell.language === 'py').map(cell => [cell.name, cell.source])
@@ -236,7 +247,7 @@ export function createPythonPackageTools(
       if (state.current?.key === key) {
         return state.current.pending;
       }
-      const pending = prepare(notebook).then(result => {
+      const pending = prepare(notebook, policy).then(result => {
         if (result.packageFailures.length > 0 && state.current?.pending === pending) {
           state.current = undefined;
         }

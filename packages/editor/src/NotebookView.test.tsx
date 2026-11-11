@@ -197,7 +197,8 @@ test('Preview keeps its captured author draft when the pending check fills its P
       built: {
         javascriptByCell: new Map(),
         moduleUrlByPackage: new Map(),
-        definitionPositionsByCell: new Map()
+        definitionPositionsByCell: new Map(),
+        valueExportsByCell: new Map()
       }
     }
   });
@@ -514,7 +515,8 @@ function successfulCheck(notebook: Notebook): CheckOutcome {
       built: {
         javascriptByCell: new Map(notebook.cells.map(cell => [cell.name, cell.source])),
         moduleUrlByPackage: new Map([['example', 'https://esm.sh/example@1.0.0']]),
-        definitionPositionsByCell: new Map()
+        definitionPositionsByCell: new Map(),
+        valueExportsByCell: new Map()
       }
     }
   };

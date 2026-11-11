@@ -1,5 +1,13 @@
 import type {Cell, LockEntry, Notebook} from '@typerionlabs/format';
-import {listPythonExports, listRExports, listTypeScriptImports} from '@typerionlabs/format/cells';
+import {
+  checkIsNodeSpecifier,
+  listPythonCellImports,
+  listPythonExports,
+  listRExports,
+  listRCellImports,
+  listTypeScriptImports
+} from '@typerionlabs/format/cells';
+import {CELL_NAME_PATTERN} from '@typerionlabs/format/schemas';
 import type {PythonNamedPin} from '@typerionlabs/python';
 import {normalizePythonPackageName} from '@typerionlabs/python/names';
 
@@ -8,13 +16,22 @@ import type {CompileTools} from '#/compileTools.ts';
 import {readDefinitionPositions} from '#/definitionPositions.ts';
 import {readEmittedModule} from '#/emittedJavaScript.ts';
 import type {EmittedModule} from '#/emittedJavaScript.ts';
+import {computeNotebookExportCatalog} from '#/notebookExportCatalog.ts';
+import {acquireNotebookImports} from '#/notebookImportAcquisition.ts';
 import {
-  checkIsNodeSpecifier,
-  computeBaseFiles,
-  computeNotebookProgram,
-  describeProgramPaths
-} from '#/notebookProgram.ts';
-import type {NotebookProgram, ProgramCell, ProgramDependency} from '#/notebookProgram.ts';
+  captureNotebookImports,
+  prepareNotebookImports,
+  readDependencyModules
+} from '#/notebookImportBuild.ts';
+import type {PreparedNotebookImports} from '#/notebookImportBuild.ts';
+import {checkIsPrivateNotebookImport, selectImportedNotebook} from '#/notebookImportModules.ts';
+import {
+  computeNotebookPackageConflicts,
+  computePythonNotebookPackageConflicts
+} from '#/notebookImportPackages.ts';
+import {readResolvedImportProblems} from '#/notebookImportVisibility.ts';
+import {computeBaseFiles, computeNotebookProgram, describeProgramPaths} from '#/notebookProgram.ts';
+import type {NotebookProgram, ProgramCell} from '#/notebookProgram.ts';
 import {
   computeLockAdditions,
   computeModuleUrls,
@@ -25,7 +42,7 @@ import {
   readLockedVersions,
   relabelPackageFailures
 } from '#/npmPackages.ts';
-import {computeSqlTableProblems} from '#/sqlCells.ts';
+import {computeSqlTableProblems, listSqlParameterReferences, listSqlTableReferences} from '#/sqlCells.ts';
 import type {SqlSourceCell} from '#/sqlCells.ts';
 import type {TypeAcquisition} from '#/typeAcquisition.ts';
 import type {
@@ -38,18 +55,13 @@ import type {
   TypeScriptCheck,
   TypeScriptDiagnostic
 } from '#/types/compile.ts';
+import type {
+  AcquiredNotebook,
+  NotebookImportAcquisition,
+  NotebookImportFailure,
+  NotebookSourceImport
+} from '#/types/notebookImports.ts';
 import type {PythonPackageCheck} from '#/types/python.ts';
-
-/*
- * Types.
- */
-
-type SourceImport = {
-  readonly cell: string;
-  readonly source: string;
-  readonly specifier: string;
-  readonly span: SourceProblem['span'];
-};
 
 /*
  * Constants.
@@ -67,6 +79,7 @@ const MISSING_MODULE_CODE = 2307;
 
 const MESSAGE_CHAIN_INDENT = '  ';
 const EMPTY_PYTHON_PINS: Readonly<Record<string, LockEntry>> = Object.freeze({});
+const EMPTY_VISIBILITY_PROBLEMS: ReturnType<typeof readResolvedImportProblems> = {cells: [], notebooks: []};
 
 const CELL_PREFIX = 'cell:';
 
@@ -85,22 +98,35 @@ const MAX_CHECK_ROUNDS = 3;
 export async function buildNotebook(
   tools: CompileTools,
   notebook: Notebook,
-  resolve: DependencyResolver
+  resolve: DependencyResolver,
+  options?: {readonly imports?: 'pinned' | 'update'}
 ): Promise<BuildResult> {
   const imports = await listSourceImports(tools, notebook);
   const nodeImports = imports.filter(({specifier}) => checkIsNodeSpecifier(specifier));
-  const specifiers = [...new Set(nodeImports.map(({specifier}) => specifier))];
-  const resolutions = await Promise.all(
-    specifiers.map(async specifier => ({specifier, resolution: await resolve(specifier)}))
+  const acquired = await acquireNotebookImports(
+    notebook,
+    imports,
+    resolve,
+    source => listSourceImports(tools, source, 'imported'),
+    selectImportedNotebook,
+    options?.imports ?? 'pinned'
   );
-  const dependencies = resolutions.flatMap(({specifier, resolution}): readonly ProgramDependency[] =>
-    resolution.kind === 'found' ? [{specifier, source: resolution.source}] : []
-  );
-  const failures = new Map(
-    resolutions.flatMap(({specifier, resolution}) =>
-      resolution.kind === 'failed' ? [[specifier, resolution.reason] as const] : []
-    )
-  );
+  const graphProblems = computeImportGraphProblems(notebook, imports, acquired);
+  if (graphProblems.length !== 0) {
+    return {problems: graphProblems, built: undefined, lockAdditions: {}, packageFailures: []};
+  }
+  const imported = await prepareNotebookImports(tools, acquired);
+  if (imported.problems.some(problem => problem.severity === 'error')) {
+    return {
+      problems: imported.problems,
+      built: undefined,
+      lockAdditions: {},
+      packageFailures: imported.nodes.flatMap(({packages}) => packages.packageFailures),
+      importPins: acquired.pins
+    };
+  }
+  const dependencies = imported.dependencies;
+  const failures = acquired.failures;
   const pythonPackages = await readCompilers(tools).preparePythonPackages(notebook);
   const pythonTypes = await readCompilers(tools).checkPython(notebook, pythonPackages.sources);
   const pythonProblems = await readCompilers(tools).readPythonUnsharedProblems(
@@ -108,12 +134,22 @@ export async function buildNotebook(
     pythonPackages.sources
   );
   const layout = computeNotebookProgram(notebook.cells, dependencies, pythonTypes);
-  const written = listPackageSpecifiers(imports.map(({specifier}) => specifier));
+  const written = listPackageSpecifiers([
+    ...imports.map(({specifier}) => specifier),
+    ...imported.packageSpecifiers
+  ]);
   const acquisition = readCompilers(tools).readTypeAcquisition(readLockedVersions(notebook.lock), written);
-  const {diagnostics, emitted} = await checkWithPackages(tools, layout.files, acquisition, written);
+  const {diagnostics, emitted} = await checkWithPackages(
+    tools,
+    layout.files,
+    acquisition,
+    written,
+    imported.moduleTypes
+  );
   const modules = new Map(
     layout.cells.map(cell => [cell.name, readEmittedModule(readEmitted(emitted, cell))] as const)
   );
+  const dependencyModules = readDependencyModules(emitted, layout);
   const packages = [
     ...new Set([
       ...written,
@@ -121,10 +157,15 @@ export async function buildNotebook(
       ...listMissingPackages(diagnostics)
     ])
   ];
+  const visibility =
+    imported.nodes.length === 0
+      ? EMPTY_VISIBILITY_PROBLEMS
+      : readResolvedImportProblems(tools, layout, imported);
   const sourceProblems = [
     ...layout.problems,
     ...pythonPackages.problems,
     ...pythonProblems,
+    ...visibility.cells,
     ...computeOrderProblems(notebook.cells, layout.cells, modules),
     ...computeEmittedProblems(layout.cells, modules),
     ...computeSqlProblems(notebook.cells, modules),
@@ -140,7 +181,11 @@ export async function buildNotebook(
       acquisition
     ),
     ...placeSourceProblems(notebook.cells, sourceProblems),
-    ...describeFailures(nodeImports, failures)
+    ...describeFailures(nodeImports, failures),
+    ...imported.problems,
+    ...computePythonNotebookPackageConflicts(notebook, pythonPackages, imported.nodes),
+    ...visibility.notebooks,
+    ...computeImportedProblems(imported, dependencyModules)
   ];
   const problems = orderProblems(notebook, [
     ...checked,
@@ -149,7 +194,8 @@ export async function buildNotebook(
   const packageResults = {
     lockAdditions: computeLockAdditions(notebook.lock, packages, acquisition),
     packageFailures: [...listPackageFailures(packages, acquisition), ...pythonPackages.packageFailures],
-    lockUpdates: computePythonLockUpdates(notebook, pythonPackages)
+    lockUpdates: computePythonLockUpdates(notebook, pythonPackages),
+    ...(notebook.lock.imports === undefined && acquired.nodes.length === 0 ? {} : {importPins: acquired.pins})
   };
   if (problems.some(problem => problem.severity === 'error')) {
     return {problems, built: undefined, ...packageResults};
@@ -162,13 +208,30 @@ export async function buildNotebook(
   );
   const moduleUrlByPackage = computeModuleUrls(packages, acquisition);
   const definitionPositionsByCell = await readDefinitionPositions(tools, notebook, layout, modules);
+  const valueExports = computeNotebookExportCatalog(
+    notebook.cells,
+    modules,
+    dependencyModules,
+    imported.nodes
+  );
   return {
     problems,
     built: {
       javascriptByCell,
       moduleUrlByPackage,
       definitionPositionsByCell,
-      pythonPackages: pythonPackages.environment
+      valueExportsByCell: valueExports.cells,
+      pythonPackages: pythonPackages.environment,
+      ...(acquired.imports.size === 0
+        ? {}
+        : {
+            dependencies: captureNotebookImports(
+              imported,
+              dependencyModules,
+              moduleUrlByPackage,
+              valueExports.modules
+            )
+          })
     },
     ...packageResults
   };
@@ -187,16 +250,20 @@ async function checkWithPackages(
   tools: CompileTools,
   files: ReadonlyMap<string, string>,
   acquisition: TypeAcquisition,
-  written: readonly string[]
+  written: readonly string[],
+  moduleTypes: string | undefined
 ): Promise<TypeScriptCheck> {
   const {checkTypeScript} = readCompilers(tools);
   await acquisition.acquire(written);
   const readBase = () =>
-    computeBaseFiles({
-      packages: acquisition.getPackages(),
-      declarationFiles: acquisition.getFiles(),
-      revision: acquisition.getRevision()
-    });
+    computeBaseFiles(
+      {
+        packages: acquisition.getPackages(),
+        declarationFiles: acquisition.getFiles(),
+        revision: acquisition.getRevision()
+      },
+      moduleTypes
+    );
   // Each package is asked about once per build. One that failed in an earlier build, such as while
   // offline, is asked about again.
   const asked = new Set(written);
@@ -229,16 +296,20 @@ async function checkWithPackages(
  * type imports and their source spans, while emission retains runtime imports hidden by directives.
  * @sideEffect Async: runs the compiler for cells the lexer cannot read.
  */
-async function listSourceImports(tools: CompileTools, notebook: Notebook): Promise<readonly SourceImport[]> {
+async function listSourceImports(
+  tools: CompileTools,
+  notebook: Notebook,
+  scope: 'root' | 'imported' = 'root'
+): Promise<readonly NotebookSourceImport[]> {
   const scanned = notebook.cells.flatMap(cell =>
     cell.language === 'ts' ? [{cell, imports: listTypeScriptImports(cell.source)}] : []
   );
   const unread = scanned.filter(({imports}) => imports === undefined).map(({cell}) => cell);
   const discovered =
     unread.length === 0
-      ? new Map<string, readonly SourceImport[]>()
+      ? new Map<string, readonly NotebookSourceImport[]>()
       : await listCompiledImports(tools, unread);
-  return scanned.flatMap(({cell, imports}): readonly SourceImport[] => {
+  const typescript = scanned.flatMap(({cell, imports}): readonly NotebookSourceImport[] => {
     if (imports === undefined) {
       return discovered.get(cell.name) ?? [];
     }
@@ -249,13 +320,40 @@ async function listSourceImports(tools: CompileTools, notebook: Notebook): Promi
       span: {from, to}
     }));
   });
+  if (scope === 'root') {
+    return typescript;
+  }
+  const native: NotebookSourceImport[] = [];
+  const namesAbove: string[] = [];
+  for (const cell of notebook.cells) {
+    let names: readonly string[] = [];
+    if (cell.language === 'py') {
+      names = listPythonCellImports(cell.source);
+    } else if (cell.language === 'r') {
+      names = listRCellImports(cell.source);
+    } else if (cell.language === 'sql') {
+      names = [
+        ...new Set([
+          ...listSqlTableReferences(cell.source, namesAbove).map(reference => reference.cellName),
+          ...listSqlParameterReferences(cell.source, namesAbove).map(reference => reference.cellName)
+        ])
+      ];
+    }
+    for (const name of names) {
+      native.push({cell: cell.name, source: cell.source, specifier: `cell:${name}`, span: undefined});
+    }
+    if (cell.language !== 'md') {
+      namesAbove.push(cell.name);
+    }
+  }
+  return [...typescript, ...native];
 }
 
 /** @sideEffect Async: checks lexer-unreadable cells without fetching packages or resolving nodes. */
 async function listCompiledImports(
   tools: CompileTools,
   cells: readonly Cell[]
-): Promise<ReadonlyMap<string, readonly SourceImport[]>> {
+): Promise<ReadonlyMap<string, readonly NotebookSourceImport[]>> {
   const layout = computeNotebookProgram(cells, []);
   const {diagnostics, emitted} = await readCompilers(tools).checkImportDiscovery(layout.files);
   const diagnosticsByPath = new Map<string, Set<TypeScriptDiagnostic>>();
@@ -270,7 +368,7 @@ async function listCompiledImports(
   return new Map(
     layout.cells.map(cell => {
       const positioned = [...(diagnosticsByPath.get(cell.path) ?? [])].flatMap(
-        (diagnostic): readonly SourceImport[] => {
+        (diagnostic): readonly NotebookSourceImport[] => {
           // Only a compiler-identified module literal reaches the lexer, never arbitrary source text.
           const literal = cell.source.slice(diagnostic.pos, diagnostic.end);
           const entry = listTypeScriptImports(`import(${literal});`)?.[0];
@@ -316,23 +414,25 @@ function readEmitted(emitted: ReadonlyMap<string, string>, cell: ProgramCell): s
 function computeOrderProblems(
   cells: readonly Cell[],
   programCells: readonly ProgramCell[],
-  modules: ReadonlyMap<string, EmittedModule | undefined>
+  modules: ReadonlyMap<string, EmittedModule | undefined>,
+  cellByModule?: ReadonlyMap<string, string>
 ): readonly SourceProblem[] {
   const indexByName = new Map(cells.map((cell, index) => [cell.name, index]));
   return programCells.flatMap(cell => {
     const index = indexByName.get(cell.name) ?? 0;
     return listCellImports(cell, modules.get(cell.name)).flatMap(
       ({specifier, span}): readonly SourceProblem[] => {
-        const imported = specifier.startsWith(CELL_PREFIX)
-          ? indexByName.get(specifier.slice(CELL_PREFIX.length))
-          : undefined;
+        const name = specifier.startsWith(CELL_PREFIX)
+          ? specifier.slice(CELL_PREFIX.length)
+          : cellByModule?.get(specifier);
+        const imported = name === undefined ? undefined : indexByName.get(name);
         if (imported === undefined || imported < index) {
           return [];
         }
         const message =
           imported === index
             ? "A cell can't import itself."
-            : `\`${specifier}\` is below this cell. A cell imports only the cells above it.`;
+            : `\`${CELL_PREFIX}${name}\` is below this cell. A cell imports only the cells above it.`;
         return [{cell: cell.name, span, severity: 'error', code: 'import-from-below', message}];
       }
     );
@@ -482,25 +582,24 @@ function listShared(cell: Cell, modules: ReadonlyMap<string, EmittedModule | und
 
 function checkRepeatsFailure(
   diagnostic: TypeScriptDiagnostic,
-  failures: ReadonlyMap<string, string>
+  failures: ReadonlyMap<string, NotebookImportFailure>
 ): boolean {
   const specifier = /'([^']+)'/.exec(diagnostic.text)?.[1];
   return diagnostic.code === MISSING_MODULE_CODE && specifier !== undefined && failures.has(specifier);
 }
 
 function describeFailures(
-  imports: readonly SourceImport[],
-  failures: ReadonlyMap<string, string>
+  imports: readonly NotebookSourceImport[],
+  failures: ReadonlyMap<string, NotebookImportFailure>
 ): readonly CompileProblem[] {
   return imports.flatMap(({cell, source, specifier, span}): readonly CompileProblem[] => {
-    const reason = failures.get(specifier);
-    if (reason === undefined) {
+    const failure = failures.get(specifier);
+    if (failure === undefined) {
       return [];
     }
     const range =
       span === undefined ? undefined : computeRange(computeLineStarts(source), span.from, span.to);
-    const message = `Couldn't load ${specifier}: ${reason}`;
-    return [{kind: 'cell', cell, range, severity: 'error', code: 'dependency-failed', message}];
+    return [{kind: 'cell', cell, range, severity: 'error', ...failure}];
   });
 }
 
@@ -799,4 +898,104 @@ function checkIsSamePinTable(
         previous[name]?.closureSha256 === pin.closureSha256
     )
   );
+}
+
+function computeImportGraphProblems(
+  notebook: Notebook,
+  imports: readonly NotebookSourceImport[],
+  acquired: NotebookImportAcquisition
+): readonly CompileProblem[] {
+  const problems = [...placeSourceProblems(notebook.cells, computeAuthoredImportProblems(imports))];
+  for (const node of acquired.nodes) {
+    problems.push(
+      ...describeImportedProblems(node, [
+        ...computeAuthoredImportProblems(node.sourceImports),
+        ...computeNativeImportOrderProblems(node)
+      ])
+    );
+  }
+  problems.push(...computeNotebookPackageConflicts(notebook, acquired.nodes));
+  return problems;
+}
+
+function computeAuthoredImportProblems(imports: readonly NotebookSourceImport[]): readonly SourceProblem[] {
+  const problems: SourceProblem[] = [];
+  for (const {cell, specifier, span} of imports) {
+    if (checkIsPrivateNotebookImport(specifier)) {
+      problems.push({
+        cell,
+        span,
+        severity: 'error',
+        code: 'notebook-import-private',
+        message: 'This is an internal compiled module. Import the published notebook instead.'
+      });
+    } else if (
+      specifier.startsWith(CELL_PREFIX) &&
+      !CELL_NAME_PATTERN.test(specifier.slice(CELL_PREFIX.length))
+    ) {
+      problems.push({
+        cell,
+        span,
+        severity: 'error',
+        code: 'cell-import-invalid',
+        message: `Import a cell by its exact name: ${specifier}`
+      });
+    }
+  }
+  return problems;
+}
+
+function computeNativeImportOrderProblems(node: AcquiredNotebook): readonly SourceProblem[] {
+  const cells = new Map(node.notebook.cells.map((cell, index) => [cell.name, {cell, index}]));
+  return node.sourceImports.flatMap(entry => {
+    const owner = cells.get(entry.cell);
+    if (
+      owner === undefined ||
+      (owner.cell.language !== 'py' && owner.cell.language !== 'r') ||
+      !entry.specifier.startsWith(CELL_PREFIX)
+    ) {
+      return [];
+    }
+    const target = cells.get(entry.specifier.slice(CELL_PREFIX.length));
+    if (target === undefined || target.index < owner.index) {
+      return [];
+    }
+    return [
+      {
+        cell: entry.cell,
+        span: entry.span,
+        severity: 'error' as const,
+        code: 'import-from-below',
+        message: 'A cell imports only the cells above it.'
+      }
+    ];
+  });
+}
+
+function computeImportedProblems(
+  imported: PreparedNotebookImports,
+  modules: ReadonlyMap<string, EmittedModule | undefined>
+): readonly CompileProblem[] {
+  return imported.nodes.flatMap(({node, program, modules: sources}) => {
+    const byCell = new Map(sources.map(source => [source.cell, modules.get(source.specifier)]));
+    const cellByModule = new Map(sources.map(source => [source.specifier, source.cell]));
+    const problems = [
+      ...computeOrderProblems(node.notebook.cells, program.cells, byCell, cellByModule),
+      ...computeEmittedProblems(program.cells, byCell),
+      ...computeSqlProblems(node.notebook.cells, byCell)
+    ];
+    return describeImportedProblems(node, problems);
+  });
+}
+
+function describeImportedProblems(
+  node: AcquiredNotebook,
+  problems: readonly SourceProblem[]
+): readonly CompileProblem[] {
+  return problems.map(({cell, severity, code, message}) => ({
+    kind: 'notebook',
+    severity,
+    code,
+    message: `${node.specifier}, cell ${cell}: ${message}`
+  }));
 }

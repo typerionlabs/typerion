@@ -385,7 +385,7 @@ export function createTypeAcquisition(cdn: CdnClient): TypeAcquisition {
    */
   const resolveSpecifier = async (specifier: string): Promise<PendingPackage | undefined> => {
     const {name, version: writtenVersion, subpath} = parsePackageSpecifier(specifier);
-    const unservable = describeUnservable(specifier, lockPins);
+    const unservable = describePackageSpecifierProblem(specifier, lockPins);
     if (unservable !== undefined) {
       failures.set(specifier, {kind: 'missing', reason: unservable});
       return undefined;
@@ -645,7 +645,10 @@ function readTypesUrl(response: Response): string | undefined {
  * Why esm.sh can't be asked about `specifier` as written, or `undefined` when it can: a part, such as
  * `?` or `..`, that would send it a request the cell didn't write, or a lock's version that isn't one.
  */
-function describeUnservable(specifier: string, lockPins: ReadonlyMap<string, string>): string | undefined {
+export function describePackageSpecifierProblem(
+  specifier: string,
+  lockPins: ReadonlyMap<string, string>
+): string | undefined {
   const {name, version, subpath} = parsePackageSpecifier(specifier);
   if (!checkIsServable(name, version, subpath)) {
     return `'${specifier}' isn't an npm package name.`;

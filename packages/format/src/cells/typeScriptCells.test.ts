@@ -1,6 +1,10 @@
 import {describe, expect, it} from 'vite-plus/test';
 
-import {listTypeScriptExportPositions, listTypeScriptImports} from '#/cells/typeScriptCells.ts';
+import {
+  checkHasTypeScriptDefaultExport,
+  listTypeScriptExportPositions,
+  listTypeScriptImports
+} from '#/cells/typeScriptCells.ts';
 
 /*
  * Tests.
@@ -56,8 +60,107 @@ describe('listTypeScriptImports', () => {
     ]);
   });
 
-  it("reads nothing from a source the lexer can't read, as one with JSX", () => {
-    expect(listTypeScriptImports("import {a} from 'cell:a';\nexport const el = <p>{a}</p>;")).toBeUndefined();
+  it('reads imports in unchecked JSX without treating JSX text or attributes as code', () => {
+    const source = [
+      '// @ts-nocheck',
+      "import {answer} from 'cell:dependency';",
+      `const note = "import 'cell:string'";`,
+      "// import 'cell:comment'",
+      `<div title="import 'cell:attribute'">import 'cell:text' {answer}</div>;`
+    ].join('\n');
+    const from = source.indexOf("'cell:dependency'");
+    expect(listTypeScriptImports(source)).toEqual([
+      {specifier: 'cell:dependency', from, to: from + "'cell:dependency'".length, isTypeOnly: false}
+    ]);
+  });
+
+  it('uses cooked literals and quote-inclusive UTF-16 offsets in JSX', () => {
+    const source = [
+      'const emoji = "😀";',
+      String.raw`import value from 'cell:it\'s';`,
+      String.raw`export {value} from "cell:\u0061";`,
+      String.raw`const later = import('cell:\x62');`,
+      '<div>{0}</div>;'
+    ].join('\n');
+    const literals = [String.raw`'cell:it\'s'`, String.raw`"cell:\u0061"`, String.raw`'cell:\x62'`];
+    expect(listTypeScriptImports(source)).toEqual(
+      literals.map((literal, index) => ({
+        specifier: ["cell:it's", 'cell:a', 'cell:b'][index],
+        from: source.indexOf(literal),
+        to: source.indexOf(literal) + literal.length,
+        isTypeOnly: false
+      }))
+    );
+  });
+
+  it('distinguishes type-only declarations and skips computed dynamic imports in JSX', () => {
+    const source = [
+      "import type {A} from 'cell:a';",
+      "export type {B} from 'cell:b';",
+      "import type from 'cell:c';",
+      "import {type D} from 'cell:d';",
+      "const deferred = import('cell:e');",
+      "const computed = import('cell:' + name);",
+      '<div>{0}</div>;'
+    ].join('\n');
+    expect(listTypeScriptImports(source)?.map(({specifier, isTypeOnly}) => [specifier, isTypeOnly])).toEqual([
+      ['cell:a', true],
+      ['cell:b', true],
+      ['cell:c', false],
+      ['cell:d', false],
+      ['cell:e', false]
+    ]);
+  });
+
+  it('reads import types and nested dynamic imports in JSX without matching decoys', () => {
+    const source = [
+      'const emoji = "😀";',
+      "type Model = import('typerion:lab/models').Model;",
+      String.raw`type Sibling = import('typerion:lab/\u0074ypes').Sibling;`,
+      "export const later = () => import('cell:lazy');",
+      `const note = "import('cell:string')";`,
+      "// type Fake = import('cell:comment').Fake",
+      `<div title="import('cell:attribute')">import('cell:text')</div>;`
+    ].join('\n');
+    const literals = ["'typerion:lab/models'", String.raw`'typerion:lab/\u0074ypes'`, "'cell:lazy'"];
+    expect(listTypeScriptImports(source)).toEqual(
+      literals.map((literal, index) => ({
+        specifier: ['typerion:lab/models', 'typerion:lab/types', 'cell:lazy'][index],
+        from: source.indexOf(literal),
+        to: source.indexOf(literal) + literal.length,
+        isTypeOnly: index < 2
+      }))
+    );
+  });
+
+  it('does not attribute recovered or unfinished import owners to a literal', () => {
+    const source = [
+      "import 'cell:before';",
+      "import {broken from 'cell:not-an-import';",
+      "import 'cell:after';",
+      '<div />;',
+      "import('cell:unfinished'"
+    ].join('\n');
+    expect(listTypeScriptImports(source)?.map(entry => entry.specifier)).toEqual([
+      'cell:before',
+      'cell:after'
+    ]);
+  });
+});
+
+describe('checkHasTypeScriptDefaultExport', () => {
+  it('recognizes an anonymous default without inventing a definition token', () => {
+    const source = 'export default 42 as const;';
+    expect(checkHasTypeScriptDefaultExport(source)).toBe(true);
+    expect(listTypeScriptExportPositions(source)?.has('default')).toBe(false);
+  });
+
+  it('keeps default declarations separate from JSX text and strings', () => {
+    const source = `const box = <p>export default 1</p>;\nconst note = 'export default 2';`;
+    expect(checkHasTypeScriptDefaultExport(source)).toBe(false);
+    expect(checkHasTypeScriptDefaultExport(`${source}\nexport default interface Shape {value: number}`)).toBe(
+      true
+    );
   });
 });
 

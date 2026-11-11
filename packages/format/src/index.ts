@@ -9,6 +9,7 @@ export type {
 } from '#/problems.ts';
 export {mapCellSourceRange, readNotebookFile} from '#/readNotebookFile.ts';
 export type {CellPosition, NotebookFileRead} from '#/readNotebookFile.ts';
+export {computePublishedNotebookHash} from '#/publicationHash.ts';
 export type {
   Attribute,
   Cell,
@@ -21,6 +22,8 @@ export type {
   LockEntry,
   LockTables,
   Notebook,
+  PublishedAttachment,
+  PublishedNotebookSnapshot,
   RCell,
   ReadPart,
   ResultColumn,

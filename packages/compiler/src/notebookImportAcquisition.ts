@@ -1,0 +1,338 @@
+import {computePublishedNotebookHash, readNotebookFile} from '@typerionlabs/format';
+import type {Notebook, PublishedNotebookSnapshot} from '@typerionlabs/format';
+import {checkIsNodeSpecifier} from '@typerionlabs/format/cells';
+import {PublishedNotebookSnapshotSchema} from '@typerionlabs/format/schemas';
+import * as v from 'valibot';
+
+import type {DependencyResolution, DependencyResolver} from '#/types/compile.ts';
+import type {
+  AcquiredNotebook,
+  AcquiredNotebookDependency,
+  ImportedNotebookSelection,
+  NotebookCellSelector,
+  NotebookImportAcquisition,
+  NotebookImportFailure,
+  NotebookImportReader,
+  NotebookSourceImport
+} from '#/types/notebookImports.ts';
+
+/*
+ * Types.
+ */
+
+type AcquisitionResult =
+  | {readonly dependency: AcquiredNotebookDependency; readonly failure?: never}
+  | {readonly dependency?: never; readonly failure: NotebookImportFailure}
+  | {readonly dependency?: never; readonly failure?: never};
+
+type ValidatedResolution = AcquisitionResult | PublishedNotebookSnapshot;
+
+type PreparedNotebook = {
+  readonly snapshot: PublishedNotebookSnapshot;
+  readonly selection: ImportedNotebookSelection;
+};
+
+type PreparationResult =
+  | {readonly prepared: PreparedNotebook; readonly failure?: never}
+  | {readonly prepared?: never; readonly failure: NotebookImportFailure};
+
+/*
+ * Schemas.
+ */
+
+const DependencyResolutionSchema = v.variant('kind', [
+  v.object({kind: v.literal('found'), source: v.string()}),
+  v.object({kind: v.literal('notebook'), snapshot: PublishedNotebookSnapshotSchema}),
+  v.object({kind: v.literal('missing')}),
+  v.object({kind: v.literal('failed'), reason: v.string()})
+]);
+
+/*
+ * Acquisition.
+ */
+
+/**
+ * Acquires verified notebook closures and constants modules for the root's direct imports.
+ * @sideEffect Async: resolves imports and reads and selects published notebook cells.
+ */
+export async function acquireNotebookImports(
+  notebook: Notebook,
+  imports: readonly NotebookSourceImport[],
+  resolve: DependencyResolver,
+  readImports: NotebookImportReader,
+  selectCells: NotebookCellSelector,
+  policy: 'pinned' | 'update' = 'pinned'
+): Promise<NotebookImportAcquisition> {
+  const requests = new Map<string, Promise<unknown>>();
+  const hashes = new Map<string, Map<string, Promise<string>>>();
+  const preparations = new Map<string, Promise<PreparationResult>>();
+  const acquired = new Map<string, AcquiredNotebook>();
+  const direct = new Map<string, AcquiredNotebookDependency>();
+  const failures = new Map<string, NotebookImportFailure>();
+  const pins: Record<string, string> = {};
+
+  function request(specifier: string, pin: string | undefined): Promise<unknown> {
+    const key = JSON.stringify([specifier, pin]);
+    const cached = requests.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const result = Promise.resolve()
+      .then(() => resolve(specifier, pin))
+      .catch((error: unknown) => ({
+        kind: 'failed',
+        reason: error instanceof Error ? error.message : String(error)
+      }));
+    requests.set(key, result);
+    return result;
+  }
+
+  function hashSnapshot(snapshot: PublishedNotebookSnapshot): Promise<string> {
+    const manifest = JSON.stringify(snapshot.manifest, ['path', 'sha256', 'bytes']);
+    let byManifest = hashes.get(snapshot.source);
+    if (byManifest === undefined) {
+      byManifest = new Map();
+      hashes.set(snapshot.source, byManifest);
+    }
+    const cached = byManifest.get(manifest);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const result = computePublishedNotebookHash(snapshot.source, snapshot.manifest);
+    byManifest.set(manifest, result);
+    return result;
+  }
+
+  /** Parses and selects a verified snapshot once per specifier and digest. */
+  function prepare(key: string, snapshot: PublishedNotebookSnapshot): Promise<PreparationResult> {
+    const cached = preparations.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const result = (async (): Promise<PreparationResult> => {
+      const read = readNotebookFile(snapshot.source);
+      if (read.notebook === undefined) {
+        return {
+          failure: {
+            code: 'notebook-source-invalid',
+            message: `Invalid published notebook source: ${read.problems[0].message}`
+          }
+        };
+      }
+      const sourceImports = await readImports(read.notebook);
+      return {prepared: {snapshot, selection: selectCells(read.notebook, sourceImports)}};
+    })();
+    preparations.set(key, result);
+    return result;
+  }
+
+  /** Classifies validated providers against the captured notebook and pin. */
+  function validateResolution(
+    specifier: string,
+    pin: string | undefined,
+    knownPin: string | undefined,
+    scope: 'root' | 'published',
+    input: unknown
+  ): ValidatedResolution {
+    const resolution = readProviderResolution(specifier, input);
+    if ('code' in resolution) {
+      return {failure: resolution};
+    }
+    if (resolution.kind === 'missing') {
+      if (scope === 'root' && knownPin === undefined) {
+        return {};
+      }
+      return {failure: {code: 'notebook-import-missing', message: `Couldn't find ${specifier}.`}};
+    }
+    if (resolution.kind === 'found') {
+      if (knownPin !== undefined) {
+        return {
+          failure: {
+            code: 'notebook-hash-mismatch',
+            message: `Expected the pinned published notebook ${specifier}, not an unverified module.`
+          }
+        };
+      }
+      return {dependency: {kind: 'module', specifier, source: resolution.source}};
+    }
+    if (scope === 'published' && pin === undefined) {
+      return {
+        failure: {
+          code: 'notebook-import-unpinned',
+          message: `Published notebook import ${specifier} has no lock pin.`
+        }
+      };
+    }
+    return resolution.snapshot;
+  }
+
+  /** Verifies the provider's digest and the requested pin using the operation-local digest memo. */
+  async function verifySnapshot(
+    specifier: string,
+    pin: string | undefined,
+    snapshot: PublishedNotebookSnapshot
+  ): Promise<string | NotebookImportFailure> {
+    const hash = await hashSnapshot(snapshot);
+    if (hash !== snapshot.sha256 || (pin !== undefined && hash !== pin)) {
+      return {
+        code: 'notebook-hash-mismatch',
+        message: `Published notebook hash mismatch for ${specifier}.`
+      };
+    }
+    return hash;
+  }
+
+  /** Visits verified notebooks recursively and settles each node after its dependencies. */
+  async function acquire(
+    specifier: string,
+    pin: string | undefined,
+    scope: 'root' | 'published',
+    path: readonly {readonly key: string; readonly specifier: string; readonly hash: string}[],
+    knownPin: string | undefined = pin
+  ): Promise<AcquisitionResult> {
+    const resolution = validateResolution(specifier, pin, knownPin, scope, await request(specifier, pin));
+    if (!('source' in resolution)) {
+      return resolution;
+    }
+    const snapshot = resolution;
+    const hash = await verifySnapshot(specifier, pin, snapshot);
+    if (typeof hash !== 'string') {
+      return {failure: hash};
+    }
+    const key = JSON.stringify([specifier, hash]);
+    const cycle = path.findIndex(owner => owner.key === key);
+    if (cycle !== -1) {
+      const cyclePath = [...path.slice(cycle), {key, specifier, hash}]
+        .map(owner => `${owner.specifier}@${owner.hash}`)
+        .join(' → ');
+      return {
+        failure: {code: 'notebook-import-cycle', message: `Published notebook import cycle: ${cyclePath}.`}
+      };
+    }
+    const cached = acquired.get(key);
+    if (cached !== undefined) {
+      return {dependency: {kind: 'notebook', node: cached}};
+    }
+    const preparation = await prepare(key, snapshot);
+    if (preparation.failure !== undefined) {
+      return {failure: preparation.failure};
+    }
+    const {selection} = preparation.prepared;
+    const dependencies = await readDependencies(specifier, selection, [...path, {key, specifier, hash}]);
+    if (!(dependencies instanceof Map)) {
+      return {failure: dependencies};
+    }
+    const node: AcquiredNotebook = {
+      key,
+      specifier,
+      snapshot: preparation.prepared.snapshot,
+      notebook: selection.notebook,
+      entryCell: selection.entryCell,
+      sourceImports: selection.imports,
+      imports: dependencies
+    };
+    acquired.set(key, node);
+    return {dependency: {kind: 'notebook', node}};
+  }
+
+  /** Expands a selected closure atomically, retaining no partial child map on failure. */
+  async function readDependencies(
+    specifier: string,
+    selection: ImportedNotebookSelection,
+    path: Parameters<typeof acquire>[3]
+  ): Promise<Map<string, AcquiredNotebookDependency> | NotebookImportFailure> {
+    const dependencies = new Map<string, AcquiredNotebookDependency>();
+    for (const child of listSpecifiers(selection.imports)) {
+      const result = await acquire(child, selection.notebook.lock.imports?.[child], 'published', path);
+      if (result.failure !== undefined) {
+        return {
+          code: result.failure.code,
+          message: `While loading ${specifier}: ${result.failure.message}`
+        };
+      }
+      if (result.dependency !== undefined) {
+        dependencies.set(child, result.dependency);
+      }
+    }
+    return dependencies;
+  }
+
+  for (const specifier of listSpecifiers(imports)) {
+    const previousPin = notebook.lock.imports?.[specifier];
+    if (previousPin !== undefined) {
+      pins[specifier] = previousPin;
+    }
+    const pin = policy === 'pinned' ? previousPin : undefined;
+    const result = await acquire(specifier, pin, 'root', [], previousPin);
+    if (result.failure !== undefined) {
+      failures.set(specifier, result.failure);
+      continue;
+    }
+    if (result.dependency !== undefined) {
+      direct.set(specifier, result.dependency);
+      if (result.dependency.kind === 'notebook') {
+        pins[specifier] = result.dependency.node.snapshot.sha256;
+      }
+    }
+  }
+
+  const included = new Set<string>();
+  const nodes: AcquiredNotebook[] = [];
+  function include(node: AcquiredNotebook): void {
+    if (included.has(node.key)) {
+      return;
+    }
+    included.add(node.key);
+    for (const dependency of node.imports.values()) {
+      if (dependency.kind === 'notebook') {
+        include(dependency.node);
+      }
+    }
+    nodes.push(node);
+  }
+  for (const dependency of direct.values()) {
+    if (dependency.kind === 'notebook') {
+      include(dependency.node);
+    }
+  }
+  return {imports: direct, nodes, failures, pins};
+}
+
+/*
+ * Helpers.
+ */
+
+/** Parses provider results once and names failures before notebook policy. */
+function readProviderResolution(
+  specifier: string,
+  input: unknown
+): Exclude<DependencyResolution, {kind: 'failed'}> | NotebookImportFailure {
+  const parsed = v.safeParse(DependencyResolutionSchema, input);
+  if (parsed.success) {
+    const resolution = parsed.output;
+    if (resolution.kind === 'failed') {
+      return {code: 'dependency-failed', message: `Couldn't load ${specifier}: ${resolution.reason}`};
+    }
+    return resolution;
+  }
+  if (
+    typeof input === 'object' &&
+    input !== null &&
+    'kind' in input &&
+    input.kind === 'notebook' &&
+    'snapshot' in input
+  ) {
+    return {
+      code: 'notebook-snapshot-invalid',
+      message: `Invalid published notebook snapshot for ${specifier}.`
+    };
+  }
+  return {
+    code: 'dependency-failed',
+    message: `Couldn't load ${specifier}: invalid provider response.`
+  };
+}
+
+function listSpecifiers(imports: readonly NotebookSourceImport[]): readonly string[] {
+  return [...new Set(imports.map(({specifier}) => specifier).filter(checkIsNodeSpecifier))];
+}

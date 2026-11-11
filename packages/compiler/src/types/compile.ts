@@ -1,4 +1,4 @@
-import type {LockEcosystem, LockTables} from '@typerionlabs/format';
+import type {LockEcosystem, LockTables, Notebook, PublishedNotebookSnapshot} from '@typerionlabs/format';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 
 import type {
@@ -17,14 +17,14 @@ import type {
  */
 
 /**
- * Finds what a `typerion:<workspace>/<name>` import brings. The app supplies it, over the library and
- * any published notebooks.
+ * Finds a constants module or a published notebook. A pin requests that exact immutable snapshot.
  */
-export type DependencyResolver = (specifier: string) => Promise<DependencyResolution>;
+export type DependencyResolver = (specifier: string, pinnedHash?: string) => Promise<DependencyResolution>;
 
-/** A constants set is found as one TypeScript module of published constants. */
+/** Published notebook content is verified before the compiler uses it. */
 export type DependencyResolution =
   | {readonly kind: 'found'; readonly source: string}
+  | {readonly kind: 'notebook'; readonly snapshot: PublishedNotebookSnapshot}
   | {readonly kind: 'missing'}
   | {readonly kind: 'failed'; readonly reason: string};
 
@@ -60,6 +60,15 @@ export type SourceProblem = {
   readonly message: string;
 };
 
+/**
+ * Statically declared value names. A partial catalog never asserts that an unlisted name is absent.
+ * Names do not promise that a value has run or crosses languages.
+ */
+export type ValueExports = {
+  readonly names: readonly string[];
+  readonly completeness: 'complete' | 'partial';
+};
+
 /** What the runtime runs: TypeScript, data and SQL cells, and text cells with live values. */
 export type BuiltNotebook = {
   readonly javascriptByCell: ReadonlyMap<string, string>;
@@ -67,7 +76,26 @@ export type BuiltNotebook = {
   readonly moduleUrlByPackage: ReadonlyMap<string, string>;
   /** Real authored export positions. Missing positions reveal the known cell without a guessed range. */
   readonly definitionPositionsByCell: ReadonlyMap<string, ReadonlyMap<string, CellSpan>>;
+  readonly valueExportsByCell: ReadonlyMap<string, ValueExports>;
   readonly pythonPackages?: PythonPackageEnvironment;
+  /** One captured dependency graph. Runtime adapters never fetch a newer notebook during a run. */
+  readonly dependencies?: {
+    readonly imports: ReadonlyMap<string, string>;
+    readonly javascriptByModule: ReadonlyMap<string, string>;
+    readonly valueExportsByModule: ReadonlyMap<string, ValueExports>;
+    readonly notebooks: readonly {
+      readonly specifier: string;
+      readonly snapshot: PublishedNotebookSnapshot;
+      readonly notebook: Notebook;
+      readonly entryModule: string;
+      readonly moduleByCell: ReadonlyMap<string, string>;
+      /** Context-bound SDK aliases owned by this snapshot. */
+      readonly moduleByBuiltIn?: ReadonlyMap<string, string>;
+      readonly imports: ReadonlyMap<string, string>;
+      readonly moduleUrlByPackage: ReadonlyMap<string, string>;
+      readonly pythonPackages?: PythonPackageEnvironment;
+    }[];
+  };
 };
 
 /** A package a cell imports that couldn't be resolved, and why. */
@@ -88,6 +116,8 @@ export type BuildResult = {
   /** Complete ecosystem replacements. An empty table removes its ecosystem. */
   readonly lockUpdates?: {readonly packages: LockTables; readonly resolved: LockTables};
   readonly packageFailures: readonly PackageFailure[];
+  /** Complete direct notebook pins. An empty record removes pins for imports no longer authored. */
+  readonly importPins?: Readonly<Record<string, string>>;
 };
 
 /**

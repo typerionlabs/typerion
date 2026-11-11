@@ -38,7 +38,10 @@ export type CompileTools = {
       ask: (session: TypeScriptSession) => T
     ) => T;
     /** Prepares checked wheel sources without loading a package backend for non-Python notebooks. */
-    readonly preparePythonPackages: (notebook: Notebook) => Promise<PythonPackageCheck>;
+    readonly preparePythonPackages: (
+      notebook: Notebook,
+      policy?: 'resolve' | 'locked'
+    ) => Promise<PythonPackageCheck>;
     /** Loads ty only for Python cells and keeps their source-derived shared types. */
     readonly checkPython: (
       notebook: Notebook,
@@ -83,7 +86,7 @@ type PythonSnapshot = {
 };
 
 type PythonPackageTools = {
-  readonly prepare: (notebook: Notebook) => Promise<PythonPackageCheck>;
+  readonly prepare: (notebook: Notebook, policy?: 'resolve' | 'locked') => Promise<PythonPackageCheck>;
 };
 
 /*
@@ -130,7 +133,10 @@ export function createCompileTools(
     packages: Promise<PythonPackageTools> | undefined;
     snapshot: PythonSnapshot | undefined;
   } = {checker: undefined, packages: undefined, snapshot: undefined};
-  const preparePythonPackages = async (notebook: Notebook): Promise<PythonPackageCheck> => {
+  const preparePythonPackages = async (
+    notebook: Notebook,
+    policy?: 'resolve' | 'locked'
+  ): Promise<PythonPackageCheck> => {
     if (!notebook.cells.some(cell => cell.language === 'py')) {
       return EMPTY_PYTHON_PACKAGES;
     }
@@ -146,7 +152,7 @@ export function createCompileTools(
       }
       throw error;
     });
-    return packages.prepare(notebook);
+    return packages.prepare(notebook, policy);
   };
   const readPythonTypes = (notebook: Notebook): PythonSharedTypes | undefined =>
     pythonState.snapshot !== undefined &&
