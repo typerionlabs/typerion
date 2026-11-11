@@ -11,6 +11,7 @@ import {
 } from '#/runtimeHost.fixture.ts';
 import type {Runtime} from '#/runtimeHost.fixture.ts';
 import type {RunDependencies} from '#/schemas/capturedGraph.ts';
+import type {RuntimeMessage} from '#/schemas/messages.ts';
 
 afterEach(() => {
   for (const dispose of disposers) {
@@ -20,6 +21,43 @@ afterEach(() => {
 });
 
 describe('captured notebook imports', () => {
+  test('a control an imported function makes belongs to the running cell that called it, even after an await', async () => {
+    const {messages} = await runControlGraph();
+
+    const afterAwait = readFinished(messages, 'after-await');
+    expect(afterAwait?.controls.map(control => control.label)).toEqual(['Amount']);
+    expect(messages.flatMap(message => readExport(message, 'after-await', 'seen') ?? [])).toEqual(['5']);
+    expect(messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+  });
+
+  test("a root cell's own control made from its callback still refuses while another cell's body is open", async () => {
+    const {runtime} = await runControlGraph();
+
+    const log = await waitForLog(runtime, 'late-root');
+
+    expect(log).toContain('cell:late-root has finished. Make it at the top of the cell.');
+  });
+
+  test('an imported function called from a callback with no cell running refuses, naming the import as written', async () => {
+    const {runtime} = await runControlGraph();
+
+    const log = await waitForLog(runtime, 'late-import');
+
+    expect(log).toBe(
+      'Error: A control is made as a cell runs, and no cell is running now. Call the function from typerion:@runtime/a while a cell runs, not from a callback.'
+    );
+    expect(log).not.toMatch(/_\/|[0-9a-f]{12}/);
+  });
+
+  // Known: code still running for a cell that finished or was stopped, such as its callback, that calls
+  // an imported function while another cell's body awaits makes the control in that body, since the
+  // browser can't tell which cell's code is calling.
+  test("known: an imported function called from a finished cell's callback lands in the body that is open", async () => {
+    const {messages} = await runControlGraph();
+
+    expect(readFinished(messages, 'slow')?.controls.map(control => control.label)).toEqual(['Amount']);
+  });
+
   test('runs transitive pinned publications with shared function identity', async () => {
     const runtime = startRuntime();
     const messages = await runCapturedGraph(runtime);
@@ -287,6 +325,38 @@ globalThis.addEventListener('message', async event => {
 /*
  * Helpers.
  */
+
+/** @sideEffect Starts a runtime and runs the control graph to its end. */
+async function runControlGraph(): Promise<{
+  readonly runtime: Runtime;
+  readonly messages: readonly RuntimeMessage[];
+}> {
+  const runtime = startRuntime();
+  const fixture = inject('controlGraphFixture');
+  const runId = runtime.host.run(fixture.cells, new Map(Object.entries(fixture.packages)), {
+    dependencies: fixture.dependencies
+  });
+  await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+  return {runtime, messages: runtime.messages};
+}
+
+function readFinished(
+  messages: readonly RuntimeMessage[],
+  cellName: string
+): Extract<RuntimeMessage, {type: 'cell-finished'}> | undefined {
+  return messages.findLast(
+    (message): message is Extract<RuntimeMessage, {type: 'cell-finished'}> =>
+      message.type === 'cell-finished' && message.name === cellName
+  );
+}
+
+/** @sideEffect Waits for the cell's log, which its callback writes after its run. */
+async function waitForLog(runtime: Runtime, cellName: string): Promise<string | undefined> {
+  const message = await runtime.waitFor(
+    candidate => candidate.type === 'cell-log' && candidate.name === cellName
+  );
+  return message.type === 'cell-log' ? message.entries.map(entry => entry.text).join('\n') : undefined;
+}
 
 /** @sideEffect Loads the exact pinned provider so its internal version wording is not a test contract. */
 async function readPinnedReactVersion(url: string | undefined): Promise<string> {

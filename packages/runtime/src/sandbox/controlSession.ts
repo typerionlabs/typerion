@@ -102,10 +102,8 @@ export function createControlSession(
     state.claimed = undefined;
   };
 
+  const isBodyOpen = (): boolean => !state.isBodyDone;
   const placer: ControlPlacer = {
-    get isBodyOpen() {
-      return !state.isBodyDone;
-    },
     claim: (kind, label) => {
       if (state.isBodyDone) {
         throw new Error(
@@ -119,7 +117,7 @@ export function createControlSession(
       const occurrence = records.filter(record => record.label === label).length;
       const entry = findKept(entries, kind, label, label === undefined ? id : occurrence);
       state.claimed = entry;
-      return {id, starts: entry === undefined ? NO_STARTS : listStarts(entry)};
+      return {id, starts: entry === undefined ? NO_STARTS : listStarts(entry), isBodyOpen};
     },
     add: record => {
       records.push(record);
@@ -161,7 +159,6 @@ export function createControlSession(
             candidate.value.key === descriptor.key
         );
         const nativePlacer: ControlPlacer = {
-          isBodyOpen: false,
           claim: () => {
             state.claimed = entry;
             let starts: readonly ControlValue[] = [
@@ -172,7 +169,8 @@ export function createControlSession(
             }
             return {
               id: descriptor.id,
-              starts
+              starts,
+              isBodyOpen: () => false
             };
           },
           add: placer.add
@@ -282,6 +280,27 @@ export function createControlSession(
  */
 
 /**
+ * The placer an imported notebook's cell makes controls with. Once its own body has ended, a control
+ * its function makes belongs to the cell whose body is running, which called it. With none running,
+ * as from a callback, it refuses, naming the notebook as its importer wrote it.
+ */
+export function createImportedPlacer(
+  own: ControlPlacer,
+  isOwnBodyOpen: () => boolean,
+  readRunning: () => ControlPlacer | undefined,
+  notebook: string
+): ControlPlacer {
+  const state: {target: ControlPlacer} = {target: own};
+  return {
+    claim: (kind, label) => {
+      state.target = isOwnBodyOpen() ? own : (readRunning() ?? refuseOutsideRun(notebook));
+      return state.target.claim(kind, label);
+    },
+    add: record => state.target.add(record)
+  };
+}
+
+/**
  * The kept control a new one takes the place of: the `nth` with its author label, or for an unlabeled
  * control, the unlabeled one at the same position.
  */
@@ -376,4 +395,10 @@ function readShown(record: ControlRecord): ControlValue | undefined {
   } catch {
     return undefined;
   }
+}
+
+function refuseOutsideRun(notebook: string): never {
+  throw new Error(
+    `A control is made as a cell runs, and no cell is running now. Call the function from ${notebook} while a cell runs, not from a callback.`
+  );
 }

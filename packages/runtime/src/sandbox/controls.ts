@@ -58,7 +58,6 @@ export type ControlRecord = {
 };
 
 export type ControlPlacer = {
-  readonly isBodyOpen: boolean;
   /** @throws When the cell can make no more controls now. */
   readonly claim: (
     kind: ControlKind,
@@ -67,6 +66,8 @@ export type ControlPlacer = {
     readonly id: number;
     /** What the control may start from, the likeliest first: a reader's move, then where they left it. */
     readonly starts: readonly ControlValue[];
+    /** Whether the body of the cell that holds this control is still running. */
+    readonly isBodyOpen: () => boolean;
   };
   readonly add: (record: ControlRecord) => void;
 };
@@ -526,7 +527,7 @@ export function readControlSignal(value: Signal<unknown>): unknown {
 /** @sideEffect Registers a reader-owned file signal and its control record. */
 function createFileControl(placer: ControlPlacer, options: FileOptions): FileSignal {
   checkFileOptions(options);
-  const {id, starts} = placer.claim('file', options.label);
+  const {id, starts, isBodyOpen} = placer.claim('file', options.label);
   const count = options.multiple === true ? 'several' : 'one';
   const accept = [...(options.accept ?? [])];
   const fits = (wire: ControlValue): wire is v.InferOutput<typeof fileChoiceSchema> =>
@@ -547,7 +548,7 @@ function createFileControl(placer: ControlPlacer, options: FileOptions): FileSig
   /** @sideEffect Retains a choice only while its owner can still consume it. */
   const read = (): File | readonly File[] | undefined => {
     const value = selected.get();
-    if (placer.isBodyOpen && record.bodyValue === undefined) {
+    if (isBodyOpen() && record.bodyValue === undefined) {
       record.bodyValue = value;
     }
     const files = value.files;

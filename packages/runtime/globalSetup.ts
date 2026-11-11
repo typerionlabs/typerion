@@ -19,6 +19,7 @@ import type {RunCell} from '#/schemas/messages.ts';
 import {
   buildAsyncGraphFixture,
   buildCapturedGraphFixture,
+  buildControlGraphFixture,
   buildReactGraphFixture,
   buildReplacementFixtures,
   buildSqlGraphFixture
@@ -46,6 +47,7 @@ declare module 'vite-plus/test' {
     readonly sqlGraphFixture: CapturedGraphFixture;
     readonly reactGraphFixture: CapturedGraphFixture;
     readonly asyncGraphFixture: CapturedGraphFixture;
+    readonly controlGraphFixture: CapturedGraphFixture;
     /** The module URL of each npm import of each fixture, as its build pinned them on esm.sh. */
     readonly fixturePackages: Readonly<Record<string, Readonly<Record<string, string>>>>;
     /** Another host and port than the test page's, whose server allows the test page. */
@@ -98,6 +100,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
   project.provide('sqlGraphFixture', await buildSqlGraphFixture(tools));
   project.provide('reactGraphFixture', await buildReactGraphFixture(tools));
   project.provide('asyncGraphFixture', await buildAsyncGraphFixture(tools));
+  project.provide('controlGraphFixture', await buildControlGraphFixture(tools));
   project.provide(
     'builtFixtures',
     Object.fromEntries(Object.entries(fixtures).map(([name, fixture]) => [name, fixture.cells]))

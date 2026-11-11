@@ -29,7 +29,8 @@ import {
 import type {RerunCause} from '#/sandbox/cellModules.ts';
 import {createChartPick} from '#/sandbox/chartSelection.ts';
 import type {ChartPickOptions} from '#/sandbox/chartSelection.ts';
-import {createControlSession} from '#/sandbox/controlSession.ts';
+import type {ControlPlacer} from '#/sandbox/controls.ts';
+import {createControlSession, createImportedPlacer} from '#/sandbox/controlSession.ts';
 import type {ControlSession} from '#/sandbox/controlSession.ts';
 import {readPackageLoadFailure} from '#/sandbox/display/loadFailure.ts';
 import {describeOversizedFigure} from '#/sandbox/figures.ts';
@@ -404,9 +405,12 @@ const nextRunKey = {value: 0};
 
 /**
  * The run whose body is running now, which owns what packages add to the page meanwhile, so it ends
- * with that run.
+ * with that run, and, for a TypeScript body, the controls an imported function it calls makes.
  */
-const runningBody: {addDisposer: ((dispose: () => void) => void) | undefined} = {addDisposer: undefined};
+const runningBody: {
+  addDisposer: ((dispose: () => void) => void) | undefined;
+  placer: ControlPlacer | undefined;
+} = {addDisposer: undefined, placer: undefined};
 
 /** Every run and re-run, one after another, so each sees the cells as the one before left them. */
 const work = {tail: Promise.resolve()};
@@ -1564,7 +1568,7 @@ function reportCapturedAdmissionFailure(pending: PendingRun, error: unknown): vo
 async function runLaneCell(runId: number, step: LaneStep): Promise<StepOutcome> {
   const {name, language} = step;
   const startedAt = performance.now();
-  const cellRun = createCellRun(name, undefined, change => invalidateCell(name, change), language);
+  const cellRun = createCellRun(name, undefined, change => invalidateCell(name, change), language, undefined);
   runByCell.set(name, cellRun);
   const result = await readInputsAndRun(step, cellRun);
   if (!checkIsCurrentNativeRun(name, cellRun)) {
@@ -2025,7 +2029,13 @@ async function evaluateCell(
   startedAt: number
 ): Promise<StepOutcome> {
   const {name} = step;
-  const cellRun = createCellRun(name, view, change => invalidateCell(name, change), readLanguage(step));
+  const cellRun = createCellRun(
+    name,
+    view,
+    change => invalidateCell(name, change),
+    readLanguage(step),
+    step.captured?.graph.ownerByCell.get(name)
+  );
   runByCell.set(name, cellRun);
   const bodyPreludeUrl = createModuleUrl(computeBodyPreludeSource(name, cellRun.key));
   const preludeUrlByModule = createCellPreludeUrls(name, cellRun.key);
@@ -2431,7 +2441,8 @@ function createCellRun(
   cellName: string,
   view: MountedView | undefined,
   onInvalidate: (change: Invalidation) => void,
-  language: CellLanguage
+  language: CellLanguage,
+  importedFrom: string | undefined
 ): CellRun {
   const generation = generationByCell.get(cellName);
   if (generation === undefined) {
@@ -2474,6 +2485,15 @@ function createCellRun(
   const scope = createRunScope(state);
   const {effect: runEffect, addDisposer, stopEffects} = scope;
   const controls = createRunControls(cellName, language);
+  const placer =
+    importedFrom === undefined
+      ? controls.placer
+      : createImportedPlacer(
+          controls.placer,
+          () => !state.isBodyDone,
+          () => runningBody.placer,
+          importedFrom
+        );
   const face = createCellFace();
   const chartPreparation = {ready: Promise.resolve()};
   const endTracking = (): void => {
@@ -2491,7 +2511,7 @@ function createCellRun(
   };
   const modules = createBuiltInModules(
     runEffect,
-    controls.placer,
+    placer,
     createRunViewParts(cellName, generation, view, scope, face, state, controls, chartPreparation),
     createRunTextParts(cellName, generation, scope, state, rejectDisposed),
     language === 'sql' ? finishSqlInputs : undefined
@@ -2499,6 +2519,9 @@ function createCellRun(
   const endBody = (): void => {
     if (runningBody.addDisposer === addDisposer) {
       runningBody.addDisposer = undefined;
+    }
+    if (runningBody.placer === placer) {
+      runningBody.placer = undefined;
     }
     controls.endBody();
     face.end();
@@ -2518,6 +2541,10 @@ function createCellRun(
       }
       state.tracking ??= beginTracking(onInvalidate);
       runningBody.addDisposer = addDisposer;
+      // TypeScript bodies run one at a time, so the one running now is the one calling.
+      if (language === 'typescript') {
+        runningBody.placer = placer;
+      }
       body.resolve();
     },
     hasBodyBegun: () => state.tracking !== undefined,

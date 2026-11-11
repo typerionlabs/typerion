@@ -269,6 +269,80 @@ ${lock({[A]: child.sha256})}`;
   return buildGraph(tools, source, new Map([[A, child]]));
 }
 
+/**
+ * Compiles a publication whose function makes a control, called at four moments. `slow` holds its body
+ * open until both of its neighbours' callbacks have run, which wait for it, so no timing decides them.
+ * @sideEffect Compiles the publication with the shared compiler session.
+ */
+export async function buildControlGraphFixture(tools: CompileTools): Promise<CapturedGraphFixture> {
+  const child = await publish(`---\ntyperion: 1\n---\n
+\`\`\`ts {#maker}
+import {slider} from 'typerion:input';
+export function amount(value: number) {
+  return slider({label: 'Amount', min: 0, max: 10, step: 1, value});
+}
+\`\`\`
+`);
+  const shared = 'const shared = globalThis as unknown as {open?: boolean; fired?: number; done?: boolean};';
+  const later = (call: string, when: 'open' | 'done') =>
+    `${shared}
+const attempt = () => {
+  if (shared.${when} !== true) {
+    setTimeout(attempt, 5);
+    return;
+  }
+  try {
+    ${call};
+    console.log('made');
+  } catch (error) {
+    console.log(String(error));
+  }
+  shared.fired = (shared.fired ?? 0) + 1;
+};
+setTimeout(attempt, 0);`;
+  const source = `---\ntyperion: 1\n---\n
+\`\`\`ts {#after-await}
+import {amount} from '${A}';
+await new Promise(resolve => setTimeout(resolve, 5));
+export const level = amount(5);
+export const seen = level.get();
+\`\`\`
+
+\`\`\`ts {#late-import}
+import {amount} from '${A}';
+${later('amount(1)', 'done')}
+export const scheduled = 1;
+\`\`\`
+
+\`\`\`ts {#late-root}
+import {slider} from 'typerion:input';
+${later("slider({label: 'Own', min: 0, max: 1, step: 1, value: 0})", 'open')}
+export const scheduled = 1;
+\`\`\`
+
+\`\`\`ts {#exposure}
+import {amount} from '${A}';
+${later('amount(2)', 'open')}
+export const scheduled = 1;
+\`\`\`
+
+\`\`\`ts {#slow}
+${shared}
+shared.open = true;
+await new Promise<void>(resolve => {
+  const wait = () => ((shared.fired ?? 0) >= 2 ? resolve() : setTimeout(wait, 5));
+  wait();
+});
+shared.open = false;
+setTimeout(() => {
+  shared.done = true;
+}, 0);
+export const done = 1;
+\`\`\`
+${lock({[A]: child.sha256})}`;
+  return buildGraph(tools, source, new Map([[A, child]]));
+}
+
 async function buildGraph(
   tools: CompileTools,
   source: string,

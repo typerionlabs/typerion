@@ -32,6 +32,8 @@ export type CapturedGraph = {
   readonly moduleInputs: ReadonlyMap<string, readonly string[]>;
   readonly dependentsByModule: ReadonlyMap<string, readonly string[]>;
   readonly labelByCell: ReadonlyMap<string, string>;
+  /** Each imported cell's notebook, as its importer wrote it, such as `typerion:examples/stars`. */
+  readonly ownerByCell: ReadonlyMap<string, string>;
   readonly bindingModules: ReadonlySet<string>;
 };
 
@@ -42,6 +44,7 @@ type GraphIndex = {
   readonly contextByCell: Map<string, CapturedModuleContext>;
   readonly contextByModule: Map<string, CapturedModuleContext>;
   readonly labelByCell: Map<string, string>;
+  readonly ownerByCell: Map<string, string>;
   readonly bindingModules: Set<string>;
 };
 
@@ -93,6 +96,7 @@ export function prepareCapturedGraph(
     moduleInputs,
     dependentsByModule,
     labelByCell: index.labelByCell,
+    ownerByCell: index.ownerByCell,
     bindingModules: index.bindingModules
   };
 }
@@ -140,6 +144,7 @@ function indexGraph(
   const contextByCell = new Map(rootCells.map(cell => [cell.name, rootContext]));
   const contextByModule = new Map<string, CapturedModuleContext>();
   const labelByCell = new Map(rootCells.map(cell => [cell.name, cell.name]));
+  const ownerByCell = new Map<string, string>();
   const bindingModules = new Set<string>();
   for (const notebook of dependencies.notebooks) {
     const context = createContext(
@@ -181,9 +186,19 @@ function indexGraph(
         entry.module,
         `${notebook.specifier}@${notebook.sha256.slice(0, 12)}#cell:${entry.cell.name}`
       );
+      ownerByCell.set(entry.module, notebook.specifier);
     }
   }
-  return {modules, cells, rootContext, contextByCell, contextByModule, labelByCell, bindingModules};
+  return {
+    modules,
+    cells,
+    rootContext,
+    contextByCell,
+    contextByModule,
+    labelByCell,
+    ownerByCell,
+    bindingModules
+  };
 }
 
 function createContext(

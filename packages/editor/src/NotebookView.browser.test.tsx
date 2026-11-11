@@ -1174,7 +1174,7 @@ export const selected = picked.get().map(row => row.id).join(',');
 );
 
 test(
-  'a draft runs a notebook it imports through another, and a failing imported cell is named by its path',
+  'a draft runs a notebook it imports through another, a control an imported function makes stays with its caller, and a failing imported cell is named by its path',
   async () => {
     const core = await publish(`---
 typerion: 1
@@ -1193,7 +1193,11 @@ export {peak} from 'typerion:lab/core';
 \`\`\`
 
 \`\`\`ts {#exports}
+import {slider} from 'typerion:input';
 export {peak} from 'cell:light';
+export function amount(value: number) {
+  return slider({label: 'Amount', min: 0, max: 10, step: 1, value});
+}
 \`\`\`
 
 \`\`\`toml {.lock}
@@ -1231,6 +1235,12 @@ import {peak} from 'typerion:lab/stars';
 export const twice = peak * 2;
 \`\`\`
 
+\`\`\`ts {#controls}
+import {amount} from 'typerion:lab/stars';
+export const level = amount(5);
+export const seen = level.get();
+\`\`\`
+
 \`\`\`ts {#failing}
 import {peak} from 'typerion:lab/broken';
 export const value = peak;
@@ -1242,6 +1252,12 @@ export const value = peak;
       }
     );
 
+    await waitForExport('reader', 'twice', '1000');
+    await waitForExport('controls', 'seen', '5');
+    const controls = page.getByRole('article', {name: 'Cell controls'});
+    await expect.element(controls.getByRole('slider', {name: 'Amount'})).toBeVisible();
+    await nudgeAmount(2);
+    await waitForExport('controls', 'seen', '7');
     await waitForExport('reader', 'twice', '1000');
     await expect
       .element(
