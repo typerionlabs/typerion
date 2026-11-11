@@ -2,6 +2,7 @@ import {buildNotebook} from '@typerionlabs/compiler';
 import {loadCompileTools} from '@typerionlabs/compiler/node';
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
+import {RESERVED_WORKSPACES} from '@typerionlabs/format/cells';
 import {describe, expect, it} from 'vite-plus/test';
 
 import {createLibraryResolver} from '#/bindings.ts';
@@ -67,6 +68,10 @@ describe('library notebooks', () => {
         expect([node.title, node.summary]).toEqual([set?.title, set?.summary]);
       }
     }
+  });
+
+  it('keeps every workspace clear of the names a Python or R import reserves', () => {
+    expect(LIBRARY_NODES.filter(node => RESERVED_WORKSPACES.has(node.workspace))).toEqual([]);
   });
 
   it('resolves each listed node, and lists every constants set', async () => {

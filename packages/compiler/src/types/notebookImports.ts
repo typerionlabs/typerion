@@ -11,6 +11,8 @@ export type NotebookSourceImport = {
   readonly source: string;
   readonly specifier: string;
   readonly span: SourceProblem['span'];
+  /** How a Python or R cell wrote the notebook, such as `typerion.examples.stars`, where it differs. */
+  readonly spelling?: string;
 };
 
 export type NotebookImportFailure = {

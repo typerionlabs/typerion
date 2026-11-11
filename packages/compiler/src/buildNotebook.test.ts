@@ -10,6 +10,7 @@ import {createFakeFetch} from '#/fakeFetch.fixture.ts';
 import type {FakeResponse} from '#/fakeFetch.fixture.ts';
 import {answerLanguageQuestion} from '#/languageService.ts';
 import {loadCompileTools} from '#/node.ts';
+import {publishImportNotebook} from '#/notebookImports.fixture.ts';
 import {computePythonClosureDigest} from '#/pythonLock.ts';
 import type {BuildResult, DependencyResolution, DependencyResolver} from '#/types/compile.ts';
 
@@ -706,6 +707,62 @@ describe.shuffle('buildNotebook', () => {
       }
     ]);
     expect(typo.problems).toMatchObject([{code: 'ts2307'}]);
+  });
+
+  it("names each Python or R notebook import once, in the cell's own spelling, and refuses one it can't run yet", async () => {
+    const core = await publishImportNotebook(
+      '---\ntyperion: 1\n---\n\n```ts {#base}\nexport const peak = 500;\n```\n'
+    );
+    const resolve: DependencyResolver = async specifier => {
+      if (specifier === 'typerion:lab/core') {
+        return {kind: 'notebook', snapshot: core};
+      }
+      return specifier === 'typerion:lab/gone' ? {kind: 'removed'} : {kind: 'missing'};
+    };
+    const notebook = readNotebookFile(
+      [
+        '---\ntyperion: 1\n---\n',
+        '```python {#fits}\nfrom typerion.lab.missing import x\nfrom typerion.lab.gone import y\nfrom typerion.lab.core import peak\n```',
+        '```r {#plots}\nz <- typerion.handle.milo.nowhere::readings\nw <- typerion.lab.core::peak\n```\n'
+      ].join('\n')
+    ).notebook;
+    if (notebook === undefined) {
+      throw new Error('The fixture must read.');
+    }
+
+    const result = await buildNotebook(tools, notebook, resolve);
+
+    expect(
+      result.problems.map(problem =>
+        problem.kind === 'cell'
+          ? [problem.cell, problem.range?.line, problem.range?.column, problem.message]
+          : [problem.message]
+      )
+    ).toEqual([
+      ['fits', 1, 6, "typerion.lab.missing isn't a notebook you can import."],
+      [
+        'fits',
+        2,
+        6,
+        'typerion.lab.gone is no longer available. Remove this import or import another notebook.'
+      ],
+      ['fits', 3, 6, "`typerion.lab.core` is a notebook, which a Python cell can't import yet."],
+      ['plots', 1, 6, "typerion.handle.milo.nowhere isn't a notebook you can import."],
+      ['plots', 2, 6, "`typerion.lab.core` is a notebook, which an R cell can't import yet."]
+    ]);
+  });
+
+  it("keeps the Python checker's own error for a typerion path that names no notebook", async () => {
+    const notebook = readNotebookFile(
+      '---\ntyperion: 1\n---\n\n```python {#fits}\nfrom typerion.Lab.core import peak\n```\n'
+    ).notebook;
+    if (notebook === undefined) {
+      throw new Error('The fixture must read.');
+    }
+
+    const result = await buildNotebook(tools, notebook, async () => ({kind: 'missing'}));
+
+    expect(result.problems).toMatchObject([{kind: 'cell', cell: 'fits', code: 'ty-unresolved-import'}]);
   });
 
   it('keeps the positioned missing-node error in a JSX cell', async () => {

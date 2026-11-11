@@ -4,7 +4,9 @@ import {
   listPythonCellImports,
   listPythonExports,
   listRExports,
+  listPythonNotebookImports,
   listRCellImports,
+  listRNotebookImports,
   listTypeScriptImports
 } from '@typerionlabs/format/cells';
 import {CELL_NAME_PATTERN} from '@typerionlabs/format/schemas';
@@ -77,6 +79,14 @@ const SEVERITY_BY_CATEGORY: Readonly<Record<TypeScriptDiagnostic['category'], Pr
 
 /** TypeScript's "Cannot find module", which a node the resolver failed to load would repeat. */
 const MISSING_MODULE_CODE = 2307;
+
+/** A Python or R cell's import of a notebook the resolver doesn't know. */
+const NATIVE_IMPORT_MISSING_CODE = 'notebook-import-unknown';
+
+/** A Python or R cell's import of a notebook that exists, which its language can't run yet. */
+const NATIVE_IMPORT_UNSUPPORTED_CODE = 'notebook-import-native';
+
+const NATIVE_IMPORTER_NAMES = {py: 'a Python cell', r: 'an R cell'} as const;
 
 const MESSAGE_CHAIN_INDENT = '  ';
 const EMPTY_PYTHON_PINS: Readonly<Record<string, LockEntry>> = Object.freeze({});
@@ -180,6 +190,7 @@ export async function buildNotebook(
     ),
     ...placeSourceProblems(notebook.cells, sourceProblems),
     ...describeFailures(nodeImports, failures),
+    ...describeNativeImports(notebook.cells, nodeImports, acquired),
     ...imported.problems,
     ...computePythonNotebookPackageConflicts(notebook, pythonPackages, imported.nodes),
     ...visibility.notebooks,
@@ -318,8 +329,9 @@ async function listSourceImports(
       span: {from, to}
     }));
   });
+  const notebooks = notebook.cells.flatMap(listNativeNotebookImports);
   if (scope === 'root') {
-    return typescript;
+    return [...typescript, ...notebooks];
   }
   const native: NotebookSourceImport[] = [];
   const namesAbove: string[] = [];
@@ -344,7 +356,23 @@ async function listSourceImports(
       namesAbove.push(cell.name);
     }
   }
-  return [...typescript, ...native];
+  return [...typescript, ...notebooks, ...native];
+}
+
+/** A Python or R cell's notebook imports, each with its address and as the cell spelled it. */
+function listNativeNotebookImports(cell: Cell): readonly NotebookSourceImport[] {
+  if (cell.language !== 'py' && cell.language !== 'r') {
+    return [];
+  }
+  const found =
+    cell.language === 'py' ? listPythonNotebookImports(cell.source) : listRNotebookImports(cell.source);
+  return found.map(({specifier, path, from, to}) => ({
+    cell: cell.name,
+    source: cell.source,
+    specifier,
+    span: {from, to},
+    spelling: path
+  }));
 }
 
 /** @sideEffect Async: checks lexer-unreadable cells without fetching packages or resolving nodes. */
@@ -595,14 +623,15 @@ function describeFailures(
   imports: readonly NotebookSourceImport[],
   failures: ReadonlyMap<string, NotebookImportFailure>
 ): readonly CompileProblem[] {
-  return imports.flatMap(({cell, source, specifier, span}): readonly CompileProblem[] => {
+  return imports.flatMap(({cell, source, specifier, span, spelling}): readonly CompileProblem[] => {
     const failure = failures.get(specifier);
     if (failure === undefined) {
       return [];
     }
     const range =
       span === undefined ? undefined : computeRange(computeLineStarts(source), span.from, span.to);
-    return [{kind: 'cell', cell, range, severity: 'error', code: failure.code, message: failure.message}];
+    const message = spellFailure(failure.message, specifier, spelling);
+    return [{kind: 'cell', cell, range, severity: 'error', code: failure.code, message}];
   });
 }
 
@@ -1001,4 +1030,46 @@ function describeImportedProblems(
     code,
     message: `${node.specifier}, cell ${cell}: ${message}`
   }));
+}
+
+/**
+ * A Python or R cell's notebook import, said in the cell's spelling: one the resolver doesn't know,
+ * which nothing else would report in these languages, or one that exists, which a native cell can't run
+ * until imports reach its runtime. A failed import says only its failure.
+ */
+function describeNativeImports(
+  cells: readonly Cell[],
+  imports: readonly NotebookSourceImport[],
+  acquired: NotebookImportAcquisition
+): readonly CompileProblem[] {
+  return imports.flatMap(({cell, source, specifier, span, spelling}): readonly CompileProblem[] => {
+    const language = cells.find(candidate => candidate.name === cell)?.language;
+    if (
+      spelling === undefined ||
+      acquired.failures.has(specifier) ||
+      (language !== 'py' && language !== 'r')
+    ) {
+      return [];
+    }
+    const range =
+      span === undefined ? undefined : computeRange(computeLineStarts(source), span.from, span.to);
+    if (acquired.imports.has(specifier)) {
+      const message = `\`${spelling}\` is a notebook, which ${NATIVE_IMPORTER_NAMES[language]} can't import yet.`;
+      return [{kind: 'cell', cell, range, severity: 'error', code: NATIVE_IMPORT_UNSUPPORTED_CODE, message}];
+    }
+    const message = `${spelling} isn't a notebook you can import.`;
+    return [{kind: 'cell', cell, range, severity: 'error', code: NATIVE_IMPORT_MISSING_CODE, message}];
+  });
+}
+
+/**
+ * A failure said as the cell that imports the notebook spelled it, wherever it names that notebook as a
+ * whole address, so `typerion:lab/core` never re-spells inside `typerion:lab/core-v2`.
+ */
+function spellFailure(message: string, specifier: string, spelling: string | undefined): string {
+  if (spelling === undefined) {
+    return message;
+  }
+  const escaped = specifier.replaceAll(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  return message.replaceAll(new RegExp(`(?<![\\w@:/-])${escaped}(?![\\w/-])`, 'g'), spelling);
 }

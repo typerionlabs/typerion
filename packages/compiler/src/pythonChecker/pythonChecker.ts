@@ -1,4 +1,5 @@
 import type {Cell} from '@typerionlabs/format';
+import {readNativeNotebookSpecifier} from '@typerionlabs/format/cells';
 import {STANDARD_PYTHON_MODULES} from '@typerionlabs/python/stdlib';
 
 import {askPythonLanguage} from '#/pythonChecker/pythonLanguage.ts';
@@ -307,8 +308,16 @@ function checkIsUntypedImport(message: string, project: PythonProject): boolean 
     return project.untypedCellModules.has(cellModule);
   }
   const module = UNRESOLVED_MODULE.exec(message)?.[1];
-  if (module === undefined) {
-    return false;
+  return module !== undefined && checkIsUntypedModule(module, project);
+}
+
+/**
+ * Whether an unresolved `module` runs anyway. A notebook import is resolved, or refused in Typerion's
+ * own words, before the checker reads it.
+ */
+function checkIsUntypedModule(module: string, project: PythonProject): boolean {
+  if (readNativeNotebookSpecifier(module) !== undefined) {
+    return true;
   }
   const [top = module, cellName] = module.split('.');
   if (top === CELL_MODULE) {

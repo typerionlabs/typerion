@@ -1,5 +1,13 @@
 export {blankRStringsAndComments, listPythonCellImports, listRCellImports} from '#/cells/cellImports.ts';
 export {findExportsCell} from '#/cells/exportsCell.ts';
+export {
+  computeNativeNotebookPath,
+  listPythonNotebookImports,
+  listRNotebookImports,
+  readNativeNotebookSpecifier,
+  RESERVED_WORKSPACES
+} from '#/cells/nativeNotebookImports.ts';
+export type {NativeNotebookImport} from '#/cells/nativeNotebookImports.ts';
 export {checkIsNodeSpecifier} from '#/cells/nodeSpecifier.ts';
 export {listPythonExports} from '#/cells/pythonCells.ts';
 export {listRExportPositions, listRExports, R_ONLY} from '#/cells/rCells.ts';
