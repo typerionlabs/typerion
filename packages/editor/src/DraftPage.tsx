@@ -16,7 +16,7 @@ import {saveStateChanged, selectSaveState, sessionClosed} from '#/state/draft.ts
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
 import type {PageFrameProps} from '#/types/chrome.ts';
 import type {DraftActionApi} from '#/types/draftActions.ts';
-import type {NotebookOpening} from '#/types/host.ts';
+import type {NotebookOpening, NotebookStore} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -29,27 +29,38 @@ const NOT_FOUND = 'not-found';
  * Components.
  */
 
-/** A notebook's editor, which keeps every edit in the host's store. */
-export function DraftPage({id}: {id: string}) {
+/** A notebook's editor, kept in `store`, which defaults to `host.store`. */
+export function DraftPage({id, store: providedStore}: {id: string; store?: NotebookStore}) {
   const {host} = useApp();
+  const store = providedStore ?? host.store;
   const pageId = useId();
-  const [owner, setOwner] = useState(() => ({store: host.store, revision: 0}));
-  if (owner.store !== host.store) {
-    setOwner({store: host.store, revision: owner.revision + 1});
+  const [owner, setOwner] = useState(() => ({store, revision: 0}));
+  if (owner.store !== store) {
+    setOwner({store, revision: owner.revision + 1});
   }
   return (
     <EditorProvider key={owner.revision}>
-      <DraftPageContent id={id} pageId={pageId} ownerRevision={owner.revision} />
+      <DraftPageContent id={id} store={store} pageId={pageId} ownerRevision={owner.revision} />
     </EditorProvider>
   );
 }
 
-function DraftPageContent({id, pageId, ownerRevision}: {id: string; pageId: string; ownerRevision: number}) {
+function DraftPageContent({
+  id,
+  store,
+  pageId,
+  ownerRevision
+}: {
+  id: string;
+  store: NotebookStore;
+  pageId: string;
+  ownerRevision: number;
+}) {
   const {host} = useEditor();
   const opening = useQuery({
     queryKey: computeOpeningKey(id, pageId, ownerRevision),
     // A query's data can't be `undefined`, so a notebook that isn't there is said with its own value.
-    queryFn: async () => (await host.store.open(id)) ?? NOT_FOUND,
+    queryFn: async () => (await store.open(id)) ?? NOT_FOUND,
     // The editor owns the text once it's open, so the opening is never fetched again behind it. It's
     // dropped once the editor closes, so opening the notebook again reads what was saved since.
     staleTime: Infinity,
@@ -85,22 +96,26 @@ function DraftPageContent({id, pageId, ownerRevision}: {id: string; pageId: stri
     );
   }
   // A new opening, of another notebook or of this one afresh, is a new editor with its own saves.
-  return <DraftSession key={`${opening.data.id}:${opening.dataUpdatedAt}`} opening={opening.data} />;
+  return (
+    <DraftSession key={`${opening.data.id}:${opening.dataUpdatedAt}`} opening={opening.data} store={store} />
+  );
 }
 
-function DraftSession({opening}: {opening: NotebookOpening}) {
+function DraftSession({opening, store}: {opening: NotebookOpening; store: NotebookStore}) {
   const [current, setCurrent] = useState({opening, revision: 0});
   const install = (next: NotebookOpening): void => {
     setCurrent(previous => ({opening: next, revision: previous.revision + 1}));
   };
-  return <DraftEditor key={current.revision} opening={current.opening} install={install} />;
+  return <DraftEditor key={current.revision} opening={current.opening} store={store} install={install} />;
 }
 
 function DraftEditor({
   opening,
+  store,
   install
 }: {
   opening: NotebookOpening;
+  store: NotebookStore;
   install: (next: NotebookOpening) => void;
 }) {
   const read = readNotebookFile(opening.text);
@@ -114,19 +129,20 @@ function DraftEditor({
       </PageFrame>
     );
   }
-  return <DraftNotebook opening={opening} notebook={read.notebook} install={install} />;
+  return <DraftNotebook opening={opening} store={store} notebook={read.notebook} install={install} />;
 }
 
 function DraftNotebook({
   opening,
+  store,
   notebook,
   install
 }: {
   opening: NotebookOpening;
+  store: NotebookStore;
   notebook: Notebook;
   install: (next: NotebookOpening) => void;
 }) {
-  const {host} = useEditor();
   const {drafts} = useApp();
   const dispatch = useEditorDispatch();
   // This editor's own name for its saves, since the same notebook can open afresh in one store.
@@ -139,14 +155,14 @@ function DraftNotebook({
     const presence = {isOpen: false};
     const checkIsCurrent = (): boolean => presence.isOpen;
     const created = createDraftSaver(
-      host.store,
+      store,
       opening,
       state => dispatch(saveStateChanged({session, state})),
       checkIsCurrent
     );
     return {
       ...created,
-      store: host.store,
+      store,
       notebookId: opening.id,
       checkIsCurrent,
       open: () => {
@@ -160,7 +176,7 @@ function DraftNotebook({
   const [replaceSaved] = useState(() =>
     createDraftReplacement({
       saver,
-      store: host.store,
+      store,
       opening,
       checkIsCurrent: saver.checkIsCurrent,
       install
@@ -197,7 +213,7 @@ function DraftNotebook({
     }
     setReplacementProblem(undefined);
     void replaceSaved(async () => {
-      const saved = await host.store.readSaved(opening.id);
+      const saved = await store.readSaved(opening.id);
       if (saved === undefined) {
         throw new Error('The saved notebook is no longer available.');
       }

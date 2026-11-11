@@ -10,6 +10,7 @@ import {page, userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
+import {AppShell} from '#/AppShell.tsx';
 import {createDeferred} from '#/async.fixture.ts';
 import {createClosedPageStore} from '#/browserStore.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
@@ -18,7 +19,7 @@ import {SAVE_DELAY_MS} from '#/draftSaver.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import type {DraftActionApi, DraftPanelProps, DraftSavedSnapshot} from '#/types/draftActions.ts';
-import type {EditorHost} from '#/types/host.ts';
+import type {EditorHost, NotebookStore} from '#/types/host.ts';
 
 /*
  * Constants.
@@ -61,8 +62,10 @@ test('moving between notebooks and back saves each edit to its own notebook, wit
   expect(screen.container.querySelector('[role="alert"]')).toBeNull();
 });
 
-test('switching hosts with the same notebook id keeps drafts and in-flight saves in their own stores', async () => {
-  const notebookA = readNotebookFile(`---
+test.each(['host', 'store'] as const)(
+  'switching the %s with the same notebook id keeps drafts and in-flight saves in their own stores',
+  async boundary => {
+    const notebookA = readNotebookFile(`---
 typerion: 1
 title: Host A
 summary: ''
@@ -72,7 +75,7 @@ summary: ''
 export const owner = 'A';
 \`\`\`
 `).notebook!;
-  const notebookB = readNotebookFile(`---
+    const notebookB = readNotebookFile(`---
 typerion: 1
 title: Host B
 summary: ''
@@ -82,69 +85,169 @@ summary: ''
 export const owner = 'B';
 \`\`\`
 `).notebook!;
-  const textA = writeNotebookFile(notebookA);
-  const textB = writeNotebookFile(notebookB);
-  const baseA = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN, notebooks: {[SAMPLE_ID]: textA}});
-  const hostB = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN, notebooks: {[SAMPLE_ID]: textB}});
+    const textA = writeNotebookFile(notebookA);
+    const textB = writeNotebookFile(notebookB);
+    const baseA = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN, notebooks: {[SAMPLE_ID]: textA}});
+    const hostB = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN, notebooks: {[SAMPLE_ID]: textB}});
+    const saveStarted = createDeferred<void>();
+    const releaseSave = createDeferred<void>();
+    const hostA: EditorHost = {
+      ...baseA,
+      store: {
+        ...baseA.store,
+        save: async (id, text, version) => {
+          saveStarted.resolve();
+          await releaseSave.promise;
+          return baseA.store.save(id, text, version);
+        }
+      }
+    };
+    const queryClient = new QueryClient();
+    const renderPage = (current: EditorHost) => {
+      if (boundary === 'host') {
+        return <Page host={current} queryClient={queryClient} id={SAMPLE_ID} />;
+      }
+      return <Page host={hostA} store={current.store} queryClient={queryClient} id={SAMPLE_ID} />;
+    };
+    const screen = await render(renderPage(hostA));
+    onTestFinished(async () => {
+      releaseSave.resolve();
+      await screen.unmount();
+      queryClient.clear();
+    });
+    const source = screen.getByRole('textbox', {name: 'Source of cell shared'});
+    await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Host A');
+    await expectSourceContaining(source, "export const owner = 'A';");
+    await typeAtEnd('Source of cell shared', ' // A edit');
+    await saveStarted.promise;
+
+    await screen.rerender(renderPage(hostB));
+    await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Host B');
+    await vi.waitFor(() => expect(source.element().textContent).toBe(notebookB.cells[0]!.source));
+    await typeAtEnd('Source of cell shared', ' // B edit');
+    await vi.waitFor(
+      async () => {
+        const saved = readNotebookFile((await hostB.store.readSaved(SAMPLE_ID))!.text).notebook!;
+        expect(saved.title).toBe('Host B');
+        expect(saved.cells[0]!.source).toBe(`${notebookB.cells[0]!.source} // B edit`);
+      },
+      {timeout: SAVE_DELAY_MS * 4}
+    );
+    expect((await baseA.store.readSaved(SAMPLE_ID))?.text).toBe(textA);
+    const savedB = (await hostB.store.readSaved(SAMPLE_ID))!.text;
+
+    releaseSave.resolve();
+    await vi.waitFor(async () => {
+      const saved = readNotebookFile((await baseA.store.readSaved(SAMPLE_ID))!.text).notebook!;
+      expect(saved.title).toBe('Host A');
+      expect(saved.cells[0]!.source).toBe(`${notebookA.cells[0]!.source} // A edit`);
+    });
+    await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Host B');
+    await vi.waitFor(() =>
+      expect(source.element().textContent).toBe(`${notebookB.cells[0]!.source} // B edit`)
+    );
+    expect((await hostB.store.readSaved(SAMPLE_ID))?.text).toBe(savedB);
+
+    await screen.rerender(renderPage(hostA));
+    await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Host A');
+    await vi.waitFor(() =>
+      expect(source.element().textContent).toBe(`${notebookA.cells[0]!.source} // A edit`)
+    );
+    expect((await hostB.store.readSaved(SAMPLE_ID))?.text).toBe(savedB);
+  }
+);
+
+test('removing the default store notebook preserves the selected store editor and its recovery journal', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const notebook = readNotebookFile(`---
+typerion: 1
+title: Selected journal
+summary: ''
+---
+
+\`\`\`ts {#shared}
+export const owner = 'selected';
+\`\`\`
+`).notebook!;
+  const kept = createClosedPageStore();
+  const {id} = await kept.create(notebook);
+  const defaultText = writeNotebookFile({...notebook, title: 'Default journal'});
+  const base = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN, notebooks: {[id]: defaultText}});
   const saveStarted = createDeferred<void>();
   const releaseSave = createDeferred<void>();
-  const hostA: EditorHost = {
-    ...baseA,
-    store: {
-      ...baseA.store,
-      save: async (id, text, version) => {
-        saveStarted.resolve();
-        await releaseSave.promise;
-        return baseA.store.save(id, text, version);
-      }
+  const saveFinished = createDeferred<void>();
+  const saving = {hasStarted: false};
+  const selected: NotebookStore = {
+    ...kept,
+    save: async (notebookId, text, over) => {
+      saving.hasStarted = true;
+      saveStarted.resolve();
+      await releaseSave.promise;
+      const answer = await kept.save(notebookId, text, over);
+      saveFinished.resolve();
+      return answer;
     }
   };
+  const host: EditorHost = {
+    ...base,
+    notebookGroups: [
+      {
+        key: 'default',
+        label: 'Default',
+        store: base.store,
+        edit: key => `/default/${key}`,
+        ownerKey: undefined
+      },
+      {
+        key: 'selected',
+        label: 'Selected',
+        store: selected,
+        edit: key => `/selected/${key}`,
+        ownerKey: undefined
+      }
+    ]
+  };
+  host.navigate(`/selected/${id}`);
   const queryClient = new QueryClient();
-  const screen = await render(<Page host={hostA} queryClient={queryClient} id={SAMPLE_ID} />);
+  const screen = await render(
+    <AppProvider host={host} queryClient={queryClient}>
+      <AppShell currentId={id}>
+        <DraftPage id={id} store={selected} />
+      </AppShell>
+    </AppProvider>
+  );
   onTestFinished(async () => {
     releaseSave.resolve();
     await screen.unmount();
+    if (saving.hasStarted) {
+      await saveFinished.promise;
+    }
+    await kept.remove(id);
     queryClient.clear();
   });
-  const source = screen.getByRole('textbox', {name: 'Source of cell shared'});
-  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Host A');
-  await expectSourceContaining(source, "export const owner = 'A';");
-  await typeAtEnd('Source of cell shared', ' // A edit');
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Selected journal');
+  await typeAtEnd('Source of cell shared', ' // selected recovery');
   await saveStarted.promise;
-
-  await screen.rerender(<Page host={hostB} queryClient={queryClient} id={SAMPLE_ID} />);
-  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Host B');
-  await vi.waitFor(() => expect(source.element().textContent).toBe(notebookB.cells[0]!.source));
-  await typeAtEnd('Source of cell shared', ' // B edit');
-  await vi.waitFor(
-    async () => {
-      const saved = readNotebookFile((await hostB.store.readSaved(SAMPLE_ID))!.text).notebook!;
-      expect(saved.title).toBe('Host B');
-      expect(saved.cells[0]!.source).toBe(`${notebookB.cells[0]!.source} // B edit`);
-    },
-    {timeout: SAVE_DELAY_MS * 4}
+  expect((await base.store.readSaved(id))?.text).toBe(defaultText);
+  const closedToggle = screen.container.querySelector<HTMLButtonElement>(
+    '[data-page-bar] [data-sidebar-toggle][aria-expanded="false"]'
   );
-  expect((await baseA.store.readSaved(SAMPLE_ID))?.text).toBe(textA);
-  const savedB = (await hostB.store.readSaved(SAMPLE_ID))!.text;
+  if (closedToggle !== null) {
+    await userEvent.click(closedToggle);
+  }
+  const defaultGroup = screen.getByRole('region', {name: 'Default', exact: true});
+  await userEvent.hover(defaultGroup.getByRole('link', {name: id, exact: true}));
+  await defaultGroup.getByRole('button', {name: `More for ${id}`, exact: true}).click();
+  await screen.getByRole('menuitem', {name: 'Delete…'}).click();
+  await screen.getByRole('button', {name: 'Delete', exact: true}).click();
+  await expect.poll(() => base.store.open(id)).toBeUndefined();
 
-  releaseSave.resolve();
-  await vi.waitFor(async () => {
-    const saved = readNotebookFile((await baseA.store.readSaved(SAMPLE_ID))!.text).notebook!;
-    expect(saved.title).toBe('Host A');
-    expect(saved.cells[0]!.source).toBe(`${notebookA.cells[0]!.source} // A edit`);
-  });
-  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Host B');
-  await vi.waitFor(() =>
-    expect(source.element().textContent).toBe(`${notebookB.cells[0]!.source} // B edit`)
-  );
-  expect((await hostB.store.readSaved(SAMPLE_ID))?.text).toBe(savedB);
+  window.dispatchEvent(new Event('pagehide'));
 
-  await screen.rerender(<Page host={hostA} queryClient={queryClient} id={SAMPLE_ID} />);
-  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Host A');
-  await vi.waitFor(() =>
-    expect(source.element().textContent).toBe(`${notebookA.cells[0]!.source} // A edit`)
-  );
-  expect((await hostB.store.readSaved(SAMPLE_ID))?.text).toBe(savedB);
+  const recovered = await createClosedPageStore().open(id);
+  expect(recovered?.text).toContain('selected recovery');
+  expect(recovered?.savedText).not.toContain('selected recovery');
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Selected journal');
 });
 
 test('a page going out of sight journals its latest edit, before typing rests', async () => {
@@ -236,43 +339,57 @@ test('the draft action opens and closes a panel that reads the current notebook 
   await expect.element(screen.getByRole('dialog', {name: 'Draft tools panel'})).not.toBeInTheDocument();
 });
 
-test('the narrow action menu opens the panel and a replacement leaves later edits saveable', async () => {
-  await resizeViewport(PHONE_WIDTH);
-  const host = createSlotHost();
-  const queryClient = new QueryClient();
-  const screen = await render(<Page host={host} queryClient={queryClient} id={OTHER_ID} />);
-  await screen.getByRole('button', {name: 'More actions'}).click();
-  await screen.getByRole('menuitem', {name: 'Draft tools'}).click();
-  await expect.element(screen.getByRole('dialog', {name: 'Draft tools panel'})).toBeVisible();
-  await waitForPanel(screen.getByRole('dialog', {name: 'Draft tools panel'}));
+test.each(['default', 'selected'] as const)(
+  'the narrow action menu replaces and saves in the %s store',
+  async boundary => {
+    await resizeViewport(PHONE_WIDTH);
+    const suppliedStore =
+      boundary === 'selected' ? createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}).store : undefined;
+    const host = createSlotHost(SANDBOX_ORIGIN, suppliedStore);
+    const store = suppliedStore ?? host.store;
+    const initialDefault = await host.store.readSaved(OTHER_ID);
+    const queryClient = new QueryClient();
+    const screen = await render(
+      <Page host={host} store={suppliedStore} queryClient={queryClient} id={OTHER_ID} />
+    );
+    await screen.getByRole('button', {name: 'More actions'}).click();
+    await screen.getByRole('menuitem', {name: 'Draft tools'}).click();
+    await expect.element(screen.getByRole('dialog', {name: 'Draft tools panel'})).toBeVisible();
+    await waitForPanel(screen.getByRole('dialog', {name: 'Draft tools panel'}));
 
-  const before = await host.store.open(OTHER_ID);
-  await screen.getByRole('button', {name: 'Replace saved'}).click();
-  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue(REPLACEMENT_TITLE);
-  const replaced = await host.store.open(OTHER_ID);
-  expect(replaced?.version).not.toBe(before?.version);
-  expect(replaced?.savedText).toContain(REPLACEMENT_TITLE);
+    const before = await openRequiredNotebook(store, OTHER_ID);
+    await screen.getByRole('button', {name: 'Replace saved'}).click();
+    await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue(REPLACEMENT_TITLE);
+    const replaced = await openRequiredNotebook(store, OTHER_ID);
+    expect(replaced.version).not.toBe(before.version);
+    expect(replaced.savedText).toContain(REPLACEMENT_TITLE);
 
-  await typeAtEnd('Source of cell other', ' // after replacement');
-  await screen.getByRole('button', {name: 'More actions'}).click();
-  await screen.getByRole('menuitem', {name: 'Draft tools'}).click();
-  await waitForPanel(screen.getByRole('dialog', {name: 'Draft tools panel'}));
-  await screen.getByRole('button', {name: 'Save now'}).click();
-  await expectSourceContaining(screen.getByTestId('saved-text'), 'after replacement');
-  const saved = await host.store.open(OTHER_ID);
-  expect(saved?.version).not.toBe(replaced?.version);
-  expect(saved?.version).toBe(screen.getByTestId('saved-version').element().textContent);
-  expect(saved?.savedText).toBe(screen.getByTestId('saved-text').element().textContent);
+    await typeAtEnd('Source of cell other', ' // after replacement');
+    await screen.getByRole('button', {name: 'More actions'}).click();
+    await screen.getByRole('menuitem', {name: 'Draft tools'}).click();
+    await waitForPanel(screen.getByRole('dialog', {name: 'Draft tools panel'}));
+    await screen.getByRole('button', {name: 'Save now'}).click();
+    await expectSourceContaining(screen.getByTestId('saved-text'), 'after replacement');
+    const saved = await openRequiredNotebook(store, OTHER_ID);
+    expect(saved.version).not.toBe(replaced.version);
+    expect(saved.version).toBe(screen.getByTestId('saved-version').element().textContent);
+    expect(saved.savedText).toBe(screen.getByTestId('saved-text').element().textContent);
 
-  await screen.rerender(<Page host={host} queryClient={queryClient} id={SAMPLE_ID} />);
-  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Circle');
-  await screen.rerender(<Page host={host} queryClient={queryClient} id={OTHER_ID} />);
-  await vi.waitFor(() =>
-    expect(document.querySelector('.cm-content[aria-label="Source of cell other"]')?.textContent).toContain(
-      'after replacement'
-    )
-  );
-});
+    await screen.rerender(
+      <Page host={host} store={suppliedStore} queryClient={queryClient} id={SAMPLE_ID} />
+    );
+    await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Circle');
+    await screen.rerender(<Page host={host} store={suppliedStore} queryClient={queryClient} id={OTHER_ID} />);
+    await vi.waitFor(() =>
+      expect(document.querySelector('.cm-content[aria-label="Source of cell other"]')?.textContent).toContain(
+        'after replacement'
+      )
+    );
+    if (boundary === 'selected') {
+      expect(await host.store.readSaved(OTHER_ID)).toEqual(initialDefault);
+    }
+  }
+);
 
 test('a failed replacement keeps the editor content and allows it to be saved', async () => {
   await resizeViewport(DESKTOP_WIDTH);
@@ -322,16 +439,27 @@ test('a host observes source freshness and the real runtime failure after its Ru
  * Components.
  */
 
-function Page({host, queryClient, id}: {host: EditorHost; queryClient: QueryClient; id: string}) {
+function Page({
+  host,
+  queryClient,
+  id,
+  store
+}: {
+  host: EditorHost;
+  queryClient: QueryClient;
+  id: string;
+  store?: NotebookStore;
+}) {
   return (
     <AppProvider host={host} queryClient={queryClient}>
-      <DraftPage id={id} />
+      <DraftPage id={id} store={store} />
     </AppProvider>
   );
 }
 
-function createSlotHost(sandboxOrigin: string = SANDBOX_ORIGIN): EditorHost {
+function createSlotHost(sandboxOrigin: string = SANDBOX_ORIGIN, store?: NotebookStore): EditorHost {
   const host = createMemoryHost({sandboxOrigin});
+  const replacementStore = store ?? host.store;
   function Panel({api, isOpen, onClose}: DraftPanelProps) {
     const [current, setCurrent] = useState<Notebook>();
     const [saved, setSaved] = useState<DraftSavedSnapshot>();
@@ -359,7 +487,7 @@ function createSlotHost(sandboxOrigin: string = SANDBOX_ORIGIN): EditorHost {
                   throw new Error('The saved fixture is not a notebook.');
                 }
                 const text = writeNotebookFile({...read.notebook, title: REPLACEMENT_TITLE});
-                const result = await host.store.save(expected.notebookId, text, expected.version);
+                const result = await replacementStore.save(expected.notebookId, text, expected.version);
                 if (result.kind !== 'saved') {
                   throw new Error('Replacement was not saved');
                 }
@@ -409,6 +537,15 @@ function createSlotHost(sandboxOrigin: string = SANDBOX_ORIGIN): EditorHost {
 /*
  * Helpers.
  */
+
+/** @sideEffect Adopts any recovery text. */
+async function openRequiredNotebook(store: NotebookStore, id: string) {
+  const opening = await store.open(id);
+  if (opening === undefined) {
+    throw new Error('The fixture notebook must exist.');
+  }
+  return opening;
+}
 
 /** @sideEffect Resizes the real viewport and restores it after the test. */
 async function resizeViewport(width: number): Promise<void> {

@@ -229,6 +229,10 @@ public `NotebookSummary` fields, never notebook source or credentials. The store
 and asynchronous methods must be scoped to the same owner. Changing a group owner or store retires
 the previous query and pending removal's UI effects.
 
+Pass a group's store to `<DraftPage id={id} store={group.store} />` when that route edits a different
+list. Opening, saving, recovery and draft actions stay in that store, even when another store has the
+same id. Omitting `store` uses `host.store`; changing it opens a new editor.
+
 `AppProvider` owns one Settings dialog. Hosts call `useApp().openSettings()` from
 `@typerionlabs/editor/app` to open it from their own menus, with the same host settings sections as
 the sidebar gear.
