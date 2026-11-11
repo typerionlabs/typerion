@@ -277,6 +277,61 @@ test('reverting during an in-flight save journals and then saves the revert', as
   ]);
 });
 
+test('a locally held notebook starts in saving state while creation is unconfirmed', () => {
+  const store = {...createFakeStore([]), isCreationPending: () => true};
+  const onState = vi.fn();
+  const saver = createDraftSaver(store, OPENING, onState, () => true);
+  saver.start();
+  expect(onState).toHaveBeenLastCalledWith({kind: 'saving'});
+});
+
+test('an unconfirmed creation cannot produce a saved snapshot until the store confirms it', async () => {
+  let isPending = true;
+  const store = {
+    ...createFakeStore([]),
+    isCreationPending: (id: string) => id === OPENING.id && isPending
+  };
+  const saver = createDraftSaver(
+    store,
+    OPENING,
+    () => undefined,
+    () => true
+  );
+  await expect(saver.save()).rejects.toBeInstanceOf(Error);
+  expect(() => saver.readSavedSnapshot()).toThrow();
+  isPending = false;
+  await expect(saver.save()).resolves.toEqual({notebookId: 'a', text: 'v1', version: '1'});
+});
+
+test('a creation pending when a write finishes cannot be reported as a confirmed snapshot', async () => {
+  const pending = createDeferred<SaveAnswer>();
+  let isPending = false;
+  const store = {...createFakeStore([]), isCreationPending: () => isPending};
+  store.save.mockReturnValueOnce(pending.promise);
+  const saver = createDraftSaver(
+    store,
+    OPENING,
+    () => undefined,
+    () => true
+  );
+  saver.edit(() => 'B');
+  const saving = saver.save();
+  const rejected = expect(saving).rejects.toBeInstanceOf(Error);
+  isPending = true;
+  pending.resolve({kind: 'saved', version: '2'});
+  await rejected;
+});
+
+test('a store without pending creation still confirms an unchanged notebook immediately', async () => {
+  const saver = createDraftSaver(
+    createFakeStore([]),
+    OPENING,
+    () => undefined,
+    () => true
+  );
+  await expect(saver.save()).resolves.toEqual({notebookId: 'a', text: 'v1', version: '1'});
+});
+
 test.each([{kind: 'refused', message: 'Not allowed.'} as const, {kind: 'conflict', current: '2'} as const])(
   'save rejects a %s answer',
   async answer => {

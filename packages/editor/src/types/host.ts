@@ -78,6 +78,11 @@ export type NotebookStore = {
   readonly create: (notebook?: Notebook, options?: {readonly id?: string}) => Promise<{readonly id: string}>;
   /** A host's current reason to refuse a new notebook, including a file import. */
   readonly readCreationRefusal?: () => string | undefined;
+  /**
+   * The store holds this notebook, but its creation is not yet confirmed. Notify `subscribe` when this
+   * changes. Omitted means never pending.
+   */
+  readonly isCreationPending?: (id: string) => boolean;
   readonly open: (id: string) => Promise<NotebookOpening | undefined>;
   /** Reads canonical source and version without adopting or deleting recovery journals. */
   readonly readSaved: (id: string) => Promise<NotebookOpening | undefined>;

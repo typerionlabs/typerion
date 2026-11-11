@@ -196,7 +196,7 @@ function DraftNotebook({
   useEffect(() => {
     const unregister = drafts.register(saver.store, saver.notebookId, saver.discard);
     saver.open();
-    saver.start();
+    const unsubscribeCreation = saver.start();
     // A phone can end a tab it put in the background without a `pagehide`, so going out of sight keeps
     // the latest edit too.
     const onVisibility = (): void => {
@@ -210,6 +210,7 @@ function DraftNotebook({
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
+      unsubscribeCreation?.();
       leave();
       unregister();
       saver.close();

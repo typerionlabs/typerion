@@ -15,7 +15,7 @@ export type SaveState =
   | {readonly kind: 'failed'; readonly message: string; readonly retry: 'later' | 'next-edit'};
 
 export type DraftSaver = {
-  readonly start: () => void;
+  readonly start: () => (() => void) | undefined;
   readonly edit: (readText: () => string) => void;
   readonly leave: () => void;
   readonly keepMine: () => Promise<void>;
@@ -38,6 +38,7 @@ export function createDraftSaver(
   onState: (state: SaveState) => void,
   checkIsCurrent: () => boolean
 ): DraftSaver {
+  const initialState = computeOpeningState(opening);
   const state: {
     version: string;
     savedVersion: string;
@@ -58,6 +59,7 @@ export function createDraftSaver(
     restTimer: ReturnType<typeof setTimeout> | undefined;
     retryTimer: ReturnType<typeof setTimeout> | undefined;
     shown: SaveState;
+    reported: SaveState;
   } = {
     version: opening.version,
     savedText: opening.savedText,
@@ -77,13 +79,19 @@ export function createDraftSaver(
     failureRevision: undefined,
     restTimer: undefined,
     retryTimer: undefined,
-    shown: computeOpeningState(opening)
+    shown: initialState,
+    reported: initialState
   };
   const isLive = (): boolean => !state.isDiscarded && checkIsCurrent();
-  const show = (next: SaveState): void => {
-    if (isLive() && JSON.stringify(next) !== JSON.stringify(state.shown)) {
-      state.shown = next;
-      onState(next);
+  const show = (next: SaveState, delivery: 'changed' | 'fresh' = 'changed'): void => {
+    if (!isLive()) {
+      return;
+    }
+    state.shown = next;
+    const reported: SaveState = store.isCreationPending?.(opening.id) ? {kind: 'saving'} : next;
+    if (delivery === 'fresh' || JSON.stringify(reported) !== JSON.stringify(state.reported)) {
+      state.reported = reported;
+      onState(reported);
     }
   };
   const serialize = (): string | undefined => {
@@ -207,11 +215,15 @@ export function createDraftSaver(
     state.lane = tracked;
     return tracked;
   };
-  const readSavedSnapshot = (): DraftSavedSnapshot => ({
-    notebookId: opening.id,
-    text: state.savedText,
-    version: state.savedVersion
-  });
+  const requireConfirmedCreation = (): void => {
+    if (store.isCreationPending?.(opening.id)) {
+      throw new Error("This notebook's creation isn't confirmed yet.");
+    }
+  };
+  const readSavedSnapshot = (): DraftSavedSnapshot => {
+    requireConfirmedCreation();
+    return {notebookId: opening.id, text: state.savedText, version: state.savedVersion};
+  };
   const requireSaveAccess = (): void => {
     if (!isLive()) {
       throw new Error('This draft is no longer active.');
@@ -219,6 +231,7 @@ export function createDraftSaver(
     if (state.isSuspended) {
       throw new Error('This draft is temporarily unavailable for saving.');
     }
+    requireConfirmedCreation();
   };
   const throwIfSaveFailed = (): void => {
     if (state.error !== undefined) {
@@ -227,9 +240,15 @@ export function createDraftSaver(
   };
   return {
     start: () => {
+      const unsubscribe =
+        store.isCreationPending === undefined ? undefined : store.subscribe(() => show(state.shown));
+      if (store.isCreationPending !== undefined) {
+        show(state.shown, 'fresh');
+      }
       if (opening.conflict === undefined && opening.text !== opening.savedText) {
         void flush();
       }
+      return unsubscribe;
     },
     edit: readText => {
       if (!isLive()) {

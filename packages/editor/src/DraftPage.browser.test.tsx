@@ -18,6 +18,7 @@ import {DraftPage} from '#/DraftPage.tsx';
 import {SAVE_DELAY_MS} from '#/draftSaver.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
+import {useEditorSelector} from '#/state/store.ts';
 import type {DraftActionApi, DraftPanelProps, DraftSavedSnapshot} from '#/types/draftActions.ts';
 import type {DraftIdentity, EditorHost, NotebookStore} from '#/types/host.ts';
 
@@ -36,6 +37,40 @@ const EDGE_TOLERANCE_PX = 1;
 /*
  * Tests.
  */
+test('creation confirmation updates the mounted draft state through its store subscription', async () => {
+  const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
+  let isPending = true;
+  const listeners = new Set<() => void>();
+  const observed = vi.fn();
+  const selected: NotebookStore = {
+    ...host.store,
+    isCreationPending: id => id === OTHER_ID && isPending,
+    subscribe: listener => {
+      listeners.add(listener);
+      const unsubscribe = host.store.subscribe(listener);
+      return () => {
+        listeners.delete(listener);
+        unsubscribe();
+      };
+    }
+  };
+  function StateObserver() {
+    const kind = useEditorSelector(state => Object.values(state.draft.saveStates).at(0)?.kind);
+    useEffect(() => {
+      observed(kind);
+    }, [kind]);
+    return undefined;
+  }
+  const withObserver: EditorHost = {...host, slots: {draftNotice: StateObserver}};
+  await render(<Page host={withObserver} store={selected} queryClient={new QueryClient()} id={OTHER_ID} />);
+  await expect.poll(() => observed.mock.lastCall?.[0]).toBe('saving');
+  isPending = false;
+  for (const listener of listeners) {
+    listener();
+  }
+  await expect.poll(() => observed.mock.lastCall?.[0]).toBe('saved');
+});
+
 test('a host-owned opening note stays dismissed through edits, saving and presentation changes', async () => {
   function OpeningNotice() {
     const [isDismissed, setIsDismissed] = useState(false);
