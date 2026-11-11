@@ -60,6 +60,7 @@ const DRAWN = {
 
 const READER_FILE_NATIVE_TIMEOUT_MS = 120_000;
 const PYTHON_TABLE_TIMEOUT_MS = 120_000;
+const CHART_PICK_NATIVE_TIMEOUT_MS = 120_000;
 
 const EMPTY_READER_FILE_CELL = {
   name: 'upload',
@@ -3325,6 +3326,64 @@ export const real = true;`
       /^Error: This cell's controls\.0\.value holds/
     );
   });
+
+  test(
+    'a real chart pick re-runs its R consumer through the runtime host',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'chart',
+          javascript: `import {chart} from 'typerion:view';
+export const picked = chart({
+  $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
+  data: {values: [{x: 1, y: 2}, {x: 2, y: 4}, {x: 3, y: 8}]},
+  mark: 'point',
+  encoding: {x: {field: 'x', type: 'quantitative'}, y: {field: 'y', type: 'quantitative'}}
+}, {pick: 'points', label: 'Samples'});`
+        },
+        {
+          name: 'consumer',
+          language: 'r',
+          source: `#' @export
+total <- sum(cell.chart::picked$rows$x)`
+        }
+      ]);
+      const chart = runtime.messages.find(
+        message => message.type === 'cell-finished' && message.name === 'chart'
+      );
+      const control =
+        chart?.type === 'cell-finished'
+          ? chart.controls.find(candidate => candidate.kind === 'chartPick')
+          : undefined;
+      if (control?.kind !== 'chartPick') {
+        throw new Error('The chart did not publish its pick control.');
+      }
+      expect(runtime.messages.flatMap(message => readExport(message, 'consumer', 'total') ?? [])).toEqual([
+        '0'
+      ]);
+
+      runtime.host.setControl('chart', control.id, {
+        bindingId: control.bindingId,
+        pick: [
+          {
+            kind: 'points',
+            points: [
+              {series: 0, index: 0},
+              {series: 0, index: 2}
+            ]
+          }
+        ]
+      });
+      await runtime.waitFor(message => readExport(message, 'consumer', 'total') === '4');
+
+      expect(runtime.messages.flatMap(message => readExport(message, 'consumer', 'total') ?? [])).toEqual([
+        '0',
+        '4'
+      ]);
+    },
+    CHART_PICK_NATIVE_TIMEOUT_MS
+  );
 
   test.each(['display', 'saved pick'] as const)(
     'oversized chart metadata fails explicitly and retains usable file controls: %s',
