@@ -34,6 +34,10 @@ export type CellRun = {
   readonly durationMs: number | undefined;
   readonly exports: Extract<RuntimeMessage, {type: 'cell-finished'}>['exports'];
   readonly error: string | undefined;
+  /**
+   * What a skipped run waited on: a cell's name, or an imported cell's spelling, such as
+   * `typerion:examples/stars/light`, for the imported cell that failed.
+   */
   readonly blockedBy: string | undefined;
   /** The actual reachable chooser holding a failed or skipped body, while `error` stays intact. */
   readonly waitingForFile: string | undefined;
@@ -77,6 +81,8 @@ type FileChoice = Extract<ControlValue, {readonly files: readonly File[]}>;
 
 export type NotebookRun = {
   readonly cells: ReadonlyMap<string, CellRun>;
+  /** How an author would write each imported module the latest admitted run captured. */
+  readonly spellingByModule: ReadonlyMap<string, string>;
   /** Queued requests may reach the same cell with different expression orders. */
   readonly sourcesByRun: ReadonlyMap<number, RunSources>;
   /** Completion is independent of the source manifest retained for held cells. */
@@ -119,6 +125,7 @@ export const IDLE_RUN: CellRun = {
 
 export const NO_RUN: NotebookRun = {
   cells: new Map(),
+  spellingByModule: new Map(),
   sourcesByRun: new Map(),
   pendingRunId: undefined,
   uncaught: undefined,
@@ -127,13 +134,25 @@ export const NO_RUN: NotebookRun = {
 
 const FRESH_NEXT = {logs: [], omittedLogs: 0, legend: []};
 
+const NO_SPELLINGS: ReadonlyMap<string, string> = new Map();
+
 /*
  * Helpers.
  */
 
-/** Captures checked sources under the request whose results use them. */
-export function prepareRunSources(run: NotebookRun, runId: number, sources: RunSources): NotebookRun {
-  return {...run, pendingRunId: runId, sourcesByRun: new Map(run.sourcesByRun).set(runId, sources)};
+/** Captures a request's checked sources and the spellings of its imported modules. */
+export function prepareRunSources(
+  run: NotebookRun,
+  runId: number,
+  sources: RunSources,
+  spellingByModule?: ReadonlyMap<string, string>
+): NotebookRun {
+  return {
+    ...run,
+    pendingRunId: runId,
+    sourcesByRun: new Map(run.sourcesByRun).set(runId, sources),
+    spellingByModule: spellingByModule ?? NO_SPELLINGS
+  };
 }
 
 /**
@@ -211,7 +230,7 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         ...IDLE_RUN,
         status: 'skipped',
         completedRevision: cell.completedRevision,
-        blockedBy: message.blockedBy,
+        blockedBy: readBlocker(run, message.blockedBy),
         waitingForFile: message.waitingForFile,
         picks: cell.picks,
         controlState: cell.controlState,
@@ -621,6 +640,20 @@ function appendLog(cell: CellRun, entries: CellRun['logs'], omitted: number): Ce
   const dropped = Math.max(0, logs.length - MAX_LOG_ENTRIES);
   const appended = {logs: logs.slice(dropped), omittedLogs: target.omittedLogs + omitted + dropped};
   return cell.next === undefined ? {...cell, ...appended} : {...cell, next: {...cell.next, ...appended}};
+}
+
+/**
+ * An imported module a skip waited on is named by its author's spelling. When that module was itself
+ * skipped, as a notebook's entry is when one of its cells fails, the skip names the cell that failed,
+ * which its own skip already recorded.
+ */
+function readBlocker(run: NotebookRun, blockedBy: string | undefined): string | undefined {
+  const spelling = blockedBy === undefined ? undefined : run.spellingByModule.get(blockedBy);
+  if (blockedBy === undefined || spelling === undefined) {
+    return blockedBy;
+  }
+  const blocker = run.cells.get(blockedBy);
+  return blocker?.status === 'skipped' && blocker.blockedBy !== undefined ? blocker.blockedBy : spelling;
 }
 
 function updateCell(run: NotebookRun, cellName: string, update: (cell: CellRun) => CellRun): NotebookRun {

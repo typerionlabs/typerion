@@ -4,7 +4,8 @@ import {EditorView} from '@codemirror/view';
 import {QueryClient} from '@tanstack/react-query';
 import type * as CompilerModule from '@typerionlabs/compiler/browser';
 import type {NotebookChecker} from '@typerionlabs/compiler/browser';
-import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
+import {computePublishedNotebookHash, readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
+import type {PublishedNotebookSnapshot} from '@typerionlabs/format';
 import {emulateTouchScreen} from '@typerionlabs/ui/testing/pointer';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -1172,6 +1173,87 @@ export const selected = picked.get().map(row => row.id).join(',');
   TEST_TIMEOUT_MS
 );
 
+test(
+  'a draft runs a notebook it imports through another, and a failing imported cell is named by its path',
+  async () => {
+    const core = await publish(`---
+typerion: 1
+---
+
+\`\`\`ts {#base}
+export const peak = 500;
+\`\`\`
+`);
+    const stars = await publish(`---
+typerion: 1
+---
+
+\`\`\`ts {#light}
+export {peak} from 'typerion:lab/core';
+\`\`\`
+
+\`\`\`ts {#exports}
+export {peak} from 'cell:light';
+\`\`\`
+
+\`\`\`toml {.lock}
+[imports]
+"typerion:lab/core" = "${core.sha256}"
+\`\`\`
+`);
+    const broken = await publish(`---
+typerion: 1
+---
+
+\`\`\`ts {#light}
+throw new Error('The imported cell failed.');
+export const peak = 1;
+\`\`\`
+
+\`\`\`ts {#exports}
+export {peak} from 'cell:light';
+\`\`\`
+`);
+    const snapshots = new Map([
+      ['typerion:lab/core', core],
+      ['typerion:lab/stars', stars],
+      ['typerion:lab/broken', broken]
+    ]);
+    await renderRunnablePage(
+      `---
+typerion: 1
+title: 'Imports'
+summary: ''
+---
+
+\`\`\`ts {#reader}
+import {peak} from 'typerion:lab/stars';
+export const twice = peak * 2;
+\`\`\`
+
+\`\`\`ts {#failing}
+import {peak} from 'typerion:lab/broken';
+export const value = peak;
+\`\`\`
+`,
+      specifier => {
+        const snapshot = snapshots.get(specifier);
+        return Promise.resolve(snapshot === undefined ? {kind: 'missing'} : {kind: 'notebook', snapshot});
+      }
+    );
+
+    await waitForExport('reader', 'twice', '1000');
+    await expect
+      .element(
+        page
+          .getByRole('article', {name: 'Cell failing'})
+          .getByText('Skipped because typerion:lab/broken/light did not finish.')
+      )
+      .toBeVisible();
+  },
+  TEST_TIMEOUT_MS
+);
+
 /*
  * Helpers.
  */
@@ -1352,4 +1434,8 @@ async function mutateRetiredSurface(port: MessagePort, text: string): Promise<vo
   port.onmessage = () => mutated.resolve();
   port.postMessage(text);
   await mutated.promise;
+}
+
+async function publish(source: string): Promise<PublishedNotebookSnapshot> {
+  return {source, manifest: [], sha256: await computePublishedNotebookHash(source, [])};
 }

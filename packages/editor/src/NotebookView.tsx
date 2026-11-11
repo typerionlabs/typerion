@@ -513,7 +513,14 @@ export function NotebookView({
     const previous = runs.read();
     const cells = restoreReaderState(runtime, plan.cells, previous, restore);
     const admission = checking.presentation === 'read' && active.trigger === 'load' ? 'near' : 'all';
-    const runId = runReaderProgram(runtimeSession, cells, plan.moduleUrlByPackage, sources, admission);
+    const runId = runReaderProgram(
+      runtimeSession,
+      cells,
+      plan.moduleUrlByPackage,
+      sources,
+      admission,
+      plan.imports
+    );
     recordRunAdmission(checking, runtime, plan.cells, checked.editCount);
     draft?.admit({
       revision: checked.editCount,
@@ -993,7 +1000,7 @@ function useDraftObservation(slots: EditorHost['slots']): DraftObserver | undefi
     observation,
     edit: revision => setObservation(current => ({...current, revision})),
     settle: (checked, outcome, summary, runtime) => {
-      const plan = (checked.plan ??= planRun(outcome, checked.notebook));
+      const plan = (checked.plan ??= planRun(outcome, checked.notebook, 'captured'));
       const settled = {
         revision: checked.editCount,
         check: summary,
@@ -1038,7 +1045,7 @@ async function runCheckedNotebook(
   startCheckedRun: StartCheckedRun
 ): Promise<void> {
   const outcome = await checked.pending;
-  const plan = (checked.plan ??= planRun(outcome, checked.notebook));
+  const plan = (checked.plan ??= planRun(outcome, checked.notebook, 'captured'));
   const sources =
     plan.kind === 'run'
       ? await (checked.runSources ??= readRunSources(checked.notebook.cells))

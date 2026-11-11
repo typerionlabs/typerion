@@ -30,7 +30,7 @@ export async function prepareNotebookReader({
   build: BuildResult;
   idPrefix?: string;
 }): Promise<NotebookReaderSource> {
-  const program = planRun({kind: 'checked', result: build}, notebook);
+  const program = planRun({kind: 'checked', result: build}, notebook, 'left out');
   if (program.kind === 'blocked') {
     throw new Error(program.reason);
   }

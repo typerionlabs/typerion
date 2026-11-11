@@ -29,6 +29,9 @@ import {css, cva} from '#styled-system/css/index.js';
 
 const STILL_RUNNING_STATUS: CellStatus = {text: 'Still running', shortText: 'Running…', tone: 'busy'};
 
+/** An imported cell's spelling starts so, and a cell's own name, which holds no colon, never does. */
+const IMPORTED_PREFIX = 'typerion:';
+
 /** How to run a cell, which every empty output says the same way. */
 const RUN_HINT = 'Run this cell with Run or ⌘/Ctrl+Enter.';
 
@@ -306,7 +309,7 @@ function renderTextRunOutput(
         {waitingForFile !== undefined && <FileWaitNotice cellName={waitingForFile} />}
         {run.status === 'skipped' && run.waitingForFile === undefined && (
           <p className={outputNotice}>
-            Skipped because cell <code>{run.blockedBy}</code> did not finish.
+            Skipped because <BlockerName blockedBy={run.blockedBy} /> did not finish.
           </p>
         )}
         {error !== undefined && <pre className={outputError}>{error}</pre>}
@@ -365,6 +368,18 @@ function CellHeader({
         notebookExports={notebookExports}
       />
     </header>
+  );
+}
+
+/** A cell by its name, or an imported cell by its import spelling, which already says what it is. */
+function BlockerName({blockedBy}: {blockedBy: string | undefined}) {
+  if (blockedBy?.startsWith(IMPORTED_PREFIX) === true) {
+    return <code>{blockedBy}</code>;
+  }
+  return (
+    <>
+      cell <code>{blockedBy}</code>
+    </>
   );
 }
 
@@ -439,7 +454,7 @@ function CellOutput({run, figure}: {run: CellRun; figure: ReactNode | undefined}
   if (run.status === 'skipped') {
     return (
       <p className={outputNotice}>
-        Skipped because cell <code>{run.blockedBy}</code> did not finish.
+        Skipped because <BlockerName blockedBy={run.blockedBy} /> did not finish.
       </p>
     );
   }

@@ -1,6 +1,6 @@
 import type {Cell} from '@typerionlabs/format';
 import type {listTextPlaceholders} from '@typerionlabs/format/cells';
-import type {ControlValue, RunCell, RuntimeHost, TableMatch} from '@typerionlabs/runtime';
+import type {ControlValue, RunCell, RunDependencies, RuntimeHost, TableMatch} from '@typerionlabs/runtime';
 
 import type {PickOutcome} from '#/DataTable.tsx';
 import {
@@ -12,6 +12,7 @@ import {
 } from '#/runStates.ts';
 import type {NotebookRun, RunSources} from '#/runStates.ts';
 import type {RunStore} from '#/runStore.ts';
+import type {RuntimeDependencies} from '#/runtimeDependencies.ts';
 import type {PreparedTextTemplate} from '#/textTemplate.ts';
 import type {useNotebookRuntime} from '#/useNotebookRuntime.ts';
 
@@ -27,17 +28,15 @@ export function runReaderProgram(
   cells: readonly RunCell[],
   moduleUrlByPackage: ReadonlyMap<string, string>,
   sources: RunSources,
-  admission: 'near' | 'all'
+  admission: 'near' | 'all',
+  imports: RuntimeDependencies | undefined
 ): number {
   const runtime = session.runtimeRef.current;
   if (runtime === undefined) {
     throw new Error('The notebook runtime is unavailable.');
   }
-  const runId =
-    admission === 'near'
-      ? runtime.run(cells, moduleUrlByPackage, {heldCells: cells.map(cell => cell.name)})
-      : runtime.run(cells, moduleUrlByPackage);
-  session.runs.update(current => prepareRunSources(current, runId, sources));
+  const runId = startRun(runtime, cells, moduleUrlByPackage, admission, imports?.dependencies);
+  session.runs.update(current => prepareRunSources(current, runId, sources, imports?.spellingByModule));
   return runId;
 }
 
@@ -149,4 +148,25 @@ export async function readRunSources(
     sources.set(cell.name, {source: cell.source, expressions});
   }
   return sources;
+}
+
+/** A run with nothing imported takes the options it always did, so a run without imports is unchanged. */
+function startRun(
+  runtime: RuntimeHost,
+  cells: readonly RunCell[],
+  moduleUrlByPackage: ReadonlyMap<string, string>,
+  admission: 'near' | 'all',
+  dependencies: RunDependencies | undefined
+): number {
+  const heldCells = cells.map(cell => cell.name);
+  if (admission === 'all' && dependencies === undefined) {
+    return runtime.run(cells, moduleUrlByPackage);
+  }
+  if (admission === 'all') {
+    return runtime.run(cells, moduleUrlByPackage, {dependencies});
+  }
+  if (dependencies === undefined) {
+    return runtime.run(cells, moduleUrlByPackage, {heldCells});
+  }
+  return runtime.run(cells, moduleUrlByPackage, {heldCells, dependencies});
 }

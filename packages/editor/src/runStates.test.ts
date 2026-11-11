@@ -317,6 +317,32 @@ test('a skipped run keeps the picks the runtime keeps, so the next pick counts o
   expect(readNextPickRevision(skipped, 'a')).toBe(4);
 });
 
+test('a skip behind an imported notebook names the imported cell that failed, and a skip behind a cell names that cell', () => {
+  const light = 'typerion:_/hash/examples/stars/light';
+  const exportsCell = 'typerion:_/hash/examples/stars/exports';
+  const entry = 'typerion:_/hash/examples/stars/__entry';
+  const spellings = new Map([
+    [light, 'typerion:examples/stars/light'],
+    [exportsCell, 'typerion:examples/stars/exports'],
+    [entry, 'typerion:examples/stars']
+  ]);
+  const prepared = prepareRunSources(NO_RUN, 1, new Map(), spellings);
+
+  const run = applyAll(
+    [
+      {channel: CHANNEL, type: 'cell-failed', runId: 1, name: light, durationMs: 1, error: 'Boom'},
+      {channel: CHANNEL, type: 'cell-skipped', runId: 1, name: exportsCell, blockedBy: light},
+      {channel: CHANNEL, type: 'cell-skipped', runId: 1, name: entry, blockedBy: exportsCell},
+      {channel: CHANNEL, type: 'cell-skipped', runId: 1, name: 'reader', blockedBy: entry},
+      {channel: CHANNEL, type: 'cell-skipped', runId: 1, name: 'chart', blockedBy: 'reader'}
+    ],
+    prepared
+  );
+
+  expect(run.cells.get('reader')?.blockedBy).toBe('typerion:examples/stars/light');
+  expect(run.cells.get('chart')?.blockedBy).toBe('reader');
+});
+
 test('matches and explicit picks share revisions, and stale reconciliation cannot replace a newer pick', () => {
   const match = {search: 'x', filters: [], exceptRowIds: ['x2']};
   const matched = pickTableMatch(NO_RUN, 'a', match, readNextPickRevision(NO_RUN, 'a'));

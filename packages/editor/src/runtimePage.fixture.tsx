@@ -8,6 +8,7 @@ import {AppProvider} from '#/AppProvider.tsx';
 import {DraftPage} from '#/DraftPage.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
+import type {EditorHost} from '#/types/host.ts';
 
 /*
  * Types.
@@ -40,10 +41,11 @@ const VIEW_READ_TIMEOUT_MS = 30_000;
  * `*.localhost` origin.
  * @sideEffect Renders the page.
  */
-export function renderRunnablePage(text: string): ReturnType<typeof render> {
+export function renderRunnablePage(text: string, resolve?: EditorHost['resolve']): ReturnType<typeof render> {
   const host = createMemoryHost({
     sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`,
-    notebooks: {runnable: text}
+    notebooks: {runnable: text},
+    resolve
   });
   return render(
     <AppProvider host={host} queryClient={new QueryClient()}>

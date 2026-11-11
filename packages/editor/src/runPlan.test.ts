@@ -111,7 +111,8 @@ test('a Run sends Python cells from their source, in the notebook’s order amon
         packageFailures: []
       }
     },
-    MIXED
+    MIXED,
+    'captured'
   );
 
   expect(plan).toMatchObject({
@@ -150,7 +151,8 @@ test('a Run retains R source and pins, compiled SQL mode and views, and notebook
     {
       ...NATIVE_AND_SQL,
       cells: NATIVE_AND_SQL.cells.map(cell => (cell.language === 'sql' ? {...cell, shell: SQL_SHELL} : cell))
-    }
+    },
+    'captured'
   );
   expect(plan).toEqual(
     expect.objectContaining({
@@ -194,7 +196,8 @@ for (const {name, pins, refusal} of INVALID_CRAN_CASES) {
         ...NATIVE_AND_SQL,
         cells: NATIVE_AND_SQL.cells.filter(cell => cell.language === 'r'),
         lock: {...NATIVE_AND_SQL.lock, packages: {cran: pins}, resolved: {}}
-      }
+      },
+      'captured'
     );
     expect(plan.kind).toBe('blocked');
     if (plan.kind === 'blocked') {
@@ -222,7 +225,8 @@ test('a Run leaves unused CRAN metadata alone when there is no R source', () => 
     {
       ...NOTEBOOK,
       lock: {...NOTEBOOK.lock, packages: {cran: {cli: {version: 'latest', sha256: undefined}}}}
-    }
+    },
+    'captured'
   );
   expect(plan.kind).toBe('run');
 });
@@ -233,9 +237,10 @@ test('a Run refuses an unbuilt notebook or a crashed check', () => {
       kind: 'checked',
       result: {problems: [], built: undefined, lockAdditions: {}, packageFailures: []}
     },
-    MIXED
+    MIXED,
+    'captured'
   );
-  const crashed = planRun({kind: 'crashed', message: 'The checker stopped.'}, NOTEBOOK);
+  const crashed = planRun({kind: 'crashed', message: 'The checker stopped.'}, NOTEBOOK, 'captured');
 
   expect(blocked).toMatchObject({kind: 'blocked'});
   expect(crashed).toMatchObject({kind: 'blocked'});

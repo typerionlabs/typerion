@@ -5,6 +5,9 @@ import type {RunCell} from '@typerionlabs/runtime';
 import {cranPinsSchema} from '@typerionlabs/runtime/schemas';
 import * as v from 'valibot';
 
+import {computeRuntimeDependencies} from '#/runtimeDependencies.ts';
+import type {RuntimeDependencies} from '#/runtimeDependencies.ts';
+
 /*
  * Constants.
  */
@@ -18,15 +21,19 @@ const TYPE_ERRORS_REASON = 'The notebook has type errors. Fix them to run it.';
 /**
  * Runs built cells and native sources in notebook order, keeping SQL's compiled import graph.
  * Type errors block every language because a reader may depend on the cell that failed its check.
+ * `imports` says whether the run takes the notebooks the build captured, which the reader doesn't yet.
  */
 export function planRun(
   outcome: CheckOutcome,
-  notebook: Notebook
+  notebook: Notebook,
+  imports: 'captured' | 'left out'
 ):
   | {
       readonly kind: 'run';
       readonly cells: readonly RunCell[];
       readonly moduleUrlByPackage: ReadonlyMap<string, string>;
+      /** The imported notebooks the build captured, or `undefined` when the cells import none. */
+      readonly imports: RuntimeDependencies | undefined;
     }
   | {readonly kind: 'blocked'; readonly reason: string} {
   if (outcome.kind === 'crashed') {
@@ -36,7 +43,7 @@ export function planRun(
   if (built === undefined) {
     return {kind: 'blocked', reason: TYPE_ERRORS_REASON};
   }
-  return computeCheckedRun(built, notebook);
+  return computeCheckedRun(built, notebook, imports);
 }
 
 /**
@@ -50,22 +57,30 @@ export function listCellsEditedSince(
   return [...lastEditByCell].flatMap(([cellName, count]) => (count > startedAt ? [cellName] : []));
 }
 
-function computeCheckedRun(built: BuiltNotebook, notebook: Notebook): ReturnType<typeof planRun> {
+function computeCheckedRun(
+  built: BuiltNotebook,
+  notebook: Notebook,
+  imports: 'captured' | 'left out'
+): ReturnType<typeof planRun> {
   const cranPins = computeCranPins(notebook);
   if (cranPins?.success === false) {
     return {kind: 'blocked', reason: computeCranPinProblem(cranPins.issues[0])};
   }
   const packages = cranPins?.output;
-  return {
-    kind: 'run',
-    cells: notebook.cells.flatMap((cell): readonly RunCell[] => {
-      if (cell.language === 'r') {
-        return [{name: cell.name, language: 'r', source: cell.source, packages}];
-      }
-      return computeRunCell(cell, built);
-    }),
-    moduleUrlByPackage: built.moduleUrlByPackage
-  };
+  const cells = notebook.cells.flatMap((cell): readonly RunCell[] => {
+    if (cell.language === 'r') {
+      return [{name: cell.name, language: 'r', source: cell.source, packages}];
+    }
+    return computeRunCell(cell, built);
+  });
+  if (imports === 'left out' || built.dependencies === undefined) {
+    return {kind: 'run', cells, moduleUrlByPackage: built.moduleUrlByPackage, imports: undefined};
+  }
+  const captured = computeRuntimeDependencies(built.dependencies, cells);
+  if (captured.kind === 'refused') {
+    return {kind: 'blocked', reason: captured.reason};
+  }
+  return {kind: 'run', cells, moduleUrlByPackage: built.moduleUrlByPackage, imports: captured.imports};
 }
 
 /** Built SQL retains the same import graph and view shell as other compiled cells. */

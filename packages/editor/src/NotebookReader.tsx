@@ -91,7 +91,8 @@ function ReaderSession({
       program,
       source.program.moduleUrlByPackage,
       source.sources,
-      admission
+      admission,
+      undefined
     );
     const names = new Set<string>();
     for (const cell of program) {

@@ -52,6 +52,8 @@ export function createMemoryHost(options: {
   readonly sandboxOrigin: string;
   /** More notebooks to keep, by id, beside the sample and the other. */
   readonly notebooks?: Readonly<Record<string, string>>;
+  /** Published notebooks to import, which are missing without it. */
+  readonly resolve?: EditorHost['resolve'];
 }): EditorHost {
   const route = configureStore({
     reducer: (pathname = '/', action) => (pathnameChanged.match(action) ? action.payload : pathname)
@@ -67,7 +69,7 @@ export function createMemoryHost(options: {
     usePathname: () => useSyncExternalStore(subscribeToPathname, readPathname, readPathname),
     Script: ({children}) => createElement('script', {dangerouslySetInnerHTML: {__html: children}}),
     sandboxOrigin: () => options.sandboxOrigin,
-    resolve: () => Promise.resolve({kind: 'missing'})
+    resolve: options.resolve ?? (() => Promise.resolve({kind: 'missing'}))
   };
 }
 
