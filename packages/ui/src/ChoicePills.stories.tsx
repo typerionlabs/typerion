@@ -58,6 +58,13 @@ export const Icons: Story = {
   render: args => <SinglePicks label={args.label} options={TRANSPORT} />
 };
 
+/** Showing a recorded pick that can't change, with no handler. */
+export const Disabled: Story = {
+  render: args => (
+    <ChoicePills selectionMode="single" label={args.label} options={PLANETS} value="venus" isDisabled />
+  )
+};
+
 export const Hovered: Story = {play: context => hoverFirst(context, 'radio')};
 
 /** The picked pill takes the keyboard's ring, and the arrow keys move the pick. */

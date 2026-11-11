@@ -1,4 +1,4 @@
-import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ClipboardEvent, DragEvent} from 'react';
 import {isFileDropItem, useDrop} from 'react-aria-components';
 import type {DropItem} from 'react-aria-components';
@@ -17,6 +17,7 @@ import type {ChosenFile, FileCount, FileKind} from '#/fileChoice.ts';
 import {downloadGlyph, fileImageGlyph, fileOtherGlyph, fileTableGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
+import type {ControlInteraction} from '#/types/controls.ts';
 import {css, cx} from '#styled-system/css/index.js';
 import {button, fileField} from '#styled-system/recipes/index.js';
 
@@ -31,13 +32,11 @@ export type FileFieldProps = {
   accept: readonly string[];
   count: FileCount;
   value: readonly ChosenFile[];
-  onChange: (files: readonly File[]) => void;
-  isDisabled?: boolean;
   /** Why files of a type it takes are still turned away, such as being too large to read. */
   checkFiles?: (files: readonly File[]) => string | undefined;
   /** Refuses the whole picker, paste or drop batch before type filtering or choosing its first file. */
   checkSelection?: (files: readonly File[]) => string | undefined;
-};
+} & ControlInteraction<(files: readonly File[]) => void>;
 
 /*
  * Constants.
@@ -121,7 +120,8 @@ function FileActions({
   noun,
   choose,
   remove
-}: Pick<FileFieldProps, 'labelId' | 'accept' | 'count' | 'isDisabled'> & {
+}: Pick<FileFieldProps, 'labelId' | 'accept' | 'count'> & {
+  isDisabled: boolean;
   hintId: string;
   hasFile: boolean;
   noun: string;
@@ -222,7 +222,9 @@ function useFileChoice({
   checkFiles,
   checkSelection,
   isDisabled
-}: Pick<FileFieldProps, 'accept' | 'count' | 'onChange' | 'checkFiles' | 'checkSelection' | 'isDisabled'>) {
+}: Pick<FileFieldProps, 'accept' | 'count' | 'onChange' | 'checkFiles' | 'checkSelection'> & {
+  isDisabled: boolean;
+}) {
   const [refused, setRefused] = useState<string | undefined>(undefined);
   const choose = (files: readonly File[]) => {
     if (isDisabled) {
@@ -237,27 +239,42 @@ function useFileChoice({
         return;
       case 'chosen':
         setRefused(undefined);
-        onChange(choice.files);
+        onChange?.(choice.files);
     }
   };
   const remove = () => {
+    if (isDisabled) {
+      return;
+    }
     setRefused(undefined);
-    onChange([]);
+    onChange?.([]);
   };
   return {refused, choose, remove};
 }
 
 /**
  * The zone's handlers for files dropped or pasted on it, which it hands `choose`, and whether a drag of
- * files is over it. A drag of anything else, such as text, is no drop target.
+ * files is over it. A drag of anything else, such as text, is no drop target. A drop's files arrive
+ * after it, and are dropped too when the field was disabled in between, even if enabled again since.
  * @sideEffect Hands `choose` the files of each drop and paste.
  */
 function useFileDrop({choose, isDisabled}: {choose: (files: readonly File[]) => void; isDisabled: boolean}) {
   const zoneRef = useRef<HTMLDivElement>(null);
   // Whether what's dragged over the zone holds files, which only the browser's own event says.
   const draggedRef = useRef({hasFiles: false});
+  // The field's availability as last drawn, and how many times it has changed, for a drop to check
+  // once its files arrive. Kept as the field is drawn, before anything else can run.
+  const availabilityRef = useRef({isDisabled, generation: 0});
+  useLayoutEffect(() => {
+    availabilityRef.current = {isDisabled, generation: availabilityRef.current.generation + 1};
+  }, [isDisabled]);
   const drop = async (items: readonly DropItem[]) => {
-    choose(await Promise.all(items.filter(isFileDropItem).map(item => item.getFile())));
+    const {generation} = availabilityRef.current;
+    const files = await Promise.all(items.filter(isFileDropItem).map(item => item.getFile()));
+    const now = availabilityRef.current;
+    if (!now.isDisabled && now.generation === generation) {
+      choose(files);
+    }
   };
   const {dropProps, isDropTarget} = useDrop({
     ref: zoneRef,

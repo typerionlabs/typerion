@@ -72,6 +72,21 @@ export const RangeNarrow: Story = {
   )
 };
 
+/** A recorded day and range that can't change, with no handler, a day's moved from where it was set. */
+export const Disabled: Story = {
+  render: ({label}) => (
+    <div className={css({display: 'grid', gap: 'authorControl.gap'})}>
+      <DatePicker label={label} value="2026-11-03" defaultValue="2026-10-26" isDisabled />
+      <DateRangePicker
+        label="Week"
+        value={['2026-10-12', '2026-10-18']}
+        defaultValue={['2026-10-05', '2026-10-11']}
+        isDisabled
+      />
+    </div>
+  )
+};
+
 /*
  * Helpers.
  */

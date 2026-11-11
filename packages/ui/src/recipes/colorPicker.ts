@@ -80,6 +80,8 @@ export const colorPickerRecipe = defineSlotRecipe({
         outlineOffset: 'focusRing.field',
         borderColor: 'accent'
       },
+      // Faded as a whole, so it reads as unavailable on a touch screen too.
+      _disabled: {opacity: 'disabled', _highContrast: {color: 'text.disabled', borderColor: 'text.disabled'}},
       _moreContrast: {borderWidth: 'control.more'},
       _pointerCoarse: {minHeight: 'touchTarget', fontSize: 'field'}
     },
@@ -94,8 +96,9 @@ export const colorPickerRecipe = defineSlotRecipe({
       borderStyle: 'none',
       borderRadius: 'pickerButton',
       outline: 'none',
-      _nativeHover: {bgGradient: 'hoverTint'},
+      _nativeHover: {'&:not(:disabled)': {bgGradient: 'hoverTint'}},
       _hover: {bgGradient: 'hoverTint'},
+      _disabled: {cursor: 'default'},
       '&:focus-visible': {
         outlineWidth: 'focusRing',
         outlineStyle: 'solid',

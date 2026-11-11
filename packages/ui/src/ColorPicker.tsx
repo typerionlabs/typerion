@@ -4,6 +4,7 @@ import type {CSSProperties} from 'react';
 import {useLazyPicker} from '#/lazyPicker.ts';
 import {ResetButton} from '#/ResetButton.tsx';
 import {SWATCH_COLOR_VAR} from '#/theme/controlVars.ts';
+import type {ControlInteraction} from '#/types/controls.ts';
 import {colorPicker} from '#styled-system/recipes/index.js';
 
 /*
@@ -14,10 +15,9 @@ export type ColorPickerProps = {
   label: string;
   /** A color as six-digit hex, `#1f77b4`. */
   value: string;
-  onChange: (value: string) => void;
   /** Where the author set it, which Reset goes back to. */
   defaultValue: string;
-};
+} & ControlInteraction<(value: string) => void>;
 
 /*
  * Constants.
@@ -39,13 +39,15 @@ const HEX_COLOR = /^#[\da-f]{6}$/i;
  * which takes a typed one, and a reset. The field shows the color from the server's markup on, and a
  * press on its swatch before the page's code loads opens the picker once it has.
  */
-export function ColorPicker({label, value, onChange, defaultValue}: ColorPickerProps) {
+export function ColorPicker({label, value, onChange, defaultValue, isDisabled = false}: ColorPickerProps) {
   const fieldId = useId();
   const labelId = `${fieldId}-label`;
+  const availability = isDisabled ? 'disabled' : 'enabled';
   const {hostRef, isWanted, restingButton, pickerStart} = useLazyPicker(`${fieldId}-picker`, {
     name: 'Color picker',
     labelId,
-    preload: loadColorPickerField
+    preload: loadColorPickerField,
+    availability
   });
   if (!HEX_COLOR.test(value)) {
     throw new Error(`The color "${label}" needs six-digit hex, such as #1f77b4, not "${value}".`);
@@ -53,7 +55,13 @@ export function ColorPicker({label, value, onChange, defaultValue}: ColorPickerP
   const classes = colorPicker();
   // In capitals, as the picker's own hex field writes it, so the text doesn't change as it wakes.
   const resting = (
-    <div className={classes.field} role="group" aria-labelledby={labelId}>
+    <div
+      className={classes.field}
+      role="group"
+      aria-labelledby={labelId}
+      aria-disabled={isDisabled || undefined}
+      data-disabled={isDisabled || undefined}
+    >
       <button className={classes.swatchButton} {...restingButton}>
         <span className={classes.swatch} style={{[SWATCH_COLOR_VAR]: value} as CSSProperties} />
       </button>
@@ -73,6 +81,7 @@ export function ColorPicker({label, value, onChange, defaultValue}: ColorPickerP
                 label={label}
                 labelId={labelId}
                 value={value}
+                availability={availability}
                 {...pickerStart}
                 onChange={onChange}
               />
@@ -83,9 +92,13 @@ export function ColorPicker({label, value, onChange, defaultValue}: ColorPickerP
         </div>
         <ResetButton
           name={label}
-          isAtDefault={value.toLowerCase() === defaultValue.toLowerCase()}
+          isAtDefault={isDisabled || value.toLowerCase() === defaultValue.toLowerCase()}
           className={classes.reset}
-          onReset={() => onChange(defaultValue)}
+          onReset={() => {
+            if (!isDisabled) {
+              onChange?.(defaultValue);
+            }
+          }}
         />
       </div>
     </div>

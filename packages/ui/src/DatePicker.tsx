@@ -9,6 +9,7 @@ import {calendarGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import {useLazyPicker} from '#/lazyPicker.ts';
 import {ResetButton} from '#/ResetButton.tsx';
+import type {ControlInteraction} from '#/types/controls.ts';
 import {datePicker} from '#styled-system/recipes/index.js';
 
 /*
@@ -25,27 +26,27 @@ export type DatePickerProps = {
   label: string;
   value: string;
   defaultValue: string;
-  onChange: (value: string) => void;
-} & (
-  | {granularity?: 'day'; min?: string; max?: string; timeZone?: never}
-  | {granularity: 'minute'; timeZone?: string; min?: never; max?: never}
-);
+} & ControlInteraction<(value: string) => void> &
+  (
+    | {granularity?: 'day'; min?: string; max?: string; timeZone?: never}
+    | {granularity: 'minute'; timeZone?: string; min?: never; max?: never}
+  );
 
 /** Two ISO days, start then end, between optional `min` and `max` days. */
 export type DateRangePickerProps = {
   label: string;
   value: readonly [string, string];
   defaultValue: readonly [string, string];
-  onChange: (value: readonly [string, string]) => void;
   min?: string;
   max?: string;
-};
+} & ControlInteraction<(value: readonly [string, string]) => void>;
 
 type FieldProps = {
   label: string;
   field: DateField;
   isAtDefault: boolean;
   zone: string | undefined;
+  availability: 'enabled' | 'disabled';
   onReset: () => void;
 };
 
@@ -72,13 +73,19 @@ export function DatePicker(props: DatePickerProps) {
       ? {kind: 'datetime', value: props.value, timeZone: props.timeZone, onChange: props.onChange}
       : {kind: 'date', value: props.value, min: props.min, max: props.max, onChange: props.onChange};
   const zone = props.timeZone === undefined ? undefined : formatZoneName(props.timeZone);
+  const availability = props.isDisabled === true ? 'disabled' : 'enabled';
   return (
     <PickerField
       label={props.label}
       field={field}
       isAtDefault={props.value === props.defaultValue}
       zone={zone}
-      onReset={() => props.onChange(props.defaultValue)}
+      availability={availability}
+      onReset={() => {
+        if (availability === 'enabled') {
+          props.onChange?.(props.defaultValue);
+        }
+      }}
     />
   );
 }
@@ -87,7 +94,15 @@ export function DatePicker(props: DatePickerProps) {
  * A range of days under its name, start then end, typed or picked from one calendar, with a reset. Where
  * its line is too narrow for it, as on a phone, its end stacks under its start.
  */
-export function DateRangePicker({label, value, defaultValue, onChange, min, max}: DateRangePickerProps) {
+export function DateRangePicker({
+  label,
+  value,
+  defaultValue,
+  onChange,
+  min,
+  max,
+  isDisabled = false
+}: DateRangePickerProps) {
   for (const day of [...value, ...defaultValue]) {
     assertDay(label, day);
   }
@@ -100,26 +115,39 @@ export function DateRangePicker({label, value, defaultValue, onChange, min, max}
       field={{kind: 'dateRange', value, min, max, onChange}}
       isAtDefault={value[0] === defaultValue[0] && value[1] === defaultValue[1]}
       zone={undefined}
-      onReset={() => onChange(defaultValue)}
+      availability={isDisabled ? 'disabled' : 'enabled'}
+      onReset={() => {
+        if (!isDisabled) {
+          onChange?.(defaultValue);
+        }
+      }}
     />
   );
 }
 
 /** The name, the field resting until its picker wakes in the same box, the zone and the reset. */
-function PickerField({label, field, isAtDefault, zone, onReset}: FieldProps) {
+function PickerField({label, field, isAtDefault, zone, availability, onReset}: FieldProps) {
   const fieldId = useId();
   const labelId = `${fieldId}-label`;
+  const isDisabled = availability === 'disabled';
   const {hostRef, isWanted, restingButton, pickerStart} = useLazyPicker(`${fieldId}-picker`, {
     name: 'Calendar',
     labelId,
-    preload: loadDatePickerField
+    preload: loadDatePickerField,
+    availability
   });
   // React Aria's locale: the server's during the server render and hydration, so the page hydrates the
   // text it was sent, then the reader's, as the picker writes it.
   const {locale} = useLocale();
   const classes = datePicker({kind: field.kind});
   const resting = (
-    <div className={classes.group} role="group" aria-labelledby={labelId}>
+    <div
+      className={classes.group}
+      role="group"
+      aria-labelledby={labelId}
+      aria-disabled={isDisabled || undefined}
+      data-disabled={isDisabled || undefined}
+    >
       {field.kind === 'dateRange' ? (
         <>
           <RestingParts parts={computeDateParts(field.value[0], locale)} kind={field.kind} locale={locale} />
@@ -145,14 +173,25 @@ function PickerField({label, field, isAtDefault, zone, onReset}: FieldProps) {
         <div ref={hostRef}>
           <Suspense fallback={resting}>
             {isWanted ? (
-              <DatePickerField label={label} labelId={labelId} field={field} {...pickerStart} />
+              <DatePickerField
+                label={label}
+                labelId={labelId}
+                field={field}
+                availability={availability}
+                {...pickerStart}
+              />
             ) : (
               resting
             )}
           </Suspense>
         </div>
         {zone !== undefined && <span className={classes.zone}>{zone}</span>}
-        <ResetButton name={label} isAtDefault={isAtDefault} className={classes.reset} onReset={onReset} />
+        <ResetButton
+          name={label}
+          isAtDefault={isAtDefault || isDisabled}
+          className={classes.reset}
+          onReset={onReset}
+        />
       </div>
     </div>
   );

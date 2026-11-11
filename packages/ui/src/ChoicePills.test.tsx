@@ -8,6 +8,7 @@ import {ChoicePills} from '#/ChoicePills.tsx';
 import type {PillOption} from '#/ChoicePills.tsx';
 import {playGlyph} from '#/glyphs.tsx';
 import {renderOnServer} from '#/hydration.fixture.tsx';
+import {emulateTouchScreen} from '#/pointer.fixture.ts';
 
 /*
  * Constants.
@@ -103,22 +104,77 @@ test('a pick made before the page hydrates survives hydration, for one pill or s
   await expect.element(page.getByText('Picked mercury', {exact: true})).toBeVisible();
 });
 
+test('disabled pills need no callback, read as faded on a touch screen, and a tap picks nothing', async () => {
+  await emulateTouchScreen();
+  const onChange = vi.fn();
+  const screen = await render(
+    <>
+      <ChoicePills selectionMode="single" label="Planet" options={PLANETS} value="venus" isDisabled />
+      <ChoicePills
+        selectionMode="multiple"
+        label="Planets"
+        options={PLANETS}
+        value={['earth']}
+        isDisabled
+        onChange={onChange}
+      />
+    </>
+  );
+
+  await expect.element(screen.getByRole('radio', {name: 'Venus'})).toBeDisabled();
+  await userEvent.click(screen.getByText('Mercury').nth(1), {force: true});
+  await expect.element(screen.getByRole('checkbox', {name: 'Mercury'})).not.toBeChecked();
+  expect(onChange).not.toHaveBeenCalled();
+  for (const group of screen.getByRole('group').elements()) {
+    expect(Number(getComputedStyle(group).opacity)).toBeLessThan(1);
+  }
+});
+
+test('picks made before the page hydrates disabled are dropped, and enabling never replays them', async () => {
+  const server = renderOnServer(<PlanetPicks isDisabledAtStart />);
+  const groups = server.container.querySelectorAll('fieldset');
+
+  // The head script skips a disabled control, so the pills take the picks as if enabled in between.
+  for (const group of groups) {
+    group.disabled = false;
+  }
+  await userEvent.click(page.getByRole('radio', {name: 'Earth'}));
+  await userEvent.click(page.getByRole('checkbox', {name: 'Mercury'}));
+  for (const group of groups) {
+    group.disabled = true;
+  }
+  await server.hydrate();
+  await userEvent.click(page.getByRole('button', {name: 'Enable'}));
+
+  await expect.element(page.getByRole('radio', {name: 'Venus'})).toBeChecked();
+  await expect.element(page.getByRole('checkbox', {name: 'Mercury'})).not.toBeChecked();
+  await expect.element(page.getByText('Picked venus', {exact: true})).toBeVisible();
+});
+
 /*
  * Helpers.
  */
 
-/** One pick and several, each kept as a page keeps it, the several also written out. */
-function PlanetPicks() {
+/**
+ * One pick and several, each kept as a page keeps it, the several also written out. Disabled at the
+ * start, they wait for Enable.
+ */
+function PlanetPicks({isDisabledAtStart = false}: {isDisabledAtStart?: boolean}) {
   const [planet, setPlanet] = useState('venus');
   const [planets, setPlanets] = useState<readonly string[]>(['venus']);
+  const [isDisabled, setIsDisabled] = useState(isDisabledAtStart);
   return (
     <>
+      <button type="button" onClick={() => setIsDisabled(false)}>
+        Enable
+      </button>
       <ChoicePills
         selectionMode="single"
         label="Planet"
         options={PLANETS}
         value={planet}
         onChange={setPlanet}
+        isDisabled={isDisabled}
       />
       <ChoicePills
         selectionMode="multiple"
@@ -126,6 +182,7 @@ function PlanetPicks() {
         options={PLANETS}
         value={planets}
         onChange={setPlanets}
+        isDisabled={isDisabled}
       />
       <p>Picked {planets.join(' ')}</p>
     </>

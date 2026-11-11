@@ -262,6 +262,56 @@ test("a range whose author's end comes before its start says so", async () => {
   );
 });
 
+test('a disabled date and range need no callback, rest unavailable, and wake unavailable', async () => {
+  await emulateTouchScreen();
+  const {onChange: _date, ...launch} = LAUNCH;
+  const {onChange: _range, ...week} = WEEK;
+  const server = renderOnServer(
+    <>
+      <DatePicker {...launch} value="2026-11-03" isDisabled />
+      <DateRangePicker {...week} isDisabled />
+    </>
+  );
+
+  for (const resting of server.container.querySelectorAll('[role="group"]')) {
+    expect(Number(getComputedStyle(resting).opacity)).toBeLessThan(1);
+    expect(resting.querySelector('button')?.disabled).toBe(true);
+  }
+  await server.hydrate();
+  await expect.element(page.getByRole('spinbutton').first()).toBeInTheDocument();
+
+  for (const name of ['Launch', 'Week']) {
+    const woken = page.getByRole('group', {name});
+    expect(Number(getComputedStyle(woken.element()).opacity)).toBeLessThan(1);
+    await expect.element(woken.getByRole('button', {name: /Calendar/})).toBeDisabled();
+    await expect.element(page.getByRole('button', {name: `Reset ${name}`})).toBeDisabled();
+  }
+  for (const segment of page.getByRole('spinbutton').elements()) {
+    expect(segment.getAttribute('aria-disabled')).toBe('true');
+  }
+});
+
+for (const [kind, Picker] of [
+  ['date', (props: {isDisabled?: boolean; onChange: () => void}) => <DatePicker {...LAUNCH} {...props} />],
+  ['range', (props: {isDisabled?: boolean; onChange: () => void}) => <DateRangePicker {...WEEK} {...props} />]
+] as const) {
+  test(`a ${kind} typed then disabled and enabled before it settles sends nothing, even on leaving`, async () => {
+    const onChange = vi.fn();
+    const screen = await render(<Picker onChange={onChange} />);
+    const day = screen.getByRole('spinbutton', {name: /day/}).first();
+
+    await userEvent.click(day);
+    await userEvent.keyboard('20');
+    await screen.rerender(<Picker onChange={onChange} isDisabled />);
+    await screen.rerender(<Picker onChange={onChange} />);
+    await wait(TYPING_SETTLED_MS);
+    await userEvent.click(document.body);
+
+    expect(onChange).not.toHaveBeenCalled();
+    await expect.element(day).not.toHaveTextContent('20');
+  });
+}
+
 /*
  * Helpers.
  */

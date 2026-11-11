@@ -1,5 +1,6 @@
 import '#/index.css';
-import {useId, useState} from 'react';
+import {useEffect, useId, useState} from 'react';
+import {flushSync} from 'react-dom';
 import {afterEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
@@ -102,6 +103,50 @@ test('a disabled chosen field keeps its file through a drop, then accepts a repl
   await expect.element(screen.getByText('missions.csv')).toBeVisible();
 });
 
+test('a drop whose files arrive after the field is disabled and enabled again is dropped', async () => {
+  const onChange = vi.fn();
+  const toggle: {setIsDisabled: (isDisabled: boolean) => void} = {setIsDisabled: () => undefined};
+  const screen = await render(
+    <SwitchedField
+      onChange={onChange}
+      onReady={setIsDisabled => {
+        toggle.setIsDisabled = setIsDisabled;
+      }}
+    />
+  );
+  const zone = screen.getByText('Drop a file here').element();
+  const missions = new File(['c,d'], 'missions.csv', {type: 'text/csv'});
+
+  await dropFiles(zone, [missions], () => {
+    flushSync(() => toggle.setIsDisabled(true));
+    flushSync(() => toggle.setIsDisabled(false));
+  });
+  await new Promise(requestAnimationFrame);
+  expect(onChange).not.toHaveBeenCalled();
+
+  await dropFiles(zone, [missions]);
+  await expect.element(screen.getByText('missions.csv')).toBeVisible();
+});
+
+test('a disabled field needs no callback, and Remove is unavailable', async () => {
+  const labelId = 'launches-label';
+  const screen = await render(
+    <>
+      <span id={labelId}>launches</span>
+      <FileField
+        labelId={labelId}
+        accept={['.csv']}
+        count="one"
+        value={[{name: 'launches.csv', size: 3, type: 'text/csv'}]}
+        isDisabled
+      />
+    </>
+  );
+
+  await expect.element(screen.getByLabelText('launches')).toBeDisabled();
+  await expect.element(screen.getByRole('button', {name: 'Remove'})).toBeDisabled();
+});
+
 /*
  * Helpers.
  */
@@ -133,13 +178,26 @@ function LaunchesField({
   );
 }
 
+/** The field, which hands `onReady` the switch of its availability, for a test to flip at once. */
+function SwitchedField({
+  onChange,
+  onReady
+}: {
+  onChange: (files: readonly File[]) => void;
+  onReady: (setIsDisabled: (isDisabled: boolean) => void) => void;
+}) {
+  const [isDisabled, setIsDisabled] = useState(false);
+  useEffect(() => onReady(setIsDisabled), [onReady]);
+  return <LaunchesField onChange={onChange} isDisabled={isDisabled} />;
+}
+
 /**
  * Drags `files` from outside the page onto `target` and lets go, as a file manager's drag does. A file
  * a script adds to a drag has no file-system entry in Chromium, as one from the device has, so the drag
- * gives it one.
+ * gives it one. `afterDrop` runs as soon as the drop is dispatched, before its files arrive.
  * @sideEffect Dispatches drag events at `target`, and stands in for drag items' entries until the test ends.
  */
-async function dropFiles(target: Element, files: readonly File[]): Promise<void> {
+async function dropFiles(target: Element, files: readonly File[], afterDrop?: () => void): Promise<void> {
   const entry = {isFile: true, isDirectory: false} as FileSystemEntry;
   const entrySpy = vi.spyOn(DataTransferItem.prototype, 'webkitGetAsEntry').mockReturnValue(entry);
   onTestFinished(() => entrySpy.mockRestore());
@@ -151,6 +209,9 @@ async function dropFiles(target: Element, files: readonly File[]): Promise<void>
   const at = {clientX: box.left + box.width / 2, clientY: box.top + box.height / 2};
   for (const type of ['dragenter', 'dragover', 'drop']) {
     target.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer, ...at}));
+    if (type === 'drop') {
+      afterDrop?.();
+    }
     // Each step lands on a frame of its own, as a real drag's do.
     await new Promise(requestAnimationFrame);
   }

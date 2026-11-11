@@ -2,10 +2,11 @@
  * A picker heavy enough to load apart from the page, such as a color's or a date's. Its field shows the
  * value at once, as the server rendered it, and becomes the picker in the same box once it nears the
  * screen after hydration, so nothing moves. A press on its button before then opens the picker once it
- * has loaded.
+ * has loaded. A disabled field still wakes, disabled, and a press made before it was disabled never
+ * opens it.
  */
 
-import {startTransition, useEffect, useRef, useState} from 'react';
+import {startTransition, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {PointerEvent} from 'react';
 
 import {EARLY_PRESS_ATTRIBUTE, useEarlyInput} from '#/earlyInput.ts';
@@ -31,35 +32,56 @@ const LOAD_AHEAD_MARGIN = '400px';
  */
 export function useLazyPicker(
   buttonId: string,
-  {name, labelId, preload}: {name: string; labelId: string; preload: () => unknown}
+  {
+    name,
+    labelId,
+    preload,
+    availability
+  }: {name: string; labelId: string; preload: () => unknown; availability: 'enabled' | 'disabled'}
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
   const isHydrated = useIsHydrated();
+  const isDisabled = availability === 'disabled';
   const [isWanted, setIsWanted] = useState(false);
   const [isOpenRequested, setIsOpenRequested] = useState(false);
   const [isFocusedAtStart, setIsFocusedAtStart] = useState(false);
+  // An ask made before the field was disabled is dropped, so the picker never opens or takes focus from
+  // it once the field is enabled again.
+  if (isDisabled && (isOpenRequested || isFocusedAtStart)) {
+    setIsOpenRequested(false);
+    setIsFocusedAtStart(false);
+  }
+  // Counts each change of availability, so a press begun under one never opens the picker under another.
+  const generationRef = useRef(0);
+  useLayoutEffect(() => {
+    generationRef.current += 1;
+  }, [availability]);
   // In a transition, so the resting field stays as it is while the picker loads, and the picker takes
   // its place once, when ready, rather than a second resting field in between.
   const want = (): void => startTransition(() => setIsWanted(true));
   const requestOpen = (): void => {
+    if (isDisabled) {
+      return;
+    }
     setIsOpenRequested(true);
     want();
   };
-  useEarlyInput(buttonId, requestOpen);
+  useEarlyInput(buttonId, requestOpen, availability);
 
   /**
    * A pointer pressing the resting button starts the picker loading at once, and opens it as the press
    * ends on the field, even when the picker has taken the button's place in between, which would lose
    * the button's own click. The field stays as it is until then, since swapping the pressed button would
    * lose the press's end too. A press that leaves the field, or that the browser takes for a scroll,
-   * opens nothing.
+   * opens nothing, and so does one whose field was disabled before it ended.
    * @sideEffect Starts loading the picker, and listens for the press's end until it comes.
    */
   const startPress = (event: PointerEvent<HTMLButtonElement>): void => {
-    if (event.button !== 0) {
+    if (isDisabled || event.button !== 0) {
       return;
     }
     preload();
+    const generation = generationRef.current;
     const pressed = event.currentTarget;
     const pressEnd = new AbortController();
     const endPress = (upEvent: Event): void => {
@@ -67,7 +89,7 @@ export function useLazyPicker(
       const isOnField =
         upEvent.target === pressed ||
         (upEvent.target instanceof Node && hostRef.current?.contains(upEvent.target) === true);
-      if (isOnField) {
+      if (isOnField && generation === generationRef.current) {
         requestOpen();
       }
     };
@@ -102,6 +124,7 @@ export function useLazyPicker(
     restingButton: {
       id: buttonId,
       type: 'button' as const,
+      disabled: isDisabled,
       'aria-label': name,
       'aria-labelledby': `${buttonId} ${labelId}`,
       'aria-haspopup': 'dialog' as const,
@@ -125,14 +148,26 @@ export function useLazyPicker(
 /**
  * A picker's popover, open when the reader asked for it before the picker loaded. The ask can land after
  * the picker has mounted, as it does in Firefox and WebKit, where a `defaultOpen` read at mount would
- * miss it, so the popover opens whenever the ask arrives, until the reader closes it.
+ * miss it, so the popover opens whenever the ask arrives, until the reader closes it. A disabled picker
+ * is shut, and stays shut when enabled again.
  * @sideEffect Calls `onClose` when the reader closes the popover.
  */
-export function useRequestedOpen(isRequested: boolean, onClose: () => void) {
+export function useRequestedOpen(
+  isRequested: boolean,
+  onClose: () => void,
+  availability: 'enabled' | 'disabled'
+) {
   const [isOpenedHere, setIsOpenedHere] = useState(false);
+  const isDisabled = availability === 'disabled';
+  if (isDisabled && isOpenedHere) {
+    setIsOpenedHere(false);
+  }
   return {
-    isOpen: isRequested || isOpenedHere,
+    isOpen: !isDisabled && (isRequested || isOpenedHere),
     onOpenChange: (isOpening: boolean): void => {
+      if (isDisabled && isOpening) {
+        return;
+      }
       setIsOpenedHere(isOpening);
       if (!isOpening) {
         onClose();

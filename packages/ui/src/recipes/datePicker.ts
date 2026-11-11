@@ -26,9 +26,10 @@ const CALENDAR_BUTTON = {
   borderStyle: 'none',
   borderRadius: 'pickerButton',
   outline: 'none',
-  _nativeHover: {backgroundColor: 'accentHover'},
+  _nativeHover: {'&:not(:disabled)': {backgroundColor: 'accentHover'}},
   _hover: {backgroundColor: 'accentHover'},
   '&:focus-visible': FOCUS_RING,
+  _disabled: {cursor: 'default', _highContrast: {color: 'text.disabled'}},
   // It keeps its face on a touch screen, and reaches a finger's size past it.
   _pointerCoarse: {position: 'relative', '&::after': TOUCH_REACH}
 } as const;
@@ -112,6 +113,8 @@ export const datePickerRecipe = defineSlotRecipe({
       '&[data-focus-within]': {...FOCUS_RING, borderColor: 'accent'},
       // A typed day outside the bounds, which stays unsent until it's changed.
       '&[data-invalid]': {borderColor: 'danger'},
+      // Faded as a whole, so it reads as unavailable on a touch screen too.
+      _disabled: {opacity: 'disabled', _highContrast: {color: 'text.disabled', borderColor: 'text.disabled'}},
       _moreContrast: {borderWidth: 'control.more'},
       _pointerCoarse: {minHeight: 'touchTarget', fontSize: 'field'}
     },

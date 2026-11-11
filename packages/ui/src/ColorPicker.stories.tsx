@@ -40,6 +40,11 @@ export const Open: Story = {
   }
 };
 
+/** A recorded color that can't change, with no handler, moved from where it was set. */
+export const Disabled: Story = {
+  render: ({label}) => <ColorPicker label={label} value="#ff7f0e" defaultValue="#1f77b4" isDisabled />
+};
+
 /*
  * Helpers.
  */

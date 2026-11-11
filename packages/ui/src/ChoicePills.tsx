@@ -5,6 +5,7 @@ import {takeEarlyInput, useEarlyInput} from '#/earlyInput.ts';
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
 import {SWATCH_COLOR_VAR} from '#/theme/controlVars.ts';
+import type {ControlInteraction} from '#/types/controls.ts';
 import {choicePills} from '#styled-system/recipes/index.js';
 
 /*
@@ -20,10 +21,20 @@ export type PillOption = {
 };
 
 /** One option picked, as radios, or any number, as checkboxes. */
-export type ChoicePillsProps = {label: string; options: readonly PillOption[]; isDisabled?: boolean} & (
-  | {selectionMode: 'single'; value: string; onChange: (value: string) => void}
-  | {selectionMode: 'multiple'; value: readonly string[]; onChange: (value: readonly string[]) => void}
+export type ChoicePillsProps = {label: string; options: readonly PillOption[]} & (
+  | ({selectionMode: 'single'; value: string} & ControlInteraction<(value: string) => void>)
+  | ({selectionMode: 'multiple'; value: readonly string[]} & ControlInteraction<
+      (value: readonly string[]) => void
+    >)
 );
+
+type GroupProps<Value> = {
+  groupId: string;
+  options: readonly PillOption[];
+  value: Value;
+  onChange: ((value: Value) => void) | undefined;
+  availability: 'enabled' | 'disabled';
+};
 
 type PillsProps = {
   groupId: string;
@@ -49,8 +60,10 @@ export function ChoicePills(props: ChoicePillsProps) {
     throw new Error(`"${unknown.join('", "')}" is none of the options of "${props.label}".`);
   }
   const classes = choicePills();
+  const isDisabled = props.isDisabled === true;
+  const availability = isDisabled ? 'disabled' : 'enabled';
   return (
-    <fieldset className={classes.root} disabled={props.isDisabled}>
+    <fieldset className={classes.root} disabled={isDisabled}>
       <legend className={classes.legend}>{props.label}</legend>
       {props.selectionMode === 'single' ? (
         <SinglePills
@@ -58,6 +71,7 @@ export function ChoicePills(props: ChoicePillsProps) {
           options={props.options}
           value={props.value}
           onChange={props.onChange}
+          availability={availability}
         />
       ) : (
         <MultiplePills
@@ -65,58 +79,52 @@ export function ChoicePills(props: ChoicePillsProps) {
           options={props.options}
           value={props.value}
           onChange={props.onChange}
+          availability={availability}
         />
       )}
     </fieldset>
   );
 }
 
-function SinglePills({
-  groupId,
-  options,
-  value,
-  onChange
-}: {
-  groupId: string;
-  options: readonly PillOption[];
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  useEarlyInput(groupId, early => {
-    if (early !== value && options.some(option => option.value === early)) {
-      onChange(early);
+function SinglePills({groupId, options, value, onChange, availability}: GroupProps<string>) {
+  const pick = (picked: string): void => {
+    if (availability === 'enabled' && picked !== value) {
+      onChange?.(picked);
     }
-  });
+  };
+  useEarlyInput(
+    groupId,
+    early => {
+      if (options.some(option => option.value === early)) {
+        pick(early);
+      }
+    },
+    availability
+  );
   return (
     <Pills
       groupId={groupId}
       options={options}
       inputType="radio"
       isPicked={option => option.value === value}
-      onFlip={option => onChange(option.value)}
+      onFlip={option => pick(option.value)}
     />
   );
 }
 
 /** Each pill turns on and off by itself. The picks go back in the options' order. */
-function MultiplePills({
-  groupId,
-  options,
-  value,
-  onChange
-}: {
-  groupId: string;
-  options: readonly PillOption[];
-  value: readonly string[];
-  onChange: (value: readonly string[]) => void;
-}) {
+function MultiplePills({groupId, options, value, onChange, availability}: GroupProps<readonly string[]>) {
   const flip = (changes: ReadonlyMap<string, boolean>): void => {
+    if (availability === 'disabled') {
+      return;
+    }
     const picked = options
       .map(option => option.value)
       .filter(option => changes.get(option) ?? value.includes(option));
-    onChange(picked);
+    onChange?.(picked);
   };
-  // Every pill a reader flipped before the page's code loaded, adopted at once on hydration.
+  // Every pill a reader flipped before the page's code loaded, adopted at once on hydration. Each record
+  // is taken even while disabled, so enabling the pills later never replays it.
   const adoptEarlyInput = useEffectEvent(() => {
     const changes = new Map(
       options.flatMap((option, index) => {

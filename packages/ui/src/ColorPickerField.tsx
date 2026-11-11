@@ -32,6 +32,7 @@ export function ColorPickerField({
   label,
   labelId,
   value,
+  availability,
   isOpenAtStart,
   isFocusedAtStart,
   onClose,
@@ -40,15 +41,20 @@ export function ColorPickerField({
   label: string;
   labelId: string;
   value: string;
+  availability: 'enabled' | 'disabled';
   isOpenAtStart: boolean;
   isFocusedAtStart: boolean;
   onClose: () => void;
-  onChange: (value: string) => void;
+  onChange: ((value: string) => void) | undefined;
 }) {
+  const isDisabled = availability === 'disabled';
   // While the picker is open it shows the color being dragged, so a value that comes back mid-drag,
   // carrying an older color, never pulls the thumb back.
   const [draft, setDraft] = useState<Color | undefined>(undefined);
-  const open = useRequestedOpen(isOpenAtStart, onClose);
+  if (isDisabled && draft !== undefined) {
+    setDraft(undefined);
+  }
+  const open = useRequestedOpen(isOpenAtStart, onClose, availability);
   const buttonId = useId();
   const classes = colorPicker();
   // A typed hex stays as typed while it is the value, and gives way once the value moves on, as on Reset.
@@ -58,11 +64,14 @@ export function ColorPickerField({
     <ColorPicker
       value={isDraftShown ? draft : parseColor(value)}
       onChange={color => {
+        if (isDisabled) {
+          return;
+        }
         setDraft(color);
-        onChange(color.toString('hex').toLowerCase());
+        onChange?.(color.toString('hex').toLowerCase());
       }}
     >
-      <Group className={classes.field} aria-labelledby={labelId}>
+      <Group className={classes.field} aria-labelledby={labelId} isDisabled={isDisabled}>
         <DialogTrigger
           isOpen={open.isOpen}
           onOpenChange={isOpening => {
@@ -78,21 +87,28 @@ export function ColorPickerField({
             aria-label="Color picker"
             aria-labelledby={`${buttonId} ${labelId}`}
             autoFocus={isFocusedAtStart}
+            isDisabled={isDisabled}
           >
             <ColorSwatch className={classes.swatch} />
           </Button>
           <Popover label={label} placement="bottom start">
-            <ColorArea className={classes.area} colorSpace="hsb" xChannel="saturation" yChannel="brightness">
+            <ColorArea
+              className={classes.area}
+              colorSpace="hsb"
+              xChannel="saturation"
+              yChannel="brightness"
+              isDisabled={isDisabled}
+            >
               <ColorThumb className={classes.thumb} />
             </ColorArea>
-            <ColorSlider colorSpace="hsb" channel="hue" aria-label="Hue">
+            <ColorSlider colorSpace="hsb" channel="hue" aria-label="Hue" isDisabled={isDisabled}>
               <SliderTrack className={classes.hueTrack} data-hue-track="">
                 <ColorThumb className={classes.thumb} />
               </SliderTrack>
             </ColorSlider>
           </Popover>
         </DialogTrigger>
-        <ColorField aria-labelledby={labelId}>
+        <ColorField aria-labelledby={labelId} isDisabled={isDisabled}>
           <Input className={classes.hex} />
         </ColorField>
       </Group>

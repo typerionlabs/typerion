@@ -29,28 +29,28 @@ import {datePicker} from '#styled-system/recipes/index.js';
  * Types.
  */
 
-/** What a date picker holds, as its page sends and receives it. */
+/** What a date picker holds, as its page sends and receives it. A disabled one may have no `onChange`. */
 export type DateField =
   | {
       readonly kind: 'date';
       readonly value: string;
       readonly min: string | undefined;
       readonly max: string | undefined;
-      readonly onChange: (value: string) => void;
+      readonly onChange: ((value: string) => void) | undefined;
     }
   | {
       readonly kind: 'dateRange';
       readonly value: readonly [string, string];
       readonly min: string | undefined;
       readonly max: string | undefined;
-      readonly onChange: (value: readonly [string, string]) => void;
+      readonly onChange: ((value: readonly [string, string]) => void) | undefined;
     }
   /** A time on the clock, to the minute, `2026-10-29T09:00`, in `timeZone` or the reader's own. */
   | {
       readonly kind: 'datetime';
       readonly value: string;
       readonly timeZone: string | undefined;
-      readonly onChange: (value: string) => void;
+      readonly onChange: ((value: string) => void) | undefined;
     };
 
 type PickerProps<Field extends DateField> = Omit<Parameters<typeof DatePickerField>[0], 'field'> & {
@@ -97,6 +97,7 @@ export function DatePickerField({
   readonly label: string;
   readonly labelId: string;
   readonly field: DateField;
+  readonly availability: 'enabled' | 'disabled';
   readonly isOpenAtStart: boolean;
   readonly isFocusedAtStart: boolean;
   readonly onClose: () => void;
@@ -112,6 +113,7 @@ function SinglePicker({
   label,
   labelId,
   field,
+  availability,
   isOpenAtStart,
   isFocusedAtStart,
   onClose
@@ -120,15 +122,16 @@ function SinglePicker({
   const bounds = field.kind === 'date' ? field : {min: undefined, max: undefined};
   const minValue = parseBound(bounds.min);
   const maxValue = parseBound(bounds.max);
-  const open = useRequestedOpen(isOpenAtStart, onClose);
-  const {draft, setDraft, sendWhole, flush} = useTypedDraft<Picked, string>(
-    open.isOpen,
-    date =>
+  const open = useRequestedOpen(isOpenAtStart, onClose, availability);
+  const {draft, setDraft, sendWhole, flush} = useTypedDraft<Picked, string>({
+    isOpen: open.isOpen,
+    availability,
+    computeSent: date =>
       date === null || date.year < FIRST_FOUR_DIGIT_YEAR || !checkIsWithin(date, minValue, maxValue)
         ? undefined
         : writeDate(date, granularity),
-    field.onChange
-  );
+    onChange: field.onChange
+  });
   const value = readPickerValue(field);
   const classes = datePicker({kind: field.kind});
   return (
@@ -137,6 +140,7 @@ function SinglePicker({
       // Marked invalid as it's typed, since a field outside a form never submits to be checked.
       validationBehavior="aria"
       granularity={granularity}
+      isDisabled={availability === 'disabled'}
       value={draft === undefined ? value : draft}
       minValue={minValue}
       maxValue={maxValue}
@@ -173,18 +177,20 @@ function RangePicker({
   label,
   labelId,
   field,
+  availability,
   isOpenAtStart,
   isFocusedAtStart,
   onClose
 }: PickerProps<Extract<DateField, {kind: 'dateRange'}>>) {
   const minValue = parseBound(field.min);
   const maxValue = parseBound(field.max);
-  const open = useRequestedOpen(isOpenAtStart, onClose);
-  const {draft, setDraft, sendWhole, flush} = useTypedDraft<Range, readonly [string, string]>(
-    open.isOpen,
-    range => computeSentRange(range, minValue, maxValue),
-    field.onChange
-  );
+  const open = useRequestedOpen(isOpenAtStart, onClose, availability);
+  const {draft, setDraft, sendWhole, flush} = useTypedDraft<Range, readonly [string, string]>({
+    isOpen: open.isOpen,
+    availability,
+    computeSent: range => computeSentRange(range, minValue, maxValue),
+    onChange: field.onChange
+  });
   const value = {start: parseDate(field.value[0]), end: parseDate(field.value[1])};
   const classes = datePicker({kind: 'dateRange'});
   return (
@@ -192,6 +198,7 @@ function RangePicker({
       aria-labelledby={labelId}
       // Marked invalid as it's typed, since a field outside a form never submits to be checked.
       validationBehavior="aria"
+      isDisabled={availability === 'disabled'}
       value={draft === undefined ? value : draft}
       minValue={minValue}
       maxValue={maxValue}
@@ -279,31 +286,47 @@ function CalendarBody({kind}: {kind: DateField['kind']}) {
  * writes over the part being typed. A typed value goes once it is whole, its years all four digits,
  * and typing pauses: a year of 2 on the way to 2026 would be two thousand years off. A pick from the
  * open calendar goes at once, and so does a whole value when the reader leaves. Cleared parts leave
- * the value where it was.
- * @sideEffect Sends on a timer, which it clears on unmount.
+ * the value where it was. Disabling drops the draft and what waits to be sent, so enabling the field
+ * again sends nothing typed before.
+ * @sideEffect Sends on a timer, which it clears on unmount and on each change of availability.
  */
-function useTypedDraft<Value, Sent>(
-  isOpen: boolean,
-  computeSent: (value: Value) => Sent | undefined,
-  onChange: (value: Sent) => void
-) {
+function useTypedDraft<Value, Sent>({
+  isOpen,
+  availability,
+  computeSent,
+  onChange
+}: {
+  isOpen: boolean;
+  availability: 'enabled' | 'disabled';
+  computeSent: (value: Value) => Sent | undefined;
+  onChange: ((value: Sent) => void) | undefined;
+}) {
+  const isDisabled = availability === 'disabled';
   const [draft, setDraft] = useState<Value | undefined>(undefined);
+  if (isDisabled && draft !== undefined) {
+    setDraft(undefined);
+  }
   const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(settle.current), []);
+  // A send timed under one availability never lands under another.
+  useEffect(() => () => clearTimeout(settle.current), [availability]);
   const send = (value: Value): void => {
     clearTimeout(settle.current);
     const sent = computeSent(value);
-    if (sent !== undefined) {
-      onChange(sent);
+    if (!isDisabled && sent !== undefined) {
+      onChange?.(sent);
     }
   };
   return {
     draft,
-    setDraft,
+    setDraft: (value: Value): void => {
+      if (!isDisabled) {
+        setDraft(value);
+      }
+    },
     /** @sideEffect Sends at once from an open calendar, or once typing pauses. */
     sendWhole: (value: Value): void => {
       clearTimeout(settle.current);
-      if (computeSent(value) === undefined) {
+      if (isDisabled || computeSent(value) === undefined) {
         return;
       }
       if (isOpen) {
