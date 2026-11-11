@@ -170,6 +170,12 @@ test('deleting an edited notebook leaves no journal containing its deleted conte
   await prepareSidebar();
   const store = createBrowserStore();
   const draft = await store.create();
+  const other = await store.create();
+  const otherOpening = await store.readSaved(other.id);
+  if (otherOpening === undefined) {
+    throw new Error('The other notebook was not saved.');
+  }
+  const notebookSelector = `[data-notebook-id="${CSS.escape(draft.id)}"]`;
   const marker = `deletedContent${draft.id}`;
   const entered = createDeferred<string>();
   const release = createDeferred<void>();
@@ -200,6 +206,7 @@ test('deleting an edited notebook leaves no journal containing its deleted conte
       await Promise.allSettled(pending);
     }
     await store.remove(draft.id);
+    await store.remove(other.id);
     for (const key of Object.keys(localStorage)) {
       if (localStorage.getItem(key)?.includes(marker)) {
         localStorage.removeItem(key);
@@ -218,11 +225,18 @@ test('deleting an edited notebook leaves no journal containing its deleted conte
   await userEvent.keyboard(marker);
   expect(await entered.promise).toContain(marker);
   expect((await store.open(draft.id))?.text).not.toContain(marker);
-  await screen.getByRole('button', {name: 'More for Untitled'}).click();
+  const notebookRow = await vi.waitFor(() => {
+    const row = document.querySelector(notebookSelector)?.closest('li');
+    if (row === undefined || row === null) {
+      throw new Error('The created notebook row is not ready.');
+    }
+    return row;
+  });
+  await page.elementLocator(notebookRow).getByRole('button', {name: 'More for Untitled'}).click();
   await screen.getByRole('menuitem', {name: 'Delete…'}).click();
   await screen.getByRole('button', {name: 'Delete', exact: true}).click();
   await expect.element(screen.getByRole('heading', {name: host.paths.home, exact: true})).toBeVisible();
-  await expect.element(screen.getByRole('link', {name: 'Untitled', exact: true})).not.toBeInTheDocument();
+  await expect.poll(() => document.querySelector(notebookSelector)).toBeNull();
   expect(await store.open(draft.id)).toBeUndefined();
   const retainedAfterUnmount = Object.values(localStorage).some(value => value.includes(marker));
   release.resolve();
@@ -231,6 +245,7 @@ test('deleting an edited notebook leaves no journal containing its deleted conte
   }
   expect(await store.open(draft.id)).toBeUndefined();
   expect(retainedAfterUnmount).toBe(false);
+  expect(await store.readSaved(other.id)).toEqual(otherOpening);
   expect(Object.values(localStorage).some(value => value.includes(marker))).toBe(false);
 });
 
