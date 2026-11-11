@@ -52,13 +52,8 @@ export async function rewritePickPredicates(
     __typerion_input in (select unnest(getvariable('__typerion_category'))),
     __typerion_input not in (select unnest(getvariable('__typerion_category'))),
     to_json(__typerion_input)`;
-  const syntax = await serializeSql(
-    connection,
-    source,
-    signal,
-    predicates.categories.size > 0 ? 'category' : 'open-bound'
-  );
-  const templateSyntax = await serializeSql(connection, template, signal);
+  const syntax = await readSelectSyntax(connection, source, signal);
+  const templateSyntax = await readSelectSyntax(connection, template, signal);
   checkSize(syntax.length + templateSyntax.length);
   const prefix = chooseNumberPrefix([syntax, templateSyntax]);
   const parsed = parseSqlJson(syntax, prefix);
@@ -93,7 +88,7 @@ export async function rewritePickPredicates(
   signal.throwIfAborted();
   const sql = await readSqlScalar(
     connection,
-    `select json_deserialize_sql(${quoteSqlText(encoded)}) as result`,
+    `select system.main.json_deserialize_sql(${quoteSqlText(encoded)}) as result`,
     signal
   );
   if (typeof sql !== 'string') {
@@ -102,15 +97,18 @@ export async function rewritePickPredicates(
   return sql;
 }
 
-async function serializeSql(
+/**
+ * The system catalog keeps authored macros from replacing the parser.
+ * @sideEffect Asks DuckDB for SELECT-only syntax before authored statements can change data.
+ */
+export async function readSelectSyntax(
   connection: AsyncDuckDBConnection,
   source: string,
-  signal: AbortSignal,
-  pickKind: 'category' | 'open-bound' = 'open-bound'
+  signal: AbortSignal
 ): Promise<string> {
   const syntax = await readSqlScalar(
     connection,
-    `select json_serialize_sql(${quoteSqlText(source)}) as result`,
+    `select system.main.json_serialize_sql(${quoteSqlText(source)}) as result`,
     signal
   );
   if (typeof syntax !== 'string') {
@@ -124,9 +122,7 @@ async function serializeSql(
   if (result.output.error) {
     if (result.output.error_message === 'Only SELECT statements can be serialized to json!') {
       throw new Error(
-        pickKind === 'category'
-          ? 'Category picks currently work only in SELECT statements. Filter in a SELECT before using its results in DML.'
-          : 'Open pick bounds are supported only in SELECT statements. Move the open-bound expression into a SELECT.'
+        'Chart picks work only in SELECT queries. Move the data-changing statement to its own cell.'
       );
     }
     throw new Error(result.output.error_message);

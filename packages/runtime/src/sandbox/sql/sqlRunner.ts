@@ -13,7 +13,7 @@ import {readTransportPick} from '#/sandbox/pickTransport.ts';
 import {checkIsSignal} from '#/sandbox/signals.ts';
 import {loadSqlDatabase} from '#/sandbox/sql/duckdb.ts';
 import type {SqlDatabase} from '#/sandbox/sql/duckdb.ts';
-import {rewritePickPredicates} from '#/sandbox/sql/pickPredicates.ts';
+import {readSelectSyntax, rewritePickPredicates} from '#/sandbox/sql/pickPredicates.ts';
 import {
   categoryComparisonName,
   computeBinding,
@@ -222,6 +222,7 @@ async function runQuery(
   let result: readonly TableRow[] | undefined;
   try {
     signal.throwIfAborted();
+    await checkPickStatements(opened, source, tables, parameters, signal);
     await connection.query(`attach ':memory:' as ${quoteSql(SQL_CELL_CATALOG)}`);
     resources.isAttached = true;
     await bindInputTables(opened, bindings, resources, signal);
@@ -418,6 +419,22 @@ async function retireAfterCleanupFailure(
   throw reported;
 }
 
+/** @sideEffect Checks pick-dependent scripts before binding or executing authored SQL. */
+async function checkPickStatements(
+  opened: Opened,
+  source: string,
+  tables: Readonly<Record<string, unknown>>,
+  parameters: Readonly<Record<string, unknown>>,
+  signal: AbortSignal
+): Promise<void> {
+  const hasTablePick = Object.values(tables).some(value => readTransportPick(value) !== undefined);
+  const hasParameterPick = Object.values(parameters).some(value => readTransportPick(value) !== undefined);
+  if (!hasTablePick && !hasParameterPick) {
+    return;
+  }
+  await readSelectSyntax(opened.connection, rewriteSqlParameters(source, parameters), signal);
+}
+
 /** @sideEffect Validates the script with DuckDB before executing any authored statement. */
 async function runSourceStatements(
   opened: Opened,
@@ -444,7 +461,7 @@ async function validateSourceScript(
   const validation: TableRow[] = [];
   await sendStatement(
     connection,
-    `select json_serialize_sql(${quoteSqlText(`create or replace temp view __typerion_result as ${rewritten}`)}) as syntax`,
+    `select system.main.json_serialize_sql(${quoteSqlText(`create or replace temp view __typerion_result as ${rewritten}`)}) as syntax`,
     signal,
     row => {
       validation.push(row);

@@ -531,9 +531,9 @@ SQL binds axis ranges to `BETWEEN`, category lists to `IN`, a point's x value to
 and a points pick to rows. Private comparison indexes leave the original category list unchanged.
 
 Time picks use whole UTC milliseconds within years 1–9999. Unsupported dates fail before native conversion.
-Category picks and open numeric bin bounds currently require `SELECT`.
-Scripts may append data-changing statements that do not use those picks. Category-pick use inside
-data-changing statements is a temporary parity gap and is clearly refused.
+SQL cells whose inputs include a chart pick accept only `SELECT` statements. Move any data-changing
+statement to its own cell. This includes statements that do not read the pick when the same script
+depends on one.
 
 R pick identity uses pinned webR 0.6's internal `webr:::obj_address` helper. Before changing that pin,
 run the native address, integrity and garbage-collection cases in

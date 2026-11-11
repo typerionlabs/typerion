@@ -237,7 +237,7 @@ describe('SQL with the checked DuckDB engine', () => {
             parameters,
             signal
           )
-        ).rejects.toThrow(/category picks.*select/i);
+        ).rejects.toThrow();
         const after = await runner.run("select nextval('category_refusal_seq') as value", {}, {}, signal);
         expect(after[0]).toEqual({value: index + 1});
       }
@@ -511,7 +511,7 @@ describe('SQL with the checked DuckDB engine', () => {
   );
 
   test(
-    'rewrites open bounds without changing literals, exact numbers, or appended statements',
+    'rewrites open bounds without changing literals or exact numbers',
     async () => {
       const runner = start();
       const signal = new AbortController().signal;
@@ -526,25 +526,14 @@ describe('SQL with the checked DuckDB engine', () => {
           array_length([${constants}]) as count,
           9007199254740993::varchar as integer_value,
           123456789012345.6789::varchar as decimal_value
-         from cell.data where value between $cell.picks.range order by value;
-         update cell.data set value = value + 1;
-         insert into cell.data values (7);
-         delete from cell.data where value = 9`,
+         from cell.data where value between $cell.picks.range order by value`,
         {'cell.data': [{value: 2}, {value: 8}]},
         parameters,
         signal
       );
       expect([...result]).toEqual([
         {
-          value: 3,
-          escaped,
-          literal: longLiteral,
-          count: 1000,
-          integer_value: '9007199254740993',
-          decimal_value: '123456789012345.6789'
-        },
-        {
-          value: 7,
+          value: 2,
           escaped,
           literal: longLiteral,
           count: 1000,
@@ -559,7 +548,182 @@ describe('SQL with the checked DuckDB engine', () => {
           parameters,
           signal
         )
-      ).rejects.toThrow('Open pick bounds are supported only in SELECT statements');
+      ).rejects.toThrow();
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'refuses chart picks in cells with data-changing statements before executing any authored statement',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const numericAxis = {kind: 'number', channel: 'x', title: 'x', extent: [0, 10]} as const;
+      const numeric = {
+        kind: 'axis',
+        axis: numericAxis,
+        part: {kind: 'range', range: [2, 8]}
+      } as const;
+      const cases = [
+        {
+          pick: revivePickData(numeric),
+          update: 'update cell.data set value = 0 where value between $cell.pick'
+        },
+        {
+          pick: revivePickData({
+            kind: 'axis',
+            axis: {kind: 'time', channel: 'x', title: 'Time', extent: [0, 10000], isDays: false},
+            part: {kind: 'range', range: [1000, 8000]}
+          }),
+          update: "update cell.data set value = 0 where timestamp '1970-01-01 00:00:03' between $cell.pick"
+        },
+        {
+          pick: revivePickData({
+            kind: 'axis',
+            axis: {kind: 'category', channel: 'x', title: 'Value', categories: [3], isOrdered: false},
+            part: {kind: 'all'}
+          }),
+          update: 'update cell.data set value = 0 where value in $cell.pick'
+        },
+        {
+          pick: revivePickData({kind: 'xy', x: numeric, y: numeric}),
+          update: 'update cell.data set value = 0 where $cell.pick is not null'
+        },
+        {
+          pick: revivePickData({kind: 'point', isPicked: true, row: {value: 3}, x: 3}),
+          update: 'update cell.data set value = $cell.pick'
+        },
+        {
+          pick: revivePickData({
+            kind: 'axis',
+            axis: numericAxis,
+            part: {kind: 'range', range: [2, 8], open: 'end'}
+          }),
+          update: 'update cell.data set value = 0 where value between $cell.pick'
+        }
+      ];
+      await runner.run('select 1; create sequence pick_refusal_seq start 1', {}, {}, signal);
+      for (const [index, entry] of cases.entries()) {
+        const result = await runner
+          .run(
+            `select 1; select nextval('pick_refusal_seq'); ${entry.update}`,
+            {'cell.data': [{value: 3}]},
+            {'cell.pick': entry.pick},
+            signal
+          )
+          .catch((error: unknown) => error);
+        expect(result).toBeInstanceOf(Error);
+        expect((result as Error).message).toMatch(/select/i);
+        expect((result as Error).message).toMatch(/own\s+cell/i);
+        const after = await runner.run("select nextval('pick_refusal_seq') as value", {}, {}, signal);
+        expect(after[0]).toEqual({value: index + 1});
+      }
+      const points = revivePickData({kind: 'points', rows: [{value: 3}]});
+      const result = await runner
+        .run(
+          `select 1; select nextval('pick_refusal_seq');
+           update cell.data set value = (select max(p.value) from "CELL"."PICKED" as p)`,
+          {'cell.data': [{value: 3}], 'cell.picked': points},
+          {},
+          signal
+        )
+        .catch((error: unknown) => error);
+      expect(result).toBeInstanceOf(Error);
+      expect((result as Error).message).toMatch(/select/i);
+      expect((result as Error).message).toMatch(/own\s+cell/i);
+      expect((await runner.run("select nextval('pick_refusal_seq') as value", {}, {}, signal))[0]).toEqual({
+        value: cases.length + 1
+      });
+      for (const entry of [
+        {
+          sql: 'select value from cell.data where value between $cell.pick; update cell.data set value = value + 1',
+          tables: {'cell.data': [{value: 3}]},
+          parameters: {'cell.pick': revivePickData(numeric)}
+        },
+        {
+          sql: 'select value from cell.data; update cell.data set value = value + 1',
+          tables: {'cell.data': [{value: 3}], 'cell.picked': points},
+          parameters: {}
+        },
+        {
+          sql: 'select value from cell.data; update cell.data set value = value + 1',
+          tables: {'cell.data': [{value: 3}]},
+          parameters: {'cell.pick': revivePickData(numeric)}
+        }
+      ]) {
+        const refusal = await runner
+          .run(entry.sql, entry.tables, entry.parameters, signal)
+          .catch((error: unknown) => error);
+        expect(refusal).toBeInstanceOf(Error);
+        expect((refusal as Error).message).toMatch(/select/i);
+        expect((refusal as Error).message).toMatch(/own\s+cell/i);
+      }
+      const allowed = await runner.run(
+        'select value from cell.data; update cell.data set value = value + 1',
+        {'cell.data': [{value: 3}]},
+        {},
+        signal
+      );
+      expect([...allowed]).toEqual([{value: 4}]);
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'an authored serializer macro cannot admit data-changing pick scripts',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      await runner.run('select 1; create sequence macro_pick_seq start 1', {}, {}, signal);
+      await runner.run(
+        `select 1; create macro json_serialize_sql(source) as '{"error":false}'`,
+        {},
+        {},
+        signal
+      );
+      const pick = revivePickData({
+        kind: 'axis',
+        axis: {kind: 'number', channel: 'x', title: 'x', extent: [0, 10]},
+        part: {kind: 'range', range: [2, 8]}
+      });
+      await expect(
+        runner.run(
+          "select value from cell.data; select nextval('macro_pick_seq'); delete from cell.data",
+          {'cell.data': [{value: 3}]},
+          {'cell.pick': pick},
+          signal
+        )
+      ).rejects.toThrow(/SELECT/);
+      expect((await runner.run("select nextval('macro_pick_seq') as value", {}, {}, signal))[0]).toEqual({
+        value: 1
+      });
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'an authored deserializer macro cannot replace a pick query with data-changing SQL',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      await runner.run(
+        "select 1; create macro json_deserialize_sql(source) as 'select value from cell.data; delete from cell.data'",
+        {},
+        {},
+        signal
+      );
+      const pick = revivePickData({
+        kind: 'axis',
+        axis: {kind: 'number', channel: 'x', title: 'x', extent: [0, 10]},
+        part: {kind: 'range', range: [2, 8], open: 'end'}
+      });
+      const rows = await runner.run(
+        'select value from cell.data where value between $cell.pick',
+        {'cell.data': [{value: 3}]},
+        {'cell.pick': pick},
+        signal
+      );
+      expect([...rows]).toEqual([{value: 3}]);
     },
     SQL_TIMEOUT_MS
   );
