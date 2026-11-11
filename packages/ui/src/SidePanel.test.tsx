@@ -7,7 +7,7 @@ import {page, userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
 import {Menu, MenuItem, MenuTrigger} from '#/Menu.tsx';
-import {SidePanel} from '#/SidePanel.tsx';
+import {SidePanel, useIsSidePanelSheet} from '#/SidePanel.tsx';
 import {css} from '#styled-system/css/index.js';
 import {token} from '#styled-system/tokens/index.js';
 
@@ -25,6 +25,9 @@ const MEDIUM = {width: 1000, height: 800};
 const WIDEST = {width: 1700, height: 800};
 
 const PHONE = {width: 390, height: 844};
+
+/** The browser's root font size, which the breakpoint tokens are in rems of. */
+const ROOT_FONT_PX = 16;
 
 /** Far enough down the page that a panel which scrolled with it would leave the window's top. */
 const SCROLL_PX = 400;
@@ -175,6 +178,40 @@ const row = css({display: 'flex', alignItems: 'flex-start'});
 
 const column = css({flex: '1', minWidth: 'none'});
 
+test('the sheet hook reads a sheet just short of the sheet width, and a side panel at it', async () => {
+  const sheetPx = Number.parseFloat(token('breakpoints.panelSheet')) * ROOT_FONT_PX;
+  await page.viewport(sheetPx - 1, PHONE.height);
+  const narrow = await render(<SheetProbe />);
+  await expect.element(narrow.getByText('sheet')).toBeInTheDocument();
+  await narrow.unmount();
+
+  await page.viewport(sheetPx, PHONE.height);
+  const wide = await render(<SheetProbe />);
+  await expect.element(wide.getByText('beside')).toBeInTheDocument();
+});
+
+test('a side panel and the sheet hook agree on its form as the window narrows and widens', async () => {
+  await page.viewport(MEDIUM.width, MEDIUM.height);
+  const screen = await render(
+    <>
+      <SheetProbe />
+      <SidePanel title="Publish" isOpen onClose={() => undefined}>
+        <p>Ready.</p>
+      </SidePanel>
+    </>
+  );
+  await expect.element(screen.getByText('beside')).toBeInTheDocument();
+  await expect.element(screen.getByRole('region', {name: 'Publish'})).toBeVisible();
+
+  await page.viewport(PHONE.width, PHONE.height);
+  await expect.element(screen.getByText('sheet')).toBeInTheDocument();
+  await expect.element(screen.getByRole('dialog', {name: 'Publish'})).toBeVisible();
+
+  await page.viewport(MEDIUM.width, MEDIUM.height);
+  await expect.element(screen.getByText('beside')).toBeInTheDocument();
+  await expect.element(screen.getByRole('region', {name: 'Publish'})).toBeVisible();
+});
+
 /*
  * Helpers.
  */
@@ -211,4 +248,9 @@ function readPageBarHeight(): number {
   const height = probe.getBoundingClientRect().height;
   probe.remove();
   return height;
+}
+
+/** Says which form a side panel takes at this width, as the sheet hook reads it. */
+function SheetProbe() {
+  return <p>{useIsSidePanelSheet() ? 'sheet' : 'beside'}</p>;
 }

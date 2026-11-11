@@ -112,7 +112,7 @@ export {SegmentedControl} from '#/SegmentedControl.tsx';
 export type {SegmentedControlProps, SegmentOption} from '#/SegmentedControl.tsx';
 export {Sheet} from '#/Sheet.tsx';
 export type {SheetProps} from '#/Sheet.tsx';
-export {SidePanel} from '#/SidePanel.tsx';
+export {SidePanel, useIsSidePanelSheet} from '#/SidePanel.tsx';
 export type {SidePanelProps} from '#/SidePanel.tsx';
 export {Slider} from '#/Slider.tsx';
 export type {SliderProps} from '#/Slider.tsx';

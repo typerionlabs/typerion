@@ -41,7 +41,7 @@ const SHEET_QUERY = `(width < ${token('breakpoints.panelSheet')})`;
  * with a sheet's own modal focus.
  */
 export function SidePanel({title, isOpen, onClose, children}: SidePanelProps) {
-  const isSheet = useMediaQuery(SHEET_QUERY);
+  const isSheet = useIsSidePanelSheet();
   const headingId = useId();
   const contentRef = useRef<HTMLDivElement>(null);
   useHandBackFocus(isOpen, contentRef);
@@ -141,6 +141,15 @@ function PanelContent({
 /*
  * Helpers.
  */
+
+/**
+ * Whether a side panel is a sheet over the window at this width, rather than a panel beside or over the
+ * page. A server render, and a page before it hydrates, reads `false`, the panel beside the page, as the
+ * panel itself does then.
+ */
+export function useIsSidePanelSheet(): boolean {
+  return useMediaQuery(SHEET_QUERY);
+}
 
 /**
  * Notes what had focus as the panel opens, before the panel or the sheet takes it, and hands focus back
