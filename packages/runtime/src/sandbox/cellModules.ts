@@ -4,6 +4,7 @@
  */
 
 import {listTypeScriptImports} from '@typerionlabs/format/cells';
+import type {TypeScriptImport} from '@typerionlabs/format/cells';
 
 /*
  * Types.
@@ -60,34 +61,65 @@ export function computeModulePreludeSource(
 export function computeCellModuleSource(parts: {
   readonly cellName: string;
   readonly javascript: string;
+  readonly imports?: readonly TypeScriptImport[];
+  readonly moduleUrlByImport?: ReadonlyMap<string, string>;
   readonly bodyPreludeUrl: string;
   readonly preludeUrlByModule: ReadonlyMap<string, string>;
-  readonly moduleUrlByCell: ReadonlyMap<string, string>;
+  readonly moduleUrlByCell: ReadonlyMap<string, string> | undefined;
   /** Each npm specifier's pinned module, as the run's build resolved it. */
   readonly moduleUrlByPackage: ReadonlyMap<string, string>;
   /** Whose `console` the cell reads: the runtime's, or one the cell declares itself. */
   readonly console: 'runtime' | 'cell';
 }): string {
-  const {cellName, javascript, bodyPreludeUrl, preludeUrlByModule, moduleUrlByCell, moduleUrlByPackage} =
-    parts;
-  const imports = listTypeScriptImports(javascript);
+  const {cellName, javascript, bodyPreludeUrl} = parts;
+  const imports = parts.imports ?? listTypeScriptImports(javascript);
   if (imports === undefined) {
     throw new Error("Typerion couldn't read the JavaScript this cell compiles to. That's a bug in Typerion.");
   }
+  const rewritten = rewriteModuleImports({...parts, imports});
+  const bindings = parts.console === 'runtime' ? '{console} from ' : '';
+  return `${rewritten}\nimport ${bindings}${JSON.stringify(bodyPreludeUrl)};\n//# sourceURL=${CELL_PREFIX}${cellName}`;
+}
+
+/** Rewrites a captured forwarding module without adding cell-owned bindings. */
+export function computeForwardingModuleSource(parts: {
+  readonly moduleName: string;
+  readonly javascript: string;
+  readonly imports: readonly TypeScriptImport[];
+  readonly moduleUrlByImport: ReadonlyMap<string, string>;
+  readonly moduleUrlByPackage: ReadonlyMap<string, string>;
+}): string {
+  return `${rewriteModuleImports(parts)}\n//# sourceURL=${parts.moduleName}`;
+}
+
+function rewriteModuleImports(parts: {
+  readonly javascript: string;
+  readonly imports: readonly TypeScriptImport[];
+  readonly preludeUrlByModule?: ReadonlyMap<string, string>;
+  readonly moduleUrlByCell?: ReadonlyMap<string, string>;
+  readonly moduleUrlByImport?: ReadonlyMap<string, string>;
+  readonly moduleUrlByPackage: ReadonlyMap<string, string>;
+}): string {
+  const {javascript, imports, preludeUrlByModule, moduleUrlByCell, moduleUrlByImport, moduleUrlByPackage} =
+    parts;
   const resolve = (specifier: string): string => {
-    const preludeUrl = preludeUrlByModule.get(specifier);
+    const preludeUrl = preludeUrlByModule?.get(specifier);
     if (preludeUrl !== undefined) {
       return preludeUrl;
     }
+    const capturedUrl = moduleUrlByImport?.get(specifier);
+    if (capturedUrl !== undefined) {
+      return capturedUrl;
+    }
     if (specifier.startsWith(CELL_PREFIX)) {
-      const moduleUrl = moduleUrlByCell.get(specifier.slice(CELL_PREFIX.length));
+      const moduleUrl = moduleUrlByCell?.get(specifier.slice(CELL_PREFIX.length));
       if (moduleUrl === undefined) {
         throw new Error(`\`${specifier}\` hasn't run, so this cell can't read it.`);
       }
       return moduleUrl;
     }
     if (specifier.startsWith(SCHEME)) {
-      const given = [...preludeUrlByModule.keys()].map(name => `\`${name}\``).join(' and ');
+      const given = [...(preludeUrlByModule?.keys() ?? [])].map(name => `\`${name}\``).join(' and ');
       throw new Error(`\`${specifier}\` isn't in this runtime yet. It gives ${given}.`);
     }
     const packageUrl = moduleUrlByPackage.get(specifier);
@@ -102,9 +134,7 @@ export function computeCellModuleSource(parts: {
     const previousEnd = index === 0 ? 0 : (imports[index - 1]?.to ?? 0);
     return `${javascript.slice(previousEnd, entry.from)}${JSON.stringify(resolve(entry.specifier))}`;
   });
-  const rewritten = `${pieces.join('')}${javascript.slice(imports.at(-1)?.to ?? 0)}`;
-  const bindings = parts.console === 'runtime' ? '{console} from ' : '';
-  return `${rewritten}\nimport ${bindings}${JSON.stringify(bodyPreludeUrl)};\n//# sourceURL=${CELL_PREFIX}${cellName}`;
+  return `${pieces.join('')}${javascript.slice(imports.at(-1)?.to ?? 0)}`;
 }
 
 /**

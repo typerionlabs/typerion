@@ -34,6 +34,7 @@ export const SANDBOX_ORIGIN = inject('sandboxOrigin');
 const BUILT_FIXTURES = inject('builtFixtures');
 
 const FIXTURE_PACKAGES = inject('fixturePackages');
+const CAPTURED_GRAPH_FIXTURE = inject('capturedGraphFixture');
 
 /** Each test's teardowns, which its suite runs after each test. */
 export const disposers: (() => void)[] = [];
@@ -104,6 +105,21 @@ export async function runAndWait(runtime: Runtime, cells: (typeof BUILT_FIXTURES
 
 export function readFixturePackages(fixtureName: string): ReadonlyMap<string, string> {
   return new Map(Object.entries(FIXTURE_PACKAGES[fixtureName] ?? {}));
+}
+
+export function readCapturedGraphFixture(): typeof CAPTURED_GRAPH_FIXTURE {
+  return CAPTURED_GRAPH_FIXTURE;
+}
+
+/** @sideEffect Runs the captured graph and waits for this run's terminal message. */
+export async function runCapturedGraph(runtime: Runtime): Promise<readonly RuntimeMessage[]> {
+  const fixture = readCapturedGraphFixture();
+  const boundary = runtime.messages.length;
+  const runId = runtime.host.run(fixture.cells, new Map(Object.entries(fixture.packages)), {
+    dependencies: fixture.dependencies
+  });
+  await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+  return runtime.messages.slice(boundary).filter(message => 'runId' in message && message.runId === runId);
 }
 
 export function readExport(

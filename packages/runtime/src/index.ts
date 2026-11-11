@@ -7,6 +7,7 @@ export type {ControlDescriptor, ControlSnapshot, ControlValue} from '#/schemas/c
 export {checkIsControlValue, describeFileChoice, describeReaderFileRefusal} from '#/schemas/controls.ts';
 export type {ChartPickAxis, ChartPickPart, ChartCategory} from '#/schemas/chartPicks.ts';
 export {computeBinWidth, computeSnappedBinRange, formatAxisValue, formatPick} from '#/lib/chartPick.ts';
+export type {RunDependencies} from '#/schemas/capturedGraph.ts';
 export type {DisplayFailure, DisplayValue, FigureValue} from '#/schemas/displays.ts';
 export type {TableMatch, TablePage, TableQuery} from '#/schemas/tables.ts';
 export type {

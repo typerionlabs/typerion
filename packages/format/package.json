@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./cells": "./src/cells/index.ts",
     "./data": "./src/data.ts",
+    "./node-specifier": "./src/cells/nodeSpecifier.ts",
     "./numbers": "./src/numberText.ts",
     "./recording": "./src/recordingHash.ts",
     "./references": "./src/references/index.ts",

@@ -1,7 +1,9 @@
+import {listTypeScriptImports} from '@typerionlabs/format/cells';
 import {describe, expect, test} from 'vite-plus/test';
 
 import {
   computeCellModuleSource,
+  computeForwardingModuleSource,
   computeSharedValuesModuleSource,
   listCellImports,
   listCellPackages,
@@ -85,6 +87,90 @@ describe('computeCellModuleSource', () => {
     ["import {x} from 'cell:missing';", "`cell:missing` hasn't run"]
   ])('says why it can not resolve %s', (javascript, message) => {
     expect(() => compute(javascript)).toThrow(message);
+  });
+});
+
+describe('captured module imports', () => {
+  test('resolves owner aliases while SDK preludes take precedence', () => {
+    const javascript = [
+      "import {a} from 'typerion:@team/public';",
+      "import {b} from 'typerion:owner/private';",
+      "import {signal} from 'typerion:signal';",
+      "import {input} from 'typerion:owner/sdk-input';",
+      "export {a as again} from 'typerion:@team/public';",
+      "export const lazy = () => import('typerion:owner/private');",
+      "// import 'typerion:@team/public';",
+      'export const text = "import \'typerion:owner/private\'";'
+    ].join('\n');
+    const imports = listTypeScriptImports(javascript);
+    if (imports === undefined) {
+      throw new Error('Could not parse test imports');
+    }
+    const rewritten = computeCellModuleSource({
+      cellName: 'owner',
+      javascript,
+      imports,
+      bodyPreludeUrl: BODY_PRELUDE_URL,
+      preludeUrlByModule: new Map([
+        ...PRELUDE_URL_BY_MODULE,
+        ['typerion:owner/sdk-input', 'blob:context-input']
+      ]),
+      moduleUrlByCell: MODULE_URL_BY_CELL,
+      moduleUrlByImport: new Map([
+        ['typerion:@team/public', 'blob:public'],
+        ['typerion:owner/private', 'blob:private'],
+        ['typerion:signal', 'blob:wrong-signal'],
+        ['typerion:owner/sdk-input', 'blob:wrong-input']
+      ]),
+      moduleUrlByPackage: MODULE_URL_BY_PACKAGE,
+      console: 'runtime'
+    });
+
+    expect(listTypeScriptImports(rewritten)?.map(entry => entry.specifier)).toEqual([
+      'blob:public',
+      'blob:private',
+      'blob:signal',
+      'blob:context-input',
+      'blob:public',
+      'blob:private',
+      BODY_PRELUDE_URL
+    ]);
+    expect(rewritten).toContain("// import 'typerion:@team/public';");
+    expect(rewritten).toContain('export const text = "import \'typerion:owner/private\'";');
+  });
+
+  test('forwarding preserves live exports without introducing a cell prelude', async () => {
+    const targetUrl = URL.createObjectURL(
+      new Blob(['export let value = 1; export function increment() { value++; }'], {
+        type: 'text/javascript'
+      })
+    );
+    const javascript = "export {value, increment} from 'typerion:owner/private';";
+    const imports = listTypeScriptImports(javascript);
+    if (imports === undefined) {
+      throw new Error('Could not parse test imports');
+    }
+    const source = computeForwardingModuleSource({
+      moduleName: 'captured:exports',
+      javascript,
+      imports,
+      moduleUrlByImport: new Map([['typerion:owner/private', targetUrl]]),
+      moduleUrlByPackage: MODULE_URL_BY_PACKAGE
+    });
+    const url = URL.createObjectURL(new Blob([source], {type: 'text/javascript'}));
+    try {
+      expect(listTypeScriptImports(source)?.map(entry => entry.specifier)).toEqual([targetUrl]);
+      const namespace = (await import(/* @vite-ignore */ url)) as {
+        readonly value: number;
+        readonly increment: () => void;
+      };
+      expect(namespace.value).toBe(1);
+      namespace.increment();
+      expect(namespace.value).toBe(2);
+    } finally {
+      URL.revokeObjectURL(url);
+      URL.revokeObjectURL(targetUrl);
+    }
   });
 });
 

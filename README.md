@@ -250,6 +250,10 @@ The snapshot contains the exact file `source`, its `sha256`, and its attachment 
 The compiler recomputes the source-and-manifest digest and checks both the supplied and requested
 hashes before reading the source. See the [snapshot contract](packages/format/SPEC.md#published-notebook-snapshots).
 
+`checkIsNodeSpecifier` from `@typerionlabs/format/node-specifier` validates the public notebook and
+constants namespace. This pure entry loads without the source parsers and rejects SDK and private
+module identifiers.
+
 The last code cell is the notebook's public entry. Its real sibling and notebook dependencies form
 one checked graph with private, hash-qualified module identities. A successful build includes this
 captured graph in `built.dependencies`, separate from the root's `javascriptByCell`.
@@ -385,6 +389,23 @@ and cell incarnations, so dropping and reusing a name cannot revive its queued w
 
 Visibility still controls clock ticks, not initial admission. Making a held cell visible or
 remounting its view does not start it. The host starts it when the reader reaches it.
+
+## Captured notebook execution
+
+Hosts pass `RunDependencies` through `RuntimeHost.run(cells, moduleUrlByPackage, {dependencies})`.
+Keep the root's runnable cells in `cells`. The dependency manifest carries compiled modules, exact
+import-specifier lists for each root and module, and the published notebook owners. The runtime
+checks those lists against the compiled JavaScript before starting any dependency body.
+
+Imported TypeScript, data and SQL cells run under their canonical module identities. Each owner keeps
+its captured npm URLs, including React's version. SDK aliases bind to the actual consuming cell's
+controls, effects and view. Forwarding and constants modules share native module instances without
+becoming cells or emitting body events.
+
+Holds and explicit starts name root cells. Shared private prerequisites run once when an admitted
+root needs them and remain owned while any remaining root, including a held root, needs them.
+Dropping the last consumer releases their modules. The runtime uses the captured publication graph
+without resolving notebook imports again.
 
 ## Reader files
 

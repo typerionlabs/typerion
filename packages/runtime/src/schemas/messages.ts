@@ -7,7 +7,11 @@ import {createPythonPackageEnvironmentSchema} from '@typerionlabs/python/schemas
 import * as v from 'valibot';
 
 import {FRAME_SHORTCUTS} from '#/frameShortcuts.ts';
+import {createCapturedGraphSchema} from '#/schemas/capturedGraph.ts';
+import type {RunDependencies} from '#/schemas/capturedGraph.ts';
 import {bindingIdSchema, chartPickPartsSchema} from '#/schemas/chartPicks.ts';
+import {codeCellMetadataSchema} from '#/schemas/codeCells.ts';
+import type {viewShellSchema} from '#/schemas/codeCells.ts';
 import {
   controlDescriptorsSchema,
   controlIdSchema,
@@ -116,14 +120,7 @@ const errorSchema = v.pipe(v.string(), v.maxLength(MAX_ERROR_LENGTH));
 
 const frameThemeSchema = v.picklist(FRAME_THEMES);
 
-const viewShellSchema = v.strictObject({html: v.string(), css: v.string()});
-
-const typeScriptCellSchema = v.strictObject({
-  name: textSchema,
-  restoreControls: v.optional(controlSnapshotsSchema),
-  javascript: v.string(),
-  viewShell: v.optional(viewShellSchema)
-});
+const typeScriptCellSchema = v.strictObject({...codeCellMetadataSchema.entries, javascript: v.string()});
 
 /** SQL keeps its compiled import metadata and runs its query in DuckDB's lazy Worker. */
 const sqlCellSchema = v.strictObject({...typeScriptCellSchema.entries, language: v.literal('sql')});
@@ -180,6 +177,11 @@ const rCellSchema = v.strictObject({
 
 const runCellSchema = v.union([typeScriptCellSchema, pythonCellSchema, rCellSchema, sqlCellSchema]);
 
+export const runCellsSchema = v.pipe(
+  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_DROP_CELLS),
+  v.array(runCellSchema)
+);
+
 /** A module of the package CDN by its full URL, which is all the runtime page's policy lets load. */
 const packageModuleUrlSchema = v.pipe(
   v.string(),
@@ -202,6 +204,12 @@ export const moduleUrlByPackageSchema = v.pipe(
   v.record(textSchema, packageModuleUrlSchema)
 );
 
+export const capturedGraphSchema = createCapturedGraphSchema(
+  packageModuleUrlSchema,
+  MAX_DROP_CELLS,
+  MAX_PACKAGE_IMPORTS
+);
+
 export const cellNamesSchema = v.pipe(
   v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_DROP_CELLS),
   v.array(v.pipe(textSchema, v.minLength(1)))
@@ -216,6 +224,38 @@ const cellGenerationsSchema = v.pipe(
   )
 );
 
+export function checkRunNames(
+  names: ReadonlySet<string>,
+  dependencies: RunDependencies | undefined,
+  generations?: readonly {name: string}[]
+): boolean {
+  const dependencyNames =
+    dependencies?.notebooks.flatMap(notebook => notebook.cells.map(cell => cell.module)) ?? [];
+  const allNames = new Set([...names, ...dependencyNames]);
+  return (
+    allNames.size === names.size + dependencyNames.length &&
+    allNames.size <= MAX_DROP_CELLS &&
+    (dependencies?.modules.every(module => !names.has(module.specifier)) ?? true) &&
+    (generations === undefined ||
+      (allNames.size === generations.length && generations.every(cell => allNames.has(cell.name))))
+  );
+}
+
+export function checkRunBindings(
+  names: ReadonlySet<string>,
+  dependencies: RunDependencies | undefined,
+  heldCells: readonly string[] | undefined
+): boolean {
+  if (!(heldCells?.every(name => names.has(name)) ?? true)) {
+    return false;
+  }
+  if (dependencies === undefined) {
+    return true;
+  }
+  const adjacencyNames = Object.keys(dependencies.importsByCell);
+  return adjacencyNames.length === names.size && adjacencyNames.every(name => names.has(name));
+}
+
 export const hostMessageSchema = v.variant('type', [
   v.pipe(
     v.strictObject({
@@ -224,18 +264,17 @@ export const hostMessageSchema = v.variant('type', [
       runId: runIdSchema,
       cellGenerations: cellGenerationsSchema,
       heldCells: v.optional(cellNamesSchema),
-      cells: v.pipe(
-        v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_DROP_CELLS),
-        v.array(runCellSchema)
-      ),
+      dependencies: v.optional(capturedGraphSchema),
+      cells: runCellsSchema,
       moduleUrlByPackage: moduleUrlByPackageSchema
     }),
     v.check(run => {
       const names = new Set(run.cells.map(cell => cell.name));
+      const dependencies = run.dependencies;
       return (
-        names.size === run.cellGenerations.length &&
-        run.cellGenerations.every(cell => names.has(cell.name)) &&
-        (run.heldCells?.every(name => names.has(name)) ?? true)
+        (dependencies === undefined || names.size === run.cells.length) &&
+        checkRunNames(names, dependencies, run.cellGenerations) &&
+        checkRunBindings(names, dependencies, run.heldCells)
       );
     }, 'Every run cell, incarnation and held cell belongs to the complete manifest.')
   ),

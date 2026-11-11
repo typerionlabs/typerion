@@ -119,6 +119,23 @@ describe('initial lazy cells', () => {
     });
     expect(v.is(hostMessageSchema, {...message, heldCells})).toBe(false);
   });
+
+  test('keeps compiled TypeScript and SQL view shells equally strict', () => {
+    const cell = {
+      name: 'deferred',
+      javascript: 'export const answer = 7;',
+      viewShell: {html: '<p>answer</p>', css: 'p { color: red; }'}
+    };
+    for (const compiled of [cell, {...cell, language: 'sql'}]) {
+      expect(v.is(hostMessageSchema, {...message, cells: [compiled]})).toBe(true);
+      expect(
+        v.is(hostMessageSchema, {
+          ...message,
+          cells: [{...compiled, viewShell: {...compiled.viewShell, extra: true}}]
+        })
+      ).toBe(false);
+    }
+  });
 });
 
 describe('table-match messages', () => {

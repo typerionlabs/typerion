@@ -22,6 +22,7 @@ import {
 } from '#/runtimeHost.fixture.ts';
 import type {CellResult, Runtime} from '#/runtimeHost.fixture.ts';
 import {LOOP_STOPPED_MESSAGE} from '#/sandbox/loopCheck.ts';
+import type {RunDependencies} from '#/schemas/capturedGraph.ts';
 import {MAX_FRAME_HEIGHT} from '#/schemas/limits.ts';
 import {EXPORT_PREVIEW_MS, MAX_DROP_CELLS, runtimeEnvelopeSchema} from '#/schemas/messages.ts';
 import type {FrameTheme, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
@@ -206,6 +207,19 @@ describe('createRunTracker', () => {
     expect(runs.readControls('knobs')).toBeUndefined();
   });
 
+  test('retains shared dependency state only for runs that still reach it', () => {
+    const runs = createRunTracker();
+    runs.track(0, ['shared']);
+    runs.track(1, ['shared', 'root']);
+    runs.setControls('shared', [{kind: 'toggle', id: 0, label: undefined, value: false}]);
+    runs.retainRunCells(1, new Set(['root']));
+    expect(runs.checkIsInRun(1, 'shared')).toBe(false);
+    expect(runs.readControls('shared')).toBeDefined();
+    runs.untrackBefore(1);
+    expect(runs.checkIsTracked('shared')).toBe(false);
+    expect(runs.readControls('shared')).toBeUndefined();
+  });
+
   test('drops a name from every old run, without accepting its late result after name reuse', () => {
     const runs = createRunTracker();
     runs.track(0, ['gone', 'kept']);
@@ -264,6 +278,73 @@ describe('createTableQueries', () => {
 });
 
 describe('createRuntimeHost', () => {
+  test('refuses malformed graphs and direct dependency drops without changing the current run', () => {
+    const runtime = startRuntime();
+    const cells = [
+      {name: 'root', javascript: "import {value} from 'typerion:milo/library'; export {value};"}
+    ];
+    const dependencies: RunDependencies = {
+      imports: {'typerion:milo/library': 'entry'},
+      importsByCell: {root: ['typerion:milo/library']},
+      modules: [
+        {specifier: 'entry', javascript: "export * from 'private';", imports: ['private']},
+        {specifier: 'private', javascript: 'export const value = 1;', imports: []}
+      ],
+      notebooks: [
+        {
+          specifier: 'typerion:milo/library',
+          sha256: 'a'.repeat(64),
+          entryModule: 'entry',
+          cells: [{module: 'private', cell: {name: 'result'}}],
+          imports: {},
+          moduleUrlByPackage: {}
+        }
+      ]
+    };
+    expect(runtime.host.run(cells, undefined, {dependencies, heldCells: ['root']})).toBe(0);
+    expect(() => runtime.host.dropCells(['private'])).toThrow('internal dependency');
+    expect(() =>
+      runtime.host.run(cells, undefined, {
+        dependencies: {...dependencies, imports: {'typerion:milo/library': 'private'}}
+      })
+    ).toThrow("dependencies can't run");
+    expect(() => runtime.host.startCells(['root'])).not.toThrow();
+    expect(runtime.host.run(cells, undefined, {dependencies})).toBe(1);
+    runtime.host.dropCells(['root']);
+    expect(() => runtime.host.startCells(['root'])).toThrow('current notebook');
+    runtime.host.dispose();
+  });
+
+  test('captured review: queued roots retain one captured source instead of later caller mutation', async () => {
+    const runtime = startRuntime();
+    let source = 'export const value = 1;';
+    let reads = 0;
+    let nameReads = 0;
+    const root = {
+      get name() {
+        nameReads += 1;
+        return 'root';
+      },
+      get javascript() {
+        reads += 1;
+        return source;
+      }
+    };
+    const dependencies: RunDependencies = {
+      imports: {},
+      importsByCell: {root: []},
+      modules: [],
+      notebooks: []
+    };
+    const runId = runtime.host.run([root], undefined, {dependencies});
+    source = 'export const value = 2;';
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+
+    expect(runtime.messages.flatMap(message => readExport(message, 'root', 'value') ?? [])).toEqual(['1']);
+    expect(reads).toBe(1);
+    expect(nameReads).toBe(1);
+  });
+
   test('a sandbox whose server allows the app starts', async () => {
     const runtime = startRuntime();
 

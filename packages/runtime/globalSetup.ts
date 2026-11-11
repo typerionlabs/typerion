@@ -16,6 +16,15 @@ import {CONFIGURED_PAGE_PATHS, computeSandboxPolicy, fillSandboxConfig, readSand
 import type {SandboxConfig} from '#/pages.ts';
 import type {RunCell} from '#/schemas/messages.ts';
 
+import {
+  buildAsyncGraphFixture,
+  buildCapturedGraphFixture,
+  buildReactGraphFixture,
+  buildReplacementFixtures,
+  buildSqlGraphFixture
+} from './capturedGraph.fixture.ts';
+import type {CapturedGraphFixture} from './capturedGraph.fixture.ts';
+
 /*
  * Types.
  */
@@ -32,6 +41,11 @@ type FixtureBuild = {
 declare module 'vite-plus/test' {
   export interface ProvidedContext {
     readonly builtFixtures: Readonly<Record<string, BuiltFixture>>;
+    readonly capturedGraphFixture: CapturedGraphFixture;
+    readonly replacementGraphFixtures: readonly [CapturedGraphFixture, CapturedGraphFixture];
+    readonly sqlGraphFixture: CapturedGraphFixture;
+    readonly reactGraphFixture: CapturedGraphFixture;
+    readonly asyncGraphFixture: CapturedGraphFixture;
     /** The module URL of each npm import of each fixture, as its build pinned them on esm.sh. */
     readonly fixturePackages: Readonly<Record<string, Readonly<Record<string, string>>>>;
     /** Another host and port than the test page's, whose server allows the test page. */
@@ -77,7 +91,13 @@ const BEACON_HITS_PATH = '/hits';
  */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
   await build({configFile: VITE_CONFIG});
-  const fixtures = await buildFixtures();
+  const tools = await loadCompileTools();
+  const fixtures = await buildFixtures(tools);
+  project.provide('capturedGraphFixture', await buildCapturedGraphFixture(tools));
+  project.provide('replacementGraphFixtures', await buildReplacementFixtures(tools));
+  project.provide('sqlGraphFixture', await buildSqlGraphFixture(tools));
+  project.provide('reactGraphFixture', await buildReactGraphFixture(tools));
+  project.provide('asyncGraphFixture', await buildAsyncGraphFixture(tools));
   project.provide(
     'builtFixtures',
     Object.fromEntries(Object.entries(fixtures).map(([name, fixture]) => [name, fixture.cells]))
@@ -187,8 +207,7 @@ function closeServer(server: Server): Promise<void> {
   return new Promise(closed => server.close(() => closed()));
 }
 
-async function buildFixtures(): Promise<Readonly<Record<string, FixtureBuild>>> {
-  const tools = await loadCompileTools();
+async function buildFixtures(tools: CompileTools): Promise<Readonly<Record<string, FixtureBuild>>> {
   const names = readdirSync(FIXTURES)
     .filter(name => name.endsWith(FILE_SUFFIX))
     .map(name => name.slice(0, -FILE_SUFFIX.length));

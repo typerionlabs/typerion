@@ -1,7 +1,10 @@
 import * as v from 'valibot';
 
 import {checkOwnsViewFrame, computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
+import {prepareCapturedGraph, retainCapturedGraph} from '#/lib/capturedGraph.ts';
+import type {CapturedGraph} from '#/lib/capturedGraph.ts';
 import {admitPickMessage} from '#/lib/chartPickAdmission.ts';
+import type {RunDependencies} from '#/schemas/capturedGraph.ts';
 import {
   checkIsControlValue,
   controlSnapshotsSchema,
@@ -11,12 +14,16 @@ import {
 import type {ControlDescriptor, ControlSnapshot, ControlValue} from '#/schemas/controls.ts';
 import type {ChartLimits, ChartRedraw, DisplayValue} from '#/schemas/displays.ts';
 import {
+  capturedGraphSchema,
   cellNamesSchema,
+  checkRunBindings,
+  checkRunNames,
   hostMessageSchema,
   MAX_DROP_CELLS,
   MAX_TICK_MS,
   moduleUrlByPackageSchema,
   RUNTIME_CHANNEL,
+  runCellsSchema,
   runtimeEnvelopeSchema,
   runtimeMessageSchema
 } from '#/schemas/messages.ts';
@@ -46,16 +53,17 @@ export type RuntimeHost = {
    * carries. `moduleUrlByPackage` is the build's, which a TypeScript cell's package imports load from. A
    * cell that imports a package it doesn't hold fails, naming the package. `restoreControls` restores
    * the last acknowledged checkpoint once, preserving author and export identities.
-   * `heldCells` defers those cells and their dependents while retaining the complete manifest.
-   * @throws When package modules can't load or a restored control checkpoint is invalid.
+   * `heldCells` defers root cells and their dependents while retaining the complete manifest.
+   * `dependencies` captures imported modules and their owners without resolving them again.
+   * @throws When the captured graph, package modules or restored controls are invalid.
    */
   readonly run: (
     cells: readonly RunCell[],
     moduleUrlByPackage?: ReadonlyMap<string, string>,
-    options?: {readonly heldCells: readonly string[]}
+    options?: {readonly heldCells?: readonly string[]; readonly dependencies?: RunDependencies}
   ) => number;
   /**
-   * Starts held targets and their imports once, retaining unrelated live modules and controls.
+   * Starts held root targets and their imports once, retaining unrelated live modules and controls.
    * Requests own their manifest and incarnations, so retired work cannot start a reused name.
    * @throws For invalid or unknown names, no current manifest, or a disposed host.
    */
@@ -117,7 +125,7 @@ export type RuntimeHost = {
    * as it is.
    */
   readonly stopCell: (cellName: string) => void;
-  /** Permanently forgets these cells, including runs, controls, picks and buffered work. */
+  /** Forgets root cells and unreachable dependencies, including runs, controls, picks and buffered work. */
   readonly dropCells: (names: readonly string[]) => void;
   /** The caller removes the frame. */
   readonly dispose: () => void;
@@ -139,6 +147,8 @@ type RowPicksInput = Omit<Extract<PickMessage, {readonly type: 'set-table-select
 type RunManifest = {
   readonly runId: number;
   readonly names: Set<string>;
+  readonly rootNames: Set<string>;
+  graph?: CapturedGraph;
   readonly viewNames: Set<string>;
 };
 
@@ -257,6 +267,17 @@ export function createRuntimeHost(
     theme: options.theme
   };
   const runs = createRunTracker();
+  const graphs = new Map<number, CapturedGraph>();
+  const forgetUntrackedGraphs = (): void => {
+    const waitingRuns = new Set(
+      state.waiting.flatMap(message => (message.type === 'run' ? [message.runId] : []))
+    );
+    for (const runId of graphs.keys()) {
+      if (!runs.checkIsInRun(runId, undefined) && !waitingRuns.has(runId)) {
+        graphs.delete(runId);
+      }
+    }
+  };
   const queries = createTableQueries();
   const generationByCell = new Map<string, number>();
   const forgetUntrackedGenerations = (): void => {
@@ -337,6 +358,16 @@ export function createRuntimeHost(
       send(waiting);
     }
     state.waiting = [];
+    forgetUntrackedGraphs();
+  };
+  const finishRun = (runId: number): void => {
+    runs.untrackBefore(runId);
+    for (const trackedRunId of graphs.keys()) {
+      if (trackedRunId < runId) {
+        graphs.delete(trackedRunId);
+      }
+    }
+    forgetUntrackedGenerations();
   };
   const markRead = (message: RuntimeMessage): void => {
     chartQueries.read(message);
@@ -355,8 +386,7 @@ export function createRuntimeHost(
       fileChoices.record(message.name, controls);
     }
     if (message.type === 'run-finished') {
-      runs.untrackBefore(message.runId);
-      forgetUntrackedGenerations();
+      finishRun(message.runId);
     }
   };
   const checkIsCurrentControlBinding = (message: Record<string, unknown>, name: string): boolean => {
@@ -435,6 +465,139 @@ export function createRuntimeHost(
     markRead(message);
     onMessage(message);
   };
+  const bindRunGenerations = (names: ReadonlySet<string>): {name: string; generation: number}[] =>
+    [...names].map(name => {
+      const known = generationByCell.get(name);
+      if (known !== undefined) {
+        return {name, generation: known};
+      }
+      const generation = state.nextGeneration;
+      state.nextGeneration += 1;
+      generationByCell.set(name, generation);
+      return {name, generation};
+    });
+  const trackRun = (runId: number, names: Set<string>, graph: CapturedGraph | undefined): void => {
+    for (const cellName of picksByCell.keys()) {
+      if (!names.has(cellName)) {
+        picksByCell.delete(cellName);
+      }
+    }
+    runs.track(runId, [...names]);
+    if (graph !== undefined) {
+      graphs.set(runId, graph);
+    }
+    forgetUntrackedGraphs();
+    forgetUntrackedGenerations();
+  };
+  const admitRun = (
+    cells: readonly RunCell[],
+    runCells: RunCell[],
+    graph: CapturedGraph | undefined,
+    rootNames: Set<string>,
+    heldCells: string[] | undefined,
+    packages: Record<string, string>
+  ): number => {
+    let names = rootNames;
+    let executableCells: readonly RunCell[] = runCells;
+    let dependencies: RunDependencies | undefined;
+    if (graph !== undefined) {
+      names = new Set(graph.names);
+      executableCells = graph.cells;
+      dependencies = graph.dependencies;
+    }
+    for (const cell of executableCells) {
+      fileChoices.seed(cell.name, cell.restoreControls ?? []);
+    }
+    const runId = state.nextRunId;
+    state.nextRunId += 1;
+    chartQueries.reset();
+    const cellGenerations = bindRunGenerations(names);
+    trackRun(runId, names, graph);
+    const message: HostMessage = {
+      channel: RUNTIME_CHANNEL,
+      type: 'run',
+      runId,
+      cells: runCells,
+      cellGenerations,
+      heldCells,
+      dependencies,
+      moduleUrlByPackage: packages
+    };
+    state.manifest = {
+      runId,
+      names,
+      rootNames,
+      graph,
+      viewNames: readRootViewNames(cells, rootNames, graph)
+    };
+    if (state.isReady) {
+      send(message);
+    } else {
+      state.waiting = [...state.waiting, message];
+    }
+    return runId;
+  };
+  const retainGraphs = (dropped: Set<string>): Map<number, CapturedGraph> => {
+    for (const name of dropped) {
+      if ([...graphs.values()].some(graph => graph.names.has(name) && !graph.rootNames.has(name))) {
+        throw new Error(`cell:${name} is an internal dependency and cannot be dropped directly.`);
+      }
+    }
+    return new Map(
+      [...graphs].map(([runId, graph]) => [
+        runId,
+        retainCapturedGraph(graph, new Set([...graph.rootNames].filter(name => !dropped.has(name))))
+      ])
+    );
+  };
+  const prunePrivateCells = (
+    dropped: Set<string>,
+    retainedGraphs: ReadonlyMap<number, CapturedGraph>
+  ): void => {
+    const retainedNames = new Set([...retainedGraphs.values()].flatMap(graph => [...graph.names]));
+    for (const graph of graphs.values()) {
+      for (const name of graph.names) {
+        if (!graph.rootNames.has(name) && !retainedNames.has(name)) {
+          dropped.add(name);
+        }
+      }
+    }
+    for (const [runId, graph] of retainedGraphs) {
+      graphs.set(runId, graph);
+      runs.retainRunCells(runId, graph.names);
+    }
+    if (state.manifest?.graph !== undefined) {
+      state.manifest.graph = retainedGraphs.get(state.manifest.runId);
+    }
+  };
+  const retainQueuedWork = (
+    dropped: ReadonlySet<string>,
+    retainedGraphs: ReadonlyMap<number, CapturedGraph>,
+    queuedDependencies: ReadonlyMap<number, v.InferOutput<typeof capturedGraphSchema>>
+  ): void => {
+    state.waiting = state.waiting.map(message => {
+      if (message.type === 'remount-views' || message.type === 'start-cells') {
+        return {
+          ...message,
+          cellGenerations: message.cellGenerations.filter(cell => !dropped.has(cell.name))
+        };
+      }
+      if (message.type !== 'run') {
+        return message;
+      }
+      const graph = retainedGraphs.get(message.runId);
+      return {
+        ...message,
+        cells:
+          graph === undefined ? message.cells.filter(cell => !dropped.has(cell.name)) : [...graph.rootCells],
+        dependencies: graph === undefined ? message.dependencies : queuedDependencies.get(message.runId),
+        heldCells: message.heldCells?.filter(name => !dropped.has(name)),
+        cellGenerations: message.cellGenerations.filter(
+          cell => graph?.names.has(cell.name) ?? !dropped.has(cell.name)
+        )
+      };
+    });
+  };
   // Listening starts before the frame loads, so the runtime's `ready` is never missed.
   window.addEventListener('message', handleMessage);
   frame.setAttribute('sandbox', FRAME_SANDBOX);
@@ -448,65 +611,15 @@ export function createRuntimeHost(
       if (cells.length > MAX_DROP_CELLS) {
         throw new Error(`A run holds at most ${MAX_DROP_CELLS} cells.`);
       }
-      const names = new Set(cells.map(cell => cell.name));
-      const heldCells = readHeldCells(options?.heldCells, names);
+      const requestedDependencies = options?.dependencies;
+      const capturedCells = requestedDependencies === undefined ? cells : readCapturedCells(cells);
+      const rootNames = new Set(capturedCells.map(cell => cell.name));
+      const heldCells = readHeldCells(options?.heldCells, rootNames);
       const packages = checkModuleUrls(moduleUrlByPackage);
-      const runCells = cells.map(cell => {
-        if (cell.restoreControls === undefined) {
-          return cell;
-        }
-        const parsed = v.safeParse(controlSnapshotsSchema, cell.restoreControls);
-        if (!parsed.success) {
-          throw new Error(`cell:${cell.name}'s controls can't be restored: ${parsed.issues[0].message}`);
-        }
-        return {...cell, restoreControls: parsed.output};
-      });
-      for (const cell of runCells) {
-        fileChoices.seed(cell.name, cell.restoreControls ?? []);
-      }
-      const runId = state.nextRunId;
-      state.nextRunId += 1;
-      chartQueries.reset();
-      const cellGenerations = [...names].map(name => {
-        const known = generationByCell.get(name);
-        if (known !== undefined) {
-          return {name, generation: known};
-        }
-        const generation = state.nextGeneration;
-        state.nextGeneration += 1;
-        generationByCell.set(name, generation);
-        return {name, generation};
-      });
-      for (const cellName of picksByCell.keys()) {
-        if (!names.has(cellName)) {
-          picksByCell.delete(cellName);
-        }
-      }
-      runs.track(
-        runId,
-        cells.map(cell => cell.name)
-      );
-      forgetUntrackedGenerations();
-      const message: HostMessage = {
-        channel: RUNTIME_CHANNEL,
-        type: 'run',
-        runId,
-        cells: runCells,
-        cellGenerations,
-        heldCells,
-        moduleUrlByPackage: packages
-      };
-      state.manifest = {
-        runId,
-        names,
-        viewNames: new Set(cells.flatMap(cell => (checkOwnsViewFrame(cell) ? [cell.name] : [])))
-      };
-      if (state.isReady) {
-        send(message);
-      } else {
-        state.waiting = [...state.waiting, message];
-      }
-      return runId;
+      const runCells =
+        requestedDependencies === undefined ? capturedCells.map(readRunCell) : [...capturedCells];
+      const graph = readCapturedGraph(runCells, requestedDependencies, packages, heldCells);
+      return admitRun(capturedCells, runCells, graph, rootNames, heldCells, packages);
     },
     startCells: names => {
       const message = prepareCellRequest(names, state, generationByCell, 'start-cells');
@@ -569,11 +682,26 @@ export function createRuntimeHost(
       if (dropped.size === 0) {
         return;
       }
+      const retainedGraphs = retainGraphs(dropped);
+      const queuedDependencies = new Map(
+        state.waiting.flatMap(message => {
+          if (message.type !== 'run') {
+            return [];
+          }
+          const graph = retainedGraphs.get(message.runId);
+          if (graph === undefined) {
+            return [];
+          }
+          return [[message.runId, v.parse(capturedGraphSchema, graph.dependencies)] as const];
+        })
+      );
+      prunePrivateCells(dropped, retainedGraphs);
       runs.dropCells(dropped);
       queries.dropCells(dropped);
       chartQueries.dropCells(dropped);
       for (const name of dropped) {
         state.manifest?.names.delete(name);
+        state.manifest?.rootNames.delete(name);
         state.manifest?.viewNames.delete(name);
         generationByCell.delete(name);
         fileChoices.drop(name);
@@ -581,25 +709,16 @@ export function createRuntimeHost(
         picksByCell.delete(name);
         selectModeByCell.delete(name);
       }
-      state.waiting = state.waiting.map(message => {
-        if (message.type === 'remount-views' || message.type === 'start-cells') {
-          return {
-            ...message,
-            cellGenerations: message.cellGenerations.filter(cell => !dropped.has(cell.name))
-          };
-        }
-        if (message.type !== 'run') {
-          return message;
-        }
-        return {
-          ...message,
-          cells: message.cells.filter(cell => !dropped.has(cell.name)),
-          heldCells: message.heldCells?.filter(name => !dropped.has(name)),
-          cellGenerations: message.cellGenerations.filter(cell => !dropped.has(cell.name))
-        };
-      });
+      retainQueuedWork(dropped, retainedGraphs, queuedDependencies);
       if (state.isReady) {
-        send(parsed.output);
+        const retired = [...dropped];
+        for (let offset = 0; offset < retired.length; offset += MAX_DROP_CELLS) {
+          send({
+            channel: RUNTIME_CHANNEL,
+            type: 'drop-cells',
+            names: retired.slice(offset, offset + MAX_DROP_CELLS)
+          });
+        }
       }
     },
     queryTable: (cellName, query) => {
@@ -645,6 +764,7 @@ export function createRuntimeHost(
       state.isDisposed = true;
       state.manifest = undefined;
       state.waiting = [];
+      graphs.clear();
       fileChoices.clear();
       window.removeEventListener('message', handleMessage);
       queries.letGoAll();
@@ -692,6 +812,68 @@ export function checkSandboxOrigin(
       `The sandbox at ${sandboxOrigin} shares the app’s host, ${appHost}, so a cell could reach the app’s storage or cookies. Serve it from a host of its own.`
     );
   }
+}
+
+/** Private view ownership never grants a host permission to remount it as an authored root. */
+function readRootViewNames(
+  cells: readonly RunCell[],
+  rootNames: ReadonlySet<string>,
+  graph: CapturedGraph | undefined
+): Set<string> {
+  if (graph === undefined) {
+    return new Set(cells.filter(checkOwnsViewFrame).map(cell => cell.name));
+  }
+  return new Set([...graph.viewNames].filter(name => rootNames.has(name)));
+}
+
+function readRunCell(cell: RunCell): RunCell {
+  if (cell.restoreControls === undefined) {
+    return cell;
+  }
+  const parsed = v.safeParse(controlSnapshotsSchema, cell.restoreControls);
+  if (!parsed.success) {
+    throw new Error(`cell:${cell.name}'s controls can't be restored: ${parsed.issues[0].message}`);
+  }
+  return {...cell, restoreControls: parsed.output};
+}
+
+/** Captures root properties before validation can read an accessor more than once. */
+function readCapturedCells(cells: readonly RunCell[]): RunCell[] {
+  const parsed = v.safeParse(
+    runCellsSchema,
+    cells.map(cell => ({...cell}))
+  );
+  if (!parsed.success) {
+    throw new Error(`The captured dependencies can't run: ${parsed.issues[0].message}`);
+  }
+  return parsed.output;
+}
+
+/** Refuses the complete captured graph before a run changes any host state. */
+function readCapturedGraph(
+  cells: readonly RunCell[],
+  dependencies: RunDependencies | undefined,
+  packages: Readonly<Record<string, string>>,
+  heldCells: readonly string[] | undefined
+): CapturedGraph | undefined {
+  if (dependencies === undefined) {
+    return undefined;
+  }
+  const parsed = v.safeParse(capturedGraphSchema, dependencies);
+  if (!parsed.success) {
+    throw new Error(`The captured dependencies can't run: ${parsed.issues[0].message}`);
+  }
+  const names = new Set(cells.map(cell => cell.name));
+  if (
+    names.size !== cells.length ||
+    !checkRunNames(names, parsed.output) ||
+    !checkRunBindings(names, parsed.output, heldCells)
+  ) {
+    throw new Error(
+      "The captured dependencies can't run: Every run cell and held cell belongs to the complete manifest."
+    );
+  }
+  return prepareCapturedGraph(cells, parsed.output, packages);
 }
 
 /** Refuses holds before any run, incarnation or query state changes. */
@@ -759,7 +941,7 @@ function bindCellRequest(
     const operation = kind === 'start-cells' ? "cells can't be started" : "views can't be remounted";
     throw new Error(`These ${operation}: ${parsed.issues[0].message}`);
   }
-  const allowed = kind === 'start-cells' ? manifest.names : manifest.viewNames;
+  const allowed = kind === 'start-cells' ? manifest.rootNames : manifest.viewNames;
   const unknown = cellGenerations.find(cell => !allowed.has(cell.name) || !generationByCell.has(cell.name));
   if (unknown !== undefined) {
     const owner = kind === 'start-cells' ? 'cell' : 'view';
@@ -1191,6 +1373,7 @@ export function createTableQueries(): {
 export function createRunTracker(): {
   readonly track: (runId: number, cellNames: readonly string[]) => void;
   readonly untrackBefore: (runId: number) => void;
+  readonly retainRunCells: (runId: number, names: ReadonlySet<string>) => void;
   readonly dropCells: (names: ReadonlySet<string>) => void;
   readonly checkIsTracked: (cellName: string) => boolean;
   /** Whether the run is tracked and holds the cell, or with no cell, whether it's tracked. */
@@ -1201,15 +1384,18 @@ export function createRunTracker(): {
   const cellsByRun = new Map<number, Set<string>>();
   const runCountByCell = new Map<string, number>();
   const controlsByCell = new Map<string, readonly ControlDescriptor[]>();
+  const releaseCell = (cellName: string): void => {
+    const count = (runCountByCell.get(cellName) ?? 1) - 1;
+    if (count > 0) {
+      runCountByCell.set(cellName, count);
+      return;
+    }
+    runCountByCell.delete(cellName);
+    controlsByCell.delete(cellName);
+  };
   const untrack = (runId: number): void => {
     for (const cellName of cellsByRun.get(runId) ?? []) {
-      const count = (runCountByCell.get(cellName) ?? 1) - 1;
-      if (count > 0) {
-        runCountByCell.set(cellName, count);
-        continue;
-      }
-      runCountByCell.delete(cellName);
-      controlsByCell.delete(cellName);
+      releaseCell(cellName);
     }
     cellsByRun.delete(runId);
   };
@@ -1223,6 +1409,18 @@ export function createRunTracker(): {
       // Runs go in by id, so the map's first key is the oldest.
       for (const oldest of [...cellsByRun.keys()].slice(0, Math.max(0, cellsByRun.size - MAX_TRACKED_RUNS))) {
         untrack(oldest);
+      }
+    },
+    retainRunCells: (runId, names) => {
+      const cells = cellsByRun.get(runId);
+      if (cells === undefined) {
+        return;
+      }
+      for (const name of cells) {
+        if (!names.has(name)) {
+          cells.delete(name);
+          releaseCell(name);
+        }
       }
     },
     untrackBefore: runId => {

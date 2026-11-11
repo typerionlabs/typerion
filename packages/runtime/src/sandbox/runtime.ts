@@ -4,13 +4,17 @@
  */
 
 import {listPythonCellImports, listRCellImports, listTypeScriptImports} from '@typerionlabs/format/cells';
+import type {TypeScriptImport} from '@typerionlabs/format/cells';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
 
 import {checkOwnsViewFrame, readFrameTheme} from '#/frames.ts';
+import {prepareCapturedGraph, retainCapturedGraph} from '#/lib/capturedGraph.ts';
+import type {CapturedGraph, CapturedModuleContext} from '#/lib/capturedGraph.ts';
 import {checkPickMetadataBudget} from '#/lib/chartPickAdmission.ts';
 import {queryTableData} from '#/lib/tableQuery.ts';
 import {BUILT_IN_EXPORTS, createBuiltInModules} from '#/sandbox/builtInModules.ts';
+import {createCapturedModules} from '#/sandbox/capturedModules.ts';
 import {createCellFace} from '#/sandbox/cellFace.ts';
 import {
   computeBodyPreludeSource,
@@ -68,6 +72,7 @@ import type {
   SharedExports
 } from '#/sandbox/workerLane.ts';
 import {readParentOrigin} from '#/sandboxConfig.ts';
+import type {RunDependencies} from '#/schemas/capturedGraph.ts';
 import {checkIsDrawableControl, findUnheldControl} from '#/schemas/controls.ts';
 import type {
   ControlDescriptor,
@@ -100,13 +105,35 @@ import type {TableData, TableSelection} from '#/schemas/tables.ts';
  * Types.
  */
 
-type CellStep = RunCell & {readonly cellImports: readonly string[] | undefined};
+type CellStep = RunCell & {readonly cellImports: readonly string[] | undefined} & (
+    | {readonly captured?: undefined}
+    | {
+        readonly captured: CapturedExecution;
+        readonly context: CapturedModuleContext;
+      }
+  );
 
 type TypeScriptStep = Exclude<CellStep, LaneCell>;
 
 type ImportedCellModule = {
   readonly namespace: Readonly<Record<string, unknown>>;
   readonly moduleUrl: string;
+};
+
+type CapturedExecution = {
+  graph: CapturedGraph;
+  readonly modules: ReturnType<typeof createCapturedModules>;
+  readonly importsByModule: ReadonlyMap<string, readonly TypeScriptImport[]>;
+  readonly roots: Set<string>;
+};
+
+type PendingRun = {
+  readonly runId: number;
+  cells: readonly RunCell[];
+  cellGenerations: readonly CellGeneration[];
+  heldCells: readonly string[];
+  dependencies: RunDependencies | undefined;
+  readonly moduleUrlByPackage: Readonly<Record<string, string>>;
 };
 
 type LaneStep = Extract<CellStep, LaneCell>;
@@ -208,6 +235,7 @@ const NO_PACKAGE_PINS: Readonly<Record<string, PackagePin>> = {};
 
 const NO_HELD_CELLS: ReadonlySet<string> = new Set();
 const NO_CELL_NAMES: readonly string[] = [];
+const BUILT_IN_MODULES = Object.entries(BUILT_IN_EXPORTS);
 
 /** Bound now, so a cell that replaces its `console` methods can't intercept the runtime's own logs. */
 const NATIVE_CONSOLE = Object.fromEntries(
@@ -333,7 +361,14 @@ const notebook: {
   steps: readonly CellStep[];
   moduleUrlByPackage: ReadonlyMap<string, string>;
   blockedCells: ReadonlySet<string>;
-} = {runId: -1, steps: [], moduleUrlByPackage: new Map(), blockedCells: NO_HELD_CELLS};
+  captured: CapturedExecution | undefined;
+} = {
+  runId: -1,
+  steps: [],
+  moduleUrlByPackage: new Map(),
+  blockedCells: NO_HELD_CELLS,
+  captured: undefined
+};
 
 /** Explicit admission holds, distinct from off-screen clocks and stopped language work. */
 const heldCells = new Set<string>();
@@ -371,7 +406,7 @@ const runningBody: {addDisposer: ((dispose: () => void) => void) | undefined} = 
 /** Every run and re-run, one after another, so each sees the cells as the one before left them. */
 const work = {tail: Promise.resolve()};
 
-const pendingRuns = new Set<{cells: readonly RunCell[]; cellGenerations: readonly CellGeneration[]}>();
+const pendingRuns = new Set<PendingRun>();
 
 const keptControlsByCell = new Map<string, readonly ControlSnapshot[]>();
 
@@ -680,14 +715,41 @@ function checkIsCurrentViewDocument(viewDocument: Document): boolean {
 
 /** @sideEffect Writes `hiddenCells` and the cell's `visible`, and runs a stale cell that's back on screen. */
 function setVisible(cellName: string, isVisible: boolean): void {
-  readVisible(cellName).set(isVisible);
-  if (!isVisible) {
+  applyCellVisibility(cellName, isVisible ? 'visible' : 'hidden');
+  if (notebook.captured?.roots.has(cellName)) {
+    refreshCapturedVisibility();
+  }
+}
+
+/** @sideEffect Updates visibility and schedules any stale body that becomes visible. */
+function applyCellVisibility(cellName: string, visibility: 'visible' | 'hidden'): void {
+  readVisible(cellName).set(visibility === 'visible');
+  if (visibility === 'hidden') {
     hiddenCells.add(cellName);
     return;
   }
   hiddenCells.delete(cellName);
   if (staleCells.delete(cellName)) {
     queueRerun(cellName, 'change');
+  }
+}
+
+/** @sideEffect Gives private clocks the combined visibility of their admitted public consumers. */
+function refreshCapturedVisibility(): void {
+  const captured = notebook.captured;
+  if (captured === undefined) {
+    return;
+  }
+  const visible = readCapturedDemand(captured, notebook.blockedCells, hiddenCells);
+  applyDependencyVisibility(captured.graph.rootNames, visible);
+}
+
+/** @sideEffect Propagates admitted consumer visibility to the private execution owners. */
+function applyDependencyVisibility(roots: ReadonlySet<string>, visible: ReadonlySet<string>): void {
+  for (const step of notebook.steps) {
+    if (!roots.has(step.name)) {
+      applyCellVisibility(step.name, visible.has(step.name) ? 'visible' : 'hidden');
+    }
   }
 }
 
@@ -873,17 +935,18 @@ function queueWork(job: () => Promise<void>): void {
 
 /** @sideEffect Holds the queued cells so a drop can remove them before the run starts. */
 function queueNotebook(message: Extract<HostMessage, {readonly type: 'run'}>): void {
-  const pending = {cells: message.cells, cellGenerations: message.cellGenerations};
+  const pending: PendingRun = {
+    runId: message.runId,
+    cells: message.cells,
+    cellGenerations: message.cellGenerations,
+    heldCells: message.heldCells ?? NO_CELL_NAMES,
+    dependencies: message.dependencies,
+    moduleUrlByPackage: message.moduleUrlByPackage
+  };
   pendingRuns.add(pending);
   queueWork(async () => {
     pendingRuns.delete(pending);
-    await runNotebook(
-      message.runId,
-      pending.cells,
-      new Map(Object.entries(message.moduleUrlByPackage)),
-      pending.cellGenerations,
-      message.heldCells ?? NO_CELL_NAMES
-    );
+    await runNotebook(pending);
   });
 }
 
@@ -976,15 +1039,50 @@ function prepareInitialSteps(names: readonly string[]): void {
 
 /** @sideEffect Recomputes only the dependency closure affected by initial admission holds. */
 function refreshHeldCells(): void {
-  if (heldCells.size === 0) {
-    notebook.blockedCells = NO_HELD_CELLS;
-    return;
+  let blocked: ReadonlySet<string> = NO_HELD_CELLS;
+  if (heldCells.size > 0) {
+    const causes = new Map<string, RerunCause>();
+    for (const name of heldCells) {
+      causes.set(name, 'change');
+    }
+    blocked = planRerun(notebook.steps, causes, ignoreHoldVisibility).toRun;
   }
-  const causes = new Map<string, RerunCause>();
-  for (const name of heldCells) {
-    causes.set(name, 'change');
+  const captured = notebook.captured;
+  if (captured !== undefined) {
+    blocked = readDeferredDependencies(captured, blocked);
   }
-  notebook.blockedCells = planRerun(notebook.steps, causes, ignoreHoldVisibility).toRun;
+  notebook.blockedCells = blocked;
+  refreshCapturedVisibility();
+}
+
+function readCapturedDemand(
+  captured: CapturedExecution,
+  blocked: ReadonlySet<string>,
+  hidden: ReadonlySet<string>
+): ReadonlySet<string> {
+  const demanded = new Set(captured.roots);
+  for (const name of blocked) {
+    demanded.delete(name);
+  }
+  for (const name of hidden) {
+    demanded.delete(name);
+  }
+  expandCellInputs(demanded, captured.graph.inputsByCell);
+  return demanded;
+}
+
+function readDeferredDependencies(
+  captured: CapturedExecution,
+  blocked: ReadonlySet<string>
+): ReadonlySet<string> {
+  const demanded = readCapturedDemand(captured, blocked, NO_HELD_CELLS);
+  const deferred = new Set(blocked);
+  for (const step of notebook.steps) {
+    if (!captured.graph.rootNames.has(step.name) && !demanded.has(step.name)) {
+      deferred.add(step.name);
+    }
+  }
+  return deferred;
 }
 
 /** Initial admission is independent of the clock's scroll-visibility policy. */
@@ -1039,20 +1137,44 @@ function readViewRemountTargets(cellGenerations: readonly CellGeneration[]): Rea
 }
 
 /** @sideEffect Runs every cell, and posts their results and the run's end. */
-async function runNotebook(
-  runId: number,
-  cells: readonly RunCell[],
-  moduleUrlByPackage: ReadonlyMap<string, string>,
-  cellGenerations: readonly CellGeneration[],
-  heldNames: readonly string[]
-): Promise<void> {
-  const names = new Set(cells.map(cell => cell.name));
+async function runNotebook(pending: PendingRun): Promise<void> {
+  const {runId} = pending;
+  let captured: CapturedExecution | undefined;
+  try {
+    captured = prepareCapturedExecution(pending);
+  } catch (error) {
+    reportCapturedAdmissionFailure(pending, error);
+    return;
+  }
+  const cells = captured?.graph.cells ?? pending.cells;
+  const names = captured?.graph.names ?? new Set(cells.map(cell => cell.name));
+  notebook.captured?.modules.dispose();
+  replaceCellGenerations(pending.cellGenerations);
+  const steps = cells.map(cell => computeStep(cell, names, captured));
+  replacePythonPackages(cells);
+  retirePreviousCells(names);
+  notebook.runId = runId;
+  notebook.steps = steps;
+  notebook.moduleUrlByPackage = new Map(Object.entries(pending.moduleUrlByPackage));
+  notebook.captured = captured;
+  invalidated.clear();
+  staleCells.clear();
+  selfRerunsByCell.clear();
+  prepareInitialSteps(pending.heldCells);
+  await runSteps(runId, steps);
+  postToHost({type: 'run-finished', runId});
+}
+
+/** @sideEffect Replaces the manifest's complete incarnation map before any new body can run. */
+function replaceCellGenerations(cells: readonly CellGeneration[]): void {
   generationByCell.clear();
-  for (const cell of cellGenerations) {
+  for (const cell of cells) {
     generationByCell.set(cell.name, cell.generation);
   }
-  const steps = cells.map(cell => computeStep(cell, names));
-  replacePythonPackages(cells);
+}
+
+/** @sideEffect Retires absent owners while preserving retained controls and table selections. */
+function retirePreviousCells(names: ReadonlySet<string>): void {
   stoppedSteps.clear();
   for (const cellName of new Set([...runByCell.keys(), ...keptControlsByCell.keys()])) {
     if (!names.has(cellName)) {
@@ -1064,15 +1186,6 @@ async function runNotebook(
   }
   pruneViewThemes();
   tableSelections.keepOnly(names);
-  notebook.runId = runId;
-  notebook.steps = steps;
-  notebook.moduleUrlByPackage = moduleUrlByPackage;
-  invalidated.clear();
-  staleCells.clear();
-  selfRerunsByCell.clear();
-  prepareInitialSteps(heldNames);
-  await runSteps(runId, steps);
-  postToHost({type: 'run-finished', runId});
 }
 
 /** @sideEffect Runs the cells, and posts their results. */
@@ -1196,12 +1309,120 @@ function beginCellStep(runId: number, step: CellStep): void {
  * A Python or R cell imports only cells of the run, so an import of any other fails in its language's
  * own words.
  */
-function computeStep(cell: RunCell, names: ReadonlySet<string>): CellStep {
+function computeStep(
+  cell: RunCell,
+  names: ReadonlySet<string>,
+  captured: CapturedExecution | undefined
+): CellStep {
+  if (captured !== undefined) {
+    return computeCapturedStep(cell, captured);
+  }
   if ('source' in cell) {
     const cellImports = LANE_LANGUAGES[cell.language].listCellImports(cell.source);
     return {...cell, cellImports: cellImports.filter(name => names.has(name))};
   }
   return {...cell, cellImports: listCellImports(cell.javascript)};
+}
+
+function computeCapturedStep(cell: RunCell, captured: CapturedExecution): CellStep {
+  const cellImports = captured.graph.inputsByCell.get(cell.name);
+  if (cellImports === undefined) {
+    throw new Error(`Captured cell ${cell.name} has no execution dependency metadata.`);
+  }
+  const context = captured.graph.contextByCell.get(cell.name);
+  if (context === undefined) {
+    throw new Error(`Captured cell ${cell.name} has no owning notebook.`);
+  }
+  return {...cell, cellImports, captured, context};
+}
+
+/** Captures owner resolution and verifies the source witness before any dependency body starts. */
+function prepareCapturedExecution(pending: PendingRun): CapturedExecution | undefined {
+  if (pending.dependencies === undefined) {
+    return undefined;
+  }
+  const graph = prepareCapturedGraph(pending.cells, pending.dependencies, pending.moduleUrlByPackage);
+  const importsByModule = readCapturedSourceImports(graph);
+  const modules = createCapturedModules(graph, moduleUrlByCell, importsByModule, {
+    create: (source, module) => {
+      const url = createModuleUrl(source);
+      cellNameByModuleUrl.set(url, graph.labelByCell.get(module) ?? module);
+      return url;
+    },
+    revoke: revokeModuleUrl
+  });
+  return {graph, modules, importsByModule, roots: new Set(graph.rootNames)};
+}
+
+function readCapturedSourceImports(graph: CapturedGraph): ReadonlyMap<string, readonly TypeScriptImport[]> {
+  const parsed = readCapturedRootImports(graph);
+  for (const module of graph.modules.values()) {
+    parsed.set(
+      module.specifier,
+      readCapturedModuleImports(module.specifier, module.javascript, module.imports)
+    );
+  }
+  return parsed;
+}
+
+function readCapturedRootImports(graph: CapturedGraph): Map<string, readonly TypeScriptImport[]> {
+  const parsed = new Map<string, readonly TypeScriptImport[]>();
+  for (const cell of graph.rootCells) {
+    const expected = graph.dependencies.importsByCell[cell.name];
+    if (expected === undefined) {
+      throw new Error(`Captured root ${cell.name} has no import metadata.`);
+    }
+    if ('source' in cell) {
+      const actual = LANE_LANGUAGES[cell.language].listCellImports(cell.source).map(name => `cell:${name}`);
+      checkCapturedImportNames(cell.name, expected, actual);
+    } else {
+      parsed.set(cell.name, readCapturedModuleImports(cell.name, cell.javascript, expected));
+    }
+  }
+  return parsed;
+}
+
+function readCapturedModuleImports(
+  name: string,
+  javascript: string,
+  expected: readonly string[]
+): readonly TypeScriptImport[] {
+  const parsed = listTypeScriptImports(javascript);
+  if (parsed === undefined) {
+    throw new Error(`Captured module ${name} has unreadable compiled JavaScript.`);
+  }
+  if (
+    parsed.length !== expected.length ||
+    parsed.some((entry, index) => entry.specifier !== expected[index])
+  ) {
+    throw new Error(`Captured module ${name}'s import metadata does not match its compiled JavaScript.`);
+  }
+  return parsed;
+}
+
+function checkCapturedImportNames(
+  name: string,
+  expected: readonly string[],
+  actual: readonly string[]
+): void {
+  if (actual.length !== expected.length || actual.some((specifier, index) => specifier !== expected[index])) {
+    throw new Error(`Captured module ${name}'s import metadata does not match its source.`);
+  }
+}
+
+/** @sideEffect Reports a refused graph without replacing the last admitted manifest or running bodies. */
+function reportCapturedAdmissionFailure(pending: PendingRun, error: unknown): void {
+  const message = describeError(error);
+  for (const cell of pending.cells) {
+    postToHost({
+      type: 'cell-failed',
+      runId: pending.runId,
+      name: cell.name,
+      durationMs: 0,
+      error: message
+    });
+  }
+  postToHost({type: 'run-finished', runId: pending.runId});
 }
 
 /**
@@ -1678,27 +1899,13 @@ async function evaluateCell(
   const cellRun = createCellRun(name, view, change => invalidateCell(name, change), readLanguage(step));
   runByCell.set(name, cellRun);
   const bodyPreludeUrl = createModuleUrl(computeBodyPreludeSource(name, cellRun.key));
-  const preludeUrlByModule = new Map(
-    Object.entries(BUILT_IN_EXPORTS)
-      .filter(([specifier]) => specifier !== REACT_MODULE_SPECIFIER)
-      .map(([specifier, names]) => [
-        specifier,
-        createModuleUrl(computeModulePreludeSource(name, cellRun.key, specifier, names))
-      ])
-  );
+  const preludeUrlByModule = createCellPreludeUrls(name, cellRun.key);
   const created: {moduleUrl: string | undefined} = {moduleUrl: undefined};
   try {
-    addReactPrelude(preludeUrlByModule, step.javascript, name, cellRun.key);
-    const parts = {
-      cellName: name,
-      javascript: step.javascript,
-      bodyPreludeUrl,
-      preludeUrlByModule,
-      moduleUrlByCell,
-      moduleUrlByPackage: notebook.moduleUrlByPackage
-    };
+    const parts = prepareCellModuleParts(step, cellRun.key, bodyPreludeUrl, preludeUrlByModule);
+    const label = step.captured?.graph.labelByCell.get(name) ?? name;
     const imported = await Promise.race([
-      importCellModule(parts, cellRun, created),
+      importCellModule(parts, cellRun, created, label),
       cellRun.disposed.then(() => undefined)
     ]);
     cellRun.endBody();
@@ -1708,9 +1915,90 @@ async function evaluateCell(
   } catch (error) {
     return failCellModule(runId, step, cellRun, error, created.moduleUrl, startedAt);
   } finally {
-    // A module, once linked, keeps what it imported, so its preludes' URLs are no longer needed.
-    for (const preludeUrl of [bodyPreludeUrl, ...preludeUrlByModule.values()]) {
-      URL.revokeObjectURL(preludeUrl);
+    // Captured modules borrow cache-owned URLs. Only this run's SDK preludes are retired here.
+    URL.revokeObjectURL(bodyPreludeUrl);
+    for (const [specifier] of BUILT_IN_MODULES) {
+      revokeModuleUrl(preludeUrlByModule.get(specifier));
+    }
+  }
+}
+
+/** @sideEffect Creates only the cell-run-owned SDK bindings, before optional owner aliases are added. */
+function createCellPreludeUrls(cellName: string, runKey: number): Map<string, string> {
+  const urls = new Map<string, string>();
+  for (const [specifier, names] of BUILT_IN_MODULES) {
+    if (specifier !== REACT_MODULE_SPECIFIER) {
+      urls.set(specifier, createModuleUrl(computeModulePreludeSource(cellName, runKey, specifier, names)));
+    }
+  }
+  return urls;
+}
+
+/** @sideEffect Links owner imports and creates the real run's optional SDK preludes. */
+function prepareCellModuleParts(
+  step: TypeScriptStep,
+  runKey: number,
+  bodyPreludeUrl: string,
+  preludeUrlByModule: Map<string, string>
+) {
+  const imports = readCellSourceImports(step);
+  let moduleUrlByPackage = notebook.moduleUrlByPackage;
+  let reactBinding: string | undefined;
+  if (step.captured !== undefined) {
+    moduleUrlByPackage = step.context.moduleUrlByPackage;
+    reactBinding = step.context.moduleByBuiltIn.get(REACT_MODULE_SPECIFIER);
+  }
+  addReactPrelude(preludeUrlByModule, step.name, runKey, moduleUrlByPackage, imports, reactBinding);
+  if (step.captured !== undefined) {
+    bindCapturedSdkPreludes(preludeUrlByModule, step.context.moduleByBuiltIn);
+    bindCapturedImports(step.captured, step.context, imports, preludeUrlByModule);
+  }
+  return {
+    cellName: step.name,
+    javascript: step.javascript,
+    imports,
+    bodyPreludeUrl,
+    preludeUrlByModule,
+    moduleUrlByCell: step.captured === undefined ? moduleUrlByCell : undefined,
+    moduleUrlByPackage
+  };
+}
+
+/** @sideEffect Gives private SDK imports the same real-run binding as their canonical SDK name. */
+function bindCapturedSdkPreludes(preludes: Map<string, string>, bindings: ReadonlyMap<string, string>): void {
+  for (const [specifier, binding] of bindings) {
+    const url = preludes.get(specifier);
+    if (url !== undefined) {
+      preludes.set(binding, url);
+    }
+  }
+}
+
+function readCellSourceImports(step: TypeScriptStep): readonly TypeScriptImport[] {
+  const imports =
+    step.captured === undefined
+      ? listTypeScriptImports(step.javascript)
+      : step.captured.importsByModule.get(step.name);
+  if (imports === undefined) {
+    throw new Error(`Typerion couldn't read the compiled imports of cell ${step.name}.`);
+  }
+  return imports;
+}
+
+/** @sideEffect Adds borrowed owner URLs only after their real execution barriers have settled. */
+function bindCapturedImports(
+  captured: CapturedExecution,
+  context: CapturedModuleContext,
+  imports: readonly TypeScriptImport[],
+  moduleUrls: Map<string, string>
+): void {
+  for (const entry of imports) {
+    if (moduleUrls.has(entry.specifier)) {
+      continue;
+    }
+    const target = context.moduleByImport.get(entry.specifier);
+    if (target !== undefined) {
+      moduleUrls.set(entry.specifier, captured.modules.readModuleUrl(target));
     }
   }
 }
@@ -1789,16 +2077,18 @@ function readDrawableControlState(
 /** @sideEffect Adds the optional, lock-pinned React bridge to this run. */
 function addReactPrelude(
   preludeUrlByModule: Map<string, string>,
-  javascript: string,
   cellName: string,
-  runKey: number
+  runKey: number,
+  moduleUrlByPackage: ReadonlyMap<string, string>,
+  imports: readonly TypeScriptImport[],
+  binding: string | undefined
 ): void {
-  if (!listTypeScriptImports(javascript)?.some(entry => entry.specifier === REACT_MODULE_SPECIFIER)) {
+  if (!imports.some(entry => entry.specifier === REACT_MODULE_SPECIFIER || entry.specifier === binding)) {
     return;
   }
   preludeUrlByModule.set(
     REACT_MODULE_SPECIFIER,
-    createModuleUrl(computeReactModuleSource(cellName, runKey, notebook.moduleUrlByPackage))
+    createModuleUrl(computeReactModuleSource(cellName, runKey, moduleUrlByPackage))
   );
 }
 
@@ -1925,12 +2215,13 @@ function describeSignalPreview(value: Signal<unknown>): string {
 async function importCellModule(
   parts: Omit<Parameters<typeof computeCellModuleSource>[0], 'console'>,
   cellRun: CellRun,
-  created: {moduleUrl: string | undefined}
+  created: {moduleUrl: string | undefined},
+  label: string
 ): Promise<ImportedCellModule> {
   try {
     return await importModuleSource(
       computeCellModuleSource({...parts, console: 'runtime'}),
-      parts.cellName,
+      label,
       cellRun,
       created
     );
@@ -1940,12 +2231,7 @@ async function importCellModule(
     }
   }
   revokeModuleUrl(created.moduleUrl);
-  return importModuleSource(
-    computeCellModuleSource({...parts, console: 'cell'}),
-    parts.cellName,
-    cellRun,
-    created
-  );
+  return importModuleSource(computeCellModuleSource({...parts, console: 'cell'}), label, cellRun, created);
 }
 
 /** A parse or link error, which comes before any of the cell's body runs. */
@@ -2402,8 +2688,10 @@ function stopLoop(cellName: string, signals: readonly Signal<unknown>[]): void {
 function dropCells(names: readonly string[]): void {
   const dropped = new Set(names);
   for (const pending of pendingRuns) {
-    pending.cells = pending.cells.filter(cell => !dropped.has(cell.name));
-    pending.cellGenerations = pending.cellGenerations.filter(cell => !dropped.has(cell.name));
+    retainPendingRoots(pending, dropped);
+  }
+  if (notebook.captured !== undefined) {
+    retainActiveRoots(notebook.captured, names, dropped);
   }
   notebook.steps = notebook.steps.filter(step => {
     if (dropped.has(step.name)) {
@@ -2412,27 +2700,71 @@ function dropCells(names: readonly string[]): void {
     }
     return true;
   });
-  tableSelections.dropCells(names);
+  tableSelections.dropCells([...dropped]);
   for (const name of dropped) {
-    generationByCell.delete(name);
-    chartIdentityByCell.delete(name);
-    heldCells.delete(name);
-    pendingStarts.delete(name);
-    dropCell(name);
-    keptControlsByCell.delete(name);
-    visibleByCell.delete(name);
-    hiddenCells.delete(name);
-    invalidated.delete(name);
-    staleCells.delete(name);
-    selfRerunsByCell.delete(name);
-    logQueue.drop(name);
-    for (const [language, {lane}] of Object.entries(lanes)) {
-      lane.dropCell(name, LANE_LANGUAGES[language as LaneLanguage].computeModulePath(name));
-    }
-    heldBack.delete(name);
+    retireCellIncarnation(name);
   }
   refreshHeldCells();
   pruneViewThemes();
+}
+
+/** @sideEffect Removes a retired owner's runtime resources and native namespace membership. */
+function retireCellIncarnation(name: string): void {
+  generationByCell.delete(name);
+  chartIdentityByCell.delete(name);
+  heldCells.delete(name);
+  pendingStarts.delete(name);
+  dropCell(name);
+  keptControlsByCell.delete(name);
+  visibleByCell.delete(name);
+  hiddenCells.delete(name);
+  invalidated.delete(name);
+  staleCells.delete(name);
+  selfRerunsByCell.delete(name);
+  logQueue.drop(name);
+  for (const [language, {lane}] of Object.entries(lanes)) {
+    lane.dropCell(name, LANE_LANGUAGES[language as LaneLanguage].computeModulePath(name));
+  }
+  heldBack.delete(name);
+}
+
+/** @sideEffect Releases dropped root ownership and includes its now-unreachable private bodies. */
+function retainActiveRoots(
+  captured: CapturedExecution,
+  names: readonly string[],
+  dropped: Set<string>
+): void {
+  for (const name of names) {
+    captured.roots.delete(name);
+  }
+  const retained = retainCapturedGraph(captured.graph, captured.roots);
+  captured.modules.retain(retained);
+  captured.graph = retained;
+  for (const step of notebook.steps) {
+    if (!retained.names.has(step.name)) {
+      dropped.add(step.name);
+    }
+  }
+}
+
+/** @sideEffect Prunes queued owners and their private incarnations before their manifest can start. */
+function retainPendingRoots(pending: PendingRun, dropped: ReadonlySet<string>): void {
+  if (pending.dependencies === undefined) {
+    pending.cells = pending.cells.filter(cell => !dropped.has(cell.name));
+    pending.cellGenerations = pending.cellGenerations.filter(cell => !dropped.has(cell.name));
+    pending.heldCells = pending.heldCells.filter(name => !dropped.has(name));
+    return;
+  }
+  const graph = prepareCapturedGraph(pending.cells, pending.dependencies, pending.moduleUrlByPackage);
+  const roots = new Set(graph.rootNames);
+  for (const name of dropped) {
+    roots.delete(name);
+  }
+  const retained = retainCapturedGraph(graph, roots);
+  pending.cells = retained.rootCells;
+  pending.dependencies = retained.dependencies;
+  pending.cellGenerations = pending.cellGenerations.filter(cell => retained.names.has(cell.name));
+  pending.heldCells = pending.heldCells.filter(name => retained.rootNames.has(name));
 }
 
 /** @sideEffect Retires the cell's resources without clearing its completed view document. */
@@ -2498,6 +2830,7 @@ function replaceModuleUrl(cellName: string, moduleUrl: string): void {
 
 /** @sideEffect Deletes the cell's module URL and exports, and revokes its blob. */
 function removeModuleUrl(cellName: string): void {
+  notebook.captured?.modules.invalidate(cellName);
   const moduleUrl = moduleUrlByCell.get(cellName);
   moduleUrlByCell.delete(cellName);
   exportsByCell.delete(cellName);
