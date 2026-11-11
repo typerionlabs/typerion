@@ -460,8 +460,6 @@ export const semanticTokens = defineSemanticTokens({
     pageBrand: {value: '{fontSizes.0.8}'},
     tooltip: {value: '{fontSizes.0.8}'},
     dialogHeading: {value: '{fontSizes.0.9}'},
-    avatarInitial: {value: '{fontSizes.0.75}'},
-    formHeading: {value: '{fontSizes.1.25}'},
     chip: {value: '{fontSizes.0.7}'},
     file: {
       drop: {value: '{fontSizes.0.95}'},
@@ -469,10 +467,12 @@ export const semanticTokens = defineSemanticTokens({
       hint: {value: '{fontSizes.0.8}'}
     },
     row: {DEFAULT: {value: '{fontSizes.0.9}'}, heading: {value: '{fontSizes.0.75}'}},
+    avatar: {value: '{fontSizes.0.75}'},
     label: {value: '{fontSizes.0.85}'},
     hint: {value: '{fontSizes.0.8}'},
     // Safari on a phone zooms the page into a focused field whose text is under 16px.
     field: {value: '{fontSizes.1}'},
+    form: {heading: {value: '{fontSizes.1.25}'}},
     choice: {value: '{fontSizes.0.9}'},
     tab: {value: '{fontSizes.0.75}'},
     pickerField: {value: '{fontSizes.0.9}'},
@@ -514,6 +514,10 @@ export const semanticTokens = defineSemanticTokens({
     vim: {commandLine: {value: '{sizes.160}'}},
     control: {md: {value: '{sizes.8}'}, sm: {value: '{sizes.7}'}},
     field: {value: '{sizes.9}'},
+    form: {
+      // The widest a single-column form grows, so its fields keep a short line on a wide screen.
+      column: {value: '{sizes.96}'}
+    },
     segment: {value: 'calc({sizes.control.md} - 2 * {spacing.segment.inset})'},
     checkbox: {box: {value: '{sizes.4.5}'}, mark: {value: '{sizes.em80}'}},
     radio: {dot: {value: '{sizes.2}'}},
@@ -532,6 +536,7 @@ export const semanticTokens = defineSemanticTokens({
     },
     chevron: {value: '{sizes.em40}'},
     menu: {value: '{sizes.44}'},
+    avatar: {value: '{sizes.6}'},
     tip: {value: '{sizes.64}'},
     sidePanel: {value: '{sizes.96}'},
     dialog: {value: '{sizes.128}'},
@@ -541,9 +546,6 @@ export const semanticTokens = defineSemanticTokens({
     sheetExit: {value: '{sizes.pctMorePx}'},
     file: {lines: {value: '{sizes.40}'}},
     readableColumn: {value: '{sizes.64}'},
-    // The widest a single-column form grows, so its fields keep a short line on a wide screen.
-    formColumn: {value: '{sizes.96}'},
-    avatar: {value: '{sizes.6}'},
     splitColumn: {value: '{sizes.232}'},
     sidebar: {value: '{sizes.75}'},
     // How tall a log grows before it scrolls.
