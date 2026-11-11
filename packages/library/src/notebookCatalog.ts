@@ -1,3 +1,5 @@
+/// <reference types="./notebookImports.d.ts" />
+
 import {computePublishedNotebookHash} from '@typerionlabs/format';
 import type {PublishedNotebookSnapshot} from '@typerionlabs/format';
 
