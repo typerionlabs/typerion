@@ -411,6 +411,7 @@ export const semanticTokens = defineSemanticTokens({
     // White on every scheme and in forced colors, since it rings a color the reader picks, not the page.
     colorThumb: {value: computeSchemeModes(() => '{colors.light.surface}', '{colors.light.surface}')},
     code: {bg: computeRole('codeBg'), text: computeRole('codeText')},
+    avatar: {guest: computeRole('codeBg')},
     success: computeRole('success'),
     warning: computeRole('warning'),
     danger: computeRole('danger'),
