@@ -30,6 +30,9 @@ TYPERION_RUNTIME_TEST_PORT=63616 bun run --cwd packages/runtime test
 TYPERION_EDITOR_TEST_PORT=63617 bun run --cwd packages/editor test
 ```
 
+Runtime builds stage beside `dist/sandbox`, then atomically replace assets before publishing HTML.
+Older assets remain until the generated `dist/sandbox` directory is removed for a clean build.
+
 ## Dev server
 
 `bun run dev` serves the local app at `http://127.0.0.1:5380`, on this machine only.

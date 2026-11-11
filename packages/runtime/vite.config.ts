@@ -9,6 +9,7 @@ import type {Plugin} from 'vite-plus';
 import {playwright} from 'vite-plus/test/browser-playwright';
 
 import {SANDBOX_DIR} from '#/pages.ts';
+import {createSandboxPublisher} from '#/sandboxPublisher.ts';
 import {CHART_FONT_FACES} from '#/theme.ts';
 
 /*
@@ -56,7 +57,7 @@ export default defineConfig({
   },
   // Workers build as modules, since they import modules of their own at run time, as Pyodide's.
   worker: {format: 'es'},
-  plugins: [copyChartFont(), copyClassicScripts(), copySqlLicense()],
+  plugins: [copyChartFont(), copyClassicScripts(), copySqlLicense(), createSandboxPublisher()],
   // Bundled before the first test loads, since a dependency found mid-run reloads the page under it.
   optimizeDeps: {
     include: [
@@ -68,22 +69,35 @@ export default defineConfig({
   },
   test: {
     root: PACKAGE_ROOT,
-    include: ['src/**/*.test.ts'],
-    globalSetup: ['./globalSetup.ts'],
-    // One file at a time in each engine, since the live suites each hold Pyodide or webR, and a
-    // browser running several at once runs out of memory.
+    // Live suites each hold Pyodide or webR and cannot run several files at once.
     fileParallelism: false,
-    // The test page, at a known origin the sandbox's server allows, on a host that shares no cookies
-    // with the sandbox's `sandbox.localhost`.
-    api: {host: '127.0.0.1', port: TEST_PAGE_PORT, strictPort: true},
-    browser: {
-      enabled: true,
-      provider: playwright(),
-      headless: true,
-      screenshotFailures: false,
-      // WebKit, since Safari runs a frame in the app's own process, and a stuck runtime freezes the tab.
-      instances: [{browser: 'chromium'}, {browser: 'webkit'}]
-    }
+    api: false,
+    projects: [
+      {
+        extends: true,
+        test: {name: 'node', include: ['src/sandboxPublisher.test.ts']}
+      },
+      {
+        extends: true,
+        test: {
+          name: 'browser',
+          include: ['src/**/*.test.ts'],
+          exclude: ['src/sandboxPublisher.test.ts'],
+          globalSetup: ['./globalSetup.ts'],
+          api: {host: '127.0.0.1', port: TEST_PAGE_PORT, strictPort: true},
+          browser: {
+            enabled: true,
+            provider: playwright(),
+            headless: true,
+            screenshotFailures: false,
+            instances: [
+              {browser: 'chromium', name: 'chromium'},
+              {browser: 'webkit', name: 'webkit'}
+            ]
+          }
+        }
+      }
+    ]
   }
 });
 
