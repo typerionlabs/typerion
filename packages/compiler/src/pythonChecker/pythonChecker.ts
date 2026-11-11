@@ -1,14 +1,16 @@
 import type {Cell} from '@typerionlabs/format';
 
-import {
-  computePythonProject,
-  PACKAGE_ROOT,
-  PROJECT_ROOT,
-  REVEAL_PATH
-} from '#/pythonChecker/pythonProject.ts';
+import {askPythonLanguage} from '#/pythonChecker/pythonLanguage.ts';
+import {computePythonProject, REVEAL_PATH} from '#/pythonChecker/pythonProject.ts';
 import type {PythonProject} from '#/pythonChecker/pythonProject.ts';
 import {readOwnedPythonTypes} from '#/pythonChecker/pythonTypeOwners.ts';
 import {parsePythonDataType} from '#/pythonChecker/pythonTypes.ts';
+import {
+  computePythonLines,
+  consumePythonRange,
+  withPythonWorkspace
+} from '#/pythonChecker/pythonWorkspace.ts';
+import type {SourceProblem} from '#/types/compile.ts';
 import type {CellSpan} from '#/types/language.ts';
 import type {
   PythonChecker,
@@ -18,8 +20,8 @@ import type {
   PythonSharedType,
   PythonSharedTypes
 } from '#/types/python.ts';
-import init, {Position, PositionEncoding, Workspace} from '#/vendor/ty/ty_wasm.js';
-import type {Diagnostic, FileHandle, LocationLink} from '#/vendor/ty/ty_wasm.js';
+import init, {Position, Severity} from '#/vendor/ty/ty_wasm.js';
+import type {Diagnostic, FileHandle, LocationLink, Workspace} from '#/vendor/ty/ty_wasm.js';
 
 /*
  * Types.
@@ -27,17 +29,20 @@ import type {Diagnostic, FileHandle, LocationLink} from '#/vendor/ty/ty_wasm.js'
 
 type CheckedProject = {
   readonly project: PythonProject;
+  readonly cells: readonly Pick<Cell, 'name' | 'language' | 'source'>[];
+  readonly token: string;
   types?: PythonSharedTypes;
   definitions?: PythonDefinitions;
+  problems?: readonly SourceProblem[];
 };
 
 /*
  * Constants.
  */
 
-const PYTHON_VERSION = '3.14';
 const REVEALED_TYPE_PATTERN = /^Revealed type: `(.*)`$/s;
 const REVEAL_PREFIX = 'reveal_type(';
+const MISSING_CELL_MEMBER = /^Module `cell\.([^`]+)` has no member `([^`]+)`/;
 
 // The SDK owns one global instance. Share its in-flight initialization across concurrent loaders.
 let initialization: Promise<unknown> | undefined;
@@ -67,22 +72,46 @@ export async function loadPythonChecker(wasm: Uint8Array | Response): Promise<Py
     packageSources?: ReadonlyMap<string, string>
   ): CheckedProject => {
     const project = computePythonProject(cells, packageSources);
-    if (cached !== undefined && checkIsSameProject(cached.project, project)) {
+    if (
+      cached !== undefined &&
+      cached.cells.length === cells.length &&
+      cached.cells.every((before, index) => {
+        const after = cells[index];
+        return (
+          after !== undefined &&
+          before.name === after.name &&
+          before.language === after.language &&
+          before.source === after.source
+        );
+      }) &&
+      checkIsSameProject(cached.project, project)
+    ) {
       return cached;
     }
-    cached = {project};
+    cached = {
+      project,
+      cells: cells.map(({name, language, source}) => ({name, language, source})),
+      token: crypto.randomUUID()
+    };
     return cached;
   };
   return {
     check: async (cells: readonly Cell[], packageSources?: ReadonlyMap<string, string>) => {
       const current = currentProject(cells, packageSources);
-      current.types ??= withProject(current.project, readSharedTypes);
-      return current.types;
+      return readCheckedProject(current).types;
     },
     readDefinitions: async (cells: readonly Cell[], packageSources?: ReadonlyMap<string, string>) => {
       const current = currentProject(cells, packageSources);
       current.definitions ??= withProject(current.project, readPythonDefinitions);
       return current.definitions;
+    },
+    readUnsharedProblems: async (cells, packageSources) => {
+      const current = currentProject(cells, packageSources);
+      return readCheckedProject(current).problems;
+    },
+    ask: (question, packageSources) => {
+      const current = currentProject(question.notebook.cells, packageSources);
+      return askPythonLanguage(current.project, current.token, question);
     }
   };
 }
@@ -95,6 +124,7 @@ function checkIsSameProject(before: PythonProject, after: PythonProject): boolea
   return (
     checkIsSameStrings(before.files, after.files) &&
     checkIsSameStrings(before.sourcePathByCell, after.sourcePathByCell) &&
+    checkIsSameStrings(before.cellNameByModule, after.cellNameByModule) &&
     checkIsSameSharedNames(before.sharedNames, after.sharedNames)
   );
 }
@@ -138,36 +168,92 @@ function withProject<T>(
   if (project.sharedNames.size === 0) {
     return new Map();
   }
-  // This SDK timestamps updates and caches directory discovery without exposing invalidation.
-  // A fresh workspace makes changed sources, imports and removals independent of the clock.
-  const workspace = new Workspace(PROJECT_ROOT, PositionEncoding.Utf16, {
-    environment: {'python-version': PYTHON_VERSION}
-  });
-  const handles = new Map<string, FileHandle>();
-  try {
-    for (const [path, source] of project.files) {
-      handles.set(path, workspace.openFile(path, source));
-    }
-    if ([...project.files.keys()].some(path => path.startsWith(`${PACKAGE_ROOT}/`))) {
-      // Generated cell modules keep priority over equally named wheel modules.
-      workspace.updateOptions({
-        environment: {
-          'python-version': PYTHON_VERSION,
-          'extra-paths': [PROJECT_ROOT, PACKAGE_ROOT]
-        }
-      });
-    }
+  return withPythonWorkspace(project, (workspace, handles) => {
     const reveal = handles.get(REVEAL_PATH);
-    if (reveal === undefined) {
-      return new Map();
-    }
-    return read(workspace, reveal, project);
-  } finally {
-    for (const handle of handles.values()) {
-      handle.free();
-    }
-    workspace.free();
+    return reveal === undefined ? new Map() : read(workspace, reveal, project);
+  });
+}
+
+/** @sideEffect Populates the current project's plain result cache. */
+function readCheckedProject(current: CheckedProject): {
+  readonly types: PythonSharedTypes;
+  readonly problems: readonly SourceProblem[];
+} {
+  if (current.types !== undefined && current.problems !== undefined) {
+    return {types: current.types, problems: current.problems};
   }
+  if (current.project.sourcePathByCell.size === 0) {
+    current.types = new Map();
+    current.problems = [];
+    return {types: current.types, problems: current.problems};
+  }
+  const checked = withPythonWorkspace(current.project, (workspace, handles) => {
+    const reveal = handles.get(REVEAL_PATH);
+    const types =
+      current.project.sharedNames.size === 0 || reveal === undefined
+        ? new Map<string, ReadonlyMap<string, string>>()
+        : readSharedTypes(workspace, reveal, current.project);
+    const problems = [...current.project.sourcePathByCell].flatMap(([cell, path]) => {
+      const handle = handles.get(path);
+      const source = current.project.files.get(path);
+      return handle === undefined || source === undefined
+        ? []
+        : readUnsharedProblems(workspace, handle, current.project, cell, source);
+    });
+    return {types, problems};
+  });
+  current.types = checked.types;
+  current.problems = checked.problems;
+  return checked;
+}
+
+/** @sideEffect Reads native sharing diagnostics and frees their handles. */
+function readUnsharedProblems(
+  workspace: Workspace,
+  handle: FileHandle,
+  project: PythonProject,
+  cell: string,
+  source: string
+): readonly SourceProblem[] {
+  const diagnostics = workspace.checkFile(handle);
+  const lines = computePythonLines(source);
+  try {
+    return diagnostics.flatMap((diagnostic): readonly SourceProblem[] => {
+      const [, module, name] = MISSING_CELL_MEMBER.exec(diagnostic.message()) ?? [];
+      const owner = module === undefined ? undefined : project.cellNameByModule.get(module);
+      if (
+        owner === undefined ||
+        name === undefined ||
+        [...project.sharedNames.values()].some(shared => shared.cellName === owner && shared.name === name)
+      ) {
+        return [];
+      }
+      const range = diagnostic.toRange(workspace);
+      return [
+        {
+          cell,
+          span: range === undefined ? undefined : consumePythonRange(range, lines),
+          severity: computeProblemSeverity(diagnostic.severity()),
+          code: `py-${diagnostic.id()}`,
+          message: `The cell ${owner} does not share \`${name}\`. Add it to that cell's \`__all__\` to share it.`
+        }
+      ];
+    });
+  } finally {
+    for (const diagnostic of diagnostics) {
+      diagnostic.free();
+    }
+  }
+}
+
+function computeProblemSeverity(severity: Severity): SourceProblem['severity'] {
+  if (severity === Severity.Warning) {
+    return 'warning';
+  }
+  if (severity === Severity.Info || severity === Severity.Hint) {
+    return 'info';
+  }
+  return 'error';
 }
 
 /** @sideEffect Checks native files and frees the resulting diagnostics. */
@@ -280,7 +366,7 @@ function readPythonDefinition(
     if (locations.length !== 1 || location === undefined || location.path !== path) {
       return undefined;
     }
-    const lines = linesByPath.get(path) ?? computeSourceLines(source);
+    const lines = linesByPath.get(path) ?? computePythonLines(source);
     linesByPath.set(path, lines);
     return readIdentifierSpan(location, source, lines, shared.name);
   } finally {
@@ -288,17 +374,6 @@ function readPythonDefinition(
       location.free();
     }
   }
-}
-
-function computeSourceLines(source: string): readonly CellSpan[] {
-  const lines: CellSpan[] = [];
-  let from = 0;
-  for (const newline of source.matchAll(/\r\n|\r|\n/g)) {
-    lines.push({from, to: newline.index});
-    from = newline.index + newline[0].length;
-  }
-  lines.push({from, to: source.length});
-  return lines;
 }
 
 /** @sideEffect Reads and frees the native identifier selection and its positions. */

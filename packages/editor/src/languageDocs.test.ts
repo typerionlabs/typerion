@@ -2,7 +2,7 @@ import {HighlightStyle} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
 import {expect, test} from 'vitest';
 
-import {readPlainText, renderLanguageDocs} from '#/languageDocs.ts';
+import {readPlainText, renderCompletionDocs, renderLanguageDocs} from '#/languageDocs.ts';
 
 /*
  * Constants.
@@ -43,6 +43,43 @@ test('a live region hears the words without their fences and marks', () => {
   expect(readPlainText('```ts\nconst radius: number\n```\nThe **circle**’s `radius`.')).toBe(
     'const radius: number The circle’s radius.'
   );
+});
+
+test.each(['python', 'py'])('a %s fence uses Python keyword highlighting', language => {
+  const docs = render(`\`\`\`${language}\ndef greet(name: str) -> str:\n    return name\n\`\`\``);
+
+  expect([...docs.querySelectorAll('pre span')].map(span => span.textContent)).toEqual(['def', 'return']);
+  expect(docs.querySelector('pre')?.textContent).toBe('def greet(name: str) -> str:\n    return name');
+});
+
+test('an unclosed Python fence retains its grammar and treats HTML as text', () => {
+  const docs = render('```python\nif value:\n    "<script>alert(1)</script>"');
+
+  expect(docs.querySelector('pre span')?.textContent).toBe('if');
+  expect(docs.querySelector('script')).toBeNull();
+  expect(docs.querySelector('pre')?.textContent).toContain('<script>alert(1)</script>');
+});
+
+test('plain Python completion details use Python highlighting and keep sanitized prose', () => {
+  const docs = renderCompletionDocs(
+    'def greet(name: str) -> str',
+    'Pass `name`. <img src=x onerror=alert(1)>',
+    HIGHLIGHTER,
+    'docs',
+    'python'
+  );
+
+  expect(docs?.querySelector('pre span')?.textContent).toBe('def');
+  expect(docs?.querySelector('p code')?.textContent).toBe('name');
+  expect(docs?.querySelector('img')).toBeNull();
+  expect(docs?.textContent).toContain('<img src=x onerror=alert(1)>');
+});
+
+test('an unsupported fence remains plain code instead of being parsed as TypeScript', () => {
+  const docs = render('```unknown\nif value:\n```');
+
+  expect(docs.querySelector('pre')?.textContent).toBe('if value:');
+  expect(docs.querySelector('pre span')).toBeNull();
 });
 
 /*

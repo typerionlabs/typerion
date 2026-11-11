@@ -1,4 +1,12 @@
-import {CompletionContext} from '@codemirror/autocomplete';
+import {
+  acceptCompletion,
+  autocompletion,
+  CompletionContext,
+  completionStatus,
+  currentCompletions,
+  selectedCompletion,
+  startCompletion
+} from '@codemirror/autocomplete';
 import type {Completion} from '@codemirror/autocomplete';
 import {EditorState} from '@codemirror/state';
 import type {Extension} from '@codemirror/state';
@@ -10,7 +18,7 @@ import {userEvent} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
 import {cursorHover, languageCompletionSources} from '#/languageFeatures.ts';
-import type {CellLanguageService} from '#/types/language.ts';
+import type {CellLanguageService, CompletionSourceMode} from '#/types/language.ts';
 
 /*
  * Constants.
@@ -95,7 +103,7 @@ test('repeated Mod-k Mod-i ignores a cancelled hover instead of announcing nothi
   const announce = vi.fn();
   const view = mount(
     'speed',
-    cursorHover({hover} as unknown as CellLanguageService, classHighlighter, announce)
+    cursorHover({hover} as unknown as CellLanguageService, classHighlighter, announce, 'symbols')
   );
   view.focus();
 
@@ -120,7 +128,12 @@ test('Escape during a pending cursor hover prevents it from opening or announcin
   const announce = vi.fn();
   const view = mount(
     'speed',
-    cursorHover({hover: () => pending.promise} as unknown as CellLanguageService, classHighlighter, announce)
+    cursorHover(
+      {hover: () => pending.promise} as unknown as CellLanguageService,
+      classHighlighter,
+      announce,
+      'symbols'
+    )
   );
   view.focus();
   await showCursorHover();
@@ -155,7 +168,7 @@ test('destroying the editor while hover waits prevents a late announcement', asy
   const announce = vi.fn();
   const view = mount(
     'speed',
-    cursorHover({hover} as unknown as CellLanguageService, classHighlighter, announce)
+    cursorHover({hover} as unknown as CellLanguageService, classHighlighter, announce, 'symbols')
   );
   view.focus();
   await showCursorHover();
@@ -171,34 +184,213 @@ test('destroying the editor while hover waits prevents a late announcement', asy
   expect(announce).not.toHaveBeenCalled();
 });
 
+test.each(['typescript', 'python', 'markdown'] as const)(
+  'whole-import completion removes a closed brace only in TypeScript (%s)',
+  async sourceMode => {
+    const insert = "import {unit} from 'cell:config';";
+    const {view, option} = await setUpCompletion(
+      vi.fn(),
+      [{...COMPLETION, source: undefined, edit: {from: 0, to: 8, insert}}],
+      {sourceMode, doc: 'import {}', offset: 8, request: 'explicit'}
+    );
+
+    accept(view, option, {from: 0, to: 8});
+
+    expect(view.state.doc.toString()).toBe(sourceMode === 'typescript' ? insert : `${insert}}`);
+  }
+);
+
+test('Python import text uses native suggestions, not TypeScript cell-specifier fallback', async () => {
+  const {view, option} = await setUpCompletion(
+    vi.fn(),
+    [{...COMPLETION, label: 'config', source: undefined, edit: {from: 6, to: 11, insert: 'config'}}],
+    {sourceMode: 'python', doc: "from 'cell:", offset: 11, request: 'explicit'}
+  );
+
+  accept(view, option, {from: 6, to: 11});
+
+  expect(view.state.doc.toString()).toBe("from 'config");
+});
+
+test.each([
+  {name: 'at EOF', suffix: ''},
+  {name: 'before following text', suffix: '\nprint(city)'}
+])('accepts a retained Python completion after backspace $name', async ({suffix}) => {
+  const source = 'city = "Lisbon"\ncity.up';
+  const offset = source.length;
+  const from = offset - 'up'.length;
+  const complete = vi.fn().mockResolvedValue({
+    cellSource: source + suffix,
+    from,
+    isIncomplete: false,
+    items: [
+      {
+        ...COMPLETION,
+        label: 'upper',
+        source: undefined,
+        kind: 2,
+        edit: {from, to: offset, insert: 'upper'},
+        item: {label: 'upper'}
+      }
+    ]
+  });
+  const service = {complete, resolve: vi.fn()} as unknown as CellLanguageService;
+  const view = mount(
+    source + suffix,
+    autocompletion({
+      override: languageCompletionSources(service, classHighlighter, 'python', vi.fn()),
+      activateOnTyping: false,
+      interactionDelay: 0,
+      selectOnOpen: true
+    })
+  );
+  view.dispatch({selection: {anchor: offset}});
+  expect(startCompletion(view)).toBe(true);
+  await expect.poll(() => completionStatus(view.state)).toBe('active');
+  const offered = selectedCompletion(view.state);
+  expect(offered?.label).toBe('upper');
+
+  view.dispatch({
+    changes: {from: offset - 1, to: offset},
+    selection: {anchor: offset - 1},
+    userEvent: 'delete.backward'
+  });
+
+  await expect.poll(() => completionStatus(view.state)).toBe('active');
+  expect(view.state.doc.toString()).toBe(`${source.slice(0, -1)}${suffix}`);
+  expect(currentCompletions(view.state)).toContain(offered);
+  expect(selectedCompletion(view.state)).toBe(offered);
+  expect(complete).toHaveBeenCalledOnce();
+  expect(() => acceptCompletion(view)).not.toThrow();
+  expect(view.state.doc.toString()).toBe(`city = "Lisbon"\ncity.upper${suffix}`);
+  expect(view.state.selection.main.head).toBe(from + 'upper'.length);
+});
+
+test('a refused Python auto-import refreshes suggestions without inserting an unbound name', async () => {
+  const pending = createDeferred<ResolvedCompletion | undefined>();
+  const source = 'Pa';
+  const completion: CellCompletion = {
+    ...COMPLETION,
+    label: 'Path',
+    source: 'pathlib',
+    edit: {from: 0, to: source.length, insert: 'Path'},
+    item: {label: 'Path'}
+  };
+  const resolve = vi
+    .fn()
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValue({
+      cellSource: source,
+      detail: undefined,
+      documentation: undefined,
+      additionalEdits: [{from: 0, to: 0, insert: 'from pathlib import Path\n'}]
+    });
+  const service = {
+    complete: vi
+      .fn()
+      .mockResolvedValue({cellSource: source, from: 0, isIncomplete: true, items: [completion]}),
+    resolve
+  } as unknown as CellLanguageService;
+  const view = mount(
+    source,
+    autocompletion({
+      override: languageCompletionSources(service, classHighlighter, 'python', vi.fn()),
+      activateOnTyping: false,
+      interactionDelay: 0,
+      selectOnOpen: true
+    })
+  );
+  view.dispatch({selection: {anchor: source.length}});
+  startCompletion(view);
+  await expect.poll(() => completionStatus(view.state)).toBe('active');
+
+  acceptCompletion(view);
+  pending.resolve(undefined);
+  await pending.promise;
+  await Promise.resolve();
+
+  expect(view.state.doc.toString()).toBe(source);
+  await expect.poll(() => completionStatus(view.state)).toBe('active');
+  acceptCompletion(view);
+  await expect.poll(() => view.state.doc.toString()).toBe('from pathlib import Path\nPath');
+});
+
+test('a Python cursor hover shows docs without advertising unsupported symbol actions', async () => {
+  const announce = vi.fn();
+  const rejectUnsupportedRequest = (): never => {
+    throw new Error('This hover fixture does not support another language request.');
+  };
+  const service: CellLanguageService = {
+    hover: async () => ({from: 0, to: 5, markdown: '```python\nspeed: int\n```'}),
+    complete: rejectUnsupportedRequest,
+    resolve: rejectUnsupportedRequest,
+    signatureHelp: rejectUnsupportedRequest,
+    goToDefinition: rejectUnsupportedRequest,
+    rename: rejectUnsupportedRequest,
+    findReferences: rejectUnsupportedRequest,
+    revealReference: rejectUnsupportedRequest,
+    cancel: rejectUnsupportedRequest,
+    readImportableSpecifiers: rejectUnsupportedRequest
+  };
+  const view = mount('speed', cursorHover(service, classHighlighter, announce, 'docs-only'));
+  view.focus();
+
+  await showCursorHover();
+
+  await vi.waitFor(() => expect(announce).toHaveBeenCalledWith('speed: int'));
+  const docs = document.querySelector('.cm-typerion-docs');
+  expect(docs?.getAttribute('role')).toBe('tooltip');
+  expect(docs?.querySelector('pre')?.textContent).toBe('speed: int');
+  expect(docs?.querySelector('button')).toBeNull();
+});
+
 /*
  * Helpers.
  */
 
 async function setUpCompletion(
   resolve: CellLanguageService['resolve'],
-  items: readonly CellCompletion[] = [COMPLETION]
+  items: readonly CellCompletion[] = [COMPLETION],
+  {
+    sourceMode,
+    doc,
+    offset,
+    request
+  }: {
+    readonly sourceMode: CompletionSourceMode;
+    readonly doc: string;
+    readonly offset: number;
+    readonly request: 'explicit' | 'typing';
+  } = {sourceMode: 'typescript', doc: 'uni', offset: 3, request: 'explicit'}
 ) {
   const service = {
     resolve,
-    complete: vi.fn().mockResolvedValue({cellSource: 'uni', from: 0, isIncomplete: false, items}),
+    complete: vi
+      .fn()
+      .mockResolvedValue({cellSource: doc, from: items[0]?.edit.from ?? 0, isIncomplete: false, items}),
     readImportableSpecifiers: () => [{specifier: 'cell:config', detail: 'TypeScript'}]
   } as unknown as CellLanguageService;
-  const view = mount('uni', []);
-  const source = languageCompletionSources(service, classHighlighter, 'code')[1]!;
-  const result = await source(new CompletionContext(view.state, 3, true));
+  const view = mount(doc, []);
+  const sources = languageCompletionSources(service, classHighlighter, sourceMode, vi.fn());
+  const context = new CompletionContext(view.state, offset, request === 'explicit');
+  const results = await Promise.all(sources.map(source => Promise.resolve(source(context))));
+  const result = results.find(answer => answer !== null) ?? null;
   if (result === null || result.options[0] === undefined) {
-    throw new Error('Expected a completion for uni.');
+    throw new Error(`Expected a completion for ${doc}.`);
   }
   return {view, option: result.options[0], result};
 }
 
 /** @sideEffect Applies the offered completion through its CodeMirror callback. */
-function accept(view: EditorView, option: Completion): void {
+function accept(
+  view: EditorView,
+  option: Completion,
+  {from, to}: {readonly from: number; readonly to: number} = {from: 0, to: 3}
+): void {
   if (typeof option.apply !== 'function') {
     throw new Error('Expected an auto-import completion callback.');
   }
-  option.apply(view, option, 0, 3);
+  option.apply(view, option, from, to);
 }
 
 /** @sideEffect Mounts an editor and removes it after the test. */

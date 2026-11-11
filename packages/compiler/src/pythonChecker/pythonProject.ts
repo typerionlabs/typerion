@@ -6,13 +6,16 @@ import type {PythonSharedName} from '#/types/python.ts';
 export type PythonProject = {
   readonly files: ReadonlyMap<string, string>;
   readonly sourcePathByCell: ReadonlyMap<string, string>;
+  readonly cellNameByModule: ReadonlyMap<string, string>;
   readonly sharedNames: ReadonlyMap<number, PythonSharedName>;
   readonly imports: readonly string[];
 };
 
 export const PROJECT_ROOT = '/notebook';
 export const PACKAGE_ROOT = '/python-packages';
-export const REVEAL_PATH = `${PROJECT_ROOT}/_shared_types.py`;
+export const PRIVATE_SOURCE_MODULE = '_cell';
+export const REVEAL_MODULE = '_shared_types';
+export const REVEAL_PATH = `${PROJECT_ROOT}/${REVEAL_MODULE}.py`;
 
 const IDENTIFIER_PATTERN = /^[_\p{ID_Start}][_\p{ID_Continue}]*$/u;
 const PYTHON_KEYWORDS: Readonly<Record<string, true>> = {
@@ -64,7 +67,7 @@ export function computePythonProject(
       cell,
       module: cell.name.replaceAll('-', '_').normalize('NFKC'),
       sourceModule: `_source_${index}`,
-      sourcePath: `${PROJECT_ROOT}/_cell/_source_${index}.py`
+      sourcePath: `${PROJECT_ROOT}/${PRIVATE_SOURCE_MODULE}/_source_${index}.py`
     }));
   const counts = new Map<string, number>();
   for (const {module} of modules) {
@@ -81,20 +84,20 @@ export function computePythonProject(
       .map(name => ({cellName: cell.name, sourceModule, alias, name}));
   });
   const imports = [...new Map(shared.map(entry => [entry.sourceModule, entry.alias]))].map(
-    ([module, alias]) => `import _cell.${module} as ${alias}`
+    ([module, alias]) => `import ${PRIVATE_SOURCE_MODULE}.${module} as ${alias}`
   );
   const header = ['from typing import reveal_type', ...imports];
   const reveals = shared.map(entry => `reveal_type(${entry.alias}.${entry.name})`);
   return {
     files: new Map([
-      [`${PROJECT_ROOT}/_cell/__init__.py`, ''],
+      [`${PROJECT_ROOT}/${PRIVATE_SOURCE_MODULE}/__init__.py`, ''],
       [`${PROJECT_ROOT}/cell/__init__.pyi`, ''],
       ...modules.map(({cell, sourcePath}) => [sourcePath, cell.source] as const),
       ...publicModules.map(({cell, module, sourceModule}) => {
         const names = [...new Set(listPythonExports(cell.source))].filter(checkIsIdentifier);
         const stub = [
           `__all__ = ${JSON.stringify(names)}`,
-          ...names.map(name => `from _cell.${sourceModule} import ${name} as ${name}`),
+          ...names.map(name => `from ${PRIVATE_SOURCE_MODULE}.${sourceModule} import ${name} as ${name}`),
           ''
         ].join('\n');
         return [`${PROJECT_ROOT}/cell/${module}.pyi`, stub] as const;
@@ -112,6 +115,7 @@ export function computePythonProject(
       })
     ]),
     sourcePathByCell: new Map(modules.map(({cell, sourcePath}) => [cell.name, sourcePath])),
+    cellNameByModule: new Map(publicModules.map(({cell, module}) => [module, cell.name])),
     sharedNames: new Map(
       shared.map((entry, index) => [
         header.length + index + 1,

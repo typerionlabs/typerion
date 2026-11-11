@@ -24,7 +24,7 @@ import type {
   CellSignatureHelp,
   DefinitionTarget,
   RenameOutcome,
-  TypeScriptCompletionItem,
+  LanguageCompletionItem,
   TypeScriptLocation,
   TypeScriptPosition,
   TypeScriptRename,
@@ -534,7 +534,7 @@ function checkAliasesImport(rename: TypeScriptRename, name: string, newName: str
  * A completion item names the file and offset it was made for. One from another cell, or not from the
  * language service at all, would crash the session, so it's refused first.
  */
-function readCompletionPath(item: TypeScriptCompletionItem, cell: ProgramCell): string | undefined {
+function readCompletionPath(item: LanguageCompletionItem, cell: ProgramCell): string | undefined {
   const {data} = item;
   if (
     typeof data !== 'object' ||

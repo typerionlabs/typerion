@@ -213,7 +213,11 @@ const chromeTheme = EditorView.theme({
     backgroundColor: token.var('colors.codeSelection'),
     borderRadius: token.var('radii.mark')
   },
-  '.cm-completionInfo': {padding: '0'},
+  '.cm-completionInfo': {padding: '0', maxWidth: TIP_WIDTH, overflowWrap: 'anywhere'},
+  // Narrow panes use the list's available width without rounding its measured scale.
+  '.cm-tooltip.cm-completionInfo-left-narrow, .cm-tooltip.cm-completionInfo-right-narrow': {
+    width: 'auto'
+  },
   '.cm-completionDetail': {color: token.var('colors.text.muted'), fontStyle: 'normal'},
   '.cm-diagnostic': {
     fontFamily: token.var('fonts.code'),

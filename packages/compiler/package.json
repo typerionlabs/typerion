@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@lezer/python": "1.1.19",
     "@typerionlabs/format": "workspace:*",
     "@typerionlabs/python": "workspace:*",
     "acorn": "8.19.0",

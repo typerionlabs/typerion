@@ -10,7 +10,7 @@ import type {
   DefinitionTarget,
   RenameOutcome,
   ResolvedCompletion,
-  TypeScriptCompletionItem
+  LanguageCompletionItem
 } from '#/types/language.ts';
 
 /*
@@ -42,7 +42,7 @@ export type LanguageQuestion =
       readonly feature: 'resolveCompletion';
       readonly notebook: Notebook;
       readonly cell: string;
-      readonly item: TypeScriptCompletionItem;
+      readonly item: LanguageCompletionItem;
     }
   | (CellOffset & {readonly feature: 'signatureHelp'; readonly triggerCharacter: string | undefined})
   | (CellOffset & {readonly feature: 'definition'})

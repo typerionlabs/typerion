@@ -8,7 +8,7 @@ import type {
   CellCompletions,
   CellEdit,
   ResolvedCompletion,
-  TypeScriptCompletionItem,
+  LanguageCompletionItem,
   TypeScriptCompletionList
 } from '#/types/language.ts';
 
@@ -63,7 +63,7 @@ export function computeCellCompletions(
  */
 
 export function computeResolvedCompletion(
-  item: TypeScriptCompletionItem,
+  item: LanguageCompletionItem,
   source: string,
   cell?: ProgramCell,
   path?: string
@@ -94,7 +94,7 @@ export function computeResolvedCompletion(
 }
 
 /** Markdown, or `undefined` for none, since the language service sends an empty string for none. */
-export function readMarkup(content: TypeScriptCompletionItem['documentation']): string | undefined {
+export function readMarkup(content: LanguageCompletionItem['documentation']): string | undefined {
   const text = typeof content === 'string' ? content : content?.value;
   return text === '' ? undefined : text;
 }
@@ -103,13 +103,13 @@ function readTextMapping(cell: ProgramCell | undefined, path: string | undefined
   return cell?.module.kind === 'text' ? {segments: cell.module.mapping, path: path ?? cell.path} : undefined;
 }
 
-function checkIsPrivateQueryImport(item: TypeScriptCompletionItem, path: string | undefined): boolean {
+function checkIsPrivateQueryImport(item: LanguageCompletionItem, path: string | undefined): boolean {
   const source = item.labelDetails?.description;
   return source !== undefined && path !== undefined && checkIsQueryModuleSpecifier(source, path);
 }
 
 function computeCellCompletion(
-  item: TypeScriptCompletionItem,
+  item: LanguageCompletionItem,
   source: string,
   from: number,
   offset: number,
@@ -136,7 +136,7 @@ function computeCellCompletion(
 }
 
 function checkIsUnavailableCompletion(
-  item: TypeScriptCompletionItem,
+  item: LanguageCompletionItem,
   importSource: string | undefined
 ): boolean {
   if (importSource !== undefined && importSource.length > 0) {
@@ -149,7 +149,7 @@ function checkIsUnavailableCompletion(
 }
 
 function checkHasUnplacedEdits(
-  item: TypeScriptCompletionItem,
+  item: LanguageCompletionItem,
   source: string,
   mapping: TextMapping | undefined
 ): boolean {
@@ -171,7 +171,7 @@ function placeCompletionEdit(edit: CellEdit, mapping: TextMapping | undefined): 
 
 /** An insert-or-replace edit offers two spans. Inserting keeps the text after the cursor, as editors do. */
 function computeCompletionEdit(
-  item: TypeScriptCompletionItem,
+  item: LanguageCompletionItem,
   source: string,
   from: number,
   offset: number

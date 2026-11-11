@@ -11,9 +11,12 @@ import type {
  * Types.
  */
 
+/** The authored source grammar controls completion edits and documentation. */
+export type CompletionSourceMode = 'typescript' | 'python' | 'markdown';
+
 /**
- * The checker's language service, scoped to one TypeScript cell. Offsets are UTF-16 offsets into
- * `source`, the cell's text as its editor held it when it asked.
+ * The checker's language service, scoped to one code cell or Markdown cell's live expressions. Offsets
+ * are UTF-16 offsets into `source`, the cell's text as its editor held it when it asked.
  */
 export type CellLanguageService = {
   readonly hover: (source: string, offset: number) => Promise<CellHover | undefined>;
@@ -28,7 +31,10 @@ export type CellLanguageService = {
     offset: number,
     triggerCharacter: string | undefined
   ) => Promise<CellSignatureHelp | undefined>;
-  /** Shows the definition of the symbol at `offset`, which may be in another cell. Returns why not. */
+  /**
+   * Shows the definition of the symbol at `offset`, which may be in another cell. Returns why not.
+   * Symbol navigation, rename and references are installed only for TypeScript and Markdown.
+   */
   readonly goToDefinition: (source: string, offset: number) => Promise<string | undefined>;
   /** Renames the symbol at `offset` in every cell that uses it. Returns why it couldn't. */
   readonly rename: (source: string, offset: number, newName: string) => Promise<string | undefined>;

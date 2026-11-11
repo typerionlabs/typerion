@@ -3,7 +3,7 @@
  * worker.
  */
 
-import {pickedCompletion} from '@codemirror/autocomplete';
+import {pickedCompletion, startCompletion} from '@codemirror/autocomplete';
 import type {
   Completion,
   CompletionContext,
@@ -24,7 +24,7 @@ import {readMediaQuery} from '#/lib/mediaQuery.ts';
 import {openReferencesAt} from '#/symbolReferences.ts';
 import {openRenameAt} from '#/symbolRename.ts';
 import {defineTooltipField} from '#/tooltipField.ts';
-import type {Announce, CellLanguageService} from '#/types/language.ts';
+import type {Announce, CellLanguageService, CompletionSourceMode} from '#/types/language.ts';
 
 /*
  * Types.
@@ -69,6 +69,8 @@ const COARSE_POINTER_QUERY = '(pointer: coarse)';
 
 /** Identifier characters: typing more of them narrows the current list instead of asking again. */
 const IDENTIFIER_PATTERN = /^[\w$]*$/;
+const PYTHON_IDENTIFIER_PATTERN = /^[\p{ID_Continue}]*$/u;
+const PYTHON_WORD_BEFORE_CURSOR = /[\p{ID_Continue}]+$/u;
 
 /** A completion that writes a whole import statement, as the language service offers after `import {`. */
 const IMPORT_STATEMENT_START = /^\s*import\b/;
@@ -165,7 +167,8 @@ export function languageHover(service: CellLanguageService, highlighter: Highlig
 export function cursorHover(
   service: CellLanguageService,
   highlighter: Highlighter,
-  announce: Announce
+  announce: Announce,
+  actions: 'symbols' | 'docs-only'
 ): Extension {
   const field = defineTooltipField<CellHover>({
     set: setCursorHover,
@@ -175,7 +178,7 @@ export function cursorHover(
       pos: open.from,
       end: open.to,
       above: true,
-      create: view => ({dom: renderCursorHover(open, view, {service, highlighter, announce})})
+      create: view => ({dom: renderCursorHover(open, view, {service, highlighter, announce, actions})})
     })
   });
 
@@ -279,9 +282,13 @@ export function goToDefinition(service: CellLanguageService, announce: Announce)
 export function languageCompletionSources(
   service: CellLanguageService,
   highlighter: Highlighter,
-  sourceMode: 'code' | 'markdown'
+  sourceMode: CompletionSourceMode,
+  announce: Announce
 ): readonly CompletionSource[] {
-  const languageSource = computeLanguageSource(service, highlighter, sourceMode);
+  const languageSource = computeLanguageSource(service, highlighter, sourceMode, announce);
+  if (sourceMode === 'python') {
+    return [languageSource];
+  }
   return [
     context => completeImportSpecifier(context, service, sourceMode),
     context => (context.matchBefore(IMPORT_SPECIFIER_PATTERN) === null ? languageSource(context) : null)
@@ -291,10 +298,11 @@ export function languageCompletionSources(
 function computeLanguageSource(
   service: CellLanguageService,
   highlighter: Highlighter,
-  sourceMode: 'code' | 'markdown'
+  sourceMode: CompletionSourceMode,
+  announce: Announce
 ): CompletionSource {
   return async (context: CompletionContext): Promise<CompletionResult | null> => {
-    const ask = readCompletionAsk(context);
+    const ask = readCompletionAsk(context, sourceMode);
     if (ask === undefined) {
       return null;
     }
@@ -304,12 +312,10 @@ function computeLanguageSource(
     if (context.aborted || completions === undefined || completions.cellSource !== askedSource) {
       return null;
     }
-    const importable = new Set(service.readImportableSpecifiers().map(entry => entry.specifier));
-    const items = completions.items.filter(
-      completion => completion.source === undefined || checkIsImportableSource(completion.source, importable)
-    );
+    const items = filterCompletions(completions.items, service, sourceMode);
     const boostBySortText = computeBoostBySortText(items);
     const resolve = createResolver(service);
+    const identifierPattern = sourceMode === 'python' ? PYTHON_IDENTIFIER_PATTERN : IDENTIFIER_PATTERN;
     return {
       from: completions.from,
       options: items.map(completion =>
@@ -318,12 +324,27 @@ function computeLanguageSource(
           boost: boostBySortText.get(completion.sortText),
           resolve,
           highlighter,
-          sourceMode
+          sourceMode,
+          announce
         })
       ),
-      validFor: completions.isIncomplete ? undefined : IDENTIFIER_PATTERN
+      validFor: completions.isIncomplete ? undefined : identifierPattern
     };
   };
+}
+
+function filterCompletions(
+  items: readonly CellCompletion[],
+  service: CellLanguageService,
+  sourceMode: CompletionSourceMode
+): readonly CellCompletion[] {
+  if (sourceMode === 'python') {
+    return items;
+  }
+  const importable = new Set(service.readImportableSpecifiers().map(entry => entry.specifier));
+  return items.filter(
+    completion => completion.source === undefined || checkIsImportableSource(completion.source, importable)
+  );
 }
 
 /**
@@ -331,9 +352,10 @@ function computeLanguageSource(
  * or paths follow, or an explicit ask. A word sends none, since the service completes the word.
  */
 function readCompletionAsk(
-  context: CompletionContext
+  context: CompletionContext,
+  sourceMode: CompletionSourceMode
 ): {readonly triggerCharacter: string | undefined} | undefined {
-  const word = context.matchBefore(WORD_BEFORE_CURSOR);
+  const word = context.matchBefore(sourceMode === 'python' ? PYTHON_WORD_BEFORE_CURSOR : WORD_BEFORE_CURSOR);
   if (word !== null) {
     return {triggerCharacter: undefined};
   }
@@ -373,13 +395,15 @@ function computeOption(
     boost,
     resolve,
     highlighter,
-    sourceMode
+    sourceMode,
+    announce
   }: {
     readonly askedSource: string;
     readonly boost: number | undefined;
     readonly resolve: Resolve;
     readonly highlighter: Highlighter;
-    readonly sourceMode: 'code' | 'markdown';
+    readonly sourceMode: CompletionSourceMode;
+    readonly announce: Announce;
   }
 ): Completion {
   return {
@@ -393,13 +417,14 @@ function computeOption(
         details?.detail ?? completion.detail,
         details?.documentation,
         highlighter,
-        LANGUAGE_DOCS_CLASS
+        LANGUAGE_DOCS_CLASS,
+        sourceMode === 'python' ? 'python' : 'typescript'
       );
       return docs ?? null;
     },
-    apply: (view, applied, _from, to) => {
+    apply: (view, applied, from, to) => {
       if (completion.source === undefined) {
-        applyCompletion(view, applied, completion, to, [], sourceMode);
+        applyCompletion(view, applied, completion, from, to, [], sourceMode);
         return;
       }
       if (view.plugin(viewLifetime) === null) {
@@ -413,8 +438,13 @@ function computeOption(
         if (lifetime?.isActive !== true || view.state.doc.toString() !== sourceAtAccept) {
           return;
         }
+        if (sourceMode === 'python' && details?.cellSource !== sourceAtAccept) {
+          announce('That completion expired, so choose it again.');
+          startCompletion(view);
+          return;
+        }
         const additionalEdits = details?.cellSource === sourceAtAccept ? details.additionalEdits : [];
-        applyCompletion(view, applied, completion, to, additionalEdits, sourceMode);
+        applyCompletion(view, applied, completion, from, to, additionalEdits, sourceMode);
       });
     }
   };
@@ -432,15 +462,20 @@ function renderCursorHover(
   {
     service,
     highlighter,
-    announce
+    announce,
+    actions: actionMode
   }: {
     readonly service: CellLanguageService;
     readonly highlighter: Highlighter;
     readonly announce: Announce;
+    readonly actions: 'symbols' | 'docs-only';
   }
 ): HTMLElement {
   const root = renderLanguageDocs(hover.markdown, highlighter, LANGUAGE_DOCS_CLASS);
   root.setAttribute('role', 'tooltip');
+  if (actionMode === 'docs-only') {
+    return root;
+  }
   const actions = document.createElement('div');
   actions.className = 'cm-typerion-docs-actions';
   const close = (): void => view.dispatch({effects: setCursorHover.of(undefined)});
@@ -501,15 +536,16 @@ function applyCompletion(
   view: EditorView,
   applied: Completion,
   completion: CellCompletion,
+  from: number,
   to: number,
   additionalEdits: readonly CellEdit[],
-  sourceMode: 'code' | 'markdown'
+  sourceMode: CompletionSourceMode
 ): void {
   const {insert} = completion.edit;
-  const editTo = Math.max(to, completion.edit.to);
+  const editTo = sourceMode === 'python' ? to : Math.max(to, completion.edit.to);
   const main = {
-    from: completion.edit.from,
-    to: sourceMode === 'code' ? extendOverClosedBrace(view.state, editTo, insert) : editTo,
+    from: sourceMode === 'python' ? from : completion.edit.from,
+    to: sourceMode === 'typescript' ? extendOverClosedBrace(view.state, editTo, insert) : editTo,
     insert
   };
   const changes = view.state.changes([...additionalEdits, main]);
@@ -563,7 +599,7 @@ function computeBoostBySortText(completions: readonly CellCompletion[]): Readonl
 function completeImportSpecifier(
   context: CompletionContext,
   service: CellLanguageService,
-  sourceMode: 'code' | 'markdown'
+  sourceMode: CompletionSourceMode
 ): CompletionResult | null {
   const match = context.matchBefore(IMPORT_SPECIFIER_PATTERN);
   if (match === null) {

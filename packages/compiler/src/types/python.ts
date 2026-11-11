@@ -1,6 +1,7 @@
 import type {Cell, LockTables} from '@typerionlabs/format';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 
+import type {LanguageAnswer, LanguageQuestion} from '#/types/checker.ts';
 import type {PackageFailure, SourceProblem} from '#/types/compile.ts';
 import type {CellSpan} from '#/types/language.ts';
 
@@ -21,6 +22,13 @@ export type PythonChecker = {
     cells: readonly Cell[],
     packageSources?: ReadonlyMap<string, string>
   ) => Promise<PythonDefinitions>;
+  /** Native editor queries use the current notebook and already-loaded package sources. */
+  readonly ask: (question: LanguageQuestion, packageSources?: ReadonlyMap<string, string>) => LanguageAnswer;
+  /** Only native missing-cell-member errors, not general Python type diagnostics. */
+  readonly readUnsharedProblems: (
+    cells: readonly Cell[],
+    packageSources?: ReadonlyMap<string, string>
+  ) => Promise<readonly SourceProblem[]>;
 };
 
 export type PythonPackageCheck = {

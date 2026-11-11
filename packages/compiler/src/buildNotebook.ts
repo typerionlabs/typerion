@@ -103,6 +103,10 @@ export async function buildNotebook(
   );
   const pythonPackages = await readCompilers(tools).preparePythonPackages(notebook);
   const pythonTypes = await readCompilers(tools).checkPython(notebook, pythonPackages.sources);
+  const pythonProblems = await readCompilers(tools).readPythonUnsharedProblems(
+    notebook,
+    pythonPackages.sources
+  );
   const layout = computeNotebookProgram(notebook.cells, dependencies, pythonTypes);
   const written = listPackageSpecifiers(imports.map(({specifier}) => specifier));
   const acquisition = readCompilers(tools).readTypeAcquisition(readLockedVersions(notebook.lock), written);
@@ -120,6 +124,7 @@ export async function buildNotebook(
   const sourceProblems = [
     ...layout.problems,
     ...pythonPackages.problems,
+    ...pythonProblems,
     ...computeOrderProblems(notebook.cells, layout.cells, modules),
     ...computeEmittedProblems(layout.cells, modules),
     ...computeSqlProblems(notebook.cells, modules),
@@ -666,11 +671,7 @@ function computeRange(lineStarts: readonly number[], from: number, to: number): 
 }
 
 function computeLineStarts(text: string): readonly number[] {
-  const starts = [0];
-  for (let index = text.indexOf('\n'); index !== -1; index = text.indexOf('\n', index + 1)) {
-    starts.push(index + 1);
-  }
-  return starts;
+  return [0, ...Array.from(text.matchAll(/\r\n?|\n/g), match => match.index + match[0].length)];
 }
 
 function computePosition(

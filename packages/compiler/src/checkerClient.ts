@@ -18,7 +18,7 @@ import type {
   DefinitionTarget,
   RenameOutcome,
   ResolvedCompletion,
-  TypeScriptCompletionItem
+  LanguageCompletionItem
 } from '#/types/language.ts';
 
 /*
@@ -26,8 +26,8 @@ import type {
  */
 
 /**
- * Checks notebooks, and answers the language service's questions about their TypeScript cells, off the
- * page's main thread.
+ * Checks notebooks and answers TypeScript, Python and Markdown language questions off the page's main
+ * thread.
  *
  * A newer question of the same feature cancels the one before, so fast typing never queues stale work.
  *
@@ -48,7 +48,7 @@ export type NotebookChecker = {
   ) => Promise<LanguageOutcome<CellCompletions | undefined>>;
   readonly resolveCompletion: (
     at: Omit<CellOffset, 'offset'>,
-    item: TypeScriptCompletionItem,
+    item: LanguageCompletionItem,
     options?: QuestionOptions
   ) => Promise<LanguageOutcome<ResolvedCompletion>>;
   readonly signatureHelp: (
@@ -246,7 +246,9 @@ export function createCheckerClient(
   ): Promise<LanguageOutcome<LanguageAnswers[Feature]>> => {
     if (!checkIsLanguageCell(question.notebook, question.cell)) {
       return Promise.reject(
-        new Error(`The notebook has no TypeScript or Markdown cell named \`${question.cell}\` to ask about.`)
+        new Error(
+          `The notebook has no TypeScript, Python or Markdown cell named \`${question.cell}\` to ask about.`
+        )
       );
     }
     if (signal?.aborted === true) {
@@ -332,7 +334,8 @@ function readLanguageOutcome(reply: SettlingReply, feature: LanguageFeature): La
 
 function checkIsLanguageCell(notebook: Notebook, cellName: string): boolean {
   return notebook.cells.some(
-    cell => cell.name === cellName && (cell.language === 'ts' || cell.language === 'md')
+    cell =>
+      cell.name === cellName && (cell.language === 'ts' || cell.language === 'py' || cell.language === 'md')
   );
 }
 

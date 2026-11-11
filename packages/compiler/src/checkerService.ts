@@ -52,8 +52,18 @@ export function serveNotebookChecker(
   const ask = async (request: Extract<CheckerRequest, {kind: 'ask'}>): Promise<void> => {
     try {
       const current = await readTools();
-      const pythonTypes = await readCompilers(current).checkPython(request.question.notebook);
-      const answer = answerLanguageQuestion(current, request.question, pythonTypes);
+      const compilers = readCompilers(current);
+      const cell = request.question.notebook.cells.find(
+        candidate => candidate.name === request.question.cell
+      );
+      const answer =
+        cell?.language === 'py'
+          ? await compilers.askPython(request.question)
+          : answerLanguageQuestion(
+              current,
+              request.question,
+              await compilers.checkPython(request.question.notebook)
+            );
       port.postMessage({kind: 'answered', id: request.id, answer});
     } catch (error) {
       port.postMessage({kind: 'crashed', id: request.id, message: describeError(error)});

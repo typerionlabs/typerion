@@ -3,7 +3,7 @@ import type {PythonPackageEnvironment} from '@typerionlabs/python';
 
 import type {
   CellSpan,
-  TypeScriptCompletionItem,
+  LanguageCompletionItem,
   TypeScriptCompletionList,
   TypeScriptHover,
   TypeScriptLocation,
@@ -113,7 +113,7 @@ export type TypeScriptSession = {
     position: TypeScriptPosition,
     triggerCharacter: string | undefined
   ) => TypeScriptCompletionList | undefined;
-  readonly resolveCompletion: (item: TypeScriptCompletionItem) => TypeScriptCompletionItem;
+  readonly resolveCompletion: (item: LanguageCompletionItem) => LanguageCompletionItem;
   /** Includes the selected invocation's native owner range in the queried document. */
   readonly signatureHelp: (
     path: string,

@@ -6,7 +6,8 @@ import {BUILT_IN_MODULES_PATH, computeBaseFiles, PROGRAM_ROOT} from '#/notebookP
 import type {BaseFiles} from '#/notebookProgram.ts';
 import {createTypeAcquisition} from '#/typeAcquisition.ts';
 import type {TypeAcquisition} from '#/typeAcquisition.ts';
-import type {TypeScriptCheck, TypeScriptChecker, TypeScriptSession} from '#/types/compile.ts';
+import type {LanguageAnswer, LanguageQuestion} from '#/types/checker.ts';
+import type {SourceProblem, TypeScriptCheck, TypeScriptChecker, TypeScriptSession} from '#/types/compile.ts';
 import type {
   PythonChecker,
   PythonDefinitions,
@@ -50,6 +51,13 @@ export type CompileTools = {
     ) => Promise<PythonDefinitions>;
     /** A synchronous question can reuse only the current draft and Python lock's inferred types. */
     readonly readPythonTypes: (notebook: Notebook) => PythonSharedTypes | undefined;
+    /** Uses checked package sources for the current lock, without acquiring packages for a question. */
+    readonly askPython: (question: LanguageQuestion) => Promise<LanguageAnswer>;
+    /** Only native missing-cell-member problems, never general Python type diagnostics. */
+    readonly readPythonUnsharedProblems: (
+      notebook: Notebook,
+      packageSources?: ReadonlyMap<string, string>
+    ) => Promise<readonly SourceProblem[]>;
     /**
      * The npm packages acquired so far, pinned to `lockedVersions`. A lock the acquisition can't serve
      * starts a new one, which reads its files from the shared cache, and so does a notebook that writes
@@ -96,6 +104,7 @@ const EMPTY_PYTHON_PACKAGES: PythonPackageCheck = {
 };
 
 const EMPTY_PYTHON_DEFINITIONS: PythonDefinitions = new Map();
+const EMPTY_PYTHON_PROBLEMS: readonly SourceProblem[] = [];
 
 /**
  * One TypeScript session serves every build, while import discovery lazily keeps a separate session so
@@ -203,6 +212,29 @@ export function createCompileTools(
         ? snapshot.packageSources
         : (await preparePythonPackages(notebook)).sources);
     return (await readPythonChecker()).readDefinitions(notebook.cells, sources);
+  };
+  const askPython = async (question: LanguageQuestion): Promise<LanguageAnswer> => {
+    const snapshot = pythonState.snapshot;
+    const sources =
+      snapshot !== undefined && snapshot.lockKey === computePythonLockKey(question.notebook)
+        ? snapshot.packageSources
+        : EMPTY_PYTHON_SOURCES;
+    return (await readPythonChecker()).ask(question, sources);
+  };
+  const readPythonUnsharedProblems = async (
+    notebook: Notebook,
+    packageSources?: ReadonlyMap<string, string>
+  ): Promise<readonly SourceProblem[]> => {
+    if (!notebook.cells.some(cell => cell.language === 'py')) {
+      return EMPTY_PYTHON_PROBLEMS;
+    }
+    const snapshot = pythonState.snapshot;
+    const sources =
+      packageSources ??
+      (snapshot !== undefined && snapshot.lockKey === computePythonLockKey(notebook)
+        ? snapshot.packageSources
+        : EMPTY_PYTHON_SOURCES);
+    return (await readPythonChecker()).readUnsharedProblems(notebook.cells, sources);
   };
   const readSession = (base: BaseFiles): TypeScriptSession => {
     if (session !== undefined && session.key !== base.key) {
@@ -317,6 +349,8 @@ export function createCompileTools(
       checkPython,
       readPythonDefinitions,
       readPythonTypes,
+      askPython,
+      readPythonUnsharedProblems,
       readTypeAcquisition,
       askTypeScript
     }

@@ -136,7 +136,7 @@ export function createCellEditorView(options: {
         bracketMatching(),
         closeBrackets(),
         languageKeymap(completionKeymap),
-        computeLanguageFeatures(languageService, announce, language === 'md' ? 'markdown' : 'code'),
+        computeLanguageFeatures(languageService, announce, language),
         keyBindingsCompartment.of(computeKeyBindings(keyBindings)),
         // Before the default keymap, so Mod-Enter runs the cell instead of inserting a blank line.
         keymap.of([
@@ -255,22 +255,27 @@ export function createCellEditorView(options: {
 function computeLanguageFeatures(
   service: CellLanguageService | undefined,
   announce: Announce,
-  sourceMode: 'code' | 'markdown'
+  language: CellEditorLanguage
 ): Extension {
-  if (service === undefined) {
+  if (service === undefined || (language !== 'ts' && language !== 'py' && language !== 'md')) {
     return [];
   }
+  const sourceMode = ({ts: 'typescript', py: 'python', md: 'markdown'} as const)[language];
   return [
     autocompletion({
       defaultKeymap: false,
-      override: languageCompletionSources(service, highlightStyle, sourceMode)
+      override: languageCompletionSources(service, highlightStyle, sourceMode, announce)
     }),
     languageHover(service, highlightStyle),
-    cursorHover(service, highlightStyle, announce),
+    cursorHover(service, highlightStyle, announce, language === 'py' ? 'docs-only' : 'symbols'),
     signatureHelp(service, highlightStyle, announce),
-    goToDefinition(service, announce),
-    symbolRename(service, announce),
-    symbolReferences(service, announce)
+    language === 'py'
+      ? []
+      : [
+          goToDefinition(service, announce),
+          symbolRename(service, announce),
+          symbolReferences(service, announce)
+        ]
   ];
 }
 

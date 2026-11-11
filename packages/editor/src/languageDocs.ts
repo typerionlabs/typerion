@@ -1,10 +1,10 @@
 /*
- * The language service describes code in Markdown: a fenced TypeScript signature, then JSDoc prose with
- * inline code, emphasis and links. This draws that subset for hover and completion tooltips, without a
- * Markdown library and without ever parsing HTML from the text.
+ * The language service describes code in Markdown: fenced signatures and prose with inline code,
+ * emphasis and links. This draws that subset without parsing HTML from the text.
  */
 
 import {typescriptLanguage} from '@codemirror/lang-javascript';
+import {pythonLanguage} from '@codemirror/lang-python';
 import {highlightCode} from '@lezer/highlight';
 import type {Highlighter} from '@lezer/highlight';
 
@@ -18,7 +18,7 @@ type Inline = {
 };
 
 type DocBlock =
-  | {readonly kind: 'code'; readonly text: string}
+  | {readonly kind: 'code'; readonly text: string; readonly language: string}
   | {readonly kind: 'paragraph'; readonly inlines: readonly Inline[]};
 
 /*
@@ -55,7 +55,11 @@ export function renderLanguageDocs(
   const root = document.createElement('div');
   root.className = className;
   for (const block of computeDocBlocks(markdown)) {
-    root.append(block.kind === 'code' ? renderCode(block.text, highlighter) : renderParagraph(block.inlines));
+    root.append(
+      block.kind === 'code'
+        ? renderCode(block.text, block.language, highlighter)
+        : renderParagraph(block.inlines)
+    );
   }
   return root;
 }
@@ -68,9 +72,10 @@ export function renderCompletionDocs(
   detail: string | undefined,
   documentation: string | undefined,
   highlighter: Highlighter,
-  className: string
+  className: string,
+  language: 'typescript' | 'python'
 ): HTMLElement | undefined {
-  const signature = detail === undefined || detail === '' ? '' : `\`\`\`ts\n${detail}\n\`\`\``;
+  const signature = detail === undefined || detail === '' ? '' : `\`\`\`${language}\n${detail}\n\`\`\``;
   const markdown = [signature, documentation ?? ''].filter(part => part !== '').join('\n\n');
   return markdown === '' ? undefined : renderLanguageDocs(markdown, highlighter, className);
 }
@@ -90,6 +95,7 @@ function computeDocBlocks(markdown: string): readonly DocBlock[] {
     readonly blocks: readonly DocBlock[];
     readonly prose: readonly string[];
     readonly code?: readonly string[];
+    readonly language?: string;
   };
 
   const flushProse = (pending: Pending): readonly DocBlock[] => {
@@ -103,11 +109,18 @@ function computeDocBlocks(markdown: string): readonly DocBlock[] {
     (pending, line) => {
       if (pending.code !== undefined) {
         return FENCE.test(line)
-          ? {blocks: [...pending.blocks, {kind: 'code', text: pending.code.join('\n')}], prose: []}
+          ? {
+              blocks: [
+                ...pending.blocks,
+                {kind: 'code', text: pending.code.join('\n'), language: pending.language ?? ''}
+              ],
+              prose: []
+            }
           : {...pending, code: [...pending.code, line]};
       }
-      if (FENCE.test(line)) {
-        return {blocks: flushProse(pending), prose: [], code: []};
+      const fence = FENCE.exec(line);
+      if (fence !== null) {
+        return {blocks: flushProse(pending), prose: [], code: [], language: fence[1] ?? ''};
       }
       if (line.trim() === '') {
         return {blocks: flushProse(pending), prose: []};
@@ -118,7 +131,7 @@ function computeDocBlocks(markdown: string): readonly DocBlock[] {
   );
   // An unclosed fence still shows its code.
   if (final.code !== undefined) {
-    return [...final.blocks, {kind: 'code', text: final.code.join('\n')}];
+    return [...final.blocks, {kind: 'code', text: final.code.join('\n'), language: final.language ?? ''}];
   }
   return flushProse(final);
 }
@@ -157,11 +170,16 @@ function computeInline(
   return {kind: 'text', text: link ?? ''};
 }
 
-function renderCode(code: string, highlighter: Highlighter): HTMLElement {
+function renderCode(code: string, language: string, highlighter: Highlighter): HTMLElement {
   const pre = document.createElement('pre');
+  const parser = readCodeParser(language);
+  if (parser === undefined) {
+    pre.textContent = code;
+    return pre;
+  }
   highlightCode(
     code,
-    typescriptLanguage.parser.parse(code),
+    parser.parse(code),
     highlighter,
     (text, classes) => {
       if (classes === '') {
@@ -176,6 +194,22 @@ function renderCode(code: string, highlighter: Highlighter): HTMLElement {
     () => pre.append('\n')
   );
   return pre;
+}
+
+function readCodeParser(language: string) {
+  switch (language.toLowerCase()) {
+    case 'py':
+    case 'python':
+      return pythonLanguage.parser;
+    case '':
+    case 'ts':
+    case 'typescript':
+    case 'js':
+    case 'javascript':
+      return typescriptLanguage.parser;
+    default:
+      return undefined;
+  }
 }
 
 function renderParagraph(inlines: readonly Inline[]): HTMLElement {

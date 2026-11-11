@@ -316,6 +316,36 @@ describe.shuffle('buildNotebook', () => {
     expect((await buildNotebook(tools, notebook, resolveNode)).problems).toEqual([]);
   });
 
+  it('Python diagnostic placement: preserves authored UTF-16 positions across mixed line endings', async () => {
+    const source =
+      '# 😀\r\nlabel = "before"\n# before import\rprefix = "😀"; from cell.fetch_users import helper\r\n__all__ = []\n';
+    const parsed = readPythonNotebook(
+      [
+        ['fetch-users', 'helper = 1\n__all__ = []\n'],
+        ['consumer', '']
+      ],
+      'export const ready = true;'
+    );
+    const notebook: Notebook = {
+      ...parsed,
+      cells: parsed.cells.map(cell => (cell.name === 'consumer' ? {...cell, source} : cell))
+    };
+
+    const result = await buildNotebook(tools, notebook, resolveNode);
+
+    expect(notebook.cells.find(cell => cell.name === 'consumer')?.source).toBe(source);
+    expect(result.problems).toHaveLength(1);
+    expect(result.problems[0]).toMatchObject({
+      kind: 'cell',
+      cell: 'consumer',
+      severity: 'error',
+      code: expect.stringMatching(/^py-/)
+    });
+    expect(result.problems[0]).toMatchObject({
+      range: {line: 4, column: 45, endLine: 4, endColumn: 51}
+    });
+  });
+
   it.each([
     {
       label: 'unrestricted integers',

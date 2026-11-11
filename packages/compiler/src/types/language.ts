@@ -31,7 +31,7 @@ export type CellCompletion = {
   readonly sortText: string;
   readonly edit: CellEdit;
   /** The language service's own item, passed back unchanged to `resolveCompletion`. */
-  readonly item: TypeScriptCompletionItem;
+  readonly item: LanguageCompletionItem;
 };
 
 export type CellCompletions = {
@@ -102,7 +102,7 @@ export type TypeScriptHover = {
   readonly range?: TypeScriptRange;
 };
 
-export type TypeScriptCompletionItem = {
+export type LanguageCompletionItem = {
   readonly label: string;
   readonly labelDetails?: {readonly detail?: string; readonly description?: string};
   readonly kind?: number;
@@ -119,7 +119,7 @@ export type TypeScriptCompletionItem = {
 
 export type TypeScriptCompletionList = {
   readonly isIncomplete: boolean;
-  readonly items: readonly TypeScriptCompletionItem[];
+  readonly items: readonly LanguageCompletionItem[];
 };
 
 export type TypeScriptSignatureHelp = {

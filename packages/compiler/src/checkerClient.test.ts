@@ -313,6 +313,225 @@ describe('createCheckerClient', () => {
     });
   });
 
+  describe('native Python consumers', () => {
+    it('answers local Python hover and completion at authored UTF-16 offsets without __all__', async () => {
+      checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+      const source = 'prefix = "🧭"; café_value = "Lisbon"\r\ncafé_value\r\ncafé_';
+      const parsed = readNotebook(`---
+typerion: 1
+title: 'Local Python queries'
+summary: ''
+---
+
+\`\`\`py {#private}
+${source}
+\`\`\`
+`);
+      const notebook = {
+        ...parsed,
+        cells: parsed.cells.map(cell => (cell.name === 'private' ? {...cell, source} : cell))
+      };
+      const cell = notebook.cells.find(candidate => candidate.name === 'private');
+      if (cell === undefined) {
+        throw new Error('Expected the authored private Python cell.');
+      }
+      const from = cell.source.lastIndexOf('café_value');
+      const hovered = await checker.hover({notebook, cell: cell.name, offset: from + 1});
+
+      expect(hovered).toMatchObject({
+        kind: 'answered',
+        value: {from, to: from + 'café_value'.length, markdown: expect.stringContaining('Lisbon')}
+      });
+
+      const offset = cell.source.lastIndexOf('café_') + 'café_'.length;
+      const offered = await checker.complete({notebook, cell: cell.name, offset});
+      if (offered.kind !== 'answered') {
+        throw new Error(`Expected native Python completions, not ${offered.kind}.`);
+      }
+      const completion = offered.value?.items.find(item => item.label === 'café_value');
+      expect(offered.value?.cellSource).toBe(cell.source);
+      expect(offered.value?.from).toBe(offset - 'café_'.length);
+      expect(completion?.edit).toEqual({
+        from: offset - 'café_'.length,
+        to: offset,
+        insert: 'café_value'
+      });
+    });
+
+    it('resolves authored Python function documentation after native completion crosses the worker channel', async () => {
+      checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+      const notebook = readNotebook(`---
+typerion: 1
+title: 'Python completion documentation'
+summary: ''
+---
+
+\`\`\`py {#private}
+def _rectangle_area(width: float, height: float) -> float:
+    """Compute the private rectangle area."""
+    return width * height
+
+_rectangle_ar
+\`\`\`
+`);
+      const cell = notebook.cells.find(candidate => candidate.name === 'private');
+      if (cell === undefined) {
+        throw new Error('Expected the authored private Python cell.');
+      }
+      const offset = cell.source.lastIndexOf('_rectangle_ar') + '_rectangle_ar'.length;
+      const offered = await checker.complete({notebook, cell: cell.name, offset});
+      if (offered.kind !== 'answered') {
+        throw new Error(`Expected native Python completions, not ${offered.kind}.`);
+      }
+      const completion = offered.value?.items.find(item => item.label === '_rectangle_area');
+      if (completion === undefined) {
+        throw new Error('Expected the private _rectangle_area completion.');
+      }
+
+      const resolved = await checker.resolveCompletion(
+        {notebook, cell: cell.name},
+        structuredClone(completion.item)
+      );
+
+      expect(completion.edit).toEqual({
+        from: offset - '_rectangle_ar'.length,
+        to: offset,
+        insert: '_rectangle_area'
+      });
+      expect(resolved).toMatchObject({
+        kind: 'answered',
+        value: {
+          cellSource: cell.source,
+          documentation: expect.stringContaining('Compute the private rectangle area.'),
+          additionalEdits: []
+        }
+      });
+    });
+
+    it('marks the real second parameter in native Python signature help', async () => {
+      checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+      const notebook = readNotebook(`---
+typerion: 1
+title: 'Python signature parameters'
+summary: ''
+---
+
+\`\`\`py {#private}
+def _rectangle_area(width: float, height: float) -> float:
+    """Compute the private rectangle area."""
+    return width * height
+
+_rectangle_area(2,
+\`\`\`
+`);
+      const cell = notebook.cells.find(candidate => candidate.name === 'private');
+      if (cell === undefined) {
+        throw new Error('Expected the authored private Python cell.');
+      }
+      const outcome = await checker.signatureHelp(
+        {notebook, cell: cell.name, offset: cell.source.lastIndexOf(',') + 1},
+        {triggerCharacter: ','}
+      );
+      if (outcome.kind !== 'answered' || outcome.value === undefined) {
+        throw new Error('Expected native Python signature help.');
+      }
+      const signature = outcome.value.signatures[outcome.value.activeSignature];
+      if (signature === undefined) {
+        throw new Error('Expected the active native Python signature.');
+      }
+
+      expect(signature.activeParameter).toBe(1);
+      expect(signature.parameters.map(span => signature.label.slice(span.from, span.to))).toEqual([
+        'width: float',
+        'height: float'
+      ]);
+      expect(signature.documentation).toContain('Compute the private rectangle area.');
+    });
+
+    it('checks canonical Python missing members with __all__ guidance but excludes ordinary type errors', async () => {
+      checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+      const notebook = readNotebook(`---
+typerion: 1
+title: 'Python sharing diagnostics'
+summary: ''
+---
+
+\`\`\`py {#weather-values}
+station_name = "Lisbon"
+__all__ = []
+\`\`\`
+
+\`\`\`py {#consumer}
+from cell.weather_values import station_name
+number: int = "not an integer"
+\`\`\`
+`);
+
+      const missing = await checker.check(notebook);
+      if (missing.kind !== 'checked') {
+        throw new Error(`Expected a checked Python notebook, not ${missing.kind}.`);
+      }
+      expect(missing.result.problems).toHaveLength(1);
+      expect(missing.result.problems[0]).toMatchObject({
+        kind: 'cell',
+        cell: 'consumer',
+        severity: 'error',
+        range: {
+          line: 1,
+          column: 'from cell.weather_values import '.length + 1,
+          endLine: 1,
+          endColumn: 'from cell.weather_values import station_name'.length + 1
+        },
+        message: expect.stringContaining('__all__')
+      });
+      expect(missing.result.problems[0]?.message).toContain('weather-values');
+      expect(missing.result.problems[0]?.message).toContain('station_name');
+
+      const shared = {
+        ...notebook,
+        cells: notebook.cells.map(cell =>
+          cell.name === 'weather-values'
+            ? {...cell, source: 'station_name = "Lisbon"\n__all__ = ["station_name"]\n'}
+            : cell
+        )
+      };
+      const repaired = await checker.check(shared);
+
+      expect(repaired.kind === 'checked' ? repaired.result.problems : repaired).toEqual([]);
+    });
+
+    it('rejects native Python auto-import metadata expired by an interleaved check', async () => {
+      checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+      const parsed = readNotebook('---\ntyperion: 1\n---\n\n```py {#private}\nPa\n```\n');
+      const notebook = {...parsed, cells: parsed.cells.map(cell => ({...cell, source: 'Pa'}))};
+      const offered = await checker.complete({notebook, cell: 'private', offset: 2});
+      if (offered.kind !== 'answered') {
+        throw new Error(`Expected native Python completions, not ${offered.kind}.`);
+      }
+      const path = offered.value?.items.find(item => item.label === 'Path' && item.source === 'pathlib');
+      if (path === undefined) {
+        throw new Error('Expected the genuine pathlib.Path auto-import.');
+      }
+      const original = await checker.resolveCompletion({notebook, cell: 'private'}, path.item);
+      expect(original).toMatchObject({
+        kind: 'answered',
+        value: {additionalEdits: [expect.objectContaining({insert: expect.stringContaining('pathlib')})]}
+      });
+      const other = readNotebook(
+        '---\ntyperion: 1\n---\n\n```py {#other}\nvalue = 1\n__all__ = ["value"]\n```\n'
+      );
+      const checked = await checker.check(other);
+      expect(checked.kind === 'checked' ? checked.result.problems : checked).toEqual([]);
+
+      const expired = await checker.resolveCompletion(
+        {notebook, cell: 'private'},
+        structuredClone(path.item)
+      );
+
+      expect(expired.kind, JSON.stringify(expired)).not.toBe('answered');
+    });
+  });
+
   it('sends the worker one question per feature at a time, cancelling each one a newer one replaces', async () => {
     const silent = createSilentWorker();
     checker = createCheckerClient(() => silent, resolveConstants);

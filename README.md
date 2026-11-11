@@ -370,7 +370,7 @@ authored classes and abstract collection interfaces stay `unknown`.
 
 ty's Wasm loads inside the checker worker only for notebooks with Python cells. Checking never
 executes authored cells or wheel code. Inference includes standard-library types and checked wheel
-sources, not Python body diagnostics.
+sources.
 
 The exact source pin and the reproducible-refresh follow-up are recorded in
 [`packages/compiler/src/vendor/ty/SOURCE`](packages/compiler/src/vendor/ty/SOURCE).
@@ -488,6 +488,14 @@ Add, rename, reorder and delete cells from their controls. Renaming a cell rewri
 imports. TypeScript source and Markdown's live `${…}` expressions have hover, completion, signature
 help, definition and reference navigation, and symbol rename. Plain prose and literal code stay outside
 the language service.
+
+Python cells have native ty hover, completion and signature help, including local names outside
+`__all__`. Queries use the current source, standard library and already-checked package sources.
+They neither execute Python nor acquire packages. Completion edits refresh when the source changes.
+
+Check explains missing members of canonical Python cells with their owner's `__all__` contract.
+General Python body diagnostics, guidance for non-Python owners, and Python definition, reference
+and rename actions remain unavailable.
 
 Run all checks the latest edits before execution. It includes Python and R source cells.
 R uses the notebook's direct and resolved CRAN pins, with direct pins taking precedence.

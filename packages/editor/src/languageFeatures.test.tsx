@@ -32,6 +32,24 @@ export const more = 1;
 \`\`\`
 `;
 
+const PYTHON_SOURCE = `def 面积(width: float, height: float) -> float:
+    """Compute a rectangle area."""
+    return width * height
+
+dimensions = {"width": 2, "height": 3}
+面积(dimensions["width"], dimensions["height"])`;
+
+const PYTHON_NOTEBOOK = `---
+typerion: 1
+title: 'Local Python'
+summary: ''
+---
+
+\`\`\`py {#geometry}
+${PYTHON_SOURCE}
+\`\`\`
+`;
+
 /** The checker's first answer waits for its worker and TypeScript's own declarations to load. */
 const CHECKER_TIMEOUT_MS = 30_000;
 
@@ -178,6 +196,69 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test(
+  'hovering a private Python function shows its authored types and docstring without __all__',
+  async () => {
+    await openPythonNotebook();
+    const word = await findWord('geometry', '面积', 'last');
+    await userEvent.hover(word.line, {position: word.position});
+
+    const tooltip = await findTooltip('.cm-tooltip-hover');
+    expect(tooltip.textContent).toContain('面积');
+    expect(tooltip.textContent).toContain('width: float');
+    expect(tooltip.textContent).toContain('height: float');
+    expect(tooltip.textContent).toContain('-> float');
+    expect(tooltip.textContent).toContain('Compute a rectangle area.');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'accepting a documented native Python completion preserves the authored dictionary and adds no import',
+  async () => {
+    await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
+    await openPythonNotebook();
+    await typeAtEnd('geometry', '\nresult = {{"area": 面');
+
+    const area = await vi.waitFor(() => {
+      const option = [...document.querySelectorAll('.cm-tooltip-autocomplete [role="option"]')].find(
+        candidate => candidate.querySelector('.cm-completionLabel')?.textContent === '面积'
+      );
+      expect(option).toBeDefined();
+      return option!;
+    });
+    const details = await findTooltip('.cm-completionInfo');
+    await vi.waitFor(() => {
+      expect(details.textContent).toContain('width: float');
+      expect(details.textContent).toContain('height: float');
+      expect(details.textContent).toContain('Compute a rectangle area.');
+    });
+    await vi.waitFor(() => expect(details.className).toMatch(/cm-completionInfo-(?:left|right)/));
+    const bounds = details.getBoundingClientRect();
+    expect(bounds.left).toBeGreaterThanOrEqual(0);
+    expect(bounds.right).toBeLessThanOrEqual(PHONE_WIDTH);
+    await userEvent.click(area);
+
+    await vi.waitFor(() => expect(readSource('geometry')).toBe(`${PYTHON_SOURCE}\nresult = {"area": 面积}`));
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a local typed Python call highlights its second parameter and shows its docstring without __all__',
+  async () => {
+    await openPythonNotebook();
+    await typeAtEnd('geometry', '\n面积(2, ');
+
+    const tooltip = await findTooltip('.cm-typerion-signature');
+    await vi.waitFor(() => {
+      expect(tooltip.textContent).toContain('Compute a rectangle area.');
+      expect(tooltip.querySelector('.cm-typerion-active-parameter')?.textContent).toBe('height: float');
+    });
+  },
+  TEST_TIMEOUT_MS
+);
+
 /*
  * Helpers.
  */
@@ -191,6 +272,14 @@ async function openNotebook(): Promise<void> {
   for (const cellName of ['config', 'use', 'more']) {
     await vi.waitFor(() => findEditor(cellName));
   }
+}
+
+async function openPythonNotebook(): Promise<void> {
+  await renderRunnablePage(PYTHON_NOTEBOOK);
+  await vi.waitFor(() => expect(document.body.textContent).toContain('No type errors'), {
+    timeout: CHECKER_TIMEOUT_MS
+  });
+  await vi.waitFor(() => findEditor('geometry'));
 }
 
 function findEditor(cellName: string): HTMLElement {
