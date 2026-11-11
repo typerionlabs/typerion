@@ -458,8 +458,3 @@ def _draw_matplotlib(figure, alt, kept):
         display['zoom'] = geometry['zoom']
     return display
 
-
-_chart_module = types.ModuleType('typerion')
-_chart_module.__all__ = ['chart']
-_chart_module.chart = chart
-sys.modules['typerion'] = _chart_module

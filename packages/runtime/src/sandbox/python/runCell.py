@@ -495,11 +495,26 @@ def _reader_accepts(file, accept):
     return False
 
 
+# The typerion package holds only its modules, each added by the file that defines it.
+_typerion_package = types.ModuleType('typerion')
+_typerion_package.__path__ = []
+_typerion_package.__all__ = []
+
+
+def _typerion_missing(name):
+    # chart moved to typerion.view. An ImportError here reaches a from-import as it is.
+    if name == 'chart':
+        raise ImportError('chart is in typerion.view. Write: from typerion.view import chart', name='typerion')
+    raise AttributeError(f"module 'typerion' has no attribute {name!r}")
+
+
+_typerion_package.__getattr__ = _typerion_missing
+sys.modules['typerion'] = _typerion_package
+
 _input_module = types.ModuleType('typerion.input')
 _input_module.__all__ = ['file']
 _input_module.file = _file_input
-sys.modules['typerion'].__path__ = []
-sys.modules['typerion'].input = _input_module
+_typerion_package.input = _input_module
 sys.modules['typerion.input'] = _input_module
 
 

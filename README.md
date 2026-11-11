@@ -415,7 +415,7 @@ applies to its whole figure.
 
 ## Matplotlib figures
 
-Python cells use `from typerion import chart` and `chart(figure, alt='Trial yields')` to show a real
+Python cells use `from typerion.view import chart` and `chart(figure, alt='Trial yields')` to show a real
 Matplotlib `Figure`. A cell shows one figure. Ordinary `__all__` exports keep their Python object
 identity, and drawing a figure does not require `__all__`.
 

@@ -52,7 +52,8 @@ def table(data, *, select=None, key=None):
 
 
 _view_module = types.ModuleType('typerion.view')
-_view_module.__all__ = ['table']
+_view_module.__all__ = ['table', 'chart']
 _view_module.table = table
+_view_module.chart = chart
 sys.modules['typerion'].view = _view_module
 sys.modules['typerion.view'] = _view_module

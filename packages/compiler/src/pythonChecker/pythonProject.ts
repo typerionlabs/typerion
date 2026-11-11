@@ -100,6 +100,10 @@ def table(data: _Data, *, select: Literal['many'], key: str | None = None) -> _D
 @overload
 def table(data: _Data, *, select: Literal['one'], key: str | None = None) -> _Data | None:
     ${TABLE_DOC}
+def chart(figure: object, *, alt: str | None = None, zoom: bool = False) -> None:
+    """Shows a Matplotlib figure, drawn in the page's theme, named for a screen reader by alt or its title.
+
+    With zoom=True, the reader zooms and pans it, on rectilinear 2D axes."""
 `;
 
 /** `typerion.input`'s controls, as the runtime's take them. */

@@ -3959,7 +3959,7 @@ __all__ = ['answer']`
           name,
           language: 'python',
           source: `from matplotlib.figure import Figure
-from typerion import chart
+from typerion.view import chart
 from typerion.view import table
 try:
     ${call}
@@ -3983,7 +3983,7 @@ __all__ = ['answer']`
           name: 'chart_first',
           language: 'python',
           source: `from matplotlib.figure import Figure
-from typerion import chart
+from typerion.view import chart
 from typerion.view import table
 figure = Figure()
 figure.subplots().plot([0, 1], [0, 1])

@@ -17,7 +17,7 @@ const ZOOM_CELL = {
   language: 'python',
   source: `import builtins
 import weakref
-from typerion import chart
+from typerion.view import chart
 import matplotlib
 matplotlib.use('agg')
 from matplotlib.figure import Figure
@@ -93,6 +93,50 @@ afterEach(() => {
 
 describe('Matplotlib figures through the public Python runtime', () => {
   test(
+    'chart lives in typerion.view beside table, and the typerion package keeps input',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'layout',
+          language: 'python',
+          source: `import typerion
+import typerion.input as ui
+from typerion.view import chart, table
+view_names = sorted(typerion.view.__all__)
+is_one_view = typerion.view.chart is chart and typerion.view.table is table
+is_one_input = typerion.input is ui
+__all__ = ['view_names', 'is_one_view', 'is_one_input']`
+        }
+      ]);
+
+      const finished = readFinished(runtime, 'layout');
+      expect(readExport(finished, 'layout', 'view_names')).toBe('["chart", "table"]');
+      expect(readExport(finished, 'layout', 'is_one_view')).toBe('true');
+      expect(readExport(finished, 'layout', 'is_one_input')).toBe('true');
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'the old spelling fails with a sentence naming the new one',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {name: 'imported', language: 'python', source: 'from typerion import chart'},
+        {name: 'read', language: 'python', source: 'import typerion\nfigure = typerion.chart'}
+      ]);
+
+      for (const cellName of ['imported', 'read']) {
+        expect(readError(runtime, cellName)).toContain(
+          'chart is in typerion.view. Write: from typerion.view import chart'
+        );
+      }
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
     'draw a named SVG without enabling zoom and keep ordinary exports available to another language',
     async () => {
       const runtime = startRuntime();
@@ -100,7 +144,7 @@ describe('Matplotlib figures through the public Python runtime', () => {
         {
           name: 'figure',
           language: 'python',
-          source: `from typerion import chart
+          source: `from typerion.view import chart
 import matplotlib
 matplotlib.use('agg')
 from matplotlib.figure import Figure
@@ -153,7 +197,7 @@ export const label = total + ' ' + unit;`
         {
           name: 'figure',
           language: 'python',
-          source: `from typerion import chart
+          source: `from typerion.view import chart
 from matplotlib.figure import Figure
 
 figure = Figure(figsize=(5, 4))
@@ -192,7 +236,7 @@ chart(figure, alt='Authored paint-like text')`
         {
           name: 'figure',
           language: 'python',
-          source: `from typerion import chart
+          source: `from typerion.view import chart
 import matplotlib
 matplotlib.use('agg')
 from matplotlib.figure import Figure
@@ -233,7 +277,7 @@ chart(figure, zoom=True)`
           name: 'figure',
           language: 'python',
           source: `from datetime import date
-from typerion import chart
+from typerion.view import chart
 import matplotlib
 matplotlib.use('agg')
 from matplotlib.figure import Figure
@@ -323,7 +367,7 @@ chart(figure, zoom=True)`
           name: 'figure',
           language: 'python',
           source: `from datetime import date
-from typerion import chart
+from typerion.view import chart
 from matplotlib.figure import Figure
 figure = Figure(figsize=(5, 4))
 axes = figure.add_axes([0.25, 0.25, 0.5, 0.5])
@@ -361,7 +405,7 @@ chart(figure, zoom=True)`
           source: `import matplotlib.dates as dates
 dates.set_epoch('2000-01-01T00:00:00')
 from datetime import date, timezone
-from typerion import chart
+from typerion.view import chart
 from matplotlib.figure import Figure
 
 figure = Figure(figsize=(5, 4))
@@ -418,7 +462,7 @@ chart(figure, alt='Custom-epoch dates', zoom=True)`
         {
           name: 'objects',
           language: 'python',
-          source: `from typerion import chart
+          source: `from typerion.view import chart
 from matplotlib.figure import Figure
 state = [2, 3]
 figure = Figure()
@@ -544,7 +588,7 @@ __all__ = ['verdict', 'total']`
     'show a nonzoom 3D figure and refuse 3D zoom, fully categorical zoom and a second figure claim',
     async () => {
       const runtime = startRuntime();
-      const source = `from typerion import chart
+      const source = `from typerion.view import chart
 from matplotlib.figure import Figure
 from mpl_toolkits.mplot3d import Axes3D
 figure = Figure()
@@ -561,7 +605,7 @@ figure.add_subplot(projection='3d').plot([0, 1], [1, 2], [2, 3])`;
       for (const refused of [
         {source: source + '\nchart(figure, zoom=True)', error: /\bValueError:/},
         {
-          source: `from typerion import chart
+          source: `from typerion.view import chart
 from matplotlib.figure import Figure
 figure = Figure()
 figure.add_subplot().plot(['early', 'late'], ['low', 'high'])
@@ -737,7 +781,7 @@ __all__ = [f'export_{index}' for index in range(${REFUSED_EXPORT_COUNT})]`
     'discard only incompatible inherited limits when a linear plot becomes logarithmic',
     async () => {
       const runtime = startRuntime();
-      const source = `from typerion import chart
+      const source = `from typerion.view import chart
 from matplotlib.figure import Figure
 figure = Figure(figsize=(5, 4))
 axes = figure.add_axes([0.25, 0.25, 0.5, 0.5])
@@ -784,7 +828,7 @@ axes.set_ylim(0, 20)`;
           name: 'figure',
           language: 'python',
           source: `import matplotlib
-from typerion import chart
+from typerion.view import chart
 from matplotlib.figure import Figure
 matplotlib.rcParams['savefig.bbox'] = 'tight'
 matplotlib.rcParams['savefig.pad_inches'] = 0.1
@@ -824,7 +868,7 @@ chart(figure, zoom=True)`
           name: 'figure',
           language: 'python',
           source: `import builtins
-from typerion import chart
+from typerion.view import chart
 from matplotlib.figure import Figure
 figure = Figure(figsize=(5, 4))
 axes = figure.add_axes([0.1, 0.55, 0.8, 0.35])
@@ -864,7 +908,7 @@ builtins._typerion_rollback_observation = (figure, axes, sibling, limit_callback
           name: 'figure',
           language: 'python',
           source: `import builtins
-from typerion import chart
+from typerion.view import chart
 figure, axes, sibling, limit_callback, draw_callback = builtins._typerion_rollback_observation
 captured = [tuple(bounds) for plot in (axes, sibling) for bounds in (plot.get_xlim(), plot.get_ylim())]
 prior = tuple(${JSON.stringify(PRIOR_READER_LIMITS)})
@@ -903,6 +947,14 @@ function readFinished(runtime: Runtime, cellName: string) {
     throw new Error(`The cell did not finish: ${JSON.stringify(result)}`);
   }
   return result;
+}
+
+function readError(runtime: Runtime, cellName: string): string {
+  const result = runtime.messages.findLast(message => readCellResult(message)?.name === cellName);
+  if (result?.type !== 'cell-failed') {
+    throw new Error(`The cell did not fail: ${JSON.stringify(result)}`);
+  }
+  return result.error;
 }
 
 function readSvg(result: CellResult): SVGSVGElement {

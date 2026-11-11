@@ -427,6 +427,22 @@ describe('native Python diagnostics', () => {
     ]);
   });
 
+  it('types chart from typerion.view, and flags it from typerion', async () => {
+    const checker = await readChecker();
+    const cells = [
+      pythonCell(
+        'figure',
+        'from typerion.view import chart\nchart(object(), alt="Yields", zoom=True)\nchart(object(), zoom="yes")\nfrom typerion import chart as old\n'
+      )
+    ];
+    expect(
+      (await checker.readProblems(cells)).map(({message}) => message.replace(/`[^`]*`/g, '`…`'))
+    ).toEqual([
+      expect.stringMatching(/\(invalid-argument-type\)$/),
+      'Module `…` has no member `…` (unresolved-import)'
+    ]);
+  });
+
   it("leaves out a cell's own top-level await, which runs in an async body, and keeps one in a def", async () => {
     const checker = await readChecker();
     const source = [
