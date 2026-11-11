@@ -7,11 +7,11 @@ import {
 } from '@typerionlabs/runtime';
 import type {LegendEntry} from '@typerionlabs/runtime';
 import {INK_COLORS, MORE_CONTRAST_INK_COLORS} from '@typerionlabs/runtime/theme';
+import {useMediaQuery} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {CSSProperties} from 'react';
 
 import {readFrameTheme} from '#/lib/colorScheme.ts';
-import {useMediaQuery} from '#/lib/mediaQuery.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*

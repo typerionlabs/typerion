@@ -1,9 +1,8 @@
-import {useShownTheme} from '@typerionlabs/ui';
+import {readMediaQuery, useShownTheme} from '@typerionlabs/ui';
 import {lazy, Suspense, useEffect, useId, useRef, useState} from 'react';
 
 import {drawDiagram} from '#/diagramRendering.ts';
 import {createDiagramScheduler} from '#/diagramScheduler.ts';
-import {readMediaQuery} from '#/lib/mediaQuery.ts';
 import {followTextAnchor} from '#/textAnchors.ts';
 import {fillTextTemplate, listTemplateDiagrams} from '#/textTemplate.ts';
 import type {

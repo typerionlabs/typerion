@@ -87,6 +87,15 @@ const NARROW = '30rem';
 
 const SPLIT_COLUMN = '58rem';
 
+/** The narrowest page whose cells split their output beside their code: their column and its padding. */
+const SPLIT_PAGE_REM = 60;
+
+/** A side panel's width beside the page. */
+const SIDE_PANEL_REM = 24;
+
+/** The notebooks sidebar's width beside the page. */
+const SIDEBAR_REM = 18.75;
+
 /**
  * Container widths, used as `@<name>/<size>`, such as `@article/split`. `split` is as wide as two
  * columns side by side need. Below `dateRangeStack` and `dateTimeStack` a date picker's line can't
@@ -103,8 +112,22 @@ export const containers = {
 /** Containers a layout names, so a query can ask about one past nearer containers. */
 export const containerNames = ['article', 'pageBar'];
 
-/** Width breakpoints, for layout and typography only. Tap targets follow the pointer, never the width. */
-export const breakpoints = {narrow: NARROW, panelSheet: '40rem', sidebar: '60rem'} as const;
+/**
+ * Width breakpoints, for layout and typography only. Tap targets follow the pointer, never the width.
+ * They read the window, not a container around the page, since WebKit misplaces a frame inside a
+ * container query, as a cell's frame in the page is, and sends its events and scrolls to the wrong place.
+ */
+export const breakpoints = {
+  narrow: NARROW,
+  /** Below this a side panel laid over the page would leave too little of it, so it's a sheet instead. */
+  panelSheet: '40rem',
+  /** From this the notebooks sidebar is a column beside the page, and below it a drawer over it. */
+  sidebar: `${SPLIT_PAGE_REM}rem`,
+  /** The narrowest window that keeps a split page beside a side panel, which docks from here. */
+  panelBeside: `${SPLIT_PAGE_REM + SIDE_PANEL_REM}rem`,
+  /** As `panelBeside`, while the notebooks sidebar is open beside the page and takes its width too. */
+  panelBesideSidebar: `${SPLIT_PAGE_REM + SIDE_PANEL_REM + SIDEBAR_REM}rem`
+} as const;
 
 /** A phone whose spinners animate, so a spinner can stand in for its label. */
 export const NARROW_WITH_MOTION = `@media (max-width: ${NARROW}) and (prefers-reduced-motion: no-preference)`;
@@ -194,8 +217,8 @@ export const tokens = defineTokens({
     28: {value: '7rem'},
     60: {value: '15rem'},
     64: {value: '16rem'},
-    75: {value: '18.75rem'},
-    96: {value: '24rem'},
+    75: {value: `${SIDEBAR_REM}rem`},
+    96: {value: `${SIDE_PANEL_REM}rem`},
     128: {value: '32rem'},
     14: {value: '3.5rem'},
     160: {value: '40rem'},
@@ -461,6 +484,7 @@ export const semanticTokens = defineSemanticTokens({
     pageBrand: {value: '{fontSizes.0.8}'},
     tooltip: {value: '{fontSizes.0.8}'},
     dialogHeading: {value: '{fontSizes.0.9}'},
+    sidePanelHeading: {value: '{fontSizes.1}'},
     chip: {value: '{fontSizes.0.7}'},
     file: {
       drop: {value: '{fontSizes.0.95}'},
@@ -490,6 +514,7 @@ export const semanticTokens = defineSemanticTokens({
     label: {value: '{fontWeights.medium}'},
     chip: {value: '{fontWeights.semibold}'},
     avatar: {value: '{fontWeights.semibold}'},
+    sidePanelHeading: {value: '{fontWeights.semibold}'},
     // Michroma has one weight.
     heading: {value: '{fontWeights.regular}'}
   },
@@ -703,6 +728,7 @@ export const semanticTokens = defineSemanticTokens({
       actionsTop: {value: '{spacing.1}'}
     },
     sheet: {value: '{spacing.3}'},
+    sidePanel: {DEFAULT: {value: '{spacing.4}'}, gap: {value: '{spacing.2.4}'}},
     spinner: {value: '{spacing.em40}'},
     chip: {block: {value: '{spacing.0.5}'}, inline: {value: '{spacing.1.5}'}},
     // `room` is inside the zone's border, `phone` is between its button and its words on a touch screen.
@@ -719,6 +745,7 @@ export const semanticTokens = defineSemanticTokens({
   borderWidths: {
     control: {DEFAULT: {value: '{borderWidths.1}'}, more: {value: '{borderWidths.2}'}},
     focusRing: {value: '{borderWidths.2}'},
+    sidePanel: {value: '{borderWidths.1}'},
     underline: {value: '{borderWidths.2}'},
     chevron: {value: '{borderWidths.1.5}'},
     checkbox: {value: '{borderWidths.1.5}'},

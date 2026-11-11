@@ -22,7 +22,8 @@ import {
   MenuItem,
   MenuSection,
   MenuSeparator,
-  Tooltip
+  Tooltip,
+  useMediaQuery
 } from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useId} from 'react';
 import type {
@@ -107,7 +108,6 @@ import type {GridHistory, GridMove, GridPosition, GridRecords, GridSelection} fr
 import {computeVimMove, computeVimRow, IDLE_PENDING, readGridVimKey} from '#/gridVim.ts';
 import type {GridVimCommand, GridVimMode, GridVimMove} from '#/gridVim.ts';
 import {useKeyBindings} from '#/keyBindings.ts';
-import {useMediaQuery} from '#/lib/mediaQuery.ts';
 import {scrollClearOfOverlays} from '#/overlayClearance.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
 import type {CellSourceView} from '#/types/source.ts';

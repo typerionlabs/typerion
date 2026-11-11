@@ -1,6 +1,5 @@
 import type {FrameTheme} from '@typerionlabs/runtime';
-
-import {readMediaQuery} from '#/lib/mediaQuery.ts';
+import {readMediaQuery} from '@typerionlabs/ui';
 
 /*
  * Constants.

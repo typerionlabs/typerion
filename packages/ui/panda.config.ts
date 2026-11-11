@@ -21,6 +21,7 @@ import {resetWordRecipe} from './src/recipes/resetWord.ts';
 import {searchFieldRecipe} from './src/recipes/searchField.ts';
 import {segmentedControlRecipe} from './src/recipes/segmentedControl.ts';
 import {sheetRecipe} from './src/recipes/sheet.ts';
+import {sidePanelRecipe} from './src/recipes/sidePanel.ts';
 import {sliderRecipe} from './src/recipes/slider.ts';
 import {spinnerRecipe} from './src/recipes/spinner.ts';
 import {switchControlRecipe} from './src/recipes/switchControl.ts';
@@ -69,7 +70,10 @@ export default defineConfig({
       nativeHover: {'@media (hover: hover)': {'&:hover': '@slot'}},
       // A mouse or a trackpad, which can drag a file onto the page, as a finger or a stylus can't.
       dropTarget: '@media (hover: hover) and (pointer: fine)',
-      narrowWithMotion: NARROW_WITH_MOTION
+      narrowWithMotion: NARROW_WITH_MOTION,
+      // The notebooks sidebar open as a column beside the page. The page's shell marks it by setting
+      // `data-sidebar="open"` on the root element, and ui reads that attribute as part of its contract.
+      sidebarOpen: ':root[data-sidebar="open"] &'
     }
   },
   utilities: {
@@ -135,6 +139,7 @@ export default defineConfig({
       searchField: searchFieldRecipe,
       segmentedControl: segmentedControlRecipe,
       sheet: sheetRecipe,
+      sidePanel: sidePanelRecipe,
       slider: sliderRecipe,
       spinner: spinnerRecipe,
       switchControl: switchControlRecipe,

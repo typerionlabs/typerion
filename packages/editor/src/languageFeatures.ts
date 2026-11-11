@@ -17,6 +17,7 @@ import type {Tooltip} from '@codemirror/view';
 import type {Highlighter} from '@lezer/highlight';
 import type {CellCompletion, CellEdit, CellHover, ResolvedCompletion} from '@typerionlabs/compiler';
 import {listTextExpressionSpans} from '@typerionlabs/format/cells';
+import {readMediaQuery} from '@typerionlabs/ui';
 
 import {
   dismissDocsOnEscape,
@@ -25,7 +26,6 @@ import {
   renderLanguageDocs
 } from '#/languageDocs.ts';
 import {languageKeymap} from '#/languageKeymap.ts';
-import {readMediaQuery} from '#/lib/mediaQuery.ts';
 import {openReferencesAt} from '#/symbolReferences.ts';
 import {openRenameAt} from '#/symbolRename.ts';
 import {defineTooltipField} from '#/tooltipField.ts';
