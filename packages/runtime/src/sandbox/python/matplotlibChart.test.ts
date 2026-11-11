@@ -111,7 +111,7 @@ __all__ = ['view_names', 'is_one_view', 'is_one_input']`
       ]);
 
       const finished = readFinished(runtime, 'layout');
-      expect(readExport(finished, 'layout', 'view_names')).toBe('["chart", "table"]');
+      expect(readExport(finished, 'layout', 'view_names')).toBe('["chart", "svg", "table"]');
       expect(readExport(finished, 'layout', 'is_one_view')).toBe('true');
       expect(readExport(finished, 'layout', 'is_one_input')).toBe('true');
     },

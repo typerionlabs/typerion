@@ -103,6 +103,16 @@ def retire_chart(cell_name, generation):
     _chart_figures.pop((cell_name, generation), None)
 
 
+_FACE_NAMES = {'chart': 'a chart', 'svg': 'an SVG', 'table': 'a table'}
+
+
+def _already_shows(shown, asked):
+    """The sentence for a cell that asks for a second face, worded as TypeScript's."""
+    what = 'the second ' if shown == asked else 'the '
+    name = 'SVG' if asked == 'svg' else asked
+    return f'This cell already shows {_FACE_NAMES[shown]}. Put {what}{name} in its own cell.'
+
+
 def chart(figure, *, alt=None, zoom=False):
     """Show a Matplotlib figure, optionally retaining its continuous axes for zoom.
 
@@ -112,9 +122,7 @@ def chart(figure, *, alt=None, zoom=False):
     if owner is None or not owner['is_active']:
         raise RuntimeError('chart must be called while its cell body is running.')
     if owner['face_kind'] is not None:
-        if owner['face_kind'] == 'chart':
-            raise RuntimeError('This cell already shows a figure. Put the next chart in its own cell.')
-        raise RuntimeError('This cell already shows a table. Put the chart in its own cell.')
+        raise RuntimeError(_already_shows(owner['face_kind'], 'chart'))
     figure_module = sys.modules.get('matplotlib.figure')
     if figure_module is None or not isinstance(figure, figure_module.Figure):
         raise TypeError('chart supports a Matplotlib Figure. Altair, Plotly and chart picks are not supported yet.')

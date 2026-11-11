@@ -26,8 +26,7 @@ def table(data, *, select=None, key=None):
         create_pyproxies=False, dict_converter=js.Object.fromEntries)
     prepared = owner['prepare_table'](converted)
     if owner['face_kind'] is not None:
-        what = 'the second table' if owner['face_kind'] == 'table' else 'the table'
-        raise RuntimeError('This cell already shows a ' + owner['face_kind'] + '. Put ' + what + ' in its own cell.')
+        raise RuntimeError(_already_shows(owner['face_kind'], 'table'))
     owner['face_kind'] = 'table'
     prepared()
     if select is None and key is None:
@@ -51,9 +50,27 @@ def table(data, *, select=None, key=None):
     return (picked if len(picked) > 0 else None) if select == 'one' else picked
 
 
+# An SVG document may open with an XML prolog and comments, as TypeScript's svg allows.
+_SVG_START = re.compile(r'\s*(<\?xml[^>]*>\s*)?(<!--.*?-->\s*)*<svg\b', re.DOTALL)
+
+
+def svg(markup):
+    """Show an SVG document as this cell's face. data-ink on an element colors it from the theme."""
+    owner = _chart_owner.get()
+    if owner is None or not owner['is_active']:
+        raise RuntimeError('svg must be called while its cell body is running.')
+    if owner['face_kind'] is not None:
+        raise RuntimeError(_already_shows(owner['face_kind'], 'svg'))
+    if not isinstance(markup, str) or _SVG_START.match(markup) is None:
+        raise TypeError('svg takes the markup of an SVG document, starting with <svg>.')
+    owner['display'] = {'kind': 'svg', 'markup': markup}
+    owner['face_kind'] = 'svg'
+
+
 _view_module = types.ModuleType('typerion.view')
-_view_module.__all__ = ['table', 'chart']
+_view_module.__all__ = ['table', 'chart', 'svg']
 _view_module.table = table
 _view_module.chart = chart
+_view_module.svg = svg
 sys.modules['typerion'].view = _view_module
 sys.modules['typerion.view'] = _view_module

@@ -443,6 +443,14 @@ describe('native Python diagnostics', () => {
     ]);
   });
 
+  it('types svg from typerion.view as taking markup text', async () => {
+    const checker = await readChecker();
+    const cells = [pythonCell('sketch', 'from typerion.view import svg\nsvg("<svg></svg>")\nsvg(3)\n')];
+    expect((await checker.readProblems(cells)).map(({message}) => message)).toEqual([
+      expect.stringMatching(/\(invalid-argument-type\)$/)
+    ]);
+  });
+
   it("leaves out a cell's own top-level await, which runs in an async body, and keeps one in a def", async () => {
     const checker = await readChecker();
     const source = [

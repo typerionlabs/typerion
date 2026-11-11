@@ -104,6 +104,8 @@ def chart(figure: object, *, alt: str | None = None, zoom: bool = False) -> None
     """Shows a Matplotlib figure, drawn in the page's theme, named for a screen reader by alt or its title.
 
     With zoom=True, the reader zooms and pans it, on rectilinear 2D axes."""
+def svg(markup: str) -> None:
+    """Shows an SVG document as this cell's face. data-ink on an element colors it from the theme."""
 `;
 
 /** `typerion.input`'s controls, as the runtime's take them. */
