@@ -1560,7 +1560,12 @@ function Grid({
     <Provider store={store}>
       <main>
         <h1>Observations</h1>
-        <CellMenu cellName="observations" actions={ACTIONS} dataActions={dataActions ?? 'loading'} />
+        <CellMenu
+          cellName="observations"
+          actions={ACTIONS}
+          dataActions={dataActions ?? 'loading'}
+          notebookExports={undefined}
+        />
         <DataGrid
           cellName="observations"
           {...snapshot}

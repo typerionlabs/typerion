@@ -34,18 +34,50 @@ test('a run clears the edited marks, except for cells edited while it waited for
 
 test("a check that says what the last one did of a cell keeps that cell's state, so it doesn't draw again", () => {
   const cells = {a: {problems: [], source: 'one'}, b: {problems: [], source: 'two'}};
-  const first = cellsSlice.reducer(OPENED, checkLanded({cells, summary: CHECKED}));
+  const first = cellsSlice.reducer(OPENED, checkLanded({cells, summary: CHECKED, valueExports: undefined}));
 
   const second = cellsSlice.reducer(
     first,
     checkLanded({
       cells: {a: {problems: [], source: 'one'}, b: {problems: [], source: 'changed'}},
-      summary: CHECKED
+      summary: CHECKED,
+      valueExports: undefined
     })
   );
 
   expect(second.entities.a).toBe(first.entities.a);
   expect(second.entities.b?.checked?.source).toBe('changed');
+});
+
+test("a check that built nothing keeps each cell's last exports, so the notebook's shares don't blink", () => {
+  const cells = {a: {problems: [], source: 'one'}, b: {problems: [], source: 'two'}};
+  const built = cellsSlice.reducer(
+    OPENED,
+    checkLanded({cells, summary: CHECKED, valueExports: {b: ['total']}})
+  );
+
+  const failed = cellsSlice.reducer(built, checkLanded({cells, summary: CHECKED, valueExports: undefined}));
+  const rebuilt = cellsSlice.reducer(failed, checkLanded({cells, summary: CHECKED, valueExports: {b: []}}));
+
+  expect(failed.entities.b?.valueExports).toEqual(['total']);
+  expect(rebuilt.entities.b?.valueExports).toEqual([]);
+});
+
+test('a check that predates a cell named like an object key never stores an inherited value', () => {
+  const opened = cellsSlice.reducer(undefined, notebookOpened(['constructor']));
+  const named = cellsSlice.reducer(
+    opened,
+    checkLanded({
+      cells: {constructor: {problems: [], source: 'one'}},
+      summary: CHECKED,
+      valueExports: {constructor: ['x']}
+    })
+  );
+
+  const unlisted = cellsSlice.reducer(named, checkLanded({cells: {}, summary: CHECKED, valueExports: {}}));
+
+  expect(selectCell({cells: unlisted}, 'constructor')?.valueExports).toEqual(['x']);
+  expect(selectCell({cells: unlisted}, 'constructor')?.checked).toBeUndefined();
 });
 
 test('prototype-named cell chrome can be removed, reused and reopened without a phantom entry', () => {

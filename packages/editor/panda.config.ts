@@ -15,12 +15,22 @@ export default defineConfig({
   },
   theme: {
     extend: {
+      // Below `exports`, a cell's header has no room for its name, the exports badge, its longest
+      // status and Run together, so the badge leaves for the cell's menu. Below `fullLabels`, the
+      // longest full status wouldn't fit beside the badge's full label, so both show their short
+      // forms. Both measure the header's content box.
+      containerNames: ['cellHeader'],
+      containers: {exports: '19.5rem', fullLabels: '34rem'},
       // The editor's roles, each named for what it styles and drawn from the design system's scale.
       // `none`, `fill`, `codeSelection`, `cardBody` and the `article` container name restate ui's tokens
       // under a reference, since the Panda lint takes a token valued `0`, `100%`, a mix or a `calc` as
       // primitive.
       tokens: {
-        containerNames: {article: {value: 'article'}, pageBar: {value: 'pageBar'}}
+        containerNames: {
+          article: {value: 'article'},
+          pageBar: {value: 'pageBar'},
+          cellHeader: {value: 'cellHeader'}
+        }
       },
       semanticTokens: {
         colors: {codeSelection: {value: '{colors.selection}'}, picked: {value: '{colors.selection}'}},
@@ -131,7 +141,9 @@ export default defineConfig({
           cellGap: {DEFAULT: {value: '{sizes.11}'}, coarse: {value: '{sizes.12}'}},
           tipButton: {value: '{sizes.8}'},
           referenceEntry: {value: '{sizes.11}'},
-          renameRefusal: {value: '{sizes.64}'}
+          renameRefusal: {value: '{sizes.64}'},
+          // About six letters of a cell's name, which it keeps before its status gives way.
+          cellNameMin: {value: '{sizes.12}'}
         },
         fontSizes: {
           code: {value: '{fontSizes.0.85}'},

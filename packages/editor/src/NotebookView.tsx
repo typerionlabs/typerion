@@ -33,6 +33,7 @@ import {createEditorRegistry, type EditorRegistry} from '#/editorRegistry.ts';
 import {createSourceEditorSpanMapper} from '#/lib/sourceCoordinates.ts';
 import {ModeSwitch} from '#/ModeSwitch.tsx';
 import {NotebookArticle} from '#/NotebookArticle.tsx';
+import {listValueExports, useNotebookExports} from '#/notebookExports.ts';
 import {NotebookHero} from '#/NotebookHero.tsx';
 import {createNotebookLanguage} from '#/notebookLanguage.ts';
 import type {LanguagePage} from '#/notebookLanguage.ts';
@@ -238,7 +239,12 @@ const NO_PROBLEMS: readonly CellProblem[] = [];
 const NO_RUN_SOURCES: RunSources = new Map();
 const NO_ADMITTED_NAMES: ReadonlySet<string> = new Set();
 const NO_ADMITTED_CELLS: readonly RunCell[] = [];
-const UNCHECKED_CELL = {checked: undefined, runBlock: undefined, isEditedSinceRun: false} as const;
+const UNCHECKED_CELL = {
+  checked: undefined,
+  runBlock: undefined,
+  isEditedSinceRun: false,
+  valueExports: undefined
+} as const;
 
 /** Resolving a package lock keeps the captured author's draft unchanged. */
 const PREVIEW_DRAFT_FIELDS = [
@@ -355,7 +361,13 @@ export function NotebookView({
       if (checking.isOpen && checking.openings === openings && checking.latest === checked) {
         const summary = summarizeCheck(outcome);
         draft?.settle(checked, outcome, summary, runtimeRef.current);
-        dispatch(checkLanded({cells: placeProblems(outcome, sources), summary}));
+        dispatch(
+          checkLanded({
+            cells: placeProblems(outcome, sources),
+            summary,
+            valueExports: listValueExports(outcome)
+          })
+        );
         const updates = outcome.kind === 'checked' ? outcome.result.lockUpdates : undefined;
         if (updates !== undefined && checking.editCount === checked.editCount) {
           dispatch(packageLockUpdated(updates));
@@ -810,6 +822,7 @@ function NotebookCell({
   const figure = readFigure(run.display);
   const problems = computeNotebookCellProblems(cell.checked, textProblems);
   const edits = cell.isEditedSinceRun === true ? 'edited' : 'unedited';
+  const notebookExports = useNotebookExports(row.cell, cell);
   return (
     <CellView
       cell={row.cell}
@@ -822,6 +835,7 @@ function NotebookCell({
       run={run}
       runBlock={cell.runBlock}
       edits={edits}
+      notebookExports={notebookExports}
       links={links}
       authoring={authoring}
       marks={marks}

@@ -1,4 +1,5 @@
 export {blankRStringsAndComments, listPythonCellImports, listRCellImports} from '#/cells/cellImports.ts';
+export {findExportsCell} from '#/cells/exportsCell.ts';
 export {checkIsNodeSpecifier} from '#/cells/nodeSpecifier.ts';
 export {listPythonExports} from '#/cells/pythonCells.ts';
 export {listRExportPositions, listRExports, R_ONLY} from '#/cells/rCells.ts';

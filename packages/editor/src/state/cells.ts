@@ -14,13 +14,15 @@ import {cellAdded, cellRemoved, cellRenamed} from '#/state/notebook.ts';
  * Types.
  */
 
-type CellEntry = {
+export type CellEntry = {
   readonly name: string;
   readonly isEditedSinceRun: boolean;
   /** Why the last press of Run in this cell did nothing. */
   readonly runBlock: string | undefined;
   /** The newest check's problems, placed in the source it checked, or `undefined` before one landed. */
   readonly checked: CheckedCell | undefined;
+  /** The value names the newest check that built found this cell exporting. */
+  readonly valueExports: string[] | undefined;
 };
 
 /** A cell's problems in the source a check read. Plain arrays, as the store keeps its state. */
@@ -37,7 +39,12 @@ export type CheckSummary =
 
 const cellsAdapter = createEntityAdapter<CellEntry, string>({selectId: cell => cell.name});
 
-const FRESH_ENTRY = {isEditedSinceRun: false, runBlock: undefined, checked: undefined} as const;
+const FRESH_ENTRY = {
+  isEditedSinceRun: false,
+  runBlock: undefined,
+  checked: undefined,
+  valueExports: undefined
+} as const;
 
 const initialState = {
   ...createEntityState<CellEntry>(),
@@ -47,10 +54,14 @@ const initialState = {
 /** The view closed its notebook, so nothing of it shows when the next one opens. */
 export const notebookClosed = createAction('notebook/closed');
 
-/** A check landed: each cell's problems, and its word on the notebook. */
+/**
+ * A check landed: each cell's problems, its word on the notebook, and each cell's exported values, or
+ * `undefined` when it built nothing, which keeps the last ones known.
+ */
 export const checkLanded = createAction<{
   readonly cells: Readonly<Record<string, CheckedCell>>;
   readonly summary: CheckSummary;
+  readonly valueExports: Readonly<Record<string, string[]>> | undefined;
 }>('check/landed');
 
 export const cellsSlice = createSlice({
@@ -108,10 +119,14 @@ export const cellsSlice = createSlice({
     });
     builder.addCase(checkLanded, (state, action) => {
       for (const cell of Object.values(state.entities)) {
-        const checked = action.payload.cells[cell.name];
+        const checked = readOwnEntry(action.payload.cells, cell.name);
         // A cell whose check says what the last one did keeps it, so it doesn't draw again.
         if (JSON.stringify(checked) !== JSON.stringify(cell.checked)) {
           cell.checked = checked;
+        }
+        const valueExports = readOwnEntry(action.payload.valueExports, cell.name) ?? cell.valueExports;
+        if (JSON.stringify(valueExports) !== JSON.stringify(cell.valueExports)) {
+          cell.valueExports = valueExports;
         }
       }
     });
@@ -125,3 +140,12 @@ export const cellsSlice = createSlice({
 export const {notebookOpened, cellEdited, runStarted, runBlocked} = cellsSlice.actions;
 
 export const {selectCell, selectRunNotice} = cellsSlice.selectors;
+
+/*
+ * Helpers.
+ */
+
+/** A cell's own entry, never one a cell named like `constructor` inherits from `Object`. */
+function readOwnEntry<T>(entries: Readonly<Record<string, T>> | undefined, cellName: string): T | undefined {
+  return entries !== undefined && Object.hasOwn(entries, cellName) ? entries[cellName] : undefined;
+}

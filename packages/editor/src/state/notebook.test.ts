@@ -12,7 +12,8 @@ import {
   listShapeCells,
   notebookLaidOut,
   notebookSlice,
-  packageLockUpdated
+  packageLockUpdated,
+  selectExportsCellName
 } from '#/state/notebook.ts';
 import type {NotebookShape} from '#/state/notebook.ts';
 
@@ -52,6 +53,16 @@ test('a cell moves one step, and a move past either end changes nothing', () => 
 
   expect(readNames(up)).toEqual(['a', 'c', 'b']);
   expect(readNames(pastTop)).toEqual(['a', 'b', 'c']);
+});
+
+test('the exports cell follows a move and passes over text added after it', () => {
+  const moved = notebookSlice.reducer(LAID_OUT, cellMoved({id: 'c', step: -1}));
+  const text = {...computeCell('outro'), language: 'md'} as const;
+  const withText = notebookSlice.reducer(moved, cellAdded({afterId: 'b', cell: text}));
+
+  expect(selectExportsCellName({notebook: LAID_OUT})).toBe('c');
+  expect(selectExportsCellName({notebook: moved})).toBe('b');
+  expect(selectExportsCellName({notebook: withText})).toBe('b');
 });
 
 test('the preview follows its cell through a rename, and falls back to the first figure once it is deleted', () => {

@@ -257,6 +257,79 @@ test.each(['rename', 'add', 'move', 'delete'] as const)(
   }
 );
 
+test("the exports marker sits on the last code cell, follows a move, and lists the check's names", async () => {
+  const screen = await render(
+    <Page
+      host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
+      queryClient={new QueryClient()}
+      id={SAMPLE_ID}
+    />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  const opening = state.checks[0]!;
+  const checked = successfulCheck(opening.notebook);
+  if (checked.kind !== 'checked' || checked.result.built === undefined) {
+    throw new Error('The sample check must build.');
+  }
+  const valueExportsByCell = new Map([
+    ['circle', {names: ['radius'], completeness: 'complete'}],
+    ['area', {names: ['area'], completeness: 'complete'}]
+  ] as const);
+  opening.resolve({
+    ...checked,
+    result: {...checked.result, built: {...checked.result.built, valueExportsByCell}}
+  });
+  const circle = screen.getByRole('article', {name: 'Cell circle'});
+  const area = screen.getByRole('article', {name: 'Cell area'});
+  await expect.element(area.getByRole('button', {name: 'Notebook exports'})).toBeVisible();
+  expect(circle.getByRole('button', {name: 'Notebook exports'}).query()).toBeNull();
+
+  await userEvent.click(screen.getByRole('button', {name: 'Actions for cell area'}));
+  await userEvent.click(screen.getByRole('menuitem', {name: 'Move up', exact: true}));
+  await userEvent.click(circle.getByRole('button', {name: 'Notebook exports'}));
+
+  await expect.element(screen.getByRole('list', {name: 'Exported names'})).toHaveTextContent('radius');
+  expect(area.getByRole('button', {name: 'Notebook exports'}).query()).toBeNull();
+  await userEvent.keyboard('{Escape}');
+  const circleMenu = screen.getByRole('button', {name: 'Actions for cell circle'});
+  await userEvent.click(circleMenu);
+  await userEvent.click(screen.getByRole('menuitem', {name: 'Notebook exports'}));
+  const card = screen.getByRole('dialog', {name: 'Notebook exports'});
+  await expect.element(card.getByRole('list', {name: 'Exported names'})).toHaveTextContent('radius');
+  await userEvent.keyboard('{Escape}');
+  await expect.element(card).not.toBeInTheDocument();
+  await expect.element(circleMenu).toHaveFocus();
+  await userEvent.click(screen.getByRole('button', {name: 'Actions for cell area'}));
+  await expect.element(screen.getByRole('menuitem', {name: 'Delete'})).toBeVisible();
+  expect(screen.getByRole('menuitem', {name: 'Notebook exports'}).query()).toBeNull();
+});
+
+test('the exports marker lists a type typed into its cell once the check of that text lands', async () => {
+  const screen = await render(
+    <Page
+      host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
+      queryClient={new QueryClient()}
+      id={OTHER_ID}
+    />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  state.checks[0]!.resolve(successfulCheck(state.checks[0]!.notebook));
+  const editor = await vi.waitFor(() => {
+    const content = document.querySelector<HTMLElement>('.cm-content[aria-label="Source of cell other"]');
+    expect(content).not.toBeNull();
+    return content!;
+  });
+  await userEvent.click(editor);
+  await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}');
+  await userEvent.keyboard('export type Band = number;');
+  await vi.waitFor(() => expect(state.checks).toHaveLength(2));
+
+  state.checks[1]!.resolve(successfulCheck(state.checks[1]!.notebook));
+  await userEvent.click(screen.getByRole('button', {name: 'Notebook exports'}));
+
+  await expect.element(screen.getByRole('list', {name: 'Exported names'})).toHaveTextContent('Band');
+});
+
 test('Retry replaces both the failed host and its iframe and forwards package URLs again', async () => {
   const screen = await render(
     <Page

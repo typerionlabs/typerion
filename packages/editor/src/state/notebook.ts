@@ -3,9 +3,10 @@
  * here so its preview follows typing.
  */
 
-import {createEntityAdapter, createSlice} from '@reduxjs/toolkit';
+import {createEntityAdapter, createSelector, createSlice} from '@reduxjs/toolkit';
 import type {EntityState, PayloadAction} from '@reduxjs/toolkit';
 import type {Cell, Lock, LockEntry, Notebook, ReadPart} from '@typerionlabs/format';
+import {findExportsCell} from '@typerionlabs/format/cells';
 import type {DataSettings} from '@typerionlabs/format/data';
 
 import {readDefaultNameNumber} from '#/cellNames.ts';
@@ -49,6 +50,12 @@ const NEW_ROW_ID_PREFIX = 'new-';
 const rowsAdapter = createEntityAdapter<CellRow, string>({selectId: row => row.id});
 
 const rowSelectors = rowsAdapter.getSelectors();
+
+/** Read once per change to the rows, since every cell asks. */
+const selectExportsCellNameOfRows = createSelector(
+  [rowSelectors.selectAll],
+  rows => findExportsCell(rows.map(row => row.cell))?.name
+);
 
 const initialState: NotebookShape = {
   notebookId: undefined,
@@ -205,7 +212,9 @@ export const notebookSlice = createSlice({
     /** The shape of `notebookId`, or `undefined` while another notebook's is in the store. */
     selectShape: (state, notebookId: string): NotebookShape | undefined =>
       state.notebookId === notebookId ? state : undefined,
-    selectRows: (state): readonly CellRow[] => rowSelectors.selectAll(state.rows)
+    selectRows: (state): readonly CellRow[] => rowSelectors.selectAll(state.rows),
+    /** The name of the cell whose exports are the notebook's, which follows every move and edit. */
+    selectExportsCellName: (state): string | undefined => selectExportsCellNameOfRows(state.rows)
   }
 });
 
@@ -225,7 +234,7 @@ export const {
   dataCellChanged
 } = notebookSlice.actions;
 
-export const {selectShape, selectRows} = notebookSlice.selectors;
+export const {selectShape, selectRows, selectExportsCellName} = notebookSlice.selectors;
 
 /*
  * Helpers.

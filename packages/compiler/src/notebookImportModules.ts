@@ -1,5 +1,5 @@
 import type {Notebook} from '@typerionlabs/format';
-import {listTypeScriptImports} from '@typerionlabs/format/cells';
+import {findExportsCell, listTypeScriptImports} from '@typerionlabs/format/cells';
 import type {TypeScriptImport} from '@typerionlabs/format/cells';
 import {tokenizer} from 'acorn';
 
@@ -40,7 +40,7 @@ export function selectImportedNotebook(
   notebook: Notebook,
   imports: readonly NotebookSourceImport[]
 ): ImportedNotebookSelection {
-  const entryCell = notebook.cells.findLast(cell => cell.language !== 'md')?.name;
+  const entryCell = findExportsCell(notebook.cells)?.name;
   const cellNames = new Set(notebook.cells.map(cell => cell.name));
   const reachable = new Set(entryCell === undefined ? [] : [entryCell]);
   const edges = new Map<string, string[]>();

@@ -93,7 +93,10 @@ const languageBadge = css({
 
 const cellHeading = css({
   display: 'flex',
-  minWidth: 'none',
+  // Shrinking shares a shortfall by weight, and any share at all ellipsizes the status. This weight
+  // leaves the status less than a layout unit, a sixty-fourth of a pixel, while the name has room.
+  flexShrink: 1000000,
+  minWidth: 'cellNameMin',
   fontFamily: 'code',
   fontSize: 'code',
   fontWeight: 'name'

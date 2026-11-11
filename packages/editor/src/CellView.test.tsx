@@ -339,6 +339,7 @@ test('prose creates its pluggable source surface only while editing', async () =
     <Provider store={createEditorStore()}>
       <CellView
         cell={cell}
+        notebookExports={undefined}
         renderSource={renderSource}
         links={IDLE_LINKS}
         problems={[]}
@@ -641,6 +642,7 @@ function RunningCell({language, runs}: {language: CellLanguage; runs?: RunStore}
     <Provider store={store}>
       <CellView
         cell={cell}
+        notebookExports={undefined}
         problems={[]}
         run={run}
         runBlock={undefined}
@@ -692,6 +694,7 @@ function TextCell({
     <Provider store={store}>
       <CellView
         cell={cell}
+        notebookExports={undefined}
         renderSource={sourceLinks => (
           <CellEditor
             cell={cell}

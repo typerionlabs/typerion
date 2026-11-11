@@ -2,6 +2,7 @@ import type {ReadPart} from '@typerionlabs/format';
 import {
   addGlyph,
   downloadGlyph,
+  exportGlyph,
   fileTableGlyph,
   deleteGlyph,
   IconButton,
@@ -11,12 +12,14 @@ import {
   MenuSeparator,
   MenuTrigger,
   moreHorizontalGlyph,
+  Popover,
   renameGlyph,
   previewGlyph,
   useIsHydrated
 } from '@typerionlabs/ui';
 import {useEffect, useId, useState} from 'react';
 
+import {ExportsCard} from '#/NotebookExportsBadge.tsx';
 import type {DataGridActions} from '#/types/dataGrid.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -59,16 +62,24 @@ const NO_PREVIEW_KEYS = [] as const;
 export function CellMenu({
   cellName,
   actions,
-  dataActions
+  dataActions,
+  notebookExports
 }: {
   readonly cellName: string;
   readonly actions: CellActions;
   readonly dataActions?: DataGridActions | 'loading' | undefined;
+  /** The names the notebook shares, given only to the cell whose exports they are. */
+  readonly notebookExports: readonly string[] | undefined;
 }) {
   const isHydrated = useIsHydrated();
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [exportsAnchor, setExportsAnchor] = useState<HTMLElement | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const buttonId = useId();
+  // A cell that stops being the exports cell closes the card, so it never reopens unasked.
+  if (notebookExports === undefined && exportsAnchor !== null) {
+    setExportsAnchor(null);
+  }
 
   useEffect(() => {
     if (!isConfirmingDelete) {
@@ -80,6 +91,16 @@ export function CellMenu({
     }, DELETE_CONFIRM_MS);
     return () => window.clearTimeout(timer);
   }, [isConfirmingDelete]);
+
+  const openExports = (): void => {
+    setIsConfirmingDelete(false);
+    // The card opens once the menu has closed, from its button, so closing the card returns there.
+    window.setTimeout(() => {
+      const button = document.getElementById(buttonId);
+      button?.focus();
+      setExportsAnchor(button);
+    });
+  };
 
   const act = (key: string | number): void => {
     if (key === 'code' || key === 'output' || key === 'preview') {
@@ -118,6 +139,14 @@ export function CellMenu({
     });
   };
 
+  const chooseAction = (key: string | number): void => {
+    if (key === 'exports') {
+      openExports();
+      return;
+    }
+    act(key);
+  };
+
   return (
     <>
       <MenuTrigger
@@ -136,7 +165,7 @@ export function CellMenu({
           size="sm"
           isDisabled={!isHydrated}
         />
-        <Menu placement="bottom end" onAction={act}>
+        <Menu placement="bottom end" onAction={chooseAction}>
           <MenuItem id="rename" icon={renameGlyph}>
             Rename
           </MenuItem>
@@ -192,12 +221,31 @@ export function CellMenu({
               Use as preview
             </MenuItem>
           </MenuSection>
+          {notebookExports !== undefined && (
+            <>
+              <MenuSeparator />
+              <MenuItem id="exports" icon={exportGlyph}>
+                Notebook exports
+              </MenuItem>
+            </>
+          )}
           <MenuSeparator />
           <MenuItem id="delete" icon={deleteGlyph} tone="danger" shouldCloseOnSelect={isConfirmingDelete}>
             {isConfirmingDelete ? 'Press again to delete' : 'Delete'}
           </MenuItem>
         </Menu>
       </MenuTrigger>
+      {notebookExports !== undefined && (
+        <Popover
+          label="Notebook exports"
+          placement="bottom end"
+          isOpen={exportsAnchor !== null}
+          onOpenChange={isOpen => setExportsAnchor(isOpen ? exportsAnchor : null)}
+          triggerRef={{current: exportsAnchor}}
+        >
+          <ExportsCard names={notebookExports} importText={undefined} />
+        </Popover>
+      )}
       <span className={announcementOnly} role="status">
         {announcement}
       </span>

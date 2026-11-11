@@ -12,6 +12,7 @@ import type {CellProblem} from '#/cellProblems.ts';
 import {ConsoleLogList, useIsLongRunning} from '#/cellRuntimeView.tsx';
 import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
+import {NotebookExportsBadge} from '#/NotebookExportsBadge.tsx';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
 import type {CellRun} from '#/runStates.ts';
 import {createStatusSettler} from '#/statusSettler.ts';
@@ -49,6 +50,8 @@ export function CellView(props: {
   /** Why the last press of Run in this cell did nothing. */
   readonly runBlock: string | undefined;
   readonly edits: 'edited' | 'unedited';
+  /** The names the notebook shares, given only to the cell whose exports they are. */
+  readonly notebookExports: readonly string[] | undefined;
   /** A view cell's frame, which draws where its output shows, with its controls under it. */
   readonly view: ReactNode | undefined;
   /** The frame the cell's figure draws in, which its exports' list doesn't repeat as text. */
@@ -74,6 +77,7 @@ export function CellView(props: {
     run,
     runBlock,
     edits,
+    notebookExports,
     view,
     figure,
     onRevealProblem,
@@ -90,6 +94,7 @@ export function CellView(props: {
         status={computeCellStatus(problems, run, edits)}
         run={run}
         authoring={authoring}
+        notebookExports={notebookExports}
         dataActions={dataActions}
         onRun={links.onRun}
         onStop={onStop}
@@ -209,6 +214,7 @@ function TextCellView(props: CellViewProps) {
         status={computeCellStatus(problems, run, edits)}
         run={run}
         authoring={authoring}
+        notebookExports={undefined}
         dataActions={undefined}
         onRun={links.onRun}
         onStop={onStop}
@@ -317,6 +323,7 @@ function CellHeader({
   status,
   run,
   authoring,
+  notebookExports,
   dataActions,
   onRun,
   onStop,
@@ -327,6 +334,7 @@ function CellHeader({
   status: CellStatus;
   run: CellRun;
   authoring: CellAuthoring;
+  notebookExports: readonly string[] | undefined;
   dataActions: DataGridActions | undefined;
   onRun: () => void;
   onStop: () => void;
@@ -338,6 +346,7 @@ function CellHeader({
   return (
     <header className={cellHeader}>
       <CellHeading cellName={cellName} language={language} authoring={authoring} />
+      {renderExportsMarker(notebookExports)}
       <StatusText status={useSettledStatus(isStoppable ? STILL_RUNNING_STATUS : status, run.status)} />
       {isStoppable && (
         <Button size="sm" onPress={onStop} aria-label={`Stop cell ${cellName}`}>
@@ -353,6 +362,7 @@ function CellHeader({
         cellName={cellName}
         actions={authoring.actions}
         dataActions={language === 'data' ? (dataActions ?? 'loading') : undefined}
+        notebookExports={notebookExports}
       />
     </header>
   );
@@ -361,7 +371,7 @@ function CellHeader({
 /** The run status, with a short form on a phone so the name keeps its room beside Run. */
 function StatusText({status}: {status: CellStatus}) {
   return (
-    <span className={cellStatus({tone: status.tone})} role="status">
+    <span className={cellStatus({tone: status.tone})} role="status" title={status.text}>
       <span className={statusFull}>{status.text}</span>
       <span className={statusShort}>{status.shortText}</span>
     </span>
@@ -497,7 +507,13 @@ const cell = css({
   _moreContrast: {borderWidth: 'control.more'}
 });
 
+/** The container a header's parts give way by: the name first, then the exports badge, never the status. */
 const cellHeader = css({
+  containerName: 'cellHeader',
+  containerType: 'inline-size',
+  // A container is its own stack, so it keeps the level a rename's note under it had over the body.
+  position: 'relative',
+  zIndex: 'popup',
   display: 'flex',
   alignItems: 'center',
   gap: 'cell.gap',
@@ -511,14 +527,15 @@ const cellHeader = css({
 
 const cellStatus = cva({
   base: {
-    flex: '1 1 0',
+    // Gives way only once the name is at its minimum, and then truncates. Its title holds the whole.
+    flex: '1 1 auto',
     minWidth: 'none',
     overflow: 'hidden',
+    textOverflow: 'ellipsis',
     fontSize: 'status',
     // Every digit as wide as the next, so "Ran in 3 ms" after "8 ms" draws the same width.
     fontVariantNumeric: 'tabular-nums',
     textAlign: 'end',
-    textOverflow: 'ellipsis',
     whiteSpace: 'nowrap'
   },
   variants: {
@@ -531,9 +548,9 @@ const cellStatus = cva({
   }
 });
 
-const statusFull = css({narrowDown: {display: 'none'}});
+const statusFull = css({'@cellHeader/fullLabelsDown': {display: 'none'}});
 
-const statusShort = css({display: 'none', narrowDown: {display: 'inline'}});
+const statusShort = css({display: 'none', '@cellHeader/fullLabelsDown': {display: 'inline'}});
 
 /** Clips the editor to the cell's rounded corners. The header stays unclipped for its popovers. */
 const cellBody = css({
@@ -653,6 +670,14 @@ const valuePreview = css({
 /*
  * Helpers.
  */
+
+/** The badge on the cell whose exports are the notebook's, and nothing on any other. */
+function renderExportsMarker(names: readonly string[] | undefined): ReactNode {
+  if (names === undefined) {
+    return undefined;
+  }
+  return <NotebookExportsBadge names={names} importText={undefined} />;
+}
 
 function readWaitingFile(run: CellRun): string | undefined {
   if (run.waitingForFile === undefined || run.status === 'running' || run.stop === 'stopped') {
