@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./pages": "./src/pages.ts",
     "./recording": "./src/recording.ts",
+    "./sandbox-config": "./src/sandboxConfig.ts",
     "./schemas": "./src/schemas/messages.ts",
     "./theme": "./src/theme.ts"
   },

@@ -23,7 +23,7 @@ const PACKAGE_ROOT = fileURLToPath(new URL('./', import.meta.url));
 const SANDBOX_ROOT = fileURLToPath(new URL('./src/sandbox/', import.meta.url));
 
 /** Suites that read the disk or serve HTTP, which run in Node rather than a browser. */
-const NODE_SUITES = ['src/sandboxPublisher.test.ts', 'src/pages.test.ts'];
+const NODE_SUITES = ['src/sandboxPublisher.test.ts', 'src/pages.test.ts', 'src/sandboxConfig.test.ts'];
 
 /** Each page a sandbox serves, by the name its built file takes. */
 const SANDBOX_PAGES = ['runtime', 'view', 'display'] as const;

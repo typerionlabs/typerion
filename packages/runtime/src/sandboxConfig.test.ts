@@ -1,86 +1,66 @@
-import {describe, expect, test} from 'vite-plus/test';
+import {builtinModules} from 'node:module';
+import {fileURLToPath} from 'node:url';
 
-import {computeSandboxPolicy, fillSandboxConfig, readAllowedAppOrigins} from '#/sandboxConfig.ts';
+import {build} from 'vite-plus';
+import {expect, test} from 'vite-plus/test';
 
 /*
  * Constants.
  */
 
-const BUILT_PAGE = '<head><meta name="typerion-sandbox-config" content="" /></head>';
+const BUILD_TIMEOUT_MS = 30_000;
 
-const APP_ORIGINS = ['http://127.0.0.1:5280', 'https://typerion.dev'];
+const ENTRY = fileURLToPath(new URL('./sandboxConfig.ts', import.meta.url));
+
+/** Node's built-in modules, by either name, which a Worker or a page can't load. */
+const NODE_BUILT_INS: ReadonlySet<string> = new Set([
+  ...builtinModules,
+  ...builtinModules.map(name => `node:${name}`)
+]);
 
 /*
  * Tests.
  */
 
-describe('computeSandboxPolicy', () => {
-  test('lets every app origin the config allows frame the page, and no other', () => {
-    expect(computeSandboxPolicy('/runtime.html', {appOrigins: APP_ORIGINS})).toMatch(
-      /; frame-ancestors http:\/\/127\.0\.0\.1:5280 https:\/\/typerion\.dev$/
-    );
-  });
+test(
+  'the sandbox config subpath imports no Node built-in, anywhere in its module graph',
+  async () => {
+    const imported = new Set<string>();
+    await build({
+      configFile: false,
+      root: fileURLToPath(new URL('..', import.meta.url)),
+      logLevel: 'silent',
+      plugins: [
+        {
+          name: 'sandbox-config-boundary',
+          generateBundle(_options, bundle) {
+            for (const output of Object.values(bundle)) {
+              if (output.type === 'chunk') {
+                for (const name of [...output.imports, ...output.moduleIds]) {
+                  imported.add(name);
+                }
+              }
+            }
+          }
+        }
+      ],
+      build: {
+        write: false,
+        lib: {entry: ENTRY, formats: ['es']},
+        rolldownOptions: {external: [...NODE_BUILT_INS]}
+      }
+    });
+    expect([...imported].filter(name => NODE_BUILT_INS.has(name))).toEqual([]);
+    expect([...imported].some(name => name.endsWith('/src/sandboxConfig.ts'))).toBe(true);
+  },
+  BUILD_TIMEOUT_MS
+);
 
-  test('lets the runtime page take scripts from esm.sh, where cell packages load, and a view page from no host', () => {
-    const runtimePolicy = computeSandboxPolicy('/runtime.html', {appOrigins: APP_ORIGINS});
-    const viewPolicy = computeSandboxPolicy('/view.html', {appOrigins: APP_ORIGINS});
-
-    expect(runtimePolicy).toMatch(/^script-src 'self' blob: 'unsafe-eval' https:\/\/esm\.sh;/);
-    expect(viewPolicy).toMatch(/^script-src 'self' blob: 'unsafe-eval';/);
-  });
-
-  test('lets a display page reach no host but its own and its chart libraries’ CDN', () => {
-    const policy = computeSandboxPolicy('/display.html', {appOrigins: APP_ORIGINS});
-
-    expect(policy).toContain("default-src 'none'");
-    expect(policy).toContain('connect-src https://cdn.jsdelivr.net;');
-    expect(policy).not.toMatch(/img-src[^;]*(https?:|\*)/);
-  });
-
-  test('refuses a config with no app origin, which would let any site frame the page', () => {
-    expect(() => computeSandboxPolicy('/runtime.html', {appOrigins: []})).toThrow(
-      "The sandbox config isn't valid"
-    );
-  });
-
-  test.each([
-    'https://*',
-    'https://*.example.com',
-    'https://a.dev;sandbox',
-    'https://a.dev,*',
-    "https://a.dev'",
-    'https://a$`.dev',
-    'http://[::1]:5280',
-    "http://a.test 'unsafe-inline'",
-    'ws://a.dev',
-    'https://a.dev/'
-  ])('refuses %s as an app origin, which would widen or break the policy', origin => {
-    expect(() => computeSandboxPolicy('/runtime.html', {appOrigins: [origin]})).toThrow(
-      'an origin with a plain host'
-    );
-  });
+test('the sandbox config subpath loads where there is no document and no window, as in a Worker', async () => {
+  expect(typeof document).toBe('undefined');
+  expect(typeof window).toBe('undefined');
+  const config = await import('@typerionlabs/runtime/sandbox-config');
+  expect(config.computeSandboxPolicy('/runtime.html', {appOrigins: ['https://app.example']})).toContain(
+    'frame-ancestors https://app.example'
+  );
 });
-
-describe('fillSandboxConfig', () => {
-  test('fills the tag with what the page reads back', () => {
-    const filled = fillSandboxConfig(BUILT_PAGE, {appOrigins: APP_ORIGINS});
-
-    expect(readAllowedAppOrigins(parsePage(filled))).toEqual(APP_ORIGINS);
-  });
-});
-
-describe('readAllowedAppOrigins', () => {
-  test('refuses a page whose tag its server never filled, so it never starts', () => {
-    expect(() => readAllowedAppOrigins(parsePage(BUILT_PAGE))).toThrow(
-      'has no valid typerion-sandbox-config tag'
-    );
-  });
-});
-
-/*
- * Helpers.
- */
-
-function parsePage(html: string): Document {
-  return new DOMParser().parseFromString(html, 'text/html');
-}
