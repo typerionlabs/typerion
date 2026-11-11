@@ -705,6 +705,12 @@ do not execute cells or parse export previews.
 Column suggestions show the original header and insert a SQL-quoted identifier, doubling embedded
 double quotes. Accepting a suggestion replaces quotes already around the typed name.
 
+Before a query runs, DuckDB checks it against empty tables of the columns each table declares, so an
+unknown column shows on its name as you type. Only a single `SELECT` whose every table is a data cell,
+or a SQL cell with stored columns, is checked. Anything else, such as a file, a URL, a table function
+or a TypeScript table, waits for its run. DuckDB loads for a check only once you edit a SQL cell, or
+focus one on a fast connection that isn't saving data, never when a notebook only opens or in Preview.
+
 ## Editing and runs
 
 Add, rename, reorder and delete cells from their controls. Renaming a cell rewrites its readers'

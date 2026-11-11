@@ -1,5 +1,7 @@
+import type {SqlCheckTables} from '#/sandbox/sql/sqlCheck.ts';
 import {createSqlRunner} from '#/sandbox/sql/sqlRunner.ts';
 import type {ViewScope} from '#/sandbox/viewApi.ts';
+import type {SqlCheckAnswer} from '#/schemas/messages.ts';
 
 /*
  * Constants.
@@ -34,6 +36,19 @@ export function createSqlModule(
 /*
  * Helpers.
  */
+
+/**
+ * What DuckDB finds of a query against empty stand-ins of `tables`, in turn with every run. Loads the
+ * engine on the first call.
+ * @sideEffect Queues work on the shared SQL engine.
+ */
+export function checkSqlSource(
+  source: string,
+  tables: SqlCheckTables,
+  signal: AbortSignal
+): Promise<SqlCheckAnswer> {
+  return runner.check(source, tables, signal);
+}
 
 /** @sideEffect Ends SQL's Worker and rejects its outstanding work when the runtime leaves. */
 export function disposeSqlRuntime(): void {

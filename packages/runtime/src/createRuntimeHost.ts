@@ -1,3 +1,4 @@
+import type {ResultColumn} from '@typerionlabs/format';
 import * as v from 'valibot';
 
 import {checkOwnsViewFrame, computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
@@ -34,13 +35,19 @@ import type {
   HostMessage,
   PackageStores,
   RunCell,
-  RuntimeMessage
+  RuntimeMessage,
+  SqlCheckAnswer
 } from '#/schemas/messages.ts';
 import type {TableMatch, TablePage, TableQuery, TableSelection} from '#/schemas/tables.ts';
 
 /*
  * Types.
  */
+
+type EnvelopeEvent = v.InferOutput<typeof runtimeEnvelopeSchema>['event'];
+
+/** An answer to a question the host asked, which goes to that question rather than the page. */
+type AnswerEvent = Extract<EnvelopeEvent, {readonly type: 'chart-redrawn' | 'table-page' | 'sql-checked'}>;
 
 /**
  * Cell code shares the runtime's origin, so it can still send any message the runtime could about
@@ -94,6 +101,15 @@ export type RuntimeHost = {
    * names its table, so a page of a run before the cell's last display is told apart.
    */
   readonly queryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
+  /**
+   * What DuckDB finds of a query against empty tables of the columns each of `tables` declares,
+   * without running it. `unchecked` when it isn't one the runtime checks, a newer check replaced it,
+   * or the runtime isn't ready. The first check loads the SQL engine.
+   */
+  readonly checkSql: (
+    source: string,
+    tables: Readonly<Record<string, readonly ResultColumn[]>>
+  ) => Promise<SqlCheckAnswer>;
   /**
    * Redraws the current retained Matplotlib figure without evaluating its author.
    * Reset with `undefined` limits. Retired figures and cancelled queries resolve to `undefined`.
@@ -195,6 +211,9 @@ export const MAX_MESSAGES_PER_SECOND = 8000;
  */
 const MAX_TRACKED_RUNS = 50;
 
+/** The answer to a SQL check the runtime couldn't give: one it never asked, or a newer one replaced. */
+const UNCHECKED_SQL: SqlCheckAnswer = {outcome: 'unchecked'};
+
 /** Each message type the runtime sends, which keys the problems logged, so forged keys can't grow it. */
 const RUNTIME_MESSAGE_TYPES: ReadonlySet<unknown> = new Set(
   runtimeMessageSchema.options.map(option => option.entries.type.literal)
@@ -290,6 +309,7 @@ export function createRuntimeHost(
     }
   };
   const queries = createTableQueries();
+  const sqlChecks = createSqlChecks();
   const generationByCell = new Map<string, number>();
   const forgetUntrackedGenerations = (): void => {
     for (const name of generationByCell.keys()) {
@@ -343,7 +363,9 @@ export function createRuntimeHost(
     }
     return state.second.count <= MAX_MESSAGES_PER_SECOND;
   };
-  const checkIsExpected = (message: Exclude<RuntimeMessage, {readonly type: 'table-page'}>): boolean => {
+  const checkIsExpected = (
+    message: Exclude<RuntimeMessage, {readonly type: 'table-page' | 'sql-checked'}>
+  ): boolean => {
     if (message.type === 'ready') {
       return !state.isReady;
     }
@@ -446,6 +468,25 @@ export function createRuntimeHost(
     }
     return admitPickMessage(data);
   };
+  /**
+   * Whether `message` answers a question the host asked, which it hands to that question.
+   * @sideEffect Settles the question `message` answers.
+   */
+  const takeAnswer = (message: EnvelopeEvent): message is AnswerEvent => {
+    if (message.type === 'chart-redrawn') {
+      chartQueries.answer(message);
+      return true;
+    }
+    if (message.type === 'table-page') {
+      queries.answer(message.requestId, message.page);
+      return true;
+    }
+    if (message.type === 'sql-checked') {
+      sqlChecks.answer(message.requestId, message.answer);
+      return true;
+    }
+    return false;
+  };
   const handleMessage = (event: MessageEvent): void => {
     // The rate is checked before the message's data is read, which is where a huge one costs.
     if (!checkIsFromFrame(event, frame, sandboxOrigin) || !checkIsWithinRate()) {
@@ -462,15 +503,7 @@ export function createRuntimeHost(
     if (checkIsRetiredCellMessage(envelope, generationByCell)) {
       return;
     }
-    if (message.type === 'chart-redrawn') {
-      chartQueries.answer(message);
-      return;
-    }
-    if (message.type === 'table-page') {
-      queries.answer(message.requestId, message.page);
-      return;
-    }
-    if (!checkIsExpected(message)) {
+    if (takeAnswer(message) || !checkIsExpected(message)) {
       return;
     }
     markRead(message);
@@ -749,6 +782,21 @@ export function createRuntimeHost(
       send({channel: RUNTIME_CHANNEL, type: 'query-table', requestId, cellName, query});
       return page;
     },
+    checkSql: (source, tables) => {
+      const isAskable = v.is(hostMessageSchema, {
+        channel: RUNTIME_CHANNEL,
+        type: 'check-sql',
+        requestId: 0,
+        source,
+        tables
+      });
+      if (!state.isReady || state.isDisposed || !isAskable) {
+        return Promise.resolve(UNCHECKED_SQL);
+      }
+      const {requestId, answer} = sqlChecks.ask();
+      send({channel: RUNTIME_CHANNEL, type: 'check-sql', requestId, source, tables});
+      return answer;
+    },
     setTableSelection: (cellName, rowIds, revision) =>
       sendPicks({
         channel: RUNTIME_CHANNEL,
@@ -780,6 +828,7 @@ export function createRuntimeHost(
       fileChoices.clear();
       window.removeEventListener('message', handleMessage);
       queries.letGoAll();
+      sqlChecks.letGo();
     },
     redrawChart: chartQueries.redrawChart
   };
@@ -1322,6 +1371,39 @@ function parseChartRequest(request: ChartRequest): ChartRequest {
     throw new TypeError('These chart limits cannot be used: Invalid request.');
   }
   return parsed.output;
+}
+
+/** The one SQL check waiting for its answer. A newer check lets the older go unchecked. */
+function createSqlChecks(): {
+  readonly ask: () => {readonly requestId: number; readonly answer: Promise<SqlCheckAnswer>};
+  readonly answer: (requestId: number, answer: SqlCheckAnswer) => void;
+  readonly letGo: () => void;
+} {
+  const state: {
+    nextRequestId: number;
+    waiting: {readonly requestId: number; readonly resolve: (answer: SqlCheckAnswer) => void} | undefined;
+  } = {nextRequestId: 0, waiting: undefined};
+  const settle = (answer: SqlCheckAnswer): void => {
+    state.waiting?.resolve(answer);
+    state.waiting = undefined;
+  };
+  return {
+    ask: () => {
+      settle(UNCHECKED_SQL);
+      const requestId = state.nextRequestId;
+      state.nextRequestId += 1;
+      const answer = new Promise<SqlCheckAnswer>(resolve => {
+        state.waiting = {requestId, resolve};
+      });
+      return {requestId, answer};
+    },
+    answer: (requestId, answer) => {
+      if (state.waiting?.requestId === requestId) {
+        settle(answer);
+      }
+    },
+    letGo: () => settle(UNCHECKED_SQL)
+  };
 }
 
 /**

@@ -55,7 +55,7 @@ import {
   untrack
 } from '#/sandbox/signals.ts';
 import type {Signal, StateSignal} from '#/sandbox/signals.ts';
-import {disposeSqlRuntime} from '#/sandbox/sql/sqlModule.ts';
+import {checkSqlSource, disposeSqlRuntime} from '#/sandbox/sql/sqlModule.ts';
 import {computeTableData, computeTableDisplay} from '#/sandbox/tables.ts';
 import {createTableSelections, type DroppedPicks} from '#/sandbox/tableSelection.ts';
 import type {TablePicks} from '#/sandbox/tableSelection.ts';
@@ -96,6 +96,7 @@ import {
 import type {
   FrameTheme,
   HostMessage,
+  SqlCheckAnswer,
   LaneCell,
   LogLevel,
   PackagePin,
@@ -261,6 +262,7 @@ const HOST_MESSAGE_HANDLERS: {
   'set-theme': message => setTheme(message.theme),
   'set-control': message => moveControl(message),
   'query-table': message => answerTableQuery(message),
+  'check-sql': message => void answerSqlCheck(message),
   'redraw-chart': message => void answerChartQuery(message),
   'set-table-selection': message =>
     withTableSelectionGeneration(generationByCell.get(message.cellName), () =>
@@ -316,6 +318,9 @@ const moduleUrlByCell = new Map<string, string>();
 const cellNameByModuleUrl = new Map<string, string>();
 
 const runByCell = new Map<string, CellRun>();
+
+/** The SQL check waiting or running, which a newer one drops before it starts. */
+const sqlCheck: {controller: AbortController | undefined} = {controller: undefined};
 
 const generationByCell = new Map<string, number>();
 
@@ -828,6 +833,24 @@ function checkNeedsFileBodyRun(cellRun: CellRun): boolean {
 
 function checkIsNativeLanguage(language: CellLanguage): language is LaneLanguage {
   return language === 'python' || language === 'r';
+}
+
+/**
+ * Answers a check of a query, after dropping any older check that hasn't started, since typing has
+ * moved past it. A dropped or failed check answers with nothing.
+ * @sideEffect Queues work on the SQL engine, which loads on the first check.
+ */
+async function answerSqlCheck(message: Extract<HostMessage, {readonly type: 'check-sql'}>): Promise<void> {
+  sqlCheck.controller?.abort(new Error('A newer check replaced this one.'));
+  const controller = new AbortController();
+  sqlCheck.controller = controller;
+  const answer = await checkSqlSource(message.source, message.tables, controller.signal).catch(
+    (): SqlCheckAnswer => ({outcome: 'unchecked'})
+  );
+  if (sqlCheck.controller === controller) {
+    sqlCheck.controller = undefined;
+  }
+  postToHost({type: 'sql-checked', requestId: message.requestId, answer});
 }
 
 /** @sideEffect Answers only against the current table and, for chart points, its current control. */

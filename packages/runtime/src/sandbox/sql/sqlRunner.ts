@@ -14,6 +14,8 @@ import {checkIsSignal} from '#/sandbox/signals.ts';
 import {loadSqlDatabase} from '#/sandbox/sql/duckdb.ts';
 import type {SqlDatabase} from '#/sandbox/sql/duckdb.ts';
 import {readSelectSyntax, rewritePickPredicates} from '#/sandbox/sql/pickPredicates.ts';
+import {checkSqlQuery, SqlCheckCleanupError} from '#/sandbox/sql/sqlCheck.ts';
+import type {SqlCheckTables} from '#/sandbox/sql/sqlCheck.ts';
 import {
   categoryComparisonName,
   computeBinding,
@@ -31,6 +33,7 @@ import type {ColumnPlan, InputColumn} from '#/sandbox/sql/sqlValues.ts';
 import {attachTableColumns} from '#/sandbox/tableColumns.ts';
 import type {TableRow} from '#/sandbox/tables.ts';
 import {MAX_ERROR_LENGTH} from '#/schemas/messages.ts';
+import type {SqlCheckAnswer} from '#/schemas/messages.ts';
 import {MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 
 /*
@@ -44,6 +47,8 @@ export type SqlRunner = {
     parameters: Readonly<Record<string, unknown>>,
     signal: AbortSignal
   ) => Promise<readonly TableRow[]>;
+  /** Binds a query against empty stand-ins of `tables` without running it, in turn with every run. */
+  readonly check: (source: string, tables: SqlCheckTables, signal: AbortSignal) => Promise<SqlCheckAnswer>;
   readonly dispose: () => void;
 };
 
@@ -138,22 +143,37 @@ export function createSqlRunner(): SqlRunner {
       throw error;
     }
   };
+  /**
+   * Queues `work` after everything asked before it, on the engine as it stands then, which it opens on
+   * first use. A failed engine is replaced for work asked after the failure.
+   * @sideEffect Extends the queue, and may load the engine.
+   */
+  const enqueue = <Value>(
+    signal: AbortSignal,
+    work: (opened: Opened, generation: SqlGeneration) => Promise<Value>
+  ): Promise<Value> => {
+    if (state.generation.failure !== undefined) {
+      state.generation = {opening: undefined, failure: undefined};
+    }
+    // An invocation owns this generation even when another query has not finished starting it.
+    const generation = state.generation;
+    const operation = state.tail.then(async () => {
+      signal.throwIfAborted();
+      if (state.isDisposed) {
+        throw new Error('This SQL runtime was disposed.');
+      }
+      const opened = await read(generation);
+      signal.throwIfAborted();
+      return work(opened, generation);
+    });
+    state.tail = operation.catch(() => undefined);
+    return untilAborted(operation, [signal, lifetime.signal]);
+  };
   return {
     run: (source, tables, parameters, signal) => {
       const values = readValues(parameters);
       const inputs = readValues(tables);
-      if (state.generation.failure !== undefined) {
-        state.generation = {opening: undefined, failure: undefined};
-      }
-      // An invocation owns this generation even when another query has not finished starting it.
-      const generation = state.generation;
-      const operation = state.tail.then(async () => {
-        signal.throwIfAborted();
-        if (state.isDisposed) {
-          throw new Error('This SQL runtime was disposed.');
-        }
-        const opened = await read(generation);
-        signal.throwIfAborted();
+      return enqueue(signal, (opened, generation) => {
         const failure: QueryFailure = {hasError: false, error: undefined, cleanupError: undefined};
         return Promise.race([
           runQuery(opened, source, inputs, values, signal, failure, error => {
@@ -173,12 +193,24 @@ export function createSqlRunner(): SqlRunner {
             throw stopped;
           })
         ]);
-      });
-      state.tail = operation.catch(() => undefined);
-      return untilAborted(operation, [signal, lifetime.signal]).catch((error: unknown) => {
+      }).catch((error: unknown) => {
         throw new Error(cleanSqlError(error));
       });
     },
+    check: (source, tables, signal) =>
+      enqueue(signal, async (opened, generation) => {
+        try {
+          return await checkSqlQuery(opened.connection, source, tables, signal);
+        } catch (error) {
+          if (!(error instanceof SqlCheckCleanupError)) {
+            return {outcome: 'unchecked'};
+          }
+          // A check that couldn't clean up retires the engine, so the next run starts from nothing.
+          failGeneration(generation, error);
+          opened.dispose();
+          throw error;
+        }
+      }),
     dispose: () => {
       state.isDisposed = true;
       lifetime.abort(new Error('This SQL runtime was disposed.'));

@@ -25,7 +25,7 @@ type NumericTypeState = {
  * Constants.
  */
 
-const TYPE_BY_KIND: Readonly<Record<ResultColumnType, string>> = {
+export const TYPE_BY_KIND: Readonly<Record<ResultColumnType, string>> = {
   number: 'DOUBLE',
   text: 'VARCHAR',
   boolean: 'BOOLEAN',

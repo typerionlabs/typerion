@@ -3,6 +3,7 @@
  * receives before it reads one.
  */
 
+import type {ResultColumnType} from '@typerionlabs/format';
 import {createPythonPackageEnvironmentSchema} from '@typerionlabs/python/schemas';
 import * as v from 'valibot';
 
@@ -29,7 +30,13 @@ import {
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {exportsSchema, legendEntriesSchema, logEntriesSchema, textSchema} from '#/schemas/outputValues.ts';
 import type {legendEntrySchema, LOG_LEVELS} from '#/schemas/outputValues.ts';
-import {rowIdsSchema, tableMatchSchema, tablePageSchema, tableQuerySchema} from '#/schemas/tables.ts';
+import {
+  MAX_TABLE_COLUMNS,
+  rowIdsSchema,
+  tableMatchSchema,
+  tablePageSchema,
+  tableQuerySchema
+} from '#/schemas/tables.ts';
 
 export {
   LOG_LEVELS,
@@ -105,6 +112,12 @@ export const MAX_TICK_MS = 100;
 /** More cells than a notebook removes at once, so a forged list is refused before its entries are read. */
 export const MAX_DROP_CELLS = 10_000;
 
+/** More tables than a query reads, so a forged check is refused before its tables are read. */
+export const MAX_CHECKED_TABLES = 64;
+
+/** A query longer than any an author writes, so a forged check is refused before it's parsed. */
+export const MAX_CHECKED_SOURCE_LENGTH = 1_000_000;
+
 /*
  * Schemas.
  */
@@ -122,6 +135,38 @@ const revisionSchema = runIdSchema;
 const errorSchema = v.pipe(v.string(), v.maxLength(MAX_ERROR_LENGTH));
 
 const frameThemeSchema = v.picklist(FRAME_THEMES);
+
+/**
+ * Every type a result column declares, listed here since the runtime's config loads this file in Node,
+ * which can't read `format`'s own list. The check below fails to compile when the two differ.
+ */
+const CHECKED_COLUMN_TYPES = [
+  'number',
+  'text',
+  'boolean',
+  'date',
+  'other'
+] as const satisfies readonly ResultColumnType[];
+
+/** A column a table declares, which a check's stand-in table has, empty. */
+const checkedColumnSchema = v.strictObject({
+  name: textSchema,
+  type: v.picklist(CHECKED_COLUMN_TYPES),
+  hasBlank: v.boolean()
+});
+
+/** A name a checked query uses that DuckDB couldn't find, in its words, and that name. */
+const sqlCheckProblemSchema = v.strictObject({message: errorSchema, name: textSchema});
+
+/**
+ * A check's answer: the query binds, it names something that doesn't exist, or it wasn't checked, as
+ * when it isn't a query a check reads or a newer check replaced it.
+ */
+const sqlCheckAnswerSchema = v.variant('outcome', [
+  v.strictObject({outcome: v.literal('binds')}),
+  v.strictObject({outcome: v.literal('problem'), problem: sqlCheckProblemSchema}),
+  v.strictObject({outcome: v.literal('unchecked')})
+]);
 
 const typeScriptCellSchema = v.strictObject({...codeCellMetadataSchema.entries, javascript: v.string()});
 
@@ -332,6 +377,24 @@ export const hostMessageSchema = v.variant('type', [
     cellName: textSchema,
     query: tableQuerySchema
   }),
+  /**
+   * Asks DuckDB whether a query binds against empty tables of the columns each declares, without
+   * running it, answered by `sql-checked`.
+   */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('check-sql'),
+    requestId: requestIdSchema,
+    source: v.pipe(v.string(), v.maxLength(MAX_CHECKED_SOURCE_LENGTH)),
+    tables: v.pipe(
+      v.record(
+        textSchema,
+        v.pipe(v.array(checkedColumnSchema), v.maxLength(MAX_TABLE_COLUMNS), v.readonly())
+      ),
+      v.check(tables => Object.keys(tables).length <= MAX_CHECKED_TABLES),
+      v.readonly()
+    )
+  }),
   v.strictObject({
     channel: channelSchema,
     type: v.literal('redraw-chart'),
@@ -497,6 +560,13 @@ export const runtimeMessageSchema = v.variant('type', [
     requestId: requestIdSchema,
     page: v.optional(tablePageSchema)
   }),
+  /** What DuckDB found of a checked query. */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('sql-checked'),
+    requestId: requestIdSchema,
+    answer: sqlCheckAnswerSchema
+  }),
   /** A match whose manually included IDs lost rows, without enumerating the uncapped matched rows. */
   v.strictObject({
     channel: channelSchema,
@@ -621,6 +691,16 @@ export type PackageEcosystem = (typeof PACKAGE_ECOSYSTEMS)[number];
 export type LaneCell = v.InferOutput<typeof pythonCellSchema> | v.InferOutput<typeof rCellSchema>;
 
 export type HostMessage = v.InferOutput<typeof hostMessageSchema>;
+
+export type SqlCheckProblem = v.InferOutput<typeof sqlCheckProblemSchema>;
+
+export type SqlCheckAnswer = v.InferOutput<typeof sqlCheckAnswerSchema>;
+
+/** Fails to compile when `format` declares a result column type the check's list leaves out. */
+type CheckedColumnTypesAreComplete =
+  Exclude<ResultColumnType, (typeof CHECKED_COLUMN_TYPES)[number]> extends never ? true : never;
+const CHECKED_COLUMN_TYPES_ARE_COMPLETE: CheckedColumnTypesAreComplete = true;
+void CHECKED_COLUMN_TYPES_ARE_COMPLETE;
 
 export type FrameTheme = v.InferOutput<typeof frameThemeSchema>;
 

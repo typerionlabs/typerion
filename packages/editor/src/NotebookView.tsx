@@ -54,6 +54,8 @@ import type {RunSources} from '#/runStates.ts';
 import {moveRunCellName, removeRunCell, useCellRun, useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 import {SourcesEditor} from '#/SourcesEditor.tsx';
+import {useSqlQueryProblems} from '#/sqlQueryChecks.ts';
+import type {SqlQueryProblems} from '#/sqlQueryChecks.ts';
 import {
   cellEdited,
   checkLanded,
@@ -175,6 +177,12 @@ type TextCellProblems = {
   readonly problems: readonly CellProblem[];
 };
 
+/** Problems from other than the compiler, each with the source it read. Only the query's are underlined. */
+type AddedProblems = {
+  readonly prose: TextCellProblems | undefined;
+  readonly query: SqlQueryProblems | undefined;
+};
+
 type SourceNavigation = {
   readonly editors: EditorRegistry;
   source: string;
@@ -203,7 +211,8 @@ type NotebookCellProps = {
   runtimeKey: number;
   links: CellEditorLinks;
   authoring: CellAuthoring;
-  textProblems: TextCellProblems | undefined;
+  /** Problems from other than the compiler, prose's and the query's, each with the source it read. */
+  addedProblems: AddedProblems;
   marks: TextMarks | undefined;
   onTemplateChange: (template: PreparedTextTemplate | undefined) => void;
   runtimeActions: CellRuntimeActions;
@@ -306,13 +315,10 @@ export function NotebookView({
     checkingRef,
     language
   } = useNotebookOpening(notebook, checker);
-  const {hero, rows, text, references, preview, openingId, sourceNavigation} = useNotebookDocument(
-    notebookId,
-    notebook,
-    editors
-  );
   const sandboxOrigin = host.sandboxOrigin(notebookId, notebookStore);
   const runtimeSession = useNotebookRuntime(sandboxOrigin, host.sandboxSeparation, mode, host.packageStores);
+  const {hero, rows, text, queryProblems, references, preview, openingId, sourceNavigation} =
+    useNotebookDocument(notebookId, notebook, editors, runtimeSession.runtimeRef, mode);
   const {
     runs,
     runtimeRef,
@@ -610,7 +616,7 @@ export function NotebookView({
         subscribeToReveals: listener => editors.subscribeToReveals(cell.name, listener)
       }}
       authoring={cellAuthoring}
-      textProblems={text?.cells.get(row.id)}
+      addedProblems={{prose: text?.cells.get(row.id), query: queryProblems.get(cell.name)}}
       marks={text?.marks}
       onTemplateChange={template => publishText(row, template)}
       runtimeActions={{
@@ -817,7 +823,7 @@ function NotebookCell({
   runtimeKey,
   links,
   authoring,
-  textProblems,
+  addedProblems,
   marks,
   onTemplateChange,
   runtimeActions
@@ -827,14 +833,21 @@ function NotebookCell({
   const cell = useEditorSelector(state => selectCell(state, cellName)) ?? UNCHECKED_CELL;
   const run = useCellRun(runs, cellName);
   const figure = readFigure(run.display);
-  const problems = computeNotebookCellProblems(cell.checked, textProblems);
+  const problems = computeNotebookCellProblems(cell.checked, [addedProblems.prose, addedProblems.query]);
   const edits = cell.isEditedSinceRun === true ? 'edited' : 'unedited';
   const notebookExports = useNotebookExports(row.cell, cell);
   return (
     <CellView
       cell={row.cell}
       renderSource={sourceLinks =>
-        computeCellSource(row.cell, cell.checked, readSource, sourceLinks, onDataChange, setDataActions)
+        computeCellSource(
+          row.cell,
+          computeUnderlinedCheck(cell.checked, addedProblems.query),
+          readSource,
+          sourceLinks,
+          onDataChange,
+          setDataActions
+        )
       }
       problems={problems}
       dataActions={dataActions}
@@ -856,19 +869,17 @@ function NotebookCell({
   );
 }
 
+/** The compiler's problems, then each added one's, while it read the source the compiler checked. */
 function computeNotebookCellProblems(
   checked: CheckedCell | undefined,
-  textProblems: TextCellProblems | undefined
+  addedProblems: readonly (TextCellProblems | undefined)[]
 ): readonly CellProblem[] {
-  const checkedProblems = checked?.problems ?? NO_PROBLEMS;
-  if (
-    textProblems !== undefined &&
-    textProblems.source === checked?.source &&
-    textProblems.problems.length > 0
-  ) {
-    return mergeCellProblems(checkedProblems, textProblems.problems);
-  }
-  return checkedProblems;
+  return addedProblems
+    .filter(added => added !== undefined && added.source === checked?.source)
+    .reduce<readonly CellProblem[]>(
+      (problems, added) => mergeCellProblems(problems, added?.problems ?? NO_PROBLEMS),
+      checked?.problems ?? NO_PROBLEMS
+    );
 }
 
 /*
@@ -1102,6 +1113,16 @@ function publishCurrentText(
   );
 }
 
+/** The check with the problems a cell's editor underlines: the compiler's, then the query's while current. */
+function computeUnderlinedCheck(
+  checked: CheckedCell | undefined,
+  query: SqlQueryProblems | undefined
+): CheckedCell | undefined {
+  return checked === undefined
+    ? undefined
+    : {...checked, problems: [...computeNotebookCellProblems(checked, [query])]};
+}
+
 /** Data cells edit source and schema together. CodeMirror owns a code cell's live text. */
 function computeCellSource(
   cell: Cell,
@@ -1248,13 +1269,16 @@ function revealPendingSource(navigation: SourceNavigation): void {
 function useNotebookDocument(
   notebookId: string,
   notebook: Notebook,
-  editors: EditorRegistry
+  editors: EditorRegistry,
+  runtime: RefObject<RuntimeHost | undefined>,
+  mode: NotebookMode
 ): {
   readonly hero: {readonly title: string; readonly summary: string};
   readonly openingId: string;
   readonly preview: string | undefined;
   readonly rows: readonly CellRow[];
   readonly text: NotebookText | undefined;
+  readonly queryProblems: ReadonlyMap<string, SqlQueryProblems>;
   readonly references: string;
   readonly sourceNavigation: ReturnType<typeof useSourceNavigation>;
 } {
@@ -1271,12 +1295,15 @@ function useNotebookDocument(
   const document = shape ?? notebook;
   const references = document.references;
   const sourceNavigation = useSourceNavigation(references, text, editors);
+  const rows = storedRows ?? computeOpeningRows(notebook);
+  const queryProblems = useSqlQueryProblems(rows, runtime, mode);
   return {
     hero: document,
     openingId: textPrefix,
     preview: document.preview,
-    rows: storedRows ?? computeOpeningRows(notebook),
+    rows,
     text,
+    queryProblems,
     references,
     sourceNavigation
   };

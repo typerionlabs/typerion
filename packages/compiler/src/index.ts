@@ -2,6 +2,8 @@ export {buildNotebook} from '#/buildNotebook.ts';
 export {listBuiltInExports} from '#/builtInModules.ts';
 export {checkRenameName} from '#/rename.ts';
 export {readSqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
+export {computeSqlCheckRequest} from '#/sqlQueryCheck.ts';
+export type {SqlCheckRequest} from '#/sqlQueryCheck.ts';
 export type {
   SqlCompletionCatalog,
   SqlCompletionName,

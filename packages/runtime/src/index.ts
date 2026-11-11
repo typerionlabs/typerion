@@ -17,5 +17,6 @@ export type {
   PackageStores,
   RunCell,
   RuntimeMessage,
+  SqlCheckProblem,
   ViewShell
 } from '#/schemas/messages.ts';

@@ -14,7 +14,8 @@
     "./numbers": "./src/numberText.ts",
     "./recording": "./src/recordingHash.ts",
     "./references": "./src/references/index.ts",
-    "./schemas": "./src/schemas/notebook.ts"
+    "./schemas": "./src/schemas/notebook.ts",
+    "./testing/sql": "./src/cells/forgedSql.fixture.ts"
   },
   "scripts": {
     "test": "vp test",

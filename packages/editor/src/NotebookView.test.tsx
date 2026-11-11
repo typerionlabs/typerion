@@ -63,6 +63,7 @@ vi.mock('@typerionlabs/runtime', async importOriginal => {
         setControl: vi.fn(),
         tick: vi.fn(),
         queryTable: vi.fn(async () => undefined),
+        checkSql: vi.fn(async () => ({outcome: 'unchecked' as const})),
         redrawChart: vi.fn(async () => undefined),
         setTableSelection: vi.fn(),
         setTableMatch: vi.fn(),
@@ -76,6 +77,21 @@ vi.mock('@typerionlabs/runtime', async importOriginal => {
 
 /** Another site than the test page's, which no server answers, since these tests never run a cell. */
 const SANDBOX_ORIGIN = 'http://sandbox.localhost:1';
+
+const QUERY_NOTEBOOK = `---
+typerion: 1
+title: 'Queries'
+---
+
+\`\`\`csv {#missions}
+target,launched
+Mars,1965-07-14
+\`\`\`
+
+\`\`\`sql {#launches columns="target:text"}
+select target from cell.missions
+\`\`\`
+`;
 
 /*
  * Tests.
@@ -328,6 +344,49 @@ test('the exports marker lists a type typed into its cell once the check of that
   await userEvent.click(screen.getByRole('button', {name: 'Notebook exports'}));
 
   await expect.element(screen.getByRole('list', {name: 'Exported names'})).toHaveTextContent('Band');
+});
+
+test("an edited SQL cell shows DuckDB's problem before it runs, and only opening asks DuckDB nothing", async () => {
+  const screen = await render(
+    <Page
+      host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN, notebooks: {queries: QUERY_NOTEBOOK}})}
+      queryClient={new QueryClient()}
+      id="queries"
+    />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  state.checks[0]!.resolve(successfulCheck(state.checks[0]!.notebook));
+  const host = state.runtimes[0]!.host;
+  vi.mocked(host.checkSql).mockResolvedValue({
+    outcome: 'problem',
+    problem: {message: 'Referenced column "targt" not found in FROM clause!', name: 'targt'}
+  });
+  await vi.waitFor(() => expect(host.run).toHaveBeenCalledTimes(1));
+  expect(host.checkSql).not.toHaveBeenCalled();
+
+  const editor = await vi.waitFor(() => {
+    const content = document.querySelector<HTMLElement>('.cm-content[aria-label="Source of cell launches"]');
+    expect(content).not.toBeNull();
+    return content!;
+  });
+  await userEvent.click(editor);
+  await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}');
+  await userEvent.keyboard('select targt from cell.missions');
+  await vi.waitFor(() => expect(state.checks).toHaveLength(2));
+  state.checks[1]!.resolve(successfulCheck(state.checks[1]!.notebook));
+
+  await vi.waitFor(() =>
+    expect(host.checkSql).toHaveBeenLastCalledWith('select targt from cell.missions', {
+      'cell.missions': [
+        {name: 'target', type: 'text', hasBlank: false},
+        {name: 'launched', type: 'date', hasBlank: false}
+      ]
+    })
+  );
+  await expect
+    .element(screen.getByText('Referenced column "targt" not found in FROM clause!').first())
+    .toBeVisible();
+  await vi.waitFor(() => expect(editor.querySelector('.cm-lintRange-error')?.textContent).toBe('targt'));
 });
 
 test('Retry replaces both the failed host and its iframe and forwards package URLs again', async () => {
