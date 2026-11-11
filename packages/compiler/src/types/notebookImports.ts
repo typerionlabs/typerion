@@ -13,7 +13,12 @@ export type NotebookSourceImport = {
   readonly span: SourceProblem['span'];
 };
 
-export type NotebookImportFailure = {readonly code: string; readonly message: string};
+export type NotebookImportFailure = {
+  readonly code: string;
+  readonly message: string;
+  /** The notebook found removed, which each importer up the chain names in its own words. */
+  readonly removed?: string;
+};
 
 export type AcquiredNotebookDependency =
   | {readonly kind: 'module'; readonly specifier: string; readonly source: string}

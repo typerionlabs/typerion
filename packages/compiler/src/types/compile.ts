@@ -26,6 +26,8 @@ export type DependencyResolution =
   | {readonly kind: 'found'; readonly source: string}
   | {readonly kind: 'notebook'; readonly snapshot: PublishedNotebookSnapshot}
   | {readonly kind: 'missing'}
+  /** A notebook that was published and is no longer available, which a mistyped address isn't. */
+  | {readonly kind: 'removed'}
   | {readonly kind: 'failed'; readonly reason: string};
 
 export type ProblemSeverity = 'error' | 'warning' | 'info';

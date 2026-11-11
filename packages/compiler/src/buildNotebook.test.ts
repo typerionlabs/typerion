@@ -682,6 +682,32 @@ describe.shuffle('buildNotebook', () => {
     ]);
   });
 
+  it("names a removed import at the import, in its own words, while a mistyped one keeps TypeScript's", async () => {
+    const removed = "import {peak} from 'typerion:lab/gone';\nexport const twice = peak * 2;";
+    const column = removed.indexOf("'typerion:lab/gone'") + 1;
+    const resolve: DependencyResolver = async specifier =>
+      specifier === 'typerion:lab/gone' ? {kind: 'removed'} : {kind: 'missing'};
+
+    const gone = await buildNotebook(tools, readNotebook(removed), resolve);
+    const typo = await buildNotebook(
+      tools,
+      readNotebook("import {peak} from 'typerion:lab/gonne';"),
+      resolve
+    );
+
+    expect(gone.problems).toEqual([
+      {
+        kind: 'cell',
+        cell: 'cell-1',
+        range: {line: 1, column, endLine: 1, endColumn: column + "'typerion:lab/gone'".length},
+        severity: 'error',
+        code: 'notebook-import-removed',
+        message: 'typerion:lab/gone is no longer available. Remove this import or import another notebook.'
+      }
+    ]);
+    expect(typo.problems).toMatchObject([{code: 'ts2307'}]);
+  });
+
   it('keeps the positioned missing-node error in a JSX cell', async () => {
     const statement = "export {missing} from 'typerion:physics/unknown';";
     const notebook = readNotebook(`${statement}\nexport const box = <div>{'Ready'}</div>;`);

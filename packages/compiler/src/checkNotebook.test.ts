@@ -84,6 +84,28 @@ const fetchNotFound: typeof fetch = () => Promise.resolve(new Response(undefined
  */
 
 describe('checkNotebook', () => {
+  it('reports a removed import in the same words the editor shows, as an error', async () => {
+    const source = "---\ntyperion: 1\n---\n\n```ts {#reader}\nimport {peak} from 'typerion:lab/gone';\n```\n";
+
+    const {problems} = await checkNotebook(
+      await loadCompileTools(),
+      source,
+      async () => ({kind: 'removed'}),
+      loadNoRParser
+    );
+
+    expect(problems).toEqual([
+      {
+        cell: 'reader',
+        line: 1,
+        column: 20,
+        severity: 'error',
+        message: 'typerion:lab/gone is no longer available. Remove this import or import another notebook.',
+        language: 'ts'
+      }
+    ]);
+  });
+
   it("types what the resolver finds, reports what it lacks, and notes what it can't check", async () => {
     const {problems, notices} = await checkNotebook(
       await loadCompileTools(),

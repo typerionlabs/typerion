@@ -13,6 +13,9 @@ const LEFT = 'typerion:lab/left';
 const RIGHT = 'typerion:lab/right';
 const SHARED = 'typerion:lab/shared';
 const MODULE = 'typerion:lab/module';
+const MIDDLE = 'typerion:lab/middle';
+/** The pin a publisher kept for a notebook since removed. */
+const GONE = 'b'.repeat(64);
 
 /*
  * Tests.
@@ -61,6 +64,37 @@ describe('acquireNotebookImports', () => {
     });
     expect(result.pins).toEqual({[LEFT]: left.sha256, [RIGHT]: right.sha256});
     expect(resolve).toHaveBeenCalledTimes(5);
+  });
+
+  it('names a removed notebook from each import that reaches it, however deep', async () => {
+    const middle = await publishImportNotebook(source(`import '${SHARED}';`, {[SHARED]: GONE}));
+    const left = await publishImportNotebook(source(`import '${SHARED}';`, {[SHARED]: GONE}));
+    const right = await publishImportNotebook(source(`import '${MIDDLE}';`, {[MIDDLE]: middle.sha256}));
+    const root = readImportNotebook(source(`import '${LEFT}'; import '${RIGHT}';`));
+    const snapshots = new Map([
+      [LEFT, left],
+      [RIGHT, right],
+      [MIDDLE, middle]
+    ]);
+    const resolve: DependencyResolver = async specifier => {
+      const snapshot = snapshots.get(specifier);
+      return snapshot === undefined ? {kind: 'removed'} : {kind: 'notebook', snapshot};
+    };
+
+    const result = await acquireNotebookImports(
+      root,
+      await readFixtureNotebookImports(root),
+      resolve,
+      readFixtureNotebookImports,
+      selectImportedNotebook
+    );
+
+    expect(result.failures.get(LEFT)?.message).toBe(
+      `${LEFT} imports ${SHARED}, which is no longer available. Remove this import or import another notebook.`
+    );
+    expect(result.failures.get(RIGHT)?.message).toBe(
+      `${RIGHT} imports ${SHARED}, which is no longer available. Remove this import or import another notebook.`
+    );
   });
 
   it('rejects an unpinned child without capturing its parent', async () => {

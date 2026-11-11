@@ -37,6 +37,15 @@ type PreparationResult =
   | {readonly prepared?: never; readonly failure: NotebookImportFailure};
 
 /*
+ * Constants.
+ */
+
+const REMOVED_CODE = 'notebook-import-removed';
+
+/** What an author can do about a removed import, whichever notebook in the chain is gone. */
+const REMOVED_REMEDY = 'Remove this import or import another notebook.';
+
+/*
  * Schemas.
  */
 
@@ -44,6 +53,7 @@ const DependencyResolutionSchema = v.variant('kind', [
   v.object({kind: v.literal('found'), source: v.string()}),
   v.object({kind: v.literal('notebook'), snapshot: PublishedNotebookSnapshotSchema}),
   v.object({kind: v.literal('missing')}),
+  v.object({kind: v.literal('removed')}),
   v.object({kind: v.literal('failed'), reason: v.string()})
 ]);
 
@@ -138,11 +148,8 @@ export async function acquireNotebookImports(
     if ('code' in resolution) {
       return {failure: resolution};
     }
-    if (resolution.kind === 'missing') {
-      if (scope === 'root' && knownPin === undefined) {
-        return {};
-      }
-      return {failure: {code: 'notebook-import-missing', message: `Couldn't find ${specifier}.`}};
+    if (resolution.kind === 'removed' || resolution.kind === 'missing') {
+      return readAbsence(resolution.kind, specifier, scope, knownPin);
     }
     if (resolution.kind === 'found') {
       if (knownPin !== undefined) {
@@ -244,6 +251,14 @@ export async function acquireNotebookImports(
     const dependencies = new Map<string, AcquiredNotebookDependency>();
     for (const child of listSpecifiers(selection.imports)) {
       const result = await acquire(child, selection.notebook.lock.imports?.[child], 'published', path);
+      if (result.failure?.removed !== undefined) {
+        const {removed} = result.failure;
+        return {
+          code: REMOVED_CODE,
+          message: `${specifier} imports ${removed}, which is no longer available. ${REMOVED_REMEDY}`,
+          removed
+        };
+      }
       if (result.failure !== undefined) {
         return {
           code: result.failure.code,
@@ -301,6 +316,32 @@ export async function acquireNotebookImports(
 /*
  * Helpers.
  */
+
+/**
+ * A notebook the resolver doesn't have. One that was removed fails wherever it's imported. One never
+ * found fails only where a pin promised it, since an unpinned root import is then just unknown, which
+ * the checker reports in its own words.
+ */
+function readAbsence(
+  kind: 'removed' | 'missing',
+  specifier: string,
+  scope: 'root' | 'published',
+  knownPin: string | undefined
+): ValidatedResolution {
+  if (kind === 'removed') {
+    return {
+      failure: {
+        code: REMOVED_CODE,
+        message: `${specifier} is no longer available. ${REMOVED_REMEDY}`,
+        removed: specifier
+      }
+    };
+  }
+  if (scope === 'root' && knownPin === undefined) {
+    return {};
+  }
+  return {failure: {code: 'notebook-import-missing', message: `Couldn't find ${specifier}.`}};
+}
 
 /** Parses provider results once and names failures before notebook policy. */
 function readProviderResolution(

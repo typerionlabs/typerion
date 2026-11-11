@@ -602,7 +602,7 @@ function describeFailures(
     }
     const range =
       span === undefined ? undefined : computeRange(computeLineStarts(source), span.from, span.to);
-    return [{kind: 'cell', cell, range, severity: 'error', ...failure}];
+    return [{kind: 'cell', cell, range, severity: 'error', code: failure.code, message: failure.message}];
   });
 }
 
