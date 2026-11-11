@@ -1,5 +1,6 @@
 import {useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
+import type {RefObject} from 'react';
 
 import {css} from '#styled-system/css/index.js';
 
@@ -31,12 +32,14 @@ export function NotebookHero({
   title,
   summary,
   onTitleChange,
-  onSummaryChange
+  onSummaryChange,
+  titleRef
 }: {
   readonly title: string;
   readonly summary: string;
   readonly onTitleChange: (title: string) => void;
   readonly onSummaryChange: (summary: string) => void;
+  readonly titleRef?: RefObject<HTMLTextAreaElement | null>;
 }) {
   return (
     <header className={hero}>
@@ -47,6 +50,7 @@ export function NotebookHero({
           placeholder="Untitled"
           maxLength={MAX_TITLE_LENGTH}
           onChange={onTitleChange}
+          fieldRef={titleRef}
         />
       </h1>
       <p className={summaryLine}>
@@ -73,13 +77,15 @@ function HeroField({
   label,
   placeholder,
   maxLength,
-  onChange
+  onChange,
+  fieldRef
 }: {
   value: string;
   label: string;
   placeholder: string;
   maxLength: number;
   onChange: (value: string) => void;
+  fieldRef?: RefObject<HTMLTextAreaElement | null>;
 }) {
   const isHydrated = useIsHydrated();
   const [text, setText] = useState(value);
@@ -145,7 +151,12 @@ function HeroField({
   return (
     <>
       <textarea
-        ref={box}
+        ref={field => {
+          box.current = field;
+          if (fieldRef !== undefined) {
+            fieldRef.current = field;
+          }
+        }}
         className={heroField}
         aria-label={label}
         aria-describedby={isNearLimit ? countId : undefined}

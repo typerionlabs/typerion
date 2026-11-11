@@ -1,5 +1,6 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 import {QueryClient} from '@tanstack/react-query';
+import {Button, SidePanel} from '@typerionlabs/ui';
 import {useState} from 'react';
 import {within} from 'storybook/test';
 
@@ -7,6 +8,8 @@ import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
 import {DraftPage} from '#/DraftPage.tsx';
 import {createMemoryHost, SAMPLE_ID} from '#/host.fixture.ts';
+import type {DraftPanelProps} from '#/types/draftActions.ts';
+import type {DraftIdentity, EditorHost} from '#/types/host.ts';
 
 /*
  * Constants.
@@ -36,13 +39,22 @@ export const Draft: Story = {
   }
 };
 
+export const HostExtensions: Story = {
+  render: args => <DraftStory id={args.id} createHost={createExtendedHost} />
+};
+
+export const MissingDraft: Story = {
+  args: {id: 'missing'},
+  render: args => <DraftStory id={args.id} createHost={createExtendedHost} />
+};
+
 /*
  * Components.
  */
 
-function DraftStory({id}: {id: string}) {
+function DraftStory({id, createHost}: {id: string; createHost?: () => EditorHost}) {
   const [queryClient] = useState(() => new QueryClient());
-  const [host] = useState(() => createMemoryHost({sandboxOrigin: UNSERVED_SANDBOX}));
+  const [host] = useState(() => createHost?.() ?? createMemoryHost({sandboxOrigin: UNSERVED_SANDBOX}));
   return (
     <AppProvider host={host} queryClient={queryClient}>
       <AppShell currentId={id}>
@@ -50,4 +62,43 @@ function DraftStory({id}: {id: string}) {
       </AppShell>
     </AppProvider>
   );
+}
+
+function HostPanel({api, isOpen, onOpen, onClose}: DraftPanelProps) {
+  return (
+    <>
+      {!isOpen && <Button onPress={onOpen}>Open draft tools</Button>}
+      <SidePanel title="Draft tools" isOpen={isOpen} onClose={onClose}>
+        <Button onPress={api.focusTitle}>Go to title</Button>
+      </SidePanel>
+    </>
+  );
+}
+
+function MissingDraftBody({notebookId}: DraftIdentity) {
+  return (
+    <>
+      <h1>Notebook unavailable</h1>
+      <p>The notebook named {notebookId} is not available here.</p>
+    </>
+  );
+}
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Creates isolated draft and navigation state. */
+function createExtendedHost(): EditorHost {
+  return {
+    ...createMemoryHost({sandboxOrigin: UNSERVED_SANDBOX}),
+    slots: {
+      draftAction: api => ({id: 'focus-title', label: 'Focus title', onAction: api.focusTitle}),
+      draftPanel: HostPanel,
+      draftNotFound: MissingDraftBody,
+      settings: [
+        {label: 'Extra choices', render: ({onClose}) => <Button onPress={onClose}>Finish choices</Button>}
+      ]
+    }
+  };
 }

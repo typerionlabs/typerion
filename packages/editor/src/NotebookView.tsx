@@ -166,6 +166,7 @@ type NotebookFrameProps = {
   readonly notebookId: string;
   readonly readNotebook: () => Notebook;
   readonly runAll: () => Promise<void>;
+  readonly focusTitle: () => void;
 };
 
 type TextCellProblems = {
@@ -538,6 +539,7 @@ export function NotebookView({
     setMode,
     onAdmissionChange: next => changeRuntimePresentation(checkingRef.current, runtimeRef.current, next)
   });
+  const {titleRef, focusTitle} = useTitleFocus(mode, presentation.onModeChange, checkingRef);
   const pageActions = useNotebookActions(readNotebook, () => void runNotebook(undefined, 'press'));
 
   // The cells' chrome starts afresh with each notebook, before its first check lands.
@@ -699,7 +701,15 @@ export function NotebookView({
 
   const frame: PageFrameProps = {
     title: hero.title,
-    heading: <NotebookHeading mode={mode} hero={hero} changeHero={changeHero} notices={notices} />,
+    heading: (
+      <NotebookHeading
+        mode={mode}
+        hero={hero}
+        changeHero={changeHero}
+        notices={notices}
+        titleRef={titleRef}
+      />
+    ),
     actions: pageActions.actions,
     modeSwitch: (
       <ModeSwitch
@@ -732,6 +742,7 @@ export function NotebookView({
         notebookId={notebookId}
         readNotebook={readNotebook}
         runAll={() => runNotebook(undefined, 'press')}
+        focusTitle={focusTitle}
       />
     </div>
   );
@@ -752,6 +763,7 @@ function NotebookFrame(props: NotebookFrameProps & {readonly draft: DraftObserve
       notebookId={props.notebookId}
       readNotebook={props.readNotebook}
       runAll={props.runAll}
+      focusTitle={props.focusTitle}
     />
   );
 }
@@ -764,11 +776,12 @@ function DraftFrame({
   frameKey,
   notebookId,
   readNotebook,
-  runAll
+  runAll,
+  focusTitle
 }: NotebookFrameProps & {readonly observation: DraftObservation}) {
   const run = useRunValue(runs, current => current);
   const readiness = deriveDraftReadiness(observation, run, frameKey);
-  return renderFrame(frame, {notebookId, readNotebook, runAll, ...readiness});
+  return renderFrame(frame, {notebookId, readNotebook, runAll, focusTitle, ...readiness});
 }
 
 function NotebookSourcesEditor({
@@ -902,6 +915,47 @@ const checkLine = cva({
 /*
  * Helpers.
  */
+
+/** @sideEffect Reveals Edit and focuses its mounted title when requested. */
+function useTitleFocus(
+  mode: NotebookMode,
+  changeMode: (mode: NotebookMode) => void,
+  opening: RefObject<NotebookChecking>
+) {
+  const titleRef = useRef<HTMLTextAreaElement>(null);
+  const isFocusPending = useRef(false);
+  const presentation = useRef({mode, changeMode});
+  useLayoutEffect(() => {
+    presentation.current.mode = mode;
+    presentation.current.changeMode = changeMode;
+  }, [mode, changeMode]);
+  useLayoutEffect(() => {
+    if (mode === 'edit' && isFocusPending.current) {
+      isFocusPending.current = false;
+      focusMountedTitle(titleRef.current);
+    }
+  }, [mode]);
+  const focusTitle = (): void => {
+    if (!opening.current.isOpen) {
+      throw new Error('This notebook is no longer open.');
+    }
+    if (presentation.current.mode === 'edit') {
+      focusMountedTitle(titleRef.current);
+      return;
+    }
+    isFocusPending.current = true;
+    presentation.current.changeMode('edit');
+  };
+  return {titleRef, focusTitle};
+}
+
+/** @sideEffect Focuses the title without selecting its text. */
+function focusMountedTitle(field: HTMLTextAreaElement | null): void {
+  if (field === null) {
+    throw new Error('The title field is not mounted.');
+  }
+  field.focus();
+}
 
 function useDraftObservation(slots: DraftSlots | undefined): DraftObserver | undefined {
   const [observation, setObservation] = useState<DraftObservation>(INITIAL_DRAFT_OBSERVATION);
@@ -1551,12 +1605,14 @@ function NotebookHeading({
   mode,
   hero,
   changeHero,
-  notices
+  notices,
+  titleRef
 }: {
   mode: NotebookMode;
   hero: Pick<Notebook, 'title' | 'summary'>;
   changeHero: (change: ReturnType<typeof titleChanged | typeof summaryChanged>) => void;
   notices: ReactNode;
+  titleRef: RefObject<HTMLTextAreaElement | null>;
 }): ReactNode {
   return (
     <div className={notebookHeading}>
@@ -1566,6 +1622,7 @@ function NotebookHeading({
           summary={hero.summary}
           onTitleChange={title => changeHero(titleChanged(title))}
           onSummaryChange={summary => changeHero(summaryChanged(summary))}
+          titleRef={titleRef}
         />
       ) : (
         <ReadHeading title={hero.title} summary={hero.summary} />

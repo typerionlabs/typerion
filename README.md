@@ -715,6 +715,16 @@ folded menu. The panel owns its responsive layout and focus. Their `DraftActionA
 notebook on demand, outside render, and reports check and run readiness. `runAll()` waits for admission,
 not completion.
 
+`focusTitle()` reveals Edit when the title is in Preview, then focuses the mounted title without
+selecting text or closing a host-owned panel. `DraftPanelProps.onOpen()` lets an already mounted,
+closed panel request opening, including after an asynchronous result. `onClose()` uses the same
+page-owned panel state.
+
+`slots.draftNotFound` replaces only a missing draft's body, not loading or read errors. It receives
+`DraftIdentity` with the notebook ID and the actual selected store, which may differ from `host.store`.
+Settings section renderers receive `{onClose}` to close the shared dialog after their own work.
+These extensions are optional; hosts that omit them keep the existing page and dialog behavior.
+
 `save()` returns confirmed source and version. After confirmation, `replaceSaved()` pauses autosave
 and calls the host's version-checked replacement. It reopens readable canonical source before retiring
 the old editor. A failed reopen keeps local edits and recovery journals. Stores implement `readSaved`

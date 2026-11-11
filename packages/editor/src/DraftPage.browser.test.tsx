@@ -3,7 +3,7 @@ import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {Button, Sheet} from '@typerionlabs/ui';
-import {StrictMode, useState} from 'react';
+import {StrictMode, useEffect, useEffectEvent, useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
@@ -19,7 +19,7 @@ import {SAVE_DELAY_MS} from '#/draftSaver.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import type {DraftActionApi, DraftPanelProps, DraftSavedSnapshot} from '#/types/draftActions.ts';
-import type {EditorHost, NotebookStore} from '#/types/host.ts';
+import type {DraftIdentity, EditorHost, NotebookStore} from '#/types/host.ts';
 
 /*
  * Constants.
@@ -371,6 +371,41 @@ test('a notebook that is not here says so, with a way home', async () => {
   await expect.element(screen.getByRole('link', {name: 'Go home'})).toHaveAttribute('href', '/');
 });
 
+test('a missing-draft body acts in the selected store and does not replace read errors', async () => {
+  const base = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
+  const selected = createClosedPageStore();
+  const copied = createDeferred<string>();
+  function MissingDraft({notebookId, store}: DraftIdentity) {
+    return (
+      <>
+        <h1>Unavailable draft {notebookId}</h1>
+        <Button onPress={() => void store.create().then(result => copied.resolve(result.id))}>
+          Create replacement
+        </Button>
+      </>
+    );
+  }
+  const host: EditorHost = {...base, slots: {draftNotFound: MissingDraft}};
+  const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  const screen = await render(<Page host={host} queryClient={queryClient} id="missing" store={selected} />);
+  await expect.element(screen.getByRole('heading', {name: 'Unavailable draft missing'})).toBeVisible();
+  await screen.getByRole('button', {name: 'Create replacement'}).click();
+  const replacementId = await copied.promise;
+  onTestFinished(() => selected.remove(replacementId));
+  expect((await selected.list()).map(notebook => notebook.id)).toContain(replacementId);
+  expect((await base.store.list()).map(notebook => notebook.id)).not.toContain(replacementId);
+
+  const unavailable: NotebookStore = {
+    ...selected,
+    open: () => Promise.reject(new Error('Storage unavailable.'))
+  };
+  await screen.rerender(<Page host={host} queryClient={queryClient} id="missing" store={unavailable} />);
+  await expect.element(screen.getByRole('alert')).toHaveTextContent('Storage unavailable.');
+  await expect
+    .element(screen.getByRole('heading', {name: 'Unavailable draft missing'}))
+    .not.toBeInTheDocument();
+});
+
 test('a page whose effects React closes and reopens, as strict mode does, still says where its saves stand', async () => {
   const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
   vi.spyOn(host.store, 'save').mockRejectedValue(new Error('Storage is down.'));
@@ -410,6 +445,86 @@ test('the draft action opens and closes a panel that reads the current notebook 
 
   await screen.getByRole('button', {name: 'Close draft tools'}).click();
   await expect.element(screen.getByRole('dialog', {name: 'Draft tools panel'})).not.toBeInTheDocument();
+});
+
+test('a closed panel opens after its asynchronous answer without reviving a retired notebook', async () => {
+  const first = createDeferred<void>();
+  const second = createDeferred<void>();
+  const firstMounted = createDeferred<void>();
+  const secondMounted = createDeferred<void>();
+  function Panel({api, isOpen, onOpen, onClose}: DraftPanelProps) {
+    const openAfterAnswer = useEffectEvent(() => onOpen());
+    useEffect(() => {
+      const pending = api.notebookId === SAMPLE_ID ? first : second;
+      void pending.promise.then(() => openAfterAnswer());
+      (api.notebookId === SAMPLE_ID ? firstMounted : secondMounted).resolve();
+    }, [api.notebookId]);
+    return isOpen ? (
+      <aside aria-label="Asynchronous draft tools">
+        <Button onPress={onClose}>Close asynchronous tools</Button>
+      </aside>
+    ) : undefined;
+  }
+  const host: EditorHost = {
+    ...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}),
+    slots: {draftPanel: Panel}
+  };
+  const queryClient = new QueryClient();
+  const screen = await render(<Page host={host} queryClient={queryClient} id={SAMPLE_ID} />);
+  await firstMounted.promise;
+  await screen.rerender(<Page host={host} queryClient={queryClient} id={OTHER_ID} />);
+  await secondMounted.promise;
+  first.resolve();
+  await first.promise;
+  await screen.rerender(<Page host={host} queryClient={queryClient} id={OTHER_ID} />);
+  await expect
+    .element(screen.getByRole('complementary', {name: 'Asynchronous draft tools'}))
+    .not.toBeInTheDocument();
+  second.resolve();
+  await expect.element(screen.getByRole('complementary', {name: 'Asynchronous draft tools'})).toBeVisible();
+  await screen.getByRole('button', {name: 'Close asynchronous tools'}).click();
+  await expect
+    .element(screen.getByRole('complementary', {name: 'Asynchronous draft tools'}))
+    .not.toBeInTheDocument();
+});
+
+test('title focus preserves an editing selection and reveals Edit from Preview without closing the panel', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const answer = createDeferred<void>();
+  function Panel({api, isOpen}: DraftPanelProps) {
+    return isOpen ? (
+      <aside aria-label="Title tools">
+        <Button onPress={api.focusTitle}>Focus notebook title</Button>
+        <Button onPress={() => void answer.promise.then(api.focusTitle)}>Focus after answer</Button>
+      </aside>
+    ) : undefined;
+  }
+  const host: EditorHost = {
+    ...createMemoryHost({sandboxOrigin: `http://other.localhost:${SANDBOX_PORT}`}),
+    slots: {
+      draftAction: (_api, openPanel) => ({id: 'title-tools', label: 'Title tools', onAction: openPanel}),
+      draftPanel: Panel
+    }
+  };
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />);
+  const title = screen.getByRole('textbox', {name: 'Title', exact: true});
+  await userEvent.fill(title, 'A useful title');
+  (title.element() as HTMLTextAreaElement).setSelectionRange(2, 5);
+  await screen.getByRole('button', {name: 'Title tools', exact: true}).click();
+  await screen.getByRole('button', {name: 'Focus notebook title'}).click();
+  await expect.element(title).toHaveFocus();
+  expect((title.element() as HTMLTextAreaElement).selectionStart).toBe(2);
+  expect((title.element() as HTMLTextAreaElement).selectionEnd).toBe(5);
+  await screen.getByRole('button', {name: 'Focus after answer'}).click();
+  await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+  await expect.element(screen.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
+  await expect.element(title).not.toBeInTheDocument();
+  answer.resolve();
+  await expect.element(screen.getByRole('radio', {name: 'Edit', exact: true})).toBeChecked();
+  await expect.element(title).toHaveFocus();
+  const field = title.element() as HTMLTextAreaElement;
+  expect(field.selectionStart).toBe(field.selectionEnd);
+  await expect.element(screen.getByRole('complementary', {name: 'Title tools'})).toBeVisible();
 });
 
 test.each(['default', 'selected'] as const)(

@@ -70,7 +70,7 @@ export function SettingsDialog({
           <h3 className={sectionHeading} id={`${hintId}-extra-${index}`}>
             {extra.label}
           </h3>
-          {extra.render()}
+          {extra.render({onClose: () => onOpenChange(false)})}
         </section>
       ))}
     </Dialog>

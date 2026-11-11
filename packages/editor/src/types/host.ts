@@ -81,6 +81,12 @@ export type NotebookStore = {
   readonly remove: (id: string) => Promise<void>;
 };
 
+/** A draft's identity within its store, including when no opening exists. */
+export type DraftIdentity = {
+  readonly notebookId: string;
+  readonly store: NotebookStore;
+};
+
 /** A labelled notebook list with its own storage, addresses and kept-row ownership. */
 export type NotebookGroup = {
   readonly key: string;
@@ -117,12 +123,17 @@ export type EditorHost = {
     readonly routes?: readonly {readonly label: string; readonly href: string; readonly glyph?: Glyph}[];
     readonly corner?: ReactNode;
     readonly frontPage?: ReactNode;
+    /** The body of a draft whose store has no opening. */
+    readonly draftNotFound?: ComponentType<DraftIdentity>;
     /** Additional operations in a notebook's row and title menus. */
     readonly notebookMenuActions?: (
       notebook: Pick<NotebookSummary, 'id' | 'title'>,
       store: NotebookStore
     ) => readonly NotebookMenuAction[];
-    readonly settings?: readonly {readonly label: string; readonly render: () => ReactNode}[];
+    readonly settings?: readonly {
+      readonly label: string;
+      readonly render: (section: {readonly onClose: () => void}) => ReactNode;
+    }[];
   };
   /**
    * The sandbox origin a notebook's cells run on. `store` identifies which of the host's stores holds

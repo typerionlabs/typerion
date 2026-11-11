@@ -28,6 +28,8 @@ export type DraftNotebookAccess = {
   readonly run: DraftRunReadiness;
   /** Waits for admission, not for cells to finish. Read `run` for their completion. */
   readonly runAll: () => Promise<void>;
+  /** Reveals Edit and focuses the title without selecting text. */
+  readonly focusTitle: () => void;
 };
 
 /** Source and version confirmed by the draft's store, never a pending optimistic save. */
@@ -52,6 +54,7 @@ export type DraftActionApi = DraftNotebookAccess & {
 export type DraftPanelProps = {
   readonly api: DraftActionApi;
   readonly isOpen: boolean;
+  readonly onOpen: () => void;
   readonly onClose: () => void;
 };
 

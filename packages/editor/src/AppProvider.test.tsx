@@ -1,6 +1,7 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
-import {Button, Menu, MenuItem, MenuTrigger} from '@typerionlabs/ui';
+import {Button, Dialog, Menu, MenuItem, MenuTrigger} from '@typerionlabs/ui';
+import {useState} from 'react';
 import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
@@ -28,7 +29,12 @@ test('a host menu opens the shared Settings dialog and dismissal returns to its 
     ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
     slots: {
       corner: <SettingsMenu />,
-      settings: [{label: 'Extra choices', render: () => <p>Host settings content</p>}]
+      settings: [
+        {
+          label: 'Extra choices',
+          render: ({onClose}: {onClose: () => void}) => <HostSettings onClose={onClose} />
+        }
+      ]
     }
   };
   const screen = await render(
@@ -46,7 +52,9 @@ test('a host menu opens the shared Settings dialog and dismissal returns to its 
   await userEvent.click(screen.getByRole('menuitem', {name: 'Open settings', exact: true}));
   await expect.element(screen.getByRole('dialog', {name: 'Settings', exact: true})).toBeVisible();
   await expect.element(screen.getByText('Host settings content', {exact: true})).toBeVisible();
-  await userEvent.click(screen.getByRole('button', {name: 'Done', exact: true}));
+  await userEvent.click(screen.getByRole('button', {name: 'Confirm extra choices', exact: true}));
+  await expect.element(screen.getByRole('dialog', {name: 'Confirm choices', exact: true})).toBeVisible();
+  await userEvent.click(screen.getByRole('button', {name: 'Finish extra choices', exact: true}));
   await expect.element(opener).toHaveFocus();
   const gear = screen.getByRole('button', {name: 'Settings', exact: true});
   await userEvent.click(gear);
@@ -122,6 +130,24 @@ test('silent restoration and storage never notify, while edits use the current o
 /*
  * Helpers.
  */
+
+function HostSettings({onClose}: {onClose: () => void}) {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <>
+      <p>Host settings content</p>
+      <Button onPress={() => setIsOpen(true)}>Confirm extra choices</Button>
+      <Dialog
+        title="Confirm choices"
+        isOpen={isOpen}
+        onOpenChange={setIsOpen}
+        actions={<Button onPress={onClose}>Finish extra choices</Button>}
+      >
+        <p>Apply these choices and close Settings.</p>
+      </Dialog>
+    </>
+  );
+}
 
 function SettingsMenu() {
   const {openSettings} = useApp();

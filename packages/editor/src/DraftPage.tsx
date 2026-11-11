@@ -86,14 +86,20 @@ function DraftPageContent({
     );
   }
   if (opening.data === NOT_FOUND) {
+    const NotFound = host.slots?.draftNotFound;
     return (
       <PageFrame title="Notebook not found">
-        <div className={pageNote}>
-          <h1 className={title}>This notebook isn’t here</h1>
-          <p>
-            It may have been deleted, or kept in another browser. <Link href={host.paths.home}>Go home</Link>
-          </p>
-        </div>
+        {NotFound === undefined ? (
+          <div className={pageNote}>
+            <h1 className={title}>This notebook isn’t here</h1>
+            <p>
+              It may have been deleted, or kept in another browser.{' '}
+              <Link href={host.paths.home}>Go home</Link>
+            </p>
+          </div>
+        ) : (
+          <NotFound notebookId={id} store={store} />
+        )}
       </PageFrame>
     );
   }
@@ -298,7 +304,7 @@ function DraftFrame({frame, api}: {frame: PageFrameProps; api: DraftActionApi}) 
   return (
     <div className={draftFrame}>
       <div className={draftMain}>{page}</div>
-      <Panel api={api} isOpen={isPanelOpen} onClose={closePanel} />
+      <Panel api={api} isOpen={isPanelOpen} onOpen={openPanel} onClose={closePanel} />
     </div>
   );
 }
