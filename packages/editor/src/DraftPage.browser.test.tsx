@@ -632,6 +632,46 @@ test('the draft action opens and closes a panel that reads the current notebook 
   await expect.element(screen.getByRole('dialog', {name: 'Draft tools panel'})).not.toBeInTheDocument();
 });
 
+test('the saved snapshot is the version the store last confirmed, which typing never changes', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const memory = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
+  // Saves wait at this gate, so typing can't reach the store until the test lets it.
+  const gate = createDeferred<void>();
+  const held: NotebookStore = {
+    ...memory.store,
+    save: async (...args) => {
+      await gate.promise;
+      return memory.store.save(...args);
+    }
+  };
+  const host = createSlotHost(SANDBOX_ORIGIN, held);
+  const opened = await held.open(OTHER_ID);
+  const screen = await render(
+    <Page host={host} queryClient={new QueryClient()} id={OTHER_ID} store={held} />
+  );
+  await screen.getByRole('button', {name: 'Draft tools', exact: true}).click();
+  await waitForPanel(screen.getByRole('dialog', {name: 'Draft tools panel'}));
+  const confirmed = screen.getByTestId('confirmed-version');
+
+  await screen.getByRole('button', {name: 'Read saved'}).click();
+  await expect.element(confirmed).toHaveTextContent(opened?.version ?? '');
+  // The panel sits over the page, so the title is typed with it closed.
+  await screen.getByRole('button', {name: 'Close draft tools'}).click();
+  await userEvent.fill(screen.getByRole('textbox', {name: 'Title'}), 'Edited title');
+  await screen.getByRole('button', {name: 'Draft tools', exact: true}).click();
+  await waitForPanel(screen.getByRole('dialog', {name: 'Draft tools panel'}));
+  await screen.getByRole('button', {name: 'Read saved'}).click();
+  await expect.element(confirmed).toHaveTextContent(opened?.version ?? '');
+
+  gate.resolve();
+  await screen.getByRole('button', {name: 'Save now'}).click();
+  await expect.element(screen.getByTestId('saved-version')).not.toBeEmptyDOMElement();
+  await screen.getByRole('button', {name: 'Read saved'}).click();
+  const stored = await held.open(OTHER_ID);
+  expect(stored?.version).not.toBe(opened?.version);
+  await expect.element(confirmed).toHaveTextContent(stored?.version ?? '');
+});
+
 test('a closed panel opens after its asynchronous answer without reviving a retired notebook', async () => {
   const first = createDeferred<void>();
   const second = createDeferred<void>();
@@ -836,6 +876,7 @@ function createSlotHost(sandboxOrigin: string = SANDBOX_ORIGIN, store?: Notebook
   function Panel({api, isOpen, onClose}: DraftPanelProps) {
     const [current, setCurrent] = useState<Notebook>();
     const [saved, setSaved] = useState<DraftSavedSnapshot>();
+    const [confirmed, setConfirmed] = useState<DraftSavedSnapshot>();
     const [replacement, setReplacement] = useState('none');
     return (
       <Sheet
@@ -851,6 +892,8 @@ function createSlotHost(sandboxOrigin: string = SANDBOX_ORIGIN, store?: Notebook
         <Button onPress={onClose}>Close draft tools</Button>
         <Button onPress={() => setCurrent(api.readNotebook())}>Read current</Button>
         <Button onPress={() => void api.save().then(setSaved)}>Save now</Button>
+        <Button onPress={() => setConfirmed(api.readSaved())}>Read saved</Button>
+        <output data-testid="confirmed-version">{confirmed?.version}</output>
         <Button
           onPress={() =>
             void api

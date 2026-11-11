@@ -240,7 +240,10 @@ function DraftNotebook({
       notebookStore={store}
       notebook={notebook}
       renderFrame={(frame, access) => {
-        const api = access === undefined ? undefined : {...access, save: saver.save, replaceSaved};
+        const api =
+          access === undefined
+            ? undefined
+            : {...access, save: saver.save, readSaved: saver.readSavedSnapshot, replaceSaved};
         const download = frame.actions?.find(action => action.id === NOTEBOOK_DOWNLOAD_ACTION_ID);
         const draftFrame = {
           ...frame,

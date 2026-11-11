@@ -43,6 +43,8 @@ export type DraftSavedSnapshot = {
 export type DraftActionApi = DraftNotebookAccess & {
   /** Rejects pending creation, conflict, refusal or failure. Returns only confirmed source and version. */
   readonly save: () => Promise<DraftSavedSnapshot>;
+  /** The source and version this editor last had confirmed by its store. */
+  readonly readSaved: () => DraftSavedSnapshot;
   /**
    * Replaces confirmed content after the host asks before discarding edits. The callback must compare
    * `expected.version` at its authoritative write boundary.
