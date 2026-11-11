@@ -30,6 +30,7 @@ const NODE_SUITES = [
   'src/readerPreparation.test.ts',
   'src/ReadCodeBlock.server.test.tsx',
   'src/state/text.test.ts',
+  'src/sandboxFreshness.test.ts',
   'src/runStates.test.ts',
   'src/sqlCompletion.test.ts',
   'src/textValues.test.ts',
