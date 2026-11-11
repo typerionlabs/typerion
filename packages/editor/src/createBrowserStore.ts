@@ -32,6 +32,9 @@ const JOURNAL_PREFIX = 'typerion:draft-journal:';
 /** A deleted id stays retired so another page cannot leave its private source behind. */
 const RETIRED_PREFIX = 'typerion:draft-retired:';
 
+/** Equal-sized markers reserve the final retirement's space before IndexedDB removes the source. */
+const PENDING_RETIREMENT_MARKER = '0';
+
 const RETIRED_MARKER = '1';
 
 const PAGE_ID_BYTES = 8;
@@ -154,8 +157,10 @@ export function createBrowserStore(): NotebookStore {
       }
     },
     remove: async id => {
-      await withStore('readwrite', store => request(store.delete(id)));
-      writeLocal(retiredKey(id), RETIRED_MARKER);
+      const retirement = await withStore('readwrite', store => removeDraft(store, id));
+      if (retirement !== undefined) {
+        localStorage.setItem(retirement, RETIRED_MARKER);
+      }
       const prefix = `${JOURNAL_PREFIX}${id}:`;
       for (const key of readLocalKeys()) {
         if (key.startsWith(prefix)) {
@@ -218,16 +223,19 @@ function journalKey(id: string, pageId: string): string {
 function retiredKey(id: string): string {
   return `${RETIRED_PREFIX}${id}`;
 }
+function checkIsRetired(marker: string | undefined): boolean {
+  return marker !== undefined && marker !== PENDING_RETIREMENT_MARKER;
+}
 
 /** @sideEffect Writes this page's journal only while its notebook remains unretired. */
 function writeJournal(id: string, pageId: string, text: string, over: string): void {
   const retirement = retiredKey(id);
-  if (readLocal(retirement) !== undefined) {
+  if (checkIsRetired(readLocal(retirement))) {
     return;
   }
   const key = journalKey(id, pageId);
   writeLocal(key, JSON.stringify({text, over, at: Date.now()}));
-  if (readLocal(retirement) !== undefined) {
+  if (checkIsRetired(readLocal(retirement))) {
     removeLocal(key);
   }
 }
@@ -398,6 +406,28 @@ async function saveDraft(
   const draft = {...found, text, title: readTitle(text), editedAt: Date.now(), version: found.version + 1};
   await request(store.put(draft));
   return {answer: {kind: 'saved', version: String(draft.version)}, draft};
+}
+/**
+ * The transaction serializes reservations, so another deletion never downgrades an accepted marker.
+ * @sideEffect Reserves retirement space and removes the draft.
+ */
+async function removeDraft(store: IDBObjectStore, id: string): Promise<string | undefined> {
+  const found = await request(store.getKey(id));
+  const retirement = retiredKey(id);
+  if (found === undefined) {
+    return readLocal(retirement) === undefined ? undefined : retirement;
+  }
+  try {
+    if (localStorage.getItem(retirement) === null) {
+      localStorage.setItem(retirement, PENDING_RETIREMENT_MARKER);
+    }
+  } catch (error) {
+    throw new Error(
+      `This browser couldn’t keep the deletion, so the notebook was kept: ${describeError(error)}`
+    );
+  }
+  await request(store.delete(id));
+  return retirement;
 }
 
 /** @throws When the record doesn't parse, so a corrupt draft is never opened as an empty one. */

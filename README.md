@@ -73,6 +73,7 @@ Each notebook's More menu offers Delete…, which asks first. Keep it leaves the
 Deleting the notebook currently open returns home; deleting another leaves the current page alone.
 An accepted deletion retires its active saves. Local journals also respect deleted notebooks in other
 tabs; refusing a deletion preserves the current edits.
+If the browser cannot reserve local retirement metadata, deletion refuses before removing the saved copy.
 
 Choose Download in the editor to export the current notebook as `.typerion.md`, including unsaved
 source, metadata and the lock. Download works offline and does not wait for checks or runs.
@@ -498,6 +499,7 @@ A store may supply `readCreationRefusal()` with its current reason to refuse New
 allows an attempt. Core checks before opening the sidebar picker, reading a chosen file and creating
 its notebook; `store.create` still enforces the host's authoritative limits. Lists and pending imports
 stay bound to their owning store when a host changes, as do open editors and their saves.
+On home, a known refusal disables the file field and shows its reason.
 
 ## Scripts
 

@@ -37,9 +37,11 @@ export function OpenNotebookFile({
   const problemId = useId();
   const isHydrated = useIsHydrated();
   const {picker, creationRefusal, opening, choose, requestPicker} = useNotebookImport(host);
+  const knownRefusal = presentation === 'drop' ? host.store.readCreationRefusal?.() : undefined;
+  const refusal = creationRefusal ?? knownRefusal;
   // Keep the choice unavailable through navigation, not just through the storage write.
   const isLeaving = opening.isPending || opening.isSuccess;
-  const hasProblem = creationRefusal !== undefined || opening.isError;
+  const hasProblem = refusal !== undefined || opening.isError;
   if (presentation === 'button') {
     return (
       <div aria-busy={isLeaving}>
@@ -58,7 +60,7 @@ export function OpenNotebookFile({
           opening={opening}
           isLeaving={isLeaving}
           problemId={problemId}
-          refusal={creationRefusal}
+          refusal={refusal}
         />
       </div>
     );
@@ -74,15 +76,10 @@ export function OpenNotebookFile({
           count="one"
           value={opening.variables === undefined ? [] : [opening.variables.file]}
           onChange={choose}
-          isDisabled={isLeaving}
+          isDisabled={isLeaving || knownRefusal !== undefined}
         />
       </div>
-      <OpenNotebookFeedback
-        opening={opening}
-        isLeaving={isLeaving}
-        problemId={problemId}
-        refusal={creationRefusal}
-      />
+      <OpenNotebookFeedback opening={opening} isLeaving={isLeaving} problemId={problemId} refusal={refusal} />
     </section>
   );
 }

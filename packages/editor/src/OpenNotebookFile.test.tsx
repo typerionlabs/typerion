@@ -56,8 +56,9 @@ test('Open notebook honors a changing creation policy', async () => {
   });
   const readFile = vi.spyOn(File.prototype, 'text');
   onTestFinished(() => readFile.mockRestore());
+  const query = new QueryClient();
   const screen = await render(
-    <AppProvider host={host} queryClient={new QueryClient()}>
+    <AppProvider host={host} queryClient={query}>
       <Route host={host} />
     </AppProvider>
   );
@@ -70,6 +71,13 @@ test('Open notebook honors a changing creation policy', async () => {
   expect((await store.open(original.id))?.text).toBe(source);
   await expect.element(screen.getByRole('heading', {name: host.paths.edit(original.id)})).toBeVisible();
   capacity.refusal = undefined;
+  const availableHost = {...host};
+  await screen.rerender(
+    <AppProvider host={availableHost} queryClient={query}>
+      <Route host={availableHost} />
+    </AppProvider>
+  );
+  await expect.element(field).toBeEnabled();
   await userEvent.upload(field, file);
   await expect
     .poll(async () => (await store.list()).some(item => !before.some(previous => previous.id === item.id)))
