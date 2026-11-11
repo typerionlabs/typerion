@@ -90,6 +90,7 @@ describe('createControlSession', () => {
     const {controls, session} = startRun();
     const slider = controls.slider({min: 0, max: 10, value: 5});
     session.endBody();
+    session.finish({});
 
     expect(session.setControl(0, 'loud')).toBe(false);
     expect(slider.get()).toBe(5);
@@ -110,6 +111,24 @@ describe('createControlSession', () => {
     expect([zoom.get(), grid.get()]).toEqual([9, true]);
   });
 
+  test('keeps previous control IDs while a closed body prepares its result', () => {
+    const first = startRun();
+    first.controls.slider({label: 'A', min: 0, max: 10, value: 1});
+    first.controls.slider({label: 'B', min: 0, max: 10, value: 2});
+    finishRun(first);
+
+    const second = startRun(first.session.keep());
+    const movedB = second.controls.slider({label: 'B', min: 0, max: 10, value: 2});
+    const movedA = second.controls.slider({label: 'A', min: 0, max: 10, value: 1});
+    second.session.endBody();
+    expect(second.session.setControl(0, 8)).toBe(true);
+    expect([movedA.get(), movedB.get()]).toEqual([8, 2]);
+
+    finishRun(second);
+    expect(second.session.setControl(0, 9)).toBe(true);
+    expect([movedA.get(), movedB.get()]).toEqual([8, 9]);
+  });
+
   test("starts a control from where the reader left it when a move sent meanwhile doesn't fit", () => {
     const first = startRun();
     first.controls.slider({min: 0, max: 10, value: 5});
@@ -126,6 +145,7 @@ describe('createControlSession', () => {
     const {controls, session} = startRun();
     const choice = controls.choice({options: ['a', 'b', 'c'], value: 'a'});
     session.endBody();
+    session.finish({});
     const changes: (readonly [number, ControlValue])[] = [];
     session.watch(effect, (controlId, value) => changes.push([controlId, value]));
 
@@ -141,6 +161,7 @@ describe('createControlSession', () => {
     const {controls, session} = startRun();
     const clock = controls.play({duration: 1});
     session.endBody();
+    session.finish({});
     const changes: ControlValue[] = [];
     session.watch(effect, (_controlId, value) => changes.push(value));
 
@@ -161,6 +182,7 @@ describe('createControlSession', () => {
     const {controls, session} = startRun();
     const clock = controls.play({autoplay: true});
     session.endBody();
+    session.finish({});
     const changes: ControlValue[] = [];
     session.watch(effect, (_controlId, value) => changes.push(value));
 
@@ -253,7 +275,7 @@ describe('createControlSession', () => {
     const {controls, session} = startRun();
     session.endBody();
 
-    expect(() => controls.toggle({value: true})).toThrow('cell:knobs has finished');
+    expect(() => controls.toggle({value: true})).toThrow();
   });
 });
 

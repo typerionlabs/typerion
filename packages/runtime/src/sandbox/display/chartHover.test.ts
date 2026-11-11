@@ -1,6 +1,7 @@
 import {describe, expect, test} from 'vite-plus/test';
 
 import {
+  attachHover,
   computeDecimalsByField,
   computeHoverDecimals,
   computeHoverName,
@@ -50,5 +51,27 @@ describe('computeHoverName', () => {
     expect(computeHoverName('average_high')).toBe('Average high');
     expect(computeHoverName('High (°C)')).toBe('High (°C)');
     expect(computeHoverName('mpgCity')).toBe('mpgCity');
+  });
+});
+
+describe('keyboard hover cursor', () => {
+  test('Escape and blur dismiss the active mark', () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    const mark = {x: 10, y: 20, lines: ['First']};
+    const hover = attachHover(root, () => [mark], 'nearest', 'Chart');
+    try {
+      root.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'}));
+      expect(hover.readStepped()).toBe(mark);
+      root.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+      expect(hover.readStepped()).toBeUndefined();
+      root.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'}));
+      expect(hover.readStepped()).toBe(mark);
+      root.dispatchEvent(new FocusEvent('blur'));
+      expect(hover.readStepped()).toBeUndefined();
+    } finally {
+      hover.dispose();
+      root.remove();
+    }
   });
 });

@@ -5,6 +5,7 @@
 
 import * as v from 'valibot';
 
+import {displayPickSchema} from '#/schemas/chartPicks.ts';
 import {FIGURE_CAPS} from '#/schemas/limits.ts';
 import {tableDisplaySchema} from '#/schemas/tables.ts';
 
@@ -80,7 +81,8 @@ export const chartRedrawSchema = v.strictObject({
 /** The spec as JSON text, so it holds plain data by construction and the frame parses it once. */
 const vegaLiteDisplaySchema = v.strictObject({
   kind: v.literal('vega-lite'),
-  specJson: v.pipe(v.string(), v.maxLength(FIGURE_CAPS['vega-lite'].length))
+  specJson: v.pipe(v.string(), v.maxLength(FIGURE_CAPS['vega-lite'].length)),
+  pick: v.optional(displayPickSchema)
 });
 
 /** What a display frame draws. */
@@ -96,7 +98,7 @@ export const displayValueSchema = v.variant('kind', [
 /** Recorded figures retain their data, never a live retained-chart capability. */
 export const recordedFigureValueSchema = v.variant('kind', [
   v.strictObject({kind: v.literal('svg'), markup: svgMarkupSchema}),
-  vegaLiteDisplaySchema
+  v.omit(vegaLiteDisplaySchema, ['pick'])
 ]);
 
 /** A recorded image or first table page carries no live chart or table-query identity. */
@@ -151,5 +153,5 @@ export function computeRecordedDisplay(display: DisplayValue): RecordedDisplayVa
       pageRowIds: display.pageRowIds
     };
   }
-  return display;
+  return {kind: display.kind, specJson: display.specJson};
 }

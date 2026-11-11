@@ -2,7 +2,7 @@ import '#/index.css';
 import type {ControlDescriptor} from '@typerionlabs/runtime';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {userEvent} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
 import {CellControls} from '#/CellControls.tsx';
@@ -228,6 +228,65 @@ test('dates draw as date pickers, a clock as its glyphs, and an option with the 
   expect(screen.getByRole('button', {name: 'Restart Clock'}).element().querySelector('svg')).not.toBeNull();
   const go = screen.getByRole('radio', {name: 'Go'}).element().closest('label');
   expect(go?.querySelector('svg')).not.toBeNull();
+});
+
+test('a chart date twin clips boundary days to the actual time extent', async () => {
+  const extent = [Date.parse('2026-11-10T10:00:00Z'), Date.parse('2026-11-12T18:00:00Z')] as const;
+  const control: ControlDescriptor = {
+    kind: 'chartPick',
+    id: 0,
+    label: 'When',
+    bindingId: 'time-chart',
+    axes: [{kind: 'time', channel: 'x', title: 'When', extent, isDays: false}],
+    value: [{kind: 'range', range: [Date.parse('2026-11-11T10:00:00Z'), Date.parse('2026-11-11T18:00:00Z')]}]
+  };
+  const onChange = vi.fn();
+  const screen = await render(<CellControls cellName="chart" controls={[control]} onChange={onChange} />);
+  await userEvent.click(screen.getByRole('button', {name: 'Calendar When'}));
+  await userEvent.click(page.getByRole('button', {name: /November 10, 2026/}));
+  await userEvent.click(page.getByRole('button', {name: /November 12, 2026/}));
+  expect(onChange).toHaveBeenCalledWith(control.id, {
+    bindingId: control.bindingId,
+    pick: [{kind: 'range', range: extent}]
+  });
+});
+
+test('a constant chart axis shows its value without an invalid slider', async () => {
+  const control: ControlDescriptor = {
+    kind: 'chartPick',
+    id: 0,
+    label: 'Constant',
+    bindingId: 'constant',
+    axes: [{kind: 'number', channel: 'x', title: 'Constant', extent: [5, 5]}],
+    value: [{kind: 'all'}]
+  };
+  const screen = await render(
+    <CellControls cellName="chart" controls={[control]} onChange={() => undefined} />
+  );
+  await expect.element(screen.getByLabelText('Constant')).toBeDisabled();
+  await expect.element(screen.getByLabelText('Constant')).toHaveValue('5');
+});
+
+test.each([200, 201])('bounds categorical twins at %i options', async count => {
+  const categories = Array.from({length: count}, (_, index) => `Kind ${index}`);
+  const control: ControlDescriptor = {
+    kind: 'chartPick',
+    id: 0,
+    label: 'Kind',
+    bindingId: 'category-chart',
+    axes: [{kind: 'category', channel: 'color', title: 'Kind', categories, isOrdered: false}],
+    value: [{kind: 'all'}]
+  };
+  const screen = await render(
+    <CellControls cellName="chart" controls={[control]} onChange={() => undefined} />
+  );
+
+  if (count === 200) {
+    await expect.element(screen.getByRole('checkbox', {name: 'Kind 199', exact: true})).toBeVisible();
+  } else {
+    await expect.element(screen.getByRole('note')).toBeVisible();
+    expect(screen.getByRole('checkbox').elements()).toHaveLength(0);
+  }
 });
 
 /*

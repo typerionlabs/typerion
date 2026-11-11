@@ -5,8 +5,13 @@
 
 import * as v from 'valibot';
 
+import {MAX_MESSAGES_PER_SECOND} from '#/createRuntimeHost.ts';
+import {admitPickMessage} from '#/lib/chartPickAdmission.ts';
+import type {ChartPickPart} from '#/schemas/chartPicks.ts';
+import {checkIsControlValue, checkIsDrawableControl, controlDescriptorSchema} from '#/schemas/controls.ts';
+import type {ControlDescriptor} from '#/schemas/controls.ts';
 import type {DisplayFailure, FigureValue} from '#/schemas/displays.ts';
-import {displayFailedMessageSchema, RUNTIME_CHANNEL} from '#/schemas/messages.ts';
+import {chartPickMessageSchema, displayFailedMessageSchema, RUNTIME_CHANNEL} from '#/schemas/messages.ts';
 import type {DisplayFrameMessage, FrameTheme} from '#/schemas/messages.ts';
 
 /**
@@ -47,4 +52,153 @@ export function listenForDisplayFailure(
   };
   window.addEventListener('message', handleMessage);
   return () => window.removeEventListener('message', handleMessage);
+}
+
+/** @sideEffect Posts the authoritative selection to the figure. */
+export function showChartPick(
+  frame: HTMLIFrameElement,
+  sandboxOrigin: string,
+  bindingId: string,
+  pick: readonly ChartPickPart[]
+): void {
+  const message: DisplayFrameMessage = {channel: RUNTIME_CHANNEL, type: 'show-pick', bindingId, pick};
+  frame.contentWindow?.postMessage(message, sandboxOrigin);
+}
+
+/**
+ * Axes and row count stay fixed for a binding, while its value may change.
+ * @sideEffect Accepts ordered picks only from the current figure and binding.
+ */
+export function listenForChartPick(
+  frame: HTMLIFrameElement,
+  sandboxOrigin: string,
+  readControl: () => Extract<ControlDescriptor, {readonly kind: 'chartPick'}> | undefined,
+  onPick: (pick: readonly ChartPickPart[]) => void
+): () => void {
+  const state = {
+    control: snapshotOptionalControl(readControl()),
+    revision: 0,
+    windowStart: performance.now(),
+    messages: 0
+  };
+  /** @sideEffect Advances the listener's per-second message count. */
+  const checkIsWithinRate = (): boolean => {
+    const now = performance.now();
+    if (now - state.windowStart >= 1000) {
+      state.windowStart = now;
+      state.messages = 0;
+    }
+    state.messages += 1;
+    return state.messages <= MAX_MESSAGES_PER_SECOND;
+  };
+  /** @sideEffect Replaces the membership snapshot when a new binding arrives. */
+  const readBindingSnapshot = (
+    control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>
+  ): Extract<ControlDescriptor, {readonly kind: 'chartPick'}> => {
+    if (state.control !== undefined && state.control.bindingId === control.bindingId) {
+      return state.control;
+    }
+    const snapshot = snapshotControl(control);
+    state.control = snapshot;
+    state.revision = 0;
+    return snapshot;
+  };
+  const receive = (event: MessageEvent): void => {
+    if (!checkIsTrustedFrameEvent(event, frame, sandboxOrigin)) {
+      return;
+    }
+    if (!checkIsWithinRate()) {
+      return;
+    }
+    const control = readControl();
+    if (control === undefined) {
+      return;
+    }
+    const data: unknown = event.data;
+    if (!checkIsCurrentPickHeader(data, control.bindingId, state.control?.bindingId, state.revision)) {
+      return;
+    }
+    if (!admitPickMessage(data)) {
+      return;
+    }
+    const snapshot = readBindingSnapshot(control);
+    const parsed = v.safeParse(chartPickMessageSchema, data);
+    if (
+      !parsed.success ||
+      !checkIsControlValue(snapshot, {
+        bindingId: parsed.output.bindingId,
+        pick: parsed.output.pick
+      })
+    ) {
+      return;
+    }
+    state.revision = parsed.output.revision;
+    onPick(parsed.output.pick);
+  };
+  window.addEventListener('message', receive);
+  return () => window.removeEventListener('message', receive);
+}
+
+/*
+ * Helpers.
+ */
+
+function checkIsTrustedFrameEvent(
+  event: MessageEvent,
+  frame: HTMLIFrameElement,
+  sandboxOrigin: string
+): boolean {
+  return event.isTrusted && event.origin === sandboxOrigin && event.source === frame.contentWindow;
+}
+
+function snapshotOptionalControl(
+  control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}> | undefined
+): Extract<ControlDescriptor, {readonly kind: 'chartPick'}> | undefined {
+  if (control === undefined) {
+    return undefined;
+  }
+  return snapshotControl(control);
+}
+
+/** Checks the small header before admitting and parsing the selection. */
+function checkIsCurrentPickHeader(
+  data: unknown,
+  bindingId: string,
+  previousBindingId: string | undefined,
+  revision: number
+): boolean {
+  if (!checkIsPickHeader(data, bindingId)) {
+    return false;
+  }
+  if (typeof data.revision !== 'number' || !Number.isSafeInteger(data.revision)) {
+    return false;
+  }
+  if (previousBindingId !== bindingId) {
+    return data.revision > 0;
+  }
+  return data.revision > revision;
+}
+
+function checkHasPickHeader(data: unknown): data is Record<string, unknown> & {revision: unknown} {
+  if (typeof data !== 'object' || data === null) {
+    return false;
+  }
+  return 'channel' in data && 'type' in data && 'bindingId' in data && 'revision' in data;
+}
+
+function checkIsPickHeader(data: unknown, bindingId: string): data is {readonly revision: unknown} {
+  if (!checkHasPickHeader(data)) {
+    return false;
+  }
+  return data.channel === RUNTIME_CHANNEL && data.type === 'chart-pick' && data.bindingId === bindingId;
+}
+
+function snapshotControl(
+  control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>
+): Extract<ControlDescriptor, {readonly kind: 'chartPick'}> {
+  const parsed = v.safeParse(controlDescriptorSchema, control, {abortEarly: true});
+  if (!parsed.success || parsed.output.kind !== 'chartPick' || !checkIsDrawableControl(parsed.output)) {
+    throw new Error('Invalid chart pick control for display frame.');
+  }
+  return parsed.output;
 }

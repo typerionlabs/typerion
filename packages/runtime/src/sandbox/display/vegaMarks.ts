@@ -37,6 +37,7 @@ type SceneItem = {
   /** Where the item lies in its group, as Vega bounds it. */
   readonly bounds?: {readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number};
   readonly datum?: Readonly<Record<string, unknown>>;
+  readonly _svg?: Element;
   readonly tooltip?: unknown;
   readonly items?: readonly SceneMark[];
 };
@@ -51,7 +52,12 @@ type Violin = {readonly lines: readonly string[]; readonly box: HoverBox; readon
 const decimalsByView = new WeakMap<VegaView, ReadonlyMap<string, number>>();
 
 /** `bounds` is the chart's SVG on screen, which the scene graph's places are inside. */
-export function readVegaMarks(view: VegaView, bounds: DOMRect): readonly HoverMark[] {
+export function readVegaMarks(
+  view: VegaView,
+  bounds: DOMRect,
+  rowField?: string,
+  transform?: Readonly<Pick<DOMMatrix, 'a' | 'b' | 'c' | 'd' | 'e' | 'f'>>
+): readonly HoverMark[] {
   const decimals = readVegaDecimals(view);
   const visit = (mark: SceneMark, left: number, top: number): readonly HoverMark[] => {
     if (mark.marktype === 'group') {
@@ -59,10 +65,19 @@ export function readVegaMarks(view: VegaView, bounds: DOMRect): readonly HoverMa
         (item.items ?? []).flatMap(child => visit(child, left + (item.x ?? 0), top + (item.y ?? 0)))
       );
     }
-    return mark.role === 'mark' ? readMarkItems(mark, bounds.left + left, bounds.top + top, decimals) : [];
+    if (mark.role !== 'mark') {
+      return [];
+    }
+    const offsetLeft = transform === undefined ? bounds.left : 0;
+    const offsetTop = transform === undefined ? bounds.top : 0;
+    return readMarkItems(mark, offsetLeft + left, offsetTop + top, decimals, rowField);
   };
   const [left, top] = view.origin();
-  return visit(view.scenegraph().root as SceneMark, left, top);
+  const marks = visit(view.scenegraph().root as SceneMark, left, top);
+  if (transform === undefined) {
+    return marks;
+  }
+  return marks.map(mark => transformMark(mark, transform));
 }
 
 /*
@@ -176,7 +191,8 @@ function readMarkItems(
   mark: SceneMark,
   left: number,
   top: number,
-  decimals: ReadonlyMap<string, number>
+  decimals: ReadonlyMap<string, number>,
+  rowField: string | undefined
 ): readonly HoverMark[] {
   const items = (mark.items ?? []).filter(item => item.datum !== undefined);
   if (mark.marktype === 'area' && items[0]?.orient === 'horizontal') {
@@ -187,8 +203,34 @@ function readMarkItems(
     const lines =
       computeTooltipLines(item.tooltip, decimals) ??
       computeTooltipLines(readPlainFields(item.datum ?? {}), decimals);
-    return lines === undefined ? [] : [{...placeVegaItem(mark.marktype, item, left, top), lines}];
+    if (lines === undefined && rowField === undefined) {
+      return [];
+    }
+    return [placeMarkItem(mark.marktype, item, left, top, lines ?? [], rowField)];
   });
+}
+
+function placeMarkItem(
+  marktype: string | undefined,
+  item: SceneItem,
+  left: number,
+  top: number,
+  lines: readonly string[],
+  rowField: string | undefined
+): HoverMark {
+  const geometry = placeVegaItem(marktype, item, left, top);
+  const placed = placeShape();
+  function placeShape(): HoverMark {
+    if (item._svg === undefined) {
+      return {...geometry, lines};
+    }
+    return {...geometry, lines, shape: item._svg};
+  }
+  const index = rowField === undefined ? undefined : item.datum?.[rowField];
+  if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0) {
+    return placed;
+  }
+  return {...placed, point: {series: 0, index}};
 }
 
 /**
@@ -250,4 +292,37 @@ function readPlainFields(datum: Readonly<Record<string, unknown>>): Readonly<Rec
       ([key, value]) => !key.startsWith('_') && (typeof value !== 'object' || value instanceof Date)
     )
   );
+}
+
+/** SVG screen matrices may expose only affine coefficients, without point-transform methods. */
+function transformMark(
+  mark: HoverMark,
+  transform: Readonly<Pick<DOMMatrix, 'a' | 'b' | 'c' | 'd' | 'e' | 'f'>>
+): HoverMark {
+  const {a, b, c, d, e, f} = transform;
+  const x = a * mark.x + c * mark.y + e;
+  const y = b * mark.x + d * mark.y + f;
+  if (mark.box === undefined) {
+    return {...mark, x, y};
+  }
+  const {left, right, top, bottom} = mark.box;
+  const leftX = a * left;
+  const rightX = a * right;
+  const topX = c * top;
+  const bottomX = c * bottom;
+  const leftY = b * left;
+  const rightY = b * right;
+  const topY = d * top;
+  const bottomY = d * bottom;
+  return {
+    ...mark,
+    x,
+    y,
+    box: {
+      left: Math.min(leftX, rightX) + Math.min(topX, bottomX) + e,
+      right: Math.max(leftX, rightX) + Math.max(topX, bottomX) + e,
+      top: Math.min(leftY, rightY) + Math.min(topY, bottomY) + f,
+      bottom: Math.max(leftY, rightY) + Math.max(topY, bottomY) + f
+    }
+  };
 }

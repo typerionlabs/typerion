@@ -27,6 +27,7 @@ import {MAX_CONTROLS} from '#/schemas/limits.ts';
 
 export type ControlSession = {
   readonly placer: ControlPlacer;
+  /** @sideEffect Closes authored control calls while preparation may continue. */
   readonly endBody: () => void;
   readonly keep: () => readonly ControlSnapshot[];
   /** Keeps the body's consumed choices stable until terminal publication succeeds. */
@@ -41,6 +42,7 @@ export type ControlSession = {
   /**
    * Each control as the host draws it after the body. An unlabeled control takes its export's kept
    * value when its positional guess belonged to a different export.
+   * Previous IDs remain active until this reconciliation.
    * @sideEffect May set controls' signals, which notifies their readers.
    */
   readonly finish: (namespace: Readonly<Record<string, unknown>>) => ControlDescriptor[];
@@ -83,10 +85,12 @@ export function createControlSession(
   const shownById = new Map<number, string>();
   const state: {
     isBodyDone: boolean;
+    hasReconciled: boolean;
     isNativePending: boolean;
     claimed: KeptEntry | undefined;
   } = {
     isBodyDone: false,
+    hasReconciled: false,
     isNativePending: mode === 'native',
     claimed: undefined
   };
@@ -222,12 +226,16 @@ export function createControlSession(
           restoreByExport(record, exportName, entries, startedFrom.get(record));
         }
       }
+      state.hasReconciled = true;
       if (state.isBodyDone) {
         releaseStarts();
       }
       return records.map(record => record.describe(record.label ?? exportNameByRecord.get(record)));
     },
     setControl: (controlId, value) => {
+      if (mode === 'body' && !state.hasReconciled) {
+        return holdMove(entries, controlId, value);
+      }
       if (!state.isBodyDone || state.isNativePending) {
         return holdMove(entries, controlId, value);
       }

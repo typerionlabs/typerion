@@ -1,10 +1,11 @@
 import {afterEach, describe, expect, inject, test, vi} from 'vite-plus/test';
 
-import {listenForDisplayFailure, showDisplay} from '#/displayFrames.ts';
+import {listenForChartPick, listenForDisplayFailure, showChartPick, showDisplay} from '#/displayFrames.ts';
 import {listenForFrameHeight} from '#/frameHeight.ts';
 import {computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
 import {disposers, runAndWait, runFixture, SANDBOX_ORIGIN, startRuntime} from '#/runtimeHost.fixture.ts';
 import type {Runtime} from '#/runtimeHost.fixture.ts';
+import type {ControlDescriptor} from '#/schemas/controls.ts';
 import type {DisplayFailure, FigureValue} from '#/schemas/displays.ts';
 import type {FrameTheme} from '#/schemas/messages.ts';
 
@@ -96,6 +97,126 @@ describe('a cell’s figure', () => {
 });
 
 describe('a display frame', () => {
+  test(
+    `routes keyboard picks only to the current binding when an unchanged figure is replaced ${NEEDS_JSDELIVR}`,
+    async () => {
+      const runtime = startRuntime();
+      const frame = await addDisplayFrame('light');
+      const first: Extract<ControlDescriptor, {kind: 'chartPick'}> = {
+        kind: 'chartPick',
+        id: 0,
+        label: 'One row',
+        bindingId: 'first',
+        axes: [{kind: 'point', channel: 'point', title: 'One row'}],
+        value: [{kind: 'all'}],
+        rowCount: 2
+      };
+      const picks = vi.fn();
+      const active = {control: first};
+      const stop = listenForChartPick(frame, SANDBOX_ORIGIN, () => active.control, picks);
+      const specJson = JSON.stringify({
+        $schema: VEGA_LITE_SCHEMA,
+        data: {
+          values: [
+            {x: 1, y: 2},
+            {x: 2, y: 4}
+          ]
+        },
+        mark: 'point',
+        encoding: {x: {field: 'x', type: 'quantitative'}, y: {field: 'y', type: 'quantitative'}}
+      });
+      const figure = (bindingId: string): FigureValue => ({
+        kind: 'vega-lite',
+        specJson,
+        pick: {bindingId, controlId: 0, channels: ['point'], axes: first.axes}
+      });
+      const pickFirst = () =>
+        readFrame(
+          runtime,
+          frame,
+          `{
+            const root = doc.querySelector('[data-hover-focus]');
+            root.focus();
+            for (const key of ['Home', 'Enter']) {
+              root.dispatchEvent(new doc.defaultView.KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}));
+            }
+            return true;
+          }`
+        );
+      await showAndWait(frame, figure('first'), 'light');
+      showChartPick(frame, SANDBOX_ORIGIN, 'first', [{kind: 'all'}]);
+      await pickFirst();
+      await vi.waitFor(() =>
+        expect(picks).toHaveBeenCalledWith([{kind: 'point', point: {series: 0, index: 0}}])
+      );
+      active.control = {...first, bindingId: 'current'};
+      await showAndWait(frame, figure('current'), 'light');
+      showChartPick(frame, SANDBOX_ORIGIN, 'current', [{kind: 'all'}]);
+      await pickFirst();
+      await vi.waitFor(() => expect(picks).toHaveBeenCalledTimes(2));
+      stop();
+    },
+    CHART_TEST_TIMEOUT_MS
+  );
+
+  test(
+    `keeps binding membership when the caller changes its category array ${NEEDS_JSDELIVR}`,
+    async () => {
+      const runtime = startRuntime();
+      const frame = await addDisplayFrame('light');
+      const categories = ['alpha', 'beta'];
+      const control: Extract<ControlDescriptor, {kind: 'chartPick'}> = {
+        kind: 'chartPick',
+        id: 0,
+        label: 'Category',
+        bindingId: 'categories',
+        axes: [{kind: 'category', channel: 'x', title: 'Category', categories, isOrdered: false}],
+        value: [{kind: 'all'}]
+      };
+      const picks = vi.fn();
+      const stop = listenForChartPick(frame, SANDBOX_ORIGIN, () => control, picks);
+      const specJson = JSON.stringify({
+        $schema: VEGA_LITE_SCHEMA,
+        data: {
+          values: [
+            {x: 'alpha', y: 2},
+            {x: 'beta', y: 4}
+          ]
+        },
+        mark: 'point',
+        encoding: {x: {field: 'x', type: 'nominal'}, y: {field: 'y', type: 'quantitative'}}
+      });
+      await showAndWait(
+        frame,
+        {
+          kind: 'vega-lite',
+          specJson,
+          pick: {bindingId: control.bindingId, controlId: control.id, channels: ['x'], axes: control.axes}
+        },
+        'light'
+      );
+      categories.splice(0, categories.length);
+      showChartPick(frame, SANDBOX_ORIGIN, control.bindingId, [{kind: 'all'}]);
+      await readFrame(
+        runtime,
+        frame,
+        `{
+        const root = doc.querySelector('[data-hover-focus]');
+        root.focus();
+        for (const key of ['Home', 'Enter']) {
+          root.dispatchEvent(new doc.defaultView.KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}));
+        }
+        return true;
+      }`
+      );
+      await vi.waitFor(() =>
+        expect(picks).toHaveBeenCalledWith([{kind: 'categories', categories: ['alpha']}])
+      );
+      stop();
+    },
+    CHART_TEST_TIMEOUT_MS
+  );
+
   test('shows an SVG that runs nothing, in its inks, named for a screen reader', async () => {
     const runtime = startRuntime();
     const frame = await addDisplayFrame('light');

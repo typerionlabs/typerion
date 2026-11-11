@@ -1,5 +1,5 @@
 import type {ControlDescriptor, ControlValue} from '@typerionlabs/runtime';
-import {describeFileChoice} from '@typerionlabs/runtime';
+import {checkIsControlValue, describeFileChoice} from '@typerionlabs/runtime';
 
 /*
  * Constants.
@@ -7,7 +7,7 @@ import {describeFileChoice} from '@typerionlabs/runtime';
 
 /** Whether a value is in the form a change to each kind of control crosses in. */
 const VALUE_FORMS: Readonly<
-  Record<Exclude<ControlDescriptor['kind'], 'play' | 'file'>, (value: ControlValue) => boolean>
+  Record<Exclude<ControlDescriptor['kind'], 'play' | 'file' | 'chartPick'>, (value: ControlValue) => boolean>
 > = {
   slider: checkIsNumber,
   number: checkIsNumber,
@@ -32,6 +32,12 @@ const VALUE_FORMS: Readonly<
  * the control as it was, since the runtime only sends one its control could hold.
  */
 export function applyControlValue(control: ControlDescriptor, value: ControlValue): ControlDescriptor {
+  if (control.kind === 'chartPick') {
+    if (typeof value !== 'object' || !('pick' in value) || !checkIsControlValue(control, value)) {
+      return control;
+    }
+    return {...control, value: value.pick};
+  }
   if (control.kind === 'file') {
     if (
       typeof value !== 'object' ||

@@ -1,5 +1,12 @@
 import type {Cell} from '@typerionlabs/format';
-import type {DisplayValue, FigureValue, TableMatch, TablePage, TableQuery} from '@typerionlabs/runtime';
+import type {
+  ControlValue,
+  DisplayValue,
+  FigureValue,
+  TableMatch,
+  TablePage,
+  TableQuery
+} from '@typerionlabs/runtime';
 import {useEffect, useState} from 'react';
 import type {ReactNode} from 'react';
 
@@ -42,6 +49,7 @@ export function computeFigure(
     readonly onQueryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
     readonly onPickRows: (rowIds: readonly string[]) => PickOutcome;
     readonly onMatchRows: (match: TableMatch) => PickOutcome;
+    readonly onControlChange: (controlId: number, value: ControlValue) => void;
   }
 ): ReactNode {
   if (run.display?.kind === 'table') {
@@ -56,8 +64,26 @@ export function computeFigure(
       />
     );
   }
-  return figure === undefined ? undefined : (
-    <DisplayFrame cellName={cellName} sandboxOrigin={sandboxOrigin} display={figure} />
+  if (figure === undefined) {
+    return undefined;
+  }
+  const binding = figure.kind === 'vega-lite' ? figure.pick : undefined;
+  const control = run.controls.find(
+    candidate =>
+      binding !== undefined &&
+      candidate.kind === 'chartPick' &&
+      candidate.id === binding.controlId &&
+      candidate.bindingId === binding.bindingId
+  );
+  const picking = readPicking();
+  function readPicking() {
+    if (control?.kind !== 'chartPick') {
+      return undefined;
+    }
+    return {control, onChange: (value: ControlValue) => tables.onControlChange(control.id, value)};
+  }
+  return (
+    <DisplayFrame cellName={cellName} sandboxOrigin={sandboxOrigin} display={figure} picking={picking} />
   );
 }
 

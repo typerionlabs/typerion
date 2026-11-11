@@ -1,6 +1,8 @@
 import * as v from 'valibot';
 
-import {FIGURE_CAPS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
+import {checkPickMetadataBudget} from '#/lib/chartPickAdmission.ts';
+import type {PickMetadataShape} from '#/lib/chartPickAdmission.ts';
+import {FIGURE_CAPS, MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
 
 /*
  * Constants.
@@ -43,6 +45,8 @@ const chartCategorySchema = v.union([v.pipe(v.string(), v.maxLength(BUDGET)), fi
 const categories = v.pipe(
   v.custom<readonly unknown[]>(checkTextBudget),
   v.array(chartCategorySchema),
+  // The parser owns this copy, so cached membership cannot freeze or alias the caller's data.
+  v.transform(values => Object.freeze(values)),
   v.readonly()
 );
 const colors = v.pipe(
@@ -50,6 +54,7 @@ const colors = v.pipe(
   v.array(v.pipe(v.string(), v.maxLength(BUDGET))),
   v.readonly()
 );
+const chartPickChannelSchema = v.picklist(['x', 'y', 'color', 'point', 'points']);
 const chartBinsSchema = v.strictObject({
   edges: v.pipe(
     bounded(finite),
@@ -65,6 +70,7 @@ export const chartPickPartSchema = v.variant('kind', [
   v.strictObject({kind: v.literal('point'), point: chartPointSchema}),
   v.strictObject({kind: v.literal('points'), points: bounded(chartPointSchema)})
 ]);
+export const chartPickPartsSchema = withMetadataBudget(bounded(chartPickPartSchema, 2), 'parts');
 export const chartPickAxisSchema = v.variant('kind', [
   v.strictObject({
     kind: v.literal('number'),
@@ -91,13 +97,48 @@ export const chartPickAxisSchema = v.variant('kind', [
   v.strictObject({kind: v.literal('point'), channel: v.literal('point'), title}),
   v.strictObject({kind: v.literal('points'), channel: v.literal('points'), title})
 ]);
+export const chartPickAxesSchema = withMetadataBudget(bounded(chartPickAxisSchema, 2), 'axes');
+export const bindingIdSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_CONTROL_LABEL_LENGTH));
+export const chartPickValueSchema = withMetadataBudget(
+  v.strictObject({pick: chartPickPartsSchema, bindingId: bindingIdSchema}),
+  'value'
+);
+export const displayPickSchema = withMetadataBudget(
+  v.strictObject({
+    controlId: v.pipe(index, v.maxValue(MAX_CONTROLS - 1)),
+    bindingId: bindingIdSchema,
+    channels: bounded(chartPickChannelSchema, 2),
+    axes: chartPickAxesSchema
+  }),
+  'display'
+);
+/*
+ * Inferred types.
+ */
+
+export type ChartPickChannel = v.InferOutput<typeof chartPickChannelSchema>;
+export type PickOption = ChartPickChannel | 'xy';
 export type ChartCategory = v.InferOutput<typeof chartCategorySchema>;
+export type ChartBins = v.InferOutput<typeof chartBinsSchema>;
+export type ChartPoint = v.InferOutput<typeof chartPointSchema>;
 export type ChartPickPart = v.InferOutput<typeof chartPickPartSchema>;
 export type ChartPickAxis = v.InferOutput<typeof chartPickAxisSchema>;
+export type DisplayPick = v.InferOutput<typeof displayPickSchema>;
 
 /*
  * Helpers.
  */
+
+/** Preserves type guards while rejecting oversized metadata before schema traversal. */
+function withMetadataBudget<T extends v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>>(
+  schema: T,
+  shape: PickMetadataShape
+) {
+  return v.pipe(
+    v.custom<v.InferOutput<T>>(input => checkPickMetadataBudget(input, shape)),
+    schema
+  );
+}
 
 function bounded<T extends v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>>(item: T, max = BUDGET) {
   return v.pipe(

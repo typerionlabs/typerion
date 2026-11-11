@@ -131,7 +131,8 @@ function ReadOutput({
   const figure = computeFigure(cell.name, run, runtime.sandboxOrigin, readFigure(run.display), {
     onQueryTable: runtime.onQueryTable,
     onPickRows: rowIds => runtime.onPickRows(cell.name, rowIds),
-    onMatchRows: match => runtime.onMatchRows(cell.name, match)
+    onMatchRows: match => runtime.onMatchRows(cell.name, match),
+    onControlChange: (controlId, value) => runtime.onControlChange(cell.name, controlId, value)
   });
   const controls =
     run.controls.length === 0 ? undefined : (

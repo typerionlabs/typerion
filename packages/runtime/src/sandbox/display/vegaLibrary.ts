@@ -25,13 +25,18 @@ export type VegaEmbedOptions = {
    */
   readonly ast: true;
   readonly actions: boolean;
-  readonly renderer: 'svg';
+  readonly renderer: 'svg' | 'none';
   /** Changes the Vega spec Vega-Lite compiles, before Vega draws it. */
   readonly patch: (spec: Record<string, unknown>) => Record<string, unknown>;
   readonly theme?: 'dark';
   /** Native finalization clears the tooltip with a null event. */
   readonly tooltip: (handler: unknown, event: MouseEvent | null, item: unknown, value: unknown) => void;
   readonly config: Record<string, unknown>;
+  readonly viewClass?: new (runtime: unknown, options: unknown) => VegaView & {finalize(): void};
+  readonly loader?: {
+    readonly load: (uri: string) => Promise<string>;
+    readonly sanitize: (uri: string) => Promise<{readonly href: string}>;
+  };
 };
 
 export type VegaEmbed = (
@@ -40,8 +45,21 @@ export type VegaEmbed = (
   options: VegaEmbedOptions
 ) => Promise<{readonly view: VegaView; readonly finalize: () => void}>;
 
+export type VegaViewClass = new (runtime: unknown, options: unknown) => VegaView & {finalize(): void};
+
+export type VegaLiteCompiler = {
+  readonly compile: (
+    spec: unknown,
+    options: {readonly config: unknown}
+  ) => {readonly spec: Record<string, unknown>};
+};
+
 type VegaGlobals = {
-  readonly vega?: {readonly expressionFunction: (name: string, fn: (value: unknown) => unknown) => void};
+  readonly vega?: {
+    readonly expressionFunction: (name: string, fn: (value: unknown) => unknown) => void;
+    readonly View: VegaViewClass;
+  };
+  readonly vegaLite?: VegaLiteCompiler;
   readonly vegaEmbed?: VegaEmbed;
 };
 
@@ -95,4 +113,22 @@ export function loadVegaEmbed(): Promise<VegaEmbed> {
     return vegaEmbed;
   });
   return loaded.embed;
+}
+
+/** @sideEffect Reads the loaded library global. */
+export function readVegaLite(): VegaLiteCompiler {
+  const {vegaLite} = globalThis as VegaGlobals;
+  if (vegaLite === undefined) {
+    throw new Error("Vega-Lite's script did not define `vegaLite`.");
+  }
+  return vegaLite;
+}
+
+/** @sideEffect Reads the loaded library global. */
+export function readVegaViewClass(): VegaViewClass {
+  const {vega} = globalThis as VegaGlobals;
+  if (vega === undefined) {
+    throw new Error("Vega's script did not define `vega`.");
+  }
+  return vega.View;
 }

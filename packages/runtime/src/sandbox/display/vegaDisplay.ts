@@ -9,12 +9,17 @@ import {PALETTE} from '@typerionlabs/ui/palette';
 import {attachHover, computeHoverName, computeTooltipLines, sortMarks} from '#/sandbox/display/chartHover.ts';
 import type {ChartHover} from '#/sandbox/display/chartHover.ts';
 import {computeAxesName} from '#/sandbox/display/chartName.ts';
+import {attachVegaPicking, findColorField} from '#/sandbox/display/chartPicking.ts';
+import type {ChartPicking, VegaPickView} from '#/sandbox/display/chartPicking.ts';
+import {attachPointPicking} from '#/sandbox/display/pointPicking.ts';
+import {computeRowField, markSpecRows} from '#/sandbox/display/specRows.ts';
 import {clipSetDomains} from '#/sandbox/display/vegaClip.ts';
 import {holdPlotFrame} from '#/sandbox/display/vegaFrame.ts';
 import {HOVER_NUMBER_FORMAT, loadVegaEmbed} from '#/sandbox/display/vegaLibrary.ts';
 import type {VegaEmbedOptions, VegaView} from '#/sandbox/display/vegaLibrary.ts';
 import {readVegaDecimals, readVegaMarks} from '#/sandbox/display/vegaMarks.ts';
 import {withTooltipFields} from '#/sandbox/display/vegaTooltip.ts';
+import type {ChartPickPart, DisplayPick} from '#/schemas/chartPicks.ts';
 import type {FigureValue} from '#/schemas/displays.ts';
 import type {FrameTheme} from '#/schemas/messages.ts';
 import {CATEGORY_COLORS, CHART_FONT_STACK, SEQUENTIAL_COLORS} from '#/theme.ts';
@@ -26,6 +31,13 @@ import {CATEGORY_COLORS, CHART_FONT_STACK, SEQUENTIAL_COLORS} from '#/theme.ts';
 type Spec = Record<string, unknown>;
 
 type ShownHover = {hover: ChartHover | undefined};
+
+export type VegaPicking = {
+  readonly binding: DisplayPick;
+  readonly readPick: () => readonly ChartPickPart[];
+  readonly onPick: (parts: readonly ChartPickPart[]) => void;
+  readonly onReady: (show: (parts: readonly ChartPickPart[]) => void) => void;
+};
 
 /*
  * Constants.
@@ -64,7 +76,8 @@ export async function showVegaLite(
   root: HTMLElement,
   display: Extract<FigureValue, {readonly kind: 'vega-lite'}>,
   theme: FrameTheme,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  picking?: VegaPicking
 ): Promise<(() => void) | undefined> {
   const spec = parseSpec(display.specJson);
   const embed = await loadVegaEmbed();
@@ -73,7 +86,7 @@ export async function showVegaLite(
   }
   // A mark past an axis's set domain stays inside the plot, as every other library draws it. Each field
   // shows once in the hover details, once its days are on a UTC scale.
-  const drawnSpec = withTooltipFields(useUtcForDays(clipSetDomains(spec)));
+  const drawnSpec = prepareVegaSpec(spec, picking);
   const name = computeChartName(spec);
   // On a narrow frame a legend goes under the chart, unless the spec places it, so an author need not
   // plan for a phone.
@@ -91,20 +104,9 @@ export async function showVegaLite(
       result = await embed(
         root,
         {width: 'container', ...drawnSpec, description: name},
-        computeEmbedOptions(theme, columns, (event, value) => {
-          const hover = shown.hover;
-          if (hover === undefined) {
-            return;
-          }
-          if (event === null) {
-            hover.show(undefined);
-            return;
-          }
-          hover.hover(computeTooltipLines(value, readVegaDecimals(view)), {
-            x: event.clientX,
-            y: event.clientY
-          });
-        })
+        computeEmbedOptions(theme, columns, (event, value) =>
+          showVegaTooltip(shown, () => view, event, value)
+        )
       );
     } catch (error) {
       releaseWheel?.();
@@ -125,9 +127,42 @@ export async function showVegaLite(
       release();
       continue;
     }
-    return attachVegaHover(root, view, name, shown, release);
+    return attachVegaHover(root, view, name, shown, release, spec, picking, isCurrent);
   }
   return undefined;
+}
+
+function prepareVegaSpec(spec: Spec, picking: VegaPicking | undefined): Spec {
+  const isPointPick =
+    picking?.binding.channels.some(channel => channel === 'point' || channel === 'points') === true;
+  const brushSpec = prepareSource();
+  function prepareSource(): Spec {
+    if (isPointPick) {
+      return markSpecRows(spec);
+    }
+    if (picking !== undefined) {
+      return preparePickZoom(spec);
+    }
+    return spec;
+  }
+  return withTooltipFields(useUtcForDays(clipSetDomains(brushSpec)));
+}
+
+function showVegaTooltip(
+  shown: ShownHover,
+  readView: () => VegaView,
+  event: MouseEvent | null,
+  value: unknown
+): void {
+  const hover = shown.hover;
+  if (hover === undefined) {
+    return;
+  }
+  if (event === null) {
+    hover.show(undefined);
+    return;
+  }
+  hover.hover(computeTooltipLines(value, readVegaDecimals(readView())), {x: event.clientX, y: event.clientY});
 }
 
 /*
@@ -238,16 +273,84 @@ export function checkHasScaleBoundInterval(spec: Record<string, unknown>): boole
   return checkIsRecord(spec.spec) && checkHasScaleBoundInterval(spec.spec);
 }
 
+/** Reserves plain drags for brushing while scale-bound intervals pan with Ctrl or Command. */
+function preparePickZoom(spec: Spec): Spec {
+  const translate =
+    "[pointerdown[event.pointerType === 'mouse' && (event.ctrlKey || event.metaKey)], window:pointerup] > window:pointermove!";
+  const rewrite = (node: Spec): Spec => {
+    const legacy = node.selection;
+    const next: Spec = {...node};
+    if (checkIsRecord(legacy)) {
+      next.selection = Object.fromEntries(
+        Object.entries(legacy).map(([name, value]) => {
+          if (checkIsRecord(value) && value.type === 'interval' && value.bind === 'scales') {
+            return [name, {...value, translate}];
+          }
+          return [name, value];
+        })
+      );
+    } else if (!legacy && Array.isArray(node.params)) {
+      next.params = node.params.map(param => {
+        if (!checkIsRecord(param) || param.bind !== 'scales') {
+          return param;
+        }
+        const select = readSelect();
+        function readSelect(): Record<string, unknown> {
+          if (checkIsRecord(param.select)) {
+            return param.select;
+          }
+          return {type: param.select};
+        }
+        if (select.type !== 'interval') {
+          return param;
+        }
+        return {...param, select: {...select, translate}};
+      });
+    }
+    for (const key of VIEW_KEYS) {
+      const views = node[key];
+      if (Array.isArray(views)) {
+        next[key] = views.map(view => {
+          if (checkIsRecord(view)) {
+            return rewrite(view);
+          }
+          return view;
+        });
+      }
+    }
+    if (checkIsRecord(node.spec)) {
+      next.spec = rewrite(node.spec);
+    }
+    return next;
+  };
+  return rewrite(spec);
+}
+
 /** @sideEffect Attaches the native chart's hover and releases the chart even if hover disposal fails. */
 function attachVegaHover(
   root: HTMLElement,
   view: VegaView,
   name: string,
   shown: ShownHover,
-  release: () => void
+  release: () => void,
+  spec: Spec,
+  picking: VegaPicking | undefined,
+  isCurrent: () => boolean
 ): () => void {
-  const readMarks = () =>
-    sortMarks(readVegaMarks(view, (root.querySelector('svg') ?? root).getBoundingClientRect()));
+  const isPointPick =
+    picking?.binding.channels.some(channel => channel === 'point' || channel === 'points') === true;
+  const rowField = readRowField();
+  function readRowField(): string | undefined {
+    if (isPointPick) {
+      return computeRowField(spec);
+    }
+    return undefined;
+  }
+  const readMarks = () => {
+    const svg = root.querySelector('svg');
+    const transform = svg?.getScreenCTM() ?? undefined;
+    return sortMarks(readVegaMarks(view, (svg ?? root).getBoundingClientRect(), rowField, transform));
+  };
   let hover: ChartHover;
   try {
     hover = attachHover(root, readMarks, 'library', name);
@@ -256,13 +359,67 @@ function attachVegaHover(
     throw error;
   }
   shown.hover = hover;
-  return () => {
-    try {
-      hover.dispose();
-    } finally {
-      release();
+  try {
+    if (picking === undefined) {
+      return () => {
+        try {
+          hover.dispose();
+        } finally {
+          release();
+        }
+      };
     }
-  };
+    const lifetime = {active: true};
+    const channel = picking.binding.channels[0];
+    const report = (parts: readonly ChartPickPart[]): void => {
+      if (lifetime.active && isCurrent()) {
+        picking.onPick(parts);
+      }
+    };
+    const createController = (): ChartPicking => {
+      if (channel === 'point' || channel === 'points') {
+        const mode = channel === 'point' ? 'one' : 'many';
+        return attachPointPicking(root, readMarks, hover, report, mode, picking.binding.axes);
+      }
+      return attachVegaPicking(
+        root,
+        view as VegaPickView,
+        picking.binding,
+        findColorField(spec),
+        report,
+        hover.readStepped
+      );
+    };
+    const controller = createController();
+    try {
+      controller.show(picking.readPick());
+      picking.onReady(parts => {
+        if (lifetime.active && isCurrent()) {
+          controller.show(parts);
+        }
+      });
+    } catch (error) {
+      lifetime.active = false;
+      controller.dispose();
+      throw error;
+    }
+    return () => {
+      lifetime.active = false;
+      try {
+        controller.dispose();
+      } finally {
+        try {
+          hover.dispose();
+        } finally {
+          release();
+        }
+      }
+    };
+  } catch (error) {
+    hover.dispose();
+    release();
+    throw error;
+  }
 }
 
 /** @sideEffect Keeps plain wheel away from Vega's consuming handlers without cancelling scrolling. */

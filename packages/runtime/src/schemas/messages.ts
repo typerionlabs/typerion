@@ -7,6 +7,7 @@ import {createPythonPackageEnvironmentSchema} from '@typerionlabs/python/schemas
 import * as v from 'valibot';
 
 import {FRAME_SHORTCUTS} from '#/frameShortcuts.ts';
+import {bindingIdSchema, chartPickPartsSchema} from '#/schemas/chartPicks.ts';
 import {
   controlDescriptorsSchema,
   controlIdSchema,
@@ -509,11 +510,27 @@ export const frameShortcutMessageSchema = v.strictObject({
  * What the host posts into a display frame: the figure to draw, in the page's theme. A frame on the
  * sandbox origin can be reached by cell code too, so the frame parses this before it draws.
  */
-export const displayFrameMessageSchema = v.strictObject({
+export const displayFrameMessageSchema = v.variant('type', [
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('show-display'),
+    display: figureValueSchema,
+    theme: frameThemeSchema
+  }),
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('show-pick'),
+    bindingId: bindingIdSchema,
+    pick: chartPickPartsSchema
+  })
+]);
+
+export const chartPickMessageSchema = v.strictObject({
   channel: channelSchema,
-  type: v.literal('show-display'),
-  display: figureValueSchema,
-  theme: frameThemeSchema
+  type: v.literal('chart-pick'),
+  bindingId: bindingIdSchema,
+  revision: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+  pick: chartPickPartsSchema
 });
 
 /** Sent by a display frame straight to the app when its figure drew nothing. */

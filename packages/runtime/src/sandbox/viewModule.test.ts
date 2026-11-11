@@ -19,6 +19,9 @@ const MODULE = createViewModule({
   theme: THEME,
   reducedMotion: signal(false),
   face: createCellFace(),
+  selectChart: () => {
+    throw new Error('No chart picks here.');
+  },
   selectRows: () => {
     throw new Error('No table selects here.');
   }

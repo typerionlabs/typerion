@@ -34,6 +34,9 @@ const NAMES_ONLY_VIEW: ViewModuleParts = {
   theme: signal('light'),
   reducedMotion: signal(false),
   face: createCellFace(),
+  selectChart: () => {
+    throw new Error('These built-in modules give names only.');
+  },
   selectRows: () => {
     throw new Error('These built-in modules give names only.');
   }

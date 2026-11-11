@@ -6,7 +6,16 @@
 import * as v from 'valibot';
 
 import {checkIsIsoDay, checkIsTimeZone, checkIsWallClock} from '#/lib/calendar.ts';
-import {MAX_CONTROL_LABEL_LENGTH, MAX_CONTROLS} from '#/schemas/limits.ts';
+import {checkPickMetadataBudget} from '#/lib/chartPickAdmission.ts';
+import {
+  bindingIdSchema,
+  chartPickAxesSchema,
+  chartPickPartsSchema,
+  chartPickTimeSchema,
+  chartPickValueSchema
+} from '#/schemas/chartPicks.ts';
+import type {ChartPickAxis, ChartPickPart} from '#/schemas/chartPicks.ts';
+import {MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
 
 /*
  * Types.
@@ -44,6 +53,7 @@ export const ICON_NAMES = ['play', 'pause', 'restart'] as const;
 const STEP_TOLERANCE = 1e-9;
 
 const MAX_STEP_DECIMALS = 20;
+const categoryDomains = new WeakMap<readonly (string | number)[], ReadonlySet<string | number>>();
 
 /*
  * Schemas.
@@ -151,6 +161,16 @@ export const nativeFileControlsSchema = v.pipe(
   v.check(controls => controls.every((control, index) => control.id === index)),
   v.readonly()
 );
+
+const chartPickControlSchema = v.strictObject({
+  kind: v.literal('chartPick'),
+  id: controlIdSchema,
+  label: optionalLabelSchema,
+  axes: chartPickAxesSchema,
+  value: chartPickPartsSchema,
+  bindingId: bindingIdSchema,
+  rowCount: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(0)))
+});
 
 const valueControlSchemas = [
   v.strictObject({
@@ -268,7 +288,11 @@ const valueControlSchemas = [
   })
 ] as const;
 
-const controlDescriptorSchema = v.variant('kind', [fileControlSchema, ...valueControlSchemas]);
+export const controlDescriptorSchema = v.variant('kind', [
+  fileControlSchema,
+  chartPickControlSchema,
+  ...valueControlSchemas
+]);
 
 const [
   sliderControlSchema,
@@ -300,6 +324,7 @@ const recordedFileControlSchema = v.strictObject({
 // JSON omits `undefined` properties that live Worker messages retain.
 const recordedControlDescriptorSchema = v.variant('kind', [
   recordedFileControlSchema,
+  v.partial(v.omit(chartPickControlSchema, ['bindingId']), ['label']),
   v.partial(sliderControlSchema, ['label', 'step', 'unit']),
   v.partial(rangeControlSchema, ['label', 'step', 'unit']),
   v.partial(numberControlSchema, ['label', 'min', 'max', 'step', 'unit']),
@@ -333,7 +358,8 @@ export const controlValueSchema = v.union([
   pickedSchema,
   v.boolean(),
   clockValueSchema,
-  fileChoiceSchema
+  fileChoiceSchema,
+  chartPickValueSchema
 ]);
 
 /** The value of each kind that needs no range or options to check. */
@@ -356,6 +382,7 @@ const SNAPSHOT_VALUE_SCHEMA_BY_KIND = {
   choice: labelSchema,
   multiselect: pickedSchema,
   file: fileChoiceSchema,
+  chartPick: chartPickValueSchema,
   play: clockValueSchema
 } as const;
 
@@ -375,13 +402,19 @@ const controlSnapshotSchema = v.pipe(
 
 /** The length is checked first, so a forged list of millions costs nothing to refuse. */
 export const controlDescriptorsSchema = v.pipe(
-  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_CONTROLS),
+  v.custom<readonly unknown[]>(
+    input =>
+      Array.isArray(input) && input.length <= MAX_CONTROLS && checkPickMetadataBudget(input, 'controls')
+  ),
   v.array(controlDescriptorSchema)
 );
 
-/** Recorded choices describe their appearance without retaining a live file capability. */
+/** Recorded choices retain their appearance without live file or chart authority. */
 export const recordedControlDescriptorsSchema = v.pipe(
-  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_CONTROLS),
+  v.custom<readonly unknown[]>(
+    input =>
+      Array.isArray(input) && input.length <= MAX_CONTROLS && checkPickMetadataBudget(input, 'controls')
+  ),
   v.array(recordedControlDescriptorSchema),
   v.check(
     controls => new Set(controls.map(control => control.id)).size === controls.length,
@@ -394,7 +427,10 @@ export const recordedControlDescriptorsSchema = v.pipe(
  * checkpoints without copying them.
  */
 export const controlSnapshotsSchema = v.pipe(
-  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_CONTROLS),
+  v.custom<readonly unknown[]>(
+    input =>
+      Array.isArray(input) && input.length <= MAX_CONTROLS && checkPickMetadataBudget(input, 'snapshots')
+  ),
   v.array(controlSnapshotSchema),
   v.check(
     snapshots => new Set(snapshots.map(snapshot => snapshot.id)).size === snapshots.length,
@@ -426,11 +462,21 @@ export type IconName = (typeof ICON_NAMES)[number];
  * Helpers.
  */
 
-/** Keeps visible control state, never the original files or their live choice authority. */
+/** Keeps visible control state without retaining live file or chart authority. */
 export function computeRecordedControls(
   controls: readonly ControlDescriptor[]
 ): readonly RecordedControlDescriptor[] {
   return controls.map(control => {
+    if (control.kind === 'chartPick') {
+      return {
+        kind: control.kind,
+        id: control.id,
+        label: control.label,
+        axes: control.axes,
+        value: control.value,
+        rowCount: control.rowCount
+      };
+    }
     if (control.kind !== 'file') {
       return control;
     }
@@ -450,6 +496,9 @@ export function computeRecordedControls(
  * among its options, and in order, so the host never draws what the control can't be.
  */
 export function checkIsControlValue(descriptor: ControlDescriptor, value: ControlValue): boolean {
+  if (descriptor.kind === 'chartPick') {
+    return checkIsChartPickValue(descriptor, value);
+  }
   if (descriptor.kind === 'file') {
     return (
       v.is(fileChoiceSchema, value) &&
@@ -549,15 +598,30 @@ function checkIsHeldControl(descriptor: ControlDescriptor): boolean {
 
 /** Constraints beyond current and default value membership. */
 function checkIsControlConfiguration(descriptor: ControlDescriptor): boolean {
+  if (descriptor.kind === 'chartPick') {
+    return checkIsChartConfiguration(descriptor);
+  }
   if (descriptor.kind === 'file') {
     return descriptor.count === 'several' || descriptor.value.length <= 1;
   }
+  return checkIsStandardControlConfiguration(descriptor);
+}
+
+function checkIsStandardControlConfiguration(
+  descriptor: Exclude<ControlDescriptor, {kind: 'chartPick' | 'file'}>
+): boolean {
   if (descriptor.kind === 'slider' || descriptor.kind === 'range' || descriptor.kind === 'number') {
-    return (
-      (descriptor.min === undefined || descriptor.min !== descriptor.max) && checkIsForward(descriptor.step)
-    );
+    return checkIsTrackConfiguration(descriptor);
   }
   return descriptor.kind !== 'datetime' || checkIsNamedZone(descriptor.timeZone);
+}
+
+function checkIsTrackConfiguration(
+  descriptor: Extract<ControlDescriptor, {kind: 'slider' | 'range' | 'number'}>
+): boolean {
+  return (
+    (descriptor.min === undefined || descriptor.min !== descriptor.max) && checkIsForward(descriptor.step)
+  );
 }
 
 function checkIsForward(step: number | undefined): boolean {
@@ -578,6 +642,9 @@ function readDescribedDefault(descriptor: ControlDescriptor): ControlValue {
 
 /** The value a descriptor draws its control at, in the form a change to it crosses in. */
 function readDescribedValue(descriptor: ControlDescriptor): ControlValue {
+  if (descriptor.kind === 'chartPick') {
+    return {pick: descriptor.value, bindingId: descriptor.bindingId};
+  }
   if (descriptor.kind === 'file') {
     return {files: [], key: descriptor.key, revision: descriptor.revision};
   }
@@ -640,4 +707,95 @@ function checkIsPicked(
     return typeof value === 'string' && values.has(value);
   }
   return Array.isArray(value) && value.every(picked => typeof picked === 'string' && values.has(picked));
+}
+
+function checkIsChartPickValue(
+  descriptor: Extract<ControlDescriptor, {kind: 'chartPick'}>,
+  value: ControlValue
+): boolean {
+  if (
+    !v.is(chartPickValueSchema, value) ||
+    value.bindingId !== descriptor.bindingId ||
+    value.pick.length !== descriptor.axes.length
+  ) {
+    return false;
+  }
+  return descriptor.axes.every((axis, index) =>
+    checkIsChartPartHeld(axis, value.pick[index], descriptor.rowCount)
+  );
+}
+
+function checkIsChartPartHeld(
+  axis: ChartPickAxis,
+  part: ChartPickPart | undefined,
+  rowCount: number | undefined
+): boolean {
+  if (part === undefined) {
+    return false;
+  }
+  if (part.kind === 'all') {
+    return true;
+  }
+  if (axis.kind === 'number' || axis.kind === 'time') {
+    return checkIsRangePartHeld(axis, part);
+  }
+  if (axis.kind === 'category') {
+    return checkIsCategoryPartHeld(axis, part);
+  }
+  return checkIsPointPartHeld(axis, part, rowCount);
+}
+
+function checkIsRangePartHeld(
+  axis: Extract<ChartPickAxis, {kind: 'number' | 'time'}>,
+  part: ChartPickPart
+): boolean {
+  if (part.kind !== 'range' || part.range[0] < axis.extent[0] || part.range[1] > axis.extent[1]) {
+    return false;
+  }
+  return axis.kind !== 'time' || part.range.every(value => v.is(chartPickTimeSchema, value));
+}
+
+function checkIsCategoryPartHeld(
+  axis: Extract<ChartPickAxis, {kind: 'category'}>,
+  part: ChartPickPart
+): boolean {
+  if (part.kind !== 'categories') {
+    return false;
+  }
+  const domain = readCategoryDomain(axis.categories);
+  return part.categories.every(category => domain.has(category));
+}
+
+function checkIsPointPartHeld(
+  axis: Extract<ChartPickAxis, {kind: 'point' | 'points'}>,
+  part: ChartPickPart,
+  rowCount: number | undefined
+): boolean {
+  const holdsPoint = (point: {series: number; index: number}): boolean =>
+    rowCount !== undefined && point.series === 0 && point.index < rowCount;
+  if (axis.kind === 'point' && part.kind === 'point') {
+    return holdsPoint(part.point);
+  }
+  return axis.kind === 'points' && part.kind === 'points' && part.points.every(holdsPoint);
+}
+
+/** @sideEffect Caches membership indexes for immutable domains. */
+function readCategoryDomain(categories: readonly (string | number)[]): ReadonlySet<string | number> {
+  const cached = categoryDomains.get(categories);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const domain = new Set(categories);
+  if (Object.isFrozen(categories)) {
+    categoryDomains.set(categories, domain);
+  }
+  return domain;
+}
+
+function checkIsChartConfiguration(descriptor: Extract<ControlDescriptor, {kind: 'chartPick'}>): boolean {
+  const {axes} = descriptor;
+  const hasAxes =
+    axes.length === 1 || (axes.length === 2 && axes[0]?.channel === 'x' && axes[1]?.channel === 'y');
+  const hasPoints = axes.some(axis => axis.kind === 'point' || axis.kind === 'points');
+  return hasAxes && (!hasPoints || descriptor.rowCount !== undefined);
 }

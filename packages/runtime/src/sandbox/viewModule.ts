@@ -1,4 +1,6 @@
 import type {CellFace} from '#/sandbox/cellFace.ts';
+import {readChartPickOptions} from '#/sandbox/chartSelection.ts';
+import type {ChartPickBinding, ChartPickOptions} from '#/sandbox/chartSelection.ts';
 import {computeChartDisplay, computeSvgDisplay} from '#/sandbox/figures.ts';
 import {computed} from '#/sandbox/signals.ts';
 import type {Signal} from '#/sandbox/signals.ts';
@@ -8,6 +10,7 @@ import {readTableSelection} from '#/sandbox/tableSelection.ts';
 import type {TableSelectBinding} from '#/sandbox/tableSelection.ts';
 import {createViewApi} from '#/sandbox/viewApi.ts';
 import type {ViewBinding, ViewScope} from '#/sandbox/viewApi.ts';
+import type {FigureValue} from '#/schemas/displays.ts';
 import type {FrameTheme, LegendEntry} from '#/schemas/messages.ts';
 import type {TableData, TableSelection} from '#/schemas/tables.ts';
 import {INK_NAMES} from '#/theme.ts';
@@ -24,6 +27,11 @@ export type ViewModuleParts = {
   readonly theme: Signal<FrameTheme>;
   readonly reducedMotion: Signal<boolean>;
   readonly face: CellFace;
+  readonly selectChart: (
+    display: Extract<FigureValue, {readonly kind: 'vega-lite'}>,
+    options: ChartPickOptions,
+    source: Readonly<Record<string, unknown>>
+  ) => ChartPickBinding;
   /** Binds a selecting table to the reader's picks for this cell. */
   readonly selectRows: (
     data: TableData,
@@ -64,8 +72,20 @@ export function createViewModule(parts: ViewModuleParts): Readonly<Record<string
     },
     legend: api.legend,
     chart: (spec: unknown, options?: unknown) => {
-      checkIsChartSpec(spec, options);
-      parts.face.claim('chart', computeChartDisplay(spec));
+      checkIsChartSpec(spec);
+      let selection: ReturnType<typeof readChartPickOptions> | undefined;
+      if (options !== undefined) {
+        selection = readChartPickOptions(options);
+      }
+      const display = computeChartDisplay(spec);
+      parts.face.claim('chart', display);
+      if (selection === undefined) {
+        return undefined;
+      }
+      const binding = parts.selectChart(display, selection, spec as Readonly<Record<string, unknown>>);
+      display.pick = binding.displayPick;
+      parts.scope.addDisposer(binding.dispose);
+      return binding.value;
     },
     svg: (markup: unknown) => parts.face.claim('SVG', computeSvgDisplay(markup)),
     table: (rows: unknown, options?: unknown) => {
@@ -95,16 +115,12 @@ function readOnly<T>(source: Signal<T>): Signal<T> {
 }
 
 /**
- * The chart forms this runtime draws: a Vega-Lite spec, with no pick.
- * @throws For an Observable Plot figure or a pick, which aren't in this runtime yet.
+ * @throws For an Observable Plot figure, which this runtime does not draw yet.
  */
-function checkIsChartSpec(spec: unknown, options: unknown): void {
+function checkIsChartSpec(spec: unknown): void {
   // Known by its node type, since a figure made in a view's document is another realm's `Element`.
   if (typeof (spec as {readonly nodeType?: unknown} | undefined)?.nodeType === 'number') {
     throw new Error("`chart` of an Observable Plot figure isn't in this runtime yet.");
-  }
-  if (options !== undefined) {
-    throw new Error("`chart` with a pick isn't in this runtime yet.");
   }
 }
 

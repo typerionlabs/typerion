@@ -321,6 +321,27 @@ These hashes identify source and asset bytes, not trusted authorship. Figure dat
 the isolated display renderer, never injected into the app as HTML. Reader snapshot replay, captions,
 readouts, SQL replay and complete table assets remain outside this producer.
 
+## Vega-Lite chart picks
+
+`chart(spec, {pick})` from `typerion:view` returns a signal. Omit the options to draw without a pick.
+The modes preserve the authored pick shapes:
+
+- `x`, `y` and `color`: `isPicked`, `range`, `categories` and `contains(value)`.
+- `xy`: `isPicked`, `x`, `y` and `contains(x, y)`.
+- `point`: `isPicked`, `row`, `x` and `contains(value)`.
+- `points`: `isPicked` and `rows`, in source order.
+
+Ranges and categories have matching reader controls. Category lists above 200 entries remain
+pickable on the chart instead of drawing every option as a pill. Point picks require inline
+`data.values` or a top-level named dataset. Aggregated marks without a source-row identity cannot
+be point-picked.
+
+Combined chart-pick metadata is limited to 4 MiB per cell. Oversized metadata fails the cell clearly
+instead of leaving it running. Recorded figures retain their spec, never a live pick binding.
+
+Use `points` for paint-order hit testing when marks overlap. Composed charts need shared color
+scales for legend picks.
+
 ## Vega-Lite chart scrolling
 
 When an interval selection binds scales (`bind: "scales"`), plain wheel scrolling stays with the

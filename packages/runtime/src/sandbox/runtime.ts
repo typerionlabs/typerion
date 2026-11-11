@@ -8,6 +8,7 @@ import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
 
 import {checkOwnsViewFrame, readFrameTheme} from '#/frames.ts';
+import {checkPickMetadataBudget} from '#/lib/chartPickAdmission.ts';
 import {queryTableData} from '#/lib/tableQuery.ts';
 import {BUILT_IN_EXPORTS, createBuiltInModules} from '#/sandbox/builtInModules.ts';
 import {createCellFace} from '#/sandbox/cellFace.ts';
@@ -22,6 +23,8 @@ import {
   RUNTIME_BRIDGE_KEY
 } from '#/sandbox/cellModules.ts';
 import type {RerunCause} from '#/sandbox/cellModules.ts';
+import {createChartPick} from '#/sandbox/chartSelection.ts';
+import type {ChartPickOptions} from '#/sandbox/chartSelection.ts';
 import {createControlSession} from '#/sandbox/controlSession.ts';
 import type {ControlSession} from '#/sandbox/controlSession.ts';
 import {describeOversizedFigure} from '#/sandbox/figures.ts';
@@ -147,6 +150,13 @@ type CellGeneration = Extract<HostMessage, {readonly type: 'run'}>['cellGenerati
 
 type ChartQuery = Extract<HostMessage, {readonly type: 'redraw-chart'}>;
 
+type ChartIdentity = {
+  readonly specJson: string;
+  readonly optionKey: string;
+  readonly bindingId: string;
+  readonly generation: number | undefined;
+};
+
 type Invalidation = Parameters<Parameters<typeof beginTracking>[0]>[0];
 
 type CellRun = {
@@ -161,6 +171,7 @@ type CellRun = {
   readonly isAbandoned: () => boolean;
   readonly readModule: (specifier: string) => Readonly<Record<string, unknown>>;
   readonly endBody: () => void;
+  readonly prepareDisplay: () => Promise<void>;
   readonly stopEffects: () => void;
   readonly throwIfFailed: () => void;
   readonly hasFinished: () => boolean;
@@ -314,6 +325,7 @@ window.addEventListener('pagehide', event => {
 });
 
 const outcomeByCell = new Map<string, StepOutcome>();
+const chartIdentityByCell = new Map<string, ChartIdentity>();
 
 /** The latest run's cells, and the package modules its build pinned, which its reruns keep. */
 const notebook: {
@@ -1047,6 +1059,7 @@ async function runNotebook(
       retireNativeCell(cellName, runByCell.get(cellName));
       dropCell(cellName);
       keptControlsByCell.delete(cellName);
+      chartIdentityByCell.delete(cellName);
     }
   }
   pruneViewThemes();
@@ -1637,10 +1650,10 @@ function stopLaneCell(cellName: string): void {
   }
 }
 
-/** @sideEffect Stops the pending body's owned effects and query disposers. */
+/** @sideEffect Stops owned effects and pending display discovery until the cell publishes. */
 function stopPendingScriptCell(cellName: string): void {
   const cellRun = runByCell.get(cellName);
-  if (cellRun === undefined || cellRun.hasBodyEnded()) {
+  if (cellRun === undefined || cellRun.hasFinished()) {
     return;
   }
   cellRun.stopEffects();
@@ -1688,6 +1701,8 @@ async function evaluateCell(
       importCellModule(parts, cellRun, created),
       cellRun.disposed.then(() => undefined)
     ]);
+    cellRun.endBody();
+    await Promise.race([cellRun.prepareDisplay(), cellRun.disposed]);
     cellRun.throwIfFailed();
     return finishCellModule(runId, name, cellRun, imported, created.moduleUrl, startedAt);
   } catch (error) {
@@ -1715,6 +1730,7 @@ function failCellModule(
     return 'skipped';
   }
   cellRun.stopEffects();
+  chartIdentityByCell.delete(name);
   const durationMs = performance.now() - startedAt;
   const failure = describeCellError(error, step.javascript);
   const finishedControls = cellRun.controls.finish({});
@@ -1728,9 +1744,7 @@ function failCellModule(
     error: failure
   };
   if (hasFileControl) {
-    const controls = finishedControls.filter(checkIsDrawableControl);
-    const controlState = readDrawableControlState(cellRun.controls, controls);
-    postToHost({...failed, controls, controlState});
+    postFailedControls(failed, cellRun.controls, finishedControls);
   } else {
     postToHost(failed);
   }
@@ -1738,6 +1752,26 @@ function failCellModule(
   removeModuleUrl(name);
   revokeModuleUrl(createdModuleUrl);
   return 'failed';
+}
+
+/** @sideEffect Publishes failure controls within the chart metadata budget. */
+function postFailedControls(
+  failed: Extract<RuntimeMessageBody, {readonly type: 'cell-failed'}>,
+  session: ControlSession,
+  finishedControls: readonly ControlDescriptor[]
+): void {
+  const controls = finishedControls.filter(checkIsDrawableControl);
+  const controlState = readDrawableControlState(session, controls);
+  if (checkPickMetadataBudget({...failed, controls, controlState}, 'message')) {
+    postToHost({...failed, controls, controlState});
+    return;
+  }
+  const retained = controls.filter(control => control.kind !== 'chartPick');
+  postToHost({
+    ...failed,
+    controls: retained,
+    controlState: readDrawableControlState(session, retained)
+  });
 }
 
 /** Associates the consumed body snapshot only with controls the failure can publish. */
@@ -1790,6 +1824,7 @@ function finishCellModule(
     .slice(0, MAX_EXPORTS)
     .map(exportName => ({name: exportName, preview: describeExport(exportName, namespace[exportName])}));
   const controls = cellRun.controls.finish(namespace);
+  releaseUnusedChartIdentity(name, controls);
   const result = computeFinished(
     {runId, name, exports, controls},
     cellRun.readDisplay(),
@@ -2024,6 +2059,7 @@ function createCellRun(
   const {effect: runEffect, addDisposer, stopEffects} = scope;
   const controls = createRunControls(cellName, language);
   const face = createCellFace();
+  const chartPreparation = {ready: Promise.resolve()};
   const endTracking = (): void => {
     if (state.tracking === undefined || state.isTrackingEnded) {
       return;
@@ -2040,7 +2076,7 @@ function createCellRun(
   const modules = createBuiltInModules(
     runEffect,
     controls.placer,
-    createRunViewParts(cellName, generation, view, scope, face, state),
+    createRunViewParts(cellName, generation, view, scope, face, state, controls, chartPreparation),
     createRunTextParts(cellName, generation, scope, state, rejectDisposed),
     language === 'sql' ? finishSqlInputs : undefined
   );
@@ -2083,6 +2119,7 @@ function createCellRun(
       return values;
     },
     endBody,
+    prepareDisplay: () => chartPreparation.ready,
     stopEffects,
     throwIfFailed: () => {
       if (state.failure !== undefined) {
@@ -2212,7 +2249,9 @@ function createRunViewParts(
   view: MountedView | undefined,
   scope: CellRun['scope'],
   face: ViewModuleParts['face'],
-  state: {readonly isDisposed: boolean}
+  state: {readonly isDisposed: boolean; readonly isStopped: boolean; readonly isAbandoned: boolean},
+  controls: ControlSession,
+  preparation: {ready: Promise<void>}
 ): ViewModuleParts {
   return {
     binding: view === undefined ? undefined : {...view, theme},
@@ -2226,6 +2265,26 @@ function createRunViewParts(
     theme,
     reducedMotion,
     face,
+    selectChart: (display, options, source) => {
+      const isCurrent = (): boolean =>
+        !state.isDisposed &&
+        !state.isStopped &&
+        !state.isAbandoned &&
+        generationByCell.get(cellName) === generation;
+      if (!isCurrent()) {
+        throw new Error(`cell:${cellName}'s run ended before it drew its chart.`);
+      }
+      const binding = createChartPick({
+        placer: controls.placer,
+        bindingId: readChartBindingId(cellName, display.specJson, options),
+        spec: source,
+        specJson: display.specJson,
+        options,
+        isCurrent
+      });
+      preparation.ready = binding.ready;
+      return binding;
+    },
     selectRows: (data, rows, selection) => {
       if (state.isDisposed) {
         throw new Error(`cell:${cellName}'s run ended before it drew its table.`);
@@ -2235,6 +2294,40 @@ function createRunViewParts(
       );
     }
   };
+}
+
+/** @sideEffect Retains a logical figure identity only while its authored spec and pick stay the same. */
+function readChartBindingId(cellName: string, specJson: string, options: ChartPickOptions): string {
+  const optionKey = JSON.stringify(options);
+  const generation = generationByCell.get(cellName);
+  const previous = chartIdentityByCell.get(cellName);
+  if (checkIsSameChartBinding(previous, specJson, optionKey, generation)) {
+    return previous.bindingId;
+  }
+  const bindingId = String(nextRunKey.value);
+  chartIdentityByCell.set(cellName, {specJson, optionKey, bindingId, generation});
+  return bindingId;
+}
+
+function checkIsSameChartBinding(
+  previous: ChartIdentity | undefined,
+  specJson: string,
+  optionKey: string,
+  generation: number | undefined
+): previous is ChartIdentity {
+  return (
+    previous !== undefined &&
+    previous.generation === generation &&
+    previous.specJson === specJson &&
+    previous.optionKey === optionKey
+  );
+}
+
+/** @sideEffect Retires the chart binding when the completed cell no longer has a chart pick. */
+function releaseUnusedChartIdentity(cellName: string, controls: readonly ControlDescriptor[]): void {
+  if (!controls.some(control => control.kind === 'chartPick')) {
+    chartIdentityByCell.delete(cellName);
+  }
 }
 
 /**
@@ -2322,6 +2415,7 @@ function dropCells(names: readonly string[]): void {
   tableSelections.dropCells(names);
   for (const name of dropped) {
     generationByCell.delete(name);
+    chartIdentityByCell.delete(name);
     heldCells.delete(name);
     pendingStarts.delete(name);
     dropCell(name);
@@ -2457,12 +2551,25 @@ function computeFinished(
  * @throws When the host would refuse the message, naming the field.
  */
 function checkIsReadable(message: Extract<RuntimeMessageBody, {readonly type: 'cell-finished'}>): void {
+  if (!checkPickMetadataBudget(message, 'message')) {
+    throw new Error(
+      "This cell's chart-pick metadata exceeds 4 MiB. Reduce categories, bins, or picked points."
+    );
+  }
+  checkIsSchemaReadable(message);
+  checkAreControlsReadable(message.controls);
+}
+
+function checkIsSchemaReadable(message: Extract<RuntimeMessageBody, {readonly type: 'cell-finished'}>): void {
   const parsed = v.safeParse(runtimeMessageSchema, {...message, channel: RUNTIME_CHANNEL});
   if (!parsed.success) {
     const path = v.getDotPath(parsed.issues[0]) ?? 'result';
     throw new Error(`This cell's ${path} holds what Typerion can't show: ${parsed.issues[0].message}`);
   }
-  const unheld = findUnheldControl(message.controls);
+}
+
+function checkAreControlsReadable(controls: readonly ControlDescriptor[]): void {
+  const unheld = findUnheldControl(controls);
   if (unheld !== undefined) {
     throw new Error(
       `This cell's controls.${unheld.id} holds a value its control can't, outside its range, step or options.`

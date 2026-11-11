@@ -5,7 +5,11 @@
  * one under the pointer is shown. A bar is its whole rectangle, so a pointer anywhere in it is on it.
  */
 
+import {matchesKeyboardEvent} from '@tanstack/hotkeys';
 import {PALETTE} from '@typerionlabs/ui/palette';
+
+import {FRAME_CHORDS} from '#/frameBindings.ts';
+import type {ChartPoint} from '#/schemas/chartPicks.ts';
 
 /*
  * Types.
@@ -28,6 +32,8 @@ export type HoverMark = {
   readonly y: number;
   readonly lines: readonly string[];
   readonly box?: HoverBox;
+  readonly point?: ChartPoint;
+  readonly shape?: Element;
 };
 
 export type ChartHover = {
@@ -44,6 +50,8 @@ export type ChartHover = {
     lines: readonly string[] | undefined,
     at?: {readonly x: number; readonly y: number}
   ) => void;
+  readonly readStepped: () => HoverMark | undefined;
+  readonly say: (message: string) => void;
   readonly dispose: () => void;
 };
 
@@ -61,7 +69,12 @@ const MOST_DECIMALS = 6;
 const AXIS_TICKS = 5;
 
 /** A tap moves less than this, in CSS pixels, between its press and release. */
-const TAP_SLOP = 8;
+export const TAP_SLOP = 8;
+
+/** Leaves registered notebook shortcuts for the frame's forwarding listener. */
+export function checkIsFrameShortcut(event: KeyboardEvent): boolean {
+  return FRAME_CHORDS.some(({chord}) => matchesKeyboardEvent(event, chord));
+}
 
 /** A name as a field is written in code, lower case with underscores, rather than as a label. */
 const RAW_FIELD_NAME = /^[a-z][a-z0-9_]*$/;
@@ -132,7 +145,7 @@ export function attachHover(
   root.setAttribute('aria-description', 'Use the arrow keys to read each of its marks.');
   const state: {
     step: number;
-    press: {x: number; y: number} | undefined;
+    press: {id: number; x: number; y: number} | undefined;
     gapTimer: ReturnType<typeof setTimeout> | undefined;
   } = {step: -1, press: undefined, gapTimer: undefined};
 
@@ -202,12 +215,19 @@ export function attachHover(
   };
 
   const handleDown = (event: PointerEvent): void => {
-    state.press = event.pointerType === 'mouse' ? undefined : {x: event.clientX, y: event.clientY};
+    if (event.pointerType === 'mouse' || state.press !== undefined) {
+      state.press = undefined;
+      return;
+    }
+    state.press = {id: event.pointerId, x: event.clientX, y: event.clientY};
   };
 
   // A tap shows the mark under the finger, and a tap elsewhere hides it.
   const handleUp = (event: PointerEvent): void => {
     const press = state.press;
+    if (press?.id !== event.pointerId) {
+      return;
+    }
     state.press = undefined;
     if (press === undefined || Math.hypot(event.clientX - press.x, event.clientY - press.y) > TAP_SLOP) {
       return;
@@ -216,7 +236,13 @@ export function attachHover(
     show(lines, at);
   };
 
+  const handleCancel = (): void => {
+    state.press = undefined;
+  };
   const handleKey = (event: KeyboardEvent): void => {
+    if (checkIsFrameShortcut(event)) {
+      return;
+    }
     const marks = readMarks();
     const steps: Readonly<Record<string, number | 'first' | 'last'>> = {
       ArrowRight: 1,
@@ -227,6 +253,7 @@ export function attachHover(
       End: 'last'
     };
     if (event.key === 'Escape') {
+      state.step = -1;
       show(undefined);
       return;
     }
@@ -244,7 +271,10 @@ export function attachHover(
     }
   };
 
-  const handleBlur = (): void => show(undefined);
+  const handleBlur = (): void => {
+    state.step = -1;
+    show(undefined);
+  };
 
   root.addEventListener('pointermove', handleMove);
   root.addEventListener('pointerleave', handleLeave);
@@ -252,18 +282,24 @@ export function attachHover(
   // before it reaches the chart.
   root.addEventListener('pointerdown', handleDown, {capture: true});
   root.addEventListener('pointerup', handleUp, {capture: true});
+  root.addEventListener('pointercancel', handleCancel, {capture: true});
   root.addEventListener('keydown', handleKey);
   root.addEventListener('blur', handleBlur);
 
   return {
     show,
     hover,
+    readStepped: () => readMarks()[state.step],
+    say: message => {
+      said.textContent = message;
+    },
     dispose: () => {
       cancelGap();
       root.removeEventListener('pointermove', handleMove);
       root.removeEventListener('pointerleave', handleLeave);
       root.removeEventListener('pointerdown', handleDown, {capture: true});
       root.removeEventListener('pointerup', handleUp, {capture: true});
+      root.removeEventListener('pointercancel', handleCancel, {capture: true});
       root.removeEventListener('keydown', handleKey);
       root.removeEventListener('blur', handleBlur);
       root.removeAttribute('tabindex');
@@ -361,7 +397,7 @@ export function sortMarks(marks: readonly HoverMark[]): readonly HoverMark[] {
 }
 
 /** The mark nearest a point on screen, within reach of a pointer or a finger, if any is. */
-function findNearest(marks: readonly HoverMark[], x: number, y: number): HoverMark | undefined {
+export function findNearest(marks: readonly HoverMark[], x: number, y: number): HoverMark | undefined {
   const near = marks
     .map(mark => ({mark, distance: computeDistance(mark, x, y)}))
     .filter(({distance}) => distance <= NEAR_PX);

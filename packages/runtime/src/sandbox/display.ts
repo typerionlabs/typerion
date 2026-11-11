@@ -13,6 +13,7 @@ import {checkIsNarrow, showVegaLite} from '#/sandbox/display/vegaDisplay.ts';
 import {forwardFrameShortcuts} from '#/sandbox/view.ts';
 import {applyViewTheme, VIEW_CSS} from '#/sandbox/views.ts';
 import {readParentOrigin} from '#/sandboxConfig.ts';
+import type {ChartPickPart} from '#/schemas/chartPicks.ts';
 import type {DisplayFailure, FigureValue} from '#/schemas/displays.ts';
 import {displayFrameMessageSchema, RUNTIME_CHANNEL} from '#/schemas/messages.ts';
 import type {DisplayFrameMessage, FrameTheme} from '#/schemas/messages.ts';
@@ -62,13 +63,19 @@ const state: {
   /** Whether the latest figure drew for a narrow frame, and the frame's width then. */
   wasNarrow: boolean;
   drawnWidth: number;
+  pick: readonly ChartPickPart[];
+  revision: number;
+  showPick: ((pick: readonly ChartPickPart[]) => void) | undefined;
 } = {
   shown: 0,
   isPending: true,
   latest: undefined,
   release: undefined,
   wasNarrow: checkIsNarrow(),
-  drawnWidth: document.documentElement.clientWidth
+  drawnWidth: document.documentElement.clientWidth,
+  pick: [],
+  revision: 0,
+  showPick: undefined
 };
 
 new ResizeObserver(() => {
@@ -107,7 +114,12 @@ function handleHostMessage(event: MessageEvent): void {
     reportUnreadable(event.data, parsed.issues[0].message);
     return;
   }
-  showFigure(parsed.output);
+  const message = parsed.output;
+  if (message.type === 'show-pick') {
+    showPickedParts(message);
+    return;
+  }
+  showFigure(message);
 }
 
 /**
@@ -122,13 +134,35 @@ function checkIsFromParent(event: MessageEvent): boolean {
  * replace the chart under a reader's pointer.
  * @sideEffect Draws the figure, unless it's the one shown.
  */
-function showFigure(message: DisplayFrameMessage): void {
+function showFigure(message: Extract<DisplayFrameMessage, {readonly type: 'show-display'}>): void {
   const {latest} = state;
-  if (latest?.theme === message.theme && readFigureText(latest.display) === readFigureText(message.display)) {
+  const hasSameBinding = readBindingId(latest?.display) === readBindingId(message.display);
+  if (!hasSameBinding) {
+    state.pick = [];
+    state.revision = 0;
+  } else if (checkIsSameDrawing(latest, message)) {
     return;
   }
   state.latest = {display: message.display, theme: message.theme};
   draw(message.display, message.theme);
+}
+
+function checkIsSameDrawing(
+  latest: typeof state.latest,
+  message: Extract<DisplayFrameMessage, {readonly type: 'show-display'}>
+): boolean {
+  if (latest === undefined) {
+    return false;
+  }
+  return latest.theme === message.theme && readFigureText(latest.display) === readFigureText(message.display);
+}
+
+/** @sideEffect Updates the current chart's pick without replacing its drawing. */
+function showPickedParts(message: Extract<DisplayFrameMessage, {readonly type: 'show-pick'}>): void {
+  if (message.bindingId === readBindingId(state.latest?.display)) {
+    state.pick = message.pick;
+    state.showPick?.(message.pick);
+  }
 }
 
 /** @sideEffect Draws the figure, and reports the frame's size once it has, or why it drew nothing. */
@@ -194,6 +228,7 @@ function commitFigure(
 function releaseFigure(): void {
   state.release?.();
   state.release = undefined;
+  state.showPick = undefined;
 }
 
 /** @sideEffect Draws the figure into the frame, and returns its release, if it holds anything. */
@@ -206,7 +241,41 @@ async function drawKind(
     showSvg(root, display);
     return undefined;
   }
-  return showVegaLite(root, display, theme, isCurrent);
+  const binding = display.pick;
+  if (binding === undefined) {
+    return showVegaLite(root, display, theme, isCurrent);
+  }
+  return showVegaLite(root, display, theme, isCurrent, {
+    binding,
+    readPick: () => state.pick,
+    onReady: show => {
+      if (isCurrent()) {
+        state.showPick = show;
+        show(state.pick);
+      }
+    },
+    onPick: pick => {
+      if (!isCurrent() || readBindingId(state.latest?.display) !== binding.bindingId) {
+        return;
+      }
+      state.pick = pick;
+      state.revision += 1;
+      window.parent.postMessage(
+        {
+          channel: RUNTIME_CHANNEL,
+          type: 'chart-pick',
+          bindingId: binding.bindingId,
+          revision: state.revision,
+          pick
+        },
+        parentOrigin
+      );
+    }
+  });
+}
+
+function readBindingId(display: FigureValue | undefined): string | undefined {
+  return display?.kind === 'vega-lite' ? display.pick?.bindingId : undefined;
 }
 
 /**

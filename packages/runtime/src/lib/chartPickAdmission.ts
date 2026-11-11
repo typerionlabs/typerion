@@ -1,0 +1,401 @@
+import {FIGURE_CAPS, MAX_CONTROLS, MEBIBYTE} from '#/schemas/limits.ts';
+
+/*
+ * Types.
+ */
+
+export type PickMetadataShape = 'axes' | 'parts' | 'value' | 'display' | 'controls' | 'snapshots' | 'message';
+type Budget = {remaining: number; spent: number};
+type Node = 'axis' | 'part' | 'point' | 'bins' | 'value' | 'display' | 'control' | 'snapshot';
+
+/*
+ * Constants.
+ */
+
+const MESSAGE_BUDGET = FIGURE_CAPS['vega-lite'].length;
+const WINDOW_BUDGET = 16 * MEBIBYTE;
+const WINDOW_MS = 1000;
+const ACCESSOR = Symbol('accessor');
+const FIELDS: Record<Node, readonly string[]> = {
+  axis: ['kind', 'channel', 'title', 'extent', 'bins', 'isDays', 'categories', 'isOrdered', 'colors'],
+  part: ['kind', 'range', 'open', 'categories', 'point', 'points'],
+  point: ['series', 'index'],
+  bins: ['edges', 'closed'],
+  value: ['bindingId', 'pick'],
+  display: ['controlId', 'bindingId', 'channels', 'axes'],
+  control: ['kind', 'id', 'label', 'axes', 'value', 'bindingId', 'rowCount'],
+  snapshot: ['kind', 'id', 'label', 'exportName', 'value']
+};
+
+const SCALAR_ARRAY_FIELDS = new Set(['range', 'extent', 'categories', 'colors', 'edges', 'channels']);
+const SHORT_ESCAPES = new Set([34, 92, 8, 9, 10, 12, 13]);
+
+const windowBudget: {started: number | undefined; spent: number} = {started: undefined, spent: 0};
+
+/** Bounds chart metadata before a schema traverses it. This does not replace schema validation. */
+export function checkPickMetadataBudget(value: unknown, shape: PickMetadataShape): boolean {
+  const budget = {remaining: MESSAGE_BUDGET, spent: 0};
+  return inspect(value, shape, budget);
+}
+
+/**
+ * Shares a weighted window across all message listeners in this realm.
+ * @sideEffect Charges the shared admission window.
+ */
+export function admitPickMessage(value: unknown): boolean {
+  const now = Date.now();
+  if (
+    windowBudget.started === undefined ||
+    now < windowBudget.started ||
+    now - windowBudget.started >= WINDOW_MS
+  ) {
+    windowBudget.started = now;
+    windowBudget.spent = 0;
+  }
+  const available = WINDOW_BUDGET - windowBudget.spent;
+  const budget = {remaining: Math.min(MESSAGE_BUDGET, available), spent: 0};
+  const accepted = inspect(value, 'message', budget);
+  windowBudget.spent += budget.spent;
+  return accepted;
+}
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Charges `budget`. */
+function charge(budget: Budget, amount: number): boolean {
+  const spent = Math.min(budget.remaining, amount);
+  budget.remaining -= spent;
+  budget.spent += spent;
+  return spent === amount;
+}
+
+function field(value: unknown, key: string): unknown {
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  if (descriptor === undefined) {
+    return undefined;
+  }
+  if (!('value' in descriptor)) {
+    return ACCESSOR;
+  }
+  return descriptor.value;
+}
+
+/** @sideEffect Charges `budget`. */
+function text(value: string, budget: Budget): boolean {
+  if (!charge(budget, value.length + 2)) {
+    return false;
+  }
+  // Account for JSON escapes without allocating an encoded copy.
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    const extra = escapeCost(value, i, code);
+    if (extra > 0 && !charge(budget, extra)) {
+      return false;
+    }
+    if (code >= 0xd800 && code <= 0xdbff && extra === 0) {
+      i += 1;
+    }
+  }
+  return true;
+}
+
+/** Returns the additional JSON-encoded length for one code unit. */
+function escapeCost(value: string, index: number, code: number): number {
+  if (SHORT_ESCAPES.has(code)) {
+    return 1;
+  }
+  if (code < 32 || (code >= 0xd800 && code <= 0xdfff && !isSurrogatePair(value, index))) {
+    return 5;
+  }
+  return 0;
+}
+
+function isSurrogatePair(value: string, index: number): boolean {
+  const code = value.charCodeAt(index);
+  if (code >= 0xd800 && code <= 0xdbff) {
+    const next = value.charCodeAt(index + 1);
+    return next >= 0xdc00 && next <= 0xdfff;
+  }
+  return false;
+}
+
+/** @sideEffect Charges `budget`. */
+function scalar(value: unknown, budget: Budget): boolean {
+  if (value === undefined) {
+    return true;
+  }
+  if (typeof value === 'string') {
+    return text(value, budget);
+  }
+  if (typeof value === 'number') {
+    return charge(budget, String(value).length);
+  }
+  if (typeof value === 'boolean') {
+    const length = value ? 4 : 5;
+    return charge(budget, length);
+  }
+  if (value === null) {
+    return charge(budget, 4);
+  }
+  return false;
+}
+
+/** @sideEffect Charges `budget`. */
+function array(value: unknown, item: Node | 'scalar', minimum: number, budget: Budget): boolean {
+  if (value === undefined) {
+    return true;
+  }
+  if (!Array.isArray(value) || !charge(budget, 2)) {
+    return false;
+  }
+  const length = value.length;
+  // Refuse impossible lengths before touching any element, including sparse arrays.
+  if (length > 0 && length * minimum + length - 1 > budget.remaining) {
+    return false;
+  }
+  return arrayEntries(value, item, length, budget);
+}
+
+/** @sideEffect Charges `budget`. */
+function arrayEntries(value: unknown[], item: Node | 'scalar', length: number, budget: Budget): boolean {
+  for (let i = 0; i < length; i += 1) {
+    if (i > 0 && !charge(budget, 1)) {
+      return false;
+    }
+    const entry = field(value, String(i));
+    if (entry === ACCESSOR || entry === undefined || !arrayEntry(entry, item, budget)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** @sideEffect Charges `budget`. */
+function arrayEntry(value: unknown, item: Node | 'scalar', budget: Budget): boolean {
+  if (item === 'scalar') {
+    return scalar(value, budget);
+  }
+  return object(value, item, budget);
+}
+
+/** @sideEffect Charges `budget`. */
+function object(value: unknown, node: Node, budget: Budget): boolean {
+  if (value === undefined) {
+    return true;
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value) || !charge(budget, 2)) {
+    return false;
+  }
+  return objectFields(value, node, budget);
+}
+
+/** @sideEffect Charges `budget`. */
+function objectFields(value: object, node: Node, budget: Budget): boolean {
+  let count = 0;
+  for (const key of FIELDS[node]) {
+    const entry = field(value, key);
+    if (entry === ACCESSOR) {
+      return false;
+    }
+    if (entry === undefined) {
+      continue;
+    }
+    const separatorLength = count > 0 ? 1 : 0;
+    if (!charge(budget, key.length + 3 + separatorLength)) {
+      return false;
+    }
+    count += 1;
+    if (!property(entry, node, key, budget)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** @sideEffect Charges `budget`. */
+function property(value: unknown, node: Node, key: string, budget: Budget): boolean {
+  if (key === 'axes') {
+    return array(value, 'axis', 2, budget);
+  }
+  if (key === 'pick') {
+    return array(value, 'part', 2, budget);
+  }
+  if (key === 'value') {
+    return valueProperty(value, node, budget);
+  }
+  if (key === 'point') {
+    return object(value, 'point', budget);
+  }
+  if (key === 'points') {
+    return array(value, 'point', 22, budget);
+  }
+  if (key === 'bins') {
+    return object(value, 'bins', budget);
+  }
+  if (SCALAR_ARRAY_FIELDS.has(key)) {
+    return array(value, 'scalar', 1, budget);
+  }
+  return scalar(value, budget);
+}
+
+/** @sideEffect Charges `budget`. */
+function valueProperty(value: unknown, node: Node, budget: Budget): boolean {
+  if (node === 'control') {
+    return array(value, 'part', 2, budget);
+  }
+  if (node === 'snapshot') {
+    return object(value, 'value', budget);
+  }
+  return scalar(value, budget);
+}
+
+/** @sideEffect Charges `budget`. */
+function controls(
+  value: unknown,
+  budget: Budget,
+  mode: 'descriptors' | 'snapshots' = 'descriptors'
+): boolean {
+  const isSnapshot = mode === 'snapshots';
+  const node = isSnapshot ? 'snapshot' : 'control';
+  if (value === undefined) {
+    return true;
+  }
+  if (!Array.isArray(value) || value.length > MAX_CONTROLS) {
+    return false;
+  }
+  for (let i = 0; i < value.length; i += 1) {
+    if (!controlEntry(field(value, String(i)), node, isSnapshot, budget)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** @sideEffect Charges `budget`. */
+function controlEntry(entry: unknown, node: Node, isSnapshot: boolean, budget: Budget): boolean {
+  const kind = field(entry, 'kind');
+  if (entry === ACCESSOR || kind === ACCESSOR) {
+    return false;
+  }
+  if (isSnapshot) {
+    return snapshotEntry(entry, kind, budget);
+  }
+  if (kind === 'chartPick') {
+    return charge(budget, 3) && object(entry, node, budget);
+  }
+  return true;
+}
+
+/** @sideEffect Charges `budget`. */
+function snapshotEntry(entry: unknown, kind: unknown, budget: Budget): boolean {
+  const snapshotValue = field(entry, 'value');
+  if (snapshotValue === ACCESSOR) {
+    return false;
+  }
+  const pick = field(snapshotValue, 'pick');
+  if (pick === ACCESSOR) {
+    return false;
+  }
+  if (kind === 'chartPick' || pick !== undefined) {
+    return charge(budget, 3) && object(entry, 'snapshot', budget);
+  }
+  return true;
+}
+
+/** @sideEffect Charges `budget`. */
+function message(value: unknown, budget: Budget): boolean {
+  const event = field(value, 'event');
+  if (event === ACCESSOR) {
+    return false;
+  }
+  if (event !== undefined && !messageBody(event, budget)) {
+    return false;
+  }
+  return messageBody(value, budget);
+}
+
+/** @sideEffect Charges `budget`. */
+function messageBody(value: unknown, budget: Budget): boolean {
+  const type = field(value, 'type');
+  const descriptors = field(value, 'controls');
+  const snapshots = field(value, 'controlState');
+  const display = field(value, 'display');
+  if (type === ACCESSOR || descriptors === ACCESSOR || snapshots === ACCESSOR || display === ACCESSOR) {
+    return false;
+  }
+  if (!controls(descriptors, budget) || !controls(snapshots, budget, 'snapshots')) {
+    return false;
+  }
+  if (!displayPick(display, budget)) {
+    return false;
+  }
+  return messageValue(value, type, budget);
+}
+
+/** @sideEffect Charges `budget`. */
+function messageValue(value: unknown, type: unknown, budget: Budget): boolean {
+  if (type === 'chart-pick' || type === 'show-pick') {
+    return pickMessageValue(value, budget);
+  }
+  if (type === 'set-control' || type === 'control-changed') {
+    return controlMessageValue(value, budget);
+  }
+  return true;
+}
+
+/** @sideEffect Charges `budget`. */
+function displayPick(display: unknown, budget: Budget): boolean {
+  if (display === undefined) {
+    return true;
+  }
+  const pick = field(display, 'pick');
+  return pick !== ACCESSOR && (pick === undefined || object(pick, 'display', budget));
+}
+
+/** @sideEffect Charges `budget`. */
+function pickMessageValue(value: unknown, budget: Budget): boolean {
+  if (!object(value, 'value', budget)) {
+    return false;
+  }
+  const revision = field(value, 'revision');
+  return revision !== ACCESSOR && scalar(revision, budget);
+}
+
+/** @sideEffect Charges `budget`. */
+function controlMessageValue(value: unknown, budget: Budget): boolean {
+  const controlValue = field(value, 'value');
+  if (controlValue === ACCESSOR) {
+    return false;
+  }
+  const pick = field(controlValue, 'pick');
+  return pick !== ACCESSOR && (pick === undefined || object(controlValue, 'value', budget));
+}
+
+/** @sideEffect Charges `budget`. */
+function inspect(value: unknown, shape: PickMetadataShape, budget: Budget): boolean {
+  try {
+    switch (shape) {
+      case 'axes':
+        return array(value, 'axis', 2, budget);
+      case 'parts':
+        return array(value, 'part', 2, budget);
+      case 'value':
+        return object(value, 'value', budget);
+      case 'display':
+        return object(value, 'display', budget);
+      case 'controls':
+        return controls(value, budget);
+      case 'snapshots':
+        return controls(value, budget, 'snapshots');
+      case 'message':
+        return message(value, budget);
+    }
+  } catch {
+    return false;
+  }
+}

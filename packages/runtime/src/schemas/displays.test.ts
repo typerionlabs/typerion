@@ -29,6 +29,24 @@ describe('recorded display data', () => {
     expect(v.is(recordedFigureValueSchema, display)).toBe(false);
   });
 
+  test('records the Vega spec without granting a live selection binding', () => {
+    const display: DisplayValue = {
+      kind: 'vega-lite',
+      specJson: '{"mark":"point"}',
+      pick: {
+        controlId: 2,
+        bindingId: 'live-chart',
+        channels: ['x'],
+        axes: [{kind: 'number', channel: 'x', title: 'Value', extent: [0, 10]}]
+      }
+    };
+    const recorded = computeRecordedDisplay(display);
+
+    expect(recorded).toEqual({kind: 'vega-lite', specJson: display.specJson});
+    expect(v.is(recordedFigureValueSchema, display)).toBe(false);
+    expect(v.is(recordedFigureValueSchema, recorded)).toBe(true);
+  });
+
   test('keeps raw first-page data but cannot turn it into a live table or a whole-table asset', () => {
     const display: DisplayValue = {
       kind: 'table',

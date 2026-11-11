@@ -1,5 +1,17 @@
-import type {ControlDescriptor, ControlValue} from '@typerionlabs/runtime';
-import {describeReaderFileRefusal} from '@typerionlabs/runtime';
+import type {
+  ChartCategory,
+  ChartPickAxis,
+  ChartPickPart,
+  ControlDescriptor,
+  ControlValue
+} from '@typerionlabs/runtime';
+import {
+  computeBinWidth,
+  computeSnappedBinRange,
+  describeReaderFileRefusal,
+  formatAxisValue,
+  formatPick
+} from '@typerionlabs/runtime';
 import {
   ChoicePills,
   ColorPicker,
@@ -22,7 +34,9 @@ import type {Glyph, PillOption} from '@typerionlabs/ui';
 import {useEffect, useId, useRef, useState} from 'react';
 import type {ComponentType} from 'react';
 
+import {readReaderLocale} from '#/tableState.ts';
 import {css} from '#styled-system/css/index.js';
+import {visuallyHidden} from '#styled-system/patterns/index.js';
 
 /*
  * Types.
@@ -39,6 +53,12 @@ type ControlViewProps<Descriptor extends ControlDescriptor> = {
   onChange: Change;
 };
 
+type PickTwinProps<Axis extends ChartPickAxis = ChartPickAxis> = {
+  readonly axis: Axis;
+  readonly part: ChartPickPart;
+  readonly onPick: (part: ChartPickPart) => void;
+};
+
 /*
  * Constants.
  */
@@ -48,6 +68,11 @@ const MAX_PILLS = 6;
 
 /** How long typing pauses before a text control's cell hears it. */
 const TEXT_SETTLE_MS = 300;
+
+const PICK_STEPS = 100;
+const MOST_PICK_PILLS = 8;
+const MAX_CATEGORY_PILLS = 200;
+const DAY_MS = 86_400_000;
 
 /** What a control without a label is called, beside its cell's name. */
 const FALLBACK_NAMES: Readonly<Record<ControlDescriptor['kind'], string>> = {
@@ -64,7 +89,8 @@ const FALLBACK_NAMES: Readonly<Record<ControlDescriptor['kind'], string>> = {
   dateRange: 'Dates',
   datetime: 'Time',
   color: 'Color',
-  file: 'File'
+  file: 'File',
+  chartPick: 'Chart pick'
 };
 
 /** The glyph for each icon an author may name beside an option. */
@@ -90,7 +116,8 @@ const CONTROL_VIEWS: {
   dateRange: DateRangeControl,
   datetime: DateTimeControl,
   color: ColorControl,
-  file: FileControl
+  file: FileControl,
+  chartPick: ChartPickControl
 };
 
 /*
@@ -107,9 +134,17 @@ export function CellControls({
   controls: readonly ControlDescriptor[];
   onChange: (controlId: number, value: ControlValue) => void;
 }) {
+  const visible = controls.filter(
+    control =>
+      control.kind !== 'chartPick' ||
+      control.axes.some(axis => axis.kind !== 'point' && axis.kind !== 'points')
+  );
+  if (visible.length === 0) {
+    return undefined;
+  }
   return (
     <ul className={controlList} aria-label={`Controls of cell ${cellName}`}>
-      {controls.map(control => (
+      {visible.map(control => (
         <li key={control.id}>
           <Control cellName={cellName} control={control} onChange={value => onChange(control.id, value)} />
         </li>
@@ -378,6 +413,217 @@ function FileControl({control, name, onChange}: ControlViewProps<KindOf<'file'>>
   );
 }
 
+function ChartPickControl({control, onChange}: ControlViewProps<KindOf<'chartPick'>>) {
+  const updatePick = (index: number, part: ChartPickPart): void => {
+    const pick = control.value.map((current, at) => {
+      if (at === index) {
+        return part;
+      }
+      return current;
+    });
+    onChange({bindingId: control.bindingId, pick});
+  };
+  return (
+    <div className={controlList}>
+      {control.axes.map((axis, index) => (
+        <ChartPickTwin
+          key={axis.channel}
+          axis={axis}
+          part={control.value[index] ?? {kind: 'all'}}
+          onPick={part => updatePick(index, part)}
+        />
+      ))}
+      <ChartPickAnnouncement control={control} />
+    </div>
+  );
+}
+
+function ChartPickTwin({axis, part, onPick}: PickTwinProps) {
+  if (axis.kind === 'number') {
+    return <NumberPickTwin axis={axis} part={part} onPick={onPick} />;
+  }
+  if (axis.kind === 'time') {
+    return <TimePickTwin axis={axis} part={part} onPick={onPick} />;
+  }
+  if (axis.kind === 'category') {
+    return <CategoryPickTwin axis={axis} part={part} onPick={onPick} />;
+  }
+  return undefined;
+}
+
+function NumberPickTwin({axis, part, onPick}: PickTwinProps<Extract<ChartPickAxis, {kind: 'number'}>>) {
+  const span = axis.extent[1] - axis.extent[0];
+  if (span === 0) {
+    return (
+      <NumberField
+        label={axis.title}
+        value={axis.extent[0]}
+        isDisabled
+        onChange={value => {
+          if (value !== undefined) {
+            onPick({kind: 'range', range: [value, value]});
+          }
+        }}
+      />
+    );
+  }
+  let binStep: number | undefined;
+  if (axis.bins !== undefined) {
+    binStep = computeBinWidth(axis.bins);
+  }
+  const step = binStep ?? 10 ** Math.floor(Math.log10(span / PICK_STEPS));
+  const value = part.kind === 'range' ? part.range : axis.extent;
+  return (
+    <RangeSlider
+      label={axis.title}
+      value={value}
+      defaultValue={axis.extent}
+      min={axis.extent[0]}
+      max={axis.extent[1]}
+      step={step}
+      onChange={range => {
+        if (axis.bins === undefined) {
+          onPick({kind: 'range', range});
+          return;
+        }
+        onPick(computeSnappedBinRange(axis.bins, range[0], range[1]));
+      }}
+    />
+  );
+}
+
+function TimePickTwin({axis, part, onPick}: PickTwinProps<Extract<ChartPickAxis, {kind: 'time'}>>) {
+  const extent = [toIsoDay(axis.extent[0]), toIsoDay(axis.extent[1])] as const;
+  let value: readonly string[] = extent;
+  if (part.kind === 'range') {
+    value = part.range.map(toIsoDay);
+  }
+  return (
+    <DateRangePicker
+      label={axis.title}
+      value={[value[0] ?? extent[0], value[1] ?? extent[1]]}
+      defaultValue={extent}
+      min={extent[0]}
+      max={extent[1]}
+      onChange={days => {
+        let end = Date.parse(days[1]);
+        if (!axis.isDays) {
+          end += DAY_MS - 1;
+        }
+        onPick({
+          kind: 'range',
+          range: [Math.max(axis.extent[0], Date.parse(days[0])), Math.min(axis.extent[1], end)]
+        });
+      }}
+    />
+  );
+}
+
+function CategoryPickTwin({axis, part, onPick}: PickTwinProps<Extract<ChartPickAxis, {kind: 'category'}>>) {
+  if (axis.isOrdered) {
+    const numbers = readNumberCategories(axis.categories);
+    if (numbers !== undefined && numbers.length > MOST_PICK_PILLS) {
+      return <CategoryRangePickTwin axis={axis} part={part} onPick={onPick} numbers={numbers} />;
+    }
+  }
+  if (axis.categories.length > MAX_CATEGORY_PILLS) {
+    return <LargeCategoryPickTwin axis={axis} part={part} onPick={onPick} />;
+  }
+  const selectedValues: string[] = [];
+  if (part.kind === 'categories') {
+    for (const category of part.categories) {
+      selectedValues.push(computeCategoryKey(category));
+    }
+  }
+  return (
+    <ChoicePills
+      label={axis.title}
+      selectionMode="multiple"
+      options={axis.categories.map((category, index) => ({
+        value: computeCategoryKey(category),
+        label: formatAxisValue(axis, category, readReaderLocale()),
+        swatch: axis.colors?.[index]
+      }))}
+      value={selectedValues}
+      onChange={values => {
+        if (values.length === 0) {
+          onPick({kind: 'all'});
+          return;
+        }
+        const selected = new Set(values);
+        onPick({
+          kind: 'categories',
+          categories: axis.categories.filter(category => selected.has(computeCategoryKey(category)))
+        });
+      }}
+    />
+  );
+}
+
+function LargeCategoryPickTwin({axis}: PickTwinProps<Extract<ChartPickAxis, {kind: 'category'}>>) {
+  return (
+    <div className={controlStack}>
+      <span className={controlLabel}>{axis.title}</span>
+      <p className={pickNotice} role="note">
+        Too many categories to list. Pick them on the chart.
+      </p>
+    </div>
+  );
+}
+
+function CategoryRangePickTwin({
+  axis,
+  part,
+  onPick,
+  numbers
+}: PickTwinProps<Extract<ChartPickAxis, {kind: 'category'}>> & {readonly numbers: readonly number[]}) {
+  const minimum = numbers[0] ?? 0;
+  const maximum = numbers.at(-1) ?? minimum;
+  let selected: readonly number[] | undefined;
+  if (part.kind === 'categories') {
+    selected = readNumberCategories(part.categories);
+  }
+  const range = [selected?.[0] ?? minimum, selected?.at(-1) ?? maximum] as const;
+  const step = computeCategoryStep(numbers);
+  return (
+    <RangeSlider
+      label={axis.title}
+      value={range}
+      defaultValue={[minimum, maximum]}
+      min={minimum}
+      max={maximum}
+      step={step}
+      onChange={next =>
+        onPick({
+          kind: 'categories',
+          categories: numbers.filter(value => value >= next[0] && value <= next[1])
+        })
+      }
+    />
+  );
+}
+
+function ChartPickAnnouncement({control}: {readonly control: KindOf<'chartPick'>}) {
+  const [message, setMessage] = useState('');
+  const signature = JSON.stringify(control.value);
+  const previous = useRef({bindingId: control.bindingId, signature});
+  const text = formatPick(control.axes, control.value, readReaderLocale());
+  useEffect(() => {
+    const prior = previous.current;
+    previous.current = {bindingId: control.bindingId, signature};
+    if (prior.bindingId !== control.bindingId || prior.signature === signature) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setMessage(`Picked ${text}`), TEXT_SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [control.bindingId, signature, text]);
+  return (
+    <span className={visuallyHidden()} role="status">
+      {message}
+    </span>
+  );
+}
+
 /*
  * Styles.
  */
@@ -391,6 +637,8 @@ const controlStack = css({display: 'grid', justifyItems: 'start', rowGap: 'field
 
 const controlLabel = css({fontFamily: 'code', fontSize: 'authorControl', color: 'text'});
 
+const pickNotice = css({fontSize: 'note', color: 'text.muted'});
+
 /*
  * Helpers.
  */
@@ -402,4 +650,30 @@ function readOptions(options: KindOf<'choice'>['options']): readonly PillOption[
     label: option.label,
     icon: option.icon === undefined ? undefined : OPTION_GLYPHS[option.icon]
   }));
+}
+
+function toIsoDay(value: number): string {
+  return new Date(value).toISOString().slice(0, 'YYYY-MM-DD'.length);
+}
+
+function readNumberCategories(categories: readonly ChartCategory[]): readonly number[] | undefined {
+  if (!categories.every(category => typeof category === 'number')) {
+    return undefined;
+  }
+  return categories.toSorted((first, second) => first - second);
+}
+
+function computeCategoryStep(numbers: readonly number[]): number {
+  const step = numbers.reduce((smallest, value, index) => {
+    const gap = value - (numbers[index - 1] ?? value);
+    if (gap > 0) {
+      return Math.min(smallest, gap);
+    }
+    return smallest;
+  }, Infinity);
+  return Number.isFinite(step) ? step : 1;
+}
+
+function computeCategoryKey(category: ChartCategory): string {
+  return `${typeof category}:${String(category)}`;
 }

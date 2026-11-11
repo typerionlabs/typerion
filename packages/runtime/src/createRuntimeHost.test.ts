@@ -2861,6 +2861,36 @@ export const bRead = b.isEmpty ? 'empty' : await b.get().text();`
     expect(runtime.messages.filter(message => forgedTypes.has(message.type))).toEqual([]);
   });
 
+  test('drops oversized chart metadata before accepting a real result from the same run', async () => {
+    const runtime = startRuntime();
+    const runId = runtime.host.run([
+      {
+        name: 'chart',
+        javascript: `
+const points = Array.from({length: 300000}, (_, index) => ({series: 0, index}));
+window.parent.postMessage({
+  channel: 'typerion-runtime',
+  event: {
+    channel: 'typerion-runtime', type: 'cell-finished', runId: 0, name: 'chart',
+    durationMs: 0, exports: [{name: 'forged', preview: 'true'}],
+    controls: [{
+      kind: 'chartPick', id: 0, label: 'Points', bindingId: 'chart',
+      axes: [{kind: 'points', channel: 'points', title: 'Points'}],
+      value: [{kind: 'points', points}], rowCount: 300000
+    }]
+  }
+}, '*');
+export const real = true;`
+      }
+    ]);
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+    const results = runtime.messages.filter(
+      message => message.type === 'cell-finished' && message.name === 'chart'
+    );
+    expect(results).toHaveLength(1);
+    expect(readExport(results[0]!, 'chart', 'real')).toBe('true');
+  });
+
   test('forged messages with fields made up each time log a few problems, not one for each', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     disposers.push(() => logged.mockRestore());
@@ -3214,6 +3244,51 @@ export const bRead = b.isEmpty ? 'empty' : await b.get().text();`
       /^Error: This cell's controls\.0\.value holds/
     );
   });
+
+  test.each(['display', 'saved pick'] as const)(
+    'oversized chart metadata fails explicitly and retains usable file controls: %s',
+    async source => {
+      const runtime = startRuntime();
+      const category = 'a'.repeat(2_200_000);
+      const savedPick = [
+        {
+          kind: 'chartPick' as const,
+          id: 1,
+          label: 'Category',
+          exportName: undefined,
+          value: {bindingId: 'saved', pick: [{kind: 'categories' as const, categories: [category]}]}
+        }
+      ];
+      const restores = {display: [], 'saved pick': savedPick};
+      await runAndWait(runtime, [
+        {
+          name: 'chart',
+          restoreControls: restores[source],
+          javascript: `import {file} from 'typerion:input';
+import {chart} from 'typerion:view';
+export const upload = file({label: 'Notes'});
+export const picked = chart({
+  $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
+  data: {values: [{category: 'a'.repeat(2200000), value: 1}]},
+  mark: 'bar',
+  encoding: {x: {field: 'category', type: 'nominal'}, y: {field: 'value', type: 'quantitative'}}
+}, {pick: 'x', label: 'Category'});`
+        }
+      ]);
+      const result = runtime.messages.find(
+        message => message.type === 'cell-failed' && message.name === 'chart'
+      );
+      expect(result).toMatchObject({
+        type: 'cell-failed',
+        error: expect.stringContaining('chart-pick metadata exceeds 4 MiB'),
+        controls: expect.arrayContaining([expect.objectContaining({kind: 'file', label: 'Notes'})])
+      });
+      if (source === 'saved pick' && result?.type === 'cell-failed') {
+        expect(result.controls?.some(control => control.kind === 'chartPick')).toBe(false);
+        expect(result.controlState?.some(control => control.kind === 'chartPick')).toBe(false);
+      }
+    }
+  );
 
   test('a view draws in the theme the page opened with, and again in the one it switches to', async () => {
     const runtime = startRuntime(SANDBOX_ORIGIN, 'dark');

@@ -218,6 +218,51 @@ describe('findUnheldControl', () => {
   });
 });
 
+describe('chart controls', () => {
+  test('qualifies time ranges by their live binding, extent and whole milliseconds', () => {
+    const control: ControlDescriptor = {
+      kind: 'chartPick',
+      id: 0,
+      label: undefined,
+      bindingId: 'current-chart',
+      axes: [{kind: 'time', channel: 'x', title: 'Time', extent: [0, 10], isDays: false}],
+      value: [{kind: 'all'}]
+    };
+    const value: ControlValue = {
+      bindingId: 'current-chart',
+      pick: [{kind: 'range', range: [1, 5]}]
+    };
+
+    expect(checkIsControlValue(control, value)).toBe(true);
+    expect(checkIsControlValue(control, {...value, bindingId: 'retired-chart'})).toBe(false);
+    expect(checkIsControlValue(control, {...value, pick: [{kind: 'range', range: [1.5, 5]}]})).toBe(false);
+    expect(checkIsControlValue(control, {...value, pick: [{kind: 'range', range: [-1, 5]}]})).toBe(false);
+  });
+
+  test('refuses points outside their source rows or an absent row authority', () => {
+    const control: ControlDescriptor = {
+      kind: 'chartPick',
+      id: 0,
+      label: undefined,
+      bindingId: 'current-chart',
+      axes: [{kind: 'points', channel: 'points', title: 'Rows'}],
+      value: [{kind: 'all'}],
+      rowCount: 2
+    };
+    const value: ControlValue = {
+      bindingId: 'current-chart',
+      pick: [{kind: 'points', points: [{series: 0, index: 1}]}]
+    };
+
+    expect(checkIsControlValue(control, value)).toBe(true);
+    expect(checkIsControlValue({...control, rowCount: 1}, value)).toBe(false);
+    expect(checkIsControlValue({...control, rowCount: undefined}, value)).toBe(false);
+    expect(
+      checkIsControlValue(control, {...value, pick: [{kind: 'points', points: [{series: 1, index: 0}]}]})
+    ).toBe(false);
+  });
+});
+
 describe('recorded controls', () => {
   test('keeps visible choices through JSON without retaining the live file capability', () => {
     const file: ControlDescriptor = {
@@ -246,6 +291,34 @@ describe('recorded controls', () => {
       value: [{name: 'notes.txt', size: 3, type: 'text/plain'}]
     });
     expect(v.is(recordedControlDescriptorsSchema, [file])).toBe(false);
+  });
+
+  test('keeps chart selection appearance without a replayable binding', () => {
+    const chart: ControlDescriptor = {
+      kind: 'chartPick',
+      id: 2,
+      label: undefined,
+      bindingId: 'live-chart',
+      axes: [{kind: 'points', channel: 'points', title: 'Rows'}],
+      value: [{kind: 'points', points: [{series: 0, index: 1}]}],
+      rowCount: 2
+    };
+    const projected = computeRecordedControls([chart]);
+
+    expect(projected).toEqual([
+      {
+        kind: 'chartPick',
+        id: 2,
+        label: undefined,
+        axes: chart.axes,
+        value: chart.value,
+        rowCount: 2
+      }
+    ]);
+    expect(v.is(recordedControlDescriptorsSchema, [chart])).toBe(false);
+    expect(v.safeParse(recordedControlDescriptorsSchema, JSON.parse(JSON.stringify(projected))).success).toBe(
+      true
+    );
   });
 
   test('bounds recorded accept lists without narrowing the live file API', () => {

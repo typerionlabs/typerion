@@ -1,0 +1,188 @@
+import {expect, test} from 'vite-plus/test';
+
+import {createChartPick} from '#/sandbox/chartSelection.ts';
+import {createControlSession} from '#/sandbox/controlSession.ts';
+import {computeVegaAxes} from '#/sandbox/display/vegaAxes.ts';
+import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
+
+/*
+ * Tests.
+ */
+
+test('restores a point into the new rows but rejects retired and foreign figure moves', async () => {
+  const rows = [
+    {day: '2025-01-01', high: 3},
+    {day: '2025-01-02', high: 7}
+  ];
+  const session = createControlSession('weather', []);
+  const first = createChartPick({
+    placer: session.placer,
+    bindingId: 'first',
+    spec: {data: {values: rows}, encoding: {x: {field: 'day'}}},
+    specJson: JSON.stringify({data: {values: rows}, encoding: {x: {field: 'day'}}}),
+    options: {pick: 'point', label: 'Day'},
+    isCurrent: () => true
+  });
+  await first.ready;
+  session.endBody();
+  session.finish({chosen: first.value});
+  expect(
+    session.setControl(0, {bindingId: 'foreign', pick: [{kind: 'point', point: {series: 0, index: 1}}]})
+  ).toBe(false);
+  expect(first.value.get()).toMatchObject({isPicked: false, row: undefined});
+  expect(
+    session.setControl(0, {bindingId: 'first', pick: [{kind: 'point', point: {series: 0, index: 1}}]})
+  ).toBe(true);
+  expect(first.value.get()).toMatchObject({isPicked: true, row: rows[1], x: '2025-01-02'});
+  const kept = session.keep();
+  first.dispose();
+  expect(session.setControl(0, {bindingId: 'first', pick: [{kind: 'all'}]})).toBe(false);
+
+  const changed = [
+    {day: '2025-01-03', high: 10},
+    {day: '2025-01-04', high: 20}
+  ];
+  const nextSession = createControlSession('weather', kept);
+  const next = createChartPick({
+    placer: nextSession.placer,
+    bindingId: 'next',
+    spec: {data: {values: changed}, encoding: {x: {field: 'day'}}},
+    specJson: JSON.stringify({data: {values: changed}, encoding: {x: {field: 'day'}}}),
+    options: {pick: 'point', label: 'Day'},
+    isCurrent: () => true
+  });
+  await next.ready;
+  nextSession.endBody();
+  nextSession.finish({chosen: next.value});
+  expect(next.value.get()).toMatchObject({isPicked: true, row: changed[1], x: '2025-01-04'});
+  expect(nextSession.setControl(0, {bindingId: 'first', pick: [{kind: 'all'}]})).toBe(false);
+  expect(
+    nextSession.setControl(0, {bindingId: 'next', pick: [{kind: 'point', point: {series: 0, index: 2}}]})
+  ).toBe(false);
+  expect(next.value.get()).toMatchObject({isPicked: true, row: changed[1]});
+  next.dispose();
+});
+
+test('an empty points pick retains the source columns needed by SQL', async () => {
+  const columns = [{name: 'day', type: 'date', hasBlank: false}] as const;
+  const rows = attachTableColumns([], columns);
+  const session = createControlSession('empty', []);
+  const binding = createChartPick({
+    placer: session.placer,
+    bindingId: 'empty',
+    spec: {data: {values: rows}},
+    specJson: JSON.stringify({data: {values: rows}}),
+    options: {pick: 'points'},
+    isCurrent: () => true
+  });
+  await binding.ready;
+  const picked = binding.value.get() as {readonly rows: readonly unknown[]};
+  expect(readTableColumns(picked.rows)).toEqual(columns);
+  binding.dispose();
+});
+
+test('point picks retain captured row order and source dates after the author reorders the array', async () => {
+  const first = {day: new Date('2025-01-01'), value: 1};
+  const rows = [first, {day: new Date('2025-01-02'), value: 2}];
+  const spec = {data: {values: rows}, encoding: {x: {field: 'day'}}};
+  const session = createControlSession('source', []);
+  const binding = createChartPick({
+    placer: session.placer,
+    bindingId: 'captured',
+    spec,
+    specJson: JSON.stringify(spec),
+    options: {pick: 'point'},
+    isCurrent: () => true
+  });
+  rows.reverse();
+  await binding.ready;
+  session.endBody();
+  session.finish({chosen: binding.value});
+  expect(
+    session.setControl(0, {bindingId: 'captured', pick: [{kind: 'point', point: {series: 0, index: 0}}]})
+  ).toBe(true);
+  const picked = binding.value.get() as {readonly row: unknown; readonly x: unknown};
+  expect(picked.row).toBe(first);
+  expect(picked.x).toEqual(first.day);
+  binding.dispose();
+});
+
+test('points preserve captured row identities, order, and column metadata', async () => {
+  const columns = [{name: 'value', type: 'number', hasBlank: false}] as const;
+  const rows = attachTableColumns([{value: 1}, {value: 2}, {value: 3}], columns);
+  const session = createControlSession('points', []);
+  const binding = createChartPick({
+    placer: session.placer,
+    bindingId: 'points',
+    spec: {data: {values: rows}},
+    specJson: JSON.stringify({data: {values: rows}}),
+    options: {pick: 'points'},
+    isCurrent: () => true
+  });
+  await binding.ready;
+  session.endBody();
+  session.finish({chosen: binding.value});
+  expect(
+    session.setControl(0, {
+      bindingId: 'points',
+      pick: [
+        {
+          kind: 'points',
+          points: [
+            {series: 0, index: 2},
+            {series: 0, index: 0}
+          ]
+        }
+      ]
+    })
+  ).toBe(true);
+  const picked = binding.value.get() as {readonly rows: readonly unknown[]};
+  expect(picked.rows).toHaveLength(2);
+  expect(picked.rows[0]).toBe(rows[0]);
+  expect(picked.rows[1]).toBe(rows[2]);
+  expect(readTableColumns(picked.rows)).toEqual(columns);
+  binding.dispose();
+});
+
+test('retains category authority independently of the discovered domain', async () => {
+  const rows = [{category: 'a'}, {category: 'b'}];
+  const spec = {
+    $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
+    data: {values: rows},
+    mark: 'bar',
+    encoding: {x: {field: 'category', type: 'nominal', title: 'Original'}}
+  };
+  const specJson = JSON.stringify(spec);
+  const discovered = await computeVegaAxes(specJson, ['x']);
+  const axis = discovered[0];
+  if (axis?.kind !== 'category') {
+    throw new Error('Expected a category axis.');
+  }
+  const session = createControlSession('category', []);
+  const binding = createChartPick({
+    placer: session.placer,
+    bindingId: 'category',
+    spec,
+    specJson,
+    options: {pick: 'x', label: 'Named'},
+    isCurrent: () => true
+  });
+  await binding.ready;
+  session.endBody();
+  session.finish({chosen: binding.value});
+  expect(binding.displayPick.axes[0]).toMatchObject({
+    kind: 'category',
+    title: 'Named',
+    categories: ['a', 'b']
+  });
+
+  (axis.categories as string[])[0] = 'changed';
+  expect(
+    session.setControl(0, {bindingId: 'category', pick: [{kind: 'categories', categories: ['changed']}]})
+  ).toBe(false);
+  expect(
+    session.setControl(0, {bindingId: 'category', pick: [{kind: 'categories', categories: ['a']}]})
+  ).toBe(true);
+  expect(binding.displayPick.axes[0]).toMatchObject({title: 'Named', categories: ['a', 'b']});
+  binding.dispose();
+});

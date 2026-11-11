@@ -1,6 +1,7 @@
 import * as v from 'valibot';
 
 import {checkOwnsViewFrame, computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
+import {admitPickMessage} from '#/lib/chartPickAdmission.ts';
 import {
   checkIsControlValue,
   controlSnapshotsSchema,
@@ -205,6 +206,20 @@ const FLOOD_MESSAGE =
 
 const envelopeSchema = v.looseObject({channel: v.literal(RUNTIME_CHANNEL)});
 
+function checkHasRuntimeChannel(data: unknown): data is Record<string, unknown> {
+  return typeof data === 'object' && data !== null && 'channel' in data && data.channel === RUNTIME_CHANNEL;
+}
+
+function checkHasRuntimeEventHeader(
+  data: unknown
+): data is Record<string, unknown> & {event: Record<string, unknown>} {
+  if (!checkHasRuntimeChannel(data)) {
+    return false;
+  }
+  const event = data.event;
+  return typeof event === 'object' && event !== null && 'type' in event;
+}
+
 /**
  * Notebook code runs on the sandbox origin and can post as the runtime, so a message counts only from
  * the frame's window and origin, once its schema reads it whole, and a result only for a run and cell
@@ -344,9 +359,58 @@ export function createRuntimeHost(
       forgetUntrackedGenerations();
     }
   };
+  const checkIsCurrentControlBinding = (message: Record<string, unknown>, name: string): boolean => {
+    const value = message.value;
+    if (typeof value !== 'object' || value === null || !('bindingId' in value)) {
+      return true;
+    }
+    const control = runs
+      .readControls(name)
+      ?.find(candidate => 'controlId' in message && candidate.id === message.controlId);
+    return control?.kind === 'chartPick' && control.bindingId === value.bindingId;
+  };
+  const checkIsCurrentControlHeader = (
+    data: Record<string, unknown>,
+    message: Record<string, unknown>
+  ): boolean => {
+    if (
+      typeof message.name !== 'string' ||
+      !('generation' in data) ||
+      data.generation !== generationByCell.get(message.name) ||
+      !runs.checkIsTracked(message.name)
+    ) {
+      return false;
+    }
+    return checkIsCurrentControlBinding(message, message.name);
+  };
+  const checkIsCurrentResultHeader = (message: Record<string, unknown>): boolean => {
+    return (
+      typeof message.runId === 'number' &&
+      typeof message.name === 'string' &&
+      runs.checkIsInRun(message.runId, message.name)
+    );
+  };
+  /** Reject stale headers before inspecting the potentially large message body. */
+  const checkIsAdmittedHeader = (data: unknown): boolean => {
+    if (!checkHasRuntimeEventHeader(data)) {
+      return true;
+    }
+    const message = data.event;
+    if (message.type === 'cell-finished' || message.type === 'cell-failed') {
+      if (!checkIsCurrentResultHeader(message)) {
+        return false;
+      }
+    } else if (message.type === 'control-changed' && !checkIsCurrentControlHeader(data, message)) {
+      return false;
+    }
+    return admitPickMessage(data);
+  };
   const handleMessage = (event: MessageEvent): void => {
     // The rate is checked before the message's data is read, which is where a huge one costs.
     if (!checkIsFromFrame(event, frame, sandboxOrigin) || !checkIsWithinRate()) {
+      return;
+    }
+    if (!checkIsAdmittedHeader(event.data)) {
       return;
     }
     const envelope = readRuntimeMessage(event.data, loggedProblems);
