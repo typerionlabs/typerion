@@ -92,7 +92,8 @@ export function ColorPicker({label, value, onChange, defaultValue, isDisabled = 
         </div>
         <ResetButton
           name={label}
-          isAtDefault={isDisabled || value.toLowerCase() === defaultValue.toLowerCase()}
+          isAtDefault={value.toLowerCase() === defaultValue.toLowerCase()}
+          isDisabled={isDisabled}
           className={classes.reset}
           onReset={() => {
             if (!isDisabled) {

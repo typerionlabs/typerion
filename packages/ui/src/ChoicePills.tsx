@@ -5,7 +5,7 @@ import {takeEarlyInput, useEarlyInput} from '#/earlyInput.ts';
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
 import {SWATCH_COLOR_VAR} from '#/theme/controlVars.ts';
-import type {ControlInteraction} from '#/types/controls.ts';
+import type {ControlAvailability, ControlInteraction} from '#/types/controls.ts';
 import {choicePills} from '#styled-system/recipes/index.js';
 
 /*
@@ -33,7 +33,7 @@ type GroupProps<Value> = {
   options: readonly PillOption[];
   value: Value;
   onChange: ((value: Value) => void) | undefined;
-  availability: 'enabled' | 'disabled';
+  availability: ControlAvailability;
 };
 
 type PillsProps = {

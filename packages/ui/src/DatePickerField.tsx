@@ -23,6 +23,7 @@ import {calendarGlyph, nextGlyph, previousGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import {useRequestedOpen} from '#/lazyPicker.ts';
 import {Popover} from '#/Popover.tsx';
+import type {ControlAvailability} from '#/types/controls.ts';
 import {useAvailabilityFence} from '#/useAvailabilityFence.ts';
 import {datePicker} from '#styled-system/recipes/index.js';
 
@@ -98,7 +99,7 @@ export function DatePickerField({
   readonly label: string;
   readonly labelId: string;
   readonly field: DateField;
-  readonly availability: 'enabled' | 'disabled';
+  readonly availability: ControlAvailability;
   readonly isOpenAtStart: boolean;
   readonly isFocusedAtStart: boolean;
   readonly onClose: () => void;
@@ -298,7 +299,7 @@ function useTypedDraft<Value, Sent>({
   onChange
 }: {
   isOpen: boolean;
-  availability: 'enabled' | 'disabled';
+  availability: ControlAvailability;
   computeSent: (value: Value) => Sent | undefined;
   onChange: ((value: Sent) => void) | undefined;
 }) {

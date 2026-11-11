@@ -7,6 +7,7 @@ import {page, userEvent} from 'vitest/browser';
 import {queryServerElement, renderOnServer} from '#/hydration.fixture.tsx';
 import {useLazyPicker} from '#/lazyPicker.ts';
 import {computePointAlong, pressMouse, releaseMouse} from '#/pointer.fixture.ts';
+import type {ControlAvailability} from '#/types/controls.ts';
 
 /*
  * Types.
@@ -108,7 +109,7 @@ function holdLoad(): HeldLoad {
 /** A field as a lazy picker's is drawn, whose picker loads when `load` finishes. */
 function makeField(load: HeldLoad) {
   const Picker = lazy(() => load.promise.then(() => ({default: OpenWhenAsked})));
-  return function Field({availability = 'enabled'}: {availability?: 'enabled' | 'disabled'}) {
+  return function Field({availability = 'enabled'}: {availability?: ControlAvailability}) {
     const fieldId = useId();
     const {hostRef, isWanted, restingButton, pickerStart} = useLazyPicker(`${fieldId}-picker`, {
       name: 'Picker',

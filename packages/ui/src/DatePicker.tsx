@@ -9,7 +9,7 @@ import {calendarGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import {useLazyPicker} from '#/lazyPicker.ts';
 import {ResetButton} from '#/ResetButton.tsx';
-import type {ControlInteraction} from '#/types/controls.ts';
+import type {ControlAvailability, ControlInteraction} from '#/types/controls.ts';
 import {datePicker} from '#styled-system/recipes/index.js';
 
 /*
@@ -46,7 +46,7 @@ type FieldProps = {
   field: DateField;
   isAtDefault: boolean;
   zone: string | undefined;
-  availability: 'enabled' | 'disabled';
+  availability: ControlAvailability;
   onReset: () => void;
 };
 
@@ -188,7 +188,8 @@ function PickerField({label, field, isAtDefault, zone, availability, onReset}: F
         {zone !== undefined && <span className={classes.zone}>{zone}</span>}
         <ResetButton
           name={label}
-          isAtDefault={isAtDefault || isDisabled}
+          isAtDefault={isAtDefault}
+          isDisabled={isDisabled}
           className={classes.reset}
           onReset={onReset}
         />

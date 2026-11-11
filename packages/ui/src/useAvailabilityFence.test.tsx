@@ -1,6 +1,7 @@
 import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 
+import type {ControlAvailability} from '#/types/controls.ts';
 import {useAvailabilityFence} from '#/useAvailabilityFence.ts';
 
 /*
@@ -9,7 +10,7 @@ import {useAvailabilityFence} from '#/useAvailabilityFence.ts';
 
 test('the fence holds the committed availability and moves on at each change', async () => {
   const seen: {generation: number; availability: string}[] = [];
-  function Probe({availability}: {availability: 'enabled' | 'disabled'}) {
+  function Probe({availability}: {availability: ControlAvailability}) {
     const fence = useAvailabilityFence(availability);
     return <button type="button" onClick={() => seen.push({...fence.current})} />;
   }

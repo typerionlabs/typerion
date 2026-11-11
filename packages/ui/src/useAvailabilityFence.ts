@@ -1,6 +1,8 @@
 import {useLayoutEffect, useRef} from 'react';
 import type {RefObject} from 'react';
 
+import type {ControlAvailability} from '#/types/controls.ts';
+
 /*
  * Helpers.
  */
@@ -13,8 +15,8 @@ import type {RefObject} from 'react';
  * @sideEffect Updates the fence on each change of availability.
  */
 export function useAvailabilityFence(
-  availability: 'enabled' | 'disabled'
-): RefObject<{availability: 'enabled' | 'disabled'; generation: number}> {
+  availability: ControlAvailability
+): RefObject<{availability: ControlAvailability; generation: number}> {
   const fenceRef = useRef({availability, generation: 0});
   useLayoutEffect(() => {
     fenceRef.current = {availability, generation: fenceRef.current.generation + 1};
@@ -29,7 +31,7 @@ export function useAvailabilityFence(
  * the control to be enabled.
  * @sideEffect `checkPickIsCurrent` forgets the open it checked.
  */
-export function useDialogFence(availability: 'enabled' | 'disabled') {
+export function useDialogFence(availability: ControlAvailability) {
   const fenceRef = useAvailabilityFence(availability);
   const openedRef = useRef<number | undefined>(undefined);
   return {

@@ -17,6 +17,7 @@ import type {Color} from 'react-aria-components';
 
 import {useRequestedOpen} from '#/lazyPicker.ts';
 import {Popover} from '#/Popover.tsx';
+import type {ControlAvailability} from '#/types/controls.ts';
 import {colorPicker} from '#styled-system/recipes/index.js';
 
 /*
@@ -41,7 +42,7 @@ export function ColorPickerField({
   label: string;
   labelId: string;
   value: string;
-  availability: 'enabled' | 'disabled';
+  availability: ControlAvailability;
   isOpenAtStart: boolean;
   isFocusedAtStart: boolean;
   onClose: () => void;

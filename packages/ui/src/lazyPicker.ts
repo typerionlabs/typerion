@@ -10,6 +10,7 @@ import {startTransition, useEffect, useRef, useState} from 'react';
 import type {PointerEvent} from 'react';
 
 import {EARLY_PRESS_ATTRIBUTE, useEarlyInput} from '#/earlyInput.ts';
+import type {ControlAvailability} from '#/types/controls.ts';
 import {useAvailabilityFence} from '#/useAvailabilityFence.ts';
 import {useIsHydrated} from '#/useIsHydrated.ts';
 
@@ -38,7 +39,7 @@ export function useLazyPicker(
     labelId,
     preload,
     availability
-  }: {name: string; labelId: string; preload: () => unknown; availability: 'enabled' | 'disabled'}
+  }: {name: string; labelId: string; preload: () => unknown; availability: ControlAvailability}
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
   const isHydrated = useIsHydrated();
@@ -153,7 +154,7 @@ export function useLazyPicker(
 export function useRequestedOpen(
   isRequested: boolean,
   onClose: () => void,
-  availability: 'enabled' | 'disabled'
+  availability: ControlAvailability
 ) {
   const [isOpenedHere, setIsOpenedHere] = useState(false);
   const isDisabled = availability === 'disabled';
