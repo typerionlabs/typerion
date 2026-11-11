@@ -1,9 +1,9 @@
 import '#/index.css';
 import axe from 'axe-core';
 import {useState} from 'react';
-import {afterEach, expect, test, vi} from 'vitest';
+import {afterEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {page, userEvent} from 'vitest/browser';
+import {cdp, page, userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
 import {Menu, MenuItem, MenuTrigger} from '#/Menu.tsx';
@@ -25,6 +25,7 @@ const MEDIUM = {width: 1000, height: 800};
 const WIDEST = {width: 1700, height: 800};
 
 const PHONE = {width: 390, height: 844};
+const SHEET_EDGE_SLOP_PX = 1;
 
 /** The browser's root font size, which the breakpoint tokens are in rems of. */
 const ROOT_FONT_PX = 16;
@@ -210,6 +211,59 @@ test('a side panel and the sheet hook agree on its form as the window narrows an
   await page.viewport(MEDIUM.width, MEDIUM.height);
   await expect.element(screen.getByText('beside')).toBeInTheDocument();
   await expect.element(screen.getByRole('region', {name: 'Publish'})).toBeVisible();
+});
+
+test('the original opener returns after a narrowed sheet exits with its dialog root focused', async () => {
+  await cdp().send('Emulation.setEmulatedMedia', {
+    features: [{name: 'prefers-reduced-motion', value: 'no-preference'}]
+  });
+  onTestFinished(async () => {
+    await cdp().send('Emulation.setEmulatedMedia', {features: []});
+  });
+  await page.viewport(WIDE.width, WIDE.height);
+  const screen = await render(<PanelDemo />);
+  const opener = screen.getByRole('button', {name: 'Publish'});
+  await userEvent.click(opener);
+  await expect.element(screen.getByRole('heading', {name: 'Publish'})).toHaveFocus();
+  await document.fonts.ready;
+
+  await page.viewport(PHONE.width, PHONE.height);
+  const sheet = screen.getByRole('dialog', {name: 'Publish'});
+  await expect.element(sheet).toBeInTheDocument();
+  const dialogRoot = sheet.element() as HTMLElement;
+  await vi.waitFor(() =>
+    expect(Math.abs(dialogRoot.getBoundingClientRect().right - window.innerWidth)).toBeLessThan(
+      SHEET_EDGE_SLOP_PX
+    )
+  );
+  dialogRoot.focus({preventScroll: true});
+  await expect.element(sheet).toHaveFocus();
+  await userEvent.keyboard('{Escape}');
+
+  await expect.element(sheet).not.toBeInTheDocument();
+  await expect.element(opener).toHaveFocus();
+});
+
+test('widening an open sheet keeps the panel’s original focus owner', async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const screen = await render(<PanelDemo />);
+  const opener = screen.getByRole('button', {name: 'Publish'});
+  await userEvent.click(opener);
+  await expect.element(screen.getByRole('dialog', {name: 'Publish'})).toHaveFocus();
+  const openerNode = opener.element();
+  const onOpenerFocus = vi.fn();
+  openerNode.addEventListener('focus', onOpenerFocus);
+  onTestFinished(() => {
+    openerNode.removeEventListener('focus', onOpenerFocus);
+  });
+
+  await page.viewport(WIDE.width, WIDE.height);
+  await expect.element(screen.getByRole('region', {name: 'Publish'})).toBeInTheDocument();
+  await expect.element(screen.getByRole('heading', {name: 'Publish'})).toHaveFocus();
+  expect(onOpenerFocus).not.toHaveBeenCalled();
+
+  await userEvent.keyboard('{Escape}');
+  await expect.element(opener).toHaveFocus();
 });
 
 /*

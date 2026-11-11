@@ -1,5 +1,5 @@
-import {useEffect, useEffectEvent, useRef} from 'react';
-import type {ReactNode} from 'react';
+import {useEffect, useEffectEvent, useLayoutEffect, useRef} from 'react';
+import type {ReactNode, RefObject} from 'react';
 import {Sheet as AriaSheet, SheetContent, SheetOverlay} from 'react-aria-components';
 
 import {sheet} from '#styled-system/recipes/index.js';
@@ -16,6 +16,8 @@ export type SheetProps = {
   label: {readonly text: string} | {readonly headingId: string};
   /** Hears once the sheet has finished sliding in. */
   onEntered?: () => void;
+  /** Called once after a close removes the overlay. */
+  onExited?: () => void;
   children: ReactNode;
 };
 
@@ -45,11 +47,17 @@ const TAP_CONTROLS = '[role="dialog"] :is(button, a[href], [role="button"], [rol
  * window. A swipe back toward that side, Escape, or a `Button` with `slot="close"` in it closes it.
  * While it's open the page behind is out of reach, and focus moves into it and back to what opened it.
  */
-export function Sheet({side, isOpen, onOpenChange, label, onEntered, children}: SheetProps) {
+export function Sheet({side, isOpen, onOpenChange, label, onEntered, onExited, children}: SheetProps) {
   const classes = sheet();
   const overlayRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const isOpenRef = useRef(isOpen);
+  const onExitedRef = useRef(onExited);
   const hearEntered = useEffectEvent(() => onEntered?.());
+  useLayoutEffect(() => {
+    isOpenRef.current = isOpen;
+    onExitedRef.current = onExited;
+  }, [isOpen, onExited]);
   // Focus moves in as the sheet opens, not once it has slid in, so Escape closes it from the start.
   // Nothing scrolls, since a sheet sliding in is a scroll of its own.
   useEffect(() => {
@@ -89,15 +97,47 @@ export function Sheet({side, isOpen, onOpenChange, label, onEntered, children}: 
           aria-labelledby={'headingId' in label ? label.headingId : undefined}
         >
           {children}
+          {onExited !== undefined && (
+            <SheetExitObserver contentRef={contentRef} isOpenRef={isOpenRef} onExitedRef={onExitedRef} />
+          )}
         </SheetContent>
       </AriaSheet>
     </SheetOverlay>
   );
 }
 
+/** The native exit keeps this child mounted after `isOpen` becomes false. */
+function SheetExitObserver({
+  contentRef,
+  isOpenRef,
+  onExitedRef
+}: {
+  contentRef: RefObject<HTMLDivElement | null>;
+  isOpenRef: RefObject<boolean>;
+  onExitedRef: RefObject<(() => void) | undefined>;
+}) {
+  useEffect(() => {
+    const content = contentRef.current;
+    return () => notifyExited(content, isOpenRef, onExitedRef);
+  }, [contentRef, isOpenRef, onExitedRef]);
+  return undefined;
+}
+
 /*
  * Helpers.
  */
+
+/** @sideEffect Notifies the latest listener after a closed overlay leaves the document. */
+function notifyExited(
+  content: HTMLElement | null,
+  isOpenRef: RefObject<boolean>,
+  onExitedRef: RefObject<(() => void) | undefined>
+): void {
+  if (content === null || content.isConnected || isOpenRef.current) {
+    return;
+  }
+  onExitedRef.current?.();
+}
 
 /**
  * Hands a tap made while the sheet slides in to the control it was meant for. The pointer lands where

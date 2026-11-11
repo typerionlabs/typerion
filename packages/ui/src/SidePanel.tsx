@@ -1,4 +1,4 @@
-import {useEffect, useId, useLayoutEffect, useRef} from 'react';
+import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef} from 'react';
 import type {KeyboardEvent, ReactNode, Ref, RefObject} from 'react';
 
 import {breakpoints} from '#/breakpoints.ts';
@@ -44,7 +44,7 @@ export function SidePanel({title, isOpen, onClose, children}: SidePanelProps) {
   const isSheet = useIsSidePanelSheet();
   const headingId = useId();
   const contentRef = useRef<HTMLDivElement>(null);
-  useHandBackFocus(isOpen, contentRef);
+  const onExited = useHandBackFocus(isOpen, contentRef, isSheet ? 'sheet' : 'panel');
   const content = (
     <PanelContent title={title} headingId={headingId} contentRef={contentRef} onClose={onClose}>
       {children}
@@ -61,6 +61,7 @@ export function SidePanel({title, isOpen, onClose, children}: SidePanelProps) {
           }
         }}
         label={{headingId}}
+        onExited={onExited}
       >
         {content}
       </Sheet>
@@ -152,30 +153,42 @@ export function useIsSidePanelSheet(): boolean {
 }
 
 /**
- * Notes what had focus as the panel opens, before the panel or the sheet takes it, and hands focus back
- * to it once the panel closes, across a change of layout while open, as when the window narrows into a
- * sheet. React Aria's `FocusScope` does this, but `react-aria-components` doesn't export it, so the
- * panel does it here.
- * @sideEffect Moves focus as the panel closes.
+ * Keeps one opener across layout changes because the sheet can mount after the original press.
+ * @sideEffect Moves focus after the panel closes.
  */
-function useHandBackFocus(isOpen: boolean, contentRef: RefObject<HTMLDivElement | null>): void {
+function useHandBackFocus(
+  isOpen: boolean,
+  contentRef: RefObject<HTMLDivElement | null>,
+  presentation: 'sheet' | 'panel'
+): () => void {
+  const pendingOpener = useRef<Element | undefined>(undefined);
+  const readPresentation = useEffectEvent(() => presentation);
   useLayoutEffect(() => {
     if (!isOpen) {
       return undefined;
     }
-    const opener = document.activeElement;
+    pendingOpener.current = undefined;
+    const opener = document.activeElement ?? undefined;
     return () => {
-      const handBack = (): void => {
-        if (opener instanceof HTMLElement && opener.isConnected && checkIsFocusInPanel(contentRef)) {
-          opener.focus({preventScroll: true});
-        }
-      };
-      handBack();
-      // A sheet hands focus back to what it held as it opened, which is the page's body when it took
-      // over from the panel beside the page, so the opener takes it again once the sheet has let go.
-      requestAnimationFrame(handBack);
+      pendingOpener.current = opener;
+      if (readPresentation() === 'panel') {
+        handBackFocus(pendingOpener, contentRef);
+      }
     };
   }, [isOpen, contentRef]);
+  return () => handBackFocus(pendingOpener, contentRef);
+}
+
+/** @sideEffect Returns pending focus while it still belongs to the closed panel. */
+function handBackFocus(
+  pendingOpener: RefObject<Element | undefined>,
+  contentRef: RefObject<HTMLDivElement | null>
+): void {
+  const opener = pendingOpener.current;
+  pendingOpener.current = undefined;
+  if (opener instanceof HTMLElement && opener.isConnected && checkIsFocusInPanel(contentRef)) {
+    opener.focus({preventScroll: true});
+  }
 }
 
 /**
@@ -184,5 +197,12 @@ function useHandBackFocus(isOpen: boolean, contentRef: RefObject<HTMLDivElement 
  */
 function checkIsFocusInPanel(contentRef: RefObject<HTMLDivElement | null>): boolean {
   const active = document.activeElement;
-  return active === null || active === document.body || contentRef.current?.contains(active) === true;
+  const content = contentRef.current;
+  const root = content?.parentElement;
+  return (
+    active === null ||
+    active === document.body ||
+    content?.contains(active) === true ||
+    (root?.getAttribute('role') === 'dialog' && root.contains(active))
+  );
 }

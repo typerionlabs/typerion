@@ -768,6 +768,13 @@ selecting text or closing a host-owned panel. `DraftPanelProps.onOpen()` lets an
 closed panel request opening, including after an asynchronous result. `onClose()` uses the same
 page-owned panel state.
 
+`SidePanel` keeps its original opener across responsive layout changes. Closing its sheet returns
+focus after the overlay leaves the document. A panel beside the page returns focus as it closes,
+unless the reader has moved focus elsewhere.
+
+`Sheet`'s optional `onExited` callback runs once per close after the overlay is removed, including
+with reduced motion. Unmounting an open sheet or widening it into a panel does not report a close.
+
 `slots.draftNotFound` replaces only a missing draft's body, not loading or read errors. It receives
 `DraftIdentity` with the notebook ID and the actual selected store, which may differ from `host.store`.
 Settings section renderers receive `{onClose}` to close the shared dialog after their own work.
