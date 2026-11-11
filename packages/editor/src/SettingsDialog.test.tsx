@@ -60,6 +60,7 @@ test('the sidebar gear opens local appearance and editor settings, and every dis
   await userEvent.click(screen.getByRole('button', {name: 'Done', exact: true}));
   await expect.element(gear).toHaveFocus();
   await userEvent.click(gear);
+  await expect.element(screen.getByRole('dialog', {name: 'Settings'})).toBeVisible();
   const backdrop = document.querySelector('.ty-dialog__overlay');
   if (backdrop === null) {
     throw new Error('Settings has no modal backdrop.');

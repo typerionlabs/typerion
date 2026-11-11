@@ -1,5 +1,7 @@
+import {useId} from 'react';
 import {FieldError, Label, Text, TextField as AriaTextField} from 'react-aria-components';
 
+import {useEarlyInput} from '#/earlyInput.ts';
 import {TextArea} from '#/TextArea.tsx';
 import {TextInput} from '#/TextInput.tsx';
 import {textField} from '#styled-system/recipes/index.js';
@@ -42,10 +44,17 @@ export function TextField({
   ...props
 }: TextFieldProps) {
   const classes = textField();
+  const inputId = useId();
+  useEarlyInput(inputId, earlyValue => {
+    if (earlyValue !== props.value) {
+      props.onChange(earlyValue);
+    }
+  });
   const isInvalid = problem !== undefined;
   return (
     <AriaTextField
       {...props}
+      id={inputId}
       className={classes.root}
       type={type}
       isRequired={isRequired}

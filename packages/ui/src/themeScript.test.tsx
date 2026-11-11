@@ -1,12 +1,19 @@
 import '#/index.css';
-import {afterEach, beforeAll, expect, onTestFinished, test} from 'vitest';
+import {afterEach, beforeAll, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {renderOnServer} from '#/hydration.fixture.tsx';
 import {emulateReaderMode} from '#/media.fixture.ts';
 import {PALETTE} from '#/palette.ts';
-import {chooseTheme, computeNextThemeOverride, THEME_SCRIPT} from '#/themeScript.ts';
+import {
+  chooseTheme,
+  computeNextThemeOverride,
+  readThemeChoice,
+  restoreThemeChoice,
+  subscribeUserThemeChoices,
+  THEME_SCRIPT
+} from '#/themeScript.ts';
 import {ThemeToggle} from '#/ThemeToggle.tsx';
 
 /*
@@ -43,6 +50,7 @@ test('choosing a theme on a page without the head script says what it needs', ()
   });
 
   expect(() => chooseTheme('dark')).toThrow(/THEME_SCRIPT/);
+  expect(() => restoreThemeChoice('dark')).toThrow(/THEME_SCRIPT/);
 });
 
 test('flipping away from the system theme pins it, and flipping back follows the system again', () => {
@@ -93,6 +101,41 @@ test('a toggle names the system theme it would leave, and choosing the system th
   chooseTheme('dark');
   expect(document.documentElement.classList.contains('light')).toBe(false);
   expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+});
+
+test('only user choices emit, while restore pins even the system theme', async () => {
+  await emulateReaderMode('light');
+  const onChange = vi.fn();
+  const unsubscribe = subscribeUserThemeChoices(onChange);
+  onTestFinished(unsubscribe);
+  restoreThemeChoice('light');
+  expect(readThemeChoice()).toBe('light');
+  expect(localStorage.getItem(STORAGE_KEY)).toBe('light');
+  expect(onChange).not.toHaveBeenCalled();
+  chooseTheme('light');
+  expect(readThemeChoice()).toBeUndefined();
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(undefined);
+  restoreThemeChoice('dark');
+  expect(readThemeChoice()).toBe('dark');
+  expect(onChange).toHaveBeenCalledTimes(1);
+  localStorage.removeItem(STORAGE_KEY);
+  window.dispatchEvent(new StorageEvent('storage', {key: STORAGE_KEY}));
+  expect(readThemeChoice()).toBeUndefined();
+  await emulateReaderMode('dark');
+  expect(onChange).toHaveBeenCalledTimes(1);
+});
+
+test('the head-script toggle reports user choices and unsubscribe stops reports', async () => {
+  const onChange = vi.fn();
+  const unsubscribe = subscribeUserThemeChoices(onChange);
+  onTestFinished(unsubscribe);
+  renderOnServer(<ThemeToggle />);
+  await userEvent.click(page.getByRole('button', {name: 'Dark mode'}));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith('dark');
+  unsubscribe();
+  await userEvent.click(page.getByRole('button', {name: 'Light mode'}));
+  expect(readThemeChoice()).toBeUndefined();
+  expect(onChange).toHaveBeenCalledTimes(1);
 });
 
 /*

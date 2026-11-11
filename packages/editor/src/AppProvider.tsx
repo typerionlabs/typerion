@@ -1,39 +1,84 @@
 import {QueryClientProvider} from '@tanstack/react-query';
 import type {QueryClient} from '@tanstack/react-query';
-import {createContext, useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {
+  createContext,
+  lazy,
+  Suspense,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react';
 import type {ReactNode} from 'react';
 import {Provider} from 'react-redux';
 
-import {connectBrowserPreferences} from '#/browserPreferences.ts';
+import {
+  connectBrowserPreferences,
+  readBrowserPreferences,
+  restoreBrowserPreferences
+} from '#/browserPreferences.ts';
 import {createDraftSessions} from '#/draftSessions.ts';
-import {createAppStore} from '#/state/app.ts';
-import {drawerClosed} from '#/state/chrome.ts';
+import {createAppStore, useAppDispatch, useAppSelector} from '#/state/app.ts';
+import type {AppStore} from '#/state/app.ts';
+import {
+  drawerClosed,
+  settingsClosed,
+  settingsOpened,
+  selectHasOpenedSettings,
+  selectIsSettingsOpen
+} from '#/state/chrome.ts';
 import type {EditorHost} from '#/types/host.ts';
+import type {PreferenceChange, Preferences} from '#/types/preferences.ts';
+
+/*
+ * Types.
+ */
+
+export type AppContextValue = {
+  readonly host: EditorHost;
+  readonly drafts: ReturnType<typeof createDraftSessions>;
+  readonly openSettings: () => void;
+  /** The page's chosen overrides, without system-derived defaults. */
+  readonly readPreferences: () => Preferences;
+  /** Restores a full local snapshot without reporting an explicit edit. */
+  readonly restorePreferences: (preferences: Preferences) => void;
+};
 
 /*
  * Constants.
  */
 
-const AppContext = createContext<
-  {readonly host: EditorHost; readonly drafts: ReturnType<typeof createDraftSessions>} | undefined
->(undefined);
+const AppContext = createContext<AppContextValue | undefined>(undefined);
+const SettingsDialog = lazy(() =>
+  import('#/SettingsDialog.tsx').then(module => ({default: module.SettingsDialog}))
+);
 
 /*
  * Components.
  */
 
-/** Owns the host and lightweight store once per browser page or server request. */
+/** Owns one page's host, store and shared Settings dialog. */
 export function AppProvider({
   host,
   queryClient,
+  onPreferenceChange,
   children
 }: {
   host: EditorHost;
   queryClient: QueryClient;
+  onPreferenceChange?: (change: PreferenceChange) => void;
   children: ReactNode;
 }) {
   const [store] = useState(createAppStore);
   const [drafts] = useState(createDraftSessions);
+  const openSettings = useSettingsOpener(store);
+  const notifyChange = useEffectEvent((change: PreferenceChange) => onPreferenceChange?.(change));
+  const hasChangeObserver = onPreferenceChange !== undefined;
+  const readPreferences = () => readBrowserPreferences(store, window);
+  const restorePreferences = (preferences: Preferences) =>
+    restoreBrowserPreferences(store, window, preferences);
   const pathname = host.usePathname();
   const previousPathname = useRef(pathname);
   useLayoutEffect(() => {
@@ -42,11 +87,17 @@ export function AppProvider({
       store.dispatch(drawerClosed());
     }
   }, [pathname, store]);
-  useEffect(() => connectBrowserPreferences(store, window), [store]);
+  useLayoutEffect(
+    () => connectBrowserPreferences(store, window, hasChangeObserver ? notifyChange : undefined),
+    [store, hasChangeObserver]
+  );
   return (
     <QueryClientProvider client={queryClient}>
       <Provider store={store}>
-        <AppContext value={{host, drafts}}>{children}</AppContext>
+        <AppContext value={{host, drafts, openSettings, readPreferences, restorePreferences}}>
+          {children}
+          <SettingsLayer sections={host.slots?.settings} />
+        </AppContext>
       </Provider>
     </QueryClientProvider>
   );
@@ -57,10 +108,43 @@ export function AppProvider({
  */
 
 /** @throws Outside the page's `AppProvider`. */
-export function useApp() {
+export function useApp(): AppContextValue {
   const context = useContext(AppContext);
   if (context === undefined) {
     throw new Error('An app page rendered outside its `AppProvider`.');
   }
   return context;
+}
+
+function SettingsLayer({sections}: {sections: NonNullable<EditorHost['slots']>['settings']}) {
+  const isOpen = useAppSelector(selectIsSettingsOpen);
+  const hasOpened = useAppSelector(selectHasOpenedSettings);
+  const dispatch = useAppDispatch();
+  if (!hasOpened) {
+    return undefined;
+  }
+  return (
+    <Suspense>
+      <SettingsDialog
+        isOpen={isOpen}
+        onOpenChange={next => dispatch(next ? settingsOpened() : settingsClosed())}
+        sections={sections}
+      />
+    </Suspense>
+  );
+}
+
+/** @sideEffect Defers Settings until the current focus scope retires. */
+function useSettingsOpener(store: AppStore): () => void {
+  const deferred = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.cancelAnimationFrame(deferred.current ?? 0), []);
+  return () => {
+    window.cancelAnimationFrame(deferred.current ?? 0);
+    // Menus restore their opener before the dialog takes focus.
+    deferred.current = window.requestAnimationFrame(() => {
+      deferred.current = window.requestAnimationFrame(() => {
+        store.dispatch(settingsOpened());
+      });
+    });
+  };
 }

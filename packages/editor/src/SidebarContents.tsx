@@ -51,9 +51,6 @@ type RemovedNotebookFocus = {
 
 const BRAND_MARK_SIZE = 22;
 const PATH_ID_MARKER = 'typerionidmarker';
-const SettingsDialog = lazy(() =>
-  import('#/SettingsDialog.tsx').then(module => ({default: module.SettingsDialog}))
-);
 const NotebookRowMenu = lazy(() =>
   import('#/NotebookRowMenu.tsx').then(module => ({default: module.NotebookRowMenu}))
 );
@@ -125,31 +122,21 @@ export function SidebarContents({
 }
 
 function SettingsCorner() {
-  const {host} = useApp();
-  const [isOpen, setIsOpen] = useState(false);
-  const [hasOpened, setHasOpened] = useState(false);
+  const {openSettings} = useApp();
   const isHydrated = useIsHydrated();
   return (
-    <>
-      <IconButton
-        glyph={settingsGlyph}
-        label="Settings"
-        isDisabled={!isHydrated}
-        variant="quiet"
-        onPress={event => {
-          if (event.target instanceof HTMLElement) {
-            event.target.focus();
-          }
-          setHasOpened(true);
-          setIsOpen(true);
-        }}
-      />
-      {hasOpened && (
-        <Suspense>
-          <SettingsDialog isOpen={isOpen} onOpenChange={setIsOpen} sections={host.slots?.settings} />
-        </Suspense>
-      )}
-    </>
+    <IconButton
+      glyph={settingsGlyph}
+      label="Settings"
+      isDisabled={!isHydrated}
+      variant="quiet"
+      onPress={event => {
+        if (event.target instanceof HTMLElement) {
+          event.target.focus();
+        }
+        openSettings();
+      }}
+    />
   );
 }
 

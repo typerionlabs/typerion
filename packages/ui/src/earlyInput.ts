@@ -82,7 +82,7 @@ function installEarlyInputCapture(key: string, hydratedKey: string, pressAttribu
     'input',
     event => {
       const target = event.target;
-      if (target instanceof HTMLSelectElement) {
+      if (target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement) {
         record(target.id, target.value);
       }
       if (!(target instanceof HTMLInputElement)) {

@@ -194,6 +194,19 @@ Hosts import `AppProvider` and app chrome from `@typerionlabs/editor/app`. Load 
 `@typerionlabs/editor` only for authoring. It injects the editing reducers into that provider's
 existing store rather than creating another store.
 
+`AppProvider` owns one Settings dialog. Hosts call `useApp().openSettings()` from
+`@typerionlabs/editor/app` to open it from their own menus, with the same host settings sections as
+the sidebar gear.
+
+`onPreferenceChange` reports explicit theme and key-binding edits only. Initial loading, system
+changes, cross-tab updates and `useApp().restorePreferences(snapshot)` stay silent.
+`useApp().readPreferences()` returns the page's chosen overrides. An omitted theme follows the
+system, and restoring a snapshot replaces the local choices without reporting another edit.
+
+Hosts render `EARLY_INPUT_SCRIPT` from `@typerionlabs/ui` in the page head before their controls.
+`TextField` then adopts text, email, password and multiline input entered before hydration into the
+controlled value, including a cleared field, and retires the captured value after adoption.
+
 For a standalone reader, prepare the exact notebook and its real compiler build with
 `prepareNotebookReader` from `@typerionlabs/editor/reader/prepare` at the build or server boundary.
 Pass the trusted result to `NotebookReader` from `@typerionlabs/editor/reader`; it needs no editor

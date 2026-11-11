@@ -1,6 +1,10 @@
 import {expect, onTestFinished, test, vi} from 'vitest';
 
-import {connectBrowserPreferences} from '#/browserPreferences.ts';
+import {
+  connectBrowserPreferences,
+  readBrowserPreferences,
+  restoreBrowserPreferences
+} from '#/browserPreferences.ts';
 import {createAppStore} from '#/state/app.ts';
 import {keyBindingsChanged, selectKeyBindings} from '#/state/preferences.ts';
 
@@ -48,6 +52,38 @@ test('blocked storage still changes this page and survives effect reconnection w
   const disconnectOther = connectBrowserPreferences(other, window);
   onTestFinished(disconnectOther);
   expect(selectKeyBindings(other.getState())).toBe('standard');
+});
+
+test('only explicit key changes emit and cross-tab updates do not write back', () => {
+  const previous = localStorage.getItem(STORAGE_KEY);
+  onTestFinished(() => restore(previous));
+  localStorage.setItem(STORAGE_KEY, 'vim');
+  const writes = vi.spyOn(Storage.prototype, 'setItem');
+  const removes = vi.spyOn(Storage.prototype, 'removeItem');
+  onTestFinished(() => {
+    writes.mockRestore();
+    removes.mockRestore();
+  });
+  const changes = vi.fn();
+  const store = createAppStore();
+  const disconnect = connectBrowserPreferences(store, window, changes);
+  expect(changes).not.toHaveBeenCalled();
+  expect(readBrowserPreferences(store, window).keyBindings).toBe('vim');
+  window.dispatchEvent(new StorageEvent('storage', {key: STORAGE_KEY, newValue: 'standard'}));
+  expect(selectKeyBindings(store.getState())).toBe('standard');
+  expect(writes).not.toHaveBeenCalled();
+  expect(removes).not.toHaveBeenCalled();
+  expect(changes).not.toHaveBeenCalled();
+  store.dispatch(keyBindingsChanged('vim'));
+  expect(changes).toHaveBeenCalledExactlyOnceWith({key: 'keyBindings', value: 'vim'});
+  disconnect();
+  const reconnect = connectBrowserPreferences(store, window, changes);
+  onTestFinished(reconnect);
+  expect(changes).toHaveBeenCalledTimes(1);
+  restoreBrowserPreferences(store, window, {});
+  expect(selectKeyBindings(store.getState())).toBe('standard');
+  expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  expect(changes).toHaveBeenCalledTimes(1);
 });
 
 function restore(value: string | null): void {

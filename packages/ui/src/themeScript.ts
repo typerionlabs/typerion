@@ -20,6 +20,8 @@ type ThemeOverride = ColorScheme | undefined;
 type ThemeConfig = {
   readonly storageKey: string;
   readonly choiceEvent: string;
+  readonly restoreEvent: string;
+  readonly userChoiceEvent: string;
   readonly installedKey: string;
   readonly toggleAttribute: string;
   readonly pageBackgrounds: Readonly<Record<ColorScheme, string>>;
@@ -33,6 +35,8 @@ const THEME_STORAGE_KEY = 'typerion:theme';
 
 /** The event that asks the head script for a theme outright, whose `detail` is the theme. */
 const THEME_CHOICE_EVENT = 'typerion:choose-theme';
+const THEME_RESTORE_EVENT = 'typerion:restore-theme';
+const THEME_USER_CHOICE_EVENT = 'typerion:user-theme-choice';
 
 /** Set on `window` once the head script runs, so a toggle on a page without it says so. */
 const THEME_INSTALLED_KEY = '__typerionTheme';
@@ -52,10 +56,12 @@ const PINNED_CLASSES: readonly ColorScheme[] = ['light', 'dark'];
 export const THEME_SCRIPT = `(${installTheme.toString()})(${JSON.stringify({
   storageKey: THEME_STORAGE_KEY,
   choiceEvent: THEME_CHOICE_EVENT,
+  restoreEvent: THEME_RESTORE_EVENT,
+  userChoiceEvent: THEME_USER_CHOICE_EVENT,
   installedKey: THEME_INSTALLED_KEY,
   toggleAttribute: THEME_TOGGLE_ATTRIBUTE,
   pageBackgrounds: {light: PALETTE.light.page, dark: PALETTE.dark.page}
-} satisfies ThemeConfig)}, ${computeNextThemeOverride.toString()});`;
+} satisfies ThemeConfig)}, ${computeNextThemeOverride.toString()}, ${checkIsThemeChoice.toString()});`;
 
 /*
  * Helpers.
@@ -81,9 +87,35 @@ export function chooseTheme(theme: ColorScheme): void {
   document.dispatchEvent(new CustomEvent(THEME_CHOICE_EVENT, {detail: theme}));
 }
 
+/** @sideEffect Reads the pinned choice, including when storage is blocked. */
+export function readThemeChoice(browser: Window = window): ColorScheme | undefined {
+  return PINNED_CLASSES.find(theme => browser.document.documentElement.classList.contains(theme));
+}
+
+/** @sideEffect Restores a choice without reporting a user action. */
+export function restoreThemeChoice(choice: ColorScheme | undefined, browser: Window = window): void {
+  checkThemeScript(browser);
+  browser.document.dispatchEvent(new CustomEvent(THEME_RESTORE_EVENT, {detail: {choice}}));
+}
+
+/** @sideEffect Observes only user choices made after this subscription. */
+export function subscribeUserThemeChoices(
+  onChange: (choice: ColorScheme | undefined) => void,
+  browser: Window = window
+): () => void {
+  const listener = (event: Event) => {
+    const detail: unknown = (event as CustomEvent<unknown>).detail;
+    if (checkIsThemeChoice(detail)) {
+      onChange(detail.choice);
+    }
+  };
+  browser.document.addEventListener(THEME_USER_CHOICE_EVENT, listener);
+  return () => browser.document.removeEventListener(THEME_USER_CHOICE_EVENT, listener);
+}
+
 /** Throws unless the head script runs on this page, without which no toggle does anything. */
-export function checkThemeScript(): void {
-  if (!(THEME_INSTALLED_KEY in window)) {
+export function checkThemeScript(browser: Window = window): void {
+  if (!(THEME_INSTALLED_KEY in browser)) {
     throw new Error("Theme toggles need `THEME_SCRIPT` inline in the page's <head>, which handles them.");
   }
 }
@@ -141,7 +173,8 @@ function subscribeToShownTheme(onChange: () => void): () => void {
  */
 function installTheme(
   config: ThemeConfig,
-  computeNext: (systemTheme: ColorScheme, override: ThemeOverride) => ThemeOverride
+  computeNext: (systemTheme: ColorScheme, override: ThemeOverride) => ThemeOverride,
+  checkChoice: (value: unknown) => value is {readonly choice: ThemeOverride}
 ): void {
   const root = document.documentElement;
   const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -186,13 +219,17 @@ function installTheme(
     }
     render();
   };
+  const keepUserChoice = (next: ThemeOverride): void => {
+    keep(next);
+    document.dispatchEvent(new CustomEvent(config.userChoiceEvent, {detail: {choice: next}}));
+  };
   document.addEventListener(
     'click',
     event => {
       const toggle =
         event.target instanceof Element ? event.target.closest(`[${config.toggleAttribute}]`) : null;
       if (toggle !== null) {
-        keep(computeNext(readSystemTheme(), override));
+        keepUserChoice(computeNext(readSystemTheme(), override));
       }
     },
     {capture: true}
@@ -200,7 +237,13 @@ function installTheme(
   document.addEventListener(config.choiceEvent, event => {
     const chosen = (event as CustomEvent<unknown>).detail;
     if (chosen === 'light' || chosen === 'dark') {
-      keep(chosen === readSystemTheme() ? undefined : chosen);
+      keepUserChoice(chosen === readSystemTheme() ? undefined : chosen);
+    }
+  });
+  document.addEventListener(config.restoreEvent, event => {
+    const detail: unknown = (event as CustomEvent<unknown>).detail;
+    if (checkChoice(detail)) {
+      keep(detail.choice);
     }
   });
   window.addEventListener('storage', event => {
@@ -212,4 +255,13 @@ function installTheme(
   darkQuery.addEventListener('change', render);
   (window as unknown as Record<string, unknown>)[config.installedKey] = true;
   render();
+}
+
+function checkIsThemeChoice(value: unknown): value is {readonly choice: ThemeOverride} {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'choice' in value &&
+    (value.choice === undefined || value.choice === 'light' || value.choice === 'dark')
+  );
 }

@@ -1,0 +1,150 @@
+import '#/index.css';
+import {QueryClient} from '@tanstack/react-query';
+import {Button, Menu, MenuItem, MenuTrigger} from '@typerionlabs/ui';
+import {expect, onTestFinished, test} from 'vitest';
+import {render} from 'vitest-browser-react';
+import {page, userEvent} from 'vitest/browser';
+
+import {AppProvider, useApp} from '#/AppProvider.tsx';
+import {AppShell} from '#/AppShell.tsx';
+import {createMemoryHost} from '#/host.fixture.ts';
+import {PageFrame} from '#/PageFrame.tsx';
+import type {PreferenceChange} from '#/types/preferences.ts';
+
+/*
+ * Constants.
+ */
+
+const STORAGE_KEY = 'typerion:key-bindings';
+const DESKTOP = {width: 1280, height: 900};
+const PHONE = {width: 390, height: 844};
+
+/*
+ * Tests.
+ */
+
+test('a host menu opens the shared Settings dialog and dismissal returns to its opener', async () => {
+  const host = {
+    ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
+    slots: {
+      corner: <SettingsMenu />,
+      settings: [{label: 'Extra choices', render: () => <p>Host settings content</p>}]
+    }
+  };
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <AppShell currentId={undefined}>
+        <PageFrame title="Notebooks">
+          <h1>Notebooks</h1>
+        </PageFrame>
+      </AppShell>
+    </AppProvider>
+  );
+  await userEvent.click(screen.getByRole('button', {name: 'Open sidebar', exact: true}));
+  const opener = screen.getByRole('button', {name: 'Page menu', exact: true});
+  await userEvent.click(opener);
+  await userEvent.click(screen.getByRole('menuitem', {name: 'Open settings', exact: true}));
+  await expect.element(screen.getByRole('dialog', {name: 'Settings', exact: true})).toBeVisible();
+  await expect.element(screen.getByText('Host settings content', {exact: true})).toBeVisible();
+  await userEvent.click(screen.getByRole('button', {name: 'Done', exact: true}));
+  await expect.element(opener).toHaveFocus();
+  const gear = screen.getByRole('button', {name: 'Settings', exact: true});
+  await userEvent.click(gear);
+  await expect.element(screen.getByRole('dialog', {name: 'Settings', exact: true})).toBeVisible();
+  await userEvent.keyboard('{Escape}');
+  await expect.element(gear).toHaveFocus();
+});
+
+test('Settings above the phone drawer returns focus without stranding the drawer', async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  onTestFinished(() => page.viewport(DESKTOP.width, DESKTOP.height));
+  const screen = await render(
+    <AppProvider
+      host={createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'})}
+      queryClient={new QueryClient()}
+    >
+      <AppShell currentId={undefined}>
+        <PageFrame title="Notebooks">
+          <h1>Notebooks</h1>
+        </PageFrame>
+      </AppShell>
+    </AppProvider>
+  );
+  const trigger = screen.getByRole('button', {name: 'Open sidebar', exact: true});
+  await userEvent.click(trigger);
+  const drawer = screen.getByRole('dialog', {name: 'Your notebooks', exact: true});
+  const gear = drawer.getByRole('button', {name: 'Settings', exact: true});
+  await userEvent.click(gear);
+  const settings = screen.getByRole('dialog', {name: 'Settings', exact: true});
+  await expect.element(settings).toBeVisible();
+  await userEvent.click(screen.getByRole('button', {name: 'Done', exact: true}));
+  await expect.element(settings).not.toBeInTheDocument();
+  await expect.element(gear).toHaveFocus();
+  await userEvent.keyboard('{Escape}');
+  await expect.element(drawer).not.toBeInTheDocument();
+  await expect.element(trigger).toHaveFocus();
+});
+
+test('silent restoration and storage never notify, while edits use the current observer', async () => {
+  const previous = localStorage.getItem(STORAGE_KEY);
+  onTestFinished(() => {
+    if (previous === null) {
+      localStorage.removeItem(STORAGE_KEY);
+    } else {
+      localStorage.setItem(STORAGE_KEY, previous);
+    }
+    window.dispatchEvent(new StorageEvent('storage', {key: STORAGE_KEY, newValue: previous}));
+  });
+  const firstChanges: PreferenceChange[] = [];
+  const currentChanges: PreferenceChange[] = [];
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const query = new QueryClient();
+  const tree = (onChange: (change: PreferenceChange) => void) => (
+    <AppProvider host={host} queryClient={query} onPreferenceChange={onChange}>
+      <RestoreChoices />
+    </AppProvider>
+  );
+  const screen = await render(tree(change => firstChanges.push(change)));
+  await userEvent.click(screen.getByRole('button', {name: 'Restore choices', exact: true}));
+  await userEvent.click(screen.getByRole('button', {name: 'Show settings', exact: true}));
+  const vim = screen.getByRole('switch', {name: 'Vim key bindings', exact: true});
+  await expect.element(vim).toBeChecked();
+  expect(firstChanges).toEqual([]);
+  await screen.rerender(tree(change => currentChanges.push(change)));
+  await userEvent.click(screen.getByText('Vim key bindings', {exact: true}));
+  expect(firstChanges).toEqual([]);
+  expect(currentChanges).toEqual([{key: 'keyBindings', value: 'standard'}]);
+  window.dispatchEvent(new StorageEvent('storage', {key: STORAGE_KEY, newValue: 'vim'}));
+  await expect.element(vim).toBeChecked();
+  expect(currentChanges).toEqual([{key: 'keyBindings', value: 'standard'}]);
+});
+
+/*
+ * Helpers.
+ */
+
+function SettingsMenu() {
+  const {openSettings} = useApp();
+  return (
+    <MenuTrigger>
+      <Button>Page menu</Button>
+      <Menu aria-label="Page options">
+        <MenuItem id="settings" onAction={openSettings}>
+          Open settings
+        </MenuItem>
+      </Menu>
+    </MenuTrigger>
+  );
+}
+
+function RestoreChoices() {
+  const {openSettings, readPreferences, restorePreferences} = useApp();
+  return (
+    <>
+      <Button onPress={() => restorePreferences({...readPreferences(), keyBindings: 'vim'})}>
+        Restore choices
+      </Button>
+      <Button onPress={openSettings}>Show settings</Button>
+    </>
+  );
+}
