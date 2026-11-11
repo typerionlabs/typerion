@@ -84,6 +84,16 @@ export async function releaseMouse(point: PagePoint): Promise<void> {
 }
 
 /**
+ * Taps the middle of `element` with a finger, as a touch screen does.
+ * @sideEffect Dispatches touch events to the page.
+ */
+export async function tapFinger(element: Element): Promise<void> {
+  const point = toScreen(computePointAlong(element, 1 / 2));
+  await cdp().send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [point]});
+  await cdp().send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+}
+
+/**
  * Moves one finger from `from` to `to`, as a swipe or a thumb's drag does.
  * @sideEffect Dispatches touch events to the page.
  */

@@ -7,6 +7,7 @@ import {cdp, userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
 import {Link} from '#/Link.tsx';
+import {tapFinger} from '#/pointer.fixture.ts';
 import {Toggletip} from '#/Toggletip.tsx';
 
 /*
@@ -83,10 +84,10 @@ test('a tap opens a toggletip, and the tap outside that closes it does nothing e
       </Toggletip>
     </>
   );
-  await tap(screen.getByRole('button', {name: 'New notebook'}).element());
+  await tapFinger(screen.getByRole('button', {name: 'New notebook'}).element());
   await expect.element(screen.getByRole('tooltip', {includeHidden: true})).toBeVisible();
 
-  await tap(screen.getByRole('button', {name: 'Run'}).element());
+  await tapFinger(screen.getByRole('button', {name: 'Run'}).element());
 
   await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
   await wait(PRESS_FALLBACK_MS);
@@ -155,20 +156,4 @@ class Caught extends Component<CaughtProps, {hasError: boolean}> {
 
 function wait(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
-}
-
-/**
- * Taps the middle of `element` with a finger, as a touch screen does.
- * @sideEffect Dispatches touch events to the page.
- */
-async function tap(element: Element): Promise<void> {
-  const box = element.getBoundingClientRect();
-  const frame = window.frameElement?.getBoundingClientRect();
-  const scale = frame === undefined ? 1 : frame.width / window.innerWidth;
-  const point = {
-    x: (frame?.left ?? 0) + (box.left + box.width / 2) * scale,
-    y: (frame?.top ?? 0) + (box.top + box.height / 2) * scale
-  };
-  await cdp().send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [point]});
-  await cdp().send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
 }

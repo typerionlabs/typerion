@@ -187,6 +187,7 @@ export const tokens = defineTokens({
     44: {value: '11rem'},
     58: {value: '14.5rem'},
     70: {value: '17.5rem'},
+    88: {value: '22rem'},
     28: {value: '7rem'},
     60: {value: '15rem'},
     64: {value: '16rem'},
@@ -304,7 +305,9 @@ export const tokens = defineTokens({
     inOut: {value: 'ease-in-out'}
   },
   aspectRatios: {
-    square: {value: '1 / 1'}
+    square: {value: '1 / 1'},
+    // The link-preview image's size every chat and social platform documents.
+    '1200x630': {value: '1200 / 630'}
   },
   opacity: {
     45: {value: '0.45'},
@@ -466,6 +469,7 @@ export const semanticTokens = defineSemanticTokens({
       hint: {value: '{fontSizes.0.8}'}
     },
     row: {DEFAULT: {value: '{fontSizes.0.9}'}, heading: {value: '{fontSizes.0.75}'}},
+    card: {description: {value: '{fontSizes.0.9}'}},
     avatar: {value: '{fontSizes.0.75}'},
     label: {value: '{fontSizes.0.85}'},
     hint: {value: '{fontSizes.0.8}'},
@@ -488,6 +492,7 @@ export const semanticTokens = defineSemanticTokens({
     control: {value: '{fontWeights.medium}'},
     label: {value: '{fontWeights.medium}'},
     chip: {value: '{fontWeights.semibold}'},
+    card: {title: {value: '{fontWeights.semibold}'}},
     avatar: {value: '{fontWeights.semibold}'},
     sidePanelHeading: {value: '{fontWeights.semibold}'},
     // Michroma has one weight.
@@ -522,6 +527,8 @@ export const semanticTokens = defineSemanticTokens({
       // The widest a single-column form grows, so its fields keep a short line on a wide screen.
       column: {value: '{sizes.96}'}
     },
+    // The narrowest a card gets beside another, wide enough that most descriptions take a line or two.
+    card: {min: {value: '{sizes.88}'}},
     segment: {value: 'calc({sizes.control.md} - 2 * {spacing.segment.inset})'},
     checkbox: {box: {value: '{sizes.4.5}'}, mark: {value: '{sizes.em80}'}},
     radio: {dot: {value: '{sizes.2}'}},
@@ -712,6 +719,8 @@ export const semanticTokens = defineSemanticTokens({
     sidePanel: {DEFAULT: {value: '{spacing.4}'}, gap: {value: '{spacing.2.4}'}},
     spinner: {value: '{spacing.em40}'},
     chip: {block: {value: '{spacing.0.5}'}, inline: {value: '{spacing.1.5}'}},
+    card: {block: {value: '{spacing.3.6}'}, inline: {value: '{spacing.4}'}, gap: {value: '{spacing.1}'}},
+    cardGrid: {gap: {value: '{spacing.3}'}},
     // `room` is inside the zone's border, `phone` is between its button and its words on a touch screen.
     file: {
       room: {value: '{spacing.3.6}'},

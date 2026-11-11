@@ -3,6 +3,8 @@ import {defineConfig} from '@pandacss/dev';
 import {breakpoints} from './src/breakpoints.ts';
 import {brandMarkRecipe} from './src/recipes/brandMark.ts';
 import {buttonRecipe} from './src/recipes/button.ts';
+import {cardRecipe} from './src/recipes/card.ts';
+import {cardGridRecipe} from './src/recipes/cardGrid.ts';
 import {checkboxRecipe} from './src/recipes/checkbox.ts';
 import {chipRecipe} from './src/recipes/chip.ts';
 import {choicePillsRecipe} from './src/recipes/choicePills.ts';
@@ -116,6 +118,7 @@ export default defineConfig({
     semanticTokens,
     recipes: {
       button: buttonRecipe,
+      cardGrid: cardGridRecipe,
       chip: chipRecipe,
       icon: iconRecipe,
       link: linkRecipe,
@@ -124,6 +127,7 @@ export default defineConfig({
     },
     slotRecipes: {
       brandMark: brandMarkRecipe,
+      card: cardRecipe,
       checkbox: checkboxRecipe,
       choicePills: choicePillsRecipe,
       colorPicker: colorPickerRecipe,
