@@ -6,6 +6,7 @@
 import * as v from 'valibot';
 
 import {checkIsIsoDay, checkIsTimeZone, checkIsWallClock} from '#/lib/calendar.ts';
+import {MAX_CONTROL_LABEL_LENGTH, MAX_CONTROLS} from '#/schemas/limits.ts';
 
 /*
  * Types.
@@ -22,12 +23,7 @@ export type Track = {
  * Constants.
  */
 
-/** Bounds what a forged message can make the host draw. */
-export const MAX_CONTROLS = 100;
-
 export const MAX_OPTIONS = 200;
-
-export const MAX_CONTROL_LABEL_LENGTH = 1000;
 
 export const MAX_CONTROL_TEXT_LENGTH = 100_000;
 

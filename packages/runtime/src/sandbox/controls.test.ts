@@ -3,13 +3,8 @@ import {describe, expect, test} from 'vite-plus/test';
 import {createControls} from '#/sandbox/controls.ts';
 import {createControlSession} from '#/sandbox/controlSession.ts';
 import type {StateSignal} from '#/sandbox/signals.ts';
-import {
-  findUnheldControl,
-  MAX_CONTROL_LABEL_LENGTH,
-  MAX_CONTROLS,
-  MAX_OPTIONS,
-  MAX_TEXT_LINES
-} from '#/schemas/controls.ts';
+import {findUnheldControl, MAX_OPTIONS, MAX_TEXT_LINES} from '#/schemas/controls.ts';
+import {MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
 
 /*
  * Types.

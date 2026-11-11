@@ -1,7 +1,7 @@
 import {describe, expect, test, vi} from 'vite-plus/test';
 
 import {readRecordedView, serializeRecordedView} from '#/recordingCodec.ts';
-import {FIGURE_CAPS} from '#/schemas/displays.ts';
+import {FIGURE_CAPS} from '#/schemas/limits.ts';
 import type {RecordedCellSnapshot, RecordedViewIdentity, RecordedViewSnapshot} from '#/schemas/recording.ts';
 
 /*

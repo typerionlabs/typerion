@@ -11,7 +11,7 @@ import {createControls} from '#/sandbox/controls.ts';
 import type {ControlPlacer, ControlRecord} from '#/sandbox/controls.ts';
 import type {effect} from '#/sandbox/signals.ts';
 import {untrack} from '#/sandbox/signals.ts';
-import {checkIsControlValue, controlValueSchema, fileChoiceSchema, MAX_CONTROLS} from '#/schemas/controls.ts';
+import {checkIsControlValue, controlValueSchema, fileChoiceSchema} from '#/schemas/controls.ts';
 import type {
   ControlDescriptor,
   ControlKind,
@@ -19,6 +19,7 @@ import type {
   ControlValue,
   NativeFileControl
 } from '#/schemas/controls.ts';
+import {MAX_CONTROLS} from '#/schemas/limits.ts';
 
 /*
  * Types.

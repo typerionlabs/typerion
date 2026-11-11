@@ -1,7 +1,6 @@
 import * as v from 'valibot';
 
-import {MAX_CONTROL_LABEL_LENGTH} from '#/schemas/controls.ts';
-import {FIGURE_CAPS} from '#/schemas/displays.ts';
+import {FIGURE_CAPS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
 
 /*
  * Constants.

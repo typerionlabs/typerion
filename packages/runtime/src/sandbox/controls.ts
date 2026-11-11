@@ -27,12 +27,12 @@ import {
   describeFileChoice,
   fileChoiceSchema,
   ICON_NAMES,
-  MAX_CONTROL_LABEL_LENGTH,
   MAX_CONTROL_TEXT_LENGTH,
   MAX_OPTIONS,
   MAX_TEXT_LINES
 } from '#/schemas/controls.ts';
 import type {ControlDescriptor, ControlKind, ControlValue, IconName} from '#/schemas/controls.ts';
+import {MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
 
 /*
  * Types.

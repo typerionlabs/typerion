@@ -1,7 +1,8 @@
 import * as v from 'valibot';
 
-import {FIGURE_CAPS, recordedFigureValueSchema} from '#/schemas/displays.ts';
+import {recordedFigureValueSchema} from '#/schemas/displays.ts';
 import type {RecordedFigureValue} from '#/schemas/displays.ts';
+import {FIGURE_CAPS} from '#/schemas/limits.ts';
 import {
   RECORDED_VIEW_VERSION,
   recordedCellSnapshotSchema,

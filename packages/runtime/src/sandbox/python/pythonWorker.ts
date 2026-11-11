@@ -27,10 +27,9 @@ import type {
   LaneReply,
   LaneRunRequest
 } from '#/sandbox/workerLane.ts';
-import {MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/controls.ts';
 import type {NativeFileControl} from '#/schemas/controls.ts';
-import {FIGURE_CAPS} from '#/schemas/displays.ts';
 import type {ChartRedraw, FigureValue} from '#/schemas/displays.ts';
+import {FIGURE_CAPS, MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
 import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES} from '#/schemas/messages.ts';
 import {CATEGORY_COLORS, CHART_FONT_FAMILY, CHART_FONT_STACK} from '#/theme.ts';
 

@@ -8,11 +8,11 @@ import {
   controlDescriptorsSchema,
   controlSnapshotsSchema,
   findUnheldControl,
-  MAX_CONTROLS,
   MAX_OPTIONS,
   recordedControlDescriptorsSchema
 } from '#/schemas/controls.ts';
 import type {ControlDescriptor, ControlValue} from '#/schemas/controls.ts';
+import {MAX_CONTROLS} from '#/schemas/limits.ts';
 
 /*
  * Constants.

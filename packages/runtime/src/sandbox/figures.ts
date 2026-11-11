@@ -3,8 +3,8 @@
  * and throws on one it can't show, so a mistake fails at the call rather than leaving the cell blank.
  */
 
-import {FIGURE_CAPS, KIBIBYTE, MEBIBYTE} from '#/schemas/displays.ts';
 import type {DisplayValue, FigureValue} from '#/schemas/displays.ts';
+import {FIGURE_CAPS, KIBIBYTE, MEBIBYTE} from '#/schemas/limits.ts';
 
 /*
  * Constants.

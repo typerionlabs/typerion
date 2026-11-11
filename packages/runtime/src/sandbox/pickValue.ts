@@ -4,7 +4,7 @@ import {checkPartContains, computePointsValue, computePointValue} from '#/lib/ch
 import {checkIsReaderFileLeaf} from '#/sandbox/nativeLeaf.ts';
 import {chartPickAxisSchema, chartPickPartSchema, chartPickTimeSchema} from '#/schemas/chartPicks.ts';
 import type {ChartCategory, ChartPickAxis, ChartPickPart} from '#/schemas/chartPicks.ts';
-import {FIGURE_CAPS} from '#/schemas/displays.ts';
+import {FIGURE_CAPS} from '#/schemas/limits.ts';
 
 /*
  * Types.

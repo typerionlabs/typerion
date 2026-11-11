@@ -2,7 +2,7 @@ import * as v from 'valibot';
 import {expect, test} from 'vite-plus/test';
 
 import {chartPickAxisSchema, chartPickPartSchema, chartPickTimeSchema} from '#/schemas/chartPicks.ts';
-import {FIGURE_CAPS} from '#/schemas/displays.ts';
+import {FIGURE_CAPS} from '#/schemas/limits.ts';
 
 test('rejects malformed pick parts', () => {
   expect(v.is(chartPickPartSchema, {kind: 'point', point: {series: 0, index: -1}})).toBe(false);
