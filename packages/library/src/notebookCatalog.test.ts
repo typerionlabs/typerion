@@ -5,7 +5,8 @@ import type {Notebook} from '@typerionlabs/format';
 import {describe, expect, it} from 'vite-plus/test';
 
 import {createLibraryResolver} from '#/bindings.ts';
-import {readLibraryNotebook} from '#/notebookCatalog.ts';
+import {CONSTANTS_SETS} from '#/catalog.ts';
+import {LIBRARY_NODES, LIBRARY_SECTIONS, readLibraryNotebook} from '#/notebookCatalog.ts';
 
 /*
  * Constants.
@@ -40,6 +41,45 @@ const STARS_CELLS = [
  */
 
 describe('library notebooks', () => {
+  it('lists what it holds in front-page order, and only the sections that hold something', () => {
+    expect(LIBRARY_SECTIONS).toEqual([
+      {section: 'articles', heading: 'Articles'},
+      {section: 'libraries', heading: 'Libraries'}
+    ]);
+    expect(LIBRARY_NODES.map(node => `${node.section} ${node.kind} ${node.workspace}/${node.name}`)).toEqual([
+      'articles notebook examples/stars',
+      'libraries constants math/constants',
+      'libraries constants physics/constants',
+      'libraries constants astronomy/constants'
+    ]);
+  });
+
+  it('titles each notebook as its own file does, and each constants set from the set itself', async () => {
+    for (const node of LIBRARY_NODES) {
+      if (node.kind === 'notebook') {
+        const snapshot = await readLibraryNotebook(node.workspace, node.name);
+        const {notebook} = readNotebookFile(snapshot?.source ?? '');
+        expect([node.title, node.summary]).toEqual([notebook?.title, notebook?.summary]);
+      } else {
+        const set = CONSTANTS_SETS.find(
+          ({workspace, name}) => workspace === node.workspace && name === node.name
+        );
+        expect([node.title, node.summary]).toEqual([set?.title, set?.summary]);
+      }
+    }
+  });
+
+  it('resolves each listed node, and lists every constants set', async () => {
+    const resolve = createLibraryResolver();
+
+    const kinds = await Promise.all(
+      LIBRARY_NODES.map(async node => (await resolve(`typerion:${node.workspace}/${node.name}`)).kind)
+    );
+
+    expect(kinds).toEqual(LIBRARY_NODES.map(node => (node.kind === 'notebook' ? 'notebook' : 'found')));
+    expect(LIBRARY_NODES.filter(node => node.kind === 'constants')).toHaveLength(CONSTANTS_SETS.length);
+  });
+
   it("holds stars with the original's cells in order, its star data first among them, and no other address", async () => {
     const snapshot = await readLibraryNotebook('examples', 'stars');
     const {notebook, problems} = readNotebookFile(snapshot?.source ?? '');
