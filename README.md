@@ -790,7 +790,7 @@ refusal disables the file field and shows its reason.
 
 | Script                | What it does                                                                                                         |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `check`               | Formats, lints and type-checks the repo with Vite+.                                                                  |
+| `check`               | Runs every workspace's uncached typecheck, then checks formatting and lint with Vite+.                               |
 | `comment-fmt:check`   | Checks that comments are wrapped and formatted.                                                                      |
 | `dev`                 | Builds `ui`'s and the editor's styles, then runs the local app and rebuilds them as they change.                     |
 | `dev:tailscale`       | Runs `dev`, and also serves the local app on this machine's tailnet, over HTTPS where Tailscale issues certificates. |
