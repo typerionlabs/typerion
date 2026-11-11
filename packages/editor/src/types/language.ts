@@ -13,7 +13,7 @@ import type {
  */
 
 /** The authored source grammar controls completion edits and documentation. */
-export type CompletionSourceMode = 'typescript' | 'python' | 'markdown';
+export type CompletionSourceMode = 'typescript' | 'python' | 'r' | 'markdown';
 
 export type SqlCompletionOption = {
   readonly label: string;

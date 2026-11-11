@@ -611,6 +611,10 @@ cells. Frames without readable columns still retain their row count. Keys use th
 nonmissing displayed values as Python tables. Reader picks and filter matches rerun the cell.
 Show each table in its own cell.
 
+R cells highlight namespaces, calls and function definitions, and leave the single quote in `#'`
+unpaired. The editor completes `typerion::table` parameters and selection values (`NULL`, `"one"`,
+`"many"`), with helper hover and argument hints, without running R. Enter key-column names explicitly.
+
 ## Shared pick values
 
 The runtime preserves registered chart-pick values across TypeScript, Python and R, including open

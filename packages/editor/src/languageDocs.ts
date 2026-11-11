@@ -8,6 +8,8 @@ import {pythonLanguage} from '@codemirror/lang-python';
 import {highlightCode} from '@lezer/highlight';
 import type {Highlighter} from '@lezer/highlight';
 
+import {rLanguage} from '#/rLanguage.ts';
+
 /*
  * Types.
  */
@@ -76,7 +78,7 @@ export function renderCompletionDocs(
   documentation: string | undefined,
   highlighter: Highlighter,
   className: string,
-  language: 'typescript' | 'python'
+  language: 'typescript' | 'python' | 'r'
 ): HTMLElement | undefined {
   const signature = detail === undefined || detail === '' ? '' : `\`\`\`${language}\n${detail}\n\`\`\``;
   const markdown = [signature, documentation ?? ''].filter(part => part !== '').join('\n\n');
@@ -213,6 +215,8 @@ function renderCode(code: string, language: string, highlighter: Highlighter): H
 
 function readCodeParser(language: string) {
   switch (language.toLowerCase()) {
+    case 'r':
+      return rLanguage.parser;
     case 'py':
     case 'python':
       return pythonLanguage.parser;

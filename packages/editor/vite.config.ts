@@ -31,6 +31,8 @@ const NODE_SUITES = [
   'src/ReadCodeBlock.server.test.tsx',
   'src/state/text.test.ts',
   'src/sandboxFreshness.test.ts',
+  'src/rLanguage.test.ts',
+  'src/rTableLanguage.test.ts',
   'src/runStates.test.ts',
   'src/sqlCompletion.test.ts',
   'src/textValues.test.ts',
@@ -50,6 +52,7 @@ export default defineConfig({
   optimizeDeps: {
     include: [
       '@codemirror/lang-markdown',
+      '@codemirror/legacy-modes/mode/r',
       '@viz-js/viz',
       'dompurify',
       'katex',

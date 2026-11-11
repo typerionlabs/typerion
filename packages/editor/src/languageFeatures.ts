@@ -298,7 +298,7 @@ export function languageCompletionSources(
   announce: Announce
 ): readonly CompletionSource[] {
   const languageSource = computeLanguageSource(service, highlighter, sourceMode, announce);
-  if (sourceMode === 'python') {
+  if (sourceMode === 'python' || sourceMode === 'r') {
     return [languageSource];
   }
   return [
@@ -351,7 +351,7 @@ function filterCompletions(
   service: CellLanguageService,
   sourceMode: CompletionSourceMode
 ): readonly CellCompletion[] {
-  if (sourceMode === 'python') {
+  if (sourceMode === 'python' || sourceMode === 'r') {
     return items;
   }
   const importable = new Set(service.readImportableSpecifiers().map(entry => entry.specifier));
@@ -368,6 +368,9 @@ function readCompletionAsk(
   context: CompletionContext,
   sourceMode: CompletionSourceMode
 ): {readonly triggerCharacter: string | undefined} | undefined {
+  if (sourceMode === 'r') {
+    return {triggerCharacter: undefined};
+  }
   const word = context.matchBefore(sourceMode === 'python' ? PYTHON_WORD_BEFORE_CURSOR : WORD_BEFORE_CURSOR);
   if (word !== null) {
     return {triggerCharacter: undefined};
@@ -433,7 +436,7 @@ function computeOption(
         details?.documentation,
         highlighter,
         LANGUAGE_DOCS_CLASS,
-        sourceMode === 'python' ? 'python' : 'typescript'
+        sourceMode === 'markdown' ? 'typescript' : sourceMode
       );
       if (docs !== undefined && view !== undefined) {
         dismissDocsOnEscape(docs, () => {

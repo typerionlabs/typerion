@@ -7,6 +7,12 @@ import type {CellEdit, CellReferences, CellSpan, DefinitionTarget} from '@typeri
 import type {NotebookChecker} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook} from '@typerionlabs/format';
 
+import {
+  readRTableCompletions,
+  readRTableHover,
+  readRTableSignatureHelp,
+  resolveRTableCompletion
+} from '#/rTableLanguage.ts';
 import type {
   CellLanguageService,
   ImportableSpecifier,
@@ -137,24 +143,40 @@ export function createNotebookLanguage(checker: NotebookChecker): {
   const forCell = (cellId: string): CellLanguageService => {
     // Read at each question, so a cell renamed since its editor loaded is asked about by its new name.
     const readName = (): string => readPage().readCellName(cellId) ?? cellId;
+    const checkIsRCell = (): boolean => {
+      const cellName = readName();
+      return readNotebook().cells.some(cell => cell.name === cellName && cell.language === 'r');
+    };
     return {
       hover: async (source, offset) => {
+        if (checkIsRCell()) {
+          return readRTableHover(source, offset);
+        }
         const signal = startQuestion(cellId, 'hover');
         const outcome = await checker.hover(ask(readName(), source, offset), {signal});
         return outcome.kind === 'answered' ? outcome.value : undefined;
       },
       complete: async (source, offset, triggerCharacter) => {
+        if (checkIsRCell()) {
+          return readRTableCompletions(source, offset);
+        }
         const signal = startQuestion(cellId, 'complete');
         const outcome = await checker.complete(ask(readName(), source, offset), {signal, triggerCharacter});
         return outcome.kind === 'answered' ? outcome.value : undefined;
       },
       resolve: async (source, item) => {
+        if (checkIsRCell()) {
+          return resolveRTableCompletion(source, item);
+        }
         const signal = startQuestion(cellId, 'resolve');
         const {notebook, cell} = ask(readName(), source, 0);
         const outcome = await checker.resolveCompletion({notebook, cell}, item, {signal});
         return outcome.kind === 'answered' ? outcome.value : undefined;
       },
       signatureHelp: async (source, offset, triggerCharacter) => {
+        if (checkIsRCell()) {
+          return readRTableSignatureHelp(source, offset);
+        }
         const signal = startQuestion(cellId, 'signatureHelp');
         const outcome = await checker.signatureHelp(ask(readName(), source, offset), {
           signal,

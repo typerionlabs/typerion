@@ -606,6 +606,7 @@ export function NotebookView({
         languageService:
           cell.language === 'ts' ||
           cell.language === 'py' ||
+          cell.language === 'r' ||
           cell.language === 'md' ||
           cell.language === 'sql'
             ? language.forCell(row.id)

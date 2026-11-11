@@ -75,6 +75,15 @@ test('plain Python completion details use Python highlighting and keep sanitized
   expect(docs?.textContent).toContain('<img src=x onerror=alert(1)>');
 });
 
+test('R completion details use R keywords rather than the TypeScript grammar', () => {
+  const docs = renderCompletionDocs('repeat { next }', undefined, HIGHLIGHTER, 'docs', 'r');
+
+  expect([...(docs?.querySelectorAll('pre span') ?? [])].map(span => span.textContent)).toEqual([
+    'repeat',
+    'next'
+  ]);
+});
+
 test('an unsupported fence remains plain code instead of being parsed as TypeScript', () => {
   const docs = render('```unknown\nif value:\n```');
 

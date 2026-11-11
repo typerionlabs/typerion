@@ -30,11 +30,12 @@ import {editorTheme, highlightStyle} from '#/editorTheme.ts';
 import {cursorHover, goToDefinition, languageCompletionSources, languageHover} from '#/languageFeatures.ts';
 import {languageKeymap} from '#/languageKeymap.ts';
 import {scrollClearOfOverlays} from '#/overlayClearance.ts';
+import {rLanguage} from '#/rLanguage.ts';
 import {QUIET_REVEAL_USER_EVENT, signatureHelp} from '#/signatureHelp.ts';
 import {sqlCompletionSource} from '#/sqlCompletion.ts';
 import {symbolReferences} from '#/symbolReferences.ts';
 import {symbolRename} from '#/symbolRename.ts';
-import type {Announce, CellLanguageService} from '#/types/language.ts';
+import type {Announce, CellLanguageService, CompletionSourceMode} from '#/types/language.ts';
 import type {CellSourceView} from '#/types/source.ts';
 import {readEntryColumn, VIM_ENTER_EVENT} from '#/vimCells.ts';
 import type {VimEntry} from '#/vimCells.ts';
@@ -70,6 +71,12 @@ type BibtexState = {
  */
 
 const PYTHON_INDENT = '    ';
+const SOURCE_MODES: Readonly<Partial<Record<CellEditorLanguage, CompletionSourceMode>>> = {
+  ts: 'typescript',
+  py: 'python',
+  r: 'r',
+  md: 'markdown'
+};
 
 const liveRegionClass = css({srOnly: true});
 
@@ -264,25 +271,26 @@ function computeLanguageFeatures(
   if (language === 'sql') {
     return autocompletion({defaultKeymap: false, override: [sqlCompletionSource(service, highlightStyle)]});
   }
-  if (language !== 'ts' && language !== 'py' && language !== 'md') {
+  const sourceMode = SOURCE_MODES[language];
+  if (sourceMode === undefined) {
     return [];
   }
-  const sourceMode = ({ts: 'typescript', py: 'python', md: 'markdown'} as const)[language];
+  const hasSymbolActions = language === 'ts' || language === 'md';
   return [
     autocompletion({
       defaultKeymap: false,
       override: languageCompletionSources(service, highlightStyle, sourceMode, announce)
     }),
     languageHover(service, highlightStyle),
-    cursorHover(service, highlightStyle, announce, language === 'py' ? 'docs-only' : 'symbols'),
+    cursorHover(service, highlightStyle, announce, hasSymbolActions ? 'symbols' : 'docs-only'),
     signatureHelp(service, highlightStyle, announce),
-    language === 'py'
-      ? []
-      : [
+    hasSymbolActions
+      ? [
           goToDefinition(service, announce),
           symbolRename(service, announce),
           symbolReferences(service, announce)
         ]
+      : []
   ];
 }
 
@@ -296,6 +304,9 @@ function computeGrammar(language: CellEditorLanguage) {
   }
   if (language === 'py') {
     return [python(), indentUnit.of(PYTHON_INDENT)];
+  }
+  if (language === 'r') {
+    return rLanguage;
   }
   if (language === 'md') {
     return [markdown(), proseHighlighting];

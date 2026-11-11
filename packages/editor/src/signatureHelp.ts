@@ -45,7 +45,7 @@ const setHelp = StateEffect.define<OpenHelp | undefined>();
  * Helpers.
  */
 
-/** Signature help for a TypeScript cell. `Mod-Shift-Space` asks for it anywhere, and Escape dismisses it. */
+/** Signature help for a code cell. `Mod-Shift-Space` asks for it anywhere, and Escape dismisses it. */
 export function signatureHelp(
   service: CellLanguageService,
   highlighter: Highlighter,
