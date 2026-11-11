@@ -16,6 +16,7 @@ import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} fro
 import type {RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
+import {useCreationRefusal} from '#/lib/creationRefusal.ts';
 import {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
 import type {EditorHost, NotebookGroup, NotebookStore, NotebookSummary} from '#/types/host.ts';
@@ -160,45 +161,10 @@ function SettingsCorner() {
 
 function NewNotebookButton({buttonRef}: {buttonRef: RefObject<HTMLButtonElement | null>}) {
   const {host} = useApp();
-  const pathname = host.usePathname();
-  const [error, setError] = useState<string | undefined>(undefined);
-  const [isStarting, setIsStarting] = useState(false);
-  const [owner, setOwner] = useState(() => ({host, pathname}));
-  const currentOwner = useRef<typeof owner | undefined>(undefined);
-  if (owner.host !== host || owner.pathname !== pathname) {
-    setOwner({host, pathname});
-    setIsStarting(false);
-    setError(undefined);
-  }
-  useLayoutEffect(() => {
-    currentOwner.current = owner;
-    return () => {
-      currentOwner.current = undefined;
-    };
-  }, [owner]);
+  const refusal = useCreationRefusal(host.store);
+  const problemId = useId();
+  const {error, isStarting, start} = useNotebookCreation(host);
   const isHydrated = useIsHydrated();
-  const start = async (): Promise<void> => {
-    setError(undefined);
-    try {
-      const refusal = owner.host.store.readCreationRefusal?.();
-      if (refusal !== undefined) {
-        throw new Error(refusal);
-      }
-      setIsStarting(true);
-      const {id} = await owner.host.store.create();
-      if (currentOwner.current === owner) {
-        owner.host.navigate(owner.host.paths.edit(id));
-      }
-    } catch (caught) {
-      if (currentOwner.current === owner) {
-        setError(caught instanceof Error ? caught.message : String(caught));
-      }
-    } finally {
-      if (currentOwner.current === owner) {
-        setIsStarting(false);
-      }
-    }
-  };
   return (
     <>
       <Button
@@ -206,14 +172,16 @@ function NewNotebookButton({buttonRef}: {buttonRef: RefObject<HTMLButtonElement 
         variant="quiet"
         isPending={isStarting}
         isDisabled={!isHydrated}
+        aria-disabled={refusal !== undefined || undefined}
+        aria-describedby={refusal !== undefined || error !== undefined ? problemId : undefined}
         onPress={() => void start()}
       >
         <Icon glyph={addGlyph} size="label" />
         New notebook
       </Button>
-      {error !== undefined && (
-        <p className={problem} role="alert">
-          {error}
+      {(refusal !== undefined || error !== undefined) && (
+        <p id={problemId} className={problem} role="alert">
+          {refusal ?? error}
         </p>
       )}
     </>
@@ -635,6 +603,58 @@ const problem = css({fontSize: 'hint', color: 'danger'});
 /*
  * Helpers.
  */
+
+/** @sideEffect Creates in the owning store and navigates only while its route stays current. */
+function useNotebookCreation(host: EditorHost) {
+  const pathname = host.usePathname();
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [, setAdmissionCheck] = useState(0);
+  const [isStarting, setIsStarting] = useState(false);
+  const [owner, setOwner] = useState(() => ({host, store: host.store, pathname}));
+  const currentOwner = useRef<typeof owner | undefined>(undefined);
+  const starting = useRef(false);
+  if (owner.host !== host || owner.store !== host.store || owner.pathname !== pathname) {
+    setOwner({host, store: host.store, pathname});
+    setIsStarting(false);
+    setError(undefined);
+  }
+  useLayoutEffect(() => {
+    currentOwner.current = owner;
+    starting.current = false;
+    return () => {
+      currentOwner.current = undefined;
+    };
+  }, [owner]);
+  const start = async (): Promise<void> => {
+    if (starting.current) {
+      return;
+    }
+    setError(undefined);
+    try {
+      const currentRefusal = owner.store.readCreationRefusal?.();
+      if (currentRefusal !== undefined) {
+        setAdmissionCheck(value => value + 1);
+        return;
+      }
+      starting.current = true;
+      setIsStarting(true);
+      const {id} = await owner.store.create();
+      if (currentOwner.current === owner) {
+        owner.host.navigate(owner.host.paths.edit(id));
+      }
+    } catch (caught) {
+      if (currentOwner.current === owner) {
+        setError(caught instanceof Error ? caught.message : String(caught));
+      }
+    } finally {
+      if (currentOwner.current === owner) {
+        starting.current = false;
+        setIsStarting(false);
+      }
+    }
+  };
+  return {error, isStarting, start};
+}
 
 function computeNotebookListProblem(notebooks: UseQueryResult<readonly NotebookSummary[], Error>) {
   if (!notebooks.isError) {

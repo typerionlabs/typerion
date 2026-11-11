@@ -4,6 +4,7 @@ import {
   IconButton,
   Menu,
   MenuItem,
+  MenuSection,
   MenuTrigger,
   moreHorizontalGlyph,
   useIsHydrated
@@ -62,6 +63,7 @@ export function NotebookMenu(props: NotebookMenuProps) {
   const {isOpen, setIsOpen, isMenuOpen, setIsMenuOpen, revision, defer} = useNotebookMenuOwner(host, props);
   const actions = host.slots?.notebookMenuActions?.(notebook, store, access) ?? NO_ACTIONS;
   const currentActions = useRef<NotebookMenuActions>({actions, download});
+  const note = host.slots?.notebookMenuNote?.(notebook, store);
 
   useLayoutEffect(() => {
     currentActions.current = {actions, download};
@@ -89,24 +91,28 @@ export function NotebookMenu(props: NotebookMenuProps) {
   const title = notebook.title.trim() === '' ? 'Untitled' : notebook.title;
   const placement = props.renderTrigger === undefined ? 'bottom end' : 'bottom start';
   const trigger = renderTrigger(title, isHydrated ? 'enabled' : 'disabled');
+  const menuActions = [
+    ...actions.filter(action => action.tone !== 'danger').map(action => renderAction(action, 'host')),
+    renderAction(download, 'download'),
+    ...actions
+      .filter(action => action.tone === 'danger')
+      .map(action => renderAction(action, 'host', 'danger')),
+    <MenuItem
+      key="core:delete"
+      id="core:delete"
+      icon={deleteGlyph}
+      tone="danger"
+      onAction={() => defer(() => setIsOpen(true))}
+    >
+      Delete…
+    </MenuItem>
+  ];
   return (
     <>
       <MenuTrigger isOpen={isMenuOpen} onOpenChange={setIsMenuOpen}>
         {trigger}
         <Menu placement={placement}>
-          {actions.filter(action => action.tone !== 'danger').map(action => renderAction(action, 'host'))}
-          {renderAction(download, 'download')}
-          {actions
-            .filter(action => action.tone === 'danger')
-            .map(action => renderAction(action, 'host', 'danger'))}
-          <MenuItem
-            id="core:delete"
-            icon={deleteGlyph}
-            tone="danger"
-            onAction={() => defer(() => setIsOpen(true))}
-          >
-            Delete…
-          </MenuItem>
+          {note === undefined ? menuActions : <MenuSection title={note}>{menuActions}</MenuSection>}
         </Menu>
       </MenuTrigger>
       <NotebookDeletionDialog
@@ -257,7 +263,6 @@ function useMountedDraftAccess(
   const registeredAccess = useSyncExternalStore(subscribeAccess, readAccess, readAccess);
   return access ?? registeredAccess;
 }
-
 function renderRowTrigger(title: string, availability: 'enabled' | 'disabled') {
   return (
     <IconButton

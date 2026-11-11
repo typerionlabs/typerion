@@ -37,8 +37,26 @@ test('New notebook honors a changing creation policy', async () => {
   const source = (await store.open(original.id))!.text;
   const before = await store.list();
   const capacity: {refusal: string | undefined} = {refusal: REFUSAL};
+  const listeners = new Set<() => void>();
   const memory = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  const host: EditorHost = {...memory, store: {...store, readCreationRefusal: () => capacity.refusal}};
+  const host: EditorHost = {
+    ...memory,
+    store: {
+      ...store,
+      readCreationRefusal: () => capacity.refusal,
+      subscribe: notify => {
+        listeners.add(notify);
+        const unsubscribe = store.subscribe(notify);
+        return () => {
+          listeners.delete(notify);
+          unsubscribe();
+        };
+      }
+    },
+    notebookGroups: [
+      {key: 'other', label: 'Other', store: memory.store, edit: memory.paths.edit, ownerKey: undefined}
+    ]
+  };
   host.navigate(host.paths.edit(original.id));
   onTestFinished(async () => {
     const existingIds = new Set(before.map(item => item.id));
@@ -51,12 +69,23 @@ test('New notebook honors a changing creation policy', async () => {
   await prepareSidebar();
   const screen = await render(<Route host={host} />);
   const button = screen.getByRole('button', {name: 'New notebook'});
-  await button.click();
-  await expect.element(screen.getByText(REFUSAL, {exact: true})).toBeVisible();
+  await expect.element(button).toHaveAttribute('aria-disabled', 'true');
+  const explanation = document.getElementById(button.element().getAttribute('aria-describedby')!);
+  expect(explanation?.textContent).toBe(REFUSAL);
+  await expect.element(explanation!).toBeVisible();
+  expect((button.element() as HTMLButtonElement).tabIndex).toBeGreaterThanOrEqual(0);
+  button.element().focus();
+  await expect.element(button).toHaveFocus();
+  await userEvent.keyboard('{Enter}');
   expect(await store.list()).toEqual(before);
   expect((await store.open(original.id))?.text).toBe(source);
   await expect.element(screen.getByRole('heading', {name: host.paths.edit(original.id)})).toBeVisible();
   capacity.refusal = undefined;
+  for (const notify of listeners) {
+    notify();
+  }
+  await expect.element(button).not.toHaveAttribute('aria-disabled', 'true');
+  expect(button.element().getAttribute('aria-describedby')).toBeNull();
   await button.click();
   await expect
     .poll(async () => (await store.list()).some(item => !before.some(previous => previous.id === item.id)))

@@ -14,14 +14,70 @@ import type {PageAction} from '#/types/chrome.ts';
 import type {EditorHost, NotebookStore} from '#/types/host.ts';
 
 /*
+ * Types.
+ */
+
+type ClipboardProbe = {
+  readonly isActive: boolean | undefined;
+  readonly hasFocus: boolean;
+  readonly isSecureContext: boolean;
+  readonly clipboardError: string | undefined;
+};
+
+/*
  * Constants.
  */
 
 const NOTEBOOK = {id: SAMPLE_ID, title: 'Circle', editedAt: 0};
+const CLIPBOARD_PROBE_TEXT = 'Typerion menu clipboard guard';
 
 /*
  * Tests.
  */
+
+test('a real slot-action click keeps activation for clipboard writes', async () => {
+  const direct = createDeferred<ClipboardProbe>();
+  const fromMenu = createDeferred<ClipboardProbe>();
+  const gesture = {isTrusted: false};
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {
+    ...base,
+    slots: {
+      notebookMenuActions: () => [
+        {
+          id: 'copy',
+          label: 'Copy from menu',
+          onAction: () => void probeClipboard().then(fromMenu.resolve)
+        }
+      ]
+    }
+  };
+  await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <div
+        onClickCapture={event => {
+          gesture.isTrusted = event.isTrusted;
+        }}
+      >
+        <Button onPress={() => void probeClipboard().then(direct.resolve)}>Copy directly</Button>
+        <NotebookMenu
+          notebook={NOTEBOOK}
+          store={host.store}
+          ownerKey={undefined}
+          onRemove={host.store.remove}
+        />
+      </div>
+    </AppProvider>
+  );
+  await userEvent.click(page.getByRole('button', {name: 'Copy directly'}));
+  const directAnswer = await direct.promise;
+  await userEvent.click(page.getByRole('button', {name: 'More for Circle'}));
+  await userEvent.click(page.getByRole('menuitem', {name: 'Copy from menu'}));
+  const menuAnswer = await fromMenu.promise;
+  expect(gesture.isTrusted).toBe(true);
+  expect(directAnswer).toMatchObject({isActive: true, clipboardError: undefined});
+  expect(menuAnswer).toMatchObject({isActive: true, clipboardError: undefined});
+});
 
 test('cancelling deletion keeps the notebook and restores focus to its menu', async () => {
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
@@ -146,6 +202,8 @@ test('a title menu keeps host actions distinct from core actions and uses the se
   const host: EditorHost = {
     ...primary,
     slots: {
+      notebookMenuNote: (notebook, store) =>
+        `${notebook.id}: ${notebook.title} <em>${store === selected.store ? 'selected' : 'primary'}</em>`,
       notebookMenuActions: (notebook, store) => [
         {id: 'delete', label: `Archive ${notebook.title}`, onAction: () => void store.remove(OTHER_ID)},
         {id: 'download', label: 'Discard', tone: 'danger', onAction: () => void store.remove(SAMPLE_ID)}
@@ -161,6 +219,8 @@ test('a title menu keeps host actions distinct from core actions and uses the se
   const screen = await render(titleMenu(host, selected.store, query, 'First', download));
   await screen.rerender(titleMenu(host, selected.store, query, 'Latest', download));
   await userEvent.click(page.getByRole('button', {name: 'Latest'}));
+  await expect.element(page.getByText(`${SAMPLE_ID}: Latest <em>selected</em>`, {exact: true})).toBeVisible();
+  expect(page.getByRole('menu').element().querySelector('em')).toBeNull();
   expect(
     Array.from(
       page.getByRole('menu').element().querySelectorAll('[role="menuitem"]'),
@@ -181,6 +241,32 @@ test('a title menu keeps host actions distinct from core actions and uses the se
   await userEvent.click(page.getByRole('button', {name: 'Delete', exact: true}));
   await vi.waitFor(async () => expect(await selected.store.open(SAMPLE_ID)).toBeUndefined());
   expect(await primary.store.open(SAMPLE_ID)).toBeDefined();
+});
+
+test('the menu note updates with its notebook and disappears for a new store', async () => {
+  const primary = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const selected = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {
+    ...primary,
+    slots: {
+      notebookMenuNote: (notebook, store) =>
+        store === primary.store ? `Note for ${notebook.title}` : undefined
+    }
+  };
+  const query = new QueryClient();
+  const screen = await render(titleMenu(host, primary.store, query, 'First'));
+  await userEvent.click(page.getByRole('button', {name: 'First'}));
+  await expect.element(page.getByText('Note for First', {exact: true})).toBeVisible();
+
+  await screen.rerender(titleMenu(host, primary.store, query, 'Latest'));
+  await expect.element(page.getByText('Note for Latest', {exact: true})).toBeVisible();
+  await expect.element(page.getByText('Note for First', {exact: true})).not.toBeInTheDocument();
+
+  await screen.rerender(titleMenu(host, selected.store, query, 'Latest'));
+  await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+  await userEvent.click(page.getByRole('button', {name: 'Latest'}));
+  await expect.element(page.getByText('Note for Latest', {exact: true})).not.toBeInTheDocument();
+  await expect.element(page.getByRole('menuitem', {name: 'Delete…'})).toBeVisible();
 });
 
 test('a host dialog opens after menu focus returns and restores focus to the title', async () => {
@@ -265,6 +351,20 @@ test('a queued host action uses the latest action for the same owner', async () 
 /*
  * Helpers.
  */
+
+/** @sideEffect Writes the browser's clipboard. */
+async function probeClipboard(): Promise<ClipboardProbe> {
+  const isActive = navigator.userActivation?.isActive;
+  const hasFocus = document.hasFocus();
+  const isSecure = isSecureContext;
+  let clipboardError: string | undefined;
+  try {
+    await navigator.clipboard.writeText(CLIPBOARD_PROBE_TEXT);
+  } catch (error) {
+    clipboardError = String(error);
+  }
+  return {isActive, hasFocus, isSecureContext: isSecure, clipboardError};
+}
 
 function row(
   host: EditorHost,

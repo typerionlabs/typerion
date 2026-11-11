@@ -75,6 +75,19 @@ function HostPanel({api, isOpen, onOpen, onClose}: DraftPanelProps) {
   );
 }
 
+function OpeningNotice() {
+  const [isDismissed, setIsDismissed] = useState(false);
+  if (isDismissed) {
+    return undefined;
+  }
+  return (
+    <aside aria-label="Opening note">
+      <p>Review the notebook before running it.</p>
+      <Button onPress={() => setIsDismissed(true)}>Dismiss opening note</Button>
+    </aside>
+  );
+}
+
 function MissingDraftBody({notebookId}: DraftIdentity) {
   return (
     <>
@@ -90,8 +103,16 @@ function MissingDraftBody({notebookId}: DraftIdentity) {
 
 /** @sideEffect Creates isolated draft and navigation state. */
 function createExtendedHost(): EditorHost {
+  const host = createMemoryHost({sandboxOrigin: UNSERVED_SANDBOX});
   return {
-    ...createMemoryHost({sandboxOrigin: UNSERVED_SANDBOX}),
+    ...host,
+    store: {
+      ...host.store,
+      readCreationRefusal: () => 'This example keeps only its existing notebooks.'
+    },
+    onPageTitleChange: title => {
+      document.title = `${title} · Draft tools`;
+    },
     slots: {
       draftAction: api => ({id: 'focus-title', label: 'Focus title', onAction: api.focusTitle}),
       draftPanel: HostPanel,
@@ -106,6 +127,8 @@ function createExtendedHost(): EditorHost {
                 onAction: () => void api.replaceSaved(async saved => ({version: saved.version}))
               }
             ],
+      draftNotice: OpeningNotice,
+      notebookMenuNote: () => 'Kept in this example',
       settings: [
         {label: 'Extra choices', render: ({onClose}) => <Button onPress={onClose}>Finish choices</Button>}
       ]

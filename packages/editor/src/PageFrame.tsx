@@ -48,6 +48,9 @@ export function PageFrame({
   const barRef = useRef<HTMLElement>(null);
   const controls = primary === undefined ? actions : [...actions, primary];
   const fold = computeFold(controls.length);
+  useEffect(() => {
+    host.onPageTitleChange?.(title);
+  }, [host, title]);
   return (
     <main className={frame}>
       <header ref={barRef} className={bar} data-page-bar>

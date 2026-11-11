@@ -35,16 +35,19 @@ test('controls that work only once the page hydrates are unavailable in the serv
  * Helpers.
  */
 
-/** The sample notebook's page, as a server renders it. */
+/** A browser-only title formatter catches callbacks made during server rendering. */
 function renderDraftPage(): string {
   const queryClient = new QueryClient();
   queryClient.setQueryDefaults(['notebook'], {initialData: SAMPLE_OPENING});
+  const host = {
+    ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
+    onPageTitleChange: (title: string) => {
+      document.title = `${title} · Draft tools`;
+    }
+  };
 
   return renderToString(
-    <AppProvider
-      host={createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'})}
-      queryClient={queryClient}
-    >
+    <AppProvider host={host} queryClient={queryClient}>
       <AppShell currentId={SAMPLE_ID}>
         <DraftPage id={SAMPLE_ID} />
       </AppShell>

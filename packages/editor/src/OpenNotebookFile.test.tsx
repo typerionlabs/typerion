@@ -24,7 +24,19 @@ const REFUSAL = 'This host has set aside its remaining notebooks.';
 
 test('the home picker shows a known creation refusal as unavailable', async () => {
   const memory = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  const host: EditorHost = {...memory, store: {...memory.store, readCreationRefusal: () => REFUSAL}};
+  const listeners = new Set<() => void>();
+  const policy: {refusal: string | undefined} = {refusal: REFUSAL};
+  const host: EditorHost = {
+    ...memory,
+    store: {
+      ...memory.store,
+      readCreationRefusal: () => policy.refusal,
+      subscribe: notify => {
+        listeners.add(notify);
+        return () => listeners.delete(notify);
+      }
+    }
+  };
   const query = new QueryClient();
   const screen = await render(
     <AppProvider host={host} queryClient={query}>
@@ -35,6 +47,87 @@ test('the home picker shows a known creation refusal as unavailable', async () =
 
   await expect.element(field.getByLabelText('Open notebook', {exact: true})).toBeDisabled();
   await expect.element(field.getByText(REFUSAL, {exact: true})).toBeVisible();
+  policy.refusal = undefined;
+  for (const notify of listeners) {
+    notify();
+  }
+  await expect.element(field.getByLabelText('Open notebook', {exact: true})).toBeEnabled();
+  await expect.element(field.getByText(REFUSAL, {exact: true})).not.toBeInTheDocument();
+});
+
+test('sidebar Open follows the current store and does not open a refused picker', async () => {
+  const first = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const second = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const firstListeners = new Set<() => void>();
+  const secondListeners = new Set<() => void>();
+  const firstPolicy: {refusal: string | undefined} = {refusal: REFUSAL};
+  const secondPolicy: {refusal: string | undefined} = {refusal: undefined};
+  const firstHost: EditorHost = {
+    ...first,
+    store: {
+      ...first.store,
+      readCreationRefusal: () => firstPolicy.refusal,
+      subscribe: notify => {
+        firstListeners.add(notify);
+        return () => firstListeners.delete(notify);
+      }
+    }
+  };
+  const secondHost: EditorHost = {
+    ...second,
+    store: {
+      ...second.store,
+      readCreationRefusal: () => secondPolicy.refusal,
+      subscribe: notify => {
+        secondListeners.add(notify);
+        return () => secondListeners.delete(notify);
+      }
+    }
+  };
+  const nativeClick = vi.spyOn(HTMLInputElement.prototype, 'click');
+  onTestFinished(() => nativeClick.mockRestore());
+  const query = new QueryClient();
+  const screen = await render(
+    <AppProvider host={firstHost} queryClient={query}>
+      <OpenNotebookFile host={firstHost} presentation="button" />
+    </AppProvider>
+  );
+  const button = screen.getByRole('button', {name: 'Open notebook', exact: true});
+  await expect.element(screen.getByText(REFUSAL, {exact: true})).toBeVisible();
+  expect((button.element() as HTMLButtonElement).tabIndex).toBeGreaterThanOrEqual(0);
+  await expect.element(button).toHaveAttribute('aria-disabled', 'true');
+  button.element().focus();
+  await expect.element(button).toHaveFocus();
+  await userEvent.keyboard('{Enter}');
+  expect(nativeClick).not.toHaveBeenCalled();
+  const retired = [...firstListeners];
+
+  await screen.rerender(
+    <AppProvider host={secondHost} queryClient={query}>
+      <OpenNotebookFile host={secondHost} presentation="button" />
+    </AppProvider>
+  );
+  await expect.element(button).not.toHaveAttribute('aria-disabled', 'true');
+  expect(firstListeners.size).toBe(0);
+  firstPolicy.refusal = 'A retired store refuses creation.';
+  for (const notify of retired) {
+    notify();
+  }
+  await expect.element(button).not.toHaveAttribute('aria-disabled', 'true');
+  expect(screen.container.textContent).not.toContain(firstPolicy.refusal);
+
+  secondPolicy.refusal = REFUSAL;
+  for (const notify of secondListeners) {
+    notify();
+  }
+  await expect.element(button).toHaveAttribute('aria-disabled', 'true');
+  await expect.element(screen.getByText(REFUSAL, {exact: true})).toBeVisible();
+  secondPolicy.refusal = undefined;
+  for (const notify of secondListeners) {
+    notify();
+  }
+  await expect.element(button).not.toHaveAttribute('aria-disabled', 'true');
+  await expect.element(screen.getByText(REFUSAL, {exact: true})).not.toBeInTheDocument();
 });
 
 test('Open notebook honors a changing creation policy', async () => {
@@ -95,6 +188,48 @@ test('Open notebook honors a changing creation policy', async () => {
   expect((await store.open(original.id))?.text).toBe(source);
 });
 
+test('a changing refusal does not discard an import error', async () => {
+  const memory = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const listeners = new Set<() => void>();
+  const policy: {refusal: string | undefined} = {refusal: undefined};
+  const failure = new Error('Storage could not keep the notebook.');
+  const host: EditorHost = {
+    ...memory,
+    store: {
+      ...memory.store,
+      create: async () => {
+        throw failure;
+      },
+      readCreationRefusal: () => policy.refusal,
+      subscribe: notify => {
+        listeners.add(notify);
+        return () => listeners.delete(notify);
+      }
+    }
+  };
+  const query = new QueryClient();
+  const screen = await render(
+    <AppProvider host={host} queryClient={query}>
+      <OpenNotebookFile host={host} />
+    </AppProvider>
+  );
+  const file = new File([SAMPLE_OPENING.text], 'draft.typerion.md', {type: 'text/markdown'});
+  await userEvent.upload(screen.getByRole('button', {name: 'Open notebook', exact: true}), file);
+  const alert = screen.getByRole('alert');
+  await expect.poll(() => alert.element().textContent).toContain(failure.message);
+  const failureText = alert.element().textContent!;
+  policy.refusal = REFUSAL;
+  for (const notify of listeners) {
+    notify();
+  }
+  await expect.element(screen.getByText(REFUSAL, {exact: true})).toBeVisible();
+  policy.refusal = undefined;
+  for (const notify of listeners) {
+    notify();
+  }
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(failureText);
+});
+
 test('Open notebook rechecks creation policy after reading the selected file', async () => {
   const store = createBrowserStore();
   const before = await store.list();
@@ -102,8 +237,23 @@ test('Open notebook rechecks creation policy after reading the selected file', a
   const source = (await store.open(original.id))!.text;
   const kept = await store.list();
   const capacity: {refusal: string | undefined} = {refusal: undefined};
+  const listeners = new Set<() => void>();
   const memory = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  const host: EditorHost = {...memory, store: {...store, readCreationRefusal: () => capacity.refusal}};
+  const host: EditorHost = {
+    ...memory,
+    store: {
+      ...store,
+      readCreationRefusal: () => capacity.refusal,
+      subscribe: notify => {
+        listeners.add(notify);
+        const unsubscribe = store.subscribe(notify);
+        return () => {
+          listeners.delete(notify);
+          unsubscribe();
+        };
+      }
+    }
+  };
   const query = new QueryClient();
   host.navigate(host.paths.edit(original.id));
   const fileName = 'policy-change.typerion.md';
@@ -135,6 +285,11 @@ test('Open notebook rechecks creation policy after reading the selected file', a
   expect(await store.list()).toEqual(kept);
   expect((await store.open(original.id))?.text).toBe(source);
   await expect.element(screen.getByRole('heading', {name: host.paths.edit(original.id)})).toBeVisible();
+  capacity.refusal = undefined;
+  for (const notify of listeners) {
+    notify();
+  }
+  await expect.element(alert).not.toBeInTheDocument();
 });
 
 test('a pending Open notebook import cannot navigate a successor host', async () => {

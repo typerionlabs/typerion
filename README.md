@@ -35,6 +35,10 @@ Older assets remain until the generated `dist/sandbox` directory is removed for 
 Editor browser tests reuse current sandbox pages and rebuild them when runtime build inputs change or
 a sandbox page is missing.
 
+Editor tests run in Chromium. `NotebookMenu.test.tsx` also runs in WebKit to guard real-click user
+activation and browser clipboard writes. Chromium grants only `clipboard-write`; WebKit receives no
+permission grants. Automation does not prove real Safari's clipboard, popup or share-sheet permissions.
+
 E2e startup opens a disposable draft before timed cases, so cold dev-server compilation does not consume
 their assertion time. Each case still starts with its own browser storage.
 
@@ -246,6 +250,13 @@ Return page actions, optionally with `tone: 'danger'` for a destructive conseque
 precede **Download .typerion.md** in the title menu; destructive actions precede the confirmed
 **Delete…** in both menus. Download reads the live editor and works offline. Other pages may provide
 their own `PageFrame.titleMenu` node without changing their heading.
+
+`slots.notebookMenuNote(notebook, store)` supplies a short heading above the actions in both menus.
+It receives the notebook's `id`, current `title` and actual store. Omit it or return `undefined` for no
+heading. The note is separate from the action list.
+
+`host.onPageTitleChange(title)` receives the live page title after client commit. The host formats and
+sets its document metadata. Core adds no suffix and calls nothing when the callback is absent.
 
 `AppProvider` owns one Settings dialog. Hosts call `useApp().openSettings()` from
 `@typerionlabs/editor/app` to open it from their own menus, with the same host settings sections as
@@ -740,6 +751,9 @@ page-owned panel state.
 Settings section renderers receive `{onClose}` to close the shared dialog after their own work.
 These extensions are optional; hosts that omit them keep the existing page and dialog behavior.
 
+`slots.draftNotice` renders a host-owned opening note with `DraftIdentity` props. The host owns its
+one-time lifetime and dismissal state. Keep its component type stable across editor updates.
+
 `save()` returns confirmed source and version. After confirmation, `replaceSaved()` pauses autosave
 and calls the host's version-checked replacement. It reopens readable canonical source before retiring
 the old editor. A failed reopen keeps local edits and recovery journals. Stores implement `readSaved`
@@ -747,10 +761,13 @@ without adopting or pruning recovery. Their `save` writes canonical content only
 owns journal rebasing and cleanup.
 
 A store may supply `readCreationRefusal()` with its current reason to refuse New or Open. `undefined`
-allows an attempt. Core checks before opening the sidebar picker, reading a chosen file and creating
-its notebook; `store.create` still enforces the host's authoritative limits. Lists and pending imports
-stay bound to their owning store when a host changes, as do open editors and their saves.
-On home, a known refusal disables the file field and shows its reason.
+allows an attempt. A known reason appears before New or the sidebar's Open is pressed. Both controls
+stay keyboard-focusable and expose the unavailable state and readable reason, including on touch.
+`store.subscribe` reports availability changes so clearing the reason enables the controls again.
+Core also checks before opening the sidebar picker, reading a chosen file and creating its notebook.
+`store.create` still enforces the host's authoritative limits. Lists and pending imports stay bound
+to their owning store when a host changes, as do open editors and their saves. On home, a known
+refusal disables the file field and shows its reason.
 
 ## Scripts
 

@@ -36,6 +36,37 @@ const EDGE_TOLERANCE_PX = 1;
 /*
  * Tests.
  */
+test('a host-owned opening note stays dismissed through edits, saving and presentation changes', async () => {
+  function OpeningNotice() {
+    const [isDismissed, setIsDismissed] = useState(false);
+    if (isDismissed) {
+      return undefined;
+    }
+    return (
+      <aside aria-label="Opening note">
+        <p>Review the notebook before running it.</p>
+        <Button onPress={() => setIsDismissed(true)}>Dismiss opening note</Button>
+      </aside>
+    );
+  }
+  const host: EditorHost = {
+    ...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}),
+    slots: {draftNotice: OpeningNotice}
+  };
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />);
+  await expect.element(screen.getByRole('complementary', {name: 'Opening note'})).toBeVisible();
+  await screen.getByRole('button', {name: 'Dismiss opening note'}).click();
+  await userEvent.fill(screen.getByRole('textbox', {name: 'Title'}), 'After the opening note');
+  await expect
+    .poll(async () => (await host.store.readSaved(OTHER_ID))?.savedText)
+    .toContain('After the opening note');
+  await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+  await expect.element(screen.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
+  await screen.getByRole('radio', {name: 'Edit', exact: true}).click();
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('After the opening note');
+  await expect.element(screen.getByRole('complementary', {name: 'Opening note'})).not.toBeInTheDocument();
+});
+
 test('the standalone title menu follows edits and deletes only the selected store notebook', async () => {
   const selected = createClosedPageStore();
   const {id: notebookId} = await selected.create();

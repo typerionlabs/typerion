@@ -94,7 +94,14 @@ export default defineConfig({
             provider: playwright(),
             commands: {readViewFrame},
             headless: true,
-            instances: [{browser: 'chromium'}]
+            instances: [
+              {
+                browser: 'chromium',
+                // Separate native activation from the headless context's clipboard permission gate.
+                provider: playwright({contextOptions: {permissions: ['clipboard-write']}})
+              },
+              {browser: 'webkit', name: 'menu-webkit', include: ['src/NotebookMenu.test.tsx']}
+            ]
           }
         }
       }

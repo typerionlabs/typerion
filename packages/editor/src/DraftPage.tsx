@@ -151,7 +151,8 @@ function DraftNotebook({
   notebook: Notebook;
   install: (next: NotebookOpening) => void;
 }) {
-  const {drafts} = useApp();
+  const {drafts, host} = useApp();
+  const Notice = host.slots?.draftNotice;
   const dispatch = useEditorDispatch();
   // This editor's own name for its saves, since the same notebook can open afresh in one store.
   const session = useId();
@@ -260,6 +261,7 @@ function DraftNotebook({
       }}
       notices={
         <>
+          {Notice !== undefined && <Notice notebookId={opening.id} store={store} />}
           {saveState.kind === 'conflict' && (
             <DraftConflict
               problem={saveState.problem}

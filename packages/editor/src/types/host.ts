@@ -60,7 +60,10 @@ export type NotebookStore = {
   readonly readKeptList: () => readonly NotebookSummary[];
   /** An optional public-summary cache the shell can paint before hydration. */
   readonly keptListStorageKey?: string;
-  /** Calls `onChange` when any notebook changes, in this tab or another. Returns how to stop. */
+  /**
+   * Calls `onChange` when notebooks or creation availability change in this tab or another.
+   * Returns how to stop.
+   */
   readonly subscribe: (onChange: () => void) => () => void;
   /**
    * Keeps `notebook`, or a new one with one empty TypeScript cell, at a new id, or at `options.id`. An id
@@ -122,6 +125,8 @@ export type EditorHost = {
   readonly navigate: (href: string, options?: {readonly replace?: boolean}) => void;
   /** The app's current route, kept reactive by its own router. */
   readonly usePathname: () => string;
+  /** Receives the page's live title after client commit for the host's document metadata. */
+  readonly onPageTitleChange?: (title: string) => void;
   /** Executes trusted generated chrome scripts once, including during server rendering. */
   readonly Script: ComponentType<{children: string}>;
   readonly slots?: DraftSlots & {
@@ -130,12 +135,19 @@ export type EditorHost = {
     readonly frontPage?: ReactNode;
     /** The body of a draft whose store has no opening. */
     readonly draftNotFound?: ComponentType<DraftIdentity>;
+    /** A draft's opening notice, whose content and one-time lifetime belong to the host. */
+    readonly draftNotice?: ComponentType<DraftIdentity>;
     /** Notebook operations with this store's mounted editor access, or `undefined` when closed. */
     readonly notebookMenuActions?: (
       notebook: Pick<NotebookSummary, 'id' | 'title'>,
       store: NotebookStore,
       access: DraftActionApi | undefined
     ) => readonly NotebookMenuAction[];
+    /** A short heading above a notebook menu's actions. */
+    readonly notebookMenuNote?: (
+      notebook: Pick<NotebookSummary, 'id' | 'title'>,
+      store: NotebookStore
+    ) => string | undefined;
     readonly settings?: readonly {
       readonly label: string;
       readonly render: (section: {readonly onClose: () => void}) => ReactNode;
