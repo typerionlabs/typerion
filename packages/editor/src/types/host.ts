@@ -26,7 +26,11 @@ export type NotebookSummary = {
 };
 
 /** An operation whose `danger` tone marks a destructive consequence. */
-export type NotebookMenuAction = PageAction & {readonly tone?: 'danger'};
+export type NotebookMenuAction = Omit<PageAction, 'onAction'> & {
+  readonly tone?: 'danger';
+  /** Returned text appears briefly beside the menu trigger and is announced once. */
+  readonly onAction: () => void | string | Promise<void | string>;
+};
 
 /** A notebook as its editor opens it, with the version its saves go over. */
 export type NotebookOpening = {

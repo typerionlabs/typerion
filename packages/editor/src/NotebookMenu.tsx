@@ -16,6 +16,7 @@ import type {AppContextValue} from '#/AppProvider.tsx';
 import type {PageAction} from '#/types/chrome.ts';
 import type {DraftActionApi} from '#/types/draftActions.ts';
 import type {EditorHost, NotebookMenuAction, NotebookStore, NotebookSummary} from '#/types/host.ts';
+import {css, cva} from '#styled-system/css/index.js';
 
 /*
  * Types.
@@ -43,11 +44,14 @@ type NotebookMenuActions = {
   readonly download: PageAction | undefined;
 };
 
+type NotebookActionResult = ReturnType<NotebookMenuAction['onAction']>;
+
 /*
  * Constants.
  */
 
 const NO_ACTIONS: readonly NotebookMenuAction[] = [];
+const ACTION_RESULT_DURATION_MS = 3_000;
 
 /*
  * Components.
@@ -60,7 +64,10 @@ export function NotebookMenu(props: NotebookMenuProps) {
   const {host} = app;
   const access = useMountedDraftAccess(props, app);
   const isHydrated = useIsHydrated();
-  const {isOpen, setIsOpen, isMenuOpen, setIsMenuOpen, revision, defer} = useNotebookMenuOwner(host, props);
+  const {isOpen, setIsOpen, isMenuOpen, setIsMenuOpen, revision, defer, result} = useNotebookMenuOwner(
+    host,
+    props
+  );
   const actions = host.slots?.notebookMenuActions?.(notebook, store, access) ?? NO_ACTIONS;
   const currentActions = useRef<NotebookMenuActions>({actions, download});
   const note = host.slots?.notebookMenuNote?.(notebook, store);
@@ -107,14 +114,23 @@ export function NotebookMenu(props: NotebookMenuProps) {
       Delete…
     </MenuItem>
   ];
+  const menu = (
+    <MenuTrigger isOpen={isMenuOpen} onOpenChange={setIsMenuOpen}>
+      {trigger}
+      <Menu placement={placement}>
+        {note === undefined ? menuActions : <MenuSection title={note}>{menuActions}</MenuSection>}
+      </Menu>
+    </MenuTrigger>
+  );
   return (
     <>
-      <MenuTrigger isOpen={isMenuOpen} onOpenChange={setIsMenuOpen}>
-        {trigger}
-        <Menu placement={placement}>
-          {note === undefined ? menuActions : <MenuSection title={note}>{menuActions}</MenuSection>}
-        </Menu>
-      </MenuTrigger>
+      <NotebookMenuFeedback
+        isEnabled={host.slots?.notebookMenuActions !== undefined}
+        result={result}
+        side={props.renderTrigger === undefined ? 'before' : 'after'}
+      >
+        {menu}
+      </NotebookMenuFeedback>
       <NotebookDeletionDialog
         key={revision}
         notebookId={notebook.id}
@@ -123,6 +139,30 @@ export function NotebookMenu(props: NotebookMenuProps) {
         onRemove={onRemove}
       />
     </>
+  );
+}
+
+function NotebookMenuFeedback({
+  children,
+  isEnabled,
+  result,
+  side
+}: {
+  readonly children: ReactNode;
+  readonly isEnabled: boolean;
+  readonly result: string | undefined;
+  readonly side: 'before' | 'after';
+}) {
+  if (!isEnabled) {
+    return children;
+  }
+  return (
+    <span className={resultAnchor} data-has-result={result === undefined ? undefined : ''}>
+      {children}
+      <span role="status" className={actionResult({side})}>
+        {result}
+      </span>
+    </span>
   );
 }
 
@@ -197,6 +237,30 @@ function NotebookDeletionDialog({
 }
 
 /*
+ * Styles.
+ */
+
+const resultAnchor = css({position: 'relative', display: 'inline-flex', minWidth: 'none'});
+const actionResult = cva({
+  base: {
+    position: 'absolute',
+    insetBlock: 'none',
+    display: 'flex',
+    alignItems: 'center',
+    fontSize: 'caption',
+    color: 'text.muted',
+    whiteSpace: 'nowrap',
+    pointerEvents: 'none'
+  },
+  variants: {
+    side: {
+      before: {insetInlineEnd: 'below', marginInlineEnd: 'control.gap', backgroundColor: 'surface'},
+      after: {insetInlineStart: 'below', marginInlineStart: 'control.gap', backgroundColor: 'page'}
+    }
+  }
+});
+
+/*
  * Helpers.
  */
 
@@ -205,6 +269,7 @@ function useNotebookMenuOwner(host: EditorHost, props: NotebookMenuProps) {
   const {store, ownerKey, notebook} = props;
   const [isOpen, setIsOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [result, setResult] = useState<string | undefined>(undefined);
   const [shownOwner, setShownOwner] = useState(() => ({
     host,
     store,
@@ -214,32 +279,60 @@ function useNotebookMenuOwner(host: EditorHost, props: NotebookMenuProps) {
   }));
   const owner = useRef<object | undefined>(undefined);
   const deferred = useRef<number | undefined>(undefined);
+  const resultTimer = useRef<number | undefined>(undefined);
+  const request = useRef(0);
   if (!checkIsSameMenuOwner(shownOwner, host, props)) {
     setShownOwner({host, store, ownerKey, id: notebook.id, revision: shownOwner.revision + 1});
     setIsOpen(false);
     setIsMenuOpen(false);
+    setResult(undefined);
   }
   useLayoutEffect(() => {
     owner.current = shownOwner;
     return () => {
       owner.current = undefined;
       window.cancelAnimationFrame(deferred.current ?? 0);
+      window.clearTimeout(resultTimer.current);
+      request.current += 1;
     };
   }, [shownOwner]);
   // Let the menu restore focus before another action opens a focus scope.
-  const defer = (act: () => void): void => {
+  const defer = (act: () => NotebookActionResult): void => {
     const currentOwner = owner.current;
+    const currentRequest = ++request.current;
+    window.clearTimeout(resultTimer.current);
+    setResult(undefined);
     setIsMenuOpen(false);
     window.cancelAnimationFrame(deferred.current ?? 0);
     deferred.current = window.requestAnimationFrame(() => {
       deferred.current = window.requestAnimationFrame(() => {
         if (currentOwner !== undefined && owner.current === currentOwner) {
-          act();
+          const publish = (text: unknown): void => {
+            if (
+              typeof text !== 'string' ||
+              owner.current !== currentOwner ||
+              request.current !== currentRequest
+            ) {
+              return;
+            }
+            setResult(text);
+            resultTimer.current = window.setTimeout(() => {
+              if (owner.current === currentOwner && request.current === currentRequest) {
+                setResult(undefined);
+              }
+            }, ACTION_RESULT_DURATION_MS);
+          };
+          const answer = act();
+          if (typeof answer === 'string') {
+            publish(answer);
+          } else if (answer !== undefined) {
+            void Promise.resolve(answer).then(publish);
+          }
         }
       });
     });
   };
-  return {isOpen, setIsOpen, isMenuOpen, setIsMenuOpen, revision: shownOwner.revision, defer};
+  return {isOpen, setIsOpen, isMenuOpen, setIsMenuOpen, revision: shownOwner.revision, defer, result};
 }
 
 /** @sideEffect Subscribes row actions to their store's mounted editor. */
@@ -263,6 +356,7 @@ function useMountedDraftAccess(
   const registeredAccess = useSyncExternalStore(subscribeAccess, readAccess, readAccess);
   return access ?? registeredAccess;
 }
+
 function renderRowTrigger(title: string, availability: 'enabled' | 'disabled') {
   return (
     <IconButton
@@ -284,7 +378,10 @@ function checkIsSameMenuOwner(owner: NotebookMenuOwner, host: EditorHost, props:
   );
 }
 
-function checkCanActivateAction(action: PageAction | undefined, actionId: string): action is PageAction {
+function checkCanActivateAction<Action extends PageAction>(
+  action: Action | undefined,
+  actionId: string
+): action is Action {
   return (
     action !== undefined && action.id === actionId && action.isDisabled !== true && action.isPending !== true
   );
@@ -295,11 +392,16 @@ function activateMenuAction(
   current: NotebookMenuActions,
   actionId: string,
   scope: 'host' | 'download'
-): void {
-  const action =
-    scope === 'host' ? current.actions.find(candidate => candidate.id === actionId) : current.download;
+): NotebookActionResult {
+  if (scope === 'download') {
+    if (checkCanActivateAction(current.download, actionId)) {
+      current.download.onAction();
+    }
+    return;
+  }
+  const action = current.actions.find(candidate => candidate.id === actionId);
   if (checkCanActivateAction(action, actionId)) {
-    action.onAction();
+    return action.onAction();
   }
 }
 

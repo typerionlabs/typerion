@@ -251,6 +251,10 @@ precede **Download .typerion.md** in the title menu; destructive actions precede
 **Delete…** in both menus. Download reads the live editor and works offline. Other pages may provide
 their own `PageFrame.titleMenu` node without changing their heading.
 
+An action may return or resolve to a short string. Core shows it beside that menu's trigger for a few
+seconds and announces it once, without moving the row. A newer action clears the previous result.
+Late results from an earlier action or a retired menu stay silent. Returning nothing shows nothing.
+
 `slots.notebookMenuNote(notebook, store)` supplies a short heading above the actions in both menus.
 It receives the notebook's `id`, current `title` and actual store. Omit it or return `undefined` for no
 heading. The note is separate from the action list.

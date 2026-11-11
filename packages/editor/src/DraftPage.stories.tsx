@@ -117,8 +117,19 @@ function createExtendedHost(): EditorHost {
       draftAction: api => ({id: 'focus-title', label: 'Focus title', onAction: api.focusTitle}),
       draftPanel: HostPanel,
       draftNotFound: MissingDraftBody,
-      notebookMenuActions: (_notebook, _store, api) =>
-        api === undefined
+      notebookMenuActions: (notebook, store, api) => [
+        {
+          id: 'check-saved',
+          label: 'Check saved text',
+          onAction: async () => {
+            const saved = await store.readSaved(notebook.id);
+            if (saved === undefined) {
+              throw new Error('This notebook has no saved text.');
+            }
+            return 'Saved text ready';
+          }
+        },
+        ...(api === undefined
           ? []
           : [
               {
@@ -126,7 +137,8 @@ function createExtendedHost(): EditorHost {
                 label: 'Restore saved text',
                 onAction: () => void api.replaceSaved(async saved => ({version: saved.version}))
               }
-            ],
+            ])
+      ],
       draftNotice: OpeningNotice,
       notebookMenuNote: () => 'Kept in this example',
       settings: [

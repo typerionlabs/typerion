@@ -560,12 +560,13 @@ const groupHeading = css({
 const groupRow = css({
   position: 'relative',
   '@media (hover: hover) and (pointer: fine)': {
-    '& > span:last-child': {visibility: 'hidden'},
+    '& > span:last-child:not([data-has-result])': {visibility: 'hidden'},
     '&:hover > span:last-child, &:focus-within > span:last-child, &:has([aria-expanded="true"]) > span:last-child':
       {visibility: 'visible'},
-    '&:hover [data-tone], &:focus-within [data-tone], &:has([aria-expanded="true"]) [data-tone]': {
-      visibility: 'hidden'
-    }
+    '&:hover [data-tone], &:focus-within [data-tone], &:has([aria-expanded="true"]) [data-tone], &:has([data-has-result]) [data-tone]':
+      {
+        visibility: 'hidden'
+      }
   }
 });
 const statusDot = cva({

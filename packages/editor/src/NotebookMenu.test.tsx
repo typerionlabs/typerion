@@ -79,6 +79,125 @@ test('a real slot-action click keeps activation for clipboard writes', async () 
   expect(menuAnswer).toMatchObject({isActive: true, clipboardError: undefined});
 });
 
+test('only the latest started action owns feedback, and a void action clears it without moving the trigger', async () => {
+  const older = createDeferred<string>();
+  const newer = createDeferred<string>();
+  const olderStarted = createDeferred<void>();
+  const newerStarted = createDeferred<void>();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {
+    ...base,
+    slots: {
+      notebookMenuActions: () => [
+        {
+          id: 'older',
+          label: 'Read older text',
+          onAction: () => {
+            olderStarted.resolve();
+            return older.promise;
+          }
+        },
+        {
+          id: 'newer',
+          label: 'Read newer text',
+          onAction: () => {
+            newerStarted.resolve();
+            return newer.promise;
+          }
+        },
+        {
+          id: 'edit',
+          label: 'Keep editing',
+          onAction: () => host.navigate(host.paths.edit(SAMPLE_ID))
+        }
+      ]
+    }
+  };
+  const query = new QueryClient();
+  const view = await render(row(host, query, host.store.remove));
+  const trigger = page.getByRole('button', {name: 'More for Circle'});
+  const before = trigger.element().getBoundingClientRect().toJSON();
+  await userEvent.click(trigger);
+  await userEvent.click(page.getByRole('menuitem', {name: 'Read older text'}));
+  await olderStarted.promise;
+  await userEvent.click(trigger);
+  await userEvent.click(page.getByRole('menuitem', {name: 'Read newer text'}));
+  await newerStarted.promise;
+  newer.resolve('Newer text ready');
+  await view.rerender(row(host, query, host.store.remove));
+  const status = page.getByRole('status');
+  await expect.element(status).toHaveTextContent('Newer text ready');
+  older.resolve('Older text ready');
+  await view.rerender(row(host, query, host.store.remove));
+  expect(status.element().textContent).toBe('Newer text ready');
+  expect(trigger.element().getBoundingClientRect().toJSON()).toEqual(before);
+  await userEvent.click(trigger);
+  await userEvent.click(page.getByRole('menuitem', {name: 'Keep editing'}));
+  await expect.element(status).toBeEmptyDOMElement();
+});
+
+test('a retired store cannot report a late result for the same notebook in its successor', async () => {
+  const pending = createDeferred<string>();
+  const started = createDeferred<void>();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const other = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {
+    ...base,
+    slots: {
+      notebookMenuActions: (_notebook, store) => [
+        {
+          id: 'read',
+          label: 'Read saved text',
+          onAction: () => {
+            if (store === base.store) {
+              started.resolve();
+              return pending.promise;
+            }
+            return 'Current text ready';
+          }
+        }
+      ]
+    }
+  };
+  const query = new QueryClient();
+  const view = await render(titleMenu(host, base.store, query, 'Circle'));
+  await userEvent.click(page.getByRole('button', {name: 'Circle', exact: true}));
+  await userEvent.click(page.getByRole('menuitem', {name: 'Read saved text'}));
+  await started.promise;
+  await view.rerender(titleMenu(host, other.store, query, 'Circle'));
+  pending.resolve('Retired text ready');
+  await view.rerender(titleMenu(host, other.store, query, 'Circle'));
+  await expect.element(page.getByRole('status')).toBeEmptyDOMElement();
+  await userEvent.click(page.getByRole('button', {name: 'Circle', exact: true}));
+  await userEvent.click(page.getByRole('menuitem', {name: 'Read saved text'}));
+  await expect.element(page.getByRole('status')).toHaveTextContent('Current text ready');
+});
+
+test('a synchronous action result expires and the same action can report again', async () => {
+  const host: EditorHost = {
+    ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
+    slots: {
+      notebookMenuActions: () => [
+        {
+          id: 'read',
+          label: 'Read saved text',
+          onAction: () => 'Saved text ready'
+        }
+      ]
+    }
+  };
+  await render(row(host, new QueryClient(), host.store.remove));
+  const trigger = page.getByRole('button', {name: 'More for Circle'});
+  await userEvent.click(trigger);
+  await userEvent.click(page.getByRole('menuitem', {name: 'Read saved text'}));
+  const status = page.getByRole('status');
+  await expect.element(status).toHaveTextContent('Saved text ready');
+  await expect.element(status).toBeEmptyDOMElement();
+  await userEvent.click(trigger);
+  await userEvent.click(page.getByRole('menuitem', {name: 'Read saved text'}));
+  await expect.element(status).toHaveTextContent('Saved text ready');
+});
+
 test('cancelling deletion keeps the notebook and restores focus to its menu', async () => {
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   await render(row(host, new QueryClient(), host.store.remove));
