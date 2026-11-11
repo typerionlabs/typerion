@@ -96,17 +96,16 @@ export function attachPointPicking(
 
   const readPickable = (): readonly HoverMark[] => readMarks().filter(mark => mark.point !== undefined);
 
-  // Each pickable mark's own shape, on a pick of points, when every mark has one of its own.
-  const readShapes = (marks: readonly HoverMark[]): readonly (Element | undefined)[] => {
+  const readMarkedShapes = (marks: readonly HoverMark[]): readonly (Element | undefined)[] => {
     if (mode === 'many') {
       return findShapes(root, marks);
     }
-    return marks.map(() => undefined);
+    return [];
   };
 
   const place = (): void => {
     const marks = readPickable();
-    const shapes = readShapes(marks);
+    const shapes = readMarkedShapes(marks);
     const selected = new Map<number, Set<number>>();
     for (const point of state.picked) {
       const indexes = selected.get(point.series) ?? new Set<number>();
@@ -236,7 +235,7 @@ export function attachPointPicking(
     // A shape under the pointer is its mark, and else the nearest mark is. A click away from every mark
     // keeps the pick, so a near miss loses nothing.
     const marks = readPickable();
-    const shapes = readShapes(marks);
+    const shapes = findShapes(root, marks);
     const under = document.elementFromPoint(event.clientX, event.clientY);
     const at = findIndex();
     function findIndex(): number {

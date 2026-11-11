@@ -6,7 +6,18 @@ import type {VegaView} from '#/sandbox/display/vegaLibrary.ts';
 import {readVegaMarks} from '#/sandbox/display/vegaMarks.ts';
 
 describe('Vega point picking', () => {
-  test('picks the visible shape when two source marks overlap', () => {
+  test.each([
+    {
+      mode: 'one',
+      axis: {kind: 'point', channel: 'point', title: 'Point'},
+      pick: {kind: 'point', point: {series: 0, index: 1}}
+    },
+    {
+      mode: 'many',
+      axis: {kind: 'points', channel: 'points', title: 'Points'},
+      pick: {kind: 'points', points: [{series: 0, index: 1}]}
+    }
+  ] as const)('picks the visible SVG shape in $mode mode when source marks overlap', ({mode, axis, pick}) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;width:40px;height:40px';
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -38,9 +49,7 @@ describe('Vega point picking', () => {
     const readMarks = () => readVegaMarks(view, new DOMRect(0, 0, 40, 40), '__row');
     const hover = attachHover(root, readMarks, 'library', 'Chart');
     const onPick = vi.fn();
-    const picking = attachPointPicking(root, readMarks, hover, onPick, 'many', [
-      {kind: 'points', channel: 'points', title: 'Points'}
-    ]);
+    const picking = attachPointPicking(root, readMarks, hover, onPick, mode, [axis]);
     try {
       expect(document.elementFromPoint(10, 10)).toBe(shapes[1]);
       root.dispatchEvent(
@@ -61,7 +70,11 @@ describe('Vega point picking', () => {
           clientY: 10
         })
       );
-      expect(onPick).toHaveBeenCalledWith([{kind: 'points', points: [{series: 0, index: 1}]}]);
+      expect(onPick).toHaveBeenCalledWith([pick]);
+      if (mode === 'one') {
+        expect(root.querySelector<HTMLElement>('[data-point-ring]')?.hidden).toBe(false);
+        expect(svg.querySelector('[data-mark-picked]')).toBeNull();
+      }
     } finally {
       picking.dispose();
       hover.dispose();

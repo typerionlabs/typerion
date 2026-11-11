@@ -405,8 +405,8 @@ Combined chart-pick metadata is limited to 4 MiB per cell. Oversized metadata fa
 instead of leaving it running. Recorded figures retain their spec and first data page, without live
 pick bindings or table-query handles.
 
-Use `points` for paint-order hit testing when marks overlap. Composed charts need shared color
-scales for legend picks.
+Both `point` and `points` pick the visible SVG shape when marks overlap. Composed charts need shared
+color scales for legend picks.
 
 Vega-Lite charts with inline or top-level named data have **Show data** below the figure. The
 table uses the same search, filters, sorting and pages as other notebook tables, without fetching
