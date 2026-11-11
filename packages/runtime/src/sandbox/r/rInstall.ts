@@ -6,8 +6,8 @@
  * names only the version a package with no pin installs at.
  */
 
-import {readArchiveText, readVfsIndex} from '#/sandbox/r/rArchives.ts';
-import type {VfsIndex} from '#/sandbox/r/rArchives.ts';
+import {readArchiveText, readPinnedArchive, readVfsIndex} from '#/sandbox/r/rArchives.ts';
+import type {ArchiveSource, VfsIndex} from '#/sandbox/r/rArchives.ts';
 import {listArchiveNames, listRPackages, readDescription, readPackageIndex} from '#/sandbox/r/rPackages.ts';
 import type {PackageIndex} from '#/sandbox/r/rPackages.ts';
 import type {WebR} from '#/sandbox/r/webR.ts';
@@ -39,8 +39,11 @@ type InstallFailure = {readonly error: string; readonly isIndexFailure?: true};
  * Constants.
  */
 
-/** webR's build of CRAN for the R that webR 0.6.0 runs, R 4.6. */
-const REPO_URL = 'https://repo.r-wasm.org/bin/emscripten/contrib/4.6/';
+/** The R release webR 0.6.0 runs, which names the folder of webR's build of CRAN and of a package store. */
+const R_RELEASE = '4.6';
+
+/** webR's build of CRAN for that release. */
+const REPO_URL = `https://repo.r-wasm.org/bin/emscripten/contrib/${R_RELEASE}/`;
 
 const INDEX_URL = `${REPO_URL}PACKAGES.gz`;
 
@@ -80,7 +83,8 @@ export class RPackageInstallError extends Error {
 export async function installRPackages(
   webR: WebR,
   source: string,
-  pins: Readonly<Record<string, PackagePin>>
+  pins: Readonly<Record<string, PackagePin>>,
+  store?: string
 ): Promise<{
   readonly installed: LanePackages;
   readonly error: string | undefined;
@@ -93,7 +97,7 @@ export async function installRPackages(
   const seen = new Set(used);
   // A work list, since each package names what it needs only once its archive is read.
   for (let next = wanted.shift(); next !== undefined; next = wanted.shift()) {
-    const done = await installPackage(webR, next, pins, lockMode);
+    const done = await installPackage(webR, next, pins, lockMode, store);
     if ('error' in done) {
       return done.isIndexFailure
         ? {installed, error: done.error}
@@ -119,7 +123,8 @@ async function installPackage(
   webR: WebR,
   {name, neededBy}: Wanted,
   pins: Readonly<Record<string, PackagePin>>,
-  lockMode: LockMode
+  lockMode: LockMode,
+  store: string | undefined
 ): Promise<{readonly package: InstalledPackage; readonly isNew: boolean} | InstallFailure> {
   const pin = pins[name];
   const had = installedPackages.get(name);
@@ -130,7 +135,7 @@ async function installPackage(
   if (typeof version !== 'string') {
     return version;
   }
-  return installCheckedArchive(webR, name, version, pin);
+  return installCheckedArchive(webR, name, version, pin, store);
 }
 
 /** @sideEffect Checks and mounts one archive, attributing exceptions only after its version is known. */
@@ -138,10 +143,11 @@ async function installCheckedArchive(
   webR: WebR,
   name: string,
   version: string,
-  pin: PackagePin | undefined
+  pin: PackagePin | undefined,
+  store: string | undefined
 ): Promise<{readonly package: InstalledPackage; readonly isNew: boolean} | InstallFailure> {
   try {
-    const checked = await readCheckedArchive(name, version, pin);
+    const checked = await readCheckedArchive(name, version, pin, store);
     if ('error' in checked) {
       return checked;
     }
@@ -162,7 +168,8 @@ async function installCheckedArchive(
 async function readCheckedArchive(
   name: string,
   version: string,
-  pin: PackagePin | undefined
+  pin: PackagePin | undefined,
+  store: string | undefined
 ): Promise<
   | {
       readonly bytes: ArrayBuffer;
@@ -173,7 +180,7 @@ async function readCheckedArchive(
     }
   | {readonly error: string}
 > {
-  const archive = await readArchive(name, version, pin);
+  const archive = await readArchive(name, version, pin, store);
   if ('error' in archive) {
     return archive;
   }
@@ -235,48 +242,67 @@ function readIndex(): Promise<PackageIndex> {
 }
 
 /**
- * A package's archive at `version`, under whichever name the repository keeps it, with its SHA-256.
+ * A package's archive at `version` with its SHA-256: webR's build of CRAN first, under whichever name it
+ * keeps the file, and the package store after, so the store's copy stands in for a file webR no longer
+ * serves or serves changed. The first source whose bytes match the pin's hash wins.
  * @sideEffect Downloads the archive.
  */
-async function readArchive(name: string, version: string, pin: PackagePin | undefined): Promise<ReadArchive> {
-  for (const file of listArchiveNames(name, version)) {
-    const read = await readArchiveFile(`${REPO_URL}${file}`, `${name} ${version}`, pin);
-    if (read !== undefined) {
-      return read;
+async function readArchive(
+  name: string,
+  version: string,
+  pin: PackagePin | undefined,
+  store: string | undefined
+): Promise<ReadArchive> {
+  const label = `${name} ${version}`;
+  const read = await readPinnedArchive(pin?.sha256, listArchiveSources(name, version, label, store));
+  switch (read.kind) {
+    case 'read': {
+      return {bytes: read.bytes, sha256: read.sha256};
+    }
+    case 'failed': {
+      return {error: read.error};
+    }
+    case 'changed': {
+      return {error: describeChanged(label, store)};
+    }
+    case 'missing': {
+      const served = await readIndex().then(
+        index => index.get(name),
+        () => undefined
+      );
+      return {error: describeUnserved(name, version, served, store)};
     }
   }
-  const served = await readIndex().then(
-    index => index.get(name),
-    () => undefined
-  );
-  return {error: describeUnserved(name, version, served)};
 }
 
 /**
- * The archive at `url`, which must match the pin's hash when the lock holds one, or `undefined` when
- * the repository has no such file.
- * @sideEffect Downloads the archive.
+ * Where an archive may be read from, in order: webR's build of CRAN under each name it may keep the
+ * file by, then the store. A store that can't be reached counts as one without the file, so the error
+ * the cell shows is webR's.
  */
-async function readArchiveFile(
-  url: string,
+function listArchiveSources(
+  name: string,
+  version: string,
   label: string,
-  pin: PackagePin | undefined
-): Promise<ReadArchive | undefined> {
-  const bytes = await fetchBytes(url).catch((error: unknown) =>
-    error instanceof ArchiveMissing
-      ? undefined
-      : `Error: ${label} didn't download from webR's build of CRAN: ${describeReason(error)}.`
-  );
-  if (bytes === undefined || typeof bytes === 'string') {
-    return bytes === undefined ? undefined : {error: bytes};
+  store: string | undefined
+): readonly ArchiveSource[] {
+  const webRSources = listArchiveNames(name, version).map((file): ArchiveSource => ({
+    url: `${REPO_URL}${file}`,
+    read: () =>
+      fetchBytes(`${REPO_URL}${file}`).catch((error: unknown) => {
+        if (error instanceof ArchiveMissing) {
+          return undefined;
+        }
+        throw new Error(
+          `Error: ${label} didn't download from webR's build of CRAN: ${describeReason(error)}.`
+        );
+      })
+  }));
+  if (store === undefined) {
+    return webRSources;
   }
-  const sha256 = await computeSha256Hex(bytes);
-  if (pin?.sha256 !== undefined && pin.sha256 !== sha256) {
-    return {
-      error: `Error: ${label} changed since it was pinned: webR's build of CRAN no longer serves the file whose hash the notebook holds.`
-    };
-  }
-  return {bytes, sha256};
+  const url = `${store.replace(/\/+$/, '')}/${R_RELEASE}/${name}_${version.replaceAll('-', '.')}.tgz`;
+  return [...webRSources, {url, read: () => fetchBytes(url).catch(() => undefined)}];
 }
 
 /**
@@ -361,12 +387,6 @@ async function gunzip(bytes: ArrayBuffer): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-/** The SHA-256 of `bytes` in hex, as the notebook's lock writes it. */
-async function computeSha256Hex(bytes: ArrayBuffer): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
 function describeUnpinned(name: string, neededBy: string | undefined): string {
   const needer = neededBy ?? name;
   return `Error: ${name}, which ${needer} needs, has no pin in the notebook's lock, so it doesn't install unchecked. Remove ${needer}'s pin to pin what it needs again.`;
@@ -377,12 +397,26 @@ function describeMissing(name: string, neededBy: string | undefined): string {
   return `Error: ${name}${needer} isn't in webR's build of CRAN, so it can't run in the browser.`;
 }
 
-function describeUnserved(name: string, version: string, served: string | undefined): string {
+function describeUnserved(
+  name: string,
+  version: string,
+  served: string | undefined,
+  store: string | undefined
+): string {
   const now =
     served === undefined || served === version
       ? ''
       : ` It has ${served}, which a run takes once the pin is removed.`;
-  return `Error: ${name} ${version} isn't in webR's build of CRAN, so it can't run in the browser.${now}`;
+  const saved = store === undefined ? '' : `, and Typerion has no saved copy of ${version}`;
+  return `Error: ${name} ${version} isn't in webR's build of CRAN${saved}, so it can't run in the browser.${now}`;
+}
+
+function describeChanged(label: string, store: string | undefined): string {
+  const holders =
+    store === undefined
+      ? "webR's build of CRAN no longer serves"
+      : "neither webR's build of CRAN nor Typerion's store has";
+  return `Error: ${label} changed since it was pinned: ${holders} the file whose hash the notebook holds.`;
 }
 
 function describeReason(error: unknown): string {

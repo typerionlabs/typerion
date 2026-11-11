@@ -9,6 +9,9 @@ import type {WebR} from '#/sandbox/r/webR.ts';
 
 const REPO_URL = 'https://repo.r-wasm.org/bin/emscripten/contrib/4.6/';
 
+/** A made-up package store, keyed as `<R release>/<package>_<version>.tgz`. */
+const STORE_URL = 'https://store.example.test/r';
+
 const TAR_BLOCK = 512;
 
 /** The repository's index. Each test uses packages of its own, since a webR keeps what it installed. */
@@ -21,7 +24,11 @@ const INDEX = [
   ['zeta', '6.0'],
   ['eta', '7.0'],
   ['theta', '8.0'],
-  ['iota', '9.0']
+  ['iota', '9.0'],
+  ['kappa', '1.0'],
+  ['rho', '2.0'],
+  ['sigma', '3.0'],
+  ['tau', '4.0']
 ]
   .map(([name, version]) => `Package: ${name}\nVersion: ${version}`)
   .join('\n\n');
@@ -180,6 +187,98 @@ describe('installRPackages', () => {
       package: {ecosystem: 'cran', name: 'lambda'}
     });
     expect(webR.mountpoints).toEqual([]);
+  });
+
+  test("installs a pinned build from the store when webR's file changed, and says so when no copy matches", async () => {
+    const pinned = await writeArchive('kappa', '1.0', 'Depends: R (>= 4.0)');
+    const changed = await writeArchive('kappa', '1.0', 'Imports: utils');
+    serve({'kappa_1.0.tgz': changed}, url =>
+      Promise.resolve(
+        url === `${STORE_URL}/4.6/kappa_1.0.tgz` ? new Response(pinned) : new Response('', {status: 404})
+      )
+    );
+    const webR = createWebR();
+    const pins = {kappa: {version: '1.0', sha256: await computeSha256Hex(pinned)}};
+
+    const result = await installRPackages(webR.webR, 'library(kappa)', pins, STORE_URL);
+
+    expect(result).toEqual({
+      installed: {kappa: {version: '1.0', sha256: await computeSha256Hex(pinned)}},
+      error: undefined
+    });
+    expect(webR.mountpoints).toEqual(['/library/kappa']);
+
+    serve({'rho_2.0.tgz': changed});
+    const missed = await installRPackages(
+      createWebR().webR,
+      'library(rho)',
+      {rho: {version: '2.0', sha256: await computeSha256Hex(pinned)}},
+      STORE_URL
+    );
+    expect(missed.error).toBe(
+      "Error: rho 2.0 changed since it was pinned: neither webR's build of CRAN nor Typerion's store has the file whose hash the notebook holds."
+    );
+    expect(missed).toMatchObject({package: {ecosystem: 'cran', name: 'rho'}});
+  });
+
+  test("falls back to the store when webR's repository refuses the file, then names webR's refusal without one", async () => {
+    const archive = await writeArchive('sigma', '3.0');
+    const refuse = (url: string): Promise<Response> =>
+      Promise.resolve(
+        url === `${STORE_URL}/4.6/sigma_3.0.tgz` ? new Response(archive) : new Response('', {status: 403})
+      );
+    serve({}, refuse);
+    const pins = {sigma: {version: '3.0', sha256: await computeSha256Hex(archive)}};
+
+    const bare = await installRPackages(createWebR().webR, 'library(sigma)', pins);
+    const stored = await installRPackages(createWebR().webR, 'library(sigma)', pins, STORE_URL);
+
+    expect(bare.error).toContain("sigma 3.0 didn't download from webR's build of CRAN");
+    expect(stored.error).toBeUndefined();
+  });
+
+  test("checks the pin's hash on every install, so a package from one store isn't reused for another hash", async () => {
+    const first = await writeArchive('upsilon', '1.0');
+    const other = await writeArchive('upsilon', '1.0', 'Imports: utils');
+    serve({}, url =>
+      Promise.resolve(
+        url.endsWith('/4.6/upsilon_1.0.tgz') ? new Response(first) : new Response('', {status: 404})
+      )
+    );
+    const webR = createWebR();
+
+    await installRPackages(
+      webR.webR,
+      'library(upsilon)',
+      {upsilon: {version: '1.0', sha256: await computeSha256Hex(first)}},
+      STORE_URL
+    );
+    const rechecked = await installRPackages(
+      webR.webR,
+      'library(upsilon)',
+      {upsilon: {version: '1.0', sha256: await computeSha256Hex(other)}},
+      'https://other-store.example.test'
+    );
+
+    expect(rechecked.error).toContain('changed since it was pinned');
+    expect(webR.mountpoints).toEqual(['/library/upsilon']);
+  });
+
+  test("says neither webR nor the store has a pin's version, and reads a store down as one without the file", async () => {
+    serve({}, () => Promise.reject(new TypeError('Failed to fetch')));
+    const asked = serve({});
+
+    const result = await installRPackages(
+      createWebR().webR,
+      'library(tau)',
+      {tau: {version: '3.9'}},
+      `${STORE_URL}/`
+    );
+
+    expect(result.error).toBe(
+      "Error: tau 3.9 isn't in webR's build of CRAN, and Typerion has no saved copy of 3.9, so it can't run in the browser. It has 4.0, which a run takes once the pin is removed."
+    );
+    expect(asked).toContain(`${STORE_URL}/4.6/tau_3.9.tgz`);
   });
 });
 

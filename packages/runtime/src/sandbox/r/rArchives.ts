@@ -1,11 +1,30 @@
 /*
  * A webR build of a CRAN package: a gzipped tar whose own index lists where each file's bytes lie, so
- * webR mounts it whole rather than unpacking it file by file.
+ * webR mounts it whole rather than unpacking it file by file. A locked package's archive is read from
+ * the first source whose bytes match the lock's SHA-256, so a source that serves other bytes is passed
+ * over and never installed.
  */
 
 /*
  * Types.
  */
+
+/** Where an archive may be read from. `read` gives `undefined` for a source that lacks the file. */
+export type ArchiveSource = {
+  readonly url: string;
+  readonly read: () => Promise<ArrayBuffer | undefined>;
+};
+
+/**
+ * The first matching source's bytes with their SHA-256, or why there are none: `changed` when a source
+ * served bytes other than the pin's, `failed` when a source couldn't be read and none had the file, and
+ * `missing` when no source had it.
+ */
+export type PinnedArchive =
+  | {readonly kind: 'read'; readonly bytes: ArrayBuffer; readonly sha256: string}
+  | {readonly kind: 'changed'}
+  | {readonly kind: 'failed'; readonly error: string}
+  | {readonly kind: 'missing'};
 
 /** What a webR build says of its own files, which webR mounts it by. */
 export type VfsIndex = {
@@ -37,6 +56,45 @@ const INDEX_ENTRY_NAME = '.vfs-index.json';
 /*
  * Helpers.
  */
+
+/**
+ * The first source's bytes, tried in order, that match `sha256`, or the first that has the file when
+ * there is no hash to match. A source that throws is passed over, and its error is kept for when no
+ * later source has the file.
+ * @sideEffect Async I/O.
+ */
+export async function readPinnedArchive(
+  sha256: string | undefined,
+  sources: readonly ArchiveSource[]
+): Promise<PinnedArchive> {
+  // `let` for what the sources did before one matched, which decides how a miss reads.
+  let isChanged = false;
+  let failure: string | undefined;
+  for (const source of sources) {
+    const bytes = await source.read().catch((error: unknown) => {
+      failure ??= error instanceof Error ? error.message : String(error);
+      return undefined;
+    });
+    if (bytes === undefined) {
+      continue;
+    }
+    const actual = await computeSha256Hex(bytes);
+    if (sha256 === undefined || actual === sha256) {
+      return {kind: 'read', bytes, sha256: actual};
+    }
+    isChanged = true;
+  }
+  if (isChanged) {
+    return {kind: 'changed'};
+  }
+  return failure === undefined ? {kind: 'missing'} : {kind: 'failed', error: failure};
+}
+
+/** The SHA-256 of `bytes` in hex, as the notebook's lock writes it. */
+export async function computeSha256Hex(bytes: ArrayBuffer): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+}
 
 /**
  * The index of a webR build's files, from its inflated tar, as webR's own mount reads it: from the hint

@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vite-plus/test';
 
-import {readVfsIndex} from '#/sandbox/r/rArchives.ts';
+import {computeSha256Hex, readPinnedArchive, readVfsIndex} from '#/sandbox/r/rArchives.ts';
 
 /*
  * Constants.
@@ -22,9 +22,47 @@ describe('readVfsIndex', () => {
   });
 });
 
+describe('readPinnedArchive', () => {
+  test('reads the first source whose bytes match the pin, passing over one that serves others', async () => {
+    const pinned = bytesOf('pinned');
+    const sha256 = await computeSha256Hex(pinned);
+
+    const result = await readPinnedArchive(sha256, [
+      {url: 'a', read: () => Promise.resolve(bytesOf('changed'))},
+      {url: 'b', read: () => Promise.resolve(undefined)},
+      {url: 'c', read: () => Promise.resolve(pinned)}
+    ]);
+
+    expect(result).toEqual({kind: 'read', bytes: pinned, sha256});
+  });
+
+  test('takes the first file there is when nothing pins it, and hashes it', async () => {
+    const bytes = bytesOf('open');
+
+    const result = await readPinnedArchive(undefined, [{url: 'a', read: () => Promise.resolve(bytes)}]);
+
+    expect(result).toEqual({kind: 'read', bytes, sha256: await computeSha256Hex(bytes)});
+  });
+
+  test('says why there is none: changed bytes, a source that failed, or no source with the file', async () => {
+    const sha256 = await computeSha256Hex(bytesOf('pinned'));
+    const failing = {url: 'a', read: () => Promise.reject(new Error('refused'))};
+    const lacking = {url: 'b', read: () => Promise.resolve(undefined)};
+    const changed = {url: 'c', read: () => Promise.resolve(bytesOf('changed'))};
+
+    expect(await readPinnedArchive(sha256, [failing, changed])).toEqual({kind: 'changed'});
+    expect(await readPinnedArchive(sha256, [failing, lacking])).toEqual({kind: 'failed', error: 'refused'});
+    expect(await readPinnedArchive(sha256, [lacking])).toEqual({kind: 'missing'});
+  });
+});
+
 /*
  * Helpers.
  */
+
+function bytesOf(text: string): ArrayBuffer {
+  return new TextEncoder().encode(text).buffer;
+}
 
 /** A tar whose index sits at its second block, with the hint webR's builds end with. */
 function writeHintedTar(): Uint8Array {
