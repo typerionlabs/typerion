@@ -132,6 +132,14 @@ A Vim row paste refuses rows wider than the table rather than discard fields. Re
 source, column settings, undo history and shared register unchanged.
 Visual tooltips repeat the control's name or description. Screen readers receive that information from the control once.
 
+## Slider controls
+
+`Slider` and `RangeSlider` from `@typerionlabs/ui` accept `isDisabled`. While disabled, they need no
+`onChange` callback. Their thumbs, typed values and Reset stay unavailable without changing layout.
+Put `EARLY_INPUT_SCRIPT` in the page's head to preserve native input across hydration.
+Disabling discards pending typing and gestures, including a touch begun before hydration.
+Enabling needs a fresh move and never replays an early move or a value the owner refused.
+
 ## File fields
 
 Pass `isDisabled` to `FileField` while an operation is pending. Choosing, dropping, pasting and Remove

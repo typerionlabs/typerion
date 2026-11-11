@@ -2,10 +2,17 @@ import '#/index.css';
 import {useState} from 'react';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {page, userEvent} from 'vitest/browser';
+import {cdp, page, userEvent} from 'vitest/browser';
 
 import {queryServerElement, renderOnServer} from '#/hydration.fixture.tsx';
-import {computePointAlong, dragMouse, emulateTouchScreen, swipeFinger} from '#/pointer.fixture.ts';
+import {
+  computePointAlong,
+  dragMouse,
+  emulateTouchScreen,
+  pressMouse,
+  releaseMouse,
+  swipeFinger
+} from '#/pointer.fixture.ts';
 import {RangeSlider} from '#/RangeSlider.tsx';
 import type {RangeSliderProps} from '#/RangeSlider.tsx';
 import {SLIDER_VARS} from '#/theme/controlVars.ts';
@@ -14,7 +21,7 @@ import {SLIDER_VARS} from '#/theme/controlVars.ts';
  * Constants.
  */
 
-const YEARS: RangeSliderProps = {
+const YEARS = {
   label: 'Years',
   value: [2, 6],
   onChange: () => undefined,
@@ -22,7 +29,7 @@ const YEARS: RangeSliderProps = {
   max: 10,
   step: 1,
   defaultValue: [2, 6]
-};
+} satisfies RangeSliderProps;
 
 /*
  * Tests.
@@ -121,6 +128,109 @@ test('under a finger, a swipe that starts beside the thumbs leaves the pair as i
   expect(onChange).toHaveBeenLastCalledWith([2, 9]);
 });
 
+test('a disabled pair has no editable or track controls', async () => {
+  const screen = await render(
+    <RangeSlider label="Years" value={[3, 7]} min={0} max={10} step={1} defaultValue={[2, 6]} isDisabled />
+  );
+  const low = screen.getByRole('slider', {name: 'Years, low'});
+  const high = screen.getByRole('slider', {name: 'Years, high'});
+  const track = screen.getByRole('group', {name: 'Years'}).element();
+
+  await expect.element(low).toBeDisabled();
+  await expect.element(high).toBeDisabled();
+  await expect.element(screen.getByRole('textbox', {name: 'Years, low, typed'})).toBeDisabled();
+  await expect.element(screen.getByRole('textbox', {name: 'Years, high, typed'})).toBeDisabled();
+  await expect.element(screen.getByRole('button', {name: /reset/i})).toBeDisabled();
+  await dragMouse(computePointAlong(track, 0.3), computePointAlong(track, 0.9));
+  await expect.element(low).toHaveValue('3');
+  await expect.element(high).toHaveValue('7');
+  expect(track.contains(document.activeElement)).toBe(false);
+});
+
+test('disabling a held drag releases it, and re-enabling needs a new gesture', async () => {
+  const screen = await render(<KeptRange {...YEARS} />);
+  const track = screen.getByRole('group', {name: 'Years'}).element();
+  const start = computePointAlong(track, 0.2);
+  const end = computePointAlong(track, 0.9);
+  await pressMouse(start);
+  await screen.rerender(<KeptRange {...YEARS} isDisabled />);
+  await screen.rerender(<KeptRange {...YEARS} />);
+
+  const frame = window.frameElement?.getBoundingClientRect();
+  const scale = frame === undefined ? 1 : frame.width / window.innerWidth;
+  await cdp().send('Input.dispatchMouseEvent', {
+    type: 'mouseMoved',
+    x: (frame?.left ?? 0) + end.x * scale,
+    y: (frame?.top ?? 0) + end.y * scale,
+    button: 'left',
+    buttons: 1
+  });
+  await releaseMouse(end);
+  await expect.element(screen.getByRole('slider', {name: 'Years, low'})).toHaveValue('2');
+  await expect.element(screen.getByRole('slider', {name: 'Years, high'})).toHaveValue('6');
+
+  await dragMouse(start, end);
+  await expect.element(screen.getByRole('slider', {name: 'Years, high'})).toHaveValue('9');
+});
+
+test('disabling a held touch ends the pair drag until a fresh touch', async () => {
+  await emulateTouchScreen();
+  const screen = await render(<KeptRange {...YEARS} />);
+  const track = screen.getByRole('group', {name: 'Years'}).element();
+  const start = computePointAlong(track, 0.2);
+  const end = computePointAlong(track, 0.9);
+  const frame = window.frameElement?.getBoundingClientRect();
+  const scale = frame === undefined ? 1 : frame.width / window.innerWidth;
+  const toScreen = (point: {x: number; y: number}) => ({
+    x: (frame?.left ?? 0) + point.x * scale,
+    y: (frame?.top ?? 0) + point.y * scale
+  });
+
+  await cdp().send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [toScreen(start)]});
+  await expect.element(screen.getByRole('slider', {name: 'Years, low'})).toHaveFocus();
+  await screen.rerender(<KeptRange {...YEARS} isDisabled />);
+  await screen.rerender(<KeptRange {...YEARS} />);
+  await cdp().send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [toScreen(end)]});
+  await cdp().send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+
+  await expect.element(screen.getByRole('slider', {name: 'Years, low'})).toHaveValue('2');
+  await expect.element(screen.getByRole('slider', {name: 'Years, high'})).toHaveValue('6');
+  await swipeFinger(start, end);
+  await expect.element(screen.getByRole('slider', {name: 'Years, high'})).toHaveValue('9');
+});
+
+test('a recorded thumb move is discarded if the pair hydrates disabled', async () => {
+  const server = renderOnServer(<InitiallyDisabledRange />);
+  const low = queryServerElement<HTMLInputElement>(server.container, 'input[aria-label="Years, low"]');
+  low.disabled = false;
+  low.focus();
+  await userEvent.keyboard('{ArrowRight}');
+  low.disabled = true;
+
+  await server.hydrate();
+  await userEvent.click(page.getByRole('button', {name: 'Enable'}));
+  await expect.element(page.elementLocator(low)).toHaveValue('2');
+  await expect.element(page.getByRole('textbox', {name: 'Years, low, typed'})).toHaveValue('2');
+});
+
+test('a refused pair cannot return in the first move after disabling', async () => {
+  const screen = await render(<RefusingRange availability="enabled" admission="refuse" />);
+  const low = screen.getByRole('textbox', {name: 'Years, low, typed'});
+  const high = screen.getByRole('textbox', {name: 'Years, high, typed'});
+  screen.getByRole('slider', {name: 'Years, low'}).element().focus();
+  await userEvent.keyboard('{ArrowRight}');
+  await expect.element(screen.getByRole('status')).toHaveTextContent('refused');
+  await expect.element(low).toHaveValue('2');
+
+  await screen.rerender(<RefusingRange availability="disabled" admission="refuse" />);
+  await expect.element(screen.getByRole('status')).toHaveTextContent('refused');
+  await screen.rerender(<RefusingRange availability="enabled" admission="accept" />);
+  await userEvent.fill(high, '7');
+  await userEvent.keyboard('{Enter}');
+  await expect.element(low).toHaveValue('2');
+  await expect.element(high).toHaveValue('7');
+});
+
 /*
  * Helpers.
  */
@@ -134,8 +244,45 @@ function KeptRange(props: RangeSliderProps) {
       value={value}
       onChange={next => {
         setValue(next);
-        props.onChange(next);
+        props.onChange?.(next);
       }}
     />
+  );
+}
+
+function InitiallyDisabledRange() {
+  const [isDisabled, setIsDisabled] = useState(true);
+  return (
+    <>
+      <button onClick={() => setIsDisabled(false)}>Enable</button>
+      <KeptRange {...YEARS} isDisabled={isDisabled} />
+    </>
+  );
+}
+
+function RefusingRange({
+  availability,
+  admission
+}: {
+  readonly availability: 'enabled' | 'disabled';
+  readonly admission: 'refuse' | 'accept';
+}) {
+  const [value, setValue] = useState<RangeSliderProps['value']>(YEARS.value);
+  const [lastOutcome, setLastOutcome] = useState<'ready' | 'refused' | 'accepted'>('ready');
+  return (
+    <>
+      <RangeSlider
+        {...YEARS}
+        value={value}
+        isDisabled={availability === 'disabled'}
+        onChange={next => {
+          setLastOutcome(admission === 'accept' ? 'accepted' : 'refused');
+          if (admission === 'accept') {
+            setValue(next);
+          }
+        }}
+      />
+      <output>{lastOutcome}</output>
+    </>
   );
 }

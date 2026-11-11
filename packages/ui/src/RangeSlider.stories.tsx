@@ -16,13 +16,14 @@ const meta = {
     label: 'Years',
     value: [1990, 2010],
     onChange: () => undefined,
+    isDisabled: false,
     min: 1950,
     max: 2025,
     step: 1,
     defaultValue: [1990, 2010],
     isReversed: false
   },
-  parameters: {controls: {include: ['label', 'isReversed', 'unit']}},
+  parameters: {controls: {include: ['label', 'isReversed', 'unit', 'isDisabled']}},
   render: args => (
     <div className={css({maxWidth: 'readableColumn'})}>
       <KeptRange {...args} />
@@ -43,6 +44,27 @@ export const Together: Story = {args: {value: [2000, 2000]}};
 export const Reversed: Story = {args: {isReversed: true}};
 
 export const Focused: Story = {play: focusByKeyboard};
+
+export const Disabled: Story = {
+  args: {isDisabled: true},
+  parameters: {controls: {include: ['label', 'isReversed', 'unit']}},
+  render: ({label, value, min, max, step, defaultValue, scale, isReversed, unit}) => (
+    <div className={css({maxWidth: 'readableColumn'})}>
+      <RangeSlider
+        label={label}
+        value={value}
+        min={min}
+        max={max}
+        step={step}
+        defaultValue={defaultValue}
+        scale={scale}
+        isReversed={isReversed}
+        unit={unit}
+        isDisabled
+      />
+    </div>
+  )
+};
 
 /*
  * Helpers.

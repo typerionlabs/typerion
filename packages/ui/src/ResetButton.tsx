@@ -1,6 +1,7 @@
 import {Button} from '#/Button.tsx';
 import {resetGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
+import type {ControlInteraction} from '#/types/controls.ts';
 import {useIsHydrated} from '#/useIsHydrated.ts';
 import {resetWord} from '#styled-system/recipes/index.js';
 
@@ -17,20 +18,20 @@ export function ResetButton({
   name,
   isAtDefault,
   className,
-  onReset
+  onReset,
+  isDisabled = false
 }: {
   name: string;
   isAtDefault: boolean;
   className: string;
-  onReset: () => void;
-}) {
+} & ControlInteraction<() => void, 'onReset'>) {
   const isHydrated = useIsHydrated();
   return (
     <Button
       className={className}
       size="sm"
       aria-label={`Reset ${name}`}
-      isDisabled={isAtDefault || !isHydrated}
+      isDisabled={isDisabled || isAtDefault || !isHydrated}
       onPress={onReset}
     >
       <Icon glyph={resetGlyph} size="label" />

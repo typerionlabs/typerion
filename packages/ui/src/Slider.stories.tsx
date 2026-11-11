@@ -16,6 +16,7 @@ const meta = {
     label: 'Gravity',
     value: 9.81,
     onChange: () => undefined,
+    isDisabled: false,
     min: 0,
     max: 25,
     step: 0.01,
@@ -25,7 +26,7 @@ const meta = {
     unit: 'm/s²'
   },
   argTypes: {scale: {control: 'inline-radio', options: ['linear', 'log']}},
-  parameters: {controls: {include: ['label', 'isReversed', 'unit']}},
+  parameters: {controls: {include: ['label', 'isReversed', 'unit', 'isDisabled']}},
   render: args => (
     <div className={css({maxWidth: 'readableColumn'})}>
       <KeptSlider {...args} />
@@ -41,6 +42,16 @@ export const Default: Story = {};
 
 /** Moved from where the author set it, so the track's mark shows the start and Reset can go back. */
 export const Moved: Story = {args: {value: 20}};
+
+export const Disabled: Story = {
+  args: {isDisabled: true, value: 20},
+  parameters: {controls: {include: ['label', 'isReversed', 'unit']}},
+  render: ({onChange: _onChange, ...args}) => (
+    <div className={css({maxWidth: 'readableColumn'})}>
+      <Slider {...args} isDisabled />
+    </div>
+  )
+};
 
 /** Each order of magnitude takes the same length of track. */
 export const Log: Story = {

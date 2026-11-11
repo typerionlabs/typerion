@@ -1,8 +1,8 @@
 import '#/index.css';
-import {useState} from 'react';
+import {act, useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {page, userEvent} from 'vitest/browser';
+import {cdp, page, userEvent} from 'vitest/browser';
 
 import {queryServerElement, renderOnServer} from '#/hydration.fixture.tsx';
 import {computePointAlong, emulateTouchScreen, swipeFinger} from '#/pointer.fixture.ts';
@@ -30,6 +30,116 @@ const SWIPE_PX = 120;
 /*
  * Tests.
  */
+
+test('a disabled slider needs no callback and its controls are unavailable', async () => {
+  const {onChange: _onChange, ...props} = SPEED;
+  const screen = await render(<Slider {...props} value={7} isDisabled />);
+
+  await expect.element(screen.getByRole('slider', {name: 'Speed'})).toBeDisabled();
+  await expect.element(screen.getByRole('textbox', {name: 'Speed, typed'})).toBeDisabled();
+  await expect.element(screen.getByRole('button', {name: 'Reset Speed'})).toBeDisabled();
+});
+
+test('input captured before hydration is discarded if the slider hydrates disabled', async () => {
+  function Page() {
+    const [isDisabled, setDisabled] = useState(true);
+    const [value, setValue] = useState(SPEED.value);
+    return (
+      <>
+        <button onClick={() => setDisabled(false)}>Enable</button>
+        <Slider {...SPEED} value={value} onChange={setValue} isDisabled={isDisabled} />
+      </>
+    );
+  }
+  const server = renderOnServer(<Page />);
+  const input = queryServerElement<HTMLInputElement>(server.container, 'input[type="range"]');
+
+  input.disabled = false;
+  await userEvent.click(input, {position: {x: input.getBoundingClientRect().width - 2, y: 12}});
+  input.disabled = true;
+  await server.hydrate();
+  await userEvent.click(page.getByRole('button', {name: 'Enable'}));
+
+  await expect.element(page.elementLocator(input)).toHaveValue('4');
+  await expect.element(page.getByRole('textbox', {name: 'Speed, typed'})).toHaveValue('4');
+});
+
+test('disabling a held touch ends its drag until a fresh touch', async () => {
+  await emulateTouchScreen();
+  const onChange = vi.fn();
+  const screen = await render(<Slider {...SPEED} value={0} onChange={onChange} />);
+  const input = screen.getByRole('slider', {name: 'Speed'}).element();
+  const start = computePointAlong(input, 0.02);
+  const end = computePointAlong(input, 0.98);
+  const frame = window.frameElement?.getBoundingClientRect();
+  const scale = frame === undefined ? 1 : frame.width / window.innerWidth;
+  const toScreen = (point: {x: number; y: number}) => ({
+    x: (frame?.left ?? 0) + point.x * scale,
+    y: (frame?.top ?? 0) + point.y * scale
+  });
+
+  await cdp().send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [toScreen(start)]});
+  await expect.element(page.elementLocator(input)).toHaveAttribute('data-pressed', '');
+  await screen.rerender(<Slider {...SPEED} value={0} onChange={onChange} isDisabled />);
+  await expect.element(page.elementLocator(input)).not.toHaveAttribute('data-pressed');
+  await screen.rerender(<Slider {...SPEED} value={0} onChange={onChange} />);
+  onChange.mockClear();
+  await cdp().send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [toScreen(end)]});
+  await cdp().send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+  expect(onChange).not.toHaveBeenCalled();
+
+  await swipeFinger(start, end);
+  expect(onChange).toHaveBeenLastCalledWith(10);
+});
+
+test('a touch held through hydration cannot resume after disabling the slider', async () => {
+  await emulateTouchScreen();
+  function Page() {
+    const [isDisabled, setDisabled] = useState(false);
+    const [value, setValue] = useState(0);
+    return (
+      <>
+        <button name="disable" onClick={() => setDisabled(true)}>
+          Disable
+        </button>
+        <button name="enable" onClick={() => setDisabled(false)}>
+          Enable
+        </button>
+        <Slider {...SPEED} value={value} onChange={setValue} isDisabled={isDisabled} />
+      </>
+    );
+  }
+  const server = renderOnServer(<Page />);
+  const input = queryServerElement<HTMLInputElement>(server.container, 'input[type="range"]');
+  const start = computePointAlong(input, 0.02);
+  const end = computePointAlong(input, 0.98);
+  const frame = window.frameElement?.getBoundingClientRect();
+  const scale = frame === undefined ? 1 : frame.width / window.innerWidth;
+  const toScreen = (point: {x: number; y: number}) => ({
+    x: (frame?.left ?? 0) + point.x * scale,
+    y: (frame?.top ?? 0) + point.y * scale
+  });
+
+  await cdp().send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [toScreen(start)]});
+  await server.hydrate();
+  const continued = computePointAlong(input, 0.4);
+  await cdp().send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [toScreen(continued)]});
+  await expect.element(page.elementLocator(input)).toHaveValue('4');
+  await act(async () =>
+    queryServerElement<HTMLButtonElement>(server.container, 'button[name="disable"]').click()
+  );
+  await expect.element(page.elementLocator(input)).toBeDisabled();
+  await act(async () =>
+    queryServerElement<HTMLButtonElement>(server.container, 'button[name="enable"]').click()
+  );
+  await expect.element(page.elementLocator(input)).toBeEnabled();
+  await cdp().send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [toScreen(end)]});
+  await cdp().send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+
+  await expect.element(page.elementLocator(input)).toHaveValue('4');
+  await swipeFinger(continued, end);
+  await expect.element(page.elementLocator(input)).toHaveValue('10');
+});
 
 test('a reversed slider moves with its thumb: the right arrow lowers it and up raises it', async () => {
   const screen = await render(<KeptSlider {...SPEED} isReversed />);

@@ -1,12 +1,12 @@
 import {formatControlValue} from '@typerionlabs/format/numbers';
-import {useId, useRef, useState} from 'react';
-import type {CSSProperties} from 'react';
+import {useEffect, useId, useRef, useState} from 'react';
+import type {ChangeEvent, CSSProperties, KeyboardEvent, PointerEvent} from 'react';
 import {useLocale} from 'react-aria-components';
 
 import {useEarlyInput} from '#/earlyInput.ts';
 import {joinUnit} from '#/numberText.ts';
 import {ResetButton} from '#/ResetButton.tsx';
-import {readThumbPx, useValueText} from '#/sliderInput.ts';
+import {readThumbPx, useTouchOwnership, useValueText} from '#/sliderInput.ts';
 import {
   checkTrack,
   computeKeyValue,
@@ -18,6 +18,7 @@ import {
 } from '#/sliderScale.ts';
 import type {SliderScale, SliderTrack} from '#/sliderScale.ts';
 import {SLIDER_VARS} from '#/theme/controlVars.ts';
+import type {ControlInteraction} from '#/types/controls.ts';
 import {ValueBox} from '#/ValueBox.tsx';
 import {slider} from '#styled-system/recipes/index.js';
 
@@ -28,7 +29,6 @@ import {slider} from '#styled-system/recipes/index.js';
 export type SliderProps = {
   label: string;
   value: number;
-  onChange: (value: number) => void;
   min: number;
   max: number;
   /** Without one, the slider moves freely and an arrow key moves it a hundredth of its span. */
@@ -41,7 +41,7 @@ export type SliderProps = {
   isReversed?: boolean;
   /** Written after the value, such as `m/s²`. */
   unit?: string;
-};
+} & ControlInteraction<(value: number) => void>;
 
 /*
  * Components.
@@ -62,35 +62,29 @@ export function Slider({
   defaultValue,
   scale = 'linear',
   isReversed = false,
-  unit
+  unit,
+  isDisabled = false
 }: SliderProps) {
   const track: SliderTrack = {min, max, step, scale, isReversed};
   checkTrack(label, track);
-  const inputId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
-  // Whether a pointer holds the thumb, which rings it. A finger's drag never makes the input `:active`.
-  const [isPressed, setIsPressed] = useState(false);
-  // The finger whose drag the slider follows itself, while it's down.
-  const touchRef = useRef<number | undefined>(undefined);
-  const {locale} = useLocale();
-  const valueText = joinUnit(formatControlValue(value, locale), unit);
-  useValueText(inputRef, valueText);
-  useEarlyInput(inputId, early => {
-    const position = Number(early);
-    if (Number.isFinite(position)) {
-      onChange(computeNativeValue(track, position));
-    }
-  });
-  const send = (next: number): void => {
-    if (next !== value) {
-      onChange(next);
-    }
-  };
+  const {
+    inputId,
+    inputRef,
+    isPressed,
+    valueText,
+    send,
+    reset,
+    onPointerDown,
+    onPointerMove,
+    onKeyDown,
+    onNativeChange,
+    clearTouch
+  } = useSliderInput({track, value, defaultValue, onChange, isDisabled, unit});
   const native = computeNativeRange(track);
   const placeVars = {[SLIDER_VARS.defaultAt]: String(computeTrackPlace(track, defaultValue))};
   const classes = slider();
   return (
-    <div className={classes.root}>
+    <div className={classes.root} data-disabled={isDisabled ? '' : undefined}>
       <label className={classes.label} htmlFor={inputId}>
         {label}
       </label>
@@ -102,6 +96,7 @@ export function Slider({
           min={min}
           max={max}
           className={classes.valueBox}
+          isDisabled={isDisabled}
           onCommit={send}
         />
         {joinUnit('', unit)}
@@ -112,6 +107,7 @@ export function Slider({
           id={inputId}
           ref={inputRef}
           type="range"
+          disabled={isDisabled}
           // A native slider runs from its max at the left when it runs right to left.
           dir={isReversed ? 'rtl' : undefined}
           min={native.min}
@@ -124,60 +120,154 @@ export function Slider({
           suppressHydrationWarning
           data-pressed={isPressed ? '' : undefined}
           style={placeVars as CSSProperties}
-          onPointerDown={event => {
-            setIsPressed(true);
-            // Wherever the pointer lets go, which may be past the slider's end.
-            const release = (): void => setIsPressed(false);
-            window.addEventListener('pointerup', release, {once: true});
-            window.addEventListener('pointercancel', release, {once: true});
-            // A browser lets a finger's drag go once it drifts up or down, so the slider follows the
-            // finger itself for as long as it's down.
-            if (event.pointerType === 'touch') {
-              event.currentTarget.setPointerCapture(event.pointerId);
-              touchRef.current = event.pointerId;
-            }
-          }}
-          onLostPointerCapture={() => {
-            touchRef.current = undefined;
-          }}
-          onPointerMove={event => {
-            if (touchRef.current === event.pointerId) {
-              send(
-                computePointerValue(
-                  track,
-                  event.currentTarget.getBoundingClientRect(),
-                  readThumbPx(),
-                  event.clientX
-                )
-              );
-            }
-          }}
-          onKeyDown={event => {
-            const next = computeKeyValue(track, value, event.key);
-            if (next !== undefined) {
-              event.preventDefault();
-              send(next);
-            }
-          }}
-          onChange={event => {
-            // A finger's drag is the slider's own, so the native input's changes in it would send the
-            // same values twice.
-            if (touchRef.current === undefined) {
-              onChange(computeNativeValue(track, Number(event.currentTarget.value)));
-            }
-          }}
+          onPointerDown={onPointerDown}
+          onLostPointerCapture={clearTouch}
+          onPointerMove={onPointerMove}
+          onKeyDown={onKeyDown}
+          onChange={onNativeChange}
         />
         <ResetButton
           name={label}
           isAtDefault={value === defaultValue}
+          isDisabled={isDisabled}
           className={classes.reset}
-          onReset={() => {
-            onChange(defaultValue);
-            // The reset disables itself once the value is back, so focus moves to what it reset.
-            inputRef.current?.focus();
-          }}
+          onReset={reset}
         />
       </div>
     </div>
   );
+}
+
+/*
+ * Helpers.
+ */
+
+/**
+ * Native and custom gestures share one disabled lifecycle.
+ * @sideEffect Registers range input effects.
+ */
+function useSliderInput({
+  track,
+  value,
+  defaultValue,
+  onChange,
+  isDisabled,
+  unit
+}: {
+  track: SliderTrack;
+  value: number;
+  defaultValue: number;
+  onChange: SliderProps['onChange'];
+  isDisabled: boolean;
+  unit: string | undefined;
+}) {
+  const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  // A finger's drag never makes the input `:active`.
+  const [isPressed, setIsPressed] = useState(false);
+  const touchRef = useRef<number | undefined>(undefined);
+  const releaseRef = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    if (isDisabled) {
+      releaseRef.current?.();
+    }
+  }, [isDisabled]);
+  useEffect(() => () => releaseRef.current?.(), []);
+  const availability = isDisabled ? 'disabled' : 'enabled';
+  const canAcceptNativeChange = useTouchOwnership(inputRef, availability);
+  const {locale} = useLocale();
+  const valueText = joinUnit(formatControlValue(value, locale), unit);
+  useValueText(inputRef, valueText);
+  useEarlyInput(
+    inputId,
+    early => {
+      const position = Number(early);
+      if (Number.isFinite(position)) {
+        onChange?.(computeNativeValue(track, position));
+      }
+    },
+    availability
+  );
+  const send = (next: number): void => {
+    if (!isDisabled && next !== value) {
+      onChange?.(next);
+    }
+  };
+  const reset = (): void => {
+    if (isDisabled) {
+      return;
+    }
+    onChange?.(defaultValue);
+    // Reset disables itself at its default, so focus moves to what it reset.
+    inputRef.current?.focus();
+  };
+  const onPointerDown = (event: PointerEvent<HTMLInputElement>): void => {
+    if (isDisabled) {
+      return;
+    }
+    releaseRef.current?.();
+    setIsPressed(true);
+    const input = event.currentTarget;
+    const release = (): void => {
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+      releaseRef.current = undefined;
+      const touch = touchRef.current;
+      touchRef.current = undefined;
+      if (touch !== undefined && input.hasPointerCapture(touch)) {
+        input.releasePointerCapture(touch);
+      }
+      setIsPressed(false);
+    };
+    releaseRef.current = release;
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    // A native touch drag stops when it drifts vertically, so the slider follows the finger itself.
+    if (event.pointerType === 'touch') {
+      event.preventDefault();
+      input.focus();
+      input.setPointerCapture(event.pointerId);
+      touchRef.current = event.pointerId;
+    }
+  };
+  return {
+    inputId,
+    inputRef,
+    isPressed,
+    valueText,
+    send,
+    reset,
+    onPointerDown,
+    clearTouch: (): void => {
+      touchRef.current = undefined;
+    },
+    onPointerMove: (event: PointerEvent<HTMLInputElement>): void => {
+      if (!isDisabled && touchRef.current === event.pointerId) {
+        send(
+          computePointerValue(
+            track,
+            event.currentTarget.getBoundingClientRect(),
+            readThumbPx(),
+            event.clientX
+          )
+        );
+      }
+    },
+    onKeyDown: (event: KeyboardEvent<HTMLInputElement>): void => {
+      if (isDisabled) {
+        return;
+      }
+      const next = computeKeyValue(track, value, event.key);
+      if (next !== undefined) {
+        event.preventDefault();
+        send(next);
+      }
+    },
+    onNativeChange: (event: ChangeEvent<HTMLInputElement>): void => {
+      // The custom touch drag sends its own values.
+      if (!isDisabled && touchRef.current === undefined && canAcceptNativeChange()) {
+        onChange?.(computeNativeValue(track, Number(event.currentTarget.value)));
+      }
+    }
+  };
 }

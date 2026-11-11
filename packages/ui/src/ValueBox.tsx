@@ -6,6 +6,7 @@ import {useLocale} from 'react-aria-components';
 import {useEarlyInput} from '#/earlyInput.ts';
 import {formatControlInput, parseLocaleNumber, readReaderLocale, SERVER_LOCALE} from '#/numberText.ts';
 import {VALUE_BOX_VARS} from '#/theme/controlVars.ts';
+import type {ControlInteraction} from '#/types/controls.ts';
 
 /*
  * Components.
@@ -24,7 +25,8 @@ export function ValueBox({
   min,
   max,
   className,
-  onCommit
+  onCommit,
+  isDisabled = false
 }: {
   id: string;
   value: number;
@@ -32,29 +34,38 @@ export function ValueBox({
   min: number;
   max: number;
   className: string;
-  onCommit: (value: number) => void;
-}) {
+} & ControlInteraction<(value: number) => void, 'onCommit'>) {
   const [draft, setDraft] = useState<string | undefined>(undefined);
+  if (isDisabled && draft !== undefined) {
+    setDraft(undefined);
+  }
   const {locale} = useLocale();
   const shown = formatControlValue(value, locale);
   const typing = formatControlInput(value, locale);
   const inputRef = useRef<HTMLInputElement>(null);
   const commit = (text: string, textLocale: string): void => {
+    if (isDisabled) {
+      return;
+    }
     setDraft(undefined);
     const typed = parseLocaleNumber(text, textLocale);
     if (typed !== undefined) {
-      onCommit(Math.min(max, Math.max(min, typed)));
+      onCommit?.(Math.min(max, Math.max(min, typed)));
     }
   };
   // Typed before the page's code loaded, so in the reader's own locale, while the page still writes in
   // the server's. A box still being typed in keeps the text as it is, for the reader to finish.
-  useEarlyInput(id, early => {
-    if (document.activeElement === inputRef.current) {
-      setDraft(early);
-      return;
-    }
-    commit(early, readReaderLocale());
-  });
+  useEarlyInput(
+    id,
+    early => {
+      if (document.activeElement === inputRef.current) {
+        setDraft(early);
+        return;
+      }
+      commit(early, readReaderLocale());
+    },
+    isDisabled ? 'disabled' : 'enabled'
+  );
   // Sized from the server's text and the reader's, the longer, so the box keeps its width as it wakes.
   const widest = Math.max(
     ...[min, max, value].map(bound =>
@@ -68,6 +79,7 @@ export function ValueBox({
       id={id}
       ref={inputRef}
       type="text"
+      disabled={isDisabled}
       // A range below zero needs a minus, which a phone's decimal pad lacks.
       inputMode={min >= 0 ? 'decimal' : 'text'}
       autoComplete="off"
@@ -77,6 +89,9 @@ export function ValueBox({
       style={sizeVars as CSSProperties}
       value={draft ?? shown}
       onFocus={event => {
+        if (isDisabled) {
+          return;
+        }
         // React replays a focus that came while the page woke, after the typing it hydrated in time to
         // hear. That typing stays, and isn't selected.
         const typed = event.currentTarget.value;
@@ -87,9 +102,16 @@ export function ValueBox({
         setDraft(current => current ?? typing);
         event.currentTarget.select();
       }}
-      onChange={event => setDraft(event.currentTarget.value)}
+      onChange={event => {
+        if (!isDisabled) {
+          setDraft(event.currentTarget.value);
+        }
+      }}
       onBlur={event => commit(event.currentTarget.value, locale)}
       onKeyDown={event => {
+        if (isDisabled) {
+          return;
+        }
         if (event.key === 'Enter') {
           event.preventDefault();
           commit(event.currentTarget.value, locale);

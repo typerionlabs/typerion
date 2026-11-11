@@ -31,6 +31,20 @@ const THUMB_FACE = {
   transitionTimingFunction: 'out'
 } as const;
 
+const DISABLED_THUMB = {
+  pointerEvents: 'none',
+  _highContrast: {backgroundColor: 'text.disabled'}
+} as const;
+
+const DISABLED_RANGE = {
+  cursor: 'default',
+  touchAction: 'pan-y',
+  pointerEvents: 'none',
+  [SLIDER_VARS.halo]: 'none',
+  '&::-webkit-slider-thumb': DISABLED_THUMB,
+  '&::-moz-range-thumb': DISABLED_THUMB
+} as const;
+
 /**
  * A native range input drawn in the theme. The track is thin and the thumb round, so the input itself
  * is the target: WCAG 2.5.8's 24px with a mouse, and a finger's size on a touch screen. Its colors
@@ -151,6 +165,12 @@ export const sliderRecipe = defineSlotRecipe({
         marginBlock: 'calc(-1 * token(spacing.valueBox.tapBlock))',
         marginInlineEnd: 'calc(-1 * token(spacing.valueBox.tapInline))',
         marginInlineStart: 'calc(-1 * (token(spacing.valueBox.tapInline) + token(spacing.valueBox.caret)))'
+      },
+      _disabled: {
+        opacity: 'disabled',
+        backgroundImage: 'none',
+        cursor: 'default',
+        _highContrast: {color: 'text.disabled'}
       }
     },
     line: {
@@ -169,14 +189,17 @@ export const sliderRecipe = defineSlotRecipe({
       backgroundSize: 'token(sizes.slider.mark.width) token(sizes.slider.mark.height)',
       backgroundRepeat: 'no-repeat',
       backgroundPosition: `calc(${THUMB} / 2 - token(sizes.slider.mark.width) / 2 + var(${SLIDER_VARS.defaultAt}) * (100% - ${THUMB} + token(sizes.slider.mark.width))) center`,
-      '@media (hover: hover)': {'&:hover': {[SLIDER_VARS.halo]: 'token(shadows.halo.hover)'}},
+      '@media (hover: hover)': {
+        '&:hover:not(:disabled)': {[SLIDER_VARS.halo]: 'token(shadows.halo.hover)'}
+      },
       // Past the hover's. A finger's drag never makes the input `:active`, so the slider marks a held
       // thumb itself once its code has loaded.
-      '&:active, &[data-pressed], &:hover:active, &:hover[data-pressed]': {
+      '&:not(:disabled):is(:active, [data-pressed])': {
         [SLIDER_VARS.halo]: 'token(shadows.halo.pressed)'
       },
       // Only the thumb takes a finger, so the track lets a swipe through to the page.
-      _pointerCoarse: {...RANGE_INPUT._pointerCoarse, pointerEvents: 'none'}
+      _pointerCoarse: {...RANGE_INPUT._pointerCoarse, pointerEvents: 'none'},
+      _disabled: {...DISABLED_RANGE, opacity: 'disabled'}
     },
     // The fill runs from one thumb's centre to the other's at every width, as gradient stops counted
     // from the track's left edge.
@@ -194,7 +217,15 @@ export const sliderRecipe = defineSlotRecipe({
       backgroundSize: '100% token(sizes.slider.track)',
       backgroundPosition: 'center',
       backgroundRepeat: 'no-repeat',
-      _pointerCoarse: {minHeight: 'touchTarget'}
+      _pointerCoarse: {minHeight: 'touchTarget'},
+      _disabled: {
+        opacity: 'disabled',
+        cursor: 'default',
+        pointerEvents: 'none',
+        _highContrast: {
+          backgroundImage: 'linear-gradient(token(colors.text.disabled), token(colors.text.disabled))'
+        }
+      }
     },
     // The two native inputs lie over the track for the keyboard and screen readers. Before the page's
     // code loads, each thumb takes the pointer as a native slider's does. Once it has, the track takes a
@@ -213,8 +244,11 @@ export const sliderRecipe = defineSlotRecipe({
         '[data-hydrated] > &::-webkit-slider-thumb': {pointerEvents: 'none'},
         '[data-hydrated] > &::-moz-range-thumb': {pointerEvents: 'none'}
       },
-      '@media (hover: hover)': {'div:hover > &': {[SLIDER_VARS.halo]: 'token(shadows.halo.hover)'}},
-      '[data-dragging] > &:focus': {[SLIDER_VARS.halo]: 'token(shadows.halo.pressed)'}
+      '@media (hover: hover)': {
+        'div:hover > &:not(:disabled)': {[SLIDER_VARS.halo]: 'token(shadows.halo.hover)'}
+      },
+      '[data-dragging] > &:not(:disabled):focus': {[SLIDER_VARS.halo]: 'token(shadows.halo.pressed)'},
+      _disabled: DISABLED_RANGE
     },
     // On a phone it ends its line, so the resets stand in one column.
     reset: {narrowDown: {marginInlineStart: 'auto'}}

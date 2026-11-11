@@ -1,12 +1,12 @@
 import {formatControlValue} from '@typerionlabs/format/numbers';
-import {useId, useRef, useState} from 'react';
+import {useId, useLayoutEffect, useRef, useState} from 'react';
 import type {CSSProperties, PointerEvent, RefObject} from 'react';
 import {useLocale} from 'react-aria-components';
 
 import {useEarlyInput} from '#/earlyInput.ts';
 import {joinUnit} from '#/numberText.ts';
 import {ResetButton} from '#/ResetButton.tsx';
-import {readThumbPx, useValueText} from '#/sliderInput.ts';
+import {readThumbPx, useTouchOwnership, useValueText} from '#/sliderInput.ts';
 import {
   checkTrack,
   computeKeyValue,
@@ -18,6 +18,7 @@ import {
 } from '#/sliderScale.ts';
 import type {SliderScale, SliderTrack} from '#/sliderScale.ts';
 import {SLIDER_VARS} from '#/theme/controlVars.ts';
+import type {ControlInteraction} from '#/types/controls.ts';
 import {useIsHydrated} from '#/useIsHydrated.ts';
 import {ValueBox} from '#/ValueBox.tsx';
 import {slider} from '#styled-system/recipes/index.js';
@@ -32,7 +33,6 @@ export type RangeValue = readonly [number, number];
 export type RangeSliderProps = {
   label: string;
   value: RangeValue;
-  onChange: (value: RangeValue) => void;
   min: number;
   max: number;
   /** Without one, the thumbs move freely and an arrow key moves one a hundredth of the span. */
@@ -45,7 +45,7 @@ export type RangeSliderProps = {
   isReversed?: boolean;
   /** Written after the pair, such as `km`. */
   unit?: string;
-};
+} & ControlInteraction<(value: RangeValue) => void>;
 
 type End = 'low' | 'high';
 
@@ -67,6 +67,7 @@ export function RangeSlider({
   label,
   value,
   onChange,
+  isDisabled = false,
   min,
   max,
   step,
@@ -78,19 +79,28 @@ export function RangeSlider({
   const track: SliderTrack = {min, max, step, scale, isReversed};
   checkTrack(label, track);
   const inputId = useId();
-  const lowRef = useRef<HTMLInputElement>(null);
-  const highRef = useRef<HTMLInputElement>(null);
-  const trackRef = useRef<HTMLDivElement>(null);
+  const {lowRef, highRef, trackRef, moveEnd, drag, reset} = useRangeInteraction({
+    track,
+    value,
+    defaultValue,
+    onChange,
+    isDisabled
+  });
   const isHydrated = useIsHydrated();
   const [low, high] = value;
 
-  const {move, moveEnd} = usePairMoves({value, onChange, lowRef, highRef, trackRef});
-  const drag = useThumbDrag({track, value, trackRef, lowRef, highRef, move});
-
   const classes = slider();
-  const thumbShared = {track, label, unit, className: classes.thumb, isDragHeld: drag.isHeld, moveEnd};
+  const thumbShared = {
+    track,
+    label,
+    unit,
+    className: classes.thumb,
+    isDisabled,
+    isDragHeld: drag.isHeld,
+    moveEnd
+  };
   return (
-    <div className={classes.root}>
+    <div className={classes.root} data-disabled={isDisabled ? '' : undefined}>
       <span className={classes.label}>{label}</span>
       <span className={classes.pair}>
         <ValueBox
@@ -99,6 +109,7 @@ export function RangeSlider({
           name={`${label}, low`}
           min={min}
           max={max}
+          isDisabled={isDisabled}
           className={classes.valueBox}
           onCommit={typed => moveEnd('low', typed)}
         />
@@ -109,6 +120,7 @@ export function RangeSlider({
           name={`${label}, high`}
           min={min}
           max={max}
+          isDisabled={isDisabled}
           className={classes.valueBox}
           onCommit={typed => moveEnd('high', typed)}
         />
@@ -120,6 +132,7 @@ export function RangeSlider({
           ref={trackRef}
           role="group"
           aria-label={label}
+          data-disabled={isDisabled ? '' : undefined}
           data-hydrated={isHydrated ? '' : undefined}
           data-dragging={drag.isDragging ? '' : undefined}
           style={computeFillVars(track, value)}
@@ -130,12 +143,10 @@ export function RangeSlider({
         </div>
         <ResetButton
           name={label}
+          isDisabled={isDisabled}
           isAtDefault={checkIsSamePair(value, defaultValue)}
           className={classes.reset}
-          onReset={() => {
-            onChange(defaultValue);
-            lowRef.current?.focus();
-          }}
+          onReset={reset}
         />
       </div>
     </div>
@@ -152,6 +163,7 @@ function RangeThumb({
   label,
   unit,
   className,
+  isDisabled,
   isDragHeld,
   moveEnd
 }: {
@@ -163,18 +175,25 @@ function RangeThumb({
   label: string;
   unit: string | undefined;
   className: string;
+  isDisabled: boolean;
   isDragHeld: () => boolean;
   moveEnd: (end: End, moved: number) => void;
 }) {
   const {locale} = useLocale();
   const valueText = joinUnit(formatControlValue(own, locale), unit);
+  const availability = isDisabled ? 'disabled' : 'enabled';
+  const canAcceptNativeChange = useTouchOwnership(inputRef, availability);
   useValueText(inputRef, valueText);
-  useEarlyInput(id, early => {
-    const position = Number(early);
-    if (Number.isFinite(position)) {
-      moveEnd(rangeEnd, computeNativeValue(track, position));
-    }
-  });
+  useEarlyInput(
+    id,
+    early => {
+      const position = Number(early);
+      if (Number.isFinite(position)) {
+        moveEnd(rangeEnd, computeNativeValue(track, position));
+      }
+    },
+    availability
+  );
   const native = computeNativeRange(track);
   return (
     <input
@@ -182,6 +201,7 @@ function RangeThumb({
       id={id}
       ref={inputRef}
       type="range"
+      disabled={isDisabled}
       dir={track.isReversed ? 'rtl' : undefined}
       aria-label={`${label}, ${rangeEnd}`}
       min={native.min}
@@ -193,11 +213,14 @@ function RangeThumb({
       suppressHydrationWarning
       onChange={event => {
         // A drag the track follows moves the thumbs itself.
-        if (!isDragHeld()) {
+        if (!isDisabled && !isDragHeld() && canAcceptNativeChange()) {
           moveEnd(rangeEnd, computeNativeValue(track, Number(event.currentTarget.value)));
         }
       }}
       onKeyDown={event => {
+        if (isDisabled) {
+          return;
+        }
         const next = computeKeyValue(track, own, event.key);
         if (next !== undefined) {
           event.preventDefault();
@@ -213,6 +236,38 @@ function RangeThumb({
  */
 
 /**
+ * Both thumbs share one accepted-value and gesture lifetime.
+ * @sideEffect Registers pair input effects.
+ */
+function useRangeInteraction({
+  track,
+  value,
+  defaultValue,
+  onChange,
+  isDisabled
+}: {
+  track: SliderTrack;
+  value: RangeValue;
+  defaultValue: RangeValue;
+  onChange: RangeSliderProps['onChange'];
+  isDisabled: boolean;
+}) {
+  const lowRef = useRef<HTMLInputElement>(null);
+  const highRef = useRef<HTMLInputElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const {move, moveEnd} = usePairMoves({value, onChange, isDisabled, lowRef, highRef, trackRef});
+  const drag = useThumbDrag({track, value, isDisabled, trackRef, lowRef, highRef, move});
+  const reset = (): void => {
+    if (isDisabled) {
+      return;
+    }
+    onChange?.(defaultValue);
+    lowRef.current?.focus();
+  };
+  return {lowRef, highRef, trackRef, moveEnd, drag, reset};
+}
+
+/**
  * How the pair moves, low then high whichever end moves past the other, with focus following the moved
  * end's thumb.
  * @sideEffect Calls `onChange` and moves focus.
@@ -220,12 +275,14 @@ function RangeThumb({
 function usePairMoves({
   value,
   onChange,
+  isDisabled,
   lowRef,
   highRef,
   trackRef
 }: {
   value: RangeValue;
-  onChange: (value: RangeValue) => void;
+  onChange: ((value: RangeValue) => void) | undefined;
+  isDisabled: boolean;
   lowRef: RefObject<HTMLInputElement | null>;
   highRef: RefObject<HTMLInputElement | null>;
   trackRef: RefObject<HTMLDivElement | null>;
@@ -233,10 +290,19 @@ function usePairMoves({
   // The pair last sent, with the value it was sent from. Moves heard in one commit, as both ends adopted
   // on hydration are, build on each other rather than on the value they all began from.
   const sentRef = useRef<{from: RangeValue; pair: RangeValue} | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (isDisabled) {
+      // Only the owner's accepted `value` crosses an unavailable interval.
+      sentRef.current = undefined;
+    }
+  }, [isDisabled]);
   const readPair = (): RangeValue => (sentRef.current?.from === value ? sentRef.current.pair : value);
 
   /** Sends the pair a moved end makes with the other, low then high, and focuses the moved end's thumb. */
   const move = (moved: number, other: number): void => {
+    if (isDisabled || onChange === undefined) {
+      return;
+    }
     const next: RangeValue = [Math.min(moved, other), Math.max(moved, other)];
     const [shownLow, shownHigh] = readPair();
     if (next[0] !== shownLow || next[1] !== shownHigh) {
@@ -266,6 +332,7 @@ function usePairMoves({
 function useThumbDrag({
   track,
   value,
+  isDisabled,
   trackRef,
   lowRef,
   highRef,
@@ -273,6 +340,7 @@ function useThumbDrag({
 }: {
   track: SliderTrack;
   value: RangeValue;
+  isDisabled: boolean;
   trackRef: RefObject<HTMLDivElement | null>;
   lowRef: RefObject<HTMLInputElement | null>;
   highRef: RefObject<HTMLInputElement | null>;
@@ -290,12 +358,26 @@ function useThumbDrag({
     dragRef.current = undefined;
     setIsDragging(false);
   };
+  useLayoutEffect(() => {
+    if (!isDisabled) {
+      return;
+    }
+    const held = dragRef.current;
+    dragRef.current = undefined;
+    if (held !== undefined) {
+      const element = trackRef.current;
+      if (element?.hasPointerCapture(held.pointerId)) {
+        element.releasePointerCapture(held.pointerId);
+      }
+      setIsDragging(false);
+    }
+  }, [isDisabled, trackRef]);
   return {
     isDragging,
     isHeld: (): boolean => dragRef.current !== undefined,
     trackHandlers: {
       onPointerDown: (event: PointerEvent<HTMLDivElement>): void => {
-        if (event.button !== 0) {
+        if (isDisabled || event.button !== 0) {
           return;
         }
         const at = readPointerValue(event.clientX);
@@ -314,7 +396,7 @@ function useThumbDrag({
         move(at, fixed);
       },
       onPointerMove: (event: PointerEvent<HTMLDivElement>): void => {
-        if (dragRef.current?.pointerId === event.pointerId) {
+        if (!isDisabled && dragRef.current?.pointerId === event.pointerId) {
           move(readPointerValue(event.clientX), dragRef.current.fixed);
         }
       },

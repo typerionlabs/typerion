@@ -1,12 +1,9 @@
-/*
- * What a slider's native inputs share, in the browser: the thumb's size for pointer math, and the value
- * text a screen reader hears.
- */
-
-import {useEffect} from 'react';
+import {useEffect, useLayoutEffect, useRef} from 'react';
 import type {RefObject} from 'react';
 
+import {EARLY_RANGE_TOUCH_ATTRIBUTE} from '#/earlyInput.ts';
 import {SLIDER_THUMB_REM} from '#/theme/controlVars.ts';
+import type {ControlAvailability} from '#/types/controls.ts';
 
 /*
  * Helpers.
@@ -30,4 +27,36 @@ export function useValueText(ref: RefObject<HTMLInputElement | null>, text: stri
       input.setAttribute('aria-valuetext', text);
     }
   }, [ref, text]);
+}
+
+/**
+ * A disabled interval retires a still-held pre-hydration touch until its real release.
+ * @sideEffect Registers exclusive touch ownership on `ref`.
+ */
+export function useTouchOwnership(
+  ref: RefObject<HTMLInputElement | null>,
+  availability: ControlAvailability
+): () => boolean {
+  const isCanceled = useRef(false);
+  useLayoutEffect(() => {
+    if (availability === 'disabled' && ref.current?.hasAttribute(EARLY_RANGE_TOUCH_ATTRIBUTE)) {
+      isCanceled.current = true;
+    }
+  }, [availability, ref]);
+  useEffect(() => {
+    const input = ref.current;
+    if (input === null) {
+      throw new Error('A slider rendered without its range input.');
+    }
+    const ownTouch = (event: TouchEvent): void => {
+      if (!input.matches(':disabled')) {
+        event.preventDefault();
+      }
+    };
+    input.addEventListener('touchstart', ownTouch, {passive: false});
+    return () => {
+      input.removeEventListener('touchstart', ownTouch);
+    };
+  }, [ref]);
+  return () => !isCanceled.current || ref.current?.hasAttribute(EARLY_RANGE_TOUCH_ATTRIBUTE) !== true;
 }
