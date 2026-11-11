@@ -6,8 +6,8 @@
 import * as v from 'valibot';
 
 import {displayPickSchema} from '#/schemas/chartPicks.ts';
-import {FIGURE_CAPS} from '#/schemas/limits.ts';
-import {tableDisplaySchema} from '#/schemas/tables.ts';
+import {FIGURE_CAPS, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
+import {chartDataSchema, recordedChartDataSchema, tableDisplaySchema} from '#/schemas/tables.ts';
 
 /*
  * Schemas.
@@ -82,7 +82,9 @@ export const chartRedrawSchema = v.strictObject({
 const vegaLiteDisplaySchema = v.strictObject({
   kind: v.literal('vega-lite'),
   specJson: v.pipe(v.string(), v.maxLength(FIGURE_CAPS['vega-lite'].length)),
-  pick: v.optional(displayPickSchema)
+  pick: v.optional(displayPickSchema),
+  data: v.optional(chartDataSchema),
+  dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
 });
 
 /** What a display frame draws. */
@@ -98,7 +100,10 @@ export const displayValueSchema = v.variant('kind', [
 /** Recorded figures retain their data, never a live retained-chart capability. */
 export const recordedFigureValueSchema = v.variant('kind', [
   v.strictObject({kind: v.literal('svg'), markup: svgMarkupSchema}),
-  v.omit(vegaLiteDisplaySchema, ['pick'])
+  v.strictObject({
+    ...v.omit(vegaLiteDisplaySchema, ['pick', 'data']).entries,
+    data: v.optional(recordedChartDataSchema)
+  })
 ]);
 
 /** A recorded image or first table page carries no live chart or table-query identity. */
@@ -153,5 +158,14 @@ export function computeRecordedDisplay(display: DisplayValue): RecordedDisplayVa
       pageRowIds: display.pageRowIds
     };
   }
-  return {kind: display.kind, specJson: display.specJson};
+  const data = display.data;
+  if (data === undefined) {
+    return {kind: display.kind, specJson: display.specJson, dataError: display.dataError};
+  }
+  return {
+    kind: display.kind,
+    specJson: display.specJson,
+    dataError: display.dataError,
+    data: {columns: data.columns, rows: data.rows, rowCount: data.rowCount}
+  };
 }

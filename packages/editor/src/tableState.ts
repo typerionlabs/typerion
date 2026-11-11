@@ -66,7 +66,8 @@ const numberMarks = new Map<string, NumberMarks>();
 export function computeTableQuery(
   ask: TableAsk,
   selectKey: {readonly key?: string} | undefined,
-  locale: string
+  locale: string,
+  pointProjection?: TableQuery['pointProjection']
 ): TableQuery {
   return {
     search: readRawNumberSearch(ask.search, locale),
@@ -75,8 +76,19 @@ export function computeTableQuery(
     pageIndex: ask.pageIndex,
     pageSize: ask.pageSize,
     withRowIds: selectKey === undefined ? undefined : {key: selectKey.key},
-    withPicks: selectKey === undefined ? undefined : true
+    withPicks: readWithPicks(selectKey, pointProjection),
+    pointProjection
   };
+}
+
+function readWithPicks(
+  selectKey: {readonly key?: string} | undefined,
+  pointProjection: TableQuery['pointProjection']
+): true | undefined {
+  if (selectKey !== undefined || pointProjection !== undefined) {
+    return true;
+  }
+  return undefined;
 }
 
 /**

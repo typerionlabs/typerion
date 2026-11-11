@@ -109,7 +109,12 @@ export function DisplayFrame({
   useEffect(() => {
     const frame = frameRef.current;
     if (isLoaded && frame !== null) {
-      showDisplay(frame, sandboxOrigin, display, theme ?? readFrameTheme());
+      if (display.kind === 'vega-lite' && (display.data !== undefined || display.dataError !== undefined)) {
+        const {data: _data, dataError: _dataError, ...figure} = display;
+        showDisplay(frame, sandboxOrigin, figure, theme ?? readFrameTheme());
+      } else {
+        showDisplay(frame, sandboxOrigin, display, theme ?? readFrameTheme());
+      }
     }
   }, [isLoaded, sandboxOrigin, display, theme]);
   useChartPicks({frameRef, sandboxOrigin, generation, isLoaded, picking});

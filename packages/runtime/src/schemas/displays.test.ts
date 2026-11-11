@@ -29,7 +29,7 @@ describe('recorded display data', () => {
     expect(v.is(recordedFigureValueSchema, display)).toBe(false);
   });
 
-  test('records the Vega spec without granting a live selection binding', () => {
+  test('records the Vega spec and first-page data without granting a live binding or table handle', () => {
     const display: DisplayValue = {
       kind: 'vega-lite',
       specJson: '{"mark":"point"}',
@@ -38,13 +38,34 @@ describe('recorded display data', () => {
         bindingId: 'live-chart',
         channels: ['x'],
         axes: [{kind: 'number', channel: 'x', title: 'Value', extent: [0, 10]}]
+      },
+      data: {
+        columns: [{name: 'value', align: 'end'}],
+        rows: [['8']],
+        rowCount: 40,
+        tableId: 9,
+        pagePoints: [{series: 0, index: 0}]
       }
     };
     const recorded = computeRecordedDisplay(display);
 
-    expect(recorded).toEqual({kind: 'vega-lite', specJson: display.specJson});
+    expect(recorded).toEqual({
+      kind: 'vega-lite',
+      specJson: display.specJson,
+      data: {columns: [{name: 'value', align: 'end'}], rows: [['8']], rowCount: 40}
+    });
     expect(v.is(recordedFigureValueSchema, display)).toBe(false);
     expect(v.is(recordedFigureValueSchema, recorded)).toBe(true);
+    if (recorded.kind !== 'vega-lite' || recorded.data === undefined) {
+      throw new Error('The record lost its chart data.');
+    }
+    expect(v.is(recordedFigureValueSchema, {...recorded, data: {...recorded.data, tableId: 9}})).toBe(false);
+    expect(
+      v.is(recordedFigureValueSchema, {
+        ...recorded,
+        data: {...recorded.data, pagePoints: [{series: 0, index: 0}]}
+      })
+    ).toBe(false);
   });
 
   test('keeps raw first-page data but cannot turn it into a live table or a whole-table asset', () => {

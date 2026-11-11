@@ -31,6 +31,15 @@ const TOO_LONG = 'x'.repeat(1001);
  * Tests.
  */
 
+test('a chart projection requests pick annotations without normal table identities', () => {
+  const projection = {tableId: 3, controlId: 4, bindingId: 'chart', only: [{series: 0, index: 2}]};
+  const query = computeTableQuery(FIRST_ASK, undefined, 'en-US', projection);
+
+  expect(query.pointProjection).toEqual(projection);
+  expect(query.withPicks).toBe(true);
+  expect(query.withRowIds).toBeUndefined();
+});
+
 test("a header's presses order its column ascending, then descending, then not at all", () => {
   const ascending = computeNextSorting([], 'mass', 'replace');
   const descending = computeNextSorting(ascending, 'mass', 'replace');

@@ -1,0 +1,369 @@
+import {checkIsControlValue} from '@typerionlabs/runtime';
+import type {
+  ChartPickPart,
+  ControlDescriptor,
+  ControlValue,
+  FigureValue,
+  TablePage,
+  TableQuery
+} from '@typerionlabs/runtime';
+import {Checkbox, chevronDownGlyph, chevronRightGlyph, NativeButton} from '@typerionlabs/ui';
+import {useEffect, useId, useRef, useState} from 'react';
+import type {ComponentProps} from 'react';
+
+import {DataTable} from '#/DataTable.tsx';
+import type {PickOutcome, TableDisplay} from '#/DataTable.tsx';
+import {DisplayFrame} from '#/DisplayFrame.tsx';
+import type {TablePicks} from '#/runStates.ts';
+import {css} from '#styled-system/css/index.js';
+
+/*
+ * Types.
+ */
+
+type ChartControl = Extract<ControlDescriptor, {kind: 'chartPick'}>;
+type Point = Extract<ChartPickPart, {kind: 'point'}>['point'];
+type Choice = 'follow' | 'off';
+type ChartTablePick = {
+  readonly control: ChartControl | undefined;
+  readonly points: readonly Point[];
+  readonly only: readonly Point[] | undefined;
+  readonly mode: 'one' | 'many' | undefined;
+  readonly chartChange: (value: ControlValue) => void;
+  readonly sendRows: (ids: readonly string[]) => PickOutcome;
+  readonly onOnlyChange: NonNullable<ComponentProps<typeof Checkbox>['onChange']>;
+};
+
+/*
+ * Constants.
+ */
+
+const ANNOUNCE_DELAY_MS = 600;
+const EMPTY_POINTS: readonly Point[] = [];
+
+/*
+ * Components.
+ */
+
+export function ChartData({
+  cellName,
+  sandboxOrigin,
+  figure,
+  control,
+  onQuery,
+  onControlChange
+}: {
+  cellName: string;
+  sandboxOrigin: string;
+  figure: Extract<FigureValue, {kind: 'vega-lite'}>;
+  control: Extract<ControlDescriptor, {kind: 'chartPick'}> | undefined;
+  onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
+  onControlChange: (controlId: number, value: ControlValue) => void;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+  const tableId = useId();
+  const data = figure.data;
+  const pick = useChartTablePick(control, data?.rowCount ?? 0, onControlChange);
+  const {points, mode, chartChange} = pick;
+  const pointKey = JSON.stringify(points);
+  const heard = useRef(pointKey);
+  const count = points.length;
+  const label = disclosureLabel(isOpen, count);
+  const glyph = isOpen ? chevronDownGlyph : chevronRightGlyph;
+
+  useEffect(() => {
+    if (heard.current === pointKey) {
+      return undefined;
+    }
+    heard.current = pointKey;
+    const message = describePick(count, data?.rowCount ?? 0);
+    const timer = window.setTimeout(() => setAnnouncement(message), ANNOUNCE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [pointKey, count, data?.rowCount]);
+
+  const picking = readPicking(control, chartChange);
+  if (data === undefined && figure.dataError === undefined) {
+    return (
+      <DisplayFrame cellName={cellName} sandboxOrigin={sandboxOrigin} display={figure} picking={picking} />
+    );
+  }
+  return (
+    <div className={chartData}>
+      <DisplayFrame cellName={cellName} sandboxOrigin={sandboxOrigin} display={figure} picking={picking} />
+      {mode === 'many' && (
+        <span className={srOnly} role="status">
+          {announcement}
+        </span>
+      )}
+      <NativeButton
+        className={disclosure}
+        variant="quiet"
+        size="sm"
+        glyph={glyph}
+        aria-expanded={isOpen}
+        aria-controls={tableId}
+        onPress={() => setIsOpen(current => !current)}
+      >
+        {label}
+      </NativeButton>
+      <div id={tableId} hidden={!isOpen} className={tableBox}>
+        {isOpen && <ChartDataTable cellName={cellName} figure={figure} pick={pick} onQuery={onQuery} />}
+      </div>
+    </div>
+  );
+}
+
+function ChartDataTable({
+  cellName,
+  figure,
+  pick,
+  onQuery
+}: {
+  cellName: string;
+  figure: Extract<FigureValue, {kind: 'vega-lite'}>;
+  pick: ChartTablePick;
+  onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
+}) {
+  const data = figure.data;
+  if (data === undefined) {
+    return <p role="alert">{figure.dataError}</p>;
+  }
+  const table: TableDisplay = {
+    kind: 'table',
+    columns: data.columns,
+    rows: data.rows,
+    rowCount: data.rowCount,
+    tableId: data.tableId
+  };
+  const {points, mode, only, onOnlyChange} = pick;
+  const count = points.length;
+  const picks: TablePicks = {rowIds: points.map(pointId), revision: 0, dropped: 0};
+  const source = readPickSource(pick.control, mode, data.tableId, only);
+  return (
+    <DataTable
+      cellName={cellName}
+      table={table}
+      picks={picks}
+      pickSource={source}
+      onQuery={onQuery}
+      onPick={pick.sendRows}
+      onMatch={() => 'refused'}
+      besideSearch={
+        mode !== undefined && (
+          <span className={pickedBar}>
+            <span>
+              {formatCount(count)} of {formatCount(data.rowCount)} picked
+            </span>
+            <Checkbox isSelected={only !== undefined} isDisabled={count === 0} onChange={onOnlyChange}>
+              Picked only
+            </Checkbox>
+          </span>
+        )
+      }
+    />
+  );
+}
+
+/*
+ * Styles.
+ */
+
+const chartData = css({display: 'flex', flexDirection: 'column', gap: 'authorControl.gap', minWidth: 'none'});
+const tableBox = css({minWidth: 'none', maxWidth: 'fill'});
+const disclosure = css({color: 'accent', alignSelf: 'flex-start', paddingInline: 'none'});
+const pickedBar = css({display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 'control.gap'});
+const srOnly = css({srOnly: true});
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Keeps the view restriction and submits checked chart-control moves. */
+function useChartTablePick(
+  control: ChartControl | undefined,
+  rowCount: number,
+  onControlChange: (controlId: number, value: ControlValue) => void
+): ChartTablePick {
+  const [choice, setChoice] = useState<Choice>('follow');
+  const [kept, setKept] = useState<readonly Point[] | undefined>();
+  const partIndex = findPointAxis(control);
+  const points = readControlPoints(control, partIndex);
+  const mode = readMode(control, partIndex);
+  const only = readRestriction(points.length, choice, kept, rowCount);
+  if (points.length === 0 && kept !== undefined) {
+    setKept(undefined);
+  }
+  const chartChange = (value: ControlValue): void => {
+    if (control === undefined) {
+      return;
+    }
+    if (choice !== 'off' && typeof value === 'object' && 'pick' in value) {
+      setKept(readNonempty(readPartPoints(value.pick[partIndex])));
+    }
+    onControlChange(control.id, value);
+  };
+  const sendRows = (ids: readonly string[]): PickOutcome => {
+    if (control === undefined) {
+      return 'refused';
+    }
+    const value = computeRowPick(control, partIndex, ids, mode);
+    if (value === undefined) {
+      return 'refused';
+    }
+    if (ids.length === 0) {
+      setKept(undefined);
+    }
+    onControlChange(control.id, value);
+    return 'sent';
+  };
+  const onOnlyChange: NonNullable<ComponentProps<typeof Checkbox>['onChange']> = isSelected => {
+    if (isSelected) {
+      setChoice('follow');
+      setKept(readNonempty(points));
+      return;
+    }
+    setChoice('off');
+    setKept(undefined);
+  };
+  return {control, points, only, mode, chartChange, sendRows, onOnlyChange};
+}
+
+function computeRowPick(
+  control: ChartControl,
+  partIndex: number,
+  ids: readonly string[],
+  mode: 'one' | 'many' | undefined
+): ControlValue | undefined {
+  if (mode === undefined || partIndex < 0) {
+    return undefined;
+  }
+  const part = makePart(ids.map(parsePointId), mode);
+  const value = {
+    bindingId: control.bindingId,
+    pick: control.value.map((current, index) => {
+      if (index === partIndex) {
+        return part;
+      }
+      return current;
+    })
+  };
+  if (!checkIsControlValue(control, value)) {
+    return undefined;
+  }
+  return value;
+}
+
+function readPicking(control: ChartControl | undefined, onChange: (value: ControlValue) => void) {
+  if (control === undefined) {
+    return undefined;
+  }
+  return {control, onChange};
+}
+
+function findPointAxis(control: ChartControl | undefined): number {
+  if (control === undefined) {
+    return -1;
+  }
+  return control.axes.findIndex(axis => axis.kind === 'point' || axis.kind === 'points');
+}
+
+function readMode(control: ChartControl | undefined, index: number): 'one' | 'many' | undefined {
+  const axis = control?.axes[index];
+  if (axis?.kind === 'point') {
+    return 'one';
+  }
+  if (axis?.kind === 'points') {
+    return 'many';
+  }
+  return undefined;
+}
+
+function readControlPoints(control: ChartControl | undefined, index: number): readonly Point[] {
+  return readPartPoints(control?.value[index]);
+}
+
+function readPartPoints(part: ChartPickPart | undefined): readonly Point[] {
+  if (part?.kind === 'point') {
+    return [part.point];
+  }
+  if (part?.kind === 'points') {
+    return part.points;
+  }
+  return EMPTY_POINTS;
+}
+
+function readNonempty(points: readonly Point[]): readonly Point[] | undefined {
+  if (points.length === 0) {
+    return undefined;
+  }
+  return points;
+}
+
+function readRestriction(
+  count: number,
+  choice: Choice,
+  kept: readonly Point[] | undefined,
+  rowCount: number
+): readonly Point[] | undefined {
+  if (count === 0 || choice === 'off' || kept === undefined) {
+    return undefined;
+  }
+  if (kept.every(point => point.index < rowCount)) {
+    return kept;
+  }
+  return kept.filter(point => point.index < rowCount);
+}
+
+function readPickSource(
+  control: ChartControl | undefined,
+  mode: 'one' | 'many' | undefined,
+  tableId: number,
+  only: readonly Point[] | undefined
+) {
+  if (control === undefined || mode === undefined) {
+    return undefined;
+  }
+  return {mode, pointProjection: {tableId, controlId: control.id, bindingId: control.bindingId, only}};
+}
+
+function pointId(point: Point): string {
+  return `${point.series}:${point.index}`;
+}
+
+function parsePointId(id: string): Point {
+  const separator = id.indexOf(':');
+  return {series: Number(id.slice(0, separator)), index: Number(id.slice(separator + 1))};
+}
+
+function makePart(points: readonly Point[], mode: 'one' | 'many'): ChartPickPart {
+  const first = points[0];
+  if (first === undefined) {
+    return {kind: 'all'};
+  }
+  if (mode === 'one') {
+    return {kind: 'point', point: first};
+  }
+  return {kind: 'points', points};
+}
+
+function disclosureLabel(isOpen: boolean, count: number): string {
+  if (isOpen) {
+    return 'Hide data';
+  }
+  if (count === 0) {
+    return 'Show data';
+  }
+  return `Show ${formatCount(count)} picked`;
+}
+
+function describePick(count: number, total: number): string {
+  if (count === 0) {
+    return 'Pick cleared, showing everything';
+  }
+  return `${formatCount(count)} of ${formatCount(total)} picked`;
+}
+
+function formatCount(count: number): string {
+  return count.toLocaleString();
+}

@@ -1,6 +1,6 @@
 import {afterEach, expect, test, vi} from 'vite-plus/test';
 
-import {admitPickMessage, checkPickMetadataBudget} from '#/lib/chartPickAdmission.ts';
+import {admitPickMessage, checkPickMetadataBudget, computeTablePoints} from '#/lib/chartPickAdmission.ts';
 import {MEBIBYTE} from '#/schemas/limits.ts';
 
 /*
@@ -69,6 +69,34 @@ test('charges malformed traversals across callers and resets the window', () => 
   expect(admitPickMessage({type: 'exports-changed', exports: [{value: valid}]})).toBe(true);
   vi.setSystemTime(11_000);
   expect(admitPickMessage(valid)).toBe(true);
+});
+
+test('bounds chart projection requests and responses before reading oversized point lists', () => {
+  const points: unknown[] = [];
+  points.length = 200_000;
+  const read = vi.fn(() => ({series: 0, index: 0}));
+  Object.defineProperty(points, '0', {get: read});
+  expect(
+    checkPickMetadataBudget(
+      {
+        type: 'query-table',
+        query: {pointProjection: {tableId: 1, controlId: 0, bindingId: 'chart', only: points}}
+      },
+      'message'
+    )
+  ).toBe(false);
+  expect(checkPickMetadataBudget({type: 'table-page', page: {rowPoints: points}}, 'message')).toBe(false);
+  expect(checkPickMetadataBudget({event: {display: {data: {pagePoints: points}}}}, 'message')).toBe(false);
+  expect(read).not.toHaveBeenCalled();
+});
+
+test('refuses an oversized matching projection before reading source indices instead of returning a prefix', () => {
+  const rows: number[] = [];
+  rows.length = 200_000;
+  const read = vi.fn(() => 0);
+  Object.defineProperty(rows, '0', {get: read});
+  expect(computeTablePoints(rows, [])).toBeUndefined();
+  expect(read).not.toHaveBeenCalled();
 });
 
 /*

@@ -62,13 +62,14 @@ const chartBinsSchema = v.strictObject({
   ),
   closed: v.picklist(['start', 'end'])
 });
-const chartPointSchema = v.strictObject({series: index, index});
+export const chartPointSchema = v.strictObject({series: index, index});
+export const chartPointsSchema = withMetadataBudget(bounded(chartPointSchema), 'points');
 export const chartPickPartSchema = v.variant('kind', [
   v.strictObject({kind: v.literal('all')}),
   v.strictObject({kind: v.literal('range'), range: pair, open: v.optional(v.picklist(['start', 'end']))}),
   v.strictObject({kind: v.literal('categories'), categories}),
   v.strictObject({kind: v.literal('point'), point: chartPointSchema}),
-  v.strictObject({kind: v.literal('points'), points: bounded(chartPointSchema)})
+  v.strictObject({kind: v.literal('points'), points: chartPointsSchema})
 ]);
 export const chartPickPartsSchema = withMetadataBudget(bounded(chartPickPartSchema, 2), 'parts');
 export const chartPickAxisSchema = v.variant('kind', [

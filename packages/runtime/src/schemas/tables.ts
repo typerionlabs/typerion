@@ -6,6 +6,9 @@
 
 import * as v from 'valibot';
 
+import {checkPickMetadataBudget} from '#/lib/chartPickAdmission.ts';
+import {bindingIdSchema, chartPointSchema, chartPointsSchema} from '#/schemas/chartPicks.ts';
+import {controlIdSchema} from '#/schemas/controls.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 
 /*
@@ -70,6 +73,21 @@ const tableIdSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 
 const pageRowIdsSchema = computeCappedList(v.pipe(v.string(), v.maxLength(MAX_ROW_ID_LENGTH)), MAX_PAGE_SIZE);
 
+const pagePointsSchema = computeCappedList(chartPointSchema, MAX_PAGE_SIZE);
+
+const pointProjectionObjectSchema = v.strictObject({
+  tableId: tableIdSchema,
+  controlId: controlIdSchema,
+  bindingId: bindingIdSchema,
+  only: v.optional(chartPointsSchema)
+});
+const pointProjectionSchema = v.pipe(
+  v.custom<v.InferInput<typeof pointProjectionObjectSchema>>(input =>
+    checkPickMetadataBudget(input, 'projection')
+  ),
+  pointProjectionObjectSchema
+);
+
 /** How a reader picks rows: one or many, each known by its `key` column's text, or by all of its text. */
 const tableSelectionSchema = v.strictObject({
   mode: v.picklist(SELECT_MODES),
@@ -87,6 +105,21 @@ export const tableDisplaySchema = v.strictObject({
   /** Each shown row's identity, for a table a reader selects from, since a row's text may be cut. */
   pageRowIds: v.optional(pageRowIdsSchema)
 });
+
+export const chartDataSchema = v.pipe(
+  v.strictObject({
+    ...v.omit(tableDisplaySchema, ['kind', 'selection', 'pageRowIds']).entries,
+    pagePoints: v.optional(pagePointsSchema)
+  }),
+  v.check(page => checkArePagePointsAligned(page), 'Each displayed row must name its own chart point.')
+);
+
+export const recordedChartDataSchema = v.omit(tableDisplaySchema, [
+  'kind',
+  'selection',
+  'pageRowIds',
+  'tableId'
+]);
 
 const columnFilterSchema = v.variant('kind', [
   v.strictObject({column: textSchema, kind: v.literal('text'), contains: textSchema}),
@@ -135,10 +168,12 @@ export const tableQuerySchema = v.strictObject({
    * Asks which rows the reader picked too, for a table a reader selects from, as the runtime resolved
    * their picks, so a match draws its checks without naming its rows.
    */
-  withPicks: v.optional(v.literal(true))
+  withPicks: v.optional(v.literal(true)),
+  /** Projects original chart points, optionally restricting the view without changing the pick. */
+  pointProjection: v.optional(pointProjectionSchema)
 });
 
-export const tablePageSchema = v.strictObject({
+const tablePageObjectSchema = v.strictObject({
   rows: textRowsSchema,
   rowCount: rowCountSchema,
   /** The table this page is of, as its display named it. */
@@ -150,8 +185,20 @@ export const tablePageSchema = v.strictObject({
   /** Whether each row of the page is picked, when asked for with `withPicks`. */
   pagePicked: v.optional(computeCappedList(v.boolean(), MAX_PAGE_SIZE)),
   /** How many picked rows the search and filters keep, and how many the table holds in all. */
-  pickedCount: v.optional(v.strictObject({kept: rowCountSchema, total: rowCountSchema}))
+  pickedCount: v.optional(v.strictObject({kept: rowCountSchema, total: rowCountSchema})),
+  pagePoints: v.optional(pagePointsSchema),
+  rowPoints: v.optional(chartPointsSchema)
 });
+
+export const tablePageSchema = v.pipe(
+  v.custom<v.InferInput<typeof tablePageObjectSchema>>(input => checkPickMetadataBudget(input, 'page')),
+  tablePageObjectSchema,
+  v.check(page => checkArePagePointsAligned(page), 'Each displayed row must name its own chart point.'),
+  v.check(
+    page => checkAreRowPointsComplete(page),
+    'A matching point projection must include every matching row.'
+  )
+);
 
 /*
  * Inferred types.
@@ -187,6 +234,20 @@ export type TableData = {
 /*
  * Helpers.
  */
+
+function checkArePagePointsAligned(page: {
+  readonly rows: readonly unknown[];
+  readonly pagePoints?: readonly unknown[] | undefined;
+}): boolean {
+  return page.pagePoints === undefined || page.pagePoints.length === page.rows.length;
+}
+
+function checkAreRowPointsComplete(page: {
+  readonly rowCount: number;
+  readonly rowPoints?: readonly unknown[] | undefined;
+}): boolean {
+  return page.rowPoints === undefined || page.rowPoints.length === page.rowCount;
+}
 
 /** A list of at most `max` items, its length checked first, so a forged list of millions costs nothing. */
 function computeCappedList<T extends v.GenericSchema>(item: T, max: number) {

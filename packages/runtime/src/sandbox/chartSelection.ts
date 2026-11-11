@@ -158,7 +158,7 @@ export function createChartPick({
 
   function readSourceRows(): readonly Readonly<Record<string, unknown>>[] {
     if (isPoint) {
-      return captureSourceRows(spec);
+      return captureSourceRows(spec) ?? [];
     }
     return [];
   }
@@ -367,10 +367,12 @@ function readXField(spec: ChartSpec): string | undefined {
 }
 
 /** @sideEffect Captures row order and declared columns while retaining each source row's identity. */
-function captureSourceRows(spec: ChartSpec): readonly Readonly<Record<string, unknown>>[] {
+export function captureSourceRows(
+  spec: Readonly<Record<string, unknown>>
+): readonly Readonly<Record<string, unknown>>[] | undefined {
   const source = readSpecRows(spec);
   if (source === undefined) {
-    return [];
+    return undefined;
   }
   const rows = source.slice();
   const columns = readTableColumns(source);

@@ -26,6 +26,7 @@ import type {RunDependencies} from '#/schemas/capturedGraph.ts';
 import {MAX_FRAME_HEIGHT} from '#/schemas/limits.ts';
 import {EXPORT_PREVIEW_MS, MAX_DROP_CELLS, runtimeEnvelopeSchema} from '#/schemas/messages.ts';
 import type {FrameTheme, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
+import type {TableQuery} from '#/schemas/tables.ts';
 import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '#/theme.ts';
 
 /*
@@ -3328,7 +3329,7 @@ export const real = true;`
   });
 
   test(
-    'a real chart pick re-runs its R consumer through the runtime host',
+    'chart-table queries keep original points and only chart picks re-run their R consumer',
     async () => {
       const runtime = startRuntime();
       await runAndWait(runtime, [
@@ -3352,16 +3353,57 @@ total <- sum(cell.chart::picked$rows$x)`
       const chart = runtime.messages.find(
         message => message.type === 'cell-finished' && message.name === 'chart'
       );
-      const control =
-        chart?.type === 'cell-finished'
-          ? chart.controls.find(candidate => candidate.kind === 'chartPick')
-          : undefined;
+      if (
+        chart?.type !== 'cell-finished' ||
+        chart.display?.kind !== 'vega-lite' ||
+        chart.display.data === undefined
+      ) {
+        throw new Error('The chart did not publish its table backing.');
+      }
+      const control = chart.controls.find(candidate => candidate.kind === 'chartPick');
       if (control?.kind !== 'chartPick') {
         throw new Error('The chart did not publish its pick control.');
       }
       expect(runtime.messages.flatMap(message => readExport(message, 'consumer', 'total') ?? [])).toEqual([
         '0'
       ]);
+
+      const projection = {
+        tableId: chart.display.data.tableId,
+        controlId: control.id,
+        bindingId: control.bindingId
+      };
+      const query: TableQuery = {
+        search: '',
+        filters: [],
+        sorting: [{column: 'x', isDescending: true}],
+        pageIndex: 0,
+        pageSize: 1,
+        withPicks: true,
+        pointProjection: projection
+      };
+      expect(await runtime.host.queryTable('chart', query)).toMatchObject({
+        rows: [['3', '8']],
+        rowCount: 3,
+        pagePoints: [{series: 0, index: 2}],
+        rowPoints: [
+          {series: 0, index: 2},
+          {series: 0, index: 1},
+          {series: 0, index: 0}
+        ],
+        pagePicked: [false],
+        pickedCount: {kept: 0, total: 0}
+      });
+      const invalidScopes = [
+        {...projection, tableId: projection.tableId + 1},
+        {...projection, controlId: projection.controlId + 1},
+        {...projection, bindingId: 'retired-chart'},
+        {...projection, only: [{series: 1, index: 0}]},
+        {...projection, only: [{series: 0, index: 3}]}
+      ];
+      for (const pointProjection of invalidScopes) {
+        expect(await runtime.host.queryTable('chart', {...query, pointProjection})).toBeUndefined();
+      }
 
       runtime.host.setControl('chart', control.id, {
         bindingId: control.bindingId,
@@ -3376,6 +3418,28 @@ total <- sum(cell.chart::picked$rows$x)`
         ]
       });
       await runtime.waitFor(message => readExport(message, 'consumer', 'total') === '4');
+
+      const restricted = {
+        ...query,
+        pointProjection: {
+          ...projection,
+          only: [
+            {series: 0, index: 0},
+            {series: 0, index: 2}
+          ]
+        }
+      };
+      expect(await runtime.host.queryTable('chart', {...restricted, pageIndex: 1})).toMatchObject({
+        rows: [['1', '2']],
+        rowCount: 2,
+        pagePoints: [{series: 0, index: 0}],
+        rowPoints: [
+          {series: 0, index: 2},
+          {series: 0, index: 0}
+        ],
+        pagePicked: [true],
+        pickedCount: {kept: 2, total: 2}
+      });
 
       expect(runtime.messages.flatMap(message => readExport(message, 'consumer', 'total') ?? [])).toEqual([
         '0',

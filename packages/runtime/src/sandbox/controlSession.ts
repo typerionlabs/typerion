@@ -46,6 +46,8 @@ export type ControlSession = {
    * @sideEffect May set controls' signals, which notifies their readers.
    */
   readonly finish: (namespace: Readonly<Record<string, unknown>>) => ControlDescriptor[];
+  /** The current descriptor without reconciling the body's kept values. */
+  readonly read: (controlId: number) => ControlDescriptor | undefined;
   /**
    * Takes the host's move. False when the control can't take the value, such as text for a slider.
    * @sideEffect Sets the control's signal, or holds the move for a control not made yet.
@@ -231,6 +233,13 @@ export function createControlSession(
         releaseStarts();
       }
       return records.map(record => record.describe(record.label ?? exportNameByRecord.get(record)));
+    },
+    read: controlId => {
+      const record = records[controlId];
+      if (record === undefined) {
+        return undefined;
+      }
+      return record.describe(record.label ?? exportNameByRecord.get(record));
     },
     setControl: (controlId, value) => {
       if (mode === 'body' && !state.hasReconciled) {

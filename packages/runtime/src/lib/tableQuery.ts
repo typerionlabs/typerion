@@ -9,6 +9,7 @@
  *   Missing values sort last in either direction, and rows that tie keep their order.
  */
 
+import {computeTablePoints} from '#/lib/chartPickAdmission.ts';
 import {computeKeyIndex, computeRowId} from '#/lib/tableRowIds.ts';
 import {MAX_CELL_TEXT_LENGTH, MAX_ROW_IDS, MAX_ROW_IDS_LENGTH} from '#/schemas/tables.ts';
 import type {TableData, TablePage, TableQuery} from '#/schemas/tables.ts';
@@ -40,7 +41,8 @@ export function queryTableData(data: TableData, query: TableQuery, picked?: Read
     query.filters.length === 0 &&
     query.sorting.length === 0 &&
     query.withRowIds === undefined &&
-    query.withPicks === undefined;
+    query.withPicks === undefined &&
+    query.pointProjection === undefined;
   if (isPlainPage) {
     const start = query.pageIndex * query.pageSize;
     const length = Math.max(0, Math.min(query.pageSize, data.rowCount - start));
@@ -51,7 +53,7 @@ export function queryTableData(data: TableData, query: TableQuery, picked?: Read
     };
   }
   const index = computeColumnIndex(data);
-  const kept = keepRows(data, query, index);
+  const kept = keepRows(data, query, index, query.pointProjection?.only);
   const sorting = query.sorting.flatMap(({column, isDescending}) => {
     const position = index.get(column);
     return position === undefined ? [] : [{position, direction: isDescending ? -1 : 1}];
@@ -65,7 +67,8 @@ export function queryTableData(data: TableData, query: TableQuery, picked?: Read
     tableId: data.tableId
   };
   const askedPicks = query.withPicks === undefined ? undefined : picked;
-  const withPicks = addPicks(page, {shown, sorted, picked: askedPicks});
+  const projected = addPointProjection(page, shown, sorted, query.pointProjection);
+  const withPicks = addPicks(projected, {shown, sorted, picked: askedPicks});
   if (query.withRowIds === undefined) {
     return withPicks;
   }
@@ -110,6 +113,23 @@ export function computePageRow(row: readonly (string | undefined)[]): string[] {
   });
 }
 
+function addPointProjection(
+  page: TablePage,
+  shown: readonly number[],
+  sorted: readonly number[],
+  projection: TableQuery['pointProjection']
+): TablePage {
+  if (projection === undefined) {
+    return page;
+  }
+  const pagePoints = shown.map(index => ({series: 0, index}));
+  const rowPoints = computeTablePoints(sorted, pagePoints);
+  if (rowPoints === undefined) {
+    return {...page, pagePoints};
+  }
+  return {...page, pagePoints, rowPoints};
+}
+
 /** A query that didn't ask, or a table no reader selects from, has no picks to answer with. */
 function addPicks(
   page: TablePage,
@@ -140,7 +160,8 @@ function computeColumnIndex(data: TableData): ReadonlyMap<string, number> {
 function keepRows(
   data: TableData,
   query: Pick<TableQuery, 'search' | 'filters'>,
-  index: ReadonlyMap<string, number>
+  index: ReadonlyMap<string, number>,
+  only?: readonly {readonly series: number; readonly index: number}[]
 ): readonly number[] {
   const needle = query.search.trim().toLowerCase();
   const filters = query.filters.flatMap(filter => {
@@ -148,7 +169,11 @@ function keepRows(
     return position === undefined ? [] : [{position, filter}];
   });
   const kept: number[] = [];
+  const restricted = readRestriction(only);
   for (let rowIndex = 0; rowIndex < data.rowCount; rowIndex += 1) {
+    if (restricted !== undefined && !restricted.has(rowIndex)) {
+      continue;
+    }
     const isFound =
       needle === '' || data.columns.some((_, column) => checkHolds(data.readCell(rowIndex, column), needle));
     if (isFound && filters.every(({position, filter}) => checkPasses(data, rowIndex, position, filter))) {
@@ -158,23 +183,34 @@ function keepRows(
   return kept;
 }
 
+function readRestriction(
+  only: readonly {readonly series: number; readonly index: number}[] | undefined
+): ReadonlySet<number> | undefined {
+  if (only === undefined) {
+    return undefined;
+  }
+  const indices = new Set<number>();
+  for (const point of only) {
+    indices.add(point.index);
+  }
+  return indices;
+}
+
 function sortRows(data: TableData, kept: readonly number[], sorting: readonly Sort[]): readonly number[] {
-  const lowered = new Map<number, readonly (string | undefined)[]>();
-  const readLowered = (position: number): readonly (string | undefined)[] => {
+  const lowered = new Map<number, ReadonlyMap<number, string | undefined>>();
+  const readLowered = (position: number): ReadonlyMap<number, string | undefined> => {
     const known = lowered.get(position);
     if (known !== undefined) {
       return known;
     }
-    const column = Array.from({length: data.rowCount}, (_, row) =>
-      data.readCell(row, position)?.toLowerCase()
-    );
+    const column = new Map(kept.map(row => [row, data.readCell(row, position)?.toLowerCase()]));
     lowered.set(position, column);
     return column;
   };
   const compareBy = ({position, direction}: Sort, a: number, b: number): number => {
     if (data.columns[position]?.align !== 'end') {
       const texts = readLowered(position);
-      return compareMissingLast(texts[a], texts[b], direction, compareCodePoints);
+      return compareMissingLast(texts.get(a), texts.get(b), direction, compareCodePoints);
     }
     return compareMissingLast(
       data.readNumber(a, position),

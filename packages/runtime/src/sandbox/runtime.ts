@@ -74,6 +74,7 @@ import type {
 } from '#/sandbox/workerLane.ts';
 import {readParentOrigin} from '#/sandboxConfig.ts';
 import type {RunDependencies} from '#/schemas/capturedGraph.ts';
+import type {ChartPickPart, ChartPoint, DisplayPick} from '#/schemas/chartPicks.ts';
 import {checkIsDrawableControl, findUnheldControl} from '#/schemas/controls.ts';
 import type {
   ControlDescriptor,
@@ -100,7 +101,7 @@ import type {
   RunCell,
   RuntimeMessage
 } from '#/schemas/messages.ts';
-import type {TableData, TableSelection} from '#/schemas/tables.ts';
+import type {TableData, TablePage, TableQuery, TableSelection} from '#/schemas/tables.ts';
 
 /*
  * Types.
@@ -177,6 +178,9 @@ type AsyncCellMessageBody = Exclude<
 type CellGeneration = Extract<HostMessage, {readonly type: 'run'}>['cellGenerations'][number];
 
 type ChartQuery = Extract<HostMessage, {readonly type: 'redraw-chart'}>;
+
+type ChartPickControl = Extract<ControlDescriptor, {kind: 'chartPick'}>;
+type ChartPointProjection = NonNullable<TableQuery['pointProjection']>;
 
 type ChartIdentity = {
   readonly specJson: string;
@@ -818,15 +822,139 @@ function checkIsNativeLanguage(language: CellLanguage): language is LaneLanguage
   return language === 'python' || language === 'r';
 }
 
-/**
- * A cell with no table, as one that hasn't run or shows something else, answers with no page.
- * @sideEffect Posts the page to the host.
- */
+/** @sideEffect Answers only against the current table and, for chart points, its current control. */
 function answerTableQuery(message: Extract<HostMessage, {readonly type: 'query-table'}>): void {
-  const table = runByCell.get(message.cellName)?.readTable();
-  const picked = tableSelections.readPicked(message.cellName);
-  const page = table === undefined ? undefined : queryTableData(table, message.query, picked);
+  const page = readRequestedTablePage(message.cellName, message.query);
   postToHost({type: 'table-page', requestId: message.requestId, page});
+}
+
+function readRequestedTablePage(cellName: string, query: TableQuery): TablePage | undefined {
+  const cellRun = runByCell.get(cellName);
+  const table = cellRun?.readTable();
+  if (cellRun === undefined || table === undefined) {
+    return undefined;
+  }
+  if (query.pointProjection === undefined) {
+    return queryTableData(table, query, tableSelections.readPicked(cellName));
+  }
+  return readProjectedTablePage(cellRun, table, query, query.pointProjection);
+}
+
+function readProjectedTablePage(
+  cellRun: CellRun,
+  table: TableData,
+  query: TableQuery,
+  projection: ChartPointProjection
+): TablePage | undefined {
+  const picked = readChartTablePick(cellRun, table, projection);
+  if (picked === undefined) {
+    return undefined;
+  }
+  return queryTableData(table, query, picked);
+}
+
+function readChartTablePick(
+  cellRun: CellRun,
+  table: TableData,
+  projection: ChartPointProjection
+): ReadonlySet<number> | undefined {
+  const control = readChartTableControl(cellRun, table, projection);
+  if (control === undefined) {
+    return undefined;
+  }
+  if (projection.only?.some(point => point.series !== 0 || point.index >= table.rowCount)) {
+    return undefined;
+  }
+  const axisIndex = control.axes.findIndex(axis => axis.kind === 'point' || axis.kind === 'points');
+  return readPickedPointRows(control.value[axisIndex]);
+}
+
+function readChartTableControl(
+  cellRun: CellRun,
+  table: TableData,
+  projection: ChartPointProjection
+): ChartPickControl | undefined {
+  const display = cellRun.readDisplay();
+  if (display?.kind !== 'vega-lite') {
+    return undefined;
+  }
+  if (!checkMatchesChartTable(display, table, projection)) {
+    return undefined;
+  }
+  return readChartPointControl(cellRun.controls.read(projection.controlId), table, projection);
+}
+
+function checkMatchesChartTable(
+  display: Extract<FigureValue, {kind: 'vega-lite'}>,
+  table: TableData,
+  projection: ChartPointProjection
+): boolean {
+  const {data, pick} = display;
+  if (data === undefined || pick === undefined) {
+    return false;
+  }
+  if (data.tableId !== table.tableId) {
+    return false;
+  }
+  return checkMatchesChartProjection(pick, data.tableId, projection);
+}
+
+function checkMatchesChartProjection(
+  pick: DisplayPick,
+  tableId: number,
+  projection: ChartPointProjection
+): boolean {
+  return (
+    tableId === projection.tableId &&
+    pick.controlId === projection.controlId &&
+    pick.bindingId === projection.bindingId
+  );
+}
+
+function readChartPointControl(
+  control: ControlDescriptor | undefined,
+  table: TableData,
+  projection: ChartPointProjection
+): ChartPickControl | undefined {
+  if (!checkIsChartPickControl(control)) {
+    return undefined;
+  }
+  if (control.bindingId !== projection.bindingId || control.rowCount !== table.rowCount) {
+    return undefined;
+  }
+  return control;
+}
+
+function readPickedPointRows(part: ChartPickPart | undefined): ReadonlySet<number> | undefined {
+  if (part === undefined) {
+    return undefined;
+  }
+  if (part.kind === 'all') {
+    return new Set<number>();
+  }
+  return readExplicitPointRows(part);
+}
+
+function checkIsChartPickControl(control: ControlDescriptor | undefined): control is ChartPickControl {
+  return control?.kind === 'chartPick';
+}
+
+function readExplicitPointRows(part: ChartPickPart): ReadonlySet<number> | undefined {
+  if (part.kind === 'point') {
+    return new Set<number>().add(part.point.index);
+  }
+  if (part.kind === 'points') {
+    return collectPointRows(part.points);
+  }
+  return undefined;
+}
+
+function collectPointRows(points: readonly ChartPoint[]): ReadonlySet<number> {
+  const picked = new Set<number>();
+  for (const point of points) {
+    picked.add(point.index);
+  }
+  return picked;
 }
 
 /** @sideEffect Redraws only the figure and incarnation named by the checked request. */

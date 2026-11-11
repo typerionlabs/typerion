@@ -1,6 +1,6 @@
 import {expect, test} from 'vite-plus/test';
 
-import {createChartPick} from '#/sandbox/chartSelection.ts';
+import {captureSourceRows, createChartPick} from '#/sandbox/chartSelection.ts';
 import {createControlSession} from '#/sandbox/controlSession.ts';
 import {computeVegaAxes} from '#/sandbox/display/vegaAxes.ts';
 import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
@@ -8,6 +8,19 @@ import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
 /*
  * Tests.
  */
+
+test('captures named source order and retains authored row identities and columns', () => {
+  const columns = [{name: '__row', type: 'text', hasBlank: false}] as const;
+  const first = {__row: 'same'};
+  const second = {__row: 'same'};
+  const rows = attachTableColumns([first, second], columns);
+  const captured = captureSourceRows({data: {name: 'source'}, datasets: {source: rows}});
+  expect(captured).not.toBe(rows);
+  expect(captured?.[0]).toBe(first);
+  expect(captured?.[1]).toBe(second);
+  expect(readTableColumns(captured ?? [])).toEqual(columns);
+  expect(captureSourceRows({data: {url: 'data.csv'}})).toBeUndefined();
+});
 
 test('restores a point into the new rows but rejects retired and foreign figure moves', async () => {
   const rows = [

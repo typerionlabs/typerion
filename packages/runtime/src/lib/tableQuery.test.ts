@@ -175,6 +175,97 @@ describe('queryTableData', () => {
     expect(page.rows[0]?.[0]).toHaveLength(MAX_CELL_TEXT_LENGTH + 1);
     expect(page.rowIds).toBeUndefined();
   });
+  test('restricts source points before filtering, sorting, paging and counting', () => {
+    const page = queryTableData(
+      CITIES,
+      ask({
+        search: 'm',
+        sorting: [{column: 'high', isDescending: true}],
+        pageSize: 1,
+        pageIndex: 1,
+        pointProjection: {
+          tableId: CITIES.tableId,
+          controlId: 0,
+          bindingId: 'chart',
+          only: [
+            {series: 0, index: 1},
+            {series: 0, index: 3},
+            {series: 0, index: 4}
+          ]
+        },
+        withPicks: true
+      }),
+      new Set([1, 4])
+    );
+    expect(page.rowCount).toBe(3);
+    expect(page.rows[0]?.[0]).toBe('Miami');
+    expect(page.pagePoints).toEqual([{series: 0, index: 1}]);
+    expect(page.rowPoints).toEqual([
+      {series: 0, index: 4},
+      {series: 0, index: 1},
+      {series: 0, index: 3}
+    ]);
+    expect(page.pagePicked).toEqual([true]);
+    expect(page.pickedCount).toEqual({kept: 2, total: 2});
+  });
+
+  test('an empty point restriction yields an empty page and complete empty projection', () => {
+    const page = queryTableData(
+      CITIES,
+      ask({
+        pointProjection: {tableId: CITIES.tableId, controlId: 0, bindingId: 'chart', only: []}
+      })
+    );
+    expect(page).toMatchObject({rowCount: 0, rows: [], pagePoints: [], rowPoints: []});
+  });
+
+  test('projects duplicate long cells by source position rather than displayed text', () => {
+    const text = 'a'.repeat(MAX_CELL_TEXT_LENGTH + 10);
+    const data = makeCities([
+      [text, 1],
+      [text, 1]
+    ]);
+    const page = queryTableData(
+      data,
+      ask({
+        sorting: [{column: 'city', isDescending: false}],
+        pointProjection: {tableId: data.tableId, controlId: 0, bindingId: 'chart'}
+      })
+    );
+    expect(page.rows[0]).toEqual(page.rows[1]);
+    expect(page.pagePoints).toEqual([
+      {series: 0, index: 0},
+      {series: 0, index: 1}
+    ]);
+    expect(page.rowPoints).toEqual(page.pagePoints);
+  });
+
+  test('projects more rows than the normal table identity cap', () => {
+    const data = makeCities(Array.from({length: MAX_ROW_IDS + 1}, () => ['same', 1]));
+    const page = queryTableData(
+      data,
+      ask({
+        pointProjection: {tableId: data.tableId, controlId: 0, bindingId: 'chart'}
+      })
+    );
+    expect(page.rowPoints).toHaveLength(MAX_ROW_IDS + 1);
+    expect(page.rowPoints?.[MAX_ROW_IDS]).toEqual({series: 0, index: MAX_ROW_IDS});
+  });
+
+  test('omits an oversized complete projection without truncating backing rows', () => {
+    const data = makeCities(Array.from({length: 200_000}, (_, index) => [`row ${index}`, index]));
+    const page = queryTableData(
+      data,
+      ask({
+        pageIndex: 19_999,
+        pointProjection: {tableId: data.tableId, controlId: 0, bindingId: 'chart'}
+      })
+    );
+    expect(page.rowCount).toBe(200_000);
+    expect(page.rows[0]?.[0]).toBe('row 199990');
+    expect(page.pagePoints?.[0]).toEqual({series: 0, index: 199990});
+    expect(page.rowPoints).toBeUndefined();
+  });
 });
 
 /*

@@ -10,6 +10,7 @@ import type {
 import {useEffect, useState} from 'react';
 import type {ReactNode} from 'react';
 
+import {ChartData} from '#/ChartData.tsx';
 import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
 import {DisplayFrame} from '#/DisplayFrame.tsx';
@@ -75,6 +76,19 @@ export function computeFigure(
       candidate.id === binding.controlId &&
       candidate.bindingId === binding.bindingId
   );
+  if (figure.kind === 'vega-lite' && (figure.data !== undefined || figure.dataError !== undefined)) {
+    const chartControl = control?.kind === 'chartPick' ? control : undefined;
+    return (
+      <ChartData
+        cellName={cellName}
+        sandboxOrigin={sandboxOrigin}
+        figure={figure}
+        control={chartControl}
+        onQuery={tables.onQueryTable}
+        onControlChange={tables.onControlChange}
+      />
+    );
+  }
   const picking = readPicking();
   function readPicking() {
     if (control?.kind !== 'chartPick') {

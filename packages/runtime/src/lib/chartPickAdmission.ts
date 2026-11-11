@@ -1,18 +1,41 @@
+import type {ChartPoint} from '#/schemas/chartPicks.ts';
 import {FIGURE_CAPS, MAX_CONTROLS, MEBIBYTE} from '#/schemas/limits.ts';
 
 /*
  * Types.
  */
 
-export type PickMetadataShape = 'axes' | 'parts' | 'value' | 'display' | 'controls' | 'snapshots' | 'message';
+export type PickMetadataShape =
+  | 'axes'
+  | 'parts'
+  | 'points'
+  | 'projection'
+  | 'page'
+  | 'value'
+  | 'display'
+  | 'controls'
+  | 'snapshots'
+  | 'message';
 type Budget = {remaining: number; spent: number};
-type Node = 'axis' | 'part' | 'point' | 'bins' | 'value' | 'display' | 'control' | 'snapshot';
+type Node =
+  | 'axis'
+  | 'part'
+  | 'point'
+  | 'projection'
+  | 'page'
+  | 'chartData'
+  | 'bins'
+  | 'value'
+  | 'display'
+  | 'control'
+  | 'snapshot';
 
 /*
  * Constants.
  */
 
 const MESSAGE_BUDGET = FIGURE_CAPS['vega-lite'].length;
+const MIN_POINT_LENGTH = 22;
 const WINDOW_BUDGET = 16 * MEBIBYTE;
 const WINDOW_MS = 1000;
 const ACCESSOR = Symbol('accessor');
@@ -20,6 +43,9 @@ const FIELDS: Record<Node, readonly string[]> = {
   axis: ['kind', 'channel', 'title', 'extent', 'bins', 'isDays', 'categories', 'isOrdered', 'colors'],
   part: ['kind', 'range', 'open', 'categories', 'point', 'points'],
   point: ['series', 'index'],
+  projection: ['tableId', 'controlId', 'bindingId', 'only'],
+  page: ['pagePoints', 'rowPoints'],
+  chartData: ['pagePoints'],
   bins: ['edges', 'closed'],
   value: ['bindingId', 'pick'],
   display: ['controlId', 'bindingId', 'channels', 'axes'],
@@ -28,6 +54,7 @@ const FIELDS: Record<Node, readonly string[]> = {
 };
 
 const SCALAR_ARRAY_FIELDS = new Set(['range', 'extent', 'categories', 'colors', 'edges', 'channels']);
+const POINT_ARRAY_FIELDS = new Set(['points', 'only', 'pagePoints', 'rowPoints']);
 const SHORT_ESCAPES = new Set([34, 92, 8, 9, 10, 12, 13]);
 
 const windowBudget: {started: number | undefined; spent: number} = {started: undefined, spent: 0};
@@ -36,6 +63,29 @@ const windowBudget: {started: number | undefined; spent: number} = {started: und
 export function checkPickMetadataBudget(value: unknown, shape: PickMetadataShape): boolean {
   const budget = {remaining: MESSAGE_BUDGET, spent: 0};
   return inspect(value, shape, budget);
+}
+
+/** The complete source-point projection, or `undefined` when its page metadata exceeds the existing cap. */
+export function computeTablePoints(
+  rows: readonly number[],
+  pagePoints: readonly ChartPoint[]
+): readonly ChartPoint[] | undefined {
+  const budget = {remaining: MESSAGE_BUDGET, spent: 0};
+  const points: ChartPoint[] = [];
+  if (!object({pagePoints, rowPoints: points}, 'page', budget)) {
+    return undefined;
+  }
+  if (rows.length > 0 && rows.length * MIN_POINT_LENGTH + rows.length - 1 > budget.remaining) {
+    return undefined;
+  }
+  for (const index of rows) {
+    const point = {series: 0, index};
+    if ((points.length > 0 && !charge(budget, 1)) || !object(point, 'point', budget)) {
+      return undefined;
+    }
+    points.push(point);
+  }
+  return points;
 }
 
 /**
@@ -231,8 +281,8 @@ function property(value: unknown, node: Node, key: string, budget: Budget): bool
   if (key === 'point') {
     return object(value, 'point', budget);
   }
-  if (key === 'points') {
-    return array(value, 'point', 22, budget);
+  if (POINT_ARRAY_FIELDS.has(key)) {
+    return array(value, 'point', MIN_POINT_LENGTH, budget);
   }
   if (key === 'bins') {
     return object(value, 'bins', budget);
@@ -345,7 +395,21 @@ function messageValue(value: unknown, type: unknown, budget: Budget): boolean {
   if (type === 'set-control' || type === 'control-changed') {
     return controlMessageValue(value, budget);
   }
+  if (type === 'query-table') {
+    return queryTableMessageValue(value, budget);
+  }
+  if (type === 'table-page') {
+    const page = field(value, 'page');
+    return page !== ACCESSOR && object(page, 'page', budget);
+  }
   return true;
+}
+
+/** @sideEffect Charges `budget`. */
+function queryTableMessageValue(value: unknown, budget: Budget): boolean {
+  const query = field(value, 'query');
+  const projection = field(query, 'pointProjection');
+  return query !== ACCESSOR && projection !== ACCESSOR && object(projection, 'projection', budget);
 }
 
 /** @sideEffect Charges `budget`. */
@@ -354,7 +418,13 @@ function displayPick(display: unknown, budget: Budget): boolean {
     return true;
   }
   const pick = field(display, 'pick');
-  return pick !== ACCESSOR && (pick === undefined || object(pick, 'display', budget));
+  const data = field(display, 'data');
+  return (
+    pick !== ACCESSOR &&
+    data !== ACCESSOR &&
+    (pick === undefined || object(pick, 'display', budget)) &&
+    object(data, 'chartData', budget)
+  );
 }
 
 /** @sideEffect Charges `budget`. */
@@ -381,21 +451,30 @@ function inspect(value: unknown, shape: PickMetadataShape, budget: Budget): bool
   try {
     switch (shape) {
       case 'axes':
-        return array(value, 'axis', 2, budget);
       case 'parts':
-        return array(value, 'part', 2, budget);
-      case 'value':
-        return object(value, 'value', budget);
-      case 'display':
-        return object(value, 'display', budget);
+      case 'points':
+        return inspectArray(value, shape, budget);
       case 'controls':
         return controls(value, budget);
       case 'snapshots':
         return controls(value, budget, 'snapshots');
       case 'message':
         return message(value, budget);
+      default:
+        return object(value, shape, budget);
     }
   } catch {
     return false;
   }
+}
+
+/** @sideEffect Charges `budget`. */
+function inspectArray(value: unknown, shape: 'axes' | 'parts' | 'points', budget: Budget): boolean {
+  if (shape === 'axes') {
+    return array(value, 'axis', 2, budget);
+  }
+  if (shape === 'parts') {
+    return array(value, 'part', 2, budget);
+  }
+  return array(value, 'point', MIN_POINT_LENGTH, budget);
 }
