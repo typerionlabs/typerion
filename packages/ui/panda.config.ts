@@ -12,6 +12,7 @@ import {fileFieldRecipe} from './src/recipes/fileField.ts';
 import {iconRecipe} from './src/recipes/icon.ts';
 import {linkRecipe} from './src/recipes/link.ts';
 import {menuRecipe} from './src/recipes/menu.ts';
+import {multiSelectRecipe} from './src/recipes/multiSelect.ts';
 import {nativeSelectRecipe} from './src/recipes/nativeSelect.ts';
 import {numberFieldRecipe} from './src/recipes/numberField.ts';
 import {popoverRecipe} from './src/recipes/popover.ts';
@@ -126,6 +127,7 @@ export default defineConfig({
       dialog: dialogRecipe,
       fileField: fileFieldRecipe,
       menu: menuRecipe,
+      multiSelect: multiSelectRecipe,
       nativeSelect: nativeSelectRecipe,
       numberField: numberFieldRecipe,
       popover: popoverRecipe,

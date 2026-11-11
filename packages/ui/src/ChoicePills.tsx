@@ -20,7 +20,7 @@ export type PillOption = {
 };
 
 /** One option picked, as radios, or any number, as checkboxes. */
-export type ChoicePillsProps = {label: string; options: readonly PillOption[]} & (
+export type ChoicePillsProps = {label: string; options: readonly PillOption[]; isDisabled?: boolean} & (
   | {selectionMode: 'single'; value: string; onChange: (value: string) => void}
   | {selectionMode: 'multiple'; value: readonly string[]; onChange: (value: readonly string[]) => void}
 );
@@ -50,7 +50,7 @@ export function ChoicePills(props: ChoicePillsProps) {
   }
   const classes = choicePills();
   return (
-    <fieldset className={classes.root}>
+    <fieldset className={classes.root} disabled={props.isDisabled}>
       <legend className={classes.legend}>{props.label}</legend>
       {props.selectionMode === 'single' ? (
         <SinglePills

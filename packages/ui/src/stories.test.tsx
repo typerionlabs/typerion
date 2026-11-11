@@ -29,6 +29,7 @@ const PAGE_CHECKS_OFF: axe.RunOptions = {rules: {region: {enabled: false}}};
  */
 
 afterEach(async () => {
+  axe.reset();
   await emulateReaderMode('light');
 });
 
@@ -37,6 +38,11 @@ for (const [path, storyModule] of Object.entries(STORY_MODULES)) {
     for (const mode of READER_MODES) {
       test(`${path} ${storyName} is accessible in ${mode}`, async () => {
         await emulateReaderMode(mode);
+        // A story's own axe config, as Storybook's a11y panel applies it.
+        const a11yConfig = (Story.parameters.a11y as {config?: axe.Spec} | undefined)?.config;
+        if (a11yConfig !== undefined) {
+          axe.configure(a11yConfig);
+        }
         const screen = await render(<Story />);
         await Story.play?.({canvasElement: screen.container});
 

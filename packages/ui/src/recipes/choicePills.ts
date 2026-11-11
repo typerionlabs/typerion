@@ -23,7 +23,9 @@ export const choicePillsRecipe = defineSlotRecipe({
       minWidth: '0',
       margin: '0',
       padding: '0',
-      borderStyle: 'none'
+      borderStyle: 'none',
+      // Faded as a whole, so it reads as unavailable on a touch screen too.
+      _disabled: {opacity: 'disabled'}
     },
     // A legend sits outside its fieldset's grid, so it carries the gap to the pills itself.
     legend: {
@@ -61,7 +63,7 @@ export const choicePillsRecipe = defineSlotRecipe({
       cursor: 'default',
       '&:active': {bgGradient: 'pressedTint'},
       '@media (hover: hover)': {
-        '&:hover:not(:has(input:checked))': {color: 'text', bgGradient: 'pressedTint'}
+        '&:hover:not(:has(input:checked, input:disabled))': {color: 'text', bgGradient: 'pressedTint'}
       },
       '&:has(input:checked)': {
         color: 'text',
@@ -71,6 +73,8 @@ export const choicePillsRecipe = defineSlotRecipe({
         // Forced colors drop the fill and the shadow, so a picked pill's edge says so instead.
         _highContrast: {borderColor: 'accent', borderWidth: 'control.more'}
       },
+      // Forced colors drop the fade, so the system's color for what can't act says so instead.
+      '&:has(input:disabled)': {_highContrast: {color: 'text.disabled', borderColor: 'text.disabled'}},
       // The input is out of sight, so its pill draws the keyboard's ring.
       '&:has(input:focus-visible)': {
         outlineWidth: 'focusRing',

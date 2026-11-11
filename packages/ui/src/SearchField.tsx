@@ -14,6 +14,8 @@ export type SearchFieldProps = {
   /** What it searches, shown while it's empty, such as "Id, title or email". */
   placeholder?: string;
   isDisabled?: boolean;
+  /** Takes focus as it mounts, as the search at the top of a list that just opened. */
+  autoFocus?: boolean;
 };
 
 /*

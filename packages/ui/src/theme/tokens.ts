@@ -543,6 +543,8 @@ export const semanticTokens = defineSemanticTokens({
     sidebar: {value: '{sizes.75}'},
     // How tall a log grows before it scrolls.
     log: {value: '{sizes.60}'},
+    // How tall a long list of options stands, a steady window whatever a search matches.
+    optionList: {value: '{sizes.60}'},
     // A short badge, as wide as four characters.
     badge: {value: '{sizes.ch400}'},
     // A code gutter's narrowest, so line numbers don't shift the code as they gain a digit.
