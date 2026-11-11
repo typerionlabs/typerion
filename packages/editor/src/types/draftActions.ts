@@ -2,6 +2,7 @@ import type {Notebook} from '@typerionlabs/format';
 import type {ComponentType} from 'react';
 
 import type {PageAction} from '#/types/chrome.ts';
+import type {NotebookStore} from '#/types/host.ts';
 
 export type DraftCheckReadiness =
   | {readonly kind: 'checking'}
@@ -63,3 +64,6 @@ export type DraftSlots = {
   readonly draftAction?: (api: DraftActionApi, openPanel: () => void) => PageAction | undefined;
   readonly draftPanel?: ComponentType<DraftPanelProps>;
 };
+
+/** The open editor's `DraftActionApi` for a notebook in a store, or `undefined` when none is open. */
+export type OpenDraftAccess = (store: NotebookStore, notebookId: string) => DraftActionApi | undefined;

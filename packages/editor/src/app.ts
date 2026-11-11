@@ -6,6 +6,12 @@ export {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
 export {PageFrame} from '#/PageFrame.tsx';
 export {SHELL_HEAD_SCRIPT} from '#/shellScript.ts';
 export {StoreRefusal} from '#/storeRefusal.ts';
+export {useOpenDraftAccess} from '#/useOpenDraftAccess.ts';
 export type {DraftIdentity, EditorHost, NotebookGroup} from '#/types/host.ts';
-export type {DraftActionApi, DraftPanelProps, DraftSavedSnapshot} from '#/types/draftActions.ts';
+export type {
+  DraftActionApi,
+  DraftPanelProps,
+  DraftSavedSnapshot,
+  OpenDraftAccess
+} from '#/types/draftActions.ts';
 export type {PreferenceChange, Preferences} from '#/types/preferences.ts';
