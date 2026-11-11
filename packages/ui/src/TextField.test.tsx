@@ -44,6 +44,23 @@ test('a disabled field takes no typing, and an empty one shows its placeholder',
     .toHaveAttribute('placeholder', 'you@example.com');
 });
 
+test('a read-only field takes focus and shows its value to select, and typing never changes it', async () => {
+  const onChange = vi.fn();
+  const link = 'https://app.example/guest/abcdefghijklmnop';
+  const screen = await render(
+    <TextField label="Link" value={link} onChange={onChange} autoComplete="off" isReadOnly />
+  );
+  const input = screen.getByRole('textbox', {name: 'Link'});
+
+  await userEvent.keyboard('{Tab}');
+  await expect.element(input).toHaveFocus();
+  await expect.element(input).toHaveAttribute('readonly');
+  await userEvent.keyboard('A');
+
+  expect(onChange).not.toHaveBeenCalled();
+  await expect.element(input).toHaveValue(link);
+});
+
 test('a problem replaces the description, marks the field invalid and describes it', async () => {
   const screen = await render(
     <TextField

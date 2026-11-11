@@ -23,7 +23,17 @@ const meta = {
   argTypes: {type: {control: 'inline-radio', options: ['text', 'email', 'password']}},
   parameters: {
     controls: {
-      include: ['label', 'type', 'description', 'problem', 'isRequired', 'rows', 'placeholder', 'isDisabled']
+      include: [
+        'label',
+        'type',
+        'description',
+        'problem',
+        'isRequired',
+        'rows',
+        'placeholder',
+        'isDisabled',
+        'isReadOnly'
+      ]
     }
   },
   render: args => <ControlledTextField {...args} />
@@ -45,6 +55,10 @@ export const Placeholder: Story = {args: {placeholder: 'name@example.com'}};
 
 /** Faded, with its label quieted, so it reads as unavailable on a touch screen too. */
 export const Disabled: Story = {args: {isDisabled: true, value: 'milo@example.com'}};
+
+export const ReadOnly: Story = {
+  args: {isReadOnly: true, value: 'https://app.example/guest/abcdefghijklmnop'}
+};
 
 /** A few sentences rather than one value. */
 export const Multiline: Story = {

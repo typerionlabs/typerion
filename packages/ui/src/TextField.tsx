@@ -27,6 +27,8 @@ export type TextFieldProps = {
   /** A hint of what to type, shown while the field is empty. Never the field's only name. */
   placeholder?: string;
   isDisabled?: boolean;
+  /** Shows a value to read, select and copy, in the tab order, which typing never changes. */
+  isReadOnly?: boolean;
 };
 
 /*
