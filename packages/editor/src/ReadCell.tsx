@@ -1,6 +1,7 @@
 import {Button, TabBar} from '@typerionlabs/ui';
 import type {ReactNode} from 'react';
 
+import {BlockerName} from '#/BlockerName.tsx';
 import {CellControls} from '#/CellControls.tsx';
 import type {CellProblem} from '#/cellProblems.ts';
 import {
@@ -269,7 +270,7 @@ function ReadProblems({problems, run}: {readonly problems: readonly CellProblem[
       )}
       {run.status === 'skipped' && (
         <p className={notice}>
-          Skipped because cell <code>{run.blockedBy}</code> did not finish.
+          Skipped because <BlockerName blockedBy={run.blockedBy} /> did not finish.
         </p>
       )}
       {run.stop === 'stopped' ? (

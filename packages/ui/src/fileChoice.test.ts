@@ -1,6 +1,6 @@
 import {expect, test} from 'vitest';
 
-import {computeChoice, describeAccept, describeChosen, formatFileSize} from '#/fileChoice.ts';
+import {computeChoice, describeAccept, describeChosen} from '#/fileChoice.ts';
 
 /*
  * Constants.
@@ -70,13 +70,7 @@ test('the types a field takes read as words', () => {
   expect(describeAccept(['application/x-parquet'])).toBe('PARQUET');
 });
 
-test('a size reads as a file browser shows it, with a note once it may be slow to read', () => {
-  expect(formatFileSize(1)).toBe('1 byte');
-  expect(formatFileSize(999)).toBe('999 bytes');
-  expect(formatFileSize(2_000)).toBe('2 KB');
-  expect(formatFileSize(2_460_000)).toBe('2.5 MB');
-  expect(formatFileSize(48_213)).toBe('48 KB');
-  expect(formatFileSize(999_950)).toBe('1 MB');
+test("a chosen file's size reads as a file browser shows it, with a note once it may be slow to read", () => {
   expect(describeChosen([{name: 'a.jpg', size: 14_000_000, type: 'image/jpeg'}])).toBe('14 MB');
   expect(
     describeChosen([

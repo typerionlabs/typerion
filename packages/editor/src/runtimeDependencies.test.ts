@@ -85,7 +85,7 @@ test("the graph the runtime takes passes the runtime's own schema, with text and
   if (captured.kind !== 'captured') {
     throw new Error(captured.reason);
   }
-  const {dependencies, spellingByModule} = captured.imports;
+  const {dependencies} = captured;
 
   expect(v.safeParse(capturedGraphSchema, dependencies).issues).toBeUndefined();
   expect(dependencies.modules.map(module => module.specifier)).toEqual([
@@ -97,8 +97,6 @@ test("the graph the runtime takes passes the runtime's own schema, with text and
   ]);
   expect(dependencies.importsByCell).toEqual({root: [STARS]});
   expect(dependencies.notebooks[0]?.cells.find(cell => cell.module === BRIGHTEST)?.language).toBe('sql');
-  expect(spellingByModule.get(LIGHT)).toBe(`${STARS}/light`);
-  expect(spellingByModule.get(ENTRY)).toBe(STARS);
 });
 
 test("an imported notebook's Python cell refuses the run, naming the notebook and the cell", () => {

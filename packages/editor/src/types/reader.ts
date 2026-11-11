@@ -1,5 +1,12 @@
 import type {Cell, Notebook} from '@typerionlabs/format';
-import type {ControlValue, RunCell, TableMatch, TablePage, TableQuery} from '@typerionlabs/runtime';
+import type {
+  ControlValue,
+  RunCell,
+  RunDependencies,
+  TableMatch,
+  TablePage,
+  TableQuery
+} from '@typerionlabs/runtime';
 
 import type {CellProblem} from '#/cellProblems.ts';
 import type {PickOutcome} from '#/DataTable.tsx';
@@ -44,6 +51,8 @@ export type NotebookReaderSource = {
   readonly program: {
     readonly cells: readonly RunCell[];
     readonly moduleUrlByPackage: ReadonlyMap<string, string>;
+    /** The notebooks it imports, as its build captured them, absent when it imports none. */
+    readonly imports?: RunDependencies;
   };
   readonly text: ArticleText;
   readonly sources: RunSources;

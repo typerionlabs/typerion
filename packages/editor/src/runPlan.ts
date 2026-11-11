@@ -1,12 +1,11 @@
 import type {BuiltNotebook} from '@typerionlabs/compiler';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook} from '@typerionlabs/format';
-import type {RunCell} from '@typerionlabs/runtime';
+import type {RunCell, RunDependencies} from '@typerionlabs/runtime';
 import {cranPinsSchema} from '@typerionlabs/runtime/schemas';
 import * as v from 'valibot';
 
 import {computeRuntimeDependencies} from '#/runtimeDependencies.ts';
-import type {RuntimeDependencies} from '#/runtimeDependencies.ts';
 
 /*
  * Constants.
@@ -33,7 +32,7 @@ export function planRun(
       readonly cells: readonly RunCell[];
       readonly moduleUrlByPackage: ReadonlyMap<string, string>;
       /** The imported notebooks the build captured, or `undefined` when the cells import none. */
-      readonly imports: RuntimeDependencies | undefined;
+      readonly imports: RunDependencies | undefined;
     }
   | {readonly kind: 'blocked'; readonly reason: string} {
   if (outcome.kind === 'crashed') {
@@ -80,7 +79,7 @@ function computeCheckedRun(
   if (captured.kind === 'refused') {
     return {kind: 'blocked', reason: captured.reason};
   }
-  return {kind: 'run', cells, moduleUrlByPackage: built.moduleUrlByPackage, imports: captured.imports};
+  return {kind: 'run', cells, moduleUrlByPackage: built.moduleUrlByPackage, imports: captured.dependencies};
 }
 
 /** Built SQL retains the same import graph and view shell as other compiled cells. */

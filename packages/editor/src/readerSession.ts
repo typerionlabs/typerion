@@ -3,6 +3,7 @@ import type {listTextPlaceholders} from '@typerionlabs/format/cells';
 import type {ControlValue, RunCell, RunDependencies, RuntimeHost, TableMatch} from '@typerionlabs/runtime';
 
 import type {PickOutcome} from '#/DataTable.tsx';
+import {computeImportSpellings} from '#/importSpellings.ts';
 import {
   pickTableMatch,
   pickTableRows,
@@ -12,7 +13,6 @@ import {
 } from '#/runStates.ts';
 import type {NotebookRun, RunSources} from '#/runStates.ts';
 import type {RunStore} from '#/runStore.ts';
-import type {RuntimeDependencies} from '#/runtimeDependencies.ts';
 import type {PreparedTextTemplate} from '#/textTemplate.ts';
 import type {useNotebookRuntime} from '#/useNotebookRuntime.ts';
 
@@ -29,14 +29,15 @@ export function runReaderProgram(
   moduleUrlByPackage: ReadonlyMap<string, string>,
   sources: RunSources,
   admission: 'near' | 'all',
-  imports: RuntimeDependencies | undefined
+  dependencies: RunDependencies | undefined
 ): number {
   const runtime = session.runtimeRef.current;
   if (runtime === undefined) {
     throw new Error('The notebook runtime is unavailable.');
   }
-  const runId = startRun(runtime, cells, moduleUrlByPackage, admission, imports?.dependencies);
-  session.runs.update(current => prepareRunSources(current, runId, sources, imports?.spellingByModule));
+  const runId = startRun(runtime, cells, moduleUrlByPackage, admission, dependencies);
+  const spellings = dependencies === undefined ? undefined : computeImportSpellings(dependencies);
+  session.runs.update(current => prepareRunSources(current, runId, sources, spellings));
   return runId;
 }
 

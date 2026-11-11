@@ -3,6 +3,8 @@
  * drops or picks it keeps.
  */
 
+import {formatFileSize} from '#/fileSize.ts';
+
 /*
  * Types.
  */
@@ -23,10 +25,6 @@ export type FileKind = 'image' | 'table' | 'document';
 const LARGE_FILE_BYTES = 25_000_000;
 
 const TABLE_EXTENSIONS = ['.csv', '.tsv', '.xlsx', '.xls', '.parquet', '.json'];
-
-const SIZE_UNITS = ['KB', 'MB', 'GB'] as const;
-
-const BYTES_PER_UNIT = 1000;
 
 /** What a reader is asked for, for each family of MIME types a field may take. */
 const MIME_FAMILY_NAMES: Readonly<Record<string, string>> = {
@@ -127,25 +125,6 @@ export function computeFileKind(file: ChosenFile): FileKind {
   }
   const name = file.name.toLowerCase();
   return TABLE_EXTENSIONS.some(extension => name.endsWith(extension)) ? 'table' : 'document';
-}
-
-/** `48 KB`, `2.4 MB`: a decimal place below 10, as a file browser shows sizes. */
-export function formatFileSize(bytes: number): string {
-  if (bytes < BYTES_PER_UNIT) {
-    return bytes === 1 ? '1 byte' : `${bytes} bytes`;
-  }
-  const exponent = Math.min(Math.floor(Math.log(bytes) / Math.log(BYTES_PER_UNIT)), SIZE_UNITS.length);
-  const shown = roundSize(bytes / BYTES_PER_UNIT ** exponent);
-  // A size that rounds up to a whole next unit reads in that unit: `1 MB`, never `1000 KB`.
-  if (Number(shown) >= BYTES_PER_UNIT && exponent < SIZE_UNITS.length) {
-    return `${roundSize(bytes / BYTES_PER_UNIT ** (exponent + 1))} ${SIZE_UNITS[exponent] ?? 'GB'}`;
-  }
-  return `${shown} ${SIZE_UNITS[exponent - 1] ?? 'GB'}`;
-}
-
-/** A decimal place below 10, as a file browser shows sizes. */
-function roundSize(amount: number): string {
-  return amount < 10 ? amount.toFixed(1).replace(/\.0$/, '') : Math.round(amount).toString();
 }
 
 /** Why a dropped file was turned away: `That isn’t a CSV or TSV file`, or `That isn’t an image`. */

@@ -1,14 +1,95 @@
-import type {TextCell} from '@typerionlabs/format';
+import type {BuildResult, BuiltNotebook} from '@typerionlabs/compiler';
+import {readNotebookFile} from '@typerionlabs/format';
+import type {Notebook, TextCell} from '@typerionlabs/format';
+import {formatFileSize} from '@typerionlabs/ui/fileSize';
 import {expect, test} from 'vitest';
 
-import {prepareArticleText} from '#/readerPreparation.ts';
+import {
+  MAX_READER_IMPORT_BYTES,
+  MAX_READER_IMPORTED_NOTEBOOKS,
+  NotebookReaderRefusal,
+  prepareArticleText,
+  prepareNotebookReader
+} from '#/readerPreparation.ts';
 import {computeTextNoteReferenceId} from '#/textAnchors.ts';
 import {fillTextTemplate} from '#/textTemplate.ts';
 import type {ArticleCell} from '#/types/reader.ts';
 
 /*
+ * Types.
+ */
+
+type CompiledDependencies = NonNullable<BuiltNotebook['dependencies']>;
+
+/*
+ * Constants.
+ */
+
+const HASH = 'a'.repeat(64);
+
+/** Each fixture notebook's entry, whose bytes count toward the bound beside its cell's. */
+const ENTRY_JAVASCRIPT = 'export {};';
+
+const READER = readNotebook(
+  "```ts {#reader}\nimport {peak} from 'typerion:lab/stars';\nexport const twice = peak * 2;\n```\n"
+);
+
+/*
  * Tests.
  */
+
+test("what an author can fix refuses as a NotebookReaderRefusal, and the host's own failure doesn't", async () => {
+  const typeErrors = prepareNotebookReader({
+    notebook: READER,
+    build: {problems: [], built: undefined, lockAdditions: {}, packageFailures: []}
+  });
+  const python = prepareNotebookReader({
+    notebook: READER,
+    build: buildWith(owners(1, '```py {#trend}\nslope = 2\n```\n', 'trend'))
+  });
+  const tooMany = prepareNotebookReader({
+    notebook: READER,
+    build: buildWith(
+      owners(MAX_READER_IMPORTED_NOTEBOOKS + 1, '```ts {#base}\nexport const peak = 1;\n```\n', 'base')
+    )
+  });
+  // Each character below is two bytes in UTF-8, so only a count of bytes, not characters, passes the bound.
+  const tooLarge = prepareNotebookReader({
+    notebook: READER,
+    build: buildWith(
+      owners(
+        1,
+        '```ts {#base}\nexport const peak = 1;\n```\n',
+        'base',
+        `export const s = "${'é'.repeat(1_100_000)}";`
+      )
+    )
+  });
+  // The compiler capturing a cell its notebook lacks is the host's fault, not the author's.
+  const malformed = prepareNotebookReader({
+    notebook: READER,
+    build: buildWith(owners(1, '```ts {#other}\nexport const peak = 1;\n```\n', 'base'))
+  });
+
+  expect(formatFileSize(MAX_READER_IMPORT_BYTES)).toBe('2 MB');
+  await expect(typeErrors).rejects.toBeInstanceOf(NotebookReaderRefusal);
+  await expect(python).rejects.toThrow(
+    new NotebookReaderRefusal(
+      "typerion:lab/n0 has the Python cell trend, which a notebook that imports it can't run yet."
+    )
+  );
+  await expect(tooMany).rejects.toThrow(
+    new NotebookReaderRefusal(
+      'A published notebook can import at most 32 notebooks and 2 MB of their code. This one imports 33 notebooks.'
+    )
+  );
+  await expect(tooLarge).rejects.toThrow(
+    new NotebookReaderRefusal(
+      'A published notebook can import at most 32 notebooks and 2 MB of their code. This one imports 2.2 MB.'
+    )
+  );
+  await expect(malformed).rejects.not.toBeInstanceOf(NotebookReaderRefusal);
+});
 
 test('real prose determines cross-cell note and citation order, including after reuse and reorder', async () => {
   const first = prose('first', 'First [@b] [^later].\n\n[^early]: Early cites [@note].', {name: 'opening'});
@@ -173,6 +254,18 @@ test('new article preparation keeps a malformed formula readable without an edit
   expect(template?.formulas).toEqual([null]);
 });
 
+test("imported code is judged at the size it's shown: the largest that passes, and the smallest that refuses", async () => {
+  const largest = prepareNotebookReader({notebook: READER, build: buildWith(sized(2_050_000))});
+  const smallest = prepareNotebookReader({notebook: READER, build: buildWith(sized(2_050_001))});
+
+  await expect(largest).resolves.toBeDefined();
+  await expect(smallest).rejects.toThrow(
+    new NotebookReaderRefusal(
+      'A published notebook can import at most 32 notebooks and 2 MB of their code. This one imports 2.1 MB.'
+    )
+  );
+});
+
 /*
  * Helpers.
  */
@@ -191,4 +284,66 @@ function prose(id: string, source: string, fields: Partial<TextCell> = {}): Arti
       ...fields
     }
   };
+}
+
+function readNotebook(body: string): Notebook {
+  const {notebook} = readNotebookFile(`---\ntyperion: 1\n---\n\n${body}`);
+  if (notebook === undefined) {
+    throw new Error('The fixture notebook must read.');
+  }
+  return notebook;
+}
+
+/** `count` imported notebooks, each holding `body`, with the cell `captured` captured as `javascript`. */
+function owners(
+  count: number,
+  body: string,
+  captured: string,
+  javascript = ENTRY_JAVASCRIPT
+): CompiledDependencies {
+  const notebook = readNotebook(body);
+  const notebooks = Array.from({length: count}, (_, index) => {
+    const prefix = `typerion:_/${HASH}/lab/n${index}`;
+    return {
+      specifier: `typerion:lab/n${index}`,
+      snapshot: {source: '', sha256: HASH, manifest: []},
+      notebook,
+      entryModule: `${prefix}/_exports`,
+      moduleByCell: new Map([[captured, `${prefix}/${captured}`]]),
+      imports: new Map(),
+      moduleUrlByPackage: new Map()
+    };
+  });
+  return {
+    imports: new Map(),
+    javascriptByModule: new Map(
+      notebooks.flatMap(owner => [
+        [owner.entryModule, ENTRY_JAVASCRIPT] as const,
+        ...[...owner.moduleByCell.values()].map(module => [module, javascript] as const)
+      ])
+    ),
+    valueExportsByModule: new Map(),
+    notebooks
+  };
+}
+
+function buildWith(dependencies: CompiledDependencies): BuildResult {
+  return {
+    problems: [],
+    built: {
+      javascriptByCell: new Map([['reader', 'export const twice = 2;']]),
+      moduleUrlByPackage: new Map(),
+      definitionPositionsByCell: new Map(),
+      valueExportsByCell: new Map(),
+      dependencies
+    },
+    lockAdditions: {},
+    packageFailures: []
+  };
+}
+
+/** One imported notebook whose captured modules come to exactly `bytes`. */
+function sized(bytes: number): CompiledDependencies {
+  const comment = `//${'a'.repeat(bytes - ENTRY_JAVASCRIPT.length - 2)}`;
+  return owners(1, '```ts {#base}\nexport const peak = 1;\n```\n', 'base', comment);
 }

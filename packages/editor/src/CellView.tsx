@@ -4,6 +4,7 @@ import {Button, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useState} from 'react';
 import type {ComponentProps, ReactNode} from 'react';
 
+import {BlockerName} from '#/BlockerName.tsx';
 import {CellControls} from '#/CellControls.tsx';
 import {CellHeading} from '#/CellHeading.tsx';
 import type {CellAuthoring} from '#/CellHeading.tsx';
@@ -28,9 +29,6 @@ import {css, cva} from '#styled-system/css/index.js';
  */
 
 const STILL_RUNNING_STATUS: CellStatus = {text: 'Still running', shortText: 'Running…', tone: 'busy'};
-
-/** An imported cell's spelling starts so, and a cell's own name, which holds no colon, never does. */
-const IMPORTED_PREFIX = 'typerion:';
 
 /** How to run a cell, which every empty output says the same way. */
 const RUN_HINT = 'Run this cell with Run or ⌘/Ctrl+Enter.';
@@ -368,18 +366,6 @@ function CellHeader({
         notebookExports={notebookExports}
       />
     </header>
-  );
-}
-
-/** A cell by its name, or an imported cell by its import spelling, which already says what it is. */
-function BlockerName({blockedBy}: {blockedBy: string | undefined}) {
-  if (blockedBy?.startsWith(IMPORTED_PREFIX) === true) {
-    return <code>{blockedBy}</code>;
-  }
-  return (
-    <>
-      cell <code>{blockedBy}</code>
-    </>
   );
 }
 

@@ -21,9 +21,20 @@ type EmittedChunk = {
  */
 
 const BUILD_TIMEOUT_MS = 30_000;
-const EDITOR_STATE_DIRECTORY = '/packages/editor/src/state/';
-const FORMAT_AUTHOR_MODULE = /\/packages\/format\/src\/(?:writeNotebookFile|writeChecks)\.ts$/;
-const UI_AUTHOR_MODULE = /\/packages\/ui\/src\/(?:Menu|SidePanel|Sheet|MultiSelect)\.tsx$/;
+/** What only an author's page loads, which a reader's must never reach. */
+const AUTHOR_MODULES: readonly RegExp[] = [
+  /\/packages\/compiler\//,
+  /\/packages\/check\//,
+  /\/@codemirror\//,
+  /\/@replit\/codemirror-vim\//,
+  /\/packages\/editor\/src\/EditorProvider\.tsx$/,
+  /\/packages\/editor\/src\/NotebookView\.tsx$/,
+  // Imports are captured while a reader is prepared, so their translation never ships to a reader.
+  /\/packages\/editor\/src\/runtimeDependencies\.ts$/,
+  /\/packages\/editor\/src\/state\//,
+  /\/packages\/format\/src\/(?:writeNotebookFile|writeChecks)\.ts$/,
+  /\/packages\/ui\/src\/(?:Menu|SidePanel|Sheet|MultiSelect)\.tsx$/
+];
 const AUTHOR_ENTRY = fileURLToPath(new URL('./reader-boundary-author.ts', import.meta.url));
 const AUTHOR_SOURCE = `
 export {writeNotebookFile} from '@typerionlabs/format';
@@ -130,15 +141,5 @@ function readReaderModules(chunks: ReadonlyMap<string, EmittedChunk>, entry: str
 }
 
 function checkIsAuthorModule(moduleId: string): boolean {
-  return (
-    moduleId.includes('/packages/compiler/') ||
-    moduleId.includes('/packages/check/') ||
-    moduleId.includes('/@codemirror/') ||
-    moduleId.includes('/@replit/codemirror-vim/') ||
-    moduleId.endsWith('/packages/editor/src/EditorProvider.tsx') ||
-    moduleId.endsWith('/packages/editor/src/NotebookView.tsx') ||
-    moduleId.includes(EDITOR_STATE_DIRECTORY) ||
-    FORMAT_AUTHOR_MODULE.test(moduleId) ||
-    UI_AUTHOR_MODULE.test(moduleId)
-  );
+  return AUTHOR_MODULES.some(pattern => pattern.test(moduleId));
 }

@@ -1,6 +1,10 @@
 import type {BuildResult} from '@typerionlabs/compiler';
 import type {Notebook} from '@typerionlabs/format';
 import {parseBibtex} from '@typerionlabs/format/references';
+import type {RunDependencies} from '@typerionlabs/runtime';
+import {capturedGraphSchema} from '@typerionlabs/runtime/schemas';
+import {formatFileSize, roundFileSize} from '@typerionlabs/ui/fileSize';
+import * as v from 'valibot';
 
 import {computeCellProblems, mergeCellProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
@@ -18,6 +22,24 @@ import type {ArticleCell, ArticleText, NotebookReaderSource} from '#/types/reade
 const NO_PROBLEMS: readonly CellProblem[] = [];
 
 /**
+ * The most notebooks a prepared reader imports, transitive ones included, and the most code they bring
+ * between them, so a page and the request that carries it stay small. The code is judged at the
+ * precision its size is shown, so a refusal never shows the limit itself as what passed it.
+ */
+export const MAX_READER_IMPORTED_NOTEBOOKS = 32;
+export const MAX_READER_IMPORT_BYTES = 2_000_000;
+
+const IMPORT_BOUND = `A published notebook can import at most ${MAX_READER_IMPORTED_NOTEBOOKS} notebooks and ${formatFileSize(MAX_READER_IMPORT_BYTES)} of their code.`;
+
+/**
+ * Why a notebook can't be prepared for readers, in a sentence its author can act on, as distinct from a
+ * failure on the host's side.
+ */
+export class NotebookReaderRefusal extends Error {
+  override readonly name = 'NotebookReaderRefusal';
+}
+
+/**
  * Prepare a reader from the build of this exact notebook, before shipping either to the browser.
  * @sideEffect Loads prose renderers only for the notebook's Markdown.
  */
@@ -30,9 +52,12 @@ export async function prepareNotebookReader({
   build: BuildResult;
   idPrefix?: string;
 }): Promise<NotebookReaderSource> {
-  const program = planRun({kind: 'checked', result: build}, notebook, 'left out');
+  const program = planRun({kind: 'checked', result: build}, notebook, 'captured');
   if (program.kind === 'blocked') {
-    throw new Error(program.reason);
+    throw new NotebookReaderRefusal(program.reason);
+  }
+  if (program.imports !== undefined) {
+    checkImports(program.imports);
   }
   const cells = notebook.cells.map(cell => ({id: cell.name, cell}));
   const text = await prepareArticleText({cells, references: notebook.references, idPrefix});
@@ -52,7 +77,7 @@ export async function prepareNotebookReader({
   }
   return {
     notebook,
-    program: {cells: program.cells, moduleUrlByPackage: program.moduleUrlByPackage},
+    program: composeProgram(program.cells, program.moduleUrlByPackage, program.imports),
     text,
     sources: await readRunSources(notebook.cells, text.templates),
     problems
@@ -109,4 +134,40 @@ export async function prepareArticleText({
       idPrefix
     })
   };
+}
+
+/** A notebook that imports nothing has no `imports` at all, so it reads as one prepared before them. */
+function composeProgram(
+  cells: NotebookReaderSource['program']['cells'],
+  moduleUrlByPackage: NotebookReaderSource['program']['moduleUrlByPackage'],
+  imports: RunDependencies | undefined
+): NotebookReaderSource['program'] {
+  if (imports === undefined) {
+    return {cells, moduleUrlByPackage};
+  }
+  return {cells, moduleUrlByPackage, imports};
+}
+
+/**
+ * @throws {NotebookReaderRefusal} When the notebooks it imports, or their code, pass the bound, naming
+ * the one passed.
+ * @throws When the captured graph isn't one the runtime takes, which only a compiler fault makes.
+ */
+function checkImports(imports: RunDependencies): void {
+  const parsed = v.safeParse(capturedGraphSchema, imports);
+  if (!parsed.success) {
+    throw new Error(`The build captured imports the runtime refuses: ${parsed.issues[0].message}`);
+  }
+  const count = imports.notebooks.length;
+  if (count > MAX_READER_IMPORTED_NOTEBOOKS) {
+    throw new NotebookReaderRefusal(`${IMPORT_BOUND} This one imports ${count} notebooks.`);
+  }
+  const encoder = new TextEncoder();
+  const bytes = imports.modules.reduce(
+    (total, module) => total + encoder.encode(module.javascript).length,
+    0
+  );
+  if (roundFileSize(bytes) > MAX_READER_IMPORT_BYTES) {
+    throw new NotebookReaderRefusal(`${IMPORT_BOUND} This one imports ${formatFileSize(bytes)}.`);
+  }
 }

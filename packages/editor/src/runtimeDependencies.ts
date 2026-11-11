@@ -10,13 +10,6 @@ type CompiledDependencies = NonNullable<BuiltNotebook['dependencies']>;
 
 type CompiledOwner = CompiledDependencies['notebooks'][number];
 
-/** The captured graph a run takes, and how an author would write each module it runs. */
-export type RuntimeDependencies = {
-  readonly dependencies: RunDependencies;
-  /** An imported cell's spelling, such as `typerion:examples/stars/light`, by its runtime module. */
-  readonly spellingByModule: ReadonlyMap<string, string>;
-};
-
 /*
  * Constants.
  */
@@ -37,7 +30,7 @@ export function computeRuntimeDependencies(
   graph: NonNullable<BuiltNotebook['dependencies']>,
   cells: readonly RunCell[]
 ):
-  | {readonly kind: 'captured'; readonly imports: RuntimeDependencies}
+  | {readonly kind: 'captured'; readonly dependencies: RunDependencies}
   | {readonly kind: 'refused'; readonly reason: string} {
   const refusal = findNativeOwnedCell(graph);
   if (refusal !== undefined) {
@@ -45,24 +38,21 @@ export function computeRuntimeDependencies(
   }
   return {
     kind: 'captured',
-    imports: {
-      dependencies: {
-        imports: Object.fromEntries(graph.imports),
-        importsByCell: Object.fromEntries(
-          cells.flatMap(cell => ('javascript' in cell ? [[cell.name, listImports(cell.javascript)]] : []))
-        ),
-        modules: listCapturedModules(graph),
-        notebooks: graph.notebooks.map(owner => ({
-          specifier: owner.specifier,
-          sha256: owner.snapshot.sha256,
-          entryModule: owner.entryModule,
-          cells: [...owner.moduleByCell].map(([cellName, module]) => readOwnedCell(owner, cellName, module)),
-          imports: Object.fromEntries(owner.imports),
-          moduleUrlByPackage: Object.fromEntries(owner.moduleUrlByPackage),
-          moduleByBuiltIn: readBuiltIns(owner.moduleByBuiltIn)
-        }))
-      },
-      spellingByModule: computeSpellings(graph)
+    dependencies: {
+      imports: Object.fromEntries(graph.imports),
+      importsByCell: Object.fromEntries(
+        cells.flatMap(cell => ('javascript' in cell ? [[cell.name, listImports(cell.javascript)]] : []))
+      ),
+      modules: listCapturedModules(graph),
+      notebooks: graph.notebooks.map(owner => ({
+        specifier: owner.specifier,
+        sha256: owner.snapshot.sha256,
+        entryModule: owner.entryModule,
+        cells: [...owner.moduleByCell].map(([cellName, module]) => readOwnedCell(owner, cellName, module)),
+        imports: Object.fromEntries(owner.imports),
+        moduleUrlByPackage: Object.fromEntries(owner.moduleUrlByPackage),
+        moduleByBuiltIn: readBuiltIns(owner.moduleByBuiltIn)
+      }))
     }
   };
 }
@@ -78,22 +68,6 @@ function findNativeOwnedCell(graph: CompiledDependencies): string | undefined {
     }
   }
   return undefined;
-}
-
-/**
- * Each owned module by the spelling that names it most exactly: its cell's path, else its notebook, as
- * for the entry and the notebook's own built-in modules.
- */
-function computeSpellings(graph: CompiledDependencies): ReadonlyMap<string, string> {
-  return new Map(
-    graph.notebooks.flatMap(owner => [
-      [owner.entryModule, owner.specifier] as const,
-      ...[...(owner.moduleByBuiltIn?.values() ?? [])].map(module => [module, owner.specifier] as const),
-      ...[...owner.moduleByCell].map(
-        ([cellName, module]) => [module, `${owner.specifier}/${cellName}`] as const
-      )
-    ])
-  );
 }
 
 function listCapturedModules(graph: CompiledDependencies): RunDependencies['modules'] {

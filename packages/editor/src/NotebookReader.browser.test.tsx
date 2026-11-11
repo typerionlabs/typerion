@@ -1,6 +1,8 @@
 import '#/index.css';
+import type {DependencyResolver} from '@typerionlabs/compiler';
 import {createNotebookChecker} from '@typerionlabs/compiler/browser';
-import {readNotebookFile} from '@typerionlabs/format';
+import {computePublishedNotebookHash, readNotebookFile} from '@typerionlabs/format';
+import type {PublishedNotebookSnapshot} from '@typerionlabs/format';
 import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
@@ -142,11 +144,66 @@ test.each(['source', 'origin'] as const)(
   TEST_TIMEOUT_MS
 );
 
+test(
+  'a reader runs what a notebook imports, an import of an import included, with an imported control in its caller and a failing imported cell named',
+  async () => {
+    const core = await publish('```ts {#base}\nexport const peak = 500;\n```\n');
+    const stars = await publish(
+      [
+        "```ts {#light}\nexport {peak} from 'typerion:lab/core';\n```",
+        "```ts {#exports}\nimport {slider} from 'typerion:input';\nexport {peak} from 'cell:light';\n" +
+          'export function amount(value: number) {\n' +
+          "  return slider({label: 'Amount', min: 0, max: 10, step: 1, value});\n}\n```",
+        `\`\`\`toml {.lock}\n[imports]\n"typerion:lab/core" = "${core.sha256}"\n\`\`\``
+      ].join('\n\n')
+    );
+    const broken = await publish(
+      "```ts {#light}\nthrow new Error('The imported cell failed.');\nexport const peak = 1;\n```\n"
+    );
+    const snapshots = new Map([
+      ['typerion:lab/core', core],
+      ['typerion:lab/stars', stars],
+      ['typerion:lab/broken', broken]
+    ]);
+    const source = await prepare(
+      [
+        "```ts {#reader}\nimport {peak, amount} from 'typerion:lab/stars';\nexport const level = amount(5);\n" +
+          'export const seen = level.get();\nexport const twice = peak * 2;\n```',
+        '<!-- cell result -->\n\nTwice: ${cell.reader.twice}. Seen: ${cell.reader.seen}.',
+        "```ts {#failing}\nimport {peak} from 'typerion:lab/broken';\nexport const value = peak;\n```"
+      ].join('\n\n'),
+      async specifier => {
+        const snapshot = snapshots.get(specifier);
+        return snapshot === undefined ? {kind: 'missing'} : {kind: 'notebook', snapshot};
+      }
+    );
+    const plain = await prepare(sliderCell(3, 7));
+
+    expect(source.program.imports?.notebooks.map(owner => owner.specifier).toSorted()).toEqual([
+      'typerion:lab/broken',
+      'typerion:lab/core',
+      'typerion:lab/stars'
+    ]);
+    expect('imports' in plain.program).toBe(false);
+    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    await expect.element(screen.getByText('Twice: 1000. Seen: 5.', {exact: true})).toBeVisible();
+    await nudgeAmount(2);
+    await expect.element(screen.getByText('Twice: 1000. Seen: 7.', {exact: true})).toBeVisible();
+    await expect
+      .element(screen.getByText('Skipped because typerion:lab/broken/light did not finish.'))
+      .toBeVisible();
+  },
+  TEST_TIMEOUT_MS
+);
+
 /*
  * Helpers.
  */
 
-async function prepare(body: string): Promise<NotebookReaderSource> {
+async function prepare(
+  body: string,
+  resolve: DependencyResolver = async () => ({kind: 'missing'})
+): Promise<NotebookReaderSource> {
   const parsed = readNotebookFile(
     `---\ntyperion: 1\ntitle: Standalone reader\nsummary: A live article.\n---\n\n${body}\n`
   );
@@ -154,7 +211,7 @@ async function prepare(body: string): Promise<NotebookReaderSource> {
     throw new Error(`The reader fixture did not parse: ${JSON.stringify(parsed.problems)}`);
   }
   const notebook = parsed.notebook;
-  const checker = createNotebookChecker({resolve: async () => ({kind: 'missing'})});
+  const checker = createNotebookChecker({resolve});
   try {
     const outcome = await checker.check(notebook);
     if (outcome.kind !== 'checked') {
@@ -190,4 +247,9 @@ function readValue(cellName: string, exportName: string): string | undefined {
 
 async function waitForValue(cellName: string, exportName: string, value: string): Promise<void> {
   await expect.poll(() => readValue(cellName, exportName), {timeout: LOAD_TIMEOUT_MS}).toBe(value);
+}
+
+async function publish(body: string): Promise<PublishedNotebookSnapshot> {
+  const source = `---\ntyperion: 1\n---\n\n${body}`;
+  return {source, manifest: [], sha256: await computePublishedNotebookHash(source, [])};
 }
