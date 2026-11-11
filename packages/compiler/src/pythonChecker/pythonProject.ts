@@ -110,7 +110,55 @@ def svg(markup: str) -> None:
 
 /** `typerion.input`'s controls, as the runtime's take them. */
 const INPUT_STUB = `"""Controls the notebook renders beside the cell. Each returns where its control stands."""
+import datetime as _dt
 from typing import Literal, overload
+
+_Day = _dt.date | str
+_Option = str | dict[str, str]
+
+@overload
+def slider(*, min: float, max: float, value: int, step: int | None = None, unit: str | None = None,
+           label: str | None = None, scale: Literal['linear', 'log'] | None = None,
+           reverse: bool | None = None) -> int:
+    """A number the reader sets with a slider beside this cell. The cell runs again as it moves."""
+@overload
+def slider(*, min: float, max: float, value: float, step: float | None = None, unit: str | None = None,
+           label: str | None = None, scale: Literal['linear', 'log'] | None = None,
+           reverse: bool | None = None) -> float:
+    """A number the reader sets with a slider beside this cell. The cell runs again as it moves."""
+@overload
+def slider(*, min: float, max: float, value: tuple[float, float], step: float | None = None,
+           unit: str | None = None, label: str | None = None, scale: Literal['linear', 'log'] | None = None,
+           reverse: bool | None = None) -> tuple[float, float]:
+    """A pair, low then high, the reader sets with a slider of two thumbs."""
+def number(*, value: float, min: float | None = None, max: float | None = None, step: float | None = None,
+           unit: str | None = None, label: str | None = None) -> float:
+    """A number the reader types."""
+def text(*, value: str, lines: int | None = None, placeholder: str | None = None, label: str | None = None) -> str:
+    """Text the reader types, on one line or several."""
+@overload
+def date(*, value: _Day, min: _Day | None = None, max: _Day | None = None, label: str | None = None) -> _dt.date:
+    """A day the reader picks."""
+@overload
+def date(*, value: tuple[_Day, _Day], min: _Day | None = None, max: _Day | None = None,
+         label: str | None = None) -> tuple[_dt.date, _dt.date]:
+    """A range of days, start then end."""
+def datetime(*, value: _dt.datetime | str, tz: str | None = None,
+             label: str | None = None) -> _dt.datetime:
+    """A time on the clock, to the minute, read in tz or the reader's own zone, as an aware datetime."""
+def color(*, value: str, label: str | None = None) -> str:
+    """A color as lowercase hex, such as '#4682b4'."""
+def choice(*, options: list[_Option], value: str, label: str | None = None) -> str:
+    """One of options."""
+def multiselect(*, options: list[_Option], value: list[str], label: str | None = None) -> list[str]:
+    """Any of options."""
+def toggle(*, value: bool, label: str | None = None) -> bool:
+    """On or off."""
+def button(*, label: str) -> int:
+    """How many times the reader has pressed it, from 0. Each press runs the cell again."""
+def play(*, duration: float | None = None, loop: bool | None = None, autoplay: bool | None = None,
+         label: str | None = None) -> float:
+    """Seconds on a clock the reader plays. The cell runs again as it plays."""
 
 class File:
     """A file the reader chose, which never leaves their browser.

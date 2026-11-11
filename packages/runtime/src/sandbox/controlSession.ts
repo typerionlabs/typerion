@@ -17,7 +17,8 @@ import type {
   ControlKind,
   ControlSnapshot,
   ControlValue,
-  NativeFileControl
+  NativeFileControl,
+  NativeValueControl
 } from '#/schemas/controls.ts';
 import {MAX_CONTROLS} from '#/schemas/limits.ts';
 
@@ -36,9 +37,15 @@ export type ControlSession = {
   readonly releaseBody: (phase?: 'published' | 'disposed') => void;
   readonly nativeStarts: () => readonly ControlSnapshot[];
   /**
-   * @sideEffect Admits the file calls reported by one native body, without reopening authored TS controls.
+   * Admits the controls one native body reported, in their shared call order. A value control is made
+   * again by TypeScript's own control, from the same start the body read.
+   * @sideEffect Adds a record for each call, without reopening authored TS controls.
+   * @throws When the calls don't make one unbroken call order, or a value control's options refuse.
    */
-  readonly acceptNativeFiles: (files: readonly NativeFileControl[]) => void;
+  readonly acceptNative: (
+    files: readonly NativeFileControl[],
+    values?: readonly NativeValueControl[]
+  ) => void;
   /**
    * Each control as the host draws it after the body. An unlabeled control takes its export's kept
    * value when its positional guess belonged to a different export.
@@ -63,6 +70,12 @@ export type ControlSession = {
     runEffect: typeof effect,
     onChange: (controlId: number, value: ControlValue) => void
   ) => void;
+  /**
+   * Tells `onChange` whenever a value control's value changes, however it changed, as a playing clock's
+   * seconds do, which `watch` doesn't show the host. A native body reads its values only as it runs.
+   * @sideEffect Starts an effect for each value control through `runEffect`, which stops them.
+   */
+  readonly follow: (runEffect: typeof effect, onChange: () => void) => void;
 };
 
 /** A kept control, the move the host sent it while the body ran, and the record that took it. */
@@ -129,28 +142,49 @@ export function createControlSession(
     }
   };
 
+  const makeNativeValue = ({kind, id, options}: NativeValueControl): void => {
+    const nativePlacer: ControlPlacer = {
+      claim: (claimedKind, label) => {
+        const occurrence = records.filter(record => record.label === label).length;
+        state.claimed = findKept(entries, claimedKind, label, label === undefined ? id : occurrence);
+        return {
+          id,
+          starts: state.claimed === undefined ? NO_STARTS : listStarts(state.claimed),
+          isBodyOpen: () => false
+        };
+      },
+      add: placer.add
+    };
+    makeControl(createControls(nativePlacer), kind, options);
+  };
+
   return {
     placer,
     endBody: () => {
       state.isBodyDone = true;
     },
     nativeStarts: () =>
-      entries
-        .filter(entry => entry.kind === 'file')
-        .map(entry => ({
-          kind: entry.kind,
-          id: entry.id,
-          label: entry.label,
-          exportName: entry.exportName,
-          value: entry.move ?? entry.value
-        })),
-    acceptNativeFiles: files => {
+      entries.map(entry => ({
+        kind: entry.kind,
+        id: entry.id,
+        label: entry.label,
+        exportName: entry.exportName,
+        value: entry.move ?? entry.value
+      })),
+    acceptNative: (files, values = []) => {
       if (!state.isNativePending || records.length !== 0) {
-        throw new Error('A native body admits its file controls exactly once.');
+        throw new Error('A native body admits its controls exactly once.');
       }
-      for (const descriptor of files) {
+      const calls: readonly (NativeFileControl | NativeValueControl)[] = [...files, ...values].toSorted(
+        (first, second) => first.id - second.id
+      );
+      for (const descriptor of calls) {
         if (records.length >= MAX_CONTROLS || descriptor.id !== records.length) {
-          throw new Error('Native file controls must retain their actual call order.');
+          throw new Error('Native controls must retain their actual call order.');
+        }
+        if (descriptor.kind !== 'file') {
+          makeNativeValue(descriptor);
+          continue;
         }
         const entry = entries.find(
           candidate =>
@@ -258,6 +292,19 @@ export function createControlSession(
         record.tick?.(deltaMs);
       }
     },
+    follow: (runEffect, onChange) => {
+      for (const record of records.filter(candidate => candidate.kind !== 'file')) {
+        const seen: {isFirst: boolean} = {isFirst: true};
+        runEffect(() => {
+          record.handle.get();
+          if (seen.isFirst) {
+            seen.isFirst = false;
+            return;
+          }
+          onChange();
+        });
+      }
+    },
     watch: (runEffect, onChange) => {
       for (const record of records) {
         shownById.set(record.id, JSON.stringify(untrack(() => record.watch())));
@@ -278,6 +325,35 @@ export function createControlSession(
 /*
  * Helpers.
  */
+
+/**
+ * What a native body's control starts from, as `acceptNative` will start it: the kept control in its
+ * place, found by its label's `nth` use, or by position for an unlabeled one.
+ */
+export function listKeptStarts(
+  kept: readonly ControlSnapshot[],
+  kind: ControlKind,
+  label: string | undefined,
+  nth: number
+): readonly ControlValue[] {
+  const entries = kept.map(control => ({...control, move: undefined, takenBy: undefined}));
+  const entry = findKept(entries, kind, label, nth);
+  return entry === undefined ? NO_STARTS : listStarts(entry);
+}
+
+/**
+ * Makes one value control by its `typerion.input` name, with the options a native body gave it.
+ * @sideEffect Adds the control through `controls`' placer.
+ * @throws TypeScript's own refusal when the options don't fit the control.
+ */
+export function makeControl(
+  controls: ReturnType<typeof createControls>,
+  kind: NativeValueControl['kind'],
+  options: Readonly<Record<string, unknown>>
+): unknown {
+  // Each control checks its own options at run time, as it does for a TypeScript cell's.
+  return (controls[kind] as (given: unknown) => unknown)(options);
+}
 
 /**
  * The placer an imported notebook's cell makes controls with. Once its own body has ended, a control

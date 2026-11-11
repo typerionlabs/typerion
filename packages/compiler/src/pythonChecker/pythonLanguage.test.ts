@@ -451,6 +451,37 @@ describe('native Python diagnostics', () => {
     ]);
   });
 
+  it("types every typerion.input control as the PoC's examples call it, and flags a wrong option", async () => {
+    const checker = await readChecker();
+    const source = [
+      'import typerion.input as ui',
+      'from typerion.input import choice, slider',
+      "amount = ui.slider(min=0, max=100, value=40, step=1, unit='%')",
+      "is_filled = ui.toggle(value=True, label='Fill the gauge')",
+      "ink = ui.choice(options=['blue', 'orange'], value='blue')",
+      'seconds = ui.play(duration=6, loop=True)',
+      "rolls = ui.button(label='Roll the die')",
+      "rest_days = ui.multiselect(options=['Saturday', 'Sunday'], value=['Sunday'], label='Rest days')",
+      "band = ui.slider(min=0, max=100, value=(20, 60), step=1, unit='%', label='Amount band')",
+      "goal = ui.number(value=20, min=0, unit='%', label='Daily goal')",
+      "notes = ui.text(value='', lines=3, placeholder='A caption', label='Notes')",
+      "start = ui.date(value='2026-10-26', label='Week of')",
+      "away = ui.date(value=('2026-10-27', '2026-10-28'), label='Away')",
+      "reminder = ui.datetime(value='2026-10-29T09:00', label='Reminder')",
+      "bar_color = ui.color(value='#4682b4', label='Bar color')",
+      "coolest = slider(min=2500, max=7000, value=4000, step=100, unit='K', label='Stars up to')",
+      "method = choice(options=['Transit'], value='Transit', label='Found by')",
+      'low, high = band',
+      'when = reminder.tzinfo',
+      'first = start.isoformat()',
+      "ui.toggle(value='yes')",
+      ''
+    ].join('\n');
+    expect((await checker.readProblems([pythonCell('knobs', source)])).map(({message}) => message)).toEqual([
+      expect.stringMatching(/\(no-matching-overload\)$|\(invalid-argument-type\)$/)
+    ]);
+  });
+
   it("leaves out a cell's own top-level await, which runs in an async body, and keeps one in a def", async () => {
     const checker = await readChecker();
     const source = [

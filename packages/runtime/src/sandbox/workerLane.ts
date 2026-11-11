@@ -16,8 +16,8 @@ import {checkIsSignal} from '#/sandbox/signals.ts';
 import {prepareTableClone, restoreTableColumns} from '#/sandbox/tableColumns.ts';
 import type {TableRow} from '#/sandbox/tables.ts';
 import type {TablePicks} from '#/sandbox/tableSelection.ts';
-import {nativeFileControlsSchema} from '#/schemas/controls.ts';
-import type {NativeFileControl} from '#/schemas/controls.ts';
+import {nativeFileControlsSchema, nativeValueControlsSchema} from '#/schemas/controls.ts';
+import type {ControlSnapshot, NativeFileControl, NativeValueControl} from '#/schemas/controls.ts';
 import {chartIdSchema, chartLimitsSchema, chartRedrawSchema, figureValueSchema} from '#/schemas/displays.ts';
 import type {ChartLimits, ChartRedraw, FigureValue} from '#/schemas/displays.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
@@ -69,6 +69,8 @@ export type LaneRunRequest = {
   readonly packageStore?: string;
   readonly pythonPackages?: PythonPackageEnvironment;
   readonly fileControls?: readonly NativeFileStart[];
+  /** Where the cell's value controls were left on its last run, which they start from. */
+  readonly valueStarts?: readonly ControlSnapshot[];
   readonly fileReferences?: readonly ReaderFileReference[];
   readonly inputFileReferences?: readonly ReaderFileReference[];
   readonly fileOccurrences?: readonly ReaderFileOccurrence[];
@@ -89,7 +91,7 @@ export type LaneResult = (
       table?: NativeTable;
     }
   | {readonly kind: 'failed'; readonly error: string; readonly package?: MissingPackage}
-) & {fileControls?: readonly NativeFileControl[]};
+) & {fileControls?: readonly NativeFileControl[]; valueControls?: readonly NativeValueControl[]};
 
 export type Lane = {
   readonly run: (request: Omit<LaneRunRequest, 'id'>) => Promise<LaneResult>;
@@ -344,10 +346,13 @@ export function createWorkerLane<
           events.onPackages(waiting.cellName, waiting.generation, config.packageEcosystem, installed);
         }
       },
-      finished: ({id, exports, code, display, table, fileControls}) => {
+      finished: ({id, exports, code, display, table, fileControls, valueControls}) => {
         const result: Extract<LaneResult, {readonly kind: 'finished'}> = {kind: 'finished', exports, code};
         if (fileControls !== undefined) {
           result.fileControls = fileControls;
+        }
+        if (valueControls !== undefined) {
+          result.valueControls = valueControls;
         }
         if (display !== undefined) {
           result.display = display;
@@ -358,12 +363,12 @@ export function createWorkerLane<
         settle(id, result);
       },
       'chart-redrawn': ({id, redraw, error}) => answerRedraw(id, redraw, error),
-      failed: ({id, error, isFatal, fileControls, package: missingPackage}) => {
+      failed: ({id, error, isFatal, fileControls, valueControls, package: missingPackage}) => {
         if (isFatal) {
           end(worker, error);
           return;
         }
-        settle(id, {kind: 'failed', error, fileControls, package: missingPackage});
+        settle(id, {kind: 'failed', error, fileControls, valueControls, package: missingPackage});
       },
       fatal: ({error}) => end(worker, error)
     };
@@ -705,7 +710,8 @@ function createReplySchema(sharedNamePattern: RegExp) {
         code: createSharedRecordSchema(sharedNameSchema, v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))),
         display: v.optional(figureValueSchema),
         table: v.optional(nativeTableSchema),
-        fileControls: v.optional(nativeFileControlsSchema)
+        fileControls: v.optional(nativeFileControlsSchema),
+        valueControls: v.optional(nativeValueControlsSchema)
       }),
       v.check(
         reply => reply.display === undefined || reply.table === undefined,
@@ -725,6 +731,7 @@ function createReplySchema(sharedNamePattern: RegExp) {
       error: errorSchema,
       isFatal: v.boolean(),
       fileControls: v.optional(nativeFileControlsSchema),
+      valueControls: v.optional(nativeValueControlsSchema),
       package: v.optional(missingPackageSchema)
     }),
     /** The language failed past recovery from an error no code caught, as one a cell's task threw. */

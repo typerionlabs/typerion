@@ -30,7 +30,7 @@ async def probe_table_ownership(create_file_scope, create_table_scope):
         next_chart_id += 1
         table_scope = create_table_scope()
         try:
-            return await run_cell(name, 'cell.' + name, source, inputs or {}, list(live), 1, next_chart_id, [], create_file_scope(), table_scope.prepare)
+            return await run_cell(name, 'cell.' + name, source, inputs or {}, list(live), 1, next_chart_id, [], create_file_scope(), table_scope.prepare, None)
         finally:
             table_scope.end()
     def imported(name):

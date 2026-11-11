@@ -11,6 +11,8 @@ import chartSemiboldFont from '@typerionlabs/ui/fonts/typerion-sans-latin-600.wo
 import {describeOversizedFigure} from '#/sandbox/figures.ts';
 import {answerLaneRuns, postLaneReply} from '#/sandbox/laneWorker.ts';
 import {truncateEntry} from '#/sandbox/logQueue.ts';
+import {createNativeControls} from '#/sandbox/nativeControls.ts';
+import type {NativeControls} from '#/sandbox/nativeControls.ts';
 import {createNativeTableScope} from '#/sandbox/nativeTable.ts';
 import {collectPickReferences, makeTransportPick} from '#/sandbox/pickTransport.ts';
 import MATPLOTLIB_CHART from '#/sandbox/python/matplotlibChart.py?raw';
@@ -34,7 +36,7 @@ import type {
   LaneRunRequest,
   NativeTable
 } from '#/sandbox/workerLane.ts';
-import type {NativeFileControl} from '#/schemas/controls.ts';
+import type {NativeFileControl, NativeValueControl} from '#/schemas/controls.ts';
 import type {ChartRedraw, FigureValue} from '#/schemas/displays.ts';
 import {FIGURE_CAPS, MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
 import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES, readMissingPackage} from '#/schemas/messages.ts';
@@ -65,7 +67,8 @@ type RunCell = ((
   chartId: number,
   fileControls: unknown,
   fileScope: string,
-  prepareTable: (rows: unknown) => unknown
+  prepareTable: (rows: unknown) => unknown,
+  controls: NativeControls
 ) => Promise<PyProxy>) &
   Pick<PyProxy, 'destroy'>;
 
@@ -77,7 +80,10 @@ type RunOutcome = (
       readonly table?: NativeTable;
     }
   | {readonly error: string; readonly package?: MissingPackage}
-) & {readonly fileControls: readonly NativeFileControl[] | undefined};
+) & {
+  readonly fileControls: readonly NativeFileControl[] | undefined;
+  readonly valueControls?: readonly NativeValueControl[];
+};
 
 type Printed = {readonly cellName: string; entries: LaneLogEntry[]; omitted: number};
 
@@ -149,6 +155,7 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
   running.cellName = request.cellName;
   running.generation = request.generation;
   let fileControls: readonly NativeFileControl[] | undefined;
+  let valueControls: readonly NativeValueControl[] | undefined;
   let python: Pyodide | undefined;
   try {
     python = await readPython();
@@ -168,6 +175,7 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
     );
     const outcome = await runInPython(python, request);
     fileControls = outcome.fileControls;
+    valueControls = outcome.valueControls;
     if ('error' in outcome) {
       await readFileStager(python).drop(request.modulePath);
       const reply: Extract<LaneReply, {type: 'failed'}> = {
@@ -176,6 +184,7 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
         error: capError(outcome.error),
         isFatal: false,
         fileControls: outcome.fileControls,
+        valueControls: outcome.valueControls,
         package: readMissingPackage(outcome.package)
       };
       return reply;
@@ -204,7 +213,8 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
       id: request.id,
       error: capError(describeFailure(error)),
       isFatal,
-      fileControls
+      fileControls,
+      valueControls
     };
     if (error instanceof PythonModuleAdmissionError) {
       reply.package = readMissingPackage({ecosystem: 'python', name: error.moduleName});
@@ -283,6 +293,7 @@ function readRedrawReply(id: number, result: PyProxy | undefined | null): LaneRe
 async function runInPython(python: Pyodide, request: LaneRunRequest): Promise<RunOutcome> {
   const run = python.globals.get('run_cell') as RunCell;
   const scope = createNativeTableScope(request.tablePicks);
+  const controls = createNativeControls(request.valueStarts ?? []);
   const arguments_: {inputs?: PyProxy; livePaths?: PyProxy; fileControls?: PyProxy} = {};
   try {
     // Pyodide converts these known dict/list inputs into owned container proxies.
@@ -300,14 +311,16 @@ async function runInPython(python: Pyodide, request: LaneRunRequest): Promise<Ru
         request.id,
         arguments_.fileControls,
         createReaderFileKey(),
-        scope.prepare
+        scope.prepare,
+        controls
       )
     );
-    if ('error' in outcome) {
-      return outcome;
+    const withControls = {...outcome, valueControls: controls.calls()};
+    if ('error' in withControls) {
+      return withControls;
     }
     const table = scope.read();
-    return table === undefined ? outcome : {...outcome, table};
+    return table === undefined ? withControls : {...withControls, table};
   } finally {
     scope.end();
     run.destroy();

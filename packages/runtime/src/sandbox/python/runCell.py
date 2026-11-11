@@ -18,7 +18,7 @@ import traceback
 import types
 
 from pyodide.code import eval_code_async
-from pyodide.ffi import JsProxy, jsnull, to_js
+from pyodide.ffi import JsException, JsProxy, jsnull, to_js
 
 import js
 
@@ -425,7 +425,7 @@ def _file_input(*, accept=None, multiple=False, label=None):
     if label is not None and (not isinstance(label, str) or len(label) > _reader_limits['label']):
         raise TypeError("file's label must be short text.")
     records = state['records']
-    control_id = len(records)
+    control_id = state['next_id']
     if control_id >= _reader_limits['controls']:
         raise ValueError(f"A cell makes at most {_reader_limits['controls']} controls.")
     if state['bindings'] is None:
@@ -475,6 +475,8 @@ def _file_input(*, accept=None, multiple=False, label=None):
     if binding is not None:
         record['exportName'] = binding
     records.append(record)
+    state['next_id'] += 1
+    state['labels'].append(label)
     if multiple:
         return chosen
     return chosen[0] if chosen else None
@@ -495,6 +497,141 @@ def _reader_accepts(file, accept):
     return False
 
 
+def _value_control(kind, options):
+    # TypeScript's own control makes it in the Worker, from where the reader left it, so its options,
+    # defaults and refusals are the same in every language.
+    state = _reader_files.get()
+    if state is None or not state['is_body']:
+        # TypeScript's words for a control made once its cell has finished.
+        raise RuntimeError('A control is made as its cell runs, and this cell has finished. Make it at the top of the cell.')
+    if state['bindings'] is None:
+        state['bindings'] = _reader_bindings(state['source'])
+    frame = inspect.currentframe()
+    try:
+        binding = _reader_binding(frame.f_back.f_back, state['bindings'])
+    finally:
+        del frame
+    given = {name: _control_option(value) for name, value in options.items() if value is not None}
+    # A control is named for what it is assigned to, as a TypeScript control is for its export.
+    if 'label' not in given and binding is not None:
+        given['label'] = binding
+    label = given.get('label')
+    control_id = state['next_id']
+    if control_id >= _reader_limits['controls']:
+        raise ValueError(f"A cell makes at most {_reader_limits['controls']} controls.")
+    nth = sum(each == label for each in state['labels'])
+    try:
+        start = state['controls'].make(kind, control_id, nth, to_js(given, dict_converter=js.Object.fromEntries))
+    except JsException as error:
+        raise _control_refusal(error) from None
+    # Counted as soon as it is made, so a control after a caught conversion error keeps its own id.
+    state['next_id'] += 1
+    state['labels'].append(label)
+    return _native_start(start.to_py())
+
+
+def _control_option(value):
+    # A moment crosses as a JavaScript Date, a clock reading as its text, and a day as its ISO text.
+    if isinstance(value, datetime.datetime):
+        if value.tzinfo is None:
+            return value.strftime('%Y-%m-%dT%H:%M')
+        return js.Date.new(value.timestamp() * 1000)
+    if isinstance(value, datetime.date):
+        return value.isoformat()
+    if isinstance(value, (list, tuple)):
+        return [_control_option(each) for each in value]
+    return value
+
+
+def _control_refusal(error):
+    message = str(error.js_error.message)
+    return {'TypeError': TypeError, 'RangeError': ValueError}.get(str(error.js_error.name), RuntimeError)(message)
+
+
+def _native_start(start):
+    kind = start['kind']
+    if kind == 'datetime':
+        return _aware_moment(start['epochMs'], start['timeZone'], start['wallClock'])
+    value = start['value']
+    if kind == 'date':
+        return datetime.date.fromisoformat(value)
+    if kind == 'dateRange':
+        return (datetime.date.fromisoformat(value[0]), datetime.date.fromisoformat(value[1]))
+    if kind == 'range':
+        return (value[0], value[1])
+    if kind == 'multiselect':
+        return list(value)
+    return value
+
+
+def _aware_moment(epoch_ms, zone_name, wall_clock):
+    # The zone from the time zone database when Python has it, or else its offset at that moment, read
+    # from the clock the browser's own database gave.
+    moment = datetime.datetime.fromtimestamp(epoch_ms / 1000, tz=datetime.timezone.utc)
+    try:
+        import zoneinfo
+        return moment.astimezone(zoneinfo.ZoneInfo(zone_name))
+    except Exception:
+        clock = datetime.datetime.strptime(wall_clock, '%Y-%m-%dT%H:%M')
+        offset = clock - moment.replace(tzinfo=None, second=0, microsecond=0)
+        return moment.astimezone(datetime.timezone(offset, zone_name))
+
+
+def _slider(*, min, max, value, step=None, unit=None, label=None, scale=None, reverse=None):
+    return _value_control('slider', {
+        'min': min, 'max': max, 'value': value, 'step': step, 'unit': unit, 'label': label,
+        'scale': scale, 'reverse': reverse,
+    })
+
+
+def _number(*, value, min=None, max=None, step=None, unit=None, label=None):
+    return _value_control('number', {
+        'value': value, 'min': min, 'max': max, 'step': step, 'unit': unit, 'label': label,
+    })
+
+
+def _text(*, value, lines=None, placeholder=None, label=None):
+    return _value_control('text', {'value': value, 'lines': lines, 'placeholder': placeholder, 'label': label})
+
+
+def _date(*, value, min=None, max=None, label=None):
+    return _value_control('date', {'value': value, 'min': min, 'max': max, 'label': label})
+
+
+def _datetime(*, value, tz=None, label=None):
+    try:
+        return _value_control('datetime', {'value': value, 'timeZone': tz, 'label': label})
+    except ValueError as error:
+        # TypeScript's refusal names its own option, timeZone, which Python spells tz.
+        if tz is not None and str(error).startswith("datetime's timeZone, "):
+            raise ValueError(f"datetime's tz, {tz!r}, isn't a zone such as 'Europe/London'.") from None
+        raise
+
+
+def _color(*, value, label=None):
+    return _value_control('color', {'value': value, 'label': label})
+
+
+def _choice(*, options, value, label=None):
+    return _value_control('choice', {'options': options, 'value': value, 'label': label})
+
+
+def _multiselect(*, options, value, label=None):
+    return _value_control('multiselect', {'options': options, 'value': value, 'label': label})
+
+
+def _toggle(*, value, label=None):
+    return _value_control('toggle', {'value': value, 'label': label})
+
+
+def _button(*, label):
+    return _value_control('button', {'label': label})
+
+
+def _play(*, duration=None, loop=None, autoplay=None, label=None):
+    return _value_control('play', {'duration': duration, 'loop': loop, 'autoplay': autoplay, 'label': label})
+
+
 # The typerion package holds only its modules, each added by the file that defines it.
 _typerion_package = types.ModuleType('typerion')
 _typerion_package.__path__ = []
@@ -512,8 +649,15 @@ _typerion_package.__getattr__ = _typerion_missing
 sys.modules['typerion'] = _typerion_package
 
 _input_module = types.ModuleType('typerion.input')
-_input_module.__all__ = ['file']
-_input_module.file = _file_input
+_INPUT_CONTROLS = {
+    'slider': _slider, 'number': _number, 'text': _text, 'date': _date, 'datetime': _datetime,
+    'color': _color, 'choice': _choice, 'multiselect': _multiselect, 'toggle': _toggle,
+    'button': _button, 'play': _play, 'file': _file_input,
+}
+_input_module.__all__ = sorted(_INPUT_CONTROLS)
+for _control_name, _control_function in _INPUT_CONTROLS.items():
+    _control_function.__name__ = _control_name
+    setattr(_input_module, _control_name, _control_function)
 _typerion_package.input = _input_module
 sys.modules['typerion.input'] = _input_module
 
@@ -595,7 +739,7 @@ def drop_cell(cell_name, module_path, generation):
         delattr(package, name)
 
 
-async def run_cell(cell_name, module_path, source, inputs, live_paths, generation, chart_id, file_controls, file_scope, prepare_table):
+async def run_cell(cell_name, module_path, source, inputs, live_paths, generation, chart_id, file_controls, file_scope, prepare_table, controls):
     """Run one cell, given each cell it imports by the module Python imports it as.
 
     `live_paths` are the modules of the Python cells whose last run finished, whose objects are kept.
@@ -614,7 +758,8 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
     owner, chart_token = begin_chart(cell_name, generation, chart_id)
     owner['prepare_table'] = prepare_table
     file_state = {
-        'kept': file_controls, 'scope': file_scope, 'records': [],
+        'kept': file_controls, 'scope': file_scope, 'records': [], 'next_id': 0, 'labels': [],
+        'controls': controls,
         'source': source, 'bindings': None, 'is_body': True,
         'module_path': module_path, 'generation': generation
     }
@@ -647,6 +792,7 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
         file_state['source'] = ''
         file_state['bindings'] = None
         file_state['records'] = []
+        file_state['controls'] = None
         _reader_files.reset(file_token)
         sys.stdout.flush()
         sys.stderr.flush()

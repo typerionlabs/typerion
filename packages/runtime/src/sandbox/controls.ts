@@ -614,7 +614,8 @@ function createClock(placer: ControlPlacer, options: PlayOptions): Clock {
   const {duration, autoplay = false, label} = options;
   const clampSeconds = (seconds: number): number => Math.min(duration ?? Infinity, Math.max(0, seconds));
   const {id, starts} = placer.claim('play', label);
-  const isPlayingByDefault = autoplay && !globalThis.matchMedia(REDUCED_MOTION_QUERY).matches;
+  // A Worker has no media queries, so a native cell's clock there plays as asked.
+  const isPlayingByDefault = autoplay && globalThis.matchMedia?.(REDUCED_MOTION_QUERY).matches !== true;
   const pickStart = (
     candidates: readonly ControlValue[]
   ): {readonly isPlaying: boolean; readonly seconds: number} => {

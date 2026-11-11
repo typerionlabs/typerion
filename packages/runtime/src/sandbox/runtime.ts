@@ -81,7 +81,8 @@ import type {
   ControlDescriptor,
   ControlSnapshot,
   ControlValue,
-  NativeFileControl
+  NativeFileControl,
+  NativeValueControl
 } from '#/schemas/controls.ts';
 import type {ChartRedraw, DisplayValue, FigureValue} from '#/schemas/displays.ts';
 import {
@@ -221,6 +222,7 @@ type CellRun = {
   nativeTablePicks: TablePicks | undefined;
   readonly readTable: () => TableData | undefined;
   readonly watchControls: (onChange: (controlId: number, value: ControlValue) => void) => void;
+  readonly followNativeValues: (onChange: () => void) => void;
   nativeFileStarts: readonly ControlSnapshot[];
   /** The run's own effects and teardowns, which end as it does. */
   readonly scope: {readonly effect: typeof effect; readonly addDisposer: (dispose: () => void) => void};
@@ -803,7 +805,27 @@ function moveControl(message: Extract<HostMessage, {readonly type: 'set-control'
   if (isTaken !== true || cellRun === undefined) {
     return;
   }
+  acceptControlMove(message, cellRun);
+}
+
+/** @sideEffect Keeps a taken move, and runs again each body that must read it. */
+function acceptControlMove(
+  message: Extract<HostMessage, {readonly type: 'set-control'}>,
+  cellRun: CellRun
+): void {
+  if (!checkIsFileChoice(message.value) && checkIsNativeLanguage(cellRun.language)) {
+    acceptNativeValueMove(message.cellName, cellRun);
+    return;
+  }
   acceptFileControlMove(message, cellRun);
+}
+
+/** @sideEffect Keeps a native cell's moved value and runs its body again, which reads it. */
+function acceptNativeValueMove(cellName: string, cellRun: CellRun): void {
+  if (cellRun.hasBodyEnded()) {
+    keptControlsByCell.set(cellName, cellRun.controls.keep());
+  }
+  queueRerun(cellName, 'change');
 }
 
 /** @sideEffect Keeps an accepted file choice and schedules bodies that must read its new bytes. */
@@ -1669,12 +1691,12 @@ function publishLaneCell(
       preview: `${info.name} ${type}`
     }))
   ].slice(0, MAX_EXPORTS);
-  const fileState = describeNativeFileState(cellRun, result.fileControls);
+  const controlState = describeNativeControlState(cellRun, result);
   const table = prepareNativeTable(result.table);
   const finished = computeFinished(
-    {runId, name, exports, controls: fileState.controls},
+    {runId, name, exports, controls: controlState.controls},
     table?.display ?? result.display,
-    fileState.controlState
+    controlState.controlState
   );
   checkIsReadable(finished);
   if (table !== undefined) {
@@ -1686,6 +1708,46 @@ function publishLaneCell(
   exportsByCell.set(name, {language, values: result.exports, code: result.code});
   lanes[language].cellsInWorker.add(name);
   postToHost({...finished, durationMs});
+  watchNativeValues(name, cellRun, result.valueControls);
+}
+
+/**
+ * A playing clock moves without the host, so its native cell runs again on each move it shows.
+ * @sideEffect Starts an effect per control, and queues the cell's reruns.
+ */
+function watchNativeValues(
+  cellName: string,
+  cellRun: CellRun,
+  valueControls: readonly NativeValueControl[] | undefined
+): void {
+  if (valueControls === undefined || valueControls.length === 0) {
+    return;
+  }
+  cellRun.watchControls((controlId, value) => {
+    postToHost({type: 'control-changed', name: cellName, controlId, value}, cellRun.generation);
+  });
+  cellRun.followNativeValues(() => {
+    keptControlsByCell.set(cellName, cellRun.controls.keep());
+    queueRerun(cellName, tickWindow.isOpen ? 'tick' : 'change');
+  });
+}
+
+/**
+ * What a native cell's controls show, in call order, and where each stood as its body read it. A value
+ * control is the one the runtime made again, from the start the body read.
+ */
+function describeNativeControlState(cellRun: CellRun, result: FinishedLaneResult) {
+  const fileState = describeNativeFileState(cellRun, result.fileControls);
+  const valueControls = (result.valueControls ?? []).flatMap(
+    control => cellRun.controls.read(control.id) ?? []
+  );
+  const shownIds = new Set(valueControls.map(control => control.id));
+  const valueState = cellRun.controls.keep().filter(snapshot => shownIds.has(snapshot.id));
+  const byId = (first: {readonly id: number}, second: {readonly id: number}) => first.id - second.id;
+  return {
+    controls: [...fileState.controls, ...valueControls].toSorted(byId),
+    controlState: [...fileState.controlState, ...valueState].toSorted(byId)
+  };
 }
 
 /** @sideEffect Admits native file declarations before validating the body's termination. */
@@ -1695,7 +1757,7 @@ function acceptNativeOutcome(
   info: Pick<LaneLanguageInfo, 'name' | 'describeOutOfMemory'>
 ): asserts result is FinishedLaneResult {
   if (result.fileControls !== undefined) {
-    owner.controls.acceptNativeFiles(result.fileControls);
+    owner.controls.acceptNative(result.fileControls, result.valueControls);
   }
   if (result.kind === 'failed') {
     throw new Error(info.describeOutOfMemory(result.error));
@@ -1847,6 +1909,8 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
       packageStore: readPackageStore(step),
       pythonPackages: readPythonEnvironment(step),
       fileControls: files.controls,
+      // Every kept control, files too, so a label's nth use counts as the runtime's replay counts it.
+      valueStarts: cellRun.nativeFileStarts,
       inputFileReferences: files.inputReferences,
       fileReferences: files.references,
       fileOccurrences: files.occurrences,
@@ -2625,6 +2689,7 @@ function createCellRun(
     // A run that's over shows no table, so a query while the cell runs again waits for the new one's.
     readTable: () => (state.isDisposed ? undefined : (cellRun.nativeTable?.data ?? face.readTable())),
     watchControls: onChange => controls.watch(runEffect, onChange),
+    followNativeValues: onChange => controls.follow(runEffect, onChange),
     nativeFileStarts: [],
     scope
   };

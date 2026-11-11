@@ -154,11 +154,52 @@ const fileControlSchema = v.strictObject({
   )
 });
 
-/** Native bodies report only the file controls they actually called, including on failure. */
+/**
+ * Native bodies report only the file controls they actually called, including on failure. Their ids
+ * share one call order with the body's value controls, so they rise but may skip.
+ */
 export const nativeFileControlsSchema = v.pipe(
   v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_CONTROLS),
   v.array(v.strictObject({...fileControlSchema.entries, exportName: v.optional(labelSchema)})),
-  v.check(controls => controls.every((control, index) => control.id === index)),
+  v.check(controls => checkIdsRise(controls)),
+  v.readonly()
+);
+
+/** The `typerion.input` calls a native body can make besides `file`, by TypeScript's names. */
+const NATIVE_VALUE_CONTROLS = [
+  'slider',
+  'number',
+  'text',
+  'date',
+  'datetime',
+  'color',
+  'choice',
+  'multiselect',
+  'toggle',
+  'button',
+  'play'
+] as const;
+
+/** More options than any control takes, so a forged call costs little. */
+const MAX_CONTROL_OPTIONS = 12;
+
+/**
+ * A native body's value control as it called it: the options pass to TypeScript's own control again
+ * in the runtime, which checks them and refuses in its own words.
+ */
+export const nativeValueControlsSchema = v.pipe(
+  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_CONTROLS),
+  v.array(
+    v.strictObject({
+      kind: v.picklist(NATIVE_VALUE_CONTROLS),
+      id: controlIdSchema,
+      options: v.pipe(
+        v.record(v.string(), v.unknown()),
+        v.check(options => Object.keys(options).length <= MAX_CONTROL_OPTIONS)
+      )
+    })
+  ),
+  v.check(controls => checkIdsRise(controls)),
   v.readonly()
 );
 
@@ -455,6 +496,8 @@ export type ControlValue = v.InferOutput<typeof controlValueSchema>;
 export type ControlKind = ControlDescriptor['kind'];
 
 export type NativeFileControl = v.InferOutput<typeof nativeFileControlsSchema>[number];
+
+export type NativeValueControl = v.InferOutput<typeof nativeValueControlsSchema>[number];
 
 export type IconName = (typeof ICON_NAMES)[number];
 
@@ -798,4 +841,8 @@ function checkIsChartConfiguration(descriptor: Extract<ControlDescriptor, {kind:
     axes.length === 1 || (axes.length === 2 && axes[0]?.channel === 'x' && axes[1]?.channel === 'y');
   const hasPoints = axes.some(axis => axis.kind === 'point' || axis.kind === 'points');
   return hasAxes && (!hasPoints || descriptor.rowCount !== undefined);
+}
+
+function checkIdsRise(controls: readonly {readonly id: number}[]): boolean {
+  return controls.every((control, index) => index === 0 || control.id > (controls[index - 1]?.id ?? -1));
 }
