@@ -559,7 +559,7 @@ _rectangle_area(2,
       expect(signature.documentation).toContain('Compute the private rectangle area.');
     });
 
-    it('checks canonical Python missing members with __all__ guidance but excludes ordinary type errors', async () => {
+    it('checks canonical Python missing members with __all__ guidance, then ordinary type errors', async () => {
       checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
       const notebook = readNotebook(`---
 typerion: 1
@@ -582,7 +582,13 @@ number: int = "not an integer"
       if (missing.kind !== 'checked') {
         throw new Error(`Expected a checked Python notebook, not ${missing.kind}.`);
       }
-      expect(missing.result.problems).toHaveLength(1);
+      expect(missing.result.problems).toHaveLength(2);
+      expect(missing.result.problems[1]).toMatchObject({
+        kind: 'cell',
+        cell: 'consumer',
+        severity: 'error',
+        message: expect.stringContaining('(invalid-assignment)')
+      });
       expect(missing.result.problems[0]).toMatchObject({
         kind: 'cell',
         cell: 'consumer',
@@ -608,7 +614,10 @@ number: int = "not an integer"
       };
       const repaired = await checker.check(shared);
 
-      expect(repaired.kind === 'checked' ? repaired.result.problems : repaired).toEqual([]);
+      const repairedProblems = repaired.kind === 'checked' ? repaired.result.problems : repaired;
+      expect(repairedProblems).toEqual([
+        expect.objectContaining({message: expect.stringContaining('(invalid-assignment)')})
+      ]);
     });
 
     it('rejects native Python auto-import metadata expired by an interleaved check', async () => {

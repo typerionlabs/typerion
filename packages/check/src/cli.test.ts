@@ -141,15 +141,16 @@ describe('typerion-check', () => {
     });
   });
 
-  it("says which languages it doesn't check yet, and exits 0 for a warning alone", async () => {
+  it("prints a Python cell's type errors in ty's words with the rule, in cell order, and exits 1", async () => {
     expect(await runCheck(['other-languages.typerion.md'])).toEqual({
-      code: 0,
+      code: 1,
       stdout: [
         'other-languages.typerion.md:10 warning This ts block has no name, so it reads as text and nothing checks or runs it. Name it to make it a cell, as in ```ts {#name}.',
-        '1 problem in other-languages.typerion.md.',
+        'shout:1:14 error Object of type `Literal["four"]` is not assignable to `int` (invalid-assignment)',
+        '2 problems in other-languages.typerion.md.',
         ''
       ].join('\n'),
-      stderr: 'Python types not checked yet.\n'
+      stderr: ''
     });
   });
 

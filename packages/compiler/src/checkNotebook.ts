@@ -1,8 +1,8 @@
 /*
- * What a check of one notebook file reports: each problem the editor's TypeScript checker would show
- * before it runs, in the editor's own words, and where, and each R cell R itself can't parse. The file
- * is read and built with the same `format` and `compiler` code as the editor. What this check can't
- * cover is a notice.
+ * What a check of one notebook file reports: each problem the editor's TypeScript and Python checkers
+ * would show before it runs, in the editor's own words, and where, and each R cell R itself can't
+ * parse. The file is read and built with the same `format` and `compiler` code as the editor. What
+ * this check can't cover is a notice.
  */
 
 import {readNotebookFile} from '@typerionlabs/format';
@@ -84,11 +84,6 @@ const UNREACHABLE_CODE = 'package-unreachable';
 /** The package a compiler message names, in single quotes. */
 const QUOTED_NAME = /'([^']+)'/;
 
-/** The languages the compiler doesn't check yet, and what that leaves unchecked. */
-const UNCHECKED_LANGUAGES: readonly {readonly language: CellLanguage; readonly notice: string}[] = [
-  {language: 'py', notice: 'Python types not checked yet.'}
-];
-
 /**
  * Every problem in `source`: the file's own lines first, then each cell's in cell order, each by line,
  * then the notebook's. An import `resolve` leaves unchecked is a notice, and its names are `any`. R's
@@ -126,7 +121,6 @@ export async function checkNotebook(
   const r = await checkRCells(read.notebook, loadRParser);
   const notices = [
     ...[...unchecked].toSorted().map(specifier => `Not checked: imports ${specifier}.`),
-    ...listUncheckedLanguages(read.notebook),
     ...r.notices
   ];
   return {
@@ -237,12 +231,6 @@ function orderByCell(notebook: Notebook, problems: readonly Problem[]): readonly
     return order.get(problem.cell) ?? order.size;
   };
   return problems.toSorted((left, right) => rank(left) - rank(right) || (left.line ?? 0) - (right.line ?? 0));
-}
-
-function listUncheckedLanguages(notebook: Notebook): readonly string[] {
-  return UNCHECKED_LANGUAGES.filter(({language}) =>
-    notebook.cells.some(cell => cell.language === language)
-  ).map(({notice}) => notice);
 }
 
 function formatPlace(fileName: string, problem: Problem): string {

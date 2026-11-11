@@ -212,6 +212,35 @@ describe.shuffle('buildNotebook', () => {
     }
   );
 
+  it("builds a notebook whose Python cell has a type error, so it runs, but not one that doesn't share a name", async () => {
+    const source = (shared: string) =>
+      [
+        '---',
+        'typerion: 1',
+        '---',
+        '```py {#base-values}',
+        'base = 21.0',
+        `__all__ = [${shared}]`,
+        '```',
+        '```py {#derived}',
+        'from cell.base_values import base',
+        'label: int = "twice"',
+        '```'
+      ].join('\n');
+    const typed = readNotebookFile(source('"base"')).notebook;
+    const unshared = readNotebookFile(source('')).notebook;
+    if (typed === undefined || unshared === undefined) {
+      throw new Error('Expected both Python notebooks to read.');
+    }
+
+    const built = await buildNotebook(tools, typed, resolveNode);
+    expect(built.problems).toMatchObject([
+      {cell: 'derived', severity: 'error', code: 'ty-invalid-assignment'}
+    ]);
+    expect(built.built).toBeDefined();
+    expect((await buildNotebook(tools, unshared, resolveNode)).built).toBeUndefined();
+  });
+
   it('Python typed exports: follows Python imports and replaces types after a source edit', async () => {
     const read = readNotebookFile(
       [

@@ -1,8 +1,8 @@
 # @typerionlabs/check
 
 Checks a Typerion notebook file (`.typerion.md`) on your own machine. It reads the file, type-checks
-its TypeScript cells with the same compiler Typerion's editor uses, parses its R cells with R's own
-parser, then prints each problem with its cell and line. Run it after every edit, and fix what it reports before you publish.
+its TypeScript and Python cells with the same checkers Typerion's editor uses, parses its R cells with
+R's own parser, then prints each problem with its cell and line. Run it after every edit, and fix what it reports before you publish.
 
 It runs no cell. It sends nothing to Typerion.
 
@@ -86,6 +86,16 @@ Imports from `typerion:math/constants`, `typerion:physics/constants` and
 `typerion:astronomy/constants` are type-checked against their bundled numeric values, without a fetch.
 Other notebooks remain unchecked as described below.
 
+## Python cells
+
+Each Python cell's type errors come from ty, Astral's Python type checker, in ty's words with its rule
+in parentheses, such as
+``shout:1:14 error Object of type `Literal["four"]` is not assignable to `int` (invalid-assignment)``.
+
+A package with no types here, such as `numpy` without a locked wheel, is untyped rather than an
+error, and so is a name a Python cell imports from a cell in another language. A cell's own
+top-level `await` is fine, since a cell runs as an async body.
+
 ## R cells
 
 Each R cell's syntax errors come from R's own parser, in R's own words, such as
@@ -101,12 +111,8 @@ folder to delete. Offline before that first download, it checks everything else 
 
 Each of these prints a notice on stderr, while stdout can still read `[]`. Read stderr too.
 
-- **Python cells:** `Python types not checked yet.`
 - **Imports of other notebooks,** such as `typerion:examples/stars`:
   `Not checked: imports typerion:examples/stars.` What such an import brings is untyped.
-
-Python shared-export types are inferred from source for their TypeScript consumers. The Python notice
-refers to body diagnostics, which this checker does not report. Unsupported shared types stay `unknown`.
 
 ## The network
 

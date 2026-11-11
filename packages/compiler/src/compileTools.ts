@@ -56,8 +56,8 @@ export type CompileTools = {
     readonly readPythonTypes: (notebook: Notebook) => PythonSharedTypes | undefined;
     /** Uses checked package sources for the current lock, without acquiring packages for a question. */
     readonly askPython: (question: LanguageQuestion) => Promise<LanguageAnswer>;
-    /** Only native missing-cell-member problems, never general Python type diagnostics. */
-    readonly readPythonUnsharedProblems: (
+    /** ty's diagnostics on every Python cell, in Typerion's words where a cell's sharing is the cause. */
+    readonly readPythonProblems: (
       notebook: Notebook,
       packageSources?: ReadonlyMap<string, string>
     ) => Promise<readonly SourceProblem[]>;
@@ -227,7 +227,7 @@ export function createCompileTools(
         : EMPTY_PYTHON_SOURCES;
     return (await readPythonChecker()).ask(question, sources);
   };
-  const readPythonUnsharedProblems = async (
+  const readPythonProblems = async (
     notebook: Notebook,
     packageSources?: ReadonlyMap<string, string>
   ): Promise<readonly SourceProblem[]> => {
@@ -240,7 +240,7 @@ export function createCompileTools(
       (snapshot !== undefined && snapshot.lockKey === computePythonLockKey(notebook)
         ? snapshot.packageSources
         : EMPTY_PYTHON_SOURCES);
-    return (await readPythonChecker()).readUnsharedProblems(notebook.cells, sources);
+    return (await readPythonChecker()).readProblems(notebook.cells, sources);
   };
   const readSession = (base: BaseFiles): TypeScriptSession => {
     if (session !== undefined && session.key !== base.key) {
@@ -356,7 +356,7 @@ export function createCompileTools(
       readPythonDefinitions,
       readPythonTypes,
       askPython,
-      readPythonUnsharedProblems,
+      readPythonProblems,
       readTypeAcquisition,
       askTypeScript
     }

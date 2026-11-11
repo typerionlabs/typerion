@@ -49,6 +49,15 @@ describe('prepareRun', () => {
     ]);
   });
 
+  it('runs a notebook whose Python cell has a type error, and keeps the error as a problem', async () => {
+    const source = "---\ntyperion: 1\n---\n\n```python {#shout}\ntotal: int = 'four'\n```\n";
+    const prepared = await prepareRun(await loadCompileTools(), source, resolveNothing);
+    expect(prepared).toMatchObject({
+      kind: 'run',
+      problems: [{cell: 'shout', severity: 'error', language: 'py'}]
+    });
+  });
+
   it('runs nothing for a notebook with a type error, and keeps its problems', async () => {
     const prepared = await prepareRun(
       await loadCompileTools(),

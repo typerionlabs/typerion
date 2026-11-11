@@ -1,7 +1,8 @@
 import type {Cell} from '@typerionlabs/format';
+import {STANDARD_PYTHON_MODULES} from '@typerionlabs/python/stdlib';
 
 import {askPythonLanguage} from '#/pythonChecker/pythonLanguage.ts';
-import {computePythonProject, REVEAL_PATH} from '#/pythonChecker/pythonProject.ts';
+import {computePythonProject, PYTHON_TYPE_CODE_PREFIX, REVEAL_PATH} from '#/pythonChecker/pythonProject.ts';
 import type {PythonProject} from '#/pythonChecker/pythonProject.ts';
 import {readOwnedPythonTypes} from '#/pythonChecker/pythonTypeOwners.ts';
 import {parsePythonDataType} from '#/pythonChecker/pythonTypes.ts';
@@ -43,6 +44,30 @@ type CheckedProject = {
 const REVEALED_TYPE_PATTERN = /^Revealed type: `(.*)`$/s;
 const REVEAL_PREFIX = 'reveal_type(';
 const MISSING_CELL_MEMBER = /^Module `cell\.([^`]+)` has no member `([^`]+)`/;
+
+/** ty's message for a module it cannot find, naming the module. */
+const UNRESOLVED_MODULE = /^Cannot resolve imported module `([^`]+)`/;
+
+/** ty's words for an `await`, `async for` or `async with` outside an `async def`. */
+const OUTSIDE_ASYNC = /outside of an asynchronous function/;
+
+/** A line that opens a function's or a class's body, which a cell's own top-level await doesn't reach. */
+const SYNC_BODY = /^\s*(?:def|class)\s/;
+
+/** ty's message for `from cell import <name>`, naming the cell's module. */
+const MISSING_CELL_SUBMODULE = /^Module `cell` has no member `([^`]+)`/;
+
+/** A name a Python cell imports that its cell doesn't share, which stops a run as it always has. */
+const UNSHARED_CODE = 'py-unshared';
+
+/** The module that holds what other cells share, `cell.<name>`. */
+const CELL_MODULE = 'cell';
+
+/**
+ * Modules with stubs here, whose unresolved imports are real: Typerion's own, and each cell's. Any other
+ * module outside the standard library runs without types, and the package check answers for it.
+ */
+const TYPED_MODULES: ReadonlySet<string> = new Set([CELL_MODULE, 'typerion']);
 
 // The SDK owns one global instance. Share its in-flight initialization across concurrent loaders.
 let initialization: Promise<unknown> | undefined;
@@ -105,7 +130,7 @@ export async function loadPythonChecker(wasm: Uint8Array | Response): Promise<Py
       current.definitions ??= withProject(current.project, readPythonDefinitions);
       return current.definitions;
     },
-    readUnsharedProblems: async (cells, packageSources) => {
+    readProblems: async (cells, packageSources) => {
       const current = currentProject(cells, packageSources);
       return readCheckedProject(current).problems;
     },
@@ -198,7 +223,7 @@ function readCheckedProject(current: CheckedProject): {
       const source = current.project.files.get(path);
       return handle === undefined || source === undefined
         ? []
-        : readUnsharedProblems(workspace, handle, current.project, cell, source);
+        : readCellProblems(workspace, handle, current.project, cell, source);
     });
     return {types, problems};
   });
@@ -207,8 +232,14 @@ function readCheckedProject(current: CheckedProject): {
   return checked;
 }
 
-/** @sideEffect Reads native sharing diagnostics and frees their handles. */
-function readUnsharedProblems(
+/**
+ * ty's diagnostics on one cell, each ending in its rule, as `(invalid-assignment)`. An import that runs
+ * without types here is left out: a package the runtime provides, which the package check answers for,
+ * or a cell with no Python stub. So is a cell's own top-level `await`, since a cell runs as an async
+ * body. A name a cell doesn't share says how to share it.
+ * @sideEffect Reads native diagnostics and frees their handles.
+ */
+function readCellProblems(
   workspace: Workspace,
   handle: FileHandle,
   project: PythonProject,
@@ -219,31 +250,114 @@ function readUnsharedProblems(
   const lines = computePythonLines(source);
   try {
     return diagnostics.flatMap((diagnostic): readonly SourceProblem[] => {
-      const [, module, name] = MISSING_CELL_MEMBER.exec(diagnostic.message()) ?? [];
-      const owner = module === undefined ? undefined : project.cellNameByModule.get(module);
-      if (
-        owner === undefined ||
-        name === undefined ||
-        [...project.sharedNames.values()].some(shared => shared.cellName === owner && shared.name === name)
-      ) {
+      const message = diagnostic.message();
+      const range = diagnostic.toRange(workspace);
+      const span = range === undefined ? undefined : consumePythonRange(range, lines);
+      if (checkIsLeftOut(message, span, source, project)) {
         return [];
       }
-      const range = diagnostic.toRange(workspace);
-      return [
-        {
-          cell,
-          span: range === undefined ? undefined : consumePythonRange(range, lines),
-          severity: computeProblemSeverity(diagnostic.severity()),
-          code: `py-${diagnostic.id()}`,
-          message: `The cell ${owner} does not share \`${name}\`. Add it to that cell's \`__all__\` to share it.`
-        }
-      ];
+      const severity = computeProblemSeverity(diagnostic.severity());
+      const unshared = rewordUnshared(message, project);
+      const code = unshared === undefined ? `${PYTHON_TYPE_CODE_PREFIX}${diagnostic.id()}` : UNSHARED_CODE;
+      return [{cell, span, severity, code, message: `${unshared ?? message} (${diagnostic.id()})`}];
     });
   } finally {
     for (const diagnostic of diagnostics) {
       diagnostic.free();
     }
   }
+}
+
+/**
+ * Whether ty's `message` at `span` is one the cell runs fine with: an import without types, a cell's
+ * own top-level `await`, or a name its cell does share.
+ */
+function checkIsLeftOut(
+  message: string,
+  span: CellSpan | undefined,
+  source: string,
+  project: PythonProject
+): boolean {
+  if (checkIsUntypedImport(message, project)) {
+    return true;
+  }
+  if (OUTSIDE_ASYNC.test(message) && span !== undefined && checkIsCellLevel(source, span.from)) {
+    return true;
+  }
+  return readMissingMember(message, project)?.isShared === true;
+}
+
+/** ty's words for a name a Python cell doesn't share, said as the notebook's rule. */
+function rewordUnshared(message: string, project: PythonProject): string | undefined {
+  const member = readMissingMember(message, project);
+  if (member === undefined || member.isShared) {
+    return undefined;
+  }
+  return `The cell ${member.owner} does not share \`${member.name}\`. Add it to that cell's \`__all__\` to share it.`;
+}
+
+/**
+ * Whether ty's `message` is an unresolved import that runs anyway: a module outside the standard library
+ * and Typerion's own, or a cell with no Python stub. A relative import, a missing cell and a missing
+ * standard or Typerion module stay.
+ */
+function checkIsUntypedImport(message: string, project: PythonProject): boolean {
+  const cellModule = MISSING_CELL_SUBMODULE.exec(message)?.[1];
+  if (cellModule !== undefined) {
+    return project.untypedCellModules.has(cellModule);
+  }
+  const module = UNRESOLVED_MODULE.exec(message)?.[1];
+  if (module === undefined) {
+    return false;
+  }
+  const [top = module, cellName] = module.split('.');
+  if (top === CELL_MODULE) {
+    return cellName !== undefined && project.untypedCellModules.has(cellName);
+  }
+  return top !== '' && !TYPED_MODULES.has(top) && !STANDARD_PYTHON_MODULES.has(top);
+}
+
+/**
+ * The cell and name a "has no member" message is about, when the cell is a Python cell, and whether
+ * that cell does share it after all.
+ */
+function readMissingMember(
+  message: string,
+  project: PythonProject
+): {readonly owner: string; readonly name: string; readonly isShared: boolean} | undefined {
+  const [, module, name] = MISSING_CELL_MEMBER.exec(message) ?? [];
+  const owner = module === undefined ? undefined : project.cellNameByModule.get(module);
+  if (owner === undefined || name === undefined) {
+    return undefined;
+  }
+  const isShared = [...project.sharedNames.values()].some(
+    shared => shared.cellName === owner && shared.name === name
+  );
+  return {owner, name, isShared};
+}
+
+/**
+ * Whether `offset` sits in the cell's own body, outside any `def` or `class`, read from the lines that
+ * open each block around it by their indentation.
+ */
+function checkIsCellLevel(source: string, offset: number): boolean {
+  const lines = source.slice(0, offset).split('\n');
+  const above = lines
+    .slice(0, -1)
+    .toReversed()
+    .filter(line => line.trim() !== '' && !line.trimStart().startsWith('#'));
+  const enclosing = above.reduce<{readonly indent: number; readonly openers: readonly string[]}>(
+    (found, line) => {
+      const indent = computeIndent(line);
+      return indent < found.indent ? {indent, openers: [...found.openers, line]} : found;
+    },
+    {indent: computeIndent(lines.at(-1) ?? ''), openers: []}
+  );
+  return !enclosing.openers.some(line => SYNC_BODY.test(line));
+}
+
+function computeIndent(line: string): number {
+  return line.length - line.trimStart().length;
 }
 
 function computeProblemSeverity(severity: Severity): SourceProblem['severity'] {

@@ -351,18 +351,19 @@ describe('native Python language features', () => {
   });
 });
 
-describe('native missing-cell-member diagnostics', () => {
+describe('native Python diagnostics', () => {
   it('rewrites a real missing member using the canonical hyphenated owner and clears it when shared', async () => {
     const checker = await readChecker();
     const producer = pythonCell('fetch-users', 'helper = 1\n__all__ = []\n');
     const source = 'prefix = "😀"\r\nfrom cell.fetch_users import helper\r\n';
     const consumer = pythonCell('consumer', source);
-    const problems = await checker.readUnsharedProblems([producer, consumer]);
+    const problems = await checker.readProblems([producer, consumer]);
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatchObject({
       cell: 'consumer',
       severity: 'error',
-      message: "The cell fetch-users does not share `helper`. Add it to that cell's `__all__` to share it."
+      message:
+        "The cell fetch-users does not share `helper`. Add it to that cell's `__all__` to share it. (unresolved-import)"
     });
     const span = problems[0]?.span;
     if (span === undefined) {
@@ -370,14 +371,11 @@ describe('native missing-cell-member diagnostics', () => {
     }
     expect(source.slice(span.from, span.to)).toBe('helper');
     expect(
-      await checker.readUnsharedProblems([
-        {...producer, source: 'helper = 1\n__all__ = ["helper"]\n'},
-        consumer
-      ])
+      await checker.readProblems([{...producer, source: 'helper = 1\n__all__ = ["helper"]\n'}, consumer])
     ).toEqual([]);
   });
 
-  it('excludes unresolved modules, general type errors and canonically exported but unresolved values', async () => {
+  it('reports every type error and a missing cell, in ty words with the rule, but not untyped packages', async () => {
     const checker = await readChecker();
     const cells = [
       pythonCell('producer', 'from absent_package import shared\n__all__ = ["shared"]\n'),
@@ -386,7 +384,66 @@ describe('native missing-cell-member diagnostics', () => {
         'from cell.producer import shared\nfrom cell.unknown import missing\nfrom missing_package import value\nnumber: int = "wrong"\n'
       )
     ];
-    expect(await checker.readUnsharedProblems(cells)).toEqual([]);
+    expect(
+      (await checker.readProblems(cells)).map(({cell, severity, message}) => ({cell, severity, message}))
+    ).toEqual([
+      {
+        cell: 'consumer',
+        severity: 'error',
+        message: 'Cannot resolve imported module `cell.unknown` (unresolved-import)'
+      },
+      {
+        cell: 'consumer',
+        severity: 'error',
+        message: 'Object of type `Literal["wrong"]` is not assignable to `int` (invalid-assignment)'
+      }
+    ]);
+  });
+
+  it('leaves out imports that run without types, and keeps missing standard, Typerion and relative ones', async () => {
+    const checker = await readChecker();
+    const cells = [
+      {...FIELDS, name: 'counts', source: 'export const count = 1;', language: 'ts'} as const,
+      pythonCell(
+        'consumer',
+        [
+          'import js',
+          'import numpy as np',
+          'from cell.counts import count',
+          'from cell import counts',
+          'import typerion.input',
+          'from typerion import input',
+          'import os.nowhere',
+          'import typerion.inptu',
+          'from .nearby import value',
+          ''
+        ].join('\n')
+      )
+    ];
+    expect((await checker.readProblems(cells)).map(({message}) => message)).toEqual([
+      'Cannot resolve imported module `os.nowhere` (unresolved-import)',
+      'Cannot resolve imported module `typerion.inptu` (unresolved-import)',
+      'Cannot resolve imported module `.nearby` (unresolved-import)'
+    ]);
+  });
+
+  it("leaves out a cell's own top-level await, which runs in an async body, and keeps one in a def", async () => {
+    const checker = await readChecker();
+    const source = [
+      'import asyncio',
+      'await asyncio.sleep(0)',
+      'if True:',
+      '    await asyncio.sleep(0)',
+      'def wait():',
+      '    await asyncio.sleep(0)',
+      ''
+    ].join('\n');
+    const problems = await checker.readProblems([pythonCell('waits', source)]);
+    expect(
+      problems.map(({span}) =>
+        span === undefined ? undefined : source.slice(0, span.from).split('\n').length
+      )
+    ).toEqual([6]);
   });
 
   it('does not invent a non-Python public module or choose between ambiguous canonical owners', async () => {
@@ -400,7 +457,7 @@ describe('native missing-cell-member diagnostics', () => {
         'from cell.javascript_owner import privateValue\nfrom cell.fetch_users import helper\n'
       )
     ];
-    expect(await checker.readUnsharedProblems(cells)).toEqual([]);
+    expect(await checker.readProblems(cells)).toEqual([]);
   });
 });
 

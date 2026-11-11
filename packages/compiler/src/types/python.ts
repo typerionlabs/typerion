@@ -24,8 +24,8 @@ export type PythonChecker = {
   ) => Promise<PythonDefinitions>;
   /** Native editor queries use the current notebook and already-loaded package sources. */
   readonly ask: (question: LanguageQuestion, packageSources?: ReadonlyMap<string, string>) => LanguageAnswer;
-  /** Only native missing-cell-member errors, not general Python type diagnostics. */
-  readonly readUnsharedProblems: (
+  /** ty's diagnostics on every Python cell, in Typerion's words where a cell's sharing is the cause. */
+  readonly readProblems: (
     cells: readonly Cell[],
     packageSources?: ReadonlyMap<string, string>
   ) => Promise<readonly SourceProblem[]>;

@@ -7,6 +7,11 @@ export type PythonProject = {
   readonly files: ReadonlyMap<string, string>;
   readonly sourcePathByCell: ReadonlyMap<string, string>;
   readonly cellNameByModule: ReadonlyMap<string, string>;
+  /**
+   * The `cell` modules a cell runs with but no stub types: a cell in another language, or a Python
+   * module two cells' names share.
+   */
+  readonly untypedCellModules: ReadonlySet<string>;
   readonly sharedNames: ReadonlyMap<number, PythonSharedName>;
   readonly imports: readonly string[];
 };
@@ -16,6 +21,12 @@ export const PACKAGE_ROOT = '/python-packages';
 export const PRIVATE_SOURCE_MODULE = '_cell';
 export const REVEAL_MODULE = '_shared_types';
 export const REVEAL_PATH = `${PROJECT_ROOT}/${REVEAL_MODULE}.py`;
+
+/**
+ * The code prefix of ty's own diagnostics on a Python cell's body. They show, but a notebook with them
+ * still runs, since ty can be wrong about code that runs fine.
+ */
+export const PYTHON_TYPE_CODE_PREFIX = 'ty-';
 
 const IDENTIFIER_PATTERN = /^[_\p{ID_Start}][_\p{ID_Continue}]*$/u;
 const PYTHON_KEYWORDS: Readonly<Record<string, true>> = {
@@ -91,6 +102,29 @@ def table(data: _Data, *, select: Literal['one'], key: str | None = None) -> _Da
     ${TABLE_DOC}
 `;
 
+/** `typerion.input`'s controls, as the runtime's take them. */
+const INPUT_STUB = `"""Controls the notebook renders beside the cell. Each returns where its control stands."""
+from typing import Literal, overload
+
+class File:
+    """A file the reader chose, which never leaves their browser.
+
+    It is a path, so pd.read_csv(sales), open(sales) and Image.open(sales) read it as any file.
+    """
+    path: str
+    name: str
+    size: int
+    type: str
+    def __fspath__(self) -> str: ...
+@overload
+def file(*, accept: list[str] | None = None, multiple: Literal[False] = False,
+         label: str | None = None) -> File | None:
+    """The reader's file, or None until they choose one. accept names types, such as ['.csv', 'image/*']."""
+@overload
+def file(*, accept: list[str] | None = None, multiple: Literal[True], label: str | None = None) -> list[File]:
+    """Every file the reader chose, none until they choose."""
+`;
+
 /** Cell sources stay private. `cell` stubs expose only the canonical shared names. */
 export function computePythonProject(
   cells: readonly Cell[],
@@ -100,7 +134,7 @@ export function computePythonProject(
     .filter(cell => cell.language === 'py')
     .map((cell, index) => ({
       cell,
-      module: cell.name.replaceAll('-', '_').normalize('NFKC'),
+      module: computeCellModule(cell.name),
       sourceModule: `_source_${index}`,
       sourcePath: `${PROJECT_ROOT}/${PRIVATE_SOURCE_MODULE}/_source_${index}.py`
     }));
@@ -129,6 +163,7 @@ export function computePythonProject(
       [`${PROJECT_ROOT}/cell/__init__.pyi`, ''],
       [`${PROJECT_ROOT}/typerion/__init__.pyi`, ''],
       [`${PROJECT_ROOT}/typerion/view.pyi`, VIEW_STUB],
+      [`${PROJECT_ROOT}/typerion/input.pyi`, INPUT_STUB],
       ...modules.map(({cell, sourcePath}) => [sourcePath, cell.source] as const),
       ...publicModules.map(({cell, module, sourceModule}) => {
         const names = [...new Set(listPythonExports(cell.source))].filter(checkIsIdentifier);
@@ -153,6 +188,12 @@ export function computePythonProject(
     ]),
     sourcePathByCell: new Map(modules.map(({cell, sourcePath}) => [cell.name, sourcePath])),
     cellNameByModule: new Map(publicModules.map(({cell, module}) => [module, cell.name])),
+    untypedCellModules: new Set(
+      cells
+        .filter(cell => cell.language !== 'md')
+        .map(cell => computeCellModule(cell.name))
+        .filter(module => !publicModules.some(publicModule => publicModule.module === module))
+    ),
     sharedNames: new Map(
       shared.map((entry, index) => [
         header.length + index + 1,
@@ -161,6 +202,10 @@ export function computePythonProject(
     ),
     imports
   };
+}
+
+function computeCellModule(cellName: string): string {
+  return cellName.replaceAll('-', '_').normalize('NFKC');
 }
 
 function checkIsIdentifier(name: string): boolean {

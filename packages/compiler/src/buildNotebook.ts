@@ -42,6 +42,7 @@ import {
   readLockedVersions,
   relabelPackageFailures
 } from '#/npmPackages.ts';
+import {PYTHON_TYPE_CODE_PREFIX} from '#/pythonChecker/pythonProject.ts';
 import {computeSqlTableProblems, listSqlParameterReferences, listSqlTableReferences} from '#/sqlCells.ts';
 import type {SqlSourceCell} from '#/sqlCells.ts';
 import type {TypeAcquisition} from '#/typeAcquisition.ts';
@@ -129,10 +130,7 @@ export async function buildNotebook(
   const failures = acquired.failures;
   const pythonPackages = await readCompilers(tools).preparePythonPackages(notebook);
   const pythonTypes = await readCompilers(tools).checkPython(notebook, pythonPackages.sources);
-  const pythonProblems = await readCompilers(tools).readPythonUnsharedProblems(
-    notebook,
-    pythonPackages.sources
-  );
+  const pythonProblems = await readCompilers(tools).readPythonProblems(notebook, pythonPackages.sources);
   const layout = computeNotebookProgram(notebook.cells, dependencies, pythonTypes);
   const written = listPackageSpecifiers([
     ...imports.map(({specifier}) => specifier),
@@ -197,7 +195,7 @@ export async function buildNotebook(
     lockUpdates: computePythonLockUpdates(notebook, pythonPackages),
     ...(notebook.lock.imports === undefined && acquired.nodes.length === 0 ? {} : {importPins: acquired.pins})
   };
-  if (problems.some(problem => problem.severity === 'error')) {
+  if (problems.some(checkStopsRun)) {
     return {problems, built: undefined, ...packageResults};
   }
   const javascriptByCell = new Map(
@@ -511,6 +509,11 @@ function computeEmittedProblems(
       : [];
     return [...reserved, ...statement];
   });
+}
+
+/** Whether `problem` keeps a notebook from building to run. ty's own Python diagnostics only show. */
+function checkStopsRun(problem: CompileProblem): boolean {
+  return problem.severity === 'error' && !problem.code.startsWith(PYTHON_TYPE_CODE_PREFIX);
 }
 
 /**

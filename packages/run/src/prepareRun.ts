@@ -60,7 +60,8 @@ export async function prepareRun(
     resolve,
     async () => R_PARSED_WHEN_RUN
   );
-  if (built === undefined || problems.some(problem => problem.severity === 'error')) {
+  // The build refuses a notebook whose errors stop a run. A Python type error shows, and still runs.
+  if (built?.build.built === undefined) {
     return {kind: 'problems', problems, notices};
   }
   const plan = planRun({kind: 'checked', result: built.build}, built.notebook);
