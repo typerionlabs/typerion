@@ -17,7 +17,20 @@ export const checkboxRecipe = defineSlotRecipe({
       cursor: 'default',
       // The box fades to say it can't act, so the label stays legible.
       _disabled: {color: 'text.muted', _highContrast: {color: 'text.disabled'}},
-      _pointerCoarse: {minHeight: 'touchTarget'}
+      // A hidden label keeps its layout width while a finger reaches past it.
+      _pointerCoarse: {
+        position: 'relative',
+        minHeight: 'touchTarget',
+        _after: {
+          content: '""',
+          position: 'absolute',
+          insetBlock: '0',
+          left: '50%',
+          width: '100%',
+          minWidth: 'touchTarget',
+          transform: 'translateX(-50%)'
+        }
+      }
     },
     // Forced colors would drop the fill that says it's on, so the box opts out and draws its own.
     box: {
@@ -56,8 +69,8 @@ export const checkboxRecipe = defineSlotRecipe({
       '[data-selected] > * > &, [data-indeterminate] > * > &': {visibility: 'visible'},
       '[data-disabled] > * > &': {_highContrast: {color: 'surface'}}
     },
-    // Out of sight, while it still names the control, as a table row's box beside the row it picks.
-    label: {}
+    // Keeps inline links above the label's expanded press area.
+    label: {_pointerCoarse: {zIndex: 'lifted'}}
   },
   variants: {
     shape: {

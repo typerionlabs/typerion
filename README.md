@@ -142,6 +142,12 @@ A Vim row paste refuses rows wider than the table rather than discard fields. Re
 source, column settings, undo history and shared register unchanged.
 Visual tooltips repeat the control's name or description. Screen readers receive that information from the control once.
 
+## Checkbox and radio controls
+
+`Checkbox` and `Radio` from `@typerionlabs/ui` keep their drawn size while touch press areas reach
+at least 44 px in both directions. Table pick columns leave room for that reach without overlapping
+the next header. Fine-pointer layouts stay unchanged. Links inside a visible label keep their own navigation.
+
 ## Slider controls
 
 `Slider` and `RangeSlider` from `@typerionlabs/ui` accept `isDisabled`. While disabled, they need no

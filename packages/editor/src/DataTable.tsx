@@ -946,7 +946,7 @@ const tableStyle = css({
   }
 });
 
-const selectCell = css({width: 'none'});
+const selectCell = css({width: 'none', _pointerCoarse: {minWidth: 'touchTarget'}});
 
 const srOnly = css({srOnly: true});
 
