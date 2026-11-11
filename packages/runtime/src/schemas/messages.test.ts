@@ -4,7 +4,7 @@ import {describe, expect, test} from 'vite-plus/test';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {
   hostMessageSchema,
-  isBaseAddress,
+  parsePackageStores,
   MAX_DROP_CELLS,
   MAX_CELL_TEXT_LENGTH,
   MAX_CELL_TEXT_VALUES,
@@ -421,7 +421,7 @@ describe('chart redraw coordinate pairs', () => {
   });
 });
 
-describe('isBaseAddress', () => {
+describe('parsePackageStores', () => {
   test.each([
     'https://store.example.test',
     'https://store.example.test/r',
@@ -430,7 +430,7 @@ describe('isBaseAddress', () => {
     'http://127.0.0.1/r',
     'http://[::1]:9000'
   ])('accepts %s', address => {
-    expect(isBaseAddress(address)).toBe(true);
+    expect(parsePackageStores({r: address})).toEqual({r: address});
   });
 
   test.each([
@@ -444,8 +444,8 @@ describe('isBaseAddress', () => {
     'https://store.example.test/r#top',
     'https://store.example.test/r#',
     ''
-  ])('refuses %s', address => {
-    expect(isBaseAddress(address)).toBe(false);
+  ])('refuses "%s"', address => {
+    expect(() => parsePackageStores({r: address}, 'VITE_R_PACKAGE_STORE')).toThrow('VITE_R_PACKAGE_STORE');
   });
 });
 

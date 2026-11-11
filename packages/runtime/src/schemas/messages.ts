@@ -648,11 +648,31 @@ export type RuntimeMessage = v.InferOutput<typeof runtimeMessageSchema>;
  */
 
 /**
+ * The typed package stores of a host's option, or `undefined` for none. Validates once, where the option
+ * is first read, so a malformed address fails there instead of being dropped by the sandbox.
+ * @param name What to call the option in the error, such as the environment variable it came from.
+ * @throws When a store isn't a base address, naming the option.
+ */
+export function parsePackageStores(
+  stores: PackageStores | undefined,
+  name = "The runtime's packageStores option"
+): PackageStores | undefined {
+  if (stores === undefined) {
+    return undefined;
+  }
+  const parsed = v.safeParse(packageStoresSchema, stores);
+  if (!parsed.success) {
+    throw new Error(`${name} can't be used: ${parsed.issues[0].message}`);
+  }
+  return parsed.output;
+}
+
+/**
  * Whether `value` is an address archives may be fetched under: absolute, `https` (or `http` on a
  * loopback host), with no credentials, query or fragment. A trailing slash is optional, since readers
  * add the folder they need after dropping one.
  */
-export function isBaseAddress(value: string): boolean {
+function isBaseAddress(value: string): boolean {
   const url = URL.parse(value);
   if (url === null || url.username !== '' || url.password !== '' || /[?#]/.test(value)) {
     return false;

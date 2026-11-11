@@ -2,7 +2,7 @@ import {ScriptOnce, useRouterState} from '@tanstack/react-router';
 import {createBrowserStore} from '@typerionlabs/editor/app';
 import type {EditorHost} from '@typerionlabs/editor/app';
 import {createLibraryResolver} from '@typerionlabs/library';
-import {isBaseAddress} from '@typerionlabs/runtime/schemas';
+import {parsePackageStores} from '@typerionlabs/runtime/schemas';
 
 import {computeSandboxOrigin} from '#/lib/origins.ts';
 
@@ -39,12 +39,7 @@ function readPackageStores(): EditorHost['packageStores'] {
   if (address === undefined || address === '') {
     return undefined;
   }
-  if (!isBaseAddress(address)) {
-    throw new Error(
-      'VITE_R_PACKAGE_STORE must be an https address, or http on a loopback host, with no credentials, query or fragment.'
-    );
-  }
-  return {r: address};
+  return parsePackageStores({r: address}, 'VITE_R_PACKAGE_STORE');
 }
 
 function usePathname(): string {

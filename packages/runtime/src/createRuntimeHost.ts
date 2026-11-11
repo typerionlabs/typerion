@@ -22,7 +22,7 @@ import {
   MAX_DROP_CELLS,
   MAX_TICK_MS,
   moduleUrlByPackageSchema,
-  packageStoresSchema,
+  parsePackageStores,
   RUNTIME_CHANNEL,
   runCellsSchema,
   runtimeEnvelopeSchema,
@@ -254,7 +254,7 @@ export function createRuntimeHost(
   }
 ): RuntimeHost {
   checkSandboxOrigin(sandboxOrigin, window.location.origin, options.separation ?? 'host');
-  const packageStores = checkPackageStores(options.packageStores);
+  const packageStores = parsePackageStores(options.packageStores);
   const state: {
     isReady: boolean;
     isDisposed: boolean;
@@ -972,21 +972,6 @@ function readPort(url: URL): string {
 
 function readSelectMode(display: DisplayValue | undefined): TableSelection['mode'] | undefined {
   return display?.kind === 'table' ? display.selection?.mode : undefined;
-}
-
-/**
- * The runtime drops a run it can't read, so a store it would refuse throws here, once, at creation.
- * @throws When a store isn't a base address, naming the option.
- */
-function checkPackageStores(packageStores: PackageStores | undefined): PackageStores | undefined {
-  if (packageStores === undefined) {
-    return undefined;
-  }
-  const parsed = v.safeParse(packageStoresSchema, packageStores);
-  if (!parsed.success) {
-    throw new Error(`The runtime's packageStores option can't be used: ${parsed.issues[0].message}`);
-  }
-  return parsed.output;
 }
 
 /**
