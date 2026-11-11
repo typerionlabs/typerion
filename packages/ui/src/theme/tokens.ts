@@ -497,7 +497,7 @@ export const semanticTokens = defineSemanticTokens({
     hint: {value: '{fontSizes.0.8}'},
     // Safari on a phone zooms the page into a focused field whose text is under 16px.
     field: {value: '{fontSizes.1}'},
-    form: {heading: {value: '{fontSizes.1.25}'}},
+    form: {heading: {value: '{fontSizes.1.25}'}, note: {value: '{fontSizes.0.85}'}},
     choice: {value: '{fontSizes.0.9}'},
     tab: {value: '{fontSizes.0.75}'},
     pickerField: {value: '{fontSizes.0.9}'},
@@ -651,13 +651,17 @@ export const semanticTokens = defineSemanticTokens({
     separator: {block: {value: '{spacing.1}'}, inline: {value: '{spacing.1.4}'}},
     field: {gap: {value: '{spacing.1.2}'}, inline: {value: '{spacing.2.4}'}, block: {value: '{spacing.1.8}'}},
     // A single-column form page: its heading, form and links apart, the fields apart, the heading from its
-    // line, and the links under the form apart on a line and between the lines they wrap onto.
+    // line, the links under the form apart on a line and between the lines they wrap onto, and the buttons
+    // of a row apart.
     form: {
       column: {value: '{spacing.5}'},
       fields: {value: '{spacing.4}'},
       head: {value: '{spacing.1.6}'},
       links: {value: '{spacing.4}'},
-      linkLines: {value: '{spacing.2}'}
+      linkLines: {value: '{spacing.2}'},
+      actions: {value: '{spacing.2}'},
+      // A short list of points on a form page, such as what is being granted.
+      list: {indent: {value: '{spacing.5}'}, gap: {value: '{spacing.1.4}'}}
     },
     // The room between a segmented track's edge and its pill, the same on all four sides.
     segment: {
