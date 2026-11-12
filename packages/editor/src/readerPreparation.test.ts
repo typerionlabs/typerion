@@ -44,10 +44,6 @@ test("what an author can fix refuses as a NotebookReaderRefusal, and the host's 
     notebook: READER,
     build: {problems: [], built: undefined, lockAdditions: {}, packageFailures: []}
   });
-  const python = prepareNotebookReader({
-    notebook: READER,
-    build: buildWith(owners(1, '```py {#trend}\nslope = 2\n```\n', 'trend'))
-  });
   const tooMany = prepareNotebookReader({
     notebook: READER,
     build: buildWith(
@@ -74,11 +70,6 @@ test("what an author can fix refuses as a NotebookReaderRefusal, and the host's 
 
   expect(formatFileSize(MAX_READER_IMPORT_BYTES)).toBe('2 MB');
   await expect(typeErrors).rejects.toBeInstanceOf(NotebookReaderRefusal);
-  await expect(python).rejects.toThrow(
-    new NotebookReaderRefusal(
-      "typerion:lab/n0 has the Python cell trend, which a notebook that imports it can't run yet."
-    )
-  );
   await expect(tooMany).rejects.toThrow(
     new NotebookReaderRefusal(
       'A published notebook can import at most 32 notebooks and 2 MB of their code. This one imports 33 notebooks.'
@@ -274,17 +265,35 @@ test('a page that imports a notebook takes its Python and R cells, with the cell
   expect(checkRunBindings(new Set(cells.map(cell => cell.name)), imports, undefined)).toBe(true);
 });
 
-test("imported code is judged at the size it's shown: the largest that passes, and the smallest that refuses", async () => {
-  const largest = prepareNotebookReader({notebook: READER, build: buildWith(sized(2_050_000))});
-  const smallest = prepareNotebookReader({notebook: READER, build: buildWith(sized(2_050_001))});
+test.each([
+  {code: 'JavaScript', sized, kept: {module: expect.any(String), cell: {name: 'base'}}},
+  {
+    code: 'Python source',
+    sized: sizedPython,
+    kept: {
+      module: expect.any(String),
+      cell: {name: 'trend'},
+      language: 'python',
+      source: expect.stringMatching(/^#a+$/),
+      imports: []
+    }
+  }
+])(
+  "imported $code is judged at the size it's shown: the largest that passes, and the smallest that refuses",
+  async ({sized: size, kept}) => {
+    const largest = prepareNotebookReader({notebook: READER, build: buildWith(size(2_050_000))});
+    const smallest = prepareNotebookReader({notebook: READER, build: buildWith(size(2_050_001))});
 
-  await expect(largest).resolves.toBeDefined();
-  await expect(smallest).rejects.toThrow(
-    new NotebookReaderRefusal(
-      'A published notebook can import at most 32 notebooks and 2 MB of their code. This one imports 2.1 MB.'
-    )
-  );
-});
+    const prepared = await largest;
+    // A stored build keeps what an imported cell runs from, so its page runs it as the editor did.
+    expect(prepared.program.imports?.notebooks[0]?.cells).toEqual([kept]);
+    await expect(smallest).rejects.toThrow(
+      new NotebookReaderRefusal(
+        'A published notebook can import at most 32 notebooks and 2 MB of their code. This one imports 2.1 MB.'
+      )
+    );
+  }
+);
 
 /*
  * Helpers.
@@ -366,4 +375,10 @@ function buildWith(dependencies: CompiledDependencies): BuildResult {
 function sized(bytes: number): CompiledDependencies {
   const comment = `//${'a'.repeat(bytes - ENTRY_JAVASCRIPT.length - 2)}`;
   return owners(1, '```ts {#base}\nexport const peak = 1;\n```\n', 'base', comment);
+}
+
+/** One imported notebook whose Python cell's source, with its entry, comes to exactly `bytes`. */
+function sizedPython(bytes: number): CompiledDependencies {
+  const source = `#${'a'.repeat(bytes - ENTRY_JAVASCRIPT.length - 1)}`;
+  return owners(1, `\`\`\`py {#trend}\n${source}\n\`\`\`\n`, 'trend');
 }

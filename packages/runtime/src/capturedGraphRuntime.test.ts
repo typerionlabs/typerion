@@ -1,3 +1,5 @@
+import {PYODIDE_URL} from '@typerionlabs/python/distribution';
+import * as v from 'valibot';
 import {afterEach, describe, expect, inject, test} from 'vite-plus/test';
 
 import {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX} from '#/frames.ts';
@@ -11,7 +13,10 @@ import {
 } from '#/runtimeHost.fixture.ts';
 import type {Runtime} from '#/runtimeHost.fixture.ts';
 import type {RunDependencies} from '#/schemas/capturedGraph.ts';
-import type {RuntimeMessage} from '#/schemas/messages.ts';
+import type {RunCell, RuntimeMessage} from '#/schemas/messages.ts';
+
+/** An imported TypeScript notebook's exports cell: a value, and a function only TypeScript can call. */
+const OWNER_JAVASCRIPT = 'export const peak = 500;\nexport function scale(value) {\n  return value * 2;\n}';
 
 /** Pyodide and webR each load on a lane's first cell, which takes far longer than a JavaScript cell. */
 const NATIVE_TIMEOUT_MS = 180_000;
@@ -163,6 +168,197 @@ describe('captured notebook imports', () => {
       expect(after.filter(message => message.type === 'cell-failed').map(message => message.name)).toEqual([
         'reader'
       ]);
+    },
+    NATIVE_TIMEOUT_MS
+  );
+
+  test.each(
+    (['typescript', 'python', 'r'] as const).flatMap(importer =>
+      (['typescript', 'python', 'r'] as const).map(owner => ({importer, owner}))
+    )
+  )(
+    'a $importer cell reads a value from a notebook whose exports cell is $owner',
+    async ({importer, owner}) => {
+      const runtime = startRuntime();
+      const {cells, dependencies} = computePairing(importer, owner);
+      const boundary = runtime.messages.length;
+      const runId = runtime.host.run(cells, new Map(), {dependencies});
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      const messages = runtime.messages.slice(boundary);
+
+      expect(messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+      expect(messages.flatMap(message => readExport(message, 'reader', 'twice') ?? [])).toEqual(['1000']);
+    },
+    NATIVE_TIMEOUT_MS
+  );
+
+  test.each(['python', 'r'] as const)(
+    "a %s cell that imports a TypeScript function fails in the runtime's words, and the other cells still run",
+    async importer => {
+      const runtime = startRuntime();
+      const {cells, dependencies} = computePairing(importer, 'typescript', 'function');
+      const boundary = runtime.messages.length;
+      const runId = runtime.host.run(
+        [...cells, {name: 'beside', javascript: 'export const ran = true;'}],
+        new Map(),
+        {dependencies: {...dependencies, importsByCell: {...dependencies.importsByCell, beside: []}}}
+      );
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      const messages = runtime.messages.slice(boundary);
+
+      const failed = messages.flatMap(message => (message.type === 'cell-failed' ? [message] : []));
+      expect(failed.map(message => message.name)).toEqual(['reader']);
+      expect(failed[0]?.error).toContain(
+        "typerion.lab.typescript's scale is a function, which only TypeScript cells can import."
+      );
+      expect(messages.flatMap(message => readExport(message, 'beside', 'ran') ?? [])).toEqual(['true']);
+    },
+    NATIVE_TIMEOUT_MS
+  );
+
+  test(
+    "an imported notebook's Python and R cells install the packages its own lock pins, which its importer's doesn't",
+    async () => {
+      const runtime = startRuntime();
+      const glue = await readServedGluePin(runtime);
+      const six = await readPyodideSixPin();
+      const python = `typerion:_/${'d'.repeat(64)}/lab/py`;
+      const r = `typerion:_/${'e'.repeat(64)}/lab/r`;
+      const dependencies: RunDependencies = {
+        imports: {'typerion:lab/py': `${python}/_exports`, 'typerion:lab/r': `${r}/_exports`},
+        importsByCell: {reader: ['typerion:lab/py'], rreader: ['typerion:lab/r']},
+        modules: [
+          {
+            specifier: `${python}/_exports`,
+            javascript: `export * from '${python}/exports';`,
+            imports: [`${python}/exports`]
+          },
+          {specifier: `${r}/_exports`, javascript: `export * from '${r}/exports';`, imports: [`${r}/exports`]}
+        ],
+        notebooks: [
+          {
+            specifier: 'typerion:lab/py',
+            sha256: 'd'.repeat(64),
+            entryModule: `${python}/_exports`,
+            cells: [
+              {
+                module: `${python}/exports`,
+                cell: {name: 'exports'},
+                language: 'python',
+                source: 'import six\nok = six.PY3\n__all__ = ["ok"]\n',
+                imports: []
+              }
+            ],
+            imports: {},
+            moduleUrlByPackage: {},
+            pythonPackages: {wheels: [], modules: [{module: 'six', packageName: 'six'}], pyodide: [six]}
+          },
+          {
+            specifier: 'typerion:lab/r',
+            sha256: 'e'.repeat(64),
+            entryModule: `${r}/_exports`,
+            cells: [
+              {
+                module: `${r}/exports`,
+                cell: {name: 'exports'},
+                language: 'r',
+                source: "library(glue)\n#' @export\ngreeting <- glue('Hello from {\"R\"}')\n",
+                imports: []
+              }
+            ],
+            imports: {},
+            moduleUrlByPackage: {},
+            cranPins: {glue}
+          }
+        ]
+      };
+      const cells: readonly RunCell[] = [
+        {
+          name: 'reader',
+          language: 'python',
+          source: 'from typerion.lab.py import ok\nseen = ok\n__all__ = ["seen"]\n'
+        },
+        {name: 'rreader', language: 'r', source: "#' @export\nheard <- typerion.lab.r::greeting\n"}
+      ];
+      const boundary = runtime.messages.length;
+      const runId = runtime.host.run(cells, new Map(), {dependencies});
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      const messages = runtime.messages.slice(boundary);
+
+      expect(messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+      expect(messages.flatMap(message => readExport(message, 'reader', 'seen') ?? [])).toEqual(['true']);
+      expect(messages.flatMap(message => readExport(message, 'rreader', 'heard') ?? [])).toEqual([
+        '"Hello from R"'
+      ]);
+    },
+    NATIVE_TIMEOUT_MS
+  );
+
+  test(
+    'a TypeScript cell reads a Python notebook that reads an R notebook that reads a TypeScript one',
+    async () => {
+      const runtime = startRuntime();
+      const prefixOf = (name: string) => `typerion:_/${'f'.repeat(64)}/lab/${name}`;
+      const owner = (name: string, imports: Readonly<Record<string, string>>) => ({
+        specifier: `typerion:lab/${name}`,
+        sha256: 'f'.repeat(64),
+        entryModule: `${prefixOf(name)}/_exports`,
+        imports,
+        moduleUrlByPackage: {}
+      });
+      const entry = (name: string) => ({
+        specifier: `${prefixOf(name)}/_exports`,
+        javascript: `export * from '${prefixOf(name)}/exports';`,
+        imports: [`${prefixOf(name)}/exports`]
+      });
+      const dependencies: RunDependencies = {
+        imports: {'typerion:lab/py': entry('py').specifier},
+        importsByCell: {reader: ['typerion:lab/py']},
+        modules: [
+          entry('py'),
+          entry('r'),
+          entry('ts'),
+          {specifier: `${prefixOf('ts')}/exports`, javascript: 'export const base = 125;', imports: []}
+        ],
+        notebooks: [
+          {...owner('ts', {}), cells: [{module: `${prefixOf('ts')}/exports`, cell: {name: 'exports'}}]},
+          {
+            ...owner('r', {'typerion:lab/ts': entry('ts').specifier}),
+            cells: [
+              {
+                module: `${prefixOf('r')}/exports`,
+                cell: {name: 'exports'},
+                language: 'r',
+                source: "#' @export\nmid <- typerion.lab.ts::base * 2\n",
+                imports: ['typerion:lab/ts']
+              }
+            ]
+          },
+          {
+            ...owner('py', {'typerion:lab/r': entry('r').specifier}),
+            cells: [
+              {
+                module: `${prefixOf('py')}/exports`,
+                cell: {name: 'exports'},
+                language: 'python',
+                source: 'from typerion.lab.r import mid\npeak = mid * 2\n__all__ = ["peak"]\n',
+                imports: ['typerion:lab/r']
+              }
+            ]
+          }
+        ]
+      };
+      const reader = {
+        name: 'reader',
+        javascript: "import {peak} from 'typerion:lab/py';\nexport const twice = peak * 2;"
+      };
+      const boundary = runtime.messages.length;
+      const runId = runtime.host.run([reader], new Map(), {dependencies});
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      const messages = runtime.messages.slice(boundary);
+
+      expect(messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+      expect(messages.flatMap(message => readExport(message, 'reader', 'twice') ?? [])).toEqual(['1000']);
     },
     NATIVE_TIMEOUT_MS
   );
@@ -522,4 +718,118 @@ function readBaseCell(
     return {module, cell: {name: 'base'}};
   }
   return {module, cell: {name: 'base'}, language, source, imports: []};
+}
+
+/**
+ * A root cell in `importer` reading `peak` from an imported notebook whose exports cell is in `owner`,
+ * or, with `reads: 'function'`, reading a TypeScript function from it.
+ */
+function computePairing(
+  importer: 'typescript' | 'python' | 'r',
+  owner: 'typescript' | 'python' | 'r',
+  reads: 'value' | 'function' = 'value'
+): {readonly cells: readonly RunCell[]; readonly dependencies: RunDependencies} {
+  const specifier = `typerion:lab/${owner}`;
+  const path = `typerion.lab.${owner}`;
+  const prefix = `typerion:_/${'c'.repeat(64)}/lab/${owner}`;
+  const exportsModule = `${prefix}/exports`;
+  const entry = {
+    specifier: `${prefix}/_exports`,
+    javascript: `export * from '${exportsModule}';`,
+    imports: [exportsModule]
+  };
+  const exportsCell = readExportsCell(owner, exportsModule);
+  const modules = [entry, ...readOwnerModules(owner, exportsModule)];
+  const reader = readPairingReader(importer, specifier, path, reads);
+  return {
+    cells: [reader],
+    dependencies: {
+      imports: {[specifier]: entry.specifier},
+      importsByCell: {reader: [specifier]},
+      modules,
+      notebooks: [
+        {
+          specifier,
+          sha256: 'c'.repeat(64),
+          entryModule: entry.specifier,
+          cells: [exportsCell],
+          imports: {},
+          moduleUrlByPackage: {}
+        }
+      ]
+    }
+  };
+}
+
+function readExportsCell(
+  owner: 'typescript' | 'python' | 'r',
+  module: string
+): RunDependencies['notebooks'][number]['cells'][number] {
+  if (owner === 'typescript') {
+    return {module, cell: {name: 'exports'}};
+  }
+  const source = owner === 'python' ? 'peak = 500\n__all__ = ["peak"]\n' : "#' @export\npeak <- 500\n";
+  return {module, cell: {name: 'exports'}, language: owner, source, imports: []};
+}
+
+function readPairingReader(
+  importer: 'typescript' | 'python' | 'r',
+  specifier: string,
+  path: string,
+  reads: 'value' | 'function'
+): RunCell {
+  if (importer === 'typescript') {
+    return {name: 'reader', javascript: `import {peak} from '${specifier}';\nexport const twice = peak * 2;`};
+  }
+  if (importer === 'python') {
+    const read = reads === 'value' ? 'peak\ntwice = peak * 2' : 'scale\ntwice = scale(500)';
+    return {name: 'reader', language: 'python', source: `from ${path} import ${read}\n__all__ = ["twice"]\n`};
+  }
+  const read = reads === 'value' ? `${path}::peak * 2` : `${path}::scale(500)`;
+  return {name: 'reader', language: 'r', source: `#' @export\ntwice <- ${read}\n`};
+}
+
+/** glue as webR's build of CRAN serves it now, which an author's first run would pin. */
+async function readServedGluePin(
+  runtime: Runtime
+): Promise<{readonly version: string; readonly sha256: string}> {
+  const boundary = runtime.messages.length;
+  const runId = runtime.host.run(
+    [{name: 'probe', language: 'r', source: "library(glue)\n#' @export\nprobed <- 1\n"}],
+    new Map()
+  );
+  await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+  const glue = runtime.messages
+    .slice(boundary)
+    .flatMap(message => (message.type === 'cell-packages' ? [message.packages.glue] : []))[0];
+  if (glue === undefined) {
+    throw new Error('webR reported no pin for glue.');
+  }
+  return glue;
+}
+
+/** six as Pyodide's own lock pins it. */
+async function readPyodideSixPin(): Promise<{
+  readonly name: string;
+  readonly version: string;
+  readonly sha256: string;
+}> {
+  const response = await fetch(`${PYODIDE_URL}pyodide-lock.json`);
+  const lock: unknown = await response.json();
+  const parsed = v.safeParse(
+    v.object({packages: v.object({six: v.object({version: v.string(), sha256: v.string()})})}),
+    lock
+  );
+  if (!parsed.success) {
+    throw new Error("Pyodide's lock has no pin for six.");
+  }
+  return {name: 'six', ...parsed.output.packages.six};
+}
+
+/** An imported TypeScript notebook's exports cell is a compiled module, and a Python or R one isn't. */
+function readOwnerModules(owner: 'typescript' | 'python' | 'r', module: string): RunDependencies['modules'] {
+  if (owner !== 'typescript') {
+    return [];
+  }
+  return [{specifier: module, javascript: OWNER_JAVASCRIPT, imports: []}];
 }

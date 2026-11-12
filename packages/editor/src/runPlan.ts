@@ -2,9 +2,8 @@ import type {BuiltNotebook} from '@typerionlabs/compiler';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook} from '@typerionlabs/format';
 import type {RunCell, RunDependencies} from '@typerionlabs/runtime';
-import {cranPinsSchema} from '@typerionlabs/runtime/schemas';
-import * as v from 'valibot';
 
+import {readCranPins} from '#/lib/cranPins.ts';
 import {computeRuntimeDependencies} from '#/runtimeDependencies.ts';
 
 /*
@@ -61,11 +60,11 @@ function computeCheckedRun(
   notebook: Notebook,
   imports: 'captured' | 'left out'
 ): ReturnType<typeof planRun> {
-  const cranPins = computeCranPins(notebook);
-  if (cranPins?.success === false) {
-    return {kind: 'blocked', reason: computeCranPinProblem(cranPins.issues[0])};
+  const cranPins = readCranPins(notebook);
+  if (cranPins.kind === 'refused') {
+    return {kind: 'blocked', reason: cranPins.reason};
   }
-  const packages = cranPins?.output;
+  const packages = cranPins.pins;
   const cells = notebook.cells.flatMap((cell): readonly RunCell[] => {
     if (cell.language === 'r') {
       return [{name: cell.name, language: 'r', source: cell.source, packages}];
@@ -95,18 +94,4 @@ function computeRunCell(cell: Cell, built: BuiltNotebook): readonly RunCell[] {
     return [{name: cell.name, language: 'sql', javascript, viewShell: cell.shell}];
   }
   return [{name: cell.name, javascript, viewShell: cell.shell}];
-}
-
-/** The format's broad lock strings must fit the stricter run protocol before any cell is sent. */
-function computeCranPins(notebook: Notebook): v.SafeParseResult<typeof cranPinsSchema> | undefined {
-  if (!notebook.cells.some(cell => cell.language === 'r')) {
-    return undefined;
-  }
-  return v.safeParse(cranPinsSchema, {...notebook.lock.resolved.cran, ...notebook.lock.packages.cran});
-}
-
-function computeCranPinProblem(issue: v.BaseIssue<unknown>): string {
-  const path = v.getDotPath(issue);
-  const location = path === undefined ? 'CRAN lock' : `CRAN lock "${path}"`;
-  return `${location}: ${issue.message}`;
 }

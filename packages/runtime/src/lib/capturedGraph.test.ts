@@ -65,6 +65,47 @@ describe('captured module manifests', () => {
     );
   });
 
+  it("runs an imported notebook's Python and R cells with that notebook's own packages and pins", () => {
+    const trend = `${OWNER}/trend`;
+    const plot = `${OWNER}/plot`;
+    const pythonPackages = {wheels: [], modules: [{module: 'six', packageName: 'six'}], pyodide: []};
+    const cranPins = {glue: {version: '1.8.0'}};
+    const graph = prepareCapturedGraph(
+      [{name: 'reader', javascript: `import {ok, greeting} from '${PUBLIC_MODULE}';`}],
+      {
+        imports: {[PUBLIC_MODULE]: ENTRY},
+        importsByCell: {reader: [PUBLIC_MODULE]},
+        modules: [
+          {
+            specifier: ENTRY,
+            javascript: `export * from '${trend}';\nexport * from '${plot}';`,
+            imports: [trend, plot]
+          }
+        ],
+        notebooks: [
+          {
+            specifier: PUBLIC_MODULE,
+            sha256: HASH,
+            entryModule: ENTRY,
+            cells: [
+              {module: trend, cell: {name: 'fit'}, language: 'python', source: 'import six', imports: []},
+              {module: plot, cell: {name: 'plot'}, language: 'r', source: 'library(glue)', imports: []}
+            ],
+            imports: {},
+            moduleUrlByPackage: {},
+            pythonPackages,
+            cranPins
+          }
+        ]
+      },
+      {}
+    );
+    const byName = new Map(graph.cells.map(cell => [cell.name, cell]));
+
+    expect(byName.get(trend)).toMatchObject({language: 'python', packages: pythonPackages});
+    expect(byName.get(plot)).toMatchObject({language: 'r', packages: cranPins});
+  });
+
   it('preserves authored root order for independent same-realm bodies', () => {
     const roots: readonly RunCell[] = [
       {name: 'first', javascript: 'globalThis.order = 1;'},

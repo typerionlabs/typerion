@@ -1177,6 +1177,60 @@ export const selected = picked.get().map(row => row.id).join(',');
 );
 
 test(
+  "a draft's Python cell reads a TypeScript notebook it imports, and its TypeScript cell a Python one",
+  async () => {
+    const typescript = await publish(`---
+typerion: 1
+---
+
+\`\`\`ts {#exports}
+export const peak = 500;
+\`\`\`
+`);
+    const python = await publish(`---
+typerion: 1
+---
+
+\`\`\`python {#exports}
+base = 250
+__all__ = ['base']
+\`\`\`
+`);
+    const snapshots = new Map([
+      ['typerion:lab/peaks', typescript],
+      ['typerion:lab/fits', python]
+    ]);
+    await renderRunnablePage(
+      `---
+typerion: 1
+title: 'Across languages'
+summary: ''
+---
+
+\`\`\`python {#reader}
+from typerion.lab.peaks import peak
+twice = peak * 2
+__all__ = ['twice']
+\`\`\`
+
+\`\`\`ts {#doubler}
+import {base} from 'typerion:lab/fits';
+export const doubled = Number(base) * 2;
+\`\`\`
+`,
+      specifier => {
+        const snapshot = snapshots.get(specifier);
+        return Promise.resolve(snapshot === undefined ? {kind: 'missing'} : {kind: 'notebook', snapshot});
+      }
+    );
+
+    await expect.poll(() => readExport('reader', 'twice'), {timeout: NATIVE_LOAD_TIMEOUT_MS}).toBe('1000');
+    await expect.poll(() => readExport('doubler', 'doubled'), {timeout: NATIVE_LOAD_TIMEOUT_MS}).toBe('500');
+  },
+  NATIVE_TEST_TIMEOUT_MS
+);
+
+test(
   'a draft that imports a notebook runs its Python and R cells beside the import',
   async () => {
     const core = await publish(`---

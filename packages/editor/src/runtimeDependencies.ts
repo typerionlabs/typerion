@@ -2,6 +2,8 @@ import type {BuiltNotebook} from '@typerionlabs/compiler';
 import {listNativeImports, listTypeScriptImports} from '@typerionlabs/format/cells';
 import type {RunCell, RunDependencies} from '@typerionlabs/runtime';
 
+import {readCranPins} from '#/lib/cranPins.ts';
+
 /*
  * Types.
  */
@@ -9,13 +11,6 @@ import type {RunCell, RunDependencies} from '@typerionlabs/runtime';
 type CompiledDependencies = NonNullable<BuiltNotebook['dependencies']>;
 
 type CompiledOwner = CompiledDependencies['notebooks'][number];
-
-/*
- * Constants.
- */
-
-/** What an imported notebook's Python or R cell needs, which the runtime can't give it yet. */
-const NATIVE_LANGUAGE_NAMES = {py: 'Python', r: 'R'} as const;
 
 /*
  * Helpers.
@@ -32,9 +27,23 @@ export function computeRuntimeDependencies(
 ):
   | {readonly kind: 'captured'; readonly dependencies: RunDependencies}
   | {readonly kind: 'refused'; readonly reason: string} {
-  const refusal = findNativeOwnedCell(graph);
-  if (refusal !== undefined) {
-    return {kind: 'refused', reason: refusal};
+  const notebooks: RunDependencies['notebooks'][number][] = [];
+  for (const owner of graph.notebooks) {
+    const cranPins = readCranPins(owner.notebook);
+    if (cranPins.kind === 'refused') {
+      return {kind: 'refused', reason: `${owner.specifier}: ${cranPins.reason}`};
+    }
+    notebooks.push({
+      specifier: owner.specifier,
+      sha256: owner.snapshot.sha256,
+      entryModule: owner.entryModule,
+      cells: [...owner.moduleByCell].map(([cellName, module]) => readOwnedCell(owner, cellName, module)),
+      imports: Object.fromEntries(owner.imports),
+      moduleUrlByPackage: Object.fromEntries(owner.moduleUrlByPackage),
+      moduleByBuiltIn: readBuiltIns(owner.moduleByBuiltIn),
+      pythonPackages: owner.pythonPackages,
+      cranPins: cranPins.pins
+    });
   }
   return {
     kind: 'captured',
@@ -42,30 +51,9 @@ export function computeRuntimeDependencies(
       imports: Object.fromEntries(graph.imports),
       importsByCell: Object.fromEntries(cells.map(cell => [cell.name, listCellImports(cell)])),
       modules: listCapturedModules(graph),
-      notebooks: graph.notebooks.map(owner => ({
-        specifier: owner.specifier,
-        sha256: owner.snapshot.sha256,
-        entryModule: owner.entryModule,
-        cells: [...owner.moduleByCell].map(([cellName, module]) => readOwnedCell(owner, cellName, module)),
-        imports: Object.fromEntries(owner.imports),
-        moduleUrlByPackage: Object.fromEntries(owner.moduleUrlByPackage),
-        moduleByBuiltIn: readBuiltIns(owner.moduleByBuiltIn)
-      }))
+      notebooks
     }
   };
-}
-
-/** An imported Python or R cell runs only in its own language's runtime, which imports can't reach yet. */
-function findNativeOwnedCell(graph: CompiledDependencies): string | undefined {
-  for (const owner of graph.notebooks) {
-    for (const cellName of owner.moduleByCell.keys()) {
-      const language = owner.notebook.cells.find(cell => cell.name === cellName)?.language;
-      if (language === 'py' || language === 'r') {
-        return `${owner.specifier} has the ${NATIVE_LANGUAGE_NAMES[language]} cell ${cellName}, which a notebook that imports it can't run yet.`;
-      }
-    }
-  }
-  return undefined;
 }
 
 /**
@@ -79,11 +67,13 @@ function listCellImports(cell: RunCell): readonly string[] {
   return listNativeImports(cell.source, cell.language);
 }
 
+/** Every compiled module but a Python or R cell's, which runs from its source and has none. */
 function listCapturedModules(graph: CompiledDependencies): RunDependencies['modules'] {
   const aliasTargets = new Map([...graph.imports, ...graph.notebooks.flatMap(owner => [...owner.imports])]);
+  const native = new Set(graph.notebooks.flatMap(listNativeModules));
   return [...graph.javascriptByModule].flatMap(([specifier, javascript]) => {
     const target = aliasTargets.get(specifier);
-    if (target !== undefined && target !== specifier) {
+    if ((target !== undefined && target !== specifier) || native.has(specifier)) {
       return [];
     }
     return [{specifier, javascript, imports: listImports(javascript)}];
@@ -99,10 +89,22 @@ function readOwnedCell(
   if (cell === undefined) {
     throw new Error(`The compiler captured ${owner.specifier}'s cell ${cellName}, which its notebook lacks.`);
   }
+  if (cell.language === 'py' || cell.language === 'r') {
+    const language = cell.language === 'py' ? 'python' : 'r';
+    const imports = listNativeImports(cell.source, language);
+    return {module, cell: {name: cellName}, language, source: cell.source, imports};
+  }
   if (cell.language === 'sql') {
     return {module, cell: {name: cellName, viewShell: cell.shell}, language: 'sql'};
   }
   return {module, cell: {name: cellName, viewShell: cell.shell}};
+}
+
+function listNativeModules(owner: CompiledOwner): readonly string[] {
+  return [...owner.moduleByCell].flatMap(([cellName, module]) => {
+    const language = owner.notebook.cells.find(cell => cell.name === cellName)?.language;
+    return language === 'py' || language === 'r' ? [module] : [];
+  });
 }
 
 function readBuiltIns(

@@ -84,11 +84,6 @@ const MISSING_MODULE_CODE = 2307;
 /** A Python or R cell's import of a notebook the resolver doesn't know. */
 const NATIVE_IMPORT_MISSING_CODE = 'notebook-import-unknown';
 
-/** A Python or R cell's import of a notebook that exists, which its language can't run yet. */
-const NATIVE_IMPORT_UNSUPPORTED_CODE = 'notebook-import-native';
-
-const NATIVE_IMPORTER_NAMES = {py: 'a Python cell', r: 'an R cell'} as const;
-
 const MESSAGE_CHAIN_INDENT = '  ';
 const EMPTY_PYTHON_PINS: Readonly<Record<string, LockEntry>> = Object.freeze({});
 const EMPTY_VISIBILITY_PROBLEMS: ReturnType<typeof readResolvedImportProblems> = {cells: [], notebooks: []};
@@ -200,7 +195,7 @@ export async function buildNotebook(
     ),
     ...placeSourceProblems(notebook.cells, sourceProblems),
     ...describeFailures(nodeImports, failures),
-    ...describeNativeImports(notebook.cells, nodeImports, acquired),
+    ...describeMissingNativeImports(nodeImports, acquired),
     ...imported.problems,
     ...computePythonNotebookPackageConflicts(notebook, pythonPackages, imported.nodes),
     ...visibility.notebooks,
@@ -1050,30 +1045,20 @@ function describeImportedProblems(
 }
 
 /**
- * A Python or R cell's notebook import, said in the cell's spelling: one the resolver doesn't know,
- * which nothing else would report in these languages, or one that exists, which a native cell can't run
- * until imports reach its runtime. A failed import says only its failure.
+ * A Python or R cell's import of a notebook the resolver doesn't know. TypeScript's own check reports
+ * one in a TypeScript cell, and nothing would in these, so the notebook says it, in the cell's spelling.
+ * A failed import says only its failure.
  */
-function describeNativeImports(
-  cells: readonly Cell[],
+function describeMissingNativeImports(
   imports: readonly NotebookSourceImport[],
   acquired: NotebookImportAcquisition
 ): readonly CompileProblem[] {
   return imports.flatMap(({cell, source, specifier, span, spelling}): readonly CompileProblem[] => {
-    const language = cells.find(candidate => candidate.name === cell)?.language;
-    if (
-      spelling === undefined ||
-      acquired.failures.has(specifier) ||
-      (language !== 'py' && language !== 'r')
-    ) {
+    if (spelling === undefined || acquired.imports.has(specifier) || acquired.failures.has(specifier)) {
       return [];
     }
     const range =
       span === undefined ? undefined : computeRange(computeLineStarts(source), span.from, span.to);
-    if (acquired.imports.has(specifier)) {
-      const message = `\`${spelling}\` is a notebook, which ${NATIVE_IMPORTER_NAMES[language]} can't import yet.`;
-      return [{kind: 'cell', cell, range, severity: 'error', code: NATIVE_IMPORT_UNSUPPORTED_CODE, message}];
-    }
     const message = `${spelling} isn't a notebook you can import.`;
     return [{kind: 'cell', cell, range, severity: 'error', code: NATIVE_IMPORT_MISSING_CODE, message}];
   });

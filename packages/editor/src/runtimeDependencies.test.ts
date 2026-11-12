@@ -132,26 +132,104 @@ test('a run that imports a notebook takes its Python and R cells, with the cells
   );
 });
 
-test("an imported notebook's Python cell refuses the run, naming the notebook and the cell", () => {
+test("an imported notebook's Python and R cells run from their source, with its own packages and pins", () => {
   const notebook = readNotebook(`---
 typerion: 1
 ---
 
 \`\`\`py {#fit}
+import numpy
 slope = 2
+__all__ = ['slope']
+\`\`\`
+
+\`\`\`r {#plot}
+#' @export
+scaled <- cell.fit::slope * 3
+\`\`\`
+
+\`\`\`toml {.lock}
+[cran]
+glue = "1.8.0"
 \`\`\`
 `);
+  const slopeModule = `typerion:_/${HASH}/examples/stars/slopeModule`;
+  const plotModule = `typerion:_/${HASH}/examples/stars/plot`;
+  const owner = GRAPH.notebooks[0]!;
+  const pythonPackages = {wheels: [], pyodide: [], modules: []};
+  const graph: CompiledDependencies = {
+    imports: new Map([[STARS, ENTRY]]),
+    javascriptByModule: new Map([
+      [ENTRY, `export * from '${plotModule}';`],
+      [slopeModule, 'export {};'],
+      [plotModule, 'export {};']
+    ]),
+    valueExportsByModule: new Map(),
+    notebooks: [
+      {
+        ...owner,
+        notebook,
+        moduleByCell: new Map([
+          ['fit', slopeModule],
+          ['plot', plotModule]
+        ]),
+        pythonPackages
+      }
+    ]
+  };
+  const captured = computeRuntimeDependencies(graph, []);
+  if (captured.kind !== 'captured') {
+    throw new Error(captured.reason);
+  }
+  const [imported] = captured.dependencies.notebooks;
+
+  expect(imported?.cells).toEqual([
+    {
+      module: slopeModule,
+      cell: {name: 'fit'},
+      language: 'python',
+      source: readSource(notebook, 'fit'),
+      imports: []
+    },
+    {
+      module: plotModule,
+      cell: {name: 'plot'},
+      language: 'r',
+      source: readSource(notebook, 'plot'),
+      imports: ['cell:fit']
+    }
+  ]);
+  expect(imported?.pythonPackages).toBe(pythonPackages);
+  expect(imported?.cranPins).toEqual({glue: {version: '1.8.0', sha256: undefined}});
+  expect(captured.dependencies.modules.map(module => module.specifier)).toEqual([ENTRY]);
+  expect(v.safeParse(capturedGraphSchema, captured.dependencies).issues).toBeUndefined();
+});
+
+test("an imported notebook whose CRAN lock the run can't take refuses, naming the notebook", () => {
+  const notebook = readNotebook(`---
+typerion: 1
+---
+
+\`\`\`r {#plot}
+#' @export
+scaled <- 3
+\`\`\`
+
+\`\`\`toml {.lock}
+[cran]
+glue = "not a version"
+\`\`\`
+`);
+  const plotModule = `typerion:_/${HASH}/examples/stars/plot`;
   const owner = GRAPH.notebooks[0]!;
   const graph: CompiledDependencies = {
     ...GRAPH,
-    notebooks: [
-      {...owner, notebook, moduleByCell: new Map([['fit', `typerion:_/${HASH}/examples/stars/fit`]])}
-    ]
+    notebooks: [{...owner, notebook, moduleByCell: new Map([['plot', plotModule]])}]
   };
 
-  expect(computeRuntimeDependencies(graph, [])).toEqual({
+  expect(computeRuntimeDependencies(graph, [])).toMatchObject({
     kind: 'refused',
-    reason: `${STARS} has the Python cell fit, which a notebook that imports it can't run yet.`
+    reason: expect.stringMatching(new RegExp(`^${STARS}: CRAN lock "glue`))
   });
 });
 
@@ -165,4 +243,12 @@ function readNotebook(source: string): Notebook {
     throw new Error('The owner fixture must read.');
   }
   return notebook;
+}
+
+function readSource(notebook: Notebook, cellName: string): string {
+  const cell = notebook.cells.find(candidate => candidate.name === cellName);
+  if (cell === undefined) {
+    throw new Error(`The fixture has no cell ${cellName}.`);
+  }
+  return cell.source;
 }

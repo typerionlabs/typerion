@@ -755,7 +755,7 @@ describe.shuffle('buildNotebook', () => {
     expect(typo.problems).toMatchObject([{code: 'ts2307'}]);
   });
 
-  it("names each Python or R notebook import once, in the cell's own spelling, and refuses one it can't run yet", async () => {
+  it("names a Python or R notebook import that isn't there, or is gone, in the cell's own spelling, and says nothing of one that is", async () => {
     const core = await publishImportNotebook(
       '---\ntyperion: 1\n---\n\n```ts {#base}\nexport const peak = 500;\n```\n'
     );
@@ -792,9 +792,7 @@ describe.shuffle('buildNotebook', () => {
         6,
         'typerion.lab.gone is no longer available. Remove this import or import another notebook.'
       ],
-      ['fits', 3, 6, "`typerion.lab.core` is a notebook, which a Python cell can't import yet."],
-      ['plots', 1, 6, "typerion.handle.milo.nowhere isn't a notebook you can import."],
-      ['plots', 2, 6, "`typerion.lab.core` is a notebook, which an R cell can't import yet."]
+      ['plots', 1, 6, "typerion.handle.milo.nowhere isn't a notebook you can import."]
     ]);
   });
 

@@ -24,6 +24,12 @@ import {stars} from 'typerion:examples/stars';
 export const known = stars.length > 0;
 \`\`\`
 
+\`\`\`python {#catalog}
+from typerion.examples.stars import stars
+listed = len(stars) > 0
+__all__ = ['listed']
+\`\`\`
+
 \`\`\`python {#base}
 base = 20
 __all__ = ['base']
@@ -45,7 +51,7 @@ scaled <- 3
  * Tests.
  */
 
-test('a draft that imports examples/stars runs its Python and R cells beside the import', async ({
+test('a draft that imports examples/stars runs its Python and R cells beside the import, and reads it from Python too', async ({
   page
 }, testInfo) => {
   test.setTimeout(NATIVE_TEST_MS);
@@ -61,6 +67,7 @@ test('a draft that imports examples/stars runs its Python and R cells beside the
   // A draft runs as it opens, so its cells finish with no press.
   await expect(readExports(page, 'count')).toContainText('true', {timeout: NATIVE_RUN_MS});
   await expect(readExports(page, 'derived')).toContainText('21', {timeout: NATIVE_RUN_MS});
+  await expect(readExports(page, 'catalog')).toContainText('true', {timeout: NATIVE_RUN_MS});
   await expect(readExports(page, 'plot')).toContainText('3', {timeout: NATIVE_RUN_MS});
   await page.screenshot({path: testInfo.outputPath('ran.png'), fullPage: true});
 });

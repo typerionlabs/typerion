@@ -165,13 +165,24 @@ function checkImports(captured: RunDependencies | undefined): ReaderImports | un
   if (count > MAX_READER_IMPORTED_NOTEBOOKS) {
     throw new NotebookReaderRefusal(`${IMPORT_BOUND} This one imports ${count} notebooks.`);
   }
-  const encoder = new TextEncoder();
-  const bytes = imports.modules.reduce(
-    (total, module) => total + encoder.encode(module.javascript).length,
-    0
-  );
+  const bytes = countImportedCode(imports);
   if (roundFileSize(bytes) > MAX_READER_IMPORT_BYTES) {
     throw new NotebookReaderRefusal(`${IMPORT_BOUND} This one imports ${formatFileSize(bytes)}.`);
   }
   return imports;
+}
+
+/**
+ * The imported code a page carries, in UTF-8 bytes: each
+ * module's JavaScript, and each Python or R cell's source.
+ */
+function countImportedCode(imports: ReaderImports): number {
+  const encoder = new TextEncoder();
+  const sources = imports.notebooks.flatMap(notebook =>
+    notebook.cells.flatMap(cell => (cell.language === 'python' || cell.language === 'r' ? [cell.source] : []))
+  );
+  return [...imports.modules.map(module => module.javascript), ...sources].reduce(
+    (total, code) => total + encoder.encode(code).length,
+    0
+  );
 }
