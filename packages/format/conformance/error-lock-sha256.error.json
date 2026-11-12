@@ -1,5 +1,5 @@
 {
   "code": "invalid-lock-entry",
   "line": 11,
-  "message": "The lock's `pypi.plotly` needs its `sha256` as 64 hex digits."
+  "message": "The lock's PyPI package `plotly` needs its `sha256` as 64 lowercase hex digits."
 }

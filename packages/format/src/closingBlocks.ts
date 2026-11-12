@@ -1,6 +1,7 @@
 import {parse as parseToml, stringify as stringifyToml, TomlError} from 'smol-toml';
 import * as v from 'valibot';
 
+import {quoteAuthorText} from '#/authorText.ts';
 import {NotebookFileError, RESERVED_KEYS} from '#/problems.ts';
 import {notebookDataPinsSchema, notebookImportPinsSchema, SHA256_PATTERN} from '#/schemas/notebook.ts';
 import type {Lock, LockEcosystem, LockEntry, LockTables} from '#/types/notebook.ts';
@@ -22,6 +23,29 @@ const RESOLVED_TABLE = 'resolved';
 const IMPORTS_TABLE = 'imports';
 
 const DATA_TABLE = 'data';
+
+/** How a sentence names each ecosystem, as its registry spells itself. */
+const ECOSYSTEM_LABELS: Readonly<Record<LockEcosystem, string>> = {npm: 'npm', pypi: 'PyPI', cran: 'CRAN'};
+
+/** An entry each ecosystem's sentences show as the form that passes. */
+const ECOSYSTEM_EXAMPLES: Readonly<Record<LockEcosystem, {readonly name: string; readonly version: string}>> =
+  {
+    npm: {name: 'axios', version: '1.20.0'},
+    pypi: {name: 'plotly', version: '6.0.0'},
+    cran: {name: 'glue', version: '1.8.0'}
+  };
+
+/** What the entry schema found wrong, which `describeEntryIssue` turns into a sentence. */
+const ENTRY_ISSUES = {
+  table: 'table',
+  version: 'version',
+  sha256: 'sha256',
+  root: 'root',
+  closureSha256: 'closure-sha256',
+  closureWithoutRoot: 'closure-without-root'
+} as const;
+
+const TOML_FORM = 'A table is `[name]`, and an entry is `name = "text"`.';
 
 /*
  * Schemas.
@@ -50,24 +74,24 @@ const lockEntrySchema = v.pipe(
         }))
       )
     ],
-    'needs its version, as text in quotes.'
+    ENTRY_ISSUES.version
   ),
   // Checked after the union, so an entry whose version is fine says what's wrong with its hash.
   v.check(
     entry =>
       entry.sha256 === undefined || (typeof entry.sha256 === 'string' && SHA256_PATTERN.test(entry.sha256)),
-    'needs its `sha256` as 64 hex digits.'
+    ENTRY_ISSUES.sha256
   ),
-  v.check(entry => entry.root === undefined || entry.root === true, 'needs its `root` flag as `true`.'),
+  v.check(entry => entry.root === undefined || entry.root === true, ENTRY_ISSUES.root),
   v.check(
     entry =>
       entry.closure_sha256 === undefined ||
       (typeof entry.closure_sha256 === 'string' && SHA256_PATTERN.test(entry.closure_sha256)),
-    'needs its `closure_sha256` as 64 lowercase hex digits.'
+    ENTRY_ISSUES.closureSha256
   ),
   v.check(
     entry => entry.closure_sha256 === undefined || entry.root === true,
-    'needs `root = true` alongside `closure_sha256`.'
+    ENTRY_ISSUES.closureWithoutRoot
   ),
   v.transform((entry): LockEntry => {
     const sha256 = entry.sha256 as string | undefined;
@@ -85,7 +109,7 @@ const lockTablesSchema = v.looseObject(
   Object.fromEntries(
     LOCK_ECOSYSTEMS.map(ecosystem => [
       ecosystem,
-      v.optional(v.record(v.string(), lockEntrySchema, 'needs to be a table of packages and their versions.'))
+      v.optional(v.record(v.string(), lockEntrySchema, ENTRY_ISSUES.table))
     ])
   )
 );
@@ -105,8 +129,8 @@ export function readLock(source: string, line: number): Lock {
     resolved: isResolvedTable ? readLockTables(resolved, line, `${RESOLVED_TABLE}.`) : {},
     kept: Object.fromEntries(Object.entries(parsed).filter(([key]) => !checkIsReadLockKey(key)))
   };
-  const imports = readImportPins(parsed[IMPORTS_TABLE], line);
-  const data = readDataPins(parsed[DATA_TABLE], line);
+  const imports = readPins(notebookImportPinsSchema, parsed[IMPORTS_TABLE], line);
+  const data = readPins(notebookDataPinsSchema, parsed[DATA_TABLE], line);
   return withPins(withPins(lock, IMPORTS_TABLE, imports), DATA_TABLE, data);
 }
 
@@ -140,17 +164,18 @@ export function writeLock(lock: Lock): string {
     .trimEnd();
 }
 
-function readImportPins(value: unknown, line: number): Readonly<Record<string, string>> | undefined {
+/** Reads `[imports]` or `[data]`, leaving out an empty table. */
+function readPins(
+  schema: typeof notebookImportPinsSchema,
+  value: unknown,
+  line: number
+): Readonly<Record<string, string>> | undefined {
   if (value === undefined) {
     return undefined;
   }
-  const parsed = v.safeParse(notebookImportPinsSchema, value);
+  const parsed = v.safeParse(schema, value);
   if (!parsed.success) {
-    throw new NotebookFileError(
-      'invalid-lock-entry',
-      line,
-      `The lock's \`imports.${v.getDotPath(parsed.issues[0]) ?? ''}\` ${v.summarize(parsed.issues)}`
-    );
+    throw new NotebookFileError('invalid-lock-entry', line, parsed.issues[0].message);
   }
   return Object.keys(parsed.output).length === 0 ? undefined : parsed.output;
 }
@@ -163,17 +188,6 @@ function writeImportPins(imports: Readonly<Record<string, string>> | undefined):
     .toSorted(([left], [right]) => compareLockNames(left, right))
     .map(([name, hash]) => `${writeTomlKey(name)} = ${writeTomlString(hash)}\n`);
   return `[${IMPORTS_TABLE}]\n${lines.join('')}`;
-}
-
-function readDataPins(value: unknown, line: number): Readonly<Record<string, string>> | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  const parsed = v.safeParse(notebookDataPinsSchema, value);
-  if (!parsed.success) {
-    throw new NotebookFileError('invalid-lock-entry', line, parsed.issues[0].message);
-  }
-  return Object.keys(parsed.output).length === 0 ? undefined : parsed.output;
 }
 
 function withPins(
@@ -206,10 +220,11 @@ function parseLockToml(source: string, line: number): Record<string, unknown> {
       throw error;
     }
     // A TOML error's line counts from the fence's content, which starts on the line after the fence.
+    const fileLine = line + error.line;
     throw new NotebookFileError(
       'lock-not-toml',
-      line + error.line,
-      `The lock is not valid TOML: ${error.message.split('\n')[0] ?? ''}`
+      fileLine,
+      `The lock isn't valid TOML at line ${fileLine}. ${TOML_FORM}`
     );
   }
 }
@@ -219,12 +234,7 @@ function readLockTables(tables: unknown, line: number, at: string): LockTables {
   checkReservedNames(tables, line, at);
   const read = v.safeParse(lockTablesSchema, tables);
   if (!read.success) {
-    const [issue] = read.issues;
-    throw new NotebookFileError(
-      'invalid-lock-entry',
-      line,
-      `The lock's \`${at}${v.getDotPath(issue) ?? ''}\` ${issue.message}`
-    );
+    throw new NotebookFileError('invalid-lock-entry', line, describeEntryIssue(read.issues[0], at));
   }
   return Object.fromEntries(
     LOCK_ECOSYSTEMS.flatMap(ecosystem => {
@@ -333,7 +343,41 @@ function checkRootLocation(
     throw new NotebookFileError(
       'invalid-lock-entry',
       line,
-      `The lock's \`${at}${ecosystem}.${root[0]}\` marks a root outside \`resolved.pypi\`.`
+      `The lock's ${describeEntry(at, ecosystem, root[0])} is marked \`root = true\`, which only \`[resolved.pypi]\` holds. Leave \`root\` out.`
     );
   }
+}
+
+/** The issue's path is the ecosystem, then the package, so a name with dots stays one name. */
+function describeEntryIssue(issue: v.BaseIssue<unknown>, at: string): string {
+  const [ecosystem, name] = (issue.path ?? []).map(item => String(item.key)) as [LockEcosystem, string?];
+  const example = ECOSYSTEM_EXAMPLES[ecosystem];
+  if (issue.message === ENTRY_ISSUES.table || name === undefined) {
+    return `The lock's \`${at}${ecosystem}\` is a table of packages and their versions, such as \`${example.name} = "${example.version}"\`.`;
+  }
+  const entry = describeEntry(at, ecosystem, name);
+  switch (issue.message) {
+    case ENTRY_ISSUES.sha256:
+      return `The lock's ${entry} needs its \`sha256\` as 64 lowercase hex digits.`;
+    case ENTRY_ISSUES.root:
+      return `The lock's ${entry} has a \`root\` other than \`true\`. Write \`root = true\`, or leave \`root\` out.`;
+    case ENTRY_ISSUES.closureSha256:
+      return `The lock's ${entry} needs its \`closure_sha256\` as 64 lowercase hex digits.`;
+    case ENTRY_ISSUES.closureWithoutRoot:
+      return `The lock's ${entry} has a \`closure_sha256\` but no \`root = true\`. Add \`root = true\`, or leave the digest out.`;
+    default:
+      return `The lock's ${entry} needs its version in quotes, such as \`${computeExampleEntry(name, example.version)}\`.`;
+  }
+}
+
+/** As "resolved PyPI package `plotly`". */
+function describeEntry(at: string, ecosystem: LockEcosystem, name: string): string {
+  const resolved = at === '' ? '' : 'resolved ';
+  return `${resolved}${ECOSYSTEM_LABELS[ecosystem]} package ${quoteAuthorText(name)}`;
+}
+
+/** The author's own name in a passing entry, unless it's too long to show whole. */
+function computeExampleEntry(name: string, version: string): string {
+  const key = writeTomlKey(name);
+  return quoteAuthorText(key) === `\`${key}\`` ? `${key} = "${version}"` : `name = "${version}"`;
 }

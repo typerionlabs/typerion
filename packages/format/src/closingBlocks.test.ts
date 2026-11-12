@@ -19,6 +19,80 @@ const OTHER_HASH = 'b'.repeat(64);
 /** 214 characters, with folders in the middle that the sentence leaves out. */
 const LONG_PATH = `data/${'tables/'.repeat(27)}q1/readings-2024.csv`;
 
+/** Each lock table's ruled sentences, word for word. */
+const LOCK_SENTENCES: readonly (readonly [source: string, sentence: string])[] = [
+  [
+    'imports = "x"',
+    'The lock\'s `imports` is a table of notebooks and their SHA-256s, such as `"typerion:milo/stars" = "<64 hex digits>"`.'
+  ],
+  [
+    `[imports]\n"typerion:Milo/x" = "${HASH}"`,
+    "The lock's import `typerion:Milo/x` isn't a notebook's address. Write it in lowercase letters, digits and dashes, such as `typerion:milo/stars`."
+  ],
+  [
+    '[imports]\n"typerion:milo/x" = 3',
+    "The lock's import `typerion:milo/x` needs its SHA-256 as 64 lowercase hex digits."
+  ],
+  ['npm = "x"', 'The lock\'s `npm` is a table of packages and their versions, such as `axios = "1.20.0"`.'],
+  [
+    '[resolved]\npypi = 3',
+    'The lock\'s `resolved.pypi` is a table of packages and their versions, such as `plotly = "6.0.0"`.'
+  ],
+  ['cran = 1', 'The lock\'s `cran` is a table of packages and their versions, such as `glue = "1.8.0"`.'],
+  [
+    '[npm]\naxios = 3',
+    'The lock\'s npm package `axios` needs its version in quotes, such as `axios = "1.20.0"`.'
+  ],
+  [
+    '[cran]\n"data.table" = []',
+    'The lock\'s CRAN package `data.table` needs its version in quotes, such as `"data.table" = "1.8.0"`.'
+  ],
+  [
+    '[pypi]\nplotly = { version = "1", sha256 = "XYZ" }',
+    "The lock's PyPI package `plotly` needs its `sha256` as 64 lowercase hex digits."
+  ],
+  [
+    '[resolved.pypi]\nx = { version = "1", root = false }',
+    "The lock's resolved PyPI package `x` has a `root` other than `true`. Write `root = true`, or leave `root` out."
+  ],
+  [
+    '[resolved.pypi]\nx = { version = "1", root = true, closure_sha256 = "XYZ" }',
+    "The lock's resolved PyPI package `x` needs its `closure_sha256` as 64 lowercase hex digits."
+  ],
+  [
+    `[resolved.pypi]\nx = { version = "1", closure_sha256 = "${HASH}" }`,
+    "The lock's resolved PyPI package `x` has a `closure_sha256` but no `root = true`. Add `root = true`, or leave the digest out."
+  ],
+  [
+    '[npm]\nx = { version = "1", root = true }',
+    "The lock's npm package `x` is marked `root = true`, which only `[resolved.pypi]` holds. Leave `root` out."
+  ],
+  ['[npm]\n"__proto__" = "1"', "The lock's `npm` names a package `__proto__`, which a lock can't hold."]
+];
+
+/** A schema library's own words, which never reach an author. */
+const SCHEMA_LIBRARY_WORDS = /Invalid|Expected|received|\/\^|×|→/;
+
+/** A malformed value for every field the lock reads. */
+const MALFORMED_LOCKS: readonly string[] = [
+  ...LOCK_SENTENCES.map(([source]) => source),
+  'imports = []',
+  'imports = 1979-05-27',
+  '[imports]\n"typerion:milo/x" = "XYZ"',
+  '[imports]\n"typerion:milo/x" = {a = 1}',
+  '[imports]\nx = "y"',
+  'resolved = {npm = "x"}',
+  '[npm]\naxios = 1979-05-27',
+  '[npm]\naxios = {sha256 = "x"}',
+  '[npm]\naxios = {version = 1}',
+  '[pypi]\nplotly = {version = "1", sha256 = 3}',
+  '[resolved.pypi]\nx = {version = "1", root = "yes"}',
+  '[resolved.pypi]\nx = {version = "1", root = true, closure_sha256 = 3}',
+  'data = []',
+  '[data]\n"data/x.csv" = 3',
+  '[data]\nx = "y"'
+];
+
 /** Each way a `[data]` table fails, with its sentence word for word. */
 const DATA_SENTENCES: readonly (readonly [source: string, sentence: string])[] = [
   [
@@ -388,22 +462,62 @@ describe('the data table', () => {
   });
 });
 
-describe('readLock failures', () => {
-  it('names the path of a bad entry in an ecosystem', () => {
-    expect(() => readLock('[npm]\nleft = 1', LINE)).toThrow(
-      expect.objectContaining({code: 'invalid-lock-entry', message: expect.stringContaining('`npm.left`')})
+describe('lock sentences', () => {
+  it.each(LOCK_SENTENCES)('refuses %j, saying so', (source, message) => {
+    expect(() => readLock(source, LINE)).toThrow(
+      expect.objectContaining({code: 'invalid-lock-entry', line: LINE, message})
     );
   });
 
-  it('names the resolved path of a bad entry under resolved', () => {
-    expect(() => readLock('[resolved.pypi]\nx = 1', LINE)).toThrow(
+  it.each(MALFORMED_LOCKS)("says what's wrong with %j in its own words", source => {
+    expect(() => readLock(source, LINE)).toThrow(
+      expect.objectContaining({message: expect.not.stringMatching(SCHEMA_LIBRARY_WORDS)})
+    );
+  });
+
+  it.each(LOCK_SENTENCES)('gives an example for %j that the lock accepts', (_source, message) => {
+    const example = /such as `([^`]+)`\.$/.exec(message)?.[1]?.replaceAll('<64 hex digits>', HASH);
+    if (example === undefined) {
+      return;
+    }
+    const lock = computeExampleLock(example, message);
+    expect(() => readLock(lock, LINE)).not.toThrow();
+  });
+
+  it('cuts a long name in the middle', () => {
+    const name = `a${'b'.repeat(200)}z`;
+    expect(() => readLock(`[npm]\n${name} = 1`, LINE)).toThrow(
       expect.objectContaining({
-        code: 'invalid-lock-entry',
-        message: expect.stringContaining('`resolved.pypi.x`')
+        message: `The lock's npm package \`abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…bbbbbbbbbbbbbbbbbbbz\` needs its version in quotes, such as \`name = "1.20.0"\`.`
       })
     );
   });
 
+  it('names the line in the notebook when the lock is not TOML', () => {
+    const text = [
+      '---',
+      'typerion: 1',
+      'title: ""',
+      'summary: ""',
+      '---',
+      '',
+      '```toml {.lock}',
+      '[npm]',
+      'axios = ',
+      '```',
+      ''
+    ].join('\n');
+    expect(readNotebookFile(text).problems).toEqual([
+      expect.objectContaining({
+        code: 'lock-not-toml',
+        line: 9,
+        message: 'The lock isn\'t valid TOML at line 9. A table is `[name]`, and an entry is `name = "text"`.'
+      })
+    ]);
+  });
+});
+
+describe('readLock failures', () => {
   it('refuses an ecosystem that is not a table', () => {
     expect(() => readLock('npm = "x"', LINE)).toThrow(expect.objectContaining({code: 'invalid-lock-entry'}));
   });
@@ -438,4 +552,23 @@ function lockOf(npm: Readonly<Record<string, LockEntry>>): Lock {
 function namesOf(names: readonly string[]): readonly string[] {
   const text = writeLock(lockOf(Object.fromEntries(names.map(name => [name, entry('1')]))));
   return Object.keys(readLock(text, LINE).packages.npm ?? {});
+}
+
+/** An example as the lock would hold it, under the table its sentence names. */
+function computeExampleLock(example: string, message: string): string {
+  if (example.startsWith('typerion:')) {
+    return `[imports]\n"${example}" = "${HASH}"`;
+  }
+  if (example.startsWith('"typerion:')) {
+    return `[imports]\n${example}`;
+  }
+  const table = /^The lock's `([a-z.]+)` is a table/.exec(message)?.[1];
+  if (table !== undefined) {
+    return `[${table}]\n${example}`;
+  }
+  const [, resolved, label] = /^The lock's (resolved )?(npm|PyPI|CRAN) package/.exec(message) ?? [];
+  if (label === undefined) {
+    throw new Error(`No table for the example in: ${message}`);
+  }
+  return `[${resolved === undefined ? '' : 'resolved.'}${label.toLowerCase()}]\n${example}`;
 }

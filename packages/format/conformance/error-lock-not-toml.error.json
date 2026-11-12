@@ -1,5 +1,5 @@
 {
   "code": "lock-not-toml",
   "line": 12,
-  "message": "The lock is not valid TOML: Invalid TOML document: illegal character in key"
+  "message": "The lock isn't valid TOML at line 12. A table is `[name]`, and an entry is `name = \"text\"`."
 }
