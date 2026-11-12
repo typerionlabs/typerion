@@ -355,7 +355,7 @@ const problemList = css({paddingInline: 'output', fontSize: 'note', color: 'dang
 const notice = css({paddingInline: 'output', fontSize: 'note', color: 'warning'});
 const errorText = css({
   padding: 'output.error',
-  borderLeftWidth: 'errorBar',
+  borderLeftWidth: 'tonedEdge',
   borderLeftStyle: 'solid',
   borderLeftColor: 'danger',
   color: 'danger',

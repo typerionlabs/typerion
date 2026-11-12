@@ -1,4 +1,4 @@
-import {Button, useIsHydrated} from '@typerionlabs/ui';
+import {Button, Notice, useIsHydrated} from '@typerionlabs/ui';
 import {useState} from 'react';
 
 import {css} from '#styled-system/css/index.js';
@@ -29,17 +29,10 @@ export function DraftConflict({
   // Each choice is a React handler, so they wait for hydration rather than doing nothing before it.
   const isHydrated = useIsHydrated();
   return (
-    <div className={notice} role="alert">
-      <div className={noticeText}>
-        <p>
-          {isAsking
-            ? 'Replace your edits with the ones saved elsewhere? Your edits on this page are dropped.'
-            : 'This notebook was changed somewhere else since you opened it.'}
-        </p>
-        {problem !== undefined && <p className={noticeProblem}>{problem}</p>}
-      </div>
-      <div className={actions}>
-        {isAsking ? (
+    <Notice
+      role="alert"
+      actions={
+        isAsking ? (
           <>
             <Button isDisabled={!isHydrated} variant="primary" onPress={() => setIsAsking(false)}>
               Keep mine
@@ -60,9 +53,16 @@ export function DraftConflict({
               Take theirs
             </Button>
           </>
-        )}
-      </div>
-    </div>
+        )
+      }
+    >
+      <p>
+        {isAsking
+          ? 'Replace your edits with the ones saved elsewhere? Your edits on this page are dropped.'
+          : 'This notebook was changed somewhere else since you opened it.'}
+      </p>
+      {problem !== undefined && <p className={noticeProblem}>{problem}</p>}
+    </Notice>
   );
 }
 
@@ -70,25 +70,4 @@ export function DraftConflict({
  * Styles.
  */
 
-const notice = css({
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  gap: 'notice.gap',
-  paddingBlock: 'notice.block',
-  paddingInline: 'notice.inline',
-  borderWidth: 'control',
-  borderStyle: 'solid',
-  borderColor: 'border',
-  borderLeftWidth: 'errorBar',
-  borderLeftColor: 'warning',
-  borderRadius: 'notice',
-  backgroundColor: 'surface',
-  color: 'text'
-});
-
-const noticeText = css({flex: '1 1 16rem', fontSize: 'notice'});
-
 const noticeProblem = css({fontSize: 'note', color: 'danger'});
-
-const actions = css({display: 'flex', flexWrap: 'wrap', gap: 'control.gap'});

@@ -17,6 +17,7 @@ import {linkRecipe} from './src/recipes/link.ts';
 import {menuRecipe} from './src/recipes/menu.ts';
 import {multiSelectRecipe} from './src/recipes/multiSelect.ts';
 import {nativeSelectRecipe} from './src/recipes/nativeSelect.ts';
+import {noticeRecipe} from './src/recipes/notice.ts';
 import {numberFieldRecipe} from './src/recipes/numberField.ts';
 import {popoverRecipe} from './src/recipes/popover.ts';
 import {radioGroupRecipe} from './src/recipes/radioGroup.ts';
@@ -137,6 +138,7 @@ export default defineConfig({
       menu: menuRecipe,
       multiSelect: multiSelectRecipe,
       nativeSelect: nativeSelectRecipe,
+      notice: noticeRecipe,
       numberField: numberFieldRecipe,
       popover: popoverRecipe,
       radioGroup: radioGroupRecipe,

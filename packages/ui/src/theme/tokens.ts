@@ -473,6 +473,7 @@ export const semanticTokens = defineSemanticTokens({
     },
     row: {DEFAULT: {value: '{fontSizes.0.9}'}, heading: {value: '{fontSizes.0.75}'}},
     card: {description: {value: '{fontSizes.0.9}'}},
+    notice: {value: '{fontSizes.0.95}'},
     avatar: {value: '{fontSizes.0.75}'},
     label: {value: '{fontSizes.0.85}'},
     hint: {value: '{fontSizes.0.8}'},
@@ -532,6 +533,8 @@ export const semanticTokens = defineSemanticTokens({
     },
     // The narrowest a card gets beside another, wide enough that most descriptions take a line or two.
     card: {min: {value: '{sizes.88}'}},
+    // The narrowest a notice's text gets before its actions wrap under it.
+    notice: {text: {value: '{sizes.64}'}},
     segment: {value: 'calc({sizes.control.md} - 2 * {spacing.segment.inset})'},
     checkbox: {box: {value: '{sizes.4.5}'}, mark: {value: '{sizes.em80}'}},
     radio: {dot: {value: '{sizes.2}'}},
@@ -727,6 +730,7 @@ export const semanticTokens = defineSemanticTokens({
     chip: {block: {value: '{spacing.0.5}'}, inline: {value: '{spacing.1.5}'}},
     card: {block: {value: '{spacing.3.6}'}, inline: {value: '{spacing.4}'}, gap: {value: '{spacing.1}'}},
     cardGrid: {gap: {value: '{spacing.3}'}},
+    notice: {gap: {value: '{spacing.3}'}, block: {value: '{spacing.3}'}, inline: {value: '{spacing.4}'}},
     // `room` is inside the zone's border, `phone` is between its button and its words on a touch screen.
     file: {
       room: {value: '{spacing.3.6}'},
@@ -745,7 +749,9 @@ export const semanticTokens = defineSemanticTokens({
     underline: {value: '{borderWidths.2}'},
     chevron: {value: '{borderWidths.1.5}'},
     checkbox: {value: '{borderWidths.1.5}'},
-    file: {value: '{borderWidths.1.5}'}
+    file: {value: '{borderWidths.1.5}'},
+    // The inline-start edge that gives a notice, an error or a note its tone.
+    tonedEdge: {value: '{borderWidths.2}'}
   },
   radii: {
     // A control set inside a control, such as a segmented pill, nests in its radius.
@@ -759,6 +765,7 @@ export const semanticTokens = defineSemanticTokens({
     popover: {value: '{radii.8}'},
     dialog: {value: '{radii.8}'},
     chip: {value: '{radii.4}'},
+    notice: {value: '{radii.8}'},
     file: {value: '{radii.10}'},
     // `inner` is a card's body, which meets the curve inside its border.
     card: {

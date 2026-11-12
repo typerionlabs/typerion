@@ -103,6 +103,8 @@ export {NativeButton, NativeIconButton} from '#/NativeButton.tsx';
 export type {NativeButtonProps, NativeIconButtonProps} from '#/NativeButton.tsx';
 export {NativeSelect} from '#/NativeSelect.tsx';
 export type {NativeSelectProps, SelectOption} from '#/NativeSelect.tsx';
+export {Notice} from '#/Notice.tsx';
+export type {NoticeProps} from '#/Notice.tsx';
 export {NumberField} from '#/NumberField.tsx';
 export type {NumberFieldProps} from '#/NumberField.tsx';
 export {Popover, PopoverTrigger} from '#/Popover.tsx';

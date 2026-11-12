@@ -54,11 +54,6 @@ export default defineConfig({
             modeBlock: {value: '{spacing.1.2}'}
           },
           page: {value: '{spacing.4}'},
-          notice: {
-            gap: {value: '{spacing.3}'},
-            block: {value: '{spacing.3}'},
-            inline: {value: '{spacing.4}'}
-          },
           sidebar: {DEFAULT: {value: '{spacing.3}'}, gap: {value: '{spacing.3}'}},
           notebook: {DEFAULT: {value: '{spacing.4}'}, cells: {value: '{spacing.6}'}},
           table: {
@@ -160,7 +155,6 @@ export default defineConfig({
           status: {value: '{fontSizes.0.8}'},
           log: {value: '{fontSizes.0.8}'},
           note: {value: '{fontSizes.0.9}'},
-          notice: {value: '{fontSizes.0.95}'},
           legend: {value: '{fontSizes.0.875}'},
           caption: {value: '{fontSizes.0.75}'},
           title: {value: '{fontSizes.1.5}'},
@@ -191,13 +185,11 @@ export default defineConfig({
           dataGridAction: {value: '{radii.4}'},
           cardBody: {value: '{radii.card.inner}'},
           badge: {value: '{radii.4}'},
-          notice: {value: '{radii.8}'},
           tipButton: {value: '{radii.4}'},
           mark: {value: '{radii.2}'}
         },
         borderWidths: {
           none: {value: '{borderWidths.0}'},
-          errorBar: {value: '{borderWidths.2}'},
           connector: {value: '{borderWidths.2}'}
         }
       }

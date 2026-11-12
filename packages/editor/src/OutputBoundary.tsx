@@ -60,7 +60,7 @@ export class OutputBoundary extends Component<
 
 const outputError = css({
   padding: 'output.error',
-  borderLeftWidth: 'errorBar',
+  borderLeftWidth: 'tonedEdge',
   borderLeftStyle: 'solid',
   borderLeftColor: 'danger',
   color: 'danger',
