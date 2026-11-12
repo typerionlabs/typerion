@@ -118,7 +118,7 @@ test('the default sidebar paints its kept row before hydration without moving it
 test('a draft address opens its editor, and an unknown one offers a way home', async ({page}, testInfo) => {
   await page.goto('/drafts/abcdefghijklmnop');
   await expect(page).toHaveURL(/\/drafts\/abcdefghijklmnop\/edit$/);
-  await expect(page.getByRole('heading', {name: 'This notebook isn’t here'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: "This notebook doesn't exist"})).toBeVisible();
   // Caret hiding edits input styles while these screenshots can overlap hydration.
   await page.screenshot({path: testInfo.outputPath('missing-draft.png'), fullPage: true, caret: 'initial'});
 
@@ -126,7 +126,7 @@ test('a draft address opens its editor, and an unknown one offers a way home', a
   expect(missing?.status()).toBe(404);
   await page.screenshot({path: testInfo.outputPath('not-found.png'), fullPage: true, caret: 'initial'});
   await waitForHydration(page);
-  await page.getByRole('main').getByRole('link', {name: 'Go home'}).click();
+  await page.getByRole('main').getByRole('link', {name: 'Back to the home page'}).click();
   await expect(page.getByRole('heading', {name: 'Typerion'})).toBeVisible();
 });
 

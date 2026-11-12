@@ -5,7 +5,7 @@ import type {EditorHost} from '@typerionlabs/editor/app';
 import {
   EARLY_INPUT_SCRIPT,
   FONT_PRELOADS,
-  Link,
+  ButtonLink,
   LinkProvider,
   LOCALE_PENDING_SCRIPT,
   THEME_SCRIPT
@@ -79,10 +79,11 @@ function RootDocument() {
 function PageNotFound() {
   return (
     <AppShell currentId={undefined}>
-      <PageFrame title="Page not found" heading={<h1 className={title}>This page isn’t here</h1>}>
-        <p className={note}>
-          Its address may be mistyped, or the page moved. <Link href="/">Go home</Link>
-        </p>
+      <PageFrame title="Page not found" heading={<h1 className={title}>This page doesn't exist</h1>}>
+        <p className={note}>Check the link you followed, or start from the home page.</p>
+        <div>
+          <ButtonLink href="/">Back to the home page</ButtonLink>
+        </div>
       </PageFrame>
     </AppShell>
   );

@@ -1,7 +1,7 @@
 import {useQuery} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
-import {Link} from '@typerionlabs/ui';
+import {ButtonLink} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 
@@ -118,10 +118,10 @@ function DraftPageContent({
       <PageFrame title="Notebook not found">
         {NotFound === undefined ? (
           <div className={pageNote}>
-            <h1 className={title}>This notebook isn’t here</h1>
+            <h1 className={title}>This notebook doesn't exist</h1>
+            <p>It may have been deleted, or kept in another browser.</p>
             <p>
-              It may have been deleted, or kept in another browser.{' '}
-              <Link href={host.paths.home}>Go home</Link>
+              <ButtonLink href={host.paths.home}>Back to the home page</ButtonLink>
             </p>
           </div>
         ) : (

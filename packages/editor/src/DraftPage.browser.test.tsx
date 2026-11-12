@@ -699,8 +699,10 @@ test('a notebook that is not here says so, with a way home', async () => {
 
   const screen = await render(<Page host={host} queryClient={new QueryClient()} id="missing" />);
 
-  await expect.element(screen.getByRole('heading', {name: 'This notebook isn’t here'})).toBeVisible();
-  await expect.element(screen.getByRole('link', {name: 'Go home'})).toHaveAttribute('href', '/');
+  await expect.element(screen.getByRole('heading', {name: "This notebook doesn't exist"})).toBeVisible();
+  await expect
+    .element(screen.getByRole('link', {name: 'Back to the home page'}))
+    .toHaveAttribute('href', '/');
 });
 
 test('a missing-draft body acts in the selected store and does not replace read errors', async () => {
