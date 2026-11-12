@@ -156,6 +156,73 @@ answer <- c(file.info(picked)$size, first, last)`
   }
 ] satisfies readonly {readonly language: 'python' | 'r'; readonly source: string; readonly large: string}[];
 
+/**
+ * A cell in each language reading a CSV, a text and a photo through three file inputs, as an author
+ * would: `"none"` for each input with no file, else the CSV's rows, the text's lines, and the photo's
+ * size.
+ */
+const READER_FILE_KINDS = [
+  {
+    lane: 'TypeScript',
+    cell: {
+      name: 'reads',
+      javascript: `import {file} from 'typerion:input';
+const table = file({accept: ['.csv'], label: 'Table'});
+const notes = file({accept: ['.txt'], label: 'Notes'});
+const photo = file({accept: ['image/png'], label: 'Photo'});
+const rows = table.isEmpty
+  ? 'none'
+  : (await table.get().text()).trim().split('\\n').slice(1).map(line => line.replace(',', '=')).join(';');
+const lines = notes.isEmpty ? 'none' : (await notes.get().text()).split('\\n').filter(Boolean).join('|');
+const drawn = photo.isEmpty ? undefined : await createImageBitmap(photo.get());
+const size = drawn === undefined ? 'none' : \`\${drawn.width}x\${drawn.height}\`;
+export const read = \`\${rows} \${lines} \${size}\`;`
+    }
+  },
+  {
+    lane: 'Python',
+    cell: {
+      name: 'reads',
+      language: 'python',
+      source: `import pandas as pd
+from PIL import Image
+import typerion.input as ui
+table = ui.file(accept=['.csv'], label='Table')
+notes = ui.file(accept=['.txt'], label='Notes')
+photo = ui.file(accept=['image/png'], label='Photo')
+rows = 'none' if table is None else ';'.join(f'{name}={peak}' for name, peak in pd.read_csv(table).itertuples(index=False))
+lines = 'none' if notes is None else '|'.join(open(notes).read().splitlines())
+size = 'none' if photo is None else 'x'.join(str(side) for side in Image.open(photo).size)
+read = f'{rows} {lines} {size}'
+__all__ = ['read']`
+    }
+  },
+  {
+    lane: 'R',
+    cell: {
+      name: 'reads',
+      language: 'r',
+      source: `table <- typerion::file(accept = ".csv", label = "Table")
+notes <- typerion::file(accept = ".txt", label = "Notes")
+photo <- typerion::file(accept = "image/png", label = "Photo")
+rows <- "none"
+if (!is.null(table)) {
+  frame <- read.csv(table)
+  rows <- paste(paste0(frame$name, "=", frame$peak), collapse = ";")
+}
+lines <- if (is.null(notes)) "none" else paste(readLines(notes, warn = FALSE), collapse = "|")
+size <- "none"
+if (!is.null(photo)) {
+  header <- as.integer(readBin(photo, "raw", n = 24))
+  side <- function(at) sum(header[at:(at + 3)] * 256^(3:0))
+  size <- paste0(side(17), "x", side(21))
+}
+#' @export
+read <- paste(rows, lines, size)`
+    }
+  }
+] satisfies readonly {readonly lane: string; readonly cell: RunCell}[];
+
 const READER_FILE_LARGE_BLOCK_BYTES = 1_000_000;
 const READER_FILE_LARGE_MIDDLE_BLOCKS = 98;
 
@@ -2325,6 +2392,87 @@ export const bytes = Array.from(new Uint8Array(await forged.arrayBuffer()));`
       expect(results.find(result => result.name === 'consumer')).toMatchObject({
         type: expect.stringMatching(/^cell-(failed|skipped)$/)
       });
+    },
+    READER_FILE_NATIVE_TIMEOUT_MS
+  );
+
+  test.each(READER_FILE_KINDS)(
+    'reader-file: $lane reads a chosen CSV, text and photo the way the language reads files, and Remove gives back no file',
+    async ({cell}) => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [cell]);
+      const empty = runtime.messages.find(message => readCellResult(message)?.name === 'reads');
+      if (empty === undefined) {
+        throw new Error('The cell gave no result.');
+      }
+      expect(empty).toMatchObject({type: 'cell-finished'});
+      expect(readExport(empty, 'reads', 'read')).toBe('"none none none"');
+      const controls = readFileControls(empty);
+      const choices = [
+        new File(['name,peak\nVega,3\nAltair,5\n'], 'stars.csv', {type: 'text/csv'}),
+        new File(['one\ntwo\n'], 'notes.txt', {type: 'text/plain'}),
+        await drawPhoto(3, 2)
+      ];
+
+      const chosen = runtime.waitFor(
+        message => readExport(message, 'reads', 'read') === '"Vega=3;Altair=5 one|two 3x2"'
+      );
+      for (const [index, control] of controls.entries()) {
+        runtime.host.setControl('reads', control.id, {
+          key: control.key,
+          revision: control.revision + 1,
+          files: [choices[index]]
+        });
+      }
+      await chosen;
+      const removed = runtime.waitFor(
+        message => readExport(message, 'reads', 'read') === '"none one|two 3x2"'
+      );
+      runtime.host.setControl('reads', controls[0].id, {
+        key: controls[0].key,
+        revision: controls[0].revision + 2,
+        files: []
+      });
+      await removed;
+    },
+    READER_FILE_NATIVE_TIMEOUT_MS
+  );
+
+  test(
+    'reader-file: a Python cell that fails with an empty file input waits for a file, then shows its own error once one is chosen',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'waits',
+          language: 'python',
+          source:
+            "import typerion.input as ui\ndata = ui.file(accept=['.csv'], label='Data')\nprint(missing_name)"
+        }
+      ]);
+      const empty = runtime.messages.find(message => readCellResult(message)?.name === 'waits');
+      if (empty === undefined) {
+        throw new Error('The cell gave no result.');
+      }
+      expect(empty).toMatchObject({type: 'cell-failed', waitingForFile: 'waits'});
+      const [chooser] = readFileControls(empty);
+
+      const boundary = runtime.messages.length;
+      const chosen = runtime.waitFor(
+        message => runtime.messages.indexOf(message) >= boundary && readCellResult(message)?.name === 'waits'
+      );
+      runtime.host.setControl('waits', chooser.id, {
+        key: chooser.key,
+        revision: chooser.revision + 1,
+        files: [new File(['name\nVega\n'], 'stars.csv', {type: 'text/csv'})]
+      });
+      const failed = await chosen;
+
+      expect(failed).toMatchObject({
+        type: 'cell-failed',
+        error: expect.stringContaining("name 'missing_name' is not defined")
+      });
+      expect(failed).not.toHaveProperty('waitingForFile');
     },
     READER_FILE_NATIVE_TIMEOUT_MS
   );
@@ -4521,6 +4669,24 @@ async function expectReaderFileFailedChoice(
   expect(used.files).toHaveLength(1);
   expect([...new Uint8Array(await used.files[0]!.arrayBuffer())]).toEqual(choice.bytes);
   expect(selected.controlState?.find(control => control.id === 2)?.value).toBe(choice.active);
+}
+
+/** A PNG of the given size, as a reader's photo would arrive. */
+async function drawPhoto(width: number, height: number): Promise<File> {
+  const canvas = new OffscreenCanvas(width, height);
+  const context = canvas.getContext('2d');
+  if (context === null) {
+    throw new Error('This browser draws no 2D canvas.');
+  }
+  context.fillRect(0, 0, width, height);
+  const blob = await canvas.convertToBlob({type: 'image/png'});
+  return new File([blob], 'photo.png', {type: 'image/png'});
+}
+
+function readFileControls(message: RuntimeMessage) {
+  const result = readCellResult(message);
+  const controls = result?.type === 'cell-skipped' ? undefined : result?.controls;
+  return (controls ?? []).flatMap(control => (control.kind === 'file' ? [control] : []));
 }
 
 function readReaderFileControl(message: RuntimeMessage) {
