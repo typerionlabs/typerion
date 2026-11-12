@@ -1,6 +1,6 @@
 import {expect, test} from 'vitest';
 
-import {readE2ePort, readEditorTestPort, readRuntimeTestPort} from '#/testPorts.ts';
+import {readE2ePort, readEditorTestPort, readPythonTestPort, readRuntimeTestPort} from '#/testPorts.ts';
 
 /*
  * Constants.
@@ -19,6 +19,13 @@ const PORT_READERS = [
     readPort: readRuntimeTestPort,
     defaultPort: 63_316,
     selectedPort: 63_616,
+    maximum: 65_535
+  },
+  {
+    setting: 'TYPERION_PYTHON_TEST_PORT',
+    readPort: readPythonTestPort,
+    defaultPort: 63_319,
+    selectedPort: 63_619,
     maximum: 65_535
   },
   {

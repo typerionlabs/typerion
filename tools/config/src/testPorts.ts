@@ -34,6 +34,13 @@ const RUNTIME_TEST_PORT: PortSetting = {
   maximum: MAX_TCP_PORT
 };
 
+/** Apart from the runtime's, so the two packages' browser suites run at once. */
+const PYTHON_TEST_PORT: PortSetting = {
+  name: 'TYPERION_PYTHON_TEST_PORT',
+  defaultPort: 63_319,
+  maximum: MAX_TCP_PORT
+};
+
 const EDITOR_TEST_PORT: PortSetting = {
   name: 'TYPERION_EDITOR_TEST_PORT',
   defaultPort: 63_317,
@@ -64,6 +71,11 @@ export function readE2ePort(env: NodeJS.ProcessEnv): number {
 /** The runtime's native test API port. Its sandbox servers use OS-assigned ports. */
 export function readRuntimeTestPort(env: NodeJS.ProcessEnv): number {
   return readPort(env, RUNTIME_TEST_PORT);
+}
+
+/** The Python package's browser test API port. */
+export function readPythonTestPort(env: NodeJS.ProcessEnv): number {
+  return readPort(env, PYTHON_TEST_PORT);
 }
 
 /** The editor's native test page port, leaving the next port for its sandbox. */

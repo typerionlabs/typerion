@@ -18,6 +18,7 @@ bun run test
 | ----------------------- | ---------------------------- | --------------- |
 | Runtime API             | `TYPERION_RUNTIME_TEST_PORT` | 63316           |
 | Editor page and sandbox | `TYPERION_EDITOR_TEST_PORT`  | 63317 and 63318 |
+| Python package API      | `TYPERION_PYTHON_TEST_PORT`  | 63319           |
 | E2e app and sandbox     | `TYPERION_E2E_PORT`          | 5390 and 5391   |
 
 Set the value before running the package's named test script. Unset or empty values keep the
@@ -28,6 +29,7 @@ configuration loads and name the variable.
 ```sh
 TYPERION_RUNTIME_TEST_PORT=63616 bun run --cwd packages/runtime test
 TYPERION_EDITOR_TEST_PORT=63617 bun run --cwd packages/editor test
+TYPERION_PYTHON_TEST_PORT=63619 bun run --cwd packages/python test
 ```
 
 Runtime builds stage beside `dist/sandbox`, then atomically replace assets before publishing HTML.

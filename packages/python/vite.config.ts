@@ -1,4 +1,4 @@
-import {readRuntimeTestPort} from '@typerionlabs/config/testPorts';
+import {readPythonTestPort} from '@typerionlabs/config/testPorts';
 import {defineConfig} from 'vite-plus';
 import {playwright} from 'vite-plus/test/browser-playwright';
 
@@ -12,7 +12,7 @@ export default defineConfig({
         test: {
           name: 'native',
           include: ['src/**/*.browser.test.ts'],
-          api: {host: '127.0.0.1', port: readRuntimeTestPort(process.env), strictPort: true},
+          api: {host: '127.0.0.1', port: readPythonTestPort(process.env), strictPort: true},
           browser: {
             enabled: true,
             provider: playwright(),
