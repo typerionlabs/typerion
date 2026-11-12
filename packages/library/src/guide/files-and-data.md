@@ -47,6 +47,13 @@ own tools: a `File` in TypeScript, a path-like `File` in Python, and a path in R
 ## Bigger data
 
 A notebook carries no data files of its own yet, so a table goes in a data cell, and the whole file is
-the notebook. A larger table can be read in a TypeScript cell with `fetch(url)`, from a public URL whose
-server allows cross-origin reads, as a raw GitHub file or a gist's does. Other cells import what it
-exports.
+the notebook. A larger table can be read from a public URL whose server lets other sites read it, as a
+raw GitHub file or a gist's does, the way each language reads any URL:
+
+- **TypeScript:** `fetch(url)`.
+- **Python:** `pandas.read_csv(url)`, `requests`, `urllib`, or `await pyfetch(url)` from `pyodide.http`.
+  See `python`.
+- **R:** `read.csv(url)`. See `r`.
+
+A site that doesn't let other sites read it can't be read from a notebook: the cell stops and says it
+couldn't read the address. Paste such data into a data cell instead.

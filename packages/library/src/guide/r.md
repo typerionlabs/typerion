@@ -21,6 +21,9 @@ Typerion's functions are in the `typerion` namespace. Write `typerion::` every t
 An R cell has no other control yet, and no way to show a plot yet. To show an R result as a chart,
 export the data frame and draw it in a TypeScript cell. See `charts`.
 
+A cell reads a URL as R does anywhere, as `read.csv(url)`, from a server that lets other sites read
+it. See `files-and-data`.
+
 A function or a model stays with R cells, and other languages get the data it computes.
 
 ## A table a reader picks from

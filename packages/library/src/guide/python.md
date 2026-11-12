@@ -21,6 +21,10 @@ cell's log. See `cells-and-values`.
 - `typerion.<workspace>.<notebook>` imports another notebook's exports, such as
   `typerion.math.constants`.
 
+A cell reads the web as plain Python does: `pandas.read_csv(url)`, `requests`, `urllib`, or
+`await pyfetch(url)` from `pyodide.http`, since a cell may `await` at its top level. The server must let
+other sites read it. See `files-and-data`.
+
 A Python cell redraws by running again, so a clock or a slider suits steps a reader can follow. Smooth
 motion belongs in a TypeScript view, which reads Python's values as data.
 
