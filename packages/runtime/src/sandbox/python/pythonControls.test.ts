@@ -131,6 +131,53 @@ __all__ = ['doubled']`
   );
 
   test(
+    'a cell that fails keeps its slider and the file control beside it, so moving the slider back runs it again',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'guard',
+          language: 'python',
+          source: `import typerion.input as ui
+upload = ui.file(accept=['.csv'])
+speed = ui.slider(min=0, max=10, value=4)
+if speed > 5:
+    raise ValueError('too fast')
+doubled = speed * 2
+__all__ = ['doubled']`
+        }
+      ]);
+
+      const failed = runtime.waitFor(message => message.type === 'cell-failed' && message.name === 'guard');
+      runtime.host.setControl('guard', 1, 7);
+      const failure = await failed;
+      expect(failure.type === 'cell-failed' && failure.error).toContain('too fast');
+      expect(
+        failure.type === 'cell-failed' && failure.controls?.map(control => [control.id, control.kind])
+      ).toEqual([
+        [0, 'file'],
+        [1, 'slider']
+      ]);
+      expect(
+        failure.type === 'cell-failed' &&
+          failure.controlState?.map(snapshot => [
+            snapshot.id,
+            snapshot.kind,
+            snapshot.kind === 'file' ? 'file' : snapshot.value
+          ])
+      ).toEqual([
+        [0, 'file', 'file'],
+        [1, 'slider', 7]
+      ]);
+
+      const recovered = runtime.waitFor(message => readExport(message, 'guard', 'doubled') === '6');
+      runtime.host.setControl('guard', 1, 3);
+      await recovered;
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
     "a skipped hour reads as the moment TypeScript's control holds it as",
     async () => {
       const runtime = startRuntime();

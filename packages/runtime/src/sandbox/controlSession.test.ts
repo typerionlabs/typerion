@@ -271,6 +271,37 @@ describe('createControlSession', () => {
     expect(session.keep()).toEqual([]);
   });
 
+  test("a failed native run's controls and values come from one set of records, never new controls with old values", () => {
+    const kept: readonly ControlSnapshot[] = [
+      {kind: 'slider', id: 0, label: undefined, exportName: 'speed', value: 7}
+    ];
+    const pending = createControlSession('guard', kept, 'native');
+    pending.endBody();
+    expect(pending.describeKept()).toBeUndefined();
+    // Calls out of order are refused partway, which leaves the body's controls not admitted.
+    expect(() => pending.acceptNative([], [{kind: 'toggle', id: 1, options: {value: true}}])).toThrow();
+    expect(pending.describeKept()).toBeUndefined();
+
+    const accepted = createControlSession('guard', kept, 'native');
+    accepted.endBody();
+    accepted.acceptNative([], [{kind: 'toggle', id: 0, options: {value: true}}]);
+    const shown = accepted.describeKept();
+
+    expect(shown?.controls.map(control => [control.id, control.kind])).toEqual([[0, 'toggle']]);
+    expect(shown?.controlState.map(snapshot => [snapshot.id, snapshot.kind, snapshot.value])).toEqual([
+      [0, 'toggle', true]
+    ]);
+  });
+
+  test("a failed native run's kept controls follow a reader's move", () => {
+    const session = createControlSession('guard', [], 'native');
+    session.endBody();
+    session.acceptNative([], [{kind: 'slider', id: 0, options: {min: 0, max: 10, value: 4}}]);
+
+    expect(session.setControl(0, 3)).toBe(true);
+    expect(session.describeKept()?.controlState.map(snapshot => snapshot.value)).toEqual([3]);
+  });
+
   test('refuses a control made after its cell finished', () => {
     const {controls, session} = startRun();
     session.endBody();

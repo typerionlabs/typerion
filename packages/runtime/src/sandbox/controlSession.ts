@@ -56,6 +56,14 @@ export type ControlSession = {
   /** The current descriptor without reconciling the body's kept values. */
   readonly read: (controlId: number) => ControlDescriptor | undefined;
   /**
+   * Each control a failed run made and where it stands, the two read from the same records so a
+   * control is never paired with another's value. None while a native body's controls aren't admitted,
+   * so the host keeps showing the last run's.
+   */
+  readonly describeKept: () =>
+    | {readonly controls: ControlDescriptor[]; readonly controlState: ControlSnapshot[]}
+    | undefined;
+  /**
    * Takes the host's move. False when the control can't take the value, such as text for a slider.
    * @sideEffect Sets the control's signal, or holds the move for a control not made yet.
    */
@@ -265,6 +273,17 @@ export function createControlSession(
         releaseStarts();
       }
       return records.map(record => record.describe(record.label ?? exportNameByRecord.get(record)));
+    },
+    describeKept: () => {
+      if (state.isNativePending) {
+        return undefined;
+      }
+      return {
+        controls: records.map(record => record.describe(record.label ?? exportNameByRecord.get(record))),
+        controlState: records.flatMap(
+          record => keepControl(record, exportNameByRecord.get(record), 'current') ?? []
+        )
+      };
     },
     read: controlId => {
       const record = records[controlId];

@@ -525,6 +525,30 @@ export const answer = reading + 1;`
     expect(runtime.messages.flatMap(message => readExport(message, 'other', 'bodies') ?? [])).toEqual(['1']);
   });
 
+  test('a cell that throws on its first run keeps the slider it drew, so moving it back runs it again', async () => {
+    const runtime = startRuntime();
+    const runId = runtime.host.run([
+      {
+        name: 'guard',
+        javascript: `import {slider} from 'typerion:input';
+export const speed = slider({min: 0, max: 10, value: 7});
+if (speed.get() > 5) {
+  throw new Error('too fast');
+}`
+      }
+    ]);
+    const failure = await runtime.waitFor(
+      message => message.type === 'cell-failed' && message.name === 'guard'
+    );
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+
+    expect(
+      failure.type === 'cell-failed' && failure.controls?.map(control => [control.id, control.kind])
+    ).toEqual([[0, 'slider']]);
+    runtime.host.setControl('guard', 0, 3);
+    await runtime.waitFor(message => message.type === 'cell-finished' && message.name === 'guard');
+  });
+
   test.each(['python', 'r'] as const)(
     'lazy cells defer the real %s body until it is requested',
     async language => {

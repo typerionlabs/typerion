@@ -1703,8 +1703,7 @@ async function runLaneCell(runId: number, step: LaneStep): Promise<StepOutcome> 
     retireNativeCell(name, cellRun);
     cellRun.stopEffects();
     removeModuleUrl(name);
-    const fileState =
-      result.fileControls === undefined ? undefined : describeNativeFileState(cellRun, result.fileControls);
+    // A failed body's controls stay, so a reader can move one back and run the cell again.
     postToHost({
       type: 'cell-failed',
       runId,
@@ -1712,7 +1711,7 @@ async function runLaneCell(runId: number, step: LaneStep): Promise<StepOutcome> 
       durationMs,
       error: describeLaneError(error),
       ...readLaneFailureMetadata(result, error),
-      ...fileState
+      ...cellRun.controls.describeKept()
     });
     return 'failed';
   }
@@ -2376,8 +2375,9 @@ function failCellModule(
   const durationMs = performance.now() - startedAt;
   const failure = describeCellError(error, step.javascript);
   const finishedControls = cellRun.controls.finish({});
-  const hasFileControl =
-    checkHasFileControls(finishedControls) || checkHasFileControls(keptControlsByCell.get(name));
+  // Controls made before the throw stay, so a reader can move one back and run the cell again. A file
+  // control kept from an earlier run stays too, though the body threw before making it.
+  const keepsControls = finishedControls.length > 0 || checkHasFileControls(keptControlsByCell.get(name));
   const failed = {
     type: 'cell-failed' as const,
     runId,
@@ -2386,7 +2386,7 @@ function failCellModule(
     error: failure,
     ...readFailureMetadata(error)
   };
-  if (hasFileControl) {
+  if (keepsControls) {
     postFailedControls(failed, cellRun.controls, finishedControls);
   } else {
     postToHost(failed);
