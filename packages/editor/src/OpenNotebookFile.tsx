@@ -1,12 +1,15 @@
 import {useMutation} from '@tanstack/react-query';
 import type {UseMutationResult} from '@tanstack/react-query';
-import {readNotebookFile} from '@typerionlabs/format';
+import {readNotebookFile, recognizeOtherNotebook} from '@typerionlabs/format';
 import {Button, FileField, FileTrigger, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode, RefObject} from 'react';
 
 import {useCreationRefusal} from '#/lib/creationRefusal.ts';
 import {NewNotebookButton} from '#/NewNotebookButton.tsx';
+import {describeNotANotebook} from '#/otherNotebook.ts';
+import type {OtherNotebook} from '#/otherNotebook.ts';
+import {OtherNotebookNote} from '#/OtherNotebookNote.tsx';
 import type {EditorHost} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -20,15 +23,23 @@ type OpeningOwner = {
   readonly pathname: string;
 };
 type NotebookImport = {readonly file: File; readonly owner: OpeningOwner};
-type NotebookImportMutation = UseMutationResult<{readonly id: string}, Error, NotebookImport>;
+/** A chosen file opens as a draft, or names the tool whose notebook it is, which opens nothing. */
+type NotebookOpened =
+  | {readonly outcome: 'opened'; readonly id: string}
+  | {readonly outcome: 'other'; readonly other: OtherNotebook};
+type NotebookImportMutation = UseMutationResult<NotebookOpened, Error, NotebookImport>;
 
 class CreationRefused extends Error {}
+
+/** A file that says in its own words what it isn't, with no line to point at. */
+class NotANotebook extends Error {}
 
 /*
  * Constants.
  */
 
-const NOTEBOOK_FILE_TYPES = ['.typerion.md'];
+/** Typerion's notebooks, and Jupyter's and marimo's, which the page says how to convert. */
+const NOTEBOOK_FILE_TYPES = ['.typerion.md', '.ipynb', '.py'];
 
 /*
  * Components.
@@ -51,7 +62,7 @@ export function OpenNotebookFile({
   const {picker, opening, choose, requestPicker} = useNotebookImport(host);
   const refusal = useCreationRefusal(host.store);
   // Keep the choice unavailable through navigation, not just through the storage write.
-  const isLeaving = opening.isPending || opening.isSuccess;
+  const isLeaving = opening.isPending || opening.data?.outcome === 'opened';
   const problem = computeOpeningProblem(opening, refusal);
   if (presentation === 'button') {
     return (
@@ -148,6 +159,7 @@ function OpenNotebookFeedback({
           {problem}
         </p>
       )}
+      {opening.data?.outcome === 'other' && <OtherNotebookNote other={opening.data.other} />}
     </>
   );
 }
@@ -292,11 +304,15 @@ function useNotebookOpening(owner: OpeningOwner, openingRef: RefObject<boolean>)
   const opening = useMutation({
     mutationFn: (request: NotebookImport) => openNotebookFile(request.file, request.owner.store),
     retry: false,
-    onSuccess: ({id}, request) => {
+    onSuccess: (opened, request) => {
       if (currentOwner.current !== request.owner) {
         return;
       }
-      return request.owner.host.navigate(request.owner.host.paths.edit(id));
+      if (opened.outcome === 'other') {
+        openingRef.current = false;
+        return;
+      }
+      return request.owner.host.navigate(request.owner.host.paths.edit(opened.id));
     },
     onError: (_error, request) => {
       if (currentOwner.current === request.owner) {
@@ -323,28 +339,52 @@ function useNotebookOpening(owner: OpeningOwner, openingRef: RefObject<boolean>)
 }
 
 /**
- * Reads a chosen file before creating a fresh draft, so a refused file changes no notebook.
+ * Reads a chosen file before creating a fresh draft, so a refused file changes no notebook. Another
+ * tool's notebook is named rather than read, so the page can say how to convert it.
  * @sideEffect Reads `file` and creates a draft in `store` when its notebook is valid.
  */
-async function openNotebookFile(file: File, store: EditorHost['store']): Promise<{readonly id: string}> {
+async function openNotebookFile(file: File, store: EditorHost['store']): Promise<NotebookOpened> {
   try {
-    const refusal = store.readCreationRefusal?.();
-    if (refusal !== undefined) {
-      throw new CreationRefused(refusal);
-    }
-    const text = await file.text();
-    const currentRefusal = store.readCreationRefusal?.();
-    if (currentRefusal !== undefined) {
-      throw new CreationRefused(currentRefusal);
-    }
-    const read = readNotebookFile(text);
-    if (read.notebook === undefined) {
-      const [problem] = read.problems;
-      throw new Error(`line ${problem.line}: ${problem.message}`);
-    }
-    return await store.create(read.notebook);
+    return await openAdmittedFile(file, store);
   } catch (caught) {
+    if (caught instanceof NotANotebook) {
+      throw caught;
+    }
     const message = caught instanceof Error ? caught.message : String(caught);
     throw new Error(`Couldn’t open ${file.name}: ${message}`, {cause: caught});
+  }
+}
+
+/**
+ * Checks the store still admits a notebook before and after the read, which can take long enough for
+ * its policy to change.
+ * @sideEffect Reads `file` and creates a draft in `store` when its notebook is valid.
+ */
+async function openAdmittedFile(file: File, store: EditorHost['store']): Promise<NotebookOpened> {
+  checkAdmitted(store);
+  const text = await file.text();
+  checkAdmitted(store);
+  const kind = recognizeOtherNotebook(file.name, text);
+  if (kind !== undefined) {
+    return {outcome: 'other', other: {kind, fileName: file.name}};
+  }
+  const notANotebook = describeNotANotebook(file.name);
+  if (notANotebook !== undefined) {
+    throw new NotANotebook(notANotebook);
+  }
+  const read = readNotebookFile(text);
+  if (read.notebook === undefined) {
+    const [problem] = read.problems;
+    throw new Error(`line ${problem.line}: ${problem.message}`);
+  }
+  const {id} = await store.create(read.notebook);
+  return {outcome: 'opened', id};
+}
+
+/** @throws `CreationRefused` when the store refuses a new notebook. */
+function checkAdmitted(store: EditorHost['store']): void {
+  const refusal = store.readCreationRefusal?.();
+  if (refusal !== undefined) {
+    throw new CreationRefused(refusal);
   }
 }

@@ -1,11 +1,13 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile} from '@typerionlabs/format';
+import axe from 'axe-core';
 import {act, StrictMode} from 'react';
 import {hydrateRoot} from 'react-dom/client';
 import {renderToString} from 'react-dom/server';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
+import type {RenderResult} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
@@ -20,6 +22,20 @@ import type {EditorHost} from '#/types/host.ts';
  */
 
 const REFUSAL = 'This host has set aside its remaining notebooks.';
+
+const JUPYTER_TEXT = JSON.stringify({nbformat: 4, nbformat_minor: 5, metadata: {}, cells: []});
+
+/** A file name with markup and Markdown in it, which must show as written. */
+const MARKUP_FILE_NAME = '<img src=x onerror="alert(1)"> `stars`.ipynb';
+
+/** A desktop window, where the row has room for the note beside it unless the note takes its own line. */
+const WIDE_WIDTH = 1280;
+
+/** The narrowest phone the editor supports. */
+const PHONE_WIDTH = 320;
+
+/** Tall enough that the note's height never decides its width. */
+const PAGE_HEIGHT = 640;
 
 /** A pointer that hovers and is precise, as a mouse is, which is one that can drag files in. */
 const DROP_POINTER = '(hover: hover) and (pointer: fine)';
@@ -474,6 +490,127 @@ test('a notebook chosen before the page hydrates says it is opening and opens on
   expect((await store.list()).length).toBe(before.length + 1);
 });
 
+test('a Jupyter notebook says how to convert it in place of opening, and creates no draft', async () => {
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const before = await host.store.list();
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <Route host={host} />
+    </AppProvider>
+  );
+  const route = screen.getByRole('heading', {level: 1}).element().textContent;
+
+  await chooseFile(screen, new File([JUPYTER_TEXT], 'stars.ipynb', {type: 'application/x-ipynb+json'}));
+
+  const note = screen.getByRole('group', {name: 'Convert stars.ipynb', exact: true});
+  await expect.element(note).toBeVisible();
+  expect(readParagraphs(note.element())).toEqual([
+    'stars.ipynb is a Jupyter notebook. Your agent can convert it into a Typerion notebook. Give it this prompt:',
+    writeExpectedPrompt('stars.ipynb')
+  ]);
+  expect((await axe.run(note.element())).violations).toEqual([]);
+  expect(await host.store.list()).toEqual(before);
+  await expect.element(screen.getByRole('heading', {level: 1})).toHaveTextContent(route!);
+  await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+});
+
+test('Copy prompt copies the prompt from the keyboard and says so politely', async () => {
+  const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  onTestFinished(() => writeText.mockRestore());
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <OpenNotebookFile host={host} />
+    </AppProvider>
+  );
+  await chooseFile(screen, new File([JUPYTER_TEXT], 'stars.ipynb'));
+  const copy = screen.getByRole('button', {name: 'Copy prompt', exact: true});
+  const status = screen.getByRole('status');
+  await expect.element(status).toBeEmptyDOMElement();
+
+  copy.element().focus();
+  await userEvent.keyboard('{Enter}');
+
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(writeExpectedPrompt('stars.ipynb'));
+  await expect.element(status).toHaveTextContent('Prompt copied');
+});
+
+test('a file name with markup shows as written in the note and the prompt', async () => {
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <OpenNotebookFile host={host} />
+    </AppProvider>
+  );
+
+  await chooseFile(screen, new File([JUPYTER_TEXT], MARKUP_FILE_NAME));
+
+  const note = screen.getByRole('group', {name: `Convert ${MARKUP_FILE_NAME}`, exact: true});
+  await expect.element(note).toBeVisible();
+  expect(note.element().querySelector('img')).toBeNull();
+  expect(readParagraphs(note.element())).toEqual([
+    `${MARKUP_FILE_NAME} is a Jupyter notebook. Your agent can convert it into a Typerion notebook. Give it this prompt:`,
+    writeExpectedPrompt(MARKUP_FILE_NAME)
+  ]);
+});
+
+test('a Python file that is no notebook says so, and replaces the note of an earlier choice', async () => {
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const before = await host.store.list();
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <OpenNotebookFile host={host} />
+    </AppProvider>
+  );
+  await chooseFile(screen, new File([JUPYTER_TEXT], 'stars.ipynb'));
+  await expect.element(screen.getByRole('group', {name: 'Convert stars.ipynb'})).toBeVisible();
+
+  await chooseFile(screen, new File(['print("stars")\n'], 'stars.py', {type: 'text/x-python'}));
+
+  const alert = screen.getByRole('alert');
+  await expect.element(alert).toBeVisible();
+  expect(alert.element().textContent).toBe("stars.py isn't a Typerion, Jupyter or marimo notebook.");
+  await expect.element(screen.getByRole('group', {name: 'Convert stars.ipynb'})).not.toBeInTheDocument();
+  expect(await host.store.list()).toEqual(before);
+});
+
+test("the sidebar's Open notebook shows the note too", async () => {
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <OpenNotebookFile host={host} presentation="button" />
+    </AppProvider>
+  );
+  const picker = screen.container.querySelector<HTMLInputElement>('input[type="file"]');
+
+  await userEvent.upload(page.elementLocator(picker!), new File([JUPYTER_TEXT], 'stars.ipynb'));
+
+  await expect.element(screen.getByRole('group', {name: 'Convert stars.ipynb'})).toBeVisible();
+});
+
+test('the note takes a line of its own under the row, and fits a phone with its long address', async () => {
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <OpenNotebookFile host={host} />
+    </AppProvider>
+  );
+  await chooseFile(screen, new File([JUPYTER_TEXT], 'stars.ipynb'));
+  const note = screen.getByRole('group', {name: 'Convert stars.ipynb', exact: true});
+  await expect.element(note).toBeVisible();
+  const previous = {width: window.innerWidth, height: window.innerHeight};
+  onTestFinished(() => page.viewport(previous.width, previous.height));
+
+  await page.viewport(WIDE_WIDTH, PAGE_HEIGHT);
+  const newNotebook = screen.getByRole('button', {name: 'New notebook', exact: true}).element();
+  await expect
+    .poll(() => note.element().getBoundingClientRect().top - newNotebook.getBoundingClientRect().bottom)
+    .toBeGreaterThanOrEqual(0);
+
+  await page.viewport(PHONE_WIDTH, PAGE_HEIGHT);
+  await expect.poll(() => computeWidestOverflow(note.element())).toBeLessThanOrEqual(0);
+});
+
 test('a notebook dropped anywhere on the page opens as a new draft', async () => {
   const store = createBrowserStore();
   const before = await store.list();
@@ -575,6 +712,26 @@ function Route({host}: {host: EditorHost}) {
       <OpenNotebookFile host={host} />
     </>
   );
+}
+
+/** The approved prompt, written out here so a change to its words fails a test. */
+function writeExpectedPrompt(fileName: string): string {
+  return `Convert my Jupyter notebook ${fileName} into a Typerion notebook. Read ${window.location.origin}/guide/converting.md first and follow it. Save it as a .typerion.md file I can open here, and tell me anything that couldn't come across.`;
+}
+
+/** How far the widest of the note's paragraphs runs past the note, or less than 0 when all fit. */
+function computeWidestOverflow(note: Element): number {
+  const noteWidth = note.getBoundingClientRect().width;
+  return Math.max(...[...note.querySelectorAll('p')].map(paragraph => paragraph.scrollWidth - noteWidth));
+}
+
+function readParagraphs(element: Element): readonly (string | null)[] {
+  return [...element.querySelectorAll('p')].map(paragraph => paragraph.textContent);
+}
+
+/** @sideEffect Chooses `file` through the row's Open…. */
+async function chooseFile(screen: RenderResult, file: File): Promise<void> {
+  await userEvent.upload(screen.getByRole('button', {name: 'Open…', exact: true}), file);
 }
 
 /** @sideEffect Drops `file` on the page's body, as a file manager's drag does. */

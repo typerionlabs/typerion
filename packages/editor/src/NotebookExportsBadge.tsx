@@ -1,14 +1,7 @@
 import {Button, Popover, PopoverTrigger} from '@typerionlabs/ui';
-import {useEffect, useState} from 'react';
 
+import {useClipboardCopy} from '#/lib/clipboardCopy.ts';
 import {css} from '#styled-system/css/index.js';
-
-/*
- * Constants.
- */
-
-/** How long a copy says it's done. */
-const COPIED_MS = 2000;
 
 /*
  * Components.
@@ -91,21 +84,7 @@ export function ExportsCard({names, importText}: {names: readonly string[]; impo
 
 /** The import line, and Copy, whose change to Copied a screen reader hears once. */
 function ImportLine({importText}: {importText: string}) {
-  const [isCopied, setIsCopied] = useState(false);
-  useEffect(() => {
-    if (!isCopied) {
-      return undefined;
-    }
-    const timer = setTimeout(() => setIsCopied(false), COPIED_MS);
-    return () => clearTimeout(timer);
-  }, [isCopied]);
-  const copy = () => {
-    // A refused clipboard leaves Copy as it was, as the original did.
-    navigator.clipboard.writeText(importText).then(
-      () => setIsCopied(true),
-      () => setIsCopied(false)
-    );
-  };
+  const {isCopied, copy} = useClipboardCopy(importText);
   return (
     <div className={importRow}>
       <code className={importLine}>{importText}</code>

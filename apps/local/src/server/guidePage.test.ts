@@ -15,6 +15,13 @@ it('answers a topic with its Markdown as written', async () => {
   expect(await response.text()).toBe(readGuideTopic('start'));
 });
 
+it("answers the converting topic, which the prompt for another tool's notebook points an agent at", async () => {
+  const response = answerGuideTopic('converting');
+
+  expect(response.status).toBe(200);
+  expect(await response.text()).toMatch(/^# Converting a notebook\n/);
+});
+
 it('answers a topic the guide lacks with a 404 that names the topics, as text a browser never sniffs', async () => {
   const response = answerGuideTopic('<b>nowhere</b>');
 

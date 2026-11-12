@@ -61,6 +61,10 @@ stars = "2026-11-01"
 
 const MALFORMED_TEXT = NOTEBOOK_TEXT.replace('{#answer read=code width=wide}', '{#1answer}');
 
+const JUPYTER_FILE_NAME = 'orbits.ipynb';
+
+const JUPYTER_TEXT = JSON.stringify({nbformat: 4, nbformat_minor: 5, metadata: {}, cells: []});
+
 /*
  * Tests.
  */
@@ -318,6 +322,31 @@ test('a native download failure is readable, keeps the edited draft, and permits
       };
     })
     .toEqual({ids: [originalId], notebooks: [expected]});
+});
+
+test('a Jupyter notebook chosen on the front page says how to convert it, and opens no draft', async ({
+  page
+}) => {
+  await gotoHydrated(page, '/');
+  const before = await readDrafts(page);
+
+  await notebookPicker(page).setInputFiles({
+    name: JUPYTER_FILE_NAME,
+    mimeType: 'application/x-ipynb+json',
+    buffer: Buffer.from(JUPYTER_TEXT)
+  });
+
+  const note = page.getByRole('group', {name: `Convert ${JUPYTER_FILE_NAME}`});
+  await expect(note).toContainText(`${JUPYTER_FILE_NAME} is a Jupyter notebook.`);
+  const guideAddress = `${new URL(page.url()).origin}/guide/converting.md`;
+  await expect(note).toContainText(`Read ${guideAddress} first and follow it.`);
+  await expect(note.getByRole('button', {name: 'Copy prompt', exact: true})).toBeVisible();
+  await expect(page).toHaveURL('/');
+  expect(await readDrafts(page)).toEqual(before);
+  // The prompt sends an agent to this address, so it must answer with the guide's Markdown.
+  const guide = await page.request.get(guideAddress);
+  expect(guide.status()).toBe(200);
+  expect(await guide.text()).toMatch(/^# Converting a notebook\n/);
 });
 
 test('a malformed drop reports its file and line, leaves an existing draft intact, and can be replaced', async ({
