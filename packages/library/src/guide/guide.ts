@@ -86,7 +86,7 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = Object.freeze([
   {
     id: 'r',
     title: 'R',
-    summary: "R's typerion functions, tables, files and models, and what R can't show yet.",
+    summary: "R's typerion controls, tables and models, what each control gives, and what R can't show yet.",
     when: 'When writing an R cell.'
   },
   {

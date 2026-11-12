@@ -11,20 +11,49 @@ after a run. See `cells-and-values`.
 Typerion's functions are in the `typerion` namespace. Write `typerion::` every time: base R has a
 `table()` of its own.
 
+- The controls, `typerion::slider`, `number`, `text`, `date`, `datetime`, `color`, `file`, `play`,
+  `choice`, `multiselect`, `toggle` and `button`, each the value itself. Moving one runs the cell
+  again. Each gives:
+  - `slider`, `number` and `play`: a `numeric`, and a slider with `value = c(low, high)` a numeric
+    pair, low then high.
+  - `text`, `color` and `choice`: a `character`. A color is lowercase hex, and a choice is its option's
+    value.
+  - `multiselect`: a `character` vector in the options' order, `character(0)` when nothing is picked.
+  - `date`: a `Date`, and with two days, a `Date` pair.
+  - `datetime`: a `POSIXct` in its `tz`, or on the reader's own clock without one.
+  - `toggle`: a `logical`.
+  - `button`: an `integer` count of presses, from 0, as Shiny's `actionButton` gives.
+  - `file`: a path, or `NULL` until the reader chooses one.
 - `typerion::table(frame, select = …, key = …)` shows a data frame, and with `select`, `"one"` or
   `"many"`, returns the picks. `key` names a column that keeps each pick on its row.
-- `typerion::file(accept, multiple, label)` asks the reader for a file, which never leaves their
-  browser: a path, or `NULL` until they choose one.
 - `typerion.<workspace>.<notebook>::<name>` reads another notebook's exports, such as
   `typerion.math.constants::PHI`.
 
-An R cell has no other control yet, and no way to show a plot yet. To show an R result as a chart,
+An R cell has no way to show a plot yet. To show an R result as a chart,
 export the data frame and draw it in a TypeScript cell. See `charts`.
 
 A cell reads a URL as R does anywhere, as `read.csv(url)`, from a server that lets other sites read
 it. See `files-and-data`.
 
 A function or a model stays with R cells, and other languages get the data it computes.
+
+## Controls
+
+````markdown
+---
+typerion: 1
+title: 'A gauge'
+---
+
+```r {#gauge read="code output"}
+amount <- typerion::slider(min = 0, max = 100, value = 40, step = 1, unit = "%")
+when <- typerion::datetime(value = "2026-03-13T09:00", tz = "Europe/London")
+moons <- typerion::multiselect(options = c("Io", "Europa", "Titan"), value = "Io")
+
+#' @export
+summary <- sprintf("%d%% at %s, with %d moons", as.integer(amount), format(when, "%H:%M"), length(moons))
+```
+````
 
 ## A table a reader picks from
 

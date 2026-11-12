@@ -2,16 +2,17 @@
 
 A control is declared in a cell's code, renders with that cell's output, and is a value the cell reads:
 under the cell's view when it has a view shell, and above what it shows otherwise. In TypeScript it is
-a signal: read it with `.get()`. In Python it is the value itself, and moving it runs the cell again. A
-label defaults to the name the control is exported as in TypeScript, and to the name it's assigned to
-in Python.
+a signal: read it with `.get()`. In Python and R it is the value itself, and moving it runs the cell
+again. A label defaults to the name the control is exported as in TypeScript, and to the name it's
+assigned to in Python and R.
 
 ## The controls
 
-The same calls in TypeScript and Python, from `typerion:input` and `typerion.input`, which Python
-imports as `ui` so `ui.date` never meets `datetime.date`. Each takes named options: one object in
-TypeScript, as `slider({min: 0, max: 10, value: 5})`, and keywords in Python, as
-`ui.slider(min=0, max=10, value=5)`. A `unit` shows beside the value as written, such as `'m/s'`.
+The same calls in TypeScript, Python and R, from `typerion:input`, `typerion.input`, which Python
+imports as `ui` so `ui.date` never meets `datetime.date`, and `typerion::`. Each takes named options:
+one object in TypeScript, as `slider({min: 0, max: 10, value: 5})`, keywords in Python, as
+`ui.slider(min=0, max=10, value=5)`, and arguments in R, as `typerion::slider(min = 0, max = 10, value = 5)`.
+In R, `datetime`'s zone is `tz`, as in Python. A `unit` shows beside the value as written, such as `'m/s'`.
 
 - `slider(min, max, value, step, unit)`: a number. Give `step`, or a drag hands out long floats. A pair
   for `value` draws two thumbs and always reads low then high. `scale: 'log'` spreads orders of
@@ -36,8 +37,8 @@ TypeScript, as `slider({min: 0, max: 10, value: 5})`, and keywords in Python, as
   `type`, which opens as a path, as `pd.read_csv(chosen)` does, or `None` until there is one.
   `multiple` takes several, as a list, empty until the reader chooses.
 
-An R cell has one control yet, `typerion::file(accept, multiple, label)`: a path, or `NULL` until the
-reader chooses a file.
+In R, `file` is a path, or `NULL` until the reader chooses one. What each other control gives an R cell
+is in `r`.
 
 ````markdown
 ---
