@@ -178,6 +178,39 @@ export const third = 1;
 
 const HALF_TYPED = ' // typed';
 
+const UNDER_ID = 'under';
+
+/** Each cell's source as version A has it, and the title version B saves with any change of its own. */
+const UNDER_A = {
+  observations: 'name,count\nmilo,1\nVega,2',
+  named: 'export const named = 1;',
+  other: 'export const other = 1;'
+} as const;
+const UNDER_B_TITLE = 'Saved by the agent';
+
+const UNDER_TEXT = `---
+typerion: 1
+title: 'Under an install'
+summary: ''
+---
+
+\`\`\`csv {#observations}
+${UNDER_A.observations}
+\`\`\`
+
+\`\`\`ts {#named}
+${UNDER_A.named}
+\`\`\`
+
+\`\`\`ts {#other}
+${UNDER_A.other}
+\`\`\`
+`;
+
+/** Milo's count, typed into the grid over version A's `1`. */
+const GRID_DRAFT = '5';
+const DRAFT_NAME = 'mine';
+
 /*
  * Tests.
  */
@@ -911,6 +944,78 @@ test.fails('a keystroke during the rebuild after an install that threw partway, 
     [HALF_A.first, HALF_A.second],
     [HALF_B.first, HALF_B.second]
   ]);
+});
+
+test('a grid value typed before an install that changes the same data cell lands beside that change', async () => {
+  const {followed, screen} = await renderUnderInstall();
+  await openGridDraft(screen);
+  await followed.saveAsAgent(notebook => ({
+    ...withCellSource(notebook, 'observations', 'name,count\nmilo,1\nVega,3'),
+    title: UNDER_B_TITLE
+  }));
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue(UNDER_B_TITLE);
+  await userEvent.keyboard('{Enter}');
+  await expectSavedUnder(followed.store, {
+    title: UNDER_B_TITLE,
+    cells: {...UNDER_A, observations: `name,count\nmilo,${GRID_DRAFT}\nVega,3`}
+  });
+});
+
+test('a grid value typed before an install that changes another cell lands beside that change', async () => {
+  const {followed, screen} = await renderUnderInstall();
+  await openGridDraft(screen);
+  await followed.saveAsAgent(notebook => ({
+    ...withCellSource(notebook, 'other', 'export const other = 2;'),
+    title: UNDER_B_TITLE
+  }));
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue(UNDER_B_TITLE);
+  await userEvent.keyboard('{Enter}');
+  await expectSavedUnder(followed.store, {
+    title: UNDER_B_TITLE,
+    cells: {
+      ...UNDER_A,
+      observations: `name,count\nmilo,${GRID_DRAFT}\nVega,2`,
+      other: 'export const other = 2;'
+    }
+  });
+});
+
+// Fails while the install closes the rename field and drops the typed name, so the cell keeps the agent's.
+test.fails('a name typed before an install that renames the same cell renames it again, keeping its new source', async () => {
+  const {followed, screen} = await renderUnderInstall();
+  await openRenameDraft(screen);
+  await followed.saveAsAgent(notebook => ({
+    ...notebook,
+    title: UNDER_B_TITLE,
+    cells: notebook.cells.map(cell =>
+      cell.name === 'named' ? {...cell, name: 'agents', source: 'export const named = 2;'} : cell
+    )
+  }));
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue(UNDER_B_TITLE);
+  await userEvent.keyboard('{Enter}');
+  await expectSavedUnder(followed.store, {
+    title: UNDER_B_TITLE,
+    cells: {observations: UNDER_A.observations, [DRAFT_NAME]: 'export const named = 2;', other: UNDER_A.other}
+  });
+});
+
+test('a name typed before an install that changes another cell renames the cell beside that change', async () => {
+  const {followed, screen} = await renderUnderInstall();
+  await openRenameDraft(screen);
+  await followed.saveAsAgent(notebook => ({
+    ...withCellSource(notebook, 'other', 'export const other = 2;'),
+    title: UNDER_B_TITLE
+  }));
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue(UNDER_B_TITLE);
+  await userEvent.keyboard('{Enter}');
+  await expectSavedUnder(followed.store, {
+    title: UNDER_B_TITLE,
+    cells: {
+      observations: UNDER_A.observations,
+      [DRAFT_NAME]: UNDER_A.named,
+      other: 'export const other = 2;'
+    }
+  });
 });
 
 test('a notebook that is not here says so, with a way home', async () => {
@@ -1786,6 +1891,60 @@ async function waitForView(cellName: string): Promise<EditorView> {
     }
     return view;
   });
+}
+
+/**
+ * The editor on version A of the notebook under an install, with an agent that saves version B.
+ * @sideEffect Renders the page.
+ */
+async function renderUnderInstall() {
+  const followed = createFollowedHost({id: UNDER_ID, text: UNDER_TEXT, sandboxOrigin: SANDBOX_ORIGIN});
+  const screen = await render(<Page host={followed.host} queryClient={new QueryClient()} id={UNDER_ID} />);
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toBeVisible();
+  return {followed, screen};
+}
+
+/**
+ * Opens Milo's count in the grid and types the draft over it, leaving the field open.
+ * @sideEffect Moves focus and types.
+ */
+async function openGridDraft(screen: RenderResult): Promise<void> {
+  const grid = screen.getByRole('grid', {name: 'Data of cell observations'});
+  await expect.element(grid).toBeVisible();
+  const count = grid.element().querySelector<HTMLElement>('[data-row="0"][data-column="1"]');
+  if (count === null) {
+    throw new Error("The grid shows Milo's count.");
+  }
+  await userEvent.dblClick(count);
+  await userEvent.fill(screen.getByRole('textbox', {name: 'Value'}), GRID_DRAFT);
+}
+
+/**
+ * Opens the rename of cell `named` and types the draft name, leaving the field open.
+ * @sideEffect Moves focus and types.
+ */
+async function openRenameDraft(screen: RenderResult): Promise<void> {
+  await screen.getByRole('button', {name: 'Actions for cell named'}).click();
+  await screen.getByRole('menuitem', {name: 'Rename', exact: true}).click();
+  await userEvent.fill(screen.getByRole('textbox', {name: 'Cell name'}), DRAFT_NAME);
+}
+
+/** @sideEffect Waits for the store's saved notebook to hold `expected`'s title and each cell's source. */
+async function expectSavedUnder(
+  store: NotebookStore,
+  expected: {readonly title: string; readonly cells: Readonly<Record<string, string>>}
+): Promise<void> {
+  await vi.waitFor(
+    async () => {
+      const saved = await store.readSaved(UNDER_ID);
+      const notebook = saved === undefined ? undefined : readNotebookFile(saved.savedText).notebook;
+      expect({
+        title: notebook?.title,
+        cells: Object.fromEntries(notebook?.cells.map(cell => [cell.name, cell.source]) ?? [])
+      }).toEqual(expected);
+    },
+    {timeout: SAVE_DELAY_MS * 4}
+  );
 }
 
 /** @sideEffect Waits for rendered notebook source. */
