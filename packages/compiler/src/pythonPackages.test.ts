@@ -312,6 +312,38 @@ describe('locked Python package preparation', () => {
   });
 });
 
+describe('malformed PyPI lock entries', () => {
+  const SCHEMA_LIBRARY_WORDING = /Invalid|Expected|received|\/\^|×|→/;
+  const MALFORMED_ENTRIES: readonly {
+    readonly field: string;
+    readonly roots: Readonly<Record<string, LockEntry>>;
+    readonly resolved: Readonly<Record<string, LockEntry>>;
+  }[] = [
+    {field: 'package name', roots: {'-not a name-': PIN}, resolved: {'-not a name-': PIN}},
+    {
+      field: 'version',
+      roots: {'milo-typed': {...PIN, version: 'not a version'}},
+      resolved: {'milo-typed': {...PIN, version: 'not a version'}}
+    },
+    {
+      field: 'sha256 in a locked closure',
+      roots: {'milo-typed': PIN},
+      resolved: {'milo-typed': PIN, dependency: {version: '1.0.0', sha256: undefined}}
+    }
+  ];
+
+  it.each(MALFORMED_ENTRIES)("refuses a $field in the compiler's own words", async ({roots, resolved}) => {
+    const result = await createPythonPackageTools(wheelFetch([])).prepare(
+      await notebook('import milo_typed', roots, resolved),
+      'locked'
+    );
+    const wording = JSON.stringify([result.problems, result.packageFailures]);
+
+    expect(result.problems.length + result.packageFailures.length).toBeGreaterThan(0);
+    expect(wording).not.toMatch(SCHEMA_LIBRARY_WORDING);
+  });
+});
+
 describe('lazy native resolution integration', () => {
   it('refuses a mismatched saved lock without loading the resolver', async () => {
     const resolve = vi

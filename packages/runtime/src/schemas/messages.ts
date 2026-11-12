@@ -4,6 +4,7 @@
  */
 
 import type {ResultColumnType} from '@typerionlabs/format';
+import {CRAN_PACKAGE_NAME_PATTERN, CRAN_PACKAGE_VERSION_PATTERN} from '@typerionlabs/format/cran-packages';
 import {createPythonPackageEnvironmentSchema} from '@typerionlabs/python/schemas';
 import * as v from 'valibot';
 
@@ -77,12 +78,6 @@ export const MAX_CELL_TEXT_VALUES = 1000;
 
 /** How often an exported signal's preview follows its value at most, so a drag sends a few a second. */
 export const EXPORT_PREVIEW_MS = 100;
-
-/** A CRAN package's name: letters, digits and dots, starting with a letter. */
-export const PACKAGE_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9.]*$/;
-
-/** A CRAN package's version, numbers joined by dots or dashes, such as `1.8.1` or `0.23-1`. */
-export const PACKAGE_VERSION_PATTERN = /^\d+(?:[.-]\d+)+$/;
 
 /** A SHA-256 as 64 lowercase hex digits. */
 const SHA_256_HEX_PATTERN = /^[0-9a-f]{64}$/;
@@ -183,14 +178,29 @@ const pythonCellSchema = v.strictObject({
 });
 
 /** An archive's SHA-256, as the notebook's lock writes it. */
-const sha256Schema = v.pipe(v.string(), v.regex(SHA_256_HEX_PATTERN));
+const sha256Schema = v.pipe(
+  v.string(),
+  v.regex(SHA_256_HEX_PATTERN, 'needs its `sha256` as 64 lowercase hex digits.')
+);
 
-const packageNameSchema = v.pipe(v.string(), v.regex(PACKAGE_NAME_PATTERN), v.maxLength(MAX_TEXT_LENGTH));
+const TOO_LONG = `is longer than ${MAX_TEXT_LENGTH.toLocaleString('en-US')} characters. Use the package's name and version as CRAN lists them.`;
+
+const packageNameSchema = v.pipe(
+  v.string(),
+  v.regex(
+    CRAN_PACKAGE_NAME_PATTERN,
+    "isn't a package name. Start with a letter, then use letters, digits and dots, such as `data.table`."
+  ),
+  v.maxLength(MAX_TEXT_LENGTH, TOO_LONG)
+);
 
 const packageVersionSchema = v.pipe(
   v.string(),
-  v.regex(PACKAGE_VERSION_PATTERN),
-  v.maxLength(MAX_TEXT_LENGTH)
+  v.regex(
+    CRAN_PACKAGE_VERSION_PATTERN,
+    "isn't a version. Write digits joined by dots or dashes, such as `1.8.0`."
+  ),
+  v.maxLength(MAX_TEXT_LENGTH, TOO_LONG)
 );
 
 /** A package as the notebook's lock pins it: its version, and its archive's SHA-256 once known. */
@@ -207,7 +217,7 @@ export const cranPinsSchema = v.pipe(
   v.record(packageNameSchema, packagePinSchema),
   v.check(
     pins => Object.keys(pins).length <= MAX_PACKAGES,
-    `A run can pin at most ${MAX_PACKAGES} CRAN packages.`
+    `A run can pin at most ${MAX_PACKAGES.toLocaleString('en-US')} CRAN packages. Remove the ones no R cell loads.`
   )
 );
 

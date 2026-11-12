@@ -11,6 +11,7 @@ import type {
   ResultColumnType
 } from '#/types/notebook.ts';
 
+export {CRAN_PACKAGE_NAME_PATTERN, CRAN_PACKAGE_VERSION_PATTERN} from '#/cranPackages.ts';
 export {findDataPathCollision, findDataPathProblem, MAX_DATA_PATH_LENGTH} from '#/dataPath.ts';
 
 /*

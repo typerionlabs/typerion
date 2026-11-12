@@ -5,8 +5,7 @@
  */
 
 import {blankRStringsAndComments, readNativeNotebookSpecifier} from '@typerionlabs/format/cells';
-
-import {PACKAGE_NAME_PATTERN, PACKAGE_VERSION_PATTERN} from '#/schemas/messages.ts';
+import {CRAN_PACKAGE_NAME_PATTERN, CRAN_PACKAGE_VERSION_PATTERN} from '@typerionlabs/format/cran-packages';
 
 /*
  * Types.
@@ -20,7 +19,7 @@ export type PackageIndex = ReadonlyMap<string, string>;
  */
 
 /** A package's name, as a part of a larger pattern. */
-const NAME = PACKAGE_NAME_PATTERN.source.slice(1, -1);
+const NAME = CRAN_PACKAGE_NAME_PATTERN.source.slice(1, -1);
 
 /**
  * `library(glue)` or `require("glue")`, with what follows its name, so a call that names its package
@@ -99,8 +98,8 @@ export function readPackageIndex(text: string): PackageIndex {
     const isValid =
       name !== undefined &&
       version !== undefined &&
-      PACKAGE_NAME_PATTERN.test(name) &&
-      PACKAGE_VERSION_PATTERN.test(version);
+      CRAN_PACKAGE_NAME_PATTERN.test(name) &&
+      CRAN_PACKAGE_VERSION_PATTERN.test(version);
     return isValid ? [[name, version] as const] : [];
   });
   return new Map(entries);

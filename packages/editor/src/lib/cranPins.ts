@@ -1,3 +1,4 @@
+import {quoteAuthorText} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {cranPinsSchema} from '@typerionlabs/runtime/schemas';
 import * as v from 'valibot';
@@ -21,8 +22,18 @@ export function readCranPins(
   if (parsed.success) {
     return {kind: 'pins', pins: parsed.output};
   }
-  const issue = parsed.issues[0];
-  const path = v.getDotPath(issue);
-  const location = path === undefined ? 'CRAN lock' : `CRAN lock "${path}"`;
-  return {kind: 'refused', reason: `${location}: ${issue.message}`};
+  return {kind: 'refused', reason: describeCranPinIssue(parsed.issues[0])};
+}
+
+/** The schema says what's wrong. This names the entry it's about, as the author wrote it. */
+function describeCranPinIssue(issue: v.BaseIssue<unknown>): string {
+  const [entry, field] = issue.path ?? [];
+  if (entry === undefined) {
+    return issue.message;
+  }
+  const name = String(entry.key);
+  if (field?.key === 'version') {
+    return `The lock's CRAN version for ${quoteAuthorText(name)}, ${quoteAuthorText(String(field.value))}, ${issue.message}`;
+  }
+  return `The lock's CRAN package ${quoteAuthorText(name)} ${issue.message}`;
 }

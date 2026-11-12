@@ -205,6 +205,7 @@ glue = "1.8.0"
   expect(v.safeParse(capturedGraphSchema, captured.dependencies).issues).toBeUndefined();
 });
 
+// Its pair at check time is notebookImportPackages.test.ts's report of the same lock in the compiler.
 test("an imported notebook whose CRAN lock the run can't take refuses, naming the notebook", () => {
   const notebook = readNotebook(`---
 typerion: 1
@@ -229,7 +230,7 @@ glue = "not a version"
 
   expect(computeRuntimeDependencies(graph, [])).toMatchObject({
     kind: 'refused',
-    reason: expect.stringMatching(new RegExp(`^${STARS}: CRAN lock "glue`))
+    reason: `${STARS}: The lock's CRAN version for \`glue\`, \`not a version\`, isn't a version. Write digits joined by dots or dashes, such as \`1.8.0\`.`
   });
 });
 

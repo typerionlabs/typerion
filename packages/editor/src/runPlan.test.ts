@@ -69,12 +69,14 @@ const INVALID_CRAN_CASES: readonly CranCase[] = [
   {
     name: 'an unresolved version',
     pins: {cli: {version: 'latest', sha256: undefined}},
-    refusal: 'cli.version'
+    refusal:
+      "The lock's CRAN version for `cli`, `latest`, isn't a version. Write digits joined by dots or dashes, such as `1.8.0`."
   },
   {
     name: 'an invalid package name',
     pins: {bad_name: {version: '1.0.0', sha256: undefined}},
-    refusal: 'bad_name'
+    refusal:
+      "The lock's CRAN package `bad_name` isn't a package name. Start with a letter, then use letters, digits and dots, such as `data.table`."
   },
   {
     name: 'an oversized package map',
@@ -84,7 +86,7 @@ const INVALID_CRAN_CASES: readonly CranCase[] = [
         {version: '1.0.0', sha256: undefined}
       ])
     ),
-    refusal: String(EXCESS_CRAN_PIN_COUNT - 1)
+    refusal: 'A run can pin at most 2,000 CRAN packages. Remove the ones no R cell loads.'
   }
 ];
 
@@ -201,7 +203,7 @@ for (const {name, pins, refusal} of INVALID_CRAN_CASES) {
     );
     expect(plan.kind).toBe('blocked');
     if (plan.kind === 'blocked') {
-      expect(plan.reason).toContain(refusal);
+      expect(plan.reason).toBe(refusal);
     }
   });
 }

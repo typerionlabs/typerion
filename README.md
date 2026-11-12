@@ -326,6 +326,10 @@ hashes before reading the source. See the [snapshot contract](packages/format/SP
 constants namespace. This pure entry loads without the source parsers and rejects SDK and private
 module identifiers.
 
+`@typerionlabs/format/cran-packages` holds the CRAN name and version rule the check and the run
+share, also exported from `./schemas`. This entry imports nothing, so a build config that Node
+loads natively can read it.
+
 The last code cell is the notebook's public entry. Its real sibling and notebook dependencies form
 one checked graph with private, hash-qualified module identities. A successful build includes this
 captured graph in `built.dependencies`, separate from the root's `javascriptByCell`.
