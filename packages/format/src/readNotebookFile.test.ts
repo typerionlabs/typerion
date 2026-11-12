@@ -57,6 +57,30 @@ const MALFORMED_HEADER_NAMES = ['', '""', '%zz', '%2', '%C3%28', '%ED%A0%80', '%
  * Tests.
  */
 
+describe('a lock fence written without braces', () => {
+  it("warns at the fence that it isn't the lock, even when the file has a lock elsewhere", () => {
+    const text = withFences([
+      '```toml .lock\n[npm]\naxios = "1.20.0"\n```',
+      '```toml {.lock}\n[npm]\nchart = "1.0.0"\n```'
+    ]);
+    const read = readNotebookFile(text);
+    expect(read.notebook?.lock.packages).toEqual({npm: {chart: {version: '1.0.0', sha256: undefined}}});
+    expect(read.problems).toEqual([
+      {
+        severity: 'warning',
+        code: 'unread-lock-fence',
+        line: 6,
+        message: "This fence isn't read as the lock. Write its first line as ```` ```toml {.lock} ````."
+      }
+    ]);
+  });
+
+  it.each(['toml .lockfile', 'toml lock', 'toml', 'toml {.lock}'])('says nothing for ```%s', info => {
+    const read = readNotebookFile(withFences([`\`\`\`${info}\n[npm]\naxios = "1.20.0"\n\`\`\``]));
+    expect(read.problems.filter(problem => problem.code === 'unread-lock-fence')).toEqual([]);
+  });
+});
+
 describe('readNotebookFile', () => {
   it('reads canonical notebook pins as imports alongside package pins and kept tables', () => {
     const hash = 'a'.repeat(64);
@@ -189,3 +213,12 @@ describe('readNotebookFile', () => {
     expect(result.problems).toEqual([expect.objectContaining({code, line: DATA_SOURCE_LINE + 1})]);
   });
 });
+
+/*
+ * Helpers.
+ */
+
+/** A notebook with one text cell, then each fence in turn. The first fence opens on line 6. */
+function withFences(fences: readonly string[]): string {
+  return ['---', 'typerion: 1', '---', '', 'Prose.', ...fences.flatMap(fence => [fence, ''])].join('\n');
+}

@@ -84,6 +84,26 @@ const fetchNotFound: typeof fetch = () => Promise.resolve(new Response(undefined
  */
 
 describe('checkNotebook', () => {
+  it('reports a lock fence written without braces as a warning at its line, which the check and run commands print', async () => {
+    const source =
+      '---\ntyperion: 1\n---\n\n```ts {#a}\nexport const a = 1;\n```\n\n```toml .lock\n[npm]\naxios = "1.20.0"\n```\n';
+
+    const {problems} = await checkNotebook(
+      await loadCompileTools(),
+      source,
+      async () => ({kind: 'missing'}),
+      loadNoRParser
+    );
+
+    expect(problems).toEqual([
+      expect.objectContaining({
+        line: 9,
+        severity: 'warning',
+        message: "This fence isn't read as the lock. Write its first line as ```` ```toml {.lock} ````."
+      })
+    ]);
+  });
+
   it('reports a removed import in the same words the editor shows, as an error', async () => {
     const source = "---\ntyperion: 1\n---\n\n```ts {#reader}\nimport {peak} from 'typerion:lab/gone';\n```\n";
 

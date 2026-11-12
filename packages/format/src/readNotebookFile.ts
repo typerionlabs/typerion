@@ -84,6 +84,9 @@ const EMPTY_LOCK: Lock = {packages: {}, resolved: {}, kept: {}};
 
 const CLOSING_BLOCK_NAMES: Readonly<Record<ClosingKind, string>> = {references: 'sources', lock: 'lock'};
 
+/** `toml` and a bare `.lock`, a lock written without its braces, which reads as a plain code block. */
+const BARE_LOCK_INFO = /^toml\s+\.lock$/;
+
 export function readNotebookFile(input: string): NotebookFileRead {
   try {
     return readFile(input);
@@ -219,6 +222,9 @@ function takeProse(walk: BodyWalk, fence: Fence | undefined, from: number, line:
   if (fence !== undefined && checkIsCellTag(fence.tag)) {
     walk.warnings.push(warnUnnamedFence(fence.tag, line));
   }
+  if (fence !== undefined && BARE_LOCK_INFO.test(fence.info)) {
+    walk.warnings.push(warnUnreadLockFence(line));
+  }
   if (walk.open !== undefined) {
     return;
   }
@@ -303,6 +309,15 @@ function warnUnnamedFence(tag: string, line: number): NotebookWarning {
     code: 'unnamed-cell-fence',
     line,
     message: `This ${tag} block has no name, so it reads as text and nothing checks or runs it. Name it to make it a cell, as in \`\`\`${tag} {#name}.`
+  };
+}
+
+function warnUnreadLockFence(line: number): NotebookWarning {
+  return {
+    severity: 'warning',
+    code: 'unread-lock-fence',
+    line,
+    message: "This fence isn't read as the lock. Write its first line as ```` ```toml {.lock} ````."
   };
 }
 

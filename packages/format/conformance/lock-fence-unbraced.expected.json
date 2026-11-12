@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "title": "Lock without braces",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "a",
+      "language": "ts",
+      "source": "export const a = 1;",
+      "read": null,
+      "classes": [],
+      "attributes": [],
+      "shell": null
+    },
+    {
+      "name": "text",
+      "language": "md",
+      "source": "```toml .lock\n[npm]\naxios = \"1.20.0\"\n```",
+      "read": null,
+      "classes": [],
+      "attributes": [],
+      "shell": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "kept": {}
+  },
+  "warnings": [
+    {
+      "code": "unread-lock-fence",
+      "line": 11,
+      "message": "This fence isn't read as the lock. Write its first line as ```` ```toml {.lock} ````."
+    }
+  ]
+}

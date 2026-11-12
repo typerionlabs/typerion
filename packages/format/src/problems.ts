@@ -56,7 +56,7 @@ export const ERROR_CODES = [
   'invalid-lock-entry'
 ] as const;
 
-export const WARNING_CODES = ['unnamed-cell-fence', 'repeated-closing-block'] as const;
+export const WARNING_CODES = ['unnamed-cell-fence', 'repeated-closing-block', 'unread-lock-fence'] as const;
 
 export const WRITE_ERROR_CODES = [
   'invalid-notebook',

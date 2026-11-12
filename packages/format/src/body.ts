@@ -11,6 +11,8 @@ import {readMarker} from '#/textCells.ts';
 
 export type Fence = {
   readonly tag: string;
+  /** The opening line's info string as written, trimmed. */
+  readonly info: string;
   readonly braces: Braces;
   readonly source: string;
   /** Whether a closing fence ends it, rather than the end of the file. */
@@ -70,6 +72,7 @@ function readBlock(token: MarkdownToken, lines: readonly string[]): BodyBlock | 
   const {tag, braces} = readFenceInfo(token.info);
   const fence = {
     tag,
+    info: token.info.trim(),
     braces,
     source: token.content.replace(/\n$/, ''),
     isClosed: checkIsFenceClosed(lines, token.markup, from, to)

@@ -515,6 +515,10 @@ A reader takes a closing block anywhere in the body, with cells after it. When a
 blocks, or two lock blocks, the last one counts, and the reader warns with `repeated-closing-block` on
 the later one.
 
+A fence whose info string is exactly `toml` and a bare `.lock` is a plain code block, not the lock, since
+the class belongs in braces. The reader warns with `unread-lock-fence` on its opening line, whether or not
+the file has a lock elsewhere.
+
 ### Sources
 
 A fence with the class `.references` holds the notebook's sources as BibTeX. Text cells cite one as
@@ -760,10 +764,11 @@ CSV, `read`, then the language's own attributes.
 
 ### Warning codes
 
-| Code                     | Line             | When                                                 |
-| ------------------------ | ---------------- | ---------------------------------------------------- |
-| `unnamed-cell-fence`     | The fence        | A top-level fence in a cell language has no `#name`. |
-| `repeated-closing-block` | The second block | A second sources or lock block replaces the first.   |
+| Code                     | Line             | When                                                                             |
+| ------------------------ | ---------------- | -------------------------------------------------------------------------------- |
+| `unnamed-cell-fence`     | The fence        | A top-level fence in a cell language has no `#name`.                             |
+| `repeated-closing-block` | The second block | A second sources or lock block replaces the first.                               |
+| `unread-lock-fence`      | The fence        | A fence whose info string is `toml .lock`, without braces, so it isn't the lock. |
 
 A reader reports warnings only for a file it can read. A warning never stops a read or changes the
 notebook. How severe it is belongs to the tool that reports it.
