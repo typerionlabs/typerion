@@ -28,7 +28,11 @@ export type DraftRunReadiness = {
 
 export type DraftNotebookAccess = {
   readonly notebookId: string;
-  /** Reads source on demand, outside render, so typing never copies every cell. */
+  /**
+   * Reads source on demand, outside render, so typing never copies every cell. After the page has stopped
+   * saving this draft, it throws "This draft is no longer active.", since what it would read is half one
+   * version and half another.
+   */
   readonly readNotebook: () => Notebook;
   readonly check: DraftCheckReadiness;
   readonly run: DraftRunReadiness;

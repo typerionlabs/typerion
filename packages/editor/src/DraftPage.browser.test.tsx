@@ -936,14 +936,18 @@ test('an install that throws partway takes no keys, and the page reopens on the 
     withCellSource(withCellSource(notebook, 'first', HALF_B.first), 'second', HALF_B.second)
   );
   await isHeld.promise;
-  await expect.element(screen.getByRole('button', {name: 'Reload page'})).toHaveFocus();
-  // Letters only: Space or Enter would press the focused reload.
+  // Focus rests outside the held notebook, and nothing is said while the rebuild may still put it right.
+  expect((document.activeElement as HTMLElement | null)?.tabIndex).toBe(-1);
+  expect(screen.getByRole('button', {name: 'Reload page'}).query()).toBeNull();
   await userEvent.keyboard(HALF_LETTERS);
   reread.resolve();
 
   await expect.element(screen.getByRole('button', {name: 'Reload page'})).not.toBeInTheDocument();
-  await vi.waitFor(async () => expect((await waitForView('first')).state.doc.toString()).toBe(HALF_B.first));
-  expect((await waitForView('second')).state.doc.toString()).toBe(HALF_B.second);
+  // Only the rebuild changes `second`: the failed install had already put B into `first`.
+  await vi.waitFor(async () =>
+    expect((await waitForView('second')).state.doc.toString()).toBe(HALF_B.second)
+  );
+  expect((await waitForView('first')).state.doc.toString()).toBe(HALF_B.first);
   await vi.waitFor(async () => expect(document.activeElement).toBe((await waitForView('third')).contentDOM));
   const saved = await followed.store.readSaved(HALF_ID);
   expect(saved?.savedText).not.toContain(HALF_LETTERS);
@@ -1059,6 +1063,55 @@ test('a rename opened while a followed version is being read stops its install, 
   await expect.element(field).toHaveValue(DRAFT_NAME);
   await expect.element(field).toHaveFocus();
   expect((await waitForView('other')).state.doc.toString()).toBe(UNDER_A.other);
+});
+
+test('a rename opened while a version is read and then cancelled lets that version install, with focus on its name, and reads answer meanwhile', async () => {
+  const followed = createFollowedHost({id: UNDER_ID, text: UNDER_TEXT, sandboxOrigin: SANDBOX_ORIGIN});
+  const read = createDeferred<void>();
+  const isReading = createDeferred<void>();
+  const hold = {isArmed: false};
+  const store: NotebookStore = {
+    ...followed.store,
+    readSaved: async id => {
+      if (hold.isArmed) {
+        hold.isArmed = false;
+        isReading.resolve();
+        await read.promise;
+      }
+      return followed.store.readSaved(id);
+    }
+  };
+  const captured: {api: DraftActionApi | undefined} = {api: undefined};
+  const host = {
+    ...followed.host,
+    store,
+    slots: {
+      draftAction: (api: DraftActionApi) => {
+        captured.api = api;
+        return {id: 'host-tools', label: 'Host tools', onAction: () => undefined};
+      }
+    }
+  };
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id={UNDER_ID} />);
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toBeVisible();
+  hold.isArmed = true;
+  await followed.saveAsAgent(notebook => ({
+    ...withCellSource(notebook, 'other', 'export const other = 2;'),
+    title: UNDER_B_TITLE
+  }));
+  await isReading.promise;
+  // The saver is suspended while the follow reads, and a host's read still answers.
+  expect(captured.api?.readNotebook().title).toBe(UNDER_A_TITLE);
+  await openRenameDraft(screen);
+  read.resolve();
+  await expectHeldBack(screen);
+
+  await userEvent.keyboard('{Escape}');
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue(UNDER_B_TITLE);
+  await vi.waitFor(async () =>
+    expect((await waitForView('other')).state.doc.toString()).toBe('export const other = 2;')
+  );
+  await expect.element(screen.getByRole('button', {name: 'named', exact: true})).toHaveFocus();
 });
 
 test('a notebook that is not here says so, with a way home', async () => {

@@ -19,7 +19,7 @@ export type SaveState =
  * Whether the saver still keeps the editor's edits. A discarded saver's draft was replaced, and a stopped
  * one's editor holds a notebook that mustn't be kept. Neither comes back.
  */
-type SaverLife = 'live' | 'stopped' | 'discarded';
+export type SaverLife = 'live' | 'stopped' | 'discarded';
 
 export type DraftSaver = {
   readonly start: () => (() => void) | undefined;
@@ -33,6 +33,7 @@ export type DraftSaver = {
    * saved or journaled. Its last save stays the version a reload opens on.
    */
   readonly stop: () => void;
+  readonly readLife: () => SaverLife;
   readonly save: () => Promise<DraftSavedSnapshot>;
   readonly suspend: () => Promise<void>;
   readonly resume: () => void;
@@ -55,6 +56,9 @@ export type DraftSaver = {
 };
 
 export const SAVE_DELAY_MS = 800;
+
+/** What a draft's saver and its page refuse with once they no longer act for it. */
+export const INACTIVE_DRAFT = 'This draft is no longer active.';
 export const RESEND_AFTER_FAILURE_MS = 10_000;
 
 /**
@@ -257,7 +261,7 @@ export function createDraftSaver(
   };
   const requireSaveAccess = (): void => {
     if (!isLive()) {
-      throw new Error('This draft is no longer active.');
+      throw new Error(INACTIVE_DRAFT);
     }
     if (state.isSuspended) {
       throw new Error('This draft is temporarily unavailable for saving.');
@@ -323,6 +327,7 @@ export function createDraftSaver(
       clearTimeout(state.restTimer);
       clearTimeout(state.retryTimer);
     },
+    readLife: () => state.life,
     stop: () => {
       if (state.life !== 'live') {
         return;

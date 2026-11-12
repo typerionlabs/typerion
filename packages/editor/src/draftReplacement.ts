@@ -1,5 +1,6 @@
 import {readNotebookFile} from '@typerionlabs/format';
 
+import {INACTIVE_DRAFT} from '#/draftSaver.ts';
 import type {DraftSaver} from '#/draftSaver.ts';
 import type {DraftActionApi} from '#/types/draftActions.ts';
 import type {NotebookOpening, NotebookStore} from '#/types/host.ts';
@@ -27,13 +28,13 @@ export function createDraftReplacement({
       throw new Error('A replacement is already in progress.');
     }
     if (!checkIsCurrent()) {
-      throw new Error('This draft is no longer active.');
+      throw new Error(INACTIVE_DRAFT);
     }
     state.isReplacing = true;
     const revision = saver.readRevision();
     const checkUnchanged = (): void => {
       if (!checkIsCurrent()) {
-        throw new Error('This draft is no longer active.');
+        throw new Error(INACTIVE_DRAFT);
       }
       if (saver.readRevision() !== revision) {
         throw new Error('The draft changed during replacement.');

@@ -9,14 +9,15 @@ import {flushSync} from 'react-dom';
 import {useApp} from '#/AppProvider.tsx';
 import {DraftConflict} from '#/DraftConflict.tsx';
 import {createDraftFollow} from '#/draftFollow.ts';
-import type {DraftFollow} from '#/draftFollow.ts';
+import type {DraftFollow, FollowOutcome} from '#/draftFollow.ts';
 import {createDraftReplacement} from '#/draftReplacement.ts';
-import {computeOpeningState, createDraftSaver} from '#/draftSaver.ts';
+import {computeOpeningState, createDraftSaver, INACTIVE_DRAFT} from '#/draftSaver.ts';
 import type {DraftSaver, SaveState} from '#/draftSaver.ts';
 import {DraftTitleMenu} from '#/DraftTitleMenu.tsx';
 import {EditorProvider, useEditor} from '#/EditorProvider.tsx';
 import {createDraftHolds} from '#/lib/draftText.ts';
 import type {DraftHolds} from '#/lib/draftText.ts';
+import {waitForInstallOutcome} from '#/lib/installOutcome.ts';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import {reloadPage} from '#/lib/pageReload.ts';
 import {holdTyping} from '#/lib/typingRegion.ts';
@@ -42,7 +43,7 @@ type FollowingEditor = {
   readonly readVersion: () => string;
   readonly checkIsSettled: () => boolean;
   readonly checkHasUnsavedText: () => boolean;
-  readonly follow: () => Promise<void>;
+  readonly follow: () => Promise<FollowOutcome>;
 };
 
 /**
@@ -79,7 +80,12 @@ type DraftFollowWork = {
   readonly holds: DraftHolds | undefined;
   /** Stops the editor after an install fails partway: its saver for good, and typing at once. */
   readonly stop: () => void;
+  /** Says the page can't go on, once the rebuild after a failed install was refused. */
+  readonly refuse: () => void;
 };
+
+/** Whether the last install took, the page waits on a rebuild after a failed one, or can't go on. */
+type InstallOutcome = 'working' | 'waiting' | 'failed';
 
 /** An install that threw partway, and the person's place in the notebook when it did. */
 type FailedInstall = {readonly kind: 'failed'; readonly restore: NotebookRestore};
@@ -225,7 +231,7 @@ function DraftSession({
       checkHasUnsavedText: () => shown.editor?.checkHasUnsavedText() === true,
       checkIsVisible: () => document.visibilityState === 'visible',
       listenForVisible,
-      follow: async () => shown.editor?.follow()
+      follow: async () => (await shown.editor?.follow()) ?? 'followed'
     });
     shown.follow = follow;
     const unsubscribe = store.subscribe(change => follow.hear(change));
@@ -357,9 +363,7 @@ function DraftNotebook({
   });
   const [replacementProblem, setReplacementProblem] = useState<string | undefined>();
 
-  const notebookRef = useRef<HTMLDivElement>(null);
-  const reloadRef = useRef<HTMLButtonElement>(null);
-  const [installOutcome, setInstallOutcome] = useState<'working' | 'failed'>('working');
+  const {installOutcome, setInstallOutcome, notebookRef, slotRef, reloadRef} = useFailedInstall();
   const leave = useEffectEvent(() => saver.leave());
   useEffect(() => {
     const unregister = drafts.register(saver.store, saver.notebookId, saver.discard);
@@ -376,7 +380,8 @@ function DraftNotebook({
           installer,
           replaceSaved,
           holds,
-          stop: () => stopFailedInstall(saver, notebookRef, reloadRef, setInstallOutcome)
+          stop: () => stopFailedInstall(saver, notebookRef, slotRef, setInstallOutcome),
+          refuse: () => showFailedInstall(slotRef, reloadRef, setInstallOutcome)
         })
     });
     saver.open();
@@ -401,23 +406,27 @@ function DraftNotebook({
       saver.close();
       dispatch(sessionClosed(session));
     };
-  }, [drafts, saver, dispatch, session, following, replaceSaved, installer, holds]);
+  }, [
+    drafts,
+    saver,
+    dispatch,
+    session,
+    following,
+    replaceSaved,
+    installer,
+    holds,
+    notebookRef,
+    slotRef,
+    reloadRef,
+    setInstallOutcome
+  ]);
   // Typing drops a follow waiting to happen, so the person's text always wins.
   const edit = (read: () => Notebook): void => {
     following.cancel();
     saver.edit(() => writeNotebookFile(read()));
   };
-  const takeTheirs = (): void => {
-    if (saveState.kind !== 'conflict') {
-      return;
-    }
-    setReplacementProblem(undefined);
-    void replaceSaved(() => readSavedVersion(store, opening.id)).catch(error => {
-      if (saver.checkIsCurrent()) {
-        setReplacementProblem(error instanceof Error ? error.message : String(error));
-      }
-    });
-  };
+  const takeTheirs = (): void =>
+    takeSavedElsewhere({saveState, replaceSaved, store, saver, setProblem: setReplacementProblem});
   return (
     <div ref={notebookRef} className={contents}>
       <NotebookView
@@ -431,6 +440,7 @@ function DraftNotebook({
             id: opening.id,
             store,
             drafting: {save: saver.save, readSaved: saver.readSavedSnapshot, replaceSaved},
+            readLife: saver.readLife,
             installer,
             status: (
               <SaveStatus
@@ -447,6 +457,7 @@ function DraftNotebook({
             notebookId={opening.id}
             store={store}
             installOutcome={installOutcome}
+            slotRef={slotRef}
             reloadRef={reloadRef}
             saveState={saveState}
             saver={saver}
@@ -466,6 +477,7 @@ function DraftNotices({
   notebookId,
   store,
   installOutcome,
+  slotRef,
   reloadRef,
   saveState,
   saver,
@@ -475,7 +487,8 @@ function DraftNotices({
 }: {
   notebookId: string;
   store: NotebookStore;
-  installOutcome: 'working' | 'failed';
+  installOutcome: InstallOutcome;
+  slotRef: RefObject<HTMLDivElement | null>;
   reloadRef: RefObject<HTMLButtonElement | null>;
   saveState: SaveState;
   saver: DraftSaver;
@@ -487,7 +500,13 @@ function DraftNotices({
   return (
     <>
       {HostNotice !== undefined && <HostNotice notebookId={notebookId} store={store} />}
-      {installOutcome === 'failed' && <FailedInstallNotice reloadRef={reloadRef} />}
+      {installOutcome !== 'working' && (
+        // Where focus rests while the page waits for its rebuild: outside the held notebook, taking no
+        // key, and where the alert appears if the rebuild can't put things right.
+        <div ref={slotRef} className={outcomeSlot} tabIndex={-1}>
+          {installOutcome === 'failed' && <FailedInstallNotice reloadRef={reloadRef} />}
+        </div>
+      )}
       {saveState.kind === 'conflict' && (
         <DraftConflict
           problem={saveState.problem}
@@ -579,6 +598,8 @@ const pageNote = css({fontSize: 'note', color: 'text.muted'});
 
 const saveProblem = css({fontSize: 'note', color: 'danger'});
 
+const outcomeSlot = css({display: 'flex', flexDirection: 'column', gap: 'notebook'});
+
 /** A box for a ref, which leaves the page's layout as it was. */
 const contents = css({display: 'contents'});
 
@@ -587,26 +608,94 @@ const contents = css({display: 'contents'});
  */
 
 /**
+ * Takes the version saved elsewhere over this page's conflict, through the guarded replacement, and says
+ * why when it can't.
+ * @sideEffect Replaces the draft, or sets the replacement's problem.
+ */
+function takeSavedElsewhere(options: {
+  readonly saveState: SaveState;
+  readonly replaceSaved: DraftActionApi['replaceSaved'];
+  readonly store: NotebookStore;
+  readonly saver: DraftSaver & {readonly notebookId: string; readonly checkIsCurrent: () => boolean};
+  readonly setProblem: (problem: string | undefined) => void;
+}): void {
+  const {saveState, replaceSaved, store, saver, setProblem} = options;
+  if (saveState.kind !== 'conflict') {
+    return;
+  }
+  setProblem(undefined);
+  void replaceSaved(() => readSavedVersion(store, saver.notebookId)).catch(error => {
+    if (saver.checkIsCurrent()) {
+      setProblem(error instanceof Error ? error.message : String(error));
+    }
+  });
+}
+
+/**
  * Stops an editor whose install failed partway, so the notebook it shows, half one version and half
- * another, is never typed into or kept. It all happens in the throw's task: the saver stops, typing is
- * held, the alert renders, and focus held in the notebook moves to the alert's reload.
- * @sideEffect Stops `saver`, makes the notebook's typing regions inert, renders the alert and moves focus.
+ * another, is never typed into or kept. In the throw's task the saver stops and typing is held, and focus
+ * held in the notebook moves to the notice slot. Nothing is said yet: a rebuild usually puts it right.
+ * @sideEffect Stops `saver`, makes the notebook's typing regions inert, renders the slot and moves focus.
  */
 function stopFailedInstall(
   saver: DraftSaver,
   notebookRef: RefObject<HTMLElement | null>,
-  reloadRef: RefObject<HTMLElement | null>,
-  setOutcome: (outcome: 'failed') => void
+  slotRef: RefObject<HTMLElement | null>,
+  setOutcome: (outcome: InstallOutcome) => void
 ): void {
   saver.stop();
   if (notebookRef.current === null) {
     throw new Error('The draft page holds no notebook to stop.');
   }
   const focus = holdTyping(notebookRef.current);
-  flushSync(() => setOutcome('failed'));
+  flushSync(() => setOutcome('waiting'));
   if (focus === 'focus-held') {
+    slotRef.current?.focus();
+  }
+}
+
+/**
+ * Says the page can't go on with the notebook it shows, once its rebuild was refused or took too long.
+ * Focus resting in the slot moves to the reload.
+ * @sideEffect Renders the alert and may move focus.
+ */
+function showFailedInstall(
+  slotRef: RefObject<HTMLElement | null>,
+  reloadRef: RefObject<HTMLElement | null>,
+  setOutcome: (outcome: InstallOutcome) => void
+): void {
+  const isResting = slotRef.current !== null && slotRef.current === document.activeElement;
+  flushSync(() => setOutcome('failed'));
+  if (isResting) {
     reloadRef.current?.focus();
   }
+}
+
+/**
+ * A page's answer to an install that fails partway: the elements it holds and focuses, and how far it has
+ * got. Past the bound, it says the page can't go on.
+ */
+function useFailedInstall() {
+  const notebookRef = useRef<HTMLDivElement>(null);
+  const slotRef = useRef<HTMLDivElement>(null);
+  const reloadRef = useRef<HTMLButtonElement>(null);
+  const [installOutcome, setInstallOutcome] = useState<InstallOutcome>('working');
+  useInstallOutcomeBound(installOutcome, () => showFailedInstall(slotRef, reloadRef, setInstallOutcome));
+  return {installOutcome, setInstallOutcome, notebookRef, slotRef, reloadRef};
+}
+
+/**
+ * Shows the alert anyway once a rebuild hasn't come back within `INSTALL_OUTCOME_MS`, so a slow connection
+ * never leaves a held page saying nothing. A page that rebuilt is gone, and its wait with it.
+ */
+function useInstallOutcomeBound(outcome: InstallOutcome, onTimeout: () => void): void {
+  const timeOut = useEffectEvent(onTimeout);
+  useEffect(() => {
+    if (outcome !== 'waiting') {
+      return undefined;
+    }
+    return waitForInstallOutcome(() => timeOut());
+  }, [outcome]);
 }
 
 /** The title the list kept for a draft, since a text that doesn't read can't name its own. */
@@ -623,6 +712,25 @@ function computeOpeningKey(
 }
 
 /**
+ * The notebook's access as a host gets it, whose reads refuse once the page has stopped saving the draft.
+ * A saver only suspended, as it is during every follow, still answers them.
+ */
+function guardStoppedReads(
+  access: DraftNotebookAccess,
+  readLife: DraftSaver['readLife']
+): DraftNotebookAccess {
+  return {
+    ...access,
+    readNotebook: () => {
+      if (readLife() === 'stopped') {
+        throw new Error(INACTIVE_DRAFT);
+      }
+      return access.readNotebook();
+    }
+  };
+}
+
+/**
  * A draft's frame: its title menu with the notebook's download in it, and, once the notebook's own access
  * is there, the draft's actions beside it.
  */
@@ -633,11 +741,13 @@ function renderDraftFrame(
     readonly id: string;
     readonly store: NotebookStore;
     readonly drafting: Pick<DraftActionApi, 'save' | 'readSaved' | 'replaceSaved'>;
+    readonly readLife: DraftSaver['readLife'];
     readonly installer: DraftInstaller;
     readonly status: ReactNode;
   }
 ): ReactNode {
-  const api = access === undefined ? undefined : {...access, ...draft.drafting};
+  const api =
+    access === undefined ? undefined : {...guardStoppedReads(access, draft.readLife), ...draft.drafting};
   const download = frame.actions?.find(action => action.id === NOTEBOOK_DOWNLOAD_ACTION_ID);
   const draftFrame = {
     ...frame,
@@ -676,25 +786,38 @@ function listenForVisible(listener: () => void): () => void {
  * the reader's place.
  * @sideEffect Installs a newer version into the open editor.
  */
-async function followSavedVersion(work: DraftFollowWork): Promise<void> {
+async function followSavedVersion(work: DraftFollowWork): Promise<FollowOutcome> {
   const outcome = await installInPlace(work);
+  if (outcome === 'gave-way') {
+    return 'gave-way';
+  }
   if (outcome === 'installed' || outcome === 'left') {
-    return;
+    return 'followed';
   }
   const {installer} = work;
   const failedRestore = outcome === 'rebuild' ? undefined : outcome.restore;
   // Before the notebook has an access, only the page's scroll is known.
   const restore = failedRestore ??
     installer.readAccess()?.readRestore() ?? {scrollY: window.scrollY, mode: 'edit'};
-  await installer.rebuild(restore, () =>
-    work.replaceSaved(() => readSavedVersion(work.store, work.notebookId))
-  );
+  try {
+    await installer.rebuild(restore, () =>
+      work.replaceSaved(() => readSavedVersion(work.store, work.notebookId))
+    );
+  } catch (error) {
+    // A rebuild after a failed install is the page's only way back, so its refusal is said.
+    if (failedRestore !== undefined) {
+      work.refuse();
+    }
+    throw error;
+  }
+  return 'followed';
 }
 
 /**
  * Applies the newest saved version to the open notebook, and settles the saver there, unless it answers
  * `rebuild`. It leaves the editor as it is for a version it already shows or a file that doesn't read,
- * and an edit landing or a draft opening meanwhile stops it, so the person's text stays as typed.
+ * and an edit landing meanwhile stops it, so the person's text stays as typed. A field opened meanwhile
+ * holds a draft, so it gives way, and the follow tries again once the field is closed.
  * @sideEffect Suspends the saver while it reads and installs.
  */
 async function installInPlace({
@@ -704,29 +827,24 @@ async function installInPlace({
   installer,
   holds,
   stop
-}: DraftFollowWork): Promise<'installed' | 'left' | 'rebuild' | FailedInstall> {
+}: DraftFollowWork): Promise<'installed' | 'left' | 'rebuild' | 'gave-way' | FailedInstall> {
   if (installer.readAccess() === undefined) {
     return 'rebuild';
   }
   const revision = saver.readRevision();
-  const checkUnchanged = (): void => {
-    if (!saver.checkIsCurrent() || saver.readRevision() !== revision || (holds?.count() ?? 0) > 0) {
+  const checkUnchanged = (): 'unchanged' | 'held' => {
+    if (!saver.checkIsCurrent() || saver.readRevision() !== revision) {
       throw new Error('The draft changed during the follow.');
     }
+    return (holds?.count() ?? 0) > 0 ? 'held' : 'unchanged';
   };
   await saver.suspend();
   try {
-    checkUnchanged();
-    const saved = await store.readSaved(notebookId);
-    checkUnchanged();
-    if (saved === undefined) {
-      throw new Error('The saved notebook is no longer available.');
+    const newer = await readNewerVersion(store, notebookId, saver.readVersion, checkUnchanged);
+    if (typeof newer === 'string') {
+      return newer;
     }
-    const read = readNotebookFile(saved.savedText);
-    if (read.notebook === undefined || saved.version === saver.readVersion()) {
-      return 'left';
-    }
-    const notebook = read.notebook;
+    const {saved, notebook} = newer;
     const access = installer.readAccess();
     if (access === undefined) {
       return 'rebuild';
@@ -735,13 +853,41 @@ async function installInPlace({
     if (applied !== 'applied') {
       return applied;
     }
-    saver.markInstalled(saved.version, writeNotebookFile(read.notebook));
+    saver.markInstalled(saved.version, writeNotebookFile(notebook));
     return 'installed';
   } finally {
     if (saver.checkIsCurrent()) {
       saver.resume();
     }
   }
+}
+
+/**
+ * The newest saved version and its notebook, or why there's nothing to install: a field opened while it was
+ * read, or no newer version that reads.
+ * @throws When the draft changed meanwhile, or the notebook is gone.
+ */
+async function readNewerVersion(
+  store: NotebookStore,
+  notebookId: string,
+  readVersion: () => string,
+  checkUnchanged: () => 'unchanged' | 'held'
+): Promise<{readonly saved: NotebookOpening; readonly notebook: Notebook} | 'gave-way' | 'left'> {
+  if (checkUnchanged() === 'held') {
+    return 'gave-way';
+  }
+  const saved = await store.readSaved(notebookId);
+  if (checkUnchanged() === 'held') {
+    return 'gave-way';
+  }
+  if (saved === undefined) {
+    throw new Error('The saved notebook is no longer available.');
+  }
+  const notebook = readNotebookFile(saved.savedText).notebook;
+  if (notebook === undefined || saved.version === readVersion()) {
+    return 'left';
+  }
+  return {saved, notebook};
 }
 
 /**

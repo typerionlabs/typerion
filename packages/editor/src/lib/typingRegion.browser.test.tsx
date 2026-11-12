@@ -24,6 +24,18 @@ vi.mock('#/lib/pageReload.ts', async importOriginal => ({
   reloadPage: vi.fn()
 }));
 
+// The clock the page waits on for a rebuild's outcome, which each test runs out by hand.
+const bound = vi.hoisted(() => ({timeouts: [] as (() => void)[]}));
+vi.mock('#/lib/installOutcome.ts', () => ({
+  INSTALL_OUTCOME_MS: 2000,
+  waitForInstallOutcome: (onTimeout: () => void) => {
+    bound.timeouts.push(onTimeout);
+    return () => {
+      bound.timeouts = bound.timeouts.filter(timeout => timeout !== onTimeout);
+    };
+  }
+}));
+
 /*
  * Constants.
  */
@@ -68,7 +80,7 @@ const INSTALL_FAILED = "This page couldn't take in a change made elsewhere. Your
 /** Letters only, since Space or Enter on the focused reload would press it. */
 const LETTERS = 'typed';
 
-/** What stays reachable on purpose once typing is held: the alert's own action. The page bar is too. */
+/** What stays reachable on purpose once the page can't go on, besides the page bar. */
 const LEFT_REACHABLE = ['Reload page'];
 
 const REACHABLE_SELECTOR = [
@@ -90,8 +102,7 @@ test('after an install throws partway, keys reach no cell, title or data cell, a
   const held = await renderFailingInstall('hold');
   await userEvent.click((await waitForView('second')).contentDOM);
   await held.failInstall();
-  await expect.element(page.getByRole('button', {name: 'Reload page'})).toHaveFocus();
-  await expect.element(page.getByRole('alert').getByText(INSTALL_FAILED)).toBeVisible();
+  expectResting();
 
   const title = page.getByRole('textbox', {name: 'Title', exact: true}).element() as HTMLTextAreaElement;
   const grid = page.getByRole('grid', {name: 'Data of cell observations'}).element() as HTMLElement;
@@ -104,6 +115,7 @@ test('after an install throws partway, keys reach no cell, title or data cell, a
   expect(title.value).toBe('Held');
   expect((await waitForView('first')).state.doc.toString()).toBe(SOURCES.first);
   expect(grid.textContent).not.toContain(LETTERS);
+  expectResting();
 
   held.release();
   await expect.element(page.getByRole('button', {name: 'Reload page'})).not.toBeInTheDocument();
@@ -116,6 +128,9 @@ test('after an install throws partway, nothing that types or edits is reachable 
   const held = await renderFailingInstall('hold');
   await userEvent.click((await waitForView('second')).contentDOM);
   await held.failInstall();
+  expectResting();
+  expect(readReachable()).toEqual([]);
+  runOutTheBound();
   await expect.element(page.getByRole('button', {name: 'Reload page'})).toHaveFocus();
 
   const regions = [...document.querySelectorAll<HTMLElement>('[inert]')];
@@ -123,10 +138,7 @@ test('after an install throws partway, nothing that types or edits is reachable 
   expect(regions.some(region => region.querySelector('[aria-label="Title"]') !== null)).toBe(true);
   // Each cell's source and the Sources editor.
   expect(regions.flatMap(region => [...region.querySelectorAll('.cm-content')])).toHaveLength(3);
-  const reachable = [...document.querySelectorAll<HTMLElement>(REACHABLE_SELECTOR)].filter(
-    element => element.closest('[inert]') === null && element.closest('[data-page-bar]') === null
-  );
-  expect(reachable.map(element => element.textContent?.trim())).toEqual(LEFT_REACHABLE);
+  expect(readReachable()).toEqual(LEFT_REACHABLE);
 });
 
 test('after an install throws partway, focus outside the notebook stays where it was', async () => {
@@ -139,8 +151,22 @@ test('after an install throws partway, focus outside the notebook stays where it
   }
   control.focus();
   await held.failInstall();
+  expect(document.activeElement).toBe(control);
+  runOutTheBound();
   await expect.element(page.getByRole('button', {name: 'Reload page'})).toBeVisible();
   expect(document.activeElement).toBe(control);
+});
+
+test('a rebuild that has not come back by the bound says the page can not go on, with focus on Reload page', async () => {
+  const held = await renderFailingInstall('hold');
+  await userEvent.click((await waitForView('second')).contentDOM);
+  await held.failInstall();
+  expectResting();
+  expect(bound.timeouts).toHaveLength(1);
+
+  runOutTheBound();
+  await expect.element(page.getByRole('alert').getByText(INSTALL_FAILED)).toBeVisible();
+  await expect.element(page.getByRole('button', {name: 'Reload page'})).toHaveFocus();
 });
 
 test('a rebuild that gives up leaves the notebook held under the alert, and a reload opens the saved version with the edits', async () => {
@@ -158,8 +184,11 @@ test('a rebuild that gives up leaves the notebook held under the alert, and a re
   await held.failInstall();
   await held.rebuildRefused.promise;
   await expect.element(page.getByRole('alert').getByText(INSTALL_FAILED)).toBeVisible();
+  await expect.element(page.getByRole('button', {name: 'Reload page'})).toHaveFocus();
+  expect(bound.timeouts).toEqual([]);
   expect(page.getByRole('textbox', {name: 'Title', exact: true}).element().closest('[inert]')).not.toBeNull();
   await expect(held.api.save()).rejects.toThrow('This draft is no longer active.');
+  expect(() => held.api.readNotebook()).toThrow('This draft is no longer active.');
   document.dispatchEvent(new Event('visibilitychange'));
   window.dispatchEvent(new Event('pagehide'));
   expect(journal).not.toHaveBeenCalled();
@@ -192,11 +221,40 @@ test('a hold over a notebook with no typing region refuses, rather than holding 
  */
 
 /**
+ * Focus rests in the notice slot while the page waits on its rebuild, outside every held region, and
+ * nothing has been said.
+ */
+function expectResting(): void {
+  const active = document.activeElement as HTMLElement | null;
+  expect(active?.tabIndex).toBe(-1);
+  expect(active?.closest('[inert]')).toBeNull();
+  expect(active).not.toBe(document.body);
+  expect(document.body.textContent).not.toContain(INSTALL_FAILED);
+}
+
+/** @sideEffect Runs out the page's wait for its rebuild, as the clock would. */
+function runOutTheBound(): void {
+  const [timeout] = bound.timeouts;
+  if (timeout === undefined) {
+    throw new Error('The page is waiting on no rebuild.');
+  }
+  timeout();
+}
+
+/** Every control that types or edits outside a held region and the page bar, by its text. */
+function readReachable(): readonly (string | undefined)[] {
+  return [...document.querySelectorAll<HTMLElement>(REACHABLE_SELECTOR)]
+    .filter(element => element.closest('[inert]') === null && element.closest('[data-page-bar]') === null)
+    .map(element => element.textContent?.trim());
+}
+
+/**
  * The draft page on `TEXT`, whose next install throws as it reaches cell `second`. The rebuild after it
  * waits for `release` with `hold`, or is refused with `refuse`.
  * @sideEffect Renders the page and spies on cell `second`'s editor.
  */
 async function renderFailingInstall(rebuild: 'hold' | 'refuse') {
+  bound.timeouts = [];
   const followed = createFollowedHost({id: ID, text: TEXT, sandboxOrigin: SANDBOX_ORIGIN});
   const reread = createDeferred<void>();
   const isReading = createDeferred<void>();

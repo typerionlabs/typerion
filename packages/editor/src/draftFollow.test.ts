@@ -1,6 +1,7 @@
 import {afterEach, beforeEach, expect, test, vi} from 'vitest';
 
 import {createDraftFollow, FOLLOW_QUIET_MS} from '#/draftFollow.ts';
+import type {FollowOutcome} from '#/draftFollow.ts';
 import type {NotebookChange} from '#/types/host.ts';
 
 /*
@@ -95,6 +96,39 @@ test('a busy editor with nothing unsaved follows once it’s at rest, so the not
   expect(draft.followed).toEqual(['v2']);
 });
 
+test('a follow that gave way to an open field follows once that field is closed', async () => {
+  const draft = createDraft();
+  draft.giveWayNext();
+  draft.follow.hear(change('v2'));
+  await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS);
+  expect(draft.countAttempts()).toBe(1);
+  expect(draft.followed).toEqual([]);
+
+  await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS * 3);
+  expect(draft.countAttempts()).toBe(1);
+  draft.settle();
+  await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS);
+  expect(draft.followed).toEqual(['v2']);
+  expect(draft.countAttempts()).toBe(2);
+});
+
+test('a field closed and opened again within the quiet still ends with one install, once it stays closed', async () => {
+  const draft = createDraft();
+  draft.giveWayNext();
+  draft.follow.hear(change('v2'));
+  await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS);
+
+  draft.settle();
+  await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS / 2);
+  draft.unsettle();
+  await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS * 2);
+  draft.settle();
+  await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS * 3);
+
+  expect(draft.followed).toEqual(['v2']);
+  expect(draft.countAttempts()).toBe(2);
+});
+
 test('a notice before any editor opens waits, with no timer, and follows when one opens', async () => {
   const draft = createDraft({isOpen: false});
   draft.follow.hear(change('v2'));
@@ -164,6 +198,7 @@ function createDraft(
     isOpen: options.isOpen ?? true
   };
   const followed: string[] = [];
+  const attempts = {count: 0, givesWay: false};
   const listeners = new Set<() => void>();
   const finishing: ((version: string) => void)[] = [];
   const follow = createDraftFollow({
@@ -178,11 +213,19 @@ function createDraft(
       return () => listeners.delete(listener);
     },
     follow: () =>
-      new Promise<void>(resolve => {
+      new Promise<FollowOutcome>(resolve => {
+        attempts.count += 1;
+        // A field opened while the follow reads holds a draft, which the follow gives way to.
+        if (attempts.givesWay) {
+          attempts.givesWay = false;
+          shown.isSettled = false;
+          resolve('gave-way');
+          return;
+        }
         const install = (version: string): void => {
           followed.push(version);
           shown.version = version;
-          resolve();
+          resolve('followed');
         };
         if (options.isSlow === true) {
           finishing.push(install);
@@ -212,6 +255,14 @@ function createDraft(
     settle: () => {
       shown.isSettled = true;
     },
+    unsettle: () => {
+      shown.isSettled = false;
+    },
+    /** The next follow meets a field opened as it reads, and gives way. */
+    giveWayNext: () => {
+      attempts.givesWay = true;
+    },
+    countAttempts: () => attempts.count,
     open: () => {
       shown.isOpen = true;
       follow.resume();

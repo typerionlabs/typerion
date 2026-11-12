@@ -23,6 +23,12 @@ export type DraftFollow = {
   readonly stop: () => void;
 };
 
+/**
+ * How a follow ended: it installed the newer version or left the editor as it was, or it gave way to a
+ * field the person opened meanwhile, and follows again once that field is closed.
+ */
+export type FollowOutcome = 'followed' | 'gave-way';
+
 /*
  * Constants.
  */
@@ -50,7 +56,7 @@ export function createDraftFollow(options: {
   readonly checkIsVisible: () => boolean;
   /** Calls `listener` when the tab becomes visible. Returns how to stop. */
   readonly listenForVisible: (listener: () => void) => () => void;
-  readonly follow: () => Promise<void>;
+  readonly follow: () => Promise<FollowOutcome>;
 }): DraftFollow {
   const state: {
     heard: string | undefined;
@@ -146,10 +152,15 @@ export function createDraftFollow(options: {
     state.following = options
       .follow()
       // A follow that fails leaves the editor as it was, and its next save meets the conflict.
-      .catch(() => undefined)
-      .then(() => {
+      .catch((): FollowOutcome => 'followed')
+      .then(outcome => {
         state.following = undefined;
-        if (!state.isStopped && state.heard !== undefined && state.heard !== heard) {
+        if (state.isStopped) {
+          return;
+        }
+        // A version that gave way waits again, as an editor not yet settled does, so it installs once the
+        // field is closed.
+        if (outcome === 'gave-way' || (state.heard !== undefined && state.heard !== heard)) {
           wait();
         }
       });
