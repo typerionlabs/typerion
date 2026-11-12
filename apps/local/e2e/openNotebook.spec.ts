@@ -347,6 +347,10 @@ test('a Jupyter notebook chosen on the front page says how to convert it, and op
   const guide = await page.request.get(guideAddress);
   expect(guide.status()).toBe(200);
   expect(await guide.text()).toMatch(/^# Converting a notebook\n/);
+
+  // Reading the drafts above never made the database, so the app still makes its own on its first draft.
+  await page.getByRole('button', {name: 'New notebook', exact: true}).click();
+  await expect.poll(() => readDrafts(page)).toHaveLength(1);
 });
 
 test('a malformed drop reports its file and line, leaves an existing draft intact, and can be replaced', async ({
@@ -673,11 +677,23 @@ async function expectImportedEditor(page: Page): Promise<void> {
 /** Reads the actual committed records, including metadata the editor does not display. */
 async function readDrafts(page: Page): Promise<readonly KeptDraft[]> {
   return page.evaluate(async () => {
-    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+    // A page that has kept nothing yet has no database. Opening it here would create an empty one ahead of
+    // the app's own upgrade, so an open that would create it is abandoned and reads as no drafts.
+    const database = await new Promise<IDBDatabase | undefined>((resolve, reject) => {
       const opening = indexedDB.open('typerion');
+      opening.addEventListener('upgradeneeded', () => opening.transaction?.abort());
       opening.addEventListener('success', () => resolve(opening.result));
-      opening.addEventListener('error', () => reject(opening.error));
+      opening.addEventListener('error', () =>
+        opening.error?.name === 'AbortError' ? resolve(undefined) : reject(opening.error)
+      );
     });
+    if (database === undefined) {
+      return [];
+    }
+    if (!database.objectStoreNames.contains('drafts')) {
+      database.close();
+      return [];
+    }
     try {
       return await new Promise<KeptDraft[]>((resolve, reject) => {
         const transaction = database.transaction('drafts', 'readonly');
