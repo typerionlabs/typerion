@@ -76,6 +76,23 @@ Draft.
 
 const AT = {notebook: NOTEBOOK, cell: 'speed', offset: NOTEBOOK.cells[0]?.source.indexOf('doubled') ?? 0};
 
+/** A Python cell that shares a name, and a TypeScript cell that imports it. */
+const SHARED = readNotebook(`---
+typerion: 1
+---
+
+\`\`\`py {#owner}
+rows = [1, 2]
+__all__ = ['rows']
+\`\`\`
+
+\`\`\`ts {#use}
+import {rows} from 'cell:owner';
+
+export const count = rows.length;
+\`\`\`
+`);
+
 const HOVERED = {from: 0, to: 0, markdown: 'const doubled: number'};
 
 const resolveConstants: DependencyResolver = () =>
@@ -318,6 +335,27 @@ export const exact: 42 = answer;
     expect(outcome.kind === 'answered' ? outcome.value?.markdown : outcome).toContain(
       'const doubled: number'
     );
+  });
+
+  it("renames and finds a Python cell's shared name in the TypeScript cell that imports it too", async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    await checker.check(SHARED);
+    const owner = SHARED.cells.find(cell => cell.name === 'owner');
+    if (owner === undefined) {
+      throw new Error('Expected the Python owner.');
+    }
+    const at = {notebook: SHARED, cell: 'owner', offset: owner.source.indexOf('rows') + 1};
+
+    const renamed = await checker.rename(at, 'records');
+    const found = await checker.references(at);
+
+    const changes =
+      renamed.kind === 'answered' && renamed.value.kind === 'renamed' ? renamed.value.changes : [];
+    expect(changes.map(change => [change.cell, applyEdits(change.source, change.edits)])).toEqual([
+      ['owner', "records = [1, 2]\n__all__ = ['records']"],
+      ['use', "import {records} from 'cell:owner';\n\nexport const count = records.length;"]
+    ]);
+    expect(found.kind === 'answered' ? found.value.map(each => each.cell) : []).toEqual(['owner', 'use']);
   });
 
   it('answers a Markdown definition through the real worker service and native compiler', async () => {
@@ -757,6 +795,13 @@ async function readPeriodCompletion(client: NotebookChecker, notebook: Notebook,
     throw new Error('Expected the native period completion.');
   }
   return completion;
+}
+
+/** `source` with `edits` applied, so a test reads the result rather than offsets. */
+function applyEdits(source: string, edits: readonly {from: number; to: number; insert: string}[]): string {
+  return edits
+    .toReversed()
+    .reduce((text, edit) => text.slice(0, edit.from) + edit.insert + text.slice(edit.to), source);
 }
 
 /** The real service behind a `MessageChannel`, which clones messages as a worker's channel does. */

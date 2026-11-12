@@ -315,7 +315,7 @@ test('a refused Python auto-import refreshes suggestions without inserting an un
   await expect.poll(() => view.state.doc.toString()).toBe('from pathlib import Path\nPath');
 });
 
-test('a Python cursor hover shows docs without advertising unsupported symbol actions', async () => {
+test('an R cursor hover shows docs without advertising unsupported symbol actions', async () => {
   const announce = vi.fn();
   const pending = createDeferred<CellHover | undefined>();
   const hover = vi

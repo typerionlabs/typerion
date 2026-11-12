@@ -2,7 +2,7 @@ import type {Cell} from '@typerionlabs/format';
 import {readNativeNotebookSpecifier} from '@typerionlabs/format/cells';
 import {STANDARD_PYTHON_MODULES} from '@typerionlabs/python/stdlib';
 
-import {askPythonLanguage} from '#/pythonChecker/pythonLanguage.ts';
+import {askPythonLanguage, askPythonSymbol} from '#/pythonChecker/pythonLanguage.ts';
 import {computePythonProject, PYTHON_TYPE_CODE_PREFIX, REVEAL_PATH} from '#/pythonChecker/pythonProject.ts';
 import type {PythonProject} from '#/pythonChecker/pythonProject.ts';
 import {readOwnedPythonTypes} from '#/pythonChecker/pythonTypeOwners.ts';
@@ -158,6 +158,10 @@ export async function loadPythonChecker(wasm: Uint8Array | Response): Promise<Py
     ask: (question, packageSources, notebookSources) => {
       const current = currentProject(question.notebook.cells, packageSources, notebookSources);
       return askPythonLanguage(current.project, current.token, question);
+    },
+    askSymbol: (question, packageSources, notebookSources) => {
+      const current = currentProject(question.notebook.cells, packageSources, notebookSources);
+      return askPythonSymbol(current.project, question);
     }
   };
 }

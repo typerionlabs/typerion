@@ -11,6 +11,9 @@ export type PythonSharedTypes = ReadonlyMap<string, ReadonlyMap<string, string>>
 /** Authored identifier spans, by Python cell name and canonically shared name. */
 export type PythonDefinitions = ReadonlyMap<string, ReadonlyMap<string, CellSpan>>;
 
+/** A name a Python cell shares through its stub, so other languages' cells may read it too. */
+export type SharedSymbol = {readonly cell: string; readonly name: string};
+
 export type PythonChecker = {
   /**
    * Only representable data types of names listed by the cell's canonical `__all__`. `notebookSources`
@@ -33,6 +36,12 @@ export type PythonChecker = {
     packageSources?: ReadonlyMap<string, string>,
     notebookSources?: ReadonlyMap<string, string>
   ) => LanguageAnswer;
+  /** A rename or a search, with the name it shares when another language's cell may read it. */
+  readonly askSymbol: (
+    question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
+    packageSources?: ReadonlyMap<string, string>,
+    notebookSources?: ReadonlyMap<string, string>
+  ) => {readonly answer: LanguageAnswer; readonly shared: SharedSymbol | undefined};
   /** ty's diagnostics on every Python cell, in Typerion's words where a cell's sharing is the cause. */
   readonly readProblems: (
     cells: readonly Cell[],

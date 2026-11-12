@@ -7,7 +7,8 @@ import {
   checkIsNotebookSourcePath,
   checkIsCellSourcePath,
   computeNotebookProgram,
-  computeNotebookQueryProgram
+  computeNotebookQueryProgram,
+  SHARED_DECLARATION_PREFIX
 } from '#/notebookProgram.ts';
 import type {NotebookProgram, ProgramCell} from '#/notebookProgram.ts';
 import {computeCellReferences} from '#/references.ts';
@@ -30,7 +31,7 @@ import type {
   TypeScriptRename,
   TypeScriptTextEdit
 } from '#/types/language.ts';
-import type {PythonSharedTypes} from '#/types/python.ts';
+import type {PythonSharedTypes, SharedSymbol} from '#/types/python.ts';
 
 /*
  * Types.
@@ -124,6 +125,48 @@ export function answerLanguageQuestion(
   }
   return askOnProgram(tools, program, cell, point.path ?? cell.path, context =>
     answerOnSession(context, question, point.offset)
+  );
+}
+
+/**
+ * TypeScript's share of a rename or a search that starts in a Python cell, for a name that cell
+ * shares: the cells that read it from the module Typerion made of its shares, and any query that does.
+ * @sideEffect Updates the TypeScript session's open files, and starts a session when none is running.
+ */
+export function answerSharedSymbol(
+  tools: CompileTools,
+  question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
+  shared: SharedSymbol,
+  pythonTypes: PythonSharedTypes | undefined
+): LanguageAnswer {
+  const program = readQuestionProgram(tools, question.notebook.cells, pythonTypes);
+  const module = program.sharedModules.find(candidate => candidate.cell === shared.cell);
+  const line = module?.names.indexOf(shared.name) ?? -1;
+  if (module === undefined || line === -1) {
+    return question.feature === 'rename'
+      ? {feature: 'rename', value: {kind: 'renamed', changes: []}}
+      : {feature: 'references', value: []};
+  }
+  const position = {line, character: SHARED_DECLARATION_PREFIX.length};
+  const canonicalFiles = QUERY_SCOPES.get(tools)?.files ?? program.files;
+  return readCompilers(tools).askTypeScript(
+    openFiles => computeQuestionFiles(openFiles, program, canonicalFiles, undefined),
+    (session): LanguageAnswer => {
+      if (question.feature === 'references') {
+        const locations = session.references(module.path, position);
+        return {feature: 'references', value: computeCellReferences(locations, program, program.files)};
+      }
+      const rename = session.rename(module.path, position, question.newName);
+      if (rename.kind === 'refused') {
+        return {feature: 'rename', value: rename};
+      }
+      // The Python cell's own share is renamed by Python, so only its readers' edits stay.
+      const editsByPath = new Map([...rename.editsByPath].filter(([path]) => path !== module.path));
+      return {
+        feature: 'rename',
+        value: computeRenameOutcome({kind: 'renamed', editsByPath}, program, program.files)
+      };
+    }
   );
 }
 

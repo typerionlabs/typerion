@@ -3,11 +3,18 @@ import {parser} from '@lezer/python';
 import {PRIVATE_SOURCE_MODULE, REVEAL_MODULE} from '#/pythonChecker/pythonProject.ts';
 import type {PythonProject} from '#/pythonChecker/pythonProject.ts';
 import {
+  computePythonReferences,
+  findPythonSymbol,
+  readPythonDefinitions,
+  renamePythonSymbol
+} from '#/pythonChecker/pythonSymbols.ts';
+import {
   computePythonLines,
   consumePythonRange,
   createPythonPosition,
   withPythonWorkspace
 } from '#/pythonChecker/pythonWorkspace.ts';
+import {checkRenameName} from '#/rename.ts';
 import type {LanguageAnswer, LanguageQuestion} from '#/types/checker.ts';
 import type {
   CellCompletion,
@@ -20,6 +27,7 @@ import type {
   LanguageCompletionItem,
   ResolvedCompletion
 } from '#/types/language.ts';
+import type {SharedSymbol} from '#/types/python.ts';
 import type {Completion, FileHandle, SignatureInformation, TextEdit, Workspace} from '#/vendor/ty/ty_wasm.js';
 
 /*
@@ -63,10 +71,13 @@ export function askPythonLanguage(
   }
   switch (question.feature) {
     case 'definition':
+      return withPythonWorkspace(project, (workspace, handles) => ({
+        feature: 'definition',
+        value: readPythonDefinitions(workspace, handles, project, question.cell, question.offset)
+      }));
     case 'references':
-      return {feature: question.feature, value: []};
     case 'rename':
-      return {feature: question.feature, value: {kind: 'refused', reason: 'Python rename is not supported.'}};
+      return askPythonSymbol(project, question).answer;
     default:
       if (path === undefined || source === undefined) {
         return {feature: question.feature, value: undefined};
@@ -101,6 +112,38 @@ export function askPythonLanguage(
         }
       });
   }
+}
+
+/**
+ * A rename or a search for a Python cell's symbol, with the name it shares when another cell may read
+ * it, so the other languages' cells can follow.
+ * @sideEffect Creates and frees a native query workspace.
+ */
+export function askPythonSymbol(
+  project: PythonProject,
+  question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>
+): {readonly answer: LanguageAnswer; readonly shared: SharedSymbol | undefined} {
+  if (question.feature === 'rename') {
+    const refusal = checkRenameName(question.newName);
+    if (refusal !== undefined) {
+      return {answer: {feature: 'rename', value: {kind: 'refused', reason: refusal}}, shared: undefined};
+    }
+  }
+  const symbol = withPythonWorkspace(project, (workspace, handles) =>
+    findPythonSymbol(workspace, handles, project, question.cell, question.offset)
+  );
+  if (question.feature === 'references') {
+    const value = symbol.kind === 'found' ? computePythonReferences(symbol, project) : [];
+    return {
+      answer: {feature: 'references', value},
+      shared: symbol.kind === 'found' ? symbol.shared : undefined
+    };
+  }
+  if (symbol.kind === 'refused') {
+    return {answer: {feature: 'rename', value: symbol}, shared: undefined};
+  }
+  const value = renamePythonSymbol(symbol, project, question.newName);
+  return {answer: {feature: 'rename', value}, shared: value.kind === 'renamed' ? symbol.shared : undefined};
 }
 
 /*

@@ -22,6 +22,8 @@ export const PRIVATE_SOURCE_MODULE = '_cell';
 
 /** Where an imported notebook's Python code sits, private, so only its stub's names are public. */
 const NOTEBOOK_SOURCE_MODULE = '_notebook';
+/** Where each cell's public stub sits, as the `cell` package a cell imports another cell from. */
+export const CELL_STUB_DIR = `${PROJECT_ROOT}/cell`;
 export const REVEAL_MODULE = '_shared_types';
 export const REVEAL_PATH = `${PROJECT_ROOT}/${REVEAL_MODULE}.py`;
 
@@ -222,7 +224,7 @@ export function computePythonProject(
   return {
     files: new Map([
       [`${PROJECT_ROOT}/${PRIVATE_SOURCE_MODULE}/__init__.py`, ''],
-      [`${PROJECT_ROOT}/cell/__init__.pyi`, ''],
+      [`${CELL_STUB_DIR}/__init__.pyi`, ''],
       [`${PROJECT_ROOT}/typerion/__init__.pyi`, ''],
       [`${PROJECT_ROOT}/typerion/view.pyi`, VIEW_STUB],
       [`${PROJECT_ROOT}/typerion/input.pyi`, INPUT_STUB],
@@ -234,7 +236,7 @@ export function computePythonProject(
           ...names.map(name => `from ${PRIVATE_SOURCE_MODULE}.${sourceModule} import ${name} as ${name}`),
           ''
         ].join('\n');
-        return [`${PROJECT_ROOT}/cell/${module}.pyi`, stub] as const;
+        return [`${CELL_STUB_DIR}/${module}.pyi`, stub] as const;
       }),
       ...computeNotebookFiles(notebookSources),
       [REVEAL_PATH, [...header, ...reveals, ''].join('\n')],

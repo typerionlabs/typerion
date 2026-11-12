@@ -2,11 +2,11 @@ import {buildNotebook} from '#/buildNotebook.ts';
 import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {readEmittedModule} from '#/emittedJavaScript.ts';
-import {answerLanguageQuestion} from '#/languageService.ts';
+import {answerLanguageQuestion, answerSharedSymbol} from '#/languageService.ts';
 import {computeNotebookExportCatalog} from '#/notebookExportCatalog.ts';
 import {computeNotebookProgram} from '#/notebookProgram.ts';
 import {readSqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
-import type {CheckerPort, CheckerRequest} from '#/types/checker.ts';
+import type {CheckerPort, CheckerRequest, LanguageAnswer, LanguageQuestion} from '#/types/checker.ts';
 import type {DependencyResolution, DependencyResolver} from '#/types/compile.ts';
 
 /**
@@ -64,7 +64,7 @@ export function serveNotebookChecker(
       );
       const answer =
         cell?.language === 'py'
-          ? await compilers.askPython(request.question)
+          ? await askPythonCell(current, request.question)
           : answerLanguageQuestion(
               current,
               request.question,
@@ -119,4 +119,48 @@ export function serveNotebookChecker(
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * A Python cell's question. A rename or a search for a name the cell shares follows it into the
+ * TypeScript cells and queries that read it, so every language renames or finds it at once.
+ */
+async function askPythonCell(tools: CompileTools, question: LanguageQuestion): Promise<LanguageAnswer> {
+  const compilers = readCompilers(tools);
+  if (question.feature !== 'rename' && question.feature !== 'references') {
+    return compilers.askPython(question);
+  }
+  const {answer, shared} = await compilers.askPythonSymbol(question);
+  if (shared === undefined) {
+    return answer;
+  }
+  const other = answerSharedSymbol(tools, question, shared, await compilers.checkPython(question.notebook));
+  return mergeAnswers(question, answer, other);
+}
+
+/** One language's answer joined with another's, in the notebook's order. A refusal from either refuses. */
+function mergeAnswers(
+  question: LanguageQuestion,
+  first: LanguageAnswer,
+  second: LanguageAnswer
+): LanguageAnswer {
+  const order = new Map(question.notebook.cells.map((cell, index) => [cell.name, index]));
+  const byOrder = (left: {readonly cell: string}, right: {readonly cell: string}): number =>
+    (order.get(left.cell) ?? 0) - (order.get(right.cell) ?? 0);
+  if (first.feature === 'references' && second.feature === 'references') {
+    return {feature: 'references', value: [...first.value, ...second.value].toSorted(byOrder)};
+  }
+  if (first.feature !== 'rename' || second.feature !== 'rename') {
+    return first;
+  }
+  if (first.value.kind === 'refused') {
+    return first;
+  }
+  if (second.value.kind === 'refused') {
+    return second;
+  }
+  return {
+    feature: 'rename',
+    value: {kind: 'renamed', changes: [...first.value.changes, ...second.value.changes].toSorted(byOrder)}
+  };
 }

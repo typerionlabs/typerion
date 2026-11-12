@@ -278,7 +278,7 @@ function computeLanguageFeatures(
   if (sourceMode === undefined) {
     return [];
   }
-  const hasSymbolActions = language === 'ts' || language === 'md';
+  const hasSymbolActions = language === 'ts' || language === 'md' || language === 'py';
   return [
     autocompletion({
       defaultKeymap: false,

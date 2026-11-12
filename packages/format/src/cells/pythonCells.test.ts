@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vite-plus/test';
 
-import {listPythonExports} from '#/cells/pythonCells.ts';
+import {findPythonExportName, listPythonExports} from '#/cells/pythonCells.ts';
 
 /*
  * Constants.
@@ -32,6 +32,23 @@ describe('listPythonExports', () => {
   it('scans a megabyte of unclosed `__all__` lines in linear time', () => {
     const source = '__all__ = [\n'.repeat(MEGABYTE / 12);
     expect(computeMilliseconds(() => listPythonExports(source))).toBeLessThan(CATASTROPHIC_MS);
+  });
+});
+
+describe('findPythonExportName', () => {
+  it('finds a name inside its quotes in a plain list or tuple, either quote', () => {
+    const source = 'rows = []\n__all__ = [\n    \'rows\',\n    "cutoff",\n]';
+    const place = findPythonExportName(source, 'cutoff');
+    expect(place === undefined ? undefined : source.slice(place.from, place.to)).toBe('cutoff');
+    expect(findPythonExportName("__all__ = ('rows',)", 'rows')).toEqual({from: 12, to: 16});
+  });
+
+  it('finds no single place in an `__all__` a rename could not follow', () => {
+    expect(findPythonExportName("__all__ = ['rows'] + ['more']", 'rows')).toBeUndefined();
+    expect(findPythonExportName("__all__ = ['rows',  # kept\n]", 'rows')).toBeUndefined();
+    expect(findPythonExportName("__all__ = ['rows', 'rows']", 'rows')).toBeUndefined();
+    expect(findPythonExportName("__all__ = ['cutoff']", 'rows')).toBeUndefined();
+    expect(findPythonExportName('rows = []', 'rows')).toBeUndefined();
   });
 });
 

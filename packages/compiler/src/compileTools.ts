@@ -13,7 +13,8 @@ import type {
   PythonChecker,
   PythonDefinitions,
   PythonPackageCheck,
-  PythonSharedTypes
+  PythonSharedTypes,
+  SharedSymbol
 } from '#/types/python.ts';
 
 /*
@@ -61,6 +62,10 @@ export type CompileTools = {
     readonly readPythonTypes: (notebook: Notebook) => PythonSharedTypes | undefined;
     /** Uses checked package sources for the current lock, without acquiring packages for a question. */
     readonly askPython: (question: LanguageQuestion) => Promise<LanguageAnswer>;
+    /** A Python rename or search, with the name it shares when another language's cell may read it. */
+    readonly askPythonSymbol: (
+      question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>
+    ) => Promise<{readonly answer: LanguageAnswer; readonly shared: SharedSymbol | undefined}>;
     /** ty's diagnostics on every Python cell, in Typerion's words where a cell's sharing is the cause. */
     readonly readPythonProblems: (
       notebook: Notebook,
@@ -243,13 +248,24 @@ export function createCompileTools(
       readNotebookSources(notebook)
     );
   };
-  const askPython = async (question: LanguageQuestion): Promise<LanguageAnswer> => {
+  const askPython = async (question: LanguageQuestion): Promise<LanguageAnswer> =>
+    (await readPythonChecker()).ask(
+      question,
+      readQuestionSources(question),
+      readNotebookSources(question.notebook)
+    );
+  const askPythonSymbol = async (question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>) =>
+    (await readPythonChecker()).askSymbol(
+      question,
+      readQuestionSources(question),
+      readNotebookSources(question.notebook)
+    );
+  /** The checked package sources for the question's lock, or none when its lock isn't the current one. */
+  const readQuestionSources = (question: LanguageQuestion): ReadonlyMap<string, string> => {
     const snapshot = pythonState.snapshot;
-    const sources =
-      snapshot !== undefined && snapshot.lockKey === computePythonLockKey(question.notebook)
-        ? snapshot.packageSources
-        : EMPTY_PYTHON_SOURCES;
-    return (await readPythonChecker()).ask(question, sources, readNotebookSources(question.notebook));
+    return snapshot !== undefined && snapshot.lockKey === computePythonLockKey(question.notebook)
+      ? snapshot.packageSources
+      : EMPTY_PYTHON_SOURCES;
   };
   const readPythonProblems = async (
     notebook: Notebook,
@@ -385,6 +401,7 @@ export function createCompileTools(
       readPythonDefinitions,
       readPythonTypes,
       askPython,
+      askPythonSymbol,
       readPythonProblems,
       readTypeAcquisition,
       askTypeScript

@@ -1,0 +1,323 @@
+/*
+ * A Python cell's symbol, found through ty's references, which reach every Python cell that reads it
+ * through the stubs Typerion makes for each cell's shared names. A rename is built from them, since
+ * ty's own rename stops at a stub's re-export, and the owner's `__all__` lists the name as a string.
+ */
+
+import {findPythonExportName} from '@typerionlabs/format/cells';
+
+import {CELL_STUB_DIR, REVEAL_PATH} from '#/pythonChecker/pythonProject.ts';
+import type {PythonProject} from '#/pythonChecker/pythonProject.ts';
+import {
+  computePythonLines,
+  consumePythonRange,
+  createPythonPosition
+} from '#/pythonChecker/pythonWorkspace.ts';
+import {OUTSIDE_NOTEBOOK_REASON} from '#/rename.ts';
+import type {
+  CellReferences,
+  CellRenameChange,
+  CellSpan,
+  DefinitionTarget,
+  RenameOutcome
+} from '#/types/language.ts';
+import type {SharedSymbol} from '#/types/python.ts';
+import type {FileHandle, LocationLink, Position, Workspace} from '#/vendor/ty/ty_wasm.js';
+
+/*
+ * Types.
+ */
+
+/** The symbol at a place: its name, each place a cell names it, and the name it shares, if any. */
+export type PythonSymbol =
+  | {
+      readonly kind: 'found';
+      readonly name: string;
+      readonly places: readonly {readonly cell: string; readonly span: CellSpan}[];
+      readonly shared: SharedSymbol | undefined;
+    }
+  | {readonly kind: 'refused'; readonly reason: string};
+
+type NativeTarget = {
+  readonly workspace: Workspace;
+  readonly handle: FileHandle;
+  readonly lines: readonly CellSpan[];
+  readonly offset: number;
+};
+
+/*
+ * Constants.
+ */
+
+const NO_SYMBOL_REASON = 'There’s no symbol to rename here.';
+
+const CELL_NAME_REASON = 'That’s a cell’s name. Rename the cell by its name instead.';
+
+/** The `cell.` before a name that is a cell's own, as an import or an attribute writes it. */
+const CELL_PREFIX_PATTERN = /\bcell\.$/;
+
+/** The part of a word before a place, and the part after it. */
+const WORD_BEFORE_PATTERN = /\w*$/;
+
+const WORD_AFTER_PATTERN = /^\w*/;
+
+const STUB_SUFFIX = '.pyi';
+
+/*
+ * Helpers.
+ */
+
+/**
+ * The symbol at `offset` in `cellName`'s source, or why it can't be renamed: no symbol there, a cell's
+ * own name, one declared outside the notebook, or one named somewhere no cell holds.
+ * @sideEffect Queries the native workspace and frees every location it returns.
+ */
+export function findPythonSymbol(
+  workspace: Workspace,
+  handles: ReadonlyMap<string, FileHandle>,
+  project: PythonProject,
+  cellName: string,
+  offset: number
+): PythonSymbol {
+  const path = project.sourcePathByCell.get(cellName);
+  const source = path === undefined ? undefined : project.files.get(path);
+  const handle = path === undefined ? undefined : handles.get(path);
+  if (source === undefined || handle === undefined) {
+    return {kind: 'refused', reason: NO_SYMBOL_REASON};
+  }
+  if (checkIsCellName(project, source, offset)) {
+    return {kind: 'refused', reason: CELL_NAME_REASON};
+  }
+  const target = {workspace, handle, lines: computePythonLines(source), offset};
+  // ty declines to prepare a rename of a builtin, so where it's defined decides first.
+  if (
+    checkIsDeclaredOutside(
+      project,
+      askAt(target, position => workspace.gotoDefinition(handle, position)) ?? []
+    )
+  ) {
+    return {kind: 'refused', reason: OUTSIDE_NOTEBOOK_REASON};
+  }
+  const prepared = askAt(target, position => workspace.prepareRename(handle, position));
+  const span = prepared === undefined ? undefined : consumePythonRange(prepared, target.lines);
+  if (span === undefined) {
+    return {kind: 'refused', reason: NO_SYMBOL_REASON};
+  }
+  const name = source.slice(span.from, span.to);
+  return readReferences(
+    project,
+    askAt(target, position => workspace.gotoReferences(handle, position)) ?? [],
+    name
+  );
+}
+
+/** A found symbol's places, as each cell's uses in source order. */
+export function computePythonReferences(
+  symbol: Extract<PythonSymbol, {kind: 'found'}>,
+  project: PythonProject
+): readonly CellReferences[] {
+  return groupByCell(symbol, project).map(({cell, source, spans}) => ({cell, source, spans}));
+}
+
+/**
+ * A found symbol renamed in every Python cell that names it, and in the `__all__` of the cell that
+ * shares it. An `__all__` with no single place for the name refuses the whole rename.
+ */
+export function renamePythonSymbol(
+  symbol: Extract<PythonSymbol, {kind: 'found'}>,
+  project: PythonProject,
+  newName: string
+): RenameOutcome {
+  const groups = groupByCell(symbol, project);
+  const shared = symbol.shared;
+  const ownerSource = shared === undefined ? undefined : readCellSource(project, shared.cell);
+  const entry =
+    shared === undefined || ownerSource === undefined
+      ? undefined
+      : findPythonExportName(ownerSource, shared.name);
+  if (shared !== undefined && entry === undefined) {
+    return {
+      kind: 'refused',
+      reason: `The Python cell \`${shared.cell}\` lists this name in a way a rename can't follow. Change the name in its \`__all__\` and here by hand.`
+    };
+  }
+  const changes = groups.map(({cell, source, spans}): CellRenameChange => {
+    const own = spans.map(span => ({...span, insert: newName}));
+    const all = shared?.cell === cell && entry !== undefined ? [{...entry, insert: newName}] : [];
+    return {cell, source, edits: [...own, ...all].toSorted((left, right) => left.from - right.from)};
+  });
+  return {kind: 'renamed', changes};
+}
+
+/**
+ * Where a Python symbol is defined: a cell's own definition, a name another cell shares, or a
+ * declaration outside the notebook.
+ * @sideEffect Queries the native workspace and frees every location it returns.
+ */
+export function readPythonDefinitions(
+  workspace: Workspace,
+  handles: ReadonlyMap<string, FileHandle>,
+  project: PythonProject,
+  cellName: string,
+  offset: number
+): readonly DefinitionTarget[] {
+  const path = project.sourcePathByCell.get(cellName);
+  const source = path === undefined ? undefined : project.files.get(path);
+  const handle = path === undefined ? undefined : handles.get(path);
+  if (source === undefined || handle === undefined) {
+    return [];
+  }
+  const target = {workspace, handle, lines: computePythonLines(source), offset};
+  const locations = askAt(target, position => workspace.gotoDefinition(handle, position)) ?? [];
+  return locations.flatMap(location => readDefinitionTarget(project, location));
+}
+
+/** @sideEffect Asks once with a fresh position, which the native query consumes. */
+function askAt<Result>(target: NativeTarget, ask: (position: Position) => Result): Result | undefined {
+  const position = createPythonPosition(target.lines, target.offset);
+  return position === undefined ? undefined : ask(position);
+}
+
+/** @sideEffect Frees `locations`. */
+function readReferences(
+  project: PythonProject,
+  locations: readonly LocationLink[],
+  name: string
+): PythonSymbol {
+  const places: {readonly cell: string; readonly span: CellSpan}[] = [];
+  const state: {shared: SharedSymbol | undefined; isOutside: boolean} = {shared: undefined, isOutside: false};
+  try {
+    for (const location of locations) {
+      const path = location.path;
+      if (path === REVEAL_PATH) {
+        continue;
+      }
+      const stubCell = readStubCell(project, path);
+      if (stubCell !== undefined) {
+        state.shared = {cell: stubCell, name};
+        continue;
+      }
+      const cell = readCellOf(project, path);
+      const source = cell === undefined ? undefined : readCellSource(project, cell);
+      const span = source === undefined ? undefined : readSelection(location, source);
+      if (
+        cell === undefined ||
+        source === undefined ||
+        span === undefined ||
+        source.slice(span.from, span.to) !== name
+      ) {
+        state.isOutside = true;
+        continue;
+      }
+      places.push({cell, span});
+    }
+  } finally {
+    for (const location of locations) {
+      location.free();
+    }
+  }
+  if (state.isOutside) {
+    return {kind: 'refused', reason: `Python can’t rename \`${name}\`.`};
+  }
+  if (places.length === 0) {
+    return {kind: 'refused', reason: NO_SYMBOL_REASON};
+  }
+  return {kind: 'found', name, places, shared: state.shared};
+}
+
+/** @sideEffect Frees `location`. */
+function readDefinitionTarget(project: PythonProject, location: LocationLink): readonly DefinitionTarget[] {
+  try {
+    const path = location.path;
+    const stubCell = readStubCell(project, path);
+    if (stubCell !== undefined) {
+      const name = readStubName(project, path, location);
+      return [{kind: 'export', cell: stubCell, name}];
+    }
+    const cell = readCellOf(project, path);
+    const source = cell === undefined ? undefined : readCellSource(project, cell);
+    const span = source === undefined ? undefined : readSelection(location, source);
+    if (cell === undefined || span === undefined) {
+      return [{kind: 'declaration', path}];
+    }
+    return [{kind: 'cell', cell, ...span}];
+  } finally {
+    location.free();
+  }
+}
+
+function readStubName(project: PythonProject, path: string, location: LocationLink): string | undefined {
+  const stub = project.files.get(path);
+  const span = stub === undefined ? undefined : readSelection(location, stub);
+  return stub === undefined || span === undefined ? undefined : stub.slice(span.from, span.to);
+}
+
+/** The places of a symbol, grouped by cell in the notebook's order, each cell's in source order. */
+function groupByCell(
+  symbol: Extract<PythonSymbol, {kind: 'found'}>,
+  project: PythonProject
+): readonly {readonly cell: string; readonly source: string; readonly spans: readonly CellSpan[]}[] {
+  return [...project.sourcePathByCell.keys()].flatMap(cell => {
+    const source = readCellSource(project, cell);
+    const spans = symbol.places
+      .filter(place => place.cell === cell)
+      .map(place => place.span)
+      .filter((span, index, all) => all.findIndex(other => other.from === span.from) === index)
+      .toSorted((left, right) => left.from - right.from);
+    const ownsEntry = symbol.shared?.cell === cell;
+    return source === undefined || (spans.length === 0 && !ownsEntry) ? [] : [{cell, source, spans}];
+  });
+}
+
+/**
+ * Whether a symbol's definitions all lie outside the notebook, in a package or the language itself.
+ * @sideEffect Frees `definitions`.
+ */
+function checkIsDeclaredOutside(project: PythonProject, definitions: readonly LocationLink[]): boolean {
+  try {
+    return (
+      definitions.length > 0 &&
+      definitions.every(location => readCellOf(project, location.path) === undefined)
+    );
+  } finally {
+    for (const location of definitions) {
+      location.free();
+    }
+  }
+}
+
+/** The cell whose stub `path` is, when it is one. */
+function readStubCell(project: PythonProject, path: string): string | undefined {
+  if (!path.startsWith(`${CELL_STUB_DIR}/`) || !path.endsWith(STUB_SUFFIX)) {
+    return undefined;
+  }
+  return project.cellNameByModule.get(path.slice(CELL_STUB_DIR.length + 1, -STUB_SUFFIX.length));
+}
+
+/** The cell whose own source `path` is, or whose stub it is. */
+function readCellOf(project: PythonProject, path: string): string | undefined {
+  const stubCell = readStubCell(project, path);
+  if (stubCell !== undefined) {
+    return stubCell;
+  }
+  return [...project.sourcePathByCell].find(([, sourcePath]) => sourcePath === path)?.[0];
+}
+
+/** @sideEffect Reads and frees the location's selection. */
+function readSelection(location: LocationLink, source: string): CellSpan | undefined {
+  const range = location.selection_range;
+  return range === undefined ? undefined : consumePythonRange(range, computePythonLines(source));
+}
+
+/** Whether the word at `offset` is a cell's own name, as `cell.<name>` writes it. */
+function checkIsCellName(project: PythonProject, source: string, offset: number): boolean {
+  const before = WORD_BEFORE_PATTERN.exec(source.slice(0, offset))?.[0] ?? '';
+  const after = WORD_AFTER_PATTERN.exec(source.slice(offset))?.[0] ?? '';
+  const start = offset - before.length;
+  return CELL_PREFIX_PATTERN.test(source.slice(0, start)) && project.cellNameByModule.has(before + after);
+}
+
+function readCellSource(project: PythonProject, cell: string): string | undefined {
+  const path = project.sourcePathByCell.get(cell);
+  return path === undefined ? undefined : project.files.get(path);
+}

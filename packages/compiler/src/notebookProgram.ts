@@ -68,6 +68,9 @@ type SharedModule = NotebookProgram['sharedModules'][number];
  * Constants.
  */
 
+/** How a shared module declares each name, one per line, so a name's line is its place in the list. */
+export const SHARED_DECLARATION_PREFIX = 'export declare const ';
+
 export const PROGRAM_ROOT = '/notebook';
 
 const CELLS_DIR = `${PROGRAM_ROOT}/cells`;
@@ -426,7 +429,9 @@ function computeSharedModule(
   const exported = cell.language === 'r' ? listRExports(cell.source) : listPythonExports(cell.source);
   const shared = exported.filter(name => typeByName.get(name) !== R_ONLY);
   const names = shared.filter(name => describeUnimportable(name) === undefined);
-  const lines = names.map(name => `export declare const ${name}: ${typeByName.get(name) ?? 'unknown'};`);
+  const lines = names.map(
+    name => `${SHARED_DECLARATION_PREFIX}${name}: ${typeByName.get(name) ?? 'unknown'};`
+  );
   const module: SharedModule = {
     cell: cell.name,
     language: cell.language,

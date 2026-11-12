@@ -33,6 +33,9 @@ type PlacedEdits =
 
 const OVERLAP_REASON = 'The rename would change one place two different ways, so it changes nothing.';
 
+/** A name declared in a package or the language itself, which no cell holds. */
+export const OUTSIDE_NOTEBOOK_REASON = "It's declared outside this notebook, so it can't be renamed here.";
+
 /** A name a cell can share in any of its languages, which `$` and a leading digit aren't. */
 const SHARED_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -142,7 +145,7 @@ function placeEdits(
   if (specifier !== undefined) {
     return {kind: 'refused', reason: describeNodeRefusal(specifier)};
   }
-  return {kind: 'refused', reason: "It's declared outside this notebook, so it can't be renamed here."};
+  return {kind: 'refused', reason: OUTSIDE_NOTEBOOK_REASON};
 }
 
 /** A text cell's edits map back only inside a live value, which its module copies as written. */
