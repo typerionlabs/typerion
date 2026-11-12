@@ -400,6 +400,7 @@ export const ready = true;
           <NotebookView
             notebookId="author-citation"
             notebookStore={host.store}
+            readOpeningVersion={() => '1'}
             notebook={notebook}
             notices={null}
             onEdit={onEdit}
@@ -535,6 +536,7 @@ Keep **this authored Markdown** unchanged.
           <NotebookView
             notebookId="deferred-markdown-focus"
             notebookStore={host.store}
+            readOpeningVersion={() => '1'}
             notebook={notebook}
             notices={null}
             onEdit={onEdit}
@@ -1450,6 +1452,7 @@ export const ready = true;
         <NotebookView
           notebookId="adjacent-citations"
           notebookStore={host.store}
+          readOpeningVersion={() => '1'}
           notebook={notebook}
           notices={null}
           onEdit={onEdit}

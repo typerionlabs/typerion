@@ -17,6 +17,16 @@ import type {PreparedTextTemplate} from '#/textTemplate.ts';
 import type {useNotebookRuntime} from '#/useNotebookRuntime.ts';
 
 /*
+ * Types.
+ */
+
+/** What a run brings beside its cells: the notebooks it imports and its lock's files. */
+type RunInputs = {
+  readonly dependencies: RunDependencies | undefined;
+  readonly files: Readonly<Record<string, string>> | undefined;
+};
+
+/*
  * Constants.
  */
 
@@ -32,7 +42,7 @@ const REFUSED_RUN =
 /**
  * Admits a complete program and captures its text before any native result can arrive. A run the
  * runtime refuses starts nothing and says so on the page, with the runtime's own reason in the console
- * beside `notebook`, which names the notebook there.
+ * beside `notebook`, which names the notebook there. `files` is the lock's `[data]` table.
  * @returns The run's id, or `undefined` when no run started.
  * @sideEffect Starts a run, or logs its refusal, and updates the run state.
  */
@@ -43,13 +53,14 @@ export function runReaderProgram(
   sources: RunSources,
   admission: 'near' | 'all',
   dependencies: RunDependencies | undefined,
-  notebook: string
+  notebook: string,
+  files: Readonly<Record<string, string>> | undefined
 ): number | undefined {
   const runtime = session.runtimeRef.current;
   if (runtime === undefined) {
     throw new Error('The notebook runtime is unavailable.');
   }
-  const runId = tryStartRun(runtime, cells, moduleUrlByPackage, admission, dependencies, notebook);
+  const runId = tryStartRun(runtime, cells, moduleUrlByPackage, admission, {dependencies, files}, notebook);
   if (runId === undefined) {
     session.runs.update(current => ({...current, uncaught: REFUSED_RUN}));
     return undefined;
@@ -175,34 +186,51 @@ function tryStartRun(
   cells: readonly RunCell[],
   moduleUrlByPackage: ReadonlyMap<string, string>,
   admission: 'near' | 'all',
-  dependencies: RunDependencies | undefined,
+  inputs: RunInputs,
   notebook: string
 ): number | undefined {
   try {
-    return startRun(runtime, cells, moduleUrlByPackage, admission, dependencies);
+    return startRun(runtime, cells, moduleUrlByPackage, admission, inputs);
   } catch (error) {
     console.error(`The runtime refused a run of ${notebook}.`, error);
     return undefined;
   }
 }
 
-/** A run with nothing imported takes the options it always did, so a run without imports is unchanged. */
+/** A run with nothing held, imported or attached takes the options it always did, so it's unchanged. */
 function startRun(
   runtime: RuntimeHost,
   cells: readonly RunCell[],
   moduleUrlByPackage: ReadonlyMap<string, string>,
   admission: 'near' | 'all',
-  dependencies: RunDependencies | undefined
+  inputs: RunInputs
 ): number {
-  const heldCells = cells.map(cell => cell.name);
-  if (admission === 'all' && dependencies === undefined) {
+  const options = computeRunOptions(cells, admission, inputs);
+  if (options === undefined) {
     return runtime.run(cells, moduleUrlByPackage);
   }
-  if (admission === 'all') {
-    return runtime.run(cells, moduleUrlByPackage, {dependencies});
+  return runtime.run(cells, moduleUrlByPackage, options);
+}
+
+/** Only the options a run has, so a run without one never names it. */
+function computeRunOptions(
+  cells: readonly RunCell[],
+  admission: 'near' | 'all',
+  {dependencies, files}: RunInputs
+): Parameters<RuntimeHost['run']>[2] | undefined {
+  const options: {
+    heldCells?: string[];
+    dependencies?: RunDependencies;
+    files?: Readonly<Record<string, string>>;
+  } = {};
+  if (admission === 'near') {
+    options.heldCells = cells.map(cell => cell.name);
   }
-  if (dependencies === undefined) {
-    return runtime.run(cells, moduleUrlByPackage, {heldCells});
+  if (dependencies !== undefined) {
+    options.dependencies = dependencies;
   }
-  return runtime.run(cells, moduleUrlByPackage, {heldCells, dependencies});
+  if (files !== undefined && Object.keys(files).length > 0) {
+    options.files = files;
+  }
+  return Object.keys(options).length === 0 ? undefined : options;
 }

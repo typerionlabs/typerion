@@ -5,13 +5,14 @@
 
 import {createRuntimeHost} from '@typerionlabs/runtime';
 import type {
+  FileAnswer,
   PackageStores,
   RuntimeHost,
   SandboxSeparation,
   TablePage,
   TableQuery
 } from '@typerionlabs/runtime';
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {RefObject} from 'react';
 
 import {checkIsClockPlaying, startTicking} from '#/clockTicks.ts';
@@ -32,13 +33,15 @@ type CellSurface = 'shown' | 'omitted';
 
 /**
  * Starts the runtime once the returned `frameRef` and `listRef` are on the page, and stops it with them.
+ * `readDataFile` reads one of the notebook's files from its store, and a page without one refuses them.
  * @sideEffect Starts and stops the runtime, observes the list's cells, and ticks playing clocks.
  */
 export function useNotebookRuntime(
   sandboxOrigin: string,
   separation: SandboxSeparation = 'host',
   presentation: NotebookMode,
-  packageStores?: PackageStores
+  packageStores?: PackageStores,
+  readDataFile?: (sha256: string) => Promise<FileAnswer>
 ): {
   readonly runs: RunStore;
   readonly runtimeRef: RefObject<RuntimeHost | undefined>;
@@ -73,6 +76,14 @@ export function useNotebookRuntime(
       (cellName: string, query: TableQuery): Promise<TablePage | undefined> =>
         runtimeRef.current?.queryTable(cellName, query) ?? Promise.resolve(undefined)
   );
+  // An effect event, so a new reader each render never restarts the runtime.
+  const readStoredFile = useEffectEvent((sha256: string): Promise<FileAnswer> => {
+    if (readDataFile === undefined) {
+      throw new Error("This page's runtime started with a store it no longer has.");
+    }
+    return readDataFile(sha256);
+  });
+  const hasStore = readDataFile !== undefined;
   // The cells on screen. Every cell counts as on screen until the observer first says otherwise.
   const [cellsOnScreen, setCellsOnScreen] = useState<ReadonlySet<string> | undefined>(undefined);
   useEffect(() => {
@@ -88,7 +99,8 @@ export function useNotebookRuntime(
       {
         theme: readFrameTheme(),
         separation,
-        packageStores: packageStoreR === undefined ? undefined : {r: packageStoreR}
+        packageStores: packageStoreR === undefined ? undefined : {r: packageStoreR},
+        readDataFile: hasStore ? sha256 => readStoredFile(sha256) : undefined
       }
     );
     runtimeRef.current = runtime;
@@ -105,7 +117,7 @@ export function useNotebookRuntime(
       );
       runtimeRef.current = undefined;
     };
-  }, [sandboxOrigin, separation, packageStoreR, runs, frameKey]);
+  }, [sandboxOrigin, separation, packageStoreR, runs, frameKey, hasStore]);
 
   // Each presentation owns a different list. The runtime frame and live modules stay in place.
   useEffect(() => {

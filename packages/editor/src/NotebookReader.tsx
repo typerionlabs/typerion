@@ -93,7 +93,8 @@ function ReaderSession({
       source.sources,
       admission,
       source.program.imports,
-      sandboxOrigin
+      sandboxOrigin,
+      source.notebook.lock.data
     );
     if (nextRunId === undefined) {
       return;

@@ -4,6 +4,7 @@ import type {Cell, Notebook} from '@typerionlabs/format';
 import type {DataSettings} from '@typerionlabs/format/data';
 import type {
   ControlValue,
+  FileAnswer,
   RunCell,
   RuntimeHost,
   TableMatch,
@@ -301,6 +302,7 @@ const FOCUS_GESTURE_CAPTURE = {capture: true} as const;
 export function NotebookView({
   notebookId,
   notebookStore,
+  readOpeningVersion,
   notebook,
   notices,
   onEdit,
@@ -308,6 +310,8 @@ export function NotebookView({
 }: {
   readonly notebookId: string;
   readonly notebookStore: NotebookStore;
+  /** The version of the opening this page renders, which a file read is bound to. */
+  readonly readOpeningVersion: () => string;
   /** The notebook as opened. The store holds its shape, and the editors each cell's text, from then on. */
   readonly notebook: Notebook;
   /** What the page says of its saves, under the title. */
@@ -332,7 +336,15 @@ export function NotebookView({
     language
   } = useNotebookOpening(notebook, checker);
   const sandboxOrigin = host.sandboxOrigin(notebookId, notebookStore);
-  const runtimeSession = useNotebookRuntime(sandboxOrigin, host.sandboxSeparation, mode, host.packageStores);
+  const readDataFile = (sha256: string): Promise<FileAnswer> =>
+    notebookStore.readFile(notebookId, readOpeningVersion(), sha256);
+  const runtimeSession = useNotebookRuntime(
+    sandboxOrigin,
+    host.sandboxSeparation,
+    mode,
+    host.packageStores,
+    readDataFile
+  );
   const {hero, rows, text, queryProblems, packageProblems, references, preview, openingId, sourceNavigation} =
     useNotebookDocument(notebookId, notebook, editors, runtimeSession.runtimeRef, mode);
   const {
@@ -554,7 +566,8 @@ export function NotebookView({
       sources,
       admission,
       plan.imports,
-      notebookId
+      notebookId,
+      checked.notebook.lock.data
     );
     if (runId === undefined) {
       return;
@@ -774,7 +787,7 @@ export function NotebookView({
     )
   };
   return (
-    <div onClickCapture={mode === 'edit' ? sourceNavigation.onCitationClick : undefined}>
+    <div onClickCapture={readCitationClick(mode, sourceNavigation.onCitationClick)}>
       <NotebookFrame
         frame={frame}
         renderFrame={renderFrame}
@@ -999,6 +1012,14 @@ const checkLine = cva({
 /*
  * Helpers.
  */
+
+/** A citation jumps to its source only while the notebook is being edited. */
+function readCitationClick(
+  mode: NotebookMode,
+  onCitationClick: (event: MouseEvent<HTMLDivElement>) => void
+): ((event: MouseEvent<HTMLDivElement>) => void) | undefined {
+  return mode === 'edit' ? onCitationClick : undefined;
+}
 
 function checkHasLanguageService(language: Cell['language']): boolean {
   return (

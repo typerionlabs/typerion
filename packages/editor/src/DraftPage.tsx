@@ -322,6 +322,7 @@ function DraftNotebook({
     <NotebookView
       notebookId={opening.id}
       notebookStore={store}
+      readOpeningVersion={saver.readVersion}
       notebook={notebook}
       renderFrame={(frame, access) =>
         renderDraftFrame(frame, access, {
