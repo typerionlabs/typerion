@@ -1,4 +1,5 @@
 import {configureStore, createAction} from '@reduxjs/toolkit';
+import {BROWSER_HOLDS_NO_FILES} from '@typerionlabs/runtime';
 import {createElement, useSyncExternalStore} from 'react';
 
 import type {EditorHost, NotebookOpening, NotebookStore} from '#/types/host.ts';
@@ -108,7 +109,8 @@ function createMemoryStore(notebooks: Readonly<Record<string, string>>): Noteboo
     remove: id => {
       texts.delete(id);
       return Promise.resolve();
-    }
+    },
+    readFile: () => Promise.resolve({kind: 'refused', message: BROWSER_HOLDS_NO_FILES})
   };
 
   function read(id: string): Promise<NotebookOpening | undefined> {

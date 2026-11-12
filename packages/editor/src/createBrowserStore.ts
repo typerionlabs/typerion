@@ -6,6 +6,7 @@
 
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
+import {BROWSER_HOLDS_NO_FILES} from '@typerionlabs/runtime';
 import * as v from 'valibot';
 
 import {StoreRefusal} from '#/storeRefusal.ts';
@@ -201,7 +202,8 @@ export function createBrowserStore(): NotebookStore {
       }
       updateKeptList(id, undefined);
       announce();
-    }
+    },
+    readFile: () => Promise.resolve({kind: 'refused', message: BROWSER_HOLDS_NO_FILES})
   };
 }
 

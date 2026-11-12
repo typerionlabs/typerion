@@ -41,6 +41,15 @@ test('a saved edit is what a new page opens', async () => {
   expect(reopened?.text).toBe(edited);
 });
 
+test('a notebook’s file is refused in a sentence fit to show, since this browser keeps none', async () => {
+  const {id} = await createBrowserStore().create();
+
+  expect(await createBrowserStore().readFile(id, '1', 'a'.repeat(64))).toEqual({
+    kind: 'refused',
+    message: 'This browser holds no notebook files yet.'
+  });
+});
+
 test('a notebook created at a chosen id is kept there, listed, and seen by another tab', async () => {
   const id = 'abcdefghijklmnop';
   const notebook = readNotebookFile(

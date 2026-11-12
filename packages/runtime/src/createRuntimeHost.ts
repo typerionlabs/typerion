@@ -47,6 +47,16 @@ import type {TableMatch, TablePage, TableQuery, TableSelection} from '#/schemas/
 
 type EnvelopeEvent = v.InferOutput<typeof runtimeEnvelopeSchema>['event'];
 
+/**
+ * A store's answer for one of a notebook's files. `moved` names the version the notebook is at now,
+ * when the one asked for is no longer current. A `refused` store's `message` is a finished sentence a
+ * person can read, never an error's text, since the cell that asked shows it as it is.
+ */
+export type FileAnswer =
+  | {readonly kind: 'file'; readonly bytes: Uint8Array}
+  | {readonly kind: 'moved'; readonly current: string}
+  | {readonly kind: 'refused'; readonly message: string};
+
 /** An answer to a question the host asked, which goes to that question rather than the page. */
 type AnswerEvent = Extract<
   EnvelopeEvent,

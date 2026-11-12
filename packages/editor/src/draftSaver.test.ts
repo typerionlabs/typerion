@@ -1,4 +1,5 @@
 import {NotebookWriteError} from '@typerionlabs/format';
+import {BROWSER_HOLDS_NO_FILES} from '@typerionlabs/runtime';
 import {afterEach, beforeEach, expect, test, vi} from 'vitest';
 
 import {createDeferred} from '#/async.fixture.ts';
@@ -500,6 +501,7 @@ function createFakeStore(answers: readonly SaveAnswer[]) {
     save: vi.fn<NotebookStore['save']>(() => Promise.resolve(queue.shift() ?? {kind: 'saved', version: '9'})),
     journal: vi.fn<NotebookStore['journal']>(),
     dropJournal: vi.fn<NotebookStore['dropJournal']>(),
-    remove: vi.fn()
+    remove: vi.fn(),
+    readFile: () => Promise.resolve({kind: 'refused', message: BROWSER_HOLDS_NO_FILES})
   } satisfies NotebookStore;
 }

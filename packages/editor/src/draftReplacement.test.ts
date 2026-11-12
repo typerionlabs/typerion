@@ -1,3 +1,4 @@
+import {BROWSER_HOLDS_NO_FILES} from '@typerionlabs/runtime';
 import {expect, test, vi} from 'vitest';
 
 import {createDeferred} from '#/async.fixture.ts';
@@ -248,7 +249,8 @@ function createFixture() {
     save: vi.fn<NotebookStore['save']>().mockResolvedValue({kind: 'saved', version: '2'}),
     journal: vi.fn<NotebookStore['journal']>(),
     dropJournal: vi.fn<NotebookStore['dropJournal']>(),
-    remove: vi.fn()
+    remove: vi.fn(),
+    readFile: () => Promise.resolve({kind: 'refused', message: BROWSER_HOLDS_NO_FILES})
   } satisfies NotebookStore;
   const checkIsCurrent = () => owner.current;
   const saver = createDraftSaver(store, OPENING, () => undefined, checkIsCurrent);

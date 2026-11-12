@@ -1,6 +1,7 @@
 export {createRuntimeHost} from '#/createRuntimeHost.ts';
 export {listenForChartPick, listenForDisplayFailure, showChartPick, showDisplay} from '#/displayFrames.ts';
-export type {RuntimeHost, SandboxSeparation} from '#/createRuntimeHost.ts';
+export type {FileAnswer, RuntimeHost, SandboxSeparation} from '#/createRuntimeHost.ts';
+export {BROWSER_HOLDS_NO_FILES} from '#/dataFileSentences.ts';
 export {listenForFrameHeight} from '#/frameHeight.ts';
 export {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX, listenForFrameShortcuts} from '#/frames.ts';
 export type {ControlDescriptor, ControlSnapshot, ControlValue} from '#/schemas/controls.ts';

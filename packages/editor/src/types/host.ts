@@ -1,6 +1,6 @@
 import type {DependencyResolver} from '@typerionlabs/compiler';
 import type {Notebook} from '@typerionlabs/format';
-import type {PackageStores, SandboxSeparation} from '@typerionlabs/runtime';
+import type {FileAnswer, PackageStores, SandboxSeparation} from '@typerionlabs/runtime';
 import type {Glyph} from '@typerionlabs/ui';
 import type {ComponentType, ReactNode} from 'react';
 
@@ -107,6 +107,8 @@ export type NotebookStore = {
   /** Forgets this page's journal, or with `journal`, one an opening listed. */
   readonly dropJournal: (id: string, journal?: string) => void;
   readonly remove: (id: string) => Promise<void>;
+  /** One file of this notebook at `version`, by its SHA-256. A store that holds no files refuses. */
+  readonly readFile: (id: string, version: string, sha256: string) => Promise<FileAnswer>;
 };
 
 /** A draft's identity within its store, including when no opening exists. */
