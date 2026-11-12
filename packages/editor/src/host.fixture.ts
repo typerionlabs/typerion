@@ -98,6 +98,9 @@ function createMemoryStore(notebooks: Readonly<Record<string, string>>): Noteboo
     readSaved: read,
     save: (id, text, over) => {
       const kept = texts.get(id);
+      if (kept?.text === text) {
+        return Promise.resolve({kind: 'saved', version: String(kept.version)});
+      }
       if (kept === undefined || String(kept.version) !== over) {
         return Promise.resolve({kind: 'conflict', current: String(kept?.version)});
       }

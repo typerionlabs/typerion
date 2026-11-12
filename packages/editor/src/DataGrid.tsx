@@ -294,6 +294,8 @@ const LARGE_TABLE_VALUES = 25_000;
 
 const EMPTY_SELECTION: GridSelection = {anchor: {row: 0, column: 0}, focus: {row: 0, column: 0}};
 
+const EMPTY_HISTORY: GridHistory = {past: [], future: []};
+
 /*
  * Components.
  */
@@ -1173,7 +1175,7 @@ function useGridDocument(
   onProblem: (problem: string | undefined) => void
 ) {
   const [pending, setPending] = useState<PendingRow>('none');
-  const [history, setHistory] = useState<GridHistory>({past: [], future: []});
+  const [history, setHistory] = useState<GridHistory>(EMPTY_HISTORY);
   const table = readDataTable({...columns, name: cellName, source});
   const lexicalIssue = table.issues.find(issue => issue.code === 'data-shape' && issue.row === undefined);
   const stored = readRecords(table);
@@ -1261,6 +1263,13 @@ function useGridDocument(
     publish(edited.source, edited.columns);
   }
 
+  /** A newer saved version's source, which starts the grid's own undo afresh. */
+  function replaceSource(nextSource: string): void {
+    setHistory(EMPTY_HISTORY);
+    setPending('none');
+    publish(nextSource, columns);
+  }
+
   function restore(direction: 'undo' | 'redo'): void {
     onVimChange({});
     const current = readSnapshot();
@@ -1303,6 +1312,7 @@ function useGridDocument(
     applyToStored,
     replaceStored,
     applyEdits,
+    replaceSource,
     checkCanSerialize,
     removeColumn,
     restore,
@@ -1757,8 +1767,9 @@ function useGridSourceView(
     }
   });
   const applyEdits = useEffectEvent(document.applyEdits);
+  const replaceSource = useEffectEvent(document.replaceSource);
   useEffect(() => {
-    notify({applyEdits, reveal, focus: focusGrid});
+    notify({applyEdits, reveal, focus: focusGrid, replaceSource, readSelection: readNoSelection});
     return () => notify(undefined);
   }, []);
   const enter = useEffectEvent((entry: VimEntry) => {
@@ -3111,4 +3122,9 @@ function scrollColumnIntoView(viewport: HTMLElement, cell: HTMLElement): void {
   if (box.right > frame.right) {
     viewport.scrollLeft += box.right - frame.right;
   }
+}
+
+/** A grid's selection is of fields, not of source offsets, so a rebuild has none to restore. */
+function readNoSelection(): undefined {
+  return undefined;
 }

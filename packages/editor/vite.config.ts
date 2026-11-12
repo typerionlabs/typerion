@@ -29,6 +29,7 @@ const NODE_SUITES = [
   'src/draftSaver.test.ts',
   'src/notebookText.test.ts',
   'src/readerPreparation.test.ts',
+  'src/savedInstall.test.ts',
   'src/ReadCodeBlock.server.test.tsx',
   'src/state/text.test.ts',
   'src/sandboxFreshness.test.ts',

@@ -11,6 +11,7 @@ import {createDraftFollow} from '#/draftFollow.ts';
 import type {DraftFollow} from '#/draftFollow.ts';
 import {createDraftReplacement} from '#/draftReplacement.ts';
 import {computeOpeningState, createDraftSaver} from '#/draftSaver.ts';
+import type {DraftSaver} from '#/draftSaver.ts';
 import {DraftTitleMenu} from '#/DraftTitleMenu.tsx';
 import {EditorProvider, useEditor} from '#/EditorProvider.tsx';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
@@ -19,7 +20,7 @@ import {PageFrame} from '#/PageFrame.tsx';
 import {saveStateChanged, selectSaveState, sessionClosed} from '#/state/draft.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
 import type {PageFrameProps} from '#/types/chrome.ts';
-import type {DraftActionApi, DraftNotebookAccess} from '#/types/draftActions.ts';
+import type {DraftActionApi, DraftNotebookAccess, NotebookRestore} from '#/types/draftActions.ts';
 import type {NotebookOpening, NotebookStore} from '#/types/host.ts';
 import {NOTEBOOK_DOWNLOAD_ACTION_ID} from '#/useNotebookDownload.tsx';
 import {css} from '#styled-system/css/index.js';
@@ -36,10 +37,35 @@ type FollowingEditor = {
   readonly follow: () => Promise<void>;
 };
 
-/** What an editor gets from its session: how to install a newer version, and how to join the follow. */
+/**
+ * What an editor gets from its session: how to install a newer version, how to join the follow, and what
+ * of the reader's place it restores as it opens.
+ */
 type DraftSessionLink = {
-  readonly install: (next: NotebookOpening) => void;
+  /** Reopens the editor on `next`, restoring the reader's place when `restore` says where it was. */
+  readonly install: (next: NotebookOpening, restore?: NotebookRestore) => void;
   readonly following: DraftFollowing;
+  readonly restore: NotebookRestore | undefined;
+};
+
+// How an editor installs a newer version: the notebook's own access once its frame has it, what the next
+// rebuild restores while `rebuild` runs, and `takeEdits`, which passes on the person's edits but not an
+// install's, whose text the saver takes whole once it's done.
+type DraftInstaller = {
+  readonly connect: (access: DraftNotebookAccess) => () => void;
+  readonly readAccess: () => DraftNotebookAccess | undefined;
+  readonly rebuild: (restore: NotebookRestore, rebuild: () => Promise<void>) => Promise<void>;
+  readonly readRestore: () => NotebookRestore | undefined;
+  readonly apply: <T>(install: () => T) => T;
+  readonly takeEdits: (edit: (read: () => Notebook) => void) => (read: () => Notebook) => void;
+};
+
+type DraftFollowWork = {
+  readonly saver: DraftSaver & {readonly checkIsCurrent: () => boolean};
+  readonly store: NotebookStore;
+  readonly notebookId: string;
+  readonly installer: DraftInstaller;
+  readonly replaceSaved: DraftActionApi['replaceSaved'];
 };
 
 /** How an editor joins its session's follow, and drops a follow waiting to happen when the person types. */
@@ -141,14 +167,18 @@ function DraftPageContent({
  * saves, which outlive each install's editor, so a notice heard mid-follow is never lost.
  */
 function DraftSession({opening, store}: {opening: NotebookOpening; store: NotebookStore}) {
-  const [current, setCurrent] = useState({opening, revision: 0});
+  const [current, setCurrent] = useState<{
+    readonly opening: NotebookOpening;
+    readonly revision: number;
+    readonly restore: NotebookRestore | undefined;
+  }>({opening, revision: 0, restore: undefined});
   // The editor showing now, whose saver holds the version it shows, and the follow it registers with.
   const shownRef = useRef<{editor: FollowingEditor | undefined; follow: DraftFollow | undefined}>({
     editor: undefined,
     follow: undefined
   });
-  const install = (next: NotebookOpening): void => {
-    setCurrent(previous => ({opening: next, revision: previous.revision + 1}));
+  const install = (next: NotebookOpening, restore?: NotebookRestore): void => {
+    setCurrent(previous => ({opening: next, revision: previous.revision + 1, restore}));
   };
   useEffect(() => {
     const shown = shownRef.current;
@@ -188,7 +218,7 @@ function DraftSession({opening, store}: {opening: NotebookOpening; store: Notebo
       key={current.revision}
       opening={current.opening}
       store={store}
-      session={{install, following}}
+      session={{install, following, restore: current.restore}}
     />
   );
 }
@@ -220,7 +250,7 @@ function DraftNotebook({
   opening,
   store,
   notebook,
-  session: {install, following}
+  session: {install, following, restore}
 }: {
   opening: NotebookOpening;
   store: NotebookStore;
@@ -258,26 +288,31 @@ function DraftNotebook({
       }
     };
   });
-  const [replaceSaved] = useState(() =>
-    createDraftReplacement({
-      saver,
-      store,
-      opening,
-      checkIsCurrent: saver.checkIsCurrent,
-      install
-    })
-  );
+  const [{installer, replaceSaved}] = useState(() => {
+    const created = createDraftInstaller();
+    return {
+      installer: created,
+      replaceSaved: createDraftReplacement({
+        saver,
+        store,
+        opening,
+        checkIsCurrent: saver.checkIsCurrent,
+        install: next => install(next, created.readRestore())
+      })
+    };
+  });
   const [replacementProblem, setReplacementProblem] = useState<string | undefined>();
 
   const leave = useEffectEvent(() => saver.leave());
   useEffect(() => {
     const unregister = drafts.register(saver.store, saver.notebookId, saver.discard);
-    // A follow takes whatever version is newest, through the same guard Take theirs uses.
+    // A follow takes whatever version is newest, in place, or through the same guard Take theirs uses.
     const unfollow = following.register({
       readVersion: saver.readVersion,
       checkIsSettled: saver.checkIsSettled,
       checkHasUnsavedText: saver.checkHasUnsavedText,
-      follow: () => replaceSaved(() => readSavedVersion(saver.store, saver.notebookId))
+      follow: () =>
+        followSavedVersion({saver, store: saver.store, notebookId: saver.notebookId, installer, replaceSaved})
     });
     saver.open();
     const unsubscribeCreation = saver.start();
@@ -301,7 +336,7 @@ function DraftNotebook({
       saver.close();
       dispatch(sessionClosed(session));
     };
-  }, [drafts, saver, dispatch, session, following, replaceSaved]);
+  }, [drafts, saver, dispatch, session, following, replaceSaved, installer]);
   // Typing drops a follow waiting to happen, so the person's text always wins.
   const edit = (read: () => Notebook): void => {
     following.cancel();
@@ -324,11 +359,13 @@ function DraftNotebook({
       notebookStore={store}
       readOpeningVersion={saver.readVersion}
       notebook={notebook}
+      restore={restore}
       renderFrame={(frame, access) =>
         renderDraftFrame(frame, access, {
           id: opening.id,
           store,
-          drafting: {save: saver.save, readSaved: saver.readSavedSnapshot, replaceSaved}
+          drafting: {save: saver.save, readSaved: saver.readSavedSnapshot, replaceSaved},
+          installer
         })
       }
       notices={
@@ -361,12 +398,22 @@ function DraftNotebook({
           )}
         </>
       }
-      onEdit={edit}
+      onEdit={installer.takeEdits(edit)}
     />
   );
 }
 
-function DraftFrame({frame, api, store}: {frame: PageFrameProps; api: DraftActionApi; store: NotebookStore}) {
+function DraftFrame({
+  frame,
+  api,
+  store,
+  installer
+}: {
+  frame: PageFrameProps;
+  api: DraftActionApi;
+  store: NotebookStore;
+  installer: DraftInstaller;
+}) {
   const {host} = useEditor();
   const {drafts} = useApp();
   const connection = useRef<ReturnType<typeof drafts.connectAccess> | undefined>(undefined);
@@ -382,6 +429,7 @@ function DraftFrame({frame, api, store}: {frame: PageFrameProps; api: DraftActio
   useLayoutEffect(() => {
     connection.current?.update(api);
   }, [api]);
+  useLayoutEffect(() => installer.connect(api), [api, installer]);
   const Panel = host.slots?.draftPanel;
   const openPanel = (): void => {
     if (Panel === undefined) {
@@ -433,6 +481,7 @@ function renderDraftFrame(
     readonly id: string;
     readonly store: NotebookStore;
     readonly drafting: Pick<DraftActionApi, 'save' | 'readSaved' | 'replaceSaved'>;
+    readonly installer: DraftInstaller;
   }
 ): ReactNode {
   const api = access === undefined ? undefined : {...access, ...draft.drafting};
@@ -453,7 +502,7 @@ function renderDraftFrame(
   if (api === undefined) {
     return <PageFrame {...draftFrame} />;
   }
-  return <DraftFrame frame={draftFrame} api={api} store={draft.store} />;
+  return <DraftFrame frame={draftFrame} api={api} store={draft.store} installer={draft.installer} />;
 }
 
 /** @sideEffect Listens for the tab becoming visible. */
@@ -465,6 +514,134 @@ function listenForVisible(listener: () => void): () => void {
   };
   document.addEventListener('visibilitychange', onVisibility);
   return () => document.removeEventListener('visibilitychange', onVisibility);
+}
+
+/**
+ * Follows to the newest saved version: in place, through the notebook's own access, or, for a version the
+ * open notebook can't take or before it has an access, through the guarded replacement, which restores
+ * the reader's place.
+ * @sideEffect Installs a newer version into the open editor.
+ */
+async function followSavedVersion(work: DraftFollowWork): Promise<void> {
+  if ((await installInPlace(work)) !== 'rebuild') {
+    return;
+  }
+  const {installer} = work;
+  // Before the notebook has an access, only the page's scroll is known.
+  const restore = installer.readAccess()?.readRestore() ?? {scrollY: window.scrollY, mode: 'edit'};
+  await installer.rebuild(restore, () =>
+    work.replaceSaved(() => readSavedVersion(work.store, work.notebookId))
+  );
+}
+
+/**
+ * Applies the newest saved version to the open notebook, and settles the saver there, unless it answers
+ * `rebuild`. It leaves the editor as it is for a version it already shows or a file that doesn't read,
+ * and an edit landing meanwhile stops it, so the person's text stays as typed.
+ * @sideEffect Suspends the saver while it reads and installs.
+ */
+async function installInPlace({
+  saver,
+  store,
+  notebookId,
+  installer
+}: DraftFollowWork): Promise<'installed' | 'left' | 'rebuild'> {
+  if (installer.readAccess() === undefined) {
+    return 'rebuild';
+  }
+  const revision = saver.readRevision();
+  const checkUnchanged = (): void => {
+    if (!saver.checkIsCurrent() || saver.readRevision() !== revision) {
+      throw new Error('The draft changed during the follow.');
+    }
+  };
+  await saver.suspend();
+  try {
+    checkUnchanged();
+    const saved = await store.readSaved(notebookId);
+    checkUnchanged();
+    if (saved === undefined) {
+      throw new Error('The saved notebook is no longer available.');
+    }
+    const read = readNotebookFile(saved.savedText);
+    if (read.notebook === undefined || saved.version === saver.readVersion()) {
+      return 'left';
+    }
+    const notebook = read.notebook;
+    const access = installer.readAccess();
+    if (access === undefined || applyOrRebuild(installer, access, notebook) === 'rebuild') {
+      return 'rebuild';
+    }
+    saver.markInstalled(saved.version, writeNotebookFile(read.notebook));
+    return 'installed';
+  } finally {
+    if (saver.checkIsCurrent()) {
+      saver.resume();
+    }
+  }
+}
+
+/**
+ * Applies `notebook` in place, or answers `rebuild`. An install that throws partway leaves the notebook
+ * half changed, which only a rebuild from the saved version puts right.
+ * @sideEffect Edits the open notebook.
+ */
+function applyOrRebuild(
+  installer: DraftInstaller,
+  access: DraftNotebookAccess,
+  notebook: Notebook
+): 'applied' | 'rebuild' {
+  try {
+    return installer.apply(() => access.applySaved(notebook));
+  } catch (error) {
+    console.error(
+      'A newer saved version could not be installed in place, so the notebook reopens on it.',
+      error
+    );
+    return 'rebuild';
+  }
+}
+
+/** @sideEffect The returned installer holds the notebook's access and what a rebuild restores. */
+function createDraftInstaller(): DraftInstaller {
+  const state: {
+    access: DraftNotebookAccess | undefined;
+    restore: NotebookRestore | undefined;
+    isInstalling: boolean;
+  } = {access: undefined, restore: undefined, isInstalling: false};
+  return {
+    connect: access => {
+      state.access = access;
+      return () => {
+        if (state.access === access) {
+          state.access = undefined;
+        }
+      };
+    },
+    readAccess: () => state.access,
+    rebuild: async (restore, rebuild) => {
+      state.restore = restore;
+      try {
+        await rebuild();
+      } finally {
+        state.restore = undefined;
+      }
+    },
+    readRestore: () => state.restore,
+    apply: install => {
+      state.isInstalling = true;
+      try {
+        return install();
+      } finally {
+        state.isInstalling = false;
+      }
+    },
+    takeEdits: edit => read => {
+      if (!state.isInstalling) {
+        edit(read);
+      }
+    }
+  };
 }
 
 /** @sideEffect Reads the store's saved notebook. */

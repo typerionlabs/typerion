@@ -1,7 +1,8 @@
+import type {CellSpan} from '@typerionlabs/compiler';
 import type {Notebook} from '@typerionlabs/format';
 import type {ComponentType} from 'react';
 
-import type {PageAction} from '#/types/chrome.ts';
+import type {NotebookMode, PageAction} from '#/types/chrome.ts';
 import type {NotebookStore} from '#/types/host.ts';
 
 /** Its `errorCount` counts the compiler's errors alone, not what the editor's own checks find. */
@@ -32,6 +33,24 @@ export type DraftNotebookAccess = {
   readonly runAll: () => Promise<void>;
   /** Reveals Edit and focuses the title without selecting text. */
   readonly focusTitle: () => void;
+  /**
+   * Applies a newer saved version in place, or answers `rebuild` for a change the open notebook can't take:
+   * its import pins, the lock's kept fields or `[data]` table, or unknown front matter.
+   */
+  readonly applySaved: (notebook: Notebook) => 'applied' | 'rebuild';
+  /**
+   * The person's place now: the scroll, the focused cell and its selection, and the mode. Reading it
+   * changes nothing.
+   */
+  readonly readRestore: () => NotebookRestore;
+};
+
+/** The person's place in a notebook: the scroll, the focused cell and its selection, and the mode. */
+export type NotebookRestore = {
+  readonly scrollY: number;
+  /** The cell whose source had focus, and its selection there. */
+  readonly focus?: {readonly cell: string; readonly selection: CellSpan};
+  readonly mode: NotebookMode;
 };
 
 /** Source and version confirmed by the draft's store, never a pending optimistic save. */

@@ -1,5 +1,5 @@
 import type {CellEdit, CellSpan} from '@typerionlabs/compiler';
-import type {CheckOutcome, NotebookChecker} from '@typerionlabs/compiler/browser';
+import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook} from '@typerionlabs/format';
 import type {DataSettings} from '@typerionlabs/format/data';
 import type {
@@ -11,7 +11,7 @@ import type {
   TablePage,
   TableQuery
 } from '@typerionlabs/runtime';
-import {Button} from '@typerionlabs/ui';
+import {announce, Button} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ComponentProps, MouseEvent, ReactNode, RefObject} from 'react';
 
@@ -58,6 +58,7 @@ import {askToStop} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
 import {moveRunCellName, removeRunCell, useCellRun, useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
+import {useSavedInstall} from '#/savedInstall.ts';
 import {SourcesEditor} from '#/SourcesEditor.tsx';
 import {useSqlQueryProblems} from '#/sqlQueryChecks.ts';
 import type {SqlQueryProblems} from '#/sqlQueryChecks.ts';
@@ -99,7 +100,7 @@ import {checkCanFollowTextAnchor} from '#/textAnchors.ts';
 import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
 import type {NotebookMode, PageAction, PageFrameProps} from '#/types/chrome.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
-import type {DraftNotebookAccess} from '#/types/draftActions.ts';
+import type {DraftNotebookAccess, NotebookRestore} from '#/types/draftActions.ts';
 import type {EditorHost, NotebookStore} from '#/types/host.ts';
 import type {ArticleCell, ArticleProblems, ArticleText, ReaderRuntime} from '#/types/reader.ts';
 import type {CellEditorLinks} from '#/types/source.ts';
@@ -175,6 +176,8 @@ type NotebookFrameProps = {
   readonly readNotebook: () => Notebook;
   readonly runAll: () => Promise<void>;
   readonly focusTitle: () => void;
+  readonly applySaved: DraftNotebookAccess['applySaved'];
+  readonly readRestore: DraftNotebookAccess['readRestore'];
 };
 
 type TextCellProblems = {
@@ -285,6 +288,9 @@ const PREVIEW_DRAFT_FIELDS = [
   'openingRowIds'
 ] as const satisfies readonly Exclude<keyof NotebookShape, 'lock'>[];
 
+/** What Preview says while the editor holds edits made after it. */
+const STALE_PREVIEW = 'This notebook changed after this preview was made.';
+
 /** The `target` a new tab opens in, apart from this one, which stays on the notebook being edited. */
 const NEW_TAB = '_blank';
 
@@ -306,7 +312,8 @@ export function NotebookView({
   notebook,
   notices,
   onEdit,
-  renderFrame
+  renderFrame,
+  restore
 }: {
   readonly notebookId: string;
   readonly notebookStore: NotebookStore;
@@ -320,11 +327,13 @@ export function NotebookView({
   readonly onEdit: (readNotebook: () => Notebook) => void;
   /** The page owns its frame. The notebook supplies its live heading, actions and body. */
   readonly renderFrame: (frame: PageFrameProps, access?: DraftNotebookAccess) => ReactNode;
+  /** What a rebuild under the person restores once: their scroll, focused cell and selection, and mode. */
+  readonly restore?: NotebookRestore;
 }) {
-  const {host, checker} = useEditor();
-  const store = useEditorStore();
-  const {dispatch} = store;
   const {
+    host,
+    checker,
+    store,
     editors,
     mode,
     setMode,
@@ -334,7 +343,8 @@ export function NotebookView({
     sourcesRef,
     checkingRef,
     language
-  } = useNotebookOpening(notebook, checker);
+  } = useNotebookOpening(notebook);
+  const {dispatch} = store;
   const sandboxOrigin = host.sandboxOrigin(notebookId, notebookStore);
   const readDataFile = (sha256: string): Promise<FileAnswer> =>
     notebookStore.readFile(notebookId, readOpeningVersion(), sha256);
@@ -415,6 +425,7 @@ export function NotebookView({
   /** Saves the notebook, and checks it once typing pauses. */
   const noteCellsChange = (): void => {
     const checking = checkingRef.current;
+    presentation.noteEdit();
     checking.editCount += 1;
     draft?.edit(checking.editCount);
     window.clearTimeout(checking.timer);
@@ -467,9 +478,13 @@ export function NotebookView({
     if (source === undefined || row === undefined) {
       return;
     }
-    const edited = applyCellEdits(source, edits);
-    dispatch(cellSourceSet({id: row.id, source: edited}));
-    handleSourceChange(cellName, edited);
+    setSource(row, applyCellEdits(source, edits));
+  };
+
+  /** Sets the source of a cell whose editor isn't mounted. */
+  const setSource = (row: CellRow, source: string): void => {
+    dispatch(cellSourceSet({id: row.id, source}));
+    handleSourceChange(row.cell.name, source);
   };
 
   const prepareNodeNavigation: LanguagePage['prepareNodeNavigation'] = () =>
@@ -619,6 +634,24 @@ export function NotebookView({
     // A notebook reads as an article, so it runs as it opens, once its first check says it builds.
     void runNotebook(undefined, 'load');
   });
+  // After the opening's effects, so a rebuild's restore finds this notebook open.
+  const {applySaved, readRestore} = useSavedInstall(
+    {
+      notebook,
+      readNotebook,
+      readRows: readCurrentRows,
+      dispatch,
+      editors,
+      authoring,
+      setSource,
+      readSourcesView: sourceNavigation.readView,
+      noteCellsChange,
+      listRef,
+      mode,
+      changeMode: presentation.onModeChange
+    },
+    restore
+  );
 
   const retryRuntime = async (): Promise<void> => {
     const {openings} = checkingRef.current;
@@ -798,6 +831,8 @@ export function NotebookView({
         readNotebook={readNotebook}
         runAll={() => runNotebook(undefined, 'press')}
         focusTitle={focusTitle}
+        applySaved={applySaved}
+        readRestore={readRestore}
       />
     </div>
   );
@@ -805,6 +840,8 @@ export function NotebookView({
 
 function NotebookFrame(props: NotebookFrameProps & {readonly draft: DraftObserver | undefined}) {
   const {draft} = props;
+  // A host with no draft slot gets no access, so typing never re-renders its frame for readiness it
+  // doesn't show. A newer version it follows rebuilds, since only the access applies one in place.
   if (draft === undefined) {
     return props.renderFrame(props.frame);
   }
@@ -819,6 +856,8 @@ function NotebookFrame(props: NotebookFrameProps & {readonly draft: DraftObserve
       readNotebook={props.readNotebook}
       runAll={props.runAll}
       focusTitle={props.focusTitle}
+      applySaved={props.applySaved}
+      readRestore={props.readRestore}
     />
   );
 }
@@ -832,11 +871,21 @@ function DraftFrame({
   notebookId,
   readNotebook,
   runAll,
-  focusTitle
+  focusTitle,
+  applySaved,
+  readRestore
 }: NotebookFrameProps & {readonly observation: DraftObservation}) {
   const run = useRunValue(runs, current => current);
   const readiness = deriveDraftReadiness(observation, run, frameKey);
-  return renderFrame(frame, {notebookId, readNotebook, runAll, focusTitle, ...readiness});
+  return renderFrame(frame, {
+    notebookId,
+    readNotebook,
+    runAll,
+    focusTitle,
+    applySaved,
+    readRestore,
+    ...readiness
+  });
 }
 
 function NotebookSourcesEditor({
@@ -994,6 +1043,16 @@ const notebookColumn = css({
 });
 
 const statusRow = css({display: 'flex', alignItems: 'center', gap: 'cell.gap'});
+
+const stalePreview = css({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 'cell.gap',
+  paddingInline: 'cell.inline',
+  fontSize: 'note',
+  color: 'text.muted'
+});
 
 const checkLine = cva({
   base: {
@@ -1346,7 +1405,8 @@ function useSourceNavigation(source: string, text: NotebookText | undefined, edi
         return;
       }
       revealPendingSource(navigation);
-    }
+    },
+    readView: (): CellEditorView | undefined => state.current.view
   };
 }
 
@@ -1563,13 +1623,20 @@ function useNotebookPresentation(page: PresentationPage): {
   readonly article: ReturnType<typeof readPreparedArticle> | undefined;
   readonly isPreparing: boolean;
   readonly problem: string | undefined;
+  readonly isStale: boolean;
   readonly onModeChange: (mode: NotebookMode) => void;
+  readonly onUpdate: () => void;
+  readonly noteEdit: () => void;
 } {
   const {checking, runtime, mode, setMode, onAdmissionChange} = page;
   const idPrefix = useId();
   const [snapshot, setSnapshot] = useState<ArticleSnapshot>();
   const [isPreparing, setIsPreparing] = useState(false);
   const [problem, setProblem] = useState<string>();
+  // Whether the editor holds edits the open preview was made before, as a newer version installs.
+  const [isStale, setIsStale] = useState(false);
+  // Several edits of one install, or of one stale turn, announce the line once.
+  const isStaleAnnounced = useRef(false);
 
   useEffect(() => {
     const host = runtime.current;
@@ -1588,23 +1655,20 @@ function useNotebookPresentation(page: PresentationPage): {
     }
   }, [mode, runtime, checking]);
 
-  const changeMode = async (next: NotebookMode): Promise<void> => {
+  /** Prepares Preview of the notebook as the editor holds it, as entering Preview does. */
+  const preview = async (): Promise<void> => {
     const owner = checking.current;
-    if (next === mode || isPreparing || !owner.isOpen) {
+    if (isPreparing || !owner.isOpen) {
       return;
     }
     blurAuthorInput();
-    if (next === 'edit') {
-      onAdmissionChange('edit');
-      setMode('edit');
-      setProblem(undefined);
-      return;
-    }
     const {openings} = owner;
     setIsPreparing(true);
     setProblem(undefined);
     try {
       await enterPreview(page, idPrefix, setSnapshot);
+      isStaleAnnounced.current = false;
+      setIsStale(false);
     } catch (error) {
       if (checkIsOpeningCurrent(owner, openings)) {
         onAdmissionChange('edit');
@@ -1616,11 +1680,37 @@ function useNotebookPresentation(page: PresentationPage): {
       }
     }
   };
+  const changeMode = async (next: NotebookMode): Promise<void> => {
+    if (next === mode || isPreparing || !checking.current.isOpen) {
+      return;
+    }
+    if (next === 'read') {
+      await preview();
+      return;
+    }
+    blurAuthorInput();
+    onAdmissionChange('edit');
+    setMode('edit');
+    setProblem(undefined);
+    isStaleAnnounced.current = false;
+    setIsStale(false);
+  };
   return {
     article: mode === 'read' ? readPreparedArticle(snapshot) : undefined,
     isPreparing,
     problem,
-    onModeChange: next => void changeMode(next)
+    isStale: mode === 'read' && isStale,
+    onModeChange: next => void changeMode(next),
+    onUpdate: () => void preview(),
+    noteEdit: () => {
+      if (mode !== 'read' || isStaleAnnounced.current) {
+        return;
+      }
+      isStaleAnnounced.current = true;
+      setIsStale(true);
+      // A line that mounts holding its words often goes unread, so it's announced as it appears.
+      announce(STALE_PREVIEW);
+    }
   };
 }
 
@@ -1812,12 +1902,27 @@ function renderPreviewNotice(presentation: ReturnType<typeof useNotebookPresenta
     return <p role="status">Preparing preview…</p>;
   }
   if (presentation.problem === undefined) {
-    return undefined;
+    return renderStalePreview(presentation);
   }
   return (
     <div role="alert">
       <p>{presentation.problem}</p>
       <Button onPress={() => presentation.onModeChange('read')}>Retry preview</Button>
+    </div>
+  );
+}
+
+/** The line Preview shows while the editor holds edits made after it, with a way to bring it up to date. */
+function renderStalePreview(presentation: ReturnType<typeof useNotebookPresentation>): ReactNode {
+  if (!presentation.isStale) {
+    return undefined;
+  }
+  return (
+    <div className={stalePreview}>
+      <p>{STALE_PREVIEW}</p>
+      <Button variant="secondary" size="sm" onPress={presentation.onUpdate}>
+        Update preview
+      </Button>
     </div>
   );
 }
@@ -1871,9 +1976,12 @@ function requestNotebookRun(
 }
 
 /**
- * @sideEffect Retains the source, check and editor owners for this notebook opening.
+ * The editor's host, checker and store, and the source, check and editor owners for this notebook opening.
+ * @sideEffect Retains the owners for this notebook opening.
  */
-function useNotebookOpening(notebook: Notebook, checker: NotebookChecker) {
+function useNotebookOpening(notebook: Notebook) {
+  const {host, checker} = useEditor();
+  const store = useEditorStore();
   const [editors] = useState(createEditorRegistry);
   const [mode, setMode] = useState<NotebookMode>('edit');
   const [readerRunId, setReaderRunId] = useState<number>();
@@ -1898,6 +2006,9 @@ function useNotebookOpening(notebook: Notebook, checker: NotebookChecker) {
   // Each editor keeps this service while later renders attach the page's current callbacks.
   const [language] = useState(() => createNotebookLanguage(checker));
   return {
+    host,
+    checker,
+    store,
     editors,
     mode,
     setMode,

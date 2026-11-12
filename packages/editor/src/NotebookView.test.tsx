@@ -7,13 +7,16 @@ import type * as RuntimeModule from '@typerionlabs/runtime';
 import {StrictMode} from 'react';
 import {beforeEach, expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {userEvent} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {createDeferred} from '#/async.fixture.ts';
+import {FOLLOW_QUIET_MS} from '#/draftFollow.ts';
 import {DraftPage} from '#/DraftPage.tsx';
+import {SAVE_DELAY_MS} from '#/draftSaver.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
 import {pressRunAll} from '#/runtimePage.fixture.tsx';
+import {createFollowedHost, withCellSource} from '#/savedInstall.fixture.ts';
 import type {EditorHost} from '#/types/host.ts';
 
 /*
@@ -104,6 +107,42 @@ title: 'Packages'
 library(oddpkg)
 \`\`\`
 `;
+
+const R_NOTEBOOK = `---
+typerion: 1
+title: 'Plots'
+---
+
+\`\`\`r {#plot}
+library(dplyr)
+\`\`\`
+`;
+
+const FOLLOWED_TEXT = `---
+typerion: 1
+title: 'Followed'
+---
+
+\`\`\`ts {#other}
+export const other = 1;
+\`\`\`
+`;
+
+const PIN = {version: '2.2.0', sha256: undefined};
+
+/** A problem of cell `other` with an edit fix, which holds only while the cell is the text it read. */
+const FIXABLE_PROBLEM = {
+  kind: 'cell',
+  cell: 'other',
+  range: undefined,
+  severity: 'error',
+  code: 'TS2304',
+  message: 'Cannot find name.',
+  fixes: [{kind: 'edit', title: 'Import other', edits: [{from: 0, to: 0, insert: '// fixed\n'}]}]
+} as const;
+
+/** The pins a check resolves on a package's first use, as Python's does. */
+const PINNED = {packages: {pypi: {numpy: PIN}}, resolved: {pypi: {numpy: PIN}}};
 
 /*
  * Tests.
@@ -446,6 +485,114 @@ test("a missing R package reads as 1 error on the notebook's line and its cell's
   await vi.waitFor(() => expect(host.run).toHaveBeenCalledTimes(runs + 1));
 });
 
+test('a newer version saved into a SQL cell installs with no DuckDB check and no run', async () => {
+  const {host, saveAsAgent} = createFollowedHost({
+    id: 'queries',
+    text: QUERY_NOTEBOOK,
+    sandboxOrigin: SANDBOX_ORIGIN
+  });
+  await render(<Page host={host} queryClient={new QueryClient()} id="queries" />);
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  state.checks[0]!.resolve(successfulCheck(state.checks[0]!.notebook));
+  const runtime = state.runtimes[0]!.host;
+  await vi.waitFor(() => expect(runtime.run).toHaveBeenCalledTimes(1));
+  const installed = 'select launched from cell.missions';
+
+  await saveAsAgent(notebook => withCellSource(notebook, 'launches', installed));
+  await vi.waitFor(() => expect(state.checks).toHaveLength(2), {timeout: FOLLOW_QUIET_MS * 6});
+  state.checks[1]!.resolve(successfulCheck(state.checks[1]!.notebook));
+  await expect
+    .element(page.getByRole('textbox', {name: 'Source of cell launches'}))
+    .toHaveTextContent(installed);
+  await new Promise(resolve => setTimeout(resolve, FOLLOW_QUIET_MS));
+
+  expect(runtime.checkSql).not.toHaveBeenCalled();
+  expect(runtime.run).toHaveBeenCalledTimes(1);
+});
+
+test("a newer version saved into an R cell installs without reading webR's package index", async () => {
+  const {host, saveAsAgent} = createFollowedHost({
+    id: 'plots',
+    text: R_NOTEBOOK,
+    sandboxOrigin: SANDBOX_ORIGIN
+  });
+  await render(<Page host={host} queryClient={new QueryClient()} id="plots" />);
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  state.checks[0]!.resolve(successfulCheck(state.checks[0]!.notebook));
+  const runtime = state.runtimes[0]!.host;
+  await vi.waitFor(() => expect(runtime.run).toHaveBeenCalledTimes(1));
+  const installed = 'library(dplyr)\nlibrary(ggplot2)';
+
+  await saveAsAgent(notebook => withCellSource(notebook, 'plot', installed));
+  await vi.waitFor(() => expect(state.checks).toHaveLength(2), {timeout: FOLLOW_QUIET_MS * 6});
+  state.checks[1]!.resolve(successfulCheck(state.checks[1]!.notebook));
+  await expect
+    .poll(() => document.querySelector('.cm-content[aria-label="Source of cell plot"]')?.textContent)
+    .toContain('ggplot2');
+  await new Promise(resolve => setTimeout(resolve, FOLLOW_QUIET_MS));
+
+  expect(runtime.checkRPackages).not.toHaveBeenCalled();
+});
+
+test('two followers whose checks each pin the same package over an installed version save it once, with no conflict', async () => {
+  const {host, store, saveAsAgent} = createFollowedHost({
+    id: OTHER_ID,
+    text: FOLLOWED_TEXT,
+    sandboxOrigin: SANDBOX_ORIGIN
+  });
+  await render(
+    <>
+      <Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />
+      <Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />
+    </>
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(2));
+  for (const checked of state.checks) {
+    checked.resolve(successfulCheck(checked.notebook));
+  }
+  const installed = await saveAsAgent(notebook => ({...notebook, title: 'Installed'}));
+  await vi.waitFor(() => expect(state.checks).toHaveLength(4), {timeout: FOLLOW_QUIET_MS * 6});
+  const save = vi.spyOn(store, 'save');
+
+  for (const checked of state.checks.slice(2)) {
+    checked.resolve({kind: 'checked', result: {...successfulResult(checked.notebook), lockUpdates: PINNED}});
+  }
+
+  await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2), {timeout: SAVE_DELAY_MS * 4});
+  const answers = await Promise.all(save.mock.results.map(result => result.value));
+  expect(save.mock.calls.map(([, , over]) => over)).toEqual([installed, installed]);
+  expect(answers).toEqual([answers[0], answers[0]]);
+  expect(answers[0]).toMatchObject({kind: 'saved'});
+  expect((await store.readSaved(OTHER_ID))?.savedText).toContain('numpy');
+  await new Promise(resolve => setTimeout(resolve, SAVE_DELAY_MS * 2));
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(page.getByRole('button', {name: 'Keep mine'}).query()).toBeNull();
+});
+
+test('a fix offered before an install does nothing to the text the install put in its cell', async () => {
+  const {host, saveAsAgent} = createFollowedHost({
+    id: OTHER_ID,
+    text: FOLLOWED_TEXT,
+    sandboxOrigin: SANDBOX_ORIGIN
+  });
+  await render(<Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />);
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  const opened = state.checks[0]!;
+  opened.resolve({
+    kind: 'checked',
+    result: {...successfulResult(opened.notebook), problems: [FIXABLE_PROBLEM]}
+  });
+  const fix = page.getByRole('button', {name: 'Import other', exact: true});
+  await expect.element(fix).toBeVisible();
+  const installed = 'export const other = 2;';
+
+  await saveAsAgent(notebook => withCellSource(notebook, 'other', installed));
+  await expect.poll(() => readEditorSource('other'), {timeout: FOLLOW_QUIET_MS * 6}).toBe(installed);
+  await userEvent.click(fix);
+
+  expect(readEditorSource('other')).toBe(installed);
+});
+
 test('Retry replaces both the failed host and its iframe and forwards package URLs again', async () => {
   const screen = await render(
     <Page
@@ -694,19 +841,26 @@ test.each(['rows', 'match'] as const)(
   }
 );
 
+function readEditorSource(cellName: string): string | undefined {
+  return (
+    document.querySelector(`.cm-content[aria-label="Source of cell ${cellName}"]`)?.textContent ?? undefined
+  );
+}
+
 function successfulCheck(notebook: Notebook): CheckOutcome {
+  return {kind: 'checked', result: successfulResult(notebook)};
+}
+
+function successfulResult(notebook: Notebook): Extract<CheckOutcome, {kind: 'checked'}>['result'] {
   return {
-    kind: 'checked',
-    result: {
-      problems: [],
-      lockAdditions: {},
-      packageFailures: [],
-      built: {
-        javascriptByCell: new Map(notebook.cells.map(cell => [cell.name, cell.source])),
-        moduleUrlByPackage: new Map([['example', 'https://esm.sh/example@1.0.0']]),
-        definitionPositionsByCell: new Map(),
-        valueExportsByCell: new Map()
-      }
+    problems: [],
+    lockAdditions: {},
+    packageFailures: [],
+    built: {
+      javascriptByCell: new Map(notebook.cells.map(cell => [cell.name, cell.source])),
+      moduleUrlByPackage: new Map([['example', 'https://esm.sh/example@1.0.0']]),
+      definitionPositionsByCell: new Map(),
+      valueExportsByCell: new Map()
     }
   };
 }

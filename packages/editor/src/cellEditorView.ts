@@ -3,7 +3,13 @@
  * buttons before the editor's code has arrived, and a server render never loads it.
  */
 
-import {autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap} from '@codemirror/autocomplete';
+import {
+  autocompletion,
+  closeBrackets,
+  closeBracketsKeymap,
+  closeCompletion,
+  completionKeymap
+} from '@codemirror/autocomplete';
 import {defaultKeymap, history, historyKeymap, indentWithTab} from '@codemirror/commands';
 import {javascript} from '@codemirror/lang-javascript';
 import {markdown} from '@codemirror/lang-markdown';
@@ -19,7 +25,7 @@ import {
 import type {StreamParser, StringStream} from '@codemirror/language';
 import {setDiagnostics} from '@codemirror/lint';
 import type {Diagnostic} from '@codemirror/lint';
-import {Compartment, EditorSelection, EditorState} from '@codemirror/state';
+import {Compartment, EditorSelection, EditorState, Transaction} from '@codemirror/state';
 import type {Extension} from '@codemirror/state';
 import {drawSelection, EditorView, keymap, lineNumbers, tooltips} from '@codemirror/view';
 import {tags} from '@lezer/highlight';
@@ -31,7 +37,7 @@ import {cursorHover, goToDefinition, languageCompletionSources, languageHover} f
 import {languageKeymap} from '#/languageKeymap.ts';
 import {scrollClearOfOverlays} from '#/overlayClearance.ts';
 import {rLanguage} from '#/rLanguage.ts';
-import {QUIET_REVEAL_USER_EVENT, signatureHelp} from '#/signatureHelp.ts';
+import {QUIET_REVEAL_USER_EVENT, signatureHelp, SOURCE_INSTALL_USER_EVENT} from '#/signatureHelp.ts';
 import {sqlCompletionSource} from '#/sqlCompletion.ts';
 import {symbolReferences} from '#/symbolReferences.ts';
 import {symbolRename} from '#/symbolRename.ts';
@@ -119,6 +125,7 @@ export function createCellEditorView(options: {
   const {parent, source, label, language, keyBindings, onSourceChange, onRun, languageService} = options;
   const labelCompartment = new Compartment();
   const keyBindingsCompartment = new Compartment();
+  const historyCompartment = new Compartment();
   let appliedKeyBindings = keyBindings;
   const cursorScroll: {frame: number | undefined} = {frame: undefined};
   // Tooltips are made as they open, too late for a screen reader to notice them. This region is there
@@ -139,7 +146,7 @@ export function createCellEditorView(options: {
       extensions: [
         language === 'md' ? [] : lineNumbers(),
         language === 'md' || language === 'bibtex' ? EditorView.lineWrapping : [],
-        history(),
+        historyCompartment.of(history()),
         drawSelection(),
         indentOnInput(),
         bracketMatching(),
@@ -251,6 +258,26 @@ export function createCellEditorView(options: {
       }
     },
     focus: () => view.focus(),
+    replaceSource: next => {
+      const current = view.state.doc.toString();
+      if (next === current) {
+        return;
+      }
+      // Dropping the history and adding it back starts it afresh, so no step the person made maps
+      // through the installed text, and undo can't bring back what it replaced.
+      view.dispatch({
+        changes: computeSourceChange(current, next),
+        annotations: Transaction.addToHistory.of(false),
+        userEvent: SOURCE_INSTALL_USER_EVENT,
+        effects: historyCompartment.reconfigure([])
+      });
+      view.dispatch({effects: historyCompartment.reconfigure(history())});
+      closeCompletion(view);
+    },
+    readSelection: () => {
+      const {anchor, head} = view.state.selection.main;
+      return {from: anchor, to: head};
+    },
     destroy: () => {
       languageService?.cancel();
       view.contentDOM.removeEventListener(VIM_ENTER_EVENT, enter);
@@ -261,6 +288,39 @@ export function createCellEditorView(options: {
       liveRegion.remove();
     }
   };
+}
+
+/**
+ * The one change that turns `current` into `next`, spanning only what differs between them, so a caret
+ * outside it stays where it was.
+ */
+function computeSourceChange(
+  current: string,
+  next: string
+): {readonly from: number; readonly to: number; readonly insert: string} {
+  const from = countSharedStart(current, next);
+  const end = countSharedEnd(current.slice(from), next.slice(from));
+  return {from, to: current.length - end, insert: next.slice(from, next.length - end)};
+}
+
+function countSharedStart(first: string, second: string): number {
+  const limit = Math.min(first.length, second.length);
+  for (let index = 0; index < limit; index += 1) {
+    if (first[index] !== second[index]) {
+      return index;
+    }
+  }
+  return limit;
+}
+
+function countSharedEnd(first: string, second: string): number {
+  const limit = Math.min(first.length, second.length);
+  for (let index = 0; index < limit; index += 1) {
+    if (first[first.length - 1 - index] !== second[second.length - 1 - index]) {
+      return index;
+    }
+  }
+  return limit;
 }
 
 function computeLanguageFeatures(

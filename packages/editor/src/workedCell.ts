@@ -86,7 +86,8 @@ export function pickWorkedCell(
 
 /**
  * The cell whose checked source changed this time from the one it had before, among those that have
- * changed since they opened, or none.
+ * changed since they opened, or none. A source a newer saved version installed is no edit, as the
+ * opened one isn't.
  * @sideEffect Records each cell's latest checked source in `sources`.
  */
 function readEditedCell(cells: CellEntries, sources: CheckedSources): string | undefined {
@@ -102,7 +103,7 @@ function readEditedCell(cells: CellEntries, sources: CheckedSources): string | u
     }
     const isChanged = known.latest !== source;
     known.latest = source;
-    return isChanged && source !== known.opened ? [entry.name] : [];
+    return isChanged && source !== known.opened && source !== entry.installedSource ? [entry.name] : [];
   });
   return edited.at(-1);
 }

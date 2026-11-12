@@ -13,7 +13,7 @@ import {IconButton} from '#/IconButton.tsx';
 import {emulateReaderMode, READER_MODES} from '#/media.fixture.ts';
 import {NativeButton} from '#/NativeButton.tsx';
 import {expectOverlayFeedback} from '#/overlayFeedback.fixture.ts';
-import {emulateTouchScreen, moveMouse} from '#/pointer.fixture.ts';
+import {emulateTouchScreen, moveMouse, readTouchReach} from '#/pointer.fixture.ts';
 import {Popover} from '#/Popover.tsx';
 
 /*
@@ -37,6 +37,9 @@ const NEIGHBOR_WIDTH = 96;
 const ICON_COARSE = {sm: 28, md: 44} as const;
 
 const LONGEST_WORD = 'notebooks';
+
+/** A finger's reach, `touchTarget`. */
+const TOUCH_TARGET_PX = 44;
 
 const WORDS_LABEL = `Open ${LONGEST_WORD} here`;
 
@@ -109,6 +112,15 @@ test.each(['sm', 'md'] as const)(
     await expect.poll(() => readSides(button)).toEqual([ICON_COARSE[size], ICON_COARSE[size]]);
   }
 );
+
+test("a small button keeps its face on a touch screen and reaches a finger's size past it", async () => {
+  await emulateTouchScreen();
+  const screen = await render(<Button size="sm">Update</Button>);
+  const button = screen.getByRole('button', {name: 'Update'}).element();
+
+  expect(button.getBoundingClientRect().height).toBe(HEIGHTS.sm.coarse);
+  expect(readTouchReach(button).height).toBe(TOUCH_TARGET_PX);
+});
 
 test('a label longer than its container wraps inside it, with room above and below its lines', async () => {
   const screen = await render(

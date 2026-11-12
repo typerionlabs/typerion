@@ -97,7 +97,11 @@ export type NotebookStore = {
   readonly open: (id: string) => Promise<NotebookOpening | undefined>;
   /** Reads canonical source and version without adopting or deleting recovery journals. */
   readonly readSaved: (id: string) => Promise<NotebookOpening | undefined>;
-  /** Writes canonical content. The active editor owns journal rebasing and cleanup. */
+  /**
+   * Writes canonical content. The active editor owns journal rebasing and cleanup. A save whose text
+   * equals the stored version's answers `saved` with that version, whatever its base, so two editors
+   * saving the same text converge instead of meeting a conflict.
+   */
   readonly save: (id: string, text: string, over: string) => Promise<SaveAnswer>;
   /**
    * Synchronous, for a page going away, which can't wait for a save. The next `open` takes it. Best

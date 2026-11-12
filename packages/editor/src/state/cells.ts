@@ -23,6 +23,11 @@ export type CellEntry = {
   readonly checked: CheckedCell | undefined;
   /** The value names the newest check that built found this cell exporting. */
   readonly valueExports: string[] | undefined;
+  /**
+   * The source a newer saved version put in this cell, or `undefined` when none has. A check of exactly
+   * this source isn't the person's edit, so nothing they didn't do starts a download on its account.
+   */
+  readonly installedSource: string | undefined;
 };
 
 /** A cell's problems in the source a check read. Plain arrays, as the store keeps its state. */
@@ -43,7 +48,8 @@ const FRESH_ENTRY = {
   isEditedSinceRun: false,
   runBlock: undefined,
   checked: undefined,
-  valueExports: undefined
+  valueExports: undefined,
+  installedSource: undefined
 } as const;
 
 const initialState = {
@@ -79,6 +85,14 @@ export const cellsSlice = createSlice({
     cellEdited: (state, action: PayloadAction<string>) => {
       const cell = state.entities[action.payload];
       if (cell !== undefined) {
+        cell.isEditedSinceRun = true;
+      }
+    },
+    /** A newer saved version put `source` in the cell, which marks it edited since its run as typing does. */
+    cellSourceInstalled: (state, action: PayloadAction<{readonly name: string; readonly source: string}>) => {
+      const cell = state.entities[action.payload.name];
+      if (cell !== undefined) {
+        cell.installedSource = action.payload.source;
         cell.isEditedSinceRun = true;
       }
     },
@@ -141,7 +155,7 @@ export const cellsSlice = createSlice({
   }
 });
 
-export const {notebookOpened, cellEdited, runStarted, runBlocked} = cellsSlice.actions;
+export const {notebookOpened, cellEdited, cellSourceInstalled, runStarted, runBlocked} = cellsSlice.actions;
 
 export const {selectCell, selectRunNotice} = cellsSlice.selectors;
 

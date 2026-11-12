@@ -172,6 +172,15 @@ export const notebookSlice = createSlice({
       }
       state.rows.ids = state.rows.ids.toSpliced(from, 1).toSpliced(to, 0, id);
     },
+    /** The rows in a new order, which names each row once. Any other list leaves the order alone. */
+    cellsOrdered: (state, action: PayloadAction<readonly string[]>) => {
+      const ids = action.payload;
+      const isSameRows =
+        ids.length === state.rows.ids.length && ids.every(id => Object.hasOwn(state.rows.entities, id));
+      if (isSameRows && new Set(ids).size === ids.length) {
+        state.rows.ids = [...ids];
+      }
+    },
     cellRenamed: (
       state,
       action: PayloadAction<{readonly id: string; readonly from: string; readonly to: string}>
@@ -199,6 +208,18 @@ export const notebookSlice = createSlice({
       row.cell.key = settings.key;
       row.cell.set = [...settings.set];
       row.cell.types = settings.types.map(entry => ({...entry}));
+    },
+    /**
+     * The cell's fields other than its name, source and `read` parts, as `cell` has them, such as its
+     * classes, attributes and shell. A cell of another language keeps its own.
+     */
+    cellFieldsChanged: (state, action: PayloadAction<{readonly id: string; readonly cell: Cell}>) => {
+      const {id, cell} = action.payload;
+      const row = state.rows.entities[id];
+      if (row !== undefined && row.cell.language === cell.language) {
+        const kept = {name: row.cell.name, source: row.cell.source, read: row.cell.read};
+        rowsAdapter.updateOne(state.rows, {id, changes: {cell: {...cell, ...kept}}});
+      }
     },
     /** Prose follows typing. External edits also update code that has no mounted editor. */
     cellSourceSet: (state, action: PayloadAction<{readonly id: string; readonly source: string}>) => {
@@ -229,8 +250,10 @@ export const {
   cellAdded,
   cellRemoved,
   cellMoved,
+  cellsOrdered,
   cellRenamed,
   cellSourceSet,
+  cellFieldsChanged,
   dataCellChanged
 } = notebookSlice.actions;
 

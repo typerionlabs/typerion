@@ -35,6 +35,9 @@ type OpenHelp = {
 /** A background source selection must not refresh or announce signature feedback. */
 export const QUIET_REVEAL_USER_EVENT = 'select.reveal.quiet';
 
+/** A source a newer saved version put in place. Help about the text it replaced no longer holds. */
+export const SOURCE_INSTALL_USER_EVENT = 'install';
+
 /** The class on the tooltip, which the editor's theme styles. */
 const SIGNATURE_CLASS = 'cm-typerion-signature';
 
@@ -58,11 +61,16 @@ export function signatureHelp(
 ): Extension {
   const field = defineTooltipField<OpenHelp>({
     set: setHelp,
-    carry: (open, transaction) => ({
-      help: open.help,
-      pos: transaction.changes.mapPos(open.pos),
-      hasCurrentParameter: open.hasCurrentParameter && !checkCrossesArgumentBoundary(transaction)
-    }),
+    carry: (open, transaction) => {
+      if (transaction.isUserEvent(SOURCE_INSTALL_USER_EVENT)) {
+        return undefined;
+      }
+      return {
+        help: open.help,
+        pos: transaction.changes.mapPos(open.pos),
+        hasCurrentParameter: open.hasCurrentParameter && !checkCrossesArgumentBoundary(transaction)
+      };
+    },
     show: open => computeTooltip(open, highlighter, dismiss)
   });
 
@@ -134,7 +142,12 @@ export function signatureHelp(
 
     return {
       update: (update: ViewUpdate) => {
-        if (update.transactions.some(transaction => transaction.isUserEvent(QUIET_REVEAL_USER_EVENT))) {
+        const isQuiet = update.transactions.some(
+          transaction =>
+            transaction.isUserEvent(QUIET_REVEAL_USER_EVENT) ||
+            transaction.isUserEvent(SOURCE_INSTALL_USER_EVENT)
+        );
+        if (isQuiet) {
           flight.revision++;
           flight.next = undefined;
           return;

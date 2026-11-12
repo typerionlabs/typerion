@@ -17,6 +17,7 @@ import {
   cellAdded,
   cellMoved,
   cellReadPartsChanged,
+  cellsOrdered,
   cellRemoved,
   cellRenamed,
   previewChanged,
@@ -56,8 +57,15 @@ export type AuthoringPage = {
 export type NotebookAuthoring = {
   /** Adds and focuses a cell, or returns why no cell can be added. */
   readonly add: (afterId: string | undefined, language: CellLanguage) => string | undefined;
+  /** Removes the cell and focuses its neighbour. */
   readonly remove: (row: CellRow) => void;
   readonly move: (row: CellRow, step: CellStep) => void;
+  /** Adds `cell` as it is, name and source, after the row `afterId`, leaving focus where it is. */
+  readonly insert: (afterId: string | undefined, cell: Cell) => void;
+  /** Removes the cell, leaving focus where it is. */
+  readonly drop: (row: CellRow) => void;
+  /** Puts the cells in the order of `names`, which names each of them once. */
+  readonly order: (names: readonly string[]) => void;
   /** Why `typed` can't name the cell, or `undefined` when it can. */
   readonly validateName: (row: CellRow, typed: string) => string | undefined;
   /**
@@ -80,6 +88,11 @@ export function createCellAuthoring(page: AuthoringPage): NotebookAuthoring {
     return selectShape(state, page.notebookId) === undefined ? [] : selectRows(state);
   };
   const readNames = (): readonly string[] => readRows().map(row => row.cell.name);
+  const drop = (row: CellRow): void => {
+    page.dispatch(cellRemoved({id: row.id, name: row.cell.name}));
+    page.writeSource(row.cell.name, undefined);
+    page.noteCellsChange();
+  };
 
   return {
     add: (afterId: string | undefined, language: CellLanguage): string | undefined => {
@@ -113,15 +126,24 @@ export function createCellAuthoring(page: AuthoringPage): NotebookAuthoring {
       const rows = readRows();
       const index = rows.findIndex(candidate => candidate.id === row.id);
       const neighbour = rows[index + 1] ?? rows[index - 1];
-      page.dispatch(cellRemoved({id: row.id, name: row.cell.name}));
-      page.writeSource(row.cell.name, undefined);
-      page.noteCellsChange();
+      drop(row);
       if (neighbour !== undefined) {
         page.focusCell(neighbour.cell.name);
       }
     },
     move: (row: CellRow, step: CellStep): void => {
       page.dispatch(cellMoved({id: row.id, step}));
+      page.noteCellsChange();
+    },
+    insert: (afterId, cell): void => {
+      page.writeSource(cell.name, cell.source);
+      page.dispatch(cellAdded({afterId, cell}));
+      page.noteCellsChange();
+    },
+    drop,
+    order: (names): void => {
+      const idsByName = new Map(readRows().map(row => [row.cell.name, row.id]));
+      page.dispatch(cellsOrdered(names.flatMap(name => idsByName.get(name) ?? [])));
       page.noteCellsChange();
     },
     validateName: (row: CellRow, typed: string): string | undefined =>

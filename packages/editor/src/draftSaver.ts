@@ -32,6 +32,11 @@ export type DraftSaver = {
   readonly checkHasUnsavedText: () => boolean;
   /** The version the next save goes over: the opened one, or the last one this editor saved. */
   readonly readVersion: () => string;
+  /**
+   * Settles the editor at a newer saved version installed in place, whose canonical `text` it now holds,
+   * with no save sent. The journals it held belonged to the replaced text, so they go, and none is written.
+   */
+  readonly markInstalled: (version: string, text: string) => void;
 };
 
 export const SAVE_DELAY_MS = 800;
@@ -351,7 +356,31 @@ export function createDraftSaver(
       store.isCreationPending?.(opening.id) !== true &&
       !checkHasUnsavedText(),
     checkHasUnsavedText,
-    readVersion: () => state.version
+    readVersion: () => state.version,
+    markInstalled: (version, text) => {
+      if (!isLive()) {
+        return;
+      }
+      clearTimeout(state.restTimer);
+      clearTimeout(state.retryTimer);
+      state.version = version;
+      state.savedVersion = version;
+      state.savedText = text;
+      state.text = text;
+      state.readText = undefined;
+      state.conflict = undefined;
+      state.error = undefined;
+      state.failureRevision = undefined;
+      for (const journal of state.journals) {
+        store.dropJournal(opening.id, journal);
+      }
+      state.journals = [];
+      if (state.journaledText !== undefined) {
+        state.journaledText = undefined;
+        store.dropJournal(opening.id);
+      }
+      show({kind: 'saved'});
+    }
   };
 
   function checkHasUnsavedText(): boolean {

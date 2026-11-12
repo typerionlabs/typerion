@@ -9,6 +9,13 @@ export type CellSourceView = {
   /** Select quietly, or also focus and scroll to the span for an explicit navigation request. */
   readonly reveal: (span: CellSpan, intent: 'focus' | 'select', announcement?: string) => void;
   readonly focus: () => void;
+  /**
+   * Replaces the whole source with a version installed under the person, not their edit. It's kept out of
+   * undo history, which starts afresh.
+   */
+  readonly replaceSource: (source: string) => void;
+  /** The selection as offsets in the source, `from` its anchor and `to` its head, or none to restore. */
+  readonly readSelection: () => CellSpan | undefined;
 };
 
 /** The source editor's connection to the notebook, independent of its editing surface. */

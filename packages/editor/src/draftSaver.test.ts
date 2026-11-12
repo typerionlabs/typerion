@@ -484,6 +484,42 @@ test('a conflict opening pairs the saved text with the confirmed current version
   expect(saver.readSavedSnapshot()).toEqual({notebookId: 'a', text: 'v1', version: '7'});
 });
 
+test('an install settles the saver at the installed version, with no save sent and no journal written', async () => {
+  const refused: SaveAnswer = {kind: 'refused', message: 'Storage is full.'};
+  const store = createFakeStore([refused, refused]);
+  const states: SaveState[] = [];
+  const saver = createDraftSaver(
+    store,
+    {...OPENING, text: 'recovered', journals: ['older-page']},
+    state => states.push(state),
+    () => true
+  );
+  saver.start();
+  await vi.advanceTimersByTimeAsync(0);
+  saver.leave();
+  await saver.suspend();
+  expect(store.journal).toHaveBeenCalledOnce();
+  store.save.mockClear();
+  store.journal.mockClear();
+  saver.edit(() => 'the install, as its own edits wrote it');
+
+  saver.markInstalled('5', 'installed');
+  saver.resume();
+  await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS * 2);
+
+  expect(store.save).not.toHaveBeenCalled();
+  expect(store.journal).not.toHaveBeenCalled();
+  expect(store.dropJournal).toHaveBeenCalledWith('a', 'older-page');
+  expect(store.dropJournal).toHaveBeenCalledWith('a');
+  expect(saver.checkIsSettled()).toBe(true);
+  expect(saver.readVersion()).toBe('5');
+  expect(saver.readSavedSnapshot()).toEqual({notebookId: 'a', text: 'installed', version: '5'});
+  expect(states.at(-1)).toEqual({kind: 'saved'});
+  saver.edit(() => 'mine');
+  await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+  expect(store.save).toHaveBeenCalledExactlyOnceWith('a', 'mine', '5');
+});
+
 /*
  * Helpers.
  */

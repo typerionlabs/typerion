@@ -16,6 +16,11 @@ export type EditorRegistry = {
   readonly subscribeToReveals: (cellName: string, listener: () => void) => () => void;
   /** Gives the cell's editor the focus once it loads, as a new cell's does. */
   readonly focusOnLoad: (cellName: string) => void;
+  /**
+   * Puts back a selection and the focus in the cell's editor once it loads, without scrolling, so a
+   * rebuilt page holds the reader where they were. A person's gesture before then drops it.
+   */
+  readonly restoreOnLoad: (cellName: string, selection: CellSpan) => void;
   /** Reserves deferred focus for a source editor outside the cell map. */
   readonly claimFocus: (owner: symbol) => void;
   /** Takes this owner's focus without disturbing a newer owner. */
@@ -39,7 +44,17 @@ export function createEditorRegistry(): EditorRegistry {
   const views = new Map<string, CellSourceView>();
   const reveals = new Map<string, CellSpan>();
   const registrations = new Map<string, RevealRegistration>();
-  const waiting: {focus: FocusTarget | undefined} = {focus: undefined};
+  const waiting: {
+    focus: FocusTarget | undefined;
+    restore: {cellName: string; selection: CellSpan} | undefined;
+  } = {focus: undefined, restore: undefined};
+
+  /** @sideEffect Selects quietly, then focuses, which scrolls nothing. */
+  function restore(view: CellSourceView, selection: CellSpan): void {
+    waiting.restore = undefined;
+    view.reveal(selection, 'select');
+    view.focus();
+  }
 
   /** @sideEffect Consumes only this target's pending focus. */
   function takeFocus(target: FocusTarget): 'focus' | 'select' {
@@ -57,6 +72,13 @@ export function createEditorRegistry(): EditorRegistry {
         return;
       }
       views.set(cellName, view);
+      if (waiting.restore?.cellName === cellName) {
+        // The restore stands in for whatever else waited for this editor.
+        reveals.delete(cellName);
+        takeFocus(cellName);
+        restore(view, waiting.restore.selection);
+        return;
+      }
       const reveal = reveals.get(cellName);
       reveals.delete(cellName);
       const intent = takeFocus(cellName);
@@ -100,12 +122,22 @@ export function createEditorRegistry(): EditorRegistry {
       }
       registrations.get(cellName)?.listener();
     },
+    restoreOnLoad: (cellName, selection) => {
+      const view = views.get(cellName);
+      if (view !== undefined) {
+        restore(view, selection);
+        return;
+      }
+      waiting.restore = {cellName, selection};
+      registrations.get(cellName)?.listener();
+    },
     claimFocus: owner => {
       waiting.focus = owner;
     },
     consumeFocus: takeFocus,
     cancelPendingFocus: () => {
       waiting.focus = undefined;
+      waiting.restore = undefined;
     },
     rename: (from, to) => {
       const view = views.get(from);

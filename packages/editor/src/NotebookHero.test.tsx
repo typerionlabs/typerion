@@ -72,6 +72,20 @@ test('resizing the page refits wrapped text without another edit', async () => {
   expect(field.clientHeight).toBeGreaterThanOrEqual(field.scrollHeight);
 });
 
+test('a title and description set from outside the fields replace what they show', async () => {
+  const hero = (title: string, summary: string) => (
+    <NotebookHero title={title} summary={summary} onTitleChange={vi.fn()} onSummaryChange={vi.fn()} />
+  );
+  const screen = await render(hero('Opened', 'As opened'));
+
+  await screen.rerender(hero('Installed', 'As installed'));
+
+  await expect.element(screen.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue('Installed');
+  await expect
+    .element(screen.getByRole('textbox', {name: 'Description', exact: true}))
+    .toHaveValue('As installed');
+});
+
 /*
  * Helpers.
  */

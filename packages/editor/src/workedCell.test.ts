@@ -36,11 +36,22 @@ test('a cell edited back to how it opened counts as not edited', () => {
   expect(pickWorkedCell(readEntries({a: 'one'}), sources, undefined, undefined)).toBeUndefined();
 });
 
+test('a source a newer saved version installed is no edit, so it picks no cell', () => {
+  const sources: Sources = new Map();
+  pickWorkedCell(readEntries({a: 'one'}), sources, undefined, undefined);
+
+  expect(pickWorkedCell(readEntries({a: 'two'}, {a: 'two'}), sources, undefined, undefined)).toBeUndefined();
+  expect(pickWorkedCell(readEntries({a: 'two!'}, {a: 'two'}), sources, undefined, undefined)).toBe('a');
+});
+
 /*
  * Helpers.
  */
 
-function readEntries(sources: Readonly<Record<string, string>>): Record<string, CellEntry> {
+function readEntries(
+  sources: Readonly<Record<string, string>>,
+  installed: Readonly<Record<string, string>> = {}
+): Record<string, CellEntry> {
   return Object.fromEntries(
     Object.entries(sources).map(([name, source]) => [
       name,
@@ -49,7 +60,8 @@ function readEntries(sources: Readonly<Record<string, string>>): Record<string, 
         isEditedSinceRun: false,
         runBlock: undefined,
         checked: {problems: [], source},
-        valueExports: undefined
+        valueExports: undefined,
+        installedSource: installed[name]
       }
     ])
   );

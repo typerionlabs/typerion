@@ -89,6 +89,12 @@ function HeroField({
 }) {
   const isHydrated = useIsHydrated();
   const [text, setText] = useState(value);
+  // A value set from outside the field, as a newer saved version's, replaces what it shows.
+  const [heldValue, setHeldValue] = useState(value);
+  if (value !== heldValue) {
+    setHeldValue(value);
+    setText(value);
+  }
   const box = useRef<HTMLTextAreaElement>(null);
   const countId = useId();
   const isCancelled = useRef(false);

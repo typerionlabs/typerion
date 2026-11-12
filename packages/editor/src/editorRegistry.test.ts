@@ -117,6 +117,49 @@ test('an attachment consumes its focus intent before dispatch can request anothe
   expect(next.focus).toHaveBeenCalledOnce();
 });
 
+test('a restore waits for its editor, then selects quietly and focuses, which scrolls nothing', () => {
+  const registry = createEditorRegistry();
+  const view = createView();
+  registry.restoreOnLoad('kept', {from: 4, to: 2});
+
+  registry.attach('kept', view);
+
+  expect(view.reveal).toHaveBeenCalledExactlyOnceWith({from: 4, to: 2}, 'select');
+  expect(view.focus).toHaveBeenCalledOnce();
+  const remounted = createView();
+  registry.attach('kept', remounted);
+  expect(remounted.focus).not.toHaveBeenCalled();
+});
+
+test('a gesture before the editor loads drops its restore', () => {
+  const registry = createEditorRegistry();
+  const view = createView();
+  registry.restoreOnLoad('kept', {from: 4, to: 2});
+  registry.cancelPendingFocus();
+
+  registry.attach('kept', view);
+
+  expect(view.reveal).not.toHaveBeenCalled();
+  expect(view.focus).not.toHaveBeenCalled();
+});
+
+test('a restore consumes the reveal and focus that waited for its editor, so a remount replays neither', () => {
+  const registry = createEditorRegistry();
+  const view = createView();
+  registry.reveal('kept', {from: 1, to: 3});
+  registry.focusOnLoad('kept');
+  registry.restoreOnLoad('kept', {from: 4, to: 2});
+  registry.attach('kept', view);
+  registry.attach('kept', undefined);
+
+  const remounted = createView();
+  registry.attach('kept', remounted);
+
+  expect(view.reveal).toHaveBeenCalledExactlyOnceWith({from: 4, to: 2}, 'select');
+  expect(remounted.reveal).not.toHaveBeenCalled();
+  expect(remounted.focus).not.toHaveBeenCalled();
+});
+
 /*
  * Helpers.
  */
@@ -125,6 +168,8 @@ function createView(): CellSourceView {
   return {
     applyEdits: vi.fn(),
     reveal: vi.fn(),
-    focus: vi.fn()
+    focus: vi.fn(),
+    replaceSource: vi.fn(),
+    readSelection: vi.fn()
   };
 }

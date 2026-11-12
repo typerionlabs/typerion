@@ -740,6 +740,48 @@ test("a closed page's save landing after a reload adopted its journal is no conf
   await vi.waitFor(() => expect(states.at(-1)).toEqual({kind: 'saved'}));
 });
 
+test('two followers that each install a version and save the same new pin over it converge on one save', async () => {
+  const agent = createBrowserStore();
+  const {id} = await agent.create();
+  const opened = (await agent.open(id))!;
+  const notebook = readNotebookFile(opened.text).notebook!;
+  const installed = writeNotebookFile({...notebook, title: 'Installed'});
+  const answer = await agent.save(id, installed, opened.version);
+  if (answer.kind !== 'saved') {
+    throw new Error("The agent's save must land.");
+  }
+  const pinned = writeNotebookFile({
+    ...readNotebookFile(installed).notebook!,
+    lock: {...notebook.lock, packages: {pypi: {numpy: {version: '2.2.0', sha256: undefined}}}}
+  });
+  const followers = [createBrowserStore(), createBrowserStore()].map(store => {
+    const states: SaveState[] = [];
+    const save = vi.spyOn(store, 'save');
+    const saver = createDraftSaver(
+      store,
+      opened,
+      state => states.push(state),
+      () => true
+    );
+    saver.markInstalled(answer.version, installed);
+    return {saver, save, states};
+  });
+
+  for (const {saver} of followers) {
+    saver.edit(() => pinned);
+    await saver.save();
+  }
+
+  const kept = (await agent.readSaved(id))!;
+  expect(kept.savedText).toBe(pinned);
+  for (const {saver, save, states} of followers) {
+    expect(save).toHaveBeenCalledExactlyOnceWith(id, pinned, answer.version);
+    expect(states.at(-1)).toEqual({kind: 'saved'});
+    expect(saver.checkIsSettled()).toBe(true);
+    expect(saver.readVersion()).toBe(kept.version);
+  }
+});
+
 /*
  * Helpers.
  */
