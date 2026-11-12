@@ -92,8 +92,12 @@ function ReaderSession({
       source.program.moduleUrlByPackage,
       source.sources,
       admission,
-      source.program.imports
+      source.program.imports,
+      sandboxOrigin
     );
+    if (nextRunId === undefined) {
+      return;
+    }
     const names = new Set<string>();
     for (const cell of program) {
       names.add(cell.name);

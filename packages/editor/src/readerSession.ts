@@ -22,20 +22,38 @@ import type {useNotebookRuntime} from '#/useNotebookRuntime.ts';
 
 const NO_TEXT_EXPRESSIONS: readonly string[] = [];
 
-/** @sideEffect Admits a complete program and captures its text before any native result can arrive. */
+/**
+ * What the page says when the runtime refuses a run the editor built. Only a fault in Typerion makes
+ * one, so it names no cell and asks only for what fixes a stuck runtime.
+ */
+const REFUSED_RUN =
+  'This notebook couldn’t start running. It’s a fault in Typerion. Reload the page and run it again.';
+
+/**
+ * Admits a complete program and captures its text before any native result can arrive. A run the
+ * runtime refuses starts nothing and says so on the page, with the runtime's own reason in the console
+ * beside `notebook`, which names the notebook there.
+ * @returns The run's id, or `undefined` when no run started.
+ * @sideEffect Starts a run, or logs its refusal, and updates the run state.
+ */
 export function runReaderProgram(
   session: ReturnType<typeof useNotebookRuntime>,
   cells: readonly RunCell[],
   moduleUrlByPackage: ReadonlyMap<string, string>,
   sources: RunSources,
   admission: 'near' | 'all',
-  dependencies: RunDependencies | undefined
-): number {
+  dependencies: RunDependencies | undefined,
+  notebook: string
+): number | undefined {
   const runtime = session.runtimeRef.current;
   if (runtime === undefined) {
     throw new Error('The notebook runtime is unavailable.');
   }
-  const runId = startRun(runtime, cells, moduleUrlByPackage, admission, dependencies);
+  const runId = tryStartRun(runtime, cells, moduleUrlByPackage, admission, dependencies, notebook);
+  if (runId === undefined) {
+    session.runs.update(current => ({...current, uncaught: REFUSED_RUN}));
+    return undefined;
+  }
   const spellings = dependencies === undefined ? undefined : computeImportSpellings(dependencies);
   session.runs.update(current => prepareRunSources(current, runId, sources, spellings));
   return runId;
@@ -149,6 +167,23 @@ export async function readRunSources(
     sources.set(cell.name, {source: cell.source, expressions});
   }
   return sources;
+}
+
+/** @sideEffect Starts a run, or logs the runtime's refusal of it with `notebook`. */
+function tryStartRun(
+  runtime: RuntimeHost,
+  cells: readonly RunCell[],
+  moduleUrlByPackage: ReadonlyMap<string, string>,
+  admission: 'near' | 'all',
+  dependencies: RunDependencies | undefined,
+  notebook: string
+): number | undefined {
+  try {
+    return startRun(runtime, cells, moduleUrlByPackage, admission, dependencies);
+  } catch (error) {
+    console.error(`The runtime refused a run of ${notebook}.`, error);
+    return undefined;
+  }
 }
 
 /** A run with nothing imported takes the options it always did, so a run without imports is unchanged. */

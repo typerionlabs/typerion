@@ -514,6 +514,18 @@ export function NotebookView({
     if (plan.kind !== 'run' || runtime === undefined) {
       return;
     }
+    startAdmittedRun(checked, plan, sources, active, runtime);
+  };
+
+  /** @sideEffect Starts a run the check admitted, and records it unless the runtime refuses it. */
+  const startAdmittedRun = (
+    checked: NotebookCheck,
+    plan: Extract<ReturnType<typeof planRun>, {readonly kind: 'run'}>,
+    sources: RunSources,
+    active: RunRequest,
+    runtime: RuntimeHost
+  ): void => {
+    const checking = checkingRef.current;
     dispatch(runStarted(listCellsEditedSince(checking.lastEditByCell, checked.editCount)));
     const restore = checking.restoreRuntime === runtime ? 'all' : checking.restoringCells;
     const previous = runs.read();
@@ -525,8 +537,12 @@ export function NotebookView({
       plan.moduleUrlByPackage,
       sources,
       admission,
-      plan.imports
+      plan.imports,
+      notebookId
     );
+    if (runId === undefined) {
+      return;
+    }
     recordRunAdmission(checking, runtime, plan.cells, checked.editCount);
     draft?.admit({
       revision: checked.editCount,
