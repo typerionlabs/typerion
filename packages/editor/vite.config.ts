@@ -47,6 +47,7 @@ const NODE_SUITES = [
   'src/rLanguage.test.ts',
   'src/rPackageChecks.test.ts',
   'src/rTableLanguage.test.ts',
+  'src/runPlan.test.ts',
   'src/runStates.test.ts',
   'src/schemas/readerBuild.test.ts',
   'src/lib/pageReload.test.ts',

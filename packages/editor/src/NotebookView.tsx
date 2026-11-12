@@ -61,7 +61,8 @@ import {
 } from '#/readerSession.ts';
 import {useRPackageProblems} from '#/rPackageChecks.ts';
 import {listCellsEditedSince, planRun} from '#/runPlan.ts';
-import {askToStop} from '#/runStates.ts';
+import type {RunPlan} from '#/runPlan.ts';
+import {askToStop, holdForErrors} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
 import {moveRunCellName, removeRunCell, useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
@@ -134,7 +135,7 @@ type NotebookCheck = {
   readonly pending: Promise<CheckOutcome>;
   /** Whether the checker answered, once it has settled. A run never reuses an unanswered check. */
   answer: 'answered' | 'unanswered' | undefined;
-  plan?: ReturnType<typeof planRun>;
+  plan?: RunPlan;
   runSources: Promise<RunSources> | undefined;
 };
 
@@ -162,7 +163,7 @@ type NotebookChecking = {
 
 type StartCheckedRun = (
   checked: NotebookCheck,
-  plan: ReturnType<typeof planRun>,
+  plan: RunPlan,
   sources: RunSources,
   request: RunRequest
 ) => void;
@@ -590,7 +591,7 @@ export function NotebookView({
   /** @sideEffect Starts a run the check admitted, and records it unless the runtime refuses it. */
   const startAdmittedRun = (
     checked: NotebookCheck,
-    plan: Extract<ReturnType<typeof planRun>, {readonly kind: 'run'}>,
+    plan: Extract<RunPlan, {readonly kind: 'run'}>,
     sources: RunSources,
     active: RunRequest,
     runtime: RuntimeHost
@@ -609,25 +610,31 @@ export function NotebookView({
       admission,
       plan.imports,
       notebookId,
-      checked.notebook.lock.data
+      checked.notebook.lock.data,
+      plan.satOut
     );
     if (runId === undefined) {
       return;
     }
-    recordRunAdmission(checking, runtime, plan.cells, checked.editCount);
+    runs.update(current => holdForErrors(current, plan.waitingOnByCell));
+    // A cell sitting out for errors is never admitted, so reaching it or editing again starts none.
+    const executed = new Set(plan.executed);
+    const admitted = plan.cells.filter(cell => executed.has(cell.name));
+    recordRunAdmission(checking, runtime, admitted, checked.editCount);
     draft?.admit({
       revision: checked.editCount,
       runId,
       scope: admission,
-      names: plan.cells.map(cell => cell.name),
+      names: plan.executed,
       previous: previous.cells
     });
     setReaderRunId(runId);
   };
 
   /**
-   * Runs every cell, once the newest check says the notebook builds. A press says why it can't, in the
-   * cell pressed or, for Run all, on the notebook's line. A run as the notebook opens says nothing.
+   * Runs every cell, once the newest check says the notebook builds, but a cell whose errors stop it
+   * sits out with the cells that read it. A press says why it can't, in the cell pressed or, for Run
+   * all, on the notebook's line. A run as the notebook opens says nothing.
    */
   const runNotebook = (pressedIn: string | undefined, trigger: RunTrigger): Promise<void> => {
     const checking = checkingRef.current;
@@ -1229,12 +1236,12 @@ function useDraftObservation(slots: EditorHost['slots']): DraftObserver | undefi
     observation,
     edit: revision => setObservation(current => ({...current, revision})),
     settle: (checked, outcome, summary, runtime) => {
-      const plan = (checked.plan ??= planRun(outcome, checked.notebook, 'captured'));
+      const plan = (checked.plan ??= planRun(outcome, checked.notebook, 'captured', 'every cell'));
       const settled = {
         revision: checked.editCount,
         // A host can act on a checker that never answered no differently from one that failed.
         check: summary.kind === 'unanswered' ? {kind: 'crashed' as const, message: summary.message} : summary,
-        names: plan.kind === 'run' ? plan.cells.map(cell => cell.name) : [],
+        names: plan.kind === 'run' ? plan.executed : [],
         blockedReason: computeBlockedReason(plan, runtime)
       };
       setObservation(current => ({...current, settled}));
@@ -1276,7 +1283,7 @@ async function runCheckedNotebook(
   startCheckedRun: StartCheckedRun
 ): Promise<void> {
   const outcome = await checked.pending;
-  const plan = (checked.plan ??= planRun(outcome, checked.notebook, 'captured'));
+  const plan = (checked.plan ??= planRun(outcome, checked.notebook, 'captured', 'every cell'));
   const sources =
     plan.kind === 'run'
       ? await (checked.runSources ??= readRunSources(checked.notebook.cells))
@@ -1545,10 +1552,7 @@ function useNotebookDocument(
 }
 
 /** Why a run can't start, or `undefined` when it can. */
-function computeBlockedReason(
-  plan: ReturnType<typeof planRun>,
-  runtime: RuntimeHost | undefined
-): string | undefined {
+function computeBlockedReason(plan: RunPlan, runtime: RuntimeHost | undefined): string | undefined {
   if (plan.kind === 'blocked') {
     return plan.reason;
   }

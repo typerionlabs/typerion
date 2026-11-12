@@ -1,3 +1,4 @@
+import {checkStopsRun} from '@typerionlabs/compiler';
 import type {BuildResult} from '@typerionlabs/compiler';
 import type {Notebook} from '@typerionlabs/format';
 import {parseBibtex} from '@typerionlabs/format/references';
@@ -12,7 +13,7 @@ import {computeNotebookText} from '#/notebookText.ts';
 import type {NotebookTextCell} from '#/notebookText.ts';
 import {readReaderPage} from '#/readerPage.ts';
 import {readRunSources} from '#/readerSession.ts';
-import {planRun} from '#/runPlan.ts';
+import {describeRunStop, planRun} from '#/runPlan.ts';
 import type {RunSources} from '#/runStates.ts';
 import type {PreparedTextMark, PreparedTextTemplate, TextMarks, TextSlot} from '#/textTemplate.ts';
 import type {
@@ -51,7 +52,8 @@ export class NotebookReaderRefusal extends Error {
 }
 
 /**
- * Prepare a reader from the build of this exact notebook, before shipping either to the browser.
+ * Prepare a reader from the build of this exact notebook, before shipping either to the browser. A
+ * reader runs the whole notebook, so any error that stops a cell refuses it.
  * @sideEffect Loads prose renderers only for the notebook's Markdown.
  */
 export async function prepareNotebookReader({
@@ -63,7 +65,10 @@ export async function prepareNotebookReader({
   build: BuildResult;
   idPrefix?: string;
 }): Promise<NotebookReaderSource> {
-  const program = planRun({kind: 'checked', result: build}, notebook, 'captured');
+  if (build.problems.some(checkStopsRun)) {
+    throw new NotebookReaderRefusal(describeRunStop(build.problems));
+  }
+  const program = planRun({kind: 'checked', result: build}, notebook, 'captured', 'every cell');
   if (program.kind === 'blocked') {
     throw new NotebookReaderRefusal(program.reason);
   }

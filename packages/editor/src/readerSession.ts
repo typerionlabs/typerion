@@ -20,10 +20,14 @@ import type {useNotebookRuntime} from '#/useNotebookRuntime.ts';
  * Types.
  */
 
-/** What a run brings beside its cells: the notebooks it imports and its lock's files. */
+/**
+ * What a run brings beside its cells: the notebooks it imports, its lock's files, and the cells that sit
+ * out for errors.
+ */
 type RunInputs = {
   readonly dependencies: RunDependencies | undefined;
   readonly files: Readonly<Record<string, string>> | undefined;
+  readonly satOut: readonly string[];
 };
 
 /*
@@ -31,6 +35,8 @@ type RunInputs = {
  */
 
 const NO_TEXT_EXPRESSIONS: readonly string[] = [];
+
+const NO_CELL_NAMES: readonly string[] = [];
 
 /**
  * What the page says when the runtime refuses a run the editor built. Only a fault in Typerion makes
@@ -42,7 +48,8 @@ const REFUSED_RUN =
 /**
  * Admits a complete program and captures its text before any native result can arrive. A run the
  * runtime refuses starts nothing and says so on the page, with the runtime's own reason in the console
- * beside `notebook`, which names the notebook there. `files` is the lock's `[data]` table.
+ * beside `notebook`, which names the notebook there. `files` is the lock's `[data]` table, and `satOut`
+ * the cells the program holds back for errors.
  * @returns The run's id, or `undefined` when no run started.
  * @sideEffect Starts a run, or logs its refusal, and updates the run state.
  */
@@ -54,13 +61,15 @@ export function runReaderProgram(
   admission: 'near' | 'all',
   dependencies: RunDependencies | undefined,
   notebook: string,
-  files: Readonly<Record<string, string>> | undefined
+  files: Readonly<Record<string, string>> | undefined,
+  satOut: readonly string[] = NO_CELL_NAMES
 ): number | undefined {
   const runtime = session.runtimeRef.current;
   if (runtime === undefined) {
     throw new Error('The notebook runtime is unavailable.');
   }
-  const runId = tryStartRun(runtime, cells, moduleUrlByPackage, admission, {dependencies, files}, notebook);
+  const inputs = {dependencies, files, satOut};
+  const runId = tryStartRun(runtime, cells, moduleUrlByPackage, admission, inputs, notebook);
   if (runId === undefined) {
     session.runs.update(current => ({...current, uncaught: REFUSED_RUN}));
     return undefined;
@@ -216,7 +225,7 @@ function startRun(
 function computeRunOptions(
   cells: readonly RunCell[],
   admission: 'near' | 'all',
-  {dependencies, files}: RunInputs
+  {dependencies, files, satOut}: RunInputs
 ): Parameters<RuntimeHost['run']>[2] | undefined {
   const options: {
     heldCells?: string[];
@@ -225,6 +234,8 @@ function computeRunOptions(
   } = {};
   if (admission === 'near') {
     options.heldCells = cells.map(cell => cell.name);
+  } else if (satOut.length > 0) {
+    options.heldCells = [...satOut];
   }
   if (dependencies !== undefined) {
     options.dependencies = dependencies;

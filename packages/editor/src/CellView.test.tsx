@@ -491,6 +491,17 @@ test('on a phone a cell not yet run keeps its status whole, and its badge leaves
   expect(readSpokenStatus(header)).toBe('Not run');
 });
 
+test('on a phone a cell held for an error above keeps Held whole, and says what it waits on in full', async () => {
+  await holdViewport(PHONE_PX);
+  const {header} = await renderPhoneHeader({...RAN_RUN, waitingOn: 'stars'});
+
+  const status = header.querySelector('[role="status"][title]')!;
+  expect(status.scrollWidth).toBeLessThanOrEqual(status.clientWidth);
+  expect(header.querySelector('[role="status"] > [aria-hidden]')?.textContent).toBe('Held');
+  expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
+  expect(readSpokenStatus(header)).toBe('Waiting on stars');
+});
+
 test('on a phone a timing gives way whole, its unit before its number, and is never cut through a glyph', async () => {
   await holdViewport(PHONE_PX);
   const {header} = await renderPhoneHeader(RAN_RUN, 'planet');

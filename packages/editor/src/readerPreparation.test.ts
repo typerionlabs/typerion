@@ -135,6 +135,32 @@ test("what an author can fix refuses as a NotebookReaderRefusal, and the host's 
   );
 });
 
+test('a notebook a cell of which has a type error is refused for readers, though its build holds every cell', async () => {
+  const notebook = readNotebook(
+    "```ts {#broken}\nexport const count: number = 'many';\n```\n\n```ts {#apart}\nexport const apart = 1;\n```\n"
+  );
+  const build: BuildResult = {
+    problems: [
+      {kind: 'cell', cell: 'broken', range: undefined, severity: 'error', code: 'ts2322', message: ''}
+    ],
+    built: {
+      javascriptByCell: new Map([
+        ['broken', "export const count = 'many';"],
+        ['apart', 'export const apart = 1;']
+      ]),
+      moduleUrlByPackage: new Map(),
+      definitionPositionsByCell: new Map(),
+      valueExportsByCell: new Map()
+    },
+    lockAdditions: {},
+    packageFailures: []
+  };
+
+  await expect(prepareNotebookReader({notebook, build})).rejects.toThrow(
+    new NotebookReaderRefusal('The notebook has type errors. Fix them to run it.')
+  );
+});
+
 test('real prose determines cross-cell note and citation order, including after reuse and reorder', async () => {
   const first = prose('first', 'First [@b] [^later].\n\n[^early]: Early cites [@note].', {name: 'opening'});
   const second = prose('second', 'Second [@a] [^early].\n\n[^later]: Later.', {name: 'closing'});

@@ -45,6 +45,11 @@ export type CellRun = {
   readonly blockedBy: string | undefined;
   /** The actual reachable chooser holding a failed or skipped body, while `error` stays intact. */
   readonly waitingForFile: string | undefined;
+  /**
+   * The erring cell above this one that kept it out of the last run, which it waits on until a run
+   * reaches it.
+   */
+  readonly waitingOn: string | undefined;
   /** A skipped run's checked source also owns its later reactive recovery. */
   readonly textSource: Pick<TextRunOutput, 'expressions'> | undefined;
   readonly text: TextRunOutput | undefined;
@@ -126,6 +131,7 @@ export const IDLE_RUN: CellRun = {
   error: undefined,
   blockedBy: undefined,
   waitingForFile: undefined,
+  waitingOn: undefined,
   textSource: undefined,
   text: undefined,
   logs: [],
@@ -180,6 +186,14 @@ export function prepareRunSources(
   };
 }
 
+/** `run` with each cell that sits out for another's errors waiting on it, its last output kept. */
+export function holdForErrors(run: NotebookRun, waitingOnByCell: ReadonlyMap<string, string>): NotebookRun {
+  return [...waitingOnByCell].reduce(
+    (held, [cellName, waitingOn]) => updateCell(held, cellName, cell => ({...cell, waitingOn})),
+    run
+  );
+}
+
 /**
  * `run` after `message`. A cell keeps everything it shows while it runs again, so a quick rerun never
  * blanks its output, and each run's log and page text replace the last run's once it ends.
@@ -197,6 +211,7 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         status: 'running',
         startedAtMs: performance.now(),
         stop: 'none',
+        waitingOn: undefined,
         textSource: readRequestTextSource(run, message, cell),
         next: FRESH_NEXT
       }));

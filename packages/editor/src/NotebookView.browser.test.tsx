@@ -10,6 +10,7 @@ import {RUNTIME_LOAD_MS} from '@typerionlabs/runtime';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
+import type {Locator} from 'vitest/browser';
 
 import {
   CITATION_SOURCES,
@@ -73,6 +74,38 @@ summary: ''
 \`\`\`r {#greet}
 library(glue)
 cat(glue("Ran at {as.numeric(Sys.time())}"))
+\`\`\`
+`;
+
+/** The article's look-ahead, within which a held cell starts before it scrolls into view. */
+const LOAD_AHEAD_PX = 400;
+
+/** Inside the look-ahead, and still below the window. */
+const NEAR_SCREEN_GAP_PX = 200;
+
+/** Prose long enough that a cell after it starts well past the look-ahead. */
+const FAR_PROSE = Array.from({length: 120}, (_, index) => `Paragraph ${index}: the article continues.`).join(
+  '\n\n'
+);
+
+/** `reader` reads `source`, and `apart` reads nothing. */
+const SIT_OUT_NOTEBOOK = `---
+typerion: 1
+title: 'Sitting out'
+summary: ''
+---
+
+\`\`\`ts {#source}
+export const base = 1;
+\`\`\`
+
+\`\`\`ts {#reader}
+import {base} from 'cell:source';
+export const twice = base * 2;
+\`\`\`
+
+\`\`\`ts {#apart}
+export const apart = 3;
 \`\`\`
 `;
 
@@ -1438,6 +1471,176 @@ test(
   RUNTIME_LOAD_MS * 2
 );
 
+test(
+  'a clean cell runs beside a cell with a type error, whose reader waits on it with its last output until the fix runs',
+  async () => {
+    await renderRunnablePage(SIT_OUT_NOTEBOOK);
+    await waitForExport('reader', 'twice', '2');
+    await waitForExport('apart', 'apart', '3');
+
+    await replaceSource('source', "export const base: number = 'one';");
+    await replaceSource('apart', 'export const apart = 4;');
+    await pressRunAll();
+
+    await waitForExport('apart', 'apart', '4');
+    await expect.element(readStatus('reader')).toHaveAttribute('title', 'Waiting on source');
+    await expect.element(readStatus('source')).toHaveAttribute('title', '1 type error');
+    expect(readExport('reader', 'twice')).toBe('2');
+
+    await replaceSource('source', 'export const base = 5;');
+    await pressRunAll();
+
+    await waitForExport('reader', 'twice', '10');
+    await expect.element(readStatus('reader')).toHaveAttribute('title', expect.stringMatching(/^Ran in /));
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a view cell below a cell that gets a type error keeps its frame and last drawing, and waits on that cell, while the rest runs',
+  async () => {
+    await renderRunnablePage(`---
+typerion: 1
+title: 'Held view'
+summary: ''
+---
+
+\`\`\`ts {#source}
+export const base = 1;
+\`\`\`
+
+\`\`\`ts {#drawing}
+import {view} from 'typerion:view';
+import {base} from 'cell:source';
+view.ownerDocument.getElementById('surface')!.textContent = \`Drawn from \${base}\`;
+export const drawn = base;
+\`\`\`
+
+\`\`\`html {for=drawing}
+<div id="surface" data-view style="min-height: 120px">Shell</div>
+\`\`\`
+
+\`\`\`ts {#apart}
+export const apart = 3;
+\`\`\`
+`);
+    const frame = page.getByTitle('View of cell drawing', {exact: true});
+    await expectViewFrameText(frame, 'Drawn from 1');
+    const drawnFrame = frame.element();
+
+    await replaceSource('source', "export const base: number = 'one';");
+    await replaceSource('apart', 'export const apart = 4;');
+    await pressRunAll();
+
+    await waitForExport('apart', 'apart', '4');
+    await expect.element(readStatus('drawing')).toHaveAttribute('title', 'Waiting on source');
+    expect(frame.element()).toBe(drawnFrame);
+    await expectViewFrameText(frame, 'Drawn from 1');
+    expect(readExport('drawing', 'drawn')).toBe('1');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'in Preview a view that ran keeps its old drawing while held off screen, and redraws before it scrolls into view',
+  async () => {
+    const draw = (version: number) =>
+      [
+        "import {view} from 'typerion:view';",
+        `view.ownerDocument.getElementById('surface')!.textContent = 'Version ${version}';`
+      ].join('\n');
+    const screen = await renderRunnablePage(`---
+typerion: 1
+title: 'Held far view'
+summary: ''
+---
+
+\`\`\`ts {#top}
+export const top = 1;
+\`\`\`
+
+<!-- cell distance -->
+
+${FAR_PROSE}
+
+\`\`\`ts {#far}
+${draw(1)}
+\`\`\`
+
+\`\`\`html {for=far}
+<div id="surface" data-view style="min-height: 120px">Shell</div>
+\`\`\`
+`);
+    const frame = page.getByTitle('View of cell far', {exact: true});
+    await expectViewFrameText(frame, 'Version 1');
+    await replaceSource('far', draw(2));
+    window.scrollTo({top: 0, behavior: 'instant'});
+
+    await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+
+    await expect.element(screen.getByRole('textbox', {name: 'Source of cell far'})).not.toBeInTheDocument();
+    expect(frame.element().getBoundingClientRect().top).toBeGreaterThan(window.innerHeight + LOAD_AHEAD_PX);
+    await expectViewFrameText(frame, 'Version 1');
+    window.scrollBy({
+      top: frame.element().getBoundingClientRect().top - window.innerHeight - NEAR_SCREEN_GAP_PX,
+      behavior: 'instant'
+    });
+    await expectViewFrameText(frame, 'Version 2');
+    expect(page.getByTitle('Previous view of cell far', {exact: true}).query()).toBeNull();
+    expect(frame.element().getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a data cell with a value that doesn’t fit its column holds back the cell that reads it, while the rest runs',
+  async () => {
+    await renderRunnablePage(`---
+typerion: 1
+title: 'Misfit stars'
+summary: ''
+---
+
+\`\`\`csv {#stars types="mass:number"}
+name,mass
+Rigel,heavy
+\`\`\`
+
+\`\`\`ts {#count}
+import {rows} from 'cell:stars';
+export const total = rows.length;
+\`\`\`
+
+\`\`\`ts {#apart}
+export const apart = 3;
+\`\`\`
+`);
+
+    await waitForExport('apart', 'apart', '3');
+    await expect.element(readStatus('count')).toHaveAttribute('title', 'Waiting on stars');
+    expect(readExport('count', 'total')).toBeUndefined();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Run all with no errors runs every cell again, one no edit touched included',
+  async () => {
+    await renderRunnablePage(
+      notebookWithCell(
+        'counted',
+        'export const runs = (globalThis.countedRuns = (globalThis.countedRuns ?? 0) + 1);'
+      )
+    );
+    await waitForExport('counted', 'runs', '1');
+
+    await pressRunAll();
+
+    await waitForExport('counted', 'runs', '2');
+  },
+  TEST_TIMEOUT_MS
+);
+
 /*
  * Helpers.
  */
@@ -1474,6 +1677,13 @@ function readSelectedText(cellName: string): string {
 
 function notebookWithCell(name: string, source: string): string {
   return `---\ntyperion: 1\ntitle: 'Reader state'\nsummary: ''\n---\n\n\`\`\`ts {#${name}}\n${source}\n\`\`\`\n`;
+}
+
+function readStatus(cellName: string): Locator {
+  return page
+    .getByRole('article', {name: `Cell ${cellName}`})
+    .getByRole('status')
+    .first();
 }
 
 function readExport(cellName: string, exportName: string): string | undefined {

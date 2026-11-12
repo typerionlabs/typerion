@@ -7,6 +7,7 @@ import {deriveDraftReadiness} from '#/draftReadiness.ts';
 import {
   applyRuntimeMessage,
   askToStop,
+  holdForErrors,
   NO_RUN,
   pickTableMatch,
   pickTableRows,
@@ -272,6 +273,31 @@ test("a rerun, as a clock's tick makes, keeps the last run's log and page text u
   });
   expect(rerun.cells.get('a')).toMatchObject({logs: [], legend: [], readout: 'Vega', caption: undefined});
   expect(moved.cells.get('a')?.readout).toBe('Deneb');
+});
+
+test('a cell kept out of a run for an error above waits on it with its last output, until a run reaches it', () => {
+  const display = {kind: 'svg', markup: '<svg></svg>'} as const;
+  const ran = applyRuntimeMessage(NO_RUN, {
+    channel: CHANNEL,
+    type: 'cell-finished',
+    runId: 0,
+    name: 'reader',
+    durationMs: 1,
+    exports: [],
+    controls: [],
+    display
+  });
+
+  const held = holdForErrors(ran, new Map([['reader', 'stars']]));
+  const reached = applyRuntimeMessage(held, {
+    channel: CHANNEL,
+    type: 'cell-started',
+    runId: 1,
+    name: 'reader'
+  });
+
+  expect(held.cells.get('reader')).toMatchObject({status: 'finished', display, waitingOn: 'stars'});
+  expect(reached.cells.get('reader')?.waitingOn).toBeUndefined();
 });
 
 test('a log past its cap drops its oldest lines and counts them', () => {

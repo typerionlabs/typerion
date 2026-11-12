@@ -56,7 +56,7 @@ export function computeRuntimeDependencies(
     kind: 'captured',
     dependencies: {
       imports: Object.fromEntries(graph.imports),
-      importsByCell: Object.fromEntries(cells.map(cell => [cell.name, listCellImports(cell)])),
+      importsByCell: Object.fromEntries(cells.map(cell => [cell.name, listRunCellImports(cell)])),
       modules: listCapturedModules(graph),
       notebooks
     }
@@ -67,7 +67,7 @@ export function computeRuntimeDependencies(
  * What a run cell imports, as the runtime resolves it. The runtime takes the imports of every cell it
  * runs, so a Python or R cell lists what its source imports, as the runtime checks it.
  */
-function listCellImports(cell: RunCell): readonly string[] {
+export function listRunCellImports(cell: RunCell): readonly string[] {
   if ('javascript' in cell) {
     return listImports(cell.javascript);
   }

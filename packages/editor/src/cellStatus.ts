@@ -21,8 +21,8 @@ export type CellStatus = {
  */
 
 /**
- * A cell's errors come first, since they stand before what its last run showed. Otherwise the header
- * reports the last run.
+ * A cell's errors come first, since they stand before what its last run showed. Then a wait on an
+ * erring cell above, which the last run left it out for. Otherwise the header reports the last run.
  */
 export function computeCellStatus(
   problems: readonly CellProblem[],
@@ -37,6 +37,9 @@ export function computeCellStatus(
       shortKind: 'word',
       tone: 'error'
     };
+  }
+  if (run.waitingOn !== undefined) {
+    return {text: `Waiting on ${run.waitingOn}`, shortText: 'Held', shortKind: 'word', tone: 'muted'};
   }
   if (
     (run.status === 'failed' || run.status === 'skipped') &&

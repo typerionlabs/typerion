@@ -1,4 +1,5 @@
 import type {CompileProblem} from '@typerionlabs/compiler';
+import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {expect, test} from 'vitest';
@@ -62,6 +63,44 @@ digest = {version = "0.6.39", sha256 = "${RESOLVED_SHA256}"}
 \`\`\`
 `).notebook!;
 
+/**
+ * Each cell reads the one above but `apart`, and `reads-stars` reads the data cell `stars`. A Run
+ * targets cells within this chain.
+ */
+const CHAIN = readNotebookFile(
+  "---\ntyperion: 1\ntitle: ''\nsummary: ''\n---\n\n" +
+    ['top', 'upper', 'edited', 'down', 'apart'].map(name => `\`\`\`ts {#${name}}\n\n\`\`\`\n`).join('\n') +
+    '\n```csv {#stars}\nname\nRigel\n```\n\n```ts {#reads-stars}\n\n```\n'
+).notebook!;
+
+const CHAIN_JAVASCRIPT: ReadonlyMap<string, string> = new Map([
+  ['top', 'export const top = 1;'],
+  ['upper', "import {top} from 'cell:top';\nexport const upper = top + 1;"],
+  ['edited', "import {upper} from 'cell:upper';\nexport const edited = upper + 1;"],
+  ['down', "import {edited} from 'cell:edited';\nexport const down = edited + 1;"],
+  ['apart', 'export const apart = 1;'],
+  ['stars', 'export const rows = [];'],
+  ['reads-stars', "import {rows} from 'cell:stars';\nexport const count = rows.length;"]
+]);
+
+const D3_7_9_0: ReadonlyMap<string, string> = new Map([['d3', 'https://esm.sh/d3@7.9.0?target=es2022']]);
+
+const D3_7_9_1: ReadonlyMap<string, string> = new Map([['d3', 'https://esm.sh/d3@7.9.1?target=es2022']]);
+
+/** `c` reads `a` before `b`, though `b` sits nearer it, `d` reads only `c`, and `e` reads nothing. */
+const TWO_ERRORS = readNotebookFile(
+  "---\ntyperion: 1\ntitle: ''\nsummary: ''\n---\n\n" +
+    ['a', 'b', 'c', 'd', 'e'].map(name => `\`\`\`ts {#${name}}\n\n\`\`\`\n`).join('\n')
+).notebook!;
+
+const TWO_ERRORS_JAVASCRIPT: ReadonlyMap<string, string> = new Map([
+  ['a', 'export const a = 1;'],
+  ['b', 'export const b = 2;'],
+  ['c', "import {a} from 'cell:a';\nimport {b} from 'cell:b';\nexport const c = a + b;"],
+  ['d', "import {c} from 'cell:c';\nexport const d = c;"],
+  ['e', 'export const e = 5;']
+]);
+
 const SQL_SHELL = {html: '<output></output>', css: 'output { display: block; }'};
 
 const EXCESS_CRAN_PIN_COUNT = 2001;
@@ -115,7 +154,8 @@ test('a Run sends Python cells from their source, in the notebook’s order amon
       }
     },
     MIXED,
-    'captured'
+    'captured',
+    'every cell'
   );
 
   expect(plan).toMatchObject({
@@ -155,7 +195,8 @@ test('a Run retains R source and pins, compiled SQL mode and views, and notebook
       ...NATIVE_AND_SQL,
       cells: NATIVE_AND_SQL.cells.map(cell => (cell.language === 'sql' ? {...cell, shell: SQL_SHELL} : cell))
     },
-    'captured'
+    'captured',
+    'every cell'
   );
   expect(plan).toEqual(
     expect.objectContaining({
@@ -200,7 +241,8 @@ for (const {name, pins, refusal} of INVALID_CRAN_CASES) {
         cells: NATIVE_AND_SQL.cells.filter(cell => cell.language === 'r'),
         lock: {...NATIVE_AND_SQL.lock, packages: {cran: pins}, resolved: {}}
       },
-      'captured'
+      'captured',
+      'every cell'
     );
     expect(plan.kind).toBe('blocked');
     if (plan.kind === 'blocked') {
@@ -229,7 +271,8 @@ test('a Run leaves unused CRAN metadata alone when there is no R source', () => 
       ...NOTEBOOK,
       lock: {...NOTEBOOK.lock, packages: {cran: {cli: {version: 'latest', sha256: undefined}}}}
     },
-    'captured'
+    'captured',
+    'every cell'
   );
   expect(plan.kind).toBe('run');
 });
@@ -241,9 +284,15 @@ test('a Run refuses an unbuilt notebook or a crashed check', () => {
       result: {problems: [], built: undefined, lockAdditions: {}, packageFailures: []}
     },
     MIXED,
-    'captured'
+    'captured',
+    'every cell'
   );
-  const crashed = planRun({kind: 'crashed', message: 'The checker stopped.'}, NOTEBOOK, 'captured');
+  const crashed = planRun(
+    {kind: 'crashed', message: 'The checker stopped.'},
+    NOTEBOOK,
+    'captured',
+    'every cell'
+  );
 
   expect(blocked).toMatchObject({kind: 'blocked'});
   expect(crashed).toMatchObject({kind: 'blocked'});
@@ -253,9 +302,15 @@ test("a Run refuses a check the checker never answered in the checker's own word
   const unanswered = planRun(
     {kind: 'unanswered', message: 'The checker stopped unexpectedly.'},
     NOTEBOOK,
-    'captured'
+    'captured',
+    'every cell'
   );
-  const crashed = planRun({kind: 'crashed', message: 'tsrs.wasm answered 503.'}, NOTEBOOK, 'captured');
+  const crashed = planRun(
+    {kind: 'crashed', message: 'tsrs.wasm answered 503.'},
+    NOTEBOOK,
+    'captured',
+    'every cell'
+  );
 
   expect(unanswered).toEqual({kind: 'blocked', reason: 'The checker stopped unexpectedly.'});
   expect(crashed).toEqual({
@@ -285,6 +340,139 @@ test('an unbuilt notebook says type errors only when a type checker found every 
   });
 });
 
+test('a Run of every cell with no errors runs every built cell and holds none', () => {
+  const plan = planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell');
+
+  expect(plan).toMatchObject({
+    kind: 'run',
+    executed: ['top', 'upper', 'edited', 'down', 'apart', 'stars', 'reads-stars'],
+    satOut: [],
+    waitingOnByCell: new Map()
+  });
+});
+
+test('a Run in a cell after an edit above it plans exactly the edited cell, the target and what reads them', () => {
+  const lastRunSignatureByCell = readSignatures(
+    planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell')
+  );
+  const editedAbove = new Map(CHAIN_JAVASCRIPT).set(
+    'upper',
+    "import {top} from 'cell:top';\nexport const upper = top + 2;"
+  );
+
+  const plan = planRun(checkWith(editedAbove, []), CHAIN, 'captured', {
+    cells: ['edited'],
+    lastRunSignatureByCell
+  });
+
+  expect(plan).toMatchObject({kind: 'run', executed: ['upper', 'edited', 'down']});
+});
+
+test('a package resolved to another version makes the cell importing it, above a Run, run again', () => {
+  const withPackage = new Map(CHAIN_JAVASCRIPT).set(
+    'top',
+    "import {max} from 'd3';\nexport const top = max([1]);"
+  );
+  const lastRunSignatureByCell = readSignatures(
+    planRun(checkWith(withPackage, [], D3_7_9_0), CHAIN, 'captured', 'every cell')
+  );
+
+  const plan = planRun(checkWith(withPackage, [], D3_7_9_1), CHAIN, 'captured', {
+    cells: ['edited'],
+    lastRunSignatureByCell
+  });
+
+  expect(plan).toMatchObject({kind: 'run', executed: ['top', 'upper', 'edited', 'down']});
+});
+
+test('a Run of a cell nothing else reads, with every cell as it last ran, plans that cell alone', () => {
+  const lastRunSignatureByCell = readSignatures(
+    planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell')
+  );
+
+  const plan = planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', {
+    cells: ['apart'],
+    lastRunSignatureByCell
+  });
+
+  expect(plan).toMatchObject({kind: 'run', executed: ['apart']});
+});
+
+test('a cell with a type error and a data cell with misfit values sit out with their readers, which wait on them', () => {
+  const problems = [describeError('upper', 'ts2322'), describeError('stars', 'data-misfit')];
+
+  const plan = planRun(checkWith(CHAIN_JAVASCRIPT, problems), CHAIN, 'captured', 'every cell');
+
+  expect(plan).toMatchObject({
+    kind: 'run',
+    executed: ['top', 'apart'],
+    satOut: ['upper', 'edited', 'down', 'stars', 'reads-stars'],
+    waitingOnByCell: new Map([
+      ['edited', 'upper'],
+      ['down', 'upper'],
+      ['reads-stars', 'stars']
+    ])
+  });
+});
+
+test('a Run in a cell reading an erring cell holds it back, though the erring cell is as it last ran', () => {
+  const lastRunSignatureByCell = readSignatures(
+    planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell')
+  );
+
+  const plan = planRun(checkWith(CHAIN_JAVASCRIPT, [describeError('upper', 'ts2322')]), CHAIN, 'captured', {
+    cells: ['edited'],
+    lastRunSignatureByCell
+  });
+
+  expect(plan).toMatchObject({kind: 'blocked', cause: {kind: 'type-errors', cellNames: ['upper']}});
+});
+
+test('a cell reading two erring cells waits on the one nearer above it, and so does a cell reading it', () => {
+  const problems = [describeError('a', 'ts2322'), describeError('b', 'ts2322')];
+
+  const plan = planRun(checkWith(TWO_ERRORS_JAVASCRIPT, problems), TWO_ERRORS, 'captured', 'every cell');
+
+  expect(plan).toMatchObject({
+    kind: 'run',
+    executed: ['e'],
+    waitingOnByCell: new Map([
+      ['c', 'b'],
+      ['d', 'b']
+    ])
+  });
+});
+
+test('a Run blocks when errors leave nothing to run, or when a cell imports one below it, in the words it always had', () => {
+  const nothingLeft = planRun(
+    checkWith(CHAIN_JAVASCRIPT, [
+      describeError('top', 'ts2322'),
+      describeError('apart', 'ts2322'),
+      describeError('stars', 'data-misfit')
+    ]),
+    CHAIN,
+    'captured',
+    'every cell'
+  );
+  const upward = planRun(
+    checkWith(CHAIN_JAVASCRIPT, [describeError('down', 'import-from-below')]),
+    CHAIN,
+    'captured',
+    'every cell'
+  );
+
+  expect(nothingLeft).toEqual({
+    kind: 'blocked',
+    reason: 'The notebook has errors. Fix them to run it.',
+    cause: {kind: 'type-errors', cellNames: ['top', 'apart', 'stars']}
+  });
+  expect(upward).toEqual({
+    kind: 'blocked',
+    reason: 'The notebook has errors. Fix them to run it.',
+    cause: {kind: 'import-order', cellNames: ['down']}
+  });
+});
+
 test('the cells edited after a run started waiting stay marked, and the rest clear', () => {
   const lastEditByCell = new Map([
     ['before', 2],
@@ -298,10 +486,44 @@ test('the cells edited after a run started waiting stay marked, and the rest cle
  * Helpers.
  */
 
+/** A check that built `javascriptByCell` beside `problems`, as the compiler builds a cell that errs. */
+function checkWith(
+  javascriptByCell: ReadonlyMap<string, string>,
+  problems: readonly CompileProblem[],
+  moduleUrlByPackage: ReadonlyMap<string, string> = new Map()
+): CheckOutcome {
+  return {
+    kind: 'checked',
+    result: {
+      problems,
+      built: {
+        javascriptByCell,
+        moduleUrlByPackage,
+        definitionPositionsByCell: new Map(),
+        valueExportsByCell: new Map()
+      },
+      lockAdditions: {},
+      packageFailures: []
+    }
+  };
+}
+
+function describeError(cell: string, code: string): CompileProblem {
+  return {kind: 'cell', cell, range: undefined, severity: 'error', code, message: ''};
+}
+
+function readSignatures(plan: ReturnType<typeof planRun>): ReadonlyMap<string, string> {
+  if (plan.kind !== 'run') {
+    throw new Error(`Expected a run, not: ${plan.reason}`);
+  }
+  return plan.signatureByCell;
+}
+
 function planBlocked(problems: readonly CompileProblem[]): ReturnType<typeof planRun> {
   return planRun(
     {kind: 'checked', result: {problems, built: undefined, lockAdditions: {}, packageFailures: []}},
     NOTEBOOK,
-    'captured'
+    'captured',
+    'every cell'
   );
 }

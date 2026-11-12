@@ -57,6 +57,19 @@ test('the header says type errors only when a type checker found every one', () 
   });
 });
 
+test('a cell kept out of a run for an error above waits on that cell, muted, though its own error outranks the wait', () => {
+  const held = {...IDLE_RUN, status: 'finished' as const, durationMs: 3, waitingOn: 'stars'};
+
+  expect(computeCellStatus([], held, 'unedited')).toEqual({
+    text: 'Waiting on stars',
+    shortText: 'Held',
+    tone: 'muted'
+  });
+  expect(computeCellStatus([readError('type checker')], held, 'unedited')).toMatchObject({
+    text: '1 type error'
+  });
+});
+
 /*
  * Helpers.
  */

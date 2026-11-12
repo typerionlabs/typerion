@@ -4,6 +4,7 @@
  * blocked, comes back as its problems, and runs nothing.
  */
 
+import {checkStopsRun} from '@typerionlabs/compiler';
 import type {CompileTools} from '@typerionlabs/compiler';
 import {checkNotebook} from '@typerionlabs/compiler/check';
 import type {ImportResolver, Problem, RParserOutcome} from '@typerionlabs/compiler/check';
@@ -62,11 +63,12 @@ export async function prepareRun(
     resolve,
     async () => R_PARSED_WHEN_RUN
   );
-  // The build refuses a notebook whose errors stop a run. A Python type error shows, and still runs.
-  if (built?.build.built === undefined) {
+  // A run takes every cell, so any error that stops one runs nothing. A Python type error shows, and
+  // still runs.
+  if (built?.build.built === undefined || built.build.problems.some(checkStopsRun)) {
     return {kind: 'problems', problems, notices};
   }
-  const plan = planRun({kind: 'checked', result: built.build}, built.notebook, 'left out');
+  const plan = planRun({kind: 'checked', result: built.build}, built.notebook, 'left out', 'every cell');
   if (plan.kind === 'blocked') {
     const blocked: Problem = {
       cell: null,
