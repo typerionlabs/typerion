@@ -20,6 +20,8 @@ const MODULE = 'typerion:lab/module';
 const MIDDLE = 'typerion:lab/middle';
 /** The pin a publisher kept for a notebook since removed. */
 const GONE = 'b'.repeat(64);
+/** A pin no published copy has, which is what any pin that would close a loop must be. */
+const UNPUBLISHED = 'c'.repeat(64);
 
 /*
  * Tests.
@@ -276,6 +278,61 @@ describe('acquireNotebookImports', () => {
     }
   );
 
+  it.each(['itself', 'a notebook that imports it'] as const)(
+    'refuses a notebook that pins %s, even from a provider that closes the loop',
+    async through => {
+      const right = await publishImportNotebook(source(`import '${LEFT}';`, {[LEFT]: UNPUBLISHED}));
+      const left = await publishImportNotebook(computeLoopSource(through, right));
+      const root = readImportNotebook(source(`import '${LEFT}';`, {[LEFT]: left.sha256}));
+      // A provider is untrusted, so it answers every pin with the copy that would close the loop.
+      const resolve = vi.fn<DependencyResolver>(async specifier => ({
+        kind: 'notebook',
+        snapshot: specifier === LEFT ? left : right
+      }));
+
+      const result = await acquireNotebookImports(
+        root,
+        await readFixtureNotebookImports(root),
+        resolve,
+        readFixtureNotebookImports,
+        selectImportedNotebook
+      );
+
+      expect(result.failures.get(LEFT)?.code).toBe('notebook-hash-mismatch');
+      expect(result.nodes).toEqual([]);
+      const requests = through === 'itself' ? 2 : 3;
+      expect(resolve).toHaveBeenCalledTimes(requests);
+    }
+  );
+
+  it('reads a notebook that imports an earlier copy of its importer, each copy apart', async () => {
+    const earlier = await publishImportNotebook(source('export const value = 1;'));
+    const right = await publishImportNotebook(source(`import '${LEFT}';`, {[LEFT]: earlier.sha256}));
+    const later = await publishImportNotebook(source(`import '${RIGHT}';`, {[RIGHT]: right.sha256}));
+    const root = readImportNotebook(source(`import '${LEFT}';`, {[LEFT]: later.sha256}));
+    const resolve: DependencyResolver = async (specifier, pin) => {
+      if (specifier === RIGHT) {
+        return {kind: 'notebook', snapshot: right};
+      }
+      return {kind: 'notebook', snapshot: pin === earlier.sha256 ? earlier : later};
+    };
+
+    const result = await acquireNotebookImports(
+      root,
+      await readFixtureNotebookImports(root),
+      resolve,
+      readFixtureNotebookImports,
+      selectImportedNotebook
+    );
+
+    expect(result.failures.size).toBe(0);
+    expect(result.nodes.map(node => [node.specifier, node.snapshot.sha256])).toEqual([
+      [LEFT, earlier.sha256],
+      [RIGHT, right.sha256],
+      [LEFT, later.sha256]
+    ]);
+  });
+
   it.each(['unsupported discriminator', 'null'] as const)(
     'rejects an untrusted provider response with %s',
     async response => {
@@ -309,4 +366,15 @@ function source(body: string, imports: Readonly<Record<string, string>> = {}): s
     ([specifier, hash]) => `${JSON.stringify(specifier)} = ${JSON.stringify(hash)}`
   );
   return `---\ntyperion: 1\n---\n\n\`\`\`ts {#result}\n${body}\n\`\`\`\n\n\`\`\`toml {.lock}\n[imports]\n${pins.join('\n')}\n\`\`\`\n`;
+}
+
+/** The left notebook's source, pinning either itself or the right notebook, which pins it back. */
+function computeLoopSource(
+  through: 'itself' | 'a notebook that imports it',
+  right: PublishedNotebookSnapshot
+): string {
+  if (through === 'itself') {
+    return source(`import '${LEFT}';`, {[LEFT]: UNPUBLISHED});
+  }
+  return source(`import '${RIGHT}';`, {[RIGHT]: right.sha256});
 }
