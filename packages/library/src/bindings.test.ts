@@ -28,7 +28,7 @@ describe('library bindings', () => {
     for (const specifier of [
       'typerion:examples/stars/light',
       'typerion:Examples/stars',
-      'typerion:examples/orbits',
+      'typerion:examples/chart-types',
       'typerion:physics/missing',
       'typerion:physics/constants/extra',
       'typerion:/physics/constants',

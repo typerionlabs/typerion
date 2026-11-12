@@ -30,11 +30,74 @@ const NOTEBOOKS: readonly (LibraryNode & {readonly load: () => Promise<{readonly
   {
     kind: 'notebook',
     workspace: 'examples',
+    name: 'text-cells',
+    section: 'cells',
+    title: 'Text cells',
+    summary: 'Everything a text cell can write, with an example of each.',
+    load: () => import('#/notebooks/text-cells.typerion.md?raw')
+  },
+  {
+    kind: 'notebook',
+    workspace: 'examples',
+    name: 'packages',
+    section: 'packages',
+    title: 'JavaScript packages',
+    summary: 'Five kinds of JavaScript library a cell can import, from a 3D renderer to one with no types.',
+    load: () => import('#/notebooks/packages.typerion.md?raw')
+  },
+  {
+    kind: 'notebook',
+    workspace: 'examples',
     name: 'stars',
     section: 'articles',
     title: 'The colors of stars',
     summary: "Light from heat, and why a star's color is its temperature.",
     load: () => import('#/notebooks/stars.typerion.md?raw')
+  },
+  {
+    kind: 'notebook',
+    workspace: 'examples',
+    name: 'orbits',
+    section: 'articles',
+    title: 'Orbits',
+    summary: "Kepler's three laws, and how the planets move around the Sun.",
+    load: () => import('#/notebooks/orbits.typerion.md?raw')
+  },
+  {
+    kind: 'notebook',
+    workspace: 'examples',
+    name: 'sailing',
+    section: 'articles',
+    title: 'Sailing upwind',
+    summary: 'Sails and keels, and how a boat makes its way against the wind.',
+    load: () => import('#/notebooks/sailing.typerion.md?raw')
+  },
+  {
+    kind: 'notebook',
+    workspace: 'examples',
+    name: 'phyllotaxis',
+    section: 'articles',
+    title: 'Phyllotaxis',
+    summary: 'The golden angle, and why sunflower seeds spiral.',
+    load: () => import('#/notebooks/phyllotaxis.typerion.md?raw')
+  },
+  {
+    kind: 'notebook',
+    workspace: 'examples',
+    name: 'frameworks',
+    section: 'web',
+    title: 'Web UI frameworks',
+    summary: 'React, Vue, Solid and lit-html, beside the plain DOM, all following one slider.',
+    load: () => import('#/notebooks/frameworks.typerion.md?raw')
+  },
+  {
+    kind: 'notebook',
+    workspace: 'examples',
+    name: 'graphics',
+    section: 'web',
+    title: 'Web graphics',
+    summary: 'Four ways to draw in a browser: Canvas 2D, SVG, PixiJS, and three.js.',
+    load: () => import('#/notebooks/graphics.typerion.md?raw')
   }
 ];
 

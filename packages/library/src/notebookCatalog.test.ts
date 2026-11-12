@@ -44,11 +44,21 @@ const STARS_CELLS = [
 describe('library notebooks', () => {
   it('lists what it holds in front-page order, and only the sections that hold something', () => {
     expect(LIBRARY_SECTIONS).toEqual([
+      {section: 'cells', heading: 'Cells'},
+      {section: 'packages', heading: 'Packages'},
       {section: 'articles', heading: 'Articles'},
+      {section: 'web', heading: 'Web'},
       {section: 'libraries', heading: 'Libraries'}
     ]);
     expect(LIBRARY_NODES.map(node => `${node.section} ${node.kind} ${node.workspace}/${node.name}`)).toEqual([
+      'cells notebook examples/text-cells',
+      'packages notebook examples/packages',
       'articles notebook examples/stars',
+      'articles notebook examples/orbits',
+      'articles notebook examples/sailing',
+      'articles notebook examples/phyllotaxis',
+      'web notebook examples/frameworks',
+      'web notebook examples/graphics',
       'libraries constants math/constants',
       'libraries constants physics/constants',
       'libraries constants astronomy/constants'
@@ -85,14 +95,14 @@ describe('library notebooks', () => {
     expect(LIBRARY_NODES.filter(node => node.kind === 'constants')).toHaveLength(CONSTANTS_SETS.length);
   });
 
-  it("holds stars with the original's cells in order, its star data first among them, and no other address", async () => {
+  it("holds stars with the original's cells in order, its star data first among them, and nothing at an address it doesn't hold", async () => {
     const snapshot = await readLibraryNotebook('examples', 'stars');
     const {notebook, problems} = readNotebookFile(snapshot?.source ?? '');
 
     expect(snapshot?.sha256).toBe(STARS_SHA256);
     expect(problems).toEqual([]);
     expect(notebook?.cells.map(cell => cell.name)).toEqual(STARS_CELLS);
-    expect(await readLibraryNotebook('examples', 'orbits')).toBeUndefined();
+    expect(await readLibraryNotebook('examples', 'chart-types')).toBeUndefined();
   });
 
   it('builds a draft that imports stars, with its cells captured by path and no network', async () => {
