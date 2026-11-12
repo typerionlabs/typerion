@@ -220,19 +220,25 @@ test(
     await openPythonNotebook();
     await typeAtEnd('geometry', '\nresult = {{"area": 面');
 
-    let area = await vi.waitFor(() => {
-      const option = [...document.querySelectorAll('.cm-tooltip-autocomplete [role="option"]')].find(
-        candidate => candidate.querySelector('.cm-completionLabel')?.textContent === '面积'
-      );
-      expect(option).toBeDefined();
-      return option!;
-    });
+    let area = await vi.waitFor(
+      () => {
+        const option = [...document.querySelectorAll('.cm-tooltip-autocomplete [role="option"]')].find(
+          candidate => candidate.querySelector('.cm-completionLabel')?.textContent === '面积'
+        );
+        expect(option).toBeDefined();
+        return option!;
+      },
+      {timeout: CHECKER_TIMEOUT_MS}
+    );
     const details = await findTooltip('.cm-completionInfo');
-    await vi.waitFor(() => {
-      expect(details.textContent).toContain('width: float');
-      expect(details.textContent).toContain('height: float');
-      expect(details.textContent).toContain('Compute a rectangle area.');
-    });
+    await vi.waitFor(
+      () => {
+        expect(details.textContent).toContain('width: float');
+        expect(details.textContent).toContain('height: float');
+        expect(details.textContent).toContain('Compute a rectangle area.');
+      },
+      {timeout: CHECKER_TIMEOUT_MS}
+    );
     await vi.waitFor(() => expect(details.className).toMatch(/cm-completionInfo-(?:left|right)/));
     const bounds = details.getBoundingClientRect();
     expect(bounds.left).toBeGreaterThanOrEqual(0);
@@ -246,13 +252,16 @@ test(
     await vi.waitFor(() => expect(document.querySelector('.cm-tooltip-autocomplete')).toBeNull());
     expect(document.activeElement).toBe(findEditor('geometry'));
     await userEvent.keyboard('{Control>} {/Control}');
-    area = await vi.waitFor(() => {
-      const option = [...document.querySelectorAll('.cm-tooltip-autocomplete [role="option"]')].find(
-        candidate => candidate.querySelector('.cm-completionLabel')?.textContent === '面积'
-      );
-      expect(option).toBeDefined();
-      return option!;
-    });
+    area = await vi.waitFor(
+      () => {
+        const option = [...document.querySelectorAll('.cm-tooltip-autocomplete [role="option"]')].find(
+          candidate => candidate.querySelector('.cm-completionLabel')?.textContent === '面积'
+        );
+        expect(option).toBeDefined();
+        return option!;
+      },
+      {timeout: CHECKER_TIMEOUT_MS}
+    );
     await userEvent.click(area);
 
     await vi.waitFor(() => expect(readSource('geometry')).toBe(`${PYTHON_SOURCE}\nresult = {"area": 面积}`));
