@@ -16,8 +16,10 @@ import type {
   DefinitionTarget,
   RenameOutcome,
   TypeScriptRename,
-  TypeScriptTextEdit
+  TypeScriptTextEdit,
+  UnfollowedReader
 } from '#/types/language.ts';
+import {describeUnfollowedReaders} from '#/unfollowedReaders.ts';
 
 /*
  * Types.
@@ -25,7 +27,8 @@ import type {
 
 type PlacedEdits =
   | {readonly kind: 'placed'; readonly change: CellRenameChange}
-  | {readonly kind: 'refused'; readonly reason: string};
+  | {readonly kind: 'refused'; readonly reason: string}
+  | {readonly kind: 'unfollowed'; readonly reader: UnfollowedReader};
 
 /*
  * Constants.
@@ -96,6 +99,14 @@ export function computeRenameOutcome(
   const refused = placed.find(result => result.kind === 'refused');
   if (refused !== undefined) {
     return refused;
+  }
+  const order = program.cells.map(cell => cell.name);
+  const unfollowed = placed
+    .flatMap(result => (result.kind === 'unfollowed' ? [result.reader] : []))
+    .toSorted((left, right) => order.indexOf(left.cell) - order.indexOf(right.cell));
+  const reason = describeUnfollowedReaders(unfollowed);
+  if (reason !== undefined) {
+    return {kind: 'refused', reason, unfollowed};
   }
   const changes = mergeChanges(placed.flatMap(result => (result.kind === 'placed' ? [result.change] : [])));
   if (changes.some(change => checkHasOverlap(change.edits))) {
@@ -214,10 +225,7 @@ function placeSqlEdits(
   });
   const followed = placed.filter(queryEdits => queryEdits !== undefined);
   if (followed.length !== placed.length) {
-    return {
-      kind: 'refused',
-      reason: `The SQL cell \`${cell.name}\` reads this name in a way a rename can't follow. Change the name in the query and here by hand.`
-    };
+    return {kind: 'unfollowed', reader: {cell: cell.name, kind: 'sql'}};
   }
   return {kind: 'placed', change: {cell: cell.name, source: cell.source, edits: followed.flat()}};
 }

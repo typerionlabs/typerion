@@ -84,9 +84,13 @@ export type CellReferences = {
   readonly spans: readonly CellSpan[];
 };
 
+/** A cell that reads a renamed name in a way no checker follows, by the kind of cell it is. */
+export type UnfollowedReader = {readonly cell: string; readonly kind: 'sql' | 'r'};
+
+/** A refusal for unfollowed readers keeps them, so another language's readers can join the reason. */
 export type RenameOutcome =
   | {readonly kind: 'renamed'; readonly changes: readonly CellRenameChange[]}
-  | {readonly kind: 'refused'; readonly reason: string};
+  | {readonly kind: 'refused'; readonly reason: string; readonly unfollowed?: readonly UnfollowedReader[]};
 
 /** The shapes from here on are the Language Server Protocol's. Lines and characters are zero-based. */
 export type TypeScriptPosition = {readonly line: number; readonly character: number};

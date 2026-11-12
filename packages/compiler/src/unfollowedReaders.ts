@@ -1,16 +1,29 @@
 /*
- * The R cells that read a name as `cell.<owner>::<name>`. No checker answers for R, so a rename
- * refuses when any reads its name, since it can't verify the edit there.
+ * The cells that read a renamed name in a way no checker follows, and the one sentence that names them:
+ * an SQL query that reads it some other way, or an R cell's `cell.<owner>::<name>`, since no checker
+ * answers for R. A rename collects every such cell before it refuses, so an author fixes them at once.
  */
 
 import {blankRStringsAndComments} from '@typerionlabs/format/cells';
 
 import {computeCellModule} from '#/pythonChecker/pythonProject.ts';
 import type {LanguageQuestion} from '#/types/checker.ts';
+import type {UnfollowedReader} from '#/types/language.ts';
 
 /*
  * Constants.
  */
+
+const KIND_NAMES = {sql: 'SQL', r: 'R'} as const;
+
+/** Where one cell's author changes the name by hand. */
+const SINGLE_PLACES = {sql: 'in the query', r: 'in the cell'} as const;
+
+/** The most cells a refusal names before it counts the rest. */
+const MAX_NAMED = 3;
+
+/** The longest cell name a refusal quotes whole. A longer one keeps its start and its end. */
+const MAX_QUOTED_LENGTH = 40;
 
 const REGEXP_SPECIALS = /[.*+?^${}()|[\]\\]/g;
 
@@ -26,22 +39,52 @@ export function listRReaders(
   cells: LanguageQuestion['notebook']['cells'],
   owner: string,
   name: string
-): readonly string[] {
+): readonly UnfollowedReader[] {
   const read = new RegExp(
     `(?<![\\w.])cell\\.${escapeRegExp(computeCellModule(owner))}:::?${escapeRegExp(name)}(?![\\w.])`
   );
   return cells.flatMap(cell =>
-    cell.language === 'r' && read.test(blankRStringsAndComments(cell.source)) ? [cell.name] : []
+    cell.language === 'r' && read.test(blankRStringsAndComments(cell.source))
+      ? [{cell: cell.name, kind: 'r' as const}]
+      : []
   );
 }
 
-/** Why a rename refuses for the first R cell that reads its name. */
-export function describeUnfollowedReaders(readers: readonly string[]): string | undefined {
+/**
+ * Why a rename refuses for the cells that read its name in a way it can't follow, in the order given:
+ * one named with where to change it, up to three named, then a count of the rest.
+ */
+export function describeUnfollowedReaders(readers: readonly UnfollowedReader[]): string | undefined {
   const [first] = readers;
   if (first === undefined) {
     return undefined;
   }
-  return `The R cell \`${first}\` reads this name in a way a rename can't follow. Change the name in the cell and here by hand.`;
+  if (readers.length === 1) {
+    return `The ${KIND_NAMES[first.kind]} cell ${quoteCellName(first.cell)} reads this name in a way a rename can't follow. Change the name ${SINGLE_PLACES[first.kind]} and here by hand.`;
+  }
+  const subject = readers.every(reader => reader.kind === first.kind)
+    ? `The ${KIND_NAMES[first.kind]} cells`
+    : 'The cells';
+  return `${subject} ${listCellNames(readers)} read this name in a way a rename can't follow. Change the name in each and here by hand.`;
+}
+
+/** Up to three names, then how many more: "`a` and `b`", "`a`, `b` and `c`", "`a`, `b`, `c` and 2 more". */
+function listCellNames(readers: readonly UnfollowedReader[]): string {
+  const names = readers.slice(0, MAX_NAMED).map(reader => quoteCellName(reader.cell));
+  const rest = readers.length - names.length;
+  if (rest > 0) {
+    return `${names.join(', ')} and ${rest} more`;
+  }
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
+}
+
+/** A cell's name in backticks, cut in its middle past `MAX_QUOTED_LENGTH`. */
+function quoteCellName(name: string): string {
+  if (name.length <= MAX_QUOTED_LENGTH) {
+    return `\`${name}\``;
+  }
+  const kept = Math.floor((MAX_QUOTED_LENGTH - 1) / 2);
+  return `\`${name.slice(0, kept)}…${name.slice(-kept)}\``;
 }
 
 function escapeRegExp(text: string): string {

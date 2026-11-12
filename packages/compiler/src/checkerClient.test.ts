@@ -472,10 +472,55 @@ export const exact: 42 = answer;
         value: {
           kind: 'refused',
           reason:
-            "The R cell `other` reads this name in a way a rename can't follow. Change the name in the cell and here by hand."
+            "The R cell `other` reads this name in a way a rename can't follow. Change the name in the cell and here by hand.",
+          unfollowed: [{cell: 'other', kind: 'r'}]
         }
       });
     }
+  });
+
+  it("names every cell a rename can't follow, SQL and R together, in the notebook's order", async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const notebook = readNotebook(`---
+typerion: 1
+---
+
+\`\`\`ts {#orbit}
+export const rows = [{name: 'Mars'}];
+\`\`\`
+
+\`\`\`sql {#first columns="name:text"}
+select * from cell.orbit
+\`\`\`
+
+\`\`\`r {#reader}
+count <- length(cell.orbit::rows)
+\`\`\`
+
+\`\`\`sql {#second columns="name:text"}
+select * from cell.orbit
+\`\`\`
+`);
+    const orbit = notebook.cells.find(each => each.name === 'orbit');
+
+    const renamed = await checker.rename(
+      {notebook, cell: 'orbit', offset: (orbit?.source.indexOf('rows') ?? 0) + 1},
+      'records'
+    );
+
+    expect(renamed).toEqual({
+      kind: 'answered',
+      value: {
+        kind: 'refused',
+        reason:
+          "The cells `first`, `reader` and `second` read this name in a way a rename can't follow. Change the name in each and here by hand.",
+        unfollowed: [
+          {cell: 'first', kind: 'sql'},
+          {cell: 'reader', kind: 'r'},
+          {cell: 'second', kind: 'sql'}
+        ]
+      }
+    });
   });
 
   it("lists a name's verified places and leaves out an R cell's read, which no search can follow", async () => {

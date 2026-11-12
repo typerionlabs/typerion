@@ -8,6 +8,7 @@ import {computeNotebookProgram} from '#/notebookProgram.ts';
 import {readSqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
 import type {CheckerPort, CheckerRequest, LanguageAnswer, LanguageQuestion} from '#/types/checker.ts';
 import type {DependencyResolution, DependencyResolver} from '#/types/compile.ts';
+import type {UnfollowedReader} from '#/types/language.ts';
 import type {PythonSharedTypes} from '#/types/python.ts';
 import {describeUnfollowedReaders, listRReaders} from '#/unfollowedReaders.ts';
 
@@ -131,12 +132,9 @@ async function askPythonCell(tools: CompileTools, question: LanguageQuestion): P
   if (shared === undefined) {
     return answer;
   }
-  const refusal = describeUnfollowedReaders(listRReaders(question.notebook.cells, shared.cell, shared.name));
-  if (question.feature === 'rename' && refusal !== undefined) {
-    return {feature: 'rename', value: {kind: 'refused', reason: refusal}};
-  }
   const other = answerSharedSymbol(tools, question, shared, await compilers.checkPython(question.notebook));
-  return mergeAnswers(question, answer, other);
+  const readers = listRReaders(question.notebook.cells, shared.cell, shared.name);
+  return mergeAnswers(question, answer, withReaders(question, other, readers));
 }
 
 /**
@@ -159,18 +157,38 @@ async function askCodeCell(tools: CompileTools, question: LanguageQuestion): Pro
   if (question.feature === 'references') {
     return mergeAnswers(question, answer, {feature: 'references', value: importers});
   }
-  const refusal = describeUnfollowedReaders(
-    listRReaders(question.notebook.cells, exported.cell, exported.name)
-  );
-  if (refusal !== undefined) {
-    return {feature: 'rename', value: {kind: 'refused', reason: refusal}};
-  }
+  const readers = listRReaders(question.notebook.cells, exported.cell, exported.name);
+  const own = withReaders(question, answer, readers);
   const changes = importers.map(({cell, source, spans}) => ({
     cell,
     source,
     edits: spans.map(span => ({...span, insert: question.newName}))
   }));
-  return mergeAnswers(question, answer, {feature: 'rename', value: {kind: 'renamed', changes}});
+  return mergeAnswers(question, own, {feature: 'rename', value: {kind: 'renamed', changes}});
+}
+
+/**
+ * A rename's answer refused for every cell that reads its name in a way it can't follow, its own and
+ * `readers` together, in the notebook's order. Any other refusal stands as it is.
+ */
+function withReaders(
+  question: LanguageQuestion,
+  answer: LanguageAnswer,
+  readers: readonly UnfollowedReader[]
+): LanguageAnswer {
+  if (
+    answer.feature !== 'rename' ||
+    (answer.value.kind === 'refused' && answer.value.unfollowed === undefined)
+  ) {
+    return answer;
+  }
+  const order = question.notebook.cells.map(cell => cell.name);
+  const own = answer.value.kind === 'refused' ? (answer.value.unfollowed ?? []) : [];
+  const unfollowed = [...own, ...readers].toSorted(
+    (left, right) => order.indexOf(left.cell) - order.indexOf(right.cell)
+  );
+  const reason = describeUnfollowedReaders(unfollowed);
+  return reason === undefined ? answer : {feature: 'rename', value: {kind: 'refused', reason, unfollowed}};
 }
 
 /** The TypeScript cell and the name it defines at the question's place, when it defines one there. */

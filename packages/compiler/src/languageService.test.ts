@@ -451,7 +451,8 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
     expect(ask(tools, {feature: 'rename', ...at('export const ro'), newName: 'records'})).toEqual({
       kind: 'refused',
       reason:
-        "The SQL cell `moons` reads this name in a way a rename can't follow. Change the name in the query and here by hand."
+        "The SQL cell `moons` reads this name in a way a rename can't follow. Change the name in the query and here by hand.",
+      unfollowed: [{cell: 'moons', kind: 'sql'}]
     });
     expect(ask(tools, {feature: 'rename', ...at('export const pl'), newName: 'planets$'})).toEqual({
       kind: 'refused',
