@@ -1,0 +1,20 @@
+{
+  "name": "@typerionlabs/library-builds",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "scripts": {
+    "builds:write": "vp build && node dist/write.js",
+    "test": "vp test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@typerionlabs/compiler": "workspace:*",
+    "@typerionlabs/editor": "workspace:*",
+    "@typerionlabs/format": "workspace:*",
+    "@typerionlabs/library": "workspace:*",
+    "vite-plus": "1.5.1"
+  }
+}

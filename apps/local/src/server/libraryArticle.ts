@@ -1,22 +1,14 @@
 /*
- * A library notebook, prepared as the article a reader sees. The library's notebooks are ours, so one that
- * can't be prepared is our bug, and says so with its address rather than drawing an empty article.
+ * A library notebook, read as the article a reader sees from the build the library keeps for it. The
+ * library's notebooks are ours, so one whose build can't be loaded is our bug, and says so with its
+ * address rather than drawing an empty article. A build core can't read says why on the page.
  */
 
-import {buildNotebook} from '@typerionlabs/compiler';
-import type {CompileTools} from '@typerionlabs/compiler';
-import {loadCompileTools} from '@typerionlabs/compiler/node';
-import type {NotebookReaderSource} from '@typerionlabs/editor/reader';
-import {prepareNotebookReader} from '@typerionlabs/editor/reader/prepare';
-import {readNotebookFile} from '@typerionlabs/format';
-import type {Notebook} from '@typerionlabs/format';
-import {
-  createLibraryResolver,
-  LIBRARY_NODES,
-  readConstantsSet,
-  readLibraryNotebook
-} from '@typerionlabs/library';
+import {readReaderBuild} from '@typerionlabs/editor/schemas';
+import type {ReaderBuildReading} from '@typerionlabs/editor/schemas';
+import {LIBRARY_NODES, readConstantsSet, readLibraryNotebook} from '@typerionlabs/library';
 import type {ConstantsSet} from '@typerionlabs/library';
+import {readLibraryBuild} from '@typerionlabs/library/builds';
 
 /*
  * Types.
@@ -30,7 +22,8 @@ export type LibraryArticle =
       readonly summary: string;
       /** The notebook file's text, which a copy is made from. */
       readonly text: string;
-      readonly source: NotebookReaderSource;
+      /** Its build as core read it, or why it can't be shown. */
+      readonly reading: ReaderBuildReading;
     }
   | {
       readonly kind: 'constants';
@@ -40,7 +33,7 @@ export type LibraryArticle =
     };
 
 type CacheEntry = {
-  readonly prepared: Promise<NotebookReaderSource>;
+  readonly prepared: Promise<ReaderBuildReading>;
   failedAt?: number;
 };
 
@@ -54,27 +47,23 @@ const PREPARED_LIMIT = 32;
 /** How long a failed preparation answers as failed before the next request tries again. */
 const FAILURE_MS = 10_000;
 
-/** This machine's compile tools, loaded once, on the first article that needs them. */
-const tools: {loading?: Promise<CompileTools>} = {};
-
 /*
  * Helpers.
  */
 
 /**
- * The prepared articles for library addresses, with `prepare` doing each notebook's work, so whether it
- * compiles here or reads a prebuilt snapshot is the caller's choice alone. Each notebook is prepared once
- * per hash, and requests made while it prepares share that one preparation.
+ * The prepared articles for library addresses, with `prepare` reading each notebook's build. Each notebook
+ * is prepared once per hash, and requests made while it prepares share that one preparation.
  */
 export function createLibraryArticles({
   prepare,
   now = Date.now
 }: {
-  readonly prepare: (notebook: Notebook) => Promise<NotebookReaderSource>;
+  readonly prepare: (workspace: string, name: string) => Promise<ReaderBuildReading>;
   readonly now?: () => number;
 }) {
   const cache = new Map<string, CacheEntry>();
-  const readPrepared = (sha256: string, notebook: Notebook): Promise<NotebookReaderSource> => {
+  const readPrepared = (sha256: string, workspace: string, name: string): Promise<ReaderBuildReading> => {
     const cached = cache.get(sha256);
     const isFresh =
       cached !== undefined && (cached.failedAt === undefined || now() - cached.failedAt < FAILURE_MS);
@@ -84,7 +73,7 @@ export function createLibraryArticles({
       cache.set(sha256, cached);
       return cached.prepared;
     }
-    const entry: CacheEntry = {prepared: prepare(notebook)};
+    const entry: CacheEntry = {prepared: prepare(workspace, name)};
     entry.prepared.catch(() => {
       entry.failedAt = now();
     });
@@ -117,13 +106,9 @@ export function createLibraryArticles({
       if (snapshot === undefined) {
         return undefined;
       }
-      const notebook = readNotebookFile(snapshot.source).notebook;
-      if (notebook === undefined) {
-        throw new Error(`The library notebook ${workspace}/${name} isn't a notebook file.`);
-      }
       try {
-        const source = await readPrepared(snapshot.sha256, notebook);
-        return {kind: 'notebook', title, summary, text: snapshot.source, source};
+        const reading = await readPrepared(snapshot.sha256, workspace, name);
+        return {kind: 'notebook', title, summary, text: snapshot.source, reading};
       } catch (error) {
         throw new Error(`The library notebook ${workspace}/${name} couldn't be prepared.`, {cause: error});
       }
@@ -132,15 +117,13 @@ export function createLibraryArticles({
 }
 
 /**
- * Builds `notebook` with this machine's compile tools, loaded once, against the library it may import,
- * and prepares its article.
- * @throws When its build has problems, which a library notebook never should.
+ * The build the library keeps for `<workspace>/<name>`, as core reads it against the notebook's text.
+ * @throws When the library holds no build for it, which its test stops before it ships.
  */
-export async function prepareWithCompiler(notebook: Notebook): Promise<NotebookReaderSource> {
-  tools.loading ??= loadCompileTools();
-  const build = await buildNotebook(await tools.loading, notebook, createLibraryResolver());
-  if (build.problems.length > 0) {
-    throw new Error(`Its build has problems: ${build.problems.map(problem => problem.message).join(' ')}`);
+export async function readBuiltArticle(workspace: string, name: string): Promise<ReaderBuildReading> {
+  const build = await readLibraryBuild(workspace, name);
+  if (build === undefined) {
+    throw new Error(`The library holds no build for ${workspace}/${name}.`);
   }
-  return prepareNotebookReader({notebook, build});
+  return readReaderBuild(build.stored, build.text);
 }

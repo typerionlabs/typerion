@@ -1,9 +1,10 @@
 import {ConstantsArticle, PageFrame, PageHeading, useApp} from '@typerionlabs/editor/app';
 import type {ConstantEntry} from '@typerionlabs/editor/app';
 import {NotebookReader} from '@typerionlabs/editor/reader';
+import type {ReaderBuildReading} from '@typerionlabs/editor/schemas';
 import {formatUnit, formatValue, joinUnit} from '@typerionlabs/library';
 import type {ConstantsSet} from '@typerionlabs/library';
-import {renameGlyph} from '@typerionlabs/ui';
+import {Notice, renameGlyph} from '@typerionlabs/ui';
 import {useState} from 'react';
 
 import type {ArticleAnswer} from '#/lib/libraryArticleRpc.ts';
@@ -81,12 +82,28 @@ function NotebookPage({
           {copying.problem}
         </p>
       )}
-      <NotebookReader
-        source={article.source}
-        sandboxOrigin={sandboxOrigin}
-        headingPlacement="readingColumn"
-      />
+      <ArticleReading reading={article.reading} sandboxOrigin={sandboxOrigin} />
     </PageFrame>
+  );
+}
+
+/** A library notebook's build as the reader draws it, or, for one core can't read, core's own reason. */
+export function ArticleReading({
+  reading,
+  sandboxOrigin
+}: {
+  readonly reading: ReaderBuildReading;
+  readonly sandboxOrigin: string;
+}) {
+  if (reading.kind !== 'read') {
+    return (
+      <Notice role="alert">
+        <p>{reading.message}</p>
+      </Notice>
+    );
+  }
+  return (
+    <NotebookReader source={reading.source} sandboxOrigin={sandboxOrigin} headingPlacement="readingColumn" />
   );
 }
 

@@ -28,7 +28,11 @@ const APP_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ARTICLE_ROUTE = '/src/routes/_shell/$workspace/$name/index.tsx';
 
 /** What only the server prepares an article with, which a reader's page must never load. */
-const SERVER_ONLY_MODULES: readonly RegExp[] = [/\/packages\/compiler\//, /\/apps\/local\/src\/server\//];
+const SERVER_ONLY_MODULES: readonly RegExp[] = [
+  /\/packages\/compiler\//,
+  /\/apps\/local\/src\/server\//,
+  /\/packages\/library\/src\/builds\//
+];
 
 /*
  * Tests.

@@ -249,6 +249,16 @@
         "vite-plus": "1.5.1",
       },
     },
+    "tools/library-builds": {
+      "name": "@typerionlabs/library-builds",
+      "devDependencies": {
+        "@typerionlabs/compiler": "workspace:*",
+        "@typerionlabs/editor": "workspace:*",
+        "@typerionlabs/format": "workspace:*",
+        "@typerionlabs/library": "workspace:*",
+        "vite-plus": "1.5.1",
+      },
+    },
     "tools/repo": {
       "name": "@typerionlabs/repo",
       "devDependencies": {
@@ -911,6 +921,8 @@
     "@typerionlabs/format": ["@typerionlabs/format@workspace:packages/format"],
 
     "@typerionlabs/library": ["@typerionlabs/library@workspace:packages/library"],
+
+    "@typerionlabs/library-builds": ["@typerionlabs/library-builds@workspace:tools/library-builds"],
 
     "@typerionlabs/local": ["@typerionlabs/local@workspace:apps/local"],
 

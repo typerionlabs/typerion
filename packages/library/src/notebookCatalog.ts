@@ -22,11 +22,15 @@ const SECTIONS: readonly {readonly section: LibrarySection; readonly heading: st
 ];
 
 /**
- * The library's notebooks, each with what the front page says of it and how its source loads. Each
- * loads only when a notebook imports it, so a page that never does stays light, which is why its title
- * and summary are written here as well as in its file.
+ * The library's notebooks, each with what the front page says of it, how its source loads, and how its
+ * reader build loads. A source loads only when a notebook imports it, and a build only when its article
+ * is read, so a page that does neither stays light, which is why the title and summary are written here
+ * as well as in the file. `tools/library-builds` writes the builds.
  */
-const NOTEBOOKS: readonly (LibraryNode & {readonly load: () => Promise<{readonly default: string}>})[] = [
+const NOTEBOOKS: readonly (LibraryNode & {
+  readonly load: () => Promise<{readonly default: string}>;
+  readonly build: () => Promise<{readonly default: string}>;
+})[] = [
   {
     kind: 'notebook',
     workspace: 'examples',
@@ -34,7 +38,8 @@ const NOTEBOOKS: readonly (LibraryNode & {readonly load: () => Promise<{readonly
     section: 'cells',
     title: 'Text cells',
     summary: 'Everything a text cell can write, with an example of each.',
-    load: () => import('#/notebooks/text-cells.typerion.md?raw')
+    load: () => import('#/notebooks/text-cells.typerion.md?raw'),
+    build: () => import('#/builds/text-cells.build.json?raw')
   },
   {
     kind: 'notebook',
@@ -43,7 +48,8 @@ const NOTEBOOKS: readonly (LibraryNode & {readonly load: () => Promise<{readonly
     section: 'packages',
     title: 'JavaScript packages',
     summary: 'Five kinds of JavaScript library a cell can import, from a 3D renderer to one with no types.',
-    load: () => import('#/notebooks/packages.typerion.md?raw')
+    load: () => import('#/notebooks/packages.typerion.md?raw'),
+    build: () => import('#/builds/packages.build.json?raw')
   },
   {
     kind: 'notebook',
@@ -52,7 +58,8 @@ const NOTEBOOKS: readonly (LibraryNode & {readonly load: () => Promise<{readonly
     section: 'articles',
     title: 'The colors of stars',
     summary: "Light from heat, and why a star's color is its temperature.",
-    load: () => import('#/notebooks/stars.typerion.md?raw')
+    load: () => import('#/notebooks/stars.typerion.md?raw'),
+    build: () => import('#/builds/stars.build.json?raw')
   },
   {
     kind: 'notebook',
@@ -61,7 +68,8 @@ const NOTEBOOKS: readonly (LibraryNode & {readonly load: () => Promise<{readonly
     section: 'articles',
     title: 'Orbits',
     summary: "Kepler's three laws, and how the planets move around the Sun.",
-    load: () => import('#/notebooks/orbits.typerion.md?raw')
+    load: () => import('#/notebooks/orbits.typerion.md?raw'),
+    build: () => import('#/builds/orbits.build.json?raw')
   },
   {
     kind: 'notebook',
@@ -70,7 +78,8 @@ const NOTEBOOKS: readonly (LibraryNode & {readonly load: () => Promise<{readonly
     section: 'articles',
     title: 'Sailing upwind',
     summary: 'Sails and keels, and how a boat makes its way against the wind.',
-    load: () => import('#/notebooks/sailing.typerion.md?raw')
+    load: () => import('#/notebooks/sailing.typerion.md?raw'),
+    build: () => import('#/builds/sailing.build.json?raw')
   },
   {
     kind: 'notebook',
@@ -79,7 +88,8 @@ const NOTEBOOKS: readonly (LibraryNode & {readonly load: () => Promise<{readonly
     section: 'articles',
     title: 'Phyllotaxis',
     summary: 'The golden angle, and why sunflower seeds spiral.',
-    load: () => import('#/notebooks/phyllotaxis.typerion.md?raw')
+    load: () => import('#/notebooks/phyllotaxis.typerion.md?raw'),
+    build: () => import('#/builds/phyllotaxis.build.json?raw')
   },
   {
     kind: 'notebook',
@@ -88,7 +98,8 @@ const NOTEBOOKS: readonly (LibraryNode & {readonly load: () => Promise<{readonly
     section: 'web',
     title: 'Web UI frameworks',
     summary: 'React, Vue, Solid and lit-html, beside the plain DOM, all following one slider.',
-    load: () => import('#/notebooks/frameworks.typerion.md?raw')
+    load: () => import('#/notebooks/frameworks.typerion.md?raw'),
+    build: () => import('#/builds/frameworks.build.json?raw')
   },
   {
     kind: 'notebook',
@@ -97,7 +108,8 @@ const NOTEBOOKS: readonly (LibraryNode & {readonly load: () => Promise<{readonly
     section: 'web',
     title: 'Web graphics',
     summary: 'Four ways to draw in a browser: Canvas 2D, SVG, PixiJS, and three.js.',
-    load: () => import('#/notebooks/graphics.typerion.md?raw')
+    load: () => import('#/notebooks/graphics.typerion.md?raw'),
+    build: () => import('#/builds/graphics.build.json?raw')
   }
 ];
 
@@ -129,6 +141,10 @@ const LOAD_BY_ADDRESS: ReadonlyMap<string, () => Promise<{readonly default: stri
   NOTEBOOKS.map(notebook => [`${notebook.workspace}/${notebook.name}`, notebook.load])
 );
 
+const BUILD_BY_ADDRESS: ReadonlyMap<string, () => Promise<{readonly default: string}>> = new Map(
+  NOTEBOOKS.map(notebook => [`${notebook.workspace}/${notebook.name}`, notebook.build])
+);
+
 /**
  * The library notebook at `<workspace>/<name>`, as an importer receives it, or `undefined` for an
  * address the library doesn't hold.
@@ -144,6 +160,26 @@ export async function readLibraryNotebook(
   }
   const {default: source} = await load();
   return {source, manifest: [], sha256: await computePublishedNotebookHash(source, [])};
+}
+
+/**
+ * The reader build of the library notebook at `<workspace>/<name>`, as stored, beside the notebook text
+ * it must be read against, or `undefined` for an address the library doesn't hold. Read it with
+ * `readReaderBuild`, which answers a build of other text, or of another shape, as one it can't read.
+ * @sideEffect Loads the build and the notebook's source.
+ */
+export async function readLibraryBuild(
+  workspace: string,
+  name: string
+): Promise<{readonly stored: unknown; readonly text: string} | undefined> {
+  const address = `${workspace}/${name}`;
+  const loadBuild = BUILD_BY_ADDRESS.get(address);
+  const loadText = LOAD_BY_ADDRESS.get(address);
+  if (loadBuild === undefined || loadText === undefined) {
+    return undefined;
+  }
+  const [{default: build}, {default: text}] = await Promise.all([loadBuild(), loadText()]);
+  return {stored: JSON.parse(build) as unknown, text};
 }
 
 /*

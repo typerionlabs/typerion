@@ -88,6 +88,8 @@ export default defineConfig({
       'packages/compiler/fixtures/*.typerion.md',
       // A library notebook is published as written; formatting it would change its hash and its text.
       'packages/library/src/notebooks/**',
+      // A library build is written by `builds:write`, and reformatting it would churn every write.
+      'packages/library/src/builds/**',
       VENDORED
     ]
   },
