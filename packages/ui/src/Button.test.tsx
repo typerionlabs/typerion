@@ -28,6 +28,11 @@ const NARROW_WIDTH = 120;
 
 const LONG_LABEL = 'Import PLACES from cell:a-cell-whose-name-is-long';
 
+/** A row too narrow for the long label beside a neighbor that keeps its width, as a wordmark does. */
+const SHARED_ROW_WIDTH = 240;
+
+const NEIGHBOR_WIDTH = 96;
+
 /** A small icon button keeps its face on a touch screen, and a medium one grows to a finger's size. */
 const ICON_COARSE = {sm: 28, md: 44} as const;
 
@@ -194,6 +199,26 @@ test.each(READER_MODES)(
     }
     // A pending primary is working, not unavailable, so it keeps its accent.
     expect(readFill('Pending')).toBe(accent);
+  }
+);
+
+test.each(['Button', 'NativeButton', 'ButtonLink'] as const)(
+  'a %s that truncates gives way to a neighbor in its row, rather than running over it',
+  async component => {
+    const screen = await render(
+      <div style={{display: 'flex', width: `${SHARED_ROW_WIDTH}px`}}>
+        <span style={{flex: 'none', width: `${NEIGHBOR_WIDTH}px`}}>Typerion</span>
+        {renderTruncating(component)}
+      </div>
+    );
+    const role = component === 'ButtonLink' ? 'link' : 'button';
+    const control = screen.getByRole(role, {name: LONG_LABEL}).element();
+    const label = control.firstElementChild;
+    const row = control.parentElement?.getBoundingClientRect();
+
+    expect(control.getBoundingClientRect().width).toBeLessThanOrEqual(SHARED_ROW_WIDTH - NEIGHBOR_WIDTH);
+    expect(control.getBoundingClientRect().right).toBeLessThanOrEqual(row?.right ?? 0);
+    expect(label === null ? 0 : label.scrollWidth).toBeGreaterThan(label?.clientWidth ?? 0);
   }
 );
 

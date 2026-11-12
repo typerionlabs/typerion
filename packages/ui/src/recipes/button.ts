@@ -163,6 +163,8 @@ export const buttonRecipe = defineRecipe({
     labelOverflow: {
       wraps: {},
       truncates: {
+        // Gives way in a row, as the base's `flexShrink` doesn't, so the ellipsis can show.
+        flexShrink: '1',
         minWidth: '0',
         overflow: 'hidden',
         whiteSpace: 'nowrap',
