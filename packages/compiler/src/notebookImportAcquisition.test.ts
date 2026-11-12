@@ -1,3 +1,5 @@
+import {readNotebookFile} from '@typerionlabs/format';
+import type {PublishedNotebookSnapshot} from '@typerionlabs/format';
 import {describe, expect, it, vi} from 'vite-plus/test';
 
 import {acquireNotebookImports} from '#/notebookImportAcquisition.ts';
@@ -8,6 +10,8 @@ import {
   readImportNotebook
 } from '#/notebookImports.fixture.ts';
 import type {DependencyResolver} from '#/types/compile.ts';
+
+type Arrival = (old: PublishedNotebookSnapshot, latest: PublishedNotebookSnapshot) => unknown;
 
 const LEFT = 'typerion:lab/left';
 const RIGHT = 'typerion:lab/right';
@@ -97,6 +101,84 @@ describe('acquireNotebookImports', () => {
     );
   });
 
+  it("words a file format refuses for the notebook imported, never in its owner's words", async () => {
+    const broken = await publishImportNotebook('No front matter here.');
+    const middle = await publishImportNotebook(source(`import '${SHARED}';`, {[SHARED]: broken.sha256}));
+    const right = await publishImportNotebook(source(`import '${MIDDLE}';`, {[MIDDLE]: middle.sha256}));
+    const root = readImportNotebook(source(`import '${LEFT}'; import '${RIGHT}';`));
+    const snapshots = new Map([
+      [LEFT, broken],
+      [RIGHT, right],
+      [MIDDLE, middle],
+      [SHARED, broken]
+    ]);
+    const resolve: DependencyResolver = async specifier => {
+      const snapshot = snapshots.get(specifier);
+      return snapshot === undefined ? {kind: 'missing'} : {kind: 'notebook', snapshot};
+    };
+
+    const result = await acquireNotebookImports(
+      root,
+      await readFixtureNotebookImports(root),
+      resolve,
+      readFixtureNotebookImports,
+      selectImportedNotebook
+    );
+
+    expect(result.failures.get(LEFT)?.message).toBe(
+      `\`${LEFT}\` isn't a notebook Typerion can read. Its author needs to fix it. Import it again once they have.`
+    );
+    expect(result.failures.get(RIGHT)?.message).toBe(
+      `\`${RIGHT}\` imports \`${SHARED}\`, and it isn't a notebook Typerion can read, so \`${RIGHT}\` can't be read here. \`${RIGHT}\`'s author needs to publish it again with a \`${SHARED}\` that reads. Import \`${RIGHT}\` again once they have.`
+    );
+    const [ownerProblem] = readNotebookFile(broken.source).problems;
+    for (const failure of result.failures.values()) {
+      expect(failure.message).not.toContain(ownerProblem?.message);
+      expect(failure.message).not.toMatch(/\bline\b/i);
+    }
+  });
+
+  it.each([
+    ['pin-mismatch', 'is another copy than the pinned one', (_old, latest) => latest],
+    [
+      'hash-mismatch',
+      'has bytes its hash does not match',
+      (old, latest) => ({...old, source: latest.source})
+    ],
+    ['invalid', 'is no snapshot at all', () => ({source: 1})]
+  ] as const satisfies readonly (readonly [string, string, Arrival])[])(
+    'keeps a %s apart, when what arrived %s, but words it as one fault where it is published',
+    async (why, _case, arrive) => {
+      const old = await publishImportNotebook(source('export const value = 1;'));
+      const latest = await publishImportNotebook(source('export const value = 2;'));
+      const right = await publishImportNotebook(source(`import '${SHARED}';`, {[SHARED]: old.sha256}));
+      const root = readImportNotebook(source(`import '${LEFT}'; import '${RIGHT}';`, {[LEFT]: old.sha256}));
+      const arrived = arrive(old, latest);
+      // A provider is untrusted, so what it hands over can be anything at all.
+      const resolve = (async (specifier: string) => ({
+        kind: 'notebook',
+        snapshot: specifier === RIGHT ? right : arrived
+      })) as DependencyResolver;
+
+      const result = await acquireNotebookImports(
+        root,
+        await readFixtureNotebookImports(root),
+        resolve,
+        readFixtureNotebookImports,
+        selectImportedNotebook
+      );
+
+      const fault =
+        "isn't the copy that was published, so it wasn't used. That's a fault where it's published, not in your notebook. Try again later.";
+      expect(result.failures.get(LEFT)?.unread).toEqual({kind: 'unverified', notebook: LEFT, why});
+      expect(result.failures.get(LEFT)?.message).toBe(`What arrived for \`${LEFT}\` ${fault}`);
+      expect(result.failures.get(RIGHT)?.unread).toEqual({kind: 'unverified', notebook: SHARED, why});
+      expect(result.failures.get(RIGHT)?.message).toBe(
+        `\`${RIGHT}\` imports \`${SHARED}\`, and what arrived for \`${SHARED}\` ${fault}`
+      );
+    }
+  );
+
   it('rejects an unpinned child without capturing its parent', async () => {
     const shared = await publishImportNotebook(source('export const value = 1;'));
     const left = await publishImportNotebook(source(`import '${MODULE}'; import '${SHARED}';`));
@@ -116,6 +198,9 @@ describe('acquireNotebookImports', () => {
     );
 
     expect(result.failures.get(LEFT)?.code).toBe('notebook-import-unpinned');
+    expect(result.failures.get(LEFT)?.message).toBe(
+      `\`${LEFT}\` imports \`${SHARED}\` without pinning it, so \`${LEFT}\` can't be read here. \`${LEFT}\`'s author needs to pin it and publish again.`
+    );
     expect(result.imports.size).toBe(0);
     expect(result.nodes).toEqual([]);
     expect(result.pins).toEqual({});

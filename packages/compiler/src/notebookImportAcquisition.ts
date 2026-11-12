@@ -1,9 +1,10 @@
 import {computePublishedNotebookHash, readNotebookFile} from '@typerionlabs/format';
-import type {Notebook, PublishedNotebookSnapshot} from '@typerionlabs/format';
+import type {ErrorCode, Notebook, PublishedNotebookSnapshot} from '@typerionlabs/format';
 import {checkIsNodeSpecifier} from '@typerionlabs/format/cells';
 import {PublishedNotebookSnapshotSchema} from '@typerionlabs/format/schemas';
 import * as v from 'valibot';
 
+import {describeUnreadNotebook, failUnread} from '#/notebookImportFailures.ts';
 import type {DependencyResolution, DependencyResolver} from '#/types/compile.ts';
 import type {
   AcquiredNotebook,
@@ -33,8 +34,8 @@ type PreparedNotebook = {
 };
 
 type PreparationResult =
-  | {readonly prepared: PreparedNotebook; readonly failure?: never}
-  | {readonly prepared?: never; readonly failure: NotebookImportFailure};
+  | {readonly prepared: PreparedNotebook; readonly unreadable?: never}
+  | {readonly prepared?: never; readonly unreadable: ErrorCode};
 
 /*
  * Constants.
@@ -113,7 +114,10 @@ export async function acquireNotebookImports(
     return result;
   }
 
-  /** Parses and selects a verified snapshot once per specifier and digest. */
+  /**
+   * Parses and selects a verified snapshot once per specifier and digest. A notebook format refuses
+   * comes back as its code alone, since each importer words it for itself.
+   */
   function prepare(key: string, snapshot: PublishedNotebookSnapshot): Promise<PreparationResult> {
     const cached = preparations.get(key);
     if (cached !== undefined) {
@@ -122,12 +126,7 @@ export async function acquireNotebookImports(
     const result = (async (): Promise<PreparationResult> => {
       const read = readNotebookFile(snapshot.source);
       if (read.notebook === undefined) {
-        return {
-          failure: {
-            code: 'notebook-source-invalid',
-            message: `Invalid published notebook source: ${read.problems[0].message}`
-          }
-        };
+        return {unreadable: read.problems[0].code};
       }
       const sourceImports = await readImports(read.notebook);
       return {prepared: {snapshot, selection: selectCells(read.notebook, sourceImports)}};
@@ -142,9 +141,10 @@ export async function acquireNotebookImports(
     pin: string | undefined,
     knownPin: string | undefined,
     scope: 'root' | 'published',
+    importer: string | undefined,
     input: unknown
   ): ValidatedResolution {
-    const resolution = readProviderResolution(specifier, input);
+    const resolution = readProviderResolution(specifier, importer, input);
     if ('code' in resolution) {
       return {failure: resolution};
     }
@@ -154,20 +154,18 @@ export async function acquireNotebookImports(
     if (resolution.kind === 'found') {
       if (knownPin !== undefined) {
         return {
-          failure: {
-            code: 'notebook-hash-mismatch',
-            message: `Expected the pinned published notebook ${specifier}, not an unverified module.`
-          }
+          failure: failUnread(
+            'notebook-hash-mismatch',
+            {kind: 'unverified', notebook: specifier, why: 'pin-mismatch'},
+            importer
+          )
         };
       }
       return {dependency: {kind: 'module', specifier, source: resolution.source}};
     }
     if (scope === 'published' && pin === undefined) {
       return {
-        failure: {
-          code: 'notebook-import-unpinned',
-          message: `Published notebook import ${specifier} has no lock pin.`
-        }
+        failure: failUnread('notebook-import-unpinned', {kind: 'unpinned', notebook: specifier}, importer)
       };
     }
     return resolution.snapshot;
@@ -177,14 +175,17 @@ export async function acquireNotebookImports(
   async function verifySnapshot(
     specifier: string,
     pin: string | undefined,
+    importer: string | undefined,
     snapshot: PublishedNotebookSnapshot
   ): Promise<string | NotebookImportFailure> {
     const hash = await hashSnapshot(snapshot);
-    if (hash !== snapshot.sha256 || (pin !== undefined && hash !== pin)) {
-      return {
-        code: 'notebook-hash-mismatch',
-        message: `Published notebook hash mismatch for ${specifier}.`
-      };
+    if (hash !== snapshot.sha256) {
+      const unread = {kind: 'unverified', notebook: specifier, why: 'hash-mismatch'} as const;
+      return failUnread('notebook-hash-mismatch', unread, importer);
+    }
+    if (pin !== undefined && hash !== pin) {
+      const unread = {kind: 'unverified', notebook: specifier, why: 'pin-mismatch'} as const;
+      return failUnread('notebook-hash-mismatch', unread, importer);
     }
     return hash;
   }
@@ -197,12 +198,20 @@ export async function acquireNotebookImports(
     path: readonly {readonly key: string; readonly specifier: string; readonly hash: string}[],
     knownPin: string | undefined = pin
   ): Promise<AcquisitionResult> {
-    const resolution = validateResolution(specifier, pin, knownPin, scope, await request(specifier, pin));
+    const importer = path.at(-1)?.specifier;
+    const resolution = validateResolution(
+      specifier,
+      pin,
+      knownPin,
+      scope,
+      importer,
+      await request(specifier, pin)
+    );
     if (!('source' in resolution)) {
       return resolution;
     }
     const snapshot = resolution;
-    const hash = await verifySnapshot(specifier, pin, snapshot);
+    const hash = await verifySnapshot(specifier, pin, importer, snapshot);
     if (typeof hash !== 'string') {
       return {failure: hash};
     }
@@ -218,8 +227,9 @@ export async function acquireNotebookImports(
       return {dependency: {kind: 'notebook', node: cached}};
     }
     const preparation = await prepare(key, snapshot);
-    if (preparation.failure !== undefined) {
-      return {failure: preparation.failure};
+    if (preparation.unreadable !== undefined) {
+      const unread = {kind: 'unreadable', notebook: specifier, code: preparation.unreadable} as const;
+      return {failure: failUnread('notebook-source-invalid', unread, importer)};
     }
     const {selection} = preparation.prepared;
     const dependencies = await readDependencies(specifier, selection, [...path, {key, specifier, hash}]);
@@ -255,6 +265,10 @@ export async function acquireNotebookImports(
           message: `${specifier} imports ${removed}, which is no longer available. ${REMOVED_REMEDY}`,
           removed
         };
+      }
+      if (result.failure?.unread !== undefined) {
+        const {code, unread} = result.failure;
+        return {code, message: describeUnreadNotebook(unread, specifier), unread};
       }
       if (result.failure !== undefined) {
         return {
@@ -343,6 +357,7 @@ function readAbsence(
 /** Parses provider results once and names failures before notebook policy. */
 function readProviderResolution(
   specifier: string,
+  importer: string | undefined,
   input: unknown
 ): Exclude<DependencyResolution, {kind: 'failed'}> | NotebookImportFailure {
   const parsed = v.safeParse(DependencyResolutionSchema, input);
@@ -360,15 +375,10 @@ function readProviderResolution(
     input.kind === 'notebook' &&
     'snapshot' in input
   ) {
-    return {
-      code: 'notebook-snapshot-invalid',
-      message: `Invalid published notebook snapshot for ${specifier}.`
-    };
+    const unread = {kind: 'unverified', notebook: specifier, why: 'invalid'} as const;
+    return failUnread('notebook-snapshot-invalid', unread, importer);
   }
-  return {
-    code: 'dependency-failed',
-    message: `Couldn't load ${specifier}: invalid provider response.`
-  };
+  return failUnread('dependency-failed', {kind: 'unverified', notebook: specifier, why: 'invalid'}, importer);
 }
 
 function listSpecifiers(imports: readonly NotebookSourceImport[]): readonly string[] {

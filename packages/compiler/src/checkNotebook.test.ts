@@ -178,7 +178,7 @@ export const exact: 42 = answer;
       expect.arrayContaining([
         expect.objectContaining({
           severity: 'error',
-          message: `Published notebook hash mismatch for ${specifier}.`
+          message: `What arrived for \`${specifier}\` isn't the copy that was published, so it wasn't used. That's a fault where it's published, not in your notebook. Try again later.`
         })
       ])
     );

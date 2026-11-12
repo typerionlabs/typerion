@@ -1,4 +1,4 @@
-import type {Notebook, PublishedNotebookSnapshot} from '@typerionlabs/format';
+import type {ErrorCode, Notebook, PublishedNotebookSnapshot} from '@typerionlabs/format';
 
 import type {SourceProblem} from '#/types/compile.ts';
 
@@ -20,7 +20,24 @@ export type NotebookImportFailure = {
   readonly message: string;
   /** The notebook found removed, which each importer up the chain names in its own words. */
   readonly removed?: string;
+  /** The notebook that couldn't be read, which each importer up the chain names in its own words. */
+  readonly unread?: UnreadNotebook;
 };
+
+/**
+ * An imported notebook that couldn't be read, by why: its file failed format's reader with `code`, what
+ * arrived wasn't the snapshot published, or a notebook it imports isn't pinned. An unverified copy keeps
+ * `why`: it isn't the one the lock pins, its bytes don't match its own hash, or the provider sent no
+ * valid snapshot.
+ */
+export type UnreadNotebook =
+  | {readonly kind: 'unreadable'; readonly notebook: string; readonly code: ErrorCode}
+  | {
+      readonly kind: 'unverified';
+      readonly notebook: string;
+      readonly why: 'pin-mismatch' | 'hash-mismatch' | 'invalid';
+    }
+  | {readonly kind: 'unpinned'; readonly notebook: string};
 
 export type AcquiredNotebookDependency =
   | {readonly kind: 'module'; readonly specifier: string; readonly source: string}
