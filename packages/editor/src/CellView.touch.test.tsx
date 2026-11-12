@@ -2,6 +2,7 @@ import '#/index.css';
 import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 
+import {holdViewport, LONG_CELL_NAME, PHONE_PX, RAN_RUN, renderPhoneHeader} from '#/cellHeader.fixture.tsx';
 import type {CellProblem} from '#/cellProblems.ts';
 import {FIXABLE_PROBLEM, FixableCell} from '#/fixableCell.fixture.tsx';
 
@@ -61,6 +62,16 @@ test('on a touch screen a tap on or between stacked fixes lands on the nearer on
     expect(readTapped(x, middle - HIT_INSET_PX)).toBe(fixes[index]);
     expect(readTapped(x, middle + HIT_INSET_PX)).toBe(fixes[index + 1]);
   }
+});
+
+test('on a touch phone, Run is a finger wide and the header still fits beside a long name', async () => {
+  await holdViewport(PHONE_PX);
+  const {screen, header} = await renderPhoneHeader(RAN_RUN);
+
+  const run = screen.getByRole('button', {name: `Run cell ${LONG_CELL_NAME}`}).element();
+  expect(run.getBoundingClientRect().width).toBe(TOUCH_TARGET_PX);
+  await expect.element(screen.getByRole('button', {name: 'No exports'})).toBeVisible();
+  expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
 });
 
 /*

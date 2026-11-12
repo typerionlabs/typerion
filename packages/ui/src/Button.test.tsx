@@ -1,11 +1,12 @@
 import '#/index.css';
-import {afterEach, expect, test, vi} from 'vitest';
+import {afterEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
 import {ExpandedButton} from '#/button.fixture.tsx';
 import {Button} from '#/Button.tsx';
 import {ButtonLink} from '#/ButtonLink.tsx';
+import {Chip} from '#/Chip.tsx';
 import {checkGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import {IconButton} from '#/IconButton.tsx';
@@ -259,6 +260,42 @@ test('an insert button turns its text and edge to the accent while hovered, and 
     .toEqual({color: accent, borderColor: accent, borderStyle: 'solid'});
 });
 
+test('a chip button draws as a chip does, in light and dark', async () => {
+  onTestFinished(() => document.documentElement.classList.remove('dark'));
+  // In a row, as a header sets them, where a chip is a box of its own rather than a run of text.
+  const screen = await render(
+    <div style={{display: 'flex', alignItems: 'flex-start'}}>
+      <Chip>No exports</Chip>
+      <Button variant="chip" size="sm">
+        Opens
+      </Button>
+    </div>
+  );
+  const chip = screen.getByText('No exports').element();
+  const button = screen.getByRole('button', {name: 'Opens'}).element();
+  await moveMouse({x: window.innerWidth - VIEWPORT_INSET_PX, y: window.innerHeight - VIEWPORT_INSET_PX});
+
+  for (const scheme of ['light', 'dark'] as const) {
+    document.documentElement.classList.toggle('dark', scheme === 'dark');
+    expect(readChipLook(button)).toEqual(readChipLook(chip));
+  }
+});
+
+test('a chip button darkens its text under a hovering pointer', async () => {
+  const screen = await render(
+    <Button variant="chip" size="sm">
+      Opens
+    </Button>
+  );
+  const button = screen.getByRole('button', {name: 'Opens'}).element();
+  await moveMouse({x: window.innerWidth - VIEWPORT_INSET_PX, y: window.innerHeight - VIEWPORT_INSET_PX});
+  const rest = getComputedStyle(button).color;
+
+  await hoverMouse(button);
+
+  await expect.poll(() => getComputedStyle(button).color).not.toBe(rest);
+});
+
 test('an unavailable insert button takes the one unavailable look', async () => {
   const screen = await render(
     <>
@@ -329,4 +366,18 @@ function renderTruncating(component: 'Button' | 'NativeButton' | 'ButtonLink') {
 function readEdge(element: Element) {
   const style = getComputedStyle(element);
   return {color: style.color, borderColor: style.borderTopColor, borderStyle: style.borderTopStyle};
+}
+
+/** What a reader sees of a chip: its box and its colors. */
+function readChipLook(element: Element) {
+  const style = getComputedStyle(element);
+  return {
+    height: element.getBoundingClientRect().height,
+    padding: style.padding,
+    borderRadius: style.borderRadius,
+    borderWidth: style.borderTopWidth,
+    color: style.color,
+    background: style.backgroundColor,
+    font: `${style.fontSize} ${style.fontWeight} ${style.lineHeight}`
+  };
 }

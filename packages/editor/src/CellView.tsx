@@ -1,6 +1,6 @@
 import type {Cell, CellLanguage} from '@typerionlabs/format';
 import type {ControlValue} from '@typerionlabs/runtime';
-import {Button, useIsHydrated} from '@typerionlabs/ui';
+import {Button, Icon, PendingLabel, playGlyph, Tooltip, useIsHydrated, useMediaQuery} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useState} from 'react';
 import type {ComponentProps, ReactNode} from 'react';
 
@@ -24,12 +24,18 @@ import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
 import type {CellEditorLinks, CellSourceView} from '#/types/source.ts';
 import {css, cva} from '#styled-system/css/index.js';
+import {token} from '#styled-system/tokens/index.js';
 
 /*
  * Constants.
  */
 
-const STILL_RUNNING_STATUS: CellStatus = {text: 'Still running', shortText: 'Running…', tone: 'busy'};
+const STILL_RUNNING_STATUS: CellStatus = {
+  text: 'Still running',
+  shortText: 'Running…',
+  shortKind: 'word',
+  tone: 'busy'
+};
 
 /** How to run a cell, which every empty output says the same way. */
 const RUN_HINT = 'Run this cell with Run or ⌘/Ctrl+Enter.';
@@ -356,38 +362,89 @@ function CellHeader({
   const isStoppable = useIsLongRunning(run) && language === 'py';
   // Run is a React handler, so it waits for hydration rather than doing nothing before it.
   const isHydrated = useIsHydrated();
+  const shownStatus = useSettledStatus(isStoppable ? STILL_RUNNING_STATUS : status, run.status);
   return (
-    <header className={cellHeader}>
+    <header className={cellHeader} data-status-kind={shownStatus.shortKind}>
       <CellHeading cellName={cellName} language={language} authoring={authoring} />
       {renderExportsMarker(notebookExports)}
-      <StatusText status={useSettledStatus(isStoppable ? STILL_RUNNING_STATUS : status, run.status)} />
-      {isStoppable && (
-        <Button size="sm" onPress={onStop} aria-label={`Stop cell ${cellName}`}>
-          Stop
-        </Button>
-      )}
-      {textAction ?? (
-        <Button size="sm" isDisabled={!isHydrated} onPress={onRun} aria-label={`Run cell ${cellName}`}>
-          Run
-        </Button>
-      )}
+      <StatusText status={shownStatus} />
+      {/* The menu sits before Run, so Run keeps the far end, where a hand finds it. */}
       <CellMenu
         cellName={cellName}
         actions={authoring.actions}
         dataActions={language === 'data' ? (dataActions ?? 'loading') : undefined}
         notebookExports={notebookExports}
       />
+      {isStoppable && (
+        <Button size="sm" onPress={onStop} aria-label={`Stop cell ${cellName}`}>
+          Stop
+        </Button>
+      )}
+      {textAction ?? <RunButton cellName={cellName} isHydrated={isHydrated} onRun={onRun} />}
     </header>
   );
 }
 
-/** The run status, with a short form on a phone so the name keeps its room beside Run. */
+/**
+ * Run, as wide as its widest label, so the header holds still from loading to ready. On a phone it is
+ * its icon alone, which its tooltip names, as an icon button's is.
+ */
+function RunButton({
+  cellName,
+  isHydrated,
+  onRun
+}: {
+  cellName: string;
+  isHydrated: boolean;
+  onRun: () => void;
+}) {
+  const isNarrow = useMediaQuery(`(width < ${token('breakpoints.narrow')})`);
+  const name = `Run cell ${cellName}`;
+  return (
+    <Tooltip label={name} isDisabled={!isNarrow}>
+      <Button size="sm" isDisabled={!isHydrated} onPress={onRun} aria-label={name} className={runButton}>
+        <span className={runLabels}>
+          <span className={runLabel} aria-hidden={!isHydrated}>
+            <Icon glyph={playGlyph} size="label" />
+            <span className={phoneHidden}>Run</span>
+          </span>
+          <span className={runLabel} aria-hidden={isHydrated}>
+            <PendingLabel isPending placement="trailing">
+              <span className={phoneHidden}>Loading…</span>
+            </PendingLabel>
+          </span>
+        </span>
+      </Button>
+    </Tooltip>
+  );
+}
+
+/**
+ * The run status, drawn in a short form on a phone so the name keeps its room beside Run. Each form is
+ * whole or gone: a timing drops its unit, then its number, and a word holds its width.
+ */
 function StatusText({status}: {status: CellStatus}) {
   return (
     <span className={cellStatus({tone: status.tone})} role="status" title={status.text}>
-      <span className={statusFull}>{status.text}</span>
-      <span className={statusShort}>{status.shortText}</span>
+      <span className={statusFull}>
+        <StatusParts parts={[status.text]} />
+      </span>
+      <span className={statusShort} aria-hidden>
+        <StatusParts parts={splitShortStatus(status)} />
+      </span>
     </span>
+  );
+}
+
+/** A status's parts on one line, after an empty start that holds the line, so a part too wide leaves it. */
+function StatusParts({parts}: {parts: readonly string[]}) {
+  return (
+    <>
+      <span className={statusLineStart} />
+      {parts.map(part => (
+        <span key={part}>{part}</span>
+      ))}
+    </>
   );
 }
 
@@ -530,7 +587,11 @@ const cell = css({
   _moreContrast: {borderWidth: 'control.more'}
 });
 
-/** The container a header's parts give way by: the name first, then the exports badge, never the status. */
+/**
+ * The container a header's parts give way by as it narrows: a timing clips to its number, then the
+ * name truncates to its least width, then the exports badge leaves for the menu. A status that is a
+ * word stays whole at every step.
+ */
 const cellHeader = css({
   containerName: 'cellHeader',
   containerType: 'inline-size',
@@ -550,11 +611,12 @@ const cellHeader = css({
 
 const cellStatus = cva({
   base: {
-    // Gives way only once the name is at its minimum, and then truncates. Its title holds the whole.
-    flex: '1 1 auto',
+    // The name keeps its width and the status takes what is left, so a timing gives way first, part
+    // by part, never cut through a glyph. A word holds its whole width, and the name gives way for it.
+    // Its title holds the whole.
+    flex: '1 1 0',
     minWidth: 'none',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
+    '[data-status-kind=word] > &': {minWidth: 'contentMax'},
     fontSize: 'status',
     // Every digit as wide as the next, so "Ran in 3 ms" after "8 ms" draws the same width.
     fontVariantNumeric: 'tabular-nums',
@@ -571,9 +633,41 @@ const cellStatus = cva({
   }
 });
 
-const statusFull = css({'@cellHeader/fullLabelsDown': {display: 'none'}});
+/** On a phone, a square around its icon, as the ⋯ beside it is, and a finger's width on touch. */
+const runButton = css({
+  narrowDown: {width: 'control.sm', paddingInline: 'none', _pointerCoarse: {width: 'touchTarget'}}
+});
 
-const statusShort = css({display: 'none', '@cellHeader/fullLabelsDown': {display: 'inline'}});
+/** Every label in one grid cell, so the button is as wide as the widest. Only the current one shows. */
+const runLabels = css({display: 'grid', placeItems: 'center'});
+
+const runLabel = css({
+  gridArea: '1 / 1',
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 'control.gap',
+  '&[aria-hidden=true]': {visibility: 'hidden'}
+});
+
+/** A word a phone keeps for screen readers only, beside the icon that stands for it. */
+const phoneHidden = css({narrowDown: {srOnly: true}});
+
+/** One line that a part too wide for it wraps out of, whole, rather than being cut. */
+const statusLine = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  justifyContent: 'flex-end',
+  height: 'statusLine',
+  overflow: 'hidden'
+} as const;
+
+/** A line's empty start, a line tall, so a part that wraps lands on the line below it, out of sight. */
+const statusLineStart = css({height: 'statusLine'});
+
+/** The whole status, which a narrow header keeps for screen readers beside the short one it draws. */
+const statusFull = css({...statusLine, '@cellHeader/fullLabelsDown': {srOnly: true}});
+
+const statusShort = css({display: 'none', '@cellHeader/fullLabelsDown': statusLine});
 
 /** Clips the editor to the cell's rounded corners. The header stays unclipped for its popovers. */
 const cellBody = css({
@@ -729,11 +823,11 @@ function readOutputError(run: CellRun): string | undefined {
 function useSettledStatus(status: CellStatus, runStatus: CellRun['status']): CellStatus {
   const [shown, setShown] = useState(status);
   const [settler] = useState(() => createStatusSettler<CellStatus>(setShown));
-  const {text, shortText, tone} = status;
+  const {text, shortText, shortKind, tone} = status;
   const phase = computeStatusPhase(tone, runStatus);
   useEffect(() => {
-    settler.update({text, shortText, tone}, phase);
-  }, [settler, text, shortText, tone, phase]);
+    settler.update({text, shortText, shortKind, tone}, phase);
+  }, [settler, text, shortText, shortKind, tone, phase]);
   useEffect(() => settler.dispose, [settler]);
   return shown;
 }
@@ -743,4 +837,14 @@ function computeStatusPhase(tone: CellStatus['tone'], runStatus: CellRun['status
     return 'busy';
   }
   return runStatus === 'finished' && tone !== 'error' ? 'finished' : 'other';
+}
+
+/** A timing's number and its unit, which drops first, or a word whole. */
+function splitShortStatus(status: CellStatus): readonly string[] {
+  if (status.shortKind === 'word') {
+    return [status.shortText];
+  }
+  const unitAt = status.shortText.lastIndexOf(' ');
+  // A no-break space, since a part's own leading space would collapse at its start.
+  return [status.shortText.slice(0, unitAt), `\u00a0${status.shortText.slice(unitAt + 1)}`];
 }

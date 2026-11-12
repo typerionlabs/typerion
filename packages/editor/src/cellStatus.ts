@@ -5,10 +5,14 @@ import type {CellRun} from '#/runStates.ts';
  * Types.
  */
 
-/** The status as a cell's header shows it: the full text, and a short form for phones. */
+/**
+ * The status as a cell's header shows it: the full text, and a short form for phones. A short form
+ * that is a `word` is always drawn whole, while a `timing` may clip to its number.
+ */
 export type CellStatus = {
   readonly text: string;
   readonly shortText: string;
+  readonly shortKind: 'timing' | 'word';
   readonly tone: 'muted' | 'busy' | 'ok' | 'error';
 };
 
@@ -30,6 +34,7 @@ export function computeCellStatus(
     return {
       text: describeErrors(errors),
       shortText: errors.length === 1 ? '1 error' : `${errors.length} errors`,
+      shortKind: 'word',
       tone: 'error'
     };
   }
@@ -38,27 +43,32 @@ export function computeCellStatus(
     run.stop !== 'stopped' &&
     run.waitingForFile !== undefined
   ) {
-    return {text: 'Waiting for a file', shortText: 'Waiting', tone: 'muted'};
+    return {text: 'Waiting for a file', shortText: 'Waiting', shortKind: 'word', tone: 'muted'};
   }
   switch (run.status) {
     case 'idle':
-      return {text: 'Not run', shortText: 'Not run', tone: 'muted'};
+      return {text: 'Not run', shortText: 'Not run', shortKind: 'word', tone: 'muted'};
     case 'running':
-      return {text: 'Running…', shortText: 'Running…', tone: 'busy'};
+      return {text: 'Running…', shortText: 'Running…', shortKind: 'word', tone: 'busy'};
     case 'failed':
       if (run.stop === 'stopped') {
         const seconds = Math.round((run.durationMs ?? 0) / 1000);
-        return {text: `Stopped after ${seconds} s.`, shortText: 'Stopped', tone: 'error'};
+        return {text: `Stopped after ${seconds} s.`, shortText: 'Stopped', shortKind: 'word', tone: 'error'};
       }
-      return {text: 'Failed', shortText: 'Failed', tone: 'error'};
+      return {text: 'Failed', shortText: 'Failed', shortKind: 'word', tone: 'error'};
     case 'skipped':
-      return {text: 'Skipped', shortText: 'Skipped', tone: 'muted'};
+      return {text: 'Skipped', shortText: 'Skipped', shortKind: 'word', tone: 'muted'};
     case 'finished': {
       const milliseconds = `${Math.round(run.durationMs ?? 0)} ms`;
       if (edits === 'edited') {
-        return {text: `Ran in ${milliseconds}, edited since`, shortText: 'Edited', tone: 'muted'};
+        return {
+          text: `Ran in ${milliseconds}, edited since`,
+          shortText: 'Edited',
+          shortKind: 'word',
+          tone: 'muted'
+        };
       }
-      return {text: `Ran in ${milliseconds}`, shortText: milliseconds, tone: 'ok'};
+      return {text: `Ran in ${milliseconds}`, shortText: milliseconds, shortKind: 'timing', tone: 'ok'};
     }
   }
 }

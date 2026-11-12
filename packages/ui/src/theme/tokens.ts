@@ -503,6 +503,8 @@ export const semanticTokens = defineSemanticTokens({
     card: {title: {value: '{fontWeights.semibold}'}},
     avatar: {value: '{fontWeights.semibold}'},
     sidePanelHeading: {value: '{fontWeights.semibold}'},
+    // A section's heading in the body face, such as a notebook's Sources.
+    sectionHeading: {value: '{fontWeights.semibold}'},
     // Michroma has one weight.
     heading: {value: '{fontWeights.regular}'}
   },

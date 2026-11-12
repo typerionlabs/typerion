@@ -51,7 +51,8 @@ const OPENS_POPUP = '&[aria-haspopup]:not([aria-haspopup="false"])';
 /**
  * `primary` is the one main action in its area, `secondary` is the default, and `quiet` is text alone.
  * `insert` adds something at its place, such as a cell: muted with a dashed edge on the page's own
- * background, so it reads as a place to add rather than an action of the page.
+ * background, so it reads as a place to add rather than an action of the page. `chip` is a chip that
+ * opens something, drawn as the chip recipe draws a plain one.
  * `inline` is an icon button beside text, such as a heading's ⓘ: muted with no tint box, it turns to
  * its filled face in the text's full color while active.
  */
@@ -125,6 +126,8 @@ export const buttonRecipe = defineRecipe({
         // Its menu open, the edge goes solid as well, as an open menu's trigger stays marked.
         _expanded: {[OPENS_POPUP]: {...INSERT_ACTIVE, borderStyle: 'solid', _hover: INSERT_ACTIVE}}
       },
+      // Its look is a compound below, since it overrides what every size sets.
+      chip: {},
       inline: {
         color: 'text.muted',
         backgroundColor: 'transparent',
@@ -238,7 +241,29 @@ export const buttonRecipe = defineRecipe({
       tone: 'danger',
       css: {color: 'onAccent', backgroundColor: 'danger', ...DISABLED_FILL}
     },
-    {variant: 'quiet', tone: 'danger', css: {borderColor: 'transparent'}}
+    {variant: 'quiet', tone: 'danger', css: {borderColor: 'transparent'}},
+    {
+      variant: 'chip',
+      // The chip recipe's box and type, at any size, with no edge until forced colors needs one.
+      css: {
+        minHeight: '0',
+        paddingBlock: 'chip.block',
+        paddingInline: 'chip.inline',
+        borderRadius: 'chip',
+        borderColor: 'transparent',
+        borderWidth: '0',
+        backgroundColor: 'code.bg',
+        fontSize: 'chip',
+        fontWeight: 'chip',
+        lineHeight: 'chip',
+        color: 'text.muted',
+        whiteSpace: 'nowrap',
+        _hover: {bgImage: 'none', color: 'text'},
+        _highContrast: {borderWidth: 'control', borderStyle: 'solid', borderColor: 'border'},
+        // A chip keeps its face on a touch screen and reaches a finger's size past it.
+        _pointerCoarse: {minHeight: '0', '&::after': TOUCH_REACH}
+      }
+    }
   ],
   defaultVariants: {
     variant: 'secondary',

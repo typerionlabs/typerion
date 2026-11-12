@@ -1572,8 +1572,11 @@ for (const {name, sidebar, width} of JUST_DOCKED) {
 
     const page = screen.getByRole('main').element().getBoundingClientRect();
     expect(panel.getBoundingClientRect().left - page.left).toBeGreaterThanOrEqual(PAGE_BESIDE_PANEL_MIN_PX);
-    const status = screen.getByText('Not run').first().element();
+    // A status that is a word stays whole, and the header around it fits its column.
+    const header = screen.getByRole('article').first().element().querySelector('header')!;
+    const status = header.querySelector('[role="status"][title="Not run"]')!;
     expect(status.scrollWidth).toBeLessThanOrEqual(status.clientWidth);
+    expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
 
     await resizeViewport(width - SHEET_STEP_PX, VIEWPORT_HEIGHT);
     await expect.element(screen.getByRole('dialog', {name: TOOLS_TITLE})).toBeInTheDocument();

@@ -4,6 +4,7 @@ import {useId, useState} from 'react';
 import {CellEditor} from '#/CellEditor.tsx';
 import type {CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
+import {sectionHeading} from '#/lib/sectionHeading.ts';
 import {createSourceEditorSpanMapper} from '#/lib/sourceCoordinates.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -42,7 +43,7 @@ export function SourcesEditor({
   const editorProblems = problems.map(createSourceEditorSpanMapper(checkedSource));
   return (
     <section className={sourcesSection} aria-labelledby={headingId}>
-      <h2 className={sourcesHeading} id={headingId}>
+      <h2 className={sectionHeading} id={headingId}>
         Sources
       </h2>
       <p className={sourcesHint}>
@@ -104,8 +105,6 @@ const sourcesSection = css({
   marginTop: 'notebook.cells',
   minWidth: 'none'
 });
-
-const sourcesHeading = css({fontSize: 'field', fontWeight: 'label', color: 'text'});
 
 const sourcesHint = css({fontSize: 'code', color: 'text.muted'});
 

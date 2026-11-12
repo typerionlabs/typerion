@@ -10,9 +10,6 @@ import {NotebookExportsBadge} from '#/NotebookExportsBadge.tsx';
  * Constants.
  */
 
-/** A small button's one-line height, `control.sm`. */
-const BADGE_HEIGHT_PX = 28;
-
 /** Narrower than the badge's full name. */
 const NARROW_WIDTH = 60;
 
@@ -98,7 +95,12 @@ test('a badge squeezed narrower than its name stays one line and ends in an elli
   const badge = screen.getByRole('button', {name: 'No exports'}).element();
   const text = badge.querySelector('span');
   expect(badge.getBoundingClientRect().width).toBeLessThanOrEqual(NARROW_WIDTH);
-  expect(badge.getBoundingClientRect().height).toBe(BADGE_HEIGHT_PX);
+  const style = getComputedStyle(badge);
+  const oneLine =
+    Number.parseFloat(style.lineHeight) +
+    Number.parseFloat(style.paddingTop) +
+    Number.parseFloat(style.paddingBottom);
+  expect(badge.getBoundingClientRect().height).toBeCloseTo(oneLine, 1);
   expect(text === null ? undefined : getComputedStyle(text).textOverflow).toBe('ellipsis');
   expect(text === null ? 0 : text.scrollWidth).toBeGreaterThan(text?.clientWidth ?? 0);
 });

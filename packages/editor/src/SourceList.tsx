@@ -3,6 +3,7 @@ import type {SourceRecord} from '@typerionlabs/format/references';
 import {Link, NativeButton} from '@typerionlabs/ui';
 import {useId} from 'react';
 
+import {sectionHeading} from '#/lib/sectionHeading.ts';
 import {computeTextMarkId} from '#/textAnchors.ts';
 import {isSafeTextUrl} from '#/textUrls.ts';
 import {css, cx} from '#styled-system/css/index.js';
@@ -30,7 +31,7 @@ export function SourceList({
   }
   return (
     <section className={cx(sourcesSection, className)} aria-labelledby={headingId}>
-      <h2 className={sourcesHeading} id={headingId}>
+      <h2 className={cx(sectionHeading, sourcesHeading)} id={headingId}>
         Sources
       </h2>
       <ol className={sourceList}>
@@ -84,11 +85,7 @@ function ReferenceText({source}: {source: SourceRecord}) {
 
 const sourcesSection = css({color: 'text'});
 
-const sourcesHeading = css({
-  marginBottom: 'cell.block',
-  fontSize: 'field',
-  fontWeight: 'label'
-});
+const sourcesHeading = css({marginBottom: 'cell.block'});
 
 const sourceList = css({
   paddingInlineStart: 'notebook.cells',

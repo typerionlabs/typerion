@@ -13,6 +13,8 @@ export type TooltipProps = {
   label: string;
   /** The key that does it too, which the tooltip writes as this computer does. */
   shortcut?: HotkeyChord;
+  /** Holds the tooltip back while the control's visible label already says what it names. */
+  isDisabled?: boolean;
   children: ReactNode;
 };
 
@@ -24,11 +26,11 @@ export type TooltipProps = {
  * Names `children`, a focusable React Aria control, on a resting mouse or keyboard focus, never a tap.
  * React Aria's tooltip loads as a pointer or focus first reaches the control.
  */
-export function Tooltip({label, shortcut, children}: TooltipProps) {
+export function Tooltip({label, shortcut, isDisabled, children}: TooltipProps) {
   const {Popup, startLoad} = useTooltipPopup();
   return (
     <span className={tooltip().anchor} onPointerEnter={startLoad} onFocus={startLoad}>
-      <TooltipTrigger delay={TOOLTIP_DELAY_MS}>
+      <TooltipTrigger delay={TOOLTIP_DELAY_MS} isDisabled={isDisabled}>
         {children}
         {Popup !== undefined && <Popup label={label} shortcut={shortcut} kind="name" />}
       </TooltipTrigger>

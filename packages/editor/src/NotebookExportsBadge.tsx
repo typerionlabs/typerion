@@ -33,7 +33,7 @@ export function NotebookExportsBadge({
 function BadgeButton({hasExports}: {hasExports: boolean}) {
   if (!hasExports) {
     return (
-      <Button size="sm" variant="quiet" labelOverflow="truncates" className={badge}>
+      <Button size="sm" variant="chip" labelOverflow="truncates" className={badge}>
         No exports
       </Button>
     );
@@ -42,7 +42,7 @@ function BadgeButton({hasExports}: {hasExports: boolean}) {
   return (
     <Button
       size="sm"
-      variant="quiet"
+      variant="chip"
       labelOverflow="truncates"
       className={badge}
       aria-label="Notebook exports"
@@ -102,8 +102,11 @@ function ImportLine({importText}: {importText: string}) {
  * Styles.
  */
 
-/** Below its container size, the cell's menu holds the same card instead. */
-const badge = css({flex: 'none', '@cellHeader/exportsDown': {display: 'none'}});
+/** Beside a status that is a word, below its container size, the cell's menu holds the same card. */
+const badge = css({
+  flex: 'none',
+  '@cellHeader/exportsDown': {'[data-status-kind=word] &': {display: 'none'}}
+});
 
 const badgeFull = css({'@cellHeader/fullLabelsDown': {display: 'none'}});
 

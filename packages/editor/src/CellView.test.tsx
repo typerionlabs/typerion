@@ -10,6 +10,7 @@ import type {Locator} from 'vitest/browser';
 
 import {CellEditor} from '#/CellEditor.tsx';
 import type * as EditorModule from '#/cellEditorView.ts';
+import {holdViewport, LONG_CELL_NAME, PHONE_PX, RAN_RUN, renderPhoneHeader} from '#/cellHeader.fixture.tsx';
 import type {CellProblem} from '#/cellProblems.ts';
 import {CellView} from '#/CellView.tsx';
 import {createEditorRegistry} from '#/editorRegistry.ts';
@@ -115,13 +116,19 @@ const STILL_RUNNING_TIMEOUT_MS = 20_000;
 
 const TEST_TIMEOUT_MS = 120_000;
 
-/** A phone's page, 320 px, less its gutters: the narrowest a cell's header gets. */
-const NARROWEST_HEADER_PX = 288;
-
 /** A small button's one-line height, `control.sm`. */
 const SMALL_BUTTON_PX = 28;
 
-const LONG_CELL_NAME = 'planets-and-their-moons-measured-over-a-year';
+/** A desktop window, wide enough for every header's full words. */
+const DESKTOP_PX = {width: 1280, height: 900};
+
+/** Twice ui's tooltip delay, by when a tooltip that would open has. */
+const TOOLTIP_WAIT_MS = 400;
+
+/** Header widths a timing is walked through, from room for its whole short form to none for it. */
+const TIMING_WIDEST_PX = 560;
+const TIMING_NARROWEST_PX = 200;
+const TIMING_STEP_PX = 4;
 
 /*
  * Tests.
@@ -389,32 +396,97 @@ test('a code cell held by an empty file input shows the wait in place of its err
   expect(output(screen).element().textContent).not.toContain(FILE_WAIT_WORDS.bare);
 });
 
-test('Run stays one whole line in the narrowest header, beside a long cell name', async () => {
-  const cell = {name: LONG_CELL_NAME, language: 'ts' as const, source: 'export const a = 1;'};
+test('on a phone a ran cell keeps its badge and clips its timing to the number, while a long name gives way', async () => {
+  await holdViewport(PHONE_PX);
+  const {screen, header} = await renderPhoneHeader(RAN_RUN);
+
+  const run = screen.getByRole('button', {name: `Run cell ${LONG_CELL_NAME}`});
+  const box = run.element().getBoundingClientRect();
+  expect([box.width, box.height]).toEqual([SMALL_BUTTON_PX, SMALL_BUTTON_PX]);
+  await expect.element(screen.getByRole('button', {name: 'No exports'})).toBeVisible();
+  expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
+  const name = screen.getByText(LONG_CELL_NAME, {exact: true}).element();
+  expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+  expect(readSpokenStatus(header)).toBe(`Ran in ${RAN_RUN.durationMs} ms`);
+
+  run.element().focus();
+  await userEvent.keyboard('{Shift>}{Tab}{/Shift}{Tab}');
+
+  await expect
+    .element(screen.getByRole('tooltip', {includeHidden: true}))
+    .toHaveTextContent(`Run cell ${LONG_CELL_NAME}`);
+});
+
+test('on a phone a cell not yet run keeps its status whole, and its badge leaves for the menu', async () => {
+  await holdViewport(PHONE_PX);
+  const {screen, header} = await renderPhoneHeader(IDLE_RUN);
+
+  const status = header.querySelector('[role="status"][title]')!;
+  expect(status.scrollWidth).toBeLessThanOrEqual(status.clientWidth);
+  expect(screen.getByRole('button', {name: 'No exports'}).query()).toBeNull();
+  expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
+  const name = screen.getByText(LONG_CELL_NAME, {exact: true}).element();
+  expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+  expect(readSpokenStatus(header)).toBe('Not run');
+});
+
+test('on a phone a timing gives way whole, its unit before its number, and is never cut through a glyph', async () => {
+  await holdViewport(PHONE_PX);
+  const {header} = await renderPhoneHeader(RAN_RUN, 'planet');
+  const box = header.parentElement!;
+  const shown = new Set<string>();
+
+  for (let width = TIMING_WIDEST_PX; width >= TIMING_NARROWEST_PX; width -= TIMING_STEP_PX) {
+    box.style.width = `${width}px`;
+    await settleRender();
+    const line = header.querySelector('[role="status"] > [aria-hidden]')!.getBoundingClientRect();
+    const parts = [...header.querySelectorAll('[role="status"] > [aria-hidden] > span')].filter(
+      part => part.textContent !== ''
+    );
+    const drawn = parts.filter(part => part.getBoundingClientRect().top < line.bottom);
+    for (const part of drawn) {
+      const rect = part.getBoundingClientRect();
+      expect(rect.left).toBeGreaterThanOrEqual(line.left);
+      expect(rect.right).toBeLessThanOrEqual(line.right);
+    }
+    shown.add(drawn.map(part => part.textContent).join(''));
+  }
+
+  expect([...shown]).toEqual([`${RAN_RUN.durationMs}\u00a0ms`, `${RAN_RUN.durationMs}`, '']);
+});
+
+test('at desktop width Run shows its word, and no tooltip repeats it', async () => {
+  await holdViewport(DESKTOP_PX);
+  const cell = {name: 'planets', language: 'ts' as const, source: 'export const a = 1;'};
   const screen = await render(
-    <div style={{width: `${NARROWEST_HEADER_PX}px`}}>
-      <Provider store={createEditorStore()}>
-        <CellView
-          cell={cell}
-          notebookExports={undefined}
-          renderSource={() => undefined}
-          links={IDLE_LINKS}
-          problems={[]}
-          run={IDLE_RUN}
-          runBlock={undefined}
-          edits="unedited"
-          renderView={undefined}
-          figure={undefined}
-          authoring={IDLE_AUTHORING}
-          onStop={() => undefined}
-          onControlChange={() => undefined}
-        />
-      </Provider>
-    </div>
+    <Provider store={createEditorStore()}>
+      <CellView
+        cell={cell}
+        notebookExports={undefined}
+        renderSource={() => undefined}
+        links={IDLE_LINKS}
+        problems={[]}
+        run={IDLE_RUN}
+        runBlock={undefined}
+        edits="unedited"
+        renderView={undefined}
+        figure={undefined}
+        authoring={IDLE_AUTHORING}
+        onStop={() => undefined}
+        onControlChange={() => undefined}
+      />
+    </Provider>
   );
-  const run = screen.getByRole('button', {name: `Run cell ${LONG_CELL_NAME}`}).element();
-  expect(run.getBoundingClientRect().height).toBe(SMALL_BUTTON_PX);
-  expect(run.scrollWidth).toBeLessThanOrEqual(run.clientWidth);
+  const run = screen.getByRole('button', {name: 'Run cell planets'});
+  await expect.element(run.getByText('Run', {exact: true})).toBeVisible();
+
+  run.element().focus();
+  await userEvent.keyboard('{Shift>}{Tab}{/Shift}{Tab}');
+  await expect.element(run).toHaveFocus();
+  // Past the delay, so a tooltip that would open has opened.
+  await new Promise(resolve => setTimeout(resolve, TOOLTIP_WAIT_MS));
+
+  expect(screen.getByRole('tooltip', {includeHidden: true}).query()).toBeNull();
 });
 
 test('prose creates its pluggable source surface only while editing', async () => {
@@ -953,4 +1025,13 @@ async function settleRender(): Promise<void> {
   for (const _frame of [0, 1]) {
     await new Promise(resolve => requestAnimationFrame(resolve));
   }
+}
+
+/** What a screen reader hears of a header's status: its parts neither hidden from it nor undrawn. */
+function readSpokenStatus(header: Element): string {
+  const status = header.querySelector('[role="status"][title]');
+  return [...(status?.children ?? [])]
+    .filter(part => part.getAttribute('aria-hidden') === null && getComputedStyle(part).display !== 'none')
+    .map(part => part.textContent)
+    .join('');
 }

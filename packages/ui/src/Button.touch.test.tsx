@@ -4,6 +4,7 @@ import {render} from 'vitest-browser-react';
 
 import {ExpandedButton} from '#/button.fixture.tsx';
 import {Button} from '#/Button.tsx';
+import {Chip} from '#/Chip.tsx';
 import {checkGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import {IconButton} from '#/IconButton.tsx';
@@ -74,3 +75,20 @@ for (const variant of ['primary', 'secondary', 'quiet'] as const) {
     });
   });
 }
+
+test("a chip button keeps its face on a touch screen and reaches a finger's size past it", async () => {
+  const screen = await render(
+    <div style={{display: 'flex', alignItems: 'flex-start'}}>
+      <Chip>No exports</Chip>
+      <Button variant="chip" size="sm">
+        Opens
+      </Button>
+    </div>
+  );
+  const chipHeight = screen.getByText('No exports').element().getBoundingClientRect().height;
+  const button = screen.getByRole('button', {name: 'Opens'}).element();
+
+  expect(button.getBoundingClientRect().height).toBe(chipHeight);
+  // A chip's height isn't a whole pixel, so its reach lands within one of the target.
+  expect(Math.round(readTouchReach(button).height)).toBe(TOUCH_TARGET_PX);
+});

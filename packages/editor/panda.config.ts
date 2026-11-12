@@ -15,10 +15,13 @@ export default defineConfig({
   },
   theme: {
     extend: {
-      // Below `exports`, a cell's header has no room for its name, the exports badge, its longest
-      // status and Run together, so the badge leaves for the cell's menu. Below `fullLabels`, the
-      // longest full status wouldn't fit beside the badge's full label, so both show their short
-      // forms. Both measure the header's content box.
+      // Below `exports`, a cell's header has no room for its name at its least, the exports badge, its
+      // longest worded status and Run together, so beside a word the badge leaves for the cell's menu.
+      // A timing clips to its number instead. Measured in Chromium: beside "Not run" the header
+      // overflows below 284 px, and "Running…", the longest short word, is 26 px wider. Below
+      // `fullLabels`, the longest full status wouldn't fit
+      // beside the badge's full label, so both show their short forms. Both measure the header's content
+      // box.
       //
       // The page bar's save status gives way so the title keeps its least width. Below `saveStatusTime`
       // the edited time goes, and below `saveStatus` the status itself. A failure never goes: below
@@ -190,7 +193,9 @@ export default defineConfig({
           cellNameMin: {value: '{sizes.12}'},
           // One line of a view's readout or caption, held before its words arrive so nothing moves when
           // they do.
-          readout: {line: {value: '{sizes.lh100}'}}
+          readout: {line: {value: '{sizes.lh100}'}},
+          // One line of a cell's status, which a part that doesn't fit wraps out of, whole.
+          statusLine: {value: '{sizes.lh100}'}
         },
         fontSizes: {
           code: {value: '{fontSizes.0.85}'},
