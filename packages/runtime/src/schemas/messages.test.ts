@@ -271,6 +271,19 @@ describe('runtime transport envelopes', () => {
   });
 });
 
+describe('uncaught messages', () => {
+  const uncaught = {channel: RUNTIME_CHANNEL, type: 'uncaught', error: 'Boom'};
+
+  test('hold an error alone, or with a cause a host words in its own terms', () => {
+    expect(v.is(runtimeMessageSchema, uncaught)).toBe(true);
+    expect(v.is(runtimeMessageSchema, {...uncaught, cause: 'unreadable-host-message'})).toBe(true);
+  });
+
+  test('refuse a cause no host knows', () => {
+    expect(v.is(runtimeMessageSchema, {...uncaught, cause: 'unknown'})).toBe(false);
+  });
+});
+
 describe('cell-failed package metadata', () => {
   const failure = {
     channel: RUNTIME_CHANNEL,

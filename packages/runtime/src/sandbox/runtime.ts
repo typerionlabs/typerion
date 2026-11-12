@@ -256,6 +256,10 @@ type FileOwner = 'notebook' | 'imported';
  */
 const MAX_SELF_RERUNS = 100;
 
+/** What the page shows when the runtime can't read its host, which a schema's own words never reach. */
+const VERSION_MISMATCH =
+  "This page and its runtime are from different versions, so cells can't run. Reload the page.";
+
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const NO_R_INPUT_ORIGINS: readonly string[] = [];
 const NO_PACKAGE_PINS: Readonly<Record<string, PackagePin>> = {};
@@ -481,6 +485,9 @@ const runningBody: {
 
 /** Every run and re-run, one after another, so each sees the cells as the one before left them. */
 const work = {tail: Promise.resolve()};
+
+/** A host the runtime can't read stays unreadable, so the host hears it once. */
+const unreadableHost = {isReported: false};
 
 const pendingRuns = new Set<PendingRun>();
 
@@ -1175,13 +1182,20 @@ function checkIsFromParent(event: MessageEvent): boolean {
 }
 
 /**
- * Other channels are not the host's, so only Typerion's own unreadable message is a bug.
- * @sideEffect Logs with `console.error`.
+ * Other channels are not the host's, so only Typerion's own unreadable message is a bug. The schema's
+ * reason goes to the console, and the host hears only the cause, in its own words.
+ * @sideEffect Logs with `console.error`, and tells the host the first time.
  */
 function reportUnreadable(data: unknown, reason: string): void {
-  if ((data as {readonly channel?: unknown} | undefined)?.channel === RUNTIME_CHANNEL) {
-    console.error(`The runtime got a message from its host that it can't read: ${reason}`);
+  if ((data as {readonly channel?: unknown} | undefined)?.channel !== RUNTIME_CHANNEL) {
+    return;
   }
+  console.error(`The runtime got a message from its host that it can't read: ${reason}`);
+  if (unreadableHost.isReported) {
+    return;
+  }
+  unreadableHost.isReported = true;
+  postToHost({type: 'uncaught', error: VERSION_MISMATCH, cause: 'unreadable-host-message'});
 }
 
 /** @sideEffect Queues `job` after every job before it. A job that throws reports it and lets the rest run. */

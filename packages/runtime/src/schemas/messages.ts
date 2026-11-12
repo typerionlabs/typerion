@@ -70,6 +70,12 @@ export const FRAME_THEMES = ['light', 'dark'] as const;
  */
 export const MAX_ERROR_LENGTH = 20_000;
 
+/**
+ * Why an uncaught error happened, when a host words it in its own terms. `unreadable-host-message` is a
+ * host message the runtime can't read, as when the page and its runtime are from different versions.
+ */
+const UNCAUGHT_CAUSES = ['unreadable-host-message'] as const;
+
 /** UTF-16 code units match JavaScript string lengths and bound each transported text update. */
 export const MAX_CELL_TEXT_LENGTH = 1_000_000;
 
@@ -689,7 +695,12 @@ export const runtimeMessageSchema = v.variant('type', [
     droppedCount: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
     revision: revisionSchema
   }),
-  v.strictObject({channel: channelSchema, type: v.literal('uncaught'), error: errorSchema})
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('uncaught'),
+    error: errorSchema,
+    cause: v.optional(v.picklist(UNCAUGHT_CAUSES))
+  })
 ]);
 
 /** A retained figure query is answered privately, outside the host's cell event stream. */

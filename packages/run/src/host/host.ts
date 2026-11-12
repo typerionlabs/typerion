@@ -7,7 +7,7 @@
 import {computeFrameUrl, computeViewFrameName, createRuntimeHost, FRAME_SANDBOX} from '@typerionlabs/runtime';
 import type {FileAnswer, RunCell, RuntimeMessage} from '@typerionlabs/runtime';
 
-import {toRunEvent} from '#/runEvents.ts';
+import {checkEndsRun, toRunEvent} from '#/runEvents.ts';
 import type {RunWindow} from '#/runEvents.ts';
 
 /*
@@ -72,13 +72,13 @@ function mountViewFrames(cells: readonly RunCell[], sandboxOrigin: string): void
   }
 }
 
-/** @sideEffect Keeps the message's event on `window`, and marks the run done when `runId` finishes. */
+/** @sideEffect Keeps the message's event on `window`, and marks the run done when it ends. */
 function keepMessage(message: RuntimeMessage, runId: number | undefined): void {
   const event = toRunEvent(message);
   if (event !== undefined) {
     page.typerionEvents?.push(event);
   }
-  if (message.type === 'run-finished' && message.runId === runId) {
+  if (checkEndsRun(message, runId)) {
     page.typerionDone = true;
   }
 }

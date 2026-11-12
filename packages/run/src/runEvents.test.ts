@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vite-plus/test';
 
-import {toRunEvent} from '#/runEvents.ts';
+import {checkEndsRun, toRunEvent} from '#/runEvents.ts';
 
 /*
  * Constants.
@@ -44,6 +44,20 @@ describe('toRunEvent', () => {
     });
   });
 
+  it('words a runtime that cannot read its host as a broken install, whatever the page would say', () => {
+    const unreadable = {
+      channel: CHANNEL,
+      type: 'uncaught',
+      error: 'Reload the page.',
+      cause: 'unreadable-host-message'
+    } as const;
+
+    expect(toRunEvent(unreadable)).toEqual({
+      type: 'uncaught',
+      error: expect.stringContaining('Reinstall `@typerionlabs/run`')
+    });
+  });
+
   it('keeps the package a failed cell is missing, and not whether a fresh runtime could reload it', () => {
     const failed = {
       channel: CHANNEL,
@@ -73,5 +87,17 @@ describe('toRunEvent', () => {
 
   it('reports nothing for a message about the run’s machinery', () => {
     expect(toRunEvent({channel: CHANNEL, type: 'cell-started', runId: 1, name: 'a'})).toBeUndefined();
+  });
+});
+
+describe('checkEndsRun', () => {
+  it('ends a run at its own finish, or when the runtime cannot read it, and at no other uncaught', () => {
+    const finished = {channel: CHANNEL, type: 'run-finished', runId: 2} as const;
+    const uncaught = {channel: CHANNEL, type: 'uncaught', error: 'Late'} as const;
+
+    expect(checkEndsRun(finished, 2)).toBe(true);
+    expect(checkEndsRun(finished, 3)).toBe(false);
+    expect(checkEndsRun({...uncaught, cause: 'unreadable-host-message'}, undefined)).toBe(true);
+    expect(checkEndsRun(uncaught, 2)).toBe(false);
   });
 });

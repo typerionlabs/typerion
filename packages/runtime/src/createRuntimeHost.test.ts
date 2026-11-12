@@ -3267,6 +3267,27 @@ export const real = true;`
     expect(problems.length).toBeLessThan(10);
   });
 
+  test('a host message the runtime cannot read is told to the host once, by its cause', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    disposers.push(() => logged.mockRestore());
+    const runtime = startRuntime();
+    await runAndWait(runtime, []);
+    const newer = {channel: RUNTIME_CHANNEL, type: 'set-visible', cellName: 'a', isVisible: true, since: 2};
+
+    runtime.frame.contentWindow?.postMessage(newer, SANDBOX_ORIGIN);
+    runtime.frame.contentWindow?.postMessage(newer, SANDBOX_ORIGIN);
+    await runAndWait(runtime, []);
+
+    const told = runtime.messages.filter(message => message.type === 'uncaught');
+    expect(told).toEqual([
+      expect.objectContaining({
+        cause: 'unreadable-host-message',
+        error: expect.stringContaining('Reload the page.')
+      })
+    ]);
+    expect(told[0]?.error).not.toContain('Invalid key');
+  });
+
   test('a flood of messages is cut off at the rate the host reads', async () => {
     const runtime = startRuntime();
     runtime.host.run(readFixture('message-flood'));

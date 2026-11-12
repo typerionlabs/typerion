@@ -57,6 +57,14 @@ export type RunWindow = {
 };
 
 /*
+ * Constants.
+ */
+
+/** The run's words for a runtime that can't read its host, which here means a broken install. */
+const VERSION_MISMATCH =
+  "This install's runtime and its pages are from different versions, so cells can't run. Reinstall `@typerionlabs/run`, or rebuild it if you run it from a checkout.";
+
+/*
  * Helpers.
  */
 
@@ -84,8 +92,19 @@ export function toRunEvent(message: RuntimeMessage): RunEvent | undefined {
     case 'cell-skipped':
       return {type: 'cell-skipped', name: message.name, blockedBy: message.blockedBy};
     case 'uncaught':
-      return {type: 'uncaught', error: message.error};
+      return {
+        type: 'uncaught',
+        error: message.cause === 'unreadable-host-message' ? VERSION_MISMATCH : message.error
+      };
     default:
       return undefined;
   }
+}
+
+/** Whether `message` ends the run `runId`: its finish, or a runtime that can't read the run at all. */
+export function checkEndsRun(message: RuntimeMessage, runId: number | undefined): boolean {
+  if (message.type === 'uncaught') {
+    return message.cause === 'unreadable-host-message';
+  }
+  return message.type === 'run-finished' && message.runId === runId;
 }
