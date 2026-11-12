@@ -1,5 +1,6 @@
 /*
- * The browser's Back and Forward move between notebooks opened from the sidebar.
+ * The browser's Back and Forward move between notebooks, and the sidebar stays one sidebar from the
+ * front page into a notebook.
  */
 
 import {expect, test} from '@playwright/test';
@@ -33,6 +34,21 @@ test('Back and Forward move between notebooks opened from the sidebar', async ({
 
   await page.goForward();
   await expectNotebook(page, alpha, 'alpha');
+});
+
+test('the sidebar stays one sidebar from the front page into a notebook', async ({page}) => {
+  await gotoHydrated(page, '/');
+  // The shell's own sidebar, which a phone shows in a drawer and a desktop beside the page.
+  const sidebar = page.locator('nav[aria-label="Your notebooks"]').first();
+  await sidebar.evaluate(element => {
+    (element as HTMLElement & {keptAcrossPages?: true}).keptAcrossPages = true;
+  });
+
+  await openNotebook(page, 'Alpha', 'alpha');
+
+  expect(
+    await sidebar.evaluate(element => (element as HTMLElement & {keptAcrossPages?: true}).keptAcrossPages)
+  ).toBe(true);
 });
 
 /*

@@ -9,15 +9,26 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
+import { Route as ShellRouteImport } from './routes/_shell'
+import { Route as ShellIndexRouteImport } from './routes/_shell/index'
+import { Route as ShellSplatRouteImport } from './routes/_shell/$'
 import { Route as GuideChar123topicChar125DotmdRouteImport } from './routes/guide/{$topic}[.]md'
-import { Route as DraftsIdIndexRouteImport } from './routes/drafts/$id/index'
-import { Route as DraftsIdEditRouteImport } from './routes/drafts/$id/edit'
+import { Route as ShellDraftsIdIndexRouteImport } from './routes/_shell/drafts/$id/index'
+import { Route as ShellDraftsIdEditRouteImport } from './routes/_shell/drafts/$id/edit'
 
-const IndexRoute = IndexRouteImport.update({
+const ShellRoute = ShellRouteImport.update({
+  id: '/_shell',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShellIndexRoute = ShellIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellSplatRoute = ShellSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => ShellRoute,
 } as any)
 const GuideChar123topicChar125DotmdRoute =
   GuideChar123topicChar125DotmdRouteImport.update({
@@ -25,64 +36,83 @@ const GuideChar123topicChar125DotmdRoute =
     path: '/guide/{$topic}.md',
     getParentRoute: () => rootRouteImport,
   } as any)
-const DraftsIdIndexRoute = DraftsIdIndexRouteImport.update({
+const ShellDraftsIdIndexRoute = ShellDraftsIdIndexRouteImport.update({
   id: '/drafts/$id/',
   path: '/drafts/$id/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => ShellRoute,
 } as any)
-const DraftsIdEditRoute = DraftsIdEditRouteImport.update({
+const ShellDraftsIdEditRoute = ShellDraftsIdEditRouteImport.update({
   id: '/drafts/$id/edit',
   path: '/drafts/$id/edit',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => ShellRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof ShellIndexRoute
+  '/$': typeof ShellSplatRoute
   '/guide/{$topic}.md': typeof GuideChar123topicChar125DotmdRoute
-  '/drafts/$id/edit': typeof DraftsIdEditRoute
-  '/drafts/$id/': typeof DraftsIdIndexRoute
+  '/drafts/$id/edit': typeof ShellDraftsIdEditRoute
+  '/drafts/$id/': typeof ShellDraftsIdIndexRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
+  '/$': typeof ShellSplatRoute
   '/guide/{$topic}.md': typeof GuideChar123topicChar125DotmdRoute
-  '/drafts/$id/edit': typeof DraftsIdEditRoute
-  '/drafts/$id': typeof DraftsIdIndexRoute
+  '/': typeof ShellIndexRoute
+  '/drafts/$id/edit': typeof ShellDraftsIdEditRoute
+  '/drafts/$id': typeof ShellDraftsIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
+  '/_shell': typeof ShellRouteWithChildren
+  '/_shell/$': typeof ShellSplatRoute
   '/guide/{$topic}.md': typeof GuideChar123topicChar125DotmdRoute
-  '/drafts/$id/edit': typeof DraftsIdEditRoute
-  '/drafts/$id/': typeof DraftsIdIndexRoute
+  '/_shell/': typeof ShellIndexRoute
+  '/_shell/drafts/$id/edit': typeof ShellDraftsIdEditRoute
+  '/_shell/drafts/$id/': typeof ShellDraftsIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/guide/{$topic}.md' | '/drafts/$id/edit' | '/drafts/$id/'
+  fullPaths:
+    '/' | '/$' | '/guide/{$topic}.md' | '/drafts/$id/edit' | '/drafts/$id/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/guide/{$topic}.md' | '/drafts/$id/edit' | '/drafts/$id'
+  to: '/$' | '/guide/{$topic}.md' | '/' | '/drafts/$id/edit' | '/drafts/$id'
   id:
     | '__root__'
-    | '/'
+    | '/_shell'
+    | '/_shell/$'
     | '/guide/{$topic}.md'
-    | '/drafts/$id/edit'
-    | '/drafts/$id/'
+    | '/_shell/'
+    | '/_shell/drafts/$id/edit'
+    | '/_shell/drafts/$id/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
+  ShellRoute: typeof ShellRouteWithChildren
   GuideChar123topicChar125DotmdRoute: typeof GuideChar123topicChar125DotmdRoute
-  DraftsIdEditRoute: typeof DraftsIdEditRoute
-  DraftsIdIndexRoute: typeof DraftsIdIndexRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_shell': {
+      id: '/_shell'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof ShellRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_shell/': {
+      id: '/_shell/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof ShellIndexRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/$': {
+      id: '/_shell/$'
+      path: '/$'
+      fullPath: '/$'
+      preLoaderRoute: typeof ShellSplatRouteImport
+      parentRoute: typeof ShellRoute
     }
     '/guide/{$topic}.md': {
       id: '/guide/{$topic}.md'
@@ -91,28 +121,42 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GuideChar123topicChar125DotmdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/drafts/$id/': {
-      id: '/drafts/$id/'
+    '/_shell/drafts/$id/': {
+      id: '/_shell/drafts/$id/'
       path: '/drafts/$id'
       fullPath: '/drafts/$id/'
-      preLoaderRoute: typeof DraftsIdIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof ShellDraftsIdIndexRouteImport
+      parentRoute: typeof ShellRoute
     }
-    '/drafts/$id/edit': {
-      id: '/drafts/$id/edit'
+    '/_shell/drafts/$id/edit': {
+      id: '/_shell/drafts/$id/edit'
       path: '/drafts/$id/edit'
       fullPath: '/drafts/$id/edit'
-      preLoaderRoute: typeof DraftsIdEditRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof ShellDraftsIdEditRouteImport
+      parentRoute: typeof ShellRoute
     }
   }
 }
 
+interface ShellRouteChildren {
+  ShellSplatRoute: typeof ShellSplatRoute
+  ShellIndexRoute: typeof ShellIndexRoute
+  ShellDraftsIdEditRoute: typeof ShellDraftsIdEditRoute
+  ShellDraftsIdIndexRoute: typeof ShellDraftsIdIndexRoute
+}
+
+const ShellRouteChildren: ShellRouteChildren = {
+  ShellSplatRoute: ShellSplatRoute,
+  ShellIndexRoute: ShellIndexRoute,
+  ShellDraftsIdEditRoute: ShellDraftsIdEditRoute,
+  ShellDraftsIdIndexRoute: ShellDraftsIdIndexRoute,
+}
+
+const ShellRouteWithChildren = ShellRoute._addFileChildren(ShellRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
+  ShellRoute: ShellRouteWithChildren,
   GuideChar123topicChar125DotmdRoute: GuideChar123topicChar125DotmdRoute,
-  DraftsIdEditRoute: DraftsIdEditRoute,
-  DraftsIdIndexRoute: DraftsIdIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

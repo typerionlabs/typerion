@@ -1,18 +1,17 @@
 import type {QueryClient} from '@tanstack/react-query';
 import {createRootRouteWithContext, HeadContent, Outlet, Scripts, useRouter} from '@tanstack/react-router';
-import {AppProvider, AppShell, PageFrame, SHELL_HEAD_SCRIPT} from '@typerionlabs/editor/app';
+import {AppProvider, AppShell, SHELL_HEAD_SCRIPT} from '@typerionlabs/editor/app';
 import type {EditorHost} from '@typerionlabs/editor/app';
 import {
   EARLY_INPUT_SCRIPT,
   FONT_PRELOADS,
-  ButtonLink,
   LinkProvider,
   LOCALE_PENDING_SCRIPT,
   THEME_SCRIPT
 } from '@typerionlabs/ui';
 
 import {PageError} from '#/PageError.tsx';
-import {css} from '#styled-system/css/index.js';
+import {PageNotFound} from '#/PageNotFound.tsx';
 
 import stylesheet from '#/index.css?url';
 
@@ -49,7 +48,7 @@ export const Route = createRootRouteWithContext<{queryClient: QueryClient; host:
     ]
   }),
   component: RootDocument,
-  notFoundComponent: PageNotFound,
+  notFoundComponent: RootNotFound,
   errorComponent: PageError
 });
 
@@ -75,24 +74,11 @@ function RootDocument() {
   );
 }
 
-/** Any address no page answers, inside the shell, so the notebooks stay a tap away. */
-function PageNotFound() {
+/** An address outside every page, which still draws in a shell, so the notebooks stay a tap away. */
+function RootNotFound() {
   return (
     <AppShell currentId={undefined}>
-      <PageFrame title="Page not found" heading={<h1 className={title}>This page doesn't exist</h1>}>
-        <p className={note}>Check the link you followed, or start from the home page.</p>
-        <div>
-          <ButtonLink href="/">Back to the home page</ButtonLink>
-        </div>
-      </PageFrame>
+      <PageNotFound />
     </AppShell>
   );
 }
-
-/*
- * Styles.
- */
-
-const title = css({fontFamily: 'heading', fontSize: 'title', fontWeight: 'title', color: 'text'});
-
-const note = css({fontSize: 'note', color: 'text.muted'});
