@@ -197,14 +197,14 @@ test(
 );
 
 test(
-  'a follow that removes the focused cell passes focus to the cell now in its place, without scrolling',
+  'a follow that removes the focused cell passes focus to the name of the cell now in its place, where keys change no source',
   async () => {
     const {saveAsAgent} = await renderFollowed(createTallCells(['first', 'second', 'third']));
     const content = await waitForContent('second');
     await userEvent.click(content);
     content.scrollIntoView({block: 'center'});
     const scrollY = window.scrollY;
-    const next = await waitForContent('third');
+    await waitForContent('third');
 
     await saveAsAgent(notebook => ({
       ...notebook,
@@ -214,12 +214,57 @@ test(
       .element(page.getByRole('article', {name: 'Cell second'}), {timeout: FOLLOW_TIMEOUT_MS})
       .not.toBeInTheDocument();
 
-    expect(document.activeElement).toBe(next);
-    expect(readView('third').state.selection.main).toMatchObject({anchor: 0, head: 0});
+    const third = page.getByRole('article', {name: 'Cell third'});
+    await expect.element(third.getByRole('button', {name: 'third', exact: true})).toHaveFocus();
     expect(Math.abs(window.scrollY - scrollY)).toBeLessThanOrEqual(SCROLL_TOLERANCE_PX);
     await expect
       .poll(() => document.querySelector('[data-live-announcer]')?.textContent)
       .toContain('Cell second was removed, so focus moved to cell third.');
+    const sources = ['first', 'third'].map(cellName => readView(cellName).state.doc.toString());
+    await userEvent.keyboard('x{Enter}');
+    expect(['first', 'third'].map(cellName => readView(cellName).state.doc.toString())).toEqual(sources);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test.each([
+  {gone: 'the middle cell', focused: 'second', kept: ['first', 'third'], to: 'third', moved: 'cell third'},
+  {gone: 'the last cell', focused: 'third', kept: ['first', 'second'], to: 'second', moved: 'cell second'},
+  // With no cell left, focus goes to the first way to add one, as deleting the last cell does.
+  {gone: 'every cell', focused: 'second', kept: [], to: 'Add a Text cell', moved: undefined}
+] as const)(
+  'a rebuild that drops the focused cell, $gone, puts focus where an install would, and keys change no source',
+  async ({focused, kept, to, moved}) => {
+    const {saveAsAgent} = await renderFollowed(createTallCells(['first', 'second', 'third']));
+    await userEvent.click(await waitForContent(focused));
+    const runtime = page.getByTitle('Notebook runtime').element();
+
+    await saveAsAgent(notebook => ({
+      ...notebook,
+      frontMatter: {...notebook.frontMatter, theme: 'dark'},
+      cells: notebook.cells.filter(cell => (kept as readonly string[]).includes(cell.name))
+    }));
+    await expect
+      .poll(() => page.getByTitle('Notebook runtime').element(), {timeout: FOLLOW_TIMEOUT_MS})
+      .not.toBe(runtime);
+
+    await expect
+      .element(page.getByRole('button', {name: to, exact: true}), {timeout: LOAD_TIMEOUT_MS})
+      .toHaveFocus();
+    const announcement = moved === undefined ? `Cell ${focused} was removed.` : `so focus moved to ${moved}.`;
+    await expect
+      .poll(() => document.querySelector('[data-live-announcer]')?.textContent)
+      .toContain(announcement);
+    if (kept.length === 0) {
+      return;
+    }
+    for (const cellName of kept) {
+      await waitForContent(cellName);
+    }
+    await expect.element(page.getByRole('button', {name: to, exact: true})).toHaveFocus();
+    const sources = kept.map(cellName => readView(cellName).state.doc.toString());
+    await userEvent.keyboard('x{Enter}');
+    expect(kept.map(cellName => readView(cellName).state.doc.toString())).toEqual(sources);
   },
   TEST_TIMEOUT_MS
 );

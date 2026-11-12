@@ -525,6 +525,31 @@ test('an install settles the saver at the installed version, with no save sent a
  */
 
 /** A store whose saves answer `answers` in turn. */
+test('a stopped saver never saves, journals or reports again, and ignores a save that lands after it', async () => {
+  const pending = createDeferred<SaveAnswer>();
+  const store = createFakeStore([]);
+  store.save.mockReturnValueOnce(pending.promise);
+  const onState = vi.fn();
+  const saver = createDraftSaver(store, OPENING, onState, () => true);
+  saver.edit(() => 'sent');
+  await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+  expect(store.save).toHaveBeenCalledTimes(1);
+  onState.mockClear();
+
+  saver.stop();
+  saver.edit(() => 'half');
+  saver.leave();
+  saver.resume();
+  pending.resolve({kind: 'saved', version: '2'});
+  await vi.advanceTimersByTimeAsync(RESEND_AFTER_FAILURE_MS + SAVE_DELAY_MS);
+  expect(store.save).toHaveBeenCalledTimes(1);
+  expect(store.journal).not.toHaveBeenCalled();
+  expect(store.dropJournal).not.toHaveBeenCalled();
+  expect(onState).not.toHaveBeenCalled();
+  expect(saver.checkIsSettled()).toBe(false);
+  expect(saver.readVersion()).toBe('1');
+});
+
 function createFakeStore(answers: readonly SaveAnswer[]) {
   const queue = [...answers];
   return {

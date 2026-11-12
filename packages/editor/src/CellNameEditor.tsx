@@ -14,6 +14,13 @@ import {css} from '#styled-system/css/index.js';
 type NameKey = 'enter' | 'escape';
 
 /*
+ * Constants.
+ */
+
+/** Finds a cell heading's name button, where focus can rest on a cell without being in its source. */
+export const CELL_NAME_BUTTON_SELECTOR = '[data-cell-name-button]';
+
+/*
  * Components.
  */
 
@@ -51,6 +58,7 @@ export function CellNameEditor({
       ) : (
         <button
           ref={button}
+          data-cell-name-button=""
           className={nameButton}
           type="button"
           disabled={!isHydrated}

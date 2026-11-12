@@ -1,9 +1,10 @@
 import {useQuery} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
-import {Button, ButtonLink} from '@typerionlabs/ui';
+import {Button, ButtonLink, Notice} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
-import type {ReactNode} from 'react';
+import type {ReactNode, RefObject} from 'react';
+import {flushSync} from 'react-dom';
 
 import {useApp} from '#/AppProvider.tsx';
 import {DraftConflict} from '#/DraftConflict.tsx';
@@ -17,6 +18,8 @@ import {EditorProvider, useEditor} from '#/EditorProvider.tsx';
 import {createDraftHolds} from '#/lib/draftText.ts';
 import type {DraftHolds} from '#/lib/draftText.ts';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
+import {reloadPage} from '#/lib/pageReload.ts';
+import {holdTyping} from '#/lib/typingRegion.ts';
 import {NotebookView} from '#/NotebookView.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
 import {SaveStatus, useSaveAnnouncement} from '#/SaveStatus.tsx';
@@ -73,7 +76,12 @@ type DraftFollowWork = {
   readonly installer: DraftInstaller;
   readonly replaceSaved: DraftActionApi['replaceSaved'];
   readonly holds: DraftHolds | undefined;
+  /** Stops the editor after an install fails partway: its saver for good, and typing at once. */
+  readonly stop: () => void;
 };
+
+/** An install that threw partway, and the person's place in the notebook when it did. */
+type FailedInstall = {readonly kind: 'failed'; readonly restore: NotebookRestore};
 
 /** How an editor joins its session's follow, and drops a follow waiting to happen when the person types. */
 type DraftFollowing = {
@@ -86,6 +94,8 @@ type DraftFollowing = {
  */
 
 const NOT_FOUND = 'not-found';
+
+const INSTALL_FAILED = "This page couldn't take in a change made elsewhere. Your edits are saved.";
 
 /*
  * Components.
@@ -289,8 +299,7 @@ function DraftNotebook({
   notebook: Notebook;
   session: DraftSessionLink;
 }) {
-  const {drafts, host} = useApp();
-  const Notice = host.slots?.draftNotice;
+  const {drafts} = useApp();
   const dispatch = useEditorDispatch();
   // This editor's own name for its saves, since the same notebook can open afresh in one store.
   const session = useId();
@@ -347,6 +356,9 @@ function DraftNotebook({
   });
   const [replacementProblem, setReplacementProblem] = useState<string | undefined>();
 
+  const notebookRef = useRef<HTMLDivElement>(null);
+  const reloadRef = useRef<HTMLButtonElement>(null);
+  const [installOutcome, setInstallOutcome] = useState<'working' | 'failed'>('working');
   const leave = useEffectEvent(() => saver.leave());
   useEffect(() => {
     const unregister = drafts.register(saver.store, saver.notebookId, saver.discard);
@@ -362,7 +374,8 @@ function DraftNotebook({
           notebookId: saver.notebookId,
           installer,
           replaceSaved,
-          holds
+          holds,
+          stop: () => stopFailedInstall(saver, notebookRef, reloadRef, setInstallOutcome)
         })
     });
     saver.open();
@@ -405,53 +418,110 @@ function DraftNotebook({
     });
   };
   return (
-    <NotebookView
-      notebookId={opening.id}
-      notebookStore={store}
-      readOpeningVersion={saver.readVersion}
-      notebook={notebook}
-      restore={restore}
-      renderFrame={(frame, access) =>
-        renderDraftFrame(frame, access, {
-          id: opening.id,
-          store,
-          drafting: {save: saver.save, readSaved: saver.readSavedSnapshot, replaceSaved},
-          installer,
-          status: (
-            <SaveStatus
-              saveState={saveState}
-              notebookId={opening.id}
-              store={store}
-              confirmedAt={confirmedAt}
-            />
-          )
-        })
+    <div ref={notebookRef} className={contents}>
+      <NotebookView
+        notebookId={opening.id}
+        notebookStore={store}
+        readOpeningVersion={saver.readVersion}
+        notebook={notebook}
+        restore={restore}
+        renderFrame={(frame, access) =>
+          renderDraftFrame(frame, access, {
+            id: opening.id,
+            store,
+            drafting: {save: saver.save, readSaved: saver.readSavedSnapshot, replaceSaved},
+            installer,
+            status: (
+              <SaveStatus
+                saveState={saveState}
+                notebookId={opening.id}
+                store={store}
+                confirmedAt={confirmedAt}
+              />
+            )
+          })
+        }
+        notices={
+          <DraftNotices
+            notebookId={opening.id}
+            store={store}
+            installOutcome={installOutcome}
+            reloadRef={reloadRef}
+            saveState={saveState}
+            saver={saver}
+            title={notebook.title}
+            onTakeTheirs={takeTheirs}
+            replacementProblem={replacementProblem}
+          />
+        }
+        onEdit={installer.takeEdits(edit)}
+      />
+    </div>
+  );
+}
+
+/** The draft's notices above its notebook: the host's, a failed install, a conflict, a refusal. */
+function DraftNotices({
+  notebookId,
+  store,
+  installOutcome,
+  reloadRef,
+  saveState,
+  saver,
+  title,
+  onTakeTheirs,
+  replacementProblem
+}: {
+  notebookId: string;
+  store: NotebookStore;
+  installOutcome: 'working' | 'failed';
+  reloadRef: RefObject<HTMLButtonElement | null>;
+  saveState: SaveState;
+  saver: DraftSaver;
+  title: string;
+  onTakeTheirs: () => void;
+  replacementProblem: string | undefined;
+}) {
+  const HostNotice = useApp().host.slots?.draftNotice;
+  return (
+    <>
+      {HostNotice !== undefined && <HostNotice notebookId={notebookId} store={store} />}
+      {installOutcome === 'failed' && <FailedInstallNotice reloadRef={reloadRef} />}
+      {saveState.kind === 'conflict' && (
+        <DraftConflict
+          problem={saveState.problem}
+          onKeepMine={() => void saver.keepMine()}
+          onDownloadMine={() => {
+            const text = saver.readText();
+            if (text !== undefined) {
+              downloadNotebookText(text, title);
+            }
+          }}
+          onTakeTheirs={onTakeTheirs}
+        />
+      )}
+      {replacementProblem !== undefined && (
+        <p className={saveProblem} role="alert">
+          {replacementProblem}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Says the page can't go on with the notebook it shows, and offers the reload that can. */
+function FailedInstallNotice({reloadRef}: {reloadRef: RefObject<HTMLButtonElement | null>}) {
+  return (
+    <Notice
+      role="alert"
+      actions={
+        <Button ref={reloadRef} variant="secondary" onPress={reloadPage}>
+          Reload page
+        </Button>
       }
-      notices={
-        <>
-          {Notice !== undefined && <Notice notebookId={opening.id} store={store} />}
-          {saveState.kind === 'conflict' && (
-            <DraftConflict
-              problem={saveState.problem}
-              onKeepMine={() => void saver.keepMine()}
-              onDownloadMine={() => {
-                const text = saver.readText();
-                if (text !== undefined) {
-                  downloadNotebookText(text, notebook.title);
-                }
-              }}
-              onTakeTheirs={takeTheirs}
-            />
-          )}
-          {replacementProblem !== undefined && (
-            <p className={saveProblem} role="alert">
-              {replacementProblem}
-            </p>
-          )}
-        </>
-      }
-      onEdit={installer.takeEdits(edit)}
-    />
+    >
+      <p>{INSTALL_FAILED}</p>
+    </Notice>
   );
 }
 
@@ -510,9 +580,35 @@ const title = css({fontFamily: 'heading', fontSize: 'title', fontWeight: 'title'
 
 const saveProblem = css({fontSize: 'note', color: 'danger'});
 
+/** A box for a ref, which leaves the page's layout as it was. */
+const contents = css({display: 'contents'});
+
 /*
  * Helpers.
  */
+
+/**
+ * Stops an editor whose install failed partway, so the notebook it shows, half one version and half
+ * another, is never typed into or kept. It all happens in the throw's task: the saver stops, typing is
+ * held, the alert renders, and focus held in the notebook moves to the alert's reload.
+ * @sideEffect Stops `saver`, makes the notebook's typing regions inert, renders the alert and moves focus.
+ */
+function stopFailedInstall(
+  saver: DraftSaver,
+  notebookRef: RefObject<HTMLElement | null>,
+  reloadRef: RefObject<HTMLElement | null>,
+  setOutcome: (outcome: 'failed') => void
+): void {
+  saver.stop();
+  if (notebookRef.current === null) {
+    throw new Error('The draft page holds no notebook to stop.');
+  }
+  const focus = holdTyping(notebookRef.current);
+  flushSync(() => setOutcome('failed'));
+  if (focus === 'focus-held') {
+    reloadRef.current?.focus();
+  }
+}
 
 /** The title the list kept for a draft, since a text that doesn't read can't name its own. */
 function readKeptTitle(store: NotebookStore, id: string): string {
@@ -582,12 +678,15 @@ function listenForVisible(listener: () => void): () => void {
  * @sideEffect Installs a newer version into the open editor.
  */
 async function followSavedVersion(work: DraftFollowWork): Promise<void> {
-  if ((await installInPlace(work)) !== 'rebuild') {
+  const outcome = await installInPlace(work);
+  if (outcome === 'installed' || outcome === 'left') {
     return;
   }
   const {installer} = work;
+  const failedRestore = outcome === 'rebuild' ? undefined : outcome.restore;
   // Before the notebook has an access, only the page's scroll is known.
-  const restore = installer.readAccess()?.readRestore() ?? {scrollY: window.scrollY, mode: 'edit'};
+  const restore = failedRestore ??
+    installer.readAccess()?.readRestore() ?? {scrollY: window.scrollY, mode: 'edit'};
   await installer.rebuild(restore, () =>
     work.replaceSaved(() => readSavedVersion(work.store, work.notebookId))
   );
@@ -604,8 +703,9 @@ async function installInPlace({
   store,
   notebookId,
   installer,
-  holds
-}: DraftFollowWork): Promise<'installed' | 'left' | 'rebuild'> {
+  holds,
+  stop
+}: DraftFollowWork): Promise<'installed' | 'left' | 'rebuild' | FailedInstall> {
   if (installer.readAccess() === undefined) {
     return 'rebuild';
   }
@@ -629,8 +729,12 @@ async function installInPlace({
     }
     const notebook = read.notebook;
     const access = installer.readAccess();
-    if (access === undefined || applyOrRebuild(installer, access, notebook) === 'rebuild') {
+    if (access === undefined) {
       return 'rebuild';
+    }
+    const applied = applyOrRebuild(installer, access, notebook, stop);
+    if (applied !== 'applied') {
+      return applied;
     }
     saver.markInstalled(saved.version, writeNotebookFile(read.notebook));
     return 'installed';
@@ -643,14 +747,16 @@ async function installInPlace({
 
 /**
  * Applies `notebook` in place, or answers `rebuild`. An install that throws partway leaves the notebook
- * half changed, which only a rebuild from the saved version puts right.
- * @sideEffect Edits the open notebook.
+ * half changed, so it stops the editor before anything can yield, and only a rebuild from the saved
+ * version puts it right. It reads the person's place first, since the stop moves focus to the alert.
+ * @sideEffect Edits the open notebook, and stops the editor when that fails.
  */
 function applyOrRebuild(
   installer: DraftInstaller,
   access: DraftNotebookAccess,
-  notebook: Notebook
-): 'applied' | 'rebuild' {
+  notebook: Notebook,
+  stop: () => void
+): 'applied' | 'rebuild' | FailedInstall {
   try {
     return installer.apply(() => access.applySaved(notebook));
   } catch (error) {
@@ -658,7 +764,9 @@ function applyOrRebuild(
       'A newer saved version could not be installed in place, so the notebook reopens on it.',
       error
     );
-    return 'rebuild';
+    const restore = access.readRestore();
+    stop();
+    return {kind: 'failed', restore};
   }
 }
 

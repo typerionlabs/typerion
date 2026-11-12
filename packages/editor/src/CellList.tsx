@@ -10,6 +10,13 @@ import type {CellRow} from '#/state/notebook.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
+ * Constants.
+ */
+
+/** Finds the row that adds a cell at the notebook's end, where focus rests when no cell is left. */
+export const ADD_CELL_ROW_SELECTOR = '[data-add-cell-row]';
+
+/*
  * Components.
  */
 
@@ -106,7 +113,7 @@ export function CellList({
           </li>
         ))}
       </ol>
-      <div id={addRowId}>
+      <div id={addRowId} data-add-cell-row="">
         <AddCellRow onAdd={kind => add(rows.at(-1)?.id, kind)} />
         {addRefusal !== undefined && addRefusal.afterId === rows.at(-1)?.id && (
           <p role="alert">{addRefusal.reason}</p>

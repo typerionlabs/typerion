@@ -51,8 +51,15 @@ export type DraftNotebookAccess = {
 /** The person's place in a notebook: the scroll, the focused cell and its selection, and the mode. */
 export type NotebookRestore = {
   readonly scrollY: number;
-  /** The cell whose source had focus, and its selection there. */
-  readonly focus?: {readonly cell: string; readonly selection: CellSpan};
+  /**
+   * The cell whose source had focus, its selection there, and the notebook's cell names in order then,
+   * which say where focus goes if that cell is gone.
+   */
+  readonly focus?: {
+    readonly cell: string;
+    readonly selection: CellSpan;
+    readonly cellNames: readonly string[];
+  };
   readonly mode: NotebookMode;
 };
 

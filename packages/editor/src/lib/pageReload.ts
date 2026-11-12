@@ -53,6 +53,11 @@ export function claimPageReload(
   }
 }
 
+/** @sideEffect Reloads the page, which opens it afresh from its store. */
+export function reloadPage(): void {
+  window.location.reload();
+}
+
 function readKey(address: string, version: number): string {
   return `${KEY_PREFIX}:${version}:${address}`;
 }

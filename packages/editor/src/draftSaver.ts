@@ -15,6 +15,12 @@ export type SaveState =
   | {readonly kind: 'conflict'; readonly current: string; readonly problem: string | undefined}
   | {readonly kind: 'failed'; readonly message: string; readonly retry: 'later' | 'next-edit'};
 
+/**
+ * Whether the saver still keeps the editor's edits. A discarded saver's draft was replaced, and a stopped
+ * one's editor holds a notebook that mustn't be kept. Neither comes back.
+ */
+type SaverLife = 'live' | 'stopped' | 'discarded';
+
 export type DraftSaver = {
   readonly start: () => (() => void) | undefined;
   readonly edit: (readText: () => string) => void;
@@ -22,6 +28,11 @@ export type DraftSaver = {
   readonly keepMine: () => Promise<void>;
   readonly readText: () => string | undefined;
   readonly discard: () => void;
+  /**
+   * Stops the saver for good after an install that failed partway, so the notebook it left is never
+   * saved or journaled. Its last save stays the version a reload opens on.
+   */
+  readonly stop: () => void;
   readonly save: () => Promise<DraftSavedSnapshot>;
   readonly suspend: () => Promise<void>;
   readonly resume: () => void;
@@ -71,7 +82,7 @@ export function createDraftSaver(
     journaledText: string | undefined;
     journalCount: number;
     journals: readonly string[];
-    isDiscarded: boolean;
+    life: SaverLife;
     isSuspended: boolean;
     revision: number;
     error: string | undefined;
@@ -92,7 +103,7 @@ export function createDraftSaver(
     journaledText: undefined,
     journalCount: 0,
     journals: opening.journals,
-    isDiscarded: false,
+    life: 'live',
     isSuspended: false,
     revision: 0,
     error: undefined,
@@ -102,7 +113,7 @@ export function createDraftSaver(
     shown: initialState,
     reported: initialState
   };
-  const isLive = (): boolean => !state.isDiscarded && checkIsCurrent();
+  const isLive = (): boolean => state.life === 'live' && checkIsCurrent();
   const show = (next: SaveState, delivery: 'changed' | 'fresh' = 'changed'): void => {
     if (!isLive()) {
       return;
@@ -308,7 +319,15 @@ export function createDraftSaver(
     },
     readText: serialize,
     discard: () => {
-      state.isDiscarded = true;
+      state.life = 'discarded';
+      clearTimeout(state.restTimer);
+      clearTimeout(state.retryTimer);
+    },
+    stop: () => {
+      if (state.life !== 'live') {
+        return;
+      }
+      state.life = 'stopped';
       clearTimeout(state.restTimer);
       clearTimeout(state.retryTimer);
     },

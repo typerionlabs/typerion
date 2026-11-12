@@ -34,6 +34,7 @@ import {useEditor} from '#/EditorProvider.tsx';
 import {createEditorRegistry, type EditorRegistry} from '#/editorRegistry.ts';
 import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
 import {createSourceEditorSpanMapper} from '#/lib/sourceCoordinates.ts';
+import {TYPING_REGION} from '#/lib/typingRegion.ts';
 import {ModeSwitch} from '#/ModeSwitch.tsx';
 import {NotebookArticle} from '#/NotebookArticle.tsx';
 import {listValueExports, useNotebookExports} from '#/notebookExports.ts';
@@ -807,7 +808,7 @@ export function NotebookView({
       />
     ),
     children: (
-      <div className={notebookColumn}>
+      <div className={notebookColumn} {...TYPING_REGION}>
         <div className={statusRow}>
           <CheckLine
             runs={runs}
@@ -1046,6 +1047,9 @@ function computeNotebookCellProblems(
  */
 
 const notebookHeading = css({display: 'flex', flexDirection: 'column', gap: 'notebook'});
+
+/** The hero's typing region, which leaves the heading's layout to the hero itself. */
+const heroRegion = css({display: 'contents'});
 
 /** The column a cell lays itself out by: its width, not the window's, since a sidebar takes some. */
 const notebookColumn = css({
@@ -1896,17 +1900,19 @@ function NotebookHeading({
 }): ReactNode {
   return (
     <div className={notebookHeading}>
-      {mode === 'edit' ? (
-        <NotebookHero
-          title={hero.title}
-          summary={hero.summary}
-          onTitleChange={title => changeHero(titleChanged(title))}
-          onSummaryChange={summary => changeHero(summaryChanged(summary))}
-          titleRef={titleRef}
-        />
-      ) : (
-        <ReadHeading title={hero.title} summary={hero.summary} />
-      )}
+      <div className={heroRegion} {...TYPING_REGION}>
+        {mode === 'edit' ? (
+          <NotebookHero
+            title={hero.title}
+            summary={hero.summary}
+            onTitleChange={title => changeHero(titleChanged(title))}
+            onSummaryChange={summary => changeHero(summaryChanged(summary))}
+            titleRef={titleRef}
+          />
+        ) : (
+          <ReadHeading title={hero.title} summary={hero.summary} />
+        )}
+      </div>
       {notices}
     </div>
   );

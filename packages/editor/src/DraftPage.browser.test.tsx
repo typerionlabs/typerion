@@ -177,7 +177,7 @@ export const third = 1;
 \`\`\`
 `;
 
-const HALF_TYPED = ' // typed';
+const HALF_LETTERS = 'typed';
 
 const UNDER_ID = 'under';
 
@@ -893,13 +893,12 @@ test('a kept draft with no text to give offers no download', async () => {
   }
 });
 
-// Fails while the install applies half a version and leaves it on a throw, until the plan-and-commit split.
-test.fails('a keystroke during the rebuild after an install that threw partway, kept over the conflict, saves one version', async () => {
+test('an install that throws partway takes no keys, and the page reopens on the whole saved version, focused where it was', async () => {
   const followed = createFollowedHost({id: HALF_ID, text: HALF_TEXT, sandboxOrigin: SANDBOX_ORIGIN});
   const reread = createDeferred<void>();
   const isHeld = createDeferred<void>();
   const hold = {isArmed: false};
-  // Only the rebuild's re-read waits, so the keystroke lands while the half-applied cells are on screen.
+  // Only the rebuild's re-read waits, so keys land while the half-applied cells are on screen.
   const store: NotebookStore = {
     ...followed.store,
     readSaved: async id => {
@@ -915,6 +914,7 @@ test.fails('a keystroke during the rebuild after an install that threw partway, 
     <Page host={{...followed.host, store}} queryClient={new QueryClient()} id={HALF_ID} />
   );
   await expect.element(screen.getByRole('textbox', {name: 'Title'})).toBeVisible();
+  await userEvent.click((await waitForView('third')).contentDOM);
   const second = await waitForView('second');
   const dispatch = second.dispatch.bind(second);
   const failing = vi.spyOn(second, 'dispatch').mockImplementation(((...specs: readonly TransactionSpec[]) => {
@@ -932,20 +932,21 @@ test.fails('a keystroke during the rebuild after an install that threw partway, 
     withCellSource(withCellSource(notebook, 'first', HALF_B.first), 'second', HALF_B.second)
   );
   await isHeld.promise;
-  await typeAtEnd('Source of cell third', HALF_TYPED);
+  await expect.element(screen.getByRole('button', {name: 'Reload page'})).toHaveFocus();
+  // Letters only: Space or Enter would press the focused reload.
+  await userEvent.keyboard(HALF_LETTERS);
   reread.resolve();
-  await screen.getByRole('button', {name: 'Keep mine'}).click();
 
-  const kept = await vi.waitFor(async () => {
-    const saved = await followed.store.readSaved(HALF_ID);
-    expect(saved?.savedText).toContain(HALF_TYPED);
-    return readNotebookFile(saved!.savedText).notebook!;
-  });
-  const sources = Object.fromEntries(kept.cells.map(cell => [cell.name, cell.source]));
-  expect([sources.first, sources.second]).toBeOneOf([
-    [HALF_A.first, HALF_A.second],
-    [HALF_B.first, HALF_B.second]
-  ]);
+  await expect.element(screen.getByRole('button', {name: 'Reload page'})).not.toBeInTheDocument();
+  await vi.waitFor(async () => expect((await waitForView('first')).state.doc.toString()).toBe(HALF_B.first));
+  expect((await waitForView('second')).state.doc.toString()).toBe(HALF_B.second);
+  await vi.waitFor(async () => expect(document.activeElement).toBe((await waitForView('third')).contentDOM));
+  const saved = await followed.store.readSaved(HALF_ID);
+  expect(saved?.savedText).not.toContain(HALF_LETTERS);
+  const sources = Object.fromEntries(
+    readNotebookFile(saved!.savedText).notebook!.cells.map(cell => [cell.name, cell.source])
+  );
+  expect([sources.first, sources.second]).toEqual([HALF_B.first, HALF_B.second]);
 });
 
 test('an open grid value holds back a version that changes the same data cell, and its commit meets the conflict', async () => {

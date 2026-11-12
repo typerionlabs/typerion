@@ -10,6 +10,8 @@ import {useEffect, useEffectEvent, useLayoutEffect, useRef} from 'react';
 import type {RefObject} from 'react';
 
 import type {NotebookAuthoring} from '#/cellAuthoring.ts';
+import {ADD_CELL_ROW_SELECTOR} from '#/CellList.tsx';
+import {CELL_NAME_BUTTON_SELECTOR} from '#/CellNameEditor.tsx';
 import type {EditorRegistry} from '#/editorRegistry.ts';
 import {cellSourceInstalled} from '#/state/cells.ts';
 import {
@@ -60,6 +62,37 @@ type CellChanges = {
   readonly added: readonly Cell[];
   readonly replaced: ReadonlyMap<string, string>;
   readonly refielded: readonly Cell[];
+};
+
+/** Where focus goes from a removed cell: a cell's source or the name in its heading, or the add row. */
+type FocusTarget =
+  | {readonly place: 'source' | 'name'; readonly cellName: string}
+  | {readonly place: 'add-row'};
+
+type FieldAction = ReturnType<typeof cellReadPartsChanged | typeof cellFieldsChanged>;
+
+type NotebookFieldAction = ReturnType<
+  typeof titleChanged | typeof summaryChanged | typeof previewChanged | typeof packageLockUpdated
+>;
+
+// Every change an install makes, worked out before the first is applied. Rows are the live ones as
+// planned, which the commit runs against in the same task.
+type InstallPlan = {
+  /** Rows to drop, in order. A recast row frees its name for the new cell of that name. */
+  readonly dropped: readonly {readonly row: CellRow; readonly isRecast: boolean}[];
+  /** The changed `read` parts and other fields of cells that stay. */
+  readonly fields: readonly FieldAction[];
+  readonly replaced: readonly {readonly row: CellRow; readonly source: string}[];
+  readonly added: readonly Cell[];
+  /** The saved order, or `undefined` when the rows will already be in it. */
+  readonly order: readonly string[] | undefined;
+  /** The notebook's own fields that changed, and its Sources text when that changed. */
+  readonly notebook: {
+    readonly actions: readonly NotebookFieldAction[];
+    readonly references: string | undefined;
+  };
+  /** The focused cell's name when the install drops it, and where focus goes. */
+  readonly focus: {readonly removed: string; readonly to: FocusTarget} | undefined;
 };
 
 /*
@@ -161,143 +194,224 @@ function checkCanInstall(live: Notebook, saved: Notebook): boolean {
 /** @sideEffect Applies `saved` to the open notebook as one batch, unless it answers `rebuild`. */
 function applySaved(page: InstallPage, saved: Notebook): 'applied' | 'rebuild' {
   const rows = page.readRows();
-  const live = page.readNotebook();
-  if (rows === undefined || !checkCanInstall(live, saved)) {
+  if (rows === undefined) {
     return 'rebuild';
   }
-  const changes = computeCellChanges(live.cells, saved.cells);
   const focused = readFocusedCell(page.listRef.current, CELL_ROW_SELECTOR);
-  installCells(page, rows, changes, saved.cells);
-  // Read again, since removing a cell the notebook previews drops its preview.
-  installNotebookFields(page, page.readNotebook(), saved);
-  page.noteCellsChange();
-  if (focused !== undefined && changes.removed.has(focused)) {
-    passFocus(page, live.cells, saved.cells, focused);
+  const plan = planInstall(page.readNotebook(), rows, focused, saved);
+  if (plan === 'rebuild') {
+    return 'rebuild';
   }
+  commitInstall(page, plan);
   return 'applied';
 }
 
 /**
- * Removes, replaces and adds cells, then puts them in the saved order, each through authoring's own path.
- * @sideEffect Edits the open notebook's cells.
+ * Every change that takes the open notebook from `live` to `saved`, or `rebuild` when it can't take
+ * `saved` in place. It changes nothing, so a refusal leaves the notebook exactly as it was.
  */
-function installCells(
-  page: InstallPage,
+function planInstall(
+  live: Notebook,
   rows: readonly CellRow[],
-  changes: CellChanges,
-  saved: readonly Cell[]
-): void {
+  focused: string | undefined,
+  saved: Notebook
+): InstallPlan | 'rebuild' {
+  if (!checkCanInstall(live, saved)) {
+    return 'rebuild';
+  }
+  const changes = computeCellChanges(live.cells, saved.cells);
+  const savedNames = new Set(saved.cells.map(cell => cell.name));
+  const byName = new Map(rows.map(row => [row.cell.name, row]));
+  const kept = rows.filter(row => !changes.removed.has(row.cell.name));
+  const order = saved.cells.map(cell => cell.name);
+  const orderAfterAdding = [...kept.map(row => row.cell.name), ...changes.added.map(cell => cell.name)];
+  const isInOrder = orderAfterAdding.every((name, index) => name === order[index]);
+  return {
+    dropped: rows
+      .filter(row => changes.removed.has(row.cell.name))
+      .map(row => ({row, isRecast: savedNames.has(row.cell.name)})),
+    fields: changes.refielded.flatMap(cell => planFields(byName.get(cell.name), cell)),
+    replaced: [...changes.replaced].flatMap(([cellName, source]) => {
+      const row = byName.get(cellName);
+      return row === undefined ? [] : [{row, source}];
+    }),
+    added: changes.added,
+    order: isInOrder ? undefined : order,
+    notebook: planNotebookFields(live, saved, changes.removed),
+    focus: planFocus(live.cells, savedNames, changes.removed, focused)
+  };
+}
+
+/**
+ * Applies `plan` through authoring's own paths. Each step takes what the plan worked out, so none can
+ * refuse on the notebook's data.
+ * @sideEffect Edits the open notebook, and moves focus when the plan drops the focused cell.
+ */
+function commitInstall(page: InstallPage, plan: InstallPlan): void {
+  commitCells(page, plan);
+  for (const action of plan.notebook.actions) {
+    page.dispatch(action);
+  }
+  if (plan.notebook.references !== undefined) {
+    installReferences(page, plan.notebook.references);
+  }
+  page.noteCellsChange();
+  if (plan.focus !== undefined) {
+    passFocus(page, plan.focus);
+  }
+}
+
+/** @sideEffect Drops, refields, replaces, adds and orders the open notebook's cells as `plan` says. */
+function commitCells(page: InstallPage, plan: InstallPlan): void {
   const authoring = page.authoring();
-  const savedNames = new Set(saved.map(cell => cell.name));
-  for (const row of rows.filter(candidate => changes.removed.has(candidate.cell.name))) {
+  for (const {row, isRecast} of plan.dropped) {
     // A recast cell's new editor takes its name, so what waits for that name waits for the new one.
-    if (savedNames.has(row.cell.name)) {
+    if (isRecast) {
       page.editors.attach(row.cell.name, undefined);
     }
     authoring.drop(row);
   }
-  for (const cell of changes.refielded) {
-    installFields(page, rows, cell);
+  for (const action of plan.fields) {
+    page.dispatch(action);
   }
-  for (const [cellName, source] of changes.replaced) {
-    installSource(page, rows, cellName, source);
+  for (const {row, source} of plan.replaced) {
+    installSource(page, row, source);
   }
-  for (const cell of changes.added) {
+  for (const cell of plan.added) {
     authoring.insert(page.readRows()?.at(-1)?.id, cell);
     page.dispatch(cellSourceInstalled({name: cell.name, source: cell.source}));
   }
-  const names = saved.map(cell => cell.name);
-  if (page.readRows()?.some((row, index) => row.cell.name !== names[index]) === true) {
-    authoring.order(names);
+  if (plan.order !== undefined) {
+    authoring.order(plan.order);
   }
 }
 
-/** @sideEffect Dispatches the cell's `read` parts and other fields as `cell` has them, where they changed. */
-function installFields(page: InstallPage, rows: readonly CellRow[], cell: Cell): void {
-  const row = rows.find(candidate => candidate.cell.name === cell.name);
+/** The actions that give `row`'s cell `cell`'s `read` parts and other fields, where they changed. */
+function planFields(row: CellRow | undefined, cell: Cell): readonly FieldAction[] {
   if (row === undefined) {
-    return;
+    return [];
   }
-  if (writeStable(row.cell.read) !== writeStable(cell.read)) {
-    page.dispatch(cellReadPartsChanged({id: row.id, read: cell.read}));
+  const isReadChanged = writeStable(row.cell.read) !== writeStable(cell.read);
+  const isOtherChanged =
+    writeFields({...row.cell, read: undefined}) !== writeFields({...cell, read: undefined});
+  const actions: FieldAction[] = [];
+  if (isReadChanged) {
+    actions.push(cellReadPartsChanged({id: row.id, read: cell.read}));
   }
-  if (writeFields({...row.cell, read: undefined}) !== writeFields({...cell, read: undefined})) {
-    page.dispatch(cellFieldsChanged({id: row.id, cell}));
+  if (isOtherChanged) {
+    actions.push(cellFieldsChanged({id: row.id, cell}));
   }
+  return actions;
 }
 
-/** @sideEffect Puts `source` in the cell, through its editor when it's mounted, so its listener hears it. */
-function installSource(page: InstallPage, rows: readonly CellRow[], cellName: string, source: string): void {
-  page.dispatch(cellSourceInstalled({name: cellName, source}));
-  const view = page.editors.find(cellName);
-  if (view !== undefined) {
-    view.replaceSource(source);
-    return;
-  }
-  const row = rows.find(candidate => candidate.cell.name === cellName);
-  if (row !== undefined) {
-    page.setSource(row, source);
-  }
-}
-
-/** @sideEffect Dispatches each of the notebook's own fields that changed, and its package pins. */
-function installNotebookFields(page: InstallPage, live: Notebook, saved: Notebook): void {
+/**
+ * The actions for each of the notebook's own fields `saved` changes, and its package pins. Dropping a
+ * cell the notebook previews clears its preview, so the preview compares with what is left after the drops.
+ */
+function planNotebookFields(
+  live: Notebook,
+  saved: Notebook,
+  removed: ReadonlySet<string>
+): InstallPlan['notebook'] {
+  const isPreviewDropped = live.preview !== undefined && removed.has(live.preview);
+  const previewAfterDrops = isPreviewDropped ? undefined : live.preview;
+  const pins = {packages: saved.lock.packages, resolved: saved.lock.resolved};
+  const isPinsChanged =
+    writeStable(pins) !== writeStable({packages: live.lock.packages, resolved: live.lock.resolved});
+  const actions: NotebookFieldAction[] = [];
   if (saved.title !== live.title) {
-    page.dispatch(titleChanged(saved.title));
+    actions.push(titleChanged(saved.title));
   }
   if (saved.summary !== live.summary) {
-    page.dispatch(summaryChanged(saved.summary));
+    actions.push(summaryChanged(saved.summary));
   }
-  if (saved.preview !== live.preview) {
-    page.dispatch(previewChanged(saved.preview));
+  if (saved.preview !== previewAfterDrops) {
+    actions.push(previewChanged(saved.preview));
   }
-  if (saved.references !== live.references) {
-    const sources = page.readSourcesView();
-    if (sources === undefined) {
-      page.dispatch(referencesChanged(saved.references));
-    } else {
-      sources.replaceSource(saved.references);
-    }
-  }
-  const pins = {packages: saved.lock.packages, resolved: saved.lock.resolved};
-  if (writeStable(pins) !== writeStable({packages: live.lock.packages, resolved: live.lock.resolved})) {
-    page.dispatch(
+  if (isPinsChanged) {
+    actions.push(
       packageLockUpdated({
         packages: computeLockReplacement(live.lock.packages, saved.lock.packages),
         resolved: computeLockReplacement(live.lock.resolved, saved.lock.resolved)
       })
     );
   }
+  const references = saved.references === live.references ? undefined : saved.references;
+  return {actions, references};
+}
+
+/** The focused cell and where its focus goes, when `removed` holds it. */
+function planFocus(
+  live: readonly Cell[],
+  savedNames: ReadonlySet<string>,
+  removed: ReadonlySet<string>,
+  focused: string | undefined
+): InstallPlan['focus'] {
+  if (focused === undefined || !removed.has(focused)) {
+    return undefined;
+  }
+  return {removed: focused, to: computeFocusTarget(live, savedNames, focused)};
 }
 
 /**
- * Focus in a cell the install removed goes to the cell now in its place: the one of the same name, else
- * the next that stays, else the previous. It goes there at its start, without scrolling.
- * @sideEffect Focuses a cell's editor and announces the move.
+ * Where focus goes from `removed`, a focused cell `saved` drops: its own source when it's recast under its
+ * name, else wherever focus leaves a removed cell for.
  */
-function passFocus(page: InstallPage, live: readonly Cell[], saved: readonly Cell[], removed: string): void {
-  const savedNames = new Set(saved.map(cell => cell.name));
-  const index = live.findIndex(cell => cell.name === removed);
-  const after = live.slice(index + 1).find(cell => savedNames.has(cell.name));
-  const before = live.slice(0, index).findLast(cell => savedNames.has(cell.name));
-  // A cell recast under its own name keeps the focus, and to the person nothing was removed.
+function computeFocusTarget(
+  live: readonly Cell[],
+  savedNames: ReadonlySet<string>,
+  removed: string
+): FocusTarget {
   if (savedNames.has(removed)) {
-    page.editors.restoreOnLoad(removed, START_OF_SOURCE);
+    return {place: 'source', cellName: removed};
+  }
+  return computeRemovedFocus(
+    live.map(cell => cell.name),
+    savedNames,
+    removed
+  );
+}
+
+/** @sideEffect Puts `source` in the cell, through its editor when it's mounted, so its listener hears it. */
+function installSource(page: InstallPage, row: CellRow, source: string): void {
+  page.dispatch(cellSourceInstalled({name: row.cell.name, source}));
+  const view = page.editors.find(row.cell.name);
+  if (view !== undefined) {
+    view.replaceSource(source);
     return;
   }
-  const target = (after ?? before)?.name;
-  if (target === undefined) {
-    announce(`Cell ${removed} was removed.`);
+  page.setSource(row, source);
+}
+
+/** @sideEffect Puts `references` in the Sources editor when it's mounted, and in the notebook when not. */
+function installReferences(page: InstallPage, references: string): void {
+  const sources = page.readSourcesView();
+  if (sources === undefined) {
+    page.dispatch(referencesChanged(references));
     return;
   }
-  page.editors.restoreOnLoad(target, START_OF_SOURCE);
-  announce(`Cell ${removed} was removed, so focus moved to cell ${target}.`);
+  sources.replaceSource(references);
+}
+
+/**
+ * Focus in a cell the install removed goes where the plan says. A cell recast under its own name keeps it
+ * in its source, since to the person nothing was removed.
+ * @sideEffect Focuses a cell's name or editor, or the add row, and announces the move.
+ */
+function passFocus(page: InstallPage, focus: NonNullable<InstallPlan['focus']>): void {
+  if (focus.to.place === 'source') {
+    page.editors.restoreOnLoad(focus.to.cellName, START_OF_SOURCE);
+    return;
+  }
+  moveFocus(page.listRef.current, focus.removed, focus.to);
 }
 
 function readRestore(page: InstallPage): NotebookRestore {
   const cellName = readFocusedCell(page.listRef.current, SOURCE_EDITOR_SELECTOR);
   const selection = cellName === undefined ? undefined : page.editors.find(cellName)?.readSelection();
-  const focus = cellName === undefined || selection === undefined ? undefined : {cell: cellName, selection};
+  const cellNames = page.readNotebook().cells.map(cell => cell.name);
+  const focus =
+    cellName === undefined || selection === undefined ? undefined : {cell: cellName, selection, cellNames};
   return {scrollY: window.scrollY, focus, mode: page.mode};
 }
 
@@ -316,13 +430,9 @@ function useRestore(page: InstallPage, restore: NotebookRestore | undefined): vo
       return undefined;
     }
     const focus = wanted.focus;
-    if (
-      !pending.current.isFocusAsked &&
-      focus !== undefined &&
-      page.notebook.cells.some(cell => cell.name === focus.cell)
-    ) {
+    if (!pending.current.isFocusAsked && focus !== undefined) {
       pending.current.isFocusAsked = true;
-      page.editors.restoreOnLoad(focus.cell, focus.selection);
+      restoreFocus(page, focus);
     }
     return holdScroll(wanted.scrollY, page.listRef.current, () => {
       pending.current.restore = undefined;
@@ -383,6 +493,72 @@ function readFocusedCell(list: HTMLElement | null, selector: string): string | u
     return undefined;
   }
   return active.closest<HTMLElement>(CELL_ROW_SELECTOR)?.dataset.cell;
+}
+
+/**
+ * Puts focus back where the rebuild's restore says, in its cell when that's still there. A cell that's gone
+ * passes focus on as an install does.
+ * @sideEffect Focuses a cell's editor, name or the add row, and announces a move.
+ */
+function restoreFocus(page: InstallPage, focus: NonNullable<NotebookRestore['focus']>): void {
+  const names = new Set(page.notebook.cells.map(cell => cell.name));
+  if (names.has(focus.cell)) {
+    page.editors.restoreOnLoad(focus.cell, focus.selection);
+    return;
+  }
+  moveFocus(page.listRef.current, focus.cell, computeRemovedFocus(focus.cellNames, names, focus.cell));
+}
+
+/**
+ * Where focus goes from `removed`, a cell that's gone: the name of the next cell in `cellNames` that
+ * stays, else the previous, else the row that adds a cell. A key meant for the removed cell then changes
+ * no source.
+ */
+function computeRemovedFocus(
+  cellNames: readonly string[],
+  keptNames: ReadonlySet<string>,
+  removed: string
+): FocusTarget {
+  const index = cellNames.indexOf(removed);
+  const after = cellNames.slice(index + 1).find(cellName => keptNames.has(cellName));
+  const before = cellNames.slice(0, Math.max(index, 0)).findLast(cellName => keptNames.has(cellName));
+  const target = after ?? before;
+  return target === undefined ? {place: 'add-row'} : {place: 'name', cellName: target};
+}
+
+/**
+ * @sideEffect Focuses `to` without scrolling, and announces that `removed` is gone and where focus went.
+ * @throws When the page shows no place `to` names, which every notebook in Edit has.
+ */
+function moveFocus(
+  list: HTMLElement | null,
+  removed: string,
+  to: Exclude<FocusTarget, {place: 'source'}>
+): void {
+  if (to.place === 'add-row') {
+    const add = list?.parentElement?.querySelector<HTMLElement>(`${ADD_CELL_ROW_SELECTOR} button`);
+    if (add === null || add === undefined) {
+      throw new Error('The notebook shows no row to add a cell.');
+    }
+    add.focus({preventScroll: true});
+    announce(`Cell ${removed} was removed.`);
+    return;
+  }
+  focusCellName(list, to.cellName);
+  announce(`Cell ${removed} was removed, so focus moved to cell ${to.cellName}.`);
+}
+
+/**
+ * @sideEffect Focuses the name in cell `cellName`'s heading, without scrolling.
+ * @throws When the cell shows no name, which every cell in Edit has.
+ */
+function focusCellName(list: HTMLElement | null, cellName: string): void {
+  const row = list?.querySelector(`[data-cell="${CSS.escape(cellName)}"]`);
+  const name = row?.querySelector<HTMLElement>(CELL_NAME_BUTTON_SELECTOR);
+  if (name === null || name === undefined) {
+    throw new Error(`Cell ${cellName} shows no name to take focus.`);
+  }
+  name.focus({preventScroll: true});
 }
 
 /** What only an opening sets, which nothing applies to an open notebook. */

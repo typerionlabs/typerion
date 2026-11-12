@@ -17,6 +17,14 @@ const TEST_PAGE_PORT = readEditorTestPort(process.env);
 /** Hoisting can place these stylesheet assets outside the test workspace. */
 const KATEX_FONT_DIR = fileURLToPath(new URL('./fonts/', import.meta.resolve('katex/dist/katex.min.css')));
 
+/** The few suites WebKit also runs, each where WebKit can differ from Chromium. */
+const WEBKIT_SUITES = [
+  // A menu's focus and dismissal follow each engine's own focus rules.
+  'src/NotebookMenu.test.tsx',
+  // Whether `inert` stops an editor that already has focus from taking a key is the engine's.
+  'src/lib/typingRegion.browser.test.tsx'
+];
+
 /** These suites must work without browser globals, including the file-naming helper. */
 const NODE_SUITES = [
   'src/DraftPage.test.tsx',
@@ -109,7 +117,7 @@ export default defineConfig({
                 // Separate native activation from the headless context's clipboard permission gate.
                 provider: playwright({contextOptions: {permissions: ['clipboard-write']}})
               },
-              {browser: 'webkit', name: 'menu-webkit', include: ['src/NotebookMenu.test.tsx']}
+              {browser: 'webkit', name: 'webkit', include: WEBKIT_SUITES}
             ]
           }
         }
