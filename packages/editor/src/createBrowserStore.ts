@@ -41,8 +41,11 @@ const JOURNAL_PREFIX = 'typerion:draft-journal:';
 /** A deleted id stays retired so another page cannot leave its private source behind. */
 const RETIRED_PREFIX = 'typerion:draft-retired:';
 
-/** Equal-sized markers reserve the final retirement's space before IndexedDB removes the source. */
-const PENDING_RETIREMENT_MARKER = '0';
+/**
+ * Written before the delete, it doesn't stop journals, so a notebook a crashed removal leaves behind still
+ * keeps its edits. It's the same size as the retired marker, so storage that held one holds the other.
+ */
+const PENDING_MARKER = '0';
 
 const RETIRED_MARKER = '1';
 
@@ -69,6 +72,9 @@ const STORAGE_FULL = "This browser's storage is full.";
 
 const STORAGE_BUSY = "This browser's storage is busy. Try again in a moment.";
 
+/** A deletion refused before anything was removed. */
+const DELETION_REFUSED = "This browser couldn't delete the notebook, so it's still here.";
+
 /** How long a transaction may wait behind another tab's before it's given up, unstarted. */
 const TRANSACTION_START_LIMIT_MS = 10_000;
 
@@ -94,6 +100,12 @@ const draftSchema = v.strictObject({
 
 const summariesSchema = v.array(v.strictObject({id: idSchema, title: v.string(), editedAt: v.number()}));
 
+/**
+ * A version arrives the day the marker must say something `'0'` and `'1'` can't. Older readers treat any
+ * other form as one they don't touch, which is what makes that step safe.
+ */
+const markerSchema = v.picklist([PENDING_MARKER, RETIRED_MARKER]);
+
 /** `at` is when it was written, so the newest of several is taken first. */
 const journalSchema = v.strictObject({text: v.string(), over: v.string(), at: v.number()});
 
@@ -105,14 +117,13 @@ type Draft = v.InferOutput<typeof draftSchema>;
 
 type Journal = v.InferOutput<typeof journalSchema>;
 
-/**
- * What a removal's transaction did. `absent` is a removal over a version that found no draft, so nothing
- * is retired or forgotten.
- */
 type Removal =
-  | {readonly kind: 'removed'; readonly retirement: string | undefined}
+  | {readonly kind: 'removed'}
+  | {readonly kind: 'deleted'}
   | {readonly kind: 'changed'; readonly version: string}
   | {readonly kind: 'absent'};
+
+type Marker = 'none' | 'pending' | 'retired' | 'unreadable';
 
 /**
  * Nothing touches storage until a call, so the store can be made while a page server-renders. IndexedDB
@@ -193,7 +204,13 @@ export function createBrowserStore(): NotebookStore {
     create: (notebook, options) =>
       insertDraft(options?.id ?? createId(), writeNotebookFile(notebook ?? computeNewNotebook())),
     open: async id => {
-      const draft = await withStore('readonly', store => readDraft(store, id));
+      const draft = await withStore('readonly', async store => {
+        const found = await readDraft(store, id);
+        if (found !== undefined) {
+          forgetStalePending(id);
+        }
+        return found;
+      });
       return draft === undefined
         ? undefined
         : computeOpening(draft, await takeJournals(id, pageId, draft.text));
@@ -228,8 +245,8 @@ export function createBrowserStore(): NotebookStore {
       if (removal.kind === 'absent') {
         return {kind: 'removed'};
       }
-      if (removal.retirement !== undefined) {
-        localStorage.setItem(removal.retirement, RETIRED_MARKER);
+      if (removal.kind === 'deleted') {
+        keepLocal(retiredKey(id), RETIRED_MARKER);
       }
       const prefix = `${JOURNAL_PREFIX}${id}:`;
       for (const key of readLocalKeys()) {
@@ -251,14 +268,17 @@ export function createBrowserStore(): NotebookStore {
 
 /** Newest first. A draft that doesn't parse is left out and logged, never shown as a blank row. */
 async function listDrafts(): Promise<readonly NotebookSummary[]> {
-  const records = await withStore('readonly', store => request(store.getAll()));
-  const drafts = records.flatMap(record => {
-    const parsed = v.safeParse(draftSchema, record);
-    if (!parsed.success) {
-      console.error(`A kept notebook doesn't read and is left out: ${parsed.issues[0].message}`);
-      return [];
-    }
-    return [{id: parsed.output.id, title: parsed.output.title, editedAt: parsed.output.editedAt}];
+  const drafts = await withStore('readonly', async store => {
+    const records = await request(store.getAll());
+    return records.flatMap(record => {
+      const parsed = v.safeParse(draftSchema, record);
+      if (!parsed.success) {
+        console.error(`A kept notebook doesn't read and is left out: ${parsed.issues[0].message}`);
+        return [];
+      }
+      forgetStalePending(parsed.output.id);
+      return [{id: parsed.output.id, title: parsed.output.title, editedAt: parsed.output.editedAt}];
+    });
   });
   return drafts.toSorted((first, second) => second.editedAt - first.editedAt);
 }
@@ -295,19 +315,47 @@ function journalKey(id: string, pageId: string): string {
 function retiredKey(id: string): string {
   return `${RETIRED_PREFIX}${id}`;
 }
-function checkIsRetired(marker: string | undefined): boolean {
-  return marker !== undefined && marker !== PENDING_RETIREMENT_MARKER;
+
+/** Only a readable retirement stops a journal, so a marker this code can't read never hides edits. */
+function checkIsRetired(id: string): boolean {
+  return readMarker(id) === 'retired';
+}
+
+/**
+ * `unreadable` is a marker this code can't parse, such as a newer version's, which never lets this code
+ * delete the notebook or hide its edits.
+ */
+function readMarker(id: string): Marker {
+  const marker = readLocal(retiredKey(id));
+  if (marker === undefined) {
+    return 'none';
+  }
+  const parsed = v.safeParse(markerSchema, marker);
+  if (!parsed.success) {
+    return 'unreadable';
+  }
+  return parsed.output === PENDING_MARKER ? 'pending' : 'retired';
+}
+
+/**
+ * A pending marker met while its draft is still kept was left by a removal whose tab died before the
+ * delete committed. The notebook stays, and the person can delete it again, so the marker goes.
+ * @sideEffect Removes the marker from `localStorage`, as best effort.
+ */
+function forgetStalePending(id: string): void {
+  if (readMarker(id) === 'pending') {
+    forgetLocal(retiredKey(id));
+  }
 }
 
 /** @sideEffect Writes this page's journal only while its notebook remains unretired. */
 function writeJournal(id: string, pageId: string, text: string, over: string): void {
-  const retirement = retiredKey(id);
-  if (checkIsRetired(readLocal(retirement))) {
+  if (checkIsRetired(id)) {
     return;
   }
   const key = journalKey(id, pageId);
   keepLocal(key, JSON.stringify({text, over, at: Date.now()}));
-  if (checkIsRetired(readLocal(retirement))) {
+  if (checkIsRetired(id)) {
     forgetLocal(key);
   }
 }
@@ -461,35 +509,65 @@ async function saveDraft(
 }
 
 /**
- * The transaction serializes reservations, so another deletion never downgrades an accepted marker. It
- * also holds the version check and the delete together, so a save in another tab can't land between them.
- * @sideEffect Reserves retirement space and removes the draft.
+ * The transaction serializes removals, and holds the version check, the marker and the delete together,
+ * so a save in another tab can't land between them. The pending marker is written before the delete, so
+ * a marker that can't be written refuses with nothing removed. `absent` is a removal over a version that
+ * found no draft, so nothing is retired or forgotten. A delete that fails leaves the pending marker, which
+ * the next open or list of the kept notebook clears.
+ * @sideEffect Marks the id pending and removes the draft.
+ * @throws `StoreRefusal` when the marker is one this code can't read or can't be written.
  */
 async function removeDraft(store: IDBObjectStore, id: string, over: string | undefined): Promise<Removal> {
-  const retirement = retiredKey(id);
-  if (over === undefined && (await request(store.getKey(id))) === undefined) {
-    return {kind: 'removed', retirement: readLocal(retirement) === undefined ? undefined : retirement};
+  const answer = await checkRemovable(store, id, over);
+  if (answer !== undefined) {
+    return answer;
   }
-  if (over !== undefined) {
-    const found = await readDraft(store, id);
-    if (found === undefined) {
-      return {kind: 'absent'};
-    }
-    if (String(found.version) !== over) {
-      return {kind: 'changed', version: String(found.version)};
-    }
-  }
-  try {
-    if (localStorage.getItem(retirement) === null) {
-      localStorage.setItem(retirement, PENDING_RETIREMENT_MARKER);
-    }
-  } catch (error) {
-    throw new Error(
-      `This browser couldn’t keep the deletion, so the notebook was kept: ${describeError(error)}`
-    );
-  }
+  markBeforeDelete(id);
   await request(store.delete(id));
-  return {kind: 'removed', retirement};
+  return {kind: 'deleted'};
+}
+
+/**
+ * The answer for a removal that deletes nothing, or `undefined` when the draft is there to delete.
+ * @sideEffect Finishes the retirement of a draft an earlier deletion reserved and then removed.
+ */
+async function checkRemovable(
+  store: IDBObjectStore,
+  id: string,
+  over: string | undefined
+): Promise<Removal | undefined> {
+  if (over === undefined) {
+    if ((await request(store.getKey(id))) !== undefined) {
+      return undefined;
+    }
+    if (readMarker(id) === 'pending') {
+      keepLocal(retiredKey(id), RETIRED_MARKER);
+    }
+    return {kind: 'removed'};
+  }
+  const found = await readDraft(store, id);
+  if (found === undefined) {
+    return {kind: 'absent'};
+  }
+  return String(found.version) === over ? undefined : {kind: 'changed', version: String(found.version)};
+}
+
+/**
+ * @sideEffect Writes the id's pending marker.
+ * @throws `StoreRefusal` when the marker is one this code can't read or can't be written.
+ */
+function markBeforeDelete(id: string): void {
+  const marker = readMarker(id);
+  if (marker === 'unreadable') {
+    throw new StoreRefusal(DELETION_REFUSED);
+  }
+  if (marker === 'retired') {
+    return;
+  }
+  const written = writeLocal(retiredKey(id), PENDING_MARKER);
+  if (written.outcome === 'refused') {
+    throw new StoreRefusal(describeDeletionRefusal(written.error));
+  }
 }
 
 /** @throws When the record doesn't parse, so a corrupt draft is never opened as an empty one. */
@@ -660,6 +738,14 @@ function startOpening(): IDBOpenDBRequest | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** Full storage adds its own sentence, since trying again can't help until space is freed. */
+function describeDeletionRefusal(error: unknown): string {
+  if (checkIsQuotaError(error)) {
+    return `${DELETION_REFUSED} ${STORAGE_FULL}`;
+  }
+  return DELETION_REFUSED;
 }
 
 function checkIsQuotaError(error: unknown): boolean {

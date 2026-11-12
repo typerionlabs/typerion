@@ -25,6 +25,10 @@ const TRANSACTION_START_LIMIT_MS = 10_000;
 /** Frames to wait for the store to start its bound, which comes once IndexedDB has opened. */
 const BOUND_WAIT_FRAMES = 300;
 
+/** The two stored markers, exactly as a later reader parses them. */
+const PENDING_MARKER = '0';
+const RETIRED_MARKER = '1';
+
 const QUOTA_CHUNK_CHARACTERS = 64 * 1024;
 const QUOTA_KEY_PREFIX = 'deletion-quota:';
 
@@ -325,21 +329,150 @@ test('quota filling during deletion cannot let another page keep the deleted sou
   expect(Object.values(localStorage).some(value => value.includes(deletedSource))).toBe(false);
 });
 
-test('full recovery storage refuses deletion and preserves its saved source and journals', async () => {
+test.each([
+  ['full', "This browser couldn't delete the notebook, so it's still here. This browser's storage is full."],
+  ['refused', "This browser couldn't delete the notebook, so it's still here."]
+] as const)(
+  'storage %s for the marker refuses deletion and leaves the notebook as it was',
+  async (refusal, words) => {
+    const store = createBrowserStore();
+    const {id} = await store.create();
+    const opening = (await store.open(id))!;
+    store.journal(id, 'preserved private source', opening.version);
+    const journals = Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.includes(id)));
+    const kept = store.readKeptList();
+    refuseMarker(id, refusal);
+
+    await expect(store.remove(id)).rejects.toThrow(new StoreRefusal(words));
+
+    vi.restoreAllMocks();
+    clearQuotaFill();
+    expect(await store.readSaved(id)).toMatchObject({text: opening.savedText, version: opening.version});
+    expect(Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.includes(id)))).toEqual(
+      journals
+    );
+    expect(store.readKeptList()).toEqual(kept);
+  }
+);
+
+test('a removal stores the pending marker before its delete and the retired marker after', async () => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  const marked: {atDelete: string | null} = {atDelete: null};
+  const deletion = vi.spyOn(IDBObjectStore.prototype, 'delete');
+  deletion.mockImplementationOnce(function (this: IDBObjectStore, key) {
+    marked.atDelete = localStorage.getItem(`typerion:draft-retired:${id}`);
+    deletion.mockRestore();
+    return this.delete(key);
+  });
+
+  await store.remove(id);
+
+  expect(marked.atDelete).toBe(PENDING_MARKER);
+  expect(localStorage.getItem(`typerion:draft-retired:${id}`)).toBe(RETIRED_MARKER);
+});
+
+test.each(['open', 'list'] as const)(
+  'a notebook a removal’s crashed tab left pending still journals, and its %s clears the marker',
+  async meeting => {
+    const store = createBrowserStore();
+    const {id, version} = await store.create();
+    const key = `typerion:draft-retired:${id}`;
+    await crashRemoval(store, id);
+
+    store.journal(id, 'edits after a crashed removal', version);
+    const isJournaled = Object.values(localStorage).some(value =>
+      value.includes('edits after a crashed removal')
+    );
+    const markerWhileJournaling = localStorage.getItem(key);
+    const kept = await findKept(store, id, meeting);
+    const markerAfterMeeting = localStorage.getItem(key);
+
+    // Soft, so a failure reports both halves: the edit kept under the stale marker, and the marker cleared.
+    expect.soft(markerWhileJournaling).toBe(PENDING_MARKER);
+    expect.soft(isJournaled).toBe(true);
+    expect.soft(markerAfterMeeting).toBeNull();
+    expect(kept).toBe(id);
+    expect(await store.readSaved(id)).toMatchObject({version});
+  }
+);
+
+test('a journal write under a pending marker keeps the edit and leaves the marker alone', async () => {
+  const store = createBrowserStore();
+  const {id, version} = await store.create();
+  const key = `typerion:draft-retired:${id}`;
+  await crashRemoval(store, id);
+
+  store.journal(id, 'edits under a pending marker', version);
+
+  expect(Object.values(localStorage).some(value => value.includes('edits under a pending marker'))).toBe(
+    true
+  );
+  expect(localStorage.getItem(key)).toBe(PENDING_MARKER);
+});
+
+test('a pending marker whose draft is gone is retired by the next removal', async () => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  await store.remove(id);
+  localStorage.setItem(`typerion:draft-retired:${id}`, PENDING_MARKER);
+
+  expect(await store.remove(id)).toEqual({kind: 'removed'});
+
+  expect(localStorage.getItem(`typerion:draft-retired:${id}`)).toBe(RETIRED_MARKER);
+});
+
+test('a removal whose delete aborted never clears the pending marker of a second removal in flight', async () => {
+  const firstTab = createBrowserStore();
+  const secondTab = createBrowserStore();
+  const {id} = await firstTab.create();
+  const key = `typerion:draft-retired:${id}`;
+  const firstDelete = new EventTarget();
+  Object.defineProperty(firstDelete, 'error', {value: new DOMException('Aborted', 'AbortError')});
+  const markedAtCommit = createDeferred<string | null>();
+  const deletion = vi.spyOn(IDBObjectStore.prototype, 'delete');
+  // The first tab's delete aborts its transaction, but its tab hears of it only once the second's has begun.
+  deletion.mockImplementationOnce(function (this: IDBObjectStore) {
+    this.transaction.abort();
+    return firstDelete as IDBRequest<undefined>;
+  });
+  deletion.mockImplementationOnce(function (this: IDBObjectStore, key) {
+    deletion.mockRestore();
+    firstDelete.dispatchEvent(new Event('error'));
+    const deleting = this.delete(key);
+    deleting.addEventListener('success', () =>
+      markedAtCommit.resolve(localStorage.getItem(`typerion:draft-retired:${id}`))
+    );
+    return deleting;
+  });
+
+  const first = firstTab.remove(id);
+  first.catch(() => undefined);
+  const second = secondTab.remove(id);
+
+  await expect(first).rejects.toThrow('Aborted');
+  expect(await second).toEqual({kind: 'removed'});
+  expect(await markedAtCommit.promise).toBe(PENDING_MARKER);
+  expect(localStorage.getItem(key)).toBe(RETIRED_MARKER);
+});
+
+test('a marker this code cannot read never lets a removal delete the notebook or hide its edits', async () => {
   const store = createBrowserStore();
   const {id} = await store.create();
   const opening = (await store.open(id))!;
-  const journaledSource = 'quota-preserved-private-source';
-  store.journal(id, journaledSource, opening.version);
-  const journals = Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.includes(id)));
-  fillRecoveryStorage();
-  onTestFinished(clearQuotaFill);
+  const marker = '{"version":2}';
+  localStorage.setItem(`typerion:draft-retired:${id}`, marker);
 
-  await expect(store.remove(id)).rejects.toThrow('notebook was kept');
+  await expect(store.remove(id)).rejects.toThrow(
+    new StoreRefusal("This browser couldn't delete the notebook, so it's still here.")
+  );
+  store.journal(id, 'edits kept under a newer marker', opening.version);
 
-  expect(await store.readSaved(id)).toMatchObject({text: opening.savedText, version: opening.version});
-  expect(Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.includes(id)))).toEqual(
-    journals
+  expect(await store.readSaved(id)).toMatchObject({version: opening.version});
+  expect((await store.list()).map(summary => summary.id)).toContain(id);
+  expect(localStorage.getItem(`typerion:draft-retired:${id}`)).toBe(marker);
+  expect(Object.values(localStorage).some(value => value.includes('edits kept under a newer marker'))).toBe(
+    true
   );
 });
 
@@ -372,7 +505,7 @@ test('a removal over the current version removes the notebook and its journals',
   expect(await store.remove(id, {over: opened.version})).toEqual({kind: 'removed'});
 
   expect(await rawGet(id)).toBeUndefined();
-  expect(localStorage.getItem(`typerion:draft-retired:${id}`)).toBe('1');
+  expect(localStorage.getItem(`typerion:draft-retired:${id}`)).toBe(RETIRED_MARKER);
   expect(Object.values(localStorage).some(value => value.includes('closed page edits'))).toBe(false);
   expect(store.readKeptList().map(summary => summary.id)).not.toContain(id);
 });
@@ -386,7 +519,7 @@ test('a removal without a version removes even after another page saved', async 
   expect(await store.remove(id)).toEqual({kind: 'removed'});
 
   expect(await rawGet(id)).toBeUndefined();
-  expect(localStorage.getItem(`typerion:draft-retired:${id}`)).toBe('1');
+  expect(localStorage.getItem(`typerion:draft-retired:${id}`)).toBe(RETIRED_MARKER);
 });
 
 test.each([
@@ -980,6 +1113,47 @@ function fillRecoveryStorage(): void {
     }
     characters = Math.floor(characters / 2);
   }
+}
+
+/** The notebook's id as an open or a list finds it, the store's first meeting with it after a crash. */
+async function findKept(
+  store: NotebookStore,
+  id: string,
+  meeting: 'open' | 'list'
+): Promise<string | undefined> {
+  if (meeting === 'open') {
+    return (await store.open(id))?.id;
+  }
+  return (await store.list()).find(row => row.id === id)?.id;
+}
+
+/**
+ * Fails a removal at its delete, as a tab that dies there does.
+ * @sideEffect Mocks `IDBObjectStore.prototype.delete` once.
+ */
+async function crashRemoval(store: NotebookStore, id: string): Promise<void> {
+  vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementationOnce(() => {
+    throw new DOMException('The tab went away', 'AbortError');
+  });
+  await expect(store.remove(id)).rejects.toThrow('The tab went away');
+}
+
+/**
+ * Makes the marker's write fail, as a full store or one that refuses writes does.
+ * @sideEffect Fills the storage quota, or mocks `Storage.prototype.setItem`.
+ */
+function refuseMarker(id: string, refusal: 'full' | 'refused'): void {
+  if (refusal === 'full') {
+    fillRecoveryStorage();
+    return;
+  }
+  const setItem = localStorage.setItem.bind(localStorage);
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation((name, value) => {
+    if (name === `typerion:draft-retired:${id}`) {
+      throw new DOMException('Storage is unavailable', 'SecurityError');
+    }
+    setItem(name, value);
+  });
 }
 
 /** @sideEffect Removes only this test's quota fill. */
