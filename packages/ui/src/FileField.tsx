@@ -1,5 +1,5 @@
 import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
-import type {ClipboardEvent, DragEvent} from 'react';
+import type {ClipboardEvent, DragEvent, ReactNode} from 'react';
 import {isFileDropItem, useDrop} from 'react-aria-components';
 import type {DropItem} from 'react-aria-components';
 
@@ -26,9 +26,21 @@ import {button, fileField} from '#styled-system/recipes/index.js';
  * Types.
  */
 
-export type FileFieldProps = {
-  /** The id of the words that name the field. */
-  labelId: string;
+export type FileFieldProps = (
+  | {
+      readonly presentation?: 'zone';
+      /** The id of the words that name the field. */
+      labelId: string;
+    }
+  | {
+      /**
+       * Its button alone, named `label`, for a page that takes a dropped file itself. Why a file is
+       * refused follows it as a line of its own in its row.
+       */
+      readonly presentation: 'button';
+      readonly label: string;
+    }
+) & {
   /** The types it takes, as file extensions such as `.csv` or MIME types such as `image/*`. */
   accept: readonly string[];
   count: FileCount;
@@ -61,7 +73,14 @@ const KIND_GLYPHS: Readonly<Record<FileKind, Glyph>> = {
  * page's code loads is taken once it does. A file copied to the clipboard can be pasted while the field
  * has focus.
  */
-export function FileField({
+export function FileField(props: FileFieldProps) {
+  if (props.presentation === 'button') {
+    return <FileButton {...props} />;
+  }
+  return <FileZone {...props} />;
+}
+
+function FileZone({
   labelId,
   accept,
   count,
@@ -70,7 +89,7 @@ export function FileField({
   checkFiles,
   checkSelection,
   isDisabled = false
-}: FileFieldProps) {
+}: Extract<FileFieldProps, {labelId: string}>) {
   const classes = fileField();
   const hintId = useId();
   const {refused, choose, remove} = useFileChoice({
@@ -111,6 +130,38 @@ export function FileField({
   );
 }
 
+function FileButton({
+  label,
+  accept,
+  count,
+  onChange,
+  checkFiles,
+  checkSelection,
+  isDisabled = false
+}: Extract<FileFieldProps, {presentation: 'button'}>) {
+  const classes = fileField();
+  const refusalId = useId();
+  const {refused, choose} = useFileChoice({accept, count, onChange, checkFiles, checkSelection, isDisabled});
+  return (
+    <>
+      <FilePicker
+        accept={accept}
+        count={count}
+        isDisabled={isDisabled}
+        describedBy={refused === undefined ? undefined : refusalId}
+        choose={choose}
+      >
+        {label}
+      </FilePicker>
+      {refused !== undefined && (
+        <span className={classes.refusal} id={refusalId} role="alert">
+          {refused}
+        </span>
+      )}
+    </>
+  );
+}
+
 function FileActions({
   labelId,
   hintId,
@@ -121,7 +172,8 @@ function FileActions({
   noun,
   choose,
   remove
-}: Pick<FileFieldProps, 'labelId' | 'accept' | 'count'> & {
+}: Pick<FileFieldProps, 'accept' | 'count'> & {
+  labelId: string;
   isDisabled: boolean;
   hintId: string;
   hasFile: boolean;
@@ -130,10 +182,53 @@ function FileActions({
   remove: () => void;
 }) {
   const classes = fileField();
+  return (
+    <div className={classes.actions}>
+      <FilePicker
+        accept={accept}
+        count={count}
+        isDisabled={isDisabled}
+        labelledBy={labelId}
+        describedBy={hintId}
+        className={classes.action}
+        choose={choose}
+      >
+        {hasFile ? 'Replace' : `Choose ${noun}`}
+      </FilePicker>
+      {hasFile && (
+        <Button className={classes.action} isDisabled={isDisabled} onPress={remove}>
+          Remove
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A real file input, under a label drawn as a button that names it, so the picker opens from the
+ * server's markup and a keyboard and a screen reader use the browser's own. A file picked before the
+ * page hydrated waits in the input, unheard, so it is taken once it does.
+ */
+function FilePicker({
+  accept,
+  count,
+  isDisabled,
+  labelledBy,
+  describedBy,
+  className,
+  choose,
+  children
+}: Pick<FileFieldProps, 'accept' | 'count'> & {
+  isDisabled: boolean;
+  labelledBy?: string;
+  describedBy: string | undefined;
+  className?: string;
+  choose: (files: readonly File[]) => void;
+  children: ReactNode;
+}) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const dialog = useDialogFence(isDisabled ? 'disabled' : 'enabled');
-  // A file picked before the page hydrated waits in the native input, unheard, so it is taken now.
   const adoptEarlyChoice = useEffectEvent(() => {
     if (inputRef.current !== null) {
       takePicked(inputRef.current, choose);
@@ -143,7 +238,7 @@ function FileActions({
     adoptEarlyChoice();
   }, []);
   return (
-    <div className={classes.actions}>
+    <>
       <input
         ref={inputRef}
         className={css({srOnly: true})}
@@ -152,8 +247,8 @@ function FileActions({
         accept={accept.length > 0 ? accept.join(',') : undefined}
         multiple={count === 'several'}
         disabled={isDisabled}
-        aria-labelledby={labelId}
-        aria-describedby={hintId}
+        aria-labelledby={labelledBy}
+        aria-describedby={describedBy}
         onClick={dialog.open}
         onChange={event => {
           const input = event.currentTarget;
@@ -165,18 +260,13 @@ function FileActions({
         }}
       />
       <label
-        className={cx(button({element: 'native'}), classes.action)}
+        className={cx(button({element: 'native'}), className)}
         htmlFor={inputId}
         data-disabled={isDisabled || undefined}
       >
-        {hasFile ? 'Replace' : `Choose ${noun}`}
+        {children}
       </label>
-      {hasFile && (
-        <Button className={classes.action} isDisabled={isDisabled} onPress={remove}>
-          Remove
-        </Button>
-      )}
-    </div>
+    </>
   );
 }
 

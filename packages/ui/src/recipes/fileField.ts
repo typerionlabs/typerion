@@ -27,7 +27,7 @@ const DROP_TARGET = '[data-drop-target] &';
  */
 export const fileFieldRecipe = defineSlotRecipe({
   className: 'file-field',
-  slots: ['zone', 'icon', 'lines', 'dropLine', 'name', 'hint', 'actions', 'action'],
+  slots: ['zone', 'icon', 'lines', 'dropLine', 'name', 'hint', 'actions', 'action', 'refusal'],
   base: {
     zone: {
       boxSizing: 'border-box',
@@ -99,16 +99,15 @@ export const fileFieldRecipe = defineSlotRecipe({
       // Under the name on a phone, each half the line, so both are a thumb wide.
       narrowDown: {flexBasis: 'pct100', [EMPTY_ZONE]: {flexBasis: 'auto', marginInlineStart: '0'}}
     },
-    // Choose and Replace are a label for the file input under them, which takes the input's focus ring,
-    // since the input is the control.
-    action: {
-      'input:focus-visible + &': {
-        outlineWidth: 'focusRing',
-        outlineStyle: 'solid',
-        outlineColor: 'focusRing',
-        outlineOffset: 'focusRing.offset'
-      },
-      narrowDown: {flex: '1 1 0'}
+    action: {narrowDown: {flex: '1 1 0'}},
+    // A line of its own under the button, in the row the button sits in.
+    refusal: {
+      flexBasis: 'pct100',
+      fontFamily: 'body',
+      fontSize: 'file.hint',
+      lineHeight: 'file.hint',
+      color: 'danger',
+      overflowWrap: 'anywhere'
     }
   }
 });

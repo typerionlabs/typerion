@@ -141,7 +141,8 @@ export const buttonRecipe = defineRecipe({
       native: {
         _nativeHover: {'&:not(:disabled)': {bgGradient: 'hoverTint'}},
         '&:active:not(:disabled)': {bgGradient: 'pressedTint'},
-        '&:focus-visible': {
+        // A label for a file input under it takes the input's focus ring, since the input is the control.
+        '&:focus-visible, input:focus-visible + &': {
           outlineWidth: 'focusRing',
           outlineStyle: 'solid',
           outlineColor: 'focusRing',
