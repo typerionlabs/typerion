@@ -910,6 +910,95 @@ attached <- require(name, character.only = TRUE, quietly = TRUE)`
   );
 });
 
+describe('R charts, with webR live from its CDN', () => {
+  test(
+    'draw a base and a lattice plot as SVG whose words are text, named by their titles',
+    async () => {
+      const {results} = await runShared([
+        {
+          name: 'base',
+          language: 'r',
+          source: 'typerion::chart(plot(c(1, 3, 2), type = "l", main = "Rain"))\n'
+        },
+        {
+          name: 'lattice',
+          language: 'r',
+          source:
+            'typerion::chart(lattice::xyplot(c(5, 9, 7) ~ c(1, 2, 3), main = "Moons"), alt = "Moons by night")\n'
+        }
+      ]);
+
+      expect(readChart(results, 'base')).toMatch(
+        /^<svg role="graphics-document" aria-roledescription="visualization" aria-label="Rain" /
+      );
+      expect(readChart(results, 'base')).toMatch(/<text [^>]*>Rain<\/text>/);
+      expect(readChart(results, 'lattice')).toContain('aria-label="Moons by night"');
+      expect(readChart(results, 'lattice')).toMatch(/<text [^>]*>Moons<\/text>/);
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
+    "draw a ggplot in the page's colors, its black as the page's ink",
+    async () => {
+      const {results} = await runShared([
+        {
+          name: 'gg',
+          language: 'r',
+          source:
+            'library(ggplot2)\ntyperion::chart(ggplot(data.frame(day = 1:3, rain = c(3, 1, 4)), aes(day, rain)) + geom_point() + labs(title = "Rain by day"))\n'
+        }
+      ]);
+      const svg = readChart(results, 'gg');
+
+      expect(svg).toContain('aria-label="Rain by day"');
+      expect(svg).toContain('fill="#4c78a8"');
+      expect(svg).toContain('fill="currentColor"');
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
+    'refuse an option given by place, or one chart lacks, naming its options from its own signature',
+    async () => {
+      const {results} = await runShared([
+        {name: 'placed', language: 'r', source: 'typerion::chart(plot(1:3), "Rain")\n'},
+        {name: 'unknown', language: 'r', source: 'typerion::chart(plot(1:3), pick = "x")\n'},
+        {
+          name: 'options',
+          language: 'r',
+          source: "#' @export\noptions <- setdiff(names(formals(typerion::chart)), c('plot', '...'))\n"
+        }
+      ]);
+
+      expect(readFailure(results, 'placed')).toBe(
+        'Error: typerion::chart takes the plot first, then each option by name, such as typerion::chart(p, alt = "Rain by day").'
+      );
+      expect(readFailure(results, 'unknown')).toBe(
+        'Error: typerion::chart has no option "pick". Its options are alt, width and height.'
+      );
+      expect(readExports(results.find(result => result.name === 'options'))).toEqual([
+        ['options', '["alt", "width", "height"]']
+      ]);
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'show one chart a cell, as every language does',
+    async () => {
+      const {results} = await runShared([
+        {name: 'twice', language: 'r', source: 'typerion::chart(plot(1:3))\ntyperion::chart(plot(3:1))\n'}
+      ]);
+
+      expect(readFailure(results, 'twice')).toBe(
+        'Error: This cell already shows a chart. Put the second chart in its own cell.'
+      );
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+});
+
 describe("R cells reading their notebook's files, with webR live from its CDN", () => {
   test(
     'read a listed file by its absolute /data path, name one the notebook lacks, refuse a write there, and relink a removed /data',
@@ -1277,6 +1366,20 @@ function readExports(result: CellResult | undefined): readonly (readonly [string
     throw new Error(`The cell didn't finish: ${JSON.stringify(result)}`);
   }
   return result.exports.map(entry => [entry.name, entry.preview]);
+}
+
+/** The SVG a cell's chart drew. */
+function readChart(results: readonly CellResult[], cellName: string): string {
+  const result = results.find(candidate => candidate.name === cellName);
+  if (result?.type !== 'cell-finished' || result.display?.kind !== 'svg') {
+    throw new Error(`${cellName} didn't draw a chart: ${JSON.stringify(result)}`);
+  }
+  return result.display.markup;
+}
+
+function readFailure(results: readonly CellResult[], cellName: string): string | undefined {
+  const result = results.find(candidate => candidate.name === cellName);
+  return result?.type === 'cell-failed' ? result.error : undefined;
 }
 
 async function computeSha256Hex(bytes: ArrayBuffer): Promise<string> {

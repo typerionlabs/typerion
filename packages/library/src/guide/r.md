@@ -26,11 +26,11 @@ Typerion's functions are in the `typerion` namespace. Write `typerion::` every t
   - `file`: a path, or `NULL` until the reader chooses one.
 - `typerion::table(frame, select = …, key = …)` shows a data frame, and with `select`, `"one"` or
   `"many"`, returns the picks. `key` names a column that keeps each pick on its row.
+- `typerion::chart(plot, alt = …, width = …, height = …)` shows a base, lattice or ggplot2 plot, drawn
+  in the page's theme. `alt` names it for a screen reader, or its titles do. `width` and `height` are
+  in inches, as R's own devices take them.
 - `typerion.<workspace>.<notebook>::<name>` reads another notebook's exports, such as
   `typerion.math.constants::PHI`.
-
-An R cell has no way to show a plot yet. To show an R result as a chart,
-export the data frame and draw it in a TypeScript cell. See `charts`.
 
 A cell reads a URL as R does anywhere, as `read.csv(url)`, from a server that lets other sites read
 it. See `files-and-data`.

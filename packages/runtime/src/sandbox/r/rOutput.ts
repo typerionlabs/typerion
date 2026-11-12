@@ -4,6 +4,7 @@
 
 import * as v from 'valibot';
 
+import {describeOversizedFigure} from '#/sandbox/figures.ts';
 import {readMembers, readRValue} from '#/sandbox/r/rValues.ts';
 import type {RFileReturnContext, RJsNode, RPickCache} from '#/sandbox/r/rValues.ts';
 import {restoreTableColumns} from '#/sandbox/tableColumns.ts';
@@ -11,6 +12,7 @@ import type {TableRow} from '#/sandbox/tables.ts';
 import type {LaneLogEntry, NativeTable} from '#/sandbox/workerLane.ts';
 import {nativeFileControlsSchema, nativeValueControlsSchema} from '#/schemas/controls.ts';
 import type {NativeFileControl, NativeValueControl} from '#/schemas/controls.ts';
+import type {FigureValue} from '#/schemas/displays.ts';
 import {missingPackageSchema} from '#/schemas/messages.ts';
 import type {MissingPackage} from '#/schemas/messages.ts';
 import {tableDisplaySchema} from '#/schemas/tables.ts';
@@ -57,6 +59,8 @@ export function readRunOutcome(
       readonly exports: Readonly<Record<string, unknown>>;
       readonly code: Readonly<Record<string, string>>;
       readonly table?: NativeTable;
+      /** The chart the run drew, as SVG. */
+      readonly display?: FigureValue;
     }
   | {
       readonly error: string;
@@ -98,11 +102,33 @@ export function readRunOutcome(
       exports[name] = read.value;
     }
   }
-  const table = readTable(members.get('table'));
-  if (table === undefined) {
-    return {exports, code, fileControls, valueControls};
+  const shown = readShown(members);
+  if ('oversized' in shown) {
+    return {error: shown.oversized, fileControls, valueControls};
   }
-  return {exports, code, fileControls, valueControls, table};
+  return {exports, code, fileControls, valueControls, ...shown};
+}
+
+/** What a run shows: its table and its chart, or why its chart is too large to show. */
+function readShown(
+  members: ReadonlyMap<string, RJsNode>
+): {readonly table?: NativeTable; readonly display?: FigureValue} | {readonly oversized: string} {
+  const shown: {table?: NativeTable; display?: FigureValue} = {};
+  const table = readTable(members.get('table'));
+  if (table !== undefined) {
+    shown.table = table;
+  }
+  const markup = members.get('chart')?.values?.[0];
+  if (typeof markup !== 'string') {
+    return shown;
+  }
+  const display: FigureValue = {kind: 'svg', markup};
+  const oversized = describeOversizedFigure(display);
+  if (oversized !== undefined) {
+    return {oversized};
+  }
+  shown.display = display;
+  return shown;
 }
 
 function readFileControls(node: RJsNode | undefined): readonly NativeFileControl[] | undefined {

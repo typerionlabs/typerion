@@ -11,6 +11,7 @@ import {truncateEntry} from '#/sandbox/logQueue.ts';
 import {installRPackages, RPackageInstallError} from '#/sandbox/r/rInstall.ts';
 import {readPrintedEntries, readRunOutcome} from '#/sandbox/r/rOutput.ts';
 import type {RPrinted} from '#/sandbox/r/rOutput.ts';
+import {computeSvgCanvasScript} from '#/sandbox/r/rSvgCanvas.ts';
 import RUN_CELL from '#/sandbox/r/runCell.R?raw';
 import {writeRFileControls, writeRInputs, writeRLiteral} from '#/sandbox/r/rValues.ts';
 import type {RJsNode} from '#/sandbox/r/rValues.ts';
@@ -24,6 +25,7 @@ import type {ControlSnapshot, NativeFileControl, NativeValueControl} from '#/sch
 import {MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
 import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES, readMissingPackage} from '#/schemas/messages.ts';
 import type {MissingPackage} from '#/schemas/messages.ts';
+import {CATEGORY_COLORS, SEQUENTIAL_COLORS} from '#/theme.ts';
 
 /*
  * Types.
@@ -44,6 +46,10 @@ const RUN_CALL =
   '.typerion$run(code, namespace, exports_code, inputs_code, live_code, file_controls_code, file_scope, control_limit, label_limit, bridge_run, bridge_generation, table_picks_code, value_starts, folder)';
 
 const OCTAL = 8;
+
+/** How often, and how long, R's start waits for the chart font its charts measure their words in. */
+const FONT_POLL_MS = 20;
+const FONT_TIMEOUT_MS = 30_000;
 
 /** Only this fixed bootstrap reaches JavaScript. Cell data stays in native R bindings. */
 const TABLE_BOOTSTRAP = `(() => {
@@ -246,6 +252,12 @@ function readWebR(): Promise<WebR> {
       lifetime.signal.throwIfAborted();
       await webR.evalRVoid(RUN_CELL);
       await webR.evalRVoid(`.typerion$table_bootstrap <- ${writeRLiteral(TABLE_BOOTSTRAP)}`);
+      await webR.evalRVoid(`.typerion$category_colors <- ${writeRColors(CATEGORY_COLORS)}`);
+      await webR.evalRVoid(`.typerion$sequential_colors <- ${writeRColors(SEQUENTIAL_COLORS)}`);
+      await webR.evalRVoid(
+        `invisible(webr::eval_js(${writeRLiteral(computeSvgCanvasScript(self.location.href))}))`
+      );
+      await waitForChartFont(webR);
       lifetime.signal.throwIfAborted();
       return webR;
     },
@@ -407,4 +419,38 @@ function readRFailurePackage(error: unknown, missingPackage: MissingPackage | un
 
 function readCleanupInterpreter(): Promise<WebR> | undefined {
   return lifetime.signal.aborted ? undefined : loaded.r;
+}
+
+/** A palette as an R character vector. */
+function writeRColors(colors: readonly string[]): string {
+  return `c(${colors.map(color => writeRLiteral(color)).join(', ')})`;
+}
+
+/**
+ * R measures a chart's words in the chart font, so nothing may draw before it has loaded.
+ * @throws When the font failed to load, or didn't in time.
+ */
+async function waitForChartFont(webR: WebR): Promise<void> {
+  const deadline = Date.now() + FONT_TIMEOUT_MS;
+  for (;;) {
+    const state = await readFontState(webR);
+    if (state !== 'loading') {
+      return checkFontLoaded(state);
+    }
+    if (Date.now() >= deadline) {
+      throw new Error("The chart font didn't load in time for R's charts.");
+    }
+    await new Promise(resolve => setTimeout(resolve, FONT_POLL_MS));
+  }
+}
+
+/** @throws With the reason the canvas gave, when the font failed to load. */
+function checkFontLoaded(state: string): void {
+  if (state !== 'ready') {
+    throw new Error(state);
+  }
+}
+
+function readFontState(webR: WebR): Promise<string> {
+  return webR.evalRString('webr::eval_js("globalThis.typerionSvg.fontState()")');
 }

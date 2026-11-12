@@ -13,7 +13,7 @@ the marks, the scales and the order.
 - **Python: Matplotlib.** `chart(figure, alt=…, zoom=…)` from `typerion.view`, drawn in the page's
   theme. `alt` names it for a screen reader, or its titles do. Altair and Plotly can't draw from Python
   yet.
-- **R:** no chart yet. Export the data frame, and draw it with Vega-Lite in a TypeScript cell.
+- **R:** base, lattice and ggplot2. `typerion::chart(plot, alt = …, width = …, height = …)`.
 
 An Observable Plot figure can't draw yet, though `chart`'s types accept one. For anything else, such
 as a 3D scene, draw with any npm package in a TypeScript view, fed by any language's data. A cell shows

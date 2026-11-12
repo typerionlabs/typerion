@@ -20,6 +20,7 @@ export type WebR = {
   /** Ends webR's Worker, busy or not. */
   readonly close: () => void;
   readonly evalRVoid: (code: string) => Promise<void>;
+  readonly evalRString: (code: string) => Promise<string>;
   readonly Shelter: new () => Promise<Shelter>;
   readonly FS: {
     readonly writeFile: (path: string, data: Uint8Array, flags?: 'w' | 'a') => Promise<unknown>;

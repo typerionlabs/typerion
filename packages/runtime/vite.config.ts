@@ -29,7 +29,8 @@ const NODE_SUITES = [
   'src/pages.test.ts',
   'src/sandboxConfig.test.ts',
   'src/sandboxPagesBuild.test.ts',
-  'src/sandbox/r/runCell.test.ts'
+  'src/sandbox/r/runCell.test.ts',
+  'src/sandbox/r/rSvgCanvas.test.ts'
 ];
 
 /** Each page a sandbox serves, by the name its built file takes. */

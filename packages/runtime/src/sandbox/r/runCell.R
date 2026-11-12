@@ -583,6 +583,9 @@
     if (!isTRUE(reader$active)) {
       stop("table must be called while its cell body is running.", call. = FALSE)
     }
+    if (!is.null(shown$chart)) {
+      stop("This cell already shows a chart. Put the table in its own cell.", call. = FALSE)
+    }
     if (!is.null(select) && (!is.character(select) || length(select) != 1L || is.na(select))) {
       stop("select takes NULL, 'one', or 'many'.", call. = FALSE)
     }
@@ -736,6 +739,257 @@
     value_control("play", list(duration = duration, loop = loop, autoplay = autoplay, label = label))
   }
 
+  # A chart's shape, in inches, as svg() and ggsave() take it. The page scales it to the figure's width.
+  svg_width <- 7
+  svg_height <- 4.5
+  points_per_inch <- 72
+  # Margin text where R's own devices put it: the canvas device sets it a tenth of a line lower, which
+  # pushes a base plot's axis title out of a short chart.
+  r_line_bias <- 0.2
+  # The page's chart colors, which the lane sets as R starts.
+  category_colors <- character()
+  sequential_colors <- character()
+
+  # chart's name as an R author writes it, which each of its sentences calls it.
+  chart_name <- "typerion::chart"
+
+  # The chart a run's body drew, as the SVG its result carries.
+  shown <- new.env(parent = emptyenv())
+  shown$chart <- NULL
+
+  # Draws a base, lattice or ggplot2 plot as an SVG whose words are text, in the page's colors and its
+  # chart font. Each option after the plot is named, so a new one never changes what a call means.
+  chart_input <- function(plot, ..., alt = NULL, width = svg_width, height = svg_height) {
+    if (!isTRUE(reader$active)) {
+      stop(paste(chart_name, "must be called while its cell body is running."), call. = FALSE)
+    }
+    refuse_chart_extras(as.list(substitute(list(...)))[-1])
+    if (!is.null(shown$chart)) {
+      stop("This cell already shows a chart. Put the second chart in its own cell.", call. = FALSE)
+    }
+    if (isTRUE(table_bridge$active)) {
+      stop("This cell already shows a table. Put the chart in its own cell.", call. = FALSE)
+    }
+    if (!is.null(alt) && !(is.character(alt) && length(alt) == 1 && !is.na(alt))) {
+      stop(paste0(chart_name, "'s alt must be one string, such as alt = \"Rainfall by month\"."), call. = FALSE)
+    }
+    if (!(is.numeric(width) && length(width) == 1 && width > 0 && is.numeric(height) && length(height) == 1 && height > 0)) {
+      stop(paste0(chart_name, "'s width and height are inches, such as width = 7, height = 3."), call. = FALSE)
+    }
+    # webR's canvas device, drawing into Typerion's context, which writes the page as SVG with its words
+    # as text, each measured in the font it draws in.
+    webr::eval_js("globalThis.typerionSvg.arm()")
+    webr::canvas(width = round(width * points_per_inch), height = round(height * points_per_inch), bg = "transparent")
+    graphics::par(ylbias = r_line_bias)
+    grDevices::dev.control("enable")
+    device <- grDevices::dev.cur()
+    restore_theme <- use_ggplot_theme()
+    on.exit(restore_theme(), add = TRUE)
+    restore_lattice <- function() NULL
+    value <- NULL
+    recorded <- tryCatch({
+      value <- withVisible(plot)$value
+      # Read once the plot is made, since a call such as lattice::barchart loads its package.
+      restore_lattice <- use_lattice_theme()
+      if (inherits(value, "ggplot")) value <- border_holed_regions(value)
+      if (inherits(value, c("ggplot", "trellis", "recordedplot"))) print(value)
+      grDevices::recordPlot()
+    }, finally = {
+      restore_lattice()
+      grDevices::dev.off(device)
+    })
+    if (is.null(recorded[[1]])) {
+      stop(paste0(chart_name, " takes a plot: draw one, as ", chart_name, "(plot(x, y)) does, or pass a ggplot."), call. = FALSE)
+    }
+    # Drawn on no background, with its black as the page's text color, so a chart follows the page
+    # between light and dark. A ggplot whose theme paints its own background keeps its own colors on it.
+    is_inked <- !(inherits(value, "ggplot") && paints_background(value))
+    markup <- webr::eval_js(paste0("globalThis.typerionSvg.take(", if (is_inked) "true" else "false", ")"))
+    # The chart carries its name as a Vega chart does, and reads the same to a screen reader in every
+    # language.
+    shown$chart <- sub("<svg ", paste0("<svg role=\"graphics-document\" aria-roledescription=\"visualization\" ",
+      chart_name_attributes(value, recorded, alt)), markup, fixed = TRUE)
+    invisible(NULL)
+  }
+
+  # Refuses what `chart` was given past its plot that isn't one of its options, which it names from its
+  # own signature.
+  refuse_chart_extras <- function(extras) {
+    if (length(extras) == 0) return(invisible(NULL))
+    given <- if (is.null(names(extras))) rep("", length(extras)) else names(extras)
+    if (any(given == "")) {
+      stop(paste0(chart_name, " takes the plot first, then each option by name, such as ", chart_name, "(p, alt = \"Rain by day\")."), call. = FALSE)
+    }
+    options <- setdiff(names(formals(chart_input)), c("plot", "..."))
+    listed <- paste0(paste(utils::head(options, -1), collapse = ", "), " and ", utils::tail(options, 1))
+    stop(paste0(chart_name, " has no option \"", given[1], "\". Its options are ", listed, "."), call. = FALSE)
+  }
+
+  # webR's canvas device traces a filled path only when it has a border, so a region with holes, as a filled
+  # contour draws, filled with no border is filled along nothing. Each such layer is bordered in its own
+  # fill, as other devices draw it unbordered. The plot is copied, so the author's own is left alone.
+  border_holed_regions <- function(value) {
+    value$layers <- lapply(value$layers, function(layer) {
+      is_holed <- inherits(layer$geom, "GeomContourFilled") || "subgroup" %in% names(layer$mapping)
+      colour <- layer$aes_params$colour
+      if (!is_holed || "colour" %in% names(layer$mapping) || (!is.null(colour) && !all(is.na(colour)))) return(layer)
+      bordered <- ggplot2::ggproto(NULL, layer)
+      mapping <- if (is.null(layer$mapping)) ggplot2::aes() else layer$mapping
+      mapping$colour <- ggplot2::aes(colour = ggplot2::after_scale(fill))$colour
+      bordered$mapping <- mapping
+      bordered$aes_params$colour <- NULL
+      bordered
+    })
+    value
+  }
+
+  # A chart's name: the author's alt, a ggplot's own alt text, or the plot's title, as Shiny's renderPlot
+  # names a plot. A plot of several panels joins their titles, and a plot with none is a chart.
+  chart_label <- function(value, recorded, alt) {
+    if (!is.null(alt)) return(alt)
+    label <- if (inherits(value, "ggplot")) {
+      alt_text <- tryCatch(ggplot2::get_alt_text(value), error = function(e) NULL)
+      if (is.null(label_text(alt_text))) label_text(tryCatch(value$labels$title, error = function(e) NULL)) else label_text(alt_text)
+    } else if (inherits(value, "trellis")) {
+      label_text(value$main)
+    } else {
+      titles <- unlist(lapply(recorded[[1]], function(entry) tryCatch({
+        call <- entry[[2]]
+        if (inherits(call[[1]], "NativeSymbolInfo") && identical(call[[1]]$name, "C_title")) label_text(call[[2]])
+      }, error = function(e) NULL)))
+      if (length(titles) == 0) NULL else paste(unique(titles), collapse = "; ")
+    }
+    label
+  }
+
+  # How the SVG names its chart: by its alt or title, or else by its axes' titles, which the page reads
+  # into a name as it names every chart: Chart of High by Day.
+  chart_name_attributes <- function(value, recorded, alt) {
+    label <- chart_label(value, recorded, alt)
+    if (!is.null(label)) return(paste0("aria-label=\"", escape_attribute(label), "\" "))
+    titles <- axis_titles(value, recorded)
+    paste0(
+      if (is.null(titles[[1]])) "" else paste0("data-axis-x=\"", escape_attribute(titles[[1]]), "\" "),
+      if (is.null(titles[[2]])) "" else paste0("data-axis-y=\"", escape_attribute(titles[[2]]), "\" ")
+    )
+  }
+
+  # A plot's axes' titles, across then along, or NULL for an axis with none.
+  axis_titles <- function(value, recorded) {
+    titles <- if (inherits(value, "ggplot")) {
+      built <- tryCatch(ggplot2::ggplot_build(value)$plot$labels, error = function(e) value$labels)
+      list(label_text(built$x), label_text(built$y))
+    } else if (inherits(value, "trellis")) {
+      list(label_text(value$xlab), label_text(value$ylab))
+    } else {
+      calls <- Filter(function(entry) tryCatch(identical(entry[[2]][[1]]$name, "C_title"), error = function(e) FALSE), recorded[[1]])
+      if (length(calls) == 0) list(NULL, NULL) else list(label_text(calls[[1]][[2]][[4]]), label_text(calls[[1]][[2]][[5]]))
+    }
+    titles
+  }
+
+  # A ggplot's look on the page, under the author's: no backgrounds, so the page shows through, its
+  # words in black and its grid in a faint black, which a chart draws in the page's inks, and the page's
+  # chart colors. A mark that maps no color takes the first category color, as a Vega chart's does, and a
+  # scale takes the page's palettes. Words and reference lines stay in black. ggplot2 takes it as the
+  # default theme while chart draws, unless the author set their own with theme_set, and a geom's own
+  # default from update_geom_defaults still wins.
+  faint_black <- grDevices::rgb(0, 0, 0, 0.12)
+  ggplot_theme <- function() {
+    first <- category_colors[[1]]
+    geoms <- list(
+      geom.point = ggplot2::element_geom(colour = first),
+      geom.path = ggplot2::element_geom(colour = first),
+      geom.rect = ggplot2::element_geom(fill = first),
+      geom.area = ggplot2::element_geom(fill = first),
+      geom.density = ggplot2::element_geom(colour = first, fill = NA),
+      geom.boxplot = ggplot2::element_geom(fill = first),
+      geom.violin = ggplot2::element_geom(fill = first),
+      geom.dotplot = ggplot2::element_geom(colour = first, fill = first)
+    )
+    # A geom reads its own element as it draws, but calc_element, which ggplotly calls on every element
+    # of a theme, fails on one its element tree doesn't name.
+    ggplot2::register_theme_elements(element_tree = lapply(geoms, function(geom) ggplot2::el_def(ggplot2::element_geom, "geom")))
+    ggplot2::theme_grey() + do.call(ggplot2::theme, geoms) + ggplot2::theme(
+      geom = ggplot2::element_geom(accent = first),
+      # More categories than colors take them again from the first, as Vega's and Plotly's do.
+      palette.colour.discrete = function(n) rep_len(category_colors, n),
+      palette.colour.continuous = sequential_colors,
+      text = ggplot2::element_text(colour = "black"),
+      axis.text = ggplot2::element_text(colour = "black"),
+      axis.ticks = ggplot2::element_line(colour = faint_black),
+      panel.grid = ggplot2::element_line(colour = faint_black),
+      plot.background = ggplot2::element_blank(),
+      panel.background = ggplot2::element_blank(),
+      legend.background = ggplot2::element_blank(),
+      legend.key = ggplot2::element_blank(),
+      strip.background = ggplot2::element_rect(fill = grDevices::rgb(0, 0, 0, 0.05), colour = NA),
+      strip.text = ggplot2::element_text(colour = "black")
+    )
+  }
+
+  # Whether a ggplot's theme fills its background, as theme_bw's and theme_minimal's white does. A fill
+  # with no alpha paints nothing, as theme_void's transparent black in ggplot2 4.
+  paints_background <- function(plot) {
+    background <- tryCatch(
+      ggplot2::calc_element("plot.background", ggplot2::complete_theme(plot$theme)),
+      error = function(e) NULL
+    )
+    fill <- if (inherits(background, "element_rect")) background$fill else NULL
+    !is.null(fill) && !is.na(fill) && grDevices::col2rgb(fill, alpha = TRUE)[["alpha", 1]] > 0
+  }
+
+  # Sets the default theme to Typerion's for a ggplot or a ggplotly drawn now, and returns a function that
+  # puts the author's back.
+  use_ggplot_theme <- function() {
+    if (!isNamespaceLoaded("ggplot2") || !identical(ggplot2::theme_get(), ggplot2::theme_grey())) return(function() NULL)
+    previous <- ggplot2::theme_set(ggplot_theme())
+    function() ggplot2::theme_set(previous)
+  }
+
+  # lattice's look on the page: a mark that groups nothing in the first category color, groups in the
+  # category colors, and a level plot's regions along the sequential scale. lattice keeps a theme for each
+  # kind of device from the first plot it draws there, which takes this as its default unless the author
+  # set their own with lattice.options. Settings from trellis.par.set or a plot's par.settings still win.
+  lattice_theme <- function() {
+    first <- category_colors[[1]]
+    list(
+      plot.symbol = list(col = first),
+      plot.line = list(col = first),
+      plot.polygon = list(col = first),
+      dot.symbol = list(col = first),
+      box.rectangle = list(col = first),
+      box.umbrella = list(col = first),
+      superpose.symbol = list(col = category_colors, fill = category_colors),
+      superpose.line = list(col = category_colors),
+      superpose.polygon = list(col = category_colors),
+      regions = list(col = grDevices::colorRampPalette(sequential_colors)(100))
+    )
+  }
+
+  # Sets lattice's default theme to Typerion's while chart draws, and returns a function that puts the
+  # author's back.
+  use_lattice_theme <- function() {
+    if (!isNamespaceLoaded("lattice") || !is.null(lattice::lattice.getOption("default.theme"))) return(function() NULL)
+    lattice::lattice.options(default.theme = lattice_theme())
+    function() lattice::lattice.options(default.theme = NULL)
+  }
+
+  # A label's words as one line, or NULL for none.
+  label_text <- function(x) {
+    if (is.list(x) && !is.null(x$label)) x <- x$label
+    if (is.null(x) || length(x) == 0) return(NULL)
+    text <- trimws(paste(as.character(x), collapse = " "))
+    if (is.na(text) || !nzchar(text)) NULL else text
+  }
+
+  # Text safe inside an SVG attribute's quotes.
+  escape_attribute <- function(text) {
+    text <- gsub("&", "&amp;", text, fixed = TRUE)
+    text <- gsub("<", "&lt;", text, fixed = TRUE)
+    gsub("\"", "&quot;", text, fixed = TRUE)
+  }
+
   # Clears a package's place in the library for its build to be mounted there, as webR's own install
   # mounts one, and answers the place. A build mounted before is let go first, since it can't be deleted.
   mount_point <- function(name) {
@@ -759,7 +1013,7 @@
     file = file_input, table = table_input, slider = slider_input, number = number_input,
     text = text_input, date = date_input, datetime = datetime_input, color = color_input,
     choice = choice_input, multiselect = multiselect_input, toggle = toggle_input,
-    button = button_input, play = play_input
+    button = button_input, play = play_input, chart = chart_input
   ))
 
   file_outcome <- function(result) {
@@ -767,6 +1021,9 @@
     result$valueControls <- to_js(unname(reader$value_records))
     if (is.null(result$error) && isTRUE(table_bridge$active)) {
       result$table <- to_js(run_table_bridge("collect"))
+    }
+    if (is.null(result$error) && !is.null(shown$chart)) {
+      result$chart <- shown$chart
     }
     result
   }
@@ -807,6 +1064,7 @@
     reader$next_id <- 0
     reader$labels <- list()
     reader$active <- TRUE
+    shown$chart <- NULL
     on.exit({
       reader$active <- FALSE
       reader$env <- NULL
