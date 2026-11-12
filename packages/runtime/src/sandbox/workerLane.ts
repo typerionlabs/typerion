@@ -29,9 +29,11 @@ import {
   MAX_EXPORTS,
   MAX_LOG_ENTRY_LENGTH,
   installedPackagesSchema,
-  missingPackageSchema
+  missingPackageSchema,
+  rAnswerSchema,
+  rQuestionSchema
 } from '#/schemas/messages.ts';
-import type {MissingPackage, PackageEcosystem, PackagePin} from '#/schemas/messages.ts';
+import type {MissingPackage, PackageEcosystem, PackagePin, RAnswer, RQuestion} from '#/schemas/messages.ts';
 import {tableDisplaySchema} from '#/schemas/tables.ts';
 
 /*
@@ -126,6 +128,22 @@ export type ChartLane = Lane & {
   readonly dispose: () => void;
 };
 
+export type RLane = Lane & {
+  /**
+   * What R says about `question` against the cell at `namespace`'s last run. `undefined` when R hasn't
+   * started, while a run is in flight or queued, or when a newer question or a run replaces it, so a
+   * question never starts R, never waits on a run and never holds one up.
+   */
+  readonly askR: (namespace: string, question: RQuestion) => Promise<RAnswer | undefined>;
+};
+
+/** The lane a config makes: one that redraws charts, one that asks R, or a plain one. */
+export type LaneFor<Config> = Config extends {readonly chartRedraw: 'supported'}
+  ? ChartLane
+  : Config extends {readonly rQuestions: 'supported'}
+    ? RLane
+    : Lane;
+
 type PendingRedraw = {
   readonly cellName: string;
   readonly generation: number;
@@ -213,6 +231,14 @@ export const laneChartRequestSchema = v.strictObject({
   limits: v.undefinedable(chartLimitsSchema)
 });
 
+/** A question about an R cell's last run, which the Worker answers outside its queue of runs. */
+export const laneRQuestionSchema = v.strictObject({
+  type: v.literal('ask-r'),
+  id: idSchema,
+  namespace: cellNameSchema,
+  question: rQuestionSchema
+});
+
 const nativeTableSchema = v.strictObject({
   rows: v.custom<readonly TableRow[]>(
     input =>
@@ -234,6 +260,8 @@ export type LaneReply = v.InferOutput<ReturnType<typeof createReplySchema>>;
 
 export type LaneChartRequest = v.InferOutput<typeof laneChartRequestSchema>;
 
+export type LaneRQuestion = v.InferOutput<typeof laneRQuestionSchema>;
+
 export type NativeTable = v.InferOutput<typeof nativeTableSchema>;
 
 /** @sideEffect The lane starts its Worker on its first run. */
@@ -253,8 +281,9 @@ export function createWorkerLane<
      */
     readonly packageEcosystem: PackageEcosystem | undefined;
     readonly chartRedraw?: 'supported';
+    readonly rQuestions?: 'supported';
   }
->(config: Config, events: LaneEvents): Config extends {readonly chartRedraw: 'supported'} ? ChartLane : Lane {
+>(config: Config, events: LaneEvents): LaneFor<Config> {
   const replySchema = createReplySchema(config.sharedNamePattern);
   const stoppedMessage = `This cell was stopped before it finished. ${config.languageName} starts afresh for the next run.`;
   const retiredMessage = 'This cell was retired before its queued run started.';
@@ -269,6 +298,18 @@ export function createWorkerLane<
   const queuedByCell = new Map<string, {count: number; isRetired: boolean}>();
   const redraws = config.chartRedraw === 'supported' ? new Map<number, PendingRedraw>() : undefined;
   const pending = new Map<number, PendingRun>();
+  const questions =
+    config.rQuestions === 'supported' ? new Map<number, (answer: RAnswer | undefined) => void>() : undefined;
+  const answerQuestion = (id: number, answer: RAnswer | undefined): void => {
+    questions?.get(id)?.(answer);
+    questions?.delete(id);
+  };
+  /** @sideEffect Answers every waiting question with nothing, as a run or an ended Worker must. */
+  const letGoQuestions = (): void => {
+    for (const id of questions?.keys() ?? []) {
+      answerQuestion(id, undefined);
+    }
+  };
   /**
    * The SHA-256 of each file each Worker holds, by folder and path. A Worker that ends takes its
    * files with it, so the next one is sent each file again.
@@ -296,6 +337,7 @@ export function createWorkerLane<
     }
     const endedBy = pending.values().next().value?.cellName ?? findSentRedraw(redraws, undefined)?.cellName;
     settleLaneWork(pending, generationByCell, redraws, error);
+    letGoQuestions();
     ledgerByRun.clear();
     if (ending === 'recover') {
       events.onEnd(endedBy);
@@ -399,6 +441,7 @@ export function createWorkerLane<
         ledgerByRun.delete(id);
       },
       'chart-redrawn': ({id, redraw, error}) => answerRedraw(id, redraw, error),
+      'r-answered': ({id, answer}) => answerQuestion(id, answer),
       failed: ({id, error, isFatal, fileControls, valueControls, package: missingPackage}) => {
         if (isFatal) {
           end(worker, error);
@@ -476,6 +519,7 @@ export function createWorkerLane<
 
   const runNow = (request: Omit<LaneRunRequest, 'id'>): Promise<LaneResult> =>
     new Promise(resolve => {
+      letGoQuestions();
       const id = state.nextId;
       state.nextId += 1;
       generationByCell.set(request.cellName, request.generation);
@@ -584,8 +628,25 @@ export function createWorkerLane<
       }
     }
   };
+  if (questions !== undefined) {
+    const askR: RLane['askR'] = (namespace, question) => {
+      const worker = state.worker;
+      if (worker === undefined || pending.size > 0 || queuedByCell.size > 0) {
+        return Promise.resolve(undefined);
+      }
+      letGoQuestions();
+      const id = state.nextId;
+      state.nextId += 1;
+      const request: LaneRQuestion = {type: 'ask-r', id, namespace, question};
+      return new Promise(resolve => {
+        questions.set(id, resolve);
+        worker.postMessage(prepareTableClone(request));
+      });
+    };
+    return {...lane, askR} as LaneFor<Config>;
+  }
   if (redraws === undefined) {
-    return lane as Config extends {readonly chartRedraw: 'supported'} ? ChartLane : Lane;
+    return lane as LaneFor<Config>;
   }
   // Cancelled queries retain their callback until the shared tail drains it.
   let scheduledRedrawCount = 0;
@@ -641,7 +702,7 @@ export function createWorkerLane<
         end(state.worker, disposedMessage, 'dispose');
       }
     }
-  } as Config extends {readonly chartRedraw: 'supported'} ? ChartLane : Lane;
+  } as LaneFor<Config>;
 }
 
 /*
@@ -810,6 +871,8 @@ function createReplySchema(sharedNamePattern: RegExp) {
       redraw: v.optional(chartRedrawSchema),
       error: v.optional(errorSchema)
     }),
+    /** No `answer` while busy, before any run, or when R couldn't answer. */
+    v.strictObject({type: v.literal('r-answered'), id: idSchema, answer: v.optional(rAnswerSchema)}),
     /** `isFatal` when the language can't go on, so the Worker must end. */
     v.strictObject({
       type: v.literal('failed'),

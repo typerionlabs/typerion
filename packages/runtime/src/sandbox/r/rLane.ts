@@ -3,7 +3,7 @@
  */
 
 import {createWorkerLane} from '#/sandbox/workerLane.ts';
-import type {Lane, LaneEvents} from '#/sandbox/workerLane.ts';
+import type {LaneEvents, RLane} from '#/sandbox/workerLane.ts';
 
 /*
  * Constants.
@@ -16,14 +16,15 @@ import type {Lane, LaneEvents} from '#/sandbox/workerLane.ts';
 const SHARED_NAME_PATTERN = /^[^`\p{Cc}]+$/u;
 
 /** @sideEffect The lane starts its Worker on its first run. */
-export function createRLane(events: LaneEvents): Lane {
+export function createRLane(events: LaneEvents): RLane {
   return createWorkerLane(
     {
       startWorker: () => new Worker(new URL('./rWorker.ts', import.meta.url), {type: 'module'}),
       disposal: 'close',
       languageName: 'R',
       sharedNamePattern: SHARED_NAME_PATTERN,
-      packageEcosystem: 'cran'
+      packageEcosystem: 'cran',
+      rQuestions: 'supported'
     },
     events
   );

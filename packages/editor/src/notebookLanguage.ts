@@ -7,8 +7,17 @@ import {listBuiltInExports} from '@typerionlabs/compiler';
 import type {CellEdit, CellSpan, DefinitionTarget, ReferencesAnswer} from '@typerionlabs/compiler';
 import type {NotebookChecker} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook} from '@typerionlabs/format';
+import {readRNameAt} from '@typerionlabs/format/cells';
+import type {RAnswer, RQuestion} from '@typerionlabs/runtime';
 
 import {readRNamespaceCompletions} from '#/rNamespaceCompletions.ts';
+import {
+  computeRCompletions,
+  computeRHover,
+  computeRSignatureHelp,
+  findRCall,
+  readRCompletionQuestion
+} from '#/rSessionLanguage.ts';
 import {
   readRTableCompletions,
   readRTableHover,
@@ -36,6 +45,12 @@ export type LanguagePage = {
   readonly reveal: (cellName: string, span: CellSpan) => void;
   /** The name of the cell drawn as `cellId`, or `undefined` once it's gone. */
   readonly readCellName: (cellId: string) => string | undefined;
+  /** What R says about the cell as it last ran, or `undefined` before R runs or while it's busy. */
+  readonly askR: (
+    cellName: string,
+    question: RQuestion,
+    options: {readonly signal: AbortSignal}
+  ) => Promise<RAnswer | undefined>;
   /** The value names the cell or notebook at `specifier` shares, as the newest check found them. */
   readonly readSharedNames: (specifier: string) => readonly string[] | undefined;
   /** Reserves a window during the gesture, before the checker finds an external definition. */
@@ -159,10 +174,31 @@ export function createNotebookLanguage(
       const cellName = readName();
       return readNotebook().cells.some(cell => cell.name === cellName && cell.language === 'r');
     };
+    // R has no checker, so these ask R itself about the cell as it last ran.
+    const askR = (feature: Feature, question: RQuestion): Promise<RAnswer | undefined> =>
+      readPage().askR(readName(), question, {signal: startQuestion(cellId, feature)});
+    const askRHover = async (source: string, offset: number) => {
+      const span = readRNameAt(source, offset, 'chain');
+      const answer = span === undefined ? undefined : await askR('hover', {kind: 'hover', name: span.name});
+      return span !== undefined && answer?.kind === 'hover' ? computeRHover(span, answer) : undefined;
+    };
+    const askRCompletions = async (source: string, offset: number) => {
+      const question = readRCompletionQuestion(source, offset);
+      const answer = question === undefined ? undefined : await askR('complete', question);
+      return answer?.kind === 'complete' ? computeRCompletions(source, offset, answer) : undefined;
+    };
+    const askRSignatureHelp = async (source: string, offset: number) => {
+      const call = findRCall(source, offset);
+      const answer =
+        call === undefined ? undefined : await askR('signatureHelp', {kind: 'signature', name: call.name});
+      return call !== undefined && answer?.kind === 'signature'
+        ? computeRSignatureHelp(call, answer.parameters)
+        : undefined;
+    };
     return {
       hover: async (source, offset) => {
         if (checkIsRCell()) {
-          return readRTableHover(source, offset);
+          return readRTableHover(source, offset) ?? (await askRHover(source, offset));
         }
         const signal = startQuestion(cellId, 'hover');
         const outcome = await checker.hover(ask(readName(), source, offset), {signal});
@@ -172,7 +208,8 @@ export function createNotebookLanguage(
         if (checkIsRCell()) {
           return (
             readRNamespaceCompletions(source, offset, readPage().readSharedNames) ??
-            readRTableCompletions(source, offset)
+            readRTableCompletions(source, offset) ??
+            (await askRCompletions(source, offset))
           );
         }
         const signal = startQuestion(cellId, 'complete');
@@ -190,7 +227,7 @@ export function createNotebookLanguage(
       },
       signatureHelp: async (source, offset, triggerCharacter) => {
         if (checkIsRCell()) {
-          return readRTableSignatureHelp(source, offset);
+          return readRTableSignatureHelp(source, offset) ?? (await askRSignatureHelp(source, offset));
         }
         const signal = startQuestion(cellId, 'signatureHelp');
         const outcome = await checker.signatureHelp(ask(readName(), source, offset), {

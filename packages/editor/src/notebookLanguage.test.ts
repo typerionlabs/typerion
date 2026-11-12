@@ -255,6 +255,7 @@ function setUp(answers: {
     reveal: (cellName, span) => calls.reveals.push([cellName, span]),
     readCellName: cellId => cellId,
     readSharedNames: () => undefined,
+    askR: () => Promise.resolve(undefined),
     prepareNodeNavigation
   });
   return {

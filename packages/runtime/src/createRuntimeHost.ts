@@ -37,6 +37,8 @@ import type {
   FrameTheme,
   HostMessage,
   PackageStores,
+  RAnswer,
+  RQuestion,
   RunCell,
   RuntimeMessage,
   SqlCheckAnswer
@@ -62,7 +64,7 @@ export type FileAnswer =
 /** An answer to a question the host asked, which goes to that question rather than the page. */
 type AnswerEvent = Extract<
   EnvelopeEvent,
-  {readonly type: 'chart-redrawn' | 'table-page' | 'sql-checked' | 'r-packages-checked'}
+  {readonly type: 'chart-redrawn' | 'table-page' | 'sql-checked' | 'r-packages-checked' | 'r-answered'}
 >;
 
 /**
@@ -137,6 +139,16 @@ export type RuntimeHost = {
    * runtime isn't ready. The first check downloads the index.
    */
   readonly checkRPackages: (names: readonly string[]) => Promise<RPackageCheck>;
+  /**
+   * What R says about `question` in cell `cellName`, against the cell's last run. `undefined` until R
+   * has run a cell, when R is busy or can't answer within `R_QUESTION_BOUND_MS`, when the runtime isn't
+   * ready, or when a newer question or `signal` replaces it. Never starts R, and never holds up a run.
+   */
+  readonly askR: (
+    cellName: string,
+    question: RQuestion,
+    options?: {readonly signal?: AbortSignal}
+  ) => Promise<RAnswer | undefined>;
   /**
    * Redraws the current retained Matplotlib figure without evaluating its author.
    * Reset with `undefined` limits. Retired figures and cancelled queries resolve to `undefined`.
@@ -244,6 +256,9 @@ const UNCHECKED_SQL: SqlCheckAnswer = {outcome: 'unchecked'};
 /** The answer to an R package check the runtime couldn't give, for the same reasons. */
 const UNCHECKED_R_PACKAGES: RPackageCheck = {outcome: 'unchecked'};
 
+/** How long the editor waits for R, past which a question answers nothing rather than wait on a run. */
+export const R_QUESTION_BOUND_MS = 1_000;
+
 const NO_FILES: Readonly<Record<string, string>> = {};
 
 /** Each message type the runtime sends, which keys the problems logged, so forged keys can't grow it. */
@@ -349,6 +364,7 @@ export function createRuntimeHost(
   const queries = createTableQueries();
   const sqlChecks = createLatestCheck(UNCHECKED_SQL);
   const rPackageChecks = createLatestCheck(UNCHECKED_R_PACKAGES);
+  const rQuestions = createLatestCheck<RAnswer | undefined>(undefined);
   const generationByCell = new Map<string, number>();
   const forgetUntrackedGenerations = (): void => {
     for (const name of generationByCell.keys()) {
@@ -406,7 +422,10 @@ export function createRuntimeHost(
     return state.second.count <= MAX_MESSAGES_PER_SECOND;
   };
   const checkIsExpected = (
-    message: Exclude<RuntimeMessage, {readonly type: 'table-page' | 'sql-checked' | 'r-packages-checked'}>
+    message: Exclude<
+      RuntimeMessage,
+      {readonly type: 'table-page' | 'sql-checked' | 'r-packages-checked' | 'r-answered'}
+    >
   ): boolean => {
     if (message.type === 'ready') {
       return !state.isReady;
@@ -530,6 +549,10 @@ export function createRuntimeHost(
     }
     if (message.type === 'r-packages-checked') {
       rPackageChecks.answer(message.requestId, message.answer);
+      return true;
+    }
+    if (message.type === 'r-answered') {
+      rQuestions.answer(message.requestId, message.answer);
       return true;
     }
     return false;
@@ -866,6 +889,27 @@ export function createRuntimeHost(
       send({channel: RUNTIME_CHANNEL, type: 'check-r-packages', requestId, names});
       return answer;
     },
+    askR: (cellName, question, options = {}) => {
+      const isAskable = v.is(hostMessageSchema, {
+        channel: RUNTIME_CHANNEL,
+        type: 'ask-r',
+        requestId: 0,
+        cellName,
+        question
+      });
+      if (!state.isReady || state.isDisposed || !isAskable || options.signal?.aborted === true) {
+        return Promise.resolve(undefined);
+      }
+      const {requestId, answer} = rQuestions.ask();
+      const letGo = (): void => rQuestions.answer(requestId, undefined);
+      const timer = setTimeout(letGo, R_QUESTION_BOUND_MS);
+      options.signal?.addEventListener('abort', letGo, {once: true});
+      send({channel: RUNTIME_CHANNEL, type: 'ask-r', requestId, cellName, question});
+      return answer.finally(() => {
+        clearTimeout(timer);
+        options.signal?.removeEventListener('abort', letGo);
+      });
+    },
     setTableSelection: (cellName, rowIds, revision) =>
       sendPicks({
         channel: RUNTIME_CHANNEL,
@@ -900,6 +944,7 @@ export function createRuntimeHost(
       queries.letGoAll();
       sqlChecks.letGo();
       rPackageChecks.letGo();
+      rQuestions.letGo();
     },
     redrawChart: chartQueries.redrawChart
   };

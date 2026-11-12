@@ -7,6 +7,7 @@ import {
   parsePackageStores,
   MAX_CHECKED_R_PACKAGES,
   MAX_DROP_CELLS,
+  MAX_R_NAME_LENGTH,
   MAX_CELL_TEXT_LENGTH,
   MAX_CELL_TEXT_VALUES,
   RUNTIME_CHANNEL,
@@ -268,6 +269,31 @@ describe('runtime transport envelopes', () => {
     );
     expect(v.is(hostMessageSchema, {...run, cellGenerations: [{name: 'other', generation: 0}]})).toBe(false);
     expect(v.is(hostMessageSchema, {...run, cellGenerations: []})).toBe(false);
+  });
+});
+
+describe('R questions', () => {
+  const ask = (question: unknown) => ({
+    channel: RUNTIME_CHANNEL,
+    type: 'ask-r',
+    requestId: 0,
+    cellName: 'cell',
+    question
+  });
+
+  test('hold a name, a namespaced name and a `$` chain, which R looks up without calling anything', () => {
+    for (const name of ['x', 'stats::rnorm', 'cell.fetch_users::users', 'df$age$years']) {
+      expect(v.is(hostMessageSchema, ask({kind: 'hover', name}))).toBe(true);
+    }
+    expect(v.is(hostMessageSchema, ask({kind: 'complete', token: 'df$', call: 'summary'}))).toBe(true);
+  });
+
+  test('refuse anything R would have to run or parse past a name', () => {
+    const refused = ['f()', 'x[[1]]', '`a b`', 'x <- 1', 'x\ny', 'x'.repeat(MAX_R_NAME_LENGTH + 1)];
+    for (const name of refused) {
+      expect(v.is(hostMessageSchema, ask({kind: 'hover', name}))).toBe(false);
+      expect(v.is(hostMessageSchema, ask({kind: 'complete', token: name}))).toBe(false);
+    }
   });
 });
 

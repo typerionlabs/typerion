@@ -47,6 +47,7 @@ test('the mounted SQL editor opens, narrows and accepts static notebook completi
     editCell: () => undefined,
     reveal: () => undefined,
     readSharedNames: () => undefined,
+    askR: () => Promise.resolve(undefined),
     prepareNodeNavigation: () => ({open: () => undefined, close: () => undefined})
   });
   const parent = document.createElement('div');

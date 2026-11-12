@@ -4,19 +4,13 @@
  */
 
 import type {Notebook} from '@typerionlabs/format';
-import {blankRStringsAndComments, readNativeNotebookSpecifier} from '@typerionlabs/format/cells';
+import {blankRStringsAndComments, readNativeNotebookSpecifier, readRNameAt} from '@typerionlabs/format/cells';
 
 import type {DefinitionTarget} from '#/types/language.ts';
 
 /*
  * Constants.
  */
-
-/** A name R reads, bare or from a namespace: `rnorm`, `glue::glue`, `cell.planets::rows`. */
-const R_NAME_PATTERN = /^(?:[A-Za-z.][\w.]*:::?)?[A-Za-z.][\w.]*$/;
-
-/** The characters of a name, its namespace's included. */
-const NAME_CHARACTER_PATTERN = /[\w.:]/;
 
 /** `cell.<module>::name`, a read of a name another cell shares, with the module and the name. */
 const CELL_READ_PATTERN = /^cell\.([a-z][a-z0-9_]*):::?(.+)$/;
@@ -39,8 +33,7 @@ export function answerRDefinition(
   offset: number
 ): readonly DefinitionTarget[] {
   const source = notebook.cells.find(cell => cell.name === cellName)?.source ?? '';
-  const code = blankRStringsAndComments(source);
-  const name = readRNameAt(code, offset);
+  const name = readRNameAt(source, offset, 'name')?.name;
   if (name === undefined) {
     return [];
   }
@@ -54,16 +47,8 @@ export function answerRDefinition(
     const owner = notebook.cells.find(cell => cell.name === module.replaceAll('_', '-'));
     return owner === undefined ? [] : [{kind: 'export', cell: owner.name, name: member}];
   }
-  const definition = findRDefinition(code, name);
+  const definition = findRDefinition(blankRStringsAndComments(source), name);
   return definition === undefined ? [] : [{kind: 'cell', cell: cellName, ...definition}];
-}
-
-/** The name at `offset`, with its namespace, or `undefined` off a name. */
-function readRNameAt(code: string, offset: number): string | undefined {
-  const from = scanWhile(code, offset, -1);
-  const to = scanWhile(code, offset, 1);
-  const name = code.slice(from, to).replace(/^:+|:+$/g, '');
-  return R_NAME_PATTERN.test(name) ? name : undefined;
 }
 
 /** Where `code` first assigns `name` at the top level, `name <-`, `name <<-` or `name =`, not `==`. */
@@ -74,15 +59,4 @@ function findRDefinition(
   const escaped = name.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const match = new RegExp(`^${escaped}\\s*(?:<<?-|=(?!=))`, 'm').exec(code);
   return match === null ? undefined : {from: match.index, to: match.index + name.length};
-}
-
-/** How far from `offset` the name's characters run, toward `direction`. */
-function scanWhile(code: string, offset: number, direction: -1 | 1): number {
-  const lookBehind = direction === -1 ? -1 : 0;
-  // A cursor walk, which reads plainest with one moving index.
-  let at = offset;
-  while (NAME_CHARACTER_PATTERN.test(code.charAt(at + lookBehind))) {
-    at += direction;
-  }
-  return at;
 }

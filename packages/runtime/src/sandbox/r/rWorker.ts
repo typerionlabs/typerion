@@ -8,6 +8,7 @@ import {listRExports} from '@typerionlabs/format/cells';
 import {createLaneDataFiles, describeLaneFailure} from '#/sandbox/laneDataFiles.ts';
 import {answerLaneRuns, postLaneReply} from '#/sandbox/laneWorker.ts';
 import {truncateEntry} from '#/sandbox/logQueue.ts';
+import {readRAnswer} from '#/sandbox/r/rAnswers.ts';
 import {installRPackages, RPackageInstallError} from '#/sandbox/r/rInstall.ts';
 import {readPrintedEntries, readRunOutcome} from '#/sandbox/r/rOutput.ts';
 import type {RPrinted} from '#/sandbox/r/rOutput.ts';
@@ -20,11 +21,17 @@ import type {WebR} from '#/sandbox/r/webR.ts';
 import {createReaderFileKey, createReaderFileStager} from '#/sandbox/readerFiles.ts';
 import type {ReaderFileSystem, ReaderFileWriter} from '#/sandbox/readerFiles.ts';
 import {describeFailedRead} from '#/sandbox/urlReads.ts';
-import type {LaneNotebookFiles, LanePackages, LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
+import type {
+  LaneNotebookFiles,
+  LanePackages,
+  LaneReply,
+  LaneRQuestion,
+  LaneRunRequest
+} from '#/sandbox/workerLane.ts';
 import type {ControlSnapshot, NativeFileControl, NativeValueControl} from '#/schemas/controls.ts';
 import {MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
 import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES, readMissingPackage} from '#/schemas/messages.ts';
-import type {MissingPackage} from '#/schemas/messages.ts';
+import type {MissingPackage, RAnswer, RQuestion} from '#/schemas/messages.ts';
 import {CATEGORY_COLORS, SEQUENTIAL_COLORS} from '#/theme.ts';
 
 /*
@@ -70,7 +77,7 @@ const loaded: {
 } = {r: undefined, files: undefined, dataFiles: undefined};
 const lifetime = new AbortController();
 
-answerLaneRuns(runCell, dropCell, lifetime);
+answerLaneRuns(runCell, dropCell, lifetime, undefined, askR);
 
 /*
  * Helpers.
@@ -267,6 +274,43 @@ function readWebR(): Promise<WebR> {
     }
   );
   return loaded.r;
+}
+
+/**
+ * R's answer about a cell's last run, or `undefined` before R has loaded or when R can't answer. A
+ * question never loads R, and only names reach it, as the question's schema holds them.
+ * @sideEffect Evaluates the question's names in R.
+ */
+async function askR(request: LaneRQuestion): Promise<RAnswer | undefined> {
+  const webR = loaded.r === undefined ? undefined : await loaded.r.catch(() => undefined);
+  if (webR === undefined) {
+    return undefined;
+  }
+  const {question} = request;
+  const shelter = await new webR.Shelter();
+  try {
+    const {result} = await shelter.captureR(`.typerion$${question.kind}(namespace, text, call)`, {
+      env: await new shelter.REnvironment({namespace: request.namespace, ...readQuestionText(question)}),
+      withAutoprint: false,
+      captureGraphics: false
+    });
+    return readRAnswer(question.kind, (await result.toJs()) as RJsNode);
+  } catch {
+    return undefined;
+  } finally {
+    await shelter.purge();
+  }
+}
+
+/**
+ * The name or typed text R reads, and the call it's in. R reads an empty `call` as none, since webR
+ * passes only strings into an environment.
+ */
+function readQuestionText(question: RQuestion): {readonly text: string; readonly call: string} {
+  if (question.kind === 'complete') {
+    return {text: question.token, call: question.call ?? ''};
+  }
+  return {text: question.name, call: ''};
 }
 
 /** Keeps snapshot arrays as R lists, including singleton arrays and optional match fields. */

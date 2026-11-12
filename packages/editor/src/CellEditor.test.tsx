@@ -219,6 +219,7 @@ pair(11, 22);
         registry.reveal(name, span);
       },
       readSharedNames: () => undefined,
+      askR: () => Promise.resolve(undefined),
       prepareNodeNavigation: () => ({open: () => undefined, close: () => undefined})
     });
     const actual = language.forCell(cell.name);
@@ -358,6 +359,7 @@ export const copied = count;
       editCell: (name, edits) => registry.find(name)?.applyEdits(edits),
       reveal: (name, span) => registry.reveal(name, span),
       readSharedNames: () => undefined,
+      askR: () => Promise.resolve(undefined),
       prepareNodeNavigation: () => ({open: () => undefined, close: () => undefined})
     });
     const actual = language.forCell(origin.name);

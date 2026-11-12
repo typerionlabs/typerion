@@ -12,7 +12,7 @@ export {
 export type {NativeImportedName, NativeNotebookImport} from '#/cells/nativeNotebookImports.ts';
 export {checkIsNodeSpecifier} from '#/cells/nodeSpecifier.ts';
 export {findPythonExportName, listPythonExports} from '#/cells/pythonCells.ts';
-export {listRExportPositions, listRExports, R_ONLY, SHARE_HINTS} from '#/cells/rCells.ts';
+export {listRExportPositions, listRExports, R_ONLY, readRNameAt, SHARE_HINTS} from '#/cells/rCells.ts';
 export {
   blankSqlStringsAndComments,
   computeSqlTableName,

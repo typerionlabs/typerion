@@ -22,7 +22,9 @@ const WEBKIT_SUITES = [
   // A menu's focus and dismissal follow each engine's own focus rules.
   'src/NotebookMenu.test.tsx',
   // Whether `inert` stops an editor that already has focus from taking a key is the engine's.
-  'src/lib/typingRegion.browser.test.tsx'
+  'src/lib/typingRegion.browser.test.tsx',
+  // Where a tooltip lands depends on how each engine places a positioned element in its parent.
+  'src/cellEditorView.test.ts'
 ];
 
 /** These suites must work without browser globals, including the file-naming helper. */
@@ -58,6 +60,7 @@ const NODE_SUITES = [
   'src/lib/notebookDownload.test.ts',
   'src/lib/sourceCoordinates.test.ts',
   'src/rNamespaceCompletions.test.ts',
+  'src/rSessionLanguage.test.ts',
   'src/sandboxPagesBuild.test.ts'
 ];
 

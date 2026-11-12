@@ -69,6 +69,7 @@ vi.mock('@typerionlabs/runtime', async importOriginal => {
         queryTable: vi.fn(async () => undefined),
         checkSql: vi.fn(async () => ({outcome: 'unchecked' as const})),
         checkRPackages: vi.fn(async () => ({outcome: 'unchecked' as const})),
+        askR: vi.fn(async () => undefined),
         redrawChart: vi.fn(async () => undefined),
         setTableSelection: vi.fn(),
         setTableMatch: vi.fn(),

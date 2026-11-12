@@ -518,6 +518,8 @@ export function NotebookView({
     reveal: revealCell,
     readCellName,
     readSharedNames: specifier => checkingRef.current.sharedNames.get(specifier),
+    askR: (cellName, question, options) =>
+      runtimeRef.current?.askR(cellName, question, options) ?? Promise.resolve(undefined),
     prepareNodeNavigation
   };
   useEffect(() => language.attach(languagePage));

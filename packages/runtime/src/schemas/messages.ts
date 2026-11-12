@@ -76,6 +76,21 @@ export const MAX_ERROR_LENGTH = 20_000;
  */
 const UNCAUGHT_CAUSES = ['unreadable-host-message'] as const;
 
+/** The longest name a host may ask R about, past any name an author writes. */
+export const MAX_R_NAME_LENGTH = 200;
+
+/** A name R looks up without calling anything: `x`, `pkg::f`, `cell.y::x`, or a `$` chain, `df$col`. */
+export const R_NAME_PATTERN = /^(?:[A-Za-z.][\w.]*:::?)?[A-Za-z.][\w.]*(?:\$[A-Za-z.][\w.]*)*$/;
+
+/** What's typed so far, which may end mid-name, after `$` or after `::`. */
+const R_TOKEN_PATTERN = /^(?:[A-Za-z.][\w.]*:::?)?(?:[A-Za-z.][\w.]*\$)*[\w.]*$/;
+
+export const MAX_R_COMPLETIONS = 200;
+
+const MAX_R_PARAMETERS = 100;
+
+export const MAX_R_SUMMARY_LENGTH = 4_000;
+
 /** UTF-16 code units match JavaScript string lengths and bound each transported text update. */
 export const MAX_CELL_TEXT_LENGTH = 1_000_000;
 
@@ -351,6 +366,38 @@ export function checkRunBindings(
   return adjacencyNames.length === names.size && adjacencyNames.every(name => names.has(name));
 }
 
+const rNameSchema = v.pipe(v.string(), v.maxLength(MAX_R_NAME_LENGTH), v.regex(R_NAME_PATTERN));
+
+const rTokenSchema = v.pipe(v.string(), v.maxLength(MAX_R_NAME_LENGTH), v.regex(R_TOKEN_PATTERN));
+
+/** What a host may ask R about a cell. Only names reach R, never code. */
+export const rQuestionSchema = v.variant('kind', [
+  // `call`, when the cursor is inside one, lets R complete the call's argument names.
+  v.strictObject({kind: v.literal('complete'), token: rTokenSchema, call: v.optional(rNameSchema)}),
+  v.strictObject({kind: v.literal('signature'), name: rNameSchema}),
+  v.strictObject({kind: v.literal('hover'), name: rNameSchema})
+]);
+
+const rParameterSchema = v.strictObject({name: textSchema, default: v.optional(textSchema)});
+
+const rParametersSchema = v.pipe(v.array(rParameterSchema), v.maxLength(MAX_R_PARAMETERS), v.readonly());
+
+/** What R says about a name: its completions, a function's parameters, or a value's summary. */
+export const rAnswerSchema = v.variant('kind', [
+  v.strictObject({
+    kind: v.literal('complete'),
+    token: rTokenSchema,
+    items: v.pipe(v.array(rNameSchema), v.maxLength(MAX_R_COMPLETIONS), v.readonly())
+  }),
+  v.strictObject({kind: v.literal('signature'), parameters: rParametersSchema}),
+  v.strictObject({
+    kind: v.literal('hover'),
+    summary: v.optional(v.pipe(v.string(), v.maxLength(MAX_R_SUMMARY_LENGTH))),
+    parameters: v.optional(rParametersSchema),
+    title: v.optional(textSchema)
+  })
+]);
+
 export const hostMessageSchema = v.variant('type', [
   v.pipe(
     v.strictObject({
@@ -447,6 +494,14 @@ export const hostMessageSchema = v.variant('type', [
       v.maxLength(MAX_CHECKED_R_PACKAGES),
       v.readonly()
     )
+  }),
+  /** Asks R about a cell's last run, answered by `r-answered`. Never starts R. */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('ask-r'),
+    requestId: requestIdSchema,
+    cellName: textSchema,
+    question: rQuestionSchema
   }),
   v.strictObject({
     channel: channelSchema,
@@ -674,6 +729,13 @@ export const runtimeMessageSchema = v.variant('type', [
       v.strictObject({outcome: v.literal('unchecked')})
     ])
   }),
+  /** No `answer` when R hasn't run, can't answer, or a newer question replaced this one. */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('r-answered'),
+    requestId: requestIdSchema,
+    answer: v.optional(rAnswerSchema)
+  }),
   /** A match whose manually included IDs lost rows, without enumerating the uncapped matched rows. */
   v.strictObject({
     channel: channelSchema,
@@ -816,6 +878,10 @@ export type PackageEcosystem = (typeof PACKAGE_ECOSYSTEMS)[number];
 export type LaneCell = v.InferOutput<typeof pythonCellSchema> | v.InferOutput<typeof rCellSchema>;
 
 export type HostMessage = v.InferOutput<typeof hostMessageSchema>;
+
+export type RQuestion = v.InferOutput<typeof rQuestionSchema>;
+
+export type RAnswer = v.InferOutput<typeof rAnswerSchema>;
 
 export type ReadDataFileMessage = v.InferOutput<typeof readDataFileMessageSchema>;
 

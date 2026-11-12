@@ -7,9 +7,16 @@ import * as v from 'valibot';
 import {collectPickReferences, registerPickReferences} from '#/sandbox/pickTransport.ts';
 import {prepareTableClone, restoreTableColumns} from '#/sandbox/tableColumns.ts';
 import type {TableCloneTransport} from '#/sandbox/tableColumns.ts';
-import {laneChartRequestSchema} from '#/sandbox/workerLane.ts';
-import type {LaneChartRequest, LaneDisposeRequest, LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
+import {laneChartRequestSchema, laneRQuestionSchema} from '#/sandbox/workerLane.ts';
+import type {
+  LaneChartRequest,
+  LaneDisposeRequest,
+  LaneReply,
+  LaneRQuestion,
+  LaneRunRequest
+} from '#/sandbox/workerLane.ts';
 import {MAX_ERROR_LENGTH} from '#/schemas/messages.ts';
+import type {RAnswer} from '#/schemas/messages.ts';
 
 /** @sideEffect Answers ordered lane work, with disposal allowed to interrupt a parked interpreter. */
 export function answerLaneRuns(
@@ -20,9 +27,11 @@ export function answerLaneRuns(
     readonly generation: number;
   }) => Promise<void>,
   lifetime: AbortController | undefined,
-  redrawChart?: (request: LaneChartRequest) => Promise<LaneReply>
+  redrawChart?: (request: LaneChartRequest) => Promise<LaneReply>,
+  askR?: (request: LaneRQuestion) => Promise<RAnswer | undefined>
 ): void {
-  const work = {tail: Promise.resolve(), isDisposed: false};
+  // `queued` counts work begun or waiting, which a question never waits behind.
+  const work = {tail: Promise.resolve(), isDisposed: false, queued: 0};
   const reportFailure = (error: unknown): void => {
     if (work.isDisposed) {
       return;
@@ -40,6 +49,18 @@ export function answerLaneRuns(
       postLaneReply(reply);
     }
   };
+  /** Answers outside the queue: nothing while work is under way, so a question never delays a run. */
+  const answerQuestion = async (request: LaneRQuestion): Promise<void> => {
+    const parsed = v.safeParse(laneRQuestionSchema, request);
+    // A question nobody can answer is left for the host's bound, never a reason to end the language.
+    if (!parsed.success || askR === undefined) {
+      return;
+    }
+    const answer = work.queued > 0 ? undefined : await askR(parsed.output);
+    if (!work.isDisposed) {
+      postLaneReply({type: 'r-answered', id: parsed.output.id, answer});
+    }
+  };
   self.addEventListener(
     'message',
     (
@@ -49,6 +70,7 @@ export function answerLaneRuns(
             | LaneRunRequest
             | LaneDisposeRequest
             | LaneChartRequest
+            | LaneRQuestion
             | {
                 readonly type: 'drop-cell';
                 readonly cellName: string;
@@ -74,6 +96,11 @@ export function answerLaneRuns(
           }
           return;
         }
+        if ('type' in request && request.type === 'ask-r') {
+          answerQuestion(request).catch(reportFailure);
+          return;
+        }
+        work.queued += 1;
         work.tail = work.tail
           .then(async () => {
             if (work.isDisposed) {
@@ -93,7 +120,10 @@ export function answerLaneRuns(
               postLaneReply(reply);
             }
           })
-          .catch(reportFailure);
+          .catch(reportFailure)
+          .finally(() => {
+            work.queued -= 1;
+          });
       } catch (error) {
         reportFailure(error);
       }

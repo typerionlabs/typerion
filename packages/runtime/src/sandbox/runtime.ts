@@ -321,6 +321,7 @@ const HOST_MESSAGE_HANDLERS: {
   'query-table': message => answerTableQuery(message),
   'check-sql': message => void answerSqlCheck(message),
   'check-r-packages': message => void answerRPackageCheck(message),
+  'ask-r': message => void answerRQuestion(message),
   'redraw-chart': message => void answerChartQuery(message),
   'set-table-selection': message =>
     withTableSelectionGeneration(generationByCell.get(message.cellName), () =>
@@ -957,6 +958,16 @@ async function answerRPackageCheck(
 ): Promise<void> {
   const answer = await checkRPackages(message.names);
   postToHost({type: 'r-packages-checked', requestId: message.requestId, answer});
+}
+
+/**
+ * Answers from R as the cell last ran, outside the queue of runs. R that hasn't started, or that's
+ * running a cell, answers nothing, so a question never starts R and never waits on a run.
+ * @sideEffect Asks the R Worker when it's idle.
+ */
+async function answerRQuestion(message: Extract<HostMessage, {readonly type: 'ask-r'}>): Promise<void> {
+  const answer = await lanes.r.lane.askR(computeRNamespace(message.cellName), message.question);
+  postToHost({type: 'r-answered', requestId: message.requestId, answer});
 }
 
 /** @sideEffect Answers only against the current table and, for chart points, its current control. */

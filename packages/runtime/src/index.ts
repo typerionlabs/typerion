@@ -17,6 +17,8 @@ export type {
   LegendEntry,
   LogLevel,
   PackageStores,
+  RAnswer,
+  RQuestion,
   RunCell,
   RuntimeMessage,
   SqlCheckProblem,

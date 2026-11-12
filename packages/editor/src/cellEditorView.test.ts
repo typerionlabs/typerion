@@ -4,6 +4,7 @@ import {redo, undo} from '@codemirror/commands';
 import {EditorView} from '@codemirror/view';
 import type {CellCompletions, CellSignatureHelp} from '@typerionlabs/compiler';
 import {expect, onTestFinished, test, vi} from 'vitest';
+import {page, userEvent} from 'vitest/browser';
 
 import {createCellEditorView} from '#/cellEditorView.ts';
 import type {CellEditorView} from '#/cellEditorView.ts';
@@ -13,6 +14,14 @@ import type {CellLanguageService} from '#/types/language.ts';
 /*
  * Constants.
  */
+
+/** A phone's screen, in CSS pixels. */
+const PHONE_WIDTH = 390;
+
+const PHONE_HEIGHT = 844;
+
+/** Long enough for a hover's answer and CodeMirror's measure pass, past vitest's one-second default. */
+const PLACEMENT_TIMEOUT_MS = 5_000;
 
 const OPENED = 'const total = add(1, 2);';
 const INSTALLED = 'const total = add(1, 2, 3);';
@@ -78,6 +87,38 @@ test('an install closes an open completion list, signature help and rename field
   editor.replaceSource(OPENED);
   await settleEditor();
   expect(parent.querySelector('.cm-typerion-rename')).toBeNull();
+});
+
+test('a hover low on a phone screen opens inside the screen and the cell, in every engine', async () => {
+  await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
+  // Low enough that the hover has no room below, as for a cell near a phone's bottom edge.
+  const above = document.createElement('div');
+  above.style.height = `${PHONE_HEIGHT - 120}px`;
+  document.body.prepend(above);
+  onTestFinished(() => above.remove());
+  const hover = vi.fn(async () => ({
+    from: 0,
+    to: 5,
+    markdown: 'The total of every row the cell reads. '.repeat(8)
+  }));
+  const {view, parent} = mount('total + 1', {...createService(), hover});
+  view.focus();
+  view.dispatch({selection: {anchor: 1}});
+
+  await showCursorHover();
+
+  // CodeMirror mounts a tooltip off screen and places it in a later frame, so the box is read once placed.
+  await vi.waitFor(
+    () => {
+      const box = parent.querySelector('.cm-tooltip')?.getBoundingClientRect();
+      const cell = parent.getBoundingClientRect();
+      expect(box?.top).toBeGreaterThanOrEqual(0);
+      expect(box?.bottom).toBeLessThanOrEqual(window.innerHeight);
+      expect(box?.left).toBeGreaterThanOrEqual(Math.max(0, cell.left));
+      expect(box?.right).toBeLessThanOrEqual(Math.min(window.innerWidth, cell.right));
+    },
+    {timeout: PLACEMENT_TIMEOUT_MS}
+  );
 });
 
 /*
@@ -156,4 +197,10 @@ async function settleEditor(): Promise<void> {
   await new Promise<void>(resolve => {
     setTimeout(resolve, 0);
   });
+}
+
+/** @sideEffect Opens the hover at the cursor, as `Mod-k Mod-i` does. */
+async function showCursorHover(): Promise<void> {
+  const modifier = /Mac/.test(navigator.platform) ? 'Meta' : 'Control';
+  await userEvent.keyboard(`{${modifier}>}k{/${modifier}}{${modifier}>}i{/${modifier}}`);
 }

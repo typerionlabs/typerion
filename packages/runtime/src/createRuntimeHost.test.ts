@@ -9,7 +9,8 @@ import {
   createRunTracker,
   createRuntimeHost,
   createTableQueries,
-  MAX_MESSAGES_PER_SECOND
+  MAX_MESSAGES_PER_SECOND,
+  R_QUESTION_BOUND_MS
 } from '#/createRuntimeHost.ts';
 import type {FileAnswer} from '#/createRuntimeHost.ts';
 import {listenForFrameHeight} from '#/frameHeight.ts';
@@ -230,6 +231,9 @@ const READER_FILE_NATIVE_LANGUAGES: readonly ('python' | 'r')[] = ['python', 'r'
 
 /** Long enough to download webR's index of packages from its repository. */
 const R_INDEX_TIMEOUT_MS = 60_000;
+
+/** Long enough for webR to start, run a cell and answer the questions after it. */
+const R_SESSION_TIMEOUT_MS = 120_000;
 
 /** Where webR's own files come from, which only an R lane that starts fetches. */
 const WEBR_ORIGIN = 'https://webr.r-wasm.org/';
@@ -3266,6 +3270,105 @@ export const real = true;`
     expect(problems.length).toBeGreaterThan(0);
     expect(problems.length).toBeLessThan(10);
   });
+
+  test('askR answers nothing before R has run a cell, and nothing once the question is let go', async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, []);
+
+    expect(await runtime.host.askR('model', {kind: 'hover', name: 'x'})).toBeUndefined();
+    expect(
+      await runtime.host.askR('model', {kind: 'hover', name: 'x'}, {signal: AbortSignal.abort()})
+    ).toBeUndefined();
+  });
+
+  test(
+    'askR answers about a cell as it last ran, and a rerun replaces what it answers from',
+    async () => {
+      const runtime = startRuntime();
+      const model = {
+        name: 'model',
+        language: 'r',
+        source: 'x <- 42\nf <- function(a, b = 2) a + b\ndf <- data.frame(age = 1:3)'
+      } as const;
+      await runAndWait(runtime, [model]);
+
+      expect(await runtime.host.askR('model', {kind: 'hover', name: 'x'})).toMatchObject({
+        kind: 'hover',
+        summary: expect.stringContaining('num 42')
+      });
+      expect(await runtime.host.askR('model', {kind: 'signature', name: 'f'})).toEqual({
+        kind: 'signature',
+        parameters: [{name: 'a'}, {name: 'b', default: '2'}]
+      });
+      expect(await runtime.host.askR('model', {kind: 'complete', token: 'df$a'})).toMatchObject({
+        kind: 'complete',
+        items: ['df$age']
+      });
+
+      await runAndWait(runtime, [{...model, source: 'y <- 1'}]);
+
+      expect(await runtime.host.askR('model', {kind: 'hover', name: 'x'})).toBeUndefined();
+      expect(await runtime.host.askR('model', {kind: 'hover', name: 'y'})).toMatchObject({kind: 'hover'});
+    },
+    R_SESSION_TIMEOUT_MS
+  );
+
+  test(
+    'askR never loads a package to answer about one of its names',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [{name: 'model', language: 'r', source: 'x <- 1'}]);
+
+      expect(await runtime.host.askR('model', {kind: 'hover', name: 'splines::bs'})).toBeUndefined();
+
+      await runAndWait(runtime, [{name: 'model', language: 'r', source: 'library(splines)'}]);
+
+      expect(await runtime.host.askR('model', {kind: 'hover', name: 'splines::bs'})).toMatchObject({
+        kind: 'hover',
+        parameters: expect.arrayContaining([{name: 'x'}])
+      });
+    },
+    R_SESSION_TIMEOUT_MS
+  );
+
+  test(
+    'askR never waits on a run, and a run started under a question is not held up',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [{name: 'model', language: 'r', source: 'x <- 1'}]);
+      const slow = runtime.host.run([{name: 'model', language: 'r', source: 'Sys.sleep(3)\nx <- 2'}]);
+      await runtime.waitFor(
+        message => message.type === 'cell-started' && message.runId === slow && message.name === 'model'
+      );
+
+      const askedAt = performance.now();
+      expect(await runtime.host.askR('model', {kind: 'hover', name: 'x'})).toBeUndefined();
+      expect(performance.now() - askedAt).toBeLessThan(R_QUESTION_BOUND_MS + 500);
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === slow);
+
+      const question = runtime.host.askR('model', {kind: 'hover', name: 'x'});
+      const startedAt = performance.now();
+      await runAndWait(runtime, [{name: 'model', language: 'r', source: 'x <- 3'}]);
+      expect(performance.now() - startedAt).toBeLessThan(R_QUESTION_BOUND_MS);
+      await question;
+    },
+    R_SESSION_TIMEOUT_MS
+  );
+
+  test(
+    'a newer question lets the older one go',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [{name: 'model', language: 'r', source: 'x <- 1'}]);
+
+      const older = runtime.host.askR('model', {kind: 'hover', name: 'x'});
+      const newer = runtime.host.askR('model', {kind: 'hover', name: 'x'});
+
+      expect(await older).toBeUndefined();
+      expect(await newer).toMatchObject({kind: 'hover'});
+    },
+    R_SESSION_TIMEOUT_MS
+  );
 
   test('a host message the runtime cannot read is told to the host once, by its cause', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);

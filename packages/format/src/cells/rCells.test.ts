@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vite-plus/test';
 
-import {listRExportPositions, listRExports} from '#/cells/rCells.ts';
+import {listRExportPositions, listRExports, readRNameAt} from '#/cells/rCells.ts';
 
 /*
  * Constants.
@@ -45,6 +45,18 @@ describe('listRExports', () => {
   it('scans a megabyte of roxygen and definitions in linear time', () => {
     const source = "#' @export\nx <- 1\n".repeat(MEGABYTE / 18);
     expect(computeMilliseconds(() => listRExports(source))).toBeLessThan(CATASTROPHIC_MS);
+  });
+});
+
+describe('readRNameAt', () => {
+  it('reads a bare or namespaced name, a `$` chain only as a chain, and nothing in a string or a comment', () => {
+    const source = 'x <- stats::rnorm(df$age) # mean\nlabel <- "rnorm"';
+
+    expect(readRNameAt(source, source.indexOf('rnorm') + 1, 'name')?.name).toBe('stats::rnorm');
+    expect(readRNameAt(source, source.indexOf('age'), 'chain')).toEqual({name: 'df$age', from: 18, to: 24});
+    expect(readRNameAt(source, source.indexOf('df') + 1, 'name')?.name).toBe('df');
+    expect(readRNameAt(source, source.indexOf('mean') + 1, 'name')).toBeUndefined();
+    expect(readRNameAt(source, source.lastIndexOf('rnorm') + 1, 'name')).toBeUndefined();
   });
 });
 

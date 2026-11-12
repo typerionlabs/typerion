@@ -67,6 +67,15 @@
   # says why.
   imported <- new.env()
 
+  # Each cell's environment from its last run, by namespace, which the editor's questions about the
+  # cell read. A run replaces its cell's, and a drop removes it, so they never pile up.
+  envs <- new.env(parent = emptyenv())
+
+  # A name R may look up without calling anything: `x`, `pkg::f`, `cell.y::x`, or a `$` chain of names.
+  # The host checks it too. This is the line R holds itself.
+  name_pattern <- "^([A-Za-z.][A-Za-z0-9._]*:::?)?[A-Za-z.][A-Za-z0-9._]*(\\$[A-Za-z.][A-Za-z0-9._]*)*$"
+  token_pattern <- "^([A-Za-z.][A-Za-z0-9._]*:::?)?([A-Za-z.][A-Za-z0-9._]*\\$)*[A-Za-z0-9._]*$"
+
   reader <- new.env(parent = emptyenv())
   reader$active <- FALSE
   next_pick_id <- 0
@@ -485,7 +494,70 @@
     if (exists(namespace, envir = imported, inherits = FALSE)) {
       rm(list = namespace, envir = imported)
     }
+    if (exists(namespace, envir = envs, inherits = FALSE)) {
+      rm(list = namespace, envir = envs)
+    }
   }
+
+  # Answers `answer()` with the cell's last run in reach, or with only what's global before it ran.
+  in_cell <- function(namespace, answer) {
+    env <- if (exists(namespace, envir = envs, inherits = FALSE)) get(namespace, envir = envs) else NULL
+    if (is.null(env)) return(answer())
+    attach(env, name = "typerion:cell", warn.conflicts = FALSE)
+    on.exit(detach("typerion:cell"))
+    answer()
+  }
+
+  # The value `name` names, or NULL. A package's name answers only once the package is loaded, so a
+  # question never loads one, and only a checked name is ever evaluated.
+  find_name <- function(name) {
+    if (!grepl(name_pattern, name)) return(NULL)
+    owner <- regmatches(name, regexec("^([A-Za-z.][A-Za-z0-9._]*):::?", name))[[1]]
+    if (length(owner) == 2 && !isNamespaceLoaded(owner[2])) return(NULL)
+    tryCatch(eval(str2lang(name), globalenv()), error = function(e) NULL)
+  }
+
+  parameters <- function(f) {
+    fs <- formals(args(f))
+    list(names = names(fs), defaults = vapply(fs, function(d) {
+      if (identical(d, quote(expr = ))) NA_character_ else paste(deparse(d), collapse = " ")
+    }, character(1), USE.NAMES = FALSE))
+  }
+
+  help_title <- function(name) {
+    parts <- strsplit(name, ":::?")[[1]]
+    topic <- parts[length(parts)]
+    found <- tryCatch(
+      if (length(parts) == 2) utils::help(topic, package = (parts[1])) else utils::help(topic),
+      error = function(e) character()
+    )
+    if (length(found) == 0) return(NA_character_)
+    tryCatch(tools:::.Rd_get_metadata(utils:::.getHelpFile(found[1]), "title"), error = function(e) NA_character_)
+  }
+
+  # R's own completions for `token`, inside a call to `call` when there is one, so its arguments come too.
+  complete <- function(namespace, token, call) in_cell(namespace, function() {
+    has_call <- !is.null(call) && nzchar(call)
+    if (!grepl(token_pattern, token) || (has_call && !grepl(name_pattern, call))) return(NULL)
+    line <- if (has_call) paste0(call, "(", token) else token
+    utils:::.assignLinebuffer(line)
+    utils:::.assignEnd(nchar(line))
+    guessed <- utils:::.guessTokenFromLine()
+    utils:::.completeToken()
+    list(token = guessed, items = as.character(utils:::.retrieveCompletions()))
+  })
+
+  signature <- function(namespace, name, call = NULL) in_cell(namespace, function() {
+    f <- find_name(name)
+    if (is.function(f)) parameters(f) else NULL
+  })
+
+  hover <- function(namespace, name, call = NULL) in_cell(namespace, function() {
+    x <- find_name(name)
+    if (is.null(x)) return(NULL)
+    if (is.function(x)) return(c(parameters(x), list(title = help_title(name))))
+    list(summary = paste(utils::capture.output(utils::str(x, max.level = 1, list.len = 8, vec.len = 3)), collapse = "\n"))
+  })
 
   vec <- function(x) {
     if (is.factor(x)) return(list(t = "factor", levels = levels(x), v = as.character(x)))
@@ -1134,6 +1206,7 @@
     exports <- as.character(unlist(eval(parse(text = exports_code))))
     env <- new.env(parent = globalenv())
     reader$env <- env
+    assign(namespace, env, envir = envs)
     # The cell reads its notebook's files by their lock paths, from the folder that holds them.
     relink_data(folder)
     setwd(folder)

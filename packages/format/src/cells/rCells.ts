@@ -1,3 +1,5 @@
+import {blankRStringsAndComments} from '#/cells/cellImports.ts';
+
 /*
  * Constants.
  */
@@ -22,6 +24,17 @@ const EXPORT_TAG_PATTERN = /^\s*#'\s*@export\s*$/;
 
 const DEFINITION_PATTERN = /^([A-Za-z.][A-Za-z0-9._]*|`[^`]+`)\s*(?:<<?-|=(?!=))/;
 
+/** A name R reads, bare or from a namespace, and for `chain` with `$` reads of its parts. */
+const R_NAME_PATTERNS = {
+  name: /^(?:[A-Za-z.][\w.]*:::?)?[A-Za-z.][\w.]*$/,
+  chain: /^(?:[A-Za-z.][\w.]*:::?)?[A-Za-z.][\w.]*(?:\$[A-Za-z.][\w.]*)*$/
+} as const;
+
+const R_NAME_CHARACTERS = {name: /[\w.:]/, chain: /[\w.:$]/} as const;
+
+/** What a name's ends can't be: the `::` or `$` of a read still being typed. */
+const OPEN_ENDS = {start: /^[:$]+/, end: /[:$]+$/} as const;
+
 /** The names an R cell shares: each definition whose roxygen block has `@export`. */
 export function listRExports(source: string): readonly string[] {
   const names = new Set<string>();
@@ -40,6 +53,32 @@ export function listRExportPositions(
     }
   });
   return positions;
+}
+
+/**
+ * The name at `offset` in R `source`, and where it starts and ends, or `undefined` off a name or inside a
+ * string or a comment. `chain` reads `df$col` whole, where `name` stops at the `$`.
+ */
+export function readRNameAt(
+  source: string,
+  offset: number,
+  reach: 'name' | 'chain'
+): {readonly name: string; readonly from: number; readonly to: number} | undefined {
+  const code = blankRStringsAndComments(source);
+  const characters = R_NAME_CHARACTERS[reach];
+  // Two cursor walks, which read plainest with moving indexes.
+  let from = offset;
+  while (characters.test(code.charAt(from - 1))) {
+    from -= 1;
+  }
+  let to = offset;
+  while (characters.test(code.charAt(to))) {
+    to += 1;
+  }
+  const run = code.slice(from, to);
+  const start = from + run.length - run.replace(OPEN_ENDS.start, '').length;
+  const name = run.replace(OPEN_ENDS.start, '').replace(OPEN_ENDS.end, '');
+  return R_NAME_PATTERNS[reach].test(name) ? {name, from: start, to: start + name.length} : undefined;
 }
 
 /*

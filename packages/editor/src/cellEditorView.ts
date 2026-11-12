@@ -203,8 +203,9 @@ export function createCellEditorView(options: {
           }
         }),
         // The cell's body clips to its rounded corners, which would cut off a tooltip over the first
-        // lines, and on iOS let the header take its presses. The cell itself clips nothing, and is near
-        // enough that a tooltip scrolls with the editor.
+        // lines, and on iOS let the header take its presses. With the body as the parent, WebKit placed
+        // tooltips thousands of pixels off. The cell itself clips nothing, and is near enough that a
+        // tooltip scrolls with the editor.
         tooltips({parent: parent.closest('article') ?? undefined}),
         editorTheme
       ]
