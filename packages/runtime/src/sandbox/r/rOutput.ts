@@ -46,8 +46,8 @@ const tablePacketSchema = v.strictObject({
  */
 
 /**
- * A run's outcome, from the list `.typerion$run` returns: its error, or each shared value, with each
- * that only R can use by its class.
+ * A run's outcome, from the list `.typerion$run` returns: its error, with the path of a file base R
+ * failed to open as `unopened`, or each shared value, with each that only R can use by its class.
  */
 export function readRunOutcome(
   node: RJsNode,
@@ -63,6 +63,7 @@ export function readRunOutcome(
       readonly package?: MissingPackage;
       /** The web address a read of failed, as webR words it, which the lane words instead. */
       readonly unread?: string;
+      readonly unopened?: string;
     }
 ) & {
   readonly fileControls: readonly NativeFileControl[] | undefined;
@@ -79,9 +80,11 @@ export function readRunOutcome(
     }
     const name = members.get('package')?.values?.[0];
     const parsed = v.safeParse(missingPackageSchema, {ecosystem: 'cran', name});
-    return parsed.success
+    const unopened = members.get('unopened')?.values?.[0];
+    const failure = parsed.success
       ? {error, fileControls, valueControls, package: parsed.output}
       : {error, fileControls, valueControls};
+    return typeof unopened === 'string' ? {...failure, unopened} : failure;
   }
   const classes = readMembers(members.get('classes') ?? {type: 'null'});
   const exports: Record<string, unknown> = Object.create(null);

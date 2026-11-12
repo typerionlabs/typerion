@@ -1,6 +1,8 @@
+import {computeSha256} from '@typerionlabs/python/hash';
 import {loadPyodide} from '@typerionlabs/python/pyodide';
 import {afterEach, describe, expect, inject, test} from 'vite-plus/test';
 
+import type {FileAnswer} from '#/createRuntimeHost.ts';
 import {
   disposers,
   readCellResult,
@@ -10,11 +12,11 @@ import {
   runFixture,
   startRuntime
 } from '#/runtimeHost.fixture.ts';
-import type {CellResult} from '#/runtimeHost.fixture.ts';
+import type {CellResult, Runtime} from '#/runtimeHost.fixture.ts';
 import RUN_CELL from '#/sandbox/python/runCell.py?raw';
 import {describeUnreadUrl} from '#/sandbox/urlReads.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
-import type {RuntimeMessage} from '#/schemas/messages.ts';
+import type {RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 
 /*
  * Constants.
@@ -56,6 +58,14 @@ except AbortError as error:
     said = str(error)
 said
 `;
+
+/** Long enough to start Pyodide and load pandas and Polars from its CDN as well. */
+const PYODIDE_PACKAGES_TIMEOUT_MS = 180_000;
+
+const STARS_CSV = 'name,peak\nVega,500\n';
+
+/** `data/stars.csv` at a new pin, which the Worker replaces the old one with. */
+const NEW_STARS_CSV = 'name,peak\nDeneb,700\n';
 
 /*
  * Tests.
@@ -663,6 +673,187 @@ await asyncio.sleep(${SETTLE_AFTER_S})
   );
 });
 
+describe("Python cells reading their notebook's files, with Pyodide live from its CDN", () => {
+  test(
+    'open a listed file by either spelling from /notebook, through open(), pandas and Polars, and write anywhere but in data/',
+    async () => {
+      const {runtime, files, repinned} = await startWithStars();
+      const first = await runWithFiles(runtime, files, [
+        {
+          name: 'opened',
+          language: 'python',
+          source:
+            "import os\ntext = open('data/stars.csv').read()\ndotted = open('./data/stars.csv').read()\nwhere = os.getcwd()\n__all__ = ['text', 'dotted', 'where']\n"
+        },
+        {
+          name: 'with-pandas',
+          language: 'python',
+          source:
+            "import pandas\ntext = pandas.read_csv('data/stars.csv').to_csv(index=False)\n__all__ = ['text']\n"
+        },
+        {
+          name: 'wrapped',
+          language: 'python',
+          source:
+            "import io\nwith open('data/stars.csv', mode='r', encoding='utf-8') as handle:\n    first = handle.readline()\nsame = open is io.open\n__all__ = ['first', 'same']\n"
+        },
+        {
+          name: 'with-polars',
+          language: 'python',
+          source: "import polars\ntext = polars.read_csv('data/stars.csv').write_csv()\n__all__ = ['text']\n"
+        },
+        {
+          name: 'writes',
+          language: 'python',
+          source: [
+            'import os',
+            'def attempt(action):',
+            '    try:',
+            '        action()',
+            "        return 'allowed'",
+            '    except OSError as error:',
+            "        return f'{type(error).__name__}: {error}'",
+            "overwritten = attempt(lambda: open('data/stars.csv', 'w'))",
+            "created = attempt(lambda: open('data/new.csv', 'w'))",
+            "deleted = attempt(lambda: os.remove('data/stars.csv'))",
+            "renamed = attempt(lambda: os.rename('data/stars.csv', 'data/moved.csv'))",
+            "with open('/notebook/out.csv', 'w') as out:",
+            "    out.write('kept')",
+            "__all__ = ['overwritten', 'created', 'deleted', 'renamed']",
+            ''
+          ].join('\n')
+        }
+      ]);
+      const rerun = await runWithFiles(runtime, files, [
+        {
+          name: 'again',
+          language: 'python',
+          source:
+            "out = open('out.csv').read()\ntext = open('data/stars.csv').read()\n__all__ = ['out', 'text']\n"
+        }
+      ]);
+      const changed = await runWithFiles(runtime, repinned, [
+        {
+          name: 'changed',
+          language: 'python',
+          source:
+            "text = open('data/stars.csv').read()\nmoons = open('data/raw/moons.csv').read()\n__all__ = ['text', 'moons']\n"
+        }
+      ]);
+
+      const stars = JSON.stringify(STARS_CSV);
+      expect(Object.fromEntries(first.map(result => [result.name, readExports(result)]))).toEqual({
+        opened: [
+          ['text', stars],
+          ['dotted', stars],
+          ['where', '"/notebook"']
+        ],
+        'with-pandas': [['text', stars]],
+        wrapped: [
+          ['first', JSON.stringify('name,peak\n')],
+          ['same', 'true']
+        ],
+        'with-polars': [['text', stars]],
+        writes: [
+          ['overwritten', '"PermissionError: [Errno 2] Permission denied: \'data/stars.csv\'"'],
+          ['created', '"PermissionError: [Errno 2] Permission denied: \'data/new.csv\'"'],
+          ['deleted', '"PermissionError: [Errno 2] Permission denied: \'data/stars.csv\'"'],
+          [
+            'renamed',
+            "\"PermissionError: [Errno 2] Permission denied: 'data/stars.csv' -> 'data/moved.csv'\""
+          ]
+        ]
+      });
+      expect(rerun.map(result => readExports(result))).toEqual([
+        [
+          ['out', '"kept"'],
+          ['text', stars]
+        ]
+      ]);
+      expect(changed.map(result => readExports(result))).toEqual([
+        [
+          ['text', JSON.stringify(NEW_STARS_CSV)],
+          ['moons', stars]
+        ]
+      ]);
+    },
+    PYODIDE_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
+    'fail a built path with the sentence to name it, a path in another case or one the notebook lacks with theirs, and keep the error a cell catches',
+    async () => {
+      const {runtime, files} = await startWithStars();
+      const results = await runWithFiles(runtime, files, [
+        {name: 'built', language: 'python', source: "open('data/' + 'stars.csv')\n"},
+        {name: 'dotted', language: 'python', source: "open('./data/' + 'stars.csv')\n"},
+        {name: 'miscased', language: 'python', source: "open('data/' + 'Stars.csv')\n"},
+        {name: 'lacking', language: 'python', source: "open('data/none.csv')\n"},
+        {name: 'writes-missing', language: 'python', source: "open('data/new/out.csv', 'w')\n"},
+        {name: 'absolute', language: 'python', source: "open('/notebook/data/' + 'stars.csv')\n"},
+        {
+          name: 'pandas',
+          language: 'python',
+          source: "import pandas\npandas.read_csv('data/' + 'stars.csv')\n"
+        },
+        {
+          name: 'polars',
+          language: 'python',
+          source: "import polars\npolars.read_csv('data/' + 'stars.csv')\n"
+        },
+        {
+          name: 'caught',
+          language: 'python',
+          source: [
+            'import pandas',
+            'import polars',
+            'def catch(read):',
+            '    try:',
+            "        read('data/' + 'stars.csv')",
+            '    except FileNotFoundError as error:',
+            "        return f'{type(error).__name__} {error.filename!r}'",
+            'opened = catch(open)',
+            'with_pandas = catch(pandas.read_csv)',
+            'with_polars = catch(polars.read_csv)',
+            "__all__ = ['opened', 'with_pandas', 'with_polars']",
+            ''
+          ].join('\n')
+        }
+      ]);
+      const byName = new Map(results.map(result => [result.name, result]));
+      const built =
+        "This cell builds the path `data/stars.csv` as it runs, and Typerion loads only the files a cell names. Write `'data/stars.csv'` in the cell as text.";
+
+      expect(
+        ['built', 'dotted', 'miscased', 'lacking', 'pandas'].map(name => [name, readError(byName.get(name))])
+      ).toEqual([
+        ['built', built],
+        ['dotted', built],
+        [
+          'miscased',
+          "This cell reads `data/Stars.csv`, but the notebook's file is `data/stars.csv`. Write the path as `data/stars.csv`."
+        ],
+        ['lacking', 'This notebook has no file `data/none.csv`.'],
+        ['pandas', built]
+      ]);
+      expect(readError(byName.get('absolute'))).toContain(
+        "FileNotFoundError: [Errno 44] No such file or directory: '/notebook/data/stars.csv'"
+      );
+      expect(readError(byName.get('writes-missing'))).toContain(
+        "FileNotFoundError: [Errno 44] No such file or directory: 'data/new/out.csv'"
+      );
+      expect(readError(byName.get('polars'))).toContain('FileNotFoundError');
+      expect(readError(byName.get('polars'))).not.toBe(built);
+      expect(readExports(byName.get('caught'))).toEqual([
+        ['opened', '"FileNotFoundError \'data/stars.csv\'"'],
+        ['with_pandas', '"FileNotFoundError \'data/stars.csv\'"'],
+        ['with_polars', '"FileNotFoundError None"']
+      ]);
+    },
+    PYODIDE_PACKAGES_TIMEOUT_MS
+  );
+});
+
 /*
  * Helpers.
  */
@@ -691,6 +882,53 @@ async function loadUrlReadingPython(rejection?: string): Promise<Awaited<ReturnT
 /** Checks each address's answer against `expected` in the cell, raising with every one that differs. */
 function checkSaid(call: string): string {
   return `problems = []\nfor name, address in [('blocked', blocked), ('missing', missing), ('unreachable', unreachable), ('long', long)]:\n    answer = ${call}(address)\n    if answer != expected[name]:\n        problems.append(f'{name}: {answer}')\nif problems:\n    raise AssertionError('\\n'.join(problems))\n`;
+}
+
+/**
+ * A runtime whose store holds `data/stars.csv` at two versions, the lock that lists the first, and one
+ * that lists the second beside a new nested `data/raw/moons.csv`.
+ */
+async function startWithStars(): Promise<{
+  readonly runtime: Runtime;
+  readonly files: Readonly<Record<string, string>>;
+  readonly repinned: Readonly<Record<string, string>>;
+}> {
+  const versions = await Promise.all(
+    [STARS_CSV, NEW_STARS_CSV].map(async text => {
+      const bytes = new TextEncoder().encode(text);
+      return [await computeSha256(bytes.slice(), 'hex'), bytes] as const;
+    })
+  );
+  const bytesBySha = new Map(versions);
+  const runtime = startRuntime(undefined, 'light', {
+    readDataFile: sha256 => {
+      const bytes = bytesBySha.get(sha256);
+      if (bytes === undefined) {
+        throw new Error(`The store has no file at ${sha256}.`);
+      }
+      return Promise.resolve<FileAnswer>({kind: 'file', bytes: bytes.slice()});
+    }
+  });
+  const [[stars], [newStars]] = versions;
+  return {
+    runtime,
+    files: {'data/stars.csv': stars},
+    repinned: {'data/stars.csv': newStars, 'data/raw/moons.csv': stars}
+  };
+}
+
+/** @sideEffect Runs the cells under the lock's `files`, and waits for the run to finish. */
+async function runWithFiles(
+  runtime: Runtime,
+  files: Readonly<Record<string, string>>,
+  cells: readonly RunCell[]
+): Promise<readonly CellResult[]> {
+  const runId = runtime.host.run(cells, new Map(), {files});
+  await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+  return runtime.messages.flatMap(message => {
+    const result = readCellResult(message);
+    return result !== undefined && 'runId' in result && result.runId === runId ? [result] : [];
+  });
 }
 
 function readExports(result: CellResult | undefined): readonly (readonly [string, string])[] {

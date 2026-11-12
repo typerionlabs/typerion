@@ -9,6 +9,7 @@ import chartRegularFont from '@typerionlabs/ui/fonts/typerion-sans-latin-400.wof
 import chartSemiboldFont from '@typerionlabs/ui/fonts/typerion-sans-latin-600.woff?url';
 
 import {describeOversizedFigure} from '#/sandbox/figures.ts';
+import {createLaneDataFiles, describeLaneFailure} from '#/sandbox/laneDataFiles.ts';
 import {answerLaneRuns, postLaneReply} from '#/sandbox/laneWorker.ts';
 import {truncateEntry} from '#/sandbox/logQueue.ts';
 import {createNativeControls} from '#/sandbox/nativeControls.ts';
@@ -69,7 +70,8 @@ type RunCell = ((
   fileControls: unknown,
   fileScope: string,
   prepareTable: (rows: unknown) => unknown,
-  controls: NativeControls
+  controls: NativeControls,
+  folder: string
 ) => Promise<PyProxy>) &
   Pick<PyProxy, 'destroy'>;
 
@@ -80,7 +82,12 @@ type RunOutcome = (
       readonly display?: FigureValue;
       readonly table?: NativeTable;
     }
-  | {readonly error: string; readonly package?: MissingPackage}
+  | {
+      readonly error: string;
+      readonly package?: MissingPackage;
+      /** The path of a `FileNotFoundError` the cell's code didn't catch, as the code gave it. */
+      readonly unopened?: string;
+    }
 ) & {
   readonly fileControls: readonly NativeFileControl[] | undefined;
   readonly valueControls?: readonly NativeValueControl[];
@@ -102,7 +109,8 @@ const PRINT_FLUSH_MS = 50;
 const loaded: {
   python: Promise<Pyodide> | undefined;
   files: ReturnType<typeof createReaderFileStager> | undefined;
-} = {python: undefined, files: undefined};
+  dataFiles: ReturnType<typeof createLaneDataFiles> | undefined;
+} = {python: undefined, files: undefined, dataFiles: undefined};
 
 /** The cell running now, which an error no code caught is logged to. */
 const running: {cellName: string | undefined; generation: number | undefined} = {
@@ -161,6 +169,10 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
   try {
     python = await readPython();
     await installPythonPackages(python, request.source, request.pythonPackages);
+    const ended = await readDataFiles(python).sync(request.id, request.notebookFiles);
+    if (ended !== undefined) {
+      return ended;
+    }
     await readFileStager(python).stage(
       request.modulePath,
       request.generation,
@@ -182,7 +194,7 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
       const reply: Extract<LaneReply, {type: 'failed'}> = {
         type: 'failed',
         id: request.id,
-        error: capError(outcome.error),
+        error: capError(describeLaneFailure(outcome.error, outcome.unopened, request.notebookFiles)),
         isFatal: false,
         fileControls: outcome.fileControls,
         valueControls: outcome.valueControls,
@@ -204,7 +216,7 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
     );
     return {type: 'finished', id: request.id, ...outcome};
   } catch (error) {
-    const isFatal = checkIsFatal(error) || (python !== undefined && checkHasBrokenPythonPackages(python));
+    const isFatal = checkEndsPython(error, python);
     if (!isFatal && python !== undefined) {
       forgetCell(python, request);
       await readFileStager(python).drop(request.modulePath);
@@ -313,7 +325,8 @@ async function runInPython(python: Pyodide, request: LaneRunRequest): Promise<Ru
         arguments_.fileControls,
         createReaderFileKey(),
         scope.prepare,
-        controls
+        controls,
+        request.notebookFiles.folder
       )
     );
     const withControls = {...outcome, valueControls: controls.calls()};
@@ -329,6 +342,29 @@ async function runInPython(python: Pyodide, request: LaneRunRequest): Promise<Ru
     arguments_.livePaths?.destroy();
     arguments_.fileControls?.destroy();
   }
+}
+
+/** @sideEffect Creates the interpreter's copy of the notebook's files on its first run. */
+function readDataFiles(python: Pyodide) {
+  loaded.dataFiles ??= createLaneDataFiles(
+    {
+      ...createPythonFileSystem(python),
+      makeFolder: path => python.FS.mkdirTree(path),
+      setFolderMode: (paths, mode) => {
+        for (const path of paths.filter(folder => python.FS.analyzePath(folder).exists)) {
+          python.FS.chmod(path, mode);
+        }
+      }
+    },
+    error => capError(describeFailure(error)),
+    postLaneReply
+  );
+  return loaded.dataFiles;
+}
+
+/** Whether Pyodide failed past recovery, or a package left it broken, so its Worker must end. */
+function checkEndsPython(error: unknown, python: Pyodide | undefined): boolean {
+  return checkIsFatal(error) || (python !== undefined && checkHasBrokenPythonPackages(python));
 }
 
 /** Releases exports when failure happens before or after Python's own run boundary. */

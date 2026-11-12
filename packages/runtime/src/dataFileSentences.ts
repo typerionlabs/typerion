@@ -48,6 +48,14 @@ export function describeMiscasedFile(written: string, listed: string): string {
 }
 
 /**
+ * A cell built the path of a listed file as it ran, so its run never loaded the file.
+ * @param path The path as the lock spells it.
+ */
+export function describeUnnamedFile(path: string): string {
+  return `This cell builds the path \`${path}\` as it runs, and Typerion loads only the files a cell names. Write \`'${path}'\` in the cell as text.`;
+}
+
+/**
  * A package fetched the path itself, which goes to the sandbox's own server and never reaches the
  * notebook's file.
  * @param call The package's function, such as `d3.csv`, or `undefined` when the stack names none.

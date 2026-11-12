@@ -7,14 +7,17 @@ own lines, so an error reads as the notebook's, never Pyodide's.
 
 import ast
 import asyncio
+import builtins
 import contextvars
 import datetime
+import functools
 import gc
 import importlib
 import importlib.util
 import io
 import inspect
 import itertools
+import os
 import sys
 import traceback
 import types
@@ -58,6 +61,17 @@ _notebook_modules = set()
 
 # The HTTP modules pyodide_http has routed through the browser in this interpreter.
 _http_patched = set()
+
+# The path Python's `open` last opened, and whether only to read it. A write to a missing folder
+# raises the same `FileNotFoundError` as a read of a missing file, and only a read gets the notebook's
+# sentence for it.
+_last_open = {'path': None, 'is_read': False}
+
+_WRITE_MODES = frozenset('wax+')
+
+_OPEN_MODE = 'mode'
+
+_READ_MODE = 'r'
 
 # Words a read of a web address that got no answer, as every language words it. The Worker sets it.
 _describe_unread = [None]
@@ -761,6 +775,32 @@ sys.stdout = _stdout
 sys.stderr = _stderr
 
 
+# `open` and `io.open` are one function, which every Python reader of a file calls by one name or the
+# other, pandas' `read_csv` too. A wrap of it costs only opens, where an audit hook, which Python can
+# never remove, runs on every event the interpreter raises, as each `compile` and `exec` does. Both
+# names stay one function, so `open is io.open` holds, and the wrap returns and raises what `open` does.
+_python_open = io.open
+
+
+@functools.wraps(_python_open)
+def _open(file, *args, **kwargs):
+    mode = kwargs.get(_OPEN_MODE, args[0] if args else _READ_MODE)
+    _last_open['path'] = file if isinstance(file, str) else None
+    _last_open['is_read'] = isinstance(mode, str) and not (_WRITE_MODES & set(mode))
+    return _python_open(file, *args, **kwargs)
+
+
+builtins.open = _open
+io.open = _open
+
+
+def _check_unopened_read(error):
+    return (
+        isinstance(error, FileNotFoundError) and isinstance(error.filename, str)
+        and _last_open['is_read'] and _last_open['path'] == error.filename
+    )
+
+
 def set_printer(printer):
     """Send every line a cell prints to `printer(cell, generation, level, text)`."""
     _printer[0] = printer
@@ -790,12 +830,13 @@ def drop_cell(cell_name, module_path, generation):
         delattr(package, name)
 
 
-async def run_cell(cell_name, module_path, source, inputs, live_paths, generation, chart_id, file_controls, file_scope, prepare_table, controls):
+async def run_cell(cell_name, module_path, source, inputs, live_paths, generation, chart_id, file_controls, file_scope, prepare_table, controls, folder):
     """Run one cell, given each cell it imports by the module Python imports it as.
 
     `live_paths` are the modules of the Python cells whose last run finished, whose objects are kept.
+    `folder` is the working directory the cell runs in, which holds its notebook's files.
     Returns the cell's shared values in their JavaScript form and the names that stay Python code, or
-    its error.
+    its error, with the path of a file it failed to open as `unopened`.
     """
     for path in [path for path in _cell_objects if path not in live_paths]:
         del _cell_objects[path]
@@ -821,6 +862,7 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
         _patch_http()
         _share_all(inputs)
         namespace = {'__name__': module_path}
+        os.chdir(folder)
         await eval_code_async(source, globals=namespace, filename=_CELL_FILE_PREFIX + cell_name, return_mode='none')
         result = _shared_of(namespace, module_path)
         result['fileControls'] = file_state['records']
@@ -831,8 +873,13 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
     except _CellError as error:
         return {'error': str(error), 'fileControls': file_state['records']}
     except BaseException as error:
+        # A reader that opens through `open()`, as pandas does, keeps the path the cell gave it. Ask
+        # before the traceback is formatted, which opens files of its own.
+        is_unopened_read = _check_unopened_read(error)
         name = error.name if isinstance(error, ModuleNotFoundError) else None
         result = {'error': _format(error), 'fileControls': file_state['records']}
+        if is_unopened_read:
+            result['unopened'] = error.filename
         if isinstance(name, str) and name and name.split('.', 1)[0] not in (
             '__main__', 'cell', 'typerion', 'js', 'pyodide_js', 'pyodide', '_pyodide'
         ):

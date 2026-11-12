@@ -15,7 +15,8 @@ import {
   describeReadOnlyFile,
   describePackageFetch,
   describeRefusedFile,
-  describeUnlistedFile
+  describeUnlistedFile,
+  describeUnnamedFile
 } from '#/dataFileSentences.ts';
 import {STALL_MS} from '#/sandbox/moduleLoad.ts';
 import {PACKAGE_ORIGIN} from '#/schemas/messages.ts';
@@ -30,10 +31,22 @@ type DataFileMessage = Extract<HostMessage, {readonly type: 'data-file'}>;
 type PendingRead = {
   readonly path: string;
   readonly sha256: string;
-  readonly resolve: (bytes: Uint8Array) => void;
+  readonly resolve: (bytes: Uint8Array<ArrayBuffer>) => void;
   readonly reject: (error: Error) => void;
   readonly timer: ReturnType<typeof setTimeout>;
 };
+
+/** A listed file a cell names, with the bytes the host checked against the lock's SHA-256. */
+export type NamedDataFile = {readonly path: string; readonly bytes: Uint8Array<ArrayBuffer>};
+
+/** The files one run's lock lists, by path to SHA-256, and those of them a cell names. */
+export type NamedDataFiles = {
+  readonly listed: Readonly<Record<string, string>>;
+  readonly named: readonly NamedDataFile[];
+};
+
+/** The listed files a source names as literals, up to the first that matches one only ignoring case. */
+type ScannedLiterals = {readonly named: readonly string[]; readonly miscased: string | undefined};
 
 /** What a SQL query needs of the notebook's files. */
 export type DataFileReader = {
@@ -41,7 +54,7 @@ export type DataFileReader = {
    * The file's bytes, shared with every other reader, so a caller that hands them on copies them.
    * @throws With the sentence an author reads when the file can't be had.
    */
-  readonly read: (path: string) => Promise<Uint8Array>;
+  readonly read: (path: string) => Promise<Uint8Array<ArrayBuffer>>;
   readonly listPaths: () => readonly string[];
 };
 
@@ -56,6 +69,13 @@ export type DataFiles = DataFileReader & {
    * @sideEffect Asks the host for files not yet loaded.
    */
   readonly warm: (source: string) => string | undefined;
+  /**
+   * Reads each listed file the source names as a literal, once however it spells it, for a language
+   * that runs elsewhere and can only open what it was sent.
+   * @throws With the sentence for a literal that matches a listed path only ignoring case, or for a
+   * file that can't be had.
+   */
+  readonly readNamed: (source: string) => Promise<NamedDataFiles>;
   /**
    * A cell's own `fetch`: a request for a path inside `data/`, as a string, a `URL` or a `Request`,
    * reads the notebook's file, and every other request goes to the page's `fetch` as it came.
@@ -107,10 +127,10 @@ export function createDataFiles(
     files: {},
     nextRequestId: 0
   };
-  const loaded = new Map<string, Promise<Uint8Array>>();
+  const loaded = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
   const pending = new Map<number, PendingRead>();
   const listPaths = (): readonly string[] => Object.keys(state.files);
-  const request = (path: string, sha256: string): Promise<Uint8Array> =>
+  const request = (path: string, sha256: string): Promise<Uint8Array<ArrayBuffer>> =>
     new Promise((resolve, reject) => {
       const requestId = state.nextRequestId;
       state.nextRequestId += 1;
@@ -121,7 +141,7 @@ export function createDataFiles(
       pending.set(requestId, {path, sha256, resolve, reject, timer});
       ask({requestId, runId: state.runId, path});
     });
-  const read = (written: string): Promise<Uint8Array> => {
+  const read = (written: string): Promise<Uint8Array<ArrayBuffer>> => {
     const path = normalizeDataPath(written);
     const sha256 = Object.hasOwn(state.files, path) ? state.files[path] : undefined;
     if (sha256 === undefined) {
@@ -163,22 +183,20 @@ export function createDataFiles(
       settleRead(read, message.answer);
     },
     warm: source => {
-      for (const [, , written = ''] of source.matchAll(DATA_LITERAL)) {
-        const path = normalizeDataPath(written);
-        if (findDataPathProblem(path) !== undefined) {
-          continue;
-        }
-        if (Object.hasOwn(state.files, path)) {
-          // The cell's own read reports a failure, where it can say which line asked.
-          read(path).catch(() => undefined);
-          continue;
-        }
-        const listed = findListedSpelling(path, listPaths());
-        if (listed !== undefined) {
-          return describeMiscasedFile(written, listed);
-        }
+      const {named, miscased} = scanDataLiterals(source, state.files);
+      for (const path of named) {
+        // The cell's own read reports a failure, where it can say which line asked.
+        read(path).catch(() => undefined);
       }
-      return undefined;
+      return miscased;
+    },
+    readNamed: async source => {
+      const listed = state.files;
+      const {named, miscased} = scanDataLiterals(source, listed);
+      if (miscased !== undefined) {
+        throw new Error(miscased);
+      }
+      return {listed, named: await Promise.all(named.map(async path => ({path, bytes: await read(path)})))};
     },
     fetch: (input, init) => {
       const written = readDataPath(input);
@@ -215,6 +233,19 @@ export function createDataFiles(
 /** `./data/x.csv` names the same file as `data/x.csv`, which is how the lock spells it. */
 export function normalizeDataPath(path: string): string {
   return path.startsWith(CURRENT_FOLDER) ? path.slice(CURRENT_FOLDER.length) : path;
+}
+
+/**
+ * The sentence for a file a cell's language failed to open: `undefined` for a path outside the
+ * notebook's `data/` folder, such as an absolute one or a URL, which keeps the language's own error.
+ * @param written The path as the cell's code gave it. @param listed The lock's paths.
+ */
+export function describeUnopenedFile(written: string, listed: readonly string[]): string | undefined {
+  if (!checkIsDataPath(written)) {
+    return undefined;
+  }
+  const path = normalizeDataPath(written);
+  return listed.includes(path) ? describeUnnamedFile(path) : describeMissingFile(written, path, listed);
 }
 
 /** Whether `path` is relative and names a file inside the notebook's `data/` folder. */
@@ -276,6 +307,25 @@ function readDataPath(input: Parameters<typeof fetch>[0]): string | undefined {
 function readMethod(input: Parameters<typeof fetch>[0], init: RequestInit | undefined): string {
   const requested = init?.method ?? (input instanceof Request ? input.method : READ_METHOD);
   return requested.toUpperCase();
+}
+
+function scanDataLiterals(source: string, files: Readonly<Record<string, string>>): ScannedLiterals {
+  const named = new Set<string>();
+  for (const [, , written = ''] of source.matchAll(DATA_LITERAL)) {
+    const path = normalizeDataPath(written);
+    if (findDataPathProblem(path) !== undefined) {
+      continue;
+    }
+    if (Object.hasOwn(files, path)) {
+      named.add(path);
+      continue;
+    }
+    const listed = findListedSpelling(path, Object.keys(files));
+    if (listed !== undefined) {
+      return {named: [...named], miscased: describeMiscasedFile(written, listed)};
+    }
+  }
+  return {named: [...named], miscased: undefined};
 }
 
 function computeCacheKey(owner: string, path: string, sha256: string): string {

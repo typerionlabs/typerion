@@ -1,5 +1,6 @@
 import {afterAll, describe, expect, inject, test, vi} from 'vite-plus/test';
 
+import type {FileAnswer} from '#/createRuntimeHost.ts';
 import {
   disposers,
   readCellResult,
@@ -20,6 +21,12 @@ import {describeUnreadUrl} from '#/sandbox/urlReads.ts';
 import type {RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 
 /*
+ * Types.
+ */
+
+type LockName = 'first' | 'repinned';
+
+/*
  * Constants.
  */
 
@@ -32,6 +39,18 @@ const WEBR_CORE_FILES = ['webr.mjs', 'webr-worker.js', 'R.js', 'R.wasm', 'libRbl
 
 /** Long enough to download webR from its CDN and start R. */
 const WEBR_TEST_TIMEOUT_MS = 120_000;
+
+/** Long enough to start webR and install a package and its dependencies from webR's CRAN. */
+const WEBR_PACKAGES_TIMEOUT_MS = 300_000;
+
+const STARS_CSV = 'name,peak\nVega,500\n';
+
+/** `data/moons.csv` at a new pin, which R replaces the old one with. */
+const NEW_MOONS_CSV = 'name,peak\nDeneb,700\n';
+
+/** The sentence for a listed file a cell builds the path of as it runs. */
+const BUILT_STARS =
+  "This cell builds the path `data/stars.csv` as it runs, and Typerion loads only the files a cell names. Write `'data/stars.csv'` in the cell as text.";
 
 /** A run's first and last message, with the package cost between them. */
 const RUN_BOUNDS: ReadonlySet<RuntimeMessage['type']> = new Set([
@@ -52,7 +71,18 @@ afterAll(() => {
 });
 
 /** One runtime for the suite, whose R starts once, as a notebook's does, so the tests hold one R. */
-const shared: {runtime: Runtime | undefined} = {runtime: undefined};
+const shared: {runtime: Runtime | undefined; withFiles: Runtime | undefined} = {
+  runtime: undefined,
+  withFiles: undefined
+};
+
+/**
+ * The locks of the suite's runtime with files, by name. A test that reads a file by its literal path
+ * reads `data/moons.csv`, so `data/stars.csv` reaches R only when a test names it.
+ */
+const files: {locks: Readonly<Record<LockName, Readonly<Record<string, string>>>> | undefined} = {
+  locks: undefined
+};
 
 // Each test downloads webR from its CDN, or reads it from the browser's cache, so these need the network.
 describe('R cells, with webR live from its CDN', () => {
@@ -880,9 +910,230 @@ attached <- require(name, character.only = TRUE, quietly = TRUE)`
   );
 });
 
+describe("R cells reading their notebook's files, with webR live from its CDN", () => {
+  test(
+    "read a listed file by either spelling from /notebook, write beside it, and refuse a write over it in R's words",
+    async () => {
+      const first = await runWithFiles([
+        {
+          name: 'reads',
+          language: 'r',
+          source:
+            "#' @export\nplain <- read.csv('data/moons.csv')$peak[1]\n#' @export\ndotted <- read.csv('./data/moons.csv')$peak[1]\n#' @export\nwhere <- getwd()\n"
+        },
+        {
+          name: 'refused',
+          language: 'r',
+          source:
+            "#' @export\nwarned <- tryCatch(writeLines('x', 'data/moons.csv'), warning = function(w) conditionMessage(w))\n"
+        },
+        {name: 'overwrites', language: 'r', source: "writeLines('x', 'data/moons.csv')\n"},
+        {
+          name: 'shut',
+          language: 'r',
+          source: [
+            'attempt <- function(action) tryCatch({ action; "allowed" }, warning = function(w) conditionMessage(w))',
+            "#' @export",
+            "created <- attempt(writeLines('a', 'data/new.csv'))",
+            "#' @export",
+            "deleted <- attempt(file.remove('data/moons.csv'))",
+            "#' @export",
+            "renamed <- attempt(file.rename('data/moons.csv', 'data/moved.csv'))",
+            "writeLines('kept', '/notebook/out.csv')",
+            ''
+          ].join('\n')
+        }
+      ]);
+      const rerun = await runWithFiles([
+        {
+          name: 'again',
+          language: 'r',
+          source:
+            "#' @export\nout <- readLines('out.csv')\n#' @export\npeak <- read.csv('data/moons.csv')$peak[1]\n"
+        }
+      ]);
+      const changed = await runWithFiles(
+        [
+          {
+            name: 'changed',
+            language: 'r',
+            source:
+              "#' @export\npeak <- read.csv('data/moons.csv')$peak[1]\n#' @export\ndeep <- read.csv('data/raw/deep.csv')$peak[1]\n"
+          }
+        ],
+        'repinned'
+      );
+      const byName = new Map(first.map(result => [result.name, result]));
+
+      expect(readExports(byName.get('reads'))).toEqual([
+        ['plain', '500'],
+        ['dotted', '500'],
+        ['where', '"/notebook"']
+      ]);
+      expect(readExports(byName.get('refused'))).toEqual([
+        ['warned', '"cannot open file \'data/moons.csv\': Permission denied"']
+      ]);
+      expect(readError(byName.get('overwrites'))).toBe('Error in file(con, "w"): cannot open the connection');
+      expect(readExports(byName.get('shut'))).toEqual([
+        ['created', '"cannot open file \'data/new.csv\': Permission denied"'],
+        ['deleted', "\"cannot remove file 'data/moons.csv', reason 'Permission denied'\""],
+        ['renamed', "\"cannot rename file 'data/moons.csv' to 'data/moved.csv', reason 'Permission denied'\""]
+      ]);
+      expect(readExports(rerun[0])).toEqual([
+        ['out', '"kept"'],
+        ['peak', '500']
+      ]);
+      expect(readExports(changed[0])).toEqual([
+        ['peak', '700'],
+        ['deep', '500']
+      ]);
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
+    "fail a path built with paste0 with the sentence to name it, and pin base R's words for a missing file",
+    async () => {
+      const results = await runWithFiles([
+        {name: 'built', language: 'r', source: "read.csv(paste0('data/', 'stars.csv'))\n"},
+        {name: 'miscased', language: 'r', source: "read.csv(paste0('data/', 'Stars.csv'))\n"},
+        {name: 'lacking', language: 'r', source: "read.csv('data/none.csv')\n"},
+        {name: 'writes-missing', language: 'r', source: "writeLines('x', 'data/new/out.csv')\n"},
+        {
+          name: 'stale-path',
+          language: 'r',
+          source: [
+            "writeLines('a', 'locked.csv')",
+            "Sys.chmod('locked.csv', '0000')",
+            '{',
+            "  try(read.csv('data/none.csv'), silent = TRUE)",
+            "  read.csv('locked.csv')",
+            '}',
+            ''
+          ].join('\n')
+        },
+        {
+          name: 'caught-before',
+          language: 'r',
+          source:
+            "{\n  try(read.csv('data/none.csv'), silent = TRUE)\n  stop('cannot open the connection')\n}\n"
+        },
+        {
+          name: 'words',
+          language: 'r',
+          source: [
+            "#' @export",
+            "warned <- tryCatch(file('data/none.csv', 'rt'), warning = function(w) conditionMessage(w))",
+            "#' @export",
+            "failed <- tryCatch(suppressWarnings(file('data/none.csv', 'rt')), error = function(e) conditionMessage(e))",
+            ''
+          ].join('\n')
+        }
+      ]);
+      const byName = new Map(results.map(result => [result.name, result]));
+
+      expect(['built', 'miscased', 'lacking'].map(name => [name, readError(byName.get(name))])).toEqual([
+        ['built', BUILT_STARS],
+        [
+          'miscased',
+          "This cell reads `data/Stars.csv`, but the notebook's file is `data/stars.csv`. Write the path as `data/stars.csv`."
+        ],
+        ['lacking', 'This notebook has no file `data/none.csv`.']
+      ]);
+      expect(readError(byName.get('writes-missing'))).toBe(
+        'Error in file(con, "w"): cannot open the connection'
+      );
+      expect(readError(byName.get('caught-before'))).toBe('Error: cannot open the connection');
+      expect(readError(byName.get('stale-path'))).toBe(
+        'Error in file(file, "rt"): cannot open the connection'
+      );
+      expect(readExports(byName.get('words'))).toEqual([
+        ['warned', '"cannot open file \'data/none.csv\': No such file or directory"'],
+        ['failed', '"cannot open the connection"']
+      ]);
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  // Downloads readr and data.table, with their dependencies, from webR's build of CRAN as well.
+  test(
+    "keep readr's and data.table's own words for a built path, and read a named file through each",
+    async () => {
+      const results = await runWithFiles([
+        {
+          name: 'readr-built',
+          language: 'r',
+          source: "library(readr)\nread_csv(paste0('data/', 'stars.csv'), show_col_types = FALSE)\n"
+        },
+        {
+          name: 'readr-named',
+          language: 'r',
+          source:
+            "library(readr)\n#' @export\npeak <- read_csv('data/moons.csv', show_col_types = FALSE)$peak[1]\n"
+        },
+        {
+          name: 'table-built',
+          language: 'r',
+          source: "library(data.table)\nfread(paste0('data/', 'stars.csv'))\n"
+        },
+        {
+          name: 'table-named',
+          language: 'r',
+          source: "library(data.table)\n#' @export\npeak <- fread('data/moons.csv')$peak[1]\n"
+        }
+      ]);
+      const byName = new Map(results.map(result => [result.name, result]));
+
+      expect(readError(byName.get('readr-built'))).toContain("'data/stars.csv' does not exist");
+      expect(readError(byName.get('table-built'))).toContain("File 'data/stars.csv' does not exist");
+      expect(readExports(byName.get('readr-named'))).toEqual([['peak', '500']]);
+      expect(readExports(byName.get('table-named'))).toEqual([['peak', '500']]);
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
+  );
+});
+
 /*
  * Helpers.
  */
+
+/**
+ * Runs `cells` in the suite's runtime with files, which replace the cells of the run before. The
+ * `first` lock lists `data/stars.csv` and `data/moons.csv`. The `repinned` one pins `data/moons.csv`
+ * to new bytes, and adds a nested `data/raw/deep.csv`.
+ * @sideEffect Starts the runtime on first use, runs the cells, and waits for the run to finish.
+ */
+async function runWithFiles(
+  cells: readonly RunCell[],
+  lockName: LockName = 'first'
+): Promise<readonly CellResult[]> {
+  const versions = await Promise.all(
+    [STARS_CSV, NEW_MOONS_CSV].map(async text => {
+      const bytes = new TextEncoder().encode(text);
+      return [await computeSha256Hex(bytes.slice().buffer), bytes] as const;
+    })
+  );
+  const bytesBySha = new Map(versions);
+  shared.withFiles ??= startRuntime(SANDBOX_ORIGIN, 'light', {
+    readDataFile: sha256 => {
+      const bytes = bytesBySha.get(sha256);
+      if (bytes === undefined) {
+        throw new Error(`The store has no file at ${sha256}.`);
+      }
+      return Promise.resolve<FileAnswer>({kind: 'file', bytes: bytes.slice()});
+    }
+  });
+  const [[stars], [newMoons]] = versions;
+  files.locks ??= {
+    first: {'data/stars.csv': stars, 'data/moons.csv': stars},
+    repinned: {'data/stars.csv': stars, 'data/moons.csv': newMoons, 'data/raw/deep.csv': stars}
+  };
+  const runtime = shared.withFiles;
+  const from = runtime.messages.length;
+  const runId = runtime.host.run(cells, new Map(), {files: files.locks[lockName]});
+  await waitSince(runtime, from, message => message.type === 'run-finished' && message.runId === runId);
+  return runtime.messages.slice(from).flatMap(message => readCellResult(message) ?? []);
+}
 
 /** @sideEffect Starts the suite's runtime on first use, which the suite's teardown removes. */
 function readSharedRuntime(): Runtime {

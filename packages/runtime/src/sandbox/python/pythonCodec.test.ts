@@ -9,8 +9,12 @@ import RUN_CELL from '#/sandbox/python/runCell.py?raw';
 import {createReaderFileKey, prepareReaderFileInputs} from '#/sandbox/readerFiles.ts';
 import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
 import {createWorkerLane, readLaneInputs} from '#/sandbox/workerLane.ts';
+import type {LaneNotebookFiles} from '#/sandbox/workerLane.ts';
 
 const PYODIDE_TEST_TIMEOUT_MS = 90_000;
+
+/** A run among no notebook files, in the root notebook's folder. */
+const NO_NOTEBOOK_FILES: LaneNotebookFiles = {folder: '/notebook', listed: {}, named: []};
 
 test(
   'table schema follows live Python exports and aliases, not retired namespaces or object IDs',
@@ -30,7 +34,7 @@ async def probe_table_ownership(create_file_scope, create_table_scope):
         next_chart_id += 1
         table_scope = create_table_scope()
         try:
-            return await run_cell(name, 'cell.' + name, source, inputs or {}, list(live), 1, next_chart_id, [], create_file_scope(), table_scope.prepare, None)
+            return await run_cell(name, 'cell.' + name, source, inputs or {}, list(live), 1, next_chart_id, [], create_file_scope(), table_scope.prepare, None, '/tmp')
         finally:
             table_scope.end()
     def imported(name):
@@ -140,6 +144,7 @@ test(
         modulePath: 'cell.nested',
         livePaths: [],
         rInputOrigins: [],
+        notebookFiles: NO_NOTEBOOK_FILES,
         pins: {},
         source: [
           'from cell.source import rows, lookup',
@@ -217,6 +222,7 @@ test(
         modulePath: 'cell.alias',
         livePaths: [],
         rInputOrigins: [],
+        notebookFiles: NO_NOTEBOOK_FILES,
         pins: {},
         source: [
           'from cell.source import shared, lookup',
@@ -257,6 +263,7 @@ test(
       modulePath: 'cell.origin',
       livePaths: [],
       rInputOrigins: [],
+      notebookFiles: NO_NOTEBOOK_FILES,
       pins: {},
       inputs: {},
       source: [
@@ -307,6 +314,7 @@ test(
         modulePath: 'cell.holder',
         livePaths: ['cell.origin'],
         rInputOrigins: [],
+        notebookFiles: NO_NOTEBOOK_FILES,
         pins: {},
         source: "from cell.origin import get_chosen\n__all__ = ['get_chosen']",
         inputs: readLaneInputs(
@@ -324,6 +332,7 @@ test(
         generation: 1,
         modulePath: 'cell.bridge',
         rInputOrigins: [],
+        notebookFiles: NO_NOTEBOOK_FILES,
         pins: {},
         source: "from cell.holder import get_chosen\noriginal = get_chosen()\n__all__ = ['original']",
         inputs: readLaneInputs(
@@ -369,6 +378,7 @@ test(
         modulePath: 'cell.frame',
         livePaths: [],
         rInputOrigins: [],
+        notebookFiles: NO_NOTEBOOK_FILES,
         pins: {},
         source: "import pandas as pd\nframe = pd.DataFrame({False: [42]})\n__all__ = ['frame']",
         inputs: {}
@@ -491,6 +501,7 @@ test(
         modulePath: 'cell.picked',
         livePaths: [],
         rInputOrigins: [],
+        notebookFiles: NO_NOTEBOOK_FILES,
         pins: {},
         source: [
           'import datetime',

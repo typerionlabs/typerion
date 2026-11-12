@@ -78,6 +78,7 @@ import type {
   LaneEvents,
   LaneInput,
   LaneLanguage,
+  LaneNotebookFiles,
   LanePackages,
   LaneResult,
   NativeTable,
@@ -258,6 +259,21 @@ const MAX_SELF_RERUNS = 100;
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const NO_R_INPUT_ORIGINS: readonly string[] = [];
 const NO_PACKAGE_PINS: Readonly<Record<string, PackagePin>> = {};
+
+/**
+ * A Python or R cell of the root notebook runs in this folder, which holds the notebook's files under
+ * their lock paths, so `open('data/stars.csv')` reads one.
+ */
+const NOTEBOOK_FOLDER = '/notebook';
+
+/**
+ * An imported notebook's Python and R cells each run in a folder of their own below this one, named
+ * for its address, as `/notebooks/typerion/milo/stars`. The working directory is the whole language's,
+ * so in the root's folder they would read the root's files.
+ */
+const IMPORTED_NOTEBOOKS_FOLDER = '/notebooks';
+
+const SPECIFIER_SCHEME_END = ':';
 
 const NO_HELD_CELLS: ReadonlySet<string> = new Set();
 const NO_CELL_NAMES: readonly string[] = [];
@@ -1984,6 +2000,7 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
     cellRun.endBody();
     cellRun.nativeFileStarts = cellRun.controls.nativeStarts();
     const files = prepareReaderFileInputs(inputs, cellRun.nativeFileStarts, step.language);
+    const notebookFiles = await readLaneNotebookFiles(step);
     return await lane.run({
       cellName: step.name,
       modulePath: computeLaneModulePath(step.language, step.name),
@@ -2004,12 +2021,28 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
       inputFileReferences: files.inputReferences,
       fileReferences: files.references,
       fileOccurrences: files.occurrences,
-      tablePicks: cellRun.nativeTablePicks
+      tablePicks: cellRun.nativeTablePicks,
+      notebookFiles
     });
   } catch (error) {
     cellRun.endBody();
     return {kind: 'failed', error: describeError(error)};
   }
+}
+
+/**
+ * The folder a Python or R cell runs in, and the files it reads there: the root notebook's, each read
+ * as its cell names it, or none for an imported notebook's cell, whose files the run's lock doesn't
+ * list.
+ * @sideEffect Asks the host for each named file not yet loaded.
+ */
+async function readLaneNotebookFiles(step: LaneStep): Promise<LaneNotebookFiles> {
+  const specifier = step.captured?.graph.ownerByCell.get(step.name);
+  if (specifier === undefined) {
+    return {folder: NOTEBOOK_FOLDER, ...(await dataFiles.readNamed(step.source))};
+  }
+  const address = specifier.replace(SPECIFIER_SCHEME_END, '/');
+  return {folder: `${IMPORTED_NOTEBOOKS_FOLDER}/${address}`, listed: {}, named: []};
 }
 
 /**

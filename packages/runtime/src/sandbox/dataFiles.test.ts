@@ -1,7 +1,7 @@
 import {afterEach, describe, expect, test, vi} from 'vite-plus/test';
 
 import {PUBLISHED_PAGE_READS_NO_FILES} from '#/dataFileSentences.ts';
-import {createDataFiles, readPackageCall} from '#/sandbox/dataFiles.ts';
+import {createDataFiles, describeUnopenedFile, readPackageCall} from '#/sandbox/dataFiles.ts';
 import type {DataFiles} from '#/sandbox/dataFiles.ts';
 import {STALL_MS} from '#/sandbox/moduleLoad.ts';
 import {RUNTIME_CHANNEL} from '#/schemas/messages.ts';
@@ -77,6 +77,9 @@ describe('createDataFiles', () => {
         "A package can't read `data/stars.csv` itself. Read it with `await fetch('data/stars.csv')` and pass the text to the package."
       )
     );
+    expect(describeUnopenedFile('./data/stars.csv', files.listPaths())).toBe(
+      "This cell builds the path `data/stars.csv` as it runs, and Typerion loads only the files a cell names. Write `'data/stars.csv'` in the cell as text."
+    );
     vi.useFakeTimers();
     const late = createDataFiles(() => undefined, fetch);
     late.setRun(0, FILES);
@@ -132,6 +135,26 @@ describe('createDataFiles', () => {
     expect(asked.map(request => request.path)).toEqual(['data/stars.csv']);
     expect(miscased).toBe(
       "This cell reads `data/Planets.csv`, but the notebook's file is `data/planets.csv`. Write the path as `data/planets.csv`."
+    );
+  });
+
+  test('reads each listed file a source names once, by either spelling, and fails a literal in another case', async () => {
+    const {files, asked} = createAnswering();
+    files.setRun(0, FILES);
+
+    const read = await files.readNamed(
+      "a = open('./data/stars.csv')\nb = open(\"data/stars.csv\")\nc = open('data/moons.csv')\n"
+    );
+
+    expect(read.listed).toEqual(FILES);
+    expect(read.named.map(file => [file.path, new TextDecoder().decode(file.bytes)])).toEqual([
+      ['data/stars.csv', STARS_TEXT]
+    ]);
+    expect(asked.map(request => request.path)).toEqual(['data/stars.csv']);
+    await expect(files.readNamed("read.csv('data/Planets.csv')")).rejects.toThrow(
+      new Error(
+        "This cell reads `data/Planets.csv`, but the notebook's file is `data/planets.csv`. Write the path as `data/planets.csv`."
+      )
     );
   });
 
@@ -298,6 +321,33 @@ describe('createDataFiles', () => {
       new Error('This notebook has no file `data/moons.csv`.')
     );
     expect(await (await guarded.fetch('notes.txt')).text()).toBe('page');
+  });
+});
+
+describe('describeUnopenedFile', () => {
+  test('names a listed path the cell built, one in another case, or one the notebook lacks, and leaves any other path to the language', () => {
+    const listed = Object.keys(FILES);
+
+    expect(
+      [
+        'data/stars.csv',
+        './data/Stars.csv',
+        'data/moons.csv',
+        '/notebook/data/stars.csv',
+        '../data/stars.csv',
+        'https://example.test/data/stars.csv',
+        'notes.txt'
+      ].map(written => describeUnopenedFile(written, listed))
+    ).toEqual([
+      "This cell builds the path `data/stars.csv` as it runs, and Typerion loads only the files a cell names. Write `'data/stars.csv'` in the cell as text.",
+      "This cell reads `./data/Stars.csv`, but the notebook's file is `data/stars.csv`. Write the path as `data/stars.csv`.",
+      'This notebook has no file `data/moons.csv`.',
+      undefined,
+      undefined,
+      undefined,
+      undefined
+    ]);
+    expect(describeUnopenedFile('data/moons.csv', [])).toBe('This notebook has no file `data/moons.csv`.');
   });
 });
 

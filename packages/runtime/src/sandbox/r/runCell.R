@@ -25,6 +25,23 @@
   )
   unread_url_warning <- "^URL https?://\\S+: Download failed\\. See the Javascript console for further information$"
 
+  # Base R's connections warn with the path a file was opened at, then fail with no path at all, from
+  # the same call. Only a missing file counts, so a refused write keeps R's own words.
+  open_warning <- "^cannot open file '"
+  unopened_warning <- "^cannot open file '(.*)': No such file or directory$"
+  unopened_error <- "cannot open the connection"
+
+  # A write to a missing folder warns as a read of a missing file does, and only a read gets the
+  # notebook's sentence for it, so the connection must be one opened to read.
+  read_mode <- "^r[tb]?$"
+  opens_to_read <- function(call) {
+    if (!is.call(call) || !is.symbol(call[[1]])) return(FALSE)
+    opener <- get0(as.character(call[[1]]), envir = baseenv(), mode = "function")
+    if (is.null(opener)) return(FALSE)
+    open <- tryCatch(match.call(opener, call)$open, error = function(e) NULL)
+    is.character(open) && length(open) == 1 && grepl(read_mode, open)
+  }
+
   # What each imported cell shares, by namespace: its language, and the names it left behind, each by
   # what it is and who can read it, such as a TypeScript function. A read of a name that isn't there
   # says why.
@@ -367,6 +384,9 @@
     for (expr in exprs) {
       # A failed download's console warning waits until its error is known, since its words replace it.
       held <- character()
+      # The path of the last file a connection failed to open to read, and the call that opened it.
+      # A `try` can catch that call's error, so a later error counts only when it's from the same call.
+      unopened <- NULL
       failed <- tryCatch({
         reader$binding <- NULL
         reader$call <- NULL
@@ -382,6 +402,11 @@
           cat(conditionMessage(m), file = stderr())
           invokeRestart("muffleMessage")
         }, warning = function(w) {
+          if (grepl(open_warning, conditionMessage(w))) {
+            found <- regmatches(conditionMessage(w), regexec(unopened_warning, conditionMessage(w)))[[1]]
+            is_read <- length(found) == 2 && opens_to_read(conditionCall(w))
+            unopened <<- if (is_read) list(path = found[2], call = conditionCall(w)) else NULL
+          }
           if (grepl(unread_url_warning, conditionMessage(w))) {
             held <<- c(held, describe("Warning", w))
           } else {
@@ -397,7 +422,11 @@
         text <- describe("Error", e)
         package <- if (inherits(e, "packageNotFoundError") && is.character(e$package) &&
             length(e$package) == 1 && !is.na(e$package) && nzchar(e$package)) e$package else NULL
-        list(error = if (is.null(note)) text else paste0(text, "\n", note), package = package)
+        failure <- list(error = if (is.null(note)) text else paste0(text, "\n", note), package = package)
+        if (identical(conditionMessage(e), unopened_error) && identical(conditionCall(e), unopened$call)) {
+          failure$unopened <- unopened$path
+        }
+        failure
       })
       if (is.null(failed$unread)) {
         for (warning in held) cat(warning, "\n", sep = "", file = stderr())
@@ -748,7 +777,7 @@
   # with the class of each that only R can use, or the cell's error.
   run <- function(code, namespace, exports_code, inputs_code, live_code,
       file_controls_code, file_scope, control_limit, label_limit,
-      bridge_run, bridge_generation, table_picks_code, value_starts) {
+      bridge_run, bridge_generation, table_picks_code, value_starts, folder) {
     reader$kept <- eval(parse(text = file_controls_code))
     reader$scope <- file_scope
     reader$control_limit <- as.integer(control_limit)
@@ -827,6 +856,8 @@
     exports <- as.character(unlist(eval(parse(text = exports_code))))
     env <- new.env(parent = globalenv())
     reader$env <- env
+    # The cell reads its notebook's files by their lock paths, from the folder that holds them.
+    setwd(folder)
     failed <- evaluate(code, env)
     if (!is.null(failed)) return(file_outcome(failed))
     missing <- exports[!vapply(exports, exists, logical(1), envir = env, inherits = FALSE)]

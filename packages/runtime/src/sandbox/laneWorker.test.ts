@@ -2,11 +2,14 @@ import {afterEach, describe, expect, test, vi} from 'vite-plus/test';
 
 import {answerLaneRuns} from '#/sandbox/laneWorker.ts';
 import {prepareTableClone} from '#/sandbox/tableColumns.ts';
-import type {LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
+import type {LaneNotebookFiles, LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
 
 /*
  * Constants.
  */
+
+/** A run among no notebook files, in the root notebook's folder. */
+const NO_NOTEBOOK_FILES: LaneNotebookFiles = {folder: '/notebook', listed: {}, named: []};
 
 const REQUEST: LaneRunRequest = {
   id: 1,
@@ -17,6 +20,7 @@ const REQUEST: LaneRunRequest = {
   inputs: {},
   livePaths: [],
   rInputOrigins: [],
+  notebookFiles: NO_NOTEBOOK_FILES,
   pins: {}
 };
 

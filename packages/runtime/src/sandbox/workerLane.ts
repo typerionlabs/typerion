@@ -8,6 +8,7 @@ import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
 
 import {readControlSignal} from '#/sandbox/controls.ts';
+import type {NamedDataFile, NamedDataFiles} from '#/sandbox/dataFiles.ts';
 import {collectPickReferences, restorePickReply} from '#/sandbox/pickTransport.ts';
 import type {PickReference} from '#/sandbox/pickTransport.ts';
 import {captureReaderValue} from '#/sandbox/readerFiles.ts';
@@ -50,6 +51,12 @@ export type LaneInput = {
   readonly modulePath?: string;
 };
 
+/**
+ * The notebook's files a cell runs among. `folder` is its working directory, which holds the files
+ * under their lock paths. To the Worker, `named` holds only the files it hasn't been sent.
+ */
+export type LaneNotebookFiles = NamedDataFiles & {readonly folder: string};
+
 /** A request to the Worker: run one cell, given the cells it imports. */
 export type LaneRunRequest = {
   readonly id: number;
@@ -77,6 +84,7 @@ export type LaneRunRequest = {
   readonly inputFileReferences?: readonly ReaderFileReference[];
   readonly fileOccurrences?: readonly ReaderFileOccurrence[];
   readonly tablePicks?: TablePicks;
+  readonly notebookFiles: LaneNotebookFiles;
 };
 
 /** A private request to end a Worker after it closes the interpreter it owns. */
@@ -261,6 +269,16 @@ export function createWorkerLane<
   const queuedByCell = new Map<string, {count: number; isRetired: boolean}>();
   const redraws = config.chartRedraw === 'supported' ? new Map<number, PendingRedraw>() : undefined;
   const pending = new Map<number, PendingRun>();
+  /**
+   * The SHA-256 of each file each Worker holds, by folder and path. A Worker that ends takes its
+   * files with it, so the next one is sent each file again.
+   */
+  const sentByWorker = new WeakMap<Worker, Map<string, Map<string, string>>>();
+  /**
+   * What each run's files change in its Worker's ledger, by run, kept until the Worker says it wrote
+   * them. A run that fails first, as on a package that won't install, writes none.
+   */
+  const ledgerByRun = new Map<number, () => void>();
 
   /**
    * @sideEffect Ends the Worker and settles its work,
@@ -278,6 +296,7 @@ export function createWorkerLane<
     }
     const endedBy = pending.values().next().value?.cellName ?? findSentRedraw(redraws, undefined)?.cellName;
     settleLaneWork(pending, generationByCell, redraws, error);
+    ledgerByRun.clear();
     if (ending === 'recover') {
       events.onEnd(endedBy);
     }
@@ -286,6 +305,7 @@ export function createWorkerLane<
   const settle = (id: number, result: LaneResult): void => {
     pending.get(id)?.resolve(result);
     pending.delete(id);
+    ledgerByRun.delete(id);
   };
 
   /** @sideEffect Drops a refused Python body before its result unlocks the next queued run. */
@@ -373,6 +393,10 @@ export function createWorkerLane<
           result.table = table;
         }
         settle(id, result);
+      },
+      synced: ({id}) => {
+        ledgerByRun.get(id)?.();
+        ledgerByRun.delete(id);
       },
       'chart-redrawn': ({id, redraw, error}) => answerRedraw(id, redraw, error),
       failed: ({id, error, isFatal, fileControls, valueControls, package: missingPackage}) => {
@@ -463,10 +487,27 @@ export function createWorkerLane<
       });
       try {
         const pickReferences = collectPickReferences(request.inputs);
-        const body: LaneRunRequest = {...request, id};
+        const worker = readWorker();
+        const files = request.notebookFiles;
+        const sent = readSentFiles(sentByWorker, worker, files.folder);
+        const unsent = listUnsentFiles(files, sent);
+        const named = unsent.map(file => ({path: file.path, bytes: file.bytes.slice()}));
+        const body: LaneRunRequest = {...request, id, notebookFiles: {...files, named}};
         const payload = pickReferences.length === 0 ? body : {...body, pickReferences};
         const transport = prepareTableClone(payload);
-        readWorker().postMessage(transport);
+        worker.postMessage(transport, {transfer: named.map(file => file.bytes.buffer)});
+        // Once synced, the Worker has removed each file the lock no longer pins as it was sent. A write
+        // that fails ends the Worker, so the ledger holds what the Worker holds.
+        ledgerByRun.set(id, () => {
+          for (const [path, sha256] of sent) {
+            if (files.listed[path] !== sha256) {
+              sent.delete(path);
+            }
+          }
+          for (const file of unsent) {
+            sent.set(file.path, file.sha256);
+          }
+        });
       } catch (error) {
         settle(id, {
           kind: 'failed',
@@ -606,6 +647,29 @@ export function createWorkerLane<
 /*
  * Helpers.
  */
+
+/** The named files the Worker doesn't hold at the SHA-256 the lock pins now. */
+function listUnsentFiles(
+  files: LaneNotebookFiles,
+  sent: ReadonlyMap<string, string>
+): readonly (NamedDataFile & {readonly sha256: string})[] {
+  return files.named
+    .map(file => ({...file, sha256: files.listed[file.path]}))
+    .filter(file => sent.get(file.path) !== file.sha256);
+}
+
+/** @sideEffect Starts `worker`'s ledger for `folder` on its first use. */
+function readSentFiles(
+  sentByWorker: WeakMap<Worker, Map<string, Map<string, string>>>,
+  worker: Worker,
+  folder: string
+): Map<string, string> {
+  const byFolder = sentByWorker.get(worker) ?? new Map<string, Map<string, string>>();
+  sentByWorker.set(worker, byFolder);
+  const sent = byFolder.get(folder) ?? new Map<string, string>();
+  byFolder.set(folder, sent);
+  return sent;
+}
 
 /**
  * Captures one run's imported exports together so native aliases survive across names and cells.
@@ -757,7 +821,9 @@ function createReplySchema(sharedNamePattern: RegExp) {
       package: v.optional(missingPackageSchema)
     }),
     /** The language failed past recovery from an error no code caught, as one a cell's task threw. */
-    v.strictObject({type: v.literal('fatal'), error: errorSchema})
+    v.strictObject({type: v.literal('fatal'), error: errorSchema}),
+    /** The run's notebook files are written, so they count as the Worker's from now on. */
+    v.strictObject({type: v.literal('synced'), id: idSchema})
   ]);
 }
 

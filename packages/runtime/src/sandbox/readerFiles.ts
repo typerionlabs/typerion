@@ -691,7 +691,7 @@ function readMapPosition(
 }
 
 /** @sideEffect Writes one file sequentially and releases its native stream even if a chunk refuses. */
-async function writeFileChunks(fs: ReaderFileSystem, path: string, file: File): Promise<void> {
+export async function writeFileChunks(fs: ReaderFileSystem, path: string, file: Blob): Promise<void> {
   const writer = await fs.open(path);
   try {
     for (let position = 0; position < file.size; position += FILE_CHUNK_BYTES) {

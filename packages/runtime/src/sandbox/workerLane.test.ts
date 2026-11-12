@@ -4,6 +4,7 @@ import {prepareReaderFileInputs} from '#/sandbox/readerFiles.ts';
 import {signal, untrack} from '#/sandbox/signals.ts';
 import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
 import {createWorkerLane, readLaneInputs} from '#/sandbox/workerLane.ts';
+import type {LaneNotebookFiles, LaneRunRequest} from '#/sandbox/workerLane.ts';
 import {MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 
 /*
@@ -18,6 +19,13 @@ type TransportGraph = {
   self: unknown;
 };
 
+/** What one post to a fake Worker carried of the notebook's files. */
+type FilePost = {
+  readonly worker: number;
+  readonly named: readonly (readonly [string, string])[];
+  readonly isTransferred: boolean;
+};
+
 type NativeAtomicFixture = {
   readonly values: Readonly<Record<string, unknown>>;
   readonly baseline: Readonly<Record<string, unknown>>;
@@ -28,6 +36,9 @@ type NativeAtomicFixture = {
 /*
  * Constants.
  */
+
+/** A run among no notebook files, in the root notebook's folder. */
+const NO_NOTEBOOK_FILES: LaneNotebookFiles = {folder: '/notebook', listed: {}, named: []};
 
 const SHA_256 = 'a'.repeat(64);
 
@@ -94,6 +105,7 @@ describe('createWorkerLane', () => {
       inputs: {},
       livePaths: [],
       rInputOrigins: [],
+      notebookFiles: NO_NOTEBOOK_FILES,
       pins: {}
     };
 
@@ -189,6 +201,7 @@ describe('createWorkerLane', () => {
         inputs,
         livePaths: [],
         rInputOrigins: [],
+        notebookFiles: NO_NOTEBOOK_FILES,
         pins: {}
       };
       const result = await lane.run(request);
@@ -247,6 +260,7 @@ describe('createWorkerLane', () => {
       inputs: {},
       livePaths: [],
       rInputOrigins: [],
+      notebookFiles: NO_NOTEBOOK_FILES,
       pins: {}
     };
     try {
@@ -311,6 +325,7 @@ describe('createWorkerLane', () => {
       inputs: {},
       livePaths: [],
       rInputOrigins: [],
+      notebookFiles: NO_NOTEBOOK_FILES,
       pins: {}
     };
     try {
@@ -378,6 +393,7 @@ describe('createWorkerLane', () => {
       inputs: {},
       livePaths: [],
       rInputOrigins: [],
+      notebookFiles: NO_NOTEBOOK_FILES,
       pins: {}
     };
     try {
@@ -399,6 +415,54 @@ describe('createWorkerLane', () => {
       worker.terminate();
       URL.revokeObjectURL(url);
     }
+  });
+
+  test('sends a named file once per Worker as a transferred copy, again after a run that failed before writing it, a restart, or a new pin', async () => {
+    const {lane, posts} = createFileLane();
+    const bytes = new TextEncoder().encode('Vega');
+    const request = {
+      cellName: 'reader',
+      generation: 0,
+      modulePath: 'cell.reader',
+      source: '',
+      inputs: {},
+      livePaths: [],
+      rInputOrigins: [],
+      pins: {}
+    };
+    const stars = {
+      folder: '/notebook',
+      listed: {'data/stars.csv': SHA_256},
+      named: [{path: 'data/stars.csv', bytes}]
+    };
+    const repinned = {
+      ...stars,
+      listed: {'data/stars.csv': 'b'.repeat(64)},
+      named: [{path: 'data/stars.csv', bytes: new TextEncoder().encode('Deneb')}]
+    };
+
+    expect(await lane.run({...request, source: 'unsynced', notebookFiles: stars})).toMatchObject({
+      kind: 'failed'
+    });
+    await lane.run({...request, notebookFiles: stars});
+    await lane.run({...request, notebookFiles: stars});
+    expect(await lane.run({...request, source: 'crash', notebookFiles: stars})).toMatchObject({
+      kind: 'failed'
+    });
+    await lane.run({...request, notebookFiles: stars});
+    await lane.run({...request, notebookFiles: repinned});
+    await lane.run({...request, notebookFiles: repinned});
+
+    expect(posts).toEqual([
+      {worker: 0, named: [['data/stars.csv', 'Vega']], isTransferred: true},
+      {worker: 0, named: [['data/stars.csv', 'Vega']], isTransferred: true},
+      {worker: 0, named: [], isTransferred: false},
+      {worker: 0, named: [], isTransferred: false},
+      {worker: 1, named: [['data/stars.csv', 'Vega']], isTransferred: true},
+      {worker: 1, named: [['data/stars.csv', 'Deneb']], isTransferred: true},
+      {worker: 1, named: [], isTransferred: false}
+    ]);
+    expect(new TextDecoder().decode(bytes)).toBe('Vega');
   });
 });
 
@@ -696,6 +760,70 @@ async function assertNativeAtomicRefusals(fixture: NativeAtomicFixture) {
 }
 
 /** @sideEffect Starts fixture Workers lazily and records their lifecycle messages. */
+/**
+ * A lane whose Workers write each run's files and answer it, record what each post carried of the
+ * notebook's files, and end on a cell whose source is `crash`. A cell whose source is `unsynced`
+ * fails before its files are written, as one whose package won't install does.
+ */
+function createFileLane() {
+  const posts: FilePost[] = [];
+  const started = {count: 0};
+  const startWorker = (): Worker => {
+    const index = started.count;
+    started.count += 1;
+    const listeners = new Set<(event: MessageEvent) => void>();
+    const reply = (value: unknown) => {
+      queueMicrotask(() => {
+        for (const listener of listeners) {
+          listener(new MessageEvent('message', {data: {value, columns: new Map()}}));
+        }
+      });
+    };
+    const worker = {
+      addEventListener: (type: string, listener: (event: MessageEvent) => void) => {
+        if (type === 'message') {
+          listeners.add(listener);
+        }
+      },
+      postMessage: (transport: {readonly value: LaneRunRequest}, options?: StructuredSerializeOptions) => {
+        const request = transport.value;
+        const named = request.notebookFiles.named;
+        posts.push({
+          worker: index,
+          named: named.map(file => [file.path, new TextDecoder().decode(file.bytes)] as const),
+          isTransferred:
+            named.length > 0 &&
+            named.every((file, fileIndex) => options?.transfer?.[fileIndex] === file.bytes.buffer)
+        });
+        if (request.source === 'crash') {
+          reply({type: 'fatal', error: 'The test Worker ended.'});
+          return;
+        }
+        if (request.source === 'unsynced') {
+          reply({type: 'failed', id: request.id, error: 'No package.', isFatal: false});
+          return;
+        }
+        reply({type: 'synced', id: request.id});
+        reply({type: 'finished', id: request.id, exports: {}, code: {}});
+      },
+      terminate: () => undefined
+    };
+    // The lane reads only these members of its Worker.
+    return worker as unknown as Worker;
+  };
+  const lane = createWorkerLane(
+    {
+      startWorker,
+      disposal: 'terminate',
+      languageName: 'Test',
+      sharedNamePattern: /^\w+$/,
+      packageEcosystem: undefined
+    },
+    {onLog: () => undefined, onPackages: () => undefined, onEnd: () => undefined}
+  );
+  return {lane, posts};
+}
+
 function createLaneFixture() {
   const workers = new Set<Worker>();
   const notices = new Map<string, () => void>();
@@ -736,6 +864,7 @@ function createLaneFixture() {
       inputs: {},
       livePaths: [],
       rInputOrigins: [],
+      notebookFiles: NO_NOTEBOOK_FILES,
       pins: {}
     },
     dispose: () => {

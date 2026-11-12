@@ -1,7 +1,9 @@
 import {PYODIDE_URL} from '@typerionlabs/python/distribution';
+import {computeSha256} from '@typerionlabs/python/hash';
 import * as v from 'valibot';
 import {afterEach, describe, expect, inject, test} from 'vite-plus/test';
 
+import type {FileAnswer} from '#/createRuntimeHost.ts';
 import {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX} from '#/frames.ts';
 import {
   disposers,
@@ -610,6 +612,79 @@ globalThis.addEventListener('message', async event => {
     runtime.host.dropCells(['right']);
     expect(await checkCapturedBlob(runtime, url)).toBe(false);
   });
+
+  test(
+    "an imported notebook's Python cell runs in an empty folder of its own, where the root's file of the same path isn't",
+    async () => {
+      const bytes = new TextEncoder().encode('name\nVega\n');
+      const sha256 = await computeSha256(bytes.slice(), 'hex');
+      const runtime = startRuntime(SANDBOX_ORIGIN, 'light', {
+        readDataFile: () => Promise.resolve<FileAnswer>({kind: 'file', bytes: bytes.slice()})
+      });
+      const files = {'data/stars.csv': sha256};
+      const opener = {
+        name: 'opener',
+        language: 'python',
+        source: "text = open('data/stars.csv').read()\n__all__ = ['text']\n"
+      } as const;
+      const specifier = 'typerion:lab/fits';
+      const prefix = `typerion:_/${'e'.repeat(64)}/lab/fits`;
+      const fits = [
+        'import os',
+        'where = os.getcwd()',
+        "held = os.path.exists('/notebook/data/stars.csv')",
+        'try:',
+        "    text = open('data/stars.csv').read()",
+        'except FileNotFoundError:',
+        "    text = 'none'",
+        "__all__ = ['where', 'held', 'text']",
+        ''
+      ].join('\n');
+      const dependencies: RunDependencies = {
+        imports: {[specifier]: `${prefix}/_exports`},
+        importsByCell: {opener: [], reader: [specifier]},
+        modules: [
+          {
+            specifier: `${prefix}/_exports`,
+            javascript: `export * from '${prefix}/fits';`,
+            imports: [`${prefix}/fits`]
+          }
+        ],
+        notebooks: [
+          {
+            specifier,
+            sha256: 'e'.repeat(64),
+            entryModule: `${prefix}/_exports`,
+            cells: [
+              {module: `${prefix}/fits`, cell: {name: 'fits'}, language: 'python', source: fits, imports: []}
+            ],
+            imports: {},
+            moduleUrlByPackage: {}
+          }
+        ]
+      };
+      // The root's cell runs first on its own, so Python holds the root's file when the import runs.
+      const opened = runtime.host.run([opener], new Map(), {files});
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === opened);
+      const boundary = runtime.messages.length;
+      const reader = {
+        name: 'reader',
+        language: 'python',
+        source: "from typerion.lab.fits import where, held, text\n__all__ = ['where', 'held', 'text']\n"
+      } as const;
+      const runId = runtime.host.run([opener, reader], new Map(), {dependencies, files});
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      const messages = runtime.messages.slice(boundary);
+
+      expect(messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+      expect(
+        ['where', 'held', 'text'].map(name =>
+          messages.flatMap(message => readExport(message, 'reader', name) ?? [])
+        )
+      ).toEqual([['"/notebooks/typerion/lab/fits"'], ['true'], ['"none"']]);
+    },
+    NATIVE_TIMEOUT_MS
+  );
 });
 
 /*
