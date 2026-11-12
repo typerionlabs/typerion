@@ -10,7 +10,7 @@ import {ButtonLink} from '#/ButtonLink.tsx';
 import {checkGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import {IconButton} from '#/IconButton.tsx';
-import {emulateReaderMode} from '#/media.fixture.ts';
+import {emulateReaderMode, READER_MODES} from '#/media.fixture.ts';
 import {NativeButton} from '#/NativeButton.tsx';
 import {expectOverlayFeedback} from '#/overlayFeedback.fixture.ts';
 import {emulateTouchScreen, moveMouse} from '#/pointer.fixture.ts';
@@ -149,6 +149,51 @@ test.each(['Button', 'NativeButton', 'ButtonLink'] as const)(
     expect(label?.textContent).toBe(LONG_LABEL);
     expect(label === null ? undefined : getComputedStyle(label).textOverflow).toBe('ellipsis');
     expect(label === null ? 0 : label.scrollWidth).toBeGreaterThan(label?.clientWidth ?? 0);
+  }
+);
+
+test.each(READER_MODES)(
+  'in %s, a disabled primary gives up its accent for the disabled secondary look, through every button',
+  async mode => {
+    await emulateReaderMode(mode);
+    const screen = await render(
+      <>
+        <Button variant="primary">Enabled</Button>
+        <Button variant="secondary" isDisabled>
+          Secondary
+        </Button>
+        <Button variant="primary" isDisabled>
+          Button
+        </Button>
+        <Button variant="primary" tone="danger" isDisabled>
+          Danger
+        </Button>
+        <IconButton variant="primary" glyph={checkGlyph} label="Icon" isDisabled />
+        <ButtonLink variant="primary" href="#link" isDisabled>
+          Link
+        </ButtonLink>
+        <NativeButton variant="primary" isDisabled onPress={() => undefined}>
+          Native
+        </NativeButton>
+        <Button variant="primary" isPending>
+          Pending
+        </Button>
+      </>
+    );
+    const readFill = (name: string): string => {
+      const control =
+        screen.container.querySelector(`[aria-label="${name}"]`) ?? screen.getByText(name).element();
+      const element = control.closest('button, a') ?? control;
+      return getComputedStyle(element).backgroundColor;
+    };
+    const accent = readFill('Enabled');
+    const disabledLook = readFill('Secondary');
+    for (const name of ['Button', 'Danger', 'Icon', 'Link', 'Native']) {
+      expect.soft(readFill(name), name).toBe(disabledLook);
+      expect.soft(readFill(name), name).not.toBe(accent);
+    }
+    // A pending primary is working, not unavailable, so it keeps its accent.
+    expect(readFill('Pending')).toBe(accent);
   }
 );
 

@@ -22,6 +22,22 @@ const PRESSED_BACKGROUND = {bgGradient: 'pressedTint'} as const;
 const FILLED_PRESSED_BACKGROUND = {bgGradient: 'filledPressedTint'} as const;
 const INLINE_PRESSED_BACKGROUND = {bgImage: 'none'} as const;
 
+/**
+ * A filled button gives up its fill while disabled and takes a secondary button's roles, so it reads as
+ * unavailable by itself in every scheme. A faded accent over a dark surface still reads as pressable.
+ * A pending button, which React Aria also marks disabled, keeps its fill, since it is working.
+ */
+const DISABLED_FILL = {
+  '&:not([data-pending])': {
+    _disabled: {
+      backgroundColor: 'surface',
+      borderColor: 'border',
+      color: 'text',
+      _highContrast: {color: 'text.disabled'}
+    }
+  }
+} as const;
+
 /** A menu or popover opened over the page, unlike a disclosure, which shows its content in place. */
 const OPENS_POPUP = '&[aria-haspopup]:not([aria-haspopup="false"])';
 
@@ -90,7 +106,8 @@ export const buttonRecipe = defineRecipe({
         _highContrast: {forcedColorAdjust: 'none'},
         _hover: {bgGradient: 'filledHoverTint'},
         _pressed: FILLED_PRESSED_BACKGROUND,
-        _expanded: expandedFeedback(FILLED_PRESSED_BACKGROUND)
+        _expanded: expandedFeedback(FILLED_PRESSED_BACKGROUND),
+        ...DISABLED_FILL
       },
       secondary: {},
       quiet: {backgroundColor: 'transparent', borderColor: 'transparent'},
@@ -199,7 +216,11 @@ export const buttonRecipe = defineRecipe({
         '&:active:not(:disabled)': {bgGradient: 'filledPressedTint'}
       }
     },
-    {variant: 'primary', tone: 'danger', css: {color: 'onAccent', backgroundColor: 'danger'}},
+    {
+      variant: 'primary',
+      tone: 'danger',
+      css: {color: 'onAccent', backgroundColor: 'danger', ...DISABLED_FILL}
+    },
     {variant: 'quiet', tone: 'danger', css: {borderColor: 'transparent'}}
   ],
   defaultVariants: {
