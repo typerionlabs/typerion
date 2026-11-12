@@ -23,6 +23,7 @@ import {
   shellViewportChanged,
   sidebarToggled
 } from '#/state/chrome.ts';
+import {retryUnlessRefused} from '#/storeRefusal.ts';
 import type {EditorHost, NotebookGroup, NotebookStore} from '#/types/host.ts';
 import type {SidebarNotebookGroup} from '#/types/sidebar.ts';
 import {css} from '#styled-system/css/index.js';
@@ -211,6 +212,7 @@ function useNotebookGroups(host: EditorHost, currentId: string | undefined): rea
     queries: groups.map((group, index) => ({
       queryKey: keys[index]!,
       queryFn: group.store.list,
+      retry: retryUnlessRefused,
       placeholderData: !isDefault && isHydrated ? () => group.store.readKeptList() : undefined
     }))
   });

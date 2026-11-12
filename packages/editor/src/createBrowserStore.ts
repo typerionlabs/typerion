@@ -55,6 +55,12 @@ const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
 
 const FIRST_CELL_NAME = 'cell-1';
 
+/** What a browser that keeps nothing says, such as a private window, in place of its own words. */
+const REFUSED_STORAGE = 'This browser refuses to keep notebooks, as a private window may.';
+
+/** A full disk, in place of the browser's quota words, which never show. */
+const STORAGE_FULL = "This browser's storage is full.";
+
 /** A draft's id, which names its sandbox's host, so only ids `createId` could make are read. */
 const DRAFT_ID_PATTERN = new RegExp(`^[${ID_ALPHABET}]{${ID_LENGTH}}$`);
 
@@ -453,7 +459,10 @@ async function readDraft(store: IDBObjectStore, id: string): Promise<Draft | und
   }
   const parsed = v.safeParse(draftSchema, record);
   if (!parsed.success) {
-    throw new Error(`This notebook's saved copy doesn't read: ${parsed.issues[0].message}`);
+    const path = v.getDotPath(parsed.issues[0]) ?? 'record';
+    throw new StoreRefusal(
+      `A draft this browser kept can't be read: its ${path} isn't what this version of Typerion writes.`
+    );
   }
   return parsed.output;
 }
@@ -468,34 +477,53 @@ async function withStore<Result>(
 ): Promise<Result> {
   const database = await openDatabase();
   try {
-    const transaction = database.transaction(STORE_NAME, mode);
-    const committed = new Promise<void>((resolve, reject) => {
-      transaction.addEventListener('complete', () => resolve());
-      transaction.addEventListener('abort', () =>
-        reject(transaction.error ?? new Error('A save was cut off.'))
-      );
-    });
-    // Awaited below. Marked handled now, since `work` can throw first, and the abort then has no reader.
-    committed.catch(() => undefined);
-    const result = await work(transaction.objectStore(STORE_NAME));
-    await committed;
-    return result;
+    return await runInStore(database, mode, work);
+  } catch (error) {
+    throw checkIsQuotaError(error) ? new Error(STORAGE_FULL) : error;
   } finally {
     database.close();
   }
 }
 
+async function runInStore<Result>(
+  database: IDBDatabase,
+  mode: IDBTransactionMode,
+  work: (store: IDBObjectStore) => Promise<Result>
+): Promise<Result> {
+  const transaction = database.transaction(STORE_NAME, mode);
+  const committed = new Promise<void>((resolve, reject) => {
+    transaction.addEventListener('complete', () => resolve());
+    transaction.addEventListener('abort', () =>
+      reject(transaction.error ?? new Error('A save was cut off.'))
+    );
+  });
+  // Awaited below. Marked handled now, since `work` can throw first, and the abort then has no reader.
+  committed.catch(() => undefined);
+  const result = await work(transaction.objectStore(STORE_NAME));
+  await committed;
+  return result;
+}
+
 /** @sideEffect Opens IndexedDB, creating its store the first time. */
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const opening = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+    const opening = startOpening();
+    if (opening === undefined) {
+      reject(new StoreRefusal(REFUSED_STORAGE));
+      return;
+    }
     opening.addEventListener('upgradeneeded', () => {
       opening.result.createObjectStore(STORE_NAME, {keyPath: 'id'});
     });
     opening.addEventListener('success', () => resolve(opening.result));
-    opening.addEventListener('error', () =>
-      reject(new Error(`This browser refused to open its notebook storage: ${describeError(opening.error)}`))
-    );
+    opening.addEventListener('error', () => {
+      const reason = opening.error === null ? '' : describeError(opening.error);
+      reject(
+        new StoreRefusal(
+          reason === '' ? REFUSED_STORAGE : `This browser refused to open its notebook storage: ${reason}`
+        )
+      );
+    });
   });
 }
 
@@ -552,6 +580,22 @@ function parseJson(text: string | undefined): unknown {
   } catch {
     return undefined;
   }
+}
+
+/** A browser may have no IndexedDB, or throw rather than fail the request, as a private window may. */
+function startOpening(): IDBOpenDBRequest | undefined {
+  if (typeof indexedDB === 'undefined') {
+    return undefined;
+  }
+  try {
+    return indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+  } catch {
+    return undefined;
+  }
+}
+
+function checkIsQuotaError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'QuotaExceededError';
 }
 
 function describeError(error: unknown): string {

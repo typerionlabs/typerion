@@ -20,6 +20,7 @@ import {PageFrame} from '#/PageFrame.tsx';
 import {SaveStatus, useSaveAnnouncement} from '#/SaveStatus.tsx';
 import {saveStateChanged, selectSaveState, sessionClosed} from '#/state/draft.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
+import {retryUnlessRefused} from '#/storeRefusal.ts';
 import type {PageFrameProps} from '#/types/chrome.ts';
 import type {DraftActionApi, DraftNotebookAccess, NotebookRestore} from '#/types/draftActions.ts';
 import type {NotebookOpening, NotebookStore} from '#/types/host.ts';
@@ -121,7 +122,8 @@ function DraftPageContent({
     // dropped once the editor closes, so opening the notebook again reads what was saved since.
     staleTime: Infinity,
     gcTime: 0,
-    refetchOnWindowFocus: false
+    refetchOnWindowFocus: false,
+    retry: retryUnlessRefused
   });
   if (opening.isPending) {
     return (
@@ -238,8 +240,10 @@ function DraftEditor({
     return (
       <PageFrame title="Couldn’t open notebook">
         <div className={pageNote}>
-          <h1 className={title}>This notebook can’t be opened</h1>
-          <p>Its file doesn’t read: {read.problems[0].code}.</p>
+          <h1 className={title}>This notebook can't be opened</h1>
+          <p>
+            Its file doesn't read at line {read.problems[0].line}. {read.problems[0].message}
+          </p>
         </div>
       </PageFrame>
     );

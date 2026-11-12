@@ -1,5 +1,6 @@
 import type {UseQueryResult} from '@tanstack/react-query';
 import {
+  announce,
   BrandMark,
   Button,
   Icon,
@@ -26,6 +27,8 @@ import {css, cva} from '#styled-system/css/index.js';
 /*
  * Types.
  */
+
+type ListProblem = {message: string; id: string};
 
 type SnapshotConfig = {
   readonly storageKey: string;
@@ -85,6 +88,10 @@ export function SidebarContents({
   const {host} = useApp();
   const newNotebookButton = useRef<HTMLButtonElement>(null);
   const creationProblemId = useId();
+  const listProblemId = useId();
+  const listProblems = groups.flatMap((entry, index) =>
+    entry.notebooks.isError ? [{message: entry.notebooks.error.message, id: `${listProblemId}-${index}`}] : []
+  );
   return (
     <>
       <div className={brandRow}>
@@ -101,6 +108,7 @@ export function SidebarContents({
           key={currentId === undefined ? 'new:home' : `new:notebook:${currentId}`}
           buttonRef={newNotebookButton}
           creationProblemId={creationProblemId}
+          listProblems={listProblems}
         />
         <OpenNotebookFile
           key={currentId === undefined ? 'home' : `notebook:${currentId}`}
@@ -127,11 +135,17 @@ export function SidebarContents({
           notebooks={groups[0].notebooks}
           newNotebookButton={newNotebookButton}
           onRemove={groups[0].onRemove}
+          problemId={`${listProblemId}-0`}
         />
       ) : (
         <div className={notebooksSection}>
-          {groups.map(entry => (
-            <GroupedNotebookRows key={entry.group.key} entry={entry} newNotebookButton={newNotebookButton} />
+          {groups.map((entry, index) => (
+            <GroupedNotebookRows
+              key={entry.group.key}
+              entry={entry}
+              newNotebookButton={newNotebookButton}
+              problemId={`${listProblemId}-${index}`}
+            />
           ))}
         </div>
       )}
@@ -165,17 +179,34 @@ function SettingsCorner() {
 
 function NewNotebookButton({
   buttonRef,
-  creationProblemId
+  creationProblemId,
+  listProblems
 }: {
   buttonRef: RefObject<HTMLButtonElement | null>;
   creationProblemId: string;
+  /** What the notebook lists below already say is wrong, so a failure they show isn't drawn twice. */
+  listProblems: readonly ListProblem[];
 }) {
   const {host} = useApp();
   const refusal = useCreationRefusal(host.store);
   const problemId = useId();
-  const descriptionId = refusal === undefined ? problemId : creationProblemId;
   const {error, isStarting, start} = useNotebookCreation(host);
+  const shownBelow = listProblems.find(listProblem => listProblem.message === error);
+  const descriptionId = computeCreationDescriptionId({
+    refusal,
+    error,
+    shownBelow,
+    problemId,
+    creationProblemId
+  });
   const isHydrated = useIsHydrated();
+  // A failure the list already shows draws nothing new, so the press is answered aloud instead.
+  const startAndSpeak = async (): Promise<void> => {
+    const failure = await start();
+    if (failure !== undefined && listProblems.some(listProblem => listProblem.message === failure)) {
+      announce(failure);
+    }
+  };
   return (
     <>
       <Button
@@ -184,13 +215,13 @@ function NewNotebookButton({
         isPending={isStarting}
         isDisabled={!isHydrated}
         aria-disabled={refusal !== undefined || undefined}
-        aria-describedby={refusal !== undefined || error !== undefined ? descriptionId : undefined}
-        onPress={() => void start()}
+        aria-describedby={descriptionId}
+        onPress={() => void startAndSpeak()}
       >
         <Icon glyph={addGlyph} size="label" />
         New notebook
       </Button>
-      {refusal === undefined && error !== undefined && (
+      {refusal === undefined && error !== undefined && shownBelow === undefined && (
         <p id={problemId} className={problem} role="alert">
           {error}
         </p>
@@ -203,12 +234,14 @@ function NotebookRows({
   currentId,
   notebooks,
   newNotebookButton,
-  onRemove
+  onRemove,
+  problemId
 }: {
   currentId: string | undefined;
   notebooks: UseQueryResult<readonly NotebookSummary[], Error>;
   newNotebookButton: RefObject<HTMLButtonElement | null>;
   onRemove: (id: string) => Promise<void>;
+  problemId: string;
 }) {
   const {host} = useApp();
   const headingId = useId();
@@ -237,7 +270,7 @@ function NotebookRows({
       <h2 className={listHeading} id={headingId}>
         Notebooks
       </h2>
-      {computeNotebookListProblem(notebooks)}
+      {computeNotebookListProblem(notebooks, problemId)}
       {computeNotebookListEmpty(notebooks)}
       {notebooks.isPending ? (
         <>
@@ -287,10 +320,12 @@ function NotebookRows({
 
 function GroupedNotebookRows({
   entry,
-  newNotebookButton
+  newNotebookButton,
+  problemId
 }: {
   entry: SidebarNotebookGroup;
   newNotebookButton: RefObject<HTMLButtonElement | null>;
+  problemId: string;
 }) {
   const {host} = useApp();
   const {group, currentId, notebooks, onRemove} = entry;
@@ -329,7 +364,7 @@ function GroupedNotebookRows({
       suppressHydrationWarning
     >
       <NotebookGroupHeading group={group} headingId={headingId} />
-      {computeNotebookListProblem(notebooks)}
+      {computeNotebookListProblem(notebooks, problemId)}
       {computeNotebookListEmpty(notebooks)}
       <GroupedNotebookList
         entry={entry}
@@ -637,16 +672,17 @@ function useNotebookCreation(host: EditorHost) {
       currentOwner.current = undefined;
     };
   }, [owner]);
-  const start = async (): Promise<void> => {
+  /** Resolves to the failure it showed, if any. */
+  const start = async (): Promise<string | undefined> => {
     if (starting.current) {
-      return;
+      return undefined;
     }
     setError(undefined);
     try {
       const currentRefusal = owner.store.readCreationRefusal?.();
       if (currentRefusal !== undefined) {
         setAdmissionCheck(value => value + 1);
-        return;
+        return undefined;
       }
       starting.current = true;
       setIsStarting(true);
@@ -654,10 +690,14 @@ function useNotebookCreation(host: EditorHost) {
       if (currentOwner.current === owner) {
         owner.host.navigate(owner.host.paths.edit(id));
       }
+      return undefined;
     } catch (caught) {
-      if (currentOwner.current === owner) {
-        setError(caught instanceof Error ? caught.message : String(caught));
+      if (currentOwner.current !== owner) {
+        return undefined;
       }
+      const failure = caught instanceof Error ? caught.message : String(caught);
+      setError(failure);
+      return failure;
     } finally {
       if (currentOwner.current === owner) {
         starting.current = false;
@@ -668,12 +708,41 @@ function useNotebookCreation(host: EditorHost) {
   return {error, isStarting, start};
 }
 
-function computeNotebookListProblem(notebooks: UseQueryResult<readonly NotebookSummary[], Error>) {
+/** Points New notebook at whichever sentence says why it failed or can't start. */
+function computeCreationDescriptionId({
+  refusal,
+  error,
+  shownBelow,
+  problemId,
+  creationProblemId
+}: {
+  refusal: string | undefined;
+  error: string | undefined;
+  shownBelow: ListProblem | undefined;
+  problemId: string;
+  creationProblemId: string;
+}): string | undefined {
+  if (refusal !== undefined) {
+    return creationProblemId;
+  }
+  if (shownBelow !== undefined) {
+    return shownBelow.id;
+  }
+  if (error !== undefined) {
+    return problemId;
+  }
+  return undefined;
+}
+
+function computeNotebookListProblem(
+  notebooks: UseQueryResult<readonly NotebookSummary[], Error>,
+  problemId: string
+) {
   if (!notebooks.isError) {
     return undefined;
   }
   return (
-    <p className={problem} role="alert">
+    <p id={problemId} className={problem} role="alert">
       {notebooks.error.message}
     </p>
   );

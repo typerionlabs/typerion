@@ -782,6 +782,74 @@ test('two followers that each install a version and save the same new pin over i
   }
 });
 
+test("a save into full storage says the browser's storage is full, never the browser's own words", async () => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  const opened = await store.open(id);
+  const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+    throw new DOMException(
+      'Encountered full disk while opening backing store for indexedDB.open.',
+      'QuotaExceededError'
+    );
+  });
+  try {
+    await expect(store.save(id, `${opened!.text}\n`, opened!.version)).rejects.toThrow(
+      "This browser's storage is full."
+    );
+  } finally {
+    put.mockRestore();
+    await store.remove(id);
+  }
+});
+
+test('a browser that throws as it opens storage, as a private window may, says it refuses to keep notebooks', async () => {
+  const opening = vi.spyOn(IDBFactory.prototype, 'open').mockImplementation(() => {
+    throw new DOMException('The operation is insecure.', 'SecurityError');
+  });
+  try {
+    await expect(createBrowserStore().list()).rejects.toThrow(
+      'This browser refuses to keep notebooks, as a private window may.'
+    );
+  } finally {
+    opening.mockRestore();
+  }
+});
+
+test('a browser with no IndexedDB says it refuses to keep notebooks', async () => {
+  vi.stubGlobal('indexedDB', undefined);
+  try {
+    await expect(createBrowserStore().create()).rejects.toThrow(
+      'This browser refuses to keep notebooks, as a private window may.'
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("a kept draft of the wrong shape names the field that is wrong, never the parser's words", async () => {
+  const id = 'ghijklmnopqrstuv';
+  await rawPut({id, text: '---\ntyperion: 1\n---\n', title: '', editedAt: 'yesterday', version: 1});
+  try {
+    await expect(createBrowserStore().open(id)).rejects.toThrow(
+      "A draft this browser kept can't be read: its editedAt isn't what this version of Typerion writes."
+    );
+  } finally {
+    await createBrowserStore().remove(id);
+  }
+});
+
+test('a journal that does not read is passed over, and the draft opens as last kept', async () => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  const opened = await store.open(id);
+  localStorage.setItem(`typerion:draft-journal:${id}:abandoned`, '{not json');
+  try {
+    expect((await createBrowserStore().open(id))?.text).toBe(opened!.text);
+  } finally {
+    await store.remove(id);
+  }
+});
+
 /*
  * Helpers.
  */

@@ -15,6 +15,7 @@ import {DraftPage} from '#/DraftPage.tsx';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
 import {SIDEBAR_CHROME} from '#/shellScript.ts';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
+import {StoreRefusal} from '#/storeRefusal.ts';
 import type {EditorHost} from '#/types/host.ts';
 
 /*
@@ -22,6 +23,8 @@ import type {EditorHost} from '#/types/host.ts';
  */
 
 const REFUSAL = 'The host cannot make another notebook just now.';
+const REFUSED_STORAGE = 'This browser refuses to keep notebooks, as a private window may.';
+const STORAGE_FULL = "This browser's storage is full.";
 const DESKTOP = {width: 1280, height: 900};
 const PHONE = {width: 390, height: 844};
 
@@ -155,6 +158,49 @@ test('a pending New notebook cannot revive after a non-notebook route returns', 
   releases[1].resolve();
   await writes[1];
   await expect.element(screen.getByRole('heading', {name: host.paths.edit(second.id)})).toBeVisible();
+});
+
+test('a store that refuses to list says so after one try, in its own words', async () => {
+  await prepareSidebar();
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const list = vi
+    .spyOn(host.store, 'list')
+    .mockRejectedValue(new StoreRefusal('This browser refuses to keep notebooks, as a private window may.'));
+  const screen = await render(<Route host={host} />);
+  await expect
+    .element(
+      screen
+        .getByRole('alert')
+        .filter({hasText: 'This browser refuses to keep notebooks, as a private window may.'})
+    )
+    .toBeVisible();
+  expect(list).toHaveBeenCalledTimes(1);
+});
+
+test('New notebook answers a refusal the list already shows aloud, without showing it twice', async () => {
+  await prepareSidebar();
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  vi.spyOn(host.store, 'list').mockRejectedValue(new StoreRefusal(REFUSED_STORAGE));
+  vi.spyOn(host.store, 'create').mockRejectedValue(new StoreRefusal(REFUSED_STORAGE));
+  const screen = await render(<Route host={host} />);
+  await expect.element(screen.getByRole('alert').filter({hasText: REFUSED_STORAGE})).toBeVisible();
+  const newNotebook = screen.getByRole('button', {name: 'New notebook', exact: true});
+  await newNotebook.click();
+  await expect.element(newNotebook).toHaveAccessibleDescription(REFUSED_STORAGE);
+  await expect.poll(() => readAnnouncements().filter(entry => entry === REFUSED_STORAGE)).toHaveLength(1);
+  const sidebar = screen.getByRole('navigation', {name: 'Your notebooks'});
+  expect(sidebar.getByText(REFUSED_STORAGE, {exact: true}).elements()).toHaveLength(1);
+});
+
+test('New notebook shows a failure the list does not, under itself', async () => {
+  await prepareSidebar();
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  vi.spyOn(host.store, 'create').mockRejectedValue(new StoreRefusal(STORAGE_FULL));
+  const screen = await render(<Route host={host} />);
+  const newNotebook = screen.getByRole('button', {name: 'New notebook', exact: true});
+  await newNotebook.click();
+  await expect.element(screen.getByRole('alert').filter({hasText: STORAGE_FULL})).toBeVisible();
+  await expect.element(newNotebook).toHaveAccessibleDescription(STORAGE_FULL);
 });
 
 test('deleting the current notebook returns home and preserves the other notebook', async () => {
@@ -449,6 +495,14 @@ function heldBrowserCreates() {
 }
 
 /** @sideEffect Opens the real desktop sidebar and restores its browser-owned preference afterwards. */
+/** What React Aria's shared live region holds now, one entry per announcement. */
+function readAnnouncements(): string[] {
+  const region = document.querySelector('[data-live-announcer]');
+  return [...(region?.querySelectorAll('[role="log"][aria-live="polite"] > div') ?? [])].map(
+    entry => entry.textContent ?? ''
+  );
+}
+
 async function prepareSidebar(): Promise<void> {
   const previous = localStorage.getItem(SIDEBAR_CHROME.storageKey);
   const previousChoice = document.documentElement.dataset.sidebar;

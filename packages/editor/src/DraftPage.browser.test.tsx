@@ -21,6 +21,7 @@ import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
 import {expectViewFrameText} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {useEditorSelector} from '#/state/store.ts';
+import {StoreRefusal} from '#/storeRefusal.ts';
 import type {DraftActionApi, DraftPanelProps, DraftSavedSnapshot} from '#/types/draftActions.ts';
 import type {DraftIdentity, EditorHost, NotebookChange, NotebookStore} from '#/types/host.ts';
 
@@ -30,6 +31,9 @@ import type {DraftIdentity, EditorHost, NotebookChange, NotebookStore} from '#/t
 
 /** An unreachable cross-site sandbox keeps storage scenarios independent of runtime execution. */
 const SANDBOX_ORIGIN = 'http://sandbox.localhost:1';
+
+/** Longer than TanStack Query's first retry delay, a second. */
+const RETRY_WAIT_MS = 3000;
 const REPLACEMENT_TITLE = 'Replaced notebook';
 const DESKTOP_WIDTH = 1000;
 const PHONE_WIDTH = 420;
@@ -715,6 +719,61 @@ test('the person’s own change elsewhere never follows, as before', async () =>
   await new Promise(resolve => setTimeout(resolve, SAVE_DELAY_MS * 3));
   await expect.element(title).not.toHaveValue(REPLACEMENT_TITLE);
   await agentTab.remove(id);
+});
+
+test.each([
+  {
+    text: '---\ntyperion: 1\n---\n\n```ts {#a}\nexport const a = 1;\n',
+    sentence:
+      "Its file doesn't read at line 5. This block is never closed: it needs a line of backticks at its end."
+  },
+  {
+    text: '---\ntyperion: 1\n---\n\n```ts {#a}\nconst a = 1;\n```\n\n```ts {#a}\nconst b = 2;\n```\n',
+    sentence: 'Its file doesn\'t read at line 9. Two cells are named "a".'
+  }
+])(
+  "a kept draft whose text does not read says where and why, in its reader's own words",
+  async ({text, sentence}) => {
+    const store = createBrowserStore();
+    const {id} = await store.create();
+    const opened = await store.open(id);
+    await store.save(id, text, opened!.version);
+    try {
+      const screen = await render(
+        <Page
+          host={{...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}), store}}
+          queryClient={new QueryClient()}
+          id={id}
+        />
+      );
+      await expect
+        .element(screen.getByRole('heading', {name: "This notebook can't be opened"}))
+        .toBeVisible();
+      await expect.element(screen.getByText(sentence)).toBeVisible();
+    } finally {
+      await store.remove(id);
+    }
+  }
+);
+
+test('a store that refuses says so after one try, and a failure that may pass is tried again', async () => {
+  const refusing = {...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})};
+  const refusedOpen = vi
+    .spyOn(refusing.store, 'open')
+    .mockRejectedValue(new StoreRefusal('This browser refuses to keep notebooks, as a private window may.'));
+  const refused = await render(
+    <Page host={refusing} queryClient={new QueryClient()} id="abcdefghijklmnop" />
+  );
+  await expect
+    .element(refused.getByText('This browser refuses to keep notebooks, as a private window may.'))
+    .toBeVisible();
+  expect(refusedOpen).toHaveBeenCalledTimes(1);
+  await refused.unmount();
+
+  const failing = {...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})};
+  const failedOpen = vi.spyOn(failing.store, 'open').mockRejectedValue(new Error('A read was cut off.'));
+  await render(<Page host={failing} queryClient={new QueryClient()} id="abcdefghijklmnop" />);
+  await vi.waitFor(() => expect(failedOpen.mock.calls.length).toBeGreaterThan(1), {timeout: RETRY_WAIT_MS});
 });
 
 test('a notebook that is not here says so, with a way home', async () => {

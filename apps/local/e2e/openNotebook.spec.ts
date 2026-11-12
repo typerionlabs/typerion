@@ -338,8 +338,13 @@ test('a malformed drop reports its file and line, leaves an existing draft intac
 });
 
 for (const failure of [
-  {kind: 'read', message: 'The file is no longer available.'},
-  {kind: 'storage', message: 'There is no room left in this browser’s storage.'}
+  {kind: 'read', message: 'The file is no longer available.', shown: 'The file is no longer available.'},
+  // A full disk reads as one sentence of the store's own, never the browser's quota words.
+  {
+    kind: 'storage',
+    message: 'There is no room left in this browser’s storage.',
+    shown: "This browser's storage is full."
+  }
 ] as const) {
   test(`a ${failure.kind} failure names the file, preserves existing drafts, and permits retry`, async ({
     page
@@ -368,7 +373,7 @@ for (const failure of [
         };
       }, failure);
       await chooseNotebook(page, NOTEBOOK_TEXT);
-      await expect(page.getByRole('alert')).toHaveText(`Couldn’t open ${FILE_NAME}: ${failure.message}`);
+      await expect(page.getByRole('alert')).toHaveText(`Couldn’t open ${FILE_NAME}: ${failure.shown}`);
       await expect(page).toHaveURL('/');
       expect(await readDrafts(page)).toEqual(originalDrafts);
     } finally {
