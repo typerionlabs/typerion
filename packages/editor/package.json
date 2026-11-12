@@ -30,6 +30,7 @@
       "types": "./styled-system/jsx/*.d.ts",
       "default": "./styled-system/jsx/*.js"
     },
+    "./leaving-page": "./src/lib/leavingPage.ts",
     "./notebook-copy": "./src/notebookCopy.ts",
     "./page-title": "./src/lib/pageTitle.ts",
     "./panda/*": "./dist/panda/*",
