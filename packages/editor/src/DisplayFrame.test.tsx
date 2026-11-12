@@ -1,9 +1,12 @@
 import '#/index.css';
 import type * as Runtime from '@typerionlabs/runtime';
 import {afterEach, expect, test, vi} from 'vitest';
+import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
+import {DisplayFrame} from '#/DisplayFrame.tsx';
+import {rememberFrameHeight} from '#/lib/frameHeights.ts';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
 
 /*
@@ -101,6 +104,36 @@ test(
   },
   TEST_TIMEOUT_MS
 );
+
+test('a figure opens at the height it last drew at here, with its loading line inside that box', async () => {
+  localStorage.clear();
+  const display = {
+    kind: 'svg',
+    markup: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>'
+  } as const;
+  // The page's own origin serves no display page, so this frame never reports, as one still drawing.
+  const frame = () => (
+    <DisplayFrame
+      cellName="sketch"
+      sandboxOrigin={window.location.origin}
+      display={display}
+      picking={undefined}
+    />
+  );
+  const first = await render(frame());
+  const columnWidth = first.container.querySelector('figure')?.clientWidth ?? 0;
+  await first.unmount();
+  rememberFrameHeight(
+    {kind: 'display', mode: 'read', page: window.location.pathname, cellName: 'sketch', columnWidth},
+    333
+  );
+
+  const second = await render(frame());
+  const figure = second.container.querySelector('figure');
+  await expect.element(second.getByText('Loading the figure…')).toBeVisible();
+  await vi.waitFor(() => expect(figure?.getBoundingClientRect().height).toBe(333));
+  expect(second.getByTitle('Figure of cell sketch').element().getBoundingClientRect().height).toBe(333);
+});
 
 /*
  * Helpers.

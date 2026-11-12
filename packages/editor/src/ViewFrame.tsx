@@ -11,9 +11,8 @@ import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {ComponentProps, CSSProperties, ReactNode} from 'react';
 
 import {readFrameTheme} from '#/lib/colorScheme.ts';
-import {readFrameHeight, rememberFrameHeight} from '#/lib/frameHeights.ts';
-import type {FrameHeightPlace} from '#/lib/frameHeights.ts';
 import type {PageText} from '#/runStates.ts';
+import {useReservedHeight} from '#/useReservedHeight.ts';
 import {ViewReadout} from '#/ViewReadout.tsx';
 import {css} from '#styled-system/css/index.js';
 
@@ -93,32 +92,12 @@ export function ViewFrame({
   }
   const hasMoreContrast = useMediaQuery(MORE_CONTRAST);
   const inks = hasMoreContrast ? MORE_CONTRAST_INK_COLORS : INK_COLORS;
-  const figureRef = useRef<HTMLElement>(null);
-  const readPlace = (): FrameHeightPlace | undefined => {
-    const columnWidth = figureRef.current?.clientWidth;
-    if (columnWidth === undefined || columnWidth === 0) {
-      return undefined;
-    }
-    const mode = placeholder === 'run-hint' ? 'edit' : 'read';
-    return {kind: 'view', mode, page: window.location.pathname, cellName, columnWidth};
-  };
-  // A frame that hasn't reported holds the height it last drew at here, set on the figure as a style,
-  // since it is layout alone.
-  const reserveRemembered = useEffectEvent(() => {
-    const place = readPlace();
-    const height = place === undefined ? undefined : readFrameHeight(place);
-    if (height !== undefined) {
-      figureRef.current?.style.setProperty(RESERVED_HEIGHT, `${height}px`);
-    }
-  });
-  useEffect(() => {
-    reserveRemembered();
-  }, [cellName]);
+  const figureRef = useReservedHeight(
+    {kind: 'view', mode: placeholder === 'run-hint' ? 'edit' : 'read', cellName},
+    RESERVED_HEIGHT,
+    surfaces.live.height
+  );
   const reportHeight = (key: number, height: number): void => {
-    const place = readPlace();
-    if (place !== undefined) {
-      rememberFrameHeight(place, height);
-    }
     setSurfaces(current =>
       current.live.key === key && current.live.height !== height
         ? {...current, live: {...current.live, height}}

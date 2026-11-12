@@ -20,6 +20,7 @@ import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {CSSProperties, RefObject} from 'react';
 
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
+import {useReservedHeight} from '#/useReservedHeight.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -32,6 +33,9 @@ type LibraryLoad = 'loading' | 'retried' | 'failed';
 /*
  * Constants.
  */
+
+/** The height a figure's box holds before its frame reports, a minimum the frame grows past. */
+const RESERVED_HEIGHT = '--reserved-frame-height';
 
 /** How long a frame whose chart library failed to load waits before its one fresh try, as a CDN recovers. */
 const RELOAD_DELAY_MS = 1500;
@@ -68,6 +72,8 @@ export function DisplayFrame({
   const [generation, setGeneration] = useState(0);
   const [isLoaded, setIsLoaded] = useState(false);
   const [height, setHeight] = useState<number | undefined>(undefined);
+  // A chart's height follows its width alone, so the editor and a reader share one remembered height.
+  const figureRef = useReservedHeight({kind: 'display', mode: 'read', cellName}, RESERVED_HEIGHT, height);
   const [theme, setTheme] = useState<FrameTheme | undefined>(undefined);
   const reloadFrame = (): void => {
     setIsLoaded(false);
@@ -138,9 +144,9 @@ export function DisplayFrame({
       </div>
     );
   }
-  const frameStyle = {'--frame-height': height === undefined ? '0' : `${height}px`} as CSSProperties;
+  const frameStyle = {'--frame-height': height === undefined ? undefined : `${height}px`} as CSSProperties;
   return (
-    <figure className={figure}>
+    <figure ref={figureRef} className={figure}>
       <iframe
         key={generation}
         ref={frameRef}
@@ -164,11 +170,24 @@ export function DisplayFrame({
  */
 
 /** The figure runs edge to edge in the output column, its frame stretched to the figure's width. */
-const figure = css({display: 'flex', flexDirection: 'column', marginInline: '-output'});
+const figure = css({display: 'grid', marginInline: '-output'});
 
-const frameBox = css({display: 'block', height: 'var(--frame-height)', borderWidth: 'none'});
+const frameBox = css({
+  display: 'block',
+  gridArea: '1 / 1',
+  justifySelf: 'stretch',
+  height: 'var(--frame-height, var(--reserved-frame-height, 0px))',
+  borderWidth: 'none'
+});
 
-const placeholder = css({paddingInline: 'output', fontSize: 'note', color: 'text.muted'});
+/** Over the frame's box, so a box held at a remembered height doesn't add the line below it. */
+const placeholder = css({
+  gridArea: '1 / 1',
+  alignSelf: 'start',
+  paddingInline: 'output',
+  fontSize: 'note',
+  color: 'text.muted'
+});
 
 const problem = css({
   display: 'flex',
