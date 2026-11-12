@@ -2,6 +2,7 @@ import {readFile} from 'node:fs/promises';
 
 import type {ImportResolver} from '@typerionlabs/compiler/check';
 import {loadCompileTools} from '@typerionlabs/compiler/node';
+import {computePublishedNotebookHash} from '@typerionlabs/format';
 import {describe, expect, it} from 'vite-plus/test';
 
 import {prepareRun} from '#/prepareRun.ts';
@@ -29,6 +30,27 @@ const BAD_CRAN_LOCK = [
   '[cran]',
   'cli = {version = "latest"}',
   '```'
+].join('\n');
+
+const BAD_LOCK_SPECIFIER = 'typerion:lab/bad-lock';
+
+/** A published R notebook whose lock pins a CRAN version the run refuses, which its importer can't fix. */
+const BAD_LOCK_IMPORT = [
+  '---',
+  'typerion: 1',
+  "title: 'Imported bad lock'",
+  '---',
+  '',
+  '```r {#value}',
+  "#' @export",
+  'value <- 1',
+  '```',
+  '',
+  '```toml {.lock}',
+  '[cran]',
+  'glue = "not a version"',
+  '```',
+  ''
 ].join('\n');
 
 /*
@@ -74,9 +96,37 @@ describe('prepareRun', () => {
     const prepared = await prepareRun(await loadCompileTools(), BAD_CRAN_LOCK, resolveNothing);
     expect(prepared).toMatchObject({
       kind: 'problems',
-      problems: [{cell: null, severity: 'error', message: expect.stringContaining('cli.version')}],
+      problems: [
+        {
+          cell: null,
+          severity: 'error',
+          message:
+            "The lock's CRAN version for `cli`, `latest`, isn't a version. Write digits joined by dots or dashes, such as `1.8.0`."
+        }
+      ],
       // A run meets R's syntax errors as its cells run, so it notes nothing about them here.
       notices: []
+    });
+  });
+
+  it("names an imported notebook whose CRAN lock can't run, at check time, in the importer's form", async () => {
+    const snapshot = {
+      source: BAD_LOCK_IMPORT,
+      sha256: await computePublishedNotebookHash(BAD_LOCK_IMPORT, []),
+      manifest: []
+    };
+    const source = `---\ntyperion: 1\n---\n\n\`\`\`ts {#shown}\nimport {value} from '${BAD_LOCK_SPECIFIER}';\nexport const shown = value;\n\`\`\`\n`;
+    const prepared = await prepareRun(await loadCompileTools(), source, async () => ({
+      kind: 'notebook',
+      snapshot
+    }));
+    expect(prepared).toMatchObject({
+      kind: 'problems',
+      problems: expect.arrayContaining([
+        expect.objectContaining({
+          message: `\`${BAD_LOCK_SPECIFIER}\`: The lock's CRAN version for \`glue\`, \`not a version\`, isn't a version, so its R cells can't run here. Its author needs to fix its lock. Import it again once they have.`
+        })
+      ])
     });
   });
 });
