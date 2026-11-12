@@ -99,6 +99,17 @@ const BEACON_CSV = 'name,peak\nsun,500\n';
 /** The same table from a host that doesn't let other pages read it, as most sites don't. */
 const BEACON_PRIVATE_CSV_PATH = '/private-stars.csv';
 
+/** A table the host says it doesn't have, which answers, unlike a host that refuses. */
+const BEACON_MISSING_CSV_PATH = '/missing-stars.csv';
+
+const NOT_FOUND_STATUS = 404;
+
+/** What the beacon serves at each path it has a file for. */
+const BEACON_FILES: ReadonlyMap<string, string> = new Map([
+  [BEACON_CSV_PATH, BEACON_CSV],
+  [BEACON_PRIVATE_CSV_PATH, BEACON_CSV]
+]);
+
 /*
  * Config.
  */
@@ -195,7 +206,8 @@ function serveSandboxFile(
 
 /**
  * A server that answers every request empty, but for a small CSV at `/stars.csv`, and lists the paths
- * it got at `/hits`, to any page. `/private-stars.csv` serves the CSV to no page but its own.
+ * it got at `/hits`, to any page. `/private-stars.csv` serves the CSV to no page but its own, and
+ * `/missing-stars.csv` answers not found.
  * @sideEffect Starts a server on loopback until its `close`.
  */
 async function startBeacon(): Promise<{readonly origin: string; readonly close: () => Promise<void>}> {
@@ -222,9 +234,15 @@ function answerBeacon(path: string, response: ServerResponse, hits: string[]): v
     response.end(JSON.stringify(hits));
     return;
   }
-  if (path === BEACON_CSV_PATH || path === BEACON_PRIVATE_CSV_PATH) {
+  if (path === BEACON_MISSING_CSV_PATH) {
+    response.statusCode = NOT_FOUND_STATUS;
+    response.end();
+    return;
+  }
+  const file = BEACON_FILES.get(path);
+  if (file !== undefined) {
     response.setHeader('Content-Type', 'text/csv');
-    response.end(BEACON_CSV);
+    response.end(file);
     return;
   }
   hits.push(path);

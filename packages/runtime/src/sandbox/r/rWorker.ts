@@ -17,6 +17,7 @@ import {loadWebR} from '#/sandbox/r/webR.ts';
 import type {WebR} from '#/sandbox/r/webR.ts';
 import {createReaderFileKey, createReaderFileStager} from '#/sandbox/readerFiles.ts';
 import type {ReaderFileSystem, ReaderFileWriter} from '#/sandbox/readerFiles.ts';
+import {describeFailedRead} from '#/sandbox/urlReads.ts';
 import type {LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
 import type {NativeFileControl} from '#/schemas/controls.ts';
 import {MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
@@ -156,7 +157,7 @@ async function runInR(webR: WebR, request: LaneRunRequest): Promise<LaneReply> {
     });
     if ('error' in outcome) {
       await readFileStager(webR).drop(request.modulePath);
-      return createRFailureReply(request.id, outcome.error, 'cell', outcome.fileControls, outcome.package);
+      return createRCellFailure(request.id, outcome);
     }
     if (outcome.fileControls === undefined) {
       throw new Error('R finished without reporting its native file declarations.');
@@ -285,6 +286,22 @@ function postPrinted(cellName: string, generation: number, output: readonly RPri
 
 function capError(error: string): string {
   return error.slice(0, MAX_ERROR_LENGTH);
+}
+
+/**
+ * A cell's failure as R reported it, but for a read of a web address, which is worded as every
+ * language words it, since webR's own words point at a console a reader can't see.
+ * @sideEffect Requests the address once more when a read of it failed.
+ */
+async function createRCellFailure(
+  id: number,
+  outcome: Extract<ReturnType<typeof readRunOutcome>, {readonly error: string}>
+): Promise<Extract<LaneReply, {readonly type: 'failed'}>> {
+  if (outcome.unread === undefined) {
+    return createRFailureReply(id, outcome.error, 'cell', outcome.fileControls, outcome.package);
+  }
+  const said = await describeFailedRead(outcome.unread);
+  return createRFailureReply(id, `Error: ${said}`, 'cell', outcome.fileControls, undefined);
 }
 
 function createRFailureReply(

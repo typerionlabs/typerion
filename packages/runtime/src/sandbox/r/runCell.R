@@ -17,6 +17,14 @@
   # Deeper than this, a list stays in R, so a value's description stays bounded.
   max_depth <- 6
 
+  # webR's words for a read of a web address that failed, which point at a console a reader can't see.
+  # Each holds the address, which the lane words as every language does.
+  unread_url_errors <- c(
+    "^cannot open the connection to '(https?://[^']+)'\\. See the Javascript console for further information$",
+    "^download from '(https?://[^']+)' failed$"
+  )
+  unread_url_warning <- "^URL https?://\\S+: Download failed\\. See the Javascript console for further information$"
+
   # What each imported cell shares, by namespace: its language, and the names it left behind, each by
   # what it is and who can read it, such as a TypeScript function. A read of a name that isn't there
   # says why.
@@ -332,6 +340,15 @@
     paste0(path, " shares ", listed, ". ", share_hints[[shared$language]])
   }
 
+  # The web address an error says a read of failed, as webR words it, or NULL for any other error.
+  read_unread_url <- function(condition) {
+    for (pattern in unread_url_errors) {
+      found <- regmatches(conditionMessage(condition), regexec(pattern, conditionMessage(condition)))[[1]]
+      if (length(found) == 2) return(found[2])
+    }
+    NULL
+  }
+
   # Runs `code` in `env` as the console would, printing each visible value. Messages and warnings go to
   # standard error as the console words them. Returns the first failure, or NULL.
   evaluate <- function(code, env) {
@@ -340,6 +357,8 @@
       return(list(error = paste0("Error: ", sub("^<text>:", "line ", conditionMessage(exprs)))))
     }
     for (expr in exprs) {
+      # A failed download's console warning waits until its error is known, since its words replace it.
+      held <- character()
       failed <- tryCatch({
         reader$binding <- NULL
         reader$call <- NULL
@@ -355,17 +374,26 @@
           cat(conditionMessage(m), file = stderr())
           invokeRestart("muffleMessage")
         }, warning = function(w) {
-          cat(describe("Warning", w), "\n", sep = "", file = stderr())
+          if (grepl(unread_url_warning, conditionMessage(w))) {
+            held <<- c(held, describe("Warning", w))
+          } else {
+            cat(describe("Warning", w), "\n", sep = "", file = stderr())
+          }
           invokeRestart("muffleWarning")
         })
         NULL
       }, error = function(e) {
+        unread <- read_unread_url(e)
+        if (!is.null(unread)) return(list(error = describe("Error", e), unread = unread))
         note <- explain(e)
         text <- describe("Error", e)
         package <- if (inherits(e, "packageNotFoundError") && is.character(e$package) &&
             length(e$package) == 1 && !is.na(e$package) && nzchar(e$package)) e$package else NULL
         list(error = if (is.null(note)) text else paste0(text, "\n", note), package = package)
       })
+      if (is.null(failed$unread)) {
+        for (warning in held) cat(warning, "\n", sep = "", file = stderr())
+      }
       if (!is.null(failed)) return(failed)
     }
     NULL

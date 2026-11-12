@@ -119,6 +119,21 @@ describe('readRunOutcome', () => {
       package: {ecosystem: 'cran', name: 'notapackagedynamicanywhere'}
     });
   });
+
+  test('reads the web address a failed read named, for the lane to word', () => {
+    expect(
+      readRunOutcome(
+        list({
+          error: strings('Error in file(file, "rt"): cannot open'),
+          unread: strings('https://x.test/a.csv')
+        })
+      )
+    ).toEqual({
+      error: 'Error in file(file, "rt"): cannot open',
+      fileControls: undefined,
+      unread: 'https://x.test/a.csv'
+    });
+  });
   test.each(['shared', 'R-only'] as const)(
     'R export names preserve an own __proto__ entry for %s values',
     kind => {

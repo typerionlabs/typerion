@@ -58,12 +58,21 @@ export function readRunOutcome(
       readonly code: Readonly<Record<string, string>>;
       readonly table?: NativeTable;
     }
-  | {readonly error: string; readonly package?: MissingPackage}
+  | {
+      readonly error: string;
+      readonly package?: MissingPackage;
+      /** The web address a read of failed, as webR words it, which the lane words instead. */
+      readonly unread?: string;
+    }
 ) & {readonly fileControls: readonly NativeFileControl[] | undefined} {
   const members = readMembers(node);
   const fileControls = readFileControls(members.get('fileControls'));
   const error = members.get('error')?.values?.[0];
   if (typeof error === 'string') {
+    const unread = members.get('unread')?.values?.[0];
+    if (typeof unread === 'string') {
+      return {error, fileControls, unread};
+    }
     const name = members.get('package')?.values?.[0];
     const parsed = v.safeParse(missingPackageSchema, {ecosystem: 'cran', name});
     return parsed.success ? {error, fileControls, package: parsed.output} : {error, fileControls};

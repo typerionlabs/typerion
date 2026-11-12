@@ -16,6 +16,7 @@ import {readRValue, writeRLiteral} from '#/sandbox/r/rValues.ts';
 import type {RJsNode} from '#/sandbox/r/rValues.ts';
 import {loadWebR} from '#/sandbox/r/webR.ts';
 import {attachTableColumns} from '#/sandbox/tableColumns.ts';
+import {describeUnreadUrl} from '#/sandbox/urlReads.ts';
 import type {RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 
 /*
@@ -71,6 +72,50 @@ describe('R cells, with webR live from its CDN', () => {
         [['stars-from-url', '']]
       );
       expect(readExports(results[0])).toEqual([['peak', '500']]);
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'word a read no answer came back from, name the status of one the site refused, and leave tryCatch catching',
+    async () => {
+      const origin = inject('beaconOrigin');
+      const blocked = `${origin}/private-stars.csv`;
+      const missing = `${origin}/missing-stars.csv`;
+      const unreachable = 'http://127.0.0.1:1/stars.csv';
+      const {results} = await runShared([
+        {name: 'blocked-csv', language: 'r', source: `stars <- read.csv(${JSON.stringify(blocked)})\n`},
+        {name: 'blocked-lines', language: 'r', source: `stars <- readLines(${JSON.stringify(blocked)})\n`},
+        {
+          name: 'blocked-download',
+          language: 'r',
+          source: `download.file(${JSON.stringify(blocked)}, tempfile(), quiet = TRUE)\n`
+        },
+        {
+          name: 'unreachable-url',
+          language: 'r',
+          source: `con <- url(${JSON.stringify(unreachable)})\nstars <- readLines(con)\n`
+        },
+        {name: 'missing-csv', language: 'r', source: `stars <- read.csv(${JSON.stringify(missing)})\n`},
+        {
+          name: 'caught',
+          language: 'r',
+          source: `#' @export\ncaught <- tryCatch({ read.csv(${JSON.stringify(blocked)}); 'read' }, error = function(e) 'caught')\n`
+        }
+      ]);
+      const errors = Object.fromEntries(
+        results.map(result => [result.name, result.type === 'cell-failed' ? result.error : ''])
+      );
+
+      expect(errors).toEqual({
+        'blocked-csv': `Error: ${describeUnreadUrl(blocked)}`,
+        'blocked-lines': `Error: ${describeUnreadUrl(blocked)}`,
+        'blocked-download': `Error: ${describeUnreadUrl(blocked)}`,
+        'unreachable-url': `Error: ${describeUnreadUrl(unreachable)}`,
+        'missing-csv': `Error: \`${missing}\` answered with status 404, so it couldn't be read.`,
+        caught: ''
+      });
+      expect(readExports(results.find(result => result.name === 'caught'))).toEqual([['caught', '"caught"']]);
     },
     WEBR_TEST_TIMEOUT_MS
   );
