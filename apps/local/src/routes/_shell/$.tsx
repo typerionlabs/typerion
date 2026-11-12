@@ -1,6 +1,7 @@
 import {createFileRoute, notFound} from '@tanstack/react-router';
 
-import {PageNotFound} from '#/PageNotFound.tsx';
+import {computePageTitle} from '#/lib/pageTitle.ts';
+import {PAGE_NOT_FOUND_TITLE, PageNotFound} from '#/PageNotFound.tsx';
 
 /*
  * Components.
@@ -8,6 +9,7 @@ import {PageNotFound} from '#/PageNotFound.tsx';
 
 /** Any address no page answers, inside the shell, and answered with a 404. */
 export const Route = createFileRoute('/_shell/$')({
+  head: () => ({meta: [{title: computePageTitle(PAGE_NOT_FOUND_TITLE)}]}),
   loader: () => {
     throw notFound();
   },

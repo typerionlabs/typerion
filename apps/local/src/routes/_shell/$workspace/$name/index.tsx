@@ -1,7 +1,8 @@
 import {createFileRoute, notFound} from '@tanstack/react-router';
 
+import {computePageTitle} from '#/lib/pageTitle.ts';
 import {LibraryPage} from '#/LibraryPage.tsx';
-import {PageNotFound} from '#/PageNotFound.tsx';
+import {PAGE_NOT_FOUND_TITLE, PageNotFound} from '#/PageNotFound.tsx';
 
 /*
  * Components.
@@ -21,7 +22,9 @@ export const Route = createFileRoute('/_shell/$workspace/$name/')({
     }
     return answer;
   },
-  head: ({loaderData}) => ({meta: loaderData === undefined ? [] : [{title: loaderData.article.title}]}),
+  head: ({loaderData}) => ({
+    meta: [{title: computePageTitle(loaderData?.article.title ?? PAGE_NOT_FOUND_TITLE)}]
+  }),
   component: LibraryRoute,
   // Its own, so the page draws in the shell's place for a page rather than in place of the shell.
   notFoundComponent: PageNotFound

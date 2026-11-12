@@ -17,6 +17,9 @@ const SIDEBAR_GEOMETRY_TOLERANCE_PX = 0.5;
 /** A draft's address, whose id also names its sandbox. */
 const EDIT_PATH = /\/drafts\/([a-z2-7]+)\/edit$/;
 
+/** The unknown page's title as the server writes it, which may escape the apostrophe. */
+const SERVER_NOT_FOUND_TITLE = /<title>This page doesn(?:'|&#x27;|&#39;)t exist · Typerion<\/title>/;
+
 /*
  * Tests.
  */
@@ -115,16 +118,30 @@ test('the default sidebar paints its kept row before hydration without moving it
   }
 });
 
+test("a tab names the page it shows, and a draft's follows its title as it's typed", async ({page}) => {
+  await gotoHydrated(page, '/');
+  await expect(page).toHaveTitle('Typerion');
+  await (await openSidebar(page)).getByRole('button', {name: 'New notebook', exact: true}).click();
+  await expect(page).toHaveTitle('Untitled · Typerion');
+  await page.getByRole('textbox', {name: 'Title'}).fill('Tide tables');
+  await expect(page).toHaveTitle('Tide tables · Typerion');
+  await page.goBack();
+  await expect(page).toHaveTitle('Typerion');
+});
+
 test('a draft address opens its editor, and an unknown one offers a way home', async ({page}, testInfo) => {
   await page.goto('/drafts/abcdefghijklmnop');
   await expect(page).toHaveURL(/\/drafts\/abcdefghijklmnop\/edit$/);
   await expect(page.getByRole('heading', {name: "This notebook doesn't exist"})).toBeVisible();
   await expect(page.locator('[data-page-bar]').getByText('Not found', {exact: true})).toBeVisible();
+  await expect(page).toHaveTitle('Not found · Typerion');
   // Caret hiding edits input styles while these screenshots can overlap hydration.
   await page.screenshot({path: testInfo.outputPath('missing-draft.png'), fullPage: true, caret: 'initial'});
 
   const missing = await page.goto('/no/such/page');
   expect(missing?.status()).toBe(404);
+  // The server names this page itself, before any script runs.
+  expect(await missing?.text()).toMatch(SERVER_NOT_FOUND_TITLE);
   await expect(
     page.locator('[data-page-bar]').getByText("This page doesn't exist", {exact: true})
   ).toBeVisible();

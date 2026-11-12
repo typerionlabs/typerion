@@ -28,7 +28,7 @@ test("a library article's text is in the page the server sends, before any code 
 
   expect(response.status()).toBe(200);
   const html = await response.text();
-  expect(html).toContain(STARS_TITLE);
+  expect(html).toContain(`<title>${STARS_TITLE} · Typerion</title>`);
   expect(html).toContain(STARS_OPENING);
 });
 

@@ -7,6 +7,7 @@ import {parsePackageStores} from '@typerionlabs/runtime/schemas';
 import {createElement} from 'react';
 
 import {computeSandboxOrigin} from '#/lib/origins.ts';
+import {computePageTitle} from '#/lib/pageTitle.ts';
 
 /*
  * Helpers.
@@ -23,6 +24,11 @@ export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
     paths: {home: '/', edit: id => `/drafts/${id}/edit`},
     navigate,
     usePathname,
+    // The server names only the pages it knows. A draft's
+    // name lives in this browser, so the tab follows it here.
+    onPageTitleChange: title => {
+      document.title = computePageTitle(title);
+    },
     Script: ScriptOnce,
     sandboxOrigin: notebookId => computeSandboxOrigin(notebookId, new URL(window.location.href)),
     // The app keeps no cookies, so a sandbox at another port of its tailnet name reaches nothing of it.
