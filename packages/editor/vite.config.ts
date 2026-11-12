@@ -40,7 +40,6 @@ const NODE_SUITES = [
   'src/savedInstall.test.ts',
   'src/ReadCodeBlock.server.test.tsx',
   'src/state/text.test.ts',
-  'src/sandboxFreshness.test.ts',
   'src/rLanguage.test.ts',
   'src/rPackageChecks.test.ts',
   'src/rTableLanguage.test.ts',
@@ -56,7 +55,8 @@ const NODE_SUITES = [
   'src/TextProse.server.test.tsx',
   'src/lib/draftText.test.ts',
   'src/lib/notebookDownload.test.ts',
-  'src/lib/sourceCoordinates.test.ts'
+  'src/lib/sourceCoordinates.test.ts',
+  'src/sandboxPagesBuild.test.ts'
 ];
 
 /*
@@ -64,6 +64,8 @@ const NODE_SUITES = [
  */
 
 export default defineConfig({
+  // The browser suites run cells in the runtime's pages, built first and cached.
+  run: {tasks: {suites: {command: 'vp test', dependsOn: ['@typerionlabs/runtime#build']}}},
   server: {fs: {allow: [searchForWorkspaceRoot(PACKAGE_ROOT), KATEX_FONT_DIR]}},
   // Bundled before the first test loads, since a dependency found mid-run reloads the page under it.
   optimizeDeps: {

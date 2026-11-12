@@ -67,7 +67,7 @@
     "codegen": "panda codegen && panda lib",
     "dev": "panda codegen && panda lib --watch",
     "storybook": "panda codegen && storybook dev --host 127.0.0.1 --port 6007 --exact-port",
-    "test": "vp test",
+    "test": "vp run suites",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

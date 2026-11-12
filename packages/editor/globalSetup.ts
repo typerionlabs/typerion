@@ -1,7 +1,5 @@
-import {spawnSync} from 'node:child_process';
 import {createServer} from 'node:http';
 import type {IncomingMessage, ServerResponse} from 'node:http';
-import {fileURLToPath} from 'node:url';
 
 import {
   computeSandboxPolicy,
@@ -12,8 +10,6 @@ import {
 } from '@typerionlabs/runtime/pages';
 import type {SandboxConfig} from '@typerionlabs/runtime/pages';
 import type {TestProject} from 'vite-plus/test/node';
-
-import {checkSandboxNeedsBuild} from '#/sandboxFreshness.ts';
 
 /*
  * Constants.
@@ -27,15 +23,15 @@ const SANDBOX_PORT_OFFSET = 1;
 
 /**
  * Serves the runtime's built sandbox pages on every `*.localhost` host, as a host app does, so a browser
- * suite can run cells for real. Stale or missing pages are built first.
- * @sideEffect Builds stale runtime pages, and serves them until the returned teardown.
+ * suite can run cells for real. The suites task builds them first.
+ * @sideEffect Serves the pages until the returned teardown.
+ * @throws When a configured page isn't built.
  */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
-  if (checkSandboxNeedsBuild(fileURLToPath(new URL('../../', import.meta.url)), SANDBOX_DIR)) {
-    const built = spawnSync('bun', ['run', '--filter', '@typerionlabs/runtime', 'build'], {stdio: 'inherit'});
-    if (built.status !== 0) {
-      throw new Error('The runtime’s sandbox pages didn’t build, so no browser suite can run a cell.');
-    }
+  if (CONFIGURED_PAGE_PATHS.some(pagePath => readSandboxFile(pagePath) === undefined)) {
+    throw new Error(
+      `The sandbox pages aren't built at ${SANDBOX_DIR}. Run \`bun run --filter @typerionlabs/runtime build\`.`
+    );
   }
   const {host, port} = project.config.api;
   if (port === undefined) {
