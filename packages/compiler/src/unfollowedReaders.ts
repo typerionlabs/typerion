@@ -8,11 +8,18 @@ import {blankRStringsAndComments} from '@typerionlabs/format/cells';
 
 import {computeCellModule} from '#/pythonChecker/pythonProject.ts';
 import type {LanguageQuestion} from '#/types/checker.ts';
-import type {UnfollowedReader} from '#/types/language.ts';
+import type {CellSpan, UnfollowedReader} from '#/types/language.ts';
 
 /*
  * Types.
  */
+
+/** An R cell that reads a name, with where it first does, which a search lists it at. */
+export type RReader = UnfollowedReader & {
+  readonly kind: 'r';
+  readonly source: string;
+  readonly span: CellSpan;
+};
 
 /**
  * What a sentence about unfollowed readers names: its subject, such as "The R cells", the cells in the
@@ -29,9 +36,6 @@ export type ReaderParts = {
  */
 
 const KIND_NAMES = {sql: 'SQL', r: 'R'} as const;
-
-/** Where one cell's author changes the name by hand. */
-const SINGLE_PLACES = {sql: 'in the query', r: 'in the cell'} as const;
 
 /** The most cells a refusal names before it counts the rest. */
 const MAX_NAMED = 3;
@@ -53,15 +57,18 @@ export function listRReaders(
   cells: LanguageQuestion['notebook']['cells'],
   owner: string,
   name: string
-): readonly UnfollowedReader[] {
+): readonly RReader[] {
   const read = new RegExp(
     `(?<![\\w.])cell\\.${escapeRegExp(computeCellModule(owner))}:::?${escapeRegExp(name)}(?![\\w.])`
   );
-  return cells.flatMap(cell =>
-    cell.language === 'r' && read.test(blankRStringsAndComments(cell.source))
-      ? [{cell: cell.name, kind: 'r' as const}]
-      : []
-  );
+  return cells.flatMap(cell => {
+    const first = cell.language === 'r' ? read.exec(blankRStringsAndComments(cell.source)) : null;
+    if (first === null) {
+      return [];
+    }
+    const span = {from: first.index, to: first.index + first[0].length};
+    return [{cell: cell.name, kind: 'r' as const, source: cell.source, span}];
+  });
 }
 
 /**
@@ -89,27 +96,30 @@ export function describeUnfollowedReaders(readers: readonly UnfollowedReader[]):
     return undefined;
   }
   if (readers.length === 1) {
-    return `${subject} ${quoteCellName(first.cell)} reads this name in a way a rename can't follow. Change the name ${SINGLE_PLACES[first.kind]} and here by hand.`;
+    return `${subject} ${shortenCellName(first.cell)} reads this name in a way a rename can't follow. Change it in that cell by hand first, then rename it here.`;
   }
-  return `${subject} ${listCellNames(named, more)} read this name in a way a rename can't follow. Change the name in each and here by hand.`;
+  return `${subject} ${listCellNames(named, more)} read this name in a way a rename can't follow. Change it in those cells by hand first, then rename it here.`;
 }
 
-/** Names, then how many more: "`a` and `b`", "`a`, `b` and `c`", "`a`, `b`, `c` and 2 more". */
+/** Names, then how many more: "a and b", "a, b and c", "a, b, c and 2 more". */
 function listCellNames(named: readonly UnfollowedReader[], more: number): string {
-  const names = named.map(reader => quoteCellName(reader.cell));
+  const names = named.map(reader => shortenCellName(reader.cell));
   if (more > 0) {
     return `${names.join(', ')} and ${more} more`;
   }
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
 }
 
-/** A cell's name in backticks, cut in its middle past `MAX_QUOTED_LENGTH`. */
-function quoteCellName(name: string): string {
+/**
+ * A cell's name as plain text, since a refusal shows as
+ * it's written, cut in its middle past `MAX_QUOTED_LENGTH`.
+ */
+function shortenCellName(name: string): string {
   if (name.length <= MAX_QUOTED_LENGTH) {
-    return `\`${name}\``;
+    return name;
   }
   const kept = Math.floor((MAX_QUOTED_LENGTH - 1) / 2);
-  return `\`${name.slice(0, kept)}…${name.slice(-kept)}\``;
+  return `${name.slice(0, kept)}…${name.slice(-kept)}`;
 }
 
 function escapeRegExp(text: string): string {

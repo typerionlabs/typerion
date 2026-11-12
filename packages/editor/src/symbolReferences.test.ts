@@ -17,8 +17,22 @@ import type {CellLanguageService, SymbolReferences} from '#/types/language.ts';
 const FOUND: SymbolReferences = {
   name: 'speed',
   references: [
-    {cellName: 'config', span: {from: 0, to: 5}, line: 1, text: 'speed', match: {from: 0, to: 5}},
-    {cellName: 'use', span: {from: 8, to: 13}, line: 2, text: 'speed * 2', match: {from: 0, to: 5}}
+    {
+      cellName: 'config',
+      scope: 'place',
+      span: {from: 0, to: 5},
+      line: 1,
+      text: 'speed',
+      match: {from: 0, to: 5}
+    },
+    {
+      cellName: 'use',
+      scope: 'place',
+      span: {from: 8, to: 13},
+      line: 2,
+      text: 'speed * 2',
+      match: {from: 0, to: 5}
+    }
   ],
   unlisted: []
 };
@@ -144,15 +158,15 @@ test('destroying the editor releases a pending references response without annou
 test('the closing line names the cells no search can place, in the order given, as its announcement says', async () => {
   const cases = [
     {
-      unlisted: [{cell: 'reader', kind: 'r'}],
-      line: "The R cell reader also reads this name, but this search can't list where."
+      unlisted: [{cell: 'query', kind: 'sql'}],
+      line: "The SQL cell query also reads this name, but this search can't list where."
     },
     {
       unlisted: [
-        {cell: 'reader', kind: 'r'},
-        {cell: 'plot', kind: 'r'}
+        {cell: 'query', kind: 'sql'},
+        {cell: 'totals', kind: 'sql'}
       ],
-      line: "The R cells reader and plot also read this name, but this search can't list where."
+      line: "The SQL cells query and totals also read this name, but this search can't list where."
     },
     {
       unlisted: THREE_UNLISTED,
@@ -172,6 +186,30 @@ test('the closing line names the cells no search can place, in the order given, 
     expect(announce.mock.calls).toEqual([[`2 references to speed. ${line}`]]);
     view.destroy();
   }
+});
+
+test('an R cell is listed once, at its first read, with the note that says so, as its announcement says', async () => {
+  const firstRead = {
+    cellName: 'reader',
+    scope: 'cell',
+    span: {from: 5, to: 22},
+    line: 1,
+    text: 'n <- cell.config::speed',
+    match: {from: 5, to: 22}
+  } as const;
+  const announce = vi.fn();
+  const {view, parent} = setUp(
+    vi.fn().mockResolvedValue({...FOUND, references: [...FOUND.references, firstRead]}),
+    announce
+  );
+  await openList(view, parent, 3);
+
+  const row = parent.querySelectorAll('ul button')[2];
+  expect(row?.getAttribute('aria-label')).toBe('reader, R cell, line 1: n <- cell.config::speed');
+  expect(row?.querySelector('.cm-typerion-references-line')?.textContent).toBe('R cell, line 1');
+  const note = "An R cell is listed once, where it first reads the name. Uses inside it aren't followed.";
+  expect(parent.querySelector('ul + p')?.textContent).toBe(note);
+  expect(announce.mock.calls).toEqual([[`3 references to speed. ${note}`]]);
 });
 
 test('a name in the closing line shows its cell from the top and closes the list', async () => {
@@ -236,15 +274,19 @@ test('Shift-Tab from a row closes the list and returns to the code', async () =>
  */
 
 /**
- * Opens the list at the cursor and waits for its rows, the first focused.
+ * Opens the list at the cursor and waits for its `count` rows, the first focused.
  * @sideEffect Focuses the editor and presses Shift-F12.
  */
-async function openList(view: EditorView, parent: HTMLElement): Promise<readonly HTMLButtonElement[]> {
+async function openList(
+  view: EditorView,
+  parent: HTMLElement,
+  count = FOUND.references.length
+): Promise<readonly HTMLButtonElement[]> {
   view.focus();
   await userEvent.keyboard('{Shift>}{F12}{/Shift}');
   return vi.waitFor(() => {
     const rows = [...parent.querySelectorAll<HTMLButtonElement>('li button')];
-    expect(rows).toHaveLength(FOUND.references.length);
+    expect(rows).toHaveLength(count);
     expect(document.activeElement).toBe(rows[0]);
     return rows;
   });

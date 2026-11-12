@@ -135,7 +135,7 @@ export function askPythonSymbol(
   if (question.feature === 'references') {
     const places = symbol.kind === 'found' ? computePythonReferences(symbol, project) : [];
     return {
-      answer: {feature: 'references', value: {places, unlisted: []}},
+      answer: {feature: 'references', value: {places, firstReads: [], unlisted: []}},
       shared: symbol.kind === 'found' ? symbol.shared : undefined
     };
   }

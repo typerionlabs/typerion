@@ -1,3 +1,5 @@
+import {findShareDefinition} from '@typerionlabs/format/cells';
+
 import {buildNotebook} from '#/buildNotebook.ts';
 import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
@@ -9,9 +11,9 @@ import {answerRDefinition} from '#/rDefinition.ts';
 import {readSqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
 import type {CheckerPort, CheckerRequest, LanguageAnswer, LanguageQuestion} from '#/types/checker.ts';
 import type {DependencyResolution, DependencyResolver} from '#/types/compile.ts';
-import type {UnfollowedReader} from '#/types/language.ts';
 import type {PythonSharedTypes} from '#/types/python.ts';
 import {describeUnfollowedReaders, listRReaders} from '#/unfollowedReaders.ts';
+import type {RReader} from '#/unfollowedReaders.ts';
 
 /**
  * Answers the page's checks and language questions from inside the worker. A compiler load that failed
@@ -163,10 +165,16 @@ async function askPythonCell(tools: CompileTools, question: LanguageQuestion): P
 async function askCodeCell(tools: CompileTools, question: LanguageQuestion): Promise<LanguageAnswer> {
   const compilers = readCompilers(tools);
   const pythonTypes = await compilers.checkPython(question.notebook);
-  const answer = answerLanguageQuestion(tools, question, pythonTypes);
   if (question.feature !== 'rename' && question.feature !== 'references') {
-    return answer;
+    return answerLanguageQuestion(tools, question, pythonTypes);
   }
+  // A name a Python cell shares is asked about where Python writes it, so the search or rename reaches
+  // every language from whichever cell it starts in.
+  const shared = readPythonShareAt(tools, question, pythonTypes);
+  if (shared !== undefined) {
+    return askPythonCell(tools, {...question, ...shared});
+  }
+  const answer = answerLanguageQuestion(tools, question, pythonTypes);
   const exported = readExportAt(tools, question, pythonTypes);
   if (exported === undefined) {
     return answer;
@@ -175,7 +183,10 @@ async function askCodeCell(tools: CompileTools, question: LanguageQuestion): Pro
   const readers = listRReaders(question.notebook.cells, exported.cell, exported.name);
   const own = withReaders(question, answer, readers);
   if (question.feature === 'references') {
-    return mergeAnswers(question, own, {feature: 'references', value: {places: importers, unlisted: []}});
+    return mergeAnswers(question, own, {
+      feature: 'references',
+      value: {places: importers, firstReads: [], unlisted: []}
+    });
   }
   const changes = importers.map(({cell, source, spans}) => ({
     cell,
@@ -186,17 +197,21 @@ async function askCodeCell(tools: CompileTools, question: LanguageQuestion): Pro
 }
 
 /**
- * An answer that names every cell reading its name in a way no checker follows, its own and `readers`
- * together, in the notebook's order. A search lists them as unlisted, and a rename refuses for them.
- * Any other refusal stands as it is.
+ * An answer that takes in every R cell reading its name, which no checker follows, in the notebook's
+ * order. A search lists each once, where it first reads the name, and a rename refuses for them, with
+ * its own unfollowed readers. Any other refusal stands as it is.
  */
 function withReaders(
   question: LanguageQuestion,
   answer: LanguageAnswer,
-  readers: readonly UnfollowedReader[]
+  readers: readonly RReader[]
 ): LanguageAnswer {
   if (answer.feature === 'references') {
-    return mergeAnswers(question, answer, {feature: 'references', value: {places: [], unlisted: readers}});
+    const firstReads = readers.map(({cell, source, span}) => ({cell, source, spans: [span]}));
+    return mergeAnswers(question, answer, {
+      feature: 'references',
+      value: {places: [], firstReads, unlisted: []}
+    });
   }
   if (
     answer.feature !== 'rename' ||
@@ -206,7 +221,7 @@ function withReaders(
   }
   const order = question.notebook.cells.map(cell => cell.name);
   const own = answer.value.kind === 'refused' ? (answer.value.unfollowed ?? []) : [];
-  const unfollowed = [...own, ...readers].toSorted(
+  const unfollowed = [...own, ...readers.map(({cell, kind}) => ({cell, kind}))].toSorted(
     (left, right) => order.indexOf(left.cell) - order.indexOf(right.cell)
   );
   const reason = describeUnfollowedReaders(unfollowed);
@@ -232,6 +247,26 @@ function readExportAt(
   return {cell: owner.name, name: owner.source.slice(target.from, target.to)};
 }
 
+/** The Python cell and the place it writes the name TypeScript reads at the question's place, if any. */
+function readPythonShareAt(
+  tools: CompileTools,
+  question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
+  pythonTypes: PythonSharedTypes | undefined
+): {readonly cell: string; readonly offset: number} | undefined {
+  const definition = answerLanguageQuestion(
+    tools,
+    {feature: 'definition', notebook: question.notebook, cell: question.cell, offset: question.offset},
+    pythonTypes
+  );
+  const target = definition.feature === 'definition' ? definition.value[0] : undefined;
+  const owner = question.notebook.cells.find(cell => target?.kind === 'export' && cell.name === target.cell);
+  if (target?.kind !== 'export' || target.name === undefined || owner?.language !== 'py') {
+    return undefined;
+  }
+  const written = findShareDefinition(owner.source, target.name);
+  return written === undefined ? undefined : {cell: owner.name, offset: written.from};
+}
+
 /** One language's answer joined with another's, in the notebook's order. A refusal from either refuses. */
 function mergeAnswers(
   question: LanguageQuestion,
@@ -249,6 +284,7 @@ function mergeAnswers(
       feature: 'references',
       value: {
         places: [...first.value.places, ...second.value.places].toSorted(byOrder),
+        firstReads: [...first.value.firstReads, ...second.value.firstReads].toSorted(byOrder),
         unlisted: unlisted.toSorted(byOrder)
       }
     };

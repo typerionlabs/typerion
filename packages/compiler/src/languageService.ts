@@ -145,7 +145,7 @@ export function answerSharedSymbol(
   if (module === undefined || line === -1) {
     return question.feature === 'rename'
       ? {feature: 'rename', value: {kind: 'renamed', changes: []}}
-      : {feature: 'references', value: {places: [], unlisted: []}};
+      : {feature: 'references', value: {places: [], firstReads: [], unlisted: []}};
   }
   const position = {line, character: SHARED_DECLARATION_PREFIX.length};
   const canonicalFiles = QUERY_SCOPES.get(tools)?.files ?? program.files;
@@ -638,7 +638,7 @@ function answerOutsideExpression(question: LanguageQuestion): LanguageAnswer {
     case 'definition':
       return {feature: 'definition', value: []};
     case 'references':
-      return {feature: 'references', value: {places: [], unlisted: []}};
+      return {feature: 'references', value: {places: [], firstReads: [], unlisted: []}};
     case 'rename':
       return {
         feature: 'rename',

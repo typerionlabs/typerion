@@ -15,8 +15,22 @@ import type {CellLanguageService, SymbolReferences} from '#/types/language.ts';
 const FOUND: SymbolReferences = {
   name: 'speed',
   references: [
-    {cellName: 'config', span: {from: 0, to: 5}, line: 1, text: 'speed', match: {from: 0, to: 5}},
-    {cellName: 'use', span: {from: 8, to: 13}, line: 2, text: 'speed * 2', match: {from: 0, to: 5}}
+    {
+      cellName: 'config',
+      scope: 'place',
+      span: {from: 0, to: 5},
+      line: 1,
+      text: 'speed',
+      match: {from: 0, to: 5}
+    },
+    {
+      cellName: 'use',
+      scope: 'place',
+      span: {from: 8, to: 13},
+      line: 2,
+      text: 'speed * 2',
+      match: {from: 0, to: 5}
+    }
   ],
   unlisted: []
 };

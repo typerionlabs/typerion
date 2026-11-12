@@ -15,35 +15,37 @@ const LONG_NAME = 'a-cell-whose-name-runs-on-past-any-sentence-a-refusal-can-car
  */
 
 describe('describeUnfollowedReaders', () => {
-  it('names one cell with where to change it, by its kind', () => {
+  it('names one cell as plain text, with the order to change it in, by its kind', () => {
     expect(describeUnfollowedReaders([r('a')])).toBe(
-      "The R cell `a` reads this name in a way a rename can't follow. Change the name in the cell and here by hand."
+      "The R cell a reads this name in a way a rename can't follow. Change it in that cell by hand first, then rename it here."
     );
     expect(describeUnfollowedReaders([sql('a')])).toBe(
-      "The SQL cell `a` reads this name in a way a rename can't follow. Change the name in the query and here by hand."
+      "The SQL cell a reads this name in a way a rename can't follow. Change it in that cell by hand first, then rename it here."
     );
   });
 
   it('names two or three of one kind, then the first three and how many more', () => {
     expect(describeUnfollowedReaders([r('a'), r('b')])).toBe(
-      "The R cells `a` and `b` read this name in a way a rename can't follow. Change the name in each and here by hand."
+      "The R cells a and b read this name in a way a rename can't follow. Change it in those cells by hand first, then rename it here."
     );
     expect(describeUnfollowedReaders([sql('a'), sql('b'), sql('c')])).toBe(
-      "The SQL cells `a`, `b` and `c` read this name in a way a rename can't follow. Change the name in each and here by hand."
+      "The SQL cells a, b and c read this name in a way a rename can't follow. Change it in those cells by hand first, then rename it here."
     );
     expect(describeUnfollowedReaders([r('a'), r('b'), r('c'), r('d'), r('e')])).toBe(
-      "The R cells `a`, `b`, `c` and 2 more read this name in a way a rename can't follow. Change the name in each and here by hand."
+      "The R cells a, b, c and 2 more read this name in a way a rename can't follow. Change it in those cells by hand first, then rename it here."
     );
   });
 
   it('drops the language for mixed kinds, keeping the order it was given', () => {
     expect(describeUnfollowedReaders([sql('q'), r('b'), sql('c'), r('d')])).toBe(
-      "The cells `q`, `b`, `c` and 1 more read this name in a way a rename can't follow. Change the name in each and here by hand."
+      "The cells q, b, c and 1 more read this name in a way a rename can't follow. Change it in those cells by hand first, then rename it here."
     );
   });
 
   it('cuts a long cell name in its middle, keeping its start and its end', () => {
-    expect(describeUnfollowedReaders([r(LONG_NAME)])).toContain('`a-cell-whose-name-r…a-refusal-can-carry`');
+    expect(describeUnfollowedReaders([r(LONG_NAME)])).toContain(
+      'cell a-cell-whose-name-r…a-refusal-can-carry reads'
+    );
   });
 
   it('refuses nothing for no cells', () => {
@@ -52,7 +54,7 @@ describe('describeUnfollowedReaders', () => {
 });
 
 describe('listRReaders', () => {
-  it("finds the R cells that read a name, in the notebook's order, and never a string or a comment", () => {
+  it("finds the R cells that read a name, each at its first read, in the notebook's order, and never a string or a comment", () => {
     const cells = readRCells([
       ['late', 'count <- length(cell.source::rows)'],
       ['quoted', '# cell.source::rows\nlabel <- "cell.source::rows"'],
@@ -60,7 +62,10 @@ describe('listRReaders', () => {
       ['other', 'cell.source::row_count']
     ]);
 
-    expect(listRReaders(cells, 'source', 'rows').map(reader => reader.cell)).toEqual(['late', 'early']);
+    expect(listRReaders(cells, 'source', 'rows').map(({cell, span}) => [cell, span])).toEqual([
+      ['late', {from: 16, to: 33}],
+      ['early', {from: 0, to: 18}]
+    ]);
   });
 });
 

@@ -22,6 +22,7 @@ export function computeCellReferences(
       .map(location => placeSpans(cell, files.get(location.path) ?? '', location))
   }));
   return {
+    firstReads: [],
     places: placed.flatMap(({cell, found}) =>
       groupSpans(
         cell,

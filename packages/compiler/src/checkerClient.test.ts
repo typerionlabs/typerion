@@ -484,7 +484,7 @@ export const exact: 42 = answer;
         value: {
           kind: 'refused',
           reason:
-            "The R cell `other` reads this name in a way a rename can't follow. Change the name in the cell and here by hand.",
+            "The R cell other reads this name in a way a rename can't follow. Change it in that cell by hand first, then rename it here.",
           unfollowed: [{cell: 'other', kind: 'r'}]
         }
       });
@@ -525,7 +525,7 @@ select * from cell.orbit
       value: {
         kind: 'refused',
         reason:
-          "The cells `first`, `reader` and `second` read this name in a way a rename can't follow. Change the name in each and here by hand.",
+          "The cells first, reader and second read this name in a way a rename can't follow. Change it in those cells by hand first, then rename it here.",
         unfollowed: [
           {cell: 'first', kind: 'sql'},
           {cell: 'reader', kind: 'r'},
@@ -535,7 +535,49 @@ select * from cell.orbit
     });
   });
 
-  it("lists a name's verified places and names apart the R cell that reads it, from either language", async () => {
+  it('follows a TypeScript reader of a Python name to its owner, for references and rename alike', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const withR = withReader(SHARED, 'r', 'count <- length(cell.owner::rows)');
+    const use = SHARED.cells.find(each => each.name === 'use')?.source ?? '';
+    const at = {cell: 'use', offset: use.lastIndexOf('rows') + 1};
+
+    const found = await checker.references({notebook: withR, ...at});
+    const renamed = await checker.rename({notebook: SHARED, ...at}, 'items');
+    const refused = await checker.rename({notebook: withR, ...at}, 'items');
+
+    expect(found.kind === 'answered' ? found.value.places.map(each => each.cell) : []).toEqual([
+      'owner',
+      'use'
+    ]);
+    expect(found.kind === 'answered' ? found.value.firstReads.map(each => each.cell) : []).toEqual(['other']);
+    expect(
+      renamed.kind === 'answered' && renamed.value.kind === 'renamed'
+        ? renamed.value.changes.map(change => applyEdits(change.source, change.edits))
+        : []
+    ).toEqual([
+      "items = [1, 2]\n__all__ = ['items']",
+      "import {items} from 'cell:owner';\n\nexport const count = items.length;"
+    ]);
+    expect(refused).toMatchObject({
+      kind: 'answered',
+      value: {kind: 'refused', unfollowed: [{cell: 'other', kind: 'r'}]}
+    });
+  });
+
+  it('lets the rename through once the R cell reads the new name, as its refusal tells the author to', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const changed = withReader(SHARED, 'r', 'count <- length(cell.owner::items)');
+    const use = SHARED.cells.find(each => each.name === 'use')?.source ?? '';
+
+    const renamed = await checker.rename(
+      {notebook: changed, cell: 'use', offset: use.lastIndexOf('rows') + 1},
+      'items'
+    );
+
+    expect(renamed).toMatchObject({kind: 'answered', value: {kind: 'renamed'}});
+  });
+
+  it("lists a name's verified places, and the R cell that reads it once, at its first read, from either language", async () => {
     checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
     const cases = [
       {
@@ -558,7 +600,12 @@ select * from cell.orbit
         cell,
         reader
       ]);
-      expect(found.kind === 'answered' ? found.value.unlisted : []).toEqual([{cell: 'other', kind: 'r'}]);
+      const other = notebook.cells.find(each => each.name === 'other')?.source ?? '';
+      const read = other.indexOf('cell.');
+      expect(found.kind === 'answered' ? found.value.firstReads : []).toEqual([
+        {cell: 'other', source: other, spans: [{from: read, to: other.indexOf(')')}]}
+      ]);
+      expect(found.kind === 'answered' ? found.value.unlisted : []).toEqual([]);
     }
   });
 

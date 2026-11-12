@@ -87,9 +87,16 @@ export type CellReferences = {
 /** A cell that reads a renamed name in a way no checker follows, by the kind of cell it is. */
 export type UnfollowedReader = {readonly cell: string; readonly kind: 'sql' | 'r'};
 
-/** A search's answer: each cell's places, and the cells that read the name where no search can list. */
+/**
+ * A search's answer: each cell's places, each R cell once where it first reads the name, and the cells
+ * that read the name where no search can list.
+ */
 export type ReferencesAnswer = {
   readonly places: readonly CellReferences[];
+  /**
+   * A bare name in R can also be a data frame's column, so an R cell's uses past its first aren't followed.
+   */
+  readonly firstReads: readonly CellReferences[];
   readonly unlisted: readonly UnfollowedReader[];
 };
 

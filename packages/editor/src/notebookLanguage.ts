@@ -7,7 +7,7 @@ import {listBuiltInExports} from '@typerionlabs/compiler';
 import type {CellEdit, CellSpan, DefinitionTarget, ReferencesAnswer} from '@typerionlabs/compiler';
 import type {NotebookChecker} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook} from '@typerionlabs/format';
-import {readRNameAt} from '@typerionlabs/format/cells';
+import {findShareDefinition, readRNameAt} from '@typerionlabs/format/cells';
 import type {RAnswer, RQuestion} from '@typerionlabs/runtime';
 
 import {readRNamespaceCompletions} from '#/rNamespaceCompletions.ts';
@@ -72,6 +72,9 @@ const CHANGED_WHILE_RENAMING = 'The notebook changed while renaming. Rename agai
 
 const CHANGED_WHILE_FINDING = 'The notebook changed while finding references. Find them again.';
 
+/** The `cell.x::` or `cell.x:::` an R cell reads a name through. */
+const R_NAMESPACE_PREFIX = /^.*:::?/;
+
 const NO_DEFINITION = 'There’s no definition to go to here.';
 
 const DECLARED_ELSEWHERE = 'This is defined in a package’s or the language’s types, which don’t open here.';
@@ -92,16 +95,6 @@ const LANGUAGE_NAMES: Readonly<Record<Cell['language'], string>> = {
 const BUILT_IN_SPECIFIERS: readonly ImportableSpecifier[] = Object.keys(listBuiltInExports()).map(
   specifier => ({specifier, detail: 'built-in'})
 );
-
-/**
- * The ways a Python or R cell writes a name at the start of a line, most telling first: a `def` or
- * `class`, an assignment, which Python may annotate, and R's `<-`. Each captures the name.
- */
-const SHARE_DEFINITIONS: readonly ((name: string) => RegExp)[] = [
-  name => new RegExp(String.raw`^(?:def|class)\s+(${name})\b`, 'dm'),
-  name => new RegExp(String.raw`^(${name})\s*(?::[^=\n]*)?=(?!=)`, 'dm'),
-  name => new RegExp(String.raw`^(${name})\s*<-`, 'dm')
-];
 
 /*
  * Helpers.
@@ -332,18 +325,25 @@ export function computeSymbolReferences(
   found: ReferencesAnswer,
   notebook: Notebook
 ): SymbolReferences | string {
-  if (!found.places.every(entry => readCellSource(notebook, entry.cell) === entry.source)) {
+  const entries = [
+    ...found.places.map(entry => ({...entry, scope: 'place' as const})),
+    ...found.firstReads.map(entry => ({...entry, scope: 'cell' as const}))
+  ];
+  if (!entries.every(entry => readCellSource(notebook, entry.cell) === entry.source)) {
     return CHANGED_WHILE_FINDING;
   }
   const order = new Map(notebook.cells.map((cell, index) => [cell.name, index]));
-  const references = found.places
+  const references = entries
     .toSorted((a, b) => (order.get(a.cell) ?? 0) - (order.get(b.cell) ?? 0))
-    .flatMap(entry => entry.spans.map(span => computeReference(entry.cell, entry.source, span)));
+    .flatMap(entry => entry.spans.map(span => computeReference(entry.cell, entry.source, span, entry.scope)));
   const [first] = references;
   if (first === undefined) {
     return NO_REFERENCES;
   }
-  return {name: first.text.slice(first.match.from, first.match.to), references, unlisted: found.unlisted};
+  const named = references.find(reference => reference.scope === 'place') ?? first;
+  // An R cell's first read marks `cell.x::name` whole, so its name is what follows `::`.
+  const name = named.text.slice(named.match.from, named.match.to).replace(R_NAMESPACE_PREFIX, '');
+  return {name, references, unlisted: found.unlisted};
 }
 
 /**
@@ -351,19 +351,7 @@ export function computeSymbolReferences(
  * cell's start when its text names none, as a name an R cell shares through a list may.
  */
 export function computeShareDefinition(source: string, name: string | undefined): CellSpan {
-  if (name === undefined) {
-    return {from: 0, to: 0};
-  }
-  // An R name may hold a `.`, which a pattern would read as any character.
-  const escaped = name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
-  const match = SHARE_DEFINITIONS.map(computePattern => computePattern(escaped).exec(source)).find(
-    found => found !== null
-  );
-  if (match?.indices?.[1] === undefined) {
-    return {from: 0, to: 0};
-  }
-  const [from, to] = match.indices[1];
-  return {from, to};
+  return (name === undefined ? undefined : findShareDefinition(source, name)) ?? {from: 0, to: 0};
 }
 
 /** The cells above `cellName`, as `cell:` specifiers, then the built-ins. Prose shares nothing to import. */
@@ -376,13 +364,19 @@ function listImportableSpecifiers(notebook: Notebook, cellName: string): readonl
   return [...cells, ...BUILT_IN_SPECIFIERS];
 }
 
-function computeReference(cellName: string, source: string, span: CellSpan): SymbolReference {
+function computeReference(
+  cellName: string,
+  source: string,
+  span: CellSpan,
+  scope: SymbolReference['scope']
+): SymbolReference {
   const lineStart = source.lastIndexOf('\n', span.from - 1) + 1;
   const nextBreak = source.indexOf('\n', span.from);
   const lineEnd = nextBreak === -1 ? source.length : nextBreak;
   const line = source.slice(0, lineStart).split('\n').length;
   return {
     cellName,
+    scope,
     span,
     line,
     text: source.slice(lineStart, lineEnd),

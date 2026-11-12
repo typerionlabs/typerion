@@ -74,6 +74,8 @@ export type CellLanguageService = {
 /** One place a symbol is used, as the references list shows it. */
 export type SymbolReference = {
   readonly cellName: string;
+  /** `cell` for an R cell listed once, where it first reads the name, since R's uses aren't followed. */
+  readonly scope: 'place' | 'cell';
   readonly span: CellSpan;
   /** One-based. */
   readonly line: number;

@@ -485,7 +485,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
     expect(ask(tools, {feature: 'rename', ...at('export const ro'), newName: 'records'})).toEqual({
       kind: 'refused',
       reason:
-        "The SQL cell `moons` reads this name in a way a rename can't follow. Change the name in the query and here by hand.",
+        "The SQL cell moons reads this name in a way a rename can't follow. Change it in that cell by hand first, then rename it here.",
       unfollowed: [{cell: 'moons', kind: 'sql'}]
     });
     expect(ask(tools, {feature: 'rename', ...at('export const pl'), newName: 'planets$'})).toEqual({
@@ -1224,7 +1224,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       expect(ask(tools, {feature: 'complete', ...at, triggerCharacter: undefined})).toBeUndefined();
       expect(ask(tools, {feature: 'signatureHelp', ...at, triggerCharacter: undefined})).toBeUndefined();
       expect(ask(tools, {feature: 'definition', ...at})).toEqual([]);
-      expect(ask(tools, {feature: 'references', ...at})).toEqual({places: [], unlisted: []});
+      expect(ask(tools, {feature: 'references', ...at})).toEqual({places: [], firstReads: [], unlisted: []});
       expect(ask(tools, {feature: 'rename', ...at, newName: 'year'}).kind).toBe('refused');
     });
   });

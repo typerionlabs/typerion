@@ -47,6 +47,10 @@ const REFERENCES_CLASS = 'cm-typerion-references';
 
 const UNLISTED_CLASS = 'cm-typerion-references-unlisted';
 
+/** Under a list with an R cell in it, which shows only where the cell first reads the name. */
+const FIRST_READ_NOTE =
+  "An R cell is listed once, where it first reads the name. Uses inside it aren't followed.";
+
 /** The list's rows, apart from the cells its closing line names. */
 const ROW_BUTTONS = 'ul button';
 
@@ -153,12 +157,16 @@ function describeCount(found: SymbolReferences): string {
   return `${count} ${count === 1 ? 'reference' : 'references'} to ${found.name}`;
 }
 
-/** What a screen reader hears once the list opens: its count, then the line naming the unlisted cells. */
+/**
+ * What a screen reader hears once the list opens: its count, the note on R cells when one is listed, then
+ * the line naming the unlisted cells.
+ */
 function describeFound(found: SymbolReferences): string {
   const line = computeUnlistedLine(found)
     .map(part => (typeof part === 'string' ? part : part.cell))
     .join('');
-  return line === '' ? describeCount(found) : `${describeCount(found)}. ${line}`;
+  const note = checkHasFirstRead(found) ? FIRST_READ_NOTE : '';
+  return [describeCount(found), note, line].filter(part => part !== '').join('. ');
 }
 
 /**
@@ -242,7 +250,7 @@ function renderList(open: OpenReferences, view: EditorView): HTMLElement {
     const button = document.createElement('button');
     button.type = 'button';
     button.append(renderEntry(reference));
-    button.setAttribute('aria-label', `${reference.cellName}, line ${reference.line}: ${reference.text}`);
+    button.setAttribute('aria-label', `${describePlace(reference)}: ${reference.text}`);
     button.addEventListener('click', () => {
       dismiss(view);
       service?.revealReference(reference);
@@ -250,7 +258,7 @@ function renderList(open: OpenReferences, view: EditorView): HTMLElement {
     item.append(button);
     list.append(item);
   }
-  root.append(heading, list, renderUnlisted(found, view));
+  root.append(heading, list, renderFirstReadNote(found), renderUnlisted(found, view));
   requestAnimationFrame(() => {
     if (root.isConnected) {
       (root.querySelector('button') ?? root).focus();
@@ -319,6 +327,31 @@ function renderUnlisted(found: SymbolReferences, view: EditorView): DocumentFrag
 }
 
 /**
+ * The note under a list with an R cell in it, or nothing.
+ * @sideEffect Creates DOM elements.
+ */
+function renderFirstReadNote(found: SymbolReferences): DocumentFragment {
+  const fragment = document.createDocumentFragment();
+  if (checkHasFirstRead(found)) {
+    const note = document.createElement('p');
+    note.textContent = FIRST_READ_NOTE;
+    fragment.append(note);
+  }
+  return fragment;
+}
+
+/** Where a reference sits, as a screen reader hears it: "highs, line 4", or "trend, R cell, line 2". */
+function describePlace(reference: SymbolReference): string {
+  return reference.scope === 'cell'
+    ? `${reference.cellName}, R cell, line ${reference.line}`
+    : `${reference.cellName}, line ${reference.line}`;
+}
+
+function checkHasFirstRead(found: SymbolReferences): boolean {
+  return found.references.some(reference => reference.scope === 'cell');
+}
+
+/**
  * An entry's face: the cell's name as its heading, the line beside it, quieter, and the line's code under
  * them with the name itself marked as the editor marks a selection.
  * @sideEffect Creates DOM elements.
@@ -331,7 +364,7 @@ function renderEntry(reference: SymbolReference): DocumentFragment {
   name.textContent = reference.cellName;
   const line = document.createElement('span');
   line.className = 'cm-typerion-references-line';
-  line.textContent = `line ${reference.line}`;
+  line.textContent = reference.scope === 'cell' ? `R cell, line ${reference.line}` : `line ${reference.line}`;
   heading.append(name, line);
   const code = document.createElement('code');
   const {from, to} = reference.match;

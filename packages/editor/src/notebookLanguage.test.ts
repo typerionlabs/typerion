@@ -5,7 +5,7 @@ import {expect, test, vi} from 'vitest';
 
 import {createDeferred} from '#/async.fixture.ts';
 import {searchNoNodes} from '#/host.fixture.ts';
-import {computeShareDefinition, computeSymbolReferences, createNotebookLanguage} from '#/notebookLanguage.ts';
+import {computeSymbolReferences, createNotebookLanguage} from '#/notebookLanguage.ts';
 
 /*
  * Types.
@@ -88,6 +88,7 @@ test("references list in the notebook's order, by line, with the name marked in 
         {cell: 'use', source: USE, spans: [{from: 48, to: 53}]},
         {cell: 'config', source: CONFIG, spans: [{from: 13, to: 18}]}
       ],
+      firstReads: [],
       unlisted: [{cell: 'reader', kind: 'r'}]
     },
     NOTEBOOK
@@ -98,6 +99,7 @@ test("references list in the notebook's order, by line, with the name marked in 
     references: [
       {
         cellName: 'config',
+        scope: 'place',
         span: {from: 13, to: 18},
         line: 1,
         text: 'export const speed = 3;',
@@ -105,6 +107,7 @@ test("references list in the notebook's order, by line, with the name marked in 
       },
       {
         cellName: 'use',
+        scope: 'place',
         span: {from: 48, to: 53},
         line: 3,
         text: 'console.log(speed * 2);',
@@ -115,9 +118,30 @@ test("references list in the notebook's order, by line, with the name marked in 
   });
 });
 
+test("an R cell's first read joins the references in the notebook's order, and names the name without its cell", () => {
+  const reader = 'n <- cell.config::speed';
+  const readerCell = {...computeCell('reader', 'md', reader), language: 'r', shares: undefined} as const;
+  const notebook = {...NOTEBOOK, cells: [readerCell, ...NOTEBOOK.cells]};
+  const firstReads = [{cell: 'reader', source: reader, spans: [{from: 5, to: 23}]}];
+
+  const withPlaces = computeSymbolReferences(
+    {places: [{cell: 'config', source: CONFIG, spans: [{from: 13, to: 18}]}], firstReads, unlisted: []},
+    notebook
+  );
+  const alone = computeSymbolReferences({places: [], firstReads, unlisted: []}, notebook);
+
+  expect(
+    typeof withPlaces === 'string' ? [] : withPlaces.references.map(each => [each.cellName, each.scope])
+  ).toEqual([
+    ['reader', 'cell'],
+    ['config', 'place']
+  ]);
+  expect(typeof alone === 'string' ? alone : alone.name).toBe('speed');
+});
+
 test('references found in a cell that has changed since are refused, not shown at moved offsets', () => {
   const found = computeSymbolReferences(
-    {places: [{cell: 'config', source: 'older text', spans: []}], unlisted: []},
+    {places: [{cell: 'config', source: 'older text', spans: []}], firstReads: [], unlisted: []},
     NOTEBOOK
   );
 
@@ -182,15 +206,6 @@ test('a cell imports only the cells above it, never prose, and then the built-in
   expect(builtIns).toContainEqual({specifier: 'typerion:signal', detail: 'built-in'});
   expect(builtIns).toContainEqual({specifier: 'typerion:view', detail: 'built-in'});
   expect(builtIns.every(entry => entry.detail === 'built-in')).toBe(true);
-});
-
-test("a name another language shares is found at its assignment, its `def`, or R's `<-`", () => {
-  const source = 'rate.max <- 3\nlimit: int = 4\nlimits = 5\n\nclass Fit:\n    pass\n';
-
-  expect(computeShareDefinition(source, 'rate.max')).toEqual({from: 0, to: 8});
-  expect(computeShareDefinition(source, 'limit')).toEqual({from: 14, to: 19});
-  expect(computeShareDefinition(source, 'Fit')).toEqual({from: 47, to: 50});
-  expect(computeShareDefinition(source, 'missing')).toEqual({from: 0, to: 0});
 });
 
 test('external definition reserves its navigation during the gesture and opens only after the answer', async () => {
