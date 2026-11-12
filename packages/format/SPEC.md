@@ -529,8 +529,9 @@ A fence with the class `.references` holds the notebook's sources as BibTeX. Tex
 ### Lock
 
 A fence with the class `.lock` holds the package and notebook import lock as TOML. Typerion updates
-checked package pins and dependencies. Authors name Python distributions explicitly in `[pypi]`,
-never by guessing from an import. A writer uses the tag `toml`.
+checked package pins and dependencies. `[pypi]` names each Python distribution explicitly. A runner
+installs only what the lock names and never guesses a distribution from an import. A tool may write a
+pin when an author first imports a package. A writer uses the tag `toml`.
 
 ```toml
 [imports]
