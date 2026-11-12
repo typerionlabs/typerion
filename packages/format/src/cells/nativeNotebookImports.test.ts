@@ -90,6 +90,28 @@ describe('native notebook imports', () => {
     expect(rNames.map(({name, from, to}) => [name, r.slice(from, to)])).toEqual([['peak', 'peak']]);
   });
 
+  it('never judges an import a string holds, and still judges a real one right after it', () => {
+    const python = [
+      '"""How this cell uses the notebook:',
+      'from typerion.lab.peaks import scale',
+      '"""',
+      'from typerion.lab.peaks import peak',
+      "note = 'from typerion.lab.peaks import arrow'"
+    ].join('\n');
+
+    expect(
+      listNativeImportedNames(python, 'python').map(({name, from, to}) => [name, python.slice(from, to)])
+    ).toEqual([['peak', 'peak']]);
+  });
+
+  it("never judges an R read in a function's body on the line after its head", () => {
+    const r = ['f <- function(v)', '  typerion.lab.peaks::scale(v)', 'x <- typerion.lab.peaks::peak'].join(
+      '\n'
+    );
+
+    expect(listNativeImportedNames(r, 'r').map(({name}) => name)).toEqual(['peak']);
+  });
+
   it("reads an R cell's notebook reads where they are, never in a string or a comment", () => {
     const source = [
       'x <- typerion.examples.stars::stars',

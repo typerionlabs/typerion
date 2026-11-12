@@ -67,8 +67,15 @@ const PYTHON_NAMES_PATTERN = new RegExp(
 /** What makes the code after it on its line run only sometimes, in R: a function, an `if` or a loop. */
 const R_CONDITIONAL_PATTERN = /\b(?:function|if|for|while|repeat)\b|\\\(/;
 
-/** A Python comment, `#` to the line's end. */
-const PYTHON_COMMENT_PATTERN = /#[^\n]*/g;
+/**
+ * A Python string or comment: a triple-quoted string over any lines, a one-line string, or `#` to the
+ * line's end. An import inside one never runs.
+ */
+const PYTHON_STRING_OR_COMMENT_PATTERN =
+  /"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|#[^\n]*/g;
+
+/** A line that ends a function, `if` or loop's head, whose body R takes as the next line. */
+const R_OPEN_HEAD_PATTERN = /(?:\)|\belse|\brepeat)\s*$/;
 
 /** One name in an import's list, ahead of any `as` alias. */
 const IMPORTED_NAME_PATTERN = /[A-Za-z_][A-Za-z0-9_]*/y;
@@ -118,8 +125,8 @@ export function listNativeImportedNames(
       return [{specifier, name, from, to: from + name.length}];
     });
   }
-  // A comment blanked to spaces keeps every offset, and can't name or close an import's list.
-  const code = source.replaceAll(PYTHON_COMMENT_PATTERN, comment => ' '.repeat(comment.length));
+  // Strings and comments blanked to spaces keep every offset and line, so neither can name an import.
+  const code = source.replaceAll(PYTHON_STRING_OR_COMMENT_PATTERN, text => text.replaceAll(/[^\n]/g, ' '));
   return [...code.matchAll(PYTHON_NAMES_PATTERN)].flatMap(match => {
     const [whole, path = '', list = ''] = match;
     const specifier = readNativeNotebookSpecifier(path);
@@ -185,14 +192,18 @@ function readSpecifierOf(
 }
 
 /**
- * Whether R reaches `index` of `code` whenever the cell runs: outside any braces, and on a line that
- * starts no function, `if` or loop before it.
+ * Whether R reaches `index` of `code` whenever the cell runs: outside any braces, on a line that starts
+ * no function, `if` or loop before it, and not the body of one whose head ends the line before.
  */
 function checkIsRunAtTopLevel(code: string, index: number): boolean {
   const before = code.slice(0, index);
   const depth = before.split('{').length - before.split('}').length;
-  const line = before.slice(before.lastIndexOf('\n') + 1);
-  return depth === 0 && !R_CONDITIONAL_PATTERN.test(line);
+  const lineStart = before.lastIndexOf('\n') + 1;
+  const line = before.slice(lineStart);
+  const previous = before.slice(0, Math.max(lineStart - 1, 0)).trimEnd();
+  const head = previous.slice(previous.lastIndexOf('\n') + 1);
+  const isBody = R_CONDITIONAL_PATTERN.test(head) && R_OPEN_HEAD_PATTERN.test(head);
+  return depth === 0 && !R_CONDITIONAL_PATTERN.test(line) && !isBody;
 }
 
 /** Each name in a Python import's list, `a, b as c` or `(a, b)`, where it starts at `offset`. */

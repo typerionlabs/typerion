@@ -870,6 +870,7 @@ describe.shuffle('buildNotebook', () => {
           'export const peak = 500;',
           'export const rows = [{a: 1}];',
           'export const anything: any = 1;',
+          'export const unsure: unknown = 1;',
           'export const maybe: number | (() => number) = 1;',
           'export const when = new Date(0);',
           'export const record = {f: () => 1};',
@@ -885,7 +886,7 @@ describe.shuffle('buildNotebook', () => {
     const resolve: DependencyResolver = async specifier =>
       specifier === 'typerion:lab/peaks' ? {kind: 'notebook', snapshot: peaks} : {kind: 'missing'};
     const python =
-      'from typerion.lab.peaks import peak, rows, anything, maybe, when, record, scale, arrow, Model, helper, missing';
+      'from typerion.lab.peaks import peak, rows, anything, unsure, maybe, when, record, scale, arrow, Model, helper, missing';
     const notebook = readNotebookFile(
       [
         '---\ntyperion: 1\n---\n',
