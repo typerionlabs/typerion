@@ -52,6 +52,9 @@ const EDITOR_SITS_BELOW_APPS = {
   message: 'The editor builds on `format`, `compiler`, `runtime` and `ui`, and runs in the browser.'
 };
 
+/** The runtime's build, which writes the sandbox pages, run first and cached. */
+const PAGES_BUILD = '@typerionlabs/runtime#build';
+
 /*
  * Config.
  */
@@ -61,7 +64,14 @@ export default defineConfig({
     // The runtime's sandbox pages are current because a task's cache keeps only its last run's inputs,
     // so returning to older sources misses and rebuilds, and because a hit leaves its outputs as they
     // stand. Check both in the changelog before any Vite+ upgrade: a change to either serves stale pages.
-    cache: true
+    cache: true,
+    // The local app's tasks, which serve and test the runtime's sandbox pages, built first. They live
+    // here because the app's own config loads Panda's design system, which `prepare` builds, and a fresh
+    // checkout must load every config that declares tasks before `prepare` can run.
+    tasks: {
+      'local-dev-server': {command: 'vp dev', cwd: 'apps/local', dependsOn: [PAGES_BUILD], cache: false},
+      'local-suites': {command: 'vp test', cwd: 'apps/local', dependsOn: [PAGES_BUILD]}
+    }
   },
   staged: STAGED,
   fmt: {
