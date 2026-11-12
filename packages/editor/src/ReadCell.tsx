@@ -41,7 +41,7 @@ export function ReadCell({
   const showsCode = parts.includes('code');
   const showsOutput = parts.includes('output');
   const isShown = showsCode || showsOutput;
-  const view = computeViewFrame(cell, run, runtime.sandboxOrigin, runtime.runtimeKey);
+  const renderView = computeViewFrame(cell, run, runtime.sandboxOrigin, runtime.runtimeKey);
   const canStop = useIsLongRunning(run) && cell.language === 'py';
 
   return (
@@ -55,10 +55,10 @@ export function ReadCell({
     >
       {showsCode && <ReadSource cell={cell} />}
       <ReadProblems problems={problems} run={run} />
-      {view !== undefined && !showsOutput && (
+      {renderView !== undefined && !showsOutput && (
         <OutputBoundary cellName={cell.name} drawnFrom={[runtime.runtimeKey, cell.name]}>
           <div className={hiddenFrame} data-reader-hidden="true" aria-hidden="true" inert>
-            {view}
+            {renderView(undefined)}
           </div>
         </OutputBoundary>
       )}
@@ -69,7 +69,7 @@ export function ReadCell({
           marks={marks}
           run={run}
           runtime={runtime}
-          view={view}
+          renderView={renderView}
           canStop={canStop}
         />
       )}
@@ -117,7 +117,7 @@ function ReadOutput({
   marks,
   run,
   runtime,
-  view,
+  renderView,
   canStop
 }: {
   readonly entry: ArticleCell;
@@ -125,7 +125,7 @@ function ReadOutput({
   readonly marks: TextMarks;
   readonly run: CellRun;
   readonly runtime: ReaderRuntime;
-  readonly view: ReactNode;
+  readonly renderView: ((controls: ReactNode) => ReactNode) | undefined;
   readonly canStop: boolean;
 }) {
   const {cell} = entry;
@@ -158,9 +158,8 @@ function ReadOutput({
         ]}
       >
         <ReadProse entry={entry} prepared={prepared} output={run.text} marks={marks} />
-        {view === undefined && controls}
-        {view}
-        {view !== undefined && controls}
+        {renderView === undefined && controls}
+        {renderView?.(controls)}
         <ReadRunResult cell={cell} run={run} figure={figure} />
       </OutputBoundary>
       <ReadRunActions cellName={cell.name} run={run} canStop={canStop} runtime={runtime} />

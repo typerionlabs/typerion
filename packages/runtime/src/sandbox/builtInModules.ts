@@ -28,7 +28,7 @@ const NAMES_ONLY_PLACER: ControlPlacer = {
 const NAMES_ONLY_VIEW: ViewModuleParts = {
   binding: undefined,
   scope: {effect, addDisposer: () => undefined},
-  onLegend: () => undefined,
+  pageText: {onLegend: () => undefined, onCaption: () => undefined, onReadout: () => undefined},
   visible: signal(true),
   theme: signal('light'),
   reducedMotion: signal(false),

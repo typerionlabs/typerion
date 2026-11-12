@@ -1,14 +1,16 @@
 /*
- * What a view cell draws with: a canvas, a legend, and the element's size. An author draws in the
- * shell's units and names colors. The backing store, pixel ratio and resolved colors stay the runtime's.
+ * What a view cell draws with: a canvas, the element's size, and page text under it: a legend, a readout
+ * and a caption. An author draws in the shell's units and names colors. The backing store, pixel ratio
+ * and resolved colors stay the runtime's.
  */
 
 import {computed, signal} from '#/sandbox/signals.ts';
 import type {Signal} from '#/sandbox/signals.ts';
+import {formatTextValue} from '#/sandbox/textFormatting.ts';
 import {computeInkProperty} from '#/sandbox/views.ts';
 import type {MountedView} from '#/sandbox/views.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
-import {MAX_LEGEND_ENTRIES} from '#/schemas/messages.ts';
+import {MAX_CELL_TEXT_LENGTH, MAX_LEGEND_ENTRIES} from '#/schemas/messages.ts';
 import type {FrameTheme, LegendEntry} from '#/schemas/messages.ts';
 import {checkIsInkName, INK_NAMES} from '#/theme.ts';
 import type {InkName} from '#/theme.ts';
@@ -42,7 +44,19 @@ export type Canvas = {
 export type ViewApi = {
   readonly canvas: (draw: (scene: Scene) => void) => Canvas;
   readonly legend: (entries: readonly LegendEntry[]) => void;
+  readonly caption: (text: unknown) => void;
+  readonly readout: (text: unknown) => void;
   readonly size: Signal<ViewSize>;
+};
+
+/**
+ * What a view hands the host as page text under its frame, so the frame's height follows the picture's
+ * shape alone.
+ */
+export type ViewPageText = {
+  readonly onLegend: (entries: readonly LegendEntry[]) => void;
+  readonly onCaption: (text: string) => void;
+  readonly onReadout: (text: string) => void;
 };
 
 export type ViewScope = {
@@ -68,14 +82,10 @@ const PIXEL_RATIO_CAP = 2;
  */
 const drawingByCanvas = new WeakMap<HTMLCanvasElement, ViewSize>();
 
-/**
- * `onLegend` hands the legend to the host as page text under the frame, so the frame's height follows
- * the picture's shape alone.
- */
 export function createViewApi(
   binding: ViewBinding | undefined,
   scope: ViewScope,
-  onLegend: (entries: readonly LegendEntry[]) => void
+  pageText: ViewPageText
 ): ViewApi {
   const state: {disposeCanvas: (() => void) | undefined; postedLegend: string | undefined} = {
     disposeCanvas: undefined,
@@ -106,8 +116,10 @@ export function createViewApi(
         return;
       }
       state.postedLegend = key;
-      onLegend(checked);
-    }
+      pageText.onLegend(checked);
+    },
+    caption: createTextSlot(binding, scope, 'caption', pageText.onCaption),
+    readout: createTextSlot(binding, scope, 'readout', pageText.onReadout)
   };
 }
 
@@ -216,6 +228,37 @@ function checkLegend(entries: unknown): readonly LegendEntry[] {
     }
     return {ink: requireInkName(ink), label};
   });
+}
+
+/**
+ * A line of page text a later call replaces, read again as each signal it reads changes, and handed on
+ * only when its words do.
+ */
+function createTextSlot(
+  binding: ViewBinding | undefined,
+  scope: ViewScope,
+  caller: 'caption' | 'readout',
+  post: (text: string) => void
+): (text: unknown) => void {
+  const state: {stop: (() => void) | undefined; posted: string | undefined} = {
+    stop: undefined,
+    posted: undefined
+  };
+  return text => {
+    requireBinding(binding, caller);
+    state.stop?.();
+    state.stop = scope.effect(() => {
+      const words = formatTextValue(text);
+      if (words.length > MAX_CELL_TEXT_LENGTH) {
+        throw new RangeError(`A ${caller} holds at most ${MAX_CELL_TEXT_LENGTH} characters.`);
+      }
+      if (words === state.posted) {
+        return;
+      }
+      state.posted = words;
+      post(words);
+    });
+  };
 }
 
 function requireBinding(binding: ViewBinding | undefined, caller: string): ViewBinding {

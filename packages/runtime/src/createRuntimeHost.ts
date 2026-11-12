@@ -53,8 +53,8 @@ type AnswerEvent = Extract<EnvelopeEvent, {readonly type: 'chart-redrawn' | 'tab
  * Cell code shares the runtime's origin, so it can still send any message the runtime could about
  * the cells of a run this host tracks: a result, a log, or a change to one of their controls that the
  * control could hold. Such a message misreports the notebook's own cells, and reaches nothing else.
- * Whoever shows a cell's legend clears it at the cell's `cell-started`, since a run that draws none
- * sends none.
+ * Whoever shows a cell's legend, readout or caption clears it at the cell's `cell-started`, since a
+ * run that sets none sends none.
  */
 export type RuntimeHost = {
   /**

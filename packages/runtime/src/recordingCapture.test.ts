@@ -38,6 +38,8 @@ describe('createFirstRenderCapture', () => {
     send(capture, {type: 'cell-text', name: 'view', values: ['first terminal']});
     send(capture, {type: 'cell-legend', name: 'view', entries: [{ink: 'blue', label: 'old'}]});
     send(capture, {type: 'cell-legend', name: 'view', entries: [{ink: 'blue', label: 'observed'}]});
+    send(capture, {type: 'cell-readout', name: 'view', text: 'Sirius'});
+    send(capture, {type: 'cell-caption', name: 'view', text: 'The brightest stars'});
     send(capture, {
       ...finished('view'),
       exports: [{name: 'answer', preview: '1'}],
@@ -49,6 +51,7 @@ describe('createFirstRenderCapture', () => {
     send(capture, {type: 'cell-log', name: 'view', entries: [{level: 'error', text: 'later'}], omitted: 9});
     send(capture, {type: 'cell-text', name: 'view', values: ['later']});
     send(capture, {type: 'cell-legend', name: 'view', entries: []});
+    send(capture, {type: 'cell-readout', name: 'view', text: 'Vega'});
     send(capture, {type: 'control-changed', name: 'view', controlId: 0, value: false});
     send(capture, {type: 'exports-changed', name: 'view', exports: [{name: 'answer', preview: '2'}]});
     send(capture, {...finished('view'), display: {kind: 'svg', markup: '<svg/>'}});
@@ -64,6 +67,8 @@ describe('createFirstRenderCapture', () => {
       display: {kind: 'svg', markup: '<svg><text>First</text></svg>'},
       text: ['first terminal'],
       legend: [{ink: 'blue', label: 'observed'}],
+      readout: 'Sirius',
+      caption: 'The brightest stars',
       logs: [{level: 'info', text: 'initial'}],
       omittedLogs: 0
     });

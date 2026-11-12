@@ -16,6 +16,8 @@ const SHELL_CANVAS = {width: 100, height: 50};
 
 const SCOPE = {effect, addDisposer: () => undefined};
 
+const NO_PAGE_TEXT = {onLegend: () => undefined, onCaption: () => undefined, onReadout: () => undefined};
+
 /**
  * A minimal frame: the legend reads nothing from it and the size watcher needs only a box and an observer.
  */
@@ -45,17 +47,19 @@ describe('computeBackingSize', () => {
 });
 
 describe('createViewApi', () => {
-  test('says a cell without a view can neither draw nor show a legend', () => {
-    const api = createViewApi(undefined, SCOPE, () => undefined);
+  test('says a cell without a view can neither draw nor show a legend, readout or caption', () => {
+    const api = createViewApi(undefined, SCOPE, NO_PAGE_TEXT);
 
     expect(() => api.canvas(() => undefined)).toThrow('canvas() needs a view');
     expect(() => api.legend([])).toThrow('legend() needs a view');
+    expect(() => api.caption('A star')).toThrow('caption() needs a view');
+    expect(() => api.readout('Bright')).toThrow('readout() needs a view');
     expect(() => api.size.get()).toThrow('size needs a view');
   });
 
   test('hands the legend to the host once for each change', () => {
     const onLegend = vi.fn();
-    const api = createViewApi(BINDING, SCOPE, onLegend);
+    const api = createViewApi(BINDING, SCOPE, {...NO_PAGE_TEXT, onLegend});
 
     api.legend([{ink: 'blue', label: 'the water'}]);
     api.legend([{ink: 'blue', label: 'the water'}]);
@@ -63,8 +67,34 @@ describe('createViewApi', () => {
     expect(onLegend.mock.calls).toEqual([[[{ink: 'blue', label: 'the water'}]]]);
   });
 
+  test('hands a readout to the host as its words change, and only the last call’s', async () => {
+    const onReadout = vi.fn();
+    const api = createViewApi(BINDING, SCOPE, {...NO_PAGE_TEXT, onReadout});
+    const first = signal('Sirius');
+    const said = signal('Rigel');
+
+    api.readout(first);
+    api.readout(said);
+    said.set('Rigel');
+    first.set('Vega');
+    said.set('Rigel, then Deneb');
+    await Promise.resolve();
+
+    expect(onReadout.mock.calls).toEqual([['Sirius'], ['Rigel'], ['Rigel, then Deneb']]);
+  });
+
+  test('hands a caption to the host once for each change of its words', () => {
+    const onCaption = vi.fn();
+    const api = createViewApi(BINDING, SCOPE, {...NO_PAGE_TEXT, onCaption});
+
+    api.caption('A black body');
+    api.caption('A black body');
+
+    expect(onCaption.mock.calls).toEqual([['A black body']]);
+  });
+
   test('refuses a legend the host would drop, in the author’s words', () => {
-    const api = createViewApi(BINDING, SCOPE, () => undefined);
+    const api = createViewApi(BINDING, SCOPE, NO_PAGE_TEXT);
     const crowded = Array.from({length: MAX_LEGEND_ENTRIES + 1}, (): LegendEntry => ({
       ink: 'red',
       label: 'x'
@@ -76,7 +106,7 @@ describe('createViewApi', () => {
   });
 
   test('refuses an entry that isn’t an object, or a label that isn’t text, in the author’s words', () => {
-    const api = createViewApi(BINDING, SCOPE, () => undefined);
+    const api = createViewApi(BINDING, SCOPE, NO_PAGE_TEXT);
     const legend = api.legend as (entries: unknown) => void;
 
     expect(() => legend([undefined])).toThrow("A legend's entry 0 is an object with an ink and a label");
@@ -86,7 +116,7 @@ describe('createViewApi', () => {
 
   test('keeps the drawing in the shell’s units when a run draws again on the resized canvas', () => {
     const element = mountCanvas();
-    const api = createViewApi({window, document, element, theme: signal('light')}, SCOPE, () => undefined);
+    const api = createViewApi({window, document, element, theme: signal('light')}, SCOPE, NO_PAGE_TEXT);
     const scenes: (readonly [number, number])[] = [];
 
     const first = api.canvas(scene => scenes.push([scene.width, scene.height]));

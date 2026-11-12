@@ -469,6 +469,9 @@ export const cellTextValuesSchema = v.pipe(
   v.array(v.string())
 );
 
+/** A caption's or readout's words, held to the cap a text cell's values share. */
+export const pageTextSchema = v.pipe(v.string(), v.maxLength(MAX_CELL_TEXT_LENGTH));
+
 /** The npm or CRAN package, or Python import module, named by the actual failure. */
 export const missingPackageSchema = v.strictObject({
   ecosystem: v.picklist(['npm', 'python', 'cran']),
@@ -568,6 +571,20 @@ export const runtimeMessageSchema = v.variant('type', [
     type: v.literal('cell-legend'),
     name: textSchema,
     entries: legendEntriesSchema
+  }),
+  /** The caption a view cell set, shown under its view, sent when its words change. */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('cell-caption'),
+    name: textSchema,
+    text: pageTextSchema
+  }),
+  /** What a view cell's readout says now, its lines separated by newlines, sent when its words change. */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('cell-readout'),
+    name: textSchema,
+    text: pageTextSchema
   }),
   v.strictObject({
     channel: channelSchema,
@@ -740,8 +757,8 @@ export type MissingPackage = v.InferOutput<typeof missingPackageSchema>;
  * Every cell of a run gets a `cell-started`, then a `cell-finished` or `cell-failed`, or a `cell-skipped`
  * alone when a cell it imports didn't finish. `uncaught` is an error thrown outside a run, as by an
  * effect or a timer. A cell's log arrives in batches, each before the message that follows it. A view
- * cell's legend arrives whenever it changes, for the host to show as page text under the frame. A run
- * that draws no legend sends none, so the host clears a cell's legend at its `cell-started`.
+ * cell's legend, readout and caption each arrive whenever they change, for the host to show as page
+ * text under the frame. A run that sets none sends none, so the host clears them at its `cell-started`.
  */
 export type RuntimeMessage = v.InferOutput<typeof runtimeMessageSchema>;
 

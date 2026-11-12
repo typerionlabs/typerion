@@ -448,7 +448,7 @@ test('Run stays one whole line in the narrowest header, beside a long cell name'
           run={IDLE_RUN}
           runBlock={undefined}
           edits="unedited"
-          view={undefined}
+          renderView={undefined}
           figure={undefined}
           authoring={IDLE_AUTHORING}
           onStop={() => undefined}
@@ -484,7 +484,7 @@ test('prose creates its pluggable source surface only while editing', async () =
         run={IDLE_RUN}
         runBlock={undefined}
         edits="unedited"
-        view={undefined}
+        renderView={undefined}
         figure={undefined}
         authoring={IDLE_AUTHORING}
         onStop={() => undefined}
@@ -747,6 +747,33 @@ test('live controls remain usable without opening prose editing and remain prese
   await expect.element(screen.getByRole('radio', {name: 'Stop'})).toBeVisible();
 });
 
+test('a cell with controls and no view draws them where it always has, in its output before its result', async () => {
+  const runs = createRunStore();
+  runs.update(run =>
+    applyRuntimeMessage(run, {channel: 'typerion-runtime', type: 'cell-started', runId: 1, name: 'running'})
+  );
+  runs.update(run =>
+    applyRuntimeMessage(run, {
+      channel: 'typerion-runtime',
+      type: 'cell-finished',
+      runId: 1,
+      name: 'running',
+      durationMs: 1,
+      exports: [{name: 'lit', preview: 'true'}],
+      controls: [{kind: 'toggle', id: 0, label: 'Lit', value: true}],
+      display: undefined
+    })
+  );
+  const screen = await render(<RunningCell language="ts" runs={runs} />);
+
+  const controls = screen.getByRole('list', {name: 'Controls of cell running'});
+  await expect.element(controls).toBeVisible();
+  const result = screen.getByRole('group', {name: 'Exports'}).element().parentElement;
+  expect(controls.element().closest('figure')).toBeNull();
+  expect(controls.element().parentElement).toBe(result?.parentElement);
+  expect(controls.element().nextElementSibling).toBe(result);
+});
+
 /*
  * Helpers.
  */
@@ -785,7 +812,7 @@ function RunningCell({language, runs}: {language: CellLanguage; runs?: RunStore}
         run={run}
         runBlock={undefined}
         edits="unedited"
-        view={undefined}
+        renderView={undefined}
         figure={undefined}
         links={IDLE_LINKS}
         authoring={IDLE_AUTHORING}
@@ -826,7 +853,7 @@ function FixableCell({
         run={run}
         runBlock={undefined}
         edits="unedited"
-        view={undefined}
+        renderView={undefined}
         figure={undefined}
         links={{...IDLE_LINKS, onApplyFix}}
         authoring={IDLE_AUTHORING}
@@ -887,7 +914,7 @@ function TextCell({
         run={run}
         runBlock={runBlock}
         edits="unedited"
-        view={undefined}
+        renderView={undefined}
         figure={undefined}
         links={links}
         authoring={IDLE_AUTHORING}

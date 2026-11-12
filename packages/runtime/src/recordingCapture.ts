@@ -43,6 +43,8 @@ type WorkingCell = {
   omittedLogs: number;
   text?: readonly string[];
   legend?: readonly LegendEntry[];
+  caption?: string;
+  readout?: string;
 };
 
 /**
@@ -150,7 +152,7 @@ function captureCellMessage(
   }
 }
 
-/** @sideEffect Retains bounded logs and copies the latest text and legend before terminal output. */
+/** @sideEffect Retains bounded logs and copies the latest text and page text before terminal output. */
 function captureCellProgress(cell: WorkingCell, message: CellMessage): void {
   switch (message.type) {
     case 'cell-log':
@@ -161,6 +163,12 @@ function captureCellProgress(cell: WorkingCell, message: CellMessage): void {
       return;
     case 'cell-legend':
       cell.legend = message.entries.map(entry => ({...entry}));
+      return;
+    case 'cell-caption':
+      cell.caption = message.text;
+      return;
+    case 'cell-readout':
+      cell.readout = message.text;
       return;
   }
 }
@@ -234,7 +242,9 @@ function computeTerminalSnapshot(message: TerminalMessage, cell: WorkingCell): R
     logs: computeOrderedLogs(cell),
     omittedLogs: cell.omittedLogs,
     text: cell.text,
-    legend: cell.legend
+    legend: cell.legend,
+    caption: cell.caption,
+    readout: cell.readout
   };
   switch (message.type) {
     case 'cell-finished':

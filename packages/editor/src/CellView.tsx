@@ -53,8 +53,8 @@ export function CellView(props: {
   readonly edits: 'edited' | 'unedited';
   /** The names the notebook shares, given only to the cell whose exports they are. */
   readonly notebookExports: readonly string[] | undefined;
-  /** A view cell's frame, which draws where its output shows, with its controls under it. */
-  readonly view: ReactNode | undefined;
+  /** A view cell's frame, which draws where its output shows, with its controls in its figure. */
+  readonly renderView: ((controls: ReactNode) => ReactNode) | undefined;
   /** The frame the cell's figure draws in, which its exports' list doesn't repeat as text. */
   readonly figure: ReactNode | undefined;
   readonly onRevealProblem?: (problem: CellProblem) => void;
@@ -79,7 +79,7 @@ export function CellView(props: {
     runBlock,
     edits,
     notebookExports,
-    view,
+    renderView,
     figure,
     onRevealProblem,
     dataActions,
@@ -109,7 +109,7 @@ export function CellView(props: {
           cellName={sourceCell.name}
           run={run}
           runBlock={runBlock}
-          view={view}
+          renderView={renderView}
           figure={figure}
           onControlChange={onControlChange}
         />
@@ -123,14 +123,14 @@ function CellOutputArea({
   cellName,
   run,
   runBlock,
-  view,
+  renderView,
   figure,
   onControlChange
 }: {
   readonly cellName: string;
   readonly run: CellRun;
   readonly runBlock: string | undefined;
-  readonly view: ReactNode | undefined;
+  readonly renderView: ((controls: ReactNode) => ReactNode) | undefined;
   readonly figure: ReactNode | undefined;
   readonly onControlChange: (controlId: number, value: ControlValue) => void;
 }) {
@@ -147,9 +147,8 @@ function CellOutputArea({
         </p>
       )}
       <OutputBoundary cellName={cellName} drawnFrom={[run.controls, run.display, run.error]}>
-        {view === undefined && controls}
-        {view}
-        {view !== undefined && controls}
+        {renderView === undefined && controls}
+        {renderView?.(controls)}
         <CellOutput run={run} figure={figure} />
       </OutputBoundary>
     </section>
@@ -287,7 +286,7 @@ function renderTextProse(
 }
 
 function renderTextRunOutput(
-  {cell: {name: cellName}, run, runBlock, view, figure}: CellViewProps,
+  {cell: {name: cellName}, run, runBlock, renderView, figure}: CellViewProps,
   controls: ReactNode
 ) {
   const waitingForFile = readWaitingFile(run);
@@ -300,9 +299,8 @@ function renderTextRunOutput(
         </p>
       )}
       <OutputBoundary cellName={cellName} drawnFrom={[run.controls, run.display, run.error]}>
-        {view === undefined && controls}
-        {view}
-        {view !== undefined && controls}
+        {renderView === undefined && controls}
+        {renderView?.(controls)}
         {figure}
         {waitingForFile !== undefined && <FileWaitNotice cellName={waitingForFile} />}
         {run.status === 'skipped' && run.waitingForFile === undefined && (

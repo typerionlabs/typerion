@@ -5,13 +5,14 @@ import {
   listenForFrameHeight,
   listenForFrameShortcuts
 } from '@typerionlabs/runtime';
-import type {LegendEntry} from '@typerionlabs/runtime';
 import {INK_COLORS, MORE_CONTRAST_INK_COLORS} from '@typerionlabs/runtime/theme';
 import {useMediaQuery} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
-import type {CSSProperties} from 'react';
+import type {CSSProperties, ReactNode} from 'react';
 
 import {readFrameTheme} from '#/lib/colorScheme.ts';
+import type {PageText} from '#/runStates.ts';
+import {ViewReadout} from '#/ViewReadout.tsx';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -22,7 +23,7 @@ type Surface = {
   readonly key: number;
   readonly cellName: string;
   readonly height: number | undefined;
-  readonly legend: readonly LegendEntry[];
+  readonly pageText: PageText;
 };
 type SurfacePhase = 'live' | 'waiting' | 'previous';
 type Surfaces = {
@@ -46,28 +47,32 @@ const MORE_CONTRAST = '(prefers-contrast: more)';
  */
 
 /**
- * A view's sandbox frames and legend. Rename stages a distinct writable frame while the previous
- * document stays readable until a successful output commit. The previous document owns no active run.
- * It is not an immutable snapshot, so raw authored references can still change that retired document.
+ * A view's sandbox frames and the page text under them: its legend, readout and caption. Rename stages a
+ * distinct writable frame while the previous document stays readable until a successful output commit.
+ * The previous document owns no active run. It is not an immutable snapshot, so raw authored references
+ * can still change that retired document.
  */
 export function ViewFrame({
   cellName,
   sandboxOrigin,
-  legend,
+  pageText,
+  controls,
   completedRevision
 }: {
   cellName: string;
   sandboxOrigin: string;
-  legend: readonly LegendEntry[];
+  pageText: PageText;
+  /** The cell's controls, under its readout and above its caption, as a figure's controls sit. */
+  controls: ReactNode;
   completedRevision: number;
 }) {
   const [surfaces, setSurfaces] = useState<Surfaces>(() => ({
-    live: {key: 0, cellName, height: undefined, legend},
+    live: {key: 0, cellName, height: undefined, pageText},
     previous: undefined,
     completedRevision,
     hasOutput: false
   }));
-  const current = computeSurfaces(surfaces, cellName, completedRevision, legend);
+  const current = computeSurfaces(surfaces, cellName, completedRevision, pageText);
   if (current !== surfaces) {
     setSurfaces(current);
   }
@@ -81,7 +86,7 @@ export function ViewFrame({
     );
   };
   const previousHeight = surfaces.previous?.height;
-  const shownLegend = surfaces.previous?.legend ?? legend;
+  const {legend, readout, caption} = surfaces.previous?.pageText ?? pageText;
   const stackStyle = {
     '--previous-view-height': previousHeight === undefined ? undefined : `${previousHeight}px`
   } as CSSProperties;
@@ -107,9 +112,9 @@ export function ViewFrame({
           onHeight={reportHeight}
         />
       </div>
-      {shownLegend.length > 0 && (
+      {legend.length > 0 && (
         <ul className={legendList} aria-label={`Legend of cell ${cellName}`}>
-          {shownLegend.map(entry => (
+          {legend.map(entry => (
             <li
               key={`${entry.ink}:${entry.label}`}
               className={legendEntry}
@@ -124,6 +129,10 @@ export function ViewFrame({
           ))}
         </ul>
       )}
+      {readout !== undefined && <ViewReadout cellName={cellName} text={readout} />}
+      {controls}
+      {/* Held from the start, so a late caption never moves the page. */}
+      <figcaption className={captionText}>{caption}</figcaption>
     </figure>
   );
 }
@@ -188,8 +197,11 @@ function ViewSurface({
  * Styles.
  */
 
-/** The view runs edge to edge in the output column, its frame stretched to the figure's width. */
-const figure = css({display: 'flex', flexDirection: 'column', marginInline: '-output'});
+/**
+ * The view runs edge to edge in the output column, its frame stretched to the figure's width, with its
+ * page text spaced under it as one figure.
+ */
+const figure = css({display: 'flex', flexDirection: 'column', gap: 'output.gap', marginInline: '-output'});
 
 const surfaceStack = css({display: 'grid', height: 'var(--previous-view-height, auto)'});
 
@@ -217,6 +229,22 @@ const legendList = css({
   lineHeight: 'legend'
 });
 
+/**
+ * Centred while it fits on one line, and set from the left once it wraps, as a figure's caption is. No
+ * wider than the prose, so a wrapped line lines up with it.
+ */
+const captionText = css({
+  width: 'contentFit',
+  maxWidth: 'min({sizes.fill}, {sizes.readableColumn})',
+  marginInline: 'auto',
+  paddingInline: 'output',
+  minHeight: 'readout.line',
+  fontSize: 'note',
+  lineHeight: 'body',
+  color: 'text.muted',
+  fontVariantNumeric: 'tabular-nums'
+});
+
 const legendEntry = css({
   color: 'var(--ink)',
   _before: {
@@ -240,12 +268,12 @@ function computeSurfaces(
   surfaces: Surfaces,
   cellName: string,
   completedRevision: number,
-  legend: readonly LegendEntry[]
+  pageText: PageText
 ): Surfaces {
   if (cellName !== surfaces.live.cellName) {
     return {
-      live: {key: surfaces.live.key + 1, cellName, height: undefined, legend},
-      previous: surfaces.hasOutput ? {...surfaces.live, legend} : surfaces.previous,
+      live: {key: surfaces.live.key + 1, cellName, height: undefined, pageText},
+      previous: surfaces.hasOutput ? {...surfaces.live, pageText} : surfaces.previous,
       completedRevision,
       hasOutput: false
     };
@@ -255,7 +283,7 @@ function computeSurfaces(
   }
   return {
     ...surfaces,
-    live: {...surfaces.live, legend},
+    live: {...surfaces.live, pageText},
     previous: undefined,
     completedRevision,
     hasOutput: true

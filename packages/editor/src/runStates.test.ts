@@ -231,23 +231,32 @@ test.each(['failed', 'skipped'] as const)(
   }
 );
 
-test("a rerun, as a clock's tick makes, keeps the last run's log and legend until its own run ends", () => {
+test("a rerun, as a clock's tick makes, keeps the last run's log and page text until its own run ends", () => {
   const first = applyAll([
     started(0),
     {channel: CHANNEL, type: 'cell-log', name: 'a', entries: [{level: 'log', text: 'first'}], omitted: 0},
     {channel: CHANNEL, type: 'cell-legend', name: 'a', entries: [{ink: 'blue', label: 'water'}]},
+    {channel: CHANNEL, type: 'cell-readout', name: 'a', text: 'Sirius'},
+    {channel: CHANNEL, type: 'cell-caption', name: 'a', text: 'The brightest stars'},
     finished(0, [])
   ]);
 
-  const rerunning = applyAll([started(1)], first);
+  const rerunning = applyAll(
+    [started(1), {channel: CHANNEL, type: 'cell-readout', name: 'a', text: 'Vega'}],
+    first
+  );
   const rerun = applyAll([finished(1, [])], rerunning);
+  const moved = applyAll([{channel: CHANNEL, type: 'cell-readout', name: 'a', text: 'Deneb'}], rerun);
 
   expect(rerunning.cells.get('a')).toMatchObject({
     status: 'running',
     logs: [{text: 'first'}],
-    legend: [{label: 'water'}]
+    legend: [{label: 'water'}],
+    readout: 'Sirius',
+    caption: 'The brightest stars'
   });
-  expect(rerun.cells.get('a')).toMatchObject({logs: [], legend: []});
+  expect(rerun.cells.get('a')).toMatchObject({logs: [], legend: [], readout: 'Vega', caption: undefined});
+  expect(moved.cells.get('a')?.readout).toBe('Deneb');
 });
 
 test('a log past its cap drops its oldest lines and counts them', () => {

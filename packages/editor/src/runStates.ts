@@ -53,6 +53,10 @@ export type CellRun = {
   readonly controlState: readonly ControlSnapshot[];
   /** What the cell's view says its inks stand for, as page text beside it. */
   readonly legend: readonly LegendEntry[];
+  /** What the cell's view says now, as page text under it, its lines separated by newlines. */
+  readonly readout: string | undefined;
+  /** The caption the cell's view set, as page text under it. */
+  readonly caption: string | undefined;
   /** The figure the cell's last run shows, which stays up while the cell runs again. */
   readonly display: DisplayValue | undefined;
   /** The rows a reader picked from the cell's table, as their `revision`th change. */
@@ -60,13 +64,14 @@ export type CellRun = {
   /** Whether the reader stopped the run, which its failure then says instead of the runtime's words. */
   readonly stop: 'none' | 'asked' | 'stopped';
   /**
-   * The log and legend of the run under way, which take the last run's place when it ends, so a rerun,
-   * as each tick of a playing clock makes, never blanks them while it runs.
+   * The log and page text of the run under way, which take the last run's place when it ends, so a
+   * rerun, as each tick of a playing clock makes, never blanks them while it runs.
    */
-  readonly next:
-    | {readonly logs: CellRun['logs']; readonly omittedLogs: number; readonly legend: CellRun['legend']}
-    | undefined;
+  readonly next: (Pick<CellRun, 'logs' | 'omittedLogs'> & PageText) | undefined;
 };
+
+/** What a view says as page text under its frame. */
+export type PageText = Pick<CellRun, 'legend' | 'readout' | 'caption'>;
 
 /** Picks are explicit identities or a filter match. `dropped` counts picks a rerun could not retain. */
 export type TablePicks = {
@@ -117,6 +122,8 @@ export const IDLE_RUN: CellRun = {
   controls: [],
   controlState: [],
   legend: [],
+  readout: undefined,
+  caption: undefined,
   display: undefined,
   picks: {rowIds: [], revision: 0, dropped: 0},
   stop: 'none',
@@ -132,7 +139,7 @@ export const NO_RUN: NotebookRun = {
   sent: new Map()
 };
 
-const FRESH_NEXT = {logs: [], omittedLogs: 0, legend: []};
+const FRESH_NEXT = {logs: [], omittedLogs: 0, legend: [], readout: undefined, caption: undefined};
 
 const NO_SPELLINGS: ReadonlyMap<string, string> = new Map();
 
@@ -157,10 +164,14 @@ export function prepareRunSources(
 
 /**
  * `run` after `message`. A cell keeps everything it shows while it runs again, so a quick rerun never
- * blanks its output, and each run's log and legend replace the last run's once it ends.
+ * blanks its output, and each run's log and page text replace the last run's once it ends.
  * @sideEffect Reads the monotonic clock when a cell execution starts.
  */
 export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): NotebookRun {
+  const pageText = readPageText(message);
+  if (pageText !== undefined) {
+    return updateCell(run, pageText.name, cell => setPageText(cell, pageText.text));
+  }
   switch (message.type) {
     case 'cell-started':
       return updateCell(run, message.name, cell => ({
@@ -246,12 +257,6 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
       });
     case 'cell-log':
       return updateCell(run, message.name, cell => appendLog(cell, message.entries, message.omitted));
-    case 'cell-legend':
-      return updateCell(run, message.name, cell =>
-        cell.next === undefined
-          ? {...cell, legend: message.entries}
-          : {...cell, next: {...cell.next, legend: message.entries}}
-      );
     case 'exports-changed':
       // A signal the cell exports changed after its run, as a picked table's does, so its preview moves.
       return updateCell(run, message.name, cell => ({
@@ -625,7 +630,28 @@ function controlKey(cellName: string, controlId: number): string {
   return `${cellName}#${controlId}`;
 }
 
-/** The run under way's log and legend, in the last run's place. */
+/** The page text a message sets, and its cell, or none for any other message. */
+function readPageText(
+  message: RuntimeMessage
+): {readonly name: string; readonly text: Partial<PageText>} | undefined {
+  switch (message.type) {
+    case 'cell-legend':
+      return {name: message.name, text: {legend: message.entries}};
+    case 'cell-readout':
+      return {name: message.name, text: {readout: message.text}};
+    case 'cell-caption':
+      return {name: message.name, text: {caption: message.text}};
+    default:
+      return undefined;
+  }
+}
+
+/** Page text a run sets while it's under way waits in `next`, and after it ends shows at once. */
+function setPageText(cell: CellRun, text: Partial<PageText>): CellRun {
+  return cell.next === undefined ? {...cell, ...text} : {...cell, next: {...cell.next, ...text}};
+}
+
+/** The run under way's log and page text, in the last run's place. */
 function settleNext(cell: CellRun): CellRun {
   return cell.next === undefined ? cell : {...cell, ...cell.next, next: undefined};
 }

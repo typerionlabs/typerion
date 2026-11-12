@@ -218,7 +218,9 @@ export const tokens = defineTokens({
     em80: {value: '0.8em'},
     em140: {value: '1.4em'},
     em100: {value: '1em'},
-    em110: {value: '1.1em'}
+    em110: {value: '1.1em'},
+    // One line of the element's own text, at its own line height.
+    lh100: {value: '1lh'}
   },
   spacing: {
     0: {value: '0'},

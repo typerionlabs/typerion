@@ -146,7 +146,10 @@ export default defineConfig({
           referenceEntry: {value: '{sizes.11}'},
           renameRefusal: {value: '{sizes.64}'},
           // About six letters of a cell's name, which it keeps before its status gives way.
-          cellNameMin: {value: '{sizes.12}'}
+          cellNameMin: {value: '{sizes.12}'},
+          // One line of a view's readout or caption, held before its words arrive so nothing moves when
+          // they do.
+          readout: {line: {value: '{sizes.lh100}'}}
         },
         fontSizes: {
           code: {value: '{fontSizes.0.85}'},

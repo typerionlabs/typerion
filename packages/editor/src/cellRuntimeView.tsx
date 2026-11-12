@@ -20,21 +20,23 @@ import {css, cva} from '#styled-system/css/index.js';
 
 const STILL_RUNNING_MS = 10_000;
 
+/** A view cell's frame, drawn with the controls it's given in its figure, or none for any other cell. */
 export function computeViewFrame(
   cell: Cell,
   run: CellRun,
   sandboxOrigin: string,
   runtimeKey: number
-): ReactNode {
+): ((controls: ReactNode) => ReactNode) | undefined {
   if (cell.shell === undefined) {
     return undefined;
   }
-  return (
+  return controls => (
     <ViewFrame
       key={runtimeKey}
       cellName={cell.name}
       sandboxOrigin={sandboxOrigin}
-      legend={run.legend}
+      pageText={{legend: run.legend, readout: run.readout, caption: run.caption}}
+      controls={controls}
       completedRevision={run.completedRevision}
     />
   );

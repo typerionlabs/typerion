@@ -10,10 +10,10 @@ import type {TableRow} from '#/sandbox/tables.ts';
 import {readTableSelection} from '#/sandbox/tableSelection.ts';
 import type {TableSelectBinding} from '#/sandbox/tableSelection.ts';
 import {createViewApi} from '#/sandbox/viewApi.ts';
-import type {ViewBinding, ViewScope} from '#/sandbox/viewApi.ts';
+import type {ViewBinding, ViewPageText, ViewScope} from '#/sandbox/viewApi.ts';
 import type {FigureValue} from '#/schemas/displays.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
-import type {FrameTheme, LegendEntry} from '#/schemas/messages.ts';
+import type {FrameTheme} from '#/schemas/messages.ts';
 import {MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 import type {TableData, TableSelection} from '#/schemas/tables.ts';
 import {INK_NAMES} from '#/theme.ts';
@@ -25,7 +25,7 @@ import {INK_NAMES} from '#/theme.ts';
 export type ViewModuleParts = {
   readonly binding: ViewBinding | undefined;
   readonly scope: ViewScope;
-  readonly onLegend: (entries: readonly LegendEntry[]) => void;
+  readonly pageText: ViewPageText;
   readonly visible: Signal<boolean>;
   readonly theme: Signal<FrameTheme>;
   readonly reducedMotion: Signal<boolean>;
@@ -47,21 +47,10 @@ export type ViewModuleParts = {
  * Constants.
  */
 
-/** Declared now, but each throws until its display lands. */
-const NOT_YET_NAMES = ['caption', 'readout'] as const;
-
 const INKS = Object.freeze([...INK_NAMES]);
 
 export function createViewModule(parts: ViewModuleParts): Readonly<Record<string, unknown>> {
-  const api = createViewApi(parts.binding, parts.scope, parts.onLegend);
-  const notYet = Object.fromEntries(
-    NOT_YET_NAMES.map(name => [
-      name,
-      () => {
-        throw new Error(`\`${name}\` from typerion:view isn't in this runtime yet.`);
-      }
-    ])
-  );
+  const api = createViewApi(parts.binding, parts.scope, parts.pageText);
   return {
     view: parts.binding?.element ?? createMissingView(),
     visible: readOnly(parts.visible),
@@ -74,6 +63,8 @@ export function createViewModule(parts: ViewModuleParts): Readonly<Record<string
       return api.canvas(draw);
     },
     legend: api.legend,
+    caption: api.caption,
+    readout: api.readout,
     chart: (spec: unknown, options?: unknown) => {
       checkIsChartSpec(spec);
       let selection: ReturnType<typeof readChartPickOptions> | undefined;
@@ -114,8 +105,7 @@ export function createViewModule(parts: ViewModuleParts): Readonly<Record<string
       const binding = parts.selectRows(data, checked, selection);
       parts.scope.addDisposer(binding.dispose);
       return binding.value;
-    },
-    ...notYet
+    }
   };
 }
 

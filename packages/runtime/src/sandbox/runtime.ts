@@ -2869,9 +2869,21 @@ function createRunViewParts(
   return {
     binding: view === undefined ? undefined : {...view, theme},
     scope,
-    onLegend: entries => {
-      if (!state.isDisposed) {
-        postToHost({type: 'cell-legend', name: cellName, entries: [...entries]}, generation);
+    pageText: {
+      onLegend: entries => {
+        if (!state.isDisposed) {
+          postToHost({type: 'cell-legend', name: cellName, entries: [...entries]}, generation);
+        }
+      },
+      onCaption: text => {
+        if (!state.isDisposed) {
+          postToHost({type: 'cell-caption', name: cellName, text}, generation);
+        }
+      },
+      onReadout: text => {
+        if (!state.isDisposed) {
+          postToHost({type: 'cell-readout', name: cellName, text}, generation);
+        }
       }
     },
     visible: readVisible(cellName),

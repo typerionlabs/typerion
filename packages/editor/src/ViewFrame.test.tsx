@@ -19,9 +19,14 @@ summary: ''
 ---
 
 \`\`\`ts {#sketch}
-import {legend} from 'typerion:view';
+import {choice} from 'typerion:input';
+import {caption, legend, readout} from 'typerion:view';
+
+export const mode = choice({options: ['day', 'night'], value: 'night', label: 'Sky'});
 
 legend([{ink: 'blue', label: 'the water'}]);
+readout('Sirius\\nmagnitude -1.46');
+caption('The brightest star in the night sky');
 \`\`\`
 
 \`\`\`html {for=sketch}
@@ -109,7 +114,7 @@ const PHYSICAL_E_KEYS = [
  */
 
 test(
-  "a view cell draws in its own frame, as tall as what it shows, with its legend as the page's text",
+  'a view cell draws in its own frame, as tall as what it shows, with its legend, readout, controls and caption in its figure',
   async () => {
     const screen = await renderRunnablePage(NOTEBOOK);
     await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
@@ -119,6 +124,20 @@ test(
     await expect
       .element(screen.getByRole('list', {name: 'Legend of cell sketch'}), {timeout: LOAD_TIMEOUT_MS})
       .toHaveTextContent('the water');
+    const readoutText = screen.getByLabelText('Readout of cell sketch');
+    await expect
+      .element(readoutText)
+      .toHaveTextContent('Sirius magnitude -1.46', {normalizeWhitespace: true});
+    expect((readoutText.element() as HTMLElement).innerText).toBe('Sirius\nmagnitude -1.46');
+    const captionText = screen.getByText('The brightest star in the night sky').element();
+    expect(captionText.tagName).toBe('FIGCAPTION');
+    const controls = screen.getByRole('list', {name: 'Controls of cell sketch'}).element();
+    // A figure's controls sit inside it, under its readout and above its caption.
+    expect(controls.closest('figure')).toBe(captionText.closest('figure'));
+    expect(
+      readoutText.element().compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).not.toBe(0);
+    expect(controls.compareDocumentPosition(captionText) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     const frame = screen.getByTitle('View of cell sketch');
     await vi.waitFor(() => expect(frame.element().getBoundingClientRect().height).toBeGreaterThan(100));
   },
@@ -261,7 +280,8 @@ test('legend inks follow live contrast changes and return to the default palette
       <ViewFrame
         cellName="sketch"
         sandboxOrigin={window.location.origin}
-        legend={[{ink: 'blue', label: 'water'}]}
+        pageText={{legend: [{ink: 'blue', label: 'water'}], readout: undefined, caption: undefined}}
+        controls={undefined}
         completedRevision={0}
       />
     );

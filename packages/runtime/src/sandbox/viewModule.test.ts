@@ -13,12 +13,14 @@ import {createViewModule} from '#/sandbox/viewModule.ts';
  * Constants.
  */
 
+const NO_PAGE_TEXT = {onLegend: () => undefined, onCaption: () => undefined, onReadout: () => undefined};
+
 const THEME = signal<'light' | 'dark'>('light');
 
 const MODULE = createViewModule({
   binding: undefined,
   scope: {effect, addDisposer: () => undefined},
-  onLegend: () => undefined,
+  pageText: NO_PAGE_TEXT,
   visible: signal(true),
   theme: THEME,
   reducedMotion: signal(false),
@@ -59,7 +61,7 @@ describe('createViewModule', () => {
     const module = createViewModule({
       binding: undefined,
       scope: {effect, addDisposer: () => undefined},
-      onLegend: () => undefined,
+      pageText: NO_PAGE_TEXT,
       visible: signal(true),
       theme: THEME,
       reducedMotion: signal(false),
@@ -139,7 +141,7 @@ describe('createViewModule', () => {
     const module = createViewModule({
       binding: undefined,
       scope: {effect, addDisposer: () => undefined},
-      onLegend: () => undefined,
+      pageText: NO_PAGE_TEXT,
       visible: signal(true),
       theme: THEME,
       reducedMotion: signal(false),
@@ -317,7 +319,7 @@ function createUnselectedViewModule(face: CellFace) {
   return createViewModule({
     binding: undefined,
     scope: {effect, addDisposer: () => undefined},
-    onLegend: () => undefined,
+    pageText: NO_PAGE_TEXT,
     visible: signal(true),
     theme: THEME,
     reducedMotion: signal(false),

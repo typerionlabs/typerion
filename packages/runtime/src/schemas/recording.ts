@@ -3,7 +3,7 @@ import * as v from 'valibot';
 import {recordedControlDescriptorsSchema} from '#/schemas/controls.ts';
 import {recordedDisplayValueSchema} from '#/schemas/displays.ts';
 import {MAX_FRAME_HEIGHT} from '#/schemas/limits.ts';
-import {cellTextValuesSchema, MAX_ERROR_LENGTH} from '#/schemas/messages.ts';
+import {cellTextValuesSchema, MAX_ERROR_LENGTH, pageTextSchema} from '#/schemas/messages.ts';
 import {
   exportsSchema,
   legendEntriesSchema,
@@ -71,6 +71,8 @@ const commonCellEntries = {
   omittedLogs: countSchema,
   text: v.optional(v.pipe(cellTextValuesSchema, v.readonly())),
   legend: v.optional(v.pipe(legendEntriesSchema, v.readonly())),
+  caption: v.optional(pageTextSchema),
+  readout: v.optional(pageTextSchema),
   sizing: v.optional(recordedCellSizingSchema)
 } as const;
 

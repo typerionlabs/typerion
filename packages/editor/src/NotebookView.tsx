@@ -886,7 +886,7 @@ function NotebookCell({
       onTemplateChange={onTemplateChange}
       onStop={runtimeActions.onStop}
       onControlChange={runtimeActions.onControlChange}
-      view={computeViewFrame(row.cell, run, sandboxOrigin, runtimeKey)}
+      renderView={computeViewFrame(row.cell, run, sandboxOrigin, runtimeKey)}
       figure={computeFigure(cellName, run, sandboxOrigin, figure, runtimeActions)}
     />
   );
