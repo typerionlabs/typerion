@@ -1,5 +1,6 @@
 import type {Extension} from '@codemirror/state';
 import {useEffect, useEffectEvent, useLayoutEffect, useRef, useState} from 'react';
+import {flushSync} from 'react-dom';
 
 import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
@@ -235,7 +236,10 @@ function useMountedCellEditor(
         onSourceChange: handleSourceChange,
         onRun: handleRun
       });
-      setView(mount.view);
+      // The stand-in and the editor share one name and one place, so the stand-in leaves in this same
+      // change. A later render would leave both in the document, read twice and stacked, for a moment.
+      const mounted = mount.view;
+      flushSync(() => setView(mounted));
       if (mount.entry !== undefined) {
         mount.view.reveal(computeEntrySpan(opening.source, mount.entry), intent);
       } else if (intent === 'focus') {

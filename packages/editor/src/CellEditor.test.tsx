@@ -131,6 +131,34 @@ test('late code, Vim and BibTeX editors retain spans while the newest sources re
   await expect.element(screen.getByLabelText('Source of cell vim-pending')).toHaveFocus();
 });
 
+test("the editor takes its stand-in's place in one change, so no moment holds two controls of one name", async () => {
+  onTestFinished(() => editorLoading.gate.resolve());
+  const label = 'Source of cell swapped';
+  const counts: number[] = [];
+  const screen = await render(
+    <Provider store={createEditorStore()}>
+      <CellEditor
+        cell={{name: 'swapped', language: 'ts', source: SOURCE}}
+        readSource={() => SOURCE}
+        problems={[]}
+        checkedSource={undefined}
+        links={IDLE_LINKS}
+      />
+    </Provider>
+  );
+  const host = screen.container;
+  const observer = new MutationObserver(() => {
+    counts.push(host.querySelectorAll(`[aria-label="${label}"]`).length);
+  });
+  observer.observe(host, {childList: true, subtree: true});
+  onTestFinished(() => observer.disconnect());
+  editorLoading.gate.resolve();
+
+  await expect.element(screen.getByRole('textbox', {name: label})).toBeVisible();
+  await expect.poll(() => counts.at(-1)).toBe(1);
+  expect(counts.filter(count => count > 1)).toEqual([]);
+});
+
 test('a selection-only reveal preserves outside focus and page position', async () => {
   const source = Array.from({length: 200}, (_, index) => `export const value${index} = ${index};`).join('\n');
   const registry = createEditorRegistry();
