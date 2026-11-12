@@ -266,6 +266,38 @@ describe('locked Python package preparation', () => {
     expect(result.environment).toBeUndefined();
   });
 
+  it.each([
+    [
+      {'milo-typed': {version: 'not a version', sha256: undefined}},
+      "The lock's PyPI version for `milo-typed`, `not a version`, isn't a version. Write it as PyPI lists it, such as `1.2.0`."
+    ],
+    [
+      {'milo typed': PIN},
+      "The lock's PyPI package `milo typed` isn't a package name. Use the name PyPI lists, such as `milo-typed`."
+    ]
+  ] as const)(
+    'refuses a malformed lock pin before asking PyPI anything, and says what passes',
+    async (roots, message) => {
+      const network = vi.fn<typeof fetch>(async () => {
+        throw new Error('A malformed pin reached the network.');
+      });
+      const source = await notebook('import milo_typed', roots);
+
+      const result = await createPythonPackageTools(network).prepare(source);
+
+      expect(network).not.toHaveBeenCalled();
+      expect(result.problems).toMatchObject([{code: 'pypi-invalid-pin', message}]);
+    }
+  );
+
+  it('leaves a malformed pin no cell imports alone, since nothing would fetch it', async () => {
+    const source = await notebook('x = 1', {'milo-typed': {version: 'not a version', sha256: undefined}});
+
+    const result = await createPythonPackageTools(wheelFetch([])).prepare(source);
+
+    expect(result.problems).toEqual([]);
+  });
+
   it('admits the interpreter entry namespace without acquiring a package', async () => {
     const network = wheelFetch([]);
     const result = await createPythonPackageTools(network).prepare(

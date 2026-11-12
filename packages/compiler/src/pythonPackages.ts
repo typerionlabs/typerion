@@ -20,6 +20,7 @@ import {STANDARD_PYTHON_MODULES} from '@typerionlabs/python/stdlib';
 import {createPythonWheelClient} from '@typerionlabs/python/wheels';
 
 import {checkPythonClosureDigest, computePythonClosureDigest} from '#/pythonLock.ts';
+import {checkIsPythonPackageName, findPythonPinProblem} from '#/pythonPins.ts';
 import type {PythonPackageCheck} from '#/types/python.ts';
 
 const BUILTIN_MODULES: ReadonlySet<string> = new Set([
@@ -32,6 +33,10 @@ const BUILTIN_MODULES: ReadonlySet<string> = new Set([
   '_pyodide'
 ]);
 const SHA256_PATTERN = /^[a-f\d]{64}$/i;
+
+const PYPI_NAME_REMEDY = 'Use the name PyPI lists, such as `milo-typed`.';
+
+const PYPI_VERSION_REMEDY = 'Write it as PyPI lists it, such as `1.2.0`.';
 
 type Entries = ReadonlyMap<string, LockEntry>;
 type SelectedPin = PythonPackagePin & Pick<LockEntry, 'isRoot'>;
@@ -714,14 +719,20 @@ function checkAuthoredPin(name: string, authored: LockEntry, selected: PythonPac
   }
 }
 
-/** Every `[pypi]` root, by normalized name, which no cell imports when none imports anything. */
+/**
+ * Every `[pypi]` root, by normalized name, which no cell imports when none imports anything. Nothing is
+ * fetched then, so a malformed pin here is left alone: it would stop nothing.
+ */
 function listRootNames(notebook: Notebook): readonly string[] {
-  return [...readEntries(notebook.lock.packages.pypi).keys()].toSorted();
+  const names = Object.keys(notebook.lock.packages.pypi ?? {}).map(normalizePythonPackageName);
+  return [...new Set(names)].toSorted();
 }
 
+/** The lock's pins, each checked before any request, so a malformed one is never blamed on PyPI. */
 function readEntries(entries: Readonly<Record<string, LockEntry>> | undefined): Entries {
   const result = new Map<string, LockEntry>();
   for (const [name, pin] of Object.entries(entries ?? {})) {
+    refuseMalformedPin(name, pin.version);
     const canonical = normalizePythonPackageName(name);
     const previous = result.get(canonical);
     if (
@@ -742,6 +753,15 @@ function readEntries(entries: Readonly<Record<string, LockEntry>> | undefined): 
     result.set(canonical, pin);
   }
   return result;
+}
+
+function refuseMalformedPin(name: string, version: string): void {
+  const problem = findPythonPinProblem(name, version);
+  if (problem === undefined) {
+    return;
+  }
+  const remedy = checkIsPythonPackageName(name) ? PYPI_VERSION_REMEDY : PYPI_NAME_REMEDY;
+  throw namedError(name, new PythonPackageError('invalid-pin', `${problem}. ${remedy}`));
 }
 
 function hasHash(pin: LockEntry): pin is PythonPackagePin {

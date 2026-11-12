@@ -920,6 +920,32 @@ describe.shuffle('buildNotebook', () => {
     expect(result.built).toBeUndefined();
   });
 
+  it("says an imported notebook's malformed PyPI pin for its importer, never with its owner's remedy", async () => {
+    const fits = await publishImportNotebook(
+      '---\ntyperion: 1\n---\n\n```python {#exports}\nimport milo_typed\npeak = 1\n__all__ = ["peak"]\n```\n\n```toml {.lock}\n[pypi]\nmilo-typed = "not a version"\n```\n'
+    );
+    const resolve: DependencyResolver = async specifier =>
+      specifier === 'typerion:lab/fits' ? {kind: 'notebook', snapshot: fits} : {kind: 'missing'};
+    const notebook = readNotebookFile(
+      "---\ntyperion: 1\n---\n\n```ts {#reader}\nimport {peak} from 'typerion:lab/fits';\nexport const twice = Number(peak) * 2;\n```\n"
+    ).notebook;
+    if (notebook === undefined) {
+      throw new Error('The fixture must read.');
+    }
+
+    const result = await buildNotebook(tools, notebook, resolve);
+
+    expect(result.problems).toMatchObject([
+      {
+        kind: 'notebook',
+        code: 'pypi-invalid-pin',
+        message:
+          "`typerion:lab/fits`: The lock's PyPI version for `milo-typed`, `not a version`, isn't a version, so its Python cells can't run here. Its author needs to fix its lock. Import it again once they have."
+      }
+    ]);
+    expect(result.built).toBeUndefined();
+  });
+
   it("keeps the Python checker's own error for a typerion path that names no notebook", async () => {
     const notebook = readNotebookFile(
       '---\ntyperion: 1\n---\n\n```python {#fits}\nfrom typerion.Lab.core import peak\n```\n'

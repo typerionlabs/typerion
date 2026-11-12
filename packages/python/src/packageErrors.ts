@@ -12,7 +12,8 @@ export class PythonPackageError extends Error {
     | 'unlocked'
     | 'resolution'
     | 'source-limit'
-    | 'version-conflict';
+    | 'version-conflict'
+    | 'invalid-pin';
 
   constructor(code: PythonPackageError['code'], message: string, options?: ErrorOptions) {
     super(message, options);

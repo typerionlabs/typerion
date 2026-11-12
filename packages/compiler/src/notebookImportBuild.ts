@@ -22,6 +22,7 @@ import type {NotebookReactModule} from '#/notebookImportReact.ts';
 import {computeNotebookProgram, PROGRAM_ROOT} from '#/notebookProgram.ts';
 import type {NotebookProgram, ProgramDependency} from '#/notebookProgram.ts';
 import {listMissingPackages, listPackageSpecifiers, readLockedVersions} from '#/npmPackages.ts';
+import {findPythonPinProblem} from '#/pythonPins.ts';
 import {describePackageSpecifierProblem, parsePackageSpecifier} from '#/typeAcquisition.ts';
 import type {BuiltNotebook, CompileProblem, TypeScriptCheck} from '#/types/compile.ts';
 import type {
@@ -58,6 +59,9 @@ export type PreparedNotebookImports = {
 const MISSING_MODULE_CODE = 2307;
 const MISSING_JSX_RUNTIME_CODE = 2875;
 const ENTRY_MODULE = '_exports';
+
+/** A lock pin PyPI couldn't serve, which an importer hears in its own words, never its owner's remedy. */
+const INVALID_PIN_CODE = 'pypi-invalid-pin';
 
 /**
  * Prepares real selected notebook modules before the root's final shared TypeScript check.
@@ -354,8 +358,36 @@ async function prepareImportedNotebook(
     }
   }
   appendImportedProblems(node.specifier, program.problems, problems);
-  appendImportedProblems(node.specifier, packages.problems, problems);
+  problems.push(...describeImportedPythonPins(node, packages.problems));
+  appendImportedProblems(
+    node.specifier,
+    packages.problems.filter(problem => problem.code !== INVALID_PIN_CODE),
+    problems
+  );
   return {node, program, modules, packages, packageSpecifiers: [...written], react};
+}
+
+/**
+ * The malformed PyPI pin an imported notebook's package check stopped at, said for its importer, who
+ * can't fix its lock: what's wrong, what it stops, and that its author must fix it. It's the first
+ * malformed pin, in the order the check reads them.
+ */
+function describeImportedPythonPins(
+  node: AcquiredNotebook,
+  packageProblems: PythonPackageCheck['problems']
+): readonly CompileProblem[] {
+  if (!packageProblems.some(problem => problem.code === INVALID_PIN_CODE)) {
+    return [];
+  }
+  const {packages, resolved} = node.notebook.lock;
+  const problem = [...Object.entries(packages.pypi ?? {}), ...Object.entries(resolved.pypi ?? {})]
+    .map(([name, pin]) => findPythonPinProblem(name, pin.version))
+    .find(found => found !== undefined);
+  if (problem === undefined) {
+    return [];
+  }
+  const message = `\`${node.specifier}\`: ${problem}, so its Python cells can't run here. Its author needs to fix its lock. Import it again once they have.`;
+  return [{kind: 'notebook', severity: 'error', code: INVALID_PIN_CODE, message}];
 }
 
 /** @sideEffect Appends problems with their actual published owner. */
