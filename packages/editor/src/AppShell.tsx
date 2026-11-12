@@ -6,6 +6,7 @@ import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} fro
 import type {ReactNode} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
+import {NOTEBOOKS_QUERY_KEY} from '#/lib/notebookList.ts';
 import {ShellContext} from '#/shellContext.ts';
 import {SHELL_SCRIPT, SIDEBAR_CHROME, SIDEBAR_HOTKEY} from '#/shellScript.ts';
 import {SidebarContents} from '#/SidebarContents.tsx';
@@ -47,7 +48,6 @@ type GroupOwnership = {
  * Constants.
  */
 
-const NOTEBOOKS_QUERY_KEY = ['notebooks'] as const;
 const SidebarDrawer = lazy(() =>
   import('#/SidebarDrawer.tsx').then(module => ({default: module.SidebarDrawer}))
 );

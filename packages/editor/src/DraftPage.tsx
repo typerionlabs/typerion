@@ -11,12 +11,13 @@ import {createDraftFollow} from '#/draftFollow.ts';
 import type {DraftFollow} from '#/draftFollow.ts';
 import {createDraftReplacement} from '#/draftReplacement.ts';
 import {computeOpeningState, createDraftSaver} from '#/draftSaver.ts';
-import type {DraftSaver} from '#/draftSaver.ts';
+import type {DraftSaver, SaveState} from '#/draftSaver.ts';
 import {DraftTitleMenu} from '#/DraftTitleMenu.tsx';
 import {EditorProvider, useEditor} from '#/EditorProvider.tsx';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import {NotebookView} from '#/NotebookView.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
+import {SaveStatus, useSaveAnnouncement} from '#/SaveStatus.tsx';
 import {saveStateChanged, selectSaveState, sessionClosed} from '#/state/draft.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
 import type {PageFrameProps} from '#/types/chrome.ts';
@@ -264,15 +265,26 @@ function DraftNotebook({
   const session = useId();
   const saveState =
     useEditorSelector(state => selectSaveState(state, session)) ?? computeOpeningState(opening);
+  const [confirmedAt, setConfirmedAt] = useState<number | undefined>(undefined);
+  useSaveAnnouncement(saveState);
   // Saves still on their way when the editor closes land with no editor to show them, and say nothing.
   // React may close and reopen the effect, as its strict mode does, so each setup opens it again.
   const [saver] = useState(() => {
     const presence = {isOpen: false};
     const checkIsCurrent = (): boolean => presence.isOpen;
+    // Only a save going, or failing, and then kept is a save that landed. A state shown again on
+    // resume is not.
+    const reported: {kind: SaveState['kind'] | undefined} = {kind: undefined};
     const created = createDraftSaver(
       store,
       opening,
-      state => dispatch(saveStateChanged({session, state})),
+      state => {
+        if (state.kind === 'saved' && (reported.kind === 'saving' || reported.kind === 'failed')) {
+          setConfirmedAt(Date.now());
+        }
+        reported.kind = state.kind;
+        dispatch(saveStateChanged({session, state}));
+      },
       checkIsCurrent
     );
     return {
@@ -365,7 +377,15 @@ function DraftNotebook({
           id: opening.id,
           store,
           drafting: {save: saver.save, readSaved: saver.readSavedSnapshot, replaceSaved},
-          installer
+          installer,
+          status: (
+            <SaveStatus
+              saveState={saveState}
+              notebookId={opening.id}
+              store={store}
+              confirmedAt={confirmedAt}
+            />
+          )
         })
       }
       notices={
@@ -383,13 +403,6 @@ function DraftNotebook({
               }}
               onTakeTheirs={takeTheirs}
             />
-          )}
-          {saveState.kind === 'failed' && (
-            <p className={saveProblem} role="alert">
-              {saveState.retry === 'later'
-                ? `This notebook couldn’t be saved: ${saveState.message} Your edits stay on this page, and Typerion tries again shortly.`
-                : saveState.message}
-            </p>
           )}
           {replacementProblem !== undefined && (
             <p className={saveProblem} role="alert">
@@ -482,6 +495,7 @@ function renderDraftFrame(
     readonly store: NotebookStore;
     readonly drafting: Pick<DraftActionApi, 'save' | 'readSaved' | 'replaceSaved'>;
     readonly installer: DraftInstaller;
+    readonly status: ReactNode;
   }
 ): ReactNode {
   const api = access === undefined ? undefined : {...access, ...draft.drafting};
@@ -489,6 +503,7 @@ function renderDraftFrame(
   const draftFrame = {
     ...frame,
     actions: frame.actions?.filter(action => action.id !== NOTEBOOK_DOWNLOAD_ACTION_ID),
+    status: draft.status,
     titleMenu: (
       <DraftTitleMenu
         id={draft.id}

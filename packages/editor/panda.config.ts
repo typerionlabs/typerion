@@ -19,8 +19,29 @@ export default defineConfig({
       // status and Run together, so the badge leaves for the cell's menu. Below `fullLabels`, the
       // longest full status wouldn't fit beside the badge's full label, so both show their short
       // forms. Both measure the header's content box.
+      //
+      // The page bar's save status gives way so the title keeps its least width. Below `saveStatusTime`
+      // the edited time goes, and below `saveStatus` the status itself. A failure never goes: below
+      // `saveStatusFailure` the bar's end folds into its ⋮ early to give the failure's sentence room,
+      // and only below `saveStatusFailureShort` does the failure fold to its short form, whose tip holds
+      // the whole sentence. Each pair is the normal bar and, as `…Wide`, a bar of four or more controls.
+      // The normal bar's widths are measured from the bar itself, inside its padding, as its container
+      // query measures: its gaps, the sidebar's toggle, a title truncated to 8 rem, the mode switch and
+      // its end (its ⋮ below `pageActions`), with the status's words, the failure's set by a short
+      // refusal. The wide ones are estimated at
+      // about 4 rem per extra control, since only a host's bar has that many.
       containerNames: ['cellHeader'],
-      containers: {exports: '19.5rem', fullLabels: '34rem'},
+      containers: {
+        exports: '19.5rem',
+        fullLabels: '34rem',
+        saveStatusFailureShort: '42rem',
+        saveStatusTime: '34rem',
+        saveStatusTimeWide: '42.5rem',
+        saveStatus: '22rem',
+        saveStatusWide: '30.5rem',
+        saveStatusFailure: '44.5rem',
+        saveStatusFailureWide: '53rem'
+      },
       // The editor's roles, each named for what it styles and drawn from the design system's scale.
       // `none`, `fill`, `codeSelection`, `cardBody` and the `article` container name restate ui's tokens
       // under a reference, since the Panda lint takes a token valued `0`, `100%`, a mix or a `calc` as
@@ -94,6 +115,7 @@ export default defineConfig({
           valueRow: {gap: {value: '{spacing.1.6}'}, block: {value: '{spacing.0.4}'}},
           log: {value: '{spacing.0.5}'},
           nameField: {inline: {value: '{spacing.1}'}},
+          saveStatus: {value: '{spacing.1}'},
           // Past the far edge of what it's set against, as a note hangs under its field.
           below: {value: '{sizes.pct100}'},
           addCell: {gap: {value: '{spacing.2}'}, top: {value: '{spacing.1}'}},

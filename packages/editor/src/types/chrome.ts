@@ -19,6 +19,8 @@ export type PageFrameProps = {
   readonly title: string;
   /** Replaces the plain bar title without changing the page heading. */
   readonly titleMenu?: ReactNode;
+  /** Where the page's edits stand, such as a draft's saves, beside its title. */
+  readonly status?: ReactNode;
   readonly heading?: ReactNode;
   readonly modeSwitch?: ReactNode;
   readonly actions?: readonly PageAction[];

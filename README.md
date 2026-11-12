@@ -772,6 +772,8 @@ drawer without changing the saved desktop choice. An import that finishes after 
 over the new page.
 
 `AppShell` owns the sidebar; `PageFrame` owns the page's single main landmark, title and actions.
+Its optional `status` sits after the title menu; a draft fills it with whether its edits are saved and
+when it was last edited, which folds by the bar's width and never hides a failure.
 The same action callbacks serve the bar and its folded menu. Hosts extend navigation, settings,
 the sidebar corner and front-page content through the existing slots.
 

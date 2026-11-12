@@ -36,6 +36,7 @@ type Fold = 'none' | 'normal' | 'wide';
 export function PageFrame({
   title,
   titleMenu,
+  status,
   heading,
   modeSwitch,
   actions = NO_ACTIONS,
@@ -45,7 +46,7 @@ export function PageFrame({
 }: PageFrameProps) {
   const {host} = useApp();
   const pathname = host.usePathname();
-  const isInShell = useContext(ShellContext) !== undefined;
+  const shell = useContext(ShellContext) !== undefined ? 'in-shell' : 'alone';
   const barRef = useRef<HTMLElement>(null);
   const controls = primary === undefined ? actions : [...actions, primary];
   const fold = computeFold(controls.length);
@@ -54,20 +55,9 @@ export function PageFrame({
   }, [host, title]);
   return (
     <main className={frame}>
-      <header ref={barRef} className={bar} data-page-bar>
-        <div className={barStart}>
-          {isInShell && <SidebarToggle placement="page" />}
-          {titleMenu !== undefined && titleMenu}
-          {titleMenu === undefined && isInShell && <span className={barTitle}>{title}</span>}
-          {titleMenu === undefined && !isInShell && (
-            <div className={wordmark}>
-              <Link href={host.paths.home}>
-                <BrandMark size={BRAND_MARK_SIZE} />
-                Typerion
-              </Link>
-            </div>
-          )}
-        </div>
+      {/* `data-fold` lets what the bar holds fold by the same count of controls as its end. */}
+      <header ref={barRef} className={bar} data-page-bar data-fold={fold}>
+        <BarStart title={title} titleMenu={titleMenu} status={status} shell={shell} />
         {modeSwitch}
         <div className={barEnd({fold})}>
           {controls.map(action => (
@@ -88,6 +78,40 @@ export function PageFrame({
         </div>
       </BesidePage>
     </main>
+  );
+}
+
+/** The bar's start: the way home, then what names the page and how its saves stand. */
+function BarStart({
+  title,
+  titleMenu,
+  status,
+  shell
+}: Pick<PageFrameProps, 'title' | 'titleMenu' | 'status'> & {shell: 'in-shell' | 'alone'}) {
+  const {host} = useApp();
+  if (shell === 'alone') {
+    return (
+      <div className={barStart}>
+        {titleMenu}
+        {status}
+        {titleMenu === undefined && (
+          <div className={wordmark}>
+            <Link href={host.paths.home}>
+              <BrandMark size={BRAND_MARK_SIZE} />
+              Typerion
+            </Link>
+          </div>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className={barStart}>
+      <SidebarToggle placement="page" />
+      {titleMenu}
+      {status}
+      {titleMenu === undefined && <span className={barTitle}>{title}</span>}
+    </div>
   );
 }
 
@@ -239,13 +263,22 @@ const barStart = css({
   minWidth: 'none'
 });
 const barTitle = css({overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'text'});
+/** A bar whose save failed, whose end folds early so the failure's sentence keeps its room. */
+const FAILED_BAR = '[data-page-bar]:has([data-save-state="failed"]) &';
+
 const barEnd = cva({
   base: {display: 'flex', alignItems: 'center', gap: 'pageBar.gap', flex: 'none'},
   variants: {
     fold: {
       none: {},
-      normal: {'@pageBar/pageActionsDown': {display: 'none'}},
-      wide: {'@pageBar/pageActionsWideDown': {display: 'none'}}
+      normal: {
+        '@pageBar/pageActionsDown': {display: 'none'},
+        [FAILED_BAR]: {'@pageBar/saveStatusFailureDown': {display: 'none'}}
+      },
+      wide: {
+        '@pageBar/pageActionsWideDown': {display: 'none'},
+        [FAILED_BAR]: {'@pageBar/saveStatusFailureWideDown': {display: 'none'}}
+      }
     }
   }
 });
@@ -254,8 +287,14 @@ const overflow = cva({
   variants: {
     fold: {
       none: {},
-      normal: {'@pageBar/pageActionsDown': {display: 'flex'}},
-      wide: {'@pageBar/pageActionsWideDown': {display: 'flex'}}
+      normal: {
+        '@pageBar/pageActionsDown': {display: 'flex'},
+        [FAILED_BAR]: {'@pageBar/saveStatusFailureDown': {display: 'flex'}}
+      },
+      wide: {
+        '@pageBar/pageActionsWideDown': {display: 'flex'},
+        [FAILED_BAR]: {'@pageBar/saveStatusFailureWideDown': {display: 'flex'}}
+      }
     }
   }
 });

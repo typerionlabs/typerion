@@ -33,6 +33,29 @@ const SANDBOX_ORIGIN = 'http://sandbox.localhost:1';
 const REPLACEMENT_TITLE = 'Replaced notebook';
 const DESKTOP_WIDTH = 1000;
 const PHONE_WIDTH = 420;
+/** The narrowest phone the bar is laid out for. */
+const SMALLEST_WIDTH = 320;
+const SAVE_REFUSAL = 'Storage is full.';
+
+/** Just wider than the 42 rem content box below which a failure folds to its short form. */
+const FAILURE_JUST_WHOLE_WIDTH = 710;
+
+const LONG_TITLE_ID = 'longtitle';
+
+/** A title far longer than the bar has room for, so it gives way to the failure. */
+const LONG_TITLE_TEXT = `---
+typerion: 1
+title: 'The outer moons of Jupiter and Saturn, measured and compared by size'
+summary: ''
+---
+
+\`\`\`ts {#other}
+export const other = 1;
+\`\`\`
+`;
+
+/** A bar whose content box is 43 rem: room for a failure's whole sentence only once its end has folded. */
+const FAILURE_FOLDS_END_WIDTH = 720;
 const VIEWPORT_HEIGHT = 900;
 const EDGE_TOLERANCE_PX = 1;
 
@@ -741,6 +764,7 @@ test('a missing-draft body acts in the selected store and does not replace read 
 });
 
 test('a page whose effects React closes and reopens, as strict mode does, still says where its saves stand', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
   const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
   vi.spyOn(host.store, 'save').mockRejectedValue(new Error('Storage is down.'));
   const screen = await render(
@@ -752,9 +776,119 @@ test('a page whose effects React closes and reopens, as strict mode does, still 
   await typeAtEnd('Source of cell other', ' // typed');
 
   await expect
-    .element(screen.getByRole('alert').filter({hasText: 'Storage is down.'}), {timeout: SAVE_DELAY_MS * 4})
-    .toBeVisible();
+    .poll(() => checkBarShows(screen, 'Couldn’t save. Storage is down.'), {timeout: SAVE_DELAY_MS * 4})
+    .toBe(true);
 });
+
+test('under a failed save a bar too narrow for both folds its end, so the failure keeps its whole sentence', async () => {
+  await resizeViewport(FAILURE_FOLDS_END_WIDTH);
+  const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
+  vi.spyOn(host.store, 'save').mockResolvedValue({kind: 'refused', message: SAVE_REFUSAL});
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />);
+  const runAll = screen.getByRole('button', {name: 'Run all', exact: true});
+  await expect.element(runAll).toBeVisible();
+
+  await typeAtEnd('Source of cell other', ' // typed');
+
+  await expect
+    .poll(() => checkBarShows(screen, `Couldn’t save. ${SAVE_REFUSAL}`), {timeout: SAVE_DELAY_MS * 4})
+    .toBe(true);
+  // Folded away, the bar's own Run all leaves the accessibility tree, and More actions holds it.
+  expect(runAll.query()).toBeNull();
+  await expect.element(screen.getByRole('button', {name: 'More actions'})).toBeVisible();
+  const failure = readPageBar(screen).element().querySelector('[data-save-state="failed"]');
+  const modes = screen.getByRole('radiogroup', {name: 'Mode'}).element();
+  const barGap = Number.parseFloat(getComputedStyle(readPageBar(screen).element()).columnGap);
+  expect(
+    modes.getBoundingClientRect().left - (failure?.getBoundingClientRect().right ?? Infinity)
+  ).toBeGreaterThanOrEqual(barGap - EDGE_SLOP_PX);
+});
+
+test('just wider than a failure folds, its whole sentence shows unclipped beside a long title', async () => {
+  await resizeViewport(FAILURE_JUST_WHOLE_WIDTH);
+  const host = createMemoryHost({
+    sandboxOrigin: SANDBOX_ORIGIN,
+    notebooks: {[LONG_TITLE_ID]: LONG_TITLE_TEXT}
+  });
+  vi.spyOn(host.store, 'save').mockResolvedValue({kind: 'refused', message: SAVE_REFUSAL});
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id={LONG_TITLE_ID} />);
+
+  await typeAtEnd('Source of cell other', ' // typed');
+
+  await expect
+    .poll(() => checkBarShows(screen, `Couldn’t save. ${SAVE_REFUSAL}`), {timeout: SAVE_DELAY_MS * 4})
+    .toBe(true);
+  const sentence = readPageBar(screen).element().querySelector('[data-save-state="failed"] > :first-child');
+  expect(sentence?.scrollWidth).toBe(sentence?.clientWidth);
+});
+
+test('a failed save says so in the page bar, and no longer in the notebook', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
+  vi.spyOn(host.store, 'save').mockResolvedValue({kind: 'refused', message: SAVE_REFUSAL});
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />);
+
+  await typeAtEnd('Source of cell other', ' // typed');
+
+  await expect
+    .poll(() => checkBarShows(screen, `Couldn’t save. ${SAVE_REFUSAL}`), {timeout: SAVE_DELAY_MS * 4})
+    .toBe(true);
+  const outsideBar = [...screen.container.querySelectorAll('main *')].filter(
+    element => element.closest('[data-page-bar]') === null && element.textContent?.includes(SAVE_REFUSAL)
+  );
+  expect(outsideBar).toEqual([]);
+  await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+});
+
+test('a conflict says Not saved in the page bar and keeps its panel in the notebook', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const {id, agentTab, store, announce, saveAsAgent} = await createFollowedNotebook();
+  const screen = await render(
+    <Page
+      host={{...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}), store}}
+      queryClient={new QueryClient()}
+      id={id}
+    />
+  );
+  await userEvent.click(screen.getByRole('textbox', {name: 'Title'}));
+  await userEvent.keyboard('{End} typed');
+  announce({notebookId: id, version: await saveAsAgent(REPLACEMENT_TITLE)});
+
+  await expect.element(screen.getByRole('button', {name: 'Keep mine'})).toBeVisible();
+  await expect.element(readPageBar(screen).getByText('Not saved', {exact: true})).toBeVisible();
+  await agentTab.remove(id);
+});
+
+test.each([DESKTOP_WIDTH, SMALLEST_WIDTH])(
+  'at %i px nothing in the page bar moves as Saving… turns to Saved',
+  async width => {
+    await resizeViewport(width);
+    const memory = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
+    // Saves wait at this gate, so the bar can be measured while it says Saving….
+    const gate = createDeferred<void>();
+    const held: NotebookStore = {
+      ...memory.store,
+      save: async (...args) => {
+        await gate.promise;
+        return memory.store.save(...args);
+      }
+    };
+    const screen = await render(
+      <Page host={memory} queryClient={new QueryClient()} id={OTHER_ID} store={held} />
+    );
+    await typeAtEnd('Source of cell other', ' // typed');
+    const bar = readPageBar(screen).element();
+    await vi.waitFor(() => expect(bar.querySelector('[data-save-state="saving"]')).not.toBeNull());
+    const whileSaving = readControlEdges(bar);
+
+    gate.resolve();
+
+    await vi.waitFor(() => expect(bar.querySelector('[data-save-state="saved"]')).not.toBeNull(), {
+      timeout: SAVE_DELAY_MS * 4
+    });
+    expect(readControlEdges(bar)).toEqual(whileSaving);
+  }
+);
 
 test('the draft action opens and closes a panel that reads the current notebook and saves it', async () => {
   await resizeViewport(DESKTOP_WIDTH);
@@ -1345,6 +1479,35 @@ function expectTopInWindow(element: Element): void {
   const {top} = element.getBoundingClientRect();
   expect(top).toBeGreaterThanOrEqual(-EDGE_SLOP_PX);
   expect(top).toBeLessThan(window.innerHeight);
+}
+
+/** Whether the page bar shows, on screen, a line of text that starts with `opening`. */
+function checkBarShows(screen: {container: HTMLElement}, opening: string): boolean {
+  const bar = readPageBar(screen).element();
+  return [...bar.querySelectorAll('*')].some(
+    element =>
+      element.children.length === 0 &&
+      (element.textContent ?? '').startsWith(opening) &&
+      element.checkVisibility({visibilityProperty: true})
+  );
+}
+
+function readPageBar(screen: {container: HTMLElement}): Locator {
+  const bar = screen.container.querySelector<HTMLElement>('[data-page-bar]');
+  if (bar === null) {
+    throw new Error('The page has no bar.');
+  }
+  return page.elementLocator(bar);
+}
+
+/** Where each of the bar's controls starts and ends, outside its save status. */
+function readControlEdges(bar: Element): readonly {left: number; right: number}[] {
+  return [...bar.querySelectorAll('button, [role="radiogroup"]')]
+    .filter(control => control.closest('[data-save-state]') === null)
+    .map(control => {
+      const {left, right} = control.getBoundingClientRect();
+      return {left, right};
+    });
 }
 
 /** @sideEffect Waits for the sheet's slide before a locator can scroll its controls. */
