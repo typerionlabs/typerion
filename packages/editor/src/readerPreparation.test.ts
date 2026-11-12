@@ -39,6 +39,27 @@ const READER = readNotebook(
  * Tests.
  */
 
+test("keeps out of a build what a reader never reads, so its text weighs less than the author's", async () => {
+  const notebook = readNotebook(
+    '<!-- cell intro -->\nPeaks [@missing].[^none]\n\n```ts {#reader}\nexport const twice = 2;\n```\n\n```bibtex {.references}\n@misc{unused, title={Never cited}}\n```\n'
+  );
+  const source = await prepareNotebookReader({notebook, build: buildWith(owners(0, '', 'base'))});
+  const authors = await prepareArticleText({
+    cells: notebook.cells.map(cell => ({id: cell.name, cell})),
+    references: notebook.references
+  });
+  const problems = [...source.problems.values()].flat();
+  const referenceProblems = source.text.notebook.referenceProblems;
+
+  expect(problems.length).toBeGreaterThan(0);
+  expect(referenceProblems.length).toBeGreaterThan(0);
+  for (const problem of [...problems, ...referenceProblems]) {
+    expect(Object.keys(problem).toSorted()).toEqual(['code', 'column', 'from', 'line', 'message']);
+  }
+  expect(Object.keys(source.text.notebook).toSorted()).toEqual(['citations', 'marks', 'referenceProblems']);
+  expect(serializedBytes(source.text)).toBeLessThan(serializedBytes(authors));
+});
+
 test("what an author can fix refuses as a NotebookReaderRefusal, and the host's own failure doesn't", async () => {
   const typeErrors = prepareNotebookReader({
     notebook: READER,
@@ -393,4 +414,10 @@ function sized(bytes: number): CompiledDependencies {
 function sizedPython(bytes: number): CompiledDependencies {
   const source = `#${'a'.repeat(bytes - ENTRY_JAVASCRIPT.length - 1)}`;
   return owners(1, `\`\`\`py {#trend}\n${source}\n\`\`\`\n`, 'trend');
+}
+
+/** The bytes of `value` as a host writes it, each `Map` as its entries. */
+function serializedBytes(value: unknown): number {
+  const json = JSON.stringify(value, (_key, inner: unknown) => (inner instanceof Map ? [...inner] : inner));
+  return new TextEncoder().encode(json).length;
 }

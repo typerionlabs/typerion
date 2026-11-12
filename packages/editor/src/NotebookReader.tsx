@@ -1,7 +1,10 @@
 import type {RuntimeHost, SandboxSeparation} from '@typerionlabs/runtime';
+import {Notice, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
+import {checkIsPageReloadSpent, claimPageReload} from '#/lib/pageReload.ts';
 import {NotebookArticle} from '#/NotebookArticle.tsx';
+import {NEWER_PAGE, READER_PAGE_VERSION, UNREADABLE_PAGE} from '#/readerPage.ts';
 import {restoreReaderState, runReaderProgram} from '#/readerSession.ts';
 import {ReadHeading} from '#/ReadHeading.tsx';
 import type {NotebookReaderSource, ReaderRuntime} from '#/types/reader.ts';
@@ -17,21 +20,40 @@ type ReaderAdmission = {
   readonly names: ReadonlySet<string>;
 };
 
+/** What a reader asks of its browser to pick up newer scripts, read only on the client. */
+export type ReaderBrowser = {
+  readonly reload: () => void;
+  readonly sessionStorage: () => Storage | undefined;
+  readonly address: () => string;
+};
+
 /*
  * Constants.
  */
 
 const NO_RESTORED_CELLS: ReadonlySet<string> = new Set();
 
-/** A prebuilt live article. Changing its immutable source starts a new reader session. */
+const WINDOW_BROWSER: ReaderBrowser = {
+  reload: () => window.location.reload(),
+  sessionStorage: readSessionStorage,
+  address: () => `${window.location.origin}${window.location.pathname}${window.location.search}`
+};
+
+/**
+ * A prebuilt live article. Changing its immutable source starts a new reader session. A page form of a
+ * version this reader doesn't know renders nothing: the page reloads once for newer scripts, then says
+ * why it can't be shown. `browser` is the window's own unless a test gives another.
+ */
 export function NotebookReader({
   source,
   sandboxOrigin,
-  separation = 'host'
+  separation = 'host',
+  browser = WINDOW_BROWSER
 }: {
   readonly source: NotebookReaderSource;
   readonly sandboxOrigin: string;
   readonly separation?: SandboxSeparation;
+  readonly browser?: ReaderBrowser;
 }) {
   const [session, setSession] = useState(() => ({source, sandboxOrigin, separation, revision: 0}));
   if (
@@ -40,6 +62,13 @@ export function NotebookReader({
     session.separation !== separation
   ) {
     setSession({source, sandboxOrigin, separation, revision: session.revision + 1});
+  }
+  const {version} = source.page;
+  if (!Number.isInteger(version)) {
+    return <PageRefusal message={UNREADABLE_PAGE} />;
+  }
+  if (version > READER_PAGE_VERSION) {
+    return <NewerPage version={version} browser={browser} />;
   }
   return (
     <ReaderSession
@@ -76,7 +105,7 @@ function ReaderSession({
   } = session;
   const admitted = useRef<ReaderAdmission | undefined>(undefined);
   const [runId, setRunId] = useState<number | undefined>(undefined);
-  const cells = source.notebook.cells.map(cell => ({id: cell.name, cell}));
+  const cells = source.page.cells.map(cell => ({id: cell.name, cell}));
 
   /** @sideEffect Admits the complete build and associates its exact prose expressions with the run. */
   const runProgram = (admission: 'near' | 'all'): void => {
@@ -94,7 +123,7 @@ function ReaderSession({
       admission,
       source.program.imports,
       sandboxOrigin,
-      source.notebook.lock.data
+      source.page.files
     );
     if (nextRunId === undefined) {
       return;
@@ -132,7 +161,7 @@ function ReaderSession({
   };
   return (
     <div className={readerColumn}>
-      <ReadHeading title={source.notebook.title} summary={source.notebook.summary} />
+      <ReadHeading title={source.page.title} summary={source.page.summary} />
       <NotebookArticle
         cells={cells}
         text={source.text}
@@ -142,6 +171,28 @@ function ReaderSession({
       />
       <iframe key={frameKey} ref={frameRef} title="Notebook runtime" hidden />
     </div>
+  );
+}
+
+/** A page form newer than this reader: one reload for newer scripts, then why it can't be shown. */
+function NewerPage({version, browser}: {readonly version: number; readonly browser: ReaderBrowser}) {
+  const isHydrated = useIsHydrated();
+  useEffect(() => {
+    if (claimPageReload(browser.sessionStorage(), browser.address(), version) === 'reload') {
+      browser.reload();
+    }
+  }, [browser, version]);
+  if (!isHydrated || !checkIsPageReloadSpent(browser.sessionStorage(), browser.address(), version)) {
+    return null;
+  }
+  return <PageRefusal message={NEWER_PAGE} />;
+}
+
+function PageRefusal({message}: {readonly message: string}) {
+  return (
+    <Notice role="alert">
+      <p>{message}</p>
+    </Notice>
   );
 }
 
@@ -156,3 +207,16 @@ const readerColumn = css({
   flexDirection: 'column',
   gap: 'notebook'
 });
+
+/*
+ * Helpers.
+ */
+
+/** A browser may refuse session storage outright, which reads as having none. */
+function readSessionStorage(): Storage | undefined {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return undefined;
+  }
+}

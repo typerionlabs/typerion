@@ -10,10 +10,17 @@ import {computeCellProblems, mergeCellProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {computeNotebookText} from '#/notebookText.ts';
 import type {NotebookTextCell} from '#/notebookText.ts';
+import {readReaderPage} from '#/readerPage.ts';
 import {readRunSources} from '#/readerSession.ts';
 import {planRun} from '#/runPlan.ts';
 import type {PreparedTextTemplate} from '#/textTemplate.ts';
-import type {ArticleCell, ArticleText, NotebookReaderSource} from '#/types/reader.ts';
+import type {
+  ArticleCell,
+  ArticleText,
+  NotebookReaderSource,
+  ReaderProblem,
+  ReaderText
+} from '#/types/reader.ts';
 
 /*
  * Constants.
@@ -59,7 +66,7 @@ export async function prepareNotebookReader({
   const imports = checkImports(program.imports);
   const cells = notebook.cells.map(cell => ({id: cell.name, cell}));
   const text = await prepareArticleText({cells, references: notebook.references, idPrefix});
-  const problems = new Map<string, readonly CellProblem[]>();
+  const problems = new Map<string, readonly ReaderProblem[]>();
   for (const cell of notebook.cells) {
     const hasCompileProblems = build.problems.some(
       problem => problem.kind === 'cell' && problem.cell === cell.name
@@ -70,13 +77,13 @@ export async function prepareNotebookReader({
     const prose = text.notebook.cells.get(cell.name)?.problems ?? NO_PROBLEMS;
     const combined = mergeCellProblems(compiled, prose);
     if (combined.length > 0) {
-      problems.set(cell.name, combined);
+      problems.set(cell.name, combined.map(readReaderProblem));
     }
   }
   return {
-    notebook,
+    page: readReaderPage(notebook),
     program: composeProgram(program.cells, program.moduleUrlByPackage, imports),
-    text,
+    text: readReaderText(text),
     sources: await readRunSources(notebook.cells, text.templates),
     problems
   };
@@ -132,6 +139,20 @@ export async function prepareArticleText({
       idPrefix
     })
   };
+}
+
+/** Only what a reader renders: the author's own per-cell text and bibliography spans stay behind. */
+function readReaderText(text: ArticleText): ReaderText {
+  const {marks, citations, referenceProblems} = text.notebook;
+  return {
+    templates: text.templates,
+    notebook: {marks, citations, referenceProblems: referenceProblems.map(readReaderProblem)}
+  };
+}
+
+/** A problem as a reader shows it, without the fixes, spans and kinds only an author's view uses. */
+function readReaderProblem({from, line, column, message, code}: CellProblem): ReaderProblem {
+  return {from, line, column, message, code};
 }
 
 /** A notebook that imports nothing has no `imports` at all, so it reads as one prepared before them. */

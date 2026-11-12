@@ -7,7 +7,10 @@ import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
+import {claimPageReload} from '#/lib/pageReload.ts';
 import {NotebookReader} from '#/NotebookReader.tsx';
+import type {ReaderBrowser} from '#/NotebookReader.tsx';
+import {NEWER_PAGE, READER_PAGE_VERSION} from '#/readerPage.ts';
 import {prepareNotebookReader} from '#/readerPreparation.ts';
 import {expectViewFrameText} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
@@ -22,6 +25,8 @@ const TEST_TIMEOUT_MS = 60_000;
 const SANDBOX_ORIGIN = `http://reader.localhost:${SANDBOX_PORT}`;
 const REPLACEMENT_ORIGIN = `http://replacement-reader.localhost:${SANDBOX_PORT}`;
 const NEAR_SCREEN_GAP_PX = 200;
+const PAGE_ADDRESS = 'https://milo.example/notebooks/stars';
+const PAGE_CELL = '```ts {#a}\nexport const a = 1;\n```';
 const WIDE_SCREEN = {width: 1280, height: 900};
 
 /** A comfortable line of prose, in characters of its own font, the range typographers give a measure. */
@@ -329,6 +334,89 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test(
+  'reloads once for a page form newer than it knows, rendering nothing from it',
+  async () => {
+    const source = withPageVersion(await prepare(PAGE_CELL), READER_PAGE_VERSION + 1);
+    const reloads: string[] = [];
+    const storage = createStorage();
+
+    const screen = await render(
+      <NotebookReader
+        source={source}
+        sandboxOrigin={SANDBOX_ORIGIN}
+        browser={fakeBrowser(storage, reloads)}
+      />
+    );
+
+    await expect.poll(() => reloads.length).toBe(1);
+    expect(screen.container.textContent).toBe('');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  "says a newer page can't be shown yet once its one reload is spent, and never reloads again",
+  async () => {
+    const source = withPageVersion(await prepare(PAGE_CELL), READER_PAGE_VERSION + 1);
+    const reloads: string[] = [];
+    const storage = createStorage();
+    claimPageReload(storage, PAGE_ADDRESS, READER_PAGE_VERSION + 1);
+
+    const screen = await render(
+      <NotebookReader
+        source={source}
+        sandboxOrigin={SANDBOX_ORIGIN}
+        browser={fakeBrowser(storage, reloads)}
+      />
+    );
+
+    await expect.element(screen.getByRole('alert')).toHaveTextContent(NEWER_PAGE);
+    expect(reloads).toEqual([]);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test.each([
+  ['no session storage', () => undefined],
+  ['a session storage that throws', () => createStorage('refusing')]
+])(
+  "says a newer page can't be shown yet without reloading when it has %s",
+  async (_case, readStorage) => {
+    const source = withPageVersion(await prepare(PAGE_CELL), READER_PAGE_VERSION + 1);
+    const reloads: string[] = [];
+    const browser = {...fakeBrowser(createStorage(), reloads), sessionStorage: readStorage};
+
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} browser={browser} />
+    );
+
+    await expect.element(screen.getByRole('alert')).toHaveTextContent(NEWER_PAGE);
+    expect(reloads).toEqual([]);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test.each([READER_PAGE_VERSION, READER_PAGE_VERSION - 1])(
+  'renders a page form of version %i, which this reader knows',
+  async version => {
+    const source = withPageVersion(await prepare(PAGE_CELL), version);
+    const reloads: string[] = [];
+
+    const screen = await render(
+      <NotebookReader
+        source={source}
+        sandboxOrigin={SANDBOX_ORIGIN}
+        browser={fakeBrowser(createStorage(), reloads)}
+      />
+    );
+
+    await expect.element(screen.getByRole('heading', {name: 'Standalone reader'})).toBeVisible();
+    expect(reloads).toEqual([]);
+  },
+  TEST_TIMEOUT_MS
+);
+
 /*
  * Helpers.
  */
@@ -416,4 +504,35 @@ async function waitForValue(cellName: string, exportName: string, value: string)
 async function publish(body: string): Promise<PublishedNotebookSnapshot> {
   const source = `---\ntyperion: 1\n---\n\n${body}`;
   return {source, manifest: [], sha256: await computePublishedNotebookHash(source, [])};
+}
+
+function withPageVersion(source: NotebookReaderSource, version: number): NotebookReaderSource {
+  return {...source, page: {...source.page, version}};
+}
+
+/** A browser whose reloads are recorded, at a fixed address, with `storage` as its session storage. */
+function fakeBrowser(storage: Storage, reloads: string[]): ReaderBrowser {
+  return {
+    reload: () => reloads.push(PAGE_ADDRESS),
+    sessionStorage: () => storage,
+    address: () => PAGE_ADDRESS
+  };
+}
+
+/** A session storage of its own, or one that refuses every read and write, as a locked-down browser's. */
+function createStorage(behavior: 'keeping' | 'refusing' = 'keeping'): Storage {
+  const items = new Map<string, string>();
+  const refuse = () => {
+    throw new DOMException('Storage is disabled.', 'SecurityError');
+  };
+  return {
+    get length() {
+      return items.size;
+    },
+    clear: () => items.clear(),
+    key: index => [...items.keys()][index] ?? null,
+    getItem: key => (behavior === 'refusing' ? refuse() : (items.get(key) ?? null)),
+    setItem: (key, value) => (behavior === 'refusing' ? refuse() : void items.set(key, value)),
+    removeItem: key => void items.delete(key)
+  };
 }

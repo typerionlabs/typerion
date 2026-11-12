@@ -10,7 +10,7 @@ import {SourceList} from '#/SourceList.tsx';
 import {checkCanFollowTextAnchor, computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
 import {TextProse} from '#/TextProse.tsx';
 import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
-import type {ArticleCell, ArticleProblems, ArticleText, ReaderRuntime} from '#/types/reader.ts';
+import type {ArticleCell, ArticleProblems, ReaderRuntime, ReaderText} from '#/types/reader.ts';
 import {css} from '#styled-system/css/index.js';
 
 type CitationOrigin = {
@@ -33,7 +33,7 @@ export function NotebookArticle({
   listRef
 }: {
   readonly cells: readonly ArticleCell[];
-  readonly text: ArticleText;
+  readonly text: ReaderText;
   readonly problems: ArticleProblems;
   readonly runtime: ReaderRuntime;
   readonly listRef: Ref<HTMLOListElement>;
@@ -210,7 +210,7 @@ type ArticleNoteReference = {
 };
 
 /** Keep canonical numbers, but expose only notes and backlinks reachable from displayed prose. */
-function computeArticlePresentation(cells: readonly ArticleCell[], text: ArticleText) {
+function computeArticlePresentation(cells: readonly ArticleCell[], text: ReaderText) {
   const canonical = text.notebook.marks;
   const noteIds = new Set<string>();
   const referenceIds = new Set<string>();
@@ -231,7 +231,7 @@ function computeArticlePresentation(cells: readonly ArticleCell[], text: Article
 
 function indexArticleReferences(
   cells: readonly ArticleCell[],
-  text: ArticleText,
+  text: ReaderText,
   noteIds: Set<string>,
   referenceIds: Set<string>
 ): ReadonlyMap<string, readonly ArticleNoteReference[]> {
@@ -331,7 +331,7 @@ function expandArticleNotes(
   }
 }
 
-function selectArticleNoteCells(cells: readonly ArticleCell[], text: ArticleText, marks: TextMarks) {
+function selectArticleNoteCells(cells: readonly ArticleCell[], text: ReaderText, marks: TextMarks) {
   return cells.flatMap(entry => {
     const prepared = text.templates.get(entry.id);
     if (
@@ -384,7 +384,7 @@ function ArticleRuntimeProblems({runtime}: {readonly runtime: ReaderRuntime}) {
 function resolveCitationTarget(
   anchor: HTMLAnchorElement,
   citationKey: string,
-  text: ArticleText
+  text: ReaderText
 ): string | undefined {
   const number = text.notebook.marks.citations.get(citationKey);
   if (number === undefined) {

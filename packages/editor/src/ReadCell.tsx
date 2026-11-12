@@ -3,7 +3,6 @@ import type {ReactNode} from 'react';
 
 import {BlockerName} from '#/BlockerName.tsx';
 import {CellControls} from '#/CellControls.tsx';
-import type {CellProblem} from '#/cellProblems.ts';
 import {
   computeFigure,
   computeViewFrame,
@@ -18,7 +17,7 @@ import type {CellRun} from '#/runStates.ts';
 import {useCellRun} from '#/runStore.ts';
 import {TextProse} from '#/TextProse.tsx';
 import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
-import type {ArticleCell, ReaderRuntime} from '#/types/reader.ts';
+import type {ArticleCell, ReaderProblem, ReaderRuntime} from '#/types/reader.ts';
 import {css} from '#styled-system/css/index.js';
 
 /**
@@ -36,7 +35,7 @@ export function ReadCell({
   readonly entry: ArticleCell;
   readonly prepared: PreparedTextTemplate | undefined;
   readonly marks: TextMarks;
-  readonly problems: readonly CellProblem[];
+  readonly problems: readonly ReaderProblem[];
   readonly runtime: ReaderRuntime;
 }) {
   const {cell, id} = entry;
@@ -268,7 +267,7 @@ function ReadRunActions({
   );
 }
 
-function ReadProblems({problems, run}: {readonly problems: readonly CellProblem[]; readonly run: CellRun}) {
+function ReadProblems({problems, run}: {readonly problems: readonly ReaderProblem[]; readonly run: CellRun}) {
   return (
     <>
       {problems.length > 0 && (

@@ -307,6 +307,12 @@ Pass the trusted result to `NotebookReader` from `@typerionlabs/editor/reader`; 
 provider. Keep the preparation entry out of the browser reader bundle. Replacing its source object
 or sandbox origin starts a separate runtime owner.
 
+To store a prepared reader, write it with `writeReaderBuild` from `@typerionlabs/editor/schemas`,
+which holds the notebook as its file text, and read it back with `readReaderBuild`, given the reviewed
+file text. It answers `read`, `newer` or `malformed`, never throws, and refuses a build of any other
+text or one whose parts don't belong to its notebook. Read it on the server: the page gets the reader
+already read, and never loads the notebook's parsers.
+
 Prepared prose and plain source render on the server. Syntax coloring loads near its code block,
 without CodeMirror. Output bodies start within 400 px of the notebook document's viewport, through
 the full held manifest. Visibility separately controls clock ticks.

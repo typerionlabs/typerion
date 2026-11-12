@@ -35,6 +35,15 @@ const AUTHOR_MODULES: readonly RegExp[] = [
   /\/packages\/format\/src\/(?:writeNotebookFile|writeChecks)\.ts$/,
   /\/packages\/ui\/src\/(?:Menu|SidePanel|Sheet|MultiSelect)\.tsx$/
 ];
+/**
+ * What only a server reads a stored build with: the notebook's file reader and its YAML and TOML
+ * parsers. A reader's page gets the page form already read, so it never loads these.
+ */
+const SERVER_MODULES: readonly RegExp[] = [
+  /\/packages\/format\/src\/readNotebookFile\.ts$/,
+  /\/packages\/editor\/src\/schemas\//,
+  /\/node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?(?:yaml|smol-toml)\//
+];
 const AUTHOR_ENTRY = fileURLToPath(new URL('./reader-boundary-author.ts', import.meta.url));
 const AUTHOR_SOURCE = `
 export {writeNotebookFile} from '@typerionlabs/format';
@@ -51,7 +60,9 @@ test.each(['standalone', 'paired'] as const)(
     const entry = fileURLToPath(import.meta.resolve('@typerionlabs/editor/reader'));
     const chunks = await buildReaderChunks(entry, mode);
     const modules = readReaderModules(chunks, entry);
-    const forbidden = [...modules].filter(checkIsAuthorModule);
+    const forbidden = [...modules].filter(
+      moduleId => checkIsAuthorModule(moduleId) || SERVER_MODULES.some(pattern => pattern.test(moduleId))
+    );
     expect(forbidden).toEqual([]);
   },
   BUILD_TIMEOUT_MS

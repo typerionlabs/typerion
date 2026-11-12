@@ -2,48 +2,53 @@ import {buildNotebook} from '@typerionlabs/compiler';
 import {loadCompileTools} from '@typerionlabs/compiler/node';
 import {NotebookReader} from '@typerionlabs/editor/reader';
 import {prepareNotebookReader} from '@typerionlabs/editor/reader/prepare';
+import {readReaderBuild, writeReaderBuild} from '@typerionlabs/editor/schemas';
 import {readNotebookFile} from '@typerionlabs/format';
 import {renderToString} from 'react-dom/server';
 import {expect, test} from 'vitest';
 
+/*
+ * Constants.
+ */
+
 const PREPARE_TIMEOUT_MS = 30_000;
 
+const NOTEBOOK_TEXT = [
+  '---',
+  'typerion: 1',
+  'title: Results before JavaScript',
+  'summary: Prepared on the server.',
+  '---',
+  '',
+  '<!-- cell opening -->',
+  '',
+  '## Findings',
+  '',
+  'A **measured result** uses $x^2$ and cites [@paper].',
+  '',
+  'Live value: ${(() => {throw new Error("Server evaluated a live expression.")})()}.',
+  '',
+  '```bibtex {.references}',
+  '@misc{paper,title={Prepared research},licence={CC BY 4.0}}',
+  '```',
+  ''
+].join('\n');
+
+/*
+ * Tests.
+ */
+
 test(
-  'the first server paint contains prepared prose, math and citations without evaluating live expressions',
+  'the first server paint of a stored build contains prepared prose, math and citations without evaluating live expressions',
   async () => {
     expect(typeof window).toBe('undefined');
     expect(typeof document).toBe('undefined');
-    const parsed = readNotebookFile(
-      [
-        '---',
-        'typerion: 1',
-        'title: Results before JavaScript',
-        'summary: Prepared on the server.',
-        '---',
-        '',
-        '<!-- cell opening -->',
-        '',
-        '## Findings',
-        '',
-        'A **measured result** uses $x^2$ and cites [@paper].',
-        '',
-        'Live value: ${(() => {throw new Error("Server evaluated a live expression.")})()}.',
-        ''
-      ].join('\n')
-    );
-    if (parsed.notebook === undefined) {
-      throw new Error(`The server reader fixture did not parse: ${JSON.stringify(parsed.problems)}`);
+    const reading = readReaderBuild(JSON.parse(JSON.stringify(await storeBuild())), NOTEBOOK_TEXT);
+    if (reading.kind !== 'read') {
+      throw new Error(`The stored build didn't read: ${reading.message}`);
     }
-    const notebook = {
-      ...parsed.notebook,
-      references: '@misc{paper,title={Prepared research},licence={CC BY 4.0}}'
-    };
-    const tools = await loadCompileTools();
-    const build = await buildNotebook(tools, notebook, async () => ({kind: 'missing'}));
-    expect(build.problems).toEqual([]);
-    const source = await prepareNotebookReader({notebook, build, idPrefix: 'server-reader'});
     const html = renderToString(
-      <NotebookReader source={source} sandboxOrigin="https://reader.example.test" />
+      <NotebookReader source={reading.source} sandboxOrigin="https://reader.example.test" />
     );
 
     expect(html).toContain('Results before JavaScript');
@@ -61,3 +66,40 @@ test(
   },
   PREPARE_TIMEOUT_MS
 );
+
+test(
+  'a server paint of a page form newer than the reader renders nothing from it, and needs no window',
+  async () => {
+    const reading = readReaderBuild(JSON.parse(JSON.stringify(await storeBuild())), NOTEBOOK_TEXT);
+    if (reading.kind !== 'read') {
+      throw new Error(`The stored build didn't read: ${reading.message}`);
+    }
+    const {source} = reading;
+    const newer = {...source, page: {...source.page, version: source.page.version + 1}};
+
+    const html = renderToString(
+      <NotebookReader source={newer} sandboxOrigin="https://reader.example.test" />
+    );
+
+    expect(html).toBe('');
+    expect(typeof window).toBe('undefined');
+  },
+  PREPARE_TIMEOUT_MS
+);
+
+/*
+ * Helpers.
+ */
+
+/** The stored build of `NOTEBOOK_TEXT`, prepared from its own compile as a host prepares one. */
+async function storeBuild() {
+  const notebook = readNotebookFile(NOTEBOOK_TEXT).notebook;
+  if (notebook === undefined) {
+    throw new Error('The server reader fixture did not parse.');
+  }
+  const tools = await loadCompileTools();
+  const build = await buildNotebook(tools, notebook, async () => ({kind: 'missing'}));
+  expect(build.problems).toEqual([]);
+  const source = await prepareNotebookReader({notebook, build, idPrefix: 'server-reader'});
+  return writeReaderBuild(source, NOTEBOOK_TEXT);
+}

@@ -1,4 +1,3 @@
-import type {Cell} from '@typerionlabs/format';
 import type {
   ControlValue,
   DisplayValue,
@@ -15,6 +14,7 @@ import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
 import {DisplayFrame} from '#/DisplayFrame.tsx';
 import type {CellRun} from '#/runStates.ts';
+import type {ReaderCell} from '#/types/reader.ts';
 import {ViewFrame} from '#/ViewFrame.tsx';
 import {css, cva} from '#styled-system/css/index.js';
 
@@ -22,7 +22,7 @@ const STILL_RUNNING_MS = 10_000;
 
 /** A view cell's frame, drawn with the controls it's given in its figure, or none for any other cell. */
 export function computeViewFrame(
-  cell: Cell,
+  cell: ReaderCell,
   run: CellRun,
   sandboxOrigin: string,
   runtimeKey: number,

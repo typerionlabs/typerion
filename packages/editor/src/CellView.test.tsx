@@ -362,10 +362,7 @@ test('a Python execution keeps its elapsed Stop deadline across author and previ
         name: 'running',
         language: 'py',
         source: '',
-        read: ['output'],
-        classes: [],
-        attributes: [],
-        shell: undefined
+        read: ['output']
       }
     };
     const author = <RunningCell language="py" runs={runs} />;

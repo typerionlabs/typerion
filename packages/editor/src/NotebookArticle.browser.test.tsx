@@ -212,10 +212,6 @@ function entry(
       name,
       source,
       language: 'md',
-      read: undefined,
-      classes: [],
-      attributes: [],
-      shell: undefined,
       ...fields
     }
   };
