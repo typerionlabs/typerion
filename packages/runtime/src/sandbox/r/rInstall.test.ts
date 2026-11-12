@@ -65,6 +65,7 @@ describe('installRPackages', () => {
         alpha: {version: '1.0', sha256: await computeSha256Hex(alpha)},
         beta: {version: '2.0', sha256: await computeSha256Hex(beta)}
       },
+      bytes: alpha.byteLength + beta.byteLength,
       error: undefined
     });
     expect(webR.mountpoints).toEqual(['/library/alpha', '/library/beta']);
@@ -72,7 +73,11 @@ describe('installRPackages', () => {
       `${REPO_URL}alpha_1.0.tgz`,
       `${REPO_URL}beta_2.0.tgz`
     ]);
-    expect(await installRPackages(webR.webR, 'alpha::f()', {})).toEqual({installed: {}, error: undefined});
+    expect(await installRPackages(webR.webR, 'alpha::f()', {})).toEqual({
+      installed: {},
+      bytes: 0,
+      error: undefined
+    });
   });
 
   test("refuses an archive that isn't the pin's bytes, before R sees it", async () => {
@@ -85,6 +90,7 @@ describe('installRPackages', () => {
 
     expect(result).toEqual({
       installed: {},
+      bytes: 0,
       error: expect.any(String),
       package: {ecosystem: 'cran', name: 'gamma'}
     });
@@ -204,6 +210,7 @@ describe('installRPackages', () => {
 
     expect(result).toEqual({
       installed: {kappa: {version: '1.0', sha256: await computeSha256Hex(pinned)}},
+      bytes: pinned.byteLength,
       error: undefined
     });
     expect(webR.mountpoints).toEqual(['/library/kappa']);

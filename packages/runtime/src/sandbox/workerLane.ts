@@ -141,12 +141,16 @@ export type LaneEvents = {
     entries: readonly LaneLogEntry[],
     omitted: number
   ) => void;
-  /** The packages a cell's run installed, each with its archive's SHA-256, for the lock to pin. */
+  /**
+   * The packages a cell's run installed, each with its archive's SHA-256, for the lock to pin, and the
+   * bytes it downloaded to install them.
+   */
   readonly onPackages: (
     cellName: string,
     generation: number,
     ecosystem: PackageEcosystem,
-    packages: LanePackages
+    packages: LanePackages,
+    bytes: number
   ) => void;
   /**
    * The Worker ended, so every one of the lane's cells lost its objects with it. `endedBy` is the cell
@@ -340,10 +344,16 @@ export function createWorkerLane<
         }
       },
       // Only the run the Worker is answering installed packages, whatever the reply says of itself.
-      packages: ({id, installed}) => {
+      packages: ({id, installed, bytes}) => {
         const waiting = pending.get(id);
         if (config.packageEcosystem !== undefined && waiting !== undefined) {
-          events.onPackages(waiting.cellName, waiting.generation, config.packageEcosystem, installed);
+          events.onPackages(
+            waiting.cellName,
+            waiting.generation,
+            config.packageEcosystem,
+            installed,
+            bytes ?? 0
+          );
         }
       },
       finished: ({id, exports, code, display, table, fileControls, valueControls}) => {
@@ -701,7 +711,13 @@ function createReplySchema(sharedNamePattern: RegExp) {
       entries: v.pipe(v.array(logEntrySchema), v.maxLength(MAX_LOG_ENTRIES)),
       omitted: v.pipe(v.number(), v.safeInteger(), v.minValue(0))
     }),
-    v.strictObject({type: v.literal('packages'), id: idSchema, installed: installedPackagesSchema}),
+    v.strictObject({
+      type: v.literal('packages'),
+      id: idSchema,
+      installed: installedPackagesSchema,
+      /** What the run downloaded to install them. */
+      bytes: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(0)))
+    }),
     v.pipe(
       v.strictObject({
         type: v.literal('finished'),

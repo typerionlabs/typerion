@@ -69,6 +69,7 @@ import type {
   LaneEvents,
   LaneInput,
   LaneLanguage,
+  LanePackages,
   LaneResult,
   NativeTable,
   SharedExports
@@ -100,6 +101,7 @@ import type {
   SqlCheckAnswer,
   LaneCell,
   LogLevel,
+  PackageEcosystem,
   PackagePin,
   PackageStores,
   RunCell,
@@ -347,8 +349,10 @@ const lanes = Object.fromEntries(
     const cellsInWorker = new Set<string>();
     const lane = LANE_LANGUAGES[language].start({
       onLog: queuePrinted,
-      onPackages: (name, generation, ecosystem, packages) =>
-        postToHost({type: 'cell-packages', name, ecosystem, packages}, generation),
+      onPackages: (name, generation, ecosystem, packages, bytes) => {
+        postToHost({type: 'cell-packages', name, ecosystem, packages}, generation);
+        postPackageCost(name, generation, ecosystem, packages, bytes);
+      },
       onEnd: endedBy => loseWorkerState(cellsInWorker, endedBy)
     });
     return [language, {lane, cellsInWorker}];
@@ -1978,6 +1982,23 @@ function readRDependencyOrigins(pending: string[]): readonly string[] {
     appendCellImports(pending, dependency);
   }
   return origins;
+}
+
+/**
+ * What a run downloaded for the packages it installed. A package this webR already had costs nothing.
+ * @sideEffect Posts to the host when the run downloaded any.
+ */
+function postPackageCost(
+  name: string,
+  generation: number,
+  ecosystem: PackageEcosystem,
+  packages: LanePackages,
+  bytes: number
+): void {
+  const names = Object.keys(packages).toSorted();
+  if (bytes > 0 && names.length > 0) {
+    postToHost({type: 'cell-package-cost', name, ecosystem, packages: names, bytes}, generation);
+  }
 }
 
 /** Only R installs from a package store. */

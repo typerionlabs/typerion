@@ -105,12 +105,13 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
 async function installPackages(webR: WebR, request: LaneRunRequest): Promise<LaneReply | undefined> {
   const {
     installed,
+    bytes,
     error,
     package: missingPackage
   } = await installRPackages(webR, request.source, request.pins, request.packageStore);
   lifetime.signal.throwIfAborted();
   if (Object.keys(installed).length > 0) {
-    postLaneReply({type: 'packages', id: request.id, installed} satisfies LaneReply);
+    postLaneReply({type: 'packages', id: request.id, installed, bytes} satisfies LaneReply);
   }
   return error === undefined
     ? undefined

@@ -752,8 +752,14 @@ attached <- require(name, character.only = TRUE, quietly = TRUE)`
     async () => {
       const {results, since} = await runShared(readFixture('r-packages'));
       const byName = new Map(results.map(result => [result.name, result]));
-      const reported = since().flatMap(message =>
+      const messages = since();
+      const reported = messages.flatMap(message =>
         message.type === 'cell-packages' ? [[message.name, message.packages] as const] : []
+      );
+      const costs = messages.flatMap(message =>
+        message.type === 'cell-package-cost'
+          ? [[message.name, message.packages, message.bytes > 0] as const]
+          : []
       );
 
       expect(readExports(byName.get('greets'))).toEqual([['greeting', '"Hello from R"']]);
@@ -769,6 +775,7 @@ attached <- require(name, character.only = TRUE, quietly = TRUE)`
       expect(reported.map(([cellName, packages]) => [cellName, Object.keys(packages)])).toEqual([
         ['greets', ['glue']]
       ]);
+      expect(costs).toEqual([['greets', ['glue'], true]]);
       const glue = reported[0]?.[1].glue;
       if (glue === undefined) {
         throw new Error("The run didn't report glue.");

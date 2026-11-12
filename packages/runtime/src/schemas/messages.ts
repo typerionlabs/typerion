@@ -525,6 +525,15 @@ export const runtimeMessageSchema = v.variant('type', [
     ecosystem: v.picklist(PACKAGE_ECOSYSTEMS),
     packages: installedPackagesSchema
   }),
+  /** What a cell's first run downloaded for its packages, and which packages brought it. */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('cell-package-cost'),
+    name: textSchema,
+    ecosystem: v.picklist(PACKAGE_ECOSYSTEMS),
+    packages: v.pipe(v.array(packageNameSchema), v.minLength(1), v.maxLength(MAX_PACKAGES)),
+    bytes: v.pipe(v.number(), v.safeInteger(), v.minValue(0))
+  }),
   /**
    * The previews of a finished cell's exported signals whose values changed since, as after a pick or
    * a control's move, gathered into one message every `EXPORT_PREVIEW_MS`. Each entry replaces the one

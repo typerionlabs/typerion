@@ -87,12 +87,16 @@ export async function installRPackages(
   store?: string
 ): Promise<{
   readonly installed: LanePackages;
+  /** The bytes of every archive this run downloaded and installed. */
+  readonly bytes: number;
   readonly error: string | undefined;
   readonly package?: MissingPackage;
 }> {
   const used = listRPackages(source);
   const lockMode: LockMode = used.every(name => pins[name]?.sha256 !== undefined) ? 'locked' : 'open';
   const installed: LanePackages = {};
+  // `let` for the bytes the run has downloaded so far, which each new archive adds to.
+  let bytes = 0;
   const wanted: Wanted[] = used.map(name => ({name, neededBy: undefined}));
   const seen = new Set(used);
   // A work list, since each package names what it needs only once its archive is read.
@@ -100,11 +104,12 @@ export async function installRPackages(
     const done = await installPackage(webR, next, pins, lockMode, store);
     if ('error' in done) {
       return done.isIndexFailure
-        ? {installed, error: done.error}
-        : {installed, error: done.error, package: {ecosystem: 'cran', name: next.name}};
+        ? {installed, bytes, error: done.error}
+        : {installed, bytes, error: done.error, package: {ecosystem: 'cran', name: next.name}};
     }
     if (done.isNew) {
       installed[next.name] = {version: done.package.version, sha256: done.package.sha256};
+      bytes += done.bytes;
     }
     const unseen = done.package.needs.filter(needed => !seen.has(needed));
     for (const needed of unseen) {
@@ -112,7 +117,7 @@ export async function installRPackages(
       wanted.push({name: needed, neededBy: next.name});
     }
   }
-  return {installed, error: undefined};
+  return {installed, bytes, error: undefined};
 }
 
 /**
@@ -125,11 +130,13 @@ async function installPackage(
   pins: Readonly<Record<string, PackagePin>>,
   lockMode: LockMode,
   store: string | undefined
-): Promise<{readonly package: InstalledPackage; readonly isNew: boolean} | InstallFailure> {
+): Promise<
+  {readonly package: InstalledPackage; readonly isNew: boolean; readonly bytes: number} | InstallFailure
+> {
   const pin = pins[name];
   const had = installedPackages.get(name);
   if (had !== undefined && checkMeetsPin(had, pin)) {
-    return {package: had, isNew: false};
+    return {package: had, isNew: false, bytes: 0};
   }
   const version = await readWantedVersion({name, neededBy}, pin, lockMode);
   if (typeof version !== 'string') {
@@ -145,7 +152,9 @@ async function installCheckedArchive(
   version: string,
   pin: PackagePin | undefined,
   store: string | undefined
-): Promise<{readonly package: InstalledPackage; readonly isNew: boolean} | InstallFailure> {
+): Promise<
+  {readonly package: InstalledPackage; readonly isNew: boolean; readonly bytes: number} | InstallFailure
+> {
   try {
     const checked = await readCheckedArchive(name, version, pin, store);
     if ('error' in checked) {
@@ -154,7 +163,7 @@ async function installCheckedArchive(
     await placeArchive(webR, {name, version, ...checked});
     const placed = {version, sha256: checked.sha256, needs: checked.needs};
     installedPackages.set(name, placed);
-    return {package: placed, isNew: true};
+    return {package: placed, isNew: true, bytes: checked.bytes.byteLength};
   } catch (cause) {
     throw new RPackageInstallError(name, cause);
   }

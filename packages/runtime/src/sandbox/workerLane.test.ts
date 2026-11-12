@@ -42,7 +42,7 @@ self.addEventListener('message', event => {
   const post = value => self.postMessage({value, columns: new Map()});
   post({type: 'packages', cellName: 'other', installed});
   post({type: 'packages', id: id + 1, installed});
-  post({type: 'packages', id, installed});
+  post({type: 'packages', id, installed, bytes: 5120});
   post({type: 'finished', id, exports: {}, code: {}});
 });
 `;
@@ -100,7 +100,7 @@ describe('createWorkerLane', () => {
     await startLane(undefined).run(request);
     expect(reported).toEqual([]);
     await startLane('cran').run(request);
-    expect(reported).toEqual([['reader', 0, 'cran', {glue: {version: '1.8.1', sha256: SHA_256}}]]);
+    expect(reported).toEqual([['reader', 0, 'cran', {glue: {version: '1.8.1', sha256: SHA_256}}, 5120]]);
   });
 
   test('fails owed work immediately while the old Worker closes, then starts queued work with fresh state', async () => {

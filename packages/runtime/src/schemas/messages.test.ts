@@ -473,3 +473,29 @@ describe('run messages with package stores', () => {
     );
   });
 });
+
+describe('cell-package-cost messages', () => {
+  const cost = {
+    channel: RUNTIME_CHANNEL,
+    type: 'cell-package-cost',
+    name: 'heavy',
+    ecosystem: 'cran',
+    packages: ['dplyr', 'vctrs'],
+    bytes: 7_200_000
+  };
+
+  test('carry the packages a run brought and its whole bytes, inside an envelope naming the incarnation', () => {
+    expect(v.is(runtimeMessageSchema, cost)).toBe(true);
+    expect(v.is(runtimeEnvelopeSchema, {channel: RUNTIME_CHANNEL, event: cost, generation: 0})).toBe(true);
+    expect(v.is(runtimeEnvelopeSchema, {channel: RUNTIME_CHANNEL, event: cost})).toBe(false);
+    for (const forged of [
+      {...cost, packages: []},
+      {...cost, packages: ['../dplyr']},
+      {...cost, bytes: -1},
+      {...cost, bytes: 1.5},
+      {...cost, extra: true}
+    ]) {
+      expect(v.is(runtimeMessageSchema, forged)).toBe(false);
+    }
+  });
+});

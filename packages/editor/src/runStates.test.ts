@@ -39,6 +39,20 @@ const TEXT: ControlDescriptor = {
  * Tests.
  */
 
+test("a package cost leaves a run's cell states as they were, so a page that doesn't show it drops it", () => {
+  const run = applyAll([started(0)], NO_RUN);
+  const cost: RuntimeMessage = {
+    channel: CHANNEL,
+    type: 'cell-package-cost',
+    name: 'a',
+    ecosystem: 'cran',
+    packages: ['dplyr'],
+    bytes: 7_200_000
+  };
+
+  expect(applyRuntimeMessage(run, cost)).toBe(run);
+});
+
 test('a pending source never relabels an old live update before the next cell start', () => {
   const original = {source: '${left} ${right}', expressions: ['left', 'right']};
   const replacement = {source: '${right} ${left}', expressions: ['right', 'left']};
