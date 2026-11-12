@@ -1,3 +1,4 @@
+import {computeKeyLookupName} from '@typerionlabs/compiler';
 import type {DataColumnType as DataType} from '@typerionlabs/format';
 import {
   readCheckbox,
@@ -3027,14 +3028,20 @@ function describeColumnType(column: DataColumn | undefined): string {
   return column.role === 'set' ? 'one of' : TYPE_LABELS[column.type];
 }
 
-/** Indexed types preserve decoded names without inventing identifiers or aliases. */
+/**
+ * `Row[name]` names any column's type, whatever its header, while a key or set alias exists only for a
+ * header that is already a name.
+ */
 function explainColumnType(column: DataColumn | undefined): string {
   if (column === undefined) {
     return '';
   }
   const valueType = `Row[${JSON.stringify(column.name)}]`;
   if (column.role === 'key') {
-    return `Each ${column.name} is unique; byKey looks rows up by it. Its type is ${valueType}.`;
+    const lookups = ['byKey', computeKeyLookupName(column.name)]
+      .filter(name => name !== undefined)
+      .join(' or ');
+    return `Each ${column.name} is unique; ${lookups} looks rows up by it. Its type is ${valueType}.`;
   }
   if (column.role === 'set') {
     return `Each ${column.name} is one of a fixed set: the values this column holds. Its type is ${valueType}.`;

@@ -2,7 +2,7 @@ import type {DataCell} from '@typerionlabs/format';
 import {writeCsv} from '@typerionlabs/format/data';
 import {describe, expect, it} from 'vite-plus/test';
 
-import {compileDataCell} from '#/dataCells.ts';
+import {compileDataCell, computeKeyLookupName} from '#/dataCells.ts';
 import {executeEmittedCell} from '#/emittedCell.fixture.ts';
 
 /*
@@ -12,6 +12,12 @@ import {executeEmittedCell} from '#/emittedCell.fixture.ts';
 type ExecutedDataCell = {
   readonly rows: readonly Readonly<Record<string, unknown>>[];
   readonly byKey?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+};
+
+type DerivedCase = {
+  readonly column: string;
+  readonly typeName: string;
+  readonly lookup: string;
 };
 
 /*
@@ -39,6 +45,21 @@ const COLUMN_NAMES = [
   '*/'
 ];
 
+const DERIVED_CASES: readonly DerivedCase[] = [
+  {column: 'name', typeName: 'Name', lookup: 'byName'},
+  {column: 'id', typeName: 'Id', lookup: 'byId'},
+  {column: 'star_name', typeName: 'StarName', lookup: 'byStarName'},
+  {column: 'ID', typeName: 'ID', lookup: 'byID'}
+];
+
+/**
+ * Headers that aren't names, or whose derived type name isn't
+ * one, as `_1` gives `1`. A dotless `ıd` uppercases to `Id`.
+ */
+const UNNAMING_HEADERS = ['star name', '2x', '_1', '__', '', '🪐', 'a-b', 'ıd'];
+
+const EXPORTED_TYPE_PATTERN = /^export type (\w+)/gm;
+
 /*
  * Tests.
  */
@@ -50,21 +71,24 @@ describe('compileDataCell', () => {
     expect(rows).toEqual([{note: 'a, "b"\nc', count: 1}]);
   });
 
-  it('emits exact arbitrary headers and only rows and byKey with original row identities', async () => {
+  it('emits exact arbitrary headers, rows and byKey with original row identities, and derives names only from name-like headers', async () => {
     const values = [
       COLUMN_NAMES.map((_, index) => `left-${index}`),
       COLUMN_NAMES.map((_, index) => `right-${index}`)
     ];
-    const module = await executeDataCell({
+    const cell = {
       ...createDataCell(writeCsv([COLUMN_NAMES, ...values])),
       key: '',
       set: COLUMN_NAMES.slice(1)
-    });
+    };
+    const module = await executeDataCell(cell);
     const expected = values.map(row =>
       Object.fromEntries(COLUMN_NAMES.map((name, index) => [name, row[index]]))
     );
 
     expect(Object.keys(module)).toEqual(['byKey', 'rows']);
+    // `Row` from `Row` is the fixed type's, so it is left out.
+    expect(listExportedTypes(cell)).toEqual(['Proto', 'Rows', 'ByKey', 'Row']);
     expect(module.rows).toEqual(expected);
     expect(module.byKey?.['left-0']).toBe(module.rows[0]);
     expect(module.byKey?.['right-0']).toBe(module.rows[1]);
@@ -103,6 +127,69 @@ describe('compileDataCell', () => {
       }
     }
   );
+
+  it.each(DERIVED_CASES)(
+    'names a key column $column type $typeName and lookup $lookup, the same lookup as byKey',
+    async ({column, typeName, lookup}) => {
+      const cell = {...createDataCell(`${column},kelvin\nRigel,12100\nBetelgeuse,3600\n`), key: column};
+      const module = await executeDataCell(cell);
+
+      expect(computeKeyLookupName(column)).toBe(lookup);
+      expect(listExportedTypes(cell)).toEqual([typeName, 'Row']);
+      expect(compileDataCell(cell).typescript).toContain(`export type ${typeName} = "Rigel" | "Betelgeuse";`);
+      expect(Object.keys(module)).toEqual(['byKey', lookup, 'rows'].toSorted());
+      expect(module[lookup as 'byKey']).toBe(module.byKey);
+    }
+  );
+
+  it.each(UNNAMING_HEADERS)('derives no names from the header %j, and refuses nothing', async column => {
+    const cell = {...createDataCell(writeCsv([[column], ['Rigel']])), key: column};
+    const module = await executeDataCell(cell);
+
+    expect(computeKeyLookupName(column)).toBeUndefined();
+    expect(listExportedTypes(cell)).toEqual(['Row']);
+    expect(Object.keys(module)).toEqual(['byKey', 'rows']);
+  });
+
+  it.each([
+    {key: 'row', set: [], types: ['Row'], values: ['byKey', 'byRow', 'rows']},
+    {key: 'key', set: [], types: ['Key', 'Row'], values: ['byKey', 'rows']},
+    {key: 'rows', set: [], types: ['Rows', 'Row'], values: ['byKey', 'byRows', 'rows']},
+    {
+      key: 'star_name',
+      set: ['starName'],
+      types: ['StarName', 'Row'],
+      values: ['byKey', 'byStarName', 'rows']
+    },
+    {key: 'date', set: [], types: ['Row'], values: ['byDate', 'byKey', 'rows']},
+    {key: 'readonly', set: [], types: ['Row'], values: ['byKey', 'byReadonly', 'rows']},
+    {key: 'record', set: [], types: ['Row'], values: ['byKey', 'byRecord', 'rows']}
+  ])(
+    'lets fixed names and the first claim win for a key $key with sets $set',
+    async ({key, set, types, values}) => {
+      const header = [key, ...set];
+      const cell = {...createDataCell(writeCsv([header, header.map(name => `${name}-1`)])), key, set};
+      const module = await executeDataCell(cell);
+
+      expect(listExportedTypes(cell)).toEqual(types);
+      expect(Object.keys(module)).toEqual(values);
+    }
+  );
+
+  it('leaves byKey as the only lookup of a key column named key', () => {
+    expect(computeKeyLookupName('key')).toBeUndefined();
+  });
+
+  it('names each set column type as the union of its values, leaving a blank out', () => {
+    const cell = {
+      ...createDataCell('kind,star_class\nrocky,G\ngiant,\nrocky,M\n'),
+      set: ['kind', 'star_class']
+    };
+    const {typescript} = compileDataCell(cell);
+
+    expect(typescript).toContain('export type Kind = "rocky" | "giant";');
+    expect(typescript).toContain('export type StarClass = "G" | "M";');
+  });
 
   it("reports a quote that never closes and a row that doesn't match the header", () => {
     expect(compileDataCell(createDataCell('a,b\n"open,1\n')).problems.map(problem => problem.code)).toEqual([
@@ -160,6 +247,10 @@ async function executeDataCell(cell: DataCell): Promise<ExecutedDataCell> {
   const {typescript, problems} = compileDataCell(cell);
   expect(problems.filter(problem => problem.severity === 'error')).toEqual([]);
   return executeEmittedCell<ExecutedDataCell>(cell.name, typescript);
+}
+
+function listExportedTypes(cell: DataCell): readonly string[] {
+  return [...compileDataCell(cell).typescript.matchAll(EXPORTED_TYPE_PATTERN)].map(match => match[1] ?? '');
 }
 
 function createDataCell(source: string): DataCell {

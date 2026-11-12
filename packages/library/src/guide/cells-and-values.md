@@ -125,7 +125,8 @@ exported array of objects as `cell.<name>.<export>`, and a value as the paramete
 `$cell.<name>.<value>`. Its result is a table the next cells read, exported as `rows`: TypeScript reads
 it as `import {rows} from 'cell:by-target'`. TypeScript types those rows by the columns of the cell's
 last run, which Typerion writes as `columns=`. Until the cell has run, they are `unknown`. A data cell
-exports `rows` too, and with a key column `byKey`, each row by its key.
+exports `rows` too. With a key column it also exports `byKey`, each row by its key, and the same
+lookup named for the column, such as `byName`.
 
 ````markdown
 ---

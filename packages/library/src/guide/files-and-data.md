@@ -3,9 +3,11 @@
 ## Data cells
 
 A data cell is a small table in the file, as CSV. Other cells read its `rows`, and with a `key=`
-column, `byKey`, each row by its key. Each column keeps its type: numbers, booleans, dates or text. A
-`key=` or `set=` column stays text, even `1, 2, 3`, so a misspelled value is a type error: compare it
-with text, or cast it in SQL. Python reads a row as a dict, and R reads the table as a data frame.
+column, each row by its key from `byKey`, or from `byName` when the key column is `name`. A key or
+`set=` column named in letters, digits and underscores also names its type, such as `StarName` for
+`star_name`. Each column keeps its type: numbers, booleans, dates or text. A `key=` or `set=` column
+stays text, even `1, 2, 3`, so a misspelled value is a type error: compare it with text, or cast it in
+SQL. Python reads a row as a dict, and R reads the table as a data frame.
 
 A fence names its key, sets and types, as ` ```csv {#planets key=name set=kind types="born:date"} `.
 Each key is unique and never blank. A column's type comes from its values unless `types=` says

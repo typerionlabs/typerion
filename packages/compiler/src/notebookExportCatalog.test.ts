@@ -164,7 +164,7 @@ describe('computeNotebookExportCatalog', () => {
     const result = computeNotebookExportCatalog(book.cells, modules, EMPTY_MODULES, []);
     expect(result.cells.get('python')).toEqual({names: ['visible'], completeness: 'complete'});
     expect(result.cells.get('rvalues')).toEqual({names: ['result'], completeness: 'complete'});
-    expect(result.cells.get('data')).toEqual({names: ['rows', 'byKey'], completeness: 'complete'});
+    expect(result.cells.get('data')).toEqual({names: ['rows', 'byKey', 'byId'], completeness: 'complete'});
     expect(result.cells.get('query')).toEqual({names: ['rows'], completeness: 'complete'});
   });
 });

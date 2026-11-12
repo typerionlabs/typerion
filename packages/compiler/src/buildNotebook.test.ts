@@ -119,6 +119,22 @@ describe.shuffle('buildNotebook', () => {
     ]);
   });
 
+  it("reads a data cell's byName from R as it reads byKey, and names both where a read misses", async () => {
+    const notebook = readFencedNotebook([
+      '```csv {#planets key=name}\nname,moons\nMercury,0\nSaturn,146\n```',
+      '```r {#reader}\nkeyed <- cell.planets::byKey\nnamed <- cell.planets::byName\nmissed <- cell.planets::byNam\n```'
+    ]);
+
+    const result = await buildNotebook(tools, notebook, resolveNode);
+
+    expect(result.problems.filter(problem => problem.code === 'r-unshared')).toMatchObject([
+      {
+        cell: 'reader',
+        message: 'cell.planets shares byKey, byName, rows. Export a name from that cell to share it.'
+      }
+    ]);
+  });
+
   it('builds an empty notebook with no emitted cells or problems', async () => {
     const read = readNotebookFile('---\ntyperion: 1\n---\n');
     if (read.notebook === undefined) {
@@ -606,7 +622,7 @@ describe.shuffle('buildNotebook', () => {
     expect(changed.built).toBeUndefined();
   });
 
-  it('uses Row indexed access and byKey without derived exports or erased blank types', async () => {
+  it('uses Row indexed access, byKey and the names a key or set column derives, without erased blank types', async () => {
     const read = readNotebookFile(
       [
         '---',
@@ -633,6 +649,11 @@ describe.shuffle('buildNotebook', () => {
         ',1',
         '```',
         '',
+        '```csv {#clash key=record set="date readonly row"}',
+        'record,date,readonly,row,when',
+        'milo,x,y,z,2024-01-01',
+        '```',
+        '',
         '```ts {#use}',
         "import {byKey, rows} from 'cell:table';",
         "import type {Row} from 'cell:table';",
@@ -641,17 +662,24 @@ describe.shuffle('buildNotebook', () => {
         "import type {Row as BlankRow} from 'cell:blank-set';",
         '// @ts-expect-error Column types use ordinary Row indexed access.',
         "import type {ColumnTypes} from 'cell:table';",
-        '// @ts-expect-error Fixed-set columns do not create derived type exports.',
-        "import type {Kind} from 'cell:table';",
-        '// @ts-expect-error Key columns do not create derived type exports.',
-        "import type {Name} from 'cell:table';",
-        '// @ts-expect-error The lookup has one stable export name.',
+        "import type {Kind, Name} from 'cell:table';",
         "import {byName} from 'cell:table';",
         '// @ts-expect-error A table without a key has no lookup export.',
         "import {byKey as noKey} from 'cell:unkeyed';",
+        '// @ts-expect-error A table without a key has no derived lookup either.',
+        "import {byName as noName} from 'cell:unkeyed';",
+        "import {byRecord} from 'cell:clash';",
+        '// @ts-expect-error A derived name that would shadow a library type the module reads is left out.',
+        "import type {Record as ClashRecord} from 'cell:clash';",
+        '// @ts-expect-error A derived name that would shadow a library type the module reads is left out.',
+        "import type {Date as ClashDate} from 'cell:clash';",
         'const chosen: Row = byKey.milo;',
         "const key: Row['name'] = 'luna';",
         "const kind: Row['kind'] = 'rocky';",
+        "const named: Name = 'luna';",
+        'const lookedUp: Row = byName.luna;',
+        "const kindNamed: Kind = 'giant';",
+        'const clashWhen: Date = byRecord.milo.when;',
         "const blank: Row['weird name'] = undefined;",
         'const checked: boolean = rows[1]!.checked;',
         'const when: Date = rows[0]!.when;',
@@ -661,6 +689,10 @@ describe.shuffle('buildNotebook', () => {
         'const wrongLookup: Row = byKey.missing;',
         '// @ts-expect-error The fixed set keeps its actual value union.',
         "const wrongKind: Row['kind'] = 'other';",
+        '// @ts-expect-error The derived key type keeps the same union.',
+        "const wrongName: Name = 'missing';",
+        '// @ts-expect-error The derived set type keeps the same union.',
+        "const wrongKindNamed: Kind = 'other';",
         '// @ts-expect-error A numeric column does not accept its source spelling as text.',
         "const wrongNumber: Row['weird name'] = '2';",
         '// @ts-expect-error A blank ordinary value must be handled as `undefined`.',
@@ -674,7 +706,7 @@ describe.shuffle('buildNotebook', () => {
         "const blankSet: BlankRow['kind'] = undefined;",
         '// @ts-expect-error A blank fixed set does not widen to arbitrary text.',
         "const inventedSet: BlankRow['kind'] = 'rocky';",
-        'export const typed = {chosen, key, kind, blank, checked, when, blankSet};',
+        'export const typed = {chosen, key, kind, named, lookedUp, kindNamed, clashWhen, blank, checked, when, blankSet};',
         '```',
         ''
       ].join('\n')
@@ -1025,6 +1057,57 @@ describe.shuffle('buildNotebook', () => {
     ]);
     expect(result.problems[0]?.message).toMatch(/^Object of type `float` has no attribute `upper`/);
   });
+
+  it("types a data cell's byName as its byKey, so a misspelled key is an error in TypeScript", async () => {
+    const notebook = readFencedNotebook([
+      '```csv {#planets key=name}\nname,kelvin\nBetelgeuse,3600\nRigel,12100\n```',
+      [
+        '```ts {#use}',
+        "import {byName, type Name} from 'cell:planets';",
+        "export const star: Name = 'Rigel';",
+        'export const kelvin: number = byName.Rigel.kelvin;',
+        'export const typo = byName.Rigell;',
+        '```'
+      ].join('\n')
+    ]);
+
+    const result = await buildNotebook(tools, notebook, resolveNode);
+
+    expect(
+      result.problems.map(problem => [
+        problem.kind === 'cell' ? problem.range?.line : undefined,
+        problem.code
+      ])
+    ).toEqual([[4, 'ts2551']]);
+    expect(result.problems[0]?.message).toContain("Did you mean 'Rigel'?");
+  });
+
+  it.each(['byKey', 'byName'])(
+    "types a data cell's %s as a typed dict of its keys in Python, so a misspelled key is an error",
+    async lookup => {
+      const notebook = readFencedNotebook([
+        '```csv {#planets key=name}\nname,kelvin\nBetelgeuse,3600\nRigel,12100\n```',
+        [
+          '```python {#use}',
+          `from cell.planets import ${lookup}`,
+          `kelvin = ${lookup}['Rigel']['kelvin'] + 1`,
+          `typo = ${lookup}['Rigell']`,
+          '__all__ = []',
+          '```'
+        ].join('\n')
+      ]);
+
+      const result = await buildNotebook(tools, notebook, resolveNode);
+
+      expect(
+        result.problems.map(problem => [
+          problem.kind === 'cell' ? problem.range?.line : undefined,
+          problem.code
+        ])
+      ).toEqual([[3, 'ty-invalid-key']]);
+      expect(result.problems[0]?.message).toContain('"Rigel"');
+    }
+  );
 
   it('refuses a function a Python cell imports from a TypeScript cell once, at its name, and still builds the notebook to run', async () => {
     const python = 'from cell.helpers import scale, peak\ntwice = peak * 2';
