@@ -5,6 +5,8 @@
 
 import {computeSha256} from '@typerionlabs/python/hash';
 
+import {STALL_MS} from '#/sandbox/moduleLoad.ts';
+
 /*
  * Types.
  */
@@ -13,19 +15,29 @@ import {computeSha256} from '@typerionlabs/python/hash';
 export type PinnedFile = {readonly url: string; readonly sha256: string};
 
 /**
- * @sideEffect Fetches the file.
- * @throws When the file doesn't arrive or doesn't match its hash, naming the file.
+ * Fetches the file, and fails it as a lost load once none of its bytes has arrived for `STALL_MS`,
+ * since a request whose connection was lost can wait forever. A slow line keeps delivering bytes, so
+ * a large file is never cut off.
+ * @sideEffect Fetches the file, and aborts the request on a stall.
+ * @throws When the file doesn't arrive, stops arriving or doesn't match its hash, naming the file.
  */
 export async function fetchPinnedFile(file: PinnedFile): Promise<ArrayBuffer> {
-  const response = await fetch(file.url).catch((error: unknown) => {
-    throw new Error(`${file.url} didn't load: ${String(error)}`);
-  });
-  if (!response.ok) {
-    throw new Error(`${file.url} didn't load: the CDN answered ${response.status}.`);
+  const stall = watchForStall();
+  try {
+    const response = await fetch(file.url, {signal: stall.signal}).catch((error: unknown) => {
+      throw new Error(`${file.url} didn't load: ${describeLoadError(error, stall)}`);
+    });
+    if (!response.ok) {
+      throw new Error(`${file.url} didn't load: the CDN answered ${response.status}.`);
+    }
+    const bytes = await readBody(response, stall).catch((error: unknown) => {
+      throw new Error(`${file.url} didn't load: ${describeLoadError(error, stall)}`);
+    });
+    await checkPinnedHash(bytes, file);
+    return bytes;
+  } finally {
+    stall.stop();
   }
-  const bytes = await response.arrayBuffer();
-  await checkPinnedHash(bytes, file);
-  return bytes;
 }
 
 /*
@@ -38,4 +50,50 @@ export async function checkPinnedHash(bytes: ArrayBuffer, file: PinnedFile): Pro
   if (actual !== file.sha256) {
     throw new Error(`${file.url} isn't the file Typerion pinned: its SHA-256 is ${actual}.`);
   }
+}
+
+/**
+ * An abort for a request whose bytes stop arriving: `restart` as each arrives, `stop` once all have.
+ * @sideEffect Starts a timer that aborts the request after `STALL_MS` without a restart.
+ */
+function watchForStall(): {
+  readonly signal: AbortSignal;
+  readonly restart: () => void;
+  readonly stop: () => void;
+  readonly hasStalled: () => boolean;
+} {
+  const controller = new AbortController();
+  const watch: {timer: ReturnType<typeof setTimeout> | undefined} = {timer: undefined};
+  const stop = (): void => clearTimeout(watch.timer);
+  const restart = (): void => {
+    stop();
+    watch.timer = setTimeout(() => controller.abort(), STALL_MS);
+  };
+  restart();
+  return {signal: controller.signal, restart, stop, hasStalled: () => controller.signal.aborted};
+}
+
+/**
+ * The body's bytes, restarting the stall watch as each part arrives.
+ * @sideEffect Reads the response's body.
+ */
+async function readBody(response: Response, stall: {readonly restart: () => void}): Promise<ArrayBuffer> {
+  stall.restart();
+  if (response.body === null) {
+    return response.arrayBuffer();
+  }
+  const reader = response.body.getReader();
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  for (let part = await reader.read(); !part.done; part = await reader.read()) {
+    stall.restart();
+    parts.push(new Uint8Array(part.value));
+  }
+  return new Blob(parts).arrayBuffer();
+}
+
+function describeLoadError(error: unknown, stall: {readonly hasStalled: () => boolean}): string {
+  if (stall.hasStalled()) {
+    return `nothing arrived for ${STALL_MS / 1000} seconds.`;
+  }
+  return String(error);
 }
