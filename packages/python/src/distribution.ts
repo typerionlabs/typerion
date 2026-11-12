@@ -7,11 +7,12 @@ import type {PythonBuiltinPackage, PythonDistribution} from '#/types/packages.ts
  * Constants.
  */
 
-export const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v314.0.7/full/';
+export const PYODIDE_VERSION = '314.0.7';
+export const PYODIDE_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 export const MICROPIP_VERSION = '0.11.1';
 
 /** These bytes fix the interpreter and its complete built-in package catalog together. */
-const CORE_FILES = {
+export const PYODIDE_CORE_FILES = {
   loader: {name: 'pyodide.mjs', sha256: 'bx1g979Sm+swDw9HmDySHTmCNjZAuiCvDjjv3dvGYQk='},
   module: {name: 'pyodide.asm.mjs', sha256: '983I7OgGeM63EvjmXr5tOoMgOhgMOZhl9JYSoFFpNjU='},
   wasm: {name: 'pyodide.asm.wasm', sha256: 'zDbjyrBP38mmP/E+tS6uK5Eb9GwCXMeygfOUvT3h1eY='},
@@ -35,10 +36,10 @@ const distributions = new WeakMap<typeof fetch, Promise<PythonDistribution>>();
 
 /** @sideEffect Fetches and verifies one pinned interpreter artifact. */
 export async function readPyodideFile(
-  name: keyof typeof CORE_FILES,
+  name: keyof typeof PYODIDE_CORE_FILES,
   fetchFile: typeof fetch
 ): Promise<ArrayBuffer> {
-  const file = CORE_FILES[name];
+  const file = PYODIDE_CORE_FILES[name];
   const url = `${PYODIDE_URL}${file.name}`;
   const response = await fetchFile(url).catch((cause: unknown) => {
     throw new Error(`${url} didn't load: ${String(cause)}`, {cause});

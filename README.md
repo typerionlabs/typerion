@@ -859,5 +859,6 @@ refusal disables the file field and shows its reason.
 | `storybook`           | Serves the `ui` and editor Storybooks, composed into one at `127.0.0.1:6008`.                                                                                           |
 | `storybook:tailscale` | Runs `storybook`, and also serves every Storybook on this machine's tailnet.                                                                                            |
 | `test`                | Runs every workspace's `test` script, uncached.                                                                                                                         |
+| `test-assets`         | Downloads each language engine's pinned files, checked against their hashes, into `TYPERION_TEST_ASSETS` or `~/.cache/typerion-test-assets`.                            |
 | `tsrs:build`          | Rebuilds the compiler's vendored tsrs from its pinned release and patch. `--check` compares instead.                                                                    |
 | `typecheck`           | Runs every workspace's `typecheck` script, uncached.                                                                                                                    |

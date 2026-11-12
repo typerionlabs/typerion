@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@typerionlabs/python": "workspace:*",
     "@typerionlabs/storybook": "workspace:*",
     "@types/bun": "1.4.4"
   }
