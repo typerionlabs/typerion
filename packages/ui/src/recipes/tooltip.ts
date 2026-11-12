@@ -19,6 +19,10 @@ export const tooltipRecipe = defineSlotRecipe({
       borderRadius: 'tooltip',
       boxShadow: 'tooltip',
       pointerEvents: 'none',
+      // Capped, so a long name, such as a cell's, wraps inside a phone's window rather than running past
+      // it, even where it has no break of its own.
+      maxWidth: 'tip',
+      overflowWrap: 'anywhere',
       _highContrast: {borderWidth: 'control', borderStyle: 'solid', borderColor: 'border'}
     },
     shortcut: {
@@ -29,7 +33,7 @@ export const tooltipRecipe = defineSlotRecipe({
   variants: {
     kind: {
       name: {},
-      tip: {tooltip: {maxWidth: 'tip', lineHeight: 'tip'}}
+      tip: {tooltip: {lineHeight: 'tip'}}
     }
   },
   defaultVariants: {kind: 'name'},

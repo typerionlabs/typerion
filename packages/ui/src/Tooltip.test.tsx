@@ -1,7 +1,7 @@
 import axe from 'axe-core';
-import {expect, test} from 'vitest';
+import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {userEvent} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
 import {closeGlyph} from '#/glyphs.tsx';
@@ -12,6 +12,11 @@ import {TOOLTIP_DELAY_MS} from '#/tooltipLoad.ts';
 /*
  * Constants.
  */
+
+/** A 320 px phone, the narrowest window the page is laid out for. */
+const PHONE_WIDTH_PX = 320;
+
+const PHONE_HEIGHT_PX = 720;
 
 /** `Mod+W` as this computer writes it. */
 const CLOSE_SHORTCUT_TEXT = navigator.userAgent.includes('Mac') ? '⌘W' : 'Ctrl+W';
@@ -45,6 +50,22 @@ test('a held-back tooltip stays closed on focus, and opens once it is let throug
   await userEvent.keyboard('{Shift>}{Tab}{/Shift}{Tab}');
 
   await expect.element(screen.getByRole('tooltip', {includeHidden: true})).toHaveTextContent('Run cell a');
+});
+
+test('a name too long for a phone wraps inside its window, even with no break of its own', async () => {
+  const {innerWidth, innerHeight} = window;
+  onTestFinished(() => page.viewport(innerWidth, innerHeight));
+  await page.viewport(PHONE_WIDTH_PX, PHONE_HEIGHT_PX);
+  const label = `Run cell ${'planets-and-their-moons-measured-over-a-year'.replaceAll('-', '')}`;
+  const screen = await render(<IconButton glyph={closeGlyph} label={label} />);
+
+  await userEvent.keyboard('{Tab}');
+
+  const tip = screen.getByRole('tooltip', {includeHidden: true});
+  await expect.element(tip).toBeInTheDocument();
+  const box = tip.element().getBoundingClientRect();
+  expect(box.left).toBeGreaterThanOrEqual(0);
+  expect(box.right).toBeLessThanOrEqual(PHONE_WIDTH_PX);
 });
 
 test('a visible name tooltip keeps the named control and the whole page accessible', async () => {
