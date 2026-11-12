@@ -100,7 +100,7 @@ const chromeTheme = EditorView.theme({
   },
   '.cm-typerion-overloads': {color: token.var('colors.text.muted')},
   // Each button in a tooltip: the hover's actions and each reference. A finger's size on a touch screen.
-  '.cm-typerion-docs-actions button, .cm-typerion-references button': {
+  '.cm-typerion-docs-actions button, .cm-typerion-references ul button': {
     font: 'inherit',
     minHeight: token.var('sizes.tipButton'),
     color: token.var('colors.text'),
@@ -137,8 +137,14 @@ const chromeTheme = EditorView.theme({
   // The font on the scroller, since a theme's `&` can't sit inside an at-rule.
   [`@media ${COARSE_POINTER}`]: {
     '.cm-scroller': {fontSize: token.var('fontSizes.field')},
-    '.cm-typerion-docs-actions button, .cm-typerion-references button, .cm-typerion-rename input': {
+    '.cm-typerion-docs-actions button, .cm-typerion-references ul button, .cm-typerion-rename input': {
       minHeight: token.var('sizes.touchTarget')
+    },
+    // Each name a box of its own, on lines as tall, so a finger never lands between two.
+    '.cm-typerion-references-unlisted': {lineHeight: token.var('sizes.referenceName')},
+    '.cm-typerion-references-unlisted button': {
+      minWidth: token.var('sizes.referenceName'),
+      minHeight: token.var('sizes.referenceName')
     }
   },
   '.cm-typerion-rename input:focus-visible': {
@@ -170,7 +176,7 @@ const chromeTheme = EditorView.theme({
     padding: '0',
     listStyle: 'none'
   },
-  '.cm-typerion-references button': {
+  '.cm-typerion-references ul button': {
     display: 'grid',
     gap: token.var('spacing.tip.entry'),
     width: token.var('sizes.fill'),
@@ -179,16 +185,19 @@ const chromeTheme = EditorView.theme({
     textAlign: 'start',
     border: `${token.var('borderWidths.control')} solid transparent`
   },
-  '.cm-typerion-references button:focus-visible': {
+  '.cm-typerion-references ul button:focus-visible': {
     backgroundColor: token.var('colors.code.bg'),
     borderColor: token.var('colors.focusRing'),
     outline: 'none'
   },
   [`@media ${HOVER_POINTER}`]: {
     '.cm-typerion-docs-actions button:hover': {borderColor: token.var('colors.accent')},
-    '.cm-typerion-references button:hover': {
+    '.cm-typerion-references ul button:hover': {
       backgroundColor: token.var('colors.code.bg'),
       borderColor: token.var('colors.border')
+    },
+    '.cm-typerion-references-unlisted button:hover': {
+      textDecorationThickness: token.var('borderWidths.underline')
     }
   },
   '.cm-typerion-references-place': {
@@ -201,12 +210,29 @@ const chromeTheme = EditorView.theme({
     fontSize: token.var('fontSizes.caption'),
     color: token.var('colors.text.muted')
   },
-  '.cm-typerion-references code': {
+  '.cm-typerion-references ul code': {
     overflow: 'hidden',
     fontFamily: token.var('fonts.code'),
     color: token.var('colors.code.text'),
     whiteSpace: 'nowrap',
     textOverflow: 'ellipsis'
+  },
+  // The closing line's cell names: links in running text, so a native button sheds its own box, and a long
+  // name wraps rather than widening the list.
+  '.cm-typerion-references-unlisted': {overflowWrap: 'anywhere'},
+  '.cm-typerion-references-unlisted button': {
+    padding: '0',
+    textAlign: 'start',
+    backgroundColor: 'transparent',
+    border: 'none'
+  },
+  '.cm-typerion-references-unlisted code': {fontFamily: token.var('fonts.code')},
+  // The link look's ring and hover follow React Aria's data attributes, which a native button never gets.
+  // The ring sits inside the name's box, clear of the comma and word beside it, as `focusRing.inside` does,
+  // which this rule's lint reads as a primitive for its `calc`.
+  '.cm-typerion-references-unlisted button:focus-visible': {
+    outline: `${token.var('borderWidths.focusRing')} solid ${token.var('colors.focusRing')}`,
+    outlineOffset: `calc(-1 * ${token.var('spacing.focusRing.offset')})`
   },
   '.cm-typerion-references mark': {
     color: 'inherit',

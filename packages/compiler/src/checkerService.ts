@@ -154,11 +154,11 @@ async function askCodeCell(tools: CompileTools, question: LanguageQuestion): Pro
     return answer;
   }
   const importers = await compilers.askPythonImporters(question.notebook, exported.cell, exported.name);
-  if (question.feature === 'references') {
-    return mergeAnswers(question, answer, {feature: 'references', value: importers});
-  }
   const readers = listRReaders(question.notebook.cells, exported.cell, exported.name);
   const own = withReaders(question, answer, readers);
+  if (question.feature === 'references') {
+    return mergeAnswers(question, own, {feature: 'references', value: {places: importers, unlisted: []}});
+  }
   const changes = importers.map(({cell, source, spans}) => ({
     cell,
     source,
@@ -168,14 +168,18 @@ async function askCodeCell(tools: CompileTools, question: LanguageQuestion): Pro
 }
 
 /**
- * A rename's answer refused for every cell that reads its name in a way it can't follow, its own and
- * `readers` together, in the notebook's order. Any other refusal stands as it is.
+ * An answer that names every cell reading its name in a way no checker follows, its own and `readers`
+ * together, in the notebook's order. A search lists them as unlisted, and a rename refuses for them.
+ * Any other refusal stands as it is.
  */
 function withReaders(
   question: LanguageQuestion,
   answer: LanguageAnswer,
   readers: readonly UnfollowedReader[]
 ): LanguageAnswer {
+  if (answer.feature === 'references') {
+    return mergeAnswers(question, answer, {feature: 'references', value: {places: [], unlisted: readers}});
+  }
   if (
     answer.feature !== 'rename' ||
     (answer.value.kind === 'refused' && answer.value.unfollowed === undefined)
@@ -220,7 +224,16 @@ function mergeAnswers(
   const byOrder = (left: {readonly cell: string}, right: {readonly cell: string}): number =>
     (order.get(left.cell) ?? 0) - (order.get(right.cell) ?? 0);
   if (first.feature === 'references' && second.feature === 'references') {
-    return {feature: 'references', value: [...first.value, ...second.value].toSorted(byOrder)};
+    const unlisted = [...first.value.unlisted, ...second.value.unlisted].filter(
+      (reader, index, all) => all.findIndex(other => other.cell === reader.cell) === index
+    );
+    return {
+      feature: 'references',
+      value: {
+        places: [...first.value.places, ...second.value.places].toSorted(byOrder),
+        unlisted: unlisted.toSorted(byOrder)
+      }
+    };
   }
   if (first.feature !== 'rename' || second.feature !== 'rename') {
     return first;

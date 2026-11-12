@@ -6,9 +6,9 @@ import type {
   CellCompletions,
   CellHover,
   CellOffset,
-  CellReferences,
   CellSignatureHelp,
   DefinitionTarget,
+  ReferencesAnswer,
   RenameOutcome,
   ResolvedCompletion,
   LanguageCompletionItem
@@ -29,7 +29,7 @@ export type LanguageAnswers = {
   readonly resolveCompletion: ResolvedCompletion;
   readonly signatureHelp: CellSignatureHelp | undefined;
   readonly definition: readonly DefinitionTarget[];
-  readonly references: readonly CellReferences[];
+  readonly references: ReferencesAnswer;
   readonly rename: RenameOutcome;
 };
 

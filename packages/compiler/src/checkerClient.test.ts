@@ -370,7 +370,10 @@ export const exact: 42 = answer;
       ['owner', "records = [1, 2]\n__all__ = ['records']"],
       ['use', "import {records} from 'cell:owner';\n\nexport const count = records.length;"]
     ]);
-    expect(found.kind === 'answered' ? found.value.map(each => each.cell) : []).toEqual(['owner', 'use']);
+    expect(found.kind === 'answered' ? found.value.places.map(each => each.cell) : []).toEqual([
+      'owner',
+      'use'
+    ]);
   });
 
   it('renames a TypeScript export in the Python cells that import it too', async () => {
@@ -523,18 +526,31 @@ select * from cell.orbit
     });
   });
 
-  it("lists a name's verified places and leaves out an R cell's read, which no search can follow", async () => {
+  it("lists a name's verified places and names apart the R cell that reads it, from either language", async () => {
     checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
-    const notebook = withReader(SHARED, 'r', 'count <- length(cell.owner::rows)');
-    const owner = notebook.cells.find(each => each.name === 'owner');
+    const cases = [
+      {
+        notebook: withReader(TS_SHARED, 'r', 'count <- length(cell.source::rows)'),
+        cell: 'source',
+        reader: 'reader'
+      },
+      {notebook: withReader(SHARED, 'r', 'count <- length(cell.owner::rows)'), cell: 'owner', reader: 'use'}
+    ];
 
-    const found = await checker.references({
-      notebook,
-      cell: 'owner',
-      offset: (owner?.source.indexOf('rows') ?? 0) + 1
-    });
+    for (const {notebook, cell, reader} of cases) {
+      const owner = notebook.cells.find(each => each.name === cell);
+      const found = await checker.references({
+        notebook,
+        cell,
+        offset: (owner?.source.indexOf('rows') ?? 0) + 1
+      });
 
-    expect(found.kind === 'answered' ? found.value.map(each => each.cell) : []).toEqual(['owner', 'use']);
+      expect(found.kind === 'answered' ? found.value.places.map(each => each.cell) : []).toEqual([
+        cell,
+        reader
+      ]);
+      expect(found.kind === 'answered' ? found.value.unlisted : []).toEqual([{cell: 'other', kind: 'r'}]);
+    }
   });
 
   it('answers a Markdown definition through the real worker service and native compiler', async () => {

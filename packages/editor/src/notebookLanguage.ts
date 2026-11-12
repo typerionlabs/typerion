@@ -3,7 +3,7 @@
  * stand before it changes or shows anything.
  */
 
-import type {CellEdit, CellReferences, CellSpan, DefinitionTarget} from '@typerionlabs/compiler';
+import type {CellEdit, CellSpan, DefinitionTarget, ReferencesAnswer} from '@typerionlabs/compiler';
 import type {NotebookChecker} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook} from '@typerionlabs/format';
 
@@ -236,6 +236,7 @@ export function createNotebookLanguage(checker: NotebookChecker): {
         return computeSymbolReferences(outcome.value, readNotebook());
       },
       revealReference: reference => readPage().reveal(reference.cellName, reference.span),
+      revealCell: cellName => readPage().reveal(cellName, {from: 0, to: 0}),
       cancel: () => {
         for (const [key, controller] of inFlight) {
           if (key.startsWith(`${cellId}\n`)) {
@@ -270,25 +271,26 @@ export function createNotebookLanguage(checker: NotebookChecker): {
 }
 
 /**
- * The references in notebook order, each with its line, or why there are none to list. They hold only
- * while every cell they're in reads as it did when they were found.
+ * The references in notebook order, each with its line, and the cells that read the name where no
+ * search can place it, or why there are none to list. They hold only while every cell they're in reads
+ * as it did when they were found.
  */
 export function computeSymbolReferences(
-  found: readonly CellReferences[],
+  found: ReferencesAnswer,
   notebook: Notebook
 ): SymbolReferences | string {
-  if (!found.every(entry => readCellSource(notebook, entry.cell) === entry.source)) {
+  if (!found.places.every(entry => readCellSource(notebook, entry.cell) === entry.source)) {
     return CHANGED_WHILE_FINDING;
   }
   const order = new Map(notebook.cells.map((cell, index) => [cell.name, index]));
-  const references = found
+  const references = found.places
     .toSorted((a, b) => (order.get(a.cell) ?? 0) - (order.get(b.cell) ?? 0))
     .flatMap(entry => entry.spans.map(span => computeReference(entry.cell, entry.source, span)));
   const [first] = references;
   if (first === undefined) {
     return NO_REFERENCES;
   }
-  return {name: first.text.slice(first.match.from, first.match.to), references};
+  return {name: first.text.slice(first.match.from, first.match.to), references, unlisted: found.unlisted};
 }
 
 /**

@@ -133,9 +133,9 @@ export function askPythonSymbol(
     findPythonSymbol(workspace, handles, project, question.cell, question.offset)
   );
   if (question.feature === 'references') {
-    const value = symbol.kind === 'found' ? computePythonReferences(symbol, project) : [];
+    const places = symbol.kind === 'found' ? computePythonReferences(symbol, project) : [];
     return {
-      answer: {feature: 'references', value},
+      answer: {feature: 'references', value: {places, unlisted: []}},
       shared: symbol.kind === 'found' ? symbol.shared : undefined
     };
   }

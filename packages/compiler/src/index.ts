@@ -3,6 +3,8 @@ export {BUILT_IN_MODULE_TYPES, listBuiltInExports} from '#/builtInModules.ts';
 export {checkRenameName} from '#/rename.ts';
 export {readSqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
 export {computeSqlCheckRequest} from '#/sqlQueryCheck.ts';
+export {computeReaderParts} from '#/unfollowedReaders.ts';
+export type {ReaderParts} from '#/unfollowedReaders.ts';
 export type {SqlCheckRequest} from '#/sqlQueryCheck.ts';
 export type {
   SqlCompletionCatalog,
@@ -35,6 +37,8 @@ export type {
   CellSignatureHelp,
   CellSpan,
   DefinitionTarget,
+  ReferencesAnswer,
   RenameOutcome,
-  ResolvedCompletion
+  ResolvedCompletion,
+  UnfollowedReader
 } from '#/types/language.ts';

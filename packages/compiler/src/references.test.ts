@@ -46,7 +46,7 @@ describe('computeCellReferences', () => {
     );
 
     expect(
-      references.map(({cell, source, spans}) => ({
+      references.places.map(({cell, source, spans}) => ({
         cell,
         words: spans.map(span => source.slice(span.from, span.to))
       }))
@@ -54,7 +54,7 @@ describe('computeCellReferences', () => {
       {cell: 'orbit', words: ['period']},
       {cell: 'caption', words: ['period']}
     ]);
-    expect(references[1]?.source).toBe(NOTEBOOK?.cells.find(cell => cell.name === 'caption')?.source);
+    expect(references.places[1]?.source).toBe(NOTEBOOK?.cells.find(cell => cell.name === 'caption')?.source);
   });
 });
 

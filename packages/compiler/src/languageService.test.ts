@@ -307,7 +307,7 @@ describe('answerLanguageQuestion', () => {
     });
 
     expect(
-      references.map(({cell, source, spans}) => ({
+      references.places.map(({cell, source, spans}) => ({
         cell,
         isCurrent: source === readSource(cell, MIXED),
         words: spans.map(span => source.slice(span.from, span.to))
@@ -415,7 +415,7 @@ where 'cell.orbit.planets' <> ''
       offset: offsetAfter('orbit', 'export const pl', notebook) + 1
     });
 
-    const query = found.find(each => each.cell === 'moons');
+    const query = found.places.find(each => each.cell === 'moons');
     expect(query?.spans.map(span => query.source.slice(span.from - 'cell.orbit.'.length, span.to))).toEqual([
       'cell.orbit.planets',
       'cell.orbit.planets'
@@ -625,7 +625,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
         offset: uses[0] + 1
       });
 
-      expect(references).toEqual([
+      expect(references.places).toEqual([
         {
           cell: 'calc',
           source: readSource('calc', MARKDOWN),
@@ -905,7 +905,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
         cell: 'calc',
         offset: declaration + 1
       });
-      expect(references.find(reference => reference.cell === 'text')).toEqual({
+      expect(references.places.find(reference => reference.cell === 'text')).toEqual({
         cell: 'text',
         source,
         spans: [{from, to: from + 'period'.length}]
@@ -1224,7 +1224,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       expect(ask(tools, {feature: 'complete', ...at, triggerCharacter: undefined})).toBeUndefined();
       expect(ask(tools, {feature: 'signatureHelp', ...at, triggerCharacter: undefined})).toBeUndefined();
       expect(ask(tools, {feature: 'definition', ...at})).toEqual([]);
-      expect(ask(tools, {feature: 'references', ...at})).toEqual([]);
+      expect(ask(tools, {feature: 'references', ...at})).toEqual({places: [], unlisted: []});
       expect(ask(tools, {feature: 'rename', ...at, newName: 'year'}).kind).toBe('refused');
     });
   });

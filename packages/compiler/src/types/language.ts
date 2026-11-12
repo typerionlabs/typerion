@@ -87,6 +87,12 @@ export type CellReferences = {
 /** A cell that reads a renamed name in a way no checker follows, by the kind of cell it is. */
 export type UnfollowedReader = {readonly cell: string; readonly kind: 'sql' | 'r'};
 
+/** A search's answer: each cell's places, and the cells that read the name where no search can list. */
+export type ReferencesAnswer = {
+  readonly places: readonly CellReferences[];
+  readonly unlisted: readonly UnfollowedReader[];
+};
+
 /** A refusal for unfollowed readers keeps them, so another language's readers can join the reason. */
 export type RenameOutcome =
   | {readonly kind: 'renamed'; readonly changes: readonly CellRenameChange[]}

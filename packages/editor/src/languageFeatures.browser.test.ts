@@ -334,6 +334,7 @@ test('an R cursor hover shows docs without advertising unsupported symbol action
     rename: rejectUnsupportedRequest,
     findReferences: rejectUnsupportedRequest,
     revealReference: rejectUnsupportedRequest,
+    revealCell: rejectUnsupportedRequest,
     cancel: rejectUnsupportedRequest,
     readImportableSpecifiers: rejectUnsupportedRequest
   };

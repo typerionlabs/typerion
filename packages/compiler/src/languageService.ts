@@ -21,9 +21,9 @@ import type {TypeScriptSession} from '#/types/compile.ts';
 import type {
   CellCompletions,
   CellHover,
-  CellReferences,
   CellSignatureHelp,
   DefinitionTarget,
+  ReferencesAnswer,
   RenameOutcome,
   LanguageCompletionItem,
   TypeScriptLocation,
@@ -145,7 +145,7 @@ export function answerSharedSymbol(
   if (module === undefined || line === -1) {
     return question.feature === 'rename'
       ? {feature: 'rename', value: {kind: 'renamed', changes: []}}
-      : {feature: 'references', value: []};
+      : {feature: 'references', value: {places: [], unlisted: []}};
   }
   const position = {line, character: SHARED_DECLARATION_PREFIX.length};
   const canonicalFiles = QUERY_SCOPES.get(tools)?.files ?? program.files;
@@ -351,7 +351,7 @@ function answerDefinition(
 }
 
 /** @sideEffect Opens isolated native views to collect all authored references. */
-function answerReferences(context: QuestionContext, offset: number): readonly CellReferences[] {
+function answerReferences(context: QuestionContext, offset: number): ReferencesAnswer {
   const {session, program, path, typescript, canonicalFiles} = context;
   const position = computePosition(typescript, offset);
   const locations = session.references(path, position);
@@ -636,8 +636,9 @@ function answerOutsideExpression(question: LanguageQuestion): LanguageAnswer {
     case 'signatureHelp':
       return {feature: question.feature, value: undefined};
     case 'definition':
+      return {feature: 'definition', value: []};
     case 'references':
-      return {feature: question.feature, value: []};
+      return {feature: 'references', value: {places: [], unlisted: []}};
     case 'rename':
       return {
         feature: 'rename',

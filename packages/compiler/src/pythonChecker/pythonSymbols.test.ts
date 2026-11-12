@@ -96,7 +96,7 @@ describe("a Python cell's references and definitions", () => {
     });
 
     expect(
-      answer.feature === 'references' ? answer.value.map(each => [each.cell, each.spans.length]) : []
+      answer.feature === 'references' ? answer.value.places.map(each => [each.cell, each.spans.length]) : []
     ).toEqual([
       ['owner', 2],
       ['reader', 2],

@@ -5,7 +5,8 @@ import type {
   CellSignatureHelp,
   CellSpan,
   ResolvedCompletion,
-  SqlCompletionCatalog
+  SqlCompletionCatalog,
+  UnfollowedReader
 } from '@typerionlabs/compiler';
 
 /*
@@ -56,6 +57,8 @@ export type CellLanguageService = {
   /** Every place the cells use the symbol at `offset`, or why there are none to list. */
   readonly findReferences: (source: string, offset: number) => Promise<SymbolReferences | string>;
   readonly revealReference: (reference: SymbolReference) => void;
+  /** Shows a cell from its top, for a reader the list names without a place in it. */
+  readonly revealCell: (cellName: string) => void;
   /** Drops the cell's questions still in flight, whose answers an edit has made stale. */
   readonly cancel: () => void;
   /** The specifiers this cell may import: the cells above it. */
@@ -77,6 +80,8 @@ export type SymbolReference = {
 export type SymbolReferences = {
   readonly name: string;
   readonly references: readonly SymbolReference[];
+  /** The cells that read the name where no search can place it, in notebook order. */
+  readonly unlisted: readonly UnfollowedReader[];
 };
 
 export type ImportableSpecifier = {readonly specifier: string; readonly detail: string};

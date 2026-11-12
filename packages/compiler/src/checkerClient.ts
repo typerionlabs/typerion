@@ -14,9 +14,9 @@ import type {
   CellCompletions,
   CellHover,
   CellOffset,
-  CellReferences,
   CellSignatureHelp,
   DefinitionTarget,
+  ReferencesAnswer,
   RenameOutcome,
   ResolvedCompletion,
   LanguageCompletionItem
@@ -74,7 +74,7 @@ export type NotebookChecker = {
   readonly references: (
     at: CellOffset,
     options?: QuestionOptions
-  ) => Promise<LanguageOutcome<readonly CellReferences[]>>;
+  ) => Promise<LanguageOutcome<ReferencesAnswer>>;
   readonly rename: (
     at: CellOffset,
     newName: string,

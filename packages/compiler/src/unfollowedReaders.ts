@@ -11,6 +11,20 @@ import type {LanguageQuestion} from '#/types/checker.ts';
 import type {UnfollowedReader} from '#/types/language.ts';
 
 /*
+ * Types.
+ */
+
+/**
+ * What a sentence about unfollowed readers names: its subject, such as "The R cells", the cells in the
+ * order given, and how many more it counts rather than names.
+ */
+export type ReaderParts = {
+  readonly subject: string;
+  readonly named: readonly UnfollowedReader[];
+  readonly more: number;
+};
+
+/*
  * Constants.
  */
 
@@ -51,29 +65,40 @@ export function listRReaders(
 }
 
 /**
+ * The parts every sentence about unfollowed readers shares, so a rename's refusal and a search's line
+ * never disagree: a subject that names the cells' one kind, or none for a mix, and the cells in the order
+ * given, named up to `cap` when the caller limits them.
+ */
+export function computeReaderParts(readers: readonly UnfollowedReader[], cap?: number): ReaderParts {
+  const named = cap === undefined ? readers : readers.slice(0, cap);
+  const [first] = readers;
+  const isOneKind = first !== undefined && readers.every(reader => reader.kind === first.kind);
+  const cells = readers.length === 1 ? 'cell' : 'cells';
+  const subject = isOneKind ? `The ${KIND_NAMES[first.kind]} ${cells}` : 'The cells';
+  return {subject, named, more: readers.length - named.length};
+}
+
+/**
  * Why a rename refuses for the cells that read its name in a way it can't follow, in the order given:
  * one named with where to change it, up to three named, then a count of the rest.
  */
 export function describeUnfollowedReaders(readers: readonly UnfollowedReader[]): string | undefined {
-  const [first] = readers;
+  const {subject, named, more} = computeReaderParts(readers, MAX_NAMED);
+  const [first] = named;
   if (first === undefined) {
     return undefined;
   }
   if (readers.length === 1) {
-    return `The ${KIND_NAMES[first.kind]} cell ${quoteCellName(first.cell)} reads this name in a way a rename can't follow. Change the name ${SINGLE_PLACES[first.kind]} and here by hand.`;
+    return `${subject} ${quoteCellName(first.cell)} reads this name in a way a rename can't follow. Change the name ${SINGLE_PLACES[first.kind]} and here by hand.`;
   }
-  const subject = readers.every(reader => reader.kind === first.kind)
-    ? `The ${KIND_NAMES[first.kind]} cells`
-    : 'The cells';
-  return `${subject} ${listCellNames(readers)} read this name in a way a rename can't follow. Change the name in each and here by hand.`;
+  return `${subject} ${listCellNames(named, more)} read this name in a way a rename can't follow. Change the name in each and here by hand.`;
 }
 
-/** Up to three names, then how many more: "`a` and `b`", "`a`, `b` and `c`", "`a`, `b`, `c` and 2 more". */
-function listCellNames(readers: readonly UnfollowedReader[]): string {
-  const names = readers.slice(0, MAX_NAMED).map(reader => quoteCellName(reader.cell));
-  const rest = readers.length - names.length;
-  if (rest > 0) {
-    return `${names.join(', ')} and ${rest} more`;
+/** Names, then how many more: "`a` and `b`", "`a`, `b` and `c`", "`a`, `b`, `c` and 2 more". */
+function listCellNames(named: readonly UnfollowedReader[], more: number): string {
+  const names = named.map(reader => quoteCellName(reader.cell));
+  if (more > 0) {
+    return `${names.join(', ')} and ${more} more`;
   }
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
 }

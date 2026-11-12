@@ -144,6 +144,9 @@ export default defineConfig({
           cellGap: {DEFAULT: {value: '{sizes.11}'}, coarse: {value: '{sizes.12}'}},
           tipButton: {value: '{sizes.8}'},
           referenceEntry: {value: '{sizes.11}'},
+          // A cell's name in the references list's closing line on a coarse pointer: WCAG 2.5.8's 24px,
+          // since a name in a sentence is text, not a control that takes a full touch target.
+          referenceName: {value: '{sizes.6}'},
           renameRefusal: {value: '{sizes.64}'},
           // About six letters of a cell's name, which it keeps before its status gives way.
           cellNameMin: {value: '{sizes.12}'},

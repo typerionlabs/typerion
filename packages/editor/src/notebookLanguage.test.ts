@@ -82,10 +82,13 @@ test('a rename whose cells changed while it was asked edits none of them, and sa
 
 test("references list in the notebook's order, by line, with the name marked in its line", () => {
   const found = computeSymbolReferences(
-    [
-      {cell: 'use', source: USE, spans: [{from: 48, to: 53}]},
-      {cell: 'config', source: CONFIG, spans: [{from: 13, to: 18}]}
-    ],
+    {
+      places: [
+        {cell: 'use', source: USE, spans: [{from: 48, to: 53}]},
+        {cell: 'config', source: CONFIG, spans: [{from: 13, to: 18}]}
+      ],
+      unlisted: [{cell: 'reader', kind: 'r'}]
+    },
     NOTEBOOK
   );
 
@@ -106,12 +109,16 @@ test("references list in the notebook's order, by line, with the name marked in 
         text: 'console.log(speed * 2);',
         match: {from: 12, to: 17}
       }
-    ]
+    ],
+    unlisted: [{cell: 'reader', kind: 'r'}]
   });
 });
 
 test('references found in a cell that has changed since are refused, not shown at moved offsets', () => {
-  const found = computeSymbolReferences([{cell: 'config', source: 'older text', spans: []}], NOTEBOOK);
+  const found = computeSymbolReferences(
+    {places: [{cell: 'config', source: 'older text', spans: []}], unlisted: []},
+    NOTEBOOK
+  );
 
   expect(found).toMatch(/changed while finding references/);
 });
