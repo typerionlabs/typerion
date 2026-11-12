@@ -22,6 +22,7 @@ import {computeNotebookExportCatalog} from '#/notebookExportCatalog.ts';
 import {acquireNotebookImports} from '#/notebookImportAcquisition.ts';
 import {
   captureNotebookImports,
+  computePythonNotebookSources,
   prepareNotebookImports,
   readDependencyModules
 } from '#/notebookImportBuild.ts';
@@ -139,8 +140,17 @@ export async function buildNotebook(
   const dependencies = imported.dependencies;
   const failures = acquired.failures;
   const pythonPackages = await readCompilers(tools).preparePythonPackages(notebook);
-  const pythonTypes = await readCompilers(tools).checkPython(notebook, pythonPackages.sources);
-  const pythonProblems = await readCompilers(tools).readPythonProblems(notebook, pythonPackages.sources);
+  const notebookSources = computePythonNotebookSources(acquired.nodes);
+  const pythonTypes = await readCompilers(tools).checkPython(
+    notebook,
+    pythonPackages.sources,
+    notebookSources
+  );
+  const pythonProblems = await readCompilers(tools).readPythonProblems(
+    notebook,
+    pythonPackages.sources,
+    notebookSources
+  );
   const layout = computeNotebookProgram(notebook.cells, dependencies, pythonTypes);
   const written = listPackageSpecifiers([
     ...imports.map(({specifier}) => specifier),

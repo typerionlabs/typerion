@@ -1,5 +1,5 @@
 import type {Cell} from '@typerionlabs/format';
-import {listPythonExports} from '@typerionlabs/format/cells';
+import {listPythonExports, readNativeNotebookSpecifier} from '@typerionlabs/format/cells';
 
 import type {PythonSharedName} from '#/types/python.ts';
 
@@ -19,6 +19,9 @@ export type PythonProject = {
 export const PROJECT_ROOT = '/notebook';
 export const PACKAGE_ROOT = '/python-packages';
 export const PRIVATE_SOURCE_MODULE = '_cell';
+
+/** Where an imported notebook's Python code sits, private, so only its stub's names are public. */
+const NOTEBOOK_SOURCE_MODULE = '_notebook';
 export const REVEAL_MODULE = '_shared_types';
 export const REVEAL_PATH = `${PROJECT_ROOT}/${REVEAL_MODULE}.py`;
 
@@ -179,10 +182,15 @@ def file(*, accept: list[str] | None = None, multiple: Literal[True], label: str
     """Every file the reader chose, none until they choose."""
 `;
 
-/** Cell sources stay private. `cell` stubs expose only the canonical shared names. */
+/**
+ * Cell sources stay private. `cell` stubs expose only the canonical shared names. `notebookSources` is
+ * the Python exports cell of each imported notebook, by the path a cell imports it as, such as
+ * `typerion.handle.milo.forecasts`, whose stub there shares what its `__all__` lists.
+ */
 export function computePythonProject(
   cells: readonly Cell[],
-  packageSources: ReadonlyMap<string, string> = new Map()
+  packageSources: ReadonlyMap<string, string> = new Map(),
+  notebookSources: ReadonlyMap<string, string> = new Map()
 ): PythonProject {
   const modules = cells
     .filter(cell => cell.language === 'py')
@@ -228,6 +236,7 @@ export function computePythonProject(
         ].join('\n');
         return [`${PROJECT_ROOT}/cell/${module}.pyi`, stub] as const;
       }),
+      ...computeNotebookFiles(notebookSources),
       [REVEAL_PATH, [...header, ...reveals, ''].join('\n')],
       ...[...packageSources].map(([path, source]) => {
         if (
@@ -256,6 +265,43 @@ export function computePythonProject(
     ),
     imports
   };
+}
+
+/**
+ * Each imported notebook's code, private, and its stub at its path, inside the packages that hold it.
+ * @throws For a path that names no notebook, which only a compiler fault passes.
+ */
+function computeNotebookFiles(
+  notebookSources: ReadonlyMap<string, string>
+): readonly (readonly [string, string])[] {
+  const entries = [...notebookSources];
+  const files = entries.flatMap(([path, source], index): readonly (readonly [string, string])[] => {
+    if (readNativeNotebookSpecifier(path) === undefined) {
+      throw new Error(`${path} isn't a notebook's Python path.`);
+    }
+    const parts = path.split('.');
+    const packages = parts
+      .slice(2, -1)
+      .map(
+        (_part, depth) => [`${PROJECT_ROOT}/${parts.slice(0, depth + 3).join('/')}/__init__.pyi`, ''] as const
+      );
+    const sourceModule = `_source_${index}`;
+    const names = [...new Set(listPythonExports(source))].filter(checkIsIdentifier);
+    const stub = [
+      `__all__ = ${JSON.stringify(names)}`,
+      ...names.map(name => `from ${NOTEBOOK_SOURCE_MODULE}.${sourceModule} import ${name} as ${name}`),
+      ''
+    ].join('\n');
+    return [
+      [`${PROJECT_ROOT}/${parts.slice(0, 2).join('/')}/__init__.pyi`, ''],
+      ...packages,
+      [`${PROJECT_ROOT}/${NOTEBOOK_SOURCE_MODULE}/${sourceModule}.py`, source],
+      [`${PROJECT_ROOT}/${parts.join('/')}.pyi`, stub]
+    ];
+  });
+  return entries.length === 0
+    ? []
+    : [[`${PROJECT_ROOT}/${NOTEBOOK_SOURCE_MODULE}/__init__.py`, ''], ...files];
 }
 
 function computeCellModule(cellName: string): string {

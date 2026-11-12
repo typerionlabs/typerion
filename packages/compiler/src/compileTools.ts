@@ -43,10 +43,14 @@ export type CompileTools = {
       notebook: Notebook,
       policy?: 'resolve' | 'locked'
     ) => Promise<PythonPackageCheck>;
-    /** Loads ty only for Python cells and keeps their source-derived shared types. */
+    /**
+     * Loads ty only for Python cells and keeps their source-derived shared types. `notebookSources` is
+     * each imported notebook's Python exports cell, by the path a cell imports it as.
+     */
     readonly checkPython: (
       notebook: Notebook,
-      packageSources?: ReadonlyMap<string, string>
+      packageSources?: ReadonlyMap<string, string>,
+      notebookSources?: ReadonlyMap<string, string>
     ) => Promise<PythonSharedTypes>;
     /** Loads publication positions without adding definition queries to ordinary type checks. */
     readonly readPythonDefinitions: (
@@ -60,7 +64,8 @@ export type CompileTools = {
     /** ty's diagnostics on every Python cell, in Typerion's words where a cell's sharing is the cause. */
     readonly readPythonProblems: (
       notebook: Notebook,
-      packageSources?: ReadonlyMap<string, string>
+      packageSources?: ReadonlyMap<string, string>,
+      notebookSources?: ReadonlyMap<string, string>
     ) => Promise<readonly SourceProblem[]>;
     /**
      * The npm packages acquired so far, pinned to `lockedVersions`. A lock the acquisition can't serve
@@ -83,6 +88,7 @@ type PythonSnapshot = {
   readonly cells: readonly Pick<Cell, 'name' | 'language' | 'source'>[];
   readonly lockKey: string;
   readonly packageSources: ReadonlyMap<string, string>;
+  readonly notebookSources: ReadonlyMap<string, string>;
   readonly types: PythonSharedTypes;
 };
 
@@ -160,6 +166,11 @@ export function createCompileTools(
     });
     return packages.prepare(notebook, policy);
   };
+  /** The imported notebooks the last check read, while its lock is the notebook's. */
+  const readNotebookSources = (notebook: Notebook): ReadonlyMap<string, string> =>
+    pythonState.snapshot !== undefined && pythonState.snapshot.lockKey === computePythonLockKey(notebook)
+      ? pythonState.snapshot.notebookSources
+      : EMPTY_PYTHON_SOURCES;
   const readPythonTypes = (notebook: Notebook): PythonSharedTypes | undefined =>
     pythonState.snapshot !== undefined &&
     pythonState.snapshot.lockKey === computePythonLockKey(notebook) &&
@@ -180,7 +191,8 @@ export function createCompileTools(
   };
   const checkPython = async (
     notebook: Notebook,
-    packageSources?: ReadonlyMap<string, string>
+    packageSources?: ReadonlyMap<string, string>,
+    notebookSources: ReadonlyMap<string, string> = EMPTY_PYTHON_SOURCES
   ): Promise<PythonSharedTypes> => {
     if (!notebook.cells.some(cell => cell.language === 'py')) {
       pythonState.snapshot = undefined;
@@ -191,7 +203,8 @@ export function createCompileTools(
     if (
       known !== undefined &&
       pythonState.snapshot !== undefined &&
-      checkSamePythonSources(pythonState.snapshot.packageSources, sources)
+      checkSamePythonSources(pythonState.snapshot.packageSources, sources) &&
+      checkSamePythonSources(pythonState.snapshot.notebookSources, notebookSources)
     ) {
       return known;
     }
@@ -199,11 +212,12 @@ export function createCompileTools(
     const lockKey = computePythonLockKey(notebook);
     pythonState.snapshot = undefined;
     const current = await readPythonChecker();
-    const types = await current.check(cells, sources);
+    const types = await current.check(cells, sources, notebookSources);
     pythonState.snapshot = {
       cells: cells.map(({name, language, source}) => ({name, language, source})),
       lockKey,
       packageSources: sources,
+      notebookSources,
       types
     };
     return types;
@@ -223,7 +237,11 @@ export function createCompileTools(
       checkSamePythonDraft(snapshot.cells, notebook.cells)
         ? snapshot.packageSources
         : (await preparePythonPackages(notebook)).sources);
-    return (await readPythonChecker()).readDefinitions(notebook.cells, sources);
+    return (await readPythonChecker()).readDefinitions(
+      notebook.cells,
+      sources,
+      readNotebookSources(notebook)
+    );
   };
   const askPython = async (question: LanguageQuestion): Promise<LanguageAnswer> => {
     const snapshot = pythonState.snapshot;
@@ -231,11 +249,12 @@ export function createCompileTools(
       snapshot !== undefined && snapshot.lockKey === computePythonLockKey(question.notebook)
         ? snapshot.packageSources
         : EMPTY_PYTHON_SOURCES;
-    return (await readPythonChecker()).ask(question, sources);
+    return (await readPythonChecker()).ask(question, sources, readNotebookSources(question.notebook));
   };
   const readPythonProblems = async (
     notebook: Notebook,
-    packageSources?: ReadonlyMap<string, string>
+    packageSources?: ReadonlyMap<string, string>,
+    notebookSources?: ReadonlyMap<string, string>
   ): Promise<readonly SourceProblem[]> => {
     if (!notebook.cells.some(cell => cell.language === 'py')) {
       return EMPTY_PYTHON_PROBLEMS;
@@ -246,7 +265,11 @@ export function createCompileTools(
       (snapshot !== undefined && snapshot.lockKey === computePythonLockKey(notebook)
         ? snapshot.packageSources
         : EMPTY_PYTHON_SOURCES);
-    return (await readPythonChecker()).readProblems(notebook.cells, sources);
+    return (await readPythonChecker()).readProblems(
+      notebook.cells,
+      sources,
+      notebookSources ?? readNotebookSources(notebook)
+    );
   };
   const readSession = (base: BaseFiles): TypeScriptSession => {
     if (session !== undefined && session.key !== base.key) {

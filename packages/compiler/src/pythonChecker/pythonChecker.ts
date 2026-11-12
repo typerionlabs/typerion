@@ -95,9 +95,10 @@ export async function loadPythonChecker(wasm: Uint8Array | Response): Promise<Py
   let cached: CheckedProject | undefined;
   const currentProject = (
     cells: readonly Cell[],
-    packageSources?: ReadonlyMap<string, string>
+    packageSources?: ReadonlyMap<string, string>,
+    notebookSources?: ReadonlyMap<string, string>
   ): CheckedProject => {
-    const project = computePythonProject(cells, packageSources);
+    const project = computePythonProject(cells, packageSources, notebookSources);
     if (
       cached !== undefined &&
       cached.cells.length === cells.length &&
@@ -122,21 +123,21 @@ export async function loadPythonChecker(wasm: Uint8Array | Response): Promise<Py
     return cached;
   };
   return {
-    check: async (cells: readonly Cell[], packageSources?: ReadonlyMap<string, string>) => {
-      const current = currentProject(cells, packageSources);
+    check: async (cells, packageSources, notebookSources) => {
+      const current = currentProject(cells, packageSources, notebookSources);
       return readCheckedProject(current).types;
     },
-    readDefinitions: async (cells: readonly Cell[], packageSources?: ReadonlyMap<string, string>) => {
-      const current = currentProject(cells, packageSources);
+    readDefinitions: async (cells, packageSources, notebookSources) => {
+      const current = currentProject(cells, packageSources, notebookSources);
       current.definitions ??= withProject(current.project, readPythonDefinitions);
       return current.definitions;
     },
-    readProblems: async (cells, packageSources) => {
-      const current = currentProject(cells, packageSources);
+    readProblems: async (cells, packageSources, notebookSources) => {
+      const current = currentProject(cells, packageSources, notebookSources);
       return readCheckedProject(current).problems;
     },
-    ask: (question, packageSources) => {
-      const current = currentProject(question.notebook.cells, packageSources);
+    ask: (question, packageSources, notebookSources) => {
+      const current = currentProject(question.notebook.cells, packageSources, notebookSources);
       return askPythonLanguage(current.project, current.token, question);
     }
   };

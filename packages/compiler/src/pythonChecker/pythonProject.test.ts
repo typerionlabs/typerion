@@ -95,6 +95,26 @@ describe('computePythonProject', () => {
     expect(project.files.get(`${PACKAGE_ROOT}/captions/api.pyi`)).toBe('def caption() -> str: ...');
   });
 
+  it('stubs an imported notebook at its import path, inside packages, sharing only its `__all__`', () => {
+    const project = computePythonProject(
+      [],
+      new Map(),
+      new Map([['typerion.handle.milo.my_data', 'peak = 1.0\nhidden = 2\n__all__ = ["peak"]\n']])
+    );
+
+    expect([...project.files.keys()].filter(path => path.includes('handle'))).toEqual([
+      '/notebook/typerion/handle/__init__.pyi',
+      '/notebook/typerion/handle/milo/__init__.pyi',
+      '/notebook/typerion/handle/milo/my_data.pyi'
+    ]);
+    expect(project.files.get('/notebook/typerion/handle/milo/my_data.pyi')).toBe(
+      '__all__ = ["peak"]\nfrom _notebook._source_0 import peak as peak\n'
+    );
+    expect(() => computePythonProject([], new Map(), new Map([['typerion.view', '']]))).toThrow(
+      "typerion.view isn't a notebook's Python path."
+    );
+  });
+
   it.each([
     '../notebook/_cell/_source_0.py',
     '/notebook/_shared_types.py',

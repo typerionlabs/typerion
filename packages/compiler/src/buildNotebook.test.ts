@@ -798,6 +798,69 @@ describe.shuffle('buildNotebook', () => {
     ]);
   });
 
+  it("types a Python cell's notebook import by the notebook's Python exports, and flags a wrong use", async () => {
+    const fits = await publishImportNotebook(
+      '---\ntyperion: 1\n---\n\n```python {#fits}\npeak = 500.0\nlabel = "milo"\n__all__ = ["peak", "label"]\n```\n'
+    );
+    const reading = await publishImportNotebook(
+      '---\ntyperion: 1\n---\n\n```python {#base}\nx = 1\n__all__ = ["x"]\n```\n\n```python {#fits}\nfrom cell.base import x\npeak = x\n__all__ = ["peak"]\n```\n'
+    );
+    const resolve: DependencyResolver = async specifier => {
+      if (specifier === 'typerion:@milo/fits') {
+        return {kind: 'notebook', snapshot: fits};
+      }
+      return specifier === 'typerion:lab/reading' ? {kind: 'notebook', snapshot: reading} : {kind: 'missing'};
+    };
+    const python = async (source: string) => {
+      const notebook = readNotebookFile(
+        `---\ntyperion: 1\n---\n\n\`\`\`python {#use}\n${source}\n\`\`\`\n`
+      ).notebook;
+      if (notebook === undefined) {
+        throw new Error('The fixture must read.');
+      }
+      const result = await buildNotebook(tools, notebook, resolve);
+      return result.problems.flatMap(problem => (problem.code.startsWith('ty-') ? [problem.message] : []));
+    };
+
+    expect(
+      await python(
+        'import typerion.handle.milo.fits as fits\ntotal = fits.peak + 1\nshout = fits.label.upper()'
+      )
+    ).toEqual([]);
+    expect(await python('from typerion.handle.milo.fits import peak\nshout = peak.upper()')).toEqual([
+      expect.stringMatching(/^Object of type `float\*?` has no attribute `upper`/)
+    ]);
+    expect(await python('from typerion.handle.milo.fits import nope')).toEqual([
+      'Module `typerion.handle.milo.fits` has no member `nope` (unresolved-import)'
+    ]);
+    // Its `cell` imports would name this notebook's cells, so it stays untyped rather than wrong.
+    expect(await python('from typerion.lab.reading import peak\nshout = peak.upper()')).toEqual([]);
+  });
+
+  it("types a TypeScript cell's import of a notebook whose exports cell is Python", async () => {
+    const fits = await publishImportNotebook(
+      '---\ntyperion: 1\n---\n\n```python {#fits}\npeak = 500.0\nlabel = "milo"\n__all__ = ["peak", "label"]\n```\n'
+    );
+    const resolve: DependencyResolver = async specifier =>
+      specifier === 'typerion:lab/fits' ? {kind: 'notebook', snapshot: fits} : {kind: 'missing'};
+    const typescript = async (source: string) => {
+      const notebook = readNotebookFile(
+        `---\ntyperion: 1\n---\n\n\`\`\`ts {#use}\n${source}\n\`\`\`\n`
+      ).notebook;
+      if (notebook === undefined) {
+        throw new Error('The fixture must read.');
+      }
+      return (await buildNotebook(tools, notebook, resolve)).problems;
+    };
+
+    expect(
+      await typescript("import {label} from 'typerion:lab/fits';\nexport const shout = label.toUpperCase();")
+    ).toEqual([]);
+    expect(
+      await typescript("import {peak} from 'typerion:lab/fits';\nexport const shout = peak.toUpperCase();")
+    ).toMatchObject([{cell: 'use', code: 'ts2339'}]);
+  });
+
   it("keeps the Python checker's own error for a typerion path that names no notebook", async () => {
     const notebook = readNotebookFile(
       '---\ntyperion: 1\n---\n\n```python {#fits}\nfrom typerion.Lab.core import peak\n```\n'

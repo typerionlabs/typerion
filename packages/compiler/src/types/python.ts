@@ -12,22 +12,32 @@ export type PythonSharedTypes = ReadonlyMap<string, ReadonlyMap<string, string>>
 export type PythonDefinitions = ReadonlyMap<string, ReadonlyMap<string, CellSpan>>;
 
 export type PythonChecker = {
-  /** Only representable data types of names listed by the cell's canonical `__all__`. */
+  /**
+   * Only representable data types of names listed by the cell's canonical `__all__`. `notebookSources`
+   * is each imported notebook's Python exports cell, by the path a cell imports it as.
+   */
   readonly check: (
     cells: readonly Cell[],
-    packageSources?: ReadonlyMap<string, string>
+    packageSources?: ReadonlyMap<string, string>,
+    notebookSources?: ReadonlyMap<string, string>
   ) => Promise<PythonSharedTypes>;
   /** Unambiguous native identifier definitions in the owning cell's authored source. */
   readonly readDefinitions: (
     cells: readonly Cell[],
-    packageSources?: ReadonlyMap<string, string>
+    packageSources?: ReadonlyMap<string, string>,
+    notebookSources?: ReadonlyMap<string, string>
   ) => Promise<PythonDefinitions>;
   /** Native editor queries use the current notebook and already-loaded package sources. */
-  readonly ask: (question: LanguageQuestion, packageSources?: ReadonlyMap<string, string>) => LanguageAnswer;
+  readonly ask: (
+    question: LanguageQuestion,
+    packageSources?: ReadonlyMap<string, string>,
+    notebookSources?: ReadonlyMap<string, string>
+  ) => LanguageAnswer;
   /** ty's diagnostics on every Python cell, in Typerion's words where a cell's sharing is the cause. */
   readonly readProblems: (
     cells: readonly Cell[],
-    packageSources?: ReadonlyMap<string, string>
+    packageSources?: ReadonlyMap<string, string>,
+    notebookSources?: ReadonlyMap<string, string>
   ) => Promise<readonly SourceProblem[]>;
 };
 

@@ -1,4 +1,9 @@
-import {checkHasTypeScriptDefaultExport, listTypeScriptImports} from '@typerionlabs/format/cells';
+import {
+  checkHasTypeScriptDefaultExport,
+  computeNativeNotebookPath,
+  listPythonCellImports,
+  listTypeScriptImports
+} from '@typerionlabs/format/cells';
 import type {TypeScriptImport} from '@typerionlabs/format/cells';
 
 import {BUILT_IN_MODULE_TYPES} from '#/builtInModules.ts';
@@ -67,6 +72,7 @@ export async function prepareNotebookImports(
   const problems: CompileProblem[] = [];
   const packageSpecifiers = new Set<string>();
   let moduleTypeParts: string[] | undefined;
+  const notebookSources = computePythonNotebookSources(acquired.nodes);
   for (const dependency of acquired.imports.values()) {
     includeConstants(dependencies, dependency);
   }
@@ -74,7 +80,7 @@ export async function prepareNotebookImports(
     for (const dependency of node.imports.values()) {
       includeConstants(dependencies, dependency);
     }
-    const prepared = await prepareImportedNotebook(tools, node, problems);
+    const prepared = await prepareImportedNotebook(tools, node, notebookSources, problems);
     nodes.push(prepared);
     for (const module of prepared.modules) {
       dependencies.set(module.specifier, module.source);
@@ -158,6 +164,25 @@ export function captureNotebookImports(
 /*
  * Helpers.
  */
+
+/**
+ * Each imported notebook whose exports cell is Python, by the path a Python cell imports it as, with
+ * that cell's source, which types the import. One that reads its own notebook's cells stays untyped,
+ * since its `cell` imports would name the importer's cells.
+ */
+export function computePythonNotebookSources(
+  nodes: readonly AcquiredNotebook[]
+): ReadonlyMap<string, string> {
+  return new Map(
+    nodes.flatMap(node => {
+      const entry = node.notebook.cells.find(cell => cell.name === node.entryCell);
+      if (entry?.language !== 'py' || listPythonCellImports(entry.source).length > 0) {
+        return [];
+      }
+      return [[computeNativeNotebookPath(node.specifier), entry.source] as const];
+    })
+  );
+}
 
 export function computeNotebookImportTarget(dependency: AcquiredNotebookDependency): string {
   return dependency.kind === 'module' ? dependency.specifier : readEntryModule(dependency.node);
@@ -289,10 +314,15 @@ function readPinnedPackage(
 async function prepareImportedNotebook(
   tools: CompileTools,
   node: AcquiredNotebook,
+  notebookSources: ReadonlyMap<string, string>,
   problems: CompileProblem[]
 ): Promise<PreparedNotebookImports['nodes'][number]> {
   const packages = await readCompilers(tools).preparePythonPackages(node.notebook, 'locked');
-  const pythonTypes = await readCompilers(tools).checkPython(node.notebook, packages.sources);
+  const pythonTypes = await readCompilers(tools).checkPython(
+    node.notebook,
+    packages.sources,
+    notebookSources
+  );
   const program = computeNotebookProgram(node.notebook.cells, [], pythonTypes);
   const versions = readLockedVersions(node.notebook.lock);
   const react = readImportedReactModule(node, versions);
