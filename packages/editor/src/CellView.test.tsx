@@ -78,6 +78,18 @@ while True:
 \`\`\`
 `;
 
+/** An R cell whose loop never ends. */
+const R_NOTEBOOK = `---
+typerion: 1
+title: 'R'
+summary: ''
+---
+
+\`\`\`r {#spin}
+repeat {}
+\`\`\`
+`;
+
 const REFERENCE_CODE = 'export const count = 1;';
 const REFERENCE_NOTEBOOK = writeNotebookFile({
   title: 'References',
@@ -113,6 +125,9 @@ const PYODIDE_TIMEOUT_MS = 60_000;
 
 /** How long a Python cell runs before it offers to stop, and a margin for the offer to draw. */
 const STILL_RUNNING_TIMEOUT_MS = 20_000;
+
+/** webR loads live from its CDN on the first R run, which takes a while on a slow network. */
+const WEBR_TIMEOUT_MS = 60_000;
 
 const TEST_TIMEOUT_MS = 120_000;
 
@@ -226,23 +241,45 @@ test(
   TEST_TIMEOUT_MS
 );
 
-test('a Python cell offers Stop once it has run 10 s, and a TypeScript cell never does', async () => {
-  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'performance']});
-  try {
-    const python = await render(<RunningCell language="py" />);
-    const typescript = await render(<RunningCell language="ts" />);
+test.each(['py', 'r'] as const)(
+  'a %s cell offers Stop once it has run 10 s, and a TypeScript cell never does',
+  async language => {
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'performance']});
+    try {
+      const worker = await render(<RunningCell language={language} />);
+      const typescript = await render(<RunningCell language="ts" />);
 
-    await vi.advanceTimersByTimeAsync(9999);
-    await settleRender();
-    expect(python.container.textContent).not.toContain('Stop');
-    await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(9999);
+      await settleRender();
+      expect(worker.container.textContent).not.toContain('Stop');
+      await vi.advanceTimersByTimeAsync(1);
 
-    await expect.element(python.getByRole('button', {name: 'Stop cell running'})).toBeVisible();
-    expect(typescript.container.textContent).not.toContain('Stop');
-  } finally {
-    vi.useRealTimers();
+      await expect.element(worker.getByRole('button', {name: 'Stop cell running'})).toBeVisible();
+      expect(typescript.container.textContent).not.toContain('Stop');
+    } finally {
+      vi.useRealTimers();
+    }
   }
-});
+);
+
+test(
+  'an R cell that never ends offers a Stop that ends it, said in its status',
+  async () => {
+    const screen = await renderRunnablePage(R_NOTEBOOK);
+    const spin = screen.getByRole('article', {name: 'Cell spin'});
+    const run = screen.getByRole('button', {name: 'Run cell spin'});
+    await expect.element(run, {timeout: WEBR_TIMEOUT_MS}).toBeEnabled();
+
+    await userEvent.click(run);
+
+    const stop = spin.getByRole('button', {name: 'Stop cell spin'});
+    await expect.element(stop, {timeout: WEBR_TIMEOUT_MS + STILL_RUNNING_TIMEOUT_MS}).toBeVisible();
+    expect(spin.element().textContent).toContain('Still running');
+    await userEvent.click(stop);
+    await waitForText(spin, /Stopped after \d+ s\./, STILL_RUNNING_TIMEOUT_MS);
+  },
+  TEST_TIMEOUT_MS
+);
 
 test('a Python execution keeps its elapsed Stop deadline across author and preview switches, but a fresh run resets it', async () => {
   const stopDelayMs = 10_000;

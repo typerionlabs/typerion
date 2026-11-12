@@ -40,6 +40,9 @@ const STILL_RUNNING_STATUS: CellStatus = {
 /** How to run a cell, which every empty output says the same way. */
 const RUN_HINT = 'Run this cell with Run or ⌘/Ctrl+Enter.';
 
+/** Python and R run in Workers, which a Stop ends. */
+const STOPPABLE_LANGUAGES: ReadonlySet<CellLanguage> = new Set(['py', 'r']);
+
 /** From this width of the notebook's column, a cell sets its output beside its code. */
 const SPLIT_COLUMN = '@article/split';
 
@@ -359,7 +362,7 @@ function CellHeader({
   onStop: () => void;
   textAction?: ReactNode;
 }) {
-  const isStoppable = useIsLongRunning(run) && language === 'py';
+  const isStoppable = useIsLongRunning(run) && STOPPABLE_LANGUAGES.has(language);
   // Run is a React handler, so it waits for hydration rather than doing nothing before it.
   const isHydrated = useIsHydrated();
   const shownStatus = useSettledStatus(isStoppable ? STILL_RUNNING_STATUS : status, run.status);
