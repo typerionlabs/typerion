@@ -83,7 +83,7 @@ export function computeFigure(
       candidate.id === binding.controlId &&
       candidate.bindingId === binding.bindingId
   );
-  if (figure.kind === 'vega-lite' && (figure.data !== undefined || figure.dataError !== undefined)) {
+  if (figure.data !== undefined || figure.dataError !== undefined) {
     const chartControl = control?.kind === 'chartPick' ? control : undefined;
     return (
       <ChartData

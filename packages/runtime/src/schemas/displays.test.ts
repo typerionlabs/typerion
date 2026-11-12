@@ -13,7 +13,7 @@ import type {DisplayValue} from '#/schemas/displays.ts';
  */
 
 describe('recorded display data', () => {
-  test('keeps the real SVG while refusing retained native zoom authority in a record', () => {
+  test('keeps the real SVG and its first data page while refusing native zoom and table authority', () => {
     const display: DisplayValue = {
       kind: 'svg',
       markup: '<svg xmlns="http://www.w3.org/2000/svg"><circle r="3"/></svg>',
@@ -22,11 +22,18 @@ describe('recorded display data', () => {
         box: {left: 0, top: 0, width: 100, height: 80},
         x: {kind: 'continuous', domain: [0, 10], range: [0, 100], scale: 'linear'},
         isZoomed: false
-      }
+      },
+      data: {columns: [{name: 'x', align: 'end'}], rows: [['3']], rowCount: 12_000, tableId: 4}
     };
+    const recorded = computeRecordedDisplay(display);
 
-    expect(computeRecordedDisplay(display)).toEqual({kind: 'svg', markup: display.markup});
+    expect(recorded).toEqual({
+      kind: 'svg',
+      markup: display.markup,
+      data: {columns: [{name: 'x', align: 'end'}], rows: [['3']], rowCount: 12_000}
+    });
     expect(v.is(recordedFigureValueSchema, display)).toBe(false);
+    expect(v.is(recordedFigureValueSchema, recorded)).toBe(true);
   });
 
   test('records the Vega spec and first-page data without granting a live binding or table handle', () => {

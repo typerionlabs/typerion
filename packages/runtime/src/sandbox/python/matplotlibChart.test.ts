@@ -3,6 +3,7 @@ import {afterEach, describe, expect, test} from 'vite-plus/test';
 import {disposers, readCellResult, readExport, runAndWait, startRuntime} from '#/runtimeHost.fixture.ts';
 import type {CellResult, Runtime} from '#/runtimeHost.fixture.ts';
 import type {ChartRedraw} from '#/schemas/displays.ts';
+import type {TableQuery} from '#/schemas/tables.ts';
 
 /*
  * Constants.
@@ -132,6 +133,197 @@ __all__ = ['view_names', 'is_one_view', 'is_one_input']`
           'chart is in typerion.view. Write: from typerion.view import chart'
         );
       }
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'project actual Matplotlib artists into complete, ordered data rows',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'projection',
+          language: 'python',
+          source: `from datetime import datetime, timezone
+from matplotlib.figure import Figure
+from typerion.view import chart
+
+rows = chart.__globals__['_matplotlib_rows']
+assert rows(Figure()) == []
+empty = Figure()
+empty.add_subplot()
+assert rows(empty) == []
+
+figure = Figure()
+ax = figure.add_subplot()
+ax.set_xlabel('Category')
+ax.set_ylabel('Amount')
+ax.plot(['a', 'b'], [1.12345678, 2], label='line')
+ax.scatter(['a', 'b'], [3, 4], c=[10, 20], label='points')
+figure.colorbar(ax.collections[0], ax=ax, label='Weight')
+figure.add_subplot(122).plot([99], [99])
+assert rows(figure) == [
+    {'series': 'line', 'Category': 'a', 'Amount': 1.123457},
+    {'series': 'line', 'Category': 'b', 'Amount': 2.0},
+    {'series': 'points', 'Category': 'a', 'Amount': 3.0, 'Weight': 10.0},
+    {'series': 'points', 'Category': 'b', 'Amount': 4.0, 'Weight': 20.0},
+]
+
+figure = Figure()
+ax = figure.add_subplot()
+scatter = ax.scatter([1, 2], [3, 4], c=[5, 6])
+figure.colorbar(scatter, ax=ax)
+assert rows(figure) == [{'x': 1.0, 'y': 3.0}, {'x': 2.0, 'y': 4.0}]
+
+figure = Figure()
+ax = figure.add_subplot()
+ax.bar([0, 1], [3, -2], label='vertical')
+ax.barh([2], [-4], left=1, label='horizontal')
+ax.set_xticks([0, 1], ['zero', 'one'])
+assert rows(figure) == [
+    {'series': 'vertical', 'x': 'zero', 'y': 3.0},
+    {'series': 'vertical', 'x': 'one', 'y': -2.0},
+    {'series': 'horizontal', 'x': -3.0, 'y': 2.0},
+]
+
+figure = Figure()
+ax = figure.add_subplot()
+ax.plot([datetime(2025, 5, 28, tzinfo=timezone.utc), datetime(2025, 5, 29, 12, 30, tzinfo=timezone.utc)], [1, 2], label='one')
+assert rows(figure) == [
+    {'x': '2025-05-28', 'y': 1.0},
+    {'x': '2025-05-29T12:30+00:00', 'y': 2.0},
+]
+ax.legend()
+assert rows(figure)[0] == {'series': 'one', 'x': '2025-05-28', 'y': 1.0}
+
+figure = Figure()
+ax = figure.add_subplot(projection='3d')
+ax.set_zlabel('Height')
+ax.plot([1, 2], [3, 4], [5.12345678, 6], label='path')
+ax.scatter([7], [8], [9], label='dots')
+assert rows(figure) == [
+    {'series': 'path', 'x': 1.0, 'y': 3.0, 'Height': 5.123457},
+    {'series': 'path', 'x': 2.0, 'y': 4.0, 'Height': 6.0},
+    {'series': 'dots', 'x': 7.0, 'y': 8.0, 'Height': 9.0},
+]
+
+figure = Figure()
+ax = figure.add_subplot()
+ax.plot([0, 1], [2, 3])
+ax.set_xticks([0, 1], ['0', '1'])
+assert rows(figure) == [{'x': 0.0, 'y': 2.0}, {'x': 1.0, 'y': 3.0}]
+
+figure = Figure()
+ax = figure.add_subplot()
+ax.plot(range(10002), range(10002))
+projected = rows(figure)
+assert len(projected) == 10002
+assert projected[10000:] == [{'x': 10000.0, 'y': 10000.0}, {'x': 10001.0, 'y': 10001.0}]
+
+figure = Figure()
+ax = figure.add_subplot(projection='3d')
+ax.plot(range(10002), range(10002), range(10002))
+projected = rows(figure)
+assert len(projected) == 10002
+assert projected[10000:] == [
+    {'x': 10000.0, 'y': 10000.0, 'z': 10000.0},
+    {'x': 10001.0, 'y': 10001.0, 'z': 10001.0},
+]
+
+figure = Figure()
+ax = figure.add_subplot()
+ax.set_xlabel('value')
+ax.set_ylabel('value')
+ax.plot([1], [2])
+try:
+    rows(figure)
+except ValueError as error:
+    assert str(error) == "This chart's data can't be shown: two columns are named value."
+else:
+    raise AssertionError('A duplicate column overwrote a projected value')
+
+outcome = 'ok'
+__all__ = ['outcome']`
+        }
+      ]);
+      expect(readExport(readFinished(runtime, 'projection'), 'projection', 'outcome')).toBe('"ok"');
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'project contour bands and lines with their labelled levels',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'contours',
+          language: 'python',
+          source: `from matplotlib.figure import Figure
+from typerion.view import chart
+
+rows = chart.__globals__['_matplotlib_rows']
+values = [[0, 0, 0], [0, 2, 0], [0, 0, 0]]
+figure = Figure()
+ax = figure.add_subplot()
+contours = ax.contourf(values, levels=[0, 1, 2])
+figure.colorbar(contours, ax=ax, label='Temperature')
+bands = rows(figure)
+assert {row['Temperature'] for row in bands} == {'0 – 1', '1 – 2'}
+assert all(0 <= row['x'] <= 2 and 0 <= row['y'] <= 2 for row in bands)
+
+figure = Figure()
+ax = figure.add_subplot()
+ax.contour(values, levels=[0.5, 1.5])
+lines = rows(figure)
+assert {row['Level'] for row in lines} == {'0.5', '1.5'}
+assert all(0 <= row['x'] <= 2 and 0 <= row['y'] <= 2 for row in lines)
+outcome = 'ok'
+__all__ = ['outcome']`
+        }
+      ]);
+      expect(readExport(readFinished(runtime, 'contours'), 'contours', 'outcome')).toBe('"ok"');
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'a chart backs its figure with every plotted value, and still draws when two columns share a name',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        plottedCell(
+          'plotted',
+          "ax.set_xlabel('step')\nax.plot(range(12000), [step * 2 for step in range(12000)], label='twice')"
+        ),
+        plottedCell('clashing', "ax.set_xlabel('value')\nax.set_ylabel('value')\nax.plot([1], [2])")
+      ]);
+      const plotted = readFinished(runtime, 'plotted').display;
+      if (plotted?.kind !== 'svg' || plotted.data === undefined) {
+        throw new Error('The chart did not publish its table backing.');
+      }
+      expect(plotted.markup).toContain('<svg');
+      expect(plotted.data.columns.map(column => column.name)).toEqual(['step', 'y']);
+      expect(plotted.data.rowCount).toBe(12_000);
+      const query: TableQuery = {
+        search: '',
+        filters: [],
+        sorting: [{column: 'step', isDescending: true}],
+        pageIndex: 0,
+        pageSize: 1
+      };
+      expect(await runtime.host.queryTable('plotted', query)).toMatchObject({
+        rows: [['11999', '23998']],
+        rowCount: 12_000
+      });
+
+      const clashing = readFinished(runtime, 'clashing').display;
+      expect(clashing).toMatchObject({
+        kind: 'svg',
+        dataError: "This chart's data can't be shown: two columns are named value."
+      });
+      expect(clashing).not.toHaveProperty('data');
     },
     PYODIDE_TEST_TIMEOUT_MS
   );
@@ -1022,4 +1214,18 @@ function readSvgNumber(element: Element, attribute: string): number {
     throw new Error(`The saved plot has an invalid ${attribute} coordinate.`);
   }
   return value;
+}
+
+function plottedCell(name: string, plotting: string) {
+  return {
+    name,
+    language: 'python',
+    source: `from matplotlib.figure import Figure
+from typerion.view import chart
+
+figure = Figure()
+ax = figure.add_subplot()
+${plotting}
+chart(figure)`
+  } as const;
 }

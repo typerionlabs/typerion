@@ -115,12 +115,9 @@ export function DisplayFrame({
   useEffect(() => {
     const frame = frameRef.current;
     if (isLoaded && frame !== null) {
-      if (display.kind === 'vega-lite' && (display.data !== undefined || display.dataError !== undefined)) {
-        const {data: _data, dataError: _dataError, ...figure} = display;
-        showDisplay(frame, sandboxOrigin, figure, theme ?? readFrameTheme());
-      } else {
-        showDisplay(frame, sandboxOrigin, display, theme ?? readFrameTheme());
-      }
+      // A chart's data is the page's to show under it, so the frame gets the drawing alone.
+      const {data: _data, dataError: _dataError, ...figure} = display;
+      showDisplay(frame, sandboxOrigin, figure, theme ?? readFrameTheme());
     }
   }, [isLoaded, sandboxOrigin, display, theme]);
   useChartPicks({frameRef, sandboxOrigin, generation, isLoaded, picking});

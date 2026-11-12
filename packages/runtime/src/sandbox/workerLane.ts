@@ -731,9 +731,13 @@ function createReplySchema(sharedNamePattern: RegExp) {
         fileControls: v.optional(nativeFileControlsSchema),
         valueControls: v.optional(nativeValueControlsSchema)
       }),
+      // A drawn chart's plotted values ride as a table with no selection, backing the figure.
       v.check(
-        reply => reply.display === undefined || reply.table === undefined,
-        'A native cell reports one figure or table.'
+        reply =>
+          reply.display === undefined ||
+          reply.table === undefined ||
+          (reply.display.kind === 'svg' && reply.table.selection === undefined),
+        'A native cell reports one figure or table, and only a chart backs its figure with rows.'
       )
     ),
     v.strictObject({

@@ -55,7 +55,7 @@ export function ChartData({
 }: {
   cellName: string;
   sandboxOrigin: string;
-  figure: Extract<FigureValue, {kind: 'vega-lite'}>;
+  figure: FigureValue;
   control: Extract<ControlDescriptor, {kind: 'chartPick'}> | undefined;
   onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
   onControlChange: (controlId: number, value: ControlValue) => void;
@@ -121,7 +121,7 @@ function ChartDataTable({
   onQuery
 }: {
   cellName: string;
-  figure: Extract<FigureValue, {kind: 'vega-lite'}>;
+  figure: FigureValue;
   pick: ChartTablePick;
   onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
 }) {

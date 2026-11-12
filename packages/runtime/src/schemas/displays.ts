@@ -63,7 +63,9 @@ const svgDisplaySchema = v.pipe(
     kind: v.literal('svg'),
     markup: svgMarkupSchema,
     chartId: v.optional(chartIdSchema),
-    zoom: v.optional(svgZoomMapSchema)
+    zoom: v.optional(svgZoomMapSchema),
+    data: v.optional(chartDataSchema),
+    dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
   }),
   v.check(
     figure => (figure.chartId === undefined) === (figure.zoom === undefined),
@@ -99,7 +101,12 @@ export const displayValueSchema = v.variant('kind', [
 
 /** Recorded figures retain their data, never a live retained-chart capability. */
 export const recordedFigureValueSchema = v.variant('kind', [
-  v.strictObject({kind: v.literal('svg'), markup: svgMarkupSchema}),
+  v.strictObject({
+    kind: v.literal('svg'),
+    markup: svgMarkupSchema,
+    data: v.optional(recordedChartDataSchema),
+    dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
+  }),
   v.strictObject({
     ...v.omit(vegaLiteDisplaySchema, ['pick', 'data']).entries,
     data: v.optional(recordedChartDataSchema)
@@ -145,9 +152,6 @@ export type DisplayFailure = v.InferOutput<typeof displayFailureSchema>;
 
 /** Preserves display data without granting retained runtime operations. */
 export function computeRecordedDisplay(display: DisplayValue): RecordedDisplayValue {
-  if (display.kind === 'svg') {
-    return {kind: display.kind, markup: display.markup};
-  }
   if (display.kind === 'table') {
     return {
       kind: display.kind,
@@ -158,14 +162,21 @@ export function computeRecordedDisplay(display: DisplayValue): RecordedDisplayVa
       pageRowIds: display.pageRowIds
     };
   }
+  const figure = computeRecordedDrawing(display);
   const data = display.data;
   if (data === undefined) {
-    return {kind: display.kind, specJson: display.specJson, dataError: display.dataError};
+    return {...figure, dataError: display.dataError};
   }
   return {
-    kind: display.kind,
-    specJson: display.specJson,
+    ...figure,
     dataError: display.dataError,
     data: {columns: data.columns, rows: data.rows, rowCount: data.rowCount}
   };
+}
+
+function computeRecordedDrawing(display: FigureValue) {
+  if (display.kind === 'svg') {
+    return {kind: display.kind, markup: display.markup};
+  }
+  return {kind: display.kind, specJson: display.specJson};
 }

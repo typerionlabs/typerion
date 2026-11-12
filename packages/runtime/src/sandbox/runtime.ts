@@ -1765,7 +1765,7 @@ function publishLaneCell(
   const table = prepareNativeTable(result.table);
   const finished = computeFinished(
     {runId, name, exports, controls: controlState.controls},
-    table?.display ?? result.display,
+    computeNativeDisplay(result.display, table),
     controlState.controlState
   );
   checkIsReadable(finished);
@@ -1844,6 +1844,21 @@ function prepareNativeTable(table: NativeTable | undefined) {
   }
   const {data} = computeTableData(table.rows);
   return {data, display: computeTableDisplay(data, table.selection), selection: table.selection};
+}
+
+/** A chart's plotted rows back its figure, which still shows, with their first page as its data. */
+function computeNativeDisplay(
+  figure: FigureValue | undefined,
+  table: ReturnType<typeof prepareNativeTable>
+): DisplayValue | undefined {
+  if (table === undefined) {
+    return figure;
+  }
+  if (figure?.kind !== 'svg') {
+    return table.display;
+  }
+  const {columns, rows, rowCount, tableId} = table.display;
+  return {...figure, data: {columns, rows, rowCount, tableId}};
 }
 
 /** @sideEffect Binds an accepted native table to its run's queries and reader picks. */

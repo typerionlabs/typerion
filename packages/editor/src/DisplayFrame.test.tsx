@@ -14,14 +14,14 @@ import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
  */
 
 /** Each figure the page posts into a frame, so a test can see it drawn again. */
-const shown = vi.hoisted(() => [] as {readonly theme: string}[]);
+const shown = vi.hoisted(() => [] as {readonly theme: string; readonly keys: readonly string[]}[]);
 
 vi.mock('@typerionlabs/runtime', async original => {
   const actual = await original<typeof Runtime>();
   return {
     ...actual,
     showDisplay: (...args: Parameters<typeof actual.showDisplay>) => {
-      shown.push({theme: args[3]});
+      shown.push({theme: args[3], keys: Object.keys(args[2])});
       actual.showDisplay(...args);
     }
   };
@@ -133,6 +133,25 @@ test('a figure opens at the height it last drew at here, with its loading line i
   await expect.element(second.getByText('Loading the figure…')).toBeVisible();
   await vi.waitFor(() => expect(figure?.getBoundingClientRect().height).toBe(333));
   expect(second.getByTitle('Figure of cell sketch').element().getBoundingClientRect().height).toBe(333);
+});
+
+test('a figure backed by its plotted values posts its drawing alone to its frame', async () => {
+  shown.length = 0;
+  await render(
+    <DisplayFrame
+      cellName="plot"
+      sandboxOrigin={window.location.origin}
+      display={{
+        kind: 'svg',
+        markup: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>',
+        data: {columns: [{name: 'x', align: 'end'}], rows: [['3']], rowCount: 1, tableId: 4}
+      }}
+      picking={undefined}
+    />
+  );
+
+  await vi.waitFor(() => expect(shown.length).toBeGreaterThan(0));
+  expect(shown.flatMap(post => post.keys)).not.toContain('data');
 });
 
 /*

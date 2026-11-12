@@ -33,6 +33,10 @@ _chart_config = None
 _chart_fonts_ready = False
 
 
+class _ChartDataRefused(ValueError):
+    """A figure's plotted values that can't become a table, said in the reader's words."""
+
+
 def configure_chart_runtime(config):
     """@sideEffect Fix the chart font and palette inputs for this interpreter."""
     global _chart_config
@@ -149,6 +153,7 @@ def chart(figure, *, alt=None, zoom=False):
                 if channel in available and _limits_problem(ends, available[channel]['scale']) is None
             })
     display = _draw_matplotlib(figure, alt, kept)
+    _attach_chart_rows(owner, figure, display)
     if kept is not None:
         _chart_figures[owner['key']] = kept
     owner['display'] = display
@@ -298,6 +303,201 @@ def _zoom_map(kept):
             raise ValueError('A zoomable axis needs distinct finite plot positions.')
         result[channel] = {**metadata, 'range': placed}
     return result
+
+
+def _attach_chart_rows(owner, figure, display):
+    """Back the figure with every value it plots, or say on the figure why its data can't be shown.
+
+    @sideEffect Registers the rows as the cell's table backing, or sets `display['dataError']`.
+    """
+    try:
+        rows = _matplotlib_rows(figure)
+    except _ChartDataRefused as refusal:
+        display['dataError'] = str(refusal)
+        return
+    if not rows:
+        return
+    converted = to_js(_for_js(rows, set()), create_pyproxies=False, dict_converter=js.Object.fromEntries)
+    try:
+        owner['prepare_table'](converted)()
+    except JsException as error:
+        # A table's caps refuse with a range error. Anything else is ours, and fails the cell.
+        if error.js_error.name != 'RangeError':
+            raise
+        display['dataError'] = str(error.js_error.message)
+
+
+def _matplotlib_rows(figure):
+    axes = figure.get_axes()
+    if not axes:
+        return []
+    ax = axes[0]
+    if ax.name == '3d':
+        return _matplotlib_rows_3d(ax)
+
+    titles = (ax.get_xlabel() or 'x', ax.get_ylabel() or 'y')
+    readers = (_matplotlib_values(ax.xaxis), _matplotlib_values(ax.yaxis))
+    drawn = []
+    for line in ax.get_lines():
+        series = _matplotlib_series(line.get_label())
+        drawn.extend((series, float(x), float(y), None)
+                     for x, y in zip(line.get_xdata(orig=False), line.get_ydata(orig=False)))
+    for collection in ax.collections:
+        if hasattr(collection, 'levels') and hasattr(collection, 'filled'):
+            drawn.extend(_matplotlib_contour_rows(collection))
+            continue
+        offsets = collection.get_offsets()
+        series = _matplotlib_series(collection.get_label())
+        colors = _matplotlib_colorbar_values(collection, len(offsets))
+        for index, (x, y) in enumerate(offsets):
+            color = None if colors is None else (colors[0], float(colors[1][index]))
+            drawn.append((series, float(x), float(y), color))
+    owners = {id(patch): container for container in ax.containers
+              for patch in getattr(container, 'patches', ())}
+    for patch in ax.patches:
+        if type(patch).__name__ == 'Rectangle':
+            container = owners.get(id(patch))
+            series = _matplotlib_series(container.get_label()) if container is not None else None
+            x, y = patch.get_x(), patch.get_y()
+            width, height = patch.get_width(), patch.get_height()
+            if getattr(container, 'orientation', None) == 'horizontal':
+                drawn.append((series, x + width, y + height / 2, None))
+            else:
+                drawn.append((series, x + width / 2, y + height, None))
+
+    has_series = _matplotlib_names_series(ax, (series for series, _, _, _ in drawn))
+    rows = []
+    for series, x, y, color in drawn:
+        fields = [('series', series)] if has_series else []
+        fields.extend(((titles[0], readers[0](x)), (titles[1], readers[1](y))))
+        if color is not None:
+            fields.append(color)
+        rows.append(_matplotlib_row(fields))
+    return rows
+
+
+def _matplotlib_rows_3d(ax):
+    titles = (ax.get_xlabel() or 'x', ax.get_ylabel() or 'y', ax.get_zlabel() or 'z')
+    drawn = []
+    for line in ax.get_lines():
+        series = _matplotlib_series(line.get_label())
+        drawn.extend((series, point) for point in zip(*line.get_data_3d()))
+    for collection in ax.collections:
+        points = getattr(collection, '_offsets3d', None)
+        if points is not None:
+            series = _matplotlib_series(collection.get_label())
+            drawn.extend((series, point) for point in zip(*points))
+    has_series = _matplotlib_names_series(ax, (series for series, _ in drawn))
+    rows = []
+    for series, point in drawn:
+        fields = [('series', series)] if has_series else []
+        fields.extend((title, round(float(value), 6)) for title, value in zip(titles, point))
+        rows.append(_matplotlib_row(fields))
+    return rows
+
+
+def _matplotlib_row(fields):
+    row = {}
+    for name, value in fields:
+        if name in row:
+            raise _ChartDataRefused(f"This chart's data can't be shown: two columns are named {name}.")
+        row[name] = value
+    return row
+
+
+def _matplotlib_series(label):
+    return None if label.startswith('_') else label
+
+
+def _matplotlib_names_series(ax, series):
+    return len({name for name in series if name is not None}) > 1 or ax.get_legend() is not None
+
+
+def _matplotlib_colorbar_values(collection, count):
+    colorbar = getattr(collection, 'colorbar', None)
+    label = colorbar.ax.get_ylabel() if colorbar is not None else ''
+    values = collection.get_array()
+    if not label or values is None or len(values) != count:
+        return None
+    return label, values
+
+
+def _matplotlib_contour_rows(contours):
+    colorbar = getattr(contours, 'colorbar', None)
+    label = (colorbar.ax.get_ylabel() if colorbar is not None else '') or 'Level'
+    levels = [float(level) for level in contours.levels]
+    places = _matplotlib_level_digits(levels)
+    drawn = []
+    for index, path in enumerate(contours.get_paths()):
+        if contours.filled and index + 1 >= len(levels):
+            break
+        word = _matplotlib_level_word(levels[index], places)
+        if contours.filled:
+            word += ' \u2013 ' + _matplotlib_level_word(levels[index + 1], places)
+        rings = path.to_polygons(closed_only=contours.filled)
+        areas = [_matplotlib_ring_area(ring) for ring in rings]
+        outer = max(areas, key=abs, default=0)
+        for ring, area in zip(rings, areas):
+            if len(ring) >= 3 and area * outer > 0:
+                drawn.append((None, float(ring[:, 0].mean()), float(ring[:, 1].mean()), (label, word)))
+    return drawn
+
+
+def _matplotlib_ring_area(ring):
+    xs, ys = ring[:, 0], ring[:, 1]
+    return float((xs * ys.take(range(1, len(ys) + 1), mode='wrap')
+                  - ys * xs.take(range(1, len(xs) + 1), mode='wrap')).sum()) / 2
+
+
+def _matplotlib_level_digits(values):
+    numbers = [value for value in values if math.isfinite(value)]
+    if not numbers:
+        return 6
+    spread = (max(numbers) - min(numbers)) or max(abs(value) for value in numbers)
+    if spread == 0:
+        return 0
+    return min(6, max(0, -math.floor(math.log10(spread / 5))) + 1)
+
+
+def _matplotlib_level_word(value, places):
+    rounded = round(value, places)
+    return str(int(rounded)) if rounded.is_integer() else repr(rounded)
+
+
+def _matplotlib_values(side):
+    mapping = getattr(side.get_units(), '_mapping', None)
+    if mapping:
+        names = {position: name for name, position in mapping.items()}
+        return lambda value: names.get(round(value), value)
+    converter = side.get_converter() if hasattr(side, 'get_converter') else side.converter
+    if converter is not None and 'Date' in type(converter).__name__:
+        import matplotlib.dates as mdates
+        return lambda value: (mdates.num2date(value).date().isoformat() if float(value).is_integer()
+                              else mdates.num2date(value).isoformat(timespec='minutes'))
+    formatter = side.get_major_formatter()
+    if type(formatter).__name__ == 'TimeSeries_DateFormatter':
+        import pandas as pd
+        return lambda value: _matplotlib_stamp_word(pd.Period(ordinal=round(value), freq=formatter.freq).to_timestamp())
+    if type(side.get_major_locator()).__name__ == 'FixedLocator':
+        words = {round(float(at), 6): label.get_text()
+                 for at, label in zip(side.get_majorticklocs(), side.get_ticklabels())}
+        if any(word and not _matplotlib_is_number_word(word) for word in words.values()):
+            return lambda value: words.get(round(float(value), 6)) or round(float(value), 6)
+    return lambda value: round(float(value), 6)
+
+
+def _matplotlib_is_number_word(word):
+    try:
+        float(word.replace('\u2212', '-'))
+    except ValueError:
+        return False
+    return True
+
+
+def _matplotlib_stamp_word(stamp):
+    if stamp == stamp.normalize():
+        return stamp.date().isoformat()
+    return stamp.isoformat(timespec='minutes')
 
 
 class _SvgPaintRewriter(_HTMLParser):

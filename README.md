@@ -467,8 +467,13 @@ eligible reader limits.
 The host refuses excess pending redraws before sending more work. Wait for an accepted question to
 finish before requesting another.
 
-This Python binding supports Matplotlib, `alt` and `zoom`. Altair, Plotly, picks, marks and Show data
-remain unsupported. JavaScript's raw `svg(markup)` has no retained zoom capability. Reader gestures
+A figure also has **Show data**: a row for every value its first plot draws, from its lines, points,
+bars and contours, or a 3D plot's lines and points. Columns take the axis labels, with a series column
+when the plot has several or a legend, and a colorbar's label for its values. Every row is kept. A
+plot whose columns would share a name still draws, and **Show data** says which name.
+
+This Python binding supports Matplotlib, `alt` and `zoom`. Altair, Plotly, picks and marks remain
+unsupported. JavaScript's raw `svg(markup)` has no retained zoom capability. Reader gestures
 and the combined SVG/Vega zoom controls are separate from this runtime API.
 
 ## Lazy cell execution
