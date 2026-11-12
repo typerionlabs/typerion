@@ -63,7 +63,10 @@ function RootDocument() {
       </head>
       <body>
         {/* Every address is a path of this app, with no base path to add, so a link's href is as written. */}
-        <LinkProvider navigate={href => void router.navigate({href})}>
+        <LinkProvider
+          navigate={href => void router.navigate({href})}
+          preload={href => void router.preloadRoute<string, string>({to: href})}
+        >
           <AppProvider host={host} queryClient={queryClient}>
             <Outlet />
           </AppProvider>

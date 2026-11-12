@@ -1,12 +1,19 @@
 import '#/index.css';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
 import {ButtonLink} from '#/ButtonLink.tsx';
 import {Link} from '#/Link.tsx';
-import {LinkProvider} from '#/LinkProvider.tsx';
-import {emulateTouchScreen} from '#/pointer.fixture.ts';
+import {HOVER_INTENT_MS, LinkProvider} from '#/LinkProvider.tsx';
+import {
+  computePointAlong,
+  emulateTouchScreen,
+  moveMouse,
+  pressMouse,
+  releaseMouse,
+  tapFinger
+} from '#/pointer.fixture.ts';
 
 /*
  * Constants.
@@ -14,6 +21,9 @@ import {emulateTouchScreen} from '#/pointer.fixture.ts';
 
 /** A finger's reach, `touchTarget`. */
 const TOUCH_TARGET_PX = 44;
+
+/** A corner of the page with no link under it. */
+const AWAY = {x: 0, y: 0};
 
 const LONG_LABEL = 'Every case this notebook was reported in, oldest first, with what was decided';
 
@@ -52,6 +62,96 @@ test('a button link follows the router too', async () => {
   await screen.getByRole('link', {name: 'New notebook'}).click();
 
   expect(navigate).toHaveBeenCalledWith('/new', undefined);
+});
+
+test('a pointer passing over a link readies nothing, and one resting on it readies its page once', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const preload = vi.fn();
+  const screen = await render(
+    <LinkProvider navigate={vi.fn()} preload={preload}>
+      <Link href="/notebooks">Your notebooks</Link>
+    </LinkProvider>
+  );
+  const over = computePointAlong(screen.getByRole('link', {name: 'Your notebooks'}).element(), 1 / 2);
+
+  await moveMouse(over);
+  vi.advanceTimersByTime(HOVER_INTENT_MS - 1);
+  await moveMouse(AWAY);
+  vi.advanceTimersByTime(HOVER_INTENT_MS);
+  expect(preload).not.toHaveBeenCalled();
+
+  await moveMouse(over);
+  vi.advanceTimersByTime(HOVER_INTENT_MS);
+  expect(preload.mock.calls).toEqual([['/notebooks']]);
+  vi.advanceTimersByTime(HOVER_INTENT_MS);
+  expect(preload).toHaveBeenCalledOnce();
+});
+
+test('keyboard focus and a finger pressing a link ready its page at once', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const preload = vi.fn();
+  const screen = await render(
+    <LinkProvider navigate={vi.fn()} preload={preload}>
+      <Link href="/notebooks">Your notebooks</Link>
+      <ButtonLink href="/new">New notebook</ButtonLink>
+    </LinkProvider>
+  );
+
+  await userEvent.keyboard('{Tab}{Tab}');
+  expect(preload.mock.calls).toEqual([['/notebooks'], ['/new']]);
+
+  preload.mockClear();
+  await tapFinger(screen.getByRole('link', {name: 'New notebook'}).element());
+  expect(preload.mock.calls).toEqual([['/new']]);
+});
+
+test('a link with nothing to ready its page still follows the router', async () => {
+  const navigate = vi.fn();
+  const screen = await render(
+    <>
+      <Link href="/alone">Alone</Link>
+      <LinkProvider navigate={navigate}>
+        <Link href="/notebooks">Your notebooks</Link>
+      </LinkProvider>
+    </>
+  );
+  await userEvent.hover(screen.getByRole('link', {name: 'Alone'}));
+  await userEvent.hover(screen.getByRole('link', {name: 'Your notebooks'}));
+  await screen.getByRole('link', {name: 'Your notebooks'}).click();
+  expect(navigate).toHaveBeenCalledWith('/notebooks', undefined);
+});
+
+test('a disabled link, or one that leaves the app, readies nothing', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const preload = vi.fn();
+  const screen = await render(
+    <LinkProvider navigate={vi.fn()} preload={preload}>
+      <Link href="/notebooks" isDisabled>
+        Your notebooks
+      </Link>
+      <Link href="https://example.com/notes">Elsewhere</Link>
+      <ButtonLink href="//example.com/notes">Elsewhere too</ButtonLink>
+    </LinkProvider>
+  );
+  for (const name of ['Your notebooks', 'Elsewhere', 'Elsewhere too']) {
+    const link = screen.getByRole('link', {name});
+    await userEvent.hover(link);
+    vi.advanceTimersByTime(HOVER_INTENT_MS);
+    // Let go away from the link, so the press starts but never follows the link out of the test's page.
+    await pressMouse(computePointAlong(link.element(), 1 / 2));
+    await releaseMouse(AWAY);
+  }
+  await userEvent.keyboard('{Tab}{Tab}');
+  expect(preload).not.toHaveBeenCalled();
 });
 
 test('on a fine pointer a standalone link draws as an inline one does', async () => {

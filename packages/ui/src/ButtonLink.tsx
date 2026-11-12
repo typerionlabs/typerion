@@ -4,6 +4,7 @@ import type {LinkProps as AriaLinkProps} from 'react-aria-components';
 
 import {placeLabel} from '#/Button.tsx';
 import type {ButtonLook} from '#/Button.tsx';
+import {useLinkPreload} from '#/LinkProvider.tsx';
 import {button} from '#styled-system/recipes/index.js';
 
 /*
@@ -18,8 +19,9 @@ export type ButtonLinkProps = ButtonLook &
  */
 
 export function ButtonLink({variant, size, labelOverflow, children, ...props}: ButtonLinkProps) {
+  const intent = useLinkPreload(props);
   return (
-    <AriaLink {...props} className={button({variant, size, labelOverflow})}>
+    <AriaLink {...props} {...intent} className={button({variant, size, labelOverflow})}>
       {placeLabel(children, labelOverflow)}
     </AriaLink>
   );

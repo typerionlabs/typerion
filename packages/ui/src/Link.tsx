@@ -2,6 +2,7 @@ import type {ReactNode} from 'react';
 import {Link as AriaLink} from 'react-aria-components';
 import type {LinkProps as AriaLinkProps} from 'react-aria-components';
 
+import {useLinkPreload} from '#/LinkProvider.tsx';
 import {link} from '#styled-system/recipes/index.js';
 import type {LinkVariant} from '#styled-system/recipes/index.js';
 
@@ -21,5 +22,6 @@ export type LinkProps = Pick<LinkVariant, 'variant' | 'placement'> &
  * one not inside a sentence, is a finger's reach on a touch screen.
  */
 export function Link({variant, placement, ...props}: LinkProps) {
-  return <AriaLink {...props} className={link({variant, placement})} />;
+  const intent = useLinkPreload(props);
+  return <AriaLink {...props} {...intent} className={link({variant, placement})} />;
 }
