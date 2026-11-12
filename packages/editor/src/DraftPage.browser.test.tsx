@@ -20,7 +20,7 @@ import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {useEditorSelector} from '#/state/store.ts';
 import type {DraftActionApi, DraftPanelProps, DraftSavedSnapshot} from '#/types/draftActions.ts';
-import type {DraftIdentity, EditorHost, NotebookStore} from '#/types/host.ts';
+import type {DraftIdentity, EditorHost, NotebookChange, NotebookStore} from '#/types/host.ts';
 
 /*
  * Constants.
@@ -514,7 +514,9 @@ test('a page going out of sight journals its latest edit, before typing rests', 
   await render(<Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />);
   await typeAtEnd('Source of cell other', ' // typed');
 
-  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  // Restored once the test ends, so a later test's tab reads as seen again.
+  const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  onTestFinished(() => hidden.mockRestore());
   document.dispatchEvent(new Event('visibilitychange'));
 
   expect(journal).toHaveBeenCalledWith(OTHER_ID, expect.stringContaining('// typed'), '1');
@@ -545,6 +547,65 @@ test("a notebook another tab saved over a closed tab's edits opens asking which 
   await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue(REPLACEMENT_TITLE);
   expect((await savingTab.readSaved(id))?.text).toBe(advanced);
   await savingTab.remove(id);
+});
+
+test('a clean editor follows a version an agent saved, and saves over that version from then on', async () => {
+  const {id, agentTab, store, announce, saveAsAgent} = await createFollowedNotebook();
+  const save = vi.spyOn(store, 'save');
+  const screen = await render(
+    <Page
+      host={{...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}), store}}
+      queryClient={new QueryClient()}
+      id={id}
+    />
+  );
+  const title = screen.getByRole('textbox', {name: 'Title'});
+  await expect.element(title).toBeVisible();
+  const followed = await saveAsAgent(REPLACEMENT_TITLE);
+  announce({notebookId: id, version: followed, by: {name: 'Milo’s agent'}});
+  await expect.element(title).toHaveValue(REPLACEMENT_TITLE);
+  expect(save).not.toHaveBeenCalled();
+  await userEvent.click(title);
+  await userEvent.keyboard('{End} again');
+  await expect.poll(() => save.mock.lastCall?.[2], {timeout: SAVE_DELAY_MS * 4}).toBe(followed);
+  await agentTab.remove(id);
+});
+
+test('an editor with unsaved text takes nothing, and its save meets the conflict', async () => {
+  const {id, agentTab, store, announce, saveAsAgent} = await createFollowedNotebook();
+  const screen = await render(
+    <Page
+      host={{...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}), store}}
+      queryClient={new QueryClient()}
+      id={id}
+    />
+  );
+  const title = screen.getByRole('textbox', {name: 'Title'});
+  await userEvent.click(title);
+  await userEvent.keyboard('{End} typed');
+  const followed = await saveAsAgent(REPLACEMENT_TITLE);
+  announce({notebookId: id, version: followed, by: {name: 'Milo’s agent'}});
+  await expect.element(screen.getByRole('button', {name: 'Keep mine'})).toBeVisible();
+  await expect.element(title).not.toHaveValue(REPLACEMENT_TITLE);
+  await agentTab.remove(id);
+});
+
+test('the person’s own change elsewhere never follows, as before', async () => {
+  const {id, agentTab, store, announce, saveAsAgent} = await createFollowedNotebook();
+  const screen = await render(
+    <Page
+      host={{...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}), store}}
+      queryClient={new QueryClient()}
+      id={id}
+    />
+  );
+  const title = screen.getByRole('textbox', {name: 'Title'});
+  await expect.element(title).toBeVisible();
+  const saved = await saveAsAgent(REPLACEMENT_TITLE);
+  announce({notebookId: id, version: saved});
+  await new Promise(resolve => setTimeout(resolve, SAVE_DELAY_MS * 3));
+  await expect.element(title).not.toHaveValue(REPLACEMENT_TITLE);
+  await agentTab.remove(id);
 });
 
 test('a notebook that is not here says so, with a way home', async () => {
@@ -979,6 +1040,46 @@ async function waitForPanel(dialog: Locator): Promise<void> {
       EDGE_TOLERANCE_PX
     );
   });
+}
+
+/**
+ * A notebook in this browser's store, a second tab that saves to it as an agent would, and a store whose
+ * notices the test sends, as a host that hears an agent's save does.
+ * @sideEffect Writes the browser's notebook store.
+ */
+async function createFollowedNotebook() {
+  const agentTab = createBrowserStore();
+  const {id} = await agentTab.create();
+  const listeners = new Set<(change?: NotebookChange) => void>();
+  const base = createBrowserStore();
+  const store: NotebookStore = {
+    ...base,
+    subscribe: listener => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    }
+  };
+  const announce = (change: NotebookChange): void => {
+    for (const listener of listeners) {
+      listener(change);
+    }
+  };
+  const saveAsAgent = async (title: string): Promise<string> => {
+    const latest = await agentTab.readSaved(id);
+    if (latest === undefined) {
+      throw new Error('The notebook is missing.');
+    }
+    const notebook = readNotebookFile(latest.text).notebook;
+    if (notebook === undefined) {
+      throw new Error('The notebook does not read.');
+    }
+    const answer = await agentTab.save(id, writeNotebookFile({...notebook, title}), latest.version);
+    if (answer.kind !== 'saved') {
+      throw new Error(`The agent's save was refused: ${answer.kind}.`);
+    }
+    return answer.version;
+  };
+  return {id, agentTab, store, announce, saveAsAgent};
 }
 
 /**

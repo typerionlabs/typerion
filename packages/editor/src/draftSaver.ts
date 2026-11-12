@@ -26,6 +26,12 @@ export type DraftSaver = {
   readonly resume: () => void;
   readonly readSavedSnapshot: () => DraftSavedSnapshot;
   readonly readRevision: () => number;
+  /** Whether the editor is at rest with nothing unsaved: no edit waiting, no save going, no conflict open. */
+  readonly checkIsSettled: () => boolean;
+  /** Whether the editor holds unsaved text or a conflict, which a newer version mustn't replace. */
+  readonly checkHasUnsavedText: () => boolean;
+  /** The version the next save goes over: the opened one, or the last one this editor saved. */
+  readonly readVersion: () => string;
 };
 
 export const SAVE_DELAY_MS = 800;
@@ -337,8 +343,20 @@ export function createDraftSaver(
       void flush();
     },
     readSavedSnapshot,
-    readRevision: () => state.revision
+    readRevision: () => state.revision,
+    checkIsSettled: () =>
+      isLive() &&
+      !state.isSuspended &&
+      state.lane === undefined &&
+      store.isCreationPending?.(opening.id) !== true &&
+      !checkHasUnsavedText(),
+    checkHasUnsavedText,
+    readVersion: () => state.version
   };
+
+  function checkHasUnsavedText(): boolean {
+    return state.readText !== undefined || state.text !== state.savedText || state.conflict !== undefined;
+  }
 }
 
 export function computeOpeningState(opening: NotebookOpening): SaveState {

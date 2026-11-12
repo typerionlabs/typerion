@@ -55,6 +55,17 @@ export type SaveAnswer =
   /** The store's own words, said to the author as they are. */
   | {readonly kind: 'refused'; readonly message: string};
 
+/** A notebook saved to a new version, as a store that hears of it says. */
+export type NotebookChange = {
+  readonly notebookId: string;
+  readonly version: string;
+  /**
+   * Who made the change, for one the person's own editors didn't make, such as an agent's. `name` is
+   * the name it gave, or `undefined` when it gave none. Left out for the person's own changes.
+   */
+  readonly by?: {readonly name: string | undefined};
+};
+
 /**
  * Where notebooks live. A version is opaque: only the store compares one with another.
  */
@@ -65,10 +76,10 @@ export type NotebookStore = {
   /** An optional public-summary cache the shell can paint before hydration. */
   readonly keptListStorageKey?: string;
   /**
-   * Calls `onChange` when notebooks or creation availability change in this tab or another.
-   * Returns how to stop.
+   * Calls `onChange` when notebooks or creation availability change in this tab or another, with the
+   * change when the store knows which notebook changed and to what. Returns how to stop.
    */
-  readonly subscribe: (onChange: () => void) => () => void;
+  readonly subscribe: (onChange: (change?: NotebookChange) => void) => () => void;
   /**
    * Keeps `notebook`, or a new one with one empty TypeScript cell, at a new id, or at `options.id`. An id
    * the store already holds in any form, retired or journaled included, or one that isn't an id the store

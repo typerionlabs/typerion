@@ -3,9 +3,12 @@ import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {Link} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
+import type {ReactNode} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {DraftConflict} from '#/DraftConflict.tsx';
+import {createDraftFollow} from '#/draftFollow.ts';
+import type {DraftFollow} from '#/draftFollow.ts';
 import {createDraftReplacement} from '#/draftReplacement.ts';
 import {computeOpeningState, createDraftSaver} from '#/draftSaver.ts';
 import {DraftTitleMenu} from '#/DraftTitleMenu.tsx';
@@ -16,10 +19,34 @@ import {PageFrame} from '#/PageFrame.tsx';
 import {saveStateChanged, selectSaveState, sessionClosed} from '#/state/draft.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
 import type {PageFrameProps} from '#/types/chrome.ts';
-import type {DraftActionApi} from '#/types/draftActions.ts';
+import type {DraftActionApi, DraftNotebookAccess} from '#/types/draftActions.ts';
 import type {NotebookOpening, NotebookStore} from '#/types/host.ts';
 import {NOTEBOOK_DOWNLOAD_ACTION_ID} from '#/useNotebookDownload.tsx';
 import {css} from '#styled-system/css/index.js';
+
+/*
+ * Types.
+ */
+
+/** What an open editor offers its session's follow: whether it holds anything unsaved, and how to follow. */
+type FollowingEditor = {
+  readonly readVersion: () => string;
+  readonly checkIsSettled: () => boolean;
+  readonly checkHasUnsavedText: () => boolean;
+  readonly follow: () => Promise<void>;
+};
+
+/** What an editor gets from its session: how to install a newer version, and how to join the follow. */
+type DraftSessionLink = {
+  readonly install: (next: NotebookOpening) => void;
+  readonly following: DraftFollowing;
+};
+
+/** How an editor joins its session's follow, and drops a follow waiting to happen when the person types. */
+type DraftFollowing = {
+  readonly register: (editor: FollowingEditor) => () => void;
+  readonly cancel: () => void;
+};
 
 /*
  * Constants.
@@ -109,22 +136,71 @@ function DraftPageContent({
   );
 }
 
+/**
+ * One notebook's editing, across every install of a newer version into it. It follows someone else's
+ * saves, which outlive each install's editor, so a notice heard mid-follow is never lost.
+ */
 function DraftSession({opening, store}: {opening: NotebookOpening; store: NotebookStore}) {
   const [current, setCurrent] = useState({opening, revision: 0});
+  // The editor showing now, whose saver holds the version it shows, and the follow it registers with.
+  const shownRef = useRef<{editor: FollowingEditor | undefined; follow: DraftFollow | undefined}>({
+    editor: undefined,
+    follow: undefined
+  });
   const install = (next: NotebookOpening): void => {
     setCurrent(previous => ({opening: next, revision: previous.revision + 1}));
   };
-  return <DraftEditor key={current.revision} opening={current.opening} store={store} install={install} />;
+  useEffect(() => {
+    const shown = shownRef.current;
+    const follow = createDraftFollow({
+      notebookId: opening.id,
+      // Before the first editor opens, the session's own opening is the version shown.
+      readVersion: () => shown.editor?.readVersion() ?? opening.version,
+      checkIsOpen: () => shown.editor !== undefined,
+      checkIsSettled: () => shown.editor?.checkIsSettled() === true,
+      checkHasUnsavedText: () => shown.editor?.checkHasUnsavedText() === true,
+      checkIsVisible: () => document.visibilityState === 'visible',
+      listenForVisible,
+      follow: async () => shown.editor?.follow()
+    });
+    shown.follow = follow;
+    const unsubscribe = store.subscribe(change => follow.hear(change));
+    return () => {
+      unsubscribe();
+      follow.stop();
+      shown.follow = undefined;
+    };
+  }, [store, opening.id, opening.version]);
+  const [following] = useState<DraftFollowing>(() => ({
+    register: editor => {
+      shownRef.current.editor = editor;
+      shownRef.current.follow?.resume();
+      return () => {
+        if (shownRef.current.editor === editor) {
+          shownRef.current.editor = undefined;
+        }
+      };
+    },
+    cancel: () => shownRef.current.follow?.cancel()
+  }));
+  return (
+    <DraftEditor
+      key={current.revision}
+      opening={current.opening}
+      store={store}
+      session={{install, following}}
+    />
+  );
 }
 
 function DraftEditor({
   opening,
   store,
-  install
+  session
 }: {
   opening: NotebookOpening;
   store: NotebookStore;
-  install: (next: NotebookOpening) => void;
+  session: DraftSessionLink;
 }) {
   const read = readNotebookFile(opening.text);
   if (read.notebook === undefined) {
@@ -137,19 +213,19 @@ function DraftEditor({
       </PageFrame>
     );
   }
-  return <DraftNotebook opening={opening} store={store} notebook={read.notebook} install={install} />;
+  return <DraftNotebook opening={opening} store={store} notebook={read.notebook} session={session} />;
 }
 
 function DraftNotebook({
   opening,
   store,
   notebook,
-  install
+  session: {install, following}
 }: {
   opening: NotebookOpening;
   store: NotebookStore;
   notebook: Notebook;
-  install: (next: NotebookOpening) => void;
+  session: DraftSessionLink;
 }) {
   const {drafts, host} = useApp();
   const Notice = host.slots?.draftNotice;
@@ -192,9 +268,17 @@ function DraftNotebook({
     })
   );
   const [replacementProblem, setReplacementProblem] = useState<string | undefined>();
+
   const leave = useEffectEvent(() => saver.leave());
   useEffect(() => {
     const unregister = drafts.register(saver.store, saver.notebookId, saver.discard);
+    // A follow takes whatever version is newest, through the same guard Take theirs uses.
+    const unfollow = following.register({
+      readVersion: saver.readVersion,
+      checkIsSettled: saver.checkIsSettled,
+      checkHasUnsavedText: saver.checkHasUnsavedText,
+      follow: () => replaceSaved(() => readSavedVersion(saver.store, saver.notebookId))
+    });
     saver.open();
     const unsubscribeCreation = saver.start();
     // A phone can end a tab it put in the background without a `pagehide`, so going out of sight keeps
@@ -211,24 +295,24 @@ function DraftNotebook({
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
       unsubscribeCreation?.();
+      unfollow();
       leave();
       unregister();
       saver.close();
       dispatch(sessionClosed(session));
     };
-  }, [drafts, saver, dispatch, session]);
+  }, [drafts, saver, dispatch, session, following, replaceSaved]);
+  // Typing drops a follow waiting to happen, so the person's text always wins.
+  const edit = (read: () => Notebook): void => {
+    following.cancel();
+    saver.edit(() => writeNotebookFile(read()));
+  };
   const takeTheirs = (): void => {
     if (saveState.kind !== 'conflict') {
       return;
     }
     setReplacementProblem(undefined);
-    void replaceSaved(async () => {
-      const saved = await store.readSaved(opening.id);
-      if (saved === undefined) {
-        throw new Error('The saved notebook is no longer available.');
-      }
-      return {version: saved.version};
-    }).catch(error => {
+    void replaceSaved(() => readSavedVersion(store, opening.id)).catch(error => {
       if (saver.checkIsCurrent()) {
         setReplacementProblem(error instanceof Error ? error.message : String(error));
       }
@@ -239,30 +323,13 @@ function DraftNotebook({
       notebookId={opening.id}
       notebookStore={store}
       notebook={notebook}
-      renderFrame={(frame, access) => {
-        const api =
-          access === undefined
-            ? undefined
-            : {...access, save: saver.save, readSaved: saver.readSavedSnapshot, replaceSaved};
-        const download = frame.actions?.find(action => action.id === NOTEBOOK_DOWNLOAD_ACTION_ID);
-        const draftFrame = {
-          ...frame,
-          actions: frame.actions?.filter(action => action.id !== NOTEBOOK_DOWNLOAD_ACTION_ID),
-          titleMenu: (
-            <DraftTitleMenu
-              id={opening.id}
-              title={frame.title}
-              store={store}
-              download={download}
-              access={api}
-            />
-          )
-        };
-        if (api === undefined) {
-          return <PageFrame {...draftFrame} />;
-        }
-        return <DraftFrame frame={draftFrame} api={api} store={store} />;
-      }}
+      renderFrame={(frame, access) =>
+        renderDraftFrame(frame, access, {
+          id: opening.id,
+          store,
+          drafting: {save: saver.save, readSaved: saver.readSavedSnapshot, replaceSaved}
+        })
+      }
       notices={
         <>
           {Notice !== undefined && <Notice notebookId={opening.id} store={store} />}
@@ -293,7 +360,7 @@ function DraftNotebook({
           )}
         </>
       }
-      onEdit={read => saver.edit(() => writeNotebookFile(read()))}
+      onEdit={edit}
     />
   );
 }
@@ -360,4 +427,58 @@ function computeOpeningKey(
   ownerRevision: number
 ): readonly ['notebook', string, string, number] {
   return ['notebook', id, pageId, ownerRevision];
+}
+
+/**
+ * A draft's frame: its title menu with the notebook's download in it, and, once the notebook's own access
+ * is there, the draft's actions beside it.
+ */
+function renderDraftFrame(
+  frame: PageFrameProps,
+  access: DraftNotebookAccess | undefined,
+  draft: {
+    readonly id: string;
+    readonly store: NotebookStore;
+    readonly drafting: Pick<DraftActionApi, 'save' | 'readSaved' | 'replaceSaved'>;
+  }
+): ReactNode {
+  const api = access === undefined ? undefined : {...access, ...draft.drafting};
+  const download = frame.actions?.find(action => action.id === NOTEBOOK_DOWNLOAD_ACTION_ID);
+  const draftFrame = {
+    ...frame,
+    actions: frame.actions?.filter(action => action.id !== NOTEBOOK_DOWNLOAD_ACTION_ID),
+    titleMenu: (
+      <DraftTitleMenu
+        id={draft.id}
+        title={frame.title}
+        store={draft.store}
+        download={download}
+        access={api}
+      />
+    )
+  };
+  if (api === undefined) {
+    return <PageFrame {...draftFrame} />;
+  }
+  return <DraftFrame frame={draftFrame} api={api} store={draft.store} />;
+}
+
+/** @sideEffect Listens for the tab becoming visible. */
+function listenForVisible(listener: () => void): () => void {
+  const onVisibility = (): void => {
+    if (document.visibilityState === 'visible') {
+      listener();
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+  return () => document.removeEventListener('visibilitychange', onVisibility);
+}
+
+/** @sideEffect Reads the store's saved notebook. */
+async function readSavedVersion(store: NotebookStore, id: string): Promise<{readonly version: string}> {
+  const saved = await store.readSaved(id);
+  if (saved === undefined) {
+    throw new Error('The saved notebook is no longer available.');
+  }
+  return {version: saved.version};
 }

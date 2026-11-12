@@ -31,6 +31,48 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+test('a saver is settled only with nothing unsaved: no edit waiting, no save going, no conflict open', async () => {
+  const saving = createDeferred<SaveAnswer>();
+  const store = createFakeStore([{kind: 'conflict', current: '7'}]);
+  store.save.mockImplementationOnce(() => saving.promise);
+  const saver = createDraftSaver(
+    store,
+    OPENING,
+    () => undefined,
+    () => true
+  );
+  expect(saver.checkIsSettled()).toBe(true);
+  saver.edit(() => 'mine');
+  expect(saver.checkIsSettled()).toBe(false);
+  await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+  expect(store.save).toHaveBeenCalledOnce();
+  expect(saver.checkIsSettled()).toBe(false);
+  saving.resolve({kind: 'saved', version: '2'});
+  await vi.advanceTimersByTimeAsync(0);
+  expect(saver.checkIsSettled()).toBe(true);
+  saver.edit(() => 'mine, again');
+  await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+  expect(saver.checkIsSettled()).toBe(false);
+  // The conflict over this edit is unsaved text, which a newer version mustn't replace.
+  expect(saver.checkHasUnsavedText()).toBe(true);
+  expect(saver.readVersion()).toBe('2');
+  const closed = createDraftSaver(
+    createFakeStore([]),
+    OPENING,
+    () => undefined,
+    () => false
+  );
+  expect(closed.checkIsSettled()).toBe(false);
+  const pending = createDraftSaver(
+    {...createFakeStore([]), isCreationPending: () => true},
+    OPENING,
+    () => undefined,
+    () => true
+  );
+  expect(pending.checkIsSettled()).toBe(false);
+  expect(pending.checkHasUnsavedText()).toBe(false);
+});
+
 test('a conflict keeps journaling this page’s text, and Keep mine saves it over the other version', async () => {
   const store = createFakeStore([
     {kind: 'conflict', current: '7'},

@@ -150,7 +150,8 @@ export function createBrowserStore(): NotebookStore {
     subscribe: onChange => {
       try {
         const channel = new BroadcastChannel(CHANGE_CHANNEL);
-        channel.addEventListener('message', onChange);
+        // Every change here is the person's own, from another of their tabs, so it carries no change.
+        channel.addEventListener('message', () => onChange());
         return () => channel.close();
       } catch (error) {
         console.warn(`Changes in other tabs won't show until a reload: ${describeError(error)}`);

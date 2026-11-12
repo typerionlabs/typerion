@@ -23,6 +23,7 @@ const NODE_SUITES = [
   'src/dataGrid.test.ts',
   'src/gridVim.test.ts',
   'src/dotWorkerClient.test.ts',
+  'src/draftFollow.test.ts',
   'src/draftReadiness.test.ts',
   'src/draftReplacement.test.ts',
   'src/draftSaver.test.ts',
