@@ -30,6 +30,12 @@ const EDIT_PATH = /\/drafts\/[a-z2-7]+\/edit$/;
 
 const COLOR_SCHEMES = ['light', 'dark'] as const;
 
+/** A library article, and a constants set, which each page of the library is one of. */
+const LIBRARY_PATHS = ['/examples/stars', '/math/constants'] as const;
+
+/** A library article's first visit prepares it on the server, compile tools included. */
+const PREPARE_MS = 60_000;
+
 /** A cell's controls render once its first run settles, which a cold sandbox can take a while to reach. */
 const CONTROLS_MS = 30_000;
 
@@ -46,6 +52,15 @@ for (const colorScheme of COLOR_SCHEMES) {
     await page.goto('/no/such/page');
     await waitForHydration(page);
     expect(await readViolations(page)).toEqual([]);
+  });
+
+  test(`in ${colorScheme}, a library article and a constants set pass axe`, async ({page}) => {
+    test.setTimeout(PREPARE_MS * LIBRARY_PATHS.length);
+    await page.emulateMedia({colorScheme});
+    for (const path of LIBRARY_PATHS) {
+      await gotoHydrated(page, path);
+      expect(await readViolations(page)).toEqual([]);
+    }
   });
 
   test(`in ${colorScheme}, a notebook with every control passes axe in Edit and in Preview`, async ({
