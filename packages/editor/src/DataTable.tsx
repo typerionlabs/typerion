@@ -659,9 +659,13 @@ function TableFooter({
   const {rowCount} = shown.page;
   const pageCount = Math.max(1, Math.ceil(rowCount / shown.ask.pageSize));
   const hasSelection = table.selection !== undefined || externalPicks;
+  // The last page writes the widest numbers, so its words hold the width every page's take.
+  const lastPage = {...shown.ask, pageIndex: pageCount - 1};
   return (
     <div className={footer}>
-      <span role="status">{shown.problem ?? describeRows(rowCount, table.rowCount, shown.ask)}</span>
+      <SteadyText widest={describeRows(rowCount, table.rowCount, lastPage)}>
+        <span role="status">{shown.problem ?? describeRows(rowCount, table.rowCount, shown.ask)}</span>
+      </SteadyText>
       {checkIsPaged(rowCount, shown.ask) && (
         <span className={pager}>
           <NativeIconButton
@@ -671,7 +675,9 @@ function TableFooter({
             isDisabled={ask.pageIndex === 0}
             onPress={() => onAsk(current => ({...current, pageIndex: current.pageIndex - 1}))}
           />
-          <span>{describePage(shown.ask.pageIndex, pageCount)}</span>
+          <SteadyText widest={describePage(pageCount - 1, pageCount)}>
+            <span>{describePage(shown.ask.pageIndex, pageCount)}</span>
+          </SteadyText>
           <NativeIconButton
             size="sm"
             glyph={nextGlyph}
@@ -702,6 +708,18 @@ function TableFooter({
         />
       )}
     </div>
+  );
+}
+
+/** A footer text held at the width of its widest value, so the pager after it never moves as it pages. */
+function SteadyText({widest, children}: {widest: string; children: ReactNode}) {
+  return (
+    <span className={steadyText}>
+      {children}
+      <span className={steadySizer} aria-hidden="true">
+        {widest}
+      </span>
+    </span>
   );
 }
 
