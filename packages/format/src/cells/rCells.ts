@@ -5,6 +5,16 @@
 /** The type of a name an R cell shares that only R cells can read, such as a function or a model. */
 export const R_ONLY = 'R';
 
+/**
+ * How a cell of each language shares a name, as an R cell that reads a name it doesn't share is told.
+ * The R runtime's own note says the same, so a check and a run word it alike.
+ */
+export const SHARE_HINTS = {
+  typescript: 'Export a name from that cell to share it.',
+  python: "Add a name to that cell's __all__ to share it.",
+  r: "Mark a name #' @export in that cell to share it."
+} as const;
+
 const ROXYGEN_LINE_PATTERN = /^\s*#'/;
 
 /** The roxygen tag that shares a definition with other cells, as an R package's author marks one. */

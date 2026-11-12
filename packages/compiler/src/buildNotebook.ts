@@ -22,9 +22,12 @@ import type {EmittedModule} from '#/emittedJavaScript.ts';
 import {
   CELL_CODE_IMPORT_CODE,
   checkIsTypeScriptModule,
+  computeCodeExportProbes,
   computeCodeImportProbes,
-  describeCodeImports
+  describeCodeImports,
+  readCodeExportNames
 } from '#/nativeCodeImports.ts';
+import type {CodeImportProbes} from '#/nativeCodeImports.ts';
 import {computeNotebookExportCatalog} from '#/notebookExportCatalog.ts';
 import {acquireNotebookImports} from '#/notebookImportAcquisition.ts';
 import {
@@ -61,6 +64,7 @@ import {
 import {computeTypeScriptFixes} from '#/problemFixes.ts';
 import {computeCellModule, PYTHON_TYPE_CODE_PREFIX} from '#/pythonChecker/pythonProject.ts';
 import {computeTypeScriptStub} from '#/pythonChecker/typeScriptStubs.ts';
+import {computeRUnsharedProblems, listRUnsharedTypeScriptOwners} from '#/rUnshared.ts';
 import {computeSqlTableProblems, listSqlParameterReferences, listSqlTableReferences} from '#/sqlCells.ts';
 import type {SqlSourceCell} from '#/sqlCells.ts';
 import type {TypeAcquisition} from '#/typeAcquisition.ts';
@@ -206,6 +210,19 @@ export async function buildNotebook(
     imported.nodes.length === 0
       ? EMPTY_VISIBILITY_PROBLEMS
       : readResolvedImportProblems(tools, layout, imported);
+  const valueExports = computeNotebookExportCatalog(
+    notebook.cells,
+    modules,
+    dependencyModules,
+    imported.nodes
+  );
+  // Only a notebook whose R cell reads an unshared name pays for this, to word it as the run does.
+  const codeExportNames = await probeCodeExports(
+    tools,
+    layout.files,
+    computeCodeExportProbes(listRUnsharedTypeScriptOwners(notebook.cells, valueExports.cells)),
+    {acquisition, written, moduleTypes: imported.moduleTypes}
+  );
   const sourceProblems = [
     ...layout.problems,
     ...pythonPackages.problems,
@@ -216,7 +233,8 @@ export async function buildNotebook(
     ...computeEmittedProblems(layout.cells, modules),
     ...computeSqlProblems(notebook.cells, modules),
     ...computeImplicitPackageProblems(layout.cells, modules, acquisition),
-    ...computePackageWarnings(notebook.cells, packages, acquisition)
+    ...computePackageWarnings(notebook.cells, packages, acquisition),
+    ...computeRUnsharedProblems(notebook.cells, valueExports.cells, codeExportNames)
   ];
   const checked = [
     ...relabelPackageFailures(
@@ -258,12 +276,6 @@ export async function buildNotebook(
   );
   const moduleUrlByPackage = computeModuleUrls(packages, acquisition);
   const definitionPositionsByCell = await readDefinitionPositions(tools, notebook, layout, modules);
-  const valueExports = computeNotebookExportCatalog(
-    notebook.cells,
-    modules,
-    dependencyModules,
-    imported.nodes
-  );
   return {
     problems,
     built: {
@@ -396,6 +408,26 @@ function computeDeclarationPath(path: string): string {
  * check found missing.
  * @sideEffect Async: runs the compiler, and fetches packages' declarations.
  */
+/** The names each probed TypeScript cell exports that are code, from a check of the program with `probes`. */
+async function probeCodeExports(
+  tools: CompileTools,
+  files: ReadonlyMap<string, string>,
+  probes: CodeImportProbes | undefined,
+  packages: {
+    readonly acquisition: TypeAcquisition;
+    readonly written: readonly string[];
+    readonly moduleTypes: string | undefined;
+  }
+): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
+  if (probes === undefined) {
+    return new Map();
+  }
+  const {acquisition, written, moduleTypes} = packages;
+  const probed = new Map([...files, [probes.path, probes.text]]);
+  const checked = await checkWithPackages(tools, probed, acquisition, written, moduleTypes);
+  return readCodeExportNames(probes, checked.diagnostics);
+}
+
 async function checkWithPackages(
   tools: CompileTools,
   files: ReadonlyMap<string, string>,

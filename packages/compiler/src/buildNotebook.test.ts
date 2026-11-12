@@ -100,6 +100,25 @@ describe.shuffle('buildNotebook', () => {
     tools = await loadCompileTools({fetch: createFakeFetch(ESM_SH_RESPONSES)});
   });
 
+  it("words an R read of an unshared name as the run does, leaving out a TypeScript function R can't read", async () => {
+    const read = readNotebookFile(
+      [
+        '---\ntyperion: 1\n---\n',
+        '```ts {#source}\nexport const value = 1;\nexport function describe() {\n  return value;\n}\n```\n',
+        '```r {#reader}\nx <- cell.source::hidden\n```\n'
+      ].join('\n')
+    );
+    if (read.notebook === undefined) {
+      throw new Error(`Expected the notebook to read, not ${read.problems[0].code}.`);
+    }
+
+    const result = await buildNotebook(tools, read.notebook, resolveNode);
+
+    expect(result.problems.filter(problem => problem.code === 'r-unshared')).toMatchObject([
+      {cell: 'reader', message: 'cell.source shares value. Export a name from that cell to share it.'}
+    ]);
+  });
+
   it('builds an empty notebook with no emitted cells or problems', async () => {
     const read = readNotebookFile('---\ntyperion: 1\n---\n');
     if (read.notebook === undefined) {

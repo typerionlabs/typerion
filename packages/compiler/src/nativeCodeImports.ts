@@ -92,26 +92,43 @@ export function computeCodeImportProbes(
       )
       .map(({specifier, name, from, to}) => ({cell: cell.name, language, specifier, name, span: {from, to}}));
   });
-  if (imported.length === 0) {
-    return undefined;
-  }
-  const imports = imported.map(
-    ({specifier, name}, index) => `import {${name} as $${index}} from ${JSON.stringify(specifier)};`
+  return imported.length === 0 ? undefined : computeProbes(imported);
+}
+
+/**
+ * A probe for each name each TypeScript cell in `owners` exports, which tells which of them are code, so
+ * a sentence about what a cell shares with R lists only what reaches R. A check makes one only to word
+ * a problem, so a notebook without one carries no extra file.
+ */
+export function computeCodeExportProbes(
+  owners: readonly {readonly cell: string; readonly names: readonly string[]}[]
+): CodeImportProbes | undefined {
+  const exported = owners.flatMap(({cell, names}) =>
+    names
+      .filter(name => JAVASCRIPT_NAME_PATTERN.test(name))
+      .map(name => ({
+        cell,
+        language: 'r' as const,
+        specifier: `${CELL_PREFIX}${cell}`,
+        name,
+        span: {from: 0, to: 0}
+      }))
   );
-  const checks = imported.map(
-    (_, index) => `const $probe${index}: false = null as unknown as $IsCode<typeof $${index}>;`
+  return exported.length === 0 ? undefined : computeProbes(exported);
+}
+
+/** The names `probes` found to be code, by the cell that exports them. */
+export function readCodeExportNames(
+  probes: CodeImportProbes,
+  diagnostics: readonly TypeScriptDiagnostic[]
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const code = probes.probes.filter(probe => checkIsAnsweredCode(probes, probe, diagnostics));
+  return new Map(
+    [...new Set(code.map(probe => probe.cell))].map(cell => [
+      cell,
+      new Set(code.filter(probe => probe.cell === cell).map(probe => probe.name))
+    ])
   );
-  const text = [IS_CODE, ...imports, ...checks, 'export {};', ''].join('\n');
-  return {
-    path: PROBE_PATH,
-    text,
-    // Each check names its own `$probe`, so it occurs once in the text.
-    probes: imported.map((entry, index) => {
-      const check = checks[index] ?? '';
-      const from = text.indexOf(check);
-      return {...entry, answer: {from, to: from + check.length}};
-    })
-  };
 }
 
 /**
@@ -125,13 +142,8 @@ export function describeCodeImports(
   if (probes === undefined) {
     return {problems: [], diagnostics};
   }
-  const answers = diagnostics.filter(
-    diagnostic => diagnostic.fileName === probes.path && diagnostic.code === NOT_ASSIGNABLE_CODE
-  );
   const problems = probes.probes
-    .filter(probe =>
-      answers.some(diagnostic => diagnostic.pos >= probe.answer.from && diagnostic.pos < probe.answer.to)
-    )
+    .filter(probe => checkIsAnsweredCode(probes, probe, diagnostics))
     .map(({cell, language, specifier, name, span}): SourceProblem => {
       const source = specifier.startsWith(CELL_PREFIX) ? 'cell' : 'notebook';
       return {
@@ -161,4 +173,39 @@ export function checkIsTypeScriptModule(
   }
   const {notebook, entryCell} = dependency.node;
   return notebook.cells.find(cell => cell.name === entryCell)?.language === 'ts';
+}
+
+function computeProbes(imported: readonly Omit<CodeImportProbe, 'answer'>[]): CodeImportProbes {
+  const imports = imported.map(
+    ({specifier, name}, index) => `import {${name} as $${index}} from ${JSON.stringify(specifier)};`
+  );
+  const checks = imported.map(
+    (_, index) => `const $probe${index}: false = null as unknown as $IsCode<typeof $${index}>;`
+  );
+  const text = [IS_CODE, ...imports, ...checks, 'export {};', ''].join('\n');
+  return {
+    path: PROBE_PATH,
+    text,
+    // Each check names its own `$probe`, so it occurs once in the text.
+    probes: imported.map((entry, index) => {
+      const check = checks[index] ?? '';
+      const from = text.indexOf(check);
+      return {...entry, answer: {from, to: from + check.length}};
+    })
+  };
+}
+
+/** Whether the checker answered that `probe`'s name is code. */
+function checkIsAnsweredCode(
+  probes: CodeImportProbes,
+  probe: CodeImportProbe,
+  diagnostics: readonly TypeScriptDiagnostic[]
+): boolean {
+  return diagnostics.some(
+    diagnostic =>
+      diagnostic.fileName === probes.path &&
+      diagnostic.code === NOT_ASSIGNABLE_CODE &&
+      diagnostic.pos >= probe.answer.from &&
+      diagnostic.pos < probe.answer.to
+  );
 }

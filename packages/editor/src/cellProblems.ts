@@ -30,7 +30,7 @@ const TYPESCRIPT_CODE = /^ts(\d+)$/;
  * The codes a type checker's findings carry: TypeScript's, and Python's from ty. A new checker's codes
  * read as the compiler's own until they're placed here.
  */
-const TYPE_CHECKER_CODES: readonly RegExp[] = [TYPESCRIPT_CODE, /^ty-/, /^py-unshared$/];
+const TYPE_CHECKER_CODES: readonly RegExp[] = [TYPESCRIPT_CODE, /^ty-/, /^py-unshared$/, /^r-unshared$/];
 
 /*
  * Helpers.
@@ -70,7 +70,8 @@ export function computeCellProblems(
 
 /**
  * Whether a compiled problem's code is a type checker's. `py-unshared` is ty's finding about a name
- * another cell keeps to itself, reworded, so it counts as ty's.
+ * another cell keeps to itself, reworded, so it counts as ty's. `r-unshared` is the same finding for R,
+ * which no checker makes, so it counts alike.
  */
 export function checkIsTypeCheckerCode(code: string): boolean {
   return TYPE_CHECKER_CODES.some(pattern => pattern.test(code));

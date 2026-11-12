@@ -34,7 +34,10 @@ cell.source::describe
 ```
 
 ```r {#wants-unshared}
-cell.source::hidden
+# Wrapped in braces: this tests the run's note, which the check's r-unshared would otherwise pre-empt.
+{
+  cell.source::hidden
+}
 ```
 
 ```r {#marks-missing}

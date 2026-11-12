@@ -47,17 +47,12 @@ test("a type checker's code marks its problem a type error, and the compiler's o
   };
 
   expect(computeCellProblems([imported], 'area', 'x')[0]?.isTypeError).toBe(false);
-  expect(['ts2322', 'ty-invalid-assignment', 'py-unshared'].map(checkIsTypeCheckerCode)).toEqual([
-    true,
-    true,
-    true
-  ]);
-  expect(['import-from-below', 'package-untyped', 'tsx', 'py-other'].map(checkIsTypeCheckerCode)).toEqual([
-    false,
-    false,
-    false,
-    false
-  ]);
+  expect(
+    ['ts2322', 'ty-invalid-assignment', 'py-unshared', 'r-unshared'].map(checkIsTypeCheckerCode)
+  ).toEqual([true, true, true, true]);
+  expect(
+    ['import-from-below', 'package-untyped', 'tsx', 'py-other', 'r-other'].map(checkIsTypeCheckerCode)
+  ).toEqual([false, false, false, false, false]);
 });
 
 test('a range past a source that shrank since its check is clamped to the source', () => {
