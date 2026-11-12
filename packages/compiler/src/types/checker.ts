@@ -18,10 +18,14 @@ import type {
  * Types.
  */
 
-/** A check's answer: the build, or why the checker couldn't give one. */
+/**
+ * A check's answer: the build, or why the checker couldn't give one. `crashed` is an error the checker
+ * answered with, and `unanswered` is a checker that died, stalled or was stopped before it answered.
+ */
 export type CheckOutcome =
   | {readonly kind: 'checked'; readonly result: BuildResult}
-  | {readonly kind: 'crashed'; readonly message: string};
+  | {readonly kind: 'crashed'; readonly message: string}
+  | {readonly kind: 'unanswered'; readonly message: string};
 
 export type LanguageAnswers = {
   readonly hover: CellHover | undefined;

@@ -5,7 +5,10 @@ import type {ComponentType} from 'react';
 import type {NotebookMode, PageAction} from '#/types/chrome.ts';
 import type {NotebookStore} from '#/types/host.ts';
 
-/** Its `errorCount` counts the compiler's errors alone, not what the editor's own checks find. */
+/**
+ * Its `errorCount` counts the compiler's errors alone, not what the editor's own checks find. `crashed`
+ * also covers a check the checker never answered, as when it died or stalled.
+ */
 export type DraftCheckReadiness =
   | {readonly kind: 'checking'}
   | {readonly kind: 'checked'; readonly errorCount: number; readonly notebookProblem: string | undefined}

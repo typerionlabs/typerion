@@ -275,7 +275,7 @@ export const exact: 42 = answer;
     expect(second.kind).toBe('checked');
   });
 
-  it('settles a check held by a worker that died, and starts a new worker for the next', async () => {
+  it('settles a check held by a worker that died as unanswered, and starts a new worker for the next', async () => {
     const silent = createSilentWorker();
     const workers: CheckerWorker[] = [silent, startChannelWorker(() => Promise.resolve(tools))];
     checker = createCheckerClient(() => workers.shift() ?? silent, resolveConstants);
@@ -283,11 +283,20 @@ export const exact: 42 = answer;
     const held = checker.check(NOTEBOOK);
     silent.die();
 
-    expect(await held).toEqual({
-      kind: 'crashed',
-      message: 'The checker stopped unexpectedly. The next check starts it again.'
-    });
+    expect(await held).toEqual({kind: 'unanswered', message: 'The checker stopped unexpectedly.'});
     expect((await checker.check(NOTEBOOK)).kind).toBe('checked');
+  });
+
+  it('settles a question a dead worker held at the same moment as a check as crashed, since it is no check', async () => {
+    const silent = createSilentWorker();
+    checker = createCheckerClient(() => silent, resolveConstants);
+
+    const check = checker.check(NOTEBOOK);
+    const hover = checker.hover(AT);
+    silent.die();
+
+    expect(await check).toEqual({kind: 'unanswered', message: 'The checker stopped unexpectedly.'});
+    expect(await hover).toEqual({kind: 'crashed', message: 'The checker stopped unexpectedly.'});
   });
 
   it("fails a node's import when the resolver's answer can't be sent to the worker", async () => {
@@ -312,8 +321,8 @@ export const exact: 42 = answer;
       await vi.runAllTimersAsync();
 
       expect(await held).toEqual({
-        kind: 'crashed',
-        message: 'The checker made no progress for 60 s. The next check starts it again.'
+        kind: 'unanswered',
+        message: 'The checker made no progress for 60 seconds.'
       });
       expect(silent.isTerminated()).toBe(true);
     } finally {
@@ -939,10 +948,7 @@ number: int = "not an integer"
     const waiting = checker.complete({...AT, offset: 1});
     silent.die();
 
-    const crashed = {
-      kind: 'crashed',
-      message: 'The checker stopped unexpectedly. The next check starts it again.'
-    };
+    const crashed = {kind: 'crashed', message: 'The checker stopped unexpectedly.'};
     expect(await hover).toEqual(crashed);
     expect(await replaced).toEqual({kind: 'cancelled'});
     expect(await waiting).toEqual(crashed);
@@ -955,14 +961,14 @@ number: int = "not an integer"
     await expect(checker.hover({...AT, cell: 'missing'})).rejects.toThrow();
   });
 
-  it('settles a waiting check when it stops, and stops its worker', async () => {
+  it('settles a waiting check as unanswered when it stops, and stops its worker', async () => {
     const silent = createSilentWorker();
     const stopped = createCheckerClient(() => silent, resolveConstants);
 
     const held = stopped.check(NOTEBOOK);
     stopped.dispose();
 
-    expect(await held).toEqual({kind: 'crashed', message: 'The checker was stopped.'});
+    expect(await held).toEqual({kind: 'unanswered', message: 'The checker was stopped.'});
     expect(silent.isTerminated()).toBe(true);
   });
 });

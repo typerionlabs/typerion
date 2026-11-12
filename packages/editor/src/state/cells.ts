@@ -36,7 +36,8 @@ export type CheckedCell = {problems: CellProblem[]; source: string};
 /** What a check says of the notebook as a whole. Its build, which holds JavaScript, stays out. */
 export type CheckSummary =
   | {readonly kind: 'checked'; readonly errorCount: number; readonly notebookProblem: string | undefined}
-  | {readonly kind: 'crashed'; readonly message: string};
+  | {readonly kind: 'crashed'; readonly message: string}
+  | {readonly kind: 'unanswered'; readonly message: string};
 
 /*
  * Constants.

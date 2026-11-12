@@ -42,6 +42,9 @@ export function planRun(
   if (outcome.kind === 'crashed') {
     return {kind: 'blocked', reason: `The notebook couldn’t be checked, so it can’t run: ${outcome.message}`};
   }
+  if (outcome.kind === 'unanswered') {
+    return {kind: 'blocked', reason: outcome.message};
+  }
   const {built} = outcome.result;
   if (built === undefined) {
     return {kind: 'blocked', reason: chooseBlockedReason(outcome.result.problems)};

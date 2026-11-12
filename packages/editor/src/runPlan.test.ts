@@ -249,6 +249,21 @@ test('a Run refuses an unbuilt notebook or a crashed check', () => {
   expect(crashed).toMatchObject({kind: 'blocked'});
 });
 
+test("a Run refuses a check the checker never answered in the checker's own words, and an error it answered as one that couldn't be checked", () => {
+  const unanswered = planRun(
+    {kind: 'unanswered', message: 'The checker stopped unexpectedly.'},
+    NOTEBOOK,
+    'captured'
+  );
+  const crashed = planRun({kind: 'crashed', message: 'tsrs.wasm answered 503.'}, NOTEBOOK, 'captured');
+
+  expect(unanswered).toEqual({kind: 'blocked', reason: 'The checker stopped unexpectedly.'});
+  expect(crashed).toEqual({
+    kind: 'blocked',
+    reason: 'The notebook couldn’t be checked, so it can’t run: tsrs.wasm answered 503.'
+  });
+});
+
 test('an unbuilt notebook says type errors only when a type checker found every error that stopped it', () => {
   const typeError = {
     kind: 'cell',

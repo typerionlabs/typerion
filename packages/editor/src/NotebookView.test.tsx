@@ -17,6 +17,7 @@ import {SAVE_DELAY_MS} from '#/draftSaver.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
 import {pressRunAll} from '#/runtimePage.fixture.tsx';
 import {createFollowedHost, withCellSource} from '#/savedInstall.fixture.ts';
+import type {DraftCheckReadiness} from '#/types/draftActions.ts';
 import type {EditorHost} from '#/types/host.ts';
 
 /*
@@ -81,6 +82,8 @@ vi.mock('@typerionlabs/runtime', async importOriginal => {
 
 /** Another site than the test page's, which no server answers, since these tests never run a cell. */
 const SANDBOX_ORIGIN = 'http://sandbox.localhost:1';
+
+const UNANSWERED = 'The checker stopped unexpectedly.';
 
 const QUERY_NOTEBOOK = `---
 typerion: 1
@@ -186,6 +189,36 @@ test('a notebook whose effects React closes and reopens, as strict mode does, st
   for (const runtime of state.runtimes.slice(0, -1)) {
     expect(runtime.host.run).not.toHaveBeenCalled();
   }
+});
+
+test('a check the checker never answered offers Check again, a Run checks afresh, and a host reads it as crashed', async () => {
+  const seen = vi.fn<(check: DraftCheckReadiness) => void>();
+  const host: EditorHost = {
+    ...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}),
+    slots: {
+      draftAction: api => {
+        seen(api.check);
+        return undefined;
+      }
+    }
+  };
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id={SAMPLE_ID} />);
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+
+  state.checks[0]?.resolve({kind: 'unanswered', message: UNANSWERED});
+
+  await expect.element(screen.getByRole('status').filter({hasText: UNANSWERED})).toBeVisible();
+  await vi.waitFor(() => expect(seen).toHaveBeenLastCalledWith({kind: 'crashed', message: UNANSWERED}));
+  expect(seen.mock.calls.map(([check]) => check.kind)).not.toContain('checked');
+
+  await screen.getByRole('button', {name: 'Check again'}).click();
+  await vi.waitFor(() => expect(state.checks).toHaveLength(2));
+  state.checks[1]?.resolve({kind: 'unanswered', message: UNANSWERED});
+  await expect.element(screen.getByRole('button', {name: 'Check again'})).toBeVisible();
+
+  await pressRunAll();
+  await vi.waitFor(() => expect(state.checks).toHaveLength(3));
+  expect(state.runtimes.at(-1)?.host.run).not.toHaveBeenCalled();
 });
 
 test('Run during the load check shares one run, and a later Run all click starts another', async () => {

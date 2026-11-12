@@ -125,6 +125,8 @@ type NotebookCheck = {
   readonly notebook: Notebook;
   readonly editCount: number;
   readonly pending: Promise<CheckOutcome>;
+  /** Whether the checker answered, once it has settled. A run never reuses an unanswered check. */
+  answer: 'answered' | 'unanswered' | undefined;
   plan?: ReturnType<typeof planRun>;
   runSources: Promise<RunSources> | undefined;
 };
@@ -160,7 +162,7 @@ type DraftObserver = {
   readonly settle: (
     checked: NotebookCheck,
     outcome: CheckOutcome,
-    summary: NonNullable<DraftObservation['settled']>['check'],
+    summary: CheckSummary,
     runtime: RuntimeHost | undefined
   ) => void;
   readonly admit: (admission: Omit<NonNullable<DraftObservation['admission']>, 'frameKey'>) => void;
@@ -399,10 +401,12 @@ export function NotebookView({
       notebook: snapshot,
       editCount: checking.editCount,
       pending,
+      answer: undefined,
       runSources: undefined
     };
     checking.latest = checked;
     void pending.then(outcome => {
+      checked.answer = outcome.kind === 'unanswered' ? 'unanswered' : 'answered';
       if (checking.isOpen && checking.openings === openings && checking.latest === checked) {
         const summary = summarizeCheck(outcome);
         draft?.settle(checked, outcome, summary, runtimeRef.current);
@@ -810,6 +814,7 @@ export function NotebookView({
             rows={rows}
             added={{text, queryProblems, packageProblems}}
             onRetry={() => void retryRuntime()}
+            onCheckAgain={() => void checkNow()}
           />
         </div>
         {renderPreviewNotice(presentation)}
@@ -904,12 +909,14 @@ function CheckLine({
   runs,
   rows,
   added,
-  onRetry
+  onRetry,
+  onCheckAgain
 }: {
   runs: RunStore;
   rows: readonly CellRow[];
   added: ShownAdditions;
   onRetry: () => void;
+  onCheckAgain: () => void;
 }) {
   const check = useEditorSelector(selectCheck);
   const runNotice = useEditorSelector(selectRunNotice);
@@ -922,6 +929,11 @@ function CheckLine({
       <p className={checkLine({tone: line.tone})} role="status">
         {line.text}
       </p>
+      {check.kind === 'unanswered' && (
+        <Button size="sm" onPress={onCheckAgain}>
+          Check again
+        </Button>
+      )}
       {hasFailed && (
         <Button size="sm" onPress={onRetry}>
           Retry runtime
@@ -1179,7 +1191,8 @@ function useDraftObservation(slots: EditorHost['slots']): DraftObserver | undefi
       const plan = (checked.plan ??= planRun(outcome, checked.notebook, 'captured'));
       const settled = {
         revision: checked.editCount,
-        check: summary,
+        // A host can act on a checker that never answered no differently from one that failed.
+        check: summary.kind === 'unanswered' ? {kind: 'crashed' as const, message: summary.message} : summary,
         names: plan.kind === 'run' ? plan.cells.map(cell => cell.name) : [],
         blockedReason: computeBlockedReason(plan, runtime)
       };
@@ -1331,7 +1344,7 @@ function computeCheckLine(
   if (check.kind === 'checking') {
     return {text: 'Type-checking…', tone: 'muted'};
   }
-  if (check.kind === 'crashed') {
+  if (check.kind === 'crashed' || check.kind === 'unanswered') {
     return {text: check.message, tone: 'error'};
   }
   if (check.notebookProblem !== undefined) {
@@ -1605,8 +1618,8 @@ function placeProblems(
 
 /** What the notebook's line says of a check, without its build, which stays out of the store. */
 function summarizeCheck(outcome: CheckOutcome): CheckSummary {
-  if (outcome.kind === 'crashed') {
-    return {kind: 'crashed', message: outcome.message};
+  if (outcome.kind === 'crashed' || outcome.kind === 'unanswered') {
+    return {kind: outcome.kind, message: outcome.message};
   }
   const {problems} = outcome.result;
   return {
@@ -1967,7 +1980,9 @@ function requestNotebookRun(
   const runChecked = (checked: NotebookCheck): Promise<void> =>
     runCheckedNotebook(checked, checking, openings, request, checkNow, startCheckedRun);
   const checked =
-    checking.timer !== undefined || checking.latest === undefined ? checkNow() : checking.latest;
+    checking.timer !== undefined || checking.latest === undefined || checking.latest.answer === 'unanswered'
+      ? checkNow()
+      : checking.latest;
   const promise = runChecked(checked).finally(() => {
     if (checking.running?.promise === promise) {
       checking.running = undefined;

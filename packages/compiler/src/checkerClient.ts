@@ -99,6 +99,9 @@ export type TriggeredOptions = QuestionOptions & {
 
 type SettlingReply = Exclude<CheckerReply, {readonly kind: 'resolve' | 'progress'}>;
 
+/** How a pending request ends: the worker's reply, or the worker gone before it replied. */
+type Settlement = SettlingReply | {readonly kind: 'unanswered'; readonly message: string};
+
 type Settle = (outcome: LanguageOutcome<unknown>) => void;
 
 type Lane = {
@@ -113,7 +116,7 @@ type Lane = {
 
 const STOPPED_MESSAGE = 'The checker was stopped.';
 
-const DIED_MESSAGE = 'The checker stopped unexpectedly. The next check starts it again.';
+const DIED_MESSAGE = 'The checker stopped unexpectedly.';
 
 /**
  * How long the worker may go owing an answer, with no sign of progress, before it's taken as stuck and
@@ -121,7 +124,7 @@ const DIED_MESSAGE = 'The checker stopped unexpectedly. The next check starts it
  */
 const NO_PROGRESS_MS = 60_000;
 
-const STALLED_MESSAGE = `The checker made no progress for ${NO_PROGRESS_MS / 1000} s. The next check starts it again.`;
+const STALLED_MESSAGE = `The checker made no progress for ${NO_PROGRESS_MS / 1000} seconds.`;
 
 const CANCELLED = {kind: 'cancelled'} as const;
 
@@ -136,7 +139,7 @@ export function createCheckerClient(
 ): NotebookChecker {
   // `let` because a worker that died or was stopped is replaced on the next check or question.
   let worker: CheckerWorker | undefined;
-  const pending = new Map<number, (reply: SettlingReply) => void>();
+  const pending = new Map<number, (settlement: Settlement) => void>();
   // `let` because each check and question takes the next id.
   let nextId = 0;
   const lanes = new Map<LanguageFeature, Lane>();
@@ -158,8 +161,8 @@ export function createCheckerClient(
       lane.waiting?.settle({kind: 'crashed', message});
       lane.waiting = undefined;
     }
-    for (const [id, settle] of pending) {
-      settle({kind: 'crashed', id, message});
+    for (const settle of pending.values()) {
+      settle({kind: 'unanswered', message});
     }
     pending.clear();
   };
@@ -220,7 +223,7 @@ export function createCheckerClient(
     } catch (error) {
       const settle = pending.get(id);
       pending.delete(id);
-      settle?.({kind: 'crashed', id, message: describeError(error)});
+      settle?.({kind: 'unanswered', message: describeError(error)});
     }
     rearm();
   };
@@ -323,7 +326,7 @@ export function createCheckerClient(
           options.signal?.removeEventListener('abort', onAbort);
           if (reply.kind === 'sqlCatalog') {
             resolveOutcome({kind: 'answered', value: reply.value});
-          } else if (reply.kind === 'crashed') {
+          } else if (reply.kind === 'crashed' || reply.kind === 'unanswered') {
             resolveOutcome({kind: 'crashed', message: reply.message});
           } else {
             resolveOutcome({
@@ -356,20 +359,23 @@ export function createCheckerClient(
  * Helpers.
  */
 
-function readCheckOutcome(reply: SettlingReply): CheckOutcome {
+function readCheckOutcome(reply: Settlement): CheckOutcome {
   switch (reply.kind) {
     case 'checked':
       return {kind: 'checked', result: reply.result};
     case 'crashed':
       return {kind: 'crashed', message: reply.message};
+    case 'unanswered':
+      return {kind: 'unanswered', message: reply.message};
     case 'answered':
     case 'sqlCatalog':
       return {kind: 'crashed', message: 'The checker answered a check with a language answer.'};
   }
 }
 
-function readLanguageOutcome(reply: SettlingReply, feature: LanguageFeature): LanguageOutcome<unknown> {
-  if (reply.kind === 'crashed') {
+/** A language question isn't a check, so a checker gone before it answered is `crashed` here. */
+function readLanguageOutcome(reply: Settlement, feature: LanguageFeature): LanguageOutcome<unknown> {
+  if (reply.kind === 'crashed' || reply.kind === 'unanswered') {
     return {kind: 'crashed', message: reply.message};
   }
   if (reply.kind === 'answered' && reply.answer.feature === feature) {
