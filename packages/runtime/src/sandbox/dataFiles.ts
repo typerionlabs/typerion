@@ -12,6 +12,7 @@ import {
   describeMiscasedFile,
   describeMismatchedFile,
   describeMovedFile,
+  describeReadOnlyFile,
   describePackageFetch,
   describeRefusedFile,
   describeUnlistedFile
@@ -56,13 +57,14 @@ export type DataFiles = DataFileReader & {
    */
   readonly warm: (source: string) => string | undefined;
   /**
-   * A cell's own `fetch`: a relative path inside `data/` reads the notebook's file, and every other
-   * request goes to the page's `fetch`.
+   * A cell's own `fetch`: a request for a path inside `data/`, as a string, a `URL` or a `Request`,
+   * reads the notebook's file, and every other request goes to the page's `fetch` as it came.
    */
   readonly fetch: typeof fetch;
   /**
-   * Refuses a relative request for a listed file that reaches the page's `fetch`, as a package's own
-   * does, which would otherwise ask the sandbox's server.
+   * Refuses a request for a path inside `data/` that reaches the page's `fetch`, as a package's own
+   * does, which would otherwise ask the sandbox's server. A listed file gets the package sentence, and
+   * any other path the sentence for a file the notebook lacks, also when the notebook has no files.
    * @sideEffect Replaces `target.fetch`.
    */
   readonly guardFetch: (target: {fetch: typeof fetch}) => void;
@@ -79,6 +81,11 @@ const ROOT_OWNER = 'root';
 const DATA_LITERAL = /(['"`])((?:\.\/)?data\/[A-Za-z0-9._/-]+)\1/g;
 
 const CURRENT_FOLDER = './';
+
+const READ_METHOD = 'GET';
+
+/** Answers a file's headers with no body. */
+const HEAD_METHOD = 'HEAD';
 
 /** A stack frame's function, in Chromium's `at name (url)` and in WebKit's and Firefox's `name@url`. */
 const FRAME_FUNCTION = /^\s*(?:at\s+(?:async\s+)?([\w$.]+)\s+\(|([\w$.]+)@)/;
@@ -174,19 +181,26 @@ export function createDataFiles(
       return undefined;
     },
     fetch: (input, init) => {
-      if (typeof input !== 'string' || !checkIsDataPath(input)) {
+      const written = readDataPath(input);
+      if (written === undefined) {
         return pageFetch(input, init);
       }
-      return read(input).then(bytes => new Response(bytes.slice()));
+      const method = readMethod(input, init);
+      if (method !== READ_METHOD && method !== HEAD_METHOD) {
+        return Promise.reject(new Error(describeReadOnlyFile(normalizeDataPath(written))));
+      }
+      return read(written).then(bytes => new Response(method === HEAD_METHOD ? null : bytes.slice()));
     },
     guardFetch: target => {
       const guarded = target.fetch;
       target.fetch = (input, init) => {
-        if (typeof input === 'string' && checkIsDataPath(input)) {
-          const path = normalizeDataPath(input);
+        const written = readDataPath(input);
+        if (written !== undefined) {
+          const path = normalizeDataPath(written);
           if (Object.hasOwn(state.files, path)) {
             return Promise.reject(new Error(describePackageFetch(path, readPackageCall(new Error().stack))));
           }
+          return Promise.reject(new Error(describeMissingFile(written, path, listPaths())));
         }
         return guarded.call(target, input, init);
       };
@@ -221,6 +235,47 @@ export function readPackageCall(stack: string | undefined): string | undefined {
   }
   const match = FRAME_FUNCTION.exec(caller);
   return match?.[1] ?? match?.[2];
+}
+
+function readFolderPath(url: URL): string | undefined {
+  const folder = new URL(CURRENT_FOLDER, document.baseURI);
+  const isInFolder =
+    url.origin === folder.origin &&
+    url.search === '' &&
+    url.hash === '' &&
+    url.pathname.startsWith(folder.pathname);
+  if (!isInFolder) {
+    return undefined;
+  }
+  const path = url.pathname.slice(folder.pathname.length);
+  return findDataPathProblem(path) === undefined ? path : undefined;
+}
+
+/**
+ * The path a request names inside the notebook's `data/` folder, as the cell wrote it, or `undefined`
+ * for any other request. A string is a relative path or an absolute URL. A `URL` or `Request` counts when
+ * it has this page's origin, no query or fragment, and a pathname under the folder a relative `data/…`
+ * resolves in, which is the page's base URL (`document.baseURI`), the base a relative `fetch` uses. The
+ * cell's `import.meta.url` is a `blob:` URL, which no relative path resolves against.
+ */
+function readDataPath(input: Parameters<typeof fetch>[0]): string | undefined {
+  if (typeof input === 'string') {
+    const absolute = URL.parse(input);
+    if (absolute !== null) {
+      return readFolderPath(absolute);
+    }
+    return checkIsDataPath(input) ? input : undefined;
+  }
+  if (input instanceof URL) {
+    return readFolderPath(input);
+  }
+  return input instanceof Request ? readFolderPath(new URL(input.url)) : undefined;
+}
+
+/** The method `fetch` would send: `init` wins over a `Request`, and a bare URL is a `GET`. */
+function readMethod(input: Parameters<typeof fetch>[0], init: RequestInit | undefined): string {
+  const requested = init?.method ?? (input instanceof Request ? input.method : READ_METHOD);
+  return requested.toUpperCase();
 }
 
 function computeCacheKey(owner: string, path: string, sha256: string): string {

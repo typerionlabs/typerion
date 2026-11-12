@@ -1337,6 +1337,30 @@ describe("SQL reading the notebook's files", () => {
   );
 });
 
+describe('SQL in a notebook with no files', () => {
+  test(
+    'a data path fails as a file the notebook lacks, and an ordinary query runs as before',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const files = createDataFiles(() => undefined, fetch);
+      files.setRun(0, {});
+      const sentence = new Error('This notebook has no file `data/moons.csv`.');
+
+      await expect(runner.run("select * from 'data/moons.csv'", {}, {}, signal, files)).rejects.toThrow(
+        sentence
+      );
+      await expect(
+        runner.run("select * from read_csv('./data/moons.csv')", {}, {}, signal, files)
+      ).rejects.toThrow(sentence);
+      const rows = await runner.run('select 1 as one', {}, {}, signal, files);
+
+      expect([...rows]).toEqual([{one: 1}]);
+    },
+    SQL_TIMEOUT_MS
+  );
+});
+
 /*
  * Helpers.
  */

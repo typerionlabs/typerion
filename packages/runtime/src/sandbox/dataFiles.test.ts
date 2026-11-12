@@ -150,7 +150,143 @@ describe('createDataFiles', () => {
     expect(page.mock.calls.map(([url]) => url)).toEqual(['notes.txt', 'https://example.test/data/stars.csv']);
   });
 
-  test("the page's fetch refuses only a relative path the lock lists", async () => {
+  test("a cell's fetch reads a URL or Request for a listed file, and hands every other request on untouched", async () => {
+    const page = vi.fn<typeof fetch>(() => Promise.resolve(new Response('page')));
+    const {files} = createAnswering(page);
+    files.setRun(0, FILES);
+    const folder = new URL('./', document.baseURI);
+    const requestInit: RequestInit = {headers: {accept: 'text/csv'}};
+    const passed: (string | URL | Request)[] = [
+      new URL('data/stars.csv?v=1', folder),
+      new URL('data/stars.csv#top', folder),
+      new URL('notes.txt', folder),
+      new URL('data/stars.csv', 'https://other.test/'),
+      new Request('https://other.test/data/stars.csv'),
+      new Request(new URL('data/../notes.txt', folder))
+    ];
+
+    const reads = await Promise.all(
+      [
+        new URL('data/stars.csv', folder),
+        new URL('./data/stars.csv', folder).href,
+        new Request(new URL('data/stars.csv', folder)),
+        new Request('data/stars.csv')
+      ].map(async input => (await files.fetch(input, requestInit)).text())
+    );
+    for (const input of passed) {
+      await files.fetch(input, requestInit);
+    }
+
+    expect(reads).toEqual([STARS_TEXT, STARS_TEXT, STARS_TEXT, STARS_TEXT]);
+    expect(page.mock.calls).toHaveLength(passed.length);
+    for (const [index, [input, init]] of page.mock.calls.entries()) {
+      expect(input).toBe(passed[index]);
+      expect(init).toBe(requestInit);
+    }
+  });
+
+  test("a cell's fetch reads a listed file with GET, by default or by name", async () => {
+    const {files} = createAnswering();
+    files.setRun(0, FILES);
+
+    const texts = await Promise.all([
+      files.fetch('data/stars.csv', {method: 'get'}).then(response => response.text()),
+      files.fetch(new Request('data/stars.csv')).then(response => response.text())
+    ]);
+
+    expect(texts).toEqual([STARS_TEXT, STARS_TEXT]);
+  });
+
+  test("a cell's fetch answers HEAD for a listed file with its headers and an empty body", async () => {
+    const {files} = createAnswering();
+    files.setRun(0, FILES);
+
+    const response = await files.fetch('data/stars.csv', {method: 'HEAD'});
+
+    expect([response.status, await response.text()]).toEqual([200, '']);
+  });
+
+  test("a cell's fetch refuses any other method for a listed file, by init or by Request", async () => {
+    const {files, asked} = createAnswering();
+    files.setRun(0, FILES);
+
+    const sentence = new Error('`data/stars.csv` can only be read, not sent to.');
+
+    await expect(files.fetch('./data/stars.csv', {method: 'POST', body: 'x'})).rejects.toThrow(sentence);
+    await expect(files.fetch(new Request('data/stars.csv', {method: 'DELETE'}))).rejects.toThrow(sentence);
+    expect(asked).toEqual([]);
+  });
+
+  test("a cell's fetch passes a method on any other URL through untouched", async () => {
+    const page = vi.fn<typeof fetch>(() => Promise.resolve(new Response('page')));
+    const {files} = createAnswering(page);
+    files.setRun(0, FILES);
+    const input = new URL('notes.txt', document.baseURI);
+    const init: RequestInit = {method: 'POST', body: 'x'};
+
+    await files.fetch(input, init);
+
+    expect(page.mock.calls[0]?.[0]).toBe(input);
+    expect(page.mock.calls[0]?.[1]).toBe(init);
+  });
+
+  test("a cell's fetch refuses a URL or Request that differs from a listed file only in case", async () => {
+    const {files} = createAnswering();
+    files.setRun(0, FILES);
+    const folder = new URL('./', document.baseURI);
+    const sentence =
+      "This cell reads `data/Stars.csv`, but the notebook's file is `data/stars.csv`. Write the path as `data/stars.csv`.";
+
+    await expect(files.fetch(new URL('data/Stars.csv', folder))).rejects.toThrow(new Error(sentence));
+    await expect(files.fetch(new Request('data/Stars.csv'))).rejects.toThrow(new Error(sentence));
+  });
+
+  test("the page's fetch refuses a URL or Request for a listed file and passes the rest on", async () => {
+    const page = vi.fn<typeof fetch>(() => Promise.resolve(new Response('page')));
+    const guarded = {fetch: page};
+    const {files} = createAnswering();
+    files.setRun(0, FILES);
+    files.guardFetch(guarded);
+    const folder = new URL('./', document.baseURI);
+    const sentence =
+      "A package can't read `data/stars.csv` itself. Read it with `await fetch('data/stars.csv')` and pass the text to the package.";
+    const other = new URL('data/stars.csv', 'https://other.test/');
+    const notes = new Request('notes.txt');
+
+    await expect(guarded.fetch(new URL('data/stars.csv', folder))).rejects.toThrow(new Error(sentence));
+    await expect(guarded.fetch(new Request('data/stars.csv'))).rejects.toThrow(new Error(sentence));
+    await expect(guarded.fetch(new URL('./data/stars.csv', folder).href)).rejects.toThrow(
+      new Error(sentence)
+    );
+    await expect(guarded.fetch(new Request('data/Stars.csv'))).rejects.toThrow(
+      "This cell reads `data/Stars.csv`, but the notebook's file is `data/stars.csv`."
+    );
+    await guarded.fetch(other);
+    await guarded.fetch(notes);
+
+    expect(page.mock.calls.map(([input]) => input)).toEqual([other, notes]);
+  });
+
+  test('a notebook with no files answers a data path it lacks in its own words, and passes the rest on', async () => {
+    const page = vi.fn<typeof fetch>(() => Promise.resolve(new Response('page')));
+    const guarded = {fetch: page};
+    const {files} = createAnswering();
+    files.setRun(0, {});
+    files.guardFetch(guarded);
+    const folder = new URL('./', document.baseURI);
+    const sentence = 'This notebook has no file `data/moons.csv`.';
+    const notes = new URL('notes.txt', folder);
+
+    await expect(guarded.fetch('./data/moons.csv')).rejects.toThrow(new Error(sentence));
+    await expect(guarded.fetch(new URL('data/moons.csv', folder))).rejects.toThrow(new Error(sentence));
+    await expect(guarded.fetch(new Request('data/moons.csv'))).rejects.toThrow(new Error(sentence));
+    await guarded.fetch(notes);
+    await guarded.fetch('https://other.test/data/moons.csv');
+
+    expect(page.mock.calls.map(([input]) => input)).toEqual([notes, 'https://other.test/data/moons.csv']);
+  });
+
+  test("the page's fetch refuses a relative path inside data/, and passes any other on", async () => {
     const page = vi.fn<typeof fetch>(() => Promise.resolve(new Response('page')));
     const guarded = {fetch: page};
     const {files} = createAnswering();
@@ -158,7 +294,10 @@ describe('createDataFiles', () => {
     files.guardFetch(guarded);
 
     await expect(guarded.fetch('./data/stars.csv')).rejects.toThrow("can't read `data/stars.csv` itself");
-    expect(await (await guarded.fetch('data/moons.csv')).text()).toBe('page');
+    await expect(guarded.fetch('data/moons.csv')).rejects.toThrow(
+      new Error('This notebook has no file `data/moons.csv`.')
+    );
+    expect(await (await guarded.fetch('notes.txt')).text()).toBe('page');
   });
 });
 

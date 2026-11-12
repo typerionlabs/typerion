@@ -4230,6 +4230,61 @@ describe("a cell reading its notebook's files", () => {
     expect(runtime.messages.map(message => message.type as string)).not.toContain('read-data-file');
   });
 
+  test('TypeScript reads a listed file by a URL or a Request, and a URL elsewhere goes to the network', async () => {
+    const bytes = new TextEncoder().encode('name,Vega');
+    const sha256 = await computeSha256(bytes.slice(), 'hex');
+    const readDataFile = vi.fn((_sha256: string) =>
+      Promise.resolve<FileAnswer>({kind: 'file', bytes: bytes.slice()})
+    );
+    const runtime = startRuntime(SANDBOX_ORIGIN, 'light', {readDataFile});
+
+    const results = await runWithFiles(runtime, {'data/stars.csv': sha256}, [
+      {
+        name: 'stars',
+        javascript: [
+          "export const url = await (await fetch(new URL('data/stars.csv', location.href))).text();",
+          "export const request = await (await fetch(new Request('data/stars.csv'))).text();",
+          "export const elsewhere = await fetch(new URL('data/stars.csv', 'https://other.invalid/')).catch(() => 'network');"
+        ].join('\n')
+      }
+    ]);
+
+    expect(
+      results.map(result => [
+        readExport(result, 'stars', 'url'),
+        readExport(result, 'stars', 'request'),
+        readExport(result, 'stars', 'elsewhere')
+      ])
+    ).toEqual([['"name,Vega"', '"name,Vega"', '"network"']]);
+    expect(readDataFile.mock.calls).toEqual([[sha256]]);
+  });
+
+  test('a notebook with no files answers a data path it lacks, and fetches any other path as before', async () => {
+    const runtime = startRuntime();
+
+    const results = await runWithFiles(runtime, {}, [
+      {name: 'lacking', javascript: "await fetch('data/moons.csv');"},
+      {name: 'lacking-url', javascript: "await fetch(new Request('./data/moons.csv'));"},
+      {name: 'ordinary', javascript: "export const status = (await fetch('missing-file.txt')).status;"}
+    ]);
+
+    expect(Object.fromEntries(results.map(result => [result.name, readFirstLine(result)]))).toEqual({
+      lacking: 'Error: This notebook has no file `data/moons.csv`.',
+      'lacking-url': 'Error: This notebook has no file `data/moons.csv`.',
+      ordinary: '404'
+    });
+  });
+
+  test("a cell's import.meta.url is a blob: URL, so no relative path resolves against it", async () => {
+    const runtime = startRuntime();
+
+    const results = await runWithFiles(runtime, {}, [
+      {name: 'where', javascript: 'export const scheme = new URL(import.meta.url).protocol;'}
+    ]);
+
+    expect(results.map(result => readExport(result, 'where', 'scheme'))).toEqual(['"blob:"']);
+  });
+
   test('a cell that declares its own fetch or console keeps it in a run that carries files', async () => {
     const bytes = new TextEncoder().encode('Vega');
     const sha256 = await computeSha256(bytes.slice(), 'hex');

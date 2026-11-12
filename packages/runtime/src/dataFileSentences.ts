@@ -60,6 +60,11 @@ export function describePackageFetch(path: string, call: string | undefined): st
   return `\`${call}\` can't read \`${path}\` itself. Read it with ${fetch} and pass the text to \`${call}\`.`;
 }
 
+/** A cell's `fetch` of a notebook's file asked for a method other than `GET` or `HEAD`. */
+export function describeReadOnlyFile(path: string): string {
+  return `\`${path}\` can only be read, not sent to.`;
+}
+
 export function describeLateFile(path: string): string {
   return `\`${path}\` didn't arrive. Run the cell again.`;
 }

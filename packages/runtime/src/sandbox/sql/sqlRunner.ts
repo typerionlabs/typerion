@@ -109,6 +109,9 @@ const REGEXP_SPECIAL = /[.*+?^${}()|[\]\\/]/g;
 /** A path is registered under each spelling a query used, with or without `./`. */
 const SPELLINGS_PER_PATH = 2;
 
+/** A notebook with no files still looks once, so a `data/` path it names fails as an unlisted file. */
+const MIN_REGISTER_ROUNDS = 1;
+
 /*
  * Schemas.
  */
@@ -503,7 +506,7 @@ async function runSourceStatements(
   signal.throwIfAborted();
   const tokens = await opened.database.tokenize(source);
   const statements = splitStatements(source, tokens);
-  if (reads.files !== undefined && reads.files.listPaths().length > 0) {
+  if (reads.files !== undefined) {
     for (const statement of statements) {
       await registerDataFiles(
         opened,
@@ -534,7 +537,7 @@ async function registerDataFiles(
   resources: QueryResources,
   signal: AbortSignal
 ): Promise<void> {
-  const rounds = files.listPaths().length * SPELLINGS_PER_PATH;
+  const rounds = Math.max(MIN_REGISTER_ROUNDS, files.listPaths().length * SPELLINGS_PER_PATH);
   for (let round = 0; round < rounds; round += 1) {
     const names = await listStatementFiles(opened.connection, statement);
     const fresh = names
