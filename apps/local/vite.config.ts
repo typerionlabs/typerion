@@ -42,12 +42,10 @@ export default defineConfig({
     // machine, read the app's pages and source.
     cors: false
   },
-  // The checker's and the format's dependencies, found only once a page runs a check, and the editor's
-  // own `react-dom`, found only once a draft opens. Bundled at the start, since a dependency found later
-  // reloads the page under the reader.
+  // The checker's and the format's dependencies, found only once a page runs a check. Bundled at the
+  // start, since a dependency found later reloads the page under the reader.
   optimizeDeps: {
     include: [
-      'react-dom',
       '@typerionlabs/editor > @codemirror/lang-markdown',
       '@typerionlabs/editor > @viz-js/viz',
       '@typerionlabs/editor > dompurify',
