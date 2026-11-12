@@ -57,7 +57,10 @@ const FINISHED: RecordedCellSnapshot = {
   ],
   text: ['Answer: ', '42', '\u0000'],
   legend: [{ink: 'blue', label: 'Actual series'}],
-  sizing: {view: {width: 640, height: 120}, display: {width: 640, height: 80}},
+  sizing: {
+    view: [{fromWidth: 0, height: 120, slope: 0}],
+    display: [{fromWidth: 320, height: 80, slope: 0.25}]
+  },
   display: {kind: 'svg', markup: SVG}
 };
 
@@ -78,7 +81,7 @@ const TABLE: RecordedCellSnapshot = {
 };
 
 const SNAPSHOT: RecordedViewSnapshot = {
-  version: 1,
+  version: 2,
   notebookHash: NOTEBOOK_HASH,
   frameCssHash: FRAME_CSS_HASH,
   cells: new Map<string, RecordedCellSnapshot>([
@@ -176,11 +179,43 @@ describe('recorded view JSON transport', () => {
   });
 });
 
+describe('stored recorded views', () => {
+  // As a host stores it. A change to the shape that stops this reading must raise the version.
+  const STORED_VERSION_2 = `{"version":2,"notebookHash":"${'a'.repeat(64)}","frameCssHash":"${'b'.repeat(64)}",
+"cells":[["view",{"status":"finished","logs":[],"omittedLogs":0,"exports":[],"controls":[],"caption":"A view",
+"sizing":{"view":[{"fromWidth":0,"height":120,"slope":0.5},{"fromWidth":640,"height":440,"slope":0}]}}],
+["broken",{"status":"failed","logs":[{"level":"error","text":"No answer."}],"omittedLogs":0,"error":"No answer."}]],
+"omitted":["later"]}`;
+
+  test('a version 2 manifest as stored keeps reading, sizing pieces and all', async () => {
+    const view = await readRecordedView(
+      JSON.parse(STORED_VERSION_2),
+      {
+        notebookHash: NOTEBOOK_HASH,
+        frameCssHash: FRAME_CSS_HASH,
+        cellNames: new Set(['view', 'broken', 'later'])
+      },
+      async () => undefined
+    );
+
+    expect(view.version).toBe(2);
+    expect(view.cells.get('view')?.sizing).toEqual({
+      view: [
+        {fromWidth: 0, height: 120, slope: 0.5},
+        {fromWidth: 640, height: 440, slope: 0}
+      ]
+    });
+    expect(view.cells.get('broken')).toMatchObject({status: 'failed', error: 'No answer.'});
+    expect(view.omitted).toEqual(['later']);
+  });
+});
+
 describe('recorded manifest boundary', () => {
   test.each([
     {version: 0},
-    {version: 2},
-    {version: '1'},
+    {version: 1},
+    {version: 3},
+    {version: '2'},
     {notebookHash: 'c'.repeat(64)},
     {frameCssHash: 'c'.repeat(64)}
   ])('refuses unsupported/stale headers before lookup: %j', async patch => {
@@ -368,7 +403,7 @@ function singleIdentity(): RecordedViewIdentity {
 
 function baseManifest(hash = '0'.repeat(64)) {
   return {
-    version: 1,
+    version: 2,
     notebookHash: NOTEBOOK_HASH,
     frameCssHash: FRAME_CSS_HASH,
     cells: [

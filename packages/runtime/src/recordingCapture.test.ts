@@ -239,7 +239,7 @@ describe('createFirstRenderCapture', () => {
   });
 
   test('accepts an empty manifest but closes clearly when a nonempty capture has no terminals', () => {
-    expect(createCapture([]).finish()).toMatchObject({version: 1, omitted: []});
+    expect(createCapture([]).finish()).toMatchObject({version: 2, omitted: []});
     expect(createCapture([]).finish().cells.size).toBe(0);
 
     const capture = createCapture(['pending']);
@@ -464,37 +464,62 @@ describe('createFirstRenderCapture', () => {
     const capture = createCapture(['view', 'figure']);
     send(capture, finished('view'));
     send(capture, {...finished('figure'), display: {kind: 'vega-lite', specJson: '{"mark":"point"}'}});
-    const sizing = {view: {width: 320, height: 100}};
+    const piece = {fromWidth: 320, height: 100, slope: 0.5};
     const snapshot = capture.finish(
       new Map<string, RecordedCellSizing>([
-        ['view', sizing],
-        ['figure', {display: {width: 640, height: MAX_FRAME_HEIGHT}}]
+        ['view', {view: [piece, {fromWidth: 640, height: 260, slope: 0}]}],
+        ['figure', {display: [{fromWidth: 0, height: MAX_FRAME_HEIGHT, slope: 0}]}]
       ])
     );
-    sizing.view.height = 200;
-    expect(snapshot.cells.get('view')?.sizing).toEqual({view: {width: 320, height: 100}});
-    expect(snapshot.cells.get('figure')?.sizing).toEqual({display: {width: 640, height: MAX_FRAME_HEIGHT}});
+    piece.height = 200;
+    expect(snapshot.cells.get('view')?.sizing).toEqual({
+      view: [
+        {fromWidth: 320, height: 100, slope: 0.5},
+        {fromWidth: 640, height: 260, slope: 0}
+      ]
+    });
+    expect(snapshot.cells.get('figure')?.sizing).toEqual({
+      display: [{fromWidth: 0, height: MAX_FRAME_HEIGHT, slope: 0}]
+    });
   });
 
   test.each([
-    ['unknown name', 'unknown', {view: {width: 100, height: 20}}],
-    ['unfinished name', 'pending', {view: {width: 100, height: 20}}],
-    ['missing display', 'done', {display: {width: 100, height: 20}}],
-    ['zero width', 'done', {view: {width: 0, height: 20}}],
-    ['negative height', 'done', {view: {width: 100, height: -1}}],
-    ['excess height', 'done', {view: {width: 100, height: MAX_FRAME_HEIGHT + 1}}],
-    ['nonfinite measurement', 'done', {view: {width: Infinity, height: 20}}],
-    ['empty sizing', 'done', {}]
-  ] satisfies readonly (readonly [string, string, RecordedCellSizing])[])(
-    'rejects %s sizing and retires the capture',
-    (_label, name, sizing) => {
-      const capture = createCapture(['done', 'pending']);
-      send(capture, finished('done'));
-      send(capture, {type: 'cell-started', runId: RUN_ID, name: 'pending'});
-      expect(() => capture.finish(new Map([[name, sizing]]))).toThrow();
-      expect(() => capture.finish()).toThrow('already closed');
-    }
-  );
+    ['unknown name', 'unknown', {view: [{fromWidth: 0, height: 20, slope: 0}]}],
+    ['unfinished name', 'pending', {view: [{fromWidth: 0, height: 20, slope: 0}]}],
+    ['missing display', 'done', {display: [{fromWidth: 0, height: 20, slope: 0}]}],
+    ['empty sizing', 'done', {}],
+    ['no pieces', 'done', {view: []}],
+    [
+      'too many pieces',
+      'done',
+      {view: Array.from({length: 17}, (_, index) => ({fromWidth: index * 10, height: 20, slope: 0}))}
+    ],
+    ['text for a number', 'done', {view: [{fromWidth: 0, height: '20px', slope: 0}]}],
+    ['an extra key', 'done', {view: [{fromWidth: 0, height: 20, slope: 0, selector: 'body'}]}],
+    ['negative height', 'done', {view: [{fromWidth: 0, height: -1, slope: 0}]}],
+    ['excess height', 'done', {view: [{fromWidth: 0, height: MAX_FRAME_HEIGHT + 1, slope: 0}]}],
+    ['nonfinite measurement', 'done', {view: [{fromWidth: 0, height: Infinity, slope: 0}]}],
+    ['a width past any screen', 'done', {view: [{fromWidth: 1e9, height: 20, slope: 0}]}],
+    ['a steep slope', 'done', {view: [{fromWidth: 0, height: 20, slope: 1e6}]}],
+    ['a slope that runs past a frame', 'done', {view: [{fromWidth: 0, height: 20, slope: 9}]}],
+    ['a slope that runs below zero', 'done', {view: [{fromWidth: 0, height: 20, slope: -1}]}],
+    [
+      'pieces out of order',
+      'done',
+      {
+        view: [
+          {fromWidth: 640, height: 20, slope: 0},
+          {fromWidth: 320, height: 20, slope: 0}
+        ]
+      }
+    ]
+  ] as const)('rejects %s sizing and retires the capture', (_label, name, sizing) => {
+    const capture = createCapture(['done', 'pending']);
+    send(capture, finished('done'));
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'pending'});
+    expect(() => capture.finish(new Map([[name, sizing as unknown as RecordedCellSizing]]))).toThrow();
+    expect(() => capture.finish()).toThrow('already closed');
+  });
 });
 
 /*

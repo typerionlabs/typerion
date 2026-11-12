@@ -36,7 +36,16 @@ export type RecordedViewSnapshot = {
  * Constants.
  */
 
-export const RECORDED_VIEW_VERSION = 1;
+export const RECORDED_VIEW_VERSION = 2;
+
+/** As wide as a frame's column gets on an 8K screen, in CSS pixels. Past it the last piece holds. */
+const MAX_SIZING_WIDTH = 7680;
+
+/** A frame's fit against width needs a piece where its content stops scaling; a few cover any figure. */
+const MAX_SIZING_PIECES = 16;
+
+/** The most a frame's height changes per pixel of width, as a figure that keeps its shape tall does. */
+const MAX_SIZING_SLOPE = 10;
 
 const SHA_256_HEX_PATTERN = /^[0-9a-f]{64}$/;
 
@@ -48,14 +57,33 @@ export const recordedHashSchema = v.pipe(v.string(), v.regex(SHA_256_HEX_PATTERN
 
 const countSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 
-/** A measured box is a layout observation, not proof that arbitrary authored work has settled. */
-const frameSizeSchema = v.strictObject({
-  width: v.pipe(v.number(), v.finite(), v.minValue(Number.MIN_VALUE)),
-  height: v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(MAX_FRAME_HEIGHT))
+/**
+ * One straight run of a frame's height against its column's width: from `fromWidth` on, `height` plus
+ * `slope` pixels for every pixel wider. Numbers alone, since a page turns them into its own styles.
+ */
+const sizingPieceSchema = v.strictObject({
+  fromWidth: v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(MAX_SIZING_WIDTH)),
+  height: v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(MAX_FRAME_HEIGHT)),
+  slope: v.pipe(v.number(), v.finite(), v.minValue(-MAX_SIZING_SLOPE), v.maxValue(MAX_SIZING_SLOPE))
 });
 
+/**
+ * A measured frame's height at every width, as pieces in order of `fromWidth`. Each stays within a
+ * frame's height up to where the next takes over, so no width reads as a box no frame could have.
+ */
+const frameSizingSchema = v.pipe(
+  v.array(sizingPieceSchema),
+  v.minLength(1),
+  v.maxLength(MAX_SIZING_PIECES),
+  v.check(
+    pieces => checkIsOrderedWithinFrame(pieces),
+    "A sizing runs in order of width, within a frame's height."
+  ),
+  v.readonly()
+);
+
 export const recordedCellSizingSchema = v.pipe(
-  v.strictObject({view: v.optional(frameSizeSchema), display: v.optional(frameSizeSchema)}),
+  v.strictObject({view: v.optional(frameSizingSchema), display: v.optional(frameSizingSchema)}),
   v.check(sizing => sizing.view !== undefined || sizing.display !== undefined)
 );
 
@@ -130,4 +158,15 @@ function createCellSchema<TDisplay extends v.GenericSchema>(display: TDisplay) {
       waitingForFile: v.optional(textSchema)
     })
   ]);
+}
+
+function checkIsOrderedWithinFrame(
+  pieces: readonly {readonly fromWidth: number; readonly height: number; readonly slope: number}[]
+): boolean {
+  return pieces.every((piece, index) => {
+    const next = pieces[index + 1];
+    const endWidth = next?.fromWidth ?? MAX_SIZING_WIDTH;
+    const endHeight = piece.height + piece.slope * (endWidth - piece.fromWidth);
+    return endWidth > piece.fromWidth && endHeight >= 0 && endHeight <= MAX_FRAME_HEIGHT;
+  });
 }
