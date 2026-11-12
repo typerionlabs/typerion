@@ -43,7 +43,7 @@ export const Disabled: Story = {args: {isDisabled: true}};
 export const LongOption: Story = {
   decorators: [
     Story => (
-      <div className={css({maxWidth: 'readableColumn'})}>
+      <div className={css({maxWidth: 'form.column'})}>
         <Story />
       </div>
     )

@@ -196,6 +196,7 @@ export const tokens = defineTokens({
     128: {value: '32rem'},
     14: {value: '3.5rem'},
     160: {value: '40rem'},
+    176: {value: '44rem'},
     px6: {value: '6px'},
     px30: {value: '30px'},
     fitContent: {value: 'fit-content'},
@@ -556,7 +557,8 @@ export const semanticTokens = defineSemanticTokens({
     sheet: {value: '{sizes.pctLessPx}'},
     sheetExit: {value: '{sizes.pctMorePx}'},
     file: {lines: {value: '{sizes.40}'}},
-    readableColumn: {value: '{sizes.64}'},
+    // The widest a line of prose runs, in an article and in Preview.
+    readableColumn: {value: '{sizes.176}'},
     splitColumn: {value: '{sizes.232}'},
     sidebar: {value: '{sizes.75}'},
     // How tall a log grows before it scrolls.

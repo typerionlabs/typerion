@@ -20,7 +20,7 @@ const meta = {
     <PopoverTrigger>
       <Button>Exports</Button>
       <Popover label={label} placement={placement}>
-        <span className={css({fontSize: 'label', maxWidth: 'readableColumn'})}>
+        <span className={css({fontSize: 'label', maxWidth: 'form.column'})}>
           Another notebook can import this one's exports: the totals by month and the chart's colors.
         </span>
         <Button size="sm">Copy the import</Button>

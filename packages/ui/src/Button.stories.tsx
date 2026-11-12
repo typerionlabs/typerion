@@ -70,7 +70,7 @@ export const Looks: Story = {
 export const LongLabels: Story = {
   parameters: {controls: {disable: true}},
   render: () => (
-    <div className={css({display: 'grid', gap: 'control.inline', maxWidth: 'readableColumn'})}>
+    <div className={css({display: 'grid', gap: 'control.inline', maxWidth: 'form.column'})}>
       <Button>{LONG_LABEL}</Button>
       <Button size="sm">{LONG_LABEL}</Button>
       <Button labelOverflow="truncates">

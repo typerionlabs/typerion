@@ -22,6 +22,13 @@ const TEST_TIMEOUT_MS = 60_000;
 const SANDBOX_ORIGIN = `http://reader.localhost:${SANDBOX_PORT}`;
 const REPLACEMENT_ORIGIN = `http://replacement-reader.localhost:${SANDBOX_PORT}`;
 const NEAR_SCREEN_GAP_PX = 200;
+const WIDE_SCREEN = {width: 1280, height: 900};
+
+/** A comfortable line of prose, in characters of its own font, the range typographers give a measure. */
+const READING_LINE_CHARACTERS = {min: 60, max: 100};
+
+/** Every letter and a space, so their average width is a line's character in that font. */
+const PANGRAM = 'The quick brown fox jumps over the lazy dog ';
 const LONG_PROSE = Array.from({length: 120}, (_, index) => `Paragraph ${index}: the article continues.`).join(
   '\n\n'
 );
@@ -196,9 +203,56 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test(
+  'on a wide screen the prose runs the reading measure, centred on the same line as the views beside it',
+  async () => {
+    await page.viewport(WIDE_SCREEN.width, WIDE_SCREEN.height);
+    const source = await prepare(
+      [
+        `<!-- cell opening -->\n\n${LONG_PROSE.slice(0, 600)}`,
+        '```ts {#drawing}\n' +
+          "import {view} from 'typerion:view';\n" +
+          "view.textContent = 'A view';\n" +
+          '```',
+        '```html {for=drawing}\n<div data-view style="min-height: 80px"></div>\n```'
+      ].join('\n\n')
+    );
+    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    const view = screen.getByTitle('View of cell drawing', {exact: true});
+    await expectViewFrameText(view, 'A view');
+    const proseElement = screen.container.querySelector('[data-text-prose]')!;
+    const prose = proseElement.getBoundingClientRect();
+    const frame = view.element().getBoundingClientRect();
+    const lineCharacters = prose.width / readAverageCharacterPx(proseElement);
+
+    expect(prose.width).toBe(readReadingMeasurePx());
+    expect(lineCharacters).toBeGreaterThanOrEqual(READING_LINE_CHARACTERS.min);
+    expect(lineCharacters).toBeLessThanOrEqual(READING_LINE_CHARACTERS.max);
+    expect(prose.left + prose.width / 2).toBeCloseTo(frame.left + frame.width / 2, 0);
+  },
+  TEST_TIMEOUT_MS
+);
+
 /*
  * Helpers.
  */
+
+/** The average width of a character in `element`'s own font. */
+function readAverageCharacterPx(element: Element): number {
+  const context = document.createElement('canvas').getContext('2d')!;
+  context.font = getComputedStyle(element).font;
+  return context.measureText(PANGRAM).width / PANGRAM.length;
+}
+
+/** The reading measure in pixels, as the design system's token sets it at this page's text size. */
+function readReadingMeasurePx(): number {
+  const probe = document.createElement('div');
+  probe.style.width = 'var(--ty-sizes-readable-column)';
+  document.body.append(probe);
+  const width = probe.getBoundingClientRect().width;
+  probe.remove();
+  return width;
+}
 
 async function prepare(
   body: string,
