@@ -9,9 +9,12 @@ import {focusByKeyboard, hoverFirst} from '#/storybook.fixture.tsx';
 
 const meta = {
   component: Link,
-  args: {href: '#notebooks', children: 'Your notebooks', variant: 'text'},
-  argTypes: {variant: {control: 'inline-radio', options: ['text', 'prose']}},
-  parameters: {controls: {include: ['children', 'variant']}}
+  args: {href: '#notebooks', children: 'Your notebooks', variant: 'text', placement: 'inline'},
+  argTypes: {
+    variant: {control: 'inline-radio', options: ['text', 'prose']},
+    placement: {control: 'inline-radio', options: ['inline', 'standalone']}
+  },
+  parameters: {controls: {include: ['children', 'variant', 'placement']}}
 } satisfies Meta<typeof Link>;
 
 export default meta;
@@ -20,7 +23,10 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
-/** A link on a line of its own, and one in running text, which keeps its underline. */
+/**
+ * A short line's link, one in running text, which keeps its underline, and a standalone one, the
+ * page's action on a line of its own, a finger's reach on a touch screen.
+ */
 export const Looks: Story = {
   parameters: {controls: {disable: true}},
   render: () => (
@@ -36,6 +42,11 @@ export const Looks: Story = {
           guide
         </Link>{' '}
         says how to write one.
+      </p>
+      <p>
+        <Link href="#case" placement="standalone">
+          Case
+        </Link>
       </p>
     </>
   )

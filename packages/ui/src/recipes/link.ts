@@ -25,7 +25,20 @@ export const linkRecipe = defineRecipe({
         textUnderlineOffset: '{spacing.underlineOffset}',
         _hover: {textDecorationThickness: '{borderWidths.underline}'}
       }
+    },
+    placement: {
+      inline: {},
+      // A link on its own, with no sentence around it to tap through, is a finger's reach on a touch
+      // screen. A long label still wraps inside the box.
+      standalone: {
+        _pointerCoarse: {
+          display: 'inline-flex',
+          alignItems: 'center',
+          minHeight: 'touchTarget',
+          minWidth: 'touchTarget'
+        }
+      }
     }
   },
-  defaultVariants: {variant: 'text'}
+  defaultVariants: {variant: 'text', placement: 'inline'}
 });
