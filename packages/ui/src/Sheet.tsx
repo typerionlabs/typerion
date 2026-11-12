@@ -21,6 +21,11 @@ export type SheetProps = {
   children: ReactNode;
 };
 
+type SlideGuard = {
+  takeKnockedClose: () => boolean;
+  stop: () => void;
+};
+
 /*
  * Constants.
  */
@@ -35,6 +40,19 @@ const RESTING_FRAMES = 2;
  */
 const OVERLAY_STYLE = {width: '100%'} as const;
 
+/**
+ * React Aria's sheet, as of `react-aria-components` 1.22.1, closes once its content has been on screen
+ * and then leaves it. It calls `onOpenChange(false)` and then dispatches this event on the overlay, in
+ * the same task.
+ */
+const SLID_OFF_EVENT = 'react-aria-sheet-close';
+
+/** Pointers a reader moves the sheet with, as a swipe. A mouse moves it only by its wheel. */
+const SWIPING_POINTERS: ReadonlySet<string> = new Set(['touch', 'pen']);
+
+/** How soon after a wheel turns the track starts moving, for the wheel to count as moving it. */
+const WHEEL_REACH_MS = 150;
+
 /** What a tap in a sheet can act on. */
 const TAP_CONTROLS = '[role="dialog"] :is(button, a[href], [role="button"], [role="link"])';
 
@@ -46,6 +64,10 @@ const TAP_CONTROLS = '[role="dialog"] :is(button, a[href], [role="button"], [rol
  * A sheet over the whole window from its `side`, such as a phone's drawer or a side panel on a narrow
  * window. A swipe back toward that side, Escape, or a `Button` with `slot="close"` in it closes it.
  * While it's open the page behind is out of reach, and focus moves into it and back to what opened it.
+ *
+ * `isOpen` holds the open state, and React Aria's sheet only asks to change it. So a scroll no reader
+ * started, such as focus or `scrollIntoView` moving its track, neither closes it nor leaves it short of
+ * its edge.
  */
 export function Sheet({side, isOpen, onOpenChange, label, onEntered, onExited, children}: SheetProps) {
   const classes = sheet();
@@ -53,7 +75,7 @@ export function Sheet({side, isOpen, onOpenChange, label, onEntered, onExited, c
   const contentRef = useRef<HTMLDivElement>(null);
   const isOpenRef = useRef(isOpen);
   const onExitedRef = useRef(onExited);
-  const hearEntered = useEffectEvent(() => onEntered?.());
+  const requestOpenChange = useSlide({isOpen, side, overlayRef, onOpenChange, onEntered});
   useLayoutEffect(() => {
     isOpenRef.current = isOpen;
     onExitedRef.current = onExited;
@@ -66,13 +88,6 @@ export function Sheet({side, isOpen, onOpenChange, label, onEntered, onExited, c
       content.focus({preventScroll: true});
     }
   }, [isOpen]);
-  const hasOnEntered = onEntered !== undefined;
-  useEffect(() => {
-    if (!isOpen || !hasOnEntered) {
-      return undefined;
-    }
-    return watchEntered(() => overlayRef.current, side, hearEntered);
-  }, [isOpen, side, hasOnEntered]);
   useEffect(() => {
     if (!isOpen) {
       return undefined;
@@ -85,7 +100,7 @@ export function Sheet({side, isOpen, onOpenChange, label, onEntered, onExited, c
       className={classes.overlay}
       style={OVERLAY_STYLE}
       isOpen={isOpen}
-      onOpenChange={onOpenChange}
+      onOpenChange={requestOpenChange}
       position={side}
       swipeDirection={side}
     >
@@ -123,6 +138,60 @@ function SheetExitObserver({
   return undefined;
 }
 
+/**
+ * Hears when the sheet has slid in, and returns the `onOpenChange` to hand React Aria. That holds a close
+ * back one microtask, and drops it when the sheet slid off by a scroll no reader started.
+ * @sideEffect Listens on the overlay while the sheet is open.
+ */
+function useSlide({
+  isOpen,
+  side,
+  overlayRef,
+  onOpenChange,
+  onEntered
+}: {
+  isOpen: boolean;
+  side: SheetProps['side'];
+  overlayRef: RefObject<HTMLDivElement | null>;
+  onOpenChange: (isOpen: boolean) => void;
+  onEntered: (() => void) | undefined;
+}): (isOpen: boolean) => void {
+  const hearEntered = useEffectEvent(() => onEntered?.());
+  const hasOnEntered = onEntered !== undefined;
+  useEffect(() => {
+    if (!isOpen || !hasOnEntered) {
+      return undefined;
+    }
+    return watchEntered(() => overlayRef.current, side, hearEntered);
+  }, [isOpen, side, hasOnEntered, overlayRef]);
+  const guardRef = useRef<SlideGuard | undefined>(undefined);
+  useEffect(() => {
+    if (!isOpen) {
+      return undefined;
+    }
+    const guard = guardSlide(() => overlayRef.current, side);
+    guardRef.current = guard;
+    return () => {
+      guard.stop();
+      guardRef.current = undefined;
+    };
+  }, [isOpen, side, overlayRef]);
+  return next => {
+    const guard = guardRef.current;
+    if (next || guard === undefined) {
+      onOpenChange(next);
+      return;
+    }
+    // The slide-off event follows the ask in the same task, so it is in by the next microtask.
+    // A sheet closed in between, as by its parent, no longer guards anything and is let go.
+    queueMicrotask(() => {
+      if (guardRef.current !== guard || !guard.takeKnockedClose()) {
+        onOpenChange(false);
+      }
+    });
+  };
+}
+
 /*
  * Helpers.
  */
@@ -137,6 +206,102 @@ function notifyExited(
     return;
   }
   onExitedRef.current?.();
+}
+
+/**
+ * While a sheet slides in, React Aria's own slide is left alone. Once it has stopped, a scroll no touch,
+ * pen or wheel started neither closes the sheet nor leaves it short of its edge, and the sheet moves at
+ * once to rest. A swipe, a wheel, Escape, a press outside and a close button still close it. The track
+ * moving while a finger or pen is down on it, or just after a wheel, is a reader's, until it stops. A tap
+ * that moves nothing owns nothing, so a control it presses can't knock the sheet away.
+ * @sideEffect Listens on the overlay and its track until the returned stop, and scrolls the track.
+ */
+function guardSlide(readOverlay: () => HTMLElement | null, side: SheetProps['side']): SlideGuard {
+  const heard = {isOwned: false, isPointerDown: false, hasSlidOff: false, wheelAt: Number.NEGATIVE_INFINITY};
+  let frame = 0;
+  const overlay = readOverlay();
+  const track = overlay?.querySelector<HTMLElement>('[data-sheet-scroll]') ?? undefined;
+  const resume = (): void => {
+    if (track !== undefined && !checkIsResting(readOverlay(), side)) {
+      slideIn(track, readOverlay(), side);
+    }
+  };
+  const onPointerDown = (event: PointerEvent): void => {
+    heard.isPointerDown = SWIPING_POINTERS.has(event.pointerType);
+  };
+  const onPointerUp = (): void => {
+    heard.isPointerDown = false;
+  };
+  const onWheel = (event: WheelEvent): void => {
+    heard.wheelAt = event.timeStamp;
+  };
+  const onScroll = (event: Event): void => {
+    if (heard.isPointerDown || event.timeStamp - heard.wheelAt < WHEEL_REACH_MS) {
+      heard.isOwned = true;
+    }
+  };
+  const onSlidOff = (): void => {
+    heard.hasSlidOff = true;
+  };
+  const onScrollEnd = (): void => {
+    if (heard.isPointerDown) {
+      return;
+    }
+    if (heard.isOwned) {
+      heard.isOwned = false;
+      return;
+    }
+    // React Aria jumps the sheet out of sight and then slides it in, and its own slide is left to it. A
+    // scroll that ends after that, part way in, was cut short, as by focus moving the track, and
+    // carries on to the edge, a frame later so the scroll that just ended has settled.
+    frame = requestAnimationFrame(() => {
+      const current = readOverlay();
+      if (!checkIsEntering(current) && checkIsPartlyOnScreen(current)) {
+        resume();
+      }
+    });
+  };
+  overlay?.addEventListener('pointerdown', onPointerDown, {capture: true});
+  overlay?.addEventListener('wheel', onWheel, {capture: true, passive: true});
+  overlay?.addEventListener(SLID_OFF_EVENT, onSlidOff);
+  document.addEventListener('pointerup', onPointerUp, {capture: true});
+  document.addEventListener('pointercancel', onPointerUp, {capture: true});
+  track?.addEventListener('scroll', onScroll, {passive: true});
+  track?.addEventListener('scrollend', onScrollEnd);
+  return {
+    takeKnockedClose: () => {
+      const isKnocked = heard.hasSlidOff && !heard.isOwned;
+      heard.hasSlidOff = false;
+      if (isKnocked) {
+        resume();
+      }
+      return isKnocked;
+    },
+    stop: () => {
+      cancelAnimationFrame(frame);
+      overlay?.removeEventListener('pointerdown', onPointerDown, {capture: true});
+      overlay?.removeEventListener('wheel', onWheel, {capture: true});
+      overlay?.removeEventListener(SLID_OFF_EVENT, onSlidOff);
+      document.removeEventListener('pointerup', onPointerUp, {capture: true});
+      document.removeEventListener('pointercancel', onPointerUp, {capture: true});
+      track?.removeEventListener('scroll', onScroll);
+      track?.removeEventListener('scrollend', onScrollEnd);
+    }
+  };
+}
+
+/**
+ * Moves `track` at once to where React Aria rests the sheet. Its track spans two windows: a sheet that
+ * leaves to the left rests at its start, and one that leaves to the right one window in. The move is
+ * instant because the browser drops a smooth scroll on a track another scroll has just left.
+ * @sideEffect Scrolls the track.
+ */
+function slideIn(track: HTMLElement, overlay: HTMLElement | null, side: SheetProps['side']): void {
+  if (overlay === null) {
+    return;
+  }
+  const isLeft = (side === 'start') === (getComputedStyle(overlay).direction === 'ltr');
+  track.scrollTo({left: isLeft ? 0 : window.innerWidth, behavior: 'instant'});
 }
 
 /**
@@ -202,6 +367,20 @@ function watchEntered(
   return () => cancelAnimationFrame(frame);
 }
 
+/** Whether React Aria is still sliding the sheet in `overlay` in, by its own mark. */
+function checkIsEntering(overlay: HTMLElement | null): boolean {
+  if (overlay === null) {
+    return false;
+  }
+  return overlay.matches('[data-entering]') || overlay.querySelector('[data-entering]') !== null;
+}
+
+/** Whether any of the sheet in `overlay` is on screen. */
+function checkIsPartlyOnScreen(overlay: HTMLElement | null): boolean {
+  const box = overlay?.querySelector('[role="dialog"]')?.getBoundingClientRect();
+  return box !== undefined && box.right > 0 && box.left < window.innerWidth;
+}
+
 /**
  * Whether the sheet in `overlay` rests flush against its `side`'s edge, with nothing in it entering.
  * React Aria marks a slide only once it starts, and may wait to start it, or end the mark before the
@@ -212,7 +391,7 @@ function checkIsResting(overlay: HTMLElement | null, side: SheetProps['side']): 
   if (overlay === null || content === null || content === undefined) {
     return false;
   }
-  if (overlay.matches('[data-entering]') || overlay.querySelector('[data-entering]') !== null) {
+  if (checkIsEntering(overlay)) {
     return false;
   }
   const box = content.getBoundingClientRect();

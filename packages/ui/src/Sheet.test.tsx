@@ -1,5 +1,6 @@
 import '#/index.css';
 import {useState} from 'react';
+import {Sheet as AriaSheet, SheetContent, SheetOverlay} from 'react-aria-components';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {cdp, page, userEvent} from 'vitest/browser';
@@ -7,19 +8,28 @@ import {cdp, page, userEvent} from 'vitest/browser';
 import {Button} from '#/Button.tsx';
 import {closeGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
+import {emulateTouchScreen, pressMouse, releaseMouse, tapFinger} from '#/pointer.fixture.ts';
+import {checkIsFlush, checkIsHalfIn, pushOffScreen} from '#/sheet.fixture.ts';
 import {Sheet} from '#/Sheet.tsx';
+import type {SheetProps} from '#/Sheet.tsx';
 import {useIsSidePanelSheet} from '#/SidePanel.tsx';
 import {css} from '#styled-system/css/index.js';
+
+/*
+ * Types.
+ */
+
+type Side = SheetProps['side'];
 
 /*
  * Constants.
  */
 
-/** How far out the sheet still is, as a share of its width, as the finger lands. */
-const HALF_IN = 0.5;
-
 const PHONE = {width: 390, height: 844};
 const WIDE = {width: 1400, height: 800};
+
+/** How far in from the window's far corner a press lands, past a drawer's width. */
+const CORNER_INSET_PX = 8;
 
 /*
  * Tests.
@@ -34,6 +44,16 @@ test('a sheet takes focus as it starts to slide, so Escape closes it before it h
 
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
   await expect.element(screen.getByRole('button', {name: 'Notebooks'})).toHaveFocus();
+});
+
+test('a sheet a finger opens slides in flush with its edge', async () => {
+  const screen = await render(<DrawerDemo onEntered={undefined} />);
+  await emulateTouchScreen();
+
+  await tapFinger(screen.getByRole('button', {name: 'Notebooks'}).element());
+
+  const sheetContent = screen.getByRole('dialog', {name: 'Your notebooks'}).element();
+  await vi.waitFor(() => expect(checkIsFlush(sheetContent)).toBe(true));
 });
 
 test('a sheet says once it has slid in, flush with its edge', async () => {
@@ -134,27 +154,147 @@ test('widening an open responsive sheet does not report a close', async () => {
   expect(onExited).not.toHaveBeenCalled();
 });
 
+test('scrolling a control into view during entry keeps the sheet open', async () => {
+  const screen = await render(<DrawerDemo onEntered={undefined} />);
+  await userEvent.click(screen.getByRole('button', {name: 'Notebooks'}));
+  const dialog = screen.getByRole('dialog', {name: 'Your notebooks'});
+  const sheetContent = dialog.element();
+  await vi.waitFor(() => expect(checkIsHalfIn(sheetContent)).toBe(true), {interval: 2});
+  const close = screen.getByRole('button', {name: 'Close notebooks'});
+
+  close.element().scrollIntoView({block: 'nearest', inline: 'nearest'});
+
+  await vi.waitFor(() => {
+    expect(sheetContent.isConnected).toBe(true);
+    expect(checkIsFlush(sheetContent)).toBe(true);
+    expect(sheetContent.getBoundingClientRect().width).toBeGreaterThan(0);
+  });
+  await userEvent.click(close);
+  await expect.element(dialog).not.toBeInTheDocument();
+});
+
+for (const side of ['start', 'end'] as const) {
+  test(`a ${side} sheet pushed off screen mid-slide by no reader's gesture slides in and stays open`, async () => {
+    const onExited = vi.fn();
+    const screen = await render(<DrawerDemo side={side} onEntered={undefined} onExited={onExited} />);
+    await userEvent.click(screen.getByRole('button', {name: 'Notebooks'}));
+    const dialog = screen.getByRole('dialog', {name: 'Your notebooks'});
+    const sheetContent = dialog.element();
+    await vi.waitFor(() => expect(checkIsHalfIn(sheetContent, side)).toBe(true), {interval: 2});
+
+    pushOffScreen(sheetContent);
+
+    await vi.waitFor(() => {
+      expect(sheetContent.isConnected).toBe(true);
+      expect(checkIsFlush(sheetContent, side)).toBe(true);
+    });
+    expect(sheetContent.contains(document.activeElement)).toBe(true);
+    expect(onExited).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(onExited).toHaveBeenCalledOnce();
+  });
+}
+
+test('an ordinary opening slides the sheet in over several frames, not at once', async () => {
+  const screen = await render(<DrawerDemo onEntered={undefined} />);
+  await userEvent.click(screen.getByRole('button', {name: 'Notebooks'}));
+  const sheetContent = screen.getByRole('dialog', {name: 'Your notebooks'}).element();
+
+  await vi.waitFor(() => expect(checkIsHalfIn(sheetContent)).toBe(true), {interval: 2});
+  await vi.waitFor(() => expect(checkIsFlush(sheetContent)).toBe(true));
+});
+
+test('under reduced motion a sheet opens flush, and one pushed off screen comes back to rest', async () => {
+  await cdp().send('Emulation.setEmulatedMedia', {
+    features: [{name: 'prefers-reduced-motion', value: 'reduce'}]
+  });
+  onTestFinished(async () => {
+    await cdp().send('Emulation.setEmulatedMedia', {features: []});
+  });
+  const onExited = vi.fn();
+  const screen = await render(<DrawerDemo onEntered={undefined} onExited={onExited} />);
+  await userEvent.click(screen.getByRole('button', {name: 'Notebooks'}));
+  const dialog = screen.getByRole('dialog', {name: 'Your notebooks'});
+  const sheetContent = dialog.element();
+  await vi.waitFor(() => expect(checkIsFlush(sheetContent)).toBe(true));
+
+  pushOffScreen(sheetContent);
+
+  await vi.waitFor(() => expect(checkIsFlush(sheetContent)).toBe(true));
+  expect(onExited).not.toHaveBeenCalled();
+  await userEvent.keyboard('{Escape}');
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(onExited).toHaveBeenCalledOnce();
+});
+
+test('a press outside a sheet still sliding in closes it, and reports the close once', async () => {
+  const onExited = vi.fn();
+  const screen = await render(<DrawerDemo onEntered={undefined} onExited={onExited} />);
+  await userEvent.click(screen.getByRole('button', {name: 'Notebooks'}));
+  const dialog = screen.getByRole('dialog', {name: 'Your notebooks'});
+  await vi.waitFor(() => expect(checkIsHalfIn(dialog.element())).toBe(true), {interval: 2});
+
+  const outside = {x: window.innerWidth - CORNER_INSET_PX, y: window.innerHeight - CORNER_INSET_PX};
+  await pressMouse(outside);
+  await releaseMouse(outside);
+
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(onExited).toHaveBeenCalledOnce();
+});
+
+// The guard drops a close only when the slide-off event is in by the next microtask, so this pins the
+// order read from `react-aria-components` 1.22.1. An upgrade that moves the event later fails here.
+test("React Aria asks to close a sheet that slid off, then says so, before the task's microtasks run", async () => {
+  const heard: string[] = [];
+  const screen = await render(
+    <SheetOverlay
+      isOpen
+      onOpenChange={() => {
+        heard.push('close');
+        queueMicrotask(() => heard.push('microtask'));
+      }}
+      position="left"
+      swipeDirection="left"
+    >
+      <AriaSheet>
+        <SheetContent aria-label="Pinned">Pinned order</SheetContent>
+      </AriaSheet>
+    </SheetOverlay>
+  );
+  const sheetContent = screen.getByRole('dialog', {name: 'Pinned'}).element();
+  await vi.waitFor(() => expect(checkIsFlush(sheetContent)).toBe(true));
+  // The event doesn't bubble, so the document hears it on its way down.
+  const onSlidOff = (): void => {
+    heard.push('event');
+  };
+  document.addEventListener('react-aria-sheet-close', onSlidOff, {capture: true});
+  onTestFinished(() => document.removeEventListener('react-aria-sheet-close', onSlidOff, {capture: true}));
+
+  pushOffScreen(sheetContent);
+
+  await vi.waitFor(() => expect(heard).toEqual(['close', 'event', 'microtask']));
+});
+
 /*
  * Helpers.
  */
 
-function checkIsFlush(sheetContent: Element): boolean {
-  return Math.abs(sheetContent.getBoundingClientRect().left) < 1;
-}
-
-/** Whether the sheet is part way in, its edge still well short of where its far side rests. */
-function checkIsHalfIn(sheetContent: Element): boolean {
-  const box = sheetContent.getBoundingClientRect();
-  return box.left < -HALF_IN * box.width && box.left > -box.width;
-}
-
-function DrawerDemo({onEntered, onExited}: {onEntered: (() => void) | undefined; onExited?: () => void}) {
+function DrawerDemo({
+  side = 'start',
+  onEntered,
+  onExited
+}: {
+  side?: Side;
+  onEntered: (() => void) | undefined;
+  onExited?: () => void;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
       <Button onPress={() => setIsOpen(true)}>Notebooks</Button>
       <Sheet
-        side="start"
+        side={side}
         isOpen={isOpen}
         onOpenChange={setIsOpen}
         label={{text: 'Your notebooks'}}

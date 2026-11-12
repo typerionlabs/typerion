@@ -7,6 +7,7 @@ import {cdp, page, userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
 import {Menu, MenuItem, MenuTrigger} from '#/Menu.tsx';
+import {checkIsFlush, checkIsHalfIn, pushOffScreen} from '#/sheet.fixture.ts';
 import {SidePanel, useIsSidePanelSheet} from '#/SidePanel.tsx';
 import {css} from '#styled-system/css/index.js';
 import {token} from '#styled-system/tokens/index.js';
@@ -169,6 +170,23 @@ test('on a phone the panel is a sheet over the window, named by its heading', as
   );
   await userEvent.click(screen.getByRole('button', {name: 'Close panel'}));
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('a panel sheet knocked off screen mid-slide slides in, keeps focus, and still hands it back', async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const screen = await render(<PanelDemo />);
+  await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
+  const dialog = screen.getByRole('dialog', {name: 'Publish'});
+  const sheetContent = dialog.element();
+  await vi.waitFor(() => expect(checkIsHalfIn(sheetContent, 'end')).toBe(true), {interval: 2});
+
+  pushOffScreen(sheetContent);
+
+  await vi.waitFor(() => expect(checkIsFlush(sheetContent, 'end')).toBe(true));
+  expect(sheetContent.contains(document.activeElement)).toBe(true);
+  await userEvent.click(screen.getByRole('button', {name: 'Close panel'}));
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(screen.getByRole('button', {name: 'Publish'})).toHaveFocus();
 });
 
 /*

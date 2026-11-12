@@ -788,6 +788,10 @@ unless the reader has moved focus elsewhere.
 `Sheet`'s optional `onExited` callback runs once per close after the overlay is removed, including
 with reduced motion. Unmounting an open sheet or widening it into a panel does not report a close.
 
+While a `Sheet` slides in, a scroll no reader started, such as focus or `scrollIntoView` moving it, neither
+closes it nor leaves it short of its edge. A swipe, a wheel, Escape, a press outside and a close button
+still close it.
+
 A control keeps its pressed look while a menu or popover anchored to it is open, on touch screens
 too. A control that opens a modal dialog or a sheet, such as the phone sidebar's toggle, returns to
 rest once the pointer leaves.
