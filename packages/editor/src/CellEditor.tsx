@@ -68,11 +68,20 @@ export function CellEditor({
   }, [view, cell.name, cell.language]);
 
   const isCurrent = useEffectEvent(() => readSource() === checkedSource);
+  // The latest links' fix, read when a tooltip's button is pressed, so new links don't redraw underlines.
+  const applyFixRef = useRef(links.onApplyFix);
+  useLayoutEffect(() => {
+    applyFixRef.current = links.onApplyFix;
+  });
+  const hasFixes = links.onApplyFix !== undefined;
   useEffect(() => {
     if (view !== undefined && isCurrent()) {
-      view.showProblems(problems);
+      view.showProblems(
+        problems,
+        hasFixes ? (problem, fix) => applyFixRef.current?.(problem, fix) : undefined
+      );
     }
-  }, [view, problems]);
+  }, [view, problems, hasFixes]);
 
   return (
     <div className={editorHost} ref={hostRef} aria-busy={isLoadingBindings}>

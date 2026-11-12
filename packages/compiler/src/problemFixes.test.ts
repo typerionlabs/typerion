@@ -1,0 +1,145 @@
+import {readNotebookFile} from '@typerionlabs/format';
+import {describe, expect, it} from 'vite-plus/test';
+
+import {buildNotebook} from '#/buildNotebook.ts';
+import {loadCompileTools} from '#/node.ts';
+import type {CompileProblem} from '#/types/compile.ts';
+
+/*
+ * Constants.
+ */
+
+const SOURCE = `---
+typerion: 1
+---
+
+\`\`\`ts {#config}
+export const PLACES = 3;
+const secret = 4;
+\`\`\`
+
+\`\`\`ts {#use}
+import {secret} from 'cell:config';
+export const total = PLACES + secret;
+\`\`\`
+
+\`\`\`py {#shared}
+names = ['Mars']
+hidden = 1
+__all__ = ['names']
+\`\`\`
+
+\`\`\`py {#reader}
+from cell.shared import hidden
+count = len(names)
+\`\`\`
+`;
+
+/**
+ * Problems whose checkers suggest more than the approved kinds: TypeScript's fix-all of every missing
+ * import and its interface implementation, and ty's import of a whole module.
+ */
+const OTHER_FIXES_SOURCE = `---
+typerion: 1
+---
+
+\`\`\`ts {#config}
+export const PLACES = 3;
+export const LIMIT = 4;
+\`\`\`
+
+\`\`\`ts {#cases}
+interface Named {
+  readonly name: string;
+}
+class Plain implements Named {}
+export const total = PLACES + LIMIT + new Plain().toString().length;
+\`\`\`
+
+\`\`\`py {#pycases}
+stem = pathlib.Path('x').stem
+items = defaultdict(list)
+\`\`\`
+`;
+
+/** The kinds of fix the editor offers: an import, a share, or ty's qualified name. */
+const APPROVED_TITLE =
+  /^(?:Import \S+(?: from \S+)?|Export \S+ from \S+|Add \S+ to __all__ in \S+|Write \S+)$/;
+
+const BUILD_MS = 60_000;
+
+/*
+ * Tests.
+ */
+
+describe('the fixes a problem offers', () => {
+  it(
+    'imports a name another cell shares, and shares a name a cell keeps to itself, in both languages',
+    async () => {
+      const notebook = readNotebookFile(SOURCE).notebook;
+      if (notebook === undefined) {
+        throw new Error('Expected the notebook to read.');
+      }
+      const {problems} = await buildNotebook(await loadCompileTools(), notebook, async () => ({
+        kind: 'missing'
+      }));
+
+      expect(readFixes(problems, 'use', 'ts2304')).toContainEqual({
+        kind: 'edit',
+        title: 'Import PLACES from cell:config',
+        edits: [{from: 8, to: 8, insert: 'PLACES, '}]
+      });
+      expect(readFixes(problems, 'use', 'ts2459')).toEqual([
+        {kind: 'share', title: 'Export secret from config', cell: 'config', name: 'secret'}
+      ]);
+      expect(readFixes(problems, 'reader', 'py-unshared')).toEqual([
+        {kind: 'share', title: 'Add hidden to __all__ in shared', cell: 'shared', name: 'hidden'}
+      ]);
+      expect(readFixes(problems, 'reader', 'ty-unresolved-reference')[0]).toEqual({
+        kind: 'edit',
+        title: 'Import names from cell.shared',
+        edits: [{from: 30, to: 30, insert: ', names'}]
+      });
+      expect(
+        problems
+          .flatMap(problem => problem.fixes ?? [])
+          .every(fix => !/ty: ignore|_cell\./.test(JSON.stringify(fix)))
+      ).toBe(true);
+    },
+    BUILD_MS
+  );
+
+  it(
+    'offers only the approved kinds, in plain words, whatever else the checkers suggest',
+    async () => {
+      const notebook = readNotebookFile(OTHER_FIXES_SOURCE).notebook;
+      if (notebook === undefined) {
+        throw new Error('Expected the notebook to read.');
+      }
+      const {problems} = await buildNotebook(await loadCompileTools(), notebook, async () => ({
+        kind: 'missing'
+      }));
+      const titles = problems.flatMap(problem => (problem.fixes ?? []).map(fix => fix.title));
+
+      expect(titles).toContain('Import pathlib');
+      expect(titles).toContain('Import defaultdict from collections');
+      expect(titles.filter(title => !APPROVED_TITLE.test(title))).toEqual([]);
+      expect(readFixes(problems, 'cases', 'ts2420')).toEqual([]);
+    },
+    BUILD_MS
+  );
+});
+
+/*
+ * Helpers.
+ */
+
+function readFixes(problems: readonly CompileProblem[], cell: string, code: string) {
+  const problem = problems.find(
+    candidate => candidate.kind === 'cell' && candidate.cell === cell && candidate.code === code
+  );
+  if (problem === undefined) {
+    throw new Error(`Expected ${code} in ${cell}, among ${JSON.stringify(problems.map(each => each.code))}.`);
+  }
+  return problem.fixes ?? [];
+}

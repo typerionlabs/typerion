@@ -122,7 +122,7 @@ export const cellsSlice = createSlice({
         const checked = readOwnEntry(action.payload.cells, cell.name);
         // A cell whose check says what the last one did keeps it, so it doesn't draw again.
         if (JSON.stringify(checked) !== JSON.stringify(cell.checked)) {
-          cell.checked = checked;
+          cellsAdapter.updateOne(state, {id: cell.name, changes: {checked}});
         }
         const valueExports = readOwnEntry(action.payload.valueExports, cell.name) ?? cell.valueExports;
         if (JSON.stringify(valueExports) !== JSON.stringify(cell.valueExports)) {

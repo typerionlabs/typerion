@@ -1,7 +1,8 @@
-import type {TypeScriptChecker} from '#/types/compile.ts';
+import {computePosition} from '#/sourcePositions.ts';
+import type {TypeScriptChecker, TypeScriptDiagnostic, TypeScriptFix} from '#/types/compile.ts';
 import type {TypeScriptRename, TypeScriptTextEdit} from '#/types/language.ts';
 import {createSession, memoryFileSystem} from '#/vendor/tsrs/core.js';
-import type {CompletionItem, Session, WasmModule} from '#/vendor/tsrs/core.js';
+import type {CodeAction, CompletionItem, Session, WasmModule} from '#/vendor/tsrs/core.js';
 
 /*
  * Types.
@@ -27,6 +28,18 @@ const SESSION_ENDED_PREFIX = 'tsrs: the session ';
 const REQUEST_ERROR_PREFIX = 'tsrs: ';
 
 const FILE_URL_PREFIX = 'file://';
+
+/**
+ * The codes the language service has quick fixes for: a name it can't find, or a type used as a value,
+ * which an import resolves, and a class missing an interface's members. Only these are asked about, so a
+ * check with many other problems makes no extra requests.
+ */
+const FIXABLE_CODES: ReadonlySet<number> = new Set([
+  1361, 2304, 2420, 2503, 2552, 2662, 2663, 2686, 2693, 18004
+]);
+
+/** The most fixes a diagnostic offers, so a common name doesn't bury the problem under imports. */
+const MAX_FIXES = 3;
 
 /**
  * tsrs behind the checker seam, from its WebAssembly's bytes or the response that serves them. A
@@ -100,6 +113,8 @@ function createTsrsChecker(module: WasmModule): TypeScriptChecker {
       const session = createSession(module, {fs: memoryFileSystem({...files}), cwd: root});
       // tsrs wants each open file's version to rise with every change.
       const versions = new Map<string, number>();
+      // Each open file's text, which places a diagnostic's offsets for the fixes it asks about.
+      const texts = new Map<string, string>();
       // `let` for the one switch a crash flips.
       let isCrashed = false;
       const guard = <T>(request: () => T): T => {
@@ -114,19 +129,27 @@ function createTsrsChecker(module: WasmModule): TypeScriptChecker {
         open: (path, text) => {
           guard(() => session.open(path, 1, text));
           versions.set(path, 1);
+          texts.set(path, text);
         },
         change: (path, text) => {
           const version = (versions.get(path) ?? 0) + 1;
           guard(() => session.change(path, version, text));
           versions.set(path, version);
+          texts.set(path, text);
         },
         close: path => {
           guard(() => session.close(path));
           versions.delete(path);
+          texts.delete(path);
         },
         check: async paths => {
           const {diagnostics, files} = guard(() => session.check([...paths]));
-          return {diagnostics, emitted: new Map(Object.entries(files))};
+          const fixed = diagnostics.map(diagnostic =>
+            addFixes(diagnostic, texts, (path, range, code) =>
+              askFixes(() => guard(() => session.fixes(path, range, code)))
+            )
+          );
+          return {diagnostics: fixed, emitted: new Map(Object.entries(files))};
         },
         hover: (path, position) => guard(() => session.hover(path, position)) ?? undefined,
         complete: (path, position, triggerCharacter) =>
@@ -152,4 +175,39 @@ function createTsrsChecker(module: WasmModule): TypeScriptChecker {
       };
     }
   };
+}
+
+/**
+ * A diagnostic with the language service's fixes for it, when its code has any: only those that edit its
+ * own file, since a cell's fix can't reach another, and a few at most.
+ */
+function addFixes(
+  diagnostic: TypeScriptDiagnostic,
+  texts: ReadonlyMap<string, string>,
+  askFixes: (path: string, range: Parameters<Session['fixes']>[1], code: number) => readonly CodeAction[]
+): TypeScriptDiagnostic {
+  const path = diagnostic.fileName;
+  const text = path === undefined ? undefined : texts.get(path);
+  if (path === undefined || text === undefined || !FIXABLE_CODES.has(diagnostic.code)) {
+    return diagnostic;
+  }
+  const range = {start: computePosition(text, diagnostic.pos), end: computePosition(text, diagnostic.end)};
+  const uri = `${FILE_URL_PREFIX}${path}`;
+  const fixes = askFixes(path, range, diagnostic.code)
+    .flatMap((action): readonly TypeScriptFix[] => {
+      const targets = Object.keys(action.edit?.changes ?? {});
+      const edits = action.edit?.changes?.[uri] ?? [];
+      return targets.length === 1 && edits.length > 0 ? [{title: action.title, edits}] : [];
+    })
+    .slice(0, MAX_FIXES);
+  return fixes.length === 0 ? diagnostic : {...diagnostic, fixes};
+}
+
+/** A failed request for fixes costs the problem its fixes, never the check. A crash is still recorded. */
+function askFixes(request: () => readonly CodeAction[]): readonly CodeAction[] {
+  try {
+    return request();
+  } catch {
+    return [];
+  }
 }

@@ -45,6 +45,7 @@ import {
   readLockedVersions,
   relabelPackageFailures
 } from '#/npmPackages.ts';
+import {computeTypeScriptFixes} from '#/problemFixes.ts';
 import {PYTHON_TYPE_CODE_PREFIX} from '#/pythonChecker/pythonProject.ts';
 import {computeSqlTableProblems, listSqlParameterReferences, listSqlTableReferences} from '#/sqlCells.ts';
 import type {SqlSourceCell} from '#/sqlCells.ts';
@@ -54,6 +55,7 @@ import type {
   CellRange,
   CompileProblem,
   DependencyResolver,
+  ProblemFix,
   ProblemSeverity,
   SourceProblem,
   TypeScriptCheck,
@@ -658,9 +660,9 @@ function placeSourceProblems(
     lineStartsByCell.set(cell, lineStarts);
     return lineStarts;
   };
-  return problems.map(({cell, span, severity, code, message}): CompileProblem => {
+  return problems.map(({cell, span, severity, code, message, fixes}): CompileProblem => {
     const range = span === undefined ? undefined : computeRange(readLineStarts(cell), span.from, span.to);
-    return {kind: 'cell', cell, range, severity, code, message};
+    return withFixes({kind: 'cell', cell, range, severity, code, message}, fixes ?? []);
   });
 }
 
@@ -679,7 +681,8 @@ function placeDiagnostics(
   const cellProblems = layout.cells.flatMap(cell =>
     placeCellDiagnostics(
       cell,
-      diagnostics.filter(diagnostic => diagnostic.fileName === cell.path)
+      diagnostics.filter(diagnostic => diagnostic.fileName === cell.path),
+      layout
     )
   );
   const sharedProblems = layout.sharedModules.flatMap(module => {
@@ -717,7 +720,8 @@ function placeDiagnostics(
  */
 function placeCellDiagnostics(
   cell: ProgramCell,
-  diagnostics: readonly TypeScriptDiagnostic[]
+  diagnostics: readonly TypeScriptDiagnostic[],
+  layout: NotebookProgram
 ): readonly CompileProblem[] {
   const {module} = cell;
   if (module.kind === 'source' || module.kind === 'text') {
@@ -726,7 +730,16 @@ function placeCellDiagnostics(
     return diagnostics.map((diagnostic): CompileProblem => {
       const from = mapOffset(Math.max(diagnostic.pos, 0));
       const range = computeRange(lineStarts, from, Math.max(from, mapOffset(diagnostic.end)));
-      return {kind: 'cell', cell: cell.name, range, ...describeDiagnostic(diagnostic)};
+      const problem: CompileProblem = {
+        kind: 'cell',
+        cell: cell.name,
+        range,
+        ...describeDiagnostic(diagnostic)
+      };
+      // A text cell's code is copied into its module, so a fix's edits there don't map back as they are.
+      return module.kind === 'source'
+        ? withFixes(problem, computeTypeScriptFixes(diagnostic, cell, layout))
+        : problem;
     });
   }
   const isGenerated = diagnostics.some(diagnostic => {
@@ -763,6 +776,11 @@ function describeNotebookDiagnostic(
     return message;
   }
   return `${specifier} has a problem: ${message}`;
+}
+
+/** A problem with its fixes, or as it is when it has none, so a problem without one carries no key. */
+function withFixes(problem: CompileProblem, fixes: readonly ProblemFix[]): CompileProblem {
+  return fixes.length === 0 ? problem : {...problem, fixes};
 }
 
 function describeDiagnostic(

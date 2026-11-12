@@ -19,6 +19,7 @@ export type {
   DependencyResolution,
   DependencyResolver,
   PackageFailure,
+  ProblemFix,
   ProblemSeverity,
   ValueExports
 } from '#/types/compile.ts';

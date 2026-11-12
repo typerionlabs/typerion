@@ -1,4 +1,4 @@
-import type {CompileProblem, ProblemSeverity} from '@typerionlabs/compiler';
+import type {CompileProblem, ProblemFix, ProblemSeverity} from '@typerionlabs/compiler';
 
 /*
  * Types.
@@ -14,6 +14,8 @@ export type CellProblem = {
   readonly message: string;
   /** TypeScript's own code, as `TS2322`, or `undefined` for the compiler's own problems. */
   readonly code: string | undefined;
+  /** The ways to fix it, each named by its whole title. */
+  readonly fixes?: readonly ProblemFix[];
 };
 
 /*
@@ -44,17 +46,16 @@ export function computeCellProblems(
     const from = computeOffset(lineStarts, source.length, range.line, range.column);
     const to = Math.max(from, computeOffset(lineStarts, source.length, range.endLine, range.endColumn));
     const code = TYPESCRIPT_CODE.exec(problem.code)?.[1];
-    return [
-      {
-        from,
-        to,
-        line: range.line,
-        column: range.column,
-        severity: problem.severity,
-        message: problem.message,
-        code: code === undefined ? undefined : `TS${code}`
-      }
-    ];
+    const placed: CellProblem = {
+      from,
+      to,
+      line: range.line,
+      column: range.column,
+      severity: problem.severity,
+      message: problem.message,
+      code: code === undefined ? undefined : `TS${code}`
+    };
+    return [problem.fixes === undefined ? placed : {...placed, fixes: problem.fixes}];
   });
 }
 

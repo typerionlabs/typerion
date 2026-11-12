@@ -12,7 +12,7 @@ import {
   consumePythonRange,
   withPythonWorkspace
 } from '#/pythonChecker/pythonWorkspace.ts';
-import type {SourceProblem} from '#/types/compile.ts';
+import type {ProblemFix, SourceProblem} from '#/types/compile.ts';
 import type {CellSpan} from '#/types/language.ts';
 import type {
   PythonChecker,
@@ -23,7 +23,7 @@ import type {
   PythonSharedTypes
 } from '#/types/python.ts';
 import init, {Position, Severity} from '#/vendor/ty/ty_wasm.js';
-import type {Diagnostic, FileHandle, LocationLink, Workspace} from '#/vendor/ty/ty_wasm.js';
+import type {CodeAction, Diagnostic, FileHandle, LocationLink, Workspace} from '#/vendor/ty/ty_wasm.js';
 
 /*
  * Types.
@@ -60,6 +60,25 @@ const MISSING_CELL_SUBMODULE = /^Module `cell` has no member `([^`]+)`/;
 
 /** A name a Python cell imports that its cell doesn't share, which stops a run as it always has. */
 const UNSHARED_CODE = 'py-unshared';
+
+/** The most of ty's fixes a problem offers, so a common name's many homes don't bury the message. */
+const MAX_CHECKER_FIXES = 3;
+
+/**
+ * Fixes that would write the checker or the notebook's internals into the cell: a `ty: ignore` comment,
+ * or an import from `_cell`, which holds each cell's code beside the `cell` its importers read.
+ */
+const HIDDEN_FIX_PATTERN = /ty: ignore|\b_cell\./;
+
+/**
+ * ty's titles for its import fixes: `import pathlib.Path` for a name, `import pathlib` for a module, and
+ * for qualifying a name, `qualify math.sqrt`.
+ */
+const IMPORT_TITLE_PATTERN = /^import ([\w.]+)\.(\w+)$/;
+
+const MODULE_IMPORT_TITLE_PATTERN = /^import ([\w.]+)$/;
+
+const QUALIFY_TITLE_PATTERN = /^qualify ([\w.]+)$/;
 
 /** The module that holds what other cells share, `cell.<name>`. */
 const CELL_MODULE = 'cell';
@@ -261,7 +280,12 @@ function readCellProblems(
       const severity = computeProblemSeverity(diagnostic.severity());
       const unshared = rewordUnshared(message, project);
       const code = unshared === undefined ? `${PYTHON_TYPE_CODE_PREFIX}${diagnostic.id()}` : UNSHARED_CODE;
-      return [{cell, span, severity, code, message: `${unshared ?? message} (${diagnostic.id()})`}];
+      const problem = {cell, span, severity, code, message: `${unshared ?? message} (${diagnostic.id()})`};
+      const fixes =
+        unshared === undefined
+          ? readCheckerFixes(workspace.codeActions(handle, diagnostic) ?? [], lines)
+          : readShareFixes(message, project);
+      return [fixes.length === 0 ? problem : {...problem, fixes}];
     });
   } finally {
     for (const diagnostic of diagnostics) {
@@ -290,6 +314,62 @@ function checkIsLeftOut(
 }
 
 /** ty's words for a name a Python cell doesn't share, said as the notebook's rule. */
+/** Sharing the name a cell keeps to itself, from that cell. */
+function readShareFixes(message: string, project: PythonProject): readonly ProblemFix[] {
+  const member = readMissingMember(message, project);
+  if (member === undefined || member.isShared) {
+    return [];
+  }
+  const {owner, name} = member;
+  return [{kind: 'share', title: `Add ${name} to __all__ in ${owner}`, cell: owner, name}];
+}
+
+/**
+ * ty's own fixes for a diagnostic, preferred first and a few at most, each an edit to the cell. A fix
+ * that would write ty's own markers or Typerion's private module into the cell is left out.
+ * @sideEffect Frees `actions`.
+ */
+function readCheckerFixes(actions: readonly CodeAction[], lines: readonly CellSpan[]): readonly ProblemFix[] {
+  try {
+    return actions
+      .filter(action => !action.edits.some(edit => HIDDEN_FIX_PATTERN.test(edit.new_text)))
+      .toSorted((left, right) => Number(right.preferred) - Number(left.preferred))
+      .flatMap((action): readonly ProblemFix[] => {
+        const edits = action.edits.map(edit => {
+          const span = consumePythonRange(edit.range, lines);
+          return span === undefined ? undefined : {...span, insert: edit.new_text};
+        });
+        const placed = edits.filter(edit => edit !== undefined);
+        const title = rewordFixTitle(action.title);
+        return title !== undefined && placed.length === edits.length && placed.length > 0
+          ? [{kind: 'edit', title, edits: placed}]
+          : [];
+      })
+      .slice(0, MAX_CHECKER_FIXES);
+  } finally {
+    for (const action of actions) {
+      action.free();
+    }
+  }
+}
+
+/**
+ * ty's fix title in the editor's words, `Import Path from pathlib`, `Import pathlib` or `Write math.sqrt`,
+ * or none for a kind of fix the editor doesn't offer.
+ */
+function rewordFixTitle(title: string): string | undefined {
+  const [, module, name] = IMPORT_TITLE_PATTERN.exec(title) ?? [];
+  if (module !== undefined && name !== undefined) {
+    return `Import ${name} from ${module}`;
+  }
+  const wholeModule = MODULE_IMPORT_TITLE_PATTERN.exec(title)?.[1];
+  if (wholeModule !== undefined) {
+    return `Import ${wholeModule}`;
+  }
+  const qualified = QUALIFY_TITLE_PATTERN.exec(title)?.[1];
+  return qualified === undefined ? undefined : `Write ${qualified}`;
+}
+
 function rewordUnshared(message: string, project: PythonProject): string | undefined {
   const member = readMissingMember(message, project);
   if (member === undefined || member.isShared) {

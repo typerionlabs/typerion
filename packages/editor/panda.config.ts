@@ -84,7 +84,10 @@ export default defineConfig({
           problems: {
             block: {value: '{spacing.2}'},
             gap: {value: '{spacing.1.5}'},
-            column: {value: '{spacing.2}'}
+            column: {value: '{spacing.2}'},
+            // Stacked buttons stand a finger's reach apart on a touch screen, so no tap lands on the
+            // wrong one: the touch target less a small control's height, 44 px less 28.
+            coarseRow: {value: '{spacing.4}'}
           },
           output: {
             DEFAULT: {value: '{spacing.3}'},

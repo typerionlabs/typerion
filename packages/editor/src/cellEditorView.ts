@@ -36,7 +36,7 @@ import {sqlCompletionSource} from '#/sqlCompletion.ts';
 import {symbolReferences} from '#/symbolReferences.ts';
 import {symbolRename} from '#/symbolRename.ts';
 import type {Announce, CellLanguageService, CompletionSourceMode} from '#/types/language.ts';
-import type {CellSourceView} from '#/types/source.ts';
+import type {CellEditorLinks, CellSourceView} from '#/types/source.ts';
 import {readEntryColumn, VIM_ENTER_EVENT} from '#/vimCells.ts';
 import type {VimEntry} from '#/vimCells.ts';
 import {css} from '#styled-system/css/index.js';
@@ -49,7 +49,8 @@ import {token} from '#styled-system/tokens/index.js';
 /** A mounted editor, driven through plain calls rather than CodeMirror's types. */
 export type CellEditorView = CellSourceView & {
   readonly relabel: (label: string) => void;
-  readonly showProblems: (problems: readonly CellProblem[]) => void;
+  /** Underlines `problems`, each offering its fixes in its tooltip when `applyFix` is given. */
+  readonly showProblems: (problems: readonly CellProblem[], applyFix: CellEditorLinks['onApplyFix']) => void;
   /** Undefined keeps native editing read-only without replacing the document or history. */
   readonly setKeyBindings: (bindings: Extension | undefined) => void;
   readonly destroy: () => void;
@@ -222,8 +223,10 @@ export function createCellEditorView(options: {
       view.dispatch({effects: keyBindingsCompartment.reconfigure(computeKeyBindings(bindings))});
       appliedKeyBindings = bindings;
     },
-    showProblems: problems =>
-      view.dispatch(setDiagnostics(view.state, computeDiagnostics(problems, view.state.doc.length))),
+    showProblems: (problems, applyFix) =>
+      view.dispatch(
+        setDiagnostics(view.state, computeDiagnostics(problems, view.state.doc.length, applyFix))
+      ),
     applyEdits: edits => view.dispatch({changes: [...edits], userEvent: 'input.rename'}),
     reveal: (span, intent, announcement) => {
       const length = view.state.doc.length;
@@ -321,16 +324,28 @@ function computeLabel(label: string) {
   return EditorView.contentAttributes.of({'aria-label': label});
 }
 
-/** Problems from a check of older text are clamped to the text as it stands. */
-function computeDiagnostics(problems: readonly CellProblem[], length: number): Diagnostic[] {
+/**
+ * Problems from a check of older text are clamped to the text as it stands. Each fix is a button in the
+ * underline's tooltip, named by its whole title, as the problem list names it.
+ */
+function computeDiagnostics(
+  problems: readonly CellProblem[],
+  length: number,
+  applyFix: CellEditorLinks['onApplyFix']
+): Diagnostic[] {
   return problems.map(problem => {
     const from = Math.min(problem.from, length);
+    const actions = (applyFix === undefined ? [] : (problem.fixes ?? [])).map(fix => ({
+      name: fix.title,
+      apply: () => applyFix?.(problem, fix)
+    }));
     return {
       from,
       to: Math.min(Math.max(problem.to, from), length),
       severity: problem.severity,
       message: problem.message,
-      source: problem.code
+      source: problem.code,
+      actions
     };
   });
 }

@@ -2,6 +2,7 @@ import type {LockEcosystem, LockTables, Notebook, PublishedNotebookSnapshot} fro
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 
 import type {
+  CellEdit,
   CellSpan,
   LanguageCompletionItem,
   TypeScriptCompletionList,
@@ -9,7 +10,8 @@ import type {
   TypeScriptLocation,
   TypeScriptPosition,
   TypeScriptRename,
-  TypeScriptSignatureHelp
+  TypeScriptSignatureHelp,
+  TypeScriptTextEdit
 } from '#/types/language.ts';
 
 /*
@@ -44,10 +46,19 @@ export type CellRange = {
  * A problem in the editor's words. A cell's has a range, or none for the cell as a whole. Its code is
  * namespaced by the checker that found it, as `ts2322`, or plain for the compiler's own.
  */
+/**
+ * One way to fix a problem, named by its whole title: edits to the problem's own cell, such as an import
+ * of the name it lacks, or sharing a name from the cell that keeps it to itself.
+ */
+export type ProblemFix =
+  | {readonly kind: 'edit'; readonly title: string; readonly edits: readonly CellEdit[]}
+  | {readonly kind: 'share'; readonly title: string; readonly cell: string; readonly name: string};
+
 export type CompileProblem = {
   readonly severity: ProblemSeverity;
   readonly code: string;
   readonly message: string;
+  readonly fixes?: readonly ProblemFix[];
 } & (
   | {readonly kind: 'cell'; readonly cell: string; readonly range: CellRange | undefined}
   | {readonly kind: 'notebook'}
@@ -60,6 +71,7 @@ export type SourceProblem = {
   readonly severity: ProblemSeverity;
   readonly code: string;
   readonly message: string;
+  readonly fixes?: readonly ProblemFix[];
 };
 
 /**
@@ -187,4 +199,9 @@ export type TypeScriptDiagnostic = {
   readonly category: 0 | 1 | 2 | 3;
   readonly text: string;
   readonly messageChain?: readonly TypeScriptDiagnostic[];
+  /** The language service's fixes, each only edits to this diagnostic's own file. */
+  readonly fixes?: readonly TypeScriptFix[];
 };
+
+/** A language service fix, as it titles it, with its edits to one file. */
+export type TypeScriptFix = {readonly title: string; readonly edits: readonly TypeScriptTextEdit[]};

@@ -103,7 +103,7 @@ export function CellView(props: {
       <div className={cellBody}>
         <div className={cellSource}>
           {renderSource(links)}
-          <ProblemList problems={problems} onReveal={onRevealProblem} />
+          <ProblemList problems={problems} onReveal={onRevealProblem} onApplyFix={links.onApplyFix} />
         </div>
         <CellOutputArea
           cellName={sourceCell.name}
@@ -235,7 +235,7 @@ function TextCellView(props: CellViewProps) {
         <div className={cellBody}>
           <div className={cellSource}>
             {renderSource({...links, onRun: finishEditing, onViewChange: handleViewChange})}
-            <ProblemList problems={problems} onReveal={onRevealProblem} />
+            <ProblemList problems={problems} onReveal={onRevealProblem} onApplyFix={links.onApplyFix} />
           </div>
           <section className={output} aria-label={`Output of cell ${cellName}`}>
             <span className={outputLabel}>Output</span>
@@ -255,7 +255,7 @@ function TextCellView(props: CellViewProps) {
           >
             {prose}
           </div>
-          <ProblemList problems={problems} onReveal={onRevealProblem} />
+          <ProblemList problems={problems} onReveal={onRevealProblem} onApplyFix={links.onApplyFix} />
           {runOutput}
         </div>
       )}
@@ -382,10 +382,12 @@ function StatusText({status}: {status: CellStatus}) {
 /** The cell's problems as text, readable without hovering an underline, which touch screens can't do. */
 function ProblemList({
   problems,
-  onReveal
+  onReveal,
+  onApplyFix
 }: {
   problems: readonly CellProblem[];
   onReveal: ((problem: CellProblem) => void) | undefined;
+  onApplyFix: CellEditorLinks['onApplyFix'];
 }) {
   if (problems.length === 0) {
     return undefined;
@@ -410,6 +412,15 @@ function ProblemList({
           </span>
           <span>{problem.message}</span>
           {problem.code !== undefined && <span className={problemCode}>{problem.code}</span>}
+          {onApplyFix !== undefined && (problem.fixes ?? []).length > 0 && (
+            <span className={problemFixes}>
+              {(problem.fixes ?? []).map(fix => (
+                <Button key={fix.title} size="sm" onPress={() => onApplyFix(problem, fix)}>
+                  {fix.title}
+                </Button>
+              ))}
+            </span>
+          )}
         </li>
       ))}
     </ul>
@@ -581,7 +592,8 @@ const problemList = css({
   borderTopWidth: 'control',
   borderTopStyle: 'solid',
   borderTopColor: 'border',
-  fontSize: 'code'
+  fontSize: 'code',
+  _pointerCoarse: {gap: 'problems.coarseRow'}
 });
 
 const problemItem = css({
@@ -592,12 +604,22 @@ const problemItem = css({
   color: 'text',
   // A type mismatch's message spans lines, with its detail under it.
   whiteSpace: 'pre-wrap',
-  overflowWrap: 'anywhere'
+  overflowWrap: 'anywhere',
+  _pointerCoarse: {rowGap: 'problems.coarseRow'}
 });
 
 const problemLocation = css({fontFamily: 'code', color: 'danger'});
 
 const problemCode = css({fontFamily: 'code', color: 'text.muted'});
+
+/** A problem's fixes, on their own row under its message, wrapping as the width allows. */
+const problemFixes = css({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 'problems.gap',
+  flexBasis: 'fill',
+  _pointerCoarse: {rowGap: 'problems.coarseRow'}
+});
 
 const output = css({
   display: 'flex',

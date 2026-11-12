@@ -38,6 +38,7 @@ import {NotebookHero} from '#/NotebookHero.tsx';
 import {createNotebookLanguage} from '#/notebookLanguage.ts';
 import type {LanguagePage} from '#/notebookLanguage.ts';
 import type {NotebookText} from '#/notebookText.ts';
+import {applyProblemFix} from '#/problemFixes.ts';
 import {prepareArticleText} from '#/readerPreparation.ts';
 import {
   changeReaderControl,
@@ -629,7 +630,13 @@ export function NotebookView({
         languageService: checkHasLanguageService(cell.language) ? language.forCell(row.id) : undefined,
         onViewChange: view => editors.attach(cell.name, view),
         onFocusRequested: () => editors.focusOnLoad(cell.name),
-        subscribeToReveals: listener => editors.subscribeToReveals(cell.name, listener)
+        subscribeToReveals: listener => editors.subscribeToReveals(cell.name, listener),
+        onApplyFix: (_problem, fix) =>
+          applyProblemFix(
+            {...languagePage, readCheckedSource: name => selectCell(store.getState(), name)?.checked?.source},
+            cell.name,
+            fix
+          )
       }}
       authoring={cellAuthoring}
       addedProblems={{prose: text?.cells.get(row.id), query: queryProblems.get(cell.name)}}
