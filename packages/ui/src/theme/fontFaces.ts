@@ -74,8 +74,10 @@ const WEB_FACES: Readonly<Record<string, readonly WebFace[]>> = {
 };
 
 /**
- * The system fonts a fallback is made from: Arial on Windows, macOS and iOS, and Roboto on Android. A
- * device without one skips its face. Each weight is sized by its own width, since a bold face is wider.
+ * The system fonts a fallback is made from: Arial on Windows, macOS and iOS, Liberation Sans in Arial's
+ * place on Linux, and Roboto on Android. A device without one skips its face. Liberation Sans shares
+ * Arial's letter widths, so one size fits both. Each weight is sized by its own width, since a bold face
+ * is wider.
  * The widths are `@capsizecss/unpack`'s, read from macOS's Arial and Google Fonts' Roboto.
  */
 const SYSTEM_FONTS: readonly SystemFont[] = [
@@ -83,8 +85,11 @@ const SYSTEM_FONTS: readonly SystemFont[] = [
     name: 'Arial',
     unitsPerEm: 2048,
     faces: {
-      400: {localNames: ['Arial', 'ArialMT'], xWidthAvg: 913},
-      600: {localNames: ['Arial Bold', 'Arial-BoldMT'], xWidthAvg: 983}
+      400: {localNames: ['Arial', 'ArialMT', 'Liberation Sans', 'LiberationSans'], xWidthAvg: 913},
+      600: {
+        localNames: ['Arial Bold', 'Arial-BoldMT', 'Liberation Sans Bold', 'LiberationSans-Bold'],
+        xWidthAvg: 983
+      }
     }
   },
   {

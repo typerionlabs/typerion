@@ -23,6 +23,9 @@ const HEIGHT_TOLERANCE_PX = 1;
 
 const FALLBACK_FAMILY = /^(.+) Fallback (.+)$/;
 
+/** Linux's usual Arial, with Arial's letter widths, so a face sized from Arial fits it too. */
+const LINUX_ARIAL = /local\('Liberation Sans( Bold)?'\)/;
+
 /*
  * Tests.
  */
@@ -55,6 +58,17 @@ for (const [fallbackFamily, rules] of Object.entries(FONT_FACES)) {
     });
   }
 }
+
+test('every fallback sized from Arial also names Linux’s Arial, so a Linux page keeps its lines', () => {
+  const arialFaces = Object.entries(FONT_FACES)
+    .filter(([family]) => FALLBACK_FAMILY.exec(family)?.[2] === 'Arial')
+    .flatMap(([, rules]) => (Array.isArray(rules) ? rules : [rules]));
+
+  expect(arialFaces).not.toHaveLength(0);
+  for (const face of arialFaces) {
+    expect(String(face.src)).toMatch(LINUX_ARIAL);
+  }
+});
 
 /*
  * Helpers.
