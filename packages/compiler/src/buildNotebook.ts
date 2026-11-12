@@ -122,8 +122,9 @@ const SOURCE_EXTENSION_PATTERN = /\.tsx?$/;
 const MAX_CHECK_ROUNDS = 3;
 
 /**
- * Builds a notebook: every problem, in the cell it's in, and the JavaScript of each cell that runs when
- * none is an error.
+ * Builds a notebook: every problem, in the cell it's in, and the JavaScript of each cell. A cell whose
+ * own error stops it still builds, so the cells that don't read it can run. Only a problem that stops
+ * every cell leaves the build out.
  * @sideEffect Async: runs the compiler, and asks `resolve` for each node the cells import.
  */
 export async function buildNotebook(
@@ -265,7 +266,7 @@ export async function buildNotebook(
       : {unimportedPins: {pypi: pythonPackages.unimportedRoots}}),
     ...(notebook.lock.imports === undefined && acquired.nodes.length === 0 ? {} : {importPins: acquired.pins})
   };
-  if (problems.some(checkStopsRun)) {
+  if (checkStopsBuild(problems, packageResults.packageFailures.length + failures.size)) {
     return {problems, built: undefined, ...packageResults};
   }
   const javascriptByCell = new Map(
@@ -302,6 +303,38 @@ export async function buildNotebook(
 /*
  * Helpers.
  */
+
+/**
+ * Whether `problem` keeps a run from starting what it's about: its cell, or the whole notebook for a
+ * notebook's own problem. ty's own Python diagnostics and a cell's import of code from a TypeScript
+ * cell only show, since the run fails that cell alone.
+ */
+export function checkStopsRun(problem: CompileProblem): boolean {
+  return (
+    problem.severity === 'error' &&
+    !problem.code.startsWith(PYTHON_TYPE_CODE_PREFIX) &&
+    problem.code !== CELL_CODE_IMPORT_CODE
+  );
+}
+
+/** The cells whose own problems stop them running, which a run leaves out with the cells that read them. */
+export function listStoppedCells(problems: readonly CompileProblem[]): ReadonlySet<string> {
+  return new Set(
+    problems.flatMap(problem => (problem.kind === 'cell' && checkStopsRun(problem) ? [problem.cell] : []))
+  );
+}
+
+/**
+ * Whether no cell of the notebook can run: a run-stopping problem is the notebook's own, or one stops a
+ * cell while something outside the notebook's cells failed to load, a package or an imported notebook,
+ * which leaves what the cells run with incomplete. A cell's own problem stops only that cell.
+ */
+function checkStopsBuild(problems: readonly CompileProblem[], loadFailureCount: number): boolean {
+  const stopping = problems.filter(checkStopsRun);
+  return (
+    stopping.some(problem => problem.kind === 'notebook') || (stopping.length > 0 && loadFailureCount > 0)
+  );
+}
 
 /**
  * Python's problems with TypeScript's stubs, checked as questions then read them, or `unstubbed`, the
@@ -710,18 +743,6 @@ function computeEmittedProblems(
       : [];
     return [...reserved, ...statement];
   });
-}
-
-/**
- * Whether `problem` keeps a notebook from building to run. ty's own Python diagnostics and a cell's
- * import of code from a TypeScript cell only show, since the run fails that cell alone.
- */
-function checkStopsRun(problem: CompileProblem): boolean {
-  return (
-    problem.severity === 'error' &&
-    !problem.code.startsWith(PYTHON_TYPE_CODE_PREFIX) &&
-    problem.code !== CELL_CODE_IMPORT_CODE
-  );
 }
 
 /**

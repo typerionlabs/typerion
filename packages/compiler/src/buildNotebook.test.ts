@@ -6,7 +6,7 @@ import type {CellPosition, LockEntry, Notebook} from '@typerionlabs/format';
 import {beforeAll, describe, expect, it, vi} from 'vite-plus/test';
 import type {Mock} from 'vite-plus/test';
 
-import {buildNotebook} from '#/buildNotebook.ts';
+import {buildNotebook, listStoppedCells} from '#/buildNotebook.ts';
 import {createCompileTools} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {createFakeFetch} from '#/fakeFetch.fixture.ts';
@@ -82,6 +82,12 @@ const TY_WASM_URL = new URL('./vendor/ty/ty.wasm', import.meta.url);
 
 /** Past the ceiling on one declaration file's size. */
 const TOO_LARGE_BYTES = 8_000_001;
+
+/**
+ * The fixtures no cell of which can run: one imports a notebook that failed to load, and one a package
+ * that did. Every other fixture's errors are its cells' own, which stop only those cells.
+ */
+const REFUSED_CASES: ReadonlySet<string> = new Set(['constants-import', 'npm-package-problems']);
 
 const resolveNode: DependencyResolver = specifier =>
   Promise.resolve(NODES.get(specifier) ?? {kind: 'missing'});
@@ -303,7 +309,30 @@ describe.shuffle('buildNotebook', () => {
     }
   );
 
-  it("builds a notebook whose Python cell has a type error, so it runs, but not one that doesn't share a name", async () => {
+  it('builds every cell beside a cell whose own errors stop it, and names only the stopped cells', async () => {
+    const notebook = readFencedNotebook([
+      "```ts {#broken}\nexport const count: number = 'many';\n```",
+      "```ts {#reads-broken}\nimport {count} from 'cell:broken';\nexport const twice = count * 2;\n```",
+      '```csv {#stars types="mass:number"}\nname,mass\nRigel,heavy\n```',
+      "```ts {#reads-stars}\nimport {rows} from 'cell:stars';\nexport const total = rows.length;\n```",
+      '```sql {#query}\nselect * from cell.mising\n```',
+      '```ts {#apart}\nexport const apart = 1;\n```'
+    ]);
+
+    const result = await buildNotebook(tools, notebook, resolveNode);
+
+    expect(listStoppedCells(result.problems)).toEqual(new Set(['broken', 'stars', 'query']));
+    expect([...(result.built?.javascriptByCell.keys() ?? [])]).toEqual([
+      'broken',
+      'reads-broken',
+      'stars',
+      'reads-stars',
+      'query',
+      'apart'
+    ]);
+  });
+
+  it("builds a notebook whose Python cell has a type error, so it runs, but stops a cell that reads a name another doesn't share", async () => {
     const source = (shared: string) =>
       [
         '---',
@@ -328,8 +357,10 @@ describe.shuffle('buildNotebook', () => {
     expect(built.problems).toMatchObject([
       {cell: 'derived', severity: 'error', code: 'ty-invalid-assignment'}
     ]);
-    expect(built.built).toBeDefined();
-    expect((await buildNotebook(tools, unshared, resolveNode)).built).toBeUndefined();
+    expect(listStoppedCells(built.problems)).toEqual(new Set());
+    expect(listStoppedCells((await buildNotebook(tools, unshared, resolveNode)).problems)).toEqual(
+      new Set(['derived'])
+    );
   });
 
   it('Python typed exports: follows Python imports and replaces types after a source edit', async () => {
@@ -368,7 +399,7 @@ describe.shuffle('buildNotebook', () => {
     const changed = await buildNotebook(tools, edited, resolveNode);
 
     expect(changed.problems).toMatchObject([{cell: 'use', severity: 'error'}]);
-    expect(changed.built).toBeUndefined();
+    expect(listStoppedCells(changed.problems)).toEqual(new Set(['use']));
     const repaired: Notebook = {
       ...edited,
       cells: edited.cells.map(cell =>
@@ -391,7 +422,7 @@ describe.shuffle('buildNotebook', () => {
         problem => problem.kind === 'cell' && problem.cell === 'use' && problem.severity === 'error'
       )
     ).toBe(true);
-    expect(missing.built).toBeUndefined();
+    expect(listStoppedCells(missing.problems)).toEqual(new Set(['use']));
   });
 
   it('Python review: keeps inferred types with their owners when keyword cell names swap', async () => {
@@ -492,7 +523,7 @@ describe.shuffle('buildNotebook', () => {
       expect(rejected.problems).toEqual(
         expect.arrayContaining([expect.objectContaining({cell: 'use', severity: 'error'})])
       );
-      expect(rejected.built).toBeUndefined();
+      expect(listStoppedCells(rejected.problems)).toEqual(new Set(['use']));
 
       const guarded: Notebook = {
         ...notebook,
@@ -554,7 +585,7 @@ describe.shuffle('buildNotebook', () => {
     expect(rejected.problems).toEqual(
       expect.arrayContaining([expect.objectContaining({cell: 'use', severity: 'error'})])
     );
-    expect(rejected.built).toBeUndefined();
+    expect(listStoppedCells(rejected.problems)).toEqual(new Set(['use']));
   });
 
   it('Python identity: preserves actual standard-library dates through containers', async () => {
@@ -593,7 +624,7 @@ describe.shuffle('buildNotebook', () => {
     );
     const rejected = await buildNotebook(tools, wrong, resolveNode);
     expect(rejected.problems).toMatchObject([{cell: 'use', severity: 'error'}]);
-    expect(rejected.built).toBeUndefined();
+    expect(listStoppedCells(rejected.problems)).toEqual(new Set(['use']));
   });
 
   it('Python TypedDict: replaces a field type after a source edit, without a run', async () => {
@@ -619,7 +650,7 @@ describe.shuffle('buildNotebook', () => {
     };
     const changed = await buildNotebook(tools, edited, resolveNode);
     expect(changed.problems).toMatchObject([{cell: 'use', severity: 'error'}]);
-    expect(changed.built).toBeUndefined();
+    expect(listStoppedCells(changed.problems)).toEqual(new Set(['use']));
   });
 
   it('uses Row indexed access, byKey and the names a key or set column derives, without erased blank types', async () => {
@@ -731,11 +762,7 @@ describe.shuffle('buildNotebook', () => {
       readFileSync(new URL(`${caseName}.expected.json`, FIXTURES), 'utf8')
     ) as Expected;
     expect(placeInFile(result, read.positions)).toEqual(expected);
-    if (result.problems.some(problem => problem.severity === 'error')) {
-      expect(result.built).toBeUndefined();
-    } else {
-      expect(result.built).toBeDefined();
-    }
+    expect(result.built === undefined).toBe(REFUSED_CASES.has(caseName));
   });
 
   it.each([
@@ -1028,7 +1055,7 @@ describe.shuffle('buildNotebook', () => {
         '`scale` in typerion:lab/peaks is TypeScript code, such as a function or a class, and only data crosses between R and TypeScript. Import a value it shares instead, or call it from a TypeScript cell.'
       ]
     ]);
-    expect(result.built).toBeUndefined();
+    expect(listStoppedCells(result.problems)).toEqual(new Set(['reader', 'plot']));
   });
 
   it("types a Python cell's import of a TypeScript cell's number and record, and flags a wrong use", async () => {
@@ -1206,7 +1233,7 @@ describe.shuffle('buildNotebook', () => {
 
     const result = await buildNotebook(tools, notebook, resolveNode);
 
-    expect(result.built).toBeUndefined();
+    expect(listStoppedCells(result.problems)).toEqual(new Set(['cell-1']));
     expect(result.problems).toMatchObject([
       {
         kind: 'cell',
@@ -1482,7 +1509,7 @@ describe('buildNotebook implicit packages', () => {
     if (codes.length === 0) {
       expect(result.built?.moduleUrlByPackage.get('react')).toBe('https://esm.sh/react@19.3.1?target=es2022');
     } else {
-      expect(result.built).toBeUndefined();
+      expect(listStoppedCells(result.problems)).toEqual(new Set(['cell-1']));
     }
   });
 

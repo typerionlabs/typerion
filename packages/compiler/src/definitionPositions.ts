@@ -47,11 +47,9 @@ export async function readDefinitionPositions(
     if (cell.module.kind !== 'source') {
       continue;
     }
+    // A cell whose JavaScript didn't read has an error that says so, and nothing to place.
     const module = modules.get(cell.name);
-    if (module === undefined) {
-      throw new Error(`The compiled cell ${cell.name} has no emitted export names.`);
-    }
-    if (module.exportNames.length > 0) {
+    if (module !== undefined && module.exportNames.length > 0) {
       positionsByCell.set(cell.name, readTypeScriptPositions(cell, module.exportNames, pending));
     }
   }

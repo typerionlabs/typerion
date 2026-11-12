@@ -1,6 +1,6 @@
 import {beforeAll, describe, expect, it} from 'vite-plus/test';
 
-import {buildNotebook} from '#/buildNotebook.ts';
+import {buildNotebook, listStoppedCells} from '#/buildNotebook.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {loadCompileTools} from '#/node.ts';
 import {
@@ -74,7 +74,7 @@ export const answer = secret;
           })
         ])
       );
-      expect(result.built).toBeUndefined();
+      expect(listStoppedCells(result.problems)).toEqual(new Set(['result']));
     }
   );
   it('refuses a cell reference that escapes a captured owner into root cells', async () => {

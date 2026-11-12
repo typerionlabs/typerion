@@ -124,6 +124,11 @@ export type PackageFailure = {
  */
 export type BuildResult = {
   readonly problems: readonly CompileProblem[];
+  /**
+   * Holds every cell that compiled, its own errors or not, which `listStoppedCells` names. Absent only
+   * when a problem stops every cell: the import graph's, the notebook's own, or one beside a package or
+   * an imported notebook that failed to load.
+   */
   readonly built: BuiltNotebook | undefined;
   /** Each package the build resolved that the notebook's lock doesn't pin yet, for the caller to merge. */
   readonly lockAdditions: LockTables;
