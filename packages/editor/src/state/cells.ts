@@ -120,13 +120,17 @@ export const cellsSlice = createSlice({
     builder.addCase(checkLanded, (state, action) => {
       for (const cell of Object.values(state.entities)) {
         const checked = readOwnEntry(action.payload.cells, cell.name);
-        // A cell whose check says what the last one did keeps it, so it doesn't draw again.
-        if (JSON.stringify(checked) !== JSON.stringify(cell.checked)) {
-          cellsAdapter.updateOne(state, {id: cell.name, changes: {checked}});
-        }
         const valueExports = readOwnEntry(action.payload.valueExports, cell.name) ?? cell.valueExports;
-        if (JSON.stringify(valueExports) !== JSON.stringify(cell.valueExports)) {
-          cell.valueExports = valueExports;
+        // A cell whose check says what the last one did keeps each part, so it doesn't draw again. One
+        // update holds both, since an update replaces the entry the loop holds.
+        const isCheckedNew = JSON.stringify(checked) !== JSON.stringify(cell.checked);
+        const isExportsNew = JSON.stringify(valueExports) !== JSON.stringify(cell.valueExports);
+        if (isCheckedNew || isExportsNew) {
+          const changes = {
+            checked: isCheckedNew ? checked : cell.checked,
+            valueExports: isExportsNew ? valueExports : cell.valueExports
+          };
+          cellsAdapter.updateOne(state, {id: cell.name, changes});
         }
       }
     });
