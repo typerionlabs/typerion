@@ -33,6 +33,7 @@ import type {DraftObservation} from '#/draftReadiness.ts';
 import {useEditor} from '#/EditorProvider.tsx';
 import {createEditorRegistry, type EditorRegistry} from '#/editorRegistry.ts';
 import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
+import {pinInstalledPackages} from '#/lib/pinInstalledPackages.ts';
 import {createSourceEditorSpanMapper} from '#/lib/sourceCoordinates.ts';
 import {TYPING_REGION} from '#/lib/typingRegion.ts';
 import {ModeSwitch} from '#/ModeSwitch.tsx';
@@ -357,7 +358,14 @@ export function NotebookView({
     host.sandboxSeparation,
     mode,
     host.packageStores,
-    readDataFile
+    readDataFile,
+    {
+      pin: pinInstalledPackages,
+      dispatch,
+      readNotebook: () => readNotebook(),
+      onEdit,
+      checkIsOpen: () => checkingRef.current.isOpen
+    }
   );
   const {hero, rows, text, queryProblems, packageProblems, references, preview, openingId, sourceNavigation} =
     useNotebookDocument(notebookId, notebook, editors, runtimeSession.runtimeRef, mode);

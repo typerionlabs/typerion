@@ -14,6 +14,7 @@ import {cdp, page, userEvent} from 'vitest/browser';
 import {AppProvider} from '#/AppProvider.tsx';
 import {createDeferred} from '#/async.fixture.ts';
 import {DraftPage} from '#/DraftPage.tsx';
+import {SAVE_DELAY_MS} from '#/draftSaver.ts';
 import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {NotebookView} from '#/NotebookView.tsx';
@@ -52,6 +53,23 @@ const LANGUAGE_FOCUS_TIMEOUT_MS = 5_000;
 const FAILED_VIEW_HEIGHT_PX = 600;
 const CITATION_MISS_PX = 4;
 const MODE_KEYS = '{ControlOrMeta>}e{/ControlOrMeta}';
+const SHA256 = /^[0-9a-f]{64}$/;
+const RUN_STAMP = /Ran at [\d.]+/;
+
+/**
+ * An R cell that installs glue from webR's build of CRAN, and stamps each run so a rerun can be told apart.
+ */
+const R_PINS_NOTEBOOK = `---
+typerion: 1
+title: 'R pins'
+summary: ''
+---
+
+\`\`\`r {#greet}
+library(glue)
+cat(glue("Ran at {as.numeric(Sys.time())}"))
+\`\`\`
+`;
 
 const SLIDER_SOURCE = [
   "import {slider} from 'typerion:input';",
@@ -1419,9 +1437,57 @@ export const value = peak;
   TEST_TIMEOUT_MS
 );
 
+test(
+  "an R cell's run pins what it installed in the saved lock, from Preview as from Edit, and a rerun saves nothing",
+  async () => {
+    const host = createMemoryHost({
+      sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`,
+      notebooks: {runnable: R_PINS_NOTEBOOK}
+    });
+    const screen = await render(
+      <AppProvider host={host} queryClient={new QueryClient()}>
+        <DraftPage id="runnable" />
+      </AppProvider>
+    );
+    await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+    await pressRunAll();
+
+    await expect
+      .poll(() => readSavedCranPins(host.store), {timeout: NATIVE_LOAD_TIMEOUT_MS})
+      .toEqual({
+        packages: {glue: {version: expect.any(String), sha256: expect.stringMatching(SHA256)}},
+        resolved: expect.objectContaining({
+          glue: {version: expect.any(String), sha256: expect.stringMatching(SHA256)}
+        })
+      });
+    const pinned = await readSavedCranPins(host.store);
+    await screen.getByRole('radio', {name: 'Edit', exact: true}).click();
+    await expect.poll(readRunStamp, {timeout: LOAD_TIMEOUT_MS}).toMatch(RUN_STAMP);
+    const firstStamp = readRunStamp();
+    await pressRunAll();
+    await expect.poll(readRunStamp, {timeout: LOAD_TIMEOUT_MS}).not.toBe(firstStamp);
+    await new Promise(resolve => setTimeout(resolve, 2 * SAVE_DELAY_MS));
+
+    expect(await readSavedCranPins(host.store)).toEqual(pinned);
+  },
+  NATIVE_TEST_TIMEOUT_MS
+);
+
 /*
  * Helpers.
  */
+
+function readRunStamp(): string | undefined {
+  return page.getByRole('region', {name: 'Output of cell greet'}).element().textContent.match(RUN_STAMP)?.[0];
+}
+
+async function readSavedCranPins(
+  store: NotebookStore
+): Promise<{readonly packages: unknown; readonly resolved: unknown} | undefined> {
+  const saved = await store.readSaved('runnable');
+  const lock = saved === undefined ? undefined : readNotebookFile(saved.text).notebook?.lock;
+  return lock === undefined ? undefined : {packages: lock.packages.cran, resolved: lock.resolved.cran};
+}
 
 async function renderAdjacentCitations() {
   const parsed = readNotebookFile(`---

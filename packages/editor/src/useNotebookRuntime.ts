@@ -8,6 +8,7 @@ import type {
   FileAnswer,
   PackageStores,
   RuntimeHost,
+  RuntimeMessage,
   SandboxSeparation,
   TablePage,
   TableQuery
@@ -17,6 +18,7 @@ import type {RefObject} from 'react';
 
 import {checkIsClockPlaying, startTicking} from '#/clockTicks.ts';
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
+import type {PinningPage} from '#/lib/pinInstalledPackages.ts';
 import {changeReaderControl, matchRows, pickRows} from '#/readerSession.ts';
 import {applyRuntimeMessage, askToStop, NO_RUN} from '#/runStates.ts';
 import {createRunStore, useRunValue} from '#/runStore.ts';
@@ -41,6 +43,7 @@ const PUBLISHED_PAGE_READS_NO_FILES = "A published page can't read a notebook's 
 /**
  * Starts the runtime once the returned `frameRef` and `listRef` are on the page, and stops it with them.
  * `readDataFile` reads one of the notebook's files from its store, and a page without one refuses them.
+ * `pinningPage` is the page whose lock pins what each R cell's run installed, with its pinner.
  * @sideEffect Starts and stops the runtime, observes the list's cells, and ticks playing clocks.
  */
 export function useNotebookRuntime(
@@ -48,7 +51,8 @@ export function useNotebookRuntime(
   separation: SandboxSeparation = 'host',
   presentation: NotebookMode,
   packageStores?: PackageStores,
-  readDataFile?: (sha256: string) => Promise<FileAnswer>
+  readDataFile?: (sha256: string) => Promise<FileAnswer>,
+  pinningPage?: PinningPage
 ): {
   readonly runs: RunStore;
   readonly runtimeRef: RefObject<RuntimeHost | undefined>;
@@ -87,6 +91,13 @@ export function useNotebookRuntime(
   const readStoredFile = useEffectEvent((sha256: string): Promise<FileAnswer> => {
     return (readDataFile ?? refuseFiles)(sha256);
   });
+  // An effect event too, so a new page each render never restarts the runtime.
+  const hearMessage = useEffectEvent((message: RuntimeMessage): void => {
+    if (message.type === 'cell-packages' && message.ecosystem === 'cran' && pinningPage !== undefined) {
+      pinningPage.pin(pinningPage, message.name, message.packages);
+    }
+    runs.update(current => applyRuntimeMessage(current, message));
+  });
   // The cells on screen. Every cell counts as on screen until the observer first says otherwise.
   const [cellsOnScreen, setCellsOnScreen] = useState<ReadonlySet<string> | undefined>(undefined);
   useEffect(() => {
@@ -95,17 +106,12 @@ export function useNotebookRuntime(
       throw new Error('A notebook rendered without its runtime frame.');
     }
     // A sandbox origin the runtime refuses is the host's mistake, so it throws to the host's error page.
-    const runtime = createRuntimeHost(
-      frame,
-      sandboxOrigin,
-      message => runs.update(current => applyRuntimeMessage(current, message)),
-      {
-        theme: readFrameTheme(),
-        separation,
-        packageStores: packageStoreR === undefined ? undefined : {r: packageStoreR},
-        readDataFile: sha256 => readStoredFile(sha256)
-      }
-    );
+    const runtime = createRuntimeHost(frame, sandboxOrigin, message => hearMessage(message), {
+      theme: readFrameTheme(),
+      separation,
+      packageStores: packageStoreR === undefined ? undefined : {r: packageStoreR},
+      readDataFile: sha256 => readStoredFile(sha256)
+    });
     runtimeRef.current = runtime;
     restartingRef.current?.resolve(runtime);
     restartingRef.current = undefined;

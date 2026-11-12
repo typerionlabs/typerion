@@ -1,7 +1,58 @@
 import {quoteAuthorText} from '@typerionlabs/format';
-import type {Notebook} from '@typerionlabs/format';
+import type {Lock, LockEntry, Notebook} from '@typerionlabs/format';
+import type {RuntimeMessage} from '@typerionlabs/runtime';
+import {listRPackages} from '@typerionlabs/runtime/r-packages';
 import {cranPinsSchema} from '@typerionlabs/runtime/schemas';
 import * as v from 'valibot';
+
+/*
+ * Types.
+ */
+
+/** What an R cell's run installed, each package at its version with its archive's SHA-256. */
+export type InstalledCranPackages = Extract<RuntimeMessage, {readonly type: 'cell-packages'}>['packages'];
+
+/*
+ * Constants.
+ */
+
+const NO_PINS: Readonly<Record<string, LockEntry>> = {};
+
+/*
+ * Helpers.
+ */
+
+/**
+ * The CRAN tables with what a cell's run installed that the lock lacks, or `undefined` when it lacks
+ * none. Every install joins `[resolved.cran]`, and one the cell's source loads also joins `[cran]`, as a
+ * Python cell's imports are its direct pins. A name the lock pins stays as written, since the runtime
+ * installs a pinned name at its pin or not at all. A cell of an imported notebook adds nothing, because
+ * its own lock governs it.
+ */
+export function computeCranPinUpdates(
+  notebook: Notebook,
+  cellName: string,
+  installed: InstalledCranPackages
+): Pick<Lock, 'packages' | 'resolved'> | undefined {
+  const cell = notebook.cells.find(candidate => candidate.name === cellName);
+  if (cell === undefined) {
+    return undefined;
+  }
+  const direct = notebook.lock.packages.cran ?? NO_PINS;
+  const resolved = notebook.lock.resolved.cran ?? NO_PINS;
+  const added = Object.entries(installed).filter(
+    ([name]) => !Object.hasOwn(direct, name) && !Object.hasOwn(resolved, name)
+  );
+  if (added.length === 0) {
+    return undefined;
+  }
+  const loaded = new Set(listRPackages(cell.source));
+  const pins = added.map(([name, {version, sha256}]) => [name, {version, sha256}] as const);
+  return {
+    packages: {cran: {...direct, ...Object.fromEntries(pins.filter(([name]) => loaded.has(name)))}},
+    resolved: {cran: {...resolved, ...Object.fromEntries(pins)}}
+  };
+}
 
 /**
  * The CRAN archives a notebook's R cells install, read from its lock: `undefined` when it has no R cell,
