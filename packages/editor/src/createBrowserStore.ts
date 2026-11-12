@@ -9,6 +9,7 @@ import type {Notebook} from '@typerionlabs/format';
 import {BROWSER_HOLDS_NO_FILES} from '@typerionlabs/runtime';
 import * as v from 'valibot';
 
+import {readLocal, readLocalKeys, removeLocal, writeLocal} from '#/lib/localStorage.ts';
 import {StoreRefusal} from '#/storeRefusal.ts';
 import type {NotebookOpening, NotebookStore, NotebookSummary, SaveAnswer} from '#/types/host.ts';
 
@@ -186,7 +187,7 @@ export function createBrowserStore(): NotebookStore {
     dropJournal: (id, journal) => {
       // Without Web Locks no page can tell another's journal from a live page's, so none is dropped.
       if (journal === undefined || checkHasPageLocks()) {
-        removeLocal(journal ?? journalKey(id, pageId));
+        forgetLocal(journal ?? journalKey(id, pageId));
       }
     },
     remove: async id => {
@@ -197,7 +198,7 @@ export function createBrowserStore(): NotebookStore {
       const prefix = `${JOURNAL_PREFIX}${id}:`;
       for (const key of readLocalKeys()) {
         if (key.startsWith(prefix)) {
-          removeLocal(key);
+          forgetLocal(key);
         }
       }
       updateKeptList(id, undefined);
@@ -232,7 +233,7 @@ function readKeptList(): readonly NotebookSummary[] {
 
 /** @sideEffect Writes `localStorage`, as best effort. */
 function writeKeptList(summaries: readonly NotebookSummary[]): void {
-  writeLocal(KEPT_LIST_KEY, JSON.stringify(summaries));
+  keepLocal(KEPT_LIST_KEY, JSON.stringify(summaries));
 }
 
 /**
@@ -268,9 +269,9 @@ function writeJournal(id: string, pageId: string, text: string, over: string): v
     return;
   }
   const key = journalKey(id, pageId);
-  writeLocal(key, JSON.stringify({text, over, at: Date.now()}));
+  keepLocal(key, JSON.stringify({text, over, at: Date.now()}));
   if (checkIsRetired(readLocal(retirement))) {
-    removeLocal(key);
+    forgetLocal(key);
   }
 }
 
@@ -316,7 +317,7 @@ async function takeJournals(
   // Without Web Locks, a journal another page may still own is never dropped.
   if (livePages !== undefined) {
     for (const entry of journals.filter(journal => !kept.includes(journal))) {
-      removeLocal(entry.key);
+      forgetLocal(entry.key);
     }
   }
   return kept;
@@ -352,39 +353,19 @@ function holdPageLock(pageId: string): void {
   }
 }
 
-/** None where storage is refused. */
-function readLocalKeys(): readonly string[] {
-  try {
-    return Array.from({length: localStorage.length}, (_, index) => localStorage.key(index) ?? '');
-  } catch {
-    return [];
-  }
-}
-
-/** `undefined` where storage is refused, as a sandboxed or locked-down page refuses it. */
-function readLocal(key: string): string | undefined {
-  try {
-    return localStorage.getItem(key) ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** @sideEffect Writes `localStorage`, or logs why it couldn't. */
-function writeLocal(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value);
-  } catch (error) {
-    console.warn(`This browser refused to keep ${key}: ${describeError(error)}`);
+function keepLocal(key: string, value: string): void {
+  const written = writeLocal(key, value);
+  if (written.outcome === 'refused') {
+    console.warn(`This browser refused to keep ${key}: ${describeError(written.error)}`);
   }
 }
 
-/** @sideEffect Writes `localStorage`, or logs why it couldn't. */
-function removeLocal(key: string): void {
-  try {
-    localStorage.removeItem(key);
-  } catch (error) {
-    console.warn(`This browser refused to forget ${key}: ${describeError(error)}`);
+/** @sideEffect Removes from `localStorage`, or logs why it couldn't. */
+function forgetLocal(key: string): void {
+  const removed = removeLocal(key);
+  if (removed.outcome === 'refused') {
+    console.warn(`This browser refused to forget ${key}: ${describeError(removed.error)}`);
   }
 }
 

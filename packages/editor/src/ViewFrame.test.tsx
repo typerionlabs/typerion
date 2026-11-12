@@ -170,6 +170,32 @@ test.each([
   TEST_TIMEOUT_MS
 );
 
+test(
+  'on a second visit at the same width, a view opens at the height it drew at, so its draw moves nothing',
+  async () => {
+    localStorage.clear();
+    const first = await renderRunnablePage(NOTEBOOK);
+    await expect.element(first.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await userEvent.click(first.getByRole('button', {name: 'Run cell sketch'}));
+    const drawn = first.getByTitle('View of cell sketch');
+    await vi.waitFor(() => expect(drawn.element().getBoundingClientRect().height).toBeGreaterThan(100));
+    const drawnHeight = drawn.element().getBoundingClientRect().height;
+    await first.unmount();
+
+    const second = await renderRunnablePage(NOTEBOOK);
+    await expect.element(second.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    const frame = second.getByTitle('View of cell sketch');
+    await vi.waitFor(() => expect(frame.element().getBoundingClientRect().height).toBe(drawnHeight));
+    const before = frame.element().getBoundingClientRect();
+    await userEvent.click(second.getByRole('button', {name: 'Run cell sketch'}));
+    await expectViewFrameText(frame, 'A drawing');
+    const after = frame.element().getBoundingClientRect();
+
+    expect({top: after.top, bottom: after.bottom}).toEqual({top: before.top, bottom: before.bottom});
+  },
+  TEST_TIMEOUT_MS
+);
+
 test.each(PHYSICAL_E_KEYS)(
   '$name physical E follows the host shortcut matcher from a view',
   async ({key, isMatch}) => {
