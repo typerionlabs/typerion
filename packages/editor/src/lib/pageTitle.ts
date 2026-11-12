@@ -20,7 +20,8 @@ const DIRECTION_CONTROLS = /[‪-‮⁦-⁩]/;
 /**
  * A page's title in the browser's tab and history: the page's own title, then the site's. The site's own
  * page is just its name. A title that turns its text around is set apart, so the site's name after it
- * still reads as the site's.
+ * still reads as the site's. A route's `head` ships on every first load and may import this module, so it
+ * imports nothing.
  */
 export function computePageTitle(title: string): string {
   const shown = title.trim() === '' ? UNTITLED : title.trim();

@@ -1,13 +1,13 @@
 import {ScriptOnce, useRouterState} from '@tanstack/react-router';
 import {createBrowserStore, LibraryIndex} from '@typerionlabs/editor/app';
 import type {EditorHost, IndexSection} from '@typerionlabs/editor/app';
+import {computePageTitle} from '@typerionlabs/editor/page-title';
 import {createLibraryResolver, LIBRARY_NODES, LIBRARY_SECTIONS} from '@typerionlabs/library';
 import type {LibraryNode, LibrarySection} from '@typerionlabs/library';
 import {parsePackageStores} from '@typerionlabs/runtime/schemas';
 import {createElement} from 'react';
 
 import {computeSandboxOrigin} from '#/lib/origins.ts';
-import {computePageTitle} from '#/lib/pageTitle.ts';
 
 /*
  * Helpers.

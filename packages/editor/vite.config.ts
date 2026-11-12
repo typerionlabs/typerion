@@ -39,6 +39,7 @@ const NODE_SUITES = [
   'src/runStates.test.ts',
   'src/schemas/readerBuild.test.ts',
   'src/lib/pageReload.test.ts',
+  'src/lib/pageTitle.test.ts',
   'src/readerPage.test.ts',
   'src/sqlCompletion.test.ts',
   'src/textValues.test.ts',

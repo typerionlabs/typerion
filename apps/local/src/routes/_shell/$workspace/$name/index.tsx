@@ -1,6 +1,6 @@
 import {createFileRoute, notFound} from '@tanstack/react-router';
+import {computePageTitle} from '@typerionlabs/editor/page-title';
 
-import {computePageTitle} from '#/lib/pageTitle.ts';
 import {LibraryPage} from '#/LibraryPage.tsx';
 import {PAGE_NOT_FOUND_TITLE, PageNotFound} from '#/PageNotFound.tsx';
 

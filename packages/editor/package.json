@@ -31,6 +31,7 @@
       "default": "./styled-system/jsx/*.js"
     },
     "./notebook-copy": "./src/notebookCopy.ts",
+    "./page-title": "./src/lib/pageTitle.ts",
     "./panda/*": "./dist/panda/*",
     "./patterns": {
       "types": "./styled-system/patterns/index.d.ts",
