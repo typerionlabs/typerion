@@ -1,0 +1,5 @@
+{
+  "code": "invalid-lock-entry",
+  "line": 11,
+  "message": "`data/A.csv` and `data/a.csv` differ only in case, so a downloaded folder can hold only one. Rename one of them."
+}

@@ -3,7 +3,7 @@ import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {describe, expect, it} from 'vite-plus/test';
 
 import {readNotebookFile, writeNotebookFile} from '#/index.ts';
-import type {Cell, LockTables, Notebook, NotebookWarning} from '#/index.ts';
+import type {Cell, Lock, LockTables, Notebook, NotebookWarning} from '#/index.ts';
 
 /*
  * Constants.
@@ -91,13 +91,19 @@ function toModelJson(notebook: Notebook, warnings: readonly NotebookWarning[]): 
     frontMatter: notebook.frontMatter,
     cells: notebook.cells.map(toCellJson),
     references: notebook.references,
-    lock: {
-      packages: toLockTablesJson(notebook.lock.packages),
-      resolved: toLockTablesJson(notebook.lock.resolved),
-      kept: notebook.lock.kept
-    },
+    lock: toLockJson(notebook.lock),
     warnings: warnings.map(({code, line, message}) => ({code, line, message}))
   };
+}
+
+/** The specification's model has `data` only when the notebook has files. */
+function toLockJson(lock: Lock): unknown {
+  const packages = toLockTablesJson(lock.packages);
+  const resolved = toLockTablesJson(lock.resolved);
+  if (lock.data === undefined) {
+    return {packages, resolved, kept: lock.kept};
+  }
+  return {packages, resolved, data: lock.data, kept: lock.kept};
 }
 
 function toCellJson(cell: Cell): unknown {

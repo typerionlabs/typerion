@@ -1,0 +1,5 @@
+{
+  "code": "invalid-lock-entry",
+  "line": 11,
+  "message": "`data/../secret.csv` has an empty, `.` or `..` part. Name each folder and then the file, such as `data/tables/stars.csv`."
+}

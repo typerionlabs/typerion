@@ -1,6 +1,7 @@
 import * as v from 'valibot';
 
 import {checkIsNodeSpecifier} from '#/cells/nodeSpecifier.ts';
+import {describeDataPathProblem, findDataPathCollision} from '#/dataPath.ts';
 import type {
   DataColumnType,
   Notebook,
@@ -8,6 +9,8 @@ import type {
   ReadPart,
   ResultColumnType
 } from '#/types/notebook.ts';
+
+export {findDataPathCollision, findDataPathProblem, MAX_DATA_PATH_LENGTH} from '#/dataPath.ts';
 
 /*
  * Constants.
@@ -30,11 +33,37 @@ export const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
 export const INVISIBLE_TEXT = /^[\s\p{Z}\p{Cf}\p{Cc}]*$/u;
 
+const DATA_NOT_TABLE =
+  'The lock\'s `data` is a table of file paths and their SHA-256s, such as `"data/stars.csv" = "<64 hex digits>"`.';
+
 /*
  * Schemas.
  */
 
 const sha256Schema = v.pipe(v.string(), v.regex(SHA256_PATTERN, 'is not 64 lowercase hex digits.'));
+
+/** A notebook's file, named relative to the notebook, whose problem names the path. */
+export const dataPathSchema = v.pipe(
+  v.string(),
+  v.rawCheck(({dataset, addIssue}) => {
+    const problem = dataset.typed ? describeDataPathProblem(dataset.value) : undefined;
+    if (problem !== undefined) {
+      addIssue({message: problem});
+    }
+  })
+);
+
+/** The lock's `[data]` table: each file's path to its SHA-256. */
+export const notebookDataPinsSchema = v.pipe(
+  v.custom<Record<string, unknown>>(checkIsPlainObject, DATA_NOT_TABLE),
+  v.rawCheck(({dataset, addIssue}) => {
+    const problem = dataset.typed ? findDataPinsProblem(dataset.value) : undefined;
+    if (problem !== undefined) {
+      addIssue({message: problem});
+    }
+  }),
+  v.record(v.string(), v.string())
+);
 
 export const PublishedNotebookSnapshotSchema = v.strictObject({
   source: v.string(),
@@ -42,7 +71,7 @@ export const PublishedNotebookSnapshotSchema = v.strictObject({
   manifest: v.pipe(
     v.array(
       v.strictObject({
-        path: v.string(),
+        path: dataPathSchema,
         sha256: sha256Schema,
         bytes: v.pipe(
           v.number(),
@@ -53,7 +82,15 @@ export const PublishedNotebookSnapshotSchema = v.strictObject({
     v.check(
       entries => entries.every((entry, index) => index === 0 || entries[index - 1].path < entry.path),
       'must have unique paths in ascending UTF-16 code-unit order.'
-    )
+    ),
+    v.rawCheck(({dataset, addIssue}) => {
+      const collision = dataset.typed
+        ? findDataPathCollision(dataset.value.map(({path}) => path))
+        : undefined;
+      if (collision !== undefined) {
+        addIssue({message: collision});
+      }
+    })
   )
 }) satisfies v.GenericSchema<unknown, PublishedNotebookSnapshot>;
 
@@ -196,6 +233,7 @@ export const notebookSchema = v.strictObject({
     packages: lockTablesSchema,
     resolved: resolvedLockTablesSchema,
     imports: v.optional(notebookImportPinsSchema),
+    data: v.optional(notebookDataPinsSchema),
     kept: v.record(v.string(), tomlValueSchema)
   })
 }) satisfies v.GenericSchema<unknown, Notebook>;
@@ -223,4 +261,20 @@ function createLockEcosystemSchema<const Schema extends v.GenericSchema>(entry: 
       v.check(entries => Object.keys(entries).length > 0, 'has no entries, so leave the ecosystem out.')
     )
   );
+}
+
+/** The first problem in source order: a path, then its hash, then a case collision. */
+function findDataPinsProblem(pins: Record<string, unknown>): string | undefined {
+  const paths = Object.getOwnPropertyNames(pins);
+  for (const path of paths) {
+    const pathProblem = describeDataPathProblem(path);
+    if (pathProblem !== undefined) {
+      return pathProblem;
+    }
+    const sha256: unknown = Reflect.get(pins, path);
+    if (typeof sha256 !== 'string' || !SHA256_PATTERN.test(sha256)) {
+      return `\`${path}\` needs its SHA-256 as 64 lowercase hex digits.`;
+    }
+  }
+  return findDataPathCollision(paths);
 }

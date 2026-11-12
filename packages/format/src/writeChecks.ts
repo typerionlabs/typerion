@@ -13,6 +13,8 @@ import type {LockTables, Notebook} from '#/types/notebook.ts';
 /** The front matter keys the format reads, which kept keys can't reuse. */
 const FRONT_MATTER_KEYS: ReadonlySet<string> = new Set(['typerion', 'title', 'summary', 'preview']);
 
+const PIN_TABLES = ['imports', 'data'] as const;
+
 /*
  * Helpers.
  */
@@ -52,18 +54,20 @@ export function checkReadsBack(notebook: Notebook, text: string): void {
       `The file would not read back, on line ${problem.line}: ${problem.message}`
     );
   }
-  if (!checkIsSameValue(read.notebook, omitEmptyImports(notebook))) {
+  if (!checkIsSameValue(read.notebook, omitEmptyPins(notebook))) {
     throw new NotebookWriteError('read-back-differs', 'The file would read back as a different notebook.');
   }
 }
 
-function omitEmptyImports(notebook: Notebook): Notebook {
-  const imports = notebook.lock.imports;
-  if (imports === undefined || Object.keys(imports).length !== 0) {
-    return notebook;
-  }
+/** A writer leaves out an empty pin table, so the file reads back without it. */
+function omitEmptyPins(notebook: Notebook): Notebook {
   const lock = {...notebook.lock};
-  delete lock.imports;
+  for (const table of PIN_TABLES) {
+    const pins = lock[table];
+    if (pins !== undefined && Object.keys(pins).length === 0) {
+      delete lock[table];
+    }
+  }
   return {...notebook, lock};
 }
 

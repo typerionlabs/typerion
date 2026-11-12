@@ -536,6 +536,9 @@ never by guessing from an import. A writer uses the tag `toml`.
 [imports]
 "typerion:milo/analysis" = "<64 lowercase hex digits>"
 
+[data]
+"data/stars.csv" = "<64 lowercase hex digits>"
+
 [npm]
 axios = "1.20.0"
 
@@ -558,6 +561,24 @@ rlang = "1.1.6"
   Each value must be the snapshot SHA-256 as 64 lowercase hex digits. A reader rejects malformed
   keys, values and non-table `imports` with `invalid-lock-entry`; it omits empty imports from the
   model. `imports` is reserved and must not appear among kept lock keys.
+- `[data]` pins the notebook's files: each key is a file's path relative to the notebook, and each
+  value is that file's SHA-256 as 64 lowercase hex digits. A cell reads a file by this path, so the
+  same text names the same bytes in a saved draft, a publication and a downloaded folder. A
+  notebook without `[data]` has no files. A reader omits an empty table from the model. `data` is
+  reserved and must not appear among kept lock keys.
+- A file's path follows one narrow rule, so a downloaded folder, `<name>/<name>.typerion.md` beside
+  `<name>/data/…`, unpacks the same on every system. The rule can only loosen later, since
+  loosening breaks no notebook but tightening would:
+  - It starts with `data/` and names folders and then a file, separated by `/`, with no empty,
+    `.` or `..` part.
+  - Each part holds only unaccented ASCII letters, digits, `.`, `_` and `-`, and doesn't start or
+    end with `.`. Windows drops a trailing dot, so `data/a.` would unpack as `data/a`.
+  - No part's stem, before its first `.`, is a Windows device name in any case: `con`, `prn`,
+    `aux`, `nul`, `com0` to `com9` or `lpt0` to `lpt9`.
+  - It is at most 200 characters.
+  - No two paths are equal ignoring ASCII case, and no path, ignoring ASCII case, is a folder
+    another path needs, as `data/a` beside `data/a/b.csv`.
+  - No two paths spell a folder differently, ignoring ASCII case.
 - `[npm]`, `[pypi]` and `[cran]` pin the packages cells import, by name.
 - `[resolved.npm]` and `[resolved.cran]` pin what those packages depend on.
 - `[resolved.pypi]` records the complete Python environment, including direct pins, with every version
@@ -582,25 +603,30 @@ The digest detects accidental edits and partial locks; it does not establish aut
 dependency completeness. Native micropip produces the resolved closure; at execution, the runtime
 remains authoritative for dependency, marker and version validation under PEP 508.
 
-| Problem                                       | Code                 | Example                  |
-| --------------------------------------------- | -------------------- | ------------------------ |
-| The block is not valid TOML                   | `lock-not-toml`      | `[npm`                   |
-| An ecosystem is not a table                   | `invalid-lock-entry` | `npm = "axios"`          |
-| An entry has no version text                  | `invalid-lock-entry` | `axios = 3`              |
-| A `sha256` is not 64 hex digits               | `invalid-lock-entry` | `sha256 = "XYZ"`         |
-| A root witness has another value or ecosystem | `invalid-lock-entry` | `root = false`           |
-| A closure digest is malformed or misplaced    | `invalid-lock-entry` | `closure_sha256 = "XYZ"` |
-| An import table or pin is malformed           | `invalid-lock-entry` | `imports = "x"`          |
+| Problem                                       | Code                 | Example                    |
+| --------------------------------------------- | -------------------- | -------------------------- |
+| The block is not valid TOML                   | `lock-not-toml`      | `[npm`                     |
+| An ecosystem is not a table                   | `invalid-lock-entry` | `npm = "axios"`            |
+| An entry has no version text                  | `invalid-lock-entry` | `axios = 3`                |
+| A `sha256` is not 64 hex digits               | `invalid-lock-entry` | `sha256 = "XYZ"`           |
+| A root witness has another value or ecosystem | `invalid-lock-entry` | `root = false`             |
+| A closure digest is malformed or misplaced    | `invalid-lock-entry` | `closure_sha256 = "XYZ"`   |
+| An import table or pin is malformed           | `invalid-lock-entry` | `imports = "x"`            |
+| A data table is not a table                   | `invalid-lock-entry` | `data = "x"`               |
+| A data path breaks the path rule              | `invalid-lock-entry` | `"data/../x.csv"`          |
+| A data hash is not 64 lowercase hex digits    | `invalid-lock-entry` | `"data/x.csv" = "XYZ"`     |
+| Two data paths collide in a downloaded folder | `invalid-lock-entry` | `data/A.csv`, `data/a.csv` |
 
 A TOML syntax error reports the line TOML names. Every other lock error reports the lock fence's
 opening line.
 
-A writer writes `imports`, then the ecosystems in the order `npm`, `pypi`, `cran`, then the
+A writer writes `imports`, then `data`, then the ecosystems in the order `npm`, `pypi`, `cran`, then the
 `resolved` tables in the same order, then the kept tables. Top-level values that aren't tables,
 which TOML must put before any table, come first. It sorts entries by name, by Unicode code point
 once lowercased, then by code point, so the order never depends on the runtime's locale and `R6`
-sorts among the lowercase names. It writes an entry with a hash or root witness as an inline table
-on one line, and every other package entry as a version string. A writer omits empty imports and
+sorts among the lowercase names. It sorts `data` paths by plain code point order, which for an
+ASCII path is also UTF-16 code-unit order. It writes an entry with a hash or root witness as an inline table
+on one line, and every other package entry as a version string. A writer omits empty imports, data and
 ecosystems, and leaves out the lock block when the lock is empty.
 
 ### Published notebook snapshots
@@ -609,7 +635,8 @@ A published notebook snapshot contains the exact raw notebook-file string as `so
 digest as `sha256`, and an attachment `manifest`. Each manifest entry is a strict object with a
 `path` string, a `sha256` of 64 lowercase hexadecimal digits, and a nonnegative safe-integer `bytes`
 count. The snapshot is also a strict object. Manifest paths must be unique and strictly ascending
-in UTF-16 code-unit order.
+in UTF-16 code-unit order, and follow the lock's path rule for `[data]`, case collisions included,
+so a manifest can't name a file its notebook couldn't.
 
 The snapshot digest is SHA-256 over the UTF-8 encoding of `JSON.stringify(source)`, one newline,
 and a compact JSON manifest array. Each entry's object keys appear in the fixed order `path`,
@@ -661,6 +688,8 @@ The schema holds what can be checked of one value alone:
   `closureSha256` is permitted only on a resolved Python entry with `isRoot: true`.
 - Import pins use canonical notebook specifiers and 64 lowercase hexadecimal digits. An empty
   `imports` mapping writes as omitted.
+- Data pins follow the path rule and use 64 lowercase hexadecimal digits. An empty `data` mapping
+  writes as omitted.
 - A title is `""` or holds something visible. A kept front matter value is text, a finite number, a
   boolean, `null`, or a list or plain mapping of them. A kept lock value is the same, without `null`
   and with dates.
@@ -805,6 +834,7 @@ otherwise.
 | `packages` | object | By ecosystem, then package name: `{"version", "sha256"}`.   |
 | `resolved` | object | The same, for the `[resolved.*]` tables.                    |
 | `imports`  | object | Optional published notebook specifiers and snapshot hashes. |
+| `data`     | object | Optional file paths and their SHA-256s.                     |
 | `kept`     | object | The kept tables and their values.                           |
 
 `sha256` is `null` for an entry with no hash. A resolved Python root has `isRoot: true` and may have

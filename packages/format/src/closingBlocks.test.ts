@@ -12,6 +12,65 @@ import type {Lock, LockEntry} from '#/types/notebook.ts';
 
 const LINE = 4;
 
+const HASH = 'a'.repeat(64);
+
+const OTHER_HASH = 'b'.repeat(64);
+
+/** 214 characters, with folders in the middle that the sentence leaves out. */
+const LONG_PATH = `data/${'tables/'.repeat(27)}q1/readings-2024.csv`;
+
+/** Each way a `[data]` table fails, with its sentence word for word. */
+const DATA_SENTENCES: readonly (readonly [source: string, sentence: string])[] = [
+  [
+    'data = "x"',
+    'The lock\'s `data` is a table of file paths and their SHA-256s, such as `"data/stars.csv" = "<64 hex digits>"`.'
+  ],
+  [
+    `[data]\n"stars.csv" = "${HASH}"`,
+    "`stars.csv` isn't in the notebook's `data/` folder. Name it from there, such as `data/stars.csv`."
+  ],
+  [
+    `[data]\n"data/../secret.csv" = "${HASH}"`,
+    '`data/../secret.csv` has an empty, `.` or `..` part. Name each folder and then the file, such as `data/tables/stars.csv`.'
+  ],
+  [
+    `[data]\n"data/My Data.csv" = "${HASH}"`,
+    "`data/My Data.csv` has a character a path here can't use. Use unaccented letters, digits, `.`, `_` and `-`, such as `data/My-Data.csv`."
+  ],
+  [
+    `[data]\n"data/.env" = "${HASH}"`,
+    '`data/.env` starts a part with a dot, which hides it in a downloaded folder. Drop the dot, such as `data/env`.'
+  ],
+  [
+    `[data]\n"data/stars." = "${HASH}"`,
+    '`data/stars.` ends a part with a dot, which Windows removes. Leave the dot off, such as `data/stars`.'
+  ],
+  [
+    `[data]\n"data/con.csv" = "${HASH}"`,
+    '`data/con.csv` is named `con`, which Windows keeps for a device. Rename it.'
+  ],
+  [
+    `[data]\n"${LONG_PATH}" = "${HASH}"`,
+    "`data/…/readings-2024.csv` is 214 characters, and a downloaded folder can't unpack more than 200 on Windows. Use a shorter path."
+  ],
+  [
+    `[data]\n"data/stars.csv" = "${HASH.toUpperCase()}"`,
+    '`data/stars.csv` needs its SHA-256 as 64 lowercase hex digits.'
+  ],
+  [
+    `[data]\n"data/A.csv" = "${HASH}"\n"data/a.csv" = "${HASH}"`,
+    '`data/A.csv` and `data/a.csv` differ only in case, so a downloaded folder can hold only one. Rename one of them.'
+  ],
+  [
+    `[data]\n"data/A/x.csv" = "${HASH}"\n"data/a/y.csv" = "${HASH}"`,
+    '`data/A/x.csv` and `data/a/y.csv` spell one folder two ways, so a downloaded folder can hold only one spelling. Spell it the same in both.'
+  ],
+  [
+    `[data]\n"data/a" = "${HASH}"\n"data/a/b.csv" = "${HASH}"`,
+    '`data/a` is a file, and `data/a/b.csv` needs a folder by that name, so a downloaded folder can hold only one. Rename one of them.'
+  ]
+];
+
 /*
  * Tests.
  */
@@ -238,6 +297,94 @@ dependency = {version = "2.0.0", sha256 = "${wheel}"}`,
     ]) {
       expect(v.safeParse(notebookSchema, withLock(packages, resolved)).success).toBe(false);
     }
+  });
+});
+
+describe('the data table', () => {
+  it('reads paths to hashes and is no kept table', () => {
+    expect(readLock(`[data]\n"data/stars.csv" = "${HASH}"`, LINE)).toEqual({
+      packages: {},
+      resolved: {},
+      data: {'data/stars.csv': HASH},
+      kept: {}
+    });
+  });
+
+  it('leaves out an empty table, so no table means no files', () => {
+    expect(readLock('[data]', LINE)).toEqual({packages: {}, resolved: {}, kept: {}});
+    expect(writeLock({packages: {}, resolved: {}, data: {}, kept: {}})).toBe('');
+  });
+
+  it('writes after imports and before the packages, in code point order', () => {
+    const lock: Lock = {
+      ...lockOf({axios: entry('1')}),
+      imports: {'typerion:milo/stars': HASH},
+      data: {'data/b.csv': HASH, 'data/B.csv': OTHER_HASH, 'data/a/z.csv': HASH}
+    };
+    expect(writeLock(lock)).toBe(
+      [
+        '[imports]',
+        `"typerion:milo/stars" = "${HASH}"`,
+        '',
+        '[data]',
+        `"data/B.csv" = "${OTHER_HASH}"`,
+        `"data/a/z.csv" = "${HASH}"`,
+        `"data/b.csv" = "${HASH}"`,
+        '',
+        '[npm]',
+        'axios = "1"'
+      ].join('\n')
+    );
+  });
+
+  it('pins one sentence for each of the twelve ways a data table fails', () => {
+    expect(DATA_SENTENCES).toHaveLength(12);
+    expect(new Set(DATA_SENTENCES.map(([, sentence]) => sentence)).size).toBe(12);
+  });
+
+  it.each(DATA_SENTENCES)('refuses %j, saying so', (source, message) => {
+    expect(() => readLock(source, LINE)).toThrow(
+      expect.objectContaining({code: 'invalid-lock-entry', line: LINE, message})
+    );
+  });
+
+  it('asks for a hash in words when the value is no text', () => {
+    expect(() => readLock('[data]\n"data/stars.csv" = 3', LINE)).toThrow(
+      expect.objectContaining({message: '`data/stars.csv` needs its SHA-256 as 64 lowercase hex digits.'})
+    );
+  });
+
+  it('keeps the table byte for byte through a notebook round trip', () => {
+    const text = [
+      '---',
+      'typerion: 1',
+      'title: "Stars"',
+      'summary: ""',
+      '---',
+      '',
+      '```toml {.lock}',
+      '[imports]',
+      `"typerion:milo/stars" = "${HASH}"`,
+      '',
+      '[data]',
+      `"data/stars.csv" = "${HASH}"`,
+      `"data/tables/b.json" = "${OTHER_HASH}"`,
+      '',
+      '[cran]',
+      'glue = "1.8.0"',
+      '```',
+      ''
+    ].join('\n');
+    const read = readNotebookFile(text);
+    if (read.notebook === undefined) {
+      throw new Error(`Expected the file to read, not ${read.problems[0].message}`);
+    }
+    expect(writeNotebookFile(read.notebook)).toBe(text);
+  });
+
+  it('refuses a model whose data table breaks the path rule', () => {
+    const lock = {packages: {}, resolved: {}, data: {'data/.env': HASH}, kept: {}};
+    expect(v.safeParse(notebookSchema.entries.lock, lock).success).toBe(false);
   });
 });
 

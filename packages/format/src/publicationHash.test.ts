@@ -79,22 +79,46 @@ describe('PublishedNotebookSnapshotSchema', () => {
         source: '',
         sha256: HASH_B,
         manifest: [
-          {path: 'z', sha256: HASH_A, bytes: 0},
-          {path: 'é', sha256: HASH_B, bytes: Number.MAX_SAFE_INTEGER},
-          {path: '🧭', sha256: HASH_A, bytes: 1}
+          {path: 'data/Z.csv', sha256: HASH_A, bytes: 0},
+          {path: 'data/a.csv', sha256: HASH_B, bytes: Number.MAX_SAFE_INTEGER},
+          {path: 'data/a/b.csv', sha256: HASH_A, bytes: 1}
         ]
       }).success
     ).toBe(true);
   });
 
+  it.each([
+    ['data/../secret.csv', [{path: 'data/../secret.csv', sha256: HASH_A, bytes: 0}]],
+    [
+      'differ only in case',
+      [
+        {path: 'data/A.csv', sha256: HASH_A, bytes: 0},
+        {path: 'data/a.csv', sha256: HASH_B, bytes: 0}
+      ]
+    ],
+    [
+      'spell one folder two ways',
+      [
+        {path: 'data/A/x.csv', sha256: HASH_A, bytes: 0},
+        {path: 'data/a/y.csv', sha256: HASH_B, bytes: 0}
+      ]
+    ],
+    [
+      'needs a folder by that name',
+      [
+        {path: 'data/a', sha256: HASH_A, bytes: 0},
+        {path: 'data/a/b.csv', sha256: HASH_B, bytes: 0}
+      ]
+    ]
+  ])('refuses a manifest path the lock would refuse, saying %s', (named, entries) => {
+    const parsed = v.safeParse(PublishedNotebookSnapshotSchema, {...snapshot, manifest: entries});
+    expect(parsed.issues?.[0].message).toContain(named);
+  });
+
   it('rejects unsorted and duplicate paths', () => {
     for (const entries of [
       [manifest[1], manifest[0]],
-      [manifest[0], manifest[0]],
-      [
-        {path: 'é', sha256: HASH_A, bytes: 0},
-        {path: 'z', sha256: HASH_B, bytes: 0}
-      ]
+      [manifest[0], manifest[0]]
     ]) {
       expect(v.safeParse(PublishedNotebookSnapshotSchema, {...snapshot, manifest: entries}).success).toBe(
         false

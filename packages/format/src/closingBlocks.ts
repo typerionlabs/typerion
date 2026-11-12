@@ -2,7 +2,7 @@ import {parse as parseToml, stringify as stringifyToml, TomlError} from 'smol-to
 import * as v from 'valibot';
 
 import {NotebookFileError, RESERVED_KEYS} from '#/problems.ts';
-import {notebookImportPinsSchema, SHA256_PATTERN} from '#/schemas/notebook.ts';
+import {notebookDataPinsSchema, notebookImportPinsSchema, SHA256_PATTERN} from '#/schemas/notebook.ts';
 import type {Lock, LockEcosystem, LockEntry, LockTables} from '#/types/notebook.ts';
 
 /*
@@ -20,6 +20,8 @@ const LOCK_ECOSYSTEMS: readonly LockEcosystem[] = ['npm', 'pypi', 'cran'];
 const RESOLVED_TABLE = 'resolved';
 
 const IMPORTS_TABLE = 'imports';
+
+const DATA_TABLE = 'data';
 
 /*
  * Schemas.
@@ -104,15 +106,16 @@ export function readLock(source: string, line: number): Lock {
     kept: Object.fromEntries(Object.entries(parsed).filter(([key]) => !checkIsReadLockKey(key)))
   };
   const imports = readImportPins(parsed[IMPORTS_TABLE], line);
-  if (imports === undefined) {
-    return lock;
-  }
-  return {...lock, imports};
+  const data = readDataPins(parsed[DATA_TABLE], line);
+  return withPins(withPins(lock, IMPORTS_TABLE, imports), DATA_TABLE, data);
 }
 
 export function checkIsReadLockKey(key: string): boolean {
   return (
-    key === RESOLVED_TABLE || key === IMPORTS_TABLE || (LOCK_ECOSYSTEMS as readonly string[]).includes(key)
+    key === RESOLVED_TABLE ||
+    key === IMPORTS_TABLE ||
+    key === DATA_TABLE ||
+    (LOCK_ECOSYSTEMS as readonly string[]).includes(key)
   );
 }
 
@@ -124,6 +127,7 @@ export function writeLock(lock: Lock): string {
   const parts = [
     writeKeptToml(keptValues),
     writeImportPins(lock.imports),
+    writeDataPins(lock.data),
     ...LOCK_ECOSYSTEMS.map(ecosystem => writeLockTable(ecosystem, lock.packages[ecosystem])),
     ...LOCK_ECOSYSTEMS.map(ecosystem =>
       writeLockTable(`${RESOLVED_TABLE}.${ecosystem}`, lock.resolved[ecosystem])
@@ -159,6 +163,39 @@ function writeImportPins(imports: Readonly<Record<string, string>> | undefined):
     .toSorted(([left], [right]) => compareLockNames(left, right))
     .map(([name, hash]) => `${writeTomlKey(name)} = ${writeTomlString(hash)}\n`);
   return `[${IMPORTS_TABLE}]\n${lines.join('')}`;
+}
+
+function readDataPins(value: unknown, line: number): Readonly<Record<string, string>> | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const parsed = v.safeParse(notebookDataPinsSchema, value);
+  if (!parsed.success) {
+    throw new NotebookFileError('invalid-lock-entry', line, parsed.issues[0].message);
+  }
+  return Object.keys(parsed.output).length === 0 ? undefined : parsed.output;
+}
+
+function withPins(
+  lock: Lock,
+  table: typeof IMPORTS_TABLE | typeof DATA_TABLE,
+  pins: Readonly<Record<string, string>> | undefined
+): Lock {
+  if (pins === undefined) {
+    return lock;
+  }
+  return {...lock, [table]: pins};
+}
+
+/** Plain code point order, which is also the snapshot manifest's, since a path is ASCII. */
+function writeDataPins(data: Readonly<Record<string, string>> | undefined): string {
+  if (data === undefined || Object.keys(data).length === 0) {
+    return '';
+  }
+  const lines = Object.entries(data)
+    .toSorted(([left], [right]) => compareCodePoints(left, right))
+    .map(([path, hash]) => `${writeTomlString(path)} = ${writeTomlString(hash)}\n`);
+  return `[${DATA_TABLE}]\n${lines.join('')}`;
 }
 
 function parseLockToml(source: string, line: number): Record<string, unknown> {

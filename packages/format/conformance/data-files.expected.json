@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "title": "Data",
+  "summary": "",
+  "preview": null,
+  "frontMatter": {},
+  "cells": [
+    {
+      "name": "a",
+      "language": "ts",
+      "source": "export const a = 1;",
+      "read": null,
+      "classes": [],
+      "attributes": [],
+      "shell": null
+    }
+  ],
+  "references": "",
+  "lock": {
+    "packages": {},
+    "resolved": {},
+    "data": {
+      "data/stars.csv": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "data/tables/moons.json": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "kept": {}
+  },
+  "warnings": []
+}

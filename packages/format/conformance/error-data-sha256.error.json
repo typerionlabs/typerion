@@ -1,0 +1,5 @@
+{
+  "code": "invalid-lock-entry",
+  "line": 11,
+  "message": "`data/stars.csv` needs its SHA-256 as 64 lowercase hex digits."
+}

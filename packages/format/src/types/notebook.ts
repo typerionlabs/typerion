@@ -97,6 +97,8 @@ export type Lock = {
   readonly resolved: LockTables;
   /** Published notebook pins, omitted when there are none. */
   readonly imports?: Readonly<Record<string, string>>;
+  /** The notebook's files, path to SHA-256, omitted when it has none. */
+  readonly data?: Readonly<Record<string, string>>;
   /** The lock's other top-level tables and values, kept as written. */
   readonly kept: Readonly<Record<string, unknown>>;
 };
