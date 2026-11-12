@@ -9,7 +9,7 @@ import {createClosedPageStore, resetBrowserStore} from '#/browserStore.fixture.t
 import {createBrowserStore} from '#/createBrowserStore.ts';
 import {createDraftSaver} from '#/draftSaver.ts';
 import type {SaveState} from '#/draftSaver.ts';
-import {StoreRefusal} from '#/storeRefusal.ts';
+import {StorageBusy, StoreRefusal} from '#/storeRefusal.ts';
 import type {NotebookStore} from '#/types/host.ts';
 
 /*
@@ -18,6 +18,12 @@ import type {NotebookStore} from '#/types/host.ts';
 
 /** Long enough for a second notice of one change to arrive, were one sent. */
 const LATE_NOTICE_MS = 50;
+
+/** The store's own limit on a transaction's wait to start. */
+const TRANSACTION_START_LIMIT_MS = 10_000;
+
+/** Frames to wait for the store to start its bound, which comes once IndexedDB has opened. */
+const BOUND_WAIT_FRAMES = 300;
 
 const QUOTA_CHUNK_CHARACTERS = 64 * 1024;
 const QUOTA_KEY_PREFIX = 'deletion-quota:';
@@ -408,6 +414,28 @@ test('a journal written just after a create at its id is called refuses the crea
     new StoreRefusal('This browser already has unsaved work for a notebook with this id.')
   );
   expect(await rawGet(id)).toBeUndefined();
+});
+
+test('a save held behind another tab’s transaction is given up as busy, and never lands later', async () => {
+  const store = createBrowserStore();
+  const {id, version} = await store.create();
+  const releaseHold = await holdDraftStore();
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(async () => {
+    vi.useRealTimers();
+    await releaseHold();
+  });
+
+  const saving = store.save(id, 'held edit', version);
+  saving.catch(() => undefined);
+  await waitForTimer();
+  await vi.advanceTimersByTimeAsync(TRANSACTION_START_LIMIT_MS);
+
+  await expect(saving).rejects.toThrow(
+    new StorageBusy("This browser's storage is busy. Try again in a moment.")
+  );
+  await releaseHold();
+  expect(await store.readSaved(id)).toMatchObject({version});
 });
 
 test('the kept list holds every draft, newest first, for a page to draw before IndexedDB answers', async () => {
@@ -986,6 +1014,55 @@ async function rawPut(record: object): Promise<void> {
 }
 
 /** @sideEffect Reads a raw IndexedDB row without the store's validation. */
+/**
+ * Holds a readwrite transaction on the drafts open, as another tab's long one does, until released.
+ * @sideEffect Opens IndexedDB and keeps asking it for a key.
+ */
+async function holdDraftStore(): Promise<() => Promise<void>> {
+  const opened = createDeferred<IDBDatabase>();
+  const opening = indexedDB.open('typerion');
+  opening.addEventListener('success', () => opened.resolve(opening.result));
+  opening.addEventListener('error', () => opened.reject(opening.error));
+  const database = await opened.promise;
+  const transaction = database.transaction('drafts', 'readwrite');
+  const committed = createDeferred<void>();
+  transaction.addEventListener('complete', () => committed.resolve());
+  const started = createDeferred<void>();
+  const hold = {isHeld: true};
+  const ask = (): void => {
+    transaction
+      .objectStore('drafts')
+      .getKey('')
+      .addEventListener('success', () => {
+        started.resolve();
+        if (hold.isHeld) {
+          ask();
+        }
+      });
+  };
+  ask();
+  await started.promise;
+  return async () => {
+    if (!hold.isHeld) {
+      return;
+    }
+    hold.isHeld = false;
+    await committed.promise;
+    database.close();
+  };
+}
+
+/** Waits on real frames for the store to set a timer, which it does once IndexedDB has opened. */
+async function waitForTimer(): Promise<void> {
+  for (let frame = 0; frame < BOUND_WAIT_FRAMES; frame += 1) {
+    if (vi.getTimerCount() > 0) {
+      return;
+    }
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  }
+  throw new Error('The store never bounded its wait for storage.');
+}
+
 async function rawGet(id: string): Promise<unknown> {
   const opened = createDeferred<IDBDatabase>();
   const opening = indexedDB.open('typerion');

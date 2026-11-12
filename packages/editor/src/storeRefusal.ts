@@ -17,6 +17,14 @@ export class StoreRefusal extends Error {
   override readonly name = 'StoreRefusal';
 }
 
+/**
+ * Storage didn't start a store's work in time, as when another tab holds it, so nothing was applied and
+ * a later try may pass.
+ */
+export class StorageBusy extends Error {
+  override readonly name = 'StorageBusy';
+}
+
 /*
  * Helpers.
  */

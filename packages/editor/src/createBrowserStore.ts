@@ -10,7 +10,7 @@ import {BROWSER_HOLDS_NO_FILES} from '@typerionlabs/runtime';
 import * as v from 'valibot';
 
 import {readLocal, readLocalKeys, removeLocal, writeLocal} from '#/lib/localStorage.ts';
-import {StoreRefusal} from '#/storeRefusal.ts';
+import {StorageBusy, StoreRefusal} from '#/storeRefusal.ts';
 import type {
   NotebookOpening,
   NotebookStore,
@@ -66,6 +66,14 @@ const REFUSED_STORAGE = 'This browser refuses to keep notebooks, as a private wi
 
 /** A full disk, in place of the browser's quota words, which never show. */
 const STORAGE_FULL = "This browser's storage is full.";
+
+const STORAGE_BUSY = "This browser's storage is busy. Try again in a moment.";
+
+/** How long a transaction may wait behind another tab's before it's given up, unstarted. */
+const TRANSACTION_START_LIMIT_MS = 10_000;
+
+/** A key no draft has, read only to learn that a transaction has started. */
+const START_PROBE_KEY = '';
 
 /** A draft's id, which names its sandbox's host, so only ids `createId` could make are read. */
 const DRAFT_ID_PATTERN = new RegExp(`^[${ID_ALPHABET}]{${ID_LENGTH}}$`);
@@ -532,9 +540,36 @@ async function runInStore<Result>(
   });
   // Awaited below. Marked handled now, since `work` can throw first, and the abort then has no reader.
   committed.catch(() => undefined);
-  const result = await work(transaction.objectStore(STORE_NAME));
+  const store = transaction.objectStore(STORE_NAME);
+  await waitForStart(transaction, store);
+  const result = await work(store);
   await committed;
   return result;
+}
+
+/**
+ * A transaction waits while another tab's holds the store. One that hasn't started within the limit is
+ * aborted before `work` asks anything of it, so it applies nothing, and a late start can't land a write.
+ * @sideEffect Aborts the transaction at the limit.
+ * @throws `StorageBusy` at the limit.
+ */
+function waitForStart(transaction: IDBTransaction, store: IDBObjectStore): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const limit = setTimeout(() => {
+      transaction.abort();
+      reject(new StorageBusy(STORAGE_BUSY));
+    }, TRANSACTION_START_LIMIT_MS);
+    request(store.getKey(START_PROBE_KEY)).then(
+      () => {
+        clearTimeout(limit);
+        resolve();
+      },
+      (error: unknown) => {
+        clearTimeout(limit);
+        reject(error);
+      }
+    );
+  });
 }
 
 /** @sideEffect Opens IndexedDB, creating its store the first time. */
