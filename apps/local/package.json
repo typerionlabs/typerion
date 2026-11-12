@@ -21,6 +21,7 @@
     "@tanstack/react-query": "5.107.1",
     "@tanstack/react-router": "1.170.46",
     "@tanstack/react-start": "1.169.5",
+    "@typerionlabs/compiler": "workspace:*",
     "@typerionlabs/config": "workspace:*",
     "@typerionlabs/editor": "workspace:*",
     "@typerionlabs/format": "workspace:*",
@@ -28,7 +29,9 @@
     "@typerionlabs/runtime": "workspace:*",
     "@typerionlabs/ui": "workspace:*",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "seroval": "1.7.7",
+    "valibot": "1.5.0"
   },
   "devDependencies": {
     "@babel/core": "8.1.0",
@@ -38,7 +41,6 @@
     "@pandacss/vite": "2.5.0",
     "@playwright/test": "1.65.0",
     "@rolldown/plugin-babel": "0.3.1",
-    "@typerionlabs/compiler": "workspace:*",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",

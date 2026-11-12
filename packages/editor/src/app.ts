@@ -1,10 +1,13 @@
 export {AppProvider, useApp} from '#/AppProvider.tsx';
 export type {AppContextValue} from '#/AppProvider.tsx';
 export {AppShell} from '#/AppShell.tsx';
+export {ConstantsArticle} from '#/ConstantsArticle.tsx';
+export type {ConstantEntry} from '#/ConstantsArticle.tsx';
 export {createBrowserStore} from '#/createBrowserStore.ts';
 export {downloadNotebookText} from '#/lib/notebookDownload.ts';
 export {LibraryIndex} from '#/LibraryIndex.tsx';
 export type {IndexSection} from '#/LibraryIndex.tsx';
+export {computeNotebookCopy} from '#/notebookCopy.ts';
 export {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
 export {PageFrame} from '#/PageFrame.tsx';
 export {SHELL_HEAD_SCRIPT} from '#/shellScript.ts';

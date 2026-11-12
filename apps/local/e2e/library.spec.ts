@@ -1,0 +1,67 @@
+import {expect, test} from '@playwright/test';
+
+import {gotoHydrated} from './page.fixture.ts';
+
+/*
+ * Constants.
+ */
+
+const STARS_PATH = '/examples/stars';
+
+const STARS_TITLE = 'The colors of stars';
+
+/** Words from the article's first paragraph, which only its prepared text holds. */
+const STARS_OPENING = 'On a clear winter night, look at Orion.';
+
+/** How long a library article's server preparation may take the first time, compile tools included. */
+const PREPARE_MS = 60_000;
+
+/*
+ * Tests.
+ */
+
+test("a library article's text is in the page the server sends, before any code runs", async ({request}) => {
+  const response = await request.get(STARS_PATH, {timeout: PREPARE_MS});
+
+  expect(response.status()).toBe(200);
+  const html = await response.text();
+  expect(html).toContain(STARS_TITLE);
+  expect(html).toContain(STARS_OPENING);
+});
+
+test('a front-page card opens its article, and Edit a copy opens a draft of it', async ({page, isMobile}) => {
+  await gotoHydrated(page, '/');
+  await page.getByRole('main').getByRole('link', {name: STARS_TITLE}).click();
+
+  await expect(page).toHaveURL(STARS_PATH, {timeout: PREPARE_MS});
+  await expect(page.getByText(STARS_OPENING)).toBeVisible();
+  // A phone's page bar folds its actions into one menu.
+  if (isMobile) {
+    await page.getByRole('button', {name: 'More actions'}).click();
+    await page.getByRole('menuitem', {name: 'Edit a copy'}).click();
+  } else {
+    await page.getByRole('button', {name: 'Edit a copy'}).click();
+  }
+
+  await expect(page).toHaveURL(/\/drafts\/[^/]+\/edit$/);
+  await expect(page.getByRole('textbox', {name: 'Title'})).toHaveValue(`Copy of ${STARS_TITLE}`);
+});
+
+test('a constants set shows its values and the sources they rest on', async ({page}) => {
+  await gotoHydrated(page, '/math/constants');
+
+  const constants = page.getByRole('list', {name: 'Constants'});
+  await expect(constants.getByRole('listitem').first()).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Sources'})).toBeVisible();
+});
+
+test("an article's old editor address moves to it for good, and an address the library lacks isn't there", async ({
+  request
+}) => {
+  const moved = await request.get(`${STARS_PATH}/edit`, {maxRedirects: 0});
+  expect(moved.status()).toBe(308);
+  expect(new URL(moved.headers().location ?? '', 'http://app').pathname).toBe(STARS_PATH);
+
+  const missing = await request.get('/examples/not-in-the-library');
+  expect(missing.status()).toBe(404);
+});
