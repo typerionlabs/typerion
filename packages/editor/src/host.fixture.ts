@@ -115,9 +115,13 @@ function createMemoryStore(notebooks: Readonly<Record<string, string>>): Noteboo
     },
     journal: () => undefined,
     dropJournal: () => undefined,
-    remove: id => {
+    remove: (id, options) => {
+      const kept = texts.get(id);
+      if (kept !== undefined && options?.over !== undefined && String(kept.version) !== options.over) {
+        return Promise.resolve({kind: 'changed', version: String(kept.version)});
+      }
       texts.delete(id);
-      return Promise.resolve();
+      return Promise.resolve({kind: 'removed'});
     },
     readFile: () => Promise.resolve({kind: 'refused', message: BROWSER_HOLDS_NO_FILES})
   };

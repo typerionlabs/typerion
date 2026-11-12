@@ -284,7 +284,9 @@ test('a host-owned opening note stays dismissed through edits, saving and presen
 test('the standalone title menu follows edits and deletes only the selected store notebook', async () => {
   const selected = createClosedPageStore();
   const {id: notebookId} = await selected.create();
-  onTestFinished(() => selected.remove(notebookId));
+  onTestFinished(async () => {
+    await selected.remove(notebookId);
+  });
   const opening = await openRequiredNotebook(selected, notebookId);
   const base = createMemoryHost({
     sandboxOrigin: SANDBOX_ORIGIN,
@@ -314,7 +316,9 @@ test('the standalone title menu follows edits and deletes only the selected stor
   await userEvent.click(trigger);
   await screen.getByRole('menuitem', {name: 'New after New title'}).click();
   const created = await related.promise;
-  onTestFinished(() => selected.remove(created.id));
+  onTestFinished(async () => {
+    await selected.remove(created.id);
+  });
   expect(await selected.readSaved(created.id)).toBeDefined();
   expect(await base.store.readSaved(created.id)).toBeUndefined();
   await userEvent.click(trigger);
@@ -454,7 +458,7 @@ test('a pending title deletion cannot navigate a later route', async () => {
     remove: async id => {
       started.resolve();
       await release.promise;
-      await base.store.remove(id);
+      return base.store.remove(id);
     }
   };
   const navigate = vi.fn(base.navigate);
@@ -1088,7 +1092,9 @@ test('a missing-draft body acts in the selected store and does not replace read 
   await expect.element(screen.getByRole('heading', {name: 'Unavailable draft missing'})).toBeVisible();
   await screen.getByRole('button', {name: 'Create replacement'}).click();
   const replacementId = await copied.promise;
-  onTestFinished(() => selected.remove(replacementId));
+  onTestFinished(async () => {
+    await selected.remove(replacementId);
+  });
   expect((await selected.list()).map(notebook => notebook.id)).toContain(replacementId);
   expect((await base.store.list()).map(notebook => notebook.id)).not.toContain(replacementId);
 

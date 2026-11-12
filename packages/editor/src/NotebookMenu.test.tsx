@@ -58,7 +58,7 @@ test('a long title-menu result stays on one line below its trigger and within a 
             notebook={NOTEBOOK}
             store={host.store}
             ownerKey={undefined}
-            onRemove={host.store.remove}
+            onRemove={removeFrom(host.store)}
             renderTrigger={title => <Button>{title}</Button>}
           />
         }
@@ -113,7 +113,7 @@ test('a real slot-action click keeps activation for clipboard writes', async () 
           notebook={NOTEBOOK}
           store={host.store}
           ownerKey={undefined}
-          onRemove={host.store.remove}
+          onRemove={removeFrom(host.store)}
         />
       </div>
     </AppProvider>
@@ -163,7 +163,8 @@ test('only the latest started action owns feedback, and a void action clears it 
     }
   };
   const query = new QueryClient();
-  const view = await render(row(host, query, host.store.remove));
+  const remove = removeFrom(host.store);
+  const view = await render(row(host, query, remove));
   const trigger = page.getByRole('button', {name: 'More for Circle'});
   const before = trigger.element().getBoundingClientRect().toJSON();
   await userEvent.click(trigger);
@@ -173,11 +174,11 @@ test('only the latest started action owns feedback, and a void action clears it 
   await userEvent.click(page.getByRole('menuitem', {name: 'Read newer text'}));
   await newerStarted.promise;
   newer.resolve('Newer text ready');
-  await view.rerender(row(host, query, host.store.remove));
+  await view.rerender(row(host, query, remove));
   const status = page.getByRole('status');
   await expect.element(status).toHaveTextContent('Newer text ready');
   older.resolve('Older text ready');
-  await view.rerender(row(host, query, host.store.remove));
+  await view.rerender(row(host, query, remove));
   expect(status.element().textContent).toBe('Newer text ready');
   expect(trigger.element().getBoundingClientRect().toJSON()).toEqual(before);
   await userEvent.click(trigger);
@@ -235,7 +236,7 @@ test('a synchronous action result expires and the same action can report again',
       ]
     }
   };
-  await render(row(host, new QueryClient(), host.store.remove));
+  await render(row(host, new QueryClient(), removeFrom(host.store)));
   const trigger = page.getByRole('button', {name: 'More for Circle'});
   await userEvent.click(trigger);
   await userEvent.click(page.getByRole('menuitem', {name: 'Read saved text'}));
@@ -249,7 +250,7 @@ test('a synchronous action result expires and the same action can report again',
 
 test('cancelling deletion keeps the notebook and restores focus to its menu', async () => {
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  await render(row(host, new QueryClient(), host.store.remove));
+  await render(row(host, new QueryClient(), removeFrom(host.store)));
   const original = await host.store.open(SAMPLE_ID);
   await openDelete();
   await expect.element(page.getByText("You can't get it back.")).toBeVisible();
@@ -282,7 +283,7 @@ test('confirming removes the notebook while a pending deletion cannot be dismiss
 
 test('a failed deletion keeps the notebook and allows a retry', async () => {
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  const remove = vi.fn(host.store.remove).mockRejectedValueOnce(new Error('Storage is unavailable.'));
+  const remove = vi.fn(removeFrom(host.store)).mockRejectedValueOnce(new Error('Storage is unavailable.'));
   const original = await host.store.open(SAMPLE_ID);
   await render(row(host, new QueryClient(), remove));
   await openDelete();
@@ -309,7 +310,7 @@ test('a retired store finishing deletion cannot close its successor dialog', asy
   );
   await openDelete();
   await userEvent.click(page.getByRole('button', {name: 'Delete', exact: true}));
-  await screen.rerender(row(successor, query, successor.store.remove));
+  await screen.rerender(row(successor, query, removeFrom(successor.store)));
   await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
   await openDelete();
   gate.resolve();
@@ -560,7 +561,7 @@ function titleMenu(
         notebook={{id: SAMPLE_ID, title}}
         store={store}
         ownerKey="selected"
-        onRemove={store.remove}
+        onRemove={removeFrom(store)}
         renderTrigger={displayTitle => <Button>{displayTitle}</Button>}
         download={download}
       />
@@ -604,4 +605,11 @@ async function openDelete(): Promise<void> {
   await userEvent.click(page.getByRole('button', {name: 'More for Circle'}));
   await userEvent.click(page.getByRole('menuitem', {name: 'Delete…'}));
   await expect.element(page.getByRole('alertdialog', {name: 'Delete this notebook?'})).toBeVisible();
+}
+
+/** A menu's removal, which waits for the store and keeps none of its answer. */
+function removeFrom(store: NotebookStore): (id: string) => Promise<void> {
+  return async id => {
+    await store.remove(id);
+  };
 }

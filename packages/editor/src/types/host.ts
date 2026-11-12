@@ -56,6 +56,12 @@ export type SaveAnswer =
   /** The store's own words, said to the author as they are. */
   | {readonly kind: 'refused'; readonly message: string};
 
+/**
+ * What a removal did. A removal over a version, of a notebook the store doesn't hold, answers `removed`
+ * and writes nothing.
+ */
+export type RemoveAnswer = {readonly kind: 'removed'} | {readonly kind: 'changed'; readonly version: string};
+
 /** A notebook saved to a new version, as a store that hears of it says. */
 export type NotebookChange = {
   readonly notebookId: string;
@@ -111,7 +117,12 @@ export type NotebookStore = {
   readonly journal: (id: string, text: string, over: string) => void;
   /** Forgets this page's journal, or with `journal`, one an opening listed. */
   readonly dropJournal: (id: string, journal?: string) => void;
-  readonly remove: (id: string) => Promise<void>;
+  /**
+   * Removes the notebook. With `options.over`, it removes only a notebook still at that version, checked
+   * in the same step as the removal, and otherwise answers `changed` and changes nothing. A store that
+   * can't check in the same step refuses `over` with a `StoreRefusal`.
+   */
+  readonly remove: (id: string, options?: {readonly over?: string}) => Promise<RemoveAnswer>;
   /** One file of this notebook at `version`, by its SHA-256. A store that holds no files refuses. */
   readonly readFile: (id: string, version: string, sha256: string) => Promise<FileAnswer>;
 };

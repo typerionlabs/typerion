@@ -37,6 +37,7 @@ const NODE_SUITES = [
   'src/draftReadiness.test.ts',
   'src/draftReplacement.test.ts',
   'src/draftSaver.test.ts',
+  'src/host.fixture.test.ts',
   'src/notebookText.test.ts',
   'src/otherNotebook.test.ts',
   'src/readerPreparation.test.ts',

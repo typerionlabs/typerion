@@ -155,7 +155,9 @@ test('a pending New notebook cannot replace a notebook opened from the sidebar',
   await prepareShell(DESKTOP, 'open');
   const {store, heldStore, created, releases} = heldBrowserCreates();
   const existing = await createExistingNotebook(store);
-  onTestFinished(() => store.remove(existing.id));
+  onTestFinished(async () => {
+    await store.remove(existing.id);
+  });
   const opening = await store.open(existing.id);
   const router = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const host: EditorHost = {...router, store: heldStore};
@@ -178,7 +180,9 @@ test('a pending New notebook cannot revive navigation or clear a later New after
   await prepareShell(DESKTOP, 'open');
   const {store, heldStore, created, releases} = heldBrowserCreates();
   const existing = await createExistingNotebook(store);
-  onTestFinished(() => store.remove(existing.id));
+  onTestFinished(async () => {
+    await store.remove(existing.id);
+  });
   const opening = await store.open(existing.id);
   const router = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const successor = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
@@ -357,7 +361,7 @@ test('an accepted removal cannot navigate a replacement group home', async () =>
     remove: async (id: string) => {
       started.resolve();
       await release.promise;
-      await router.store.remove(id);
+      return router.store.remove(id);
     }
   };
   const replacement = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}).store;

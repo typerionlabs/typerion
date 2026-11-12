@@ -330,6 +330,79 @@ test('full recovery storage refuses deletion and preserves its saved source and 
   );
 });
 
+test('a removal over a version another page saved past answers changed, and changes nothing', async () => {
+  const livePage = createBrowserStore();
+  const savingPage = createBrowserStore();
+  const {id} = await livePage.create();
+  const opened = (await livePage.open(id))!;
+  livePage.journal(id, 'live page edits', opened.version);
+  createClosedPageStore().journal(id, 'closed page edits', opened.version);
+  const saved = await savingPage.save(id, 'saved elsewhere', opened.version);
+  const kept = await livePage.readSaved(id);
+  const storage = Object.fromEntries(Object.entries(localStorage));
+
+  const removal = await livePage.remove(id, {over: opened.version});
+
+  expect(removal).toEqual({kind: 'changed', version: saved.kind === 'saved' ? saved.version : 'missing'});
+  expect(await livePage.readSaved(id)).toEqual(kept);
+  expect(Object.fromEntries(Object.entries(localStorage))).toEqual(storage);
+  expect(localStorage.getItem(`typerion:draft-retired:${id}`)).toBeNull();
+  expect(Object.values(localStorage).some(value => value.includes('live page edits'))).toBe(true);
+});
+
+test('a removal over the current version removes the notebook and its journals', async () => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  const opened = (await store.open(id))!;
+  createClosedPageStore().journal(id, 'closed page edits', opened.version);
+
+  expect(await store.remove(id, {over: opened.version})).toEqual({kind: 'removed'});
+
+  expect(await rawGet(id)).toBeUndefined();
+  expect(localStorage.getItem(`typerion:draft-retired:${id}`)).toBe('1');
+  expect(Object.values(localStorage).some(value => value.includes('closed page edits'))).toBe(false);
+  expect(store.readKeptList().map(summary => summary.id)).not.toContain(id);
+});
+
+test('a removal without a version removes even after another page saved', async () => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  const opened = (await store.open(id))!;
+  await createBrowserStore().save(id, 'saved elsewhere', opened.version);
+
+  expect(await store.remove(id)).toEqual({kind: 'removed'});
+
+  expect(await rawGet(id)).toBeUndefined();
+  expect(localStorage.getItem(`typerion:draft-retired:${id}`)).toBe('1');
+});
+
+test.each([
+  ['no marker', undefined],
+  ['a pending marker', '0']
+])('a removal over a version with no notebook and %s writes nothing', async (_, marker) => {
+  const id = 'ijklmnopqrstuvwx';
+  if (marker !== undefined) {
+    localStorage.setItem(`typerion:draft-retired:${id}`, marker);
+  }
+  const storage = Object.fromEntries(Object.entries(localStorage));
+
+  expect(await createBrowserStore().remove(id, {over: '1'})).toEqual({kind: 'removed'});
+
+  expect(Object.fromEntries(Object.entries(localStorage))).toEqual(storage);
+});
+
+test('a journal written just after a create at its id is called refuses the create', async () => {
+  const id = 'jklmnopqrstuvwxy';
+
+  const creating = createBrowserStore().create(undefined, {id});
+  createClosedPageStore().journal(id, 'Unsent work', '1');
+
+  await expect(creating).rejects.toThrow(
+    new StoreRefusal('This browser already has unsaved work for a notebook with this id.')
+  );
+  expect(await rawGet(id)).toBeUndefined();
+});
+
 test('the kept list holds every draft, newest first, for a page to draw before IndexedDB answers', async () => {
   const store = createBrowserStore();
   const first = await store.create();

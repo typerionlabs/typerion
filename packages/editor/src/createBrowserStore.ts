@@ -11,7 +11,13 @@ import * as v from 'valibot';
 
 import {readLocal, readLocalKeys, removeLocal, writeLocal} from '#/lib/localStorage.ts';
 import {StoreRefusal} from '#/storeRefusal.ts';
-import type {NotebookOpening, NotebookStore, NotebookSummary, SaveAnswer} from '#/types/host.ts';
+import type {
+  NotebookOpening,
+  NotebookStore,
+  NotebookSummary,
+  RemoveAnswer,
+  SaveAnswer
+} from '#/types/host.ts';
 
 /*
  * Constants.
@@ -92,6 +98,15 @@ type Draft = v.InferOutput<typeof draftSchema>;
 type Journal = v.InferOutput<typeof journalSchema>;
 
 /**
+ * What a removal's transaction did. `absent` is a removal over a version that found no draft, so nothing
+ * is retired or forgotten.
+ */
+type Removal =
+  | {readonly kind: 'removed'; readonly retirement: string | undefined}
+  | {readonly kind: 'changed'; readonly version: string}
+  | {readonly kind: 'absent'};
+
+/**
  * Nothing touches storage until a call, so the store can be made while a page server-renders. IndexedDB
  * holds the drafts. The kept list and the journal sit in `localStorage` as best effort: a write there that
  * storage refuses is logged, and never fails a draft IndexedDB has already kept.
@@ -118,10 +133,6 @@ export function createBrowserStore(): NotebookStore {
     if (!v.safeParse(idSchema, id).success) {
       throw new StoreRefusal("This isn't a notebook's id.");
     }
-    // A page that went away may still hold unsaved work under this id, which a new notebook would bury.
-    if (listJournals(id).length > 0) {
-      throw new StoreRefusal('This browser already has unsaved work for a notebook with this id.');
-    }
     const draft = await withStore('readwrite', async store => {
       const found = await request(store.getKey(id));
       if (found !== undefined) {
@@ -137,6 +148,11 @@ export function createBrowserStore(): NotebookStore {
       }
       if (retirement !== null) {
         throw new StoreRefusal('This notebook id cannot be used again in this browser. Make a copy instead.');
+      }
+      // A page that went away may hold unsaved work under this id, which a new notebook would bury. Checked
+      // last before the add, so a journal written while storage opened is still seen.
+      if (listJournals(id).length > 0) {
+        throw new StoreRefusal('This browser already has unsaved work for a notebook with this id.');
       }
       const added: Draft = {id, text, title: readTitle(text), editedAt: Date.now(), version: 1};
       await request(store.add(added));
@@ -196,10 +212,16 @@ export function createBrowserStore(): NotebookStore {
         forgetLocal(journal ?? journalKey(id, pageId));
       }
     },
-    remove: async id => {
-      const retirement = await withStore('readwrite', store => removeDraft(store, id));
-      if (retirement !== undefined) {
-        localStorage.setItem(retirement, RETIRED_MARKER);
+    remove: async (id, options): Promise<RemoveAnswer> => {
+      const removal = await withStore('readwrite', store => removeDraft(store, id, options?.over));
+      if (removal.kind === 'changed') {
+        return {kind: 'changed', version: removal.version};
+      }
+      if (removal.kind === 'absent') {
+        return {kind: 'removed'};
+      }
+      if (removal.retirement !== undefined) {
+        localStorage.setItem(removal.retirement, RETIRED_MARKER);
       }
       const prefix = `${JOURNAL_PREFIX}${id}:`;
       for (const key of readLocalKeys()) {
@@ -209,6 +231,7 @@ export function createBrowserStore(): NotebookStore {
       }
       updateKeptList(id, undefined);
       announce();
+      return {kind: 'removed'};
     },
     readFile: () => Promise.resolve({kind: 'refused', message: BROWSER_HOLDS_NO_FILES})
   };
@@ -428,15 +451,25 @@ async function saveDraft(
   await request(store.put(draft));
   return {answer: {kind: 'saved', version: String(draft.version)}, draft};
 }
+
 /**
- * The transaction serializes reservations, so another deletion never downgrades an accepted marker.
+ * The transaction serializes reservations, so another deletion never downgrades an accepted marker. It
+ * also holds the version check and the delete together, so a save in another tab can't land between them.
  * @sideEffect Reserves retirement space and removes the draft.
  */
-async function removeDraft(store: IDBObjectStore, id: string): Promise<string | undefined> {
-  const found = await request(store.getKey(id));
+async function removeDraft(store: IDBObjectStore, id: string, over: string | undefined): Promise<Removal> {
   const retirement = retiredKey(id);
-  if (found === undefined) {
-    return readLocal(retirement) === undefined ? undefined : retirement;
+  if (over === undefined && (await request(store.getKey(id))) === undefined) {
+    return {kind: 'removed', retirement: readLocal(retirement) === undefined ? undefined : retirement};
+  }
+  if (over !== undefined) {
+    const found = await readDraft(store, id);
+    if (found === undefined) {
+      return {kind: 'absent'};
+    }
+    if (String(found.version) !== over) {
+      return {kind: 'changed', version: String(found.version)};
+    }
   }
   try {
     if (localStorage.getItem(retirement) === null) {
@@ -448,7 +481,7 @@ async function removeDraft(store: IDBObjectStore, id: string): Promise<string | 
     );
   }
   await request(store.delete(id));
-  return retirement;
+  return {kind: 'removed', retirement};
 }
 
 /** @throws When the record doesn't parse, so a corrupt draft is never opened as an empty one. */

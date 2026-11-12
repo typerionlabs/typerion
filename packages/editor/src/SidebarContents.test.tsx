@@ -245,7 +245,7 @@ test('a pending deletion cannot navigate away from a notebook opened afterwards'
       ...base.store,
       remove: async id => {
         await release.promise;
-        await base.store.remove(id);
+        return base.store.remove(id);
       }
     }
   };
@@ -278,7 +278,7 @@ test('an accepted current deletion still returns home after its phone drawer ret
       remove: async id => {
         entered.resolve();
         await release.promise;
-        await base.store.remove(id);
+        return base.store.remove(id);
       }
     }
   };
