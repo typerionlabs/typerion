@@ -1,4 +1,6 @@
 import '#/index.css';
+import type {TransactionSpec} from '@codemirror/state';
+import {EditorView} from '@codemirror/view';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
@@ -20,6 +22,8 @@ import {SAVE_DELAY_MS} from '#/draftSaver.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
 import {expectViewFrameText} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
+import {createFollowedHost, withCellSource} from '#/savedInstall.fixture.ts';
+import {SOURCE_INSTALL_USER_EVENT} from '#/signatureHelp.ts';
 import {useEditorSelector} from '#/state/store.ts';
 import {StoreRefusal} from '#/storeRefusal.ts';
 import type {DraftActionApi, DraftPanelProps, DraftSavedSnapshot} from '#/types/draftActions.ts';
@@ -146,6 +150,33 @@ export const drawn = 1;
 <div data-view style="min-height: 80px"></div>
 \`\`\`
 `;
+
+const HALF_ID = 'half';
+
+/** Two cells a newer version changes, so an install can stop between them. */
+const HALF_A = {first: 'export const first = 1;', second: 'export const second = 1;'} as const;
+const HALF_B = {first: 'export const first = 2;', second: 'export const second = 2;'} as const;
+
+const HALF_TEXT = `---
+typerion: 1
+title: 'Half'
+summary: ''
+---
+
+\`\`\`ts {#first}
+${HALF_A.first}
+\`\`\`
+
+\`\`\`ts {#second}
+${HALF_A.second}
+\`\`\`
+
+\`\`\`ts {#third}
+export const third = 1;
+\`\`\`
+`;
+
+const HALF_TYPED = ' // typed';
 
 /*
  * Tests.
@@ -825,6 +856,61 @@ test('a kept draft with no text to give offers no download', async () => {
   } finally {
     await store.remove(id);
   }
+});
+
+// Fails while the install applies half a version and leaves it on a throw, until the plan-and-commit split.
+test.fails('a keystroke during the rebuild after an install that threw partway, kept over the conflict, saves one version', async () => {
+  const followed = createFollowedHost({id: HALF_ID, text: HALF_TEXT, sandboxOrigin: SANDBOX_ORIGIN});
+  const reread = createDeferred<void>();
+  const isHeld = createDeferred<void>();
+  const hold = {isArmed: false};
+  // Only the rebuild's re-read waits, so the keystroke lands while the half-applied cells are on screen.
+  const store: NotebookStore = {
+    ...followed.store,
+    readSaved: async id => {
+      if (hold.isArmed) {
+        hold.isArmed = false;
+        isHeld.resolve();
+        await reread.promise;
+      }
+      return followed.store.readSaved(id);
+    }
+  };
+  const screen = await render(
+    <Page host={{...followed.host, store}} queryClient={new QueryClient()} id={HALF_ID} />
+  );
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toBeVisible();
+  const second = await waitForView('second');
+  const dispatch = second.dispatch.bind(second);
+  const failing = vi.spyOn(second, 'dispatch').mockImplementation(((...specs: readonly TransactionSpec[]) => {
+    if (specs.some(spec => spec.userEvent === SOURCE_INSTALL_USER_EVENT)) {
+      hold.isArmed = true;
+      throw new Error('The install failed partway.');
+    }
+    dispatch(...specs);
+  }) as EditorView['dispatch']);
+  onTestFinished(() => failing.mockRestore());
+  const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  onTestFinished(() => quiet.mockRestore());
+
+  await followed.saveAsAgent(notebook =>
+    withCellSource(withCellSource(notebook, 'first', HALF_B.first), 'second', HALF_B.second)
+  );
+  await isHeld.promise;
+  await typeAtEnd('Source of cell third', HALF_TYPED);
+  reread.resolve();
+  await screen.getByRole('button', {name: 'Keep mine'}).click();
+
+  const kept = await vi.waitFor(async () => {
+    const saved = await followed.store.readSaved(HALF_ID);
+    expect(saved?.savedText).toContain(HALF_TYPED);
+    return readNotebookFile(saved!.savedText).notebook!;
+  });
+  const sources = Object.fromEntries(kept.cells.map(cell => [cell.name, cell.source]));
+  expect([sources.first, sources.second]).toBeOneOf([
+    [HALF_A.first, HALF_A.second],
+    [HALF_B.first, HALF_B.second]
+  ]);
 });
 
 test('a notebook that is not here says so, with a way home', async () => {
@@ -1686,6 +1772,20 @@ async function typeAtEnd(label: string, text: string): Promise<void> {
   await userEvent.click(editor);
   await userEvent.keyboard('{ControlOrMeta>}{End}{/ControlOrMeta}');
   await userEvent.keyboard(text);
+}
+
+/** The CodeMirror view of cell `cellName`'s source, once it has replaced its stand-in. */
+async function waitForView(cellName: string): Promise<EditorView> {
+  return vi.waitFor(() => {
+    const content = document.querySelector<HTMLElement>(
+      `.cm-content[aria-label="Source of cell ${cellName}"]`
+    );
+    const view = content === null ? null : EditorView.findFromDOM(content);
+    if (view === null) {
+      throw new Error(`No editor for cell ${cellName} yet.`);
+    }
+    return view;
+  });
 }
 
 /** @sideEffect Waits for rendered notebook source. */
