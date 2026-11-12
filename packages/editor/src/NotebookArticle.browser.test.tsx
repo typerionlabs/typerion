@@ -7,8 +7,11 @@ import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
+import {FILE_WAIT_WORDS} from '#/lib/fileWait.ts';
 import {NotebookArticle} from '#/NotebookArticle.tsx';
 import {computeNotebookText} from '#/notebookText.ts';
+import {IDLE_RUN} from '#/runStates.ts';
+import type {CellRun} from '#/runStates.ts';
 import {createRunStore} from '#/runStore.ts';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
@@ -81,6 +84,52 @@ test.each(['click', 'keyboard', 'near touch'] as const)(
     expect(history.length).toBe(originalHistory);
   }
 );
+
+test("shows a cell held by an empty file input as waiting for a file in that input's label, in place of its error", async () => {
+  const cells = [
+    entry('upload', "export const data = file({label: 'Data'});", {language: 'ts'}),
+    entry('summary', "import {data} from 'cell:upload';", {language: 'ts'})
+  ];
+  const prepared = await prepare(cells);
+  const runtime = idleRuntime();
+  const empty: CellRun['controls'][number] = {
+    kind: 'file',
+    id: 0,
+    label: 'Data',
+    accept: [],
+    count: 'one',
+    key: 'upload:0',
+    revision: 0,
+    value: []
+  };
+  runtime.runs.update(run => ({
+    ...run,
+    cells: new Map<string, CellRun>([
+      [
+        'upload',
+        {
+          ...IDLE_RUN,
+          status: 'failed',
+          error: 'Error: Data has no file yet.',
+          waitingForFile: 'upload',
+          controls: [empty]
+        }
+      ],
+      ['summary', {...IDLE_RUN, status: 'skipped', blockedBy: 'upload', waitingForFile: 'upload'}]
+    ])
+  }));
+
+  const screen = await render(
+    <NotebookArticle cells={cells} {...prepared} runtime={runtime} listRef={createRef<HTMLOListElement>()} />
+  );
+
+  for (const name of ['upload', 'summary']) {
+    const wait = screen.getByRole('listitem', {name: `Cell ${name}`}).getByRole('status');
+    await expect.element(wait).toHaveTextContent(FILE_WAIT_WORDS.labelled('Data'));
+  }
+  expect(screen.container.textContent).not.toContain('Data has no file yet.');
+  expect(screen.container.textContent).not.toContain('Skipped because');
+});
 
 test('keeps output-only, code-only and explicitly hidden choices distinct and uses native shell tabs', async () => {
   const cells = [

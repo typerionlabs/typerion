@@ -15,6 +15,7 @@ import type {CellAuthoring} from '#/CellHeading.tsx';
 import type {CellProblem} from '#/cellProblems.ts';
 import {CellView} from '#/CellView.tsx';
 import {createEditorRegistry} from '#/editorRegistry.ts';
+import {FILE_WAIT_WORDS} from '#/lib/fileWait.ts';
 import {ReadCell} from '#/ReadCell.tsx';
 import {applyRuntimeMessage, IDLE_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
@@ -440,6 +441,50 @@ test('nonempty Markdown opens as prose and follows controlled current source wit
   await expect.element(screen.getByRole('heading', {name: 'External revision'})).toBeVisible();
   expect(screen.container.textContent).not.toContain('First article');
   expect(readSource).not.toHaveBeenCalled();
+});
+
+test('a code cell held by an empty file input shows the wait in place of its error, and its error once the wait ends', async () => {
+  const cell = {name: 'reads', language: 'py' as const, source: 'print(missing_name)'};
+  const run: CellRun = {
+    ...IDLE_RUN,
+    status: 'failed',
+    error: "NameError: name 'missing_name' is not defined",
+    waitingForFile: 'reads'
+  };
+  const view = (fileWait: string | undefined, shown: CellRun) => (
+    <Provider store={createEditorStore()}>
+      <CellView
+        cell={cell}
+        notebookExports={undefined}
+        renderSource={() => undefined}
+        links={IDLE_LINKS}
+        problems={[]}
+        run={shown}
+        runBlock={undefined}
+        fileWait={fileWait}
+        edits="unedited"
+        renderView={undefined}
+        figure={undefined}
+        authoring={IDLE_AUTHORING}
+        onStop={() => undefined}
+        onControlChange={() => undefined}
+      />
+    </Provider>
+  );
+  const output = (screen: Awaited<ReturnType<typeof render>>) =>
+    screen.getByRole('region', {name: 'Output of cell reads'});
+
+  const screen = await render(view(FILE_WAIT_WORDS.labelled('Data'), run));
+  await expect
+    .element(output(screen).getByText(FILE_WAIT_WORDS.labelled('Data'), {exact: true}))
+    .toBeVisible();
+  expect(output(screen).element().textContent).not.toContain('NameError');
+
+  await screen.rerender(view(undefined, {...run, waitingForFile: undefined}));
+  await expect
+    .element(output(screen).getByText("NameError: name 'missing_name' is not defined"))
+    .toBeVisible();
+  expect(output(screen).element().textContent).not.toContain(FILE_WAIT_WORDS.bare);
 });
 
 test('Run stays one whole line in the narrowest header, beside a long cell name', async () => {

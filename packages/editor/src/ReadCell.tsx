@@ -10,11 +10,11 @@ import {
   readFigure,
   useIsLongRunning
 } from '#/cellRuntimeView.tsx';
+import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {ReadCodeBlock} from '#/ReadCodeBlock.tsx';
 import {DEFAULT_READ_PARTS} from '#/readPresentation.ts';
 import type {CellRun} from '#/runStates.ts';
-import {useCellRun} from '#/runStore.ts';
 import {TextProse} from '#/TextProse.tsx';
 import type {TextMarks} from '#/textTemplate.ts';
 import type {ArticleCell, PreparedTemplate, ReaderProblem, ReaderRuntime} from '#/types/reader.ts';
@@ -39,7 +39,7 @@ export function ReadCell({
   readonly runtime: ReaderRuntime;
 }) {
   const {cell, id} = entry;
-  const run = useCellRun(runtime.runs, cell.name);
+  const {run, fileWait} = useCellRunWithFileWait(runtime.runs, cell.name);
   const parts = cell.read ?? DEFAULT_READ_PARTS;
   const showsCode = parts.includes('code');
   const showsOutput = parts.includes('output');
@@ -57,7 +57,7 @@ export function ReadCell({
       data-reader-id={id}
     >
       {showsCode && <ReadSource cell={cell} />}
-      <ReadProblems problems={problems} run={run} />
+      <ReadProblems problems={problems} run={run} fileWait={fileWait} />
       {renderView !== undefined && !showsOutput && (
         <OutputBoundary cellName={cell.name} drawnFrom={[runtime.runtimeKey, cell.name]}>
           <div className={hiddenFrame} data-reader-hidden="true" aria-hidden="true" inert>
@@ -267,7 +267,16 @@ function ReadRunActions({
   );
 }
 
-function ReadProblems({problems, run}: {readonly problems: readonly ReaderProblem[]; readonly run: CellRun}) {
+function ReadProblems({
+  problems,
+  run,
+  fileWait
+}: {
+  readonly problems: readonly ReaderProblem[];
+  readonly run: CellRun;
+  /** The line the cell shows in place of its error while an empty file input holds it. */
+  readonly fileWait: string | undefined;
+}) {
   return (
     <>
       {problems.length > 0 && (
@@ -279,6 +288,21 @@ function ReadProblems({problems, run}: {readonly problems: readonly ReaderProble
           ))}
         </ul>
       )}
+      <ReadRunNotice run={run} fileWait={fileWait} />
+    </>
+  );
+}
+
+function ReadRunNotice({run, fileWait}: {readonly run: CellRun; readonly fileWait: string | undefined}) {
+  if (fileWait !== undefined) {
+    return (
+      <p className={notice} role="status">
+        {fileWait}
+      </p>
+    );
+  }
+  return (
+    <>
       {run.status === 'skipped' && (
         <p className={notice}>
           Skipped because <BlockerName blockedBy={run.blockedBy} /> did not finish.

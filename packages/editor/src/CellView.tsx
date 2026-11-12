@@ -51,6 +51,8 @@ export function CellView(props: {
   readonly run: CellRun;
   /** Why the last press of Run in this cell did nothing. */
   readonly runBlock: string | undefined;
+  /** The line the cell shows in place of its error while an empty file input holds it. */
+  readonly fileWait?: string | undefined;
   readonly edits: 'edited' | 'unedited';
   /** The names the notebook shares, given only to the cell whose exports they are. */
   readonly notebookExports: readonly string[] | undefined;
@@ -80,6 +82,7 @@ export function CellView(props: {
     links,
     run,
     runBlock,
+    fileWait,
     edits,
     notebookExports,
     renderView,
@@ -113,6 +116,7 @@ export function CellView(props: {
           cellName={sourceCell.name}
           run={run}
           runBlock={runBlock}
+          fileWait={fileWait}
           renderView={renderView}
           figure={figure}
           packageCost={packageCost}
@@ -128,6 +132,7 @@ function CellOutputArea({
   cellName,
   run,
   runBlock,
+  fileWait,
   renderView,
   figure,
   packageCost,
@@ -136,6 +141,7 @@ function CellOutputArea({
   readonly cellName: string;
   readonly run: CellRun;
   readonly runBlock: string | undefined;
+  readonly fileWait: string | undefined;
   readonly renderView: ((controls: ReactNode) => ReactNode) | undefined;
   readonly figure: ReactNode | undefined;
   readonly packageCost: PackageCost | undefined;
@@ -156,7 +162,7 @@ function CellOutputArea({
       <OutputBoundary cellName={cellName} drawnFrom={[run.controls, run.display, run.error]}>
         {renderView === undefined && controls}
         {renderView?.(controls)}
-        <CellOutput run={run} figure={figure} />
+        <CellOutput run={run} fileWait={fileWait} figure={figure} />
       </OutputBoundary>
       {/* Last, so the output an author already sees never moves when the note arrives after a rerun. */}
       <PackageCostNote cost={packageCost} />
@@ -295,10 +301,9 @@ function renderTextProse(
 }
 
 function renderTextRunOutput(
-  {cell: {name: cellName}, run, runBlock, renderView, figure}: CellViewProps,
+  {cell: {name: cellName}, run, runBlock, fileWait, renderView, figure}: CellViewProps,
   controls: ReactNode
 ) {
-  const waitingForFile = readWaitingFile(run);
   const error = readOutputError(run);
   return (
     <>
@@ -311,7 +316,7 @@ function renderTextRunOutput(
         {renderView === undefined && controls}
         {renderView?.(controls)}
         {figure}
-        {waitingForFile !== undefined && <FileWaitNotice cellName={waitingForFile} />}
+        {fileWait !== undefined && <p className={outputNotice}>{fileWait}</p>}
         {run.status === 'skipped' && run.waitingForFile === undefined && (
           <p className={outputNotice}>
             Skipped because <BlockerName blockedBy={run.blockedBy} /> did not finish.
@@ -434,23 +439,22 @@ function ProblemList({
   );
 }
 
-function FileWaitNotice({cellName}: {cellName: string}) {
-  return (
-    <p className={outputNotice}>
-      Choose a file in cell <code>{cellName}</code> to run this cell.
-    </p>
-  );
-}
-
-function CellOutput({run, figure}: {run: CellRun; figure: ReactNode | undefined}) {
+function CellOutput({
+  run,
+  fileWait,
+  figure
+}: {
+  run: CellRun;
+  fileWait: string | undefined;
+  figure: ReactNode | undefined;
+}) {
   if (run.status === 'idle') {
     return <p className={outputPlaceholder}>{RUN_HINT}</p>;
   }
-  const waitingForFile = readWaitingFile(run);
-  if (waitingForFile !== undefined) {
+  if (fileWait !== undefined) {
     return (
       <>
-        <FileWaitNotice cellName={waitingForFile} />
+        <p className={outputNotice}>{fileWait}</p>
         {run.logs.length > 0 && <ConsoleLog run={run} />}
       </>
     );
@@ -707,13 +711,6 @@ function renderExportsMarker(names: readonly string[] | undefined): ReactNode {
     return undefined;
   }
   return <NotebookExportsBadge names={names} importText={undefined} />;
-}
-
-function readWaitingFile(run: CellRun): string | undefined {
-  if (run.waitingForFile === undefined || run.status === 'running' || run.stop === 'stopped') {
-    return undefined;
-  }
-  return run.waitingForFile;
 }
 
 /** Stops and file waits already explain why the body did not finish. */

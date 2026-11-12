@@ -32,6 +32,7 @@ import {deriveDraftReadiness, INITIAL_DRAFT_OBSERVATION} from '#/draftReadiness.
 import type {DraftObservation} from '#/draftReadiness.ts';
 import {useEditor} from '#/EditorProvider.tsx';
 import {createEditorRegistry, type EditorRegistry} from '#/editorRegistry.ts';
+import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
 import {createSourceEditorSpanMapper} from '#/lib/sourceCoordinates.ts';
 import {ModeSwitch} from '#/ModeSwitch.tsx';
 import {NotebookArticle} from '#/NotebookArticle.tsx';
@@ -56,7 +57,7 @@ import {useRPackageProblems} from '#/rPackageChecks.ts';
 import {listCellsEditedSince, planRun} from '#/runPlan.ts';
 import {askToStop} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
-import {moveRunCellName, removeRunCell, useCellRun, useRunValue} from '#/runStore.ts';
+import {moveRunCellName, removeRunCell, useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 import {useSavedInstall} from '#/savedInstall.ts';
 import {SourcesEditor} from '#/SourcesEditor.tsx';
@@ -953,7 +954,7 @@ function NotebookCell({
   const cellName = row.cell.name;
   const [dataActions, setDataActions] = useState<DataGridActions | undefined>(undefined);
   const cell = useEditorSelector(state => selectCell(state, cellName)) ?? UNCHECKED_CELL;
-  const run = useCellRun(runs, cellName);
+  const {run, fileWait} = useCellRunWithFileWait(runs, cellName);
   const figure = readFigure(run.display);
   const problems = computeNotebookCellProblems(cell.checked, [
     addedProblems.prose,
@@ -979,6 +980,7 @@ function NotebookCell({
       onRevealProblem={onRevealProblem}
       run={run}
       runBlock={cell.runBlock}
+      fileWait={fileWait}
       edits={readCellEdits(cell.isEditedSinceRun)}
       notebookExports={notebookExports}
       links={links}
