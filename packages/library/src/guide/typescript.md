@@ -25,6 +25,8 @@ and the check have every module's types. A cell may `await` at its top level, an
   - `view`, `size`, `legend`, `canvas` and React's `mount` need a view shell: an
     ` ```html {for=<name>} ` fence after the cell, holding a `data-view` element, such as
     `<canvas data-view>` for `canvas` or `<div data-view>` for `mount`.
+  - `caption(text)` puts a caption under the view, and `readout(text)` the view's live words, what the
+    picture says right now. Each takes a signal to stay current.
   - `legend` labels a figure. `INKS` are the theme's colors, which any element takes as `data-ink`.
   - `theme` and `reducedMotion` are the reader's settings. `visible` says whether this cell is on
     screen, and `size` is its view's box.

@@ -20,6 +20,14 @@ const LANDED_IDS = [
   'connect',
   'format',
   'cells-and-values',
+  'typescript',
+  'python',
+  'r',
+  'charts',
+  'inputs',
+  'text',
+  'packages',
+  'files-and-data',
   'checking-and-publishing',
   'converting'
 ];

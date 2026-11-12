@@ -1,0 +1,52 @@
+# Files and data
+
+## Data cells
+
+A data cell is a small table in the file, as CSV. Other cells read its `rows`, and with a `key=`
+column, `byKey`, each row by its key. Each column keeps its type: numbers, booleans, dates or text. A
+`key=` or `set=` column stays text, even `1, 2, 3`, so a misspelled value is a type error: compare it
+with text, or cast it in SQL. Python reads a row as a dict, and R reads the table as a data frame.
+
+A fence names its key, sets and types, as ` ```csv {#planets key=name set=kind types="born:date"} `.
+Each key is unique and never blank. A column's type comes from its values unless `types=` says
+otherwise.
+
+````markdown
+---
+typerion: 1
+title: 'Planets'
+---
+
+```csv {#planets key=name set=kind}
+name,kind,moons
+Mercury,rocky,0
+Earth,rocky,1
+Jupiter,giant,95
+```
+
+```ts {#earth read="code output"}
+import {byKey} from 'cell:planets';
+
+export const moons = byKey['Earth']?.moons;
+```
+````
+
+## SQL cells
+
+A SQL cell asks a question of other cells' tables, and DuckDB answers it in the browser. Its result is a
+table too, exported as `rows`. A query names a cell's table as `cell.<name>`, with the cell's dashes as
+underscores, an exported array of objects as `cell.<name>.<export>`, and a value as
+`$cell.<name>.<value>`. TypeScript types the result's rows once the cell has run. See
+`cells-and-values`.
+
+## A reader's file
+
+`file()` asks the reader for a file, which never leaves their browser. Each language reads it with its
+own tools: a `File` in TypeScript, a path-like `File` in Python, and a path in R. See `inputs`.
+
+## Bigger data
+
+A notebook carries no data files of its own yet, so a table goes in a data cell, and the whole file is
+the notebook. A larger table can be read in a TypeScript cell with `fetch(url)`, from a public URL whose
+server allows cross-origin reads, as a raw GitHub file or a gist's does. Other cells import what it
+exports.

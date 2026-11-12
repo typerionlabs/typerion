@@ -31,7 +31,7 @@ such as `jq -r '.cells[] | .cell_type, (.source | join(""))' notebook.ipynb`.
 - **A call shows output, not the last expression.** `plt.show()`, `display(df)` and a marimo cell's
   last expression become `chart(figure)` or `table(frame)` from `typerion.view`. A cell shows one, so
   split a cell that shows two. Python's `chart` draws a Matplotlib figure. An Altair or Plotly chart
-  can't draw from Python yet, so redraw it in Matplotlib.
+  can't draw from Python yet, so redraw it in Matplotlib. See `python`.
 - **Axis limits that fit every setting.** If the original fixes its axis limits, check they still fit
   once its sliders reach their ends, and widen them or fit them to the data.
 - **Text cells instead of Markdown cells.** A Jupyter Markdown cell or a marimo `mo.md(…)` becomes a
@@ -41,10 +41,11 @@ such as `jq -r '.cells[] | .cell_type, (.source | join(""))' notebook.ipynb`.
   Pyodide's own packages, such as NumPy and pandas, need nothing more. Any other PyPI package needs a
   pin in the lock, which the editor writes the first time it checks the cell. The check can't look a
   package up itself: until it's pinned, it reports "No package pinned in this notebook provides
-  Python module …".
+  Python module …". See `packages`.
 - **R stays R.** A notebook in R, through IRkernel, becomes R cells, which share what `#' @export`
-  marks.
+  marks. See `r`.
 - **SQL stays SQL.** A marimo `mo.sql` or a `%%sql` cell becomes a SQL cell, which DuckDB answers.
+  See `files-and-data`.
 
 ## Data
 

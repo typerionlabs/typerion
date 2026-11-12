@@ -8,11 +8,16 @@
  */
 
 import cellsAndValues from '#/guide/cells-and-values.md?raw';
+import charts from '#/guide/charts.md?raw';
 import checkingAndPublishing from '#/guide/checking-and-publishing.md?raw';
 import connect from '#/guide/connect.md?raw';
 import converting from '#/guide/converting.md?raw';
+import filesAndData from '#/guide/files-and-data.md?raw';
 import format from '#/guide/format.md?raw';
 import inputs from '#/guide/inputs.md?raw';
+import packages from '#/guide/packages.md?raw';
+import python from '#/guide/python.md?raw';
+import r from '#/guide/r.md?raw';
 import start from '#/guide/start.md?raw';
 import text from '#/guide/text.md?raw';
 import typescript from '#/guide/typescript.md?raw';
@@ -73,6 +78,24 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = Object.freeze([
     when: 'When writing a TypeScript cell.'
   },
   {
+    id: 'python',
+    title: 'Python',
+    summary: "Python's typerion modules, controls, Matplotlib charts and tables.",
+    when: 'When writing a Python cell.'
+  },
+  {
+    id: 'r',
+    title: 'R',
+    summary: "R's typerion functions, tables, files and models, and what R can't show yet.",
+    when: 'When writing an R cell.'
+  },
+  {
+    id: 'charts',
+    title: 'Charts',
+    summary: 'The chart library each language draws with, picks as inputs, and zoom.',
+    when: 'When drawing a chart, or letting a reader pick from one.'
+  },
+  {
     id: 'inputs',
     title: 'Inputs',
     summary: 'Every control, in TypeScript, Python and R, and picks from tables and charts.',
@@ -83,6 +106,18 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = Object.freeze([
     title: 'Text and diagrams',
     summary: 'Text cells: Markdown, live values, formulas, sources, notes and diagrams.',
     when: 'When writing prose, formulas, citations or diagrams.'
+  },
+  {
+    id: 'packages',
+    title: 'Packages',
+    summary: "npm, PyPI and CRAN packages, how they're pinned, and what can run in a browser.",
+    when: 'When a cell imports a package from npm, PyPI or CRAN.'
+  },
+  {
+    id: 'files-and-data',
+    title: 'Files and data',
+    summary: "Data cells, SQL cells, a reader's own files, and bigger data.",
+    when: 'When a notebook holds a table of data, runs SQL, or reads a file.'
   },
   {
     id: 'checking-and-publishing',
@@ -104,8 +139,13 @@ const SOURCES: ReadonlyMap<string, string> = new Map([
   ['format', format],
   ['cells-and-values', cellsAndValues],
   ['typescript', typescript],
+  ['python', python],
+  ['r', r],
+  ['charts', charts],
   ['inputs', inputs],
   ['text', text],
+  ['packages', packages],
+  ['files-and-data', filesAndData],
   ['checking-and-publishing', checkingAndPublishing],
   ['converting', converting]
 ]);
