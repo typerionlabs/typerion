@@ -115,6 +115,15 @@ The library also holds notebooks another notebook imports by address. The first 
 `typerion:examples/stars`. The local app and both CLIs resolve only these catalogued addresses, so any
 other notebook address stays the compiler's named error.
 
+## The guide
+
+`@typerionlabs/library/guide` holds the guide for agents: one Markdown file per topic in
+`packages/library/src/guide/`, `GUIDE_TOPICS` in reading order, and `readGuideTopic(id)`, which
+answers a topic byte for byte, or `undefined`. The local app serves each at `/guide/<id>.md` as
+`text/markdown`, and a host serves the same text. A topic's id is its permanent address. A topic is
+plain Markdown with no templating, and each whole notebook it shows must pass the checker, which
+`packages/check`'s `guideExamples.test.ts` enforces.
+
 ## Authoring data cells
 
 Data cells (`csv` fences) open as editable grids. Type to replace a value, double-click or press

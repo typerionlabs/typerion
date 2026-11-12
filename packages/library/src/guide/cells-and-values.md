@@ -1,0 +1,208 @@
+# Cells and values
+
+A cell is a module with a unique name. It shares values only by exporting them, and a later cell
+imports them by the cell's name. Values cross languages as data: numbers, strings, booleans, dates,
+lists, records and tables. A function or a model stays in its own language. A cell imports only
+from cells above it.
+
+## TypeScript
+
+`export` a value, and `import {x} from 'cell:<name>'` in a later cell. A signal read at the top level
+runs the whole cell again when it changes. Read inside an `effect` or a drawing, only that part runs
+again. A Python or R value is plain data, not a signal, so read it without `.get()`.
+
+````markdown
+---
+typerion: 1
+title: 'Signals'
+---
+
+```ts {#gauge}
+import {slider} from 'typerion:input';
+
+export const amount = slider({label: 'Amount', min: 0, max: 100, value: 40, step: 1});
+```
+
+```ts {#doubled read="code output"}
+import {amount} from 'cell:gauge';
+import {computed} from 'typerion:signal';
+
+export const doubled = computed(() => amount.get() * 2);
+```
+````
+
+## Python
+
+A cell shares what its `__all__` lists. Another imports it as `from cell.<name> import x`, with the
+cell's dashes as underscores. TypeScript reads the value typed as Python's checker infers it: text,
+numbers, booleans, and lists and dicts of them. A class the notebook defines, such as a `TypedDict`,
+reaches TypeScript as `unknown`. Another Python cell gets the object itself, such as a Polars frame,
+and other languages get its rows. A TypeScript signal arrives as its current value, and the cell runs
+again when it moves.
+
+````markdown
+---
+typerion: 1
+title: 'Python values'
+---
+
+```ts {#gauge}
+import {slider} from 'typerion:input';
+
+export const amount = slider({label: 'Amount', min: 0, max: 100, value: 40, step: 1});
+```
+
+```python {#week}
+from cell.gauge import amount
+
+days = ['Mon', 'Tue', 'Wed']
+busiest = max(days, key=len)
+level = amount
+
+__all__ = ['days', 'busiest', 'level']
+```
+
+```ts {#shout read="code output"}
+import {busiest, days} from 'cell:week';
+
+export const shout = `${busiest.toUpperCase()} of ${days.length} days`;
+```
+````
+
+## R
+
+A cell shares each name marked `#' @export` above it. Another R cell reads it as
+`cell.<name>::<export>`, with the cell's dashes as underscores, and gets functions and models whole.
+A data frame reaches TypeScript as rows.
+
+````markdown
+---
+typerion: 1
+title: 'R values'
+---
+
+```r {#by-day}
+#' @export
+days <- data.frame(day = c("Mon", "Tue", "Wed"), count = c(3, 5, 2))
+
+#' @export
+scale_up <- function(x) x * 2
+```
+
+```r {#scaled}
+#' @export
+scaled <- cell.by_day::scale_up(cell.by_day::days$count)
+```
+````
+
+## Text
+
+A text cell reads the exports of any cell above it as `${cell.<name>.<export>}`. Only the cell's name
+turns to camel case, so a Python cell `by-day`'s `day_count` reads as `${cell.byDay.day_count}`.
+A hole given a signal follows it.
+
+````markdown
+---
+typerion: 1
+title: 'Values in text'
+---
+
+```ts {#gauge}
+import {slider} from 'typerion:input';
+
+export const amount = slider({label: 'Amount', min: 0, max: 100, value: 40, step: 1});
+```
+
+<!-- cell reading -->
+
+The gauge is at ${cell.gauge.amount}%.
+````
+
+## SQL
+
+A SQL cell names another cell's table as `cell.<name>`, with the cell's dashes as underscores, or an
+exported array of objects as `cell.<name>.<export>`, and a value as the parameter
+`$cell.<name>.<value>`. Its result is a table the next cells read, exported as `rows`: TypeScript reads
+it as `import {rows} from 'cell:by-target'`. TypeScript types those rows by the columns of the cell's
+last run, which Typerion writes as `columns=`. Until the cell has run, they are `unknown`. A data cell
+exports `rows` too, and with a key column `byKey`, each row by its key.
+
+````markdown
+---
+typerion: 1
+title: 'SQL values'
+---
+
+```csv {#missions}
+target,launched
+Mars,2020
+Moon,1969
+Mars,1996
+```
+
+```ts {#since}
+import {slider} from 'typerion:input';
+
+export const since = slider({label: 'Since', min: 1960, max: 2030, value: 1990, step: 1});
+```
+
+```sql {#by-target}
+select target, count(*) as missions
+from cell.missions
+where launched > $cell.since.since
+group by target
+```
+
+```ts {#targets read="code output"}
+import {rows} from 'cell:by-target';
+
+export const targets = rows.length;
+```
+````
+
+## Other notebooks
+
+A notebook imports another's exports cell, the code cell it ends with, by its path:
+`typerion:<workspace>/<notebook>` in TypeScript, `typerion.<workspace>.<notebook>` in Python, and
+`typerion.<workspace>.<notebook>::` in R, whatever language that cell is in. Python and R write a path's
+dashes as underscores, and a person's notebook `typerion:@milo/my-data` as
+`typerion.handle.milo.my_data`. The constants sets, such as `typerion:math/constants`, work the same
+way. The lock pins each imported notebook to the published version it was first checked
+against. A value from a notebook
+whose exports cell is TypeScript is untyped in a Python or R cell, and a TypeScript function stays with
+TypeScript cells.
+
+````markdown
+---
+typerion: 1
+title: 'The golden ratio'
+---
+
+```ts {#ratio read="code output"}
+import {PHI} from 'typerion:math/constants';
+
+export const squared = PHI * PHI;
+```
+
+```python {#check}
+from typerion.math.constants import PHI
+
+difference = PHI * PHI - (PHI + 1)
+
+__all__ = ['difference']
+```
+
+```r {#rounded}
+#' @export
+rounded <- round(typerion.math.constants::PHI, 3)
+```
+````
+
+A published notebook can import at most 32 notebooks and 2 MB of their code. A notebook that was
+published and is gone reads `typerion:<workspace>/<notebook> is no longer available.` at its import.
+
+## When a cell runs again
+
+A TypeScript cell runs again when a signal it reads at its top level changes, or a cell it imports
+runs again. A Python or R cell runs again when a control it declares moves, or a cell it reads runs
+again. Nothing else runs it: there is no Run button for readers, and no hidden state.

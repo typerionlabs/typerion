@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as GuideChar123topicChar125DotmdRouteImport } from './routes/guide/{$topic}[.]md'
 import { Route as DraftsIdIndexRouteImport } from './routes/drafts/$id/index'
 import { Route as DraftsIdEditRouteImport } from './routes/drafts/$id/edit'
 
@@ -18,6 +19,12 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GuideChar123topicChar125DotmdRoute =
+  GuideChar123topicChar125DotmdRouteImport.update({
+    id: '/guide/{$topic}.md',
+    path: '/guide/{$topic}.md',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const DraftsIdIndexRoute = DraftsIdIndexRouteImport.update({
   id: '/drafts/$id/',
   path: '/drafts/$id/',
@@ -31,30 +38,39 @@ const DraftsIdEditRoute = DraftsIdEditRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/guide/{$topic}.md': typeof GuideChar123topicChar125DotmdRoute
   '/drafts/$id/edit': typeof DraftsIdEditRoute
   '/drafts/$id/': typeof DraftsIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/guide/{$topic}.md': typeof GuideChar123topicChar125DotmdRoute
   '/drafts/$id/edit': typeof DraftsIdEditRoute
   '/drafts/$id': typeof DraftsIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/guide/{$topic}.md': typeof GuideChar123topicChar125DotmdRoute
   '/drafts/$id/edit': typeof DraftsIdEditRoute
   '/drafts/$id/': typeof DraftsIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/drafts/$id/edit' | '/drafts/$id/'
+  fullPaths: '/' | '/guide/{$topic}.md' | '/drafts/$id/edit' | '/drafts/$id/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/drafts/$id/edit' | '/drafts/$id'
-  id: '__root__' | '/' | '/drafts/$id/edit' | '/drafts/$id/'
+  to: '/' | '/guide/{$topic}.md' | '/drafts/$id/edit' | '/drafts/$id'
+  id:
+    | '__root__'
+    | '/'
+    | '/guide/{$topic}.md'
+    | '/drafts/$id/edit'
+    | '/drafts/$id/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  GuideChar123topicChar125DotmdRoute: typeof GuideChar123topicChar125DotmdRoute
   DraftsIdEditRoute: typeof DraftsIdEditRoute
   DraftsIdIndexRoute: typeof DraftsIdIndexRoute
 }
@@ -66,6 +82,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guide/{$topic}.md': {
+      id: '/guide/{$topic}.md'
+      path: '/guide/{$topic}.md'
+      fullPath: '/guide/{$topic}.md'
+      preLoaderRoute: typeof GuideChar123topicChar125DotmdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/drafts/$id/': {
@@ -87,6 +110,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  GuideChar123topicChar125DotmdRoute: GuideChar123topicChar125DotmdRoute,
   DraftsIdEditRoute: DraftsIdEditRoute,
   DraftsIdIndexRoute: DraftsIdIndexRoute,
 }
