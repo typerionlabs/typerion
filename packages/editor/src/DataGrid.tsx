@@ -108,6 +108,8 @@ import type {GridHistory, GridMove, GridPosition, GridRecords, GridSelection} fr
 import {computeVimMove, computeVimRow, IDLE_PENDING, readGridVimKey} from '#/gridVim.ts';
 import type {GridVimCommand, GridVimMode, GridVimMove} from '#/gridVim.ts';
 import {useKeyBindings} from '#/keyBindings.ts';
+import {useDraftText} from '#/lib/draftText.ts';
+import type {DraftCommit, DraftKey} from '#/lib/draftText.ts';
 import {scrollClearOfOverlays} from '#/overlayClearance.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
 import type {CellSourceView} from '#/types/source.ts';
@@ -171,8 +173,9 @@ type GridFieldEvents = {
   readonly onClick: (position: GridPosition) => void;
   readonly onEdit: (position: GridPosition, value: string, caret?: Caret) => void;
   readonly onToggle: (position: GridPosition) => void;
-  readonly onCommit: (edit: Editing, value: string) => void;
-  readonly onEditKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>, edit: Editing, draft: string) => void;
+  readonly onEditKey: (event: KeyboardEvent<HTMLTextAreaElement>) => DraftKey<EditAction> | undefined;
+  readonly onEditCommit: (edit: Editing, draft: string, via: EditAction | 'blur') => DraftCommit;
+  readonly onEditCancel: (edit: Editing) => void;
   readonly onMenu: (element: Element, position: GridPosition) => void;
 };
 type GridMenuActions = {
@@ -186,6 +189,7 @@ type GridMenuActions = {
 
 /** A value being typed, where, what it started as, and where its caret starts. */
 type Editing = {readonly position: GridPosition; readonly value: string; readonly caret: Caret};
+type EditAction = 'run' | 'escape' | 'next' | 'down' | 'previous' | 'up';
 
 type VimRegisterModule = VimModules['register'];
 
@@ -597,12 +601,7 @@ function GridHeader({
             onDoubleClick={() => events.onEdit(position, name)}
           >
             {activeEdit !== undefined ? (
-              <EditInput
-                editing={activeEdit}
-                type="text"
-                onCommit={events.onCommit}
-                onKeyDown={events.onEditKeyDown}
-              />
+              <EditInput editing={activeEdit} type="text" events={events} />
             ) : (
               <>
                 <span className={gridColumnName}>{name}</span>
@@ -778,14 +777,7 @@ function GridValue({
           onToggle={() => events.onToggle(position)}
         />
       )}
-      {editing !== undefined && (
-        <EditInput
-          editing={editing}
-          type={column?.type}
-          onCommit={events.onCommit}
-          onKeyDown={events.onEditKeyDown}
-        />
-      )}
+      {editing !== undefined && <EditInput editing={editing} type={column?.type} events={events} />}
       {isCheckbox || editing !== undefined ? null : value}
     </>
   );
@@ -992,16 +984,19 @@ function GridContextMenu({
 function EditInput({
   editing,
   type,
-  onCommit,
-  onKeyDown
+  events
 }: {
   readonly editing: Editing;
   readonly type: DataType | undefined;
-  readonly onCommit: (edit: Editing, value: string) => void;
-  readonly onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>, edit: Editing, draft: string) => void;
+  readonly events: Pick<GridFieldEvents, 'onEditKey' | 'onEditCommit' | 'onEditCancel'>;
 }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const [draft, setDraft] = useState(editing.value);
+  const {fieldProps} = useDraftText({
+    initial: editing.value,
+    readKey: events.onEditKey,
+    commit: (draft, via) => events.onEditCommit(editing, draft, via),
+    cancel: () => events.onEditCancel(editing)
+  });
   // Typing a key starts with that key, so the caret goes after it, past anything selected. Vim's `i`
   // starts before the text.
   useLayoutEffect(() => {
@@ -1012,10 +1007,9 @@ function EditInput({
   }, [editing.caret]);
   return (
     <TextArea
+      {...fieldProps}
       ref={inputRef}
       className={gridInput}
-      value={draft}
-      onChange={event => setDraft(event.currentTarget.value)}
       rows={1}
       wrap="off"
       aria-label="Value"
@@ -1023,8 +1017,10 @@ function EditInput({
       enterKeyHint="next"
       autoComplete="off"
       spellCheck={false}
-      onKeyDown={event => onKeyDown(event, editing, draft)}
-      onBlur={() => onCommit(editing, draft)}
+      onKeyDown={event => {
+        event.stopPropagation();
+        fieldProps.onKeyDown(event);
+      }}
       onPointerDown={event => event.stopPropagation()}
     />
   );
@@ -1490,32 +1486,33 @@ function useGridEditing(
     showPending();
     navigation.select(next.position, 'focus');
   }
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>, edit: Editing, draft: string): void {
-    event.stopPropagation();
+  // Escape keeps the value in Vim, which leaves insert mode with what was typed, and puts it back otherwise.
+  function readKey(event: KeyboardEvent<HTMLTextAreaElement>): DraftKey<EditAction> | undefined {
     if (event.defaultPrevented || event.nativeEvent.isComposing) {
-      return;
+      return undefined;
     }
     const action = readEditAction(event);
     if (action === undefined) {
-      return;
+      return undefined;
     }
-    event.preventDefault();
-    if (action === 'escape') {
-      if (isVim) {
-        commit(edit, draft);
-        navigation.select(edit.position, 'focus');
-      } else {
-        cancel(edit);
-      }
-      return;
+    const ending = action === 'escape' && !isVim ? 'cancel' : 'commit';
+    return {end: ending, via: action};
+  }
+  function end(edit: Editing, draft: string, via: EditAction | 'blur'): DraftCommit {
+    if (via === 'blur') {
+      commit(edit, draft);
+      return 'closed';
     }
-    if (action === 'run') {
+    if (via === 'escape' || via === 'run') {
       commit(edit, draft);
       navigation.select(edit.position, 'focus');
-      onRun();
-      return;
+      if (via === 'run') {
+        onRun();
+      }
+      return 'closed';
     }
-    advance(edit, draft, action);
+    advance(edit, draft, via);
+    return 'closed';
   }
   // A blank growth row belongs only to the current interaction, never the saved document.
   if (
@@ -1525,7 +1522,7 @@ function useGridEditing(
   ) {
     document.discardPending();
   }
-  return {editing, start, commit, onKeyDown};
+  return {editing, start, readKey, end, cancel};
 }
 
 function useGridMenus(
@@ -2205,8 +2202,9 @@ function useGridInput(
     ...pointer,
     onEdit: editor.start,
     onToggle: toggleAndSelect,
-    onCommit: editor.commit,
-    onEditKeyDown: editor.onKeyDown,
+    onEditKey: editor.readKey,
+    onEditCommit: editor.end,
+    onEditCancel: editor.cancel,
     onMenu: openMenu
   };
   return {
@@ -2904,7 +2902,7 @@ function readFieldAction(
 }
 function readEditAction(
   event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'shiftKey'>
-): 'run' | 'escape' | 'next' | 'down' | 'previous' | 'up' | undefined {
+): EditAction | undefined {
   if (event.key === 'Enter') {
     if (event.metaKey || event.ctrlKey) {
       return 'run';

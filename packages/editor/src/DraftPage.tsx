@@ -14,6 +14,8 @@ import {computeOpeningState, createDraftSaver} from '#/draftSaver.ts';
 import type {DraftSaver, SaveState} from '#/draftSaver.ts';
 import {DraftTitleMenu} from '#/DraftTitleMenu.tsx';
 import {EditorProvider, useEditor} from '#/EditorProvider.tsx';
+import {createDraftHolds} from '#/lib/draftText.ts';
+import type {DraftHolds} from '#/lib/draftText.ts';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import {NotebookView} from '#/NotebookView.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
@@ -48,6 +50,8 @@ type DraftSessionLink = {
   readonly install: (next: NotebookOpening, restore?: NotebookRestore) => void;
   readonly following: DraftFollowing;
   readonly restore: NotebookRestore | undefined;
+  /** The drafts the page's fields hold, which keep the editor from settling. */
+  readonly holds: DraftHolds | undefined;
 };
 
 // How an editor installs a newer version: the notebook's own access once its frame has it, what the next
@@ -68,6 +72,7 @@ type DraftFollowWork = {
   readonly notebookId: string;
   readonly installer: DraftInstaller;
   readonly replaceSaved: DraftActionApi['replaceSaved'];
+  readonly holds: DraftHolds | undefined;
 };
 
 /** How an editor joins its session's follow, and drops a follow waiting to happen when the person types. */
@@ -91,12 +96,14 @@ export function DraftPage({id, store: providedStore}: {id: string; store?: Noteb
   const {host} = useApp();
   const store = providedStore ?? host.store;
   const pageId = useId();
+  // The drafts this page's fields hold, which a newer saved version waits for.
+  const [holds] = useState(createDraftHolds);
   const [owner, setOwner] = useState(() => ({store, revision: 0}));
   if (owner.store !== store) {
     setOwner({store, revision: owner.revision + 1});
   }
   return (
-    <EditorProvider key={owner.revision}>
+    <EditorProvider key={owner.revision} holds={holds}>
       <DraftPageContent id={id} store={store} pageId={pageId} ownerRevision={owner.revision} />
     </EditorProvider>
   );
@@ -113,7 +120,7 @@ function DraftPageContent({
   pageId: string;
   ownerRevision: number;
 }) {
-  const {host} = useEditor();
+  const {host, holds} = useEditor();
   const opening = useQuery({
     queryKey: computeOpeningKey(id, pageId, ownerRevision),
     // A query's data can't be `undefined`, so a notebook that isn't there is said with its own value.
@@ -161,7 +168,12 @@ function DraftPageContent({
   }
   // A new opening, of another notebook or of this one afresh, is a new editor with its own saves.
   return (
-    <DraftSession key={`${opening.data.id}:${opening.dataUpdatedAt}`} opening={opening.data} store={store} />
+    <DraftSession
+      key={`${opening.data.id}:${opening.dataUpdatedAt}`}
+      opening={opening.data}
+      store={store}
+      holds={holds}
+    />
   );
 }
 
@@ -169,7 +181,15 @@ function DraftPageContent({
  * One notebook's editing, across every install of a newer version into it. It follows someone else's
  * saves, which outlive each install's editor, so a notice heard mid-follow is never lost.
  */
-function DraftSession({opening, store}: {opening: NotebookOpening; store: NotebookStore}) {
+function DraftSession({
+  opening,
+  store,
+  holds
+}: {
+  opening: NotebookOpening;
+  store: NotebookStore;
+  holds: DraftHolds | undefined;
+}) {
   const [current, setCurrent] = useState<{
     readonly opening: NotebookOpening;
     readonly revision: number;
@@ -221,7 +241,7 @@ function DraftSession({opening, store}: {opening: NotebookOpening; store: Notebo
       key={current.revision}
       opening={current.opening}
       store={store}
-      session={{install, following, restore: current.restore}}
+      session={{install, following, restore: current.restore, holds}}
     />
   );
 }
@@ -262,7 +282,7 @@ function DraftNotebook({
   opening,
   store,
   notebook,
-  session: {install, following, restore}
+  session: {install, following, restore, holds}
 }: {
   opening: NotebookOpening;
   store: NotebookStore;
@@ -296,7 +316,8 @@ function DraftNotebook({
         reported.kind = state.kind;
         dispatch(saveStateChanged({session, state}));
       },
-      checkIsCurrent
+      checkIsCurrent,
+      {holds}
     );
     return {
       ...created,
@@ -335,7 +356,14 @@ function DraftNotebook({
       checkIsSettled: saver.checkIsSettled,
       checkHasUnsavedText: saver.checkHasUnsavedText,
       follow: () =>
-        followSavedVersion({saver, store: saver.store, notebookId: saver.notebookId, installer, replaceSaved})
+        followSavedVersion({
+          saver,
+          store: saver.store,
+          notebookId: saver.notebookId,
+          installer,
+          replaceSaved,
+          holds
+        })
     });
     saver.open();
     const unsubscribeCreation = saver.start();
@@ -359,7 +387,7 @@ function DraftNotebook({
       saver.close();
       dispatch(sessionClosed(session));
     };
-  }, [drafts, saver, dispatch, session, following, replaceSaved, installer]);
+  }, [drafts, saver, dispatch, session, following, replaceSaved, installer, holds]);
   // Typing drops a follow waiting to happen, so the person's text always wins.
   const edit = (read: () => Notebook): void => {
     following.cancel();
@@ -568,21 +596,22 @@ async function followSavedVersion(work: DraftFollowWork): Promise<void> {
 /**
  * Applies the newest saved version to the open notebook, and settles the saver there, unless it answers
  * `rebuild`. It leaves the editor as it is for a version it already shows or a file that doesn't read,
- * and an edit landing meanwhile stops it, so the person's text stays as typed.
+ * and an edit landing or a draft opening meanwhile stops it, so the person's text stays as typed.
  * @sideEffect Suspends the saver while it reads and installs.
  */
 async function installInPlace({
   saver,
   store,
   notebookId,
-  installer
+  installer,
+  holds
 }: DraftFollowWork): Promise<'installed' | 'left' | 'rebuild'> {
   if (installer.readAccess() === undefined) {
     return 'rebuild';
   }
   const revision = saver.readRevision();
   const checkUnchanged = (): void => {
-    if (!saver.checkIsCurrent() || saver.readRevision() !== revision) {
+    if (!saver.checkIsCurrent() || saver.readRevision() !== revision || (holds?.count() ?? 0) > 0) {
       throw new Error('The draft changed during the follow.');
     }
   };

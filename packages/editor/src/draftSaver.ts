@@ -5,6 +5,7 @@
 
 import {NotebookWriteError} from '@typerionlabs/format';
 
+import type {DraftHolds} from '#/lib/draftText.ts';
 import type {DraftSavedSnapshot} from '#/types/draftActions.ts';
 import type {NotebookOpening, NotebookStore, SaveAnswer} from '#/types/host.ts';
 
@@ -26,7 +27,10 @@ export type DraftSaver = {
   readonly resume: () => void;
   readonly readSavedSnapshot: () => DraftSavedSnapshot;
   readonly readRevision: () => number;
-  /** Whether the editor is at rest with nothing unsaved: no edit waiting, no save going, no conflict open. */
+  /**
+   * Whether the editor is at rest with nothing unsaved: no edit waiting, no save going, no conflict open,
+   * and no field holding a draft it hasn't committed yet.
+   */
   readonly checkIsSettled: () => boolean;
   /** Whether the editor holds unsaved text or a conflict, which a newer version mustn't replace. */
   readonly checkHasUnsavedText: () => boolean;
@@ -42,12 +46,17 @@ export type DraftSaver = {
 export const SAVE_DELAY_MS = 800;
 export const RESEND_AFTER_FAILURE_MS = 10_000;
 
-/** @sideEffect The returned saver writes `store` and sets timers. */
+/**
+ * Saves `opening`'s edits to `store`. A page's `holds` are the drafts its fields hold, which keep the
+ * editor from settling until each is committed or cancelled.
+ * @sideEffect The returned saver writes `store` and sets timers.
+ */
 export function createDraftSaver(
   store: NotebookStore,
   opening: NotebookOpening,
   onState: (state: SaveState) => void,
-  checkIsCurrent: () => boolean
+  checkIsCurrent: () => boolean,
+  options: {readonly holds?: DraftHolds} = {}
 ): DraftSaver {
   const initialState = computeOpeningState(opening);
   const state: {
@@ -354,7 +363,8 @@ export function createDraftSaver(
       !state.isSuspended &&
       state.lane === undefined &&
       store.isCreationPending?.(opening.id) !== true &&
-      !checkHasUnsavedText(),
+      !checkHasUnsavedText() &&
+      (options.holds === undefined || options.holds.count() === 0),
     checkHasUnsavedText,
     readVersion: () => state.version,
     markInstalled: (version, text) => {

@@ -17,6 +17,7 @@ import {AppShell} from '#/AppShell.tsx';
 import {createDeferred} from '#/async.fixture.ts';
 import {createClosedPageStore} from '#/browserStore.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
+import {FOLLOW_QUIET_MS} from '#/draftFollow.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {SAVE_DELAY_MS} from '#/draftSaver.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
@@ -186,11 +187,12 @@ const UNDER_A = {
   named: 'export const named = 1;',
   other: 'export const other = 1;'
 } as const;
+const UNDER_A_TITLE = 'Under an install';
 const UNDER_B_TITLE = 'Saved by the agent';
 
 const UNDER_TEXT = `---
 typerion: 1
-title: 'Under an install'
+title: '${UNDER_A_TITLE}'
 summary: ''
 ---
 
@@ -946,42 +948,40 @@ test.fails('a keystroke during the rebuild after an install that threw partway, 
   ]);
 });
 
-test('a grid value typed before an install that changes the same data cell lands beside that change', async () => {
+test('an open grid value holds back a version that changes the same data cell, and its commit meets the conflict', async () => {
   const {followed, screen} = await renderUnderInstall();
   await openGridDraft(screen);
   await followed.saveAsAgent(notebook => ({
     ...withCellSource(notebook, 'observations', 'name,count\nmilo,1\nVega,3'),
     title: UNDER_B_TITLE
   }));
-  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue(UNDER_B_TITLE);
+  await expectHeldBack(screen);
+  await expect.element(screen.getByRole('textbox', {name: 'Value'})).toHaveValue(GRID_DRAFT);
   await userEvent.keyboard('{Enter}');
+  await screen.getByRole('button', {name: 'Keep mine'}).click();
   await expectSavedUnder(followed.store, {
-    title: UNDER_B_TITLE,
-    cells: {...UNDER_A, observations: `name,count\nmilo,${GRID_DRAFT}\nVega,3`}
+    title: UNDER_A_TITLE,
+    cells: {...UNDER_A, observations: `name,count\nmilo,${GRID_DRAFT}\nVega,2`}
   });
 });
 
-test('a grid value typed before an install that changes another cell lands beside that change', async () => {
+test('an open grid value holds back a version that changes another cell, which installs once it is cancelled', async () => {
   const {followed, screen} = await renderUnderInstall();
   await openGridDraft(screen);
   await followed.saveAsAgent(notebook => ({
     ...withCellSource(notebook, 'other', 'export const other = 2;'),
     title: UNDER_B_TITLE
   }));
+  await expectHeldBack(screen);
+  await userEvent.keyboard('{Escape}');
   await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue(UNDER_B_TITLE);
-  await userEvent.keyboard('{Enter}');
-  await expectSavedUnder(followed.store, {
-    title: UNDER_B_TITLE,
-    cells: {
-      ...UNDER_A,
-      observations: `name,count\nmilo,${GRID_DRAFT}\nVega,2`,
-      other: 'export const other = 2;'
-    }
-  });
+  await vi.waitFor(async () =>
+    expect((await waitForView('other')).state.doc.toString()).toBe('export const other = 2;')
+  );
+  expect(readGridCount(screen).textContent).toBe('1');
 });
 
-// Fails while the install closes the rename field and drops the typed name, so the cell keeps the agent's.
-test.fails('a name typed before an install that renames the same cell renames it again, keeping its new source', async () => {
+test('an open rename holds back a version that renames the same cell, and its commit meets the conflict', async () => {
   const {followed, screen} = await renderUnderInstall();
   await openRenameDraft(screen);
   await followed.saveAsAgent(notebook => ({
@@ -991,31 +991,69 @@ test.fails('a name typed before an install that renames the same cell renames it
       cell.name === 'named' ? {...cell, name: 'agents', source: 'export const named = 2;'} : cell
     )
   }));
-  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue(UNDER_B_TITLE);
+  await expectHeldBack(screen);
+  const field = screen.getByRole('textbox', {name: 'Cell name'});
+  await expect.element(field).toHaveValue(DRAFT_NAME);
+  await expect.element(field).toHaveFocus();
   await userEvent.keyboard('{Enter}');
+  await screen.getByRole('button', {name: 'Keep mine'}).click();
   await expectSavedUnder(followed.store, {
-    title: UNDER_B_TITLE,
-    cells: {observations: UNDER_A.observations, [DRAFT_NAME]: 'export const named = 2;', other: UNDER_A.other}
+    title: UNDER_A_TITLE,
+    cells: {observations: UNDER_A.observations, [DRAFT_NAME]: UNDER_A.named, other: UNDER_A.other}
   });
 });
 
-test('a name typed before an install that changes another cell renames the cell beside that change', async () => {
+test('an open rename holds back a version that changes another cell, which installs once it is cancelled', async () => {
   const {followed, screen} = await renderUnderInstall();
   await openRenameDraft(screen);
   await followed.saveAsAgent(notebook => ({
     ...withCellSource(notebook, 'other', 'export const other = 2;'),
     title: UNDER_B_TITLE
   }));
+  await expectHeldBack(screen);
+  await userEvent.keyboard('{Escape}');
   await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue(UNDER_B_TITLE);
-  await userEvent.keyboard('{Enter}');
-  await expectSavedUnder(followed.store, {
-    title: UNDER_B_TITLE,
-    cells: {
-      observations: UNDER_A.observations,
-      [DRAFT_NAME]: UNDER_A.named,
-      other: 'export const other = 2;'
+  await vi.waitFor(async () =>
+    expect((await waitForView('other')).state.doc.toString()).toBe('export const other = 2;')
+  );
+  await expect.element(screen.getByRole('button', {name: 'Actions for cell named'})).toBeVisible();
+});
+
+test('a rename opened while a followed version is being read stops its install, and keeps the draft', async () => {
+  const followed = createFollowedHost({id: UNDER_ID, text: UNDER_TEXT, sandboxOrigin: SANDBOX_ORIGIN});
+  const read = createDeferred<void>();
+  const isReading = createDeferred<void>();
+  const hold = {isArmed: false};
+  // Only the install's read waits, so the rename opens after the install has checked the draft is settled.
+  const store: NotebookStore = {
+    ...followed.store,
+    readSaved: async id => {
+      if (hold.isArmed) {
+        hold.isArmed = false;
+        isReading.resolve();
+        await read.promise;
+      }
+      return followed.store.readSaved(id);
     }
-  });
+  };
+  const screen = await render(
+    <Page host={{...followed.host, store}} queryClient={new QueryClient()} id={UNDER_ID} />
+  );
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toBeVisible();
+  hold.isArmed = true;
+  await followed.saveAsAgent(notebook => ({
+    ...withCellSource(notebook, 'other', 'export const other = 2;'),
+    title: UNDER_B_TITLE
+  }));
+  await isReading.promise;
+  await openRenameDraft(screen);
+  read.resolve();
+
+  await expectHeldBack(screen);
+  const field = screen.getByRole('textbox', {name: 'Cell name'});
+  await expect.element(field).toHaveValue(DRAFT_NAME);
+  await expect.element(field).toHaveFocus();
+  expect((await waitForView('other')).state.doc.toString()).toBe(UNDER_A.other);
 });
 
 test('a notebook that is not here says so, with a way home', async () => {
@@ -1909,14 +1947,27 @@ async function renderUnderInstall() {
  * @sideEffect Moves focus and types.
  */
 async function openGridDraft(screen: RenderResult): Promise<void> {
-  const grid = screen.getByRole('grid', {name: 'Data of cell observations'});
-  await expect.element(grid).toBeVisible();
-  const count = grid.element().querySelector<HTMLElement>('[data-row="0"][data-column="1"]');
+  await expect.element(screen.getByRole('grid', {name: 'Data of cell observations'})).toBeVisible();
+  await userEvent.dblClick(readGridCount(screen));
+  await userEvent.fill(screen.getByRole('textbox', {name: 'Value'}), GRID_DRAFT);
+}
+
+function readGridCount(screen: RenderResult): HTMLElement {
+  const grid = screen.getByRole('grid', {name: 'Data of cell observations'}).element();
+  const count = grid.querySelector<HTMLElement>('[data-row="0"][data-column="1"]');
   if (count === null) {
     throw new Error("The grid shows Milo's count.");
   }
-  await userEvent.dblClick(count);
-  await userEvent.fill(screen.getByRole('textbox', {name: 'Value'}), GRID_DRAFT);
+  return count;
+}
+
+/**
+ * Waits out several follows' quiet, and finds the agent's version still not installed.
+ * @sideEffect Waits.
+ */
+async function expectHeldBack(screen: RenderResult): Promise<void> {
+  await new Promise(resolve => setTimeout(resolve, FOLLOW_QUIET_MS * 3));
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue(UNDER_A_TITLE);
 }
 
 /**

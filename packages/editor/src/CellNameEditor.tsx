@@ -1,8 +1,17 @@
 import {useIsHydrated} from '@typerionlabs/ui';
 import {useId, useRef, useState} from 'react';
+import type {KeyboardEvent} from 'react';
 
 import {normalizeCellNameInput} from '#/cellNames.ts';
+import {useDraftText} from '#/lib/draftText.ts';
+import type {DraftCommit, DraftKey} from '#/lib/draftText.ts';
 import {css} from '#styled-system/css/index.js';
+
+/*
+ * Types.
+ */
+
+type NameKey = 'enter' | 'escape';
 
 /*
  * Components.
@@ -72,24 +81,33 @@ function NameField({
   hintId: string;
 }) {
   const errorId = useId();
-  const [draft, setDraft] = useState(name);
   const [keepError, setKeepError] = useState<string | undefined>(undefined);
-  const isClosed = useRef(false);
-  const error = (draft.length > 0 ? validate(draft) : undefined) ?? keepError;
-  const keep = (focus: 'heading' | 'leave'): void => {
-    const refusal = onRename(draft);
+  const keep = (kept: string, focus: 'heading' | 'leave'): DraftCommit => {
+    const refusal = onRename(kept);
     setKeepError(refusal);
     if (refusal === undefined || focus === 'leave') {
-      isClosed.current = true;
       onClose(focus);
+      return 'closed';
     }
+    return 'open';
   };
+  const {draft, fieldProps} = useDraftText({
+    initial: name,
+    change: typed => {
+      setKeepError(undefined);
+      return normalizeCellNameInput(typed);
+    },
+    readKey: readNameKey,
+    commit: (kept, via) => keep(kept, via === 'blur' ? 'leave' : 'heading'),
+    cancel: () => onClose('heading')
+  });
+  const error = (draft.length > 0 ? validate(draft) : undefined) ?? keepError;
   return (
     <span className={field}>
       <input
+        {...fieldProps}
         className={input}
         ref={element => element?.focus()}
-        value={draft}
         size={Math.max(draft.length, 4)}
         spellCheck={false}
         autoCapitalize="none"
@@ -97,26 +115,6 @@ function NameField({
         aria-label="Cell name"
         aria-invalid={error !== undefined}
         aria-describedby={error === undefined ? hintId : `${hintId} ${errorId}`}
-        onChange={event => {
-          setDraft(normalizeCellNameInput(event.target.value));
-          setKeepError(undefined);
-        }}
-        onKeyDown={event => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            keep('heading');
-          }
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            isClosed.current = true;
-            onClose('heading');
-          }
-        }}
-        onBlur={() => {
-          if (!isClosed.current) {
-            keep('leave');
-          }
-        }}
       />
       {error !== undefined && (
         <span className={errorNote} id={errorId} role="alert">
@@ -188,3 +186,18 @@ const errorNote = css({
   borderColor: 'border',
   borderRadius: 'tipButton'
 });
+
+/*
+ * Helpers.
+ */
+
+/** Enter keeps the name, unless an IME is still composing it, and Escape puts back the old one. */
+function readNameKey(event: KeyboardEvent<HTMLInputElement>): DraftKey<NameKey> | undefined {
+  if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+    return {end: 'commit', via: 'enter'};
+  }
+  if (event.key === 'Escape') {
+    return {end: 'cancel', via: 'escape'};
+  }
+  return undefined;
+}

@@ -46,6 +46,7 @@ const NODE_SUITES = [
   'src/textUrls.test.ts',
   'src/workedCell.test.ts',
   'src/TextProse.server.test.tsx',
+  'src/lib/draftText.test.ts',
   'src/lib/notebookDownload.test.ts',
   'src/lib/sourceCoordinates.test.ts'
 ];
