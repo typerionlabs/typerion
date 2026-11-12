@@ -23,6 +23,8 @@ export type PageFrameProps = {
   readonly modeSwitch?: ReactNode;
   readonly actions?: readonly PageAction[];
   readonly primary?: PageAction;
+  /** Docked beside the page under its bar, as a side panel is, so the bar keeps the window's width. */
+  readonly beside?: ReactNode;
   readonly children: ReactNode;
 };
 

@@ -392,16 +392,11 @@ function DraftFrame({frame, api, store}: {frame: PageFrameProps; api: DraftActio
     setIsPanelOpen(false);
   };
   const action = host.slots?.draftAction?.(api, openPanel);
-  const page = <PageFrame {...frame} primary={action ?? frame.primary} />;
-  if (Panel === undefined) {
-    return page;
-  }
-  return (
-    <div className={draftFrame}>
-      <div className={draftMain}>{page}</div>
+  const beside =
+    Panel === undefined ? undefined : (
       <Panel api={api} isOpen={isPanelOpen} onOpen={openPanel} onClose={closePanel} />
-    </div>
-  );
+    );
+  return <PageFrame {...frame} primary={action ?? frame.primary} beside={beside} />;
 }
 
 /*
@@ -413,9 +408,6 @@ const pageNote = css({fontSize: 'note', color: 'text.muted'});
 const title = css({fontFamily: 'heading', fontSize: 'title', fontWeight: 'title', color: 'text'});
 
 const saveProblem = css({fontSize: 'note', color: 'danger'});
-
-const draftFrame = css({display: 'flex', alignItems: 'flex-start', minWidth: 'none'});
-const draftMain = css({flex: '1', minWidth: 'none'});
 
 /*
  * Helpers.

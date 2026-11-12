@@ -18,7 +18,7 @@ import {
   useShownTheme
 } from '@typerionlabs/ui';
 import {useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
-import type {RefObject} from 'react';
+import type {ReactNode, RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {ShellContext} from '#/shellContext.ts';
@@ -40,6 +40,7 @@ export function PageFrame({
   modeSwitch,
   actions = NO_ACTIONS,
   primary,
+  beside,
   children
 }: PageFrameProps) {
   const {host} = useApp();
@@ -80,11 +81,26 @@ export function PageFrame({
         </div>
         {fold !== 'none' && <BarOverflow key={pathname} actions={controls} barRef={barRef} fold={fold} />}
       </header>
-      <div className={body}>
-        {heading !== undefined && <div>{heading}</div>}
-        {children}
-      </div>
+      <BesidePage beside={beside}>
+        <div className={body}>
+          {heading !== undefined && <div>{heading}</div>}
+          {children}
+        </div>
+      </BesidePage>
     </main>
+  );
+}
+
+/** The page's body, with what docks beside it in a row under the bar when there is something. */
+function BesidePage({beside, children}: {beside: ReactNode; children: ReactNode}) {
+  if (beside === undefined) {
+    return children;
+  }
+  return (
+    <div className={besideRow}>
+      <div className={besideColumn}>{children}</div>
+      {beside}
+    </div>
   );
 }
 
@@ -195,6 +211,8 @@ function computeFold(actionCount: number): Fold {
 }
 
 const frame = css({minWidth: 'none'});
+const besideRow = css({display: 'flex', alignItems: 'flex-start'});
+const besideColumn = css({flex: '1', minWidth: 'none'});
 const bar = css({
   position: 'sticky',
   top: 'none',

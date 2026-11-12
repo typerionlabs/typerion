@@ -42,6 +42,9 @@ const BESIDE_SIDEBAR_VIEWPORT = {width: 1280, height: 800};
 /** Half a pixel, the most a box's edge rounds by. */
 const EDGE_SLOP_PX = 0.5;
 
+/** A wide window, where the bar's controls spread furthest apart. */
+const WIDE_VIEWPORT = {width: 1440, height: 800};
+
 /** A 320 px phone's width: the narrowest page left beside a docked panel. */
 const PAGE_BESIDE_PANEL_MIN_PX = 320;
 
@@ -1066,6 +1069,23 @@ test(
   RUN_TEST_TIMEOUT_MS
 );
 
+for (const viewport of [BESIDE_SIDEBAR_VIEWPORT, WIDE_VIEWPORT]) {
+  test(`at ${viewport.width} px a side panel opens under the bar, which keeps its width and its controls in place`, async () => {
+    const screen = await renderBesidePanel(READING_TEXT, SANDBOX_ORIGIN);
+    await resizeViewport(viewport.width, viewport.height);
+    const bar = findPageBar(screen.container);
+    const before = readBarLayout(bar);
+
+    const panel = await openToolsPanel(screen);
+
+    expect(readBarLayout(bar)).toEqual(before);
+    expect(panel.getBoundingClientRect().top).toBeCloseTo(bar.getBoundingClientRect().bottom, 0);
+    await screen.getByRole('button', {name: CLOSE_PANEL_LABEL}).click();
+    await expect.element(screen.getByRole('region', {name: TOOLS_TITLE})).not.toBeInTheDocument();
+    expect(readBarLayout(bar)).toEqual(before);
+  });
+}
+
 for (const {name, sidebar, width} of JUST_DOCKED) {
   test(`just wider than a sheet ${name} the page beside a panel stays a phone wide, and just narrower it's a sheet`, async () => {
     const screen = await renderBesidePanel(READING_TEXT, SANDBOX_ORIGIN);
@@ -1197,6 +1217,24 @@ function createSlotHost(sandboxOrigin: string = SANDBOX_ORIGIN, store?: Notebook
 /*
  * Helpers.
  */
+
+function findPageBar(container: Element): Element {
+  const bar = container.querySelector('[data-page-bar]');
+  if (bar === null) {
+    throw new Error('The page has a bar.');
+  }
+  return bar;
+}
+
+/** The bar's width and where each of its controls starts, which a panel opening must not move. */
+function readBarLayout(bar: Element): {width: number; starts: number[]} {
+  return {
+    width: Math.round(bar.getBoundingClientRect().width),
+    starts: [...bar.querySelectorAll('button, [role="radio"]')].map(control =>
+      Math.round(control.getBoundingClientRect().left)
+    )
+  };
+}
 
 /** The opening paragraph, in whichever form the page draws it: Edit's rendered cell or Preview's article. */
 function findProse(container: Element): Element {
