@@ -1,5 +1,6 @@
 import {QueryClient} from '@tanstack/react-query';
 import {createRouter} from '@tanstack/react-router';
+import {createScrollRestoration} from '@typerionlabs/editor/scroll-restoration';
 
 import {createLocalHost} from '#/lib/localHost.ts';
 import {PageError} from '#/PageError.tsx';
@@ -16,7 +17,7 @@ export function getRouter() {
   // Every route's error page, since a route without its own takes no parent's.
   const router = createRouter({
     routeTree,
-    scrollRestoration: true,
+    scrollRestoration: createScrollRestoration(),
     defaultErrorComponent: PageError,
     context: {queryClient, host}
   });

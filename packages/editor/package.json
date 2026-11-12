@@ -13,6 +13,7 @@
     "./reader": "./src/reader.ts",
     "./reader/prepare": "./src/readerPreparation.ts",
     "./run-plan": "./src/runPlan.ts",
+    "./scroll-restoration": "./src/lib/scrollRestoration.ts",
     "./panda/*": "./dist/panda/*",
     "./text-notice": "./src/textRendering.NOTICE.txt",
     "./css": {
