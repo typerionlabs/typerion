@@ -9,6 +9,9 @@ import {expect, test} from 'vitest';
 
 type BuildMode = 'standalone' | 'paired';
 
+/** Whether a chunk's deferred imports count as loaded, or only what its page loads first. */
+type Reach = 'deferred' | 'firstLoad';
+
 type EmittedChunk = {
   readonly facadeModuleId: string | undefined;
   readonly moduleIds: readonly string[];
@@ -44,6 +47,7 @@ const SERVER_MODULES: readonly RegExp[] = [
   /\/packages\/editor\/src\/schemas\//,
   /\/node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?(?:yaml|smol-toml)\//
 ];
+const ARTICLE_ENTRY = fileURLToPath(new URL('./LibraryPage.tsx', import.meta.url));
 const AUTHOR_ENTRY = fileURLToPath(new URL('./reader-boundary-author.ts', import.meta.url));
 const AUTHOR_SOURCE = `
 export {writeNotebookFile} from '@typerionlabs/format';
@@ -59,10 +63,21 @@ test.each(['standalone', 'paired'] as const)(
   async mode => {
     const entry = fileURLToPath(import.meta.resolve('@typerionlabs/editor/reader'));
     const chunks = await buildReaderChunks(entry, mode);
-    const modules = readReaderModules(chunks, entry);
+    const modules = readReaderModules(chunks, entry, 'deferred');
     const forbidden = [...modules].filter(
       moduleId => checkIsAuthorModule(moduleId) || SERVER_MODULES.some(pattern => pattern.test(moduleId))
     );
+    expect(forbidden).toEqual([]);
+  },
+  BUILD_TIMEOUT_MS
+);
+
+test(
+  "a library article's first load reads no notebook file, which only its copy does",
+  async () => {
+    const chunks = await buildReaderChunks(ARTICLE_ENTRY, 'standalone');
+    const modules = readReaderModules(chunks, ARTICLE_ENTRY, 'firstLoad');
+    const forbidden = [...modules].filter(moduleId => SERVER_MODULES.some(pattern => pattern.test(moduleId)));
     expect(forbidden).toEqual([]);
   },
   BUILD_TIMEOUT_MS
@@ -119,15 +134,15 @@ async function buildReaderChunks(entry: string, mode: BuildMode): Promise<Readon
 }
 
 /** Other entries may contain author code, but every deferred reader dependency belongs to its boundary. */
-function readReaderModules(chunks: ReadonlyMap<string, EmittedChunk>, entry: string): ReadonlySet<string> {
+function readReaderModules(
+  chunks: ReadonlyMap<string, EmittedChunk>,
+  entry: string,
+  reach: Reach
+): ReadonlySet<string> {
   const normalizedEntry = entry.replaceAll('\\', '/');
-  let readerFile: string | undefined;
-  for (const [fileName, chunk] of chunks) {
-    if (chunk.facadeModuleId?.replaceAll('\\', '/') === normalizedEntry) {
-      readerFile = fileName;
-      break;
-    }
-  }
+  const readerFile = [...chunks].find(
+    ([, chunk]) => chunk.facadeModuleId?.replaceAll('\\', '/') === normalizedEntry
+  )?.[0];
   if (readerFile === undefined) {
     throw new Error('The build did not emit the requested public reader.');
   }
@@ -141,10 +156,8 @@ function readReaderModules(chunks: ReadonlyMap<string, EmittedChunk>, entry: str
     for (const moduleId of chunk.moduleIds) {
       modules.add(moduleId.replaceAll('\\', '/'));
     }
-    for (const dependency of chunk.imports) {
-      pending.add(dependency);
-    }
-    for (const dependency of chunk.dynamicImports) {
+    const followed = reach === 'deferred' ? [...chunk.imports, ...chunk.dynamicImports] : chunk.imports;
+    for (const dependency of followed) {
       pending.add(dependency);
     }
   }

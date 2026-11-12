@@ -1,4 +1,4 @@
-import {AppShell, computeNotebookCopy, ConstantsArticle, PageFrame, useApp} from '@typerionlabs/editor/app';
+import {ConstantsArticle, PageFrame, useApp} from '@typerionlabs/editor/app';
 import type {ConstantEntry} from '@typerionlabs/editor/app';
 import {NotebookReader} from '@typerionlabs/editor/reader';
 import {formatUnit, formatValue, joinUnit} from '@typerionlabs/library';
@@ -6,7 +6,7 @@ import type {ConstantsSet} from '@typerionlabs/library';
 import {renameGlyph} from '@typerionlabs/ui';
 import {useState} from 'react';
 
-import type {ArticleAnswer} from '#/lib/articleAnswer.ts';
+import type {ArticleAnswer} from '#/lib/libraryArticleRpc.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -31,23 +31,21 @@ export function LibraryPage({
     return <NotebookPage article={article} sandboxOrigin={sandboxOrigin} />;
   }
   return (
-    <AppShell currentId={undefined}>
-      <PageFrame
-        title={article.title}
-        heading={
-          <>
-            <h1 className={title}>{article.title}</h1>
-            <p className={lede}>{article.summary}</p>
-          </>
-        }
-      >
-        <ConstantsArticle
-          specifier={`typerion:${workspace}/${name}`}
-          constants={computeConstantEntries(article.set)}
-          sources={article.set.sources}
-        />
-      </PageFrame>
-    </AppShell>
+    <PageFrame
+      title={article.title}
+      heading={
+        <>
+          <h1 className={title}>{article.title}</h1>
+          <p className={lede}>{article.summary}</p>
+        </>
+      }
+    >
+      <ConstantsArticle
+        specifier={`typerion:${workspace}/${name}`}
+        constants={computeConstantEntries(article.set)}
+        sources={article.set.sources}
+      />
+    </PageFrame>
   );
 }
 
@@ -64,6 +62,8 @@ function NotebookPage({
   const editCopy = async (): Promise<void> => {
     setCopying({isPending: true});
     try {
+      // Reading the notebook file loads its YAML and TOML parsers, which only a copy needs.
+      const {computeNotebookCopy} = await import('@typerionlabs/editor/notebook-copy');
       const {id} = await host.store.create(computeNotebookCopy(article.text));
       host.navigate(host.paths.edit(id));
     } catch (error) {
@@ -83,20 +83,18 @@ function NotebookPage({
     }
   ];
   return (
-    <AppShell currentId={undefined}>
-      <PageFrame title={article.title} actions={actions}>
-        {copying.problem !== undefined && (
-          <p className={problem} role="alert">
-            {copying.problem}
-          </p>
-        )}
-        <NotebookReader
-          source={article.source}
-          sandboxOrigin={sandboxOrigin}
-          headingPlacement="readingColumn"
-        />
-      </PageFrame>
-    </AppShell>
+    <PageFrame title={article.title} actions={actions}>
+      {copying.problem !== undefined && (
+        <p className={problem} role="alert">
+          {copying.problem}
+        </p>
+      )}
+      <NotebookReader
+        source={article.source}
+        sandboxOrigin={sandboxOrigin}
+        headingPlacement="readingColumn"
+      />
+    </PageFrame>
   );
 }
 

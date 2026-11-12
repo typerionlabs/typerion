@@ -13,6 +13,8 @@ import { Route as ShellRouteImport } from './routes/_shell'
 import { Route as ShellIndexRouteImport } from './routes/_shell/index'
 import { Route as ShellSplatRouteImport } from './routes/_shell/$'
 import { Route as GuideChar123topicChar125DotmdRouteImport } from './routes/guide/{$topic}[.]md'
+import { Route as ShellWorkspaceNameIndexRouteImport } from './routes/_shell/$workspace/$name/index'
+import { Route as ShellWorkspaceNameEditRouteImport } from './routes/_shell/$workspace/$name/edit'
 import { Route as ShellDraftsIdIndexRouteImport } from './routes/_shell/drafts/$id/index'
 import { Route as ShellDraftsIdEditRouteImport } from './routes/_shell/drafts/$id/edit'
 
@@ -36,6 +38,16 @@ const GuideChar123topicChar125DotmdRoute =
     path: '/guide/{$topic}.md',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ShellWorkspaceNameIndexRoute = ShellWorkspaceNameIndexRouteImport.update({
+  id: '/$workspace/$name/',
+  path: '/$workspace/$name/',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellWorkspaceNameEditRoute = ShellWorkspaceNameEditRouteImport.update({
+  id: '/$workspace/$name/edit',
+  path: '/$workspace/$name/edit',
+  getParentRoute: () => ShellRoute,
+} as any)
 const ShellDraftsIdIndexRoute = ShellDraftsIdIndexRouteImport.update({
   id: '/drafts/$id/',
   path: '/drafts/$id/',
@@ -51,14 +63,18 @@ export interface FileRoutesByFullPath {
   '/': typeof ShellIndexRoute
   '/$': typeof ShellSplatRoute
   '/guide/{$topic}.md': typeof GuideChar123topicChar125DotmdRoute
+  '/$workspace/$name/edit': typeof ShellWorkspaceNameEditRoute
   '/drafts/$id/edit': typeof ShellDraftsIdEditRoute
+  '/$workspace/$name/': typeof ShellWorkspaceNameIndexRoute
   '/drafts/$id/': typeof ShellDraftsIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/$': typeof ShellSplatRoute
   '/guide/{$topic}.md': typeof GuideChar123topicChar125DotmdRoute
   '/': typeof ShellIndexRoute
+  '/$workspace/$name/edit': typeof ShellWorkspaceNameEditRoute
   '/drafts/$id/edit': typeof ShellDraftsIdEditRoute
+  '/$workspace/$name': typeof ShellWorkspaceNameIndexRoute
   '/drafts/$id': typeof ShellDraftsIdIndexRoute
 }
 export interface FileRoutesById {
@@ -67,22 +83,39 @@ export interface FileRoutesById {
   '/_shell/$': typeof ShellSplatRoute
   '/guide/{$topic}.md': typeof GuideChar123topicChar125DotmdRoute
   '/_shell/': typeof ShellIndexRoute
+  '/_shell/$workspace/$name/edit': typeof ShellWorkspaceNameEditRoute
   '/_shell/drafts/$id/edit': typeof ShellDraftsIdEditRoute
+  '/_shell/$workspace/$name/': typeof ShellWorkspaceNameIndexRoute
   '/_shell/drafts/$id/': typeof ShellDraftsIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/$' | '/guide/{$topic}.md' | '/drafts/$id/edit' | '/drafts/$id/'
+    | '/'
+    | '/$'
+    | '/guide/{$topic}.md'
+    | '/$workspace/$name/edit'
+    | '/drafts/$id/edit'
+    | '/$workspace/$name/'
+    | '/drafts/$id/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/$' | '/guide/{$topic}.md' | '/' | '/drafts/$id/edit' | '/drafts/$id'
+  to:
+    | '/$'
+    | '/guide/{$topic}.md'
+    | '/'
+    | '/$workspace/$name/edit'
+    | '/drafts/$id/edit'
+    | '/$workspace/$name'
+    | '/drafts/$id'
   id:
     | '__root__'
     | '/_shell'
     | '/_shell/$'
     | '/guide/{$topic}.md'
     | '/_shell/'
+    | '/_shell/$workspace/$name/edit'
     | '/_shell/drafts/$id/edit'
+    | '/_shell/$workspace/$name/'
     | '/_shell/drafts/$id/'
   fileRoutesById: FileRoutesById
 }
@@ -121,6 +154,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GuideChar123topicChar125DotmdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_shell/$workspace/$name/': {
+      id: '/_shell/$workspace/$name/'
+      path: '/$workspace/$name'
+      fullPath: '/$workspace/$name/'
+      preLoaderRoute: typeof ShellWorkspaceNameIndexRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/$workspace/$name/edit': {
+      id: '/_shell/$workspace/$name/edit'
+      path: '/$workspace/$name/edit'
+      fullPath: '/$workspace/$name/edit'
+      preLoaderRoute: typeof ShellWorkspaceNameEditRouteImport
+      parentRoute: typeof ShellRoute
+    }
     '/_shell/drafts/$id/': {
       id: '/_shell/drafts/$id/'
       path: '/drafts/$id'
@@ -141,14 +188,18 @@ declare module '@tanstack/react-router' {
 interface ShellRouteChildren {
   ShellSplatRoute: typeof ShellSplatRoute
   ShellIndexRoute: typeof ShellIndexRoute
+  ShellWorkspaceNameEditRoute: typeof ShellWorkspaceNameEditRoute
   ShellDraftsIdEditRoute: typeof ShellDraftsIdEditRoute
+  ShellWorkspaceNameIndexRoute: typeof ShellWorkspaceNameIndexRoute
   ShellDraftsIdIndexRoute: typeof ShellDraftsIdIndexRoute
 }
 
 const ShellRouteChildren: ShellRouteChildren = {
   ShellSplatRoute: ShellSplatRoute,
   ShellIndexRoute: ShellIndexRoute,
+  ShellWorkspaceNameEditRoute: ShellWorkspaceNameEditRoute,
   ShellDraftsIdEditRoute: ShellDraftsIdEditRoute,
+  ShellWorkspaceNameIndexRoute: ShellWorkspaceNameIndexRoute,
   ShellDraftsIdIndexRoute: ShellDraftsIdIndexRoute,
 }
 

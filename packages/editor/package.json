@@ -10,13 +10,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./app": "./src/app.ts",
-    "./reader": "./src/reader.ts",
-    "./reader/prepare": "./src/readerPreparation.ts",
-    "./run-plan": "./src/runPlan.ts",
-    "./schemas": "./src/schemas/readerBuild.ts",
-    "./scroll-restoration": "./src/lib/scrollRestoration.ts",
-    "./panda/*": "./dist/panda/*",
-    "./text-notice": "./src/textRendering.NOTICE.txt",
     "./css": {
       "types": "./styled-system/css/index.d.ts",
       "default": "./styled-system/css/index.js"
@@ -25,21 +18,9 @@
       "types": "./styled-system/css/*.d.ts",
       "default": "./styled-system/css/*.js"
     },
-    "./recipes": {
-      "types": "./styled-system/recipes/index.d.ts",
-      "default": "./styled-system/recipes/index.js"
-    },
-    "./recipes/*": {
-      "types": "./styled-system/recipes/*.d.ts",
-      "default": "./styled-system/recipes/*.js"
-    },
-    "./patterns": {
-      "types": "./styled-system/patterns/index.d.ts",
-      "default": "./styled-system/patterns/index.js"
-    },
-    "./patterns/*": {
-      "types": "./styled-system/patterns/*.d.ts",
-      "default": "./styled-system/patterns/*.js"
+    "./helpers": {
+      "types": "./styled-system/helpers.d.ts",
+      "default": "./styled-system/helpers.js"
     },
     "./jsx": {
       "types": "./styled-system/jsx/index.d.ts",
@@ -49,13 +30,33 @@
       "types": "./styled-system/jsx/*.d.ts",
       "default": "./styled-system/jsx/*.js"
     },
+    "./notebook-copy": "./src/notebookCopy.ts",
+    "./panda/*": "./dist/panda/*",
+    "./patterns": {
+      "types": "./styled-system/patterns/index.d.ts",
+      "default": "./styled-system/patterns/index.js"
+    },
+    "./patterns/*": {
+      "types": "./styled-system/patterns/*.d.ts",
+      "default": "./styled-system/patterns/*.js"
+    },
+    "./reader": "./src/reader.ts",
+    "./reader/prepare": "./src/readerPreparation.ts",
+    "./recipes": {
+      "types": "./styled-system/recipes/index.d.ts",
+      "default": "./styled-system/recipes/index.js"
+    },
+    "./recipes/*": {
+      "types": "./styled-system/recipes/*.d.ts",
+      "default": "./styled-system/recipes/*.js"
+    },
+    "./run-plan": "./src/runPlan.ts",
+    "./schemas": "./src/schemas/readerBuild.ts",
+    "./scroll-restoration": "./src/lib/scrollRestoration.ts",
+    "./text-notice": "./src/textRendering.NOTICE.txt",
     "./tokens": {
       "types": "./styled-system/tokens/index.d.ts",
       "default": "./styled-system/tokens/index.js"
-    },
-    "./helpers": {
-      "types": "./styled-system/helpers.d.ts",
-      "default": "./styled-system/helpers.js"
     },
     "./types": {
       "types": "./styled-system/types/index.d.ts"

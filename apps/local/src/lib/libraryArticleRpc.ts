@@ -6,9 +6,15 @@ import {createServerFn} from '@tanstack/react-start';
 import {getRequest} from '@tanstack/react-start/server';
 import * as v from 'valibot';
 
-import {decodeArticleAnswer, encodeArticleAnswer} from '#/lib/articleAnswer.ts';
-import type {ArticleAnswer} from '#/lib/articleAnswer.ts';
 import {computeSandboxOrigin} from '#/lib/origins.ts';
+import type {LibraryArticle} from '#/server/libraryArticle.ts';
+
+/*
+ * Types.
+ */
+
+/** A library address's page: its article, and the sandbox its cells run in. */
+export type ArticleAnswer = {readonly article: LibraryArticle; readonly sandboxOrigin: string};
 
 /*
  * Schemas.
@@ -24,17 +30,17 @@ const addressSchema = v.strictObject({
  */
 
 /**
- * The library's article at `<workspace>/<name>`, prepared on the server and written with Start's own
- * serializer, or `undefined` for an address the library doesn't hold. Its preparation is imported only
+ * The library's article at `<workspace>/<name>`, prepared on the server as plain data, or `undefined`
+ * for an address the library doesn't hold. Its preparation is imported only
  * here, on the server, so none of it reaches a reader's page.
  */
-const readEncodedArticle = createServerFn({method: 'GET'})
+const readArticle = createServerFn({method: 'GET'})
   // An address no library node could have is simply not one the library holds.
   .validator((input: unknown) => {
     const parsed = v.safeParse(addressSchema, input);
     return parsed.success ? parsed.output : undefined;
   })
-  .handler(async ({data}) => {
+  .handler(async ({data}): Promise<ArticleAnswer | undefined> => {
     if (data === undefined) {
       return undefined;
     }
@@ -44,7 +50,7 @@ const readEncodedArticle = createServerFn({method: 'GET'})
       return undefined;
     }
     const sandboxOrigin = computeSandboxOrigin(`${data.workspace}-${data.name}`, new URL(getRequest().url));
-    return encodeArticleAnswer({article, sandboxOrigin});
+    return {article, sandboxOrigin};
   });
 
 /*
@@ -55,10 +61,9 @@ const readEncodedArticle = createServerFn({method: 'GET'})
  * The page at `<workspace>/<name>`, or `undefined` for an address the library doesn't hold.
  * @throws When the library's notebook there can't be prepared, naming it.
  */
-export async function readLibraryArticle(address: {
+export function readLibraryArticle(address: {
   readonly workspace: string;
   readonly name: string;
 }): Promise<ArticleAnswer | undefined> {
-  const encoded = await readEncodedArticle({data: address});
-  return encoded === undefined ? undefined : decodeArticleAnswer(encoded);
+  return readArticle({data: address});
 }

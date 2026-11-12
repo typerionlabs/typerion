@@ -397,6 +397,7 @@ test(
       <NotebookReader
         source={source}
         sandboxOrigin={SANDBOX_ORIGIN}
+        headingPlacement="pageEdge"
         browser={fakeBrowser(storage, reloads)}
       />
     );
@@ -419,6 +420,7 @@ test(
       <NotebookReader
         source={source}
         sandboxOrigin={SANDBOX_ORIGIN}
+        headingPlacement="pageEdge"
         browser={fakeBrowser(storage, reloads)}
       />
     );
@@ -440,7 +442,12 @@ test.each([
     const browser = {...fakeBrowser(createStorage(), reloads), sessionStorage: readStorage};
 
     const screen = await render(
-      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} browser={browser} />
+      <NotebookReader
+        source={source}
+        sandboxOrigin={SANDBOX_ORIGIN}
+        headingPlacement="pageEdge"
+        browser={browser}
+      />
     );
 
     await expect.element(screen.getByRole('alert')).toHaveTextContent(NEWER_PAGE);
@@ -459,6 +466,7 @@ test.each([READER_PAGE_VERSION, READER_PAGE_VERSION - 1])(
       <NotebookReader
         source={source}
         sandboxOrigin={SANDBOX_ORIGIN}
+        headingPlacement="pageEdge"
         browser={fakeBrowser(createStorage(), reloads)}
       />
     );

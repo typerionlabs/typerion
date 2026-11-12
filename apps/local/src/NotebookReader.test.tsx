@@ -117,7 +117,11 @@ test(
     const newer = {...source, page: {...source.page, version: source.page.version + 1}};
 
     const html = renderToString(
-      <NotebookReader source={newer} sandboxOrigin="https://reader.example.test" />
+      <NotebookReader
+        source={newer}
+        sandboxOrigin="https://reader.example.test"
+        headingPlacement="pageEdge"
+      />
     );
 
     expect(html).toBe('');
@@ -130,7 +134,11 @@ test(
   'a stored build renders a cell named `constructor` as any other',
   async () => {
     const html = renderToString(
-      <NotebookReader source={await readBuild(RECORDS_TEXT)} sandboxOrigin="https://reader.example.test" />
+      <NotebookReader
+        source={await readBuild(RECORDS_TEXT)}
+        sandboxOrigin="https://reader.example.test"
+        headingPlacement="pageEdge"
+      />
     );
 
     expect(html).toContain('<strong>constructed</strong>');
@@ -149,8 +157,22 @@ test(
     expect(reversed).toEqual(source);
     expect(JSON.stringify(reversed)).not.toBe(JSON.stringify(source));
     expect(
-      renderToString(<NotebookReader source={reversed} sandboxOrigin="https://reader.example.test" />)
-    ).toBe(renderToString(<NotebookReader source={source} sandboxOrigin="https://reader.example.test" />));
+      renderToString(
+        <NotebookReader
+          source={reversed}
+          sandboxOrigin="https://reader.example.test"
+          headingPlacement="pageEdge"
+        />
+      )
+    ).toBe(
+      renderToString(
+        <NotebookReader
+          source={source}
+          sandboxOrigin="https://reader.example.test"
+          headingPlacement="pageEdge"
+        />
+      )
+    );
   },
   PREPARE_TIMEOUT_MS
 );
