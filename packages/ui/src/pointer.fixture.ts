@@ -56,6 +56,14 @@ export async function dragMouse(from: PagePoint, to: PagePoint): Promise<void> {
 }
 
 /**
+ * Moves the pointer without pressing, including over an inert page behind an overlay.
+ * @sideEffect Dispatches a mouse event to the page.
+ */
+export async function moveMouse(point: PagePoint): Promise<void> {
+  await cdp().send('Input.dispatchMouseEvent', {type: 'mouseMoved', ...toScreen(point)});
+}
+
+/**
  * Moves a mouse to `point` and holds its left button down there.
  * @sideEffect Dispatches mouse events to the page.
  */

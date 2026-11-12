@@ -26,6 +26,8 @@ const COLOR_THUMB = {
   '&[data-dragging]': {width: 'colorThumb.dragged', height: 'colorThumb.dragged'}
 } as const;
 
+const SWATCH_FEEDBACK = {bgGradient: 'hoverTint'} as const;
+
 /*
  * Recipes.
  */
@@ -96,8 +98,10 @@ export const colorPickerRecipe = defineSlotRecipe({
       borderStyle: 'none',
       borderRadius: 'pickerButton',
       outline: 'none',
-      _nativeHover: {'&:not(:disabled)': {bgGradient: 'hoverTint'}},
-      _hover: {bgGradient: 'hoverTint'},
+      _nativeHover: {'&:not(:disabled)': SWATCH_FEEDBACK},
+      _hover: SWATCH_FEEDBACK,
+      _pressed: SWATCH_FEEDBACK,
+      _expanded: SWATCH_FEEDBACK,
       _disabled: {cursor: 'default'},
       '&:focus-visible': {
         outlineWidth: 'focusRing',

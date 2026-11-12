@@ -18,6 +18,13 @@ const ACTIVE_LOOK = {
   [ACTIVE_FACE]: {display: 'block'}
 } as const;
 
+const PRESSED_BACKGROUND = {bgGradient: 'pressedTint'} as const;
+const FILLED_PRESSED_BACKGROUND = {bgGradient: 'filledPressedTint'} as const;
+const INLINE_PRESSED_BACKGROUND = {bgImage: 'none'} as const;
+
+/** A menu or popover opened over the page, unlike a disclosure, which shows its content in place. */
+const OPENS_POPUP = '&[aria-haspopup]:not([aria-haspopup="false"])';
+
 /*
  * Recipes.
  */
@@ -56,7 +63,8 @@ export const buttonRecipe = defineRecipe({
     borderRadius: 'control',
     outline: 'none',
     _hover: {bgGradient: 'hoverTint'},
-    _pressed: {bgGradient: 'pressedTint'},
+    _pressed: PRESSED_BACKGROUND,
+    _expanded: expandedFeedback(PRESSED_BACKGROUND),
     _focusVisible: {
       outlineWidth: 'focusRing',
       outlineStyle: 'solid',
@@ -81,7 +89,8 @@ export const buttonRecipe = defineRecipe({
         // the system's text-on-highlight color. Its colors are system colors there already.
         _highContrast: {forcedColorAdjust: 'none'},
         _hover: {bgGradient: 'filledHoverTint'},
-        _pressed: {bgGradient: 'filledPressedTint'}
+        _pressed: FILLED_PRESSED_BACKGROUND,
+        _expanded: expandedFeedback(FILLED_PRESSED_BACKGROUND)
       },
       secondary: {},
       quiet: {backgroundColor: 'transparent', borderColor: 'transparent'},
@@ -91,7 +100,8 @@ export const buttonRecipe = defineRecipe({
         borderColor: 'transparent',
         [ACTIVE_FACE]: {display: 'none'},
         _hover: {bgImage: 'none', ...ACTIVE_LOOK},
-        _pressed: {bgImage: 'none'},
+        _pressed: INLINE_PRESSED_BACKGROUND,
+        _expanded: expandedFeedback(INLINE_PRESSED_BACKGROUND),
         _focusVisible: ACTIVE_LOOK,
         '[data-open] > &': ACTIVE_LOOK
       }
@@ -201,3 +211,21 @@ export const buttonRecipe = defineRecipe({
     labelOverflow: 'wraps'
   }
 });
+
+/*
+ * Helpers.
+ */
+
+/**
+ * An overlay opened without a press responder, such as one a menu item hands on to, leaves its trigger
+ * unpressed, so hover must not replace the pressed tint while the overlay stays open.
+ */
+function expandedFeedback<T extends {bgGradient: string} | {bgImage: 'none'}>(background: T) {
+  return {
+    [OPENS_POPUP]: {
+      ...background,
+      _hover: background,
+      _nativeHover: {'&:not(:disabled)': background}
+    }
+  };
+}

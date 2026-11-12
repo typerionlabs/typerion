@@ -8,6 +8,7 @@ import {DatePicker, DateRangePicker} from '#/DatePicker.tsx';
 import type {DatePickerProps, DateRangePickerProps} from '#/DatePicker.tsx';
 import {queryServerElement, renderOnServer} from '#/hydration.fixture.tsx';
 import {LOCALE_PENDING_ATTRIBUTE} from '#/localeMark.ts';
+import {expectOverlayFeedback} from '#/overlayFeedback.fixture.ts';
 import {emulateTouchScreen, readTouchReach} from '#/pointer.fixture.ts';
 
 /*
@@ -342,6 +343,21 @@ test('a typing timer that fires as disabling commits, before its effects run, se
   expect(settles.length).toBeGreaterThan(0);
   expect(onChange).not.toHaveBeenCalled();
 });
+
+for (const pointer of ['mouse', 'touch'] as const) {
+  test(`a calendar button keeps its feedback after a ${pointer} opens the picker`, async () => {
+    const screen = await render(<DatePicker {...LAUNCH} />);
+    await expect.element(screen.getByRole('spinbutton').first()).toBeInTheDocument();
+
+    await expectOverlayFeedback({
+      trigger: screen.getByRole('button', {name: 'Calendar Launch'}),
+      overlay: screen.getByRole('dialog'),
+      property: 'backgroundColor',
+      pointer,
+      treatment: 'hover'
+    });
+  });
+}
 
 /*
  * Helpers.

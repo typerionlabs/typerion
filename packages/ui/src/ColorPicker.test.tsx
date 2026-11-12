@@ -7,6 +7,7 @@ import {page, userEvent} from 'vitest/browser';
 import {ColorPicker} from '#/ColorPicker.tsx';
 import type {ColorPickerProps} from '#/ColorPicker.tsx';
 import {renderOnServer} from '#/hydration.fixture.tsx';
+import {expectOverlayFeedback} from '#/overlayFeedback.fixture.ts';
 import {emulateTouchScreen} from '#/pointer.fixture.ts';
 
 /*
@@ -110,6 +111,21 @@ test('disabling an open picker closes it, enabling leaves it shut, and Reset wai
   await expect.element(page.getByRole('dialog', {name: 'Line'})).not.toBeInTheDocument();
   expect(onChange).not.toHaveBeenCalled();
 });
+
+for (const pointer of ['mouse', 'touch'] as const) {
+  test(`a color swatch keeps its feedback after a ${pointer} opens the picker`, async () => {
+    const screen = await render(<ColorPicker {...LINE} />);
+    await expect.element(screen.getByRole('textbox', {name: 'Line'})).toBeInTheDocument();
+
+    await expectOverlayFeedback({
+      trigger: screen.getByRole('button', {name: 'Color picker Line'}),
+      overlay: screen.getByRole('dialog', {name: 'Line'}),
+      property: 'backgroundImage',
+      pointer,
+      treatment: 'hover'
+    });
+  });
+}
 
 /*
  * Helpers.

@@ -1,16 +1,20 @@
 import '#/index.css';
+import {useRef, useState} from 'react';
 import {afterEach, expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
+import type {ButtonProps} from '#/Button.tsx';
 import {ButtonLink} from '#/ButtonLink.tsx';
 import {checkGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import {IconButton} from '#/IconButton.tsx';
 import {emulateReaderMode} from '#/media.fixture.ts';
 import {NativeButton} from '#/NativeButton.tsx';
-import {emulateTouchScreen} from '#/pointer.fixture.ts';
+import {expectOverlayFeedback} from '#/overlayFeedback.fixture.ts';
+import {emulateTouchScreen, moveMouse} from '#/pointer.fixture.ts';
+import {Popover} from '#/Popover.tsx';
 
 /*
  * Constants.
@@ -30,6 +34,8 @@ const ICON_COARSE = {sm: 28, md: 44} as const;
 const LONGEST_WORD = 'notebooks';
 
 const WORDS_LABEL = `Open ${LONGEST_WORD} here`;
+
+const VIEWPORT_INSET_PX = 1;
 
 /*
  * Tests.
@@ -146,6 +152,47 @@ test.each(['Button', 'NativeButton', 'ButtonLink'] as const)(
   }
 );
 
+test('an expanded disclosure looks like a collapsed one, since it opens nothing over it', async () => {
+  const screen = await render(
+    <>
+      <Button aria-expanded aria-controls="details">
+        Shown
+      </Button>
+      <Button aria-expanded={false} aria-controls="details">
+        Hidden
+      </Button>
+      <NativeButton aria-expanded aria-controls="details" onPress={() => undefined}>
+        Native shown
+      </NativeButton>
+      <NativeButton aria-expanded={false} aria-controls="details" onPress={() => undefined}>
+        Native hidden
+      </NativeButton>
+    </>
+  );
+  await moveMouse({x: window.innerWidth - VIEWPORT_INSET_PX, y: window.innerHeight - VIEWPORT_INSET_PX});
+  const readLook = (name: string): string =>
+    getComputedStyle(screen.getByRole('button', {name, exact: true}).element()).backgroundImage;
+
+  expect(readLook('Shown')).toBe(readLook('Hidden'));
+  expect(readLook('Native shown')).toBe(readLook('Native hidden'));
+});
+
+for (const pointer of ['mouse', 'touch'] as const) {
+  for (const variant of ['primary', 'secondary', 'quiet'] as const) {
+    test(`an expanded ${variant} button keeps its pressed feedback after a ${pointer} opens its overlay`, async () => {
+      const screen = await render(<ExpandedButton variant={variant} />);
+
+      await expectOverlayFeedback({
+        trigger: screen.getByRole('button', {name: 'Actions'}),
+        overlay: screen.getByRole('dialog', {name: 'Actions'}),
+        property: 'backgroundImage',
+        pointer,
+        treatment: 'pressed'
+      });
+    });
+  }
+}
+
 /*
  * Helpers.
  */
@@ -178,5 +225,26 @@ function renderTruncating(component: 'Button' | 'NativeButton' | 'ButtonLink') {
     <Button size="sm" labelOverflow="truncates">
       {LONG_LABEL}
     </Button>
+  );
+}
+
+function ExpandedButton({variant}: Pick<ButtonProps, 'variant'>) {
+  const [isOpen, setIsOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <Button
+        ref={triggerRef}
+        variant={variant}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        onPress={() => setIsOpen(true)}
+      >
+        Actions
+      </Button>
+      <Popover label="Actions" isOpen={isOpen} onOpenChange={setIsOpen} triggerRef={triggerRef}>
+        <Button onPress={() => setIsOpen(false)}>Done</Button>
+      </Popover>
+    </>
   );
 }

@@ -13,6 +13,8 @@ const FOCUS_RING = {
   outlineOffset: 'focusRing.field'
 } as const;
 
+const CALENDAR_FEEDBACK = {backgroundColor: 'accentHover'} as const;
+
 /** A square button on the field or the calendar, in the accent, so it reads apart from the digits. */
 const CALENDAR_BUTTON = {
   display: 'inline-grid',
@@ -26,8 +28,10 @@ const CALENDAR_BUTTON = {
   borderStyle: 'none',
   borderRadius: 'pickerButton',
   outline: 'none',
-  _nativeHover: {'&:not(:disabled)': {backgroundColor: 'accentHover'}},
-  _hover: {backgroundColor: 'accentHover'},
+  _nativeHover: {'&:not(:disabled)': CALENDAR_FEEDBACK},
+  _hover: CALENDAR_FEEDBACK,
+  _pressed: CALENDAR_FEEDBACK,
+  _expanded: CALENDAR_FEEDBACK,
   '&:focus-visible': FOCUS_RING,
   _disabled: {cursor: 'default', _highContrast: {color: 'text.disabled'}},
   // It keeps its face on a touch screen, and reaches a finger's size past it.
