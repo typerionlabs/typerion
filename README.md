@@ -407,8 +407,10 @@ Combined chart-pick metadata is limited to 4 MiB per cell. Oversized metadata fa
 instead of leaving it running. Recorded figures retain their spec and first data page, without live
 pick bindings or table-query handles.
 
-Both `point` and `points` pick the visible SVG shape when marks overlap. Composed charts need shared
-color scales for legend picks.
+Both `point` and `points` pick the visible SVG shape when marks overlap. Legend picks also work with
+independent categorical color scales in composed charts. Their categories form a first-seen union.
+A picked value belongs to every view that shows it, even when the views give it different colors.
+The reader control uses that value's first swatch.
 
 Vega-Lite charts with inline or top-level named data have **Show data** below the figure. The
 table uses the same search, filters, sorting and pages as other notebook tables, without fetching

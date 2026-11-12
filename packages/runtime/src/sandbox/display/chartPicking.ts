@@ -99,7 +99,7 @@ type PickSurface = {
   readonly panels: () => readonly PickPanel[];
   readonly legend: {
     readonly categories: () => readonly ChartCategory[];
-    /** The elements each category's entry is drawn with, in the categories' order, which a pick dims. */
+    /** The elements each legend entry is drawn with, including repeated categories. */
     readonly entries: () => readonly (readonly Element[])[];
     /** Listens for clicks on the legend, until `signal` aborts, as the picking that asked is disposed. */
     readonly listen: (
@@ -226,7 +226,10 @@ export function attachVegaPicking(
       }));
     },
     legend: {
-      categories: () => readScale(view, 'color')?.domain().map(toCategory) ?? [],
+      categories: () => {
+        const axis = pick.axes.find(axis => axis.channel === 'color');
+        return axis?.kind === 'category' ? axis.categories : [];
+      },
       entries: () => readVegaLegendEntries(root),
       listen: (onClick, signal) => {
         // A drag ends in a click too, on whatever holds both its ends, which picks nothing of its own.
@@ -243,12 +246,17 @@ export function attachVegaPicking(
         root.addEventListener(
           'click',
           event => {
-            const entry = findLegendEntry(readVegaLegendEntries(root), event.clientX, event.clientY);
-            if (entry !== undefined && checkIsClick(event.clientX - press.x, event.clientY - press.y)) {
-              const domain = readScale(view, 'color')?.domain().map(toCategory) ?? [];
-              const mode = event.shiftKey ? 'add' : 'replace';
-              onClick(domain[entry], mode);
+            const entries = readVegaLegendEntries(root);
+            const entry = findLegendEntry(entries, event.clientX, event.clientY);
+            if (entry === undefined || !checkIsClick(event.clientX - press.x, event.clientY - press.y)) {
+              return;
             }
+            const category = readLegendCategory(entries[entry]!);
+            if (category === undefined) {
+              return;
+            }
+            const mode = event.shiftKey ? 'add' : 'replace';
+            onClick(category, mode);
           },
           {signal}
         );
@@ -1074,6 +1082,20 @@ function readVegaLegendEntries(root: HTMLElement): readonly (readonly Element[])
   );
 }
 
+/**
+ * An entry's own data identifies it across independent legends and formatted labels.
+ * @sideEffect Reads Vega's scene data from the DOM.
+ */
+function readLegendCategory(elements: readonly Element[]): ChartCategory | undefined {
+  for (const element of elements) {
+    const item = (element as Element & {readonly __data__?: SceneItem}).__data__;
+    if (item?.datum?.value !== undefined) {
+      return toCategory(item.datum.value);
+    }
+  }
+  return undefined;
+}
+
 function readClickedCategory(
   item: SceneItem | null,
   colorField: string | undefined
@@ -1359,7 +1381,6 @@ function dimLegend(
   if (part === undefined) {
     return;
   }
-  const domain = surface.legend.categories();
   const selected = readSelected();
   function readSelected(): ReadonlySet<string> | undefined {
     if (part.kind === 'categories') {
@@ -1367,8 +1388,8 @@ function dimLegend(
     }
     return undefined;
   }
-  for (const [index, items] of surface.legend.entries().entries()) {
-    const category = domain[index];
+  for (const items of surface.legend.entries()) {
+    const category = readLegendCategory(items);
     const isPicked = selected === undefined || (category !== undefined && selected.has(String(category)));
     for (const item of items) {
       (item as SVGElement).style.opacity = isPicked ? '' : UNPICKED_OPACITY;

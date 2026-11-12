@@ -225,6 +225,95 @@ describe('chart picking geometry', () => {
     }
   });
 
+  test('independent legends retain picks by bound value across repeated and formatted entries', () => {
+    const root = document.createElement('div');
+    root.innerHTML = `<svg width="360" height="80">
+      <g class="role-legend">
+        <g class="role-legend-symbol"><circle cx="112" cy="16" r="3" fill="red" /></g>
+        <g class="role-legend-label"><text x="120" y="20">First: A</text></g>
+        <g class="role-legend-symbol"><circle cx="112" cy="36" r="3" fill="blue" /></g>
+        <g class="role-legend-label"><text x="120" y="40">First: B</text></g>
+      </g>
+      <g class="role-legend">
+        <g class="role-legend-symbol"><circle cx="232" cy="16" r="3" fill="green" /></g>
+        <g class="role-legend-label"><text x="240" y="20">Second: C</text></g>
+        <g class="role-legend-symbol"><circle cx="232" cy="36" r="3" fill="orange" /></g>
+        <g class="role-legend-label"><text x="240" y="40">Second: A</text></g>
+      </g>
+    </svg>`;
+    const labels = [...root.querySelectorAll<SVGElement>('.role-legend-label > *')];
+    const symbols = [...root.querySelectorAll<SVGElement>('.role-legend-symbol > *')];
+    const values = ['A', 'B', 'C', 'A'];
+    for (const [index, label] of labels.entries()) {
+      Object.assign(label, {__data__: {datum: {value: values[index]}, mark: {role: 'legend-label'}}});
+      Object.assign(symbols[index]!, {
+        __data__: {datum: {value: values[index]}, mark: {role: 'legend-symbol'}}
+      });
+    }
+    document.body.append(root);
+    const scales: Readonly<Record<string, ReturnType<VegaPickView['scale']>>> = {
+      concat_0_color: Object.assign(() => 0, {type: 'ordinal', domain: () => ['A', 'B']}),
+      concat_1_color: Object.assign(() => 0, {type: 'ordinal', domain: () => ['C', 'A', 'D']})
+    };
+    const view: VegaPickView = {
+      scale: name => scales[name],
+      origin: () => [0, 0],
+      padding: () => ({}),
+      width: () => 100,
+      height: () => 80,
+      scenegraph: () => ({root: {}}),
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    };
+    const onPick = vi.fn();
+    const picking = attachVegaPicking(
+      root,
+      view,
+      {
+        controlId: 0,
+        bindingId: 'independent',
+        channels: ['color'],
+        axes: [
+          {
+            kind: 'category',
+            channel: 'color',
+            title: 'Group',
+            categories: ['A', 'B', 'C', 'D'],
+            isOrdered: false
+          }
+        ]
+      },
+      'group',
+      onPick,
+      () => undefined
+    );
+    const addCategory = (label: SVGElement): void => {
+      const box = label.getBoundingClientRect();
+      const position = {
+        bubbles: true,
+        button: 0,
+        clientX: box.x + box.width / 2,
+        clientY: box.y + box.height / 2,
+        shiftKey: true
+      };
+      label.dispatchEvent(new PointerEvent('pointerdown', {...position, pointerType: 'mouse'}));
+      label.dispatchEvent(new PointerEvent('pointerup', {...position, pointerType: 'mouse'}));
+      label.dispatchEvent(new MouseEvent('click', position));
+    };
+    try {
+      picking.show([{kind: 'categories', categories: ['A']}]);
+      addCategory(labels[2]!);
+      expect(onPick).toHaveBeenLastCalledWith([{kind: 'categories', categories: ['A', 'C']}]);
+      expect(labels.map(label => label.style.opacity)).toEqual(['', '0.35', '', '']);
+      picking.show([{kind: 'all'}]);
+      addCategory(labels[2]!);
+      expect(onPick).toHaveBeenLastCalledWith([{kind: 'categories', categories: ['A', 'B', 'D']}]);
+    } finally {
+      picking.dispose();
+      root.remove();
+    }
+  });
+
   test('normalizes mark categories like the color axis', () => {
     const root = document.createElement('div');
     root.innerHTML = '<svg width="100" height="100"></svg>';

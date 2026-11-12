@@ -199,3 +199,82 @@ test('retains category authority independently of the discovered domain', async 
   expect(binding.displayPick.axes[0]).toMatchObject({title: 'Named', categories: ['a', 'b']});
   binding.dispose();
 });
+
+test('independent color domains admit every view and keep the first swatch for shared values', async () => {
+  const views = [
+    {
+      data: {
+        values: [
+          {name: 'Left A', group: 'A', value: 1},
+          {name: 'Left B', group: 'B', value: 2}
+        ]
+      },
+      mark: 'point',
+      encoding: {
+        x: {field: 'value', type: 'quantitative'},
+        color: {field: 'group', type: 'nominal', scale: {domain: ['A', 'B'], range: ['red', 'blue']}}
+      }
+    },
+    {
+      data: {
+        values: [
+          {name: 'Right C', group: 'C', value: 3},
+          {name: 'Right A', group: 'A', value: 4},
+          {name: 'Right D', group: 'D', value: 5}
+        ]
+      },
+      mark: 'point',
+      encoding: {
+        x: {field: 'value', type: 'quantitative'},
+        color: {
+          field: 'group',
+          type: 'nominal',
+          scale: {domain: ['C', 'A', 'D'], range: ['green', 'orange', 'purple']},
+          legend: {values: ['C', 'A']}
+        }
+      }
+    }
+  ];
+  const spec = {
+    $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
+    hconcat: views,
+    resolve: {scale: {color: 'independent'}}
+  };
+  const session = createControlSession('independent', []);
+  const binding = createChartPick({
+    placer: session.placer,
+    bindingId: 'independent',
+    spec,
+    specJson: JSON.stringify(spec),
+    options: {pick: 'color'},
+    isCurrent: () => true
+  });
+  try {
+    await binding.ready;
+    session.endBody();
+    session.finish({chosen: binding.value});
+    expect(binding.displayPick.axes[0]).toMatchObject({
+      categories: ['A', 'B', 'C', 'D'],
+      colors: ['red', 'blue', 'green', 'purple']
+    });
+    expect(
+      session.setControl(0, {
+        bindingId: 'independent',
+        pick: [{kind: 'categories', categories: ['A']}]
+      })
+    ).toBe(true);
+    const picked = binding.value.get() as {contains: (value: unknown) => boolean};
+    expect(
+      views.map(view => view.data.values.filter(row => picked.contains(row.group)).map(row => row.name))
+    ).toEqual([['Left A'], ['Right A']]);
+    expect(
+      session.setControl(0, {
+        bindingId: 'independent',
+        pick: [{kind: 'categories', categories: ['A', 'C']}]
+      })
+    ).toBe(true);
+    expect(binding.value.get()).toMatchObject({categories: ['A', 'C']});
+  } finally {
+    binding.dispose();
+  }
+});

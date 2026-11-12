@@ -14,7 +14,7 @@ import {
 import {loadVegaEmbed, readVegaLite, readVegaViewClass} from '#/sandbox/display/vegaLibrary.ts';
 import type {VegaEmbed} from '#/sandbox/display/vegaLibrary.ts';
 import {CHART_LIBRARY_ORIGIN} from '#/sandboxConfig.ts';
-import type {ChartPickAxis, ChartPickChannel} from '#/schemas/chartPicks.ts';
+import type {ChartCategory, ChartPickAxis, ChartPickChannel} from '#/schemas/chartPicks.ts';
 import {CATEGORY_COLORS} from '#/theme.ts';
 
 /*
@@ -203,7 +203,8 @@ function readAxis(
   spec: Readonly<Record<string, unknown>>,
   channel: 'x' | 'y' | 'color'
 ): ChartPickAxis {
-  const scaleName = findScaleName(compiled, channel);
+  const scaleNames = collectScaleNames(compiled);
+  const scaleName = findScaleName(scaleNames, channel);
   if (scaleName === undefined) {
     throw new Error(computeMissingAxis(spec, channel));
   }
@@ -214,7 +215,9 @@ function readAxis(
   const encoding = readVegaEncoding(spec, channel);
   const title = readAxisTitle(encoding, compiled, scaleName, channel);
   if (CATEGORY_SCALES.has(scale.type)) {
-    return readCategoryAxis(scale, channel, title, encoding);
+    return channel === 'color'
+      ? readCategoryColorAxis(view, scaleNames, title, encoding)
+      : readCategoryAxis(scale, channel, title, encoding);
   }
   return readContinuousAxis(view, scale, channel, title, encoding);
 }
@@ -232,23 +235,61 @@ function readAxisTitle(
 
 function readCategoryAxis(
   scale: VegaScale,
-  channel: 'x' | 'y' | 'color',
+  channel: 'x' | 'y',
   title: string,
   encoding: Readonly<Record<string, unknown>> | undefined
 ): ChartPickAxis {
   const domain = scale.domain();
-  const axis = {
+  return {
     channel,
     kind: 'category' as const,
     title,
     categories: domain.map(toCategory),
-    isOrdered:
-      encoding?.type === 'ordinal' || encoding?.type === 'temporal' || encoding?.type === 'quantitative'
+    isOrdered: checkIsOrdered(encoding)
   };
-  if (channel === 'color') {
-    return {...axis, colors: domain.map(value => String(scale(value)))};
+}
+
+/**
+ * A category is picked by value in every view that shows it. Repeated values keep their first swatch,
+ * even when another view gives them a different color.
+ * @sideEffect Reads the running Vega view's categorical color scales.
+ */
+function readCategoryColorAxis(
+  view: VegaView,
+  scaleNames: readonly string[],
+  title: string,
+  encoding: Readonly<Record<string, unknown>> | undefined
+): ChartPickAxis {
+  const categories: ChartCategory[] = [];
+  const colors: string[] = [];
+  const seen = new Set<string>();
+  for (const scaleName of scaleNames) {
+    if (scaleName !== 'color' && !scaleName.endsWith('_color')) {
+      continue;
+    }
+    const scale = view.scale(scaleName);
+    if (scale === undefined) {
+      throw new Error(`This chart's color scale ${scaleName} could not be read.`);
+    }
+    if (!CATEGORY_SCALES.has(scale.type)) {
+      continue;
+    }
+    for (const value of scale.domain()) {
+      const category = toCategory(value);
+      const key = String(category);
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      categories.push(category);
+      colors.push(String(scale(value)));
+    }
   }
-  return axis;
+  return {channel: 'color', kind: 'category', title, categories, colors, isOrdered: checkIsOrdered(encoding)};
+}
+
+function checkIsOrdered(encoding: Readonly<Record<string, unknown>> | undefined): boolean {
+  return encoding?.type === 'ordinal' || encoding?.type === 'temporal' || encoding?.type === 'quantitative';
 }
 
 function readContinuousAxis(
@@ -343,11 +384,7 @@ function findBinEdges(view: VegaView, field: string): readonly number[] {
  * The scale a channel draws with. A single or layered chart names it after the channel. A
  * concatenated one prefixes it per view, so the first view's is taken.
  */
-function findScaleName(
-  compiled: Readonly<Record<string, unknown>>,
-  channel: ChartPickChannel
-): string | undefined {
-  const names = collectScaleNames(compiled);
+function findScaleName(names: readonly string[], channel: ChartPickChannel): string | undefined {
   return names.find(name => name === channel) ?? names.find(name => name.endsWith(`_${channel}`));
 }
 
