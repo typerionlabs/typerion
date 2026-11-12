@@ -3,6 +3,7 @@ import {useId, useRef} from 'react';
 import type {ComponentProps, MouseEvent, ReactNode} from 'react';
 import {Focusable} from 'react-aria-components';
 
+import {placeLabel} from '#/Button.tsx';
 import type {ButtonLook} from '#/Button.tsx';
 import {EARLY_PRESS_ATTRIBUTE, takeEarlyInput, useEarlyInput} from '#/earlyInput.ts';
 import {Icon} from '#/Icon.tsx';
@@ -75,6 +76,7 @@ export function NativeButton({
   isDisabled = false,
   variant,
   size,
+  labelOverflow,
   className,
   beforeHydration = 'adopt',
   'aria-label': ariaLabel,
@@ -83,7 +85,7 @@ export function NativeButton({
   const pressProps = useNativePress(onPress, beforeHydration, isDisabled ? 'disabled' : 'enabled');
   return (
     <button
-      className={cx(button({variant, size, element: 'native'}), className)}
+      className={cx(button({variant, size, labelOverflow, element: 'native'}), className)}
       type="button"
       {...KEEP_SERVER_STATE}
       {...attributes}
@@ -92,7 +94,7 @@ export function NativeButton({
       aria-label={ariaLabel}
     >
       {glyph !== undefined && <Icon glyph={glyph} size="label" />}
-      {children}
+      {placeLabel(children, labelOverflow)}
     </button>
   );
 }

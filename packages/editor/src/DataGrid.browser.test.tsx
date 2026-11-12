@@ -25,6 +25,9 @@ const SETTINGS: DataSettings = {key: 'name', set: [], types: []};
 const PHONE_WIDTH = 390;
 const PHONE_HEIGHT = 844;
 
+/** Narrower than a seven-digit row number. */
+const NARROW_ROW_HEADER = '24px';
+
 const ACTIONS: CellActions = {
   readParts: ['output'],
   onReadPartsChange: () => undefined,
@@ -294,6 +297,23 @@ test('real column and row menus move with the keyboard and return focus to their
   await expect.element(screen.getByRole('menuitem', {name: 'Insert row below'})).toHaveFocus();
   await userEvent.keyboard('{Escape}');
   await expect.element(rowButton).toHaveFocus();
+});
+
+test('a row number wider than its column stays on one line and ends in an ellipsis', async () => {
+  const screen = await render(<Grid source={'name,count\nrow0,0'} />);
+  const rowButton = screen.getByRole('button', {name: 'Options for row 1'}).element();
+  const oneLineHeight = rowButton.getBoundingClientRect().height;
+  const cell = rowButton.parentElement;
+  if (!(cell instanceof HTMLElement)) {
+    throw new Error('Expected the row number in its row header.');
+  }
+  cell.style.width = NARROW_ROW_HEADER;
+  rowButton.querySelector('span')?.replaceChildren('1000000');
+
+  const text = rowButton.querySelector('span');
+  expect(rowButton.getBoundingClientRect().height).toBe(oneLineHeight);
+  expect(text === null ? undefined : getComputedStyle(text).textOverflow).toBe('ellipsis');
+  expect(text === null ? 0 : text.scrollWidth).toBeGreaterThan(text?.clientWidth ?? 0);
 });
 
 test('scrolling an anchored row out of the virtual window dismisses its menu without changing source', async () => {

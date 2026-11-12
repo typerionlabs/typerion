@@ -1,4 +1,5 @@
-import type {ComponentProps} from 'react';
+import {Children} from 'react';
+import type {ComponentProps, ReactNode} from 'react';
 import {Button as AriaButton} from 'react-aria-components';
 
 import {cx} from '#styled-system/css/index.js';
@@ -13,6 +14,7 @@ import type {ButtonVariant} from '#styled-system/recipes/index.js';
 export type ButtonLook = {
   variant?: Exclude<ButtonVariant['variant'], 'inline'>;
   size?: ButtonVariant['size'];
+  labelOverflow?: ButtonVariant['labelOverflow'];
 };
 
 export type ButtonProps = ButtonLook &
@@ -24,6 +26,28 @@ export type ButtonProps = ButtonLook &
  */
 
 /** React Aria's button, so it works in any of its slots, such as a `TooltipTrigger`. */
-export function Button({variant, size, tone, className, ...props}: ButtonProps) {
-  return <AriaButton {...props} className={cx(button({variant, size, tone}), className)} />;
+export function Button({variant, size, tone, labelOverflow, className, children, ...props}: ButtonProps) {
+  const label = typeof children === 'function' ? children : placeLabel(children, labelOverflow);
+  return (
+    <AriaButton {...props} className={cx(button({variant, size, tone, labelOverflow}), className)}>
+      {label}
+    </AriaButton>
+  );
+}
+
+/*
+ * Helpers.
+ */
+
+/**
+ * A button's label, each of its bare text parts in an element of its own when it truncates, since an
+ * ellipsis needs a box of text to end.
+ */
+export function placeLabel(children: ReactNode, labelOverflow: ButtonLook['labelOverflow']): ReactNode {
+  if (labelOverflow !== 'truncates') {
+    return children;
+  }
+  return Children.map(children, child =>
+    typeof child === 'string' || typeof child === 'number' ? <span>{child}</span> : child
+  );
 }

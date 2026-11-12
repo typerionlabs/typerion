@@ -105,6 +105,12 @@ const DESKTOP_WIDTH = 1280;
 /** A coarse pointer's minimum press area. */
 const TOUCH_TARGET_PX = 44;
 
+/** A sort button's one-line height, `control.sm`. */
+const SORT_BUTTON_HEIGHT_PX = 28;
+
+/** Longer than a phone's column, with a long word in it. */
+const LONG_COLUMN = 'distance from the sun in kilometres';
+
 /** A whole-pixel inset keeps hit testing from rounding onto the neighbouring target. */
 const HIT_EDGE_INSET_PX = 1;
 
@@ -609,6 +615,26 @@ test(
 
     await waitForText(table, /Too many rows to pick at once\. Narrow the filter first\./);
     await expect.element(screen.getByRole('checkbox', {name: 'Select p02'})).not.toBeChecked();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  "a long column name stays whole on one line, and its column never narrows to the name's longest word",
+  async () => {
+    await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
+    const runtime = createFakeRuntime();
+    const table = {...runtime.display(1, 4), columns: [{name: LONG_COLUMN, align: 'start' as const}]};
+    const screen = await render(<TableHarness table={table} onQuery={runtime.onQuery} />);
+    const header = screen.getByRole('button', {name: LONG_COLUMN}).element();
+    const label = [...header.children].find(child => child.textContent === LONG_COLUMN);
+    if (!(label instanceof HTMLElement)) {
+      throw new Error('Expected the column name in its own element.');
+    }
+
+    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+    expect(header.getBoundingClientRect().height).toBe(SORT_BUTTON_HEIGHT_PX);
+    expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
   },
   TEST_TIMEOUT_MS
 );

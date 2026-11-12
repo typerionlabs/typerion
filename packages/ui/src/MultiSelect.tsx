@@ -120,7 +120,12 @@ export function MultiSelect({
     <fieldset className={classes.root}>
       <legend className={classes.legend}>{label}</legend>
       <PopoverTrigger isOpen={isOpen} onOpenChange={isOpening => setIsOpen(isOpening && !isDisabled)}>
-        <Button size="sm" isDisabled={isDisabled} aria-label={`${label}: ${summary}`}>
+        <Button
+          size="sm"
+          labelOverflow="truncates"
+          isDisabled={isDisabled}
+          aria-label={`${label}: ${summary}`}
+        >
           {summary}
           <Icon glyph={chevronDownGlyph} size="label" />
         </Button>

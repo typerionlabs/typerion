@@ -124,6 +124,14 @@ const IDLE_AUTHORING: CellAuthoring = {
 };
 
 /** An editor whose notebook asks and hears nothing. */
+/** A phone's page, 320 px, less its gutters: the narrowest a cell's header gets. */
+const NARROWEST_HEADER_PX = 288;
+
+/** A small button's one-line height, `control.sm`. */
+const SMALL_BUTTON_PX = 28;
+
+const LONG_CELL_NAME = 'planets-and-their-moons-measured-over-a-year';
+
 const IDLE_LINKS: CellEditorLinks = {
   onSourceChange: () => undefined,
   onRun: () => undefined,
@@ -322,6 +330,34 @@ test('nonempty Markdown opens as prose and follows controlled current source wit
   await expect.element(screen.getByRole('heading', {name: 'External revision'})).toBeVisible();
   expect(screen.container.textContent).not.toContain('First article');
   expect(readSource).not.toHaveBeenCalled();
+});
+
+test('Run stays one whole line in the narrowest header, beside a long cell name', async () => {
+  const cell = {name: LONG_CELL_NAME, language: 'ts' as const, source: 'export const a = 1;'};
+  const screen = await render(
+    <div style={{width: `${NARROWEST_HEADER_PX}px`}}>
+      <Provider store={createEditorStore()}>
+        <CellView
+          cell={cell}
+          notebookExports={undefined}
+          renderSource={() => undefined}
+          links={IDLE_LINKS}
+          problems={[]}
+          run={IDLE_RUN}
+          runBlock={undefined}
+          edits="unedited"
+          view={undefined}
+          figure={undefined}
+          authoring={IDLE_AUTHORING}
+          onStop={() => undefined}
+          onControlChange={() => undefined}
+        />
+      </Provider>
+    </div>
+  );
+  const run = screen.getByRole('button', {name: `Run cell ${LONG_CELL_NAME}`}).element();
+  expect(run.getBoundingClientRect().height).toBe(SMALL_BUTTON_PX);
+  expect(run.scrollWidth).toBeLessThanOrEqual(run.clientWidth);
 });
 
 test('prose creates its pluggable source surface only while editing', async () => {

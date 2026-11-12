@@ -657,6 +657,7 @@ function GridRow({
       <span className={gridRowHeader} role="rowheader" aria-colindex={1}>
         <Button
           className={gridRowNumber}
+          labelOverflow="truncates"
           type="button"
           excludeFromTabOrder
           aria-label={`Options for row ${row + 1}`}

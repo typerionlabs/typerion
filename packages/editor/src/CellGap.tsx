@@ -41,6 +41,9 @@ const CELL_KINDS: readonly CellKind[] = [
   {language: 'sql', label: 'SQL', group: 'code'}
 ];
 
+/** Holds a choice's "+" to its word, so a narrow row never leaves the sign alone on a line. */
+const NO_BREAK_SPACE = '\u00A0';
+
 const GROUPS = [
   {id: 'content', label: 'Content'},
   {id: 'code', label: 'Code'}
@@ -121,7 +124,7 @@ export function AddCellRow({onAdd}: {readonly onAdd: (language: CellLanguage) =>
           aria-label={`Add a ${kind.label} cell`}
           onPress={() => onAdd(kind.language)}
         >
-          {`+ ${kind.label}`}
+          {`+${NO_BREAK_SPACE}${kind.label}`}
         </Button>
       ))}
     </div>

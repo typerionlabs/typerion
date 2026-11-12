@@ -2,6 +2,7 @@ import type {ReactNode} from 'react';
 import {Link as AriaLink} from 'react-aria-components';
 import type {LinkProps as AriaLinkProps} from 'react-aria-components';
 
+import {placeLabel} from '#/Button.tsx';
 import type {ButtonLook} from '#/Button.tsx';
 import {button} from '#styled-system/recipes/index.js';
 
@@ -16,6 +17,10 @@ export type ButtonLinkProps = ButtonLook &
  * Components.
  */
 
-export function ButtonLink({variant, size, ...props}: ButtonLinkProps) {
-  return <AriaLink {...props} className={button({variant, size})} />;
+export function ButtonLink({variant, size, labelOverflow, children, ...props}: ButtonLinkProps) {
+  return (
+    <AriaLink {...props} className={button({variant, size, labelOverflow})}>
+      {placeLabel(children, labelOverflow)}
+    </AriaLink>
+  );
 }

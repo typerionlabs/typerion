@@ -4,11 +4,32 @@ import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
-import {CellGap} from '#/CellGap.tsx';
+import {AddCellRow, CellGap} from '#/CellGap.tsx';
+
+/*
+ * Constants.
+ */
+
+/** A phone's page, 320 px, less its gutters: the narrowest the row gets, too narrow for every choice. */
+const NARROW_ROW_PX = 288;
+
+/** A button's one-line height, `control.md`. */
+const BUTTON_PX = 32;
 
 /*
  * Tests.
  */
+
+test('in a narrow row each add-cell choice stays one whole line, and the row wraps instead', async () => {
+  const screen = await render(
+    <div style={{width: `${NARROW_ROW_PX}px`}}>
+      <AddCellRow onAdd={() => undefined} />
+    </div>
+  );
+  const choices = screen.getByRole('group', {name: 'Add a cell'}).getByRole('button').elements();
+  expect(choices.map(choice => choice.getBoundingClientRect().height)).toEqual(choices.map(() => BUTTON_PX));
+  expect(new Set(choices.map(choice => choice.getBoundingClientRect().top)).size).toBeGreaterThan(1);
+});
 
 test('a menu-opened gap scrolls into view and recovers focus if the closing menu leaves it on body', async () => {
   const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');

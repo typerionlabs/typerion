@@ -4,7 +4,32 @@ import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
+import {ButtonLink} from '#/ButtonLink.tsx';
+import {checkGlyph} from '#/glyphs.tsx';
+import {Icon} from '#/Icon.tsx';
+import {IconButton} from '#/IconButton.tsx';
 import {emulateReaderMode} from '#/media.fixture.ts';
+import {NativeButton} from '#/NativeButton.tsx';
+import {emulateTouchScreen} from '#/pointer.fixture.ts';
+
+/*
+ * Constants.
+ */
+
+/** Each size's one-line height on a fine pointer, and on a touch screen, in CSS pixels. */
+const HEIGHTS = {sm: {fine: 28, coarse: 28}, md: {fine: 32, coarse: 44}} as const;
+
+/** Narrower than the long label below, so it wraps. */
+const NARROW_WIDTH = 120;
+
+const LONG_LABEL = 'Import PLACES from cell:a-cell-whose-name-is-long';
+
+/** A small icon button keeps its face on a touch screen, and a medium one grows to a finger's size. */
+const ICON_COARSE = {sm: 28, md: 44} as const;
+
+const LONGEST_WORD = 'notebooks';
+
+const WORDS_LABEL = `Open ${LONGEST_WORD} here`;
 
 /*
  * Tests.
@@ -39,3 +64,119 @@ test('in forced colors, a button rings only once focus reaches it from the keybo
 
   expect(getComputedStyle(button).outlineStyle).toBe('solid');
 });
+
+test.each(['sm', 'md'] as const)(
+  'a one-line %s button keeps its height, with an icon or without',
+  async size => {
+    const screen = await render(
+      <div>
+        <Button size={size}>Save</Button>
+        <Button size={size}>
+          <Icon glyph={checkGlyph} />
+          Save
+        </Button>
+      </div>
+    );
+    const buttons = screen.getByRole('button').elements();
+    expect(readHeights(buttons)).toEqual([HEIGHTS[size].fine, HEIGHTS[size].fine]);
+
+    await emulateTouchScreen();
+    await expect
+      .poll(() => readHeights(screen.getByRole('button').elements()))
+      .toEqual([HEIGHTS[size].coarse, HEIGHTS[size].coarse]);
+  }
+);
+
+test.each(['sm', 'md'] as const)(
+  'a %s icon button keeps both sides on a fine pointer and a touch screen',
+  async size => {
+    const screen = await render(<IconButton size={size} glyph={checkGlyph} label="Done" />);
+    const button = screen.getByRole('button', {name: 'Done'}).element();
+    expect(readSides(button)).toEqual([HEIGHTS[size].fine, HEIGHTS[size].fine]);
+
+    await emulateTouchScreen();
+    await expect.poll(() => readSides(button)).toEqual([ICON_COARSE[size], ICON_COARSE[size]]);
+  }
+);
+
+test('a label longer than its container wraps inside it, with room above and below its lines', async () => {
+  const screen = await render(
+    <div style={{width: `${NARROW_WIDTH}px`}}>
+      <Button size="sm">{LONG_LABEL}</Button>
+    </div>
+  );
+  const button = screen.getByRole('button', {name: LONG_LABEL}).element();
+  const box = button.getBoundingClientRect();
+  const style = getComputedStyle(button);
+  expect(box.width).toBeLessThanOrEqual(NARROW_WIDTH);
+  expect(box.height).toBeGreaterThan(HEIGHTS.sm.fine);
+  expect(Number.parseFloat(style.paddingTop)).toBeGreaterThan(0);
+  expect(style.paddingTop).toBe(style.paddingBottom);
+});
+
+test('a button sized to its content is as wide as its longest word, never narrower', async () => {
+  const screen = await render(
+    <div style={{display: 'grid', gridTemplateColumns: 'min-content'}}>
+      <Button size="sm">{WORDS_LABEL}</Button>
+    </div>
+  );
+  const button = screen.getByRole('button', {name: WORDS_LABEL}).element();
+  const word = document.createElement('span');
+  word.textContent = LONGEST_WORD;
+  button.append(word);
+  const wordWidth = word.getBoundingClientRect().width;
+  word.remove();
+  expect(button.getBoundingClientRect().width).toBeGreaterThanOrEqual(wordWidth);
+});
+
+test.each(['Button', 'NativeButton', 'ButtonLink'] as const)(
+  "a %s's plain-text label that truncates stays on one line and ends in an ellipsis",
+  async component => {
+    const screen = await render(
+      <div style={{display: 'flex', width: `${NARROW_WIDTH}px`}}>{renderTruncating(component)}</div>
+    );
+    const role = component === 'ButtonLink' ? 'link' : 'button';
+    const control = screen.getByRole(role, {name: LONG_LABEL}).element();
+    const label = control.firstElementChild;
+    expect(control.getBoundingClientRect().width).toBeLessThanOrEqual(NARROW_WIDTH);
+    expect(control.getBoundingClientRect().height).toBe(HEIGHTS.sm.fine);
+    expect(label?.textContent).toBe(LONG_LABEL);
+    expect(label === null ? undefined : getComputedStyle(label).textOverflow).toBe('ellipsis');
+    expect(label === null ? 0 : label.scrollWidth).toBeGreaterThan(label?.clientWidth ?? 0);
+  }
+);
+
+/*
+ * Helpers.
+ */
+
+function readHeights(buttons: readonly Element[]): number[] {
+  return buttons.map(button => button.getBoundingClientRect().height);
+}
+
+function readSides(button: Element): number[] {
+  const box = button.getBoundingClientRect();
+  return [box.width, box.height];
+}
+
+function renderTruncating(component: 'Button' | 'NativeButton' | 'ButtonLink') {
+  if (component === 'NativeButton') {
+    return (
+      <NativeButton size="sm" labelOverflow="truncates" onPress={() => undefined}>
+        {LONG_LABEL}
+      </NativeButton>
+    );
+  }
+  if (component === 'ButtonLink') {
+    return (
+      <ButtonLink size="sm" labelOverflow="truncates" href="#long">
+        {LONG_LABEL}
+      </ButtonLink>
+    );
+  }
+  return (
+    <Button size="sm" labelOverflow="truncates">
+      {LONG_LABEL}
+    </Button>
+  );
+}

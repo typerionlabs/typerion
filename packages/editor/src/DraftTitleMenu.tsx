@@ -59,6 +59,7 @@ export function DraftTitleMenu({
       renderTrigger={(displayTitle, availability) => (
         <Button
           variant="quiet"
+          labelOverflow="truncates"
           className={titleButton}
           aria-label={displayTitle}
           isDisabled={availability === 'disabled'}
@@ -81,10 +82,5 @@ const titleButton = css({
   color: 'text',
   _pointerCoarse: {minHeight: 'touchTarget'}
 });
-const titleText = css({
-  minWidth: 'pageTitle',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap'
-});
+const titleText = css({minWidth: 'pageTitle'});
 const titleChevron = css({color: 'text.muted', flexShrink: '0'});

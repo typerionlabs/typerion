@@ -606,7 +606,9 @@ export const semanticTokens = defineSemanticTokens({
     },
     control: {
       gap: {value: '{spacing.1.5}'},
-      inline: {DEFAULT: {value: '{spacing.3}'}, sm: {value: '{spacing.2.4}'}}
+      inline: {DEFAULT: {value: '{spacing.3}'}, sm: {value: '{spacing.2.4}'}},
+      // Room above and below a label that wraps. A one-line label, with its icon, stays inside the height.
+      block: {DEFAULT: {value: '{spacing.1.6}'}, sm: {value: '{spacing.1.2}'}}
     },
     underlineOffset: {value: '{spacing.em15}'},
     // The room either side of a code gutter's line numbers.

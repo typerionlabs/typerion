@@ -14,6 +14,12 @@ import {NotebookExportsBadge} from '#/NotebookExportsBadge.tsx';
 /** A finger's reach, `touchTarget`. */
 const TOUCH_TARGET_PX = 44;
 
+/** A small button's one-line height, `control.sm`. */
+const BADGE_HEIGHT_PX = 28;
+
+/** Narrower than the badge's full name. */
+const NARROW_WIDTH = 60;
+
 const IMPORT_TEXT = "import {stars, type Star} from 'typerion:examples/stars';";
 
 /*
@@ -97,4 +103,18 @@ test('from the keyboard the badge shows its focus ring, and on a touch screen it
   await expect.element(badge).toHaveFocus();
   await expect.element(badge).toHaveAttribute('data-focus-visible');
   expect(readTouchReach(badge.element()).height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+});
+
+test('a badge squeezed narrower than its name stays one line and ends in an ellipsis', async () => {
+  const screen = await render(
+    <div style={{display: 'flex', width: `${NARROW_WIDTH}px`}}>
+      <NotebookExportsBadge names={[]} importText={undefined} />
+    </div>
+  );
+  const badge = screen.getByRole('button', {name: 'No exports'}).element();
+  const text = badge.querySelector('span');
+  expect(badge.getBoundingClientRect().width).toBeLessThanOrEqual(NARROW_WIDTH);
+  expect(badge.getBoundingClientRect().height).toBe(BADGE_HEIGHT_PX);
+  expect(text === null ? undefined : getComputedStyle(text).textOverflow).toBe('ellipsis');
+  expect(text === null ? 0 : text.scrollWidth).toBeGreaterThan(text?.clientWidth ?? 0);
 });

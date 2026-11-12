@@ -38,6 +38,14 @@ const MOONS: readonly MultiSelectOption[] = [
   'Triton'
 ].map((label, index) => ({value: `moon-${index}`, label}));
 
+/** Longer than the narrow box below. */
+const LONG_MOON = 'The moon that orbits farthest out, past every ring';
+
+const NARROW_WIDTH = 160;
+
+/** A small button's one-line height, `control.sm`. */
+const SMALL_BUTTON_PX = 28;
+
 const STAR_COUNT = 100_000;
 
 const STARS: readonly MultiSelectOption[] = Array.from({length: STAR_COUNT}, (_, index) => ({
@@ -57,6 +65,21 @@ const FAR_ROW = 80;
 
 afterEach(() => {
   axe.reset();
+});
+
+test('a long picked label stays on one line in its button and ends in an ellipsis', async () => {
+  const options = [...MOONS, {value: 'long', label: LONG_MOON}];
+  const screen = await render(
+    <div style={{width: `${NARROW_WIDTH}px`}}>
+      <MultiSelect label="Moons" options={options} selected={['long']} onChange={() => undefined} />
+    </div>
+  );
+  const trigger = screen.getByRole('button', {name: `Moons: ${LONG_MOON}`}).element();
+  const text = trigger.querySelector('span');
+  expect(trigger.getBoundingClientRect().width).toBeLessThanOrEqual(NARROW_WIDTH);
+  expect(trigger.getBoundingClientRect().height).toBe(SMALL_BUTTON_PX);
+  expect(text === null ? undefined : getComputedStyle(text).textOverflow).toBe('ellipsis');
+  expect(text === null ? 0 : text.scrollWidth).toBeGreaterThan(text?.clientWidth ?? 0);
 });
 
 test('options within `maxPills` are pills, picked one by one as a list even when all are', async () => {

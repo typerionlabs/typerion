@@ -499,7 +499,13 @@ function SortHeader({
       data-frozen={isFrozen ? 'edge' : undefined}
       aria-sort={rank === 0 ? direction : undefined}
     >
-      <NativeButton variant="quiet" size="sm" className={sortButton} onPress={onSort}>
+      <NativeButton
+        variant="quiet"
+        size="sm"
+        labelOverflow="truncates"
+        className={sortButton}
+        onPress={onSort}
+      >
         {/* The mark sits on the side away from the values' edge, so the name lines up with them. */}
         {column.align === 'end' && mark}
         {label}

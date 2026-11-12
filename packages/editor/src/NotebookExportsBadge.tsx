@@ -40,14 +40,20 @@ export function NotebookExportsBadge({
 function BadgeButton({hasExports}: {hasExports: boolean}) {
   if (!hasExports) {
     return (
-      <Button size="sm" variant="quiet" className={badge}>
+      <Button size="sm" variant="quiet" labelOverflow="truncates" className={badge}>
         No exports
       </Button>
     );
   }
   // One name at every width, which holds the shorter word a narrow header shows.
   return (
-    <Button size="sm" variant="quiet" className={badge} aria-label="Notebook exports">
+    <Button
+      size="sm"
+      variant="quiet"
+      labelOverflow="truncates"
+      className={badge}
+      aria-label="Notebook exports"
+    >
       <span className={badgeFull}>Notebook exports</span>
       <span className={badgeShort}>Exports</span>
     </Button>

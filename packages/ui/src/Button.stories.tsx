@@ -2,10 +2,13 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import {Button} from '#/Button.tsx';
 import {focusByKeyboard, hoverFirst, pressFirst, Row} from '#/storybook.fixture.tsx';
+import {css} from '#styled-system/css/index.js';
 
 /*
  * Constants.
  */
+
+const LONG_LABEL = 'Import PLACES from cell:a-notebook-cell-whose-name-is-long';
 
 const meta = {
   component: Button,
@@ -57,6 +60,26 @@ export const Looks: Story = {
         Delete
       </Button>
     </Row>
+  )
+};
+
+/**
+ * A label longer than its room, at both sizes. By default it wraps inside the button. A title or a
+ * column's name stays on one line and ends in an ellipsis.
+ */
+export const LongLabels: Story = {
+  parameters: {controls: {disable: true}},
+  render: () => (
+    <div className={css({display: 'grid', gap: 'control.inline', maxWidth: 'readableColumn'})}>
+      <Button>{LONG_LABEL}</Button>
+      <Button size="sm">{LONG_LABEL}</Button>
+      <Button labelOverflow="truncates">
+        <span>{LONG_LABEL}</span>
+      </Button>
+      <Button size="sm" labelOverflow="truncates">
+        <span>{LONG_LABEL}</span>
+      </Button>
+    </div>
   )
 };
 

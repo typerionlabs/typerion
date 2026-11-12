@@ -45,7 +45,9 @@ export const buttonRecipe = defineRecipe({
     fontWeight: 'control',
     lineHeight: 'control',
     color: 'text',
-    whiteSpace: 'nowrap',
+    // A label longer than its container wraps inside it, between words, so no button runs past its row.
+    maxWidth: 'pct100',
+    overflowWrap: 'break-word',
     textDecoration: 'none',
     backgroundColor: 'surface',
     borderWidth: 'control',
@@ -97,12 +99,13 @@ export const buttonRecipe = defineRecipe({
     size: {
       // A small button keeps its face on a touch screen and reaches a finger's size past it.
       sm: {
-        height: 'control.sm',
+        minHeight: 'control.sm',
+        paddingBlock: 'control.block.sm',
         paddingInline: 'control.inline.sm',
         fontSize: 'control.sm',
-        _pointerCoarse: {minHeight: '0', '&::after': TOUCH_REACH}
+        _pointerCoarse: {minHeight: 'control.sm', '&::after': TOUCH_REACH}
       },
-      md: {height: 'control.md'}
+      md: {minHeight: 'control.md', paddingBlock: 'control.block', _pointerCoarse: {minHeight: 'touchTarget'}}
     },
     // A native button has no React Aria to mark its states, so it takes the browser's own, the hover
     // gated to a device that hovers.
@@ -121,7 +124,23 @@ export const buttonRecipe = defineRecipe({
     },
     shape: {
       label: {},
-      icon: {paddingInline: '0', aspectRatio: 'square', _pointerCoarse: {minWidth: 'touchTarget'}}
+      icon: {
+        paddingInline: '0',
+        paddingBlock: '0',
+        aspectRatio: 'square',
+        _pointerCoarse: {minWidth: 'touchTarget'}
+      }
+    },
+    // A label that must stay on one line, such as a title or a column's name, ends in an ellipsis
+    // rather than wrap. The text it cuts sits in its own element, since an ellipsis needs a box of text.
+    labelOverflow: {
+      wraps: {},
+      truncates: {
+        minWidth: '0',
+        overflow: 'hidden',
+        whiteSpace: 'nowrap',
+        '& > :not(svg)': {minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis'}
+      }
     },
     // `danger` is for an action that destroys, such as a delete a confirmation asks about.
     tone: {
@@ -130,7 +149,13 @@ export const buttonRecipe = defineRecipe({
     }
   },
   compoundVariants: [
-    {size: 'sm', shape: 'icon', css: {paddingInline: '0', _pointerCoarse: {minWidth: '0'}}},
+    // A square icon button keeps its fixed size, which a label's minimum height alone wouldn't pin.
+    {
+      size: 'sm',
+      shape: 'icon',
+      css: {height: 'control.sm', paddingInline: '0', _pointerCoarse: {minWidth: '0'}}
+    },
+    {size: 'md', shape: 'icon', css: {height: 'control.md'}},
     // An inline glyph starts where its box does, so it sits by the text as a character would, while its
     // box and focus ring reach back over the space before it, the ring a pixel clear of the text.
     {
@@ -167,5 +192,12 @@ export const buttonRecipe = defineRecipe({
     {variant: 'primary', tone: 'danger', css: {color: 'onAccent', backgroundColor: 'danger'}},
     {variant: 'quiet', tone: 'danger', css: {borderColor: 'transparent'}}
   ],
-  defaultVariants: {variant: 'secondary', size: 'md', shape: 'label', element: 'aria', tone: 'default'}
+  defaultVariants: {
+    variant: 'secondary',
+    size: 'md',
+    shape: 'label',
+    element: 'aria',
+    tone: 'default',
+    labelOverflow: 'wraps'
+  }
 });
