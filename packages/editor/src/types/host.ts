@@ -6,6 +6,7 @@ import type {ComponentType, ReactNode} from 'react';
 
 import type {PageAction} from '#/types/chrome.ts';
 import type {DraftActionApi, DraftSlots} from '#/types/draftActions.ts';
+import type {ImportableSpecifier} from '#/types/language.ts';
 
 /*
  * Types.
@@ -193,4 +194,14 @@ export type EditorHost = {
   readonly packageStores?: PackageStores;
   /** Finds what a `typerion:` import brings, for the checker. */
   readonly resolve: DependencyResolver;
+  /**
+   * The `typerion:` notebooks and constants sets this host can resolve that could complete `query`, the
+   * text typed after an import's opening quote. It's a search, so a large catalogue never lists itself
+   * whole. The editor waits for a pause in typing before it asks, and aborts `signal` once the text
+   * moves on. Each suggestion is plain text.
+   */
+  readonly searchImportableNodes: (
+    query: string,
+    signal: AbortSignal
+  ) => Promise<readonly ImportableSpecifier[]>;
 };

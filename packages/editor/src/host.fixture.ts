@@ -30,6 +30,9 @@ export const area = Math.PI * radius ** 2;
 
 export const SAMPLE_ID = 'sample';
 
+/** A host search that knows no notebooks, as a host with no catalogue answers. */
+export const searchNoNodes: EditorHost['searchImportableNodes'] = async () => [];
+
 /** A second notebook, of one cell, for a page that moves between notebooks. */
 export const OTHER_ID = 'other';
 
@@ -55,6 +58,8 @@ export function createMemoryHost(options: {
   readonly notebooks?: Readonly<Record<string, string>>;
   /** Published notebooks to import, which are missing without it. */
   readonly resolve?: EditorHost['resolve'];
+  /** The notebooks an import may name, which are none without it. */
+  readonly searchImportableNodes?: EditorHost['searchImportableNodes'];
 }): EditorHost {
   const route = configureStore({
     reducer: (pathname = '/', action) => (pathnameChanged.match(action) ? action.payload : pathname)
@@ -70,7 +75,8 @@ export function createMemoryHost(options: {
     usePathname: () => useSyncExternalStore(subscribeToPathname, readPathname, readPathname),
     Script: ({children}) => createElement('script', {dangerouslySetInnerHTML: {__html: children}}),
     sandboxOrigin: () => options.sandboxOrigin,
-    resolve: options.resolve ?? (() => Promise.resolve({kind: 'missing'}))
+    resolve: options.resolve ?? (() => Promise.resolve({kind: 'missing'})),
+    searchImportableNodes: options.searchImportableNodes ?? searchNoNodes
   };
 }
 

@@ -7,6 +7,7 @@ import {expect, onTestFinished, test} from 'vitest';
 import {userEvent} from 'vitest/browser';
 
 import {createCellEditorView} from '#/cellEditorView.ts';
+import {searchNoNodes} from '#/host.fixture.ts';
 import {createNotebookLanguage} from '#/notebookLanguage.ts';
 
 /*
@@ -21,7 +22,7 @@ test('the mounted R editor replaces a closed mode string, follows arguments and 
   }
   const notebook = parsed.notebook;
   const checker = createNotebookChecker({resolve: () => Promise.resolve({kind: 'missing'})});
-  const language = createNotebookLanguage(checker);
+  const language = createNotebookLanguage(checker, searchNoNodes);
   language.attach({
     readNotebook: () => notebook,
     readCellName: cellId => cellId,

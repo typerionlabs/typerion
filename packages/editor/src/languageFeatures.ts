@@ -29,7 +29,12 @@ import {languageKeymap} from '#/languageKeymap.ts';
 import {openReferencesAt} from '#/symbolReferences.ts';
 import {openRenameAt} from '#/symbolRename.ts';
 import {defineTooltipField} from '#/tooltipField.ts';
-import type {Announce, CellLanguageService, CompletionSourceMode} from '#/types/language.ts';
+import type {
+  Announce,
+  CellLanguageService,
+  CompletionSourceMode,
+  ImportableSpecifier
+} from '#/types/language.ts';
 
 /*
  * Types.
@@ -125,6 +130,25 @@ const MAX_BOOST = 99;
 
 /** The gap in boost between the language service's ranks: locals, then members, then globals, and so on. */
 const BOOST_STEP = 10;
+
+/**
+ * How long typing pauses before the host is asked for notebooks to import, so a quick run of keys asks
+ * once rather than once a key. Only that question waits: the cells above show at once.
+ */
+const NODE_QUERY_PAUSE_MS = 150;
+
+/** The most notebooks a list shows from the host, so a host that sends its whole catalogue can't flood it. */
+const MAX_HOST_SUGGESTIONS = 50;
+
+/** An import specifier's list in the PoC's order: the cells above, then notebooks, then built-ins. */
+const CELL_SPECIFIER_BOOST = 2;
+const NODE_SPECIFIER_BOOST = 1;
+const BUILT_IN_SPECIFIER_BOOST = 0;
+
+/** The characters a specifier's list keeps narrowing on, without asking again. */
+const SPECIFIER_VALID_FOR = /^[\w:@/-]*$/;
+
+const NO_SPECIFIERS: readonly ImportableSpecifier[] = [];
 
 /*
  * Helpers.
@@ -309,6 +333,7 @@ export function languageCompletionSources(
   }
   return [
     context => completeImportSpecifier(context, service, sourceMode),
+    context => completeImportableNodes(context, service, sourceMode),
     context => (context.matchBefore(IMPORT_SPECIFIER_PATTERN) === null ? languageSource(context) : null)
   ];
 }
@@ -634,17 +659,72 @@ function computeBoostBySortText(completions: readonly CellCompletion[]): Readonl
 }
 
 /**
- * Offers every cell this one may import while an import specifier is typed, as in `from '` or
- * `import('`. The list opens once the typed text could begin one, so a package name gets none.
+ * Offers every cell this one may import, and the built-ins, while an import specifier is typed, as in
+ * `from '` or `import('`. The list opens once the typed text could begin one, so a package name gets none.
  */
 function completeImportSpecifier(
   context: CompletionContext,
   service: CellLanguageService,
   sourceMode: CompletionSourceMode
 ): CompletionResult | null {
+  const typed = readTypedSpecifier(context, sourceMode);
+  if (typed === undefined) {
+    return null;
+  }
+  const options = service
+    .readImportableSpecifiers()
+    .filter(
+      entry =>
+        entry.specifier.startsWith(typed.text) || typed.text.startsWith(entry.specifier.split(':')[0] ?? '')
+    );
+  if (options.length === 0) {
+    return null;
+  }
+  return {
+    from: typed.from,
+    options: options.map(entry => toSpecifierOption(entry, computeLocalBoost(entry))),
+    validFor: SPECIFIER_VALID_FOR
+  };
+}
+
+/**
+ * Offers the host's notebooks that could complete the typed specifier, once typing pauses. An answer the
+ * text has moved past, or a host that fails, adds nothing, so the cells above stand as they are.
+ */
+async function completeImportableNodes(
+  context: CompletionContext,
+  service: CellLanguageService,
+  sourceMode: CompletionSourceMode
+): Promise<CompletionResult | null> {
+  const typed = readTypedSpecifier(context, sourceMode);
+  if (typed === undefined) {
+    return null;
+  }
+  const signal = computeQuerySignal(context);
+  if (!(await waitForPause(NODE_QUERY_PAUSE_MS, signal))) {
+    return null;
+  }
+  const nodes = await service.searchImportableNodes(typed.text, signal).catch(() => NO_SPECIFIERS);
+  if (signal.aborted || nodes.length === 0) {
+    return null;
+  }
+  return {
+    from: typed.from,
+    options: nodes
+      .slice(0, MAX_HOST_SUGGESTIONS)
+      .map(entry => toSpecifierOption(entry, NODE_SPECIFIER_BOOST)),
+    validFor: SPECIFIER_VALID_FOR
+  };
+}
+
+/** The specifier typed so far and where it starts, or none outside an import's quotes. */
+function readTypedSpecifier(
+  context: CompletionContext,
+  sourceMode: CompletionSourceMode
+): {readonly from: number; readonly text: string} | undefined {
   const match = context.matchBefore(IMPORT_SPECIFIER_PATTERN);
   if (match === null) {
-    return null;
+    return undefined;
   }
   if (
     sourceMode === 'markdown' &&
@@ -652,20 +732,38 @@ function completeImportSpecifier(
       span => match.from >= span.from && context.pos <= span.to
     )
   ) {
-    return null;
+    return undefined;
   }
-  const typed = IMPORT_SPECIFIER_PATTERN.exec(match.text)?.[2] ?? '';
-  const options = service
-    .readImportableSpecifiers()
-    .filter(
-      entry => entry.specifier.startsWith(typed) || typed.startsWith(entry.specifier.split(':')[0] ?? '')
+  const text = IMPORT_SPECIFIER_PATTERN.exec(match.text)?.[2] ?? '';
+  return {from: match.to - text.length, text};
+}
+
+function computeLocalBoost(entry: ImportableSpecifier): number {
+  return entry.specifier.startsWith('cell:') ? CELL_SPECIFIER_BOOST : BUILT_IN_SPECIFIER_BOOST;
+}
+
+function toSpecifierOption(entry: ImportableSpecifier, boost: number): Completion {
+  return {label: entry.specifier, type: 'variable', detail: entry.detail, boost};
+}
+
+/** A signal that aborts when CodeMirror drops this query, as it does at the next edit. */
+function computeQuerySignal(context: CompletionContext): AbortSignal {
+  const controller = new AbortController();
+  context.addEventListener('abort', () => controller.abort(), {onDocChange: true});
+  return controller.signal;
+}
+
+/** Waits `ms`, unless `signal` aborts first, and says whether the wait ran its course. */
+function waitForPause(ms: number, signal: AbortSignal): Promise<boolean> {
+  return new Promise(resolve => {
+    const timer = setTimeout(() => resolve(true), ms);
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        resolve(false);
+      },
+      {once: true}
     );
-  if (options.length === 0) {
-    return null;
-  }
-  return {
-    from: match.to - typed.length,
-    options: options.map(entry => ({label: entry.specifier, type: 'variable', detail: entry.detail})),
-    validFor: /^[\w:@/-]*$/
-  };
+  });
 }

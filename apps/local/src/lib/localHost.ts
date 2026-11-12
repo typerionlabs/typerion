@@ -1,6 +1,6 @@
 import {ScriptOnce, useRouterState} from '@tanstack/react-router';
 import {createBrowserStore, LibraryIndex} from '@typerionlabs/editor/app';
-import type {EditorHost, IndexSection} from '@typerionlabs/editor/app';
+import type {EditorHost, ImportableSpecifier, IndexSection} from '@typerionlabs/editor/app';
 import {computePageTitle} from '@typerionlabs/editor/page-title';
 import {createLibraryResolver, LIBRARY_NODES, LIBRARY_SECTIONS} from '@typerionlabs/library';
 import type {LibraryNode, LibrarySection} from '@typerionlabs/library';
@@ -8,6 +8,13 @@ import {parsePackageStores} from '@typerionlabs/runtime/schemas';
 import {createElement} from 'react';
 
 import {computeSandboxOrigin} from '#/lib/origins.ts';
+
+/*
+ * Constants.
+ */
+
+/** The scheme every library specifier starts with. */
+const NODE_SCHEME = 'typerion';
 
 /*
  * Helpers.
@@ -35,6 +42,7 @@ export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
     sandboxSeparation: 'port',
     packageStores: readPackageStores(),
     resolve: createLibraryResolver(),
+    searchImportableNodes: async query => searchLibraryNodes(LIBRARY_NODES, query),
     slots: {
       frontPage: createElement(LibraryIndex, {
         sections: computeIndexSections(LIBRARY_SECTIONS, LIBRARY_NODES)
@@ -54,6 +62,19 @@ export function computeIndexSections(
       .filter(node => node.section === section)
       .map(node => ({href: `/${node.workspace}/${node.name}`, title: node.title, summary: node.summary}))
   }));
+}
+
+/**
+ * The library's nodes an import being typed could name, by the PoC's rule: those the text begins, or all
+ * of them once it begins `typerion`, for the editor's list to narrow as more is typed.
+ */
+export function searchLibraryNodes(
+  nodes: readonly LibraryNode[],
+  query: string
+): readonly ImportableSpecifier[] {
+  return nodes
+    .map(node => ({specifier: `${NODE_SCHEME}:${node.workspace}/${node.name}`, detail: node.title}))
+    .filter(entry => entry.specifier.startsWith(query) || query.startsWith(NODE_SCHEME));
 }
 
 /**

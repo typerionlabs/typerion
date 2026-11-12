@@ -16,6 +16,7 @@ import type {CellEditorLanguage} from '#/cellEditorView.ts';
 import type * as EditorModule from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {createEditorRegistry} from '#/editorRegistry.ts';
+import {searchNoNodes} from '#/host.fixture.ts';
 import {createNotebookLanguage} from '#/notebookLanguage.ts';
 import {createEditorStore} from '#/state/store.ts';
 import type {CellEditorLinks} from '#/types/source.ts';
@@ -208,7 +209,7 @@ pair(11, 22);
 `).notebook!;
     const cell = notebook.cells[0]!;
     const checker = createNotebookChecker({resolve: () => Promise.resolve({kind: 'missing'})});
-    const language = createNotebookLanguage(checker);
+    const language = createNotebookLanguage(checker, searchNoNodes);
     const registry = createEditorRegistry();
     language.attach({
       readNotebook: () => notebook,
@@ -336,15 +337,18 @@ export const copied = count;
     const ready = createDeferred<Awaited<ReturnType<typeof checker.definition>>>();
     const release = createDeferred<void>();
     const completed = createDeferred<void>();
-    const language = createNotebookLanguage({
-      ...checker,
-      definition: async (...args: Parameters<typeof checker.definition>) => {
-        const outcome = await checker.definition(...args);
-        ready.resolve(outcome);
-        await release.promise;
-        return outcome;
-      }
-    });
+    const language = createNotebookLanguage(
+      {
+        ...checker,
+        definition: async (...args: Parameters<typeof checker.definition>) => {
+          const outcome = await checker.definition(...args);
+          ready.resolve(outcome);
+          await release.promise;
+          return outcome;
+        }
+      },
+      searchNoNodes
+    );
     const registry = createEditorRegistry();
     const layout = {hasOrigin: true};
     language.attach({

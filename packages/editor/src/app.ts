@@ -14,6 +14,7 @@ export {SHELL_HEAD_SCRIPT} from '#/shellScript.ts';
 export {StoreRefusal} from '#/storeRefusal.ts';
 export {useOpenDraftAccess} from '#/useOpenDraftAccess.ts';
 export type {DraftIdentity, EditorHost, NotebookGroup} from '#/types/host.ts';
+export type {ImportableSpecifier} from '#/types/language.ts';
 export type {
   DraftActionApi,
   DraftPanelProps,

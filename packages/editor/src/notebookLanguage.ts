@@ -3,6 +3,7 @@
  * stand before it changes or shows anything.
  */
 
+import {listBuiltInExports} from '@typerionlabs/compiler';
 import type {CellEdit, CellSpan, DefinitionTarget, ReferencesAnswer} from '@typerionlabs/compiler';
 import type {NotebookChecker} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook} from '@typerionlabs/format';
@@ -72,6 +73,11 @@ const LANGUAGE_NAMES: Readonly<Record<Cell['language'], string>> = {
   md: 'Text'
 };
 
+/** The modules every notebook may import, as an import specifier's list names them. */
+const BUILT_IN_SPECIFIERS: readonly ImportableSpecifier[] = Object.keys(listBuiltInExports()).map(
+  specifier => ({specifier, detail: 'built-in'})
+);
+
 /**
  * The ways a Python or R cell writes a name at the start of a line, most telling first: a `def` or
  * `class`, an assignment, which Python may annotate, and R's `<-`. Each captures the name.
@@ -87,7 +93,10 @@ const SHARE_DEFINITIONS: readonly ((name: string) => RegExp)[] = [
  */
 
 /** @sideEffect The returned service asks `checker` questions, and calls back to show and change cells. */
-export function createNotebookLanguage(checker: NotebookChecker): {
+export function createNotebookLanguage(
+  checker: NotebookChecker,
+  searchImportableNodes: CellLanguageService['searchImportableNodes']
+): {
   /** The service for the cell drawn as `cellId`, which keeps its id through a rename. */
   readonly forCell: (cellId: string) => CellLanguageService;
   /** Gives the service the page it shows and changes cells in, which a newer render replaces. */
@@ -252,6 +261,7 @@ export function createNotebookLanguage(checker: NotebookChecker): {
         }
       },
       readImportableSpecifiers: () => listImportableSpecifiers(readNotebook(), readName()),
+      searchImportableNodes,
       readSqlCompletionCatalog: async () => {
         const signal = startQuestion(cellId, 'complete');
         const cell = readName();
@@ -319,13 +329,14 @@ export function computeShareDefinition(source: string, name: string | undefined)
   return {from, to};
 }
 
-/** The cells above `cellName` it may import, as `cell:` specifiers. Prose shares nothing to import. */
+/** The cells above `cellName`, as `cell:` specifiers, then the built-ins. Prose shares nothing to import. */
 function listImportableSpecifiers(notebook: Notebook, cellName: string): readonly ImportableSpecifier[] {
   const index = notebook.cells.findIndex(cell => cell.name === cellName);
-  return notebook.cells
+  const cells = notebook.cells
     .slice(0, Math.max(index, 0))
     .filter(cell => cell.language !== 'md')
     .map(cell => ({specifier: `cell:${cell.name}`, detail: LANGUAGE_NAMES[cell.language]}));
+  return [...cells, ...BUILT_IN_SPECIFIERS];
 }
 
 function computeReference(cellName: string, source: string, span: CellSpan): SymbolReference {

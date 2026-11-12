@@ -61,8 +61,13 @@ export type CellLanguageService = {
   readonly revealCell: (cellName: string) => void;
   /** Drops the cell's questions still in flight, whose answers an edit has made stale. */
   readonly cancel: () => void;
-  /** The specifiers this cell may import: the cells above it. */
+  /** The specifiers this cell may import at once: the cells above it, then the built-ins. */
   readonly readImportableSpecifiers: () => readonly ImportableSpecifier[];
+  /** The host's notebooks and constants sets that could complete `query`, until `signal` aborts. */
+  readonly searchImportableNodes: (
+    query: string,
+    signal: AbortSignal
+  ) => Promise<readonly ImportableSpecifier[]>;
   readonly readSqlCompletionCatalog?: () => Promise<SqlCompletionCatalog | undefined>;
 };
 
@@ -84,6 +89,7 @@ export type SymbolReferences = {
   readonly unlisted: readonly UnfollowedReader[];
 };
 
+/** A suggestion for an import's specifier. Both fields are plain text, shown as text and never as markup. */
 export type ImportableSpecifier = {readonly specifier: string; readonly detail: string};
 
 /** Speaks `text` through a live region, for screen reader users who can't see a tooltip. */

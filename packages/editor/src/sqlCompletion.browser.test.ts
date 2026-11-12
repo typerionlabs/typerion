@@ -11,6 +11,7 @@ import {readNotebookFile} from '@typerionlabs/format';
 import {expect, onTestFinished, test} from 'vite-plus/test';
 
 import {createCellEditorView} from '#/cellEditorView.ts';
+import {searchNoNodes} from '#/host.fixture.ts';
 import {createNotebookLanguage} from '#/notebookLanguage.ts';
 
 test('the mounted SQL editor opens, narrows and accepts static notebook completions', async () => {
@@ -38,7 +39,7 @@ test('the mounted SQL editor opens, narrows and accepts static notebook completi
   const notebook = parsed.notebook;
   const current = {notebook};
   const checker = createNotebookChecker({resolve: () => Promise.resolve({kind: 'missing'})});
-  const language = createNotebookLanguage(checker);
+  const language = createNotebookLanguage(checker, searchNoNodes);
   const service = language.forCell('query');
   language.attach({
     readNotebook: () => current.notebook,

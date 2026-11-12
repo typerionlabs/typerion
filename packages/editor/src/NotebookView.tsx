@@ -2042,7 +2042,7 @@ function useNotebookOpening(notebook: Notebook) {
     lastRunEditCount: undefined
   });
   // Each editor keeps this service while later renders attach the page's current callbacks.
-  const [language] = useState(() => createNotebookLanguage(checker));
+  const [language] = useState(() => createNotebookLanguage(checker, host.searchImportableNodes));
   return {
     host,
     checker,

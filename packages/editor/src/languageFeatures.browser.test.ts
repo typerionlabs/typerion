@@ -18,7 +18,7 @@ import {userEvent} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
 import {cursorHover, languageCompletionSources} from '#/languageFeatures.ts';
-import type {CellLanguageService, CompletionSourceMode} from '#/types/language.ts';
+import type {CellLanguageService, CompletionSourceMode, ImportableSpecifier} from '#/types/language.ts';
 
 /*
  * Constants.
@@ -34,6 +34,11 @@ const COMPLETION: CellCompletion = {
   edit: {from: 0, to: 3, insert: 'unit'},
   item: {label: 'unit'}
 };
+
+const STARS: ImportableSpecifier = {specifier: 'typerion:examples/stars', detail: 'Stars'};
+
+/** Longer than the editor's pause before it asks a host, with room for the answer to land. */
+const PAST_PAUSE_MS = 400;
 
 const RESOLVED: ResolvedCompletion = {
   cellSource: 'uni',
@@ -356,7 +361,8 @@ test('an R cursor hover shows docs without advertising unsupported symbol action
     revealReference: rejectUnsupportedRequest,
     revealCell: rejectUnsupportedRequest,
     cancel: rejectUnsupportedRequest,
-    readImportableSpecifiers: rejectUnsupportedRequest
+    readImportableSpecifiers: rejectUnsupportedRequest,
+    searchImportableNodes: rejectUnsupportedRequest
   };
   const view = mount('speed', cursorHover(service, classHighlighter, announce, 'docs-only'));
   view.focus();
@@ -380,6 +386,73 @@ test('an R cursor hover shows docs without advertising unsupported symbol action
   await pending.promise;
   expect(announce).toHaveBeenCalledExactlyOnceWith('speed: int');
   await expect.poll(() => document.querySelector('.cm-typerion-docs')).toBeNull();
+});
+
+test("an import specifier lists the cells above, then the host's notebooks, then the built-ins", async () => {
+  const answer = createDeferred<readonly ImportableSpecifier[]>();
+  const view = mountSpecifierEditor(vi.fn(() => answer.promise));
+
+  expect(startCompletion(view)).toBe(true);
+  await expect.poll(() => readLabels(view)).toEqual(['cell:config', 'typerion:signal']);
+  answer.resolve([STARS]);
+
+  await expect
+    .poll(() => readLabels(view))
+    .toEqual(['cell:config', 'typerion:examples/stars', 'typerion:signal']);
+});
+
+test.each([
+  {host: 'a silent host', search: () => new Promise<never>(() => {})},
+  {host: 'a rejecting host', search: () => Promise.reject(new Error('The catalogue is down.'))}
+])('$host leaves the cells above and the built-ins in place, with no error', async ({search}) => {
+  const view = mountSpecifierEditor(vi.fn(search));
+
+  expect(startCompletion(view)).toBe(true);
+
+  await expect.poll(() => readLabels(view)).toEqual(['cell:config', 'typerion:signal']);
+  await new Promise(resolve => setTimeout(resolve, PAST_PAUSE_MS));
+  expect(readLabels(view)).toEqual(['cell:config', 'typerion:signal']);
+});
+
+test('keys typed within the pause ask the host once, for the text as it ends', async () => {
+  const search = vi.fn<CellLanguageService['searchImportableNodes']>(async () => [STARS]);
+  const view = mountSpecifierEditor(search);
+
+  typeAtEnd(view, 't');
+  typeAtEnd(view, 'y');
+
+  await expect.poll(() => readLabels(view)).toContain('typerion:examples/stars');
+  expect(search.mock.calls.map(([query]) => query)).toEqual(['ty']);
+});
+
+test('a newer key aborts the host question asked before it, whose late answer never shows', async () => {
+  const first = createDeferred<readonly ImportableSpecifier[]>();
+  const search = vi
+    .fn<CellLanguageService['searchImportableNodes']>()
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValueOnce([STARS]);
+  const view = mountSpecifierEditor(search);
+  typeAtEnd(view, 't');
+  await vi.waitFor(() => expect(search).toHaveBeenCalledOnce());
+  const firstSignal = search.mock.calls[0]?.[1];
+
+  typeAtEnd(view, 'y');
+
+  expect(firstSignal?.aborted).toBe(true);
+  first.resolve([{specifier: 'typerion:old/answer', detail: 'Old'}]);
+  await expect.poll(() => readLabels(view)).toContain('typerion:examples/stars');
+  expect(readLabels(view)).not.toContain('typerion:old/answer');
+});
+
+test("a host suggestion's text shows as text, never as markup", async () => {
+  const view = mountSpecifierEditor(vi.fn(async () => [{...STARS, detail: '<b>Stars</b>'}]));
+
+  expect(startCompletion(view)).toBe(true);
+
+  await expect.poll(() => readLabels(view)).toContain('typerion:examples/stars');
+  const details = [...document.querySelectorAll('.cm-completionDetail')].map(node => node.textContent);
+  expect(details).toContain('<b>Stars</b>');
+  expect(document.querySelector('.cm-tooltip-autocomplete b')).toBeNull();
 });
 
 /*
@@ -449,4 +522,40 @@ function mount(doc: string, extensions: Extension): EditorView {
 async function showCursorHover(): Promise<void> {
   const modifier = /Mac/.test(navigator.platform) ? 'Meta' : 'Control';
   await userEvent.keyboard(`{${modifier}>}k{/${modifier}}{${modifier}>}i{/${modifier}}`);
+}
+
+/** @sideEffect Mounts a TypeScript editor inside an import's quotes, whose host search is `search`. */
+function mountSpecifierEditor(search: CellLanguageService['searchImportableNodes']): EditorView {
+  const service = {
+    readImportableSpecifiers: () => [
+      {specifier: 'cell:config', detail: 'TypeScript'},
+      {specifier: 'typerion:signal', detail: 'built-in'}
+    ],
+    searchImportableNodes: search
+  } as unknown as CellLanguageService;
+  const doc = "import {x} from '";
+  const view = mount(
+    doc,
+    autocompletion({
+      override: languageCompletionSources(service, classHighlighter, 'typescript', vi.fn()),
+      interactionDelay: 0
+    })
+  );
+  view.dispatch({selection: {anchor: doc.length}});
+  view.focus();
+  return view;
+}
+
+/** @sideEffect Types `text` at the end of the editor, as a key press would. */
+function typeAtEnd(view: EditorView, text: string): void {
+  const end = view.state.doc.length;
+  view.dispatch({
+    changes: {from: end, insert: text},
+    selection: {anchor: end + text.length},
+    userEvent: 'input.type'
+  });
+}
+
+function readLabels(view: EditorView): readonly string[] {
+  return currentCompletions(view.state).map(completion => completion.label);
 }

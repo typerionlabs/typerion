@@ -4,6 +4,7 @@ import type {Cell, Notebook} from '@typerionlabs/format';
 import {expect, test, vi} from 'vitest';
 
 import {createDeferred} from '#/async.fixture.ts';
+import {searchNoNodes} from '#/host.fixture.ts';
 import {computeShareDefinition, computeSymbolReferences, createNotebookLanguage} from '#/notebookLanguage.ts';
 
 /*
@@ -170,13 +171,17 @@ test("an edit ends the cell's questions in flight, and a newer question ends the
   expect(signals.map(signal => signal.aborted)).toEqual([true, true]);
 });
 
-test('a cell imports only the cells above it, and never prose', () => {
+test('a cell imports only the cells above it, never prose, and then the built-ins', () => {
   const {language} = setUp({});
 
-  expect(language.forCell('use').readImportableSpecifiers()).toEqual([
+  const [first, second, ...builtIns] = language.forCell('use').readImportableSpecifiers();
+  expect([first, second]).toEqual([
     {specifier: 'cell:config', detail: 'TypeScript'},
     {specifier: 'cell:shared', detail: 'Python'}
   ]);
+  expect(builtIns).toContainEqual({specifier: 'typerion:signal', detail: 'built-in'});
+  expect(builtIns).toContainEqual({specifier: 'typerion:view', detail: 'built-in'});
+  expect(builtIns.every(entry => entry.detail === 'built-in')).toBe(true);
 });
 
 test("a name another language shares is found at its assignment, its `def`, or R's `<-`", () => {
@@ -232,7 +237,7 @@ function setUp(answers: {
     definition: vi.fn(() => Promise.resolve(answers.definition?.())),
     hover: vi.fn((_at: unknown, options: {readonly signal: AbortSignal}) => answers.hover?.(options))
   } as unknown as NotebookChecker;
-  const language = createNotebookLanguage(checker);
+  const language = createNotebookLanguage(checker, searchNoNodes);
   const navigation = {
     open: vi.fn(
       (specifier: string, _name: string | undefined) =>
