@@ -527,6 +527,57 @@ describe.shuffle('buildNotebook', () => {
     expect((await buildNotebook(tools, notebook, resolveNode)).problems).toEqual([]);
   });
 
+  it('Python TypedDict: types a shared value by its fields, reserved names included, and refuses a wrong read', async () => {
+    const producer = [
+      'from typing import TypedDict',
+      'class Planet(TypedDict):',
+      '    name: str',
+      '    default: str',
+      '    delete: bool',
+      'earth: Planet = {"name": "Earth", "default": "home", "delete": False}',
+      '__all__ = ["Planet", "earth"]'
+    ].join('\n');
+    const typed = readPythonNotebook(
+      [['planets', producer]],
+      "import {earth} from 'cell:planets';\nexport const label: string = earth.default.toUpperCase();\nexport const gone: boolean = earth.delete;"
+    );
+    expect((await buildNotebook(tools, typed, resolveNode)).problems).toEqual([]);
+
+    const wrong = readPythonNotebook(
+      [['planets', producer]],
+      "import {earth} from 'cell:planets';\nexport const wrong: number = earth.name;"
+    );
+    const rejected = await buildNotebook(tools, wrong, resolveNode);
+    expect(rejected.problems).toMatchObject([{cell: 'use', severity: 'error'}]);
+    expect(rejected.built).toBeUndefined();
+  });
+
+  it('Python TypedDict: replaces a field type after a source edit, without a run', async () => {
+    const producer = (annotation: string, value: string): string =>
+      [
+        'from typing import TypedDict',
+        'class Planet(TypedDict):',
+        `    name: ${annotation}`,
+        `earth: Planet = {"name": ${value}}`,
+        '__all__ = ["Planet", "earth"]'
+      ].join('\n');
+    const notebook = readPythonNotebook(
+      [['planets', producer('str', '"Earth"')]],
+      "import {earth} from 'cell:planets';\nexport const shown = earth.name.toUpperCase();"
+    );
+    expect((await buildNotebook(tools, notebook, resolveNode)).problems).toEqual([]);
+
+    const edited: Notebook = {
+      ...notebook,
+      cells: notebook.cells.map(cell =>
+        cell.name === 'planets' ? {...cell, source: producer('list[str]', '["Earth"]')} : cell
+      )
+    };
+    const changed = await buildNotebook(tools, edited, resolveNode);
+    expect(changed.problems).toMatchObject([{cell: 'use', severity: 'error'}]);
+    expect(changed.built).toBeUndefined();
+  });
+
   it('uses Row indexed access and byKey without derived exports or erased blank types', async () => {
     const read = readNotebookFile(
       [

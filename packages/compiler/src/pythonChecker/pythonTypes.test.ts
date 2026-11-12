@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vite-plus/test';
 
 import {formatPythonDataType, parsePythonDataType} from '#/pythonChecker/pythonTypes.ts';
+import type {PythonDataType} from '#/types/python.ts';
 
 describe('Python checked data types', () => {
   it.each([
@@ -87,5 +88,24 @@ describe('Python checked data types', () => {
     'dict[str, str] | unsupported'
   ])('leaves %s untyped rather than guessing', python => {
     expect(parsePythonDataType(python)).toBeUndefined();
+  });
+
+  it('reads a class name through the named reader, after the scalars, and formats its fields in order', () => {
+    const planet: PythonDataType = {
+      kind: 'object',
+      sourcePath: '/notebook/_cell/_source_0.py',
+      fields: [
+        {name: 'name', type: {kind: 'scalar', typescript: 'string', origin: 'builtins'}},
+        {name: 'default', type: {kind: 'scalar', typescript: 'null', origin: 'types'}}
+      ]
+    };
+    const readNamed = (name: string): PythonDataType | undefined =>
+      name === 'Planet' || name === 'str' ? planet : undefined;
+    const type = parsePythonDataType('list[Planet] | dict[str, Planet] | str', readNamed);
+
+    expect(type === undefined ? undefined : formatPythonDataType(type)).toBe(
+      '{name: string; default: null}[] | Record<string, {name: string; default: null}> | string'
+    );
+    expect(parsePythonDataType('Moon', readNamed)).toBeUndefined();
   });
 });

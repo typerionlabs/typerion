@@ -84,7 +84,29 @@ export type PythonDataType =
   | {readonly kind: 'union'; readonly members: readonly PythonDataType[]}
   | {readonly kind: 'array'; readonly element: PythonDataType}
   | {readonly kind: 'tuple'; readonly elements: readonly PythonDataType[]}
-  | {readonly kind: 'dictionary'; readonly key: PythonDataType; readonly value: PythonDataType};
+  | {readonly kind: 'dictionary'; readonly key: PythonDataType; readonly value: PythonDataType}
+  /** A total `TypedDict`'s fields in their declared order, with the source path that defines the class. */
+  | {readonly kind: 'object'; readonly sourcePath: string; readonly fields: readonly PythonDataField[]};
+
+/**
+ * A `TypedDict` field. Its `name` is an ASCII Python identifier, which TypeScript reads bare as a property
+ * name, its reserved words included.
+ */
+export type PythonDataField = {readonly name: string; readonly type: PythonDataType};
+
+/**
+ * A `TypedDict` class of a Python cell that shares names, with the reveal module's line for each field's
+ * type, in the order the class declares them. Only a shared class reads in another cell.
+ */
+export type PythonTypedDict = {
+  readonly name: string;
+  readonly sourcePath: string;
+  readonly isShared: boolean;
+  readonly fields: readonly {readonly name: string; readonly line: number}[];
+};
+
+/** The data type a class name that ty reveals reads as, such as a shared `TypedDict`'s. */
+export type NamedPythonTypeReader = (name: string) => PythonDataType | undefined;
 
 export type PythonSharedName = {
   readonly cellName: string;

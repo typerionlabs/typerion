@@ -283,3 +283,196 @@ it('does not mistake a wheel-owned class for a native builtin with the same disp
     new Map([['producer', new Map([['value', 'string']])]])
   );
 });
+
+describe('Python TypedDict shares', () => {
+  const NUMERIC = 'number | bigint | boolean';
+  const PLANET = [
+    'from typing import TypedDict',
+    'class Planet(TypedDict):',
+    '    name: str',
+    '    au: float',
+    '    moons: int',
+    '    ringed: bool',
+    '    tags: list[str]',
+    'earth: Planet = {"name": "Earth", "au": 1.0, "moons": 1, "ringed": False, "tags": []}'
+  ].join('\n');
+  const PLANET_TYPE = `{name: string; au: ${NUMERIC}; moons: ${NUMERIC}; ringed: boolean; tags: string[]}`;
+
+  it('types a value of a shared total TypedDict as its fields, in order, and leaves the class untyped', async () => {
+    const checker = await readChecker();
+    const cells = [pythonCell('planets', `${PLANET}\n__all__ = ["Planet", "earth"]`)];
+
+    expect(await checker.check(cells)).toEqual(
+      new Map([
+        [
+          'planets',
+          new Map([
+            ['earth', `{name: string; au: ${NUMERIC}; moons: ${NUMERIC}; ringed: boolean; tags: string[]}`]
+          ])
+        ]
+      ])
+    );
+  });
+
+  it('types a shared value by an unshared TypedDict of its own cell', async () => {
+    const checker = await readChecker();
+
+    expect(await checker.check([pythonCell('planets', `${PLANET}\n__all__ = ["earth"]`)])).toEqual(
+      new Map([['planets', new Map([['earth', PLANET_TYPE]])]])
+    );
+  });
+
+  it('nests an unshared TypedDict inside a shared one', async () => {
+    const checker = await readChecker();
+    const source = [
+      PLANET,
+      'class System(TypedDict):',
+      '    host: str',
+      '    main: Planet',
+      'sun: System = {"host": "Sun", "main": earth}',
+      '__all__ = ["System", "sun"]'
+    ].join('\n');
+
+    expect(await checker.check([pythonCell('systems', source)])).toEqual(
+      new Map([['systems', new Map([['sun', `{host: string; main: ${PLANET_TYPE}}`]])]])
+    );
+  });
+
+  it('leaves a value whose TypedDict may be None untyped, as it does a list that may be None', async () => {
+    const checker = await readChecker();
+    const source = [
+      PLANET,
+      'maybe: Planet | None = None',
+      'names: list[str] | None = None',
+      '__all__ = ["Planet", "earth", "maybe", "names"]'
+    ].join('\n');
+
+    expect(await checker.check([pythonCell('planets', source)])).toEqual(
+      new Map([['planets', new Map([['earth', PLANET_TYPE]])]])
+    );
+  });
+
+  it('nests a field typed as another shared TypedDict, across cells', async () => {
+    const checker = await readChecker();
+    const cells = [
+      pythonCell('planets', `${PLANET}\n__all__ = ["Planet", "earth"]`),
+      pythonCell(
+        'systems',
+        [
+          'from typing import TypedDict',
+          'from cell.planets import Planet, earth',
+          'class System(TypedDict):',
+          '    host: str',
+          '    planets: list[Planet]',
+          'sun: System = {"host": "Sun", "planets": [earth]}',
+          '__all__ = ["System", "sun"]'
+        ].join('\n')
+      )
+    ];
+
+    const types = await checker.check(cells);
+
+    expect(types.get('systems')).toEqual(
+      new Map([
+        [
+          'sun',
+          `{host: string; planets: {name: string; au: ${NUMERIC}; moons: ${NUMERIC}; ringed: boolean; tags: string[]}[]}`
+        ]
+      ])
+    );
+  });
+
+  it('keeps fields named for TypeScript reserved words', async () => {
+    const checker = await readChecker();
+    const source = [
+      'from typing import TypedDict',
+      'class Choice(TypedDict):',
+      '    default: str',
+      '    delete: bool',
+      'choice: Choice = {"default": "milo", "delete": False}',
+      '__all__ = ["Choice", "choice"]'
+    ].join('\n');
+
+    expect(await checker.check([pythonCell('choices', source)])).toEqual(
+      new Map([['choices', new Map([['choice', '{default: string; delete: boolean}']])]])
+    );
+  });
+
+  it.each([
+    {
+      label: 'total=False',
+      source: 'class Shape(TypedDict, total=False):\n    size: int\nvalue: Shape = {"size": 1}'
+    },
+    {
+      label: 'a NotRequired field',
+      source: 'class Shape(TypedDict):\n    size: NotRequired[int]\nvalue: Shape = {"size": 1}'
+    },
+    {
+      label: 'a field the type parser refuses',
+      source:
+        'class Shape(TypedDict):\n    size: int\n    sides: set[int]\nvalue: Shape = {"size": 1, "sides": set()}'
+    },
+    {
+      label: 'a field of an authored class named date',
+      source:
+        'class date:\n    pass\nclass Shape(TypedDict):\n    when: date\nvalue: Shape = {"when": date()}'
+    },
+    {
+      label: 'a dataclass',
+      source: '@dataclass\nclass Shape:\n    size: int\nvalue = Shape(size=1)'
+    },
+    {
+      label: 'a subclass of a TypedDict',
+      source:
+        'class Base(TypedDict):\n    size: int\nclass Shape(Base):\n    sides: int\nvalue: Shape = {"size": 1, "sides": 3}'
+    },
+    {
+      label: 'a self-referencing TypedDict',
+      source: 'class Shape(TypedDict):\n    inner: "Shape | None"\nvalue: Shape = {"inner": None}'
+    },
+    {
+      label: 'mutually recursive TypedDicts',
+      source: [
+        'class Shape(TypedDict):',
+        '    other: "Other | None"',
+        'class Other(TypedDict):',
+        '    shape: Shape | None',
+        'value: Shape = {"other": None}'
+      ].join('\n')
+    }
+  ])('leaves a value untyped for $label', async ({source}) => {
+    const checker = await readChecker();
+    const header = 'from dataclasses import dataclass\nfrom typing import NotRequired, TypedDict';
+    const shared = '__all__ = ["Base", "Other", "Shape", "value"]';
+
+    expect(await checker.check([pythonCell('shapes', `${header}\n${source}\n${shared}`)])).toEqual(new Map());
+  });
+
+  it('reads a TypedDict name as the class of the cell that declares it, shared or not', async () => {
+    const checker = await readChecker();
+    const cells = [
+      pythonCell(
+        'others',
+        'from typing import TypedDict\nclass Planet(TypedDict):\n    name: int\npluto: Planet = {"name": 9}\n__all__ = ["Planet", "pluto"]'
+      ),
+      pythonCell('planets', `${PLANET}\n__all__ = ["earth"]`)
+    ];
+
+    expect(await checker.check(cells)).toEqual(
+      new Map([
+        ['others', new Map([['pluto', `{name: ${NUMERIC}}`]])],
+        ['planets', new Map([['earth', PLANET_TYPE]])]
+      ])
+    );
+  });
+
+  it('never types a value in one cell by an unshared TypedDict of another', async () => {
+    const checker = await readChecker();
+    const cells = [
+      pythonCell('planets', `${PLANET}\n__all__ = ["earth"]`),
+      pythonCell('widgets', 'class Planet:\n    name: str = "Mars"\nmars = Planet()\n__all__ = ["mars"]')
+    ];
+
+    expect(await checker.check(cells)).toEqual(new Map([['planets', new Map([['earth', PLANET_TYPE]])]]));
+  });
+});

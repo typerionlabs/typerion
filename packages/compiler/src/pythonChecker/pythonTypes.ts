@@ -1,4 +1,4 @@
-import type {PythonDataType} from '#/types/python.ts';
+import type {NamedPythonTypeReader, PythonDataType} from '#/types/python.ts';
 
 /*
  * Constants.
@@ -44,26 +44,32 @@ const GENERIC_ALIASES: ReadonlyMap<string, string> = new Map([
   ['Dict', 'dict']
 ]);
 
-/** Keeps the native type structure so every nominal member can have its ownership checked. */
-export function parsePythonDataType(revealed: string): PythonDataType | undefined {
+/**
+ * Keeps the native type structure so every nominal member can have its ownership checked. A bare class
+ * name that is no scalar reads through `readNamed`.
+ */
+export function parsePythonDataType(
+  revealed: string,
+  readNamed?: NamedPythonTypeReader
+): PythonDataType | undefined {
   const type = revealed.trim();
   const union = splitTopLevel(type, '|');
   if (union === undefined || union.some(part => part === '')) {
     return undefined;
   }
   if (union.length > 1) {
-    return parseUnion(union);
+    return parseUnion(union, readNamed);
   }
   const generic = GENERIC_PATTERN.exec(type);
   if (generic === null) {
-    return SCALARS.get(type.replace(/^(?:typing\.|builtins\.)/, ''));
+    return SCALARS.get(type.replace(/^(?:typing\.|builtins\.)/, '')) ?? readNamed?.(type);
   }
   const name = (generic[1] ?? '').replace(/^(?:typing\.|collections\.abc\.|builtins\.)/, '');
   const args = splitTopLevel(generic[2] ?? '', ',');
   if (args === undefined || args.some(part => part === '')) {
     return undefined;
   }
-  return parseGeneric(GENERIC_ALIASES.get(name) ?? name, args);
+  return parseGeneric(GENERIC_ALIASES.get(name) ?? name, args, readNamed);
 }
 
 /** Formats only supported data shapes, independently of ty's display spelling. */
@@ -84,6 +90,10 @@ export function formatPythonDataType(type: PythonDataType): string {
       return `[${type.elements.map(formatPythonDataType).join(', ')}]`;
     case 'dictionary':
       return `Record<string, ${formatPythonDataType(type.value)}>`;
+    case 'object': {
+      const fields = type.fields.map(field => `${field.name}: ${formatPythonDataType(field.type)}`);
+      return `{${fields.join('; ')}}`;
+    }
   }
 }
 
@@ -91,33 +101,41 @@ export function formatPythonDataType(type: PythonDataType): string {
  * Helpers.
  */
 
-function parseGeneric(name: string, args: readonly string[]): PythonDataType | undefined {
+function parseGeneric(
+  name: string,
+  args: readonly string[],
+  readNamed: NamedPythonTypeReader | undefined
+): PythonDataType | undefined {
   switch (name) {
     case 'Literal': {
       const members = args.map(parseLiteral);
       return members.every(member => member !== undefined) ? makeUnion(members) : undefined;
     }
     case 'Union':
-      return args.length > 1 ? parseUnion(args) : undefined;
+      return args.length > 1 ? parseUnion(args, readNamed) : undefined;
     case 'Optional': {
-      const inner = args.length === 1 ? parsePythonDataType(args[0] ?? '') : undefined;
+      const inner = args.length === 1 ? parsePythonDataType(args[0] ?? '', readNamed) : undefined;
       return inner === undefined ? undefined : makeUnion([inner, NONE]);
     }
     default:
-      return parseContainer(name, args);
+      return parseContainer(name, args, readNamed);
   }
 }
 
-function parseContainer(name: string, args: readonly string[]): PythonDataType | undefined {
+function parseContainer(
+  name: string,
+  args: readonly string[],
+  readNamed: NamedPythonTypeReader | undefined
+): PythonDataType | undefined {
   switch (name) {
     case 'tuple':
-      return parseTuple(args);
+      return parseTuple(args, readNamed);
     case 'list': {
-      const element = args.length === 1 ? parsePythonDataType(args[0] ?? '') : undefined;
+      const element = args.length === 1 ? parsePythonDataType(args[0] ?? '', readNamed) : undefined;
       return element === undefined ? undefined : {kind: 'array', element};
     }
     case 'dict':
-      return parseDictionary(args);
+      return parseDictionary(args, readNamed);
     default:
       return undefined;
   }
@@ -137,24 +155,30 @@ function parseLiteral(value: string): PythonDataType | undefined {
   return value === 'None' ? NONE : undefined;
 }
 
-function parseTuple(args: readonly string[]): PythonDataType | undefined {
+function parseTuple(
+  args: readonly string[],
+  readNamed: NamedPythonTypeReader | undefined
+): PythonDataType | undefined {
   if (args.length === 1 && args[0] === '()') {
     return {kind: 'tuple', elements: []};
   }
   if (args.length === 2 && args[1] === '...') {
-    const element = parsePythonDataType(args[0] ?? '');
+    const element = parsePythonDataType(args[0] ?? '', readNamed);
     return element === undefined ? undefined : {kind: 'array', element};
   }
-  const elements = args.map(parsePythonDataType);
+  const elements = args.map(arg => parsePythonDataType(arg, readNamed));
   return elements.every(element => element !== undefined) ? {kind: 'tuple', elements} : undefined;
 }
 
-function parseDictionary(args: readonly string[]): PythonDataType | undefined {
+function parseDictionary(
+  args: readonly string[],
+  readNamed: NamedPythonTypeReader | undefined
+): PythonDataType | undefined {
   if (args.length !== 2) {
     return undefined;
   }
   const key = parsePythonDataType(args[0] ?? '');
-  const value = parsePythonDataType(args[1] ?? '');
+  const value = parsePythonDataType(args[1] ?? '', readNamed);
   if (key === undefined || value === undefined || !checkIsObjectKey(key)) {
     return undefined;
   }
@@ -168,8 +192,11 @@ function checkIsObjectKey(type: PythonDataType): boolean {
   return type.kind === 'scalar' && ['string', 'number', 'bigint', 'boolean'].includes(type.typescript);
 }
 
-function parseUnion(parts: readonly string[]): PythonDataType | undefined {
-  const members = parts.map(parsePythonDataType);
+function parseUnion(
+  parts: readonly string[],
+  readNamed: NamedPythonTypeReader | undefined
+): PythonDataType | undefined {
+  const members = parts.map(part => parsePythonDataType(part, readNamed));
   return members.every(member => member !== undefined) ? makeUnion(members) : undefined;
 }
 

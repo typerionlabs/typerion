@@ -9,8 +9,6 @@ import type {FileHandle, Workspace} from '#/vendor/ty/ty_wasm.js';
  * Types.
  */
 
-type Origin = Extract<PythonDataType, {kind: 'scalar'}>['origin'];
-
 type TypeProbe = {
   readonly name: string;
   readonly expression: string;
@@ -33,6 +31,7 @@ type ProbePlan = {
 
 const OWNERS_PATH = `${PROJECT_ROOT}/_shared_type_owners.py`;
 const VENDORED_ROOT = 'vendored://stdlib/';
+const BUILTINS_PATH = `${VENDORED_ROOT}builtins.pyi`;
 
 /**
  * Native type definitions distinguish authored classes from equal-looking built-in display names.
@@ -96,7 +95,7 @@ function addTypeProbes(
   required: Set<TypeProbe>
 ): void {
   if (type.kind === 'scalar') {
-    requireProbe(expression, type.origin, byExpression, required);
+    requireProbe(expression, `${VENDORED_ROOT}${type.origin}.pyi`, byExpression, required);
     return;
   }
   if (type.kind === 'union') {
@@ -105,7 +104,8 @@ function addTypeProbes(
     }
     return;
   }
-  const root = requireProbe(expression, 'builtins', byExpression, required);
+  const owner = type.kind === 'object' ? type.sourcePath : BUILTINS_PATH;
+  const root = requireProbe(expression, owner, byExpression, required);
   addContainerProbes(type, root.name, byExpression, required);
 }
 
@@ -131,13 +131,21 @@ function addContainerProbes(
     case 'dictionary':
       addTypeProbes(type.key, `_builtin.next(_builtin.iter(${root}))`, byExpression, required);
       addTypeProbes(type.value, `_builtin.next(_builtin.iter(${root}.values()))`, byExpression, required);
+      return;
+    case 'object':
+      for (const field of type.fields) {
+        addTypeProbes(field.type, `${root}[${JSON.stringify(field.name)}]`, byExpression, required);
+      }
   }
 }
 
-/** @sideEffect Associates an expression's native origins with its dependent shared types. */
+/**
+ * `expectedPath` is the file that must define the expression's type.
+ * @sideEffect Associates an expression's native origins with its dependent shared types.
+ */
 function requireProbe(
   expression: string,
-  origin: Origin,
+  expectedPath: string,
   byExpression: Map<string, TypeProbe>,
   required: Set<TypeProbe>
 ): TypeProbe {
@@ -146,7 +154,7 @@ function requireProbe(
     probe = {name: `_probe_${byExpression.size}`, expression, expectedPaths: new Set()};
     byExpression.set(expression, probe);
   }
-  probe.expectedPaths.add(`${VENDORED_ROOT}${origin}.pyi`);
+  probe.expectedPaths.add(expectedPath);
   required.add(probe);
   return probe;
 }

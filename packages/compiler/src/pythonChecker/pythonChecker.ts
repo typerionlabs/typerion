@@ -6,6 +6,7 @@ import {askPythonLanguage, askPythonSymbol} from '#/pythonChecker/pythonLanguage
 import {computePythonProject, PYTHON_TYPE_CODE_PREFIX, REVEAL_PATH} from '#/pythonChecker/pythonProject.ts';
 import type {PythonProject} from '#/pythonChecker/pythonProject.ts';
 import {findPythonImporters} from '#/pythonChecker/pythonSymbols.ts';
+import {createTypedDictReader} from '#/pythonChecker/pythonTypedDicts.ts';
 import {readOwnedPythonTypes} from '#/pythonChecker/pythonTypeOwners.ts';
 import {parsePythonDataType} from '#/pythonChecker/pythonTypes.ts';
 import {
@@ -17,7 +18,6 @@ import type {ProblemFix, SourceProblem} from '#/types/compile.ts';
 import type {CellSpan} from '#/types/language.ts';
 import type {
   PythonChecker,
-  PythonDataType,
   PythonDefinitions,
   PythonSharedName,
   PythonSharedType,
@@ -477,11 +477,18 @@ function readSharedTypes(
 ): PythonSharedTypes {
   const diagnostics = workspace.checkFile(reveal);
   try {
-    return readOwnedPythonTypes(
-      workspace,
-      project,
-      collectSharedTypes(workspace, diagnostics, project.sharedNames)
-    );
+    const revealedByLine = readRevealedTypes(workspace, diagnostics);
+    const readIn = createTypedDictReader(project.typedDicts, revealedByLine);
+    const shared = [...project.sharedNames].flatMap(([line, name]): readonly PythonSharedType[] => {
+      const revealed = revealedByLine.get(line);
+      const sourcePath = project.sourcePathByCell.get(name.cellName);
+      if (revealed === undefined || sourcePath === undefined) {
+        return [];
+      }
+      const type = parsePythonDataType(revealed, readIn(sourcePath));
+      return type === undefined ? [] : [{...name, type}];
+    });
+    return readOwnedPythonTypes(workspace, project, shared);
   } finally {
     for (const diagnostic of diagnostics) {
       diagnostic.free();
@@ -489,34 +496,29 @@ function readSharedTypes(
   }
 }
 
-/** @sideEffect Queries native diagnostic locations. */
-function collectSharedTypes(
+/**
+ * ty's revealed type spellings, by their line in the reveal module.
+ * @sideEffect Queries native diagnostic locations.
+ */
+function readRevealedTypes(
   workspace: Workspace,
-  diagnostics: readonly Diagnostic[],
-  sharedNames: PythonProject['sharedNames']
-): readonly PythonSharedType[] {
-  const types: PythonSharedType[] = [];
+  diagnostics: readonly Diagnostic[]
+): ReadonlyMap<number, string> {
+  const revealedByLine = new Map<number, string>();
   for (const diagnostic of diagnostics) {
-    const type = readDiagnosticType(diagnostic);
-    if (type === undefined) {
+    if (diagnostic.id() !== 'revealed-type') {
+      continue;
+    }
+    const revealed = REVEALED_TYPE_PATTERN.exec(diagnostic.message())?.[1];
+    if (revealed === undefined) {
       continue;
     }
     const line = readDiagnosticLine(diagnostic, workspace);
-    const shared = line === undefined ? undefined : sharedNames.get(line);
-    if (shared === undefined) {
-      continue;
+    if (line !== undefined) {
+      revealedByLine.set(line, revealed);
     }
-    types.push({...shared, type});
   }
-  return types;
-}
-
-function readDiagnosticType(diagnostic: Diagnostic): PythonDataType | undefined {
-  if (diagnostic.id() !== 'revealed-type') {
-    return undefined;
-  }
-  const revealed = REVEALED_TYPE_PATTERN.exec(diagnostic.message())?.[1];
-  return revealed === undefined ? undefined : parsePythonDataType(revealed);
+  return revealedByLine;
 }
 
 /** @sideEffect Allocates and frees native source-range handles. */

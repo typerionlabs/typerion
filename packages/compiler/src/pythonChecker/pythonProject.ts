@@ -1,7 +1,8 @@
 import type {Cell} from '@typerionlabs/format';
 import {listPythonExports, readNativeNotebookSpecifier} from '@typerionlabs/format/cells';
 
-import type {PythonSharedName} from '#/types/python.ts';
+import {listTypedDicts} from '#/pythonChecker/pythonTypedDicts.ts';
+import type {PythonSharedName, PythonTypedDict} from '#/types/python.ts';
 
 export type PythonProject = {
   readonly files: ReadonlyMap<string, string>;
@@ -13,6 +14,7 @@ export type PythonProject = {
    */
   readonly untypedCellModules: ReadonlySet<string>;
   readonly sharedNames: ReadonlyMap<number, PythonSharedName>;
+  readonly typedDicts: readonly PythonTypedDict[];
   readonly imports: readonly string[];
 };
 
@@ -211,7 +213,7 @@ export function computePythonProject(
     ({module}) => checkIsIdentifier(module) && module !== '__init__' && counts.get(module) === 1
   );
   const shared = modules.flatMap(({cell, sourceModule}, index) => {
-    const alias = `_shared_${index}`;
+    const alias = computeSharedAlias(index);
     return [...new Set(listPythonExports(cell.source))]
       .filter(checkIsIdentifier)
       .map(name => ({cellName: cell.name, sourceModule, alias, name}));
@@ -219,8 +221,9 @@ export function computePythonProject(
   const imports = [...new Map(shared.map(entry => [entry.sourceModule, entry.alias]))].map(
     ([module, alias]) => `import ${PRIVATE_SOURCE_MODULE}.${module} as ${alias}`
   );
-  const header = ['from typing import reveal_type', ...imports];
+  const header = ['from typing import cast, reveal_type', ...imports];
   const reveals = shared.map(entry => `reveal_type(${entry.alias}.${entry.name})`);
+  const typedDictProbes = computeTypedDictProbes(modules, header.length + reveals.length + 1);
   return {
     files: new Map([
       [`${PROJECT_ROOT}/${PRIVATE_SOURCE_MODULE}/__init__.py`, ''],
@@ -239,7 +242,7 @@ export function computePythonProject(
         return [`${CELL_STUB_DIR}/${module}.pyi`, stub] as const;
       }),
       ...computeNotebookFiles(notebookSources),
-      [REVEAL_PATH, [...header, ...reveals, ''].join('\n')],
+      [REVEAL_PATH, [...header, ...reveals, ...typedDictProbes.lines, ''].join('\n')],
       ...[...packageSources].map(([path, source]) => {
         if (
           path.includes('\\') ||
@@ -265,8 +268,40 @@ export function computePythonProject(
         {cellName: entry.cellName, name: entry.name, expression: `${entry.alias}.${entry.name}`}
       ])
     ),
+    typedDicts: typedDictProbes.typedDicts,
     imports
   };
+}
+
+/**
+ * Reveal lines for the fields of each `TypedDict` of a cell that shares names, from `firstLine` on: a
+ * value of the class, then one reveal per field, so each field's revealed type maps back by its line.
+ * An unshared class is probed too, since a shared value's type may use it.
+ */
+function computeTypedDictProbes(
+  modules: readonly {readonly cell: Cell; readonly sourcePath: string}[],
+  firstLine: number
+): {readonly lines: readonly string[]; readonly typedDicts: readonly PythonTypedDict[]} {
+  const lines: string[] = [];
+  const typedDicts: PythonTypedDict[] = [];
+  for (const [index, {cell, sourcePath}] of modules.entries()) {
+    const sharedNames = new Set(listPythonExports(cell.source).filter(checkIsIdentifier));
+    if (sharedNames.size === 0) {
+      continue;
+    }
+    for (const declared of listTypedDicts(cell.source)) {
+      const value = `_typed_dict_${typedDicts.length}`;
+      // The first field's reveal sits on the line after the value's.
+      const firstFieldLine = firstLine + lines.length + 1;
+      lines.push(
+        `${value} = cast(${computeSharedAlias(index)}.${declared.name}, None)`,
+        ...declared.fields.map(field => `reveal_type(${value}[${JSON.stringify(field)}])`)
+      );
+      const fields = declared.fields.map((field, offset) => ({name: field, line: firstFieldLine + offset}));
+      typedDicts.push({name: declared.name, sourcePath, isShared: sharedNames.has(declared.name), fields});
+    }
+  }
+  return {lines, typedDicts};
 }
 
 /**
@@ -318,4 +353,9 @@ export function checkIsPythonKeyword(name: string): boolean {
 
 function checkIsIdentifier(name: string): boolean {
   return IDENTIFIER_PATTERN.test(name) && !Object.hasOwn(PYTHON_KEYWORDS, name);
+}
+
+/** The name the reveal module imports the `index`th Python cell's private source as. */
+function computeSharedAlias(index: number): string {
+  return `_shared_${index}`;
 }
