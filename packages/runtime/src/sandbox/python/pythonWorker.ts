@@ -29,7 +29,7 @@ import RUN_CELL from '#/sandbox/python/runCell.py?raw';
 import {createReaderFileKey, createReaderFileStager, readReaderFileKey} from '#/sandbox/readerFiles.ts';
 import type {ReaderFileSystem, ReaderFileWriter} from '#/sandbox/readerFiles.ts';
 import {prepareTableClone, restoreTableColumns} from '#/sandbox/tableColumns.ts';
-import {describeUnreadUrl, URL_START_TIMEOUT_MS} from '#/sandbox/urlReads.ts';
+import {describeUnreadUrl, NETWORK_FAILURE_MESSAGES, URL_START_TIMEOUT_MS} from '#/sandbox/urlReads.ts';
 import type {
   LaneChartRequest,
   LaneInput,
@@ -437,11 +437,11 @@ function configureCharts(python: Pyodide): void {
 /** @sideEffect Words a URL read no response came back from as every language does, and bounds its wait. */
 function configureUrlReads(python: Pyodide): void {
   const configure = python.globals.get('configure_url_reads') as PythonFunction<
-    [typeof describeUnreadUrl, number],
+    [typeof describeUnreadUrl, number, readonly string[]],
     void
   >;
   try {
-    configure(describeUnreadUrl, URL_START_TIMEOUT_MS);
+    configure(describeUnreadUrl, URL_START_TIMEOUT_MS, NETWORK_FAILURE_MESSAGES);
   } finally {
     configure.destroy();
   }

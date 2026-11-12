@@ -96,18 +96,8 @@ _SETTLED_FETCH = '''(fetch) => (request, options) => {
   return {settled, abort: () => bound.abort()};
 }'''
 
-# What each browser's fetch says when no response came at all: a site that refuses other pages, a host
-# that can't be reached, or no connection. Each throws a TypeError, but so does a malformed request,
-# such as a bad header, which deserves its own words. So these messages, not the type, mark a read
-# that got no answer.
-_NETWORK_FAILURE_MESSAGES = frozenset((
-    # Chromium's fetch.
-    'Failed to fetch',
-    # WebKit's fetch.
-    'Load failed',
-    # Firefox's fetch.
-    'NetworkError when attempting to fetch resource.',
-))
+# What each browser's fetch says when no response came at all. The Worker sets it.
+_network_failure_messages = [frozenset()]
 
 # Hears each line a cell prints, with the cell and how loud the line is. The Worker sets it.
 _printer = [lambda cell, generation, level, text: None]
@@ -951,9 +941,10 @@ def _word_unanswered_send(module_name, error_type):
     module.send = send_or_word
 
 
-def configure_url_reads(describe_unread, answer_bound_ms):
+def configure_url_reads(describe_unread, answer_bound_ms, network_failure_messages):
     """Word a URL read no response came back from, and route `pyfetch` through that wording."""
     _describe_unread[0] = describe_unread
+    _network_failure_messages[0] = frozenset(network_failure_messages)
     _url_answer_bound_s[0] = answer_bound_ms / 1000
     _word_unanswered_pyfetch()
 
@@ -995,7 +986,7 @@ def _word_unanswered_pyfetch():
         outcome = answer.result()
         if outcome.failure is None:
             return outcome.response
-        if outcome.failure == 'TypeError' and outcome.message in _NETWORK_FAILURE_MESSAGES:
+        if outcome.failure == 'TypeError' and outcome.message in _network_failure_messages[0]:
             raise unread
         raise JsException(outcome.failure, outcome.message)
 

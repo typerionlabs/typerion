@@ -28,6 +28,7 @@ import {
 import type {CellResult, Runtime} from '#/runtimeHost.fixture.ts';
 import {LOOP_STOPPED_MESSAGE} from '#/sandbox/loopCheck.ts';
 import {PACKAGE_INDEX_URL} from '#/sandbox/r/rPackages.ts';
+import {describeUnreadUrl} from '#/sandbox/urlReads.ts';
 import type {RunDependencies} from '#/schemas/capturedGraph.ts';
 import {MAX_FRAME_HEIGHT} from '#/schemas/limits.ts';
 import {
@@ -61,6 +62,11 @@ const MISSING_VIEW_TEST_TIMEOUT_MS = 10_000;
 
 /** Long enough for a frame sized by its content to have grown many times over, were it not held. */
 const SETTLE_MS = 500;
+
+/** A port nothing listens on, so a read of it gets no response at all. */
+const UNREACHABLE_HOST = '127.0.0.1:1';
+
+const NOT_FOUND_STATUS = 404;
 
 /** Long enough for a theme switch to reach a runtime that is waiting for a view's frame. */
 const THEME_REACH_MS = 200;
@@ -4297,6 +4303,41 @@ describe("a cell reading its notebook's files", () => {
       'lacking-url': 'Error: This notebook has no file `data/moons.csv`.',
       ordinary: '404'
     });
+  });
+
+  test('words a web read no response came back from, as a TypeError, from a cell or the page, and leaves an answer or a malformed request alone', async () => {
+    const blocked = `${inject('beaconOrigin')}/private-stars.csv`;
+    const missing = `${inject('beaconOrigin')}/missing-stars.csv`;
+    const unreachable = `http://${UNREACHABLE_HOST}/stars.csv`;
+    const runtime = startRuntime();
+    const says = (url: string) =>
+      `error => error instanceof TypeError && error.message === ${JSON.stringify(describeUnreadUrl(url))}`;
+
+    const results = await runWithFiles(runtime, {}, [
+      {name: 'blocked', javascript: `await fetch(${JSON.stringify(blocked)});`},
+      {
+        name: 'caught',
+        javascript: [
+          `export const cell = await fetch(${JSON.stringify(unreachable)}).catch(${says(unreachable)});`,
+          `export const page = await globalThis.fetch(${JSON.stringify(blocked)}).catch(${says(blocked)});`,
+          `export const missing = await fetch(${JSON.stringify(missing)}).then(response => !response.ok && response.status === ${NOT_FOUND_STATUS});`,
+          "export const unparsed = await fetch('http://').catch(error => error instanceof TypeError);",
+          `export const header = await fetch(${JSON.stringify(missing)}, {headers: {'a b': 'c'}}).catch(error => error.message);`
+        ].join('\n')
+      }
+    ]);
+
+    const [failed, caught] = results;
+    expect(failed?.type === 'cell-failed' ? failed.error : failed).toContain(describeUnreadUrl(blocked));
+    expect(
+      ['cell', 'page', 'missing', 'unparsed'].map(name => [name, readExport(caught, 'caught', name)])
+    ).toEqual([
+      ['cell', 'true'],
+      ['page', 'true'],
+      ['missing', 'true'],
+      ['unparsed', 'true']
+    ]);
+    expect(readExport(caught, 'caught', 'header')).not.toContain("couldn't be read");
   });
 
   test("a cell's import.meta.url is a blob: URL, so no relative path resolves against it", async () => {

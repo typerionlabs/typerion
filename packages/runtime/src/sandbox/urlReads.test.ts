@@ -1,7 +1,13 @@
 import {quoteAuthorText} from '@typerionlabs/format';
 import {afterEach, expect, test, vi} from 'vite-plus/test';
 
-import {describeFailedRead, describeUnreadUrl, URL_START_TIMEOUT_MS} from '#/sandbox/urlReads.ts';
+import {
+  describeFailedRead,
+  describeUnreadUrl,
+  NETWORK_FAILURE_MESSAGES,
+  URL_START_TIMEOUT_MS,
+  wordUnreadRead
+} from '#/sandbox/urlReads.ts';
 
 /*
  * Constants.
@@ -60,4 +66,31 @@ test('a long address is cut as every language cuts it', () => {
 
   expect(describeUnreadUrl(long).startsWith(`${quoteAuthorText(long)} couldn't be read.`)).toBe(true);
   expect(quoteAuthorText(long).length).toBeLessThan(long.length);
+});
+
+test.each(NETWORK_FAILURE_MESSAGES)(
+  "words a fetch that failed with %j, each browser's no-response message, keeping its TypeError",
+  async message => {
+    const cause = new TypeError(message);
+
+    const failed = await wordUnreadRead(Promise.reject(cause), new Request(URL)).catch(
+      (error: unknown) => error
+    );
+
+    expect(failed).toBeInstanceOf(TypeError);
+    expect(failed).toMatchObject({message: describeUnreadUrl(URL), cause});
+  }
+);
+
+test('leaves any other failure of a fetch as it was', async () => {
+  const malformed = new TypeError("Failed to execute 'fetch' on 'Window': Invalid name");
+  const aborted = new DOMException('The operation was aborted.', 'AbortError');
+
+  const failures = await Promise.all(
+    [malformed, aborted].map(cause =>
+      wordUnreadRead(Promise.reject(cause), URL).catch((error: unknown) => error)
+    )
+  );
+
+  expect(failures).toEqual([malformed, aborted]);
 });

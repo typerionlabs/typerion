@@ -19,6 +19,7 @@ import {
   describeUnnamedFile
 } from '#/dataFileSentences.ts';
 import {STALL_MS} from '#/sandbox/moduleLoad.ts';
+import {wordUnreadRead} from '#/sandbox/urlReads.ts';
 import {PACKAGE_ORIGIN} from '#/schemas/messages.ts';
 import type {HostMessage, ReadDataFileMessage} from '#/schemas/messages.ts';
 
@@ -201,7 +202,7 @@ export function createDataFiles(
     fetch: (input, init) => {
       const written = readDataPath(input);
       if (written === undefined) {
-        return pageFetch(input, init);
+        return wordUnreadRead(pageFetch(input, init), input);
       }
       const method = readMethod(input, init);
       if (method !== READ_METHOD && method !== HEAD_METHOD) {
@@ -220,7 +221,7 @@ export function createDataFiles(
           }
           return Promise.reject(new Error(describeMissingFile(written, path, listPaths())));
         }
-        return guarded.call(target, input, init);
+        return wordUnreadRead(guarded.call(target, input, init), input);
       };
     }
   };

@@ -14,7 +14,7 @@ import {
 } from '#/runtimeHost.fixture.ts';
 import type {CellResult, Runtime} from '#/runtimeHost.fixture.ts';
 import RUN_CELL from '#/sandbox/python/runCell.py?raw';
-import {describeUnreadUrl} from '#/sandbox/urlReads.ts';
+import {describeUnreadUrl, NETWORK_FAILURE_MESSAGES} from '#/sandbox/urlReads.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import type {RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 
@@ -37,13 +37,6 @@ const ADDRESSES_IMPORT = 'from cell.addresses import blocked, missing, unreachab
 
 /** Short enough that a read with no answer ends in a test, and far shorter than the slow body. */
 const TEST_ANSWER_BOUND_MS = 200;
-
-/** What each browser's fetch says when no response came, as the cell runner pins them. */
-const NETWORK_FAILURE_MESSAGES: readonly string[] = [
-  'Failed to fetch',
-  'Load failed',
-  'NetworkError when attempting to fetch resource.'
-];
 
 /** Inside the bound, so a cancelled read is still waiting on its answer. */
 const CANCEL_AFTER_S = 0.05;
@@ -873,9 +866,10 @@ async function loadUrlReadingPython(rejection?: string): Promise<Awaited<ReturnT
   }
   const configure = python.globals.get('configure_url_reads') as (
     describe: typeof describeUnreadUrl,
-    boundMs: number
+    boundMs: number,
+    networkFailureMessages: readonly string[]
   ) => void;
-  configure(describeUnreadUrl, TEST_ANSWER_BOUND_MS);
+  configure(describeUnreadUrl, TEST_ANSWER_BOUND_MS, NETWORK_FAILURE_MESSAGES);
   return python;
 }
 

@@ -13,6 +13,21 @@ import {quoteAuthorText} from '@typerionlabs/format';
 /** How long a read of a web address waits for its answer to start before it counts as unanswered. */
 export const URL_START_TIMEOUT_MS = 30_000;
 
+/**
+ * What each browser's `fetch` says when no response came at all: a site that refuses other pages, a
+ * host that can't be reached, or no connection. Each rejects with a `TypeError`, but so does a malformed
+ * request, such as a bad header, which keeps the browser's words. So these messages, not the type, mark
+ * a read that got no answer.
+ */
+export const NETWORK_FAILURE_MESSAGES: readonly string[] = [
+  // Chromium.
+  'Failed to fetch',
+  // WebKit.
+  'Load failed',
+  // Firefox.
+  'NetworkError when attempting to fetch resource.'
+];
+
 /*
  * Helpers.
  */
@@ -43,4 +58,21 @@ export async function describeFailedRead(url: string, fetchUrl: typeof fetch = f
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * A `fetch` as it settled, but for one no response came back from, which rejects with the same
+ * `TypeError` worded for its address, keeping the browser's own as its cause.
+ */
+export function wordUnreadRead(
+  reading: Promise<Response>,
+  input: Parameters<typeof fetch>[0]
+): Promise<Response> {
+  return reading.catch((error: unknown) => {
+    if (!(error instanceof TypeError) || !NETWORK_FAILURE_MESSAGES.includes(error.message)) {
+      throw error;
+    }
+    const url = input instanceof Request ? input.url : String(input);
+    throw new TypeError(describeUnreadUrl(url), {cause: error});
+  });
 }
