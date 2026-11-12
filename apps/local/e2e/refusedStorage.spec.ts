@@ -37,7 +37,7 @@ test('a browser with no IndexedDB says so when a notebook is started or opened, 
 
   await gotoHydrated(page, '/');
   const choosing = page.waitForEvent('filechooser');
-  await page.getByRole('region', {name: 'Open notebook', exact: true}).locator('label[for]').click();
+  await page.getByRole('main').getByText('Open…', {exact: true}).click();
   await (
     await choosing
   ).setFiles({

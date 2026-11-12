@@ -45,8 +45,8 @@ for (const fileName of (await readdir(NOTEBOOKS)).filter(name => NOTEBOOK_FILE.t
     const failedRequests = watchFailedRequests(page);
     await gotoHydrated(page, '/');
     await page
-      .getByLabel('Open notebook', {exact: true})
-      .and(page.locator('input'))
+      .getByRole('main')
+      .getByLabel('Open…', {exact: true})
       .setInputFiles({
         name: fileName,
         mimeType: 'text/markdown',

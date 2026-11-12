@@ -42,7 +42,7 @@ test('off-glyph taps keep adjacent citations separate when the browser adjusts a
 }) => {
   await gotoHydrated(page, '/');
   const choosing = page.waitForEvent('filechooser');
-  await page.getByRole('region', {name: 'Open notebook', exact: true}).locator('label[for]').click();
+  await page.getByRole('main').getByText('Open…', {exact: true}).click();
   const picker = await choosing;
   await picker.setFiles({
     name: 'citations.typerion.md',

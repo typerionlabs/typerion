@@ -9,3 +9,6 @@ export type SidebarNotebookGroup = {
   readonly notebooks: UseQueryResult<readonly NotebookSummary[], Error>;
   readonly onRemove: (id: string) => Promise<void>;
 };
+
+/** A sentence a notebook list shows about what is wrong, and the id that names it. */
+export type ListProblem = {readonly message: string; readonly id: string};

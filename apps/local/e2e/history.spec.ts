@@ -61,7 +61,7 @@ test('the sidebar stays one sidebar from the front page into a notebook', async 
  */
 async function openNotebook(page: Page, title: string, cellName: string): Promise<string> {
   const choosing = page.waitForEvent('filechooser');
-  await page.getByRole('region', {name: 'Open notebook', exact: true}).locator('label[for]').click();
+  await page.getByRole('main').getByText('Open…', {exact: true}).click();
   await (
     await choosing
   ).setFiles({

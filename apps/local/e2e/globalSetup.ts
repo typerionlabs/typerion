@@ -46,7 +46,7 @@ export default async function warmDraftPage(config: FullConfig): Promise<void> {
     await page.goto('/');
     await waitForHydration(page);
     const choosing = page.waitForEvent('filechooser');
-    await page.getByRole('region', {name: 'Open notebook', exact: true}).locator('label[for]').click();
+    await page.getByRole('main').getByText('Open…', {exact: true}).click();
     const picker = await choosing;
     await picker.setFiles({
       name: 'warmup.typerion.md',

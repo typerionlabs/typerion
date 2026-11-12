@@ -121,6 +121,12 @@ export default defineConfig({
           addCell: {gap: {value: '{spacing.2}'}, top: {value: '{spacing.1}'}},
           // A front-page section's heading, then its cards.
           libraryIndex: {gap: {value: '{spacing.3}'}},
+          // The front page's New notebook, Open… and drop hint, under its lede.
+          openRow: {
+            top: {value: '{spacing.4}'},
+            row: {value: '{spacing.2}'},
+            column: {value: '{spacing.3}'}
+          },
           hero: {
             gap: {value: '{spacing.1}'},
             inline: {value: '{spacing.1}'},

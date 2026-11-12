@@ -2,10 +2,11 @@ import {useMutation} from '@tanstack/react-query';
 import type {UseMutationResult} from '@tanstack/react-query';
 import {readNotebookFile} from '@typerionlabs/format';
 import {Button, FileField, FileTrigger, useIsHydrated} from '@typerionlabs/ui';
-import {useId, useLayoutEffect, useRef, useState} from 'react';
-import type {RefObject} from 'react';
+import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
+import type {ReactNode, RefObject} from 'react';
 
 import {useCreationRefusal} from '#/lib/creationRefusal.ts';
+import {NewNotebookButton} from '#/NewNotebookButton.tsx';
 import type {EditorHost} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -36,15 +37,14 @@ const NOTEBOOK_FILE_TYPES = ['.typerion.md'];
 /** Opens a picked or dropped notebook as a new draft, leaving existing drafts alone. */
 export function OpenNotebookFile({
   host,
-  presentation = 'drop',
+  presentation = 'row',
   problemId: sharedProblemId
 }: {
   host: EditorHost;
-  presentation?: 'drop' | 'button';
+  presentation?: 'row' | 'button';
   /** The ID of a shared failure or refusal description. */
   problemId?: string;
 }) {
-  const labelId = useId();
   const ownProblemId = useId();
   const problemId = sharedProblemId ?? ownProblemId;
   const isHydrated = useIsHydrated();
@@ -78,21 +78,50 @@ export function OpenNotebookFile({
     );
   }
   return (
-    <section aria-labelledby={labelId} aria-describedby={problem !== undefined ? problemId : undefined}>
-      <h2 id={labelId}>Open notebook</h2>
-      <p>Choose or drop a .typerion.md file to open a new local draft.</p>
-      <div aria-busy={isLeaving}>
-        <FileField
-          labelId={labelId}
-          accept={NOTEBOOK_FILE_TYPES}
-          count="one"
-          value={opening.variables === undefined ? [] : [opening.variables.file]}
-          onChange={choose}
-          isDisabled={isLeaving || refusal !== undefined}
-        />
-      </div>
+    <OpenNotebookRow
+      choose={choose}
+      isLeaving={isLeaving}
+      isRefused={refusal !== undefined}
+      problemId={problemId}
+    >
       <OpenNotebookFeedback opening={opening} isLeaving={isLeaving} problemId={problemId} problem={problem} />
-    </section>
+    </OpenNotebookRow>
+  );
+}
+
+/**
+ * New notebook, Open… and the hint, with the whole page as the place to drop a notebook file, as long as
+ * the row is on it.
+ */
+function OpenNotebookRow({
+  choose,
+  isLeaving,
+  isRefused,
+  problemId,
+  children
+}: {
+  choose: (files: readonly File[]) => void;
+  isLeaving: boolean;
+  isRefused: boolean;
+  problemId: string;
+  children: ReactNode;
+}) {
+  usePageDrop(choose);
+  return (
+    <div className={openRow} aria-busy={isLeaving}>
+      <NewNotebookButton placement="pageRow" creationProblemId={problemId} />
+      <FileField
+        presentation="button"
+        label="Open…"
+        accept={NOTEBOOK_FILE_TYPES}
+        count="one"
+        value={[]}
+        onChange={choose}
+        isDisabled={isLeaving || isRefused}
+      />
+      <span className={openHint}>or drop a .typerion.md file anywhere on this page.</span>
+      {children}
+    </div>
   );
 }
 
@@ -109,9 +138,13 @@ function OpenNotebookFeedback({
 }) {
   return (
     <>
-      {isLeaving && <p role="status">Opening {opening.variables?.file.name}…</p>}
+      {isLeaving && (
+        <p className={feedback} role="status">
+          Opening {opening.variables?.file.name}…
+        </p>
+      )}
       {problem !== undefined && (
-        <p id={problemId} role="alert">
+        <p id={problemId} className={feedback} role="alert">
           {problem}
         </p>
       )}
@@ -124,6 +157,31 @@ function OpenNotebookFeedback({
  */
 
 const openButton = css({width: 'fill', justifyContent: 'flex-start'});
+
+/** New notebook and Open…, side by side with the hint after them, and on a phone stacked full width. */
+const openRow = css({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  rowGap: 'openRow.row',
+  columnGap: 'openRow.column',
+  marginBlockStart: 'openRow.top',
+  narrowDown: {flexDirection: 'column', alignItems: 'stretch'}
+});
+
+/**
+ * The hint that a file can be dropped on the page, only where one can be: a touch screen drags no files,
+ * so there Open… alone is the way in. Set in CSS, so it never shows and then goes as the page hydrates.
+ */
+const openHint = css({
+  display: 'none',
+  fontSize: 'note',
+  color: 'text.muted',
+  _dropTarget: {display: 'inline'}
+});
+
+/** What opening says, under the row, on a line of its own. */
+const feedback = css({flexBasis: 'fill', fontSize: 'note', overflowWrap: 'anywhere'});
 
 /*
  * Helpers.
@@ -143,7 +201,37 @@ function computeOpeningProblem(
 }
 
 /**
- * The chooser and drop zone share one store-owned import and its current refusal.
+ * Opens the first file dropped anywhere on the page. A drag of anything but files, such as text, is
+ * left to the page.
+ * @sideEffect Listens on the window while mounted.
+ */
+function usePageDrop(choose: (files: readonly File[]) => void): void {
+  const onDrop = useEffectEvent((files: readonly File[]) => choose(files.slice(0, 1)));
+  useEffect(() => {
+    const allow = (event: DragEvent): void => {
+      if (event.dataTransfer?.types.includes('Files') === true) {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+      }
+    };
+    const drop = (event: DragEvent): void => {
+      const files = [...(event.dataTransfer?.files ?? [])];
+      if (files.length > 0) {
+        event.preventDefault();
+        onDrop(files);
+      }
+    };
+    window.addEventListener('dragover', allow);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragover', allow);
+      window.removeEventListener('drop', drop);
+    };
+  }, []);
+}
+
+/**
+ * The chooser and the page's drop share one store-owned import and its current refusal.
  * @sideEffect Reads native file choices, starts imports and resets retired requests.
  */
 function useNotebookImport(host: EditorHost) {

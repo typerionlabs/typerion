@@ -103,8 +103,8 @@ test('a category in either of two independent legends is picked by value in both
 async function openPreview(page: Page): Promise<void> {
   await gotoHydrated(page, '/');
   await page
-    .getByLabel('Open notebook', {exact: true})
-    .and(page.locator('input'))
+    .getByRole('main')
+    .getByLabel('Open…', {exact: true})
     .setInputFiles({
       name: 'legends.typerion.md',
       mimeType: 'text/markdown',

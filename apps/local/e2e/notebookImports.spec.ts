@@ -57,8 +57,8 @@ test('a draft that imports examples/stars runs its Python and R cells beside the
   test.setTimeout(NATIVE_TEST_MS);
   await gotoHydrated(page, '/');
   await page
-    .getByLabel('Open notebook', {exact: true})
-    .and(page.locator('input'))
+    .getByRole('main')
+    .getByLabel('Open…', {exact: true})
     .setInputFiles({
       name: FILE_NAME,
       mimeType: 'text/markdown',

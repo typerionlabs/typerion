@@ -18,6 +18,9 @@ import type {EditorHost} from '#/types/host.ts';
 
 const REFUSAL = 'This host has set aside its remaining notebooks.';
 
+/** A pointer that hovers and is precise, as a mouse is, which is one that can drag files in. */
+const DROP_POINTER = '(hover: hover) and (pointer: fine)';
+
 /*
  * Tests.
  */
@@ -43,16 +46,15 @@ test('the home picker shows a known creation refusal as unavailable', async () =
       <OpenNotebookFile host={host} />
     </AppProvider>
   );
-  const field = screen.getByRole('region', {name: 'Open notebook', exact: true});
 
-  await expect.element(field.getByLabelText('Open notebook', {exact: true})).toBeDisabled();
-  await expect.element(field.getByText(REFUSAL, {exact: true})).toBeVisible();
+  await expect.element(screen.getByLabelText('Open…', {exact: true})).toBeDisabled();
+  await expect.element(screen.getByText(REFUSAL, {exact: true})).toBeVisible();
   policy.refusal = undefined;
   for (const notify of listeners) {
     notify();
   }
-  await expect.element(field.getByLabelText('Open notebook', {exact: true})).toBeEnabled();
-  await expect.element(field.getByText(REFUSAL, {exact: true})).not.toBeInTheDocument();
+  await expect.element(screen.getByLabelText('Open…', {exact: true})).toBeEnabled();
+  await expect.element(screen.getByText(REFUSAL, {exact: true})).not.toBeInTheDocument();
 });
 
 test('sidebar Open follows the current store and does not open a refused picker', async () => {
@@ -155,7 +157,7 @@ test('Open notebook honors a changing creation policy', async () => {
       <Route host={host} />
     </AppProvider>
   );
-  const field = screen.getByRole('button', {name: 'Open notebook', exact: true});
+  const field = screen.getByRole('button', {name: 'Open…', exact: true});
   const file = new File([SAMPLE_OPENING.text], 'circle.typerion.md', {type: 'text/markdown'});
   await userEvent.upload(field, file);
   await expect.element(screen.getByText(REFUSAL, {exact: true})).toBeVisible();
@@ -214,7 +216,7 @@ test('a changing refusal does not discard an import error', async () => {
     </AppProvider>
   );
   const file = new File([SAMPLE_OPENING.text], 'draft.typerion.md', {type: 'text/markdown'});
-  await userEvent.upload(screen.getByRole('button', {name: 'Open notebook', exact: true}), file);
+  await userEvent.upload(screen.getByRole('button', {name: 'Open…', exact: true}), file);
   const alert = screen.getByRole('alert');
   await expect.poll(() => alert.element().textContent).toContain(failure.message);
   const failureText = alert.element().textContent!;
@@ -275,7 +277,7 @@ test('Open notebook rechecks creation policy after reading the selected file', a
     </AppProvider>
   );
   const file = new File([SAMPLE_OPENING.text], fileName, {type: 'text/markdown'});
-  await userEvent.upload(screen.getByRole('button', {name: 'Open notebook', exact: true}), file);
+  await userEvent.upload(screen.getByRole('button', {name: 'Open…', exact: true}), file);
   await vi.waitFor(() => expect(held.started()).toBe(true));
   capacity.refusal = REFUSAL;
   held.release();
@@ -324,7 +326,7 @@ test('a pending Open notebook import cannot navigate a successor host', async ()
     </AppProvider>
   );
   const file = new File([SAMPLE_OPENING.text], fileName, {type: 'text/markdown'});
-  await userEvent.upload(screen.getByRole('button', {name: 'Open notebook', exact: true}), file);
+  await userEvent.upload(screen.getByRole('button', {name: 'Open…', exact: true}), file);
   await vi.waitFor(() => expect(held.started()).toBe(true));
   await screen.rerender(
     <AppProvider host={successor} queryClient={query}>
@@ -351,7 +353,7 @@ test('a pending Open notebook import cannot navigate a successor host', async ()
   expect(await successor.store.list()).toEqual(successorBefore);
   expect((await successor.store.open(SAMPLE_ID))?.text).toBe(successorSource);
   await expect.element(screen.getByRole('heading', {name: successor.paths.edit(SAMPLE_ID)})).toBeVisible();
-  await expect.element(screen.getByRole('button', {name: 'Open notebook', exact: true})).toBeEnabled();
+  await expect.element(screen.getByRole('button', {name: 'Open…', exact: true})).toBeEnabled();
 });
 
 test('a pending Open notebook import cannot navigate a later visit to the same route', async () => {
@@ -382,7 +384,7 @@ test('a pending Open notebook import cannot navigate a later visit to the same r
     </AppProvider>
   );
   const file = new File([SAMPLE_OPENING.text], fileName, {type: 'text/markdown'});
-  await userEvent.upload(screen.getByRole('button', {name: 'Open notebook', exact: true}), file);
+  await userEvent.upload(screen.getByRole('button', {name: 'Open…', exact: true}), file);
   await vi.waitFor(() => expect(held.started()).toBe(true));
   host.navigate(otherRoute);
   await expect.element(screen.getByRole('heading', {name: otherRoute, exact: true})).toBeVisible();
@@ -400,7 +402,7 @@ test('a pending Open notebook import cannot navigate a later visit to the same r
   await expect.element(screen.getByRole('heading', {name: firstRoute, exact: true})).toBeVisible();
 
   const nextFile = new File([SAMPLE_OPENING.text], 'current-route.typerion.md', {type: 'text/markdown'});
-  await userEvent.upload(screen.getByRole('button', {name: 'Open notebook', exact: true}), nextFile);
+  await userEvent.upload(screen.getByRole('button', {name: 'Open…', exact: true}), nextFile);
   await vi.waitFor(() =>
     expect(
       query
@@ -418,6 +420,63 @@ test('a pending Open notebook import cannot navigate a later visit to the same r
     readNotebookFile(SAMPLE_OPENING.text).notebook
   );
   await expect.element(screen.getByRole('heading', {name: host.paths.edit(next[0]!.id)})).toBeVisible();
+});
+
+test('a notebook dropped anywhere on the page opens as a new draft', async () => {
+  const store = createBrowserStore();
+  const before = await store.list();
+  onTestFinished(async () => {
+    for (const item of await store.list()) {
+      if (!before.some(earlier => earlier.id === item.id)) {
+        await store.remove(item.id);
+      }
+    }
+  });
+  const host: EditorHost = {...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}), store};
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <Route host={host} />
+    </AppProvider>
+  );
+
+  dropOnPage(new File([SAMPLE_OPENING.text], 'dropped.typerion.md', {type: 'text/markdown'}));
+
+  await expect.poll(async () => (await store.list()).length).toBe(before.length + 1);
+  const draft = (await store.list()).find(item => !before.some(earlier => earlier.id === item.id));
+  await expect
+    .element(screen.getByRole('heading', {name: host.paths.edit(draft!.id), exact: true}))
+    .toBeVisible();
+});
+
+test('a dropped file that isn’t a notebook says why under the row, and opens nothing', async () => {
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <OpenNotebookFile host={host} />
+    </AppProvider>
+  );
+
+  const before = await host.store.list();
+
+  dropOnPage(new File(['Just a shopping list.'], 'list.txt', {type: 'text/plain'}));
+
+  const alert = screen.getByRole('alert');
+  await expect.element(alert).toBeVisible();
+  expect(alert.element().textContent).toMatch(/^Couldn’t open list\.txt: line \d+: /);
+  expect(await host.store.list()).toEqual(before);
+});
+
+test('the drop hint shows only where a pointer can drag files', async () => {
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <OpenNotebookFile host={host} />
+    </AppProvider>
+  );
+  const hint = screen.getByText('or drop a .typerion.md file anywhere on this page.');
+  const canDrop = window.matchMedia(DROP_POINTER).matches;
+
+  expect(getComputedStyle(hint.element()).display !== 'none').toBe(canDrop);
 });
 
 /*
@@ -464,4 +523,15 @@ function Route({host}: {host: EditorHost}) {
       <OpenNotebookFile host={host} />
     </>
   );
+}
+
+/** @sideEffect Drops `file` on the page's body, as a file manager's drag does. */
+function dropOnPage(file: File): void {
+  const transfer = new DataTransfer();
+  transfer.items.add(file);
+  for (const type of ['dragenter', 'dragover', 'drop']) {
+    document.body.dispatchEvent(
+      new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: transfer})
+    );
+  }
 }

@@ -69,7 +69,7 @@ for (const colorScheme of COLOR_SCHEMES) {
     await page.emulateMedia({colorScheme});
     await gotoHydrated(page, '/');
     const choosing = page.waitForEvent('filechooser');
-    await page.getByRole('region', {name: 'Open notebook', exact: true}).locator('label[for]').click();
+    await page.getByRole('main').getByText('Open…', {exact: true}).click();
     await (await choosing).setFiles(EVERY_CONTROL_PATH);
     await expect(page).toHaveURL(EDIT_PATH);
     await expect(page.getByRole('slider', {name: 'Speed'})).toBeVisible({timeout: CONTROLS_MS});

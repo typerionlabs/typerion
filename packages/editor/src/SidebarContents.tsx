@@ -1,12 +1,9 @@
 import type {UseQueryResult} from '@tanstack/react-query';
 import {
-  announce,
   BrandMark,
-  Button,
   Icon,
   IconButton,
   Link,
-  addGlyph,
   moreHorizontalGlyph,
   infoFilledGlyph,
   infoGlyph,
@@ -17,7 +14,7 @@ import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} fro
 import type {RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
-import {useCreationRefusal} from '#/lib/creationRefusal.ts';
+import {NewNotebookButton} from '#/NewNotebookButton.tsx';
 import {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
 import type {EditorHost, NotebookGroup, NotebookStore, NotebookSummary} from '#/types/host.ts';
@@ -27,8 +24,6 @@ import {css, cva} from '#styled-system/css/index.js';
 /*
  * Types.
  */
-
-type ListProblem = {message: string; id: string};
 
 type SnapshotConfig = {
   readonly storageKey: string;
@@ -106,6 +101,7 @@ export function SidebarContents({
       <div className={actions}>
         <NewNotebookButton
           key={currentId === undefined ? 'new:home' : `new:notebook:${currentId}`}
+          placement="sidebar"
           buttonRef={newNotebookButton}
           creationProblemId={creationProblemId}
           listProblems={listProblems}
@@ -174,59 +170,6 @@ function SettingsCorner() {
         openSettings();
       }}
     />
-  );
-}
-
-function NewNotebookButton({
-  buttonRef,
-  creationProblemId,
-  listProblems
-}: {
-  buttonRef: RefObject<HTMLButtonElement | null>;
-  creationProblemId: string;
-  /** What the notebook lists below already say is wrong, so a failure they show isn't drawn twice. */
-  listProblems: readonly ListProblem[];
-}) {
-  const {host} = useApp();
-  const refusal = useCreationRefusal(host.store);
-  const problemId = useId();
-  const {error, isStarting, start} = useNotebookCreation(host);
-  const shownBelow = listProblems.find(listProblem => listProblem.message === error);
-  const descriptionId = computeCreationDescriptionId({
-    refusal,
-    error,
-    shownBelow,
-    problemId,
-    creationProblemId
-  });
-  const isHydrated = useIsHydrated();
-  // A failure the list already shows draws nothing new, so the press is answered aloud instead.
-  const startAndSpeak = async (): Promise<void> => {
-    const failure = await start();
-    if (failure !== undefined && listProblems.some(listProblem => listProblem.message === failure)) {
-      announce(failure);
-    }
-  };
-  return (
-    <>
-      <Button
-        ref={buttonRef}
-        variant="quiet"
-        isPending={isStarting}
-        isDisabled={!isHydrated}
-        aria-disabled={refusal !== undefined || undefined}
-        aria-describedby={descriptionId}
-        onPress={() => void startAndSpeak()}
-      >
-        <Icon glyph={addGlyph} size="label" />
-        New notebook
-      </Button>
-      {refusal === undefined && error !== undefined && shownBelow === undefined && (
-        <p id={problemId} className={problem} role="alert">
-          {error}
-        </p>
-      )}
-    </>
   );
 }
 
@@ -650,89 +593,6 @@ const problem = css({fontSize: 'hint', color: 'danger'});
 /*
  * Helpers.
  */
-
-/** @sideEffect Creates in the owning store and navigates only while its route stays current. */
-function useNotebookCreation(host: EditorHost) {
-  const pathname = host.usePathname();
-  const [error, setError] = useState<string | undefined>(undefined);
-  const [, setAdmissionCheck] = useState(0);
-  const [isStarting, setIsStarting] = useState(false);
-  const [owner, setOwner] = useState(() => ({host, store: host.store, pathname}));
-  const currentOwner = useRef<typeof owner | undefined>(undefined);
-  const starting = useRef(false);
-  if (owner.host !== host || owner.store !== host.store || owner.pathname !== pathname) {
-    setOwner({host, store: host.store, pathname});
-    setIsStarting(false);
-    setError(undefined);
-  }
-  useLayoutEffect(() => {
-    currentOwner.current = owner;
-    starting.current = false;
-    return () => {
-      currentOwner.current = undefined;
-    };
-  }, [owner]);
-  /** Resolves to the failure it showed, if any. */
-  const start = async (): Promise<string | undefined> => {
-    if (starting.current) {
-      return undefined;
-    }
-    setError(undefined);
-    try {
-      const currentRefusal = owner.store.readCreationRefusal?.();
-      if (currentRefusal !== undefined) {
-        setAdmissionCheck(value => value + 1);
-        return undefined;
-      }
-      starting.current = true;
-      setIsStarting(true);
-      const {id} = await owner.store.create();
-      if (currentOwner.current === owner) {
-        owner.host.navigate(owner.host.paths.edit(id));
-      }
-      return undefined;
-    } catch (caught) {
-      if (currentOwner.current !== owner) {
-        return undefined;
-      }
-      const failure = caught instanceof Error ? caught.message : String(caught);
-      setError(failure);
-      return failure;
-    } finally {
-      if (currentOwner.current === owner) {
-        starting.current = false;
-        setIsStarting(false);
-      }
-    }
-  };
-  return {error, isStarting, start};
-}
-
-/** Points New notebook at whichever sentence says why it failed or can't start. */
-function computeCreationDescriptionId({
-  refusal,
-  error,
-  shownBelow,
-  problemId,
-  creationProblemId
-}: {
-  refusal: string | undefined;
-  error: string | undefined;
-  shownBelow: ListProblem | undefined;
-  problemId: string;
-  creationProblemId: string;
-}): string | undefined {
-  if (refusal !== undefined) {
-    return creationProblemId;
-  }
-  if (shownBelow !== undefined) {
-    return shownBelow.id;
-  }
-  if (error !== undefined) {
-    return problemId;
-  }
-  return undefined;
-}
 
 function computeNotebookListProblem(
   notebooks: UseQueryResult<readonly NotebookSummary[], Error>,

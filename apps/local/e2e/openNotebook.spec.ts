@@ -65,6 +65,22 @@ const MALFORMED_TEXT = NOTEBOOK_TEXT.replace('{#answer read=code width=wide}', '
  * Tests.
  */
 
+test('the front page offers a dropped file only where a mouse can drag one, never on a touch screen', async ({
+  page,
+  isMobile
+}) => {
+  await gotoHydrated(page, '/');
+  const hint = page.getByText('or drop a .typerion.md file anywhere on this page.');
+
+  expect(await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)).toBe(isMobile);
+  if (isMobile) {
+    await expect(hint).toBeHidden();
+  } else {
+    await expect(hint).toBeVisible();
+  }
+  await expect(page.getByRole('main').getByText('Open…', {exact: true})).toBeVisible();
+});
+
 test('a chosen notebook opens a fresh draft and keeps all content and metadata through a reload', async ({
   page
 }, testInfo) => {
@@ -201,7 +217,7 @@ test('offline Download captures live edits and all metadata, then its native fil
 
   const sidebar = await openSidebar(page);
   await sidebar.getByRole('link', {name: 'Typerion', exact: true}).click();
-  await expect(page.getByRole('heading', {name: 'Open notebook'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Typerion', level: 1})).toBeVisible();
   await expect
     .poll(async () => {
       const drafts = await readDrafts(page);
@@ -316,7 +332,7 @@ test('a malformed drop reports its file and line, leaves an existing draft intac
 
   const sidebar = await openSidebar(page);
   await sidebar.getByRole('link', {name: 'Typerion', exact: true}).click();
-  await expect(page.getByRole('heading', {name: 'Open notebook'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Typerion', level: 1})).toBeVisible();
   await dropNotebook(page, MALFORMED_TEXT);
 
   const problem = page.getByRole('alert');
@@ -356,7 +372,7 @@ for (const failure of [
     const originalDrafts = await readDrafts(page);
     const sidebar = await openSidebar(page);
     await sidebar.getByRole('link', {name: 'Typerion', exact: true}).click();
-    await expect(page.getByRole('heading', {name: 'Open notebook'})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Typerion', level: 1})).toBeVisible();
 
     const originals = await page.evaluateHandle(() => ({
       readText: Object.getOwnPropertyDescriptor(File.prototype, 'text'),
@@ -417,7 +433,6 @@ test('a repeated choice while the file is being read creates only one draft', as
   await chooseNotebook(page, NOTEBOOK_TEXT);
   await expect(page.getByRole('status')).toHaveText(`Opening ${FILE_NAME}…`);
   await expect(notebookPicker(page)).toBeDisabled();
-  await expect(page.getByRole('button', {name: 'Remove', exact: true})).toBeDisabled();
   expect(await readDrafts(page)).toEqual([]);
 
   await chooseNotebook(page, NOTEBOOK_TEXT);
@@ -455,7 +470,6 @@ test('navigation stays busy until it settles, and a rejected navigation permits 
     await expect(page.getByRole('status')).toHaveText(`Opening ${FILE_NAME}…`);
     await expect.poll(() => readDrafts(page)).toHaveLength(1);
     await expect(notebookPicker(page)).toBeDisabled();
-    await expect(page.getByRole('button', {name: 'Remove', exact: true})).toBeDisabled();
     const created = await readDrafts(page);
     await chooseNotebook(page, NOTEBOOK_TEXT);
     await dropNotebook(page, NOTEBOOK_TEXT);
@@ -464,7 +478,6 @@ test('navigation stays busy until it settles, and a rejected navigation permits 
     await page.evaluate(() => document.dispatchEvent(new Event('reject-notebook-navigation')));
     await expect(page.getByRole('alert')).toHaveText('Navigation was refused.');
     await expect(notebookPicker(page)).toBeEnabled();
-    await expect(page.getByRole('button', {name: 'Remove', exact: true})).toBeEnabled();
     expect(await readDrafts(page)).toEqual(created);
   } finally {
     await page.evaluate(({router, original}) => {
@@ -503,7 +516,7 @@ test('a file picked before hydration is opened once when the page takes over', a
  */
 
 function notebookPicker(page: Page) {
-  return page.getByLabel('Open notebook', {exact: true}).and(page.locator('input'));
+  return page.getByRole('main').getByLabel('Open…', {exact: true});
 }
 
 async function chooseNotebook(page: Page, text: string): Promise<void> {
@@ -577,7 +590,7 @@ async function readNotebooks(
 
 /**
  * A script-created file has no file-system entry in Chromium, unlike a file manager's drag.
- * @sideEffect Temporarily supplies drag items' entries and dispatches drag events at the file field.
+ * @sideEffect Temporarily supplies drag items' entries and dispatches drag events at the page.
  */
 async function dropNotebook(page: Page, text: string): Promise<void> {
   const originalEntry = await page.evaluateHandle(() =>
@@ -596,7 +609,8 @@ async function dropNotebook(page: Page, text: string): Promise<void> {
       DataTransferItem.prototype.webkitGetAsEntry = () =>
         ({isFile: true, isDirectory: false}) as FileSystemEntry;
     });
-    const target = page.getByRole('region', {name: 'Open notebook'}).locator('[data-state]');
+    // The whole page takes a dropped notebook, so it lands in the middle of the page's content.
+    const target = page.getByRole('main');
     const box = await target.boundingBox();
     if (box === null) {
       throw new Error('The notebook file drop target is not visible.');
