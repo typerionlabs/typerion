@@ -119,11 +119,15 @@ test('a draft address opens its editor, and an unknown one offers a way home', a
   await page.goto('/drafts/abcdefghijklmnop');
   await expect(page).toHaveURL(/\/drafts\/abcdefghijklmnop\/edit$/);
   await expect(page.getByRole('heading', {name: "This notebook doesn't exist"})).toBeVisible();
+  await expect(page.locator('[data-page-bar]').getByText('Not found', {exact: true})).toBeVisible();
   // Caret hiding edits input styles while these screenshots can overlap hydration.
   await page.screenshot({path: testInfo.outputPath('missing-draft.png'), fullPage: true, caret: 'initial'});
 
   const missing = await page.goto('/no/such/page');
   expect(missing?.status()).toBe(404);
+  await expect(
+    page.locator('[data-page-bar]').getByText("This page doesn't exist", {exact: true})
+  ).toBeVisible();
   await page.screenshot({path: testInfo.outputPath('not-found.png'), fullPage: true, caret: 'initial'});
   await waitForHydration(page);
   await page.getByRole('main').getByRole('link', {name: 'Back to the home page'}).click();

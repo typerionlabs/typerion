@@ -144,7 +144,7 @@ function DraftPageContent({
   if (opening.data === NOT_FOUND) {
     const NotFound = host.slots?.draftNotFound;
     return (
-      <PageFrame title="Notebook not found">
+      <PageFrame title="Not found">
         {NotFound === undefined ? (
           <div className={pageNote}>
             <h1 className={title}>This notebook doesn't exist</h1>
