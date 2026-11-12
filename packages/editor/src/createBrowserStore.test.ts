@@ -58,6 +58,13 @@ test('the most a notebook’s file can be reads as the page shows a file’s siz
   );
 });
 
+test('a new notebook answers the version a first save names', async () => {
+  const store = createBrowserStore();
+  const created = await store.create();
+
+  expect(await store.save(created.id, 'first edit', created.version)).toEqual({kind: 'saved', version: '2'});
+});
+
 test('a notebook created at a chosen id is kept there, listed, and seen by another tab', async () => {
   const id = 'abcdefghijklmnop';
   const notebook = readNotebookFile(
@@ -67,7 +74,7 @@ test('a notebook created at a chosen id is kept there, listed, and seen by anoth
   const heard = vi.fn();
   onTestFinished(otherTab.subscribe(heard));
 
-  expect(await createBrowserStore().create(notebook, {id})).toEqual({id});
+  expect(await createBrowserStore().create(notebook, {id})).toEqual({id, version: '1'});
 
   expect((await otherTab.open(id))?.text).toBe(writeNotebookFile(notebook));
   await vi.waitFor(() => expect(heard).toHaveBeenCalled());

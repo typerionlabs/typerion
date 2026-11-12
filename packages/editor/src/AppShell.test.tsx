@@ -94,7 +94,7 @@ test('a retired sidebar import cannot replace the notebook opened while its file
   const memoryHost = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const host: EditorHost = {
     ...memoryHost,
-    store: {...memoryHost.store, create: async () => ({id: IMPORTED_ID})}
+    store: {...memoryHost.store, create: async () => ({id: IMPORTED_ID, version: '1'})}
   };
   const queryClient = new QueryClient();
   const reading = createDeferred<void>();
@@ -390,8 +390,8 @@ test('an accepted removal cannot navigate a replacement group home', async () =>
 test('New and Open use the creation store when a different group is displayed', async () => {
   await prepareShell(DESKTOP, 'open');
   const router = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  const create = vi.fn(async () => ({id: IMPORTED_ID}));
-  const groupCreate = vi.fn(async () => ({id: 'wrong-store'}));
+  const create = vi.fn(async () => ({id: IMPORTED_ID, version: '1'}));
+  const groupCreate = vi.fn(async () => ({id: 'wrong-store', version: '1'}));
   const host: EditorHost = {
     ...router,
     store: {...router.store, create},

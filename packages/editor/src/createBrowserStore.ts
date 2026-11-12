@@ -160,7 +160,7 @@ export function createBrowserStore(): NotebookStore {
     });
     updateKeptList(draft.id, computeSummary(draft));
     announce();
-    return {id: draft.id};
+    return {id: draft.id, version: String(draft.version)};
   };
 
   return {

@@ -93,7 +93,10 @@ export type NotebookStore = {
    * could mint, is refused with a `StoreRefusal`, never written over or swapped for another, so a caller
    * that chooses the id must be ready for it.
    */
-  readonly create: (notebook?: Notebook, options?: {readonly id?: string}) => Promise<{readonly id: string}>;
+  readonly create: (
+    notebook?: Notebook,
+    options?: {readonly id?: string}
+  ) => Promise<{readonly id: string; readonly version: string}>;
   /** A host's current reason to refuse a new notebook, including a file import. */
   readonly readCreationRefusal?: () => string | undefined;
   /**
