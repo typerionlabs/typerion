@@ -4,9 +4,9 @@ import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
 import {checkIsPageReloadSpent, claimPageReload} from '#/lib/pageReload.ts';
 import {NotebookArticle} from '#/NotebookArticle.tsx';
+import {PageHeading} from '#/PageHeading.tsx';
 import {NEWER_PAGE, READER_PAGE_VERSION, UNREADABLE_PAGE} from '#/readerPage.ts';
 import {restoreReaderState, runReaderProgram} from '#/readerSession.ts';
-import {ReadHeading} from '#/ReadHeading.tsx';
 import type {RunSources} from '#/runStates.ts';
 import type {TextMarks} from '#/textTemplate.ts';
 import type {
@@ -190,7 +190,7 @@ function ReaderSession({
   return (
     <div className={readerColumn}>
       <div className={headingArea} data-placement={headingPlacement}>
-        <ReadHeading title={source.page.title} summary={source.page.summary} />
+        <PageHeading title={source.page.title} lede={source.page.summary} />
       </div>
       <NotebookArticle
         cells={cells}

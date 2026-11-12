@@ -73,7 +73,7 @@ export function PageFrame({
       </header>
       <BesidePage beside={beside}>
         <div className={body}>
-          {heading !== undefined && <div>{heading}</div>}
+          {heading !== undefined && <div className={opening}>{heading}</div>}
           {children}
         </div>
       </BesidePage>
@@ -312,10 +312,21 @@ const wordmark = css({
     whiteSpace: 'nowrap'
   }
 });
+/** The page's column: centered on a wide window, with room above its heading and below its end. */
 const body = css({
+  boxSizing: 'border-box',
   display: 'flex',
   flexDirection: 'column',
-  gap: 'notebook',
+  gap: 'page.gap',
+  width: 'fill',
   minWidth: 'none',
-  padding: 'page'
+  maxWidth: 'page.max',
+  marginInline: 'auto',
+  paddingBlockStart: 'page.top',
+  paddingBlockEnd: 'page.bottom',
+  paddingInline: 'page',
+  narrowDown: {paddingBlockStart: 'page.topNarrow'}
 });
+
+/** The page's opening, its title and whatever the page sets under it. */
+const opening = css({display: 'flex', flexDirection: 'column', gap: 'hero.gap'});

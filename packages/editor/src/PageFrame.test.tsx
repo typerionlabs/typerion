@@ -5,7 +5,7 @@ import {useState} from 'react';
 import type {ReactNode} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {userEvent} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
@@ -19,9 +19,35 @@ import type {EditorHost} from '#/types/host.ts';
 
 const THEME_STORAGE_KEY = 'typerion:theme';
 
+/** The page's column, its edge padding, and the room above it on a wide window and on a phone. */
+const COLUMN_PX = 1200;
+const EDGE_PX = 16;
+const TOP_PX = 32;
+const PHONE_TOP_PX = 20;
+const PHONE = {width: 320, height: 700};
+const WIDE = {width: 1920, height: 900};
+
 /*
  * Tests.
  */
+test('a page keeps its column centered on a wide window, with more room above it than on a phone', async () => {
+  const previous = {width: window.innerWidth, height: window.innerHeight};
+  onTestFinished(() => page.viewport(previous.width, previous.height));
+  await page.viewport(WIDE.width, WIDE.height);
+  const wide = await render(<Frame width={WIDE.width} heading={<h1>Tide tables</h1>} />);
+
+  expect(readOffset(wide.container, 'h1')).toEqual({
+    left: (WIDE.width - COLUMN_PX) / 2 + EDGE_PX,
+    top: TOP_PX
+  });
+  await wide.unmount();
+
+  await page.viewport(PHONE.width, PHONE.height);
+  const phone = await render(<Frame width={PHONE.width} heading={<h1>Tide tables</h1>} />);
+
+  expect(readOffset(phone.container, 'h1')).toEqual({left: EDGE_PX, top: PHONE_TOP_PX});
+});
+
 test('a standalone page renders its title menu in place of the wordmark', async () => {
   const screen = await render(<Frame width={1000} titleMenu={<button>Notebook menu</button>} />);
 
@@ -217,4 +243,22 @@ function TestProvider({children, host: suppliedHost}: {children: ReactNode; host
       {children}
     </AppProvider>
   );
+}
+
+/** Where `selector` sits in the frame: from the frame's left edge, and below its bar. */
+function readOffset(container: HTMLElement, selector: string): {left: number; top: number} {
+  const target = container.querySelector(selector);
+  const bar = container.querySelector('[data-page-bar]');
+  if (target === null || bar === null) {
+    throw new Error(`The frame drew no ${selector} or no bar.`);
+  }
+  const frame = bar.parentElement?.getBoundingClientRect();
+  if (frame === undefined) {
+    throw new Error('The bar sits in no frame.');
+  }
+  const box = target.getBoundingClientRect();
+  return {
+    left: Math.round(box.left - frame.left),
+    top: Math.round(box.top - bar.getBoundingClientRect().bottom)
+  };
 }

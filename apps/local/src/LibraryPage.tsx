@@ -1,4 +1,4 @@
-import {ConstantsArticle, PageFrame, useApp} from '@typerionlabs/editor/app';
+import {ConstantsArticle, PageFrame, PageHeading, useApp} from '@typerionlabs/editor/app';
 import type {ConstantEntry} from '@typerionlabs/editor/app';
 import {NotebookReader} from '@typerionlabs/editor/reader';
 import {formatUnit, formatValue, joinUnit} from '@typerionlabs/library';
@@ -31,15 +31,7 @@ export function LibraryPage({
     return <NotebookPage article={article} sandboxOrigin={sandboxOrigin} />;
   }
   return (
-    <PageFrame
-      title={article.title}
-      heading={
-        <>
-          <h1 className={title}>{article.title}</h1>
-          <p className={lede}>{article.summary}</p>
-        </>
-      }
-    >
+    <PageFrame title={article.title} heading={<PageHeading title={article.title} lede={article.summary} />}>
       <ConstantsArticle
         specifier={`typerion:${workspace}/${name}`}
         constants={computeConstantEntries(article.set)}
@@ -101,16 +93,6 @@ function NotebookPage({
 /*
  * Styles.
  */
-
-const title = css({
-  fontFamily: 'heading',
-  fontSize: 'title',
-  fontWeight: 'title',
-  color: 'text',
-  overflowWrap: 'anywhere'
-});
-
-const lede = css({fontSize: 'note', color: 'text.muted', textWrap: 'balance', overflowWrap: 'break-word'});
 
 const problem = css({fontSize: 'note', color: 'danger'});
 

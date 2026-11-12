@@ -9,6 +9,7 @@ export {LibraryIndex} from '#/LibraryIndex.tsx';
 export type {IndexSection} from '#/LibraryIndex.tsx';
 export {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
 export {PageFrame} from '#/PageFrame.tsx';
+export {PageHeading} from '#/PageHeading.tsx';
 export {SHELL_HEAD_SCRIPT} from '#/shellScript.ts';
 export {StoreRefusal} from '#/storeRefusal.ts';
 export {useOpenDraftAccess} from '#/useOpenDraftAccess.ts';

@@ -74,7 +74,14 @@ export default defineConfig({
             block: {value: '{spacing.1.4}'},
             modeBlock: {value: '{spacing.1.2}'}
           },
-          page: {value: '{spacing.4}'},
+          // A page's edges: wider above on a window that has room, and room below its last line to scroll to.
+          page: {
+            DEFAULT: {value: '{spacing.4}'},
+            top: {value: '{sizes.8}'},
+            topNarrow: {value: '{sizes.5}'},
+            bottom: {value: '{sizes.16}'},
+            gap: {value: '{spacing.6}'}
+          },
           sidebar: {DEFAULT: {value: '{spacing.3}'}, gap: {value: '{spacing.3}'}},
           notebook: {DEFAULT: {value: '{spacing.4}'}, cells: {value: '{spacing.6}'}},
           table: {
@@ -128,7 +135,7 @@ export default defineConfig({
             column: {value: '{spacing.3}'}
           },
           hero: {
-            gap: {value: '{spacing.1}'},
+            gap: {value: '{spacing.2}'},
             inline: {value: '{spacing.1}'},
             block: {value: '{spacing.0.4}'}
           },
@@ -147,6 +154,9 @@ export default defineConfig({
         },
         sizes: {
           none: {value: '{sizes.0}'},
+          // The PoC's page column, centered on a wider window.
+          page: {max: {value: '{sizes.300}'}},
+          lede: {value: '{sizes.ch720}'},
           fill: {value: '{sizes.pct100}'},
           contentFit: {value: '{sizes.fitContent}'},
           contentMax: {value: '{sizes.maxContent}'},
@@ -187,7 +197,8 @@ export default defineConfig({
           note: {value: '{fontSizes.0.9}'},
           legend: {value: '{fontSizes.0.875}'},
           caption: {value: '{fontSizes.0.75}'},
-          title: {value: '{fontSizes.1.5}'},
+          title: {DEFAULT: {value: '{fontSizes.1.5}'}, narrow: {value: '{fontSizes.1.2}'}},
+          lede: {value: '{fontSizes.1}'},
           libraryIndex: {heading: {value: '{fontSizes.1}'}},
           dataGrid: {
             DEFAULT: {value: '{fontSizes.0.8}'},

@@ -22,6 +22,7 @@ import {reloadPage} from '#/lib/pageReload.ts';
 import {holdTyping} from '#/lib/typingRegion.ts';
 import {NotebookView} from '#/NotebookView.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
+import {PageHeading} from '#/PageHeading.tsx';
 import {SaveStatus, useSaveAnnouncement} from '#/SaveStatus.tsx';
 import {saveStateChanged, selectSaveState, sessionClosed} from '#/state/draft.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
@@ -164,7 +165,7 @@ function DraftPageContent({
       <PageFrame title="Not found">
         {NotFound === undefined ? (
           <div className={pageNote}>
-            <h1 className={title}>This notebook doesn't exist</h1>
+            <PageHeading title="This notebook doesn't exist" lede="" />
             <p>It may have been deleted, or kept in another browser.</p>
             <p>
               <ButtonLink href={host.paths.home}>Back to the home page</ButtonLink>
@@ -270,7 +271,7 @@ function DraftEditor({
     return (
       <PageFrame title="Couldn’t open notebook">
         <div className={pageNote}>
-          <h1 className={title}>This notebook can't be opened</h1>
+          <PageHeading title="This notebook can't be opened" lede="" />
           <p>
             Its file can't be read at line {read.problems[0].line}. {read.problems[0].message}
           </p>
@@ -575,8 +576,6 @@ function DraftFrame({
  */
 
 const pageNote = css({fontSize: 'note', color: 'text.muted'});
-
-const title = css({fontFamily: 'heading', fontSize: 'title', fontWeight: 'title', color: 'text'});
 
 const saveProblem = css({fontSize: 'note', color: 'danger'});
 

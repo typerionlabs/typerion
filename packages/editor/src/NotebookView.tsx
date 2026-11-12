@@ -43,6 +43,7 @@ import {createNotebookLanguage} from '#/notebookLanguage.ts';
 import type {LanguagePage} from '#/notebookLanguage.ts';
 import type {NotebookText} from '#/notebookText.ts';
 import {readShownPackageCost} from '#/PackageCostNote.tsx';
+import {PageHeading} from '#/PageHeading.tsx';
 import {applyProblemFix} from '#/problemFixes.ts';
 import {prepareArticleText} from '#/readerPreparation.ts';
 import {
@@ -53,7 +54,6 @@ import {
   restoreReaderState,
   runReaderProgram
 } from '#/readerSession.ts';
-import {ReadHeading} from '#/ReadHeading.tsx';
 import {useRPackageProblems} from '#/rPackageChecks.ts';
 import {listCellsEditedSince, planRun} from '#/runPlan.ts';
 import {askToStop} from '#/runStates.ts';
@@ -1910,7 +1910,7 @@ function NotebookHeading({
             titleRef={titleRef}
           />
         ) : (
-          <ReadHeading title={hero.title} summary={hero.summary} />
+          <PageHeading title={hero.title} lede={hero.summary} lines="fields" />
         )}
       </div>
       {notices}

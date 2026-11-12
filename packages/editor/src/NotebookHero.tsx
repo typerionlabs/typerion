@@ -2,7 +2,8 @@ import {useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {RefObject} from 'react';
 
-import {css} from '#styled-system/css/index.js';
+import {pageHeading} from '#/PageHeading.tsx';
+import {css, cx} from '#styled-system/css/index.js';
 
 /*
  * Constants.
@@ -42,8 +43,8 @@ export function NotebookHero({
   readonly titleRef?: RefObject<HTMLTextAreaElement | null>;
 }) {
   return (
-    <header className={hero}>
-      <h1 className={titleLine}>
+    <header className={pageHeading.column}>
+      <h1 className={pageHeading.title}>
         <HeroField
           value={title}
           label="Title"
@@ -53,7 +54,7 @@ export function NotebookHero({
           fieldRef={titleRef}
         />
       </h1>
-      <p className={summaryLine}>
+      <p className={pageHeading.lede}>
         <HeroField
           value={summary}
           label="Description"
@@ -163,7 +164,7 @@ function HeroField({
             fieldRef.current = field;
           }
         }}
-        className={heroField}
+        className={cx(pageHeading.line, heroField)}
         aria-label={label}
         aria-describedby={isNearLimit ? countId : undefined}
         placeholder={placeholder}
@@ -216,27 +217,12 @@ function HeroField({
  * Styles.
  */
 
-const hero = css({display: 'flex', flexDirection: 'column', gap: 'hero.gap'});
-
-const titleLine = css({fontFamily: 'heading', fontSize: 'title', fontWeight: 'title', color: 'text'});
-
-const summaryLine = css({fontSize: 'notice', color: 'text.muted'});
-
 /** Reads as the line it edits: the line's font and color, with no border until hovered or focused. */
 const heroField = css({
-  display: 'block',
-  boxSizing: 'border-box',
-  width: 'fill',
-  marginInline: '-hero.inline',
-  paddingBlock: 'hero.block',
-  paddingInline: 'hero.inline',
   font: 'inherit',
   lineHeight: 'inherit',
   color: 'inherit',
   background: 'none',
-  borderWidth: 'control',
-  borderStyle: 'solid',
-  borderColor: 'transparent',
   borderRadius: 'control',
   resize: 'none',
   overflow: 'hidden',

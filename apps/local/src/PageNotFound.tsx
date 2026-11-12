@@ -1,4 +1,4 @@
-import {PageFrame} from '@typerionlabs/editor/app';
+import {PageFrame, PageHeading} from '@typerionlabs/editor/app';
 import {ButtonLink} from '@typerionlabs/ui';
 
 import {css} from '#styled-system/css/index.js';
@@ -17,7 +17,7 @@ export const PAGE_NOT_FOUND_TITLE = "This page doesn't exist";
 /** Any address no page answers. It draws inside the one shell, so the notebooks stay a tap away. */
 export function PageNotFound() {
   return (
-    <PageFrame title={PAGE_NOT_FOUND_TITLE} heading={<h1 className={title}>{PAGE_NOT_FOUND_TITLE}</h1>}>
+    <PageFrame title={PAGE_NOT_FOUND_TITLE} heading={<PageHeading title={PAGE_NOT_FOUND_TITLE} lede="" />}>
       <p className={note}>Check the link you followed, or start from the home page.</p>
       <div>
         <ButtonLink href="/">Back to the home page</ButtonLink>
@@ -29,7 +29,5 @@ export function PageNotFound() {
 /*
  * Styles.
  */
-
-const title = css({fontFamily: 'heading', fontSize: 'title', fontWeight: 'title', color: 'text'});
 
 const note = css({fontSize: 'note', color: 'text.muted'});
