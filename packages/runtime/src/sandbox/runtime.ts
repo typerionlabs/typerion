@@ -1306,19 +1306,22 @@ function expandCellInputs(reached: Set<string>, inputsByName: ReadonlyMap<string
   }
 }
 
-/** @sideEffect Resets initial admission and retires bodies that a replacement manifest defers. */
+/**
+ * A deferred cell that has run keeps its run, frame and output until a run executes it again, so a
+ * cell held for an error above it still shows what it last showed.
+ * @sideEffect Resets initial admission and clears what a deferred cell that never ran left behind.
+ */
 function prepareInitialSteps(names: readonly string[]): void {
   heldCells.clear();
   pendingStarts.clear();
-  for (const name of names) {
-    if (generationByCell.has(name)) {
-      heldCells.add(name);
-    }
+  for (const name of names.filter(held => generationByCell.has(held))) {
+    heldCells.add(name);
   }
   refreshHeldCells();
   for (const name of notebook.blockedCells) {
     pendingStarts.add(name);
-    retireNativeCell(name, runByCell.get(name));
+  }
+  for (const name of [...notebook.blockedCells].filter(deferred => !runByCell.has(deferred))) {
     dropCell(name);
   }
 }

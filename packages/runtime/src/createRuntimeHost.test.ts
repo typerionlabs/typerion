@@ -1729,6 +1729,61 @@ export const themeEffectStopped = globalThis.dropState.themeRuns === 1;`
     }
   });
 
+  test('a held cell that ran keeps its effects and view through a run that holds it, until a run executes it', async () => {
+    const runtime = startRuntime();
+    await addViewFrame('kept', 'light');
+    const kept = {
+      name: 'kept',
+      javascript: `import {effect} from 'typerion:signal';
+globalThis.keptState ??= {ticks: 0, stops: 0};
+effect(() => {
+  const timer = setInterval(() => { globalThis.keptState.ticks += 1; }, 10);
+  return () => {
+    clearInterval(timer);
+    globalThis.keptState.stops += 1;
+  };
+});
+export const kept = 'kept';`,
+      viewShell: {html: '<div data-view>kept view</div>', css: '[data-view] { color: rgb(12, 34, 56); }'}
+    };
+    await runAndWait(runtime, [kept]);
+    const viewName = JSON.stringify(computeViewFrameName('kept'));
+    // The sandbox has its own clock, so only a wait inside it shows the interval still ticking.
+    const probe = {
+      name: 'probe',
+      javascript: `const before = globalThis.keptState.ticks;
+await new Promise(resolve => setTimeout(resolve, 100));
+export const live = globalThis.keptState.stops === 0 && globalThis.keptState.ticks > before;
+export const retained = window.parent[${viewName}].document.querySelector('[data-view]')?.textContent === 'kept view';`
+    };
+
+    const heldRun = runtime.host.run([kept, probe], undefined, {heldCells: ['kept']});
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === heldRun);
+    runtime.host.startCells(['kept']);
+    await runtime.waitFor(
+      message => readCellResult(message)?.name === 'kept' && 'runId' in message && message.runId === heldRun
+    );
+    await runAndWait(runtime, [
+      kept,
+      {name: 'after', javascript: 'export const stops = globalThis.keptState.stops;'}
+    ]);
+
+    for (const name of ['live', 'retained']) {
+      expect(runtime.messages.flatMap(message => readExport(message, 'probe', name) ?? [])).toEqual(['true']);
+    }
+    expect(
+      runtime.messages.some(
+        message =>
+          'runId' in message &&
+          message.runId === heldRun &&
+          'name' in message &&
+          message.name === 'kept' &&
+          message.type === 'cell-started'
+      )
+    ).toBe(true);
+    expect(runtime.messages.flatMap(message => readExport(message, 'after', 'stops') ?? [])).toEqual(['2']);
+  });
+
   test('retired theme references cannot own a replacement frame or restore its controls and picks', async () => {
     const runtime = startRuntime();
     const oldFrame = await addViewFrame('view', 'light');
@@ -2616,13 +2671,7 @@ alive <- file.exists(${JSON.stringify(previousPath)})`;
     READER_FILE_NATIVE_TIMEOUT_MS
   );
 
-  test.each([
-    'explicit drop',
-    'manifest omission',
-    'language replacement',
-    'dependency skip',
-    'initial held owner'
-  ] as const)(
+  test.each(['explicit drop', 'manifest omission', 'language replacement', 'dependency skip'] as const)(
     'reader-file: R retirement removes owned paths and namespaces at the real drop boundary after %s',
     async retirement => {
       const runtime = startRuntime();
@@ -2703,7 +2752,7 @@ pathAbsent <- .readerRetirement$atInspection$pathAbsent
 namespaceAbsent <- .readerRetirement$atInspection$namespaceAbsent`
       };
       const cells = readRetirementCells(retirement, prerequisite, owner, inspection);
-      const heldNames = retirement === 'initial held owner' ? ['owner', 'inspection'] : ['inspection'];
+      const heldNames = ['inspection'];
       if (retirement === 'explicit drop') {
         runtime.host.dropCells(['owner']);
       }
@@ -2722,8 +2771,6 @@ namespaceAbsent <- .readerRetirement$atInspection$namespaceAbsent`
           type: 'cell-skipped',
           blockedBy: 'prerequisite'
         });
-      } else if (retirement === 'initial held owner') {
-        expect(results.some(result => result.name === 'owner')).toBe(false);
       }
       expect(results.some(result => result.name === 'inspection')).toBe(false);
       // Release the existing manifest's inspector without another manifest retirement opportunity.
@@ -4906,12 +4953,7 @@ function readReaderFileControl(message: RuntimeMessage) {
 }
 
 function readRetirementCells(
-  retirement:
-    | 'explicit drop'
-    | 'manifest omission'
-    | 'language replacement'
-    | 'dependency skip'
-    | 'initial held owner',
+  retirement: 'explicit drop' | 'manifest omission' | 'language replacement' | 'dependency skip',
   prerequisite: RunCell,
   owner: RunCell,
   inspection: RunCell
@@ -4928,8 +4970,6 @@ function readRetirementCells(
         owner,
         inspection
       ];
-    case 'initial held owner':
-      return [prerequisite, owner, inspection];
   }
 }
 
