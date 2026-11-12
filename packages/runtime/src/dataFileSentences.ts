@@ -12,9 +12,6 @@ import {MAX_DATA_FILE_BYTES} from '#/schemas/limits.ts';
 /** A store that keeps no files gives this as its refusal. */
 export const BROWSER_HOLDS_NO_FILES = 'This browser holds no notebook files yet.';
 
-/** Why a page with no store behind it, such as a published reader's, refuses a file the lock lists. */
-export const PUBLISHED_PAGE_READS_NO_FILES = "A published page can't read a notebook's files yet.";
-
 const BYTES_PER_MEGABYTE = 1_000_000;
 
 /** The ceiling in the words a file browser uses, which ui's `formatFileSize` prints the same way. */

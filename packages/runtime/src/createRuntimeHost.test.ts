@@ -216,7 +216,8 @@ describe('createRuntimeHost package stores', () => {
     expect(() =>
       createRuntimeHost(frame, SANDBOX_ORIGIN, () => undefined, {
         theme: 'light',
-        packageStores: {r: 'http://store.example.test/r'}
+        packageStores: {r: 'http://store.example.test/r'},
+        readDataFile: () => Promise.resolve({kind: 'refused', message: 'Not read in this test.'})
       })
     ).toThrow('packageStores');
   });
@@ -4405,8 +4406,14 @@ describe("a cell reading its notebook's files", () => {
     ).toEqual(['"mine"', '"Vega"']);
   });
 
-  test('a page with no store refuses a listed file, and the host answers a forged request only for its own lock', async () => {
-    const runtime = startRuntime();
+  test('a host that refuses says its own reason for a listed file, and answers a forged request only for its own lock', async () => {
+    const runtime = startRuntime(SANDBOX_ORIGIN, 'light', {
+      readDataFile: () =>
+        Promise.resolve<FileAnswer>({
+          kind: 'refused',
+          message: "A published page can't read a notebook's files yet."
+        })
+    });
     const forged = `const outcome = await new Promise(resolve => {
   addEventListener('message', event => {
     if (event.data?.type === 'data-file' && event.data.requestId === 999) {

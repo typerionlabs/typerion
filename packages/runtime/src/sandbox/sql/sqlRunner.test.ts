@@ -1294,6 +1294,30 @@ describe("SQL reading the notebook's files", () => {
   );
 
   test(
+    "reads /data/ as the notebook's own data/, as Python, R and TypeScript do, and refuses an unlisted one alike",
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const files = createListedFiles();
+
+      const rows = await Promise.all(
+        ["select * from '/data/stars.csv'", "select * from read_csv('/data/stars.csv')"].map(async query => [
+          ...(await runner.run(query, {}, {}, signal, files))
+        ])
+      );
+
+      expect(rows).toEqual([[{name: 'Vega'}], [{name: 'Vega'}]]);
+      await expect(runner.run("select * from '/data/moons.csv'", {}, {}, signal, files)).rejects.toThrow(
+        'This notebook has no file `data/moons.csv`.'
+      );
+      await expect(runner.run("select * from 'data/moons.csv'", {}, {}, signal, files)).rejects.toThrow(
+        'This notebook has no file `data/moons.csv`.'
+      );
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
     'a pattern reads every listed file it matches',
     async () => {
       const runner = start();

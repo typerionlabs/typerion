@@ -27,6 +27,8 @@ export type PreparedRun =
       readonly kind: 'run';
       readonly cells: readonly RunCell[];
       readonly moduleUrlByPackage: readonly (readonly [string, string])[];
+      /** The lock's `[data]` table: the notebook's files, each by the SHA-256 the lock pins. */
+      readonly files: Readonly<Record<string, string>>;
       readonly reported: readonly ReportedCell[];
       readonly problems: readonly Problem[];
       readonly notices: readonly string[];
@@ -80,6 +82,7 @@ export async function prepareRun(
     kind: 'run',
     cells: plan.cells,
     moduleUrlByPackage: [...plan.moduleUrlByPackage],
+    files: built.notebook.lock.data ?? {},
     // Every code cell, so one the plan left out still reports as not run.
     reported: built.notebook.cells.flatMap(cell =>
       cell.language === 'md' ? [] : [{name: cell.name, language: cell.language}]

@@ -7,7 +7,6 @@
 import {computeSha256} from '@typerionlabs/python/hash';
 
 import type {FileAnswer} from '#/createRuntimeHost.ts';
-import {PUBLISHED_PAGE_READS_NO_FILES} from '#/dataFileSentences.ts';
 import {MAX_DATA_FILE_BYTES} from '#/schemas/limits.ts';
 import {MAX_ERROR_LENGTH, RUNTIME_CHANNEL} from '#/schemas/messages.ts';
 import type {HostMessage, ReadDataFileMessage} from '#/schemas/messages.ts';
@@ -27,13 +26,12 @@ type DataFileAnswer = DataFileMessage['answer'];
 const UNLISTED: DataFileAnswer = {outcome: 'unlisted'};
 
 /**
- * @param readFile The store's read of one of the notebook's files by its SHA-256, or `undefined` for a
- * page no store stands behind.
+ * @param readFile The host's read of one of the notebook's files by its SHA-256.
  * @param post Sends a message to the sandbox, transferring the buffers listed.
  * @sideEffect Holds each tracked run's lock.
  */
 export function createDataFileServing(
-  readFile: ((sha256: string) => Promise<FileAnswer>) | undefined,
+  readFile: (sha256: string) => Promise<FileAnswer>,
   post: (
     message: Extract<HostMessage, {readonly type: 'data-file'}>,
     transfer: readonly ArrayBuffer[]
@@ -101,13 +99,10 @@ function readPin(files: Readonly<Record<string, string>> | undefined, path: stri
 
 /** @sideEffect Reads the store. */
 async function computeAnswer(
-  readFile: ((sha256: string) => Promise<FileAnswer>) | undefined,
+  readFile: (sha256: string) => Promise<FileAnswer>,
   sha256: string,
   path: string
 ): Promise<DataFileAnswer | undefined> {
-  if (readFile === undefined) {
-    return {outcome: 'refused', message: PUBLISHED_PAGE_READS_NO_FILES};
-  }
   const stored = await readStored(readFile, sha256, path);
   if (stored === undefined) {
     return undefined;

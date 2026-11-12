@@ -1,6 +1,5 @@
 import {afterEach, describe, expect, test, vi} from 'vite-plus/test';
 
-import {PUBLISHED_PAGE_READS_NO_FILES} from '#/dataFileSentences.ts';
 import {createDataFiles, describeUnopenedFile, readPackageCall} from '#/sandbox/dataFiles.ts';
 import type {DataFiles} from '#/sandbox/dataFiles.ts';
 import {STALL_MS} from '#/sandbox/moduleLoad.ts';
@@ -40,7 +39,7 @@ describe('createDataFiles', () => {
     const answers: Readonly<Record<string, Answer>> = {
       moved: {outcome: 'moved'},
       refused: {outcome: 'refused', message: 'This browser holds no notebook files yet.'},
-      published: {outcome: 'refused', message: PUBLISHED_PAGE_READS_NO_FILES},
+      published: {outcome: 'refused', message: "A published page can't read a notebook's files yet."},
       mismatch: {outcome: 'mismatch'},
       wrongHash: {outcome: 'file', sha256: PLANETS_SHA, bytes: new ArrayBuffer(1)},
       unlisted: {outcome: 'unlisted'},

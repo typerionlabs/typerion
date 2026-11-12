@@ -71,6 +71,18 @@ describe('prepareRun', () => {
     ]);
   });
 
+  it("carries the lock's data table as the run's files, and none when the lock has none", async () => {
+    const tools = await loadCompileTools();
+    const withFiles = await prepareRun(tools, await readFixture('stars'), resolveNothing);
+    const without = await prepareRun(tools, await readFixture('clean'), resolveNothing);
+
+    expect(withFiles).toMatchObject({
+      kind: 'run',
+      files: {'data/stars.csv': '6b8dfd9f303605098883717d8c5f2fb0dc1e9cd8e64b91527cf45d763bd08b61'}
+    });
+    expect(without).toMatchObject({kind: 'run', files: {}});
+  });
+
   it('runs a notebook whose Python cell has a type error, and keeps the error as a problem', async () => {
     const source = "---\ntyperion: 1\n---\n\n```python {#shout}\ntotal: int = 'four'\n```\n";
     const prepared = await prepareRun(await loadCompileTools(), source, resolveNothing);

@@ -63,7 +63,8 @@ export async function runNotebook(
       {
         sandboxOrigin: servers.sandboxOrigin,
         cells: prepared.cells,
-        moduleUrlByPackage: prepared.moduleUrlByPackage
+        moduleUrlByPackage: prepared.moduleUrlByPackage,
+        files: prepared.files
       },
       {timeoutMs: options.timeoutMs, profileDir: options.profileDir}
     );

@@ -7,6 +7,7 @@ import {inject} from 'vite-plus/test';
 
 import {createRuntimeHost} from '#/createRuntimeHost.ts';
 import type {FileAnswer, RuntimeHost} from '#/createRuntimeHost.ts';
+import {BROWSER_HOLDS_NO_FILES} from '#/dataFileSentences.ts';
 import type {FrameTheme, PackageStores, RuntimeMessage} from '#/schemas/messages.ts';
 
 /*
@@ -44,7 +45,8 @@ export const disposers: (() => void)[] = [];
  */
 
 /**
- * `readDataFile` is the store's read of the notebook's files, absent for a page with no store.
+ * `readDataFile` is the host's read of the notebook's files, and refuses them as the browser store does
+ * unless a test passes its own.
  * @sideEffect Adds a frame to the page, and its removal to the test's teardown.
  */
 export function startRuntime(
@@ -72,7 +74,11 @@ export function startRuntime(
         waiter.resolve(message);
       }
     },
-    {theme, packageStores: options.packageStores, readDataFile: options.readDataFile}
+    {
+      theme,
+      packageStores: options.packageStores,
+      readDataFile: options.readDataFile ?? refuseFiles
+    }
   );
   disposers.push(() => {
     host.dispose();
@@ -147,4 +153,8 @@ export function readCellResult(message: RuntimeMessage): CellResult | undefined 
   const isResult =
     message.type === 'cell-finished' || message.type === 'cell-failed' || message.type === 'cell-skipped';
   return isResult ? message : undefined;
+}
+
+function refuseFiles(): Promise<FileAnswer> {
+  return Promise.resolve({kind: 'refused', message: BROWSER_HOLDS_NO_FILES});
 }

@@ -86,7 +86,7 @@ describe('createDataFileServing', () => {
     expect(readFile).toHaveBeenCalledTimes(2);
   });
 
-  test("passes a store's moved and refused answers on, and refuses every file on a page with no store", async () => {
+  test("passes a store's moved and refused answers on, and answers an unlisted path without asking it", async () => {
     const answers: readonly FileAnswer[] = [
       {kind: 'moved', current: '7'},
       {kind: 'refused', message: 'This browser holds no notebook files yet.'}
@@ -95,22 +95,23 @@ describe('createDataFileServing', () => {
     const passed = await Promise.all(
       answers.map(stored => createServing(() => Promise.resolve(stored)).serve(lock, 'data/stars.csv'))
     );
-    const storeless = createServing(undefined);
+    const readFile = vi.fn((_sha256: string): Promise<FileAnswer> =>
+      Promise.resolve({kind: 'moved', current: '7'})
+    );
 
     expect(passed).toEqual([
       {outcome: 'moved'},
       {outcome: 'refused', message: 'This browser holds no notebook files yet.'}
     ]);
-    expect(await storeless.serve(lock, 'data/stars.csv')).toEqual({
-      outcome: 'refused',
-      message: "A published page can't read a notebook's files yet."
-    });
-    expect(await storeless.serve(lock, 'data/planets.csv')).toEqual({outcome: 'unlisted'});
+    expect(await createServing(readFile).serve(lock, 'data/planets.csv')).toEqual({outcome: 'unlisted'});
+    expect(readFile).not.toHaveBeenCalled();
   });
 
   test('forgets the locks of finished runs', async () => {
     const lock = {'data/stars.csv': 'a'.repeat(64)};
-    const {serving, sent} = createServing(undefined);
+    const {serving, sent} = createServing(() =>
+      Promise.resolve({kind: 'refused', message: 'This browser holds no notebook files yet.'})
+    );
     serving.track(0, lock);
     serving.track(1, lock);
     serving.forgetBefore(1);
@@ -139,7 +140,7 @@ describe('createDataFileServing', () => {
  */
 
 /** A serving whose answers are moved through `structuredClone` as `postMessage` would move them. */
-function createServing(readFile: ((sha256: string) => Promise<FileAnswer>) | undefined) {
+function createServing(readFile: (sha256: string) => Promise<FileAnswer>) {
   const sent: Extract<HostMessage, {readonly type: 'data-file'}>[] = [];
   const serving = createDataFileServing(readFile, (message, transfer) => {
     sent.push(structuredClone(message, {transfer: [...transfer]}));

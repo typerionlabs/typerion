@@ -31,6 +31,13 @@ import type {ReaderRuntime} from '#/types/reader.ts';
 type ScreenPlace = 'on-screen' | 'off-screen';
 type CellSurface = 'shown' | 'omitted';
 
+/*
+ * Constants.
+ */
+
+/** Why a page with no store behind it, such as a published reader's, refuses a file the lock lists. */
+const PUBLISHED_PAGE_READS_NO_FILES = "A published page can't read a notebook's files yet.";
+
 /**
  * Starts the runtime once the returned `frameRef` and `listRef` are on the page, and stops it with them.
  * `readDataFile` reads one of the notebook's files from its store, and a page without one refuses them.
@@ -78,12 +85,8 @@ export function useNotebookRuntime(
   );
   // An effect event, so a new reader each render never restarts the runtime.
   const readStoredFile = useEffectEvent((sha256: string): Promise<FileAnswer> => {
-    if (readDataFile === undefined) {
-      throw new Error("This page's runtime started with a store it no longer has.");
-    }
-    return readDataFile(sha256);
+    return (readDataFile ?? refuseFiles)(sha256);
   });
-  const hasStore = readDataFile !== undefined;
   // The cells on screen. Every cell counts as on screen until the observer first says otherwise.
   const [cellsOnScreen, setCellsOnScreen] = useState<ReadonlySet<string> | undefined>(undefined);
   useEffect(() => {
@@ -100,7 +103,7 @@ export function useNotebookRuntime(
         theme: readFrameTheme(),
         separation,
         packageStores: packageStoreR === undefined ? undefined : {r: packageStoreR},
-        readDataFile: hasStore ? sha256 => readStoredFile(sha256) : undefined
+        readDataFile: sha256 => readStoredFile(sha256)
       }
     );
     runtimeRef.current = runtime;
@@ -117,7 +120,7 @@ export function useNotebookRuntime(
       );
       runtimeRef.current = undefined;
     };
-  }, [sandboxOrigin, separation, packageStoreR, runs, frameKey, hasStore]);
+  }, [sandboxOrigin, separation, packageStoreR, runs, frameKey]);
 
   // Each presentation owns a different list. The runtime frame and live modules stay in place.
   useEffect(() => {
@@ -200,6 +203,11 @@ export function useNotebookRuntime(
 /*
  * Helpers.
  */
+
+/** @param _sha256 The pin of a file no store holds here. */
+function refuseFiles(_sha256: string): Promise<FileAnswer> {
+  return Promise.resolve({kind: 'refused', message: PUBLISHED_PAGE_READS_NO_FILES});
+}
 
 /**
  * Calls `onChange` as each cell comes on screen or goes off it, cells added since included. Returns how

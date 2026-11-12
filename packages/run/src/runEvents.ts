@@ -45,6 +45,8 @@ export type PageRun = {
   readonly sandboxOrigin: string;
   readonly cells: readonly RunCell[];
   readonly moduleUrlByPackage: readonly (readonly [string, string])[];
+  /** The lock's `[data]` table, so the sandbox tells a listed file from an unlisted one. */
+  readonly files: Readonly<Record<string, string>>;
 };
 
 /** Where the host page keeps a run's events and whether it's over, on `window`, for Node to read. */

@@ -252,6 +252,36 @@ test.each([
 );
 
 test(
+  "a reader page refuses a file the lock lists in the published page's words, not as a missing file",
+  async () => {
+    const source = await prepare(
+      [
+        '```ts {#files}\n' +
+          "export const reason = await fetch('data/stars.csv').then(\n" +
+          "  () => 'read',\n" +
+          '  (error: Error) => error.message\n' +
+          ');\n```',
+        '<!-- cell result -->\n\nReason: ${cell.files.reason}',
+        `\`\`\`toml {.lock}\n[data]\n"data/stars.csv" = "${'a'.repeat(64)}"\n\`\`\``
+      ].join('\n\n')
+    );
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="pageEdge" />
+    );
+    await expect
+      .element(
+        screen.getByText(
+          "Reason: `data/stars.csv` couldn't be read. A published page can't read a notebook's files yet.",
+          {exact: true}
+        ),
+        {timeout: LOAD_TIMEOUT_MS}
+      )
+      .toBeVisible();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
   'a view whose input failed says it was skipped, and never that it is still loading',
   async () => {
     const source = await prepare(

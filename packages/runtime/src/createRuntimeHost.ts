@@ -303,10 +303,11 @@ export function createRuntimeHost(
      */
     readonly packageStores?: PackageStores;
     /**
-     * The store's read of one of the notebook's files, by the SHA-256 the run's lock pins. Absent for a
-     * page no store stands behind, which refuses every file the lock lists.
+     * How this host reads one of the notebook's files, by the SHA-256 the run's lock pins. Every host
+     * passes it, even one that only refuses: a `refused` answer's message is a finished sentence a person
+     * reads, so each host says its own reason.
      */
-    readonly readDataFile?: (sha256: string) => Promise<FileAnswer>;
+    readonly readDataFile: (sha256: string) => Promise<FileAnswer>;
   }
 ): RuntimeHost {
   checkSandboxOrigin(sandboxOrigin, window.location.origin, options.separation ?? 'host');

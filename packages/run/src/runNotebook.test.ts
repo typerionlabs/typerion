@@ -104,6 +104,22 @@ describe('runNotebook in headless Chromium', () => {
   );
 
   it(
+    "refuses a file the lock lists in this command's words, and still says an unlisted one isn't in the notebook",
+    async () => {
+      const {report} = await run('stars');
+      const errors = Object.fromEntries(report.cells.map(cell => [cell.name, cell.error?.split('\n')[0]]));
+      expect(errors).toEqual({
+        count: "Error: `data/stars.csv` couldn't be read. This command doesn't read a notebook's files yet.",
+        first: expect.stringContaining(
+          "`data/stars.csv` couldn't be read. This command doesn't read a notebook's files yet."
+        ),
+        none: 'Error: This notebook has no file `data/none.csv`.'
+      });
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
     'reports a cell that throws and the one it blocks, and exits 1',
     async () => {
       const {report} = await run('throws');

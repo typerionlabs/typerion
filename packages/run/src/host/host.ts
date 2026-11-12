@@ -5,7 +5,7 @@
  */
 
 import {computeFrameUrl, computeViewFrameName, createRuntimeHost, FRAME_SANDBOX} from '@typerionlabs/runtime';
-import type {RunCell, RuntimeMessage} from '@typerionlabs/runtime';
+import type {FileAnswer, RunCell, RuntimeMessage} from '@typerionlabs/runtime';
 
 import {toRunEvent} from '#/runEvents.ts';
 import type {RunWindow} from '#/runEvents.ts';
@@ -15,6 +15,9 @@ import type {RunWindow} from '#/runEvents.ts';
  */
 
 const THEME = 'light';
+
+/** Why every file the lock lists is refused, until the command reads a notebook's own files. */
+const COMMAND_READS_NO_FILES = "This command doesn't read a notebook's files yet.";
 
 /*
  * Script.
@@ -31,18 +34,22 @@ page.typerionRun = run => {
     createFrame(undefined),
     run.sandboxOrigin,
     message => keepMessage(message, sent.runId),
-    {theme: THEME, separation: 'host'}
+    {theme: THEME, separation: 'host', readDataFile: refuseFile}
   );
   // A cell off screen starts still, so every cell runs as if in view.
   for (const cell of run.cells) {
     host.setVisible(cell.name, true);
   }
-  sent.runId = host.run(run.cells, new Map(run.moduleUrlByPackage));
+  sent.runId = host.run(run.cells, new Map(run.moduleUrlByPackage), {files: run.files});
 };
 
 /*
  * Helpers.
  */
+
+function refuseFile(): Promise<FileAnswer> {
+  return Promise.resolve({kind: 'refused', message: COMMAND_READS_NO_FILES});
+}
 
 /** @sideEffect Appends a sandboxed frame to the page. */
 function createFrame(name: string | undefined): HTMLIFrameElement {
