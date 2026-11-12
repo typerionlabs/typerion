@@ -324,6 +324,23 @@ describe('createRuntimeHost', () => {
         dependencies: {...dependencies, imports: {'typerion:milo/library': 'private'}}
       })
     ).toThrow("dependencies can't run");
+    expect(() =>
+      runtime.host.run(cells, undefined, {
+        dependencies: {
+          ...dependencies,
+          notebooks: [{...dependencies.notebooks[0], cranPins: {glue: {version: 'not a version'}}}]
+        }
+      })
+    ).toThrow("`notebooks.0.cranPins.glue.version` isn't a version");
+    expect(() =>
+      runtime.host.run(
+        [{name: 'plot', language: 'r', source: 'x', packages: {glue: {version: 'not a version'}}}],
+        undefined,
+        {
+          dependencies
+        }
+      )
+    ).toThrow("`0.packages.glue.version` isn't a version");
     expect(() => runtime.host.startCells(['root'])).not.toThrow();
     expect(runtime.host.run(cells, undefined, {dependencies})).toBe(1);
     runtime.host.dropCells(['root']);

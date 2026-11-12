@@ -158,7 +158,7 @@ function checkImports(captured: RunDependencies | undefined): ReaderImports | un
   }
   const parsed = v.safeParse(readerImportsSchema, captured);
   if (!parsed.success) {
-    throw new Error(`The build captured imports the runtime refuses: ${parsed.issues[0].message}`);
+    throw new Error(`The build captured imports the runtime refuses: ${describeIssue(parsed.issues[0])}`);
   }
   const imports = parsed.output;
   const count = imports.notebooks.length;
@@ -170,6 +170,12 @@ function checkImports(captured: RunDependencies | undefined): ReaderImports | un
     throw new NotebookReaderRefusal(`${IMPORT_BOUND} This one imports ${formatFileSize(bytes)}.`);
   }
   return imports;
+}
+
+/** An issue's message, led by the backticked path to the entry it is about when it has one. */
+function describeIssue(issue: v.BaseIssue<unknown>): string {
+  const path = v.getDotPath(issue);
+  return path === undefined ? issue.message : `\`${path}\` ${issue.message}`;
 }
 
 /**

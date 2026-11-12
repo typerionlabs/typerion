@@ -67,6 +67,15 @@ test("what an author can fix refuses as a NotebookReaderRefusal, and the host's 
     notebook: READER,
     build: buildWith(owners(1, '```ts {#other}\nexport const peak = 1;\n```\n', 'base'))
   });
+  // A CRAN pin is refused earlier by the notebook's lock, so a snapshot hash stands in for the entry named.
+  const base = owners(1, '```ts {#base}\nexport const peak = 1;\n```\n', 'base');
+  const unhashed = prepareNotebookReader({
+    notebook: READER,
+    build: buildWith({
+      ...base,
+      notebooks: base.notebooks.map(owner => ({...owner, snapshot: {...owner.snapshot, sha256: 'nope'}}))
+    })
+  });
 
   expect(formatFileSize(MAX_READER_IMPORT_BYTES)).toBe('2 MB');
   await expect(typeErrors).rejects.toBeInstanceOf(NotebookReaderRefusal);
@@ -81,6 +90,9 @@ test("what an author can fix refuses as a NotebookReaderRefusal, and the host's 
     )
   );
   await expect(malformed).rejects.not.toBeInstanceOf(NotebookReaderRefusal);
+  await expect(unhashed).rejects.toThrow(
+    'The build captured imports the runtime refuses: `notebooks.0.sha256`'
+  );
 });
 
 test('real prose determines cross-cell note and citation order, including after reuse and reorder', async () => {

@@ -905,7 +905,7 @@ function readCapturedCells(cells: readonly RunCell[]): RunCell[] {
     cells.map(cell => ({...cell}))
   );
   if (!parsed.success) {
-    throw new Error(`The captured dependencies can't run: ${parsed.issues[0].message}`);
+    throw new Error(`The captured dependencies can't run: ${describeIssue(parsed.issues[0])}`);
   }
   return parsed.output;
 }
@@ -922,7 +922,7 @@ function readCapturedGraph(
   }
   const parsed = v.safeParse(capturedGraphSchema, dependencies);
   if (!parsed.success) {
-    throw new Error(`The captured dependencies can't run: ${parsed.issues[0].message}`);
+    throw new Error(`The captured dependencies can't run: ${describeIssue(parsed.issues[0])}`);
   }
   const names = new Set(cells.map(cell => cell.name));
   if (
@@ -1009,6 +1009,12 @@ function bindCellRequest(
     throw new Error(`cell:${unknown.name} isn't a ${owner} in the current notebook.`);
   }
   return parsed.output as CellRequestMessage;
+}
+
+/** An issue's message, led by the backticked path to the entry it is about when it has one. */
+function describeIssue(issue: v.BaseIssue<unknown>): string {
+  const path = v.getDotPath(issue);
+  return path === undefined ? issue.message : `\`${path}\` ${issue.message}`;
 }
 
 /** The port `url` names, or its scheme's own. */
