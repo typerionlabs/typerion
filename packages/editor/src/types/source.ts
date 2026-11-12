@@ -19,6 +19,13 @@ export type CellSourceView = {
 };
 
 /** The source editor's connection to the notebook, independent of its editing surface. */
+/** The notebook's sources, as a text cell offers them while a citation's key is typed. */
+export type CitationSources = {
+  readonly list: () => readonly {readonly key: string; readonly title: string}[];
+  /** Adds an empty entry to the sources and returns its new key. */
+  readonly add: () => string;
+};
+
 export type CellEditorLinks<View extends CellSourceView = CellSourceView> = {
   readonly onSourceChange: (source: string) => void;
   readonly onRun: () => void;
@@ -30,4 +37,6 @@ export type CellEditorLinks<View extends CellSourceView = CellSourceView> = {
   readonly subscribeToReveals?: (listener: () => void) => () => void;
   /** Applies one of a problem's fixes. Without it, a problem offers none. */
   readonly onApplyFix?: (problem: CellProblem, fix: ProblemFix) => void;
+  /** The sources a text cell's citations complete from. Without it, a citation offers none. */
+  readonly citations?: CitationSources;
 };

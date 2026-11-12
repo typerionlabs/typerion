@@ -32,6 +32,7 @@ import {tags} from '@lezer/highlight';
 import type {CellLanguage} from '@typerionlabs/format';
 
 import type {CellProblem} from '#/cellProblems.ts';
+import {citationCompletionSource} from '#/citationCompletion.ts';
 import {editorTheme, highlightStyle} from '#/editorTheme.ts';
 import {cursorHover, goToDefinition, languageCompletionSources, languageHover} from '#/languageFeatures.ts';
 import type {SymbolActions} from '#/languageFeatures.ts';
@@ -43,7 +44,7 @@ import {sqlCompletionSource} from '#/sqlCompletion.ts';
 import {symbolReferences} from '#/symbolReferences.ts';
 import {symbolRename} from '#/symbolRename.ts';
 import type {Announce, CellLanguageService, CompletionSourceMode} from '#/types/language.ts';
-import type {CellEditorLinks, CellSourceView} from '#/types/source.ts';
+import type {CellEditorLinks, CellSourceView, CitationSources} from '#/types/source.ts';
 import {readEntryColumn, VIM_ENTER_EVENT} from '#/vimCells.ts';
 import type {VimEntry} from '#/vimCells.ts';
 import {css} from '#styled-system/css/index.js';
@@ -122,8 +123,11 @@ export function createCellEditorView(options: {
   readonly onRun: () => void;
   /** Hover, completion and navigation for code or Markdown live expressions. */
   readonly languageService: CellLanguageService | undefined;
+  /** The sources a text cell's citations complete from. */
+  readonly citations?: CitationSources;
 }): CellEditorView {
-  const {parent, source, label, language, keyBindings, onSourceChange, onRun, languageService} = options;
+  const {parent, source, label, language, keyBindings, onSourceChange, onRun, languageService, citations} =
+    options;
   const labelCompartment = new Compartment();
   const keyBindingsCompartment = new Compartment();
   const historyCompartment = new Compartment();
@@ -153,7 +157,7 @@ export function createCellEditorView(options: {
         bracketMatching(),
         closeBrackets(),
         languageKeymap(completionKeymap),
-        computeLanguageFeatures(languageService, announce, language),
+        computeLanguageFeatures(languageService, announce, language, citations),
         keyBindingsCompartment.of(computeKeyBindings(keyBindings)),
         // Before the default keymap, so Mod-Enter runs the cell instead of inserting a blank line.
         keymap.of([
@@ -328,10 +332,15 @@ function countSharedEnd(first: string, second: string): number {
 function computeLanguageFeatures(
   service: CellLanguageService | undefined,
   announce: Announce,
-  language: CellEditorLanguage
+  language: CellEditorLanguage,
+  citations: CitationSources | undefined
 ): Extension {
+  const citationSources =
+    language === 'md' && citations !== undefined ? [citationCompletionSource(citations)] : [];
   if (service === undefined) {
-    return [];
+    return citationSources.length === 0
+      ? []
+      : autocompletion({defaultKeymap: false, override: citationSources});
   }
   if (language === 'sql') {
     return autocompletion({defaultKeymap: false, override: [sqlCompletionSource(service, highlightStyle)]});
@@ -344,7 +353,10 @@ function computeLanguageFeatures(
   return [
     autocompletion({
       defaultKeymap: false,
-      override: languageCompletionSources(service, highlightStyle, sourceMode, announce)
+      override: [
+        ...citationSources,
+        ...languageCompletionSources(service, highlightStyle, sourceMode, announce)
+      ]
     }),
     languageHover(service, highlightStyle),
     cursorHover(service, highlightStyle, announce, actions),

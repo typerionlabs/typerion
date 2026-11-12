@@ -206,7 +206,8 @@ function useMountedCellEditor(
     label: computeEditorLabel(cell.name, cell.language),
     language: cell.language,
     keyBindings,
-    languageService: links.languageService
+    languageService: links.languageService,
+    citations: links.citations
   }));
 
   useEffect(() => {

@@ -2,6 +2,7 @@ import type {CellEdit, CellSpan} from '@typerionlabs/compiler';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook} from '@typerionlabs/format';
 import type {DataSettings} from '@typerionlabs/format/data';
+import {parseBibtex} from '@typerionlabs/format/references';
 import type {
   ControlValue,
   FileAnswer,
@@ -26,6 +27,7 @@ import type {CellProblem} from '#/cellProblems.ts';
 import {computeFigure, computeViewFrame, readFigure} from '#/cellRuntimeView.tsx';
 import {describeErrors} from '#/cellStatus.ts';
 import {CellView} from '#/CellView.tsx';
+import {appendEmptySource, computeNewSourceKey} from '#/citationCompletion.ts';
 import {DataCellBody} from '#/DataCellBody.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
 import {deriveDraftReadiness, INITIAL_DRAFT_OBSERVATION} from '#/draftReadiness.ts';
@@ -106,7 +108,7 @@ import type {DataGridActions} from '#/types/dataGrid.ts';
 import type {DraftNotebookAccess, NotebookRestore} from '#/types/draftActions.ts';
 import type {EditorHost, NotebookStore} from '#/types/host.ts';
 import type {ArticleCell, ArticleProblems, ArticleText, ReaderRuntime} from '#/types/reader.ts';
-import type {CellEditorLinks} from '#/types/source.ts';
+import type {CellEditorLinks, CitationSources} from '#/types/source.ts';
 import {useNotebookDownload} from '#/useNotebookDownload.tsx';
 import {useNotebookRuntime} from '#/useNotebookRuntime.ts';
 import {useRunAllAction} from '#/useRunAllAction.ts';
@@ -690,6 +692,20 @@ export function NotebookView({
     }
   };
 
+  const readReferences = (): string =>
+    selectShape(store.getState(), notebookId)?.references ?? notebook.references;
+  const citations: CitationSources = {
+    list: () =>
+      parseBibtex(readReferences()).entries.map(({record}) => ({key: record.key, title: record.title})),
+    add: () => {
+      const references = readReferences();
+      const keys = new Set(parseBibtex(references).entries.map(({record}) => record.key));
+      const key = computeNewSourceKey(keys);
+      dispatch(referencesChanged(appendEmptySource(references, key)));
+      noteCellsChange();
+      return key;
+    }
+  };
   const renderCell = (row: CellRow, cell: Cell, cellAuthoring: CellAuthoring): ReactNode => (
     <NotebookCell
       row={row}
@@ -712,6 +728,7 @@ export function NotebookView({
         },
         onRun: () => void runNotebook(cell.name, 'press'),
         languageService: checkHasLanguageService(cell.language) ? language.forCell(row.id) : undefined,
+        citations,
         onViewChange: view => editors.attach(cell.name, view),
         onFocusRequested: () => editors.focusOnLoad(cell.name),
         subscribeToReveals: listener => editors.subscribeToReveals(cell.name, listener),
@@ -744,8 +761,6 @@ export function NotebookView({
     />
   );
 
-  const readReferences = (): string =>
-    selectShape(store.getState(), notebookId)?.references ?? notebook.references;
   const {article} = presentation;
   const readerRuntime: ReaderRuntime = {
     runs,
