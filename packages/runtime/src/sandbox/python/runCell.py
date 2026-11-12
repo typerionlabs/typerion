@@ -565,15 +565,22 @@ def _native_start(start):
 
 
 def _aware_moment(epoch_ms, zone_name, wall_clock):
-    # The zone from the time zone database when Python has it, or else its offset at that moment, read
-    # from the clock the browser's own database gave.
+    # The zone from the time zone database, which the cell loads before it runs. A zone the browser
+    # knows but the database lacks takes its offset at that moment, and the cell's log says so.
     moment = datetime.datetime.fromtimestamp(epoch_ms / 1000, tz=datetime.timezone.utc)
+    import zoneinfo
     try:
-        import zoneinfo
         return moment.astimezone(zoneinfo.ZoneInfo(zone_name))
-    except Exception:
+    except zoneinfo.ZoneInfoNotFoundError:
         clock = datetime.datetime.strptime(wall_clock, '%Y-%m-%dT%H:%M')
         offset = clock - moment.replace(tzinfo=None, second=0, microsecond=0)
+        # Printed on every run, at the log's warning level, rather than through warnings, which show
+        # each message once.
+        _printer[0](
+            _running_cell.get(), _running_generation.get(), 'warn',
+            f"Python's time zone database has no {zone_name}, so this time keeps its offset at that "
+            f"moment, {offset}, and doesn't follow the zone's changes.",
+        )
         return moment.astimezone(datetime.timezone(offset, zone_name))
 
 

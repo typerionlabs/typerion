@@ -32,6 +32,29 @@ def _create_typerion_package_installer():
                 details['moduleName'] = error.module_name
             return json.dumps({'error': details})
 
+    def needs_zones(tree, imported):
+        # A cell reads zones when it imports zoneinfo, or calls typerion.input's datetime, whose value
+        # is an aware datetime in its zone, by any name it binds. Any call named datetime counts, as
+        # datetime.datetime(...) costs only an early download.
+        if 'zoneinfo' in imported:
+            return True
+        if 'typerion' not in imported:
+            return False
+        names = {'datetime'} | {
+            alias.asname
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom) and node.module == 'typerion.input'
+            for alias in node.names
+            if alias.name == 'datetime' and alias.asname is not None
+        }
+        return any(
+            isinstance(node, ast.Call) and (
+                (isinstance(node.func, ast.Name) and node.func.id in names)
+                or (isinstance(node.func, ast.Attribute) and node.func.attr == 'datetime')
+            )
+            for node in ast.walk(tree)
+        )
+
     class Installer:
         def __init__(self):
             self.environment = None
@@ -136,6 +159,9 @@ def _create_typerion_package_installer():
                     continue
                 if root not in modules:
                     raise AdmissionError('unlocked', f'Python module {root} is unlocked. Add its package to the notebook and check it before running this cell.', module)
+            # zoneinfo reads its zones from tzdata, Pyodide's own package, which a cell gets before it runs.
+            if needs_zones(tree, imported) and 'tzdata' in catalog:
+                sdk.add('tzdata')
             if self.wheels:
                 sdk.add('micropip')
             return {'skip': False, 'sdk': sorted(sdk), 'downloads': downloads, 'pins': pins}
