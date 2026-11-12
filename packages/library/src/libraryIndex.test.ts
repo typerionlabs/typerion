@@ -1,7 +1,8 @@
-import {createLibraryResolver, LIBRARY_NODES} from '@typerionlabs/library';
 import {expect, test} from 'vitest';
 
-import {computeIndexSections, searchLibraryNodes} from '#/lib/localHost.ts';
+import {createLibraryResolver} from '#/bindings.ts';
+import {computeIndexSections, searchLibraryNodes} from '#/libraryIndex.ts';
+import {LIBRARY_NODES} from '#/notebookCatalog.ts';
 
 /*
  * Tests.

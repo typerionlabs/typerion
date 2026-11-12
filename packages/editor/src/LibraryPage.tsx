@@ -1,14 +1,40 @@
-import {ConstantsArticle, PageFrame, PageHeading, useApp} from '@typerionlabs/editor/app';
-import type {ConstantEntry} from '@typerionlabs/editor/app';
-import {NotebookReader} from '@typerionlabs/editor/reader';
-import type {ReaderBuildReading} from '@typerionlabs/editor/schemas';
-import {formatUnit, formatValue, joinUnit} from '@typerionlabs/library';
-import type {ConstantsSet} from '@typerionlabs/library';
+import type {SourceRecord} from '@typerionlabs/format/references';
 import {Notice, renameGlyph} from '@typerionlabs/ui';
 import {useState} from 'react';
 
-import type {ArticleAnswer} from '#/lib/libraryArticleRpc.ts';
+import {useApp} from '#/AppProvider.tsx';
+import {ConstantsArticle} from '#/ConstantsArticle.tsx';
+import type {ConstantEntry} from '#/ConstantsArticle.tsx';
+import {NotebookReader} from '#/NotebookReader.tsx';
+import {PageFrame} from '#/PageFrame.tsx';
+import {PageHeading} from '#/PageHeading.tsx';
+import type {ReaderBuildReading} from '#/schemas/readerBuild.ts';
 import {css} from '#styled-system/css/index.js';
+
+/*
+ * Types.
+ */
+
+/** What a library address shows: a notebook as an article, or a constants set as its values. */
+export type LibraryPageArticle =
+  | {
+      readonly kind: 'notebook';
+      readonly title: string;
+      readonly summary: string;
+      /** The notebook file's text, which a copy is made from. */
+      readonly text: string;
+      /** Its build as core read it, or why it can't be shown. */
+      readonly reading: ReaderBuildReading;
+    }
+  | {
+      readonly kind: 'constants';
+      readonly title: string;
+      readonly summary: string;
+      /** The specifier a notebook imports the set by. */
+      readonly specifier: string;
+      readonly entries: readonly ConstantEntry[];
+      readonly sources: readonly SourceRecord[];
+    };
 
 /*
  * Components.
@@ -19,25 +45,19 @@ import {css} from '#styled-system/css/index.js';
  * or a constants set as its values.
  */
 export function LibraryPage({
-  workspace,
-  name,
-  answer
+  article,
+  sandboxOrigin
 }: {
-  readonly workspace: string;
-  readonly name: string;
-  readonly answer: ArticleAnswer;
+  readonly article: LibraryPageArticle;
+  /** The sandbox the article's cells run in. */
+  readonly sandboxOrigin: string;
 }) {
-  const {article, sandboxOrigin} = answer;
   if (article.kind === 'notebook') {
     return <NotebookPage article={article} sandboxOrigin={sandboxOrigin} />;
   }
   return (
     <PageFrame title={article.title} heading={<PageHeading title={article.title} lede={article.summary} />}>
-      <ConstantsArticle
-        specifier={`typerion:${workspace}/${name}`}
-        constants={computeConstantEntries(article.set)}
-        sources={article.set.sources}
-      />
+      <ConstantsArticle specifier={article.specifier} constants={article.entries} sources={article.sources} />
     </PageFrame>
   );
 }
@@ -47,7 +67,7 @@ function NotebookPage({
   article,
   sandboxOrigin
 }: {
-  readonly article: Extract<ArticleAnswer['article'], {kind: 'notebook'}>;
+  readonly article: Extract<LibraryPageArticle, {kind: 'notebook'}>;
   readonly sandboxOrigin: string;
 }) {
   const {host} = useApp();
@@ -56,7 +76,7 @@ function NotebookPage({
     setCopying({isPending: true});
     try {
       // Reading the notebook file loads its YAML and TOML parsers, which only a copy needs.
-      const {computeNotebookCopy} = await import('@typerionlabs/editor/notebook-copy');
+      const {computeNotebookCopy} = await import('#/notebookCopy.ts');
       const {id} = await host.store.create(computeNotebookCopy(article.text));
       host.navigate(host.paths.edit(id));
     } catch (error) {
@@ -112,18 +132,3 @@ export function ArticleReading({
  */
 
 const problem = css({fontSize: 'note', color: 'danger'});
-
-/*
- * Helpers.
- */
-
-/** A set's values as the page writes them: each with its unit, in the set's own order. */
-function computeConstantEntries(set: ConstantsSet): readonly ConstantEntry[] {
-  return set.constants.map(constant => ({
-    name: constant.name,
-    value: joinUnit(formatValue(constant.value), formatUnit(constant.unit)),
-    description: constant.description,
-    source: constant.source,
-    cites: constant.cites
-  }));
-}

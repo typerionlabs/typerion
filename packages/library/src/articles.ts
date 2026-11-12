@@ -1,39 +1,52 @@
 /*
- * A library notebook, read as the article a reader sees from the build the library keeps for it. The
- * library's notebooks are ours, so one whose build can't be loaded is our bug, and says so with its
- * address rather than drawing an empty article. A build core can't read says why on the page.
+ * A library address as the article a reader sees. A notebook's article carries its build as `prepare`
+ * reads it, so the library never needs the code that reads one. The library's notebooks are ours, so
+ * one that can't be prepared is our bug, and says so with its address rather than drawing an empty
+ * article.
  */
 
-import {readReaderBuild} from '@typerionlabs/editor/schemas';
-import type {ReaderBuildReading} from '@typerionlabs/editor/schemas';
-import {LIBRARY_NODES, readConstantsSet, readLibraryNotebook} from '@typerionlabs/library';
-import type {ConstantsSet} from '@typerionlabs/library';
-import {readLibraryBuild} from '@typerionlabs/library/builds';
+import {readConstantsSet} from '#/catalog.ts';
+import {formatUnit, formatValue, joinUnit} from '#/formatting.ts';
+import {computeNodeSpecifier} from '#/libraryIndex.ts';
+import {LIBRARY_NODES, readLibraryNotebook} from '#/notebookCatalog.ts';
+import type {ConstantsSet, SourceRecord} from '#/types/constants.ts';
 
 /*
  * Types.
  */
 
 /** What a library address shows: a notebook as an article, or a constants set as its values. */
-export type LibraryArticle =
+export type LibraryArticle<Reading> =
   | {
       readonly kind: 'notebook';
       readonly title: string;
       readonly summary: string;
       /** The notebook file's text, which a copy is made from. */
       readonly text: string;
-      /** Its build as core read it, or why it can't be shown. */
-      readonly reading: ReaderBuildReading;
+      /** Its build as `prepare` read it. */
+      readonly reading: Reading;
     }
   | {
       readonly kind: 'constants';
       readonly title: string;
       readonly summary: string;
-      readonly set: ConstantsSet;
+      /** The specifier a notebook imports the set by. */
+      readonly specifier: string;
+      readonly entries: readonly ConstantArticleEntry[];
+      readonly sources: readonly SourceRecord[];
     };
 
-type CacheEntry = {
-  readonly prepared: Promise<ReaderBuildReading>;
+/** A constant as its article writes it: its value with its unit, and where the value comes from. */
+export type ConstantArticleEntry = {
+  readonly name: string;
+  readonly value: string;
+  readonly description: string;
+  readonly source: string;
+  readonly cites?: string;
+};
+
+type CacheEntry<Reading> = {
+  readonly prepared: Promise<Reading>;
   failedAt?: number;
 };
 
@@ -55,15 +68,15 @@ const FAILURE_MS = 10_000;
  * The prepared articles for library addresses, with `prepare` reading each notebook's build. Each notebook
  * is prepared once per hash, and requests made while it prepares share that one preparation.
  */
-export function createLibraryArticles({
+export function createLibraryArticles<Reading>({
   prepare,
   now = Date.now
 }: {
-  readonly prepare: (workspace: string, name: string) => Promise<ReaderBuildReading>;
+  readonly prepare: (workspace: string, name: string) => Promise<Reading>;
   readonly now?: () => number;
 }) {
-  const cache = new Map<string, CacheEntry>();
-  const readPrepared = (sha256: string, workspace: string, name: string): Promise<ReaderBuildReading> => {
+  const cache = new Map<string, CacheEntry<Reading>>();
+  const readPrepared = (sha256: string, workspace: string, name: string): Promise<Reading> => {
     const cached = cache.get(sha256);
     const isFresh =
       cached !== undefined && (cached.failedAt === undefined || now() - cached.failedAt < FAILURE_MS);
@@ -73,7 +86,7 @@ export function createLibraryArticles({
       cache.set(sha256, cached);
       return cached.prepared;
     }
-    const entry: CacheEntry = {prepared: prepare(workspace, name)};
+    const entry: CacheEntry<Reading> = {prepared: prepare(workspace, name)};
     entry.prepared.catch(() => {
       entry.failedAt = now();
     });
@@ -92,7 +105,7 @@ export function createLibraryArticles({
      * The article at `<workspace>/<name>`, or `undefined` for an address the library doesn't hold.
      * @throws When a library notebook can't be prepared, naming it.
      */
-    read: async (workspace: string, name: string): Promise<LibraryArticle | undefined> => {
+    read: async (workspace: string, name: string): Promise<LibraryArticle<Reading> | undefined> => {
       const node = LIBRARY_NODES.find(entry => entry.workspace === workspace && entry.name === name);
       if (node === undefined) {
         return undefined;
@@ -100,7 +113,17 @@ export function createLibraryArticles({
       const {title, summary} = node;
       if (node.kind === 'constants') {
         const set = readConstantsSet(workspace, name);
-        return set === undefined ? undefined : {kind: 'constants', title, summary, set};
+        if (set === undefined) {
+          return undefined;
+        }
+        return {
+          kind: 'constants',
+          title,
+          summary,
+          specifier: computeNodeSpecifier(workspace, name),
+          entries: computeConstantEntries(set),
+          sources: set.sources
+        };
       }
       const snapshot = await readLibraryNotebook(workspace, name);
       if (snapshot === undefined) {
@@ -116,14 +139,13 @@ export function createLibraryArticles({
   };
 }
 
-/**
- * The build the library keeps for `<workspace>/<name>`, as core reads it against the notebook's text.
- * @throws When the library holds no build for it, which its test stops before it ships.
- */
-export async function readBuiltArticle(workspace: string, name: string): Promise<ReaderBuildReading> {
-  const build = await readLibraryBuild(workspace, name);
-  if (build === undefined) {
-    throw new Error(`The library holds no build for ${workspace}/${name}.`);
-  }
-  return readReaderBuild(build.stored, build.text);
+/** A set's values as the page writes them: each with its unit, in the set's own order. */
+function computeConstantEntries(set: ConstantsSet): readonly ConstantArticleEntry[] {
+  return set.constants.map(constant => ({
+    name: constant.name,
+    value: joinUnit(formatValue(constant.value), formatUnit(constant.unit)),
+    description: constant.description,
+    source: constant.source,
+    cites: constant.cites
+  }));
 }

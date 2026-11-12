@@ -1,7 +1,7 @@
 import {createFileRoute, notFound} from '@tanstack/react-router';
+import {LibraryPage} from '@typerionlabs/editor/app';
 import {computePageTitle} from '@typerionlabs/editor/page-title';
 
-import {LibraryPage} from '#/LibraryPage.tsx';
 import {PAGE_NOT_FOUND_TITLE, PageNotFound} from '#/PageNotFound.tsx';
 
 /*
@@ -31,6 +31,6 @@ export const Route = createFileRoute('/_shell/$workspace/$name/')({
 });
 
 function LibraryRoute() {
-  const {workspace, name} = Route.useParams();
-  return <LibraryPage workspace={workspace} name={name} answer={Route.useLoaderData()} />;
+  const {article, sandboxOrigin} = Route.useLoaderData();
+  return <LibraryPage article={article} sandboxOrigin={sandboxOrigin} />;
 }

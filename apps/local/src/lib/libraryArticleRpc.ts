@@ -4,17 +4,17 @@
 
 import {createServerFn} from '@tanstack/react-start';
 import {getRequest} from '@tanstack/react-start/server';
+import type {LibraryPageArticle} from '@typerionlabs/editor/app';
 import * as v from 'valibot';
 
 import {computeSandboxOrigin} from '#/lib/origins.ts';
-import type {LibraryArticle} from '#/server/libraryArticle.ts';
 
 /*
  * Types.
  */
 
 /** A library address's page: its article, and the sandbox its cells run in. */
-export type ArticleAnswer = {readonly article: LibraryArticle; readonly sandboxOrigin: string};
+export type ArticleAnswer = {readonly article: LibraryPageArticle; readonly sandboxOrigin: string};
 
 /*
  * Schemas.

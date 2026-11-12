@@ -47,7 +47,9 @@ const SERVER_MODULES: readonly RegExp[] = [
   /\/packages\/editor\/src\/schemas\//,
   /\/node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?(?:yaml|smol-toml)\//
 ];
-const ARTICLE_ENTRY = fileURLToPath(new URL('./LibraryPage.tsx', import.meta.url));
+const ARTICLE_ENTRY = fileURLToPath(new URL('../../../packages/editor/src/LibraryPage.tsx', import.meta.url));
+/** The library's own page, which a published notebook's reader never shows. */
+const LIBRARY_PAGE = /\/packages\/editor\/src\/LibraryPage\.tsx$/;
 const AUTHOR_ENTRY = fileURLToPath(new URL('./reader-boundary-author.ts', import.meta.url));
 const AUTHOR_SOURCE = `
 export {writeNotebookFile} from '@typerionlabs/format';
@@ -65,7 +67,10 @@ test.each(['standalone', 'paired'] as const)(
     const chunks = await buildReaderChunks(entry, mode);
     const modules = readReaderModules(chunks, entry, 'deferred');
     const forbidden = [...modules].filter(
-      moduleId => checkIsAuthorModule(moduleId) || SERVER_MODULES.some(pattern => pattern.test(moduleId))
+      moduleId =>
+        checkIsAuthorModule(moduleId) ||
+        LIBRARY_PAGE.test(moduleId) ||
+        SERVER_MODULES.some(pattern => pattern.test(moduleId))
     );
     expect(forbidden).toEqual([]);
   },

@@ -7,6 +7,8 @@ export {createBrowserStore} from '#/createBrowserStore.ts';
 export {downloadNotebookText} from '#/lib/notebookDownload.ts';
 export {LibraryIndex} from '#/LibraryIndex.tsx';
 export type {IndexSection} from '#/LibraryIndex.tsx';
+export {LibraryPage} from '#/LibraryPage.tsx';
+export type {LibraryPageArticle} from '#/LibraryPage.tsx';
 export {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
 export {PageFrame} from '#/PageFrame.tsx';
 export {PageHeading} from '#/PageHeading.tsx';

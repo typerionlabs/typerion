@@ -1,8 +1,8 @@
-import {readReaderBuild} from '@typerionlabs/editor/schemas';
 import {renderToString} from 'react-dom/server';
 import {expect, test} from 'vitest';
 
 import {ArticleReading} from '#/LibraryPage.tsx';
+import {readReaderBuild} from '#/schemas/readerBuild.ts';
 
 /*
  * Tests.

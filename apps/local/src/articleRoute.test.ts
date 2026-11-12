@@ -31,6 +31,7 @@ const ARTICLE_ROUTE = '/src/routes/_shell/$workspace/$name/index.tsx';
 const SERVER_ONLY_MODULES: readonly RegExp[] = [
   /\/packages\/compiler\//,
   /\/apps\/local\/src\/server\//,
+  /\/packages\/library\/src\/articles\.ts$/,
   /\/packages\/library\/src\/builds\//
 ];
 

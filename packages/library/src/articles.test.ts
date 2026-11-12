@@ -1,8 +1,6 @@
-import type {ReaderBuildReading} from '@typerionlabs/editor/schemas';
-import {LIBRARY_NODES} from '@typerionlabs/library';
 import {afterEach, expect, test, vi} from 'vitest';
 
-import {createLibraryArticles, readBuiltArticle} from '#/server/libraryArticle.ts';
+import {createLibraryArticles} from '#/articles.ts';
 
 /*
  * Constants.
@@ -18,37 +16,28 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test('every notebook the library lists reads as an article from its build, compiling nothing', async () => {
-  const articles = createLibraryArticles({prepare: readBuiltArticle});
-  const notebooks = LIBRARY_NODES.filter(node => node.kind === 'notebook');
-
-  expect(notebooks.length).toBeGreaterThan(0);
-  for (const node of notebooks) {
-    const article = await articles.read(node.workspace, node.name);
-    const reading = article?.kind === 'notebook' ? article.reading.kind : article?.kind;
-    expect(reading, `${node.workspace}/${node.name}`).toBe('read');
-  }
-});
-
-test('a constants set is its values, and an address the library lacks is none', async () => {
+test('a constants set is its values as its article writes them, and an address the library lacks is none', async () => {
   const articles = createLibraryArticles({prepare: () => Promise.reject(new Error('Not a notebook.'))});
-  const [set] = LIBRARY_NODES.filter(node => node.kind === 'constants');
 
-  expect(await articles.read(set!.workspace, set!.name)).toMatchObject({
+  expect(await articles.read('physics', 'constants')).toMatchObject({
     kind: 'constants',
-    title: set!.title
+    specifier: 'typerion:physics/constants',
+    entries: expect.arrayContaining([
+      expect.objectContaining({name: 'SPEED_OF_LIGHT', value: '299792458 m/s'})
+    ])
   });
   expect(await articles.read('examples', 'missing')).toBeUndefined();
 });
 
 test('requests for one notebook share one preparation, which later reads reuse', async () => {
-  const prepare = vi.fn(async (): Promise<ReaderBuildReading> => ({kind: 'malformed', message: 'Unread.'}));
+  const prepare = vi.fn(async () => 'read');
   const articles = createLibraryArticles({prepare});
 
   await Promise.all([articles.read(STARS.workspace, STARS.name), articles.read(STARS.workspace, STARS.name)]);
-  await articles.read(STARS.workspace, STARS.name);
+  const article = await articles.read(STARS.workspace, STARS.name);
 
   expect(prepare).toHaveBeenCalledOnce();
+  expect(article).toMatchObject({kind: 'notebook', title: 'The colors of stars', reading: 'read'});
 });
 
 test('a failed preparation says which notebook, and is tried again only once a retry is due', async () => {
