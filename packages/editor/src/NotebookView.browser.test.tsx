@@ -1177,6 +1177,47 @@ export const selected = picked.get().map(row => row.id).join(',');
 );
 
 test(
+  'a Python cell that imports a TypeScript function is refused at the check, so the run never says it again',
+  async () => {
+    const peaks = await publish(`---
+typerion: 1
+---
+
+\`\`\`ts {#exports}
+export function scale(value: number) {
+  return value * 2;
+}
+\`\`\`
+`);
+    await renderRunnablePage(
+      `---
+typerion: 1
+title: 'A function into Python'
+summary: ''
+---
+
+\`\`\`python {#reader}
+from typerion.lab.peaks import scale
+twice = scale(500)
+\`\`\`
+`,
+      specifier =>
+        Promise.resolve(
+          specifier === 'typerion:lab/peaks' ? {kind: 'notebook', snapshot: peaks} : {kind: 'missing'}
+        )
+    );
+
+    await expect
+      .element(
+        page.getByText(/in typerion:lab\/peaks is TypeScript code, such as a function or a class/).first()
+      )
+      .toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('which only TypeScript cells can import');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
   "a draft's Python cell reads a TypeScript notebook it imports, and its TypeScript cell a Python one",
   async () => {
     const typescript = await publish(`---

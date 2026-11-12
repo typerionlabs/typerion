@@ -6,6 +6,15 @@ import {checkIsNodeSpecifier} from '#/cells/nodeSpecifier.ts';
  */
 
 /** A notebook a Python or R cell imports, by its address, where the cell spells it. */
+/** A name a Python or R cell takes from a notebook it imports, where the cell writes it. */
+export type NativeImportedName = {
+  /** The notebook's address, such as `typerion:lab/peaks`. */
+  readonly specifier: string;
+  readonly name: string;
+  readonly from: number;
+  readonly to: number;
+};
+
 export type NativeNotebookImport = {
   /** The address, as a TypeScript cell writes it, such as `typerion:@milo/forecasts`. */
   readonly specifier: string;
@@ -49,6 +58,27 @@ const PYTHON_IMPORT_PATTERN = new RegExp(
   'gm'
 );
 
+/** `from typerion.<path> import a, b as c` or `import (a, b)`, with the path and what it imports. */
+const PYTHON_NAMES_PATTERN = new RegExp(
+  `^from[ \\t]+(${PREFIX}(?:\\.${PART}){2,3})[ \\t]+import[ \\t]+(\\([^)]*\\)|[^\\n#;]+)`,
+  'gm'
+);
+
+/** What makes the code after it on its line run only sometimes, in R: a function, an `if` or a loop. */
+const R_CONDITIONAL_PATTERN = /\b(?:function|if|for|while|repeat)\b|\\\(/;
+
+/** A Python comment, `#` to the line's end. */
+const PYTHON_COMMENT_PATTERN = /#[^\n]*/g;
+
+/** One name in an import's list, ahead of any `as` alias. */
+const IMPORTED_NAME_PATTERN = /[A-Za-z_][A-Za-z0-9_]*/y;
+
+/** `typerion.<path>::name`, an R cell's read of one name from another notebook. */
+const R_NAME_READ_PATTERN = new RegExp(
+  `(?<![\\w.])(${PREFIX}(?:\\.${PART}){2,3}):::?([A-Za-z.][A-Za-z0-9._]*)`,
+  'g'
+);
+
 /** `typerion.<path>::` or `:::`, the way an R cell reads another notebook. */
 const R_READ_PATTERN = new RegExp(`(?<![\\w.])(${PREFIX}(?:\\.${PART}){2,3}):::?`, 'g');
 
@@ -64,6 +94,39 @@ export function listNativeImports(source: string, language: 'python' | 'r'): rea
   const cells = language === 'python' ? listPythonCellImports(source) : listRCellImports(source);
   const notebooks = language === 'python' ? listPythonNotebookImports(source) : listRNotebookImports(source);
   return [...cells.map(name => `cell:${name}`), ...new Set(notebooks.map(entry => entry.specifier))];
+}
+
+/**
+ * Each name a Python or R cell takes from a notebook it imports by name, as the cell runs, in source
+ * order, each where it's written: a Python import at the top level, not in a function or under an
+ * `if`, and an R read outside any braces or function. A Python module imported whole, as
+ * `import typerion.lab.x as x`, names none here. Whatever runs only sometimes stays the run's to judge.
+ */
+export function listNativeImportedNames(
+  source: string,
+  language: 'python' | 'r'
+): readonly NativeImportedName[] {
+  if (language === 'r') {
+    const code = blankRStringsAndComments(source);
+    return [...code.matchAll(R_NAME_READ_PATTERN)].flatMap(match => {
+      const [whole, path = '', name = ''] = match;
+      const specifier = readNativeNotebookSpecifier(path);
+      const from = match.index + whole.length - name.length;
+      if (specifier === undefined || !checkIsRunAtTopLevel(code, match.index)) {
+        return [];
+      }
+      return [{specifier, name, from, to: from + name.length}];
+    });
+  }
+  // A comment blanked to spaces keeps every offset, and can't name or close an import's list.
+  const code = source.replaceAll(PYTHON_COMMENT_PATTERN, comment => ' '.repeat(comment.length));
+  return [...code.matchAll(PYTHON_NAMES_PATTERN)].flatMap(match => {
+    const [whole, path = '', list = ''] = match;
+    const specifier = readNativeNotebookSpecifier(path);
+    return specifier === undefined
+      ? []
+      : listPythonNames(list, match.index + whole.length - list.length, specifier);
+  });
 }
 
 /** The notebooks a Python cell imports, in source order, each where it's written. */
@@ -119,6 +182,34 @@ function readSpecifierOf(
     return `typerion:${first}/${second}`;
   }
   return undefined;
+}
+
+/**
+ * Whether R reaches `index` of `code` whenever the cell runs: outside any braces, and on a line that
+ * starts no function, `if` or loop before it.
+ */
+function checkIsRunAtTopLevel(code: string, index: number): boolean {
+  const before = code.slice(0, index);
+  const depth = before.split('{').length - before.split('}').length;
+  const line = before.slice(before.lastIndexOf('\n') + 1);
+  return depth === 0 && !R_CONDITIONAL_PATTERN.test(line);
+}
+
+/** Each name in a Python import's list, `a, b as c` or `(a, b)`, where it starts at `offset`. */
+function listPythonNames(list: string, offset: number, specifier: string): readonly NativeImportedName[] {
+  const names: NativeImportedName[] = [];
+  let position = 0;
+  for (const item of list.split(',')) {
+    const start = item.search(/[A-Za-z_]/);
+    IMPORTED_NAME_PATTERN.lastIndex = start;
+    const name = start === -1 ? undefined : IMPORTED_NAME_PATTERN.exec(item)?.[0];
+    if (name !== undefined) {
+      const from = offset + position + start;
+      names.push({specifier, name, from, to: from + name.length});
+    }
+    position += item.length + 1;
+  }
+  return names;
 }
 
 function readImport(path: string, from: number): readonly NativeNotebookImport[] {

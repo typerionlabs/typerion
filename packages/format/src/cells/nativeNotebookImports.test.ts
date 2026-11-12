@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vite-plus/test';
 
 import {
   computeNativeNotebookPath,
+  listNativeImportedNames,
   listNativeImports,
   listPythonNotebookImports,
   listRNotebookImports
@@ -58,6 +59,35 @@ describe('native notebook imports', () => {
       'cell:base',
       'typerion:lab/fits'
     ]);
+  });
+
+  it('lists the names a cell always takes from a notebook, never one a comment or a branch names', () => {
+    const python = [
+      'from typerion.lab.peaks import (peak,  # scale later (maybe)',
+      '    rows as data)',
+      'def later():',
+      '    from typerion.lab.peaks import scale',
+      'if False:',
+      '    from typerion.lab.peaks import arrow'
+    ].join('\n');
+    const r = [
+      'x <- typerion.lab.peaks::peak',
+      'f <- function(v) typerion.lab.peaks::scale(v)',
+      'g <- \\(v) typerion.lab.peaks::arrow(v)',
+      'if (FALSE) typerion.lab.peaks::model()',
+      'h <- function(v) {',
+      '  typerion.lab.peaks::helper(v)',
+      '}'
+    ].join('\n');
+
+    const pythonNames = listNativeImportedNames(python, 'python');
+    const rNames = listNativeImportedNames(r, 'r');
+
+    expect(pythonNames.map(({name, from, to}) => [name, python.slice(from, to)])).toEqual([
+      ['peak', 'peak'],
+      ['rows', 'rows']
+    ]);
+    expect(rNames.map(({name, from, to}) => [name, r.slice(from, to)])).toEqual([['peak', 'peak']]);
   });
 
   it("reads an R cell's notebook reads where they are, never in a string or a comment", () => {

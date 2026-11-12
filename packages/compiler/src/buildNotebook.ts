@@ -18,6 +18,7 @@ import type {CompileTools} from '#/compileTools.ts';
 import {readDefinitionPositions} from '#/definitionPositions.ts';
 import {readEmittedModule} from '#/emittedJavaScript.ts';
 import type {EmittedModule} from '#/emittedJavaScript.ts';
+import {computeCodeImportProbes, describeCodeImports} from '#/nativeCodeImports.ts';
 import {computeNotebookExportCatalog} from '#/notebookExportCatalog.ts';
 import {acquireNotebookImports} from '#/notebookImportAcquisition.ts';
 import {
@@ -154,13 +155,13 @@ export async function buildNotebook(
     ...imported.packageSpecifiers
   ]);
   const acquisition = readCompilers(tools).readTypeAcquisition(readLockedVersions(notebook.lock), written);
-  const {diagnostics, emitted} = await checkWithPackages(
-    tools,
-    layout.files,
-    acquisition,
-    written,
-    imported.moduleTypes
-  );
+  const codeProbes = computeCodeImportProbes(notebook.cells, acquired);
+  const programFiles =
+    codeProbes === undefined ? layout.files : new Map([...layout.files, [codeProbes.path, codeProbes.text]]);
+  const typeScript = await checkWithPackages(tools, programFiles, acquisition, written, imported.moduleTypes);
+  const codeImports = describeCodeImports(codeProbes, typeScript.diagnostics);
+  const {diagnostics} = codeImports;
+  const {emitted} = typeScript;
   const modules = new Map(
     layout.cells.map(cell => [cell.name, readEmittedModule(readEmitted(emitted, cell))] as const)
   );
@@ -180,6 +181,7 @@ export async function buildNotebook(
     ...layout.problems,
     ...pythonPackages.problems,
     ...pythonProblems,
+    ...codeImports.problems,
     ...visibility.cells,
     ...computeOrderProblems(notebook.cells, layout.cells, modules),
     ...computeEmittedProblems(layout.cells, modules),

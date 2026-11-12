@@ -859,6 +859,66 @@ describe.shuffle('buildNotebook', () => {
     ).toMatchObject([{cell: 'use', code: 'ts2339'}]);
   });
 
+  it("refuses TypeScript code a Python or R cell imports, by the checker's types, and leaves data and the undecided to the run", async () => {
+    const peaks = await publishImportNotebook(
+      [
+        '---\ntyperion: 1\n---\n',
+        '```ts {#helpers}\nexport function helper() {\n  return 1;\n}\n```',
+        [
+          '```ts {#exports}',
+          "export * from 'cell:helpers';",
+          'export const peak = 500;',
+          'export const rows = [{a: 1}];',
+          'export const anything: any = 1;',
+          'export const maybe: number | (() => number) = 1;',
+          'export const when = new Date(0);',
+          'export const record = {f: () => 1};',
+          'export function scale(x: number) {',
+          '  return x * 2;',
+          '}',
+          'export const arrow = (x: number) => x;',
+          'export class Model {}',
+          '```\n'
+        ].join('\n')
+      ].join('\n')
+    );
+    const resolve: DependencyResolver = async specifier =>
+      specifier === 'typerion:lab/peaks' ? {kind: 'notebook', snapshot: peaks} : {kind: 'missing'};
+    const python =
+      'from typerion.lab.peaks import peak, rows, anything, maybe, when, record, scale, arrow, Model, helper, missing';
+    const notebook = readNotebookFile(
+      [
+        '---\ntyperion: 1\n---\n',
+        `\`\`\`python {#reader}\n${python}\n\`\`\``,
+        '```r {#plot}\nx <- typerion.lab.peaks::peak + typerion.lab.peaks::scale(2)\n```\n'
+      ].join('\n')
+    ).notebook;
+    if (notebook === undefined) {
+      throw new Error('The fixture must read.');
+    }
+
+    const result = await buildNotebook(tools, notebook, resolve);
+    const code = result.problems.flatMap(problem =>
+      problem.kind === 'cell' && problem.code === 'typescript-code-import'
+        ? [[problem.cell, problem.range?.column, problem.message]]
+        : []
+    );
+
+    expect(code).toEqual([
+      ...['scale', 'arrow', 'Model', 'helper'].map(name => [
+        'reader',
+        python.indexOf(` ${name}`) + 2,
+        `\`${name}\` in typerion:lab/peaks is TypeScript code, such as a function or a class, and only data crosses between Python and TypeScript. Import a value it shares instead, or call it from a TypeScript cell.`
+      ]),
+      [
+        'plot',
+        'x <- typerion.lab.peaks::peak + typerion.lab.peaks::'.length + 1,
+        '`scale` in typerion:lab/peaks is TypeScript code, such as a function or a class, and only data crosses between R and TypeScript. Import a value it shares instead, or call it from a TypeScript cell.'
+      ]
+    ]);
+    expect(result.built).toBeUndefined();
+  });
+
   it("keeps the Python checker's own error for a typerion path that names no notebook", async () => {
     const notebook = readNotebookFile(
       '---\ntyperion: 1\n---\n\n```python {#fits}\nfrom typerion.Lab.core import peak\n```\n'

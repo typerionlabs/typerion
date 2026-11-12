@@ -207,14 +207,11 @@ export async function acquireNotebookImports(
       return {failure: hash};
     }
     const key = JSON.stringify([specifier, hash]);
-    const cycle = path.findIndex(owner => owner.key === key);
-    if (cycle !== -1) {
-      const cyclePath = [...path.slice(cycle), {key, specifier, hash}]
-        .map(owner => `${owner.specifier}@${owner.hash}`)
-        .join(' → ');
-      return {
-        failure: {code: 'notebook-import-cycle', message: `Published notebook import cycle: ${cyclePath}.`}
-      };
+    // A published notebook pins each import by its snapshot's hash, which covers that snapshot's own
+    // pins, and every hash is checked above, so a snapshot can't reach itself short of a SHA-256
+    // collision. The guard only keeps a broken resolver from looping.
+    if (path.some(owner => owner.key === key)) {
+      throw new Error(`The import graph reached ${specifier}@${hash} from itself.`);
     }
     const cached = acquired.get(key);
     if (cached !== undefined) {
