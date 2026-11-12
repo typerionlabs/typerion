@@ -153,8 +153,9 @@ function SettingsCorner() {
       isDisabled={!isHydrated}
       variant="quiet"
       onPress={event => {
+        // A drawer still sliding in moves under this press, and focus must not scroll it.
         if (event.target instanceof HTMLElement) {
-          event.target.focus();
+          event.target.focus({preventScroll: true});
         }
         openSettings();
       }}
