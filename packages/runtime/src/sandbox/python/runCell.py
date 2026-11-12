@@ -10,6 +10,7 @@ import asyncio
 import contextvars
 import datetime
 import gc
+import importlib
 import importlib.util
 import io
 import inspect
@@ -18,7 +19,7 @@ import sys
 import traceback
 import types
 
-from pyodide.code import eval_code_async
+from pyodide.code import eval_code_async, run_js
 from pyodide.ffi import JsException, JsProxy, jsnull, to_js
 
 import js
@@ -57,6 +58,42 @@ _notebook_modules = set()
 
 # The HTTP modules pyodide_http has routed through the browser in this interpreter.
 _http_patched = set()
+
+# Words a read of a web address that got no answer, as every language words it. The Worker sets it.
+_describe_unread = [None]
+
+# How long a fetch may wait for its response to start, in seconds. The Worker sets it.
+_url_answer_bound_s = [None]
+
+# Runs a fetch to its outcome in JavaScript, a response or a failure's name and message, so no rejection
+# has to cross into Python, and hands back an `abort` that frees its connection. The fetch keeps the
+# signal it was given. Where `AbortSignal.any` is missing, as in Safari before 17.4 by its release
+# notes, that signal alone goes to the fetch, so an abort ends the wait but leaves the connection to
+# the browser. Only the name and message cross, so
+# the error Python raises carries no `js_error`, which nothing on this path reads.
+_SETTLED_FETCH = '''(fetch) => (request, options) => {
+  const bound = new AbortController();
+  const given = options?.signal;
+  const signal = given && AbortSignal.any ? AbortSignal.any([given, bound.signal]) : (given ?? bound.signal);
+  const settled = fetch(request, {...options, signal}).then(
+    response => ({response, failure: undefined, message: undefined}),
+    error => ({response: undefined, failure: String(error?.name ?? 'Error'), message: String(error?.message ?? error)})
+  );
+  return {settled, abort: () => bound.abort()};
+}'''
+
+# What each browser's fetch says when no response came at all: a site that refuses other pages, a host
+# that can't be reached, or no connection. Each throws a TypeError, but so does a malformed request,
+# such as a bad header, which deserves its own words. So these messages, not the type, mark a read
+# that got no answer.
+_NETWORK_FAILURE_MESSAGES = frozenset((
+    # Chromium's fetch.
+    'Failed to fetch',
+    # WebKit's fetch.
+    'Load failed',
+    # Firefox's fetch.
+    'NetworkError when attempting to fetch resource.',
+))
 
 # Hears each line a cell prints, with the cell and how loud the line is. The Worker sets it.
 _printer = [lambda cell, generation, level, text: None]
@@ -829,11 +866,106 @@ def _patch_http():
     except ModuleNotFoundError:
         return
     if 'urllib' not in _http_patched:
+        import urllib.error
+
         pyodide_http.patch_urllib()
+        _word_unanswered_send('pyodide_http._urllib', urllib.error.URLError)
         _http_patched.add('urllib')
     if 'requests' not in _http_patched and importlib.util.find_spec('requests') is not None:
+        import requests
+
         pyodide_http.patch_requests()
+        _word_unanswered_send('pyodide_http._requests', requests.ConnectionError)
         _http_patched.add('requests')
+
+
+def _word_unanswered_send(module_name, error_type):
+    # pyodide_http's routes each send through the `send` they import. A read no response came back
+    # from raises the error type the route's own code raises, worded as every language words it. If a
+    # later pyodide_http moves `send`, its own behavior stays, so a URL can still be read. These
+    # synchronous reads get no bound: each browser fails one with no response at once, and an XHR
+    # timeout would cover the whole body, cutting off a large file on a slow line.
+    try:
+        module = importlib.import_module(module_name)
+    except ImportError:
+        return
+    send = getattr(module, 'send', None)
+    if send is None:
+        return
+
+    def send_or_word(request, *args, **options):
+        try:
+            return send(request, *args, **options)
+        except JsException as error:
+            if error.name != 'NetworkError':
+                raise
+            raise error_type(_describe_unread_url(getattr(request, 'url', request))) from None
+
+    module.send = send_or_word
+
+
+def configure_url_reads(describe_unread, answer_bound_ms):
+    """Word a URL read no response came back from, and route `pyfetch` through that wording."""
+    _describe_unread[0] = describe_unread
+    _url_answer_bound_s[0] = answer_bound_ms / 1000
+    _word_unanswered_pyfetch()
+
+
+def _word_unanswered_pyfetch():
+    # pyfetch raises its own AbortError for any failed fetch, with the browser's message. A fetch with
+    # no response fails as a JavaScript TypeError, unlike an abort, so only that one is worded. In
+    # WebKit a failed fetch's rejection never reaches an awaiting Python, so the fetch settles in
+    # JavaScript and hands Python its outcome. One whose response doesn't start within the bound is
+    # worded the same. The bound ends when headers arrive, so a slow body is never cut off. Any cell
+    # can call pyfetch, so this holds from the interpreter's start.
+    import pyodide.http
+    from pyodide.http import _pyfetch
+
+    fetch = getattr(_pyfetch, '_jsfetch', None)
+    original = pyodide.http.pyfetch
+    if fetch is None or 'fetcher' not in inspect.signature(original).parameters:
+        return
+
+    settled_fetch = run_js(_SETTLED_FETCH)(fetch)
+
+    async def fetch_or_word(request, options):
+        unread = JsException('TypeError', _describe_unread_url(getattr(request, 'url', request)))
+        reading = settled_fetch(request, options)
+        answer = asyncio.ensure_future(reading.settled)
+        try:
+            done, _ = await asyncio.wait({answer}, timeout=_url_answer_bound_s[0])
+        except asyncio.CancelledError:
+            reading.abort()
+            raise
+        finally:
+            # A fetch still running when its cell moves on, past the bound or stopped, settles with
+            # nobody left to tell.
+            if not answer.done():
+                answer.add_done_callback(_settle_quietly)
+        if not done:
+            reading.abort()
+            raise unread
+        outcome = answer.result()
+        if outcome.failure is None:
+            return outcome.response
+        if outcome.failure == 'TypeError' and outcome.message in _NETWORK_FAILURE_MESSAGES:
+            raise unread
+        raise JsException(outcome.failure, outcome.message)
+
+    async def pyfetch(request, /, *, fetcher=None, **options):
+        return await original(request, fetcher=fetcher or fetch_or_word, **options)
+
+    pyfetch.__doc__ = original.__doc__
+    pyodide.http.pyfetch = pyfetch
+
+
+def _settle_quietly(answer):
+    if not answer.cancelled():
+        answer.exception()
+
+
+def _describe_unread_url(url):
+    return _describe_unread[0](str(url))
 
 
 def _share_all(inputs):

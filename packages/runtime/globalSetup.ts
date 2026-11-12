@@ -104,10 +104,22 @@ const BEACON_MISSING_CSV_PATH = '/missing-stars.csv';
 
 const NOT_FOUND_STATUS = 404;
 
-/** What the beacon serves at each path it has a file for. */
-const BEACON_FILES: ReadonlyMap<string, string> = new Map([
-  [BEACON_CSV_PATH, BEACON_CSV],
-  [BEACON_PRIVATE_CSV_PATH, BEACON_CSV]
+/** A host that takes a request and never answers it. */
+const BEACON_SILENT_PATH = '/silent-stars.csv';
+
+/** A host that answers at once and sends its table slowly. */
+const BEACON_SLOW_CSV_PATH = '/slow-stars.csv';
+
+/** Longer than any short bound a test sets on a response starting, so a slow body outlasts it. */
+const SLOW_BODY_DELAY_MS = 1000;
+
+/** How the beacon answers each path of its own, apart from `/hits`. */
+const BEACON_ANSWERS: ReadonlyMap<string, (response: ServerResponse) => void> = new Map([
+  [BEACON_CSV_PATH, sendCsv],
+  [BEACON_PRIVATE_CSV_PATH, sendCsv],
+  [BEACON_MISSING_CSV_PATH, sendNotFound],
+  [BEACON_SILENT_PATH, () => undefined],
+  [BEACON_SLOW_CSV_PATH, sendCsvSlowly]
 ]);
 
 /*
@@ -207,7 +219,8 @@ function serveSandboxFile(
 /**
  * A server that answers every request empty, but for a small CSV at `/stars.csv`, and lists the paths
  * it got at `/hits`, to any page. `/private-stars.csv` serves the CSV to no page but its own, and
- * `/missing-stars.csv` answers not found.
+ * `/missing-stars.csv` answers not found. `/silent-stars.csv` never answers, and `/slow-stars.csv`
+ * sends its headers at once and the CSV after `SLOW_BODY_DELAY_MS`.
  * @sideEffect Starts a server on loopback until its `close`.
  */
 async function startBeacon(): Promise<{readonly origin: string; readonly close: () => Promise<void>}> {
@@ -234,19 +247,32 @@ function answerBeacon(path: string, response: ServerResponse, hits: string[]): v
     response.end(JSON.stringify(hits));
     return;
   }
-  if (path === BEACON_MISSING_CSV_PATH) {
-    response.statusCode = NOT_FOUND_STATUS;
-    response.end();
-    return;
-  }
-  const file = BEACON_FILES.get(path);
-  if (file !== undefined) {
-    response.setHeader('Content-Type', 'text/csv');
-    response.end(file);
+  const answer = BEACON_ANSWERS.get(path);
+  if (answer !== undefined) {
+    answer(response);
     return;
   }
   hits.push(path);
   response.end();
+}
+
+/** @sideEffect Answers `response` with the CSV. */
+function sendCsv(response: ServerResponse): void {
+  response.setHeader('Content-Type', 'text/csv');
+  response.end(BEACON_CSV);
+}
+
+/** @sideEffect Answers `response` not found. */
+function sendNotFound(response: ServerResponse): void {
+  response.statusCode = NOT_FOUND_STATUS;
+  response.end();
+}
+
+/** @sideEffect Sends `response`'s headers now and the CSV after `SLOW_BODY_DELAY_MS`. */
+function sendCsvSlowly(response: ServerResponse): void {
+  response.setHeader('Content-Type', 'text/csv');
+  response.flushHeaders();
+  setTimeout(() => response.end(BEACON_CSV), SLOW_BODY_DELAY_MS);
 }
 
 /**

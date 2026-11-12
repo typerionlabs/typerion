@@ -1,3 +1,4 @@
+import {loadPyodide} from '@typerionlabs/python/pyodide';
 import {afterEach, describe, expect, inject, test} from 'vite-plus/test';
 
 import {
@@ -10,6 +11,8 @@ import {
   startRuntime
 } from '#/runtimeHost.fixture.ts';
 import type {CellResult} from '#/runtimeHost.fixture.ts';
+import RUN_CELL from '#/sandbox/python/runCell.py?raw';
+import {describeUnreadUrl} from '#/sandbox/urlReads.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import type {RuntimeMessage} from '#/schemas/messages.ts';
 
@@ -19,6 +22,40 @@ import type {RuntimeMessage} from '#/schemas/messages.ts';
 
 /** Long enough for a fresh frame to download Pyodide from its CDN and start it. */
 const PYODIDE_TEST_TIMEOUT_MS = 90_000;
+
+/** Port 1 on loopback has nothing listening, so a read there gets no response at all. */
+const UNREACHABLE_HOST = '127.0.0.1:1';
+
+/** Past what a sentence quotes whole, so the address is cut. */
+const LONG_PATH_LENGTH = 300;
+
+const NOT_FOUND_STATUS = 404;
+
+const ADDRESSES_IMPORT = 'from cell.addresses import blocked, missing, unreachable, long, expected\n';
+
+/** Short enough that a read with no answer ends in a test, and far shorter than the slow body. */
+const TEST_ANSWER_BOUND_MS = 200;
+
+/** What each browser's fetch says when no response came, as the cell runner pins them. */
+const NETWORK_FAILURE_MESSAGES: readonly string[] = [
+  'Failed to fetch',
+  'Load failed',
+  'NetworkError when attempting to fetch resource.'
+];
+
+/** Inside the bound, so a cancelled read is still waiting on its answer. */
+const CANCEL_AFTER_S = 0.05;
+
+/** Long enough for the abandoned fetch to settle and anything it leaves behind to print. */
+const SETTLE_AFTER_S = 0.5;
+
+const PYFETCH_SAID = `from pyodide.http import AbortError, pyfetch
+try:
+    said = await (await pyfetch(address)).string()
+except AbortError as error:
+    said = str(error)
+said
+`;
 
 /*
  * Tests.
@@ -132,29 +169,100 @@ describe('Python cells, with Pyodide live from its CDN', () => {
   );
 
   test(
-    "fail with the browser's own error, for now, when a URL's host doesn't let pages read it",
+    "word a URL read no response came back from in its route's own error, and leave a 404 to the route",
     async () => {
       const runtime = startRuntime();
-      const url = JSON.stringify(`${inject('beaconOrigin')}/private-stars.csv`);
+      const blocked = `${inject('beaconOrigin')}/private-stars.csv`;
+      const missing = `${inject('beaconOrigin')}/missing-stars.csv`;
+      const unreachable = `http://${UNREACHABLE_HOST}/stars.csv`;
+      const long = `http://${UNREACHABLE_HOST}/${'a'.repeat(LONG_PATH_LENGTH)}`;
+      const expected = {
+        blocked: describeUnreadUrl(blocked),
+        unreachable: describeUnreadUrl(unreachable),
+        long: describeUnreadUrl(long),
+        missing: `status ${NOT_FOUND_STATUS}`
+      };
+      const addresses = Object.entries({blocked, missing, unreachable, long})
+        .map(([name, address]) => `${name} = ${JSON.stringify(address)}\n`)
+        .join('');
       const boundary = runtime.messages.length;
       await runAndWait(runtime, [
         {
-          name: 'private-urllib',
+          name: 'addresses',
           language: 'python',
-          source: `import urllib.request\nurllib.request.urlopen(${url})\n`
+          source: `${addresses}expected = ${JSON.stringify(expected)}\n__all__ = ['blocked', 'missing', 'unreachable', 'long', 'expected']\n`
         },
-        {name: 'private-requests', language: 'python', source: `import requests\nrequests.get(${url})\n`}
+        {
+          name: 'with-urllib',
+          language: 'python',
+          source: `import urllib.request\nimport urllib.error\n${ADDRESSES_IMPORT}def said(address):\n    try:\n        return f'status {urllib.request.urlopen(address).status}'\n    except urllib.error.URLError as error:\n        return str(error.reason)\n${checkSaid('said')}`
+        },
+        {
+          name: 'with-requests',
+          language: 'python',
+          source: `import requests\n${ADDRESSES_IMPORT}def said(address):\n    try:\n        return f'status {requests.get(address).status_code}'\n    except requests.ConnectionError as error:\n        return str(error)\n${checkSaid('said')}`
+        }
       ]);
       const results = runtime.messages.slice(boundary).flatMap(message => readCellResult(message) ?? []);
 
-      // Each browser words the failure its own way, so only what Pyodide raises is pinned. `pyfetch`
-      // isn't here: in WebKit a fetch with no response never settles, which these routes don't share.
       expect(results.map(result => [result.name, result.type === 'cell-failed' ? result.error : ''])).toEqual(
         [
-          ['private-urllib', expect.stringContaining('pyodide.ffi.JsException')],
-          ['private-requests', expect.stringContaining('pyodide.ffi.JsException')]
+          ['addresses', ''],
+          ['with-urllib', ''],
+          ['with-requests', '']
         ]
       );
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'route urllib through the browser only once a cell may read the web',
+    async () => {
+      const runtime = startRuntime();
+      const url = `${inject('beaconOrigin')}/stars.csv`;
+      const boundary = runtime.messages.length;
+      await runAndWait(runtime, [
+        {
+          name: 'plain',
+          language: 'python',
+          source: `import importlib\nopener = importlib.import_module('urllib.request').urlopen.__module__\n__all__ = ['opener']\n`
+        },
+        {
+          name: 'reads-web',
+          language: 'python',
+          source: `import urllib.request\naddress = ${JSON.stringify(url)}\nopener = urllib.request.urlopen.__module__\n__all__ = ['opener']\n`
+        }
+      ]);
+      const openers = runtime.messages
+        .slice(boundary)
+        .flatMap(
+          message =>
+            readExport(message, 'plain', 'opener') ?? readExport(message, 'reads-web', 'opener') ?? []
+        );
+
+      expect(openers).toEqual(['"urllib.request"', '"pyodide_http._urllib"']);
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'find the pinned pyodide-http and pyfetch names the URL wording wraps',
+    async () => {
+      const runtime = startRuntime();
+      const boundary = runtime.messages.length;
+      await runAndWait(runtime, [
+        {
+          name: 'wrapped-names',
+          language: 'python',
+          source: `import requests\nimport pyodide_http._requests\nimport pyodide_http._urllib\nfrom pyodide.http import _pyfetch\nimport inspect\nwanted = [(pyodide_http._urllib, 'send'), (pyodide_http._requests, 'send'), (_pyfetch, '_jsfetch')]\nmissing = ' '.join(f'{module.__name__}.{name}' for module, name in wanted if not hasattr(module, name))\nif 'fetcher' not in inspect.signature(_pyfetch.pyfetch).parameters:\n    missing += ' pyfetch(fetcher=)'\n__all__ = ['missing']\n`
+        }
+      ]);
+      const found = runtime.messages
+        .slice(boundary)
+        .flatMap(message => readExport(message, 'wrapped-names', 'missing') ?? []);
+
+      expect(found).toEqual(['""']);
     },
     PYODIDE_TEST_TIMEOUT_MS
   );
@@ -459,9 +567,131 @@ raise ModuleNotFoundError('optional metadata', name='m' * ${MAX_TEXT_LENGTH + 1}
   );
 });
 
+describe('a pyfetch with no answer', () => {
+  test(
+    'reads as unanswered past its bound, from a host that never answers, refuses or is unreachable, and keeps a slow body whole',
+    async () => {
+      const python = await loadUrlReadingPython();
+      const beacon = inject('beaconOrigin');
+      const addresses = {
+        silent: `${beacon}/silent-stars.csv`,
+        blocked: `${beacon}/private-stars.csv`,
+        unreachable: `http://${UNREACHABLE_HOST}/stars.csv`,
+        long: `http://${UNREACHABLE_HOST}/${'a'.repeat(LONG_PATH_LENGTH)}`,
+        slow: `${beacon}/slow-stars.csv`
+      };
+      const said: Record<string, unknown> = {};
+      for (const [name, address] of Object.entries(addresses)) {
+        python.globals.set('address', address);
+        said[name] = await python.runPythonAsync(PYFETCH_SAID);
+      }
+
+      expect(said).toEqual({
+        silent: describeUnreadUrl(addresses.silent),
+        blocked: describeUnreadUrl(addresses.blocked),
+        unreachable: describeUnreadUrl(addresses.unreachable),
+        long: describeUnreadUrl(addresses.long),
+        slow: 'name,peak\nsun,500\n'
+      });
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    "keeps the browser's own words for a request it refuses to send",
+    async () => {
+      const python = await loadUrlReadingPython();
+      const address = `${inject('beaconOrigin')}/stars.csv`;
+      python.globals.set('address', address);
+
+      // A browser may refuse it as pyfetch builds the request, before any fetch, or as it fetches.
+      const said = await python.runPythonAsync(`from pyodide.ffi import JsException
+from pyodide.http import AbortError, pyfetch
+try:
+    said = await (await pyfetch(address, headers={'bad header': 'x'})).string()
+except (AbortError, JsException) as error:
+    said = str(error)
+said
+`);
+
+      expect(said).not.toBe(describeUnreadUrl(address));
+      expect(said).toEqual(expect.any(String));
+      expect(said).not.toBe('');
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test.each([...NETWORK_FAILURE_MESSAGES, 'Something else went wrong'])(
+    "reads a fetch that failed with %j as unanswered only when it is a browser's network failure",
+    async message => {
+      const python = await loadUrlReadingPython(message);
+      const address = `${inject('beaconOrigin')}/stars.csv`;
+      python.globals.set('address', address);
+
+      const said = await python.runPythonAsync(PYFETCH_SAID);
+
+      expect(said).toBe(NETWORK_FAILURE_MESSAGES.includes(message) ? describeUnreadUrl(address) : message);
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'settles quietly when a cell is cancelled while it waits',
+    async () => {
+      const python = await loadUrlReadingPython();
+      const printed: string[] = [];
+      python.setStderr({batched: text => printed.push(text)});
+      python.globals.set('address', `${inject('beaconOrigin')}/silent-stars.csv`);
+
+      await python.runPythonAsync(`import asyncio, gc
+from pyodide.http import pyfetch
+waiting = asyncio.ensure_future(pyfetch(address))
+await asyncio.sleep(${CANCEL_AFTER_S})
+waiting.cancel()
+try:
+    await waiting
+except asyncio.CancelledError:
+    pass
+await asyncio.sleep(${SETTLE_AFTER_S})
+gc.collect()
+await asyncio.sleep(${SETTLE_AFTER_S})
+`);
+
+      expect(printed).toEqual([]);
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+});
+
 /*
  * Helpers.
  */
+
+/**
+ * A bare interpreter with the cell runner's URL reads, bounded at `TEST_ANSWER_BOUND_MS`. With
+ * `rejection`, every fetch fails as a TypeError with that message, as a browser's fetch would.
+ */
+async function loadUrlReadingPython(rejection?: string): Promise<Awaited<ReturnType<typeof loadPyodide>>> {
+  const python = await loadPyodide();
+  python.runPython(RUN_CELL);
+  if (rejection !== undefined) {
+    python.globals.set('rejection', rejection);
+    python.runPython(
+      "from pyodide.code import run_js\nfrom pyodide.http import _pyfetch\n_pyfetch._jsfetch = run_js('(message) => () => Promise.reject(new TypeError(message))')(rejection)"
+    );
+  }
+  const configure = python.globals.get('configure_url_reads') as (
+    describe: typeof describeUnreadUrl,
+    boundMs: number
+  ) => void;
+  configure(describeUnreadUrl, TEST_ANSWER_BOUND_MS);
+  return python;
+}
+
+/** Checks each address's answer against `expected` in the cell, raising with every one that differs. */
+function checkSaid(call: string): string {
+  return `problems = []\nfor name, address in [('blocked', blocked), ('missing', missing), ('unreachable', unreachable), ('long', long)]:\n    answer = ${call}(address)\n    if answer != expected[name]:\n        problems.append(f'{name}: {answer}')\nif problems:\n    raise AssertionError('\\n'.join(problems))\n`;
+}
 
 function readExports(result: CellResult | undefined): readonly (readonly [string, string])[] {
   if (result?.type !== 'cell-finished') {
