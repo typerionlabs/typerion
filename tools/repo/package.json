@@ -5,6 +5,9 @@
   "imports": {
     "#/*": "./src/*"
   },
+  "exports": {
+    "./tailnet": "./src/tailnet.ts"
+  },
   "scripts": {
     "test": "vp test",
     "typecheck": "tsc --noEmit"
