@@ -6,9 +6,9 @@ import {
   listenForFrameShortcuts
 } from '@typerionlabs/runtime';
 import {INK_COLORS, MORE_CONTRAST_INK_COLORS} from '@typerionlabs/runtime/theme';
-import {useMediaQuery} from '@typerionlabs/ui';
+import {PendingLabel, useMediaQuery} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
-import type {CSSProperties, ReactNode} from 'react';
+import type {ComponentProps, CSSProperties, ReactNode} from 'react';
 
 import {readFrameTheme} from '#/lib/colorScheme.ts';
 import type {PageText} from '#/runStates.ts';
@@ -26,6 +26,7 @@ type Surface = {
   readonly pageText: PageText;
 };
 type SurfacePhase = 'live' | 'waiting' | 'previous';
+type ViewPlaceholder = ComponentProps<typeof ViewFrame>['placeholder'];
 type Surfaces = {
   readonly live: Surface;
   readonly previous: Surface | undefined;
@@ -39,6 +40,9 @@ type Surfaces = {
 
 /** How a view says it hasn't drawn yet, in a box with no height of its own. */
 const NOT_DRAWN = 'Run this cell to draw its view.';
+
+/** A reader can't run a cell, so their view only says it is on its way. */
+const LOADING = 'Loading the view…';
 
 const MORE_CONTRAST = '(prefers-contrast: more)';
 
@@ -57,11 +61,17 @@ export function ViewFrame({
   sandboxOrigin,
   pageText,
   controls,
-  completedRevision
+  completedRevision,
+  placeholder
 }: {
   cellName: string;
   sandboxOrigin: string;
   pageText: PageText;
+  /**
+   * What the view says before it draws: the editor's hint to run it, a reader's loading status, or
+   * nothing when a notice beside it already says why it won't draw.
+   */
+  placeholder: 'run-hint' | 'loading' | 'none';
   /** The cell's controls, under its readout and above its caption, as a figure's controls sit. */
   controls: ReactNode;
   completedRevision: number;
@@ -100,6 +110,7 @@ export function ViewFrame({
             phase="previous"
             cellName={cellName}
             sandboxOrigin={sandboxOrigin}
+            placeholder={placeholder}
             onHeight={reportHeight}
           />
         )}
@@ -109,6 +120,7 @@ export function ViewFrame({
           phase={surfaces.previous === undefined ? 'live' : 'waiting'}
           cellName={cellName}
           sandboxOrigin={sandboxOrigin}
+          placeholder={placeholder}
           onHeight={reportHeight}
         />
       </div>
@@ -142,12 +154,14 @@ function ViewSurface({
   phase,
   cellName,
   sandboxOrigin,
+  placeholder,
   onHeight
 }: {
   surface: Surface;
   phase: SurfacePhase;
   cellName: string;
   sandboxOrigin: string;
+  placeholder: ViewPlaceholder;
   onHeight: (key: number, height: number) => void;
 }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -188,8 +202,25 @@ function ViewSurface({
         aria-hidden={phase === 'waiting' || undefined}
         tabIndex={phase === 'live' ? undefined : -1}
       />
-      {phase === 'live' && height === undefined && <p className={placeholder}>{NOT_DRAWN}</p>}
+      {phase === 'live' && height === undefined && <NotDrawn placeholder={placeholder} />}
     </>
+  );
+}
+
+function NotDrawn({placeholder}: {placeholder: ViewPlaceholder}) {
+  if (placeholder === 'none') {
+    return undefined;
+  }
+  if (placeholder === 'run-hint') {
+    return <p className={notDrawn}>{NOT_DRAWN}</p>;
+  }
+  // A status, so a screen reader that reaches the box hears what is coming rather than nothing.
+  return (
+    <p className={notDrawn} role="status">
+      <PendingLabel isPending placement="leading">
+        {LOADING}
+      </PendingLabel>
+    </p>
   );
 }
 
@@ -216,7 +247,7 @@ const viewFrame = css({
   '&[data-phase="previous"]': {pointerEvents: 'none'}
 });
 
-const placeholder = css({paddingInline: 'output', fontSize: 'note', color: 'text.muted'});
+const notDrawn = css({paddingInline: 'output', fontSize: 'note', color: 'text.muted'});
 
 const legendList = css({
   display: 'flex',

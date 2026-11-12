@@ -271,6 +271,29 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test.each([
+  {placeholder: 'loading', shown: 'Loading the view…', hidden: 'Run this cell to draw its view.'},
+  {placeholder: 'run-hint', shown: 'Run this cell to draw its view.', hidden: 'Loading the view…'}
+] as const)(
+  'before its view draws, a $placeholder frame says only "$shown"',
+  async ({placeholder, shown, hidden}) => {
+    const screen = await render(
+      <ViewFrame
+        cellName="sketch"
+        sandboxOrigin={window.location.origin}
+        pageText={{legend: [], readout: undefined, caption: undefined}}
+        controls={undefined}
+        completedRevision={0}
+        placeholder={placeholder}
+      />
+    );
+    await expect.element(screen.getByText(shown)).toBeVisible();
+    expect(screen.getByText(hidden).query()).toBeNull();
+    // A reader hears the loading status, while the editor's hint stays plain text.
+    expect(screen.getByRole('status').query() !== null).toBe(placeholder === 'loading');
+  }
+);
+
 test('legend inks follow live contrast changes and return to the default palette', async () => {
   await cdp().send('Emulation.setEmulatedMedia', {
     features: [{name: 'prefers-contrast', value: 'no-preference'}]
@@ -283,6 +306,7 @@ test('legend inks follow live contrast changes and return to the default palette
         pageText={{legend: [{ink: 'blue', label: 'water'}], readout: undefined, caption: undefined}}
         controls={undefined}
         completedRevision={0}
+        placeholder="run-hint"
       />
     );
     const entry = screen.getByRole('listitem');

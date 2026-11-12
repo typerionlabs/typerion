@@ -41,7 +41,7 @@ export function ReadCell({
   const showsCode = parts.includes('code');
   const showsOutput = parts.includes('output');
   const isShown = showsCode || showsOutput;
-  const renderView = computeViewFrame(cell, run, runtime.sandboxOrigin, runtime.runtimeKey);
+  const renderView = computeViewFrame(cell, run, runtime.sandboxOrigin, runtime.runtimeKey, 'loading');
   const canStop = useIsLongRunning(run) && cell.language === 'py';
 
   return (

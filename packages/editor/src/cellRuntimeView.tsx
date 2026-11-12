@@ -25,11 +25,15 @@ export function computeViewFrame(
   cell: Cell,
   run: CellRun,
   sandboxOrigin: string,
-  runtimeKey: number
+  runtimeKey: number,
+  placeholder: 'run-hint' | 'loading'
 ): ((controls: ReactNode) => ReactNode) | undefined {
   if (cell.shell === undefined) {
     return undefined;
   }
+  // A reader's view that won't draw has a notice beside it saying why, so it doesn't claim to be loading.
+  const isNotComing = run.status === 'skipped' || run.status === 'failed';
+  const shown = placeholder === 'loading' && isNotComing ? 'none' : placeholder;
   return controls => (
     <ViewFrame
       key={runtimeKey}
@@ -38,6 +42,7 @@ export function computeViewFrame(
       pageText={{legend: run.legend, readout: run.readout, caption: run.caption}}
       controls={controls}
       completedRevision={run.completedRevision}
+      placeholder={shown}
     />
   );
 }

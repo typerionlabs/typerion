@@ -204,6 +204,30 @@ test(
 );
 
 test(
+  'a view whose input failed says it was skipped, and never that it is still loading',
+  async () => {
+    const source = await prepare(
+      [
+        "```ts {#failing}\nexport const answer: number = (() => {\n  throw new Error('No answer.');\n})();\n```",
+        '```ts {#drawing}\n' +
+          "import {view} from 'typerion:view';\n" +
+          "import {answer} from 'cell:failing';\n" +
+          'view.textContent = String(answer);\n' +
+          '```',
+        '```html {for=drawing}\n<div data-view style="min-height: 80px"></div>\n```'
+      ].join('\n\n')
+    );
+    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    await expect
+      .element(screen.getByText('Skipped because cell failing did not finish.'), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
+    expect(screen.getByText('Loading the view…').query()).toBeNull();
+    expect(screen.getByRole('status').filter({hasText: 'Loading'}).query()).toBeNull();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
   'on a wide screen the prose runs the reading measure, centred on the same line as the views beside it',
   async () => {
     await page.viewport(WIDE_SCREEN.width, WIDE_SCREEN.height);

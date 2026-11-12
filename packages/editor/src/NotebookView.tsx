@@ -926,7 +926,7 @@ function NotebookCell({
       onTemplateChange={onTemplateChange}
       onStop={runtimeActions.onStop}
       onControlChange={runtimeActions.onControlChange}
-      renderView={computeViewFrame(row.cell, run, sandboxOrigin, runtimeKey)}
+      renderView={computeViewFrame(row.cell, run, sandboxOrigin, runtimeKey, 'run-hint')}
       figure={computeFigure(cellName, run, sandboxOrigin, figure, runtimeActions)}
       packageCost={readShownPackageCost(mode, row.cell.source, run.packageCost)}
     />
