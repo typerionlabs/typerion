@@ -29,6 +29,20 @@ const FITS: StarterCell = {
   isInError: false
 };
 
+const PLANETS: StarterCell = {
+  name: 'planet-moons',
+  language: 'data',
+  source: 'name,moons\nmars,2',
+  isInError: false
+};
+
+const HEAVY: StarterCell = {
+  name: 'heavy',
+  language: 'sql',
+  source: 'select *\nfrom cell.planet_moons\nwhere moons > 1',
+  isInError: false
+};
+
 /*
  * Tests.
  */
@@ -94,4 +108,17 @@ test.each(['export type * from "cell:types";', 'export /* shared types */ type *
 test('a value imported under a name containing type stays available to a Python starter', () => {
   const cell = {...CONFIG, source: 'import {type as ValueType} from "cell:types";\nexport {ValueType};'};
   expect(computeCellStarter('py', [cell])).toBe('from cell.config import ValueType\n\n');
+});
+
+test('a new query reads the nearest table above it, a data cell or a query, by its name as SQL writes it', () => {
+  expect(computeCellStarter('sql', [PLANETS])).toBe('select *\nfrom cell.planet_moons');
+  expect(computeCellStarter('sql', [PLANETS, HEAVY, CONFIG])).toBe('select *\nfrom cell.heavy');
+});
+
+test('a new query passes over a table in error, and starts blank with no table above it', () => {
+  expect(computeCellStarter('sql', [PLANETS, {...HEAVY, isInError: true}])).toBe(
+    'select *\nfrom cell.planet_moons'
+  );
+  expect(computeCellStarter('sql', [CONFIG, FITS])).toBe('');
+  expect(computeCellStarter('sql', [])).toBe('');
 });

@@ -1,12 +1,13 @@
 /*
  * A new cell's first lines, which never open in an error. A code cell starts by importing what the
- * nearest cell above it shares, from one with no error of its own. With none, it starts blank, which
- * runs and shows nothing.
+ * nearest cell above it shares, and a query by reading the nearest table above it, each from a cell
+ * with no error of its own. With none, it starts blank, which runs and shows nothing. An R cell reads
+ * another's names in place, as `cell.<name>::x`, so it starts blank too.
  */
 
 import {tsxLanguage} from '@codemirror/lang-javascript';
 import type {CellLanguage} from '@typerionlabs/format';
-import {listPythonExports} from '@typerionlabs/format/cells';
+import {computeSqlTableName, listPythonExports, SQL_CELL_CATALOG} from '@typerionlabs/format/cells';
 
 /*
  * Types.
@@ -50,7 +51,7 @@ export function computeCellStarter(language: CellLanguage, cellsAbove: readonly 
     return DATA_STARTER;
   }
   if (language === 'sql') {
-    return 'select * from cell.x.rows';
+    return computeQueryStarter(cellsAbove);
   }
   if (language !== 'ts' && language !== 'py') {
     return '';
@@ -71,6 +72,17 @@ export function computeCellStarter(language: CellLanguage, cellsAbove: readonly 
     shared.kind === 'type' ? `type ${shared.name}` : shared.name
   );
   return `import {${imports.join(', ')}} from 'cell:${source.name}';\n\n`;
+}
+
+/** A query that reads the nearest table above, a data cell's or another query's, whole. */
+function computeQueryStarter(cellsAbove: readonly StarterCell[]): string {
+  const table = cellsAbove
+    .toReversed()
+    .find(cell => !cell.isInError && (cell.language === 'data' || cell.language === 'sql'));
+  if (table === undefined) {
+    return '';
+  }
+  return `select *\nfrom ${SQL_CELL_CATALOG}.${computeSqlTableName(table.name)}`;
 }
 
 function listShares(cell: StarterCell): readonly SharedName[] {

@@ -46,6 +46,19 @@ const CHECKER_TIMEOUT_MS = 30_000;
 
 const TEST_TIMEOUT_MS = 60_000;
 
+/** A notebook with a table above where a cell is added, so a new query has one to read. */
+const TABLE_TEXT = `---
+typerion: 1
+title: 'Moons'
+summary: ''
+---
+
+\`\`\`csv {#planet-moons}
+name,moons
+mars,2
+\`\`\`
+`;
+
 const ORIGINAL_SOURCE = 'export const original = 42;';
 
 const LARGE_CELL_NAME = 'cell-9007199254740992';
@@ -238,7 +251,7 @@ test(
 
 test.each([
   ['R', 'r', ''],
-  ['SQL', 'sql', 'select * from cell.x.rows']
+  ['SQL', 'sql', '']
 ] as const)(
   'a new %s cell is focusable, editable and saved',
   async (label, language, starter) => {
@@ -252,6 +265,25 @@ test.each([
     const saved = await waitForSave(host, notebook => notebook.cells.at(-1)?.source.includes(edit) === true);
     const savedCell = saved.cells.at(-1);
     expect(savedCell?.language).toBe(language);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test.each([
+  ['R', TEXT, ''],
+  ['SQL', TEXT, ''],
+  ['SQL', TABLE_TEXT, 'select *\nfrom cell.planet_moons']
+] as const)(
+  'a new %s cell opens as %j, and the notebook checks with no error',
+  async (label, text, starter) => {
+    const {host, screen} = await openPage(text);
+    await userEvent.click(screen.getByRole('button', {name: `Add a ${label} cell`}));
+    await vi.waitFor(() => expect(readSource('cell-1')).toBe(starter));
+    await waitForSave(host, notebook => notebook.cells.at(-1)?.name === 'cell-1');
+
+    await expect
+      .element(screen.getByText('No type errors', {exact: true}), {timeout: CHECKER_TIMEOUT_MS})
+      .toBeVisible();
   },
   TEST_TIMEOUT_MS
 );
