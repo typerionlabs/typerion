@@ -64,6 +64,16 @@ export async function moveMouse(point: PagePoint): Promise<void> {
 }
 
 /**
+ * Rests the mouse on `element`'s middle. A test that moves the mouse here hovers here too, never with
+ * Playwright's hover, which keeps a pointer of its own that these moves leave behind, so its hover can
+ * go unseen.
+ * @sideEffect Dispatches a mouse event to the page.
+ */
+export async function hoverMouse(element: Element): Promise<void> {
+  await moveMouse(computePointAlong(element, 1 / 2));
+}
+
+/**
  * Moves a mouse to `point` and holds its left button down there.
  * @sideEffect Dispatches mouse events to the page.
  */

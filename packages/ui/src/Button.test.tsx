@@ -13,7 +13,7 @@ import {IconButton} from '#/IconButton.tsx';
 import {emulateReaderMode, READER_MODES} from '#/media.fixture.ts';
 import {NativeButton} from '#/NativeButton.tsx';
 import {expectOverlayFeedback} from '#/overlayFeedback.fixture.ts';
-import {emulateTouchScreen, moveMouse, readTouchReach} from '#/pointer.fixture.ts';
+import {emulateTouchScreen, hoverMouse, moveMouse, readTouchReach} from '#/pointer.fixture.ts';
 import {Popover} from '#/Popover.tsx';
 
 /*
@@ -259,6 +259,51 @@ test('an expanded disclosure looks like a collapsed one, since it opens nothing 
   expect(readLook('Native shown')).toBe(readLook('Native hidden'));
 });
 
+test('an insert button turns its text and edge to the accent while hovered, and goes solid while its menu is open', async ({
+  skip
+}) => {
+  skipWithoutHover(skip);
+  const screen = await render(
+    <>
+      <ExpandedButton variant="insert" />
+      <Button variant="primary">Accent</Button>
+    </>
+  );
+  const trigger = screen.getByRole('button', {name: 'Actions'}).element();
+  const accent = getComputedStyle(screen.getByRole('button', {name: 'Accent'}).element()).backgroundColor;
+  const away = {x: window.innerWidth - VIEWPORT_INSET_PX, y: window.innerHeight - VIEWPORT_INSET_PX};
+  await moveMouse(away);
+
+  expect(readEdge(trigger)).toMatchObject({borderStyle: 'dashed'});
+  expect(readEdge(trigger).color).not.toBe(accent);
+  await hoverMouse(trigger);
+  await expect
+    .poll(() => readEdge(trigger))
+    .toEqual({color: accent, borderColor: accent, borderStyle: 'dashed'});
+  await userEvent.click(trigger);
+  await moveMouse(away);
+  await expect
+    .poll(() => readEdge(trigger))
+    .toEqual({color: accent, borderColor: accent, borderStyle: 'solid'});
+});
+
+test('an unavailable insert button takes the one unavailable look', async () => {
+  const screen = await render(
+    <>
+      <Button variant="insert" isDisabled>
+        Insert
+      </Button>
+      <Button variant="secondary" isDisabled>
+        Secondary
+      </Button>
+    </>
+  );
+  const readOpacity = (name: string): string =>
+    getComputedStyle(screen.getByRole('button', {name}).element()).opacity;
+
+  expect(readOpacity('Insert')).toBe(readOpacity('Secondary'));
+});
+
 for (const pointer of ['mouse', 'touch'] as const) {
   for (const variant of ['primary', 'secondary', 'quiet'] as const) {
     test(`an expanded ${variant} button keeps its pressed feedback after a ${pointer} opens its overlay`, async () => {
@@ -329,4 +374,18 @@ function ExpandedButton({variant}: Pick<ButtonProps, 'variant'>) {
       </Popover>
     </>
   );
+}
+
+/** What an insert button changes as it acts: its text, its edge's color and its edge's line. */
+function readEdge(element: Element) {
+  const style = getComputedStyle(element);
+  return {color: style.color, borderColor: style.borderTopColor, borderStyle: style.borderTopStyle};
+}
+
+/**
+ * Skips a test that hovers where the page has no hovering pointer: on Linux headless Chromium, a page
+ * that has emulated touch, in this file or an earlier one, never reports one again.
+ */
+function skipWithoutHover(skip: (condition: boolean, note: string) => void): void {
+  skip(!matchMedia('(hover: hover)').matches, 'no hovering pointer since a touch emulation');
 }

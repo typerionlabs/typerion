@@ -189,6 +189,7 @@ export const tokens = defineTokens({
     70: {value: '17.5rem'},
     88: {value: '22rem'},
     28: {value: '7rem'},
+    30: {value: '7.5rem'},
     60: {value: '15rem'},
     64: {value: '16rem'},
     75: {value: `${SIDEBAR_REM}rem`},

@@ -3,7 +3,7 @@ import type {Ref, ReactNode} from 'react';
 import {useId, useState} from 'react';
 
 import type {NotebookAuthoring} from '#/cellAuthoring.ts';
-import {AddCellRow, CellGap} from '#/CellGap.tsx';
+import {AddCellRow, CellGap, CellGapEnd} from '#/CellGap.tsx';
 import type {CellAuthoring} from '#/CellHeading.tsx';
 import {DEFAULT_READ_PARTS} from '#/readPresentation.ts';
 import type {CellRow} from '#/state/notebook.ts';
@@ -110,10 +110,11 @@ export function CellList({
             {index < rows.length - 1 && addRefusal?.afterId === row.id && (
               <p role="alert">{addRefusal.reason}</p>
             )}
+            {index === rows.length - 1 && <CellGapEnd />}
           </li>
         ))}
       </ol>
-      <div id={addRowId} data-add-cell-row="">
+      <div id={addRowId} className={addRowPlace} data-add-cell-row="">
         <AddCellRow onAdd={kind => add(rows.at(-1)?.id, kind)} />
         {addRefusal !== undefined && addRefusal.afterId === rows.at(-1)?.id && (
           <p role="alert">{addRefusal.reason}</p>
@@ -128,3 +129,6 @@ export function CellList({
  */
 
 const cellList = css({display: 'flex', flexDirection: 'column'});
+
+/** Drawn up against the last cell's connector, past the notebook's own gap, so the line reaches it. */
+const addRowPlace = css({marginBlockStart: '-notebook'});

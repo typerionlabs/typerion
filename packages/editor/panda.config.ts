@@ -125,7 +125,7 @@ export default defineConfig({
           saveStatus: {value: '{spacing.1}'},
           // Past the far edge of what it's set against, as a note hangs under its field.
           below: {value: '{sizes.pct100}'},
-          addCell: {gap: {value: '{spacing.2}'}, top: {value: '{spacing.1}'}},
+          addCell: {gap: {value: '{spacing.2}'}},
           // A front-page section's heading, then its cards.
           libraryIndex: {gap: {value: '{spacing.3}'}},
           // The front page's New notebook, Open… and drop hint, under its lede.
@@ -175,6 +175,9 @@ export default defineConfig({
           languageDocs: {width: {value: '{sizes.96}'}, height: {value: '{sizes.75}'}},
           referenceList: {value: '{sizes.64}'},
           renameField: {value: '{sizes.58}'},
+          // An add-cell button, wide enough for the longest kind, TypeScript, so the six read as one set. On
+          // a phone it narrows so two share a line even on a folded phone's 280 px.
+          addCell: {choice: {DEFAULT: {value: '{sizes.30}'}, narrow: {value: '{sizes.28}'}}},
           // The space between two cells, which holds the + that adds one there.
           cellGap: {DEFAULT: {value: '{sizes.11}'}, coarse: {value: '{sizes.12}'}},
           tipButton: {value: '{sizes.8}'},

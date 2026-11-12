@@ -38,6 +38,9 @@ const DISABLED_FILL = {
   }
 } as const;
 
+/** An insert button's look while it acts: its text and edge in the accent. */
+const INSERT_ACTIVE = {color: 'accent', borderColor: 'accent'} as const;
+
 /** A menu or popover opened over the page, unlike a disclosure, which shows its content in place. */
 const OPENS_POPUP = '&[aria-haspopup]:not([aria-haspopup="false"])';
 
@@ -47,6 +50,8 @@ const OPENS_POPUP = '&[aria-haspopup]:not([aria-haspopup="false"])';
 
 /**
  * `primary` is the one main action in its area, `secondary` is the default, and `quiet` is text alone.
+ * `insert` adds something at its place, such as a cell: muted with a dashed edge on the page's own
+ * background, so it reads as a place to add rather than an action of the page.
  * `inline` is an icon button beside text, such as a heading's ⓘ: muted with no tint box, it turns to
  * its filled face in the text's full color while active.
  */
@@ -111,6 +116,15 @@ export const buttonRecipe = defineRecipe({
       },
       secondary: {},
       quiet: {backgroundColor: 'transparent', borderColor: 'transparent'},
+      insert: {
+        color: 'text.muted',
+        backgroundColor: 'page',
+        borderStyle: 'dashed',
+        _hover: {bgImage: 'none', ...INSERT_ACTIVE},
+        _pressed: {bgGradient: 'pressedTint', ...INSERT_ACTIVE},
+        // Its menu open, the edge goes solid as well, as an open menu's trigger stays marked.
+        _expanded: {[OPENS_POPUP]: {...INSERT_ACTIVE, borderStyle: 'solid', _hover: INSERT_ACTIVE}}
+      },
       inline: {
         color: 'text.muted',
         backgroundColor: 'transparent',

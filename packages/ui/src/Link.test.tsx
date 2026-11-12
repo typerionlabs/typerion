@@ -9,6 +9,7 @@ import {HOVER_INTENT_MS, LinkProvider} from '#/LinkProvider.tsx';
 import {
   computePointAlong,
   emulateTouchScreen,
+  hoverMouse,
   moveMouse,
   pressMouse,
   releaseMouse,
@@ -121,8 +122,8 @@ test('a link with nothing to ready its page still follows the router', async () 
       </LinkProvider>
     </>
   );
-  await userEvent.hover(screen.getByRole('link', {name: 'Alone'}));
-  await userEvent.hover(screen.getByRole('link', {name: 'Your notebooks'}));
+  await hoverMouse(screen.getByRole('link', {name: 'Alone'}).element());
+  await hoverMouse(screen.getByRole('link', {name: 'Your notebooks'}).element());
   await screen.getByRole('link', {name: 'Your notebooks'}).click();
   expect(navigate).toHaveBeenCalledWith('/notebooks', undefined);
 });
@@ -144,7 +145,7 @@ test('a disabled link, or one that leaves the app, readies nothing', async () =>
   );
   for (const name of ['Your notebooks', 'Elsewhere', 'Elsewhere too']) {
     const link = screen.getByRole('link', {name});
-    await userEvent.hover(link);
+    await hoverMouse(link.element());
     vi.advanceTimersByTime(HOVER_INTENT_MS);
     // Let go away from the link, so the press starts but never follows the link out of the test's page.
     await pressMouse(computePointAlong(link.element(), 1 / 2));

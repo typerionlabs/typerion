@@ -89,7 +89,14 @@ export function CellGap({
   return (
     <div className={gap}>
       <MenuTrigger isOpen={isChoosing} onOpenChange={changeChoosing}>
-        <IconButton id={buttonId} glyph={addGlyph} label={label} size="sm" isDisabled={!isHydrated} />
+        <IconButton
+          id={buttonId}
+          glyph={addGlyph}
+          label={label}
+          variant="insert"
+          size="sm"
+          isDisabled={!isHydrated}
+        />
         <Menu
           placement="bottom"
           aria-label={label}
@@ -111,6 +118,11 @@ export function CellGap({
   );
 }
 
+/** The connector under the last cell, which leads down to the row that adds one. */
+export function CellGapEnd() {
+  return <div className={gap} aria-hidden="true" />;
+}
+
 /** Every kind of cell side by side under the last cell. A phone wraps them in pairs. */
 export function AddCellRow({onAdd}: {readonly onAdd: (language: CellLanguage) => void}) {
   const isHydrated = useIsHydrated();
@@ -119,6 +131,7 @@ export function AddCellRow({onAdd}: {readonly onAdd: (language: CellLanguage) =>
       {CELL_KINDS.map(kind => (
         <Button
           key={kind.language}
+          variant="insert"
           className={addChoice}
           isDisabled={!isHydrated}
           aria-label={`Add a ${kind.label} cell`}
@@ -159,12 +172,11 @@ const addRow = css({
   display: 'flex',
   flexWrap: 'wrap',
   justifyContent: 'center',
-  gap: 'addCell.gap',
-  paddingBlockStart: 'addCell.top'
+  gap: 'addCell.gap'
 });
 
-/** Dashed like the connector, so the row and each gap's + read as one action. */
-const addChoice = css({borderStyle: 'dashed', color: 'text.muted', backgroundColor: 'page'});
+/** Each kind as wide as the widest, so the row reads as one set. A phone's row wraps them in pairs. */
+const addChoice = css({minWidth: 'addCell.choice', narrowDown: {minWidth: 'addCell.choice.narrow'}});
 
 /*
  * Helpers.

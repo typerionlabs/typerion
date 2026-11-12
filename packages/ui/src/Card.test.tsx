@@ -11,6 +11,8 @@ import {emulateReaderMode} from '#/media.fixture.ts';
 import {
   computePointAlong,
   emulateTouchScreen,
+  hoverMouse,
+  moveMouse,
   pressMouse,
   releaseMouse,
   tapFinger
@@ -24,6 +26,9 @@ const DESCRIPTION = 'A chart as an input, picked from the same way in every char
 
 /** Two cards side by side need twice `card.min`, 22rem, and the grid's gap between them. */
 const TWO_COLUMN_WIDTH = 2 * 22 * 16 + 12;
+
+/** Where a test parks the mouse first, so it crosses onto the card wherever an earlier test left it. */
+const PAGE_CORNER = {x: 0, y: 0};
 
 /*
  * Tests.
@@ -101,9 +106,8 @@ test('in forced colors, where tints are dropped, a hover and a press still show 
   const card = screen.getByRole('listitem').element();
   const rest = getComputedStyle(card).borderColor;
 
-  // From the page's corner, so the pointer crosses onto the card wherever an earlier test left it.
-  await userEvent.hover(document.documentElement, {position: {x: 0, y: 0}});
-  await userEvent.hover(card);
+  await moveMouse(PAGE_CORNER);
+  await hoverMouse(card);
   expect(getComputedStyle(card).borderColor).not.toBe(rest);
   const center = computePointAlong(card, 1 / 2);
   await pressMouse(center);
@@ -118,7 +122,7 @@ test('in forced colors, where tints are dropped, a hover and a press still show 
 // Last, since after a finger taps, this page registers no later mouse hover.
 test('a tap on a touch screen leaves no hover look behind', async () => {
   // A mouse resting where the card draws would hover it, whatever the finger does.
-  await userEvent.hover(document.documentElement, {position: {x: 0, y: 0}});
+  await moveMouse(PAGE_CORNER);
   await emulateTouchScreen();
   const screen = await render(
     <LinkProvider navigate={() => undefined}>
