@@ -2420,3 +2420,8 @@ export function temperatureSlider(value: number, label = 'Temperature') {
 }
 
 ```
+
+```toml {.lock}
+[npm]
+three = "0.186.1"
+```
