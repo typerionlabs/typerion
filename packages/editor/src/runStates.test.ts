@@ -39,8 +39,7 @@ const TEXT: ControlDescriptor = {
  * Tests.
  */
 
-test("a package cost leaves a run's cell states as they were, so a page that doesn't show it drops it", () => {
-  const run = applyAll([started(0)], NO_RUN);
+test("a package cost stays on its cell through a rerun that installs nothing, beside the output it doesn't move", () => {
   const cost: RuntimeMessage = {
     channel: CHANNEL,
     type: 'cell-package-cost',
@@ -49,8 +48,24 @@ test("a package cost leaves a run's cell states as they were, so a page that doe
     packages: ['dplyr'],
     bytes: 7_200_000
   };
+  const display = {kind: 'svg', markup: '<svg></svg>'} as const;
+  const finished: RuntimeMessage = {
+    channel: CHANNEL,
+    type: 'cell-finished',
+    runId: 0,
+    name: 'a',
+    durationMs: 1,
+    exports: [],
+    controls: [],
+    display
+  };
+  let run = applyAll([started(0), cost, finished], NO_RUN);
+  expect(run.cells.get('a')?.packageCost).toEqual({packages: ['dplyr'], bytes: 7_200_000});
 
-  expect(applyRuntimeMessage(run, cost)).toBe(run);
+  run = applyAll([started(1)], run);
+  expect(run.cells.get('a')).toMatchObject({status: 'running', display, packageCost: {bytes: 7_200_000}});
+  run = applyAll([{...finished, runId: 1}], run);
+  expect(run.cells.get('a')?.packageCost).toEqual({packages: ['dplyr'], bytes: 7_200_000});
 });
 
 test('a pending source never relabels an old live update before the next cell start', () => {

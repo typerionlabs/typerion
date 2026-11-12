@@ -38,6 +38,7 @@ import {NotebookHero} from '#/NotebookHero.tsx';
 import {createNotebookLanguage} from '#/notebookLanguage.ts';
 import type {LanguagePage} from '#/notebookLanguage.ts';
 import type {NotebookText} from '#/notebookText.ts';
+import {readShownPackageCost} from '#/PackageCostNote.tsx';
 import {applyProblemFix} from '#/problemFixes.ts';
 import {prepareArticleText} from '#/readerPreparation.ts';
 import {
@@ -208,6 +209,7 @@ type CellRuntimeActions = {
 
 type NotebookCellProps = {
   row: CellRow;
+  mode: NotebookMode;
   readSource: () => string;
   onDataChange: (source: string, settings: DataSettings) => void;
   onRevealProblem: (problem: CellProblem) => void;
@@ -615,6 +617,7 @@ export function NotebookView({
   const renderCell = (row: CellRow, cell: Cell, cellAuthoring: CellAuthoring): ReactNode => (
     <NotebookCell
       row={row}
+      mode={mode}
       onDataChange={(source, settings) => {
         dispatch(dataCellChanged({id: row.id, source, settings}));
         handleSourceChange(cell.name, source);
@@ -847,6 +850,7 @@ function CheckLine({runs, onRetry}: {runs: RunStore; onRetry: () => void}) {
  */
 function NotebookCell({
   row,
+  mode,
   readSource,
   onDataChange,
   onRevealProblem,
@@ -870,7 +874,6 @@ function NotebookCell({
     addedProblems.query,
     addedProblems.packages
   ]);
-  const edits = cell.isEditedSinceRun === true ? 'edited' : 'unedited';
   const notebookExports = useNotebookExports(row.cell, cell);
   return (
     <CellView
@@ -890,7 +893,7 @@ function NotebookCell({
       onRevealProblem={onRevealProblem}
       run={run}
       runBlock={cell.runBlock}
-      edits={edits}
+      edits={readCellEdits(cell.isEditedSinceRun)}
       notebookExports={notebookExports}
       links={links}
       authoring={authoring}
@@ -901,8 +904,13 @@ function NotebookCell({
       onControlChange={runtimeActions.onControlChange}
       renderView={computeViewFrame(row.cell, run, sandboxOrigin, runtimeKey)}
       figure={computeFigure(cellName, run, sandboxOrigin, figure, runtimeActions)}
+      packageCost={readShownPackageCost(mode, row.cell.source, run.packageCost)}
     />
   );
+}
+
+function readCellEdits(isEditedSinceRun: boolean): 'edited' | 'unedited' {
+  return isEditedSinceRun ? 'edited' : 'unedited';
 }
 
 /** The compiler's problems, then each added one's, while it read the source the compiler checked. */

@@ -1,6 +1,6 @@
 import '#/index.css';
 import {writeNotebookFile, type CellLanguage} from '@typerionlabs/format';
-import type {ControlValue} from '@typerionlabs/runtime';
+import type {ControlValue, RuntimeMessage} from '@typerionlabs/runtime';
 import {emulateTouchScreen} from '@typerionlabs/ui/testing/pointer';
 import {useState} from 'react';
 import {Provider} from 'react-redux';
@@ -41,6 +41,16 @@ vi.mock('#/cellEditorView.ts', async original => {
 /*
  * Constants.
  */
+
+/** A first run's download, heavy enough for its note to show. */
+const PACKAGE_COST: RuntimeMessage = {
+  channel: 'typerion-runtime',
+  type: 'cell-package-cost',
+  name: 'plot',
+  ecosystem: 'cran',
+  packages: ['dplyr'],
+  bytes: 7_200_000
+};
 
 /** A Python cell that reads a TypeScript cell's export, and one whose loop never ends. */
 const NOTEBOOK = `---
@@ -776,6 +786,43 @@ test('a cell with controls and no view draws them where it always has, in its ou
   expect(controls.element().nextElementSibling).toBe(result);
 });
 
+test('a package cost note on a first run moves nothing above the output, and stays through a rerun', async () => {
+  const runs = createRunStore();
+  const screen = await render(<CostCell runs={runs} />);
+  const section = screen.getByRole('region', {name: 'Output of cell plot'});
+  runs.update(run => [readStarted(0), PACKAGE_COST].reduce(applyRuntimeMessage, run));
+  const note = await readNote(section);
+  const sectionTop = section.element().getBoundingClientRect().top;
+
+  runs.update(run => applyRuntimeMessage(run, readFinished(0)));
+  const figure = screen.getByTestId('figure');
+  await expect.element(figure).toBeVisible();
+  expect(section.element().getBoundingClientRect().top).toBe(sectionTop);
+  const figureTop = figure.element().getBoundingClientRect().top;
+
+  runs.update(run => applyRuntimeMessage(run, readStarted(1)));
+  expect(await readNote(section)).toBe(note);
+  runs.update(run => applyRuntimeMessage(run, readFinished(1)));
+  expect(await readNote(section)).toBe(note);
+  expect(figure.element().getBoundingClientRect().top).toBe(figureTop);
+});
+
+test('a package cost arriving after output is drawn lands below it', async () => {
+  const runs = createRunStore();
+  runs.update(run => [readStarted(0), readFinished(0)].reduce(applyRuntimeMessage, run));
+  const screen = await render(<CostCell runs={runs} />);
+  const figure = screen.getByTestId('figure');
+  await expect.element(figure).toBeVisible();
+  const figureTop = figure.element().getBoundingClientRect().top;
+
+  runs.update(run => applyRuntimeMessage(run, PACKAGE_COST));
+  const note = await readNote(screen.getByRole('region', {name: 'Output of cell plot'}));
+  expect(figure.element().getBoundingClientRect().top).toBe(figureTop);
+  expect(note.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    figure.element().getBoundingClientRect().bottom
+  );
+});
+
 /*
  * Helpers.
  */
@@ -873,6 +920,65 @@ function FixableCell({
       />
     </Provider>
   );
+}
+
+/** An R cell whose figure is drawn while its run has a display, with the package cost its run reported. */
+function CostCell({runs}: {runs: RunStore}) {
+  const [store] = useState(createEditorStore);
+  const run = useCellRun(runs, 'plot');
+  const cell = {name: 'plot', language: 'r' as const, source: 'library(dplyr)'};
+  return (
+    <Provider store={store}>
+      <CellView
+        cell={cell}
+        notebookExports={undefined}
+        problems={[]}
+        run={run}
+        runBlock={undefined}
+        edits="unedited"
+        renderView={undefined}
+        figure={run.display === undefined ? undefined : <div data-testid="figure" style={{height: 120}} />}
+        packageCost={run.packageCost}
+        links={IDLE_LINKS}
+        authoring={IDLE_AUTHORING}
+        onStop={() => undefined}
+        onControlChange={() => undefined}
+        renderSource={links => (
+          <CellEditor
+            cell={cell}
+            readSource={() => cell.source}
+            problems={[]}
+            checkedSource={undefined}
+            links={links}
+          />
+        )}
+      />
+    </Provider>
+  );
+}
+
+/** The package cost note inside `section`, once it shows. */
+async function readNote(section: Locator): Promise<Element> {
+  const note = section.getByText(/the first time a reader runs this cell/);
+  await expect.element(note).toBeVisible();
+  return note.element();
+}
+
+function readStarted(runId: number): RuntimeMessage {
+  return {channel: 'typerion-runtime', type: 'cell-started', runId, name: 'plot'};
+}
+
+function readFinished(runId: number): RuntimeMessage {
+  return {
+    channel: 'typerion-runtime',
+    type: 'cell-finished',
+    runId,
+    name: 'plot',
+    durationMs: 1,
+    exports: [],
+    controls: [],
+    display: {kind: 'svg', markup: '<svg></svg>'}
+  };
 }
 
 function TextCell({

@@ -32,6 +32,13 @@ const WEBR_CORE_FILES = ['webr.mjs', 'webr-worker.js', 'R.js', 'R.wasm', 'libRbl
 /** Long enough to download webR from its CDN and start R. */
 const WEBR_TEST_TIMEOUT_MS = 120_000;
 
+/** A run's first and last message, with the package cost between them. */
+const RUN_BOUNDS: ReadonlySet<RuntimeMessage['type']> = new Set([
+  'cell-started',
+  'cell-package-cost',
+  'cell-finished'
+]);
+
 /*
  * Tests.
  */
@@ -776,6 +783,12 @@ attached <- require(name, character.only = TRUE, quietly = TRUE)`
         ['greets', ['glue']]
       ]);
       expect(costs).toEqual([['greets', ['glue'], true]]);
+      // The editor draws the note under output it already holds, so the cost must come inside the run.
+      expect(
+        messages.flatMap(message =>
+          RUN_BOUNDS.has(message.type) && 'name' in message && message.name === 'greets' ? [message.type] : []
+        )
+      ).toEqual(['cell-started', 'cell-package-cost', 'cell-finished']);
       const glue = reported[0]?.[1].glue;
       if (glue === undefined) {
         throw new Error("The run didn't report glue.");

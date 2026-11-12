@@ -25,6 +25,9 @@ import type {TextRunOutput} from '#/textTemplate.ts';
 
 export type RunSources = ReadonlyMap<string, NonNullable<CellRun['textSource']>>;
 
+/** What a cell's first run downloaded for its packages, and which packages brought it. */
+export type PackageCost = {readonly packages: readonly string[]; readonly bytes: number};
+
 export type CellRun = {
   readonly status: 'idle' | 'running' | 'finished' | 'failed' | 'skipped';
   /** The host's monotonic execution start, shared by author and reader Stop deadlines. */
@@ -59,6 +62,11 @@ export type CellRun = {
   readonly caption: string | undefined;
   /** The figure the cell's last run shows, which stays up while the cell runs again. */
   readonly display: DisplayValue | undefined;
+  /**
+   * What the cell's first run downloaded for its packages, which stays through every later run, since
+   * a run that installs nothing reports nothing.
+   */
+  readonly packageCost: PackageCost | undefined;
   /** The rows a reader picked from the cell's table, as their `revision`th change. */
   readonly picks: TablePicks;
   /** Whether the reader stopped the run, which its failure then says instead of the runtime's words. */
@@ -125,6 +133,7 @@ export const IDLE_RUN: CellRun = {
   readout: undefined,
   caption: undefined,
   display: undefined,
+  packageCost: undefined,
   picks: {rowIds: [], revision: 0, dropped: 0},
   stop: 'none',
   next: undefined
@@ -297,6 +306,11 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
       );
     case 'run-finished':
       return finishRunSources(run, message.runId);
+    case 'cell-package-cost':
+      return updateCell(run, message.name, cell => ({
+        ...cell,
+        packageCost: {packages: message.packages, bytes: message.bytes}
+      }));
     case 'uncaught':
       return {...run, uncaught: message.error};
     default:

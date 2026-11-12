@@ -15,7 +15,8 @@ import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
 import {NotebookExportsBadge} from '#/NotebookExportsBadge.tsx';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
-import type {CellRun} from '#/runStates.ts';
+import {PackageCostNote} from '#/PackageCostNote.tsx';
+import type {CellRun, PackageCost} from '#/runStates.ts';
 import {createStatusSettler} from '#/statusSettler.ts';
 import type {StatusPhase} from '#/statusSettler.ts';
 import {TextProse} from '#/TextProse.tsx';
@@ -57,6 +58,8 @@ export function CellView(props: {
   readonly renderView: ((controls: ReactNode) => ReactNode) | undefined;
   /** The frame the cell's figure draws in, which its exports' list doesn't repeat as text. */
   readonly figure: ReactNode | undefined;
+  /** What the cell's first run downloaded for its packages, shown to its author only. */
+  readonly packageCost?: PackageCost | undefined;
   readonly onRevealProblem?: (problem: CellProblem) => void;
   readonly dataActions?: DataGridActions | undefined;
   readonly authoring: CellAuthoring;
@@ -81,6 +84,7 @@ export function CellView(props: {
     notebookExports,
     renderView,
     figure,
+    packageCost,
     onRevealProblem,
     dataActions,
     authoring,
@@ -111,6 +115,7 @@ export function CellView(props: {
           runBlock={runBlock}
           renderView={renderView}
           figure={figure}
+          packageCost={packageCost}
           onControlChange={onControlChange}
         />
       </div>
@@ -125,6 +130,7 @@ function CellOutputArea({
   runBlock,
   renderView,
   figure,
+  packageCost,
   onControlChange
 }: {
   readonly cellName: string;
@@ -132,6 +138,7 @@ function CellOutputArea({
   readonly runBlock: string | undefined;
   readonly renderView: ((controls: ReactNode) => ReactNode) | undefined;
   readonly figure: ReactNode | undefined;
+  readonly packageCost: PackageCost | undefined;
   readonly onControlChange: (controlId: number, value: ControlValue) => void;
 }) {
   const controls =
@@ -151,6 +158,8 @@ function CellOutputArea({
         {renderView?.(controls)}
         <CellOutput run={run} figure={figure} />
       </OutputBoundary>
+      {/* Last, so the output an author already sees never moves when the note arrives after a rerun. */}
+      <PackageCostNote cost={packageCost} />
     </section>
   );
 }
