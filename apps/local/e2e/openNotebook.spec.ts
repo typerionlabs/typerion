@@ -429,7 +429,8 @@ test('a repeated choice while the file is being read creates only one draft', as
       return text;
     };
   }, FILE_NAME);
-  await gotoHydrated(page, '/');
+  // Chosen as soon as the server's markup draws the picker, before the page hydrates.
+  await page.goto('/', {waitUntil: 'commit'});
   await chooseNotebook(page, NOTEBOOK_TEXT);
   await expect(page.getByRole('status')).toHaveText(`Opening ${FILE_NAME}…`);
   await expect(notebookPicker(page)).toBeDisabled();

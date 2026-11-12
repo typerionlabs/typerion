@@ -305,10 +305,16 @@ function useNotebookOpening(owner: OpeningOwner, openingRef: RefObject<boolean>)
     }
   });
   const {reset: resetOpening} = opening;
+  // The owner whose opening is shown. Effects run again for the same owner, as StrictMode does on mount,
+  // so only a new owner resets an opening, such as one a file chosen before hydration started.
+  const shownOwner = useRef<OpeningOwner | undefined>(undefined);
   useLayoutEffect(() => {
     currentOwner.current = owner;
-    openingRef.current = false;
-    resetOpening();
+    if (shownOwner.current !== owner) {
+      shownOwner.current = owner;
+      openingRef.current = false;
+      resetOpening();
+    }
     return () => {
       currentOwner.current = undefined;
     };

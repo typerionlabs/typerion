@@ -1,9 +1,12 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile} from '@typerionlabs/format';
+import {act, StrictMode} from 'react';
+import {hydrateRoot} from 'react-dom/client';
+import {renderToString} from 'react-dom/server';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {userEvent} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {createDeferred} from '#/async.fixture.ts';
@@ -420,6 +423,55 @@ test('a pending Open notebook import cannot navigate a later visit to the same r
     readNotebookFile(SAMPLE_OPENING.text).notebook
   );
   await expect.element(screen.getByRole('heading', {name: host.paths.edit(next[0]!.id)})).toBeVisible();
+});
+
+test('a notebook chosen before the page hydrates says it is opening and opens once', async () => {
+  const store = createBrowserStore();
+  const before = await store.list();
+  const host: EditorHost = {...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}), store};
+  const query = new QueryClient();
+  const fileName = 'early.typerion.md';
+  const held = holdFileText(fileName);
+  // The app hydrates in StrictMode, which runs each effect twice on mount, as a remount would.
+  const app = (
+    <StrictMode>
+      <AppProvider host={host} queryClient={query}>
+        <Route host={host} />
+      </AppProvider>
+    </StrictMode>
+  );
+  const container = document.createElement('div');
+  container.innerHTML = renderToString(app);
+  document.body.append(container);
+  const roots: {unmount: () => void}[] = [];
+  onTestFinished(async () => {
+    held.release();
+    await waitForMutations(query);
+    held.restore();
+    await act(async () => {
+      for (const root of roots) {
+        root.unmount();
+      }
+    });
+    container.remove();
+    for (const item of await store.list()) {
+      if (!before.some(earlier => earlier.id === item.id)) {
+        await store.remove(item.id);
+      }
+    }
+  });
+  const picker = container.querySelector<HTMLInputElement>('input[type="file"]');
+
+  await userEvent.upload(
+    page.elementLocator(picker!),
+    new File([SAMPLE_OPENING.text], fileName, {type: 'text/markdown'})
+  );
+  roots.push(await act(async () => hydrateRoot(container, app)));
+
+  await expect.element(page.getByRole('status')).toHaveTextContent(`Opening ${fileName}…`);
+  held.release();
+  await waitForMutations(query);
+  expect((await store.list()).length).toBe(before.length + 1);
 });
 
 test('a notebook dropped anywhere on the page opens as a new draft', async () => {
