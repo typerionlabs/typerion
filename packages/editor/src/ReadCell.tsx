@@ -21,7 +21,11 @@ import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
 import type {ArticleCell, ReaderRuntime} from '#/types/reader.ts';
 import {css} from '#styled-system/css/index.js';
 
-/** One live cell, without an editing surface or author controls. */
+/**
+ * One live cell, without an editing surface or author controls, as an article and Preview show it. A
+ * view or a figure shows itself and none of the cell's exports, and a cell with controls shows them in
+ * place of its exports, as the editor's Edit mode doesn't: an author there still sees every export.
+ */
 export function ReadCell({
   entry,
   prepared,
@@ -135,7 +139,7 @@ function ReadOutput({
     onMatchRows: match => runtime.onMatchRows(cell.name, match),
     onControlChange: (controlId, value) => runtime.onControlChange(cell.name, controlId, value)
   });
-  const controls =
+  const cellControls =
     run.controls.length === 0 ? undefined : (
       <CellControls
         cellName={cell.name}
@@ -143,6 +147,14 @@ function ReadOutput({
         onChange={(controlId, value) => runtime.onControlChange(cell.name, controlId, value)}
       />
     );
+  // A view lays its controls out under its frame itself. Others run as wide as what they drive.
+  const controlsWidth = figure === undefined ? 'prose' : 'figure';
+  const controls = cellControls !== undefined && renderView === undefined && (
+    <div className={controlsArea} data-width={controlsWidth}>
+      {cellControls}
+    </div>
+  );
+  const showsValues = renderView === undefined && figure === undefined && cellControls === undefined;
   return (
     <div className={outputArea}>
       <OutputBoundary
@@ -158,9 +170,9 @@ function ReadOutput({
         ]}
       >
         <ReadProse entry={entry} prepared={prepared} output={run.text} marks={marks} />
-        {renderView === undefined && controls}
-        {renderView?.(controls)}
-        <ReadRunResult cell={cell} run={run} figure={figure} />
+        {controls}
+        {renderView?.(cellControls)}
+        <ReadRunResult cell={cell} run={run} figure={figure} showsValues={showsValues} />
       </OutputBoundary>
       <ReadRunActions cellName={cell.name} run={run} canStop={canStop} runtime={runtime} />
     </div>
@@ -170,11 +182,14 @@ function ReadOutput({
 function ReadRunResult({
   cell,
   run,
-  figure
+  figure,
+  showsValues
 }: {
   readonly cell: ArticleCell['cell'];
   readonly run: CellRun;
   readonly figure: ReactNode;
+  /** Whether the cell's exports show, which only a cell with no view, figure or controls does. */
+  readonly showsValues: boolean;
 }) {
   if (cell.language !== 'md' && (run.status === 'idle' || run.status === 'skipped')) {
     return undefined;
@@ -182,9 +197,7 @@ function ReadRunResult({
   return (
     <>
       {figure}
-      {cell.language !== 'md' && (
-        <ReadValues run={run} hasFigure={figure !== undefined} cellName={cell.name} />
-      )}
+      {cell.language !== 'md' && showsValues && <ReadValues run={run} cellName={cell.name} />}
       {run.logs.length > 0 && <ConsoleLogList run={run} />}
     </>
   );
@@ -287,22 +300,13 @@ function ReadProblems({problems, run}: {readonly problems: readonly CellProblem[
   );
 }
 
-function ReadValues({
-  run,
-  hasFigure,
-  cellName
-}: {
-  readonly run: CellRun;
-  readonly hasFigure: boolean;
-  readonly cellName: string;
-}) {
-  const values = hasFigure ? run.exports.filter(entry => entry.name !== 'default') : run.exports;
-  if (values.length === 0) {
+function ReadValues({run, cellName}: {readonly run: CellRun; readonly cellName: string}) {
+  if (run.exports.length === 0) {
     return undefined;
   }
   return (
     <dl className={valuesList} aria-label={`Values of cell ${cellName}`}>
-      {values.map(entry => (
+      {run.exports.map(entry => (
         <div className={valueRow} key={entry.name}>
           <dt className={valueName}>{entry.name}</dt>
           <dd>{entry.preview}</dd>
@@ -338,6 +342,13 @@ const outputArea = css({
   paddingInline: 'output'
 });
 const proseArea = css({width: 'fill', maxWidth: 'readableColumn', marginInline: 'auto'});
+/** As wide as the prose, or as the figure the controls drive, and centred under either. */
+const controlsArea = css({
+  width: 'fill',
+  maxWidth: 'readableColumn',
+  marginInline: 'auto',
+  '&[data-width=figure]': {maxWidth: 'splitColumn'}
+});
 const hiddenFrame = css({srOnly: true, pointerEvents: 'none'});
 const actions = css({display: 'flex', gap: 'cell.gap'});
 const problemList = css({paddingInline: 'output', fontSize: 'note', color: 'danger'});

@@ -728,9 +728,9 @@ window.parent.postMessage({type: ${JSON.stringify(bodyMessage)}, identity}, ${JS
     await expect
       .element(page.getByRole('textbox', {name: 'Source of cell controls'}))
       .not.toBeInTheDocument();
-    const values = page.getByLabelText('Values of cell controls', {exact: true});
-    await expect.element(values.getByText('7', {exact: true})).toBeVisible();
+    // A reader sees a cell's controls in place of its exports, so the slider carries its live value.
     await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('7');
+    expect(page.getByLabelText('Values of cell controls', {exact: true}).query()).toBeNull();
     await expect
       .element(
         page
@@ -742,7 +742,7 @@ window.parent.postMessage({type: ${JSON.stringify(bodyMessage)}, identity}, ${JS
     expect(evaluations.size).toBe(1);
 
     await nudgeAmount(1);
-    await expect.element(values.getByText('8', {exact: true})).toBeVisible();
+    await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('8');
     await userEvent.click(mode.getByRole('radio', {name: 'Edit', exact: true}));
     await waitForExport('controls', 'seen', '8');
     await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('8');
@@ -854,9 +854,6 @@ test(
     await expect.poll(readSavedCells, {timeout: LOAD_TIMEOUT_MS}).toEqual(notebook.cells);
     await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
     await expect.element(screen.getByRole('slider', {name: 'Amount'})).toHaveValue('7');
-    await expect
-      .element(screen.getByLabelText('Values of cell controls', {exact: true}).getByText('7', {exact: true}))
-      .toBeVisible();
   },
   TEST_TIMEOUT_MS
 );

@@ -93,6 +93,8 @@ test(
           'export const observed = amount.get() + ledger.starts * 100;\n' +
           'export const sourceStarts = ledger.sourceStarts;\n' +
           '```',
+        // A cell with controls shows its controls, not its exports, so its values reach the page as prose.
+        '<!-- cell said -->\n\nObserved ${cell.probe.observed}, source starts ${cell.probe.sourceStarts}.',
         '<!-- cell distance -->\n\n' + LONG_PROSE,
         '```ts {#dependency read=""}\nexport const answer = 41;\n```',
         '```ts {#later}\n' +
@@ -105,12 +107,11 @@ test(
       ].join('\n\n')
     );
     const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
-    await waitForValue('probe', 'observed', '1');
+    await expectProse('Observed 1, source starts 0.');
     const later = screen.getByRole('listitem', {name: 'Cell later', exact: true}).element();
     expect(later.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
     await nudgeAmount(1);
-    await waitForValue('probe', 'observed', '2');
-    await waitForValue('probe', 'sourceStarts', '0');
+    await expectProse('Observed 2, source starts 0.');
     expect(readValue('later', 'reached')).toBeUndefined();
 
     window.scrollBy({
@@ -121,7 +122,7 @@ test(
     expect(later.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
     screen.getByRole('slider', {name: 'Amount'}).element().scrollIntoView({block: 'center'});
     await nudgeAmount(1);
-    await waitForValue('probe', 'observed', '103');
+    await expectProse('Observed 103, source starts 0.');
   },
   TEST_TIMEOUT_MS
 );
@@ -129,24 +130,24 @@ test(
 test.each(['source', 'origin'] as const)(
   'replacing the immutable %s discards a same-name cell’s old values and chosen control',
   async replacement => {
-    const source = await prepare(sliderCell(2, 7));
-    const nextSource = replacement === 'source' ? await prepare(sliderCell(4, 11)) : source;
+    const source = await prepare(withTotal(sliderCell(2, 7)));
+    const nextSource = replacement === 'source' ? await prepare(withTotal(sliderCell(4, 11))) : source;
     const nextOrigin = replacement === 'origin' ? REPLACEMENT_ORIGIN : SANDBOX_ORIGIN;
     const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
-    await waitForValue('measure', 'total', '14');
+    await expectProse('Total 14.');
     await nudgeAmount(3);
-    await waitForValue('measure', 'total', '35');
+    await expectProse('Total 35.');
     await expect.element(screen.getByRole('slider', {name: 'Amount'})).toHaveValue('5');
     const retiredRuntime = screen.getByTitle('Notebook runtime', {exact: true}).element();
 
     await screen.rerender(<NotebookReader source={nextSource} sandboxOrigin={nextOrigin} />);
     await expect.poll(() => retiredRuntime.isConnected).toBe(false);
-    await waitForValue('measure', 'total', replacement === 'source' ? '44' : '14');
+    await expectProse(replacement === 'source' ? 'Total 44.' : 'Total 14.');
     await expect
       .element(screen.getByRole('slider', {name: 'Amount'}))
       .toHaveValue(replacement === 'source' ? '4' : '2');
     await nudgeAmount(1);
-    await waitForValue('measure', 'total', replacement === 'source' ? '55' : '21');
+    await expectProse(replacement === 'source' ? 'Total 55.' : 'Total 21.');
   },
   TEST_TIMEOUT_MS
 );
@@ -257,6 +258,77 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test(
+  'a view shows its drawing and controls and none of its exports, its controls no wider than the figure, centred under it',
+  async () => {
+    await page.viewport(WIDE_SCREEN.width, WIDE_SCREEN.height);
+    const source = await prepare(
+      [
+        '```ts {#drawing}\n' +
+          "import {slider} from 'typerion:input';\n" +
+          "import {view} from 'typerion:view';\n" +
+          "export const temperature = slider({label: 'Temperature', min: 0, max: 10, step: 1, value: 5});\n" +
+          'export const peak = temperature.get() * 100;\n' +
+          'view.textContent = `Peak ${peak}`;\n' +
+          '```',
+        '```html {for=drawing}\n<div data-view style="min-height: 80px"></div>\n```'
+      ].join('\n\n')
+    );
+    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    const frame = screen.getByTitle('View of cell drawing', {exact: true});
+    await expectViewFrameText(frame, 'Peak 500');
+    const slider = screen.getByRole('slider', {name: 'Temperature'});
+    await expect.element(slider).toBeVisible();
+
+    expect(screen.getByLabelText('Values of cell drawing').query()).toBeNull();
+    const row = screen.getByLabelText('Controls of cell drawing').element().getBoundingClientRect();
+    const drawn = frame.element().getBoundingClientRect();
+    expect(row.width).toBeLessThanOrEqual(readSizePx('split-column'));
+    expect(row.left + row.width / 2).toBeCloseTo(drawn.left + drawn.width / 2, 0);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a cell with controls and no table shows its controls in place of its exports, no wider than the prose',
+  async () => {
+    await page.viewport(WIDE_SCREEN.width, WIDE_SCREEN.height);
+    const source = await prepare(
+      [`<!-- cell opening -->\n\n${LONG_PROSE.slice(0, 400)}`, sliderCell(3, 7)].join('\n\n')
+    );
+    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    const slider = screen.getByRole('slider', {name: 'Amount'});
+    await expect.element(slider).toBeVisible();
+
+    expect(screen.getByLabelText('Values of cell measure').query()).toBeNull();
+    const controls = screen.container
+      .querySelector('[data-cell="measure"] [data-width]')!
+      .getBoundingClientRect();
+    const prose = screen.container.querySelector('[data-text-prose]')!.getBoundingClientRect();
+    expect(controls.width).toBeLessThanOrEqual(readReadingMeasurePx());
+    expect(controls.left + controls.width / 2).toBeCloseTo(prose.left + prose.width / 2, 0);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a data cell shows its table alone, and a plain cell its values',
+  async () => {
+    const source = await prepare(
+      [
+        '```csv {#rows}\nname,kelvin\nRigel,12100\nBetelgeuse,3600\n```',
+        '```ts {#answer}\nexport const answer = 42;\n```'
+      ].join('\n\n')
+    );
+    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+
+    await expect.element(screen.getByRole('group', {name: 'Table of cell rows'})).toBeVisible();
+    await waitForValue('answer', 'answer', '42');
+    expect(screen.getByLabelText('Values of cell rows').query()).toBeNull();
+  },
+  TEST_TIMEOUT_MS
+);
+
 /*
  * Helpers.
  */
@@ -270,8 +342,13 @@ function readAverageCharacterPx(element: Element): number {
 
 /** The reading measure in pixels, as the design system's token sets it at this page's text size. */
 function readReadingMeasurePx(): number {
+  return readSizePx('readable-column');
+}
+
+/** A design-system size in pixels, at this page's text size. */
+function readSizePx(token: string): number {
   const probe = document.createElement('div');
-  probe.style.width = 'var(--ty-sizes-readable-column)';
+  probe.style.width = `var(--ty-sizes-${token})`;
   document.body.append(probe);
   const width = probe.getBoundingClientRect().width;
   probe.remove();
@@ -321,6 +398,15 @@ function readValue(cellName: string, exportName: string): string | undefined {
   const values = document.querySelector(`[aria-label="Values of cell ${cellName}"]`);
   const term = [...(values?.querySelectorAll('dt') ?? [])].find(item => item.textContent === exportName);
   return term?.nextElementSibling?.textContent ?? undefined;
+}
+
+/** A slider cell followed by the prose line that says its total. */
+function withTotal(cell: string): string {
+  return `${cell}\n\n<!-- cell said -->\n\nTotal \${cell.measure.total}.`;
+}
+
+async function expectProse(text: string): Promise<void> {
+  await expect.element(page.getByText(text, {exact: true}), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
 }
 
 async function waitForValue(cellName: string, exportName: string, value: string): Promise<void> {
