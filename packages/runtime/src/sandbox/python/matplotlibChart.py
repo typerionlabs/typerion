@@ -37,6 +37,10 @@ class _ChartDataRefused(ValueError):
     """A figure's plotted values that can't become a table, said in the reader's words."""
 
 
+# A figure that draws can still hold values its axes can't name, such as a missing date on a date axis.
+_UNREADABLE_DATA = "This chart's data can't be shown: its plotted values couldn't be read."
+
+
 def configure_chart_runtime(config):
     """@sideEffect Fix the chart font and palette inputs for this interpreter."""
     global _chart_config
@@ -314,6 +318,9 @@ def _attach_chart_rows(owner, figure, display):
         rows = _matplotlib_rows(figure)
     except _ChartDataRefused as refusal:
         display['dataError'] = str(refusal)
+        return
+    except Exception:
+        display['dataError'] = _UNREADABLE_DATA
         return
     if not rows:
         return

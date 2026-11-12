@@ -297,7 +297,15 @@ __all__ = ['outcome']`
           'plotted',
           "ax.set_xlabel('step')\nax.plot(range(12000), [step * 2 for step in range(12000)], label='twice')"
         ),
-        plottedCell('clashing', "ax.set_xlabel('value')\nax.set_ylabel('value')\nax.plot([1], [2])")
+        plottedCell('clashing', "ax.set_xlabel('value')\nax.set_ylabel('value')\nax.plot([1], [2])"),
+        plottedCell(
+          'missingDate',
+          "import numpy as np\nax.plot(np.array(['2025-05-28', 'NaT', '2025-05-30'], dtype='datetime64[D]'), [1, 2, 3])"
+        ),
+        plottedCell(
+          'missingCategory',
+          "line, = ax.plot(['a', 'b'], [1, 2])\nline.set_xdata([0, float('nan')])"
+        )
       ]);
       const plotted = readFinished(runtime, 'plotted').display;
       if (plotted?.kind !== 'svg' || plotted.data === undefined) {
@@ -324,6 +332,15 @@ __all__ = ['outcome']`
         dataError: "This chart's data can't be shown: two columns are named value."
       });
       expect(clashing).not.toHaveProperty('data');
+      // A value the axes can't name keeps the chart and says only its data is missing.
+      for (const cellName of ['missingDate', 'missingCategory']) {
+        const display = readFinished(runtime, cellName).display;
+        expect(display, cellName).toMatchObject({
+          kind: 'svg',
+          dataError: "This chart's data can't be shown: its plotted values couldn't be read."
+        });
+        expect(display?.kind === 'svg' ? display.markup : '', cellName).toContain('<svg');
+      }
     },
     PYODIDE_TEST_TIMEOUT_MS
   );
