@@ -17,6 +17,7 @@ import {
 
 const CENTER_ALONG = 0.5;
 const VIEWPORT_INSET_PX = 1;
+const HOVERING_DEVICE = '(hover: hover)';
 
 /*
  * Helpers.
@@ -41,7 +42,8 @@ export async function expectOverlayFeedback({
   const readFeedback = (): string => getComputedStyle(button)[property];
   const away = {x: window.innerWidth - VIEWPORT_INSET_PX, y: window.innerHeight - VIEWPORT_INSET_PX};
   let expected: string | undefined;
-  if (treatment === 'hover') {
+  // Hover paints only where the device hovers, so elsewhere there is no hover look to match.
+  if (treatment === 'hover' && matchMedia(HOVERING_DEVICE).matches) {
     // An earlier test may have left the mouse on this spot, and a hover that doesn't move enters nothing.
     await moveMouse(away);
     await userEvent.hover(trigger);
