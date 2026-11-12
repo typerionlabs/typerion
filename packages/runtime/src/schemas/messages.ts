@@ -356,7 +356,13 @@ export const hostMessageSchema = v.variant('type', [
       dependencies: v.optional(capturedGraphSchema),
       cells: runCellsSchema,
       moduleUrlByPackage: moduleUrlByPackageSchema,
-      packageStores: v.optional(packageStoresSchema)
+      packageStores: v.optional(packageStoresSchema),
+      /**
+       * The lock's `[data]` table, which every file a cell of the run reads must be in. It's plain text
+       * to SHA-256 here, not the lock's path rule, because it travels from the host to the sandbox and the
+       * host checks it with that rule before it sends a run.
+       */
+      files: v.record(textSchema, sha256Schema)
     }),
     v.check(run => {
       const names = new Set(run.cells.map(cell => cell.name));
@@ -471,6 +477,21 @@ export const hostMessageSchema = v.variant('type', [
     channel: channelSchema,
     type: v.literal('tick'),
     deltaMs: v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(MAX_TICK_MS))
+  }),
+  /** One of the notebook's files, answering `read-data-file`, with its bytes transferred. */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('data-file'),
+    requestId: requestIdSchema,
+    path: textSchema,
+    answer: v.variant('outcome', [
+      v.strictObject({outcome: v.literal('file'), sha256: sha256Schema, bytes: v.instance(ArrayBuffer)}),
+      v.strictObject({outcome: v.literal('moved')}),
+      v.strictObject({outcome: v.literal('refused'), message: errorSchema}),
+      v.strictObject({outcome: v.literal('mismatch')}),
+      v.strictObject({outcome: v.literal('unlisted')}),
+      v.strictObject({outcome: v.literal('too-large')})
+    ])
   })
 ]);
 
@@ -690,11 +711,24 @@ export const chartRedrawnMessageSchema = v.pipe(
   )
 );
 
+/**
+ * Asks the host for one of the notebook's files, by its path in the lock of run `runId`. The host takes
+ * the file's SHA-256 from that lock, never from the sandbox.
+ */
+const readDataFileMessageSchema = v.strictObject({
+  channel: channelSchema,
+  type: v.literal('read-data-file'),
+  requestId: requestIdSchema,
+  runId: runIdSchema,
+  /** Plain text, not the lock's path rule: the host only looks it up in the lock it already checked. */
+  path: textSchema
+});
+
 /** The transport keeps retired async messages separate from the public semantic event. */
 export const runtimeEnvelopeSchema = v.pipe(
   v.strictObject({
     channel: channelSchema,
-    event: v.union([runtimeMessageSchema, chartRedrawnMessageSchema]),
+    event: v.union([runtimeMessageSchema, chartRedrawnMessageSchema, readDataFileMessageSchema]),
     generation: v.optional(runIdSchema)
   }),
   v.check(envelope => {
@@ -771,6 +805,8 @@ export type PackageEcosystem = (typeof PACKAGE_ECOSYSTEMS)[number];
 export type LaneCell = v.InferOutput<typeof pythonCellSchema> | v.InferOutput<typeof rCellSchema>;
 
 export type HostMessage = v.InferOutput<typeof hostMessageSchema>;
+
+export type ReadDataFileMessage = v.InferOutput<typeof readDataFileMessageSchema>;
 
 export type SqlCheckProblem = v.InferOutput<typeof sqlCheckProblemSchema>;
 

@@ -1,3 +1,4 @@
+import {computeSha256} from '@typerionlabs/python/hash';
 import * as v from 'valibot';
 import {afterEach, describe, expect, inject, onTestFailed, test, vi} from 'vite-plus/test';
 import {commands} from 'vitest/browser';
@@ -10,6 +11,7 @@ import {
   createTableQueries,
   MAX_MESSAGES_PER_SECOND
 } from '#/createRuntimeHost.ts';
+import type {FileAnswer} from '#/createRuntimeHost.ts';
 import {listenForFrameHeight} from '#/frameHeight.ts';
 import {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX} from '#/frames.ts';
 import {
@@ -28,7 +30,12 @@ import {LOOP_STOPPED_MESSAGE} from '#/sandbox/loopCheck.ts';
 import {PACKAGE_INDEX_URL} from '#/sandbox/r/rPackages.ts';
 import type {RunDependencies} from '#/schemas/capturedGraph.ts';
 import {MAX_FRAME_HEIGHT} from '#/schemas/limits.ts';
-import {EXPORT_PREVIEW_MS, MAX_DROP_CELLS, runtimeEnvelopeSchema} from '#/schemas/messages.ts';
+import {
+  EXPORT_PREVIEW_MS,
+  MAX_DROP_CELLS,
+  RUNTIME_CHANNEL,
+  runtimeEnvelopeSchema
+} from '#/schemas/messages.ts';
 import type {FrameTheme, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 import type {TableQuery} from '#/schemas/tables.ts';
 import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '#/theme.ts';
@@ -323,6 +330,15 @@ describe('createLatestCheck', () => {
 });
 
 describe('createRuntimeHost', () => {
+  test("never sends a run whose files break the lock's path rule", () => {
+    const runtime = startRuntime();
+    const cells = [{name: 'root', javascript: 'export const value = 1;'}];
+    expect(() => runtime.host.run(cells, undefined, {files: {'data/../secret.csv': 'a'.repeat(64)}})).toThrow(
+      "The run's files can't be read: `data/../secret.csv` has an empty"
+    );
+    expect(runtime.host.run(cells, undefined, {files: {'data/stars.csv': 'a'.repeat(64)}})).toBe(0);
+  });
+
   test('refuses malformed graphs and direct dependency drops without changing the current run', () => {
     const runtime = startRuntime();
     const cells = [
@@ -420,7 +436,7 @@ describe('createRuntimeHost', () => {
     "%s's sandbox checks R packages against webR's index without starting R, and not once disposed",
     async (_host, packageStores) => {
       await commands.watchRequests();
-      const runtime = startRuntime(SANDBOX_ORIGIN, 'light', packageStores);
+      const runtime = startRuntime(SANDBOX_ORIGIN, 'light', {packageStores});
       expect(await runtime.host.checkRPackages(['glue'])).toEqual({outcome: 'unchecked'});
       await runtime.waitFor(message => message.type === 'ready');
 
@@ -4164,9 +4180,139 @@ __all__ = ['answer']`
   );
 });
 
+describe("a cell reading its notebook's files", () => {
+  test('asks the store at the version the page holds when the cell reads, so a save mid-run that keeps the file still reads it', async () => {
+    const bytes = new TextEncoder().encode('name,Vega');
+    const sha256 = await computeSha256(bytes.slice(), 'hex');
+    const page = {version: 'opened'};
+    const versionsAsked: string[] = [];
+    const readDataFile = vi.fn((_sha256: string) => {
+      versionsAsked.push(page.version);
+      return Promise.resolve<FileAnswer>({kind: 'file', bytes: bytes.slice()});
+    });
+    const runtime = startRuntime(SANDBOX_ORIGIN, 'light', {readDataFile});
+
+    const finished = runWithFiles(runtime, {'data/stars.csv': sha256}, [
+      {
+        name: 'stars',
+        javascript:
+          "await new Promise(resolve => setTimeout(resolve, 50));\nexport const text = await (await fetch('data/stars.csv')).text();"
+      }
+    ]);
+    // The page's own autosave, made while the cell waits, keeps the file's entry and moves the version.
+    page.version = 'saved';
+    const results = await finished;
+
+    expect(results.map(result => readExport(result, 'stars', 'text'))).toEqual(['"name,Vega"']);
+    expect(versionsAsked).toEqual(['saved']);
+  });
+
+  test('TypeScript reads a listed file by either spelling, from a store asked once, in no message the page hears', async () => {
+    const bytes = new TextEncoder().encode('name,Vega');
+    const sha256 = await computeSha256(bytes.slice(), 'hex');
+    const readDataFile = vi.fn((_sha256: string) =>
+      Promise.resolve<FileAnswer>({kind: 'file', bytes: bytes.slice()})
+    );
+    const runtime = startRuntime(SANDBOX_ORIGIN, 'light', {readDataFile});
+
+    const results = await runWithFiles(runtime, {'data/stars.csv': sha256}, [
+      {
+        name: 'stars',
+        javascript:
+          "const name = 'stars';\nexport const plain = await (await fetch('data/stars.csv')).text();\nexport const dotted = await (await fetch(`./data/${name}.csv`)).text();"
+      }
+    ]);
+
+    expect(
+      results.map(result => [readExport(result, 'stars', 'plain'), readExport(result, 'stars', 'dotted')])
+    ).toEqual([['"name,Vega"', '"name,Vega"']]);
+    expect(readDataFile.mock.calls).toEqual([[sha256]]);
+    expect(runtime.messages.map(message => message.type as string)).not.toContain('read-data-file');
+  });
+
+  test('a cell that declares its own fetch or console keeps it in a run that carries files', async () => {
+    const bytes = new TextEncoder().encode('Vega');
+    const sha256 = await computeSha256(bytes.slice(), 'hex');
+    const runtime = startRuntime(SANDBOX_ORIGIN, 'light', {
+      readDataFile: () => Promise.resolve({kind: 'file', bytes: bytes.slice()})
+    });
+
+    const results = await runWithFiles(runtime, {'data/stars.csv': sha256}, [
+      {name: 'own-fetch', javascript: "const fetch = () => 'mine';\nexport const fetched = fetch();"},
+      {
+        name: 'own-console',
+        javascript:
+          "const console = {log: () => undefined};\nconsole.log('quiet');\nexport const text = await (await fetch('data/stars.csv')).text();"
+      }
+    ]);
+
+    expect(
+      results.flatMap(result =>
+        [
+          readExport(result, 'own-fetch', 'fetched') ?? [],
+          readExport(result, 'own-console', 'text') ?? []
+        ].flat()
+      )
+    ).toEqual(['"mine"', '"Vega"']);
+  });
+
+  test('a page with no store refuses a listed file, and the host answers a forged request only for its own lock', async () => {
+    const runtime = startRuntime();
+    const forged = `const outcome = await new Promise(resolve => {
+  addEventListener('message', event => {
+    if (event.data?.type === 'data-file' && event.data.requestId === 999) {
+      resolve(event.data.answer.outcome);
+    }
+  });
+  parent.postMessage({channel: '${RUNTIME_CHANNEL}', event: {channel: '${RUNTIME_CHANNEL}', type: 'read-data-file', requestId: 999, runId: 0, path: 'data/secret.csv'}}, '*');
+});
+export {outcome};`;
+
+    const results = await runWithFiles(runtime, {'data/stars.csv': 'a'.repeat(64)}, [
+      {name: 'listed', javascript: "await fetch('data/stars.csv');"},
+      {name: 'unlisted', javascript: "await fetch('data/moons.csv');"},
+      {name: 'package', javascript: "await globalThis.fetch('data/stars.csv');"},
+      {name: 'miscased', javascript: "await fetch('data/Stars.csv');"},
+      {name: 'forged', javascript: forged}
+    ]);
+
+    expect(Object.fromEntries(results.map(result => [result.name, readFirstLine(result)]))).toEqual({
+      listed: "Error: `data/stars.csv` couldn't be read. A published page can't read a notebook's files yet.",
+      unlisted: 'Error: This notebook has no file `data/moons.csv`.',
+      package:
+        "Error: A package can't read `data/stars.csv` itself. Read it with `await fetch('data/stars.csv')` and pass the text to the package.",
+      miscased:
+        "Error: This cell reads `data/Stars.csv`, but the notebook's file is `data/stars.csv`. Write the path as `data/stars.csv`.",
+      forged: '"unlisted"'
+    });
+  });
+});
+
 /*
  * Helpers.
  */
+
+/** @sideEffect Runs the cells with the lock's `files`, and returns their results once the run finishes. */
+async function runWithFiles(
+  runtime: Runtime,
+  files: Readonly<Record<string, string>>,
+  cells: readonly RunCell[]
+): Promise<readonly CellResult[]> {
+  const runId = runtime.host.run(cells, new Map(), {files});
+  await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+  return runtime.messages.flatMap(message => {
+    const result = readCellResult(message);
+    return result !== undefined && 'runId' in result && result.runId === runId ? [result] : [];
+  });
+}
+
+/** A failed cell's error without its stack, or a finished cell's first export. */
+function readFirstLine(result: CellResult): string | undefined {
+  if (result.type === 'cell-failed') {
+    return result.error.split('\n')[0];
+  }
+  return result.type === 'cell-finished' ? result.exports[0]?.preview : undefined;
+}
 
 async function expectReaderFileFailedChoice(
   runtime: Runtime,

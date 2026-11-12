@@ -6,7 +6,7 @@
 import {inject} from 'vite-plus/test';
 
 import {createRuntimeHost} from '#/createRuntimeHost.ts';
-import type {RuntimeHost} from '#/createRuntimeHost.ts';
+import type {FileAnswer, RuntimeHost} from '#/createRuntimeHost.ts';
 import type {FrameTheme, PackageStores, RuntimeMessage} from '#/schemas/messages.ts';
 
 /*
@@ -43,11 +43,17 @@ export const disposers: (() => void)[] = [];
  * Helpers.
  */
 
-/** @sideEffect Adds a frame to the page, and its removal to the test's teardown. */
+/**
+ * `readDataFile` is the store's read of the notebook's files, absent for a page with no store.
+ * @sideEffect Adds a frame to the page, and its removal to the test's teardown.
+ */
 export function startRuntime(
   sandboxOrigin = SANDBOX_ORIGIN,
   theme: FrameTheme = 'light',
-  packageStores?: PackageStores
+  options: {
+    readonly packageStores?: PackageStores;
+    readonly readDataFile?: (sha256: string) => Promise<FileAnswer>;
+  } = {}
 ): Runtime {
   const frame = document.createElement('iframe');
   document.body.append(frame);
@@ -66,7 +72,7 @@ export function startRuntime(
         waiter.resolve(message);
       }
     },
-    {theme, packageStores}
+    {theme, packageStores: options.packageStores, readDataFile: options.readDataFile}
   );
   disposers.push(() => {
     host.dispose();

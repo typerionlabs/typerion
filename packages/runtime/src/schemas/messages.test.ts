@@ -100,6 +100,7 @@ describe('initial lazy cells', () => {
     runId: 0,
     cellGenerations: [{name: 'deferred', generation: 0}],
     cells: [{name: 'deferred', javascript: 'export const answer = 7;'}],
+    files: {},
     moduleUrlByPackage: {}
   };
 
@@ -200,6 +201,7 @@ describe('control checkpoint messages', () => {
       channel: RUNTIME_CHANNEL,
       type: 'run',
       runId: 0,
+      files: {},
       moduleUrlByPackage: {},
       cellGenerations: [{name: 'panel', generation: 0}],
       cells: [{name: 'panel', javascript: '', restoreControls: [saved]}]
@@ -255,6 +257,7 @@ describe('runtime transport envelopes', () => {
       channel: RUNTIME_CHANNEL,
       type: 'run',
       runId: 0,
+      files: {},
       moduleUrlByPackage: {},
       cells: [{name: '__proto__', javascript: ''}]
     };
@@ -488,6 +491,7 @@ describe('run messages with package stores', () => {
     runId: 0,
     cellGenerations: [],
     cells: [],
+    files: {},
     moduleUrlByPackage: {}
   };
 

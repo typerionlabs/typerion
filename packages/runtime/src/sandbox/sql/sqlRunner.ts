@@ -9,6 +9,8 @@ import {listSqlTableMentions, SQL_CELL_CATALOG} from '@typerionlabs/format/cells
 import type {SqlTableMention} from '@typerionlabs/format/cells';
 import * as v from 'valibot';
 
+import {checkIsDataPath, normalizeDataPath} from '#/sandbox/dataFiles.ts';
+import type {DataFileReader} from '#/sandbox/dataFiles.ts';
 import {readTransportPick} from '#/sandbox/pickTransport.ts';
 import {checkIsSignal} from '#/sandbox/signals.ts';
 import {loadSqlDatabase} from '#/sandbox/sql/duckdb.ts';
@@ -45,7 +47,9 @@ export type SqlRunner = {
     source: string,
     tables: Readonly<Record<string, unknown>>,
     parameters: Readonly<Record<string, unknown>>,
-    signal: AbortSignal
+    signal: AbortSignal,
+    /** The notebook's files, which a query reads by their paths, such as `FROM 'data/stars.csv'`. */
+    files?: DataFileReader
   ) => Promise<readonly TableRow[]>;
   /** Binds a query against empty stand-ins of `tables` without running it, in turn with every run. */
   readonly check: (source: string, tables: SqlCheckTables, signal: AbortSignal) => Promise<SqlCheckAnswer>;
@@ -94,9 +98,23 @@ const NON_SELECT_SERIALIZATION = {
   message: 'Only SELECT statements can be serialized to json!'
 };
 
+/** How DuckDB 1.32.0 says a table function found no file, which names the path or pattern it read. */
+const MISSING_FILES = /^No files found that match the pattern "(.+)"$/;
+
+/** The one wildcard DuckDB-wasm reads in a registered file's name: any run of characters, `/` included. */
+const GLOB_WILDCARD = '*';
+
+const REGEXP_SPECIAL = /[.*+?^${}()|[\]\\/]/g;
+
+/** A path is registered under each spelling a query used, with or without `./`. */
+const SPELLINGS_PER_PATH = 2;
+
 /*
  * Schemas.
  */
+
+/** DuckDB-wasm's error for a statement it couldn't bind, as JSON in the error's message. */
+const ioErrorSchema = v.looseObject({exception_type: v.literal('IO'), exception_message: v.string()});
 
 const syntaxResultSchema = v.variant('error', [
   v.looseObject({error: v.literal(false)}),
@@ -170,13 +188,13 @@ export function createSqlRunner(): SqlRunner {
     return untilAborted(operation, [signal, lifetime.signal]);
   };
   return {
-    run: (source, tables, parameters, signal) => {
+    run: (source, tables, parameters, signal, files) => {
       const values = readValues(parameters);
       const inputs = readValues(tables);
       return enqueue(signal, (opened, generation) => {
         const failure: QueryFailure = {hasError: false, error: undefined, cleanupError: undefined};
         return Promise.race([
-          runQuery(opened, source, inputs, values, signal, failure, error => {
+          runQuery(opened, source, inputs, values, signal, failure, files, error => {
             failGeneration(generation, error);
             opened.dispose();
           }),
@@ -234,6 +252,7 @@ async function runQuery(
   parameters: Readonly<Record<string, unknown>>,
   signal: AbortSignal,
   failure: QueryFailure,
+  files: DataFileReader | undefined,
   retire: (error: Error) => void
 ): Promise<readonly TableRow[]> {
   const {connection} = opened;
@@ -259,7 +278,7 @@ async function runQuery(
     resources.isAttached = true;
     await bindInputTables(opened, bindings, resources, signal);
     await bindParameters(connection, parameters, resources, signal);
-    await runSourceStatements(opened, source, rewritten, parameters, signal);
+    await runSourceStatements(opened, source, rewritten, parameters, signal, {files, resources});
     const plans = await describeResult(connection, signal);
     result = await readResult(connection, plans, signal);
   } catch (error) {
@@ -467,22 +486,123 @@ async function checkPickStatements(
   await readSelectSyntax(opened.connection, rewriteSqlParameters(source, parameters), signal);
 }
 
-/** @sideEffect Validates the script with DuckDB before executing any authored statement. */
+/**
+ * Validates the script with DuckDB before executing any authored statement, and registers the
+ * notebook's files it reads.
+ * @sideEffect Registers files in `resources`, and runs the statements.
+ */
 async function runSourceStatements(
   opened: Opened,
   source: string,
   rewritten: string,
   parameters: Readonly<Record<string, unknown>>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  reads: {readonly files: DataFileReader | undefined; readonly resources: QueryResources}
 ): Promise<void> {
   await validateSourceScript(opened.connection, rewritten, signal);
   signal.throwIfAborted();
   const tokens = await opened.database.tokenize(source);
   const statements = splitStatements(source, tokens);
+  if (reads.files !== undefined && reads.files.listPaths().length > 0) {
+    for (const statement of statements) {
+      await registerDataFiles(
+        opened,
+        rewriteSqlParameters(statement, parameters),
+        reads.files,
+        reads.resources,
+        signal
+      );
+    }
+  }
   const prepared = await prepareSourceStatements(opened.connection, statements, parameters, source, signal);
   for (const statement of prepared) {
     await sendStatement(opened.connection, statement, signal);
   }
+}
+
+/**
+ * Registers each of the notebook's files the statement reads, which DuckDB names as it binds it: a path
+ * it reads in place of a table, a path a table function such as `read_csv` found no file at, or a
+ * pattern such as `data/*.csv`. Each round registers a file not yet registered or ends, so the lock's
+ * size bounds it. A name DuckDB can't bind for another reason is left for the run to report.
+ * @sideEffect Registers file buffers, and adds them to `resources`.
+ */
+async function registerDataFiles(
+  opened: Opened,
+  statement: string,
+  files: DataFileReader,
+  resources: QueryResources,
+  signal: AbortSignal
+): Promise<void> {
+  const rounds = files.listPaths().length * SPELLINGS_PER_PATH;
+  for (let round = 0; round < rounds; round += 1) {
+    const names = await listStatementFiles(opened.connection, statement);
+    const fresh = names
+      .flatMap(name => planDataFiles(name, files))
+      .filter(file => !resources.files.has(file.name));
+    if (fresh.length === 0) {
+      return;
+    }
+    for (const file of fresh) {
+      signal.throwIfAborted();
+      const bytes = await files.read(file.name);
+      if (!resources.files.has(file.name)) {
+        // DuckDB-wasm transfers the buffer to its Worker, so it gets a copy of the shared bytes.
+        await opened.database.registerFileBuffer(file.name, bytes.slice());
+        resources.files.add(file.name);
+      }
+    }
+  }
+}
+
+async function listStatementFiles(
+  connection: AsyncDuckDBConnection,
+  statement: string
+): Promise<readonly string[]> {
+  try {
+    return await connection.getTableNames(statement);
+  } catch (error) {
+    const pattern = readMissingFilePattern(error);
+    return pattern === undefined ? [] : [pattern];
+  }
+}
+
+function readMissingFilePattern(error: unknown): string | undefined {
+  if (!(error instanceof Error)) {
+    return undefined;
+  }
+  const parsed = v.safeParse(ioErrorSchema, parseJson(error.message));
+  return parsed.success ? MISSING_FILES.exec(parsed.output.exception_message)?.[1] : undefined;
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The files `name` reads, each under the name DuckDB looks it up by. A pattern reads every listed path
+ * it matches as DuckDB-wasm matches a registered file's name, where `*` is the only wildcard.
+ */
+function planDataFiles(name: string, files: DataFileReader): readonly {readonly name: string}[] {
+  const pattern = normalizeDataPath(name);
+  if (!pattern.includes(GLOB_WILDCARD)) {
+    return checkIsDataPath(name) ? [{name}] : [];
+  }
+  const spelling = name.slice(0, name.length - pattern.length);
+  const matcher = new RegExp(
+    `^${pattern
+      .split(GLOB_WILDCARD)
+      .map(part => part.replace(REGEXP_SPECIAL, '\\$&'))
+      .join('.*')}$`
+  );
+  return files
+    .listPaths()
+    .filter(path => matcher.test(path))
+    .map(path => ({name: `${spelling}${path}`}));
 }
 
 async function validateSourceScript(

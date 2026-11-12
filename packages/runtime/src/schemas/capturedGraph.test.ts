@@ -50,6 +50,7 @@ const run = {
     {name: 'root', generation: 0},
     {name: 'private', generation: 1}
   ],
+  files: {},
   moduleUrlByPackage: {},
   dependencies: graph
 };

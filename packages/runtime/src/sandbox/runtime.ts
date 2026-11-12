@@ -32,12 +32,14 @@ import {
   listCellPackages,
   RUNTIME_BRIDGE_KEY
 } from '#/sandbox/cellModules.ts';
-import type {RerunCause} from '#/sandbox/cellModules.ts';
+import type {PreludeBinding, RerunCause} from '#/sandbox/cellModules.ts';
 import {createChartPick} from '#/sandbox/chartSelection.ts';
 import type {ChartPickOptions} from '#/sandbox/chartSelection.ts';
 import type {ControlPlacer} from '#/sandbox/controls.ts';
 import {createControlSession, createImportedPlacer} from '#/sandbox/controlSession.ts';
 import type {ControlSession} from '#/sandbox/controlSession.ts';
+import {createDataFiles} from '#/sandbox/dataFiles.ts';
+import type {DataFileReader} from '#/sandbox/dataFiles.ts';
 import {readPackageLoadFailure} from '#/sandbox/display/loadFailure.ts';
 import {describeOversizedFigure} from '#/sandbox/figures.ts';
 import {formatError, formatLogArgument, formatPreview} from '#/sandbox/formatValue.ts';
@@ -150,6 +152,7 @@ type PendingRun = {
   dependencies: RunDependencies | undefined;
   readonly moduleUrlByPackage: Readonly<Record<string, string>>;
   readonly packageStores: PackageStores | undefined;
+  readonly files: Readonly<Record<string, string>>;
 };
 
 type LaneStep = Extract<CellStep, LaneCell>;
@@ -239,6 +242,9 @@ type CellRun = {
 
 type RunScope = CellRun['scope'] & {readonly stopEffects: () => void};
 
+/** Whose cell a step is: the notebook's own, or one of a notebook it imports. */
+type FileOwner = 'notebook' | 'imported';
+
 /*
  * Constants.
  */
@@ -262,6 +268,19 @@ const CELL_IMPORT_PREFIX = 'cell:';
 /** An imported notebook's cell, named by its notebook's address and snapshot, never by its own name. */
 const OWNED_CELL_PREFIX = 'typerion:_/';
 const BUILT_IN_MODULES = Object.entries(BUILT_IN_EXPORTS);
+
+/**
+ * What a cell's module reads from its prelude, most first. Only the engine's parser knows every way a
+ * cell can declare a top-level name, so each set that fails to link drops a name the cell may declare.
+ */
+const PRELUDE_BINDINGS: readonly (readonly PreludeBinding[])[] = [['console'], []];
+
+const FILE_PRELUDE_BINDINGS: readonly (readonly PreludeBinding[])[] = [
+  ['console', 'fetch'],
+  ['console'],
+  ['fetch'],
+  []
+];
 
 /** Bound now, so a cell that replaces its `console` methods can't intercept the runtime's own logs. */
 const NATIVE_CONSOLE = Object.fromEntries(
@@ -291,7 +310,8 @@ const HOST_MESSAGE_HANDLERS: {
       tableSelections.setMatch(message.cellName, message.match, message.revision)
     ),
   'stop-cell': message => stopLaneCell(message.cellName),
-  'drop-cells': message => dropCells(message.names)
+  'drop-cells': message => dropCells(message.names),
+  'data-file': message => dataFiles.answer(message)
 };
 
 const LANE_LANGUAGES = {
@@ -490,14 +510,22 @@ const logQueue = createLogQueue((name, generation, entries, omitted) =>
   postMessageToHost({type: 'cell-log', name, entries: [...entries], omitted}, generation)
 );
 
+/** The notebook's files, asked of the host, which the page's own `fetch` is guarded from reading. */
+const dataFiles = createDataFiles(request => {
+  const event = {...request, channel: RUNTIME_CHANNEL, type: 'read-data-file' as const};
+  window.parent.postMessage({channel: RUNTIME_CHANNEL, event}, parentOrigin);
+}, window.fetch.bind(window));
+
 installLoopCheck();
+dataFiles.guardFetch(window);
 Object.defineProperty(globalThis, RUNTIME_BRIDGE_KEY, {
   value: {
     beginBody: (cellName: string, runKey: number) => readCellRun(cellName, runKey).beginBody(),
     readModule: (cellName: string, runKey: number, specifier: string) =>
       readCellRun(cellName, runKey).readModule(specifier),
     readSharedValues: (cellName: string) => exportsByCell.get(cellName)?.values,
-    createConsole: createCellConsole
+    createConsole: createCellConsole,
+    fetch: dataFiles.fetch
   }
 });
 setEffectErrorHandler(error => postToHost({type: 'uncaught', error: describeError(error)}));
@@ -1156,7 +1184,8 @@ function queueNotebook(message: Extract<HostMessage, {readonly type: 'run'}>): v
     heldCells: message.heldCells ?? NO_CELL_NAMES,
     dependencies: message.dependencies,
     moduleUrlByPackage: message.moduleUrlByPackage,
-    packageStores: message.packageStores
+    packageStores: message.packageStores,
+    files: message.files
   };
   pendingRuns.add(pending);
   queueWork(async () => {
@@ -1369,6 +1398,7 @@ async function runNotebook(pending: PendingRun): Promise<void> {
   replacePythonPackages(cells);
   retirePreviousCells(names);
   notebook.runId = runId;
+  dataFiles.setRun(runId, pending.files);
   notebook.steps = steps;
   notebook.moduleUrlByPackage = new Map(Object.entries(pending.moduleUrlByPackage));
   notebook.packageStores = pending.packageStores;
@@ -2225,10 +2255,11 @@ async function evaluateCell(
   const preludeUrlByModule = createCellPreludeUrls(name, cellRun.key);
   const created: {moduleUrl: string | undefined} = {moduleUrl: undefined};
   try {
+    warmCellFiles(step);
     const parts = prepareCellModuleParts(step, cellRun.key, bodyPreludeUrl, preludeUrlByModule);
     const label = step.captured?.graph.labelByCell.get(name) ?? name;
     const imported = await Promise.race([
-      importCellModule(parts, cellRun, created, label),
+      importCellModule(parts, cellRun, created, label, readFileOwner(step)),
       cellRun.disposed.then(() => undefined)
     ]);
     cellRun.endBody();
@@ -2529,33 +2560,75 @@ function describeSignalPreview(value: Signal<unknown>): string {
 }
 
 /**
- * The cell's module, which imports the runtime's `console` for the cell unless the cell declares its
- * own at the top level. Only the engine's parser knows every way to declare one, so a module that
- * fails to parse or link before its body began loads once more without it. A cell's real syntax error
- * fails the same way twice, and its body never runs twice, since a parse or link error comes before
- * any of it runs.
+ * The cell's module, which imports the runtime's `console` for the cell, and its `fetch` in a run that
+ * carries files, unless the cell declares its own at the top level. A module that fails to parse or
+ * link before its body began loads again with fewer of them. A cell's real syntax error fails the same
+ * way each time, and its body never runs twice, since a parse or link error comes before any of it runs.
  * @sideEffect Imports the module, and points `created` at its URL.
  */
 async function importCellModule(
-  parts: Omit<Parameters<typeof computeCellModuleSource>[0], 'console'>,
+  parts: Omit<Parameters<typeof computeCellModuleSource>[0], 'bindings'>,
   cellRun: CellRun,
   created: {moduleUrl: string | undefined},
-  label: string
+  label: string,
+  owner: FileOwner
 ): Promise<ImportedCellModule> {
-  try {
-    return await importModuleSource(
-      computeCellModuleSource({...parts, console: 'runtime'}),
-      label,
-      cellRun,
-      created
+  for (const bindings of readPreludeChoices(owner).slice(0, -1)) {
+    const imported = await tryCellModule(
+      importModuleSource(computeCellModuleSource({...parts, bindings}), label, cellRun, created),
+      cellRun
     );
+    if (imported !== undefined) {
+      return imported;
+    }
+    revokeModuleUrl(created.moduleUrl);
+  }
+  return importModuleSource(computeCellModuleSource({...parts, bindings: []}), label, cellRun, created);
+}
+
+/**
+ * The module, or `undefined` when it failed to parse or link before its body began, so it can load
+ * again with fewer bindings.
+ * @throws Every other failure.
+ */
+async function tryCellModule(
+  importing: Promise<ImportedCellModule>,
+  cellRun: CellRun
+): Promise<ImportedCellModule | undefined> {
+  try {
+    return await importing;
   } catch (error) {
     if (cellRun.isAbandoned() || !checkIsBeforeBody(error, cellRun)) {
       throw error;
     }
+    return undefined;
   }
-  revokeModuleUrl(created.moduleUrl);
-  return importModuleSource(computeCellModuleSource({...parts, console: 'cell'}), label, cellRun, created);
+}
+
+/**
+ * Starts loading the files the notebook's own cell names, so each is there when it asks.
+ * @throws When the cell names a listed file in another case, which no read would find.
+ */
+function warmCellFiles(step: TypeScriptStep): void {
+  const miscased = readFileOwner(step) === 'notebook' ? dataFiles.warm(step.javascript) : undefined;
+  if (miscased !== undefined) {
+    throw new Error(miscased);
+  }
+}
+
+/** A run that carries files gives the notebook's own cells their `fetch`, which reads them. */
+function readPreludeChoices(owner: FileOwner): readonly (readonly PreludeBinding[])[] {
+  return owner === 'notebook' && dataFiles.listPaths().length > 0 ? FILE_PRELUDE_BINDINGS : PRELUDE_BINDINGS;
+}
+
+/** An imported notebook's cells read their own notebook's files, which the run doesn't list. */
+function readOwnFiles(importedFrom: string | undefined): DataFileReader | undefined {
+  return importedFrom === undefined ? dataFiles : undefined;
+}
+
+/** The run's lock lists the root notebook's files, which an imported notebook's cells can't read. */
+function readFileOwner(step: TypeScriptStep): FileOwner {
+  return step.captured === undefined || step.captured.roots.has(step.name) ? 'notebook' : 'imported';
 }
 
 /** A parse or link error, which comes before any of the cell's body runs. */
@@ -2698,7 +2771,8 @@ function createCellRun(
     placer,
     createRunViewParts(cellName, generation, view, scope, face, state, controls, chartPreparation),
     createRunTextParts(cellName, generation, scope, state, rejectDisposed),
-    language === 'sql' ? finishSqlInputs : undefined
+    language === 'sql' ? finishSqlInputs : undefined,
+    readOwnFiles(importedFrom)
   );
   const endBody = (): void => {
     if (runningBody.addDisposer === addDisposer) {

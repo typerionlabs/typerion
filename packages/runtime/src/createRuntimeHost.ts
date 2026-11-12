@@ -1,6 +1,8 @@
 import type {ResultColumn} from '@typerionlabs/format';
+import {notebookDataPinsSchema} from '@typerionlabs/format/schemas';
 import * as v from 'valibot';
 
+import {createDataFileServing} from '#/dataFileServing.ts';
 import {checkOwnsViewFrame, computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
 import {prepareCapturedGraph, retainCapturedGraph} from '#/lib/capturedGraph.ts';
 import type {CapturedGraph} from '#/lib/capturedGraph.ts';
@@ -78,12 +80,17 @@ export type RuntimeHost = {
    * the last acknowledged checkpoint once, preserving author and export identities.
    * `heldCells` defers root cells and their dependents while retaining the complete manifest.
    * `dependencies` captures imported modules and their owners without resolving them again.
-   * @throws When the captured graph, package modules or restored controls are invalid.
+   * `files` is the lock's `[data]` table, the only files the run's cells can read, and none when absent.
+   * @throws When the captured graph, package modules, files or restored controls are invalid.
    */
   readonly run: (
     cells: readonly RunCell[],
     moduleUrlByPackage?: ReadonlyMap<string, string>,
-    options?: {readonly heldCells?: readonly string[]; readonly dependencies?: RunDependencies}
+    options?: {
+      readonly heldCells?: readonly string[];
+      readonly dependencies?: RunDependencies;
+      readonly files?: Readonly<Record<string, string>>;
+    }
   ) => number;
   /**
    * Starts held root targets and their imports once, retaining unrelated live modules and controls.
@@ -237,6 +244,8 @@ const UNCHECKED_SQL: SqlCheckAnswer = {outcome: 'unchecked'};
 /** The answer to an R package check the runtime couldn't give, for the same reasons. */
 const UNCHECKED_R_PACKAGES: RPackageCheck = {outcome: 'unchecked'};
 
+const NO_FILES: Readonly<Record<string, string>> = {};
+
 /** Each message type the runtime sends, which keys the problems logged, so forged keys can't grow it. */
 const RUNTIME_MESSAGE_TYPES: ReadonlySet<unknown> = new Set(
   runtimeMessageSchema.options.map(option => option.entries.type.literal)
@@ -293,6 +302,11 @@ export function createRuntimeHost(
      * language. Absent means a language's own source only.
      */
     readonly packageStores?: PackageStores;
+    /**
+     * The store's read of one of the notebook's files, by the SHA-256 the run's lock pins. Absent for a
+     * page no store stands behind, which refuses every file the lock lists.
+     */
+    readonly readDataFile?: (sha256: string) => Promise<FileAnswer>;
   }
 ): RuntimeHost {
   checkSandboxOrigin(sandboxOrigin, window.location.origin, options.separation ?? 'host');
@@ -355,6 +369,9 @@ export function createRuntimeHost(
     frame.contentWindow?.postMessage(message, sandboxOrigin);
   };
   const fileChoices = createFileChoices(runs.readControls, () => state.isReady, send);
+  const dataFiles = createDataFileServing(options.readDataFile, (message, transfer) => {
+    frame.contentWindow?.postMessage(message, {targetOrigin: sandboxOrigin, transfer: [...transfer]});
+  });
   const chartQueries = createChartQueries(state, generationByCell, send);
   const sendPicks = (message: PickMessage | RowPicksInput): void => {
     const parsed = v.safeParse(hostMessageSchema, message);
@@ -419,6 +436,7 @@ export function createRuntimeHost(
   };
   const finishRun = (runId: number): void => {
     runs.untrackBefore(runId);
+    dataFiles.forgetBefore(runId);
     for (const trackedRunId of graphs.keys()) {
       if (trackedRunId < runId) {
         graphs.delete(trackedRunId);
@@ -531,6 +549,10 @@ export function createRuntimeHost(
     if (checkIsRetiredCellMessage(envelope, generationByCell)) {
       return;
     }
+    if (message.type === 'read-data-file') {
+      void dataFiles.serve(message);
+      return;
+    }
     if (takeAnswer(message) || !checkIsExpected(message)) {
       return;
     }
@@ -567,7 +589,8 @@ export function createRuntimeHost(
     graph: CapturedGraph | undefined,
     rootNames: Set<string>,
     heldCells: string[] | undefined,
-    packages: Record<string, string>
+    packages: Record<string, string>,
+    files: Readonly<Record<string, string>>
   ): number => {
     let names = rootNames;
     let executableCells: readonly RunCell[] = runCells;
@@ -585,6 +608,7 @@ export function createRuntimeHost(
     chartQueries.reset();
     const cellGenerations = bindRunGenerations(names);
     trackRun(runId, names, graph);
+    dataFiles.track(runId, files);
     const message: HostMessage = {
       channel: RUNTIME_CHANNEL,
       type: 'run',
@@ -594,7 +618,8 @@ export function createRuntimeHost(
       heldCells,
       dependencies,
       moduleUrlByPackage: packages,
-      packageStores
+      packageStores,
+      files
     };
     state.manifest = {
       runId,
@@ -692,7 +717,8 @@ export function createRuntimeHost(
       const runCells =
         requestedDependencies === undefined ? capturedCells.map(readRunCell) : [...capturedCells];
       const graph = readCapturedGraph(runCells, requestedDependencies, packages, heldCells);
-      return admitRun(capturedCells, runCells, graph, rootNames, heldCells, packages);
+      const files = readRunFiles(options?.files);
+      return admitRun(capturedCells, runCells, graph, rootNames, heldCells, packages, files);
     },
     startCells: names => {
       const message = prepareCellRequest(names, state, generationByCell, 'start-cells');
@@ -868,6 +894,7 @@ export function createRuntimeHost(
       state.waiting = [];
       graphs.clear();
       fileChoices.clear();
+      dataFiles.dispose();
       window.removeEventListener('message', handleMessage);
       queries.letGoAll();
       sqlChecks.letGo();
@@ -928,6 +955,18 @@ function readRootViewNames(
     return new Set(cells.filter(checkOwnsViewFrame).map(cell => cell.name));
   }
   return new Set([...graph.viewNames].filter(name => rootNames.has(name)));
+}
+
+/** @throws When `files` isn't a lock's `[data]` table, in the lock's own words. */
+function readRunFiles(files: Readonly<Record<string, string>> | undefined): Readonly<Record<string, string>> {
+  if (files === undefined) {
+    return NO_FILES;
+  }
+  const parsed = v.safeParse(notebookDataPinsSchema, files);
+  if (!parsed.success) {
+    throw new Error(`The run's files can't be read: ${parsed.issues[0].message}`);
+  }
+  return parsed.output;
 }
 
 function readRunCell(cell: RunCell): RunCell {

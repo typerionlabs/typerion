@@ -1,0 +1,264 @@
+/*
+ * A cell reads its notebook's files by the paths the lock lists, such as `data/stars.csv`. The sandbox
+ * has no store of its own, so it asks the host for each file, and keeps the bytes the host checked for
+ * as long as the runtime lives.
+ */
+
+import {findDataPathProblem} from '@typerionlabs/format/schemas';
+
+import {
+  describeLargeFile,
+  describeLateFile,
+  describeMiscasedFile,
+  describeMismatchedFile,
+  describeMovedFile,
+  describePackageFetch,
+  describeRefusedFile,
+  describeUnlistedFile
+} from '#/dataFileSentences.ts';
+import {STALL_MS} from '#/sandbox/moduleLoad.ts';
+import {PACKAGE_ORIGIN} from '#/schemas/messages.ts';
+import type {HostMessage, ReadDataFileMessage} from '#/schemas/messages.ts';
+
+/*
+ * Types.
+ */
+
+type DataFileMessage = Extract<HostMessage, {readonly type: 'data-file'}>;
+
+type PendingRead = {
+  readonly path: string;
+  readonly sha256: string;
+  readonly resolve: (bytes: Uint8Array) => void;
+  readonly reject: (error: Error) => void;
+  readonly timer: ReturnType<typeof setTimeout>;
+};
+
+/** What a SQL query needs of the notebook's files. */
+export type DataFileReader = {
+  /**
+   * The file's bytes, shared with every other reader, so a caller that hands them on copies them.
+   * @throws With the sentence an author reads when the file can't be had.
+   */
+  readonly read: (path: string) => Promise<Uint8Array>;
+  readonly listPaths: () => readonly string[];
+};
+
+export type DataFiles = DataFileReader & {
+  /** @sideEffect Points reads at the lock of run `runId`, and forgets files it no longer lists. */
+  readonly setRun: (runId: number, files: Readonly<Record<string, string>>) => void;
+  /** @sideEffect Settles the read the host answered. */
+  readonly answer: (message: Extract<HostMessage, {readonly type: 'data-file'}>) => void;
+  /**
+   * Starts loading each listed file the source names as a literal, so it's there when the cell asks.
+   * Returns the sentence a cell fails with when a literal matches a listed path only ignoring case.
+   * @sideEffect Asks the host for files not yet loaded.
+   */
+  readonly warm: (source: string) => string | undefined;
+  /**
+   * A cell's own `fetch`: a relative path inside `data/` reads the notebook's file, and every other
+   * request goes to the page's `fetch`.
+   */
+  readonly fetch: typeof fetch;
+  /**
+   * Refuses a relative request for a listed file that reaches the page's `fetch`, as a package's own
+   * does, which would otherwise ask the sandbox's server.
+   * @sideEffect Replaces `target.fetch`.
+   */
+  readonly guardFetch: (target: {fetch: typeof fetch}) => void;
+};
+
+/*
+ * Constants.
+ */
+
+/** The root notebook's own files. An imported notebook's will have an owner of their own. */
+const ROOT_OWNER = 'root';
+
+/** A path a cell writes as a quoted literal, with or without a leading `./`. */
+const DATA_LITERAL = /(['"`])((?:\.\/)?data\/[A-Za-z0-9._/-]+)\1/g;
+
+const CURRENT_FOLDER = './';
+
+/** A stack frame's function, in Chromium's `at name (url)` and in WebKit's and Firefox's `name@url`. */
+const FRAME_FUNCTION = /^\s*(?:at\s+(?:async\s+)?([\w$.]+)\s+\(|([\w$.]+)@)/;
+
+/** How a cell's frames show in a stack, by its module's source URL. */
+const CELL_FRAME = 'cell:';
+
+/**
+ * The notebook's files as one run's lock lists them. `ask` posts a request to the host on the runtime's
+ * channel.
+ * @sideEffect Holds a timer for each read the host hasn't answered.
+ */
+export function createDataFiles(
+  ask: (request: Omit<ReadDataFileMessage, 'channel' | 'type'>) => void,
+  pageFetch: typeof fetch
+): DataFiles {
+  const state: {runId: number; files: Readonly<Record<string, string>>; nextRequestId: number} = {
+    runId: -1,
+    files: {},
+    nextRequestId: 0
+  };
+  const loaded = new Map<string, Promise<Uint8Array>>();
+  const pending = new Map<number, PendingRead>();
+  const listPaths = (): readonly string[] => Object.keys(state.files);
+  const request = (path: string, sha256: string): Promise<Uint8Array> =>
+    new Promise((resolve, reject) => {
+      const requestId = state.nextRequestId;
+      state.nextRequestId += 1;
+      const timer = setTimeout(() => {
+        pending.delete(requestId);
+        reject(new Error(describeLateFile(path)));
+      }, STALL_MS);
+      pending.set(requestId, {path, sha256, resolve, reject, timer});
+      ask({requestId, runId: state.runId, path});
+    });
+  const read = (written: string): Promise<Uint8Array> => {
+    const path = normalizeDataPath(written);
+    const sha256 = Object.hasOwn(state.files, path) ? state.files[path] : undefined;
+    if (sha256 === undefined) {
+      return Promise.reject(new Error(describeMissingFile(written, path, listPaths())));
+    }
+    const key = computeCacheKey(ROOT_OWNER, path, sha256);
+    const known = loaded.get(key);
+    if (known !== undefined) {
+      return known;
+    }
+    const bytes = request(path, sha256);
+    loaded.set(key, bytes);
+    // A failed read asks again next time, since the cause, such as a reload, may have passed.
+    bytes.catch(() => loaded.delete(key));
+    return bytes;
+  };
+  return {
+    read,
+    listPaths,
+    setRun: (runId, files) => {
+      state.runId = runId;
+      state.files = files;
+      const kept = new Set(
+        Object.entries(files).map(([path, sha256]) => computeCacheKey(ROOT_OWNER, path, sha256))
+      );
+      for (const key of loaded.keys()) {
+        if (!kept.has(key)) {
+          loaded.delete(key);
+        }
+      }
+    },
+    answer: message => {
+      const read = pending.get(message.requestId);
+      if (read === undefined || read.path !== message.path) {
+        return;
+      }
+      pending.delete(message.requestId);
+      clearTimeout(read.timer);
+      settleRead(read, message.answer);
+    },
+    warm: source => {
+      for (const [, , written = ''] of source.matchAll(DATA_LITERAL)) {
+        const path = normalizeDataPath(written);
+        if (findDataPathProblem(path) !== undefined) {
+          continue;
+        }
+        if (Object.hasOwn(state.files, path)) {
+          // The cell's own read reports a failure, where it can say which line asked.
+          read(path).catch(() => undefined);
+          continue;
+        }
+        const listed = findListedSpelling(path, listPaths());
+        if (listed !== undefined) {
+          return describeMiscasedFile(written, listed);
+        }
+      }
+      return undefined;
+    },
+    fetch: (input, init) => {
+      if (typeof input !== 'string' || !checkIsDataPath(input)) {
+        return pageFetch(input, init);
+      }
+      return read(input).then(bytes => new Response(bytes.slice()));
+    },
+    guardFetch: target => {
+      const guarded = target.fetch;
+      target.fetch = (input, init) => {
+        if (typeof input === 'string' && checkIsDataPath(input)) {
+          const path = normalizeDataPath(input);
+          if (Object.hasOwn(state.files, path)) {
+            return Promise.reject(new Error(describePackageFetch(path, readPackageCall(new Error().stack))));
+          }
+        }
+        return guarded.call(target, input, init);
+      };
+    }
+  };
+}
+
+/*
+ * Helpers.
+ */
+
+/** `./data/x.csv` names the same file as `data/x.csv`, which is how the lock spells it. */
+export function normalizeDataPath(path: string): string {
+  return path.startsWith(CURRENT_FOLDER) ? path.slice(CURRENT_FOLDER.length) : path;
+}
+
+/** Whether `path` is relative and names a file inside the notebook's `data/` folder. */
+export function checkIsDataPath(path: string): boolean {
+  return URL.parse(path) === null && findDataPathProblem(normalizeDataPath(path)) === undefined;
+}
+
+/**
+ * The package function that made the request, read off the frame just above the cell's own, or
+ * `undefined` when the stack doesn't name one.
+ */
+export function readPackageCall(stack: string | undefined): string | undefined {
+  const lines = (stack ?? '').split('\n');
+  const cellFrame = lines.findIndex(line => line.includes(CELL_FRAME));
+  const caller = cellFrame > 0 ? lines[cellFrame - 1] : undefined;
+  if (caller === undefined || !caller.includes(PACKAGE_ORIGIN)) {
+    return undefined;
+  }
+  const match = FRAME_FUNCTION.exec(caller);
+  return match?.[1] ?? match?.[2];
+}
+
+function computeCacheKey(owner: string, path: string, sha256: string): string {
+  return JSON.stringify([owner, path, sha256]);
+}
+
+/** @sideEffect Settles `read` by the host's answer. */
+function settleRead(read: PendingRead, answer: DataFileMessage['answer']): void {
+  if (answer.outcome === 'file' && answer.sha256 === read.sha256) {
+    read.resolve(new Uint8Array(answer.bytes));
+    return;
+  }
+  read.reject(new Error(describeAnswer(read.path, answer)));
+}
+
+function describeAnswer(path: string, answer: DataFileMessage['answer']): string {
+  switch (answer.outcome) {
+    case 'file':
+    case 'mismatch':
+      return describeMismatchedFile(path);
+    case 'moved':
+      return describeMovedFile(path);
+    case 'refused':
+      return describeRefusedFile(path, answer.message);
+    case 'unlisted':
+      return describeUnlistedFile(path);
+    case 'too-large':
+      return describeLargeFile(path);
+  }
+}
+
+function describeMissingFile(written: string, path: string, listed: readonly string[]): string {
+  const spelling = findListedSpelling(path, listed);
+  return spelling === undefined ? describeUnlistedFile(path) : describeMiscasedFile(written, spelling);
+}
+
+/** The lock's path that differs from `path` only in case, which the lock allows at most one of. */
+function findListedSpelling(path: string, listed: readonly string[]): string | undefined {
+  const folded = path.toLowerCase();
+  return listed.find(candidate => candidate.toLowerCase() === folded);
+}

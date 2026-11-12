@@ -21,6 +21,14 @@ export const KIBIBYTE = 1024;
 export const MEBIBYTE = 1024 * KIBIBYTE;
 
 /**
+ * The most one of a notebook's files can be when the page reads it. A file the cells read can sit in the
+ * page up to four times over, in the runtime's cache, Pyodide, webR and DuckDB, and a phone's tab has to
+ * survive that. It's counted in decimal megabytes, as a file browser shows sizes. A host with a smaller
+ * limit of its own keeps to that one, which sits below this.
+ */
+export const MAX_DATA_FILE_BYTES = 64_000_000;
+
+/**
  * Each kind's cap, a guard against a runaway chart rather than a limit on style: past it, a figure would
  * take more than about 10 to 15 s to draw on a phone's CPU. Measured with Chromium's CPU slowed 4 times,
  * from a cell's end to its figure on screen, for a scatter of points:

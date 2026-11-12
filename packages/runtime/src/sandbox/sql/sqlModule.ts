@@ -1,3 +1,4 @@
+import type {DataFileReader} from '#/sandbox/dataFiles.ts';
 import type {SqlCheckTables} from '#/sandbox/sql/sqlCheck.ts';
 import {createSqlRunner} from '#/sandbox/sql/sqlRunner.ts';
 import type {ViewScope} from '#/sandbox/viewApi.ts';
@@ -12,7 +13,8 @@ const runner = createSqlRunner();
 /** @sideEffect Binds every query to this cell run's lifetime. No engine files load until query is called. */
 export function createSqlModule(
   scope: ViewScope,
-  finishInputs?: () => void
+  finishInputs?: () => void,
+  files?: DataFileReader
 ): Readonly<Record<string, unknown>> {
   return {
     query: (
@@ -25,7 +27,7 @@ export function createSqlModule(
         controller.abort(new Error('This cell run ended before its SQL query finished.'))
       );
       try {
-        return runner.run(source, tables, parameters, controller.signal);
+        return runner.run(source, tables, parameters, controller.signal, files);
       } finally {
         finishInputs?.();
       }

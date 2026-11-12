@@ -1,5 +1,7 @@
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
+import {describeLargeFile, MAX_DATA_FILE_BYTES} from '@typerionlabs/runtime';
+import {formatFileSize} from '@typerionlabs/ui/fileSize';
 import {afterEach, beforeEach, expect, onTestFinished, test, vi} from 'vitest';
 
 import {createDeferred} from '#/async.fixture.ts';
@@ -48,6 +50,12 @@ test('a notebook’s file is refused in a sentence fit to show, since this brows
     kind: 'refused',
     message: 'This browser holds no notebook files yet.'
   });
+});
+
+test('the most a notebook’s file can be reads as the page shows a file’s size', () => {
+  expect(describeLargeFile('data/stars.csv')).toContain(
+    ` is larger than ${formatFileSize(MAX_DATA_FILE_BYTES)}, the most`
+  );
 });
 
 test('a notebook created at a chosen id is kept there, listed, and seen by another tab', async () => {

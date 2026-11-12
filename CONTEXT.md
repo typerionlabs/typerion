@@ -18,6 +18,8 @@ Typerion's domain terms. Use them in code, comments and commits.
 - **Exports cell:** the last code cell, whose exports are what the notebook shares with other notebooks.
 - **Value model:** the language-neutral shape values take when they cross between languages.
 - **Lock:** the closing block of a notebook file that pins each package to a version.
+- **Data file:** a file a notebook's cells read by its path in the notebook's `data/` folder, such as
+  `data/stars.csv`. The lock's `[data]` table pins each one by its SHA-256.
 - **Package:** a third-party library a cell imports from npm, PyPI or CRAN.
 
 ## Running

@@ -123,7 +123,7 @@ describe('captured module imports', () => {
         ['typerion:owner/sdk-input', 'blob:wrong-input']
       ]),
       moduleUrlByPackage: MODULE_URL_BY_PACKAGE,
-      console: 'runtime'
+      bindings: ['console']
     });
 
     expect(listTypeScriptImports(rewritten)?.map(entry => entry.specifier)).toEqual([
@@ -226,6 +226,6 @@ function compute(javascript: string): string {
     preludeUrlByModule: PRELUDE_URL_BY_MODULE,
     moduleUrlByCell: MODULE_URL_BY_CELL,
     moduleUrlByPackage: MODULE_URL_BY_PACKAGE,
-    console: 'runtime'
+    bindings: ['console']
   });
 }

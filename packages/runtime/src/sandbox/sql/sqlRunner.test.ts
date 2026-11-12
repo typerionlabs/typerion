@@ -1,6 +1,8 @@
 import {AsyncDuckDBConnection} from '@duckdb/duckdb-wasm';
 import {afterEach, describe, expect, test, vi} from 'vite-plus/test';
 
+import {createDataFiles} from '#/sandbox/dataFiles.ts';
+import type {DataFiles} from '#/sandbox/dataFiles.ts';
 import {revivePickData} from '#/sandbox/pickValue.ts';
 import {createSqlRunner} from '#/sandbox/sql/sqlRunner.ts';
 import type {SqlRunner} from '#/sandbox/sql/sqlRunner.ts';
@@ -8,6 +10,7 @@ import {categoryComparisonName, quoteSqlText} from '#/sandbox/sql/sqlValues.ts';
 import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
 import {computeTableData} from '#/sandbox/tables.ts';
 import {createTableSelections} from '#/sandbox/tableSelection.ts';
+import {RUNTIME_CHANNEL} from '#/schemas/messages.ts';
 
 /*
  * Constants.
@@ -1268,9 +1271,98 @@ describe('SQL with the checked DuckDB engine', () => {
   });
 });
 
+describe("SQL reading the notebook's files", () => {
+  test(
+    'reads a listed file by either spelling, in place of a table or through read_csv',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const files = createListedFiles();
+
+      const rows = await Promise.all(
+        [
+          "select * from 'data/stars.csv'",
+          "select * from './data/stars.csv'",
+          // DuckDB 1.32.0 names the path read_csv found no file at only in its IO error's words.
+          "select * from read_csv('data/stars.csv')"
+        ].map(async query => [...(await runner.run(query, {}, {}, signal, files))])
+      );
+
+      expect(rows).toEqual([[{name: 'Vega'}], [{name: 'Vega'}], [{name: 'Vega'}]]);
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'a pattern reads every listed file it matches',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const files = createListedFiles();
+
+      const scanned = await runner.run("select * from 'data/*.csv' order by name", {}, {}, signal, files);
+      const read = await runner.run(
+        "select * from read_csv('./data/*.csv') order by name",
+        {},
+        {},
+        signal,
+        files
+      );
+
+      expect([[...scanned], [...read]]).toEqual([
+        [{name: 'Mars'}, {name: 'Vega'}],
+        [{name: 'Mars'}, {name: 'Vega'}]
+      ]);
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'names a file the lock does not list, or spells in another case',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const files = createListedFiles();
+
+      await expect(
+        runner.run("select * from read_csv('data/moons.csv')", {}, {}, signal, files)
+      ).rejects.toThrow(new Error('This notebook has no file `data/moons.csv`.'));
+      await expect(runner.run("select * from 'data/Stars.csv'", {}, {}, signal, files)).rejects.toThrow(
+        new Error(
+          "This cell reads `data/Stars.csv`, but the notebook's file is `data/stars.csv`. Write the path as `data/stars.csv`."
+        )
+      );
+    },
+    SQL_TIMEOUT_MS
+  );
+});
+
 /*
  * Helpers.
  */
+
+/** The notebook's files as a run lists them, each answered at once with its text. */
+function createListedFiles(): DataFiles {
+  const texts: Readonly<Record<string, string>> = {
+    'data/stars.csv': 'name\nVega\n',
+    'data/planets.csv': 'name\nMars\n',
+    'data/notes.txt': 'not a table'
+  };
+  const sha256 = 'a'.repeat(64);
+  const files: DataFiles = createDataFiles(request => {
+    queueMicrotask(() =>
+      files.answer({
+        channel: RUNTIME_CHANNEL,
+        type: 'data-file',
+        requestId: request.requestId,
+        path: request.path,
+        answer: {outcome: 'file', sha256, bytes: new TextEncoder().encode(texts[request.path]).buffer}
+      })
+    );
+  }, fetch);
+  files.setRun(0, Object.fromEntries(Object.keys(texts).map(path => [path, sha256])));
+  return files;
+}
 
 /** @sideEffect Tracks the runner so each real-engine case releases it during teardown. */
 function start(): SqlRunner {

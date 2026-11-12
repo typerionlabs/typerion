@@ -6,6 +6,7 @@
 import {createCellFace} from '#/sandbox/cellFace.ts';
 import {createControls} from '#/sandbox/controls.ts';
 import type {ControlPlacer} from '#/sandbox/controls.ts';
+import type {DataFileReader} from '#/sandbox/dataFiles.ts';
 import {createReactModule} from '#/sandbox/reactModule.ts';
 import {computed, effect, signal, untrack} from '#/sandbox/signals.ts';
 import {createSqlModule} from '#/sandbox/sql/sqlModule.ts';
@@ -59,19 +60,23 @@ export const BUILT_IN_EXPORTS: Readonly<Record<string, readonly string[]>> = Obj
  * Helpers.
  */
 
-/** Each built-in module's values for one run of a cell, whose own `effect` stops with the run. */
+/**
+ * Each built-in module's values for one run of a cell, whose own `effect` stops with the run. A query
+ * reads the notebook's files from `files`.
+ */
 export function createBuiltInModules(
   runEffect: typeof effect,
   placer: ControlPlacer,
   view: ViewModuleParts,
   text: TextModuleParts,
-  finishSqlInputs?: () => void
+  finishSqlInputs?: () => void,
+  files?: DataFileReader
 ): Readonly<Record<string, Readonly<Record<string, unknown>>>> {
   return {
     'typerion:signal': {signal, computed, effect: runEffect, untrack},
     'typerion:input': createControls(placer),
     'typerion:text': createTextModule(text),
-    'typerion:sql': createSqlModule(view.scope, finishSqlInputs),
+    'typerion:sql': createSqlModule(view.scope, finishSqlInputs, files),
     'typerion:view': createViewModule(view),
     'typerion:react': createReactModule(view)
   };

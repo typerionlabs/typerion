@@ -13,6 +13,9 @@ import type {TypeScriptImport} from '@typerionlabs/format/cells';
 /** Why a cell runs again: a clock's tick, or any other change to what it read. */
 export type RerunCause = 'tick' | 'change';
 
+/** A name the body prelude gives a cell, unless the cell declares its own. */
+export type PreludeBinding = 'console' | 'fetch';
+
 /*
  * Constants.
  */
@@ -32,12 +35,13 @@ const BRIDGE = `globalThis[Symbol.for(${JSON.stringify(RUNTIME_BRIDGE_KEY.descri
 
 /**
  * The module that starts tracking the cell's body, which its module imports last of all. Its `console`
- * keeps a log with the cell that wrote it, even from a timer after the cell finished. It names its run
- * by `runKey`, so a module that arrives after its run gave up on it never begins another run's body.
+ * keeps a log with the cell that wrote it, even from a timer after the cell finished. Its `fetch` reads
+ * the notebook's files by their paths. It names its run by `runKey`, so a module that arrives after its
+ * run gave up on it never begins another run's body.
  */
 export function computeBodyPreludeSource(cellName: string, runKey: number): string {
   const name = JSON.stringify(cellName);
-  return `${BRIDGE}.beginBody(${name}, ${runKey});\nexport const console = ${BRIDGE}.createConsole(${name});\n`;
+  return `${BRIDGE}.beginBody(${name}, ${runKey});\nexport const console = ${BRIDGE}.createConsole(${name});\nexport const fetch = ${BRIDGE}.fetch;\n`;
 }
 
 /** One built-in module for one run of a cell: the run's values of the names it exports. */
@@ -68,8 +72,8 @@ export function computeCellModuleSource(parts: {
   readonly moduleUrlByCell: ReadonlyMap<string, string> | undefined;
   /** Each npm specifier's pinned module, as the run's build resolved it. */
   readonly moduleUrlByPackage: ReadonlyMap<string, string>;
-  /** Whose `console` the cell reads: the runtime's, or one the cell declares itself. */
-  readonly console: 'runtime' | 'cell';
+  /** What the cell reads from the runtime, leaving out a name the cell declares itself. */
+  readonly bindings: readonly PreludeBinding[];
 }): string {
   const {cellName, javascript, bodyPreludeUrl} = parts;
   const imports = parts.imports ?? listTypeScriptImports(javascript);
@@ -77,7 +81,7 @@ export function computeCellModuleSource(parts: {
     throw new Error("Typerion couldn't read the JavaScript this cell compiles to. That's a bug in Typerion.");
   }
   const rewritten = rewriteModuleImports({...parts, imports});
-  const bindings = parts.console === 'runtime' ? '{console} from ' : '';
+  const bindings = parts.bindings.length === 0 ? '' : `{${parts.bindings.join(', ')}} from `;
   return `${rewritten}\nimport ${bindings}${JSON.stringify(bodyPreludeUrl)};\n//# sourceURL=${CELL_PREFIX}${cellName}`;
 }
 
