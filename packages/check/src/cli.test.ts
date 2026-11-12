@@ -1,9 +1,10 @@
 import {execFile} from 'node:child_process';
-import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+import {FORMAT_SPEC} from '@typerionlabs/format/spec';
 import {describe, expect, it} from 'vite-plus/test';
 
 /*
@@ -22,6 +23,8 @@ type Run = {
 
 /** The bundle `globalSetup.ts` builds. */
 const CLI = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
+
+const DIST_DIR = fileURLToPath(new URL('../dist/', import.meta.url));
 
 const PACKAGE_DIR = fileURLToPath(new URL('../', import.meta.url));
 
@@ -228,6 +231,14 @@ describe('typerion-check', () => {
       code: 1,
       stderr: ''
     });
+  });
+  it('ships without the format specification, whose `?raw` text only a bundler can load', () => {
+    const title = FORMAT_SPEC.split('\n', 1)[0] ?? '';
+    const bundled = readdirSync(DIST_DIR, {recursive: true, encoding: 'utf8'})
+      .filter(file => file.endsWith('.js') || file.endsWith('.mjs'))
+      .filter(file => readFileSync(`${DIST_DIR}${file}`, 'utf8').includes(title));
+    expect(title).toMatch(/^# /);
+    expect(bundled).toEqual([]);
   });
 });
 

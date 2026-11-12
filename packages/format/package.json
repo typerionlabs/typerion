@@ -4,7 +4,8 @@
   "type": "module",
   "sideEffects": false,
   "imports": {
-    "#/*": "./src/*"
+    "#/*": "./src/*",
+    "#/SPEC.md*": "./SPEC.md*"
   },
   "exports": {
     ".": "./src/index.ts",
@@ -15,6 +16,7 @@
     "./recording": "./src/recordingHash.ts",
     "./references": "./src/references/index.ts",
     "./schemas": "./src/schemas/notebook.ts",
+    "./spec": "./src/spec.ts",
     "./testing/sql": "./src/cells/forgedSql.fixture.ts"
   },
   "scripts": {

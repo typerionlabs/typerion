@@ -1,5 +1,5 @@
 export {buildNotebook} from '#/buildNotebook.ts';
-export {listBuiltInExports} from '#/builtInModules.ts';
+export {BUILT_IN_MODULE_TYPES, listBuiltInExports} from '#/builtInModules.ts';
 export {checkRenameName} from '#/rename.ts';
 export {readSqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
 export {computeSqlCheckRequest} from '#/sqlQueryCheck.ts';
