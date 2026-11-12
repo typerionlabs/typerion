@@ -5,6 +5,7 @@ import {STANDARD_PYTHON_MODULES} from '@typerionlabs/python/stdlib';
 import {askPythonLanguage, askPythonSymbol} from '#/pythonChecker/pythonLanguage.ts';
 import {computePythonProject, PYTHON_TYPE_CODE_PREFIX, REVEAL_PATH} from '#/pythonChecker/pythonProject.ts';
 import type {PythonProject} from '#/pythonChecker/pythonProject.ts';
+import {findPythonImporters} from '#/pythonChecker/pythonSymbols.ts';
 import {readOwnedPythonTypes} from '#/pythonChecker/pythonTypeOwners.ts';
 import {parsePythonDataType} from '#/pythonChecker/pythonTypes.ts';
 import {
@@ -162,6 +163,10 @@ export async function loadPythonChecker(wasm: Uint8Array | Response): Promise<Py
     askSymbol: (question, packageSources, notebookSources) => {
       const current = currentProject(question.notebook.cells, packageSources, notebookSources);
       return askPythonSymbol(current.project, question);
+    },
+    askImporters: (notebook, owner, name, packageSources, notebookSources) => {
+      const current = currentProject(notebook.cells, packageSources, notebookSources);
+      return findPythonImporters(current.project, owner, name);
     }
   };
 }

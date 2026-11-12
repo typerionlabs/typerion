@@ -8,6 +8,8 @@ import {computeNotebookProgram} from '#/notebookProgram.ts';
 import {readSqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
 import type {CheckerPort, CheckerRequest, LanguageAnswer, LanguageQuestion} from '#/types/checker.ts';
 import type {DependencyResolution, DependencyResolver} from '#/types/compile.ts';
+import type {PythonSharedTypes} from '#/types/python.ts';
+import {describeUnfollowedReaders, listRReaders} from '#/unfollowedReaders.ts';
 
 /**
  * Answers the page's checks and language questions from inside the worker. A compiler load that failed
@@ -58,18 +60,13 @@ export function serveNotebookChecker(
   const ask = async (request: Extract<CheckerRequest, {kind: 'ask'}>): Promise<void> => {
     try {
       const current = await readTools();
-      const compilers = readCompilers(current);
       const cell = request.question.notebook.cells.find(
         candidate => candidate.name === request.question.cell
       );
       const answer =
         cell?.language === 'py'
           ? await askPythonCell(current, request.question)
-          : answerLanguageQuestion(
-              current,
-              request.question,
-              await compilers.checkPython(request.question.notebook)
-            );
+          : await askCodeCell(current, request.question);
       port.postMessage({kind: 'answered', id: request.id, answer});
     } catch (error) {
       port.postMessage({kind: 'crashed', id: request.id, message: describeError(error)});
@@ -134,8 +131,65 @@ async function askPythonCell(tools: CompileTools, question: LanguageQuestion): P
   if (shared === undefined) {
     return answer;
   }
+  const refusal = describeUnfollowedReaders(listRReaders(question.notebook.cells, shared.cell, shared.name));
+  if (question.feature === 'rename' && refusal !== undefined) {
+    return {feature: 'rename', value: {kind: 'refused', reason: refusal}};
+  }
   const other = answerSharedSymbol(tools, question, shared, await compilers.checkPython(question.notebook));
   return mergeAnswers(question, answer, other);
+}
+
+/**
+ * A TypeScript or text cell's question. A rename or a search for a TypeScript cell's export follows
+ * it into the Python cells that read it, and a rename refuses where an R cell reads it, since no
+ * checker follows R.
+ */
+async function askCodeCell(tools: CompileTools, question: LanguageQuestion): Promise<LanguageAnswer> {
+  const compilers = readCompilers(tools);
+  const pythonTypes = await compilers.checkPython(question.notebook);
+  const answer = answerLanguageQuestion(tools, question, pythonTypes);
+  if (question.feature !== 'rename' && question.feature !== 'references') {
+    return answer;
+  }
+  const exported = readExportAt(tools, question, pythonTypes);
+  if (exported === undefined) {
+    return answer;
+  }
+  const importers = await compilers.askPythonImporters(question.notebook, exported.cell, exported.name);
+  if (question.feature === 'references') {
+    return mergeAnswers(question, answer, {feature: 'references', value: importers});
+  }
+  const refusal = describeUnfollowedReaders(
+    listRReaders(question.notebook.cells, exported.cell, exported.name)
+  );
+  if (refusal !== undefined) {
+    return {feature: 'rename', value: {kind: 'refused', reason: refusal}};
+  }
+  const changes = importers.map(({cell, source, spans}) => ({
+    cell,
+    source,
+    edits: spans.map(span => ({...span, insert: question.newName}))
+  }));
+  return mergeAnswers(question, answer, {feature: 'rename', value: {kind: 'renamed', changes}});
+}
+
+/** The TypeScript cell and the name it defines at the question's place, when it defines one there. */
+function readExportAt(
+  tools: CompileTools,
+  question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
+  pythonTypes: PythonSharedTypes | undefined
+): {readonly cell: string; readonly name: string} | undefined {
+  const definition = answerLanguageQuestion(
+    tools,
+    {feature: 'definition', notebook: question.notebook, cell: question.cell, offset: question.offset},
+    pythonTypes
+  );
+  const target = definition.feature === 'definition' ? definition.value[0] : undefined;
+  const owner = question.notebook.cells.find(cell => target?.kind === 'cell' && cell.name === target.cell);
+  if (target?.kind !== 'cell' || owner?.language !== 'ts') {
+    return undefined;
+  }
+  return {cell: owner.name, name: owner.source.slice(target.from, target.to)};
 }
 
 /** One language's answer joined with another's, in the notebook's order. A refusal from either refuses. */

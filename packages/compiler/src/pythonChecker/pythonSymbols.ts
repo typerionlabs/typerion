@@ -6,12 +6,13 @@
 
 import {findPythonExportName} from '@typerionlabs/format/cells';
 
-import {CELL_STUB_DIR, REVEAL_PATH} from '#/pythonChecker/pythonProject.ts';
+import {CELL_STUB_DIR, computeCellModule, REVEAL_PATH} from '#/pythonChecker/pythonProject.ts';
 import type {PythonProject} from '#/pythonChecker/pythonProject.ts';
 import {
   computePythonLines,
   consumePythonRange,
-  createPythonPosition
+  createPythonPosition,
+  withPythonWorkspace
 } from '#/pythonChecker/pythonWorkspace.ts';
 import {OUTSIDE_NOTEBOOK_REASON} from '#/rename.ts';
 import type {
@@ -63,6 +64,9 @@ const WORD_AFTER_PATTERN = /^\w*/;
 
 const STUB_SUFFIX = '.pyi';
 
+/** What a query's stub for another language's cell imports, so each name it declares can be anything. */
+const STUB_IMPORT = 'from typing import Any';
+
 /*
  * Helpers.
  */
@@ -79,16 +83,14 @@ export function findPythonSymbol(
   cellName: string,
   offset: number
 ): PythonSymbol {
-  const path = project.sourcePathByCell.get(cellName);
-  const source = path === undefined ? undefined : project.files.get(path);
-  const handle = path === undefined ? undefined : handles.get(path);
-  if (source === undefined || handle === undefined) {
+  const target = readCellTarget(workspace, handles, project, cellName, offset);
+  if (target === undefined) {
     return {kind: 'refused', reason: NO_SYMBOL_REASON};
   }
+  const {source, handle} = target;
   if (checkIsCellName(project, source, offset)) {
     return {kind: 'refused', reason: CELL_NAME_REASON};
   }
-  const target = {workspace, handle, lines: computePythonLines(source), offset};
   // ty declines to prepare a rename of a builtin, so where it's defined decides first.
   if (
     checkIsDeclaredOutside(
@@ -150,6 +152,36 @@ export function renamePythonSymbol(
 }
 
 /**
+ * Each Python cell's uses of `name`, which it reads from `owner`, a cell in another language: its
+ * imports, their uses, and attribute reads. ty reads such a cell as untyped, so the question asks with
+ * a stub that declares the name, and its references reach every reader.
+ * @sideEffect Creates and frees a native query workspace.
+ */
+export function findPythonImporters(
+  project: PythonProject,
+  owner: string,
+  name: string
+): readonly CellReferences[] {
+  const module = computeCellModule(owner);
+  const stubPath = `${CELL_STUB_DIR}/${module}${STUB_SUFFIX}`;
+  const stub = `${STUB_IMPORT}\n${name}: Any\n`;
+  const asked = {
+    ...project,
+    files: new Map([...project.files, [stubPath, stub]]),
+    cellNameByModule: new Map([...project.cellNameByModule, [module, owner]])
+  };
+  return withPythonWorkspace(asked, (workspace, handles) => {
+    const handle = handles.get(stubPath);
+    const lines = computePythonLines(stub);
+    const position = createPythonPosition(lines, stub.indexOf(`\n${name}:`) + 1);
+    const locations =
+      handle === undefined || position === undefined ? [] : workspace.gotoReferences(handle, position);
+    const symbol = readReferences(asked, locations, name);
+    return symbol.kind === 'found' ? computePythonReferences(symbol, asked) : [];
+  });
+}
+
+/**
  * Where a Python symbol is defined: a cell's own definition, a name another cell shares, or a
  * declaration outside the notebook.
  * @sideEffect Queries the native workspace and frees every location it returns.
@@ -161,15 +193,43 @@ export function readPythonDefinitions(
   cellName: string,
   offset: number
 ): readonly DefinitionTarget[] {
+  const target = readCellTarget(workspace, handles, project, cellName, offset);
+  if (target === undefined) {
+    return [];
+  }
+  const locations = askAt(target, position => workspace.gotoDefinition(target.handle, position)) ?? [];
+  return locations.flatMap(location => readDefinitionTarget(project, location));
+}
+
+/** A cell's source, its native file and lines, at `offset`, when the cell is a Python one. */
+function readCellTarget(
+  workspace: Workspace,
+  handles: ReadonlyMap<string, FileHandle>,
+  project: PythonProject,
+  cellName: string,
+  offset: number
+): (NativeTarget & {readonly source: string}) | undefined {
   const path = project.sourcePathByCell.get(cellName);
   const source = path === undefined ? undefined : project.files.get(path);
   const handle = path === undefined ? undefined : handles.get(path);
   if (source === undefined || handle === undefined) {
-    return [];
+    return undefined;
   }
-  const target = {workspace, handle, lines: computePythonLines(source), offset};
-  const locations = askAt(target, position => workspace.gotoDefinition(handle, position)) ?? [];
-  return locations.flatMap(location => readDefinitionTarget(project, location));
+  return {workspace, handle, lines: computePythonLines(source), offset, source};
+}
+
+/**
+ * The cell a location lies in, its source, and the location's place there.
+ * @sideEffect Reads and frees the location's selection.
+ */
+function readPlaceInCell(
+  project: PythonProject,
+  location: LocationLink
+): {readonly cell: string; readonly source: string; readonly span: CellSpan} | undefined {
+  const cell = readCellOf(project, location.path);
+  const source = cell === undefined ? undefined : readCellSource(project, cell);
+  const span = source === undefined ? undefined : readSelection(location, source);
+  return cell === undefined || source === undefined || span === undefined ? undefined : {cell, source, span};
 }
 
 /** @sideEffect Asks once with a fresh position, which the native query consumes. */
@@ -197,19 +257,12 @@ function readReferences(
         state.shared = {cell: stubCell, name};
         continue;
       }
-      const cell = readCellOf(project, path);
-      const source = cell === undefined ? undefined : readCellSource(project, cell);
-      const span = source === undefined ? undefined : readSelection(location, source);
-      if (
-        cell === undefined ||
-        source === undefined ||
-        span === undefined ||
-        source.slice(span.from, span.to) !== name
-      ) {
+      const place = readPlaceInCell(project, location);
+      if (place === undefined || place.source.slice(place.span.from, place.span.to) !== name) {
         state.isOutside = true;
         continue;
       }
-      places.push({cell, span});
+      places.push({cell: place.cell, span: place.span});
     }
   } finally {
     for (const location of locations) {
@@ -234,13 +287,11 @@ function readDefinitionTarget(project: PythonProject, location: LocationLink): r
       const name = readStubName(project, path, location);
       return [{kind: 'export', cell: stubCell, name}];
     }
-    const cell = readCellOf(project, path);
-    const source = cell === undefined ? undefined : readCellSource(project, cell);
-    const span = source === undefined ? undefined : readSelection(location, source);
-    if (cell === undefined || span === undefined) {
+    const place = readPlaceInCell(project, location);
+    if (place === undefined) {
       return [{kind: 'declaration', path}];
     }
-    return [{kind: 'cell', cell, ...span}];
+    return [{kind: 'cell', cell: place.cell, ...place.span}];
   } finally {
     location.free();
   }

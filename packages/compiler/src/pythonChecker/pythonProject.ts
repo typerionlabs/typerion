@@ -306,7 +306,8 @@ function computeNotebookFiles(
     : [[`${PROJECT_ROOT}/${NOTEBOOK_SOURCE_MODULE}/__init__.py`, ''], ...files];
 }
 
-function computeCellModule(cellName: string): string {
+/** The module a Python cell imports another cell as, under `cell`. */
+export function computeCellModule(cellName: string): string {
   return cellName.replaceAll('-', '_').normalize('NFKC');
 }
 

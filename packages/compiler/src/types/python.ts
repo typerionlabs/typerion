@@ -1,9 +1,9 @@
-import type {Cell, LockTables} from '@typerionlabs/format';
+import type {Cell, LockTables, Notebook} from '@typerionlabs/format';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 
 import type {LanguageAnswer, LanguageQuestion} from '#/types/checker.ts';
 import type {PackageFailure, SourceProblem} from '#/types/compile.ts';
-import type {CellSpan} from '#/types/language.ts';
+import type {CellReferences, CellSpan} from '#/types/language.ts';
 
 /** Source-derived TypeScript data types, by Python cell name and shared name. */
 export type PythonSharedTypes = ReadonlyMap<string, ReadonlyMap<string, string>>;
@@ -42,6 +42,14 @@ export type PythonChecker = {
     packageSources?: ReadonlyMap<string, string>,
     notebookSources?: ReadonlyMap<string, string>
   ) => {readonly answer: LanguageAnswer; readonly shared: SharedSymbol | undefined};
+  /** The Python cells that import `name` from `owner`, a cell in another language. */
+  readonly askImporters: (
+    notebook: Notebook,
+    owner: string,
+    name: string,
+    packageSources?: ReadonlyMap<string, string>,
+    notebookSources?: ReadonlyMap<string, string>
+  ) => readonly CellReferences[];
   /** ty's diagnostics on every Python cell, in Typerion's words where a cell's sharing is the cause. */
   readonly readProblems: (
     cells: readonly Cell[],

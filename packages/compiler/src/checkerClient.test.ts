@@ -76,6 +76,21 @@ Draft.
 
 const AT = {notebook: NOTEBOOK, cell: 'speed', offset: NOTEBOOK.cells[0]?.source.indexOf('doubled') ?? 0};
 
+/** A TypeScript cell that exports a name, and a Python cell that imports it. */
+const TS_SHARED = readNotebook(`---
+typerion: 1
+---
+
+\`\`\`ts {#source}
+export const rows = [1, 2];
+\`\`\`
+
+\`\`\`py {#reader}
+from cell.source import rows
+total = len(rows)
+\`\`\`
+`);
+
 /** A Python cell that shares a name, and a TypeScript cell that imports it. */
 const SHARED = readNotebook(`---
 typerion: 1
@@ -355,6 +370,125 @@ export const exact: 42 = answer;
       ['owner', "records = [1, 2]\n__all__ = ['records']"],
       ['use', "import {records} from 'cell:owner';\n\nexport const count = records.length;"]
     ]);
+    expect(found.kind === 'answered' ? found.value.map(each => each.cell) : []).toEqual(['owner', 'use']);
+  });
+
+  it('renames a TypeScript export in the Python cells that import it too', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    await checker.check(TS_SHARED);
+    const source = TS_SHARED.cells.find(cell => cell.name === 'source');
+    if (source === undefined) {
+      throw new Error('Expected the TypeScript owner.');
+    }
+
+    const renamed = await checker.rename(
+      {notebook: TS_SHARED, cell: 'source', offset: source.source.indexOf('rows') + 1},
+      'records'
+    );
+
+    const changes =
+      renamed.kind === 'answered' && renamed.value.kind === 'renamed' ? renamed.value.changes : [];
+    expect(changes.map(change => [change.cell, applyEdits(change.source, change.edits)])).toEqual([
+      ['source', 'export const records = [1, 2];'],
+      ['reader', 'from cell.source import records\ntotal = len(records)']
+    ]);
+  });
+
+  it("renames only the import and its uses, never a reader's own local of the same name", async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const local =
+      'from cell.source import rows\ntotal = len(rows)\n\ndef other():\n    rows = 3\n    return rows';
+    const notebook = withReader(TS_SHARED, 'py', local);
+    const source = notebook.cells.find(each => each.name === 'source');
+
+    const renamed = await checker.rename(
+      {notebook, cell: 'source', offset: (source?.source.indexOf('rows') ?? 0) + 1},
+      'records'
+    );
+
+    const changes =
+      renamed.kind === 'answered' && renamed.value.kind === 'renamed' ? renamed.value.changes : [];
+    expect(changes.map(change => [change.cell, applyEdits(change.source, change.edits)])).toContainEqual([
+      'other',
+      'from cell.source import records\ntotal = len(records)\n\ndef other():\n    rows = 3\n    return rows'
+    ]);
+  });
+
+  it("leaves an ordinary check's problems as they were, after a rename asks with its own stub", async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const notebook = withReader(
+      TS_SHARED,
+      'py',
+      'from cell.source import rows, missing\ncount: str = len(rows)'
+    );
+    const before = await checker.check(notebook);
+    const source = notebook.cells.find(each => each.name === 'source');
+
+    await checker.rename(
+      {notebook, cell: 'source', offset: (source?.source.indexOf('rows') ?? 0) + 1},
+      'records'
+    );
+    const after = await checker.check(notebook);
+
+    const problems = (outcome: typeof before) =>
+      outcome.kind === 'checked' ? outcome.result.problems : outcome;
+    expect(problems(before)).not.toEqual([]);
+    expect(problems(after)).toEqual(problems(before));
+  });
+
+  it('renames a TypeScript export where a Python cell reads it as an attribute', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const notebook = withReader(TS_SHARED, 'py', 'import cell.source\ncount = len(cell.source.rows)');
+    const source = notebook.cells.find(each => each.name === 'source');
+
+    const renamed = await checker.rename(
+      {notebook, cell: 'source', offset: (source?.source.indexOf('rows') ?? 0) + 1},
+      'records'
+    );
+
+    const changes =
+      renamed.kind === 'answered' && renamed.value.kind === 'renamed' ? renamed.value.changes : [];
+    expect(changes.map(change => [change.cell, applyEdits(change.source, change.edits)])).toContainEqual([
+      'other',
+      'import cell.source\ncount = len(cell.source.records)'
+    ]);
+  });
+
+  it('refuses a rename, changing no cell, where an R cell reads the name, which no checker follows', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const cases = [
+      {notebook: withReader(TS_SHARED, 'r', 'count <- length(cell.source::rows)'), cell: 'source'},
+      {notebook: withReader(SHARED, 'r', 'count <- length(cell.owner::rows)'), cell: 'owner'}
+    ];
+
+    for (const {notebook, cell} of cases) {
+      const owner = notebook.cells.find(each => each.name === cell);
+      const renamed = await checker.rename(
+        {notebook, cell, offset: (owner?.source.indexOf('rows') ?? 0) + 1},
+        'records'
+      );
+      expect(renamed).toEqual({
+        kind: 'answered',
+        value: {
+          kind: 'refused',
+          reason:
+            "The R cell `other` reads this name in a way a rename can't follow. Change the name in the cell and here by hand."
+        }
+      });
+    }
+  });
+
+  it("lists a name's verified places and leaves out an R cell's read, which no search can follow", async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const notebook = withReader(SHARED, 'r', 'count <- length(cell.owner::rows)');
+    const owner = notebook.cells.find(each => each.name === 'owner');
+
+    const found = await checker.references({
+      notebook,
+      cell: 'owner',
+      offset: (owner?.source.indexOf('rows') ?? 0) + 1
+    });
+
     expect(found.kind === 'answered' ? found.value.map(each => each.cell) : []).toEqual(['owner', 'use']);
   });
 
@@ -795,6 +929,17 @@ async function readPeriodCompletion(client: NotebookChecker, notebook: Notebook,
     throw new Error('Expected the native period completion.');
   }
   return completion;
+}
+
+/** `notebook` with one more cell, `other`, in `language`, that reads another cell's name. */
+function withReader(notebook: Notebook, language: 'py' | 'r', source: string): Notebook {
+  const [other] = readNotebook(
+    `---\ntyperion: 1\n---\n\n\`\`\`${language} {#other}\n${source}\n\`\`\`\n`
+  ).cells;
+  if (other === undefined) {
+    throw new Error('Expected the reading cell.');
+  }
+  return {...notebook, cells: [...notebook.cells, other]};
 }
 
 /** `source` with `edits` applied, so a test reads the result rather than offsets. */
