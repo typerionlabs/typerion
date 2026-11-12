@@ -242,12 +242,12 @@ function DraftEditor({
         <div className={pageNote}>
           <h1 className={title}>This notebook can't be opened</h1>
           <p>
-            Its file doesn't read at line {read.problems[0].line}. {read.problems[0].message}
+            Its file can't be read at line {read.problems[0].line}. {read.problems[0].message}
           </p>
           {opening.text !== '' && (
             <p>
               <Button onPress={() => downloadNotebookText(opening.text, readKeptTitle(store, opening.id))}>
-                Download its text
+                Download .typerion.md
               </Button>
             </p>
           )}

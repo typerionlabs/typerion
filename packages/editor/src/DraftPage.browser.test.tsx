@@ -725,14 +725,14 @@ test.each([
   {
     text: '---\ntyperion: 1\n---\n\n```ts {#a}\nexport const a = 1;\n',
     sentence:
-      "Its file doesn't read at line 5. This block is never closed: it needs a line of backticks at its end."
+      "Its file can't be read at line 5. This block is never closed: it needs a line of backticks at its end."
   },
   {
     text: '---\ntyperion: 1\n---\n\n```ts {#a}\nconst a = 1;\n```\n\n```ts {#a}\nconst b = 2;\n```\n',
-    sentence: 'Its file doesn\'t read at line 9. Two cells are named "a".'
+    sentence: 'Its file can\'t be read at line 9. Two cells are named "a".'
   }
 ])(
-  "a kept draft whose text does not read says where and why, in its reader's own words",
+  "a kept draft whose text can't be read says where and why, in its reader's own words",
   async ({text, sentence}) => {
     const store = createBrowserStore();
     const {id} = await store.create();
@@ -779,7 +779,7 @@ test('a store that refuses says so after one try, and a failure that may pass is
 test.each([
   {name: 'a broken file', text: '---\ntyperion: 1\n---\n\n```ts {#a}\nexport const a = 1;\n'},
   {name: 'a lone surrogate', text: '---\ntyperion: 1\n---\n\n```ts {#a}\nexport const a = "\uD800";\n'}
-])("a kept draft that doesn't read offers its text as it was kept, with $name", async ({text}) => {
+])("a kept draft that can't be read offers its text as it was kept, with $name", async ({text}) => {
   const store = createBrowserStore();
   const {id} = await store.create();
   const opened = await store.open(id);
@@ -797,7 +797,7 @@ test.each([
         id={id}
       />
     );
-    await screen.getByRole('button', {name: 'Download its text'}).click();
+    await screen.getByRole('button', {name: 'Download .typerion.md'}).click();
     await vi.waitFor(() => expect(blobs).toHaveLength(1));
     // A Blob keeps text as UTF-8, which has no lone surrogate, so one is kept as the replacement character.
     expect(new Uint8Array(await blobs[0]!.arrayBuffer())).toEqual(new TextEncoder().encode(text));
@@ -821,7 +821,7 @@ test('a kept draft with no text to give offers no download', async () => {
       />
     );
     await expect.element(screen.getByRole('heading', {name: "This notebook can't be opened"})).toBeVisible();
-    await expect.element(screen.getByRole('button', {name: 'Download its text'})).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('button', {name: 'Download .typerion.md'})).not.toBeInTheDocument();
   } finally {
     await store.remove(id);
   }
