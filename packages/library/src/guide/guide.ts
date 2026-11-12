@@ -12,7 +12,10 @@ import checkingAndPublishing from '#/guide/checking-and-publishing.md?raw';
 import connect from '#/guide/connect.md?raw';
 import converting from '#/guide/converting.md?raw';
 import format from '#/guide/format.md?raw';
+import inputs from '#/guide/inputs.md?raw';
 import start from '#/guide/start.md?raw';
+import text from '#/guide/text.md?raw';
+import typescript from '#/guide/typescript.md?raw';
 
 /*
  * Types.
@@ -64,6 +67,24 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = Object.freeze([
     when: 'When one cell uses a value another cell makes.'
   },
   {
+    id: 'typescript',
+    title: 'TypeScript',
+    summary: 'Every typerion: module a TypeScript cell imports, with examples.',
+    when: 'When writing a TypeScript cell.'
+  },
+  {
+    id: 'inputs',
+    title: 'Inputs',
+    summary: 'Every control, in TypeScript, Python and R, and picks from tables and charts.',
+    when: 'When adding a slider, a menu or any other control.'
+  },
+  {
+    id: 'text',
+    title: 'Text and diagrams',
+    summary: 'Text cells: Markdown, live values, formulas, sources, notes and diagrams.',
+    when: 'When writing prose, formulas, citations or diagrams.'
+  },
+  {
     id: 'checking-and-publishing',
     title: 'Checking and running',
     summary: 'The check and the run on your machine, what each prints, and where publishing lives.',
@@ -82,6 +103,9 @@ const SOURCES: ReadonlyMap<string, string> = new Map([
   ['connect', connect],
   ['format', format],
   ['cells-and-values', cellsAndValues],
+  ['typescript', typescript],
+  ['inputs', inputs],
+  ['text', text],
   ['checking-and-publishing', checkingAndPublishing],
   ['converting', converting]
 ]);

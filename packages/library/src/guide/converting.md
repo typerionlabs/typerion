@@ -27,7 +27,7 @@ such as `jq -r '.cells[] | .cell_type, (.source | join(""))' notebook.ipynb`.
   not a copy. A cell runs again on its own, so make each cell's figure itself, as
   `fig, ax = plt.subplots()`, and set a style in the cell that draws with it.
 - **Controls instead of widgets.** `ipywidgets` and `mo.ui` become `typerion.input`'s controls, which
-  are the value itself in Python.
+  are the value itself in Python. See `inputs`.
 - **A call shows output, not the last expression.** `plt.show()`, `display(df)` and a marimo cell's
   last expression become `chart(figure)` or `table(frame)` from `typerion.view`. A cell shows one, so
   split a cell that shows two. Python's `chart` draws a Matplotlib figure. An Altair or Plotly chart
@@ -36,7 +36,7 @@ such as `jq -r '.cells[] | .cell_type, (.source | join(""))' notebook.ipynb`.
   once its sliders reach their ends, and widen them or fit them to the data.
 - **Text cells instead of Markdown cells.** A Jupyter Markdown cell or a marimo `mo.md(…)` becomes a
   text cell, and a value in the prose becomes a live `${cell.<name>.<export>}`, with the cell's name
-  in camel case.
+  in camel case. See `text`.
 - **Imports instead of installs.** Drop `%pip`, `!pip` and `micropip` lines: import a package by name.
   Pyodide's own packages, such as NumPy and pandas, need nothing more. Any other PyPI package needs a
   pin in the lock, which the editor writes the first time it checks the cell. The check can't look a
