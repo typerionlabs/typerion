@@ -15,7 +15,8 @@ import type {
   PythonDefinitions,
   PythonPackageCheck,
   PythonSharedTypes,
-  SharedSymbol
+  SharedSymbol,
+  TypeScriptStubs
 } from '#/types/python.ts';
 
 /*
@@ -47,19 +48,25 @@ export type CompileTools = {
     ) => Promise<PythonPackageCheck>;
     /**
      * Loads ty only for Python cells and keeps their source-derived shared types. `notebookSources` is
-     * each imported notebook's Python exports cell, by the path a cell imports it as.
+     * each imported notebook's Python exports cell, by the path a cell imports it as, and
+     * `typeScriptStubs` types the TypeScript modules a cell imports. Without stubs, it checks as
+     * TypeScript's types read Python's, with each TypeScript module untyped.
      */
     readonly checkPython: (
       notebook: Notebook,
       packageSources?: ReadonlyMap<string, string>,
-      notebookSources?: ReadonlyMap<string, string>
+      notebookSources?: ReadonlyMap<string, string>,
+      typeScriptStubs?: TypeScriptStubs
     ) => Promise<PythonSharedTypes>;
     /** Loads publication positions without adding definition queries to ordinary type checks. */
     readonly readPythonDefinitions: (
       notebook: Notebook,
       packageSources?: ReadonlyMap<string, string>
     ) => Promise<PythonDefinitions>;
-    /** A synchronous question can reuse only the current draft and Python lock's inferred types. */
+    /**
+     * A synchronous question can reuse only the current draft and Python lock's inferred types, as a
+     * check without TypeScript's stubs found them.
+     */
     readonly readPythonTypes: (notebook: Notebook) => PythonSharedTypes | undefined;
     /** Uses checked package sources for the current lock, without acquiring packages for a question. */
     readonly askPython: (question: LanguageQuestion) => Promise<LanguageAnswer>;
@@ -73,11 +80,15 @@ export type CompileTools = {
     readonly askPythonSymbol: (
       question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>
     ) => Promise<{readonly answer: LanguageAnswer; readonly shared: SharedSymbol | undefined}>;
-    /** ty's diagnostics on every Python cell, in Typerion's words where a cell's sharing is the cause. */
+    /**
+     * ty's diagnostics on every Python cell, in Typerion's words where a cell's sharing is the cause.
+     * Without `typeScriptStubs`, it reads with the last check's.
+     */
     readonly readPythonProblems: (
       notebook: Notebook,
       packageSources?: ReadonlyMap<string, string>,
-      notebookSources?: ReadonlyMap<string, string>
+      notebookSources?: ReadonlyMap<string, string>,
+      typeScriptStubs?: TypeScriptStubs
     ) => Promise<readonly SourceProblem[]>;
     /**
      * The npm packages acquired so far, pinned to `lockedVersions`. A lock the acquisition can't serve
@@ -101,6 +112,7 @@ type PythonSnapshot = {
   readonly lockKey: string;
   readonly packageSources: ReadonlyMap<string, string>;
   readonly notebookSources: ReadonlyMap<string, string>;
+  readonly typeScriptStubs: TypeScriptStubs;
   readonly types: PythonSharedTypes;
 };
 
@@ -116,6 +128,7 @@ const COMPILERS = Symbol('compilers');
 
 const EMPTY_PYTHON_TYPES: PythonSharedTypes = new Map();
 const EMPTY_PYTHON_SOURCES: ReadonlyMap<string, string> = new Map();
+const EMPTY_TYPESCRIPT_STUBS: TypeScriptStubs = new Map();
 const EMPTY_PYTHON_PACKAGES: PythonPackageCheck = {
   sources: EMPTY_PYTHON_SOURCES,
   environment: undefined,
@@ -153,8 +166,12 @@ export function createCompileTools(
   const pythonState: {
     checker: Promise<PythonChecker> | undefined;
     packages: Promise<PythonPackageTools> | undefined;
-    snapshot: PythonSnapshot | undefined;
-  } = {checker: undefined, packages: undefined, snapshot: undefined};
+    /**
+     * The latest check with TypeScript's stubs and the latest without, newest first. A build checks
+     * without stubs, then with them, so a rebuild of the same draft repeats neither.
+     */
+    snapshots: readonly PythonSnapshot[];
+  } = {checker: undefined, packages: undefined, snapshots: []};
   const preparePythonPackages = async (
     notebook: Notebook,
     policy?: 'resolve' | 'locked'
@@ -178,17 +195,26 @@ export function createCompileTools(
     });
     return packages.prepare(notebook, policy);
   };
+  /** The last check, while its lock is the notebook's. */
+  const readLatestSnapshot = (notebook: Notebook): PythonSnapshot | undefined => {
+    const [latest] = pythonState.snapshots;
+    return latest?.lockKey === computePythonLockKey(notebook) ? latest : undefined;
+  };
   /** The imported notebooks the last check read, while its lock is the notebook's. */
   const readNotebookSources = (notebook: Notebook): ReadonlyMap<string, string> =>
-    pythonState.snapshot !== undefined && pythonState.snapshot.lockKey === computePythonLockKey(notebook)
-      ? pythonState.snapshot.notebookSources
-      : EMPTY_PYTHON_SOURCES;
-  const readPythonTypes = (notebook: Notebook): PythonSharedTypes | undefined =>
-    pythonState.snapshot !== undefined &&
-    pythonState.snapshot.lockKey === computePythonLockKey(notebook) &&
-    checkSamePythonDraft(pythonState.snapshot.cells, notebook.cells)
-      ? pythonState.snapshot.types
-      : undefined;
+    readLatestSnapshot(notebook)?.notebookSources ?? EMPTY_PYTHON_SOURCES;
+  /** The TypeScript stubs the last check read, while its lock is the notebook's. */
+  const readTypeScriptStubs = (notebook: Notebook): TypeScriptStubs =>
+    readLatestSnapshot(notebook)?.typeScriptStubs ?? EMPTY_TYPESCRIPT_STUBS;
+  const readPythonTypes = (notebook: Notebook): PythonSharedTypes | undefined => {
+    const lockKey = computePythonLockKey(notebook);
+    return pythonState.snapshots.find(
+      snapshot =>
+        snapshot.lockKey === lockKey &&
+        snapshot.typeScriptStubs.size === 0 &&
+        checkSamePythonDraft(snapshot.cells, notebook.cells)
+    )?.types;
+  };
   const readPythonChecker = async (): Promise<PythonChecker> => {
     const loading = pythonState.checker ?? loadPython();
     pythonState.checker = loading;
@@ -204,34 +230,45 @@ export function createCompileTools(
   const checkPython = async (
     notebook: Notebook,
     packageSources?: ReadonlyMap<string, string>,
-    notebookSources: ReadonlyMap<string, string> = EMPTY_PYTHON_SOURCES
+    notebookSources: ReadonlyMap<string, string> = EMPTY_PYTHON_SOURCES,
+    typeScriptStubs: TypeScriptStubs = EMPTY_TYPESCRIPT_STUBS
   ): Promise<PythonSharedTypes> => {
     if (!notebook.cells.some(cell => cell.language === 'py')) {
-      pythonState.snapshot = undefined;
+      pythonState.snapshots = [];
       return EMPTY_PYTHON_TYPES;
     }
     const sources = new Map(packageSources ?? (await preparePythonPackages(notebook)).sources);
-    const known = readPythonTypes(notebook);
-    if (
-      known !== undefined &&
-      pythonState.snapshot !== undefined &&
-      checkSamePythonSources(pythonState.snapshot.packageSources, sources) &&
-      checkSamePythonSources(pythonState.snapshot.notebookSources, notebookSources)
-    ) {
-      return known;
+    const lockKey = computePythonLockKey(notebook);
+    const known = pythonState.snapshots.find(
+      snapshot =>
+        snapshot.lockKey === lockKey &&
+        checkSamePythonDraft(snapshot.cells, notebook.cells) &&
+        checkSamePythonSources(snapshot.packageSources, sources) &&
+        checkSamePythonSources(snapshot.notebookSources, notebookSources) &&
+        checkSameTypeScriptStubs(snapshot.typeScriptStubs, typeScriptStubs)
+    );
+    if (known !== undefined) {
+      // The latest check is the one questions read with.
+      pythonState.snapshots = [known, ...pythonState.snapshots.filter(snapshot => snapshot !== known)];
+      return known.types;
     }
     const cells = notebook.cells.map(cell => ({...cell}));
-    const lockKey = computePythonLockKey(notebook);
-    pythonState.snapshot = undefined;
     const current = await readPythonChecker();
-    const types = await current.check(cells, sources, notebookSources);
-    pythonState.snapshot = {
+    const types = await current.check(cells, sources, notebookSources, typeScriptStubs);
+    const snapshot: PythonSnapshot = {
       cells: cells.map(({name, language, source}) => ({name, language, source})),
       lockKey,
       packageSources: sources,
       notebookSources,
+      typeScriptStubs,
       types
     };
+    pythonState.snapshots = [
+      snapshot,
+      ...pythonState.snapshots.filter(
+        other => (other.typeScriptStubs.size === 0) !== (typeScriptStubs.size === 0)
+      )
+    ];
     return types;
   };
   const readPythonDefinitions = async (
@@ -241,25 +278,25 @@ export function createCompileTools(
     if (!notebook.cells.some(cell => cell.language === 'py')) {
       return EMPTY_PYTHON_DEFINITIONS;
     }
-    const snapshot = pythonState.snapshot;
+    const snapshot = readLatestSnapshot(notebook);
     const sources =
       packageSources ??
-      (snapshot !== undefined &&
-      snapshot.lockKey === computePythonLockKey(notebook) &&
-      checkSamePythonDraft(snapshot.cells, notebook.cells)
+      (snapshot !== undefined && checkSamePythonDraft(snapshot.cells, notebook.cells)
         ? snapshot.packageSources
         : (await preparePythonPackages(notebook)).sources);
     return (await readPythonChecker()).readDefinitions(
       notebook.cells,
       sources,
-      readNotebookSources(notebook)
+      readNotebookSources(notebook),
+      readTypeScriptStubs(notebook)
     );
   };
   const askPython = async (question: LanguageQuestion): Promise<LanguageAnswer> =>
     (await readPythonChecker()).ask(
       question,
       readQuestionSources(question.notebook),
-      readNotebookSources(question.notebook)
+      readNotebookSources(question.notebook),
+      readTypeScriptStubs(question.notebook)
     );
   const askPythonImporters = async (notebook: Notebook, owner: string, name: string) =>
     (await readPythonChecker()).askImporters(
@@ -267,39 +304,33 @@ export function createCompileTools(
       owner,
       name,
       readQuestionSources(notebook),
-      readNotebookSources(notebook)
+      readNotebookSources(notebook),
+      readTypeScriptStubs(notebook)
     );
   const askPythonSymbol = async (question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>) =>
     (await readPythonChecker()).askSymbol(
       question,
       readQuestionSources(question.notebook),
-      readNotebookSources(question.notebook)
+      readNotebookSources(question.notebook),
+      readTypeScriptStubs(question.notebook)
     );
   /** The checked package sources for the notebook's lock, or none when its lock isn't the current one. */
-  const readQuestionSources = (notebook: Notebook): ReadonlyMap<string, string> => {
-    const snapshot = pythonState.snapshot;
-    return snapshot !== undefined && snapshot.lockKey === computePythonLockKey(notebook)
-      ? snapshot.packageSources
-      : EMPTY_PYTHON_SOURCES;
-  };
+  const readQuestionSources = (notebook: Notebook): ReadonlyMap<string, string> =>
+    readLatestSnapshot(notebook)?.packageSources ?? EMPTY_PYTHON_SOURCES;
   const readPythonProblems = async (
     notebook: Notebook,
     packageSources?: ReadonlyMap<string, string>,
-    notebookSources?: ReadonlyMap<string, string>
+    notebookSources?: ReadonlyMap<string, string>,
+    typeScriptStubs?: TypeScriptStubs
   ): Promise<readonly SourceProblem[]> => {
     if (!notebook.cells.some(cell => cell.language === 'py')) {
       return EMPTY_PYTHON_PROBLEMS;
     }
-    const snapshot = pythonState.snapshot;
-    const sources =
-      packageSources ??
-      (snapshot !== undefined && snapshot.lockKey === computePythonLockKey(notebook)
-        ? snapshot.packageSources
-        : EMPTY_PYTHON_SOURCES);
     return (await readPythonChecker()).readProblems(
       notebook.cells,
-      sources,
-      notebookSources ?? readNotebookSources(notebook)
+      packageSources ?? readQuestionSources(notebook),
+      notebookSources ?? readNotebookSources(notebook),
+      typeScriptStubs ?? readTypeScriptStubs(notebook)
     );
   };
   const readSession = (base: BaseFiles): TypeScriptSession => {
@@ -484,6 +515,21 @@ function checkSamePythonDraft(previous: PythonSnapshot['cells'], current: readon
         before.name === cell.name &&
         before.language === cell.language &&
         before.source === cell.source
+      );
+    })
+  );
+}
+
+function checkSameTypeScriptStubs(previous: TypeScriptStubs, current: TypeScriptStubs): boolean {
+  return (
+    previous.size === current.size &&
+    [...current].every(([path, {stub, code}]) => {
+      const before = previous.get(path);
+      return (
+        before !== undefined &&
+        before.stub === stub &&
+        before.code.length === code.length &&
+        before.code.every((name, index) => code[index] === name)
       );
     })
   );

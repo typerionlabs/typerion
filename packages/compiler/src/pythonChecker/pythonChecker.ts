@@ -21,7 +21,8 @@ import type {
   PythonDefinitions,
   PythonSharedName,
   PythonSharedType,
-  PythonSharedTypes
+  PythonSharedTypes,
+  TypeScriptStubs
 } from '#/types/python.ts';
 import init, {Position, Severity} from '#/vendor/ty/ty_wasm.js';
 import type {CodeAction, Diagnostic, FileHandle, LocationLink, Workspace} from '#/vendor/ty/ty_wasm.js';
@@ -46,6 +47,9 @@ type CheckedProject = {
 const REVEALED_TYPE_PATTERN = /^Revealed type: `(.*)`$/s;
 const REVEAL_PREFIX = 'reveal_type(';
 const MISSING_CELL_MEMBER = /^Module `cell\.([^`]+)` has no member `([^`]+)`/;
+
+/** ty's message for a name a module doesn't have, naming the module and the name. */
+const MISSING_MEMBER = /^Module `([^`]+)` has no member `([^`]+)`/;
 
 /** ty's message for a module it cannot find, naming the module. */
 const UNRESOLVED_MODULE = /^Cannot resolve imported module `([^`]+)`/;
@@ -111,61 +115,65 @@ export async function loadPythonChecker(wasm: Uint8Array | Response): Promise<Py
     }
     throw error;
   }
-  // Only the current project and plain results survive a query, never native handles.
-  let cached: CheckedProject | undefined;
+  // Only the latest project with TypeScript's stubs and the latest without, and plain results, survive
+  // a query, never native handles. A build checks without stubs, then with them, so a rebuild of the
+  // same draft reruns neither. Newest first.
+  let cached: readonly CheckedProject[] = [];
   const currentProject = (
     cells: readonly Cell[],
     packageSources?: ReadonlyMap<string, string>,
-    notebookSources?: ReadonlyMap<string, string>
+    notebookSources?: ReadonlyMap<string, string>,
+    typeScriptStubs?: TypeScriptStubs
   ): CheckedProject => {
-    const project = computePythonProject(cells, packageSources, notebookSources);
-    if (
-      cached !== undefined &&
-      cached.cells.length === cells.length &&
-      cached.cells.every((before, index) => {
-        const after = cells[index];
-        return (
-          after !== undefined &&
-          before.name === after.name &&
-          before.language === after.language &&
-          before.source === after.source
-        );
-      }) &&
-      checkIsSameProject(cached.project, project)
-    ) {
-      return cached;
+    const project = computePythonProject(cells, packageSources, notebookSources, typeScriptStubs);
+    const known = cached.find(
+      candidate => checkIsSameDraft(candidate.cells, cells) && checkIsSameProject(candidate.project, project)
+    );
+    if (known !== undefined) {
+      return known;
     }
-    cached = {
+    const current = {
       project,
       cells: cells.map(({name, language, source}) => ({name, language, source})),
       token: crypto.randomUUID()
     };
-    return cached;
+    cached = [current, ...cached.filter(other => checkHasStubs(other.project) !== checkHasStubs(project))];
+    return current;
   };
   return {
-    check: async (cells, packageSources, notebookSources) => {
-      const current = currentProject(cells, packageSources, notebookSources);
+    check: async (cells, packageSources, notebookSources, typeScriptStubs) => {
+      const current = currentProject(cells, packageSources, notebookSources, typeScriptStubs);
       return readCheckedProject(current).types;
     },
-    readDefinitions: async (cells, packageSources, notebookSources) => {
-      const current = currentProject(cells, packageSources, notebookSources);
+    readDefinitions: async (cells, packageSources, notebookSources, typeScriptStubs) => {
+      const current = currentProject(cells, packageSources, notebookSources, typeScriptStubs);
       current.definitions ??= withProject(current.project, readPythonDefinitions);
       return current.definitions;
     },
-    readProblems: async (cells, packageSources, notebookSources) => {
-      const current = currentProject(cells, packageSources, notebookSources);
+    readProblems: async (cells, packageSources, notebookSources, typeScriptStubs) => {
+      const current = currentProject(cells, packageSources, notebookSources, typeScriptStubs);
       return readCheckedProject(current).problems;
     },
-    ask: (question, packageSources, notebookSources) => {
-      const current = currentProject(question.notebook.cells, packageSources, notebookSources);
+    ask: (question, packageSources, notebookSources, typeScriptStubs) => {
+      const current = currentProject(
+        question.notebook.cells,
+        packageSources,
+        notebookSources,
+        typeScriptStubs
+      );
       return askPythonLanguage(current.project, current.token, question);
     },
-    askSymbol: (question, packageSources, notebookSources) => {
-      const current = currentProject(question.notebook.cells, packageSources, notebookSources);
+    askSymbol: (question, packageSources, notebookSources, typeScriptStubs) => {
+      const current = currentProject(
+        question.notebook.cells,
+        packageSources,
+        notebookSources,
+        typeScriptStubs
+      );
       return askPythonSymbol(current.project, question);
     },
-    askImporters: (notebook, owner, name, packageSources, notebookSources) => {
-      const current = currentProject(notebook.cells, packageSources, notebookSources);
+    askImporters: (notebook, owner, name, packageSources, notebookSources, typeScriptStubs) => {
+      const current = currentProject(notebook.cells, packageSources, notebookSources, typeScriptStubs);
       return findPythonImporters(current.project, owner, name);
     }
   };
@@ -175,9 +183,29 @@ export async function loadPythonChecker(wasm: Uint8Array | Response): Promise<Py
  * Helpers.
  */
 
+function checkHasStubs(project: PythonProject): boolean {
+  return project.codeNamesByModule.size > 0;
+}
+
+function checkIsSameDraft(before: CheckedProject['cells'], after: readonly Cell[]): boolean {
+  return (
+    before.length === after.length &&
+    before.every((cell, index) => {
+      const current = after[index];
+      return (
+        current !== undefined &&
+        cell.name === current.name &&
+        cell.language === current.language &&
+        cell.source === current.source
+      );
+    })
+  );
+}
+
 function checkIsSameProject(before: PythonProject, after: PythonProject): boolean {
   return (
     checkIsSameStrings(before.files, after.files) &&
+    checkIsSameCodeNames(before.codeNamesByModule, after.codeNamesByModule) &&
     checkIsSameStrings(before.sourcePathByCell, after.sourcePathByCell) &&
     checkIsSameStrings(before.cellNameByModule, after.cellNameByModule) &&
     checkIsSameSharedNames(before.sharedNames, after.sharedNames)
@@ -193,6 +221,22 @@ function checkIsSameStrings(
   }
   for (const [key, value] of after) {
     if (before.get(key) !== value) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function checkIsSameCodeNames(
+  before: PythonProject['codeNamesByModule'],
+  after: PythonProject['codeNamesByModule']
+): boolean {
+  if (before.size !== after.size) {
+    return false;
+  }
+  for (const [module, names] of after) {
+    const previous = before.get(module);
+    if (previous?.size !== names.size || [...names].some(name => !previous.has(name))) {
       return false;
     }
   }
@@ -304,8 +348,9 @@ function readCellProblems(
 }
 
 /**
- * Whether ty's `message` at `span` is one the cell runs fine with: an import without types, a cell's
- * own top-level `await`, or a name its cell does share.
+ * Whether ty's `message` at `span` is one the cell runs fine with, or one the check says in its own
+ * words: an import without types, a cell's own top-level `await`, a name its cell does share, or a
+ * TypeScript module's code, which the check refuses where a cell imports it.
  */
 function checkIsLeftOut(
   message: string,
@@ -313,7 +358,7 @@ function checkIsLeftOut(
   source: string,
   project: PythonProject
 ): boolean {
-  if (checkIsUntypedImport(message, project)) {
+  if (checkIsUntypedImport(message, project) || checkIsCodeMember(message, project)) {
     return true;
   }
   if (OUTSIDE_ASYNC.test(message) && span !== undefined && checkIsCellLevel(source, span.from)) {
@@ -385,6 +430,14 @@ function rewordUnshared(message: string, project: PythonProject): string | undef
     return undefined;
   }
   return `The cell ${member.owner} does not share \`${member.name}\`. Add it to that cell's \`__all__\` to share it.`;
+}
+
+/** Whether ty's `message` is about a name a TypeScript module's stub leaves out as code. */
+function checkIsCodeMember(message: string, project: PythonProject): boolean {
+  const [, module, name] = MISSING_MEMBER.exec(message) ?? [];
+  return (
+    module !== undefined && name !== undefined && project.codeNamesByModule.get(module)?.has(name) === true
+  );
 }
 
 /**

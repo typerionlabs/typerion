@@ -1,6 +1,7 @@
 import type {Cell, LockEntry, Notebook} from '@typerionlabs/format';
 import {
   checkIsNodeSpecifier,
+  computeNativeNotebookPath,
   listPythonCellImports,
   listPythonExports,
   listRExports,
@@ -18,7 +19,12 @@ import type {CompileTools} from '#/compileTools.ts';
 import {readDefinitionPositions} from '#/definitionPositions.ts';
 import {readEmittedModule} from '#/emittedJavaScript.ts';
 import type {EmittedModule} from '#/emittedJavaScript.ts';
-import {computeCodeImportProbes, describeCodeImports} from '#/nativeCodeImports.ts';
+import {
+  CELL_CODE_IMPORT_CODE,
+  checkIsTypeScriptModule,
+  computeCodeImportProbes,
+  describeCodeImports
+} from '#/nativeCodeImports.ts';
 import {computeNotebookExportCatalog} from '#/notebookExportCatalog.ts';
 import {acquireNotebookImports} from '#/notebookImportAcquisition.ts';
 import {
@@ -35,7 +41,12 @@ import {
   computePythonNotebookPackageConflicts
 } from '#/notebookImportPackages.ts';
 import {readResolvedImportProblems} from '#/notebookImportVisibility.ts';
-import {computeBaseFiles, computeNotebookProgram, describeProgramPaths} from '#/notebookProgram.ts';
+import {
+  computeBaseFiles,
+  computeNotebookProgram,
+  describeProgramPaths,
+  PROGRAM_ROOT
+} from '#/notebookProgram.ts';
 import type {NotebookProgram, ProgramCell} from '#/notebookProgram.ts';
 import {
   computeLockAdditions,
@@ -48,7 +59,8 @@ import {
   relabelPackageFailures
 } from '#/npmPackages.ts';
 import {computeTypeScriptFixes} from '#/problemFixes.ts';
-import {PYTHON_TYPE_CODE_PREFIX} from '#/pythonChecker/pythonProject.ts';
+import {computeCellModule, PYTHON_TYPE_CODE_PREFIX} from '#/pythonChecker/pythonProject.ts';
+import {computeTypeScriptStub} from '#/pythonChecker/typeScriptStubs.ts';
 import {computeSqlTableProblems, listSqlParameterReferences, listSqlTableReferences} from '#/sqlCells.ts';
 import type {SqlSourceCell} from '#/sqlCells.ts';
 import type {TypeAcquisition} from '#/typeAcquisition.ts';
@@ -69,7 +81,7 @@ import type {
   NotebookImportFailure,
   NotebookSourceImport
 } from '#/types/notebookImports.ts';
-import type {PythonPackageCheck} from '#/types/python.ts';
+import type {PythonPackageCheck, TypeScriptStubs} from '#/types/python.ts';
 
 /*
  * Constants.
@@ -93,6 +105,10 @@ const EMPTY_PYTHON_PINS: Readonly<Record<string, LockEntry>> = Object.freeze({})
 const EMPTY_VISIBILITY_PROBLEMS: ReturnType<typeof readResolvedImportProblems> = {cells: [], notebooks: []};
 
 const CELL_PREFIX = 'cell:';
+
+/** Where the program writes a module's declarations, beside its emitted JavaScript. */
+const DECLARATIONS_DIR = `${PROGRAM_ROOT}/out`;
+const SOURCE_EXTENSION_PATTERN = /\.tsx?$/;
 
 /**
  * A check finds packages through diagnostics and emitted imports, including the JSX runtime and a
@@ -145,7 +161,7 @@ export async function buildNotebook(
     pythonPackages.sources,
     notebookSources
   );
-  const pythonProblems = await readCompilers(tools).readPythonProblems(
+  const uncheckedPythonProblems = await readCompilers(tools).readPythonProblems(
     notebook,
     pythonPackages.sources,
     notebookSources
@@ -161,6 +177,18 @@ export async function buildNotebook(
     codeProbes === undefined ? layout.files : new Map([...layout.files, [codeProbes.path, codeProbes.text]]);
   const typeScript = await checkWithPackages(tools, programFiles, acquisition, written, imported.moduleTypes);
   const codeImports = describeCodeImports(codeProbes, typeScript.diagnostics);
+  const typeScriptStubs = readPythonTypeScriptStubs(tools, notebook.cells, layout, acquired);
+  // The TypeScript program keeps the Python types of the check without stubs, so a Python share
+  // derived from a TypeScript value stays `unknown` in TypeScript. Only Python's own problems take
+  // the stubs, and a notebook whose Python imports no TypeScript checks Python once.
+  const pythonProblems = await recheckPythonWithStubs(
+    tools,
+    notebook,
+    pythonPackages.sources,
+    notebookSources,
+    typeScriptStubs,
+    uncheckedPythonProblems
+  );
   const {diagnostics} = codeImports;
   const {emitted} = typeScript;
   const modules = new Map(
@@ -262,6 +290,106 @@ export async function buildNotebook(
 /*
  * Helpers.
  */
+
+/**
+ * Python's problems with TypeScript's stubs, checked as questions then read them, or `unstubbed`, the
+ * problems of the check without them, when there are none.
+ * @sideEffect Async: runs the Python checker.
+ */
+async function recheckPythonWithStubs(
+  tools: CompileTools,
+  notebook: Notebook,
+  packageSources: ReadonlyMap<string, string>,
+  notebookSources: ReadonlyMap<string, string>,
+  typeScriptStubs: TypeScriptStubs,
+  unstubbed: readonly SourceProblem[]
+): Promise<readonly SourceProblem[]> {
+  if (typeScriptStubs.size === 0) {
+    return unstubbed;
+  }
+  const {checkPython, readPythonProblems} = readCompilers(tools);
+  await checkPython(notebook, packageSources, notebookSources, typeScriptStubs);
+  return readPythonProblems(notebook, packageSources, notebookSources, typeScriptStubs);
+}
+
+/**
+ * The stub of each TypeScript module a Python cell imports, a cell or a notebook whose exports cell is
+ * TypeScript, by the path the cell imports it as. Each reads from the declarations of the program the
+ * last check left, and a type one reads from another module comes from that module's.
+ * @sideEffect Queries the TypeScript session the last check left.
+ */
+function readPythonTypeScriptStubs(
+  tools: CompileTools,
+  cells: readonly Cell[],
+  layout: NotebookProgram,
+  acquired: NotebookImportAcquisition
+): TypeScriptStubs {
+  const modules = listPythonTypeScriptImports(cells, layout, acquired);
+  if (modules.length === 0) {
+    return new Map();
+  }
+  const pathBySpecifier = new Map([
+    ...layout.cells.map(cell => [`${CELL_PREFIX}${cell.name}`, cell.path] as const),
+    ...[...layout.specifierByPath].map(([path, specifier]) => [specifier, path] as const)
+  ]);
+  return readCompilers(tools).askTypeScript(
+    openFiles => openFiles,
+    session => {
+      const readModuleDeclarations = (specifier: string): string | undefined => {
+        const path = pathBySpecifier.get(specifier);
+        if (path === undefined) {
+          return undefined;
+        }
+        return session.declarations([path]).get(computeDeclarationPath(path));
+      };
+      return new Map(
+        modules.flatMap(({specifier, path}) => {
+          const declarations = readModuleDeclarations(specifier);
+          if (declarations === undefined) {
+            return [];
+          }
+          return [[path, computeTypeScriptStub(declarations, readModuleDeclarations)] as const];
+        })
+      );
+    }
+  );
+}
+
+/**
+ * The TypeScript modules Python cells import, each once, by specifier and the path a cell imports it
+ * as: a cell the program checks, such as a TypeScript, SQL or data cell, and a notebook whose exports
+ * cell is TypeScript.
+ */
+function listPythonTypeScriptImports(
+  cells: readonly Cell[],
+  layout: NotebookProgram,
+  acquired: NotebookImportAcquisition
+): readonly {readonly specifier: string; readonly path: string}[] {
+  const programCells = new Set(layout.cells.map(cell => cell.name));
+  const modules = new Map<string, string>();
+  for (const cell of cells) {
+    if (cell.language !== 'py') {
+      continue;
+    }
+    for (const name of listPythonCellImports(cell.source)) {
+      if (programCells.has(name)) {
+        modules.set(`${CELL_PREFIX}${name}`, `cell.${computeCellModule(name)}`);
+      }
+    }
+    for (const {specifier} of listPythonNotebookImports(cell.source)) {
+      if (checkIsTypeScriptModule(cells, acquired, specifier)) {
+        modules.set(specifier, computeNativeNotebookPath(specifier));
+      }
+    }
+  }
+  return [...modules].map(([specifier, path]) => ({specifier, path}));
+}
+
+/** Where the program writes the declarations of the module at `path`. */
+function computeDeclarationPath(path: string): string {
+  const relative = path.slice(PROGRAM_ROOT.length + 1).replace(SOURCE_EXTENSION_PATTERN, '.d.ts');
+  return `${DECLARATIONS_DIR}/${relative}`;
+}
 
 /**
  * Checks the program with the packages its cells write fetched first, then again with each package the
@@ -552,9 +680,16 @@ function computeEmittedProblems(
   });
 }
 
-/** Whether `problem` keeps a notebook from building to run. ty's own Python diagnostics only show. */
+/**
+ * Whether `problem` keeps a notebook from building to run. ty's own Python diagnostics and a cell's
+ * import of code from a TypeScript cell only show, since the run fails that cell alone.
+ */
 function checkStopsRun(problem: CompileProblem): boolean {
-  return problem.severity === 'error' && !problem.code.startsWith(PYTHON_TYPE_CODE_PREFIX);
+  return (
+    problem.severity === 'error' &&
+    !problem.code.startsWith(PYTHON_TYPE_CODE_PREFIX) &&
+    problem.code !== CELL_CODE_IMPORT_CODE
+  );
 }
 
 /**

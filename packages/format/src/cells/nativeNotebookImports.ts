@@ -6,9 +6,9 @@ import {checkIsNodeSpecifier} from '#/cells/nodeSpecifier.ts';
  */
 
 /** A notebook a Python or R cell imports, by its address, where the cell spells it. */
-/** A name a Python or R cell takes from a notebook it imports, where the cell writes it. */
+/** A name a Python or R cell takes from a notebook or a cell it imports, where the cell writes it. */
 export type NativeImportedName = {
-  /** The notebook's address, such as `typerion:lab/peaks`. */
+  /** The notebook's address, such as `typerion:lab/peaks`, or the cell's, such as `cell:fits`. */
   readonly specifier: string;
   readonly name: string;
   readonly from: number;
@@ -58,9 +58,15 @@ const PYTHON_IMPORT_PATTERN = new RegExp(
   'gm'
 );
 
-/** `from typerion.<path> import a, b as c` or `import (a, b)`, with the path and what it imports. */
+/** A cell's module as a Python or R cell names it, `cell.<module>`, with the module. */
+const CELL_PATH = 'cell\\.([a-z][a-z0-9_]*)';
+
+/**
+ * `from typerion.<path> import a, b as c` or `from cell.<module> import (a, b)`, with the path, the
+ * cell's module, and what it imports.
+ */
 const PYTHON_NAMES_PATTERN = new RegExp(
-  `^from[ \\t]+(${PREFIX}(?:\\.${PART}){2,3})[ \\t]+import[ \\t]+(\\([^)]*\\)|[^\\n#;]+)`,
+  `^from[ \\t]+(${PREFIX}(?:\\.${PART}){2,3}|${CELL_PATH})[ \\t]+import[ \\t]+(\\([^)]*\\)|[^\\n#;]+)`,
   'gm'
 );
 
@@ -80,9 +86,9 @@ const R_OPEN_HEAD_PATTERN = /(?:\)|\belse|\brepeat)\s*$/;
 /** One name in an import's list, ahead of any `as` alias. */
 const IMPORTED_NAME_PATTERN = /[A-Za-z_][A-Za-z0-9_]*/y;
 
-/** `typerion.<path>::name`, an R cell's read of one name from another notebook. */
+/** `typerion.<path>::name` or `cell.<module>::name`, an R cell's read of one name from elsewhere. */
 const R_NAME_READ_PATTERN = new RegExp(
-  `(?<![\\w.])(${PREFIX}(?:\\.${PART}){2,3}):::?([A-Za-z.][A-Za-z0-9._]*)`,
+  `(?<![\\w.])(${PREFIX}(?:\\.${PART}){2,3}|${CELL_PATH}):::?([A-Za-z.][A-Za-z0-9._]*)`,
   'g'
 );
 
@@ -104,9 +110,9 @@ export function listNativeImports(source: string, language: 'python' | 'r'): rea
 }
 
 /**
- * Each name a Python or R cell takes from a notebook it imports by name, as the cell runs, in source
- * order, each where it's written: a Python import at the top level, not in a function or under an
- * `if`, and an R read outside any braces or function. A Python module imported whole, as
+ * Each name a Python or R cell takes from a notebook or another cell it imports by name, as the cell
+ * runs, in source order, each where it's written: a Python import at the top level, not in a function or
+ * under an `if`, and an R read outside any braces or function. A Python module imported whole, as
  * `import typerion.lab.x as x`, names none here. Whatever runs only sometimes stays the run's to judge.
  */
 export function listNativeImportedNames(
@@ -116,8 +122,8 @@ export function listNativeImportedNames(
   if (language === 'r') {
     const code = blankRStringsAndComments(source);
     return [...code.matchAll(R_NAME_READ_PATTERN)].flatMap(match => {
-      const [whole, path = '', name = ''] = match;
-      const specifier = readNativeNotebookSpecifier(path);
+      const [whole, path = '', cellModule, name = ''] = match;
+      const specifier = readImportedSpecifier(path, cellModule);
       const from = match.index + whole.length - name.length;
       if (specifier === undefined || !checkIsRunAtTopLevel(code, match.index)) {
         return [];
@@ -128,8 +134,8 @@ export function listNativeImportedNames(
   // Strings and comments blanked to spaces keep every offset and line, so neither can name an import.
   const code = source.replaceAll(PYTHON_STRING_OR_COMMENT_PATTERN, text => text.replaceAll(/[^\n]/g, ' '));
   return [...code.matchAll(PYTHON_NAMES_PATTERN)].flatMap(match => {
-    const [whole, path = '', list = ''] = match;
-    const specifier = readNativeNotebookSpecifier(path);
+    const [whole, path = '', cellModule, list = ''] = match;
+    const specifier = readImportedSpecifier(path, cellModule);
     return specifier === undefined
       ? []
       : listPythonNames(list, match.index + whole.length - list.length, specifier);
@@ -221,6 +227,13 @@ function listPythonNames(list: string, offset: number, specifier: string): reado
     position += item.length + 1;
   }
   return names;
+}
+
+/** The address a Python or R cell's import names: a cell's by its module, else a notebook's. */
+function readImportedSpecifier(path: string, cellModule: string | undefined): string | undefined {
+  return cellModule === undefined
+    ? readNativeNotebookSpecifier(path)
+    : `cell:${cellModule.replaceAll('_', '-')}`;
 }
 
 function readImport(path: string, from: number): readonly NativeNotebookImport[] {

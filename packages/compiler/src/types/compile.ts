@@ -175,6 +175,11 @@ export type TypeScriptSession = {
   readonly references: (path: string, position: TypeScriptPosition) => readonly TypeScriptLocation[];
   readonly rename: (path: string, position: TypeScriptPosition, newName: string) => TypeScriptRename;
   /**
+   * The declarations of the open files at `paths`, as `tsc --declaration` writes them, by the `.d.ts`
+   * path under the program's `outDir`. A file whose declarations can't be written is left out.
+   */
+  readonly declarations: (paths: readonly string[]) => ReadonlyMap<string, string>;
+  /**
    * Whether a call ended the session, as against failing one request it couldn't serve, such as text
    * holding a NUL. Every call throws once it has.
    */

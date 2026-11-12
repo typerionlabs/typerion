@@ -11,6 +11,7 @@ import {computeBaseFiles} from '#/notebookProgram.ts';
 import {loadPythonChecker} from '#/pythonChecker/pythonChecker.ts';
 import {loadTsrsChecker} from '#/tsrsChecker.ts';
 import type {TypeScriptChecker} from '#/types/compile.ts';
+import type {TypeScriptStubs} from '#/types/python.ts';
 
 /*
  * Constants.
@@ -267,6 +268,33 @@ describe('Python package ownership', () => {
     expect((await compilers.checkPython(notebook, sources)).get('producer')?.get('value')).toBeUndefined();
     expect(check).toHaveBeenCalledTimes(3);
     expect(original.get('producer')?.get('value')).toBe('string');
+  });
+
+  it("keeps a check with TypeScript's stubs beside one without, and checks again only when a stub changes", async () => {
+    const checker = await loadPythonChecker(await readFile(new URL('./vendor/ty/ty.wasm', import.meta.url)));
+    const check = vi.fn(checker.check);
+    const compilers = readCompilers(
+      createCompileTools(UNUSED_CHECKER, createFakeFetch({}), async () => ({...checker, check}))
+    );
+    const notebook = readNotebook(
+      '```ts {#readings}\nexport const peak = 1;\n```\n\n```py {#use}\nfrom cell.readings import peak\nvalue = peak\n__all__ = ["value"]\n```\n'
+    );
+    const sources = new Map<string, string>();
+    const stubs = (type: string): TypeScriptStubs =>
+      new Map([['cell.readings', {stub: `peak: ${type}\n`, code: []}]]);
+
+    await compilers.checkPython(notebook, sources);
+    const stubbed = await compilers.checkPython(notebook, sources, new Map(), stubs('float'));
+    await compilers.checkPython(notebook, sources);
+    await compilers.checkPython(notebook, sources, new Map(), stubs('float'));
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(stubbed.get('use')?.get('value')).toBe('number | bigint | boolean');
+    // TypeScript's program reads Python's types as the check without stubs found them.
+    expect(compilers.readPythonTypes(notebook)?.get('use')?.get('value')).toBeUndefined();
+
+    const changed = await compilers.checkPython(notebook, sources, new Map(), stubs('str'));
+    expect(check).toHaveBeenCalledTimes(3);
+    expect(changed.get('use')?.get('value')).toBe('string');
   });
 });
 

@@ -2,7 +2,7 @@ import type {Cell} from '@typerionlabs/format';
 import {listPythonExports, readNativeNotebookSpecifier} from '@typerionlabs/format/cells';
 
 import {listTypedDicts} from '#/pythonChecker/pythonTypedDicts.ts';
-import type {PythonSharedName, PythonTypedDict} from '#/types/python.ts';
+import type {PythonSharedName, PythonTypedDict, TypeScriptStubs} from '#/types/python.ts';
 
 export type PythonProject = {
   readonly files: ReadonlyMap<string, string>;
@@ -13,6 +13,11 @@ export type PythonProject = {
    * module two cells' names share.
    */
   readonly untypedCellModules: ReadonlySet<string>;
+  /**
+   * The names each TypeScript module's stub leaves out as code, by the path a cell imports the module
+   * as. The check refuses a cell's import of one in its own words.
+   */
+  readonly codeNamesByModule: ReadonlyMap<string, ReadonlySet<string>>;
   readonly sharedNames: ReadonlyMap<number, PythonSharedName>;
   readonly typedDicts: readonly PythonTypedDict[];
   readonly imports: readonly string[];
@@ -26,6 +31,9 @@ export const PRIVATE_SOURCE_MODULE = '_cell';
 const NOTEBOOK_SOURCE_MODULE = '_notebook';
 /** Where each cell's public stub sits, as the `cell` package a cell imports another cell from. */
 export const CELL_STUB_DIR = `${PROJECT_ROOT}/cell`;
+
+/** How a cell imports another cell's module, `cell.<module>`. */
+const CELL_MODULE_PREFIX = 'cell.';
 export const REVEAL_MODULE = '_shared_types';
 export const REVEAL_PATH = `${PROJECT_ROOT}/${REVEAL_MODULE}.py`;
 
@@ -190,11 +198,14 @@ def file(*, accept: list[str] | None = None, multiple: Literal[True], label: str
  * Cell sources stay private. `cell` stubs expose only the canonical shared names. `notebookSources` is
  * the Python exports cell of each imported notebook, by the path a cell imports it as, such as
  * `typerion.handle.milo.forecasts`, whose stub there shares what its `__all__` lists.
+ * `typeScriptStubs` types a TypeScript cell, or a notebook whose exports cell is TypeScript, the same
+ * way, at the path a cell imports it as.
  */
 export function computePythonProject(
   cells: readonly Cell[],
   packageSources: ReadonlyMap<string, string> = new Map(),
-  notebookSources: ReadonlyMap<string, string> = new Map()
+  notebookSources: ReadonlyMap<string, string> = new Map(),
+  typeScriptStubs: TypeScriptStubs = new Map()
 ): PythonProject {
   const modules = cells
     .filter(cell => cell.language === 'py')
@@ -224,6 +235,10 @@ export function computePythonProject(
   const header = ['from typing import cast, reveal_type', ...imports];
   const reveals = shared.map(entry => `reveal_type(${entry.alias}.${entry.name})`);
   const typedDictProbes = computeTypedDictProbes(modules, header.length + reveals.length + 1);
+  const stubFiles = computeTypeScriptStubFiles(
+    typeScriptStubs,
+    new Set(publicModules.map(({module}) => module))
+  );
   return {
     files: new Map([
       [`${PROJECT_ROOT}/${PRIVATE_SOURCE_MODULE}/__init__.py`, ''],
@@ -242,6 +257,7 @@ export function computePythonProject(
         return [`${CELL_STUB_DIR}/${module}.pyi`, stub] as const;
       }),
       ...computeNotebookFiles(notebookSources),
+      ...stubFiles.files,
       [REVEAL_PATH, [...header, ...reveals, ...typedDictProbes.lines, ''].join('\n')],
       ...[...packageSources].map(([path, source]) => {
         if (
@@ -261,7 +277,9 @@ export function computePythonProject(
         .filter(cell => cell.language !== 'md')
         .map(cell => computeCellModule(cell.name))
         .filter(module => !publicModules.some(publicModule => publicModule.module === module))
+        .filter(module => !stubFiles.cellModules.has(module))
     ),
+    codeNamesByModule: new Map([...typeScriptStubs].map(([path, {code}]) => [path, new Set(code)])),
     sharedNames: new Map(
       shared.map((entry, index) => [
         header.length + index + 1,
@@ -313,15 +331,6 @@ function computeNotebookFiles(
 ): readonly (readonly [string, string])[] {
   const entries = [...notebookSources];
   const files = entries.flatMap(([path, source], index): readonly (readonly [string, string])[] => {
-    if (readNativeNotebookSpecifier(path) === undefined) {
-      throw new Error(`${path} isn't a notebook's Python path.`);
-    }
-    const parts = path.split('.');
-    const packages = parts
-      .slice(2, -1)
-      .map(
-        (_part, depth) => [`${PROJECT_ROOT}/${parts.slice(0, depth + 3).join('/')}/__init__.pyi`, ''] as const
-      );
     const sourceModule = `_source_${index}`;
     const names = [...new Set(listPythonExports(source))].filter(checkIsIdentifier);
     const stub = [
@@ -330,15 +339,60 @@ function computeNotebookFiles(
       ''
     ].join('\n');
     return [
-      [`${PROJECT_ROOT}/${parts.slice(0, 2).join('/')}/__init__.pyi`, ''],
-      ...packages,
-      [`${PROJECT_ROOT}/${NOTEBOOK_SOURCE_MODULE}/${sourceModule}.py`, source],
-      [`${PROJECT_ROOT}/${parts.join('/')}.pyi`, stub]
+      ...computeNotebookPackageFiles(path, stub),
+      [`${PROJECT_ROOT}/${NOTEBOOK_SOURCE_MODULE}/${sourceModule}.py`, source]
     ];
   });
   return entries.length === 0
     ? []
     : [[`${PROJECT_ROOT}/${NOTEBOOK_SOURCE_MODULE}/__init__.py`, ''], ...files];
+}
+
+/**
+ * Each TypeScript module's stub at the path a cell imports it as: a cell's in `cell`, unless a Python
+ * cell's public module has its name, and a notebook's inside the packages that hold it. `cellModules`
+ * are the cells' modules the stubs type.
+ */
+function computeTypeScriptStubFiles(
+  typeScriptStubs: TypeScriptStubs,
+  pythonModules: ReadonlySet<string>
+): {readonly files: readonly (readonly [string, string])[]; readonly cellModules: ReadonlySet<string>} {
+  const files: (readonly [string, string])[] = [];
+  const cellModules = new Set<string>();
+  for (const [path, {stub}] of typeScriptStubs) {
+    if (!path.startsWith(CELL_MODULE_PREFIX)) {
+      files.push(...computeNotebookPackageFiles(path, stub));
+      continue;
+    }
+    const module = path.slice(CELL_MODULE_PREFIX.length);
+    if (!pythonModules.has(module)) {
+      files.push([`${CELL_STUB_DIR}/${module}.pyi`, stub]);
+      cellModules.add(module);
+    }
+  }
+  return {files, cellModules};
+}
+
+/**
+ * A notebook's stub at the path a cell imports it as, such as `typerion.handle.milo.forecasts`, inside
+ * the packages that hold it.
+ * @throws For a path that names no notebook, which only a compiler fault passes.
+ */
+function computeNotebookPackageFiles(path: string, stub: string): readonly (readonly [string, string])[] {
+  if (readNativeNotebookSpecifier(path) === undefined) {
+    throw new Error(`${path} isn't a notebook's Python path.`);
+  }
+  const parts = path.split('.');
+  const packages = parts
+    .slice(2, -1)
+    .map(
+      (_part, depth) => [`${PROJECT_ROOT}/${parts.slice(0, depth + 3).join('/')}/__init__.pyi`, ''] as const
+    );
+  return [
+    [`${PROJECT_ROOT}/${parts.slice(0, 2).join('/')}/__init__.pyi`, ''],
+    ...packages,
+    [`${PROJECT_ROOT}/${parts.join('/')}.pyi`, stub]
+  ];
 }
 
 /** The module a Python cell imports another cell as, under `cell`. */

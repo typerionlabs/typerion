@@ -1,18 +1,24 @@
 import {readdirSync, readFileSync} from 'node:fs';
+import {readFile} from 'node:fs/promises';
 
 import {mapCellSourceRange, readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {CellPosition, LockEntry, Notebook} from '@typerionlabs/format';
 import {beforeAll, describe, expect, it, vi} from 'vite-plus/test';
+import type {Mock} from 'vite-plus/test';
 
 import {buildNotebook} from '#/buildNotebook.ts';
+import {createCompileTools} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {createFakeFetch} from '#/fakeFetch.fixture.ts';
 import type {FakeResponse} from '#/fakeFetch.fixture.ts';
 import {answerLanguageQuestion} from '#/languageService.ts';
 import {loadCompileTools} from '#/node.ts';
 import {publishImportNotebook} from '#/notebookImports.fixture.ts';
+import {loadPythonChecker} from '#/pythonChecker/pythonChecker.ts';
 import {computePythonClosureDigest} from '#/pythonLock.ts';
+import {loadTsrsChecker} from '#/tsrsChecker.ts';
 import type {BuildResult, DependencyResolution, DependencyResolver} from '#/types/compile.ts';
+import type {PythonChecker} from '#/types/python.ts';
 
 vi.mock('@typerionlabs/python/distribution', () => ({
   readPyodideDistribution: vi.fn().mockResolvedValue({
@@ -70,6 +76,9 @@ const PYTHON_WHEEL_URL = 'https://packages.example/milo_typed-1.0.0-py3-none-any
 const PYTHON_WHEEL_FIXTURES: Readonly<
   Record<'valid' | 'wrongModule', {readonly bytes: string; readonly sha256: string}>
 > = JSON.parse(readFileSync(new URL('python-wheels.json', FIXTURES), 'utf8'));
+
+const TSRS_WASM_URL = new URL('./vendor/tsrs/tsrs.wasm', import.meta.url);
+const TY_WASM_URL = new URL('./vendor/ty/ty.wasm', import.meta.url);
 
 /** Past the ceiling on one declaration file's size. */
 const TOO_LARGE_BYTES = 8_000_001;
@@ -971,6 +980,84 @@ describe.shuffle('buildNotebook', () => {
     expect(result.built).toBeUndefined();
   });
 
+  it("types a Python cell's import of a TypeScript cell's number and record, and flags a wrong use", async () => {
+    const notebook = readFencedNotebook([
+      "```ts {#readings}\nexport const peak: number = 500.5;\nexport const site = {city: 'Oslo', count: 3};\n```",
+      [
+        '```python {#use}',
+        'from cell.readings import peak, site',
+        'total = peak + site["count"]',
+        'city = site["city"].upper()',
+        'shout = peak.upper()',
+        'missing = site["nope"]',
+        '```'
+      ].join('\n')
+    ]);
+
+    const result = await buildNotebook(tools, notebook, resolveNode);
+
+    expect(
+      result.problems.map(problem =>
+        problem.kind === 'cell' ? [problem.cell, problem.range?.line, problem.code] : [problem.code]
+      )
+    ).toEqual([
+      ['use', 4, 'ty-unresolved-attribute'],
+      ['use', 5, 'ty-invalid-key']
+    ]);
+    expect(result.problems[0]?.message).toMatch(/^Object of type `float` has no attribute `upper`/);
+  });
+
+  it('refuses a function a Python cell imports from a TypeScript cell once, at its name, and still builds the notebook to run', async () => {
+    const python = 'from cell.helpers import scale, peak\ntwice = peak * 2';
+    const notebook = readFencedNotebook([
+      '```ts {#helpers}\nexport function scale(x: number) {\n  return x * 2;\n}\nexport const peak = 500;\n```',
+      `\`\`\`python {#use}\n${python}\n\`\`\``
+    ]);
+
+    const result = await buildNotebook(tools, notebook, resolveNode);
+
+    expect(result.problems).toEqual([
+      {
+        kind: 'cell',
+        cell: 'use',
+        range: {
+          line: 1,
+          column: python.indexOf('scale') + 1,
+          endLine: 1,
+          endColumn: python.indexOf('scale') + 1 + 'scale'.length
+        },
+        severity: 'error',
+        code: 'typescript-cell-code-import',
+        message:
+          '`scale` in cell:helpers is TypeScript code, such as a function or a class, and only data crosses between Python and TypeScript. Import a value it shares instead, or call it from a TypeScript cell.'
+      }
+    ]);
+    expect([...(result.built?.javascriptByCell.keys() ?? [])]).toEqual(['helpers']);
+  });
+
+  it("types a Python cell's import of a TypeScript-exports notebook through its stub, and refuses its code once", async () => {
+    const peaks = await publishImportNotebook(
+      '---\ntyperion: 1\n---\n\n```ts {#exports}\nexport const peak: number = 500.5;\nexport function scale(x: number) {\n  return x * 2;\n}\n```\n'
+    );
+    const resolve: DependencyResolver = async specifier =>
+      specifier === 'typerion:lab/peaks' ? {kind: 'notebook', snapshot: peaks} : {kind: 'missing'};
+    const notebook = readFencedNotebook([
+      '```python {#use}\nfrom typerion.lab.peaks import peak, scale\nshout = peak.upper()\n```'
+    ]);
+
+    const result = await buildNotebook(tools, notebook, resolve);
+
+    expect(
+      result.problems.map(problem =>
+        problem.kind === 'cell' ? [problem.range?.line, problem.code] : [problem.code]
+      )
+    ).toEqual([
+      [1, 'typescript-code-import'],
+      [2, 'ty-unresolved-attribute']
+    ]);
+    expect(result.problems[1]?.message).toMatch(/^Object of type `float` has no attribute `upper`/);
+  });
+
   it("says an imported notebook's malformed PyPI pin for its importer, never with its owner's remedy", async () => {
     const fits = await publishImportNotebook(
       '---\ntyperion: 1\n---\n\n```python {#exports}\nimport milo_typed\npeak = 1\n__all__ = ["peak"]\n```\n\n```toml {.lock}\n[pypi]\nmilo-typed = "not a version"\n```\n'
@@ -1397,11 +1484,97 @@ describe('buildNotebook across builds', () => {
     ]);
     expect(result.built).toBeDefined();
   });
+
+  it('checks Python once when no Python cell imports TypeScript', async () => {
+    const {tools, check} = await loadCountedCompileTools();
+    const notebook = readFencedNotebook([
+      '```ts {#readings}\nexport const peak: number = 500.5;\n```',
+      '```python {#use}\ntotal = 1 + 1\n```'
+    ]);
+
+    await buildNotebook(tools, notebook, resolveNode);
+
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks Python again with the stubs it imports, never on an unchanged rebuild, and anew after a TypeScript edit', async () => {
+    const {tools, check} = await loadCountedCompileTools();
+    const notebook = readFencedNotebook([
+      '```ts {#readings}\nexport const peak: number = 500.5;\n```',
+      '```python {#use}\nfrom cell.readings import peak\nshout = peak.upper()\n```'
+    ]);
+    const edited: Notebook = {
+      ...notebook,
+      cells: notebook.cells.map(cell =>
+        cell.name === 'readings' ? {...cell, source: "export const peak: string = 'milo';"} : cell
+      )
+    };
+
+    const first = await buildNotebook(tools, notebook, resolveNode);
+    expect(check).toHaveBeenCalledTimes(2);
+    await buildNotebook(tools, notebook, resolveNode);
+    expect(check).toHaveBeenCalledTimes(2);
+    const changed = await buildNotebook(tools, edited, resolveNode);
+
+    // The edit changes the draft, so both passes check it again.
+    expect(check).toHaveBeenCalledTimes(4);
+    expect(first.problems.map(problem => problem.code)).toEqual(['ty-unresolved-attribute']);
+    expect(changed.problems).toEqual([]);
+  });
+
+  it("leaves out of a TypeScript cell's stub exactly the names the check refuses as code", async () => {
+    const {tools, check} = await loadCountedCompileTools();
+    const names = ['peak', 'scale', 'Model', 'maybe', 'pending', 'record'];
+    const notebook = readFencedNotebook([
+      [
+        '```ts {#exports}',
+        'export const peak = 500;',
+        'export function scale(x: number) {',
+        '  return x * 2;',
+        '}',
+        'export class Model {}',
+        'export const maybe: number | (() => number) = 1;',
+        'export const pending = Promise.resolve(1);',
+        'export const record = {f: () => 1};',
+        '```'
+      ].join('\n'),
+      `\`\`\`python {#use}\nfrom cell.exports import ${names.join(', ')}\n\`\`\``
+    ]);
+
+    const result = await buildNotebook(tools, notebook, resolveNode);
+    const refused = result.problems.flatMap(problem =>
+      problem.code === 'typescript-cell-code-import'
+        ? [names.find(name => problem.message.startsWith(`\`${name}\``))]
+        : []
+    );
+    const stubs = check.mock.calls.at(-1)?.[3];
+
+    expect(refused).toEqual(['scale', 'Model']);
+    expect(stubs?.get('cell.exports')?.code).toEqual(refused);
+  });
 });
 
 /*
  * Helpers.
  */
+
+/**
+ * Compile tools as `node.ts` loads them, with the Python checker's `check` counted.
+ * @sideEffect Reads and compiles tsrs's and ty's WebAssembly from disk.
+ */
+async function loadCountedCompileTools(): Promise<{
+  readonly tools: CompileTools;
+  readonly check: Mock<PythonChecker['check']>;
+}> {
+  const checker = await loadPythonChecker(await readFile(TY_WASM_URL));
+  const check = vi.fn(checker.check);
+  const tools = createCompileTools(
+    await loadTsrsChecker(await readFile(TSRS_WASM_URL)),
+    createFakeFetch(ESM_SH_RESPONSES),
+    async () => ({...checker, check})
+  );
+  return {tools, check};
+}
 
 /** The package's ES2023 type surface has no `Promise.withResolvers`. */
 function createDeferred<T>(): {readonly promise: Promise<T>; readonly resolve: (value: T) => void} {
@@ -1420,6 +1593,15 @@ function readTextNotebook(source: string): Notebook {
   const read = readNotebookFile(
     `---\ntyperion: 1\ntitle: 'One text cell'\nsummary: ''\n---\n\n<!-- cell caption -->\n${source}\n`
   );
+  if (read.notebook === undefined) {
+    throw new Error(`Expected the notebook to read, not ${read.problems[0].code}.`);
+  }
+  return read.notebook;
+}
+
+/** A notebook of the fenced cells `blocks`, in order. */
+function readFencedNotebook(blocks: readonly string[]): Notebook {
+  const read = readNotebookFile(`---\ntyperion: 1\n---\n\n${blocks.join('\n\n')}\n`);
   if (read.notebook === undefined) {
     throw new Error(`Expected the notebook to read, not ${read.problems[0].code}.`);
   }

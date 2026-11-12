@@ -11,36 +11,55 @@ export type PythonSharedTypes = ReadonlyMap<string, ReadonlyMap<string, string>>
 /** Authored identifier spans, by Python cell name and canonically shared name. */
 export type PythonDefinitions = ReadonlyMap<string, ReadonlyMap<string, CellSpan>>;
 
+/** A TypeScript module as Python sees it. */
+export type TypeScriptStub = {
+  /** The `.pyi` text: the typed dicts it needs, then one annotated line per name that is data. */
+  readonly stub: string;
+  /** The exported names that are code, which only TypeScript cells import. */
+  readonly code: readonly string[];
+};
+
+/**
+ * The stubs of the TypeScript modules Python cells import, by the path a cell imports each as, such as
+ * `cell.fits` or `typerion.lab.peaks`.
+ */
+export type TypeScriptStubs = ReadonlyMap<string, TypeScriptStub>;
+
 /** A name a Python cell shares through its stub, so other languages' cells may read it too. */
 export type SharedSymbol = {readonly cell: string; readonly name: string};
 
 export type PythonChecker = {
   /**
    * Only representable data types of names listed by the cell's canonical `__all__`. `notebookSources`
-   * is each imported notebook's Python exports cell, by the path a cell imports it as.
+   * is each imported notebook's Python exports cell, by the path a cell imports it as, and
+   * `typeScriptStubs` types the TypeScript modules a cell imports.
    */
   readonly check: (
     cells: readonly Cell[],
     packageSources?: ReadonlyMap<string, string>,
-    notebookSources?: ReadonlyMap<string, string>
+    notebookSources?: ReadonlyMap<string, string>,
+    typeScriptStubs?: TypeScriptStubs
   ) => Promise<PythonSharedTypes>;
   /** Unambiguous native identifier definitions in the owning cell's authored source. */
   readonly readDefinitions: (
     cells: readonly Cell[],
     packageSources?: ReadonlyMap<string, string>,
-    notebookSources?: ReadonlyMap<string, string>
+    notebookSources?: ReadonlyMap<string, string>,
+    typeScriptStubs?: TypeScriptStubs
   ) => Promise<PythonDefinitions>;
   /** Native editor queries use the current notebook and already-loaded package sources. */
   readonly ask: (
     question: LanguageQuestion,
     packageSources?: ReadonlyMap<string, string>,
-    notebookSources?: ReadonlyMap<string, string>
+    notebookSources?: ReadonlyMap<string, string>,
+    typeScriptStubs?: TypeScriptStubs
   ) => LanguageAnswer;
   /** A rename or a search, with the name it shares when another language's cell may read it. */
   readonly askSymbol: (
     question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
     packageSources?: ReadonlyMap<string, string>,
-    notebookSources?: ReadonlyMap<string, string>
+    notebookSources?: ReadonlyMap<string, string>,
+    typeScriptStubs?: TypeScriptStubs
   ) => {readonly answer: LanguageAnswer; readonly shared: SharedSymbol | undefined};
   /** The Python cells that import `name` from `owner`, a cell in another language. */
   readonly askImporters: (
@@ -48,13 +67,15 @@ export type PythonChecker = {
     owner: string,
     name: string,
     packageSources?: ReadonlyMap<string, string>,
-    notebookSources?: ReadonlyMap<string, string>
+    notebookSources?: ReadonlyMap<string, string>,
+    typeScriptStubs?: TypeScriptStubs
   ) => readonly CellReferences[];
   /** ty's diagnostics on every Python cell, in Typerion's words where a cell's sharing is the cause. */
   readonly readProblems: (
     cells: readonly Cell[],
     packageSources?: ReadonlyMap<string, string>,
-    notebookSources?: ReadonlyMap<string, string>
+    notebookSources?: ReadonlyMap<string, string>,
+    typeScriptStubs?: TypeScriptStubs
   ) => Promise<readonly SourceProblem[]>;
 };
 

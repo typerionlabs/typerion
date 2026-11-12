@@ -9,7 +9,10 @@ import type {NotebookImportAcquisition} from '#/types/notebookImports.ts';
  * Types.
  */
 
-/** The probe a check adds for the names Python and R cells take from TypeScript-exports notebooks. */
+/**
+ * The probe a check adds for the names Python and R cells take from TypeScript cells and from
+ * TypeScript-exports notebooks.
+ */
 export type CodeImportProbes = {
   readonly path: string;
   readonly text: string;
@@ -29,6 +32,9 @@ export type CodeImportProbe = {
 /*
  * Constants.
  */
+
+/** The code of a Python or R cell's import of code from a TypeScript cell of its own notebook. */
+export const CELL_CODE_IMPORT_CODE = 'typescript-cell-code-import';
 
 /**
  * Among the cells the program checks, but never a cell's own path, since a cell's name starts with a letter.
@@ -52,13 +58,22 @@ const LANGUAGE_NAMES = {python: 'Python', r: 'R'} as const;
 
 const JAVASCRIPT_NAME_PATTERN = /^[A-Za-z_$][\w$]*$/;
 
+const CELL_PREFIX = 'cell:';
+
+/**
+ * A notebook import of code can't run at all, so it stops the run. A cell's import of code fails in that
+ * cell alone at run time, with the run's own sentence, so the rest of the notebook still runs.
+ */
+const CODE_IMPORT_CODES = {notebook: 'typescript-code-import', cell: CELL_CODE_IMPORT_CODE} as const;
+
 /*
  * Helpers.
  */
 
 /**
- * A probe for each name a Python or R cell takes from a notebook whose exports cell is TypeScript, or
- * `undefined` when no cell takes one, so a check without such an import carries no extra file.
+ * A probe for each name a Python or R cell takes from a TypeScript cell or from a notebook whose
+ * exports cell is TypeScript, or `undefined` when no cell takes one, so a check without such an import
+ * carries no extra file.
  */
 export function computeCodeImportProbes(
   cells: readonly Cell[],
@@ -72,7 +87,8 @@ export function computeCodeImportProbes(
     return listNativeImportedNames(cell.source, language)
       .filter(
         entry =>
-          JAVASCRIPT_NAME_PATTERN.test(entry.name) && checkIsTypeScriptExports(acquired, entry.specifier)
+          JAVASCRIPT_NAME_PATTERN.test(entry.name) &&
+          checkIsTypeScriptModule(cells, acquired, entry.specifier)
       )
       .map(({specifier, name, from, to}) => ({cell: cell.name, language, specifier, name, span: {from, to}}));
   });
@@ -116,17 +132,29 @@ export function describeCodeImports(
     .filter(probe =>
       answers.some(diagnostic => diagnostic.pos >= probe.answer.from && diagnostic.pos < probe.answer.to)
     )
-    .map(({cell, language, specifier, name, span}): SourceProblem => ({
-      cell,
-      span,
-      severity: 'error',
-      code: 'typescript-code-import',
-      message: `\`${name}\` in ${specifier} is TypeScript code, such as a function or a class, and only data crosses between ${LANGUAGE_NAMES[language]} and TypeScript. Import a value it shares instead, or call it from a TypeScript cell.`
-    }));
+    .map(({cell, language, specifier, name, span}): SourceProblem => {
+      const source = specifier.startsWith(CELL_PREFIX) ? 'cell' : 'notebook';
+      return {
+        cell,
+        span,
+        severity: 'error',
+        code: CODE_IMPORT_CODES[source],
+        message: `\`${name}\` in ${specifier} is TypeScript code, such as a function or a class, and only data crosses between ${LANGUAGE_NAMES[language]} and TypeScript. Import a value it shares instead, or call it from a TypeScript cell.`
+      };
+    });
   return {problems, diagnostics: diagnostics.filter(diagnostic => diagnostic.fileName !== probes.path)};
 }
 
-function checkIsTypeScriptExports(acquired: NotebookImportAcquisition, specifier: string): boolean {
+/** Whether `specifier` names a TypeScript cell of this notebook, or a notebook whose exports cell is one. */
+export function checkIsTypeScriptModule(
+  cells: readonly Cell[],
+  acquired: NotebookImportAcquisition,
+  specifier: string
+): boolean {
+  if (specifier.startsWith(CELL_PREFIX)) {
+    const name = specifier.slice(CELL_PREFIX.length);
+    return cells.some(cell => cell.name === name && cell.language === 'ts');
+  }
   const dependency = acquired.imports.get(specifier);
   if (dependency?.kind !== 'notebook') {
     return false;

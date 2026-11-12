@@ -90,6 +90,25 @@ describe('native notebook imports', () => {
     expect(rNames.map(({name, from, to}) => [name, r.slice(from, to)])).toEqual([['peak', 'peak']]);
   });
 
+  it("lists the names a cell takes from another cell, by that cell's address", () => {
+    const python = 'from cell.peak_fits import (peak,\n    rows as data)\nfrom cell import peak_fits';
+    const r = 'x <- cell.peak_fits::peak';
+
+    expect(
+      listNativeImportedNames(python, 'python').map(({specifier, name, from, to}) => [
+        specifier,
+        name,
+        python.slice(from, to)
+      ])
+    ).toEqual([
+      ['cell:peak-fits', 'peak', 'peak'],
+      ['cell:peak-fits', 'rows', 'rows']
+    ]);
+    expect(listNativeImportedNames(r, 'r').map(({specifier, name}) => [specifier, name])).toEqual([
+      ['cell:peak-fits', 'peak']
+    ]);
+  });
+
   it('never judges an import a string holds, and still judges a real one right after it', () => {
     const python = [
       '"""How this cell uses the notebook:',
