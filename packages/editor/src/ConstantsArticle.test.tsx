@@ -45,7 +45,7 @@ test('the values cite their sources by number in the order they first cite them,
   );
 
   await expect
-    .element(screen.getByRole('region', {name: 'TypeScript source'}))
+    .element(screen.getByRole('group', {name: 'TypeScript source'}))
     .toHaveTextContent("import {PHI, EULER_GAMMA, APERY, TAU} from 'typerion:math/constants';");
   const constants = screen.getByRole('list', {name: 'Constants'}).getByRole('listitem');
   await expect.element(constants.nth(0).getByRole('link', {name: 'Source 1'})).toBeVisible();
