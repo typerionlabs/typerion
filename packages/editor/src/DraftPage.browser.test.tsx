@@ -2,10 +2,11 @@ import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
-import {Button, Sheet} from '@typerionlabs/ui';
+import {Button, Sheet, SidePanel} from '@typerionlabs/ui';
 import {StrictMode, useEffect, useEffectEvent, useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
+import type {RenderResult} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
@@ -17,6 +18,7 @@ import {createBrowserStore} from '#/createBrowserStore.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {SAVE_DELAY_MS} from '#/draftSaver.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
+import {expectViewFrameText} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {useEditorSelector} from '#/state/store.ts';
 import type {DraftActionApi, DraftPanelProps, DraftSavedSnapshot} from '#/types/draftActions.ts';
@@ -33,6 +35,87 @@ const DESKTOP_WIDTH = 1000;
 const PHONE_WIDTH = 420;
 const VIEWPORT_HEIGHT = 900;
 const EDGE_TOLERANCE_PX = 1;
+
+/** Too narrow for a split page, a side panel and the open sidebar side by side. */
+const BESIDE_SIDEBAR_VIEWPORT = {width: 1280, height: 800};
+
+/** Half a pixel, the most a box's edge rounds by. */
+const EDGE_SLOP_PX = 0.5;
+
+/** A 320 px phone's width: the narrowest page left beside a docked panel. */
+const PAGE_BESIDE_PANEL_MIN_PX = 320;
+
+/** How far under each width the panel must already be a sheet. */
+const SHEET_STEP_PX = 10;
+
+/** Just wider than a sheet: past 44 rem alone, and past 62.75 rem beside the docked sidebar. */
+const JUST_DOCKED = [
+  {name: 'alone', sidebar: 'closed', width: 705},
+  {name: 'beside the open sidebar', sidebar: 'open', width: 1005}
+] as const;
+
+/** A frame's width and its document's can differ by a rounded pixel. */
+const FRAME_WIDTH_SLOP_PX = 1;
+
+/** A view cell's first run loads the runtime in its sandbox, which takes far longer than a render. */
+const RUN_TEST_TIMEOUT_MS = 60_000;
+
+const BESIDE_ID = 'beside';
+const TOOLS_LABEL = 'Tools';
+const TOOLS_TITLE = 'Notebook tools';
+const CLOSE_PANEL_LABEL = 'Close panel';
+
+/** Enough cells that the page scrolls, so a cell can sit at the window's top. */
+const STEP_NAMES = ['step-1', 'step-2', 'step-3', 'step-4', 'step-5', 'step-6'] as const;
+
+const TOP_STEP = 'step-4';
+
+const PROSE_OPENING = 'A notebook reads as an article';
+
+/** Long enough to wrap over several lines at the reading measure. */
+const PROSE = `${PROSE_OPENING} and runs as a program, so its prose has to stay readable while a panel sits beside it. Each line of this paragraph is measured against the panel's edge, and none of it may run under the panel, whichever mode the page is in and however much room the sidebar takes from it.`;
+
+const READING_TEXT = `---
+typerion: 1
+title: 'Beside the panel'
+summary: ''
+---
+
+<!-- cell opening -->
+
+${PROSE}
+
+${STEP_NAMES.map((name, index) => `\`\`\`ts {#${name}}\nexport const step${index} = ${index};\n\`\`\``).join('\n\n')}
+`;
+
+const VIEW_TEXT = 'Drawn beside the panel';
+
+/** What the view cell posts to the page each time it runs. */
+const VIEW_RAN = 'beside-view-ran';
+
+/** Before the width the view cell posts each time its document resizes. */
+const VIEW_WIDTH_PREFIX = 'beside-view-width:';
+
+const DRAWING_TEXT = `---
+typerion: 1
+title: 'A view beside the panel'
+summary: ''
+---
+
+\`\`\`ts {#drawing}
+import {view} from 'typerion:view';
+const page = ${JSON.stringify(window.location.origin)};
+const root = view.ownerDocument.documentElement;
+view.textContent = '${VIEW_TEXT}';
+window.parent.postMessage('${VIEW_RAN}', page);
+new ResizeObserver(() => window.parent.postMessage('${VIEW_WIDTH_PREFIX}' + root.clientWidth, page)).observe(root);
+export const drawn = 1;
+\`\`\`
+
+\`\`\`html {for=drawing}
+<div data-view style="min-height: 80px"></div>
+\`\`\`
+`;
 
 /*
  * Tests.
@@ -909,6 +992,98 @@ test('a host observes source freshness and the real runtime failure after its Ru
   await expect.element(screen.getByTestId('run-pending')).toHaveTextContent('false');
 });
 
+test('beside the open sidebar, no cell control or line of prose sits under an open side panel, in Edit or Preview', async () => {
+  const screen = await renderBesidePanel(READING_TEXT, SANDBOX_ORIGIN);
+  await expect.element(screen.getByRole('article', {name: `Cell ${TOP_STEP}`})).toBeVisible();
+  const panel = await openToolsPanel(screen);
+
+  await expect
+    .poll(() => computeRightmost(readCellControlBoxes(screen.container)))
+    .toBeLessThanOrEqual(readLeftEdge(panel) + EDGE_SLOP_PX);
+  await expect
+    .poll(() => computeRightmost(readLineBoxes(findProse(screen.container))))
+    .toBeLessThanOrEqual(readLeftEdge(panel) + EDGE_SLOP_PX);
+
+  await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+  await expect.element(screen.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
+  await expect
+    .poll(() => computeRightmost(readLineBoxes(findProse(screen.container))))
+    .toBeLessThanOrEqual(readLeftEdge(panel) + EDGE_SLOP_PX);
+});
+
+test('opening and closing a side panel hands focus back to its opener and keeps the top cell in view beside it', async () => {
+  const screen = await renderBesidePanel(READING_TEXT, SANDBOX_ORIGIN);
+  const topCell = screen.getByRole('article', {name: `Cell ${TOP_STEP}`});
+  await expect.element(topCell).toBeVisible();
+  topCell.element().scrollIntoView({block: 'start'});
+  const opener = screen.getByRole('button', {name: TOOLS_LABEL, exact: true});
+
+  const panel = await openToolsPanel(screen);
+  await expect.element(screen.getByRole('heading', {name: TOOLS_TITLE})).toHaveFocus();
+  await expect
+    .poll(() => topCell.element().getBoundingClientRect().right)
+    .toBeLessThanOrEqual(readLeftEdge(panel) + EDGE_SLOP_PX);
+  expectTopInWindow(topCell.element());
+
+  await screen.getByRole('button', {name: CLOSE_PANEL_LABEL}).click();
+  await expect.element(screen.getByRole('region', {name: TOOLS_TITLE})).not.toBeInTheDocument();
+  await expect.element(opener).toHaveFocus();
+  expectTopInWindow(topCell.element());
+});
+
+test(
+  'a drawn view redraws at its new width as a side panel opens, without its cell running again',
+  async () => {
+    const heard = {runs: 0, widths: [] as readonly number[]};
+    const listen = (event: MessageEvent): void => {
+      if (event.data === VIEW_RAN) {
+        heard.runs += 1;
+      }
+      if (typeof event.data === 'string' && event.data.startsWith(VIEW_WIDTH_PREFIX)) {
+        heard.widths = [...heard.widths, Number(event.data.slice(VIEW_WIDTH_PREFIX.length))];
+      }
+    };
+    window.addEventListener('message', listen);
+    onTestFinished(() => window.removeEventListener('message', listen));
+    const screen = await renderBesidePanel(DRAWING_TEXT, `http://${BESIDE_ID}.localhost:${SANDBOX_PORT}`);
+    const frame = screen.getByTitle('View of cell drawing', {exact: true});
+    await expectViewFrameText(frame, VIEW_TEXT);
+    await expect.poll(() => heard.widths.length).toBeGreaterThan(0);
+    expect(heard.runs).toBe(1);
+    const drawnWidth = frame.element().clientWidth;
+
+    await openToolsPanel(screen);
+
+    await expect
+      .poll(() => Math.abs(frame.element().clientWidth - drawnWidth))
+      .toBeGreaterThan(FRAME_WIDTH_SLOP_PX);
+    await expect
+      .poll(() => Math.abs((heard.widths.at(-1) ?? 0) - frame.element().clientWidth))
+      .toBeLessThanOrEqual(FRAME_WIDTH_SLOP_PX);
+    // A run posts before the width its new observer reports, so any rerun has been heard by now.
+    expect(heard.runs).toBe(1);
+  },
+  RUN_TEST_TIMEOUT_MS
+);
+
+for (const {name, sidebar, width} of JUST_DOCKED) {
+  test(`just wider than a sheet ${name} the page beside a panel stays a phone wide, and just narrower it's a sheet`, async () => {
+    const screen = await renderBesidePanel(READING_TEXT, SANDBOX_ORIGIN);
+    document.documentElement.dataset.sidebar = sidebar;
+    await resizeViewport(width, VIEWPORT_HEIGHT);
+
+    const panel = await openToolsPanel(screen);
+
+    const page = screen.getByRole('main').element().getBoundingClientRect();
+    expect(panel.getBoundingClientRect().left - page.left).toBeGreaterThanOrEqual(PAGE_BESIDE_PANEL_MIN_PX);
+    const status = screen.getByText('Not run').first().element();
+    expect(status.scrollWidth).toBeLessThanOrEqual(status.clientWidth);
+
+    await resizeViewport(width - SHEET_STEP_PX, VIEWPORT_HEIGHT);
+    await expect.element(screen.getByRole('dialog', {name: TOOLS_TITLE})).toBeInTheDocument();
+  });
+}
+
 /*
  * Components.
  */
@@ -928,6 +1103,14 @@ function Page({
     <AppProvider host={host} queryClient={queryClient}>
       <DraftPage id={id} store={store} />
     </AppProvider>
+  );
+}
+
+function ToolsPanel({isOpen, onClose}: DraftPanelProps) {
+  return (
+    <SidePanel title={TOOLS_TITLE} isOpen={isOpen} onClose={onClose}>
+      <p>Tools for this notebook.</p>
+    </SidePanel>
   );
 }
 
@@ -1015,6 +1198,17 @@ function createSlotHost(sandboxOrigin: string = SANDBOX_ORIGIN, store?: Notebook
  * Helpers.
  */
 
+/** The opening paragraph, in whichever form the page draws it: Edit's rendered cell or Preview's article. */
+function findProse(container: Element): Element {
+  const paragraph = [...container.querySelectorAll('p')].find(found =>
+    (found.textContent ?? '').startsWith(PROSE_OPENING)
+  );
+  if (paragraph === undefined) {
+    throw new Error(`No paragraph starts "${PROSE_OPENING}".`);
+  }
+  return paragraph;
+}
+
 /** @sideEffect Adopts any recovery text. */
 async function openRequiredNotebook(store: NotebookStore, id: string) {
   const opening = await store.open(id);
@@ -1025,10 +1219,92 @@ async function openRequiredNotebook(store: NotebookStore, id: string) {
 }
 
 /** @sideEffect Resizes the real viewport and restores it after the test. */
-async function resizeViewport(width: number): Promise<void> {
+async function resizeViewport(width: number, height: number = VIEWPORT_HEIGHT): Promise<void> {
   const previous = {width: window.innerWidth, height: window.innerHeight};
   onTestFinished(() => page.viewport(previous.width, previous.height));
-  await page.viewport(width, VIEWPORT_HEIGHT);
+  await page.viewport(width, height);
+}
+
+/**
+ * The editor on `text` in the app's shell, with the notebooks sidebar open and a side panel the page bar's
+ * Tools action opens.
+ * @sideEffect Resizes the viewport, opens the sidebar and renders the page, restoring both after the test.
+ */
+async function renderBesidePanel(text: string, sandboxOrigin: string): Promise<RenderResult> {
+  const root = document.documentElement;
+  const previousSidebar = root.dataset.sidebar;
+  onTestFinished(() => {
+    if (previousSidebar === undefined) {
+      delete root.dataset.sidebar;
+    } else {
+      root.dataset.sidebar = previousSidebar;
+    }
+  });
+  root.dataset.sidebar = 'open';
+  await resizeViewport(BESIDE_SIDEBAR_VIEWPORT.width, BESIDE_SIDEBAR_VIEWPORT.height);
+  const base = createMemoryHost({sandboxOrigin, notebooks: {[BESIDE_ID]: text}});
+  const host: EditorHost = {
+    ...base,
+    slots: {
+      draftAction: (_api, openPanel) => ({id: 'tools', label: TOOLS_LABEL, onAction: openPanel}),
+      draftPanel: ToolsPanel
+    }
+  };
+  host.navigate(host.paths.edit(BESIDE_ID));
+  const queryClient = new QueryClient();
+  const screen = await render(
+    <AppProvider host={host} queryClient={queryClient}>
+      <AppShell currentId={BESIDE_ID}>
+        <DraftPage id={BESIDE_ID} />
+      </AppShell>
+    </AppProvider>
+  );
+  onTestFinished(async () => {
+    await screen.unmount();
+    queryClient.clear();
+  });
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toBeVisible();
+  return screen;
+}
+
+/** @sideEffect Presses the page bar's Tools action and waits for its panel. */
+async function openToolsPanel(screen: RenderResult): Promise<Element> {
+  await screen.getByRole('button', {name: TOOLS_LABEL, exact: true}).click();
+  const panel = screen.getByRole('region', {name: TOOLS_TITLE});
+  await expect.element(panel).toBeVisible();
+  return panel.element();
+}
+
+function readLeftEdge(element: Element): number {
+  return element.getBoundingClientRect().left;
+}
+
+/** Every button in every cell, which a person must be able to see and press. */
+function readCellControlBoxes(container: HTMLElement): readonly DOMRect[] {
+  return [...container.querySelectorAll('article[aria-label^="Cell "] button')].map(button =>
+    button.getBoundingClientRect()
+  );
+}
+
+/** One box per line `element`'s text wraps onto, so a line's own end is measured, not its block's. */
+function readLineBoxes(element: Element): readonly DOMRect[] {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  return [...range.getClientRects()];
+}
+
+/** The furthest right any of `boxes` reaches, failing when there is nothing to measure. */
+function computeRightmost(boxes: readonly DOMRect[]): number {
+  if (boxes.length === 0) {
+    throw new Error('There must be boxes to measure.');
+  }
+  return Math.max(...boxes.map(box => box.right));
+}
+
+function expectTopInWindow(element: Element): void {
+  const {top} = element.getBoundingClientRect();
+  expect(top).toBeGreaterThanOrEqual(-EDGE_SLOP_PX);
+  expect(top).toBeLessThan(window.innerHeight);
 }
 
 /** @sideEffect Waits for the sheet's slide before a locator can scroll its controls. */

@@ -5,6 +5,7 @@ import {breakpoints} from '#/breakpoints.ts';
 import {closeGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
 import {useMediaQuery} from '#/lib/mediaQuery.ts';
+import {useRootData} from '#/lib/rootData.ts';
 import {Sheet} from '#/Sheet.tsx';
 import {sidePanel} from '#styled-system/recipes/index.js';
 
@@ -26,16 +27,19 @@ export type SidePanelProps = {
 
 const CLOSE_LABEL = 'Close panel';
 
-/** Windows too narrow for a panel beside or over the page, where it's a sheet instead. */
+/** Windows too narrow for a panel beside the page, where it's a sheet instead. */
 const SHEET_QUERY = `(width < ${breakpoints.panelSheet})`;
+
+/** Windows where the docked sidebar leaves too little of the page for a panel beside it too. */
+const SHEET_BESIDE_SIDEBAR_QUERY = `(width >= ${breakpoints.sidebar}) and (width < ${breakpoints.panelSheetBesideSidebar})`;
 
 /*
  * Components.
  */
 
 /**
- * A panel beside the page, such as one that publishes the page or lists what it depends on. Beside or
- * over the page it is a labelled region, not a dialog: its heading takes focus as it opens, Escape
+ * A panel beside the page, such as one that publishes the page or lists what it depends on. Beside the
+ * page it is a labelled region, not a dialog: its heading takes focus as it opens, Escape
  * closes it, Tab carries on into the page, and focus goes back to what opened it once it closes, unless
  * the reader has moved on into the page. On a window too narrow for that it is a sheet over the window,
  * with a sheet's own modal focus.
@@ -77,7 +81,7 @@ export function SidePanel({title, isOpen, onClose, children}: SidePanelProps) {
   );
 }
 
-/** The panel beside or over the page, which holds focus only as long as the reader leaves it there. */
+/** The panel beside the page, which holds focus only as long as the reader leaves it there. */
 function BesidePanel({
   headingId,
   onClose,
@@ -144,12 +148,15 @@ function PanelContent({
  */
 
 /**
- * Whether a side panel is a sheet over the window at this width, rather than a panel beside or over the
- * page. A server render, and a page before it hydrates, reads `false`, the panel beside the page, as the
- * panel itself does then.
+ * Whether a side panel is a sheet over the window, rather than a panel beside the page: where the page
+ * beside it, and beside a docked sidebar too, would be narrower than a phone. A server render, and a page
+ * before it hydrates, reads `false`, the panel beside the page, as the panel itself does then.
  */
 export function useIsSidePanelSheet(): boolean {
-  return useMediaQuery(SHEET_QUERY);
+  const isNarrow = useMediaQuery(SHEET_QUERY);
+  const isNarrowBesideSidebar = useMediaQuery(SHEET_BESIDE_SIDEBAR_QUERY);
+  const isSidebarOpen = useRootData('sidebar') === 'open';
+  return isNarrow || (isSidebarOpen && isNarrowBesideSidebar);
 }
 
 /**

@@ -16,14 +16,14 @@ import {token} from '#styled-system/tokens/index.js';
  * Constants.
  */
 
-/** Wide enough to keep a split page beside the panel: past 84rem at 16px. */
+/** A wide window, where the page beside the panel still splits its cells. */
 const WIDE = {width: 1400, height: 800};
 
-/** Past 40rem, short of 84rem: the panel lays over the page. */
+/** A narrower window, where the page beside the panel stacks its cells. */
 const MEDIUM = {width: 1000, height: 800};
 
-/** Past 84rem plus the sidebar's 18.75rem, so the panel docks even beside the open sidebar. */
-const WIDEST = {width: 1700, height: 800};
+/** Half a pixel, the most a box's edge rounds by. */
+const EDGE_SLOP_PX = 0.5;
 
 const PHONE = {width: 390, height: 844};
 const SHEET_EDGE_SLOP_PX = 1;
@@ -91,18 +91,28 @@ test('Tab carries on out of the panel into the page, which leaves it open', asyn
   await expect.element(screen.getByRole('region', {name: 'Publish'})).toBeInTheDocument();
 });
 
-test('the panel docks beside the page where a split page still fits, and lays over it where not', async () => {
-  await page.viewport(WIDE.width, WIDE.height);
-  const screen = await render(<PanelDemo />);
-  await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
-  const panel = screen.getByRole('region', {name: 'Publish'}).element();
-  expect(getComputedStyle(panel).position).toBe('static');
+for (const {name, viewport, sidebar} of [
+  {name: 'a wide window', viewport: WIDE, sidebar: undefined},
+  {name: 'a narrower one', viewport: MEDIUM, sidebar: undefined},
+  {name: 'a wide window beside the open sidebar', viewport: WIDE, sidebar: 'open'}
+] as const) {
+  test(`on ${name} the panel pushes the page over, so none of the page is under it`, async () => {
+    if (sidebar !== undefined) {
+      document.documentElement.dataset.sidebar = sidebar;
+    }
+    await page.viewport(viewport.width, viewport.height);
+    const screen = await render(<PanelDemo />);
+    await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
+    const panel = screen.getByRole('region', {name: 'Publish'}).element();
+    const column = screen.getByRole('main').element();
 
-  await page.viewport(MEDIUM.width, MEDIUM.height);
-  await expect.poll(() => getComputedStyle(panel).position).toBe('fixed');
-});
+    await expect
+      .poll(() => column.getBoundingClientRect().right)
+      .toBeLessThanOrEqual(panel.getBoundingClientRect().left + EDGE_SLOP_PX);
+  });
+}
 
-test('the panel sits under the page bar, laid over or docked, and stays there as the page scrolls', async () => {
+test('the panel sits under the page bar and stays there as the page scrolls', async () => {
   await page.viewport(MEDIUM.width, MEDIUM.height);
   const screen = await render(<PanelDemo />);
   await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
@@ -110,8 +120,6 @@ test('the panel sits under the page bar, laid over or docked, and stays there as
   const barHeight = readPageBarHeight();
   expect(panel.getBoundingClientRect().top).toBeCloseTo(barHeight, 0);
 
-  await page.viewport(WIDE.width, WIDE.height);
-  await expect.poll(() => getComputedStyle(panel).position).toBe('static');
   window.scrollTo(0, SCROLL_PX);
   await expect.poll(() => panel.getBoundingClientRect().top).toBeCloseTo(barHeight, 0);
   window.scrollTo(0, 0);
@@ -141,18 +149,6 @@ test('a panel open as the window narrows into a sheet still hands focus back to 
 
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
   await expect.element(screen.getByRole('button', {name: 'Publish'})).toHaveFocus();
-});
-
-test('beside the open sidebar the panel lays over the page until the window holds both', async () => {
-  document.documentElement.dataset.sidebar = 'open';
-  await page.viewport(WIDE.width, WIDE.height);
-  const screen = await render(<PanelDemo />);
-  await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
-  const panel = screen.getByRole('region', {name: 'Publish'}).element();
-  expect(getComputedStyle(panel).position).toBe('fixed');
-
-  await page.viewport(WIDEST.width, WIDEST.height);
-  await expect.poll(() => getComputedStyle(panel).position).toBe('static');
 });
 
 test('on a phone the panel is a sheet over the window, named by its heading', async () => {

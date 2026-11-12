@@ -19,18 +19,22 @@ export const SIDE_PANEL_REM = 24;
 export const SIDEBAR_REM = 18.75;
 
 /**
+ * The narrowest page column left beside a docked side panel: a 320 px phone's width, the narrowest the
+ * page is laid out for. Below it the panel is a sheet instead.
+ */
+const PAGE_COLUMN_MIN_REM = 20;
+
+/**
  * Width breakpoints, for layout and typography only. Tap targets follow the pointer, never the width.
  * They read the window, not a container around the page, since WebKit misplaces a frame inside a
  * container query, as a cell's frame in the page is, and sends its events and scrolls to the wrong place.
  */
 export const breakpoints = {
   narrow: NARROW,
-  /** Below this a side panel laid over the page would leave too little of it, so it's a sheet instead. */
-  panelSheet: '40rem',
+  /** Below this a side panel beside the page would leave too little of it, so it's a sheet instead. */
+  panelSheet: `${SIDE_PANEL_REM + PAGE_COLUMN_MIN_REM}rem`,
+  /** As `panelSheet`, while the notebooks sidebar is a column beside the page and takes its width too. */
+  panelSheetBesideSidebar: `${SIDEBAR_REM + SIDE_PANEL_REM + PAGE_COLUMN_MIN_REM}rem`,
   /** From this the notebooks sidebar is a column beside the page, and below it a drawer over it. */
-  sidebar: `${SPLIT_PAGE_REM}rem`,
-  /** The narrowest window that keeps a split page beside a side panel, which docks from here. */
-  panelBeside: `${SPLIT_PAGE_REM + SIDE_PANEL_REM}rem`,
-  /** As `panelBeside`, while the notebooks sidebar is open beside the page and takes its width too. */
-  panelBesideSidebar: `${SPLIT_PAGE_REM + SIDE_PANEL_REM + SIDEBAR_REM}rem`
+  sidebar: `${SPLIT_PAGE_REM}rem`
 } as const;
