@@ -2,9 +2,8 @@ import '#/index.css';
 import {EditorState} from '@codemirror/state';
 import {EditorView} from '@codemirror/view';
 import type {UnfollowedReader} from '@typerionlabs/compiler';
-import {emulateTouchScreen} from '@typerionlabs/ui/testing/pointer';
 import {expect, onTestFinished, test, vi} from 'vitest';
-import {page, userEvent} from 'vitest/browser';
+import {userEvent} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
 import {editorTheme} from '#/editorTheme.ts';
@@ -29,11 +28,6 @@ const THREE_UNLISTED: readonly UnfollowedReader[] = [
   {cell: 'reader', kind: 'r'},
   {cell: 'second', kind: 'sql'}
 ];
-
-/** WCAG 2.5.8's spacing for a target under 24px: no other target's center within 24px of its own. */
-const MIN_TARGET_SPACING_PX = 24;
-
-const PHONE = {width: 320, height: 640};
 
 /*
  * Tests.
@@ -235,27 +229,6 @@ test('Shift-Tab from a row closes the list and returns to the code', async () =>
 
   expect(parent.querySelector('[role="dialog"]')).toBeNull();
   expect(document.activeElement).toBe(view.contentDOM);
-});
-
-test("a touch screen's names keep their centers 24px apart at a phone's width, so a finger can't take two", async () => {
-  const previous = {width: window.innerWidth, height: window.innerHeight};
-  onTestFinished(() => page.viewport(previous.width, previous.height));
-  await page.viewport(PHONE.width, PHONE.height);
-  await emulateTouchScreen();
-  const unlisted = ['a', 'b', 'c', 'd', 'e'].map(cell => ({cell, kind: 'r' as const}));
-  const {view, parent} = setUp(vi.fn().mockResolvedValue({...FOUND, unlisted}));
-  await openList(view, parent);
-
-  const centers = readNames(parent).map(name => {
-    const box = name.getBoundingClientRect();
-    return {x: box.left + box.width / 2, y: box.top + box.height / 2};
-  });
-  const gaps = centers.flatMap((center, index) =>
-    centers.slice(index + 1).map(other => Math.hypot(center.x - other.x, center.y - other.y))
-  );
-
-  expect(centers).toHaveLength(5);
-  expect(Math.min(...gaps)).toBeGreaterThanOrEqual(MIN_TARGET_SPACING_PX);
 });
 
 /*

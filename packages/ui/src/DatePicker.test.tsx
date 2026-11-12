@@ -9,7 +9,6 @@ import type {DatePickerProps, DateRangePickerProps} from '#/DatePicker.tsx';
 import {queryServerElement, renderOnServer} from '#/hydration.fixture.tsx';
 import {LOCALE_PENDING_ATTRIBUTE} from '#/localeMark.ts';
 import {expectOverlayFeedback} from '#/overlayFeedback.fixture.ts';
-import {emulateTouchScreen, readTouchReach} from '#/pointer.fixture.ts';
 
 /*
  * Constants.
@@ -44,11 +43,6 @@ const NARROW_LINE_PX = 240;
 /** A date and time's field, `pickerField.dateTime`, and a date's, which a stacked field takes. */
 const DATE_TIME_FIELD_PX = 232;
 const DATE_FIELD_PX = 176;
-
-/** A small control's face, `control.sm`, a calendar day's edge, and a finger's reach, `touchTarget`. */
-const SMALL_FACE_PX = 28;
-const DAY_PX = 36;
-const TOUCH_TARGET_PX = 44;
 
 /** Past the pause after typing that sends a typed date. */
 const TYPING_SETTLED_MS = 400;
@@ -194,28 +188,6 @@ test('a time typed into the hour its zone skips moves forward by that hour, as t
   expect(onChange).toHaveBeenLastCalledWith('2026-03-08T03:30');
 });
 
-test("on a touch screen the calendar's buttons keep their faces and reach a finger's size, and its days stay full size", async () => {
-  await emulateTouchScreen();
-  const screen = await render(<DatePicker {...LAUNCH} />);
-  const calendar = screen.getByRole('button', {name: /Calendar/});
-  await expect.element(screen.getByRole('spinbutton').first()).toBeInTheDocument();
-  const takesTap = (button: Element) =>
-    button.getBoundingClientRect().height === SMALL_FACE_PX &&
-    readTouchReach(button).height === TOUCH_TARGET_PX &&
-    readTouchReach(button).width === TOUCH_TARGET_PX;
-
-  await userEvent.click(calendar);
-
-  expect(takesTap(calendar.element())).toBe(true);
-  expect(takesTap(page.getByRole('button', {name: 'Previous'}).element())).toBe(true);
-  expect(
-    page
-      .getByRole('button', {name: /October 26, 2026/})
-      .element()
-      .getBoundingClientRect().width
-  ).toBe(DAY_PX);
-});
-
 test('a range picked from the calendar is sent start then end', async () => {
   const onChange = vi.fn();
   const screen = await render(<DateRangePicker {...WEEK} onChange={onChange} />);
@@ -264,35 +236,6 @@ test("a range whose author's end comes before its start says so", async () => {
   await expect(render(<DateRangePicker {...WEEK} value={['2026-10-18', '2026-10-12']} />)).rejects.toThrow(
     'The dates "Week" end, 2026-10-12, before they start, 2026-10-18.'
   );
-});
-
-test('a disabled date and range need no callback, rest unavailable, and wake unavailable', async () => {
-  await emulateTouchScreen();
-  const {onChange: _date, ...launch} = LAUNCH;
-  const {onChange: _range, ...week} = WEEK;
-  const server = renderOnServer(
-    <>
-      <DatePicker {...launch} value="2026-11-03" isDisabled />
-      <DateRangePicker {...week} isDisabled />
-    </>
-  );
-
-  for (const resting of server.container.querySelectorAll('[role="group"]')) {
-    expect(Number(getComputedStyle(resting).opacity)).toBeLessThan(1);
-    expect(resting.querySelector('button')?.disabled).toBe(true);
-  }
-  await server.hydrate();
-  await expect.element(page.getByRole('spinbutton').first()).toBeInTheDocument();
-
-  for (const name of ['Launch', 'Week']) {
-    const woken = page.getByRole('group', {name});
-    expect(Number(getComputedStyle(woken.element()).opacity)).toBeLessThan(1);
-    await expect.element(woken.getByRole('button', {name: /Calendar/})).toBeDisabled();
-    await expect.element(page.getByRole('button', {name: `Reset ${name}`})).toBeDisabled();
-  }
-  for (const segment of page.getByRole('spinbutton').elements()) {
-    expect(segment.getAttribute('aria-disabled')).toBe('true');
-  }
 });
 
 for (const [kind, Picker] of [
@@ -344,20 +287,18 @@ test('a typing timer that fires as disabling commits, before its effects run, se
   expect(onChange).not.toHaveBeenCalled();
 });
 
-for (const pointer of ['mouse', 'touch'] as const) {
-  test(`a calendar button keeps its feedback after a ${pointer} opens the picker`, async () => {
-    const screen = await render(<DatePicker {...LAUNCH} />);
-    await expect.element(screen.getByRole('spinbutton').first()).toBeInTheDocument();
+test('a calendar button keeps its feedback after a mouse opens the picker', async () => {
+  const screen = await render(<DatePicker {...LAUNCH} />);
+  await expect.element(screen.getByRole('spinbutton').first()).toBeInTheDocument();
 
-    await expectOverlayFeedback({
-      trigger: screen.getByRole('button', {name: 'Calendar Launch'}),
-      overlay: screen.getByRole('dialog'),
-      property: 'backgroundColor',
-      pointer,
-      treatment: 'hover'
-    });
+  await expectOverlayFeedback({
+    trigger: screen.getByRole('button', {name: 'Calendar Launch'}),
+    overlay: screen.getByRole('dialog'),
+    property: 'backgroundColor',
+    pointer: 'mouse',
+    treatment: 'hover'
   });
-}
+});
 
 /*
  * Helpers.

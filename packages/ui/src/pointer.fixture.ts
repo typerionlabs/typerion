@@ -1,4 +1,3 @@
-import {onTestFinished} from 'vitest';
 import {cdp} from 'vitest/browser';
 
 /*
@@ -23,18 +22,6 @@ const MOVE_STEPS = 8;
 export function computePointAlong(element: Element, along: number): PagePoint {
   const box = element.getBoundingClientRect();
   return {x: box.left + along * box.width, y: box.top + box.height / 2};
-}
-
-/**
- * Makes the browser a touch screen, with a coarse pointer that media emulation alone can't give, until
- * the test ends.
- * @sideEffect Turns on touch emulation.
- */
-export async function emulateTouchScreen(): Promise<void> {
-  await cdp().send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 1});
-  onTestFinished(async () => {
-    await cdp().send('Emulation.setTouchEmulationEnabled', {enabled: false});
-  });
 }
 
 /** The box a finger's reach past `element`'s face gives it, its `::after`, as width and height in pixels. */

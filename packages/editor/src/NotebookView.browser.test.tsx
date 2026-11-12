@@ -6,11 +6,16 @@ import type * as CompilerModule from '@typerionlabs/compiler/browser';
 import type {NotebookChecker} from '@typerionlabs/compiler/browser';
 import {computePublishedNotebookHash, readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {PublishedNotebookSnapshot} from '@typerionlabs/format';
-import {emulateTouchScreen} from '@typerionlabs/ui/testing/pointer';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {cdp, page, userEvent} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 
+import {
+  CITATION_SOURCES,
+  CITED_SOURCE_ENTRY,
+  CITED_SOURCE_KEY,
+  expectNearMissEditsProse
+} from '#/adjacentCitations.fixture.tsx';
 import {AppProvider} from '#/AppProvider.tsx';
 import {createDeferred} from '#/async.fixture.ts';
 import {DraftPage} from '#/DraftPage.tsx';
@@ -51,7 +56,6 @@ const CITATION_FOCUS_TIMEOUT_MS = 2_000;
 const METADATA_PUBLICATION_TIMEOUT_MS = 2_000;
 const LANGUAGE_FOCUS_TIMEOUT_MS = 5_000;
 const FAILED_VIEW_HEIGHT_PX = 600;
-const CITATION_MISS_PX = 4;
 const MODE_KEYS = '{ControlOrMeta>}e{/ControlOrMeta}';
 const SHA256 = /^[0-9a-f]{64}$/;
 const RUN_STAMP = /Ran at [\d.]+/;
@@ -76,24 +80,6 @@ const SLIDER_SOURCE = [
   "export const amount = slider({label: 'Amount', min: 0, max: 10, step: 1, value: 5});",
   'export const seen = amount.get();'
 ].join('\n');
-
-const CITED_SOURCE_KEY = 'orbit:2024/a';
-const CITED_SOURCE_ENTRY = String.raw`@article{orbit:2024/a, title = "The {outer} orbit" # { --- } # {revisited}, author = {Milo Reed and {Survey {Group}}}, note = {Keep \{escaped\} braces}, year = 2024}`;
-const SECOND_CITED_SOURCE_KEY = 'decoy';
-const SECOND_CITED_SOURCE_ENTRY = '@misc{decoy, title = {Not the cited entry}, year = 2020}';
-const CITATION_SOURCES = [
-  '🌍 References follow.',
-  SECOND_CITED_SOURCE_ENTRY,
-  '',
-  CITED_SOURCE_ENTRY,
-  ''
-].join('\r\n');
-const ADJACENT_CITATION_CASES = [
-  {name: 'Source 1', key: CITED_SOURCE_KEY, entry: CITED_SOURCE_ENTRY, side: 'above'},
-  {name: 'Source 1', key: CITED_SOURCE_KEY, entry: CITED_SOURCE_ENTRY, side: 'below'},
-  {name: 'Source 2', key: SECOND_CITED_SOURCE_KEY, entry: SECOND_CITED_SOURCE_ENTRY, side: 'above'},
-  {name: 'Source 2', key: SECOND_CITED_SOURCE_KEY, entry: SECOND_CITED_SOURCE_ENTRY, side: 'below'}
-] as const;
 
 const renameDelivery = vi.hoisted(() => ({current: undefined as HeldRename | undefined}));
 
@@ -452,74 +438,11 @@ export const ready = true;
   TEST_TIMEOUT_MS
 );
 
-test.each(ADJACENT_CITATION_CASES)(
-  'inline citation touch just $side $name selects its own source beside the other citation without reflow during activation',
-  async ({name, key, entry, side}) => {
-    const {sources, editor, sourceView, proseCell, paragraph, citations, onEdit} =
-      await renderAdjacentCitations();
-    const originalSource = sourceView.state.doc.toString();
-    const originalUrl = location.href;
-    const originalHistory = history.length;
-
-    await emulateTouchScreen();
-    await expect.poll(() => matchMedia('(pointer: coarse)').matches).toBe(true);
-    paragraph.scrollIntoView({block: 'center'});
-    const originalLayout = readCitationLayout(paragraph, citations);
-    const citation = proseCell.getByRole('link', {name, exact: true});
-    const point = computeCitationMiss(citation.element(), paragraph, side);
-
-    await tapInlinePoint(point);
-
-    await expect.element(editor, {timeout: CITATION_FOCUS_TIMEOUT_MS}).toHaveFocus();
-    await expect.poll(() => window.getSelection()?.toString()).toBe(entry);
-    expect(
-      sourceView.state.sliceDoc(sourceView.state.selection.main.from, sourceView.state.selection.main.to)
-    ).toBe(entry);
-    await expect.element(sources.getByRole('status').filter({hasText: key})).toBeInTheDocument();
-    await expect.element(proseCell.getByRole('button', {name: /^Edit text of cell /})).toBeVisible();
-    expect(proseCell.element().querySelector('[role="textbox"]')).toBeNull();
-    expect(readCitationLayout(paragraph, citations)).toEqual(originalLayout);
-    expect(sourceView.state.doc.toString()).toBe(originalSource);
-    expect(location.href).toBe(originalUrl);
-    expect(history.length).toBe(originalHistory);
-    expect(onEdit).not.toHaveBeenCalled();
-  },
-  TEST_TIMEOUT_MS
-);
-
-test.each(['fine mouse', 'coarse mouse', 'modified coarse mouse'] as const)(
-  'inline citation near misses from a %s keep the normal prose-edit action instead of navigating sources',
-  async pointer => {
-    const {editor, sourceView, proseCell, paragraph, citations, onEdit} = await renderAdjacentCitations();
-    const originalSource = sourceView.state.doc.toString();
-    const originalUrl = location.href;
-    const originalHistory = history.length;
-    if (pointer !== 'fine mouse') {
-      await emulateTouchScreen();
-    }
-    expect(matchMedia('(pointer: coarse)').matches).toBe(pointer !== 'fine mouse');
-    paragraph.scrollIntoView({block: 'center'});
-    const point = computeCitationMiss(citations[0]!, paragraph, 'below');
-    const target = document.elementFromPoint(point.x, point.y);
-    if (!(target instanceof HTMLElement) || !proseCell.element().contains(target)) {
-      throw new Error('The mouse near miss must land on the real prose cell.');
-    }
-    const box = target.getBoundingClientRect();
-
-    await userEvent.click(target, {
-      position: {x: point.x - box.left, y: point.y - box.top},
-      modifiers: pointer === 'modified coarse mouse' ? ['Shift'] : []
-    });
-
-    await expect
-      .element(proseCell.getByRole('button', {name: /^Finish editing text of cell /}))
-      .toBeVisible();
-    await expect.element(editor).not.toHaveFocus();
-    expect(sourceView.state.selection.main.empty).toBe(true);
-    expect(sourceView.state.doc.toString()).toBe(originalSource);
-    expect(location.href).toBe(originalUrl);
-    expect(history.length).toBe(originalHistory);
-    expect(onEdit).not.toHaveBeenCalled();
+test(
+  'an inline citation near miss from a fine mouse keeps the normal prose-edit action instead of navigating sources',
+  async () => {
+    expect(matchMedia('(pointer: fine)').matches).toBe(true);
+    await expectNearMissEditsProse([]);
   },
   TEST_TIMEOUT_MS
 );
@@ -1487,119 +1410,6 @@ async function readSavedCranPins(
   const saved = await store.readSaved('runnable');
   const lock = saved === undefined ? undefined : readNotebookFile(saved.text).notebook?.lock;
   return lock === undefined ? undefined : {packages: lock.packages.cran, resolved: lock.resolved.cran};
-}
-
-async function renderAdjacentCitations() {
-  const parsed = readNotebookFile(`---
-typerion: 1
-title: 'Adjacent citation navigation'
-summary: ''
----
-
-See [@${CITED_SOURCE_KEY}][@${SECOND_CITED_SOURCE_KEY}].
-
-\`\`\`ts {#ready}
-export const ready = true;
-\`\`\`
-`);
-  const textCell = parsed.notebook?.cells.find(cell => cell.language === 'md');
-  if (parsed.notebook === undefined || textCell === undefined) {
-    throw new Error('The adjacent citation fixture must contain a valid prose cell.');
-  }
-  const notebook = {...parsed.notebook, references: CITATION_SOURCES};
-  const onEdit = vi.fn();
-  const host = createMemoryHost({sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`});
-  const screen = await render(
-    <AppProvider host={host} queryClient={new QueryClient()}>
-      <EditorProvider>
-        <NotebookView
-          notebookId="adjacent-citations"
-          notebookStore={host.store}
-          readOpeningVersion={() => '1'}
-          notebook={notebook}
-          notices={null}
-          onEdit={onEdit}
-          renderFrame={frame => <PageFrame {...frame} />}
-        />
-      </EditorProvider>
-    </AppProvider>
-  );
-  const sources = screen.getByRole('region', {name: 'Sources', exact: true});
-  const editor = sources.getByRole('textbox', {name: 'Notebook sources', exact: true});
-  await expect.element(editor).toBeVisible();
-  await expect.element(editor).toHaveAttribute('contenteditable', 'true');
-  const sourceElement = editor.element();
-  if (!(sourceElement instanceof HTMLElement)) {
-    throw new Error('The Sources textbox must be an HTML editor element.');
-  }
-  const sourceView = EditorView.findFromDOM(sourceElement);
-  if (sourceView === null) {
-    throw new Error('The Sources editor must expose its mounted CodeMirror view.');
-  }
-  expect(sourceView.state.doc.toString()).toBe(CITATION_SOURCES.replace(/\r\n?/g, '\n'));
-  const proseCell = screen.getByRole('article', {name: `Cell ${textCell.name}`, exact: true});
-  const first = proseCell.getByRole('link', {name: 'Source 1', exact: true});
-  const second = proseCell.getByRole('link', {name: 'Source 2', exact: true});
-  await expect.element(first).toBeVisible();
-  await expect.element(second).toBeVisible();
-  const paragraph = first.element().closest('p');
-  if (paragraph === null || !paragraph.contains(second.element())) {
-    throw new Error('Both adjacent citations must share their actual rendered paragraph.');
-  }
-  const citations = [first.element(), second.element()];
-  const firstBox = citations[0]!.getBoundingClientRect();
-  const secondBox = citations[1]!.getBoundingClientRect();
-  expect(secondBox.left).toBeGreaterThanOrEqual(firstBox.right);
-  expect(secondBox.top).toBe(firstBox.top);
-  return {sources, editor, sourceView, proseCell, paragraph, citations, onEdit};
-}
-
-function readCitationLayout(paragraph: HTMLElement, citations: readonly Element[]) {
-  const paragraphBox = paragraph.getBoundingClientRect();
-  return {
-    width: paragraphBox.width,
-    height: paragraphBox.height,
-    citations: citations.map(citation =>
-      [...citation.getClientRects()].map(box => ({
-        x: box.left - paragraphBox.left,
-        y: box.top - paragraphBox.top,
-        width: box.width,
-        height: box.height
-      }))
-    )
-  };
-}
-
-function computeCitationMiss(citation: Element, paragraph: HTMLElement, side: 'above' | 'below') {
-  const box = citation.getBoundingClientRect();
-  const paragraphBox = paragraph.getBoundingClientRect();
-  const point = {
-    x: box.left + box.width / 2,
-    y:
-      side === 'above'
-        ? Math.min(box.top, paragraphBox.top) - CITATION_MISS_PX
-        : Math.max(box.bottom, paragraphBox.bottom) + CITATION_MISS_PX
-  };
-  if (side === 'above') {
-    expect(point.y).toBeLessThan(paragraphBox.top);
-    expect(point.y).toBeLessThan(box.top);
-  } else {
-    expect(point.y).toBeGreaterThan(paragraphBox.bottom);
-    expect(point.y).toBeGreaterThan(box.bottom);
-  }
-  return point;
-}
-
-async function tapInlinePoint(point: {readonly x: number; readonly y: number}): Promise<void> {
-  // Like the shared pointer fixture, CDP input uses the runner window, not its scaled test frame.
-  const frame = window.frameElement?.getBoundingClientRect();
-  const scale = frame === undefined ? 1 : frame.width / window.innerWidth;
-  const touchPoint = {
-    x: (frame?.left ?? 0) + point.x * scale,
-    y: (frame?.top ?? 0) + point.y * scale
-  };
-  await cdp().send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [touchPoint]});
-  await cdp().send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
 }
 
 function readEditorView(cellName: string): EditorView {

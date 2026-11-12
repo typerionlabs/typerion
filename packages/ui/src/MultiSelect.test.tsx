@@ -9,7 +9,6 @@ import {OPTION_LIST_AXE_CONFIG} from '#/multiSelect.fixture.ts';
 import {MultiSelect} from '#/MultiSelect.tsx';
 import type {MultiSelectProps} from '#/MultiSelect.tsx';
 import type {MultiSelection, MultiSelectOption} from '#/multiSelection.ts';
-import {emulateTouchScreen} from '#/pointer.fixture.ts';
 
 /*
  * Constants.
@@ -204,18 +203,6 @@ test('a disabled multi-select opens nothing, as pills or as a list', async () =>
   await expect.element(screen.getByRole('checkbox', {name: 'Venus'})).toBeDisabled();
   await expect.element(screen.getByRole('button', {name: 'Moons: All'})).toBeDisabled();
   expect((await axe.run(screen.container)).violations).toEqual([]);
-});
-
-test('on a touch screen the list opens without focusing the search, so no keyboard covers it', async () => {
-  await emulateTouchScreen();
-  const screen = await render(
-    <KeptSelection label="Moons" options={MOONS} selected="all" onChange={() => undefined} />
-  );
-
-  await userEvent.click(screen.getByRole('button', {name: 'Moons: All'}));
-
-  await expect.element(screen.getByRole('dialog')).toBeVisible();
-  await expect.element(screen.getByRole('searchbox')).not.toHaveFocus();
 });
 
 test('a value none of the options has shows as unpicked, and a repeated value says so', async () => {

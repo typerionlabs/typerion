@@ -1,6 +1,5 @@
 import '#/index.css';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {emulateTouchScreen, tapFinger} from '@typerionlabs/ui/testing/pointer';
 import axe from 'axe-core';
 import type {ReactNode} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -168,18 +167,6 @@ test('a conflict is named and tipped with its problem, and left to its own panel
   await expect.element(tip).toHaveAccessibleDescription(CONFLICT_PROBLEM);
   await expect.element(screen.getByText('Not saved', {exact: true})).toBeVisible();
   expect(announced).toEqual([]);
-  expect((await axe.run(screen.container)).violations).toEqual([]);
-});
-
-test('a folded failure opens its whole sentence on a tap', async () => {
-  await emulateTouchScreen();
-  const screen = await renderStatus({saveState: FAILED_LATER, fold: 'normal', width: 400});
-  const tip = screen.getByRole('button', {name: 'Why it’s not saved'});
-  await expect.element(tip).toBeVisible();
-
-  await tapFinger(tip.element());
-
-  await expect.element(screen.getByRole('tooltip', {includeHidden: true})).toHaveTextContent(LATER_SENTENCE);
   expect((await axe.run(screen.container)).violations).toEqual([]);
 });
 

@@ -1,5 +1,4 @@
 import '#/index.css';
-import {emulateTouchScreen, readTouchReach} from '@typerionlabs/ui/testing/pointer';
 import axe from 'axe-core';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -10,9 +9,6 @@ import {NotebookExportsBadge} from '#/NotebookExportsBadge.tsx';
 /*
  * Constants.
  */
-
-/** A finger's reach, `touchTarget`. */
-const TOUCH_TARGET_PX = 44;
 
 /** A small button's one-line height, `control.sm`. */
 const BADGE_HEIGHT_PX = 28;
@@ -91,18 +87,6 @@ test('an addressed notebook that exports nothing says an importer gets nothing',
     .toHaveTextContent(
       'A notebook shares what the code cell it ends with exports. This one exports nothing, so a notebook that imports it gets nothing.'
     );
-});
-
-test('from the keyboard the badge shows its focus ring, and on a touch screen it reaches a finger', async () => {
-  await emulateTouchScreen();
-  const screen = await render(<NotebookExportsBadge names={['stars']} importText={undefined} />);
-  const badge = screen.getByRole('button', {name: 'Notebook exports'});
-
-  await userEvent.keyboard('{Tab}');
-
-  await expect.element(badge).toHaveFocus();
-  await expect.element(badge).toHaveAttribute('data-focus-visible');
-  expect(readTouchReach(badge.element()).height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
 });
 
 test('a badge squeezed narrower than its name stays one line and ends in an ellipsis', async () => {

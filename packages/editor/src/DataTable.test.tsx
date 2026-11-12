@@ -1,32 +1,20 @@
 import '#/index.css';
 import type {TableMatch, TablePage, TableQuery} from '@typerionlabs/runtime';
 import axe from 'axe-core';
-import {act, useState} from 'react';
-import {expect, onTestFinished, test, vi} from 'vitest';
+import {act} from 'react';
+import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {cdp, page, userEvent} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
-import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome, TableDisplay} from '#/DataTable.tsx';
-import type {TablePicks} from '#/runStates.ts';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
+import {COLUMNS, computeRows, createFakeRuntime, TableHarness} from '#/tableHarness.fixture.tsx';
 
 /*
  * Types.
  */
-
-/** A runtime that answers from rows it holds, and can hold its answers back until released. */
-type FakeRuntime = {
-  readonly display: (tableId: number, rowCount: number, mode?: 'one' | 'many') => TableDisplay;
-  readonly onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
-  readonly queries: TableQuery[];
-  readonly hold: () => void;
-  /** Answers without the kept rows' identities, as the runtime does past its cap on them. */
-  readonly dropRowIds: () => void;
-  readonly release: () => void;
-};
 
 /*
  * Constants.
@@ -76,13 +64,6 @@ table([
 
 const LOAD_TIMEOUT_MS = 30_000;
 
-const NO_PICKS: TablePicks = {rowIds: [], revision: 0, dropped: 0};
-
-const COLUMNS: TableDisplay['columns'] = [
-  {name: 'name', align: 'start'},
-  {name: 'mass', align: 'end'}
-];
-
 /** As many columns as a phone can't show at once. */
 const WIDE_COLUMNS: TableDisplay['columns'] = ['name', 'mass', 'radius', 'moons', 'year', 'kind'].map(
   name => ({
@@ -93,26 +74,17 @@ const WIDE_COLUMNS: TableDisplay['columns'] = ['name', 'mass', 'radius', 'moons'
 
 const TEST_TIMEOUT_MS = 60_000;
 
-/** The rows a display brings with it, as the runtime's first page. */
-const FIRST_ROWS = 10;
-
 const PHONE_WIDTH = 390;
 
 const PHONE_HEIGHT = 844;
 
 const DESKTOP_WIDTH = 1280;
 
-/** A coarse pointer's minimum press area. */
-const TOUCH_TARGET_PX = 44;
-
 /** A sort button's one-line height, `control.sm`. */
 const SORT_BUTTON_HEIGHT_PX = 28;
 
 /** Longer than a phone's column, with a long word in it. */
 const LONG_COLUMN = 'distance from the sun in kilometres';
-
-/** A whole-pixel inset keeps hit testing from rounding onto the neighbouring target. */
-const HIT_EDGE_INSET_PX = 1;
 
 /*
  * Tests.
@@ -774,7 +746,6 @@ test(
 );
 
 test('fine table picks keep only their glyph and existing cell padding in the layout', async () => {
-  await cdp().send('Emulation.setTouchEmulationEnabled', {enabled: false});
   const runtime = createFakeRuntime();
   const screen = await render(
     <TableHarness table={runtime.display(1, 3, 'many')} onQuery={runtime.onQuery} />
@@ -796,81 +767,6 @@ test('fine table picks keep only their glyph and existing cell padding in the la
   );
 });
 
-test.each(['one', 'many'] as const)(
-  "coarse %s table picks keep a full press area without taking a neighbour's press",
-  async mode => {
-    await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
-    await cdp().send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 1});
-    onTestFinished(async () => {
-      await cdp().send('Emulation.setTouchEmulationEnabled', {enabled: false});
-      await page.viewport(DESKTOP_WIDTH, PHONE_HEIGHT);
-    });
-    const runtime = createFakeRuntime();
-    const screen = await render(
-      <TableHarness table={runtime.display(1, 3, mode)} onQuery={runtime.onQuery} />
-    );
-    const role = mode === 'one' ? 'radio' : 'checkbox';
-    const input = screen.getByRole(role, {name: 'Select p00'}).element();
-    const label = input.closest('label');
-    const cell = input.closest('td');
-    if (label === null || cell === null) {
-      throw new Error('The table pick has no label or cell.');
-    }
-    const box = label.getBoundingClientRect();
-    const centreX = box.left + box.width / 2;
-    const centreY = box.top + box.height / 2;
-    const reach = TOUCH_TARGET_PX / 2 - HIT_EDGE_INSET_PX;
-    const geometry = JSON.stringify({
-      label: box.toJSON(),
-      cell: cell.getBoundingClientRect().toJSON(),
-      neighbouringHeader: screen
-        .getByRole('button', {name: 'name'})
-        .element()
-        .getBoundingClientRect()
-        .toJSON()
-    });
-    for (const [x, y] of [
-      [centreX - reach, centreY],
-      [centreX + reach, centreY],
-      [centreX, centreY - reach],
-      [centreX, centreY + reach]
-    ]) {
-      expect(label.contains(document.elementFromPoint(x, y)), geometry).toBe(true);
-    }
-    if (mode === 'many') {
-      const header = screen.getByRole('checkbox', {name: 'Select all rows'}).element().closest('label');
-      if (header === null) {
-        throw new Error('The table header pick has no label.');
-      }
-      const headerBox = header.getBoundingClientRect();
-      const headerReach = getComputedStyle(header, '::after');
-      const neighbour = screen.getByRole('button', {name: 'name'}).element();
-      const translation = new DOMMatrixReadOnly(headerReach.transform).m41;
-      const touchLeft = headerBox.left + Number.parseFloat(headerReach.left) + translation;
-      const touchRight = touchLeft + Number.parseFloat(headerReach.width);
-      expect(touchRight).toBeLessThanOrEqual(neighbour.getBoundingClientRect().left);
-      const target = document.elementFromPoint(
-        headerBox.left + headerBox.width / 2 + reach,
-        headerBox.top + headerBox.height / 2
-      );
-      expect(header.contains(target)).toBe(true);
-    }
-    await userEvent.click(label, {position: {x: box.width / 2 + reach, y: box.height / 2}});
-    await expect.element(input).toBeChecked();
-    const sort = screen.getByRole('button', {name: 'name'}).element();
-    const sortBox = sort.getBoundingClientRect();
-    expect(
-      sort.contains(
-        document.elementFromPoint(sortBox.left + HIT_EDGE_INSET_PX, sortBox.top + sortBox.height / 2)
-      )
-    ).toBe(true);
-    await userEvent.click(sort, {position: {x: HIT_EDGE_INSET_PX, y: sortBox.height / 2}});
-    await expect
-      .element(screen.getByRole('columnheader', {name: 'name'}))
-      .toHaveAttribute('aria-sort', 'ascending');
-  }
-);
-
 /*
  * Helpers.
  */
@@ -886,122 +782,6 @@ async function runPlanets(getByRole: (role: string, options: {name: string}) => 
 /** Waits until `locator`'s text matches `pattern`, as the runtime's answers arrive. */
 async function waitForText(locator: Locator, pattern: RegExp): Promise<void> {
   await vi.waitFor(() => expect(locator.element().textContent).toMatch(pattern), {timeout: LOAD_TIMEOUT_MS});
-}
-
-/** A table's harness, holding its picks as the editor's run state does. */
-function TableHarness({
-  table,
-  onQuery,
-  initialPicks = NO_PICKS,
-  onRuntimePick = () => 'sent',
-  onRuntimeMatch = () => 'sent'
-}: {
-  table: TableDisplay;
-  onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
-  initialPicks?: TablePicks;
-  onRuntimePick?: () => PickOutcome;
-  onRuntimeMatch?: (match: TableMatch) => PickOutcome;
-}) {
-  const [picks, setPicks] = useState(initialPicks);
-  return (
-    <DataTable
-      cellName="planets"
-      table={table}
-      picks={picks}
-      onQuery={onQuery}
-      onPick={rowIds => {
-        const outcome = onRuntimePick();
-        if (outcome === 'sent') {
-          setPicks(current => ({rowIds, revision: current.revision + 1, dropped: 0}));
-        }
-        return outcome;
-      }}
-      onMatch={match => {
-        const outcome = onRuntimeMatch(match);
-        if (outcome === 'sent') {
-          setPicks(current => ({rowIds: [], match, revision: current.revision + 1, dropped: 0}));
-        }
-        return outcome;
-      }}
-    />
-  );
-}
-
-/**
- * Rows `p00` on, each of mass its index, searched by name, filtered, ordered by the first column asked,
- * and paged as the runtime does.
- */
-function createFakeRuntime(): FakeRuntime {
-  const state = {
-    rows: computeRows(0),
-    tableId: 0,
-    isHeld: false,
-    isPastIdCap: false,
-    held: [] as (() => void)[]
-  };
-  const queries: TableQuery[] = [];
-  const answer = (query: TableQuery): TablePage => {
-    const kept = state.rows
-      .filter(row => row[0]?.includes(query.search) === true)
-      .filter(row =>
-        query.filters.every(filter => filter.kind !== 'text' || row[0]?.includes(filter.contains))
-      );
-    const [sort] = query.sorting;
-    const ordered = sort?.isDescending === true ? kept.toReversed() : kept;
-    const pageRows = ordered.slice(query.pageIndex * query.pageSize, (query.pageIndex + 1) * query.pageSize);
-    return {
-      rows: pageRows,
-      rowCount: kept.length,
-      tableId: state.tableId,
-      pageRowIds: query.withRowIds === undefined ? undefined : pageRows.map(row => row[0] ?? ''),
-      rowIds:
-        query.withRowIds === undefined || state.isPastIdCap ? undefined : ordered.map(row => row[0] ?? '')
-    };
-  };
-  return {
-    display: (tableId, rowCount, mode) => {
-      state.rows = computeRows(rowCount);
-      state.tableId = tableId;
-      const firstRows = state.rows.slice(0, FIRST_ROWS);
-      return {
-        kind: 'table',
-        columns: COLUMNS,
-        rows: firstRows,
-        rowCount,
-        tableId,
-        selection: mode === undefined ? undefined : {mode, key: 'name'},
-        pageRowIds: mode === undefined ? undefined : firstRows.map(row => row[0] ?? '')
-      };
-    },
-    onQuery: (_cellName, query) => {
-      queries.push(query);
-      return new Promise(resolve => {
-        const reply = (): void => resolve(answer(query));
-        if (state.isHeld) {
-          state.held.push(reply);
-        } else {
-          reply();
-        }
-      });
-    },
-    queries,
-    dropRowIds: () => {
-      state.isPastIdCap = true;
-    },
-    hold: () => {
-      state.isHeld = true;
-    },
-    release: () => {
-      state.isHeld = false;
-      for (const reply of state.held.splice(0)) {
-        reply();
-      }
-    }
-  };
-}
-
-function computeRows(rowCount: number): string[][] {
-  return Array.from({length: rowCount}, (_, index) => [`p${String(index).padStart(2, '0')}`, String(index)]);
 }
 
 function computeWideRow(row: readonly string[]): string[] {

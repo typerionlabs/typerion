@@ -2,6 +2,13 @@ import {defineConfig} from 'vite-plus';
 import {playwright} from 'vite-plus/test/browser-playwright';
 
 /*
+ * Constants.
+ */
+
+/** Suites that run on a touch screen, in a browser that has been one since it started. */
+const TOUCH_SUITES = 'src/**/*.touch.test.{ts,tsx}';
+
+/*
  * Config.
  */
 
@@ -20,7 +27,17 @@ export default defineConfig({
       enabled: true,
       provider: playwright(),
       headless: true,
-      instances: [{browser: 'chromium'}]
+      instances: [
+        {browser: 'chromium', exclude: [TOUCH_SUITES]},
+        // Touch from the page's first load. On Linux, headless Chromium never gives a page a fine
+        // pointer or hover again once it switches to touch, so a switch leaks into later files.
+        {
+          browser: 'chromium',
+          name: 'chromium-touch',
+          include: [TOUCH_SUITES],
+          provider: playwright({contextOptions: {hasTouch: true}})
+        }
+      ]
     }
   }
 });

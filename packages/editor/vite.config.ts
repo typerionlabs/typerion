@@ -59,6 +59,9 @@ const NODE_SUITES = [
   'src/sandboxPagesBuild.test.ts'
 ];
 
+/** Suites that run on a touch screen, in a browser that has been one since it started. */
+const TOUCH_SUITES = 'src/**/*.touch.test.{ts,tsx}';
+
 /*
  * Config.
  */
@@ -116,8 +119,17 @@ export default defineConfig({
             instances: [
               {
                 browser: 'chromium',
+                exclude: [...NODE_SUITES, TOUCH_SUITES],
                 // Separate native activation from the headless context's clipboard permission gate.
                 provider: playwright({contextOptions: {permissions: ['clipboard-write']}})
+              },
+              // Touch from the page's first load. On Linux, headless Chromium never gives a page a fine
+              // pointer or hover again once it switches to touch, so a switch leaks into later files.
+              {
+                browser: 'chromium',
+                name: 'chromium-touch',
+                include: [TOUCH_SUITES],
+                provider: playwright({contextOptions: {hasTouch: true}})
               },
               {browser: 'webkit', name: 'webkit', include: WEBKIT_SUITES}
             ]

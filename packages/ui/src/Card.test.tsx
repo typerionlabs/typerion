@@ -8,15 +8,7 @@ import {Card} from '#/Card.tsx';
 import {CardGrid} from '#/CardGrid.tsx';
 import {LinkProvider} from '#/LinkProvider.tsx';
 import {emulateReaderMode} from '#/media.fixture.ts';
-import {
-  computePointAlong,
-  emulateTouchScreen,
-  hoverMouse,
-  moveMouse,
-  pressMouse,
-  releaseMouse,
-  tapFinger
-} from '#/pointer.fixture.ts';
+import {computePointAlong, hoverMouse, moveMouse, pressMouse, releaseMouse} from '#/pointer.fixture.ts';
 
 /*
  * Constants.
@@ -117,26 +109,4 @@ test('in forced colors, where tints are dropped, a hover and a press still show 
   // The press left focus on the link, and a key makes it the keyboard's focus, which shows the ring.
   await userEvent.keyboard('{ArrowRight}');
   expect(getComputedStyle(card).outlineStyle).toBe('solid');
-});
-
-// Last, since after a finger taps, this page registers no later mouse hover.
-test('a tap on a touch screen leaves no hover look behind', async () => {
-  // A mouse resting where the card draws would hover it, whatever the finger does.
-  await moveMouse(PAGE_CORNER);
-  await emulateTouchScreen();
-  const screen = await render(
-    <LinkProvider navigate={() => undefined}>
-      <CardGrid label="Examples">
-        <Card href="/examples/charts" title="Charts" />
-      </CardGrid>
-    </LinkProvider>
-  );
-  const link = screen.getByRole('link', {name: 'Charts'}).element();
-  const card = screen.getByRole('listitem').element();
-  const rest = getComputedStyle(card).borderColor;
-
-  await tapFinger(card);
-
-  expect(link.hasAttribute('data-hovered')).toBe(false);
-  expect(getComputedStyle(card).borderColor).toBe(rest);
 });

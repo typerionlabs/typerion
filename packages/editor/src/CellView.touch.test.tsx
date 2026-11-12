@@ -1,0 +1,73 @@
+import '#/index.css';
+import {expect, test} from 'vitest';
+import {render} from 'vitest-browser-react';
+
+import type {CellProblem} from '#/cellProblems.ts';
+import {FIXABLE_PROBLEM, FixableCell} from '#/fixableCell.fixture.tsx';
+
+/*
+ * Constants.
+ */
+
+/** A phone's page, 320 px, less its gutters: the narrowest a cell's header gets. */
+const NARROWEST_HEADER_PX = 288;
+
+/** A small button's one-line height, `control.sm`. */
+const SMALL_BUTTON_PX = 28;
+
+/** Each one line, but too long for two to share a row in the narrowest cell, so the three stack. */
+const STACKED_TITLES = [
+  'Import PLACES from cell:one',
+  'Import PLACES from cell:two',
+  'Import PLACES from cell:six'
+] as const;
+
+const STACKED_PROBLEM: CellProblem = {
+  ...FIXABLE_PROBLEM,
+  fixes: STACKED_TITLES.map(title => ({kind: 'edit', title, edits: []}))
+};
+
+/** A finger's reach, `touchTarget`. */
+const TOUCH_TARGET_PX = 44;
+
+/** A whole pixel clear of the exact midpoint, which neither button need claim. */
+const HIT_INSET_PX = 1;
+
+/*
+ * Tests.
+ */
+
+test('on a touch screen a tap on or between stacked fixes lands on the nearer one, never the other', async () => {
+  const screen = await render(
+    <div style={{width: `${NARROWEST_HEADER_PX}px`}}>
+      <FixableCell onApplyFix={() => undefined} problem={STACKED_PROBLEM} />
+    </div>
+  );
+  const list = screen.getByRole('list', {name: 'Type errors'});
+  await expect.element(list.getByRole('button', {name: STACKED_TITLES[2]})).toBeVisible();
+  const fixes = STACKED_TITLES.map(title => list.getByRole('button', {name: title}).element());
+  list.element().scrollIntoView({block: 'center'});
+  const boxes = fixes.map(fix => fix.getBoundingClientRect());
+
+  for (const [index, box] of boxes.entries()) {
+    expect(readTapped(box.left + box.width / 2, box.top + box.height / 2)).toBe(fixes[index]);
+    const next = boxes[index + 1];
+    if (next === undefined) {
+      continue;
+    }
+    expect(next.top - box.bottom).toBe(TOUCH_TARGET_PX - SMALL_BUTTON_PX);
+    const middle = (box.bottom + next.top) / 2;
+    const x = box.left + HIT_INSET_PX;
+    expect(readTapped(x, middle - HIT_INSET_PX)).toBe(fixes[index]);
+    expect(readTapped(x, middle + HIT_INSET_PX)).toBe(fixes[index + 1]);
+  }
+});
+
+/*
+ * Helpers.
+ */
+
+/** The button a tap at a point in the page's own pixels would press, or none. */
+function readTapped(x: number, y: number): Element | null | undefined {
+  return document.elementFromPoint(x, y)?.closest('button');
+}

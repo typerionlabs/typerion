@@ -2,14 +2,7 @@ import {expect} from 'vitest';
 import type {page} from 'vitest/browser';
 import {userEvent} from 'vitest/browser';
 
-import {
-  computePointAlong,
-  emulateTouchScreen,
-  moveMouse,
-  pressMouse,
-  releaseMouse,
-  tapFinger
-} from '#/pointer.fixture.ts';
+import {computePointAlong, moveMouse, pressMouse, releaseMouse, tapFinger} from '#/pointer.fixture.ts';
 
 /*
  * Constants.
@@ -17,7 +10,6 @@ import {
 
 const CENTER_ALONG = 0.5;
 const VIEWPORT_INSET_PX = 1;
-const HOVERING_DEVICE = '(hover: hover)';
 
 /*
  * Helpers.
@@ -42,17 +34,14 @@ export async function expectOverlayFeedback({
   const readFeedback = (): string => getComputedStyle(button)[property];
   const away = {x: window.innerWidth - VIEWPORT_INSET_PX, y: window.innerHeight - VIEWPORT_INSET_PX};
   let expected: string | undefined;
-  // Hover paints only where the device hovers, so elsewhere there is no hover look to match.
-  if (treatment === 'hover' && matchMedia(HOVERING_DEVICE).matches) {
+  // A touch screen paints no hover, so only a mouse has a hover look to match.
+  if (treatment === 'hover' && pointer === 'mouse') {
     // An earlier test may have left the mouse on this spot, and a hover that doesn't move enters nothing.
     await moveMouse(away);
     await userEvent.hover(trigger);
     await expect.poll(() => button.hasAttribute('data-hovered')).toBe(true);
     await finishFeedback(button);
     expected = readFeedback();
-  }
-  if (pointer === 'touch') {
-    await emulateTouchScreen();
   }
   await moveMouse(away);
   await expect.poll(() => button.hasAttribute('data-hovered')).toBe(false);

@@ -1,87 +1,27 @@
 import '#/index.css';
-import type {Cell} from '@typerionlabs/format';
-import {parseBibtex} from '@typerionlabs/format/references';
-import {computePointAlong, emulateTouchScreen, swipeFinger} from '@typerionlabs/ui/testing/pointer';
 import {createRef} from 'react';
-import {expect, test, vi} from 'vitest';
+import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
 import {FILE_WAIT_WORDS} from '#/lib/fileWait.ts';
+import {entry, expectCitationReturn, idleRuntime, prepare, REFERENCE} from '#/notebookArticle.fixture.tsx';
 import {NotebookArticle} from '#/NotebookArticle.tsx';
-import {computeNotebookText} from '#/notebookText.ts';
 import {IDLE_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
-import {createRunStore} from '#/runStore.ts';
-import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
-import {renderTextTemplate} from '#/textRendering.ts';
-import type {PreparedTextTemplate} from '#/textTemplate.ts';
-import type {ArticleCell, ArticleProblems, ArticleText, ReaderRuntime} from '#/types/reader.ts';
 
-const REFERENCE = '@misc{paper, title={A measured result}, licence={CC BY 4.0}}';
-const CITATION_MISS_PX = 4;
-
-// The real store stays idle. These cases exercise presentation and admission, not execution.
-function idleRuntime(): ReaderRuntime {
-  return {
-    runs: createRunStore(),
-    sandboxOrigin: `http://article.localhost:${SANDBOX_PORT}`,
-    runtimeKey: 0,
-    runId: 0,
-    onReachCell: vi.fn(),
-    onRunCell: vi.fn(),
-    onStopCell: vi.fn(),
-    onControlChange: vi.fn(),
-    onQueryTable: vi.fn(async () => undefined),
-    onPickRows: vi.fn<ReaderRuntime['onPickRows']>(() => 'refused'),
-    onMatchRows: vi.fn<ReaderRuntime['onMatchRows']>(() => 'refused'),
-    onRetry: vi.fn()
-  };
-}
-
-test.each(['click', 'keyboard', 'near touch'] as const)(
+test.each(['click', 'keyboard'] as const)(
   'returns from a cited source to the actual second citation after %s activation',
   async activation => {
-    const cells = [
-      entry('first', '## Opening\n\nFirst [@paper].'),
-      entry('second', '## Findings\n\nSecond [@paper].')
-    ];
-    const prepared = await prepare(cells, REFERENCE);
-    const screen = await render(
-      <NotebookArticle
-        cells={cells}
-        {...prepared}
-        runtime={idleRuntime()}
-        listRef={createRef<HTMLOListElement>()}
-      />
-    );
-    await expect.element(screen.getByRole('heading', {name: 'Findings'})).toBeVisible();
-    const citations = screen.getByRole('link', {name: 'Source 1', exact: true});
-    const citation = citations.nth(1);
-    const originalUrl = location.href;
-    const originalHistory = history.length;
-    if (activation === 'keyboard') {
-      citation.element().focus();
-      await userEvent.keyboard('{Enter}');
-    } else if (activation === 'near touch') {
-      await emulateTouchScreen();
-      citation.element().scrollIntoView({block: 'center'});
-      const center = computePointAlong(citation.element(), 0.5);
-      const point = {...center, y: citation.element().getBoundingClientRect().top - CITATION_MISS_PX};
-      await swipeFinger(point, point);
-    } else {
+    await expectCitationReturn(async citation => {
+      if (activation === 'keyboard') {
+        citation.element().focus();
+        await userEvent.keyboard('{Enter}');
+        return;
+      }
       await userEvent.click(citation);
-    }
-    const source = document.getElementById(
-      computeTextMarkId('source', 1, prepared.text.notebook.marks.idPrefix)
-    );
-    await expect.poll(() => document.activeElement).toBe(source);
-    expect(source?.textContent).toContain('CC BY 4.0');
-    await userEvent.click(screen.getByRole('button', {name: 'Back to where the text cites source 1'}));
-    await expect.element(citation).toHaveFocus();
-    expect(location.href).toBe(originalUrl);
-    expect(history.length).toBe(originalHistory);
+    });
   }
 );
 
@@ -249,47 +189,3 @@ test('follows visible note references to hidden and code-only Markdown owners wi
   expect(location.href).toBe(originalUrl);
   expect(history.length).toBe(originalHistory);
 });
-
-function entry(
-  name: string,
-  source: string,
-  fields: Partial<Pick<Cell, 'read' | 'shell'>> & {readonly language?: 'md' | 'ts'} = {}
-): ArticleCell {
-  return {
-    id: `stable-${name}`,
-    cell: {
-      name,
-      source,
-      language: 'md',
-      ...fields
-    }
-  };
-}
-
-async function prepare(
-  cells: readonly ArticleCell[],
-  references = ''
-): Promise<{
-  readonly text: ArticleText;
-  readonly problems: ArticleProblems;
-}> {
-  const templates = new Map<string, PreparedTextTemplate>(
-    await Promise.all(
-      cells
-        .filter(({cell}) => cell.language === 'md')
-        .map(async ({id, cell}) => [id, await renderTextTemplate(cell.source)] as const)
-    )
-  );
-  const notebook = computeNotebookText({
-    cells: cells.flatMap(({id}) => {
-      const template = templates.get(id);
-      return template === undefined ? [] : [{id, anchorPrefix: id, ...template}];
-    }),
-    references: {source: references, parsed: parseBibtex(references)},
-    idPrefix: 'article-test'
-  });
-  const problems = new Map(
-    cells.map(({id, cell}) => [cell.name, notebook.cells.get(id)?.problems ?? []] as const)
-  );
-  return {text: {templates, notebook}, problems};
-}

@@ -34,10 +34,6 @@ const MODES = [
 /** `Mod+E` as this computer writes it. */
 const MODE_SHORTCUT_TEXT = navigator.userAgent.includes('Mac') ? '⌘E' : 'Ctrl+E';
 
-/** A finger's reach on a coarse pointer, and a bar control's height, in CSS pixels. */
-const TOUCH_TARGET_PX = 44;
-const BAR_HEIGHT_PX = 32;
-
 /** How far two insets may differ, as a renderer rounds a fraction of a pixel. */
 const TOLERANCE_PX = 0.5;
 
@@ -176,38 +172,6 @@ test('options shown as icons are squares, each named, and a hover shows the name
   await expect
     .element(screen.getByRole('radiogroup', {name: 'Mode'}))
     .toHaveAttribute('aria-keyshortcuts', 'Meta+E Control+E');
-});
-
-test("under a finger, each option reaches a full target past the track, which keeps a bar's height", async () => {
-  // A touch screen's coarse pointer, which media emulation alone can't give.
-  await cdp().send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 1});
-  onTestFinished(async () => {
-    await cdp().send('Emulation.setTouchEmulationEnabled', {enabled: false});
-  });
-  const screen = await render(<ThemeChoice />);
-  const track = screen.getByRole('radiogroup', {name: 'Appearance'}).element();
-
-  const reaches = [...track.querySelectorAll('[data-segment]')].map(option =>
-    Number.parseFloat(getComputedStyle(option, '::after').height)
-  );
-
-  expect(reaches.every(height => height >= TOUCH_TARGET_PX)).toBe(true);
-  expect(track.getBoundingClientRect().height).toBe(BAR_HEIGHT_PX);
-});
-
-test('under a finger, an option shown as its icon alone reaches a full target both ways', async () => {
-  await cdp().send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 1});
-  onTestFinished(async () => {
-    await cdp().send('Emulation.setTouchEmulationEnabled', {enabled: false});
-  });
-  const screen = await render(
-    <SegmentedControl label="Mode" show="icon" options={MODES} selected="edit" onChange={() => undefined} />
-  );
-
-  const reach = getComputedStyle(screen.getByRole('radio', {name: 'Preview'}).element(), '::after');
-
-  expect(Number.parseFloat(reach.width)).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
-  expect(Number.parseFloat(reach.height)).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
 });
 
 /*

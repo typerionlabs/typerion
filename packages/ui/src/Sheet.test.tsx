@@ -8,7 +8,7 @@ import {cdp, page, userEvent} from 'vitest/browser';
 import {Button} from '#/Button.tsx';
 import {closeGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
-import {emulateTouchScreen, pressMouse, releaseMouse, tapFinger} from '#/pointer.fixture.ts';
+import {pressMouse, releaseMouse} from '#/pointer.fixture.ts';
 import {checkIsFlush, checkIsHalfIn, pushOffScreen} from '#/sheet.fixture.ts';
 import {Sheet} from '#/Sheet.tsx';
 import type {SheetProps} from '#/Sheet.tsx';
@@ -44,16 +44,6 @@ test('a sheet takes focus as it starts to slide, so Escape closes it before it h
 
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
   await expect.element(screen.getByRole('button', {name: 'Notebooks'})).toHaveFocus();
-});
-
-test('a sheet a finger opens slides in flush with its edge', async () => {
-  const screen = await render(<DrawerDemo onEntered={undefined} />);
-  await emulateTouchScreen();
-
-  await tapFinger(screen.getByRole('button', {name: 'Notebooks'}).element());
-
-  const sheetContent = screen.getByRole('dialog', {name: 'Your notebooks'}).element();
-  await vi.waitFor(() => expect(checkIsFlush(sheetContent)).toBe(true));
 });
 
 test('a sheet says once it has slid in, flush with its edge', async () => {

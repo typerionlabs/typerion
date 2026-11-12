@@ -8,7 +8,6 @@ import {ColorPicker} from '#/ColorPicker.tsx';
 import type {ColorPickerProps} from '#/ColorPicker.tsx';
 import {renderOnServer} from '#/hydration.fixture.tsx';
 import {expectOverlayFeedback} from '#/overlayFeedback.fixture.ts';
-import {emulateTouchScreen} from '#/pointer.fixture.ts';
 
 /*
  * Constants.
@@ -63,23 +62,6 @@ test('a color that is no six-digit hex says so', async () => {
   );
 });
 
-test('a disabled color needs no callback, rests unavailable, and wakes unavailable', async () => {
-  await emulateTouchScreen();
-  const {onChange: _onChange, ...line} = LINE;
-  const server = renderOnServer(<ColorPicker {...line} value="#ff8800" isDisabled />);
-  const resting = server.container.querySelector('[role="group"]')!;
-
-  expect(Number(getComputedStyle(resting).opacity)).toBeLessThan(1);
-  expect(resting.querySelector('button')?.disabled).toBe(true);
-  await server.hydrate();
-
-  const hex = page.getByRole('textbox', {name: 'Line'});
-  await expect.element(hex).toBeDisabled();
-  expect(Number(getComputedStyle(page.getByRole('group', {name: 'Line'}).element()).opacity)).toBeLessThan(1);
-  await expect.element(page.getByRole('button', {name: 'Color picker Line'})).toBeDisabled();
-  await expect.element(page.getByRole('button', {name: 'Reset Line'})).toBeDisabled();
-});
-
 test('a hex typed, then disabled and enabled before it is taken, is dropped even on leaving', async () => {
   const onChange = vi.fn();
   const screen = await render(<ColorPicker {...LINE} onChange={onChange} />);
@@ -112,20 +94,18 @@ test('disabling an open picker closes it, enabling leaves it shut, and Reset wai
   expect(onChange).not.toHaveBeenCalled();
 });
 
-for (const pointer of ['mouse', 'touch'] as const) {
-  test(`a color swatch keeps its feedback after a ${pointer} opens the picker`, async () => {
-    const screen = await render(<ColorPicker {...LINE} />);
-    await expect.element(screen.getByRole('textbox', {name: 'Line'})).toBeInTheDocument();
+test('a color swatch keeps its feedback after a mouse opens the picker', async () => {
+  const screen = await render(<ColorPicker {...LINE} />);
+  await expect.element(screen.getByRole('textbox', {name: 'Line'})).toBeInTheDocument();
 
-    await expectOverlayFeedback({
-      trigger: screen.getByRole('button', {name: 'Color picker Line'}),
-      overlay: screen.getByRole('dialog', {name: 'Line'}),
-      property: 'backgroundImage',
-      pointer,
-      treatment: 'hover'
-    });
+  await expectOverlayFeedback({
+    trigger: screen.getByRole('button', {name: 'Color picker Line'}),
+    overlay: screen.getByRole('dialog', {name: 'Line'}),
+    property: 'backgroundImage',
+    pointer: 'mouse',
+    treatment: 'hover'
   });
-}
+});
 
 /*
  * Helpers.

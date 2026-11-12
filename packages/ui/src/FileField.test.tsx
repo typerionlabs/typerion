@@ -3,26 +3,16 @@ import {useEffect, useId, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {afterEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {page, userEvent} from 'vitest/browser';
+import {userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
 import type {ChosenFile} from '#/fileChoice.ts';
+import {expectSteadyButton, expectSteadyField, STEADY_CASES} from '#/fileField.fixture.tsx';
 import {FileField} from '#/FileField.tsx';
-import {emulateTouchScreen} from '#/pointer.fixture.ts';
 
 /*
  * Constants.
  */
-
-/** How far a field's height may move between its states before a reader would see it. */
-const STEADY_HEIGHT_PX = 0.5;
-
-/** Narrower than the design system's narrow breakpoint, where the actions take a line of their own. */
-const NARROW_WIDTH_PX = 320;
-
-const WIDE_WIDTH_PX = 1024;
-
-const PAGE_HEIGHT_PX = 720;
 
 /*
  * Tests.
@@ -93,62 +83,17 @@ test('a file pasted while the field’s button has focus is its value', async ()
   expect(onChange).toHaveBeenCalledOnce();
 });
 
-test.each(
-  ['wide', 'narrow'].flatMap(width =>
-    ['mouse', 'touch'].flatMap(pointer =>
-      [
-        {accept: ['.csv', '.tsv'], count: 'one', file: 'launches.csv'},
-        {accept: ['image/*'], count: 'several', file: 'photo.png'}
-      ].map(field => ({width, pointer, ...field}))
-    )
-  ) as readonly {
-    readonly width: 'wide' | 'narrow';
-    readonly pointer: 'mouse' | 'touch';
-    readonly accept: readonly string[];
-    readonly count: 'one' | 'several';
-    readonly file: string;
-  }[]
-)(
-  'a $width field for $count of $accept, by $pointer, is as tall chosen and after Remove as it was empty',
-  async ({width, pointer, accept, count, file}) => {
-    await emulatePage(width, pointer);
-    const screen = await render(<ChoosingField accept={accept} count={count} />);
-    const zone = screen.container.querySelector('[data-state]');
-    if (zone === null) {
-      throw new Error('The field drew no zone.');
-    }
-    const empty = zone.getBoundingClientRect().height;
-
-    await userEvent.upload(screen.getByLabelText('upload'), new File(['a'], file));
-    await expect.element(screen.getByText(file)).toBeVisible();
-    const chosen = zone.getBoundingClientRect().height;
-    await userEvent.click(screen.getByRole('button', {name: 'Remove'}));
-    await expect.poll(() => zone.getAttribute('data-state')).toBe('empty');
-    const removed = zone.getBoundingClientRect().height;
-
-    expect(Math.abs(chosen - empty)).toBeLessThanOrEqual(STEADY_HEIGHT_PX);
-    expect(Math.abs(removed - empty)).toBeLessThanOrEqual(STEADY_HEIGHT_PX);
+test.each(STEADY_CASES)(
+  'a $width field for $count of $accept, by mouse, is as tall chosen and after Remove as it was empty',
+  async field => {
+    await expectSteadyField(field);
   }
 );
 
-test.each(
-  ['wide', 'narrow'].flatMap(width => ['mouse', 'touch'].map(pointer => ({width, pointer}))) as readonly {
-    readonly width: 'wide' | 'narrow';
-    readonly pointer: 'mouse' | 'touch';
-  }[]
-)(
-  'a $width field drawn as its button alone, by $pointer, is as tall once a file is chosen, and offers no Remove',
-  async ({width, pointer}) => {
-    await emulatePage(width, pointer);
-    const screen = await render(<ChoosingButton />);
-    const button = screen.getByText('Open…').element();
-    const empty = button.getBoundingClientRect().height;
-
-    await userEvent.upload(screen.getByLabelText('Open…'), new File(['a'], 'launches.csv'));
-    await expect.element(screen.getByText('1 chosen')).toBeInTheDocument();
-
-    expect(Math.abs(button.getBoundingClientRect().height - empty)).toBeLessThanOrEqual(STEADY_HEIGHT_PX);
-    expect(screen.container.querySelector('button')).toBeNull();
+test.each(['wide', 'narrow'] as const)(
+  'a %s field drawn as its button alone, by mouse, is as tall once a file is chosen, and offers no Remove',
+  async width => {
+    await expectSteadyButton(width);
   }
 );
 
@@ -289,46 +234,6 @@ test('its button alone says why a file it doesn’t take is refused, on a line o
 /*
  * Helpers.
  */
-
-/** @sideEffect Sets the page's width and pointer until the test ends. */
-async function emulatePage(width: 'wide' | 'narrow', pointer: 'mouse' | 'touch'): Promise<void> {
-  const {innerWidth, innerHeight} = window;
-  await page.viewport(width === 'wide' ? WIDE_WIDTH_PX : NARROW_WIDTH_PX, PAGE_HEIGHT_PX);
-  onTestFinished(async () => {
-    await page.viewport(innerWidth, innerHeight);
-  });
-  if (pointer === 'touch') {
-    await emulateTouchScreen();
-  }
-}
-
-function ChoosingButton() {
-  const [value, setValue] = useState<readonly ChosenFile[]>([]);
-  return (
-    <>
-      <FileField
-        presentation="button"
-        label="Open…"
-        accept={['.csv']}
-        count="one"
-        value={value}
-        onChange={setValue}
-      />
-      <output>{value.length} chosen</output>
-    </>
-  );
-}
-
-function ChoosingField({accept, count}: {accept: readonly string[]; count: 'one' | 'several'}) {
-  const labelId = useId();
-  const [value, setValue] = useState<readonly ChosenFile[]>([]);
-  return (
-    <>
-      <span id={labelId}>upload</span>
-      <FileField labelId={labelId} accept={accept} count={count} value={value} onChange={setValue} />
-    </>
-  );
-}
 
 function LaunchesField({
   onChange,

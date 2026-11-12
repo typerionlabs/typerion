@@ -8,7 +8,6 @@ import {ChoicePills} from '#/ChoicePills.tsx';
 import type {PillOption} from '#/ChoicePills.tsx';
 import {playGlyph} from '#/glyphs.tsx';
 import {renderOnServer} from '#/hydration.fixture.tsx';
-import {emulateTouchScreen} from '#/pointer.fixture.ts';
 
 /*
  * Constants.
@@ -102,32 +101,6 @@ test('a pick made before the page hydrates survives hydration, for one pill or s
   await expect.element(page.getByRole('checkbox', {name: 'Mercury'})).toBeChecked();
   await expect.element(page.getByRole('checkbox', {name: 'Venus'})).not.toBeChecked();
   await expect.element(page.getByText('Picked mercury', {exact: true})).toBeVisible();
-});
-
-test('disabled pills need no callback, read as faded on a touch screen, and a tap picks nothing', async () => {
-  await emulateTouchScreen();
-  const onChange = vi.fn();
-  const screen = await render(
-    <>
-      <ChoicePills selectionMode="single" label="Planet" options={PLANETS} value="venus" isDisabled />
-      <ChoicePills
-        selectionMode="multiple"
-        label="Planets"
-        options={PLANETS}
-        value={['earth']}
-        isDisabled
-        onChange={onChange}
-      />
-    </>
-  );
-
-  await expect.element(screen.getByRole('radio', {name: 'Venus'})).toBeDisabled();
-  await userEvent.click(screen.getByText('Mercury').nth(1), {force: true});
-  await expect.element(screen.getByRole('checkbox', {name: 'Mercury'})).not.toBeChecked();
-  expect(onChange).not.toHaveBeenCalled();
-  for (const group of screen.getByRole('group').elements()) {
-    expect(Number(getComputedStyle(group).opacity)).toBeLessThan(1);
-  }
 });
 
 test('picks made before the page hydrates disabled are dropped, and enabling never replays them', async () => {

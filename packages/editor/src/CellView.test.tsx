@@ -1,7 +1,6 @@
 import '#/index.css';
 import {writeNotebookFile, type CellLanguage} from '@typerionlabs/format';
 import type {ControlValue, RuntimeMessage} from '@typerionlabs/runtime';
-import {emulateTouchScreen} from '@typerionlabs/ui/testing/pointer';
 import {useState} from 'react';
 import {Provider} from 'react-redux';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -11,10 +10,10 @@ import type {Locator} from 'vitest/browser';
 
 import {CellEditor} from '#/CellEditor.tsx';
 import type * as EditorModule from '#/cellEditorView.ts';
-import type {CellAuthoring} from '#/CellHeading.tsx';
 import type {CellProblem} from '#/cellProblems.ts';
 import {CellView} from '#/CellView.tsx';
 import {createEditorRegistry} from '#/editorRegistry.ts';
+import {FIXABLE_TITLES, FixableCell, IDLE_AUTHORING, IDLE_LINKS} from '#/fixableCell.fixture.tsx';
 import {FILE_WAIT_WORDS} from '#/lib/fileWait.ts';
 import {ReadCell} from '#/ReadCell.tsx';
 import {applyRuntimeMessage, IDLE_RUN} from '#/runStates.ts';
@@ -116,26 +115,6 @@ const STILL_RUNNING_TIMEOUT_MS = 20_000;
 
 const TEST_TIMEOUT_MS = 120_000;
 
-/** A cell the author leaves as it is. */
-const IDLE_AUTHORING: CellAuthoring = {
-  isRenaming: false,
-  onRenamingChange: () => undefined,
-  validateName: () => undefined,
-  onRename: () => undefined,
-  actions: {
-    readParts: ['output'],
-    onReadPartsChange: () => undefined,
-    isPreview: false,
-    onTogglePreview: () => undefined,
-    onRename: () => undefined,
-    onAddBelow: () => undefined,
-    onMoveUp: undefined,
-    onMoveDown: undefined,
-    onDelete: () => undefined
-  }
-};
-
-/** An editor whose notebook asks and hears nothing. */
 /** A phone's page, 320 px, less its gutters: the narrowest a cell's header gets. */
 const NARROWEST_HEADER_PX = 288;
 
@@ -143,54 +122,6 @@ const NARROWEST_HEADER_PX = 288;
 const SMALL_BUTTON_PX = 28;
 
 const LONG_CELL_NAME = 'planets-and-their-moons-measured-over-a-year';
-
-const FIXABLE_SOURCE = 'export const total = PLACES;';
-
-const FIXABLE_TITLES = [
-  'Import PLACES from cell:config',
-  'Import PLACES from cell:a-cell-whose-name-is-long-enough-to-wrap-on-a-phone-screen'
-] as const;
-
-const FIXABLE_PROBLEM: CellProblem = {
-  from: 21,
-  to: 27,
-  line: 1,
-  column: 22,
-  severity: 'error',
-  message: "Cannot find name 'PLACES'.",
-  code: 'TS2304',
-  isTypeError: true,
-  fixes: FIXABLE_TITLES.map(title => ({
-    kind: 'edit',
-    title,
-    edits: [{from: 0, to: 0, insert: 'import {PLACES} from "x";\n'}]
-  }))
-};
-
-/** Each one line, but too long for two to share a row in the narrowest cell, so the three stack. */
-const STACKED_TITLES = [
-  'Import PLACES from cell:one',
-  'Import PLACES from cell:two',
-  'Import PLACES from cell:six'
-] as const;
-
-const STACKED_PROBLEM: CellProblem = {
-  ...FIXABLE_PROBLEM,
-  fixes: STACKED_TITLES.map(title => ({kind: 'edit', title, edits: []}))
-};
-
-/** A finger's reach, `touchTarget`. */
-const TOUCH_TARGET_PX = 44;
-
-/** A whole pixel clear of the exact midpoint, which neither button need claim. */
-const HIT_INSET_PX = 1;
-
-const IDLE_LINKS: CellEditorLinks = {
-  onSourceChange: () => undefined,
-  onRun: () => undefined,
-  languageService: undefined,
-  onViewChange: () => undefined
-};
 
 /*
  * Tests.
@@ -226,35 +157,6 @@ test("the problem list offers every fix the underline's tooltip does, by its who
   expect(tooltipTitles).toEqual([...FIXABLE_TITLES]);
   expect(listTitles).toEqual([...FIXABLE_TITLES]);
   expect(applied).toEqual([FIXABLE_TITLES[1]]);
-});
-
-test('on a touch screen a tap on or between stacked fixes lands on the nearer one, never the other', async () => {
-  editorLoading.resolve();
-  await emulateTouchScreen();
-  await expect.poll(() => matchMedia('(pointer: coarse)').matches).toBe(true);
-  const screen = await render(
-    <div style={{width: `${NARROWEST_HEADER_PX}px`}}>
-      <FixableCell onApplyFix={() => undefined} problem={STACKED_PROBLEM} />
-    </div>
-  );
-  const list = screen.getByRole('list', {name: 'Type errors'});
-  await expect.element(list.getByRole('button', {name: STACKED_TITLES[2]})).toBeVisible();
-  const fixes = STACKED_TITLES.map(title => list.getByRole('button', {name: title}).element());
-  list.element().scrollIntoView({block: 'center'});
-  const boxes = fixes.map(fix => fix.getBoundingClientRect());
-
-  for (const [index, box] of boxes.entries()) {
-    expect(readTapped(box.left + box.width / 2, box.top + box.height / 2)).toBe(fixes[index]);
-    const next = boxes[index + 1];
-    if (next === undefined) {
-      continue;
-    }
-    expect(next.top - box.bottom).toBe(TOUCH_TARGET_PX - SMALL_BUTTON_PX);
-    const middle = (box.bottom + next.top) / 2;
-    const x = box.left + HIT_INSET_PX;
-    expect(readTapped(x, middle - HIT_INSET_PX)).toBe(fixes[index]);
-    expect(readTapped(x, middle + HIT_INSET_PX)).toBe(fixes[index + 1]);
-  }
 });
 
 test('opening prose source cannot steal a newer deferred editor focus', async () => {
@@ -923,47 +825,6 @@ function RunningCell({language, runs}: {language: CellLanguage; runs?: RunStore}
   );
 }
 
-/** A TypeScript cell with one problem that offers two fixes, read in its editor and its problem list. */
-function FixableCell({
-  onApplyFix,
-  problem = FIXABLE_PROBLEM
-}: {
-  onApplyFix: NonNullable<CellEditorLinks['onApplyFix']>;
-  problem?: CellProblem;
-}) {
-  const [store] = useState(createEditorStore);
-  const [runs] = useState(createRunStore);
-  const run = useCellRun(runs, 'fixable');
-  const cell = {name: 'fixable', language: 'ts' as const, source: FIXABLE_SOURCE};
-  return (
-    <Provider store={store}>
-      <CellView
-        cell={cell}
-        notebookExports={undefined}
-        problems={[problem]}
-        run={run}
-        runBlock={undefined}
-        edits="unedited"
-        renderView={undefined}
-        figure={undefined}
-        links={{...IDLE_LINKS, onApplyFix}}
-        authoring={IDLE_AUTHORING}
-        onStop={() => undefined}
-        onControlChange={() => undefined}
-        renderSource={links => (
-          <CellEditor
-            cell={cell}
-            readSource={() => FIXABLE_SOURCE}
-            problems={[problem]}
-            checkedSource={FIXABLE_SOURCE}
-            links={links}
-          />
-        )}
-      />
-    </Provider>
-  );
-}
-
 /** An R cell whose figure is drawn while its run has a display, with the package cost its run reported. */
 function CostCell({runs}: {runs: RunStore}) {
   const [store] = useState(createEditorStore);
@@ -1092,9 +953,4 @@ async function settleRender(): Promise<void> {
   for (const _frame of [0, 1]) {
     await new Promise(resolve => requestAnimationFrame(resolve));
   }
-}
-
-/** The button a tap at a point in the page's own pixels would press, or none. */
-function readTapped(x: number, y: number): Element | null | undefined {
-  return document.elementFromPoint(x, y)?.closest('button');
 }
