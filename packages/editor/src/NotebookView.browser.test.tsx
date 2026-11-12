@@ -42,6 +42,9 @@ type HeldRename = {
  */
 
 const LOAD_TIMEOUT_MS = 30_000;
+/** Pyodide and webR each load on a cell's first run, which takes far longer than a JavaScript cell. */
+const NATIVE_LOAD_TIMEOUT_MS = 150_000;
+const NATIVE_TEST_TIMEOUT_MS = 240_000;
 const TEST_TIMEOUT_MS = 60_000;
 const CITATION_FOCUS_TIMEOUT_MS = 2_000;
 const METADATA_PUBLICATION_TIMEOUT_MS = 2_000;
@@ -1171,6 +1174,58 @@ export const selected = picked.get().map(row => row.id).join(',');
     await waitForExport('reader', 'selected', selection === 'rows' ? '"a"' : '"a,b"');
   },
   TEST_TIMEOUT_MS
+);
+
+test(
+  'a draft that imports a notebook runs its Python and R cells beside the import',
+  async () => {
+    const core = await publish(`---
+typerion: 1
+---
+
+\`\`\`ts {#base}
+export const peak = 500;
+\`\`\`
+`);
+    await renderRunnablePage(
+      `---
+typerion: 1
+title: 'Imports beside Python and R'
+summary: ''
+---
+
+\`\`\`ts {#reader}
+import {peak} from 'typerion:lab/core';
+export const twice = peak * 2;
+\`\`\`
+
+\`\`\`python {#base}
+base = 20
+__all__ = ['base']
+\`\`\`
+
+\`\`\`python {#derived}
+from cell.base import base
+total = base + 1
+__all__ = ['total']
+\`\`\`
+
+\`\`\`r {#plot}
+#' @export
+scaled <- 3
+\`\`\`
+`,
+      specifier =>
+        Promise.resolve(
+          specifier === 'typerion:lab/core' ? {kind: 'notebook', snapshot: core} : {kind: 'missing'}
+        )
+    );
+
+    await waitForExport('reader', 'twice', '1000');
+    await expect.poll(() => readExport('derived', 'total'), {timeout: NATIVE_LOAD_TIMEOUT_MS}).toBe('21');
+    await expect.poll(() => readExport('plot', 'scaled'), {timeout: NATIVE_LOAD_TIMEOUT_MS}).toBe('3');
+  },
+  NATIVE_TEST_TIMEOUT_MS
 );
 
 test(

@@ -1,7 +1,7 @@
 import type {BuiltNotebook} from '@typerionlabs/compiler';
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
-import {capturedGraphSchema} from '@typerionlabs/runtime/schemas';
+import {capturedGraphSchema, checkRunBindings} from '@typerionlabs/runtime/schemas';
 import * as v from 'valibot';
 import {expect, test} from 'vitest';
 
@@ -95,8 +95,36 @@ test("the graph the runtime takes passes the runtime's own schema, with text and
     PROSE,
     EXPORTS
   ]);
-  expect(dependencies.importsByCell).toEqual({root: [STARS]});
+  expect(dependencies.importsByCell).toEqual({root: [STARS], model: []});
   expect(dependencies.notebooks[0]?.cells.find(cell => cell.module === BRIGHTEST)?.language).toBe('sql');
+});
+
+test('a run that imports a notebook takes its Python and R cells, with the cells each one reads', () => {
+  const cells = [
+    {name: 'root', javascript: `import {peak} from '${STARS}';\nexport const twice = peak * 2;`},
+    {name: 'base', language: 'python', source: 'base = 20\n__all__ = ["base"]', packages: undefined},
+    {
+      name: 'derived',
+      language: 'python',
+      source: 'from cell.base import base\ntotal = base + 1',
+      packages: undefined
+    },
+    {name: 'plot', language: 'r', source: 'x <- cell.base::base', packages: undefined}
+  ] as const;
+  const captured = computeRuntimeDependencies(GRAPH, cells);
+  if (captured.kind !== 'captured') {
+    throw new Error(captured.reason);
+  }
+
+  expect(captured.dependencies.importsByCell).toEqual({
+    root: [STARS],
+    base: [],
+    derived: ['cell:base'],
+    plot: ['cell:base']
+  });
+  expect(checkRunBindings(new Set(cells.map(cell => cell.name)), captured.dependencies, undefined)).toBe(
+    true
+  );
 });
 
 test("an imported notebook's Python cell refuses the run, naming the notebook and the cell", () => {

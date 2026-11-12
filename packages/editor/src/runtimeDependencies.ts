@@ -1,5 +1,5 @@
 import type {BuiltNotebook} from '@typerionlabs/compiler';
-import {listTypeScriptImports} from '@typerionlabs/format/cells';
+import {listPythonCellImports, listRCellImports, listTypeScriptImports} from '@typerionlabs/format/cells';
 import type {RunCell, RunDependencies} from '@typerionlabs/runtime';
 
 /*
@@ -40,9 +40,7 @@ export function computeRuntimeDependencies(
     kind: 'captured',
     dependencies: {
       imports: Object.fromEntries(graph.imports),
-      importsByCell: Object.fromEntries(
-        cells.flatMap(cell => ('javascript' in cell ? [[cell.name, listImports(cell.javascript)]] : []))
-      ),
+      importsByCell: Object.fromEntries(cells.map(cell => [cell.name, listCellImports(cell)])),
       modules: listCapturedModules(graph),
       notebooks: graph.notebooks.map(owner => ({
         specifier: owner.specifier,
@@ -68,6 +66,19 @@ function findNativeOwnedCell(graph: CompiledDependencies): string | undefined {
     }
   }
   return undefined;
+}
+
+/**
+ * What a run cell imports, as the runtime resolves it. The runtime takes the imports of every cell it
+ * runs, so a Python or R cell lists the cells it reads as `cell:` imports.
+ */
+function listCellImports(cell: RunCell): readonly string[] {
+  if ('javascript' in cell) {
+    return listImports(cell.javascript);
+  }
+  const names =
+    cell.language === 'python' ? listPythonCellImports(cell.source) : listRCellImports(cell.source);
+  return names.map(name => `cell:${name}`);
 }
 
 function listCapturedModules(graph: CompiledDependencies): RunDependencies['modules'] {

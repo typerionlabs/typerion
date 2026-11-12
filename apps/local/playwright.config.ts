@@ -30,10 +30,11 @@ export default defineConfig({
   use: {baseURL: `http://127.0.0.1:${E2E_PORT}`, trace: 'retain-on-failure'},
   projects: [
     {name: 'desktop', testIgnore: '**/*.touch.spec.ts', use: CHROMIUM},
-    // The servers' answers don't depend on the screen, so a phone runs only the pages.
+    // The servers' answers and what a run computes don't depend on the screen, so a phone runs only
+    // the pages, and never loads Pyodide and webR a second time.
     {
       name: 'phone',
-      testIgnore: 'servers.spec.ts',
+      testIgnore: ['servers.spec.ts', 'notebookImports.spec.ts'],
       use: {...CHROMIUM, viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}
     }
   ],

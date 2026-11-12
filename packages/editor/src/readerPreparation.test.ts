@@ -1,6 +1,7 @@
 import type {BuildResult, BuiltNotebook} from '@typerionlabs/compiler';
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook, TextCell} from '@typerionlabs/format';
+import {checkRunBindings} from '@typerionlabs/runtime/schemas';
 import {formatFileSize} from '@typerionlabs/ui/fileSize';
 import {expect, test} from 'vitest';
 
@@ -252,6 +253,25 @@ test('new article preparation keeps a malformed formula readable without an edit
   const template = broken.templates.get('math');
   expect(template?.slots).toContainEqual({formulaError: '$\\frac{a$'});
   expect(template?.formulas).toEqual([null]);
+});
+
+test('a page that imports a notebook takes its Python and R cells, with the cells each one reads', async () => {
+  const notebook = readNotebook(
+    [
+      "```ts {#reader}\nimport {peak} from 'typerion:lab/stars';\nexport const twice = peak * 2;\n```\n",
+      '```py {#base}\nbase = 20\n__all__ = ["base"]\n```\n',
+      '```py {#derived}\nfrom cell.base import base\ntotal = base + 1\n```\n',
+      '```r {#plot}\nx <- cell.base::base\n```\n'
+    ].join('\n')
+  );
+  const prepared = await prepareNotebookReader({
+    notebook,
+    build: buildWith(owners(1, '```ts {#base}\nexport const peak = 1;\n```\n', 'base'))
+  });
+  const {cells, imports} = prepared.program;
+
+  expect(imports?.importsByCell).toMatchObject({base: [], derived: ['cell:base'], plot: ['cell:base']});
+  expect(checkRunBindings(new Set(cells.map(cell => cell.name)), imports, undefined)).toBe(true);
 });
 
 test("imported code is judged at the size it's shown: the largest that passes, and the smallest that refuses", async () => {
