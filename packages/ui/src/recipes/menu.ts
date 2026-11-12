@@ -6,11 +6,13 @@ import {POPOVER_PANEL} from '#/recipes/popoverPanel.ts';
 export const menuRecipe = defineSlotRecipe({
   className: 'menu',
   jsx: ['Menu', 'MenuItem', 'MenuSection', 'MenuSeparator'],
-  slots: ['popover', 'list', 'item', 'iconRoom', 'trailing', 'heading', 'separator', 'check'],
+  slots: ['popover', 'list', 'item', 'label', 'iconRoom', 'trailing', 'heading', 'separator', 'check'],
   base: {
     popover: {
       ...POPOVER_PANEL,
       minWidth: 'menu',
+      // A popover's own cap, the screen less a gutter each side, so no label widens a menu off a phone.
+      maxWidth: 'popover',
       padding: 'menu'
     },
     list: {
@@ -40,6 +42,11 @@ export const menuRecipe = defineSlotRecipe({
       },
       _disabled: {opacity: 'disabled', bgImage: 'none', _highContrast: {color: 'text.disabled'}},
       _pointerCoarse: {minHeight: 'touchTarget'}
+    },
+    // A long word breaks anywhere, so the menu's cap can hold.
+    label: {
+      minWidth: '0',
+      overflowWrap: 'anywhere'
     },
     heading: {
       margin: '0',
@@ -78,11 +85,17 @@ export const menuRecipe = defineSlotRecipe({
     }
   },
   variants: {
+    // A label that is data, such as a username, may end in an ellipsis. An action's label wraps, so
+    // it reads in full.
+    labelOverflow: {
+      wraps: {},
+      truncates: {label: {overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis'}}
+    },
     // A `danger` row does what can't be undone, or asks first.
     tone: {
       default: {},
       danger: {item: {color: 'danger'}}
     }
   },
-  defaultVariants: {tone: 'default'}
+  defaultVariants: {labelOverflow: 'wraps', tone: 'default'}
 });

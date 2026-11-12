@@ -1,13 +1,29 @@
+import '#/index.css';
 import axe from 'axe-core';
 import {useRef, useState} from 'react';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {userEvent} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
 import {settingsGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
 import {Menu, MenuItem, MenuSection, MenuTrigger} from '#/Menu.tsx';
+import type {MenuItemProps} from '#/Menu.tsx';
+
+/*
+ * Constants.
+ */
+
+/** A label with no break in it, as a username or an address can be. */
+const UNBROKEN_LABEL = 'milo-whose-handle-runs-on-without-a-single-space-to-break-at';
+
+const PHONE_WIDTH_PX = 320;
+
+const PHONE_HEIGHT_PX = 640;
+
+/** `sizes.popover`'s gutter, one on each side of the screen. */
+const GUTTER_PX = 16;
 
 /*
  * Tests.
@@ -151,5 +167,73 @@ function ControlledMenu({
         </MenuSection>
       </Menu>
     </>
+  );
+}
+
+test.each(['wraps', 'truncates'] as const)(
+  'at phone width a menu whose label %s stays inside the screen, less its gutters',
+  async labelOverflow => {
+    await emulatePhoneWidth();
+    const screen = await render(<LongLabelMenu labelOverflow={labelOverflow} />);
+
+    await screen.getByRole('button', {name: 'Account'}).click();
+    const box = screen.getByRole('menu').element().closest('[data-trigger]')?.getBoundingClientRect();
+
+    expect(box?.width).toBeLessThanOrEqual(PHONE_WIDTH_PX - 2 * GUTTER_PX);
+    expect(box?.left).toBeGreaterThanOrEqual(0);
+    expect(box?.right).toBeLessThanOrEqual(PHONE_WIDTH_PX);
+    expect((await axe.run(screen.container.ownerDocument.body)).violations).toEqual([]);
+  }
+);
+
+test("a truncating item's label stays on one line and ends in an ellipsis", async () => {
+  await emulatePhoneWidth();
+  const screen = await render(<LongLabelMenu labelOverflow="truncates" />);
+
+  await screen.getByRole('button', {name: 'Account'}).click();
+  const item = screen.getByRole('menuitem', {name: UNBROKEN_LABEL}).element();
+  const shortItem = screen.getByRole('menuitem', {name: 'Sign out'}).element();
+  const label = item.firstElementChild;
+
+  expect(item.getBoundingClientRect().height).toBe(shortItem.getBoundingClientRect().height);
+  expect(label === null ? undefined : getComputedStyle(label).textOverflow).toBe('ellipsis');
+  expect(label === null ? 0 : label.scrollWidth).toBeGreaterThan(label?.clientWidth ?? 0);
+});
+
+test('a wrapping item shows its whole label, over as many lines as it needs', async () => {
+  await emulatePhoneWidth();
+  const screen = await render(<LongLabelMenu labelOverflow="wraps" />);
+
+  await screen.getByRole('button', {name: 'Account'}).click();
+  const item = screen.getByRole('menuitem', {name: UNBROKEN_LABEL}).element();
+  const shortItem = screen.getByRole('menuitem', {name: 'Sign out'}).element();
+  const label = item.firstElementChild;
+
+  expect(item.getBoundingClientRect().height).toBeGreaterThan(shortItem.getBoundingClientRect().height);
+  expect(label === null ? 1 : label.scrollWidth).toBeLessThanOrEqual(label?.clientWidth ?? 0);
+});
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Narrows the test page to a phone's width until the test ends. */
+async function emulatePhoneWidth(): Promise<void> {
+  const {innerWidth, innerHeight} = window;
+  await page.viewport(PHONE_WIDTH_PX, PHONE_HEIGHT_PX);
+  onTestFinished(async () => {
+    await page.viewport(innerWidth, innerHeight);
+  });
+}
+
+function LongLabelMenu({labelOverflow}: Pick<MenuItemProps<object>, 'labelOverflow'>) {
+  return (
+    <MenuTrigger>
+      <Button>Account</Button>
+      <Menu>
+        <MenuItem labelOverflow={labelOverflow}>{UNBROKEN_LABEL}</MenuItem>
+        <MenuItem>Sign out</MenuItem>
+      </Menu>
+    </MenuTrigger>
   );
 }

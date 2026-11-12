@@ -9,6 +9,8 @@ import {clickFirst, openByKeyboard} from '#/storybook.fixture.tsx';
  * Constants.
  */
 
+const LONG_LABEL = 'milo-whose-handle-runs-on-without-a-single-space-to-break-at';
+
 const meta = {
   component: Menu,
   parameters: {controls: {disable: true}},
@@ -48,3 +50,24 @@ export const Open: Story = {play: context => clickFirst(context, 'button')};
 
 /** Opened from the keyboard, which rings the first row. */
 export const OpenByKeyboard: Story = {play: openByKeyboard};
+
+/** A label with no break in it, such as a username: wrapped in full, or cut to one line. */
+export const LongLabel: StoryObj<{labelOverflow: 'wraps' | 'truncates'}> = {
+  args: {labelOverflow: 'wraps'},
+  argTypes: {labelOverflow: {control: 'inline-radio', options: ['wraps', 'truncates']}},
+  parameters: {controls: {disable: false, include: ['labelOverflow']}},
+  render: ({labelOverflow}) => (
+    <MenuTrigger>
+      <Button>Account</Button>
+      <Menu>
+        {labelOverflow === 'truncates' ? (
+          <MenuItem labelOverflow="truncates">{LONG_LABEL}</MenuItem>
+        ) : (
+          <MenuItem labelOverflow="wraps">{LONG_LABEL}</MenuItem>
+        )}
+        <MenuItem>Sign out</MenuItem>
+      </Menu>
+    </MenuTrigger>
+  ),
+  play: context => clickFirst(context, 'button')
+};

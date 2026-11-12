@@ -33,6 +33,7 @@ export type MenuItemProps<T extends object> = Pick<MenuVariant, 'tone'> &
   Omit<AriaMenuItemProps<T>, 'className' | 'style' | 'children' | 'textValue'> & {
     /** Also what typing its first letters finds. */
     children: string;
+    labelOverflow?: MenuVariant['labelOverflow'];
     icon?: Glyph;
     /** With no `icon`, `icon-room` leaves an icon's room, in a menu whose other rows lead with one. */
     lead?: 'none' | 'icon-room';
@@ -74,20 +75,21 @@ export function Menu<T extends object>({
 /** A row of a menu. In a section with a `selectionMode`, the chosen row ends in a check. */
 export function MenuItem<T extends object>({
   tone,
+  labelOverflow,
   icon,
   lead = 'none',
   iconEnd,
   children,
   ...props
 }: MenuItemProps<T>) {
-  const classes = menu({tone});
+  const classes = menu({tone, labelOverflow});
   return (
     <AriaMenuItem {...props} className={classes.item} textValue={children}>
       {({isSelected}) => (
         <>
           {icon !== undefined && <Icon glyph={icon} />}
           {icon === undefined && lead === 'icon-room' && <span className={classes.iconRoom} />}
-          {children}
+          <span className={classes.label}>{children}</span>
           {isSelected && <Icon glyph={checkGlyph} className={classes.check} />}
           {iconEnd !== undefined && (
             <span className={classes.trailing}>
