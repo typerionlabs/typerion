@@ -13,6 +13,7 @@
     "./breakpoints": "./src/breakpoints.ts",
     "./markShapes": "./src/markShapes.ts",
     "./fileSize": "./src/fileSize.ts",
+    "./testing/faces": "./src/productFaces.fixture.ts",
     "./testing/pointer": "./src/pointer.fixture.ts",
     "./panda/*": "./dist/panda/*",
     "./css": {

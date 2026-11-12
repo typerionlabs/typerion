@@ -133,6 +133,17 @@ export const FONT_FACES: Parameters<typeof defineGlobalFontface>[0] = Object.fro
  * Helpers.
  */
 
+/** Each web face the design system declares, by its family, weight and file in `fonts/`. */
+export function listWebFaces(): readonly {
+  readonly family: string;
+  readonly weight: number;
+  readonly file: string;
+}[] {
+  return Object.entries(WEB_FACES).flatMap(([family, faces]) =>
+    faces.map(({weight, file}) => ({family, weight, file}))
+  );
+}
+
 function computeStack(family: string): string {
   const fallbacks = SYSTEM_FONTS.map(system => `'${computeFallbackFamily(family, system)}'`);
   return [`'${family}'`, ...fallbacks, 'system-ui', 'sans-serif'].join(', ');

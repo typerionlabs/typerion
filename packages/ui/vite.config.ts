@@ -20,6 +20,7 @@ export default defineConfig({
   optimizeDeps: {include: ['react-dom/server']},
   test: {
     include: ['src/**/*.test.{ts,tsx}'],
+    setupFiles: ['./browserSetup.ts'],
     // One file at a time: files share the browser's one pointer and keyboard, so a hover or drag in
     // one file lands in another's page when they run together, as a first run's order lets them.
     fileParallelism: false,
