@@ -1,3 +1,4 @@
+import type {RuntimeLoad} from '@typerionlabs/runtime';
 import {Provider} from 'react-redux';
 import {onTestFinished} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -7,6 +8,7 @@ import {CellView} from '#/CellView.tsx';
 import {IDLE_AUTHORING, IDLE_LINKS} from '#/fixableCell.fixture.tsx';
 import {IDLE_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
+import {RuntimeAt} from '#/runtimeLoad.fixture.tsx';
 import {createEditorStore} from '#/state/store.ts';
 
 /*
@@ -39,26 +41,32 @@ export async function holdViewport(size: {width: number; height: number}): Promi
  * A cell's header, long-named unless said, at the narrowest a phone's page lays it out, with its
  * exports badge.
  */
-export async function renderPhoneHeader(run: CellRun, name: string = LONG_CELL_NAME) {
+export async function renderPhoneHeader(
+  run: CellRun,
+  name: string = LONG_CELL_NAME,
+  load: RuntimeLoad = 'ready'
+) {
   const cell = {name, language: 'ts' as const, source: 'export const a = 1;'};
   const screen = await render(
     <div style={{width: `${NARROWEST_HEADER_PX}px`}}>
       <Provider store={createEditorStore()}>
-        <CellView
-          cell={cell}
-          notebookExports={[]}
-          renderSource={() => undefined}
-          links={IDLE_LINKS}
-          problems={[]}
-          run={run}
-          runBlock={undefined}
-          edits="unedited"
-          renderView={undefined}
-          figure={undefined}
-          authoring={IDLE_AUTHORING}
-          onStop={() => undefined}
-          onControlChange={() => undefined}
-        />
+        <RuntimeAt load={load}>
+          <CellView
+            cell={cell}
+            notebookExports={[]}
+            renderSource={() => undefined}
+            links={IDLE_LINKS}
+            problems={[]}
+            run={run}
+            runBlock={undefined}
+            edits="unedited"
+            renderView={undefined}
+            figure={undefined}
+            authoring={IDLE_AUTHORING}
+            onStop={() => undefined}
+            onControlChange={() => undefined}
+          />
+        </RuntimeAt>
       </Provider>
     </div>
   );

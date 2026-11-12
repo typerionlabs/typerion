@@ -6,6 +6,7 @@ import type {CellAuthoring} from '#/CellHeading.tsx';
 import type {CellProblem} from '#/cellProblems.ts';
 import {CellView} from '#/CellView.tsx';
 import {createRunStore, useCellRun} from '#/runStore.ts';
+import {ReadyRuntime} from '#/runtimeLoad.fixture.tsx';
 import {createEditorStore} from '#/state/store.ts';
 import type {CellEditorLinks} from '#/types/source.ts';
 
@@ -83,29 +84,31 @@ export function FixableCell({
   const cell = {name: 'fixable', language: 'ts' as const, source: FIXABLE_SOURCE};
   return (
     <Provider store={store}>
-      <CellView
-        cell={cell}
-        notebookExports={undefined}
-        problems={[problem]}
-        run={run}
-        runBlock={undefined}
-        edits="unedited"
-        renderView={undefined}
-        figure={undefined}
-        links={{...IDLE_LINKS, onApplyFix}}
-        authoring={IDLE_AUTHORING}
-        onStop={() => undefined}
-        onControlChange={() => undefined}
-        renderSource={links => (
-          <CellEditor
-            cell={cell}
-            readSource={() => FIXABLE_SOURCE}
-            problems={[problem]}
-            checkedSource={FIXABLE_SOURCE}
-            links={links}
-          />
-        )}
-      />
+      <ReadyRuntime>
+        <CellView
+          cell={cell}
+          notebookExports={undefined}
+          problems={[problem]}
+          run={run}
+          runBlock={undefined}
+          edits="unedited"
+          renderView={undefined}
+          figure={undefined}
+          links={{...IDLE_LINKS, onApplyFix}}
+          authoring={IDLE_AUTHORING}
+          onStop={() => undefined}
+          onControlChange={() => undefined}
+          renderSource={links => (
+            <CellEditor
+              cell={cell}
+              readSource={() => FIXABLE_SOURCE}
+              problems={[problem]}
+              checkedSource={FIXABLE_SOURCE}
+              links={links}
+            />
+          )}
+        />
+      </ReadyRuntime>
     </Provider>
   );
 }

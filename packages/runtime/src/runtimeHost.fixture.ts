@@ -6,7 +6,7 @@
 import {inject} from 'vite-plus/test';
 
 import {createRuntimeHost} from '#/createRuntimeHost.ts';
-import type {FileAnswer, RuntimeHost} from '#/createRuntimeHost.ts';
+import type {FileAnswer, RuntimeHost, RuntimeLoad} from '#/createRuntimeHost.ts';
 import {BROWSER_HOLDS_NO_FILES} from '#/dataFileSentences.ts';
 import type {FrameTheme, PackageStores, RuntimeMessage} from '#/schemas/messages.ts';
 
@@ -55,6 +55,7 @@ export function startRuntime(
   options: {
     readonly packageStores?: PackageStores;
     readonly readDataFile?: (sha256: string) => Promise<FileAnswer>;
+    readonly onLoadChange?: (load: RuntimeLoad) => void;
   } = {}
 ): Runtime {
   const frame = document.createElement('iframe');
@@ -77,7 +78,8 @@ export function startRuntime(
     {
       theme,
       packageStores: options.packageStores,
-      readDataFile: options.readDataFile ?? refuseFiles
+      readDataFile: options.readDataFile ?? refuseFiles,
+      onLoadChange: options.onLoadChange
     }
   );
   disposers.push(() => {

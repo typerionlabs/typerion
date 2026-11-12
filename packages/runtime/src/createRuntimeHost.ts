@@ -195,6 +195,9 @@ export type RuntimeHost = {
  */
 export type SandboxSeparation = 'host' | 'port';
 
+/** Whether the sandbox has said it's ready, or has stayed silent past its load time. */
+export type RuntimeLoad = 'loading' | 'ready' | 'unreachable';
+
 type PickMessage = Extract<HostMessage, {readonly type: 'set-table-selection' | 'set-table-match'}>;
 
 type RowPicksInput = Omit<Extract<PickMessage, {readonly type: 'set-table-selection'}>, 'rowIds'> & {
@@ -243,6 +246,13 @@ type PendingFileChoice = {
  * second ends.
  */
 export const MAX_MESSAGES_PER_SECOND = 8000;
+
+/**
+ * How long the runtime may load before the page says it couldn't. A frame the browser refuses, as for
+ * a certificate it doesn't trust or an extension that blocks the sandbox origin, fails with no error
+ * event, so silence is the only sign. It's well past a cold load on a slow phone.
+ */
+export const RUNTIME_LOAD_MS = 15_000;
 
 /**
  * The most runs the host listens for at once. A run whose cell never settles never finishes, so each
@@ -323,6 +333,12 @@ export function createRuntimeHost(
      * reads, so each host says its own reason.
      */
     readonly readDataFile: (sha256: string) => Promise<FileAnswer>;
+    /**
+     * Told each change of the runtime's load state: `loading` at the start, `unreachable` once the
+     * sandbox has stayed silent for `RUNTIME_LOAD_MS`, and `ready` each time it says so, even after
+     * `unreachable`.
+     */
+    readonly onLoadChange?: (load: RuntimeLoad) => void;
   }
 ): RuntimeHost {
   checkSandboxOrigin(sandboxOrigin, window.location.origin, options.separation ?? 'host');
@@ -349,6 +365,7 @@ export function createRuntimeHost(
     shownTheme: options.theme,
     theme: options.theme
   };
+  const load = watchRuntimeLoad(options.onLoadChange);
   const runs = createRunTracker();
   const graphs = new Map<number, CapturedGraph>();
   const forgetUntrackedGraphs = (): void => {
@@ -468,6 +485,7 @@ export function createRuntimeHost(
     chartQueries.read(message);
     if (message.type === 'ready') {
       sendHeld();
+      load.markReady();
     }
     if (message.type === 'cell-finished') {
       selectModeByCell.set(message.name, readSelectMode(message.display));
@@ -933,6 +951,7 @@ export function createRuntimeHost(
       });
     },
     dispose: () => {
+      load.stop();
       chartQueries.dispose();
       state.isDisposed = true;
       state.manifest = undefined;
@@ -953,6 +972,34 @@ export function createRuntimeHost(
 /*
  * Helpers.
  */
+
+/**
+ * Reports `loading` now, `unreachable` once `RUNTIME_LOAD_MS` passes in silence, and `ready` each time
+ * the sandbox says so, each change once.
+ * @sideEffect Starts a timer, which `stop` clears, and calls `onLoadChange`.
+ */
+function watchRuntimeLoad(onLoadChange: ((load: RuntimeLoad) => void) | undefined): {
+  readonly markReady: () => void;
+  readonly stop: () => void;
+} {
+  const current: {load: RuntimeLoad} = {load: 'loading'};
+  const change = (next: RuntimeLoad): void => {
+    if (current.load === next) {
+      return;
+    }
+    current.load = next;
+    onLoadChange?.(next);
+  };
+  onLoadChange?.('loading');
+  const timer = setTimeout(() => change('unreachable'), RUNTIME_LOAD_MS);
+  return {
+    markReady: () => {
+      clearTimeout(timer);
+      change('ready');
+    },
+    stop: () => clearTimeout(timer)
+  };
+}
 
 /**
  * The sandbox must be another site's origin to the app. On the app's own origin a cell reaches the

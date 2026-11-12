@@ -11,6 +11,7 @@ import {
   type DisplayValue,
   type LegendEntry,
   type LogLevel,
+  type RuntimeLoad,
   type RuntimeMessage,
   type TableMatch
 } from '@typerionlabs/runtime';
@@ -108,6 +109,8 @@ export type NotebookRun = {
    * draws it, so a field being typed in never jumps back.
    */
   readonly sent: ReadonlyMap<string, ControlValue>;
+  /** Whether the runtime has said it's ready, or has stayed silent past its load time. */
+  readonly load: RuntimeLoad;
 };
 
 /*
@@ -145,7 +148,8 @@ export const NO_RUN: NotebookRun = {
   sourcesByRun: new Map(),
   pendingRunId: undefined,
   uncaught: undefined,
-  sent: new Map()
+  sent: new Map(),
+  load: 'loading'
 };
 
 const FRESH_NEXT = {logs: [], omittedLogs: 0, legend: [], readout: undefined, caption: undefined};
@@ -155,6 +159,11 @@ const NO_SPELLINGS: ReadonlyMap<string, string> = new Map();
 /*
  * Helpers.
  */
+
+/** The run with the runtime's latest load state, the same object when it hasn't changed. */
+export function applyRuntimeLoad(run: NotebookRun, load: RuntimeLoad): NotebookRun {
+  return run.load === load ? run : {...run, load};
+}
 
 /** Captures a request's checked sources and the spellings of its imported modules. */
 export function prepareRunSources(

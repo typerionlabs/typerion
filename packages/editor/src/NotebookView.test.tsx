@@ -55,7 +55,12 @@ vi.mock('@typerionlabs/runtime', async importOriginal => {
   const runtime = await importOriginal<typeof RuntimeModule>();
   return {
     ...runtime,
-    createRuntimeHost: (frame: HTMLIFrameElement, _origin: string, report: Runtime['report']) => {
+    createRuntimeHost: (
+      frame: HTMLIFrameElement,
+      _origin: string,
+      report: Runtime['report'],
+      options: Parameters<typeof runtime.createRuntimeHost>[3]
+    ) => {
       const host = {
         run: vi.fn(() => 1),
         startCells: vi.fn(),
@@ -76,6 +81,8 @@ vi.mock('@typerionlabs/runtime', async importOriginal => {
         stopCell: vi.fn()
       };
       state.runtimes = [...state.runtimes, {frame, host, report}];
+      // A stand-in sandbox is ready at once, as a real one says it is once it loads.
+      options.onLoadChange?.('ready');
       return host;
     }
   };

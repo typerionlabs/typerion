@@ -3,6 +3,8 @@ import type {HotkeyChord} from '@tanstack/react-hotkeys';
 import {playGlyph, useIsHydrated} from '@typerionlabs/ui';
 
 import {checkIsPageCovered} from '#/lib/appHotkeys.ts';
+import {useRunValue} from '#/runStore.ts';
+import type {RunStore} from '#/runStore.ts';
 import type {PageAction} from '#/types/chrome.ts';
 
 /*
@@ -12,9 +14,13 @@ import type {PageAction} from '#/types/chrome.ts';
 /** Runs every cell of the notebook being edited, from anywhere on the page, as the ▶ does. */
 const RUN_ALL_HOTKEY = 'Mod+Shift+Enter' satisfies HotkeyChord;
 
-/** Runs every cell by its bar action or key, unless a dialog covers the page. */
-export function useRunAllAction(onRunAll: () => void): PageAction {
-  const isHydrated = useIsHydrated();
+/**
+ * Runs every cell by its bar action or key, unless a dialog covers the page. Both wait for the page to
+ * hydrate and the runtime to say it's ready, and say so meanwhile.
+ */
+export function useRunAllAction(onRunAll: () => void, runs: RunStore): PageAction {
+  const isReady = useRunValue(runs, run => run.load === 'ready');
+  const canRun = useIsHydrated() && isReady;
   useHotkey(
     RUN_ALL_HOTKEY,
     () => {
@@ -22,15 +28,15 @@ export function useRunAllAction(onRunAll: () => void): PageAction {
         onRunAll();
       }
     },
-    {enabled: isHydrated}
+    {enabled: canRun}
   );
   return {
     id: 'run-all',
-    label: isHydrated ? 'Run all' : 'Run all, loading',
+    label: canRun ? 'Run all' : 'Run all, loading',
     glyph: playGlyph,
     shape: 'icon',
     shortcut: RUN_ALL_HOTKEY,
-    isDisabled: !isHydrated,
+    isDisabled: !canRun,
     onAction: onRunAll
   };
 }

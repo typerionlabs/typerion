@@ -3,6 +3,7 @@ import type {DependencyResolver} from '@typerionlabs/compiler';
 import {createNotebookChecker} from '@typerionlabs/compiler/browser';
 import {computePublishedNotebookHash, readNotebookFile} from '@typerionlabs/format';
 import type {PublishedNotebookSnapshot} from '@typerionlabs/format';
+import {RUNTIME_LOAD_MS} from '@typerionlabs/runtime';
 import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
@@ -23,6 +24,12 @@ import type {NotebookReaderSource} from '#/types/reader.ts';
 const LOAD_TIMEOUT_MS = 30_000;
 const TEST_TIMEOUT_MS = 60_000;
 const SANDBOX_ORIGIN = `http://reader.localhost:${SANDBOX_PORT}`;
+
+/** A sandbox origin at a port nothing serves, whose frame never says it's ready. */
+const SILENT_SANDBOX_ORIGIN = 'http://silent.localhost:9';
+
+/** Room past the runtime's load time for the page to draw the sentence. */
+const LOAD_MARGIN_MS = 5000;
 const REPLACEMENT_ORIGIN = `http://replacement-reader.localhost:${SANDBOX_PORT}`;
 const NEAR_SCREEN_GAP_PX = 200;
 const PAGE_ADDRESS = 'https://milo.example/notebooks/stars';
@@ -505,6 +512,22 @@ test.each([READER_PAGE_VERSION, READER_PAGE_VERSION - 1])(
     expect(reloads).toEqual([]);
   },
   TEST_TIMEOUT_MS
+);
+
+test(
+  'a reader whose runtime never loads says so after 15 s with Retry runtime',
+  async () => {
+    const source = await prepare('```ts {#value}\nexport const value = 1;\n```');
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SILENT_SANDBOX_ORIGIN} headingPlacement="pageEdge" />
+    );
+
+    await expect
+      .element(screen.getByText("The runtime couldn't load."), {timeout: RUNTIME_LOAD_MS + LOAD_MARGIN_MS})
+      .toBeVisible();
+    await expect.element(screen.getByRole('button', {name: 'Retry runtime', exact: true})).toBeVisible();
+  },
+  RUNTIME_LOAD_MS * 2
 );
 
 /*

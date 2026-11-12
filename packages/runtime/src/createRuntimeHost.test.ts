@@ -10,9 +10,10 @@ import {
   createRuntimeHost,
   createTableQueries,
   MAX_MESSAGES_PER_SECOND,
-  R_QUESTION_BOUND_MS
+  R_QUESTION_BOUND_MS,
+  RUNTIME_LOAD_MS
 } from '#/createRuntimeHost.ts';
-import type {FileAnswer} from '#/createRuntimeHost.ts';
+import type {FileAnswer, RuntimeLoad} from '#/createRuntimeHost.ts';
 import {listenForFrameHeight} from '#/frameHeight.ts';
 import {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX} from '#/frames.ts';
 import {
@@ -1412,6 +1413,55 @@ export const retiredBodies = globalThis.retiredBodies;`,
     await new Promise(resolve => setTimeout(resolve, REFUSAL_WAIT_MS));
 
     expect(runtime.messages).toEqual([]);
+  });
+
+  test('a sandbox that never says it is ready reads as unreachable after 15 s, and not a moment before', async () => {
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    try {
+      const loads: RuntimeLoad[] = [];
+      startRuntime(REFUSING_SANDBOX_ORIGIN, undefined, {onLoadChange: load => loads.push(load)});
+
+      await vi.advanceTimersByTimeAsync(RUNTIME_LOAD_MS - 1);
+      expect(loads).toEqual(['loading']);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(loads).toEqual(['loading', 'unreachable']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a sandbox that says it is ready after its load time reads as ready again', async () => {
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    try {
+      const loads: RuntimeLoad[] = [];
+      const runtime = startRuntime(SANDBOX_ORIGIN, undefined, {onLoadChange: load => loads.push(load)});
+      await vi.advanceTimersByTimeAsync(RUNTIME_LOAD_MS + 1000);
+      expect(loads).toEqual(['loading', 'unreachable']);
+
+      await runtime.waitFor(message => message.type === 'ready');
+
+      expect(loads).toEqual(['loading', 'unreachable', 'ready']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a disposed host never reports its load again', async () => {
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    try {
+      const loads: RuntimeLoad[] = [];
+      const runtime = startRuntime(REFUSING_SANDBOX_ORIGIN, undefined, {
+        onLoadChange: load => loads.push(load)
+      });
+
+      runtime.host.dispose();
+      await vi.advanceTimersByTimeAsync(RUNTIME_LOAD_MS);
+
+      expect(loads).toEqual(['loading']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('restores acknowledged control identity and clock time in a fresh frame, then keeps live changes', async () => {

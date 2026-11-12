@@ -74,6 +74,17 @@ test('on a touch phone, Run is a finger wide and the header still fits beside a 
   expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
 });
 
+test('on a touch screen a Run that waits for the runtime reads as unavailable and says it is loading', async () => {
+  const {screen} = await renderPhoneHeader(RAN_RUN, 'spin', 'loading');
+  const run = screen.getByRole('button', {name: 'Run cell spin, loading'});
+
+  await expect.element(run).toBeDisabled();
+  expect(Number(getComputedStyle(run.element()).opacity)).toBeLessThan(1);
+  await expect
+    .element(screen.getByRole('button', {name: 'Run cell spin', exact: true}))
+    .not.toBeInTheDocument();
+});
+
 /*
  * Helpers.
  */

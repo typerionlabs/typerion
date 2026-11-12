@@ -1,6 +1,6 @@
-export {createRuntimeHost} from '#/createRuntimeHost.ts';
+export {createRuntimeHost, RUNTIME_LOAD_MS} from '#/createRuntimeHost.ts';
 export {listenForChartPick, listenForDisplayFailure, showChartPick, showDisplay} from '#/displayFrames.ts';
-export type {FileAnswer, RuntimeHost, SandboxSeparation} from '#/createRuntimeHost.ts';
+export type {FileAnswer, RuntimeHost, RuntimeLoad, SandboxSeparation} from '#/createRuntimeHost.ts';
 export {BROWSER_HOLDS_NO_FILES, describeLargeFile} from '#/dataFileSentences.ts';
 export {MAX_DATA_FILE_BYTES} from '#/schemas/limits.ts';
 export {listenForFrameHeight} from '#/frameHeight.ts';

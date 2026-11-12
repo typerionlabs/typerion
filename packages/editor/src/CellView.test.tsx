@@ -2,9 +2,11 @@ import '#/index.css';
 import {writeNotebookFile, type CellLanguage} from '@typerionlabs/format';
 import type {ControlValue, RuntimeMessage} from '@typerionlabs/runtime';
 import {useState} from 'react';
+import type {ReactNode} from 'react';
+import {renderToString} from 'react-dom/server';
 import {Provider} from 'react-redux';
 import {expect, onTestFinished, test, vi} from 'vitest';
-import {render} from 'vitest-browser-react';
+import {render as renderComponent} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
@@ -17,10 +19,12 @@ import {createEditorRegistry} from '#/editorRegistry.ts';
 import {FIXABLE_TITLES, FixableCell, IDLE_AUTHORING, IDLE_LINKS} from '#/fixableCell.fixture.tsx';
 import {FILE_WAIT_WORDS} from '#/lib/fileWait.ts';
 import {ReadCell} from '#/ReadCell.tsx';
-import {applyRuntimeMessage, IDLE_RUN} from '#/runStates.ts';
+import {applyRuntimeLoad, applyRuntimeMessage, IDLE_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
 import {createRunStore, useCellRun} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
+import {ReadyRuntime} from '#/runtimeLoad.fixture.tsx';
+import {RuntimeLoadProvider} from '#/runtimeLoadContext.tsx';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
 import {createEditorStore} from '#/state/store.ts';
 import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
@@ -240,6 +244,26 @@ test(
   },
   TEST_TIMEOUT_MS
 );
+
+test('a Run button with no runtime load around it says what it needs', () => {
+  expect(() => renderToString(<RunningCell language="ts" />)).toThrow(
+    'A Run button needs a RuntimeLoadProvider around it, to know whether the runtime is ready.'
+  );
+});
+
+test('Run waits, named as loading, until the runtime says it is ready', async () => {
+  const runs = createRunStore();
+  const screen = await renderComponent(
+    <RuntimeLoadProvider runs={runs}>
+      <RunningCell language="ts" runs={runs} />
+    </RuntimeLoadProvider>
+  );
+
+  await expect.element(screen.getByRole('button', {name: 'Run cell running, loading'})).toBeDisabled();
+  runs.update(run => applyRuntimeLoad(run, 'ready'));
+
+  await expect.element(screen.getByRole('button', {name: 'Run cell running', exact: true})).toBeEnabled();
+});
 
 test.each(['py', 'r'] as const)(
   'a %s cell offers Stop once it has run 10 s, and a TypeScript cell never does',
@@ -879,6 +903,11 @@ test('a package cost arriving after output is drawn lands below it', async () =>
 /*
  * Helpers.
  */
+
+/** Draws `ui` inside a runtime that has said it's ready, as a notebook's cell list draws its cells. */
+function render(ui: ReactNode) {
+  return renderComponent(ui, {wrapper: ReadyRuntime});
+}
 
 /** Waits until `locator`'s text matches `pattern`, as the runtime's messages arrive. */
 async function waitForText(locator: Locator, pattern: RegExp, timeout: number): Promise<void> {

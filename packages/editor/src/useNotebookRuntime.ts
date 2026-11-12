@@ -20,7 +20,7 @@ import {checkIsClockPlaying, startTicking} from '#/clockTicks.ts';
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
 import type {PinningPage} from '#/lib/pinInstalledPackages.ts';
 import {changeReaderControl, matchRows, pickRows} from '#/readerSession.ts';
-import {applyRuntimeMessage, askToStop, NO_RUN} from '#/runStates.ts';
+import {applyRuntimeLoad, applyRuntimeMessage, askToStop, NO_RUN} from '#/runStates.ts';
 import {createRunStore, useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 import type {NotebookMode} from '#/types/chrome.ts';
@@ -110,7 +110,8 @@ export function useNotebookRuntime(
       theme: readFrameTheme(),
       separation,
       packageStores: packageStoreR === undefined ? undefined : {r: packageStoreR},
-      readDataFile: sha256 => readStoredFile(sha256)
+      readDataFile: sha256 => readStoredFile(sha256),
+      onLoadChange: load => runs.update(current => applyRuntimeLoad(current, load))
     });
     runtimeRef.current = runtime;
     restartingRef.current?.resolve(runtime);

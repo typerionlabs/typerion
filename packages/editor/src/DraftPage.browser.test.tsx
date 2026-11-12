@@ -1184,7 +1184,8 @@ test('under a failed save a bar too narrow for both folds its end, so the failur
   const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
   vi.spyOn(host.store, 'save').mockResolvedValue({kind: 'refused', message: SAVE_REFUSAL});
   const screen = await render(<Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />);
-  const runAll = screen.getByRole('button', {name: 'Run all', exact: true});
+  // The sandbox never answers, so Run all waits, named as loading, while the bar keeps its place.
+  const runAll = screen.getByRole('button', {name: 'Run all, loading', exact: true});
   await expect.element(runAll).toBeVisible();
 
   await typeAtEnd('Source of cell other', ' // typed');

@@ -17,6 +17,7 @@ import {NotebookExportsBadge} from '#/NotebookExportsBadge.tsx';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {PackageCostNote} from '#/PackageCostNote.tsx';
 import type {CellRun, PackageCost} from '#/runStates.ts';
+import {useRuntimeLoad} from '#/runtimeLoadContext.tsx';
 import {createStatusSettler} from '#/statusSettler.ts';
 import type {StatusPhase} from '#/statusSettler.ts';
 import {TextProse} from '#/TextProse.tsx';
@@ -389,8 +390,9 @@ function CellHeader({
 }
 
 /**
- * Run, as wide as its widest label, so the header holds still from loading to ready. On a phone it is
- * its icon alone, which its tooltip names, as an icon button's is.
+ * Run, as wide as its widest label, so the header holds still from loading to ready. It waits for the
+ * page to hydrate and the runtime to say it's ready. On a phone it is its icon alone, which its tooltip
+ * names, as an icon button's is.
  */
 function RunButton({
   cellName,
@@ -402,16 +404,25 @@ function RunButton({
   onRun: () => void;
 }) {
   const isNarrow = useMediaQuery(`(width < ${token('breakpoints.narrow')})`);
+  const isReady = useRuntimeLoad() === 'ready';
+  const canRun = isHydrated && isReady;
   const name = `Run cell ${cellName}`;
+  const accessibleName = canRun ? name : `${name}, loading`;
   return (
-    <Tooltip label={name} isDisabled={!isNarrow}>
-      <Button size="sm" isDisabled={!isHydrated} onPress={onRun} aria-label={name} className={runButton}>
+    <Tooltip label={accessibleName} isDisabled={!isNarrow}>
+      <Button
+        size="sm"
+        isDisabled={!canRun}
+        onPress={onRun}
+        aria-label={accessibleName}
+        className={runButton}
+      >
         <span className={runLabels}>
-          <span className={runLabel} aria-hidden={!isHydrated}>
+          <span className={runLabel} aria-hidden={!canRun}>
             <Icon glyph={playGlyph} size="label" />
             <span className={phoneHidden}>Run</span>
           </span>
-          <span className={runLabel} aria-hidden={isHydrated}>
+          <span className={runLabel} aria-hidden={canRun}>
             <PendingLabel isPending placement="trailing">
               <span className={phoneHidden}>Loading…</span>
             </PendingLabel>

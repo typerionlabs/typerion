@@ -3,6 +3,7 @@ import {useEffect, useEffectEvent, useRef} from 'react';
 import type {MouseEvent, Ref} from 'react';
 
 import type {CellProblem} from '#/cellProblems.ts';
+import {RUNTIME_UNREACHABLE_TEXT} from '#/lib/runtimeLoad.ts';
 import {ReadCell} from '#/ReadCell.tsx';
 import {DEFAULT_READ_PARTS} from '#/readPresentation.ts';
 import {useCellRun, useRunValue} from '#/runStore.ts';
@@ -370,11 +371,13 @@ function ArticleRuntimeProblems({runtime}: {readonly runtime: ReaderRuntime}) {
     }
     return false;
   });
-  if (uncaught === undefined && !hasFailed) {
+  const isUnreachable = useRunValue(runtime.runs, run => run.load === 'unreachable');
+  if (uncaught === undefined && !hasFailed && !isUnreachable) {
     return undefined;
   }
   return (
     <div className={runtimeProblems}>
+      {isUnreachable && <p role="status">{RUNTIME_UNREACHABLE_TEXT}</p>}
       {uncaught !== undefined && (
         <div role="status">
           <p>This page hit a problem outside a cell. Parts of it may not be up to date.</p>

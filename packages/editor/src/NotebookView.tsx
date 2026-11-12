@@ -8,6 +8,7 @@ import type {
   FileAnswer,
   RunCell,
   RuntimeHost,
+  RuntimeLoad,
   TableMatch,
   TablePage,
   TableQuery
@@ -36,6 +37,7 @@ import {useEditor} from '#/EditorProvider.tsx';
 import {createEditorRegistry, type EditorRegistry} from '#/editorRegistry.ts';
 import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
 import {pinInstalledPackages} from '#/lib/pinInstalledPackages.ts';
+import {RUNTIME_UNREACHABLE_TEXT} from '#/lib/runtimeLoad.ts';
 import {createSourceEditorSpanMapper} from '#/lib/sourceCoordinates.ts';
 import {TYPING_REGION} from '#/lib/typingRegion.ts';
 import {ModeSwitch} from '#/ModeSwitch.tsx';
@@ -63,6 +65,7 @@ import {askToStop} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
 import {moveRunCellName, removeRunCell, useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
+import {RuntimeLoadProvider} from '#/runtimeLoadContext.tsx';
 import {useSavedInstall} from '#/savedInstall.ts';
 import {SourcesEditor} from '#/SourcesEditor.tsx';
 import {useSqlQueryProblems} from '#/sqlQueryChecks.ts';
@@ -649,7 +652,7 @@ export function NotebookView({
     onAdmissionChange: next => changeRuntimePresentation(checkingRef.current, runtimeRef.current, next)
   });
   const {titleRef, focusTitle} = useTitleFocus(mode, presentation.onModeChange, checkingRef);
-  const pageActions = useNotebookActions(readNotebook, () => void runNotebook(undefined, 'press'));
+  const pageActions = useNotebookActions(readNotebook, () => void runNotebook(undefined, 'press'), runs);
 
   // The cells' chrome starts afresh with each notebook, before its first check lands.
   useNotebookLifetime(checkingRef, editors, dispatch, () => {
@@ -784,13 +787,15 @@ export function NotebookView({
   };
   const cellContent =
     article === undefined ? (
-      <CellList
-        rows={rows}
-        preview={preview}
-        listRef={listRef}
-        authoring={authoring}
-        renderCell={renderCell}
-      />
+      <RuntimeLoadProvider runs={runs}>
+        <CellList
+          rows={rows}
+          preview={preview}
+          listRef={listRef}
+          authoring={authoring}
+          renderCell={renderCell}
+        />
+      </RuntimeLoadProvider>
     ) : (
       <NotebookArticle
         cells={article.cells}
@@ -955,7 +960,8 @@ function CheckLine({
   const uncaught = useRunValue(runs, run => run.uncaught);
   const hasFailed = useRunValue(runs, run => [...run.cells.values()].some(cell => cell.status === 'failed'));
   const cells = useEditorSelector(state => state.cells.entities);
-  const line = computeCheckLine(check, uncaught ?? runNotice, readShownErrors(rows, cells, added));
+  const load = useRunValue(runs, run => run.load);
+  const line = computeCheckLine(check, uncaught ?? runNotice, readShownErrors(rows, cells, added), load);
   return (
     <>
       <p className={checkLine({tone: line.tone})} role="status">
@@ -966,7 +972,7 @@ function CheckLine({
           Check again
         </Button>
       )}
-      {hasFailed && (
+      {(hasFailed || load === 'unreachable') && (
         <Button size="sm" onPress={onRetry}>
           Retry runtime
         </Button>
@@ -1253,10 +1259,11 @@ function useDraftObservation(slots: EditorHost['slots']): DraftObserver | undefi
 
 function useNotebookActions(
   readNotebook: () => Notebook,
-  onRunAll: () => void
+  onRunAll: () => void,
+  runs: RunStore
 ): {readonly actions: readonly PageAction[]; readonly dialog: ReactNode} {
   const download = useNotebookDownload(readNotebook);
-  const runAllAction = useRunAllAction(onRunAll);
+  const runAllAction = useRunAllAction(onRunAll, runs);
   return {actions: [download.action, runAllAction], dialog: download.dialog};
 }
 
@@ -1371,10 +1378,14 @@ function computeCellSource(
 function computeCheckLine(
   check: CheckState,
   notice: string | undefined,
-  errors: readonly CellProblem[]
+  errors: readonly CellProblem[],
+  load: RuntimeLoad
 ): CheckLine {
   if (notice !== undefined) {
     return {text: notice, tone: 'error'};
+  }
+  if (load === 'unreachable') {
+    return {text: RUNTIME_UNREACHABLE_TEXT, tone: 'error'};
   }
   if (check.kind === 'checking') {
     return {text: 'Type-checking…', tone: 'muted'};

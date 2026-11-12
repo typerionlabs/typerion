@@ -6,6 +6,7 @@ import type * as CompilerModule from '@typerionlabs/compiler/browser';
 import type {NotebookChecker} from '@typerionlabs/compiler/browser';
 import {computePublishedNotebookHash, readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {PublishedNotebookSnapshot} from '@typerionlabs/format';
+import {RUNTIME_LOAD_MS} from '@typerionlabs/runtime';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
@@ -109,6 +110,23 @@ vi.mock('@typerionlabs/compiler/browser', async original => {
     }
   };
 });
+
+/** A sandbox origin at a port nothing serves, whose frame never says it's ready. */
+const SILENT_SANDBOX_ORIGIN = 'http://silent.localhost:9';
+
+const SILENT_NOTEBOOK = `---
+typerion: 1
+title: 'Silent'
+summary: ''
+---
+
+\`\`\`ts {#value}
+export const value = 1;
+\`\`\`
+`;
+
+/** Room past the runtime's load time for the page to draw the sentence. */
+const LOAD_MARGIN_MS = 5000;
 
 /*
  * Tests.
@@ -1394,6 +1412,30 @@ test(
     expect(await readSavedCranPins(host.store)).toEqual(pinned);
   },
   NATIVE_TEST_TIMEOUT_MS
+);
+
+test(
+  'a runtime that never loads says so after 15 s with Retry runtime, and a retry waits afresh',
+  async () => {
+    const host = createMemoryHost({
+      sandboxOrigin: SILENT_SANDBOX_ORIGIN,
+      notebooks: {silent: SILENT_NOTEBOOK}
+    });
+    const screen = await render(
+      <AppProvider host={host} queryClient={new QueryClient()}>
+        <DraftPage id="silent" />
+      </AppProvider>
+    );
+
+    await expect
+      .element(screen.getByText("The runtime couldn't load."), {timeout: RUNTIME_LOAD_MS + LOAD_MARGIN_MS})
+      .toBeVisible();
+    await userEvent.click(screen.getByRole('button', {name: 'Retry runtime'}));
+
+    await expect.element(screen.getByText("The runtime couldn't load.")).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('button', {name: 'Retry runtime'})).not.toBeInTheDocument();
+  },
+  RUNTIME_LOAD_MS * 2
 );
 
 /*

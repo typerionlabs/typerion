@@ -3,8 +3,12 @@ import {EditorView} from '@codemirror/view';
 import {IconButton} from '@typerionlabs/ui';
 import {renderToString} from 'react-dom/server';
 import {expect, test, vi} from 'vitest';
+import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
+import {applyRuntimeLoad} from '#/runStates.ts';
+import {createRunStore} from '#/runStore.ts';
+import type {RunStore} from '#/runStore.ts';
 import {pressRunAll, renderRunnablePage} from '#/runtimePage.fixture.tsx';
 import {useRunAllAction} from '#/useRunAllAction.ts';
 
@@ -39,8 +43,24 @@ const TEST_TIMEOUT_MS = 60_000;
  */
 
 test('Run all is unavailable before hydration', () => {
-  const html = renderToString(<RunAction onRunAll={vi.fn()} />);
+  const html = renderToString(<RunAction onRunAll={vi.fn()} runs={createReadyRuns()} />);
   expect(html).toMatch(/<button[^>]*disabled/);
+});
+
+test('Run all and its key wait for the runtime, and say they are loading meanwhile', async () => {
+  const onRunAll = vi.fn();
+  const runs = createRunStore();
+  const screen = await render(<RunAction onRunAll={onRunAll} runs={runs} />);
+  const loading = screen.getByRole('button', {name: 'Run all, loading'});
+
+  await expect.element(loading).toBeDisabled();
+  await userEvent.keyboard('{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}');
+  expect(onRunAll).not.toHaveBeenCalled();
+  runs.update(run => applyRuntimeLoad(run, 'ready'));
+
+  await expect.element(screen.getByRole('button', {name: 'Run all'})).toBeEnabled();
+  await userEvent.keyboard('{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}');
+  expect(onRunAll).toHaveBeenCalledOnce();
 });
 
 test(
@@ -156,8 +176,8 @@ throw new Error('Retry this run.');
  * Helpers.
  */
 
-function RunAction({onRunAll}: {onRunAll: () => void}) {
-  const action = useRunAllAction(onRunAll);
+function RunAction({onRunAll, runs}: {onRunAll: () => void; runs: RunStore}) {
+  const action = useRunAllAction(onRunAll, runs);
   return (
     <IconButton
       glyph={action.glyph!}
@@ -167,6 +187,13 @@ function RunAction({onRunAll}: {onRunAll: () => void}) {
       onPress={action.onAction}
     />
   );
+}
+
+/** A run store whose runtime has said it's ready. */
+function createReadyRuns(): RunStore {
+  const runs = createRunStore();
+  runs.update(run => applyRuntimeLoad(run, 'ready'));
+  return runs;
 }
 
 /** Each export as its name and value run together, as the list's text reads. */

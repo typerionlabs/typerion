@@ -15,7 +15,7 @@ test('a draft server-renders its cells as plain code, so the first paint shows t
 
   expect(html).toContain('aria-label="Source of cell area"');
   expect(html).toContain('export const area = Math.PI * radius ** 2;');
-  expect(html).toContain('aria-label="Run cell circle"');
+  expect(html).toContain('aria-label="Run cell circle, loading"');
   expect(html.match(/<main(?:\s|>)/g)).toHaveLength(1);
 });
 
@@ -23,7 +23,7 @@ test('controls that work only once the page hydrates are unavailable in the serv
   const html = renderDraftPage();
 
   expect(readButtonTag(html, 'New notebook')).toContain('disabled');
-  expect(readButtonTag(html, 'aria-label="Run cell circle"')).toContain('disabled');
+  expect(readButtonTag(html, 'aria-label="Run cell circle, loading"')).toContain('disabled');
   expect(readButtonTag(html, 'aria-label="Run all, loading"')).toContain('disabled');
   const titleMenu = readButtonTag(html, 'aria-label="Circle"');
   expect(titleMenu).toContain('disabled');
