@@ -123,6 +123,26 @@ test('repeated Mod-k Mod-i ignores a cancelled hover instead of announcing nothi
   expect(document.querySelector('.cm-typerion-docs')?.textContent).toContain('Current docs');
 });
 
+test.each([
+  ['symbols', ['Go to definition', 'Find references', 'Rename…']],
+  ['definition', ['Go to definition']]
+] as const)('the cursor hover offers %s actions and no others', async (actions, labels) => {
+  const hover = vi.fn(() => Promise.resolve({from: 0, to: 5, markdown: 'Docs'}));
+  const view = mount(
+    'speed',
+    cursorHover({hover} as unknown as CellLanguageService, classHighlighter, vi.fn(), actions)
+  );
+  view.focus();
+
+  await showCursorHover();
+
+  await vi.waitFor(() => expect(document.querySelector('.cm-typerion-docs-actions')).not.toBeNull());
+  const shown = [...document.querySelectorAll('.cm-typerion-docs-actions button')].map(
+    button => button.textContent
+  );
+  expect(shown).toEqual(labels);
+});
+
 test('Escape during a pending cursor hover prevents it from opening or announcing', async () => {
   const pending = createDeferred<CellHover | undefined>();
   const announce = vi.fn();

@@ -35,6 +35,12 @@ import type {Announce, CellLanguageService, CompletionSourceMode} from '#/types/
  * Types.
  */
 
+/**
+ * What a name offers in the hover at the cursor: all its
+ * actions, going to its definition, or its docs alone.
+ */
+export type SymbolActions = 'symbols' | 'definition' | 'docs-only';
+
 type Resolve = (completion: CellCompletion, source: string) => Promise<ResolvedCompletion | undefined>;
 
 /*
@@ -176,7 +182,7 @@ export function cursorHover(
   service: CellLanguageService,
   highlighter: Highlighter,
   announce: Announce,
-  actions: 'symbols' | 'docs-only'
+  actions: SymbolActions
 ): Extension {
   const field = defineTooltipField<CellHover>({
     set: setCursorHover,
@@ -493,7 +499,7 @@ function renderCursorHover(
     readonly service: CellLanguageService;
     readonly highlighter: Highlighter;
     readonly announce: Announce;
-    readonly actions: 'symbols' | 'docs-only';
+    readonly actions: SymbolActions;
     readonly dismiss: (view: EditorView) => boolean;
   }
 ): HTMLElement {
@@ -514,16 +520,20 @@ function renderCursorHover(
     renderAction('Go to definition', () => {
       close();
       followDefinition(view, hover.from, service, announce);
-    }),
-    renderAction('Find references', () => {
-      close();
-      openReferencesAt(view, hover.from);
-    }),
-    renderAction('Rename…', () => {
-      close();
-      openRenameAt(view, hover.from);
     })
   );
+  if (actionMode === 'symbols') {
+    actions.append(
+      renderAction('Find references', () => {
+        close();
+        openReferencesAt(view, hover.from);
+      }),
+      renderAction('Rename…', () => {
+        close();
+        openRenameAt(view, hover.from);
+      })
+    );
+  }
   root.append(actions);
   return root;
 }

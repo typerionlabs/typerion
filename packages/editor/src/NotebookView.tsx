@@ -38,7 +38,7 @@ import {createSourceEditorSpanMapper} from '#/lib/sourceCoordinates.ts';
 import {TYPING_REGION} from '#/lib/typingRegion.ts';
 import {ModeSwitch} from '#/ModeSwitch.tsx';
 import {NotebookArticle} from '#/NotebookArticle.tsx';
-import {listValueExports, useNotebookExports} from '#/notebookExports.ts';
+import {listSharedNames, listValueExports, useNotebookExports} from '#/notebookExports.ts';
 import {NotebookHero} from '#/NotebookHero.tsx';
 import {createNotebookLanguage} from '#/notebookLanguage.ts';
 import type {LanguagePage} from '#/notebookLanguage.ts';
@@ -135,6 +135,10 @@ type NotebookCheck = {
 
 type NotebookChecking = {
   latest: NotebookCheck | undefined;
+  /**
+   * The value names each cell and imported notebook shares, by address, from the newest check that landed.
+   */
+  sharedNames: ReadonlyMap<string, readonly string[]>;
   timer: number | undefined;
   editCount: number;
   lastEditByCell: Map<string, number>;
@@ -418,6 +422,7 @@ export function NotebookView({
       checked.answer = outcome.kind === 'unanswered' ? 'unanswered' : 'answered';
       if (checking.isOpen && checking.openings === openings && checking.latest === checked) {
         const summary = summarizeCheck(outcome);
+        checking.sharedNames = listSharedNames(outcome);
         draft?.settle(checked, outcome, summary, runtimeRef.current);
         dispatch(
           checkLanded({
@@ -512,6 +517,7 @@ export function NotebookView({
     editCell,
     reveal: revealCell,
     readCellName,
+    readSharedNames: specifier => checkingRef.current.sharedNames.get(specifier),
     prepareNodeNavigation
   };
   useEffect(() => language.attach(languagePage));
@@ -2020,6 +2026,7 @@ function useNotebookOpening(notebook: Notebook) {
   const sourcesRef = useRef(readSources(notebook));
   const checkingRef = useRef<NotebookChecking>({
     latest: undefined,
+    sharedNames: new Map(),
     timer: undefined,
     editCount: 0,
     lastEditByCell: new Map(),

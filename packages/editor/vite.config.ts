@@ -56,6 +56,7 @@ const NODE_SUITES = [
   'src/lib/draftText.test.ts',
   'src/lib/notebookDownload.test.ts',
   'src/lib/sourceCoordinates.test.ts',
+  'src/rNamespaceCompletions.test.ts',
   'src/sandboxPagesBuild.test.ts'
 ];
 

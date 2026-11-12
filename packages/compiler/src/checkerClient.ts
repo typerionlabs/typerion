@@ -263,7 +263,7 @@ export function createCheckerClient(
     question: Extract<LanguageQuestion, {readonly feature: Feature}>,
     signal: AbortSignal | undefined
   ): Promise<LanguageOutcome<LanguageAnswers[Feature]>> => {
-    if (!checkIsLanguageCell(question.notebook, question.cell)) {
+    if (!checkIsAnswerable(question)) {
       return Promise.reject(
         new Error(
           `The notebook has no TypeScript, Python or Markdown cell named \`${question.cell}\` to ask about.`
@@ -384,11 +384,13 @@ function readLanguageOutcome(reply: Settlement, feature: LanguageFeature): Langu
   return {kind: 'crashed', message: `The checker answered a ${feature} question with something else.`};
 }
 
-function checkIsLanguageCell(notebook: Notebook, cellName: string): boolean {
-  return notebook.cells.some(
-    cell =>
-      cell.name === cellName && (cell.language === 'ts' || cell.language === 'py' || cell.language === 'md')
-  );
+/** Whether a checker answers `question`. R has none, so an R cell answers only where a name is defined. */
+function checkIsAnswerable(question: LanguageQuestion): boolean {
+  const cell = question.notebook.cells.find(candidate => candidate.name === question.cell);
+  if (cell?.language === 'r') {
+    return question.feature === 'definition';
+  }
+  return cell?.language === 'ts' || cell?.language === 'py' || cell?.language === 'md';
 }
 
 /** A resolver that threw fails its node's import, in the resolver's own words, rather than the check. */

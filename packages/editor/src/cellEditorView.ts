@@ -34,6 +34,7 @@ import type {CellLanguage} from '@typerionlabs/format';
 import type {CellProblem} from '#/cellProblems.ts';
 import {editorTheme, highlightStyle} from '#/editorTheme.ts';
 import {cursorHover, goToDefinition, languageCompletionSources, languageHover} from '#/languageFeatures.ts';
+import type {SymbolActions} from '#/languageFeatures.ts';
 import {languageKeymap} from '#/languageKeymap.ts';
 import {scrollClearOfOverlays} from '#/overlayClearance.ts';
 import {rLanguage} from '#/rLanguage.ts';
@@ -338,23 +339,29 @@ function computeLanguageFeatures(
   if (sourceMode === undefined) {
     return [];
   }
-  const hasSymbolActions = language === 'ts' || language === 'md' || language === 'py';
+  const actions = computeSymbolActions(language);
   return [
     autocompletion({
       defaultKeymap: false,
       override: languageCompletionSources(service, highlightStyle, sourceMode, announce)
     }),
     languageHover(service, highlightStyle),
-    cursorHover(service, highlightStyle, announce, hasSymbolActions ? 'symbols' : 'docs-only'),
+    cursorHover(service, highlightStyle, announce, actions),
     signatureHelp(service, highlightStyle, announce),
-    hasSymbolActions
-      ? [
-          goToDefinition(service, announce),
-          symbolRename(service, announce),
-          symbolReferences(service, announce)
-        ]
-      : []
+    actions === 'docs-only' ? [] : goToDefinition(service, announce),
+    actions === 'symbols' ? [symbolRename(service, announce), symbolReferences(service, announce)] : []
   ];
+}
+
+/**
+ * What a language's names offer beyond their docs. R has no checker to follow a name, so it goes to a
+ * definition read from source but neither renames nor finds references.
+ */
+function computeSymbolActions(language: CellEditorLanguage): SymbolActions {
+  if (language === 'ts' || language === 'md' || language === 'py') {
+    return 'symbols';
+  }
+  return language === 'r' ? 'definition' : 'docs-only';
 }
 
 /**

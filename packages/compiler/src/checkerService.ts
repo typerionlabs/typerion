@@ -5,6 +5,7 @@ import {readEmittedModule} from '#/emittedJavaScript.ts';
 import {answerLanguageQuestion, answerSharedSymbol} from '#/languageService.ts';
 import {computeNotebookExportCatalog} from '#/notebookExportCatalog.ts';
 import {computeNotebookProgram} from '#/notebookProgram.ts';
+import {answerRDefinition} from '#/rDefinition.ts';
 import {readSqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
 import type {CheckerPort, CheckerRequest, LanguageAnswer, LanguageQuestion} from '#/types/checker.ts';
 import type {DependencyResolution, DependencyResolver} from '#/types/compile.ts';
@@ -64,10 +65,7 @@ export function serveNotebookChecker(
       const cell = request.question.notebook.cells.find(
         candidate => candidate.name === request.question.cell
       );
-      const answer =
-        cell?.language === 'py'
-          ? await askPythonCell(current, request.question)
-          : await askCodeCell(current, request.question);
+      const answer = await askCell(current, request.question, cell?.language);
       port.postMessage({kind: 'answered', id: request.id, answer});
     } catch (error) {
       port.postMessage({kind: 'crashed', id: request.id, message: describeError(error)});
@@ -117,6 +115,26 @@ export function serveNotebookChecker(
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * A cell's question, asked of its language's checker. R has none, so only where a name is defined answers.
+ */
+async function askCell(
+  tools: CompileTools,
+  question: LanguageQuestion,
+  language: string | undefined
+): Promise<LanguageAnswer> {
+  if (language === 'py') {
+    return askPythonCell(tools, question);
+  }
+  if (language === 'r' && question.feature === 'definition') {
+    return {
+      feature: 'definition',
+      value: answerRDefinition(question.notebook, question.cell, question.offset)
+    };
+  }
+  return askCodeCell(tools, question);
 }
 
 /**

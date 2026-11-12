@@ -249,6 +249,7 @@ function setUp(answers: {
     editCell: (cellName, edits) => calls.edits.push([cellName, edits]),
     reveal: (cellName, span) => calls.reveals.push([cellName, span]),
     readCellName: cellId => cellId,
+    readSharedNames: () => undefined,
     prepareNodeNavigation
   });
   return {

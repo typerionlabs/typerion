@@ -27,6 +27,7 @@ test('the mounted R editor replaces a closed mode string, follows arguments and 
     readCellName: cellId => cellId,
     editCell: () => undefined,
     reveal: () => undefined,
+    readSharedNames: () => undefined,
     prepareNodeNavigation: () => ({open: () => undefined, close: () => undefined})
   });
   const parent = document.createElement('div');

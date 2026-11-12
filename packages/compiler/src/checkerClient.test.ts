@@ -583,6 +583,27 @@ select * from cell.orbit
     });
   });
 
+  it("answers an R cell's definition from its source, through the real worker service", async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const source = 'total <- 3\nlabel <- paste(total)';
+    const notebook = withReader(NOTEBOOK, 'r', source);
+    const reader = notebook.cells.at(-1);
+    if (reader === undefined) {
+      throw new Error('Expected the R reader cell.');
+    }
+
+    const outcome = await checker.definition({
+      notebook,
+      cell: reader.name,
+      offset: source.lastIndexOf('total') + 1
+    });
+
+    expect(outcome).toEqual({
+      kind: 'answered',
+      value: [{kind: 'cell', cell: reader.name, from: 0, to: 'total'.length}]
+    });
+  });
+
   it('resolves a real Markdown completion after its native item crosses the worker channel', async () => {
     checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
     const source = '🧭 A year lasts ${cell.calc.per';

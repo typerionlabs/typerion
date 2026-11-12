@@ -7,6 +7,7 @@ import type {CellEdit, CellSpan, DefinitionTarget, ReferencesAnswer} from '@type
 import type {NotebookChecker} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook} from '@typerionlabs/format';
 
+import {readRNamespaceCompletions} from '#/rNamespaceCompletions.ts';
 import {
   readRTableCompletions,
   readRTableHover,
@@ -34,6 +35,8 @@ export type LanguagePage = {
   readonly reveal: (cellName: string, span: CellSpan) => void;
   /** The name of the cell drawn as `cellId`, or `undefined` once it's gone. */
   readonly readCellName: (cellId: string) => string | undefined;
+  /** The value names the cell or notebook at `specifier` shares, as the newest check found them. */
+  readonly readSharedNames: (specifier: string) => readonly string[] | undefined;
   /** Reserves a window during the gesture, before the checker finds an external definition. */
   readonly prepareNodeNavigation: () => {
     readonly open: (specifier: string, name: string | undefined) => string | undefined;
@@ -158,7 +161,10 @@ export function createNotebookLanguage(checker: NotebookChecker): {
       },
       complete: async (source, offset, triggerCharacter) => {
         if (checkIsRCell()) {
-          return readRTableCompletions(source, offset);
+          return (
+            readRNamespaceCompletions(source, offset, readPage().readSharedNames) ??
+            readRTableCompletions(source, offset)
+          );
         }
         const signal = startQuestion(cellId, 'complete');
         const outcome = await checker.complete(ask(readName(), source, offset), {signal, triggerCharacter});
