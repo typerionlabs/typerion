@@ -25,7 +25,7 @@ const BUILD_TIMEOUT_MS = 180_000;
 const APP_ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 /** The library article's route, whose split parts carry this path before their query. */
-const ARTICLE_ROUTE = '/src/routes/$workspace/$name/index.tsx';
+const ARTICLE_ROUTE = '/src/routes/_shell/$workspace/$name/index.tsx';
 
 /** What only the server prepares an article with, which a reader's page must never load. */
 const SERVER_ONLY_MODULES: readonly RegExp[] = [/\/packages\/compiler\//, /\/apps\/local\/src\/server\//];
