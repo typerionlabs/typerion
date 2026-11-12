@@ -50,8 +50,11 @@ export const fileFieldRecipe = defineSlotRecipe({
       '&[data-drop-target]': {borderColor: 'accent', borderStyle: 'dashed', backgroundColor: 'dropTint'},
       // Beside the name, the actions take a line of their own.
       narrowDown: {minHeight: `calc(${FRAME} + ${LINES} + ${ACTIONS_LINE} + token(sizes.control.md))`},
+      // Each width has its own height, so the narrow one never loses to the wide one in the cascade.
       _pointerCoarse: {
-        minHeight: `calc(${FRAME} + token(lineHeights.file.hint) + token(spacing.file.phone) + token(sizes.touchTarget))`,
+        narrow: {
+          minHeight: `calc(${FRAME} + token(lineHeights.file.hint) + token(spacing.file.phone) + token(sizes.touchTarget))`
+        },
         [EMPTY]: {flexDirection: 'column', justifyContent: 'center', gap: 'file.phone'},
         narrowDown: {minHeight: `calc(${FRAME} + ${LINES} + ${ACTIONS_LINE} + token(sizes.touchTarget))`}
       }
