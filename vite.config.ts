@@ -58,6 +58,9 @@ const EDITOR_SITS_BELOW_APPS = {
 
 export default defineConfig({
   run: {
+    // The runtime's sandbox pages are current because a task's cache keeps only its last run's inputs,
+    // so returning to older sources misses and rebuilds, and because a hit leaves its outputs as they
+    // stand. Check both in the changelog before any Vite+ upgrade: a change to either serves stale pages.
     cache: true
   },
   staged: STAGED,

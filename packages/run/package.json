@@ -22,8 +22,8 @@
     "#/*": "./src/*"
   },
   "scripts": {
-    "build": "vp build",
-    "test": "vp test",
+    "build": "vp run bundle",
+    "test": "vp run suites",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

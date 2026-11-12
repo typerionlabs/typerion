@@ -23,6 +23,9 @@ const DEV_PORT = 5380;
 
 const NOTICES_FILE_NAME = 'THIRD_PARTY_NOTICES.txt';
 
+/** The runtime's build, which writes the sandbox pages the app's sandboxes serve, run first and cached. */
+const PAGES_BUILD = '@typerionlabs/runtime#build';
+
 /** Set when the repo's dev script also serves this machine's tailnet name, on a proxy to the loopback. */
 const tailnet = readTailnet(process.env);
 
@@ -32,6 +35,13 @@ const tailnet = readTailnet(process.env);
 
 export default defineConfig({
   build: {license: {fileName: NOTICES_FILE_NAME}},
+  run: {
+    tasks: {
+      // A dev server never caches, and its sandboxes serve the runtime's pages, built first.
+      'dev-server': {command: 'vp dev', dependsOn: [PAGES_BUILD], cache: false},
+      suites: {command: 'vp test', dependsOn: [PAGES_BUILD]}
+    }
+  },
   worker: {format: 'es'},
   server: {
     host: APP_HOSTNAME,

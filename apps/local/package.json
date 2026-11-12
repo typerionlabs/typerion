@@ -9,12 +9,11 @@
   "scripts": {
     "build": "vp build",
     "codegen": "panda codegen",
-    "dev": "vp dev",
+    "dev": "vp run dev-server",
     "e2e": "playwright test",
     "prebuild": "bun run --filter @typerionlabs/ui codegen && bun run --filter @typerionlabs/editor codegen && panda codegen",
-    "predev": "panda codegen && bun run --filter @typerionlabs/runtime build",
-    "pretest": "bun run --filter @typerionlabs/runtime build",
-    "test": "vp test",
+    "predev": "panda codegen",
+    "test": "vp run suites",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -16,7 +16,7 @@
     "./theme": "./src/theme.ts"
   },
   "scripts": {
-    "build": "vp build",
+    "build": "vp run pages",
     "test": "vp test",
     "typecheck": "tsc --noEmit"
   },

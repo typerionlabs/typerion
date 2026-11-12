@@ -846,7 +846,7 @@ refusal disables the file field and shows its reason.
 | --------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `check`               | Runs every workspace's uncached typecheck, then checks formatting and lint with Vite+.                               |
 | `comment-fmt:check`   | Checks that comments are wrapped and formatted.                                                                      |
-| `dev`                 | Builds `ui`'s and the editor's styles, then runs the local app and rebuilds them as they change.                     |
+| `dev`                 | Builds the styles and the runtime's sandbox pages, then runs the local app and rebuilds the styles as they change.   |
 | `dev:tailscale`       | Runs `dev`, and also serves the local app on this machine's tailnet, over HTTPS where Tailscale issues certificates. |
 | `e2e`                 | Builds `ui`'s and the editor's styles, then runs the local app's Playwright specs on its own dev server.             |
 | `fallow:audit`        | Finds dead code, unused exports and dependencies, and dupes.                                                         |

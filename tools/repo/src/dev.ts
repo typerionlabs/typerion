@@ -1,13 +1,13 @@
 /*
- * `bun run dev`: builds `ui`'s and the editor's styles, then runs every workspace's dev task. The
- * servers listen on this machine's loopback alone. With `--tailscale`, as `bun run dev:tailscale` passes
- * it, the local app is also served on the tailnet, over HTTPS at this machine's tailnet name, so a phone
- * on the tailnet opens it as a secure page.
+ * `bun run dev`: builds `ui`'s and the editor's styles and the runtime's sandbox pages, then runs every
+ * workspace's dev task. The servers listen on this machine's loopback alone. With `--tailscale`, as
+ * `bun run dev:tailscale` passes it, the local app is also served on the tailnet, over HTTPS at this
+ * machine's tailnet name, so a phone on the tailnet opens it as a secure page.
  */
 
 import {$} from 'bun';
 
-import {DEV_SERVERS} from '#/devServers.ts';
+import {DEV_PREPARATION, DEV_SERVERS} from '#/devServers.ts';
 import {REPO_ROOT, superviseDevTasks} from '#/devTasks.ts';
 import {announceWhenAnswering, startTailnet} from '#/tailnet/startTailnet.ts';
 import {parseTailnetArgs} from '#/tailnet/tailnetArgs.ts';
@@ -29,8 +29,9 @@ const ROOT_PACKAGE = 'typerion';
 
 const tailnetChoice = parseTailnetArgs(process.argv.slice(2));
 
-await $`vp run --filter @typerionlabs/ui codegen`.cwd(REPO_ROOT);
-await $`vp run --filter @typerionlabs/editor codegen`.cwd(REPO_ROOT);
+for (const command of DEV_PREPARATION) {
+  await $`${command}`.cwd(REPO_ROOT);
+}
 
 const tailnet = await startTailnet(DEV_SERVERS, tailnetChoice);
 

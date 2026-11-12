@@ -1,4 +1,3 @@
-import {spawnSync} from 'node:child_process';
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {join, relative} from 'node:path';
@@ -23,6 +22,9 @@ const require = createRequire(import.meta.url);
 const SANDBOX_DIR = fileURLToPath(
   new URL('../dist/sandbox/', pathToFileURL(require.resolve('@typerionlabs/runtime/pages')))
 );
+
+/** The runtime's build, which writes the sandbox pages this package stages, run first and cached. */
+const PAGES_BUILD = '@typerionlabs/runtime#build';
 
 /** Drives a browser through its own driver process, so it stays a dependency rather than bundled. */
 const BROWSER_DRIVER = 'playwright-core';
@@ -56,6 +58,12 @@ export default defineConfig({
   },
   ssr: {noExternal: true, external: [BROWSER_DRIVER]},
   plugins: [copyNativeCompilers(), copySandboxPages(), buildHostPage()],
+  run: {
+    tasks: {
+      bundle: {command: 'vp build', dependsOn: [PAGES_BUILD]},
+      suites: {command: 'vp test', dependsOn: [PAGES_BUILD]}
+    }
+  },
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
@@ -69,18 +77,15 @@ export default defineConfig({
  * Helpers.
  */
 
-/** Stages the runtime's built sandbox pages, building them first when they aren't yet. */
+/** Stages the runtime's built sandbox pages, which the bundle task builds first. */
 function copySandboxPages(): Plugin {
   return {
     name: 'copy-sandbox-pages',
     generateBundle() {
       if (!existsSync(SANDBOX_DIR)) {
-        const built = spawnSync('bun', ['run', '--filter', '@typerionlabs/runtime', 'build'], {
-          stdio: 'inherit'
-        });
-        if (built.status !== 0) {
-          throw new Error("The runtime's sandbox pages didn't build, so the run has nothing to serve.");
-        }
+        throw new Error(
+          `The sandbox pages aren't built at ${SANDBOX_DIR}. Run \`bun run --filter @typerionlabs/runtime build\`.`
+        );
       }
       for (const path of listFiles(SANDBOX_DIR)) {
         const fileName = join('sandbox', relative(SANDBOX_DIR, path));
