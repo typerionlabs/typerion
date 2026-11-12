@@ -74,7 +74,7 @@ test("a draft whose run the runtime refuses says so on the notebook's line, and 
 test('a reader page whose run the runtime refuses says so, and never shows what the runtime threw', async () => {
   const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const source = await prepare(NOTEBOOK);
-  await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+  await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="pageEdge" />);
 
   await expect.element(page.getByRole('status').filter({hasText: REFUSED})).toBeVisible();
   expect(document.body.textContent).not.toContain(THROWN);

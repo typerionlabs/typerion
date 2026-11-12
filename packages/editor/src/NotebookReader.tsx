@@ -23,6 +23,12 @@ import {css} from '#styled-system/css/index.js';
  * Types.
  */
 
+/**
+ * Where a reader's title sits: in the reading column, so an article's title starts where its first
+ * paragraph does, or at the page's edge, where its host's other headings sit.
+ */
+export type HeadingPlacement = 'readingColumn' | 'pageEdge';
+
 type ReaderAdmission = {
   readonly runtime: RuntimeHost;
   readonly names: ReadonlySet<string>;
@@ -63,11 +69,13 @@ const WINDOW_BROWSER: ReaderBrowser = {
 export function NotebookReader({
   source,
   sandboxOrigin,
+  headingPlacement,
   separation = 'host',
   browser = WINDOW_BROWSER
 }: {
   readonly source: NotebookReaderSource;
   readonly sandboxOrigin: string;
+  readonly headingPlacement: HeadingPlacement;
   readonly separation?: SandboxSeparation;
   readonly browser?: ReaderBrowser;
 }) {
@@ -91,6 +99,7 @@ export function NotebookReader({
       key={session.revision}
       source={source}
       sandboxOrigin={sandboxOrigin}
+      headingPlacement={headingPlacement}
       separation={separation}
     />
   );
@@ -99,10 +108,12 @@ export function NotebookReader({
 function ReaderSession({
   source,
   sandboxOrigin,
+  headingPlacement,
   separation
 }: {
   readonly source: NotebookReaderSource;
   readonly sandboxOrigin: string;
+  readonly headingPlacement: HeadingPlacement;
   readonly separation: SandboxSeparation;
 }) {
   const session = useNotebookRuntime(sandboxOrigin, separation, 'read');
@@ -178,7 +189,9 @@ function ReaderSession({
   };
   return (
     <div className={readerColumn}>
-      <ReadHeading title={source.page.title} summary={source.page.summary} />
+      <div className={headingArea} data-placement={headingPlacement}>
+        <ReadHeading title={source.page.title} summary={source.page.summary} />
+      </div>
       <NotebookArticle
         cells={cells}
         text={lookups.text}
@@ -223,6 +236,9 @@ const readerColumn = css({
   display: 'flex',
   flexDirection: 'column',
   gap: 'notebook'
+});
+const headingArea = css({
+  '&[data-placement=readingColumn]': {width: 'fill', maxWidth: 'readableColumn', marginInline: 'auto'}
 });
 
 /*

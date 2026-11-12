@@ -27,12 +27,44 @@ export function LibraryPage({
   readonly answer: ArticleAnswer;
 }) {
   const {article, sandboxOrigin} = answer;
+  if (article.kind === 'notebook') {
+    return <NotebookPage article={article} sandboxOrigin={sandboxOrigin} />;
+  }
+  return (
+    <AppShell currentId={undefined}>
+      <PageFrame
+        title={article.title}
+        heading={
+          <>
+            <h1 className={title}>{article.title}</h1>
+            <p className={lede}>{article.summary}</p>
+          </>
+        }
+      >
+        <ConstantsArticle
+          specifier={`typerion:${workspace}/${name}`}
+          constants={computeConstantEntries(article.set)}
+          sources={article.set.sources}
+        />
+      </PageFrame>
+    </AppShell>
+  );
+}
+
+/** A notebook as an article, which draws its own title and summary, as every reader does. */
+function NotebookPage({
+  article,
+  sandboxOrigin
+}: {
+  readonly article: Extract<ArticleAnswer['article'], {kind: 'notebook'}>;
+  readonly sandboxOrigin: string;
+}) {
   const {host} = useApp();
   const [copying, setCopying] = useState<{isPending: boolean; problem?: string}>({isPending: false});
-  const editCopy = async (text: string): Promise<void> => {
+  const editCopy = async (): Promise<void> => {
     setCopying({isPending: true});
     try {
-      const {id} = await host.store.create(computeNotebookCopy(text));
+      const {id} = await host.store.create(computeNotebookCopy(article.text));
       host.navigate(host.paths.edit(id));
     } catch (error) {
       setCopying({
@@ -41,47 +73,28 @@ export function LibraryPage({
       });
     }
   };
-  const actions =
-    article.kind === 'notebook'
-      ? [
-          {
-            id: 'edit-copy',
-            label: 'Edit a copy',
-            glyph: renameGlyph,
-            isPending: copying.isPending,
-            onAction: () => void editCopy(article.text)
-          }
-        ]
-      : undefined;
+  const actions = [
+    {
+      id: 'edit-copy',
+      label: 'Edit a copy',
+      glyph: renameGlyph,
+      isPending: copying.isPending,
+      onAction: () => void editCopy()
+    }
+  ];
   return (
     <AppShell currentId={undefined}>
-      <PageFrame
-        title={article.title}
-        actions={actions}
-        heading={
-          // An article draws its own title and summary, as every reader does.
-          article.kind === 'notebook' ? undefined : (
-            <>
-              <h1 className={title}>{article.title}</h1>
-              <p className={lede}>{article.summary}</p>
-            </>
-          )
-        }
-      >
+      <PageFrame title={article.title} actions={actions}>
         {copying.problem !== undefined && (
           <p className={problem} role="alert">
             {copying.problem}
           </p>
         )}
-        {article.kind === 'notebook' ? (
-          <NotebookReader source={article.source} sandboxOrigin={sandboxOrigin} />
-        ) : (
-          <ConstantsArticle
-            specifier={`typerion:${workspace}/${name}`}
-            constants={computeConstantEntries(article.set)}
-            sources={article.set.sources}
-          />
-        )}
+        <NotebookReader
+          source={article.source}
+          sandboxOrigin={sandboxOrigin}
+          headingPlacement="readingColumn"
+        />
       </PageFrame>
     </AppShell>
   );

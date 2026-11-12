@@ -83,7 +83,11 @@ test(
       throw new Error(`The stored build didn't read: ${reading.message}`);
     }
     const html = renderToString(
-      <NotebookReader source={reading.source} sandboxOrigin="https://reader.example.test" />
+      <NotebookReader
+        source={reading.source}
+        sandboxOrigin="https://reader.example.test"
+        headingPlacement="pageEdge"
+      />
     );
 
     expect(html).toContain('Results before JavaScript');

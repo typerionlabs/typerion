@@ -29,6 +29,8 @@ const PAGE_ADDRESS = 'https://milo.example/notebooks/stars';
 const PAGE_CELL = '```ts {#a}\nexport const a = 1;\n```';
 const WIDE_SCREEN = {width: 1280, height: 900};
 
+const PHONE_SCREEN = {width: 320, height: 640};
+
 /** A comfortable line of prose, in characters of its own font, the range typographers give a measure. */
 const READING_LINE_CHARACTERS = {min: 60, max: 100};
 
@@ -58,7 +60,9 @@ test(
         '```ts {#failure}\nthrow new Error("Reader retry is available.");\n```'
       ].join('\n\n')
     );
-    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="pageEdge" />
+    );
     await expect.element(screen.getByText('Chosen total: 21.', {exact: true})).toBeVisible();
     await expectViewFrameText(screen.getByTitle('View of cell drawing', {exact: true}), 'Native total: 21');
     await nudgeAmount(2);
@@ -111,7 +115,9 @@ test(
         '<!-- cell tail -->\n\n' + LONG_PROSE
       ].join('\n\n')
     );
-    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="pageEdge" />
+    );
     await expectProse('Observed 1, source starts 0.');
     const later = screen.getByRole('listitem', {name: 'Cell later', exact: true}).element();
     expect(later.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
@@ -138,14 +144,18 @@ test.each(['source', 'origin'] as const)(
     const source = await prepare(withTotal(sliderCell(2, 7)));
     const nextSource = replacement === 'source' ? await prepare(withTotal(sliderCell(4, 11))) : source;
     const nextOrigin = replacement === 'origin' ? REPLACEMENT_ORIGIN : SANDBOX_ORIGIN;
-    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="pageEdge" />
+    );
     await expectProse('Total 14.');
     await nudgeAmount(3);
     await expectProse('Total 35.');
     await expect.element(screen.getByRole('slider', {name: 'Amount'})).toHaveValue('5');
     const retiredRuntime = screen.getByTitle('Notebook runtime', {exact: true}).element();
 
-    await screen.rerender(<NotebookReader source={nextSource} sandboxOrigin={nextOrigin} />);
+    await screen.rerender(
+      <NotebookReader source={nextSource} sandboxOrigin={nextOrigin} headingPlacement="pageEdge" />
+    );
     await expect.poll(() => retiredRuntime.isConnected).toBe(false);
     await expectProse(replacement === 'source' ? 'Total 44.' : 'Total 14.');
     await expect
@@ -198,13 +208,45 @@ test(
       'typerion:lab/stars'
     ]);
     expect('imports' in plain.program).toBe(false);
-    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="pageEdge" />
+    );
     await expect.element(screen.getByText('Twice: 1000. Seen: 5.', {exact: true})).toBeVisible();
     await nudgeAmount(2);
     await expect.element(screen.getByText('Twice: 1000. Seen: 7.', {exact: true})).toBeVisible();
     await expect
       .element(screen.getByText('Skipped because typerion:lab/broken/light did not finish.'))
       .toBeVisible();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test.each([
+  {screenName: 'wide', size: WIDE_SCREEN},
+  {screenName: 'phone', size: PHONE_SCREEN}
+] as const)(
+  "on a $screenName screen an article's title starts where its first paragraph does, as the page edge's would where they meet",
+  async ({size}) => {
+    await page.viewport(size.width, size.height);
+    const source = await prepare(`<!-- cell opening -->\n\n${LONG_PROSE.slice(0, 400)}`);
+    const article = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="readingColumn" />
+    );
+    const title = article.getByRole('heading', {level: 1}).element().getBoundingClientRect();
+    const paragraph = article.container.querySelector('[data-text-prose] p')!.getBoundingClientRect();
+    await article.unmount();
+    const edge = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="pageEdge" />
+    );
+    const edgeTitle = edge.getByRole('heading', {level: 1}).element().getBoundingClientRect();
+
+    if (size === WIDE_SCREEN) {
+      expect(title.left).toBeCloseTo(paragraph.left, 0);
+      expect(title.left).toBeGreaterThan(edgeTitle.left);
+      return;
+    }
+    // A phone's column is the page, so the title stays where it was.
+    expect(title.left).toBe(edgeTitle.left);
   },
   TEST_TIMEOUT_MS
 );
@@ -223,7 +265,9 @@ test(
         '```html {for=drawing}\n<div data-view style="min-height: 80px"></div>\n```'
       ].join('\n\n')
     );
-    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="pageEdge" />
+    );
     await expect
       .element(screen.getByText('Skipped because cell failing did not finish.'), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
@@ -247,7 +291,9 @@ test(
         '```html {for=drawing}\n<div data-view style="min-height: 80px"></div>\n```'
       ].join('\n\n')
     );
-    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="pageEdge" />
+    );
     const view = screen.getByTitle('View of cell drawing', {exact: true});
     await expectViewFrameText(view, 'A view');
     const proseElement = screen.container.querySelector('[data-text-prose]')!;
@@ -279,7 +325,9 @@ test(
         '```html {for=drawing}\n<div data-view style="min-height: 80px"></div>\n```'
       ].join('\n\n')
     );
-    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="pageEdge" />
+    );
     const frame = screen.getByTitle('View of cell drawing', {exact: true});
     await expectViewFrameText(frame, 'Peak 500');
     const slider = screen.getByRole('slider', {name: 'Temperature'});
@@ -301,7 +349,9 @@ test(
     const source = await prepare(
       [`<!-- cell opening -->\n\n${LONG_PROSE.slice(0, 400)}`, sliderCell(3, 7)].join('\n\n')
     );
-    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="pageEdge" />
+    );
     const slider = screen.getByRole('slider', {name: 'Amount'});
     await expect.element(slider).toBeVisible();
 
@@ -325,7 +375,9 @@ test(
         '```ts {#answer}\nexport const answer = 42;\n```'
       ].join('\n\n')
     );
-    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="pageEdge" />
+    );
 
     await expect.element(screen.getByRole('group', {name: 'Table of cell rows'})).toBeVisible();
     await waitForValue('answer', 'answer', '42');
