@@ -94,6 +94,17 @@ select target from cell.missions
 \`\`\`
 `;
 
+/** An R cell that names a package webR doesn't have, and nothing else wrong. */
+const PACKAGE_NOTEBOOK = `---
+typerion: 1
+title: 'Packages'
+---
+
+\`\`\`r {#plot}
+library(oddpkg)
+\`\`\`
+`;
+
 /*
  * Tests.
  */
@@ -399,6 +410,40 @@ test("an edited SQL cell shows DuckDB's problem before it runs, and only opening
     .element(screen.getByText('Referenced column "targt" not found in FROM clause!').first())
     .toBeVisible();
   await vi.waitFor(() => expect(editor.querySelector('.cm-lintRange-error')?.textContent).toBe('targt'));
+});
+
+test("a missing R package reads as 1 error on the notebook's line and its cell's header, and Run all still runs", async () => {
+  const screen = await render(
+    <Page
+      host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN, notebooks: {packages: PACKAGE_NOTEBOOK}})}
+      queryClient={new QueryClient()}
+      id="packages"
+    />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  state.checks[0]!.resolve(successfulCheck(state.checks[0]!.notebook));
+  const host = state.runtimes[0]!.host;
+  vi.mocked(host.checkRPackages).mockResolvedValue({outcome: 'checked', missing: ['oddpkg']});
+  const editor = await vi.waitFor(() => {
+    const content = document.querySelector<HTMLElement>('.cm-content[aria-label="Source of cell plot"]');
+    expect(content).not.toBeNull();
+    return content!;
+  });
+  await userEvent.click(editor);
+  await userEvent.keyboard('{End} ');
+  await vi.waitFor(() => expect(state.checks).toHaveLength(2));
+  state.checks[1]!.resolve(successfulCheck(state.checks[1]!.notebook));
+
+  const header = screen.getByRole('article', {name: 'Cell plot'}).getByRole('status').first();
+  await expect.element(header).toHaveAttribute('title', '1 error');
+  await vi.waitFor(() =>
+    expect([...document.querySelectorAll('p[role="status"]')].map(line => line.textContent)).toContain(
+      '1 error'
+    )
+  );
+  const runs = vi.mocked(host.run).mock.calls.length;
+  await pressRunAll();
+  await vi.waitFor(() => expect(host.run).toHaveBeenCalledTimes(runs + 1));
 });
 
 test('Retry replaces both the failed host and its iframe and forwards package URLs again', async () => {

@@ -1,8 +1,9 @@
-import type {BuiltNotebook} from '@typerionlabs/compiler';
+import type {BuiltNotebook, CompileProblem} from '@typerionlabs/compiler';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook} from '@typerionlabs/format';
 import type {RunCell, RunDependencies} from '@typerionlabs/runtime';
 
+import {checkIsTypeCheckerCode} from '#/cellProblems.ts';
 import {readCranPins} from '#/lib/cranPins.ts';
 import {computeRuntimeDependencies} from '#/runtimeDependencies.ts';
 
@@ -10,7 +11,11 @@ import {computeRuntimeDependencies} from '#/runtimeDependencies.ts';
  * Constants.
  */
 
-const TYPE_ERRORS_REASON = 'The notebook has type errors. Fix them to run it.';
+/** Why an unbuilt notebook can't run, by whether a type checker found every error that stopped it. */
+const BLOCKED_REASONS = {
+  types: 'The notebook has type errors. Fix them to run it.',
+  other: 'The notebook has errors. Fix them to run it.'
+} as const;
 
 /*
  * Helpers.
@@ -39,7 +44,7 @@ export function planRun(
   }
   const {built} = outcome.result;
   if (built === undefined) {
-    return {kind: 'blocked', reason: TYPE_ERRORS_REASON};
+    return {kind: 'blocked', reason: chooseBlockedReason(outcome.result.problems)};
   }
   return computeCheckedRun(built, notebook, imports);
 }
@@ -53,6 +58,14 @@ export function listCellsEditedSince(
   startedAt: number
 ): readonly string[] {
   return [...lastEditByCell].flatMap(([cellName, count]) => (count > startedAt ? [cellName] : []));
+}
+
+function chooseBlockedReason(problems: readonly CompileProblem[]): string {
+  const errors = problems.filter(problem => problem.severity === 'error');
+  if (errors.every(problem => checkIsTypeCheckerCode(problem.code))) {
+    return BLOCKED_REASONS.types;
+  }
+  return BLOCKED_REASONS.other;
 }
 
 function computeCheckedRun(

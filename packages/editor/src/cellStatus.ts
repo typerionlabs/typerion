@@ -28,7 +28,7 @@ export function computeCellStatus(
   const errors = problems.filter(problem => problem.severity === 'error');
   if (errors.length > 0) {
     return {
-      text: describeErrorCount(errors),
+      text: describeErrors(errors),
       shortText: errors.length === 1 ? '1 error' : `${errors.length} errors`,
       tone: 'error'
     };
@@ -64,7 +64,7 @@ export function computeCellStatus(
 }
 
 /** "Type errors" only when a type checker found every one, since a missing package or a query isn't one. */
-function describeErrorCount(errors: readonly CellProblem[]): string {
+export function describeErrors(errors: readonly CellProblem[]): string {
   const noun = errors.every(problem => problem.isTypeError) ? 'type error' : 'error';
   return errors.length === 1 ? `1 ${noun}` : `${errors.length} ${noun}s`;
 }

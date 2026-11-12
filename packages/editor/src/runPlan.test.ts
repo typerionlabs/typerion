@@ -1,3 +1,4 @@
+import type {CompileProblem} from '@typerionlabs/compiler';
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {expect, test} from 'vitest';
@@ -248,6 +249,27 @@ test('a Run refuses an unbuilt notebook or a crashed check', () => {
   expect(crashed).toMatchObject({kind: 'blocked'});
 });
 
+test('an unbuilt notebook says type errors only when a type checker found every error that stopped it', () => {
+  const typeError = {
+    kind: 'cell',
+    cell: 'a',
+    range: undefined,
+    severity: 'error',
+    code: 'ts2322',
+    message: ''
+  } as const;
+  const importError = {...typeError, code: 'import-from-below'};
+
+  expect(planBlocked([typeError])).toEqual({
+    kind: 'blocked',
+    reason: 'The notebook has type errors. Fix them to run it.'
+  });
+  expect(planBlocked([typeError, importError])).toEqual({
+    kind: 'blocked',
+    reason: 'The notebook has errors. Fix them to run it.'
+  });
+});
+
 test('the cells edited after a run started waiting stay marked, and the rest clear', () => {
   const lastEditByCell = new Map([
     ['before', 2],
@@ -256,3 +278,15 @@ test('the cells edited after a run started waiting stay marked, and the rest cle
 
   expect(listCellsEditedSince(lastEditByCell, 3)).toEqual(['during']);
 });
+
+/*
+ * Helpers.
+ */
+
+function planBlocked(problems: readonly CompileProblem[]): ReturnType<typeof planRun> {
+  return planRun(
+    {kind: 'checked', result: {problems, built: undefined, lockAdditions: {}, packageFailures: []}},
+    NOTEBOOK,
+    'captured'
+  );
+}

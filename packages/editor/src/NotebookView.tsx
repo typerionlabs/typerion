@@ -23,6 +23,7 @@ import {CellList} from '#/CellList.tsx';
 import {computeCellProblems, mergeCellProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {computeFigure, computeViewFrame, readFigure} from '#/cellRuntimeView.tsx';
+import {describeErrors} from '#/cellStatus.ts';
 import {CellView} from '#/CellView.tsx';
 import {DataCellBody} from '#/DataCellBody.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
@@ -69,7 +70,7 @@ import {
   selectCell,
   selectRunNotice
 } from '#/state/cells.ts';
-import type {CheckedCell, CheckSummary} from '#/state/cells.ts';
+import type {CellEntry, CheckedCell, CheckSummary} from '#/state/cells.ts';
 import {selectCheck} from '#/state/check.ts';
 import type {CheckState} from '#/state/check.ts';
 import {
@@ -178,6 +179,13 @@ type NotebookFrameProps = {
 type TextCellProblems = {
   readonly source: string;
   readonly problems: readonly CellProblem[];
+};
+
+/** What the editor's own checks found, across the notebook, as each cell shows it. */
+type ShownAdditions = {
+  readonly text: NotebookText | undefined;
+  readonly queryProblems: ReadonlyMap<string, SqlQueryProblems>;
+  readonly packageProblems: ReadonlyMap<string, TextCellProblems>;
 };
 
 /**
@@ -750,7 +758,12 @@ export function NotebookView({
     children: (
       <div className={notebookColumn}>
         <div className={statusRow}>
-          <CheckLine runs={runs} onRetry={() => void retryRuntime()} />
+          <CheckLine
+            runs={runs}
+            rows={rows}
+            added={{text, queryProblems, packageProblems}}
+            onRetry={() => void retryRuntime()}
+          />
         </div>
         {renderPreviewNotice(presentation)}
         {cellContent}
@@ -824,12 +837,23 @@ function NotebookSourcesEditor({
 }
 
 /** The notebook's one line about itself: an error thrown outside any cell, or the check's answer. */
-function CheckLine({runs, onRetry}: {runs: RunStore; onRetry: () => void}) {
+function CheckLine({
+  runs,
+  rows,
+  added,
+  onRetry
+}: {
+  runs: RunStore;
+  rows: readonly CellRow[];
+  added: ShownAdditions;
+  onRetry: () => void;
+}) {
   const check = useEditorSelector(selectCheck);
   const runNotice = useEditorSelector(selectRunNotice);
   const uncaught = useRunValue(runs, run => run.uncaught);
   const hasFailed = useRunValue(runs, run => [...run.cells.values()].some(cell => cell.status === 'failed'));
-  const line = computeCheckLine(check, uncaught ?? runNotice);
+  const cells = useEditorSelector(state => state.cells.entities);
+  const line = computeCheckLine(check, uncaught ?? runNotice, readShownErrors(rows, cells, added));
   return (
     <>
       <p className={checkLine({tone: line.tone})} role="status">
@@ -911,6 +935,21 @@ function NotebookCell({
 
 function readCellEdits(isEditedSinceRun: boolean): 'edited' | 'unedited' {
   return isEditedSinceRun ? 'edited' : 'unedited';
+}
+
+/** The error-level problems the notebook's cells show, whichever check found them. */
+function readShownErrors(
+  rows: readonly CellRow[],
+  cells: Readonly<Record<string, CellEntry | undefined>>,
+  added: ShownAdditions
+): readonly CellProblem[] {
+  return rows.flatMap(row =>
+    computeNotebookCellProblems(cells[row.cell.name]?.checked, [
+      added.text?.cells.get(row.id),
+      added.queryProblems.get(row.cell.name),
+      added.packageProblems.get(row.cell.name)
+    ]).filter(problem => problem.severity === 'error')
+  );
 }
 
 /** The compiler's problems, then each added one's, while it read the source the compiler checked. */
@@ -1199,7 +1238,11 @@ function computeCellSource(
  * The notebook's one line about itself: an error thrown outside any cell or why Run all did nothing,
  * then the check's answer.
  */
-function computeCheckLine(check: CheckState, notice: string | undefined): CheckLine {
+function computeCheckLine(
+  check: CheckState,
+  notice: string | undefined,
+  errors: readonly CellProblem[]
+): CheckLine {
   if (notice !== undefined) {
     return {text: notice, tone: 'error'};
   }
@@ -1212,8 +1255,8 @@ function computeCheckLine(check: CheckState, notice: string | undefined): CheckL
   if (check.notebookProblem !== undefined) {
     return {text: check.notebookProblem, tone: 'error'};
   }
-  if (check.errorCount > 0) {
-    return {text: check.errorCount === 1 ? '1 type error' : `${check.errorCount} type errors`, tone: 'error'};
+  if (errors.length > 0) {
+    return {text: describeErrors(errors), tone: 'error'};
   }
   return {text: 'No type errors', tone: 'ok'};
 }
