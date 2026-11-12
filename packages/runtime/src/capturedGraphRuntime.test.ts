@@ -13,6 +13,9 @@ import type {Runtime} from '#/runtimeHost.fixture.ts';
 import type {RunDependencies} from '#/schemas/capturedGraph.ts';
 import type {RuntimeMessage} from '#/schemas/messages.ts';
 
+/** Pyodide and webR each load on a lane's first cell, which takes far longer than a JavaScript cell. */
+const NATIVE_TIMEOUT_MS = 180_000;
+
 afterEach(() => {
   for (const dispose of disposers) {
     dispose();
@@ -72,6 +75,97 @@ describe('captured notebook imports', () => {
     const entries = fixture.dependencies.notebooks.map(owner => owner.entryModule);
     expect(starts.filter(name => entries.includes(name))).toEqual([]);
   });
+
+  test.each([
+    {
+      reads: 'a Python cell beside it',
+      language: 'python',
+      specifier: 'typerion:lab/fits',
+      baseJavascript: undefined,
+      base: 'base = 250\n__all__ = ["base"]\n',
+      fits: 'from cell.base import base\npeak = base * 2\n__all__ = ["peak"]\n',
+      reader: 'from typerion.lab.fits import peak\ntwice = peak * 2\n__all__ = ["twice"]\n',
+      own: 'base = 1\n__all__ = ["base"]\n',
+      both: 'from typerion.lab.fits import peak\nfrom cell.base import base\ntotal = peak + base\n__all__ = ["total"]\n'
+    },
+    {
+      reads: 'an R cell beside it',
+      language: 'r',
+      specifier: 'typerion:lab/rfits',
+      baseJavascript: undefined,
+      base: "#' @export\nbase <- 250\n",
+      fits: "#' @export\npeak <- cell.base::base * 2\n",
+      reader: "#' @export\ntwice <- typerion.lab.rfits::peak * 2\n",
+      own: "#' @export\nbase <- 1\n",
+      both: "#' @export\ntotal <- typerion.lab.rfits::peak + cell.base::base\n"
+    },
+    {
+      reads: 'a TypeScript cell beside it',
+      language: 'r',
+      specifier: 'typerion:lab/tsfits',
+      baseJavascript: 'export const base = 250;',
+      base: '',
+      fits: "#' @export\npeak <- cell.base::base * 2\n",
+      reader: "#' @export\ntwice <- typerion.lab.tsfits::peak * 2\n",
+      own: "#' @export\nbase <- 1\n",
+      both: "#' @export\ntotal <- typerion.lab.tsfits::peak + cell.base::base\n"
+    }
+  ] as const)(
+    "a $language cell reads an imported notebook's $language exports cell, which reads $reads named as one of its own, and loses it once the import is gone",
+    async ({language, specifier, baseJavascript, base, fits, reader, own, both}) => {
+      const runtime = startRuntime();
+      const prefix = `typerion:_/${'b'.repeat(64)}/${specifier.slice('typerion:'.length)}`;
+      const baseModules = readBaseModules(`${prefix}/base`, baseJavascript);
+      const baseCell = readBaseCell(`${prefix}/base`, baseJavascript, language, base);
+      const dependencies: RunDependencies = {
+        imports: {[specifier]: `${prefix}/_exports`},
+        importsByCell: {reader: [specifier], base: [], both: ['cell:base', specifier]},
+        modules: [
+          {
+            specifier: `${prefix}/_exports`,
+            javascript: `export * from '${prefix}/fits';`,
+            imports: [`${prefix}/fits`]
+          },
+          ...baseModules
+        ],
+        notebooks: [
+          {
+            specifier,
+            sha256: 'b'.repeat(64),
+            entryModule: `${prefix}/_exports`,
+            cells: [
+              baseCell,
+              {module: `${prefix}/fits`, cell: {name: 'fits'}, language, source: fits, imports: ['cell:base']}
+            ],
+            imports: {},
+            moduleUrlByPackage: {}
+          }
+        ]
+      };
+      const boundary = runtime.messages.length;
+      // This notebook's own `base` runs first, so the imported cell's `cell.base` meets it.
+      const cells = [
+        {name: 'base', language, source: own},
+        {name: 'reader', language, source: reader},
+        {name: 'both', language, source: both}
+      ];
+      const runId = runtime.host.run(cells, new Map(), {dependencies});
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      const messages = runtime.messages.slice(boundary);
+
+      expect(messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+      expect(messages.flatMap(message => readExport(message, 'reader', 'twice') ?? [])).toEqual(['1000']);
+      expect(messages.flatMap(message => readExport(message, 'both', 'total') ?? [])).toEqual(['501']);
+
+      const dropped = runtime.host.run([{name: 'reader', language, source: reader}], new Map());
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === dropped);
+      const after = runtime.messages.filter(message => 'runId' in message && message.runId === dropped);
+      expect(after.filter(message => message.type === 'cell-failed').map(message => message.name)).toEqual([
+        'reader'
+      ]);
+    },
+    NATIVE_TIMEOUT_MS
+  );
 
   test('separates equal cell names and replaces only the pinned snapshot', async () => {
     const runtime = startRuntime();
@@ -407,4 +501,25 @@ async function checkCapturedBlob(runtime: Runtime, url: string): Promise<boolean
     channel.port1.close();
     channel.port2.close();
   }
+}
+
+/** The imported notebook's `base` as a compiled module, when it's a TypeScript cell. */
+function readBaseModules(module: string, javascript: string | undefined): RunDependencies['modules'] {
+  if (javascript === undefined) {
+    return [];
+  }
+  return [{specifier: module, javascript, imports: []}];
+}
+
+/** The imported notebook's `base`: a TypeScript cell, or a cell in `language` that runs `source`. */
+function readBaseCell(
+  module: string,
+  javascript: string | undefined,
+  language: 'python' | 'r',
+  source: string
+): RunDependencies['notebooks'][number]['cells'][number] {
+  if (javascript !== undefined) {
+    return {module, cell: {name: 'base'}};
+  }
+  return {module, cell: {name: 'base'}, language, source, imports: []};
 }

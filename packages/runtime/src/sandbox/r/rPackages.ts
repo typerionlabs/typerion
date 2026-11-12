@@ -4,7 +4,7 @@
  * version needs, since only the archive's bytes are checked against the notebook's lock.
  */
 
-import {blankRStringsAndComments} from '@typerionlabs/format/cells';
+import {blankRStringsAndComments, readNativeNotebookSpecifier} from '@typerionlabs/format/cells';
 
 import {PACKAGE_NAME_PATTERN, PACKAGE_VERSION_PATTERN} from '#/schemas/messages.ts';
 
@@ -71,7 +71,8 @@ const NEEDED_NAME_PATTERN = new RegExp(String.raw`^\s*(${NAME})`);
  */
 
 /**
- * The CRAN packages an R cell uses, each once: none of R's own, and no cell, which reads as `cell.x::`.
+ * The CRAN packages an R cell uses, each once: none of R's own, no cell, which reads as `cell.x::`, and
+ * no notebook it imports, which reads as `typerion.lab.fits::`.
  * Only code counts, and the string a `library()` or `require()` names its package by.
  */
 export function listRPackages(source: string): readonly string[] {
@@ -83,7 +84,7 @@ export function listRPackages(source: string): readonly string[] {
   const named = [...code.matchAll(NAMESPACE_CALL_PATTERN)].map(match => match[2]);
   const read = [...code.matchAll(NAMESPACE_READ_PATTERN)].map(match => match[1]);
   const names = [...attached, ...named, ...read].flatMap(name =>
-    name === undefined || BUILT_IN_PACKAGES.has(name) || name.startsWith('cell.') ? [] : [name]
+    name === undefined || checkIsNotPackage(name) ? [] : [name]
   );
   return [...new Set(names)];
 }
@@ -149,4 +150,10 @@ function readFields(block: string): ReadonlyMap<string, string> {
     }
   }
   return fields;
+}
+
+function checkIsNotPackage(name: string): boolean {
+  return (
+    BUILT_IN_PACKAGES.has(name) || name.startsWith('cell.') || readNativeNotebookSpecifier(name) !== undefined
+  );
 }

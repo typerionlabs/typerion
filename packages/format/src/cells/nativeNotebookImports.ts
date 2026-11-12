@@ -1,4 +1,4 @@
-import {blankRStringsAndComments} from '#/cells/cellImports.ts';
+import {blankRStringsAndComments, listPythonCellImports, listRCellImports} from '#/cells/cellImports.ts';
 import {checkIsNodeSpecifier} from '#/cells/nodeSpecifier.ts';
 
 /*
@@ -55,6 +55,16 @@ const R_READ_PATTERN = new RegExp(`(?<![\\w.])(${PREFIX}(?:\\.${PART}){2,3}):::?
 /*
  * Helpers.
  */
+
+/**
+ * Everything a Python or R cell imports, as a captured run lists it: the cells of its own notebook as
+ * `cell:<name>`, in the order it first reads them, then each notebook it imports, once, by address.
+ */
+export function listNativeImports(source: string, language: 'python' | 'r'): readonly string[] {
+  const cells = language === 'python' ? listPythonCellImports(source) : listRCellImports(source);
+  const notebooks = language === 'python' ? listPythonNotebookImports(source) : listRNotebookImports(source);
+  return [...cells.map(name => `cell:${name}`), ...new Set(notebooks.map(entry => entry.specifier))];
+}
 
 /** The notebooks a Python cell imports, in source order, each where it's written. */
 export function listPythonNotebookImports(source: string): readonly NativeNotebookImport[] {

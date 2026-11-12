@@ -38,6 +38,33 @@ describe('captured module manifests', () => {
     expect(graph.rootNames).toEqual(new Set(['left', 'right']));
   });
 
+  it('names the cell a Python cell reads a notebook through, and refuses an entry that reaches two', () => {
+    const reader: RunCell = {
+      name: 'reader',
+      language: 'python',
+      source: 'from typerion.milo.math import value'
+    };
+    const single = createDependencies();
+    const graph = prepareCapturedGraph([reader], {...single, importsByCell: {reader: [PUBLIC_MODULE]}}, {});
+    const doubled: RunDependencies = {
+      ...single,
+      importsByCell: {reader: [PUBLIC_MODULE]},
+      modules: [
+        ...single.modules.filter(module => module.specifier !== ENTRY),
+        {
+          specifier: ENTRY,
+          javascript: `export * from '${RESULT}';\nexport * from '${HELPER}';`,
+          imports: [RESULT, HELPER]
+        }
+      ]
+    };
+
+    expect(graph.importByInput.get('reader')).toEqual(new Map([[RESULT, PUBLIC_MODULE]]));
+    expect(() => prepareCapturedGraph([reader], doubled, {})).toThrow(
+      `Captured import ${PUBLIC_MODULE} of reader reaches more than one cell.`
+    );
+  });
+
   it('preserves authored root order for independent same-realm bodies', () => {
     const roots: readonly RunCell[] = [
       {name: 'first', javascript: 'globalThis.order = 1;'},

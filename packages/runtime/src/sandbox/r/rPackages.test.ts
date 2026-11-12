@@ -7,6 +7,18 @@ import {listArchiveNames, listRPackages, readDescription, readPackageIndex} from
  */
 
 describe('listRPackages', () => {
+  test('reads no package from a notebook a cell imports, and still reads a package with dots in its name', () => {
+    expect(
+      listRPackages(
+        [
+          'x <- typerion.lab.fits::peak',
+          'y <- typerion.handle.milo.my_data:::readings',
+          'z <- data.table::fread'
+        ].join('\n')
+      )
+    ).toEqual(['data.table']);
+  });
+
   test("lists each CRAN package a cell uses, and none of R's own or a cell's", () => {
     expect(
       listRPackages(

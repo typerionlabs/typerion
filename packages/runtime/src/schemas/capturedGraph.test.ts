@@ -99,6 +99,53 @@ describe('captured graph admission', () => {
     expectTypeOf<OwnedCell<v.InferOutput<typeof capturedGraphSchema>>>().toHaveProperty('restoreControls');
   });
 
+  test("an imported notebook's Python or R cell carries its source and imports, and nothing else", () => {
+    const owner = graph.notebooks[0];
+    const native = {
+      module: `typerion:_/${'a'.repeat(64)}/milo/library/fits`,
+      cell: {name: 'fits'},
+      language: 'python',
+      source: 'peak = 1\n__all__ = ["peak"]\n',
+      imports: ['cell:result']
+    };
+    const withCells = (...cells: readonly unknown[]) => ({
+      ...graph,
+      notebooks: [{...owner, cells: [...owner.cells, ...cells]}]
+    });
+
+    expect(v.is(hostMessageSchema, run)).toBe(true);
+    expect(v.is(capturedGraphSchema, withCells(native))).toBe(true);
+    expect(v.is(capturedGraphSchema, withCells({...native, language: 'r', imports: []}))).toBe(true);
+    const {source: _source, ...withoutSource} = native;
+    expect(v.is(capturedGraphSchema, withCells(withoutSource))).toBe(false);
+    expect(v.is(capturedGraphSchema, withCells({...owner.cells[0], source: 'x'}))).toBe(false);
+    const {imports: _imports, ...withoutImports} = native;
+    expect(v.is(capturedGraphSchema, withCells(withoutImports))).toBe(false);
+    expect(v.is(capturedGraphSchema, withCells({...native, imports: ['cell:missing']}))).toBe(false);
+    expect(v.is(capturedGraphSchema, withCells({...native, imports: ['typerion:milo/absent']}))).toBe(false);
+    expect(v.is(capturedGraphSchema, withCells({...native, module: 'private'}))).toBe(false);
+    expect(v.is(capturedGraphSchema, withCells({...native, module: 'fits'}))).toBe(false);
+    expect(
+      v.is(
+        capturedGraphSchema,
+        withCells({...native, module: `typerion:_/${'c'.repeat(64)}/milo/library/fits`})
+      )
+    ).toBe(false);
+    expect(
+      v.is(capturedGraphSchema, {
+        ...withCells(native),
+        modules: [...graph.modules, {specifier: native.module, javascript: '', imports: []}]
+      })
+    ).toBe(false);
+    expect(v.is(readerImportsSchema, withCells(native))).toBe(true);
+    expect(v.is(readerImportsSchema, withCells({...native, cell: {name: 'fits', restoreControls: []}}))).toBe(
+      false
+    );
+    expectTypeOf<
+      Extract<ReaderImports['notebooks'][number]['cells'][number], {language: 'python' | 'r'}>['cell']
+    >().not.toHaveProperty('restoreControls');
+  });
+
   test('rejects private cross-owner access while preserving own-property keys', () => {
     const other = {
       ...graph.notebooks[0],

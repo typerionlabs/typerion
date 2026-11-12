@@ -1,5 +1,5 @@
 import type {BuiltNotebook} from '@typerionlabs/compiler';
-import {listPythonCellImports, listRCellImports, listTypeScriptImports} from '@typerionlabs/format/cells';
+import {listNativeImports, listTypeScriptImports} from '@typerionlabs/format/cells';
 import type {RunCell, RunDependencies} from '@typerionlabs/runtime';
 
 /*
@@ -70,15 +70,13 @@ function findNativeOwnedCell(graph: CompiledDependencies): string | undefined {
 
 /**
  * What a run cell imports, as the runtime resolves it. The runtime takes the imports of every cell it
- * runs, so a Python or R cell lists the cells it reads as `cell:` imports.
+ * runs, so a Python or R cell lists what its source imports, as the runtime checks it.
  */
 function listCellImports(cell: RunCell): readonly string[] {
   if ('javascript' in cell) {
     return listImports(cell.javascript);
   }
-  const names =
-    cell.language === 'python' ? listPythonCellImports(cell.source) : listRCellImports(cell.source);
-  return names.map(name => `cell:${name}`);
+  return listNativeImports(cell.source, cell.language);
 }
 
 function listCapturedModules(graph: CompiledDependencies): RunDependencies['modules'] {

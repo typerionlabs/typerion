@@ -3,7 +3,13 @@
  * or cookies.
  */
 
-import {listPythonCellImports, listRCellImports, listTypeScriptImports} from '@typerionlabs/format/cells';
+import {
+  computeNativeNotebookPath,
+  listNativeImports,
+  listPythonCellImports,
+  listRCellImports,
+  listTypeScriptImports
+} from '@typerionlabs/format/cells';
 import type {TypeScriptImport} from '@typerionlabs/format/cells';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
@@ -248,6 +254,12 @@ const NO_PACKAGE_PINS: Readonly<Record<string, PackagePin>> = {};
 
 const NO_HELD_CELLS: ReadonlySet<string> = new Set();
 const NO_CELL_NAMES: readonly string[] = [];
+
+/** How a cell names another cell of its own notebook. */
+const CELL_IMPORT_PREFIX = 'cell:';
+
+/** An imported notebook's cell, named by its notebook's address and snapshot, never by its own name. */
+const OWNED_CELL_PREFIX = 'typerion:_/';
 const BUILT_IN_MODULES = Object.entries(BUILT_IN_EXPORTS);
 
 /** Bound now, so a cell that replaces its `console` methods can't intercept the runtime's own logs. */
@@ -1545,6 +1557,7 @@ function prepareCapturedExecution(pending: PendingRun): CapturedExecution | unde
 
 function readCapturedSourceImports(graph: CapturedGraph): ReadonlyMap<string, readonly TypeScriptImport[]> {
   const parsed = readCapturedRootImports(graph);
+  checkCapturedNativeImports(graph);
   for (const module of graph.modules.values()) {
     parsed.set(
       module.specifier,
@@ -1552,6 +1565,15 @@ function readCapturedSourceImports(graph: CapturedGraph): ReadonlyMap<string, re
     );
   }
   return parsed;
+}
+
+/** Each imported Python or R cell's imports are the ones its own source names. */
+function checkCapturedNativeImports(graph: CapturedGraph): void {
+  for (const entry of graph.dependencies.notebooks.flatMap(notebook => notebook.cells)) {
+    if (entry.language === 'python' || entry.language === 'r') {
+      checkCapturedImportNames(entry.module, entry.imports, listNativeImports(entry.source, entry.language));
+    }
+  }
 }
 
 function readCapturedRootImports(graph: CapturedGraph): Map<string, readonly TypeScriptImport[]> {
@@ -1562,8 +1584,7 @@ function readCapturedRootImports(graph: CapturedGraph): Map<string, readonly Typ
       throw new Error(`Captured root ${cell.name} has no import metadata.`);
     }
     if ('source' in cell) {
-      const actual = LANE_LANGUAGES[cell.language].listCellImports(cell.source).map(name => `cell:${name}`);
-      checkCapturedImportNames(cell.name, expected, actual);
+      checkCapturedImportNames(cell.name, expected, listNativeImports(cell.source, cell.language));
     } else {
       parsed.set(cell.name, readCapturedModuleImports(cell.name, cell.javascript, expected));
     }
@@ -1890,25 +1911,30 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
   const {lane, cellsInWorker} = lanes[step.language];
   cellRun.beginBody();
   try {
-    const exported = Object.fromEntries(
-      (step.cellImports ?? []).flatMap(cellName => {
-        const shared = exportsByCell.get(cellName);
-        return shared === undefined ? [] : [[info.computeModulePath(cellName), shared]];
-      })
+    const imported = (step.cellImports ?? []).flatMap(cellName => {
+      const shared = exportsByCell.get(cellName);
+      return shared === undefined ? [] : [{cellName, path: computeInputPath(step, cellName), shared}];
+    });
+    const inputs = readProducedInputs(
+      readLaneInputs(Object.fromEntries(imported.map(({path, shared}) => [path, shared])), info.name),
+      imported,
+      step.language
     );
-    const inputs = readLaneInputs(exported, info.name);
     cellRun.nativeTablePicks = tableSelections.capture(step.name);
     cellRun.endBody();
     cellRun.nativeFileStarts = cellRun.controls.nativeStarts();
     const files = prepareReaderFileInputs(inputs, cellRun.nativeFileStarts, step.language);
     return await lane.run({
       cellName: step.name,
-      modulePath: info.computeModulePath(step.name),
+      modulePath: computeLaneModulePath(step.language, step.name),
       generation: cellRun.generation,
       source: step.source,
       inputs,
-      livePaths: [...cellsInWorker].map(info.computeModulePath),
-      rInputOrigins: computeRInputOrigins(step, inputs),
+      livePaths: [...cellsInWorker].map(name => computeLaneModulePath(step.language, name)),
+      rInputOrigins: computeRInputOrigins(
+        step,
+        imported.flatMap(({cellName, path}) => (inputs[path]?.language === 'r' ? [cellName] : []))
+      ),
       pins: readPins(step),
       packageStore: readPackageStore(step),
       pythonPackages: readPythonEnvironment(step),
@@ -1926,44 +1952,66 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
   }
 }
 
-/** A namespace can transfer file identity only through the current request's actual R inputs. */
-function computeRInputOrigins(
-  step: LaneStep,
-  inputs: Readonly<Record<string, LaneInput>>
-): readonly string[] {
-  if (step.language !== 'r' || step.cellImports === undefined) {
+/**
+ * The path a lane's cell reads `cellName` at: `cell.<name>` for a cell of its own notebook, or the
+ * imported notebook's path, such as `typerion.lab.fits`, for that notebook's exports cell.
+ */
+function computeInputPath(step: LaneStep, cellName: string): string {
+  const info = LANE_LANGUAGES[step.language];
+  const spelled = step.captured?.graph.importByInput.get(step.name)?.get(cellName);
+  if (spelled === undefined) {
+    return info.computeModulePath(cellName);
+  }
+  if (spelled.startsWith(CELL_IMPORT_PREFIX)) {
+    return info.computeModulePath(spelled.slice(CELL_IMPORT_PREFIX.length));
+  }
+  return computeNativeNotebookPath(spelled);
+}
+
+/**
+ * Where a lane's cell runs: `cell.<name>`, or, for an imported notebook's cell, a private module named
+ * by its notebook's snapshot. Every other character is spelled out by its code, `_` included, so no two
+ * cells share a module, and no root cell's name, which starts with a letter, can reach one.
+ */
+function computeLaneModulePath(language: LaneLanguage, cellName: string): string {
+  const info = LANE_LANGUAGES[language];
+  if (!cellName.startsWith(OWNED_CELL_PREFIX)) {
+    return info.computeModulePath(cellName);
+  }
+  const owned = cellName
+    .slice(OWNED_CELL_PREFIX.length)
+    .replaceAll(/[^a-z0-9]/g, character => `_${character.codePointAt(0)?.toString(16)}_`);
+  return info.computeModulePath(`_owned_${owned}`);
+}
+
+/**
+ * Each input, with the module its producer ran as when it's in the lane's own language, so the lane
+ * reads that cell's own objects even where its importer reads it at another path.
+ */
+function readProducedInputs(
+  inputs: Readonly<Record<string, LaneInput>>,
+  imported: readonly {readonly cellName: string; readonly path: string}[],
+  language: LaneLanguage
+): Readonly<Record<string, LaneInput>> {
+  const produced: Record<string, LaneInput> = {...inputs};
+  for (const {cellName, path} of imported) {
+    const input = inputs[path];
+    if (input?.language === language) {
+      produced[path] = {...input, modulePath: computeLaneModulePath(language, cellName)};
+    }
+  }
+  return produced;
+}
+
+/**
+ * A namespace can transfer file identity only through the current request's actual R inputs, which
+ * `rInputs` names by cell.
+ */
+function computeRInputOrigins(step: LaneStep, rInputs: readonly string[]): readonly string[] {
+  if (step.language !== 'r' || rInputs.length === 0) {
     return NO_R_INPUT_ORIGINS;
   }
-  const pending = readRInputRoots(step.cellImports, inputs);
-  return pending === undefined ? NO_R_INPUT_ORIGINS : readRDependencyOrigins(pending);
-}
-
-/** Allocates a traversal frontier only when the request actually carries an imported R namespace. */
-function readRInputRoots(
-  cellImports: readonly string[],
-  inputs: Readonly<Record<string, LaneInput>>
-): string[] | undefined {
-  let pending: string[] | undefined;
-  for (const name of cellImports) {
-    pending = admitRInputRoot(name, inputs, pending);
-  }
-  return pending;
-}
-
-/** @sideEffect Admits an actual R input, creating the local frontier only for its first root. */
-function admitRInputRoot(
-  name: string,
-  inputs: Readonly<Record<string, LaneInput>>,
-  pending: string[] | undefined
-): string[] | undefined {
-  if (inputs[computeRNamespace(name)]?.language !== 'r') {
-    return pending;
-  }
-  if (pending === undefined) {
-    return [name];
-  }
-  pending.push(name);
-  return pending;
+  return readRDependencyOrigins([...rInputs]);
 }
 
 /** @sideEffect Extends the admitted root queue while collecting each reachable R origin once. */
@@ -1977,7 +2025,7 @@ function readRDependencyOrigins(pending: string[]): readonly string[] {
       continue;
     }
     if (readLanguage(dependency) === 'r') {
-      origins.push(computeRNamespace(name));
+      origins.push(computeLaneModulePath('r', name));
     }
     appendCellImports(pending, dependency);
   }
@@ -2080,7 +2128,7 @@ function retireNativeCell(cellName: string, owner: CellRun | undefined): void {
     return;
   }
   const {lane, cellsInWorker} = lanes[owner.language];
-  lane.dropCell(cellName, LANE_LANGUAGES[owner.language].computeModulePath(cellName));
+  lane.dropCell(cellName, computeLaneModulePath(owner.language, cellName));
   cellsInWorker.delete(cellName);
   owner.nativeDisplay = undefined;
   releaseNativeTable(owner);

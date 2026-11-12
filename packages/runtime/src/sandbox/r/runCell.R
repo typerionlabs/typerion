@@ -606,14 +606,34 @@
     pick_cache <<- new.env(parent = emptyenv())
     inputs <- eval(parse(text = inputs_code))
     rm(list = ls(imported, all.names = TRUE), envir = imported)
+    # An input is named at its path only while this cell runs: another language's values, or an R cell
+    # read at another path, as an imported notebook is. Namespaces are global, so one an input hides,
+    # such as this notebook's own `cell.base` behind an imported notebook's, comes back after.
+    aliases <- character()
+    hidden <- list()
+    on.exit({
+      for (alias in aliases) {
+        unregister(alias)
+        if (!is.null(hidden[[alias]])) .Internal(registerNamespace(alias, hidden[[alias]]))
+      }
+    }, add = TRUE)
     for (path in names(inputs)) {
       shared <- inputs[[path]]
+      values <- NULL
       if (identical(shared$language, "r")) {
-        if (!isNamespaceLoaded(path)) {
+        # A cell read at another path, as an imported notebook is, shares the namespace it ran as.
+        source <- if (is.null(shared$modulePath)) path else shared$modulePath
+        if (!isNamespaceLoaded(source)) {
           return(file_outcome(list(error = paste0("Error: ", path, " ran in an R that has since stopped, so it runs again before this cell."))))
         }
+        if (!identical(source, path)) values <- mget(getNamespaceExports(source), envir = asNamespace(source))
       } else {
-        register(path, shared$values)
+        values <- shared$values
+      }
+      if (!is.null(values)) {
+        if (isNamespaceLoaded(path)) hidden[[path]] <- asNamespace(path)
+        register(path, values)
+        aliases <- c(aliases, path)
       }
       assign(path, list(language = shared$language, left_behind = shared$leftBehind), envir = imported)
     }

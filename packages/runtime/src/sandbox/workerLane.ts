@@ -46,6 +46,8 @@ export type LaneInput = {
   readonly values: Readonly<Record<string, unknown>>;
   /** Each shared name with no form there, such as a function, by what it is: `a function`. */
   readonly leftBehind: Readonly<Record<string, string>>;
+  /** The module a same-language producer ran as, when its importer reads it at another path. */
+  readonly modulePath?: string;
 };
 
 /** A request to the Worker: run one cell, given the cells it imports. */

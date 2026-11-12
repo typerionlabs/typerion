@@ -35,6 +35,11 @@ export type CapturedGraph = {
   /** Each imported cell's notebook, as its importer wrote it, such as `typerion:examples/stars`. */
   readonly ownerByCell: ReadonlyMap<string, string>;
   readonly bindingModules: ReadonlySet<string>;
+  /**
+   * For each Python or R cell, the import each of its inputs comes through, as its source names it:
+   * `cell:<name>`, or a notebook such as `typerion:lab/fits`, whose exports cell it reads.
+   */
+  readonly importByInput: ReadonlyMap<string, ReadonlyMap<string, string>>;
 };
 
 type GraphIndex = {
@@ -46,6 +51,8 @@ type GraphIndex = {
   readonly labelByCell: Map<string, string>;
   readonly ownerByCell: Map<string, string>;
   readonly bindingModules: Set<string>;
+  /** Each imported Python or R cell's imports, which it reads in its source rather than as a module. */
+  readonly nativeImports: Map<string, readonly string[]>;
 };
 
 /*
@@ -79,7 +86,7 @@ export function prepareCapturedGraph(
       cells.push(cell);
     }
   }
-  const inputsByCell = readExecutionInputs(ordered, moduleInputs, index);
+  const {executionInputs: inputsByCell, barriers} = readExecutionInputs(ordered, moduleInputs, index);
   return {
     rootCells,
     dependencies: keepDependencyModules(dependencies, rootNames, reachable),
@@ -97,7 +104,8 @@ export function prepareCapturedGraph(
     dependentsByModule,
     labelByCell: index.labelByCell,
     ownerByCell: index.ownerByCell,
-    bindingModules: index.bindingModules
+    bindingModules: index.bindingModules,
+    importByInput: readNativeImportsByInput(rootCells, dependencies, index, barriers)
   };
 }
 
@@ -146,6 +154,7 @@ function indexGraph(
   const labelByCell = new Map(rootCells.map(cell => [cell.name, cell.name]));
   const ownerByCell = new Map<string, string>();
   const bindingModules = new Set<string>();
+  const nativeImports = new Map<string, readonly string[]>();
   for (const notebook of dependencies.notebooks) {
     const context = createContext(
       notebook.cells.map(cell => [cell.cell.name, cell.module]),
@@ -160,26 +169,10 @@ function indexGraph(
       contextByModule.set(module, context);
     }
     for (const entry of notebook.cells) {
-      const module = modules.get(entry.module);
-      if (module === undefined) {
-        throw new Error(`Captured cell ${entry.module} has no compiled module.`);
+      cells.set(entry.module, computeOwnedCell(entry, notebook, modules));
+      if (entry.language === 'python' || entry.language === 'r') {
+        nativeImports.set(entry.module, entry.imports);
       }
-      const cell: RunCell =
-        entry.language === 'sql'
-          ? {
-              ...entry.cell,
-              name: entry.module,
-              javascript: module.javascript,
-              language: 'sql',
-              restoreControls: entry.cell.restoreControls?.slice()
-            }
-          : {
-              ...entry.cell,
-              name: entry.module,
-              javascript: module.javascript,
-              restoreControls: entry.cell.restoreControls?.slice()
-            };
-      cells.set(entry.module, cell);
       contextByCell.set(entry.module, context);
       contextByModule.set(entry.module, context);
       labelByCell.set(
@@ -197,8 +190,45 @@ function indexGraph(
     contextByModule,
     labelByCell,
     ownerByCell,
-    bindingModules
+    bindingModules,
+    nativeImports
   };
+}
+
+/** An imported notebook's cell as it runs: its module's JavaScript, or its Python or R source. */
+function computeOwnedCell(
+  entry: CapturedNotebook['cells'][number],
+  notebook: CapturedNotebook,
+  modules: ReadonlyMap<string, CapturedModule>
+): RunCell {
+  const restoreControls = entry.cell.restoreControls?.slice();
+  if (entry.language === 'python') {
+    const packages = notebook.pythonPackages;
+    return {name: entry.module, restoreControls, language: 'python', source: entry.source, packages};
+  }
+  if (entry.language === 'r') {
+    return {
+      name: entry.module,
+      restoreControls,
+      language: 'r',
+      source: entry.source,
+      packages: notebook.cranPins
+    };
+  }
+  const module = modules.get(entry.module);
+  if (module === undefined) {
+    throw new Error(`Captured cell ${entry.module} has no compiled module.`);
+  }
+  if (entry.language === 'sql') {
+    return {
+      ...entry.cell,
+      name: entry.module,
+      javascript: module.javascript,
+      language: 'sql',
+      restoreControls
+    };
+  }
+  return {...entry.cell, name: entry.module, javascript: module.javascript, restoreControls};
 }
 
 function createContext(
@@ -248,6 +278,10 @@ function readModuleInputs(
   for (const module of index.modules.values()) {
     const context = index.contextByModule.get(module.specifier) ?? index.rootContext;
     inputs.set(module.specifier, resolveInputs(module.imports, context, index));
+  }
+  for (const [name, imports] of index.nativeImports) {
+    const context = index.contextByCell.get(name) ?? index.rootContext;
+    inputs.set(name, resolveInputs(imports, context, index));
   }
   return inputs;
 }
@@ -364,7 +398,10 @@ function readExecutionInputs(
   ordered: readonly string[],
   inputs: ReadonlyMap<string, readonly string[]>,
   index: GraphIndex
-): ReadonlyMap<string, readonly string[]> {
+): {
+  readonly executionInputs: ReadonlyMap<string, readonly string[]>;
+  readonly barriers: ReadonlyMap<string, readonly string[]>;
+} {
   const barriers = new Map<string, readonly string[]>();
   const executionInputs = new Map<string, readonly string[]>();
   for (const name of ordered) {
@@ -381,7 +418,37 @@ function readExecutionInputs(
       barriers.set(name, dependencies);
     }
   }
-  return executionInputs;
+  return {executionInputs, barriers};
+}
+
+/** Which import of a Python or R cell each of its inputs comes through, for the lane to name it by. */
+function readNativeImportsByInput(
+  rootCells: readonly RunCell[],
+  dependencies: RunDependencies,
+  index: GraphIndex,
+  barriers: ReadonlyMap<string, readonly string[]>
+): ReadonlyMap<string, ReadonlyMap<string, string>> {
+  const roots = rootCells.flatMap(cell =>
+    'source' in cell ? [[cell.name, dependencies.importsByCell[cell.name] ?? NO_IMPORTS] as const] : []
+  );
+  return new Map(
+    [...roots, ...index.nativeImports].map(([name, imports]) => {
+      const context = index.contextByCell.get(name) ?? index.rootContext;
+      const byInput = new Map<string, string>();
+      for (const specifier of imports) {
+        const target = context.moduleByImport.get(specifier);
+        const cells = target === undefined ? undefined : barriers.get(target);
+        // A Python or R cell reads a notebook as one module, its exports cell's.
+        if (cells !== undefined && cells.length > 1) {
+          throw new Error(`Captured import ${specifier} of ${name} reaches more than one cell.`);
+        }
+        for (const cell of cells ?? NO_IMPORTS) {
+          byInput.set(cell, specifier);
+        }
+      }
+      return [name, byInput] as const;
+    })
+  );
 }
 
 function resolveExecutionBarriers(

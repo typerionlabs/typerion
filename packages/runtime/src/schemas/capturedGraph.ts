@@ -1,11 +1,12 @@
 import {checkIsNodeSpecifier} from '@typerionlabs/format/node-specifier';
+import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
 
 import type {CodeCellMetadata, ReaderCellMetadata} from '#/schemas/codeCells.ts';
 import {textSchema} from '#/schemas/outputValues.ts';
 
 /** The immutable modules and notebook owners captured by a build, with what each owned cell carries. */
-export type CapturedGraph<Cell extends ReaderCellMetadata> = {
+export type CapturedDependencies<Cell extends ReaderCellMetadata> = {
   readonly imports: Readonly<Record<string, string>>;
   readonly importsByCell: Readonly<Record<string, readonly string[]>>;
   readonly modules: readonly {
@@ -17,32 +18,62 @@ export type CapturedGraph<Cell extends ReaderCellMetadata> = {
     readonly specifier: string;
     readonly sha256: string;
     readonly entryModule: string;
-    readonly cells: readonly {
-      readonly module: string;
-      readonly cell: Cell;
-      readonly language?: 'sql';
-    }[];
+    readonly cells: readonly CapturedCell<Cell>[];
     readonly imports: Readonly<Record<string, string>>;
     readonly moduleUrlByPackage: Readonly<Record<string, string>>;
     readonly moduleByBuiltIn?: Readonly<Record<string, string>>;
+    /** The Python packages its notebook's lock pins, which its Python cells install. */
+    readonly pythonPackages?: PythonPackageEnvironment;
+    /** The CRAN archives its notebook's lock pins, which its R cells install. */
+    readonly cranPins?: Readonly<Record<string, CapturedCranPin>>;
   }[];
 };
 
-export type RunDependencies = CapturedGraph<CodeCellMetadata>;
+/**
+ * A cell an imported notebook owns. A TypeScript or SQL cell runs its module's JavaScript. A Python or
+ * R cell runs its source in its language's runtime, and has no JavaScript module.
+ */
+export type CapturedCell<Cell extends ReaderCellMetadata> =
+  | {readonly module: string; readonly cell: Cell; readonly language?: 'sql'}
+  | {
+      readonly module: string;
+      readonly cell: Cell;
+      readonly language: 'python' | 'r';
+      readonly source: string;
+      /**
+       * What it reads, as the runtime resolves it: `cell:<name>` in its notebook, or a notebook it imports.
+       */
+      readonly imports: readonly string[];
+    };
+
+export type CapturedCranPin = {readonly version: string; readonly sha256?: string};
+
+export type CapturedGraphSchemaOptions<Cell extends ReaderCellMetadata> = {
+  readonly packageModuleUrlSchema: v.BaseSchema<unknown, string, v.BaseIssue<unknown>>;
+  readonly pythonPackagesSchema: v.GenericSchema<unknown, PythonPackageEnvironment>;
+  readonly cranPinsSchema: v.GenericSchema<unknown, Readonly<Record<string, CapturedCranPin>>>;
+  readonly cellSchema: v.GenericSchema<Record<string, unknown>, Cell>;
+  readonly maxCells: number;
+  readonly maxImports: number;
+};
+
+export type RunDependencies = CapturedDependencies<CodeCellMetadata>;
 
 /** The captured graph a stored reader build holds, whose cells restore no controls. */
-export type ReaderImports = CapturedGraph<ReaderCellMetadata>;
+export type ReaderImports = CapturedDependencies<ReaderCellMetadata>;
 
 /**
- * Uses the run transport's package validator and limits without depending on its schemas. `cellSchema`
+ * Uses the run transport's package validators and limits without depending on its schemas. `cellSchema`
  * is what an owned cell may carry, which differs between a run and a stored reader build.
  */
-export function createCapturedGraphSchema<Cell extends ReaderCellMetadata>(
-  packageModuleUrlSchema: v.BaseSchema<unknown, string, v.BaseIssue<unknown>>,
-  maxCells: number,
-  maxImports: number,
-  cellSchema: v.GenericSchema<Record<string, unknown>, Cell>
-) {
+export function createCapturedGraphSchema<Cell extends ReaderCellMetadata>({
+  packageModuleUrlSchema,
+  pythonPackagesSchema,
+  cranPinsSchema,
+  cellSchema,
+  maxCells,
+  maxImports
+}: CapturedGraphSchemaOptions<Cell>) {
   const identifier = v.pipe(textSchema, v.minLength(1));
   const record = <T extends v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>>(
     value: T,
@@ -57,6 +88,7 @@ export function createCapturedGraphSchema<Cell extends ReaderCellMetadata>(
       v.transform(entries => Object.fromEntries(entries))
     );
   const imports = v.array(identifier);
+  const ownedCell = v.pipe(ownObject(['name']), cellSchema);
   const targetMap = v.pipe(
     record(identifier),
     v.check(map => Object.keys(map).every(checkIsNodeSpecifier))
@@ -84,17 +116,28 @@ export function createCapturedGraphSchema<Cell extends ReaderCellMetadata>(
               v.array(
                 v.pipe(
                   ownObject(['module', 'cell']),
-                  v.strictObject({
-                    module: identifier,
-                    cell: v.pipe(ownObject(['name']), cellSchema),
-                    language: v.optional(v.literal('sql'))
-                  })
+                  v.union([
+                    v.strictObject({
+                      module: identifier,
+                      cell: ownedCell,
+                      language: v.optional(v.literal('sql'))
+                    }),
+                    v.strictObject({
+                      module: identifier,
+                      cell: ownedCell,
+                      language: v.picklist(['python', 'r']),
+                      source: v.string(),
+                      imports
+                    })
+                  ])
                 )
               )
             ),
             imports: targetMap,
             moduleUrlByPackage: record(packageModuleUrlSchema),
-            moduleByBuiltIn: v.optional(record(identifier))
+            moduleByBuiltIn: v.optional(record(identifier)),
+            pythonPackages: v.optional(pythonPackagesSchema),
+            cranPins: v.optional(cranPinsSchema)
           })
         )
       )
@@ -102,8 +145,8 @@ export function createCapturedGraphSchema<Cell extends ReaderCellMetadata>(
   );
   return v.pipe(
     schema,
-    v.transform((graph): CapturedGraph<Cell> => graph),
-    v.check<CapturedGraph<Cell>, string>(
+    v.transform((graph): CapturedDependencies<Cell> => graph),
+    v.check<CapturedDependencies<Cell>, string>(
       checkGraphOwnership,
       'Captured modules must have unique owners and valid targets.'
     )
@@ -138,9 +181,12 @@ function checkGraphOwnership(graph: ReaderImports): boolean {
   if (!indexNotebookOwners(graph.notebooks, modules, ownerByModule, cellNamesByOwner, entries)) {
     return false;
   }
+  // A Python or R cell has no JavaScript module, but its importers name it as one.
+  const importable = new Set([...modules, ...ownerByModule.keys()]);
   return (
     checkPublicTargets(graph, modules, ownerByModule, entries) &&
-    checkModuleImports(graph, modules, ownerByModule, cellNamesByOwner) &&
+    checkModuleImports(graph, importable, ownerByModule, cellNamesByOwner) &&
+    graph.notebooks.every(checkNativeImports) &&
     checkRootAdjacency(graph, modules)
   );
 }
@@ -162,18 +208,50 @@ function indexNotebookOwners(
       return false;
     }
     cellNamesByOwner.set(notebook.entryModule, names);
-    for (const id of [
+    const compiled = [
       notebook.entryModule,
-      ...notebook.cells.map(cell => cell.module),
+      ...notebook.cells.flatMap(cell => (checkIsNativeCell(cell) ? [] : [cell.module])),
       ...Object.values(notebook.moduleByBuiltIn ?? {})
-    ]) {
-      if (!modules.has(id) || ownerByModule.has(id)) {
-        return false;
-      }
-      ownerByModule.set(id, notebook.entryModule);
+    ];
+    const native = notebook.cells.filter(checkIsNativeCell).map(cell => cell.module);
+    // A Python or R cell's module names the lane module it runs as, so it sits under its own snapshot.
+    if (!native.every(id => id.startsWith(`typerion:_/${notebook.sha256}/`))) {
+      return false;
+    }
+    if (
+      !claimModules(compiled, 'compiled', notebook.entryModule, modules, ownerByModule) ||
+      !claimModules(native, 'native', notebook.entryModule, modules, ownerByModule)
+    ) {
+      return false;
     }
   }
   return true;
+}
+
+/**
+ * Gives each of `ids` to `owner`, once. A compiled module is one of the graph's modules, and a Python or
+ * R cell's never is, since it runs from its source.
+ * @sideEffect Records each claimed module's owner.
+ */
+function claimModules(
+  ids: readonly string[],
+  kind: 'compiled' | 'native',
+  owner: string,
+  modules: ReadonlySet<string>,
+  ownerByModule: Map<string, string>
+): boolean {
+  for (const id of ids) {
+    const isListed = modules.has(id) === (kind === 'compiled');
+    if (!isListed || ownerByModule.has(id)) {
+      return false;
+    }
+    ownerByModule.set(id, owner);
+  }
+  return true;
+}
+
+function checkIsNativeCell(cell: RunDependencies['notebooks'][number]['cells'][number]): boolean {
+  return cell.language === 'python' || cell.language === 'r';
 }
 
 function notebookCellNames(notebook: RunDependencies['notebooks'][number]): Set<string> | undefined {
@@ -225,6 +303,31 @@ function checkModuleImports(
     }
   }
   return true;
+}
+
+/**
+ * A Python or R cell reads only its own notebook's cells, by name, and the notebooks that notebook
+ * imports, by their public address. Its own module stands for it, so it imports nothing private.
+ */
+function checkNativeImports(notebook: ReaderImports['notebooks'][number]): boolean {
+  const names = new Set(notebook.cells.map(cell => cell.cell.name));
+  return notebook.cells.every(cell => {
+    if (cell.language !== 'python' && cell.language !== 'r') {
+      return true;
+    }
+    return cell.imports.every(target => checkIsNativeImport(target, names, notebook.imports));
+  });
+}
+
+function checkIsNativeImport(
+  target: string,
+  names: ReadonlySet<string>,
+  imports: Readonly<Record<string, string>>
+): boolean {
+  if (target.startsWith('cell:')) {
+    return names.has(target.slice('cell:'.length));
+  }
+  return Object.hasOwn(imports, target);
 }
 
 function checkModuleImport(

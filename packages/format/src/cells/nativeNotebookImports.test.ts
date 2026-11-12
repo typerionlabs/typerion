@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vite-plus/test';
 
 import {
   computeNativeNotebookPath,
+  listNativeImports,
   listPythonNotebookImports,
   listRNotebookImports
 } from '#/cells/nativeNotebookImports.ts';
@@ -36,6 +37,27 @@ describe('native notebook imports', () => {
       found.map(({path}) => path)
     );
     expect(found.map(({from, to}) => source.slice(from, to))).toEqual(found.map(({path}) => path));
+  });
+
+  it('lists the cells a cell reads first, then each notebook it imports once, in the order it first names them', () => {
+    const python = [
+      'from typerion.lab.fits import peak',
+      'from cell.base import base',
+      'import typerion.handle.milo.data as data',
+      'from typerion.lab.fits import label',
+      'from cell.other import x'
+    ].join('\n');
+
+    expect(listNativeImports(python, 'python')).toEqual([
+      'cell:base',
+      'cell:other',
+      'typerion:lab/fits',
+      'typerion:@milo/data'
+    ]);
+    expect(listNativeImports('x <- typerion.lab.fits::peak + cell.base::base', 'r')).toEqual([
+      'cell:base',
+      'typerion:lab/fits'
+    ]);
   });
 
   it("reads an R cell's notebook reads where they are, never in a string or a comment", () => {

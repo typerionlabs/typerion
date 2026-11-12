@@ -51,6 +51,9 @@ _schema_owner = contextvars.ContextVar('typerion_schema_owner', default=None)
 # no Python form, such as a TypeScript function. An import of a name that isn't there says why.
 _imported = {}
 
+# The modules made for imported notebooks, such as `typerion.lab.fits`, which each run makes afresh.
+_notebook_modules = set()
+
 # Hears each line a cell prints, with the cell and how loud the line is. The Worker sets it.
 _printer = [lambda cell, generation, level, text: None]
 
@@ -816,6 +819,14 @@ def _share_all(inputs):
     # Only the cells this run gives are importable, so a cell dropped since an earlier run is gone.
     for path in [path for path in sys.modules if path == _CELL_PACKAGE or path.startswith(_CELL_PACKAGE + '.')]:
         del sys.modules[path]
+    # Deepest first, and off its parent too, so a notebook dropped since leaves nothing to reach.
+    for path in sorted(_notebook_modules, key=len, reverse=True):
+        module = sys.modules.pop(path, None)
+        parent, _, name = path.rpartition('.')
+        holder = sys.modules.get(parent)
+        if holder is not None and module is not None and getattr(holder, name, None) is module:
+            delattr(holder, name)
+    _notebook_modules.clear()
     _imported.clear()
     _package(_CELL_PACKAGE)
     made = {}
@@ -826,14 +837,16 @@ def _share_all(inputs):
 def _share(path, shared, made):
     # A Python cell's own objects, or another language's values in their Python form.
     language = shared['language']
+    # A cell read at another path, as an imported notebook is, keeps its objects under the module it ran as.
+    source = shared.get('modulePath', path)
     picks = {id(entry['target']): entry['data'] for entry in shared.get('pickReferences', [])}
-    values = _cell_objects.get(path) if language == 'python' else _from_js(shared['values'], made, shared.get('columnTypes'), picks)
+    values = _cell_objects.get(source) if language == 'python' else _from_js(shared['values'], made, shared.get('columnTypes'), picks)
     if values is None:
         raise _CellError(path + ' ran in a Python that has since stopped, so it runs again before this cell.')
     if language == 'python':
         owner = _schema_owner.get()
         if owner is not None:
-            _table_columns_by_cell[owner].update(_table_columns_by_cell.get(path, {}))
+            _table_columns_by_cell[owner].update(_table_columns_by_cell.get(source, {}))
     module = types.ModuleType(path)
     module.__dict__.update(values)
     module.__all__ = list(values)
@@ -841,6 +854,8 @@ def _share(path, shared, made):
     _imported[path] = {'language': language, 'left_behind': dict(shared['leftBehind'])}
     parent, _, name = path.rpartition('.')
     setattr(_package(parent), name, module)
+    if not path.startswith(_CELL_PACKAGE + '.'):
+        _notebook_modules.add(path)
 
 
 def _package(path):
@@ -849,6 +864,8 @@ def _package(path):
     package = types.ModuleType(path)
     package.__path__ = []
     sys.modules[path] = package
+    if path != _CELL_PACKAGE and not path.startswith(_CELL_PACKAGE + '.'):
+        _notebook_modules.add(path)
     parent, _, name = path.rpartition('.')
     if parent:
         setattr(_package(parent), name, package)

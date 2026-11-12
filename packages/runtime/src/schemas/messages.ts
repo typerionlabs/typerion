@@ -267,20 +267,24 @@ const packageStoreUrlSchema = v.pipe(
 
 export const packageStoresSchema = v.strictObject({r: v.optional(packageStoreUrlSchema)});
 
-export const capturedGraphSchema = createCapturedGraphSchema(
+export const capturedGraphSchema = createCapturedGraphSchema({
   packageModuleUrlSchema,
-  MAX_DROP_CELLS,
-  MAX_PACKAGE_IMPORTS,
-  codeCellMetadataSchema
-);
+  pythonPackagesSchema: createPythonPackageEnvironmentSchema(MAX_PACKAGES, MAX_TEXT_LENGTH),
+  cranPinsSchema,
+  cellSchema: codeCellMetadataSchema,
+  maxCells: MAX_DROP_CELLS,
+  maxImports: MAX_PACKAGE_IMPORTS
+});
 
 /** The captured graph a stored reader build holds, whose cells restore no controls. */
-export const readerImportsSchema = createCapturedGraphSchema(
+export const readerImportsSchema = createCapturedGraphSchema({
   packageModuleUrlSchema,
-  MAX_DROP_CELLS,
-  MAX_PACKAGE_IMPORTS,
-  readerCellSchema
-);
+  pythonPackagesSchema: createPythonPackageEnvironmentSchema(MAX_PACKAGES, MAX_TEXT_LENGTH),
+  cranPinsSchema,
+  cellSchema: readerCellSchema,
+  maxCells: MAX_DROP_CELLS,
+  maxImports: MAX_PACKAGE_IMPORTS
+});
 
 export const cellNamesSchema = v.pipe(
   v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_DROP_CELLS),

@@ -133,11 +133,14 @@ export function writeRInputs(
                 writeRLiteral(value, 0, files, owner)
               ])
             );
-      const fields: readonly (readonly [string, string])[] = [
+      const fields: (readonly [string, string])[] = [
         ['language', writeRString(input.language)],
         ['values', values],
         ['leftBehind', writeRLiteral(input.leftBehind)]
       ];
+      if (input.modulePath !== undefined) {
+        fields.push(['modulePath', writeRString(input.modulePath)]);
+      }
       return [path, writeRNamedList(fields)];
     })
   );

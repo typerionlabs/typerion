@@ -2,6 +2,7 @@ export {blankRStringsAndComments, listPythonCellImports, listRCellImports} from 
 export {findExportsCell} from '#/cells/exportsCell.ts';
 export {
   computeNativeNotebookPath,
+  listNativeImports,
   listPythonNotebookImports,
   listRNotebookImports,
   readNativeNotebookSpecifier,
