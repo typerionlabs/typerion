@@ -15,7 +15,14 @@ const GUIDE_DIR = new URL('./', import.meta.url);
  * Every id a host has served at `/guide/<id>.md`. An id is a public address once it lands, so this list
  * only grows.
  */
-const LANDED_IDS = ['start', 'format', 'cells-and-values'];
+const LANDED_IDS = [
+  'start',
+  'connect',
+  'format',
+  'cells-and-values',
+  'checking-and-publishing',
+  'converting'
+];
 
 const TOPIC_ID = /^[a-z][a-z0-9-]*$/;
 

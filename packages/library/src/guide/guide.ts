@@ -8,6 +8,9 @@
  */
 
 import cellsAndValues from '#/guide/cells-and-values.md?raw';
+import checkingAndPublishing from '#/guide/checking-and-publishing.md?raw';
+import connect from '#/guide/connect.md?raw';
+import converting from '#/guide/converting.md?raw';
 import format from '#/guide/format.md?raw';
 import start from '#/guide/start.md?raw';
 
@@ -43,6 +46,12 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = Object.freeze([
     when: 'Before anything else.'
   },
   {
+    id: 'connect',
+    title: 'Working without a host',
+    summary: 'Checking, running and opening a notebook file on your machine, with no account or server.',
+    when: "When there's no host to connect to, or before you hand over a file."
+  },
+  {
     id: 'format',
     title: 'The notebook file',
     summary: 'The `.typerion.md` file: front matter, each kind of cell and its attributes, and the lock.',
@@ -53,13 +62,28 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = Object.freeze([
     title: 'Cells and values',
     summary: 'How cells share values, in and across TypeScript, Python, R, text and SQL.',
     when: 'When one cell uses a value another cell makes.'
+  },
+  {
+    id: 'checking-and-publishing',
+    title: 'Checking and running',
+    summary: 'The check and the run on your machine, what each prints, and where publishing lives.',
+    when: 'Before checking or running a notebook, or handing it over.'
+  },
+  {
+    id: 'converting',
+    title: 'Converting a notebook',
+    summary: "Converting a Jupyter or marimo notebook: what changes, data, what can't move, and the loop.",
+    when: 'When converting a Jupyter or marimo notebook.'
   }
 ]);
 
 const SOURCES: ReadonlyMap<string, string> = new Map([
   ['start', start],
+  ['connect', connect],
   ['format', format],
-  ['cells-and-values', cellsAndValues]
+  ['cells-and-values', cellsAndValues],
+  ['checking-and-publishing', checkingAndPublishing],
+  ['converting', converting]
 ]);
 
 /*

@@ -12,10 +12,11 @@ The `format` topic gives the whole file.
 
 1. Read the topics you need, as you need them. Each fits one read.
 2. Write the file, as `notebook.typerion.md`. To change a notebook, edit its file.
-3. Run `npx @typerionlabs/check notebook.typerion.md --json` (Node 22+) as its own command, after
-   writing the file, and fix what it reports until it prints `[]`.
-4. Run it: `npx @typerionlabs/run notebook.typerion.md --json` runs every cell in a headless browser
-   and reports how each one ended. Or give the author the file to open in Typerion, where it runs.
+3. Run `npx --yes @typerionlabs/check@latest notebook.typerion.md --json` (Node 22+) as its own
+   command, after writing the file, and fix what it reports until it prints `[]`.
+4. Run it: `npx --yes @typerionlabs/run@latest notebook.typerion.md --json` runs every cell in a
+   headless browser and reports how each one ended. Or give the author the file to open in Typerion,
+   where it runs. See `connect`.
 
 `@typerionlabs/check` and `@typerionlabs/run` aren't on npm yet. If `npx` can't find them, give the
 author the file unchecked, and say so.
