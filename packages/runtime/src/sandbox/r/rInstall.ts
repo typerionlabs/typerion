@@ -68,10 +68,16 @@ const installedPackages = new Map<string, InstalledPackage>();
 /** Keeps a package-scoped exception's identity without changing its native diagnostic. */
 export class RPackageInstallError extends Error {
   readonly package: MissingPackage;
+  /** What the run installed before this package failed, which stays in webR for the lock to pin. */
+  readonly installed: LanePackages;
+  /** The bytes of the archives in `installed`. */
+  readonly bytes: number;
 
-  constructor(name: string, cause: unknown) {
+  constructor(name: string, cause: unknown, installed: LanePackages = {}, bytes = 0) {
     super(cause instanceof Error ? cause.message : String(cause), {cause});
     this.package = {ecosystem: 'cran', name};
+    this.installed = installed;
+    this.bytes = bytes;
   }
 }
 
@@ -103,7 +109,9 @@ export async function installRPackages(
   const seen = new Set(used);
   // A work list, since each package names what it needs only once its archive is read.
   for (let next = wanted.shift(); next !== undefined; next = wanted.shift()) {
-    const done = await installPackage(webR, next, pins, lockMode, store);
+    const done = await installPackage(webR, next, pins, lockMode, store).catch((error: unknown) => {
+      throw readRunFailure(error, installed, bytes);
+    });
     if ('error' in done) {
       return done.isIndexFailure
         ? {installed, bytes, error: done.error}
@@ -359,6 +367,14 @@ async function placeArchive(
   } finally {
     await shelter.purge();
   }
+}
+
+/** A package's failure, carrying what the run installed before it, since webR keeps those. */
+function readRunFailure(error: unknown, installed: LanePackages, bytes: number): unknown {
+  if (!(error instanceof RPackageInstallError)) {
+    return error;
+  }
+  return new RPackageInstallError(error.package.name, error.cause, {...installed}, bytes);
 }
 
 /** Whether a package this webR has is the one the pin names: its version, and its bytes when pinned. */

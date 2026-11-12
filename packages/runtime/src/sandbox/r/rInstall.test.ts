@@ -195,6 +195,33 @@ describe('installRPackages', () => {
     expect(webR.mountpoints).toEqual([]);
   });
 
+  test('keeps what a run installed before a mount refuses, for the lock to pin, and installs it once', async () => {
+    const psi = await writeArchive('psi', '1.0', 'Imports: omega');
+    const omega = await writeArchive('omega', '2.0');
+    serve({'psi_1.0.tgz': psi, 'omega_2.0.tgz': omega});
+    const pins = {
+      psi: {version: '1.0', sha256: await computeSha256Hex(psi)},
+      omega: {version: '2.0', sha256: await computeSha256Hex(omega)}
+    };
+    const webR = createWebR();
+    const mount = webR.webR.FS.mount.bind(webR.webR.FS);
+    vi.spyOn(webR.webR.FS, 'mount')
+      .mockImplementationOnce(mount)
+      .mockRejectedValueOnce(new Error('mount refused'))
+      .mockImplementation(mount);
+
+    const failed = await installRPackages(webR.webR, 'library(psi)', pins).catch((error: unknown) => error);
+    const retried = await installRPackages(webR.webR, 'library(psi)', pins);
+
+    expect(failed).toMatchObject({
+      package: {ecosystem: 'cran', name: 'omega'},
+      installed: {psi: pins.psi},
+      bytes: psi.byteLength
+    });
+    expect(retried).toEqual({installed: {omega: pins.omega}, bytes: omega.byteLength, error: undefined});
+    expect(webR.mountpoints).toEqual(['/library/psi', '/library/omega']);
+  });
+
   test("installs a pinned build from the store when webR's file changed, and says so when no copy matches", async () => {
     const pinned = await writeArchive('kappa', '1.0', 'Depends: R (>= 4.0)');
     const changed = await writeArchive('kappa', '1.0', 'Imports: utils');

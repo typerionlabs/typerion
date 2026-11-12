@@ -18,7 +18,7 @@ import type {WebR} from '#/sandbox/r/webR.ts';
 import {createReaderFileKey, createReaderFileStager} from '#/sandbox/readerFiles.ts';
 import type {ReaderFileSystem, ReaderFileWriter} from '#/sandbox/readerFiles.ts';
 import {describeFailedRead} from '#/sandbox/urlReads.ts';
-import type {LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
+import type {LanePackages, LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
 import type {ControlSnapshot, NativeFileControl, NativeValueControl} from '#/schemas/controls.ts';
 import {MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
 import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES, readMissingPackage} from '#/schemas/messages.ts';
@@ -120,14 +120,27 @@ async function installPackages(webR: WebR, request: LaneRunRequest): Promise<Lan
     bytes,
     error,
     package: missingPackage
-  } = await installRPackages(webR, request.source, request.pins, request.packageStore);
+  } = await installRPackages(webR, request.source, request.pins, request.packageStore).catch(
+    (error: unknown) => {
+      // The packages placed before one failed stay in webR, so a later run never installs them again.
+      if (error instanceof RPackageInstallError && !lifetime.signal.aborted) {
+        postInstalled(request.id, error.installed, error.bytes);
+      }
+      throw error;
+    }
+  );
   lifetime.signal.throwIfAborted();
-  if (Object.keys(installed).length > 0) {
-    postLaneReply({type: 'packages', id: request.id, installed, bytes} satisfies LaneReply);
-  }
+  postInstalled(request.id, installed, bytes);
   return error === undefined
     ? undefined
     : createRFailureReply(request.id, error, 'cell', undefined, missingPackage);
+}
+
+/** @sideEffect Posts the packages a run installed, for the lock to pin, when it installed any. */
+function postInstalled(id: number, installed: LanePackages, bytes: number): void {
+  if (Object.keys(installed).length > 0) {
+    postLaneReply({type: 'packages', id, installed, bytes} satisfies LaneReply);
+  }
 }
 
 /** @sideEffect Runs the cell in R, and posts its printing. */
