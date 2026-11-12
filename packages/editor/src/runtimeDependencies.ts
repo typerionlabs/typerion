@@ -29,9 +29,11 @@ export function computeRuntimeDependencies(
   | {readonly kind: 'refused'; readonly reason: string} {
   const notebooks: RunDependencies['notebooks'][number][] = [];
   for (const owner of graph.notebooks) {
+    // The run's own guard. The check refuses a draft's bad import lock first, but a stored build reaches
+    // here unchecked.
     const cranPins = readCranPins(owner.notebook);
     if (cranPins.kind === 'refused') {
-      return {kind: 'refused', reason: `${owner.specifier}: ${cranPins.reason}`};
+      return {kind: 'refused', reason: `\`${owner.specifier}\`: ${cranPins.reason}`};
     }
     notebooks.push({
       specifier: owner.specifier,

@@ -9,6 +9,7 @@ import {buildNotebook} from '#/buildNotebook.ts';
 import {createCompileTools} from '#/compileTools.ts';
 import {loadCompileTools} from '#/node.ts';
 import {
+  computeImportedCranLockProblems,
   computeNotebookPackageConflicts,
   computePythonNotebookPackageConflicts
 } from '#/notebookImportPackages.ts';
@@ -182,6 +183,32 @@ root-package = "1.0.0"
     expect(problems[0]?.message).toContain('cran package glue');
     expect(problems[0]?.message).toContain(`${ENTRY} (${first.snapshot.sha256}) requires 1`);
     expect(problems[0]?.message).toContain(`${ENTRY} (${second.snapshot.sha256}) requires 2`);
+  });
+
+  // Its pair at run time is runtimeDependencies.test.ts's refusal of the same lock in the editor.
+  it("reports an imported CRAN version the run would refuse, naming the notebook, with its author's remedy", async () => {
+    const imported = await node(ENTRY, source('r', '[cran]\nglue = "not a version"'));
+    expect(computeImportedCranLockProblems([imported])).toEqual([
+      {
+        kind: 'notebook',
+        severity: 'error',
+        code: 'notebook-import-lock',
+        message: `\`${ENTRY}\`: The lock's CRAN version for \`glue\`, \`not a version\`, isn't a version, so its R cells can't run here. Its author needs to fix its lock. Import it again once they have.`
+      }
+    ]);
+  });
+
+  it('reports an imported CRAN name the run would refuse', async () => {
+    const imported = await node(ENTRY, source('r', '[resolved.cran]\n"9glue" = "1.8.0"'));
+    expect(computeImportedCranLockProblems([imported])[0]?.message).toBe(
+      `\`${ENTRY}\`: The lock's CRAN package \`9glue\` isn't a package name, so its R cells can't run here. Its author needs to fix its lock. Import it again once they have.`
+    );
+  });
+
+  it('passes a valid imported CRAN lock, and one whose notebook has no R cell', async () => {
+    const valid = await node(ENTRY, source('r', '[cran]\nglue = "1.8.0"\n[resolved.cran]\ncli = "3.6-6"'));
+    const noR = await node('typerion:lab/other', source('ts', '[cran]\nglue = "not a version"'));
+    expect(computeImportedCranLockProblems([valid, noR])).toEqual([]);
   });
 
   it('ignores npm and locks for native languages without selected cells', async () => {

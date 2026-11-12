@@ -30,6 +30,7 @@ import {
 import type {PreparedNotebookImports} from '#/notebookImportBuild.ts';
 import {checkIsPrivateNotebookImport, selectImportedNotebook} from '#/notebookImportModules.ts';
 import {
+  computeImportedCranLockProblems,
   computeNotebookPackageConflicts,
   computePythonNotebookPackageConflicts
 } from '#/notebookImportPackages.ts';
@@ -979,6 +980,7 @@ function computeImportGraphProblems(
     );
   }
   problems.push(...computeNotebookPackageConflicts(notebook, acquired.nodes));
+  problems.push(...computeImportedCranLockProblems(acquired.nodes));
   return problems;
 }
 
