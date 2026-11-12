@@ -1,8 +1,10 @@
 import {ScriptOnce, useRouterState} from '@tanstack/react-router';
-import {createBrowserStore} from '@typerionlabs/editor/app';
-import type {EditorHost} from '@typerionlabs/editor/app';
-import {createLibraryResolver} from '@typerionlabs/library';
+import {createBrowserStore, LibraryIndex} from '@typerionlabs/editor/app';
+import type {EditorHost, IndexSection} from '@typerionlabs/editor/app';
+import {createLibraryResolver, LIBRARY_NODES, LIBRARY_SECTIONS} from '@typerionlabs/library';
+import type {LibraryNode, LibrarySection} from '@typerionlabs/library';
 import {parsePackageStores} from '@typerionlabs/runtime/schemas';
+import {createElement} from 'react';
 
 import {computeSandboxOrigin} from '#/lib/origins.ts';
 
@@ -26,8 +28,26 @@ export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
     // The app keeps no cookies, so a sandbox at another port of its tailnet name reaches nothing of it.
     sandboxSeparation: 'port',
     packageStores: readPackageStores(),
-    resolve: createLibraryResolver()
+    resolve: createLibraryResolver(),
+    slots: {
+      frontPage: createElement(LibraryIndex, {
+        sections: computeIndexSections(LIBRARY_SECTIONS, LIBRARY_NODES)
+      })
+    }
   };
+}
+
+/** The library's sections as the front page lists them, each node a card at its own address. */
+export function computeIndexSections(
+  sections: readonly {readonly section: LibrarySection; readonly heading: string}[],
+  nodes: readonly LibraryNode[]
+): readonly IndexSection[] {
+  return sections.map(({section, heading}) => ({
+    heading,
+    cards: nodes
+      .filter(node => node.section === section)
+      .map(node => ({href: `/${node.workspace}/${node.name}`, title: node.title, summary: node.summary}))
+  }));
 }
 
 /**

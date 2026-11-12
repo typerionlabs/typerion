@@ -119,6 +119,8 @@ export default defineConfig({
           // Past the far edge of what it's set against, as a note hangs under its field.
           below: {value: '{sizes.pct100}'},
           addCell: {gap: {value: '{spacing.2}'}, top: {value: '{spacing.1}'}},
+          // A front-page section's heading, then its cards.
+          libraryIndex: {gap: {value: '{spacing.3}'}},
           hero: {
             gap: {value: '{spacing.1}'},
             inline: {value: '{spacing.1}'},
@@ -180,6 +182,7 @@ export default defineConfig({
           legend: {value: '{fontSizes.0.875}'},
           caption: {value: '{fontSizes.0.75}'},
           title: {value: '{fontSizes.1.5}'},
+          libraryIndex: {heading: {value: '{fontSizes.1}'}},
           dataGrid: {
             DEFAULT: {value: '{fontSizes.0.8}'},
             note: {value: '{fontSizes.0.85}'},
@@ -200,7 +203,8 @@ export default defineConfig({
         lineHeights: {
           badge: {value: '{lineHeights.1.4}'},
           docs: {value: '{lineHeights.1.5}'},
-          legend: {value: '{lineHeights.1.25}'}
+          legend: {value: '{lineHeights.1.25}'},
+          libraryIndex: {heading: {value: '{lineHeights.1.25}'}}
         },
         radii: {
           none: {value: '{borderWidths.0}'},
