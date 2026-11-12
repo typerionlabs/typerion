@@ -69,6 +69,7 @@ import {computeTableData, computeTableDisplay} from '#/sandbox/tables.ts';
 import {createTableSelections, type DroppedPicks} from '#/sandbox/tableSelection.ts';
 import type {TablePicks} from '#/sandbox/tableSelection.ts';
 import type {TextModuleParts} from '#/sandbox/textModule.ts';
+import {attachViewGestures} from '#/sandbox/viewGestures.ts';
 import type {ViewModuleParts} from '#/sandbox/viewModule.ts';
 import {applyViewTheme, mountView} from '#/sandbox/views.ts';
 import type {MountedView} from '#/sandbox/views.ts';
@@ -2738,6 +2739,7 @@ async function mountCellView(step: TypeScriptStep): Promise<ViewMount> {
     // After each mount, since writing a view's document drops its styles and listeners.
     packageStyles.attach(view.document);
     packageGlobals.attach(view);
+    attachViewGestures(view);
     return {kind: 'mounted', view};
   } catch (error) {
     viewByCell.delete(step.name);

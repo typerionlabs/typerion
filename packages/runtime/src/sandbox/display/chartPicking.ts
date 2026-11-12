@@ -145,7 +145,7 @@ export type ChartPicking = {
 const LONG_PRESS_MS = 400;
 
 /** A finger that moves this far, in CSS pixels, before the press settles is scrolling. */
-const PRESS_SLOP = 10;
+export const PRESS_SLOP = 10;
 
 /** A pointer that moves less than this between press and release clicked rather than dragged. */
 const CLICK_SLOP = 3;
