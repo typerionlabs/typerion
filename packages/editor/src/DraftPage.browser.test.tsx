@@ -776,6 +776,57 @@ test('a store that refuses says so after one try, and a failure that may pass is
   await vi.waitFor(() => expect(failedOpen.mock.calls.length).toBeGreaterThan(1), {timeout: RETRY_WAIT_MS});
 });
 
+test.each([
+  {name: 'a broken file', text: '---\ntyperion: 1\n---\n\n```ts {#a}\nexport const a = 1;\n'},
+  {name: 'a lone surrogate', text: '---\ntyperion: 1\n---\n\n```ts {#a}\nexport const a = "\uD800";\n'}
+])("a kept draft that doesn't read offers its text as it was kept, with $name", async ({text}) => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  const opened = await store.open(id);
+  await store.save(id, text, opened!.version);
+  const blobs: Blob[] = [];
+  const createUrl = vi.spyOn(URL, 'createObjectURL').mockImplementation(blob => {
+    blobs.push(blob as Blob);
+    return 'blob:kept-text';
+  });
+  try {
+    const screen = await render(
+      <Page
+        host={{...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}), store}}
+        queryClient={new QueryClient()}
+        id={id}
+      />
+    );
+    await screen.getByRole('button', {name: 'Download its text'}).click();
+    await vi.waitFor(() => expect(blobs).toHaveLength(1));
+    // A Blob keeps text as UTF-8, which has no lone surrogate, so one is kept as the replacement character.
+    expect(new Uint8Array(await blobs[0]!.arrayBuffer())).toEqual(new TextEncoder().encode(text));
+  } finally {
+    createUrl.mockRestore();
+    await store.remove(id);
+  }
+});
+
+test('a kept draft with no text to give offers no download', async () => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  const opened = await store.open(id);
+  await store.save(id, '', opened!.version);
+  try {
+    const screen = await render(
+      <Page
+        host={{...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}), store}}
+        queryClient={new QueryClient()}
+        id={id}
+      />
+    );
+    await expect.element(screen.getByRole('heading', {name: "This notebook can't be opened"})).toBeVisible();
+    await expect.element(screen.getByRole('button', {name: 'Download its text'})).not.toBeInTheDocument();
+  } finally {
+    await store.remove(id);
+  }
+});
+
 test('a notebook that is not here says so, with a way home', async () => {
   const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
 

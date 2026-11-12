@@ -1,7 +1,7 @@
 import {useQuery} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
-import {ButtonLink} from '@typerionlabs/ui';
+import {Button, ButtonLink} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 
@@ -244,6 +244,13 @@ function DraftEditor({
           <p>
             Its file doesn't read at line {read.problems[0].line}. {read.problems[0].message}
           </p>
+          {opening.text !== '' && (
+            <p>
+              <Button onPress={() => downloadNotebookText(opening.text, readKeptTitle(store, opening.id))}>
+                Download its text
+              </Button>
+            </p>
+          )}
         </div>
       </PageFrame>
     );
@@ -478,6 +485,11 @@ const saveProblem = css({fontSize: 'note', color: 'danger'});
 /*
  * Helpers.
  */
+
+/** The title the list kept for a draft, since a text that doesn't read can't name its own. */
+function readKeptTitle(store: NotebookStore, id: string): string {
+  return store.readKeptList().find(summary => summary.id === id)?.title ?? '';
+}
 
 function computeOpeningKey(
   id: string,
