@@ -140,6 +140,8 @@ const chromeTheme = EditorView.theme({
     '.cm-typerion-docs-actions button, .cm-typerion-references ul button, .cm-typerion-rename input': {
       minHeight: token.var('sizes.touchTarget')
     },
+    // A field's text at 16px or more, below which Safari on a phone zooms the page into it.
+    '.cm-typerion-rename input': {fontSize: token.var('fontSizes.field')},
     // Each name a box of its own, on lines as tall, so a finger never lands between two.
     '.cm-typerion-references-unlisted': {lineHeight: token.var('sizes.referenceName')},
     '.cm-typerion-references-unlisted button': {
