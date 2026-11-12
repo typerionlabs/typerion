@@ -91,7 +91,7 @@ export function ReadCodeBlock({source, language}: {source: string; language: Rea
       ref={hostRef}
       className={surface}
       tabIndex={0}
-      role="region"
+      role="group"
       aria-label={`${LANGUAGE_NAMES[language]} source`}
     >
       {renderSource(source, current?.tokens)}

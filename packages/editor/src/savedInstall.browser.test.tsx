@@ -337,7 +337,7 @@ test(
     expect(readExport('controls', 'seen')).toBe('7');
     const mode = page.getByRole('radiogroup', {name: 'Mode', exact: true});
     await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
-    await expect.element(page.getByRole('region', {name: 'TypeScript source', exact: true})).toBeVisible();
+    await expect.element(page.getByRole('group', {name: 'TypeScript source', exact: true})).toBeVisible();
     await expect.element(page.getByRole('slider', {name: 'Amount'})).not.toBeInTheDocument();
   },
   TEST_TIMEOUT_MS

@@ -105,7 +105,7 @@ test('keeps output-only, code-only and explicitly hidden choices distinct and us
   );
   await expect.element(screen.getByText('Default prose.', {exact: true})).toBeVisible();
   await expect
-    .element(screen.getByRole('region', {name: 'Markdown source'}))
+    .element(screen.getByRole('group', {name: 'Markdown source'}))
     .toHaveTextContent('Source only.');
   expect(screen.container.textContent).not.toContain('Hidden prose.');
   const errors = screen.getByRole('list', {name: 'Cell problems'});
@@ -122,12 +122,12 @@ test('keeps output-only, code-only and explicitly hidden choices distinct and us
   expect(getComputedStyle(hiddenFrame).overflow).toBe('hidden');
   expect(hiddenFrame.getBoundingClientRect().width).toBeLessThanOrEqual(1);
   await userEvent.click(screen.getByText('HTML', {exact: true}));
-  await expect.element(screen.getByRole('region', {name: 'HTML source'})).toBeVisible();
+  await expect.element(screen.getByRole('group', {name: 'HTML source'})).toBeVisible();
   await expect
-    .element(screen.getByRole('region', {name: 'HTML source'}))
+    .element(screen.getByRole('group', {name: 'HTML source'}))
     .toHaveTextContent('<p>Shell HTML</p>');
   await userEvent.click(screen.getByText('CSS', {exact: true}));
-  await expect.element(screen.getByRole('region', {name: 'CSS source'})).toBeVisible();
+  await expect.element(screen.getByRole('group', {name: 'CSS source'})).toBeVisible();
   expect(screen.container.querySelector('.cm-editor')).toBeNull();
 });
 
@@ -155,7 +155,7 @@ test('follows visible note references to hidden and code-only Markdown owners wi
   await expect
     .element(screen.getByRole('heading', {name: 'Source-only body heading'}))
     .not.toBeInTheDocument();
-  const source = screen.getByRole('region', {name: 'Markdown source'});
+  const source = screen.getByRole('group', {name: 'Markdown source'});
   await expect.element(source).toBeVisible();
   expect(source.element().textContent).toContain('Source-only body stays in source.');
   for (const root of screen.container.querySelectorAll('[data-text-prose]')) {

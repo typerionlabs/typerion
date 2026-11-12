@@ -33,14 +33,14 @@ const REPLACEMENT = 'export const next = "新しい 🪐";\r\n';
 test('late real highlighting preserves source and geometry, and cannot revive replaced or retired code', async () => {
   onTestFinished(() => loading.gate.resolve());
   const screen = await render(<ReadCodeBlock source={SOURCE} language="ts" />);
-  const region = screen.getByRole('region', {name: 'TypeScript source'}).element() as HTMLElement;
-  const code = region.querySelector('code')!;
+  const block = screen.getByRole('group', {name: 'TypeScript source'}).element() as HTMLElement;
+  const code = block.querySelector('code')!;
   await expect.poll(() => loading.state.requested).toBe(true);
   await document.fonts.ready;
   expect(code.textContent).toBe(SOURCE);
   expect(code.querySelector('span')).toBeNull();
-  expect(region.querySelector('img, script')).toBeNull();
-  const before = region.getBoundingClientRect();
+  expect(block.querySelector('img, script')).toBeNull();
+  const before = block.getBoundingClientRect();
 
   const replaced = await render(<ReadCodeBlock source="const old = 1;" language="ts" />);
   const retired = await render(<ReadCodeBlock source="const retired = 2;" language="ts" />);
@@ -60,8 +60,8 @@ test('late real highlighting preserves source and geometry, and cannot revive re
   expect(replacementCode.textContent).toBe(REPLACEMENT);
   expect(retiredCode.textContent).toBe('const retired = 2;');
   expect(retiredCode.querySelector('span')).toBeNull();
-  expect(region.querySelector('img, script')).toBeNull();
-  expect(region.getBoundingClientRect().height).toBe(before.height);
+  expect(block.querySelector('img, script')).toBeNull();
+  expect(block.getBoundingClientRect().height).toBe(before.height);
 });
 
 test('parsed server source preserves CRLF through offscreen hydration and real highlighting', async () => {
@@ -76,25 +76,25 @@ test('parsed server source preserves CRLF through offscreen hydration and real h
   const node = <ReadCodeBlock source={SOURCE} language="ts" />;
   container.innerHTML = renderToString(node);
   document.body.append(container);
-  const region = container.querySelector('pre')!;
-  const code = region.querySelector('code')!;
-  expect(region.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+  const block = container.querySelector('pre')!;
+  const code = block.querySelector('code')!;
+  expect(block.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
   expect(code.textContent).toBe(SOURCE);
   expect(code.querySelector('img, script')).toBeNull();
-  const before = region.getBoundingClientRect().height;
+  const before = block.getBoundingClientRect().height;
   const hydrationErrors: unknown[] = [];
   await runAct(() => {
     root = hydrateRoot(container, node, {onRecoverableError: error => hydrationErrors.push(error)});
   });
-  await waitForVisibility(region, 'hidden');
+  await waitForVisibility(block, 'hidden');
   expect(code.textContent).toBe(SOURCE);
   expect(hydrationErrors).toEqual([]);
   loading.gate.resolve();
-  region.scrollIntoView();
+  block.scrollIntoView();
   await expect.poll(() => code.querySelector('span')).not.toBeNull();
   expect(code.textContent).toBe(SOURCE);
   expect(code.querySelector('img, script')).toBeNull();
-  expect(region.getBoundingClientRect().height).toBe(before);
+  expect(block.getBoundingClientRect().height).toBe(before);
 });
 
 test.each<{language: ReadCodeLanguage; source: string}>([
@@ -123,8 +123,8 @@ test('native selection and keyboard scrolling work without an editing surface', 
       <ReadCodeBlock source={source} language="ts" />
     </div>
   );
-  const region = screen.getByRole('region', {name: 'TypeScript source'}).element() as HTMLElement;
-  const code = region.querySelector('code')!;
+  const block = screen.getByRole('group', {name: 'TypeScript source'}).element() as HTMLElement;
+  const code = block.querySelector('code')!;
   await expect.poll(() => code.querySelector('span')).not.toBeNull();
   const selection = window.getSelection()!;
   onTestFinished(() => selection.removeAllRanges());
@@ -134,11 +134,11 @@ test('native selection and keyboard scrolling work without an editing surface', 
   selection.addRange(range);
   expect(selection.toString()).toBe(source);
   selection.removeAllRanges();
-  expect(region.scrollWidth).toBeGreaterThan(region.clientWidth);
-  region.focus();
-  await expect.element(region).toHaveFocus();
+  expect(block.scrollWidth).toBeGreaterThan(block.clientWidth);
+  block.focus();
+  await expect.element(block).toHaveFocus();
   await userEvent.keyboard('{ArrowRight}');
-  await expect.poll(() => region.scrollLeft).toBeGreaterThan(0);
+  await expect.poll(() => block.scrollLeft).toBeGreaterThan(0);
   expect(code.textContent).toBe(source);
 });
 
@@ -148,12 +148,12 @@ test('off-screen source stays plain until its real viewport reveal', async () =>
       <ReadCodeBlock source={SOURCE} language="ts" />
     </div>
   );
-  const region = screen.getByRole('region', {name: 'TypeScript source'}).element();
-  const code = region.querySelector('code')!;
-  await waitForVisibility(region, 'hidden');
+  const block = screen.getByRole('group', {name: 'TypeScript source'}).element();
+  const code = block.querySelector('code')!;
+  await waitForVisibility(block, 'hidden');
   expect(code.textContent).toBe(SOURCE);
   expect(code.querySelector('span')).toBeNull();
-  region.scrollIntoView();
+  block.scrollIntoView();
   await expect.poll(() => code.querySelector('span')).not.toBeNull();
   expect(code.textContent).toBe(SOURCE);
 });

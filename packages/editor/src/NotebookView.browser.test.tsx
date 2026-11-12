@@ -841,7 +841,7 @@ test(
       .poll(readSavedCells, {timeout: LOAD_TIMEOUT_MS})
       .toEqual(notebook.cells.map(cell => ({...cell, read: ['code']})));
     await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
-    const code = screen.getByRole('region', {name: 'TypeScript source', exact: true});
+    const code = screen.getByRole('group', {name: 'TypeScript source', exact: true});
     await expect.element(code).toBeVisible();
     expect(code.element().textContent).toBe(SLIDER_SOURCE);
     await expect.element(screen.getByRole('slider', {name: 'Amount'})).not.toBeInTheDocument();
