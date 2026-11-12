@@ -2,7 +2,7 @@ import '#/index.css';
 import type {TableMatch, TablePage, TableQuery} from '@typerionlabs/runtime';
 import axe from 'axe-core';
 import {act} from 'react';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
@@ -79,6 +79,15 @@ const PHONE_WIDTH = 390;
 const PHONE_HEIGHT = 844;
 
 const DESKTOP_WIDTH = 1280;
+
+/** The narrowest phone the editor lays out for. */
+const NARROW_PHONE_WIDTH = 320;
+
+/** A whole-pixel inset keeps hit testing from rounding onto the neighbouring target. */
+const HIT_EDGE_INSET_PX = 1;
+
+/** A header name's inset from its cell's edge, `table.inline`, where the values under it start. */
+const NAME_INSET_PX = 12;
 
 /** A sort button's one-line height, `control.sm`. */
 const SORT_BUTTON_HEIGHT_PX = 28;
@@ -176,12 +185,10 @@ test(
     await userEvent.keyboard('{Enter}');
     const descendingRows = [originalRows[1], originalRows[0], originalRows[2]];
     await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual(descendingRows);
-    await userEvent.click(table.getByRole('button', {name: 'Filter', exact: true}));
-    const filters = screen.getByRole('dialog', {name: "Filter the table's rows"});
-    await expect.element(filters).toBeVisible();
-    const filterAxe = await axe.run(filters.element());
-    const rangeLegend = filters.element().querySelector('legend')?.textContent?.trim();
-    await userEvent.fill(filters.getByRole('textbox', {name: 'At least', exact: true}), '20');
+    const rangePanel = await openColumnOptions(table, whitespaceLabel);
+    const filterAxe = await axe.run(rangePanel.element());
+    const rangeName = rangePanel.element().getAttribute('aria-label');
+    await userEvent.fill(rangePanel.getByRole('textbox', {name: 'From', exact: true}), '20');
     await userEvent.keyboard('{Escape}');
     await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual([originalRows[1], originalRows[0]]);
     const rangeMarker = table.getByRole('list', {name: 'Filters'});
@@ -189,8 +196,8 @@ test(
     const rangeRemoval = rangeMarker.getByRole('button').element().getAttribute('aria-label');
     await userEvent.click(rangeMarker.getByRole('button'));
     await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual(descendingRows);
-    await userEvent.click(table.getByRole('button', {name: 'Filter', exact: true}));
-    await userEvent.fill(filters.getByRole('textbox', {name: emptyLabel, exact: true}), 'ir');
+    const textPanel = await openColumnOptions(table, emptyLabel);
+    await userEvent.fill(textPanel.getByRole('textbox', {name: 'Contains', exact: true}), 'ir');
     await userEvent.keyboard('{Escape}');
     await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual([originalRows[1]]);
     const textMarker = table.getByRole('list', {name: 'Filters'});
@@ -198,8 +205,8 @@ test(
     const textRemoval = textMarker.getByRole('button').element().getAttribute('aria-label');
     await userEvent.click(textMarker.getByRole('button'));
     await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual(descendingRows);
-    await userEvent.click(table.getByRole('button', {name: 'Filter', exact: true}));
-    await userEvent.fill(filters.getByRole('textbox', {name: 'name', exact: true}), 'milo');
+    const namePanel = await openColumnOptions(table, 'name');
+    await userEvent.fill(namePanel.getByRole('textbox', {name: 'Contains', exact: true}), 'milo');
     await userEvent.keyboard('{Escape}');
     await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual([originalRows[0]]);
     expect(
@@ -214,7 +221,7 @@ test(
     await expect.element(whitespaceHeader).toHaveAccessibleName(whitespaceLabel);
     await expect.element(sortButton(2)).toHaveAccessibleName('name');
     expect(emptyLabel).not.toBe(whitespaceLabel);
-    expect(rangeLegend).toBe(whitespaceLabel);
+    expect(rangeName).toBe(`Column ${whitespaceLabel}`);
     expect(rangeDescription).toContain(whitespaceLabel);
     expect(rangeRemoval).toContain(whitespaceLabel);
     expect(textDescription).toContain(emptyLabel);
@@ -258,9 +265,8 @@ test(
       ['birch', '30', 'nora', 'east'],
       ['cedar', '20', 'milo', 'west']
     ]);
-    await userEvent.click(table.getByRole('button', {name: 'Filter', exact: true}));
-    const filters = screen.getByRole('dialog', {name: "Filter the table's rows"});
-    await userEvent.fill(filters.getByRole('textbox', {name: 'Column 1', exact: true}), 'north');
+    const panel = await openColumnOptions(table, 'Column 1');
+    await userEvent.fill(panel.getByRole('textbox', {name: 'Contains', exact: true}), 'north');
     await userEvent.keyboard('{Escape}');
     await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual([['ash', '10', 'ari', 'north']]);
   },
@@ -288,13 +294,16 @@ test(
     await runPlanets(screen.getByRole);
     const table = screen.getByRole('group', {name: 'Table of cell planets'});
     const reader = screen.getByRole('region', {name: 'Output of cell reader'});
-    await userEvent.click(screen.getByRole('button', {name: 'Filter'}));
-    await userEvent.fill(screen.getByRole('textbox', {name: 'parity'}), 'even');
+    const panel = await openColumnOptions(table, 'parity');
+    await userEvent.fill(panel.getByRole('textbox', {name: 'Contains'}), 'even');
     await userEvent.keyboard('{Escape}');
     await waitForText(table, /Rows 1–10 of 10,001 \(20,002 in all\)/);
+    const scroller = readScroller(table);
+    // The table fits its box, so the options' button that takes focus back brings no sideways scroll.
+    expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
 
-    await userEvent.click(screen.getByRole('checkbox', {name: 'Select all rows'}), {force: true});
-    await waitForText(table, /10,001 selected/);
+    await pressChoice(screen.getByRole('checkbox', {name: 'Select all rows'}));
+    await expect.element(readSelectionStatus(table)).toHaveTextContent('10,001 selected');
     await waitForText(reader, /count10001/);
     await expect.element(screen.getByRole('checkbox', {name: 'Select p00'})).toBeChecked();
     await userEvent.click(screen.getByRole('checkbox', {name: 'Select p00'}), {force: true});
@@ -485,9 +494,9 @@ test(
     const runtime = createFakeRuntime();
     const screen = await render(<TableHarness table={runtime.display(1, 23)} onQuery={runtime.onQuery} />);
     const table = screen.getByRole('group', {name: 'Table of cell planets'});
-    await userEvent.click(screen.getByRole('button', {name: 'Filter'}));
+    const panel = await openColumnOptions(table, 'name');
 
-    await userEvent.type(screen.getByRole('textbox', {name: 'name'}), 'p2');
+    await userEvent.type(panel.getByRole('textbox', {name: 'Contains'}), 'p2');
     await userEvent.keyboard('{Escape}');
 
     await waitForText(table, /name has “p2”/);
@@ -654,14 +663,225 @@ test(
 );
 
 test(
-  'a number typed into a filter counts when Escape closes the filters',
+  "a column's options open one at a time in place, take focus, and give it back to their button on Escape",
   async () => {
     const runtime = createFakeRuntime();
     const screen = await render(<TableHarness table={runtime.display(1, 23)} onQuery={runtime.onQuery} />);
     const table = screen.getByRole('group', {name: 'Table of cell planets'});
-    await userEvent.click(screen.getByRole('button', {name: 'Filter'}));
+    const nameButton = table.getByRole('button', {name: 'Options for column name'});
 
-    await userEvent.type(screen.getByRole('textbox', {name: 'At least'}), '20');
+    const namePanel = await openColumnOptions(table, 'name');
+    await expect.element(nameButton).toHaveAttribute('aria-expanded', 'true');
+    await expect.element(namePanel.getByRole('textbox', {name: 'Contains'})).toHaveFocus();
+    const massPanel = await openColumnOptions(table, 'mass');
+    await expect.element(namePanel).not.toBeInTheDocument();
+    await expect.element(massPanel.getByRole('textbox', {name: 'From'})).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+
+    await expect.element(massPanel).not.toBeInTheDocument();
+    await expect.element(table.getByRole('button', {name: 'Options for column mass'})).toHaveFocus();
+    expect((await axe.run(table.element())).violations).toEqual([]);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  "a column's header is named by its sort button's words, with its rank under several sorts, never by its options",
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(<TableHarness table={runtime.display(1, 23)} onQuery={runtime.onQuery} />);
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    await waitForText(table, /Rows 1–10 of 23/);
+
+    await expect.element(table.getByRole('columnheader', {name: 'name', exact: true})).toBeVisible();
+    await userEvent.click(table.getByRole('button', {name: 'name', exact: true}));
+    await userEvent.keyboard('{Shift>}');
+    await userEvent.click(table.getByRole('button', {name: 'mass', exact: true}));
+    await userEvent.keyboard('{/Shift}');
+
+    await expect
+      .element(table.getByRole('columnheader', {name: /^mass ?, sort 2, ascending$/}))
+      .toBeVisible();
+    await expect
+      .element(table.getByRole('columnheader', {name: /^name ?, sort 1, ascending$/}))
+      .toBeVisible();
+  },
+  TEST_TIMEOUT_MS
+);
+
+for (const width of [DESKTOP_WIDTH, NARROW_PHONE_WIDTH]) {
+  test(
+    `at ${width} px a header's controls each take their own press, with focus on any of them`,
+    async () => {
+      await page.viewport(width, PHONE_HEIGHT);
+      onTestFinished(() => page.viewport(DESKTOP_WIDTH, PHONE_HEIGHT));
+      const runtime = createFakeRuntime();
+      const onMatch = vi.fn<(match: TableMatch) => PickOutcome>(() => 'sent');
+      const screen = await render(
+        <TableHarness
+          table={runtime.display(1, 23, 'many')}
+          onQuery={runtime.onQuery}
+          onRuntimeMatch={onMatch}
+        />
+      );
+      const table = screen.getByRole('group', {name: 'Table of cell planets'});
+      await waitForText(table, /Rows 1–10 of 23/);
+      const options = table.getByRole('button', {name: 'Options for column mass'}).element() as HTMLElement;
+      options.focus();
+      const scroller = readScroller(table);
+      const optionsBox = options.getBoundingClientRect();
+      const scrollerBox = scroller.getBoundingClientRect();
+      expect(optionsBox.left).toBeGreaterThanOrEqual(scrollerBox.left);
+      expect(optionsBox.right).toBeLessThanOrEqual(scrollerBox.right);
+
+      const headerPick = screen.getByRole('checkbox', {name: 'Select all rows'}).element();
+      const label = headerPick.closest('label');
+      const cell = headerPick.closest('th');
+      if (label === null || cell === null) {
+        throw new Error('The header pick has no label or cell.');
+      }
+      const box = label.getBoundingClientRect();
+      expect(
+        label.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
+      ).toBe(true);
+      const inputBox = headerPick.getBoundingClientRect();
+      const cellBox = cell.getBoundingClientRect();
+      expect(inputBox.left).toBeGreaterThanOrEqual(cellBox.left);
+      expect(inputBox.right).toBeLessThanOrEqual(cellBox.right);
+      const nameSort = table.getByRole('button', {name: 'name', exact: true}).element();
+      const sortBox = nameSort.getBoundingClientRect();
+      const sortEdge = {x: sortBox.left + HIT_EDGE_INSET_PX, y: sortBox.top + sortBox.height / 2};
+      expect(nameSort.contains(document.elementFromPoint(sortEdge.x, sortEdge.y))).toBe(true);
+      await userEvent.click(nameSort, {position: {x: HIT_EDGE_INSET_PX, y: sortBox.height / 2}});
+
+      await expect
+        .element(table.getByRole('columnheader', {name: 'name'}))
+        .toHaveAttribute('aria-sort', 'ascending');
+      expect(onMatch).not.toHaveBeenCalled();
+      await pressChoice(screen.getByRole('checkbox', {name: 'Select all rows'}));
+      await vi.waitFor(() => expect(onMatch).toHaveBeenCalledOnce());
+    },
+    TEST_TIMEOUT_MS
+  );
+}
+
+test(
+  "a column's options keep the header row's height, and each name where the values under it start",
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(
+      <>
+        <TableHarness table={runtime.display(1, 23)} onQuery={runtime.onQuery} />
+        <TableHarness table={createFakeRuntime().display(2, 3)} onQuery={runtime.onQuery} />
+      </>
+    );
+    const [withOptions, without] = screen.getByRole('group', {name: 'Table of cell planets'}).elements();
+    const readHeader = (table: Element | undefined) =>
+      table?.querySelector('thead tr')?.getBoundingClientRect();
+    await vi.waitFor(() =>
+      expect(withOptions?.querySelector('[aria-label="Options for column name"]')).not.toBeNull()
+    );
+    expect(without?.querySelector('[aria-label^="Options for column"]')).toBeNull();
+
+    expect(readHeader(withOptions)?.height).toBe(readHeader(without)?.height);
+    const readEndPadding = (table: Element | undefined) =>
+      getComputedStyle(table?.querySelector('thead th[data-align] button') ?? document.body).paddingInlineEnd;
+    // Beside the options the name's end room goes, and with none the name keeps it.
+    expect(readEndPadding(withOptions)).toBe('0px');
+    expect(readEndPadding(without)).toBe(`${NAME_INSET_PX}px`);
+    for (const table of [withOptions, without]) {
+      const cell = table?.querySelector('thead th[data-align]');
+      const name = cell?.querySelector('button span[id]');
+      expect((name?.getBoundingClientRect().left ?? 0) - (cell?.getBoundingClientRect().left ?? 0)).toBe(
+        NAME_INSET_PX
+      );
+    }
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  "a sorted column's rank keeps its room beside the column's options",
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(<TableHarness table={runtime.display(1, 23)} onQuery={runtime.onQuery} />);
+    const withOptions = screen.getByRole('group', {name: 'Table of cell planets'}).element();
+    const group = screen.getByRole('group', {name: 'Table of cell planets'});
+    await userEvent.click(group.getByRole('button', {name: 'name', exact: true}));
+    await userEvent.keyboard('{Shift>}');
+    await userEvent.click(group.getByRole('button', {name: 'mass', exact: true}));
+    await userEvent.keyboard('{/Shift}');
+    // The name column's mark sits after its name, on the side its options take.
+    const nameCell = withOptions.querySelectorAll('thead th[data-align]')[0];
+    await vi.waitFor(() => expect(nameCell?.getAttribute('aria-labelledby')).toContain('-rank'));
+    const mark = nameCell?.querySelector('button [aria-hidden="true"]')?.getBoundingClientRect();
+    const chevron = nameCell
+      ?.querySelector('[aria-label="Options for column name"]')
+      ?.getBoundingClientRect();
+    expect((chevron?.left ?? 0) - (mark?.right ?? 0)).toBeGreaterThan(0);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Hide takes a column out of the table until Show all, and the last column shown stays',
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(<TableHarness table={runtime.display(1, 23)} onQuery={runtime.onQuery} />);
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    await waitForText(table, /Rows 1–10 of 23/);
+
+    await userEvent.click((await openColumnOptions(table, 'mass')).getByRole('button', {name: 'Hide'}));
+
+    await waitForText(table, /1 column hidden/);
+    expect(readHeaders(table)).toEqual(['name']);
+    expect(readCells(table, 0)).toEqual(['p00']);
+    await expect.element(table.getByRole('button', {name: 'Options for column name'})).toHaveFocus();
+    const lastPanel = await openColumnOptions(table, 'name');
+    await expect.element(lastPanel.getByRole('button', {name: 'Hide'})).toBeDisabled();
+    await userEvent.click(lastPanel.getByRole('button', {name: 'Done'}));
+    await userEvent.click(table.getByRole('button', {name: 'Show all'}));
+
+    expect(readHeaders(table)).toEqual(['name', 'mass']);
+    expect(readCells(table, 0)).toEqual(['p00', '0']);
+    await expect.element(table.getByText('1 column hidden')).not.toBeInTheDocument();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  "the header row keeps its height with a column's options open or closed, and with a filter or without",
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(<TableHarness table={runtime.display(1, 23)} onQuery={runtime.onQuery} />);
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    await waitForText(table, /Rows 1–10 of 23/);
+    const header = table.element().querySelector('thead tr');
+    if (header === null) {
+      throw new Error('The table has no header row.');
+    }
+    const closed = header.getBoundingClientRect().height;
+
+    const panel = await openColumnOptions(table, 'name');
+    expect(header.getBoundingClientRect().height).toBe(closed);
+    await userEvent.type(panel.getByRole('textbox', {name: 'Contains'}), 'p2');
+    await userEvent.keyboard('{Escape}');
+    await waitForText(table, /name has “p2”/);
+
+    expect(header.getBoundingClientRect().height).toBe(closed);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  "a number typed into a filter counts when Escape closes the column's options",
+  async () => {
+    const runtime = createFakeRuntime();
+    const screen = await render(<TableHarness table={runtime.display(1, 23)} onQuery={runtime.onQuery} />);
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    const panel = await openColumnOptions(table, 'mass');
+
+    await userEvent.type(panel.getByRole('textbox', {name: 'From'}), '20');
     await userEvent.keyboard('{Escape}');
 
     await waitForText(table, /mass ≥ 20/);
@@ -688,7 +908,8 @@ test(
     await userEvent.click(screen.getByRole('button', {name: 'Next page'}));
     await expect.element(screen.getByRole('radio', {name: 'Select p10'})).toBeInTheDocument();
 
-    (screen.getByRole('button', {name: 'mass'}).element() as HTMLElement).focus();
+    // The header's last control, the last column's options, comes just before the rows.
+    (screen.getByRole('button', {name: 'Options for column mass'}).element() as HTMLElement).focus();
     await userEvent.keyboard('{Tab}');
 
     expect(document.activeElement?.getAttribute('type')).toBe('radio');
@@ -770,6 +991,56 @@ test('fine table picks keep only their glyph and existing cell padding in the la
 /*
  * Helpers.
  */
+
+/**
+ * Opens the options of the column named `label` and waits for them to show.
+ * @sideEffect Presses the column's options button.
+ */
+async function openColumnOptions(table: Locator, label: string): Promise<Locator> {
+  await userEvent.click(table.getByRole('button', {name: `Options for column ${label}`, exact: true}));
+  const panel = table.getByRole('group', {name: `Column ${label}`, exact: true});
+  await expect.element(panel).toBeVisible();
+  return panel;
+}
+
+/** The names a table's header shows, past its column of picks. */
+function readHeaders(table: Locator): readonly string[] {
+  return [...table.element().querySelectorAll('thead th[data-align]')].map(
+    header => header.querySelector('button')?.textContent?.trim() ?? ''
+  );
+}
+
+/** The values a row of the page shows, past its pick. */
+function readCells(table: Locator, rowIndex: number): readonly string[] {
+  const row = table.element().querySelectorAll('tbody tr')[rowIndex];
+  return [...(row?.querySelectorAll('td[data-align]') ?? [])].map(cell => cell.textContent ?? '');
+}
+
+/** The scroll box a table's rows scroll sideways in. */
+function readScroller(table: Locator): HTMLElement {
+  const scroller = table.element().querySelector('[aria-busy]');
+  if (!(scroller instanceof HTMLElement)) {
+    throw new Error('The table has no scroll box.');
+  }
+  return scroller;
+}
+
+/** The status that says how many rows are picked: the words a reader sees, not their sizer. */
+function readSelectionStatus(table: Locator): Locator {
+  return table.getByRole('status').last();
+}
+
+/**
+ * Presses a pick where a person does, on the choice's visible box, never on its hidden native input.
+ * @sideEffect Presses the pick.
+ */
+async function pressChoice(choice: Locator): Promise<void> {
+  const label = choice.element().closest('label');
+  if (label === null) {
+    throw new Error('The pick has no label to press.');
+  }
+  await userEvent.click(page.elementLocator(label));
+}
 
 /** @sideEffect Runs the notebook once its check is in. */
 async function runPlanets(getByRole: (role: string, options: {name: string}) => Locator): Promise<void> {

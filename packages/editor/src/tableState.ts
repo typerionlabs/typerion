@@ -290,6 +290,11 @@ export function describeDropped(droppedCount: number): string {
     : `${formatCount(droppedCount)} selected rows are no longer in the table.`;
 }
 
+/** How many columns the reader hid, as the marker that shows them all again says. */
+export function describeHiddenColumns(hiddenCount: number): string {
+  return hiddenCount === 1 ? '1 column hidden' : `${formatCount(hiddenCount)} columns hidden`;
+}
+
 /** What the footer says of the rows: which ones show, of how many, and how many were kept. */
 export function describeRows(rowCount: number, totalCount: number, ask: TableAsk): string {
   if (totalCount === 0) {
@@ -322,11 +327,11 @@ export function checkIsPaged(rowCount: number, ask: TableAsk): boolean {
 export function computeTableChrome(
   totalCount: number,
   columnCount: number
-): {readonly isSearchShown: boolean; readonly isFilterShown: boolean; readonly isPageSizeShown: boolean} {
+): {readonly isSearchShown: boolean; readonly isColumnMenuShown: boolean; readonly isPageSizeShown: boolean} {
   const isLong = totalCount > SMALL_TABLE_ROWS;
   return {
     isSearchShown: isLong,
-    isFilterShown: isLong || columnCount > SMALL_TABLE_COLUMNS,
+    isColumnMenuShown: isLong || columnCount > SMALL_TABLE_COLUMNS,
     isPageSizeShown: isLong
   };
 }

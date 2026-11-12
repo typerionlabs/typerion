@@ -21,6 +21,8 @@ export {DatePicker, DateRangePicker} from '#/DatePicker.tsx';
 export type {DatePickerProps, DateRangePickerProps} from '#/DatePicker.tsx';
 export {AlertDialog, Dialog} from '#/Dialog.tsx';
 export type {AlertDialogProps, DialogProps} from '#/Dialog.tsx';
+export {DisclosureButton} from '#/DisclosureButton.tsx';
+export type {DisclosureButtonProps} from '#/DisclosureButton.tsx';
 export {EARLY_INPUT_SCRIPT} from '#/earlyInput.ts';
 export type {ChosenFile, FileCount} from '#/fileChoice.ts';
 export {FileField} from '#/FileField.tsx';

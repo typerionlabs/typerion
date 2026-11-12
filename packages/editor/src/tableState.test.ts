@@ -7,6 +7,7 @@ import {
   computeNextSorting,
   computeTableQuery,
   describeFilter,
+  describeHiddenColumns,
   describeMatchedSelection,
   describeRows,
   describeSelection,
@@ -159,4 +160,9 @@ test("the footer's messages read as sentences, each with one full stop", () => {
   expect(joinSentences(['2 selected', '1 selected row is no longer in the table.', undefined, ''])).toBe(
     '2 selected. 1 selected row is no longer in the table.'
   );
+});
+
+test('a hidden column is counted in words, one alone and several with their digits grouped', () => {
+  expect(describeHiddenColumns(1)).toBe('1 column hidden');
+  expect(describeHiddenColumns(1200)).toBe('1,200 columns hidden');
 });

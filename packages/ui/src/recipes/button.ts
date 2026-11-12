@@ -44,6 +44,9 @@ const INSERT_ACTIVE = {color: 'accent', borderColor: 'accent'} as const;
 /** A menu or popover opened over the page, unlike a disclosure, which shows its content in place. */
 const OPENS_POPUP = '&[aria-haspopup]:not([aria-haspopup="false"])';
 
+/** A disclosure that shows its content, or whose content holds a setting. */
+const DISCLOSURE_ACTIVE = '&:is([aria-expanded="true"], [data-set])';
+
 /*
  * Recipes.
  */
@@ -138,6 +141,14 @@ export const buttonRecipe = defineRecipe({
         _expanded: expandedFeedback(INLINE_PRESSED_BACKGROUND),
         _focusVisible: ACTIVE_LOOK,
         '[data-open] > &': ACTIVE_LOOK
+      },
+      // A disclosure's glyph alone: muted at rest, in the accent while what it shows is open or holds a
+      // setting. Not the pressed fill, which marks only what opens over the page.
+      disclosure: {
+        color: 'text.muted',
+        backgroundColor: 'transparent',
+        borderColor: 'transparent',
+        [DISCLOSURE_ACTIVE]: {color: 'accent'}
       }
     },
     size: {

@@ -7,6 +7,8 @@ export const checkboxRecipe = defineSlotRecipe({
   slots: ['root', 'box', 'mark', 'label'],
   base: {
     root: {
+      // Positioned, so React Aria's hidden input lies inside the choice, not where the page puts it.
+      position: 'relative',
       display: 'flex',
       alignItems: 'center',
       gap: 'choice.gap',
@@ -19,7 +21,6 @@ export const checkboxRecipe = defineSlotRecipe({
       _disabled: {color: 'text.muted', _highContrast: {color: 'text.disabled'}},
       // A hidden label keeps its layout width while a finger reaches past it.
       _pointerCoarse: {
-        position: 'relative',
         minHeight: 'touchTarget',
         _after: {
           content: '""',

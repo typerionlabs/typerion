@@ -93,7 +93,9 @@ export default defineConfig({
             gap: {value: '{spacing.1.6}'},
             block: {value: '{spacing.1.2}'},
             inline: {value: '{spacing.3}'},
-            mark: {value: '{spacing.1}'}
+            mark: {value: '{spacing.1}'},
+            // Between a header's name and its column's options, the PoC's 0.15rem to the nearest step.
+            options: {value: '{spacing.0.5}'}
           },
           legend: {
             column: {value: '{spacing.4}'},

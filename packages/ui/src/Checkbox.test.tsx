@@ -14,6 +14,34 @@ afterEach(async () => {
   await emulateReaderMode('light');
 });
 
+test('a checkbox keeps its hidden input inside the choice, and its box where it was', async () => {
+  const screen = await render(
+    <div style={{display: 'flex', width: '320px'}}>
+      <span style={{width: '120px'}}>Before</span>
+      <Checkbox isSelected={false} onChange={() => undefined}>
+        Moons
+      </Checkbox>
+    </div>
+  );
+  const input = screen.getByRole('checkbox', {name: 'Moons'}).element();
+  const label = input.closest('label');
+  const box = label?.querySelector('.ty-checkbox__box');
+  if (label === null || box === null || box === undefined) {
+    throw new Error('The checkbox has no label or box.');
+  }
+  const labelBox = label.getBoundingClientRect();
+  const inputBox = input.getBoundingClientRect();
+  const drawn = box.getBoundingClientRect();
+
+  expect(inputBox.left).toBeGreaterThanOrEqual(labelBox.left);
+  expect(inputBox.right).toBeLessThanOrEqual(labelBox.right);
+  expect(inputBox.top).toBeGreaterThanOrEqual(labelBox.top);
+  expect(inputBox.bottom).toBeLessThanOrEqual(labelBox.bottom);
+  // The drawn box starts the choice, past what comes before it, as it always has.
+  expect(drawn.left - labelBox.left).toBe(0);
+  expect(labelBox.left).toBe(screen.getByText('Before').element().getBoundingClientRect().right);
+});
+
 test('in forced colors, a disabled checkbox draws its box apart from an enabled one', async () => {
   await emulateReaderMode('forced colors');
   const screen = await render(

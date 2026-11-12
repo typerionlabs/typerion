@@ -3,26 +3,24 @@ import {
   Button,
   Checkbox,
   closeGlyph,
+  DisclosureButton,
   Icon,
   IconButton,
   NativeButton,
   NativeIconButton,
   nextGlyph,
   NativeSelect,
-  NumberField,
-  Popover,
-  PopoverTrigger,
   previousGlyph,
   Radio,
   RadioGroup,
   SearchField,
   sortAscendingGlyph,
-  sortDescendingGlyph,
-  TextField
+  sortDescendingGlyph
 } from '@typerionlabs/ui';
-import {useEffect, useEffectEvent, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
 import type {ComponentProps, CSSProperties, KeyboardEvent, PointerEvent, ReactNode, RefObject} from 'react';
 
+import {ColumnPanel} from '#/ColumnPanel.tsx';
 import type {TablePicks} from '#/runStates.ts';
 import {
   checkIsFirstPage,
@@ -36,6 +34,7 @@ import {
   describeDropped,
   describeFilter,
   describeMatchedSelection,
+  describeHiddenColumns,
   describePage,
   describeRows,
   describeSelection,
@@ -66,6 +65,23 @@ export type TableDisplay = Extract<DisplayValue, {kind: 'table'}>;
 
 /** Whether a press acts on its own row or column, or reaches from the last one, as Shift does. */
 type PressReach = 'one' | 'add';
+
+/** A table's column options: the one open, the columns shown, and the reader's changes to them. */
+type ColumnOptions = {
+  readonly panelId: string;
+  readonly shown: readonly ShownColumn[];
+  readonly hiddenCount: number;
+  readonly open: TableDisplay['columns'][number] | undefined;
+  readonly toggle: (columnName: string) => void;
+  readonly close: () => void;
+  readonly hide: (columnName: string) => void;
+  readonly showAll: () => void;
+  readonly computeTriggerId: (columnName: string) => string;
+  readonly label: string;
+};
+
+/** A column the reader hasn't hidden, with its place in each row. */
+type ShownColumn = {readonly column: TableDisplay['columns'][number]; readonly index: number};
 
 /** The page on screen, with the ask it answers, so the footer always says what the rows are. */
 type ShownPage = {
@@ -110,6 +126,8 @@ const TYPING_REST_MS = 200;
 const AUTO_FREEZE_SHARE = 0.4;
 
 const NO_FREEZE: Freeze = {isFrozen: false, start: 0};
+
+const NO_HIDDEN: ReadonlySet<string> = new Set();
 
 /** Where a frozen first column of values stays, past the column of picks before it. */
 const FROZEN_START_VAR = '--frozen-start';
@@ -222,6 +240,7 @@ function ShapedTable({
     pick(shown.page.rowPoints.map(pointId));
   };
   const isToolbarShown = checkIsToolbarShown(chrome, besideSearch);
+  const options = useColumnOptions(table, label);
 
   return (
     <div className={dataTable} role="group" aria-label={label}>
@@ -236,17 +255,21 @@ function ShapedTable({
             />
           )}
           {besideSearch}
-          {chrome.isFilterShown && (
-            <FilterPopover
-              table={table}
-              columnLabels={columnLabels}
-              filters={draft.filters}
-              onFilter={setFilter}
-            />
-          )}
-          <FilterMarkers filters={ask.filters} columnLabels={columnLabels} onRemove={removeFilter} />
+          <FilterMarkers
+            filters={ask.filters}
+            columnLabels={columnLabels}
+            hiddenCount={options.hiddenCount}
+            onRemove={removeFilter}
+            onShowAll={options.showAll}
+          />
         </div>
       )}
+      <OpenColumnPanel
+        options={options}
+        columnLabels={columnLabels}
+        filters={draft.filters}
+        onFilter={setFilter}
+      />
       <div
         ref={scrollRef}
         className={tableScroll}
@@ -266,6 +289,8 @@ function ShapedTable({
           <table className={tableStyle}>
             <TableHead
               table={table}
+              columns={options.shown}
+              options={chrome.isColumnMenuShown ? {...options, filters: draft.filters} : undefined}
               selectionMode={selectionMode}
               columnLabels={columnLabels}
               ask={ask}
@@ -281,6 +306,7 @@ function ShapedTable({
             />
             <TableRows
               table={table}
+              columns={options.shown}
               selectionMode={selectionMode}
               page={shown.page}
               picks={picks}
@@ -304,6 +330,37 @@ function ShapedTable({
         onPick={pick}
       />
     </div>
+  );
+}
+
+/** The open column's options, keyed by the column so each opens fresh, or nothing while none is open. */
+function OpenColumnPanel({
+  options,
+  columnLabels,
+  filters,
+  onFilter
+}: {
+  options: ColumnOptions;
+  columnLabels: ReadonlyMap<string, string>;
+  filters: readonly TableFilter[];
+  onFilter: (column: string, filter: TableFilter | undefined) => void;
+}) {
+  const column = options.open;
+  if (column === undefined) {
+    return undefined;
+  }
+  return (
+    <ColumnPanel
+      key={column.name}
+      id={options.panelId}
+      column={column}
+      label={readColumnLabel(columnLabels, column.name)}
+      filter={filters.find(filter => filter.column === column.name)}
+      canHide={options.shown.length > 1}
+      onFilter={onFilter}
+      onHide={() => options.hide(column.name)}
+      onClose={options.close}
+    />
   );
 }
 
@@ -359,6 +416,8 @@ function PickGroup({
 /** The headers: each sorts its column, and a table of many picks has a box that picks every kept row. */
 function TableHead({
   table,
+  columns,
+  options,
   selectionMode,
   columnLabels,
   ask,
@@ -373,6 +432,9 @@ function TableHead({
   onPickAll
 }: {
   table: TableDisplay;
+  columns: readonly ShownColumn[];
+  /** Each column's options, for a table large enough to offer them. */
+  options: (ColumnOptions & {readonly filters: readonly TableFilter[]}) | undefined;
   selectionMode: 'one' | 'many' | undefined;
   columnLabels: ReadonlyMap<string, string>;
   ask: TableAsk;
@@ -414,15 +476,26 @@ function TableHead({
           freeze={freeze}
           onChange={changeHeaderPick}
         />
-        {table.columns.map((column, columnIndex) => (
+        {columns.map(({column}, position) => (
           <SortHeader
             key={column.name}
             column={column}
             label={readColumnLabel(columnLabels, column.name)}
             sorting={ask.sorting}
-            isFrozen={freeze.isFrozen && columnIndex === 0}
+            isFrozen={freeze.isFrozen && position === 0}
             onSort={() => onSort(column.name, reach.take())}
-          />
+          >
+            {options !== undefined && (
+              <DisclosureButton
+                id={options.computeTriggerId(column.name)}
+                label={`Options for column ${readColumnLabel(columnLabels, column.name)}`}
+                isExpanded={options.open?.name === column.name}
+                controls={options.panelId}
+                isSet={options.filters.some(filter => filter.column === column.name)}
+                onPress={() => options.toggle(column.name)}
+              />
+            )}
+          </SortHeader>
         ))}
       </tr>
     </thead>
@@ -476,16 +549,21 @@ function SortHeader({
   label,
   sorting,
   isFrozen,
-  onSort
+  onSort,
+  children
 }: {
   column: TableDisplay['columns'][number];
   label: string;
   sorting: TableAsk['sorting'];
   isFrozen: boolean;
   onSort: () => void;
+  /** The column's options, beside its name. */
+  children: ReactNode;
 }) {
+  const nameId = useId();
   const rank = sorting.findIndex(sort => sort.column === column.name);
   const direction = sorting[rank]?.isDescending === true ? 'descending' : 'ascending';
+  const isRanked = rank !== -1 && sorting.length > 1;
   // `aria-sort` belongs to the column that orders the table first. Under several, each says its rank.
   const mark = (
     <span className={sortMark} aria-hidden="true">
@@ -498,22 +576,26 @@ function SortHeader({
       data-align={column.align}
       data-frozen={isFrozen ? 'edge' : undefined}
       aria-sort={rank === 0 ? direction : undefined}
+      aria-labelledby={computeHeaderNameIds(nameId, isRanked)}
     >
-      <NativeButton
-        variant="quiet"
-        size="sm"
-        labelOverflow="truncates"
-        className={sortButton}
-        onPress={onSort}
-      >
-        {/* The mark sits on the side away from the values' edge, so the name lines up with them. */}
-        {column.align === 'end' && mark}
-        {label}
-        {rank !== -1 && sorting.length > 1 && (
-          <span className={srOnly}>{`, sort ${rank + 1}, ${direction}`}</span>
-        )}
-        {column.align === 'start' && mark}
-      </NativeButton>
+      <span className={headerCell}>
+        <NativeButton
+          variant="quiet"
+          size="sm"
+          labelOverflow="truncates"
+          className={sortButton}
+          onPress={onSort}
+        >
+          {/* The mark sits on the side away from the values' edge, so the name lines up with them. */}
+          {column.align === 'end' && mark}
+          <span id={`${nameId}-label`}>{label}</span>
+          {isRanked && (
+            <span id={`${nameId}-rank`} className={srOnly}>{`, sort ${rank + 1}, ${direction}`}</span>
+          )}
+          {column.align === 'start' && mark}
+        </NativeButton>
+        {children}
+      </span>
     </th>
   );
 }
@@ -524,6 +606,7 @@ function SortHeader({
  */
 function TableRows({
   table,
+  columns,
   selectionMode,
   page,
   picks,
@@ -534,6 +617,7 @@ function TableRows({
   onMatch
 }: {
   table: TableDisplay;
+  columns: readonly ShownColumn[];
   selectionMode: 'one' | 'many' | undefined;
   page: TablePage;
   picks: TablePicks;
@@ -617,15 +701,13 @@ function TableRows({
                 )}
               </td>
             )}
-            {table.columns.map((column, columnIndex) => (
+            {columns.map(({column, index}, position) => (
               <td
                 key={column.name}
                 data-align={column.align}
-                data-frozen={freeze.isFrozen && columnIndex === 0 ? 'edge' : undefined}
+                data-frozen={freeze.isFrozen && position === 0 ? 'edge' : undefined}
               >
-                {column.align === 'end'
-                  ? localizeNumberText(row[columnIndex] ?? '', locale)
-                  : row[columnIndex]}
+                {column.align === 'end' ? localizeNumberText(row[index] ?? '', locale) : row[index]}
               </td>
             ))}
           </tr>
@@ -765,86 +847,6 @@ function SelectionStatus({
   );
 }
 
-/** Each column's filter: the text it holds, or for a number column, a range. */
-function FilterPopover({
-  table,
-  columnLabels,
-  filters,
-  onFilter
-}: {
-  table: TableDisplay;
-  columnLabels: ReadonlyMap<string, string>;
-  filters: readonly TableFilter[];
-  onFilter: (column: string, filter: TableFilter | undefined) => void;
-}) {
-  const listRef = useRef<HTMLDivElement>(null);
-  return (
-    <PopoverTrigger
-      onOpenChange={isOpen => {
-        if (!isOpen) {
-          commitTyping(listRef.current);
-        }
-      }}
-    >
-      <Button size="sm">Filter</Button>
-      <Popover label="Filter the table's rows" placement="bottom start">
-        <div className={filterList} ref={listRef}>
-          {table.columns.map(column => {
-            const filter = filters.find(existing => existing.column === column.name);
-            const label = readColumnLabel(columnLabels, column.name);
-            return column.align === 'end' ? (
-              <RangeFilter
-                key={column.name}
-                column={column.name}
-                label={label}
-                filter={filter}
-                onFilter={onFilter}
-              />
-            ) : (
-              <TextField
-                key={column.name}
-                label={label}
-                autoComplete="off"
-                value={filter?.kind === 'text' ? filter.contains : ''}
-                onChange={contains =>
-                  onFilter(
-                    column.name,
-                    contains === '' ? undefined : {column: column.name, kind: 'text', contains}
-                  )
-                }
-              />
-            );
-          })}
-        </div>
-      </Popover>
-    </PopoverTrigger>
-  );
-}
-
-/** A number column's filter: its rows between a least and a most, either open. */
-function RangeFilter({
-  column,
-  label,
-  filter,
-  onFilter
-}: {
-  column: string;
-  label: string;
-  filter: TableFilter | undefined;
-  onFilter: (column: string, filter: TableFilter | undefined) => void;
-}) {
-  const range = filter?.kind === 'range' ? filter : {min: undefined, max: undefined};
-  const set = (min: number | undefined, max: number | undefined): void =>
-    onFilter(column, min === undefined && max === undefined ? undefined : {column, kind: 'range', min, max});
-  return (
-    <fieldset className={rangeFilter}>
-      <legend className={filterLegend}>{label}</legend>
-      <NumberField label="At least" value={range.min} onChange={min => set(min, range.max)} />
-      <NumberField label="At most" value={range.max} onChange={max => set(range.min, max)} />
-    </fieldset>
-  );
-}
-
 /** A sorted column's arrow, with its rank when several columns order the table. Empty when unsorted. */
 function SortMark({sorting, column}: {sorting: TableAsk['sorting']; column: string}) {
   const rank = sorting.findIndex(sort => sort.column === column);
@@ -864,13 +866,17 @@ function SortMark({sorting, column}: {sorting: TableAsk['sorting']; column: stri
 function FilterMarkers({
   filters,
   columnLabels,
-  onRemove
+  hiddenCount,
+  onRemove,
+  onShowAll
 }: {
   filters: readonly TableFilter[];
   columnLabels: ReadonlyMap<string, string>;
+  hiddenCount: number;
   onRemove: (column: string) => void;
+  onShowAll: () => void;
 }) {
-  if (filters.length === 0) {
+  if (filters.length === 0 && hiddenCount === 0) {
     return undefined;
   }
   return (
@@ -891,6 +897,14 @@ function FilterMarkers({
           </li>
         );
       })}
+      {hiddenCount > 0 && (
+        <li className={marker}>
+          {describeHiddenColumns(hiddenCount)}
+          <Button size="sm" variant="quiet" onPress={onShowAll}>
+            Show all
+          </Button>
+        </li>
+      )}
     </ul>
   );
 }
@@ -976,6 +990,20 @@ const srOnly = css({srOnly: true});
 
 const sortButton = css({paddingInline: 'table.inline', gap: 'table.mark'});
 
+/**
+ * A header's sort button and its column's options, a little apart. Beside the options, the button's end
+ * padding goes, since they keep its name clear of the cell's edge, while its start padding lines the name
+ * up with the values under it.
+ */
+const headerCell = css({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'table.options',
+  '[data-align="end"] > &': {justifyContent: 'flex-end'},
+  // Keyed on the options button following the sort button: a third control here must keep that pair.
+  '&:has(> button + button) > button:first-child': {paddingInlineEnd: 'none'}
+});
+
 /** Room for an arrow and a rank, held when unsorted, so sorting never widens a column. */
 const sortMark = css({display: 'inline-flex', alignItems: 'center', minWidth: 'sortMark'});
 
@@ -1005,12 +1033,6 @@ const steadySizer = css({visibility: 'hidden'});
 /** Hidden, not removed, with nothing picked, so the footer keeps its size. */
 const clearHolder = css({'&[data-hidden="true"]': {visibility: 'hidden'}});
 
-const filterList = css({display: 'flex', flexDirection: 'column', gap: 'output.gap'});
-
-const rangeFilter = css({display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 'control.gap'});
-
-const filterLegend = css({fontSize: 'caption', color: 'text.muted'});
-
 /*
  * Helpers.
  */
@@ -1023,11 +1045,11 @@ function describePickOutcome(outcome: PickOutcome): string | undefined {
 }
 
 function checkIsToolbarShown(
-  chrome: {readonly isSearchShown: boolean; readonly isFilterShown: boolean},
+  chrome: {readonly isSearchShown: boolean; readonly isColumnMenuShown: boolean},
   besideSearch: ReactNode
 ): boolean {
   return (
-    chrome.isSearchShown || chrome.isFilterShown || (besideSearch !== undefined && besideSearch !== false)
+    chrome.isSearchShown || chrome.isColumnMenuShown || (besideSearch !== undefined && besideSearch !== false)
   );
 }
 
@@ -1364,16 +1386,54 @@ function usePressReach(): {
   };
 }
 
+/** A header is named by its sort button's words alone, its rank among several, never by its options. */
+function computeHeaderNameIds(nameId: string, isRanked: boolean): string {
+  return isRanked ? `${nameId}-label ${nameId}-rank` : `${nameId}-label`;
+}
+
 /**
- * Commits a number typed in `list`, which a number field takes only as it loses focus, so closing the
- * filters with Escape keeps it as a text filter keeps its text.
- * @sideEffect Blurs the focused field.
+ * Which column's options are open, one at a time, and which columns the reader hid. Closing the options
+ * returns focus to their column's button, and Hide gives it to a neighbour's, never to a button gone.
  */
-function commitTyping(list: HTMLElement | null): void {
-  const focused = document.activeElement;
-  if (focused instanceof HTMLElement && list?.contains(focused) === true) {
-    focused.blur();
-  }
+function useColumnOptions(table: TableDisplay, label: string): ColumnOptions {
+  const panelId = useId();
+  const [openName, setOpenName] = useState<string | undefined>(undefined);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(NO_HIDDEN);
+  const shown = table.columns
+    .map((column, index) => ({column, index}))
+    .filter(({column}) => !hidden.has(column.name));
+  const computeTriggerId = (columnName: string): string =>
+    `${panelId}-${table.columns.findIndex(column => column.name === columnName)}`;
+  return {
+    panelId,
+    shown,
+    hiddenCount: table.columns.length - shown.length,
+    open: shown.find(({column}) => column.name === openName)?.column,
+    toggle: columnName => setOpenName(current => (current === columnName ? undefined : columnName)),
+    close: () => {
+      if (openName !== undefined) {
+        requestAnimationFrame(() => document.getElementById(computeTriggerId(openName))?.focus());
+      }
+      setOpenName(undefined);
+    },
+    hide: columnName => {
+      if (shown.length <= 1) {
+        return;
+      }
+      // The next column's options take focus, or the one before when the hidden column was last.
+      const at = shown.findIndex(({column}) => column.name === columnName);
+      const neighbour = shown[at + 1] ?? shown[at - 1];
+      setHidden(current => new Set([...current, columnName]));
+      if (neighbour !== undefined) {
+        requestAnimationFrame(() =>
+          document.getElementById(computeTriggerId(neighbour.column.name))?.focus()
+        );
+      }
+    },
+    showAll: () => setHidden(NO_HIDDEN),
+    computeTriggerId,
+    label
+  };
 }
 
 /**
