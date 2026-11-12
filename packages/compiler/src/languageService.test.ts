@@ -389,6 +389,40 @@ describe('answerLanguageQuestion', () => {
     expect(readSource('orbit', edited)).toContain('export const year = 365.25;');
   });
 
+  it('finds an export where a query reads it, at each place the query names it, never in a string', async () => {
+    const notebook = readNotebook(`---
+typerion: 1
+title: 'Found in queries'
+summary: ''
+---
+
+\`\`\`ts {#orbit}
+export const planets = [{name: 'Mars', moons: 2}];
+\`\`\`
+
+\`\`\`sql {#moons columns="name:text"}
+select p.name from cell.orbit.planets p
+join cell.orbit.planets q on p.name = q.name
+where 'cell.orbit.planets' <> ''
+\`\`\`
+`);
+    await buildNotebook(tools, notebook, resolveConstants);
+
+    const found = ask(tools, {
+      feature: 'references',
+      notebook,
+      cell: 'orbit',
+      offset: offsetAfter('orbit', 'export const pl', notebook) + 1
+    });
+
+    const query = found.find(each => each.cell === 'moons');
+    expect(query?.spans.map(span => query.source.slice(span.from - 'cell.orbit.'.length, span.to))).toEqual([
+      'cell.orbit.planets',
+      'cell.orbit.planets'
+    ]);
+    expect(query?.spans[0]?.from).toBe(query?.source.indexOf('planets'));
+  });
+
   it('renames an export where queries read it, as a table and as a parameter', async () => {
     const notebook = readNotebook(`---
 typerion: 1

@@ -9,7 +9,7 @@ import {
 import type {SqlParameterMention} from '@typerionlabs/format/cells';
 
 import type {SourceProblem} from '#/types/compile.ts';
-import type {CellEdit} from '#/types/language.ts';
+import type {CellEdit, CellSpan} from '#/types/language.ts';
 
 /*
  * Types.
@@ -101,12 +101,31 @@ export function compileSqlCell(
   };
 }
 
-/** The export and cell a line of a SQL cell's module imports, or none for any other line. */
-export function readSqlImport(
-  line: string
-): {readonly exportName: string; readonly cellName: string} | undefined {
-  const [, exportName, cellName] = SQL_IMPORT_LINE.exec(line) ?? [];
-  return exportName === undefined || cellName === undefined ? undefined : {exportName, cellName};
+/**
+ * Where a query names another cell's export, found from TypeScript's place in the import line its
+ * module writes, each with `newName` there. None when the query reads the export some other way.
+ */
+export function computeSqlReadEdits(
+  source: string,
+  text: string,
+  importSpan: CellSpan,
+  span: CellSpan,
+  newName: string
+): readonly CellEdit[] | undefined {
+  const lineStart = text.lastIndexOf('\n', span.from - 1) + 1;
+  const lineEnd = text.indexOf('\n', span.to);
+  const imported = readSqlImport(text.slice(lineStart, lineEnd));
+  if (
+    span.from < importSpan.from ||
+    span.to > importSpan.to ||
+    imported === undefined ||
+    text.slice(span.from, span.to) !== imported.exportName
+  ) {
+    return undefined;
+  }
+  const queryEdits = computeSqlExportRenameEdits(source, imported.cellName, imported.exportName, newName);
+  // An import with no mention of its export to edit is one the query reads another way.
+  return queryEdits?.length === 0 ? undefined : queryEdits;
 }
 
 /**
@@ -360,4 +379,10 @@ function computeEditDistance(first: string, second: string): number {
     return current;
   }, initial);
   return last[second.length] ?? 0;
+}
+
+/** The export and cell a line of a SQL cell's module imports, or none for any other line. */
+function readSqlImport(line: string): {readonly exportName: string; readonly cellName: string} | undefined {
+  const [, exportName, cellName] = SQL_IMPORT_LINE.exec(line) ?? [];
+  return exportName === undefined || cellName === undefined ? undefined : {exportName, cellName};
 }

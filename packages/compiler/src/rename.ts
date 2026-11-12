@@ -8,7 +8,7 @@ import {
 import type {NotebookProgram, ProgramCell} from '#/notebookProgram.ts';
 import {checkIsPythonKeyword} from '#/pythonChecker/pythonProject.ts';
 import {computeSpan} from '#/sourcePositions.ts';
-import {computeSqlExportRenameEdits, readSqlImport} from '#/sqlCells.ts';
+import {computeSqlReadEdits} from '#/sqlCells.ts';
 import {mapTextSpan} from '#/textCells.ts';
 import type {
   CellEdit,
@@ -201,28 +201,9 @@ function placeSqlEdits(
   text: string,
   importSpan: {readonly from: number; readonly to: number}
 ): PlacedEdits {
-  const placed = edits.map(edit => {
-    const span = computeSpan(text, edit.range);
-    const lineStart = text.lastIndexOf('\n', span.from - 1) + 1;
-    const lineEnd = text.indexOf('\n', span.to);
-    const imported = readSqlImport(text.slice(lineStart, lineEnd));
-    if (
-      span.from < importSpan.from ||
-      span.to > importSpan.to ||
-      imported === undefined ||
-      text.slice(span.from, span.to) !== imported.exportName
-    ) {
-      return undefined;
-    }
-    const queryEdits = computeSqlExportRenameEdits(
-      cell.source,
-      imported.cellName,
-      imported.exportName,
-      edit.newText
-    );
-    // An import with no mention of its export to edit is one the query reads another way.
-    return queryEdits?.length === 0 ? undefined : queryEdits;
-  });
+  const placed = edits.map(edit =>
+    computeSqlReadEdits(cell.source, text, importSpan, computeSpan(text, edit.range), edit.newText)
+  );
   const followed = placed.filter(queryEdits => queryEdits !== undefined);
   if (followed.length !== placed.length) {
     return {kind: 'unfollowed', reader: {cell: cell.name, kind: 'sql'}};
