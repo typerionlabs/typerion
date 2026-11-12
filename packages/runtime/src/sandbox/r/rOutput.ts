@@ -9,8 +9,8 @@ import type {RFileReturnContext, RJsNode, RPickCache} from '#/sandbox/r/rValues.
 import {restoreTableColumns} from '#/sandbox/tableColumns.ts';
 import type {TableRow} from '#/sandbox/tables.ts';
 import type {LaneLogEntry, NativeTable} from '#/sandbox/workerLane.ts';
-import {nativeFileControlsSchema} from '#/schemas/controls.ts';
-import type {NativeFileControl} from '#/schemas/controls.ts';
+import {nativeFileControlsSchema, nativeValueControlsSchema} from '#/schemas/controls.ts';
+import type {NativeFileControl, NativeValueControl} from '#/schemas/controls.ts';
 import {missingPackageSchema} from '#/schemas/messages.ts';
 import type {MissingPackage} from '#/schemas/messages.ts';
 import {tableDisplaySchema} from '#/schemas/tables.ts';
@@ -64,18 +64,24 @@ export function readRunOutcome(
       /** The web address a read of failed, as webR words it, which the lane words instead. */
       readonly unread?: string;
     }
-) & {readonly fileControls: readonly NativeFileControl[] | undefined} {
+) & {
+  readonly fileControls: readonly NativeFileControl[] | undefined;
+  readonly valueControls: readonly NativeValueControl[] | undefined;
+} {
   const members = readMembers(node);
   const fileControls = readFileControls(members.get('fileControls'));
+  const valueControls = readValueControls(members.get('valueControls'));
   const error = members.get('error')?.values?.[0];
   if (typeof error === 'string') {
     const unread = members.get('unread')?.values?.[0];
     if (typeof unread === 'string') {
-      return {error, fileControls, unread};
+      return {error, fileControls, valueControls, unread};
     }
     const name = members.get('package')?.values?.[0];
     const parsed = v.safeParse(missingPackageSchema, {ecosystem: 'cran', name});
-    return parsed.success ? {error, fileControls, package: parsed.output} : {error, fileControls};
+    return parsed.success
+      ? {error, fileControls, valueControls, package: parsed.output}
+      : {error, fileControls, valueControls};
   }
   const classes = readMembers(members.get('classes') ?? {type: 'null'});
   const exports: Record<string, unknown> = Object.create(null);
@@ -91,9 +97,9 @@ export function readRunOutcome(
   }
   const table = readTable(members.get('table'));
   if (table === undefined) {
-    return {exports, code, fileControls};
+    return {exports, code, fileControls, valueControls};
   }
-  return {exports, code, fileControls, table};
+  return {exports, code, fileControls, valueControls, table};
 }
 
 function readFileControls(node: RJsNode | undefined): readonly NativeFileControl[] | undefined {
@@ -103,6 +109,17 @@ function readFileControls(node: RJsNode | undefined): readonly NativeFileControl
   const parsed = v.safeParse(nativeFileControlsSchema, readRValue(node)?.value);
   if (!parsed.success) {
     throw new Error(`R reported an invalid file control: ${parsed.issues[0].message}`);
+  }
+  return parsed.output;
+}
+
+function readValueControls(node: RJsNode | undefined): readonly NativeValueControl[] | undefined {
+  if (node === undefined) {
+    return undefined;
+  }
+  const parsed = v.safeParse(nativeValueControlsSchema, readRValue(node)?.value);
+  if (!parsed.success) {
+    throw new Error(`R reported an invalid value control: ${parsed.issues[0].message}`);
   }
   return parsed.output;
 }

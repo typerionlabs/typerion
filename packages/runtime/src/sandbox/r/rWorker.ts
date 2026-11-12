@@ -19,17 +19,28 @@ import {createReaderFileKey, createReaderFileStager} from '#/sandbox/readerFiles
 import type {ReaderFileSystem, ReaderFileWriter} from '#/sandbox/readerFiles.ts';
 import {describeFailedRead} from '#/sandbox/urlReads.ts';
 import type {LaneReply, LaneRunRequest} from '#/sandbox/workerLane.ts';
-import type {NativeFileControl} from '#/schemas/controls.ts';
+import type {ControlSnapshot, NativeFileControl, NativeValueControl} from '#/schemas/controls.ts';
 import {MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
 import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES, readMissingPackage} from '#/schemas/messages.ts';
 import type {MissingPackage} from '#/schemas/messages.ts';
 
 /*
+ * Types.
+ */
+
+type RControls = {
+  readonly fileControls: readonly NativeFileControl[] | undefined;
+  readonly valueControls: readonly NativeValueControl[] | undefined;
+};
+
+/*
  * Constants.
  */
 
+const NO_CONTROLS: RControls = {fileControls: undefined, valueControls: undefined};
+
 const RUN_CALL =
-  '.typerion$run(code, namespace, exports_code, inputs_code, live_code, file_controls_code, file_scope, control_limit, label_limit, bridge_run, bridge_generation, table_picks_code)';
+  '.typerion$run(code, namespace, exports_code, inputs_code, live_code, file_controls_code, file_scope, control_limit, label_limit, bridge_run, bridge_generation, table_picks_code, value_starts)';
 
 /** Only this fixed bootstrap reaches JavaScript. Cell data stays in native R bindings. */
 const TABLE_BOOTSTRAP = `(() => {
@@ -138,7 +149,8 @@ async function runInR(webR: WebR, request: LaneRunRequest): Promise<LaneReply> {
       label_limit: String(MAX_CONTROL_LABEL_LENGTH),
       bridge_run: String(request.id),
       bridge_generation: String(request.generation),
-      table_picks_code: writeTablePicks(request.tablePicks)
+      table_picks_code: writeTablePicks(request.tablePicks),
+      value_starts: writeValueStarts(request.valueStarts)
     });
     lifetime.signal.throwIfAborted();
     const {result, output} = await shelter.captureR(RUN_CALL, {
@@ -209,6 +221,20 @@ function writeTablePicks(value: unknown): string {
     return `stats::setNames(list(${values.join(', ')}), ${writeRLiteral(entries.map(([name]) => name))})`;
   }
   return writeRLiteral(value);
+}
+
+/**
+ * The kept controls as JSON, which webR's Worker reads. A file's chosen files can't cross as JSON, and
+ * the bridge reads a file only for its place among the labels, so it crosses with none chosen.
+ */
+function writeValueStarts(starts: readonly ControlSnapshot[] | undefined): string {
+  return JSON.stringify(
+    (starts ?? []).map(start =>
+      start.kind === 'file' && typeof start.value === 'object' && 'key' in start.value
+        ? {...start, value: {files: [], key: start.value.key, revision: start.value.revision}}
+        : start
+    )
+  );
 }
 
 /** @sideEffect Creates the interpreter's file owner on its first staged request. */
@@ -298,17 +324,17 @@ async function createRCellFailure(
   outcome: Extract<ReturnType<typeof readRunOutcome>, {readonly error: string}>
 ): Promise<Extract<LaneReply, {readonly type: 'failed'}>> {
   if (outcome.unread === undefined) {
-    return createRFailureReply(id, outcome.error, 'cell', outcome.fileControls, outcome.package);
+    return createRFailureReply(id, outcome.error, 'cell', outcome, outcome.package);
   }
   const said = await describeFailedRead(outcome.unread);
-  return createRFailureReply(id, `Error: ${said}`, 'cell', outcome.fileControls, undefined);
+  return createRFailureReply(id, `Error: ${said}`, 'cell', outcome, undefined);
 }
 
 function createRFailureReply(
   id: number,
   error: unknown,
   phase: 'bridge' | 'cell',
-  fileControls?: readonly NativeFileControl[],
+  controls: RControls = NO_CONTROLS,
   missingPackage?: MissingPackage
 ): Extract<LaneReply, {readonly type: 'failed'}> {
   const text = error instanceof Error ? error.message : String(error);
@@ -317,7 +343,8 @@ function createRFailureReply(
     id,
     error: capError(phase === 'bridge' ? `R couldn't run this cell: ${text}` : text),
     isFatal: false,
-    fileControls,
+    fileControls: controls.fileControls,
+    valueControls: controls.valueControls,
     package: readRFailurePackage(error, missingPackage)
   };
 }

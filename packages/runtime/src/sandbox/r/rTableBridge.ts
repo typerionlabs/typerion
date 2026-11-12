@@ -1,5 +1,7 @@
 import * as v from 'valibot';
 
+import {createNativeControls} from '#/sandbox/nativeControls.ts';
+import type {NativeControls, NativeStart} from '#/sandbox/nativeControls.ts';
 import {createNativeTableScope} from '#/sandbox/nativeTable.ts';
 import type {NativeTableScope} from '#/sandbox/nativeTable.ts';
 import {readMembers, readRValue} from '#/sandbox/r/rValues.ts';
@@ -7,6 +9,8 @@ import type {RJsNode} from '#/sandbox/r/rValues.ts';
 import {readTableColumns} from '#/sandbox/tableColumns.ts';
 import type {TablePicks} from '#/sandbox/tableSelection.ts';
 import type {NativeTable} from '#/sandbox/workerLane.ts';
+import {controlSnapshotsSchema, nativeValueControlsSchema} from '#/schemas/controls.ts';
+import type {ControlSnapshot, NativeValueControl} from '#/schemas/controls.ts';
 import {rowIdsSchema, tableMatchSchema} from '#/schemas/tables.ts';
 
 /*
@@ -44,6 +48,8 @@ type Body = {
   scope: NativeTableScope | undefined;
   phase: 'body' | 'collected' | 'ended';
 };
+
+type RunControls = {readonly owner: Owner; readonly controls: NativeControls};
 
 /*
  * Constants.
@@ -83,7 +89,10 @@ const picksSchema = v.strictObject({
  * Script.
  */
 
-const state: {body: Body | undefined} = {body: undefined};
+const state: {body: Body | undefined; controls: RunControls | undefined} = {
+  body: undefined,
+  controls: undefined
+};
 
 /**
  * Authored values remain native R data across the trusted bootstrap.
@@ -94,6 +103,23 @@ export function dispatch(): unknown {
   const bridge = readBridge(runtime);
   const phase = readScalar(bridge, 'phase');
   const owner = readOwner(bridge);
+  if (phase === 'control') {
+    return new runtime.RList(makeValueControl(owner, bridge));
+  }
+  return dispatchTable(runtime, bridge, phase, owner);
+}
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Updates the current table body's bridge state. */
+function dispatchTable(
+  runtime: RWorkerApi,
+  bridge: RWorkerEnvironment,
+  phase: unknown,
+  owner: Owner
+): unknown {
   switch (phase) {
     case 'table':
       bridge.bind('active', true);
@@ -112,9 +138,81 @@ export function dispatch(): unknown {
   }
 }
 
-/*
- * Helpers.
+/**
+ * A control's start, or TypeScript's refusal as `refusal`, which R raises as its own error.
+ * @sideEffect Makes the control, and its run's controls on the run's first.
  */
+function makeValueControl(owner: Owner, bridge: RWorkerEnvironment): NativeList {
+  const {kind, id, nth, options} = readControlCall(bridge);
+  const controls = readRunControls(owner, bridge);
+  try {
+    return writeStart(controls.make(kind, id, nth, options));
+  } catch (error) {
+    return list([readMessage(error)], ['refusal']);
+  }
+}
+
+function readControlCall(bridge: RWorkerEnvironment): NativeValueControl & {readonly nth: number} {
+  const parsed = v.safeParse(nativeValueControlsSchema, [
+    {
+      kind: readScalar(bridge, 'control_kind'),
+      id: readScalar(bridge, 'control_id'),
+      options: readDecoded(bridge.get('control_options').toJs(), 'control options')
+    }
+  ]);
+  if (!parsed.success) {
+    throw new TypeError(`This R control bridge cannot read its control: ${parsed.issues[0].message}`);
+  }
+  const nth = readScalar(bridge, 'control_nth');
+  if (typeof nth !== 'number') {
+    throw new TypeError('This R control bridge has an invalid nth.');
+  }
+  return {...parsed.output[0], nth};
+}
+
+/** @sideEffect Replaces the last run's controls on a new run's first control. */
+function readRunControls(owner: Owner, bridge: RWorkerEnvironment): NativeControls {
+  if (state.controls !== undefined && checkSameOwner(state.controls.owner, owner)) {
+    return state.controls.controls;
+  }
+  const controls = createNativeControls(readKeptStarts(bridge));
+  state.controls = {owner, controls};
+  return controls;
+}
+
+function readKeptStarts(bridge: RWorkerEnvironment): readonly ControlSnapshot[] {
+  const starts = readScalar(bridge, 'value_starts');
+  if (typeof starts !== 'string') {
+    throw new TypeError('This R control bridge has no kept starts.');
+  }
+  // JSON leaves out a key whose value is undefined, which the strict schema still names.
+  const kept: unknown = JSON.parse(starts);
+  const restored = Array.isArray(kept)
+    ? kept.map((start: unknown) => ({label: undefined, exportName: undefined, ...(start as object)}))
+    : kept;
+  const parsed = v.safeParse(controlSnapshotsSchema, restored);
+  if (!parsed.success) {
+    throw new TypeError(`This R control bridge cannot read its kept starts: ${parsed.issues[0].message}`);
+  }
+  return parsed.output;
+}
+
+function readMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function writeStart(start: NativeStart): NativeList {
+  if (start.kind === 'datetime') {
+    return list(
+      [start.kind, start.epochMs, start.timeZone, start.wallClock],
+      ['kind', 'epochMs', 'timeZone', 'wallClock']
+    );
+  }
+  const value = Array.isArray(start.value)
+    ? list(start.value.map(item => writeStartScalar(item)))
+    : writeStartScalar(start.value);
+  return list([start.kind, value], ['kind', 'value']);
+}
 
 /** @sideEffect Captures the completed body's display packet as native R lists. */
 function collectTable(runtime: RWorkerApi, body: Body): RWorkerObject {
@@ -296,6 +394,13 @@ function writeRecord(record: Readonly<Record<string, unknown>>): NativeList {
     }),
     entries.map(([name]) => name)
   );
+}
+
+function writeStartScalar(value: unknown): NativeScalar {
+  if (SCALAR_TYPES.includes(typeof value)) {
+    return value as NativeScalar;
+  }
+  throw new TypeError('A control started at a value R reads as no plain scalar.');
 }
 
 /** Explicit native list nodes keep empty arrays and raw names out of data.frame inference. */

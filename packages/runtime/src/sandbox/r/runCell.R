@@ -202,6 +202,13 @@
       .typerion_generation = as.numeric(generations))
   }
 
+  # File and value controls share one count of ids, and one list of labels for a label's nth use, as
+  # the runtime replays them in one call order.
+  count_control <- function(label) {
+    reader$next_id <- reader$next_id + 1
+    reader$labels <- c(reader$labels, list(label))
+  }
+
   file_input <- function(accept = NULL, multiple = FALSE, label = NULL) {
     if (!isTRUE(reader$active)) stop("Make a file control at the top of its running cell.", call. = FALSE)
     if (is.null(accept)) accept <- character()
@@ -217,7 +224,7 @@
         nchar(label, type = "chars") > reader$label_limit)) {
       stop("file's label must be short text.", call. = FALSE)
     }
-    control_id <- length(reader$records)
+    control_id <- reader$next_id
     if (control_id >= reader$control_limit) {
       stop(sprintf("A cell makes at most %s controls.", reader$control_limit), call. = FALSE)
     }
@@ -287,7 +294,8 @@
     )
     if (!is.null(label)) record$label <- label
     if (!is.null(binding)) record$exportName <- binding
-    reader$records[[control_id + 1]] <- record
+    reader$records[[length(reader$records) + 1]] <- record
+    count_control(label)
     if (length(files) == 0 && !multiple) return(NULL)
     paths <- vapply(files, as.character, character(1))
     names <- vapply(files, function(file) attr(file, "name"), character(1))
@@ -543,6 +551,142 @@
     selected
   }
 
+  # Makes a value control with TypeScript's own control, in the bridge, from where the reader left it,
+  # so its options, defaults and refusals are the same in every language. `lists` names the options
+  # that are always lists, so one choice is still a list of one. `reword` puts a refusal in R's terms.
+  # Called only from the control's own function, whose call and caller name its binding.
+  value_control <- function(kind, options, lists = character(), reword = identity) {
+    if (!isTRUE(reader$active)) {
+      stop("A control is made as its cell runs, and this cell has finished. Make it at the top of the cell.",
+        call. = FALSE)
+    }
+    given <- control_options(kind, options, lists)
+    # A control is named for what it is assigned to, as a TypeScript control is for its export.
+    if (is.null(given[["label"]]) && identical(parent.frame(2), reader$env) &&
+        identical(sys.call(-1), reader$call)) {
+      given[["label"]] <- reader$binding
+    }
+    label <- given[["label"]]
+    control_id <- reader$next_id
+    if (control_id >= reader$control_limit) {
+      stop(sprintf("A cell makes at most %s controls.", reader$control_limit), call. = FALSE)
+    }
+    table_bridge$control_kind <- kind
+    table_bridge$control_id <- as.double(control_id)
+    table_bridge$control_nth <- as.double(sum(vapply(reader$labels, identical, logical(1), label)))
+    table_bridge$control_options <- to_js(given)
+    made <- run_table_bridge("control")
+    if (!is.null(made[["refusal"]])) stop(reword(made[["refusal"]]), call. = FALSE)
+    count_control(label)
+    reader$value_records <- c(reader$value_records, list(list(kind = kind, id = control_id, options = given)))
+    control_value(made)
+  }
+
+  # NULL leaves an option out, and a day crosses as its ISO text. A vector of other than one value
+  # crosses as a list.
+  control_options <- function(kind, options, lists) {
+    given <- Filter(Negate(is.null), options)
+    crossed <- lapply(names(given), function(name) {
+      value <- cross_option(kind, name, given[[name]])
+      # An option's own values cross as a list, while an item inside it keeps its field names.
+      if (is.list(value)) value <- unname(value)
+      if (name %in% lists || length(value) != 1) as.list(value) else value
+    })
+    stats::setNames(crossed, as.character(names(given)))
+  }
+
+  # A value as the control reads it. One JavaScript can't hold is refused by name, never dropped.
+  cross_option <- function(kind, name, value) {
+    # A POSIXlt is a list to R, so it becomes a moment before lists are read.
+    if (inherits(value, "POSIXlt")) value <- as.POSIXct(value)
+    if (is.list(value)) {
+      return(lapply(Filter(Negate(is.null), value), function(item) cross_option(kind, name, item)))
+    }
+    if (is.factor(value)) value <- as.character(value)
+    if (inherits(value, "Date")) return(format(unname(value), "%Y-%m-%d"))
+    sendable <- is.numeric(value) || is.character(value) || is.logical(value) || inherits(value, "POSIXct")
+    if (!sendable) {
+      stop(sprintf("%s's %s must be a number, text, TRUE or FALSE, or a date, and it is %s.",
+        kind, name, class(value)[[1]]), call. = FALSE)
+    }
+    unname(value)
+  }
+
+  as_control_day <- function(days) as.Date(as.character(unlist(days)))
+
+  # A control's start, as the bridge gives it, read as the R value the cell gets.
+  control_value <- function(start) {
+    value <- start[["value"]]
+    switch(start[["kind"]],
+      datetime = structure(start[["epochMs"]] / 1000, class = c("POSIXct", "POSIXt"),
+        tzone = start[["timeZone"]]),
+      range = as.numeric(unlist(value)),
+      date = ,
+      dateRange = as_control_day(value),
+      text = ,
+      color = ,
+      choice = as.character(value),
+      multiselect = as.character(unlist(value)),
+      toggle = as.logical(value),
+      button = as.integer(value),
+      as.numeric(value))
+  }
+
+  slider_input <- function(min, max, value, step = NULL, unit = NULL, label = NULL, scale = NULL,
+      reverse = NULL) {
+    value_control("slider", list(min = min, max = max, value = value, step = step, unit = unit,
+      label = label, scale = scale, reverse = reverse))
+  }
+
+  number_input <- function(value, min = NULL, max = NULL, step = NULL, unit = NULL, label = NULL) {
+    value_control("number", list(value = value, min = min, max = max, step = step, unit = unit,
+      label = label))
+  }
+
+  text_input <- function(value, lines = NULL, placeholder = NULL, label = NULL) {
+    value_control("text", list(value = value, lines = lines, placeholder = placeholder, label = label))
+  }
+
+  date_input <- function(value, min = NULL, max = NULL, label = NULL) {
+    value_control("date", list(value = value, min = min, max = max, label = label))
+  }
+
+  datetime_input <- function(value, tz = NULL, label = NULL) {
+    # TypeScript's refusal names its own option, timeZone, which R spells tz.
+    reword <- function(message) {
+      if (!is.character(tz) || length(tz) != 1 || !startsWith(message, "datetime's timeZone, ")) return(message)
+      sprintf("datetime's tz, '%s', isn't a zone such as 'Europe/London'.", tz)
+    }
+    value_control("datetime", list(value = value, timeZone = tz, label = label), reword = reword)
+  }
+
+  color_input <- function(value, label = NULL) {
+    value_control("color", list(value = value, label = label))
+  }
+
+  choice_input <- function(options, value, label = NULL) {
+    value_control("choice", list(options = options, value = value, label = label), lists = "options")
+  }
+
+  multiselect_input <- function(options, value, label = NULL) {
+    # `c()` is NULL in R, and an R author writes it, as Shiny's `selected = NULL`, for no picks.
+    if (is.null(value)) value <- character(0)
+    value_control("multiselect", list(options = options, value = value, label = label),
+      lists = c("options", "value"))
+  }
+
+  toggle_input <- function(value, label = NULL) {
+    value_control("toggle", list(value = value, label = label))
+  }
+
+  button_input <- function(label) {
+    value_control("button", list(label = label))
+  }
+
+  play_input <- function(duration = NULL, loop = NULL, autoplay = NULL, label = NULL) {
+    value_control("play", list(duration = duration, loop = loop, autoplay = autoplay, label = label))
+  }
+
   # Clears a package's place in the library for its build to be mounted there, as webR's own install
   # mounts one, and answers the place. A build mounted before is let go first, since it can't be deleted.
   mount_point <- function(name) {
@@ -562,10 +706,16 @@
     invisible(NULL)
   }
 
-  register("typerion", list(file = file_input, table = table_input))
+  register("typerion", list(
+    file = file_input, table = table_input, slider = slider_input, number = number_input,
+    text = text_input, date = date_input, datetime = datetime_input, color = color_input,
+    choice = choice_input, multiselect = multiselect_input, toggle = toggle_input,
+    button = button_input, play = play_input
+  ))
 
   file_outcome <- function(result) {
     result$fileControls <- to_js(unname(reader$records))
+    result$valueControls <- to_js(unname(reader$value_records))
     if (is.null(result$error) && isTRUE(table_bridge$active)) {
       result$table <- to_js(run_table_bridge("collect"))
     }
@@ -598,12 +748,15 @@
   # with the class of each that only R can use, or the cell's error.
   run <- function(code, namespace, exports_code, inputs_code, live_code,
       file_controls_code, file_scope, control_limit, label_limit,
-      bridge_run, bridge_generation, table_picks_code) {
+      bridge_run, bridge_generation, table_picks_code, value_starts) {
     reader$kept <- eval(parse(text = file_controls_code))
     reader$scope <- file_scope
     reader$control_limit <- as.integer(control_limit)
     reader$label_limit <- as.integer(label_limit)
     reader$records <- list()
+    reader$value_records <- list()
+    reader$next_id <- 0
+    reader$labels <- list()
     reader$active <- TRUE
     on.exit({
       reader$active <- FALSE
@@ -612,6 +765,8 @@
       reader$call <- NULL
       reader$kept <- NULL
       reader$records <- list()
+      reader$value_records <- list()
+      reader$labels <- list()
       pick_cache <<- new.env(parent = emptyenv())
       tryCatch({
         if (isTRUE(table_bridge$active)) run_table_bridge("end")
@@ -620,8 +775,12 @@
         table_bridge$data <- NULL
         table_bridge$options <- NULL
         table_bridge$picks <- NULL
+        table_bridge$control_options <- NULL
+        table_bridge$value_starts <- NULL
       })
     }, add = TRUE)
+    # Kept starts cross as JSON text, which the bridge parses and checks once for the run's controls.
+    table_bridge$value_starts <- value_starts
     table_bridge$run <- as.double(bridge_run)
     table_bridge$generation <- as.double(bridge_generation)
     table_bridge$modulePath <- namespace
