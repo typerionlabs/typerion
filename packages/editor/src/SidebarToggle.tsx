@@ -15,7 +15,8 @@ export function SidebarToggle({placement}: {placement: 'page' | 'sidebar' | 'dra
   if (placement === 'drawer') {
     return <IconButton glyph={closeGlyph} label={SIDEBAR_CHROME.closeLabel} slot="close" variant="quiet" />;
   }
-  const isExpanded = shell.mode === 'column' ? shell.isSidebarShown : shell.isDrawerOpen;
+  const isColumn = shell.mode === 'column';
+  const isExpanded = isColumn ? shell.isSidebarShown : shell.isDrawerOpen;
   const toggle = (
     <NativeIconButton
       glyph={placement === 'sidebar' ? sidebarHideGlyph : sidebarShowGlyph}
@@ -24,9 +25,9 @@ export function SidebarToggle({placement}: {placement: 'page' | 'sidebar' | 'dra
       variant="quiet"
       beforeHydration="external"
       data-sidebar-toggle=""
-      aria-controls={shell.mode === 'column' ? SIDEBAR_CHROME.sidebarId : undefined}
-      aria-haspopup={shell.mode === 'drawer' ? 'dialog' : undefined}
-      aria-expanded={isExpanded}
+      aria-controls={isColumn ? SIDEBAR_CHROME.sidebarId : undefined}
+      aria-haspopup={isColumn ? undefined : 'dialog'}
+      aria-expanded={isColumn ? isExpanded : undefined}
       suppressHydrationWarning
       ref={element => {
         button.current = element ?? undefined;

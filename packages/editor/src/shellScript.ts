@@ -153,11 +153,16 @@ function installSidebar(
   const root = document.documentElement;
   const column = window.matchMedia(config.columnQuery);
   const syncToggles = (): void => {
-    const isShown = column.matches
+    const isColumn = column.matches;
+    const isShown = isColumn
       ? root.dataset.sidebar === 'open'
       : root.dataset.sidebarDrawer === config.earlyDrawer;
     for (const toggle of document.querySelectorAll('[data-sidebar-toggle]')) {
-      toggle.setAttribute('aria-expanded', String(isShown));
+      if (isColumn) {
+        toggle.setAttribute('aria-expanded', String(isShown));
+      } else {
+        toggle.removeAttribute('aria-expanded');
+      }
       toggle.setAttribute('aria-label', isShown ? config.closeLabel : config.openLabel);
     }
   };

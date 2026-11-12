@@ -80,6 +80,7 @@ export function CellMenu({
   if (notebookExports === undefined && exportsAnchor !== null) {
     setExportsAnchor(null);
   }
+  const isExportsOpen = exportsAnchor !== null;
 
   useEffect(() => {
     if (!isConfirmingDelete) {
@@ -164,6 +165,8 @@ export function CellMenu({
           variant="quiet"
           size="sm"
           isDisabled={!isHydrated}
+          aria-haspopup={isExportsOpen ? 'dialog' : undefined}
+          aria-expanded={isExportsOpen ? true : undefined}
         />
         <Menu placement="bottom end" onAction={chooseAction}>
           <MenuItem id="rename" icon={renameGlyph}>
@@ -239,7 +242,7 @@ export function CellMenu({
         <Popover
           label="Notebook exports"
           placement="bottom end"
-          isOpen={exportsAnchor !== null}
+          isOpen={isExportsOpen}
           onOpenChange={isOpen => setExportsAnchor(isOpen ? exportsAnchor : null)}
           triggerRef={{current: exportsAnchor}}
         >
