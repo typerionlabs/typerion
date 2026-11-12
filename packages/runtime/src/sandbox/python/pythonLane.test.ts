@@ -668,6 +668,115 @@ await asyncio.sleep(${SETTLE_AFTER_S})
 
 describe("Python cells reading their notebook's files, with Pyodide live from its CDN", () => {
   test(
+    'read a listed file by its absolute /data path, name one the notebook lacks, refuse a write there, and relink a removed /data',
+    async () => {
+      const {runtime, files} = await startWithStars();
+      const first = await runWithFiles(runtime, files, [
+        {
+          name: 'rooted',
+          language: 'python',
+          source:
+            "import os\nbefore = sorted(os.listdir('/notebook/data'))\ntext = open('/data/stars.csv').read()\nsame = text == open('data/stars.csv').read()\n__all__ = ['before', 'text', 'same']\n"
+        },
+        {
+          name: 'rooted-again',
+          language: 'python',
+          source: "text = open('/data/stars.csv').read()\n__all__ = ['text']\n"
+        },
+        {name: 'lacking', language: 'python', source: "open('/data/none.csv')\n"},
+        {
+          name: 'refused',
+          language: 'python',
+          source: [
+            'try:',
+            "    open('/data/new.csv', 'w')",
+            "    written = 'allowed'",
+            'except OSError as error:',
+            "    written = f'{type(error).__name__}: {error}'",
+            "__all__ = ['written']",
+            ''
+          ].join('\n')
+        }
+      ]);
+      const removed = await runWithFiles(runtime, files, [
+        {name: 'removes', language: 'python', source: "import os\nos.unlink('/data')\n"}
+      ]);
+      const repaired = await runWithFiles(runtime, files, [
+        {
+          name: 'again',
+          language: 'python',
+          source:
+            "import os\ntext = open('/data/stars.csv').read()\nafter = sorted(os.listdir('/notebook/data'))\nkept = open('/notebook/data/stars.csv').read()\n__all__ = ['text', 'after', 'kept']\n"
+        }
+      ]);
+      const byName = new Map([...first, ...removed].map(result => [result.name, result]));
+      const stars = JSON.stringify(STARS_CSV);
+
+      expect(readExports(byName.get('rooted'))).toEqual([
+        ['before', '["stars.csv"]'],
+        ['text', stars],
+        ['same', 'true']
+      ]);
+      expect(readExports(byName.get('rooted-again'))).toEqual([['text', stars]]);
+      expect(readError(byName.get('lacking'))).toBe('This notebook has no file `data/none.csv`.');
+      expect(readExports(byName.get('refused'))).toEqual([
+        ['written', '"PermissionError: [Errno 2] Permission denied: \'/data/new.csv\'"']
+      ]);
+      expect(byName.get('removes')?.type).toBe('cell-finished');
+      expect(readExports(repaired[0])).toEqual([
+        ['text', stars],
+        ['after', '["stars.csv"]'],
+        ['kept', stars]
+      ]);
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'leave a /data the author made in place, whether a link of their own or a folder, for every later cell',
+    async () => {
+      const {runtime, files} = await startWithStars();
+      const reads = "text = open('/data/stars.csv').read()\n__all__ = ['text']\n";
+      const linked = await runWithFiles(runtime, files, [
+        {
+          name: 'links',
+          language: 'python',
+          source: [
+            'import os',
+            "os.makedirs('/tmp/mine', exist_ok=True)",
+            "with open('/tmp/mine/stars.csv', 'w') as mine:",
+            "    mine.write('mine')",
+            "os.unlink('/data')",
+            "os.symlink('/notebook/data/../../tmp/mine', '/data')",
+            ''
+          ].join('\n')
+        }
+      ]);
+      const throughLink = await runWithFiles(runtime, files, [
+        {name: 'reads', language: 'python', source: reads}
+      ]);
+      const folder = await runWithFiles(runtime, files, [
+        {
+          name: 'makes',
+          language: 'python',
+          source:
+            "import os\nos.unlink('/data')\nos.mkdir('/data')\nwith open('/data/stars.csv', 'w') as own:\n    own.write('folder')\n"
+        }
+      ]);
+      const inFolder = await runWithFiles(runtime, files, [
+        {name: 'reads', language: 'python', source: reads}
+      ]);
+
+      expect([...linked, ...folder].map(result => result.type)).toEqual(['cell-finished', 'cell-finished']);
+      expect([throughLink[0], inFolder[0]].map(result => readExports(result))).toEqual([
+        [['text', '"mine"']],
+        [['text', '"folder"']]
+      ]);
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
     'open a listed file by either spelling from /notebook, through open(), pandas and Polars, and write anywhere but in data/',
     async () => {
       const {runtime, files, repinned} = await startWithStars();

@@ -98,10 +98,15 @@ export type DataFiles = DataFileReader & {
 /** The root notebook's own files. An imported notebook's will have an owner of their own. */
 const ROOT_OWNER = 'root';
 
-/** A path a cell writes as a quoted literal, with or without a leading `./`. */
-const DATA_LITERAL = /(['"`])((?:\.\/)?data\/[A-Za-z0-9._/-]+)\1/g;
+/** A path a cell writes as a quoted literal, with or without a leading `./` or `/`. */
+const DATA_LITERAL = /(['"`])((?:\.\/|\/)?data\/[A-Za-z0-9._/-]+)\1/g;
 
 const CURRENT_FOLDER = './';
+
+/** The notebook's `data/` folder by its absolute path, which Python's and R's `/data` link also reads. */
+const ROOTED_DATA_FOLDER = '/data/';
+
+const ROOT_FOLDER = '/';
 
 const READ_METHOD = 'GET';
 
@@ -231,14 +236,18 @@ export function createDataFiles(
  * Helpers.
  */
 
-/** `./data/x.csv` names the same file as `data/x.csv`, which is how the lock spells it. */
+/** `./data/x.csv` and `/data/x.csv` name the same file as `data/x.csv`, which is how the lock spells it. */
 export function normalizeDataPath(path: string): string {
-  return path.startsWith(CURRENT_FOLDER) ? path.slice(CURRENT_FOLDER.length) : path;
+  if (path.startsWith(CURRENT_FOLDER)) {
+    return path.slice(CURRENT_FOLDER.length);
+  }
+  return path.startsWith(ROOTED_DATA_FOLDER) ? path.slice(ROOT_FOLDER.length) : path;
 }
 
 /**
  * The sentence for a file a cell's language failed to open: `undefined` for a path outside the
- * notebook's `data/` folder, such as an absolute one or a URL, which keeps the language's own error.
+ * notebook's `data/` folder, such as `/notebook/data/x.csv` or a URL, which keeps the language's own
+ * error.
  * @param written The path as the cell's code gave it. @param listed The lock's paths.
  */
 export function describeUnopenedFile(written: string, listed: readonly string[]): string | undefined {
@@ -271,23 +280,25 @@ export function readPackageCall(stack: string | undefined): string | undefined {
 
 function readFolderPath(url: URL): string | undefined {
   const folder = new URL(CURRENT_FOLDER, document.baseURI);
-  const isInFolder =
-    url.origin === folder.origin &&
-    url.search === '' &&
-    url.hash === '' &&
-    url.pathname.startsWith(folder.pathname);
-  if (!isInFolder) {
-    return undefined;
+  const isPlain = url.origin === folder.origin && url.search === '' && url.hash === '';
+  const path = isPlain ? readPagePath(url.pathname, folder.pathname) : undefined;
+  return path !== undefined && findDataPathProblem(path) === undefined ? path : undefined;
+}
+
+/** A pathname under the page's folder, or under `/data/`, as the lock spells it. */
+function readPagePath(pathname: string, folderPath: string): string | undefined {
+  if (pathname.startsWith(folderPath)) {
+    return pathname.slice(folderPath.length);
   }
-  const path = url.pathname.slice(folder.pathname.length);
-  return findDataPathProblem(path) === undefined ? path : undefined;
+  return pathname.startsWith(ROOTED_DATA_FOLDER) ? normalizeDataPath(pathname) : undefined;
 }
 
 /**
  * The path a request names inside the notebook's `data/` folder, as the cell wrote it, or `undefined`
- * for any other request. A string is a relative path or an absolute URL. A `URL` or `Request` counts when
- * it has this page's origin, no query or fragment, and a pathname under the folder a relative `data/…`
- * resolves in, which is the page's base URL (`document.baseURI`), the base a relative `fetch` uses. The
+ * for any other request. A string is a relative path, a `/data/…` path or an absolute URL. A `URL` or
+ * `Request` counts when it has this page's origin, no query or fragment, and a pathname under `/data/` or
+ * under the folder a relative `data/…` resolves in, which is the page's base URL (`document.baseURI`),
+ * the base a relative `fetch` uses. Either way it reads the lock's file, never the origin's. The
  * cell's `import.meta.url` is a `blob:` URL, which no relative path resolves against.
  */
 function readDataPath(input: Parameters<typeof fetch>[0]): string | undefined {

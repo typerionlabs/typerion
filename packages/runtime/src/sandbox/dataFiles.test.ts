@@ -138,22 +138,28 @@ describe('createDataFiles', () => {
     );
   });
 
-  test('reads each listed file a source names once, by either spelling, and fails a literal in another case', async () => {
+  test('reads each listed file a source names once, by any spelling, and fails a literal in another case', async () => {
     const {files, asked} = createAnswering();
     files.setRun(0, FILES);
 
     const read = await files.readNamed(
-      "a = open('./data/stars.csv')\nb = open(\"data/stars.csv\")\nc = open('data/moons.csv')\n"
+      "a = open('./data/stars.csv')\nb = open(\"data/stars.csv\")\nc = open('/data/stars.csv')\nd = open('data/moons.csv')\ne = read.csv('/data/planets.csv')\n"
     );
 
     expect(read.listed).toEqual(FILES);
     expect(read.named.map(file => [file.path, new TextDecoder().decode(file.bytes)])).toEqual([
-      ['data/stars.csv', STARS_TEXT]
+      ['data/stars.csv', STARS_TEXT],
+      ['data/planets.csv', STARS_TEXT]
     ]);
-    expect(asked.map(request => request.path)).toEqual(['data/stars.csv']);
+    expect(asked.map(request => request.path)).toEqual(['data/stars.csv', 'data/planets.csv']);
     await expect(files.readNamed("read.csv('data/Planets.csv')")).rejects.toThrow(
       new Error(
         "This cell reads `data/Planets.csv`, but the notebook's file is `data/planets.csv`. Write the path as `data/planets.csv`."
+      )
+    );
+    await expect(files.readNamed("read.csv('/data/Planets.csv')")).rejects.toThrow(
+      new Error(
+        "This cell reads `/data/Planets.csv`, but the notebook's file is `data/planets.csv`. Write the path as `data/planets.csv`."
       )
     );
   });
@@ -164,12 +170,18 @@ describe('createDataFiles', () => {
     files.setRun(0, FILES);
 
     const texts = await Promise.all(
-      ['data/stars.csv', './data/stars.csv', 'notes.txt', 'https://example.test/data/stars.csv'].map(
-        async url => (await files.fetch(url)).text()
-      )
+      [
+        'data/stars.csv',
+        './data/stars.csv',
+        '/data/stars.csv',
+        new URL('/data/stars.csv', document.baseURI),
+        new Request('/data/stars.csv'),
+        'notes.txt',
+        'https://example.test/data/stars.csv'
+      ].map(async url => (await files.fetch(url)).text())
     );
 
-    expect(texts).toEqual([STARS_TEXT, STARS_TEXT, 'page', 'page']);
+    expect(texts).toEqual([STARS_TEXT, STARS_TEXT, STARS_TEXT, STARS_TEXT, STARS_TEXT, 'page', 'page']);
     expect(page.mock.calls.map(([url]) => url)).toEqual(['notes.txt', 'https://example.test/data/stars.csv']);
   });
 
@@ -333,7 +345,12 @@ describe('describeUnopenedFile', () => {
         'data/stars.csv',
         './data/Stars.csv',
         'data/moons.csv',
+        '/data/stars.csv',
+        '/data/Stars.csv',
+        '/data/moons.csv',
         '/notebook/data/stars.csv',
+        '/database/stars.csv',
+        '/data/../stars.csv',
         '../data/stars.csv',
         'https://example.test/data/stars.csv',
         'notes.txt'
@@ -342,6 +359,11 @@ describe('describeUnopenedFile', () => {
       "This cell builds the path `data/stars.csv` as it runs, and Typerion loads only the files a cell names. Write `'data/stars.csv'` in the cell as text.",
       "This cell reads `./data/Stars.csv`, but the notebook's file is `data/stars.csv`. Write the path as `data/stars.csv`.",
       'This notebook has no file `data/moons.csv`.',
+      "This cell builds the path `data/stars.csv` as it runs, and Typerion loads only the files a cell names. Write `'data/stars.csv'` in the cell as text.",
+      "This cell reads `/data/Stars.csv`, but the notebook's file is `data/stars.csv`. Write the path as `data/stars.csv`.",
+      'This notebook has no file `data/moons.csv`.',
+      undefined,
+      undefined,
       undefined,
       undefined,
       undefined,

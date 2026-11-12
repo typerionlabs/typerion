@@ -4260,6 +4260,35 @@ describe("a cell reading its notebook's files", () => {
     expect(runtime.messages.map(message => message.type as string)).not.toContain('read-data-file');
   });
 
+  test("TypeScript reads a listed file by its absolute /data path through the lock, never from the page's origin", async () => {
+    const bytes = new TextEncoder().encode('name,Vega');
+    const sha256 = await computeSha256(bytes.slice(), 'hex');
+    const readDataFile = vi.fn((_sha256: string) =>
+      Promise.resolve<FileAnswer>({kind: 'file', bytes: bytes.slice()})
+    );
+    const runtime = startRuntime(SANDBOX_ORIGIN, 'light', {readDataFile});
+
+    const results = await runWithFiles(runtime, {'data/stars.csv': sha256}, [
+      {
+        name: 'stars',
+        javascript: [
+          "export const rooted = await (await fetch('/data/stars.csv')).text();",
+          "export const relative = await (await fetch('data/stars.csv')).text();",
+          "export const lacking = await fetch('/data/moons.csv').then(() => 'read', error => error.message);"
+        ].join('\n')
+      }
+    ]);
+
+    expect(
+      results.map(result => [
+        readExport(result, 'stars', 'rooted'),
+        readExport(result, 'stars', 'relative'),
+        readExport(result, 'stars', 'lacking')
+      ])
+    ).toEqual([['"name,Vega"', '"name,Vega"', '"This notebook has no file `data/moons.csv`."']]);
+    expect(readDataFile.mock.calls).toEqual([[sha256]]);
+  });
+
   test('TypeScript reads a listed file by a URL or a Request, and a URL elsewhere goes to the network', async () => {
     const bytes = new TextEncoder().encode('name,Vega');
     const sha256 = await computeSha256(bytes.slice(), 'hex');

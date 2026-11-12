@@ -18,6 +18,7 @@ import io
 import inspect
 import itertools
 import os
+import re
 import sys
 import traceback
 import types
@@ -68,6 +69,17 @@ _http_patched = set()
 _last_open = {'path': None, 'is_read': False}
 
 _WRITE_MODES = frozenset('wax+')
+
+# `/data` is the running cell's notebook's `data/` folder by an absolute path. It's linked again before
+# each run, so a cell that removed it never breaks the next. Only a link of our own is replaced: a
+# `/data` the author made, such as a folder of their own, wins in this interpreter.
+_DATA_LINK = '/data'
+
+# The folders a link of our own points at: the root notebook's `data/`, or an imported notebook's,
+# whose folder is named for its address, as `typerion:milo/stars` names `/notebooks/typerion/milo/stars`.
+_OWN_DATA_FOLDER = re.compile(r'/notebook/data|/notebooks/typerion/@?[a-z][a-z0-9-]*/[a-z][a-z0-9-]*/data')
+
+_DATA_FOLDER = 'data'
 
 _OPEN_MODE = 'mode'
 
@@ -820,6 +832,16 @@ def drop_cell(cell_name, module_path, generation):
         delattr(package, name)
 
 
+def _relink_data(folder):
+    if os.path.islink(_DATA_LINK):
+        if not _OWN_DATA_FOLDER.fullmatch(os.readlink(_DATA_LINK)):
+            return
+        os.unlink(_DATA_LINK)
+    elif os.path.lexists(_DATA_LINK):
+        return
+    os.symlink(os.path.join(folder, _DATA_FOLDER), _DATA_LINK)
+
+
 async def run_cell(cell_name, module_path, source, inputs, live_paths, generation, chart_id, file_controls, file_scope, prepare_table, controls, folder):
     """Run one cell, given each cell it imports by the module Python imports it as.
 
@@ -852,6 +874,7 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
         _patch_http()
         _share_all(inputs)
         namespace = {'__name__': module_path}
+        _relink_data(folder)
         os.chdir(folder)
         await eval_code_async(source, globals=namespace, filename=_CELL_FILE_PREFIX + cell_name, return_mode='none')
         result = _shared_of(namespace, module_path)

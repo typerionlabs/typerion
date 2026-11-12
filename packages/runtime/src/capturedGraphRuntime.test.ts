@@ -613,33 +613,62 @@ globalThis.addEventListener('message', async event => {
     expect(await checkCapturedBlob(runtime, url)).toBe(false);
   });
 
-  test(
-    "an imported notebook's Python cell runs in an empty folder of its own, where the root's file of the same path isn't",
-    async () => {
+  test.each([
+    {
+      language: 'python',
+      opener: "text = open('data/stars.csv').read()\n__all__ = ['text']\n",
+      fits: [
+        'import os',
+        'where = os.getcwd()',
+        "held = os.path.exists('/notebook/data/stars.csv')",
+        'def read(path):',
+        '    try:',
+        '        return open(path).read()',
+        '    except FileNotFoundError:',
+        "        return 'none'",
+        "text = read('data/stars.csv')",
+        "rooted = read('/data/stars.csv')",
+        "__all__ = ['where', 'held', 'text', 'rooted']",
+        ''
+      ].join('\n'),
+      reader:
+        "from typerion.lab.fits import where, held, text, rooted\n__all__ = ['where', 'held', 'text', 'rooted']\n",
+      after:
+        "from typerion.lab.fits import where\nrooted = open('/data/stars.csv').read()\n__all__ = ['rooted']\n"
+    },
+    {
+      language: 'r',
+      opener: "#' @export\ntext <- readLines('data/stars.csv')\n",
+      fits: [
+        "read <- function(path) tryCatch(paste0(readLines(path), '\\n', collapse = ''), warning = function(w) 'none')",
+        "#' @export",
+        'where <- getwd()',
+        "#' @export",
+        "held <- file.exists('/notebook/data/stars.csv')",
+        "#' @export",
+        "text <- read('data/stars.csv')",
+        "#' @export",
+        "rooted <- read('/data/stars.csv')",
+        ''
+      ].join('\n'),
+      reader: ['where', 'held', 'text', 'rooted']
+        .map(name => `#' @export\n${name} <- typerion.lab.fits::${name}\n`)
+        .join(''),
+      after:
+        "invisible(typerion.lab.fits::where)\n#' @export\nrooted <- paste0(readLines('/data/stars.csv'), '\\n', collapse = '')\n"
+    }
+  ] as const)(
+    "an imported notebook's $language cell runs in an empty folder of its own, where the root's file of the same path isn't, by either spelling, and the root's next cell reads its own",
+    async ({language, opener, fits, reader, after}) => {
       const bytes = new TextEncoder().encode('name\nVega\n');
       const sha256 = await computeSha256(bytes.slice(), 'hex');
       const runtime = startRuntime(SANDBOX_ORIGIN, 'light', {
         readDataFile: () => Promise.resolve<FileAnswer>({kind: 'file', bytes: bytes.slice()})
       });
       const files = {'data/stars.csv': sha256};
-      const opener = {
-        name: 'opener',
-        language: 'python',
-        source: "text = open('data/stars.csv').read()\n__all__ = ['text']\n"
-      } as const;
+      const openerCell = {name: 'opener', language, source: opener};
       const specifier = 'typerion:lab/fits';
       const prefix = `typerion:_/${'e'.repeat(64)}/lab/fits`;
-      const fits = [
-        'import os',
-        'where = os.getcwd()',
-        "held = os.path.exists('/notebook/data/stars.csv')",
-        'try:',
-        "    text = open('data/stars.csv').read()",
-        'except FileNotFoundError:',
-        "    text = 'none'",
-        "__all__ = ['where', 'held', 'text']",
-        ''
-      ].join('\n');
       const dependencies: RunDependencies = {
         imports: {[specifier]: `${prefix}/_exports`},
         importsByCell: {opener: [], reader: [specifier]},
@@ -655,33 +684,39 @@ globalThis.addEventListener('message', async event => {
             specifier,
             sha256: 'e'.repeat(64),
             entryModule: `${prefix}/_exports`,
-            cells: [
-              {module: `${prefix}/fits`, cell: {name: 'fits'}, language: 'python', source: fits, imports: []}
-            ],
+            cells: [{module: `${prefix}/fits`, cell: {name: 'fits'}, language, source: fits, imports: []}],
             imports: {},
             moduleUrlByPackage: {}
           }
         ]
       };
-      // The root's cell runs first on its own, so Python holds the root's file when the import runs.
-      const opened = runtime.host.run([opener], new Map(), {files});
+      // The root's cell runs first on its own, so the language holds the root's file when the import runs.
+      const opened = runtime.host.run([openerCell], new Map(), {files});
       await runtime.waitFor(message => message.type === 'run-finished' && message.runId === opened);
       const boundary = runtime.messages.length;
-      const reader = {
-        name: 'reader',
-        language: 'python',
-        source: "from typerion.lab.fits import where, held, text\n__all__ = ['where', 'held', 'text']\n"
-      } as const;
-      const runId = runtime.host.run([opener, reader], new Map(), {dependencies, files});
+      const readerCell = {name: 'reader', language, source: reader};
+      const runId = runtime.host.run([openerCell, readerCell], new Map(), {dependencies, files});
       await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
       const messages = runtime.messages.slice(boundary);
 
       expect(messages.filter(message => message.type === 'cell-failed')).toEqual([]);
       expect(
-        ['where', 'held', 'text'].map(name =>
+        ['where', 'held', 'text', 'rooted'].map(name =>
           messages.flatMap(message => readExport(message, 'reader', name) ?? [])
         )
-      ).toEqual([['"/notebooks/typerion/lab/fits"'], ['true'], ['"none"']]);
+      ).toEqual([['"/notebooks/typerion/lab/fits"'], ['true'], ['"none"'], ['"none"']]);
+
+      // The imported cell runs just before the root's cell that imports it, and its /data link is the
+      // lane's own, so the root's cell gets the root's file.
+      const afterCell = {name: 'after', language, source: after};
+      const later = runtime.host.run([openerCell, afterCell], new Map(), {
+        dependencies: {...dependencies, importsByCell: {opener: [], after: [specifier]}},
+        files
+      });
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === later);
+      expect(runtime.messages.flatMap(message => readExport(message, 'after', 'rooted') ?? [])).toEqual([
+        '"name\\nVega\\n"'
+      ]);
     },
     NATIVE_TIMEOUT_MS
   );

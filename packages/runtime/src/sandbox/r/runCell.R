@@ -25,6 +25,26 @@
   )
   unread_url_warning <- "^URL https?://\\S+: Download failed\\. See the Javascript console for further information$"
 
+  # `/data` is the running cell's notebook's `data/` folder by an absolute path. It's linked again
+  # before each run, so a cell that removed it never breaks the next. Only a link of our own is
+  # replaced: a `/data` the author made, such as a folder or a mount of their own, wins in this R.
+  data_link <- "/data"
+  # The folders a link of our own points at: the root notebook's `data/`, or an imported notebook's,
+  # whose folder is named for its address, as `typerion:milo/stars` names `/notebooks/typerion/milo/stars`.
+  own_data_folder <- "^(/notebook/data|/notebooks/typerion/@?[a-z][a-z0-9-]*/[a-z][a-z0-9-]*/data)$"
+  relink_data <- function(folder) {
+    # `NA` when nothing is there, and "" when it's something other than a link.
+    target <- Sys.readlink(data_link)
+    if (!is.na(target) && nzchar(target)) {
+      if (!grepl(own_data_folder, target)) return(invisible(NULL))
+      # A plain unlink removes the link itself, and never what it points at.
+      unlink(data_link)
+    } else if (file.exists(data_link)) {
+      return(invisible(NULL))
+    }
+    stopifnot(file.symlink(file.path(folder, "data"), data_link))
+  }
+
   # Base R's connections warn with the path a file was opened at, then fail with no path at all, from
   # the same call. Only a missing file counts, so a refused write keeps R's own words.
   open_warning <- "^cannot open file '"
@@ -857,6 +877,7 @@
     env <- new.env(parent = globalenv())
     reader$env <- env
     # The cell reads its notebook's files by their lock paths, from the folder that holds them.
+    relink_data(folder)
     setwd(folder)
     failed <- evaluate(code, env)
     if (!is.null(failed)) return(file_outcome(failed))

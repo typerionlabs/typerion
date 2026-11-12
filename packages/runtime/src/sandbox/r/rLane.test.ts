@@ -912,6 +912,108 @@ attached <- require(name, character.only = TRUE, quietly = TRUE)`
 
 describe("R cells reading their notebook's files, with webR live from its CDN", () => {
   test(
+    'read a listed file by its absolute /data path, name one the notebook lacks, refuse a write there, and relink a removed /data',
+    async () => {
+      const first = await runWithFiles([
+        {
+          name: 'rooted',
+          language: 'r',
+          source:
+            "#' @export\nbefore <- list.files('/notebook/data')\n#' @export\npeak <- read.csv('/data/moons.csv')$peak[1]\n#' @export\nsame <- identical(read.csv('/data/moons.csv'), read.csv('data/moons.csv'))\n"
+        },
+        {
+          name: 'rooted-again',
+          language: 'r',
+          source: "#' @export\npeak <- read.csv('/data/moons.csv')$peak[1]\n"
+        },
+        {name: 'lacking', language: 'r', source: "read.csv('/data/none.csv')\n"},
+        {
+          name: 'refused',
+          language: 'r',
+          source:
+            "#' @export\nwritten <- tryCatch({ writeLines('a', '/data/new.csv'); 'allowed' }, warning = function(w) conditionMessage(w))\n"
+        }
+      ]);
+      const removed = await runWithFiles([
+        {name: 'removes', language: 'r', source: "stopifnot(file.remove('/data'))\n"}
+      ]);
+      const repaired = await runWithFiles([
+        {
+          name: 'again',
+          language: 'r',
+          source:
+            "#' @export\npeak <- read.csv('/data/moons.csv')$peak[1]\n#' @export\nafter <- list.files('/notebook/data')\n#' @export\nkept <- paste(readLines('/notebook/data/moons.csv'), collapse = ',')\n"
+        }
+      ]);
+      const byName = new Map([...first, ...removed].map(result => [result.name, result]));
+      const before = readExports(byName.get('rooted'))[0]?.[1];
+
+      expect(readExports(byName.get('rooted')).slice(1)).toEqual([
+        ['peak', '500'],
+        ['same', 'true']
+      ]);
+      expect(before).toContain('moons.csv');
+      expect(readExports(byName.get('rooted-again'))).toEqual([['peak', '500']]);
+      expect(readError(byName.get('lacking'))).toBe('This notebook has no file `data/none.csv`.');
+      expect(readExports(byName.get('refused'))).toEqual([
+        ['written', '"cannot open file \'/data/new.csv\': Permission denied"']
+      ]);
+      expect(byName.get('removes')?.type).toBe('cell-finished');
+      expect(readExports(repaired[0])).toEqual([
+        ['peak', '500'],
+        ['after', before],
+        ['kept', '"name,peak,Vega,500"']
+      ]);
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'leave a /data the author made in place, whether a link of their own or a folder, for every later cell',
+    async () => {
+      const reads = "#' @export\ntext <- paste(readLines('/data/moons.csv'), collapse = ',')\n";
+      const linked = await runWithFiles([
+        {
+          name: 'links',
+          language: 'r',
+          source: [
+            "dir.create('/tmp/mine', showWarnings = FALSE)",
+            "writeLines('mine', '/tmp/mine/moons.csv')",
+            "stopifnot(file.remove('/data'))",
+            "stopifnot(file.symlink('/notebook/data/../../tmp/mine', '/data'))",
+            ''
+          ].join('\n')
+        }
+      ]);
+      const throughLink = await runWithFiles([{name: 'reads', language: 'r', source: reads}]);
+      const folder = await runWithFiles([
+        {
+          name: 'makes',
+          language: 'r',
+          source:
+            "stopifnot(file.remove('/data'))\ndir.create('/data')\nwriteLines('folder', '/data/moons.csv')\n"
+        }
+      ]);
+      const inFolder = await runWithFiles([{name: 'reads', language: 'r', source: reads}]);
+      // The suite's later tests share this R, so its own /data comes back.
+      const restored = await runWithFiles([
+        {name: 'restores', language: 'r', source: "unlink('/data', recursive = TRUE)\n"}
+      ]);
+
+      expect([...linked, ...folder, ...restored].map(result => result.type)).toEqual([
+        'cell-finished',
+        'cell-finished',
+        'cell-finished'
+      ]);
+      expect([throughLink[0], inFolder[0]].map(result => readExports(result))).toEqual([
+        [['text', '"mine"']],
+        [['text', '"folder"']]
+      ]);
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
     "read a listed file by either spelling from /notebook, write beside it, and refuse a write over it in R's words",
     async () => {
       const first = await runWithFiles([
