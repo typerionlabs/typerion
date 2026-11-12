@@ -81,6 +81,26 @@ test(
   PYODIDE_TEST_TIMEOUT_MS
 );
 
+test.each([
+  ['names a web address', 'address = "https://example.com/stars.csv"', true],
+  ['imports urllib', 'import urllib.request', true],
+  ['imports requests', 'import requests', true],
+  ['imports pandas', 'import pandas', true],
+  ['reads no web', 'import json\nstars = json.loads("[]")', false]
+] as const)(
+  'gives a cell that %s the browser-backed HTTP package only when it may read a URL',
+  async (_case, source, shouldLoad) => {
+    const python = await loadPyodide();
+
+    await installPythonPackages(python, source, undefined);
+
+    expect(python.runPython("__import__('importlib.util').util.find_spec('pyodide_http') is not None")).toBe(
+      shouldLoad
+    );
+  },
+  PYODIDE_TEST_TIMEOUT_MS
+);
+
 test.each(['success', 'failure'] as const)(
   'joins installer-owned tasks after %s while preserving author tasks and their new descendants',
   async outcome => {

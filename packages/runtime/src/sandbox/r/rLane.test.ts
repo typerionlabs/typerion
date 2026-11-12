@@ -1,4 +1,4 @@
-import {afterAll, describe, expect, test, vi} from 'vite-plus/test';
+import {afterAll, describe, expect, inject, test, vi} from 'vite-plus/test';
 
 import {
   disposers,
@@ -55,6 +55,26 @@ const shared: {runtime: Runtime | undefined} = {runtime: undefined};
 
 // Each test downloads webR from its CDN, or reads it from the browser's cache, so these need the network.
 describe('R cells, with webR live from its CDN', () => {
+  test(
+    'read a public URL with read.csv',
+    async () => {
+      const url = `${inject('beaconOrigin')}/stars.csv`;
+      const {results} = await runShared([
+        {
+          name: 'stars-from-url',
+          language: 'r',
+          source: `stars <- read.csv(${JSON.stringify(url)})\n#' @export\npeak <- stars$peak[1]\n`
+        }
+      ]);
+
+      expect(results.map(result => [result.name, result.type === 'cell-failed' ? result.error : ''])).toEqual(
+        [['stars-from-url', '']]
+      );
+      expect(readExports(results[0])).toEqual([['peak', '500']]);
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
   test(
     'releases unretained picks while a retained native closure still exports its pick',
     async () => {

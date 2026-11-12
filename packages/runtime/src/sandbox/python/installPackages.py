@@ -13,6 +13,11 @@ def _create_typerion_package_installer():
 
     catalog = lockfile_packages.as_py_json()
     host_modules = frozenset(('__main__', 'cell', 'typerion', 'js', 'pyodide_js', 'pyodide', '_pyodide'))
+    # Pyodide has no sockets, so pyodide_http sends urllib and requests through the browser. A cell
+    # that names a web address, or imports a module that reads one, gets it before it runs, and no
+    # other cell pays for it.
+    web_address = re.compile(r'\bhttps?://')
+    web_readers = frozenset(('requests', 'urllib', 'urllib3', 'pandas'))
 
     def normalize(name):
         return re.sub(r'[-_.]+', '-', name).lower()
@@ -162,6 +167,9 @@ def _create_typerion_package_installer():
             # zoneinfo reads its zones from tzdata, Pyodide's own package, which a cell gets before it runs.
             if needs_zones(tree, imported) and 'tzdata' in catalog:
                 sdk.add('tzdata')
+            reads_web = web_address.search(source) is not None or not web_readers.isdisjoint(imported)
+            if reads_web and 'pyodide-http' in catalog:
+                sdk.add('pyodide-http')
             if self.wheels:
                 sdk.add('micropip')
             return {'skip': False, 'sdk': sorted(sdk), 'downloads': downloads, 'pins': pins}

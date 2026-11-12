@@ -10,6 +10,7 @@ import asyncio
 import contextvars
 import datetime
 import gc
+import importlib.util
 import io
 import inspect
 import itertools
@@ -53,6 +54,9 @@ _imported = {}
 
 # The modules made for imported notebooks, such as `typerion.lab.fits`, which each run makes afresh.
 _notebook_modules = set()
+
+# The HTTP modules pyodide_http has routed through the browser in this interpreter.
+_http_patched = set()
 
 # Hears each line a cell prints, with the cell and how loud the line is. The Worker sets it.
 _printer = [lambda cell, generation, level, text: None]
@@ -777,6 +781,7 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
     outcome = 'failed'
     try:
         await prepare_matplotlib()
+        _patch_http()
         _share_all(inputs)
         namespace = {'__name__': module_path}
         await eval_code_async(source, globals=namespace, filename=_CELL_FILE_PREFIX + cell_name, return_mode='none')
@@ -813,6 +818,22 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
         if module_path not in _cell_objects:
             _table_columns_by_cell.pop(module_path, None)
         _schema_owner.reset(schema_token)
+
+
+def _patch_http():
+    # Once a cell that may read the web loads pyodide_http, urllib goes through the browser for the
+    # interpreter's life, and requests does too from when it's installed, even for a cell that reads
+    # an address it was handed. Each is patched once, so an author's own stub of either survives.
+    try:
+        import pyodide_http
+    except ModuleNotFoundError:
+        return
+    if 'urllib' not in _http_patched:
+        pyodide_http.patch_urllib()
+        _http_patched.add('urllib')
+    if 'requests' not in _http_patched and importlib.util.find_spec('requests') is not None:
+        pyodide_http.patch_requests()
+        _http_patched.add('requests')
 
 
 def _share_all(inputs):

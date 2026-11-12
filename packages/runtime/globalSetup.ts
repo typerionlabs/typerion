@@ -91,6 +91,14 @@ const OTHER_APP_ORIGIN = 'http://other-app.localhost:1';
 
 const BEACON_HITS_PATH = '/hits';
 
+/** A small public table, as a cell reads one from a URL. */
+const BEACON_CSV_PATH = '/stars.csv';
+
+const BEACON_CSV = 'name,peak\nsun,500\n';
+
+/** The same table from a host that doesn't let other pages read it, as most sites don't. */
+const BEACON_PRIVATE_CSV_PATH = '/private-stars.csv';
+
 /*
  * Config.
  */
@@ -186,20 +194,18 @@ function serveSandboxFile(
 }
 
 /**
- * A server that answers every request empty, and lists the paths it got at `/hits`, to any page.
+ * A server that answers every request empty, but for a small CSV at `/stars.csv`, and lists the paths
+ * it got at `/hits`, to any page. `/private-stars.csv` serves the CSV to no page but its own.
  * @sideEffect Starts a server on loopback until its `close`.
  */
 async function startBeacon(): Promise<{readonly origin: string; readonly close: () => Promise<void>}> {
   const hits: string[] = [];
   const server = createServer((request, response) => {
-    response.setHeader('Access-Control-Allow-Origin', '*');
-    if (request.url === BEACON_HITS_PATH) {
-      response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify(hits));
-      return;
+    const path = request.url ?? '';
+    if (path !== BEACON_PRIVATE_CSV_PATH) {
+      response.setHeader('Access-Control-Allow-Origin', '*');
     }
-    hits.push(request.url ?? '');
-    response.end();
+    answerBeacon(path, response, hits);
   });
   await new Promise<void>(listening => server.listen(0, LOOPBACK_ADDRESS, listening));
   const {port} = server.address() as AddressInfo;
@@ -207,6 +213,22 @@ async function startBeacon(): Promise<{readonly origin: string; readonly close: 
     origin: `http://${LOOPBACK_ADDRESS}:${port}`,
     close: () => closeServer(server)
   };
+}
+
+/** @sideEffect Answers `response`, and adds `path` to `hits` when it's none of the beacon's own. */
+function answerBeacon(path: string, response: ServerResponse, hits: string[]): void {
+  if (path === BEACON_HITS_PATH) {
+    response.setHeader('Content-Type', 'application/json');
+    response.end(JSON.stringify(hits));
+    return;
+  }
+  if (path === BEACON_CSV_PATH || path === BEACON_PRIVATE_CSV_PATH) {
+    response.setHeader('Content-Type', 'text/csv');
+    response.end(BEACON_CSV);
+    return;
+  }
+  hits.push(path);
+  response.end();
 }
 
 /**

@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, test} from 'vite-plus/test';
+import {afterEach, describe, expect, inject, test} from 'vite-plus/test';
 
 import {
   disposers,
@@ -32,6 +32,133 @@ afterEach(() => {
 
 // Each test downloads Pyodide from jsDelivr, so these need the network.
 describe('Python cells, with Pyodide live from its CDN', () => {
+  test(
+    'read a public URL with urllib, requests, pandas and pyfetch',
+    async () => {
+      const runtime = startRuntime();
+      const url = `${inject('beaconOrigin')}/stars.csv`;
+      const boundary = runtime.messages.length;
+      await runAndWait(runtime, [
+        {
+          name: 'with-urllib',
+          language: 'python',
+          source: `import urllib.request\nwith urllib.request.urlopen(${JSON.stringify(url)}) as response:\n    text = response.read().decode()\n__all__ = ['text']\n`
+        },
+        {
+          name: 'with-requests',
+          language: 'python',
+          source: `import requests\ntext = requests.get(${JSON.stringify(url)}).text\n__all__ = ['text']\n`
+        },
+        {
+          name: 'with-pandas',
+          language: 'python',
+          source: `import pandas\ntext = pandas.read_csv(${JSON.stringify(url)}).to_csv(index=False)\n__all__ = ['text']\n`
+        },
+        {
+          name: 'with-pyfetch',
+          language: 'python',
+          source: `from pyodide.http import pyfetch\nresponse = await pyfetch(${JSON.stringify(url)})\ntext = await response.string()\n__all__ = ['text']\n`
+        }
+      ]);
+      const results = runtime.messages.slice(boundary).flatMap(message => readCellResult(message) ?? []);
+
+      expect(results.map(result => [result.name, result.type === 'cell-failed' ? result.error : ''])).toEqual(
+        [
+          ['with-urllib', ''],
+          ['with-requests', ''],
+          ['with-pandas', ''],
+          ['with-pyfetch', '']
+        ]
+      );
+      expect(results.map(result => readExport(result, result.name, 'text'))).toEqual(
+        Array.from({length: 4}, () => '"name,peak\\nsun,500\\n"')
+      );
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'read a URL in a later cell that names no address and imports nothing that reads one',
+    async () => {
+      const runtime = startRuntime();
+      const url = `${inject('beaconOrigin')}/stars.csv`;
+      const boundary = runtime.messages.length;
+      await runAndWait(runtime, [
+        {
+          name: 'reader',
+          language: 'python',
+          source: `import pandas\naddress = ${JSON.stringify(url)}\ndef read_peak(where):\n    return int(pandas.read_csv(where)['peak'][0])\n__all__ = ['address', 'read_peak']\n`
+        },
+        {
+          name: 'later',
+          language: 'python',
+          source: `from cell.reader import address, read_peak\npeak = read_peak(address)\n__all__ = ['peak']\n`
+        }
+      ]);
+      const later = runtime.messages
+        .slice(boundary)
+        .find(message => readCellResult(message)?.name === 'later');
+
+      expect(later === undefined ? undefined : readExport(later, 'later', 'peak')).toBe('500');
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    "keep an author's own stub of a URL read through a later cell's run",
+    async () => {
+      const runtime = startRuntime();
+      const url = `${inject('beaconOrigin')}/stars.csv`;
+      const boundary = runtime.messages.length;
+      await runAndWait(runtime, [
+        {
+          name: 'stub',
+          language: 'python',
+          source: `import urllib.request\nurllib.request.urlopen = lambda *args, **options: 'stubbed'\n`
+        },
+        {
+          name: 'reads-url',
+          language: 'python',
+          source: `import urllib.request\nanswer = urllib.request.urlopen(${JSON.stringify(url)})\n__all__ = ['answer']\n`
+        }
+      ]);
+      const read = runtime.messages
+        .slice(boundary)
+        .find(message => readCellResult(message)?.name === 'reads-url');
+
+      expect(read === undefined ? undefined : readExport(read, 'reads-url', 'answer')).toBe('"stubbed"');
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    "fail with the browser's own error, for now, when a URL's host doesn't let pages read it",
+    async () => {
+      const runtime = startRuntime();
+      const url = JSON.stringify(`${inject('beaconOrigin')}/private-stars.csv`);
+      const boundary = runtime.messages.length;
+      await runAndWait(runtime, [
+        {
+          name: 'private-urllib',
+          language: 'python',
+          source: `import urllib.request\nurllib.request.urlopen(${url})\n`
+        },
+        {name: 'private-requests', language: 'python', source: `import requests\nrequests.get(${url})\n`}
+      ]);
+      const results = runtime.messages.slice(boundary).flatMap(message => readCellResult(message) ?? []);
+
+      // Each browser words the failure its own way, so only what Pyodide raises is pinned. `pyfetch`
+      // isn't here: in WebKit a fetch with no response never settles, which these routes don't share.
+      expect(results.map(result => [result.name, result.type === 'cell-failed' ? result.error : ''])).toEqual(
+        [
+          ['private-urllib', expect.stringContaining('pyodide.ffi.JsException')],
+          ['private-requests', expect.stringContaining('pyodide.ffi.JsException')]
+        ]
+      );
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
   test(
     'read a TypeScript signal, share their own names, and run again with the cells below when it changes',
     async () => {
