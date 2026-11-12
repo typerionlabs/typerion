@@ -95,6 +95,11 @@ test('the default sidebar paints its kept row before hydration without moving it
       await expect(page.getByRole('dialog', {name: 'Your notebooks', exact: true})).toBeVisible();
     }
     await openSidebar(page);
+    // The kept row is painted into a busy list until the notebooks load, and then the loaded list takes
+    // its place in one commit. Measure the loaded row, not the one on its way out.
+    await expect(
+      page.getByRole('region', {name: 'Notebooks', exact: true}).locator('ul[aria-busy]')
+    ).toHaveCount(0);
     const after = await row.boundingBox();
     if (before === null || after === null) {
       throw new Error('The kept notebook row needs a box before and after hydration.');
