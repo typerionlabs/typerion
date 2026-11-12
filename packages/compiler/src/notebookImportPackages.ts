@@ -1,6 +1,5 @@
-import {quoteAuthorText} from '@typerionlabs/format';
+import {describeImportedCranLock, findCranLockProblem} from '@typerionlabs/format';
 import type {LockEntry, Notebook} from '@typerionlabs/format';
-import {CRAN_PACKAGE_NAME_PATTERN, CRAN_PACKAGE_VERSION_PATTERN} from '@typerionlabs/format/schemas';
 import {normalizePythonPackageName} from '@typerionlabs/python/names';
 
 import type {PreparedNotebookImports} from '#/notebookImportBuild.ts';
@@ -27,19 +26,14 @@ export function computeNotebookPackageConflicts(
 }
 
 /**
- * Finds an imported notebook's CRAN pins its R cells couldn't run with, by the run's own rule, so the
- * importer hears it at check time. The importer can't fix that lock, so the remedy is its author's.
+ * Finds an imported notebook's CRAN pins its R cells couldn't run with, by the run's own rule and in its
+ * words, so the importer hears it at check time exactly as a run would say it.
  */
 export function computeImportedCranLockProblems(
   nodes: readonly AcquiredNotebook[]
 ): readonly CompileProblem[] {
   return nodes.flatMap(node => {
-    if (!node.notebook.cells.some(cell => cell.language === 'r')) {
-      return [];
-    }
-    const problem = [...packageEntries(node.notebook)]
-      .map(([name, entry]) => describeCranPinProblem(name, entry.version))
-      .find(found => found !== undefined);
+    const problem = findCranLockProblem(node.notebook);
     if (problem === undefined) {
       return [];
     }
@@ -48,7 +42,7 @@ export function computeImportedCranLockProblems(
         kind: 'notebook',
         severity: 'error',
         code: 'notebook-import-lock',
-        message: `\`${node.specifier}\`: ${problem}, so its R cells can't run here. Its author needs to fix its lock. Import it again once they have.`
+        message: describeImportedCranLock(node.specifier, problem)
       } satisfies CompileProblem
     ];
   });
@@ -130,17 +124,6 @@ function packageEntries(notebook: Notebook): ReadonlyMap<string, LockEntry> {
     entries.set(name, entry);
   }
   return entries;
-}
-
-/** What's wrong with one pin, without the remedy, which an importer can't apply. */
-function describeCranPinProblem(name: string, version: string): string | undefined {
-  if (!CRAN_PACKAGE_NAME_PATTERN.test(name)) {
-    return `The lock's CRAN package ${quoteAuthorText(name)} isn't a package name`;
-  }
-  if (!CRAN_PACKAGE_VERSION_PATTERN.test(version)) {
-    return `The lock's CRAN version for ${quoteAuthorText(name)}, ${quoteAuthorText(version)}, isn't a version`;
-  }
-  return undefined;
 }
 
 function readRootLabel(notebook: Notebook): string {

@@ -8,6 +8,7 @@ export type {
   WriteErrorCode
 } from '#/problems.ts';
 export {quoteAuthorText} from '#/authorText.ts';
+export {describeImportedCranLock, findCranLockProblem} from '#/cranLockProblems.ts';
 export {mapCellSourceRange, readNotebookFile} from '#/readNotebookFile.ts';
 export type {CellPosition, NotebookFileRead} from '#/readNotebookFile.ts';
 export {computePublishedNotebookHash} from '#/publicationHash.ts';

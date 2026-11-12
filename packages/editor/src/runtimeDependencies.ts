@@ -1,4 +1,5 @@
 import type {BuiltNotebook} from '@typerionlabs/compiler';
+import {describeImportedCranLock, findCranLockProblem} from '@typerionlabs/format';
 import {listNativeImports, listTypeScriptImports} from '@typerionlabs/format/cells';
 import type {RunCell, RunDependencies} from '@typerionlabs/runtime';
 
@@ -30,7 +31,11 @@ export function computeRuntimeDependencies(
   const notebooks: RunDependencies['notebooks'][number][] = [];
   for (const owner of graph.notebooks) {
     // The run's own guard. The check refuses a draft's bad import lock first, but a stored build reaches
-    // here unchecked.
+    // here unchecked, so it says what the check would, to an importer who can't fix that lock.
+    const lockProblem = findCranLockProblem(owner.notebook);
+    if (lockProblem !== undefined) {
+      return {kind: 'refused', reason: describeImportedCranLock(owner.specifier, lockProblem)};
+    }
     const cranPins = readCranPins(owner.notebook);
     if (cranPins.kind === 'refused') {
       return {kind: 'refused', reason: `\`${owner.specifier}\`: ${cranPins.reason}`};

@@ -230,7 +230,7 @@ glue = "not a version"
 
   expect(computeRuntimeDependencies(graph, [])).toMatchObject({
     kind: 'refused',
-    reason: `\`${STARS}\`: The lock's CRAN version for \`glue\`, \`not a version\`, isn't a version. Write digits joined by dots or dashes, such as \`1.8.0\`.`
+    reason: `\`${STARS}\`: The lock's CRAN version for \`glue\`, \`not a version\`, isn't a version, so its R cells can't run here. Its author needs to fix its lock. Import it again once they have.`
   });
 });
 
