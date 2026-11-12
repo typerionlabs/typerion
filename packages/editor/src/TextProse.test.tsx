@@ -53,8 +53,9 @@ test('renders semantic prose, focusable citations, notes and working backlinks w
 });
 
 test('new and reordered expressions stay aligned while duplicate expression results remain distinct', async () => {
-  const output = captureTextOutput('${first} ${first} ${second}', ['one', 'another one', 'two']);
-  const screen = await render(<TextProse source={output.source} output={output} />);
+  const source = '${first} ${first} ${second}';
+  const output = captureTextOutput(source, ['one', 'another one', 'two']);
+  const screen = await render(<TextProse source={source} output={output} />);
   await expect.element(screen.getByText('another one')).toBeVisible();
   await screen.rerender(<TextProse source="${newValue} ${second} ${ first } ${first}" output={output} />);
   await vi.waitFor(() =>

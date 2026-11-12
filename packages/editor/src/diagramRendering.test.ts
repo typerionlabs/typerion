@@ -62,7 +62,6 @@ describe('real diagram drawing', () => {
     const source = `\`\`\`dot\n${body}\n\`\`\``;
     const template = await renderTextTemplate(source);
     const diagrams = listTemplateDiagrams(template, {
-      source,
       expressions: template.expressions,
       values: template.expressions.map(() => value)
     });
@@ -80,7 +79,6 @@ describe('real diagram drawing', () => {
       '```dot\ndigraph { graph[label="${value}"]; a[xlabel="${value}"]; a -> b[headlabel="${value}", taillabel="${value}"]; }\n```';
     const template = await renderTextTemplate(source);
     const [diagram] = listTemplateDiagrams(template, {
-      source,
       expressions: template.expressions,
       values: template.expressions.map(() => value)
     });
@@ -108,7 +106,6 @@ describe('real diagram drawing', () => {
       const source = `\`\`\`mermaid\n${body}\n\`\`\``;
       const template = await renderTextTemplate(source);
       const [diagram] = listTemplateDiagrams(template, {
-        source,
         expressions: template.expressions,
         values: [value]
       });
@@ -123,7 +120,6 @@ describe('real diagram drawing', () => {
     const source = '```mermaid\nflowchart TB\nA["${first}${last}"] --> B["Finish"]\n```';
     const template = await renderTextTemplate(source);
     const [diagram] = listTemplateDiagrams(template, {
-      source,
       expressions: template.expressions,
       values: ['Live', '🚀']
     });
@@ -145,7 +141,6 @@ describe('real diagram drawing', () => {
       const source = '```mermaid\nflowchart TB\nA["${value}"]\n```';
       const template = await renderTextTemplate(source);
       const [diagram] = listTemplateDiagrams(template, {
-        source,
         expressions: template.expressions,
         values: [value]
       });
@@ -164,7 +159,6 @@ describe('real diagram drawing', () => {
     const source = `\`\`\`mermaid\nflowchart TB\n${body}\nB["Other"]\n\`\`\``;
     const template = await renderTextTemplate(source);
     const [diagram] = listTemplateDiagrams(template, {
-      source,
       expressions: template.expressions,
       values
     });

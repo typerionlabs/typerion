@@ -1,6 +1,7 @@
 import {buildNotebook} from '@typerionlabs/compiler';
 import {loadCompileTools} from '@typerionlabs/compiler/node';
 import {NotebookReader} from '@typerionlabs/editor/reader';
+import type {NotebookReaderSource} from '@typerionlabs/editor/reader';
 import {prepareNotebookReader} from '@typerionlabs/editor/reader/prepare';
 import {readReaderBuild, writeReaderBuild} from '@typerionlabs/editor/schemas';
 import {readNotebookFile} from '@typerionlabs/format';
@@ -30,6 +31,40 @@ const NOTEBOOK_TEXT = [
   '',
   '```bibtex {.references}',
   '@misc{paper,title={Prepared research},licence={CC BY 4.0}}',
+  '```',
+  ''
+].join('\n');
+
+/**
+ * Two prose cells, the first named for a member every object inherits, that cite two sources and own
+ * two notes, beside a value both read. Each record a build holds has more than one key.
+ */
+const RECORDS_TEXT = [
+  '---',
+  'typerion: 1',
+  'title: Records in any order',
+  'summary: Read by key.',
+  '---',
+  '',
+  '```ts {#peak}',
+  'export const peak = 500;',
+  '```',
+  '',
+  '<!-- cell constructor -->',
+  '',
+  'A **constructed** claim at ${cell.peak.peak} cites [@first].[^a]',
+  '',
+  '[^a]: The first note, citing [@second].',
+  '',
+  '<!-- cell closing -->',
+  '',
+  'A closing claim cites [@second] and [@first].[^b]',
+  '',
+  '[^b]: The second note.',
+  '',
+  '```bibtex {.references}',
+  '@misc{first,title={First source}}',
+  '@misc{second,title={Second source}}',
   '```',
   ''
 ].join('\n');
@@ -87,13 +122,66 @@ test(
   PREPARE_TIMEOUT_MS
 );
 
+test(
+  'a stored build renders a cell named `constructor` as any other',
+  async () => {
+    const html = renderToString(
+      <NotebookReader source={await readBuild(RECORDS_TEXT)} sandboxOrigin="https://reader.example.test" />
+    );
+
+    expect(html).toContain('<strong>constructed</strong>');
+    expect(html).toContain('First source');
+    expect(html).toContain('aria-label="Note 1"');
+  },
+  PREPARE_TIMEOUT_MS
+);
+
+test(
+  'a stored build renders the same whatever order its records hold their keys in',
+  async () => {
+    const source = await readBuild(RECORDS_TEXT);
+    const reversed = reverseKeys(source);
+
+    expect(reversed).toEqual(source);
+    expect(JSON.stringify(reversed)).not.toBe(JSON.stringify(source));
+    expect(
+      renderToString(<NotebookReader source={reversed} sandboxOrigin="https://reader.example.test" />)
+    ).toBe(renderToString(<NotebookReader source={source} sandboxOrigin="https://reader.example.test" />));
+  },
+  PREPARE_TIMEOUT_MS
+);
+
 /*
  * Helpers.
  */
 
-/** The stored build of `NOTEBOOK_TEXT`, prepared from its own compile as a host prepares one. */
-async function storeBuild() {
-  const notebook = readNotebookFile(NOTEBOOK_TEXT).notebook;
+/** The reader's source a host reads back from the stored build of `text`. */
+async function readBuild(text: string): Promise<NotebookReaderSource> {
+  const reading = readReaderBuild(JSON.parse(JSON.stringify(await storeBuild(text))), text);
+  if (reading.kind !== 'read') {
+    throw new Error(`The stored build didn't read: ${reading.message}`);
+  }
+  return reading.source;
+}
+
+/** `value` with every object's keys in reverse order, arrays left in theirs. */
+function reverseKeys<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map(reverseKeys) as T;
+  }
+  if (typeof value !== 'object' || value === null) {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.entries(value)
+      .toReversed()
+      .map(([key, inner]) => [key, reverseKeys(inner)])
+  ) as T;
+}
+
+/** The stored build of `text`, prepared from its own compile as a host prepares one. */
+async function storeBuild(text: string = NOTEBOOK_TEXT) {
+  const notebook = readNotebookFile(text).notebook;
   if (notebook === undefined) {
     throw new Error('The server reader fixture did not parse.');
   }
@@ -101,5 +189,5 @@ async function storeBuild() {
   const build = await buildNotebook(tools, notebook, async () => ({kind: 'missing'}));
   expect(build.problems).toEqual([]);
   const source = await prepareNotebookReader({notebook, build, idPrefix: 'server-reader'});
-  return writeReaderBuild(source, NOTEBOOK_TEXT);
+  return writeReaderBuild(source, text);
 }

@@ -25,9 +25,8 @@ vi.mock('@viz-js/viz', () => {
  * Tests.
  */
 
-it('preserves the captured duplicate ordinals without borrowing another expression or inspecting source', () => {
+it('preserves the captured duplicate ordinals without borrowing another expression', () => {
   const values = projectTextValues({
-    source: '${old} `${ignored}` ${next()} $x=${next()}$',
     expressions: ['old', 'next()', 'next()'],
     values: ['old result', 'first', 'second']
   });
@@ -40,7 +39,6 @@ it('preserves the captured duplicate ordinals without borrowing another expressi
 it('keeps empty strings and missing ordered entries distinct after JSON transport', () => {
   const restored = JSON.parse(
     JSON.stringify({
-      source: '${value} ${value} ${value}',
       expressions: ['value', 'value', 'value'],
       values: ['', 'second']
     })
@@ -52,7 +50,6 @@ it('keeps empty strings and missing ordered entries distinct after JSON transpor
 it('fills a matching JSON-prepared template while all rendering engines are unavailable', () => {
   const template = restoreTemplate();
   const html = fillTextTemplate(template, {
-    source: template.source,
     expressions: ['fresh', 'value'],
     values: ['first', '<second>']
   });
@@ -63,7 +60,6 @@ it('fills a matching JSON-prepared template while all rendering engines are unav
 
 it('fills edited prepared prose from the old captured plan without loading a parser', () => {
   const html = fillTextTemplate(restoreTemplate(), {
-    source: '${value}',
     expressions: ['value'],
     values: ['<old result>']
   });

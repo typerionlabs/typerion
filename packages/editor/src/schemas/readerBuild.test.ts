@@ -7,7 +7,7 @@ import {describe, expect, test} from 'vite-plus/test';
 import {NEWER_PAGE, UNREADABLE_PAGE} from '#/readerPage.ts';
 import {FIXTURE_TEXT, prepareFixtureSource, readFixtureNotebook} from '#/schemas/readerBuild.fixture.ts';
 import {READER_BUILD_VERSION, readReaderBuild, writeReaderBuild} from '#/schemas/readerBuild.ts';
-import {renderTextTemplate} from '#/textRendering.ts';
+import type {NotebookReaderSource} from '#/types/reader.ts';
 
 /*
  * Types.
@@ -17,10 +17,32 @@ type StoredJson = {
   version: number;
   notebook: string;
   program: {cells: {name: string; language?: string}[]};
-  text: {templates: [string, unknown][]};
-  sources: [string, unknown][];
-  problems: [string, unknown][];
+  text: {templates: Record<string, unknown>};
+  sources: Record<string, unknown>;
+  problems: Record<string, unknown>;
 };
+
+/**
+ * Whether `T` is plain JSON by type: no `Map`, `Set`, `Date` or `null`, and no required key that may be
+ * `undefined`. A union answers `true` only when every member does.
+ */
+type IsPlainJson<T> = [CheckPlainJson<T>] extends [true] ? true : false;
+
+type CheckPlainJson<T> = T extends ReadonlyMap<unknown, unknown> | ReadonlySet<unknown> | Date
+  ? false
+  : T extends readonly (infer Item)[]
+    ? CheckPlainJson<Item>
+    : T extends object
+      ? {[Key in keyof T]-?: CheckPlainKey<T, Key>}[keyof T]
+      : T extends undefined | null
+        ? false
+        : true;
+
+type CheckPlainKey<T, Key extends keyof T> = undefined extends T[Key]
+  ? Partial<Pick<T, Key>> extends Pick<T, Key>
+    ? CheckPlainJson<Exclude<T[Key], undefined>>
+    : false
+  : CheckPlainJson<T[Key]>;
 
 /*
  * Constants.
@@ -32,6 +54,15 @@ const ENTRY = fileURLToPath(new URL('./readerBuild.ts', import.meta.url));
 const PINNED_V4 = new URL('./readerBuild.v4.fixture.json', import.meta.url);
 
 const STARS = new URL('../../../library/src/notebooks/stars.typerion.md', import.meta.url);
+
+/** The fixture with its Python cell named for a member every object inherits. */
+const CONSTRUCTOR_TEXT = FIXTURE_TEXT.replace('{#hot}', '{#constructor}');
+
+/** The fixture with prose whose slots are an attribute holding a value and a diagram. */
+const ATTRIBUTE_TEXT = FIXTURE_TEXT.replace(
+  /<!-- cell intro -->\n[\s\S]*?\n\n```ts/,
+  '<!-- cell intro -->\n[peak ${peak}](https://example.test/${peak})\n\n```dot\ndigraph { a -> b }\n```\n\n```ts'
+);
 
 /** Packages a host's worker may bundle behind this subpath: valibot, format's reader, runtime's schemas. */
 const ALLOWED_PACKAGES =
@@ -63,16 +94,50 @@ describe('@typerionlabs/editor/schemas', () => {
   }, 60_000);
 });
 
-describe('readReaderBuild', () => {
+describe('NotebookReaderSource', () => {
+  test('holds only plain JSON by type', () => {
+    const isPlainJson: IsPlainJson<NotebookReaderSource> = true;
+
+    expect(isPlainJson).toBe(true);
+  });
+
   test.each([
     ['the fixture', FIXTURE_TEXT],
     ['stars', readFileSync(STARS, 'utf8')]
+  ])('is %s exactly, written as JSON and parsed again', async (_name, text) => {
+    const source = await prepareFixtureSource(readFixtureNotebook(text));
+
+    expect(JSON.parse(JSON.stringify(source))).toStrictEqual(source);
+  });
+});
+
+describe('readReaderBuild', () => {
+  test.each([
+    ['the fixture', FIXTURE_TEXT],
+    ['stars', readFileSync(STARS, 'utf8')],
+    ['a notebook with a cell named `constructor`', CONSTRUCTOR_TEXT]
   ])('reads %s back exactly as it was written, through JSON', async (_name, text) => {
     const source = await prepareFixtureSource(readFixtureNotebook(text));
 
     const reading = readReaderBuild(throughJson(writeReaderBuild(source, text)), text);
 
     expect(reading).toEqual({kind: 'read', source});
+  });
+
+  test('keeps a cell named `constructor`, and finds no such cell where there is none', async () => {
+    const named = readStored(await writeFixture(CONSTRUCTOR_TEXT), CONSTRUCTOR_TEXT);
+    const unnamed = readStored(await writeFixture(), FIXTURE_TEXT);
+
+    expect(Object.hasOwn(named.sources, 'constructor')).toBe(true);
+    expect(named.program.cells.map(cell => cell.name)).toContain('constructor');
+    for (const record of [
+      unnamed.text.templates,
+      unnamed.text.notebook.marks.citations,
+      unnamed.sources,
+      unnamed.problems
+    ]) {
+      expect(record['constructor']).toBeUndefined();
+    }
   });
 
   test('keeps reading the version 4 build as it was first written', async () => {
@@ -118,10 +183,18 @@ describe('readReaderBuild', () => {
       'leaves a Python cell without a program cell',
       stored => withProgram(stored, cells => cells.filter(cell => cell.name !== 'hot'))
     ],
+    [
+      'restores controls, which no build does',
+      stored => withProgram(stored, cells => cells.map(cell => ({...cell, restoreControls: []})))
+    ],
     ['names one program cell twice', stored => withProgram(stored, cells => [...cells, cells[0]])],
     ['holds prose for a cell its notebook lacks', stored => withRenamedEntry(stored, 'text')],
     ['holds sources for a cell its notebook lacks', stored => withRenamedEntry(stored, 'sources')],
     ['holds problems for a cell its notebook lacks', stored => withRenamedEntry(stored, 'problems')],
+    [
+      'holds prose for a cell named for an `Object` member its notebook lacks',
+      stored => withRenamedEntry(stored, 'text', 'constructor')
+    ],
     [
       'is of a notebook with two cells of one name',
       stored => ({...stored, notebook: FIXTURE_TEXT.replace('{#hot}', '{#peak}')}),
@@ -147,18 +220,14 @@ describe('readReaderBuild', () => {
   );
 
   test('keeps an attribute holding a value and a diagram through JSON', async () => {
-    const source = await prepareFixtureSource();
-    const template = await renderTextTemplate(
-      '[peak ${peak}](https://example.test/${peak})\n\n```dot\ndigraph { a -> b }\n```'
-    );
-    const withTemplate = {...source, text: {...source.text, templates: new Map([['intro', template]])}};
+    const source = await prepareFixtureSource(readFixtureNotebook(ATTRIBUTE_TEXT));
 
-    const reading = readReaderBuild(throughJson(writeReaderBuild(withTemplate, FIXTURE_TEXT)), FIXTURE_TEXT);
+    const reading = readReaderBuild(throughJson(writeReaderBuild(source, ATTRIBUTE_TEXT)), ATTRIBUTE_TEXT);
 
-    expect(template.slots.map(slot => Object.keys(slot)[0])).toEqual(
+    expect(source.text.templates['intro']?.slots.map(slot => Object.keys(slot)[0])).toEqual(
       expect.arrayContaining(['attribute', 'diagram'])
     );
-    expect(reading).toEqual({kind: 'read', source: withTemplate});
+    expect(reading).toEqual({kind: 'read', source});
   });
 });
 
@@ -171,8 +240,16 @@ function throughJson(value: unknown): StoredJson {
   return JSON.parse(JSON.stringify(value)) as StoredJson;
 }
 
-async function writeFixture(): Promise<StoredJson> {
-  return throughJson(writeReaderBuild(await prepareFixtureSource(), FIXTURE_TEXT));
+async function writeFixture(text: string = FIXTURE_TEXT): Promise<StoredJson> {
+  return throughJson(writeReaderBuild(await prepareFixtureSource(readFixtureNotebook(text)), text));
+}
+
+function readStored(stored: StoredJson, text: string): NotebookReaderSource {
+  const reading = readReaderBuild(stored, text);
+  if (reading.kind !== 'read') {
+    throw new Error(`The stored build didn't read: ${reading.message}`);
+  }
+  return reading.source;
 }
 
 function withProgram(
@@ -182,10 +259,16 @@ function withProgram(
   return {...stored, program: {...stored.program, cells: change(stored.program.cells)}};
 }
 
-/** `stored` with the first entry of one of its maps renamed to a cell its notebook lacks. */
-function withRenamedEntry(stored: StoredJson, part: 'text' | 'sources' | 'problems'): StoredJson {
-  const rename = (entries: [string, unknown][]) =>
-    entries.map(([name, value], index) => [index === 0 ? 'ghost' : name, value] as [string, unknown]);
+/** `stored` with the first entry of one of its records renamed to `name`, a cell its notebook lacks. */
+function withRenamedEntry(
+  stored: StoredJson,
+  part: 'text' | 'sources' | 'problems',
+  name = 'ghost'
+): StoredJson {
+  const rename = (record: Record<string, unknown>) =>
+    Object.fromEntries(
+      Object.entries(record).map(([key, value], index) => [index === 0 ? name : key, value])
+    );
   if (part === 'text') {
     return {...stored, text: {...stored.text, templates: rename(stored.text.templates)}};
   }

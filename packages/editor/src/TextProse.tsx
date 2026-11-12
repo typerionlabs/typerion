@@ -9,10 +9,12 @@ import type {
   MathDrawing,
   PreparedTextTemplate,
   ShownDiagram,
+  ShownTemplate,
   TextMarks,
   TextRunOutput,
   TextTemplateParts
 } from '#/textTemplate.ts';
+import type {PreparedTemplate} from '#/types/reader.ts';
 import {css} from '#styled-system/css/index.js';
 
 type TouchAnchorGesture = {
@@ -66,7 +68,7 @@ export function TextProse({
   readonly marks?: TextMarks;
   readonly anchorPrefix?: string;
   /** Only a trusted build-time template for this exact source, never notebook-authored HTML. */
-  readonly prepared?: PreparedTextTemplate;
+  readonly prepared?: PreparedTemplate;
   readonly onTemplateChange?: (template: PreparedTextTemplate | undefined) => void;
   readonly mode?: 'article' | 'editing';
   readonly parts?: TextTemplateParts;
@@ -140,11 +142,11 @@ function computeShownDiagrams(
 
 function usePreparedText(
   source: string,
-  prepared: PreparedTextTemplate | undefined,
+  prepared: PreparedTemplate | undefined,
   mode: 'article' | 'editing',
   onTemplateChange: ((template: PreparedTextTemplate | undefined) => void) | undefined
-): {readonly template: PreparedTextTemplate | undefined; readonly problem: string | undefined} {
-  const [rendered, setRendered] = useState<PreparedTextTemplate | undefined>(() =>
+): {readonly template: PreparedTemplate | undefined; readonly problem: string | undefined} {
+  const [rendered, setRendered] = useState<PreparedTemplate | undefined>(() =>
     prepared?.source === source ? prepared : undefined
   );
   const [failure, setFailure] = useState<{readonly source: string; readonly message: string}>();
@@ -155,7 +157,10 @@ function usePreparedText(
 
   useEffect(() => {
     if (matchingPrepared !== undefined) {
-      lastFormulas.current = matchingPrepared.formulas;
+      // Only an author's template keeps its drawn formulas, which editing redraws from.
+      if ('formulas' in matchingPrepared) {
+        lastFormulas.current = matchingPrepared.formulas;
+      }
       return;
     }
     const pending = {cancelled: false};
@@ -194,19 +199,20 @@ function usePreparedText(
   return {template: displayedTemplate, problem};
 }
 
+/** Publishes only an author's whole template, since a reader's lacks what an author's view rebuilds from. */
 function useTemplatePublication(
   source: string,
-  template: PreparedTextTemplate | undefined,
+  template: PreparedTemplate | undefined,
   onTemplateChange: ((template: PreparedTextTemplate | undefined) => void) | undefined
 ): void {
   useEffect(() => {
-    if (template === undefined || template.source === source) {
+    if (template === undefined || (template.source === source && 'formulas' in template)) {
       onTemplateChange?.(template);
     }
   }, [source, template, onTemplateChange]);
 }
 
-function useTextAnchorNavigation(template: PreparedTextTemplate | undefined, problem: string | undefined) {
+function useTextAnchorNavigation(template: ShownTemplate | undefined, problem: string | undefined) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (template === undefined || problem !== undefined) {
@@ -228,7 +234,7 @@ function useTextAnchorNavigation(template: PreparedTextTemplate | undefined, pro
 }
 
 function useTextDiagrams(
-  template: PreparedTextTemplate | undefined,
+  template: ShownTemplate | undefined,
   output: TextRunOutput | undefined,
   marks: TextMarks | undefined,
   anchorPrefix: string,

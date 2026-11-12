@@ -3,7 +3,7 @@ import type {Notebook} from '@typerionlabs/format';
 import type {RunCell} from '@typerionlabs/runtime';
 
 import {readReaderPage} from '#/readerPage.ts';
-import {prepareArticleText} from '#/readerPreparation.ts';
+import {prepareArticleText, readReaderParts} from '#/readerPreparation.ts';
 import {readRunSources} from '#/readerSession.ts';
 import type {NotebookReaderSource, ReaderProblem} from '#/types/reader.ts';
 
@@ -86,7 +86,7 @@ const PROBLEMS: readonly (readonly [string, readonly ReaderProblem[]])[] = [
       }
     ]
   ],
-  ['intro', [{from: 0, line: 1, column: 1, message: 'A citation names no source.', code: undefined}]]
+  ['intro', [{from: 0, line: 1, column: 1, message: 'A citation names no source.'}]]
 ];
 
 /*
@@ -111,27 +111,12 @@ export async function prepareFixtureSource(
   notebook: Notebook = readFixtureNotebook()
 ): Promise<NotebookReaderSource> {
   const cells = notebook.cells.map(cell => ({id: cell.name, cell}));
-  const article = await prepareArticleText({cells, references: notebook.references});
-  const {marks, citations, referenceProblems} = article.notebook;
+  const text = await prepareArticleText({cells, references: notebook.references});
+  const sources = await readRunSources(notebook.cells, text.templates);
   return {
     page: readReaderPage(notebook),
-    program: {cells: notebook.cells.flatMap(readRunCell), moduleUrlByPackage: new Map()},
-    text: {
-      templates: article.templates,
-      notebook: {
-        marks,
-        citations,
-        referenceProblems: referenceProblems.map(({from, line, column, message, code}) => ({
-          from,
-          line,
-          column,
-          message,
-          code
-        }))
-      }
-    },
-    sources: await readRunSources(notebook.cells, article.templates),
-    problems: new Map(PROBLEMS)
+    program: {cells: notebook.cells.flatMap(readRunCell), moduleUrlByPackage: {}},
+    ...readReaderParts({text, sources, problems: new Map(PROBLEMS)})
   };
 }
 

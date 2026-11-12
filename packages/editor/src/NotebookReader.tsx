@@ -7,7 +7,15 @@ import {NotebookArticle} from '#/NotebookArticle.tsx';
 import {NEWER_PAGE, READER_PAGE_VERSION, UNREADABLE_PAGE} from '#/readerPage.ts';
 import {restoreReaderState, runReaderProgram} from '#/readerSession.ts';
 import {ReadHeading} from '#/ReadHeading.tsx';
-import type {NotebookReaderSource, ReaderRuntime} from '#/types/reader.ts';
+import type {RunSources} from '#/runStates.ts';
+import type {TextMarks} from '#/textTemplate.ts';
+import type {
+  ArticleProblems,
+  ArticleProse,
+  NotebookReaderSource,
+  ReaderMarks,
+  ReaderRuntime
+} from '#/types/reader.ts';
 import {useNotebookRuntime} from '#/useNotebookRuntime.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -18,6 +26,14 @@ import {css} from '#styled-system/css/index.js';
 type ReaderAdmission = {
   readonly runtime: RuntimeHost;
   readonly names: ReadonlySet<string>;
+};
+
+/** A reader's records as the article and its runs look them up, read once per source. */
+type ReaderLookups = {
+  readonly text: ArticleProse;
+  readonly problems: ArticleProblems;
+  readonly sources: RunSources;
+  readonly moduleUrlByPackage: ReadonlyMap<string, string>;
 };
 
 /** What a reader asks of its browser to pick up newer scripts, read only on the client. */
@@ -106,6 +122,7 @@ function ReaderSession({
   const admitted = useRef<ReaderAdmission | undefined>(undefined);
   const [runId, setRunId] = useState<number | undefined>(undefined);
   const cells = source.page.cells.map(cell => ({id: cell.name, cell}));
+  const lookups = readReaderLookups(source);
 
   /** @sideEffect Admits the complete build and associates its exact prose expressions with the run. */
   const runProgram = (admission: 'near' | 'all'): void => {
@@ -118,8 +135,8 @@ function ReaderSession({
     const nextRunId = runReaderProgram(
       session,
       program,
-      source.program.moduleUrlByPackage,
-      source.sources,
+      lookups.moduleUrlByPackage,
+      lookups.sources,
       admission,
       source.program.imports,
       sandboxOrigin,
@@ -164,8 +181,8 @@ function ReaderSession({
       <ReadHeading title={source.page.title} summary={source.page.summary} />
       <NotebookArticle
         cells={cells}
-        text={source.text}
-        problems={source.problems}
+        text={lookups.text}
+        problems={lookups.problems}
         runtime={runtime}
         listRef={listRef}
       />
@@ -211,6 +228,42 @@ const readerColumn = css({
 /*
  * Helpers.
  */
+
+function readReaderLookups({program, text, sources, problems}: NotebookReaderSource): ReaderLookups {
+  return {
+    text: {
+      templates: readMap(text.templates),
+      notebook: {...text.notebook, marks: readTextMarks(text.notebook.marks)}
+    },
+    problems: readMap(problems),
+    sources: readMap(sources),
+    moduleUrlByPackage: readMap(program.moduleUrlByPackage)
+  };
+}
+
+function readTextMarks({citations, notes, idPrefix, noteOwners, noteBacklinks}: ReaderMarks): TextMarks {
+  return {
+    citations: readMap(citations),
+    notes: readMap(notes),
+    idPrefix,
+    noteOwners: readOptionalMap(noteOwners),
+    noteBacklinks: readOptionalMap(noteBacklinks)
+  };
+}
+
+/** A record's own keys only, so a cell named for an `Object` member finds nothing it doesn't hold. */
+function readMap<Value>(record: Readonly<Record<string, Value>>): ReadonlyMap<string, Value> {
+  return new Map(Object.entries(record));
+}
+
+function readOptionalMap<Value>(
+  record: Readonly<Record<string, Value>> | undefined
+): ReadonlyMap<string, Value> | undefined {
+  if (record === undefined) {
+    return undefined;
+  }
+  return readMap(record);
+}
 
 /** A browser may refuse session storage outright, which reads as having none. */
 function readSessionStorage(): Storage | undefined {

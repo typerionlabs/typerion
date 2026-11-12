@@ -1,3 +1,4 @@
+import {sourceRecordSchema} from '@typerionlabs/format/schemas';
 import * as v from 'valibot';
 
 /*
@@ -5,15 +6,8 @@ import * as v from 'valibot';
  */
 
 const SourceRecordSchema = v.strictObject({
-  key: v.pipe(v.string(), v.nonEmpty()),
-  authors: v.array(v.string()),
-  title: v.string(),
-  year: v.optional(v.string()),
-  venue: v.optional(v.string()),
-  url: v.optional(v.string()),
-  doi: v.optional(v.string()),
-  licence: v.optional(v.string()),
-  note: v.optional(v.string())
+  ...sourceRecordSchema.entries,
+  key: v.pipe(v.string(), v.nonEmpty())
 });
 
 const ConstantDefinitionSchema = v.strictObject({

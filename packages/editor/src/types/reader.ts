@@ -1,4 +1,5 @@
 import type {Cell, ReadPart, ViewShell} from '@typerionlabs/format';
+import type {SourceRecord} from '@typerionlabs/format/references';
 import type {
   ControlValue,
   RunCell,
@@ -10,9 +11,8 @@ import type {
 
 import type {PickOutcome} from '#/DataTable.tsx';
 import type {NotebookText} from '#/notebookText.ts';
-import type {RunSources} from '#/runStates.ts';
 import type {RunStore} from '#/runStore.ts';
-import type {PreparedTextTemplate} from '#/textTemplate.ts';
+import type {PreparedTextTemplate, TextMarks, TextSlot} from '#/textTemplate.ts';
 
 /** A cell keeps its citation namespace through an author rename. A standalone reader uses its name. */
 export type ArticleCell = {
@@ -59,16 +59,82 @@ export type ReaderProblem = {
   readonly line: number;
   readonly column: number;
   readonly message: string;
-  /** TypeScript's own code, as `TS2322`, or `undefined` for the compiler's own problems. */
-  readonly code: string | undefined;
+  /** TypeScript's own code, as `TS2322`, absent for the compiler's own problems. */
+  readonly code?: string;
 };
 
-/** The prose a reader renders: its templates, their numbering and its sources, and their problems. */
+/** A citation in prose as a reader draws it: the source it names and where in that source. */
+export type ReaderCitation = {readonly key: string; readonly locator?: string};
+
+/** A template's slot as a reader fills it. A formula keeps no text form, which only a fallback draws. */
+export type ReaderSlot =
+  | Exclude<TextSlot, {readonly citations: unknown} | {readonly formula: unknown}>
+  | {readonly citations: readonly ReaderCitation[]}
+  | Omit<Extract<TextSlot, {readonly formula: unknown}>, 'textParts'>;
+
+/** A note reference, the one mark a reader reads, to number its backlinks. */
+export type ReaderNoteMark = {
+  readonly kind: 'note-reference';
+  readonly id: string;
+  readonly occurrence: number;
+  /** The note definition it sits in, by its index in the template's `notes`. */
+  readonly withinNote?: number;
+};
+
+/**
+ * A cell's prepared prose as a reader renders it. Its `slots`, `marks` and `notes` are in prose order,
+ * which a slot's index in `html` and a mark's `withinNote` rely on.
+ */
+export type ReaderTemplate = {
+  readonly source: string;
+  readonly html: string;
+  readonly slots: readonly ReaderSlot[];
+  readonly marks: readonly ReaderNoteMark[];
+  readonly notes: readonly {readonly id: string; readonly html: string}[];
+};
+
+/** A notebook's numbering of its citations and notes. Each record is only looked up, by key. */
+export type ReaderMarks = {
+  readonly citations: Readonly<Record<string, number>>;
+  readonly notes: Readonly<Record<string, number>>;
+  readonly idPrefix?: string;
+  readonly noteOwners?: Readonly<
+    Record<string, {readonly anchorPrefix: string; readonly definitionIndex: number}>
+  >;
+  /** Each note's backlinks, in the order its references appear. */
+  readonly noteBacklinks?: Readonly<
+    Record<string, readonly {readonly targetId: string; readonly label: string}[]>
+  >;
+};
+
+/**
+ * The prose a reader renders: its templates by cell name, their numbering, the sources they cite in
+ * citation order, and the bibliography's problems in source order. Records are only looked up.
+ */
 export type ReaderText = {
-  readonly templates: ReadonlyMap<string, PreparedTextTemplate>;
+  readonly templates: Readonly<Record<string, ReaderTemplate>>;
   readonly notebook: {
-    readonly marks: NotebookText['marks'];
-    readonly citations: NotebookText['citations'];
+    readonly marks: ReaderMarks;
+    readonly citations: readonly {readonly number: number; readonly source: SourceRecord}[];
+    readonly referenceProblems: readonly ReaderProblem[];
+  };
+};
+
+/** The prose expressions a cell's run fills, in the order its source names them. */
+export type ReaderRunSource = {readonly expressions: readonly string[]};
+
+/** A cell's prose prepared before render: an author's whole template, or a reader's. */
+export type PreparedTemplate = PreparedTextTemplate | ReaderTemplate;
+
+/**
+ * The prose an article renders, looked up through Maps: an author's prepared text, or a reader's read
+ * once when its page mounts.
+ */
+export type ArticleProse = {
+  readonly templates: ReadonlyMap<string, PreparedTemplate>;
+  readonly notebook: {
+    readonly marks: TextMarks;
+    readonly citations: ReaderText['notebook']['citations'];
     readonly referenceProblems: readonly ReaderProblem[];
   };
 };
@@ -91,16 +157,27 @@ export type ReaderRuntime = {
 
 export type ArticleProblems = ReadonlyMap<string, readonly ReaderProblem[]>;
 
-/** The notebook and trusted build prepared together before a reader renders. */
+/**
+ * The notebook and trusted build prepared together before a reader renders. It is plain JSON by type,
+ * with no `Map`, `Date`, `null` or key whose value is `undefined`, so a host stores it as it is. Order
+ * lives only in arrays: the page's cells, each cell's problems, and the parts of its text. A record is
+ * only looked up by a cell's name or a mark's key, never iterated for order.
+ */
 export type NotebookReaderSource = {
   readonly page: ReaderPage;
   readonly program: {
-    readonly cells: readonly RunCell[];
-    readonly moduleUrlByPackage: ReadonlyMap<string, string>;
+    /** Its cells as a run takes them, less the controls a run restores, whose file values JSON can't hold. */
+    readonly cells: readonly (RunCell extends infer Cell
+      ? Cell extends unknown
+        ? Omit<Cell, 'restoreControls'>
+        : never
+      : never)[];
+    readonly moduleUrlByPackage: Readonly<Record<string, string>>;
     /** The notebooks it imports, as its build captured them, absent when it imports none. */
     readonly imports?: ReaderImports;
   };
   readonly text: ReaderText;
-  readonly sources: RunSources;
-  readonly problems: ArticleProblems;
+  readonly sources: Readonly<Record<string, ReaderRunSource>>;
+  /** Each cell's problems, in source order, for the cells that have any. */
+  readonly problems: Readonly<Record<string, readonly ReaderProblem[]>>;
 };

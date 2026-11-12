@@ -69,8 +69,8 @@ test("a package cost stays on its cell through a rerun that installs nothing, be
 });
 
 test('a pending source never relabels an old live update before the next cell start', () => {
-  const original = {source: '${left} ${right}', expressions: ['left', 'right']};
-  const replacement = {source: '${right} ${left}', expressions: ['right', 'left']};
+  const original = {expressions: ['left', 'right']};
+  const replacement = {expressions: ['right', 'left']};
   let run = prepareRunSources(NO_RUN, 0, new Map([['a', original]]));
   run = applyAll(
     [started(0), {channel: CHANNEL, type: 'cell-text', name: 'a', values: ['left one', 'right one']}],
@@ -83,7 +83,7 @@ test('a pending source never relabels an old live update before the next cell st
     name: 'a',
     values: ['left two', 'right two']
   });
-  expect(run.cells.get('a')?.text?.source).toBe(original.source);
+  expect(run.cells.get('a')?.text?.expressions).toEqual(original.expressions);
   expect(projectTextValues(run.cells.get('a')?.text).get('left')).toEqual(['left two']);
   expect(projectTextValues(run.cells.get('a')?.text).get('right')).toEqual(['right two']);
 
@@ -91,14 +91,14 @@ test('a pending source never relabels an old live update before the next cell st
     [started(1), {channel: CHANNEL, type: 'cell-text', name: 'a', values: ['right three', 'left three']}],
     run
   );
-  expect(run.cells.get('a')?.text?.source).toBe(replacement.source);
+  expect(run.cells.get('a')?.text?.expressions).toEqual(replacement.expressions);
   expect(projectTextValues(run.cells.get('a')?.text).get('left')).toEqual(['left three']);
   expect(projectTextValues(run.cells.get('a')?.text).get('right')).toEqual(['right three']);
 });
 
 test('queued checked runs keep the source belonging to each runtime request', () => {
-  const original = {source: '${left} ${right}', expressions: ['left', 'right']};
-  const replacement = {source: '${right} ${left}', expressions: ['right', 'left']};
+  const original = {expressions: ['left', 'right']};
+  const replacement = {expressions: ['right', 'left']};
   let run = prepareRunSources(NO_RUN, 0, new Map([['a', original]]));
   run = prepareRunSources(run, 1, new Map([['a', replacement]]));
   run = applyAll(
@@ -142,8 +142,8 @@ test('queued checked runs keep the source belonging to each runtime request', ()
 test.each(['first', 'replacement'] as const)(
   'a skipped %s run recovers with its checked expression order after completion',
   scenario => {
-    const original = {source: '${left} ${right}', expressions: ['left', 'right']};
-    const replacement = {source: '${right} ${left}', expressions: ['right', 'left']};
+    const original = {expressions: ['left', 'right']};
+    const replacement = {expressions: ['right', 'left']};
     let run = NO_RUN;
     if (scenario === 'replacement') {
       run = prepareRunSources(run, 0, new Map([['a', original]]));
@@ -195,8 +195,8 @@ test.each(['first', 'replacement'] as const)(
 );
 
 test('a completion releases older unreported sources but keeps later queued requests', () => {
-  const original = {source: '${left} ${right}', expressions: ['left', 'right']};
-  const replacement = {source: '${right} ${left}', expressions: ['right', 'left']};
+  const original = {expressions: ['left', 'right']};
+  const replacement = {expressions: ['right', 'left']};
   let run = prepareRunSources(NO_RUN, 0, new Map([['a', original]]));
   run = prepareRunSources(run, 1, new Map([['a', original]]));
   run = prepareRunSources(run, 2, new Map([['a', replacement]]));
@@ -217,8 +217,8 @@ test('a completion releases older unreported sources but keeps later queued requ
 test.each(['failed', 'skipped'] as const)(
   'a %s replacement retains the last complete text and its own expression order',
   outcome => {
-    const original = {source: '${left} ${right}', expressions: ['left', 'right']};
-    const replacement = {source: '${right} ${left}', expressions: ['right', 'left']};
+    const original = {expressions: ['left', 'right']};
+    const replacement = {expressions: ['right', 'left']};
     let run = prepareRunSources(NO_RUN, 0, new Map([['a', original]]));
     run = applyAll(
       [started(0), {channel: CHANNEL, type: 'cell-text', name: 'a', values: ['left kept', 'right kept']}],
@@ -240,7 +240,7 @@ test.each(['failed', 'skipped'] as const)(
           ]
         : [{channel: CHANNEL, type: 'cell-skipped', runId: 1, name: 'a', blockedBy: 'origin'}];
     run = applyAll(messages, run);
-    expect(run.cells.get('a')?.text?.source).toBe(original.source);
+    expect(run.cells.get('a')?.text?.expressions).toEqual(original.expressions);
     expect(projectTextValues(run.cells.get('a')?.text).get('left')).toEqual(['left kept']);
     expect(projectTextValues(run.cells.get('a')?.text).get('right')).toEqual(['right kept']);
   }
@@ -729,11 +729,7 @@ test('reader-file: a compatible pending choice waits for actual runtime acceptan
 
 describe('held manifest sources', () => {
   test('a first delayed text result uses its manifest after completion and after replacement', () => {
-    let run = prepareRunSources(
-      NO_RUN,
-      0,
-      new Map([['a', {source: 'First ${left}.', expressions: ['left']}]])
-    );
+    let run = prepareRunSources(NO_RUN, 0, new Map([['a', {expressions: ['left']}]]));
     run = applyAll(
       [
         {channel: CHANNEL, type: 'run-finished', runId: 0},
@@ -744,11 +740,7 @@ describe('held manifest sources', () => {
     );
     expect(projectTextValues(run.cells.get('a')?.text)).toEqual(new Map([['left', ['first result']]]));
 
-    run = prepareRunSources(
-      run,
-      1,
-      new Map([['a', {source: 'Replacement ${right}.', expressions: ['right']}]])
-    );
+    run = prepareRunSources(run, 1, new Map([['a', {expressions: ['right']}]]));
     run = applyAll(
       [
         {channel: CHANNEL, type: 'run-finished', runId: 0},

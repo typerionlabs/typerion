@@ -45,7 +45,7 @@ export type CellRun = {
   /** The actual reachable chooser holding a failed or skipped body, while `error` stays intact. */
   readonly waitingForFile: string | undefined;
   /** A skipped run's checked source also owns its later reactive recovery. */
-  readonly textSource: Pick<TextRunOutput, 'source' | 'expressions'> | undefined;
+  readonly textSource: Pick<TextRunOutput, 'expressions'> | undefined;
   readonly text: TextRunOutput | undefined;
   readonly logs: readonly {readonly level: LogLevel; readonly text: string}[];
   /** The oldest entries the log left out, which it says it did. */

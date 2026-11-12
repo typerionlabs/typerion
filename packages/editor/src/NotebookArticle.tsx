@@ -9,8 +9,15 @@ import {useCellRun, useRunValue} from '#/runStore.ts';
 import {SourceList} from '#/SourceList.tsx';
 import {checkCanFollowTextAnchor, computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
 import {TextProse} from '#/TextProse.tsx';
-import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
-import type {ArticleCell, ArticleProblems, ReaderRuntime, ReaderText} from '#/types/reader.ts';
+import type {ShownTemplate, TextMarks} from '#/textTemplate.ts';
+import type {
+  ArticleCell,
+  ArticleProblems,
+  ArticleProse,
+  PreparedTemplate,
+  ReaderNoteMark,
+  ReaderRuntime
+} from '#/types/reader.ts';
 import {css} from '#styled-system/css/index.js';
 
 type CitationOrigin = {
@@ -33,7 +40,7 @@ export function NotebookArticle({
   listRef
 }: {
   readonly cells: readonly ArticleCell[];
-  readonly text: ReaderText;
+  readonly text: ArticleProse;
   readonly problems: ArticleProblems;
   readonly runtime: ReaderRuntime;
   readonly listRef: Ref<HTMLOListElement>;
@@ -184,7 +191,7 @@ function ArticleNotes({
   runtime
 }: {
   readonly entry: ArticleCell;
-  readonly prepared: PreparedTextTemplate;
+  readonly prepared: PreparedTemplate;
   readonly marks: TextMarks;
   readonly runtime: ReaderRuntime;
 }) {
@@ -205,12 +212,12 @@ function ArticleNotes({
 }
 
 type ArticleNoteReference = {
-  readonly mark: Extract<PreparedTextTemplate['marks'][number], {kind: 'note-reference'}>;
+  readonly mark: ReaderNoteMark;
   readonly anchorPrefix: string;
 };
 
 /** Keep canonical numbers, but expose only notes and backlinks reachable from displayed prose. */
-function computeArticlePresentation(cells: readonly ArticleCell[], text: ReaderText) {
+function computeArticlePresentation(cells: readonly ArticleCell[], text: ArticleProse) {
   const canonical = text.notebook.marks;
   const noteIds = new Set<string>();
   const referenceIds = new Set<string>();
@@ -231,7 +238,7 @@ function computeArticlePresentation(cells: readonly ArticleCell[], text: ReaderT
 
 function indexArticleReferences(
   cells: readonly ArticleCell[],
-  text: ReaderText,
+  text: ArticleProse,
   noteIds: Set<string>,
   referenceIds: Set<string>
 ): ReadonlyMap<string, readonly ArticleNoteReference[]> {
@@ -252,7 +259,7 @@ function indexArticleReferences(
  */
 function indexCellReferences(
   entry: ArticleCell,
-  template: PreparedTextTemplate,
+  template: ShownTemplate,
   canonical: TextMarks,
   referencesByNote: Map<string, ArticleNoteReference[]>,
   noteIds: Set<string>,
@@ -276,7 +283,7 @@ function indexCellReferences(
 function indexOwnedNoteReference(
   mark: ArticleNoteReference['mark'],
   anchorPrefix: string,
-  template: PreparedTextTemplate,
+  template: ShownTemplate,
   canonical: TextMarks,
   referencesByNote: Map<string, ArticleNoteReference[]>
 ): void {
@@ -331,7 +338,7 @@ function expandArticleNotes(
   }
 }
 
-function selectArticleNoteCells(cells: readonly ArticleCell[], text: ReaderText, marks: TextMarks) {
+function selectArticleNoteCells(cells: readonly ArticleCell[], text: ArticleProse, marks: TextMarks) {
   return cells.flatMap(entry => {
     const prepared = text.templates.get(entry.id);
     if (
@@ -384,7 +391,7 @@ function ArticleRuntimeProblems({runtime}: {readonly runtime: ReaderRuntime}) {
 function resolveCitationTarget(
   anchor: HTMLAnchorElement,
   citationKey: string,
-  text: ReaderText
+  text: ArticleProse
 ): string | undefined {
   const number = text.notebook.marks.citations.get(citationKey);
   if (number === undefined) {

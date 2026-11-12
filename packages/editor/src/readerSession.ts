@@ -161,7 +161,7 @@ export async function readRunSources(
   cells: readonly Cell[],
   templates?: ReadonlyMap<string, PreparedTextTemplate>
 ): Promise<RunSources> {
-  const sources = new Map<string, {readonly source: string; readonly expressions: readonly string[]}>();
+  const sources = new Map<string, {readonly expressions: readonly string[]}>();
   let readText: typeof listTextPlaceholders | undefined;
   for (const cell of cells) {
     let expressions = NO_TEXT_EXPRESSIONS;
@@ -175,7 +175,7 @@ export async function readRunSources(
         expressions = placeholders.map(placeholder => placeholder.expression.trim());
       }
     }
-    sources.set(cell.name, {source: cell.source, expressions});
+    sources.set(cell.name, {expressions});
   }
   return sources;
 }

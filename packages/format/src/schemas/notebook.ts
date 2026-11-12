@@ -58,6 +58,19 @@ export const dataPathSchema = v.pipe(
   })
 );
 
+/** A bibliography's source as it is cited, each optional field absent when its entry has none. */
+export const sourceRecordSchema = v.strictObject({
+  key: v.string(),
+  authors: v.array(v.string()),
+  title: v.string(),
+  year: v.optional(v.string()),
+  venue: v.optional(v.string()),
+  url: v.optional(v.string()),
+  doi: v.optional(v.string()),
+  licence: v.optional(v.string()),
+  note: v.optional(v.string())
+});
+
 /** The lock's `[data]` table: each file's path to its SHA-256. */
 export const notebookDataPinsSchema = createPinsSchema(DATA_NOT_TABLE, findDataPinsProblem);
 

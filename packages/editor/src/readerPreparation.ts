@@ -13,13 +13,17 @@ import type {NotebookTextCell} from '#/notebookText.ts';
 import {readReaderPage} from '#/readerPage.ts';
 import {readRunSources} from '#/readerSession.ts';
 import {planRun} from '#/runPlan.ts';
-import type {PreparedTextTemplate} from '#/textTemplate.ts';
+import type {RunSources} from '#/runStates.ts';
+import type {PreparedTextMark, PreparedTextTemplate, TextMarks, TextSlot} from '#/textTemplate.ts';
 import type {
   ArticleCell,
   ArticleText,
   NotebookReaderSource,
+  ReaderMarks,
+  ReaderNoteMark,
   ReaderProblem,
-  ReaderText
+  ReaderSlot,
+  ReaderTemplate
 } from '#/types/reader.ts';
 
 /*
@@ -77,15 +81,14 @@ export async function prepareNotebookReader({
     const prose = text.notebook.cells.get(cell.name)?.problems ?? NO_PROBLEMS;
     const combined = mergeCellProblems(compiled, prose);
     if (combined.length > 0) {
-      problems.set(cell.name, combined.map(readReaderProblem));
+      problems.set(cell.name, combined);
     }
   }
+  const sources = await readRunSources(notebook.cells, text.templates);
   return {
     page: readReaderPage(notebook),
-    program: composeProgram(program.cells, program.moduleUrlByPackage, imports),
-    text: readReaderText(text),
-    sources: await readRunSources(notebook.cells, text.templates),
-    problems
+    program: composeProgram(program.cells, Object.fromEntries(program.moduleUrlByPackage), imports),
+    ...readReaderParts({text, sources, problems})
   };
 }
 
@@ -141,18 +144,102 @@ export async function prepareArticleText({
   };
 }
 
-/** Only what a reader renders: the author's own per-cell text and bibliography spans stay behind. */
-function readReaderText(text: ArticleText): ReaderText {
+/**
+ * A reader's text, run sources and problems from an author's, as plain JSON holding only what a reader
+ * renders. The author's per-cell text, bibliography spans, formula drawings and other marks stay behind.
+ */
+export function readReaderParts({
+  text,
+  sources,
+  problems
+}: {
+  readonly text: ArticleText;
+  readonly sources: RunSources;
+  readonly problems: ReadonlyMap<string, readonly ReaderProblem[]>;
+}): Pick<NotebookReaderSource, 'text' | 'sources' | 'problems'> {
   const {marks, citations, referenceProblems} = text.notebook;
   return {
-    templates: text.templates,
-    notebook: {marks, citations, referenceProblems: referenceProblems.map(readReaderProblem)}
+    text: {
+      templates: readRecord(text.templates, readReaderTemplate),
+      notebook: {
+        marks: readReaderMarks(marks),
+        citations: citations.map(({number, source}) => ({number, source: omitAbsentKeys(source)})),
+        referenceProblems: referenceProblems.map(readReaderProblem)
+      }
+    },
+    sources: readRecord(sources, ({expressions}) => ({expressions})),
+    problems: readRecord(problems, cellProblems => cellProblems.map(readReaderProblem))
   };
 }
 
+function readReaderTemplate({source, html, slots, marks, notes}: PreparedTextTemplate): ReaderTemplate {
+  return {
+    source,
+    html,
+    slots: slots.map(readReaderSlot),
+    marks: marks.flatMap(readReaderNoteMark),
+    notes: notes.map(note => ({id: note.id, html: note.html}))
+  };
+}
+
+/** A slot as a reader fills it. A formula's text form is only for a fallback a reader never draws. */
+function readReaderSlot(slot: TextSlot): ReaderSlot {
+  if ('citations' in slot) {
+    return {citations: slot.citations.map(({key, locator}) => omitAbsentKeys({key, locator}))};
+  }
+  if ('formula' in slot) {
+    const {formula, isStale, problem} = slot;
+    return omitAbsentKeys({formula, isStale, problem});
+  }
+  if ('diagram' in slot) {
+    return {diagram: omitAbsentKeys(slot.diagram)};
+  }
+  return slot;
+}
+
+/** A note reference, the one mark a reader reads. Citations and note definitions stay behind. */
+function readReaderNoteMark(mark: PreparedTextMark): readonly ReaderNoteMark[] {
+  if (mark.kind !== 'note-reference') {
+    return [];
+  }
+  const {kind, id, occurrence, withinNote} = mark;
+  return [omitAbsentKeys({kind, id, occurrence, withinNote})];
+}
+
+function readReaderMarks({citations, notes, idPrefix, noteOwners, noteBacklinks}: TextMarks): ReaderMarks {
+  return omitAbsentKeys({
+    citations: Object.fromEntries(citations),
+    notes: Object.fromEntries(notes),
+    idPrefix,
+    noteOwners: readOptionalRecord(noteOwners),
+    noteBacklinks: readOptionalRecord(noteBacklinks)
+  });
+}
+
 /** A problem as a reader shows it, without the fixes, spans and kinds only an author's view uses. */
-function readReaderProblem({from, line, column, message, code}: CellProblem): ReaderProblem {
-  return {from, line, column, message, code};
+function readReaderProblem({from, line, column, message, code}: ReaderProblem): ReaderProblem {
+  return omitAbsentKeys({from, line, column, message, code});
+}
+
+function readRecord<Value, Read>(
+  map: ReadonlyMap<string, Value>,
+  read: (value: Value) => Read
+): Record<string, Read> {
+  return Object.fromEntries([...map].map(([key, value]) => [key, read(value)]));
+}
+
+function readOptionalRecord<Value>(
+  map: ReadonlyMap<string, Value> | undefined
+): Record<string, Value> | undefined {
+  if (map === undefined) {
+    return undefined;
+  }
+  return Object.fromEntries(map);
+}
+
+/** `value` without its keys that hold `undefined`, so JSON reads it back exactly as it was written. */
+function omitAbsentKeys<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T;
 }
 
 /** A notebook that imports nothing has no `imports` at all, so it reads as one prepared before them. */

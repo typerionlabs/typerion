@@ -16,8 +16,8 @@ import {DEFAULT_READ_PARTS} from '#/readPresentation.ts';
 import type {CellRun} from '#/runStates.ts';
 import {useCellRun} from '#/runStore.ts';
 import {TextProse} from '#/TextProse.tsx';
-import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
-import type {ArticleCell, ReaderProblem, ReaderRuntime} from '#/types/reader.ts';
+import type {TextMarks} from '#/textTemplate.ts';
+import type {ArticleCell, PreparedTemplate, ReaderProblem, ReaderRuntime} from '#/types/reader.ts';
 import {css} from '#styled-system/css/index.js';
 
 /**
@@ -33,7 +33,7 @@ export function ReadCell({
   runtime
 }: {
   readonly entry: ArticleCell;
-  readonly prepared: PreparedTextTemplate | undefined;
+  readonly prepared: PreparedTemplate | undefined;
   readonly marks: TextMarks;
   readonly problems: readonly ReaderProblem[];
   readonly runtime: ReaderRuntime;
@@ -124,7 +124,7 @@ function ReadOutput({
   canStop
 }: {
   readonly entry: ArticleCell;
-  readonly prepared: PreparedTextTemplate | undefined;
+  readonly prepared: PreparedTemplate | undefined;
   readonly marks: TextMarks;
   readonly run: CellRun;
   readonly runtime: ReaderRuntime;
@@ -209,7 +209,7 @@ function ReadProse({
   marks
 }: {
   readonly entry: ArticleCell;
-  readonly prepared: PreparedTextTemplate | undefined;
+  readonly prepared: PreparedTemplate | undefined;
   readonly output: CellRun['text'];
   readonly marks: TextMarks;
 }) {

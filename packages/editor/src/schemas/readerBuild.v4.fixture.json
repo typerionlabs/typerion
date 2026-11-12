@@ -23,124 +23,80 @@
         "javascript": "export {};"
       }
     ],
-    "moduleUrlByPackage": []
+    "moduleUrlByPackage": {}
   },
   "text": {
-    "templates": [
-      [
-        "intro",
-        {
-          "source": "A hot body's light peaks [@planck1901], at ${peak} nm.[^peak] Its ratio is $\\frac{a}{b}$, and a broken\none is $\\frac{$.\n\n[^peak]: Wien's law gives it.",
-          "expressions": ["peak"],
-          "html": "<p>A hot body’s light peaks <!--typerion-slot:0-->, at <!--typerion-slot:1--> nm.<!--typerion-slot:2--> Its ratio is <!--typerion-slot:3-->, and a broken\none is <!--typerion-slot:4-->.</p>\n",
-          "slots": [
-            {
-              "citations": [
-                {
-                  "key": "planck1901",
-                  "locator": null,
-                  "from": 25,
-                  "to": 38,
-                  "keyFrom": 27,
-                  "keyTo": 37
-                }
-              ]
-            },
-            {
-              "value": {
-                "expression": "peak",
-                "occurrence": 0
+    "templates": {
+      "intro": {
+        "source": "A hot body's light peaks [@planck1901], at ${peak} nm.[^peak] Its ratio is $\\frac{a}{b}$, and a broken\none is $\\frac{$.\n\n[^peak]: Wien's law gives it.",
+        "html": "<p>A hot body’s light peaks <!--typerion-slot:0-->, at <!--typerion-slot:1--> nm.<!--typerion-slot:2--> Its ratio is <!--typerion-slot:3-->, and a broken\none is <!--typerion-slot:4-->.</p>\n",
+        "slots": [
+          {
+            "citations": [
+              {
+                "key": "planck1901"
               }
-            },
-            {
-              "noteReference": "peak",
-              "occurrence": 1
-            },
-            {
-              "formula": {
-                "html": "<span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mrow><mfrac><mi>a</mi><mi>b</mi></mfrac></mrow><annotation encoding=\"application/x-tex\">\\frac{a}{b}</annotation></semantics></math></span><span class=\"katex-html\" aria-hidden=\"true\"><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:1.0404em;vertical-align:-0.345em;\"></span><span class=\"mord\"><span class=\"mopen nulldelimiter\"></span><span class=\"mfrac\"><span class=\"vlist-t vlist-t2\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:0.6954em;\"><span style=\"top:-2.655em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"katex-sizing reset-size6 size3 mtight\"><span class=\"mord mtight\"><span class=\"mord mathnormal mtight\">b</span></span></span></span><span style=\"top:-3.23em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"frac-line\" style=\"border-bottom-width:0.04em;\"></span></span><span style=\"top:-3.394em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"katex-sizing reset-size6 size3 mtight\"><span class=\"mord mtight\"><span class=\"mord mathnormal mtight\">a</span></span></span></span></span><span class=\"vlist-s\">​</span></span><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:0.345em;\"><span></span></span></span></span></span><span class=\"mclose nulldelimiter\"></span></span></span></span></span>",
-                "expressions": [],
-                "valuePrefix": "typerionslot0qMATH"
-              },
-              "textParts": ["$", "\\frac{a}{b}", "$"],
-              "isStale": false
-            },
-            {
-              "formulaError": "$\\frac{$"
+            ]
+          },
+          {
+            "value": {
+              "expression": "peak",
+              "occurrence": 0
             }
-          ],
-          "marks": [
-            {
-              "kind": "citation",
-              "citation": {
-                "key": "planck1901",
-                "locator": null,
-                "from": 25,
-                "to": 38,
-                "keyFrom": 27,
-                "keyTo": 37
-              },
-              "withinNote": null
-            },
-            {
-              "kind": "note-reference",
-              "id": "peak",
-              "occurrence": 1,
-              "from": 54,
-              "to": 61,
-              "withinNote": null
-            },
-            {
-              "kind": "note-definition",
-              "definitionIndex": 0,
-              "from": 121,
-              "to": 150,
-              "idFrom": 123,
-              "idTo": 127
-            }
-          ],
-          "notes": [
-            {
-              "id": "peak",
-              "html": "<p>Wien’s law gives it.</p>\n"
-            }
-          ],
-          "formulas": [
-            {
+          },
+          {
+            "noteReference": "peak",
+            "occurrence": 1
+          },
+          {
+            "formula": {
               "html": "<span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mrow><mfrac><mi>a</mi><mi>b</mi></mfrac></mrow><annotation encoding=\"application/x-tex\">\\frac{a}{b}</annotation></semantics></math></span><span class=\"katex-html\" aria-hidden=\"true\"><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:1.0404em;vertical-align:-0.345em;\"></span><span class=\"mord\"><span class=\"mopen nulldelimiter\"></span><span class=\"mfrac\"><span class=\"vlist-t vlist-t2\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:0.6954em;\"><span style=\"top:-2.655em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"katex-sizing reset-size6 size3 mtight\"><span class=\"mord mtight\"><span class=\"mord mathnormal mtight\">b</span></span></span></span><span style=\"top:-3.23em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"frac-line\" style=\"border-bottom-width:0.04em;\"></span></span><span style=\"top:-3.394em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"katex-sizing reset-size6 size3 mtight\"><span class=\"mord mtight\"><span class=\"mord mathnormal mtight\">a</span></span></span></span></span><span class=\"vlist-s\">​</span></span><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:0.345em;\"><span></span></span></span></span></span><span class=\"mclose nulldelimiter\"></span></span></span></span></span>",
               "expressions": [],
               "valuePrefix": "typerionslot0qMATH"
             },
-            null
-          ]
-        }
-      ]
-    ],
+            "isStale": false
+          },
+          {
+            "formulaError": "$\\frac{$"
+          }
+        ],
+        "marks": [
+          {
+            "kind": "note-reference",
+            "id": "peak",
+            "occurrence": 1
+          }
+        ],
+        "notes": [
+          {
+            "id": "peak",
+            "html": "<p>Wien’s law gives it.</p>\n"
+          }
+        ]
+      }
+    },
     "notebook": {
       "marks": {
-        "citations": [["planck1901", 1]],
-        "notes": [["peak", 1]],
-        "noteOwners": [
-          [
-            "peak",
+        "citations": {
+          "planck1901": 1
+        },
+        "notes": {
+          "peak": 1
+        },
+        "noteOwners": {
+          "peak": {
+            "anchorPrefix": "intro",
+            "definitionIndex": 0
+          }
+        },
+        "noteBacklinks": {
+          "peak": [
             {
-              "anchorPrefix": "intro",
-              "definitionIndex": 0
+              "targetId": "intro-note-ref-1-1",
+              "label": "Back to note 1, reference 1"
             }
           ]
-        ],
-        "noteBacklinks": [
-          [
-            "peak",
-            [
-              {
-                "targetId": "intro-note-ref-1-1",
-                "label": "Back to note 1, reference 1"
-              }
-            ]
-          ]
-        ],
-        "idPrefix": null
+        }
       },
       "citations": [
         {
@@ -149,79 +105,47 @@
             "key": "planck1901",
             "authors": ["Max Planck"],
             "title": "On the law of distribution of energy in the normal spectrum",
-            "year": "1901",
-            "venue": null,
-            "url": null,
-            "doi": null,
-            "licence": null,
-            "note": null
+            "year": "1901"
           }
         }
       ],
       "referenceProblems": []
     }
   },
-  "sources": [
-    [
-      "intro",
+  "sources": {
+    "intro": {
+      "expressions": ["peak"]
+    },
+    "peak": {
+      "expressions": []
+    },
+    "hot": {
+      "expressions": []
+    },
+    "cool": {
+      "expressions": []
+    },
+    "rows": {
+      "expressions": []
+    }
+  },
+  "problems": {
+    "peak": [
       {
-        "source": "A hot body's light peaks [@planck1901], at ${peak} nm.[^peak] Its ratio is $\\frac{a}{b}$, and a broken\none is $\\frac{$.\n\n[^peak]: Wien's law gives it.",
-        "expressions": ["peak"]
+        "from": 13,
+        "line": 1,
+        "column": 14,
+        "message": "Type 'string' is not assignable to type 'number'.",
+        "code": "TS2322"
       }
     ],
-    [
-      "peak",
+    "intro": [
       {
-        "source": "export const peak = 500;",
-        "expressions": []
-      }
-    ],
-    [
-      "hot",
-      {
-        "source": "hot = 6000\n__all__ = ['hot']",
-        "expressions": []
-      }
-    ],
-    [
-      "cool",
-      {
-        "source": "#' @export\ncool <- 3000",
-        "expressions": []
-      }
-    ],
-    [
-      "rows",
-      {
-        "source": "select 1 as n",
-        "expressions": []
+        "from": 0,
+        "line": 1,
+        "column": 1,
+        "message": "A citation names no source."
       }
     ]
-  ],
-  "problems": [
-    [
-      "peak",
-      [
-        {
-          "from": 13,
-          "line": 1,
-          "column": 14,
-          "message": "Type 'string' is not assignable to type 'number'.",
-          "code": "TS2322"
-        }
-      ]
-    ],
-    [
-      "intro",
-      [
-        {
-          "from": 0,
-          "line": 1,
-          "column": 1,
-          "message": "A citation names no source.",
-          "code": null
-        }
-      ]
-    ]
-  ]
+  }
 }

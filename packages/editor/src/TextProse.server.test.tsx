@@ -42,7 +42,7 @@ test('server-renders JSON-prepared prose and duplicate values with no browser gl
     <TextProse
       source={source}
       prepared={prepared}
-      output={{source, expressions: ['next()', 'next()'], values: ['first', '<second>']}}
+      output={{expressions: ['next()', 'next()'], values: ['first', '<second>']}}
     />
   );
   expect(html).toContain('<h2>Results</h2>');

@@ -41,15 +41,16 @@ const READER = readNotebook(
 
 test("keeps out of a build what a reader never reads, so its text weighs less than the author's", async () => {
   const notebook = readNotebook(
-    '<!-- cell intro -->\nPeaks [@missing].[^none]\n\n```ts {#reader}\nexport const twice = 2;\n```\n\n```bibtex {.references}\n@misc{unused, title={Never cited}}\n```\n'
+    '<!-- cell intro -->\nPeaks [@missing, p. 2] at $x$, ${twice}.[^none][^n]\n\n[^n]: A note.\n\n```ts {#reader}\nexport const twice = 2;\n```\n\n```bibtex {.references}\n@misc{unused, title={Never cited}}\n```\n'
   );
   const source = await prepareNotebookReader({notebook, build: buildWith(owners(0, '', 'base'))});
   const authors = await prepareArticleText({
     cells: notebook.cells.map(cell => ({id: cell.name, cell})),
     references: notebook.references
   });
-  const problems = [...source.problems.values()].flat();
+  const problems = Object.values(source.problems).flat();
   const referenceProblems = source.text.notebook.referenceProblems;
+  const templates = Object.values(source.text.templates);
 
   expect(problems.length).toBeGreaterThan(0);
   expect(referenceProblems.length).toBeGreaterThan(0);
@@ -57,6 +58,24 @@ test("keeps out of a build what a reader never reads, so its text weighs less th
     expect(Object.keys(problem).toSorted()).toEqual(['code', 'column', 'from', 'line', 'message']);
   }
   expect(Object.keys(source.text.notebook).toSorted()).toEqual(['citations', 'marks', 'referenceProblems']);
+  const marks = templates.flatMap(template => template.marks);
+  const slots = templates.flatMap(template => template.slots);
+  expect(templates.map(template => Object.keys(template).toSorted())).toEqual([
+    ['html', 'marks', 'notes', 'slots', 'source']
+  ]);
+  expect(marks.length).toBeGreaterThan(0);
+  expect(marks.map(mark => Object.keys(mark).toSorted())).toEqual(
+    marks.map(() => ['id', 'kind', 'occurrence'])
+  );
+  expect(slots.flatMap(slot => ('citations' in slot ? slot.citations : []))).toEqual([
+    {key: 'missing', locator: 'p. 2'}
+  ]);
+  expect(slots.flatMap(slot => ('formula' in slot ? [Object.keys(slot).toSorted()] : []))).toEqual([
+    ['formula', 'isStale']
+  ]);
+  expect(Object.values(source.sources).map(Object.keys)).toEqual(
+    Object.keys(source.sources).map(() => ['expressions'])
+  );
   expect(serializedBytes(source.text)).toBeLessThan(serializedBytes(authors));
 });
 

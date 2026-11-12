@@ -3,14 +3,14 @@ import type {TextCitation} from '@typerionlabs/format/cells';
 import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
 import {isSafeTextUrl, normalizeTextUrl} from '#/textUrls.ts';
 import {projectTextValues} from '#/textValues.ts';
+import type {ReaderCitation, ReaderNoteMark, ReaderSlot, ReaderTemplate} from '#/types/reader.ts';
 
 /*
  * Types.
  */
 
 export type TextRunOutput = {
-  readonly source: string;
-  /** Canonical trimmed keys captured with this source before dispatching its run. */
+  /** Canonical trimmed keys captured from its source before dispatching its run. */
   readonly expressions: readonly string[];
   readonly values: readonly string[];
 };
@@ -86,6 +86,13 @@ export type PreparedTextTemplate = {
   /** JSON keeps failed positions as `null`, preserving formula ordinals across transport. */
   readonly formulas: readonly (MathDrawing | null)[];
 };
+/**
+ * A prepared template as the shared renderers read it: an author's whole one or a reader's. They read
+ * only its note references, so any other mark is only its kind.
+ */
+export type ShownTemplate = Omit<ReaderTemplate, 'marks'> & {
+  readonly marks: readonly (ReaderNoteMark | {readonly kind: 'citation' | 'note-definition'})[];
+};
 export type TextMarks = {
   readonly citations: ReadonlyMap<string, number>;
   readonly notes: ReadonlyMap<string, number>;
@@ -120,7 +127,7 @@ const MERMAID_LABEL_PROBLEM = 'Mermaid can’t safely display this label text. U
 
 /** Fills trusted prepared HTML without loading Markdown, math or diagram engines. */
 export function fillTextTemplate(
-  template: PreparedTextTemplate,
+  template: ShownTemplate,
   output?: TextRunOutput,
   marks: TextMarks = NO_MARKS,
   diagrams: readonly ShownDiagram[] = [],
@@ -185,7 +192,7 @@ export function fillTextTemplate(
 }
 
 function selectNoteDefinitions(
-  template: PreparedTextTemplate,
+  template: ShownTemplate,
   marks: TextMarks,
   anchorPrefix: string
 ): ReadonlyMap<number, number> {
@@ -215,7 +222,7 @@ function selectNoteDefinitions(
 }
 
 function collectNoteBacklinks(
-  template: PreparedTextTemplate,
+  template: ShownTemplate,
   marks: TextMarks,
   anchorPrefix: string,
   shownDefinitions: ReadonlyMap<number, number>
@@ -248,7 +255,7 @@ function collectNoteBacklinks(
 }
 
 function fillAttribute(
-  attribute: Extract<TextSlot, {readonly attribute: unknown}>['attribute'],
+  attribute: Extract<ReaderSlot, {readonly attribute: unknown}>['attribute'],
   readValue: (key: TextValueKey) => string | undefined,
   problems: Set<string>
 ): string {
@@ -267,7 +274,7 @@ function fillAttribute(
 }
 
 function fillFormula(
-  slot: Extract<TextSlot, {readonly formula: MathDrawing}>,
+  slot: Extract<ReaderSlot, {readonly formula: MathDrawing}>,
   readValue: (key: TextValueKey) => string | undefined
 ): string {
   const valuePattern = new RegExp(`${slot.formula.valuePrefix}([0-9]+)END`, 'g');
@@ -284,7 +291,7 @@ function fillFormula(
 }
 
 function formatReferenceSlot(
-  slot: Extract<TextSlot, {readonly citations: readonly TextCitation[]} | {readonly noteReference: string}>,
+  slot: Extract<ReaderSlot, {readonly citations: unknown} | {readonly noteReference: string}>,
   marks: TextMarks,
   anchorPrefix: string
 ): string {
@@ -295,7 +302,7 @@ function formatReferenceSlot(
 }
 
 function formatNoteReference(
-  slot: Extract<TextSlot, {readonly noteReference: string}>,
+  slot: Extract<ReaderSlot, {readonly noteReference: string}>,
   marks: TextMarks,
   anchorPrefix: string
 ): string {
@@ -309,7 +316,7 @@ function formatNoteReference(
 }
 
 export function listTemplateDiagrams(
-  template: PreparedTextTemplate,
+  template: ShownTemplate,
   output?: TextRunOutput,
   selection?: {
     readonly marks?: TextMarks;
@@ -325,7 +332,7 @@ export function listTemplateDiagrams(
 }
 
 function listDiagramSlotIndices(
-  template: PreparedTextTemplate,
+  template: ShownTemplate,
   selection: Parameters<typeof listTemplateDiagrams>[2]
 ): readonly number[] {
   if (selection === undefined) {
@@ -351,7 +358,7 @@ function listDiagramSlotIndices(
 }
 
 function fillDiagram(
-  diagram: Extract<TextSlot, {readonly diagram: unknown}>['diagram'],
+  diagram: Extract<ReaderSlot, {readonly diagram: unknown}>['diagram'],
   values: ReturnType<typeof projectTextValues>
 ): FilledDiagram {
   if (diagram.problem !== undefined) {
@@ -406,7 +413,7 @@ export function escapeHtml(text: string): string {
     .replaceAll("'", '&#39;');
 }
 
-function formatCitation(citation: TextCitation, marks: TextMarks): string {
+function formatCitation(citation: ReaderCitation, marks: TextMarks): string {
   const number = marks.citations.get(citation.key);
   const locator = citation.locator === undefined || citation.locator === '' ? '' : `, ${citation.locator}`;
   if (number === undefined) {
