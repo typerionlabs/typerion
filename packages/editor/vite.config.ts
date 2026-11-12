@@ -33,11 +33,13 @@ const NODE_SUITES = [
   'src/state/text.test.ts',
   'src/sandboxFreshness.test.ts',
   'src/rLanguage.test.ts',
+  'src/rPackageChecks.test.ts',
   'src/rTableLanguage.test.ts',
   'src/runStates.test.ts',
   'src/sqlCompletion.test.ts',
   'src/textValues.test.ts',
   'src/textUrls.test.ts',
+  'src/workedCell.test.ts',
   'src/TextProse.server.test.tsx',
   'src/lib/notebookDownload.test.ts',
   'src/lib/sourceCoordinates.test.ts'

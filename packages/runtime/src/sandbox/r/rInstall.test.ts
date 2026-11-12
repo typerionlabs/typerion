@@ -294,7 +294,7 @@ describe('installRPackages', () => {
     const unpinned = await installRPackages(webR.webR, 'library(phi)', {}, STORE_URL);
     const versionOnly = await installRPackages(webR.webR, 'library(chi)', {chi: {version: '1.5'}}, STORE_URL);
 
-    expect(unpinned.error).toContain("phi isn't in webR's build of CRAN");
+    expect(unpinned.error).toBe("Error: phi isn't in webR's build of CRAN, so it can't run in the browser.");
     expect(versionOnly.error).toContain("chi 1.5 isn't in webR's build of CRAN");
     expect(versionOnly.error).not.toContain('Typerion');
     expect(asked.filter(url => url.startsWith(STORE_URL))).toEqual([]);

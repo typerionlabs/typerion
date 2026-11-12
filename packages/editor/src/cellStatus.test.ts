@@ -1,5 +1,6 @@
 import {expect, test} from 'vitest';
 
+import type {CellProblem} from '#/cellProblems.ts';
 import {computeCellStatus} from '#/cellStatus.ts';
 import {IDLE_RUN} from '#/runStates.ts';
 
@@ -16,7 +17,8 @@ test('a type error outranks the last run, which no longer reflects the code', ()
     column: 1,
     severity: 'error' as const,
     message: '',
-    code: undefined
+    code: 'TS2322',
+    isTypeError: true
   };
 
   expect(computeCellStatus([problem], finished, 'unedited')).toMatchObject({
@@ -36,3 +38,30 @@ test('a run the reader stopped says how long it ran, not that it failed', () => 
   });
   expect(computeCellStatus([], failed, 'unedited')).toMatchObject({text: 'Failed'});
 });
+
+test('the header says type errors only when a type checker found every one', () => {
+  const finished = {...IDLE_RUN, status: 'finished' as const, durationMs: 3};
+  const typeError = readError('type checker');
+  const missingPackage = readError('package check');
+
+  expect(computeCellStatus([typeError, typeError], finished, 'unedited')).toMatchObject({
+    text: '2 type errors',
+    shortText: '2 errors'
+  });
+  expect(computeCellStatus([missingPackage], finished, 'unedited')).toMatchObject({
+    text: '1 error',
+    shortText: '1 error'
+  });
+  expect(computeCellStatus([typeError, typeError, missingPackage], finished, 'unedited')).toMatchObject({
+    text: '3 errors'
+  });
+});
+
+/*
+ * Helpers.
+ */
+
+function readError(foundBy: 'type checker' | 'package check'): CellProblem {
+  const isTypeError = foundBy === 'type checker';
+  return {from: 0, to: 1, line: 1, column: 1, severity: 'error', message: '', code: undefined, isTypeError};
+}

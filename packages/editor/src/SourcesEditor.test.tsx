@@ -21,7 +21,8 @@ const PROBLEM: CellProblem = {
   column: SOURCE.indexOf('paper') + 1,
   severity: 'warning',
   message: 'This source is not cited.',
-  code: undefined
+  code: undefined,
+  isTypeError: false
 };
 
 /*

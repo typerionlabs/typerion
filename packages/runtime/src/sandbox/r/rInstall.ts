@@ -8,7 +8,17 @@
 
 import {readArchiveText, readPinnedArchive, readVfsIndex} from '#/sandbox/r/rArchives.ts';
 import type {ArchiveSource, VfsIndex} from '#/sandbox/r/rArchives.ts';
-import {listArchiveNames, listRPackages, readDescription, readPackageIndex} from '#/sandbox/r/rPackages.ts';
+import {
+  describeMissing,
+  gunzip,
+  listArchiveNames,
+  listRPackages,
+  PACKAGE_INDEX_URL,
+  R_RELEASE,
+  readDescription,
+  readPackageIndex,
+  REPO_URL
+} from '#/sandbox/r/rPackages.ts';
 import type {PackageIndex} from '#/sandbox/r/rPackages.ts';
 import type {WebR} from '#/sandbox/r/webR.ts';
 import type {LanePackages} from '#/sandbox/workerLane.ts';
@@ -38,14 +48,6 @@ type InstallFailure = {readonly error: string; readonly isIndexFailure?: true};
 /*
  * Constants.
  */
-
-/** The R release webR 0.6.0 runs, which names the folder of webR's build of CRAN and of a package store. */
-const R_RELEASE = '4.6';
-
-/** webR's build of CRAN for that release. */
-const REPO_URL = `https://repo.r-wasm.org/bin/emscripten/contrib/${R_RELEASE}/`;
-
-const INDEX_URL = `${REPO_URL}PACKAGES.gz`;
 
 const NOT_FOUND = 404;
 
@@ -241,7 +243,7 @@ async function readServedVersion(
  * @sideEffect Downloads the repository's index on first use.
  */
 function readIndex(): Promise<PackageIndex> {
-  loaded.index ??= fetchBytes(INDEX_URL)
+  loaded.index ??= fetchBytes(PACKAGE_INDEX_URL)
     .then(async bytes => readPackageIndex(new TextDecoder().decode(await gunzip(bytes))))
     .catch((error: unknown) => {
       loaded.index = undefined;
@@ -392,20 +394,9 @@ async function fetchBytes(url: string): Promise<ArrayBuffer> {
   return response.arrayBuffer();
 }
 
-/** The bytes inside a gzip file, inflated by the browser's own decoder. @sideEffect Async. */
-async function gunzip(bytes: ArrayBuffer): Promise<Uint8Array> {
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
 function describeUnpinned(name: string, neededBy: string | undefined): string {
   const needer = neededBy ?? name;
   return `Error: ${name}, which ${needer} needs, has no pin in the notebook's lock, so it doesn't install unchecked. Remove ${needer}'s pin to pin what it needs again.`;
-}
-
-function describeMissing(name: string, neededBy: string | undefined): string {
-  const needer = neededBy === undefined ? '' : `, which ${neededBy} needs,`;
-  return `Error: ${name}${needer} isn't in webR's build of CRAN, so it can't run in the browser.`;
 }
 
 function describeUnserved(

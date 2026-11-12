@@ -14,6 +14,8 @@ export type CellProblem = {
   readonly message: string;
   /** TypeScript's own code, as `TS2322`, or `undefined` for the compiler's own problems. */
   readonly code: string | undefined;
+  /** Whether a type checker found it, rather than the compiler itself or one of the editor's checks. */
+  readonly isTypeError: boolean;
   /** The ways to fix it, each named by its whole title. */
   readonly fixes?: readonly ProblemFix[];
 };
@@ -23,6 +25,12 @@ export type CellProblem = {
  */
 
 const TYPESCRIPT_CODE = /^ts(\d+)$/;
+
+/**
+ * The codes a type checker's findings carry: TypeScript's, and Python's from ty. A new checker's codes
+ * read as the compiler's own until they're placed here.
+ */
+const TYPE_CHECKER_CODES: readonly RegExp[] = [TYPESCRIPT_CODE, /^ty-/, /^py-unshared$/];
 
 /*
  * Helpers.
@@ -53,10 +61,19 @@ export function computeCellProblems(
       column: range.column,
       severity: problem.severity,
       message: problem.message,
-      code: code === undefined ? undefined : `TS${code}`
+      code: code === undefined ? undefined : `TS${code}`,
+      isTypeError: checkIsTypeCheckerCode(problem.code)
     };
     return [problem.fixes === undefined ? placed : {...placed, fixes: problem.fixes}];
   });
+}
+
+/**
+ * Whether a compiled problem's code is a type checker's. `py-unshared` is ty's finding about a name
+ * another cell keeps to itself, reworded, so it counts as ty's.
+ */
+export function checkIsTypeCheckerCode(code: string): boolean {
+  return TYPE_CHECKER_CODES.some(pattern => pattern.test(code));
 }
 
 /** Keeps both checkers' diagnostics in compiler-then-prose order. */

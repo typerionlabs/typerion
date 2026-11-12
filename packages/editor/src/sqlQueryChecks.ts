@@ -10,14 +10,14 @@ import type {Cell} from '@typerionlabs/format';
 import {blankSqlStringsAndComments} from '@typerionlabs/format/cells';
 import type {RuntimeHost, SqlCheckProblem} from '@typerionlabs/runtime';
 import type {RefObject} from 'react';
-import {useEffect, useEffectEvent, useRef, useState} from 'react';
+import {useState} from 'react';
 
 import type {CellProblem} from '#/cellProblems.ts';
-import {readConnectionSpeed} from '#/lib/connection.ts';
 import type {CellEntry} from '#/state/cells.ts';
 import type {CellRow} from '#/state/notebook.ts';
 import {useEditorSelector} from '#/state/store.ts';
 import type {NotebookMode} from '#/types/chrome.ts';
+import {useWorkedCell} from '#/workedCell.ts';
 
 /*
  * Types.
@@ -39,10 +39,6 @@ type CellEntries = Readonly<Record<string, CellEntry | undefined>>;
  * Constants.
  */
 
-const SOURCE_LABEL_PREFIX = 'Source of cell ';
-
-const SOURCE_EDITOR_SELECTOR = `.cm-content[aria-label^="${SOURCE_LABEL_PREFIX}"]`;
-
 const NO_ANSWERS: ReadonlyMap<string, SqlQueryProblems> = new Map();
 
 /** A name under `cell.`, which is a table's, never the column a problem is about. */
@@ -63,7 +59,7 @@ const REGEXP_SPECIALS = /[.*+?^${}()|[\]\\]/g;
  * Each SQL cell's query problems from DuckDB, by cell name. It checks the cell most recently edited, or
  * focused on a fast connection, once its compile check has settled with no problem of its own, and
  * checks the cell last checked again when the tables it reads change.
- * @sideEffect Listens for focus on the page, and asks the runtime to check queries.
+ * @sideEffect Asks the runtime to check queries.
  */
 export function useSqlQueryProblems(
   rows: readonly CellRow[],
@@ -72,11 +68,8 @@ export function useSqlQueryProblems(
 ): ReadonlyMap<string, SqlQueryProblems> {
   const cells = useEditorSelector(state => state.cells.entities);
   const [answers, setAnswers] = useState(NO_ANSWERS);
-  const [focused, setFocused] = useState<string | undefined>(undefined);
-  const checkedSources = useRef(new Map<string, {readonly opened: string; latest: string}>());
-  const lastChecked = useRef<string | undefined>(undefined);
   const rowCells = rows.map(row => row.cell);
-  const check = useEffectEvent((cellName: string) => {
+  useWorkedCell(mode, cellName => {
     const request = readCheckRequest(rowCells, cells, cellName);
     if (request === undefined || checkIsAnswered(answers.get(cellName), request)) {
       return;
@@ -90,34 +83,6 @@ export function useSqlQueryProblems(
       setAnswers(previous => new Map(previous).set(cellName, checked));
     });
   });
-
-  useEffect(() => {
-    if (mode !== 'edit') {
-      return undefined;
-    }
-    const noteFocus = (event: FocusEvent): void => {
-      const cellName = readFocusedCell(event.target);
-      // DuckDB is about 5 MB, so focus alone loads it only
-      // on a fast connection. Otherwise it waits for an edit.
-      if (cellName !== undefined && readConnectionSpeed() === 'fast') {
-        setFocused(cellName);
-      }
-    };
-    document.addEventListener('focusin', noteFocus);
-    return () => document.removeEventListener('focusin', noteFocus);
-  }, [mode]);
-
-  useEffect(() => {
-    if (mode !== 'edit') {
-      return;
-    }
-    const target = readEditedCell(cells, checkedSources.current) ?? focused ?? lastChecked.current;
-    if (target === undefined) {
-      return;
-    }
-    lastChecked.current = target;
-    check(target);
-  }, [cells, focused, mode]);
 
   return readCurrentAnswers(answers, rowCells, cells);
 }
@@ -152,32 +117,6 @@ function readTablesKey(request: SqlCheckRequest): string {
 }
 
 /**
- * The cell whose checked source changed this time from the one it had before, among those that have
- * changed since they opened, or none.
- * @sideEffect Records each cell's latest checked source in `sources`.
- */
-function readEditedCell(
-  cells: CellEntries,
-  sources: Map<string, {readonly opened: string; latest: string}>
-): string | undefined {
-  const edited = Object.values(cells).flatMap(entry => {
-    const source = entry?.checked?.source;
-    if (entry === undefined || source === undefined) {
-      return [];
-    }
-    const known = sources.get(entry.name);
-    if (known === undefined) {
-      sources.set(entry.name, {opened: source, latest: source});
-      return [];
-    }
-    const isChanged = known.latest !== source;
-    known.latest = source;
-    return isChanged && source !== known.opened ? [entry.name] : [];
-  });
-  return edited.at(-1);
-}
-
-/**
  * The check for a SQL cell whose compile check found nothing, of the source that check read, or none.
  * The store's rows keep a code cell's source as it opened, so the checked source is the current one.
  */
@@ -192,15 +131,6 @@ function readCheckRequest(
   }
   const cells = rowCells.map(cell => (cell.name === cellName ? {...cell, source: checked.source} : cell));
   return computeSqlCheckRequest(cells, cellName);
-}
-
-/** The name of the cell whose source editor `target` is, or none for anything else. */
-function readFocusedCell(target: EventTarget | null): string | undefined {
-  if (!(target instanceof Element)) {
-    return undefined;
-  }
-  const label = target.closest(SOURCE_EDITOR_SELECTOR)?.getAttribute('aria-label');
-  return label?.slice(SOURCE_LABEL_PREFIX.length);
 }
 
 /**
@@ -229,6 +159,7 @@ function placeProblem(source: string, problem: SqlCheckProblem): CellProblem {
     column: from - before.lastIndexOf('\n'),
     severity: 'error',
     message: problem.message,
-    code: undefined
+    code: undefined,
+    isTypeError: false
   };
 }

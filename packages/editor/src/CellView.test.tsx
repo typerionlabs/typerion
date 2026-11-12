@@ -148,6 +148,7 @@ const FIXABLE_PROBLEM: CellProblem = {
   severity: 'error',
   message: "Cannot find name 'PLACES'.",
   code: 'TS2304',
+  isTypeError: true,
   fixes: FIXABLE_TITLES.map(title => ({
     kind: 'edit',
     title,
@@ -667,7 +668,8 @@ test('Markdown keeps readable check, blocked-run and runtime errors in prose and
     column: 1,
     severity: 'error',
     message: 'Unknown live value',
-    code: undefined
+    code: undefined,
+    isTypeError: false
   };
   const screen = await render(
     <TextCell

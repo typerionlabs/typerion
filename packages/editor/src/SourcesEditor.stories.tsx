@@ -30,7 +30,8 @@ const PROBLEMS: readonly CellProblem[] = [
     column: SOURCE.indexOf('observations') + 1,
     severity: 'warning',
     message: 'This source is not cited.',
-    code: undefined
+    code: undefined,
+    isTypeError: false
   }
 ];
 

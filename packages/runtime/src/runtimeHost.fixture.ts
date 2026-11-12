@@ -7,7 +7,7 @@ import {inject} from 'vite-plus/test';
 
 import {createRuntimeHost} from '#/createRuntimeHost.ts';
 import type {RuntimeHost} from '#/createRuntimeHost.ts';
-import type {FrameTheme, RuntimeMessage} from '#/schemas/messages.ts';
+import type {FrameTheme, PackageStores, RuntimeMessage} from '#/schemas/messages.ts';
 
 /*
  * Types.
@@ -44,7 +44,11 @@ export const disposers: (() => void)[] = [];
  */
 
 /** @sideEffect Adds a frame to the page, and its removal to the test's teardown. */
-export function startRuntime(sandboxOrigin = SANDBOX_ORIGIN, theme: FrameTheme = 'light'): Runtime {
+export function startRuntime(
+  sandboxOrigin = SANDBOX_ORIGIN,
+  theme: FrameTheme = 'light',
+  packageStores?: PackageStores
+): Runtime {
   const frame = document.createElement('iframe');
   document.body.append(frame);
   const messages: RuntimeMessage[] = [];
@@ -62,7 +66,7 @@ export function startRuntime(sandboxOrigin = SANDBOX_ORIGIN, theme: FrameTheme =
         waiter.resolve(message);
       }
     },
-    {theme}
+    {theme, packageStores}
   );
   disposers.push(() => {
     host.dispose();

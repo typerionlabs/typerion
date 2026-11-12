@@ -1,7 +1,7 @@
 import type {CompileProblem} from '@typerionlabs/compiler';
 import {expect, test} from 'vitest';
 
-import {computeCellProblems} from '#/cellProblems.ts';
+import {checkIsTypeCheckerCode, computeCellProblems} from '#/cellProblems.ts';
 
 /*
  * Tests.
@@ -30,8 +30,33 @@ test("a problem's lines and columns become offsets into its cell's source, with 
       column: 14,
       severity: 'error',
       message: "Type 'string' is not assignable to type 'number'.",
-      code: 'TS2322'
+      code: 'TS2322',
+      isTypeError: true
     }
+  ]);
+});
+
+test("a type checker's code marks its problem a type error, and the compiler's own never does", () => {
+  const imported: CompileProblem = {
+    kind: 'cell',
+    cell: 'area',
+    range: undefined,
+    severity: 'error',
+    code: 'import-from-below',
+    message: 'A cell can only import a cell above it.'
+  };
+
+  expect(computeCellProblems([imported], 'area', 'x')[0]?.isTypeError).toBe(false);
+  expect(['ts2322', 'ty-invalid-assignment', 'py-unshared'].map(checkIsTypeCheckerCode)).toEqual([
+    true,
+    true,
+    true
+  ]);
+  expect(['import-from-below', 'package-untyped', 'tsx', 'py-other'].map(checkIsTypeCheckerCode)).toEqual([
+    false,
+    false,
+    false,
+    false
   ]);
 });
 

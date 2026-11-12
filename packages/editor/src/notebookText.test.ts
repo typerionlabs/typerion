@@ -77,7 +77,7 @@ test('missing citations and notes retain exact displayed-source spans and line p
   expect(result.cells.get('row')).toMatchObject({
     source: cell.source,
     problems: [
-      {code: 'missing-source', severity: 'error', from: 11, to: 15, line: 2, column: 7},
+      {code: 'missing-source', severity: 'error', from: 11, to: 15, line: 2, column: 7, isTypeError: false},
       {code: 'missing-note', severity: 'error', from: 21, to: 28, line: 2, column: 17}
     ]
   });

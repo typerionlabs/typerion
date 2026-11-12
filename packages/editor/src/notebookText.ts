@@ -310,7 +310,8 @@ function createProblemWriter(source: string): ProblemWriter {
       column: from - (lineStarts[lineIndex] ?? 0) + 1,
       severity,
       code,
-      message
+      message,
+      isTypeError: false
     };
   };
 }

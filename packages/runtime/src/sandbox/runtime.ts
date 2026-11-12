@@ -50,6 +50,7 @@ import {computePythonModulePath, describeOutOfMemory} from '#/sandbox/python/pyt
 import {createPythonLane} from '#/sandbox/python/pythonLane.ts';
 import {computeRNamespace, describeROutOfMemory} from '#/sandbox/r/rCells.ts';
 import {createRLane} from '#/sandbox/r/rLane.ts';
+import {createRPackageChecker, readPackageNamesInWorker} from '#/sandbox/r/rPackageIndex.ts';
 import {computeReactModuleSource, REACT_MODULE_SPECIFIER} from '#/sandbox/reactModule.ts';
 import {prepareReaderFileInputs} from '#/sandbox/readerFiles.ts';
 import {
@@ -279,6 +280,7 @@ const HOST_MESSAGE_HANDLERS: {
   'set-control': message => moveControl(message),
   'query-table': message => answerTableQuery(message),
   'check-sql': message => void answerSqlCheck(message),
+  'check-r-packages': message => void answerRPackageCheck(message),
   'redraw-chart': message => void answerChartQuery(message),
   'set-table-selection': message =>
     withTableSelectionGeneration(generationByCell.get(message.cellName), () =>
@@ -337,6 +339,8 @@ const runByCell = new Map<string, CellRun>();
 
 /** The SQL check waiting or running, which a newer one drops before it starts. */
 const sqlCheck: {controller: AbortController | undefined} = {controller: undefined};
+
+const checkRPackages = createRPackageChecker(readPackageNamesInWorker);
 
 const generationByCell = new Map<string, number>();
 
@@ -889,6 +893,18 @@ async function answerSqlCheck(message: Extract<HostMessage, {readonly type: 'che
     sqlCheck.controller = undefined;
   }
   postToHost({type: 'sql-checked', requestId: message.requestId, answer});
+}
+
+/**
+ * Answers from webR's index alone, outside the queue of runs, so a check never waits behind a running
+ * cell and never starts R.
+ * @sideEffect Starts a Worker that reads the index, on first need.
+ */
+async function answerRPackageCheck(
+  message: Extract<HostMessage, {readonly type: 'check-r-packages'}>
+): Promise<void> {
+  const answer = await checkRPackages(message.names);
+  postToHost({type: 'r-packages-checked', requestId: message.requestId, answer});
 }
 
 /** @sideEffect Answers only against the current table and, for chart points, its current control. */

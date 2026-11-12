@@ -1,3 +1,10 @@
+/*
+ * Every library notebook, opened as a draft in the local app, runs each cell that has a Run button to
+ * "Ran in". A failure on a request is the network's, not the notebook's: run it once more, and say
+ * which host failed with what status when landing. Never count such a rerun as a pass for a cell that
+ * failed on its own.
+ */
+
 import {readdir, readFile} from 'node:fs/promises';
 
 import {expect, test} from '@playwright/test';
@@ -22,6 +29,10 @@ const NETWORK_FAILURE = /Failed to fetch|NetworkError|net::ERR_|Load failed|didn
 /** The stars article runs in about 5 s on a desktop. The rest is room for a slow first fetch. */
 const RUN_MS = 60_000;
 
+const HTTP_ERROR = 400;
+
+const NETWORK_MESSAGE = 'A request failed, so this says nothing about the notebook.';
+
 const TEST_MS = 120_000;
 
 /*
@@ -31,6 +42,7 @@ const TEST_MS = 120_000;
 for (const fileName of (await readdir(NOTEBOOKS)).filter(name => NOTEBOOK_FILE.test(name)).toSorted()) {
   test(`the library's ${fileName} runs every cell to the end`, async ({page}) => {
     test.setTimeout(TEST_MS);
+    const failedRequests = watchFailedRequests(page);
     await gotoHydrated(page, '/');
     await page
       .getByLabel('Open notebook', {exact: true})
@@ -42,18 +54,29 @@ for (const fileName of (await readdir(NOTEBOOKS)).filter(name => NOTEBOOK_FILE.t
       });
 
     // A draft runs as it opens. A page with no cells yet has settled nothing.
-    await expect
+    const unsettled = await expect
       .poll(async () => readUnsettled(await readStatuses(page)), {
         timeout: RUN_MS,
         message: 'Every cell settles on its outcome.'
       })
-      .toEqual([]);
+      .toEqual([])
+      .then(
+        () => undefined,
+        (error: unknown) => error
+      );
+    // A notebook that can't load what it imports never starts its run, so its cells only wait.
+    if (unsettled !== undefined && failedRequests.length > 0) {
+      throw new Error(`${NETWORK_MESSAGE}\n${failedRequests.join('\n')}`, {cause: unsettled});
+    }
+    if (unsettled !== undefined) {
+      throw unsettled;
+    }
     const unfinished = (await readStatuses(page)).filter(cell => !cell.status.startsWith('Ran in'));
     const reasons = await Promise.all(
       unfinished.map(async cell => `${cell.name}: ${cell.status}. ${await readError(page, cell.name)}`)
     );
     const network = reasons.filter(reason => NETWORK_FAILURE.test(reason));
-    expect(network, 'A request failed, so this says nothing about the notebook.').toEqual([]);
+    expect(network.length === 0 ? [] : [...network, ...failedRequests], NETWORK_MESSAGE).toEqual([]);
     expect(reasons).toEqual([]);
   });
 }
@@ -74,6 +97,20 @@ async function readStatuses(page: Page): Promise<readonly {name: string; status:
     })
   );
   return read.flat();
+}
+
+/** Each request that failed or was answered with an error, as its URL and why, as the page makes it. */
+function watchFailedRequests(page: Page): readonly string[] {
+  const failed: string[] = [];
+  page.context().on('requestfailed', request => {
+    failed.push(`${request.url()}: ${request.failure()?.errorText ?? 'failed'}`);
+  });
+  page.context().on('response', response => {
+    if (response.status() >= HTTP_ERROR) {
+      failed.push(`${response.url()}: ${response.status()}`);
+    }
+  });
+  return failed;
 }
 
 function readUnsettled(cells: readonly {name: string; status: string}[]): readonly string[] {

@@ -16,17 +16,20 @@ export type CellStatus = {
  * Helpers.
  */
 
-/** Type errors come first, since they block running. Otherwise the header reports the last run. */
+/**
+ * A cell's errors come first, since they stand before what its last run showed. Otherwise the header
+ * reports the last run.
+ */
 export function computeCellStatus(
   problems: readonly CellProblem[],
   run: CellRun,
   edits: 'edited' | 'unedited'
 ): CellStatus {
-  const errorCount = problems.filter(problem => problem.severity === 'error').length;
-  if (errorCount > 0) {
+  const errors = problems.filter(problem => problem.severity === 'error');
+  if (errors.length > 0) {
     return {
-      text: errorCount === 1 ? '1 type error' : `${errorCount} type errors`,
-      shortText: errorCount === 1 ? '1 error' : `${errorCount} errors`,
+      text: describeErrorCount(errors),
+      shortText: errors.length === 1 ? '1 error' : `${errors.length} errors`,
       tone: 'error'
     };
   }
@@ -58,4 +61,10 @@ export function computeCellStatus(
       return {text: `Ran in ${milliseconds}`, shortText: milliseconds, tone: 'ok'};
     }
   }
+}
+
+/** "Type errors" only when a type checker found every one, since a missing package or a query isn't one. */
+function describeErrorCount(errors: readonly CellProblem[]): string {
+  const noun = errors.every(problem => problem.isTypeError) ? 'type error' : 'error';
+  return errors.length === 1 ? `1 ${noun}` : `${errors.length} ${noun}s`;
 }

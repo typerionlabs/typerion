@@ -59,7 +59,8 @@ const PROBLEM: CellProblem = {
   column: 7,
   severity: 'error',
   message: "Type 'number' is not assignable to type 'string'.",
-  code: 'TS2322'
+  code: 'TS2322',
+  isTypeError: true
 };
 
 /*

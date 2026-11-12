@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./pages": "./src/pages.ts",
+    "./r-packages": "./src/rPackages.ts",
     "./recording": "./src/recording.ts",
     "./sandbox-config": "./src/sandboxConfig.ts",
     "./schemas": "./src/schemas/messages.ts",

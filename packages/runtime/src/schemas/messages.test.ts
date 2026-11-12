@@ -5,6 +5,7 @@ import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {
   hostMessageSchema,
   parsePackageStores,
+  MAX_CHECKED_R_PACKAGES,
   MAX_DROP_CELLS,
   MAX_CELL_TEXT_LENGTH,
   MAX_CELL_TEXT_VALUES,
@@ -158,6 +159,37 @@ describe('table-match messages', () => {
     ).toBe(false);
     expect(v.is(runtimeMessageSchema, {...message, droppedCount: -1})).toBe(false);
     expect(v.is(runtimeMessageSchema, {...message, revision: 0.5})).toBe(false);
+  });
+});
+
+describe('R package check messages', () => {
+  const names = Array.from({length: MAX_CHECKED_R_PACKAGES}, (_, at) => `pkg${at}`);
+  const question = {channel: RUNTIME_CHANNEL, type: 'check-r-packages', requestId: 0, names};
+  const answer = {
+    channel: RUNTIME_CHANNEL,
+    type: 'r-packages-checked',
+    requestId: 0,
+    answer: {outcome: 'checked', missing: names}
+  };
+
+  test('hold up to the cap of package names, and no name a package could not have', () => {
+    expect(v.is(hostMessageSchema, question)).toBe(true);
+    expect(v.is(runtimeMessageSchema, answer)).toBe(true);
+    expect(v.is(runtimeMessageSchema, {...answer, answer: {outcome: 'unchecked'}})).toBe(true);
+    expect(v.is(hostMessageSchema, {...question, names: [...names, 'pkgextra']})).toBe(false);
+    expect(v.is(hostMessageSchema, {...question, names: []})).toBe(false);
+    expect(v.is(hostMessageSchema, {...question, names: ['../evil']})).toBe(false);
+    expect(
+      v.is(runtimeMessageSchema, {...answer, answer: {outcome: 'checked', missing: [...names, 'pkgextra']}})
+    ).toBe(false);
+    expect(v.is(runtimeMessageSchema, {...answer, answer: {outcome: 'checked', missing: ['../evil']}})).toBe(
+      false
+    );
+  });
+
+  test('refuse a key neither shape has', () => {
+    expect(v.is(hostMessageSchema, {...question, source: 'library(glue)'})).toBe(false);
+    expect(v.is(runtimeMessageSchema, {...answer, answer: {outcome: 'unchecked', missing: []}})).toBe(false);
   });
 });
 

@@ -1,8 +1,10 @@
 import * as v from 'valibot';
 import {afterEach, describe, expect, inject, onTestFailed, test, vi} from 'vite-plus/test';
+import {commands} from 'vitest/browser';
 
 import {
   checkSandboxOrigin,
+  createLatestCheck,
   createRunTracker,
   createRuntimeHost,
   createTableQueries,
@@ -23,6 +25,7 @@ import {
 } from '#/runtimeHost.fixture.ts';
 import type {CellResult, Runtime} from '#/runtimeHost.fixture.ts';
 import {LOOP_STOPPED_MESSAGE} from '#/sandbox/loopCheck.ts';
+import {PACKAGE_INDEX_URL} from '#/sandbox/r/rPackages.ts';
 import type {RunDependencies} from '#/schemas/capturedGraph.ts';
 import {MAX_FRAME_HEIGHT} from '#/schemas/limits.ts';
 import {EXPORT_PREVIEW_MS, MAX_DROP_CELLS, runtimeEnvelopeSchema} from '#/schemas/messages.ts';
@@ -144,6 +147,12 @@ const READER_FILE_LARGE_BLOCK_BYTES = 1_000_000;
 const READER_FILE_LARGE_MIDDLE_BLOCKS = 98;
 
 const READER_FILE_NATIVE_LANGUAGES: readonly ('python' | 'r')[] = ['python', 'r'];
+
+/** Long enough to download webR's index of packages from its repository. */
+const R_INDEX_TIMEOUT_MS = 60_000;
+
+/** Where webR's own files come from, which only an R lane that starts fetches. */
+const WEBR_ORIGIN = 'https://webr.r-wasm.org/';
 
 /*
  * Tests.
@@ -293,6 +302,26 @@ describe('createTableQueries', () => {
   });
 });
 
+describe('createLatestCheck', () => {
+  test('answers only the newest question, and lets the rest go unchecked', async () => {
+    const checks = createLatestCheck('unchecked');
+    const older = checks.ask();
+    const newer = checks.ask();
+
+    checks.answer(older.requestId, 'late');
+    checks.answer(newer.requestId, 'checked');
+    checks.answer(newer.requestId, 'twice');
+    const dropped = checks.ask();
+    checks.letGo();
+
+    expect([await older.answer, await newer.answer, await dropped.answer]).toEqual([
+      'unchecked',
+      'checked',
+      'unchecked'
+    ]);
+  });
+});
+
 describe('createRuntimeHost', () => {
   test('refuses malformed graphs and direct dependency drops without changing the current run', () => {
     const runtime = startRuntime();
@@ -383,6 +412,33 @@ describe('createRuntimeHost', () => {
 
     await runtime.waitFor(message => message.type === 'ready');
   });
+
+  test.each([
+    ['an editor', {r: 'https://store.example.test/r/'}],
+    ['a reader', undefined]
+  ] as const)(
+    "%s's sandbox checks R packages against webR's index without starting R, and not once disposed",
+    async (_host, packageStores) => {
+      await commands.watchRequests();
+      const runtime = startRuntime(SANDBOX_ORIGIN, 'light', packageStores);
+      expect(await runtime.host.checkRPackages(['glue'])).toEqual({outcome: 'unchecked'});
+      await runtime.waitFor(message => message.type === 'ready');
+
+      expect(await runtime.host.checkRPackages(['glue', 'typerionmissing'])).toEqual({
+        outcome: 'checked',
+        missing: ['typerionmissing']
+      });
+      expect(runtime.messages.map(message => message.type)).toEqual(['ready']);
+      const requested = await commands.readRequests();
+      expect(requested).toContain(PACKAGE_INDEX_URL);
+      expect(requested.filter(url => url.startsWith(WEBR_ORIGIN))).toEqual([]);
+      const pending = runtime.host.checkRPackages(['glue']);
+      runtime.host.dispose();
+      expect(await pending).toEqual({outcome: 'unchecked'});
+      expect(await runtime.host.checkRPackages(['glue'])).toEqual({outcome: 'unchecked'});
+    },
+    R_INDEX_TIMEOUT_MS
+  );
 
   test('lazy cells release their input closure once while unrelated live state keeps running', async () => {
     await addViewFrame('delayed', 'light');

@@ -39,6 +39,14 @@ type FixtureBuild = {
   readonly packages: Readonly<Record<string, string>>;
 };
 
+/** The request log `vite.config.ts` keeps for the browser suites. */
+declare module 'vitest/browser' {
+  export interface BrowserCommands {
+    watchRequests: () => Promise<void>;
+    readRequests: () => Promise<readonly string[]>;
+  }
+}
+
 declare module 'vite-plus/test' {
   export interface ProvidedContext {
     readonly builtFixtures: Readonly<Record<string, BuiltFixture>>;

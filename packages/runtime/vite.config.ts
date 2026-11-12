@@ -7,6 +7,7 @@ import {readRuntimeTestPort} from '@typerionlabs/config/testPorts';
 import {build, defineConfig} from 'vite-plus';
 import type {Plugin, Rolldown} from 'vite-plus';
 import {playwright} from 'vite-plus/test/browser-playwright';
+import type {BrowserCommandContext} from 'vite-plus/test/node';
 
 import {SANDBOX_DIR} from '#/pages.ts';
 import {createSandboxPublisher} from '#/sandboxPublisher.ts';
@@ -41,6 +42,9 @@ const DEPENDENCIES_LICENCE = 'LICENSE-dependencies.txt';
 
 /** The font's licence, which must ship wherever the font does. */
 const FONT_LICENCE = 'LICENSE-NebulaSans.txt';
+
+/** The URLs the test page and its frames requested, from each `watchRequests` on. */
+const requestLog: {urls: string[]; stop: (() => void) | undefined} = {urls: [], stop: undefined};
 
 /*
  * Config.
@@ -102,6 +106,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             provider: playwright(),
+            commands: {watchRequests, readRequests},
             headless: true,
             screenshotFailures: false,
             instances: [
@@ -118,6 +123,21 @@ export default defineConfig({
 /*
  * Helpers.
  */
+
+/** @sideEffect Starts a fresh log of every request the page and its frames make. */
+function watchRequests({page}: BrowserCommandContext): void {
+  requestLog.stop?.();
+  requestLog.urls = [];
+  const note = (request: {url: () => string}): void => {
+    requestLog.urls.push(request.url());
+  };
+  page.on('request', note);
+  requestLog.stop = () => page.off('request', note);
+}
+
+function readRequests(): readonly string[] {
+  return requestLog.urls;
+}
 
 function copyChartFont(): Plugin {
   const require = createRequire(import.meta.url);

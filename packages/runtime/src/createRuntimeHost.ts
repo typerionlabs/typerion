@@ -5,6 +5,7 @@ import {checkOwnsViewFrame, computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
 import {prepareCapturedGraph, retainCapturedGraph} from '#/lib/capturedGraph.ts';
 import type {CapturedGraph} from '#/lib/capturedGraph.ts';
 import {admitPickMessage} from '#/lib/chartPickAdmission.ts';
+import type {RPackageCheck} from '#/sandbox/r/rPackageIndex.ts';
 import type {RunDependencies} from '#/schemas/capturedGraph.ts';
 import {
   checkIsControlValue,
@@ -47,14 +48,17 @@ import type {TableMatch, TablePage, TableQuery, TableSelection} from '#/schemas/
 type EnvelopeEvent = v.InferOutput<typeof runtimeEnvelopeSchema>['event'];
 
 /** An answer to a question the host asked, which goes to that question rather than the page. */
-type AnswerEvent = Extract<EnvelopeEvent, {readonly type: 'chart-redrawn' | 'table-page' | 'sql-checked'}>;
+type AnswerEvent = Extract<
+  EnvelopeEvent,
+  {readonly type: 'chart-redrawn' | 'table-page' | 'sql-checked' | 'r-packages-checked'}
+>;
 
 /**
  * Cell code shares the runtime's origin, so it can still send any message the runtime could about
  * the cells of a run this host tracks: a result, a log, or a change to one of their controls that the
  * control could hold. Such a message misreports the notebook's own cells, and reaches nothing else.
- * Whoever shows a cell's legend, readout or caption clears it at the cell's `cell-started`, since a
- * run that sets none sends none.
+ * Whoever shows a cell's legend, readout or caption keeps the last run's until a run ends, then shows
+ * that run's own, so a run that sets none ends with none.
  */
 export type RuntimeHost = {
   /**
@@ -110,6 +114,12 @@ export type RuntimeHost = {
     source: string,
     tables: Readonly<Record<string, readonly ResultColumn[]>>
   ) => Promise<SqlCheckAnswer>;
+  /**
+   * Which of `names` webR's build of CRAN lacks, read from its index without starting R. `unchecked`
+   * when the index can't be read, the names are past the caps, a newer check replaced it, or the
+   * runtime isn't ready. The first check downloads the index.
+   */
+  readonly checkRPackages: (names: readonly string[]) => Promise<RPackageCheck>;
   /**
    * Redraws the current retained Matplotlib figure without evaluating its author.
    * Reset with `undefined` limits. Retired figures and cancelled queries resolve to `undefined`.
@@ -214,6 +224,9 @@ const MAX_TRACKED_RUNS = 50;
 /** The answer to a SQL check the runtime couldn't give: one it never asked, or a newer one replaced. */
 const UNCHECKED_SQL: SqlCheckAnswer = {outcome: 'unchecked'};
 
+/** The answer to an R package check the runtime couldn't give, for the same reasons. */
+const UNCHECKED_R_PACKAGES: RPackageCheck = {outcome: 'unchecked'};
+
 /** Each message type the runtime sends, which keys the problems logged, so forged keys can't grow it. */
 const RUNTIME_MESSAGE_TYPES: ReadonlySet<unknown> = new Set(
   runtimeMessageSchema.options.map(option => option.entries.type.literal)
@@ -309,7 +322,8 @@ export function createRuntimeHost(
     }
   };
   const queries = createTableQueries();
-  const sqlChecks = createSqlChecks();
+  const sqlChecks = createLatestCheck(UNCHECKED_SQL);
+  const rPackageChecks = createLatestCheck(UNCHECKED_R_PACKAGES);
   const generationByCell = new Map<string, number>();
   const forgetUntrackedGenerations = (): void => {
     for (const name of generationByCell.keys()) {
@@ -364,7 +378,7 @@ export function createRuntimeHost(
     return state.second.count <= MAX_MESSAGES_PER_SECOND;
   };
   const checkIsExpected = (
-    message: Exclude<RuntimeMessage, {readonly type: 'table-page' | 'sql-checked'}>
+    message: Exclude<RuntimeMessage, {readonly type: 'table-page' | 'sql-checked' | 'r-packages-checked'}>
   ): boolean => {
     if (message.type === 'ready') {
       return !state.isReady;
@@ -483,6 +497,10 @@ export function createRuntimeHost(
     }
     if (message.type === 'sql-checked') {
       sqlChecks.answer(message.requestId, message.answer);
+      return true;
+    }
+    if (message.type === 'r-packages-checked') {
+      rPackageChecks.answer(message.requestId, message.answer);
       return true;
     }
     return false;
@@ -797,6 +815,20 @@ export function createRuntimeHost(
       send({channel: RUNTIME_CHANNEL, type: 'check-sql', requestId, source, tables});
       return answer;
     },
+    checkRPackages: names => {
+      const isAskable = v.is(hostMessageSchema, {
+        channel: RUNTIME_CHANNEL,
+        type: 'check-r-packages',
+        requestId: 0,
+        names
+      });
+      if (!state.isReady || state.isDisposed || !isAskable) {
+        return Promise.resolve(UNCHECKED_R_PACKAGES);
+      }
+      const {requestId, answer} = rPackageChecks.ask();
+      send({channel: RUNTIME_CHANNEL, type: 'check-r-packages', requestId, names});
+      return answer;
+    },
     setTableSelection: (cellName, rowIds, revision) =>
       sendPicks({
         channel: RUNTIME_CHANNEL,
@@ -829,6 +861,7 @@ export function createRuntimeHost(
       window.removeEventListener('message', handleMessage);
       queries.letGoAll();
       sqlChecks.letGo();
+      rPackageChecks.letGo();
     },
     redrawChart: chartQueries.redrawChart
   };
@@ -1379,26 +1412,29 @@ function parseChartRequest(request: ChartRequest): ChartRequest {
   return parsed.output;
 }
 
-/** The one SQL check waiting for its answer. A newer check lets the older go unchecked. */
-function createSqlChecks(): {
-  readonly ask: () => {readonly requestId: number; readonly answer: Promise<SqlCheckAnswer>};
-  readonly answer: (requestId: number, answer: SqlCheckAnswer) => void;
+/**
+ * The one check of a kind waiting for its answer, since only the newest check's answer is still
+ * wanted. A newer check lets the older go `unchecked`.
+ */
+export function createLatestCheck<Answer>(unchecked: Answer): {
+  readonly ask: () => {readonly requestId: number; readonly answer: Promise<Answer>};
+  readonly answer: (requestId: number, answer: Answer) => void;
   readonly letGo: () => void;
 } {
   const state: {
     nextRequestId: number;
-    waiting: {readonly requestId: number; readonly resolve: (answer: SqlCheckAnswer) => void} | undefined;
+    waiting: {readonly requestId: number; readonly resolve: (answer: Answer) => void} | undefined;
   } = {nextRequestId: 0, waiting: undefined};
-  const settle = (answer: SqlCheckAnswer): void => {
+  const settle = (answer: Answer): void => {
     state.waiting?.resolve(answer);
     state.waiting = undefined;
   };
   return {
     ask: () => {
-      settle(UNCHECKED_SQL);
+      settle(unchecked);
       const requestId = state.nextRequestId;
       state.nextRequestId += 1;
-      const answer = new Promise<SqlCheckAnswer>(resolve => {
+      const answer = new Promise<Answer>(resolve => {
         state.waiting = {requestId, resolve};
       });
       return {requestId, answer};
@@ -1408,7 +1444,7 @@ function createSqlChecks(): {
         settle(answer);
       }
     },
-    letGo: () => settle(UNCHECKED_SQL)
+    letGo: () => settle(unchecked)
   };
 }
 

@@ -113,6 +113,9 @@ export const MAX_CHECKED_TABLES = 64;
 /** A query longer than any an author writes, so a forged check is refused before it's parsed. */
 export const MAX_CHECKED_SOURCE_LENGTH = 1_000_000;
 
+/** More packages than one cell names. */
+export const MAX_CHECKED_R_PACKAGES = 200;
+
 /*
  * Schemas.
  */
@@ -418,6 +421,21 @@ export const hostMessageSchema = v.variant('type', [
       v.readonly()
     )
   }),
+  /**
+   * Asks whether webR's build of CRAN holds each named R package,
+   * without starting R, answered by `r-packages-checked`.
+   */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('check-r-packages'),
+    requestId: requestIdSchema,
+    names: v.pipe(
+      v.array(packageNameSchema),
+      v.minLength(1),
+      v.maxLength(MAX_CHECKED_R_PACKAGES),
+      v.readonly()
+    )
+  }),
   v.strictObject({
     channel: channelSchema,
     type: v.literal('redraw-chart'),
@@ -616,6 +634,19 @@ export const runtimeMessageSchema = v.variant('type', [
     requestId: requestIdSchema,
     answer: sqlCheckAnswerSchema
   }),
+  /** Which checked R packages webR's build of CRAN lacks, or that its index couldn't be read. */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('r-packages-checked'),
+    requestId: requestIdSchema,
+    answer: v.variant('outcome', [
+      v.strictObject({
+        outcome: v.literal('checked'),
+        missing: v.pipe(v.array(packageNameSchema), v.maxLength(MAX_CHECKED_R_PACKAGES), v.readonly())
+      }),
+      v.strictObject({outcome: v.literal('unchecked')})
+    ])
+  }),
   /** A match whose manually included IDs lost rows, without enumerating the uncapped matched rows. */
   v.strictObject({
     channel: channelSchema,
@@ -768,7 +799,8 @@ export type MissingPackage = v.InferOutput<typeof missingPackageSchema>;
  * alone when a cell it imports didn't finish. `uncaught` is an error thrown outside a run, as by an
  * effect or a timer. A cell's log arrives in batches, each before the message that follows it. A view
  * cell's legend, readout and caption each arrive whenever they change, for the host to show as page
- * text under the frame. A run that sets none sends none, so the host clears them at its `cell-started`.
+ * text under the frame. The host keeps the last run's until a run ends, then shows that run's own,
+ * so a run that sets none ends with none.
  */
 export type RuntimeMessage = v.InferOutput<typeof runtimeMessageSchema>;
 

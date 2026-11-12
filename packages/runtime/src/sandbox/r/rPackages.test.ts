@@ -1,6 +1,14 @@
-import {describe, expect, test} from 'vite-plus/test';
+import {describe, expect, test, vi} from 'vite-plus/test';
 
-import {listArchiveNames, listRPackages, readDescription, readPackageIndex} from '#/sandbox/r/rPackages.ts';
+import {
+  fetchPackageNames,
+  listArchiveNames,
+  listRPackages,
+  listRPackageUses,
+  readDescription,
+  PACKAGE_INDEX_URL,
+  readPackageIndex
+} from '#/sandbox/r/rPackages.ts';
 
 /*
  * Tests.
@@ -52,6 +60,18 @@ describe('listRPackages', () => {
   });
 });
 
+describe('listRPackageUses', () => {
+  test("places each use at its package's name, in a string or before `::`", () => {
+    const source = 'library(glue)\nrequire("cli")\nx <- dplyr::filter(df)\nlibrary(stats)';
+
+    expect(listRPackageUses(source).map(use => ({...use, text: source.slice(use.from, use.to)}))).toEqual([
+      {name: 'glue', from: 8, to: 12, text: 'glue'},
+      {name: 'cli', from: 23, to: 26, text: 'cli'},
+      {name: 'dplyr', from: 34, to: 39, text: 'dplyr'}
+    ]);
+  });
+});
+
 describe('readPackageIndex and readDescription', () => {
   test("leaves out an entry whose name or version isn't R's own shape, since both go into archive URLs", () => {
     const index = [
@@ -94,3 +114,30 @@ describe('listArchiveNames', () => {
     expect(listArchiveNames('glue', '1')).toEqual(['glue_1.tgz']);
   });
 });
+
+describe('fetchPackageNames', () => {
+  test("reads the names of webR's gzipped index from the run's own address", async () => {
+    const signal = new AbortController().signal;
+    const fetchFile = vi.fn<typeof fetch>(
+      async () => new Response(await gzip('Package: glue\nVersion: 1.8.1\n\nPackage: dplyr\nVersion: 1.1.4'))
+    );
+
+    expect(await fetchPackageNames(fetchFile, signal)).toEqual(new Set(['glue', 'dplyr']));
+    expect(fetchFile).toHaveBeenCalledWith(PACKAGE_INDEX_URL, {signal});
+  });
+
+  test('throws, naming the status, when the repository refuses', async () => {
+    const fetchFile = vi.fn<typeof fetch>(async () => new Response('', {status: 503}));
+
+    await expect(fetchPackageNames(fetchFile, new AbortController().signal)).rejects.toThrow('503');
+  });
+});
+
+/*
+ * Helpers.
+ */
+
+async function gzip(text: string): Promise<ArrayBuffer> {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+  return new Response(stream).arrayBuffer();
+}
