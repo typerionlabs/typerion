@@ -5,11 +5,11 @@
  */
 
 import {StateEffect} from '@codemirror/state';
-import type {Extension} from '@codemirror/state';
+import type {Extension, Transaction} from '@codemirror/state';
 import {ViewPlugin} from '@codemirror/view';
 import type {EditorView, Tooltip, ViewUpdate} from '@codemirror/view';
 import type {Highlighter} from '@lezer/highlight';
-import type {CellSignatureHelp} from '@typerionlabs/compiler';
+import type {CellSignature, CellSignatureHelp, CellSpan} from '@typerionlabs/compiler';
 
 import {dismissDocsOnEscape, renderLanguageDocs} from '#/languageDocs.ts';
 import {languageKeymap} from '#/languageKeymap.ts';
@@ -24,6 +24,8 @@ type OpenHelp = {
   readonly help: CellSignatureHelp;
   /** Where the tooltip anchors: the cursor when the help arrived. */
   readonly pos: number;
+  /** Whether the help's active parameter still holds where the cursor is now. */
+  readonly hasCurrentParameter: boolean;
 };
 
 /*
@@ -39,6 +41,9 @@ const SIGNATURE_CLASS = 'cm-typerion-signature';
 /** Typing one of these starts or advances a call's arguments. */
 const TRIGGER_CHARACTERS: ReadonlySet<string> = new Set(['(', ',', '<']);
 
+/** What separates or nests arguments, so the active parameter can change only across one of these. */
+const ARGUMENT_BOUNDARY = /[,()[\]{}<>]/;
+
 const setHelp = StateEffect.define<OpenHelp | undefined>();
 
 /*
@@ -53,7 +58,11 @@ export function signatureHelp(
 ): Extension {
   const field = defineTooltipField<OpenHelp>({
     set: setHelp,
-    carry: (open, transaction) => ({...open, pos: transaction.changes.mapPos(open.pos)}),
+    carry: (open, transaction) => ({
+      help: open.help,
+      pos: transaction.changes.mapPos(open.pos),
+      hasCurrentParameter: open.hasCurrentParameter && !checkCrossesArgumentBoundary(transaction)
+    }),
     show: open => computeTooltip(open, highlighter, dismiss)
   });
 
@@ -102,7 +111,8 @@ export function signatureHelp(
               return;
             }
             const isEmpty = help === undefined || help.signatures.length === 0;
-            view.dispatch({effects: setHelp.of(isEmpty ? undefined : {help, pos: offset})});
+            const open = isEmpty ? undefined : {help, pos: offset, hasCurrentParameter: true};
+            view.dispatch({effects: setHelp.of(open)});
             if (!isEmpty) {
               announce(computeAnnouncement(help));
             }
@@ -179,6 +189,25 @@ export function signatureHelp(
 }
 
 /**
+ * Whether `transaction` adds or removes an argument boundary, or moves the cursor across one. Until the
+ * checker answers again, the cursor may then be in another argument than the help marks.
+ */
+function checkCrossesArgumentBoundary(transaction: Transaction): boolean {
+  if (!transaction.docChanged && transaction.selection === undefined) {
+    return false;
+  }
+  const {startState, state, changes} = transaction;
+  const touched: string[] = [];
+  changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+    touched.push(startState.sliceDoc(fromA, toA), inserted.toString());
+  });
+  const before = changes.mapPos(startState.selection.main.head);
+  const after = state.selection.main.head;
+  touched.push(state.sliceDoc(Math.min(before, after), Math.max(before, after)));
+  return touched.some(text => ARGUMENT_BOUNDARY.test(text));
+}
+
+/**
  * The character just typed, when this update was typing. Auto-closed brackets insert a pair, so the
  * character is read from before the cursor rather than from the inserted text.
  */
@@ -202,7 +231,7 @@ function computeTooltip(
     strictSide: true,
     arrow: false,
     create: view => {
-      const dom = renderSignatureHelp(open.help, highlighter);
+      const dom = renderSignatureHelp(open, highlighter);
       dismissDocsOnEscape(dom, () => {
         dismiss(view);
         view.focus();
@@ -213,10 +242,12 @@ function computeTooltip(
 }
 
 /**
- * The active signature's label with its active parameter marked, then its docs. Overloads show as a count.
+ * The active signature's label with its active parameter marked, while that still holds, then its docs.
+ * Overloads show as a count.
  * @sideEffect Creates DOM elements.
  */
-function renderSignatureHelp(help: CellSignatureHelp, highlighter: Highlighter): HTMLElement {
+function renderSignatureHelp(open: OpenHelp, highlighter: Highlighter): HTMLElement {
+  const {help} = open;
   const signature = help.signatures[help.activeSignature] ?? help.signatures[0];
   const root = renderLanguageDocs(
     signature?.documentation ?? '',
@@ -227,8 +258,7 @@ function renderSignatureHelp(help: CellSignatureHelp, highlighter: Highlighter):
     return root;
   }
   const label = document.createElement('pre');
-  const active =
-    signature.activeParameter === undefined ? undefined : signature.parameters[signature.activeParameter];
+  const active = open.hasCurrentParameter ? readActiveParameter(signature) : undefined;
   if (active === undefined) {
     label.textContent = signature.label;
   } else {
@@ -253,8 +283,13 @@ function computeAnnouncement(help: CellSignatureHelp): string {
   if (signature === undefined) {
     return '';
   }
-  const active =
-    signature.activeParameter === undefined ? undefined : signature.parameters[signature.activeParameter];
+  const active = readActiveParameter(signature);
   const parameter = active === undefined ? '' : `, on ${signature.label.slice(active.from, active.to)}`;
   return `${signature.label}${parameter}`;
+}
+
+function readActiveParameter(signature: CellSignature): CellSpan | undefined {
+  return signature.activeParameter === undefined
+    ? undefined
+    : signature.parameters[signature.activeParameter];
 }

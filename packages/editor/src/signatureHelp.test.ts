@@ -93,6 +93,37 @@ test('typing an argument before initial help arrives requests and displays fresh
   expect(announce).toHaveBeenCalledExactlyOnceWith('pow(x: number, y: number): number, on x: number');
 });
 
+test('a comma typed while help shows marks no parameter until the checker answers for the next argument', async () => {
+  const pending = createDeferred<CellSignatureHelp | undefined>();
+  const firstHelp = {
+    ...HELP,
+    signatures: HELP.signatures.map(signature => ({...signature, activeParameter: 0}))
+  };
+  const ask = vi
+    .fn()
+    .mockResolvedValueOnce(firstHelp)
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValue(HELP);
+  const {view, parent} = setUp(ask);
+  const readMarked = (): string | null | undefined =>
+    parent.querySelector('.cm-typerion-active-parameter')?.textContent;
+  view.dispatch({changes: {from: 0, to: view.state.doc.length, insert: 'pow'}, selection: {anchor: 3}});
+  view.dispatch({changes: {from: 3, insert: '('}, selection: {anchor: 4}, userEvent: 'input.type'});
+  await vi.waitFor(() => expect(readMarked()).toBe('x: number'));
+
+  view.dispatch({changes: {from: 4, insert: '2'}, selection: {anchor: 5}, userEvent: 'input.type'});
+  await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
+  expect(readMarked()).toBe('x: number');
+  typeComma(view);
+  await settleEditor();
+
+  expect(parent.querySelector('.cm-typerion-signature')?.textContent).toContain('pow(x: number, y: number)');
+  expect(readMarked()).toBeUndefined();
+  pending.resolve(firstHelp);
+  await vi.waitFor(() => expect(readMarked()).toBe('y: number'));
+  expect(ask).toHaveBeenLastCalledWith('pow(2,', 6, ',');
+});
+
 test('long documentation keeps editor focus, fits the viewport and scrolls by keyboard accessibly', async () => {
   const viewport = {width: window.innerWidth, height: window.innerHeight};
   await page.viewport(DOCS_VIEWPORT.width, DOCS_VIEWPORT.height);

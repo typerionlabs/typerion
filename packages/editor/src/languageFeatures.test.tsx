@@ -112,11 +112,11 @@ test(
     await openNotebook();
     await typeAtEnd('more', '\nMath.pow(2, ');
 
-    const tooltip = await findTooltip('.cm-typerion-signature');
-    expect(tooltip.textContent).toContain('pow(x: number, y: number): number');
-    await vi.waitFor(() =>
-      expect(tooltip.querySelector('.cm-typerion-active-parameter')?.textContent).toBe('y: number')
-    );
+    await findTooltip('.cm-typerion-signature');
+    await vi.waitFor(() => {
+      expect(readSignatureHelp()?.textContent).toContain('pow(x: number, y: number): number');
+      expect(readActiveParameter()).toBe('y: number');
+    });
   },
   TEST_TIMEOUT_MS
 );
@@ -266,10 +266,10 @@ test(
     await openPythonNotebook();
     await typeAtEnd('geometry', '\n面积(2, ');
 
-    const tooltip = await findTooltip('.cm-typerion-signature');
+    await findTooltip('.cm-typerion-signature');
     await vi.waitFor(() => {
-      expect(tooltip.textContent).toContain('Compute a rectangle area.');
-      expect(tooltip.querySelector('.cm-typerion-active-parameter')?.textContent).toBe('height: float');
+      expect(readSignatureHelp()?.textContent).toContain('Compute a rectangle area.');
+      expect(readActiveParameter()).toBe('height: float');
     });
   },
   TEST_TIMEOUT_MS
@@ -358,6 +358,15 @@ async function findTooltip(selector: string): Promise<HTMLElement> {
     },
     {timeout: CHECKER_TIMEOUT_MS}
   );
+}
+
+/** The signature help showing now. The editor draws a new one each time the help changes. */
+function readSignatureHelp(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('.cm-typerion-signature');
+}
+
+function readActiveParameter(): string | null | undefined {
+  return readSignatureHelp()?.querySelector('.cm-typerion-active-parameter')?.textContent;
 }
 
 /** @sideEffect Clicks in the middle of a word, which puts the cursor inside it. */
