@@ -18,7 +18,8 @@ type ExecutedDataCell = {
  * Constants.
  */
 
-const MEGABYTE = 1_000_000;
+/** Past two of a table's 500-row parts, so misfits land in three of the parts it writes. */
+const PARTED_ROW_COUNT = 1001;
 
 const COLUMN_NAMES = [
   '',
@@ -133,11 +134,11 @@ describe('compileDataCell', () => {
     ]);
   });
 
-  it('keeps every misfit range accurate through a megabyte of rows', () => {
+  it('keeps every misfit range accurate through rows the table writes in several parts', () => {
     const header = 'count,id\n';
     const misfit = 'x';
     const row = `${misfit},1\n`;
-    const rowCount = MEGABYTE / row.length;
+    const rowCount = PARTED_ROW_COUNT;
     const cell = {
       ...createDataCell(header + row.repeat(rowCount)),
       types: [{name: 'count', type: 'number'} as const]

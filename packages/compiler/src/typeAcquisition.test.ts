@@ -7,6 +7,7 @@ import {
   checkIsPackageSpecifier,
   createTypeAcquisition,
   listDeclarationReferences,
+  MAX_PACKAGE_FILES,
   parsePackageSpecifier,
   rewriteDeclarationReferences
 } from '#/typeAcquisition.ts';
@@ -16,9 +17,11 @@ import type {TypeAcquisition} from '#/typeAcquisition.ts';
  * Constants.
  */
 
-/** The ceilings in `typeAcquisition.ts` and `cdnClient.ts`, which these tests reach on purpose. */
-const MAX_PACKAGE_FILES = 5000;
+/** The ceiling in `cdnClient.ts`, which these tests reach on purpose. */
 const MAX_FILE_BYTES = 8_000_000;
+
+/** A package's file ceiling for the tests that reach it, so they walk a few files rather than thousands. */
+const TEST_PACKAGE_FILES = 8;
 
 const MAX_ACQUISITION_CHARS = 64_000_000;
 const MAX_PACKAGE_CHARS = 32_000_000;
@@ -521,12 +524,17 @@ describe('createTypeAcquisition', () => {
     expect(requests).toEqual(['HEAD https://esm.sh/JSONStream?target=es2022']);
   });
 
-  it("keeps one package's ceiling to itself, and doesn't mark a package read in full", async () => {
+  it('reads the product a ceiling of 5000 files a package', () => {
+    expect(MAX_PACKAGE_FILES).toBe(5000);
+  });
+
+  it("keeps one package's ceiling of 8 files to itself, and doesn't mark a package read in full", async () => {
     const acquisition = createAcquisition(
       createFakeFetch({
-        ...computePackageResponses('huge', MAX_PACKAGE_FILES + 1),
-        ...computePackageResponses('exact', MAX_PACKAGE_FILES)
-      })
+        ...computePackageResponses('huge', TEST_PACKAGE_FILES + 1),
+        ...computePackageResponses('exact', TEST_PACKAGE_FILES)
+      }),
+      TEST_PACKAGE_FILES
     );
 
     await acquisition.acquire(['huge']);
@@ -534,18 +542,19 @@ describe('createTypeAcquisition', () => {
 
     expect(acquisition.getPackages().get('huge')?.isTypesTruncated).toBe(true);
     expect(acquisition.getPackages().get('exact')?.isTypesTruncated).toBe(false);
-    expect(acquisition.getFiles().has('/esm.sh/exact@1.0.0/f4998.d.ts')).toBe(true);
+    expect(acquisition.getFiles().has(`/esm.sh/exact@1.0.0/f${TEST_PACKAGE_FILES - 2}.d.ts`)).toBe(true);
   });
 
-  it("asks for no more of a package's files than its ceiling, however many it references", async () => {
+  it("asks for no more of a package's files than its ceiling of 8, however many it references", async () => {
     const requests: string[] = [];
     const acquisition = createAcquisition(
-      createFakeFetch(computePackageResponses('wide', MAX_PACKAGE_FILES * 4), requests)
+      createFakeFetch(computePackageResponses('wide', TEST_PACKAGE_FILES * 4), requests),
+      TEST_PACKAGE_FILES
     );
 
     await acquisition.acquire(['wide']);
 
-    expect(requests.filter(request => request.startsWith('GET ')).length).toBe(MAX_PACKAGE_FILES);
+    expect(requests.filter(request => request.startsWith('GET ')).length).toBe(TEST_PACKAGE_FILES);
   });
 
   it('types a package whose root file is too large to read as untyped and cut short', async () => {
@@ -719,8 +728,8 @@ describe('createTypeAcquisition', () => {
  * Helpers.
  */
 
-function createAcquisition(fetchFile: typeof fetch): TypeAcquisition {
-  return createTypeAcquisition(createCdnClient(fetchFile));
+function createAcquisition(fetchFile: typeof fetch, maxPackageFiles?: number): TypeAcquisition {
+  return createTypeAcquisition(createCdnClient(fetchFile), {maxPackageFiles});
 }
 
 /** A package whose root file re-exports `fileCount - 1` others, so it holds `fileCount` in all. */

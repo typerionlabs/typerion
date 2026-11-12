@@ -128,7 +128,7 @@ const TYPES_ROOT = '/esm.sh';
  * @mui/material and three together come to 11.8 million characters (measured 2026-11-06). A package
  * that passes one is marked, and its import warns.
  */
-const MAX_PACKAGE_FILES = 5000;
+export const MAX_PACKAGE_FILES = 5000;
 const MAX_PACKAGE_CHARS = 32_000_000;
 
 /**
@@ -167,9 +167,14 @@ const versionSchema = v.pipe(v.string(), v.regex(VERSION_PATTERN));
 let nextAcquisitionId = 0;
 
 /**
+ * `maxPackageFiles` lets a test reach a package's file ceiling with a few files. The product always
+ * uses `MAX_PACKAGE_FILES`.
  * @sideEffect The returned acquisition fetches from esm.sh through `cdn`.
  */
-export function createTypeAcquisition(cdn: CdnClient): TypeAcquisition {
+export function createTypeAcquisition(
+  cdn: CdnClient,
+  {maxPackageFiles = MAX_PACKAGE_FILES}: {readonly maxPackageFiles?: number} = {}
+): TypeAcquisition {
   const acquisitionId = nextAcquisitionId;
   nextAcquisitionId += 1;
   const packages = new Map<string, ResolvedPackage>();
@@ -244,7 +249,7 @@ export function createTypeAcquisition(cdn: CdnClient): TypeAcquisition {
     budget: Budget
   ): Promise<CrawlResult | {readonly kind: 'read' | 'repeat'; readonly file: CdnFileText}> => {
     const isNewToPackage = !budget.seenUrls.has(url);
-    if (isNewToPackage && (budget.seenUrls.size >= MAX_PACKAGE_FILES || checkIsSpent(budget))) {
+    if (isNewToPackage && (budget.seenUrls.size >= maxPackageFiles || checkIsSpent(budget))) {
       budget.isExceeded = true;
       return {kind: 'exceeded'};
     }
