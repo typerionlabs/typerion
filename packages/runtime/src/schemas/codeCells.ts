@@ -23,3 +23,5 @@ export type CodeCellMetadata = {
   readonly restoreControls?: readonly ControlSnapshot[];
   readonly viewShell?: Readonly<v.InferOutput<typeof viewShellSchema>>;
 };
+
+export type ReaderCellMetadata = Omit<CodeCellMetadata, 'restoreControls'>;

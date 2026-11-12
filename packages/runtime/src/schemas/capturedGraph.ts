@@ -1,11 +1,11 @@
 import {checkIsNodeSpecifier} from '@typerionlabs/format/node-specifier';
 import * as v from 'valibot';
 
-import type {CodeCellMetadata} from '#/schemas/codeCells.ts';
+import type {CodeCellMetadata, ReaderCellMetadata} from '#/schemas/codeCells.ts';
 import {textSchema} from '#/schemas/outputValues.ts';
 
-/** The immutable modules and notebook owners captured by a build. */
-export type RunDependencies = {
+/** The immutable modules and notebook owners captured by a build, with what each owned cell carries. */
+export type CapturedGraph<Cell extends ReaderCellMetadata> = {
   readonly imports: Readonly<Record<string, string>>;
   readonly importsByCell: Readonly<Record<string, readonly string[]>>;
   readonly modules: readonly {
@@ -19,7 +19,7 @@ export type RunDependencies = {
     readonly entryModule: string;
     readonly cells: readonly {
       readonly module: string;
-      readonly cell: CodeCellMetadata;
+      readonly cell: Cell;
       readonly language?: 'sql';
     }[];
     readonly imports: Readonly<Record<string, string>>;
@@ -28,15 +28,20 @@ export type RunDependencies = {
   }[];
 };
 
+export type RunDependencies = CapturedGraph<CodeCellMetadata>;
+
+/** The captured graph a stored reader build holds, whose cells restore no controls. */
+export type ReaderImports = CapturedGraph<ReaderCellMetadata>;
+
 /**
  * Uses the run transport's package validator and limits without depending on its schemas. `cellSchema`
  * is what an owned cell may carry, which differs between a run and a stored reader build.
  */
-export function createCapturedGraphSchema(
+export function createCapturedGraphSchema<Cell extends ReaderCellMetadata>(
   packageModuleUrlSchema: v.BaseSchema<unknown, string, v.BaseIssue<unknown>>,
   maxCells: number,
   maxImports: number,
-  cellSchema: v.GenericSchema<Record<string, unknown>, CodeCellMetadata>
+  cellSchema: v.GenericSchema<Record<string, unknown>, Cell>
 ) {
   const identifier = v.pipe(textSchema, v.minLength(1));
   const record = <T extends v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>>(
@@ -97,8 +102,11 @@ export function createCapturedGraphSchema(
   );
   return v.pipe(
     schema,
-    v.transform((graph): RunDependencies => graph),
-    v.check(checkGraphOwnership, 'Captured modules must have unique owners and valid targets.')
+    v.transform((graph): CapturedGraph<Cell> => graph),
+    v.check<CapturedGraph<Cell>, string>(
+      checkGraphOwnership,
+      'Captured modules must have unique owners and valid targets.'
+    )
   );
 }
 
@@ -119,7 +127,7 @@ function ownObject(required: readonly string[]) {
   );
 }
 
-function checkGraphOwnership(graph: RunDependencies): boolean {
+function checkGraphOwnership(graph: ReaderImports): boolean {
   const modules = new Set(graph.modules.map(module => module.specifier));
   if (modules.size !== graph.modules.length) {
     return false;

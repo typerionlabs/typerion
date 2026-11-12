@@ -1,6 +1,7 @@
 import * as v from 'valibot';
-import {describe, expect, test} from 'vite-plus/test';
+import {describe, expect, expectTypeOf, test} from 'vite-plus/test';
 
+import type {ReaderImports} from '#/schemas/capturedGraph.ts';
 import {
   capturedGraphSchema,
   hostMessageSchema,
@@ -8,6 +9,16 @@ import {
   readerImportsSchema,
   RUNTIME_CHANNEL
 } from '#/schemas/messages.ts';
+
+/*
+ * Types.
+ */
+
+type OwnedCell<Graph extends ReaderImports> = Graph['notebooks'][number]['cells'][number]['cell'];
+
+/*
+ * Constants.
+ */
 
 const graph = {
   imports: {'typerion:milo/library': 'entry'},
@@ -43,6 +54,10 @@ const run = {
   dependencies: graph
 };
 
+/*
+ * Tests.
+ */
+
 describe('captured graph admission', () => {
   test('requires unique owners, actual modules and public alias targets', () => {
     expect(v.is(capturedGraphSchema, graph)).toBe(true);
@@ -77,6 +92,11 @@ describe('captured graph admission', () => {
     expect(v.is(hostMessageSchema, {...run, dependencies: restored})).toBe(true);
     expect(v.is(readerImportsSchema, graph)).toBe(true);
     expect(v.is(readerImportsSchema, restored)).toBe(false);
+    expectTypeOf(v.parse(readerImportsSchema, graph)).toExtend<ReaderImports>();
+    expectTypeOf<OwnedCell<v.InferOutput<typeof readerImportsSchema>>>().not.toHaveProperty(
+      'restoreControls'
+    );
+    expectTypeOf<OwnedCell<v.InferOutput<typeof capturedGraphSchema>>>().toHaveProperty('restoreControls');
   });
 
   test('rejects private cross-owner access while preserving own-property keys', () => {

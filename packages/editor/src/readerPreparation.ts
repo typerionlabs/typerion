@@ -1,7 +1,7 @@
 import type {BuildResult} from '@typerionlabs/compiler';
 import type {Notebook} from '@typerionlabs/format';
 import {parseBibtex} from '@typerionlabs/format/references';
-import type {RunDependencies} from '@typerionlabs/runtime';
+import type {ReaderImports, RunDependencies} from '@typerionlabs/runtime';
 import {readerImportsSchema} from '@typerionlabs/runtime/schemas';
 import {formatFileSize, roundFileSize} from '@typerionlabs/ui/fileSize';
 import * as v from 'valibot';
@@ -56,9 +56,7 @@ export async function prepareNotebookReader({
   if (program.kind === 'blocked') {
     throw new NotebookReaderRefusal(program.reason);
   }
-  if (program.imports !== undefined) {
-    checkImports(program.imports);
-  }
+  const imports = checkImports(program.imports);
   const cells = notebook.cells.map(cell => ({id: cell.name, cell}));
   const text = await prepareArticleText({cells, references: notebook.references, idPrefix});
   const problems = new Map<string, readonly CellProblem[]>();
@@ -77,7 +75,7 @@ export async function prepareNotebookReader({
   }
   return {
     notebook,
-    program: composeProgram(program.cells, program.moduleUrlByPackage, program.imports),
+    program: composeProgram(program.cells, program.moduleUrlByPackage, imports),
     text,
     sources: await readRunSources(notebook.cells, text.templates),
     problems
@@ -140,7 +138,7 @@ export async function prepareArticleText({
 function composeProgram(
   cells: NotebookReaderSource['program']['cells'],
   moduleUrlByPackage: NotebookReaderSource['program']['moduleUrlByPackage'],
-  imports: RunDependencies | undefined
+  imports: ReaderImports | undefined
 ): NotebookReaderSource['program'] {
   if (imports === undefined) {
     return {cells, moduleUrlByPackage};
@@ -152,12 +150,17 @@ function composeProgram(
  * @throws {NotebookReaderRefusal} When the notebooks it imports, or their code, pass the bound, naming
  * the one passed.
  * @throws When the captured graph isn't one the runtime takes, which only a compiler fault makes.
+ * @returns The imports as a stored reader build holds them.
  */
-function checkImports(imports: RunDependencies): void {
-  const parsed = v.safeParse(readerImportsSchema, imports);
+function checkImports(captured: RunDependencies | undefined): ReaderImports | undefined {
+  if (captured === undefined) {
+    return undefined;
+  }
+  const parsed = v.safeParse(readerImportsSchema, captured);
   if (!parsed.success) {
     throw new Error(`The build captured imports the runtime refuses: ${parsed.issues[0].message}`);
   }
+  const imports = parsed.output;
   const count = imports.notebooks.length;
   if (count > MAX_READER_IMPORTED_NOTEBOOKS) {
     throw new NotebookReaderRefusal(`${IMPORT_BOUND} This one imports ${count} notebooks.`);
@@ -170,4 +173,5 @@ function checkImports(imports: RunDependencies): void {
   if (roundFileSize(bytes) > MAX_READER_IMPORT_BYTES) {
     throw new NotebookReaderRefusal(`${IMPORT_BOUND} This one imports ${formatFileSize(bytes)}.`);
   }
+  return imports;
 }

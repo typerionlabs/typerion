@@ -2,7 +2,7 @@ import type {Cell, Notebook} from '@typerionlabs/format';
 import type {
   ControlValue,
   RunCell,
-  RunDependencies,
+  ReaderImports,
   TableMatch,
   TablePage,
   TableQuery
@@ -52,7 +52,7 @@ export type NotebookReaderSource = {
     readonly cells: readonly RunCell[];
     readonly moduleUrlByPackage: ReadonlyMap<string, string>;
     /** The notebooks it imports, as its build captured them, absent when it imports none. */
-    readonly imports?: RunDependencies;
+    readonly imports?: ReaderImports;
   };
   readonly text: ArticleText;
   readonly sources: RunSources;
