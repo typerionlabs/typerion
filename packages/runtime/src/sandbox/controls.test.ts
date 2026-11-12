@@ -31,6 +31,10 @@ describe('createControls', () => {
       'choice\'s value, "c", isn\'t one of its options'
     ],
     [
+      (run: Run) => run.controls.choice({options: [1, 2, 3] as never, value: 1 as never}),
+      "choice's option must be text, and it is 1."
+    ],
+    [
       (run: Run) => run.controls.date({value: '2026-10-29', max: '2026-10-01'}),
       "date's value, 2026-10-29, is after its max, 2026-10-01."
     ],

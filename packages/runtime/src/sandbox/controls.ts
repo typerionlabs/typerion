@@ -878,17 +878,25 @@ function checkOptions(control: string, options: ChoiceOptions<unknown>): void {
     );
   }
   for (const option of options.options) {
-    if (typeof option === 'string') {
-      checkText(control, 'option', option);
-      continue;
-    }
-    checkText(control, "option's value", option.value);
-    checkText(control, "option's label", option.label);
-    if (option.icon !== undefined && !ICON_NAMES.includes(option.icon as IconName)) {
-      throw new RangeError(
-        `${control}'s icon ${JSON.stringify(option.icon)} isn't one Typerion draws: ${ICON_NAMES.join(', ')}.`
-      );
-    }
+    checkOption(control, option);
+  }
+}
+
+/** An option is text, or an object of text with an icon the host draws. A number is neither. */
+function checkOption(control: string, option: ChoiceOption): void {
+  if (typeof option === 'string') {
+    checkText(control, 'option', option);
+    return;
+  }
+  if (typeof option !== 'object' || option === null) {
+    throw new TypeError(`${control}'s option must be text, and it is ${JSON.stringify(option)}.`);
+  }
+  checkText(control, "option's value", option.value);
+  checkText(control, "option's label", option.label);
+  if (option.icon !== undefined && !ICON_NAMES.includes(option.icon as IconName)) {
+    throw new RangeError(
+      `${control}'s icon ${JSON.stringify(option.icon)} isn't one Typerion draws: ${ICON_NAMES.join(', ')}.`
+    );
   }
 }
 

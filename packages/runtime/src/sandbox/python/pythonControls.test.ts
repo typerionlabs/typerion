@@ -212,7 +212,8 @@ __all__ = ['epoch_ms']`
         ['text', 'ui.text(value="hi", lines=0)', {value: 'hi', lines: 0}],
         ['date', "ui.date(value='soon')", {value: 'soon'}],
         ['color', "ui.color(value='blue')", {value: 'blue'}],
-        ['choice', "ui.choice(options=['a'], value='b')", {options: ['a'], value: 'b'}]
+        ['choice', "ui.choice(options=['a'], value='b')", {options: ['a'], value: 'b'}],
+        ['multiselect', 'ui.multiselect(options=[1, 2], value=[1])', {options: [1, 2], value: [1]}]
       ];
       const runtime = startRuntime();
       await runAndWait(
