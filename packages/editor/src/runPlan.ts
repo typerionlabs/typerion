@@ -20,24 +20,26 @@ export type RunTargets =
   | 'every cell'
   | {readonly cells: readonly string[]; readonly lastRunSignatureByCell: ReadonlyMap<string, string>};
 
+/** A checked complete manifest and its execution and hold metadata. */
+export type RunAdmission = {
+  /** The complete manifest, in notebook order, with the cells that sit out. */
+  readonly cells: readonly RunCell[];
+  readonly moduleUrlByPackage: ReadonlyMap<string, string>;
+  /** The imported notebooks the build captured, or `undefined` when the cells import none. */
+  readonly imports: RunDependencies | undefined;
+  /** The cells the run evaluates, in notebook order. */
+  readonly executed: readonly string[];
+  /** The manifest's cells that sit out, held there so they keep their controls and picks. */
+  readonly satOut: readonly string[];
+  /** Each cell sitting out for another's errors, by the nearest erring cell above it that it reads. */
+  readonly waitingOnByCell: ReadonlyMap<string, string>;
+  /** What each cell runs with, which a later run compares to find the cells that changed. */
+  readonly signatureByCell: ReadonlyMap<string, string>;
+};
+
 /** What a run sends, or why it can't start. */
 export type RunPlan =
-  | {
-      readonly kind: 'run';
-      /** The complete manifest, in notebook order, with the cells that sit out. */
-      readonly cells: readonly RunCell[];
-      readonly moduleUrlByPackage: ReadonlyMap<string, string>;
-      /** The imported notebooks the build captured, or `undefined` when the cells import none. */
-      readonly imports: RunDependencies | undefined;
-      /** The cells the run evaluates, in notebook order. */
-      readonly executed: readonly string[];
-      /** The manifest's cells that sit out, held there so they keep their controls and picks. */
-      readonly satOut: readonly string[];
-      /** Each cell sitting out for another's errors, by the nearest erring cell above it that it reads. */
-      readonly waitingOnByCell: ReadonlyMap<string, string>;
-      /** What each cell runs with, which a later run compares to find the cells that changed. */
-      readonly signatureByCell: ReadonlyMap<string, string>;
-    }
+  | ({readonly kind: 'run'} & RunAdmission)
   | {
       readonly kind: 'blocked';
       readonly reason: string;
@@ -46,6 +48,8 @@ export type RunPlan =
         readonly kind: 'type-errors' | 'import-order';
         readonly cellNames: readonly string[];
       };
+      /** Preserves held owners even when no body can execute. */
+      readonly admission?: RunAdmission;
     };
 
 type RunSelection = Pick<
@@ -162,22 +166,23 @@ function computeCheckedRun({
     return computeRunCell(cell, built, stopped);
   });
   const selection = selectRunCells(notebook, cells, built, stopped, targets);
+  const plan = {cells, moduleUrlByPackage: built.moduleUrlByPackage, ...selection.plan};
+  const captured =
+    imports === 'left out' || built.dependencies === undefined
+      ? undefined
+      : computeRuntimeDependencies(built.dependencies, cells);
   if (selection.kind === 'blocked') {
     return {
       kind: 'blocked',
       reason: describeRunStop(problems),
-      cause: {kind: 'type-errors', cellNames: selection.cellNames}
+      cause: {kind: 'type-errors', cellNames: selection.cellNames},
+      admission: captured?.kind === 'refused' ? undefined : {...plan, imports: captured?.dependencies}
     };
   }
-  const plan = {cells, moduleUrlByPackage: built.moduleUrlByPackage, ...selection.plan};
-  if (imports === 'left out' || built.dependencies === undefined) {
-    return {kind: 'run', ...plan, imports: undefined};
-  }
-  const captured = computeRuntimeDependencies(built.dependencies, cells);
-  if (captured.kind === 'refused') {
+  if (captured?.kind === 'refused') {
     return {kind: 'blocked', reason: captured.reason};
   }
-  return {kind: 'run', ...plan, imports: captured.dependencies};
+  return {kind: 'run', ...plan, imports: captured?.dependencies};
 }
 
 /**
@@ -192,7 +197,7 @@ function selectRunCells(
   targets: RunTargets
 ):
   | {readonly kind: 'run'; readonly plan: RunSelection}
-  | {readonly kind: 'blocked'; readonly cellNames: readonly string[]} {
+  | {readonly kind: 'blocked'; readonly cellNames: readonly string[]; readonly plan: RunSelection} {
   const order = notebook.cells.map(cell => cell.name);
   const importsByCell = new Map(cells.map(cell => [cell.name, listCellReads(cell)] as const));
   const readImports = (name: string): readonly string[] => importsByCell.get(name) ?? [];
@@ -211,9 +216,6 @@ function selectRunCells(
   const executed = cells.flatMap(cell =>
     included.has(cell.name) && !sittingOut.has(cell.name) ? [cell.name] : []
   );
-  if (executed.length === 0 && erring.length > 0) {
-    return {kind: 'blocked', cellNames: erring};
-  }
   const waitingOnByCell = new Map(
     order.flatMap(name => {
       if (!sittingOut.has(name) || stopped.has(name)) {
@@ -223,15 +225,16 @@ function selectRunCells(
       return blocker === undefined ? [] : [[name, blocker] as const];
     })
   );
-  return {
-    kind: 'run',
-    plan: {
-      executed,
-      satOut: cells.flatMap(cell => (sittingOut.has(cell.name) ? [cell.name] : [])),
-      waitingOnByCell,
-      signatureByCell
-    }
+  const plan = {
+    executed,
+    satOut: cells.flatMap(cell => (sittingOut.has(cell.name) ? [cell.name] : [])),
+    waitingOnByCell,
+    signatureByCell
   };
+  if (executed.length === 0 && erring.length > 0) {
+    return {kind: 'blocked', cellNames: erring, plan};
+  }
+  return {kind: 'run', plan};
 }
 
 /** The cells of this notebook a run cell reads, by name. */

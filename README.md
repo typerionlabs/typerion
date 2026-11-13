@@ -865,10 +865,10 @@ block the run. Published reader builds and the CLI refuse any run-stopping error
 Quick data edits share one run for the edited cells and their readers. Repairing a misfit value
 resumes requests held by that data.
 
-Executable changes from a newer saved notebook run changed and added cells with their readers,
-without restarting unrelated bodies. Presentation-only changes keep existing output. Changes only to
-saved package and resolved pins recheck without running cells. A requested package-dependent run uses
-the updated pins.
+In Edit, executable changes from a newer saved notebook run changed and added cells with their
+readers, without restarting unrelated bodies. In Preview, saved updates wait for Update preview.
+Presentation-only changes keep existing output. Changes only to saved package and resolved pins
+recheck without running cells. A requested package-dependent run uses the updated pins.
 
 Retry runtime creates fresh sandbox frames, restoring the latest controls and table picks.
 

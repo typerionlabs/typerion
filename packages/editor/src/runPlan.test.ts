@@ -591,7 +591,18 @@ test('a Run in a cell reading an erring cell holds it back, though the erring ce
     lastRunSignatureByCell
   });
 
-  expect(plan).toMatchObject({kind: 'blocked', cause: {kind: 'type-errors', cellNames: ['upper']}});
+  expect(plan).toMatchObject({
+    kind: 'blocked',
+    cause: {kind: 'type-errors', cellNames: ['upper']},
+    admission: {
+      executed: [],
+      satOut: ['upper', 'edited', 'down'],
+      waitingOnByCell: new Map([
+        ['edited', 'upper'],
+        ['down', 'upper']
+      ])
+    }
+  });
 });
 
 test('a cell reading two erring cells waits on the one nearer above it, and so does a cell reading it', () => {
@@ -609,34 +620,58 @@ test('a cell reading two erring cells waits on the one nearer above it, and so d
   });
 });
 
-test('a Run blocks when errors leave nothing to run, or when a cell imports one below it, in the words it always had', () => {
-  const nothingLeft = planRun(
-    checkWith(CHAIN_JAVASCRIPT, [
-      describeError('top', 'ts2322'),
-      describeError('apart', 'ts2322'),
-      describeError('stars', 'data-misfit')
-    ]),
-    CHAIN,
-    'captured',
-    'every cell'
-  );
-  const upward = planRun(
-    checkWith(CHAIN_JAVASCRIPT, [describeError('down', 'import-from-below')]),
-    CHAIN,
+test('an all-held data draft stays blocked while carrying a complete zero-body admission', () => {
+  const notebook = readNotebookFile(
+    "---\ntyperion: 1\ntitle: ''\nsummary: ''\n---\n\n" +
+      '```csv {#data types="amount:number"}\nname,amount\nfirst,heavy\n```\n\n' +
+      "```ts {#reader}\nimport {rows} from 'cell:data';\nexport const count = rows.length;\n```\n"
+  ).notebook!;
+  const javascript = new Map([
+    ['data', "export const rows = [{name: 'first', amount: 'heavy'}];"],
+    ['reader', "import {rows} from 'cell:data'; export const count = rows.length;"]
+  ]);
+  const plan = planRun(
+    checkWith(javascript, [describeError('data', 'data-misfit')]),
+    notebook,
     'captured',
     'every cell'
   );
 
-  expect(nothingLeft).toEqual({
+  expect(plan).toMatchObject({
     kind: 'blocked',
-    reason: 'The notebook has errors. Fix them to run it.',
-    cause: {kind: 'type-errors', cellNames: ['top', 'apart', 'stars']}
+    cause: {kind: 'type-errors', cellNames: ['data']},
+    admission: {
+      executed: [],
+      satOut: ['data', 'reader'],
+      waitingOnByCell: new Map([['reader', 'data']])
+    }
   });
-  expect(upward).toEqual({
-    kind: 'blocked',
-    reason: 'The notebook has errors. Fix them to run it.',
-    cause: {kind: 'import-order', cellNames: ['down']}
-  });
+  if (plan.kind === 'blocked') {
+    expect(plan.admission?.cells.map(cell => cell.name)).toEqual(['data', 'reader']);
+  }
+});
+
+test('an import from below refuses admission even when an independent body could run', () => {
+  const notebook = readNotebookFile(
+    "---\ntyperion: 1\ntitle: ''\nsummary: ''\n---\n\n" +
+      "```ts {#reader}\nimport {value} from 'cell:below';\nexport {value};\n```\n\n" +
+      '```ts {#below}\nexport const value = 1;\n```\n'
+  ).notebook!;
+  const javascript = new Map([
+    ['reader', "import {value} from 'cell:below'; export {value};"],
+    ['below', 'export const value = 1;']
+  ]);
+  const plan = planRun(
+    checkWith(javascript, [describeError('reader', 'import-from-below')]),
+    notebook,
+    'captured',
+    'every cell'
+  );
+
+  expect(plan).toMatchObject({kind: 'blocked', cause: {kind: 'import-order', cellNames: ['reader']}});
+  if (plan.kind === 'blocked') {
+    expect(plan.admission).toBeUndefined();
+  }
 });
 
 test('the cells edited after a run started waiting stay marked, and the rest clear', () => {

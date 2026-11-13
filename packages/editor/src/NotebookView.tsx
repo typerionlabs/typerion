@@ -60,7 +60,7 @@ import {
 } from '#/readerSession.ts';
 import {useRPackageProblems} from '#/rPackageChecks.ts';
 import {listCellsEditedSince, planRun} from '#/runPlan.ts';
-import type {RunPlan, RunTargets} from '#/runPlan.ts';
+import type {RunAdmission, RunPlan, RunTargets} from '#/runPlan.ts';
 import {askToStop, holdForErrors, readPlannedSignatures} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
 import {moveRunCellName, removeRunCell, useRunValue} from '#/runStore.ts';
@@ -604,25 +604,27 @@ export function NotebookView({
     const reason = computeBlockedReason(plan, runtime);
     const active = checking.running ?? request;
     retainDataHeldTargets(checking, checked.notebook, plan, active);
-    if (reason !== undefined) {
-      if (active.trigger === 'press') {
+    const admission = plan.kind === 'run' ? plan : plan.admission;
+    if (admission === undefined || runtime === undefined) {
+      if (reason !== undefined && active.trigger === 'press') {
         dispatch(runBlocked({cellName: active.pressedIn, reason}));
       }
       return;
     }
-    if (plan.kind !== 'run' || runtime === undefined) {
+    const runId = startAdmittedRun(checked, admission, sources, active, runtime);
+    if (runId === undefined) {
       return;
     }
-    const runId = startAdmittedRun(checked, plan, sources, active, runtime);
-    if (runId !== undefined && pressedReason !== undefined) {
-      dispatch(runBlocked({cellName: active.pressedIn, reason: pressedReason}));
+    const reportedReason = reason ?? pressedReason;
+    if (reportedReason !== undefined && active.trigger === 'press') {
+      dispatch(runBlocked({cellName: active.pressedIn, reason: reportedReason}));
     }
   };
 
   /** @sideEffect Starts a run the check admitted, and records it unless the runtime refuses it. */
   const startAdmittedRun = (
     checked: NotebookCheck,
-    plan: Extract<RunPlan, {readonly kind: 'run'}>,
+    plan: RunAdmission,
     sources: RunSources,
     active: RunRequest,
     runtime: RuntimeHost
@@ -734,7 +736,11 @@ export function NotebookView({
       setSource,
       readSourcesView: sourceNavigation.readView,
       noteCellsChange,
-      onRenewed: names => void runNotebook(undefined, 'edit', names),
+      onRenewed: names => {
+        if (mode === 'edit') {
+          void runNotebook(undefined, 'edit', names);
+        }
+      },
       listRef,
       mode,
       changeMode: presentation.onModeChange
@@ -1341,7 +1347,7 @@ async function runCheckedNotebook(
   const outcome = await checked.pending;
   const full = readFullRunPlan(checked, outcome);
   const sources =
-    full.kind === 'run'
+    full.kind === 'run' || full.admission !== undefined
       ? await (checked.runSources ??= readRunSources(checked.notebook.cells))
       : NO_RUN_SOURCES;
   if (!checking.isOpen || checking.openings !== openings) {
