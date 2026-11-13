@@ -1903,23 +1903,39 @@ test(
 test(
   'repairing data resumes the held request with its newly edited non-data input',
   async () => {
-    const screen = await renderRunnablePage(
-      notebookWithCell('upper', 'export const factor = 1;') +
-        `
+    const upperSource = "import {rows} from 'cell:data';\nexport const factor = rows.length;";
+    const screen = await renderRunnablePage(`---
+typerion: 1
+title: 'Held data'
+summary: ''
+---
+
 \`\`\`csv {#data types="amount:number"}
 name,amount
 first,1
 \`\`\`
 
+\`\`\`ts {#upper}
+${upperSource}
+\`\`\`
+
 \`\`\`ts {#reader}
 import {factor} from 'cell:upper';
 import {rows} from 'cell:data';
+${SLIDER_SOURCE}
+const scope = globalThis as typeof globalThis & {bodies?: Record<string, number>};
+const bodies = (scope.bodies ??= {});
+export const runs = (bodies['reader'] = (bodies['reader'] ?? 0) + 1);
 export const value = rows.reduce((sum, row) => sum + row.amount, 0) * factor;
 \`\`\`
-`
-    );
+`);
     await waitForExport('upper', 'factor', '1');
     await waitForExport('reader', 'value', '1');
+    await waitForExport('reader', 'runs', '1');
+    await nudgeAmount(2);
+    await waitForExport('reader', 'seen', '7');
+    const runsBeforeHold = readExport('reader', 'runs');
+    const amount = screen.getByRole('slider', {name: 'Amount'}).element();
     const reader = screen.getByRole('article', {name: 'Cell reader'});
     const grid = screen.getByRole('grid', {name: 'Data of cell data'});
     await expect.element(grid, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
@@ -1927,15 +1943,23 @@ export const value = rows.reduce((sum, row) => sum + row.amount, 0) * factor;
     await expect
       .element(readStatus('reader'), {timeout: LOAD_TIMEOUT_MS})
       .toHaveAttribute('title', 'Waiting on data');
+    await expect.element(readStatus('upper')).toHaveAttribute('title', 'Waiting on data');
+    expect(screen.getByRole('slider', {name: 'Amount'}).element()).toBe(amount);
+    await expect.element(screen.getByRole('slider', {name: 'Amount'})).toHaveValue('7');
+    expect(readExport('reader', 'runs')).toBe(runsBeforeHold);
+    expect(readExport('reader', 'value')).toBe('1');
     await userEvent.click(page.getByRole('button', {name: 'Run cell reader', exact: true}));
     await expect.element(reader.getByRole('alert')).toBeVisible();
 
-    await replaceSource('upper', 'export const factor = 2;');
+    await replaceSource('upper', upperSource.replace('rows.length', 'rows.length * 2'));
     expect(readExport('upper', 'factor')).toBe('1');
     await editDataAmount(grid, '3');
 
     await waitForExport('reader', 'value', '6');
     await waitForExport('upper', 'factor', '2');
+    await waitForExport('reader', 'runs', String(Number(runsBeforeHold) + 1));
+    await expect.element(screen.getByRole('slider', {name: 'Amount'})).toHaveValue('7');
+    await expect.element(readStatus('reader')).not.toHaveAttribute('title', 'Waiting on data');
     await expect.element(reader.getByRole('alert')).not.toBeInTheDocument();
   },
   TEST_TIMEOUT_MS

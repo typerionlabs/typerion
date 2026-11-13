@@ -605,17 +605,14 @@ export function NotebookView({
     const active = checking.running ?? request;
     retainDataHeldTargets(checking, checked.notebook, plan, active);
     const admission = plan.kind === 'run' ? plan : plan.admission;
-    if (admission === undefined || runtime === undefined) {
-      if (reason !== undefined && active.trigger === 'press') {
-        dispatch(runBlocked({cellName: active.pressedIn, reason}));
+    let reportedReason = reason;
+    if (admission !== undefined && runtime !== undefined) {
+      const runId = startAdmittedRun(checked, admission, sources, active, runtime);
+      if (runId === undefined) {
+        return;
       }
-      return;
+      reportedReason ??= pressedReason;
     }
-    const runId = startAdmittedRun(checked, admission, sources, active, runtime);
-    if (runId === undefined) {
-      return;
-    }
-    const reportedReason = reason ?? pressedReason;
     if (reportedReason !== undefined && active.trigger === 'press') {
       dispatch(runBlocked({cellName: active.pressedIn, reason: reportedReason}));
     }

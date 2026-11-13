@@ -166,23 +166,35 @@ function computeCheckedRun({
     return computeRunCell(cell, built, stopped);
   });
   const selection = selectRunCells(notebook, cells, built, stopped, targets);
-  const plan = {cells, moduleUrlByPackage: built.moduleUrlByPackage, ...selection.plan};
   const captured =
     imports === 'left out' || built.dependencies === undefined
       ? undefined
       : computeRuntimeDependencies(built.dependencies, cells);
+  if (captured?.kind === 'refused') {
+    if (selection.kind === 'blocked') {
+      return {
+        kind: 'blocked',
+        reason: describeRunStop(problems),
+        cause: {kind: 'type-errors', cellNames: selection.cellNames}
+      };
+    }
+    return {kind: 'blocked', reason: captured.reason};
+  }
+  const plan = {
+    cells,
+    moduleUrlByPackage: built.moduleUrlByPackage,
+    ...selection.plan,
+    imports: captured?.dependencies
+  };
   if (selection.kind === 'blocked') {
     return {
       kind: 'blocked',
       reason: describeRunStop(problems),
       cause: {kind: 'type-errors', cellNames: selection.cellNames},
-      admission: captured?.kind === 'refused' ? undefined : {...plan, imports: captured?.dependencies}
+      admission: plan
     };
   }
-  if (captured?.kind === 'refused') {
-    return {kind: 'blocked', reason: captured.reason};
-  }
-  return {kind: 'run', ...plan, imports: captured?.dependencies};
+  return {kind: 'run', ...plan};
 }
 
 /**
