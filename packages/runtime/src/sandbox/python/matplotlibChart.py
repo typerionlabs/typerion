@@ -5,6 +5,7 @@ import datetime as _chart_datetime
 import html
 import importlib.util
 import io
+import json as _chart_json
 import math
 import re
 import sys
@@ -144,7 +145,7 @@ def _already_shows(shown, asked):
 
 
 def chart(figure, *, alt=None, zoom=False):
-    """Show a Matplotlib or Plotly figure, optionally retaining Matplotlib axes for zoom.
+    """Show a Matplotlib, Plotly or Altair chart, optionally retaining Matplotlib axes for zoom.
 
     @sideEffect Records the current body's figure and its table backing.
     """
@@ -157,12 +158,24 @@ def chart(figure, *, alt=None, zoom=False):
     plotly_module = sys.modules.get('plotly.basedatatypes')
     is_matplotlib = figure_module is not None and isinstance(figure, figure_module.Figure)
     is_plotly = plotly_module is not None and isinstance(figure, plotly_module.BaseFigure)
-    if not (is_matplotlib or is_plotly):
-        raise TypeError('chart supports a Matplotlib or Plotly Figure. Altair and chart picks are not supported yet.')
+    is_altair = type(figure).__module__.startswith('altair') and hasattr(figure, 'to_dict')
+    if not (is_matplotlib or is_plotly or is_altair):
+        raise TypeError('chart supports a Matplotlib or Plotly Figure, or an Altair chart. Chart picks are not supported yet.')
     if alt is not None and not isinstance(alt, str):
         raise TypeError("chart's alt must be a string.")
     if not isinstance(zoom, bool):
         raise TypeError("chart's zoom must be True or False.")
+    if is_altair:
+        if zoom:
+            raise ValueError('zoom=True is for Matplotlib figures. An Altair chart zooms with .interactive().')
+        spec = figure.to_dict()
+        if alt is not None:
+            spec['description'] = alt
+        display = {'kind': 'vega-lite', 'specJson': _chart_json.dumps(spec, allow_nan=False)}
+        _attach_chart_rows(owner, spec, display, _altair_rows)
+        owner['display'] = display
+        owner['face_kind'] = 'chart'
+        return
     if is_plotly:
         if zoom:
             raise ValueError('zoom=True is for Matplotlib figures. Plotly figures zoom themselves.')
@@ -368,6 +381,14 @@ def _attach_chart_rows(owner, figure, display, read_rows=None):
         if error.js_error.name != 'RangeError':
             raise
         display['dataError'] = str(error.js_error.message)
+
+
+def _altair_rows(spec):
+    data = spec.get('data') or {}
+    rows = data.get('values')
+    if rows is None and isinstance(data.get('name'), str):
+        rows = (spec.get('datasets') or {}).get(data['name'])
+    return [row for row in rows or [] if isinstance(row, dict)]
 
 
 _PLOTLY_TEMPLATE_FIELD = re.compile(

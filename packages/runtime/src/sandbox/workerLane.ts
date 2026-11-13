@@ -861,8 +861,7 @@ function createReplySchema(sharedNamePattern: RegExp) {
         reply =>
           reply.display === undefined ||
           reply.table === undefined ||
-          ((reply.display.kind === 'svg' || reply.display.kind === 'plotly') &&
-            reply.table.selection === undefined),
+          reply.table.selection === undefined,
         'A native cell reports one figure or table, and only a chart backs its figure with rows.'
       )
     ),
