@@ -422,7 +422,7 @@ chart(figure)`
           source:
             imports +
             `figure = go.Figure(go.Scatter(x=[1, 2], y=[3, 4], xaxis='x2', yaxis='y2'))
-figure.update_layout(template=go.layout.Template(layout=dict(xaxis2=dict(title='Second X'))), yaxis2_title='Second Y')
+figure.update_layout(template=go.layout.Template(layout=dict(xaxis2=dict(title='Second X'))), yaxis2=dict(title=dict(text='Second Y')))
 chart(figure)`
         },
         {
