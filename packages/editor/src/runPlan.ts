@@ -313,15 +313,15 @@ function collectClosure(
 }
 
 /** Built SQL retains the same import graph and view shell as other compiled cells. */
-function computeRunCell(
-  cell: Cell,
-  built: BuiltNotebook,
-  stopped: ReadonlySet<string>
-): readonly RunCell[] {
+function computeRunCell(cell: Cell, built: BuiltNotebook, stopped: ReadonlySet<string>): readonly RunCell[] {
   if (cell.language === 'py') {
     return [{name: cell.name, language: 'python', source: cell.source, packages: built.pythonPackages}];
   }
   const javascript = built.javascriptByCell.get(cell.name);
+  // Text without live values has no module. An unreadable emitted module has a stopping problem.
+  if (javascript === undefined && cell.language === 'md' && !stopped.has(cell.name)) {
+    return [];
+  }
   if (javascript === undefined) {
     if (!stopped.has(cell.name)) {
       throw new Error(`Compiled cell ${cell.name} has neither JavaScript nor a run-stopping problem.`);

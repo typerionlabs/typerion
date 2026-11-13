@@ -13,7 +13,7 @@ export type CapturedGraphFixture = {
   readonly dependencies: RunDependencies;
 };
 
-type ScriptRunCell = Exclude<RunCell, {readonly source: string}>;
+type ScriptRunCell = Extract<RunCell, {readonly javascript: string}>;
 type CompiledDependencies = NonNullable<BuiltNotebook['dependencies']>;
 type CompiledOwner = CompiledDependencies['notebooks'][number];
 

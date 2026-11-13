@@ -43,7 +43,16 @@ test("keeps out of a build what a reader never reads, so its text weighs less th
   const notebook = readNotebook(
     '<!-- cell intro -->\nPeaks [@missing, p. 2] at $x$, ${twice}.[^none][^n]\n\n[^n]: A note.\n\n```ts {#reader}\nexport const twice = 2;\n```\n\n```bibtex {.references}\n@misc{unused, title={Never cited}}\n```\n'
   );
-  const source = await prepareNotebookReader({notebook, build: buildWith(owners(0, '', 'base'))});
+  const source = await prepareNotebookReader({
+    notebook,
+    build: buildWith(
+      owners(0, '', 'base'),
+      new Map([
+        ['intro', ENTRY_JAVASCRIPT],
+        ['reader', 'export const twice = 2;']
+      ])
+    )
+  });
   const authors = await prepareArticleText({
     cells: notebook.cells.map(cell => ({id: cell.name, cell})),
     references: notebook.references
@@ -434,11 +443,14 @@ function owners(
   };
 }
 
-function buildWith(dependencies: CompiledDependencies): BuildResult {
+function buildWith(
+  dependencies: CompiledDependencies,
+  javascriptByCell: ReadonlyMap<string, string> = new Map([['reader', 'export const twice = 2;']])
+): BuildResult {
   return {
     problems: [],
     built: {
-      javascriptByCell: new Map([['reader', 'export const twice = 2;']]),
+      javascriptByCell,
       moduleUrlByPackage: new Map(),
       definitionPositionsByCell: new Map(),
       valueExportsByCell: new Map(),

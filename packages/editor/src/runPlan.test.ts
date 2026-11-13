@@ -351,6 +351,25 @@ test('a Run of every cell with no errors runs every built cell and holds none', 
   });
 });
 
+test('static prose has no executable owner and does not hold back code beside it', () => {
+  const notebook = readNotebookFile(
+    '---\ntyperion: 1\n---\n\n<!-- cell intro -->\nPlain prose.\n\n```ts {#a}\nexport const a = 1;\n```\n'
+  ).notebook!;
+  const plan = planRun(
+    checkWith(new Map([['a', 'export const a = 1;']]), []),
+    notebook,
+    'captured',
+    'every cell'
+  );
+
+  expect(plan).toMatchObject({
+    kind: 'run',
+    cells: [{name: 'a', javascript: 'export const a = 1;'}],
+    executed: ['a'],
+    satOut: []
+  });
+});
+
 test('a Run in a cell after an edit above it plans exactly the edited cell, the target and what reads them', () => {
   const lastRunSignatureByCell = readSignatures(
     planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell')

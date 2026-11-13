@@ -26,6 +26,8 @@ const SANDBOX_ROOT = fileURLToPath(new URL('./src/sandbox/', import.meta.url));
 /** Suites that read the disk or serve HTTP, which run in Node rather than a browser. */
 const NODE_SUITES = [
   'src/sandboxPublisher.test.ts',
+  'src/schemas/messages.test.ts',
+  'src/lib/capturedGraph.test.ts',
   'src/pages.test.ts',
   'src/sandboxConfig.test.ts',
   'src/sandboxPagesBuild.test.ts',

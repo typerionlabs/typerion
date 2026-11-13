@@ -1872,7 +1872,9 @@ export const drawing = window.parent[${viewName}].document.querySelector('[data-
     expect(repaired.flatMap(message => readExport(message, 'reader', 'result') ?? [])).toEqual(['"11:Mars"']);
     expect(repaired.flatMap(message => readExport(message, 'probe', 'bodies') ?? [])).toEqual(['3']);
     expect(repaired.flatMap(message => readExport(message, 'probe', 'stops') ?? [])).toEqual(['2']);
-    expect(repaired.flatMap(message => readExport(message, 'probe', 'drawing') ?? [])).toEqual(['"Drawing 3"']);
+    expect(repaired.flatMap(message => readExport(message, 'probe', 'drawing') ?? [])).toEqual([
+      '"Drawing 3"'
+    ]);
 
     await runAndWait(runtime, [driver, owner, heldPicker, reader]);
     runtime.host.dropCells(['kept', 'picker', 'reader']);

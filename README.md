@@ -488,6 +488,11 @@ and the combined SVG/Vega zoom controls are separate from this runtime API.
 `RuntimeHost.run(cells, moduleUrlByPackage, {heldCells: names})` admits the complete notebook while
 holding those cells and their dependents. Omit the options to run every cell as before.
 
+A held cell keeps its last run, frame, controls and picks until execution replaces them. An editor
+cell without readable compiled JavaScript uses a `RunCell` with `kind: 'held'`, its name and optional
+view shell, but no body. Initial admission, explicit starts, signals and remounts cannot execute it.
+Repair supplies an executable cell. Removal or an identity change retires the old owner.
+
 `RuntimeHost.startCells(names)` starts pending targets and their inputs once, without replacing the
 manifest or restarting unrelated modules, controls or picks. Completed targets and duplicate names
 do not run twice. Invalid or unknown names are refused atomically. Requests retain their manifest
@@ -764,6 +769,11 @@ and rename actions remain unavailable.
 Run all checks the latest edits before execution. It includes Python and R source cells.
 R uses the notebook's direct and resolved CRAN pins, with direct pins taking precedence.
 Invalid R pins block the run and identify the refused field or limit.
+
+A cell-scoped run-stopping error holds that cell and its readers while independent cells run.
+Readers keep their last output and show `Waiting on <cell>`, shortened to `Held`, naming the nearest
+stopped input in notebook order. Execution after repair clears the wait. Notebook-wide errors still
+block the run. Published reader builds and the CLI refuse any run-stopping error.
 
 Retry runtime creates fresh sandbox frames, restoring the latest controls and table picks.
 
