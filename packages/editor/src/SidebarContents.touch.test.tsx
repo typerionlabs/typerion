@@ -1,7 +1,6 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {LinkProvider} from '@typerionlabs/ui';
-import {act} from 'react';
 import {beforeEach, expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import type {RenderResult} from 'vitest-browser-react';
@@ -139,12 +138,10 @@ test('a coarse refusal stays explained and prevents creation or a picker', async
   expect(await store.list()).toEqual(before);
   await expect.element(homeHeading).toBeInTheDocument();
 
-  act(() => {
-    policy.refusal = undefined;
-    for (const notify of listeners) {
-      notify();
-    }
-  });
+  policy.refusal = undefined;
+  for (const notify of listeners) {
+    notify();
+  }
   const open = drawer.getByRole('button', {name: 'Open notebook', exact: true});
   await expect.element(open).not.toHaveAttribute('aria-disabled', 'true');
   await expect.element(drawer.getByText(REFUSAL, {exact: true})).not.toBeInTheDocument();
