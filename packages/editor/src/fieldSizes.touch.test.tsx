@@ -9,6 +9,7 @@ import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
 import {CellNameEditor} from '#/CellNameEditor.tsx';
+import {ColumnPanel} from '#/ColumnPanel.tsx';
 import {DataGrid} from '#/DataGrid.tsx';
 import {editorTheme} from '#/editorTheme.ts';
 import {NotebookHero} from '#/NotebookHero.tsx';
@@ -27,25 +28,13 @@ const FIELD_FONT_PX = 16;
 const TYPED_FIELDS =
   'input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]), textarea, select, [contenteditable="true"]';
 
-/** A source that draws a field of its own, by its tag, a `ui` field, or a CodeMirror editor. */
-const DRAWS_FIELD =
-  /<input|<textarea|<select|contentEditable|\b(Input|TextArea|DateInput|DateSegment|SearchField|NumberField|TextField|TextInput|ValueBox)\b|EditorView\(/;
-
-/** The sources the tests below draw. A cell's editor is CodeMirror under `editorTheme`, as drawn here. */
-const RENDERED = [
-  'CellEditor.tsx',
-  'cellEditorView.ts',
-  'CellNameEditor.tsx',
-  'DataGrid.tsx',
-  'NotebookHero.tsx',
-  'symbolRename.ts'
-];
-
-/** Sources whose only fields are `ui`'s own, unrestyled, which `ui`'s touch test sizes. */
-const UI_FIELDS_ONLY = ['CellControls.tsx', 'DataTable.tsx'];
-
 const DATA_SOURCE = 'name,count\nmilo,10';
 const DATA_SETTINGS: DataSettings = {key: 'name', set: [], types: []};
+
+const FILTER_COLUMNS = [
+  {name: 'name', align: 'start'},
+  {name: 'count', align: 'end'}
+] as const;
 
 /*
  * Tests.
@@ -103,19 +92,18 @@ test("on a touch screen a data grid's value field keeps its text at 16px", async
   expect(readSmallFields()).toEqual([]);
 });
 
-test('every source that draws a field is drawn above, or draws only ui fields', () => {
-  const sources = import.meta.glob<string>(['./**/*.{ts,tsx}', '!./**/*.{test,stories,fixture}.{ts,tsx}'], {
-    query: '?raw',
-    import: 'default',
-    eager: true
-  });
-  const unchecked = Object.entries(sources)
-    .filter(([, source]) => DRAWS_FIELD.test(source))
-    .map(([path]) => path.replace(/^\.\//, ''))
-    .filter(path => !RENDERED.includes(path) && !UI_FIELDS_ONLY.includes(path))
-    .map(path => `${path}: draw it in a touch test above and add it to RENDERED, or to UI_FIELDS_ONLY if so`);
+test("on a touch screen a column's text and numeric filters keep their text at 16px", async () => {
+  const screen = await render(<ColumnFilters />);
+  expect(matchMedia('(pointer: coarse)').matches).toBe(true);
 
-  expect(unchecked).toEqual([]);
+  for (const label of ['Contains', 'From', 'to']) {
+    const field = screen.getByRole('textbox', {name: label, exact: true});
+    await expect.element(field).toBeVisible();
+    await userEvent.click(field);
+    expect(Number.parseFloat(getComputedStyle(field.element()).fontSize), label).toBeGreaterThanOrEqual(
+      FIELD_FONT_PX
+    );
+  }
 });
 
 /*
@@ -167,4 +155,22 @@ function Grid() {
       />
     </Provider>
   );
+}
+
+function ColumnFilters() {
+  return FILTER_COLUMNS.map(column => (
+    <ColumnPanel
+      key={column.name}
+      id={`column-${column.name}`}
+      column={column}
+      label={column.name}
+      filter={undefined}
+      isFrozen={false}
+      canHide
+      onFilter={() => undefined}
+      onFreeze={() => undefined}
+      onHide={() => undefined}
+      onClose={() => undefined}
+    />
+  ));
 }

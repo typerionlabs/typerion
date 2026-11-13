@@ -40,6 +40,8 @@ a sandbox page is missing.
 `ui` and editor touch tests, `*.touch.test.ts(x)`, run in a `chromium-touch` instance that is a
 touch screen from its first page. On Linux, a page switched to touch partway never gets a fine
 pointer back.
+The editor's field checks render real controls, including text and numeric column filters, and
+require at least 16 px text on coarse pointers to prevent Safari's field-focus zoom.
 
 Editor tests run in Chromium. `NotebookMenu.test.tsx` also runs in WebKit to guard real-click user
 activation and browser clipboard writes. Chromium grants only `clipboard-write`; WebKit receives no
