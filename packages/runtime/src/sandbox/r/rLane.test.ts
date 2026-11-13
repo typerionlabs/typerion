@@ -644,6 +644,80 @@ describe('R cells, with webR live from its CDN', () => {
   );
 
   test(
+    'keeps R namespaces and body state across targeted runs',
+    async () => {
+      const runtime = startRuntime();
+      const a = {
+        name: 'a',
+        language: 'r' as const,
+        source: `if (!exists("runs", envir = globalenv(), inherits = FALSE)) {
+  assign("runs", c(a = 0, b = 0, c = 0), envir = globalenv())
+}
+runs["a"] <<- runs["a"] + 1
+#' @export
+value <- 1`
+      };
+      const b = {
+        name: 'b',
+        language: 'r' as const,
+        source: `runs["b"] <<- runs["b"] + 1
+#' @export
+value <- cell.a::value * 2
+#' @export
+counts <- paste(runs, collapse = ":")`
+      };
+      const c = {
+        name: 'c',
+        language: 'r' as const,
+        source: `runs["c"] <<- runs["c"] + 1
+#' @export
+counts <- paste(runs, collapse = ":")
+#' @export
+token <- 71`
+      };
+      const cells = [a, b, c];
+      const run = async (manifest: readonly RunCell[], execute?: readonly string[]) => {
+        const from = runtime.messages.length;
+        const runId = runtime.host.run(manifest, undefined, execute === undefined ? undefined : {execute});
+        await waitSince(runtime, from, message => message.type === 'run-finished' && message.runId === runId);
+        return runtime.messages.slice(from);
+      };
+
+      const initial = await run(cells);
+      expect(initial.flatMap(message => readExport(message, 'c', 'counts') ?? [])).toEqual(['"1:1:1"']);
+
+      const unrelated = await run(cells, ['c']);
+      expect(unrelated.flatMap(message => (message.type === 'cell-started' ? [message.name] : []))).toEqual([
+        'c'
+      ]);
+      expect(unrelated.flatMap(message => readExport(message, 'c', 'counts') ?? [])).toEqual(['"1:1:2"']);
+
+      const probe: RunCell = {
+        name: 'probe',
+        language: 'r',
+        source: `#' @export
+values <- paste(cell.a::value, cell.b::value, cell.c::token, sep = ":")`
+      };
+      const kept = await run([...cells, probe], ['probe']);
+      expect(kept.flatMap(message => readExport(message, 'probe', 'values') ?? [])).toEqual(['"1:2:71"']);
+
+      const edited = [{...a, source: a.source.replace('value <- 1', 'value <- 7')}, b, c];
+      const changed = await run(edited, ['a', 'b']);
+      expect(changed.flatMap(message => (message.type === 'cell-started' ? [message.name] : []))).toEqual([
+        'a',
+        'b'
+      ]);
+      expect(changed.flatMap(message => readExport(message, 'b', 'counts') ?? [])).toEqual(['"2:2:2"']);
+      expect(changed.flatMap(message => readExport(message, 'b', 'value') ?? [])).toEqual(['14']);
+      const refreshed = await run([...edited, probe], ['probe']);
+      expect(refreshed.flatMap(message => readExport(message, 'probe', 'values') ?? [])).toEqual([
+        '"7:14:71"'
+      ]);
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
     'read a TypeScript signal, share their own names, and run again with the cells below when it changes',
     async () => {
       const {runtime, from, results, since} = await runShared(readFixture('r'));

@@ -552,6 +552,101 @@ raise ModuleNotFoundError('optional metadata', name='m' * ${MAX_TEXT_LENGTH + 1}
   );
 
   test(
+    'targeted Python runs retain unselected cell namespaces and only run selected bodies',
+    async () => {
+      const runtime = startRuntime();
+      const a: RunCell = {
+        name: 'a',
+        language: 'python',
+        source: `import builtins
+if not hasattr(builtins, 'runs'):
+    builtins.runs = {}
+builtins.runs['a'] = builtins.runs.get('a', 0) + 1
+value = 10
+__all__ = ['value']
+`
+      };
+      const b: RunCell = {
+        name: 'b',
+        language: 'python',
+        source: `import builtins
+from cell.a import value
+builtins.runs['b'] = builtins.runs.get('b', 0) + 1
+result = value * 2
+counts = [builtins.runs.get(name, 0) for name in ['a', 'b', 'c']]
+__all__ = ['result', 'counts']
+`
+      };
+      const c: RunCell = {
+        name: 'c',
+        language: 'python',
+        source: `import builtins
+builtins.runs['c'] = builtins.runs.get('c', 0) + 1
+marker = builtins.runs['c'] * 100
+counts = [builtins.runs.get(name, 0) for name in ['a', 'b', 'c']]
+__all__ = ['marker', 'counts']
+`
+      };
+      const cells = [a, b, c];
+      await runAndWait(runtime, cells);
+      const initial = runtime.messages.flatMap(message => readCellResult(message) ?? []);
+      expect(readExports(initial.find(result => result.name === 'c'))).toEqual([
+        ['marker', '100'],
+        ['counts', '[1, 1, 1]']
+      ]);
+
+      const unrelatedBoundary = runtime.messages.length;
+      const unrelatedRun = runtime.host.run(cells, undefined, {execute: ['c']});
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === unrelatedRun);
+      const unrelated = runtime.messages
+        .slice(unrelatedBoundary)
+        .flatMap(message => readCellResult(message) ?? []);
+      expect(unrelated.map(result => result.name)).toEqual(['c']);
+      expect(readExports(unrelated[0])).toEqual([
+        ['marker', '200'],
+        ['counts', '[1, 1, 2]']
+      ]);
+
+      const probe: RunCell = {
+        name: 'probe',
+        language: 'python',
+        source: `from cell.a import value
+from cell.b import result
+from cell.c import marker
+values = [value, result, marker]
+__all__ = ['values']
+`
+      };
+      const probeRun = runtime.host.run([...cells, probe], undefined, {execute: ['probe']});
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === probeRun);
+      expect(runtime.messages.flatMap(message => readExport(message, 'probe', 'values') ?? [])).toEqual([
+        '[10, 20, 200]'
+      ]);
+
+      const edited = [{...a, source: a.source.replace('value = 10', 'value = 15')}, b, c];
+      const editedBoundary = runtime.messages.length;
+      const editedRun = runtime.host.run(edited, undefined, {execute: ['a', 'b']});
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === editedRun);
+      const updated = runtime.messages
+        .slice(editedBoundary)
+        .flatMap(message => readCellResult(message) ?? []);
+      expect(updated.map(result => result.name)).toEqual(['a', 'b']);
+      expect(readExports(updated[1])).toEqual([
+        ['result', '30'],
+        ['counts', '[2, 2, 2]']
+      ]);
+
+      const finalProbeRun = runtime.host.run([...edited, probe], undefined, {execute: ['probe']});
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === finalProbeRun);
+      expect(runtime.messages.flatMap(message => readExport(message, 'probe', 'values') ?? [])).toEqual([
+        '[10, 20, 200]',
+        '[15, 30, 200]'
+      ]);
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
     'Python rerun cancels old tasks without cancelling kept work or its new body',
     async () => {
       const runtime = startRuntime();

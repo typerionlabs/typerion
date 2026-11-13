@@ -1,4 +1,4 @@
-import type {CompileProblem} from '@typerionlabs/compiler';
+import type {BuiltNotebook, CompileProblem} from '@typerionlabs/compiler';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
@@ -86,6 +86,61 @@ const CHAIN_JAVASCRIPT: ReadonlyMap<string, string> = new Map([
 const D3_7_9_0: ReadonlyMap<string, string> = new Map([['d3', 'https://esm.sh/d3@7.9.0?target=es2022']]);
 
 const D3_7_9_1: ReadonlyMap<string, string> = new Map([['d3', 'https://esm.sh/d3@7.9.1?target=es2022']]);
+
+const NATIVE_SIGNATURE_NOTEBOOK = readNotebookFile(`---
+typerion: 1
+title: Native packages
+summary: ''
+---
+
+\`\`\`py {#python}
+import demo
+import numpy
+value = 1
+__all__ = ['value']
+\`\`\`
+
+\`\`\`ts {#pythonReader}
+import {value} from 'cell:python';
+export const answer = value;
+\`\`\`
+
+\`\`\`r {#r}
+library(glue)
+value <- 1
+\`\`\`
+
+\`\`\`ts {#rReader}
+import {value} from 'cell:r';
+export const answer = value;
+\`\`\`
+
+\`\`\`ts {#apart}
+export const apart = 1;
+\`\`\`
+`).notebook!;
+
+const NATIVE_SIGNATURE_JAVASCRIPT: ReadonlyMap<string, string> = new Map(
+  NATIVE_SIGNATURE_NOTEBOOK.cells.filter(cell => cell.language === 'ts').map(cell => [cell.name, cell.source])
+);
+
+const PYTHON_ENVIRONMENT: NonNullable<BuiltNotebook['pythonPackages']> = {
+  wheels: [
+    {
+      name: 'demo',
+      version: '1.0.0',
+      sha256: RESOLVED_SHA256,
+      url: 'https://packages.example/demo-1.0.0-py3-none-any.whl'
+    }
+  ],
+  pyodide: [{name: 'numpy', version: '2.4.0', sha256: RESOLVED_SHA256}],
+  modules: [
+    {module: 'demo', packageName: 'demo'},
+    {module: 'numpy', packageName: 'numpy'}
+  ]
+};
+
+const REPINNED_SHA256 = 'b'.repeat(64);
 
 /** `c` reads `a` before `b`, though `b` sits nearer it, `d` reads only `c`, and `e` reads nothing. */
 const TWO_ERRORS = readNotebookFile(
@@ -404,6 +459,72 @@ test('a package resolved to another version makes the cell importing it, above a
   expect(plan).toMatchObject({kind: 'run', executed: ['top', 'upper', 'edited', 'down']});
 });
 
+test('new wheel bytes and interpreter package pins invalidate an unchanged Python input, not an unrelated target', () => {
+  const initial = planRun(
+    checkWith(NATIVE_SIGNATURE_JAVASCRIPT, [], undefined, PYTHON_ENVIRONMENT),
+    NATIVE_SIGNATURE_NOTEBOOK,
+    'captured',
+    'every cell'
+  );
+  const lastRunSignatureByCell = readSignatures(initial);
+  const newWheel = {
+    ...PYTHON_ENVIRONMENT,
+    wheels: PYTHON_ENVIRONMENT.wheels.map(wheel => ({...wheel, sha256: REPINNED_SHA256}))
+  };
+  const wheelCheck = checkWith(NATIVE_SIGNATURE_JAVASCRIPT, [], undefined, newWheel);
+  const wheelPlan = planRun(wheelCheck, NATIVE_SIGNATURE_NOTEBOOK, 'captured', {
+    cells: ['pythonReader'],
+    lastRunSignatureByCell
+  });
+
+  expect(wheelPlan).toMatchObject({kind: 'run', executed: ['python', 'pythonReader']});
+  expect(
+    planRun(wheelCheck, NATIVE_SIGNATURE_NOTEBOOK, 'captured', {
+      cells: ['apart'],
+      lastRunSignatureByCell
+    })
+  ).toMatchObject({kind: 'run', executed: ['apart']});
+
+  const newInterpreterPin = {
+    ...newWheel,
+    pyodide: newWheel.pyodide.map(pin => ({...pin, sha256: REPINNED_SHA256}))
+  };
+  const interpreterPlan = planRun(
+    checkWith(NATIVE_SIGNATURE_JAVASCRIPT, [], undefined, newInterpreterPin),
+    NATIVE_SIGNATURE_NOTEBOOK,
+    'captured',
+    {cells: ['pythonReader'], lastRunSignatureByCell: readSignatures(wheelPlan)}
+  );
+
+  expect(interpreterPlan).toMatchObject({kind: 'run', executed: ['python', 'pythonReader']});
+});
+
+test('a changed CRAN archive pin invalidates an unchanged R input before its reader runs', () => {
+  const notebook = {
+    ...NATIVE_SIGNATURE_NOTEBOOK,
+    lock: {
+      ...NATIVE_SIGNATURE_NOTEBOOK.lock,
+      packages: {cran: {glue: {version: '1.8.0', sha256: RESOLVED_SHA256}}},
+      resolved: {}
+    }
+  };
+  const check = checkWith(NATIVE_SIGNATURE_JAVASCRIPT, [], undefined, PYTHON_ENVIRONMENT);
+  const initial = planRun(check, notebook, 'captured', 'every cell');
+  const repinned = {
+    ...notebook,
+    lock: {
+      ...notebook.lock,
+      packages: {cran: {glue: {version: '1.8.0', sha256: REPINNED_SHA256}}}
+    }
+  };
+  const plan = planRun(check, repinned, 'captured', {
+    cells: ['rReader'],
+    lastRunSignatureByCell: readSignatures(initial)
+  });
+
+  expect(plan).toMatchObject({kind: 'run', executed: ['r', 'rReader']});
+});
+
 test('a Run of a cell nothing else reads, with every cell as it last ran, plans that cell alone', () => {
   const lastRunSignatureByCell = readSignatures(
     planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell')
@@ -535,7 +656,8 @@ test('the cells edited after a run started waiting stay marked, and the rest cle
 function checkWith(
   javascriptByCell: ReadonlyMap<string, string>,
   problems: readonly CompileProblem[],
-  moduleUrlByPackage: ReadonlyMap<string, string> = new Map()
+  moduleUrlByPackage: ReadonlyMap<string, string> = new Map(),
+  pythonPackages: BuiltNotebook['pythonPackages'] = undefined
 ): CheckOutcome {
   return {
     kind: 'checked',
@@ -545,7 +667,8 @@ function checkWith(
         javascriptByCell,
         moduleUrlByPackage,
         definitionPositionsByCell: new Map(),
-        valueExportsByCell: new Map()
+        valueExportsByCell: new Map(),
+        pythonPackages
       },
       lockAdditions: {},
       packageFailures: []

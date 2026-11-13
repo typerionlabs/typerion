@@ -834,8 +834,9 @@ General Python body diagnostics, guidance for non-Python owners, and Python defi
 and rename actions remain unavailable.
 
 A cell's Run checks the latest draft and executes that cell, changed or never-run inputs, and their
-readers. Unrelated JavaScript cells keep their values and effects. Run all executes every runnable
-cell again, including Python and R source cells.
+readers. Unselected JavaScript cells keep their values and effects. Python and R cells keep their
+native namespaces without evaluating their bodies again. Native package pins, including Python wheel
+bytes, participate in the run signature. Run all executes every runnable cell again.
 R uses the notebook's direct and resolved CRAN pins, with direct pins taking precedence.
 Invalid R pins block the run and identify the refused field or limit.
 
