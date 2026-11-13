@@ -744,6 +744,9 @@ Open a column's options to filter, freeze or hide it. Frozen columns move to the
 while the table scrolls. Show all restores hidden columns, including their frozen placement. The last
 visible column cannot be hidden.
 
+Selecting the first row or using Clear keeps an output table's height. At phone widths, value columns
+share their start padding with the selection column, while each header control keeps its touch area.
+
 Unwritten SQL cells keep their declared column types on empty rows without loading the SQL engine.
 
 If collecting metadata would read an accessor, the whole transferred value travels without private

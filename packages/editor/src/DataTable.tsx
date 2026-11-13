@@ -124,6 +124,11 @@ const NO_HIDDEN: ReadonlySet<string> = new Set();
 /** Where a frozen column of values stays. */
 const FROZEN_START_VAR = '--frozen-start';
 
+const TABLE_COLUMN_COUNT_VAR = '--table-value-columns';
+
+/** A phone's value columns give the selection column its width back without moving their header labels. */
+const SELECTABLE_START_PADDING = `max(0px, calc(token(spacing.table.inline) - token(sizes.touchTarget) / var(${TABLE_COLUMN_COUNT_VAR})))`;
+
 const UNANSWERED = 'The table didn’t answer. Run its cell again.';
 
 const PICKS_REFUSED = 'Too many rows to pick at once. Narrow the filter first.';
@@ -274,7 +279,10 @@ function ShapedTable({
           pageKey={pageKey}
           onPick={pick}
         >
-          <table className={tableStyle}>
+          <table
+            className={tableStyle}
+            style={{[TABLE_COLUMN_COUNT_VAR]: Math.max(1, freeze.columns.length)} as CSSProperties}
+          >
             <TableHead
               table={table}
               columns={freeze.columns}
@@ -963,6 +971,7 @@ const tableStyle = css({
   '& th': {fontWeight: 'current', backgroundColor: 'code.bg'},
   // A header's button carries the cell's inline room, so its name lines up with the values under it.
   '& th[data-align]': {paddingInline: 'none'},
+  '&:has([data-select]) td[data-align]': {narrowDown: {paddingInlineStart: SELECTABLE_START_PADDING}},
   '& [data-align="end"]': {textAlign: 'end'},
   '& tbody tr:last-child td': {borderBottomWidth: 'none'},
   // A tint over the cell's own fill, so a frozen cell stays opaque over the values scrolling under it.
@@ -988,6 +997,7 @@ const sortButton = css({
   paddingInline: 'table.inline',
   gap: 'table.mark',
   borderWidth: 'none',
+  'table:has([data-select]) &': {narrowDown: {paddingInlineStart: SELECTABLE_START_PADDING}},
   _moreContrast: {borderWidth: 'none'}
 });
 
@@ -1001,6 +1011,11 @@ const headerCell = css({
   alignItems: 'center',
   gap: 'table.options',
   '[data-align="end"] > &': {justifyContent: 'flex-end'},
+  '&[data-options]': {
+    _pointerCoarse: {
+      paddingInlineEnd: 'calc((token(sizes.touchTarget) - token(sizes.control.sm)) / 2)'
+    }
+  },
   '&[data-options] > button:first-child': {paddingInlineEnd: 'none'}
 });
 
