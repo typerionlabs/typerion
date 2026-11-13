@@ -443,6 +443,11 @@ export const hostMessageSchema = v.variant('type', [
   ),
   v.strictObject({
     channel: channelSchema,
+    type: v.literal('preload-python'),
+    runId: runIdSchema
+  }),
+  v.strictObject({
+    channel: channelSchema,
     type: v.literal('start-cells'),
     runId: runIdSchema,
     cellGenerations: cellGenerationsSchema

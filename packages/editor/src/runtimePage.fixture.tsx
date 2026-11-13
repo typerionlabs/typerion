@@ -21,9 +21,19 @@ export type ViewFrameReading = {
   readonly vegaRectCount: number;
 };
 
+export type PythonPrestartScope = {
+  readonly pageUrl: string;
+  readonly testFrameUrl: string;
+};
+
 declare module 'vitest/browser' {
   interface BrowserCommands {
     readViewFrame: (selector: string) => Promise<ViewFrameReading>;
+    watchPythonPrestart: (coreFiles: readonly string[]) => Promise<PythonPrestartScope>;
+    requestPythonPrestartNoise: () => Promise<string>;
+    requestPythonPrestartSibling: (url: string) => Promise<void>;
+    readPythonPrestart: () => Promise<readonly string[]>;
+    stopPythonPrestart: () => Promise<void>;
   }
 }
 

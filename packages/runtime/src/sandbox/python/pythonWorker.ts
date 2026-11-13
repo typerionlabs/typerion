@@ -1,6 +1,6 @@
 /*
  * Runs Python cells in Pyodide, off the runtime's thread, so Python never holds up the page. Pyodide
- * loads on the first cell, and each cell's packages from Pyodide's own set load from its imports.
+ * loads on preload or the first cell, and each cell's packages load from its imports.
  */
 
 import {loadPyodide} from '@typerionlabs/python/pyodide';
@@ -123,7 +123,7 @@ const printedByGeneration = new Map<number, Printed>();
 
 const flush = {isQueued: false};
 
-answerLaneRuns(runCell, dropCell, undefined, redrawChart);
+answerLaneRuns(runCell, dropCell, undefined, redrawChart, undefined, readPython);
 // An error a cell's callback or task threw after its code returned is the cell's to read, not the
 // end of Python, unless Pyodide itself can't go on.
 self.addEventListener('error', event => {

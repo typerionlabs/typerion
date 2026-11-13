@@ -167,6 +167,7 @@ type PendingRun = {
   readonly moduleUrlByPackage: Readonly<Record<string, string>>;
   readonly packageStores: PackageStores | undefined;
   readonly files: Readonly<Record<string, string>>;
+  preloadPython: boolean;
 };
 
 type LaneStep = Extract<CellStep, LaneCell>;
@@ -326,6 +327,7 @@ const HOST_MESSAGE_HANDLERS: {
   readonly [Type in HostMessage['type']]: (message: Extract<HostMessage, {readonly type: Type}>) => void;
 } = {
   run: message => queueNotebook(message),
+  'preload-python': message => preloadPython(message.runId),
   'start-cells': message => queueCellStart(message),
   'remount-views': message => queueViewRemount(message),
   tick: message => tickVisibleClocks(message.deltaMs),
@@ -413,8 +415,8 @@ const stoppedSteps = new Set<CellStep>();
 let pythonPackageKey: string | undefined;
 
 /**
- * Each lane, and its cells that finished in the Worker running now, whose objects only it holds. A
- * lane's Worker, and its language, start only when the language's first cell runs.
+ * Each lane, and its cells that finished in the Worker running now, whose objects only it holds.
+ * Python may start before its first cell. Other lanes start when their first cell runs.
  */
 const lanes = Object.fromEntries(
   (Object.keys(LANE_LANGUAGES) as LaneLanguage[]).map(language => {
@@ -506,6 +508,8 @@ const work = {tail: Promise.resolve()};
 const unreadableHost = {isReported: false};
 
 const pendingRuns = new Set<PendingRun>();
+/** The newest manifest received, including one waiting behind earlier work. */
+const admission = {latestRunId: -1};
 
 const keptControlsByCell = new Map<string, readonly ControlSnapshot[]>();
 
@@ -1242,14 +1246,32 @@ function queueNotebook(message: Extract<HostMessage, {readonly type: 'run'}>): v
     dependencies: message.dependencies,
     moduleUrlByPackage: message.moduleUrlByPackage,
     packageStores: message.packageStores,
-    files: message.files
+    files: message.files,
+    preloadPython: false
   };
+  admission.latestRunId = pending.runId;
   pendingRuns.add(pending);
   consumeQueuedInvalidations(message);
   queueWork(async () => {
     pendingRuns.delete(pending);
     await runNotebook(pending);
   });
+}
+
+/** @sideEffect Starts only the latest admitted manifest's engine, or waits for its admission. */
+function preloadPython(runId: number): void {
+  if (runId !== admission.latestRunId) {
+    return;
+  }
+  for (const pending of pendingRuns) {
+    if (pending.runId === runId) {
+      pending.preloadPython = true;
+      return;
+    }
+  }
+  if (notebook.runId === runId) {
+    lanes.python.lane.preload();
+  }
 }
 
 /** @sideEffect Coalesces this request's invalidations before earlier queued reactive work starts. */
@@ -1278,7 +1300,8 @@ function queueCellStart(message: Extract<HostMessage, {readonly type: 'start-cel
       return;
     }
     refreshHeldCells();
-    const steps = notebook.steps.filter(step => pendingStarts.has(step.name));
+    const steps = notebook.steps.filter(step => pendingStarts.has(step.name) && checkCanExecuteStep(step));
+    replacePythonPackagesForExecution(notebook.steps, steps);
     consumeAdmittedInvalidations(steps);
     await runSteps(notebook.runId, steps);
   });
@@ -1479,6 +1502,9 @@ async function runNotebook(pending: PendingRun): Promise<void> {
   const executing = readExecutingSteps(prepared);
   replacePythonPackagesForExecution(prepared.steps, executing);
   commitNotebookRun(pending, prepared);
+  if (pending.preloadPython && pending.runId === admission.latestRunId) {
+    lanes.python.lane.preload();
+  }
   consumeAdmittedInvalidations(executing);
   await runSteps(pending.runId, executing);
   postToHost({type: 'run-finished', runId: pending.runId});

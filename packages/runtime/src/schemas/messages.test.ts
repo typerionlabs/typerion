@@ -45,6 +45,19 @@ describe('drop-cells messages', () => {
   });
 });
 
+describe('preload-python messages', () => {
+  test('accepts only a channel and a valid owning run ID', () => {
+    const message = {channel: RUNTIME_CHANNEL, type: 'preload-python', runId: 3};
+    expect(v.is(hostMessageSchema, message)).toBe(true);
+    for (const runId of [undefined, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, '3']) {
+      expect(v.is(hostMessageSchema, {...message, runId})).toBe(false);
+    }
+    expect(v.is(hostMessageSchema, {...message, source: 'print(1)'})).toBe(false);
+    expect(v.is(hostMessageSchema, {...message, packages: []})).toBe(false);
+    expect(v.is(hostMessageSchema, {...message, channel: 'other'})).toBe(false);
+  });
+});
+
 describe.each(['remount-views', 'start-cells'])('%s messages', type => {
   const message = {
     channel: RUNTIME_CHANNEL,

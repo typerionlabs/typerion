@@ -11,6 +11,7 @@ import {laneChartRequestSchema, laneRQuestionSchema} from '#/sandbox/workerLane.
 import type {
   LaneChartRequest,
   LaneDisposeRequest,
+  LanePreloadRequest,
   LaneReply,
   LaneRQuestion,
   LaneRunRequest
@@ -28,7 +29,8 @@ export function answerLaneRuns(
   }) => Promise<void>,
   lifetime: AbortController | undefined,
   redrawChart?: (request: LaneChartRequest) => Promise<LaneReply>,
-  askR?: (request: LaneRQuestion) => Promise<RAnswer | undefined>
+  askR?: (request: LaneRQuestion) => Promise<RAnswer | undefined>,
+  preload?: () => Promise<unknown>
 ): void {
   // `queued` counts work begun or waiting, which a question never waits behind.
   const work = {tail: Promise.resolve(), isDisposed: false, queued: 0};
@@ -71,6 +73,7 @@ export function answerLaneRuns(
             | LaneDisposeRequest
             | LaneChartRequest
             | LaneRQuestion
+            | LanePreloadRequest
             | {
                 readonly type: 'drop-cell';
                 readonly cellName: string;
@@ -98,6 +101,14 @@ export function answerLaneRuns(
         }
         if ('type' in request && request.type === 'ask-r') {
           answerQuestion(request).catch(reportFailure);
+          return;
+        }
+        if ('type' in request && request.type === 'preload') {
+          if (preload !== undefined) {
+            void Promise.resolve()
+              .then(preload)
+              .catch(() => undefined);
+          }
           return;
         }
         work.queued += 1;

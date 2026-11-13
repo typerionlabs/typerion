@@ -1,3 +1,4 @@
+import {PYODIDE_CORE_FILES, PYODIDE_URL} from '@typerionlabs/python/distribution';
 import {computeSha256} from '@typerionlabs/python/hash';
 import * as v from 'valibot';
 import {afterEach, describe, expect, inject, onTestFailed, test, vi} from 'vite-plus/test';
@@ -538,6 +539,36 @@ describe('createRuntimeHost', () => {
       expect(await runtime.host.checkRPackages(['glue'])).toEqual({outcome: 'unchecked'});
     },
     R_INDEX_TIMEOUT_MS
+  );
+
+  test(
+    'preloads a queued manifest once without releasing or reporting its held Python body',
+    async () => {
+      await commands.watchRequests();
+      const runtime = startRuntime();
+      runtime.host.preloadPython();
+      const runId = runtime.host.run(
+        [{name: 'held', language: 'python', source: "answer = 7\n__all__ = ['answer']"}],
+        undefined,
+        {heldCells: ['held']}
+      );
+      runtime.host.preloadPython();
+      runtime.host.preloadPython();
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      const loader = `${PYODIDE_URL}${PYODIDE_CORE_FILES.loader.name}`;
+      await vi.waitFor(async () => expect(await commands.readRequests()).toContain(loader), {
+        timeout: PYTHON_TABLE_TIMEOUT_MS
+      });
+      runtime.host.preloadPython();
+      expect((await commands.readRequests()).filter(url => url === loader)).toHaveLength(1);
+      expect(runtime.messages.filter(message => 'name' in message && message.name === 'held')).toEqual([]);
+      expect(runtime.messages.filter(message => message.type === 'run-finished')).toHaveLength(1);
+
+      runtime.host.startCells(['held']);
+      const result = await runtime.waitFor(message => readExport(message, 'held', 'answer') === '7');
+      expect(result).toMatchObject({type: 'cell-finished', runId});
+    },
+    PYTHON_TABLE_TIMEOUT_MS
   );
 
   test('lazy cells release their input closure once while unrelated live state keeps running', async () => {

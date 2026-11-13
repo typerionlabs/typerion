@@ -92,6 +92,9 @@ export type LaneRunRequest = {
 /** A private request to end a Worker after it closes the interpreter it owns. */
 export type LaneDisposeRequest = {readonly type: 'dispose'};
 
+/** A private request to prepare the Python engine without running a cell. */
+export type LanePreloadRequest = {readonly type: 'preload'};
+
 export type LaneResult = (
   | {
       readonly kind: 'finished';
@@ -117,13 +120,17 @@ export type Lane = {
 };
 
 export type ChartLane = Lane & {
+  readonly preload: () => void;
   readonly redrawChart: (
     cellName: string,
     generation: number,
     chartId: number,
     limits: ChartLimits | undefined
   ) => Promise<ChartRedraw | undefined>;
-  /** Ends package-owned state before a replacement environment runs in a fresh interpreter. */
+  /**
+   * Package adoption may retain only a Worker with no posted body or queued work.
+   * @sideEffect Retires every used or queued Worker before its replacement environment runs.
+   */
   readonly reset: () => void;
   readonly dispose: () => void;
 };
@@ -264,7 +271,7 @@ export type LaneRQuestion = v.InferOutput<typeof laneRQuestionSchema>;
 
 export type NativeTable = v.InferOutput<typeof nativeTableSchema>;
 
-/** @sideEffect The lane starts its Worker on its first run. */
+/** @sideEffect The lane starts its Worker on its first run or Python preload. */
 export function createWorkerLane<
   const Config extends {
     /** Starts the lane's Worker, which Vite finds and builds by its `new Worker(new URL(…))`. */
@@ -288,11 +295,20 @@ export function createWorkerLane<
   const stoppedMessage = `This cell was stopped before it finished. ${config.languageName} starts afresh for the next run.`;
   const retiredMessage = 'This cell was retired before its queued run started.';
   const disposedMessage = `${config.languageName} was disposed.`;
-  const state: {worker: Worker | undefined; nextId: number; tail: Promise<unknown>; isDisposed: boolean} = {
+  const state: {
+    worker: Worker | undefined;
+    nextId: number;
+    tail: Promise<unknown>;
+    isDisposed: boolean;
+    hasPostedBody: boolean;
+    queuedRuns: number;
+  } = {
     worker: undefined,
     nextId: 1,
     tail: Promise.resolve(),
-    isDisposed: false
+    isDisposed: false,
+    hasPostedBody: false,
+    queuedRuns: 0
   };
   const generationByCell = new Map<string, number>();
   const queuedByCell = new Map<string, {count: number; isRetired: boolean}>();
@@ -330,6 +346,7 @@ export function createWorkerLane<
       return;
     }
     state.worker = undefined;
+    state.hasPostedBody = false;
     if (config.disposal === 'terminate') {
       stopped.terminate();
     } else {
@@ -540,6 +557,7 @@ export function createWorkerLane<
         const payload = pickReferences.length === 0 ? body : {...body, pickReferences};
         const transport = prepareTableClone(payload);
         worker.postMessage(transport, {transfer: named.map(file => file.bytes.buffer)});
+        state.hasPostedBody = true;
         // Once synced, the Worker has removed each file the lock no longer pins as it was sent. A write
         // that fails ends the Worker, so the ledger holds what the Worker holds.
         ledgerByRun.set(id, () => {
@@ -570,7 +588,9 @@ export function createWorkerLane<
         queuedByCell.set(cellName, queued);
       }
       queued.count += 1;
+      state.queuedRuns += 1;
       const result = state.tail.then<LaneResult>(() => {
+        state.queuedRuns -= 1;
         queued.count -= 1;
         // A retired queue can drain after a new incarnation has queued under the same name.
         if (queued.count === 0 && queuedByCell.get(cellName) === queued) {
@@ -691,8 +711,14 @@ export function createWorkerLane<
   return {
     ...lane,
     redrawChart,
+    preload: () => {
+      if (state.isDisposed || state.worker !== undefined) {
+        return;
+      }
+      readWorker().postMessage(prepareTableClone({type: 'preload'} satisfies LanePreloadRequest));
+    },
     reset: () => {
-      if (state.worker !== undefined) {
+      if (state.worker !== undefined && (state.hasPostedBody || state.queuedRuns > 0)) {
         end(state.worker, 'Python packages changed.', 'dispose');
       }
     },

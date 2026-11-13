@@ -98,6 +98,14 @@ export type RuntimeHost = {
     }
   ) => number;
   /**
+   * Prepares only the pinned Python engine and standard library, without installing author packages,
+   * running a cell or releasing held roots. Repeated requests reuse the current engine.
+   * A request waits for readiness and is discarded if its manifest is replaced or the host is disposed.
+   * Does nothing without a current manifest or after disposal.
+   * @sideEffect Queues or starts the current manifest's Python engine.
+   */
+  readonly preloadPython: () => void;
+  /**
    * Starts held root targets and their imports once, retaining unrelated live modules and controls.
    * Requests own their manifest and incarnations, so retired work cannot start a reused name.
    * @throws For invalid or unknown names, no current manifest, or a disposed host.
@@ -469,7 +477,9 @@ export function createRuntimeHost(
       send(picks);
     }
     for (const waiting of state.waiting) {
-      send(waiting);
+      if (waiting.type !== 'preload-python' || waiting.runId === state.manifest?.runId) {
+        send(waiting);
+      }
     }
     state.waiting = [];
     forgetUntrackedGraphs();
@@ -768,6 +778,20 @@ export function createRuntimeHost(
       const graph = readCapturedGraph(runCells, requestedDependencies, packages, heldCells);
       const files = readRunFiles(options?.files);
       return admitRun(capturedCells, runCells, graph, rootNames, heldCells, execute, packages, files);
+    },
+    preloadPython: () => {
+      const runId = state.manifest?.runId;
+      if (state.isDisposed || runId === undefined) {
+        return;
+      }
+      const message: HostMessage = {channel: RUNTIME_CHANNEL, type: 'preload-python', runId};
+      if (state.isReady) {
+        send(message);
+      } else if (
+        !state.waiting.some(waiting => waiting.type === 'preload-python' && waiting.runId === runId)
+      ) {
+        state.waiting = [...state.waiting, message];
+      }
     },
     startCells: names => {
       const message = prepareCellRequest(names, state, generationByCell, 'start-cells');

@@ -64,6 +64,7 @@ vi.mock('@typerionlabs/runtime', async importOriginal => {
     ) => {
       const host = {
         run: vi.fn(() => 1),
+        preloadPython: vi.fn(),
         startCells: vi.fn(),
         dispose: vi.fn(),
         dropCells: vi.fn(),

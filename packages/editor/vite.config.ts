@@ -1,11 +1,13 @@
 import {fileURLToPath} from 'node:url';
 
 import {readEditorTestPort} from '@typerionlabs/config/testPorts';
+import type {Route} from 'playwright';
 import {defineConfig, searchForWorkspaceRoot} from 'vite-plus';
 import {playwright} from 'vite-plus/test/browser-playwright';
 import type {BrowserCommandContext} from 'vitest/node';
 
-import type {ViewFrameReading} from '#/runtimePage.fixture.tsx';
+import {createDeferred} from '#/async.fixture.ts';
+import type {PythonPrestartScope, ViewFrameReading} from '#/runtimePage.fixture.tsx';
 
 /*
  * Constants.
@@ -16,6 +18,12 @@ const TEST_PAGE_PORT = readEditorTestPort(process.env);
 
 /** Hoisting can place these stylesheet assets outside the test workspace. */
 const KATEX_FONT_DIR = fileURLToPath(new URL('./fonts/', import.meta.resolve('katex/dist/katex.min.css')));
+
+const PYTHON_PRESTART_NOISE_URL = 'https://types.example.test/prestart-unrelated.d.ts';
+const pythonPrestart: {urls: readonly string[]; stop: (() => void) | undefined} = {
+  urls: [],
+  stop: undefined
+};
 
 /** The few suites WebKit also runs, each where WebKit can differ from Chromium. */
 const WEBKIT_SUITES = [
@@ -34,6 +42,7 @@ const NODE_SUITES = [
   'src/LibraryPage.test.tsx',
   'src/PageHeading.server.test.tsx',
   'src/dataGrid.test.ts',
+  'src/pythonPrestart.test.ts',
   'src/gridVim.test.ts',
   'src/dotWorkerClient.test.ts',
   'src/draftFollow.test.ts',
@@ -130,7 +139,14 @@ export default defineConfig({
           browser: {
             enabled: true,
             provider: playwright(),
-            commands: {readViewFrame},
+            commands: {
+              readViewFrame,
+              watchPythonPrestart,
+              requestPythonPrestartNoise,
+              requestPythonPrestartSibling,
+              readPythonPrestart,
+              stopPythonPrestart
+            },
             headless: true,
             instances: [
               {
@@ -170,4 +186,82 @@ async function readViewFrame({iframe}: BrowserCommandContext, selector: string):
     bodyVisible: await body.isVisible(),
     vegaRectCount: await body.locator('svg .mark-rect.role-mark path').count()
   };
+}
+
+/** @sideEffect Records the selected page's interpreter requests without discarding duplicates. */
+async function watchPythonPrestart(
+  command: BrowserCommandContext,
+  coreFiles: readonly string[]
+): Promise<PythonPrestartScope> {
+  const {page} = command;
+  stopPythonPrestart();
+  pythonPrestart.urls = [];
+  const names = new Set(coreFiles);
+  const note = (request: {url: () => string}): void => {
+    const url = request.url();
+    const {protocol, pathname} = new URL(url);
+    const name = pathname.slice(pathname.lastIndexOf('/') + 1);
+    if ((protocol === 'http:' || protocol === 'https:') && names.has(name)) {
+      pythonPrestart.urls = [...pythonPrestart.urls, url];
+    }
+  };
+  page.on('request', note);
+  pythonPrestart.stop = () => {
+    page.off('request', note);
+  };
+  return {pageUrl: page.url(), testFrameUrl: (await command.frame()).url()};
+}
+
+/** @sideEffect Fulfills one unrelated request locally and removes its route before native startup. */
+async function requestPythonPrestartNoise({page}: BrowserCommandContext): Promise<string> {
+  const observed = createDeferred<string>();
+  const answer = async (route: Route): Promise<void> => {
+    observed.resolve(route.request().url());
+    await route.fulfill({
+      status: 200,
+      headers: {'Access-Control-Allow-Origin': '*'},
+      body: 'export {};'
+    });
+  };
+  await page.route(PYTHON_PRESTART_NOISE_URL, answer);
+  try {
+    await page.evaluate(async url => {
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error('The unrelated prestart request did not finish.');
+      }
+    }, PYTHON_PRESTART_NOISE_URL);
+    return await observed.promise;
+  } finally {
+    await page.unroute(PYTHON_PRESTART_NOISE_URL, answer);
+  }
+}
+
+/** @sideEffect Fetches a real pin from a sibling page and closes it even when the request fails. */
+async function requestPythonPrestartSibling({page}: BrowserCommandContext, url: string): Promise<void> {
+  const sibling = await page.context().newPage();
+  try {
+    await Promise.all([
+      sibling.waitForRequest(url),
+      sibling.evaluate(async resource => {
+        const response = await fetch(resource);
+        if (!response.ok) {
+          throw new Error(`The sibling interpreter request failed: ${response.status}.`);
+        }
+        await response.arrayBuffer();
+      }, url)
+    ]);
+  } finally {
+    await sibling.close();
+  }
+}
+
+function readPythonPrestart(): readonly string[] {
+  return pythonPrestart.urls;
+}
+
+/** @sideEffect Removes the selected page's request observer. */
+function stopPythonPrestart(): void {
+  pythonPrestart.stop?.();
+  pythonPrestart.stop = undefined;
 }

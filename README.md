@@ -744,6 +744,12 @@ The runtime verifies wheel bytes before installation, installs only the admitted
 dependency resolution, and refuses unlocked or conflicting requirements. Changing the wheel set
 retires Python's installed-package state and retained objects before the replacement notebook runs.
 
+`RuntimeHost.preloadPython()` prepares the current admitted manifest's pinned interpreter and standard
+library without installing author packages, running cells or releasing held roots. It waits for
+readiness and discards queued requests when their manifest or host retires. Package adoption can reuse
+an interpreter that has never posted a body and has no queued body. Used interpreters still reset when
+the admitted wheel environment changes.
+
 Compiler source admission is limited to 8,000,000 expanded bytes per file, 32,000,000 per wheel,
 5,000 archive entries per wheel and 64,000,000 expanded source bytes per acquisition. Entries are
 checked before inflation. These source limits are not a browser or process memory cap.

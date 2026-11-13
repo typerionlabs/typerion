@@ -6,6 +6,7 @@ import {parseBibtex} from '@typerionlabs/format/references';
 import type {
   ControlValue,
   FileAnswer,
+  ReaderImports,
   RunCell,
   RuntimeHost,
   RuntimeLoad,
@@ -265,6 +266,7 @@ type ArticleSnapshot = {
   readonly cells: readonly ArticleCell[];
   readonly text: ArticleText;
   readonly problems: ArticleProblems;
+  readonly imports: ReaderImports | undefined;
 };
 
 type PresentationPage = {
@@ -853,6 +855,13 @@ export function NotebookView({
     onMatchRows,
     onRetry: () => void retryRuntime()
   };
+  const preloadDraftPython = (): void => {
+    const current = runtimeRef.current;
+    const owner = checkingRef.current;
+    if (owner.isOpen && current !== undefined && owner.admittedRuntime === current) {
+      current.preloadPython();
+    }
+  };
   const cellContent =
     article === undefined ? (
       <RuntimeLoadProvider runs={runs}>
@@ -871,6 +880,7 @@ export function NotebookView({
         problems={article.problems}
         runtime={readerRuntime}
         listRef={listRef}
+        pythonPrestart={{imports: article.imports, onPreload: preloadDraftPython}}
       />
     );
   const sourcesEditor = (
@@ -2011,7 +2021,13 @@ async function enterPreview(
     throw new Error('The notebook changed. Open Preview again.');
   }
   rememberPreparedTemplates(cells, text.templates, page.templates.current);
-  publish({cells, text, problems: readArticleProblems(cells, text, page.store.getState())});
+  const plan = owner.latest?.plan;
+  publish({
+    cells,
+    text,
+    problems: readArticleProblems(cells, text, page.store.getState()),
+    imports: plan?.kind === 'run' ? plan.imports : undefined
+  });
   page.setMode('read');
 }
 

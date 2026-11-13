@@ -183,6 +183,62 @@ describe('createWorkerLane', () => {
     }
   });
 
+  test('retains only a pristine preloaded worker through package adoption', async () => {
+    const workers = new Set<Worker>();
+    const lane = createWorkerLane(
+      {
+        startWorker: () => {
+          const worker = new Worker(new URL('./laneWorker.fixture.ts', import.meta.url), {type: 'module'});
+          workers.add(worker);
+          return worker;
+        },
+        disposal: 'terminate',
+        languageName: 'Test',
+        sharedNamePattern: /^\w+$/,
+        packageEcosystem: undefined,
+        chartRedraw: 'supported'
+      },
+      {onLog: () => undefined, onPackages: () => undefined, onEnd: () => undefined}
+    );
+    const request = {
+      cellName: 'reader',
+      generation: 0,
+      modulePath: 'cell.reader',
+      source: 'count',
+      inputs: {},
+      livePaths: [],
+      rInputOrigins: [],
+      notebookFiles: NO_NOTEBOOK_FILES,
+      pins: {}
+    };
+    try {
+      lane.preload();
+      lane.preload();
+      lane.reset();
+      expect(await lane.run(request)).toMatchObject({kind: 'finished', exports: {runs: 1}});
+      expect(workers.size).toBe(1);
+
+      lane.reset();
+      lane.preload();
+      const queued = lane.run(request);
+      lane.reset();
+      expect(await queued).toMatchObject({kind: 'finished', exports: {runs: 1}});
+      expect(workers.size).toBe(3);
+
+      lane.reset();
+      lane.preload();
+      lane.reset();
+      lane.reset();
+      expect(await lane.run(request)).toMatchObject({kind: 'finished', exports: {runs: 1}});
+      expect(workers.size).toBe(4);
+    } finally {
+      lane.dispose();
+      for (const worker of workers) {
+        worker.terminate();
+      }
+    }
+  });
+
   test('fails owed work immediately while the old Worker closes, then starts queued work with fresh state', async () => {
     const {lane, workers, entered, disposed, onEnd, request, dispose} = createLaneFixture();
     try {

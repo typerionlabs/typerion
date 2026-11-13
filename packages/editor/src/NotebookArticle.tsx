@@ -1,3 +1,4 @@
+import type {ReaderImports} from '@typerionlabs/runtime';
 import {Button} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef} from 'react';
 import type {MouseEvent, Ref} from 'react';
@@ -19,6 +20,7 @@ import type {
   ReaderNoteMark,
   ReaderRuntime
 } from '#/types/reader.ts';
+import {usePythonPrestart} from '#/usePythonPrestart.ts';
 import {css} from '#styled-system/css/index.js';
 
 type CitationOrigin = {
@@ -38,13 +40,18 @@ export function NotebookArticle({
   text,
   problems,
   runtime,
-  listRef
+  listRef,
+  pythonPrestart
 }: {
   readonly cells: readonly ArticleCell[];
   readonly text: ArticleProse;
   readonly problems: ArticleProblems;
   readonly runtime: ReaderRuntime;
   readonly listRef: Ref<HTMLOListElement>;
+  readonly pythonPrestart?: {
+    readonly imports: ReaderImports | undefined;
+    readonly onPreload: () => void;
+  };
 }) {
   const root = useRef<HTMLElement>(null);
   const origins = useRef(new Map<string, CitationOrigin>());
@@ -56,6 +63,7 @@ export function NotebookArticle({
     reached: new Set<string>()
   });
   const reachCell = useEffectEvent(runtime.onReachCell);
+  usePythonPrestart(root, cells, pythonPrestart?.imports, pythonPrestart?.onPreload);
 
   useEffect(() => {
     const article = root.current;

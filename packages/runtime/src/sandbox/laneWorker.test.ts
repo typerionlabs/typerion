@@ -93,6 +93,37 @@ describe('answerLaneRuns disposal', () => {
   });
 });
 
+describe('answerLaneRuns preload', () => {
+  test('does not reply to a failed preload or suppress a later run failure', async () => {
+    const scope = new EventTarget();
+    const postMessage = vi.fn();
+    vi.stubGlobal('self', Object.assign(scope, {postMessage, close: vi.fn()}));
+    const preload = vi.fn(async () => {
+      throw new Error('Preload failed.');
+    });
+    const run = vi.fn(async (): Promise<LaneReply> => ({
+      type: 'failed',
+      id: 1,
+      error: 'Run failed.',
+      isFatal: false
+    }));
+    answerLaneRuns(run, async () => undefined, undefined, undefined, undefined, preload);
+
+    scope.dispatchEvent(new MessageEvent('message', {data: prepareTableClone({type: 'preload'})}));
+    await nextTask();
+    expect(preload).toHaveBeenCalledTimes(1);
+    expect(run).not.toHaveBeenCalled();
+    expect(postMessage).not.toHaveBeenCalled();
+
+    scope.dispatchEvent(new MessageEvent('message', {data: prepareTableClone(REQUEST)}));
+    await nextTask();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({value: {type: 'failed', id: 1, error: 'Run failed.', isFatal: false}})
+    );
+  });
+});
+
 /*
  * Helpers.
  */
