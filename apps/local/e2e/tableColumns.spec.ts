@@ -77,12 +77,18 @@ test('column options change real table results and keep frozen values aligned', 
   const scorePanel = await openPanel(output, 'score');
   const from = scorePanel.getByLabel('From');
   const to = scorePanel.getByLabel('to', {exact: true});
+  const viewportWidth = await page.evaluate(() => document.documentElement.clientWidth);
   for (const input of [from, to]) {
     const box = await readBox(input);
     const panelBox = await readBox(scorePanel);
     expect(box.x).toBeGreaterThanOrEqual(panelBox.x);
     expect(box.x + box.width).toBeLessThanOrEqual(panelBox.x + panelBox.width);
+    expect(box.y).toBeGreaterThanOrEqual(panelBox.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(panelBox.y + panelBox.height);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewportWidth);
   }
+  await page.screenshot({path: testInfo.outputPath('columns-range.png'), fullPage: true});
   await from.fill('20');
   await to.fill('35');
   await to.press('Escape');
