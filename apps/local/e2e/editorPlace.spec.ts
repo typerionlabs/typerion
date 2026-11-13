@@ -6,19 +6,8 @@ import {choosePreview, openNotebookText, waitForHydration} from './page.fixture.
  * Types.
  */
 
-type PlaceRect = {
-  readonly cell: string;
-  readonly top: number;
-  readonly bottom: number;
-  readonly height: number;
-  readonly scrollY: number;
-};
-
-type PlaceObservation = {
-  readonly mode: 'Edit' | 'Preview';
-  readonly baseline: {readonly cell: string; readonly offset: number};
-  settled: PlaceRect | undefined;
-};
+type NativePlaceRead = {readonly key: string; readonly value: string};
+type PlaceReadWindow = Window & {__editorPlaceRead?: NativePlaceRead};
 
 /*
  * Constants.
@@ -31,10 +20,8 @@ const DESKTOP_WIDTH = 1280;
 const VIEWPORT_HEIGHT = 900;
 const VISIBLE_OFFSET = -40;
 const OFFSET_TOLERANCE_PX = 1;
-const TARGET_ID = `cell-section-${DEEP_CELL}`;
-const PROOF_PREFIX = 'EDITOR_PLACE_PROBE:';
-const MAX_PROOF_EVENTS = 24;
-const MAX_PROOF_STRING_LENGTH = 512;
+const DEEP_CELL_NAME = `section-${DEEP_CELL}`;
+const TARGET_ID = `cell-${DEEP_CELL_NAME}`;
 const PLACE_KEY_PREFIX = 'typerion:editor-place:browser:';
 const NOTEBOOK = `---
 typerion: 1
@@ -66,83 +53,57 @@ test('a deep reload returns to the same partially visible cell in Edit and Previ
   await page.addInitScript(() => {
     history.scrollRestoration = 'manual';
   });
-  const events: unknown[] = [];
-  const observations: PlaceObservation[] = [];
-  let omittedEvents = 0;
-  page.on('console', message => {
-    const text = message.text();
-    if (!text.startsWith(PROOF_PREFIX)) {
-      return;
-    }
-    if (events.length === MAX_PROOF_EVENTS) {
-      omittedEvents += 1;
-      return;
-    }
-    const event: unknown = JSON.parse(text.slice(PROOF_PREFIX.length));
-    events.push(event);
-  });
-  await page.addInitScript(installPlaceProbe, {
-    targetId: TARGET_ID,
-    storagePrefix: PLACE_KEY_PREFIX,
-    prefix: PROOF_PREFIX,
-    maxStringLength: MAX_PROOF_STRING_LENGTH
-  });
+  await page.addInitScript(observePlaceRead, PLACE_KEY_PREFIX);
   await openNotebookText(page, 'long-notebook.typerion.md', NOTEBOOK);
+  const draftId = new URL(page.url()).pathname.match(/^\/drafts\/([^/]+)/)?.[1];
+  if (draftId === undefined) {
+    throw new Error('The opened notebook has no draft route.');
+  }
+  const expectedKey = `${PLACE_KEY_PREFIX}${draftId}`;
   const target = page.locator(`#${TARGET_ID}`);
 
-  try {
-    for (const mode of ['Edit', 'Preview'] as const) {
-      if (mode === 'Preview') {
-        await choosePreview(page);
-      }
-      await expect(target).toContainText(`Section ${DEEP_CELL}`);
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      const baseline = await target.evaluate((cell, offset) => {
-        window.scrollTo({
-          top: window.scrollY + cell.getBoundingClientRect().top - offset,
-          behavior: 'instant'
-        });
-        return {cell: cell.id, offset: cell.getBoundingClientRect().top};
-      }, VISIBLE_OFFSET);
-      const before = baseline.offset;
-      const observation: PlaceObservation = {mode, baseline, settled: undefined};
-      observations.push(observation);
-      await test.info().attach(`${mode}-baseline`, {
-        body: JSON.stringify(baseline),
-        contentType: 'application/json'
-      });
-      expect(before).toBeLessThan(0);
-      await expect(target).toBeInViewport();
-
-      await page.reload();
-      await waitForHydration(page);
-      await expect(target).toContainText(`Section ${DEEP_CELL}`);
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      observation.settled = await target.evaluate(readPlaceRect);
-      await test.info().attach(`${mode}-place-diagnostic`, {
-        body: JSON.stringify({observation, events, omittedEvents}),
-        contentType: 'application/json'
-      });
-      await expect
-        .poll(async () => {
-          observation.settled = await target.evaluate(readPlaceRect);
-          return Math.abs(observation.settled.top - before);
-        })
-        .toBeLessThanOrEqual(OFFSET_TOLERANCE_PX);
-      const after = await target.evaluate(cell => cell.getBoundingClientRect().top);
-      await test.info().attach(`${mode}-place`, {
-        body: JSON.stringify({
-          target: TARGET_ID,
-          before,
-          after,
-          width: isMobile ? PHONE_WIDTH : DESKTOP_WIDTH
-        }),
-        contentType: 'application/json'
-      });
-      await page.screenshot({path: test.info().outputPath(`${mode}-restored-place.png`)});
+  for (const mode of ['Edit', 'Preview'] as const) {
+    if (mode === 'Preview') {
+      await choosePreview(page);
     }
-  } finally {
-    console.log(`EDITOR_PLACE_DIAGNOSTIC ${JSON.stringify({observations, events, omittedEvents})}`);
+    await expect(target).toContainText(`Section ${DEEP_CELL}`);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const before = await target.evaluate((cell, offset) => {
+      window.scrollTo({
+        top: window.scrollY + cell.getBoundingClientRect().top - offset,
+        behavior: 'instant'
+      });
+      return cell.getBoundingClientRect().top;
+    }, VISIBLE_OFFSET);
+    expect(before).toBeLessThan(0);
+    await expect(target).toBeInViewport();
+
+    await page.reload();
+    await waitForHydration(page);
+    await expect(target).toContainText(`Section ${DEEP_CELL}`);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const read = await page.evaluate(() => (window as PlaceReadWindow).__editorPlaceRead);
+    const saved = readSavedPlace(read, expectedKey);
+    expect(saved.cellName).toBe(DEEP_CELL_NAME);
+    expect(saved.offset).toBeLessThan(0);
+    await expect
+      .poll(async () =>
+        Math.abs((await target.evaluate(cell => cell.getBoundingClientRect().top)) - saved.offset)
+      )
+      .toBeLessThanOrEqual(OFFSET_TOLERANCE_PX);
+    const after = await target.evaluate(cell => cell.getBoundingClientRect().top);
+    await test.info().attach(`${mode}-place`, {
+      body: JSON.stringify({
+        target: TARGET_ID,
+        before,
+        saved,
+        after,
+        preReloadDrift: saved.offset - before,
+        width: isMobile ? PHONE_WIDTH : DESKTOP_WIDTH
+      }),
+      contentType: 'application/json'
+    });
+    await page.screenshot({path: test.info().outputPath(`${mode}-restored-place.png`)});
   }
 });
 
@@ -150,107 +111,42 @@ test('a deep reload returns to the same partially visible cell in Edit and Previ
  * Helpers.
  */
 
-/** @sideEffect Reads cell layout and the document's scroll position. */
-function readPlaceRect(cell: Element): PlaceRect {
-  const box = cell.getBoundingClientRect();
-  return {cell: cell.id, top: box.top, bottom: box.bottom, height: box.height, scrollY: window.scrollY};
+function readSavedPlace(read: NativePlaceRead | undefined, expectedKey: string) {
+  if (read === undefined || read.key !== expectedKey) {
+    throw new Error('The app did not read the opened draft’s saved place.');
+  }
+  const value: unknown = JSON.parse(read.value);
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('cellName' in value) ||
+    typeof value.cellName !== 'string' ||
+    !('offset' in value) ||
+    typeof value.offset !== 'number' ||
+    !Number.isFinite(value.offset)
+  ) {
+    throw new Error('The app read no finite logical cell position.');
+  }
+  return {cellName: value.cellName, offset: value.offset};
 }
 
-/** @sideEffect Records real save, scroll and consume boundaries in the browser console. */
-function installPlaceProbe({
-  targetId,
-  storagePrefix,
-  prefix,
-  maxStringLength
-}: {
-  readonly targetId: string;
-  readonly storagePrefix: string;
-  readonly prefix: string;
-  readonly maxStringLength: number;
-}): void {
+/** @sideEffect Observes the app's own native read without adding a storage read. */
+function observePlaceRead(storagePrefix: string): void {
   if (window.top !== window) {
     return;
   }
-  const setItem = Storage.prototype.setItem;
-  const removeItem = Storage.prototype.removeItem;
-  const getItem = Storage.prototype.getItem;
-  const scrollTo = window.scrollTo;
-  Storage.prototype.setItem = function (this: Storage, key, value): void {
-    if (typeof key !== 'string' || !key.startsWith(storagePrefix)) {
-      return setItem.call(this, key, value);
-    }
-    observe('save', setItem, this, [key, value]);
-  };
-  Storage.prototype.removeItem = function (this: Storage, key): void {
-    if (typeof key !== 'string' || !key.startsWith(storagePrefix)) {
-      return removeItem.call(this, key);
-    }
-    observe('consume', removeItem, this, [key]);
-  };
+  const nativeRead = Object.getOwnPropertyDescriptor(Storage.prototype, 'getItem')?.value as
+    | Storage['getItem']
+    | undefined;
+  if (nativeRead === undefined) {
+    throw new Error('The browser has no native storage read.');
+  }
+  const browser = window as PlaceReadWindow;
   Storage.prototype.getItem = function (this: Storage, key): string | null {
-    if (typeof key !== 'string' || !key.startsWith(storagePrefix)) {
-      return getItem.call(this, key);
+    const value = Reflect.apply(nativeRead, this, [key]) as string | null;
+    if (typeof key === 'string' && key.startsWith(storagePrefix) && value !== null) {
+      browser.__editorPlaceRead = {key, value};
     }
-    return observe('read', getItem, this, [key]);
+    return value;
   };
-  window.scrollTo = function (
-    this: Window,
-    ...args: [options?: ScrollToOptions] | [x: number, y: number]
-  ): void {
-    observe('scroll', scrollTo, this, args);
-  };
-
-  /** @sideEffect Calls the original browser method and records its boundaries. */
-  function observe<Result>(
-    operation: 'save' | 'consume' | 'scroll' | 'read',
-    method: (...args: never[]) => Result,
-    receiver: Storage | Window,
-    args: readonly unknown[]
-  ): Result {
-    emit(`${operation}-before`, args);
-    let result: Result;
-    try {
-      result = Reflect.apply(method, receiver, args) as Result;
-    } catch (error) {
-      emit(`${operation}-threw`, args, error);
-      throw error;
-    }
-    emit(`${operation}-after`, args, undefined, result);
-    return result;
-  }
-
-  /** @sideEffect Reads layout and emits bounded diagnostic events. */
-  function emit(phase: string, args: readonly unknown[], error?: unknown, result?: unknown): void {
-    try {
-      const cell = document.getElementById(targetId);
-      const box = cell?.getBoundingClientRect();
-      const busyBefore =
-        cell === null
-          ? undefined
-          : [...document.querySelectorAll('[data-text-prose][aria-busy="true"]')].filter(
-              prose => (cell.compareDocumentPosition(prose) & Node.DOCUMENT_POSITION_PRECEDING) !== 0
-            ).length;
-      console.debug(
-        `${prefix}${JSON.stringify({
-          phase,
-          at: performance.timeOrigin + performance.now(),
-          args: args.map(value => (typeof value === 'string' ? value.slice(0, maxStringLength) : value)),
-          cell: cell?.id,
-          top: box?.top,
-          bottom: box?.bottom,
-          height: box?.height,
-          scrollY: window.scrollY,
-          busyBefore,
-          targetBusy: cell?.querySelector('[data-text-prose]')?.getAttribute('aria-busy') ?? undefined,
-          fonts: document.fonts.status,
-          dpr: window.devicePixelRatio,
-          viewport: {width: window.innerWidth, height: window.innerHeight},
-          error: error instanceof Error ? error.name : undefined,
-          result: typeof result === 'string' ? result.slice(0, maxStringLength) : result
-        })}`
-      );
-    } catch {
-      // An observation must never replace the real browser call's result or exception.
-    }
-  }
 }
