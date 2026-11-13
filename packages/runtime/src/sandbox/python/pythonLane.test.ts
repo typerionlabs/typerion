@@ -636,6 +636,125 @@ __all__ = ['old_stopped', 'kept_result', 'answer']
   );
 
   test(
+    'late Python cleanup cannot change replacement views or controls',
+    async () => {
+      const runtime = startRuntime();
+      const initialValue = 2;
+      const keptValue = 4;
+      const changedValue = 7;
+      const changedKeptValue = 8;
+      const previous: RunCell = {
+        name: 'a',
+        language: 'python',
+        source: `import asyncio
+import builtins
+import typerion.input as ui
+from typerion.view import svg
+builtins._late_started = asyncio.Event()
+builtins._late_cleanup_started = asyncio.Event()
+builtins._late_release = asyncio.Event()
+builtins._late_rejected = []
+
+async def background():
+    builtins._late_started.set()
+    try:
+        await asyncio.Event().wait()
+    finally:
+        builtins._late_cleanup_started.set()
+        await builtins._late_release.wait()
+        try:
+            ui.slider(min=0, max=10, value=9, label='current A')
+        except RuntimeError:
+            builtins._late_rejected.append('control')
+        try:
+            svg('<svg><text>stale cleanup</text></svg>')
+        except RuntimeError:
+            builtins._late_rejected.append('view')
+
+builtins._late_task = asyncio.create_task(background())
+await builtins._late_started.wait()
+__all__ = []
+`
+      };
+      const kept: RunCell = {
+        name: 'b',
+        language: 'python',
+        source: `import typerion.input as ui
+from typerion.view import svg
+value = ui.slider(min=0, max=10, value=${keptValue}, label='kept B')
+svg(f'<svg><text>kept B {value}</text></svg>')
+__all__ = ['value']
+`
+      };
+      await runAndWait(runtime, [previous, kept]);
+      const current: RunCell = {
+        name: 'a',
+        language: 'python',
+        source: `import builtins
+import typerion.input as ui
+from typerion.view import svg
+await builtins._late_cleanup_started.wait()
+value = ui.slider(min=0, max=10, value=${initialValue}, label='current A')
+svg(f'<svg><text>current A {value}</text></svg>')
+__all__ = ['value']
+`
+      };
+      const replacedRun = runtime.host.run([current, kept], undefined, {execute: ['a']});
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === replacedRun);
+      expect(runtime.messages.findLast(message => readCellResult(message)?.name === 'a')).toMatchObject({
+        type: 'cell-finished',
+        display: {kind: 'svg', markup: `<svg><text>current A ${initialValue}</text></svg>`}
+      });
+      const boundary = runtime.messages.length;
+      const releasedRun = runtime.host.run(
+        [
+          current,
+          kept,
+          {
+            name: 'release',
+            language: 'python',
+            source: `import asyncio
+import builtins
+builtins._late_release.set()
+try:
+    await builtins._late_task
+except asyncio.CancelledError:
+    pass
+from cell.a import value as current_value
+from cell.b import value as kept_value
+control_rejected = 'control' in builtins._late_rejected
+view_rejected = 'view' in builtins._late_rejected
+__all__ = ['control_rejected', 'view_rejected', 'current_value', 'kept_value']
+`
+          }
+        ],
+        undefined,
+        {execute: ['release']}
+      );
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === releasedRun);
+      const results = runtime.messages.slice(boundary).flatMap(message => readCellResult(message) ?? []);
+      expect(results.map(result => result.name)).toEqual(['release']);
+      expect(readExports(results[0])).toEqual([
+        ['control_rejected', 'true'],
+        ['view_rejected', 'true'],
+        ['current_value', String(initialValue)],
+        ['kept_value', String(keptValue)]
+      ]);
+      runtime.host.setControl('a', 0, changedValue);
+      await runtime.waitFor(message => readExport(message, 'a', 'value') === String(changedValue));
+      expect(runtime.messages.findLast(message => readCellResult(message)?.name === 'a')).toMatchObject({
+        display: {kind: 'svg', markup: `<svg><text>current A ${changedValue}</text></svg>`}
+      });
+      runtime.host.setControl('b', 0, changedKeptValue);
+      await runtime.waitFor(message => readExport(message, 'b', 'value') === String(changedKeptValue));
+      expect(runtime.messages.findLast(message => readCellResult(message)?.name === 'b')).toMatchObject({
+        display: {kind: 'svg', markup: `<svg><text>kept B ${changedKeptValue}</text></svg>`}
+      });
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
     "send a line a background task prints to its own cell's log",
     async () => {
       const runtime = startRuntime();
