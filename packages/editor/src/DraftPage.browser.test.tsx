@@ -1709,7 +1709,11 @@ test('mode changes and a real side panel keep the fixed bar controls in place', 
   await edit.click();
   await expect.element(edit).toBeChecked();
   expectFixedBar();
+  await screen.getByRole('button', {name: CLOSE_PANEL_LABEL}).click();
+  await expect.element(screen.getByRole('region', {name: TOOLS_TITLE})).not.toBeInTheDocument();
+  expectFixedBar();
   await openToolsPanel(screen);
+  await expect.element(screen.getByRole('heading', {name: TOOLS_TITLE})).toHaveFocus();
   await userEvent.keyboard('{Escape}');
   await expect.element(screen.getByRole('region', {name: TOOLS_TITLE})).not.toBeInTheDocument();
   expectFixedBar();
