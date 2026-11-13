@@ -30,6 +30,7 @@ const WEBKIT_SUITES = [
 /** These suites must work without browser globals, including the file-naming helper. */
 const NODE_SUITES = [
   'src/DraftPage.test.tsx',
+  'src/EditorPlaceProvider.test.ts',
   'src/LibraryPage.test.tsx',
   'src/PageHeading.server.test.tsx',
   'src/dataGrid.test.ts',
@@ -56,6 +57,7 @@ const NODE_SUITES = [
   'src/cellStatus.test.ts',
   'src/runtimeDependencies.test.ts',
   'src/schemas/readerBuild.test.ts',
+  'src/lib/cellAnchor.test.ts',
   'src/lib/pageReload.test.ts',
   'src/lib/pageTitle.test.ts',
   'src/readerPage.test.ts',

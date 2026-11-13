@@ -14,6 +14,7 @@ import {createDraftReplacement} from '#/draftReplacement.ts';
 import {computeOpeningState, createDraftSaver, INACTIVE_DRAFT} from '#/draftSaver.ts';
 import type {DraftSaver, SaveState} from '#/draftSaver.ts';
 import {DraftTitleMenu} from '#/DraftTitleMenu.tsx';
+import {EditorPlaceProvider} from '#/EditorPlaceProvider.tsx';
 import {EditorProvider, useEditor} from '#/EditorProvider.tsx';
 import {createDraftHolds} from '#/lib/draftText.ts';
 import type {DraftHolds} from '#/lib/draftText.ts';
@@ -57,6 +58,7 @@ type DraftSessionLink = {
   readonly restore: NotebookRestore | undefined;
   /** The drafts the page's fields hold, which keep the editor from settling. */
   readonly holds: DraftHolds | undefined;
+  readonly editorPlaceKey: string | undefined;
 };
 
 // How an editor installs a newer version: the notebook's own access once its frame has it, what the next
@@ -109,7 +111,16 @@ const INSTALL_FAILED = "This page couldn't take in a change made elsewhere. Your
  */
 
 /** A notebook's editor, kept in `store`, which defaults to `host.store`. */
-export function DraftPage({id, store: providedStore}: {id: string; store?: NotebookStore}) {
+export function DraftPage({
+  id,
+  store: providedStore,
+  editorPlaceKey
+}: {
+  id: string;
+  store?: NotebookStore;
+  /** A caller-owned complete sessionStorage key. Omit it to disable remembered-place persistence. */
+  editorPlaceKey?: string;
+}) {
   const {host} = useApp();
   const store = providedStore ?? host.store;
   const pageId = useId();
@@ -121,7 +132,13 @@ export function DraftPage({id, store: providedStore}: {id: string; store?: Noteb
   }
   return (
     <EditorProvider key={owner.revision} holds={holds}>
-      <DraftPageContent id={id} store={store} pageId={pageId} ownerRevision={owner.revision} />
+      <DraftPageContent
+        id={id}
+        store={store}
+        editorPlaceKey={editorPlaceKey}
+        pageId={pageId}
+        ownerRevision={owner.revision}
+      />
     </EditorProvider>
   );
 }
@@ -129,11 +146,13 @@ export function DraftPage({id, store: providedStore}: {id: string; store?: Noteb
 function DraftPageContent({
   id,
   store,
+  editorPlaceKey,
   pageId,
   ownerRevision
 }: {
   id: string;
   store: NotebookStore;
+  editorPlaceKey: string | undefined;
   pageId: string;
   ownerRevision: number;
 }) {
@@ -189,6 +208,7 @@ function DraftPageContent({
       key={`${opening.data.id}:${opening.dataUpdatedAt}`}
       opening={opening.data}
       store={store}
+      editorPlaceKey={editorPlaceKey}
       holds={holds}
     />
   );
@@ -201,10 +221,12 @@ function DraftPageContent({
 function DraftSession({
   opening,
   store,
+  editorPlaceKey,
   holds
 }: {
   opening: NotebookOpening;
   store: NotebookStore;
+  editorPlaceKey: string | undefined;
   holds: DraftHolds | undefined;
 }) {
   const [current, setCurrent] = useState<{
@@ -258,7 +280,7 @@ function DraftSession({
       key={current.revision}
       opening={current.opening}
       store={store}
-      session={{install, following, restore: current.restore, holds}}
+      session={{install, following, restore: current.restore, holds, editorPlaceKey}}
     />
   );
 }
@@ -299,7 +321,7 @@ function DraftNotebook({
   opening,
   store,
   notebook,
-  session: {install, following, restore, holds}
+  session: {install, following, restore, holds, editorPlaceKey}
 }: {
   opening: NotebookOpening;
   store: NotebookStore;
@@ -428,47 +450,49 @@ function DraftNotebook({
   const takeTheirs = (): void =>
     takeSavedElsewhere({saveState, replaceSaved, store, saver, setProblem: setReplacementProblem});
   return (
-    <div ref={notebookRef} className={contents}>
-      <NotebookView
-        notebookId={opening.id}
-        notebookStore={store}
-        readOpeningVersion={saver.readVersion}
-        notebook={notebook}
-        restore={restore}
-        renderFrame={(frame, access) =>
-          renderDraftFrame(frame, access, {
-            id: opening.id,
-            store,
-            drafting: {save: saver.save, readSaved: saver.readSavedSnapshot, replaceSaved},
-            readLife: saver.readLife,
-            installer,
-            status: (
-              <SaveStatus
-                saveState={saveState}
-                notebookId={opening.id}
-                store={store}
-                confirmedAt={confirmedAt}
-              />
-            )
-          })
-        }
-        notices={
-          <DraftNotices
-            notebookId={opening.id}
-            store={store}
-            installOutcome={installOutcome}
-            slotRef={slotRef}
-            reloadRef={reloadRef}
-            saveState={saveState}
-            saver={saver}
-            title={notebook.title}
-            onTakeTheirs={takeTheirs}
-            replacementProblem={replacementProblem}
-          />
-        }
-        onEdit={installer.takeEdits(edit)}
-      />
-    </div>
+    <EditorPlaceProvider storageKey={editorPlaceKey} store={store} notebookId={opening.id} root={notebookRef}>
+      <div ref={notebookRef} className={contents}>
+        <NotebookView
+          notebookId={opening.id}
+          notebookStore={store}
+          readOpeningVersion={saver.readVersion}
+          notebook={notebook}
+          restore={restore}
+          renderFrame={(frame, access) =>
+            renderDraftFrame(frame, access, {
+              id: opening.id,
+              store,
+              drafting: {save: saver.save, readSaved: saver.readSavedSnapshot, replaceSaved},
+              readLife: saver.readLife,
+              installer,
+              status: (
+                <SaveStatus
+                  saveState={saveState}
+                  notebookId={opening.id}
+                  store={store}
+                  confirmedAt={confirmedAt}
+                />
+              )
+            })
+          }
+          notices={
+            <DraftNotices
+              notebookId={opening.id}
+              store={store}
+              installOutcome={installOutcome}
+              slotRef={slotRef}
+              reloadRef={reloadRef}
+              saveState={saveState}
+              saver={saver}
+              title={notebook.title}
+              onTakeTheirs={takeTheirs}
+              replacementProblem={replacementProblem}
+            />
+          }
+          onEdit={installer.takeEdits(edit)}
+        />
+      </div>
+    </EditorPlaceProvider>
   );
 }
 

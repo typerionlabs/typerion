@@ -110,6 +110,9 @@ While a notebook control is in use, output hosts keep their tallest height and t
 control in place. The reader's own scroll still moves it. Outputs settle back after release without
 stretching the sandboxed frame.
 
+A reload returns to the first visible cell and its offset in that tab. A cell fragment takes priority.
+When session storage is unavailable, navigation keeps the browser's normal behavior.
+
 `createBrowserStore` from `@typerionlabs/editor/app` also exposes `importAt(id, text)`, an insert-only
 import that keeps the exact source and supplied id. IDs are 16 characters drawn from lowercase letters
 and digits 2–7. Existing or retired identities, including a deletion awaiting completion, are refused.
@@ -292,6 +295,10 @@ the previous query and pending removal's UI effects.
 Pass a group's store to `<DraftPage id={id} store={group.store} />` when that route edits a different
 list. Opening, saving, recovery and draft actions stay in that store, even when another store has the
 same id. Omitting `store` uses `host.store`; changing it opens a new editor.
+
+To remember a draft's place, pass `editorPlaceKey`, a complete caller-owned `sessionStorage` key
+namespaced by owner, store and draft. The local route supplies its browser-local draft key. Hosts own
+their namespace and purge. Omit the key to disable place persistence without disabling cell links.
 
 `host.slots.notebookMenuActions(notebook, store, access)` supplies extra operations for both a notebook
 row and its title menu. It receives the notebook's `id` and current `title`, plus the store that owns it.
