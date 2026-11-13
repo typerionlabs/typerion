@@ -97,6 +97,8 @@ export default defineConfig({
       '@tanstack/hotkeys',
       'valibot',
       '@duckdb/duckdb-wasm',
+      '@typerionlabs/compiler > acorn',
+      '@typerionlabs/compiler > @typerionlabs/python > @lezer/python',
       '@typerionlabs/format > es-module-lexer/js'
     ]
   },
