@@ -552,6 +552,90 @@ raise ModuleNotFoundError('optional metadata', name='m' * ${MAX_TEXT_LENGTH + 1}
   );
 
   test(
+    'Python rerun cancels old tasks without cancelling kept work or its new body',
+    async () => {
+      const runtime = startRuntime();
+      const first: RunCell = {
+        name: 'a',
+        language: 'python',
+        source: `import asyncio
+import builtins
+builtins._rerun_a_started = asyncio.Event()
+builtins._rerun_a_stopped = asyncio.Event()
+
+async def background():
+    builtins._rerun_a_started.set()
+    try:
+        await asyncio.Event().wait()
+    finally:
+        builtins._rerun_a_stopped.set()
+
+builtins._rerun_a_task = asyncio.create_task(background())
+await builtins._rerun_a_started.wait()
+__all__ = []
+`
+      };
+      const kept: RunCell = {
+        name: 'b',
+        language: 'python',
+        source: `import asyncio
+import builtins
+label = 'kept B'
+builtins._rerun_b_started = asyncio.Event()
+builtins._rerun_b_release = asyncio.Event()
+
+async def background():
+    builtins._rerun_b_started.set()
+    await builtins._rerun_b_release.wait()
+    return 'kept B finished'
+
+builtins._rerun_b_task = asyncio.create_task(background())
+await builtins._rerun_b_started.wait()
+__all__ = ['label']
+`
+      };
+      await runAndWait(runtime, [first, kept]);
+      const boundary = runtime.messages.length;
+      const runId = runtime.host.run(
+        [
+          {
+            ...first,
+            source: `import asyncio
+import builtins
+from cell.b import label
+if builtins._rerun_a_task.cancelling() == 0:
+    raise AssertionError('Previous A task was not cancelled before the new body.')
+if builtins._rerun_b_task.done() or builtins._rerun_b_task.cancelling():
+    raise AssertionError('Rerunning A stopped kept B.')
+try:
+    await builtins._rerun_a_task
+except asyncio.CancelledError:
+    pass
+old_stopped = builtins._rerun_a_task.cancelled() and builtins._rerun_a_stopped.is_set()
+builtins._rerun_b_release.set()
+kept_result = await builtins._rerun_b_task
+answer = label + ': new A'
+__all__ = ['old_stopped', 'kept_result', 'answer']
+`
+          },
+          kept
+        ],
+        undefined,
+        {execute: ['a']}
+      );
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      const results = runtime.messages.slice(boundary).flatMap(message => readCellResult(message) ?? []);
+      expect(results.map(result => result.name)).toEqual(['a']);
+      expect(readExports(results[0])).toEqual([
+        ['old_stopped', 'true'],
+        ['kept_result', '"kept B finished"'],
+        ['answer', '"kept B: new A"']
+      ]);
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
     "send a line a background task prints to its own cell's log",
     async () => {
       const runtime = startRuntime();
