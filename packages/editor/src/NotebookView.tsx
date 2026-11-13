@@ -2022,11 +2022,12 @@ async function enterPreview(
   }
   rememberPreparedTemplates(cells, text.templates, page.templates.current);
   const plan = owner.latest?.plan;
+  const admission = plan?.kind === 'run' ? plan : plan?.admission;
   publish({
     cells,
     text,
     problems: readArticleProblems(cells, text, page.store.getState()),
-    imports: plan?.kind === 'run' ? plan.imports : undefined
+    imports: admission?.imports
   });
   page.setMode('read');
 }
