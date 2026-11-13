@@ -45,6 +45,7 @@ const NODE_SUITES = [
   'src/readerPreparation.test.ts',
   'src/savedInstall.test.ts',
   'src/ReadCodeBlock.server.test.tsx',
+  'src/state/cells.test.ts',
   'src/state/text.test.ts',
   'src/rLanguage.test.ts',
   'src/rPackageChecks.test.ts',
