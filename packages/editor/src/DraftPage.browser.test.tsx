@@ -76,6 +76,7 @@ const EDGE_SLOP_PX = 0.5;
 
 /** A wide window, where the bar's controls spread furthest apart. */
 const WIDE_VIEWPORT = {width: 1440, height: 800};
+const PANEL_BAR_VIEWPORT = {width: 1600, height: 900};
 
 /** A 320 px phone's width: the narrowest page left beside a docked panel. */
 const PAGE_BESIDE_PANEL_MIN_PX = 320;
@@ -1664,6 +1665,44 @@ for (const viewport of [BESIDE_SIDEBAR_VIEWPORT, WIDE_VIEWPORT]) {
   });
 }
 
+test('mode changes and a real side panel keep the fixed bar controls in place', async () => {
+  const screen = await renderBesidePanel(READING_TEXT, SANDBOX_ORIGIN);
+  await resizeViewport(PANEL_BAR_VIEWPORT.width, PANEL_BAR_VIEWPORT.height);
+  await expect.element(screen.getByText(PROSE, {exact: true})).toBeVisible();
+  const before = readFixedBarBoxes(screen.container);
+  const proseBefore = findProse(screen.container).getBoundingClientRect();
+  const expectFixedBar = () => {
+    expect(readFixedBarBoxes(screen.container)).toEqual(before);
+  };
+
+  await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+  expectFixedBar();
+  await screen.getByRole('radio', {name: 'Edit', exact: true}).click();
+  expectFixedBar();
+
+  const panel = await openToolsPanel(screen);
+  expectFixedBar();
+  const pushedProse = findProse(screen.container).getBoundingClientRect();
+  expect(pushedProse.left).toBeLessThan(proseBefore.left);
+  expect(pushedProse.right).toBeLessThanOrEqual(panel.getBoundingClientRect().left);
+  await page.screenshot();
+
+  await screen.getByRole('button', {name: CLOSE_PANEL_LABEL}).click();
+  await expect.element(screen.getByRole('region', {name: TOOLS_TITLE})).not.toBeInTheDocument();
+  expectFixedBar();
+  expect(findProse(screen.container).getBoundingClientRect().left).toBe(proseBefore.left);
+
+  await openToolsPanel(screen);
+  await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+  expectFixedBar();
+  await screen.getByRole('radio', {name: 'Edit', exact: true}).click();
+  expectFixedBar();
+  await openToolsPanel(screen);
+  await userEvent.keyboard('{Escape}');
+  await expect.element(screen.getByRole('region', {name: TOOLS_TITLE})).not.toBeInTheDocument();
+  expectFixedBar();
+});
+
 for (const {name, sidebar, width} of JUST_DOCKED) {
   test(`just wider than a sheet ${name} the page beside a panel stays a phone wide, and just narrower it's a sheet`, async () => {
     const screen = await renderBesidePanel(READING_TEXT, SANDBOX_ORIGIN);
@@ -1815,6 +1854,19 @@ function readBarLayout(bar: Element): {width: number; starts: number[]} {
       Math.round(control.getBoundingClientRect().left)
     )
   };
+}
+
+function readFixedBarBoxes(container: Element) {
+  const bar = page.elementLocator(findPageBar(container));
+  const controls = [
+    bar.getByRole('radiogroup', {name: 'Mode', exact: true}),
+    bar.getByRole('button', {name: TOOLS_LABEL, exact: true}),
+    bar.getByRole('button', {name: /^(Dark|Light) mode$/})
+  ];
+  return controls.map(control => {
+    const {x, y, width, height} = control.element().getBoundingClientRect();
+    return {x, y, width, height};
+  });
 }
 
 /** The opening paragraph, in whichever form the page draws it: Edit's rendered cell or Preview's article. */
