@@ -318,6 +318,110 @@ test(
 );
 
 test(
+  'definitions of data column and key reads focus the grid and column rename is refused',
+  async () => {
+    const notebook = `---
+typerion: 1
+title: Two stars
+summary: ''
+---
+
+\`\`\`csv {#measured key=name}
+name,kelvin
+Betelgeuse,3600
+Rigel,12100
+\`\`\`
+
+\`\`\`ts {#hot}
+import {byName} from 'cell:measured';
+export const hot = byName.Rigel.kelvin;
+\`\`\`
+`;
+    const host = createMemoryHost({
+      sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`,
+      notebooks: {stars: notebook}
+    });
+    const screen = await render(
+      <AppProvider host={host} queryClient={new QueryClient()}>
+        <DraftPage id="stars" />
+      </AppProvider>
+    );
+    await expect.element(screen.getByText('No type errors'), {timeout: TIMEOUT_MS}).toBeVisible();
+    const grid = screen.getByRole('grid', {name: 'Data of cell measured'});
+    await expect.element(grid, {timeout: TIMEOUT_MS}).toBeVisible();
+    const content = screen.container.querySelector<HTMLElement>(
+      '.cm-content[aria-label="Source of cell hot"]'
+    );
+    if (content === null) {
+      throw new Error('The hot cell must have a mounted source editor.');
+    }
+    const editor = EditorView.findFromDOM(content);
+    if (editor === null) {
+      throw new Error('The hot cell must have a CodeMirror view.');
+    }
+    const source = editor.state.doc.toString();
+    const header = grid.getByRole('columnheader', {name: /^kelvin/});
+    const key = grid.getByRole('gridcell', {name: 'Rigel', exact: true});
+
+    const clickWord = async (word: string): Promise<void> => {
+      const line = [...content.querySelectorAll<HTMLElement>('.cm-line')].find(element =>
+        element.textContent?.includes('byName.Rigel.kelvin')
+      );
+      if (line === undefined) {
+        throw new Error('The hot cell must display the data column read.');
+      }
+      const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        const index = node.textContent?.indexOf(word) ?? -1;
+        if (index === -1) {
+          continue;
+        }
+        const range = document.createRange();
+        range.setStart(node, index);
+        range.setEnd(node, index + word.length);
+        const box = range.getBoundingClientRect();
+        const lineBox = line.getBoundingClientRect();
+        await userEvent.click(line, {
+          position: {x: box.left + box.width / 2 - lineBox.left, y: box.top + box.height / 2 - lineBox.top}
+        });
+        return;
+      }
+      throw new Error(`No ${word} in the hot cell.`);
+    };
+
+    await clickWord('kelvin');
+    await userEvent.keyboard('{F12}');
+    await expect.element(header, {timeout: TIMEOUT_MS}).toHaveFocus();
+    await expect.element(header).toHaveAttribute('aria-selected', 'true');
+    await expect.element(header).toHaveAttribute('tabindex', '0');
+
+    await clickWord('Rigel');
+    await userEvent.keyboard('{F12}');
+    await expect.element(key, {timeout: TIMEOUT_MS}).toHaveFocus();
+    await expect.element(key).toHaveAttribute('aria-selected', 'true');
+    await expect.element(key).toHaveAttribute('tabindex', '0');
+
+    await clickWord('kelvin');
+    await userEvent.keyboard('{F2}');
+    const field = screen.getByRole('textbox', {name: 'Rename kelvin to'});
+    await expect.element(field).toBeVisible();
+    await userEvent.fill(field, 'temperature');
+    await userEvent.keyboard('{Enter}');
+    await expect.element(field, {timeout: TIMEOUT_MS}).toHaveAttribute('aria-invalid', 'true');
+    const description = field.element().getAttribute('aria-describedby');
+    const refusal = description === null ? null : document.getElementById(description);
+    if (refusal === null) {
+      throw new Error('The refused rename must describe how to rename the data column.');
+    }
+    await expect.element(refusal).toBeVisible();
+    await expect.element(field).toBeVisible();
+    expect(editor.state.doc.toString()).toBe(source);
+    await expect.element(header).toBeVisible();
+  },
+  TIMEOUT_MS
+);
+
+test(
   'a compiler data diagnostic reveals the actual typed CSV field',
   async () => {
     const notebook = NOTEBOOK.replace('key=name read=', 'key=name types=count:number read=');

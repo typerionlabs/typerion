@@ -3,6 +3,7 @@ import {listPythonExports, listRExports, R_ONLY} from '@typerionlabs/format/cell
 
 import {BUILT_IN_MODULE_TYPES} from '#/builtInModules.ts';
 import {compileDataCell} from '#/dataCells.ts';
+import type {DataCellOrigins} from '#/dataCells.ts';
 import {compileSqlCell} from '#/sqlCells.ts';
 import {compileTextCell} from '#/textCells.ts';
 import type {TextSourceSegment} from '#/textCells.ts';
@@ -42,8 +43,8 @@ export type ProgramCell = {
   readonly path: string;
   readonly emittedPath: string;
   /**
-   * How a module's diagnostics reach its cell. One in a data cell's module, or in a SQL cell's outside
-   * its imports, is Typerion's bug, since the cell's own checks word the real problems.
+   * How generated names reach authored source. A data diagnostic or a SQL diagnostic outside its
+   * imports is a compiler bug, since the cell's own checks report authoring errors.
    */
   readonly module:
     | {readonly kind: 'source'}
@@ -53,7 +54,7 @@ export type ProgramCell = {
         readonly mapping: readonly TextSourceSegment[];
         readonly imports: readonly string[];
       }
-    | {readonly kind: 'data'}
+    | {readonly kind: 'data'; readonly origins: DataCellOrigins}
     | {readonly kind: 'sql'; readonly importSpan: {readonly from: number; readonly to: number}};
 };
 
@@ -380,8 +381,8 @@ function computeProgramCell(
         problems: []
       };
     case 'data': {
-      const {typescript, problems} = compileDataCell(cell);
-      return {programCell: {...fields, module: {kind: 'data'}}, typescript, problems};
+      const {typescript, problems, origins} = compileDataCell(cell);
+      return {programCell: {...fields, module: {kind: 'data', origins}}, typescript, problems};
     }
     case 'sql': {
       const {typescript, importSpan} = compileSqlCell(cell.source, cell.columns, namesAbove);

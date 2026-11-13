@@ -15,6 +15,22 @@ type DerivedNames = {
   readonly keyLookup: string | undefined;
 };
 
+/** Quoted names and generated aliases point to whole CSV fields, not proportional character ranges. */
+export type DataCellOrigins = {
+  readonly mapping: readonly {
+    readonly from: number;
+    readonly to: number;
+    readonly field: CsvRecord[number];
+  }[];
+  readonly keyFields: ReadonlyMap<string, CsvRecord[number]> | undefined;
+};
+
+type DataWriter = {
+  readonly chunks: string[];
+  readonly mapping: DataCellOrigins['mapping'][number][];
+  offset: number;
+};
+
 /*
  * Constants.
  */
@@ -57,6 +73,7 @@ const TS_TYPE_BY_DATA_TYPE: Readonly<Record<DataColumnType, string>> = {
 export function compileDataCell(cell: DataCell): {
   readonly typescript: string;
   readonly problems: readonly SourceProblem[];
+  readonly origins: DataCellOrigins;
 } {
   const table = readDataTable(cell);
   const misfits = new Set(
@@ -72,30 +89,26 @@ export function compileDataCell(cell: DataCell): {
   const valuesByColumn = new Map(
     included
       .filter(column => column.role !== 'plain')
-      .map(column => [column, listDistinctValues(table, column)] as const)
+      .map(column => [column, collectDistinctFields(table, column)] as const)
   );
   const derived = claimDerivedNames(
     key,
     included.filter(column => column.role === 'set')
   );
-  const fields = included.map(column => {
-    // A blank key is the author's error, so a key's type stays its union. A blank checkbox is unchecked.
-    const isOptional = column.hasBlank && column.role !== 'key' && column.type !== 'boolean';
-    const blank = isOptional ? ' | undefined' : '';
-    const keyType = column.role === 'key' ? derived.types.get(column) : undefined;
-    const fieldType = keyType ?? computeFieldType(column, valuesByColumn.get(column));
-    return `readonly ${JSON.stringify(column.name)}: ${fieldType}${blank}`;
-  });
-  const keyed = key === undefined ? '' : writeKeyExports(key, derived);
-  const typescript = [
-    "import {table} from 'typerion:view';\n",
-    writeDerivedTypes(derived, valuesByColumn),
-    `export type ${ROW_TYPE} = {${fields.join('; ')}};\n`,
-    writeRowsExport(table, included, misfits),
-    `Object.defineProperty(${ROWS_EXPORT}, 'columnTypes', {value: ${JSON.stringify(columnTypes)}});\n`,
-    keyed,
-    `table(${ROWS_EXPORT});\n`
-  ].join('');
+  const writer: DataWriter = {chunks: [], mapping: [], offset: 0};
+  appendText(writer, "import {table} from 'typerion:view';\n");
+  writeDerivedTypes(writer, table, derived, valuesByColumn);
+  writeRowType(writer, table, included, derived, valuesByColumn);
+  appendText(writer, writeRowsExport(table, included, misfits));
+  appendText(
+    writer,
+    `Object.defineProperty(${ROWS_EXPORT}, 'columnTypes', {value: ${JSON.stringify(columnTypes)}});\n`
+  );
+  if (key !== undefined) {
+    writeKeyExports(writer, table, key, derived);
+  }
+  appendText(writer, `table(${ROWS_EXPORT});\n`);
+  const typescript = writer.chunks.join('');
   const problems = table.issues.map(({cell, span, severity, code, message}) => ({
     cell,
     span,
@@ -103,7 +116,11 @@ export function compileDataCell(cell: DataCell): {
     code,
     message
   }));
-  return {typescript, problems};
+  return {
+    typescript,
+    problems,
+    origins: {mapping: writer.mapping, keyFields: key === undefined ? undefined : valuesByColumn.get(key)}
+  };
 }
 
 /*
@@ -158,27 +175,74 @@ function claimDerivedNames(key: DataColumn | undefined, sets: readonly DataColum
   return {types, keyLookup};
 }
 
+/** @sideEffect Appends mapped declarations to the generated module. */
 function writeDerivedTypes(
+  writer: DataWriter,
+  table: DataTable,
   derived: DerivedNames,
-  valuesByColumn: ReadonlyMap<DataColumn, readonly string[]>
-): string {
-  return [...derived.types]
-    .map(
-      ([column, typeName]) =>
-        `/** A value of the column \`${column.name}\`. */\nexport type ${typeName} = ${computeFieldType(column, valuesByColumn.get(column))};\n`
-    )
-    .join('');
+  valuesByColumn: ReadonlyMap<DataColumn, ReadonlyMap<string, CsvRecord[number]>>
+): void {
+  for (const [column, typeName] of derived.types) {
+    appendText(writer, `/** A value of the column \`${column.name}\`. */\nexport type `);
+    appendField(writer, typeName, table.header[column.index]);
+    appendText(writer, ' = ');
+    writeFieldType(writer, column, valuesByColumn.get(column));
+    appendText(writer, ';\n');
+  }
 }
 
-/** The key's own type, where it has one, keeps the record's keys a union Python can read as a typed dict. */
-function writeKeyExports(key: DataColumn, derived: DerivedNames): string {
+/** @sideEffect Appends the row's mapped property declarations. */
+function writeRowType(
+  writer: DataWriter,
+  table: DataTable,
+  included: readonly DataColumn[],
+  derived: DerivedNames,
+  valuesByColumn: ReadonlyMap<DataColumn, ReadonlyMap<string, CsvRecord[number]>>
+): void {
+  appendText(writer, `export type ${ROW_TYPE} = {`);
+  for (const [index, column] of included.entries()) {
+    if (index > 0) {
+      appendText(writer, '; ');
+    }
+    appendText(writer, 'readonly ');
+    appendField(writer, JSON.stringify(column.name), table.header[column.index]);
+    appendText(writer, ': ');
+    const keyType = column.role === 'key' ? derived.types.get(column) : undefined;
+    if (keyType === undefined) {
+      writeFieldType(writer, column, valuesByColumn.get(column));
+    } else {
+      appendText(writer, keyType);
+    }
+    // Blank keys remain an authoring error, and blank checkboxes are unchecked.
+    if (column.hasBlank && column.role !== 'key' && column.type !== 'boolean') {
+      appendText(writer, ' | undefined');
+    }
+  }
+  appendText(writer, '};\n');
+}
+
+/**
+ * The key's own type keeps the record's keys a union Python can read as a typed dict.
+ * @sideEffect Appends mapped lookup declarations.
+ */
+function writeKeyExports(writer: DataWriter, table: DataTable, key: DataColumn, derived: DerivedNames): void {
   const propertyName = JSON.stringify(key.name);
   const keyType = derived.types.get(key) ?? `${ROW_TYPE}[${propertyName}]`;
-  const byKey = `/** Each key selects its original row object. */\nexport const ${KEY_LOOKUP} = Object.fromEntries(${ROWS_EXPORT}.map((row): readonly [${keyType}, ${ROW_TYPE}] => [row[${propertyName}], row])) as Readonly<Record<${keyType}, ${ROW_TYPE}>>;\n`;
+  appendText(writer, '/** Each key selects its original row object. */\nexport const ');
+  appendField(writer, KEY_LOOKUP, table.header[key.index]);
+  appendText(
+    writer,
+    ` = Object.fromEntries(${ROWS_EXPORT}.map((row): readonly [${keyType}, ${ROW_TYPE}] => [row[${propertyName}], row])) as Readonly<Record<${keyType}, ${ROW_TYPE}>>;\n`
+  );
   if (derived.keyLookup === undefined) {
-    return byKey;
+    return;
   }
-  return `${byKey}/** Each row by its \`${key.name}\`, the same lookup as \`${KEY_LOOKUP}\`. */\nexport const ${derived.keyLookup} = ${KEY_LOOKUP};\n`;
+  appendText(
+    writer,
+    `/** Each row by its \`${key.name}\`, the same lookup as \`${KEY_LOOKUP}\`. */\nexport const `
+  );
+  appendField(writer, derived.keyLookup, table.header[key.index]);
+  appendText(writer, ` = ${KEY_LOOKUP};\n`);
 }
 
 /**
@@ -225,16 +289,53 @@ function writeRows(
   return `[\n${literals.join(',\n')}\n];\n`;
 }
 
-function listDistinctValues(table: DataTable, column: DataColumn): readonly string[] {
-  return [...new Set(table.rows.map(row => row[column.index]?.value ?? ''))].filter(value => value !== '');
+function collectDistinctFields(table: DataTable, column: DataColumn): ReadonlyMap<string, CsvRecord[number]> {
+  const fields = new Map<string, CsvRecord[number]>();
+  for (const row of table.rows) {
+    const field = row[column.index];
+    if (field !== undefined && field.value !== '' && !fields.has(field.value)) {
+      fields.set(field.value, field);
+    }
+  }
+  return fields;
 }
 
-/** A key or set is spelled out as its values, so a hover shows them. */
-function computeFieldType(column: DataColumn, values: readonly string[] | undefined): string {
+/** @sideEffect Appends a type whose literal members retain their authored fields. */
+function writeFieldType(
+  writer: DataWriter,
+  column: DataColumn,
+  values: ReadonlyMap<string, CsvRecord[number]> | undefined
+): void {
   if (values === undefined) {
-    return TS_TYPE_BY_DATA_TYPE[column.type];
+    appendText(writer, TS_TYPE_BY_DATA_TYPE[column.type]);
+    return;
   }
-  return values.length === 0 ? 'never' : values.map(value => JSON.stringify(value)).join(' | ');
+  if (values.size === 0) {
+    appendText(writer, 'never');
+    return;
+  }
+  let separator = '';
+  for (const [value, field] of values) {
+    appendText(writer, separator);
+    appendField(writer, JSON.stringify(value), field);
+    separator = ' | ';
+  }
+}
+
+/** @sideEffect Advances the generated module's cursor. */
+function appendText(writer: DataWriter, text: string): void {
+  writer.chunks.push(text);
+  writer.offset += text.length;
+}
+
+/** @sideEffect Retains the whole authored field for this generated token. */
+function appendField(writer: DataWriter, text: string, field: CsvRecord[number] | undefined): void {
+  if (field === undefined) {
+    throw new Error('A generated data declaration has no authored CSV field.');
+  }
+  const from = writer.offset;
+  appendText(writer, text);
+  writer.mapping.push({from, to: writer.offset, field});
 }
 
 function writeValue(value: string, type: DataColumnType): string {

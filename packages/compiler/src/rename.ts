@@ -73,6 +73,9 @@ export function describeRenameRefusal(
   switch (target.kind) {
     case 'cell': {
       const cell = program.cells.find(candidate => candidate.name === target.cell);
+      if (cell?.module.kind === 'data') {
+        return describeExportRefusal(cell.name, program);
+      }
       return cell?.module.kind === 'source' || cell?.module.kind === 'text'
         ? undefined
         : "That name is defined outside a code cell, so it can't be renamed here.";

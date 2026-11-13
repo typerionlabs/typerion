@@ -1,3 +1,5 @@
+import {listTypeScriptImports} from '@typerionlabs/format/cells';
+
 import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {computeCellCompletions, computeResolvedCompletion} from '#/completion.ts';
@@ -341,13 +343,55 @@ function answerSignatureHelp(
     : computeCellSignatureHelp(help);
 }
 
-function answerDefinition(
-  {session, files, program, path, typescript}: QuestionContext,
-  offset: number
-): readonly DefinitionTarget[] {
-  return session
+function answerDefinition(context: QuestionContext, offset: number): readonly DefinitionTarget[] {
+  const {session, files, program, path, typescript} = context;
+  const targets = session
     .definition(path, computePosition(typescript, offset))
     .flatMap(location => computeDefinitionTarget(location, program, files) ?? []);
+  if (targets.some(target => target.kind !== 'declaration')) {
+    return targets;
+  }
+  const key = computeDataKeyDefinition(context, readWordAt(typescript, offset));
+  return key === undefined ? targets : [key];
+}
+
+/** A record key has no native declaration, so imported data cells retain its first authored field. */
+function computeDataKeyDefinition(
+  {cell, program}: QuestionContext,
+  word: string | undefined
+): DefinitionTarget | undefined {
+  if (word === undefined) {
+    return undefined;
+  }
+  const imports = readDefinitionImports(cell);
+  if (imports === undefined) {
+    return undefined;
+  }
+  for (const candidate of program.cells) {
+    if (candidate.module.kind !== 'data' || !imports.has(`cell:${candidate.name}`)) {
+      continue;
+    }
+    const field = candidate.module.origins.keyFields?.get(word);
+    if (field !== undefined) {
+      return {kind: 'cell', cell: candidate.name, from: field.from, to: field.to};
+    }
+  }
+  return undefined;
+}
+
+function readDefinitionImports(cell: ProgramCell): ReadonlySet<string> | undefined {
+  if (cell.module.kind === 'text') {
+    return new Set(cell.module.imports);
+  }
+  const parsed = listTypeScriptImports(cell.source);
+  if (parsed === undefined) {
+    return undefined;
+  }
+  const imports = new Set<string>();
+  for (const {specifier} of parsed) {
+    imports.add(specifier);
+  }
+  return imports;
 }
 
 /** @sideEffect Opens isolated native views to collect all authored references. */

@@ -157,6 +157,9 @@ or explicit type, or mark a key or fixed set. Checkbox columns accept checkbox w
 and `no`. Find searches the whole table, including rows outside the visible window. Diagnostics
 reveal their original CSV field.
 
+F12 on a column or key read in code selects its grid field. Symbol rename refuses a column change
+from code and directs you to its grid header.
+
 Use the cell's menu to import a CSV or TSV file to replace the table or append rows by column name.
 Export CSV in the same menu downloads the current table. Grid edits use normal checking, autosave
 and download. Unknown attributes, classes, read settings and front matter stay intact.

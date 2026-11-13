@@ -296,6 +296,80 @@ describe('answerLanguageQuestion', () => {
     ]);
   });
 
+  it('finds an imported data cell column and key in the CSV, and refuses to rename the column', async () => {
+    const notebook = readNotebook(`---
+typerion: 1
+title: 'Two stars'
+summary: ''
+---
+
+\`\`\`csv {#unread key=name}
+name,kelvin
+Rigel,9999
+\`\`\`
+
+\`\`\`csv {#measured key=name}
+name,kelvin
+Betelgeuse,3600
+Rigel,12100
+\`\`\`
+
+\`\`\`ts {#hot}
+import {byName} from 'cell:measured';
+export const hot = byName.Rigel.kelvin;
+\`\`\`
+`);
+    await buildNotebook(tools, notebook, resolveConstants);
+
+    const at = (text: string) => ({
+      notebook,
+      cell: 'hot',
+      offset: offsetAfter('hot', text, notebook) + 1
+    });
+    const column = offsetAfter('measured', 'name,', notebook);
+    const key = offsetAfter('measured', '\n', notebook) + 'Betelgeuse,3600\n'.length;
+
+    expect(ask(tools, {feature: 'definition', ...at('byName.Rigel.')})).toEqual([
+      {kind: 'cell', cell: 'measured', from: column, to: column + 'kelvin'.length}
+    ]);
+    expect(ask(tools, {feature: 'definition', ...at('byName.')})).toEqual([
+      {kind: 'cell', cell: 'measured', from: key, to: key + 'Rigel'.length}
+    ]);
+
+    const rename = ask(tools, {feature: 'rename', ...at('byName.Rigel.'), newName: 'temperature'});
+    expect(rename.kind).toBe('refused');
+  });
+
+  it('reveals the whole CSV field when a generated property escapes its header', async () => {
+    const header = '"temp ""K"""';
+    const notebook = readNotebook(`---
+typerion: 1
+title: 'Quoted field'
+summary: ''
+---
+
+\`\`\`csv {#measured key=name}
+name,${header}
+Rigel,12100
+\`\`\`
+
+\`\`\`ts {#hot}
+import {byName} from 'cell:measured';
+export const hot = byName.Rigel['temp "K"'];
+\`\`\`
+`);
+    await buildNotebook(tools, notebook, resolveConstants);
+    const from = offsetAfter('measured', 'name,', notebook);
+    expect(
+      ask(tools, {
+        feature: 'definition',
+        notebook,
+        cell: 'hot',
+        offset: offsetAfter('hot', "byName.Rigel['", notebook) + 1
+      })
+    ).toEqual([{kind: 'cell', cell: 'measured', from, to: from + header.length}]);
+  });
+
   it("finds a name's definition and uses across cells, in the source each was found in", async () => {
     await buildNotebook(tools, MIXED, resolveConstants);
 
