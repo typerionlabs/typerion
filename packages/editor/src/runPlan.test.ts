@@ -100,7 +100,7 @@ value = 1
 __all__ = ['value']
 \`\`\`
 
-\`\`\`ts {#pythonReader}
+\`\`\`ts {#python-reader}
 import {value} from 'cell:python';
 export const answer = value;
 \`\`\`
@@ -110,7 +110,7 @@ library(glue)
 value <- 1
 \`\`\`
 
-\`\`\`ts {#rReader}
+\`\`\`ts {#r-reader}
 import {value} from 'cell:r';
 export const answer = value;
 \`\`\`
@@ -473,11 +473,11 @@ test('new wheel bytes and interpreter package pins invalidate an unchanged Pytho
   };
   const wheelCheck = checkWith(NATIVE_SIGNATURE_JAVASCRIPT, [], undefined, newWheel);
   const wheelPlan = planRun(wheelCheck, NATIVE_SIGNATURE_NOTEBOOK, 'captured', {
-    cells: ['pythonReader'],
+    cells: ['python-reader'],
     lastRunSignatureByCell
   });
 
-  expect(wheelPlan).toMatchObject({kind: 'run', executed: ['python', 'pythonReader']});
+  expect(wheelPlan).toMatchObject({kind: 'run', executed: ['python', 'python-reader']});
   expect(
     planRun(wheelCheck, NATIVE_SIGNATURE_NOTEBOOK, 'captured', {
       cells: ['apart'],
@@ -493,10 +493,10 @@ test('new wheel bytes and interpreter package pins invalidate an unchanged Pytho
     checkWith(NATIVE_SIGNATURE_JAVASCRIPT, [], undefined, newInterpreterPin),
     NATIVE_SIGNATURE_NOTEBOOK,
     'captured',
-    {cells: ['pythonReader'], lastRunSignatureByCell: readSignatures(wheelPlan)}
+    {cells: ['python-reader'], lastRunSignatureByCell: readSignatures(wheelPlan)}
   );
 
-  expect(interpreterPlan).toMatchObject({kind: 'run', executed: ['python', 'pythonReader']});
+  expect(interpreterPlan).toMatchObject({kind: 'run', executed: ['python', 'python-reader']});
 });
 
 test('a changed CRAN archive pin invalidates an unchanged R input before its reader runs', () => {
@@ -518,11 +518,11 @@ test('a changed CRAN archive pin invalidates an unchanged R input before its rea
     }
   };
   const plan = planRun(check, repinned, 'captured', {
-    cells: ['rReader'],
+    cells: ['r-reader'],
     lastRunSignatureByCell: readSignatures(initial)
   });
 
-  expect(plan).toMatchObject({kind: 'run', executed: ['r', 'rReader']});
+  expect(plan).toMatchObject({kind: 'run', executed: ['r', 'r-reader']});
 });
 
 test('a Run of a cell nothing else reads, with every cell as it last ran, plans that cell alone', () => {

@@ -840,6 +840,9 @@ bytes, participate in the run signature. Run all executes every runnable cell ag
 R uses the notebook's direct and resolved CRAN pins, with direct pins taking precedence.
 Invalid R pins block the run and identify the refused field or limit.
 
+An R cell's exit ends its Typerion-owned SDK context. General R callbacks, including `later`
+callbacks, are not cancelled when the cell runs again.
+
 A cell-scoped run-stopping error holds that cell and its readers while independent cells run.
 Readers keep their last output and show `Waiting on <cell>`, shortened to `Held`, naming the nearest
 stopped input in notebook order. Execution after repair clears the wait. Notebook-wide errors still
