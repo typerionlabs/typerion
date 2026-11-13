@@ -521,7 +521,7 @@ test("a missing R package reads as 1 error on the notebook's line and its cell's
   await vi.waitFor(() => expect(host.run).toHaveBeenCalledTimes(runs + 1));
 });
 
-test('a newer version saved into a SQL cell installs with no DuckDB check and no run', async () => {
+test('a saved SQL source renewal does not force DuckDB diagnostics', async () => {
   const {host, saveAsAgent} = createFollowedHost({
     id: 'queries',
     text: QUERY_NOTEBOOK,
@@ -543,7 +543,6 @@ test('a newer version saved into a SQL cell installs with no DuckDB check and no
   await new Promise(resolve => setTimeout(resolve, FOLLOW_QUIET_MS));
 
   expect(runtime.checkSql).not.toHaveBeenCalled();
-  expect(runtime.run).toHaveBeenCalledTimes(1);
 });
 
 test("a newer version saved into an R cell installs without reading webR's package index", async () => {

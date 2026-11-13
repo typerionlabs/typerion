@@ -657,7 +657,7 @@ function checkWith(
   javascriptByCell: ReadonlyMap<string, string>,
   problems: readonly CompileProblem[],
   moduleUrlByPackage: ReadonlyMap<string, string> = new Map(),
-  pythonPackages: BuiltNotebook['pythonPackages'] = undefined
+  pythonPackages?: BuiltNotebook['pythonPackages']
 ): CheckOutcome {
   return {
     kind: 'checked',

@@ -98,14 +98,24 @@ export const cellsSlice = createSlice({
       }
     },
     /**
-     * A run started. Its payload names the cells edited while it waited for its check, whose marks stay,
-     * since the run doesn't hold those edits.
+     * Accepted execution clears only covered edits. A quiet subset preserves reports it cannot satisfy.
      */
-    runStarted: (state, action: PayloadAction<readonly string[]>) => {
-      state.runNotice = undefined;
+    runStarted: (
+      state,
+      action: PayloadAction<{
+        readonly edited: readonly string[];
+        readonly executed: readonly string[];
+        readonly report: 'reset' | 'preserve-unexecuted';
+      }>
+    ) => {
+      if (action.payload.report === 'reset') {
+        state.runNotice = undefined;
+      }
       for (const cell of Object.values(state.entities)) {
-        cell.isEditedSinceRun = action.payload.includes(cell.name);
-        cell.runBlock = undefined;
+        cell.isEditedSinceRun = action.payload.edited.includes(cell.name);
+        if (action.payload.report === 'reset' || action.payload.executed.includes(cell.name)) {
+          cell.runBlock = undefined;
+        }
       }
     },
     /** A run that did nothing, from a cell's Run, or with no `cellName`, from Run all. */

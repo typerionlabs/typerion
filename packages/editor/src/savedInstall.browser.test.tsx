@@ -78,12 +78,13 @@ const SLIDER_SOURCE = [
  */
 
 test(
-  'an in-place follow keeps untouched outputs and controls, reruns nothing, and Run then runs what changed',
+  'an in-place follow runs renewed cells and their readers while keeping untouched outputs and controls',
   async () => {
     const {store, saveAsAgent} = await renderFollowed([
       ['controls', SLIDER_SOURCE],
       ['unrelated', 'export const identity = crypto.randomUUID();'],
-      ['changed', 'export const value = 1;']
+      ['changed', 'export const value = 1;'],
+      ['reads-changed', "import {value} from 'cell:changed'; export const doubled = value * 2;"]
     ]);
     await waitForExport('controls', 'seen', '5');
     await waitForExport('changed', 'value', '1');
@@ -103,22 +104,16 @@ test(
 
     await expect.element(page.getByRole('article', {name: 'Cell added'})).toBeVisible();
     await expect.element(page.getByRole('textbox', {name: 'Title'})).toHaveValue('Followed, revised');
-    await expect.poll(() => checkIsEditedSinceRun('changed')).toBe(true);
-    await expect
-      .poll(() => page.getByRole('article', {name: 'Cell added'}).element().textContent)
-      .toContain('Not run');
+    await waitForExport('changed', 'value', '2');
+    await waitForExport('reads-changed', 'doubled', '4');
+    await waitForExport('added', 'extra', '3');
+    await expect.poll(() => checkIsEditedSinceRun('changed')).toBe(false);
     expect(readExportsGroup('unrelated')).toBe(untouchedOutput);
     expect(readExport('unrelated', 'identity')).toBe(identity);
-    expect(readExport('changed', 'value')).toBe('1');
     await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('7');
     expect(readExport('controls', 'seen')).toBe('7');
     await new Promise(resolve => setTimeout(resolve, SAVE_DELAY_MS * 2));
     expect(save).not.toHaveBeenCalled();
-
-    await pressRunAll();
-    await waitForExport('changed', 'value', '2');
-    await waitForExport('added', 'extra', '3');
-    await expect.poll(() => checkIsEditedSinceRun('changed')).toBe(false);
   },
   TEST_TIMEOUT_MS
 );
@@ -750,6 +745,7 @@ function RestoredPage({scrollY}: {scrollY: number}) {
       setSource: () => undefined,
       readSourcesView: () => undefined,
       noteCellsChange: () => undefined,
+      onRenewed: () => undefined,
       listRef,
       mode: 'edit',
       changeMode: () => undefined

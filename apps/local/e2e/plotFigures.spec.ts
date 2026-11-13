@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {expect, test} from '@playwright/test';
 import type {FrameLocator, Page} from '@playwright/test';
 
-import {gotoHydrated} from './page.fixture.ts';
+import {gotoHydrated, openNotebookText} from './page.fixture.ts';
 
 /*
  * Observable Plot through `chart`, as every other library: its marks' details under a mouse and the
@@ -97,6 +97,37 @@ chart(Plot.plot({
 \`\`\`
 `;
 
+const DATA_NOTEBOOK_TEXT = `---
+typerion: 1
+title: Planet moons
+---
+
+\`\`\`csv {#planets key=name types="moons:number"}
+name,moons
+Saturn,293
+\`\`\`
+
+\`\`\`ts {#moons}
+import * as Plot from '@observablehq/plot';
+import {rows} from 'cell:planets';
+import {chart} from 'typerion:view';
+
+chart(Plot.plot({marks: [Plot.barY(rows, {x: 'name', y: 'moons'}), Plot.text(rows, {x: 'name', y: 'moons', text: 'moons'})]}));
+\`\`\`
+
+\`\`\`ts {#lookup}
+import {byKey} from 'cell:planets';
+import {table} from 'typerion:view';
+
+table([{saturnMoons: byKey.Saturn.moons}]);
+\`\`\`
+
+\`\`\`toml {.lock}
+[npm]
+"@observablehq/plot" = "0.6.17"
+\`\`\`
+`;
+
 /*
  * Tests.
  */
@@ -153,6 +184,29 @@ test("a Plot figure shows its marks' details in the page's colors, and picks alo
   await contours.locator('[data-display]').focus();
   await page.keyboard.press('ArrowRight');
   await expect(contours.locator('[data-hover-said]')).toHaveText(/^Density: (4|6|8)\. [123] of 3\.$/);
+  expect([...externalFailures]).toEqual([]);
+});
+
+test('a data edit updates the chart and reader without Run', async ({page}) => {
+  test.setTimeout(CHART_LOAD_MS + 2 * RERUN_MS);
+  const externalFailures = await replayPlot(page);
+  await openNotebookText(page, 'planet-moons.typerion.md', DATA_NOTEBOOK_TEXT);
+  await runCell(page, 'moons');
+  const labels = figureOf(page, 'moons').locator('g[aria-label="text"] text');
+  await expect(labels).toContainText(['293'], {timeout: CHART_LOAD_MS});
+  await runCell(page, 'lookup');
+  const lookup = page.getByRole('table').filter({hasText: 'saturnMoons'});
+  await expect(lookup.getByRole('cell')).toHaveText(['293'], {timeout: RERUN_MS});
+  await expect(page.getByRole('button', {name: 'Run cell planets', exact: true})).toHaveCount(0);
+
+  const grid = page.getByRole('grid', {name: 'Data of cell planets'});
+  await grid.locator('[data-row="0"][data-column="1"]').dblclick();
+  await page.getByRole('textbox', {name: 'Value', exact: true}).fill('250');
+  await page.keyboard.press('Enter');
+
+  await expect(labels).toContainText(['250'], {timeout: RERUN_MS});
+  await expect(labels).not.toContainText(['293']);
+  await expect(lookup.getByRole('cell')).toHaveText(['250'], {timeout: RERUN_MS});
   expect([...externalFailures]).toEqual([]);
 });
 

@@ -123,10 +123,15 @@ import {css, cva} from '#styled-system/css/index.js';
 
 type CheckLine = {readonly text: string; readonly tone: 'muted' | 'ok' | 'error'};
 
-/** What started a run: a press of Run or Run all, or the notebook opening. */
-type RunTrigger = 'press' | 'load';
+/** Automatic changes stay quiet beside an explicit Run request. */
+type RunTrigger = 'press' | 'load' | 'edit';
 
-type RunRequest = {pressedIn: string | undefined; trigger: RunTrigger};
+type RunRequest = {
+  pressedIn: string | undefined;
+  trigger: RunTrigger;
+  /** Automatic targets accumulate beside the latest manual press. */
+  targets: Set<string>;
+};
 
 type NotebookCheck = {
   readonly notebook: Notebook;
@@ -145,6 +150,9 @@ type NotebookChecking = {
    */
   sharedNames: ReadonlyMap<string, readonly string[]>;
   timer: number | undefined;
+  dataRunTimer: number | undefined;
+  editedDataCellIds: Set<string>;
+  heldDataTargets: Set<string>;
   editCount: number;
   lastEditByCell: Map<string, number>;
   isOpen: boolean;
@@ -164,7 +172,8 @@ type StartCheckedRun = (
   checked: NotebookCheck,
   plan: RunPlan,
   sources: RunSources,
-  request: RunRequest
+  request: RunRequest,
+  pressedReason: string | undefined
 ) => void;
 
 type DraftObserver = {
@@ -277,6 +286,11 @@ type PresentationPage = {
 
 /** A pause in typing this long checks the notebook, so a burst of keys costs one check. */
 const CHECK_DELAY_MS = 250;
+
+/** A paste or quick edits share one data run after their last change. */
+const DATA_EDIT_RUN_DEBOUNCE_MS = 300;
+
+const NO_AUTOMATIC_TARGETS: readonly string[] = [];
 
 const NO_PROBLEMS: readonly CellProblem[] = [];
 const NO_RUN_SOURCES: RunSources = new Map();
@@ -539,6 +553,19 @@ export function NotebookView({
         sourcesRef.current.delete(cellName);
         templatesRef.current.delete(cellName);
         checkingRef.current.restoringCells.delete(cellName);
+        checkingRef.current.heldDataTargets.delete(cellName);
+        const pending = checkingRef.current.running;
+        pending?.targets.delete(cellName);
+        if (pending?.pressedIn === cellName) {
+          pending.pressedIn = undefined;
+          pending.trigger = 'edit';
+        }
+        const rows = readCurrentRows();
+        for (const cellId of checkingRef.current.editedDataCellIds) {
+          if (!rows?.some(row => row.id === cellId)) {
+            checkingRef.current.editedDataCellIds.delete(cellId);
+          }
+        }
         runs.update(current => removeRunCell(current, cellName));
         runtimeRef.current?.dropCells([cellName]);
       } else {
@@ -548,6 +575,7 @@ export function NotebookView({
     moveCellName: (from, to) => {
       moveKey(sourcesRef.current, from, to);
       moveKey(checkingRef.current.lastEditByCell, from, to);
+      moveRunTargetName(checkingRef.current, from, to);
       moveKey(templatesRef.current, from, to);
       checkingRef.current.restoringCells.delete(from);
       checkingRef.current.restoringCells.add(to);
@@ -570,11 +598,12 @@ export function NotebookView({
     onEdit(readNotebook);
   };
 
-  const startCheckedRun: StartCheckedRun = (checked, plan, sources, request) => {
+  const startCheckedRun: StartCheckedRun = (checked, plan, sources, request, pressedReason) => {
     const checking = checkingRef.current;
     const runtime = runtimeRef.current;
     const reason = computeBlockedReason(plan, runtime);
     const active = checking.running ?? request;
+    retainDataHeldTargets(checking, checked.notebook, plan, active);
     if (reason !== undefined) {
       if (active.trigger === 'press') {
         dispatch(runBlocked({cellName: active.pressedIn, reason}));
@@ -585,6 +614,9 @@ export function NotebookView({
       return;
     }
     startAdmittedRun(checked, plan, sources, active, runtime);
+    if (pressedReason !== undefined) {
+      dispatch(runBlocked({cellName: active.pressedIn, reason: pressedReason}));
+    }
   };
 
   /** @sideEffect Starts a run the check admitted, and records it unless the runtime refuses it. */
@@ -601,7 +633,6 @@ export function NotebookView({
     const retained = plan.cells.flatMap(cell =>
       !executed.has(cell.name) && selectCell(state, cell.name)?.isEditedSinceRun ? [cell.name] : []
     );
-    dispatch(runStarted([...retained, ...listCellsEditedSince(checking.lastEditByCell, checked.editCount)]));
     const restore = checking.restoreRuntime === runtime ? 'all' : checking.restoringCells;
     const previous = runs.read();
     const cells = restoreReaderState(runtime, plan.cells, previous, restore);
@@ -621,6 +652,17 @@ export function NotebookView({
     if (runId === undefined) {
       return;
     }
+    dispatch(
+      runStarted({
+        edited: [...retained, ...listCellsEditedSince(checking.lastEditByCell, checked.editCount)],
+        executed: plan.executed,
+        report:
+          active.trigger === 'edit' && (plan.satOut.length > 0 || plan.executed.length < plan.cells.length)
+            ? 'preserve-unexecuted'
+            : 'reset'
+      })
+    );
+    consumeDataTargets(checking, executed, readCurrentRows(), checked.editCount);
     runs.update(current => holdForErrors(current, plan.waitingOnByCell));
     const admitted = plan.cells.filter(cell => executed.has(cell.name));
     recordRunAdmission(checking, runtime, admitted, checked.editCount);
@@ -635,11 +677,23 @@ export function NotebookView({
   };
 
   /** A cell press replaces its changed inputs and readers. Run all deliberately replaces every body. */
-  const runNotebook = (pressedIn: string | undefined, trigger: RunTrigger): Promise<void> => {
+  const runNotebook = (
+    pressedIn: string | undefined,
+    trigger: RunTrigger,
+    targets: readonly string[] = NO_AUTOMATIC_TARGETS
+  ): Promise<void> => {
     const checking = checkingRef.current;
     const {openings} = checking;
     const wasPreparing = checking.running !== undefined;
-    const promise = requestNotebookRun(checking, pressedIn, trigger, checkNow, startCheckedRun, runs);
+    const promise = requestNotebookRun(
+      checking,
+      pressedIn,
+      trigger,
+      checkNow,
+      startCheckedRun,
+      runs,
+      targets
+    );
     if (!wasPreparing) {
       draft?.prepare(promise, () => checking.isOpen && checking.openings === openings);
     }
@@ -679,6 +733,7 @@ export function NotebookView({
       setSource,
       readSourcesView: sourceNavigation.readView,
       noteCellsChange,
+      onRenewed: names => void runNotebook(undefined, 'edit', names),
       listRef,
       mode,
       changeMode: presentation.onModeChange
@@ -722,6 +777,9 @@ export function NotebookView({
       onDataChange={(source, settings) => {
         dispatch(dataCellChanged({id: row.id, source, settings}));
         handleSourceChange(cell.name, source);
+        scheduleDataRun(checkingRef.current, row.id, readCurrentRows, names => {
+          void runNotebook(undefined, 'edit', names);
+        });
       }}
       onRevealProblem={problem => revealCell(cell.name, {from: problem.from, to: problem.to})}
       readSource={() => sourcesRef.current.get(cell.name) ?? cell.source}
@@ -1170,6 +1228,9 @@ function useNotebookLifetime(
       checking.latest = undefined;
       checking.running = undefined;
       window.clearTimeout(checking.timer);
+      window.clearTimeout(checking.dataRunTimer);
+      checking.editedDataCellIds.clear();
+      checking.heldDataTargets.clear();
       dispatch(notebookClosed());
     };
   }, [checkingRef, dispatch, editors]);
@@ -1291,16 +1352,46 @@ async function runCheckedNotebook(
   }
   const targets = readRunTargets(checking, request, runs);
   const plan = targets === 'every cell' ? full : planRun(outcome, checked.notebook, 'captured', targets);
-  startCheckedRun(checked, plan, sources, request);
+  const active = checking.running ?? request;
+  const pressedReason = computePressedRunReason(outcome, checked.notebook, plan, targets, active);
+  startCheckedRun(checked, plan, sources, request, pressedReason);
+}
+
+/** A held manual request keeps its refusal while automatic work still runs. */
+function computePressedRunReason(
+  outcome: CheckOutcome,
+  notebook: Notebook,
+  plan: RunPlan,
+  targets: RunTargets,
+  request: RunRequest
+): string | undefined {
+  if (
+    request.trigger !== 'press' ||
+    request.pressedIn === undefined ||
+    targets === 'every cell' ||
+    plan.kind !== 'run' ||
+    !plan.satOut.includes(request.pressedIn)
+  ) {
+    return undefined;
+  }
+  const pressed = planRun(outcome, notebook, 'captured', {
+    cells: [request.pressedIn],
+    lastRunSignatureByCell: targets.lastRunSignatureByCell
+  });
+  return pressed.kind === 'blocked' ? pressed.reason : undefined;
 }
 
 function readRunTargets(checking: NotebookChecking, request: RunRequest, runs: RunStore): RunTargets {
   const active = checking.running ?? request;
-  if (active.pressedIn === undefined) {
+  if (active.trigger !== 'edit' && active.pressedIn === undefined) {
     return 'every cell';
   }
+  const names = Array.from(active.targets);
+  if (active.pressedIn !== undefined && !active.targets.has(active.pressedIn)) {
+    names.push(active.pressedIn);
+  }
   return {
-    cells: [active.pressedIn],
+    cells: names,
     lastRunSignatureByCell: readPlannedSignatures(runs.read())
   };
 }
@@ -2039,16 +2130,113 @@ function changeRuntimePresentation(
   runtime.startCells(Array.from(owner.admittedNames));
 }
 
-/** @sideEffect Coalesces checks and presses into this opening's current run. */
+/** @sideEffect Keeps queued target identity attached to a renamed cell. */
+function moveRunTargetName(checking: NotebookChecking, from: string, to: string): void {
+  if (checking.heldDataTargets.delete(from)) {
+    checking.heldDataTargets.add(to);
+  }
+  const pending = checking.running;
+  if (pending?.targets.delete(from)) {
+    pending.targets.add(to);
+  }
+  if (pending?.pressedIn === from) {
+    pending.pressedIn = to;
+  }
+}
+
+/** @sideEffect Consumes only data edits covered by the accepted run's snapshot. */
+function consumeDataTargets(
+  checking: NotebookChecking,
+  executed: ReadonlySet<string>,
+  rows: readonly CellRow[] | undefined,
+  editCount: number
+): void {
+  for (const name of executed) {
+    checking.heldDataTargets.delete(name);
+  }
+  for (const row of rows ?? []) {
+    const name = row.cell.name;
+    if (executed.has(name) && (checking.lastEditByCell.get(name) ?? 0) <= editCount) {
+      checking.editedDataCellIds.delete(row.id);
+    }
+  }
+}
+
+/** @sideEffect Retains requests whose data blockers have not been repaired yet. */
+function retainDataHeldTargets(
+  checking: NotebookChecking,
+  notebook: Notebook,
+  plan: RunPlan,
+  request: RunRequest
+): void {
+  const isData = (name: string): boolean =>
+    notebook.cells.some(cell => cell.name === name && cell.language === 'data');
+  if (plan.kind === 'run') {
+    for (const name of plan.satOut) {
+      if (isData(plan.waitingOnByCell.get(name) ?? name)) {
+        checking.heldDataTargets.add(name);
+      }
+    }
+    return;
+  }
+  const cause = plan.cause;
+  if (cause?.kind !== 'type-errors' || !cause.cellNames.every(isData)) {
+    return;
+  }
+  if (request.trigger !== 'edit' && request.pressedIn === undefined) {
+    for (const cell of notebook.cells) {
+      checking.heldDataTargets.add(cell.name);
+    }
+    return;
+  }
+  for (const name of request.targets) {
+    checking.heldDataTargets.add(name);
+  }
+  if (request.pressedIn !== undefined) {
+    checking.heldDataTargets.add(request.pressedIn);
+  }
+}
+
+/** @sideEffect Runs all edited data cells and held targets after their shared pause. */
+function scheduleDataRun(
+  checking: NotebookChecking,
+  cellId: string,
+  readRows: () => readonly CellRow[] | undefined,
+  runTargets: (names: readonly string[]) => void
+): void {
+  if (!checking.isOpen) {
+    return;
+  }
+  checking.editedDataCellIds.add(cellId);
+  window.clearTimeout(checking.dataRunTimer);
+  checking.dataRunTimer = window.setTimeout(() => {
+    checking.dataRunTimer = undefined;
+    const names: string[] = [];
+    for (const row of readRows() ?? []) {
+      if (checking.editedDataCellIds.has(row.id) || checking.heldDataTargets.has(row.cell.name)) {
+        names.push(row.cell.name);
+      }
+    }
+    if (names.length > 0 && checking.isOpen) {
+      runTargets(names);
+    }
+  }, DATA_EDIT_RUN_DEBOUNCE_MS);
+}
+
+/** @sideEffect Coalesces automatic targets beside the latest explicit press. */
 function requestNotebookRun(
   checking: NotebookChecking,
   pressedIn: string | undefined,
   trigger: RunTrigger,
   checkNow: () => NotebookCheck,
   startCheckedRun: StartCheckedRun,
-  runs: RunStore
+  runs: RunStore,
+  targets: readonly string[]
 ): Promise<void> {
   if (checking.running !== undefined) {
+    for (const name of targets) {
+      checking.running.targets.add(name);
+    }
     if (trigger === 'press') {
       checking.running.pressedIn = pressedIn;
       checking.running.trigger = trigger;
@@ -2056,7 +2244,7 @@ function requestNotebookRun(
     return checking.running.promise;
   }
   const {openings} = checking;
-  const request = {pressedIn, trigger};
+  const request: RunRequest = {pressedIn, trigger, targets: new Set(targets)};
   const runChecked = (checked: NotebookCheck): Promise<void> =>
     runCheckedNotebook(checked, checking, openings, request, checkNow, startCheckedRun, runs);
   const checked =
@@ -2088,6 +2276,9 @@ function useNotebookOpening(notebook: Notebook) {
     latest: undefined,
     sharedNames: new Map(),
     timer: undefined,
+    dataRunTimer: undefined,
+    editedDataCellIds: new Set(),
+    heldDataTargets: new Set(),
     editCount: 0,
     lastEditByCell: new Map(),
     isOpen: true,

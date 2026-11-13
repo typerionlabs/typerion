@@ -183,6 +183,7 @@ function createPage(notebook: Notebook, store: 'open' | 'closed' = 'open') {
     setSource,
     readSourcesView: () => undefined,
     noteCellsChange,
+    onRenewed: vi.fn(),
     listRef: {current: null},
     mode: 'edit',
     changeMode: vi.fn()

@@ -38,6 +38,14 @@ vi.mock('#/textRendering.ts', {spy: true});
  * Types.
  */
 
+type CheckAnswer = Awaited<ReturnType<NotebookChecker['check']>>;
+
+type HeldCheck = {
+  readonly canHold: (notebook: Notebook) => boolean;
+  readonly release: Promise<CheckAnswer | undefined>;
+  readonly onAnswer: (answer: CheckAnswer) => void;
+};
+
 type RenameAnswer = Awaited<ReturnType<NotebookChecker['rename']>>;
 
 type HeldRename = {
@@ -60,6 +68,8 @@ const LOAD_TIMEOUT_MS = 30_000;
 const NATIVE_LOAD_TIMEOUT_MS = 150_000;
 const NATIVE_TEST_TIMEOUT_MS = 240_000;
 const TEST_TIMEOUT_MS = 60_000;
+const DATA_EDIT_PAUSE_MS = 300;
+const DATA_CHECK_REFUSAL = 'The checker stopped before the data run.';
 const CITATION_FOCUS_TIMEOUT_MS = 2_000;
 const METADATA_PUBLICATION_TIMEOUT_MS = 2_000;
 const LANGUAGE_FOCUS_TIMEOUT_MS = 5_000;
@@ -128,6 +138,7 @@ const SLIDER_SOURCE = [
   'export const seen = amount.get();'
 ].join('\n');
 
+const checkDelivery = vi.hoisted(() => ({current: undefined as HeldCheck | undefined}));
 const renameDelivery = vi.hoisted(() => ({current: undefined as HeldRename | undefined}));
 const checkMeasurements = vi.hoisted(() => ({current: undefined as CheckMeasurement[] | undefined}));
 
@@ -140,16 +151,25 @@ vi.mock('@typerionlabs/compiler/browser', async original => {
       return {
         ...checker,
         check: (...args: Parameters<NotebookChecker['check']>) => {
+          const held = checkDelivery.current;
+          const isHeld = held?.canHold(args[0]) ?? false;
+          if (isHeld) {
+            checkDelivery.current = undefined;
+          }
           const measurements = checkMeasurements.current;
-          if (measurements === undefined) {
+          if (measurements === undefined && !isHeld) {
             return checker.check(...args);
           }
           const startedAt = performance.now();
-          return checker.check(...args).then(outcome => {
-            if (outcome.kind === 'checked') {
+          return checker.check(...args).then(async outcome => {
+            if (measurements !== undefined && outcome.kind === 'checked') {
               measurements.push({notebook: args[0], durationMs: performance.now() - startedAt});
             }
-            return outcome;
+            if (!isHeld || held === undefined) {
+              return outcome;
+            }
+            held.onAnswer(outcome);
+            return (await held.release) ?? outcome;
           });
         },
         rename: (...args: Parameters<NotebookChecker['rename']>) => {
@@ -1824,9 +1844,388 @@ ${counted('apart')}
   TEST_TIMEOUT_MS
 );
 
+test(
+  'data edits coalesce their readers and recover a reader held by a misfit value',
+  async () => {
+    const screen = await renderRunnablePage(dataReadersNotebook());
+    await waitForExport('first-reader', 'value', '1');
+    await waitForExport('second-reader', 'value', '2');
+    for (const name of ['first-reader', 'second-reader', 'apart']) {
+      await waitForExport(name, 'runs', '1');
+    }
+    const firstGrid = screen.getByRole('grid', {name: 'Data of cell first-data'});
+    const secondGrid = screen.getByRole('grid', {name: 'Data of cell second-data'});
+    await expect.element(firstGrid, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect.element(secondGrid, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    try {
+      await editDataAmount(firstGrid, '3');
+      await editDataAmount(secondGrid, '4');
+      vi.advanceTimersByTime(DATA_EDIT_PAUSE_MS);
+    } finally {
+      vi.useRealTimers();
+    }
+    await waitForExport('first-reader', 'value', '3');
+    await waitForExport('second-reader', 'value', '4');
+    await waitForExport('first-reader', 'runs', '2');
+    await waitForExport('second-reader', 'runs', '2');
+    expect(readExport('apart', 'runs')).toBe('1');
+
+    await editDataAmount(firstGrid, 'heavy');
+    await expect
+      .element(readStatus('first-reader'), {timeout: LOAD_TIMEOUT_MS})
+      .toHaveAttribute('title', 'Waiting on first-data');
+    expect(readExport('first-reader', 'value')).toBe('3');
+    expect(readExport('first-reader', 'runs')).toBe('2');
+    expect(readExport('second-reader', 'runs')).toBe('2');
+    expect(readExport('apart', 'runs')).toBe('1');
+
+    await editDataAmount(firstGrid, '5');
+    await waitForExport('first-reader', 'value', '5');
+    await waitForExport('first-reader', 'runs', '3');
+    await expect
+      .element(readStatus('first-reader'))
+      .not.toHaveAttribute('title', expect.stringContaining('Waiting on'));
+    expect(readExport('second-reader', 'runs')).toBe('2');
+    expect(readExport('apart', 'runs')).toBe('1');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'repairing data resumes the held request with its newly edited non-data input',
+  async () => {
+    const screen = await renderRunnablePage(
+      notebookWithCell('upper', 'export const factor = 1;') +
+        `
+\`\`\`csv {#data types="amount:number"}
+name,amount
+first,1
+\`\`\`
+
+\`\`\`ts {#reader}
+import {factor} from 'cell:upper';
+import {rows} from 'cell:data';
+export const value = rows.reduce((sum, row) => sum + row.amount, 0) * factor;
+\`\`\`
+`
+    );
+    await waitForExport('upper', 'factor', '1');
+    await waitForExport('reader', 'value', '1');
+    const reader = screen.getByRole('article', {name: 'Cell reader'});
+    const grid = screen.getByRole('grid', {name: 'Data of cell data'});
+    await expect.element(grid, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await editDataAmount(grid, 'heavy');
+    await expect
+      .element(readStatus('reader'), {timeout: LOAD_TIMEOUT_MS})
+      .toHaveAttribute('title', 'Waiting on data');
+    await userEvent.click(page.getByRole('button', {name: 'Run cell reader', exact: true}));
+    await expect.element(reader.getByRole('alert')).toBeVisible();
+
+    await replaceSource('upper', 'export const factor = 2;');
+    expect(readExport('upper', 'factor')).toBe('1');
+    await editDataAmount(grid, '3');
+
+    await waitForExport('reader', 'value', '6');
+    await waitForExport('upper', 'factor', '2');
+    await expect.element(reader.getByRole('alert')).not.toBeInTheDocument();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a refused data run retains its queued edit until a later accepted data run',
+  async () => {
+    const refused = createDeferred<void>();
+    const screen = await renderObservedRunnablePage(dataReadersNotebook(), api => {
+      if (api.check.kind === 'crashed' && api.check.message === DATA_CHECK_REFUSAL && !api.run.isPreparing) {
+        refused.resolve();
+      }
+      return undefined;
+    });
+    await waitForExport('first-reader', 'value', '1');
+    await waitForExport('second-reader', 'value', '2');
+    await waitForExport('apart', 'runs', '1');
+    const held = holdDataCheck('first-data', 'first,3');
+    await queueDataEdit(screen.getByRole('grid', {name: 'Data of cell first-data'}), '3');
+    expect((await held.answer).kind).toBe('checked');
+    held.release({kind: 'crashed', message: DATA_CHECK_REFUSAL});
+    await refused.promise;
+    expect(readExport('first-reader', 'value')).toBe('1');
+    expect(readExport('second-reader', 'value')).toBe('2');
+
+    await editDataAmount(screen.getByRole('grid', {name: 'Data of cell second-data'}), '4');
+    await waitForExport('first-reader', 'value', '3');
+    await waitForExport('second-reader', 'value', '4');
+    await waitForExport('first-reader', 'runs', '2');
+    await waitForExport('second-reader', 'runs', '2');
+    expect(readExport('apart', 'runs')).toBe('1');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'pending data work follows a rename but never a removed cell name reused by a new owner',
+  async () => {
+    const phase = {current: 'warm' as 'warm' | 'removed'};
+    const cancelled = createDeferred<void>();
+    const screen = await renderObservedRunnablePage(dataReadersNotebook(), api => {
+      if (
+        phase.current === 'removed' &&
+        api.check.kind === 'checked' &&
+        api.check.errorCount === 0 &&
+        !api.run.isPreparing
+      ) {
+        cancelled.resolve();
+      }
+      return undefined;
+    });
+    await waitForExport('first-reader', 'value', '1');
+    await waitForExport('second-reader', 'value', '2');
+    await waitForExport('apart', 'runs', '1');
+    const renamed = holdDataCheck('first-data', 'first,3');
+    await queueDataEdit(screen.getByRole('grid', {name: 'Data of cell first-data'}), '3');
+    expect((await renamed.answer).kind).toBe('checked');
+    await renameCell('first-data', 'renamed-data');
+    renamed.release(undefined);
+    await waitForExport('first-reader', 'value', '3');
+    await waitForExport('first-reader', 'runs', '2');
+    expect(readExport('second-reader', 'runs')).toBe('1');
+    expect(readExport('apart', 'runs')).toBe('1');
+
+    const removed = holdDataCheck('renamed-data', 'first,5');
+    await queueDataEdit(screen.getByRole('grid', {name: 'Data of cell renamed-data'}), '5');
+    expect((await removed.answer).kind).toBe('checked');
+    await userEvent.click(page.getByRole('button', {name: 'Actions for cell renamed-data'}));
+    await userEvent.click(page.getByRole('menuitem', {name: 'Delete', exact: true}));
+    await userEvent.click(page.getByRole('menuitem', {name: 'Press again to delete', exact: true}));
+    await expect.element(page.getByRole('article', {name: 'Cell renamed-data'})).not.toBeInTheDocument();
+    await userEvent.click(page.getByRole('button', {name: 'Add a TypeScript cell'}));
+    const added = page.getByRole('article', {name: /^Cell cell-/});
+    await expect.element(added).toBeVisible();
+    const addedName = added.element().getAttribute('aria-label')!.slice('Cell '.length);
+    await replaceSource(
+      addedName,
+      "export const marker = 9;\nexport const rows = [{name: 'first', amount: 9}];"
+    );
+    await renameCell(addedName, 'renamed-data');
+    phase.current = 'removed';
+    removed.release(undefined);
+    await cancelled.promise;
+    expect(readExport('renamed-data', 'marker')).toBeUndefined();
+    expect(readExport('first-reader', 'value')).toBe('3');
+    expect(readExport('apart', 'runs')).toBe('1');
+
+    await editDataAmount(screen.getByRole('grid', {name: 'Data of cell second-data'}), '4');
+    await waitForExport('second-reader', 'value', '4');
+    await waitForExport('second-reader', 'runs', '2');
+    expect(readExport('renamed-data', 'marker')).toBeUndefined();
+    expect(readExport('first-reader', 'runs')).toBe('2');
+    expect(readExport('apart', 'runs')).toBe('1');
+    await userEvent.click(page.getByRole('button', {name: 'Run cell renamed-data', exact: true}));
+    await waitForExport('renamed-data', 'marker', '9');
+    await waitForExport('first-reader', 'value', '9');
+    await waitForExport('first-reader', 'runs', '3');
+    expect(readExport('apart', 'runs')).toBe('1');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a latest manual refusal remains visible while coalesced and later quiet data work runs',
+  async () => {
+    const screen = await renderRunnablePage(
+      dataReadersNotebook() + '\n```ts {#broken}\nexport const bad = ;\n```\n'
+    );
+    await waitForExport('first-reader', 'value', '1');
+    await waitForExport('second-reader', 'value', '2');
+    await waitForExport('apart', 'runs', '1');
+    const held = holdDataCheck('first-data', 'first,3');
+    await queueDataEdit(screen.getByRole('grid', {name: 'Data of cell first-data'}), '3');
+    expect((await held.answer).kind).toBe('checked');
+    await userEvent.click(page.getByRole('button', {name: 'Run cell broken', exact: true}));
+    await queueDataEdit(screen.getByRole('grid', {name: 'Data of cell second-data'}), '4');
+    held.release(undefined);
+
+    await waitForExport('first-reader', 'value', '3');
+    await waitForExport('second-reader', 'value', '4');
+    await waitForExport('first-reader', 'runs', '2');
+    await waitForExport('second-reader', 'runs', '2');
+    const report = screen.getByRole('article', {name: 'Cell broken'}).getByRole('alert');
+    await expect.element(report).toBeVisible();
+    expect(readExport('apart', 'runs')).toBe('1');
+
+    await editDataAmount(screen.getByRole('grid', {name: 'Data of cell first-data'}), '5');
+    await waitForExport('first-reader', 'value', '5');
+    await waitForExport('first-reader', 'runs', '3');
+    await expect.element(report).toBeVisible();
+    expect(readExport('second-reader', 'runs')).toBe('2');
+    expect(readExport('apart', 'runs')).toBe('1');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'deleting a pending manual target cancels that owner without running all or its reused name',
+  async () => {
+    const phase = {current: 'warm' as 'warm' | 'removed'};
+    const cancelled = createDeferred<void>();
+    const screen = await renderObservedRunnablePage(dataReadersNotebook(), api => {
+      if (
+        phase.current === 'removed' &&
+        api.check.kind === 'checked' &&
+        api.check.errorCount === 0 &&
+        !api.run.isPreparing
+      ) {
+        cancelled.resolve();
+      }
+      return undefined;
+    });
+    await waitForExport('first-reader', 'value', '1');
+    await waitForExport('second-reader', 'value', '2');
+    await waitForExport('apart', 'runs', '1');
+    const held = holdDataCheck('first-data', 'first,3');
+    await queueDataEdit(screen.getByRole('grid', {name: 'Data of cell first-data'}), '3');
+    expect((await held.answer).kind).toBe('checked');
+    await userEvent.click(page.getByRole('button', {name: 'Run cell first-reader', exact: true}));
+    await userEvent.click(page.getByRole('button', {name: 'Actions for cell first-reader'}));
+    await userEvent.click(page.getByRole('menuitem', {name: 'Delete', exact: true}));
+    await userEvent.click(page.getByRole('menuitem', {name: 'Press again to delete', exact: true}));
+    await expect.element(page.getByRole('article', {name: 'Cell first-reader'})).not.toBeInTheDocument();
+    await userEvent.click(page.getByRole('button', {name: 'Add a TypeScript cell'}));
+    const added = page.getByRole('article', {name: /^Cell cell-/});
+    await expect.element(added).toBeVisible();
+    const addedName = added.element().getAttribute('aria-label')!.slice('Cell '.length);
+    await replaceSource(addedName, 'export const marker = 9;');
+    await renameCell(addedName, 'first-reader');
+    phase.current = 'removed';
+    held.release(undefined);
+    await cancelled.promise;
+
+    expect(readExport('first-reader', 'marker')).toBeUndefined();
+    expect(readExport('second-reader', 'runs')).toBe('1');
+    expect(readExport('apart', 'runs')).toBe('1');
+    await userEvent.click(page.getByRole('button', {name: 'Run cell first-reader', exact: true}));
+    await waitForExport('first-reader', 'marker', '9');
+    expect(readExport('second-reader', 'runs')).toBe('1');
+    expect(readExport('apart', 'runs')).toBe('1');
+  },
+  TEST_TIMEOUT_MS
+);
+
 /*
  * Helpers.
  */
+
+/** @sideEffect Defers one real check answer across an edit or admission refusal. */
+function holdDataCheck(
+  cellName: string,
+  source: string
+): {
+  readonly answer: Promise<CheckAnswer>;
+  readonly release: (answer: CheckAnswer | undefined) => void;
+} {
+  const answer = createDeferred<CheckAnswer>();
+  const release = createDeferred<CheckAnswer | undefined>();
+  const held: HeldCheck = {
+    canHold: notebook => notebook.cells.some(cell => cell.name === cellName && cell.source.includes(source)),
+    release: release.promise,
+    onAnswer: answer.resolve
+  };
+  checkDelivery.current = held;
+  onTestFinished(() => {
+    if (checkDelivery.current === held) {
+      checkDelivery.current = undefined;
+    }
+    release.resolve(undefined);
+    vi.useRealTimers();
+  });
+  return {answer: answer.promise, release: release.resolve};
+}
+
+/** @sideEffect Advances the parent page's data pause while its real checker may remain deferred. */
+async function queueDataEdit(grid: Locator, value: string): Promise<void> {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  try {
+    await editDataAmount(grid, value);
+    vi.advanceTimersByTime(DATA_EDIT_PAUSE_MS);
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+function dataReadersNotebook(): string {
+  const counted = (name: string) =>
+    [
+      'const scope = globalThis as typeof globalThis & {bodies?: Record<string, number>};',
+      'const bodies = (scope.bodies ??= {});',
+      `export const runs = (bodies[${JSON.stringify(name)}] = (bodies[${JSON.stringify(name)}] ?? 0) + 1);`
+    ].join('\n');
+  return `---
+typerion: 1
+title: 'Data readers'
+summary: ''
+---
+
+\`\`\`csv {#first-data types="amount:number"}
+name,amount
+first,1
+\`\`\`
+
+\`\`\`csv {#second-data types="amount:number"}
+name,amount
+second,2
+\`\`\`
+
+\`\`\`ts {#first-reader}
+import {rows} from 'cell:first-data';
+${counted('first-reader')}
+export const value = rows.reduce((sum, row) => sum + row.amount, 0);
+\`\`\`
+
+\`\`\`ts {#second-reader}
+import {rows} from 'cell:second-data';
+${counted('second-reader')}
+export const value = rows.reduce((sum, row) => sum + row.amount, 0);
+\`\`\`
+
+\`\`\`ts {#apart}
+${counted('apart')}
+\`\`\`
+`;
+}
+
+/** @sideEffect Renders a real runtime and observes its public draft readiness. */
+function renderObservedRunnablePage(
+  text: string,
+  onDraft: NonNullable<NonNullable<EditorHost['slots']>['draftAction']>
+): ReturnType<typeof render> {
+  const memory = createMemoryHost({
+    sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`,
+    notebooks: {runnable: text}
+  });
+  const host: EditorHost = {...memory, slots: {draftAction: onDraft}};
+  return render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <DraftPage id="runnable" />
+    </AppProvider>
+  );
+}
+
+/** @sideEffect Edits the amount field through its real grid editor. */
+async function editDataAmount(grid: Locator, value: string): Promise<void> {
+  const cell = grid.element().querySelector<HTMLElement>('[data-row="0"][data-column="1"]');
+  if (cell === null) {
+    throw new Error('The data grid must contain its amount field.');
+  }
+  await userEvent.dblClick(cell);
+  await userEvent.fill(page.getByRole('textbox', {name: 'Value', exact: true}), value);
+  await userEvent.keyboard('{Enter}');
+}
 
 function readRunStamp(): string | undefined {
   return page.getByRole('region', {name: 'Output of cell greet'}).element().textContent.match(RUN_STAMP)?.[0];

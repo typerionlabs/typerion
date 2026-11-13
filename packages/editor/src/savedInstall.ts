@@ -49,6 +49,8 @@ export type InstallPage = {
   readonly readSourcesView: () => CellSourceView | undefined;
   /** Checks the notebook once typing would pause, and saves it. */
   readonly noteCellsChange: () => void;
+  /** Runs executable renewals only after the complete saved install commits. */
+  readonly onRenewed: (cellNames: readonly string[]) => void;
   readonly listRef: RefObject<HTMLElement | null>;
   readonly mode: NotebookMode;
   readonly changeMode: (mode: NotebookMode) => void;
@@ -84,6 +86,7 @@ type InstallPlan = {
   readonly fields: readonly FieldAction[];
   readonly replaced: readonly {readonly row: CellRow; readonly source: string}[];
   readonly added: readonly Cell[];
+  readonly renewed: readonly string[];
   /** The saved order, or `undefined` when the rows will already be in it. */
   readonly order: readonly string[] | undefined;
   /** The notebook's own fields that changed, and its Sources text when that changed. */
@@ -226,16 +229,23 @@ function planInstall(
   const order = saved.cells.map(cell => cell.name);
   const orderAfterAdding = [...kept.map(row => row.cell.name), ...changes.added.map(cell => cell.name)];
   const isInOrder = orderAfterAdding.every((name, index) => name === order[index]);
+  const fields = changes.refielded.flatMap(cell => planFields(byName.get(cell.name), cell));
+  const renewed = new Set([
+    ...changes.replaced.keys(),
+    ...changes.added.map(cell => cell.name),
+    ...fields.flatMap(action => (cellFieldsChanged.match(action) ? [action.payload.cell.name] : []))
+  ]);
   return {
     dropped: rows
       .filter(row => changes.removed.has(row.cell.name))
       .map(row => ({row, isRecast: savedNames.has(row.cell.name)})),
-    fields: changes.refielded.flatMap(cell => planFields(byName.get(cell.name), cell)),
+    fields,
     replaced: [...changes.replaced].flatMap(([cellName, source]) => {
       const row = byName.get(cellName);
       return row === undefined ? [] : [{row, source}];
     }),
     added: changes.added,
+    renewed: Array.from(renewed),
     order: isInOrder ? undefined : order,
     notebook: planNotebookFields(live, saved, changes.removed),
     focus: planFocus(live.cells, savedNames, changes.removed, focused)
@@ -256,6 +266,9 @@ function commitInstall(page: InstallPage, plan: InstallPlan): void {
     installReferences(page, plan.notebook.references);
   }
   page.noteCellsChange();
+  if (plan.renewed.length > 0) {
+    page.onRenewed(plan.renewed);
+  }
   if (plan.focus !== undefined) {
     passFocus(page, plan.focus);
   }
