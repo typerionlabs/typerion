@@ -681,8 +681,7 @@ function readLink(trace: DrawnTrace, point: HoveredPoint): DrawnFlow['link'] {
       readonly value?: ArrayLike<unknown>;
     };
   };
-  const rawIndex = point.pointNumber ?? point.pointIndex;
-  const index = typeof rawIndex === 'number' ? rawIndex : 0;
+  const index = readFlowIndex(point);
   const link = flows.link;
   const labels = flows.node?.label;
   return {
@@ -690,6 +689,11 @@ function readLink(trace: DrawnTrace, point: HoveredPoint): DrawnFlow['link'] {
     target: readFlowEnd(point.target?.label, labels, link?.target, index),
     value: point.value ?? link?.value?.[index]
   };
+}
+
+function readFlowIndex(point: HoveredPoint): number {
+  const index = point.pointNumber ?? point.pointIndex;
+  return typeof index === 'number' ? index : 0;
 }
 
 function readFlowLabel(labels: ArrayLike<unknown> | undefined, at: unknown): unknown {
