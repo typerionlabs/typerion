@@ -35,7 +35,8 @@ const editorPlaceSchema = v.strictObject({
  * Inferred types.
  */
 
-type EditorPlace = v.InferOutput<typeof editorPlaceSchema>;
+/** A cell's logical reload position, measured from the viewport top. */
+export type EditorPlace = v.InferOutput<typeof editorPlaceSchema>;
 
 /*
  * Components.

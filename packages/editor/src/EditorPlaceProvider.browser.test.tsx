@@ -3,6 +3,7 @@ import {afterEach, expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 
 import {EditorPlaceProvider} from '#/EditorPlaceProvider.tsx';
+import type {EditorPlace} from '#/EditorPlaceProvider.tsx';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
 import {useCellAnchor} from '#/lib/cellAnchor.ts';
 import type {NotebookStore} from '#/types/host.ts';
@@ -18,7 +19,7 @@ const ORIGINAL_ADDRESS = location.href;
 const VIEWPORT_HEIGHT = 500;
 const CELL_HEIGHT = 700;
 const PARTIAL_OFFSET = 48;
-const SAVED_PLACE = JSON.stringify({cellName: 'second', offset: -PARTIAL_OFFSET});
+const SAVED_PLACE = JSON.stringify({cellName: 'second', offset: -PARTIAL_OFFSET} satisfies EditorPlace);
 
 /*
  * Tests.
