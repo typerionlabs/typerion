@@ -12,28 +12,32 @@ import {computeWheelHint} from '#/sandbox/gestureHint.ts';
  * Types.
  */
 
-/** A drawn cartesian axis, as plotly.js keeps it on the plot. */
-type PlotlyAxis = {
-  readonly range: readonly [unknown, unknown];
-  readonly fixedrange?: boolean;
-  readonly _name: string;
-  readonly _offset: number;
-  readonly _length: number;
-  readonly r2l: (value: unknown) => number;
-  readonly l2r: (value: number) => unknown;
-};
-
-type Subplot = {readonly xaxis: PlotlyAxis; readonly yaxis: PlotlyAxis};
-
 type Eye = {readonly x: number; readonly y: number; readonly z: number};
 
 /** The plot plotly.js drew into, with the layout it drew. */
 export type PlotlyElement = HTMLElement & {
   readonly _fullLayout: Readonly<Record<string, unknown>> & {
     readonly dragmode: unknown;
-    readonly _plots?: Readonly<Record<string, Subplot>>;
+    readonly _plots?: Readonly<
+      Record<
+        string,
+        {
+          readonly [key in 'xaxis' | 'yaxis']: {
+            readonly range: readonly [unknown, unknown];
+            readonly fixedrange?: boolean;
+            readonly _name: string;
+            readonly _offset: number;
+            readonly _length: number;
+            readonly r2l: (value: unknown) => number;
+            readonly l2r: (value: number) => unknown;
+          };
+        }
+      >
+    >;
   };
 };
+
+type PlotlyAxis = NonNullable<PlotlyElement['_fullLayout']['_plots']>[string]['xaxis'];
 
 export type PlotlyRelayout = (
   plot: HTMLElement,
@@ -148,26 +152,55 @@ export function attachPlotlyGestures(
   // Two fingers are the gestures' own, and so is one over a 3D scene the reader hasn't put in a mode,
   // whose camera would otherwise take the page's scroll. plotly.js never sees those touches, so it
   // can't read two fingers as a double tap, which resets the zoom.
-  const checkIsOwn = (event: TouchEvent): boolean =>
-    event.touches.length >= 2 || state.pinch !== undefined || checkIsResting3d(plot);
-
-  const handleTouchStart = (event: TouchEvent): void => {
-    if (checkIsOwn(event)) {
+  const stopOwnTouch = (event: TouchEvent): void => {
+    if (event.touches.length >= 2 || state.pinch !== undefined || checkIsResting3d(plot)) {
       event.stopPropagation();
     }
+  };
+
+  const startPinch = (event: TouchEvent): void => {
+    if (state.press?.isBrushing) {
+      endBrush(state.press, state.press.x, state.press.y);
+    }
+    cancelPress();
+    state.pinch = undefined;
+    const center = midpoint(event.touches);
+    const zoom = readZoomStart(plot, center);
+    if (zoom !== undefined) {
+      state.pinch = {zoom, distance: spread(event.touches), ...center};
+      event.preventDefault();
+    }
+  };
+
+  const movePress = (event: TouchEvent, press: Press, touch: Touch): void => {
+    if (press.isBrushing) {
+      event.preventDefault();
+      if (press.isStarted) {
+        plot.ownerDocument.dispatchEvent(toMouse('mousemove', touch.clientX, touch.clientY));
+      }
+      return;
+    }
+    if (Math.hypot(touch.clientX - press.x, touch.clientY - press.y) > PRESS_SLOP) {
+      clearTimeout(press.timer);
+      if (!press.isHinted) {
+        press.isHinted = true;
+        showHint(TWO_FINGER_HINT);
+      }
+    }
+  };
+
+  const finishPress = (event: TouchEvent, press: Press): void => {
+    if (press.isBrushing) {
+      const touch = event.changedTouches[0];
+      endBrush(press, touch?.clientX ?? press.x, touch?.clientY ?? press.y);
+    }
+    cancelPress();
+  };
+
+  const handleTouchStart = (event: TouchEvent): void => {
+    stopOwnTouch(event);
     if (event.touches.length === 2) {
-      if (state.press?.isBrushing) {
-        endBrush(state.press, state.press.x, state.press.y);
-      }
-      cancelPress();
-      state.pinch = undefined;
-      const zoom = readZoomStart(plot, midpoint(event.touches));
-      if (zoom !== undefined) {
-        state.pinch = {zoom, distance: spread(event.touches), ...midpoint(event.touches)};
-      }
-      if (state.pinch !== undefined) {
-        event.preventDefault();
-      }
+      startPinch(event);
       return;
     }
     // A mode the reader picked in the mode bar takes one finger as Plotly's own, and a chart with no
@@ -190,9 +223,7 @@ export function attachPlotlyGestures(
   };
 
   const handleTouchMove = (event: TouchEvent): void => {
-    if (checkIsOwn(event)) {
-      event.stopPropagation();
-    }
+    stopOwnTouch(event);
     if (state.pinch !== undefined && event.touches.length === 2) {
       event.preventDefault();
       schedule(computePinchUpdate(state.pinch, event.touches, plot));
@@ -202,39 +233,18 @@ export function attachPlotlyGestures(
     if (state.press === undefined || touch === undefined) {
       return;
     }
-    if (state.press.isBrushing) {
-      // The page stays put under a finger that brushes.
-      event.preventDefault();
-      if (state.press.isStarted) {
-        plot.ownerDocument.dispatchEvent(toMouse('mousemove', touch.clientX, touch.clientY));
-      }
-      return;
-    }
-    // A finger that moves before its press settles is scrolling the page.
-    if (Math.hypot(touch.clientX - state.press.x, touch.clientY - state.press.y) > PRESS_SLOP) {
-      clearTimeout(state.press.timer);
-      if (!state.press.isHinted) {
-        state.press.isHinted = true;
-        showHint(TWO_FINGER_HINT);
-      }
-    }
+    movePress(event, state.press, touch);
   };
 
   const handleTouchEnd = (event: TouchEvent): void => {
-    if (checkIsOwn(event)) {
-      event.stopPropagation();
-    }
+    stopOwnTouch(event);
     if (event.touches.length < 2) {
       state.pinch = undefined;
     }
     if (event.touches.length > 0 || state.press === undefined) {
       return;
     }
-    const touch = event.changedTouches[0];
-    if (state.press.isBrushing) {
-      endBrush(state.press, touch?.clientX ?? state.press.x, touch?.clientY ?? state.press.y);
-    }
-    cancelPress();
+    finishPress(event, state.press);
   };
 
   // The wheel is the page's or the gestures', never plotly.js's, whose 3D camera would take a plain

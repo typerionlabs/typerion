@@ -21,7 +21,7 @@ import {
   setPlotGrowth,
   readAuthoredLayout
 } from '#/sandbox/display/plotlyModel.ts';
-import type {ChartLook} from '#/sandbox/display/plotlyModel.ts';
+import type {ChartLook, PlotlyLayout} from '#/sandbox/display/plotlyModel.ts';
 import {attachPlotlyPicking} from '#/sandbox/display/plotlyPicking.ts';
 import type {PlottedElement} from '#/sandbox/display/plotlyPicking.ts';
 import {attachPointPicking} from '#/sandbox/display/pointPicking.ts';
@@ -35,12 +35,12 @@ import type {FrameTheme} from '#/schemas/messages.ts';
  * Types.
  */
 
-type Layout = Readonly<Record<string, unknown>>;
-type PlotlyFigure = Extract<FigureValue, {readonly kind: 'plotly'}>;
-type PlotlyDrawing = {
+export type PlotlyDrawing = {
   readonly release: () => void;
   readonly checkIsTitleRewrapped: () => boolean;
 };
+
+type PlotlyFigure = Extract<FigureValue, {readonly kind: 'plotly'}>;
 type HoverEvent = {
   readonly points?: readonly HoveredPoint[];
   readonly event?: MouseEvent;
@@ -74,7 +74,7 @@ let measuring: CanvasRenderingContext2D | undefined;
  */
 export async function showPlotly(
   root: HTMLElement,
-  display: PlotlyFigure,
+  display: Extract<FigureValue, {readonly kind: 'plotly'}>,
   theme: FrameTheme,
   isCurrent: () => boolean,
   picking?: FigurePicking
@@ -86,7 +86,7 @@ export async function showPlotly(
   }
   addPlotlyStyle(root.ownerDocument);
   const look = readLook(root, display, theme);
-  let layout: Layout = figure.layout;
+  let layout: PlotlyLayout = figure.layout;
   if (display.inkColors !== undefined) {
     layout = computePlotlyLayoutInPage(layout, display.inkColors, look);
   }
@@ -283,28 +283,14 @@ async function drawWithRoom(
   holder: HTMLElement,
   plot: HTMLElement,
   traces: readonly unknown[],
-  layout: Layout,
+  layout: PlotlyLayout,
   look: ChartLook,
-  config: Layout,
+  config: PlotlyLayout,
   isCurrent: () => boolean
 ): Promise<PlottedElement> {
   const narrow = computePlotlyLayout(layout, look, traces);
   const drawn = await plotly.react(plot, traces, narrow, config);
-  if (!isCurrent() || plot.dataset.plotShape === 'scene') {
-    return drawn;
-  }
-  const hasWrappedTitle = computePlotlyTitle(layout, look)?.text?.includes('<br>') === true;
-  const legend = drawn._fullLayout.legend as {readonly orientation?: string} | undefined;
-  const rows = new Set(
-    [...plot.querySelectorAll('.legend .traces')].map(element =>
-      Math.round(element.getBoundingClientRect().top)
-    )
-  );
-  const hasWrappedLegend = legend?.orientation === 'h' && rows.size > 1;
-  const hasTurnedTicks = [...plot.querySelectorAll('.xtick text')].some(
-    tick => tick.getAttribute('transform')?.includes('rotate') === true
-  );
-  if (!hasWrappedTitle && !checkMovesLegendUnder(layout, look) && !hasWrappedLegend && !hasTurnedTicks) {
+  if (!checkShouldMeasurePlot(drawn, layout, look, isCurrent)) {
     return drawn;
   }
   const room = readPlotRoom(plot);
@@ -317,11 +303,7 @@ async function drawWithRoom(
   if (growth <= 0) {
     return drawn;
   }
-  if (typeof narrow.height === 'number') {
-    return plotly.react(plot, traces, {...narrow, height: narrow.height + growth}, config);
-  }
-  setPlotGrowth(plot, growth);
-  return plotly.react(plot, traces, narrow, config);
+  return drawWithGrowth(plotly, plot, traces, narrow, config, growth);
 }
 
 /** @sideEffect Draws and purges only this chart's hidden wide-layout measurement graph. */
@@ -329,7 +311,7 @@ async function readWideRoom(
   plotly: PlotlyLibrary,
   holder: HTMLElement,
   traces: readonly unknown[],
-  layout: Layout
+  layout: PlotlyLayout
 ): Promise<number> {
   const wrapper = document.createElement('div');
   wrapper.dataset.wideProbe = '';
@@ -355,14 +337,14 @@ function readPlotRoom(plot: HTMLElement): number {
   return size.t + size.b;
 }
 
-function computeBrush(picking: FigurePicking | undefined, layout: Layout): 'lasso' | 'select' {
+function computeBrush(picking: FigurePicking | undefined, layout: PlotlyLayout): 'lasso' | 'select' {
   if (picking !== undefined && !picking.binding.channels.includes('point')) {
     return picking.binding.channels.includes('points') ? 'lasso' : 'select';
   }
   return layout.dragmode === 'lasso' ? 'lasso' : 'select';
 }
 
-function checkIsZoomable(layout: Layout): boolean {
+function checkIsZoomable(layout: PlotlyLayout): boolean {
   return Object.entries(layout).some(([key, value]) => {
     if (/^scene\d*$/.test(key)) {
       return true;
@@ -370,4 +352,68 @@ function checkIsZoomable(layout: Layout): boolean {
     const axis = value as {readonly fixedrange?: unknown} | undefined;
     return /^[xy]axis\d*$/.test(key) && axis?.fixedrange !== true;
   });
+}
+
+function checkShouldMeasurePlot(
+  plot: PlottedElement,
+  layout: PlotlyLayout,
+  look: ChartLook,
+  isCurrent: () => boolean
+): boolean {
+  if (!isCurrent()) {
+    return false;
+  }
+  if (plot.dataset.plotShape === 'scene') {
+    return false;
+  }
+  return checkNeedsPlotRoom(plot, layout, look);
+}
+
+function checkNeedsPlotRoom(plot: PlottedElement, layout: PlotlyLayout, look: ChartLook): boolean {
+  return (
+    checkHasWrappedTitle(layout, look) ||
+    checkMovesLegendUnder(layout, look) ||
+    checkHasWrappedLegend(plot) ||
+    checkHasTurnedTicks(plot)
+  );
+}
+
+function checkHasWrappedTitle(layout: PlotlyLayout, look: ChartLook): boolean {
+  const title = computePlotlyTitle(layout, look);
+  return title !== undefined && title.text.includes('<br>');
+}
+
+function checkHasWrappedLegend(plot: PlottedElement): boolean {
+  const legend = plot._fullLayout.legend as {readonly orientation?: string} | undefined;
+  if (legend === undefined || legend.orientation !== 'h') {
+    return false;
+  }
+  const rows = new Set(
+    [...plot.querySelectorAll('.legend .traces')].map(element =>
+      Math.round(element.getBoundingClientRect().top)
+    )
+  );
+  return rows.size > 1;
+}
+
+function checkHasTurnedTicks(plot: HTMLElement): boolean {
+  return [...plot.querySelectorAll('.xtick text')].some(
+    tick => tick.getAttribute('transform')?.includes('rotate') === true
+  );
+}
+
+/** @sideEffect Redraws the owned plot with enough room for its narrow labels. */
+function drawWithGrowth(
+  plotly: PlotlyLibrary,
+  plot: HTMLElement,
+  traces: readonly unknown[],
+  layout: PlotlyLayout,
+  config: PlotlyLayout,
+  growth: number
+): Promise<PlottedElement> {
+  if (typeof layout.height === 'number') {
+    return plotly.react(plot, traces, {...layout, height: layout.height + growth}, config);
+  }
+  setPlotGrowth(plot, growth);
+  return plotly.react(plot, traces, layout, config);
 }

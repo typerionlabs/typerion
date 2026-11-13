@@ -11,6 +11,12 @@ import {openNotebookText} from './page.fixture.ts';
 
 type ScenePaint = {samples: number; redPixels: number; width: number; height: number; wasLost: boolean};
 type NativeScene = {readonly staticMode?: boolean; readonly glplot?: {readonly canvas?: HTMLCanvasElement}};
+type FigureColors = {
+  readonly page: readonly string[];
+  readonly traces: readonly string[];
+  readonly gradient: readonly string[];
+};
+type ExpressFigure = 'express-default' | 'express-author' | 'scale-default' | 'scale-author';
 
 /*
  * Constants.
@@ -170,11 +176,7 @@ test('native Python and R Plotly figures paint under display CSP and retain thei
           let right = -1;
           let bottom = -1;
           for (let offset = 0; offset < imageData.length; offset += 4) {
-            if (
-              (imageData[offset] ?? 0) <= 180 ||
-              (imageData[offset + 1] ?? 0) >= 80 ||
-              (imageData[offset + 2] ?? 0) >= 80
-            ) {
+            if (imageData[offset] <= 180 || imageData[offset + 1] >= 80 || imageData[offset + 2] >= 80) {
               continue;
             }
             const index = offset / 4;
@@ -206,30 +208,7 @@ test('native Python and R Plotly figures paint under display CSP and retain thei
     JSON.stringify({policy, frame: await frame.boundingBox(), native, screenshot: capture.pixels}, null, 2)
   );
 
-  for (const name of ['express-default', 'express-author', 'scale-default', 'scale-author']) {
-    await runCell(page, name);
-    const output = page.frameLocator(`iframe[title="Figure of cell ${name}"]`).locator('[data-display]');
-    await expect(output.locator('.scatterlayer path.point')).toHaveCount(4, {timeout: LOAD_MS});
-    await expect(output.locator('.scatterlayer path.point').first()).toBeVisible();
-    if (name.startsWith('scale-')) {
-      await expect(output.locator('.colorbar .cbfill')).toBeVisible();
-    }
-    const colors = await output.evaluate(readFigureColors);
-    if (name === 'express-default') {
-      expect(colors.traces).toEqual(colors.page);
-    }
-    if (name === 'express-author') {
-      expect(colors.traces).toEqual(['#000080', '#ffd700']);
-    }
-    if (name === 'scale-default') {
-      expect(colors.gradient).toHaveLength(9);
-      expect(colors.gradient[0]).toBe('#440154');
-      expect(colors.gradient.at(-1)).toBe('#fde725');
-    }
-    if (name === 'scale-author') {
-      expect(colors.gradient).toEqual(['#ffffff', '#000000']);
-    }
-  }
+  await expectExpressFigures(page);
 
   await runCell(page, 'pie');
   const pie = page.frameLocator('iframe[title="Figure of cell pie"]');
@@ -263,11 +242,7 @@ async function runCell(page: Page, name: string): Promise<void> {
 }
 
 /** The real marks and colorbar, normalized by the browser rather than by a copied color parser. */
-function readFigureColors(root: Element): {
-  readonly page: readonly string[];
-  readonly traces: readonly string[];
-  readonly gradient: readonly string[];
-} {
+function readFigureColors(root: Element): FigureColors {
   const context = root.ownerDocument.createElement('canvas').getContext('2d');
   if (context === null) {
     throw new Error('The color proof needs the browser color parser.');
@@ -306,7 +281,13 @@ function readFigureColors(root: Element): {
 /** @sideEffect Observes native default-framebuffer paint without drawing or changing GL state. */
 function observeScenePaint(minimum: number): void {
   const observed = new WeakSet<WebGLRenderingContext | WebGL2RenderingContext>();
-  const getContext = HTMLCanvasElement.prototype.getContext;
+  const getContext: unknown = Object.getOwnPropertyDescriptor(
+    HTMLCanvasElement.prototype,
+    'getContext'
+  )?.value;
+  if (typeof getContext !== 'function') {
+    throw new Error('The native canvas context method is missing.');
+  }
   HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
     const context = Reflect.apply(getContext, this, args);
     if (
@@ -317,7 +298,7 @@ function observeScenePaint(minimum: number): void {
       observe(this, context);
     }
     return context;
-  } as typeof getContext;
+  } as typeof HTMLCanvasElement.prototype.getContext;
 
   function observe(canvas: HTMLCanvasElement, gl: WebGLRenderingContext | WebGL2RenderingContext): void {
     const reading: ScenePaint = {samples: 0, redPixels: 0, width: 0, height: 0, wasLost: false};
@@ -326,9 +307,9 @@ function observeScenePaint(minimum: number): void {
       reading.wasLost = true;
     });
     const pixels = {buffer: new Uint8Array(0), isQueued: false};
-    const clear = gl.clear;
-    gl.clear = function (this: WebGLRenderingContext | WebGL2RenderingContext, mask: number): void {
-      Reflect.apply(clear, this, [mask]);
+    const clear = gl.clear.bind(gl);
+    gl.clear = function (mask: number): void {
+      clear(mask);
       if (
         gl.getParameter(gl.FRAMEBUFFER_BINDING) !== null ||
         !canvas.isConnected ||
@@ -341,40 +322,103 @@ function observeScenePaint(minimum: number): void {
       pixels.isQueued = true;
       queueMicrotask(() => {
         pixels.isQueued = false;
-        if (
-          !canvas.isConnected ||
-          canvas.closest('[data-plotly-figure]') === null ||
-          gl.isContextLost() ||
-          gl.getParameter(gl.FRAMEBUFFER_BINDING) !== null
-        ) {
+        if (!checkCanReadFrame(canvas, gl)) {
           return;
         }
-        const width = gl.drawingBufferWidth;
-        const height = gl.drawingBufferHeight;
-        if (width === 0 || height === 0) {
-          return;
-        }
-        const size = width * height * 4;
-        if (pixels.buffer.length !== size) {
-          pixels.buffer = new Uint8Array(size);
-        }
-        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels.buffer);
-        let count = 0;
-        for (let offset = 0; offset < pixels.buffer.length; offset += 4) {
-          if (
-            (pixels.buffer[offset] ?? 0) > 180 &&
-            (pixels.buffer[offset + 1] ?? 0) < 80 &&
-            (pixels.buffer[offset + 2] ?? 0) < 80 &&
-            (pixels.buffer[offset + 3] ?? 0) > 0
-          ) {
-            count += 1;
-          }
-        }
-        reading.samples += 1;
-        reading.width = width;
-        reading.height = height;
-        reading.redPixels = Math.max(reading.redPixels, count);
+        readFrame(gl, reading, pixels);
       });
     };
+  }
+
+  function checkCanReadFrame(
+    canvas: HTMLCanvasElement,
+    gl: WebGLRenderingContext | WebGL2RenderingContext
+  ): boolean {
+    return (
+      canvas.isConnected &&
+      canvas.closest('[data-plotly-figure]') !== null &&
+      !gl.isContextLost() &&
+      gl.getParameter(gl.FRAMEBUFFER_BINDING) === null
+    );
+  }
+
+  /** @sideEffect Samples only the native default framebuffer and retains its paint evidence. */
+  function readFrame(
+    gl: WebGLRenderingContext | WebGL2RenderingContext,
+    reading: ScenePaint,
+    pixels: {buffer: Uint8Array<ArrayBuffer>}
+  ): void {
+    const width = gl.drawingBufferWidth;
+    const height = gl.drawingBufferHeight;
+    if (width === 0 || height === 0) {
+      return;
+    }
+    const size = width * height * 4;
+    if (pixels.buffer.length !== size) {
+      pixels.buffer = new Uint8Array(size);
+    }
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels.buffer);
+    reading.samples += 1;
+    reading.width = width;
+    reading.height = height;
+    reading.redPixels = Math.max(reading.redPixels, countRedPixels(pixels.buffer));
+  }
+
+  function countRedPixels(pixels: Uint8Array): number {
+    let count = 0;
+    for (let offset = 0; offset < pixels.length; offset += 4) {
+      if (
+        pixels[offset] > 180 &&
+        pixels[offset + 1] < 80 &&
+        pixels[offset + 2] < 80 &&
+        pixels[offset + 3] > 0
+      ) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+}
+
+/** @sideEffect Runs real Express producers and inspects their native SVG colors. */
+async function expectExpressFigures(page: Page): Promise<void> {
+  const names: readonly ExpressFigure[] = [
+    'express-default',
+    'express-author',
+    'scale-default',
+    'scale-author'
+  ];
+  for (const name of names) {
+    await runCell(page, name);
+    const output = page.frameLocator(`iframe[title="Figure of cell ${name}"]`).locator('[data-display]');
+    await expect(output.locator('.scatterlayer path.point')).toHaveCount(4, {timeout: LOAD_MS});
+    await expect(output.locator('.scatterlayer path.point').first()).toBeVisible();
+    if (name.startsWith('scale-')) {
+      await expect(output.locator('.colorbar .cbfill')).toBeVisible();
+    }
+    expectExpressPalette(name, await output.evaluate(readFigureColors));
+  }
+}
+
+function expectExpressPalette(name: ExpressFigure, colors: FigureColors): void {
+  switch (name) {
+    case 'express-default': {
+      expect(colors.traces).toEqual(colors.page);
+      return;
+    }
+    case 'express-author': {
+      expect(colors.traces).toEqual(['#000080', '#ffd700']);
+      return;
+    }
+    case 'scale-default': {
+      expect(colors.gradient).toHaveLength(9);
+      expect(colors.gradient[0]).toBe('#440154');
+      expect(colors.gradient.at(-1)).toBe('#fde725');
+      return;
+    }
+    case 'scale-author': {
+      expect(colors.gradient).toEqual(['#ffffff', '#000000']);
+      return;
+    }
   }
 }

@@ -44,16 +44,13 @@ export type PlotlyRestyle = (
   traces?: readonly number[]
 ) => Promise<unknown>;
 
-/** A trace as plotly.js filled it in, with a histogram's bins along the axis its bars stand on. */
-type FullTrace = {
-  readonly type?: string;
-  readonly xbins?: {readonly start?: unknown; readonly end?: unknown; readonly size?: unknown};
-  readonly ybins?: {readonly start?: unknown; readonly end?: unknown; readonly size?: unknown};
-};
-
 export type PlottedElement = PlotlyElement & {
   readonly data: readonly unknown[];
-  readonly _fullData?: readonly FullTrace[];
+  readonly _fullData?: readonly {
+    readonly type?: string;
+    readonly xbins?: {readonly start?: unknown; readonly end?: unknown; readonly size?: unknown};
+    readonly ybins?: {readonly start?: unknown; readonly end?: unknown; readonly size?: unknown};
+  }[];
   readonly on: <Event>(event: string, listener: (event: Event) => void) => void;
   readonly removeListener: <Event>(event: string, listener: (event: Event) => void) => void;
 };
@@ -208,37 +205,53 @@ export function attachPlotlyPicking(
  */
 function computePart(axis: PickedAxis, channel: ChartPickChannel, event: SelectedEvent): ChartPickPart {
   if (channel === 'points') {
-    const points = (event?.points ?? []).map(point => ({
-      series: point.curveNumber ?? 0,
-      index: point.pointIndex ?? 0
-    }));
-    if (points.length === 0) {
-      return {kind: 'all'};
-    }
-    return {kind: 'points', points};
+    return computePointPart(event);
   }
   if (channel === 'color' || channel === 'point' || event === undefined) {
     return {kind: 'all'};
   }
   if (axis.type === 'category' || axis.type === 'multicategory') {
-    const taken = new Set((event.points ?? []).map(point => point[channel]));
-    const categories = (axis._categories ?? []).filter(category => taken.has(category));
-    if (categories.length === 0) {
-      return {kind: 'all'};
-    }
-    return {kind: 'categories', categories};
+    return computeCategoryPart(axis, channel, event);
   }
+  return computeRangePart(axis, channel, event);
+}
+
+function computePointPart(event: SelectedEvent): ChartPickPart {
+  const points = (event?.points ?? []).map(point => ({
+    series: point.curveNumber ?? 0,
+    index: point.pointIndex ?? 0
+  }));
+  if (points.length === 0) {
+    return {kind: 'all'};
+  }
+  return {kind: 'points', points};
+}
+
+function computeCategoryPart(
+  axis: PickedAxis,
+  channel: 'x' | 'y',
+  event: NonNullable<SelectedEvent>
+): ChartPickPart {
+  const taken = new Set((event.points ?? []).map(point => point[channel]));
+  const categories = (axis._categories ?? []).filter(category => taken.has(category));
+  if (categories.length === 0) {
+    return {kind: 'all'};
+  }
+  return {kind: 'categories', categories};
+}
+
+function computeRangePart(
+  axis: PickedAxis,
+  channel: 'x' | 'y',
+  event: NonNullable<SelectedEvent>
+): ChartPickPart {
   const drawnOn = Object.keys(event.range ?? {}).find(name => name.replace(/\d+$/, '') === channel);
   const ends = event.range?.[drawnOn ?? ''] ?? computeTakenEnds(event, channel);
   if (ends === undefined) {
     return {kind: 'all'};
   }
-  const [low, high] = ends.map(end => {
-    if (axis.type === 'date') {
-      return readDate(String(end));
-    }
-    return Number(end);
-  });
+  const low = axis.type === 'date' ? readDate(String(ends[0])) : Number(ends[0]);
+  const high = axis.type === 'date' ? readDate(String(ends[1])) : Number(ends[1]);
   const range: [number, number] = low <= high ? [low, high] : [high, low];
   return {kind: 'range', range};
 }
@@ -360,8 +373,10 @@ function readBins(plot: PlottedElement, channel: 'x' | 'y'): number[] | undefine
   const bins = plot._fullData?.find(
     trace => trace.type === 'histogram' && trace[`${channel}bins`] !== undefined
   )?.[`${channel}bins`];
-  const [start, end, size] = [bins?.start, bins?.end, bins?.size].map(Number);
-  if (start === undefined || end === undefined || size === undefined || !(size > 0) || !(end > start)) {
+  const start = Number(bins?.start);
+  const end = Number(bins?.end);
+  const size = Number(bins?.size);
+  if (!(size > 0) || !(end > start)) {
     return undefined;
   }
   const count = Math.min(Math.ceil((end - start) / size - 1e-9), MOST_BINS);

@@ -162,13 +162,17 @@ export const chartRedrawSchema = v.strictObject({
   zoom: svgZoomMapSchema
 });
 
+const liveFigureDataEntries = {
+  pick: v.optional(displayPickSchema),
+  data: v.optional(chartDataSchema),
+  dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
+};
+
 /** The spec as JSON text, so it holds plain data by construction and the frame parses it once. */
 const vegaLiteDisplaySchema = v.strictObject({
   kind: v.literal('vega-lite'),
   specJson: v.pipe(v.string(), v.maxLength(FIGURE_CAPS['vega-lite'].length)),
-  pick: v.optional(displayPickSchema),
-  data: v.optional(chartDataSchema),
-  dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
+  ...liveFigureDataEntries
 });
 
 const plotlyDisplaySchema = v.strictObject({
@@ -182,9 +186,7 @@ const plotlyDisplaySchema = v.strictObject({
       grid: v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))
     })
   ),
-  pick: v.optional(displayPickSchema),
-  data: v.optional(chartDataSchema),
-  dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
+  ...liveFigureDataEntries
 });
 
 /** What a display frame draws. */

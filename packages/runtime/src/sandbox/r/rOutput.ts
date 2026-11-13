@@ -144,22 +144,27 @@ function readPlotly(
     throw new Error('R reported an invalid Plotly figure.');
   }
   const packet = value as Record<string, unknown>;
-  const rows = packet.rows;
+  const chartRows = readPlotlyRows(packet.rows);
+  const admitted = admitPlotlyFigure(packet, chartRows);
+  if ('oversized' in admitted) {
+    return admitted;
+  }
+  const table = readPlotlyTable(chartRows.value);
+  return table === undefined ? admitted : {...admitted, table};
+}
+
+function readPlotlyRows(rows: unknown): Record<string, unknown> {
   if (typeof rows !== 'object' || rows === null || Array.isArray(rows)) {
     throw new Error('R reported invalid Plotly chart data.');
   }
-  const chartRows = rows as Record<string, unknown>;
-  const figure: Record<string, unknown> = {
-    kind: 'plotly',
-    figureJson: packet.figureJson,
-    plotlyVersion: packet.plotlyVersion
-  };
-  if (packet.alt !== null && packet.alt !== undefined) {
-    figure.alt = packet.alt;
-  }
-  if (packet.inkColors !== null && packet.inkColors !== undefined) {
-    figure.inkColors = packet.inkColors;
-  }
+  return rows as Record<string, unknown>;
+}
+
+function admitPlotlyFigure(
+  packet: Record<string, unknown>,
+  chartRows: Record<string, unknown>
+): {readonly display: FigureValue} | {readonly oversized: string} {
+  const figure = buildPlotlyFigure(packet);
   if (typeof chartRows.error === 'string') {
     figure.dataError = chartRows.error;
   }
@@ -177,17 +182,33 @@ function readPlotly(
   if (!parsed.success) {
     throw new Error(`R reported an invalid Plotly figure: ${parsed.issues[0].message}`);
   }
-  if (chartRows.value === undefined) {
-    return {display: parsed.output};
+  return {display: parsed.output};
+}
+
+function buildPlotlyFigure(packet: Record<string, unknown>): Record<string, unknown> {
+  const figure: Record<string, unknown> = {
+    kind: 'plotly',
+    figureJson: packet.figureJson,
+    plotlyVersion: packet.plotlyVersion
+  };
+  if (packet.alt !== null && packet.alt !== undefined) {
+    figure.alt = packet.alt;
   }
-  const parsedRows = v.safeParse(tablePacketSchema.entries.rows, chartRows.value);
+  if (packet.inkColors !== null && packet.inkColors !== undefined) {
+    figure.inkColors = packet.inkColors;
+  }
+  return figure;
+}
+
+function readPlotlyTable(value: unknown): NativeTable | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const parsedRows = v.safeParse(tablePacketSchema.entries.rows, value);
   if (!parsedRows.success) {
     throw new Error(`R reported invalid Plotly chart rows: ${parsedRows.issues[0].message}`);
   }
-  if (parsedRows.output.length === 0) {
-    return {display: parsed.output};
-  }
-  return {display: parsed.output, table: {rows: parsedRows.output}};
+  return parsedRows.output.length === 0 ? undefined : {rows: parsedRows.output};
 }
 
 function readFileControls(node: RJsNode | undefined): readonly NativeFileControl[] | undefined {

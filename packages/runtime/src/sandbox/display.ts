@@ -9,7 +9,7 @@ import * as v from 'valibot';
 
 import {CHART_FONT_FACE_CSS, loadChartFont} from '#/sandbox/display/chartFont.ts';
 import {checkIsLoadFailure} from '#/sandbox/display/loadFailure.ts';
-import {showPlotly} from '#/sandbox/display/plotlyDisplay.ts';
+import {showPlotly, type PlotlyDrawing} from '#/sandbox/display/plotlyDisplay.ts';
 import {showSvg} from '#/sandbox/display/svgDisplay.ts';
 import {checkIsNarrow, showVegaLite} from '#/sandbox/display/vegaDisplay.ts';
 import type {FigurePicking} from '#/sandbox/display/vegaDisplay.ts';
@@ -162,20 +162,13 @@ function checkIsSameDrawing(
   }
   const before = latest.display;
   const after = message.display;
-  if (latest.theme !== message.theme || before.kind !== after.kind) {
+  if (latest.theme !== message.theme) {
     return false;
   }
-  if (before.kind === 'plotly' && after.kind === 'plotly') {
-    if (
-      before.plotlyVersion !== after.plotlyVersion ||
-      before.alt !== after.alt ||
-      before.inkColors?.ink !== after.inkColors?.ink ||
-      before.inkColors?.grid !== after.inkColors?.grid
-    ) {
-      return false;
-    }
+  if (before.kind === 'plotly') {
+    return checkIsSamePlotly(before, after);
   }
-  return readFigureText(before) === readFigureText(after);
+  return before.kind === after.kind && readFigureText(before) === readFigureText(after);
 }
 
 /** @sideEffect Updates the current chart's pick without replacing its drawing. */
@@ -259,46 +252,12 @@ async function drawKind(
   theme: FrameTheme,
   isCurrent: () => boolean
 ): Promise<(() => void) | undefined> {
-  const binding = display.pick;
-  let picking: FigurePicking | undefined;
-  if (binding !== undefined) {
-    picking = {
-      binding,
-      readPick: () => state.pick,
-      onReady: show => {
-        if (isCurrent()) {
-          state.showPick = show;
-          show(state.pick);
-        }
-      },
-      onPick: pick => {
-        if (!isCurrent() || readBindingId(state.latest?.display) !== binding.bindingId) {
-          return;
-        }
-        state.pick = pick;
-        state.revision += 1;
-        window.parent.postMessage(
-          {
-            channel: RUNTIME_CHANNEL,
-            type: 'chart-pick',
-            bindingId: binding.bindingId,
-            revision: state.revision,
-            pick
-          },
-          parentOrigin
-        );
-      }
-    };
-  }
+  const picking = createFigurePicking(display.pick, isCurrent);
   if (display.kind === 'svg') {
     return showSvg(root, display, picking);
   }
   if (display.kind === 'plotly') {
-    const drawing = await showPlotly(root, display, theme, isCurrent, picking);
-    if (drawing !== undefined && isCurrent()) {
-      state.checkIsTitleRewrapped = drawing.checkIsTitleRewrapped;
-    }
-    return drawing?.release;
+    return rememberPlotlyDrawing(await showPlotly(root, display, theme, isCurrent, picking), isCurrent);
   }
   return showVegaLite(root, display, theme, isCurrent, picking);
 }
@@ -317,12 +276,10 @@ function checkShouldRedrawForWidth(): boolean {
   if (kind !== 'vega-lite' && kind !== 'plotly') {
     return false;
   }
-  const isNarrow = checkIsNarrow();
-  const isSameWidth = document.documentElement.clientWidth === state.drawnWidth;
-  if (isSameWidth) {
+  if (document.documentElement.clientWidth === state.drawnWidth) {
     return false;
   }
-  return isNarrow !== state.wasNarrow || isNarrow || state.checkIsTitleRewrapped?.() === true;
+  return checkNeedsWidthRedraw();
 }
 
 /** A figure's one string, which tells it from another of its kind. */
@@ -343,6 +300,91 @@ function reportSize(): void {
     {channel: RUNTIME_CHANNEL, type: 'view-size', height, isPending: state.isPending},
     parentOrigin
   );
+}
+
+function checkIsSamePlotly(
+  before: Extract<FigureValue, {readonly kind: 'plotly'}>,
+  after: FigureValue
+): boolean {
+  if (after.kind !== 'plotly') {
+    return false;
+  }
+  return (
+    before.plotlyVersion === after.plotlyVersion &&
+    before.alt === after.alt &&
+    checkHasSamePlotlyInks(before.inkColors, after.inkColors) &&
+    before.figureJson === after.figureJson
+  );
+}
+
+function checkHasSamePlotlyInks(
+  before: Extract<FigureValue, {readonly kind: 'plotly'}>['inkColors'],
+  after: Extract<FigureValue, {readonly kind: 'plotly'}>['inkColors']
+): boolean {
+  if (before === after) {
+    return true;
+  }
+  if (before === undefined) {
+    return false;
+  }
+  if (after === undefined) {
+    return false;
+  }
+  return before.ink === after.ink && before.grid === after.grid;
+}
+
+function createFigurePicking(
+  binding: FigureValue['pick'],
+  isCurrent: () => boolean
+): FigurePicking | undefined {
+  if (binding === undefined) {
+    return undefined;
+  }
+  return {
+    binding,
+    readPick: () => state.pick,
+    onReady: show => {
+      if (isCurrent()) {
+        state.showPick = show;
+        show(state.pick);
+      }
+    },
+    onPick: pick => {
+      if (!isCurrent() || readBindingId(state.latest?.display) !== binding.bindingId) {
+        return;
+      }
+      state.pick = pick;
+      state.revision += 1;
+      window.parent.postMessage(
+        {
+          channel: RUNTIME_CHANNEL,
+          type: 'chart-pick',
+          bindingId: binding.bindingId,
+          revision: state.revision,
+          pick
+        },
+        parentOrigin
+      );
+    }
+  };
+}
+
+/** @sideEffect Retains only the current graph's title-wrap reader. */
+function rememberPlotlyDrawing(
+  drawing: PlotlyDrawing | undefined,
+  isCurrent: () => boolean
+): (() => void) | undefined {
+  if (drawing === undefined) {
+    return undefined;
+  }
+  if (isCurrent()) {
+    state.checkIsTitleRewrapped = drawing.checkIsTitleRewrapped;
+  }
+  return drawing.release;
+}
+
+function checkNeedsWidthRedraw(): boolean {
+  return checkIsNarrow() || state.wasNarrow || state.checkIsTitleRewrapped?.() === true;
 }
 
 /** @sideEffect Tells the app the figure drew nothing, and why. */

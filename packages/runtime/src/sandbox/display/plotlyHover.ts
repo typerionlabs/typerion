@@ -1,9 +1,3 @@
-/*
- * A Plotly chart's hover details, in every chart's: Plotly says which mark the pointer is over, and the
- * page's details show it, in the same words a Vega or an SVG chart's do. The keyboard and a tap step
- * through the same marks, read from the drawn figure.
- */
-
 import {computeHoverDecimals, computeHoverName, formatHoverNumber} from '#/sandbox/display/chartHover.ts';
 import type {HoverMark} from '#/sandbox/display/chartHover.ts';
 import {readDate} from '#/sandbox/display/plotlyModel.ts';
@@ -201,6 +195,13 @@ const FLAT_TRACES: Readonly<Record<string, boolean>> = {
   waterfall: true
 };
 
+const BAR_TRACES: Readonly<Record<string, boolean>> = {
+  bar: true,
+  histogram: true,
+  waterfall: true,
+  funnel: true
+};
+
 const DAY_MS = 86_400_000;
 
 /** A day as every chart's details say it, Dec 31, 2025 in `en-US`, in UTC, as plotly.js draws a date. */
@@ -249,71 +250,89 @@ export function readPlotlyMarks(plot: PlottedElement, naming: PlotlyNaming): rea
       );
       continue;
     }
-    const xAxis = readAxis(plot, trace.xaxis ?? 'x');
-    const yAxis = readAxis(plot, trace.yaxis ?? 'y');
-    if (FLAT_TRACES[trace.type ?? 'scatter'] !== true || xAxis === undefined || yAxis === undefined) {
-      continue;
-    }
-    const bins = drawn[series] ?? [];
-    const isLying = trace.orientation === 'h';
-    const count = trace.type === 'histogram' ? bins.length : (trace.x?.length ?? trace.y?.length ?? 0);
-    for (let index = 0; index < count && result.length < MOST_MARKS; index++) {
-      const bar = bins[index];
-      const isBin = trace.type === 'histogram';
-      let x: number;
-      let y: number;
-      if (isBin) {
-        const middle = ((bar?.p0 ?? 0) + (bar?.p1 ?? 0)) / 2;
-        const length = bar?.s1 ?? 0;
-        x = isLying ? length : middle;
-        y = isLying ? middle : length;
-      } else {
-        const calculatedX = readCalculatedCoordinate(trace, bar, 'x', index);
-        const calculatedY = readCalculatedCoordinate(trace, bar, 'y', index);
-        x = calculatedX ?? xAxis.d2c(trace.x?.[index]);
-        y = calculatedY ?? yAxis.d2c(trace.y?.[index]);
-      }
-      const left = xAxis.c2p(x);
-      const top = yAxis.c2p(y);
-      if (!Number.isFinite(left) || !Number.isFinite(top)) {
-        continue;
-      }
-      const mark: HoverMark = {
-        x: box.left + xAxis._offset + left,
-        y: box.top + yAxis._offset + top,
-        lines: computePlotlyLines(plot, {curveNumber: series, pointIndex: index}, naming, decimals),
-        point: {series, index}
-      };
-      if (
-        (trace.type !== 'bar' && !isBin && trace.type !== 'waterfall' && trace.type !== 'funnel') ||
-        bar?.p0 === undefined ||
-        bar.p1 === undefined ||
-        bar.s0 === undefined ||
-        bar.s1 === undefined
-      ) {
-        result.push(mark);
-        continue;
-      }
-      const firstX = isLying ? bar.s0 : bar.p0;
-      const secondX = isLying ? bar.s1 : bar.p1;
-      const firstY = isLying ? bar.p0 : bar.s0;
-      const secondY = isLying ? bar.p1 : bar.s1;
-      const x0 = box.left + xAxis._offset + xAxis.c2p(firstX);
-      const x1 = box.left + xAxis._offset + xAxis.c2p(secondX);
-      const y0 = box.top + yAxis._offset + yAxis.c2p(firstY);
-      const y1 = box.top + yAxis._offset + yAxis.c2p(secondY);
-      result.push({
-        ...mark,
-        box: {
-          left: Math.min(x0, x1),
-          top: Math.min(y0, y1),
-          right: Math.max(x0, x1),
-          bottom: Math.max(y0, y1)
-        }
-      });
-    }
+    readFlatMarks(plot, trace, series, drawn[series] ?? [], naming, decimals, box, result);
   }
   return result;
+}
+
+type FlatAxes = {readonly x: DrawnAxis; readonly y: DrawnAxis};
+
+/** @sideEffect Appends flat trace marks up to the figure's mark limit. */
+function readFlatMarks(
+  plot: PlottedElement,
+  trace: DrawnTrace,
+  series: number,
+  bars: readonly DrawnBar[],
+  naming: PlotlyNaming,
+  decimals: Map<readonly unknown[], number>,
+  box: DOMRect,
+  result: HoverMark[]
+): void {
+  const x = readAxis(plot, trace.xaxis ?? 'x');
+  const y = readAxis(plot, trace.yaxis ?? 'y');
+  if (FLAT_TRACES[trace.type ?? 'scatter'] !== true || x === undefined || y === undefined) {
+    return;
+  }
+  const axes = {x, y};
+  const count = trace.type === 'histogram' ? bars.length : (trace.x?.length ?? trace.y?.length ?? 0);
+  for (let index = 0; index < count && result.length < MOST_MARKS; index++) {
+    const bar = bars[index];
+    const left = x.c2p(readMarkCoordinate(trace, bar, index, x, 'x'));
+    const top = y.c2p(readMarkCoordinate(trace, bar, index, y, 'y'));
+    if (!Number.isFinite(left) || !Number.isFinite(top)) {
+      continue;
+    }
+    const mark: HoverMark = {
+      x: box.left + x._offset + left,
+      y: box.top + y._offset + top,
+      lines: computePlotlyLines(plot, {curveNumber: series, pointIndex: index}, naming, decimals),
+      point: {series, index}
+    };
+    result.push(addBarBounds(mark, trace, bar, axes, box));
+  }
+}
+
+function readMarkCoordinate(
+  trace: DrawnTrace,
+  bar: DrawnBar | undefined,
+  index: number,
+  axis: DrawnAxis,
+  field: 'x' | 'y'
+): number {
+  if (trace.type === 'histogram') {
+    const middle = ((bar?.p0 ?? 0) + (bar?.p1 ?? 0)) / 2;
+    const length = bar?.s1 ?? 0;
+    const usesLength = (trace.orientation === 'h') === (field === 'x');
+    return usesLength ? length : middle;
+  }
+  return readCalculatedCoordinate(trace, bar, field, index) ?? axis.d2c(trace[field]?.[index]);
+}
+
+function addBarBounds(
+  mark: HoverMark,
+  trace: DrawnTrace,
+  bar: DrawnBar | undefined,
+  axes: FlatAxes,
+  box: DOMRect
+): HoverMark {
+  if (BAR_TRACES[trace.type ?? ''] !== true || !hasBarBounds(bar)) {
+    return mark;
+  }
+  const lying = trace.orientation === 'h';
+  const x0 = box.left + axes.x._offset + axes.x.c2p(lying ? bar.s0 : bar.p0);
+  const x1 = box.left + axes.x._offset + axes.x.c2p(lying ? bar.s1 : bar.p1);
+  const y0 = box.top + axes.y._offset + axes.y.c2p(lying ? bar.p0 : bar.s0);
+  const y1 = box.top + axes.y._offset + axes.y.c2p(lying ? bar.p1 : bar.s1);
+  return {
+    ...mark,
+    box: {left: Math.min(x0, x1), top: Math.min(y0, y1), right: Math.max(x0, x1), bottom: Math.max(y0, y1)}
+  };
+}
+
+function hasBarBounds(
+  bar: DrawnBar | undefined
+): bar is DrawnBar & Required<Pick<DrawnBar, 'p0' | 'p1' | 's0' | 's1'>> {
+  return bar?.p0 !== undefined && bar.p1 !== undefined && bar.s0 !== undefined && bar.s1 !== undefined;
 }
 
 /**
@@ -357,60 +376,13 @@ export function computePlotlyLines(
     series.push(trace.name);
   }
   if (trace.type === 'histogram') {
-    return [...series, ...computeBinLines(plot, trace, index, naming)];
+    return [...series, ...computeBinLines(plot, trace, index, naming, decimals)];
   }
   if (trace.type === 'waterfall') {
-    return [...series, ...computeStepLines(plot, trace, index, naming)];
+    return [...series, ...computeStepLines(plot, trace, index, naming, decimals)];
   }
-  const value = (field: 'x' | 'y' | 'z'): string | undefined => {
-    const values = trace[field];
-    const cell = Array.isArray(rawIndex) ? rawIndex : undefined;
-    const plotted = plot as unknown as {readonly calcdata?: readonly (readonly DrawnBar[])[]};
-    const drawn = plotted.calcdata?.[point.curveNumber]?.[index];
-    const isScatter = trace.type === undefined || trace.type === 'scatter' || trace.type === 'scattergl';
-    let calculated: number | undefined;
-    if (isScatter && (field === 'x' || field === 'y')) {
-      calculated = readCalculatedCoordinate(trace, drawn, field, index);
-    }
-    if (values === undefined && calculated === undefined && point[field] === undefined) {
-      return undefined;
-    }
-    const axisName = field === 'x' ? trace.xaxis : trace.yaxis;
-    const name = field === 'z' ? 'z' : (axisName ?? field);
-    let axis: DrawnAxis | undefined;
-    let authoredAxis: unknown;
-    if (trace.type === 'scatter3d') {
-      const sceneName = trace.scene ?? 'scene';
-      const scene = plot._fullLayout[sceneName] as Readonly<Record<string, unknown>> | undefined;
-      axis = scene?.[`${field}axis`] as DrawnAxis | undefined;
-      const authoredScene = naming.layout[sceneName] as Readonly<Record<string, unknown>> | undefined;
-      authoredAxis = authoredScene?.[`${field}axis`];
-    } else {
-      axis = readAxis(plot, name);
-      authoredAxis = naming.layout[name.replace(/^([xyz])/, '$1axis')];
-    }
-    const title = readTitle(authoredAxis) ?? computeHoverName(field);
-    if (cell !== undefined) {
-      const coordinateIndex = field === 'x' ? cell[1] : cell[0];
-      const row = field === 'z' ? values?.[cell[0]] : undefined;
-      const cellValue = field === 'z' && Array.isArray(row) ? row[cell[1]] : values?.[coordinateIndex];
-      const precisionValues = field === 'z' && Array.isArray(row) ? row : values;
-      let precision: number | undefined;
-      if (precisionValues !== undefined) {
-        precision = readDecimals(precisionValues, decimals);
-      }
-      return `${computeHoverName(names.get(field) ?? title)}: ${formatPlotlyValue(point[field] ?? cellValue, axis?.type, precision)}`;
-    }
-    let precision: number | undefined;
-    if (values !== undefined) {
-      precision = readDecimals(values, decimals);
-    }
-    let entry = values?.[index];
-    if ((entry === undefined || entry === null) && calculated !== undefined) {
-      entry = axis?.c2d(calculated);
-    }
-    return `${computeHoverName(names.get(field) ?? title)}: ${formatPlotlyValue(entry, axis?.type, precision)}`;
-  };
+  const value = (field: 'x' | 'y' | 'z'): string | undefined =>
+    computeFieldLine(plot, trace, point, rawIndex, index, field, naming, names, decimals);
   const custom = trace.customdata?.[index];
   const customLines = (Array.isArray(custom) ? custom : []).flatMap((entry, at) => {
     const name = names.get(`customdata[${at}]`);
@@ -420,6 +392,99 @@ export function computePlotlyLines(
     return [`${computeHoverName(name)}: ${formatPlotlyValue(entry, undefined, undefined)}`];
   });
   return [...series, ...(['x', 'y', 'z'] as const).flatMap(field => value(field) ?? []), ...customLines];
+}
+type CoordinateField = 'x' | 'y' | 'z';
+
+function readFieldAxis(
+  plot: PlottedElement,
+  trace: DrawnTrace,
+  field: CoordinateField
+): DrawnAxis | undefined {
+  if (trace.type === 'scatter3d') {
+    const scene = plot._fullLayout[trace.scene ?? 'scene'] as Readonly<Record<string, unknown>> | undefined;
+    return scene?.[`${field}axis`] as DrawnAxis | undefined;
+  }
+  const axisName = field === 'x' ? trace.xaxis : trace.yaxis;
+  return readAxis(plot, field === 'z' ? 'z' : (axisName ?? field));
+}
+
+function readFieldTitle(trace: DrawnTrace, field: CoordinateField, naming: PlotlyNaming): string {
+  if (trace.type === 'scatter3d') {
+    const scene = naming.layout[trace.scene ?? 'scene'] as Readonly<Record<string, unknown>> | undefined;
+    return readTitle(scene?.[`${field}axis`]) ?? computeHoverName(field);
+  }
+  const axisName = field === 'x' ? trace.xaxis : trace.yaxis;
+  const name = field === 'z' ? 'z' : (axisName ?? field);
+  return readTitle(naming.layout[name.replace(/^([xyz])/, '$1axis')]) ?? computeHoverName(field);
+}
+
+function formatCellValue(
+  values: readonly unknown[] | undefined,
+  point: HoveredPoint,
+  cell: readonly number[],
+  field: CoordinateField,
+  axis: DrawnAxis | undefined,
+  decimals: Map<readonly unknown[], number>
+): string {
+  const coordinateIndex = field === 'x' ? cell[1] : cell[0];
+  const row = field === 'z' ? values?.[cell[0]] : undefined;
+  const isRow = field === 'z' && Array.isArray(row);
+  const precisionValues = isRow ? row : values;
+  const cellValue = isRow ? row[cell[1]] : values?.[coordinateIndex];
+  const precision = precisionValues === undefined ? undefined : readDecimals(precisionValues, decimals);
+  return formatPlotlyValue(point[field] ?? cellValue, axis?.type, precision);
+}
+
+function computeFieldLine(
+  plot: PlottedElement,
+  trace: DrawnTrace,
+  point: HoveredPoint,
+  rawIndex: number | readonly [number, number],
+  index: number,
+  field: CoordinateField,
+  naming: PlotlyNaming,
+  names: ReadonlyMap<string, string>,
+  decimals: Map<readonly unknown[], number>
+): string | undefined {
+  const values = trace[field];
+  const calculated = readScatterCoordinate(plot, trace, point.curveNumber, field, index);
+  if (values === undefined && calculated === undefined && point[field] === undefined) {
+    return undefined;
+  }
+  const axis = readFieldAxis(plot, trace, field);
+  const name = computeHoverName(names.get(field) ?? readFieldTitle(trace, field, naming));
+  if (Array.isArray(rawIndex)) {
+    return `${name}: ${formatCellValue(values, point, rawIndex, field, axis, decimals)}`;
+  }
+  return `${name}: ${formatCoordinateValue(values, index, calculated, axis, decimals)}`;
+}
+
+function formatCoordinateValue(
+  values: readonly unknown[] | undefined,
+  index: number,
+  calculated: number | undefined,
+  axis: DrawnAxis | undefined,
+  decimals: Map<readonly unknown[], number>
+): string {
+  const precision = values === undefined ? undefined : readDecimals(values, decimals);
+  const entry = values?.[index];
+  const value =
+    (entry === undefined || entry === null) && calculated !== undefined ? axis?.c2d(calculated) : entry;
+  return formatPlotlyValue(value, axis?.type, precision);
+}
+
+function readScatterCoordinate(
+  plot: PlottedElement,
+  trace: DrawnTrace,
+  series: number,
+  field: CoordinateField,
+  index: number
+): number | undefined {
+  if (field === 'z' || (trace.type !== undefined && trace.type !== 'scatter' && trace.type !== 'scattergl')) {
+    return undefined;
+  }
+  const plotted = plot as unknown as {readonly calcdata?: readonly (readonly DrawnBar[])[]};
+  return readCalculatedCoordinate(trace, plotted.calcdata?.[series]?.[index], field, index);
 }
 
 /** Reuse each column's precision while building the marks, without copying the column per point. */
@@ -452,6 +517,46 @@ function readPrecisions(plot: PlottedElement): Map<readonly unknown[], number> {
   return columns;
 }
 
+function readDrawnBars(plot: PlottedElement, trace: DrawnTrace): readonly DrawnBar[] | undefined {
+  const plotted = plot as unknown as {readonly calcdata?: readonly (readonly DrawnBar[])[]};
+  return plotted.calcdata?.[readTraces(plot).indexOf(trace)];
+}
+
+function readAxisTitle(trace: DrawnTrace, naming: PlotlyNaming, field: 'x' | 'y', fallback: string): string {
+  const axis = (field === 'x' ? trace.xaxis : trace.yaxis) ?? field;
+  return computeHoverName(readTitle(naming.layout[axis.replace(/^([xy])/, '$1axis')]) ?? fallback);
+}
+
+/** @sideEffect Caches precision for the drawn bars. */
+function readBarDecimals(
+  bars: readonly DrawnBar[] | undefined,
+  kind: 'level' | 'edges',
+  cache: Map<readonly unknown[], number>
+): number {
+  if (bars === undefined) {
+    return computeHoverDecimals([]);
+  }
+  const cached = cache.get(bars);
+  if (cached !== undefined) {
+    return cached;
+  }
+  let min = Infinity;
+  let max = -Infinity;
+  for (const bar of bars) {
+    const first = kind === 'level' ? bar.s1 : (bar.ph0 ?? bar.p0);
+    const second = kind === 'level' ? undefined : (bar.ph1 ?? bar.p1);
+    min = Math.min(min, finiteOr(first, Infinity), finiteOr(second, Infinity));
+    max = Math.max(max, finiteOr(first, -Infinity), finiteOr(second, -Infinity));
+  }
+  const precision = computeHoverDecimals(min === Infinity ? [] : [min, max]);
+  cache.set(bars, precision);
+  return precision;
+}
+
+function finiteOr(value: number | undefined, fallback: number): number {
+  return value !== undefined && Number.isFinite(value) ? value : fallback;
+}
+
 /**
  * A waterfall step's details: its category, the level it reaches by its axis's title, and its change
  * from the step before, as its bar draws them. A step's own value is its change, so the level is read
@@ -461,25 +566,18 @@ function computeStepLines(
   plot: PlottedElement,
   trace: DrawnTrace,
   index: number,
-  naming: PlotlyNaming
+  naming: PlotlyNaming,
+  decimals: Map<readonly unknown[], number>
 ): readonly string[] {
-  const traces = readTraces(plot);
-  const steps = (plot as unknown as {readonly calcdata?: readonly (readonly DrawnBar[])[]}).calcdata?.[
-    traces.indexOf(trace)
-  ];
+  const steps = readDrawnBars(plot, trace);
   const [category, level] = trace.orientation === 'h' ? (['y', 'x'] as const) : (['x', 'y'] as const);
-  const title = (field: 'x' | 'y'): string => {
-    const axis = (field === 'x' ? trace.xaxis : trace.yaxis) ?? field;
-    return computeHoverName(readTitle(naming.layout[axis.replace(/^([xy])/, '$1axis')]) ?? field);
-  };
-  const levels = (steps ?? []).flatMap(step => (step.s1 === undefined ? [] : [step.s1]));
-  const changes = (trace[level] ?? []).filter((entry): entry is number => typeof entry === 'number');
   const categoryAxis = category === 'x' ? trace.xaxis : trace.yaxis;
   const axisType = readAxis(plot, categoryAxis ?? category)?.type;
+  const changes = trace[level];
   return [
-    `${title(category)}: ${formatPlotlyValue(trace[category]?.[index], axisType, undefined)}`,
-    `${title(level)}: ${formatPlotlyValue(steps?.[index]?.s1, undefined, computeHoverDecimals(levels))}`,
-    `${STEP_CHANGE}: ${formatPlotlyValue(trace[level]?.[index], undefined, computeHoverDecimals(changes))}`
+    `${readAxisTitle(trace, naming, category, category)}: ${formatPlotlyValue(trace[category]?.[index], axisType, undefined)}`,
+    `${readAxisTitle(trace, naming, level, level)}: ${formatPlotlyValue(steps?.[index]?.s1, undefined, readBarDecimals(steps, 'level', decimals))}`,
+    `${STEP_CHANGE}: ${formatPlotlyValue(changes?.[index], undefined, changes === undefined ? computeHoverDecimals([]) : readDecimals(changes, decimals))}`
   ];
 }
 
@@ -491,30 +589,22 @@ function computeBinLines(
   plot: PlottedElement,
   trace: DrawnTrace,
   index: number,
-  naming: PlotlyNaming
+  naming: PlotlyNaming,
+  decimals: Map<readonly unknown[], number>
 ): readonly string[] {
-  const traces = readTraces(plot);
-  const bins = (plot as unknown as {readonly calcdata?: readonly (readonly DrawnBar[])[]}).calcdata?.[
-    traces.indexOf(trace)
-  ];
+  const bins = readDrawnBars(plot, trace);
   const drawn = bins?.[index];
   if (drawn === undefined) {
     return [];
   }
   const [binned, counted] = trace.orientation === 'h' ? (['y', 'x'] as const) : (['x', 'y'] as const);
-  const name = (field: 'x' | 'y'): string => {
-    const axis = (field === 'x' ? trace.xaxis : trace.yaxis) ?? field;
-    const fallback = field === counted ? 'count' : field;
-    return computeHoverName(readTitle(naming.layout[axis.replace(/^([xy])/, '$1axis')]) ?? fallback);
-  };
   const binnedAxis = binned === 'x' ? trace.xaxis : trace.yaxis;
   const axisType = readAxis(plot, binnedAxis ?? binned)?.type;
-  const edges = (bins ?? []).flatMap(bin => [bin.ph0 ?? bin.p0, bin.ph1 ?? bin.p1]);
-  const decimals = computeHoverDecimals(edges.filter((edge): edge is number => typeof edge === 'number'));
-  const span = `${formatPlotlyValue(drawn.ph0 ?? drawn.p0, axisType, decimals)} to ${formatPlotlyValue(drawn.ph1 ?? drawn.p1, axisType, decimals)}`;
+  const precision = readBarDecimals(bins, 'edges', decimals);
+  const span = `${formatPlotlyValue(drawn.ph0 ?? drawn.p0, axisType, precision)} to ${formatPlotlyValue(drawn.ph1 ?? drawn.p1, axisType, precision)}`;
   return [
-    `${name(binned)}: ${span}`,
-    `${name(counted)}: ${formatPlotlyValue(drawn.s ?? drawn.s1, undefined, undefined)}`
+    `${readAxisTitle(trace, naming, binned, binned)}: ${span}`,
+    `${readAxisTitle(trace, naming, counted, 'count')}: ${formatPlotlyValue(drawn.s ?? drawn.s1, undefined, undefined)}`
   ];
 }
 
@@ -561,20 +651,22 @@ function readPartMarks(plot: PlottedElement, valueName: string): readonly HoverM
     const parent = part?.parent?.data?.data;
     const parentLabel = parent?.hasMultipleRoots === true ? undefined : parent?.label;
     const lines = computePartLines(node.label, parentLabel, part?.value, valueName);
-    const path = slice.querySelector('path');
-    const rect = (path ?? slice).getBoundingClientRect();
-    if (path === null || plot.querySelector('.sunburstlayer') === null) {
-      return [
-        {
-          x: rect.left + rect.width / 2,
-          y: rect.top + rect.height / 2,
-          lines,
-          box: {left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom}
-        }
-      ];
-    }
-    return [{...findOutlineMiddle(path), lines}];
+    return [placePartMark(plot, slice, lines)];
   });
+}
+
+function placePartMark(plot: PlottedElement, slice: SVGGElement, lines: readonly string[]): HoverMark {
+  const path = slice.querySelector('path');
+  const rect = (path ?? slice).getBoundingClientRect();
+  if (path !== null && plot.querySelector('.sunburstlayer') !== null) {
+    return {...findOutlineMiddle(path), lines};
+  }
+  return {
+    x: rect.left + rect.width / 2,
+    y: rect.top + rect.height / 2,
+    lines,
+    box: {left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom}
+  };
 }
 
 /** A Sankey's nodes, each with its rectangle, and its bands, each at its middle, with their details. */
@@ -611,12 +703,17 @@ function readLink(trace: DrawnTrace, point: HoveredPoint): DrawnFlow['link'] {
   };
   const rawIndex = point.pointNumber ?? point.pointIndex;
   const index = typeof rawIndex === 'number' ? rawIndex : 0;
-  const label = (at: unknown): unknown => (typeof at === 'number' ? flows.node?.label?.[at] : undefined);
+  const link = flows.link;
+  const labels = flows.node?.label;
   return {
-    source: {label: point.source?.label ?? label(flows.link?.source?.[index])},
-    target: {label: point.target?.label ?? label(flows.link?.target?.[index])},
-    value: point.value ?? flows.link?.value?.[index]
+    source: {label: point.source?.label ?? readFlowLabel(labels, link?.source?.[index])},
+    target: {label: point.target?.label ?? readFlowLabel(labels, link?.target?.[index])},
+    value: point.value ?? link?.value?.[index]
   };
+}
+
+function readFlowLabel(labels: ArrayLike<unknown> | undefined, at: unknown): unknown {
+  return typeof at === 'number' ? labels?.[at] : undefined;
 }
 
 /** A part's details: its name, the part it lies in when it has one, and its value. */

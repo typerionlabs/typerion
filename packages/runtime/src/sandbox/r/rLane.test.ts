@@ -1171,26 +1171,7 @@ typerion::chart(widget)`
           ]
         ]
       ] as const) {
-        const result = results.find(candidate => candidate.name === name);
-        if (
-          result?.type !== 'cell-finished' ||
-          result.display?.kind !== 'plotly' ||
-          result.display.data === undefined
-        ) {
-          throw new Error(`${name} did not publish its Plotly table: ${JSON.stringify(result)}`);
-        }
-        expect(result.display.plotlyVersion).toBe('2.25.2');
-        expect(result.display.data.columns.map(column => column.name)).toEqual(columns);
-        expect(result.display.data.rowCount).toBe(2);
-        expect(
-          await runtime.host.queryTable(name, {
-            search: '',
-            filters: [],
-            sorting: [],
-            pageIndex: 0,
-            pageSize: 10
-          })
-        ).toMatchObject({rows, rowCount: 2});
+        await expectPlotlyRows(runtime, results, name, columns, rows);
       }
       for (const [name, points] of [
         ['singleton', [['11', '23']]],
@@ -1202,54 +1183,9 @@ typerion::chart(widget)`
           ]
         ]
       ] as const) {
-        const result = results.find(candidate => candidate.name === name);
-        if (
-          result?.type !== 'cell-finished' ||
-          result.display?.kind !== 'plotly' ||
-          result.display.data === undefined
-        ) {
-          throw new Error(`${name} did not publish its Plotly table: ${JSON.stringify(result)}`);
-        }
-        const columns = result.display.data.columns.map(column => column.name);
-        const x = columns.indexOf('x');
-        const y = columns.indexOf('y');
-        expect(x).toBeGreaterThanOrEqual(0);
-        expect(y).toBeGreaterThanOrEqual(0);
-        const table = await runtime.host.queryTable(name, {
-          search: '',
-          filters: [],
-          sorting: [],
-          pageIndex: 0,
-          pageSize: 10
-        });
-        if (table === undefined) {
-          throw new Error(`${name} did not return its Plotly table.`);
-        }
-        expect(table.rowCount).toBe(points.length);
-        expect(table.rows.map(row => [row[x], row[y]])).toEqual(points);
+        await expectPlotlyPoints(runtime, results, name, points);
       }
-      const context = document.createElement('canvas').getContext('2d');
-      if (context === null) {
-        throw new Error('The native color proof needs the browser color parser.');
-      }
-      const normalize = (ink: string): string => {
-        context.fillStyle = ink;
-        return context.fillStyle;
-      };
-      for (const [name, expected] of [
-        ['authoredDefaultHues', ['rgba(248, 118, 109, 0.4)', 'rgba(0, 191, 196, 0.4)']],
-        ['authored', [authoredInk]],
-        ['authoredBlack', ['black']]
-      ] as const) {
-        const result = results.find(candidate => candidate.name === name);
-        if (result?.type !== 'cell-finished' || result.display?.kind !== 'plotly') {
-          throw new Error(`${name} did not draw its converted figure: ${JSON.stringify(result)}`);
-        }
-        const figure = JSON.parse(result.display.figureJson) as {
-          readonly data: readonly {readonly marker: {readonly color: string}}[];
-        };
-        expect(figure.data.map(trace => normalize(trace.marker.color))).toEqual(expected.map(normalize));
-      }
+      expectPlotlyColors(results, authoredInk);
     },
     WEBR_PACKAGES_TIMEOUT_MS
   );
@@ -1583,6 +1519,94 @@ describe("R cells reading their notebook's files, with webR live from its CDN", 
 /*
  * Helpers.
  */
+
+/** @sideEffect Queries the runtime's published table. */
+async function expectPlotlyRows(
+  runtime: Runtime,
+  results: readonly CellResult[],
+  name: string,
+  columns: readonly string[],
+  rows: readonly (readonly string[])[]
+): Promise<void> {
+  const data = readPlotlyData(results, name);
+  const result = readPlotlyDisplay(results, name);
+  expect(result.plotlyVersion).toBe('2.25.2');
+  expect(data.columns.map(column => column.name)).toEqual(columns);
+  expect(data.rowCount).toBe(2);
+  expect(await queryPlotlyTable(runtime, name)).toMatchObject({rows, rowCount: 2});
+}
+
+/** @sideEffect Queries the runtime's published table. */
+async function expectPlotlyPoints(
+  runtime: Runtime,
+  results: readonly CellResult[],
+  name: string,
+  points: readonly (readonly string[])[]
+): Promise<void> {
+  const columns = readPlotlyData(results, name).columns.map(column => column.name);
+  const x = columns.indexOf('x');
+  const y = columns.indexOf('y');
+  expect(x).toBeGreaterThanOrEqual(0);
+  expect(y).toBeGreaterThanOrEqual(0);
+  const table = await queryPlotlyTable(runtime, name);
+  if (table === undefined) {
+    throw new Error(`${name} did not return its Plotly table.`);
+  }
+  expect(table.rowCount).toBe(points.length);
+  expect(table.rows.map(row => [row[x], row[y]])).toEqual(points);
+}
+
+function readPlotlyDisplay(results: readonly CellResult[], name: string) {
+  const result = results.find(candidate => candidate.name === name);
+  if (result?.type !== 'cell-finished' || result.display?.kind !== 'plotly') {
+    throw new Error(`${name} did not draw its converted figure: ${JSON.stringify(result)}`);
+  }
+  return result.display;
+}
+
+function readPlotlyData(results: readonly CellResult[], name: string) {
+  const result = results.find(candidate => candidate.name === name);
+  if (
+    result?.type !== 'cell-finished' ||
+    result.display?.kind !== 'plotly' ||
+    result.display.data === undefined
+  ) {
+    throw new Error(`${name} did not publish its Plotly table: ${JSON.stringify(result)}`);
+  }
+  return result.display.data;
+}
+
+/** @sideEffect Queries the runtime's published table. */
+function queryPlotlyTable(runtime: Runtime, name: string) {
+  return runtime.host.queryTable(name, {
+    search: '',
+    filters: [],
+    sorting: [],
+    pageIndex: 0,
+    pageSize: 10
+  });
+}
+
+function expectPlotlyColors(results: readonly CellResult[], authoredInk: string): void {
+  const context = document.createElement('canvas').getContext('2d');
+  if (context === null) {
+    throw new Error('The native color proof needs the browser color parser.');
+  }
+  const normalize = (ink: string): string => {
+    context.fillStyle = ink;
+    return context.fillStyle;
+  };
+  for (const [name, expected] of [
+    ['authoredDefaultHues', ['rgba(248, 118, 109, 0.4)', 'rgba(0, 191, 196, 0.4)']],
+    ['authored', [authoredInk]],
+    ['authoredBlack', ['black']]
+  ] as const) {
+    const figure = JSON.parse(readPlotlyDisplay(results, name).figureJson) as {
+      readonly data: readonly {readonly marker: {readonly color: string}}[];
+    };
+    expect(figure.data.map(trace => normalize(trace.marker.color))).toEqual(expected.map(normalize));
+  }
+}
 
 /**
  * Runs `cells` in the suite's runtime with files, which replace the cells of the run before. The

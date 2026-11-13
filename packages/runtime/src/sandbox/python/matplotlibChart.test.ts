@@ -442,10 +442,6 @@ chart(figure)`
           source: imports + `chart(go.Figure(go.Pie(labels=['A'], values=[1])), zoom=True)`
         }
       ]);
-      const pie = readFinished(runtime, 'pie').display;
-      if (pie?.kind !== 'plotly' || pie.data === undefined) {
-        throw new Error('The Plotly pie did not publish its table backing.');
-      }
       for (const [name, columns, rows] of [
         [
           'pie',

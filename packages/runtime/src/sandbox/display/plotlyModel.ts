@@ -25,16 +25,10 @@ export type ChartLook = {
   readonly measureText: (text: string, font: string) => number;
 };
 
-type Layout = Readonly<Record<string, unknown>>;
+export type PlotlyLayout = Readonly<Record<string, unknown>>;
 
 /** A title's layout, and the height its lines past the first add above the plot. */
-type ChartTitle = {readonly layout: Layout; readonly extraHeight: number};
-
-/**
- * How a figure's plot is sized: by the page's CSS for its width, flat or as a 3D scene, or by the
- * height the author set.
- */
-type PlotShape = 'flat' | 'scene' | 'authored';
+type ChartTitle = {readonly layout: PlotlyLayout; readonly extraHeight: number};
 
 /** plotly.py's form of a NumPy array in JSON: its type and its bytes in base64, as plotly.js reads it. */
 type TypedArraySpec = {readonly dtype: string; readonly bdata: string};
@@ -67,7 +61,7 @@ const PART_KINDS: Readonly<Record<string, string>> = {
 };
 const TITLE_MARKUP = /<[^>]*>/g;
 /** Parsed layouts stay immutable for the lifetime of their owned figure. */
-const AUTHORED_LAYOUTS = new WeakMap<Layout, Layout>();
+const AUTHORED_LAYOUTS = new WeakMap<PlotlyLayout, PlotlyLayout>();
 /** Authored trace defaults and palettes are not layout ink roles. */
 const AUTHORED_PAINT_FIELDS: Readonly<Record<string, true>> = {data: true, colorway: true, colorscale: true};
 const TYPED_ARRAYS = {
@@ -209,33 +203,10 @@ export function computePlotlyLayoutInPage<T>(
     return look.grid as T;
   }
   if (Array.isArray(value)) {
-    let changed: unknown[] | undefined;
-    for (let index = 0; index < value.length; index += 1) {
-      const next = computePlotlyLayoutInPage(value[index], inks, look);
-      if (next !== value[index]) {
-        changed ??= value.slice();
-        changed[index] = next;
-      }
-    }
-    return (changed ?? value) as T;
+    return recolorLayoutArray(value, inks, look) as T;
   }
   if (checkIsRecord(value)) {
-    let changed: Record<string, unknown> | undefined;
-    for (const key in value) {
-      if (Object.hasOwn(AUTHORED_PAINT_FIELDS, key) || !Object.hasOwn(value, key)) {
-        continue;
-      }
-      const item = value[key];
-      let next: unknown = look.font;
-      if (key !== 'family' || item !== '') {
-        next = computePlotlyLayoutInPage(item, inks, look);
-      }
-      if (next !== item) {
-        changed ??= {...value};
-        changed[key] = next;
-      }
-    }
-    return (changed ?? value) as T;
+    return recolorLayoutRecord(value, inks, look) as T;
   }
   return value;
 }
@@ -269,7 +240,7 @@ export function setPlotGrowth(plot: HTMLElement, growth: number): void {
 }
 
 /** How the figure's plot is sized, which the frame marks it with for `PLOTLY_CSS`. */
-export function computePlotShape(layout: Layout): PlotShape {
+export function computePlotShape(layout: PlotlyLayout): 'flat' | 'scene' | 'authored' {
   const authored = readAuthoredLayout(layout);
   if (typeof authored.height === 'number') {
     return 'authored';
@@ -278,7 +249,7 @@ export function computePlotShape(layout: Layout): PlotShape {
 }
 
 export function computePlotlyName(
-  layout: Layout,
+  layout: PlotlyLayout,
   alt: string | undefined,
   traces: readonly unknown[]
 ): string {
@@ -294,28 +265,15 @@ export function computePlotlyName(
 }
 
 /** A figure's name from what its first trace draws, for one with no alt and no title. */
-function computeDrawnName(layout: Layout, traces: readonly unknown[]): string {
+function computeDrawnName(layout: PlotlyLayout, traces: readonly unknown[]): string {
   const trace = readRecord(traces[0]);
-  const labels = readTexts(trace.labels);
-  let kind = '';
-  if (typeof trace.type === 'string' && Object.hasOwn(PART_KINDS, trace.type)) {
-    kind = PART_KINDS[trace.type] ?? '';
+  const part = computePartName(trace);
+  if (part !== undefined) {
+    return part;
   }
-  if (kind !== '' && labels.length > 0) {
-    const parents = readTexts(trace.parents);
-    const tops = labels.filter((_, index) => (parents[index] ?? '') === '');
-    const named = tops.length > 0 ? tops : labels;
-    return `${kind} of ${named.join(', ')}`;
-  }
-  if (trace.type === 'sankey') {
-    const nodes = readTexts(readRecord(trace.node).label);
-    const link = readRecord(trace.link);
-    const ends = (field: 'source' | 'target'): string =>
-      [...new Set(readNumbers(link[field]).map(at => nodes[at] ?? ''))].filter(Boolean).join(', ');
-    const [from, to] = [ends('source'), ends('target')];
-    if (from !== '' && to !== '') {
-      return `Sankey from ${from} to ${to}`;
-    }
+  const flow = computeFlowName(trace);
+  if (flow !== undefined) {
+    return flow;
   }
   return computeAxesName(readAxisTitle(layout.xaxis), readAxisTitle(layout.yaxis));
 }
@@ -344,7 +302,11 @@ function readNumbers(values: unknown): readonly number[] {
 }
 
 /** Native templates inherit page defaults while retaining every authored layout and trace option. */
-export function computePlotlyLayout(layout: Layout, look: ChartLook, traces: readonly unknown[]): Layout {
+export function computePlotlyLayout(
+  layout: PlotlyLayout,
+  look: ChartLook,
+  traces: readonly unknown[]
+): PlotlyLayout {
   const authored = readAuthoredLayout(layout);
   const scale = computePlotlyScale();
   const axisLook = {
@@ -420,7 +382,11 @@ export function computePlotlyLayout(layout: Layout, look: ChartLook, traces: rea
   return drawn;
 }
 
-export function computeWidePlotlyLayout(layout: Layout, look: ChartLook, traces: readonly unknown[]): Layout {
+export function computeWidePlotlyLayout(
+  layout: PlotlyLayout,
+  look: ChartLook,
+  traces: readonly unknown[]
+): PlotlyLayout {
   const wideLook = {...look, isNarrow: false, width: WIDE_LAYOUT_WIDTH};
   const wide = computePlotlyLayout(layout, wideLook, traces);
   const authored = readAuthoredLayout(layout);
@@ -434,7 +400,7 @@ export function computeWidePlotlyLayout(layout: Layout, look: ChartLook, traces:
   };
 }
 
-function computeDragMode(look: ChartLook): Layout {
+function computeDragMode(look: ChartLook): PlotlyLayout {
   if (look.pickChannels !== undefined) {
     return {
       dragmode: computePickDrag(look),
@@ -491,7 +457,7 @@ function computeSelectDirection(channels: readonly ChartPickChannel[]): 'h' | 'v
 }
 
 export function computePlotlyTitle(
-  layout: Layout,
+  layout: PlotlyLayout,
   look: ChartLook
 ): {readonly text: string; readonly extraHeight: number} | undefined {
   const authored = readAuthoredLayout(layout);
@@ -504,7 +470,7 @@ export function computePlotlyTitle(
 }
 
 /** The author's margin, with a narrow chart's sides small enough to leave its plot room. */
-function computeSideMargins(margin: Layout, look: ChartLook): Layout {
+function computeSideMargins(margin: PlotlyLayout, look: ChartLook): PlotlyLayout {
   if (!look.isNarrow) {
     return margin;
   }
@@ -513,11 +479,11 @@ function computeSideMargins(margin: Layout, look: ChartLook): Layout {
 
 /** The author's margin, with room at the top for the mode bar, and for each line of the title under it. */
 function computeMargin(
-  margin: Layout,
+  margin: PlotlyLayout,
   title: ChartTitle | undefined,
   isSceneOnly: boolean,
   pathBar: number
-): Layout {
+): PlotlyLayout {
   let least = MODE_BAR_BAND;
   if (title !== undefined) {
     least += TITLE_BAND + pathBar + title.extraHeight;
@@ -534,7 +500,7 @@ function computeMargin(
 }
 
 /** Whether the layout names a flat plot's axis, as a figure with a 3D scene alone doesn't. */
-function checkHasFlatAxes(layout: Layout): boolean {
+function checkHasFlatAxes(layout: PlotlyLayout): boolean {
   return Object.keys(layout).some(key => /^[xy]axis\d*$/.test(key));
 }
 
@@ -544,7 +510,7 @@ function checkHasFlatAxes(layout: Layout): boolean {
  * too long for the frame wraps between its words, since plotly.js draws one line and cuts it at the
  * frame's edges. A title with markup of its own keeps the lines its author gave it.
  */
-function computeTitle(layout: Layout, look: ChartLook, pathBar: number): ChartTitle | undefined {
+function computeTitle(layout: PlotlyLayout, look: ChartLook, pathBar: number): ChartTitle | undefined {
   if (readTitleText(layout).trim() === '') {
     return undefined;
   }
@@ -577,7 +543,7 @@ function computeTitle(layout: Layout, look: ChartLook, pathBar: number): ChartTi
   };
 }
 
-function readTitleLayout(title: unknown): Layout {
+function readTitleLayout(title: unknown): PlotlyLayout {
   if (typeof title === 'string') {
     return {text: title};
   }
@@ -587,9 +553,9 @@ function readTitleLayout(title: unknown): Layout {
 /** A title's words in lines that each fit the width plotly.js gives the title, at its own place. */
 function wrapTitle(
   text: string,
-  authored: Layout,
-  margin: Layout,
-  font: Layout,
+  authored: PlotlyLayout,
+  margin: PlotlyLayout,
+  font: PlotlyLayout,
   look: ChartLook
 ): readonly string[] {
   const available = computeTitleWidth(authored, margin, look.width) - 2 * TITLE_INSET;
@@ -617,7 +583,7 @@ function wrapTitle(
  * The width a title has from where plotly.js places it to the edge it grows toward: the whole frame,
  * or the plot's paper between its margins, from the title's `x` and its anchor.
  */
-function computeTitleWidth(title: Layout, margin: Layout, width: number): number {
+function computeTitleWidth(title: PlotlyLayout, margin: PlotlyLayout, width: number): number {
   const isPaper = title.xref === 'paper';
   let left = 0;
   let right = width;
@@ -661,16 +627,16 @@ function computePathBar(traces: readonly unknown[]): number {
  * Whether the frame moves the figure's legend from beside the chart to under it, which a narrow frame
  * does unless the author placed it.
  */
-export function checkMovesLegendUnder(layout: Layout, look: ChartLook): boolean {
+export function checkMovesLegendUnder(layout: PlotlyLayout, look: ChartLook): boolean {
   return look.isNarrow && !checkIsLegendPlaced(readRecord(readAuthoredLayout(layout).legend));
 }
 
-function checkIsLegendPlaced(legend: Layout): boolean {
+function checkIsLegendPlaced(legend: PlotlyLayout): boolean {
   return legend.orientation !== undefined || legend.x !== undefined || legend.y !== undefined;
 }
 
 /** A legend in a row under the chart, from its left edge, unless the author placed it. */
-function computeNarrowLegend(legend: Layout): Layout {
+function computeNarrowLegend(legend: PlotlyLayout): PlotlyLayout {
   if (checkIsLegendPlaced(legend)) {
     return legend;
   }
@@ -690,19 +656,19 @@ function computeHeightRule(ratio: number): string {
   return `clamp(${MIN_HEIGHT}px, calc(100cqw * ${ratio}), ${MAX_HEIGHT}px)`;
 }
 
-function readTitleText(layout: Layout): string {
+function readTitleText(layout: PlotlyLayout): string {
   const title = checkIsRecord(layout.title) ? layout.title.text : layout.title;
   return typeof title === 'string' ? title : '';
 }
 
-function readRecord(value: unknown): Layout {
+function readRecord(value: unknown): PlotlyLayout {
   if (checkIsRecord(value)) {
     return value;
   }
   return {};
 }
 
-function checkIsRecord(value: unknown): value is Layout {
+function checkIsRecord(value: unknown): value is PlotlyLayout {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -711,7 +677,7 @@ function computePlotlyScale(): readonly (readonly [number, string])[] {
 }
 
 /** @sideEffect Caches template-derived geometry without promoting named template items into the layout. */
-export function readAuthoredLayout(layout: Layout): Layout {
+export function readAuthoredLayout(layout: PlotlyLayout): PlotlyLayout {
   let authored = AUTHORED_LAYOUTS.get(layout);
   if (authored === undefined) {
     authored = inheritPlotlyOptions(layout, readRecord(readRecord(layout.template).layout));
@@ -720,7 +686,7 @@ export function readAuthoredLayout(layout: Layout): Layout {
   return authored;
 }
 
-function inheritPlotlyTemplate(authored: Layout, defaults: Layout): Layout {
+function inheritPlotlyTemplate(authored: PlotlyLayout, defaults: PlotlyLayout): PlotlyLayout {
   const template = inheritPlotlyOptions(authored, defaults);
   const authoredData = readRecord(authored.data);
   const defaultData = readRecord(defaults.data);
@@ -761,7 +727,7 @@ function inheritTemplateTraces(authored: unknown, defaults: unknown): unknown {
   return traces ?? authored;
 }
 
-function inheritPlotlyOptions(authored: Layout, defaults: Layout): Layout {
+function inheritPlotlyOptions(authored: PlotlyLayout, defaults: PlotlyLayout): PlotlyLayout {
   let inherited: Record<string, unknown> | undefined;
   for (const [key, fallback] of Object.entries(defaults)) {
     let value = fallback;
@@ -779,4 +745,99 @@ function inheritPlotlyOptions(authored: Layout, defaults: Layout): Layout {
     Object.defineProperty(inherited, key, {value, enumerable: true, writable: true, configurable: true});
   }
   return inherited ?? authored;
+}
+
+function recolorLayoutArray(
+  values: readonly unknown[],
+  inks: {readonly ink: string; readonly grid: string},
+  look: ChartLook
+): readonly unknown[] {
+  let changed: unknown[] | undefined;
+  for (let index = 0; index < values.length; index += 1) {
+    const next = computePlotlyLayoutInPage(values[index], inks, look);
+    if (next !== values[index]) {
+      changed ??= values.slice();
+      changed[index] = next;
+    }
+  }
+  return changed ?? values;
+}
+
+function recolorLayoutRecord(
+  value: PlotlyLayout,
+  inks: {readonly ink: string; readonly grid: string},
+  look: ChartLook
+): PlotlyLayout {
+  let changed: Record<string, unknown> = value;
+  for (const key in value) {
+    if (!checkShouldRecolorKey(value, key)) {
+      continue;
+    }
+    const item = value[key];
+    const next = recolorLayoutMember(key, item, inks, look);
+    if (next === item) {
+      continue;
+    }
+    if (changed === value) {
+      changed = {...value};
+    }
+    changed[key] = next;
+  }
+  return changed;
+}
+
+function checkShouldRecolorKey(value: PlotlyLayout, key: string): boolean {
+  return Object.hasOwn(value, key) && !Object.hasOwn(AUTHORED_PAINT_FIELDS, key);
+}
+
+function recolorLayoutMember(
+  key: string,
+  value: unknown,
+  inks: {readonly ink: string; readonly grid: string},
+  look: ChartLook
+): unknown {
+  if (key === 'family' && value === '') {
+    return look.font;
+  }
+  return computePlotlyLayoutInPage(value, inks, look);
+}
+
+function computePartName(trace: PlotlyLayout): string | undefined {
+  const kind = readPartKind(trace.type);
+  if (kind === undefined) {
+    return undefined;
+  }
+  const labels = readTexts(trace.labels);
+  if (labels.length === 0) {
+    return undefined;
+  }
+  const parents = readTexts(trace.parents);
+  const tops = labels.filter((_, index) => (parents[index] ?? '') === '');
+  const named = tops.length > 0 ? tops : labels;
+  return `${kind} of ${named.join(', ')}`;
+}
+
+function readPartKind(type: unknown): string | undefined {
+  if (typeof type !== 'string' || !Object.hasOwn(PART_KINDS, type)) {
+    return undefined;
+  }
+  return PART_KINDS[type];
+}
+
+function computeFlowName(trace: PlotlyLayout): string | undefined {
+  if (trace.type !== 'sankey') {
+    return undefined;
+  }
+  const nodes = readTexts(readRecord(trace.node).label);
+  const link = readRecord(trace.link);
+  const from = computeFlowEnds(link.source, nodes);
+  const to = computeFlowEnds(link.target, nodes);
+  if (from === '' || to === '') {
+    return undefined;
+  }
+  return `Sankey from ${from} to ${to}`;
+}
+
+function computeFlowEnds(value: unknown, nodes: readonly string[]): string {
+  return [...new Set(readNumbers(value).map(at => nodes[at] ?? ''))].filter(Boolean).join(', ');
 }
