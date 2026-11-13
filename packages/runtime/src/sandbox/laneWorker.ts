@@ -104,11 +104,7 @@ export function answerLaneRuns(
           return;
         }
         if ('type' in request && request.type === 'preload') {
-          if (preload !== undefined) {
-            void Promise.resolve()
-              .then(preload)
-              .catch(() => undefined);
-          }
+          startEnginePreload(preload);
           return;
         }
         work.queued += 1;
@@ -146,4 +142,17 @@ export function answerLaneRuns(
 export function postLaneReply(reply: LaneReply): void {
   const picks = collectPickReferences(reply);
   self.postMessage(prepareTableClone(picks.length === 0 ? reply : {reply, picks}));
+}
+
+/**
+ * The first real run owns startup-failure reporting, since preload has no cell result.
+ * @sideEffect Starts the existing engine initialization.
+ */
+function startEnginePreload(preload: (() => Promise<unknown>) | undefined): void {
+  if (preload === undefined) {
+    return;
+  }
+  void Promise.resolve()
+    .then(preload)
+    .catch(() => undefined);
 }

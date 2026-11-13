@@ -48,6 +48,14 @@ const RUNTIME_TIMEOUT_MS = 60_000;
 const PENDING_IDLE_HANDLE = 41;
 /** Keeps failure artifacts readable while preserving evidence of repeated loads. */
 const MAX_FAILURE_REQUESTS = 16;
+const PRESTART_EVENT_TYPES: Readonly<Partial<Record<RuntimeMessage['type'], true>>> = {
+  ready: true,
+  'cell-started': true,
+  'cell-finished': true,
+  'cell-failed': true,
+  'run-finished': true,
+  uncaught: true
+};
 const PRESTART_MARKER = '_typerion_prestart_probe';
 const WHEEL_PACKAGES = {
   wheels: [
@@ -270,14 +278,7 @@ test(
       frame,
       `http://prestart.localhost:${SANDBOX_PORT}`,
       message => {
-        if (
-          message.type === 'ready' ||
-          message.type === 'cell-started' ||
-          message.type === 'cell-finished' ||
-          message.type === 'cell-failed' ||
-          message.type === 'run-finished' ||
-          message.type === 'uncaught'
-        ) {
+        if (PRESTART_EVENT_TYPES[message.type] === true) {
           messages.set(message.type, message);
         }
         if (message.type === 'cell-finished' || message.type === 'cell-failed') {

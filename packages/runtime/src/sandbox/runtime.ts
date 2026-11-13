@@ -509,7 +509,7 @@ const unreadableHost = {isReported: false};
 
 const pendingRuns = new Set<PendingRun>();
 /** The newest manifest received, including one waiting behind earlier work. */
-const admission = {latestRunId: -1};
+const admission: {latest: PendingRun | undefined} = {latest: undefined};
 
 const keptControlsByCell = new Map<string, readonly ControlSnapshot[]>();
 
@@ -1249,7 +1249,7 @@ function queueNotebook(message: Extract<HostMessage, {readonly type: 'run'}>): v
     files: message.files,
     preloadPython: false
   };
-  admission.latestRunId = pending.runId;
+  admission.latest = pending;
   pendingRuns.add(pending);
   consumeQueuedInvalidations(message);
   queueWork(async () => {
@@ -1260,18 +1260,15 @@ function queueNotebook(message: Extract<HostMessage, {readonly type: 'run'}>): v
 
 /** @sideEffect Starts only the latest admitted manifest's engine, or waits for its admission. */
 function preloadPython(runId: number): void {
-  if (runId !== admission.latestRunId) {
+  const pending = admission.latest;
+  if (pending?.runId !== runId) {
     return;
-  }
-  for (const pending of pendingRuns) {
-    if (pending.runId === runId) {
-      pending.preloadPython = true;
-      return;
-    }
   }
   if (notebook.runId === runId) {
     lanes.python.lane.preload();
+    return;
   }
+  pending.preloadPython = true;
 }
 
 /** @sideEffect Coalesces this request's invalidations before earlier queued reactive work starts. */
@@ -1502,7 +1499,7 @@ async function runNotebook(pending: PendingRun): Promise<void> {
   const executing = readExecutingSteps(prepared);
   replacePythonPackagesForExecution(prepared.steps, executing);
   commitNotebookRun(pending, prepared);
-  if (pending.preloadPython && pending.runId === admission.latestRunId) {
+  if (pending.preloadPython && pending === admission.latest) {
     lanes.python.lane.preload();
   }
   consumeAdmittedInvalidations(executing);
