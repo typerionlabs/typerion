@@ -14,6 +14,7 @@ import {ConsoleLogList, useIsLongRunning} from '#/cellRuntimeView.tsx';
 import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
 import {useCellAnchor} from '#/lib/cellAnchor.ts';
+import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {NotebookExportsBadge} from '#/NotebookExportsBadge.tsx';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {PackageCostNote} from '#/PackageCostNote.tsx';
@@ -164,7 +165,7 @@ function CellOutputArea({
       <CellControls cellName={cellName} controls={run.controls} onChange={onControlChange} />
     );
   return (
-    <section className={output} aria-label={`Output of cell ${cellName}`}>
+    <section className={output} aria-label={`Output of cell ${cellName}`} {...HELD_OUTPUT}>
       <span className={outputLabel}>Output</span>
       {runBlock !== undefined && (
         <p className={outputNotice} role="alert">
@@ -265,7 +266,7 @@ function TextCellView(
             {renderSource({...links, onRun: finishEditing, onViewChange: handleViewChange})}
             <ProblemList problems={problems} onReveal={onRevealProblem} onApplyFix={links.onApplyFix} />
           </div>
-          <section className={output} aria-label={`Output of cell ${cellName}`}>
+          <section className={output} aria-label={`Output of cell ${cellName}`} {...HELD_OUTPUT}>
             <span className={outputLabel}>Output</span>
             {prose}
             {runOutput}
@@ -275,6 +276,8 @@ function TextCellView(
         <div className={textBody}>
           {/* The header's Edit is the accessible control. A prose tap is only a pointer convenience. */}
           <div
+            className={heldProse}
+            {...HELD_OUTPUT}
             onClick={event => {
               if (!(event.target instanceof Element) || event.target.closest('a') === null) {
                 startEditing();
@@ -543,7 +546,7 @@ function CellOutput({
   }
   const error = readOutputError(run);
   return (
-    <div className={outputBody}>
+    <div className={outputBody} {...HELD_OUTPUT}>
       {error !== undefined && <pre className={outputError}>{error}</pre>}
       {figure}
       <RunExports run={run} figure={figure} />
@@ -707,6 +710,8 @@ const textBody = css({
   padding: 'output'
 });
 
+const heldProse = css(heldOutputStyles);
+
 const problemList = css({
   display: 'flex',
   flexDirection: 'column',
@@ -746,6 +751,7 @@ const problemFixes = css({
 });
 
 const output = css({
+  ...heldOutputStyles,
   display: 'flex',
   flexDirection: 'column',
   gap: 'output.gap',
@@ -763,7 +769,12 @@ const output = css({
 
 const outputLabel = css({fontSize: 'caption', color: 'text.muted'});
 
-const outputBody = css({display: 'flex', flexDirection: 'column', gap: 'output.section'});
+const outputBody = css({
+  ...heldOutputStyles,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'output.section'
+});
 
 const outputPlaceholder = css({fontSize: 'note', color: 'text.muted'});
 

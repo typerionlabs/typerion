@@ -20,6 +20,7 @@ import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {CSSProperties, RefObject} from 'react';
 
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
+import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {useReservedHeight} from '#/useReservedHeight.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -143,7 +144,7 @@ export function DisplayFrame({
   }
   const frameStyle = {'--frame-height': height === undefined ? undefined : `${height}px`} as CSSProperties;
   return (
-    <figure ref={figureRef} className={figure}>
+    <figure ref={figureRef} className={figure} {...HELD_OUTPUT}>
       <iframe
         key={generation}
         ref={frameRef}
@@ -167,7 +168,7 @@ export function DisplayFrame({
  */
 
 /** The figure runs edge to edge in the output column, its frame stretched to the figure's width. */
-const figure = css({display: 'grid', marginInline: '-output'});
+const figure = css({...heldOutputStyles, display: 'grid', marginInline: '-output'});
 
 const frameBox = css({
   display: 'block',

@@ -6,6 +6,7 @@ import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} fro
 import type {ReactNode} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
+import {watchControlAnchors} from '#/lib/controlAnchors.ts';
 import {NOTEBOOKS_QUERY_KEY} from '#/lib/notebookList.ts';
 import {ShellContext} from '#/shellContext.ts';
 import {SHELL_SCRIPT, SIDEBAR_CHROME, SIDEBAR_HOTKEY} from '#/shellScript.ts';
@@ -77,6 +78,7 @@ export function AppShell({currentId, children}: {currentId: string | undefined; 
     }
   }, [currentId, dispatch]);
   useEffect(() => connectShell(store, window), [store]);
+  useEffect(watchControlAnchors, []);
 
   const closeDrawer = (): void => {
     dispatch(drawerClosed());

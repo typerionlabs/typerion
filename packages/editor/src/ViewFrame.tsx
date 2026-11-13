@@ -11,6 +11,7 @@ import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {ComponentProps, CSSProperties, ReactNode} from 'react';
 
 import {readFrameTheme} from '#/lib/colorScheme.ts';
+import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import type {PageText} from '#/runStates.ts';
 import {useReservedHeight} from '#/useReservedHeight.ts';
 import {ViewReadout} from '#/ViewReadout.tsx';
@@ -111,45 +112,47 @@ export function ViewFrame({
   } as CSSProperties;
   return (
     <figure ref={figureRef} className={figure}>
-      <div className={surfaceStack} style={stackStyle}>
-        {surfaces.previous !== undefined && (
+      <div className={picture} {...HELD_OUTPUT}>
+        <div className={surfaceStack} style={stackStyle}>
+          {surfaces.previous !== undefined && (
+            <ViewSurface
+              key={surfaces.previous.key}
+              surface={surfaces.previous}
+              phase="previous"
+              cellName={cellName}
+              sandboxOrigin={sandboxOrigin}
+              placeholder={placeholder}
+              onHeight={reportHeight}
+            />
+          )}
           <ViewSurface
-            key={surfaces.previous.key}
-            surface={surfaces.previous}
-            phase="previous"
+            key={surfaces.live.key}
+            surface={surfaces.live}
+            phase={surfaces.previous === undefined ? 'live' : 'waiting'}
             cellName={cellName}
             sandboxOrigin={sandboxOrigin}
             placeholder={placeholder}
             onHeight={reportHeight}
           />
+        </div>
+        {legend.length > 0 && (
+          <ul className={legendList} aria-label={`Legend of cell ${cellName}`}>
+            {legend.map(entry => (
+              <li
+                key={`${entry.ink}:${entry.label}`}
+                className={legendEntry}
+                style={
+                  {
+                    '--ink': `light-dark(${inks[entry.ink].light}, ${inks[entry.ink].dark})`
+                  } as CSSProperties
+                }
+              >
+                {entry.label}
+              </li>
+            ))}
+          </ul>
         )}
-        <ViewSurface
-          key={surfaces.live.key}
-          surface={surfaces.live}
-          phase={surfaces.previous === undefined ? 'live' : 'waiting'}
-          cellName={cellName}
-          sandboxOrigin={sandboxOrigin}
-          placeholder={placeholder}
-          onHeight={reportHeight}
-        />
       </div>
-      {legend.length > 0 && (
-        <ul className={legendList} aria-label={`Legend of cell ${cellName}`}>
-          {legend.map(entry => (
-            <li
-              key={`${entry.ink}:${entry.label}`}
-              className={legendEntry}
-              style={
-                {
-                  '--ink': `light-dark(${inks[entry.ink].light}, ${inks[entry.ink].dark})`
-                } as CSSProperties
-              }
-            >
-              {entry.label}
-            </li>
-          ))}
-        </ul>
-      )}
       {readout !== undefined && <ViewReadout cellName={cellName} text={readout} />}
       {controls}
       {/* Held from the start, so a late caption never moves the page. */}
@@ -242,6 +245,8 @@ function NotDrawn({placeholder}: {placeholder: ViewPlaceholder}) {
  * page text spaced under it as one figure.
  */
 const figure = css({display: 'flex', flexDirection: 'column', gap: 'output.gap', marginInline: '-output'});
+
+const picture = css({...heldOutputStyles, display: 'flex', flexDirection: 'column', gap: 'output.gap'});
 
 const surfaceStack = css({display: 'grid', height: 'var(--previous-view-height, auto)'});
 

@@ -2,6 +2,7 @@ import type {RuntimeHost, SandboxSeparation} from '@typerionlabs/runtime';
 import {Notice, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
+import {watchControlAnchors} from '#/lib/controlAnchors.ts';
 import {checkIsPageReloadSpent, claimPageReload} from '#/lib/pageReload.ts';
 import {NotebookArticle} from '#/NotebookArticle.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
@@ -116,6 +117,7 @@ function ReaderSession({
   readonly headingPlacement: HeadingPlacement;
   readonly separation: SandboxSeparation;
 }) {
+  useEffect(watchControlAnchors, []);
   const session = useNotebookRuntime(sandboxOrigin, separation, 'read');
   const {
     runs,

@@ -106,6 +106,10 @@ Choose Download in the editor to export the current notebook as `.typerion.md`, 
 source, metadata and the lock. Download works offline and does not wait for checks or runs.
 A save conflict still offers Download mine, keeping your local edits.
 
+While a notebook control is in use, output hosts keep their tallest height and the page keeps the
+control in place. The reader's own scroll still moves it. Outputs settle back after release without
+stretching the sandboxed frame.
+
 `createBrowserStore` from `@typerionlabs/editor/app` also exposes `importAt(id, text)`, an insert-only
 import that keeps the exact source and supplied id. IDs are 16 characters drawn from lowercase letters
 and digits 2–7. Existing or retired identities, including a deletion awaiting completion, are refused.

@@ -35,6 +35,7 @@ import type {Glyph, PillOption} from '@typerionlabs/ui';
 import {useEffect, useId, useRef, useState} from 'react';
 import type {ComponentType} from 'react';
 
+import {CELL_CONTROLS} from '#/lib/controlAnchors.ts';
 import {readReaderLocale} from '#/tableState.ts';
 import {css} from '#styled-system/css/index.js';
 import {visuallyHidden} from '#styled-system/patterns/index.js';
@@ -144,7 +145,7 @@ export function CellControls({
     return undefined;
   }
   return (
-    <ul className={controlList} aria-label={`Controls of cell ${cellName}`}>
+    <ul className={controlList} aria-label={`Controls of cell ${cellName}`} {...CELL_CONTROLS}>
       {visible.map(control => (
         <li key={control.id}>
           <Control cellName={cellName} control={control} onChange={value => onChange(control.id, value)} />

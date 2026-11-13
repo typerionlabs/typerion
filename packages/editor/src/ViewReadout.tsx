@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import type {CSSProperties} from 'react';
 
+import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -40,6 +41,7 @@ export function ViewReadout({cellName, text}: {cellName: string; text: string}) 
         style={style}
         aria-live="off"
         aria-label={`Readout of cell ${cellName}`}
+        {...HELD_OUTPUT}
       >
         {text}
       </output>
@@ -59,6 +61,7 @@ export function ViewReadout({cellName, text}: {cellName: string; text: string}) 
  * than the prose, so a wrapped line lines up with it.
  */
 const readout = css({
+  ...heldOutputStyles,
   display: 'block',
   width: 'contentFit',
   maxWidth: 'min({sizes.fill}, {sizes.readableColumn})',

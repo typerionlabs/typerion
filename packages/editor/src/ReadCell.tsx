@@ -11,6 +11,7 @@ import {
   useIsLongRunning
 } from '#/cellRuntimeView.tsx';
 import {useCellAnchor} from '#/lib/cellAnchor.ts';
+import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {ReadCodeBlock} from '#/ReadCodeBlock.tsx';
@@ -158,7 +159,7 @@ function ReadOutput({
   );
   const showsValues = renderView === undefined && figure === undefined && cellControls === undefined;
   return (
-    <div className={outputArea}>
+    <div className={outputArea} {...HELD_OUTPUT}>
       <OutputBoundary
         cellName={cell.name}
         drawnFrom={[
@@ -221,7 +222,7 @@ function ReadProse({
     return undefined;
   }
   return (
-    <div className={proseArea}>
+    <div className={proseArea} {...HELD_OUTPUT}>
       <TextProse
         source={cell.source}
         prepared={prepared}
@@ -359,6 +360,7 @@ const codeArea = css({
   paddingInline: 'output'
 });
 const outputArea = css({
+  ...heldOutputStyles,
   width: 'fill',
   maxWidth: 'splitColumn',
   marginInline: 'auto',
@@ -368,7 +370,12 @@ const outputArea = css({
   minWidth: 'none',
   paddingInline: 'output'
 });
-const proseArea = css({width: 'fill', maxWidth: 'readableColumn', marginInline: 'auto'});
+const proseArea = css({
+  ...heldOutputStyles,
+  width: 'fill',
+  maxWidth: 'readableColumn',
+  marginInline: 'auto'
+});
 /** As wide as the prose, or as the figure the controls drive, and centred under either. */
 const controlsArea = css({
   width: 'fill',
