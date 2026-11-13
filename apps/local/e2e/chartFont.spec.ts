@@ -83,9 +83,6 @@ type PythonWidths = v.InferOutput<typeof pythonWidthsSchema>;
  * Tests.
  */
 
-// These SVG-unit measurements match the desktop-only PoC and start each native kernel only once.
-test.skip(({isMobile}) => isMobile, 'Font metrics use SVG units rather than a second phone kernel.');
-
 test('R and Matplotlib draw words at the widths their real renderers measured', async ({page}, testInfo) => {
   test.setTimeout(NATIVE_TEST_MS);
   const errors = collectErrors(page);
