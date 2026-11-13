@@ -12,15 +12,17 @@ import {css} from '#styled-system/css/index.js';
 
 /**
  * One column's options, in place above its table: its filter, which applies once typing rests, and
- * whether it shows. Its first field takes focus as it opens, and Escape or Done closes it.
+ * whether it shows or stays put. Its first field takes focus, and Escape or Done closes it.
  */
 export function ColumnPanel({
   id,
   column,
   label,
   filter,
+  isFrozen,
   canHide,
   onFilter,
+  onFreeze,
   onHide,
   onClose
 }: {
@@ -28,9 +30,11 @@ export function ColumnPanel({
   column: TableDisplay['columns'][number];
   label: string;
   filter: TableFilter | undefined;
+  isFrozen: boolean;
   /** False for the last column shown, which a table always keeps. */
   canHide: boolean;
   onFilter: (column: string, filter: TableFilter | undefined) => void;
+  onFreeze: (placement: 'frozen' | 'free') => void;
   onHide: () => void;
   onClose: () => void;
 }) {
@@ -63,6 +67,7 @@ export function ColumnPanel({
       ) : (
         <TextField
           label="Contains"
+          labelPlacement="inline"
           autoComplete="off"
           value={filter?.kind === 'text' ? filter.contains : ''}
           onChange={contains =>
@@ -70,6 +75,17 @@ export function ColumnPanel({
           }
         />
       )}
+      <Button
+        size="sm"
+        aria-pressed={isFrozen}
+        onPress={event => {
+          // Safari leaves a pressed button unfocused, which would take Escape out of the panel.
+          event.target.focus();
+          onFreeze(isFrozen ? 'free' : 'frozen');
+        }}
+      >
+        Freeze
+      </Button>
       <Button
         size="sm"
         isDisabled={!canHide}
@@ -116,7 +132,7 @@ function RangeFilter({
 const columnPanel = css({
   display: 'flex',
   flexWrap: 'wrap',
-  alignItems: 'end',
+  alignItems: 'center',
   gap: 'table.gap',
   paddingBlock: 'table.block',
   paddingInline: 'table.inline',
@@ -130,8 +146,14 @@ const columnPanel = css({
 
 const columnName = css({alignSelf: 'center', fontFamily: 'code'});
 
-/** A range's two ends, which stay on one line. */
-const rangeFilter = css({display: 'inline-flex', alignItems: 'end', gap: 'table.gap'});
+const rangeFilter = css({
+  display: 'inline-flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 'table.gap',
+  minWidth: 'none',
+  maxWidth: 'fill'
+});
 
 /*
  * Helpers.

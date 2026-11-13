@@ -47,6 +47,8 @@ export const Default: Story = {};
 
 export const Focused: Story = {play: focusByKeyboard};
 
+export const Inline: Story = {args: {labelPlacement: 'inline'}};
+
 /** Its problem shows in the description's place, in the danger color. */
 export const Invalid: Story = {args: {value: 'milo@', problem: 'Enter a whole email address.'}};
 

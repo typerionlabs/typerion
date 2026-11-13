@@ -1,6 +1,8 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
+import {useId, useState} from 'react';
 
 import {DisclosureButton} from '#/DisclosureButton.tsx';
+import type {DisclosureButtonProps} from '#/DisclosureButton.tsx';
 import {Row} from '#/storybook.fixture.tsx';
 
 /*
@@ -15,7 +17,8 @@ const meta = {
     isExpanded: false,
     isSet: false
   },
-  parameters: {controls: {include: ['label', 'isExpanded', 'isSet']}}
+  parameters: {controls: {include: ['label', 'isSet']}},
+  render: args => <DisclosureExample {...args} />
 } satisfies Meta<typeof DisclosureButton>;
 
 export default meta;
@@ -29,9 +32,24 @@ export const States: Story = {
   parameters: {controls: {disable: true}},
   render: args => (
     <Row>
-      <DisclosureButton {...args} />
-      <DisclosureButton {...args} isExpanded />
-      <DisclosureButton {...args} isSet />
+      <DisclosureExample {...args} />
+      <DisclosureExample {...args} isExpanded />
+      <DisclosureExample {...args} isSet />
     </Row>
   )
 };
+
+/*
+ * Helpers.
+ */
+
+function DisclosureExample({isExpanded, ...props}: DisclosureButtonProps) {
+  const [isOpen, setOpen] = useState(isExpanded);
+  const panelId = useId();
+  return (
+    <div>
+      <DisclosureButton {...props} controls={panelId} isExpanded={isOpen} onPress={() => setOpen(!isOpen)} />
+      {isOpen && <div id={panelId}>Options for this column.</div>}
+    </div>
+  );
+}

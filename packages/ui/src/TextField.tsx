@@ -12,6 +12,7 @@ import {textField} from '#styled-system/recipes/index.js';
 
 export type TextFieldProps = {
   label: string;
+  labelPlacement?: 'above' | 'inline';
   value: string;
   onChange: (value: string) => void;
   /** What the browser may fill in, such as `email`, or `off` for a value only this field knows. */
@@ -37,6 +38,7 @@ export type TextFieldProps = {
 
 export function TextField({
   label,
+  labelPlacement = 'above',
   type = 'text',
   rows,
   description,
@@ -45,7 +47,7 @@ export function TextField({
   placeholder,
   ...props
 }: TextFieldProps) {
-  const classes = textField();
+  const classes = textField({labelPlacement});
   const inputId = useId();
   useEarlyInput(
     inputId,
@@ -70,9 +72,9 @@ export function TextField({
     >
       <Label className={classes.label}>{label}</Label>
       {rows === undefined ? (
-        <TextInput placeholder={placeholder} />
+        <TextInput className={classes.input} placeholder={placeholder} />
       ) : (
-        <TextArea rows={rows} placeholder={placeholder} />
+        <TextArea className={classes.input} rows={rows} placeholder={placeholder} />
       )}
       {description !== undefined && !isInvalid && (
         <Text slot="description" className={classes.description}>

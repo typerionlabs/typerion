@@ -18,7 +18,7 @@ import {
   sortDescendingGlyph
 } from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
-import type {ComponentProps, CSSProperties, KeyboardEvent, PointerEvent, ReactNode, RefObject} from 'react';
+import type {ComponentProps, CSSProperties, KeyboardEvent, PointerEvent, ReactNode} from 'react';
 
 import {ColumnPanel} from '#/ColumnPanel.tsx';
 import type {TablePicks} from '#/runStates.ts';
@@ -52,6 +52,8 @@ import {
   toggleRow
 } from '#/tableState.ts';
 import type {TableAsk, TableDraft, TableFilter} from '#/tableState.ts';
+import {useTableFreeze} from '#/useTableFreeze.ts';
+import type {TableFreeze} from '#/useTableFreeze.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -109,9 +111,7 @@ type TableView = ShownPage & {
   readonly problem: string | undefined;
 };
 
-/** Whether a wide table holds its first column still as it scrolls, and where the column stays. */
-type Freeze = {readonly isFrozen: boolean; readonly start: number};
-
+type FrozenCell = {readonly 'data-frozen'?: 'inner' | 'edge'; readonly style?: CSSProperties};
 /*
  * Constants.
  */
@@ -119,17 +119,9 @@ type Freeze = {readonly isFrozen: boolean; readonly start: number};
 /** How long typing rests before a search or a filter is asked for, so each key doesn't send a query. */
 const TYPING_REST_MS = 200;
 
-/**
- * A table that scrolls sideways freezes its first column, so each row keeps its name in view, when that
- * column takes at most this share of the box. A wider one would leave too little to scroll.
- */
-const AUTO_FREEZE_SHARE = 0.4;
-
-const NO_FREEZE: Freeze = {isFrozen: false, start: 0};
-
 const NO_HIDDEN: ReadonlySet<string> = new Set();
 
-/** Where a frozen first column of values stays, past the column of picks before it. */
+/** Where a frozen column of values stays. */
 const FROZEN_START_VAR = '--frozen-start';
 
 const UNANSWERED = 'The table didn’t answer. Run its cell again.';
@@ -190,7 +182,6 @@ function ShapedTable({
   const scrollRef = useRef<HTMLDivElement>(null);
   // A page's first row stands for the page, whose table a one-pick group draws afresh.
   const pageKey = shown.page.pageRowIds?.[0] ?? '';
-  const freeze = useAutoFreeze(scrollRef, pageKey);
   // A search or a filter waits for typing to rest, and goes back to the first page.
   useEffect(() => {
     if (checkIsSettled(draft, ask)) {
@@ -241,6 +232,7 @@ function ShapedTable({
   };
   const isToolbarShown = checkIsToolbarShown(chrome, besideSearch);
   const options = useColumnOptions(table, label);
+  const freeze = useTableFreeze(scrollRef, options.shown, pageKey);
 
   return (
     <div className={dataTable} role="group" aria-label={label}>
@@ -268,13 +260,13 @@ function ShapedTable({
         options={options}
         columnLabels={columnLabels}
         filters={draft.filters}
+        freeze={freeze}
         onFilter={setFilter}
       />
       <div
         ref={scrollRef}
         className={tableScroll}
         aria-busy={shown.isBusy}
-        style={{[FROZEN_START_VAR]: `${freeze.start}px`} as CSSProperties}
       >
         <PickGroup
           table={table}
@@ -289,7 +281,7 @@ function ShapedTable({
           <table className={tableStyle}>
             <TableHead
               table={table}
-              columns={options.shown}
+              columns={freeze.columns}
               options={chrome.isColumnMenuShown ? {...options, filters: draft.filters} : undefined}
               selectionMode={selectionMode}
               columnLabels={columnLabels}
@@ -306,7 +298,7 @@ function ShapedTable({
             />
             <TableRows
               table={table}
-              columns={options.shown}
+              columns={freeze.columns}
               selectionMode={selectionMode}
               page={shown.page}
               picks={picks}
@@ -338,11 +330,13 @@ function OpenColumnPanel({
   options,
   columnLabels,
   filters,
+  freeze,
   onFilter
 }: {
   options: ColumnOptions;
   columnLabels: ReadonlyMap<string, string>;
   filters: readonly TableFilter[];
+  freeze: TableFreeze;
   onFilter: (column: string, filter: TableFilter | undefined) => void;
 }) {
   const column = options.open;
@@ -357,6 +351,8 @@ function OpenColumnPanel({
       label={readColumnLabel(columnLabels, column.name)}
       filter={filters.find(filter => filter.column === column.name)}
       canHide={options.shown.length > 1}
+      isFrozen={freeze.frozen.includes(column.name)}
+      onFreeze={placement => freeze.setPlacement(column.name, placement)}
       onFilter={onFilter}
       onHide={() => options.hide(column.name)}
       onClose={options.close}
@@ -442,7 +438,7 @@ function TableHead({
   keptIds: readonly string[] | undefined;
   page: TablePage;
   isBusy: boolean;
-  freeze: Freeze;
+  freeze: TableFreeze;
   onSort: (column: string, reach: PressReach) => void;
   onPick: (rowIds: readonly string[]) => void;
   onMatch: (match: TableMatch) => void;
@@ -482,7 +478,7 @@ function TableHead({
             column={column}
             label={readColumnLabel(columnLabels, column.name)}
             sorting={ask.sorting}
-            isFrozen={freeze.isFrozen && position === 0}
+            frozen={readFrozenCell(freeze, position, mode)}
             onSort={() => onSort(column.name, reach.take())}
           >
             {options !== undefined && (
@@ -514,7 +510,7 @@ function HeaderPickCell({
   headerPick: 'none' | 'some' | 'all';
   isBusy: boolean;
   rowCount: number;
-  freeze: Freeze;
+  freeze: TableFreeze;
   onChange: () => void;
 }) {
   if (mode === undefined) {
@@ -525,7 +521,7 @@ function HeaderPickCell({
       scope="col"
       className={selectCell}
       data-select=""
-      data-frozen={freeze.isFrozen ? 'select' : undefined}
+      data-frozen={freeze.frozen.length > 0 ? 'select' : undefined}
     >
       {mode === 'one' && <span className={srOnly}>Selected</span>}
       {mode === 'many' && (
@@ -548,14 +544,14 @@ function SortHeader({
   column,
   label,
   sorting,
-  isFrozen,
+  frozen,
   onSort,
   children
 }: {
   column: TableDisplay['columns'][number];
   label: string;
   sorting: TableAsk['sorting'];
-  isFrozen: boolean;
+  frozen: FrozenCell;
   onSort: () => void;
   /** The column's options, beside its name. */
   children: ReactNode;
@@ -574,7 +570,7 @@ function SortHeader({
     <th
       scope="col"
       data-align={column.align}
-      data-frozen={isFrozen ? 'edge' : undefined}
+      {...frozen}
       aria-sort={rank === 0 ? direction : undefined}
       aria-labelledby={computeHeaderNameIds(nameId, isRanked)}
     >
@@ -622,7 +618,7 @@ function TableRows({
   page: TablePage;
   picks: TablePicks;
   keptIds: readonly string[] | undefined;
-  freeze: Freeze;
+  freeze: TableFreeze;
   isBusy: boolean;
   onPick: (rowIds: readonly string[]) => void;
   onMatch: (match: TableMatch) => void;
@@ -683,7 +679,11 @@ function TableRows({
             }}
           >
             {mode !== undefined && (
-              <td className={selectCell} data-select="" data-frozen={freeze.isFrozen ? 'select' : undefined}>
+              <td
+                className={selectCell}
+                data-select=""
+                data-frozen={freeze.frozen.length > 0 ? 'select' : undefined}
+              >
                 {rowId !== undefined && mode === 'many' && (
                   <Checkbox
                     isLabelHidden
@@ -705,7 +705,7 @@ function TableRows({
               <td
                 key={column.name}
                 data-align={column.align}
-                data-frozen={freeze.isFrozen && position === 0 ? 'edge' : undefined}
+                {...readFrozenCell(freeze, position, mode)}
               >
                 {column.align === 'end' ? localizeNumberText(row[index] ?? '', locale) : row[index]}
               </td>
@@ -1036,6 +1036,21 @@ const clearHolder = css({'&[data-hidden="true"]': {visibility: 'hidden'}});
 /*
  * Helpers.
  */
+
+function readFrozenCell(
+  freeze: TableFreeze,
+  position: number,
+  selection: 'one' | 'many' | undefined
+): FrozenCell {
+  if (position >= freeze.frozen.length) {
+    return {};
+  }
+  const startIndex = position + (selection === undefined ? 0 : 1);
+  return {
+    'data-frozen': position === freeze.frozen.length - 1 ? 'edge' : 'inner',
+    style: {[FROZEN_START_VAR]: `${freeze.starts[startIndex] ?? 0}px`} as CSSProperties
+  };
+}
 
 function describePickOutcome(outcome: PickOutcome): string | undefined {
   if (outcome === 'refused') {
@@ -1436,39 +1451,3 @@ function useColumnOptions(table: TableDisplay, label: string): ColumnOptions {
   };
 }
 
-/**
- * Whether the table in `scrollRef` scrolls sideways with a first column narrow enough to freeze, and
- * where that column starts, past the column of picks. Measured whenever the table or its box resizes,
- * and watched afresh for each `tableKey`, whose table may be a new element.
- * @sideEffect Watches the table's size.
- */
-function useAutoFreeze(scrollRef: RefObject<HTMLDivElement | null>, tableKey: string): Freeze {
-  const [freeze, setFreeze] = useState(NO_FREEZE);
-  useEffect(() => {
-    const box = scrollRef.current;
-    const table = box?.querySelector('table');
-    if (box === null || box === undefined || table === null || table === undefined) {
-      return undefined;
-    }
-    const observer = new ResizeObserver(() => setFreeze(current => measureFreeze(box, table, current)));
-    observer.observe(box);
-    observer.observe(table);
-    return () => observer.disconnect();
-  }, [scrollRef, tableKey]);
-  return freeze;
-}
-
-/** `current` while the measure still holds, so an unchanged table renders nothing again. */
-function measureFreeze(box: HTMLElement, table: HTMLTableElement, current: Freeze): Freeze {
-  const cells = [...(table.tHead?.rows[0]?.cells ?? [])];
-  const first = cells[0];
-  const firstValues = cells.find(cell => cell.dataset.select === undefined);
-  if (first === undefined || firstValues === undefined) {
-    return current;
-  }
-  const start = firstValues.offsetLeft - first.offsetLeft;
-  const isFrozen =
-    table.scrollWidth > box.clientWidth &&
-    start + firstValues.offsetWidth <= box.clientWidth * AUTO_FREEZE_SHARE;
-  return current.isFrozen === isFrozen && current.start === start ? current : {isFrozen, start};
-}

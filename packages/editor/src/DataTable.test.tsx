@@ -13,10 +13,6 @@ import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
 import {COLUMNS, computeRows, createFakeRuntime, TableHarness} from '#/tableHarness.fixture.tsx';
 
 /*
- * Types.
- */
-
-/*
  * Constants.
  */
 
@@ -637,6 +633,134 @@ test(
       .toHaveAttribute('data-frozen', 'edge');
     await page.viewport(DESKTOP_WIDTH, PHONE_HEIGHT);
     await expect.element(screen.getByRole('columnheader', {name: 'name'})).not.toHaveAttribute('data-frozen');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'freezing columns keeps pin order, row values and hidden pins across reruns',
+  async () => {
+    await page.viewport(DESKTOP_WIDTH, PHONE_HEIGHT);
+    const runtime = createFakeRuntime();
+    const makeTable = (id: number) => ({
+      ...runtime.display(id, 4, 'many'),
+      columns: WIDE_COLUMNS,
+      rows: runtime.display(id, 4).rows.map(computeWideRow)
+    });
+    const screen = await render(<TableHarness table={makeTable(1)} onQuery={runtime.onQuery} />);
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    await waitForText(table, /4 rows\./);
+    const queryCount = runtime.queries.length;
+    const massPanel = await openColumnOptions(table, 'mass');
+    const freezeMass = massPanel.getByRole('button', {name: 'Freeze'});
+    await userEvent.click(freezeMass);
+    await expect.element(freezeMass).toHaveAttribute('aria-pressed', 'true');
+    await expect.element(freezeMass).toHaveFocus();
+    await userEvent.click(massPanel.getByRole('button', {name: 'Done'}));
+    const radiusPanel = await openColumnOptions(table, 'radius');
+    await userEvent.click(radiusPanel.getByRole('button', {name: 'Freeze'}));
+    await userEvent.click(radiusPanel.getByRole('button', {name: 'Done'}));
+    expect(readHeaders(table)).toEqual(['mass', 'radius', 'name', 'moons', 'year', 'kind']);
+    expect(readCells(table, 0)).toEqual([
+      '0',
+      'a long value 2',
+      'p00',
+      'a long value 3',
+      'a long value 4',
+      'a long value 5'
+    ]);
+    expect(runtime.queries.length).toBe(queryCount);
+    await expect
+      .element(table.getByRole('columnheader', {name: 'mass'}))
+      .toHaveAttribute('data-frozen', 'inner');
+    await expect
+      .element(table.getByRole('columnheader', {name: 'radius'}))
+      .toHaveAttribute('data-frozen', 'edge');
+
+    await userEvent.click((await openColumnOptions(table, 'mass')).getByRole('button', {name: 'Hide'}));
+    await expect
+      .element(table.getByRole('columnheader', {name: 'radius'}))
+      .toHaveAttribute('data-frozen', 'edge');
+    await userEvent.click(table.getByRole('button', {name: 'Show all'}));
+    expect(readHeaders(table).slice(0, 2)).toEqual(['mass', 'radius']);
+    expect(runtime.queries.length).toBe(queryCount);
+    await screen.rerender(<TableHarness table={makeTable(2)} onQuery={runtime.onQuery} />);
+    await expect
+      .element(table.getByRole('columnheader', {name: 'mass'}))
+      .toHaveAttribute('data-frozen', 'inner');
+    await expect
+      .element(table.getByRole('columnheader', {name: 'radius'}))
+      .toHaveAttribute('data-frozen', 'edge');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'freeing the automatic column stays free after resize',
+  async () => {
+    await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
+    const runtime = createFakeRuntime();
+    const wide = {
+      ...runtime.display(1, 4, 'many'),
+      columns: WIDE_COLUMNS,
+      rows: runtime.display(1, 4).rows.map(computeWideRow)
+    };
+    const screen = await render(<TableHarness table={wide} onQuery={runtime.onQuery} />);
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    await expect
+      .element(table.getByRole('columnheader', {name: 'name'}))
+      .toHaveAttribute('data-frozen', 'edge');
+    const panel = await openColumnOptions(table, 'name');
+    await userEvent.click(panel.getByRole('button', {name: 'Freeze'}));
+    await expect
+      .element(table.getByRole('columnheader', {name: 'name'}))
+      .not.toHaveAttribute('data-frozen');
+    await page.viewport(DESKTOP_WIDTH, PHONE_HEIGHT);
+    await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
+    await expect
+      .element(table.getByRole('columnheader', {name: 'name'}))
+      .not.toHaveAttribute('data-frozen');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'frozen starts use column widths after scrolling and hiding a preceding pin',
+  async () => {
+    await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
+    const runtime = createFakeRuntime();
+    const wide = {
+      ...runtime.display(1, 4, 'many'),
+      columns: WIDE_COLUMNS,
+      rows: runtime.display(1, 4).rows.map(computeWideRow)
+    };
+    const screen = await render(<TableHarness table={wide} onQuery={runtime.onQuery} />);
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    await expect
+      .element(table.getByRole('columnheader', {name: 'name'}))
+      .toHaveAttribute('data-frozen', 'edge');
+    const namePanel = await openColumnOptions(table, 'name');
+    await userEvent.click(namePanel.getByRole('button', {name: 'Freeze'}));
+    await userEvent.click(namePanel.getByRole('button', {name: 'Done'}));
+    for (const column of ['mass', 'radius']) {
+      const panel = await openColumnOptions(table, column);
+      await userEvent.click(panel.getByRole('button', {name: 'Freeze'}));
+      await userEvent.click(panel.getByRole('button', {name: 'Done'}));
+    }
+    const scroller = readScroller(table);
+    scroller.scrollLeft = scroller.scrollWidth;
+    const mass = table.getByRole('columnheader', {name: 'mass'}).element() as HTMLElement;
+    const radius = table.getByRole('columnheader', {name: 'radius'}).element() as HTMLElement;
+    const pick = table.element().querySelector('thead th[data-select]') as HTMLElement;
+    await vi.waitFor(() => {
+      expect(parseFloat(radius.style.getPropertyValue('--frozen-start'))).toBe(
+        pick.offsetWidth + mass.offsetWidth
+      );
+    });
+    await userEvent.click((await openColumnOptions(table, 'mass')).getByRole('button', {name: 'Hide'}));
+    await vi.waitFor(() => {
+      expect(parseFloat(radius.style.getPropertyValue('--frozen-start'))).toBe(pick.offsetWidth);
+    });
   },
   TEST_TIMEOUT_MS
 );

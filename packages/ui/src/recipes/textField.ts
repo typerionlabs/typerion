@@ -45,5 +45,23 @@ export const textFieldRecipe = defineSlotRecipe({
       fontSize: 'hint',
       color: 'danger'
     }
-  }
+  },
+  variants: {
+    labelPlacement: {
+      above: {},
+      inline: {
+        root: {
+          display: 'grid',
+          gridTemplateColumns: 'auto minmax(0, 1fr)',
+          alignItems: 'center',
+          maxWidth: '100%'
+        },
+        input: {minWidth: '0'},
+        description: {gridColumn: '1 / -1'},
+        problem: {gridColumn: '1 / -1'}
+      }
+    }
+  },
+  defaultVariants: {labelPlacement: 'above'},
+  staticCss: ['*']
 });

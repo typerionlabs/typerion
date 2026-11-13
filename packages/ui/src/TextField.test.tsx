@@ -1,3 +1,4 @@
+import axe from 'axe-core';
 import {useState} from 'react';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -86,6 +87,54 @@ test('a field with rows is a text area', async () => {
   );
 
   await expect.element(screen.getByRole('textbox', {name: 'Description'})).toHaveAttribute('rows', '3');
+});
+
+test('an inline label keeps a narrow input beside it and its hint or error on the full row below', async () => {
+  const screen = await render(
+    <div style={{width: '180px'}}>
+      <TextField
+        label="Contains"
+        labelPlacement="inline"
+        autoComplete="off"
+        value=""
+        onChange={() => undefined}
+        description="Matches part of a value."
+      />
+      <TextField
+        label="Number"
+        labelPlacement="inline"
+        autoComplete="off"
+        value=""
+        onChange={() => undefined}
+        problem="Enter a whole number."
+      />
+    </div>
+  );
+  for (const [name, message] of [
+    ['Contains', 'Matches part of a value.'],
+    ['Number', 'Enter a whole number.']
+  ]) {
+    const input = screen.getByRole('textbox', {name});
+    await expect.element(input).toHaveAccessibleDescription(message);
+    const inputElement = input.element();
+    const root = inputElement.closest('.ty-text-field__root');
+    const label = root?.querySelector('label');
+    if (root === null || root === undefined || label === null || label === undefined) {
+      throw new Error('The field has no root or label.');
+    }
+    const rootBox = root.getBoundingClientRect();
+    const inputBox = inputElement.getBoundingClientRect();
+    const labelBox = label.getBoundingClientRect();
+    const messageBox = screen.getByText(message).element().getBoundingClientRect();
+    expect(inputBox.left).toBeGreaterThan(labelBox.right);
+    expect(inputBox.right).toBeLessThanOrEqual(rootBox.right);
+    expect(labelBox.top).toBeLessThan(inputBox.bottom);
+    expect(labelBox.bottom).toBeGreaterThan(inputBox.top);
+    expect(messageBox.top).toBeGreaterThanOrEqual(inputBox.bottom);
+    expect(messageBox.left).toBe(rootBox.left);
+    expect(messageBox.right).toBe(rootBox.right);
+    expect((await axe.run(root)).violations).toEqual([]);
+  }
 });
 
 test('text fields keep pre-hydration input in controlled state and form submission', async () => {

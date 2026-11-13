@@ -26,14 +26,17 @@ test('a checkbox keeps its hidden input inside the choice, and its box where it 
   const input = screen.getByRole('checkbox', {name: 'Moons'}).element();
   const label = input.closest('label');
   const box = label?.querySelector('.ty-checkbox__box');
-  if (label === null || box === null || box === undefined) {
-    throw new Error('The checkbox has no label or box.');
+  const hidden = input.parentElement;
+  if (label === null || hidden === null || box === null || box === undefined) {
+    throw new Error('The checkbox has no label, hidden input wrapper or box.');
   }
   const labelBox = label.getBoundingClientRect();
   const inputBox = input.getBoundingClientRect();
   const drawn = box.getBoundingClientRect();
+  // React Aria clips the input inside a one-pixel wrapper with a negative margin.
+  const hiddenMargin = Number.parseFloat(getComputedStyle(hidden).marginInlineStart);
 
-  expect(inputBox.left).toBeGreaterThanOrEqual(labelBox.left);
+  expect(inputBox.left - hiddenMargin).toBe(labelBox.left);
   expect(inputBox.right).toBeLessThanOrEqual(labelBox.right);
   expect(inputBox.top).toBeGreaterThanOrEqual(labelBox.top);
   expect(inputBox.bottom).toBeLessThanOrEqual(labelBox.bottom);
