@@ -23,6 +23,12 @@ import type {DisplayFrameMessage, FrameTheme} from '#/schemas/messages.ts';
 import {CHART_FONT_STACK} from '#/theme.ts';
 
 /*
+ * Types.
+ */
+
+type PlotlyFigure = Extract<FigureValue, {readonly kind: 'plotly'}>;
+
+/*
  * Constants.
  */
 
@@ -160,11 +166,10 @@ function checkIsSameDrawing(
   if (latest === undefined) {
     return false;
   }
-  const before = latest.display;
-  const after = message.display;
-  if (latest.theme !== message.theme) {
-    return false;
-  }
+  return latest.theme === message.theme && checkHasSameFigure(latest.display, message.display);
+}
+
+function checkHasSameFigure(before: FigureValue, after: FigureValue): boolean {
   if (before.kind === 'plotly') {
     return checkIsSamePlotly(before, after);
   }
@@ -302,35 +307,35 @@ function reportSize(): void {
   );
 }
 
-function checkIsSamePlotly(
-  before: Extract<FigureValue, {readonly kind: 'plotly'}>,
-  after: FigureValue
-): boolean {
+function checkIsSamePlotly(before: PlotlyFigure, after: FigureValue): boolean {
   if (after.kind !== 'plotly') {
     return false;
   }
   return (
+    checkHasSamePlotlyPayload(before, after) && checkHasSamePlotlyInks(before.inkColors, after.inkColors)
+  );
+}
+
+function checkHasSamePlotlyPayload(before: PlotlyFigure, after: PlotlyFigure): boolean {
+  return (
     before.plotlyVersion === after.plotlyVersion &&
     before.alt === after.alt &&
-    checkHasSamePlotlyInks(before.inkColors, after.inkColors) &&
     before.figureJson === after.figureJson
   );
+}
+
+function checkHasSameInkValues(before: PlotlyFigure['inkColors'], after: PlotlyFigure['inkColors']): boolean {
+  if (before === undefined || after === undefined) {
+    return false;
+  }
+  return before.ink === after.ink && before.grid === after.grid;
 }
 
 function checkHasSamePlotlyInks(
   before: Extract<FigureValue, {readonly kind: 'plotly'}>['inkColors'],
   after: Extract<FigureValue, {readonly kind: 'plotly'}>['inkColors']
 ): boolean {
-  if (before === after) {
-    return true;
-  }
-  if (before === undefined) {
-    return false;
-  }
-  if (after === undefined) {
-    return false;
-  }
-  return before.ink === after.ink && before.grid === after.grid;
+  return before === after || checkHasSameInkValues(before, after);
 }
 
 function createFigurePicking(

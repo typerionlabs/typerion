@@ -132,6 +132,8 @@ type DrawnFlow = {
   };
 };
 
+type FlatAxes = {readonly x: DrawnAxis; readonly y: DrawnAxis};
+
 /*
  * Constants.
  */
@@ -255,8 +257,6 @@ export function readPlotlyMarks(plot: PlottedElement, naming: PlotlyNaming): rea
   return result;
 }
 
-type FlatAxes = {readonly x: DrawnAxis; readonly y: DrawnAxis};
-
 /** @sideEffect Appends flat trace marks up to the figure's mark limit. */
 function readFlatMarks(
   plot: PlottedElement,
@@ -268,27 +268,16 @@ function readFlatMarks(
   box: DOMRect,
   result: HoverMark[]
 ): void {
-  const x = readAxis(plot, trace.xaxis ?? 'x');
-  const y = readAxis(plot, trace.yaxis ?? 'y');
-  if (FLAT_TRACES[trace.type ?? 'scatter'] !== true || x === undefined || y === undefined) {
+  const axes = readFlatAxes(plot, trace);
+  if (axes === undefined) {
     return;
   }
-  const axes = {x, y};
-  const count = trace.type === 'histogram' ? bars.length : (trace.x?.length ?? trace.y?.length ?? 0);
+  const count = computeFlatMarkCount(trace, bars);
   for (let index = 0; index < count && result.length < MOST_MARKS; index++) {
-    const bar = bars[index];
-    const left = x.c2p(readMarkCoordinate(trace, bar, index, x, 'x'));
-    const top = y.c2p(readMarkCoordinate(trace, bar, index, y, 'y'));
-    if (!Number.isFinite(left) || !Number.isFinite(top)) {
-      continue;
+    const mark = readFlatMark(plot, trace, series, bars[index], index, axes, naming, decimals, box);
+    if (mark !== undefined) {
+      result.push(mark);
     }
-    const mark: HoverMark = {
-      x: box.left + x._offset + left,
-      y: box.top + y._offset + top,
-      lines: computePlotlyLines(plot, {curveNumber: series, pointIndex: index}, naming, decimals),
-      point: {series, index}
-    };
-    result.push(addBarBounds(mark, trace, bar, axes, box));
   }
 }
 
@@ -300,10 +289,7 @@ function readMarkCoordinate(
   field: 'x' | 'y'
 ): number {
   if (trace.type === 'histogram') {
-    const middle = ((bar?.p0 ?? 0) + (bar?.p1 ?? 0)) / 2;
-    const length = bar?.s1 ?? 0;
-    const usesLength = (trace.orientation === 'h') === (field === 'x');
-    return usesLength ? length : middle;
+    return computeHistogramCoordinate(trace, bar, field);
   }
   return readCalculatedCoordinate(trace, bar, field, index) ?? axis.d2c(trace[field]?.[index]);
 }
@@ -426,13 +412,12 @@ function formatCellValue(
   axis: DrawnAxis | undefined,
   decimals: Map<readonly unknown[], number>
 ): string {
-  const coordinateIndex = field === 'x' ? cell[1] : cell[0];
   const row = field === 'z' ? values?.[cell[0]] : undefined;
-  const isRow = field === 'z' && Array.isArray(row);
-  const precisionValues = isRow ? row : values;
-  const cellValue = isRow ? row[cell[1]] : values?.[coordinateIndex];
-  const precision = precisionValues === undefined ? undefined : readDecimals(precisionValues, decimals);
-  return formatPlotlyValue(point[field] ?? cellValue, axis?.type, precision);
+  if (Array.isArray(row)) {
+    return formatIndexedCell(row, cell[1], point[field], axis, decimals);
+  }
+  const index = field === 'x' ? cell[1] : cell[0];
+  return formatIndexedCell(values, index, point[field], axis, decimals);
 }
 
 function computeFieldLine(
@@ -601,7 +586,7 @@ function computeBinLines(
   const binnedAxis = binned === 'x' ? trace.xaxis : trace.yaxis;
   const axisType = readAxis(plot, binnedAxis ?? binned)?.type;
   const precision = readBarDecimals(bins, 'edges', decimals);
-  const span = `${formatPlotlyValue(drawn.ph0 ?? drawn.p0, axisType, precision)} to ${formatPlotlyValue(drawn.ph1 ?? drawn.p1, axisType, precision)}`;
+  const span = computeBinSpan(drawn, axisType, precision);
   return [
     `${readAxisTitle(trace, naming, binned, binned)}: ${span}`,
     `${readAxisTitle(trace, naming, counted, 'count')}: ${formatPlotlyValue(drawn.s ?? drawn.s1, undefined, undefined)}`
@@ -638,19 +623,14 @@ function formatPlotlyValue(
  */
 function readPartMarks(plot: PlottedElement, valueName: string): readonly HoverMark[] {
   return [...plot.querySelectorAll<SVGGElement>('g.slice')].flatMap((slice): readonly HoverMark[] => {
-    const part = (slice as unknown as {readonly __data__?: DrawnPart}).__data__;
-    const node = part?.data?.data;
-    if (
-      node === undefined ||
-      node.hasMultipleRoots === true ||
-      node.label === '' ||
-      node.label === undefined
-    ) {
+    // DOM types omit Plotly's bound hierarchy node.
+    const boundSlice = slice as SVGGElement & {readonly __data__?: DrawnPart};
+    const part = boundSlice.__data__;
+    const label = readVisiblePartLabel(part);
+    if (label === undefined) {
       return [];
     }
-    const parent = part?.parent?.data?.data;
-    const parentLabel = parent?.hasMultipleRoots === true ? undefined : parent?.label;
-    const lines = computePartLines(node.label, parentLabel, part?.value, valueName);
+    const lines = computePartLines(label, readPartParentLabel(part), part?.value, valueName);
     return [placePartMark(plot, slice, lines)];
   });
 }
@@ -706,8 +686,8 @@ function readLink(trace: DrawnTrace, point: HoveredPoint): DrawnFlow['link'] {
   const link = flows.link;
   const labels = flows.node?.label;
   return {
-    source: {label: point.source?.label ?? readFlowLabel(labels, link?.source?.[index])},
-    target: {label: point.target?.label ?? readFlowLabel(labels, link?.target?.[index])},
+    source: readFlowEnd(point.source?.label, labels, link?.source, index),
+    target: readFlowEnd(point.target?.label, labels, link?.target, index),
     value: point.value ?? link?.value?.[index]
   };
 }
@@ -947,4 +927,98 @@ function readCalculatedCoordinate(
     return values?.[index];
   }
   return drawn?.[field];
+}
+
+function readFlatAxes(plot: PlottedElement, trace: DrawnTrace): FlatAxes | undefined {
+  if (FLAT_TRACES[trace.type ?? 'scatter'] !== true) {
+    return undefined;
+  }
+  const x = readAxis(plot, trace.xaxis ?? 'x');
+  const y = readAxis(plot, trace.yaxis ?? 'y');
+  if (x === undefined || y === undefined) {
+    return undefined;
+  }
+  return {x, y};
+}
+
+function computeFlatMarkCount(trace: DrawnTrace, bars: readonly DrawnBar[]): number {
+  if (trace.type === 'histogram') {
+    return bars.length;
+  }
+  return trace.x?.length ?? trace.y?.length ?? 0;
+}
+
+function readFlatMark(
+  plot: PlottedElement,
+  trace: DrawnTrace,
+  series: number,
+  bar: DrawnBar | undefined,
+  index: number,
+  axes: FlatAxes,
+  naming: PlotlyNaming,
+  decimals: Map<readonly unknown[], number>,
+  box: DOMRect
+): HoverMark | undefined {
+  const left = axes.x.c2p(readMarkCoordinate(trace, bar, index, axes.x, 'x'));
+  const top = axes.y.c2p(readMarkCoordinate(trace, bar, index, axes.y, 'y'));
+  if (!Number.isFinite(left) || !Number.isFinite(top)) {
+    return undefined;
+  }
+  const mark: HoverMark = {
+    x: box.left + axes.x._offset + left,
+    y: box.top + axes.y._offset + top,
+    lines: computePlotlyLines(plot, {curveNumber: series, pointIndex: index}, naming, decimals),
+    point: {series, index}
+  };
+  return addBarBounds(mark, trace, bar, axes, box);
+}
+
+function computeHistogramCoordinate(trace: DrawnTrace, bar: DrawnBar | undefined, field: 'x' | 'y'): number {
+  const middle = ((bar?.p0 ?? 0) + (bar?.p1 ?? 0)) / 2;
+  const length = bar?.s1 ?? 0;
+  const usesLength = (trace.orientation === 'h') === (field === 'x');
+  return usesLength ? length : middle;
+}
+
+function formatIndexedCell(
+  values: readonly unknown[] | undefined,
+  index: number,
+  value: unknown,
+  axis: DrawnAxis | undefined,
+  decimals: Map<readonly unknown[], number>
+): string {
+  const precision = values === undefined ? undefined : readDecimals(values, decimals);
+  return formatPlotlyValue(value ?? values?.[index], axis?.type, precision);
+}
+
+function computeBinSpan(drawn: DrawnBar, axisType: string | undefined, precision: number): string {
+  return `${formatPlotlyValue(drawn.ph0 ?? drawn.p0, axisType, precision)} to ${formatPlotlyValue(drawn.ph1 ?? drawn.p1, axisType, precision)}`;
+}
+
+function readVisiblePartLabel(part: DrawnPart | undefined): unknown {
+  const node = part?.data?.data;
+  if (node === undefined) {
+    return undefined;
+  }
+  if (node.hasMultipleRoots === true) {
+    return undefined;
+  }
+  if (node.label === '') {
+    return undefined;
+  }
+  return node.label;
+}
+
+function readPartParentLabel(part: DrawnPart | undefined): unknown {
+  const parent = part?.parent?.data?.data;
+  return parent?.hasMultipleRoots === true ? undefined : parent?.label;
+}
+
+function readFlowEnd(
+  label: unknown,
+  labels: ArrayLike<unknown> | undefined,
+  indices: ArrayLike<unknown> | undefined,
+  index: number
+): {readonly label: unknown} {
+  return {label: label ?? readFlowLabel(labels, indices?.[index])};
 }
