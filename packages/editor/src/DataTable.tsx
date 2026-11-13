@@ -983,7 +983,13 @@ const selectCell = css({width: 'none', _pointerCoarse: {minWidth: 'touchTarget'}
 
 const srOnly = css({srOnly: true});
 
-const sortButton = css({paddingInline: 'table.inline', gap: 'table.mark'});
+/** The cell supplies the edge, so the button adds no border inset before the values' padding. */
+const sortButton = css({
+  paddingInline: 'table.inline',
+  gap: 'table.mark',
+  borderWidth: 'none',
+  _moreContrast: {borderWidth: 'none'}
+});
 
 /**
  * A header's sort button and its column's options, a little apart. Beside the options, the button's end
