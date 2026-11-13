@@ -474,6 +474,7 @@ function TableHead({
             column={column}
             label={readColumnLabel(columnLabels, column.name)}
             sorting={ask.sorting}
+            hasOptions={options !== undefined}
             frozen={readFrozenCell(freeze, position, mode)}
             onSort={() => onSort(column.name, reach.take())}
           >
@@ -541,6 +542,7 @@ function SortHeader({
   label,
   sorting,
   frozen,
+  hasOptions,
   onSort,
   children
 }: {
@@ -548,6 +550,7 @@ function SortHeader({
   label: string;
   sorting: TableAsk['sorting'];
   frozen: FrozenCell;
+  hasOptions: boolean;
   onSort: () => void;
   /** The column's options, beside its name. */
   children: ReactNode;
@@ -570,7 +573,7 @@ function SortHeader({
       aria-sort={rank === 0 ? direction : undefined}
       aria-labelledby={computeHeaderNameIds(nameId, isRanked)}
     >
-      <span className={headerCell}>
+      <span className={headerCell} data-options={hasOptions ? '' : undefined}>
         <NativeButton
           variant="quiet"
           size="sm"
@@ -992,8 +995,7 @@ const headerCell = css({
   alignItems: 'center',
   gap: 'table.options',
   '[data-align="end"] > &': {justifyContent: 'flex-end'},
-  // Keyed on the options button following the sort button: a third control here must keep that pair.
-  '&:has(> button + button) > button:first-child': {paddingInlineEnd: 'none'}
+  '&[data-options] > button:first-child': {paddingInlineEnd: 'none'}
 });
 
 /** Room for an arrow and a rank, held when unsorted, so sorting never widens a column. */

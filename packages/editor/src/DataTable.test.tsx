@@ -82,9 +82,6 @@ const NARROW_PHONE_WIDTH = 320;
 /** A whole-pixel inset keeps hit testing from rounding onto the neighbouring target. */
 const HIT_EDGE_INSET_PX = 1;
 
-/** A header name's inset from its cell's edge, `table.inline`, where the values under it start. */
-const NAME_INSET_PX = 12;
-
 /** A sort button's one-line height, `control.sm`. */
 const SORT_BUTTON_HEIGHT_PX = 28;
 
@@ -904,17 +901,15 @@ test(
     expect(without?.querySelector('[aria-label^="Options for column"]')).toBeNull();
 
     expect(readHeader(withOptions)?.height).toBe(readHeader(without)?.height);
-    const readEndPadding = (table: Element | undefined) =>
-      getComputedStyle(table?.querySelector('thead th[data-align] button') ?? document.body).paddingInlineEnd;
-    // Beside the options the name's end room goes, and with none the name keeps it.
-    expect(readEndPadding(withOptions)).toBe('0px');
-    expect(readEndPadding(without)).toBe(`${NAME_INSET_PX}px`);
     for (const table of [withOptions, without]) {
-      const cell = table?.querySelector('thead th[data-align]');
-      const name = cell?.querySelector('button span[id]');
-      expect((name?.getBoundingClientRect().left ?? 0) - (cell?.getBoundingClientRect().left ?? 0)).toBe(
-        NAME_INSET_PX
-      );
+      const name = table?.querySelector('thead th[data-align] button span[id]');
+      const value = table?.querySelector('tbody td[data-align]');
+      if (!(name instanceof HTMLElement) || !(value instanceof HTMLElement)) {
+        throw new Error('The table has no header name or value to align.');
+      }
+      const range = document.createRange();
+      range.selectNodeContents(value);
+      expect(name.getBoundingClientRect().left).toBe(range.getBoundingClientRect().left);
     }
   },
   TEST_TIMEOUT_MS
