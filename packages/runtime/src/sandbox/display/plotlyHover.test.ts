@@ -49,47 +49,64 @@ describe('Plotly hover', () => {
     }
   });
 
-  test('generated scatter coordinates retain their marks and details', async () => {
-    const data = [
-      {type: 'scatter', mode: 'markers', y: [3, 7], x0: 2, dx: 3},
-      {type: 'scatter', mode: 'markers', x: [1, 8], y0: 4, dy: 2}
-    ];
-    const layout = {width: 400, height: 300, xaxis: {range: [0, 10]}, yaxis: {range: [0, 10]}};
-    const naming = {templates: [], layout};
-    const library = await loadPlotly(data, '4.1.1');
-    const element = document.createElement('div');
-    document.body.append(element);
-    const plot = await library.react(element, data, layout, {displayModeBar: false, responsive: false});
-    const hover = attachHover(plot, () => readPlotlyMarks(plot, naming), 'library', 'Scatter');
-    try {
-      const marks = readPlotlyMarks(plot, naming);
-      const points = plot.querySelectorAll<SVGPathElement>('.scatterlayer .point');
-      expect(marks.map(mark => mark.point)).toEqual([
-        {series: 0, index: 0},
-        {series: 0, index: 1},
-        {series: 1, index: 0},
-        {series: 1, index: 1}
-      ]);
-      expect(marks.map(mark => mark.lines.slice(-2))).toEqual([
-        ['X: 2', 'Y: 3'],
-        ['X: 5', 'Y: 7'],
-        ['X: 1', 'Y: 4'],
-        ['X: 8', 'Y: 6']
-      ]);
-      expect(points).toHaveLength(4);
-      for (const [index, mark] of marks.entries()) {
-        const rect = points[index].getBoundingClientRect();
-        expect(mark.x).toBeCloseTo((rect.left + rect.right) / 2, 0);
-        expect(mark.y).toBeCloseTo((rect.top + rect.bottom) / 2, 0);
+  test.each(['scatter', 'scattergl'] as const)(
+    'generated %s coordinates retain their marks and details',
+    async type => {
+      const data = [
+        {type, mode: 'markers', y: [3, 7], x0: 2, dx: 3},
+        {type, mode: 'markers', x: [1, 8], y0: 4, dy: 2}
+      ];
+      const layout = {width: 400, height: 300, xaxis: {range: [0, 10]}, yaxis: {range: [0, 10]}};
+      const naming = {templates: [], layout};
+      const library = await loadPlotly(data, '4.1.1');
+      const element = document.createElement('div');
+      document.body.append(element);
+      const plot = await library.react(element, data, layout, {displayModeBar: false, responsive: false});
+      const hover = attachHover(plot, () => readPlotlyMarks(plot, naming), 'library', 'Scatter');
+      try {
+        const marks = readPlotlyMarks(plot, naming);
+        const subplot = plot._fullLayout._plots?.xy;
+        if (subplot === undefined) {
+          throw new Error('The native generated-coordinate subplot was not drawn.');
+        }
+        expect(marks.map(mark => mark.point)).toEqual([
+          {series: 0, index: 0},
+          {series: 0, index: 1},
+          {series: 1, index: 0},
+          {series: 1, index: 1}
+        ]);
+        expect(marks.map(mark => mark.lines.slice(-2))).toEqual([
+          ['X: 2', 'Y: 3'],
+          ['X: 5', 'Y: 7'],
+          ['X: 1', 'Y: 4'],
+          ['X: 8', 'Y: 6']
+        ]);
+        const bounds = plot.getBoundingClientRect();
+        const expected = [
+          [2, 3],
+          [5, 7],
+          [1, 4],
+          [8, 6]
+        ] as const;
+        for (const [index, [x, y]] of expected.entries()) {
+          expect(marks[index].x).toBeCloseTo(
+            bounds.left + subplot.xaxis._offset + (subplot.xaxis._length * x) / 10,
+            1
+          );
+          expect(marks[index].y).toBeCloseTo(
+            bounds.top + subplot.yaxis._offset + subplot.yaxis._length * (1 - y / 10),
+            1
+          );
+        }
+        plot.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'}));
+        expect(hover.readStepped()?.lines.slice(-2)).toEqual(['X: 2', 'Y: 3']);
+      } finally {
+        hover.dispose();
+        library.purge(plot);
+        plot.remove();
       }
-      plot.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'}));
-      expect(hover.readStepped()?.lines.slice(-2)).toEqual(['X: 2', 'Y: 3']);
-    } finally {
-      hover.dispose();
-      library.purge(plot);
-      plot.remove();
     }
-  });
+  );
 
   test('histogram details interpret a native binNumber without a point index', async () => {
     const data = [{type: 'histogram', x: [0.2, 1.2, 1.3], xbins: {start: 0, end: 2, size: 1}}];

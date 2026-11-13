@@ -47,6 +47,7 @@ describe('Plotly display', () => {
             data: {scatter: [{marker: {opacity: 0.4}}]},
             layout: {
               colorway: ['navy', 'gold'],
+              xaxis: {title: {text: 'Travel distance'}},
               annotations: [
                 {name: 'authored-note', text: 'Authored template', x: 0.5, y: 0.5, showarrow: false}
               ]
@@ -72,6 +73,8 @@ describe('Plotly display', () => {
       expect(notes).toHaveLength(1);
       expect(notes[0]?.textContent).toBe('Authored template');
       expect(notes[0]?.getBoundingClientRect().width).toBeGreaterThan(0);
+      root.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'}));
+      expect(root.querySelector('[data-hover-said]')?.textContent).toContain('Travel distance: 1');
     } finally {
       drawing.release();
       root.remove();

@@ -36,6 +36,8 @@ type DrawnTrace = {
   readonly x?: readonly unknown[];
   readonly y?: readonly unknown[];
   readonly z?: readonly unknown[];
+  readonly _x?: readonly number[];
+  readonly _y?: readonly number[];
   readonly customdata?: readonly unknown[];
   readonly orientation?: string;
   readonly labels?: readonly unknown[];
@@ -266,16 +268,10 @@ export function readPlotlyMarks(plot: PlottedElement, naming: PlotlyNaming): rea
         x = isLying ? length : middle;
         y = isLying ? middle : length;
       } else {
-        if (trace.x === undefined && bar?.x !== undefined) {
-          x = bar.x;
-        } else {
-          x = xAxis.d2c(trace.x?.[index]);
-        }
-        if (trace.y === undefined && bar?.y !== undefined) {
-          y = bar.y;
-        } else {
-          y = yAxis.d2c(trace.y?.[index]);
-        }
+        const calculatedX = readCalculatedCoordinate(trace, bar, 'x', index);
+        const calculatedY = readCalculatedCoordinate(trace, bar, 'y', index);
+        x = calculatedX ?? xAxis.d2c(trace.x?.[index]);
+        y = calculatedY ?? yAxis.d2c(trace.y?.[index]);
       }
       const left = xAxis.c2p(x);
       const top = yAxis.c2p(y);
@@ -372,7 +368,10 @@ export function computePlotlyLines(
     const plotted = plot as unknown as {readonly calcdata?: readonly (readonly DrawnBar[])[]};
     const drawn = plotted.calcdata?.[point.curveNumber]?.[index];
     const isScatter = trace.type === undefined || trace.type === 'scatter' || trace.type === 'scattergl';
-    const calculated = isScatter && (field === 'x' || field === 'y') ? drawn?.[field] : undefined;
+    let calculated: number | undefined;
+    if (isScatter && (field === 'x' || field === 'y')) {
+      calculated = readCalculatedCoordinate(trace, drawn, field, index);
+    }
     if (values === undefined && calculated === undefined && point[field] === undefined) {
       return undefined;
     }
@@ -390,7 +389,7 @@ export function computePlotlyLines(
       axis = readAxis(plot, name);
       authoredAxis = naming.layout[name.replace(/^([xyz])/, '$1axis')];
     }
-    const title = readTitle(authoredAxis) ?? readTitle(axis) ?? computeHoverName(field);
+    const title = readTitle(authoredAxis) ?? computeHoverName(field);
     if (cell !== undefined) {
       const coordinateIndex = field === 'x' ? cell[1] : cell[0];
       const row = field === 'z' ? values?.[cell[0]] : undefined;
@@ -837,4 +836,18 @@ function formatPlotlyDate(at: number): string {
     dateFormats.set(key, formatter);
   }
   return formatter.format(at);
+}
+
+/** GL traces keep coordinate arrays while SVG traces keep one calculated record per mark. */
+function readCalculatedCoordinate(
+  trace: DrawnTrace,
+  drawn: DrawnBar | undefined,
+  field: 'x' | 'y',
+  index: number
+): number | undefined {
+  if (trace.type === 'scattergl') {
+    const values = field === 'x' ? trace._x : trace._y;
+    return values?.[index];
+  }
+  return drawn?.[field];
 }

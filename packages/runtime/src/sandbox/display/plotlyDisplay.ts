@@ -18,7 +18,8 @@ import {
   computeRemovedModeBarButtons,
   computeWidePlotlyLayout,
   PLOTLY_CSS,
-  setPlotGrowth
+  setPlotGrowth,
+  readAuthoredLayout
 } from '#/sandbox/display/plotlyModel.ts';
 import type {ChartLook} from '#/sandbox/display/plotlyModel.ts';
 import {attachPlotlyPicking} from '#/sandbox/display/plotlyPicking.ts';
@@ -141,7 +142,7 @@ export async function showPlotly(
       return undefined;
     }
     delete holder.dataset.layingOut;
-    const naming = {templates, layout};
+    const naming = {templates, layout: readAuthoredLayout(layout)};
     const readMarks = () => sortMarks(readPlotlyMarks(drawn, naming));
     const hover = attachHover(root, readMarks, 'library', name);
     disposers.push(() => hover.dispose());

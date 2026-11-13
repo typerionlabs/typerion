@@ -711,7 +711,7 @@ function computePlotlyScale(): readonly (readonly [number, string])[] {
 }
 
 /** @sideEffect Caches template-derived geometry without promoting named template items into the layout. */
-function readAuthoredLayout(layout: Layout): Layout {
+export function readAuthoredLayout(layout: Layout): Layout {
   let authored = AUTHORED_LAYOUTS.get(layout);
   if (authored === undefined) {
     authored = inheritPlotlyOptions(layout, readRecord(readRecord(layout.template).layout));
