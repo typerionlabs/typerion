@@ -262,9 +262,7 @@ async function traceSlide(page: Page, act: () => Promise<void>): Promise<readonl
       if (last === undefined || last.early !== frame.early || last.app !== frame.app) {
         stillSince = frame.at;
       }
-      if (frame.at - stillSince < slideMs * 2) {
-        nextFrame = requestAnimationFrame(step);
-      }
+      nextFrame = requestAnimationFrame(step);
     };
     browser.drawerTrace = {
       isStill: () => performance.now() - stillSince > slideMs,
@@ -275,6 +273,12 @@ async function traceSlide(page: Page, act: () => Promise<void>): Promise<readonl
   }, SLIDE_MS);
   try {
     await act();
+    // The owned recorder is already queued, so this acknowledges a sample after `act` completes.
+    await page.evaluate(() => {
+      const sampled = Promise.withResolvers<void>();
+      requestAnimationFrame(() => sampled.resolve());
+      return sampled.promise;
+    });
     await page.waitForFunction(() => (window as DrawerWindow).drawerTrace?.isStill() === true);
     return await page.evaluate(() => {
       const trace = (window as DrawerWindow).drawerTrace;
