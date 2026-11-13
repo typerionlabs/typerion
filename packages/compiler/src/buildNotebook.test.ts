@@ -332,6 +332,19 @@ describe.shuffle('buildNotebook', () => {
     ]);
   });
 
+  it('keeps the independent build when a syntax error leaves one cell without readable emitted JavaScript', async () => {
+    const notebook = readFencedNotebook([
+      '```ts {#broken}\nexport const broken = ;\n```',
+      '```ts {#apart}\nexport const apart = 1;\n```'
+    ]);
+
+    const result = await buildNotebook(tools, notebook, resolveNode);
+
+    expect(listStoppedCells(result.problems)).toEqual(new Set(['broken']));
+    expect(result.built?.javascriptByCell.has('broken')).toBe(false);
+    expect(result.built?.javascriptByCell.get('apart')).toContain('export const apart = 1');
+  });
+
   it("builds a notebook whose Python cell has a type error, so it runs, but stops a cell that reads a name another doesn't share", async () => {
     const source = (shared: string) =>
       [
