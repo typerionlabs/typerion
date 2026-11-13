@@ -1072,7 +1072,6 @@ throw new Error('Offer Retry for this notebook.');
     await expectViewFrameText(previous, 'Retired raw document');
     await replaceSource('renamed', "export const broken: number = 'not a number';");
     await pressRunAll();
-    await expect.element(page.getByText('The notebook has type errors. Fix them to run it.')).toBeVisible();
     expect(previous.element()).toBe(oldFrame);
     await expectViewFrameText(previous, 'Retired raw document');
 
@@ -1542,7 +1541,7 @@ export const apart = 3;
 );
 
 test(
-  'in Preview a view that ran keeps its old drawing while held off screen, and redraws before it scrolls into view',
+  'Preview remounts a far view and redraws before it scrolls into view',
   async () => {
     const draw = (version: number) =>
       [
@@ -1573,6 +1572,7 @@ ${draw(1)}
 `);
     const frame = page.getByTitle('View of cell far', {exact: true});
     await expectViewFrameText(frame, 'Version 1');
+    const editFrame = frame.element();
     await replaceSource('far', draw(2));
     window.scrollTo({top: 0, behavior: 'instant'});
 
@@ -1580,7 +1580,7 @@ ${draw(1)}
 
     await expect.element(screen.getByRole('textbox', {name: 'Source of cell far'})).not.toBeInTheDocument();
     expect(frame.element().getBoundingClientRect().top).toBeGreaterThan(window.innerHeight + LOAD_AHEAD_PX);
-    await expectViewFrameText(frame, 'Version 1');
+    expect(editFrame.isConnected).toBe(false);
     window.scrollBy({
       top: frame.element().getBoundingClientRect().top - window.innerHeight - NEAR_SCREEN_GAP_PX,
       behavior: 'instant'
@@ -1626,17 +1626,26 @@ export const apart = 3;
 test(
   'Run all with no errors runs every cell again, one no edit touched included',
   async () => {
+    const counted = (name: string, increment: number) =>
+      [
+        `const counter = globalThis as typeof globalThis & {${name}?: number};`,
+        `export const runs = (counter.${name} = (counter.${name} ?? 0) + ${increment});`
+      ].join('\n');
     await renderRunnablePage(
-      notebookWithCell(
-        'counted',
-        'export const runs = (globalThis.countedRuns = (globalThis.countedRuns ?? 0) + 1);'
-      )
+      `${notebookWithCell('edited', counted('editedRuns', 1))}
+\`\`\`ts {#unchanged}
+${counted('unchangedRuns', 1)}
+\`\`\`
+`
     );
-    await waitForExport('counted', 'runs', '1');
+    await waitForExport('edited', 'runs', '1');
+    await waitForExport('unchanged', 'runs', '1');
+    await replaceSource('edited', counted('editedRuns', 2));
 
     await pressRunAll();
 
-    await waitForExport('counted', 'runs', '2');
+    await waitForExport('edited', 'runs', '3');
+    await waitForExport('unchanged', 'runs', '2');
   },
   TEST_TIMEOUT_MS
 );

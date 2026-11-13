@@ -415,6 +415,32 @@ test('a cell with a type error and a data cell with misfit values sit out with t
   });
 });
 
+test('an unreadable cell keeps its manifest ownership while its readers sit out and independent cells run', () => {
+  const javascript = new Map(CHAIN_JAVASCRIPT);
+  javascript.delete('upper');
+
+  const plan = planRun(
+    checkWith(javascript, [describeError('upper', 'ts1109')]),
+    CHAIN,
+    'captured',
+    'every cell'
+  );
+
+  expect(plan).toMatchObject({
+    kind: 'run',
+    executed: ['top', 'apart', 'stars', 'reads-stars'],
+    satOut: ['upper', 'edited', 'down'],
+    waitingOnByCell: new Map([
+      ['edited', 'upper'],
+      ['down', 'upper']
+    ])
+  });
+  if (plan.kind !== 'run') {
+    throw new Error('An unreadable cell must not block independent cells.');
+  }
+  expect(plan.cells.map(cell => cell.name)).toEqual(CHAIN.cells.map(cell => cell.name));
+});
+
 test('a Run in a cell reading an erring cell holds it back, though the erring cell is as it last ran', () => {
   const lastRunSignatureByCell = readSignatures(
     planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell')

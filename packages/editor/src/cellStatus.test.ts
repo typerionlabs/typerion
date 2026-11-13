@@ -63,6 +63,7 @@ test('a cell kept out of a run for an error above waits on that cell, muted, tho
   expect(computeCellStatus([], held, 'unedited')).toEqual({
     text: 'Waiting on stars',
     shortText: 'Held',
+    shortKind: 'word',
     tone: 'muted'
   });
   expect(computeCellStatus([readError('type checker')], held, 'unedited')).toMatchObject({
