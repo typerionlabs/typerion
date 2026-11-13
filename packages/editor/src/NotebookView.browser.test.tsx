@@ -2058,7 +2058,10 @@ test(
     expect(readExport('renamed-data', 'marker')).toBeUndefined();
     expect(readExport('first-reader', 'runs')).toBe('2');
     expect(readExport('apart', 'runs')).toBe('1');
-    await userEvent.click(page.getByRole('button', {name: 'Run cell renamed-data', exact: true}));
+    const run = page.getByRole('button', {name: 'Run cell renamed-data', exact: true});
+    (run.element() as HTMLElement).focus();
+    await expect.element(run).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
     await waitForExport('renamed-data', 'marker', '9');
     await waitForExport('first-reader', 'value', '9');
     await waitForExport('first-reader', 'runs', '3');
@@ -2251,7 +2254,9 @@ function renderObservedRunnablePage(
 /** @sideEffect Edits the amount field through its real grid editor. */
 async function editDataAmount(grid: Locator, value: string): Promise<void> {
   const cell = grid.getByRole('row').nth(FIRST_DATA_ROW_INDEX).getByRole('gridcell').nth(AMOUNT_FIELD_INDEX);
-  await userEvent.dblClick(cell);
+  await userEvent.click(cell);
+  await expect.element(cell).toHaveFocus();
+  await userEvent.keyboard('{Enter}');
   await userEvent.fill(page.getByRole('textbox', {name: 'Value', exact: true}), value);
   await userEvent.keyboard('{Enter}');
 }
