@@ -489,6 +489,118 @@ describe('a display frame', () => {
     CHART_TEST_TIMEOUT_MS
   );
 
+  test(`a Plotly drawing updates its accessible name when only alt changes ${NEEDS_JSDELIVR}`, async () => {
+    const runtime = startRuntime();
+    const frame = await addDisplayFrame('light');
+    const figure: FigureValue = {
+      kind: 'plotly',
+      plotlyVersion: '4.1.1',
+      figureJson: '{"data":[{"type":"pie","labels":["A"],"values":[1]}],"layout":{"height":300}}',
+      alt: 'Before'
+    };
+    const name = `doc.querySelector('[data-plotly-figure] [role="graphics-document"]').getAttribute('aria-label')`;
+    await showAndWait(frame, figure, 'light');
+    expect(await readFrame(runtime, frame, name)).toBe('Before');
+    await showAndWait(frame, {...figure, alt: 'After'}, 'light');
+    expect(await readFrame(runtime, frame, name)).toBe('After');
+  }, 120_000);
+
+  test('a retired SVG gesture cannot select or hover after a replacement', async () => {
+    const runtime = startRuntime();
+    const frame = await addDisplayFrame('light');
+    const first: Extract<ControlDescriptor, {kind: 'chartPick'}> = {
+      kind: 'chartPick',
+      id: 0,
+      label: 'Points',
+      bindingId: 'first-svg',
+      axes: [{kind: 'points', channel: 'points', title: 'Points'}],
+      value: [{kind: 'all'}],
+      rowCount: 1
+    };
+    const current = {...first, bindingId: 'current-svg'};
+    const firstPicks = vi.fn();
+    const currentPicks = vi.fn();
+    const stopFirst = listenForChartPick(frame, SANDBOX_ORIGIN, () => first, firstPicks);
+    const stopCurrent = listenForChartPick(frame, SANDBOX_ORIGIN, () => current, currentPicks);
+    const figure = (bindingId: string, label: string): FigureValue => ({
+      kind: 'svg',
+      markup:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><circle cx="50" cy="50" r="5"/></svg>',
+      marks: [{x: 50, y: 50, lines: [`chart: ${label}`]}],
+      pick: {bindingId, controlId: 0, channels: ['points'], axes: first.axes}
+    });
+    try {
+      await showAndWait(frame, figure(first.bindingId, 'Old'), 'light');
+      showChartPick(frame, SANDBOX_ORIGIN, first.bindingId, [{kind: 'all'}]);
+      await readFrame(
+        runtime,
+        frame,
+        `{
+          const win = doc.defaultView;
+          const circle = doc.querySelector('[data-display] circle');
+          const box = circle.getBoundingClientRect();
+          win.svgGesture = {
+            tip: doc.querySelector('[data-hover-tip]'),
+            x: box.left + box.width / 2,
+            y: box.top + box.height / 2
+          };
+          return circle.dispatchEvent(new win.PointerEvent('pointerdown', {
+            bubbles: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1,
+            clientX: win.svgGesture.x, clientY: win.svgGesture.y
+          }));
+        }`
+      );
+      await showAndWait(frame, figure(current.bindingId, 'Current'), 'light');
+      showChartPick(frame, SANDBOX_ORIGIN, current.bindingId, [{kind: 'all'}]);
+      const retired = await readFrame(
+        runtime,
+        frame,
+        `{
+          const win = doc.defaultView;
+          const {x, y, tip} = win.svgGesture;
+          const circle = doc.querySelector('[data-display] circle');
+          circle.dispatchEvent(new win.PointerEvent('pointermove', {
+            bubbles: true, pointerId: 1, pointerType: 'mouse', clientX: x, clientY: y
+          }));
+          win.dispatchEvent(new win.PointerEvent('pointerup', {
+            pointerId: 1, pointerType: 'mouse', button: 0, clientX: x, clientY: y
+          }));
+          const currentTip = doc.querySelector('[data-hover-tip]');
+          const currentText = currentTip.hidden ? undefined : currentTip.textContent;
+          return {
+            oldTipHidden: tip.hidden,
+            currentTip: currentText,
+            selected: doc.querySelectorAll('[data-mark-picked], [data-point-ring]:not([hidden])').length
+          };
+        }`
+      );
+      expect(retired).toEqual({oldTipHidden: true, currentTip: 'Chart: Current', selected: 0});
+      await readFrame(
+        runtime,
+        frame,
+        `{
+          const win = doc.defaultView;
+          const {x, y} = win.svgGesture;
+          const circle = doc.querySelector('[data-display] circle');
+          circle.dispatchEvent(new win.PointerEvent('pointerdown', {
+            bubbles: true, pointerId: 2, pointerType: 'mouse', button: 0, buttons: 1, clientX: x, clientY: y
+          }));
+          return win.dispatchEvent(new win.PointerEvent('pointerup', {
+            pointerId: 2, pointerType: 'mouse', button: 0, clientX: x, clientY: y
+          }));
+        }`
+      );
+      await vi.waitFor(() =>
+        expect(currentPicks).toHaveBeenCalledWith([{kind: 'points', points: [{series: 0, index: 0}]}])
+      );
+      expect(firstPicks).not.toHaveBeenCalled();
+      expect(currentPicks).toHaveBeenCalledTimes(1);
+    } finally {
+      stopFirst();
+      stopCurrent();
+    }
+  });
+
   test(
     `a retired embed cannot orphan the current chart's native listeners ${NEEDS_JSDELIVR}`,
     async () => {

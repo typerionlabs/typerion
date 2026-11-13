@@ -1,6 +1,8 @@
 import {describe, expect, test} from 'vite-plus/test';
 
 import {computeChartDisplay, describeOversizedFigure} from '#/sandbox/figures.ts';
+import type {FigureValue} from '#/schemas/displays.ts';
+import {FIGURE_CAPS} from '#/schemas/limits.ts';
 
 /*
  * Constants.
@@ -21,9 +23,24 @@ describe('computeChartDisplay', () => {
 });
 
 describe('describeOversizedFigure', () => {
-  test("names the size of a figure past its kind's cap, and the cap", () => {
-    expect(describeOversizedFigure({kind: 'vega-lite', specJson: 'x'.repeat(4_500_000)})).toBe(
-      'This figure is 4.3 MB, past the 4 MB a Vega-Lite figure can be. Plot fewer points, keep only the columns you chart, or summarize them.'
-    );
+  test.each(['svg', 'vega-lite', 'plotly'] as const)('enforces the %s drawing boundary', kind => {
+    const limit = FIGURE_CAPS[kind].length;
+    expect(describeOversizedFigure(createFigure(kind, limit))).toBeUndefined();
+    expect(describeOversizedFigure(createFigure(kind, limit + 1))).not.toBeUndefined();
   });
 });
+
+/*
+ * Helpers.
+ */
+
+function createFigure(kind: FigureValue['kind'], length: number): FigureValue {
+  const drawing = 'x'.repeat(length);
+  if (kind === 'svg') {
+    return {kind, markup: drawing};
+  }
+  if (kind === 'plotly') {
+    return {kind, figureJson: drawing, plotlyVersion: '4.1.1'};
+  }
+  return {kind, specJson: drawing};
+}

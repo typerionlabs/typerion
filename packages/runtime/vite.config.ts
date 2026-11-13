@@ -23,7 +23,7 @@ const PACKAGE_ROOT = fileURLToPath(new URL('./', import.meta.url));
 
 const SANDBOX_ROOT = fileURLToPath(new URL('./src/sandbox/', import.meta.url));
 
-/** Suites that read the disk or serve HTTP, which run in Node rather than a browser. */
+/** Suites that run in Node rather than a browser. */
 const NODE_SUITES = [
   'src/sandboxPublisher.test.ts',
   'src/schemas/messages.test.ts',
@@ -32,6 +32,7 @@ const NODE_SUITES = [
   'src/pages.test.ts',
   'src/sandboxConfig.test.ts',
   'src/sandboxPagesBuild.test.ts',
+  'src/sandbox/display/plotlyModel.test.ts',
   'src/sandbox/r/runCell.test.ts',
   'src/sandbox/r/rSvgCanvas.test.ts',
   'src/sandbox/r/rAnswers.test.ts'

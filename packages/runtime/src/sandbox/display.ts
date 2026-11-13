@@ -9,6 +9,7 @@ import * as v from 'valibot';
 
 import {CHART_FONT_FACE_CSS, loadChartFont} from '#/sandbox/display/chartFont.ts';
 import {checkIsLoadFailure} from '#/sandbox/display/loadFailure.ts';
+import {showPlotly} from '#/sandbox/display/plotlyDisplay.ts';
 import {showSvg} from '#/sandbox/display/svgDisplay.ts';
 import {checkIsNarrow, showVegaLite} from '#/sandbox/display/vegaDisplay.ts';
 import type {FigurePicking} from '#/sandbox/display/vegaDisplay.ts';
@@ -66,6 +67,7 @@ const state: {
   /** Whether the latest figure drew for a narrow frame, and the frame's width then. */
   wasNarrow: boolean;
   drawnWidth: number;
+  checkIsTitleRewrapped: (() => boolean) | undefined;
   pick: readonly ChartPickPart[];
   revision: number;
   showPick: ((pick: readonly ChartPickPart[]) => void) | undefined;
@@ -76,6 +78,7 @@ const state: {
   release: undefined,
   wasNarrow: checkIsNarrow(),
   drawnWidth: document.documentElement.clientWidth,
+  checkIsTitleRewrapped: undefined,
   pick: [],
   revision: 0,
   showPick: undefined
@@ -157,7 +160,22 @@ function checkIsSameDrawing(
   if (latest === undefined) {
     return false;
   }
-  return latest.theme === message.theme && readFigureText(latest.display) === readFigureText(message.display);
+  const before = latest.display;
+  const after = message.display;
+  if (latest.theme !== message.theme || before.kind !== after.kind) {
+    return false;
+  }
+  if (before.kind === 'plotly' && after.kind === 'plotly') {
+    if (
+      before.plotlyVersion !== after.plotlyVersion ||
+      before.alt !== after.alt ||
+      before.inkColors?.ink !== after.inkColors?.ink ||
+      before.inkColors?.grid !== after.inkColors?.grid
+    ) {
+      return false;
+    }
+  }
+  return readFigureText(before) === readFigureText(after);
 }
 
 /** @sideEffect Updates the current chart's pick without replacing its drawing. */
@@ -232,6 +250,7 @@ function releaseFigure(): void {
   state.release?.();
   state.release = undefined;
   state.showPick = undefined;
+  state.checkIsTitleRewrapped = undefined;
 }
 
 /** @sideEffect Draws the figure into the frame, and returns its release, if it holds anything. */
@@ -241,41 +260,45 @@ async function drawKind(
   isCurrent: () => boolean
 ): Promise<(() => void) | undefined> {
   const binding = display.pick;
-  if (binding === undefined) {
-    if (display.kind === 'svg') {
-      return showSvg(root, display);
-    }
-    return showVegaLite(root, display, theme, isCurrent);
+  let picking: FigurePicking | undefined;
+  if (binding !== undefined) {
+    picking = {
+      binding,
+      readPick: () => state.pick,
+      onReady: show => {
+        if (isCurrent()) {
+          state.showPick = show;
+          show(state.pick);
+        }
+      },
+      onPick: pick => {
+        if (!isCurrent() || readBindingId(state.latest?.display) !== binding.bindingId) {
+          return;
+        }
+        state.pick = pick;
+        state.revision += 1;
+        window.parent.postMessage(
+          {
+            channel: RUNTIME_CHANNEL,
+            type: 'chart-pick',
+            bindingId: binding.bindingId,
+            revision: state.revision,
+            pick
+          },
+          parentOrigin
+        );
+      }
+    };
   }
-  const picking: FigurePicking = {
-    binding,
-    readPick: () => state.pick,
-    onReady: show => {
-      if (isCurrent()) {
-        state.showPick = show;
-        show(state.pick);
-      }
-    },
-    onPick: pick => {
-      if (!isCurrent() || readBindingId(state.latest?.display) !== binding.bindingId) {
-        return;
-      }
-      state.pick = pick;
-      state.revision += 1;
-      window.parent.postMessage(
-        {
-          channel: RUNTIME_CHANNEL,
-          type: 'chart-pick',
-          bindingId: binding.bindingId,
-          revision: state.revision,
-          pick
-        },
-        parentOrigin
-      );
-    }
-  };
   if (display.kind === 'svg') {
     return showSvg(root, display, picking);
+  }
+  if (display.kind === 'plotly') {
+    const drawing = await showPlotly(root, display, theme, isCurrent, picking);
+    if (drawing !== undefined && isCurrent()) {
+      state.checkIsTitleRewrapped = drawing.checkIsTitleRewrapped;
+    }
+    return drawing?.release;
   }
   return showVegaLite(root, display, theme, isCurrent, picking);
 }
@@ -290,17 +313,27 @@ function readBindingId(display: FigureValue | undefined): string | undefined {
  * drew at, and a phone turned on its side fits two where it fitted one.
  */
 function checkShouldRedrawForWidth(): boolean {
-  if (state.latest?.display.kind !== 'vega-lite') {
+  const kind = state.latest?.display.kind;
+  if (kind !== 'vega-lite' && kind !== 'plotly') {
     return false;
   }
   const isNarrow = checkIsNarrow();
   const isSameWidth = document.documentElement.clientWidth === state.drawnWidth;
-  return isNarrow !== state.wasNarrow || (isNarrow && !isSameWidth);
+  if (isSameWidth) {
+    return false;
+  }
+  return isNarrow !== state.wasNarrow || isNarrow || state.checkIsTitleRewrapped?.() === true;
 }
 
 /** A figure's one string, which tells it from another of its kind. */
 function readFigureText(display: FigureValue): string {
-  return display.kind === 'svg' ? `svg ${display.markup}` : `vega-lite ${display.specJson}`;
+  if (display.kind === 'svg') {
+    return display.markup;
+  }
+  if (display.kind === 'plotly') {
+    return display.figureJson;
+  }
+  return display.specJson;
 }
 
 /** @sideEffect Posts the frame's content height to the app, and whether it is still drawing. */

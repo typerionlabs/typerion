@@ -67,6 +67,13 @@ export const CATEGORY_COLORS = [
   '#bab0ac'
 ] as const;
 
+/** Orange against blue keeps a waterfall's rises and falls distinct without red/green vision. */
+export const STEP_COLORS = {
+  rise: CATEGORY_COLORS[1],
+  fall: CATEGORY_COLORS[0],
+  total: CATEGORY_COLORS[9]
+} as const;
+
 /**
  * A continuous fill takes this scale, such as a heat map's, low to high: viridis, at nine even stops,
  * which reads in light and dark and to a reader who can't tell red from green. It is Matplotlib's own

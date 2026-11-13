@@ -43,6 +43,7 @@ export const MAX_DATA_FILE_BYTES = 64_000_000;
  */
 export const FIGURE_CAPS = {
   'vega-lite': {length: 4 * MEBIBYTE, name: 'a Vega-Lite'},
+  plotly: {length: 4 * MEBIBYTE, name: 'a Plotly'},
   svg: {length: 8 * MEBIBYTE, name: 'an SVG'}
 } as const;
 

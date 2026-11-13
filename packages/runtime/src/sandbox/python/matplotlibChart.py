@@ -1,4 +1,4 @@
-"""Matplotlib figures owned by the cell incarnation and body that drew them."""
+"""Chart figures owned by the cell incarnation and body that drew them."""
 
 import contextvars
 import datetime as _datetime
@@ -31,6 +31,7 @@ _chart_owner = contextvars.ContextVar('typerion_chart_owner', default=None)
 _chart_figures = {}
 _chart_config = None
 _chart_fonts_ready = False
+_plotly_theme_ready = False
 
 
 class _ChartDataRefused(ValueError):
@@ -47,9 +48,30 @@ def configure_chart_runtime(config):
     _chart_config = config
 
 
+def _prepare_plotly():
+    """@sideEffect Install page defaults before Express assigns its trace colors."""
+    global _plotly_theme_ready
+    if _plotly_theme_ready or importlib.util.find_spec('plotly') is None:
+        return
+    if _chart_config is None:
+        raise RuntimeError('The runtime did not configure its chart palette.')
+    import plotly.io as pio
+    import plotly.graph_objects as go
+
+    colors = _chart_config['sequentialColors']
+    last = len(colors) - 1
+    scale = [[index / last, color] for index, color in enumerate(colors)]
+    scales = {'sequential': scale, 'sequentialminus': scale, 'diverging': scale}
+    pio.templates['typerion'] = go.layout.Template(layout={
+        'colorway': _chart_config['categoryColors'], 'colorscale': scales})
+    pio.templates.default = 'typerion'
+    _plotly_theme_ready = True
+
+
 async def prepare_matplotlib():
-    """@sideEffect Register the actual chart fonts before authored Matplotlib runs."""
+    """@sideEffect Prepare native chart defaults and register Matplotlib's fonts."""
     global _chart_fonts_ready
+    _prepare_plotly()
     if _chart_fonts_ready or importlib.util.find_spec('matplotlib') is None:
         return
     if _chart_config is None:
@@ -122,9 +144,9 @@ def _already_shows(shown, asked):
 
 
 def chart(figure, *, alt=None, zoom=False):
-    """Show a Matplotlib figure, optionally retaining its continuous axes for zoom.
+    """Show a Matplotlib or Plotly figure, optionally retaining Matplotlib axes for zoom.
 
-    @sideEffect Draws SVG and records the current body's figure.
+    @sideEffect Records the current body's figure and its table backing.
     """
     owner = _chart_owner.get()
     if owner is None or not owner['is_active']:
@@ -132,12 +154,26 @@ def chart(figure, *, alt=None, zoom=False):
     if owner['face_kind'] is not None:
         raise RuntimeError(_already_shows(owner['face_kind'], 'chart'))
     figure_module = sys.modules.get('matplotlib.figure')
-    if figure_module is None or not isinstance(figure, figure_module.Figure):
-        raise TypeError('chart supports a Matplotlib Figure. Altair, Plotly and chart picks are not supported yet.')
+    plotly_module = sys.modules.get('plotly.basedatatypes')
+    is_matplotlib = figure_module is not None and isinstance(figure, figure_module.Figure)
+    is_plotly = plotly_module is not None and isinstance(figure, plotly_module.BaseFigure)
+    if not (is_matplotlib or is_plotly):
+        raise TypeError('chart supports a Matplotlib or Plotly Figure. Altair and chart picks are not supported yet.')
     if alt is not None and not isinstance(alt, str):
         raise TypeError("chart's alt must be a string.")
     if not isinstance(zoom, bool):
         raise TypeError("chart's zoom must be True or False.")
+    if is_plotly:
+        if zoom:
+            raise ValueError('zoom=True is for Matplotlib figures. Plotly figures zoom themselves.')
+        from plotly.offline import get_plotlyjs_version
+        display = {'kind': 'plotly', 'figureJson': figure.to_json(), 'plotlyVersion': get_plotlyjs_version()}
+        if alt is not None:
+            display['alt'] = alt
+        _attach_chart_rows(owner, figure, display, _plotly_rows)
+        owner['display'] = display
+        owner['face_kind'] = 'chart'
+        return
     axes = figure.get_axes()
     if zoom and any(axis.name != 'rectilinear' for axis in axes):
         raise ValueError('Only rectilinear 2D Matplotlib axes can zoom. Use chart(figure) for this figure.')
@@ -309,13 +345,13 @@ def _zoom_map(kept):
     return result
 
 
-def _attach_chart_rows(owner, figure, display):
+def _attach_chart_rows(owner, figure, display, read_rows=None):
     """Back the figure with every value it plots, or say on the figure why its data can't be shown.
 
     @sideEffect Registers the rows as the cell's table backing, or sets `display['dataError']`.
     """
     try:
-        rows = _matplotlib_rows(figure)
+        rows = (read_rows or _matplotlib_rows)(figure)
     except _ChartDataRefused as refusal:
         display['dataError'] = str(refusal)
         return
@@ -332,6 +368,105 @@ def _attach_chart_rows(owner, figure, display):
         if error.js_error.name != 'RangeError':
             raise
         display['dataError'] = str(error.js_error.message)
+
+
+_PLOTLY_TEMPLATE_FIELD = re.compile(
+    r'^(?P<name>[^=]+)=(?:%\{(?P<field>x|y|z|customdata\[(?P<index>\d+)\])(?::[^}]*)?\}|(?P<literal>[^%]*))$')
+_PLOTLY_NAMED_FIELD = re.compile(r'(?:^|<br>)(?P<name>[^=<]+)=%\{(?P<field>[a-z]+)(?::[^}]*)?\}')
+
+
+def _plotly_values(values):
+    if values is None:
+        return None
+    if getattr(values, 'dtype', None) is not None and values.dtype.kind == 'M':
+        return values.astype('datetime64[us]').tolist()
+    if hasattr(values, 'tolist'):
+        return values.tolist()
+    return list(values)
+
+
+def _plotly_word(value):
+    if isinstance(value, _datetime.datetime):
+        return value.date().isoformat() if value.time() == _datetime.time() else value.isoformat()
+    if isinstance(value, _datetime.date):
+        return value.isoformat()
+    return value
+
+
+def _plotly_title(title, fallback):
+    text = getattr(title, 'text', None)
+    return text if isinstance(text, str) and text.strip() else fallback
+
+
+def _plotly_link_names(values, labels):
+    if values is None:
+        return None
+    names = []
+    for value in values:
+        name = str(value)
+        if isinstance(value, (int, float)) and math.isfinite(value) and value == int(value):
+            at = int(value)
+            if 0 <= at < len(labels) and labels[at] is not None:
+                name = labels[at]
+        names.append(name)
+    return names
+
+
+def _plotly_rows(figure):
+    traces = list(figure.data)
+    layout = figure.layout
+    legend = _plotly_title(layout.legend.title, 'series')
+    titles = {axis: _plotly_title(getattr(layout, axis + 'axis').title, axis) for axis in ('x', 'y')}
+    titles['z'] = _plotly_title(layout.scene.zaxis.title, 'z')
+    rows = []
+    for trace in traces:
+        kind = trace.type
+        if kind == 'sankey':
+            links = trace.link
+            labels = _plotly_values(trace.node.label) or []
+            columns = [('From', _plotly_link_names(_plotly_values(links.source), labels)),
+                       ('To', _plotly_link_names(_plotly_values(links.target), labels)),
+                       ('Value', _plotly_values(links.value))]
+        elif kind == 'pie':
+            named = {match.group('field'): match.group('name').strip()
+                     for match in _PLOTLY_NAMED_FIELD.finditer(trace.hovertemplate or '')}
+            columns = [(named.get('label', 'Label'), _plotly_values(trace.labels)),
+                       (named.get('value', 'Value'), _plotly_values(trace.values))]
+        elif kind in ('scatter', 'scattergl', 'scatter3d', 'bar'):
+            trace_titles = ({axis: _plotly_title(getattr(layout.scene, axis + 'axis').title, axis)
+                             for axis in ('x', 'y', 'z')} if kind == 'scatter3d' else titles)
+            fields, shared = {}, {}
+            for part in (trace.hovertemplate or '').replace('<extra></extra>', '').split('<br>'):
+                match = _PLOTLY_TEMPLATE_FIELD.match(part.strip())
+                if match is not None:
+                    if match.group('field') is None:
+                        shared[match.group('name')] = match.group('literal')
+                    else:
+                        fields[match.group('field')] = match.group('name')
+            columns = [(fields.get(axis, trace_titles[axis]), _plotly_values(getattr(trace, axis, None)))
+                       for axis in ('x', 'y', 'z') if hasattr(trace, axis)]
+            custom = _plotly_values(getattr(trace, 'customdata', None))
+            count = max((len(values) for _, values in columns if values is not None), default=0)
+            for index in range(count):
+                entries = list(shared.items()) if shared else ([(legend, trace.name)] if len(traces) > 1 else [])
+                entries.extend((name, _plotly_word(values[index])) for name, values in columns
+                               if values is not None and index < len(values))
+                marks = custom[index] if custom is not None and index < len(custom) else None
+                if isinstance(marks, (list, tuple)):
+                    entries.extend((fields.get('customdata[' + str(at) + ']', 'customdata ' + str(at)),
+                                    _plotly_word(value)) for at, value in enumerate(marks))
+                rows.append(_matplotlib_row(entries))
+            continue
+        else:
+            raise _ChartDataRefused("This chart's data can't be shown for the Plotly trace type " + str(kind) + '.')
+        count = max((len(values) for _, values in columns if values is not None), default=0)
+        for index in range(count):
+            entries = [(name, _plotly_word(values[index]) if values is not None and index < len(values) else None)
+                       for name, values in columns]
+            if len(traces) > 1:
+                entries.insert(0, (legend, trace.name))
+            rows.append(_matplotlib_row(entries))
+    return rows
 
 
 def _matplotlib_rows(figure):

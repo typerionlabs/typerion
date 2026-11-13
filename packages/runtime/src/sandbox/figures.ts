@@ -54,7 +54,7 @@ export function describeOversizedFigure(display: DisplayValue | undefined): stri
     return undefined;
   }
   const cap = FIGURE_CAPS[display.kind];
-  const length = display.kind === 'svg' ? display.markup.length : display.specJson.length;
+  const length = readDrawing(display).length;
   if (length <= cap.length) {
     return undefined;
   }
@@ -68,6 +68,16 @@ function formatSize(bytes: number): string {
   }
   const megabytes = bytes / MEBIBYTE;
   return Number.isInteger(megabytes) ? `${megabytes} MB` : `${megabytes.toFixed(1)} MB`;
+}
+
+function readDrawing(display: FigureValue): string {
+  if (display.kind === 'svg') {
+    return display.markup;
+  }
+  if (display.kind === 'plotly') {
+    return display.figureJson;
+  }
+  return display.specJson;
 }
 
 /** The object's JSON, or `undefined` for one JSON can't carry, or that isn't an object once it has. */

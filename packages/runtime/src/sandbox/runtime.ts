@@ -2078,7 +2078,7 @@ function computeNativeDisplay(
   if (table === undefined) {
     return figure;
   }
-  if (figure?.kind !== 'svg') {
+  if (figure === undefined) {
     return table.display;
   }
   const {columns, rows, rowCount, tableId} = table.display;

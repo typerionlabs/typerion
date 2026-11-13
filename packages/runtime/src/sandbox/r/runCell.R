@@ -815,6 +815,7 @@
   svg_width <- 7
   svg_height <- 4.5
   points_per_inch <- 72
+  plotly_default_margin <- list(b = 40, l = 60, t = 25, r = 10)
   # Margin text where R's own devices put it: the canvas device sets it a tenth of a line lower, which
   # pushes a base plot's axis title out of a short chart.
   r_line_bias <- 0.2
@@ -825,12 +826,11 @@
   # chart's name as an R author writes it, which each of its sentences calls it.
   chart_name <- "typerion::chart"
 
-  # The chart a run's body drew, as the SVG its result carries.
+  # The chart a run's body drew.
   shown <- new.env(parent = emptyenv())
   shown$chart <- NULL
 
-  # Draws a base, lattice or ggplot2 plot as an SVG whose words are text, in the page's colors and its
-  # chart font. Each option after the plot is named, so a new one never changes what a call means.
+  # The plot is evaluated once on a graphics device, so base graphics and returned plots both work.
   chart_input <- function(plot, ..., alt = NULL, width = svg_width, height = svg_height) {
     if (!isTRUE(reader$active)) {
       stop(paste(chart_name, "must be called while its cell body is running."), call. = FALSE)
@@ -863,13 +863,21 @@
       value <- withVisible(plot)$value
       # Read once the plot is made, since a call such as lattice::barchart loads its package.
       restore_lattice <- use_lattice_theme()
-      if (inherits(value, "ggplot")) value <- border_holed_regions(value)
-      if (inherits(value, c("ggplot", "trellis", "recordedplot"))) print(value)
-      grDevices::recordPlot()
+      if (inherits(value, "plotly")) {
+        NULL
+      } else {
+        if (inherits(value, "ggplot")) value <- border_holed_regions(value)
+        if (inherits(value, c("ggplot", "trellis", "recordedplot"))) print(value)
+        grDevices::recordPlot()
+      }
     }, finally = {
       restore_lattice()
       grDevices::dev.off(device)
     })
+    if (inherits(value, "plotly")) {
+      shown$chart <- plotly_figure(value, alt)
+      return(invisible(NULL))
+    }
     if (is.null(recorded[[1]])) {
       stop(paste0(chart_name, " takes a plot: draw one, as ", chart_name, "(plot(x, y)) does, or pass a ggplot."), call. = FALSE)
     }
@@ -882,6 +890,135 @@
     shown$chart <- sub("<svg ", paste0("<svg role=\"graphics-document\" aria-roledescription=\"visualization\" ",
       chart_name_attributes(value, recorded, alt)), markup, fixed = TRUE)
     invisible(NULL)
+  }
+
+  plotly_js_version <- function() {
+    file <- system.file("htmlwidgets", "lib", "plotlyjs", "plotly-latest.min.js", package = "plotly")
+    if (!nzchar(file)) stop("chart can't find the plotly.js bundled with the plotly package.", call. = FALSE)
+    header <- paste(readLines(file, n = 3, warn = FALSE), collapse = " ")
+    version <- regmatches(header, regexpr("[0-9]+\\.[0-9]+\\.[0-9]+", header))
+    if (length(version) == 0) stop("chart can't tell which plotly.js the plotly package bundles.", call. = FALSE)
+    version
+  }
+
+  plotly_title <- function(title, fallback) {
+    if (is.list(title)) title <- title$text
+    text <- label_text(title)
+    if (is.null(text)) return(fallback)
+    text
+  }
+
+  plotly_link_names <- function(values, labels) {
+    vapply(values, function(at) {
+      if (is.numeric(at) && is.finite(at) && at == floor(at) && at >= 0 && at < length(labels)) {
+        name <- labels[[at + 1L]]
+        if (!is.null(name) && !is.na(name)) return(as.character(name))
+      }
+      as.character(at)
+    }, character(1), USE.NAMES = FALSE)
+  }
+
+  plotly_rows <- function(built) {
+    traces <- built$data
+    legend <- plotly_title(built$layout$legend$title, "series")
+    rows <- lapply(seq_along(traces), function(series) {
+      trace <- traces[[series]]
+      type <- trace$type
+      if (is.null(type)) type <- "scatter"
+      if (identical(type, "pie")) {
+        fields <- list(Label = trace$labels, Value = trace$values)
+      } else if (identical(type, "sankey")) {
+        fields <- list(
+          From = plotly_link_names(trace$link$source, trace$node$label),
+          To = plotly_link_names(trace$link$target, trace$node$label),
+          Value = trace$link$value
+        )
+      } else if (type %in% c("scatter", "scattergl", "scatter3d", "bar")) {
+        fields <- Filter(Negate(is.null), list(x = trace$x, y = trace$y, z = trace$z))
+        titles <- built$layout
+        if (identical(type, "scatter3d")) {
+          scene <- trace$scene
+          if (is.null(scene)) scene <- "scene"
+          titles <- built$layout[[scene]]
+        }
+        names(fields) <- vapply(names(fields), function(axis) {
+          plotly_title(titles[[paste0(axis, "axis")]]$title, axis)
+        }, character(1))
+      } else {
+        stop(paste("This chart's data can't be shown for the Plotly trace type", type))
+      }
+      fields <- Filter(Negate(is.null), fields)
+      if (length(fields) == 0) return(list())
+      lengths <- vapply(fields, length, integer(1))
+      count <- max(lengths)
+      if (count == 0) return(list())
+      if (length(traces) > 1) {
+        name <- trace$name
+        if (is.null(name)) name <- as.character(series)
+        fields <- c(stats::setNames(list(name), legend), fields)
+      }
+      if (anyDuplicated(names(fields)) > 0) stop("Two Plotly columns have the same name.")
+      lengths <- vapply(fields, length, integer(1))
+      if (any(!lengths %in% c(1L, count))) stop("Plotly trace columns have different lengths.")
+      if (any(!vapply(fields, is.atomic, logical(1)))) stop("Plotly trace values aren't atomic.")
+      lapply(seq_len(count), function(index) {
+        lapply(fields, function(column) {
+          position <- index
+          if (length(column) == 1L) position <- 1L
+          column[position]
+        })
+      })
+    })
+    unlist(rows, recursive = FALSE, use.names = FALSE)
+  }
+
+  # Converted ggplots already contain their default inks, so a colorway alone cannot theme them.
+  recolor_ggplotly <- function(traces) {
+    rgb_of <- function(color) sub("^rgba?\\((\\d+,\\d+,\\d+).*$", "\\1", color)
+    found <- unique(rgb_of(grep("^rgba", unlist(traces), value = TRUE)))
+    hues <- Filter(function(count) {
+      all(rgb_of(plotly::toRGB(scales::hue_pal()(count))) %in% found)
+    }, seq_along(category_colors))
+    from <- rgb_of(plotly::toRGB("black"))
+    if (length(hues) > 0) from <- rgb_of(plotly::toRGB(scales::hue_pal()(max(hues))))
+    to <- rgb_of(plotly::toRGB(category_colors[seq_along(from)]))
+    recolor <- function(value) {
+      if (is.list(value)) return(lapply(value, recolor))
+      if (!is.character(value)) return(value)
+      at <- match(rgb_of(value), from)
+      ifelse(grepl("^rgba", value) & !is.na(at), mapply(function(color, index) {
+        sub("\\d+,\\d+,\\d+", to[index], color)
+      }, value, at, USE.NAMES = FALSE), value)
+    }
+    lapply(traces, function(trace) {
+      for (field in c("marker", "line", "fillcolor", "error_x", "error_y")) {
+        if (!is.null(trace[[field]])) trace[[field]] <- recolor(trace[[field]])
+      }
+      trace
+    })
+  }
+
+  plotly_figure <- function(widget, alt) {
+    has_colorway <- any(vapply(widget$x$layoutAttrs, function(attrs) !is.null(attrs$colorway), logical(1)))
+    is_converted <- !is.null(widget$x$data)
+    if (!has_colorway) widget <- plotly::layout(widget, colorway = category_colors)
+    built <- plotly::plotly_build(widget)$x
+    if (is_converted) built$data <- recolor_ggplotly(built$data)
+    if (identical(built$layout$margin, plotly_default_margin)) built$layout$margin <- NULL
+    layout <- built$layout
+    # Even an empty native layout is a JSON object, rather than an array.
+    if (length(layout) == 0) layout <- stats::setNames(list(), character())
+    figure_json <- as.character(jsonlite::toJSON(
+      list(data = built$data, layout = layout),
+      auto_unbox = TRUE, force = TRUE, null = "null", na = "null", digits = NA
+    ))
+    paper <- built$layout$paper_bgcolor
+    painted <- !is.null(paper) && !identical(paper, "transparent") && !grepl(",0\\)$", paper)
+    inks <- if (painted) NULL else list(ink = plotly::toRGB("black"), grid = plotly::toRGB(faint_black))
+    rows <- tryCatch(list(value = plotly_rows(built)), error = function(e) {
+      list(error = paste0("This chart's data can't be shown: ", conditionMessage(e)))
+    })
+    list(figureJson = figure_json, plotlyVersion = plotly_js_version(), alt = alt, inkColors = inks, rows = rows)
   }
 
   # Refuses what `chart` was given past its plot that isn't one of its options, which it names from its
@@ -1095,7 +1232,7 @@
       result$table <- to_js(run_table_bridge("collect"))
     }
     if (is.null(result$error) && !is.null(shown$chart)) {
-      result$chart <- shown$chart
+      if (is.character(shown$chart)) result$chart <- shown$chart else result$plotly <- to_js(shown$chart)
     }
     result
   }

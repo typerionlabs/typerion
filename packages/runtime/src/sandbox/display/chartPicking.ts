@@ -142,7 +142,7 @@ export type ChartPicking = {
  */
 
 /** How long a finger rests before a drag brushes rather than scrolls, as a press selects text. */
-const LONG_PRESS_MS = 400;
+export const LONG_PRESS_MS = 400;
 
 /** A finger that moves this far, in CSS pixels, before the press settles is scrolling. */
 export const PRESS_SLOP = 10;

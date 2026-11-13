@@ -3,6 +3,7 @@ import {describe, expect, test, vi} from 'vite-plus/test';
 import {MAX_FIGURE_ASSET_LENGTH, readRecordedView, serializeRecordedView} from '#/recordingCodec.ts';
 import {FIGURE_CAPS} from '#/schemas/limits.ts';
 import type {RecordedCellSnapshot, RecordedViewIdentity, RecordedViewSnapshot} from '#/schemas/recording.ts';
+import {MAX_CELL_TEXT_LENGTH, MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 
 /*
  * Constants.
@@ -418,6 +419,69 @@ describe('recorded figure assets', () => {
     const cell = result.cells.get('figure');
     expect(cell?.status === 'finished' && cell.display).toEqual({kind: 'svg', markup});
   });
+
+  test('roundtrips a complete escaped Plotly asset at the aggregate limit and refuses one more character', async () => {
+    const rowCount = 100;
+    const columns = Array.from({length: MAX_TABLE_COLUMNS}, (_, index) => ({
+      name: `column${index}`,
+      align: 'start' as const
+    }));
+    const emptyRows = Array.from({length: rowCount}, () => Array.from({length: MAX_TABLE_COLUMNS}, () => ''));
+    const figure = {
+      kind: 'plotly' as const,
+      figureJson: '{"data":[{"type":"scatter","x":[1],"y":[2]}],"layout":{}}',
+      plotlyVersion: '4.1.1',
+      alt: '',
+      data: {columns, rows: emptyRows, rowCount}
+    };
+    expect(MAX_FIGURE_ASSET_LENGTH).toBe(66_194_598);
+    let remaining = MAX_FIGURE_ASSET_LENGTH - JSON.stringify(figure).length;
+    const cellWidth = MAX_CELL_TEXT_LENGTH + 1;
+    const escapedUnitLength = 6;
+    const rows = emptyRows.map(row =>
+      row.map(() => {
+        const escaped = Math.min(cellWidth, Math.floor(remaining / escapedUnitLength));
+        const plain = Math.min(cellWidth - escaped, remaining - escaped * escapedUnitLength);
+        remaining -= escaped * escapedUnitLength + plain;
+        return '\u0000'.repeat(escaped) + 'x'.repeat(plain);
+      })
+    );
+    expect(remaining).toBe(0);
+    const display = {...figure, data: {...figure.data, rows}};
+    const cell: RecordedCellSnapshot = {
+      status: 'finished',
+      logs: [],
+      omittedLogs: 0,
+      exports: [],
+      controls: [],
+      display
+    };
+    const snapshot: RecordedViewSnapshot = {
+      version: 2,
+      notebookHash: NOTEBOOK_HASH,
+      frameCssHash: FRAME_CSS_HASH,
+      cells: new Map([['figure', cell]]),
+      omitted: []
+    };
+    const {manifest, assets} = await serializeRecordedView(snapshot);
+    expect(assets.size).toBe(1);
+    const [hash, json] = [...assets][0];
+    expect(json.length).toBe(MAX_FIGURE_ASSET_LENGTH);
+    expect(hash).toBe(await hashText(json));
+    const restored = await readRecordedView(manifest, singleIdentity(), async key => assets.get(key));
+    expect(restored).toEqual(snapshot);
+
+    const digest = vi.spyOn(crypto.subtle, 'digest');
+    try {
+      const oversized = {...cell, display: {...display, alt: 'x'}};
+      await expect(
+        serializeRecordedView({...snapshot, cells: new Map([['figure', oversized]])})
+      ).rejects.toThrow();
+      expect(digest).not.toHaveBeenCalled();
+    } finally {
+      digest.mockRestore();
+    }
+  }, 120_000);
 });
 
 /*

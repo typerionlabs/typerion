@@ -43,7 +43,7 @@ import type {ChartRedraw, FigureValue} from '#/schemas/displays.ts';
 import {FIGURE_CAPS, MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
 import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES, readMissingPackage} from '#/schemas/messages.ts';
 import type {MissingPackage} from '#/schemas/messages.ts';
-import {CATEGORY_COLORS, CHART_FONT_FAMILY, CHART_FONT_STACK} from '#/theme.ts';
+import {CATEGORY_COLORS, CHART_FONT_FAMILY, CHART_FONT_STACK, SEQUENTIAL_COLORS} from '#/theme.ts';
 
 /*
  * Types.
@@ -420,6 +420,7 @@ function configureCharts(python: Pyodide): void {
     fontFamily: CHART_FONT_FAMILY,
     fontStack: CHART_FONT_STACK,
     categoryColors: CATEGORY_COLORS,
+    sequentialColors: SEQUENTIAL_COLORS,
     svgCap: FIGURE_CAPS.svg.length,
     fonts: [
       {url: new URL(chartRegularFont, self.location.origin).href, file: 'typerion-sans-400.ttf'},

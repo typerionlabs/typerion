@@ -171,13 +171,34 @@ const vegaLiteDisplaySchema = v.strictObject({
   dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
 });
 
+const plotlyDisplaySchema = v.strictObject({
+  kind: v.literal('plotly'),
+  figureJson: v.pipe(v.string(), v.maxLength(FIGURE_CAPS.plotly.length)),
+  plotlyVersion: v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)),
+  alt: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))),
+  inkColors: v.optional(
+    v.strictObject({
+      ink: v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)),
+      grid: v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))
+    })
+  ),
+  pick: v.optional(displayPickSchema),
+  data: v.optional(chartDataSchema),
+  dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
+});
+
 /** What a display frame draws. */
-export const figureValueSchema = v.variant('kind', [svgDisplaySchema, vegaLiteDisplaySchema]);
+export const figureValueSchema = v.variant('kind', [
+  svgDisplaySchema,
+  vegaLiteDisplaySchema,
+  plotlyDisplaySchema
+]);
 
 /** What a cell shows: a figure, or a table, which the host shows as page content. */
 export const displayValueSchema = v.variant('kind', [
   svgDisplaySchema,
   vegaLiteDisplaySchema,
+  plotlyDisplaySchema,
   tableDisplaySchema
 ]);
 
@@ -196,6 +217,10 @@ export const recordedFigureValueSchema = v.variant('kind', [
   ),
   v.strictObject({
     ...v.omit(vegaLiteDisplaySchema, ['pick', 'data']).entries,
+    data: v.optional(recordedChartDataSchema)
+  }),
+  v.strictObject({
+    ...v.omit(plotlyDisplaySchema, ['pick', 'data']).entries,
     data: v.optional(recordedChartDataSchema)
   })
 ]);
@@ -223,7 +248,6 @@ export type SvgPickMap = v.InferOutput<typeof svgPickMapSchema>;
 
 export type SvgAxisMap = v.InferOutput<typeof svgAxisMapSchema>;
 
-/** A figure a display frame draws: an SVG document, or a Vega-Lite spec. */
 export type FigureValue = v.InferOutput<typeof figureValueSchema>;
 
 /** A cell's figure, or its table's columns and first page. */
@@ -274,6 +298,15 @@ function computeRecordedDrawing(display: FigureValue) {
       markup: display.markup,
       marks: display.marks,
       marksError: display.marksError
+    };
+  }
+  if (display.kind === 'plotly') {
+    return {
+      kind: display.kind,
+      figureJson: display.figureJson,
+      plotlyVersion: display.plotlyVersion,
+      alt: display.alt,
+      inkColors: display.inkColors
     };
   }
   return {kind: display.kind, specJson: display.specJson};

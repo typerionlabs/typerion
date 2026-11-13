@@ -1,0 +1,720 @@
+import {computeAxesName} from '#/sandbox/display/chartName.ts';
+import type {ChartPickChannel} from '#/schemas/chartPicks.ts';
+import {CATEGORY_COLORS, SEQUENTIAL_COLORS, STEP_COLORS} from '#/theme.ts';
+
+/*
+ * Types.
+ */
+
+export type ChartLook = {
+  readonly font: string;
+  readonly ink: string;
+  readonly grid: string;
+  readonly isNarrow: boolean;
+  /** The plotly.js release that draws the figure, such as `4.1.1`. */
+  readonly version: string;
+  /** Whether the reader points with a finger, whose one-finger drag scrolls the page. */
+  readonly isCoarse: boolean;
+  /** The axes a reader picks along, when the chart picks, which a drag then selects across. */
+  readonly pickChannels: readonly ChartPickChannel[] | undefined;
+  /** The page's accent, which a pick's box is drawn in, as a Vega chart's brush is. */
+  readonly accent: string;
+  /** The width the figure is drawn in, which a long title wraps to. */
+  readonly width: number;
+  /** A line's width in pixels, in a CSS `font`, as the page draws it. */
+  readonly measureText: (text: string, font: string) => number;
+};
+
+type Layout = Readonly<Record<string, unknown>>;
+
+/** A title's layout, and the height its lines past the first add above the plot. */
+type ChartTitle = {readonly layout: Layout; readonly extraHeight: number};
+
+/**
+ * How a figure's plot is sized: by the page's CSS for its width, flat or as a 3D scene, or by the
+ * height the author set.
+ */
+type PlotShape = 'flat' | 'scene' | 'authored';
+
+/** plotly.py's form of a NumPy array in JSON: its type and its bytes in base64, as plotly.js reads it. */
+type TypedArraySpec = {readonly dtype: string; readonly bdata: string};
+
+/*
+ * Constants.
+ */
+
+/**
+ * The trace types that color each value along a scale of their own, as a heat map's cells do. plotly.js
+ * gives them a red to blue scale where the trace names none, rather than the layout's default.
+ */
+const SCALED_TRACES = [
+  'heatmap',
+  'contour',
+  'histogram2d',
+  'histogram2dcontour',
+  'surface',
+  'isosurface',
+  'volume',
+  'mesh3d',
+  'cone',
+  'streamtube'
+] as const;
+
+const PART_KINDS: Readonly<Record<string, string>> = {
+  treemap: 'Treemap',
+  sunburst: 'Sunburst',
+  icicle: 'Icicle'
+};
+const TITLE_MARKUP = /<[^>]*>/g;
+const AXES = ['xaxis', 'yaxis'] as const;
+const TYPED_ARRAYS = {
+  f8: Float64Array,
+  f4: Float32Array,
+  i4: Int32Array,
+  i2: Int16Array,
+  i1: Int8Array,
+  u4: Uint32Array,
+  u2: Uint16Array,
+  u1: Uint8Array
+} as const;
+
+const ZONE_PATTERN = /(Z|[+-]\d{2}:?\d{2})$/;
+const DAY_LENGTH = 'YYYY-MM-DD'.length;
+
+const SCENE_AXES = ['xaxis', 'yaxis', 'zaxis'] as const;
+
+/** The band at the top that Plotly's mode bar sits in, so it never covers the title. */
+const MODE_BAR_BAND = 32;
+
+/** A title's line, at Vega's title size, with the gap under it. */
+const TITLE_BAND = 28;
+
+/** The breadcrumb bar a treemap or an icicle draws above its boxes, which a title sits above. */
+const PATH_BAR_BAND = 24;
+
+/** The trace types that draw a breadcrumb bar above their plot. */
+const PATH_BAR_TRACES: Readonly<Record<string, true>> = {treemap: true, icicle: true};
+const TITLE_SIZE = 13;
+
+/** plotly.js's gap from one line of a title to the next, in the title's font size. */
+const TITLE_LINE_SPACING = 1.3;
+
+/** Room each side of a wrapped title, so a line measured a little short still fits. */
+const TITLE_INSET = 8;
+
+/** plotly.js's own margins, which a title placed on the plot's paper sits between. */
+const DEFAULT_SIDE_MARGIN = 80;
+
+/**
+ * A narrow chart's side margins before its axes grow them to fit their labels and titles. plotly.js's
+ * own 80 px each side would leave a phone's plot a sliver.
+ */
+const NARROW_SIDE_MARGIN = 8;
+
+/** Where plotly.js anchors a title whose `xanchor` is `auto`, by the thirds of its `x`. */
+const AUTO_ANCHOR_THIRD = 1 / 3;
+/** The first plotly.js release whose fonts take a weight. */
+const FONT_WEIGHT_MAJOR = 3;
+
+/**
+ * A chart's height for its width when the author sets none: R's chart's shape, 7 by 4.5, so charts
+ * from either language match, between a phone's least and Plotly's own default.
+ */
+const HEIGHT_RATIO = 4.5 / 7;
+const MIN_HEIGHT = 280;
+const SCENE_HEIGHT_RATIO = 0.9;
+const MAX_HEIGHT = 450;
+
+/** A wide frame's width, where a figure's title, legend and ticks take their wide layout. */
+const WIDE_LAYOUT_WIDTH = 900;
+const WIDE_LAYOUT_HEIGHT = MAX_HEIGHT;
+
+/** The custom property a figure grows by, past the height its width gives it. */
+const PLOT_GROWTH_PROPERTY = '--plot-growth';
+
+/** Where a 3D scene's camera starts when the author sets none: Plotly's own, at 1.25, moved back. */
+const SCENE_EYE = {x: 1.6, y: 1.6, z: 1.1} as const;
+
+/** How faint a pick's box is filled, as a Vega chart's brush is. */
+const PICK_FILL_OPACITY = 0.14;
+
+/** A mode bar's idle buttons, as faint as a muted label beside the ink of the one in use. */
+const IDLE_OPACITY = 0.45;
+
+/** How strongly a Sankey's bands show the ink, faint under the nodes they join. */
+const WASH_OPACITY = 0.25;
+
+const RGB_PATTERN = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/;
+
+const REMOVED_MODE_BAR_BUTTONS = [
+  'toImage',
+  'zoomIn2d',
+  'zoomOut2d',
+  'autoScale2d',
+  'resetScale2d',
+  'resetCameraDefault3d',
+  'resetViews',
+  'toggleSpikelines',
+  'hoverClosestCartesian',
+  'hoverCompareCartesian',
+  'resetCameraLastSave3d',
+  'hoverClosest3d',
+  'hoverClosestGl2d',
+  'hoverClosestPie',
+  'sendDataToCloud',
+  'sendChartToCloud',
+  'downloadJson'
+] as const;
+
+/** Plotly's lasso button, which takes marks as a pick of points does. */
+const LASSO_BUTTON = 'lasso2d';
+
+/** Plotly's box select button, which takes marks, or a range along an axis. */
+const BOX_BUTTON = 'select2d';
+
+/**
+ * The frame's own rules for Plotly. Its mode bar's icons stay in a row, since the frame draws an SVG as
+ * a block, which stacks them in a column in plotly.js 2. A plot's height follows its width in CSS, so
+ * the frame takes its height in the same layout as its width, before plotly.js redraws to fill it. The
+ * page's record of each frame's height reads it that way, at every width. A figure stays hidden while
+ * plotly.js lays it out the first time, so it shows once, at the height its narrow lines add.
+ */
+export const PLOTLY_CSS = `
+.js-plotly-plot .modebar-btn svg { display: inline; }
+[data-plotly-figure] { position: relative; container-type: inline-size; }
+[data-laying-out] { visibility: hidden; }
+[data-wide-probe] { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; }
+[data-plot-shape="flat"] { height: calc(${computeHeightRule(HEIGHT_RATIO)} + var(${PLOT_GROWTH_PROPERTY}, 0px)); }
+[data-plot-shape="scene"] { height: ${computeHeightRule(SCENE_HEIGHT_RATIO)}; }
+[data-gestures] { touch-action: pan-x pan-y; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+`;
+
+/*
+ * Helpers.
+ */
+
+/** Replaces R's sentinel inks without copying an unchanged data array. */
+export function computeFigureInPage<T>(
+  value: T,
+  inks: {readonly ink: string; readonly grid: string},
+  look: ChartLook
+): T {
+  if (value === inks.ink) {
+    return look.ink as T;
+  }
+  if (value === inks.grid) {
+    return look.grid as T;
+  }
+  if (Array.isArray(value)) {
+    let changed: unknown[] | undefined;
+    for (let index = 0; index < value.length; index += 1) {
+      const next = computeFigureInPage(value[index], inks, look);
+      if (next !== value[index]) {
+        changed ??= value.slice();
+        changed[index] = next;
+      }
+    }
+    return (changed ?? value) as T;
+  }
+  if (checkIsRecord(value)) {
+    let changed: Record<string, unknown> | undefined;
+    for (const key in value) {
+      if (!Object.hasOwn(value, key)) {
+        continue;
+      }
+      const item = value[key];
+      let next: unknown = look.font;
+      if (key !== 'family' || item !== '') {
+        next = computeFigureInPage(item, inks, look);
+      }
+      if (next !== item) {
+        changed ??= {...value};
+        changed[key] = next;
+      }
+    }
+    return (changed ?? value) as T;
+  }
+  return value;
+}
+
+export function readDate(value: string): number {
+  let written = value;
+  if (value.length > DAY_LENGTH) {
+    written = value.replace(ZONE_PATTERN, '');
+  }
+  let time = '';
+  if (written.length === DAY_LENGTH) {
+    time = 'T00:00:00';
+  }
+  return Date.parse(`${written.replace(' ', 'T')}${time}Z`);
+}
+
+function decodeValues(value: unknown): Iterable<unknown> {
+  if (Array.isArray(value)) {
+    return value;
+  }
+  const spec = value as TypedArraySpec | undefined;
+  if (typeof spec?.bdata !== 'string' || !Object.hasOwn(TYPED_ARRAYS, spec.dtype)) {
+    return [];
+  }
+  const bytes = Uint8Array.from(atob(spec.bdata), character => character.charCodeAt(0));
+  return new TYPED_ARRAYS[spec.dtype as keyof typeof TYPED_ARRAYS](bytes.buffer);
+}
+
+export function setPlotGrowth(plot: HTMLElement, growth: number): void {
+  plot.style.setProperty(PLOT_GROWTH_PROPERTY, `${growth}px`);
+}
+
+/** How the figure's plot is sized, which the frame marks it with for `PLOTLY_CSS`. */
+export function computePlotShape(layout: Layout): PlotShape {
+  if (typeof layout.height === 'number') {
+    return 'authored';
+  }
+  return layout.scene !== undefined && !checkHasFlatAxes(layout) ? 'scene' : 'flat';
+}
+
+export function computePlotlyName(
+  layout: Layout,
+  alt: string | undefined,
+  traces: readonly unknown[]
+): string {
+  if (alt !== undefined && alt.trim() !== '') {
+    return alt;
+  }
+  const words = readTitleText(layout).replace(TITLE_MARKUP, ' ').replace(/\s+/g, ' ').trim();
+  if (words === '') {
+    return computeDrawnName(layout, traces);
+  }
+  return words;
+}
+
+/** A figure's name from what its first trace draws, for one with no alt and no title. */
+function computeDrawnName(layout: Layout, traces: readonly unknown[]): string {
+  const trace = readRecord(traces[0]);
+  const labels = readTexts(trace.labels);
+  let kind = '';
+  if (typeof trace.type === 'string' && Object.hasOwn(PART_KINDS, trace.type)) {
+    kind = PART_KINDS[trace.type] ?? '';
+  }
+  if (kind !== '' && labels.length > 0) {
+    const parents = readTexts(trace.parents);
+    const tops = labels.filter((_, index) => (parents[index] ?? '') === '');
+    const named = tops.length > 0 ? tops : labels;
+    return `${kind} of ${named.join(', ')}`;
+  }
+  if (trace.type === 'sankey') {
+    const nodes = readTexts(readRecord(trace.node).label);
+    const link = readRecord(trace.link);
+    const ends = (field: 'source' | 'target'): string =>
+      [...new Set(readNumbers(link[field]).map(at => nodes[at] ?? ''))].filter(Boolean).join(', ');
+    const [from, to] = [ends('source'), ends('target')];
+    if (from !== '' && to !== '') {
+      return `Sankey from ${from} to ${to}`;
+    }
+  }
+  return computeAxesName(readAxisTitle(layout.xaxis), readAxisTitle(layout.yaxis));
+}
+
+function readAxisTitle(axis: unknown): string | undefined {
+  const title = readRecord(axis).title;
+  const text = checkIsRecord(title) ? title.text : title;
+  if (typeof text === 'string') {
+    return text.replace(TITLE_MARKUP, ' ').trim();
+  }
+  return undefined;
+}
+
+function readTexts(values: unknown): readonly string[] {
+  return Array.from(decodeValues(values), value => String(value));
+}
+
+function readNumbers(values: unknown): readonly number[] {
+  const numbers: number[] = [];
+  for (const value of decodeValues(values)) {
+    if (typeof value === 'number') {
+      numbers.push(value);
+    }
+  }
+  return numbers;
+}
+
+/**
+ * The figure's layout in Typerion's look: the page's chart colors, no background of its own, the
+ * page's font and ink, quiet grid lines, and a height for the frame's width. The title sits under the
+ * mode bar's band, and on a narrow frame the legend goes under the chart, as a Vega chart's does. The
+ * figure's template, from Plotly's defaults, gives way to the page's, so a figure matches the page's
+ * other charts. What the author set on the layout still wins.
+ */
+export function computePlotlyLayout(layout: Layout, look: ChartLook, traces: readonly unknown[]): Layout {
+  const {template: _template, ...authored} = layout;
+  const scale = computePlotlyScale();
+  const axisLook = {
+    color: look.ink,
+    gridcolor: look.grid,
+    linecolor: look.grid,
+    zerolinecolor: look.grid,
+    automargin: true
+  };
+  const pathBar = computePathBar(traces);
+  const sides = computeSideMargins(readRecord(authored.margin), look);
+  const title = computeTitle({...authored, margin: sides}, look, pathBar);
+  const isSceneOnly = authored.scene !== undefined && !checkHasFlatAxes(authored);
+  const sankey: Record<string, unknown> = {link: {color: computeFaded(look.ink, WASH_OPACITY)}};
+  if (look.isCoarse) {
+    sankey.arrangement = 'fixed';
+  }
+  const defaults: Record<string, unknown> = {
+    colorway: CATEGORY_COLORS,
+    template: {
+      data: {
+        ...Object.fromEntries(SCALED_TRACES.map(type => [type, [{colorscale: scale}]])),
+        sankey: [sankey],
+        waterfall: [
+          {
+            increasing: {marker: {color: STEP_COLORS.rise}},
+            decreasing: {marker: {color: STEP_COLORS.fall}},
+            totals: {marker: {color: STEP_COLORS.total}}
+          }
+        ]
+      }
+    },
+    paper_bgcolor: 'transparent',
+    plot_bgcolor: 'transparent',
+    autosize: true
+  };
+  // An authored paper color keeps Plotly's matching mode-bar colors.
+  if (authored.paper_bgcolor === undefined) {
+    defaults.modebar = {
+      bgcolor: 'transparent',
+      color: computeFaded(look.ink, IDLE_OPACITY),
+      activecolor: look.ink
+    };
+  }
+  const drawn: Record<string, unknown> = {
+    ...defaults,
+    ...authored,
+    font: {family: look.font, color: look.ink, ...readRecord(authored.font)},
+    colorscale: {
+      sequential: scale,
+      sequentialminus: scale,
+      diverging: scale,
+      ...readRecord(authored.colorscale)
+    },
+    margin: computeMargin(sides, title, isSceneOnly, pathBar),
+    ...computeDragMode(look)
+  };
+  if (title !== undefined) {
+    drawn.title = title.layout;
+  }
+  if (look.isNarrow) {
+    drawn.legend = computeNarrowLegend(readRecord(authored.legend));
+  }
+  for (const axis of AXES) {
+    drawn[axis] = {...axisLook, ...readRecord(authored[axis])};
+  }
+  if (authored.scene !== undefined) {
+    const scene = readRecord(authored.scene);
+    const drawnScene: Record<string, unknown> = {camera: {eye: SCENE_EYE}, ...scene};
+    if (look.isCoarse) {
+      drawnScene.dragmode = false;
+    }
+    for (const axis of SCENE_AXES) {
+      drawnScene[axis] = {
+        ...axisLook,
+        backgroundcolor: 'transparent',
+        showbackground: false,
+        ...readRecord(scene[axis])
+      };
+    }
+    drawn.scene = drawnScene;
+  }
+  return drawn;
+}
+
+export function computeWidePlotlyLayout(layout: Layout, look: ChartLook, traces: readonly unknown[]): Layout {
+  const wideLook = {...look, isNarrow: false, width: WIDE_LAYOUT_WIDTH};
+  const wide = computePlotlyLayout(layout, wideLook, traces);
+  const height = typeof layout.height === 'number' ? layout.height : WIDE_LAYOUT_HEIGHT;
+  return {
+    ...wide,
+    autosize: false,
+    width: WIDE_LAYOUT_WIDTH,
+    height,
+    xaxis: {tickangle: 0, ...readRecord(wide.xaxis)}
+  };
+}
+
+function computeDragMode(look: ChartLook): Layout {
+  if (look.pickChannels !== undefined) {
+    return {
+      dragmode: computePickDrag(look),
+      selectdirection: computeSelectDirection(look.pickChannels),
+      // A box being drawn, and one drawn, in the accent, with a faint fill, as a Vega chart's brush is.
+      newselection: {line: {color: look.accent, width: 1, dash: 'solid'}},
+      activeselection: {fillcolor: look.accent, opacity: PICK_FILL_OPACITY}
+    };
+  }
+  if (look.isCoarse) {
+    return {dragmode: false};
+  }
+  return {};
+}
+
+/** A chart that picks points lassoes them, and one that picks along an axis selects with a box. */
+function computePickDrag(look: ChartLook): false | 'lasso' | 'select' {
+  if (look.isCoarse) {
+    return false;
+  }
+  return look.pickChannels?.includes('points') === true ? 'lasso' : 'select';
+}
+
+/**
+ * The mode bar buttons the frame leaves out of a chart. A chart that picks keeps only the selects its
+ * pick reads: the lasso and box for points, and the box along an axis. A lasso on any other pick takes
+ * nothing, and Plotly then dims the marks outside it until the reader clears it. A chart with no pick
+ * keeps Plotly's own buttons.
+ */
+export function computeRemovedModeBarButtons(
+  channels: readonly ChartPickChannel[] | undefined
+): readonly string[] {
+  if (channels === undefined) {
+    return REMOVED_MODE_BAR_BUTTONS;
+  }
+  const removed: string[] = [...REMOVED_MODE_BAR_BUTTONS];
+  const isPoints = channels.includes('points');
+  const isAxis = channels.includes('x') || channels.includes('y');
+  if (!isPoints) {
+    removed.push(LASSO_BUTTON);
+  }
+  if (!isPoints && !isAxis) {
+    removed.push(BOX_BUTTON);
+  }
+  return removed;
+}
+
+/** Plotly's box select along the picked axes: across x, up y, or both. */
+function computeSelectDirection(channels: readonly ChartPickChannel[]): 'h' | 'v' | 'any' {
+  if (channels.length === 2) {
+    return 'any';
+  }
+  return channels[0] === 'y' ? 'v' : 'h';
+}
+
+export function computePlotlyTitle(
+  layout: Layout,
+  look: ChartLook
+): {readonly text: string; readonly extraHeight: number} | undefined {
+  const margin = computeSideMargins(readRecord(layout.margin), look);
+  const title = computeTitle({...layout, margin}, look, 0);
+  if (title === undefined) {
+    return undefined;
+  }
+  return {text: String(title.layout.text), extraHeight: title.extraHeight};
+}
+
+/** The author's margin, with a narrow chart's sides small enough to leave its plot room. */
+function computeSideMargins(margin: Layout, look: ChartLook): Layout {
+  if (!look.isNarrow) {
+    return margin;
+  }
+  return {l: NARROW_SIDE_MARGIN, r: NARROW_SIDE_MARGIN, ...margin};
+}
+
+/** The author's margin, with room at the top for the mode bar, and for each line of the title under it. */
+function computeMargin(
+  margin: Layout,
+  title: ChartTitle | undefined,
+  isSceneOnly: boolean,
+  pathBar: number
+): Layout {
+  let least = MODE_BAR_BAND;
+  if (title !== undefined) {
+    least += TITLE_BAND + pathBar + title.extraHeight;
+  }
+  let top = least;
+  if (typeof margin.t === 'number') {
+    top = Math.max(margin.t, least);
+  }
+  // A scene owns its axes inside the box, so flat-plot margins would waste its room.
+  if (isSceneOnly) {
+    return {l: 0, r: 0, b: 0, ...margin, t: top};
+  }
+  return {...margin, t: top};
+}
+
+/** Whether the layout names a flat plot's axis, as a figure with a 3D scene alone doesn't. */
+function checkHasFlatAxes(layout: Layout): boolean {
+  return Object.keys(layout).some(key => /^[xy]axis\d*$/.test(key));
+}
+
+/**
+ * A title just above the plot, and above a treemap's breadcrumb bar, under the mode bar's band, in
+ * Vega's title size and weight. plotly.js 2 has no font weight, so its title is bold by markup. A title
+ * too long for the frame wraps between its words, since plotly.js draws one line and cuts it at the
+ * frame's edges. A title with markup of its own keeps the lines its author gave it.
+ */
+function computeTitle(layout: Layout, look: ChartLook, pathBar: number): ChartTitle | undefined {
+  if (readTitleText(layout).trim() === '') {
+    return undefined;
+  }
+  const authored = readTitleLayout(layout.title);
+  const margin = readRecord(layout.margin);
+  const text = typeof authored.text === 'string' ? authored.text : '';
+  const font = {size: TITLE_SIZE, weight: 'bold', ...readRecord(authored.font)};
+  const isWeightless = Number.parseInt(look.version, 10) < FONT_WEIGHT_MAJOR && authored.font === undefined;
+  let lines: readonly string[] = [text];
+  if (!text.includes('<')) {
+    lines = wrapTitle(text, authored, margin, font, look);
+  }
+  let shown = lines;
+  if (isWeightless && !text.includes('<b>')) {
+    shown = lines.map(line => `<b>${line}</b>`);
+  }
+  const size = typeof font.size === 'number' ? font.size : TITLE_SIZE;
+  const extraHeight = Math.ceil((lines.length - 1) * size * TITLE_LINE_SPACING);
+  return {
+    layout: {
+      yref: 'paper',
+      y: 1,
+      yanchor: 'bottom',
+      pad: {b: TITLE_BAND - TITLE_SIZE * 1.5 + pathBar + extraHeight},
+      ...authored,
+      text: shown.join('<br>'),
+      font
+    },
+    extraHeight
+  };
+}
+
+function readTitleLayout(title: unknown): Layout {
+  if (typeof title === 'string') {
+    return {text: title};
+  }
+  return readRecord(title);
+}
+
+/** A title's words in lines that each fit the width plotly.js gives the title, at its own place. */
+function wrapTitle(
+  text: string,
+  authored: Layout,
+  margin: Layout,
+  font: Layout,
+  look: ChartLook
+): readonly string[] {
+  const available = computeTitleWidth(authored, margin, look.width) - 2 * TITLE_INSET;
+  const family = typeof font.family === 'string' ? font.family : look.font;
+  const cssFont = `${String(font.weight)} ${String(font.size)}px ${family}`;
+  const words = text.split(/\s+/).filter(word => word !== '');
+  const lines: string[] = [];
+  for (const word of words) {
+    const last = lines.at(-1);
+    if (last === undefined) {
+      lines.push(word);
+      continue;
+    }
+    const joined = `${last} ${word}`;
+    if (look.measureText(joined, cssFont) <= available) {
+      lines[lines.length - 1] = joined;
+    } else {
+      lines.push(word);
+    }
+  }
+  return lines;
+}
+
+/**
+ * The width a title has from where plotly.js places it to the edge it grows toward: the whole frame,
+ * or the plot's paper between its margins, from the title's `x` and its anchor.
+ */
+function computeTitleWidth(title: Layout, margin: Layout, width: number): number {
+  const isPaper = title.xref === 'paper';
+  let left = 0;
+  let right = width;
+  if (isPaper) {
+    left = readMargin(margin.l);
+    right -= readMargin(margin.r);
+  }
+  const x = typeof title.x === 'number' ? title.x : 0.5;
+  const at = left + x * (right - left);
+  switch (computeTitleAnchor(title.xanchor, x)) {
+    case 'left':
+      return right - at;
+    case 'right':
+      return at - left;
+    case 'center':
+      return 2 * Math.min(at - left, right - at);
+  }
+}
+
+/** The side a title grows from, as plotly.js reads an `auto` anchor from its `x`. */
+function computeTitleAnchor(xanchor: unknown, x: number): 'left' | 'right' | 'center' {
+  if (xanchor === 'left' || xanchor === 'right' || xanchor === 'center') {
+    return xanchor;
+  }
+  if (x < AUTO_ANCHOR_THIRD) {
+    return 'left';
+  }
+  return x > 1 - AUTO_ANCHOR_THIRD ? 'right' : 'center';
+}
+
+function readMargin(side: unknown): number {
+  return typeof side === 'number' ? side : DEFAULT_SIDE_MARGIN;
+}
+
+/** The band a treemap's or an icicle's breadcrumb bar takes, or none. */
+function computePathBar(traces: readonly unknown[]): number {
+  return traces.some(trace => PATH_BAR_TRACES[String(readRecord(trace).type)] === true) ? PATH_BAR_BAND : 0;
+}
+
+/**
+ * Whether the frame moves the figure's legend from beside the chart to under it, which a narrow frame
+ * does unless the author placed it.
+ */
+export function checkMovesLegendUnder(layout: Layout, look: ChartLook): boolean {
+  return look.isNarrow && !checkIsLegendPlaced(readRecord(layout.legend));
+}
+
+function checkIsLegendPlaced(legend: Layout): boolean {
+  return legend.orientation !== undefined || legend.x !== undefined || legend.y !== undefined;
+}
+
+/** A legend in a row under the chart, from its left edge, unless the author placed it. */
+function computeNarrowLegend(legend: Layout): Layout {
+  if (checkIsLegendPlaced(legend)) {
+    return legend;
+  }
+  return {orientation: 'h', x: 0, xanchor: 'left', yref: 'container', y: 0, yanchor: 'bottom', ...legend};
+}
+
+function computeFaded(color: string, opacity: number): string {
+  const match = RGB_PATTERN.exec(color);
+  return match === null ? color : `rgba(${match[1]}, ${match[2]}, ${match[3]}, ${opacity})`;
+}
+
+/**
+ * A plot's height for its figure's width, in CSS: R's chart's shape, or a squarer one for a 3D scene,
+ * which turns.
+ */
+function computeHeightRule(ratio: number): string {
+  return `clamp(${MIN_HEIGHT}px, calc(100cqw * ${ratio}), ${MAX_HEIGHT}px)`;
+}
+
+function readTitleText(layout: Layout): string {
+  const title = checkIsRecord(layout.title) ? layout.title.text : layout.title;
+  return typeof title === 'string' ? title : '';
+}
+
+function readRecord(value: unknown): Layout {
+  if (checkIsRecord(value)) {
+    return value;
+  }
+  return {};
+}
+
+function checkIsRecord(value: unknown): value is Layout {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function computePlotlyScale(): readonly (readonly [number, string])[] {
+  return SEQUENTIAL_COLORS.map((color, index) => [index / (SEQUENTIAL_COLORS.length - 1), color] as const);
+}

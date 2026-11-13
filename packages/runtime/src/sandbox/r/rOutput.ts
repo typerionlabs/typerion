@@ -12,6 +12,7 @@ import type {TableRow} from '#/sandbox/tables.ts';
 import type {LaneLogEntry, NativeTable} from '#/sandbox/workerLane.ts';
 import {nativeFileControlsSchema, nativeValueControlsSchema} from '#/schemas/controls.ts';
 import type {NativeFileControl, NativeValueControl} from '#/schemas/controls.ts';
+import {figureValueSchema} from '#/schemas/displays.ts';
 import type {FigureValue} from '#/schemas/displays.ts';
 import {missingPackageSchema} from '#/schemas/messages.ts';
 import type {MissingPackage} from '#/schemas/messages.ts';
@@ -59,7 +60,7 @@ export function readRunOutcome(
       readonly exports: Readonly<Record<string, unknown>>;
       readonly code: Readonly<Record<string, string>>;
       readonly table?: NativeTable;
-      /** The chart the run drew, as SVG. */
+      /** The chart the run drew. */
       readonly display?: FigureValue;
     }
   | {
@@ -114,6 +115,10 @@ function readShown(
   members: ReadonlyMap<string, RJsNode>
 ): {readonly table?: NativeTable; readonly display?: FigureValue} | {readonly oversized: string} {
   const shown: {table?: NativeTable; display?: FigureValue} = {};
+  const plotly = members.get('plotly');
+  if (plotly !== undefined) {
+    return readPlotly(plotly);
+  }
   const table = readTable(members.get('table'));
   if (table !== undefined) {
     shown.table = table;
@@ -129,6 +134,60 @@ function readShown(
   }
   shown.display = display;
   return shown;
+}
+
+function readPlotly(
+  node: RJsNode
+): {readonly table?: NativeTable; readonly display?: FigureValue} | {readonly oversized: string} {
+  const value = readRValue(node)?.value;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('R reported an invalid Plotly figure.');
+  }
+  const packet = value as Record<string, unknown>;
+  const rows = packet.rows;
+  if (typeof rows !== 'object' || rows === null || Array.isArray(rows)) {
+    throw new Error('R reported invalid Plotly chart data.');
+  }
+  const chartRows = rows as Record<string, unknown>;
+  const figure: Record<string, unknown> = {
+    kind: 'plotly',
+    figureJson: packet.figureJson,
+    plotlyVersion: packet.plotlyVersion
+  };
+  if (packet.alt !== null && packet.alt !== undefined) {
+    figure.alt = packet.alt;
+  }
+  if (packet.inkColors !== null && packet.inkColors !== undefined) {
+    figure.inkColors = packet.inkColors;
+  }
+  if (typeof chartRows.error === 'string') {
+    figure.dataError = chartRows.error;
+  }
+  if (typeof packet.figureJson === 'string' && typeof packet.plotlyVersion === 'string') {
+    const oversized = describeOversizedFigure({
+      kind: 'plotly',
+      figureJson: packet.figureJson,
+      plotlyVersion: packet.plotlyVersion
+    });
+    if (oversized !== undefined) {
+      return {oversized};
+    }
+  }
+  const parsed = v.safeParse(figureValueSchema, figure);
+  if (!parsed.success) {
+    throw new Error(`R reported an invalid Plotly figure: ${parsed.issues[0].message}`);
+  }
+  if (chartRows.value === undefined) {
+    return {display: parsed.output};
+  }
+  const parsedRows = v.safeParse(tablePacketSchema.entries.rows, chartRows.value);
+  if (!parsedRows.success) {
+    throw new Error(`R reported invalid Plotly chart rows: ${parsedRows.issues[0].message}`);
+  }
+  if (parsedRows.output.length === 0) {
+    return {display: parsed.output};
+  }
+  return {display: parsed.output, table: {rows: parsedRows.output}};
 }
 
 function readFileControls(node: RJsNode | undefined): readonly NativeFileControl[] | undefined {

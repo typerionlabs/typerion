@@ -1,3 +1,5 @@
+import {createNotebookChecker} from '@typerionlabs/compiler/browser';
+import {readNotebookFile} from '@typerionlabs/format';
 import {afterEach, describe, expect, test} from 'vite-plus/test';
 
 import {disposers, readCellResult, readExport, runAndWait, startRuntime} from '#/runtimeHost.fixture.ts';
@@ -10,6 +12,7 @@ import type {TableQuery} from '#/schemas/tables.ts';
  */
 
 const PYODIDE_TEST_TIMEOUT_MS = 90_000;
+const PYODIDE_PACKAGES_TEST_TIMEOUT_MS = 300_000;
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const PLOT_BOX = {left: 90, top: 72, width: 180, height: 144};
 
@@ -343,6 +346,131 @@ __all__ = ['outcome']`
       }
     },
     PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'publish actual Plotly figures and their complete queryable rows',
+    async () => {
+      const runtime = startRuntime();
+      const notebook = readNotebookFile(`---
+typerion: 1
+title: 'Python Plotly packages'
+summary: ''
+---
+
+\`\`\`python {#packages}
+import plotly.graph_objects as go
+import numpy as np
+figure = go.Figure(go.Scatter3d(x=np.array([1, 2]), y=[3, 4], z=[5, 6]))
+\`\`\`
+
+\`\`\`toml {.lock}
+[pypi]
+numpy = { version = "2.4.6", sha256 = "a292c1f5d7d8a2208cd5e94fc467604c131cabcd2fc14fed6eefde121e7fabdf" }
+plotly = { version = "7.1.0", sha256 = "dbb7fa18afce40d0a8e80d1bf162eceb3faa0ce5a77fe741ad09a74cf78f53f3" }
+\`\`\`
+`).notebook;
+      if (notebook === undefined) {
+        throw new Error('The Plotly package notebook could not be read.');
+      }
+      const checker = createNotebookChecker({resolve: () => Promise.resolve({kind: 'missing'})});
+      const checked = await checker.check(notebook);
+      checker.dispose();
+      if (checked.kind !== 'checked' || checked.result.built?.pythonPackages === undefined) {
+        throw new Error(`The Plotly package notebook did not build: ${JSON.stringify(checked)}`);
+      }
+      const packages = checked.result.built.pythonPackages;
+      const imports = `from typerion.view import chart
+import plotly.graph_objects as go
+`;
+      await runAndWait(runtime, [
+        {
+          name: 'pie',
+          language: 'python',
+          packages,
+          source:
+            imports +
+            `figure = go.Figure(go.Pie(labels=['A', 'B'], values=[2, 3]))
+chart(figure, alt='Shares')`
+        },
+        {
+          name: 'sankey',
+          language: 'python',
+          packages,
+          source:
+            imports +
+            `figure = go.Figure(go.Sankey(node={'label': ['A', 'B', 'C']},
+    link={'source': [0, 1], 'target': [1, 2], 'value': [4, 7]}))
+chart(figure)`
+        },
+        {
+          name: 'scatter3d',
+          language: 'python',
+          packages,
+          source:
+            imports +
+            `import numpy as np
+from datetime import date
+figure = go.Figure(go.Scatter3d(x=[date(2025, 1, 1), date(2025, 1, 2)],
+    y=np.array([3, 4]), z=np.array([5, 6]), mode='markers'))
+chart(figure)`
+        },
+        {
+          name: 'zoomRefused',
+          language: 'python',
+          packages,
+          source: imports + `chart(go.Figure(go.Pie(labels=['A'], values=[1])), zoom=True)`
+        }
+      ]);
+      const pie = readFinished(runtime, 'pie').display;
+      if (pie?.kind !== 'plotly' || pie.data === undefined) {
+        throw new Error('The Plotly pie did not publish its table backing.');
+      }
+      for (const [name, columns, rows] of [
+        [
+          'pie',
+          ['Label', 'Value'],
+          [
+            ['A', '2'],
+            ['B', '3']
+          ]
+        ],
+        [
+          'sankey',
+          ['From', 'To', 'Value'],
+          [
+            ['A', 'B', '4'],
+            ['B', 'C', '7']
+          ]
+        ],
+        [
+          'scatter3d',
+          ['x', 'y', 'z'],
+          [
+            ['2025-01-01', '3', '5'],
+            ['2025-01-02', '4', '6']
+          ]
+        ]
+      ] as const) {
+        const display = readFinished(runtime, name).display;
+        if (display?.kind !== 'plotly' || display.data === undefined) {
+          throw new Error(`${name} did not publish its table backing.`);
+        }
+        expect(display.data.columns.map(column => column.name)).toEqual(columns);
+        expect(display.data.rowCount).toBe(2);
+        expect(await runtime.host.queryTable(name, {...RUNTIME_RECEIPT_QUERY, pageSize: 10})).toMatchObject({
+          rows,
+          rowCount: 2
+        });
+      }
+      expect(
+        runtime.messages.findLast(message => readCellResult(message)?.name === 'zoomRefused')
+      ).toMatchObject({
+        type: 'cell-failed',
+        name: 'zoomRefused'
+      });
+    },
+    PYODIDE_PACKAGES_TEST_TIMEOUT_MS
   );
 
   test(

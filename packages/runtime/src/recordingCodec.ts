@@ -3,7 +3,13 @@ import * as v from 'valibot';
 
 import {recordedFigureValueSchema} from '#/schemas/displays.ts';
 import type {RecordedFigureValue} from '#/schemas/displays.ts';
-import {FIGURE_CAPS, MAX_CHART_MARKS, MAX_MARK_LINES, MAX_MARKS_TEXT_LENGTH} from '#/schemas/limits.ts';
+import {
+  FIGURE_CAPS,
+  MAX_CHART_MARKS,
+  MAX_MARK_LINES,
+  MAX_MARKS_TEXT_LENGTH,
+  MAX_TEXT_LENGTH
+} from '#/schemas/limits.ts';
 import {
   RECORDED_VIEW_VERSION,
   recordedCellSnapshotSchema,
@@ -46,13 +52,28 @@ const MAX_MARKS_LENGTH =
   MAX_CHART_MARKS * MAX_MARK_FRAME_LENGTH +
   MAX_MARKS_TEXT_LENGTH * MAX_JSON_ESCAPE_LENGTH;
 
-/** The longest a recorded figure's JSON can be, read before it is hashed or parsed. */
+// Version, alt text, ink, grid and the data error can each hold bounded text.
+const MAX_PLOTLY_TEXT_FIELDS = 5;
+
+const MAX_PLOTLY_DRAWING_LENGTH =
+  (FIGURE_CAPS.plotly.length + MAX_PLOTLY_TEXT_FIELDS * MAX_TEXT_LENGTH) * MAX_JSON_ESCAPE_LENGTH +
+  JSON.stringify({
+    kind: 'plotly',
+    figureJson: '',
+    plotlyVersion: '',
+    alt: '',
+    inkColors: {ink: '', grid: ''},
+    dataError: ''
+  }).length;
+
+/** Bounds the whole recorded figure asset, including its data, before hashing or parsing it. */
 export const MAX_FIGURE_ASSET_LENGTH = Math.max(
   FIGURE_CAPS.svg.length * MAX_JSON_ESCAPE_LENGTH +
     JSON.stringify({kind: 'svg', markup: ''}).length +
     MAX_MARKS_LENGTH,
   FIGURE_CAPS['vega-lite'].length * MAX_JSON_ESCAPE_LENGTH +
-    JSON.stringify({kind: 'vega-lite', specJson: ''}).length
+    JSON.stringify({kind: 'vega-lite', specJson: ''}).length,
+  MAX_PLOTLY_DRAWING_LENGTH
 );
 
 /** Stores actual figures separately. A table remains only its observed first page. */
@@ -77,6 +98,11 @@ export async function serializeRecordedView(snapshot: RecordedViewSnapshot): Pro
         return [name, {...cell, display}];
       }
       const json = JSON.stringify(display);
+      if (json.length > MAX_FIGURE_ASSET_LENGTH) {
+        throw new Error(
+          `Recorded figure for cell ${JSON.stringify(name)} exceeds the figure JSON length limit.`
+        );
+      }
       const hashPromise = hashes.get(json) ?? computeTextSha256(json);
       hashes.set(json, hashPromise);
       const hash = await hashPromise;

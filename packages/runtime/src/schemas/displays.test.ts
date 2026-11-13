@@ -8,7 +8,13 @@ import {
   recordedFigureValueSchema
 } from '#/schemas/displays.ts';
 import type {ChartMark, DisplayValue} from '#/schemas/displays.ts';
-import {MAX_CHART_MARKS, MAX_MARK_LINES, MAX_MARKS_TEXT_LENGTH, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
+import {
+  FIGURE_CAPS,
+  MAX_CHART_MARKS,
+  MAX_MARK_LINES,
+  MAX_MARKS_TEXT_LENGTH,
+  MAX_TEXT_LENGTH
+} from '#/schemas/limits.ts';
 
 /*
  * Constants.
@@ -146,6 +152,60 @@ describe('recorded display data', () => {
         data: {...recorded.data, pagePoints: [{series: 0, index: 0}]}
       })
     ).toBe(false);
+  });
+
+  test('records a Plotly figure and its first data page without live capabilities', () => {
+    const figureJson = '{"data":[{"type":"scatter","x":[1],"y":[8]}],"layout":{}}';
+    const display = v.parse(displayValueSchema, {
+      kind: 'plotly',
+      figureJson,
+      plotlyVersion: '4.1.1',
+      alt: 'Values',
+      inkColors: {ink: '#111', grid: '#ddd'},
+      pick: PLOT_PICK,
+      data: {
+        columns: [{name: 'value', align: 'end'}],
+        rows: [['8']],
+        rowCount: 40,
+        tableId: 9,
+        pagePoints: [{series: 0, index: 0}]
+      }
+    });
+    const recorded = computeRecordedDisplay(display);
+
+    expect(recorded).toEqual({
+      kind: 'plotly',
+      figureJson,
+      plotlyVersion: '4.1.1',
+      alt: 'Values',
+      inkColors: {ink: '#111', grid: '#ddd'},
+      data: {columns: [{name: 'value', align: 'end'}], rows: [['8']], rowCount: 40}
+    });
+    expect(v.is(recordedFigureValueSchema, recorded)).toBe(true);
+    expect(v.is(recordedFigureValueSchema, display)).toBe(false);
+    expect(v.is(recordedFigureValueSchema, {...recorded, pick: PLOT_PICK})).toBe(false);
+    if (recorded.kind !== 'plotly' || recorded.data === undefined) {
+      throw new Error('The record lost its chart data.');
+    }
+    expect(v.is(recordedFigureValueSchema, {...recorded, data: {...recorded.data, tableId: 9}})).toBe(false);
+    expect(v.is(recordedFigureValueSchema, {...recorded, data: {...recorded.data, pagePoints: []}})).toBe(
+      false
+    );
+  });
+
+  test('bounds Plotly drawing and metadata in live and recorded figures', () => {
+    const figure = {kind: 'plotly', figureJson: '{"data":[],"layout":{}}', plotlyVersion: '4.1.1'};
+    for (const invalid of [
+      {...figure, figureJson: 'x'.repeat(FIGURE_CAPS.plotly.length + 1)},
+      {...figure, plotlyVersion: 'x'.repeat(MAX_TEXT_LENGTH + 1)},
+      {...figure, alt: 'x'.repeat(MAX_TEXT_LENGTH + 1)},
+      {...figure, inkColors: {ink: 'x'.repeat(MAX_TEXT_LENGTH + 1), grid: ''}},
+      {...figure, inkColors: {ink: '', grid: 'x'.repeat(MAX_TEXT_LENGTH + 1)}},
+      {...figure, dataError: 'x'.repeat(MAX_TEXT_LENGTH + 1)}
+    ]) {
+      expect(v.is(displayValueSchema, invalid)).toBe(false);
+      expect(v.is(recordedFigureValueSchema, invalid)).toBe(false);
+    }
   });
 
   test('keeps raw first-page data but cannot turn it into a live table or a whole-table asset', () => {

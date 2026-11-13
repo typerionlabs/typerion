@@ -439,13 +439,17 @@ their values have run or can cross languages.
    first finished, failed or skipped output despite later reactive updates. Unobserved cells appear
    explicitly in `omitted`. Finishing a nonempty manifest without terminal output fails. `finish`
    closes the capture and releases working state; `dispose` abandons it.
-4. Persist the `manifest` and `assets` returned by `serializeRecordedView(snapshot)`. The version-1
-   JSON manifest uses entry arrays for maps. Actual SVG and Vega-Lite figures become separate
+4. Persist the `manifest` and `assets` returned by `serializeRecordedView(snapshot)`. The version-2
+   JSON manifest uses entry arrays for maps. SVG, Vega-Lite and Plotly figures become separate
    SHA-256-addressed JSON assets. `readRecordedView(manifest, identity, readAsset)` validates the
    expected hashes and complete cell partition before loading any figure.
 
 `computeTextSha256` from `@typerionlabs/format/hash` computes the lowercase SHA-256 of exact UTF-8
 asset or build text, including line endings. It does not replace the separate source and CSS hashes.
+
+A complete figure asset, including its recorded data page, is limited to 66,194,598 JSON characters.
+The writer checks after stringification and before hashing or returning the asset. This limits
+emission, not the allocation made by `JSON.stringify`. The reader checks before hashing or parsing.
 
 Snapshots retain visible export previews, bounded logs, controls, live text values, legends and
 displays. Optional `view` and `display` dimensions are caller-observed measurements of those captured
@@ -539,9 +543,32 @@ bars and contours, or a 3D plot's lines and points. Columns take the axis labels
 when the plot has several or a legend, and a colorbar's label for its values. Every row is kept. A
 plot whose columns would share a name still draws, and **Show data** says which name.
 
-This Python binding supports Matplotlib, `alt` and `zoom`. Altair, Plotly, picks and marks remain
-unsupported. JavaScript's raw `svg(markup)` has no retained zoom capability. Reader gestures
-and the combined SVG/Vega zoom controls are separate from this runtime API.
+The retained-axis API supports Matplotlib, `alt` and `zoom`. Altair, picks and marks remain
+unsupported by this Python binding. JavaScript's raw `svg(markup)` has no retained zoom capability.
+Reader gestures and the combined SVG/Vega zoom controls are separate from this runtime API.
+
+## Plotly figures
+
+Python's `chart(figure, alt=...)` also accepts a native Plotly figure. R's
+`typerion::chart(plotly::plot_ly(...), alt=...)` accepts a Plotly widget. Supported native packages
+are Python Plotly 7.1.0 and R Plotly 4.12.1, using hash-checked Plotly.js 4.1.1 and 2.25.2 bundles.
+The frame loads the smallest matching bundle when it first draws the figure, not with the reader's
+initial code. It does not enable JavaScript eval.
+
+The native figure JSON is limited to 4,194,304 UTF-16 code units before parsing. Figures use the
+page's font and chart colors while keeping authored trace colors and axis labels. Ordinary wheel
+scrolling stays with the page. Hold Ctrl or ⌘ while scrolling, or use two fingers, to move a zoomable
+chart. The shared details show native values, with keyboard navigation for flat marks and SVG shapes.
+
+Scatter, 3D scatter, bar, pie and Sankey figures retain queryable **Show data** rows. Axis labels
+name plotted columns, series names distinguish multiple traces, and Sankey links name their ends.
+An unsupported data representation leaves the figure visible and reports why data is unavailable.
+The native bindings do not accept pick options. Matplotlib's `zoom=True` and retained-axis redraw
+API remain SVG-only.
+
+Recorded Plotly figures keep their native JSON, library version and observed data page in the
+unchanged version-2 format. They carry no live pick binding or table-query handle. A hosted consumer
+must update its schema and renderer before enabling recorded Plotly production.
 
 ## Lazy cell execution
 

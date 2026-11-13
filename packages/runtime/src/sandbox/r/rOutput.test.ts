@@ -37,6 +37,40 @@ describe('readRunOutcome', () => {
     ).toEqual({exports: {total: 2}, code: {fit: 'lm'}});
   });
 
+  test('reads a Plotly figure and retains its native chart rows', () => {
+    const figureJson = '{"data":[{"type":"pie"}],"layout":{}}';
+    const outcome = readRunOutcome(
+      list({
+        plotly: object({
+          figureJson: scalar(figureJson),
+          plotlyVersion: scalar('2.25.2'),
+          alt: scalar('Sales'),
+          inkColors: object({ink: scalar('black'), grid: scalar('gray')}),
+          rows: object({
+            value: array(
+              object({Label: scalar('A'), Value: list({t: strings('num'), v: {type: 'double', values: [2]}})})
+            )
+          })
+        })
+      })
+    );
+    expect(outcome).toMatchObject({
+      display: {kind: 'plotly'},
+      table: {rows: [{Label: 'A', Value: 2}]}
+    });
+  });
+
+  test('reports an oversized native figure before the display parses its drawing', () => {
+    const packet = (figureJson: string) =>
+      object({
+        figureJson: scalar(figureJson),
+        plotlyVersion: scalar('2.25.2'),
+        rows: object({value: array()})
+      });
+    const oversized = readRunOutcome(list({plotly: packet('x'.repeat(4 * 1024 * 1024 + 1))}));
+    expect(oversized).toMatchObject({error: expect.any(String)});
+  });
+
   test('reads empty tables and retains their column metadata', () => {
     const outcome = readRunOutcome(
       list({

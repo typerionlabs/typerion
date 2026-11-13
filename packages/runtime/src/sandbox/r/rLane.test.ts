@@ -19,6 +19,7 @@ import {loadWebR} from '#/sandbox/r/webR.ts';
 import {attachTableColumns} from '#/sandbox/tableColumns.ts';
 import {describeUnreadUrl} from '#/sandbox/urlReads.ts';
 import type {RunCell, RuntimeMessage} from '#/schemas/messages.ts';
+import {CATEGORY_COLORS} from '#/theme.ts';
 
 /*
  * Types.
@@ -1028,6 +1029,134 @@ describe('R charts, with webR live from its CDN', () => {
       expect(svg).toContain('aria-label="Rain by day"');
       expect(svg).toContain('fill="#4c78a8"');
       expect(svg).toContain('fill="currentColor"');
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
+    'publish Plotly widgets and their queryable rows',
+    async () => {
+      const packages = {
+        plotly: {
+          version: '4.12.1',
+          sha256: '771184a397887c6336f1cb6c35e0f1e8e4c781e0eaad26413b8de7c27044d5da'
+        }
+      };
+      const authoredInk = '#663399';
+      const imports = 'library(plotly)\nlibrary(jsonlite)\n';
+      const {runtime, results} = await runShared([
+        {
+          name: 'pie',
+          language: 'r',
+          packages,
+          source:
+            imports +
+            'typerion::chart(plot_ly(labels = c("A", "B"), values = c(2, 3), type = "pie"), alt = "Shares")\n'
+        },
+        {
+          name: 'sankey',
+          language: 'r',
+          packages,
+          source:
+            imports +
+            'typerion::chart(plot_ly(type = "sankey", node = list(label = c("A", "B", "C")), link = list(source = c(0, 1), target = c(1, 2), value = c(4, 7))))\n'
+        },
+        {
+          name: 'scatter3d',
+          language: 'r',
+          packages,
+          source:
+            imports +
+            'typerion::chart(plot_ly(x = c(1, 2), y = c(3, 4), z = c(5, 6), type = "scatter3d", mode = "markers"))\n'
+        },
+        {
+          name: 'converted',
+          language: 'r',
+          packages,
+          source:
+            imports +
+            `widget <- ggplotly(ggplot2::ggplot(data.frame(x=c(1,2), y=c(3,4), kind=c("A","B")), ggplot2::aes(x,y,colour=kind)) + ggplot2::geom_point())
+typerion::chart(widget)`
+        },
+        {
+          name: 'authored',
+          language: 'r',
+          packages,
+          source:
+            imports +
+            `widget <- ggplotly(ggplot2::ggplot(data.frame(x=c(1,2), y=c(3,4)), ggplot2::aes(x,y)) + ggplot2::geom_point(colour=${writeRLiteral(authoredInk)}))
+typerion::chart(widget)`
+        }
+      ]);
+
+      for (const [name, columns, rows] of [
+        [
+          'pie',
+          ['Label', 'Value'],
+          [
+            ['A', '2'],
+            ['B', '3']
+          ]
+        ],
+        [
+          'sankey',
+          ['From', 'To', 'Value'],
+          [
+            ['A', 'B', '4'],
+            ['B', 'C', '7']
+          ]
+        ],
+        [
+          'scatter3d',
+          ['x', 'y', 'z'],
+          [
+            ['1', '3', '5'],
+            ['2', '4', '6']
+          ]
+        ]
+      ] as const) {
+        const result = results.find(candidate => candidate.name === name);
+        if (
+          result?.type !== 'cell-finished' ||
+          result.display?.kind !== 'plotly' ||
+          result.display.data === undefined
+        ) {
+          throw new Error(`${name} did not publish its Plotly table: ${JSON.stringify(result)}`);
+        }
+        expect(result.display.plotlyVersion).toBe('2.25.2');
+        expect(result.display.data.columns.map(column => column.name)).toEqual(columns);
+        expect(result.display.data.rowCount).toBe(2);
+        expect(
+          await runtime.host.queryTable(name, {
+            search: '',
+            filters: [],
+            sorting: [],
+            pageIndex: 0,
+            pageSize: 10
+          })
+        ).toMatchObject({rows, rowCount: 2});
+      }
+      const context = document.createElement('canvas').getContext('2d');
+      if (context === null) {
+        throw new Error('The native color proof needs the browser color parser.');
+      }
+      const normalize = (ink: string): string => {
+        context.fillStyle = ink;
+        return context.fillStyle;
+      };
+      for (const [name, expected] of [
+        ['converted', CATEGORY_COLORS.slice(0, 2)],
+        ['authored', [authoredInk]]
+      ] as const) {
+        const result = results.find(candidate => candidate.name === name);
+        if (result?.type !== 'cell-finished' || result.display?.kind !== 'plotly') {
+          throw new Error(`${name} did not draw its converted figure: ${JSON.stringify(result)}`);
+        }
+        const figure = JSON.parse(result.display.figureJson) as {
+          readonly data: readonly {readonly marker: {readonly color: string}}[];
+        };
+        expect(figure.data.map(trace => normalize(trace.marker.color))).toEqual(expected.map(normalize));
+      }
     },
     WEBR_PACKAGES_TIMEOUT_MS
   );

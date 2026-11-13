@@ -1,0 +1,157 @@
+import {describe, expect, test, vi} from 'vite-plus/test';
+
+import {loadPlotly} from '#/sandbox/display/plotlyLibrary.ts';
+import {attachPlotlyPicking} from '#/sandbox/display/plotlyPicking.ts';
+import type {ChartPickPart} from '#/schemas/chartPicks.ts';
+
+function mouse(target: EventTarget, type: string, x: number, y: number, buttons: number): void {
+  target.dispatchEvent(
+    new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX: x,
+      clientY: y,
+      button: 0,
+      buttons,
+      view: window
+    })
+  );
+}
+
+describe('Plotly picking', () => {
+  test('a real box gesture reports a range and draws the page selection', async () => {
+    const data = [{type: 'scatter', mode: 'markers', x: [1, 3, 6, 9], y: [1, 3, 6, 9]}];
+    const library = await loadPlotly(data, '4.1.1');
+    const element = document.createElement('div');
+    document.body.append(element);
+    const plot = await library.react(
+      element,
+      data,
+      {
+        width: 400,
+        height: 300,
+        margin: {l: 40, r: 40, t: 40, b: 40},
+        dragmode: 'select',
+        xaxis: {range: [0, 10]},
+        yaxis: {range: [0, 10]}
+      },
+      {displayModeBar: false, responsive: false}
+    );
+    const report = vi.fn<(pick: readonly ChartPickPart[]) => void>();
+    const picking = attachPlotlyPicking(
+      plot,
+      library,
+      {
+        controlId: 0,
+        bindingId: 'binding',
+        channels: ['x'],
+        axes: [{kind: 'number', channel: 'x', title: 'x', extent: [0, 10]}]
+      },
+      '#ff0000',
+      report
+    );
+    const observeRelayout = vi.fn();
+    plot.on('plotly_relayout', observeRelayout);
+    try {
+      const subplot = plot._fullLayout._plots?.xy;
+      const drag = plot.querySelector('.nsewdrag');
+      if (subplot === undefined || drag === null) {
+        throw new Error('Plotly did not draw its cartesian drag layer.');
+      }
+      const rect = plot.getBoundingClientRect();
+      const x = (fraction: number) => rect.left + subplot.xaxis._offset + fraction * subplot.xaxis._length;
+      const y = (fraction: number) => rect.top + subplot.yaxis._offset + fraction * subplot.yaxis._length;
+      mouse(drag, 'mousedown', x(0.2), y(0.9), 1);
+      mouse(document, 'mousemove', x(0.7), y(0.1), 1);
+      mouse(document, 'mouseup', x(0.7), y(0.1), 0);
+      await vi.waitFor(() => expect(report).toHaveBeenCalled());
+      const part = report.mock.calls.at(-1)?.[0][0];
+      expect(part?.kind).toBe('range');
+      if (part?.kind !== 'range') {
+        throw new Error('The native selection did not produce a range.');
+      }
+      expect(part.range[0]).toBeCloseTo(2, 0);
+      expect(part.range[1]).toBeCloseTo(7, 0);
+
+      picking.show([{kind: 'range', range: [3, 6]}]);
+      await vi.waitFor(() => {
+        const selections = plot._fullLayout.selections;
+        expect(Array.isArray(selections)).toBe(true);
+        if (!Array.isArray(selections)) {
+          throw new Error('Plotly has not drawn the selection.');
+        }
+        expect(selections).toEqual(expect.arrayContaining([expect.objectContaining({x0: 3, x1: 6})]));
+      });
+
+      picking.show([{kind: 'range', range: [1, 4]}]);
+      picking.show([{kind: 'range', range: [2, 8]}]);
+      await vi.waitFor(() => {
+        expect(plot._fullLayout.selections).toEqual(
+          expect.arrayContaining([expect.objectContaining({x0: 2, x1: 8})])
+        );
+      });
+      picking.dispose();
+      observeRelayout.mockClear();
+      await library.relayout(plot, {'xaxis.range': [0, 9]});
+      expect(observeRelayout).toHaveBeenCalled();
+    } finally {
+      picking.dispose();
+      plot.removeListener('plotly_relayout', observeRelayout);
+      library.purge(plot);
+      plot.remove();
+    }
+  });
+
+  test('a real category box selects the marks it crosses', async () => {
+    const data = [{type: 'scatter', mode: 'markers', x: ['a', 'b', 'c'], y: [1, 2, 3]}];
+    const library = await loadPlotly(data, '4.1.1');
+    const element = document.createElement('div');
+    document.body.append(element);
+    const plot = await library.react(
+      element,
+      data,
+      {
+        width: 400,
+        height: 300,
+        margin: {l: 40, r: 40, t: 40, b: 40},
+        dragmode: 'select',
+        xaxis: {type: 'category', range: [-0.5, 2.5]},
+        yaxis: {range: [0, 4]}
+      },
+      {displayModeBar: false, responsive: false}
+    );
+    const report = vi.fn<(pick: readonly ChartPickPart[]) => void>();
+    const picking = attachPlotlyPicking(
+      plot,
+      library,
+      {
+        controlId: 0,
+        bindingId: 'binding',
+        channels: ['x'],
+        axes: [{kind: 'category', channel: 'x', title: 'x', categories: ['a', 'b', 'c'], isOrdered: true}]
+      },
+      '#ff0000',
+      report
+    );
+    try {
+      const subplot = plot._fullLayout._plots?.xy;
+      const drag = plot.querySelector('.nsewdrag');
+      if (subplot === undefined || drag === null) {
+        throw new Error('Plotly did not draw its cartesian drag layer.');
+      }
+      const rect = plot.getBoundingClientRect();
+      const x = (fraction: number) => rect.left + subplot.xaxis._offset + fraction * subplot.xaxis._length;
+      const y = (fraction: number) => rect.top + subplot.yaxis._offset + fraction * subplot.yaxis._length;
+      mouse(drag, 'mousedown', x(0.02), y(0.95), 1);
+      mouse(document, 'mousemove', x(0.65), y(0.05), 1);
+      mouse(document, 'mouseup', x(0.65), y(0.05), 0);
+      await vi.waitFor(() =>
+        expect(report).toHaveBeenCalledWith([{kind: 'categories', categories: ['a', 'b']}])
+      );
+    } finally {
+      picking.dispose();
+      library.purge(plot);
+      plot.remove();
+    }
+  });
+});
