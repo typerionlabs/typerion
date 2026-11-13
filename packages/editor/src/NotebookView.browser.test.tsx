@@ -5,7 +5,7 @@ import {QueryClient} from '@tanstack/react-query';
 import type * as CompilerModule from '@typerionlabs/compiler/browser';
 import type {NotebookChecker} from '@typerionlabs/compiler/browser';
 import {computePublishedNotebookHash, readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
-import type {PublishedNotebookSnapshot} from '@typerionlabs/format';
+import type {Notebook, PublishedNotebookSnapshot} from '@typerionlabs/format';
 import {RUNTIME_LOAD_MS} from '@typerionlabs/runtime';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -46,6 +46,11 @@ type HeldRename = {
   delivery: Promise<RenameAnswer> | undefined;
 };
 
+type CheckMeasurement = {
+  readonly notebook: Notebook;
+  readonly durationMs: number;
+};
+
 /*
  * Constants.
  */
@@ -62,6 +67,13 @@ const FAILED_VIEW_HEIGHT_PX = 600;
 const MODE_KEYS = '{ControlOrMeta>}e{/ControlOrMeta}';
 const SHA256 = /^[0-9a-f]{64}$/;
 const RUN_STAMP = /Ran at [\d.]+/;
+
+const FIRST_CHECK_MS = 120_000;
+const CHECK_RECOVERY_MS = 30_000;
+const STACK_OVERFLOW_TERMS = 2000;
+const RESTING_SOURCE = 'export const ok = 1;';
+const STACK_OVERFLOW_SOURCE = `export const x = ${Array.from({length: STACK_OVERFLOW_TERMS}, () => '1').join(' + ')};`;
+const WARM_EDITS = ['const a = 1;', 'const b = a + 1;', 'const c = ok;'] as const;
 
 /**
  * An R cell that installs glue from webR's build of CRAN, and stamps each run so a rerun can be told apart.
@@ -117,6 +129,7 @@ const SLIDER_SOURCE = [
 ].join('\n');
 
 const renameDelivery = vi.hoisted(() => ({current: undefined as HeldRename | undefined}));
+const checkMeasurements = vi.hoisted(() => ({current: undefined as CheckMeasurement[] | undefined}));
 
 vi.mock('@typerionlabs/compiler/browser', async original => {
   const actual = await original<typeof CompilerModule>();
@@ -126,6 +139,19 @@ vi.mock('@typerionlabs/compiler/browser', async original => {
       const checker = actual.createNotebookChecker(...options);
       return {
         ...checker,
+        check: (...args: Parameters<NotebookChecker['check']>) => {
+          const measurements = checkMeasurements.current;
+          if (measurements === undefined) {
+            return checker.check(...args);
+          }
+          const startedAt = performance.now();
+          return checker.check(...args).then(outcome => {
+            if (outcome.kind === 'checked') {
+              measurements.push({notebook: args[0], durationMs: performance.now() - startedAt});
+            }
+            return outcome;
+          });
+        },
         rename: (...args: Parameters<NotebookChecker['rename']>) => {
           const held = renameDelivery.current;
           const delivery = checker.rename(...args).then(async answer => {
@@ -165,6 +191,62 @@ const LOAD_MARGIN_MS = 5000;
 /*
  * Tests.
  */
+
+test(
+  'warm edits check faster than the first real worker check',
+  async () => {
+    const measurements: CheckMeasurement[] = [];
+    checkMeasurements.current = measurements;
+    onTestFinished(() => {
+      checkMeasurements.current = undefined;
+    });
+    const screen = await renderRunnablePage(notebookWithCell('torture', RESTING_SOURCE));
+    const editor = screen.getByRole('textbox', {name: 'Source of cell torture', exact: true});
+    await expect
+      .element(screen.getByText('No type errors', {exact: true}), {timeout: FIRST_CHECK_MS})
+      .toBeVisible();
+    await vi.waitFor(() => readEditorView('torture'));
+    const first = await waitForCheckMeasurement(measurements, RESTING_SOURCE);
+    const warmMs: number[] = [];
+    for (const [index] of WARM_EDITS.entries()) {
+      const source = [RESTING_SOURCE, ...WARM_EDITS.slice(0, index + 1)].join('\n');
+      await userEvent.click(editor);
+      await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}');
+      await userEvent.fill(editor, source);
+      const measured = await waitForCheckMeasurement(measurements, source);
+      await expect.element(screen.getByText('No type errors', {exact: true})).toBeVisible();
+      warmMs.push(measured.durationMs);
+      expect(measured.durationMs).toBeLessThan(first.durationMs);
+    }
+    console.info('CHECKER_TIMINGS', JSON.stringify({firstMs: first.durationMs, warmMs}));
+  },
+  FIRST_CHECK_MS * 2
+);
+
+test(
+  'a real checker stack overflow says it crashed and a native undo checks again',
+  async () => {
+    const screen = await renderRunnablePage(notebookWithCell('torture', RESTING_SOURCE));
+    const editor = screen.getByRole('textbox', {name: 'Source of cell torture', exact: true});
+    await expect
+      .element(screen.getByText('No type errors', {exact: true}), {timeout: FIRST_CHECK_MS})
+      .toBeVisible();
+    await vi.waitFor(() => readEditorView('torture'));
+    await userEvent.click(editor);
+    await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}');
+    await userEvent.fill(editor, STACK_OVERFLOW_SOURCE);
+    await expect.poll(() => readEditorView('torture').state.doc.toString()).toBe(STACK_OVERFLOW_SOURCE);
+    await expect
+      .element(screen.getByRole('status').filter({hasText: /crashed/i}), {timeout: FIRST_CHECK_MS})
+      .toBeVisible();
+    await userEvent.keyboard('{ControlOrMeta>}z{/ControlOrMeta}');
+    await expect.poll(() => readEditorView('torture').state.doc.toString()).toBe(RESTING_SOURCE);
+    await expect
+      .element(screen.getByText('No type errors', {exact: true}), {timeout: CHECK_RECOVERY_MS})
+      .toBeVisible();
+  },
+  FIRST_CHECK_MS * 2
+);
 
 test(
   'a selected store scopes the runtime and both editor and reader view frames',
@@ -1699,6 +1781,23 @@ async function readSavedCranPins(
   const saved = await store.readSaved('runnable');
   const lock = saved === undefined ? undefined : readNotebookFile(saved.text).notebook?.lock;
   return lock === undefined ? undefined : {packages: lock.packages.cran, resolved: lock.resolved.cran};
+}
+
+/** @sideEffect Waits for the real check of `source`. */
+async function waitForCheckMeasurement(
+  measurements: readonly CheckMeasurement[],
+  source: string
+): Promise<CheckMeasurement> {
+  return vi.waitFor(
+    () => {
+      const measured = measurements.find(measurement => measurement.notebook.cells[0]?.source === source);
+      if (measured === undefined) {
+        throw new Error('The real checker has not answered this source yet.');
+      }
+      return measured;
+    },
+    {timeout: CHECK_RECOVERY_MS}
+  );
 }
 
 function readEditorView(cellName: string): EditorView {
