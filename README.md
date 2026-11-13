@@ -119,6 +119,10 @@ The library also holds notebooks another notebook imports by address. The first 
 `typerion:examples/stars`. The local app and both CLIs resolve only these catalogued addresses, so any
 other notebook address stays the compiler's named error.
 
+`@typerionlabs/library/addresses` exports `LIBRARY_ADDRESSES`, immutable `{workspace, name}` pairs
+for every library notebook and constants set. This entry loads only address data, without constants
+JSON, notebook text, reader builds or the resolver.
+
 ## The guide
 
 `@typerionlabs/library/guide` holds the guide for agents: one Markdown file per topic in

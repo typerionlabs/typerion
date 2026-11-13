@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 
+import {CATALOG_ADDRESSES} from '#/catalogAddresses.ts';
 import astronomy from '#/data/astronomy-constants.json';
 import math from '#/data/math-constants.json';
 import physics from '#/data/physics-constants.json';
@@ -12,9 +13,9 @@ import type {ConstantDefinition, ConstantMatch, ConstantsSet} from '#/types/cons
  */
 
 export const CONSTANTS_SETS: readonly ConstantsSet[] = Object.freeze([
-  readBundledSet('math', math),
-  readBundledSet('physics', physics),
-  readBundledSet('astronomy', astronomy)
+  readBundledSet(CATALOG_ADDRESSES.math, math),
+  readBundledSet(CATALOG_ADDRESSES.physics, physics),
+  readBundledSet(CATALOG_ADDRESSES.astronomy, astronomy)
 ]);
 
 /*
@@ -56,10 +57,10 @@ function checkIsConstantMatch(constant: ConstantDefinition, needle: string): boo
 
 /** Owns parsed records so callers cannot alter shared published values. */
 function readBundledSet(
-  workspace: string,
+  {workspace, name}: Readonly<Pick<ConstantsSet, 'workspace' | 'name'>>,
   data: typeof math | typeof physics | typeof astronomy
 ): ConstantsSet {
-  const parsed = v.safeParse(ConstantsSetSchema, {...data, workspace, name: 'constants'});
+  const parsed = v.safeParse(ConstantsSetSchema, {...data, workspace, name});
   if (!parsed.success) {
     throw new Error(`Invalid bundled ${workspace} constants: ${v.summarize(parsed.issues)}`);
   }

@@ -1,0 +1,14 @@
+/** Shared identities keep the light address list and the loaded catalogue in step. */
+export const CATALOG_ADDRESSES = Object.freeze({
+  textCells: Object.freeze({workspace: 'examples', name: 'text-cells'}),
+  packages: Object.freeze({workspace: 'examples', name: 'packages'}),
+  stars: Object.freeze({workspace: 'examples', name: 'stars'}),
+  orbits: Object.freeze({workspace: 'examples', name: 'orbits'}),
+  sailing: Object.freeze({workspace: 'examples', name: 'sailing'}),
+  phyllotaxis: Object.freeze({workspace: 'examples', name: 'phyllotaxis'}),
+  frameworks: Object.freeze({workspace: 'examples', name: 'frameworks'}),
+  graphics: Object.freeze({workspace: 'examples', name: 'graphics'}),
+  math: Object.freeze({workspace: 'math', name: 'constants'}),
+  physics: Object.freeze({workspace: 'physics', name: 'constants'}),
+  astronomy: Object.freeze({workspace: 'astronomy', name: 'constants'})
+});

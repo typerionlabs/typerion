@@ -4,6 +4,7 @@ import {computePublishedNotebookHash} from '@typerionlabs/format';
 import type {PublishedNotebookSnapshot} from '@typerionlabs/format';
 
 import {CONSTANTS_SETS} from '#/catalog.ts';
+import {CATALOG_ADDRESSES} from '#/catalogAddresses.ts';
 import type {LibraryNode, LibrarySection} from '#/types/nodes.ts';
 
 /*
@@ -33,8 +34,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
 })[] = [
   {
     kind: 'notebook',
-    workspace: 'examples',
-    name: 'text-cells',
+    ...CATALOG_ADDRESSES.textCells,
     section: 'cells',
     title: 'Text cells',
     summary: 'Everything a text cell can write, with an example of each.',
@@ -43,8 +43,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
-    workspace: 'examples',
-    name: 'packages',
+    ...CATALOG_ADDRESSES.packages,
     section: 'packages',
     title: 'JavaScript packages',
     summary: 'Five kinds of JavaScript library a cell can import, from a 3D renderer to one with no types.',
@@ -53,8 +52,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
-    workspace: 'examples',
-    name: 'stars',
+    ...CATALOG_ADDRESSES.stars,
     section: 'articles',
     title: 'The colors of stars',
     summary: "Light from heat, and why a star's color is its temperature.",
@@ -63,8 +61,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
-    workspace: 'examples',
-    name: 'orbits',
+    ...CATALOG_ADDRESSES.orbits,
     section: 'articles',
     title: 'Orbits',
     summary: "Kepler's three laws, and how the planets move around the Sun.",
@@ -73,8 +70,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
-    workspace: 'examples',
-    name: 'sailing',
+    ...CATALOG_ADDRESSES.sailing,
     section: 'articles',
     title: 'Sailing upwind',
     summary: 'Sails and keels, and how a boat makes its way against the wind.',
@@ -83,8 +79,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
-    workspace: 'examples',
-    name: 'phyllotaxis',
+    ...CATALOG_ADDRESSES.phyllotaxis,
     section: 'articles',
     title: 'Phyllotaxis',
     summary: 'The golden angle, and why sunflower seeds spiral.',
@@ -93,8 +88,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
-    workspace: 'examples',
-    name: 'frameworks',
+    ...CATALOG_ADDRESSES.frameworks,
     section: 'web',
     title: 'Web UI frameworks',
     summary: 'React, Vue, Solid and lit-html, beside the plain DOM, all following one slider.',
@@ -103,8 +97,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
-    workspace: 'examples',
-    name: 'graphics',
+    ...CATALOG_ADDRESSES.graphics,
     section: 'web',
     title: 'Web graphics',
     summary: 'Four ways to draw in a browser: Canvas 2D, SVG, PixiJS, and three.js.',
