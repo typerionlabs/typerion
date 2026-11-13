@@ -543,9 +543,16 @@ bars and contours, or a 3D plot's lines and points. Columns take the axis labels
 when the plot has several or a legend, and a colorbar's label for its values. Every row is kept. A
 plot whose columns would share a name still draws, and **Show data** says which name.
 
-The retained-axis API supports Matplotlib, `alt` and `zoom`. Altair, picks and marks remain
-unsupported by this Python binding. JavaScript's raw `svg(markup)` has no retained zoom capability.
-Reader gestures and the combined SVG/Vega zoom controls are separate from this runtime API.
+The retained-axis API remains Matplotlib-only, with `alt` and `zoom`. Native bindings do not accept
+pick or label options. JavaScript's raw `svg(markup)` has no retained zoom capability. Reader
+gestures and the combined SVG/Vega zoom controls are separate from this runtime API.
+
+## Altair charts
+
+Python's `chart(figure, alt=...)` also accepts a native Altair chart. It draws the chart's complete
+Vega-Lite specification through the existing renderer, preserving authored configuration. Explicit
+`alt` becomes its description. Inline values and named datasets back Show data with their real rows.
+Use Altair's `.interactive()` for its own zoom. `zoom=True` remains Matplotlib-only.
 
 ## Plotly figures
 

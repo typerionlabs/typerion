@@ -349,6 +349,106 @@ __all__ = ['outcome']`
   );
 
   test(
+    'publishes real Altair inline and named data while preserving the authored chart',
+    async () => {
+      const runtime = startRuntime();
+      const notebook = readNotebookFile(`---
+typerion: 1
+title: 'Native Altair'
+summary: ''
+---
+
+\`\`\`python {#packages}
+import altair as alt
+\`\`\`
+
+\`\`\`toml {.lock}
+[pypi]
+altair = { version = "6.3.0", sha256 = "7defb6ca730676dfc99a299768e2769f51585fcb3dc960ea71aacc368929d65e" }
+attrs = { version = "26.1.0", sha256 = "0506ebb8e46c83017941a7239eecb2f74420d332cf1f341bddc43a217ab0bb66" }
+jinja2 = { version = "3.1.6", sha256 = "9330ec9cf2241fb8fc352928ea5e72016bf82de1d3d3b71ffea52a093a3ebab8" }
+jsonschema = { version = "4.26.0", sha256 = "7ce77bd37ad161555c166d815bf1bc84980fd388a74059c73c9bc9214faa0a6e" }
+jsonschema-specifications = { version = "2025.9.1", sha256 = "8e4353ea148aca60a2ea2aabbc068a62cf8d3deab5ee3ef91cfb991ecdb61c1b" }
+markupsafe = { version = "3.0.3", sha256 = "b44c364dc0d19e4210ce68ab77833c2b5d608f78fe6966263add4fc1fa667d97" }
+narwhals = { version = "2.18.1", sha256 = "1cc4f6985e9d93cd427ea20ff8248d0b6ef9ba385971162462bfb2666aea737f" }
+packaging = { version = "26.1", sha256 = "565acbbea54da30348b6d68b6a54373e6f777987db9f1db6966b4b3a5060d303" }
+pyrsistent = { version = "0.20.0", sha256 = "6252303d76b705f83c68a78fd2d7860be5b39f84482fee8aced8b52d7fd5ae80" }
+referencing = { version = "0.37.0", sha256 = "db67659fe2ec73040d2b9785f0c8a7c45b8c1ca03dc2cd8e8b1fbc6f752854d8" }
+rpds-py = { version = "0.30.0", sha256 = "9997dcfaee4465d4e877397c0f95fb9ec1dddb0e9da6dac94e96ff9621cdcd05" }
+six = { version = "1.17.0", sha256 = "228c50f73aa7addf2c2ccf2979c256802a59ab69cad8152b31b9443cc8140f42" }
+typing-extensions = { version = "4.15.0", sha256 = "4fec68770a05408e668a4fa53d6bf4f0f684b9dacf820c7c5d6e97d3ad225e29" }
+\`\`\`
+`).notebook;
+      if (notebook === undefined) {
+        throw new Error('The Altair package notebook could not be read.');
+      }
+      const checker = createNotebookChecker({resolve: () => Promise.resolve({kind: 'missing'})});
+      const checked = await checker.check(notebook);
+      checker.dispose();
+      if (checked.kind !== 'checked' || checked.result.built?.pythonPackages === undefined) {
+        throw new Error(`The Altair package notebook did not build: ${JSON.stringify(checked)}`);
+      }
+      const packages = checked.result.built.pythonPackages;
+      const imports = `from typerion.view import chart
+import altair as alt
+rows = [{'day': 'Mon', 'rain': 3, 'station': 'North'}, {'day': 'Tue', 'rain': 1.25, 'station': 'South'}]
+`;
+      await runAndWait(runtime, [
+        {
+          name: 'inline',
+          language: 'python',
+          packages,
+          source:
+            imports +
+            `with alt.data_transformers.enable(consolidate_datasets=False):
+    figure = alt.Chart(alt.Data(values=rows)).mark_bar(color='red').encode(x='day:N', y='rain:Q')
+    chart(figure.properties(description='Authored description'), alt='Rainfall by day')`
+        },
+        {
+          name: 'named',
+          language: 'python',
+          packages,
+          source:
+            imports +
+            `figure = alt.Chart(alt.NamedData(name='rainfall'), datasets={'rainfall': rows})
+figure = figure.mark_point().encode(x='day:N', y='rain:Q').properties(description='Named rainfall')
+chart(figure.configure_axis(labelFontSize=17))`
+        },
+        {
+          name: 'altairZoomRefused',
+          language: 'python',
+          packages,
+          source:
+            imports +
+            `chart(alt.Chart(alt.Data(values=rows)).mark_bar().encode(x='day:N', y='rain:Q'), zoom=True)`
+        }
+      ]);
+      for (const [name, description] of [
+        ['inline', 'Rainfall by day'],
+        ['named', 'Named rainfall']
+      ] as const) {
+        const display = readFinished(runtime, name).display;
+        if (display?.kind !== 'vega-lite' || display.data === undefined) {
+          throw new Error(`${name} did not publish its Altair backing: ${JSON.stringify(display)}`);
+        }
+        expect(JSON.parse(display.specJson)).toMatchObject({description});
+        expect(display.data.columns.map(column => column.name)).toEqual(['day', 'rain', 'station']);
+        expect(await runtime.host.queryTable(name, {...RUNTIME_RECEIPT_QUERY, pageSize: 10})).toMatchObject({
+          rows: [
+            ['Mon', '3', 'North'],
+            ['Tue', '1.25', 'South']
+          ],
+          rowCount: 2
+        });
+      }
+      expect(
+        runtime.messages.findLast(message => readCellResult(message)?.name === 'altairZoomRefused')
+      ).toMatchObject({type: 'cell-failed', name: 'altairZoomRefused'});
+    },
+    PYODIDE_PACKAGES_TEST_TIMEOUT_MS
+  );
+
+  test(
     'publish actual Plotly figures and their complete queryable rows',
     async () => {
       const runtime = startRuntime();

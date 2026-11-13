@@ -74,6 +74,28 @@ self.addEventListener('message', event => {
 });
 `;
 
+const FIGURE_BACKING_WORKER = `
+self.addEventListener('message', event => {
+  const request = event.data.value;
+  const table = {rows: [{day: 'Mon', rain: 3}, {day: 'Tue', rain: 1.25}]};
+  if (request.source !== 'chart') {
+    table.selection = {mode: 'one'};
+  }
+  const reply = {type: 'finished', id: request.id, exports: {}, code: {}, table};
+  if (request.source !== 'table') {
+    reply.display = {
+      kind: 'vega-lite',
+      specJson: JSON.stringify({
+        data: {values: table.rows},
+        mark: 'bar',
+        encoding: {x: {field: 'day', type: 'nominal'}, y: {field: 'rain', type: 'quantitative'}}
+      })
+    };
+  }
+  self.postMessage({value: reply, columns: new Map()});
+});
+`;
+
 /*
  * Tests.
  */
@@ -113,6 +135,47 @@ describe('createWorkerLane', () => {
     expect(reported).toEqual([]);
     await startLane('cran').run(request);
     expect(reported).toEqual([['reader', 0, 'cran', {glue: {version: '1.8.1', sha256: SHA_256}}, 5120]]);
+  });
+
+  test('admits Vega-Lite backing without granting a chart table selection authority', async () => {
+    const workerUrl = URL.createObjectURL(new Blob([FIGURE_BACKING_WORKER], {type: 'text/javascript'}));
+    const worker = new Worker(workerUrl);
+    const lane = createWorkerLane(
+      {
+        startWorker: () => worker,
+        disposal: 'terminate',
+        languageName: 'Test',
+        sharedNamePattern: /^\w+$/,
+        packageEcosystem: undefined
+      },
+      {onLog: () => undefined, onPackages: () => undefined, onEnd: () => undefined}
+    );
+    const request = {
+      cellName: 'reader',
+      generation: 0,
+      modulePath: 'cell.reader',
+      source: 'chart',
+      inputs: {},
+      livePaths: [],
+      rInputOrigins: [],
+      notebookFiles: NO_NOTEBOOK_FILES,
+      pins: {}
+    };
+    try {
+      expect(await lane.run(request)).toMatchObject({
+        kind: 'finished',
+        display: {kind: 'vega-lite'},
+        table: {rows: [{day: 'Mon', rain: 3}, {day: 'Tue', rain: 1.25}]}
+      });
+      expect(await lane.run({...request, source: 'table'})).toMatchObject({
+        kind: 'finished',
+        table: {selection: {mode: 'one'}}
+      });
+      expect(await lane.run({...request, source: 'bound-chart'})).toMatchObject({kind: 'failed'});
+    } finally {
+      worker.terminate();
+      URL.revokeObjectURL(workerUrl);
+    }
   });
 
   test('fails owed work immediately while the old Worker closes, then starts queued work with fresh state', async () => {

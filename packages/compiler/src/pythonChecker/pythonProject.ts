@@ -116,9 +116,10 @@ def table(data: _Data, *, select: Literal['many'], key: str | None = None) -> _D
 def table(data: _Data, *, select: Literal['one'], key: str | None = None) -> _Data | None:
     ${TABLE_DOC}
 def chart(figure: object, *, alt: str | None = None, zoom: bool = False) -> None:
-    """Shows a Matplotlib figure, drawn in the page's theme, named for a screen reader by alt or its title.
+    """Shows a Matplotlib or Plotly figure, or an Altair chart, in the page's theme.
 
-    With zoom=True, the reader zooms and pans it, on rectilinear 2D axes."""
+    alt names the chart for a screen reader. zoom=True retains rectilinear 2D Matplotlib axes.
+    Altair uses .interactive() and Plotly uses its own zoom controls."""
 def svg(markup: str) -> None:
     """Shows an SVG document as this cell's face. data-ink on an element colors it from the theme."""
 `;
