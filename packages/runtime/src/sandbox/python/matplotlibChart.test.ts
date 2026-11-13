@@ -352,26 +352,6 @@ __all__ = ['outcome']`
     'publishes real Altair inline and named data while preserving the authored chart',
     async () => {
       const runtime = startRuntime();
-      const notebook = readNotebookFile(`---
-typerion: 1
-title: 'Native Altair'
-summary: ''
----
-
-\`\`\`python {#packages}
-import altair as alt
-\`\`\`
-`).notebook;
-      if (notebook === undefined) {
-        throw new Error('The Altair package notebook could not be read.');
-      }
-      const checker = createNotebookChecker({resolve: () => Promise.resolve({kind: 'missing'})});
-      const checked = await checker.check(notebook);
-      checker.dispose();
-      if (checked.kind !== 'checked' || checked.result.built?.pythonPackages === undefined) {
-        throw new Error(`The Altair package notebook did not build: ${JSON.stringify(checked)}`);
-      }
-      const packages = checked.result.built.pythonPackages;
       const imports = `from typerion.view import chart
 import altair as alt
 rows = [{'day': 'Mon', 'rain': 3, 'station': 'North'}, {'day': 'Tue', 'rain': 1.25, 'station': 'South'}]
@@ -380,7 +360,6 @@ rows = [{'day': 'Mon', 'rain': 3, 'station': 'North'}, {'day': 'Tue', 'rain': 1.
         {
           name: 'inline',
           language: 'python',
-          packages,
           source:
             imports +
             `with alt.data_transformers.enable(consolidate_datasets=False):
@@ -390,7 +369,6 @@ rows = [{'day': 'Mon', 'rain': 3, 'station': 'North'}, {'day': 'Tue', 'rain': 1.
         {
           name: 'named',
           language: 'python',
-          packages,
           source:
             imports +
             `figure = alt.Chart(alt.NamedData(name='rainfall'), datasets={'rainfall': rows})
@@ -400,7 +378,6 @@ chart(figure.configure_axis(labelFontSize=17))`
         {
           name: 'altairZoomRefused',
           language: 'python',
-          packages,
           source:
             imports +
             `chart(alt.Chart(alt.Data(values=rows)).mark_bar().encode(x='day:N', y='rain:Q'), zoom=True)`
