@@ -105,6 +105,7 @@ test('column options change real table results and keep frozen values aligned', 
   await press(output.getByRole('button', {name: 'Show all'}));
   await expect(table.getByRole('columnheader', {name: 'region', exact: true})).toBeVisible();
 
+  const regionOptions = output.getByRole('button', {name: 'Options for column region', exact: true});
   const freezePanel = await openPanel(output, 'region');
   const freeze = freezePanel.getByRole('button', {name: 'Freeze'});
   await press(freeze);
@@ -112,6 +113,7 @@ test('column options change real table results and keep frozen values aligned', 
   await expect(freeze).toBeFocused();
   await freeze.press('Escape');
   await expect(freezePanel).toBeHidden();
+  await expect(regionOptions).toBeFocused();
 
   const scroll = table.locator('xpath=..');
   const frozenHeader = table.getByRole('columnheader', {name: 'region', exact: true});
@@ -146,6 +148,8 @@ test('column options change real table results and keep frozen values aligned', 
   await press(unfreeze);
   await expect(unfreeze).toHaveAttribute('aria-pressed', 'false');
   await unfreeze.press('Escape');
+  await expect(unfreezePanel).toBeHidden();
+  await expect(regionOptions).toBeFocused();
   const freeBefore = await readBox(frozenHeader);
   await scroll.evaluate(element => {
     element.scrollLeft = element.scrollWidth;
