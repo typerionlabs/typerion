@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
-import {choosePreview, gotoHydrated, waitForHydration} from './page.fixture.ts';
+import {choosePreview, gotoHydrated, openSidebar, waitForHydration} from './page.fixture.ts';
 
 /*
  * Types.
@@ -73,7 +73,16 @@ for (const colorScheme of COLOR_SCHEMES) {
     await (await choosing).setFiles(EVERY_CONTROL_PATH);
     await expect(page).toHaveURL(EDIT_PATH);
     await expect(page.getByRole('slider', {name: 'Speed'})).toBeVisible({timeout: CONTROLS_MS});
+    if (test.info().project.use.isMobile === true) {
+      expect(await readViolations(page)).toEqual([]);
+    }
+
+    const sidebar = await openSidebar(page);
     expect(await readViolations(page)).toEqual([]);
+    if (test.info().project.use.isMobile === true) {
+      await sidebar.getByRole('button', {name: 'Close sidebar', exact: true}).click();
+      await expect(sidebar).toBeHidden();
+    }
 
     await choosePreview(page);
     await expect(page.getByRole('slider', {name: 'Speed'})).toBeVisible({timeout: CONTROLS_MS});
