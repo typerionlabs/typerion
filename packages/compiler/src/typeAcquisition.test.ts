@@ -455,7 +455,11 @@ describe('createTypeAcquisition', () => {
   it('takes a CDN that never answers as out of reach, rather than waiting for good', async () => {
     const hanging = ((input: Request) =>
       new Promise<Response>((_resolve, reject) => {
-        input.signal.addEventListener('abort', () => reject(input.signal.reason));
+        if (input.signal.aborted) {
+          reject(input.signal.reason);
+          return;
+        }
+        input.signal.addEventListener('abort', () => reject(input.signal.reason), {once: true});
       })) as typeof fetch;
     const acquisition = createAcquisition(hanging);
     vi.useFakeTimers();
