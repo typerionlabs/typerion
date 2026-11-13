@@ -374,6 +374,10 @@ function CellHeader({
   // Run is a React handler, so it waits for hydration rather than doing nothing before it.
   const isHydrated = useIsHydrated();
   const shownStatus = useSettledStatus(isStoppable ? STILL_RUNNING_STATUS : status, run.status);
+  const runAction =
+    language === 'data'
+      ? undefined
+      : (textAction ?? <RunButton cellName={cellName} isHydrated={isHydrated} onRun={onRun} />);
   return (
     <header className={cellHeader} data-status-kind={shownStatus.shortKind}>
       <CellHeading cellName={cellName} language={language} authoring={authoring} />
@@ -391,8 +395,7 @@ function CellHeader({
           Stop
         </Button>
       )}
-      {language !== 'data' &&
-        (textAction ?? <RunButton cellName={cellName} isHydrated={isHydrated} onRun={onRun} />)}
+      {runAction}
     </header>
   );
 }
