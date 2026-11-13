@@ -2397,13 +2397,12 @@ console.log('current replacement');`
     ]);
   });
 
-  test('keeps Python task logs across ordinary reruns but rejects delayed cancellation output after name reuse', async () => {
+  test('keeps unexecuted Python task logs but rejects delayed cancellation output after name reuse', async () => {
     const runtime = startRuntime();
-    await runAndWait(runtime, [
-      {
-        name: 'old',
-        language: 'python',
-        source: `import asyncio, __main__
+    const ownedCell: RunCell = {
+      name: 'old',
+      language: 'python',
+      source: `import asyncio, __main__
 __main__.normal_resume = asyncio.Event()
 __main__.normal_seen = asyncio.Event()
 __main__.cleanup_started = asyncio.Event()
@@ -2422,17 +2421,23 @@ async def owned():
         __main__.cleanup_finished.set()
 asyncio.create_task(owned())
 await asyncio.sleep(0)`
-      }
-    ]);
-    await runAndWait(runtime, [
-      {
-        name: 'old',
-        language: 'python',
-        source: `import __main__
+    };
+    await runAndWait(runtime, [ownedCell]);
+    const resumedRun = runtime.host.run(
+      [
+        ownedCell,
+        {
+          name: 'release',
+          language: 'python',
+          source: `import __main__
 __main__.normal_resume.set()
 await __main__.normal_seen.wait()`
-      }
-    ]);
+        }
+      ],
+      undefined,
+      {execute: ['release']}
+    );
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === resumedRun);
     runtime.host.dropCells(['old']);
     await runAndWait(runtime, [
       {

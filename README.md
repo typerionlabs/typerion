@@ -534,7 +534,9 @@ and their readers stay held even when selected.
 
 Unselected JavaScript cells keep their module instances and effects. Identical captured dependencies
 and package URLs reuse their auxiliary modules. A selected cell disposes its own previous effects
-before running again. Queued requests run in order rather than cancelling earlier work.
+before running again. Python requests cancellation of earlier background tasks for that cell
+incarnation before its new body starts. Kept cells keep their tasks. Queued requests run in order
+rather than cancelling earlier work.
 Published readers and the CLI keep their existing execution rules.
 
 A held cell keeps its last run, frame, controls and picks until execution replaces them. An editor

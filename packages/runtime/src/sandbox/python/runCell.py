@@ -814,13 +814,25 @@ def forget_cell(module_path):
     _table_columns_by_cell.pop(module_path, None)
 
 
-def drop_cell(cell_name, module_path, generation):
-    """Cancel the cell's tasks and forget its retained objects and imported namespace."""
-    retire_chart(cell_name, generation)
-    for task in asyncio.all_tasks(asyncio.get_event_loop()):
+def _cancel_cell_tasks(cell_name, generation):
+    """Keep the new request alive while stopping its earlier work.
+
+    @sideEffect Requests cancellation of this cell incarnation's other tasks.
+    """
+    loop = asyncio.get_event_loop()
+    current_request = asyncio.current_task(loop=loop)
+    for task in asyncio.all_tasks(loop):
+        if task is current_request:
+            continue
         context = task.get_context()
         if context.get(_running_cell) == cell_name and context.get(_running_generation) == generation:
             task.cancel()
+
+
+def drop_cell(cell_name, module_path, generation):
+    """Cancel the cell's tasks and forget its retained objects and imported namespace."""
+    retire_chart(cell_name, generation)
+    _cancel_cell_tasks(cell_name, generation)
     _stdout._partial.pop((cell_name, generation), None)
     _stderr._partial.pop((cell_name, generation), None)
     forget_cell(module_path)
@@ -850,6 +862,7 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
     Returns the cell's shared values in their JavaScript form and the names that stay Python code, or
     its error, with the path of a file it failed to open as `unopened`.
     """
+    _cancel_cell_tasks(cell_name, generation)
     for path in [path for path in _cell_objects if path not in live_paths]:
         del _cell_objects[path]
     for path in [path for path in _table_columns_by_cell if path not in live_paths]:
