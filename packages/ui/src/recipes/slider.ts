@@ -118,7 +118,9 @@ export const sliderRecipe = defineSlotRecipe({
       alignItems: 'baseline',
       gap: 'valueBox.pair',
       color: 'accent',
-      whiteSpace: 'nowrap'
+      whiteSpace: 'nowrap',
+      // The last value's extended target needs room before the line's edge.
+      _pointerCoarse: {paddingInlineEnd: 'valueBox.tapInline'}
     },
     // At rest it reads as a value, in the accent, with a dotted line under the characters shown to say
     // it takes typing. Its width fits the widest value it can hold, so typing moves nothing. The caret's

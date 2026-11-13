@@ -22,9 +22,28 @@ const YEARS = {
   defaultValue: [2, 6]
 } satisfies RangeSliderProps;
 
+/** The actual control line inside a 320px Preview, after its page gutters. */
+const CONTROL_LINE_PX = 264;
+
 /*
  * Tests.
  */
+
+test("the pair's typed touch targets stay apart and inside their line", async () => {
+  const screen = await render(
+    <section aria-label="Range line" style={{width: CONTROL_LINE_PX}}>
+      <RangeSlider {...YEARS} />
+    </section>
+  );
+  await document.fonts.ready;
+  const line = screen.getByRole('region', {name: 'Range line'}).element().getBoundingClientRect();
+  const low = screen.getByRole('textbox', {name: 'Years, low, typed'}).element().getBoundingClientRect();
+  const high = screen.getByRole('textbox', {name: 'Years, high, typed'}).element().getBoundingClientRect();
+
+  expect(low.left).toBeGreaterThanOrEqual(line.left);
+  expect(low.right).toBeLessThanOrEqual(high.left);
+  expect(high.right).toBeLessThanOrEqual(line.right);
+});
 
 test('under a finger, a swipe that starts beside the thumbs leaves the pair as it was', async () => {
   const onChange = vi.fn();
