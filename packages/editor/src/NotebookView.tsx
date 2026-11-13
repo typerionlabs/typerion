@@ -606,7 +606,7 @@ export function NotebookView({
     const reason = computeBlockedReason(plan, runtime);
     const active = checking.running ?? request;
     retainDataHeldTargets(checking, checked.notebook, plan, active);
-    const admission = plan.kind === 'run' ? plan : plan.admission;
+    const admission = readRunAdmission(plan);
     let reportedReason = reason;
     if (admission !== undefined && runtime !== undefined) {
       const runId = startAdmittedRun(checked, admission, sources, active, runtime);
@@ -1955,6 +1955,13 @@ function readArticleProblems(
   return problems;
 }
 
+function readRunAdmission(plan: RunPlan | undefined): RunAdmission | undefined {
+  if (plan === undefined) {
+    return undefined;
+  }
+  return plan.kind === 'run' ? plan : plan.admission;
+}
+
 function readPreparedArticle(snapshot: ArticleSnapshot | undefined): ArticleSnapshot {
   if (snapshot === undefined) {
     throw new Error('Preview rendered without its prepared notebook.');
@@ -2021,8 +2028,7 @@ async function enterPreview(
     throw new Error('The notebook changed. Open Preview again.');
   }
   rememberPreparedTemplates(cells, text.templates, page.templates.current);
-  const plan = owner.latest?.plan;
-  const admission = plan?.kind === 'run' ? plan : plan?.admission;
+  const admission = readRunAdmission(owner.latest?.plan);
   publish({
     cells,
     text,
