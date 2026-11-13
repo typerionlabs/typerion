@@ -65,15 +65,16 @@ test('an early touch opens the drawer and the native drawer takes over without l
     await page.goto('/', {waitUntil: 'commit'});
     await page.getByRole('button', {name: 'Open sidebar', exact: true}).tap();
     const early = page.locator(EARLY_SELECTOR);
+    const content = page.getByRole('main', {includeHidden: true}).locator('..');
     await expect(early).toBeVisible();
     await expect(early.getByRole('button', {name: 'Close sidebar', exact: true})).toBeVisible();
-    await expect(page.locator('[data-shell] > :not(:has(#notebooks-sidebar))')).toHaveAttribute('inert', '');
+    await expect(content).toHaveAttribute('inert', '');
     code.resolve();
     await expect(page.getByRole('dialog', {name: DRAWER_LABEL, exact: true})).toBeVisible({
       timeout: NATIVE_HANDOFF_MS
     });
     await expect(page.locator(EARLY_OPEN_SELECTOR)).toHaveCount(0);
-    await expect(page.locator('[data-shell] > [inert]')).toHaveCount(0);
+    await expect(content).not.toHaveAttribute('inert', '');
   } finally {
     code.resolve();
   }
@@ -93,7 +94,10 @@ test('Escape and the close button dismiss the early drawer and hydration keeps i
     await expect.poll(async () => (await early.boundingBox())?.x).toBe(0);
     await early.getByRole('button', {name: 'Close sidebar', exact: true}).tap();
     await expect(early).toBeHidden();
-    await expect(page.locator('[data-shell] > [inert]')).toHaveCount(0);
+    await expect(page.getByRole('main', {includeHidden: true}).locator('..')).not.toHaveAttribute(
+      'inert',
+      ''
+    );
     code.resolve();
     await waitForHydration(page);
     await expect(page.getByRole('dialog', {name: DRAWER_LABEL, exact: true})).toHaveCount(0);

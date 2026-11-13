@@ -864,6 +864,8 @@ function.
 scripts. The local app connects these to its router and `ScriptOnce`. Route changes close the phone
 drawer without changing the saved desktop choice. An import that finishes after navigation cannot take
 over the new page.
+An early phone drawer stays visible until the native drawer finishes entering, including when React
+replays hydration effects.
 
 `LibraryPage.captureCopyTarget` optionally captures a `LibraryCopyTarget` synchronously for each
 **Edit a copy** action, before its lazy parser loads. The target supplies only a creation store and

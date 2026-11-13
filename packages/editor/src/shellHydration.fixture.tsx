@@ -1,6 +1,6 @@
 import {QueryClient} from '@tanstack/react-query';
 import {LinkProvider, TextInput} from '@typerionlabs/ui';
-import {act} from 'react';
+import {act, StrictMode} from 'react';
 import {hydrateRoot} from 'react-dom/client';
 import type {Root} from 'react-dom/client';
 import {renderToString} from 'react-dom/server';
@@ -40,12 +40,15 @@ export async function renderEarlyShell(
   const host = options.host ?? createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const serverQuery = new QueryClient();
   const clientQuery = new QueryClient();
+  // The app's hydration entry replays effects under `StrictMode`.
   const tree = (query: QueryClient) => (
-    <LinkProvider navigate={host.navigate}>
-      <AppProvider host={host} queryClient={query}>
-        <HydrationPage />
-      </AppProvider>
-    </LinkProvider>
+    <StrictMode>
+      <LinkProvider navigate={host.navigate}>
+        <AppProvider host={host} queryClient={query}>
+          <HydrationPage />
+        </AppProvider>
+      </LinkProvider>
+    </StrictMode>
   );
   let root: Root | undefined;
   const container = document.createElement('div');

@@ -303,6 +303,7 @@ function computeGroupOwnership(
 /** @sideEffect Connects one shell's Redux ownership to the first-paint markup and browser viewport. */
 function connectShell(store: Store<AppState>, browser: Window): () => void {
   const root = browser.document.documentElement;
+  const sidebar = browser.document.getElementById(SIDEBAR_CHROME.sidebarId);
   const column = browser.matchMedia(SIDEBAR_CHROME.columnQuery);
   store.dispatch(
     shellConnected({
@@ -346,7 +347,10 @@ function connectShell(store: Store<AppState>, browser: Window): () => void {
     column.removeEventListener('change', onViewport);
     browser.document.removeEventListener(SIDEBAR_CHROME.closedEvent, onEarlyClosed);
     root.removeAttribute(SIDEBAR_CHROME.liveAttribute);
-    retireEarlyDrawer(browser.document);
+    // Effect replay keeps the shell's DOM connected until the native drawer can take over.
+    if (sidebar?.isConnected !== true) {
+      retireEarlyDrawer(browser.document);
+    }
   };
 }
 
