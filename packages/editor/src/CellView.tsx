@@ -391,7 +391,10 @@ function CellHeader({
           Stop
         </Button>
       )}
-      {textAction ?? <RunButton cellName={cellName} isHydrated={isHydrated} onRun={onRun} />}
+      {language !== 'data' &&
+        (textAction ?? (
+          <RunButton cellName={cellName} isHydrated={isHydrated} onRun={onRun} />
+        ))}
     </header>
   );
 }
