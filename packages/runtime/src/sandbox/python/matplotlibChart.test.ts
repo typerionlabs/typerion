@@ -486,7 +486,9 @@ chart(figure)`
       ] as const) {
         const display = readFinished(runtime, name).display;
         if (display?.kind !== 'plotly' || display.data === undefined) {
-          throw new Error(`${name} did not publish its table backing.`);
+          throw new Error(
+            `${name} did not publish its table backing: ${JSON.stringify(display, ['kind', 'dataError'])}`
+          );
         }
         expect(display.data.columns.map(column => column.name)).toEqual(columns);
         expect(display.data.rowCount).toBe(2);

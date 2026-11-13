@@ -57,9 +57,15 @@ const STYLE_ATTRIBUTE = 'data-plotly-style';
  * Schemas.
  */
 
+const figureRecordSchema = v.pipe(
+  v.unknown(),
+  v.check(checkIsFigureRecord),
+  v.record(v.string(), v.unknown())
+);
+
 const figureSchema = v.object({
-  data: v.array(v.record(v.string(), v.unknown())),
-  layout: v.optional(v.record(v.string(), v.unknown()), {})
+  data: v.array(figureRecordSchema),
+  layout: v.optional(figureRecordSchema, {})
 });
 
 /*
@@ -214,6 +220,7 @@ export async function showPlotly(
     throw error;
   }
 }
+
 /*
  * Helpers.
  */
@@ -225,6 +232,10 @@ function parseFigure(figureJson: string): v.InferOutput<typeof figureSchema> {
     throw new TypeError('A Plotly figure needs an array of traces and an object layout.');
   }
   return parsed.output;
+}
+
+function checkIsFigureRecord(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** @sideEffect Adds Plotly's frame styles once to the owning document. */

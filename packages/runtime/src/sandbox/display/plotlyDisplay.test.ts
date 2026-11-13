@@ -136,7 +136,7 @@ describe('Plotly display', () => {
     }
   });
 
-  test('rejects a drawing whose layout is not an object before loading a library', async () => {
+  test('rejects a layout array instead of drawing an empty chart', async () => {
     const display = {...pie('Invalid', 2), figureJson: '{"data":[],"layout":[]}'};
     await expect(showPlotly(document.createElement('div'), display, 'light', () => true)).rejects.toThrow(
       TypeError

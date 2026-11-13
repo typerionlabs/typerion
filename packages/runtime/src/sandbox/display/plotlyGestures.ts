@@ -209,6 +209,8 @@ export function attachPlotlyGestures(
     if (event.touches.length !== 1 || plot._fullLayout.dragmode !== false || !hasFlatPlot) {
       return;
     }
+    // Reserve the resting touch so only the synthetic drag installs Plotly's `mouseup` handler.
+    event.stopPropagation();
     const touch = event.touches[0];
     const current: Press = {
       x: touch.clientX,

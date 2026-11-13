@@ -1,7 +1,7 @@
 """Chart figures owned by the cell incarnation and body that drew them."""
 
 import contextvars
-import datetime as _datetime
+import datetime as _chart_datetime
 import html
 import importlib.util
 import io
@@ -13,7 +13,7 @@ from html.parser import HTMLParser as _HTMLParser
 from pathlib import Path
 
 _DAY_MS = 86400000
-_UNIX_EPOCH = _datetime.datetime(1970, 1, 1, tzinfo=_datetime.timezone.utc)
+_UNIX_EPOCH = _chart_datetime.datetime(1970, 1, 1, tzinfo=_chart_datetime.timezone.utc)
 _POINTS_PER_INCH = 72
 # Sentinel inks become theme-aware legend paint after Matplotlib writes its SVG.
 _LEGEND_FACE = '#fffffe'
@@ -386,9 +386,9 @@ def _plotly_values(values):
 
 
 def _plotly_word(value):
-    if isinstance(value, _datetime.datetime):
-        return value.date().isoformat() if value.time() == _datetime.time() else value.isoformat()
-    if isinstance(value, _datetime.date):
+    if isinstance(value, _chart_datetime.datetime):
+        return value.date().isoformat() if value.time() == _chart_datetime.time() else value.isoformat()
+    if isinstance(value, _chart_datetime.date):
         return value.isoformat()
     return value
 

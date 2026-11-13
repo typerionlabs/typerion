@@ -1043,6 +1043,18 @@ describe('R charts, with webR live from its CDN', () => {
       };
       const authoredInk = '#663399';
       const imports = 'library(plotly)\nlibrary(jsonlite)\n';
+      const nativePaint = `
+paint_field <- function(trace, field) {
+  value <- if (field == "color") trace$marker$color else if (field == "markerOpacity") trace$marker$opacity else trace$opacity
+  if (is.null(value)) "none" else paste(value, collapse = ",")
+}
+#' @export
+nativeColors <- paste(vapply(widget$x$data, paint_field, character(1), "color"), collapse = "|")
+#' @export
+nativeMarkerOpacity <- paste(vapply(widget$x$data, paint_field, character(1), "markerOpacity"), collapse = "|")
+#' @export
+nativeTraceOpacity <- paste(vapply(widget$x$data, paint_field, character(1), "traceOpacity"), collapse = "|")
+`;
       const {runtime, results} = await runShared([
         {
           name: 'pie',
@@ -1106,8 +1118,9 @@ typerion::chart(widget)`
           packages,
           source:
             imports +
-            `widget <- ggplotly(ggplot2::ggplot(data.frame(x=c(1,2), y=c(3,4), kind=c("A","B")), ggplot2::aes(x,y,colour=kind)) + ggplot2::geom_point(alpha=0.4) + ggplot2::scale_colour_manual(values=c("#F8766D", "#00BFC4")))
-typerion::chart(widget)`
+            `widget <- ggplotly(ggplot2::ggplot(data.frame(x=c(1,2), y=c(3,4), kind=c("A","B")), ggplot2::aes(x,y,colour=kind)) + ggplot2::geom_point(alpha=0.4) + ggplot2::scale_colour_manual(values=c("#F8766D", "#00BFC4")))\n` +
+            nativePaint +
+            'typerion::chart(widget)'
         },
         {
           name: 'authored',
@@ -1115,8 +1128,9 @@ typerion::chart(widget)`
           packages,
           source:
             imports +
-            `widget <- ggplotly(ggplot2::ggplot(data.frame(x=c(1,2), y=c(3,4)), ggplot2::aes(x,y)) + ggplot2::geom_point(colour=${writeRLiteral(authoredInk)}))
-typerion::chart(widget)`
+            `widget <- ggplotly(ggplot2::ggplot(data.frame(x=c(1,2), y=c(3,4)), ggplot2::aes(x,y)) + ggplot2::geom_point(colour=${writeRLiteral(authoredInk)}))\n` +
+            nativePaint +
+            'typerion::chart(widget)'
         },
         {
           name: 'authoredBlack',
@@ -1124,8 +1138,9 @@ typerion::chart(widget)`
           packages,
           source:
             imports +
-            `widget <- ggplotly(ggplot2::ggplot(data.frame(x=c(1,2), y=c(3,4)), ggplot2::aes(x,y)) + ggplot2::geom_point(colour="black"))
-typerion::chart(widget)`
+            `widget <- ggplotly(ggplot2::ggplot(data.frame(x=c(1,2), y=c(3,4)), ggplot2::aes(x,y)) + ggplot2::geom_point(colour="black"))\n` +
+            nativePaint +
+            'typerion::chart(widget)'
         }
       ]);
 
@@ -1185,7 +1200,7 @@ typerion::chart(widget)`
       ] as const) {
         await expectPlotlyPoints(runtime, results, name, points);
       }
-      expectPlotlyColors(results, authoredInk);
+      expectPlotlyColors(results);
     },
     WEBR_PACKAGES_TIMEOUT_MS
   );
@@ -1587,24 +1602,27 @@ function queryPlotlyTable(runtime: Runtime, name: string) {
   });
 }
 
-function expectPlotlyColors(results: readonly CellResult[], authoredInk: string): void {
-  const context = document.createElement('canvas').getContext('2d');
-  if (context === null) {
-    throw new Error('The native color proof needs the browser color parser.');
-  }
-  const normalize = (ink: string): string => {
-    context.fillStyle = ink;
-    return context.fillStyle;
-  };
-  for (const [name, expected] of [
-    ['authoredDefaultHues', ['rgba(248, 118, 109, 0.4)', 'rgba(0, 191, 196, 0.4)']],
-    ['authored', [authoredInk]],
-    ['authoredBlack', ['black']]
-  ] as const) {
+function expectPlotlyColors(results: readonly CellResult[]): void {
+  for (const name of ['authoredDefaultHues', 'authored', 'authoredBlack']) {
+    const result = results.find(candidate => candidate.name === name);
     const figure = JSON.parse(readPlotlyDisplay(results, name).figureJson) as {
-      readonly data: readonly {readonly marker: {readonly color: string}}[];
+      readonly data: readonly {
+        readonly marker: {readonly color: string; readonly opacity?: number};
+        readonly opacity?: number;
+      }[];
     };
-    expect(figure.data.map(trace => normalize(trace.marker.color))).toEqual(expected.map(normalize));
+    const traces = figure.data;
+    expect(readPlotlyData(results, name).rowCount).toBe(2);
+    expect(readExports(result)).toEqual(
+      expect.arrayContaining([
+        ['nativeColors', JSON.stringify(traces.map(trace => trace.marker.color).join('|'))],
+        [
+          'nativeMarkerOpacity',
+          JSON.stringify(traces.map(trace => trace.marker.opacity ?? 'none').join('|'))
+        ],
+        ['nativeTraceOpacity', JSON.stringify(traces.map(trace => trace.opacity ?? 'none').join('|'))]
+      ])
+    );
   }
 }
 
