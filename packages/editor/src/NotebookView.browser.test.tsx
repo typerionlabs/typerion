@@ -1536,6 +1536,31 @@ export const apart = 3;
     expect(frame.element()).toBe(drawnFrame);
     await expectViewFrameText(frame, 'Drawn from 1');
     expect(readExport('drawing', 'drawn')).toBe('1');
+
+    await replaceSource('source', 'export const base = 2;');
+    await replaceSource('drawing', 'export const drawn = ;');
+    await replaceSource('apart', 'export const apart = 5;');
+    await pressRunAll();
+
+    await waitForExport('apart', 'apart', '5');
+    expect(frame.element()).toBe(drawnFrame);
+    await expectViewFrameText(frame, 'Drawn from 1');
+    expect(readExport('drawing', 'drawn')).toBe('1');
+
+    await replaceSource(
+      'drawing',
+      [
+        "import {view} from 'typerion:view';",
+        "import {base} from 'cell:source';",
+        "view.ownerDocument.getElementById('surface')!.textContent = `Drawn from ${base}`;",
+        'export const drawn = base;'
+      ].join('\n')
+    );
+    await pressRunAll();
+
+    await expectViewFrameText(frame, 'Drawn from 2');
+    await waitForExport('drawing', 'drawn', '2');
+    await expect.element(readStatus('drawing')).toHaveAttribute('title', expect.stringMatching(/^Ran in /));
   },
   TEST_TIMEOUT_MS
 );

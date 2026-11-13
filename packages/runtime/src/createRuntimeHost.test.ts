@@ -1786,6 +1786,11 @@ export const retained = window.parent[${viewName}].document.querySelector('[data
 
   test('a non-executable owner retains live state through admission, start, signal and remount until repair or removal', async () => {
     const runtime = startRuntime();
+    const captureRun = async (cells: readonly RunCell[]) => {
+      const boundary = runtime.messages.length;
+      await runAndWait(runtime, cells);
+      return runtime.messages.slice(boundary);
+    };
     const frame = await addViewFrame('kept', 'light');
     const driver = {
       name: 'driver',
@@ -1839,13 +1844,13 @@ export const stops = globalThis.ownerCounts.stops;
 export const drawing = window.parent[${viewName}].document.querySelector('[data-view]').textContent;`
     };
     const since = runtime.messages.length;
-    const held = await runAndWait(runtime, [driver, owner, heldPicker, reader, probe]);
+    const held = await captureRun([driver, owner, heldPicker, reader, probe]);
     const bodiesBefore = held.flatMap(message => readExport(message, 'probe', 'bodies') ?? []);
     const effectsBefore = held.flatMap(message => readExport(message, 'probe', 'effects') ?? []);
     runtime.host.startCells(['kept', 'picker', 'reader']);
     runtime.host.remountViews(['kept']);
     runtime.host.setControl('kept', 0, 11);
-    const after = await runAndWait(runtime, [driver, owner, heldPicker, reader, probe]);
+    const after = await captureRun([driver, owner, heldPicker, reader, probe]);
 
     expect(await runtime.host.queryTable('picker', query)).toEqual(pickedBefore);
     expect(after.flatMap(message => readExport(message, 'probe', 'bodies') ?? [])).toEqual(bodiesBefore);
@@ -1863,7 +1868,7 @@ export const drawing = window.parent[${viewName}].document.querySelector('[data-
     ).toEqual([]);
     expect(frame.isConnected).toBe(true);
 
-    const repaired = await runAndWait(runtime, [driver, kept, picker, reader, probe]);
+    const repaired = await captureRun([driver, kept, picker, reader, probe]);
     expect(repaired.flatMap(message => readExport(message, 'reader', 'result') ?? [])).toEqual(['"11:Mars"']);
     expect(repaired.flatMap(message => readExport(message, 'probe', 'bodies') ?? [])).toEqual(['3']);
     expect(repaired.flatMap(message => readExport(message, 'probe', 'stops') ?? [])).toEqual(['2']);
@@ -1871,7 +1876,7 @@ export const drawing = window.parent[${viewName}].document.querySelector('[data-
 
     await runAndWait(runtime, [driver, owner, heldPicker, reader]);
     runtime.host.dropCells(['kept', 'picker', 'reader']);
-    const reused = await runAndWait(runtime, [driver, kept, picker, reader, probe]);
+    const reused = await captureRun([driver, kept, picker, reader, probe]);
     expect(reused.flatMap(message => readExport(message, 'reader', 'result') ?? [])).toEqual(['"5:"']);
     expect(reused.flatMap(message => readExport(message, 'probe', 'bodies') ?? [])).toEqual(['4']);
     expect(reused.flatMap(message => readExport(message, 'probe', 'stops') ?? [])).toEqual(['3']);
