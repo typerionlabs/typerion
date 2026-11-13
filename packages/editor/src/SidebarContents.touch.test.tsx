@@ -1,0 +1,203 @@
+import '#/index.css';
+import {QueryClient} from '@tanstack/react-query';
+import {LinkProvider} from '@typerionlabs/ui';
+import {act} from 'react';
+import {beforeEach, expect, onTestFinished, test} from 'vitest';
+import {render} from 'vitest-browser-react';
+import type {RenderResult} from 'vitest-browser-react';
+import {cdp, page} from 'vitest/browser';
+import type {CDPSession, Locator} from 'vitest/browser';
+
+import {AppProvider} from '#/AppProvider.tsx';
+import {AppShell} from '#/AppShell.tsx';
+import {createDeferred} from '#/async.fixture.ts';
+import {resetBrowserStore} from '#/browserStore.fixture.ts';
+import {createBrowserStore} from '#/createBrowserStore.ts';
+import {createMemoryHost} from '#/host.fixture.ts';
+import {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
+import {PageFrame} from '#/PageFrame.tsx';
+import {SIDEBAR_CHROME} from '#/shellScript.ts';
+import type {EditorHost} from '#/types/host.ts';
+
+/*
+ * Constants.
+ */
+
+const PHONE = {width: 320, height: 720};
+const REFUSAL = 'This host cannot keep another notebook just now.';
+
+/** Past React Aria's press fallback when a finger lifts without a native click. */
+const PRESS_FALLBACK_MS = 150;
+
+/** The native Sheet's resting-edge allowance, shared by the app's sidebar fixture. */
+const SHEET_EDGE_TOLERANCE_PX = 1;
+
+/*
+ * Tests.
+ */
+
+beforeEach(resetBrowserStore);
+
+test('a coarse refusal stays explained and prevents creation or a picker', async () => {
+  const previousViewport = {width: window.innerWidth, height: window.innerHeight};
+  const previousStoredChoice = localStorage.getItem(SIDEBAR_CHROME.storageKey);
+  const previousChoice = document.documentElement.dataset.sidebar;
+  const store = createBrowserStore();
+  const before = await store.list();
+  const priorIds = new Set(before.map(notebook => notebook.id));
+  const listeners = new Set<() => void>();
+  const policy: {refusal: string | undefined} = {refusal: REFUSAL};
+  const memory = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {
+    ...memory,
+    store: {
+      ...store,
+      readCreationRefusal: () => policy.refusal,
+      subscribe: notify => {
+        listeners.add(notify);
+        const unsubscribe = store.subscribe(notify);
+        return () => {
+          listeners.delete(notify);
+          unsubscribe();
+        };
+      }
+    }
+  };
+  const queryClient = new QueryClient();
+  const protocol = cdp();
+  let screen: RenderResult | undefined;
+  let hasOpenedPicker = false;
+  const onPicker = (): void => {
+    hasOpenedPicker = true;
+  };
+  onTestFinished(async () => {
+    await screen?.unmount();
+    queryClient.clear();
+    protocol.off('Page.fileChooserOpened', onPicker);
+    await protocol.send('Page.setInterceptFileChooserDialog', {enabled: false});
+    for (const notebook of await store.list()) {
+      if (!priorIds.has(notebook.id)) {
+        await store.remove(notebook.id);
+      }
+    }
+    if (previousStoredChoice === null) {
+      localStorage.removeItem(SIDEBAR_CHROME.storageKey);
+    } else {
+      localStorage.setItem(SIDEBAR_CHROME.storageKey, previousStoredChoice);
+    }
+    if (previousChoice === undefined) {
+      delete document.documentElement.dataset.sidebar;
+    } else {
+      document.documentElement.dataset.sidebar = previousChoice;
+    }
+    await page.viewport(previousViewport.width, previousViewport.height);
+  });
+  await page.viewport(PHONE.width, PHONE.height);
+  localStorage.setItem(SIDEBAR_CHROME.storageKey, 'closed');
+  document.documentElement.dataset.sidebar = 'closed';
+  await protocol.send('Page.enable');
+  protocol.on('Page.fileChooserOpened', onPicker);
+  // Observe the browser's real picker request without leaving an operating-system dialog open.
+  await protocol.send('Page.setInterceptFileChooserDialog', {enabled: true});
+  screen = await render(<Route host={host} queryClient={queryClient} />);
+  expect(matchMedia('(hover: none) and (pointer: coarse)').matches).toBe(true);
+  const homeHeading = screen.getByRole('heading', {
+    name: host.paths.home,
+    exact: true,
+    includeHidden: true
+  });
+
+  const home = screen.getByRole('main');
+  await pressRefused(
+    home.getByRole('button', {name: 'New notebook', exact: true}),
+    home.getByText(REFUSAL, {exact: true}),
+    protocol
+  );
+  await tapFinger(screen.getByRole('button', {name: 'Open sidebar', exact: true}).element(), protocol);
+  const drawer = screen.getByRole('dialog', {name: 'Your notebooks', exact: true});
+  await expect.element(drawer).toBeVisible();
+  await expect
+    .poll(() => {
+      const dialog = drawer.element();
+      return (
+        dialog.closest('[data-entering], [data-exiting]') === null &&
+        Math.abs(dialog.getBoundingClientRect().left) < SHEET_EDGE_TOLERANCE_PX
+      );
+    })
+    .toBe(true);
+  for (const name of ['New notebook', 'Open notebook']) {
+    await pressRefused(
+      drawer.getByRole('button', {name, exact: true}),
+      drawer.getByText(REFUSAL, {exact: true}),
+      protocol
+    );
+  }
+  const pressSettled = createDeferred<void>();
+  setTimeout(() => pressSettled.resolve(), PRESS_FALLBACK_MS);
+  await pressSettled.promise;
+  expect(hasOpenedPicker).toBe(false);
+  expect(await store.list()).toEqual(before);
+  await expect.element(homeHeading).toBeInTheDocument();
+
+  act(() => {
+    policy.refusal = undefined;
+    for (const notify of listeners) {
+      notify();
+    }
+  });
+  const open = drawer.getByRole('button', {name: 'Open notebook', exact: true});
+  await expect.element(open).not.toHaveAttribute('aria-disabled', 'true');
+  await expect.element(drawer.getByText(REFUSAL, {exact: true})).not.toBeInTheDocument();
+  await tapFinger(open.element(), protocol);
+  await expect.poll(() => hasOpenedPicker).toBe(true);
+  expect(await store.list()).toEqual(before);
+  await expect.element(homeHeading).toBeInTheDocument();
+});
+
+/*
+ * Helpers.
+ */
+
+function Route({host, queryClient}: {host: EditorHost; queryClient: QueryClient}) {
+  const pathname = host.usePathname();
+  const currentId = pathname.split('/')[2];
+  return (
+    <LinkProvider navigate={host.navigate}>
+      <AppProvider host={host} queryClient={queryClient}>
+        <AppShell currentId={currentId}>
+          <PageFrame title="Notebooks" heading={<h1>{pathname}</h1>}>
+            <OpenNotebookFile host={host} />
+          </PageFrame>
+        </AppShell>
+      </AppProvider>
+    </LinkProvider>
+  );
+}
+
+/** @sideEffect Presses the unavailable production control with a trusted finger. */
+async function pressRefused(control: Locator, reason: Locator, protocol: CDPSession): Promise<void> {
+  await expect.element(control).toHaveAttribute('aria-disabled', 'true');
+  await expect.element(control).not.toHaveAttribute('disabled');
+  await expect.element(control).toHaveAccessibleDescription(REFUSAL);
+  await expect.element(reason).toBeVisible();
+  expect(Number(getComputedStyle(control.element()).opacity)).toBeLessThan(1);
+  await tapFinger(control.element(), protocol);
+  await expect.element(reason).toBeVisible();
+}
+
+/** @sideEffect Sends trusted touch input in the runner window's coordinates. */
+async function tapFinger(element: Element, protocol: CDPSession): Promise<void> {
+  const box = element.getBoundingClientRect();
+  const point = {x: box.left + box.width / 2, y: box.top + box.height / 2};
+  const frame = window.frameElement?.getBoundingClientRect();
+  let touch = point;
+  if (frame !== undefined) {
+    const scale = frame.width / window.innerWidth;
+    touch = {x: frame.left + point.x * scale, y: frame.top + point.y * scale};
+  }
+  try {
+    await protocol.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [touch]});
+  } finally {
+    await protocol.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+  }
+}
