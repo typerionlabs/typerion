@@ -1,7 +1,9 @@
 import type {CellFace} from '#/sandbox/cellFace.ts';
 import {captureSourceRows, readChartPickOptions} from '#/sandbox/chartSelection.ts';
-import type {ChartPickBinding, ChartPickOptions} from '#/sandbox/chartSelection.ts';
+import type {ChartPickBinding, ChartPickOptions, ChartPickSource} from '#/sandbox/chartSelection.ts';
 import {computeChartDisplay, computeSvgDisplay} from '#/sandbox/figures.ts';
+import {checkIsPlotFigure, readPlotFigure, readPlotPick} from '#/sandbox/plotFigure.ts';
+import type {PlotElement} from '#/sandbox/plotFigure.ts';
 import {computed} from '#/sandbox/signals.ts';
 import type {Signal} from '#/sandbox/signals.ts';
 import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
@@ -11,12 +13,13 @@ import {readTableSelection} from '#/sandbox/tableSelection.ts';
 import type {TableSelectBinding} from '#/sandbox/tableSelection.ts';
 import {createViewApi} from '#/sandbox/viewApi.ts';
 import type {ViewBinding, ViewPageText, ViewScope} from '#/sandbox/viewApi.ts';
-import type {FigureValue} from '#/schemas/displays.ts';
+import type {ChartPickAxis} from '#/schemas/chartPicks.ts';
+import type {FigureValue, SvgPickMap} from '#/schemas/displays.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import type {FrameTheme} from '#/schemas/messages.ts';
 import {MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 import type {TableData, TableSelection} from '#/schemas/tables.ts';
-import {INK_NAMES} from '#/theme.ts';
+import {CHART_FONT_STACK, INK_NAMES} from '#/theme.ts';
 
 /*
  * Types.
@@ -30,10 +33,11 @@ export type ViewModuleParts = {
   readonly theme: Signal<FrameTheme>;
   readonly reducedMotion: Signal<boolean>;
   readonly face: CellFace;
+  /** Binds a chart to the reader's picks, kept across runs while `figureText` and `options` stay. */
   readonly selectChart: (
-    display: Extract<FigureValue, {readonly kind: 'vega-lite'}>,
+    figureText: string,
     options: ChartPickOptions,
-    source: Readonly<Record<string, unknown>>
+    source: ChartPickSource
   ) => ChartPickBinding;
   /** Binds a selecting table to the reader's picks for this cell. */
   readonly selectRows: (
@@ -66,7 +70,9 @@ export function createViewModule(parts: ViewModuleParts): Readonly<Record<string
     caption: api.caption,
     readout: api.readout,
     chart: (spec: unknown, options?: unknown) => {
-      checkIsChartSpec(spec);
+      if (checkIsPlotFigure(spec)) {
+        return chartPlotFigure(parts, spec, options);
+      }
       let selection: ReturnType<typeof readChartPickOptions> | undefined;
       if (options !== undefined) {
         selection = readChartPickOptions(options);
@@ -76,18 +82,15 @@ export function createViewModule(parts: ViewModuleParts): Readonly<Record<string
       const pickSource = computePickSource(source, rows);
       const snapshot = snapshotChartRows(rows);
       const display = computeChartDisplay(computePickSource(source, snapshot));
-      const capture = captureChartTable(readDisplayRows(display.specJson, snapshot, rows));
-      if (capture.data !== undefined) {
-        display.data = computeChartData(capture.data, selection);
-      }
-      if (capture.error !== undefined) {
-        display.dataError = capture.error;
-      }
-      parts.face.claim('chart', display, capture.data);
+      claimChart(parts, display, readDisplayRows(display.specJson, snapshot, rows), selection);
       if (selection === undefined) {
         return undefined;
       }
-      const binding = parts.selectChart(display, selection, pickSource);
+      const binding = parts.selectChart(display.specJson, selection, {
+        kind: 'spec',
+        spec: pickSource,
+        specJson: display.specJson
+      });
       display.pick = binding.displayPick;
       parts.scope.addDisposer(binding.dispose);
       return binding.value;
@@ -112,6 +115,90 @@ export function createViewModule(parts: ViewModuleParts): Readonly<Record<string
 /*
  * Helpers.
  */
+
+/**
+ * An Observable Plot figure as the cell's chart: its SVG with its marks for hover, its rows for "Show
+ * data", and a pick along its own scales or of its marks, which another cell reads.
+ * @sideEffect Mutates `figure`, claims the cell's face, and binds the pick for this run.
+ * @throws For a pick a Plot figure can't take, or an axis the figure lacks.
+ */
+function chartPlotFigure(
+  parts: ViewModuleParts,
+  figure: PlotElement,
+  options: unknown
+): Signal<unknown> | undefined {
+  const selection = readPlotPickOptions(options);
+  const plotPick = readPlotPickParts(figure, selection);
+  const plot = readPlotFigure(figure, CHART_FONT_STACK);
+  const display: Extract<FigureValue, {readonly kind: 'svg'}> = {
+    ...computeSvgDisplay(plot.markup),
+    marks: plot.marks,
+    marksError: plot.marksError
+  };
+  claimChart(parts, display, plot.rows, selection);
+  if (selection === undefined) {
+    return undefined;
+  }
+  const binding = parts.selectChart(plot.markup, selection, {
+    kind: 'read',
+    axes: plotPick?.axes,
+    rows: plot.rows
+  });
+  display.pick = binding.displayPick;
+  display.pickMap = plotPick?.map;
+  parts.scope.addDisposer(binding.dispose);
+  return binding.value;
+}
+
+/**
+ * The chart's rows, as "Show data" lists them, or why they can't be listed.
+ * @sideEffect Sets `display`'s data and claims the cell's face for it.
+ */
+function claimChart(
+  parts: ViewModuleParts,
+  display: FigureValue,
+  rows: unknown,
+  selection: ChartPickOptions | undefined
+): void {
+  const capture = captureChartTable(rows);
+  if (capture.data !== undefined) {
+    display.data = computeChartData(capture.data, selection);
+  }
+  if (capture.error !== undefined) {
+    display.dataError = capture.error;
+  }
+  parts.face.claim('chart', display, capture.data);
+}
+
+/** @throws For a pick a Plot figure can't take: it picks along its axes, or several of its marks. */
+function readPlotPickOptions(options: unknown): ChartPickOptions | undefined {
+  if (options === undefined) {
+    return undefined;
+  }
+  const selection = readChartPickOptions(options);
+  if (selection.pick === 'point' || selection.pick === 'color') {
+    throw new TypeError(
+      "An Observable Plot figure picks along its axes, pick: 'x', 'y' or 'xy', or its marks, pick: 'points'."
+    );
+  }
+  return selection;
+}
+
+/** A pick along the figure's axes: where its plot lies in its SVG, and each axis a reader picks along. */
+function readPlotPickParts(
+  figure: PlotElement,
+  selection: ChartPickOptions | undefined
+): {readonly map: SvgPickMap; readonly axes: readonly ChartPickAxis[]} | undefined {
+  if (selection === undefined || selection.pick === 'points') {
+    return undefined;
+  }
+  const channels = selection.pick === 'xy' ? (['x', 'y'] as const) : [selection.pick];
+  return readPlotPick(
+    figure,
+    channels.filter(channel => channel === 'x' || channel === 'y')
+  );
+}
+
 /** @sideEffect Executes authored row getters and serializers. */
 function snapshotChartRows(rows: readonly TableRow[] | undefined): readonly unknown[] | undefined {
   if (rows === undefined) {
@@ -377,16 +464,6 @@ function computePickSource(
 /** What the page and the device say is theirs to set, so a cell reads it and never writes it. */
 function readOnly<T>(source: Signal<T>): Signal<T> {
   return computed(() => source.get());
-}
-
-/**
- * @throws For an Observable Plot figure, which this runtime does not draw yet.
- */
-function checkIsChartSpec(spec: unknown): void {
-  // Known by its node type, since a figure made in a view's document is another realm's `Element`.
-  if (typeof (spec as {readonly nodeType?: unknown} | undefined)?.nodeType === 'number') {
-    throw new Error("`chart` of an Observable Plot figure isn't in this runtime yet.");
-  }
 }
 
 /** Makes any use of a missing view say what's missing. */

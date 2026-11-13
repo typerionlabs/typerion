@@ -45,3 +45,24 @@ export const FIGURE_CAPS = {
   'vega-lite': {length: 4 * MEBIBYTE, name: 'a Vega-Lite'},
   svg: {length: 8 * MEBIBYTE, name: 'an SVG'}
 } as const;
+
+/**
+ * The most marks an SVG chart's hover details carry. Past it a chart is a cloud, read through its
+ * data, and each mark's place and lines cost the page and a recording about 100 bytes.
+ */
+export const MAX_CHART_MARKS = 10_000;
+
+/** The most lines one mark says, as a title's lines or a row's fields. */
+export const MAX_MARK_LINES = 50;
+
+/**
+ * The most text a chart's marks say in all: about 200 characters for each of the most marks, so a
+ * recording of them stays a fraction of its figure's own cap.
+ */
+export const MAX_MARKS_TEXT_LENGTH = 2 * MEBIBYTE;
+
+/**
+ * The most bands an SVG chart's picked axis maps, one a category. As many as a chart has marks, since
+ * past it a band is under a pixel wide on any screen and no reader can pick one.
+ */
+export const MAX_PICK_BANDS = MAX_CHART_MARKS;

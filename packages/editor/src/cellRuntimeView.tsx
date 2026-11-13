@@ -75,7 +75,7 @@ export function computeFigure(
   if (figure === undefined) {
     return undefined;
   }
-  const binding = figure.kind === 'vega-lite' ? figure.pick : undefined;
+  const binding = figure.pick;
   const control = run.controls.find(
     candidate =>
       binding !== undefined &&

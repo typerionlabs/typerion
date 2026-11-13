@@ -32,6 +32,12 @@ describe('formatHoverNumber', () => {
     expect(formatHoverNumber(11.425, 1)).toBe('11.4');
     expect(formatHoverNumber(12, 1)).toBe('12');
   });
+
+  test('reads a zero, or a negative that rounds to one, as 0', () => {
+    expect(formatHoverNumber(-0, 1)).toBe('0');
+    expect(formatHoverNumber(-0.0004, 2)).toBe('0');
+    expect(formatHoverNumber(-1.5, 1)).toBe('-1.5');
+  });
 });
 
 describe('computeDecimalsByField', () => {

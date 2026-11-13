@@ -2,7 +2,7 @@ import * as v from 'valibot';
 
 import {recordedFigureValueSchema} from '#/schemas/displays.ts';
 import type {RecordedFigureValue} from '#/schemas/displays.ts';
-import {FIGURE_CAPS} from '#/schemas/limits.ts';
+import {FIGURE_CAPS, MAX_CHART_MARKS, MAX_MARK_LINES, MAX_MARKS_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {
   RECORDED_VIEW_VERSION,
   recordedCellSnapshotSchema,
@@ -30,8 +30,28 @@ const MAX_JSON_ESCAPE_LENGTH = 6;
 
 const SHA_256_ALGORITHM = 'SHA-256';
 
-const MAX_FIGURE_ASSET_LENGTH = Math.max(
-  FIGURE_CAPS.svg.length * MAX_JSON_ESCAPE_LENGTH + JSON.stringify({kind: 'svg', markup: ''}).length,
+/** The longest a finite number's JSON is. */
+const LONGEST_NUMBER = -2.2250738585072014e-308;
+
+/** The longest JSON one mark takes, past its lines' text, and the comma after it. */
+const MAX_MARK_FRAME_LENGTH =
+  JSON.stringify({
+    x: LONGEST_NUMBER,
+    y: LONGEST_NUMBER,
+    lines: Array.from({length: MAX_MARK_LINES}, () => ''),
+    box: [LONGEST_NUMBER, LONGEST_NUMBER, LONGEST_NUMBER, LONGEST_NUMBER]
+  }).length + 1;
+
+const MAX_MARKS_LENGTH =
+  JSON.stringify({marks: []}).length +
+  MAX_CHART_MARKS * MAX_MARK_FRAME_LENGTH +
+  MAX_MARKS_TEXT_LENGTH * MAX_JSON_ESCAPE_LENGTH;
+
+/** The longest a recorded figure's JSON can be, read before it is hashed or parsed. */
+export const MAX_FIGURE_ASSET_LENGTH = Math.max(
+  FIGURE_CAPS.svg.length * MAX_JSON_ESCAPE_LENGTH +
+    JSON.stringify({kind: 'svg', markup: ''}).length +
+    MAX_MARKS_LENGTH,
   FIGURE_CAPS['vega-lite'].length * MAX_JSON_ESCAPE_LENGTH +
     JSON.stringify({kind: 'vega-lite', specJson: ''}).length
 );

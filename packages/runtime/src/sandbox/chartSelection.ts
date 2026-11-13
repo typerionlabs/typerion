@@ -23,6 +23,18 @@ import {MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
 
 type ChartSpec = Readonly<Record<string, unknown>>;
 
+/**
+ * What a pick reads its axes and rows from: a Vega-Lite spec, whose axes Vega finds, or a figure the
+ * runtime already read, as an Observable Plot figure's scales and marks.
+ */
+export type ChartPickSource =
+  | {readonly kind: 'spec'; readonly spec: Readonly<Record<string, unknown>>; readonly specJson: string}
+  | {
+      readonly kind: 'read';
+      readonly axes: readonly ChartPickAxis[] | undefined;
+      readonly rows: readonly Readonly<Record<string, unknown>>[];
+    };
+
 export type ChartPickBinding = {
   readonly value: Signal<unknown>;
   readonly displayPick: DisplayPick;
@@ -49,20 +61,18 @@ export type ChartPickOptions = v.InferOutput<typeof optionsSchema>;
 export function createChartPick({
   placer,
   bindingId,
-  spec,
-  specJson,
+  source,
   options,
   isCurrent
 }: {
   readonly placer: ControlPlacer;
   readonly bindingId: string;
-  readonly spec: Readonly<Record<string, unknown>>;
-  readonly specJson: string;
+  readonly source: ChartPickSource;
   readonly options: ChartPickOptions;
   readonly isCurrent: () => boolean;
 }): ChartPickBinding {
   const isPoint = options.pick === 'point' || options.pick === 'points';
-  if (isPoint && !checkHoldsRows(spec)) {
+  if (isPoint && source.kind === 'spec' && !checkHoldsRows(source.spec)) {
     throw new TypeError(
       `pick '${options.pick}' reads the marks' rows from the spec's data.values, which this spec doesn't hold.`
     );
@@ -72,7 +82,7 @@ export function createChartPick({
   const rows = readSourceRows();
   const pointRows = {rows, xField: readPointXField()};
   const {id, starts} = placer.claim('chartPick', options.label);
-  const known = readPointAxes(options) ?? readKnownVegaAxes(specJson, channels);
+  const known = readPointAxes(options) ?? readKnownAxes();
   const axes = signal<readonly ChartPickAxis[] | undefined>(readNamedAxes());
   const state = {isDisposed: false};
   const controller = new AbortController();
@@ -157,17 +167,27 @@ export function createChartPick({
   };
 
   function readSourceRows(): readonly Readonly<Record<string, unknown>>[] {
-    if (isPoint) {
-      return captureSourceRows(spec) ?? [];
+    if (!isPoint) {
+      return [];
     }
-    return [];
+    if (source.kind === 'read') {
+      return source.rows;
+    }
+    return captureSourceRows(source.spec) ?? [];
   }
 
   function readPointXField(): string | undefined {
-    if (isPoint) {
-      return readXField(parseSpec(specJson));
+    if (isPoint && source.kind === 'spec') {
+      return readXField(parseSpec(source.specJson));
     }
     return undefined;
+  }
+
+  function readKnownAxes(): readonly ChartPickAxis[] | undefined {
+    if (source.kind === 'read') {
+      return source.axes;
+    }
+    return readKnownVegaAxes(source.specJson, channels);
   }
 
   function readNamedAxes(): readonly ChartPickAxis[] | undefined {
@@ -178,10 +198,19 @@ export function createChartPick({
   }
 
   async function discoverAxes(): Promise<void> {
-    if (options.pick === 'point' || options.pick === 'points' || untrack(() => axes.get()) !== undefined) {
+    if (
+      options.pick === 'point' ||
+      options.pick === 'points' ||
+      source.kind === 'read' ||
+      untrack(() => axes.get()) !== undefined
+    ) {
       return;
     }
-    const discovered = await computeVegaAxes(specJson, computePickChannels(options.pick), controller.signal);
+    const discovered = await computeVegaAxes(
+      source.specJson,
+      computePickChannels(options.pick),
+      controller.signal
+    );
     if (!checkIsCurrent()) {
       return;
     }

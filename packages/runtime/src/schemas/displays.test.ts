@@ -3,14 +3,87 @@ import {describe, expect, test} from 'vite-plus/test';
 
 import {
   computeRecordedDisplay,
+  displayValueSchema,
   recordedDisplayValueSchema,
   recordedFigureValueSchema
 } from '#/schemas/displays.ts';
-import type {DisplayValue} from '#/schemas/displays.ts';
+import type {ChartMark, DisplayValue} from '#/schemas/displays.ts';
+import {MAX_CHART_MARKS, MAX_MARK_LINES, MAX_MARKS_TEXT_LENGTH, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
+
+/*
+ * Constants.
+ */
+
+const MARKUP = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="3"/></svg>';
+
+const MARKS: readonly ChartMark[] = [
+  {x: 10, y: 20, lines: ['High: 2', 'Rain: 1']},
+  {x: 30, y: 5, lines: ['Kind: wet'], box: [25, 5, 35, 80]}
+];
+
+const PLOT_PICK = {
+  controlId: 0,
+  bindingId: 'plot',
+  channels: ['x'],
+  axes: [{kind: 'number', channel: 'x', title: 'High', extent: [0, 9]}]
+} as const;
+
+const PICK_MAP = {
+  box: {left: 40, top: 20, width: 600, height: 360},
+  x: {kind: 'continuous', domain: [0, 9], range: [40, 640], scale: 'linear'}
+} as const;
 
 /*
  * Tests.
  */
+
+describe('SVG chart marks', () => {
+  test('carry a Plot figure with its marks, pick and pick map, and record only its marks', () => {
+    const display = v.parse(displayValueSchema, {
+      kind: 'svg',
+      markup: MARKUP,
+      marks: MARKS,
+      pick: PLOT_PICK,
+      pickMap: PICK_MAP
+    });
+    const recorded = computeRecordedDisplay(display);
+
+    expect(recorded).toEqual({kind: 'svg', markup: MARKUP, marks: MARKS});
+    expect(v.is(recordedFigureValueSchema, recorded)).toBe(true);
+    expect(v.is(recordedFigureValueSchema, {...recorded, pick: PLOT_PICK})).toBe(false);
+    expect(v.is(recordedFigureValueSchema, {...recorded, pickMap: PICK_MAP})).toBe(false);
+  });
+
+  test('records why a chart carries no marks, and refuses one that carries both', () => {
+    const display = v.parse(displayValueSchema, {kind: 'svg', markup: MARKUP, marksError: 'Too much.'});
+
+    expect(computeRecordedDisplay(display)).toEqual({kind: 'svg', markup: MARKUP, marksError: 'Too much.'});
+    const both = {kind: 'svg', markup: MARKUP, marks: MARKS, marksError: 'Too much.'};
+    expect(v.is(displayValueSchema, both)).toBe(false);
+    expect(v.is(recordedFigureValueSchema, both)).toBe(false);
+  });
+
+  test.each<[string, readonly unknown[]]>([
+    ['more marks than the cap', Array.from({length: MAX_CHART_MARKS + 1}, () => ({x: 0, y: 0, lines: []}))],
+    [
+      'a mark with more lines than the cap',
+      [{x: 0, y: 0, lines: Array.from({length: MAX_MARK_LINES + 1}, () => 'a')}]
+    ],
+    ['a line past the text cap', [{x: 0, y: 0, lines: ['a'.repeat(MAX_TEXT_LENGTH + 1)]}]],
+    [
+      'more text in all than the cap',
+      Array.from({length: Math.ceil(MAX_MARKS_TEXT_LENGTH / MAX_TEXT_LENGTH) + 1}, () => ({
+        x: 0,
+        y: 0,
+        lines: ['a'.repeat(MAX_TEXT_LENGTH)]
+      }))
+    ],
+    ['a mark placed at no number', [{x: Number.NaN, y: 0, lines: []}]]
+  ])('refuses %s, live or recorded', (_name, marks) => {
+    expect(v.is(displayValueSchema, {kind: 'svg', markup: MARKUP, marks})).toBe(false);
+    expect(v.is(recordedFigureValueSchema, {kind: 'svg', markup: MARKUP, marks})).toBe(false);
+  });
+});
 
 describe('recorded display data', () => {
   test('keeps the real SVG and its first data page while refusing native zoom and table authority', () => {

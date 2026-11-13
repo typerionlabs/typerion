@@ -24,7 +24,7 @@ import type {
   DisplayPick
 } from '#/schemas/chartPicks.ts';
 
-type SeriesDragExtent = 'across' | 'box';
+export type SeriesDragExtent = 'across' | 'box';
 
 /*
  * Types.
@@ -89,13 +89,13 @@ export type AxisMap =
   | {readonly kind: 'bands'; readonly bands: readonly Band[]};
 
 /** One plot a reader picks in: where it is on screen, and its axes. */
-type PickPanel = {readonly box: DOMRect; readonly axis: (channel: 'x' | 'y') => AxisMap | undefined};
+export type PickPanel = {readonly box: DOMRect; readonly axis: (channel: 'x' | 'y') => AxisMap | undefined};
 
 /**
  * A chart as picking sees it: its plots, the first first and each sharing its picked axes, and for
  * Vega, its legend.
  */
-type PickSurface = {
+export type PickSurface = {
   readonly panels: () => readonly PickPanel[];
   readonly legend: {
     readonly categories: () => readonly ChartCategory[];
@@ -293,7 +293,7 @@ export function attachVegaPicking(
  * once its gesture ends.
  * @sideEffect Adds a layer, a stylesheet and listeners to the frame. `dispose` removes them.
  */
-function attachPicking(
+export function attachPicking(
   root: HTMLElement,
   surface: PickSurface,
   pick: DisplayPick,

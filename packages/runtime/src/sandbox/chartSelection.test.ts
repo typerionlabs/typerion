@@ -31,8 +31,11 @@ test('restores a point into the new rows but rejects retired and foreign figure 
   const first = createChartPick({
     placer: session.placer,
     bindingId: 'first',
-    spec: {data: {values: rows}, encoding: {x: {field: 'day'}}},
-    specJson: JSON.stringify({data: {values: rows}, encoding: {x: {field: 'day'}}}),
+    source: {
+      kind: 'spec',
+      spec: {data: {values: rows}, encoding: {x: {field: 'day'}}},
+      specJson: JSON.stringify({data: {values: rows}, encoding: {x: {field: 'day'}}})
+    },
     options: {pick: 'point', label: 'Day'},
     isCurrent: () => true
   });
@@ -59,8 +62,11 @@ test('restores a point into the new rows but rejects retired and foreign figure 
   const next = createChartPick({
     placer: nextSession.placer,
     bindingId: 'next',
-    spec: {data: {values: changed}, encoding: {x: {field: 'day'}}},
-    specJson: JSON.stringify({data: {values: changed}, encoding: {x: {field: 'day'}}}),
+    source: {
+      kind: 'spec',
+      spec: {data: {values: changed}, encoding: {x: {field: 'day'}}},
+      specJson: JSON.stringify({data: {values: changed}, encoding: {x: {field: 'day'}}})
+    },
     options: {pick: 'point', label: 'Day'},
     isCurrent: () => true
   });
@@ -83,8 +89,7 @@ test('an empty points pick retains the source columns needed by SQL', async () =
   const binding = createChartPick({
     placer: session.placer,
     bindingId: 'empty',
-    spec: {data: {values: rows}},
-    specJson: JSON.stringify({data: {values: rows}}),
+    source: {kind: 'spec', spec: {data: {values: rows}}, specJson: JSON.stringify({data: {values: rows}})},
     options: {pick: 'points'},
     isCurrent: () => true
   });
@@ -102,8 +107,7 @@ test('point picks retain captured row order and source dates after the author re
   const binding = createChartPick({
     placer: session.placer,
     bindingId: 'captured',
-    spec,
-    specJson: JSON.stringify(spec),
+    source: {kind: 'spec', spec, specJson: JSON.stringify(spec)},
     options: {pick: 'point'},
     isCurrent: () => true
   });
@@ -127,8 +131,7 @@ test('points preserve captured row identities, order, and column metadata', asyn
   const binding = createChartPick({
     placer: session.placer,
     bindingId: 'points',
-    spec: {data: {values: rows}},
-    specJson: JSON.stringify({data: {values: rows}}),
+    source: {kind: 'spec', spec: {data: {values: rows}}, specJson: JSON.stringify({data: {values: rows}})},
     options: {pick: 'points'},
     isCurrent: () => true
   });
@@ -175,8 +178,7 @@ test('retains category authority independently of the discovered domain', async 
   const binding = createChartPick({
     placer: session.placer,
     bindingId: 'category',
-    spec,
-    specJson,
+    source: {kind: 'spec', spec, specJson},
     options: {pick: 'x', label: 'Named'},
     isCurrent: () => true
   });
@@ -244,8 +246,7 @@ test('independent color domains admit every view and keep the first swatch for s
   const binding = createChartPick({
     placer: session.placer,
     bindingId: 'independent',
-    spec,
-    specJson: JSON.stringify(spec),
+    source: {kind: 'spec', spec, specJson: JSON.stringify(spec)},
     options: {pick: 'color'},
     isCurrent: () => true
   });

@@ -358,7 +358,9 @@ export function computeHoverDecimals(values: readonly number[]): number {
 export function formatHoverNumber(value: number, decimals: number | undefined): string {
   return new Intl.NumberFormat(navigator.language, {
     useGrouping: false,
-    maximumFractionDigits: decimals ?? MOST_DECIMALS
+    maximumFractionDigits: decimals ?? MOST_DECIMALS,
+    // A value that rounds to zero reads 0, never "-0".
+    signDisplay: 'negative'
   }).format(value);
 }
 

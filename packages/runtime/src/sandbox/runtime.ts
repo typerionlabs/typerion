@@ -203,7 +203,8 @@ type ChartPickControl = Extract<ControlDescriptor, {kind: 'chartPick'}>;
 type ChartPointProjection = NonNullable<TableQuery['pointProjection']>;
 
 type ChartIdentity = {
-  readonly specJson: string;
+  /** The figure's spec, or its SVG, which a pick keeps its identity across runs while unchanged. */
+  readonly figureText: string;
   readonly optionKey: string;
   readonly bindingId: string;
   readonly generation: number | undefined;
@@ -1024,7 +1025,7 @@ function readChartTableControl(
   projection: ChartPointProjection
 ): ChartPickControl | undefined {
   const display = cellRun.readDisplay();
-  if (display?.kind !== 'vega-lite') {
+  if (display === undefined || display.kind === 'table') {
     return undefined;
   }
   if (!checkMatchesChartTable(display, table, projection)) {
@@ -1034,7 +1035,7 @@ function readChartTableControl(
 }
 
 function checkMatchesChartTable(
-  display: Extract<FigureValue, {kind: 'vega-lite'}>,
+  display: FigureValue,
   table: TableData,
   projection: ChartPointProjection
 ): boolean {
@@ -3099,7 +3100,7 @@ function createRunViewParts(
     theme,
     reducedMotion,
     face,
-    selectChart: (display, options, source) => {
+    selectChart: (figureText, options, source) => {
       const isCurrent = (): boolean =>
         !state.isDisposed &&
         !state.isStopped &&
@@ -3110,9 +3111,8 @@ function createRunViewParts(
       }
       const binding = createChartPick({
         placer: controls.placer,
-        bindingId: readChartBindingId(cellName, display.specJson, options),
-        spec: source,
-        specJson: display.specJson,
+        bindingId: readChartBindingId(cellName, figureText, options),
+        source,
         options,
         isCurrent
       });
@@ -3131,28 +3131,28 @@ function createRunViewParts(
 }
 
 /** @sideEffect Retains a logical figure identity only while its authored spec and pick stay the same. */
-function readChartBindingId(cellName: string, specJson: string, options: ChartPickOptions): string {
+function readChartBindingId(cellName: string, figureText: string, options: ChartPickOptions): string {
   const optionKey = JSON.stringify(options);
   const generation = generationByCell.get(cellName);
   const previous = chartIdentityByCell.get(cellName);
-  if (checkIsSameChartBinding(previous, specJson, optionKey, generation)) {
+  if (checkIsSameChartBinding(previous, figureText, optionKey, generation)) {
     return previous.bindingId;
   }
   const bindingId = String(nextRunKey.value);
-  chartIdentityByCell.set(cellName, {specJson, optionKey, bindingId, generation});
+  chartIdentityByCell.set(cellName, {figureText, optionKey, bindingId, generation});
   return bindingId;
 }
 
 function checkIsSameChartBinding(
   previous: ChartIdentity | undefined,
-  specJson: string,
+  figureText: string,
   optionKey: string,
   generation: number | undefined
 ): previous is ChartIdentity {
   return (
     previous !== undefined &&
     previous.generation === generation &&
-    previous.specJson === specJson &&
+    previous.figureText === figureText &&
     previous.optionKey === optionKey
   );
 }

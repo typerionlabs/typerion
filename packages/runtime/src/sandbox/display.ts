@@ -4,12 +4,14 @@
  * and theme as a view does. The host posts the figure in, and the frame reports its height out.
  */
 
+import {PALETTE} from '@typerionlabs/ui/palette';
 import * as v from 'valibot';
 
 import {CHART_FONT_FACE_CSS, loadChartFont} from '#/sandbox/display/chartFont.ts';
 import {checkIsLoadFailure} from '#/sandbox/display/loadFailure.ts';
 import {showSvg} from '#/sandbox/display/svgDisplay.ts';
 import {checkIsNarrow, showVegaLite} from '#/sandbox/display/vegaDisplay.ts';
+import type {FigurePicking} from '#/sandbox/display/vegaDisplay.ts';
 import {forwardFrameShortcuts} from '#/sandbox/view.ts';
 import {applyViewTheme, VIEW_CSS} from '#/sandbox/views.ts';
 import {readParentOrigin} from '#/sandboxConfig.ts';
@@ -27,7 +29,8 @@ const DISPLAY_CSS = `${VIEW_CSS}
 ${CHART_FONT_FACE_CSS}
 body { font-family: ${CHART_FONT_STACK}; }
 :where(svg) { display: block; max-width: 100%; height: auto; margin-inline: auto; }
-:where([data-display]) { width: 100%; }`;
+:where([data-display]) { width: 100%; }
+[data-marks-error] { margin: 0.5rem 0 0; font-size: 12px; color: light-dark(${PALETTE.light.textMuted}, ${PALETTE.dark.textMuted}); }`;
 
 /*
  * Script.
@@ -237,15 +240,14 @@ async function drawKind(
   theme: FrameTheme,
   isCurrent: () => boolean
 ): Promise<(() => void) | undefined> {
-  if (display.kind === 'svg') {
-    showSvg(root, display);
-    return undefined;
-  }
   const binding = display.pick;
   if (binding === undefined) {
+    if (display.kind === 'svg') {
+      return showSvg(root, display);
+    }
     return showVegaLite(root, display, theme, isCurrent);
   }
-  return showVegaLite(root, display, theme, isCurrent, {
+  const picking: FigurePicking = {
     binding,
     readPick: () => state.pick,
     onReady: show => {
@@ -271,11 +273,15 @@ async function drawKind(
         parentOrigin
       );
     }
-  });
+  };
+  if (display.kind === 'svg') {
+    return showSvg(root, display, picking);
+  }
+  return showVegaLite(root, display, theme, isCurrent, picking);
 }
 
 function readBindingId(display: FigureValue | undefined): string | undefined {
-  return display?.kind === 'vega-lite' ? display.pick?.bindingId : undefined;
+  return display?.pick?.bindingId;
 }
 
 /**

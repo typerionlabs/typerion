@@ -453,6 +453,21 @@ When an interval selection binds scales (`bind: "scales"`), plain wheel scrollin
 page. Hold Ctrl or ⌘ while scrolling to zoom the chart. If a nested chart binds scales, this policy
 applies to its whole figure.
 
+## Observable Plot figures
+
+TypeScript cells pass a figure from `@observablehq/plot` to `chart(Plot.plot(…), {pick, label})`.
+It draws as SVG with the page's colors, hover and tap details, keyboard navigation and **Show data**.
+Picks support `x`, `y`, `xy` and `points`, read by other cells through the same signals as Vega-Lite.
+An absent axis, or a `point` or `color` pick, gives a clear refusal.
+
+SVG displays carry optional hover marks and an axis pick map. Recorded figures keep their marks,
+never live pick bindings or maps. If marks exceed the total text cap, the chart keeps drawing and
+axis picking, and explains why details are unavailable.
+
+The Plot e2e replays pinned real runtime and checker responses from `plotResponses.fixture.har.zip`.
+Its provenance includes source URLs, SHA-256 hashes and upstream license notices. An uncaptured
+external request fails the spec instead of reaching the network.
+
 ## Matplotlib figures
 
 Python cells use `from typerion.view import chart` and `chart(figure, alt='Trial yields')` to show a real

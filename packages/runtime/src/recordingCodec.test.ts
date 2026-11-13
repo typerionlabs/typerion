@@ -1,6 +1,6 @@
 import {describe, expect, test, vi} from 'vite-plus/test';
 
-import {readRecordedView, serializeRecordedView} from '#/recordingCodec.ts';
+import {MAX_FIGURE_ASSET_LENGTH, readRecordedView, serializeRecordedView} from '#/recordingCodec.ts';
 import {FIGURE_CAPS} from '#/schemas/limits.ts';
 import type {RecordedCellSnapshot, RecordedViewIdentity, RecordedViewSnapshot} from '#/schemas/recording.ts';
 
@@ -210,6 +210,34 @@ describe('stored recorded views', () => {
   });
 });
 
+describe('stored recorded figures', () => {
+  // As a host stores them. An SVG chart recorded before its marks were, and one recorded with them.
+  const STORED_SVG = '{"kind":"svg","markup":"<svg xmlns=\\"http://www.w3.org/2000/svg\\"></svg>"}';
+  const STORED_SVG_WITH_MARKS =
+    '{"kind":"svg","markup":"<svg xmlns=\\"http://www.w3.org/2000/svg\\"></svg>",' +
+    '"marks":[{"x":10,"y":20,"lines":["High: 2","Rain: 1"]},{"x":30,"y":5,"lines":["Kind: wet"],"box":[25,5,35,80]}]}';
+
+  test.each([
+    ['without marks', STORED_SVG, undefined],
+    [
+      'with marks',
+      STORED_SVG_WITH_MARKS,
+      [
+        {x: 10, y: 20, lines: ['High: 2', 'Rain: 1']},
+        {x: 30, y: 5, lines: ['Kind: wet'], box: [25, 5, 35, 80]}
+      ]
+    ]
+  ])('an SVG figure stored %s keeps reading', async (_name, json, marks) => {
+    const hash = await hashText(json);
+
+    const view = await readRecordedView(baseManifest(hash), singleIdentity(), async () => json);
+    const cell = view.cells.get('figure');
+
+    expect(cell?.status === 'finished' && cell.display).toMatchObject({kind: 'svg'});
+    expect(cell?.status === 'finished' && cell.display?.kind === 'svg' && cell.display.marks).toEqual(marks);
+  });
+});
+
 describe('recorded manifest boundary', () => {
   test.each([
     {version: 0},
@@ -350,8 +378,7 @@ describe('recorded figure assets', () => {
   });
 
   test('rejects oversized text before JSON parsing or hashing', async () => {
-    const wrapper = JSON.stringify({kind: 'svg', markup: ''}).length;
-    const oversized = ' '.repeat(FIGURE_CAPS.svg.length * 6 + wrapper + 1);
+    const oversized = ' '.repeat(MAX_FIGURE_ASSET_LENGTH + 1);
     await expect(readRecordedView(baseManifest(), singleIdentity(), async () => oversized)).rejects.toThrow(
       /length limit/
     );

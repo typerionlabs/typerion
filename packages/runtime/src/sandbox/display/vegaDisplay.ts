@@ -32,7 +32,8 @@ type Spec = Record<string, unknown>;
 
 type ShownHover = {hover: ChartHover | undefined};
 
-export type VegaPicking = {
+/** How a drawn figure takes the reader's picks: its binding, the pick the page holds, and where each goes. */
+export type FigurePicking = {
   readonly binding: DisplayPick;
   readonly readPick: () => readonly ChartPickPart[];
   readonly onPick: (parts: readonly ChartPickPart[]) => void;
@@ -77,7 +78,7 @@ export async function showVegaLite(
   display: Extract<FigureValue, {readonly kind: 'vega-lite'}>,
   theme: FrameTheme,
   isCurrent: () => boolean,
-  picking?: VegaPicking
+  picking?: FigurePicking
 ): Promise<(() => void) | undefined> {
   const spec = parseSpec(display.specJson);
   const embed = await loadVegaEmbed();
@@ -132,7 +133,7 @@ export async function showVegaLite(
   return undefined;
 }
 
-function prepareVegaSpec(spec: Spec, picking: VegaPicking | undefined): Spec {
+function prepareVegaSpec(spec: Spec, picking: FigurePicking | undefined): Spec {
   const isPointPick =
     picking?.binding.channels.some(channel => channel === 'point' || channel === 'points') === true;
   const brushSpec = prepareSource();
@@ -334,7 +335,7 @@ function attachVegaHover(
   shown: ShownHover,
   release: () => void,
   spec: Spec,
-  picking: VegaPicking | undefined,
+  picking: FigurePicking | undefined,
   isCurrent: () => boolean
 ): () => void {
   const isPointPick =

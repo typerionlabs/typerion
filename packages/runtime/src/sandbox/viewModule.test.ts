@@ -4,7 +4,9 @@ import {queryTableData} from '#/lib/tableQuery.ts';
 import {createCellFace} from '#/sandbox/cellFace.ts';
 import type {CellFace} from '#/sandbox/cellFace.ts';
 import {createChartPick} from '#/sandbox/chartSelection.ts';
+import type {ControlPlacer} from '#/sandbox/controls.ts';
 import {createControlSession} from '#/sandbox/controlSession.ts';
+import {createBarFigure, createDotFigure} from '#/sandbox/plotFigure.fixture.ts';
 import {effect, signal} from '#/sandbox/signals.ts';
 import type {Signal} from '#/sandbox/signals.ts';
 import {createViewModule} from '#/sandbox/viewModule.ts';
@@ -66,12 +68,11 @@ describe('createViewModule', () => {
       theme: THEME,
       reducedMotion: signal(false),
       face,
-      selectChart: (display, options, spec) =>
+      selectChart: (_figureText, options, source) =>
         createChartPick({
           placer: session.placer,
           bindingId: 'chart',
-          spec,
-          specJson: display.specJson,
+          source,
           options,
           isCurrent: () => true
         }),
@@ -146,12 +147,11 @@ describe('createViewModule', () => {
       theme: THEME,
       reducedMotion: signal(false),
       face,
-      selectChart: (display, options, spec) =>
+      selectChart: (_figureText, options, source) =>
         createChartPick({
           placer: session.placer,
           bindingId: 'chart',
-          spec,
-          specJson: display.specJson,
+          source,
           options,
           isCurrent: () => true
         }),
@@ -290,6 +290,65 @@ describe('createViewModule', () => {
     expect(face.readTable()).toBeUndefined();
   });
 
+  test("shows a Plot figure as its SVG with its marks, and its marks' rows as its data", () => {
+    const face = createCellFace();
+    const module = createUnselectedViewModule(face);
+    const chart = module.chart as (figure: unknown) => void;
+
+    chart(createDotFigure([{high: 2, rain: 1}]));
+
+    const display = face.read();
+    if (display?.kind !== 'svg') {
+      throw new Error('The Plot figure was not shown as SVG.');
+    }
+    expect(display.marks?.map(({lines}) => lines)).toEqual([['High: 2', 'Rain: 1']]);
+    expect(display.data?.rows).toEqual([['2', '1']]);
+    expect(display.pick).toBeUndefined();
+  });
+
+  test("picks a Plot figure's marks as the rows they say, which another cell reads", () => {
+    const face = createCellFace();
+    const session = createControlSession('kinds', []);
+    const module = createPickingViewModule(face, session.placer, 'kinds');
+    const chart = module.chart as (figure: unknown, options: unknown) => Signal<unknown>;
+    const figure = createBarFigure([
+      {kind: 'clear', days: 25},
+      {kind: 'wet', days: 165}
+    ]);
+
+    const picked = chart(figure, {pick: 'points', label: 'Kinds'});
+    session.endBody();
+    session.finish({picked});
+    session.setControl(0, {bindingId: 'kinds', pick: [{kind: 'points', points: [{series: 0, index: 1}]}]});
+
+    expect(picked.get()).toMatchObject({rows: [{Kind: 'wet', Days: 165}]});
+    expect(face.read()).toMatchObject({kind: 'svg', pick: {bindingId: 'kinds', channels: ['points']}});
+  });
+
+  test("picks along a Plot figure's axes with a map of where they lie in its SVG", () => {
+    const face = createCellFace();
+    const session = createControlSession('dots', []);
+    const module = createPickingViewModule(face, session.placer, 'dots');
+    const chart = module.chart as (figure: unknown, options: unknown) => Signal<unknown>;
+
+    chart(createDotFigure([{high: 2, rain: 1}]), {pick: 'xy'});
+
+    expect(face.read()).toMatchObject({
+      kind: 'svg',
+      pick: {channels: ['x', 'y'], axes: [{title: 'High'}, {title: 'Rain'}]},
+      pickMap: {box: {left: 40, top: 20, width: 580, height: 350}}
+    });
+  });
+
+  test.each(['point', 'color'])("refuses pick '%s' on a Plot figure, naming the picks it takes", pick => {
+    const module = createUnselectedViewModule(createCellFace());
+    const chart = module.chart as (figure: unknown, options: unknown) => void;
+
+    expect(() => chart(createDotFigure([{high: 2, rain: 1}]), {pick})).toThrow(
+      "An Observable Plot figure picks along its axes, pick: 'x', 'y' or 'xy', or its marks, pick: 'points'."
+    );
+  });
+
   test('preserves native boxed scalar serialization rather than inventing object rows', () => {
     const face = createCellFace();
     const module = createUnselectedViewModule(face);
@@ -314,6 +373,24 @@ describe('createViewModule', () => {
 /*
  * Helpers.
  */
+
+/** A view module whose charts bind their picks through `placer`, as `bindingId`. */
+function createPickingViewModule(face: CellFace, placer: ControlPlacer, bindingId: string) {
+  return createViewModule({
+    binding: undefined,
+    scope: {effect, addDisposer: () => undefined},
+    pageText: NO_PAGE_TEXT,
+    visible: signal(true),
+    theme: THEME,
+    reducedMotion: signal(false),
+    face,
+    selectChart: (_figureText, options, source) =>
+      createChartPick({placer, bindingId, source, options, isCurrent: () => true}),
+    selectRows: () => {
+      throw new Error('Unexpected table selection.');
+    }
+  });
+}
 
 function createUnselectedViewModule(face: CellFace) {
   return createViewModule({

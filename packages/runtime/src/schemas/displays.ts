@@ -1,12 +1,20 @@
 /*
- * A cell's figure crosses from the runtime to the host and into a display frame. Its variable content
- * is one capped string, so refusing an oversized figure does not traverse its marks.
+ * A cell's figure crosses from the runtime to the host and into a display frame. Its drawing is one
+ * capped string, so refusing an oversized figure does not traverse its shapes. The marks an SVG chart
+ * carries for its hover are counted and their text totalled before any is read.
  */
 
 import * as v from 'valibot';
 
 import {displayPickSchema} from '#/schemas/chartPicks.ts';
-import {FIGURE_CAPS, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
+import {
+  FIGURE_CAPS,
+  MAX_CHART_MARKS,
+  MAX_MARK_LINES,
+  MAX_MARKS_TEXT_LENGTH,
+  MAX_PICK_BANDS,
+  MAX_TEXT_LENGTH
+} from '#/schemas/limits.ts';
 import {chartDataSchema, recordedChartDataSchema, tableDisplaySchema} from '#/schemas/tables.ts';
 
 /*
@@ -58,19 +66,93 @@ const svgZoomMapSchema = v.pipe(
 
 const svgMarkupSchema = v.pipe(v.string(), v.maxLength(FIGURE_CAPS.svg.length));
 
+const chartMarkSchema = v.strictObject({
+  x: finiteNumberSchema,
+  y: finiteNumberSchema,
+  lines: v.pipe(
+    v.array(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))),
+    v.maxLength(MAX_MARK_LINES),
+    v.readonly()
+  ),
+  /** The mark's left, top, right and bottom edges, for a mark that covers an area. */
+  box: v.optional(
+    v.pipe(
+      v.strictTuple([finiteNumberSchema, finiteNumberSchema, finiteNumberSchema, finiteNumberSchema]),
+      v.readonly()
+    )
+  )
+});
+
+/**
+ * An SVG chart's marks, in the SVG's own units, and what each says on hover. Counted, and their text
+ * totalled, before any mark is checked, so a forged list costs one pass.
+ */
+const chartMarksSchema = v.pipe(
+  v.custom<readonly unknown[]>(
+    checkIsWithinMarkCaps,
+    'A chart holds at most its cap of marks and their text.'
+  ),
+  v.array(chartMarkSchema),
+  v.readonly()
+);
+
+/** A picked axis of an SVG chart in the SVG's own units: a continuous scale, or a band per category. */
+const svgAxisMapSchema = v.variant('kind', [
+  v.strictObject({
+    kind: v.literal('continuous'),
+    domain: axisPairSchema,
+    range: axisPairSchema,
+    scale: v.picklist(['linear', 'log'])
+  }),
+  v.strictObject({
+    kind: v.literal('bands'),
+    bands: v.pipe(
+      v.array(
+        v.strictObject({
+          category: v.union([v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)), finiteNumberSchema]),
+          start: finiteNumberSchema,
+          end: finiteNumberSchema
+        })
+      ),
+      v.maxLength(MAX_PICK_BANDS),
+      v.readonly()
+    )
+  })
+]);
+
+/**
+ * Where an SVG chart's plot lies in the SVG's own units, and how each axis a reader picks along maps to
+ * them, as the code that drew it read its scales. The frame has no scales of its own for an SVG.
+ */
+const svgPickMapSchema = v.strictObject({
+  box: v.strictObject({
+    left: finiteNumberSchema,
+    top: finiteNumberSchema,
+    width: v.pipe(finiteNumberSchema, v.minValue(Number.MIN_VALUE)),
+    height: v.pipe(finiteNumberSchema, v.minValue(Number.MIN_VALUE))
+  }),
+  x: v.optional(svgAxisMapSchema),
+  y: v.optional(svgAxisMapSchema)
+});
+
 const svgDisplaySchema = v.pipe(
   v.strictObject({
     kind: v.literal('svg'),
     markup: svgMarkupSchema,
     chartId: v.optional(chartIdSchema),
     zoom: v.optional(svgZoomMapSchema),
+    marks: v.optional(chartMarksSchema),
+    marksError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))),
+    pick: v.optional(displayPickSchema),
+    pickMap: v.optional(svgPickMapSchema),
     data: v.optional(chartDataSchema),
     dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
   }),
   v.check(
     figure => (figure.chartId === undefined) === (figure.zoom === undefined),
     'A zoomable figure names its retained chart.'
-  )
+  ),
+  v.check(figure => checkHasWholeMarks(figure), 'A chart carries all its marks, or why it carries none.')
 );
 
 export const chartRedrawSchema = v.strictObject({
@@ -101,12 +183,17 @@ export const displayValueSchema = v.variant('kind', [
 
 /** Recorded figures retain their data, never a live retained-chart capability. */
 export const recordedFigureValueSchema = v.variant('kind', [
-  v.strictObject({
-    kind: v.literal('svg'),
-    markup: svgMarkupSchema,
-    data: v.optional(recordedChartDataSchema),
-    dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
-  }),
+  v.pipe(
+    v.strictObject({
+      kind: v.literal('svg'),
+      markup: svgMarkupSchema,
+      marks: v.optional(chartMarksSchema),
+      marksError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))),
+      data: v.optional(recordedChartDataSchema),
+      dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
+    }),
+    v.check(figure => checkHasWholeMarks(figure), 'A chart carries all its marks, or why it carries none.')
+  ),
   v.strictObject({
     ...v.omit(vegaLiteDisplaySchema, ['pick', 'data']).entries,
     data: v.optional(recordedChartDataSchema)
@@ -129,6 +216,12 @@ export const displayFailureSchema = v.picklist(['load', 'draw']);
 export type ChartLimits = v.InferOutput<typeof chartLimitsSchema>;
 
 export type ChartRedraw = v.InferOutput<typeof chartRedrawSchema>;
+
+export type ChartMark = v.InferOutput<typeof chartMarkSchema>;
+
+export type SvgPickMap = v.InferOutput<typeof svgPickMapSchema>;
+
+export type SvgAxisMap = v.InferOutput<typeof svgAxisMapSchema>;
 
 /** A figure a display frame draws: an SVG document, or a Vega-Lite spec. */
 export type FigureValue = v.InferOutput<typeof figureValueSchema>;
@@ -176,7 +269,44 @@ export function computeRecordedDisplay(display: DisplayValue): RecordedDisplayVa
 
 function computeRecordedDrawing(display: FigureValue) {
   if (display.kind === 'svg') {
-    return {kind: display.kind, markup: display.markup};
+    return {
+      kind: display.kind,
+      markup: display.markup,
+      marks: display.marks,
+      marksError: display.marksError
+    };
   }
   return {kind: display.kind, specJson: display.specJson};
+}
+
+function checkHasWholeMarks(figure: {
+  readonly marks?: readonly unknown[] | undefined;
+  readonly marksError?: string | undefined;
+}): boolean {
+  return figure.marks === undefined || figure.marksError === undefined;
+}
+
+/** Counts the marks and totals their lines' text, stopping as soon as either passes its cap. */
+function checkIsWithinMarkCaps(input: unknown): input is readonly unknown[] {
+  if (!Array.isArray(input) || input.length > MAX_CHART_MARKS) {
+    return false;
+  }
+  // A running total, so the pass stops at the first mark past the cap rather than copying every line.
+  let total = 0;
+  for (const mark of input) {
+    total += readLinesLength(mark);
+    if (total > MAX_MARKS_TEXT_LENGTH) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** The text a mark's lines hold, or past every cap for a mark with too many lines or none. */
+function readLinesLength(mark: unknown): number {
+  const lines: unknown = typeof mark === 'object' && mark !== null ? Reflect.get(mark, 'lines') : undefined;
+  if (!Array.isArray(lines) || lines.length > MAX_MARK_LINES) {
+    return Infinity;
+  }
+  return lines.reduce((sum: number, line: unknown) => sum + (typeof line === 'string' ? line.length : 0), 0);
 }

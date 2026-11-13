@@ -10,14 +10,17 @@ the marks, the scales and the order.
   so give it a height and no width. Put its rows in `data.values`, which a mark pick needs: fetch a
   larger table in a TypeScript cell first. Name it for a screen reader with the spec's `description`,
   or its title names it.
+- **TypeScript: Observable Plot.** Import `@observablehq/plot` and pass its figure to
+  `chart(Plot.plot(…), {pick})`. The page adds its colors, hover and tap details, keyboard navigation
+  and **Show data**.
 - **Python: Matplotlib.** `chart(figure, alt=…, zoom=…)` from `typerion.view`, drawn in the page's
   theme. `alt` names it for a screen reader, or its titles do. Altair and Plotly can't draw from Python
   yet.
 - **R:** base, lattice and ggplot2. `typerion::chart(plot, alt = …, width = …, height = …)`.
 
-An Observable Plot figure can't draw yet, though `chart`'s types accept one. For anything else, such
-as a 3D scene, draw with any npm package in a TypeScript view, fed by any language's data. A cell shows
-one face, so a second chart, table or figure in the same cell is an error: put each in its own cell.
+For anything else, such as a 3D scene, draw with any npm package in a TypeScript view, fed by any
+language's data. A cell shows one face, so a second chart, table or figure in the same cell is an
+error: put each in its own cell.
 
 ## A chart is an input
 
@@ -34,6 +37,8 @@ In TypeScript, with `pick`, a reader's pick is the chart's value, in the data's 
 
 `label` names the pick, as a control's label does: `chart(spec, {pick: 'x', label: 'Days'})`. A chart
 in Python can't be picked from yet.
+
+Observable Plot supports `x`, `y`, `xy` and `points`. Its `point` and `color` picks are refused.
 
 ````markdown
 ---
