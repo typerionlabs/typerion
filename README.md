@@ -188,6 +188,9 @@ Put `EARLY_INPUT_SCRIPT` in the page's head to preserve native input across hydr
 Disabling discards pending typing and gestures, including a touch begun before hydration.
 Enabling needs a fresh move and never replays an early move or a value the owner refused.
 
+Losing the window or changing page visibility ends a slider drag. Returning needs a fresh press.
+The same loss releases a dismissed `Toggletip`'s outside-click guard, so the next activation still works.
+
 ## File fields
 
 Pass `isDisabled` to `FileField` while an operation is pending. Choosing, dropping, pasting and Remove

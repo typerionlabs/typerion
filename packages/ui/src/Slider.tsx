@@ -5,6 +5,7 @@ import {useLocale} from 'react-aria-components';
 
 import {useEarlyInput} from '#/earlyInput.ts';
 import {joinUnit} from '#/numberText.ts';
+import {watchPressLoss} from '#/pressLoss.ts';
 import {ResetButton} from '#/ResetButton.tsx';
 import {readThumbPx, useTouchOwnership, useValueText} from '#/sliderInput.ts';
 import {
@@ -165,7 +166,8 @@ function useSliderInput({
   const inputRef = useRef<HTMLInputElement>(null);
   // A finger's drag never makes the input `:active`.
   const [isPressed, setIsPressed] = useState(false);
-  const touchRef = useRef<number | undefined>(undefined);
+  // A retired touch cannot fall back to native input before its real release.
+  const touchRef = useRef<number | 'retired' | undefined>(undefined);
   const releaseRef = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
     if (isDisabled) {
@@ -208,17 +210,23 @@ function useSliderInput({
     releaseRef.current?.();
     setIsPressed(true);
     const input = event.currentTarget;
-    const release = (): void => {
-      window.removeEventListener('pointerup', release);
-      window.removeEventListener('pointercancel', release);
-      releaseRef.current = undefined;
+    const release = (event?: Event): void => {
       const touch = touchRef.current;
-      touchRef.current = undefined;
-      if (touch !== undefined && input.hasPointerCapture(touch)) {
+      const isTouchLoss =
+        typeof touch === 'number' && event !== undefined && !(event instanceof window.PointerEvent);
+      stopWatchingLoss();
+      if (!isTouchLoss) {
+        window.removeEventListener('pointerup', release);
+        window.removeEventListener('pointercancel', release);
+        releaseRef.current = undefined;
+      }
+      touchRef.current = isTouchLoss ? 'retired' : undefined;
+      if (typeof touch === 'number' && input.hasPointerCapture(touch)) {
         input.releasePointerCapture(touch);
       }
       setIsPressed(false);
     };
+    const stopWatchingLoss = watchPressLoss(release);
     releaseRef.current = release;
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);
@@ -239,7 +247,9 @@ function useSliderInput({
     reset,
     onPointerDown,
     clearTouch: (): void => {
-      touchRef.current = undefined;
+      if (touchRef.current !== 'retired') {
+        touchRef.current = undefined;
+      }
     },
     onPointerMove: (event: PointerEvent<HTMLInputElement>): void => {
       if (!isDisabled && touchRef.current === event.pointerId) {

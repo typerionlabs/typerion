@@ -134,9 +134,43 @@ test('under a finger, a drag on the thumb moves the slider, and a swipe that sta
   expect(onChange).not.toHaveBeenCalled();
 });
 
+test('a touch lost to another window stops writing until a fresh touch', async () => {
+  const screen = await render(<KeptSlider />);
+  const input = screen.getByRole('slider', {name: 'Speed'}).element();
+  const start = computePointAlong(input, 0.02);
+  const end = computePointAlong(input, 0.98);
+  const frame = window.frameElement?.getBoundingClientRect();
+  const scale = frame === undefined ? 1 : frame.width / window.innerWidth;
+  const toScreen = (point: {x: number; y: number}) => ({
+    x: (frame?.left ?? 0) + point.x * scale,
+    y: (frame?.top ?? 0) + point.y * scale
+  });
+  try {
+    await cdp().send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [toScreen(start)]});
+    await expect.element(page.elementLocator(input)).toHaveAttribute('data-pressed', '');
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+    await cdp().send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [toScreen(end)]});
+    await expect.element(page.elementLocator(input)).toHaveValue('0');
+    await expect.element(page.elementLocator(input)).not.toHaveAttribute('data-pressed');
+  } finally {
+    await cdp().send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+    window.dispatchEvent(new Event('focus'));
+  }
+
+  await swipeFinger(start, end);
+  await expect.element(page.elementLocator(input)).toHaveValue('10');
+});
+
 /*
  * Helpers.
  */
+
+function KeptSlider() {
+  const [value, setValue] = useState(0);
+  return <Slider {...SPEED} value={value} onChange={setValue} />;
+}
 
 /**
  * A container with room below it, so the page can scroll.

@@ -1,5 +1,5 @@
 import '#/index.css';
-import {useState} from 'react';
+import {act, useState} from 'react';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {cdp, page, userEvent} from 'vitest/browser';
@@ -147,6 +147,36 @@ test('disabling a held drag releases it, and re-enabling needs a new gesture', a
   await releaseMouse(end);
   await expect.element(screen.getByRole('slider', {name: 'Years, low'})).toHaveValue('2');
   await expect.element(screen.getByRole('slider', {name: 'Years, high'})).toHaveValue('6');
+
+  await dragMouse(start, end);
+  await expect.element(screen.getByRole('slider', {name: 'Years, high'})).toHaveValue('9');
+});
+
+test('a drag lost to another window stops writing until a fresh press', async () => {
+  const screen = await render(<KeptRange {...YEARS} />);
+  const track = screen.getByRole('group', {name: 'Years'}).element();
+  const start = computePointAlong(track, 0.2);
+  const end = computePointAlong(track, 0.9);
+  try {
+    await pressMouse(start);
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+    const frame = window.frameElement?.getBoundingClientRect();
+    const scale = frame === undefined ? 1 : frame.width / window.innerWidth;
+    await cdp().send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: (frame?.left ?? 0) + end.x * scale,
+      y: (frame?.top ?? 0) + end.y * scale,
+      button: 'left',
+      buttons: 1
+    });
+    await expect.element(screen.getByRole('slider', {name: 'Years, low'})).toHaveValue('2');
+    await expect.element(screen.getByRole('slider', {name: 'Years, high'})).toHaveValue('6');
+  } finally {
+    await releaseMouse(end);
+    window.dispatchEvent(new Event('focus'));
+  }
 
   await dragMouse(start, end);
   await expect.element(screen.getByRole('slider', {name: 'Years, high'})).toHaveValue('9');

@@ -3,6 +3,7 @@ import type {ReactNode} from 'react';
 import {ButtonContext, TooltipTrigger} from 'react-aria-components';
 
 import {Button} from '#/Button.tsx';
+import {watchPressLoss} from '#/pressLoss.ts';
 import {TOOLTIP_DELAY_MS, useTooltipPopup} from '#/tooltipLoad.ts';
 import {tooltip} from '#styled-system/recipes/index.js';
 
@@ -128,8 +129,8 @@ function dismissOnOutsidePointer(readContainer: () => Element | null, onDismiss:
 }
 
 /**
- * Stops the click that `pointerDown` will produce. The guard lifts on a timer after the pointer ends, so
- * a drag with no click leaves nothing behind to eat the next tap.
+ * Stops the click that `pointerDown` will produce. A normal release waits for that click, while page
+ * loss clears the guard immediately.
  * @sideEffect Registers window listeners that remove themselves.
  */
 function swallowClickOf(pointerDown: PointerEvent): void {
@@ -137,14 +138,22 @@ function swallowClickOf(pointerDown: PointerEvent): void {
     event.stopPropagation();
     event.preventDefault();
   };
-  const release = (event: PointerEvent): void => {
-    if (event.pointerId !== pointerDown.pointerId) {
+  const removeClick = (): void => window.removeEventListener('click', swallow, {capture: true});
+  const release = (event: Event): void => {
+    const isPointerEnd = event instanceof PointerEvent;
+    if (isPointerEnd && event.pointerId !== pointerDown.pointerId) {
       return;
     }
+    stopWatchingLoss();
     window.removeEventListener('pointerup', release, {capture: true});
     window.removeEventListener('pointercancel', release, {capture: true});
-    setTimeout(() => window.removeEventListener('click', swallow, {capture: true}));
+    if (isPointerEnd) {
+      setTimeout(removeClick);
+    } else {
+      removeClick();
+    }
   };
+  const stopWatchingLoss = watchPressLoss(release);
   window.addEventListener('click', swallow, {capture: true});
   window.addEventListener('pointerup', release, {capture: true});
   window.addEventListener('pointercancel', release, {capture: true});

@@ -1,5 +1,5 @@
 import '#/index.css';
-import {Component} from 'react';
+import {act, Component, useState} from 'react';
 import type {ReactNode} from 'react';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -7,6 +7,8 @@ import {userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
 import {Link} from '#/Link.tsx';
+import {NativeButton} from '#/NativeButton.tsx';
+import {computePointAlong, pressMouse, releaseMouse} from '#/pointer.fixture.ts';
 import {Toggletip} from '#/Toggletip.tsx';
 
 /*
@@ -69,6 +71,28 @@ test('the click outside that closes a toggletip does nothing else, then or later
   expect(onPressBehind).not.toHaveBeenCalled();
 });
 
+test('losing an outside-dismiss press to another window does not eat the next native activation', async () => {
+  const screen = await render(<KeptTipPress />);
+  await userEvent.click(screen.getByRole('button', {name: 'New notebook'}));
+  await expect.element(screen.getByRole('tooltip', {includeHidden: true})).toBeVisible();
+  const run = screen.getByRole('button', {name: 'Run'});
+  const point = computePointAlong(run.element(), 0.5);
+  try {
+    await pressMouse(point);
+    await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+    run.element().focus();
+    await expect.element(run).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(screen.getByRole('status', {name: 'Runs'})).toHaveTextContent('1');
+  } finally {
+    await releaseMouse(point);
+    window.dispatchEvent(new Event('focus'));
+  }
+});
+
 test('Escape closes a toggletip a click opened', async () => {
   const screen = await render(
     <Toggletip tip={TIP}>
@@ -111,6 +135,19 @@ test('a toggletip fails loudly around a control it could not describe', async ()
 /*
  * Helpers.
  */
+
+function KeptTipPress() {
+  const [runs, setRuns] = useState(0);
+  return (
+    <>
+      <NativeButton onPress={() => setRuns(current => current + 1)}>Run</NativeButton>
+      <Toggletip tip={TIP}>
+        <Button>New notebook</Button>
+      </Toggletip>
+      <output aria-label="Runs">{runs}</output>
+    </>
+  );
+}
 
 /** Reports what its children throw while rendering, and draws nothing in their place. */
 class Caught extends Component<CaughtProps, {hasError: boolean}> {

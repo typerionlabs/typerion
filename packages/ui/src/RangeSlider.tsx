@@ -1,10 +1,11 @@
 import {formatControlValue} from '@typerionlabs/format/numbers';
-import {useId, useLayoutEffect, useRef, useState} from 'react';
+import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {CSSProperties, PointerEvent, RefObject} from 'react';
 import {useLocale} from 'react-aria-components';
 
 import {useEarlyInput} from '#/earlyInput.ts';
 import {joinUnit} from '#/numberText.ts';
+import {watchPressLoss} from '#/pressLoss.ts';
 import {ResetButton} from '#/ResetButton.tsx';
 import {readThumbPx, useTouchOwnership, useValueText} from '#/sliderInput.ts';
 import {
@@ -50,7 +51,7 @@ export type RangeSliderProps = {
 type End = 'low' | 'high';
 
 /** The pointer dragging a thumb, and the value of the end it leaves where it is. */
-type Drag = {readonly pointerId: number; readonly fixed: number};
+type Drag = {readonly pointerId: number; readonly fixed: number; readonly release: () => void};
 
 /*
  * Components.
@@ -355,23 +356,14 @@ function useThumbDrag({
     return box === undefined ? low : computePointerValue(track, box, readThumbPx(), clientX);
   };
   const endDrag = (): void => {
-    dragRef.current = undefined;
-    setIsDragging(false);
+    dragRef.current?.release();
   };
   useLayoutEffect(() => {
-    if (!isDisabled) {
-      return;
+    if (isDisabled) {
+      dragRef.current?.release();
     }
-    const held = dragRef.current;
-    dragRef.current = undefined;
-    if (held !== undefined) {
-      const element = trackRef.current;
-      if (element?.hasPointerCapture(held.pointerId)) {
-        element.releasePointerCapture(held.pointerId);
-      }
-      setIsDragging(false);
-    }
-  }, [isDisabled, trackRef]);
+  }, [isDisabled]);
+  useEffect(() => () => dragRef.current?.release(), []);
   return {
     isDragging,
     isHeld: (): boolean => dragRef.current !== undefined,
@@ -388,8 +380,20 @@ function useThumbDrag({
           return;
         }
         event.preventDefault();
+        endDrag();
+        const element = event.currentTarget;
+        const pointerId = event.pointerId;
+        const release = (): void => {
+          stopWatchingLoss();
+          dragRef.current = undefined;
+          if (element.hasPointerCapture(pointerId)) {
+            element.releasePointerCapture(pointerId);
+          }
+          setIsDragging(false);
+        };
+        const stopWatchingLoss = watchPressLoss(release);
         const fixed = isLowNearer ? high : low;
-        dragRef.current = {pointerId: event.pointerId, fixed};
+        dragRef.current = {pointerId, fixed, release};
         setIsDragging(true);
         event.currentTarget.setPointerCapture(event.pointerId);
         thumbInput?.focus();
