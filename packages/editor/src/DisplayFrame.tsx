@@ -15,9 +15,9 @@ import type {
   FigureValue,
   FrameTheme
 } from '@typerionlabs/runtime';
-import {Button} from '@typerionlabs/ui';
+import {Button, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
-import type {CSSProperties, RefObject} from 'react';
+import type {CSSProperties} from 'react';
 
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
@@ -30,6 +30,18 @@ import {css} from '#styled-system/css/index.js';
 
 /** How the frame's chart library has loaded: first try, after its one fresh frame, or not at all. */
 type LibraryLoad = 'loading' | 'retried' | 'failed';
+
+type FrameAddress = {
+  readonly sandboxOrigin: string;
+  readonly generation: number;
+  readonly url: string;
+};
+
+type FrameLoad = {
+  readonly frame: HTMLIFrameElement;
+  readonly sandboxOrigin: string;
+  readonly generation: number;
+};
 
 /*
  * Constants.
@@ -68,20 +80,40 @@ export function DisplayFrame({
       }
     | undefined;
 }) {
-  const frameRef = useRef<HTMLIFrameElement>(null);
+  const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
+  const [address, setAddress] = useState<FrameAddress | undefined>(undefined);
+  // The live mount fences queued load events across replacements.
+  const mountedOwner = useRef<FrameLoad | undefined>(undefined);
   // Each fresh frame is a new document, the one way to load a library its last document failed to.
   const [generation, setGeneration] = useState(0);
-  const [isLoaded, setIsLoaded] = useState(false);
+  const isHydrated = useIsHydrated();
+  const isAddressCurrent = address?.sandboxOrigin === sandboxOrigin && address?.generation === generation;
+  if (isHydrated && !isAddressCurrent) {
+    setAddress({
+      sandboxOrigin,
+      generation,
+      url: computeFrameUrl('display', sandboxOrigin, {
+        appOrigin: window.location.origin,
+        theme: readFrameTheme()
+      })
+    });
+  }
+  const [loadedFrame, setLoadedFrame] = useState<FrameLoad | undefined>(undefined);
+  const isLoaded =
+    loadedFrame?.frame === frame &&
+    loadedFrame?.sandboxOrigin === sandboxOrigin &&
+    loadedFrame?.generation === generation;
+  const frameUrl = isHydrated && isAddressCurrent ? address.url : undefined;
   const [height, setHeight] = useState<number | undefined>(undefined);
   // A chart's height follows its width alone, so the editor and a reader share one remembered height.
   const figureRef = useReservedHeight({kind: 'display', mode: 'read', cellName}, RESERVED_HEIGHT, height);
   const [theme, setTheme] = useState<FrameTheme | undefined>(undefined);
   const reloadFrame = (): void => {
-    setIsLoaded(false);
+    setLoadedFrame(undefined);
     setGeneration(current => current + 1);
   };
   const {load, undrawn, retry} = useDisplayFailure({
-    frameRef,
+    frame,
     sandboxOrigin,
     generation,
     display,
@@ -90,17 +122,10 @@ export function DisplayFrame({
 
   useEffect(() => subscribeToFrameTheme(setTheme), []);
 
-  // Each fresh frame loads the display page anew, and reports its own height.
   useEffect(() => {
-    const frame = frameRef.current;
-    // A figure that couldn't draw says so in the frame's place.
     if (frame === null) {
       return undefined;
     }
-    frame.src = computeFrameUrl('display', sandboxOrigin, {
-      appOrigin: window.location.origin,
-      theme: readFrameTheme()
-    });
     const stopHeight = listenForFrameHeight(frame, sandboxOrigin, (reported, {isPending}) => {
       // A box with a height keeps it while the frame draws, such as while a chart library loads, so it
       // doesn't shrink to the empty frame and grow back.
@@ -111,17 +136,16 @@ export function DisplayFrame({
       stopHeight();
       stopShortcuts();
     };
-  }, [sandboxOrigin, generation]);
+  }, [frame, sandboxOrigin, generation]);
 
   useEffect(() => {
-    const frame = frameRef.current;
     if (isLoaded && frame !== null) {
       // A chart's data is the page's to show under it, so the frame gets the drawing alone.
       const {data: _data, dataError: _dataError, ...figure} = display;
       showDisplay(frame, sandboxOrigin, figure, theme ?? readFrameTheme());
     }
-  }, [isLoaded, sandboxOrigin, display, theme]);
-  useChartPicks({frameRef, sandboxOrigin, generation, isLoaded, picking});
+  }, [frame, isLoaded, sandboxOrigin, display, theme]);
+  useChartPicks({frame, sandboxOrigin, generation, isLoaded, picking});
 
   if (undrawn === display) {
     return (
@@ -145,15 +169,40 @@ export function DisplayFrame({
   const frameStyle = {'--frame-height': height === undefined ? undefined : `${height}px`} as CSSProperties;
   return (
     <figure ref={figureRef} className={figure} {...HELD_OUTPUT}>
-      <iframe
-        key={generation}
-        ref={frameRef}
-        className={frameBox}
-        style={frameStyle}
-        sandbox={FRAME_SANDBOX}
-        title={`Figure of cell ${cellName}`}
-        onLoad={() => setIsLoaded(true)}
-      />
+      {frameUrl !== undefined && (
+        <iframe
+          key={`${sandboxOrigin}:${generation}`}
+          ref={node => {
+            if (node === null) {
+              return undefined;
+            }
+            const owner = {frame: node, sandboxOrigin, generation};
+            mountedOwner.current = owner;
+            setFrame(node);
+            return () => {
+              if (mountedOwner.current === owner) {
+                mountedOwner.current = undefined;
+                setFrame(current => (current === node ? null : current));
+              }
+            };
+          }}
+          src={frameUrl}
+          className={frameBox}
+          style={frameStyle}
+          sandbox={FRAME_SANDBOX}
+          title={`Figure of cell ${cellName}`}
+          onLoad={event => {
+            const owner = mountedOwner.current;
+            if (
+              owner?.frame === event.currentTarget &&
+              owner.sandboxOrigin === sandboxOrigin &&
+              owner.generation === generation
+            ) {
+              setLoadedFrame(owner);
+            }
+          }}
+        />
+      )}
       {height === undefined && (
         <p className={placeholder} role="status">
           Loading the figure…
@@ -207,13 +256,13 @@ const problem = css({
 
 /** @sideEffect Subscribes to frame picks and posts the current retained pick. */
 function useChartPicks({
-  frameRef,
+  frame,
   sandboxOrigin,
   generation,
   isLoaded,
   picking
 }: {
-  readonly frameRef: RefObject<HTMLIFrameElement | null>;
+  readonly frame: HTMLIFrameElement | null;
   readonly sandboxOrigin: string;
   readonly generation: number;
   readonly isLoaded: boolean;
@@ -241,29 +290,27 @@ function useChartPicks({
     );
   });
   useEffect(() => {
-    const frame = frameRef.current;
     if (isLoaded && frame !== null && picking !== undefined) {
       showChartPick(frame, sandboxOrigin, picking.control.bindingId, picking.control.value);
     }
-  }, [frameRef, isLoaded, sandboxOrigin, generation, picking]);
+  }, [frame, isLoaded, sandboxOrigin, generation, picking]);
   useEffect(() => {
-    const frame = frameRef.current;
     if (!isLoaded || frame === null || bindingId === undefined) {
       return undefined;
     }
     return subscribeToPicks(frame);
-  }, [frameRef, isLoaded, sandboxOrigin, generation, bindingId]);
+  }, [frame, isLoaded, sandboxOrigin, generation, bindingId]);
 }
 
 /** @sideEffect Owns the failed library's fresh-frame retry and listens for drawing failures. */
 function useDisplayFailure({
-  frameRef,
+  frame,
   sandboxOrigin,
   generation,
   display,
   reloadFrame
 }: {
-  readonly frameRef: RefObject<HTMLIFrameElement | null>;
+  readonly frame: HTMLIFrameElement | null;
   readonly sandboxOrigin: string;
   readonly generation: number;
   readonly display: FigureValue;
@@ -273,7 +320,6 @@ function useDisplayFailure({
   const [undrawn, setUndrawn] = useState<FigureValue | undefined>(undefined);
   const reloadCurrentFrame = useEffectEvent(reloadFrame);
   useEffect(() => {
-    const frame = frameRef.current;
     if (frame === null) {
       return undefined;
     }
@@ -297,7 +343,7 @@ function useDisplayFailure({
       stopListening();
       window.clearTimeout(timer.id);
     };
-  }, [frameRef, sandboxOrigin, generation, display, load]);
+  }, [frame, sandboxOrigin, generation, display, load]);
   return {
     load,
     undrawn,

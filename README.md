@@ -572,6 +572,8 @@ Recorded Plotly figures keep their native JSON, library version and observed dat
 unchanged version-2 format. They carry no live pick binding or table-query handle. A hosted consumer
 must update its schema and renderer before enabling recorded Plotly production.
 
+A figure that cannot draw shows an error. A later valid figure replaces that error and draws normally.
+
 ## Lazy cell execution
 
 `RuntimeHost.run(cells, moduleUrlByPackage, {heldCells: names})` admits the complete notebook while
