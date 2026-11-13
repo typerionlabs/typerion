@@ -154,13 +154,14 @@ function computeCheckedRun({
     return {kind: 'blocked', reason: cranPins.reason};
   }
   const packages = cranPins.pins;
+  const stopped = listStoppedCells(problems);
   const cells = notebook.cells.flatMap((cell): readonly RunCell[] => {
     if (cell.language === 'r') {
       return [{name: cell.name, language: 'r', source: cell.source, packages}];
     }
-    return computeRunCell(cell, built);
+    return computeRunCell(cell, built, stopped);
   });
-  const selection = selectRunCells(notebook, cells, built, listStoppedCells(problems), targets);
+  const selection = selectRunCells(notebook, cells, built, stopped, targets);
   if (selection.kind === 'blocked') {
     return {
       kind: 'blocked',
@@ -267,6 +268,9 @@ function computeSignatures(cells: readonly RunCell[], built: BuiltNotebook): Rea
   };
   return new Map(
     cells.map(cell => {
+      if ('kind' in cell) {
+        return [cell.name, JSON.stringify([cell.kind])] as const;
+      }
       const imported = listRunCellImports(cell)
         .filter(specifier => !specifier.startsWith(CELL_PREFIX))
         .map(readImported);
@@ -309,13 +313,20 @@ function collectClosure(
 }
 
 /** Built SQL retains the same import graph and view shell as other compiled cells. */
-function computeRunCell(cell: Cell, built: BuiltNotebook): readonly RunCell[] {
+function computeRunCell(
+  cell: Cell,
+  built: BuiltNotebook,
+  stopped: ReadonlySet<string>
+): readonly RunCell[] {
   if (cell.language === 'py') {
     return [{name: cell.name, language: 'python', source: cell.source, packages: built.pythonPackages}];
   }
   const javascript = built.javascriptByCell.get(cell.name);
   if (javascript === undefined) {
-    return [];
+    if (!stopped.has(cell.name)) {
+      throw new Error(`Compiled cell ${cell.name} has neither JavaScript nor a run-stopping problem.`);
+    }
+    return [{name: cell.name, kind: 'held', viewShell: cell.shell}];
   }
   if (cell.language === 'sql') {
     return [{name: cell.name, language: 'sql', javascript, viewShell: cell.shell}];

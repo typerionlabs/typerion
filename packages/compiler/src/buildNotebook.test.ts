@@ -341,8 +341,7 @@ describe.shuffle('buildNotebook', () => {
     const result = await buildNotebook(tools, notebook, resolveNode);
 
     expect(listStoppedCells(result.problems)).toEqual(new Set(['broken']));
-    expect(result.built?.javascriptByCell.has('broken')).toBe(false);
-    expect(result.built?.javascriptByCell.get('apart')).toContain('export const apart = 1');
+    expect([...(result.built?.javascriptByCell.keys() ?? [])]).toEqual(['apart']);
   });
 
   it("builds a notebook whose Python cell has a type error, so it runs, but stops a cell that reads a name another doesn't share", async () => {

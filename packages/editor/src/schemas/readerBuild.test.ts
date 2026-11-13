@@ -187,6 +187,10 @@ describe('readReaderBuild', () => {
       'restores controls, which no build does',
       stored => withProgram(stored, cells => cells.map(cell => ({...cell, restoreControls: []})))
     ],
+    [
+      'holds an editor-only non-executable owner',
+      stored => withProgram(stored, cells => cells.map(cell => ({name: cell.name, kind: 'held'})))
+    ],
     ['names one program cell twice', stored => withProgram(stored, cells => [...cells, cells[0]])],
     ['holds prose for a cell its notebook lacks', stored => withRenamedEntry(stored, 'text')],
     ['holds sources for a cell its notebook lacks', stored => withRenamedEntry(stored, 'sources')],

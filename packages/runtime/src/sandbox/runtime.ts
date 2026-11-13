@@ -132,7 +132,8 @@ type CellStep = RunCell & {readonly cellImports: readonly string[] | undefined} 
       }
   );
 
-type TypeScriptStep = Exclude<CellStep, LaneCell>;
+type ExecutableStep = Exclude<CellStep, {readonly kind: 'held'}>;
+type TypeScriptStep = Exclude<ExecutableStep, LaneCell>;
 
 type ImportedCellModule = {
   readonly namespace: Readonly<Record<string, unknown>>;
@@ -1328,6 +1329,11 @@ function prepareInitialSteps(names: readonly string[]): void {
 
 /** @sideEffect Recomputes only the dependency closure affected by initial admission holds. */
 function refreshHeldCells(): void {
+  for (const step of notebook.steps) {
+    if ('kind' in step) {
+      heldCells.add(step.name);
+    }
+  }
   let blocked: ReadonlySet<string> = NO_HELD_CELLS;
   if (heldCells.size > 0) {
     const causes = new Map<string, RerunCause>();
@@ -1508,14 +1514,18 @@ async function runSteps(runId: number, steps: readonly CellStep[]): Promise<void
     notebook.blockedCells.size === 0 ? steps : steps.filter(step => !notebook.blockedCells.has(step.name));
   const endedByCell = new Map<string, Promise<void>>();
   const laneTails = new Map<CellLanguage, Promise<void>>();
-  const ended = admitted.map(step => {
+  const ended: Promise<void>[] = [];
+  for (const step of admitted) {
+    if ('kind' in step) {
+      continue;
+    }
     const language = readLanguage(step);
     const waits = (step.cellImports ?? []).flatMap(name => endedByCell.get(name) ?? []);
     const stepEnded = Promise.all([laneTails.get(language), ...waits]).then(() => runStep(runId, step));
     endedByCell.set(step.name, stepEnded);
     laneTails.set(language, stepEnded);
-    return stepEnded;
-  });
+    ended.push(stepEnded);
+  }
   await Promise.all(ended);
 }
 
@@ -1524,7 +1534,7 @@ async function runSteps(runId: number, steps: readonly CellStep[]): Promise<void
  * inputs.
  * @sideEffect Runs the cell, or skips it, and posts its result.
  */
-async function runStep(runId: number, step: CellStep): Promise<void> {
+async function runStep(runId: number, step: ExecutableStep): Promise<void> {
   if (!notebook.steps.includes(step)) {
     return;
   }
@@ -1550,7 +1560,7 @@ async function runStep(runId: number, step: CellStep): Promise<void> {
   });
 }
 
-function readLanguage(step: CellStep): CellLanguage {
+function readLanguage(step: ExecutableStep): CellLanguage {
   return 'language' in step ? step.language : 'typescript';
 }
 
@@ -1559,7 +1569,7 @@ function readLanguage(step: CellStep): CellLanguage {
  * before its code runs, which renders into it.
  * @sideEffect Mounts the cell's view, evaluates the cell, and posts its result.
  */
-async function runCell(runId: number, step: CellStep): Promise<StepOutcome> {
+async function runCell(runId: number, step: ExecutableStep): Promise<StepOutcome> {
   const {name} = step;
   beginCellStep(runId, step);
   if ('source' in step) {
@@ -1586,7 +1596,7 @@ async function runCell(runId: number, step: CellStep): Promise<StepOutcome> {
 }
 
 /** @sideEffect Retires the previous run, announces the step, and restores its controls. */
-function beginCellStep(runId: number, step: CellStep): void {
+function beginCellStep(runId: number, step: ExecutableStep): void {
   const {name} = step;
   const previous = runByCell.get(name);
   if (previous?.language !== readLanguage(step)) {
@@ -1606,6 +1616,9 @@ function computeStep(
   names: ReadonlySet<string>,
   captured: CapturedExecution | undefined
 ): CellStep {
+  if ('kind' in cell) {
+    return {...cell, cellImports: NO_CELL_NAMES};
+  }
   if (captured !== undefined) {
     return computeCapturedStep(cell, captured);
   }
@@ -1673,6 +1686,12 @@ function readCapturedRootImports(graph: CapturedGraph): Map<string, readonly Typ
     const expected = graph.dependencies.importsByCell[cell.name];
     if (expected === undefined) {
       throw new Error(`Captured root ${cell.name} has no import metadata.`);
+    }
+    if ('kind' in cell) {
+      if (expected.length > 0) {
+        throw new Error(`Held cell ${cell.name} cannot declare executable imports.`);
+      }
+      continue;
     }
     if ('source' in cell) {
       checkCapturedImportNames(cell.name, expected, listNativeImports(cell.source, cell.language));
@@ -2143,7 +2162,7 @@ function readRDependencyOrigins(pending: string[]): readonly string[] {
   const origins: string[] = [];
   for (const name of pending) {
     const dependency = readUnseenDependency(name, steps, seen);
-    if (dependency === undefined) {
+    if (dependency === undefined || 'kind' in dependency) {
       continue;
     }
     if (readLanguage(dependency) === 'r') {
@@ -2282,7 +2301,7 @@ function loseWorkerState(cellsInWorker: Set<string>, endedBy: string | undefined
 /** @sideEffect Stops the cell in whichever lane is running it. */
 function stopLaneCell(cellName: string): void {
   const step = notebook.steps.find(candidate => candidate.name === cellName);
-  if (step === undefined) {
+  if (step === undefined || 'kind' in step) {
     return;
   }
   if ('javascript' in step) {

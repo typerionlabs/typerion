@@ -152,6 +152,7 @@ const programSchema = v.strictObject({
   // A build never restores a reader's controls, and their snapshots aren't plain JSON.
   cells: v.pipe(
     runCellsSchema,
+    v.check(cells => cells.every(cell => !('kind' in cell)), 'contains only executable cells.'),
     v.check(cells => cells.every(cell => !('restoreControls' in cell)), 'restores no controls.')
   ),
   moduleUrlByPackage: recordOf(v.string()),

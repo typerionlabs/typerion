@@ -114,6 +114,24 @@ describe('initial lazy cells', () => {
     }
   });
 
+  test('a non-executable owner carries metadata but can never smuggle in a body', () => {
+    const owner = {
+      name: 'deferred',
+      kind: 'held',
+      viewShell: {html: '<p>Prior drawing</p>', css: ''}
+    };
+    expect(v.safeParse(hostMessageSchema, {...message, cells: [owner]}).success).toBe(true);
+    for (const body of [
+      {javascript: ''},
+      {source: 'answer = 7'},
+      {language: 'python', source: 'answer = 7'},
+      {language: 'sql', javascript: ''}
+    ]) {
+      expect(v.safeParse(hostMessageSchema, {...message, cells: [{...owner, ...body}]}).success).toBe(false);
+    }
+    expect(v.safeParse(hostMessageSchema, {...message, cells: [{name: 'deferred'}]}).success).toBe(false);
+  });
+
   test('refuses an over-cap hold before reading its first name', () => {
     const heldCells = Array.from({length: MAX_DROP_CELLS + 1}, () => 'deferred');
     Object.defineProperty(heldCells, 0, {

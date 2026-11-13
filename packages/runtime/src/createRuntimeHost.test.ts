@@ -1784,6 +1784,99 @@ export const retained = window.parent[${viewName}].document.querySelector('[data
     expect(runtime.messages.flatMap(message => readExport(message, 'after', 'stops') ?? [])).toEqual(['2']);
   });
 
+  test('a non-executable owner retains live state through admission, start, signal and remount until repair or removal', async () => {
+    const runtime = startRuntime();
+    const frame = await addViewFrame('kept', 'light');
+    const driver = {
+      name: 'driver',
+      javascript: `import {slider} from 'typerion:input';
+export const input = slider({min: 0, max: 10, value: 1});`
+    };
+    const kept = {
+      name: 'kept',
+      javascript: `import {input} from 'cell:driver';
+import {slider} from 'typerion:input';
+import {effect} from 'typerion:signal';
+import {view} from 'typerion:view';
+globalThis.ownerCounts ??= {bodies: 0, effects: 0, stops: 0};
+input.get();
+export const paint = ++globalThis.ownerCounts.bodies;
+export const local = slider({min: 0, max: 20, value: 5});
+local.get();
+view.textContent = 'Drawing ' + paint;
+effect(() => { local.get(); globalThis.ownerCounts.effects += 1; });
+effect(() => () => { globalThis.ownerCounts.stops += 1; });`,
+      viewShell: {html: '<div data-view></div>', css: ''}
+    };
+    const picker = readFixture('tables').find(cell => cell.name === 'picker')!;
+    const reader = {
+      name: 'reader',
+      javascript: `import {local} from 'cell:kept';
+import {picked} from 'cell:picker';
+export const result = local.get() + ':' + picked.get().map(row => row.name).join(',');`
+    };
+    await runAndWait(runtime, [driver, kept, picker, reader]);
+    runtime.host.setControl('kept', 0, 9);
+    runtime.host.setTableSelection('picker', ['Mars'], 1);
+    await runtime.waitFor(message => readExport(message, 'reader', 'result') === '"9:Mars"');
+    const query = {
+      search: '',
+      filters: [],
+      sorting: [],
+      pageIndex: 0,
+      pageSize: 3,
+      withPicks: true as const
+    };
+    const pickedBefore = await runtime.host.queryTable('picker', query);
+    const owner: RunCell = {name: 'kept', kind: 'held', viewShell: kept.viewShell};
+    const heldPicker: RunCell = {name: 'picker', kind: 'held'};
+    const viewName = JSON.stringify(computeViewFrameName('kept'));
+    const probe = {
+      name: 'probe',
+      javascript: `export const bodies = globalThis.ownerCounts.bodies;
+export const effects = globalThis.ownerCounts.effects;
+export const stops = globalThis.ownerCounts.stops;
+export const drawing = window.parent[${viewName}].document.querySelector('[data-view]').textContent;`
+    };
+    const since = runtime.messages.length;
+    const held = await runAndWait(runtime, [driver, owner, heldPicker, reader, probe]);
+    const bodiesBefore = held.flatMap(message => readExport(message, 'probe', 'bodies') ?? []);
+    const effectsBefore = held.flatMap(message => readExport(message, 'probe', 'effects') ?? []);
+    runtime.host.startCells(['kept', 'picker', 'reader']);
+    runtime.host.remountViews(['kept']);
+    runtime.host.setControl('kept', 0, 11);
+    const after = await runAndWait(runtime, [driver, owner, heldPicker, reader, probe]);
+
+    expect(await runtime.host.queryTable('picker', query)).toEqual(pickedBefore);
+    expect(after.flatMap(message => readExport(message, 'probe', 'bodies') ?? [])).toEqual(bodiesBefore);
+    expect(after.flatMap(message => readExport(message, 'probe', 'stops') ?? [])).toEqual(['1']);
+    expect(after.flatMap(message => readExport(message, 'probe', 'drawing') ?? [])).toEqual(['"Drawing 2"']);
+    expect(Number(after.flatMap(message => readExport(message, 'probe', 'effects') ?? [])[0])).toBe(
+      Number(effectsBefore[0]) + 1
+    );
+    expect(
+      runtime.messages
+        .slice(since)
+        .filter(
+          message => message.type === 'cell-started' && ['kept', 'picker', 'reader'].includes(message.name)
+        )
+    ).toEqual([]);
+    expect(frame.isConnected).toBe(true);
+
+    const repaired = await runAndWait(runtime, [driver, kept, picker, reader, probe]);
+    expect(repaired.flatMap(message => readExport(message, 'reader', 'result') ?? [])).toEqual(['"11:Mars"']);
+    expect(repaired.flatMap(message => readExport(message, 'probe', 'bodies') ?? [])).toEqual(['3']);
+    expect(repaired.flatMap(message => readExport(message, 'probe', 'stops') ?? [])).toEqual(['2']);
+    expect(repaired.flatMap(message => readExport(message, 'probe', 'drawing') ?? [])).toEqual(['"Drawing 3"']);
+
+    await runAndWait(runtime, [driver, owner, heldPicker, reader]);
+    runtime.host.dropCells(['kept', 'picker', 'reader']);
+    const reused = await runAndWait(runtime, [driver, kept, picker, reader, probe]);
+    expect(reused.flatMap(message => readExport(message, 'reader', 'result') ?? [])).toEqual(['"5:"']);
+    expect(reused.flatMap(message => readExport(message, 'probe', 'bodies') ?? [])).toEqual(['4']);
+    expect(reused.flatMap(message => readExport(message, 'probe', 'stops') ?? [])).toEqual(['3']);
+  });
+
   test('retired theme references cannot own a replacement frame or restore its controls and picks', async () => {
     const runtime = startRuntime();
     const oldFrame = await addViewFrame('view', 'light');

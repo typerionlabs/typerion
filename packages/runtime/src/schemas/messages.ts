@@ -257,7 +257,19 @@ const rCellSchema = v.strictObject({
   packages: v.optional(cranPinsSchema)
 });
 
-const runCellSchema = v.union([typeScriptCellSchema, pythonCellSchema, rCellSchema, sqlCellSchema]);
+/** Retains an owner's last run without supplying a body that any admission path could execute. */
+const heldCellSchema = v.strictObject({
+  ...codeCellMetadataSchema.entries,
+  kind: v.literal('held')
+});
+
+const runCellSchema = v.union([
+  typeScriptCellSchema,
+  pythonCellSchema,
+  rCellSchema,
+  sqlCellSchema,
+  heldCellSchema
+]);
 
 export const runCellsSchema = v.pipe(
   v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_DROP_CELLS),
