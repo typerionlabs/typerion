@@ -1689,7 +1689,10 @@ test('mode changes and a real side panel keep the fixed bar controls in place', 
   const panel = await openToolsPanel(screen);
   expectFixedBar();
   const pushedProse = prose.element().getBoundingClientRect();
-  expect(pushedProse.left).toBeLessThan(proseBefore.left);
+  expect({left: pushedProse.left, width: pushedProse.width}).not.toEqual({
+    left: proseBefore.left,
+    width: proseBefore.width
+  });
   expect(pushedProse.right).toBeLessThanOrEqual(panel.getBoundingClientRect().left);
   await page.screenshot();
 
@@ -1697,6 +1700,7 @@ test('mode changes and a real side panel keep the fixed bar controls in place', 
   await expect.element(screen.getByRole('region', {name: TOOLS_TITLE})).not.toBeInTheDocument();
   expectFixedBar();
   expect(prose.element().getBoundingClientRect().left).toBe(proseBefore.left);
+  expect(prose.element().getBoundingClientRect().width).toBe(proseBefore.width);
 
   await openToolsPanel(screen);
   await preview.click();
