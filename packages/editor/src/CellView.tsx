@@ -387,7 +387,7 @@ function CellHeader({
       <CellMenu
         cellName={cellName}
         actions={authoring.actions}
-        dataActions={language === 'data' ? (dataActions ?? 'loading') : undefined}
+        dataActions={computeDataMenuActions(language, dataActions)}
         notebookExports={notebookExports}
       />
       {isStoppable && (
@@ -832,6 +832,16 @@ const valuePreview = css({
 /*
  * Helpers.
  */
+
+function computeDataMenuActions(
+  language: CellLanguage,
+  dataActions: DataGridActions | undefined
+): DataGridActions | 'loading' | undefined {
+  if (language !== 'data') {
+    return undefined;
+  }
+  return dataActions ?? 'loading';
+}
 
 /** The badge on the cell whose exports are the notebook's, and nothing on any other. */
 function renderExportsMarker(names: readonly string[] | undefined): ReactNode {
