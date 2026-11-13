@@ -1,4 +1,5 @@
 import {expect, test} from '@playwright/test';
+import * as v from 'valibot';
 
 import {choosePreview, openNotebookText, waitForHydration} from './page.fixture.ts';
 
@@ -39,6 +40,15 @@ This section has its own place in a long notebook.
 A reload keeps the same logical cell even before the editors finish mounting.
 `
 ).join('\n')}`;
+
+/*
+ * Schemas.
+ */
+
+const savedPlaceSchema = v.strictObject({
+  cellName: v.string(),
+  offset: v.pipe(v.number(), v.finite())
+});
 
 /*
  * Tests.
@@ -115,19 +125,11 @@ function readSavedPlace(read: NativePlaceRead | undefined, expectedKey: string) 
   if (read === undefined || read.key !== expectedKey) {
     throw new Error('The app did not read the opened draft’s saved place.');
   }
-  const value: unknown = JSON.parse(read.value);
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    !('cellName' in value) ||
-    typeof value.cellName !== 'string' ||
-    !('offset' in value) ||
-    typeof value.offset !== 'number' ||
-    !Number.isFinite(value.offset)
-  ) {
+  const saved = v.safeParse(savedPlaceSchema, JSON.parse(read.value));
+  if (!saved.success) {
     throw new Error('The app read no finite logical cell position.');
   }
-  return {cellName: value.cellName, offset: value.offset};
+  return saved.output;
 }
 
 /** @sideEffect Observes the app's own native read without adding a storage read. */
