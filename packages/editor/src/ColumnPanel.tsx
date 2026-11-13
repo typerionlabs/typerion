@@ -80,7 +80,9 @@ export function ColumnPanel({
         aria-pressed={isFrozen}
         onPress={event => {
           // Safari leaves a pressed button unfocused, which would take Escape out of the panel.
-          event.target.focus();
+          if (event.target instanceof HTMLElement) {
+            event.target.focus();
+          }
           onFreeze(isFrozen ? 'free' : 'frozen');
         }}
       >
