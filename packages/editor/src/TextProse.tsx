@@ -599,6 +599,11 @@ const prose = css({
     borderColor: 'border',
     paddingInlineStart: 'control.inline'
   },
+  // Deeper quotes must leave a phone's remaining text column readable.
+  '& blockquote blockquote blockquote blockquote': {
+    paddingInlineStart: 'none',
+    borderInlineStartWidth: 'none'
+  },
   '& table': {display: 'block', overflowX: 'auto', borderCollapse: 'collapse'},
   '& th, & td': {padding: 'field.block', borderWidth: 'control', borderStyle: 'solid', borderColor: 'border'},
   '& .live-value': {fontVariantNumeric: 'tabular-nums', whiteSpace: 'pre-wrap'},
@@ -609,5 +614,7 @@ const prose = css({
   '& img': {maxWidth: 'fill', height: 'auto'},
   '& ol.notes': {color: 'text.muted', paddingInlineStart: 'control.inline'},
   '& .katex-display': {overflowX: 'auto', overflowY: 'hidden'},
+  // A single math box cannot break across lines.
+  '& :is(p, li):has(.katex)': {overflowX: 'auto', overflowY: 'hidden'},
   _highContrast: {'& .diagram': {borderWidth: 'control', borderStyle: 'solid', borderColor: 'text'}}
 });

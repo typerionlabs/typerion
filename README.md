@@ -220,6 +220,8 @@ Retirement stops its subscriptions and makes retained `display` functions reject
 Markdown cells show prose with live expressions such as `${cell.code.count}`. Edit opens the source
 and its preview; Done returns to prose. Editing keeps values matched by expression and occurrence
 until the next run supplies replacements.
+On narrow screens, long words wrap, deep quotes stop indenting after three levels, and wide formulas
+scroll within their paragraph or list item.
 
 Use `$…$` or `$$…$$` for formulas, `[^note]` with a `[^note]: …` definition for static notes, and
 `[@source]` for citations. Edit the notebook's BibTeX in Sources after its cells. Activate a citation
