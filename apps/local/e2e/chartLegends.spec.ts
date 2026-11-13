@@ -118,9 +118,7 @@ async function openPreview(page: Page): Promise<void> {
 }
 
 /**
- * Clicks or taps a legend entry where a reader would. Vega's legend text takes no pointer of its own,
- * so the chart's SVG receives the press there, which Playwright's own checks would refuse. A press with
- * `page.mouse` at the label's center is the same input.
+ * Vega's legend text leaves pointer input to the chart's SVG.
  * @sideEffect Picks on the chart.
  */
 async function pickLegend(page: Page, label: string, mode: 'add' | 'replace'): Promise<void> {
@@ -135,7 +133,19 @@ async function pickLegend(page: Page, label: string, mode: 'add' | 'replace'): P
     await entry.tap({force: true, modifiers: [...modifiers]});
     return;
   }
-  await entry.click({force: true, modifiers: [...modifiers]});
+  const svg = frame.locator('[data-display] > svg');
+  const entryBox = await entry.boundingBox();
+  const svgBox = await svg.boundingBox();
+  if (entryBox === null || svgBox === null) {
+    throw new Error('The legend entry or its SVG has no bounds.');
+  }
+  await svg.click({
+    position: {
+      x: entryBox.x + entryBox.width / 2 - svgBox.x,
+      y: entryBox.y + entryBox.height / 2 - svgBox.y
+    },
+    modifiers: [...modifiers]
+  });
 }
 
 async function expectPicked(page: Page, pills: readonly string[], rows: readonly string[]): Promise<void> {
