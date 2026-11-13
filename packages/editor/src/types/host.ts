@@ -130,6 +130,12 @@ export type NotebookStore = {
   readonly readFile: (id: string, version: string, sha256: string) => Promise<FileAnswer>;
 };
 
+/** A copy's creation store and destination, captured before its asynchronous preparation. */
+export type LibraryCopyTarget = {
+  readonly store: Pick<NotebookStore, 'create'>;
+  readonly navigateToCopy: (id: string) => void;
+};
+
 /** A draft's identity within its store, including when no opening exists. */
 export type DraftIdentity = {
   readonly notebookId: string;

@@ -818,6 +818,11 @@ scripts. The local app connects these to its router and `ScriptOnce`. Route chan
 drawer without changing the saved desktop choice. An import that finishes after navigation cannot take
 over the new page.
 
+`LibraryPage.captureCopyTarget` optionally captures a `LibraryCopyTarget` synchronously for each
+**Edit a copy** action, before its lazy parser loads. The target supplies only a creation store and
+`navigateToCopy(id)`. Omitting it pins the current host store, edit path and navigation for that copy.
+Creation and navigation failures use the existing copy error.
+
 `AppShell` owns the sidebar; `PageFrame` owns the page's single main landmark, title and actions.
 Its optional `status` sits after the title menu; a draft fills it with whether its edits are saved and
 when it was last edited, which folds by the bar's width and never hides a failure.

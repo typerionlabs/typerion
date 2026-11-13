@@ -30,6 +30,7 @@ const WEBKIT_SUITES = [
 /** These suites must work without browser globals, including the file-naming helper. */
 const NODE_SUITES = [
   'src/DraftPage.test.tsx',
+  'src/LibraryPage.test.tsx',
   'src/dataGrid.test.ts',
   'src/gridVim.test.ts',
   'src/dotWorkerClient.test.ts',

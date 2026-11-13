@@ -9,6 +9,7 @@ import {NotebookReader} from '#/NotebookReader.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
 import type {ReaderBuildReading} from '#/schemas/readerBuild.ts';
+import type {EditorHost, LibraryCopyTarget} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -46,14 +47,19 @@ export type LibraryPageArticle =
  */
 export function LibraryPage({
   article,
-  sandboxOrigin
+  sandboxOrigin,
+  captureCopyTarget
 }: {
   readonly article: LibraryPageArticle;
   /** The sandbox the article's cells run in. */
   readonly sandboxOrigin: string;
+  /** Captures the copy's store and destination synchronously when the reader chooses Edit a copy. */
+  readonly captureCopyTarget?: () => LibraryCopyTarget;
 }) {
   if (article.kind === 'notebook') {
-    return <NotebookPage article={article} sandboxOrigin={sandboxOrigin} />;
+    return (
+      <NotebookPage article={article} sandboxOrigin={sandboxOrigin} captureCopyTarget={captureCopyTarget} />
+    );
   }
   return (
     <PageFrame title={article.title} heading={<PageHeading title={article.title} lede={article.summary} />}>
@@ -65,20 +71,23 @@ export function LibraryPage({
 /** A notebook as an article, which draws its own title and summary, as every reader does. */
 function NotebookPage({
   article,
-  sandboxOrigin
+  sandboxOrigin,
+  captureCopyTarget
 }: {
   readonly article: Extract<LibraryPageArticle, {kind: 'notebook'}>;
   readonly sandboxOrigin: string;
+  readonly captureCopyTarget: (() => LibraryCopyTarget) | undefined;
 }) {
   const {host} = useApp();
   const [copying, setCopying] = useState<{isPending: boolean; problem?: string}>({isPending: false});
   const editCopy = async (): Promise<void> => {
     setCopying({isPending: true});
     try {
+      const target = captureCopyTarget === undefined ? captureHostCopyTarget(host) : captureCopyTarget();
       // Reading the notebook file loads its YAML and TOML parsers, which only a copy needs.
       const {computeNotebookCopy} = await import('#/notebookCopy.ts');
-      const {id} = await host.store.create(computeNotebookCopy(article.text));
-      host.navigate(host.paths.edit(id));
+      const {id} = await target.store.create(computeNotebookCopy(article.text));
+      target.navigateToCopy(id);
     } catch (error) {
       setCopying({
         isPending: false,
@@ -132,3 +141,12 @@ export function ArticleReading({
  */
 
 const problem = css({fontSize: 'note', color: 'danger'});
+
+/*
+ * Helpers.
+ */
+
+/** Pins the store and routing functions before asynchronous copy preparation. */
+function captureHostCopyTarget({store, navigate, paths: {edit}}: EditorHost): LibraryCopyTarget {
+  return {store, navigateToCopy: id => navigate(edit(id))};
+}
