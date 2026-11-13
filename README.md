@@ -315,6 +315,9 @@ controlled value, including a cleared field, and retires the captured value afte
 Controls disabled at hydration discard captured input, so enabling them needs a fresh interaction.
 A native button also stops replay if adopting an earlier press disables it.
 
+`TextField` puts its label above the field by default. Set `labelPlacement="inline"` to place it beside
+a shrinkable input. Descriptions and errors stay below both.
+
 For a standalone reader, prepare the exact notebook and its real compiler build with
 `prepareNotebookReader` from `@typerionlabs/editor/reader/prepare` at the build or server boundary.
 Pass the trusted result to `NotebookReader` from `@typerionlabs/editor/reader`; it needs no editor
@@ -684,6 +687,10 @@ Spreadsheet clipboard parsing keeps line breaks inside quoted fields and column 
 Output tables give blank or whitespace-only headers distinct numbered labels in their sort and filter
 controls. The labels avoid collisions with authored names. Column names, query keys and saved data stay
 unchanged, and nonblank headers keep their authored labels.
+
+Open a column's options to filter, freeze or hide it. Frozen columns move to the start and stay visible
+while the table scrolls. Show all restores hidden columns, including their frozen placement. The last
+visible column cannot be hidden.
 
 Unwritten SQL cells keep their declared column types on empty rows without loading the SQL engine.
 
