@@ -119,6 +119,7 @@ A lean single-export file needs no sections. Leave a blank line before and after
   Constants., Tests., Helpers. A module that needs both a Node and a browser suite adds
   `{module}.browser.test.ts` beside it. A module with no logic of its own (re-exports, types, config) needs
   none. Behavior tested at a higher layer still gets a unit test when its logic can fail on its own.
+- A module's touch suite uses `{module}.touch.test.tsx` in a browser that starts as a touch screen.
 - **Test support** shared across suites is `{name}.fixture.ts`, colocated with its domain.
 
 ## Comments
