@@ -8,6 +8,8 @@ import {queryServerElement, renderOnServer} from '#/hydration.fixture.tsx';
 import {computePointAlong, swipeFinger} from '#/pointer.fixture.ts';
 import {Slider} from '#/Slider.tsx';
 import type {SliderProps} from '#/Slider.tsx';
+import {readThumbPx} from '#/sliderInput.ts';
+import {SLIDER_VARS} from '#/theme/controlVars.ts';
 
 /*
  * Constants.
@@ -27,6 +29,7 @@ const SPEED: SliderProps = {
 /** Far enough for any browser to take a swipe as a scroll. */
 const SWIPE_PX = 120;
 const TOUCH_TARGET_PX = 44;
+const THUMB_NUDGE_PX = 4;
 
 /*
  * Tests.
@@ -161,6 +164,34 @@ test('a touch lost to another window stops writing until a fresh touch', async (
 
   await swipeFinger(start, end);
   await expect.element(page.elementLocator(input)).toHaveValue('10');
+});
+
+// The input's computed halo exposes the thumb's paint while native thumb styles remain opaque.
+test('a finger rings the thumb while dragging and leaves no hover ring after release', async () => {
+  const screen = await render(<KeptSlider />);
+  await document.fonts.ready;
+  const input = screen.getByRole('slider', {name: 'Speed'}).element();
+  const box = input.getBoundingClientRect();
+  const frame = window.frameElement?.getBoundingClientRect();
+  const scale = frame === undefined ? 1 : frame.width / window.innerWidth;
+  const start = {
+    x: (frame?.left ?? 0) + (box.left + readThumbPx() / 2) * scale,
+    y: (frame?.top ?? 0) + (box.top + box.height / 2) * scale
+  };
+  const readShadow = () => getComputedStyle(input).getPropertyValue(SLIDER_VARS.halo);
+  const rest = readShadow();
+
+  try {
+    await cdp().send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [start]});
+    await cdp().send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{x: start.x + THUMB_NUDGE_PX * scale, y: start.y}]
+    });
+    await expect.poll(readShadow).not.toBe(rest);
+  } finally {
+    await cdp().send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+  }
+  await expect.poll(readShadow).toBe(rest);
 });
 
 /*
