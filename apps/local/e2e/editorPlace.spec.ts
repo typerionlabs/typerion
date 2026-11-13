@@ -173,6 +173,7 @@ function installPlaceProbe({
   }
   const setItem = Storage.prototype.setItem;
   const removeItem = Storage.prototype.removeItem;
+  const getItem = Storage.prototype.getItem;
   const scrollTo = window.scrollTo;
   Storage.prototype.setItem = function (this: Storage, key, value): void {
     if (typeof key !== 'string' || !key.startsWith(storagePrefix)) {
@@ -186,6 +187,12 @@ function installPlaceProbe({
     }
     observe('consume', removeItem, this, [key]);
   };
+  Storage.prototype.getItem = function (this: Storage, key): string | null {
+    if (typeof key !== 'string' || !key.startsWith(storagePrefix)) {
+      return getItem.call(this, key);
+    }
+    return observe('read', getItem, this, [key]);
+  };
   window.scrollTo = function (
     this: Window,
     ...args: [options?: ScrollToOptions] | [x: number, y: number]
@@ -194,24 +201,26 @@ function installPlaceProbe({
   };
 
   /** @sideEffect Calls the original browser method and records its boundaries. */
-  function observe(
-    operation: 'save' | 'consume' | 'scroll',
-    method: (...args: never[]) => void,
+  function observe<Result>(
+    operation: 'save' | 'consume' | 'scroll' | 'read',
+    method: (...args: never[]) => Result,
     receiver: Storage | Window,
     args: readonly unknown[]
-  ): void {
+  ): Result {
     emit(`${operation}-before`, args);
+    let result: Result;
     try {
-      Reflect.apply(method, receiver, args);
+      result = Reflect.apply(method, receiver, args) as Result;
     } catch (error) {
       emit(`${operation}-threw`, args, error);
       throw error;
     }
-    emit(`${operation}-after`, args);
+    emit(`${operation}-after`, args, undefined, result);
+    return result;
   }
 
   /** @sideEffect Reads layout and emits bounded diagnostic events. */
-  function emit(phase: string, args: readonly unknown[], error?: unknown): void {
+  function emit(phase: string, args: readonly unknown[], error?: unknown, result?: unknown): void {
     try {
       const cell = document.getElementById(targetId);
       const box = cell?.getBoundingClientRect();
@@ -236,7 +245,8 @@ function installPlaceProbe({
           fonts: document.fonts.status,
           dpr: window.devicePixelRatio,
           viewport: {width: window.innerWidth, height: window.innerHeight},
-          error: error instanceof Error ? error.name : undefined
+          error: error instanceof Error ? error.name : undefined,
+          result: typeof result === 'string' ? result.slice(0, maxStringLength) : result
         })}`
       );
     } catch {
