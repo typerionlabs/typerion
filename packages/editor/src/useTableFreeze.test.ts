@@ -6,7 +6,10 @@ import {computeFrozenColumns} from '#/useTableFreeze.ts';
  * Constants.
  */
 
-const COLUMNS = ['name', 'mass', 'radius', 'moons'].map((name, index) => ({column: {name}, index}));
+const COLUMNS = ['name', 'mass', 'radius', 'moons'].map((name, index) => ({
+  column: {name, align: 'start' as const},
+  index
+}));
 
 /*
  * Tests.
@@ -27,7 +30,10 @@ test('pins keep reader order and original value indices while other columns keep
 
 test('hiding a pin takes no offset, and showing it restores its pin order without losing its values', () => {
   const pins = ['radius', 'mass'];
-  const hidden = computeFrozenColumns(COLUMNS.filter(({column}) => column.name !== 'radius'), pins);
+  const hidden = computeFrozenColumns(
+    COLUMNS.filter(({column}) => column.name !== 'radius'),
+    pins
+  );
 
   expect(hidden.frozen).toEqual(['mass']);
   expect(hidden.columns.map(({index}) => index)).toEqual([1, 0, 3]);

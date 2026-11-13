@@ -263,11 +263,7 @@ function ShapedTable({
         freeze={freeze}
         onFilter={setFilter}
       />
-      <div
-        ref={scrollRef}
-        className={tableScroll}
-        aria-busy={shown.isBusy}
-      >
+      <div ref={scrollRef} className={tableScroll} aria-busy={shown.isBusy}>
         <PickGroup
           table={table}
           selectionMode={selectionMode}
@@ -702,11 +698,7 @@ function TableRows({
               </td>
             )}
             {columns.map(({column, index}, position) => (
-              <td
-                key={column.name}
-                data-align={column.align}
-                {...readFrozenCell(freeze, position, mode)}
-              >
+              <td key={column.name} data-align={column.align} {...readFrozenCell(freeze, position, mode)}>
                 {column.align === 'end' ? localizeNumberText(row[index] ?? '', locale) : row[index]}
               </td>
             ))}
@@ -1450,4 +1442,3 @@ function useColumnOptions(table: TableDisplay, label: string): ColumnOptions {
     label
   };
 }
-

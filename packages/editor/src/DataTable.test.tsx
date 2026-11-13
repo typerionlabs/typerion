@@ -712,14 +712,10 @@ test(
       .toHaveAttribute('data-frozen', 'edge');
     const panel = await openColumnOptions(table, 'name');
     await userEvent.click(panel.getByRole('button', {name: 'Freeze'}));
-    await expect
-      .element(table.getByRole('columnheader', {name: 'name'}))
-      .not.toHaveAttribute('data-frozen');
+    await expect.element(table.getByRole('columnheader', {name: 'name'})).not.toHaveAttribute('data-frozen');
     await page.viewport(DESKTOP_WIDTH, PHONE_HEIGHT);
     await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
-    await expect
-      .element(table.getByRole('columnheader', {name: 'name'}))
-      .not.toHaveAttribute('data-frozen');
+    await expect.element(table.getByRole('columnheader', {name: 'name'})).not.toHaveAttribute('data-frozen');
   },
   TEST_TIMEOUT_MS
 );

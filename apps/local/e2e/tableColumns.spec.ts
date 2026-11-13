@@ -42,11 +42,14 @@ test('column options change real table results and keep frozen values aligned', 
     await page.setViewportSize({width: PHONE_WIDTH_PX, height: PHONE_HEIGHT_PX});
   }
   await gotoHydrated(page, '/');
-  await page.getByRole('main').getByLabel('Open…', {exact: true}).setInputFiles({
-    name: 'column-options.typerion.md',
-    mimeType: 'text/markdown',
-    buffer: Buffer.from(NOTEBOOK_TEXT)
-  });
+  await page
+    .getByRole('main')
+    .getByLabel('Open…', {exact: true})
+    .setInputFiles({
+      name: 'column-options.typerion.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from(NOTEBOOK_TEXT)
+    });
   const output = page.getByRole('region', {name: 'Output of cell trees'});
   const table = output.getByRole('table');
   await expect(table.getByRole('cell', {name: 'Dogwood', exact: true})).toBeVisible({timeout: FIRST_RUN_MS});
@@ -123,7 +126,9 @@ test('column options change real table results and keep frozen values aligned', 
   await expect(row.getByRole('cell', {name: 'Woodland edge and forest'})).toBeVisible();
   await expect(table.getByRole('columnheader', {name: 'habitat', exact: true})).toBeVisible();
   await expect
-    .poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
+    .poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    )
     .toBeLessThanOrEqual(0);
   await page.screenshot({path: testInfo.outputPath('columns-frozen.png'), fullPage: true});
 
@@ -157,7 +162,9 @@ async function openPanel(output: Locator, column: string): Promise<Locator> {
 }
 
 async function expectNames(table: Locator, names: readonly string[]): Promise<void> {
-  await expect(table.locator('tbody tr').locator('td:first-child')).toHaveText([...names], {timeout: QUERY_MS});
+  await expect(table.locator('tbody tr').locator('td:first-child')).toHaveText([...names], {
+    timeout: QUERY_MS
+  });
 }
 
 async function readBox(locator: Locator): Promise<{x: number; y: number; width: number; height: number}> {
