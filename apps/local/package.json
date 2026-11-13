@@ -11,8 +11,10 @@
     "codegen": "panda codegen",
     "dev": "vp run typerion#local-dev-server",
     "e2e": "playwright test",
+    "e2e:built": "playwright test --config playwright.built.config.ts",
     "prebuild": "bun run --filter @typerionlabs/ui codegen && bun run --filter @typerionlabs/editor codegen && panda codegen",
     "predev": "panda codegen",
+    "preview": "vp preview",
     "test": "vp run typerion#local-suites",
     "typecheck": "tsc --noEmit"
   },

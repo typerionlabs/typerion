@@ -17,6 +17,9 @@ const E2E_PORT = readE2ePort(process.env);
  */
 const CHROMIUM = {...devices['Desktop Chrome'], channel: 'chromium'};
 
+/** Latency budgets use the built app, never the dev server's dependency warming. */
+export const BUILT_APP_SPEC = '**/largeNotebook.spec.ts';
+
 /*
  * Config.
  */
@@ -29,12 +32,12 @@ export default defineConfig({
   timeout: 90_000,
   use: {baseURL: `http://127.0.0.1:${E2E_PORT}`, trace: 'retain-on-failure'},
   projects: [
-    {name: 'desktop', testIgnore: '**/*.touch.spec.ts', use: CHROMIUM},
+    {name: 'desktop', testIgnore: ['**/*.touch.spec.ts', BUILT_APP_SPEC], use: CHROMIUM},
     // The servers' answers and what a run computes don't depend on the screen, so a phone runs only
     // the pages, and never loads Pyodide and webR a second time.
     {
       name: 'phone',
-      testIgnore: ['servers.spec.ts', 'notebookImports.spec.ts'],
+      testIgnore: ['servers.spec.ts', 'notebookImports.spec.ts', BUILT_APP_SPEC],
       use: {...CHROMIUM, viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}
     }
   ],

@@ -942,6 +942,13 @@ refusal disables the file field and shows its reason.
 
 ## Scripts
 
+The local workspace also provides `e2e:built` and `preview`. Run
+`bun run --cwd apps/local e2e:built e2e/largeNotebook.spec.ts --project desktop` for the
+500-cell language budgets. It builds the runtime and app, then serves the app through Vite preview
+with its configured sandboxes on the next port. `preview` serves existing builds, so build the
+runtime and app first when using it directly. The ordinary dev-mode `e2e` run skips this built-only
+budget case. A skip is not budget coverage.
+
 | Script                | What it does                                                                                                                                                            |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `builds:write`        | Writes each library notebook's reader build into `packages/library`, with the network. Rerun it after a library notebook, its lock, the compiler or the reader changes. |

@@ -1,6 +1,7 @@
 import type {Server} from 'node:http';
 
 import type {Tailnet} from '@typerionlabs/config/tailnet';
+import {createRunnableDevEnvironment, resolveConfig} from 'vite-plus';
 import type {Plugin, ViteDevServer} from 'vite-plus';
 
 import {close} from '#/server/listen.ts';
@@ -11,25 +12,32 @@ import type * as SandboxServerModule from '#/server/sandboxServer.ts';
  * Constants.
  */
 
-/**
- * Loaded through Vite rather than with the config, since the runtime's own imports need a bundler's
- * resolution.
- */
+/** The runtime's workspace imports need Vite's resolution in both serving modes. */
 const SANDBOX_SERVER_MODULE = '/src/server/sandboxServer.ts';
+const SANDBOX_ENVIRONMENT = 'sandbox';
+const WORKSPACE_IMPORT_PATTERN = /^@typerionlabs\//;
 
 /*
  * Helpers.
  */
 
 /**
- * The dev server as the app serves itself: under `127.0.0.1`, and `tailnet`'s name when the dev script
- * serves one, with `localhost` and `[::1]` sent to `127.0.0.1`, and the sandboxes on the next port. Each
- * starts before the app listens, so a taken port fails the start before Vite prints its URL. A restart
- * closes them before the next start takes the ports.
+ * The local app's dev and built-preview servers: under `127.0.0.1`, and `tailnet`'s name when one is
+ * configured, with `localhost` and `[::1]` sent to `127.0.0.1`, and sandboxes on the next port. Each
+ * companion starts before the app listens, so a taken port fails startup before Vite prints its URL.
+ * Closing either Vite lifecycle releases the listeners before another start takes their ports.
  * @sideEffect The returned plugin starts and stops servers with Vite's.
  */
 export function localServers(tailnet: Tailnet | undefined): Plugin {
   let running: readonly Server[] = [];
+
+  /** @sideEffect Takes ownership once before awaiting companion shutdown. */
+  async function stopRunning(): Promise<void> {
+    const stopping = running;
+    running = [];
+    await Promise.all(stopping.map(close));
+  }
+
   return {
     name: 'typerion-local-servers',
     apply: 'serve',
@@ -37,34 +45,75 @@ export function localServers(tailnet: Tailnet | undefined): Plugin {
       const appPort = server.config.server.port;
       const listenApp = server.listen.bind(server);
       server.listen = async (...args) => {
-        running = await startBesideApp(server, appPort, tailnet);
+        const {startSandboxServer} = (await server.ssrLoadModule(
+          SANDBOX_SERVER_MODULE
+        )) as typeof SandboxServerModule;
+        running = await startBesideApp(appPort, tailnet, startSandboxServer);
         return listenApp(...args);
       };
-      server.middlewares.use((request, response, next) => {
-        if (answerOffAppRequest(request, response, appPort, tailnet?.hostname) === 'serve') {
-          next();
-        }
-      });
+      installAppHostRouting(server, appPort, tailnet?.hostname);
     },
-    // Each of the server's environments closes the plugin, so the first close stops the servers.
-    async closeBundle() {
-      const stopping = running;
-      running = [];
-      await Promise.all(stopping.map(close));
-    }
+    async configurePreviewServer(server) {
+      const appPort = server.config.preview.port;
+      const {startSandboxServer} = await loadSandboxServer(server.config.root);
+      running = await startBesideApp(appPort, tailnet, startSandboxServer);
+      installAppHostRouting(server, appPort, tailnet?.hostname);
+    },
+    closeBundle: stopRunning,
+    closePreviewServer: stopRunning
   };
 }
 
 /** @sideEffect Starts the sandbox servers, and the `[::1]` redirect where IPv6 is on. */
 async function startBesideApp(
-  server: ViteDevServer,
   appPort: number,
-  tailnet: Tailnet | undefined
+  tailnet: Tailnet | undefined,
+  startSandboxServer: typeof SandboxServerModule.startSandboxServer
 ): Promise<readonly Server[]> {
-  const {startSandboxServer} = (await server.ssrLoadModule(
-    SANDBOX_SERVER_MODULE
-  )) as typeof SandboxServerModule;
   const sandboxes = await startSandboxServer(appPort, tailnet);
   const redirect = await startIpv6Redirect(appPort);
   return redirect === undefined ? sandboxes : [...sandboxes, redirect];
+}
+
+/** @sideEffect Keeps both Vite lifecycles behind the same app-origin boundary. */
+function installAppHostRouting(
+  server: Pick<ViteDevServer, 'middlewares'>,
+  appPort: number,
+  tailnetHostname: string | undefined
+): void {
+  server.middlewares.use((request, response, next) => {
+    if (answerOffAppRequest(request, response, appPort, tailnetHostname) === 'serve') {
+      next();
+    }
+  });
+}
+
+/**
+ * Preview has no dev module graph, and Node rejects the workspaces' `#/` imports. A short-lived Vite
+ * graph resolves only the sandbox server, without starting another dev server.
+ * @sideEffect Creates and closes an isolated module graph.
+ */
+async function loadSandboxServer(root: string): Promise<typeof SandboxServerModule> {
+  const config = await resolveConfig(
+    {
+      root,
+      configFile: false,
+      envDir: false,
+      environments: {
+        [SANDBOX_ENVIRONMENT]: {
+          consumer: 'server',
+          resolve: {noExternal: [WORKSPACE_IMPORT_PATTERN]},
+          dev: {moduleRunnerTransform: true}
+        }
+      }
+    },
+    'serve'
+  );
+  const environment = createRunnableDevEnvironment(SANDBOX_ENVIRONMENT, config, {hot: false});
+  try {
+    await environment.init();
+    return await environment.runner.import<typeof SandboxServerModule>(SANDBOX_SERVER_MODULE);
+  } finally {
+    await environment.close();
+  }
 }
