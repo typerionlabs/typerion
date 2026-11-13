@@ -165,7 +165,12 @@ describe('createWorkerLane', () => {
       expect(await lane.run(request)).toMatchObject({
         kind: 'finished',
         display: {kind: 'vega-lite'},
-        table: {rows: [{day: 'Mon', rain: 3}, {day: 'Tue', rain: 1.25}]}
+        table: {
+          rows: [
+            {day: 'Mon', rain: 3},
+            {day: 'Tue', rain: 1.25}
+          ]
+        }
       });
       expect(await lane.run({...request, source: 'table'})).toMatchObject({
         kind: 'finished',

@@ -62,7 +62,10 @@ test('native Altair draws its authored chart and exposes its real backing rows',
   await expect(bars).toHaveCount(2, {timeout: LOAD_MS});
   await expect(bars.first()).toBeVisible();
   await expect(bars.first()).toHaveCSS('fill', 'rgb(255, 0, 0)');
-  await expect(output.locator('svg[role="graphics-document"]')).toHaveAttribute('aria-label', 'Rainfall by day');
+  await expect(output.locator('svg[role="graphics-document"]')).toHaveAttribute(
+    'aria-label',
+    'Rainfall by day'
+  );
   await expect(output.locator('.role-axis-label text').first()).toHaveCSS('font-size', '17px');
 
   await page.getByRole('button', {name: 'Show data', exact: true}).click();

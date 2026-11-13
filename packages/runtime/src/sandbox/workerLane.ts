@@ -859,9 +859,7 @@ function createReplySchema(sharedNamePattern: RegExp) {
       // A drawn chart's plotted values ride as a table with no selection, backing the figure.
       v.check(
         reply =>
-          reply.display === undefined ||
-          reply.table === undefined ||
-          reply.table.selection === undefined,
+          reply.display === undefined || reply.table === undefined || reply.table.selection === undefined,
         'A native cell reports one figure or table, and only a chart backs its figure with rows.'
       )
     ),
