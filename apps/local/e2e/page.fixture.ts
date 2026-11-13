@@ -6,6 +6,7 @@ import type {Locator, Page} from '@playwright/test';
  */
 
 const SIDEBAR_LABEL = 'Your notebooks';
+const DRAFT_EDIT_PATH = /\/drafts\/[a-z2-7]+\/edit$/;
 const SHEET_EDGE_TOLERANCE_PX = 1;
 
 /*
@@ -16,6 +17,16 @@ const SHEET_EDGE_TOLERANCE_PX = 1;
 export async function gotoHydrated(page: Page, path: string): Promise<void> {
   await page.goto(path);
   await waitForHydration(page);
+}
+
+/** @sideEffect Opens `text` as a draft from the start page's Open…, as a person picks a file there. */
+export async function openNotebookText(page: Page, name: string, text: string): Promise<void> {
+  await gotoHydrated(page, '/');
+  await page
+    .getByRole('main')
+    .getByLabel('Open…', {exact: true})
+    .setInputFiles({name, mimeType: 'text/markdown', buffer: Buffer.from(text)});
+  await expect(page).toHaveURL(DRAFT_EDIT_PATH);
 }
 
 /** Waits for React's handlers, so a press tests the app rather than the network. */
