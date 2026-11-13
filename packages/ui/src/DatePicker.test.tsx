@@ -2,7 +2,7 @@ import '#/index.css';
 import {useLayoutEffect, useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {page, userEvent} from 'vitest/browser';
+import {cdp, page, userEvent} from 'vitest/browser';
 
 import {DatePicker, DateRangePicker} from '#/DatePicker.tsx';
 import type {DatePickerProps, DateRangePickerProps} from '#/DatePicker.tsx';
@@ -52,6 +52,10 @@ const TYPING_SETTLE_MS = 300;
 
 /** Zones a day ahead of and behind most of the world, one of which is on another day than this one. */
 const FAR_ZONES = ['Pacific/Kiritimati', 'Etc/GMT+12'];
+
+const WEEKS_SHOWN = 6;
+const MONTHS_TO_FEBRUARY = 8;
+const DAYS_IN_WEEK = 7;
 
 /*
  * Tests.
@@ -300,6 +304,104 @@ test('a calendar button keeps its feedback after a mouse opens the picker', asyn
   });
 });
 
+test('single and range calendars keep six rows and their navigation still across months', async () => {
+  const screen = await render(
+    <>
+      <DatePicker {...LAUNCH} />
+      <DateRangePicker {...WEEK} />
+    </>
+  );
+
+  for (const label of [LAUNCH.label, WEEK.label]) {
+    await userEvent.click(screen.getByRole('button', {name: `Calendar ${label}`, exact: true}));
+    const dialog = screen.getByRole('dialog', {name: label, exact: true});
+    await expect.element(dialog.getByRole('grid', {name: /October 2026/})).toBeVisible();
+    const previous = page.elementLocator(readCalendarButton(dialog.element(), 'previous'));
+    const next = page.elementLocator(readCalendarButton(dialog.element(), 'next'));
+    await userEvent.hover(previous);
+    const resting = {
+      height: readCalendarBox(dialog.element()).height,
+      previous: readCalendarBox(previous.element()),
+      next: readCalendarBox(next.element())
+    };
+
+    for (let step = 0; step < MONTHS_TO_FEBRUARY; step += 1) {
+      await userEvent.click(previous);
+      const context = `${label}, previous month ${step + 1}`;
+      expect(dialog.element().querySelectorAll('tbody tr').length, context).toBe(WEEKS_SHOWN);
+      expect(readCalendarBox(dialog.element()).height, context).toBe(resting.height);
+      expect(readCalendarBox(previous.element()), context).toEqual(resting.previous);
+      expect(readCalendarBox(next.element()), context).toEqual(resting.next);
+    }
+
+    await expect.element(dialog.getByRole('grid', {name: /February 2026/})).toBeVisible();
+    const march = dialog.element().querySelectorAll('[data-outside-month]');
+    expect(march.length, label).toBe(2 * DAYS_IN_WEEK);
+    for (const day of march) {
+      expect(day.getAttribute('aria-disabled'), label).toBe('true');
+    }
+    await userEvent.keyboard('{Escape}');
+    await expect.element(dialog).not.toBeInTheDocument();
+  }
+});
+
+test('faint calendar days stay inert under a native pointer and keys use their own month', async () => {
+  const screen = await render(
+    <>
+      <DatePicker {...LAUNCH} />
+      <DateRangePicker {...WEEK} />
+    </>
+  );
+
+  for (const label of [LAUNCH.label, WEEK.label]) {
+    await userEvent.click(screen.getByRole('button', {name: `Calendar ${label}`, exact: true}));
+    const dialog = screen.getByRole('dialog', {name: label, exact: true});
+    await expect.element(dialog.getByRole('grid', {name: /October 2026/})).toBeVisible();
+    const faint = dialog.getByRole('button', {name: /Sunday, September 27, 2026/});
+    const own = dialog.getByRole('button', {name: /Wednesday, October 14, 2026/});
+    await expect.element(faint).toHaveAttribute('data-outside-month', 'true');
+    const ownResting = readDayBackground(own.element());
+    await userEvent.hover(own);
+    await expect.poll(() => readDayBackground(own.element())).not.toBe(ownResting);
+
+    const faintResting = readDayBackground(faint.element());
+    const box = readCalendarBox(faint.element());
+    const point = {x: box.x + box.width / 2, y: box.y + box.height / 2};
+    await cdp().send('Input.dispatchMouseEvent', {type: 'mouseMoved', ...point});
+    await expect.element(faint).not.toHaveAttribute('data-hovered');
+    expect(readDayBackground(faint.element()), label).toBe(faintResting);
+    await cdp().send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      button: 'left',
+      clickCount: 1,
+      ...point
+    });
+    try {
+      await expect.element(faint).not.toHaveAttribute('data-pressed');
+      expect(readDayBackground(faint.element()), label).toBe(faintResting);
+    } finally {
+      await cdp().send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        button: 'left',
+        clickCount: 1,
+        ...point
+      });
+    }
+    await expect.element(dialog.getByRole('grid', {name: /October 2026/})).toBeVisible();
+
+    dialog
+      .getByRole('button', {name: /Thursday, October 1, 2026/})
+      .element()
+      .focus();
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect.element(dialog.getByRole('grid', {name: /September 2026/})).toBeVisible();
+    expect(document.activeElement?.getAttribute('aria-label'), label).toMatch(/September 30, 2026/);
+    expect(document.activeElement?.hasAttribute('data-outside-month'), label).toBe(false);
+    await userEvent.keyboard('{Escape}');
+    await expect.element(dialog).not.toBeInTheDocument();
+  }
+});
+
 /*
  * Helpers.
  */
@@ -351,4 +453,25 @@ function wait(ms: number): Promise<void> {
 function KeptDate(props: DatePickerProps) {
   const [day, setDay] = useState(props.value);
   return <DatePicker {...props} value={day} onChange={setDay} />;
+}
+
+/** @sideEffect Reads the element's layout. */
+function readCalendarBox(element: Element) {
+  const box = element.getBoundingClientRect();
+  return {x: box.x, y: box.y, width: box.width, height: box.height};
+}
+
+/** @sideEffect Reads the day's computed background. */
+function readDayBackground(element: Element): string {
+  const style = getComputedStyle(element);
+  return `${style.backgroundColor} ${style.backgroundImage}`;
+}
+
+/** @sideEffect Reads the calendar's navigation button. */
+function readCalendarButton(dialog: Element, slot: 'previous' | 'next'): HTMLButtonElement {
+  const button = dialog.querySelector<HTMLButtonElement>(`button[slot="${slot}"]`);
+  if (button === null) {
+    throw new Error(`The calendar has no ${slot} button.`);
+  }
+  return button;
 }
