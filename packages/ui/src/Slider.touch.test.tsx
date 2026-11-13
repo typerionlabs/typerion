@@ -26,10 +26,21 @@ const SPEED: SliderProps = {
 
 /** Far enough for any browser to take a swipe as a scroll. */
 const SWIPE_PX = 120;
+const TOUCH_TARGET_PX = 44;
 
 /*
  * Tests.
  */
+
+test("a typed value's full touch target stays clear of its track", async () => {
+  const screen = await render(<Slider {...SPEED} />);
+  await document.fonts.ready;
+  const typed = screen.getByRole('textbox', {name: 'Speed, typed'}).element().getBoundingClientRect();
+  const track = screen.getByRole('slider', {name: 'Speed'}).element().getBoundingClientRect();
+
+  expect(typed.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  expect(typed.bottom).toBeLessThanOrEqual(track.top);
+});
 
 test('disabling a held touch ends its drag until a fresh touch', async () => {
   const onChange = vi.fn();

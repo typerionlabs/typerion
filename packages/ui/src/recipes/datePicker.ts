@@ -61,6 +61,7 @@ export const datePickerRecipe = defineSlotRecipe({
     'root',
     'label',
     'line',
+    'field',
     'group',
     'input',
     'segment',
@@ -93,6 +94,7 @@ export const datePickerRecipe = defineSlotRecipe({
       containerType: 'inline-size',
       narrowDown: {gap: 'pickerField.gap'}
     },
+    field: {minWidth: '0'},
     group: {
       boxSizing: 'border-box',
       display: 'inline-flex',

@@ -39,10 +39,8 @@ const LIFT_OFF: DatePickerProps = {
 /** Wider than a range's or a date and time's field beside its reset, and narrower. */
 const WIDE_LINE_PX = 640;
 const NARROW_LINE_PX = 240;
-
-/** A date and time's field, `pickerField.dateTime`, and a date's, which a stacked field takes. */
-const DATE_TIME_FIELD_PX = 232;
-const DATE_FIELD_PX = 176;
+/** The actual control-line width inside a 320px Preview, after its two page gutters. */
+const CELL_LINE_PX = 264;
 
 /** Past the pause after typing that sends a typed date. */
 const TYPING_SETTLED_MS = 400;
@@ -88,27 +86,46 @@ test("the server's text is hidden while the reader's locale writes otherwise, ke
   expect(month.getBoundingClientRect().width).toBeGreaterThan(0);
 });
 
-test("a date and time keeps its width on a wide line, and on a narrow one takes a date's with its time under its day", async () => {
+test('a date and time stays beside its zone and reset, stacking its time only on a narrow line', async () => {
+  const lines = [
+    {name: 'Wide', width: WIDE_LINE_PX, timeZone: undefined, isStacked: false},
+    {name: 'Narrow', width: NARROW_LINE_PX, timeZone: undefined, isStacked: true},
+    {name: 'Zoned', width: CELL_LINE_PX, timeZone: 'Europe/London', isStacked: true}
+  ] as const;
   const screen = await render(
     <>
-      <div style={{width: WIDE_LINE_PX}}>
-        <DatePicker {...LIFT_OFF} label="Wide" />
-      </div>
-      <div style={{width: NARROW_LINE_PX}}>
-        <DatePicker {...LIFT_OFF} label="Narrow" />
-      </div>
+      {lines.map(({name, width, timeZone}) => (
+        <section key={name} aria-label={`${name} line`} style={{width}}>
+          <DatePicker {...LIFT_OFF} label={name} timeZone={timeZone} />
+        </section>
+      ))}
     </>
   );
+  await document.fonts.ready;
 
-  for (const [name, width, isStacked] of [
-    ['Wide', DATE_TIME_FIELD_PX, false],
-    ['Narrow', DATE_FIELD_PX, true]
-  ] as const) {
-    const group = screen.getByRole('group', {name}).element();
-    const top = (type: string) => group.querySelector(`[data-type="${type}"]`)!.getBoundingClientRect().top;
-    expect(group.getBoundingClientRect().width).toBe(width);
-    expect(top('hour') > top('month')).toBe(isStacked);
+  for (const {name, isStacked} of lines) {
+    const field = screen.getByRole('group', {name});
+    await expect.element(field.getByRole('spinbutton').first()).toBeInTheDocument();
+    const group = field.element();
+    const box = group.getBoundingClientRect();
+    const line = screen
+      .getByRole('region', {name: `${name} line`})
+      .element()
+      .getBoundingClientRect();
+    const reset = screen
+      .getByRole('button', {name: `Reset ${name}`})
+      .element()
+      .getBoundingClientRect();
+    const monthTop = group.querySelector('[data-type="month"]')!.getBoundingClientRect().top;
+    const hourTop = group.querySelector('[data-type="hour"]')!.getBoundingClientRect().top;
+
+    expect(box.left).toBeGreaterThanOrEqual(line.left);
+    expect(box.right).toBeLessThanOrEqual(reset.left);
+    expect(reset.right).toBeLessThanOrEqual(line.right);
+    expect(reset.top < box.bottom && reset.bottom > box.top).toBe(true);
+    expect(hourTop > monthTop).toBe(isStacked);
   }
+  await expect.element(screen.getByText('London')).toBeVisible();
 });
 
 test('a press on the calendar button before the page hydrates opens the calendar once it has loaded', async () => {

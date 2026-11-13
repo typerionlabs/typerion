@@ -687,12 +687,11 @@ export const semanticTokens = defineSemanticTokens({
     switch: {gap: {value: '{spacing.4}'}, inset: {value: '{spacing.0.5}'}},
     searchField: {block: {value: '{spacing.1.2}'}, inline: {value: '{spacing.2.2}'}},
     numberField: {block: {value: '{spacing.0.8}'}, inline: {value: '{spacing.1.6}'}},
-    // Between an author control's name and the control, and between its lines on a touch screen, where
-    // a typed value's target reaches a finger's size above and below its line.
+    // A typed value's target reaches past its line, so the gap must cover its full touch padding.
     authorControl: {
       name: {value: '{spacing.1}'},
       gap: {value: '{spacing.3}'},
-      coarseGap: {value: '{spacing.3.2}'}
+      coarseGap: {value: '{spacing.valueBox.tapBlock}'}
     },
     // `caret` is room after a typed value's last digit, where WebKit otherwise draws its caret over it.
     // `tapBlock` and `tapInline` reach a finger's size past its digits.

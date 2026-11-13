@@ -198,10 +198,12 @@ async function openControls(page: Page, width: number): Promise<void> {
   await expect(page).toHaveURL(/\/drafts\/[a-z2-7]+\/edit$/);
   await expect(page.getByRole('slider', {name: 'Speed', exact: true})).toBeVisible({timeout: CONTROLS_MS});
   await choosePreview(page);
+  await expect(page.getByRole('button', {name: /^Run cell gauge(?:, loading)?$/})).toHaveCount(0);
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(page.getByRole('slider', {name: 'Speed', exact: true})).toBeVisible({timeout: CONTROLS_MS});
   for (const name of ['Day', 'Days', 'When', 'Shade']) {
     const field = page.getByRole('group', {name, exact: true});
-    await field.scrollIntoViewIfNeeded();
+    await page.getByText(name, {exact: true}).scrollIntoViewIfNeeded();
     const role = name === 'Shade' ? 'textbox' : 'spinbutton';
     await expect(field.getByRole(role).first()).toBeVisible({timeout: CONTROLS_MS});
   }

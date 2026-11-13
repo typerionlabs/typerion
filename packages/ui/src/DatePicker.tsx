@@ -63,6 +63,7 @@ const DatePickerField = lazy(() => loadDatePickerField().then(module => ({defaul
 
 /**
  * A day, or a date and time, under its name, typed by its parts or picked from a calendar, with a reset.
+ * The field yields room for its named zone and reset when its line is narrow.
  * The field shows the value from the server's markup on, and a press on its calendar button before the
  * page's code loads opens the calendar once it has.
  */
@@ -170,7 +171,7 @@ function PickerField({label, field, isAtDefault, zone, availability, onReset}: F
         {label}
       </span>
       <div className={classes.line}>
-        <div ref={hostRef}>
+        <div ref={hostRef} className={classes.field}>
           <Suspense fallback={resting}>
             {isWanted ? (
               <DatePickerField
