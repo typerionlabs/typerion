@@ -559,6 +559,8 @@ The native figure JSON is limited to 4,194,304 UTF-16 code units before parsing.
 page's font and chart colors while keeping authored trace colors and axis labels. Ordinary wheel
 scrolling stays with the page. Hold Ctrl or ⌘ while scrolling, or use two fingers, to move a zoomable
 chart. The shared details show native values, with keyboard navigation for flat marks and SVG shapes.
+Raw ggplots take the page theme before drawing. A preconverted `ggplotly` widget keeps its supplied
+trace colors and alpha, including its original default palette.
 
 Scatter, 3D scatter, bar, pie and Sankey figures retain queryable **Show data** rows. Axis labels
 name plotted columns, series names distinguish multiple traces, and Sankey links name their ends.

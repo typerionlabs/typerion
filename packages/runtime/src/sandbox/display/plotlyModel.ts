@@ -66,7 +66,10 @@ const PART_KINDS: Readonly<Record<string, string>> = {
   icicle: 'Icicle'
 };
 const TITLE_MARKUP = /<[^>]*>/g;
-const AXES = ['xaxis', 'yaxis'] as const;
+/** Parsed layouts stay immutable for the lifetime of their owned figure. */
+const AUTHORED_LAYOUTS = new WeakMap<Layout, Layout>();
+/** Authored trace defaults and palettes are not layout ink roles. */
+const AUTHORED_PAINT_FIELDS: Readonly<Record<string, true>> = {data: true, colorway: true, colorscale: true};
 const TYPED_ARRAYS = {
   f8: Float64Array,
   f4: Float32Array,
@@ -193,8 +196,8 @@ export const PLOTLY_CSS = `
  * Helpers.
  */
 
-/** Replaces R's sentinel inks without copying an unchanged data array. */
-export function computeFigureInPage<T>(
+/** Replaces R's layout inks while leaving authored trace and template-data colors intact. */
+export function computePlotlyLayoutInPage<T>(
   value: T,
   inks: {readonly ink: string; readonly grid: string},
   look: ChartLook
@@ -208,7 +211,7 @@ export function computeFigureInPage<T>(
   if (Array.isArray(value)) {
     let changed: unknown[] | undefined;
     for (let index = 0; index < value.length; index += 1) {
-      const next = computeFigureInPage(value[index], inks, look);
+      const next = computePlotlyLayoutInPage(value[index], inks, look);
       if (next !== value[index]) {
         changed ??= value.slice();
         changed[index] = next;
@@ -219,13 +222,13 @@ export function computeFigureInPage<T>(
   if (checkIsRecord(value)) {
     let changed: Record<string, unknown> | undefined;
     for (const key in value) {
-      if (!Object.hasOwn(value, key)) {
+      if (Object.hasOwn(AUTHORED_PAINT_FIELDS, key) || !Object.hasOwn(value, key)) {
         continue;
       }
       const item = value[key];
       let next: unknown = look.font;
       if (key !== 'family' || item !== '') {
-        next = computeFigureInPage(item, inks, look);
+        next = computePlotlyLayoutInPage(item, inks, look);
       }
       if (next !== item) {
         changed ??= {...value};
@@ -267,10 +270,11 @@ export function setPlotGrowth(plot: HTMLElement, growth: number): void {
 
 /** How the figure's plot is sized, which the frame marks it with for `PLOTLY_CSS`. */
 export function computePlotShape(layout: Layout): PlotShape {
-  if (typeof layout.height === 'number') {
+  const authored = readAuthoredLayout(layout);
+  if (typeof authored.height === 'number') {
     return 'authored';
   }
-  return layout.scene !== undefined && !checkHasFlatAxes(layout) ? 'scene' : 'flat';
+  return authored.scene !== undefined && !checkHasFlatAxes(authored) ? 'scene' : 'flat';
 }
 
 export function computePlotlyName(
@@ -281,9 +285,10 @@ export function computePlotlyName(
   if (alt !== undefined && alt.trim() !== '') {
     return alt;
   }
-  const words = readTitleText(layout).replace(TITLE_MARKUP, ' ').replace(/\s+/g, ' ').trim();
+  const authored = readAuthoredLayout(layout);
+  const words = readTitleText(authored).replace(TITLE_MARKUP, ' ').replace(/\s+/g, ' ').trim();
   if (words === '') {
-    return computeDrawnName(layout, traces);
+    return computeDrawnName(authored, traces);
   }
   return words;
 }
@@ -338,15 +343,9 @@ function readNumbers(values: unknown): readonly number[] {
   return numbers;
 }
 
-/**
- * The figure's layout in Typerion's look: the page's chart colors, no background of its own, the
- * page's font and ink, quiet grid lines, and a height for the frame's width. The title sits under the
- * mode bar's band, and on a narrow frame the legend goes under the chart, as a Vega chart's does. The
- * figure's template, from Plotly's defaults, gives way to the page's, so a figure matches the page's
- * other charts. What the author set on the layout still wins.
- */
+/** Native templates inherit page defaults while retaining every authored layout and trace option. */
 export function computePlotlyLayout(layout: Layout, look: ChartLook, traces: readonly unknown[]): Layout {
-  const {template: _template, ...authored} = layout;
+  const authored = readAuthoredLayout(layout);
   const scale = computePlotlyScale();
   const axisLook = {
     color: look.ink,
@@ -363,70 +362,60 @@ export function computePlotlyLayout(layout: Layout, look: ChartLook, traces: rea
   if (look.isCoarse) {
     sankey.arrangement = 'fixed';
   }
-  const defaults: Record<string, unknown> = {
+  const pageLayout: Record<string, unknown> = {
     colorway: CATEGORY_COLORS,
-    template: {
-      data: {
-        ...Object.fromEntries(SCALED_TRACES.map(type => [type, [{colorscale: scale}]])),
-        sankey: [sankey],
-        waterfall: [
-          {
-            increasing: {marker: {color: STEP_COLORS.rise}},
-            decreasing: {marker: {color: STEP_COLORS.fall}},
-            totals: {marker: {color: STEP_COLORS.total}}
-          }
-        ]
-      }
-    },
+    font: {family: look.font, color: look.ink},
+    colorscale: {sequential: scale, sequentialminus: scale, diverging: scale},
     paper_bgcolor: 'transparent',
     plot_bgcolor: 'transparent',
-    autosize: true
+    autosize: true,
+    xaxis: {...axisLook},
+    yaxis: {...axisLook},
+    scene: {
+      camera: {eye: SCENE_EYE},
+      ...Object.fromEntries(
+        SCENE_AXES.map(axis => [axis, {...axisLook, backgroundcolor: 'transparent', showbackground: false}])
+      )
+    }
   };
-  // An authored paper color keeps Plotly's matching mode-bar colors.
   if (authored.paper_bgcolor === undefined) {
-    defaults.modebar = {
+    pageLayout.modebar = {
       bgcolor: 'transparent',
       color: computeFaded(look.ink, IDLE_OPACITY),
       activecolor: look.ink
     };
   }
+  const pageTemplate = {
+    layout: pageLayout,
+    data: {
+      ...Object.fromEntries(SCALED_TRACES.map(type => [type, [{colorscale: scale}]])),
+      sankey: [sankey],
+      waterfall: [
+        {
+          increasing: {marker: {color: STEP_COLORS.rise}},
+          decreasing: {marker: {color: STEP_COLORS.fall}},
+          totals: {marker: {color: STEP_COLORS.total}}
+        }
+      ]
+    }
+  };
   const drawn: Record<string, unknown> = {
-    ...defaults,
-    ...authored,
-    font: {family: look.font, color: look.ink, ...readRecord(authored.font)},
-    colorscale: {
-      sequential: scale,
-      sequentialminus: scale,
-      diverging: scale,
-      ...readRecord(authored.colorscale)
-    },
+    ...layout,
+    template: inheritPlotlyTemplate(readRecord(layout.template), pageTemplate),
     margin: computeMargin(sides, title, isSceneOnly, pathBar),
     ...computeDragMode(look)
   };
   if (title !== undefined) {
     drawn.title = title.layout;
   }
+  if (typeof authored.height === 'number') {
+    drawn.height = authored.height;
+  }
   if (look.isNarrow) {
     drawn.legend = computeNarrowLegend(readRecord(authored.legend));
   }
-  for (const axis of AXES) {
-    drawn[axis] = {...axisLook, ...readRecord(authored[axis])};
-  }
-  if (authored.scene !== undefined) {
-    const scene = readRecord(authored.scene);
-    const drawnScene: Record<string, unknown> = {camera: {eye: SCENE_EYE}, ...scene};
-    if (look.isCoarse) {
-      drawnScene.dragmode = false;
-    }
-    for (const axis of SCENE_AXES) {
-      drawnScene[axis] = {
-        ...axisLook,
-        backgroundcolor: 'transparent',
-        showbackground: false,
-        ...readRecord(scene[axis])
-      };
-    }
-    drawn.scene = drawnScene;
+  if (look.isCoarse && authored.scene !== undefined) {
+    drawn.scene = {...readRecord(layout.scene), dragmode: false};
   }
   return drawn;
 }
@@ -434,7 +423,8 @@ export function computePlotlyLayout(layout: Layout, look: ChartLook, traces: rea
 export function computeWidePlotlyLayout(layout: Layout, look: ChartLook, traces: readonly unknown[]): Layout {
   const wideLook = {...look, isNarrow: false, width: WIDE_LAYOUT_WIDTH};
   const wide = computePlotlyLayout(layout, wideLook, traces);
-  const height = typeof layout.height === 'number' ? layout.height : WIDE_LAYOUT_HEIGHT;
+  const authored = readAuthoredLayout(layout);
+  const height = typeof authored.height === 'number' ? authored.height : WIDE_LAYOUT_HEIGHT;
   return {
     ...wide,
     autosize: false,
@@ -504,8 +494,9 @@ export function computePlotlyTitle(
   layout: Layout,
   look: ChartLook
 ): {readonly text: string; readonly extraHeight: number} | undefined {
-  const margin = computeSideMargins(readRecord(layout.margin), look);
-  const title = computeTitle({...layout, margin}, look, 0);
+  const authored = readAuthoredLayout(layout);
+  const margin = computeSideMargins(readRecord(authored.margin), look);
+  const title = computeTitle({...authored, margin}, look, 0);
   if (title === undefined) {
     return undefined;
   }
@@ -671,7 +662,7 @@ function computePathBar(traces: readonly unknown[]): number {
  * does unless the author placed it.
  */
 export function checkMovesLegendUnder(layout: Layout, look: ChartLook): boolean {
-  return look.isNarrow && !checkIsLegendPlaced(readRecord(layout.legend));
+  return look.isNarrow && !checkIsLegendPlaced(readRecord(readAuthoredLayout(layout).legend));
 }
 
 function checkIsLegendPlaced(legend: Layout): boolean {
@@ -717,4 +708,75 @@ function checkIsRecord(value: unknown): value is Layout {
 
 function computePlotlyScale(): readonly (readonly [number, string])[] {
   return SEQUENTIAL_COLORS.map((color, index) => [index / (SEQUENTIAL_COLORS.length - 1), color] as const);
+}
+
+/** @sideEffect Caches template-derived geometry without promoting named template items into the layout. */
+function readAuthoredLayout(layout: Layout): Layout {
+  let authored = AUTHORED_LAYOUTS.get(layout);
+  if (authored === undefined) {
+    authored = inheritPlotlyOptions(layout, readRecord(readRecord(layout.template).layout));
+    AUTHORED_LAYOUTS.set(layout, authored);
+  }
+  return authored;
+}
+
+function inheritPlotlyTemplate(authored: Layout, defaults: Layout): Layout {
+  const template = inheritPlotlyOptions(authored, defaults);
+  const authoredData = readRecord(authored.data);
+  const defaultData = readRecord(defaults.data);
+  let data: Record<string, unknown> | undefined;
+  for (const [kind, traces] of Object.entries(authoredData)) {
+    const inherited = inheritTemplateTraces(traces, defaultData[kind]);
+    if (inherited === traces) {
+      continue;
+    }
+    data ??= {...readRecord(template.data)};
+    Object.defineProperty(data, kind, {
+      value: inherited,
+      enumerable: true,
+      writable: true,
+      configurable: true
+    });
+  }
+  return data === undefined ? template : {...template, data};
+}
+
+function inheritTemplateTraces(authored: unknown, defaults: unknown): unknown {
+  if (!Array.isArray(authored) || !Array.isArray(defaults)) {
+    return authored;
+  }
+  const fallback = readRecord(defaults[0]);
+  let traces: unknown[] | undefined;
+  for (let index = 0; index < authored.length; index += 1) {
+    const trace: unknown = authored[index];
+    if (!checkIsRecord(trace)) {
+      continue;
+    }
+    const inherited = inheritPlotlyOptions(trace, fallback);
+    if (inherited !== trace) {
+      traces ??= authored.slice();
+      traces[index] = inherited;
+    }
+  }
+  return traces ?? authored;
+}
+
+function inheritPlotlyOptions(authored: Layout, defaults: Layout): Layout {
+  let inherited: Record<string, unknown> | undefined;
+  for (const [key, fallback] of Object.entries(defaults)) {
+    let value = fallback;
+    if (Object.hasOwn(authored, key)) {
+      const own = authored[key];
+      if (!checkIsRecord(own) || !checkIsRecord(fallback)) {
+        continue;
+      }
+      value = inheritPlotlyOptions(own, fallback);
+      if (value === own) {
+        continue;
+      }
+    }
+    inherited ??= {...authored};
+    Object.defineProperty(inherited, key, {value, enumerable: true, writable: true, configurable: true});
+  }
+  return inherited ?? authored;
 }

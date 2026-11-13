@@ -7,7 +7,7 @@ import type {FigureValue} from '#/schemas/displays.ts';
  * Tests.
  */
 
-describe('Plotly display ownership', () => {
+describe('Plotly display', () => {
   test('releasing one graph leaves another graph and its keyboard details usable', async () => {
     const firstRoot = createRoot();
     const secondRoot = createRoot();
@@ -28,6 +28,108 @@ describe('Plotly display ownership', () => {
       second.release();
       firstRoot.remove();
       secondRoot.remove();
+    }
+  });
+
+  test('native authored templates control colors, marker defaults and named annotations', async () => {
+    const root = createRoot();
+    const display = {
+      kind: 'plotly' as const,
+      plotlyVersion: '4.1.1',
+      figureJson: JSON.stringify({
+        data: [
+          {type: 'scatter', mode: 'markers', x: [1, 2], y: [2, 3]},
+          {type: 'scatter', mode: 'markers', x: [3, 4], y: [1, 2]}
+        ],
+        layout: {
+          height: 300,
+          template: {
+            data: {scatter: [{marker: {opacity: 0.4}}]},
+            layout: {
+              colorway: ['navy', 'gold'],
+              annotations: [
+                {name: 'authored-note', text: 'Authored template', x: 0.5, y: 0.5, showarrow: false}
+              ]
+            }
+          }
+        }
+      })
+    };
+    const drawing = await showPlotly(root, display, 'light', () => true);
+    if (drawing === undefined) {
+      throw new Error('The authored template was not drawn.');
+    }
+    try {
+      const points = [...root.querySelectorAll('.scatterlayer path.point')];
+      expect(points.map(point => getComputedStyle(point).fill)).toEqual([
+        'rgb(0, 0, 128)',
+        'rgb(0, 0, 128)',
+        'rgb(255, 215, 0)',
+        'rgb(255, 215, 0)'
+      ]);
+      expect(points.map(point => getComputedStyle(point).opacity)).toEqual(['0.4', '0.4', '0.4', '0.4']);
+      const notes = root.querySelectorAll('.annotation-text');
+      expect(notes).toHaveLength(1);
+      expect(notes[0]?.textContent).toBe('Authored template');
+      expect(notes[0]?.getBoundingClientRect().width).toBeGreaterThan(0);
+    } finally {
+      drawing.release();
+      root.remove();
+    }
+  });
+
+  test('R layout inks cannot recolor authored traces or template trace defaults', async () => {
+    const root = createRoot();
+    root.style.color = 'rgb(20, 40, 60)';
+    const black = 'rgba(0,0,0,1)';
+    const drawing = await showPlotly(
+      root,
+      {
+        kind: 'plotly',
+        plotlyVersion: '4.1.1',
+        inkColors: {ink: black, grid: 'rgba(0,0,0,0.1)'},
+        figureJson: JSON.stringify({
+          data: [
+            {type: 'scatter', mode: 'markers', x: [1, 2], y: [2, 3], marker: {color: black}},
+            {type: 'scatter', mode: 'markers', x: [3, 4], y: [1, 2]},
+            {type: 'bar', x: [5], y: [2]}
+          ],
+          layout: {
+            height: 300,
+            title: {text: 'Scoped ink'},
+            font: {color: black},
+            colorway: [black],
+            template: {data: {scatter: [{marker: {color: black}}]}}
+          }
+        })
+      },
+      'light',
+      () => true
+    );
+    if (drawing === undefined) {
+      throw new Error('The native ink case was not drawn.');
+    }
+    try {
+      const points = [...root.querySelectorAll('.scatterlayer path.point')];
+      expect(points.map(point => getComputedStyle(point).fill)).toEqual([
+        'rgb(0, 0, 0)',
+        'rgb(0, 0, 0)',
+        'rgb(0, 0, 0)',
+        'rgb(0, 0, 0)'
+      ]);
+      const bar = root.querySelector('.barlayer path');
+      if (bar === null) {
+        throw new Error('The native palette-colored bar was not drawn.');
+      }
+      expect(getComputedStyle(bar).fill).toBe('rgb(0, 0, 0)');
+      const title = root.querySelector('.gtitle');
+      if (title === null) {
+        throw new Error('The native chart title was not drawn.');
+      }
+      expect(getComputedStyle(title).fill).toBe('rgb(20, 40, 60)');
+    } finally {
+      drawing.release();
+      root.remove();
     }
   });
 

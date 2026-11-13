@@ -416,6 +416,26 @@ figure = go.Figure(go.Scatter3d(x=[date(2025, 1, 1), date(2025, 1, 2)],
 chart(figure)`
         },
         {
+          name: 'subplot',
+          language: 'python',
+          packages,
+          source:
+            imports +
+            `figure = go.Figure(go.Scatter(x=[1, 2], y=[3, 4], xaxis='x2', yaxis='y2'))
+figure.update_layout(template=go.layout.Template(layout=dict(xaxis2=dict(title='Second X'))), yaxis2_title='Second Y')
+chart(figure)`
+        },
+        {
+          name: 'scene2',
+          language: 'python',
+          packages,
+          source:
+            imports +
+            `figure = go.Figure(go.Scatter3d(x=[1, 2], y=[3, 4], z=[5, 6], scene='scene2'))
+figure.update_layout(scene2=dict(xaxis_title='Scene X', yaxis_title='Scene Y', zaxis_title='Scene Z'))
+chart(figure)`
+        },
+        {
           name: 'zoomRefused',
           language: 'python',
           packages,
@@ -449,6 +469,22 @@ chart(figure)`
           [
             ['2025-01-01', '3', '5'],
             ['2025-01-02', '4', '6']
+          ]
+        ],
+        [
+          'subplot',
+          ['Second X', 'Second Y'],
+          [
+            ['1', '3'],
+            ['2', '4']
+          ]
+        ],
+        [
+          'scene2',
+          ['Scene X', 'Scene Y', 'Scene Z'],
+          [
+            ['1', '3', '5'],
+            ['2', '4', '6']
           ]
         ]
       ] as const) {

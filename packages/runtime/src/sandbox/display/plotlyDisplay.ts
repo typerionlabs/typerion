@@ -10,7 +10,7 @@ import {loadPlotly} from '#/sandbox/display/plotlyLibrary.ts';
 import type {PlotlyLibrary} from '#/sandbox/display/plotlyLibrary.ts';
 import {
   checkMovesLegendUnder,
-  computeFigureInPage,
+  computePlotlyLayoutInPage,
   computePlotlyLayout,
   computePlotlyName,
   computePlotlyTitle,
@@ -85,13 +85,11 @@ export async function showPlotly(
   }
   addPlotlyStyle(root.ownerDocument);
   const look = readLook(root, display, theme);
-  let inked = figure.data;
   let layout: Layout = figure.layout;
   if (display.inkColors !== undefined) {
-    inked = computeFigureInPage(inked, display.inkColors, look);
-    layout = computeFigureInPage(layout, display.inkColors, look);
+    layout = computePlotlyLayoutInPage(layout, display.inkColors, look);
   }
-  const name = computePlotlyName(layout, display.alt, inked);
+  const name = computePlotlyName(layout, display.alt, figure.data);
   const holder = document.createElement('div');
   holder.dataset.plotlyFigure = '';
   holder.dataset.layingOut = '';
@@ -103,8 +101,8 @@ export async function showPlotly(
   holder.append(plot);
   const showHint = createGestureHint(holder);
   root.replaceChildren(holder);
-  const templates = inked.map(trace => trace.hovertemplate);
-  const traces = inked.map(trace => {
+  const templates = figure.data.map(trace => trace.hovertemplate);
+  const traces = figure.data.map(trace => {
     const {hovertemplate: _template, ...shown} = trace;
     return {...shown, hoverinfo: 'none'};
   });

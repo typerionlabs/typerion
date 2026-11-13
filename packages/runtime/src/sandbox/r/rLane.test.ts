@@ -19,7 +19,6 @@ import {loadWebR} from '#/sandbox/r/webR.ts';
 import {attachTableColumns} from '#/sandbox/tableColumns.ts';
 import {describeUnreadUrl} from '#/sandbox/urlReads.ts';
 import type {RunCell, RuntimeMessage} from '#/schemas/messages.ts';
-import {CATEGORY_COLORS} from '#/theme.ts';
 
 /*
  * Types.
@@ -1070,12 +1069,44 @@ describe('R charts, with webR live from its CDN', () => {
             'typerion::chart(plot_ly(x = c(1, 2), y = c(3, 4), z = c(5, 6), type = "scatter3d", mode = "markers"))\n'
         },
         {
-          name: 'converted',
+          name: 'subplot',
           language: 'r',
           packages,
           source:
             imports +
-            `widget <- ggplotly(ggplot2::ggplot(data.frame(x=c(1,2), y=c(3,4), kind=c("A","B")), ggplot2::aes(x,y,colour=kind)) + ggplot2::geom_point())
+            'typerion::chart(plot_ly(x = c(1, 2), y = c(3, 4), type = "scatter", mode = "markers", xaxis = "x2", yaxis = "y2") |> layout(xaxis2 = list(title = "Second X"), yaxis2 = list(title = "Second Y")))\n'
+        },
+        {
+          name: 'scene2',
+          language: 'r',
+          packages,
+          source:
+            imports +
+            'typerion::chart(plot_ly(x = c(1, 2), y = c(3, 4), z = c(5, 6), type = "scatter3d", mode = "markers", scene = "scene2") |> layout(scene2 = list(xaxis = list(title = "Scene X"), yaxis = list(title = "Scene Y"), zaxis = list(title = "Scene Z"))))\n'
+        },
+        {
+          name: 'singleton',
+          language: 'r',
+          packages,
+          source:
+            imports + 'typerion::chart(plot_ly(x = I(11), y = I(23), type = "scatter", mode = "markers"))\n'
+        },
+        {
+          name: 'groupedSingletons',
+          language: 'r',
+          packages,
+          source:
+            imports +
+            `widget <- ggplotly(ggplot2::ggplot(data.frame(x=c(11,12), y=c(23,24), kind=c("A","B")), ggplot2::aes(x,y,colour=kind)) + ggplot2::geom_point())
+typerion::chart(widget)`
+        },
+        {
+          name: 'authoredDefaultHues',
+          language: 'r',
+          packages,
+          source:
+            imports +
+            `widget <- ggplotly(ggplot2::ggplot(data.frame(x=c(1,2), y=c(3,4), kind=c("A","B")), ggplot2::aes(x,y,colour=kind)) + ggplot2::geom_point(alpha=0.4) + ggplot2::scale_colour_manual(values=c("#F8766D", "#00BFC4")))
 typerion::chart(widget)`
         },
         {
@@ -1085,6 +1116,15 @@ typerion::chart(widget)`
           source:
             imports +
             `widget <- ggplotly(ggplot2::ggplot(data.frame(x=c(1,2), y=c(3,4)), ggplot2::aes(x,y)) + ggplot2::geom_point(colour=${writeRLiteral(authoredInk)}))
+typerion::chart(widget)`
+        },
+        {
+          name: 'authoredBlack',
+          language: 'r',
+          packages,
+          source:
+            imports +
+            `widget <- ggplotly(ggplot2::ggplot(data.frame(x=c(1,2), y=c(3,4)), ggplot2::aes(x,y)) + ggplot2::geom_point(colour="black"))
 typerion::chart(widget)`
         }
       ]);
@@ -1113,6 +1153,22 @@ typerion::chart(widget)`
             ['1', '3', '5'],
             ['2', '4', '6']
           ]
+        ],
+        [
+          'subplot',
+          ['Second X', 'Second Y'],
+          [
+            ['1', '3'],
+            ['2', '4']
+          ]
+        ],
+        [
+          'scene2',
+          ['Scene X', 'Scene Y', 'Scene Z'],
+          [
+            ['1', '3', '5'],
+            ['2', '4', '6']
+          ]
         ]
       ] as const) {
         const result = results.find(candidate => candidate.name === name);
@@ -1136,6 +1192,42 @@ typerion::chart(widget)`
           })
         ).toMatchObject({rows, rowCount: 2});
       }
+      for (const [name, points] of [
+        ['singleton', [['11', '23']]],
+        [
+          'groupedSingletons',
+          [
+            ['11', '23'],
+            ['12', '24']
+          ]
+        ]
+      ] as const) {
+        const result = results.find(candidate => candidate.name === name);
+        if (
+          result?.type !== 'cell-finished' ||
+          result.display?.kind !== 'plotly' ||
+          result.display.data === undefined
+        ) {
+          throw new Error(`${name} did not publish its Plotly table: ${JSON.stringify(result)}`);
+        }
+        const columns = result.display.data.columns.map(column => column.name);
+        const x = columns.indexOf('x');
+        const y = columns.indexOf('y');
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(y).toBeGreaterThanOrEqual(0);
+        const table = await runtime.host.queryTable(name, {
+          search: '',
+          filters: [],
+          sorting: [],
+          pageIndex: 0,
+          pageSize: 10
+        });
+        if (table === undefined) {
+          throw new Error(`${name} did not return its Plotly table.`);
+        }
+        expect(table.rowCount).toBe(points.length);
+        expect(table.rows.map(row => [row[x], row[y]])).toEqual(points);
+      }
       const context = document.createElement('canvas').getContext('2d');
       if (context === null) {
         throw new Error('The native color proof needs the browser color parser.');
@@ -1145,8 +1237,9 @@ typerion::chart(widget)`
         return context.fillStyle;
       };
       for (const [name, expected] of [
-        ['converted', CATEGORY_COLORS.slice(0, 2)],
-        ['authored', [authoredInk]]
+        ['authoredDefaultHues', ['rgba(248, 118, 109, 0.4)', 'rgba(0, 191, 196, 0.4)']],
+        ['authored', [authoredInk]],
+        ['authoredBlack', ['black']]
       ] as const) {
         const result = results.find(candidate => candidate.name === name);
         if (result?.type !== 'cell-finished' || result.display?.kind !== 'plotly') {

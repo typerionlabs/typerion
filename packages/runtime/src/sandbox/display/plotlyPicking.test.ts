@@ -4,19 +4,9 @@ import {loadPlotly} from '#/sandbox/display/plotlyLibrary.ts';
 import {attachPlotlyPicking} from '#/sandbox/display/plotlyPicking.ts';
 import type {ChartPickPart} from '#/schemas/chartPicks.ts';
 
-function mouse(target: EventTarget, type: string, x: number, y: number, buttons: number): void {
-  target.dispatchEvent(
-    new MouseEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      clientX: x,
-      clientY: y,
-      button: 0,
-      buttons,
-      view: window
-    })
-  );
-}
+/*
+ * Tests.
+ */
 
 describe('Plotly picking', () => {
   test('a real box gesture reports a range and draws the page selection', async () => {
@@ -155,3 +145,21 @@ describe('Plotly picking', () => {
     }
   });
 });
+
+/*
+ * Helpers.
+ */
+
+function mouse(target: EventTarget, type: string, x: number, y: number, buttons: number): void {
+  target.dispatchEvent(
+    new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX: x,
+      clientY: y,
+      button: 0,
+      buttons,
+      view: window
+    })
+  );
+}

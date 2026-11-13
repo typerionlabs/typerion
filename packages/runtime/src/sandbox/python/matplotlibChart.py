@@ -415,9 +415,8 @@ def _plotly_link_names(values, labels):
 def _plotly_rows(figure):
     traces = list(figure.data)
     layout = figure.layout
+    template_layout = getattr(getattr(layout, 'template', None), 'layout', None)
     legend = _plotly_title(layout.legend.title, 'series')
-    titles = {axis: _plotly_title(getattr(layout, axis + 'axis').title, axis) for axis in ('x', 'y')}
-    titles['z'] = _plotly_title(layout.scene.zaxis.title, 'z')
     rows = []
     for trace in traces:
         kind = trace.type
@@ -433,8 +432,19 @@ def _plotly_rows(figure):
             columns = [(named.get('label', 'Label'), _plotly_values(trace.labels)),
                        (named.get('value', 'Value'), _plotly_values(trace.values))]
         elif kind in ('scatter', 'scattergl', 'scatter3d', 'bar'):
-            trace_titles = ({axis: _plotly_title(getattr(layout.scene, axis + 'axis').title, axis)
-                             for axis in ('x', 'y', 'z')} if kind == 'scatter3d' else titles)
+            trace_titles = {}
+            for axis in ('x', 'y', 'z'):
+                if kind == 'scatter3d':
+                    scene = getattr(layout, trace.scene or 'scene', None)
+                    axis_layout = getattr(scene, axis + 'axis', None)
+                    template_scene = getattr(template_layout, trace.scene or 'scene', None)
+                    template_axis = getattr(template_scene, axis + 'axis', None)
+                else:
+                    reference = getattr(trace, axis + 'axis', None) or axis
+                    axis_layout = getattr(layout, axis + 'axis' + reference[1:], None)
+                    template_axis = getattr(template_layout, axis + 'axis' + reference[1:], None)
+                fallback = _plotly_title(getattr(template_axis, 'title', None), axis)
+                trace_titles[axis] = _plotly_title(getattr(axis_layout, 'title', None), fallback)
             fields, shared = {}, {}
             for part in (trace.hovertemplate or '').replace('<extra></extra>', '').split('<br>'):
                 match = _PLOTLY_TEMPLATE_FIELD.match(part.strip())

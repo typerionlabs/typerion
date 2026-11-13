@@ -2,12 +2,16 @@ import {describe, expect, test} from 'vite-plus/test';
 
 import {
   checkMovesLegendUnder,
-  computeFigureInPage,
+  computePlotlyLayoutInPage,
   computePlotlyLayout,
   computePlotlyName,
   computePlotlyTitle
 } from '#/sandbox/display/plotlyModel.ts';
 import type {ChartLook} from '#/sandbox/display/plotlyModel.ts';
+
+/*
+ * Constants.
+ */
 
 const look: ChartLook = {
   font: 'Page font',
@@ -21,6 +25,10 @@ const look: ChartLook = {
   width: 200,
   measureText: text => text.length * 10
 };
+
+/*
+ * Tests.
+ */
 
 describe('Plotly figure model', () => {
   test('wraps at the available paper width while preserving authored title and margin options', () => {
@@ -70,23 +78,28 @@ describe('Plotly figure model', () => {
     expect(computePlotlyLayout(placed, narrow, []).legend).toEqual(placed.legend);
   });
 
-  test('recolors native sentinel inks without copying unchanged numeric data', () => {
+  test('recolors layout inks without changing native template data or numeric arrays', () => {
     const values = [1, 2, 3];
-    const encoded = {dtype: 'f4', bdata: 'AACAPwAAAEA='};
-    const figure = {
-      data: [{x: values, y: encoded, marker: {color: 'sentinel-ink'}, line: {color: 'blue'}}],
-      layout: {font: {family: '', color: 'sentinel-ink'}, xaxis: {gridcolor: 'sentinel-grid'}}
+    const template = {data: {scatter: [{marker: {color: 'sentinel-ink'}}]}};
+    const colorscale = [
+      [0, 'sentinel-ink'],
+      [1, 'white']
+    ];
+    const layout = {
+      font: {family: '', color: 'sentinel-ink'},
+      xaxis: {gridcolor: 'sentinel-grid', range: values},
+      colorway: ['sentinel-ink'],
+      coloraxis: {colorscale},
+      template
     };
-    const result = computeFigureInPage(figure, {ink: 'sentinel-ink', grid: 'sentinel-grid'}, look);
-    expect(result.data[0]?.marker.color).toBe(look.ink);
-    expect(result.layout).toEqual({
-      font: {family: look.font, color: look.ink},
-      xaxis: {gridcolor: look.grid}
-    });
-    expect(result.data[0]?.x).toBe(values);
-    expect(result.data[0]?.y).toBe(encoded);
-    expect(result.data[0]?.line).toBe(figure.data[0]?.line);
-    expect(figure.data[0]?.marker.color).toBe('sentinel-ink');
+    const result = computePlotlyLayoutInPage(layout, {ink: 'sentinel-ink', grid: 'sentinel-grid'}, look);
+    expect(result.font).toEqual({family: look.font, color: look.ink});
+    expect(result.xaxis.gridcolor).toBe(look.grid);
+    expect(result.xaxis.range).toBe(values);
+    expect(result.template).toBe(template);
+    expect(result.colorway).toEqual(['sentinel-ink']);
+    expect(result.coloraxis.colorscale).toBe(colorscale);
+    expect(layout.font.color).toBe('sentinel-ink');
   });
 
   test('names Sankey endpoints from encoded numeric arrays', () => {
@@ -101,14 +114,26 @@ describe('Plotly figure model', () => {
     expect(computePlotlyName({}, 'Energy flows', traces)).toBe('Energy flows');
   });
 
-  test('authored scene axes keep their own ink and labels', () => {
-    const drawn = computePlotlyLayout(
-      {scene: {xaxis: {gridcolor: 'orange', title: 'Distance'}}},
-      {...look, isCoarse: true},
-      []
-    );
-    expect(drawn.scene).toMatchObject({
-      xaxis: {gridcolor: 'orange', title: 'Distance', color: look.ink}
+  test('inherits template title geometry while explicit nested layout options still win', () => {
+    const template = {
+      layout: {
+        title: {
+          text: 'alpha beta',
+          xref: 'paper',
+          x: 0.5,
+          xanchor: 'center',
+          font: {size: 20, family: 'Author font'}
+        },
+        margin: {l: 40, r: 40, b: 30}
+      }
+    };
+    const layout = {template, title: {font: {color: 'purple'}}};
+    const drawn = computePlotlyLayout(layout, {...look, width: 195}, []);
+    expect(drawn.title).toMatchObject({
+      text: 'alpha<br>beta',
+      font: {size: 20, family: 'Author font', color: 'purple'}
     });
+    expect(drawn.margin).toMatchObject({l: 40, r: 40, b: 30});
+    expect(computePlotlyName(layout, undefined, [])).toBe('alpha beta');
   });
 });

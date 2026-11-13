@@ -920,6 +920,8 @@
 
   plotly_rows <- function(built) {
     traces <- built$data
+    template_layout <- NULL
+    if (is.list(built$layout$template)) template_layout <- built$layout$template$layout
     legend <- plotly_title(built$layout$legend$title, "series")
     rows <- lapply(seq_along(traces), function(series) {
       trace <- traces[[series]]
@@ -936,13 +938,21 @@
       } else if (type %in% c("scatter", "scattergl", "scatter3d", "bar")) {
         fields <- Filter(Negate(is.null), list(x = trace$x, y = trace$y, z = trace$z))
         titles <- built$layout
+        template_titles <- template_layout
         if (identical(type, "scatter3d")) {
           scene <- trace$scene
           if (is.null(scene)) scene <- "scene"
           titles <- built$layout[[scene]]
+          template_titles <- template_layout[[scene]]
         }
         names(fields) <- vapply(names(fields), function(axis) {
-          plotly_title(titles[[paste0(axis, "axis")]]$title, axis)
+          axis_name <- paste0(axis, "axis")
+          if (!identical(type, "scatter3d")) {
+            reference <- trace[[axis_name]]
+            if (!is.null(reference)) axis_name <- paste0(axis_name, substring(reference, 2L))
+          }
+          fallback <- plotly_title(template_titles[[axis_name]]$title, axis)
+          plotly_title(titles[[axis_name]]$title, fallback)
         }, character(1))
       } else {
         stop(paste("This chart's data can't be shown for the Plotly trace type", type))
@@ -965,45 +975,21 @@
         lapply(fields, function(column) {
           position <- index
           if (length(column) == 1L) position <- 1L
-          column[position]
+          value <- column[position]
+          if (inherits(value, "AsIs")) {
+            class(value) <- setdiff(attr(value, "class"), "AsIs")
+          }
+          value
         })
       })
     })
     unlist(rows, recursive = FALSE, use.names = FALSE)
   }
 
-  # Converted ggplots already contain their default inks, so a colorway alone cannot theme them.
-  recolor_ggplotly <- function(traces) {
-    rgb_of <- function(color) sub("^rgba?\\((\\d+,\\d+,\\d+).*$", "\\1", color)
-    found <- unique(rgb_of(grep("^rgba", unlist(traces), value = TRUE)))
-    hues <- Filter(function(count) {
-      all(rgb_of(plotly::toRGB(scales::hue_pal()(count))) %in% found)
-    }, seq_along(category_colors))
-    from <- rgb_of(plotly::toRGB("black"))
-    if (length(hues) > 0) from <- rgb_of(plotly::toRGB(scales::hue_pal()(max(hues))))
-    to <- rgb_of(plotly::toRGB(category_colors[seq_along(from)]))
-    recolor <- function(value) {
-      if (is.list(value)) return(lapply(value, recolor))
-      if (!is.character(value)) return(value)
-      at <- match(rgb_of(value), from)
-      ifelse(grepl("^rgba", value) & !is.na(at), mapply(function(color, index) {
-        sub("\\d+,\\d+,\\d+", to[index], color)
-      }, value, at, USE.NAMES = FALSE), value)
-    }
-    lapply(traces, function(trace) {
-      for (field in c("marker", "line", "fillcolor", "error_x", "error_y")) {
-        if (!is.null(trace[[field]])) trace[[field]] <- recolor(trace[[field]])
-      }
-      trace
-    })
-  }
-
   plotly_figure <- function(widget, alt) {
     has_colorway <- any(vapply(widget$x$layoutAttrs, function(attrs) !is.null(attrs$colorway), logical(1)))
-    is_converted <- !is.null(widget$x$data)
     if (!has_colorway) widget <- plotly::layout(widget, colorway = category_colors)
     built <- plotly::plotly_build(widget)$x
-    if (is_converted) built$data <- recolor_ggplotly(built$data)
     if (identical(built$layout$margin, plotly_default_margin)) built$layout$margin <- NULL
     layout <- built$layout
     # Even an empty native layout is a JSON object, rather than an array.

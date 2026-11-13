@@ -4,6 +4,10 @@ import {attachHover} from '#/sandbox/display/chartHover.ts';
 import {computePlotlyLines, readPlotlyMarks} from '#/sandbox/display/plotlyHover.ts';
 import {loadPlotly} from '#/sandbox/display/plotlyLibrary.ts';
 
+/*
+ * Tests.
+ */
+
 describe('Plotly hover', () => {
   test('keyboard details follow the real scatter marks and their screen positions', async () => {
     const data = [{type: 'scatter', mode: 'markers', x: [2, 8], y: [3, 7]}];
@@ -40,6 +44,97 @@ describe('Plotly hover', () => {
       ]);
     } finally {
       hover.dispose();
+      library.purge(plot);
+      plot.remove();
+    }
+  });
+
+  test('generated scatter coordinates retain their marks and details', async () => {
+    const data = [
+      {type: 'scatter', mode: 'markers', y: [3, 7], x0: 2, dx: 3},
+      {type: 'scatter', mode: 'markers', x: [1, 8], y0: 4, dy: 2}
+    ];
+    const layout = {width: 400, height: 300, xaxis: {range: [0, 10]}, yaxis: {range: [0, 10]}};
+    const naming = {templates: [], layout};
+    const library = await loadPlotly(data, '4.1.1');
+    const element = document.createElement('div');
+    document.body.append(element);
+    const plot = await library.react(element, data, layout, {displayModeBar: false, responsive: false});
+    const hover = attachHover(plot, () => readPlotlyMarks(plot, naming), 'library', 'Scatter');
+    try {
+      const marks = readPlotlyMarks(plot, naming);
+      const points = plot.querySelectorAll<SVGPathElement>('.scatterlayer .point');
+      expect(marks.map(mark => mark.point)).toEqual([
+        {series: 0, index: 0},
+        {series: 0, index: 1},
+        {series: 1, index: 0},
+        {series: 1, index: 1}
+      ]);
+      expect(marks.map(mark => mark.lines.slice(-2))).toEqual([
+        ['X: 2', 'Y: 3'],
+        ['X: 5', 'Y: 7'],
+        ['X: 1', 'Y: 4'],
+        ['X: 8', 'Y: 6']
+      ]);
+      expect(points).toHaveLength(4);
+      for (const [index, mark] of marks.entries()) {
+        const rect = points[index].getBoundingClientRect();
+        expect(mark.x).toBeCloseTo((rect.left + rect.right) / 2, 0);
+        expect(mark.y).toBeCloseTo((rect.top + rect.bottom) / 2, 0);
+      }
+      plot.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'}));
+      expect(hover.readStepped()?.lines.slice(-2)).toEqual(['X: 2', 'Y: 3']);
+    } finally {
+      hover.dispose();
+      library.purge(plot);
+      plot.remove();
+    }
+  });
+
+  test('histogram details interpret a native binNumber without a point index', async () => {
+    const data = [{type: 'histogram', x: [0.2, 1.2, 1.3], xbins: {start: 0, end: 2, size: 1}}];
+    const layout = {width: 400, height: 300};
+    const naming = {templates: [], layout};
+    const library = await loadPlotly(data, '4.1.1');
+    const element = document.createElement('div');
+    document.body.append(element);
+    const plot = await library.react(element, data, layout, {displayModeBar: false, responsive: false});
+    try {
+      expect(computePlotlyLines(plot, {curveNumber: 0, binNumber: 1}, naming)).toEqual([
+        'X: 1 to 2',
+        'Count: 2'
+      ]);
+    } finally {
+      library.purge(plot);
+      plot.remove();
+    }
+  });
+
+  test('heatmap details interpret a native row and column index', async () => {
+    const data = [
+      {
+        type: 'heatmap',
+        x: [10, 20],
+        y: [30, 40],
+        z: [
+          [1, 2],
+          [3, 4]
+        ]
+      }
+    ];
+    const layout = {width: 400, height: 300};
+    const naming = {templates: [], layout};
+    const library = await loadPlotly(data, '4.1.1');
+    const element = document.createElement('div');
+    document.body.append(element);
+    const plot = await library.react(element, data, layout, {displayModeBar: false, responsive: false});
+    try {
+      expect(computePlotlyLines(plot, {curveNumber: 0, pointNumber: [1, 1]}, naming)).toEqual([
+        'X: 20',
+        'Y: 40',
+        'Z: 4'
+      ]);
+    } finally {
       library.purge(plot);
       plot.remove();
     }

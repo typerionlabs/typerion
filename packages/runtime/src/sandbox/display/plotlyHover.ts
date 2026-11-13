@@ -19,6 +19,7 @@ type DrawnAxis = {
   readonly _offset: number;
   readonly _length: number;
   readonly d2c: (value: unknown) => number;
+  readonly c2d: (value: number) => unknown;
   readonly c2p: (value: number) => number;
 };
 
@@ -81,6 +82,8 @@ type DrawnBar = {
   readonly p1?: number;
   readonly s0?: number;
   readonly s1?: number;
+  readonly x?: number;
+  readonly y?: number;
   /** A histogram's bin: its edges, and how many it counts. */
   readonly ph0?: number;
   readonly ph1?: number;
@@ -102,9 +105,13 @@ export type PlotlyNaming = {
  */
 export type HoveredPoint = {
   readonly curveNumber: number;
-  readonly pointIndex?: number;
-  /** A pie's slice's place in its data, which plotly.js says in place of `pointIndex`. */
-  readonly pointNumber?: number;
+  readonly pointIndex?: number | readonly [number, number];
+  /** A slice's index, or a heatmap cell's row and column. */
+  readonly pointNumber?: number | readonly [number, number];
+  readonly binNumber?: number;
+  readonly x?: unknown;
+  readonly y?: unknown;
+  readonly z?: unknown;
   readonly label?: unknown;
   readonly parent?: unknown;
   readonly value?: unknown;
@@ -247,7 +254,7 @@ export function readPlotlyMarks(plot: PlottedElement, naming: PlotlyNaming): rea
     }
     const bins = drawn[series] ?? [];
     const isLying = trace.orientation === 'h';
-    const count = trace.type === 'histogram' ? bins.length : (trace.x?.length ?? 0);
+    const count = trace.type === 'histogram' ? bins.length : (trace.x?.length ?? trace.y?.length ?? 0);
     for (let index = 0; index < count && result.length < MOST_MARKS; index++) {
       const bar = bins[index];
       const isBin = trace.type === 'histogram';
@@ -259,8 +266,16 @@ export function readPlotlyMarks(plot: PlottedElement, naming: PlotlyNaming): rea
         x = isLying ? length : middle;
         y = isLying ? middle : length;
       } else {
-        x = xAxis.d2c(trace.x?.[index]);
-        y = yAxis.d2c(trace.y?.[index]);
+        if (trace.x === undefined && bar?.x !== undefined) {
+          x = bar.x;
+        } else {
+          x = xAxis.d2c(trace.x?.[index]);
+        }
+        if (trace.y === undefined && bar?.y !== undefined) {
+          y = bar.y;
+        } else {
+          y = yAxis.d2c(trace.y?.[index]);
+        }
       }
       const left = xAxis.c2p(x);
       const top = yAxis.c2p(y);
@@ -320,7 +335,8 @@ export function computePlotlyLines(
   if (trace === undefined) {
     return [];
   }
-  const index = point.pointIndex ?? point.pointNumber ?? 0;
+  const rawIndex = point.pointIndex ?? point.pointNumber ?? point.binNumber ?? 0;
+  const index = typeof rawIndex === 'number' ? rawIndex : 0;
   if (PART_TRACES[trace.type ?? ''] === true) {
     return computePartLines(
       point.label,
@@ -352,7 +368,12 @@ export function computePlotlyLines(
   }
   const value = (field: 'x' | 'y' | 'z'): string | undefined => {
     const values = trace[field];
-    if (values === undefined) {
+    const cell = Array.isArray(rawIndex) ? rawIndex : undefined;
+    const plotted = plot as unknown as {readonly calcdata?: readonly (readonly DrawnBar[])[]};
+    const drawn = plotted.calcdata?.[point.curveNumber]?.[index];
+    const isScatter = trace.type === undefined || trace.type === 'scatter' || trace.type === 'scattergl';
+    const calculated = isScatter && (field === 'x' || field === 'y') ? drawn?.[field] : undefined;
+    if (values === undefined && calculated === undefined && point[field] === undefined) {
       return undefined;
     }
     const axisName = field === 'x' ? trace.xaxis : trace.yaxis;
@@ -369,9 +390,27 @@ export function computePlotlyLines(
       axis = readAxis(plot, name);
       authoredAxis = naming.layout[name.replace(/^([xyz])/, '$1axis')];
     }
-    const title = readTitle(authoredAxis) ?? computeHoverName(field);
-    const precision = readDecimals(values, decimals);
-    return `${computeHoverName(names.get(field) ?? title)}: ${formatPlotlyValue(values[index], axis?.type, precision)}`;
+    const title = readTitle(authoredAxis) ?? readTitle(axis) ?? computeHoverName(field);
+    if (cell !== undefined) {
+      const coordinateIndex = field === 'x' ? cell[1] : cell[0];
+      const row = field === 'z' ? values?.[cell[0]] : undefined;
+      const cellValue = field === 'z' && Array.isArray(row) ? row[cell[1]] : values?.[coordinateIndex];
+      const precisionValues = field === 'z' && Array.isArray(row) ? row : values;
+      let precision: number | undefined;
+      if (precisionValues !== undefined) {
+        precision = readDecimals(precisionValues, decimals);
+      }
+      return `${computeHoverName(names.get(field) ?? title)}: ${formatPlotlyValue(point[field] ?? cellValue, axis?.type, precision)}`;
+    }
+    let precision: number | undefined;
+    if (values !== undefined) {
+      precision = readDecimals(values, decimals);
+    }
+    let entry = values?.[index];
+    if ((entry === undefined || entry === null) && calculated !== undefined) {
+      entry = axis?.c2d(calculated);
+    }
+    return `${computeHoverName(names.get(field) ?? title)}: ${formatPlotlyValue(entry, axis?.type, precision)}`;
   };
   const custom = trace.customdata?.[index];
   const customLines = (Array.isArray(custom) ? custom : []).flatMap((entry, at) => {
@@ -571,7 +610,8 @@ function readLink(trace: DrawnTrace, point: HoveredPoint): DrawnFlow['link'] {
       readonly value?: ArrayLike<unknown>;
     };
   };
-  const index = point.pointNumber ?? point.pointIndex ?? 0;
+  const rawIndex = point.pointNumber ?? point.pointIndex;
+  const index = typeof rawIndex === 'number' ? rawIndex : 0;
   const label = (at: unknown): unknown => (typeof at === 'number' ? flows.node?.label?.[at] : undefined);
   return {
     source: {label: point.source?.label ?? label(flows.link?.source?.[index])},

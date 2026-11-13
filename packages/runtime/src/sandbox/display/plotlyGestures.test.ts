@@ -2,42 +2,12 @@ import {describe, expect, test, vi} from 'vite-plus/test';
 
 import {attachPlotlyGestures} from '#/sandbox/display/plotlyGestures.ts';
 import {loadPlotly} from '#/sandbox/display/plotlyLibrary.ts';
+import {attachPlotlyPicking} from '#/sandbox/display/plotlyPicking.ts';
+import type {ChartPickPart} from '#/schemas/chartPicks.ts';
 
-function touch(plot: HTMLElement, x: number, y: number, identifier = 0): Touch {
-  return new Touch({identifier, target: plot, clientX: x, clientY: y});
-}
-
-function dispatchTouch(
-  plot: HTMLElement,
-  type: string,
-  touches: Touch[],
-  changedTouches = touches
-): TouchEvent {
-  const event = new TouchEvent(type, {bubbles: true, cancelable: true, touches, changedTouches});
-  plot.dispatchEvent(event);
-  return event;
-}
-
-async function chart() {
-  const data = [{type: 'scatter', mode: 'markers', x: [1, 9], y: [1, 9]}];
-  const library = await loadPlotly(data, '4.1.1');
-  const element = document.createElement('div');
-  document.body.append(element);
-  const plot = await library.react(
-    element,
-    data,
-    {
-      width: 400,
-      height: 300,
-      margin: {l: 40, r: 40, t: 40, b: 40},
-      dragmode: false,
-      xaxis: {range: [0, 10]},
-      yaxis: {range: [0, 10]}
-    },
-    {displayModeBar: false, responsive: false}
-  );
-  return {plot, library};
-}
+/*
+ * Tests.
+ */
 
 describe('Plotly cooperative gestures', () => {
   test('modified wheel zooms the real axes while a plain wheel stays with the page', async () => {
@@ -116,6 +86,57 @@ describe('Plotly cooperative gestures', () => {
     }
   });
 
+  test('a long press on the native drag layer selects an interval', async () => {
+    const {plot, library} = await chart();
+    const report = vi.fn<(pick: readonly ChartPickPart[]) => void>();
+    const picking = attachPlotlyPicking(
+      plot,
+      library,
+      {
+        controlId: 0,
+        bindingId: 'binding',
+        channels: ['x'],
+        axes: [{kind: 'number', channel: 'x', title: 'x', extent: [0, 10]}]
+      },
+      '#ff0000',
+      report
+    );
+    const started = createGate();
+    const onMouseDown = (): void => started.resolve();
+    document.addEventListener('mousedown', onMouseDown);
+    const release = attachPlotlyGestures(plot, library.relayout, 'select', () => {});
+    try {
+      const subplot = plot._fullLayout._plots?.xy;
+      const drag = plot.querySelector('.nsewdrag');
+      if (subplot === undefined || drag === null) {
+        throw new Error('Plotly did not draw its cartesian drag layer.');
+      }
+      const rect = plot.getBoundingClientRect();
+      const x = (fraction: number) => rect.left + subplot.xaxis._offset + fraction * subplot.xaxis._length;
+      const y = (fraction: number) => rect.top + subplot.yaxis._offset + fraction * subplot.yaxis._length;
+      const start = touch(drag, x(0.2), y(0.9));
+      dispatchTouch(drag, 'touchstart', [start]);
+      await started.promise;
+      const end = touch(drag, x(0.7), y(0.1));
+      dispatchTouch(drag, 'touchmove', [end]);
+      dispatchTouch(drag, 'touchend', [], [end]);
+      await vi.waitFor(() => expect(report).toHaveBeenCalled());
+      const part = report.mock.calls.at(-1)?.[0][0];
+      expect(part?.kind).toBe('range');
+      if (part?.kind !== 'range') {
+        throw new Error('The native selection did not produce a range.');
+      }
+      expect(part.range[0]).toBeCloseTo(2, 1);
+      expect(part.range[1]).toBeCloseTo(7, 1);
+    } finally {
+      release();
+      picking.dispose();
+      document.removeEventListener('mousedown', onMouseDown);
+      library.purge(plot);
+      plot.remove();
+    }
+  });
+
   test('release during a pending long press does not start a mouse gesture later', async () => {
     const {plot, library} = await chart();
     const gate = createGate();
@@ -169,6 +190,10 @@ describe('Plotly cooperative gestures', () => {
   });
 });
 
+/*
+ * Helpers.
+ */
+
 function createGate(): {readonly promise: Promise<void>; readonly resolve: () => void} {
   let finish: (() => void) | undefined;
   const promise = new Promise<void>(resolve => {
@@ -183,4 +208,35 @@ function createGate(): {readonly promise: Promise<void>; readonly resolve: () =>
       finish();
     }
   };
+}
+
+function touch(plot: Element, x: number, y: number, identifier = 0): Touch {
+  return new Touch({identifier, target: plot, clientX: x, clientY: y});
+}
+
+function dispatchTouch(plot: Element, type: string, touches: Touch[], changedTouches = touches): TouchEvent {
+  const event = new TouchEvent(type, {bubbles: true, cancelable: true, touches, changedTouches});
+  plot.dispatchEvent(event);
+  return event;
+}
+
+async function chart() {
+  const data = [{type: 'scatter', mode: 'markers', x: [1, 9], y: [1, 9]}];
+  const library = await loadPlotly(data, '4.1.1');
+  const element = document.createElement('div');
+  document.body.append(element);
+  const plot = await library.react(
+    element,
+    data,
+    {
+      width: 400,
+      height: 300,
+      margin: {l: 40, r: 40, t: 40, b: 40},
+      dragmode: false,
+      xaxis: {range: [0, 10]},
+      yaxis: {range: [0, 10]}
+    },
+    {displayModeBar: false, responsive: false}
+  );
+  return {plot, library};
 }
