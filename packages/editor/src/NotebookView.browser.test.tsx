@@ -70,6 +70,10 @@ const NATIVE_TEST_TIMEOUT_MS = 240_000;
 const TEST_TIMEOUT_MS = 60_000;
 const DATA_EDIT_PAUSE_MS = 300;
 const DATA_CHECK_REFUSAL = 'The checker stopped before the data run.';
+const FIRST_DATA_ROW_INDEX = 1;
+const AMOUNT_FIELD_INDEX = 1;
+/** The appended replacement must sit above its existing reader. */
+const REPLACEMENT_INPUT_MOVE_COUNT = 3;
 const CITATION_FOCUS_TIMEOUT_MS = 2_000;
 const METADATA_PUBLICATION_TIMEOUT_MS = 2_000;
 const LANGUAGE_FOCUS_TIMEOUT_MS = 5_000;
@@ -2013,6 +2017,10 @@ test(
       "export const marker = 9;\nexport const rows = [{name: 'first', amount: 9}];"
     );
     await renameCell(addedName, 'renamed-data');
+    for (let step = 0; step < REPLACEMENT_INPUT_MOVE_COUNT; step += 1) {
+      await userEvent.click(page.getByRole('button', {name: 'Actions for cell renamed-data'}));
+      await userEvent.click(page.getByRole('menuitem', {name: 'Move up', exact: true}));
+    }
     phase.current = 'removed';
     removed.release(undefined);
     await cancelled.promise;
@@ -2218,10 +2226,7 @@ function renderObservedRunnablePage(
 
 /** @sideEffect Edits the amount field through its real grid editor. */
 async function editDataAmount(grid: Locator, value: string): Promise<void> {
-  const cell = grid.element().querySelector<HTMLElement>('[data-row="0"][data-column="1"]');
-  if (cell === null) {
-    throw new Error('The data grid must contain its amount field.');
-  }
+  const cell = grid.getByRole('row').nth(FIRST_DATA_ROW_INDEX).getByRole('gridcell').nth(AMOUNT_FIELD_INDEX);
   await userEvent.dblClick(cell);
   await userEvent.fill(page.getByRole('textbox', {name: 'Value', exact: true}), value);
   await userEvent.keyboard('{Enter}');

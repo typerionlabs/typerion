@@ -613,8 +613,8 @@ export function NotebookView({
     if (plan.kind !== 'run' || runtime === undefined) {
       return;
     }
-    startAdmittedRun(checked, plan, sources, active, runtime);
-    if (pressedReason !== undefined) {
+    const runId = startAdmittedRun(checked, plan, sources, active, runtime);
+    if (runId !== undefined && pressedReason !== undefined) {
       dispatch(runBlocked({cellName: active.pressedIn, reason: pressedReason}));
     }
   };
@@ -626,7 +626,7 @@ export function NotebookView({
     sources: RunSources,
     active: RunRequest,
     runtime: RuntimeHost
-  ): void => {
+  ): number | undefined => {
     const checking = checkingRef.current;
     const executed = new Set(plan.executed);
     const state = store.getState();
@@ -674,6 +674,7 @@ export function NotebookView({
       previous: previous.cells
     });
     setReaderRunId(runId);
+    return runId;
   };
 
   /** A cell press replaces its changed inputs and readers. Run all deliberately replaces every body. */
