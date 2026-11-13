@@ -430,6 +430,9 @@ their values have run or can cross languages.
    SHA-256-addressed JSON assets. `readRecordedView(manifest, identity, readAsset)` validates the
    expected hashes and complete cell partition before loading any figure.
 
+`computeTextSha256` from `@typerionlabs/format/hash` computes the lowercase SHA-256 of exact UTF-8
+asset or build text, including line endings. It does not replace the separate source and CSS hashes.
+
 Snapshots retain visible export previews, bounded logs, controls, live text values, legends and
 displays. Optional `view` and `display` dimensions are caller-observed measurements of those captured
 surfaces. A terminal protocol event does not promise that arbitrary authored DOM has settled.

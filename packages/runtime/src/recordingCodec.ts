@@ -1,3 +1,4 @@
+import {computeTextSha256} from '@typerionlabs/format/hash';
 import * as v from 'valibot';
 
 import {recordedFigureValueSchema} from '#/schemas/displays.ts';
@@ -27,8 +28,6 @@ type ReadAsset = (hash: string) => Promise<string | undefined>;
 
 // A UTF-16 code unit needs at most six JSON characters, including a lone surrogate's escape.
 const MAX_JSON_ESCAPE_LENGTH = 6;
-
-const SHA_256_ALGORITHM = 'SHA-256';
 
 /** The longest a finite number's JSON is. */
 const LONGEST_NUMBER = -2.2250738585072014e-308;
@@ -78,7 +77,7 @@ export async function serializeRecordedView(snapshot: RecordedViewSnapshot): Pro
         return [name, {...cell, display}];
       }
       const json = JSON.stringify(display);
-      const hashPromise = hashes.get(json) ?? computeSha256(json);
+      const hashPromise = hashes.get(json) ?? computeTextSha256(json);
       hashes.set(json, hashPromise);
       const hash = await hashPromise;
       assets.set(hash, json);
@@ -207,7 +206,7 @@ async function readFigureAsset(hash: string, readAsset: ReadAsset): Promise<Reco
   if (typeof json !== 'string' || json.length > MAX_FIGURE_ASSET_LENGTH) {
     throw new Error(`Recorded figure asset ${hash} exceeds the figure JSON length limit.`);
   }
-  if ((await computeSha256(json)) !== hash) {
+  if ((await computeTextSha256(json)) !== hash) {
     throw new Error(`Recorded figure asset ${hash} has a SHA-256 mismatch.`);
   }
   const value: unknown = parseFigureJson(json, hash);
@@ -224,11 +223,4 @@ function parseFigureJson(json: string, hash: string): unknown {
   } catch {
     throw new Error(`Invalid JSON in recorded figure asset ${hash}.`);
   }
-}
-
-async function computeSha256(text: string): Promise<string> {
-  const digest = new Uint8Array(
-    await crypto.subtle.digest(SHA_256_ALGORITHM, new TextEncoder().encode(text))
-  );
-  return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
 }

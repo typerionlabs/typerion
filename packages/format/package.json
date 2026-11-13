@@ -12,6 +12,7 @@
     "./cells": "./src/cells/index.ts",
     "./cran-packages": "./src/cranPackages.ts",
     "./data": "./src/data.ts",
+    "./hash": "./src/hash.ts",
     "./node-specifier": "./src/cells/nodeSpecifier.ts",
     "./numbers": "./src/numberText.ts",
     "./recording": "./src/recordingHash.ts",
