@@ -527,6 +527,16 @@ and the combined SVG/Vega zoom controls are separate from this runtime API.
 `RuntimeHost.run(cells, moduleUrlByPackage, {heldCells: names})` admits the complete notebook while
 holding those cells and their dependents. Omit the options to run every cell as before.
 
+`{execute: names}` selects root bodies inside that same complete manifest. Omit `execute` to run
+every admitted cell. An empty list runs no bodies and does not restart kept effects. Names must
+belong to the manifest, and every non-held reader of an executed cell must also execute. Held cells
+and their readers stay held even when selected.
+
+Unselected JavaScript cells keep their module instances and effects. Identical captured dependencies
+and package URLs reuse their auxiliary modules. A selected cell disposes its own previous effects
+before running again. Queued requests run in order rather than cancelling earlier work.
+Published readers and the CLI keep their existing execution rules.
+
 A held cell keeps its last run, frame, controls and picks until execution replaces them. An editor
 cell without readable compiled JavaScript uses a `RunCell` with `kind: 'held'`, its name and optional
 view shell, but no body. Initial admission, explicit starts, signals and remounts cannot execute it.
@@ -814,7 +824,9 @@ Check explains missing members of canonical Python cells with their owner's `__a
 General Python body diagnostics, guidance for non-Python owners, and Python definition, reference
 and rename actions remain unavailable.
 
-Run all checks the latest edits before execution. It includes Python and R source cells.
+A cell's Run checks the latest draft and executes that cell, changed or never-run inputs, and their
+readers. Unrelated JavaScript cells keep their values and effects. Run all executes every runnable
+cell again, including Python and R source cells.
 R uses the notebook's direct and resolved CRAN pins, with direct pins taking precedence.
 Invalid R pins block the run and identify the refused field or limit.
 

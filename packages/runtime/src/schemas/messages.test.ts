@@ -114,6 +114,21 @@ describe('initial lazy cells', () => {
     }
   });
 
+  test('execution is omitted, empty or a bounded subset of the complete manifest', () => {
+    expect(v.safeParse(hostMessageSchema, {...message, execute: []}).success).toBe(true);
+    expect(v.safeParse(hostMessageSchema, {...message, execute: ['deferred']}).success).toBe(true);
+    for (const execute of [null, {}, ['missing'], [''], [undefined], [3]]) {
+      expect(v.safeParse(hostMessageSchema, {...message, execute}).success).toBe(false);
+    }
+    const execute = Array.from({length: MAX_DROP_CELLS + 1}, () => 'deferred');
+    Object.defineProperty(execute, 0, {
+      get() {
+        throw new Error('An over-cap execution request read its first entry.');
+      }
+    });
+    expect(v.safeParse(hostMessageSchema, {...message, execute}).success).toBe(false);
+  });
+
   test('a non-executable owner carries metadata but can never smuggle in a body', () => {
     const owner = {
       name: 'deferred',

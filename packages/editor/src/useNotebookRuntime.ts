@@ -120,11 +120,13 @@ export function useNotebookRuntime(
     return () => {
       stopTheme();
       runtime.dispose();
-      runs.update(current =>
-        current.sourcesByRun.size === 0 && current.pendingRunId === undefined
-          ? current
-          : {...current, sourcesByRun: NO_RUN.sourcesByRun, pendingRunId: undefined}
-      );
+      runs.update(current => ({
+        ...current,
+        sourcesByRun: NO_RUN.sourcesByRun,
+        lastRunSignatureByCell: NO_RUN.lastRunSignatureByCell,
+        signaturesByRun: NO_RUN.signaturesByRun,
+        pendingRunId: undefined
+      }));
       runtimeRef.current = undefined;
     };
   }, [sandboxOrigin, separation, packageStoreR, runs, frameKey]);

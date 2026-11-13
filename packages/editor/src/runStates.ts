@@ -98,12 +98,21 @@ export type TablePicks = {
 
 type FileChoice = Extract<ControlValue, {readonly files: readonly File[]}>;
 
+type RunSignatures =
+  NotebookRun['signaturesByRun'] extends ReadonlyMap<number, infer Signatures> ? Signatures : never;
+
 export type NotebookRun = {
   readonly cells: ReadonlyMap<string, CellRun>;
   /** How an author would write each imported module the latest admitted run captured. */
   readonly spellingByModule: ReadonlyMap<string, string>;
   /** Queued requests may reach the same cell with different expression orders. */
   readonly sourcesByRun: ReadonlyMap<number, RunSources>;
+  /** Only successful bodies establish retained inputs. Queued bodies overlay them while they wait. */
+  readonly lastRunSignatureByCell: ReadonlyMap<string, string>;
+  readonly signaturesByRun: ReadonlyMap<
+    number,
+    {readonly byCell: ReadonlyMap<string, string>; readonly queued: ReadonlySet<string>}
+  >;
   /** Completion is independent of the source manifest retained for held cells. */
   readonly pendingRunId: number | undefined;
   /** An error thrown outside any cell's run, as by a timer. */
@@ -152,6 +161,8 @@ export const NO_RUN: NotebookRun = {
   cells: new Map(),
   spellingByModule: new Map(),
   sourcesByRun: new Map(),
+  lastRunSignatureByCell: new Map(),
+  signaturesByRun: new Map(),
   pendingRunId: undefined,
   uncaught: undefined,
   sent: new Map(),
@@ -186,6 +197,52 @@ export function prepareRunSources(
   };
 }
 
+/** Captures complete signatures beside the bodies actually queued by this request. */
+export function prepareRunSignatures(
+  run: NotebookRun,
+  runId: number,
+  byCell: ReadonlyMap<string, string>,
+  executed: readonly string[]
+): NotebookRun {
+  return {
+    ...run,
+    signaturesByRun: new Map(run.signaturesByRun).set(runId, {byCell, queued: new Set(executed)})
+  };
+}
+
+/** Pending bodies satisfy later requests' unchanged inputs without executing those inputs twice. */
+export function readPlannedSignatures(run: NotebookRun): ReadonlyMap<string, string> {
+  let planned: Map<string, string> | undefined;
+  for (const signatures of run.signaturesByRun.values()) {
+    for (const name of signatures.queued) {
+      const signature = signatures.byCell.get(name);
+      if (signature !== undefined) {
+        (planned ??= new Map(run.lastRunSignatureByCell)).set(name, signature);
+      }
+    }
+  }
+  return planned ?? run.lastRunSignatureByCell;
+}
+
+/** Retiring an identity prevents its successful or queued inputs from reaching a reused name. */
+export function forgetRunSignatures(run: NotebookRun, names: readonly string[]): NotebookRun {
+  const lastRunSignatureByCell = new Map(run.lastRunSignatureByCell);
+  const signaturesByRun = new Map<number, RunSignatures>();
+  for (const name of names) {
+    lastRunSignatureByCell.delete(name);
+  }
+  for (const [runId, signatures] of run.signaturesByRun) {
+    const byCell = new Map(signatures.byCell);
+    const queued = new Set(signatures.queued);
+    for (const name of names) {
+      byCell.delete(name);
+      queued.delete(name);
+    }
+    signaturesByRun.set(runId, {byCell, queued});
+  }
+  return {...run, lastRunSignatureByCell, signaturesByRun};
+}
+
 /** `run` with each cell that sits out for another's errors waiting on it, its last output kept. */
 export function holdForErrors(run: NotebookRun, waitingOnByCell: ReadonlyMap<string, string>): NotebookRun {
   return [...waitingOnByCell].reduce(
@@ -204,6 +261,7 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
   if (pageText !== undefined) {
     return updateCell(run, pageText.name, cell => setPageText(cell, pageText.text));
   }
+  run = applySignatureResult(run, message);
   switch (message.type) {
     case 'cell-started':
       return updateCell(run, message.name, cell => ({
@@ -474,27 +532,87 @@ function readRequestTextSource(
   return sources === undefined ? cell.textSource : sources.get(message.name);
 }
 
-function finishRunSources(run: NotebookRun, runId: number): NotebookRun {
-  const sourcesByRun = retainRunSources(run.sourcesByRun, runId);
-  const pendingRunId = run.pendingRunId === runId ? undefined : run.pendingRunId;
-  if (sourcesByRun === run.sourcesByRun && pendingRunId === run.pendingRunId) {
+function applySignatureResult(run: NotebookRun, message: RuntimeMessage): NotebookRun {
+  if (run.signaturesByRun.size === 0 && run.lastRunSignatureByCell.size === 0) {
     return run;
   }
-  return {...run, pendingRunId, sourcesByRun};
+  switch (message.type) {
+    case 'cell-finished':
+    case 'cell-failed':
+    case 'cell-skipped':
+      return finishCellSignature(run, message);
+    default:
+      return run;
+  }
 }
 
-/** Held cells can first start after completion, so the newest manifest keeps its checked sources. */
-function retainRunSources(
-  sources: ReadonlyMap<number, RunSources>,
-  runId: number
-): ReadonlyMap<number, RunSources> {
-  let latestRunId = runId;
-  for (const manifestRunId of sources.keys()) {
-    latestRunId = Math.max(latestRunId, manifestRunId);
+function finishCellSignature(
+  run: NotebookRun,
+  message: Extract<RuntimeMessage, {readonly type: 'cell-finished' | 'cell-failed' | 'cell-skipped'}>
+): NotebookRun {
+  const signatures = run.signaturesByRun.get(message.runId);
+  const signature = message.type === 'cell-finished' ? signatures?.byCell.get(message.name) : undefined;
+  const lastRunSignatureByCell = new Map(run.lastRunSignatureByCell);
+  if (signature === undefined) {
+    lastRunSignatureByCell.delete(message.name);
+  } else {
+    lastRunSignatureByCell.set(message.name, signature);
   }
-  let remaining: Map<number, RunSources> | undefined;
+  return {
+    ...run,
+    lastRunSignatureByCell,
+    signaturesByRun: clearQueuedSignature(run.signaturesByRun, message.runId, message.name)
+  };
+}
+
+function clearQueuedSignature(
+  manifests: NotebookRun['signaturesByRun'],
+  runId: number,
+  name: string
+): NotebookRun['signaturesByRun'] {
+  const signatures = manifests.get(runId);
+  if (signatures === undefined || !signatures.queued.has(name)) {
+    return manifests;
+  }
+  const queued = new Set(signatures.queued);
+  queued.delete(name);
+  return new Map(manifests).set(runId, {...signatures, queued});
+}
+
+function finishRunSources(run: NotebookRun, runId: number): NotebookRun {
+  const sourcesByRun = retainRunManifests(run.sourcesByRun, runId);
+  const signaturesByRun = finishRunSignatures(run.signaturesByRun, runId);
+  const pendingRunId = run.pendingRunId === runId ? undefined : run.pendingRunId;
+  if (
+    sourcesByRun === run.sourcesByRun &&
+    signaturesByRun === run.signaturesByRun &&
+    pendingRunId === run.pendingRunId
+  ) {
+    return run;
+  }
+  return {...run, pendingRunId, sourcesByRun, signaturesByRun};
+}
+
+function finishRunSignatures(
+  manifests: NotebookRun['signaturesByRun'],
+  runId: number
+): NotebookRun['signaturesByRun'] {
+  const retained = retainRunManifests(manifests, runId);
+  const completed = retained.get(runId);
+  if (completed === undefined || completed.queued.size === 0) {
+    return retained;
+  }
+  return new Map(retained).set(runId, {...completed, queued: new Set()});
+}
+
+/** Queued requests cannot evict the current manifest's delayed or reactive results. */
+function retainRunManifests<Value>(
+  sources: ReadonlyMap<number, Value>,
+  runId: number
+): ReadonlyMap<number, Value> {
+  let remaining: Map<number, Value> | undefined;
   for (const manifestRunId of sources.keys()) {
-    if (manifestRunId > runId || manifestRunId === latestRunId) {
+    if (manifestRunId >= runId) {
       continue;
     }
     remaining ??= new Map(sources);
@@ -503,7 +621,7 @@ function retainRunSources(
   if (remaining === undefined) {
     return sources;
   }
-  return remaining.size === 0 ? NO_RUN.sourcesByRun : remaining;
+  return remaining;
 }
 
 function setControlValue(

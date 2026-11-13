@@ -82,6 +82,9 @@ const READER_FILE_NATIVE_TIMEOUT_MS = 120_000;
 const PYTHON_TABLE_TIMEOUT_MS = 120_000;
 const CHART_PICK_NATIVE_TIMEOUT_MS = 120_000;
 
+const TARGETED_TICK_MS = 10;
+const TARGETED_EFFECT_PROBE_MS = 100;
+
 const EMPTY_READER_FILE_CELL = {
   name: 'upload',
   javascript: `import {file} from 'typerion:input';
@@ -1882,6 +1885,222 @@ export const drawing = window.parent[${viewName}].document.querySelector('[data-
     expect(reused.flatMap(message => readExport(message, 'reader', 'result') ?? [])).toEqual(['"5:"']);
     expect(reused.flatMap(message => readExport(message, 'probe', 'bodies') ?? [])).toEqual(['4']);
     expect(reused.flatMap(message => readExport(message, 'probe', 'stops') ?? [])).toEqual(['3']);
+  });
+
+  test('targeted execution retains unrelated bodies, effects, frames and picks, including an empty selection', async () => {
+    const runtime = startRuntime();
+    await addViewFrame('apart', 'light');
+    const upper = {
+      name: 'upper',
+      javascript: `globalThis.targetedCounts ??= {upper: 0, lower: 0, apart: 0, stops: 0, ticks: 0};
+globalThis.targetedCounts.upper += 1;
+export const value = 1;`
+    };
+    const lower = {
+      name: 'lower',
+      javascript: `import {value} from 'cell:upper';
+globalThis.targetedCounts.lower += 1;
+export const reading = value;`
+    };
+    const apart = {
+      name: 'apart',
+      javascript: `import {effect} from 'typerion:signal';
+import {view} from 'typerion:view';
+globalThis.targetedCounts.apart += 1;
+view.textContent = 'Drawing ' + globalThis.targetedCounts.apart;
+effect(() => {
+  const timer = setInterval(() => { globalThis.targetedCounts.ticks += 1; }, ${TARGETED_TICK_MS});
+  return () => {
+    clearInterval(timer);
+    globalThis.targetedCounts.stops += 1;
+  };
+});`,
+      viewShell: {html: '<div data-view></div>', css: ''}
+    };
+    const picker = readFixture('tables').find(cell => cell.name === 'picker')!;
+    const viewName = JSON.stringify(computeViewFrameName('apart'));
+    const probe = {
+      name: 'probe',
+      javascript: `const state = globalThis.targetedCounts;
+const before = state.ticks;
+await new Promise(resolve => setTimeout(resolve, ${TARGETED_EFFECT_PROBE_MS}));
+export const ticking = state.ticks > before;
+export const counts = [state.upper, state.lower, state.apart, state.stops].join(':');
+const drawing = window.parent[${viewName}].document;
+globalThis.targetedDrawing ??= drawing;
+export const sameDrawing = globalThis.targetedDrawing === drawing;
+export const drawn = drawing.body.textContent.includes('Drawing ' + state.apart);`
+    };
+    const cells = [upper, lower, apart, picker, probe];
+    await runAndWait(runtime, cells);
+    runtime.host.setTableSelection('picker', ['Mars'], 1);
+    const query = {search: '', filters: [], sorting: [], pageIndex: 0, pageSize: 3, withPicks: true as const};
+    expect(await runtime.host.queryTable('picker', query)).toMatchObject({pickedCount: {kept: 1, total: 1}});
+    expect(() => runtime.host.run(cells, undefined, {execute: ['absent']})).toThrow('absent');
+
+    const empty = await runSelectedCells(runtime, cells, {execute: []});
+    expect(empty.filter(message => message.type === 'cell-started')).toEqual([]);
+    const unrelated = await runSelectedCells(runtime, cells, {execute: ['probe']});
+    for (const [name, value] of [
+      ['counts', '"1:1:1:0"'],
+      ['ticking', 'true'],
+      ['sameDrawing', 'true'],
+      ['drawn', 'true']
+    ]) {
+      expect(unrelated.flatMap(message => readExport(message, 'probe', name) ?? [])).toEqual([value]);
+    }
+    expect(await runtime.host.queryTable('picker', query)).toMatchObject({pickedCount: {kept: 1, total: 1}});
+
+    const refused = await runSelectedCells(runtime, cells, {execute: ['upper']});
+    expect(refused.find(message => message.type === 'cell-failed')).toMatchObject({
+      error: expect.stringContaining('cell:lower must execute')
+    });
+    const edited = [
+      {...upper, javascript: upper.javascript.replace('value = 1', 'value = 7')},
+      ...cells.slice(1)
+    ];
+    const changed = await runSelectedCells(runtime, edited, {execute: ['upper', 'lower', 'probe']});
+    expect(changed.flatMap(message => readExport(message, 'probe', 'counts') ?? [])).toEqual(['"2:2:1:0"']);
+    expect(changed.flatMap(message => readExport(message, 'lower', 'reading') ?? [])).toEqual(['7']);
+
+    const held = [{name: 'upper', kind: 'held' as const}, ...cells.slice(1)];
+    const stopped = await runSelectedCells(runtime, held, {execute: ['upper', 'lower', 'probe']});
+    expect(stopped.flatMap(message => readExport(message, 'probe', 'counts') ?? [])).toEqual(['"2:2:1:0"']);
+    const repaired = await runSelectedCells(runtime, edited, {execute: ['upper', 'lower', 'probe']});
+    expect(repaired.flatMap(message => readExport(message, 'probe', 'counts') ?? [])).toEqual(['"3:3:1:0"']);
+    const replaced = await runSelectedCells(runtime, edited, {execute: ['apart', 'probe']});
+    expect(replaced.flatMap(message => readExport(message, 'probe', 'counts') ?? [])).toEqual(['"3:3:2:1"']);
+    expect(replaced.flatMap(message => readExport(message, 'probe', 'drawn') ?? [])).toEqual(['true']);
+    expect(replaced.flatMap(message => readExport(message, 'probe', 'ticking') ?? [])).toEqual(['true']);
+  });
+
+  test('targeted execution retains checked captured modules and finished private inputs', async () => {
+    const runtime = startRuntime();
+    const cells = [
+      {
+        name: 'root',
+        javascript: `import {value, entryBodies} from 'typerion:milo/library';
+globalThis.rootBodies = (globalThis.rootBodies ?? 0) + 1;
+export const result = [value, entryBodies, globalThis.rootBodies].join(':');`
+      },
+      {name: 'apart', javascript: 'export const value = 2;'}
+    ];
+    const dependencies: RunDependencies = {
+      imports: {'typerion:milo/library': 'entry'},
+      importsByCell: {root: ['typerion:milo/library'], apart: []},
+      modules: [
+        {
+          specifier: 'entry',
+          javascript: `export {value} from 'private';
+globalThis.entryBodies = (globalThis.entryBodies ?? 0) + 1;
+export const entryBodies = globalThis.entryBodies;`,
+          imports: ['private']
+        },
+        {
+          specifier: 'private',
+          javascript: `globalThis.privateBodies = (globalThis.privateBodies ?? 0) + 1;
+export const value = globalThis.privateBodies;`,
+          imports: []
+        }
+      ],
+      notebooks: [
+        {
+          specifier: 'typerion:milo/library',
+          sha256: 'a'.repeat(64),
+          entryModule: 'entry',
+          cells: [{module: 'private', cell: {name: 'value'}}],
+          imports: {},
+          moduleUrlByPackage: {}
+        }
+      ]
+    };
+    const first = await runSelectedCells(runtime, cells, {dependencies});
+    expect(first.flatMap(message => readExport(message, 'root', 'result') ?? [])).toEqual(['"1:1:1"']);
+    const empty = await runSelectedCells(runtime, cells, {dependencies, execute: []});
+    expect(empty.filter(message => message.type === 'cell-started')).toEqual([]);
+    await runSelectedCells(runtime, cells, {dependencies, execute: ['apart']});
+    const targeted = await runSelectedCells(runtime, cells, {dependencies, execute: ['root']});
+    expect(targeted.flatMap(message => (message.type === 'cell-started' ? [message.name] : []))).toEqual([
+      'root'
+    ]);
+    expect(targeted.flatMap(message => readExport(message, 'root', 'result') ?? [])).toEqual(['"1:1:2"']);
+  });
+
+  test('targeted execution consumes pending signal work once without disposing a kept release effect', async () => {
+    const runtime = startRuntime();
+    const driver = {
+      name: 'driver',
+      javascript: `import {slider, toggle} from 'typerion:input';
+import {effect} from 'typerion:signal';
+export const input = slider({min: 0, max: 10, value: 0});
+const release = toggle();
+effect(() => { if (release.get()) { globalThis.releaseTargetedBarrier?.(); } });`
+    };
+    const value = {
+      name: 'value',
+      javascript: `import {input} from 'cell:driver';
+globalThis.targetedBodies = (globalThis.targetedBodies ?? 0) + 1;
+export const seen = input.get();
+export const bodies = globalThis.targetedBodies;`
+    };
+    const reader = {name: 'reader', javascript: "import {seen} from 'cell:value'; export {seen};"};
+    const barrier = {
+      name: 'barrier',
+      javascript: `const waiting = new Promise(resolve => { globalThis.releaseTargetedBarrier = resolve; });
+console.log('Barrier ready');
+await waiting;`
+    };
+    const probe = {name: 'probe', javascript: 'export const bodies = globalThis.targetedBodies;'};
+    const cells = [driver, value, reader, barrier, probe];
+    await runSelectedCells(runtime, cells, {heldCells: ['barrier']});
+    runtime.host.run(cells, undefined, {execute: ['barrier']});
+    await waitForBodySetup(runtime, 'barrier');
+    runtime.host.setControl('driver', 0, 1);
+    const newer = runtime.host.run(cells, undefined, {execute: ['value', 'reader'], heldCells: ['barrier']});
+    runtime.host.setControl('driver', 1, true);
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === newer);
+    const settled = await runSelectedCells(runtime, cells, {execute: ['probe'], heldCells: ['barrier']});
+    expect(settled.flatMap(message => readExport(message, 'probe', 'bodies') ?? [])).toEqual(['2']);
+    expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'seen') ?? [])).toEqual([
+      '0',
+      '1'
+    ]);
+  });
+
+  test('targeted execution orders a newer body after its slow older body instead of cancelling it', async () => {
+    const runtime = startRuntime();
+    const driver = {
+      name: 'driver',
+      javascript: `import {toggle} from 'typerion:input';
+import {effect} from 'typerion:signal';
+export const release = toggle();
+effect(() => { if (release.get()) { globalThis.releaseOlderTarget?.(); } });`
+    };
+    const older = {
+      name: 'value',
+      javascript: `globalThis.targetedOrder = ['older started'];
+const waiting = new Promise(resolve => { globalThis.releaseOlderTarget = resolve; });
+console.log('Older body ready');
+await waiting;
+globalThis.targetedOrder.push('older finished');
+export const value = 'older';`
+    };
+    runtime.host.run([driver, older]);
+    await waitForBodySetup(runtime, 'value');
+    const newer = {
+      name: 'value',
+      javascript: `globalThis.targetedOrder.push('newer');
+export const order = globalThis.targetedOrder.join(':');`
+    };
+    const second = runtime.host.run([driver, newer], undefined, {execute: ['value']});
+    runtime.host.setControl('driver', 0, true);
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === second);
+    expect(runtime.messages.flatMap(message => readExport(message, 'value', 'value') ?? [])).toEqual([
+      '"older"'
+    ]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'value', 'order') ?? [])).toEqual([
+      '"older started:older finished:newer"'
+    ]);
   });
 
   test('retired theme references cannot own a replacement frame or restore its controls and picks', async () => {
@@ -5071,6 +5290,26 @@ function readRetirementCells(
         inspection
       ];
   }
+}
+
+/** @sideEffect Admits selected bodies and waits for this request's terminal report. */
+async function runSelectedCells(
+  runtime: Runtime,
+  cells: readonly RunCell[],
+  options: NonNullable<Parameters<Runtime['host']['run']>[2]>
+): Promise<readonly RuntimeMessage[]> {
+  const boundary = runtime.messages.length;
+  const runId = runtime.host.run(cells, undefined, options);
+  await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+  return runtime.messages.slice(boundary);
+}
+
+/**
+ * `cell-started` precedes body setup. This log follows installation of the release callback.
+ * @sideEffect Waits for the body's setup report.
+ */
+async function waitForBodySetup(runtime: Runtime, cellName: string): Promise<void> {
+  await runtime.waitFor(message => message.type === 'cell-log' && message.name === cellName);
 }
 
 /** @sideEffect Runs real cells and waits for their public terminal results. */

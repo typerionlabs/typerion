@@ -81,15 +81,18 @@ export type RuntimeHost = {
    * cell that imports a package it doesn't hold fails, naming the package. `restoreControls` restores
    * the last acknowledged checkpoint once, preserving author and export identities.
    * `heldCells` defers root cells and their dependents while retaining the complete manifest.
+   * `execute` selects root bodies within that manifest. Omit it to run every admitted cell.
    * `dependencies` captures imported modules and their owners without resolving them again.
    * `files` is the lock's `[data]` table, the only files the run's cells can read, and none when absent.
-   * @throws When the captured graph, package modules, files or restored controls are invalid.
+   * @throws For invalid selections, captured graphs, package modules, files or restored controls.
+   * @sideEffect Queues a complete manifest and its selected bodies.
    */
   readonly run: (
     cells: readonly RunCell[],
     moduleUrlByPackage?: ReadonlyMap<string, string>,
     options?: {
       readonly heldCells?: readonly string[];
+      readonly execute?: readonly string[];
       readonly dependencies?: RunDependencies;
       readonly files?: Readonly<Record<string, string>>;
     }
@@ -631,6 +634,7 @@ export function createRuntimeHost(
     graph: CapturedGraph | undefined,
     rootNames: Set<string>,
     heldCells: string[] | undefined,
+    execute: string[] | undefined,
     packages: Record<string, string>,
     files: Readonly<Record<string, string>>
   ): number => {
@@ -658,6 +662,7 @@ export function createRuntimeHost(
       cells: runCells,
       cellGenerations,
       heldCells,
+      execute,
       dependencies,
       moduleUrlByPackage: packages,
       packageStores,
@@ -732,6 +737,7 @@ export function createRuntimeHost(
           graph === undefined ? message.cells.filter(cell => !dropped.has(cell.name)) : [...graph.rootCells],
         dependencies: graph === undefined ? message.dependencies : queuedDependencies.get(message.runId),
         heldCells: message.heldCells?.filter(name => !dropped.has(name)),
+        execute: message.execute?.filter(name => !dropped.has(name)),
         cellGenerations: message.cellGenerations.filter(
           cell => graph?.names.has(cell.name) ?? !dropped.has(cell.name)
         )
@@ -754,13 +760,14 @@ export function createRuntimeHost(
       const requestedDependencies = options?.dependencies;
       const capturedCells = requestedDependencies === undefined ? cells : readCapturedCells(cells);
       const rootNames = new Set(capturedCells.map(cell => cell.name));
-      const heldCells = readHeldCells(options?.heldCells, rootNames);
+      const heldCells = readRunCellNames(options?.heldCells, rootNames, 'hold');
+      const execute = readRunCellNames(options?.execute, rootNames, 'execute');
       const packages = checkModuleUrls(moduleUrlByPackage);
       const runCells =
         requestedDependencies === undefined ? capturedCells.map(readRunCell) : [...capturedCells];
       const graph = readCapturedGraph(runCells, requestedDependencies, packages, heldCells);
       const files = readRunFiles(options?.files);
-      return admitRun(capturedCells, runCells, graph, rootNames, heldCells, packages, files);
+      return admitRun(capturedCells, runCells, graph, rootNames, heldCells, execute, packages, files);
     },
     startCells: names => {
       const message = prepareCellRequest(names, state, generationByCell, 'start-cells');
@@ -1112,17 +1119,18 @@ function readCapturedGraph(
   return prepareCapturedGraph(cells, parsed.output, packages);
 }
 
-/** Refuses holds before any run, incarnation or query state changes. */
-function readHeldCells(
-  heldCells: readonly string[] | undefined,
-  names: ReadonlySet<string>
+/** Refuses hold and execution selections before any run, incarnation or query state changes. */
+function readRunCellNames(
+  selected: readonly string[] | undefined,
+  names: ReadonlySet<string>,
+  operation: 'hold' | 'execute'
 ): string[] | undefined {
-  if (heldCells === undefined) {
+  if (selected === undefined) {
     return undefined;
   }
-  const parsed = v.safeParse(cellNamesSchema, heldCells);
+  const parsed = v.safeParse(cellNamesSchema, selected);
   if (!parsed.success) {
-    throw new Error(`A run can hold at most ${MAX_DROP_CELLS} valid cell names.`);
+    throw new Error(`A run can ${operation} at most ${MAX_DROP_CELLS} valid cell names.`);
   }
   const unknown = parsed.output.find(name => !names.has(name));
   if (unknown !== undefined) {

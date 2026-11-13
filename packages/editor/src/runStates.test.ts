@@ -12,6 +12,8 @@ import {
   pickTableMatch,
   pickTableRows,
   prepareRunSources,
+  prepareRunSignatures,
+  readPlannedSignatures,
   readNextPickRevision,
   sendControlValue
 } from '#/runStates.ts';
@@ -195,14 +197,13 @@ test.each(['first', 'replacement'] as const)(
   }
 );
 
-test('a completion releases older unreported sources but keeps later queued requests', () => {
+test("an earlier completion preserves a later queued request's expression order", () => {
   const original = {expressions: ['left', 'right']};
   const replacement = {expressions: ['right', 'left']};
   let run = prepareRunSources(NO_RUN, 0, new Map([['a', original]]));
   run = prepareRunSources(run, 1, new Map([['a', original]]));
   run = prepareRunSources(run, 2, new Map([['a', replacement]]));
   run = applyRuntimeMessage(run, {channel: CHANNEL, type: 'run-finished', runId: 1});
-  expect([...run.sourcesByRun.keys()]).toEqual([2]);
   run = applyAll(
     [started(2), {channel: CHANNEL, type: 'cell-text', name: 'a', values: ['right queued', 'left queued']}],
     run
@@ -809,6 +810,75 @@ describe('held manifest sources', () => {
   });
 });
 
+describe('retained execution signatures', () => {
+  test('only queued and successfully finished bodies satisfy later requests', () => {
+    const first = prepareRunSignatures(
+      NO_RUN,
+      0,
+      new Map([
+        ['a', 'a1'],
+        ['b', 'b1']
+      ]),
+      ['a']
+    );
+    expect(readPlannedSignatures(first)).toEqual(new Map([['a', 'a1']]));
+    expect(first.lastRunSignatureByCell.size).toBe(0);
+    const finished = applyRuntimeMessage(first, finishedWithState([], []));
+    const next = prepareRunSignatures(
+      finished,
+      1,
+      new Map([
+        ['a', 'a2'],
+        ['b', 'b1']
+      ]),
+      ['b']
+    );
+    expect(readPlannedSignatures(next)).toEqual(
+      new Map([
+        ['a', 'a1'],
+        ['b', 'b1']
+      ])
+    );
+    const completed = applyRuntimeMessage(next, {...finishedWithState([], []), runId: 1, name: 'b'});
+    expect(completed.lastRunSignatureByCell).toEqual(
+      new Map([
+        ['a', 'a1'],
+        ['b', 'b1']
+      ])
+    );
+  });
+
+  test.each(['cell-failed', 'cell-skipped'] as const)(
+    '%s retries its inputs while a later queued body still supersedes an earlier completion',
+    type => {
+      const first = prepareRunSignatures(NO_RUN, 0, new Map([['a', 'old']]), ['a']);
+      const queued = prepareRunSignatures(first, 1, new Map([['a', 'new']]), ['a']);
+      const admitted = applyRuntimeMessage(queued, {channel: CHANNEL, type: 'run-finished', runId: 0});
+      const earlier = applyRuntimeMessage(admitted, finishedWithState([], []));
+      expect(earlier.lastRunSignatureByCell.get('a')).toBe('old');
+      expect(readPlannedSignatures(earlier).get('a')).toBe('new');
+      const message: RuntimeMessage =
+        type === 'cell-failed'
+          ? {channel: CHANNEL, type, runId: 1, name: 'a', durationMs: 1, error: 'Failed'}
+          : {channel: CHANNEL, type, runId: 1, name: 'a', blockedBy: 'input'};
+      const failed = applyRuntimeMessage(earlier, message);
+      expect(readPlannedSignatures(failed).has('a')).toBe(false);
+    }
+  );
+
+  test('completion drops queued claims but keeps the manifest for a held body starting later', () => {
+    const pending = prepareRunSignatures(NO_RUN, 0, new Map([['a', 'held']]), ['a']);
+    const admitted = applyRuntimeMessage(pending, {channel: CHANNEL, type: 'run-finished', runId: 0});
+    expect(readPlannedSignatures(admitted).has('a')).toBe(false);
+    const reached = applyRuntimeMessage(admitted, finishedWithState([], []));
+    expect(reached.lastRunSignatureByCell.get('a')).toBe('held');
+    const replaced = prepareRunSignatures(reached, 1, new Map([['a', 'changed']]), []);
+    const empty = applyRuntimeMessage(replaced, {channel: CHANNEL, type: 'run-finished', runId: 1});
+    expect(empty.lastRunSignatureByCell.get('a')).toBe('held');
+    expect([...empty.signaturesByRun.keys()]).toEqual([1]);
+  });
+});
+
 /*
  * Helpers.
  */
@@ -826,7 +896,7 @@ function readFileSnapshotValue(
 function finishedWithState(
   controls: readonly ControlDescriptor[],
   controlState: readonly ControlSnapshot[]
-): RuntimeMessage {
+): Extract<RuntimeMessage, {readonly type: 'cell-finished'}> {
   return {
     channel: CHANNEL,
     type: 'cell-finished',

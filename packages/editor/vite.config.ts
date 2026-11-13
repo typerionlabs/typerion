@@ -51,6 +51,7 @@ const NODE_SUITES = [
   'src/rTableLanguage.test.ts',
   'src/runPlan.test.ts',
   'src/runStates.test.ts',
+  'src/runStore.test.ts',
   'src/cellStatus.test.ts',
   'src/runtimeDependencies.test.ts',
   'src/schemas/readerBuild.test.ts',

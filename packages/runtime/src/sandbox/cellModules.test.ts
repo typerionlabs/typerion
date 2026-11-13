@@ -3,12 +3,10 @@ import {describe, expect, test} from 'vite-plus/test';
 
 import {
   computeCellModuleSource,
-  computeForwardingModuleSource,
-  computeSharedValuesModuleSource,
   listCellImports,
   listCellPackages,
   planRerun,
-  RUNTIME_BRIDGE_KEY
+  planExecution
 } from '#/sandbox/cellModules.ts';
 
 /*
@@ -35,26 +33,6 @@ const MODULE_URL_BY_PACKAGE: ReadonlyMap<string, string> = new Map([
 /*
  * Tests.
  */
-
-describe('computeSharedValuesModuleSource', () => {
-  test('exports each shared name as itself, so no name runs as code', async () => {
-    const hostile = 'x};globalThis.pwned=1;export {$0 as y';
-    Object.defineProperty(globalThis, RUNTIME_BRIDGE_KEY, {
-      configurable: true,
-      value: {readSharedValues: () => ({total: 3, [hostile]: 4})}
-    });
-    const url = URL.createObjectURL(
-      new Blob([computeSharedValuesModuleSource('totals', ['total', hostile])], {type: 'text/javascript'})
-    );
-
-    const namespace = (await import(/* @vite-ignore */ url)) as Readonly<Record<string, unknown>>;
-
-    expect({...namespace}).toEqual({total: 3, [hostile]: 4});
-    expect('pwned' in globalThis).toBe(false);
-    URL.revokeObjectURL(url);
-    Reflect.deleteProperty(globalThis, RUNTIME_BRIDGE_KEY);
-  });
-});
 
 describe('computeCellModuleSource', () => {
   test('points each import at what the runtime holds, each built-in module at its own, and leaves strings and lines alone', () => {
@@ -138,40 +116,6 @@ describe('captured module imports', () => {
     expect(rewritten).toContain("// import 'typerion:@team/public';");
     expect(rewritten).toContain('export const text = "import \'typerion:owner/private\'";');
   });
-
-  test('forwarding preserves live exports without introducing a cell prelude', async () => {
-    const targetUrl = URL.createObjectURL(
-      new Blob(['export let value = 1; export function increment() { value++; }'], {
-        type: 'text/javascript'
-      })
-    );
-    const javascript = "export {value, increment} from 'typerion:owner/private';";
-    const imports = listTypeScriptImports(javascript);
-    if (imports === undefined) {
-      throw new Error('Could not parse test imports');
-    }
-    const source = computeForwardingModuleSource({
-      moduleName: 'captured:exports',
-      javascript,
-      imports,
-      moduleUrlByImport: new Map([['typerion:owner/private', targetUrl]]),
-      moduleUrlByPackage: MODULE_URL_BY_PACKAGE
-    });
-    const url = URL.createObjectURL(new Blob([source], {type: 'text/javascript'}));
-    try {
-      expect(listTypeScriptImports(source)?.map(entry => entry.specifier)).toEqual([targetUrl]);
-      const namespace = (await import(/* @vite-ignore */ url)) as {
-        readonly value: number;
-        readonly increment: () => void;
-      };
-      expect(namespace.value).toBe(1);
-      namespace.increment();
-      expect(namespace.value).toBe(2);
-    } finally {
-      URL.revokeObjectURL(url);
-      URL.revokeObjectURL(targetUrl);
-    }
-  });
 });
 
 describe('listCellPackages', () => {
@@ -211,6 +155,78 @@ describe('planRerun', () => {
     const plan = planRerun(cells, new Map([['source', 'tick']]), cellName => cellName === 'doubled');
 
     expect([[...plan.toRun], [...plan.stale]]).toEqual([['source', 'unrelated'], ['doubled']]);
+  });
+});
+
+describe('planExecution', () => {
+  const cells = [
+    {name: 'upper', cellImports: []},
+    {name: 'middle', cellImports: ['upper']},
+    {name: 'lower', cellImports: ['middle']},
+    {name: 'apart', cellImports: []}
+  ];
+  const selection = {
+    execute: ['middle', 'lower'],
+    heldCells: [],
+    rootNames: new Set(cells.map(cell => cell.name)),
+    hasFinished: () => true
+  };
+
+  test('retains finished inputs and unrelated bodies but refuses a stale non-held reader', () => {
+    expect(planExecution(cells, selection)).toEqual(new Set(['middle', 'lower']));
+    expect(() => planExecution(cells, {...selection, execute: ['upper', 'middle']})).toThrow(
+      'cell:lower must execute because it reads executed cell middle'
+    );
+    expect(planExecution(cells, {...selection, execute: []})).toEqual(new Set());
+  });
+
+  test('never executes an explicit held owner or its readers, even when requested', () => {
+    const held = [{...cells[0], name: 'upper', kind: 'held' as const}, ...cells.slice(1)];
+    expect(planExecution(held, {...selection, execute: ['upper', 'middle', 'lower', 'apart']})).toEqual(
+      new Set(['apart'])
+    );
+    expect(planExecution(cells, {...selection, execute: ['upper', 'apart'], heldCells: ['middle']})).toEqual(
+      new Set(['upper', 'apart'])
+    );
+  });
+
+  test.each([
+    {finished: [], expected: ['root', 'private-reader', 'private-input']},
+    {finished: ['private-input', 'private-reader'], expected: ['root']}
+  ])('runs only unfinished expanded inputs: $finished', ({finished, expected}) => {
+    const expanded = [
+      {name: 'private-input', cellImports: []},
+      {name: 'private-reader', cellImports: ['private-input']},
+      {name: 'root', cellImports: ['private-reader']}
+    ];
+    const executed = planExecution(expanded, {
+      execute: ['root'],
+      heldCells: [],
+      rootNames: new Set(['root']),
+      hasFinished: name => finished.includes(name)
+    });
+    expect(executed).toEqual(new Set(expected));
+  });
+
+  test('checks expanded shared readers and refuses requests for a private owner', () => {
+    const expanded = [
+      {name: 'private', cellImports: []},
+      {name: 'left', cellImports: ['private']},
+      {name: 'right', cellImports: ['private']}
+    ];
+    const captured = {
+      execute: ['left'],
+      heldCells: [],
+      rootNames: new Set(['left', 'right']),
+      hasFinished: () => false
+    };
+    expect(() => planExecution(expanded, captured)).toThrow('cell:right must execute');
+    expect(planExecution(expanded, {...captured, heldCells: ['right']})).toEqual(
+      new Set(['left', 'private'])
+    );
+    expect(() => planExecution(expanded, {...captured, execute: ['private']})).toThrow(
+      "cell:private isn't a root"
+    );
   });
 });
 

@@ -1,7 +1,12 @@
 import type {RuntimeMessage} from '@typerionlabs/runtime';
 import {expect, test, vi} from 'vitest';
 
-import {applyRuntimeMessage, sendControlValue} from '#/runStates.ts';
+import {
+  applyRuntimeMessage,
+  prepareRunSignatures,
+  readPlannedSignatures,
+  sendControlValue
+} from '#/runStates.ts';
 import {createRunStore, moveRunCellName, removeRunCell} from '#/runStore.ts';
 
 /*
@@ -10,6 +15,17 @@ import {createRunStore, moveRunCellName, removeRunCell} from '#/runStore.ts';
 
 test('rename moves output and pending controls without mutating the previous run or another cell', () => {
   const store = createRunStore();
+  store.update(run =>
+    prepareRunSignatures(
+      run,
+      1,
+      new Map([
+        ['old', 'a'],
+        ['old-reader', 'b']
+      ]),
+      ['old', 'old-reader']
+    )
+  );
   store.update(run => applyRuntimeMessage(run, finished('old')));
   store.update(run => applyRuntimeMessage(run, finished('old-reader')));
   store.update(run => sendControlValue(run, 'old', 0, {isPlaying: true}));
@@ -24,6 +40,9 @@ test('rename moves output and pending controls without mutating the previous run
   expect(after.cells.has('old')).toBe(false);
   expect(after.cells.get('renamed')).toBe(before.cells.get('old'));
   expect(after.cells.get('old-reader')).toBe(before.cells.get('old-reader'));
+  expect(readPlannedSignatures(after).has('old')).toBe(false);
+  expect(readPlannedSignatures(after).has('renamed')).toBe(false);
+  expect(readPlannedSignatures(after).get('old-reader')).toBe('b');
   expect([...after.sent]).toEqual([
     ['renamed#0', {isPlaying: true}],
     ['old-reader#0', {isPlaying: true}]
@@ -57,6 +76,21 @@ test('deleting a renamed cell clears its checkpoint and pending moves without to
     seconds: 17
   });
   expect(store.read().sent.has('renamed-reader#0')).toBe(true);
+});
+
+test('deletion clears successful and queued inputs before the same name is reused', () => {
+  const store = createRunStore();
+  const signatures = new Map([
+    ['old', 'a'],
+    ['old-reader', 'b']
+  ]);
+  store.update(run => prepareRunSignatures(run, 1, signatures, ['old', 'old-reader']));
+  store.update(run => applyRuntimeMessage(run, finished('old')));
+  store.update(run => applyRuntimeMessage(run, finished('old-reader')));
+  store.update(run => prepareRunSignatures(run, 2, signatures, ['old']));
+  store.update(run => removeRunCell(run, 'old'));
+  expect(readPlannedSignatures(store.read()).has('old')).toBe(false);
+  expect(readPlannedSignatures(store.read()).get('old-reader')).toBe('b');
 });
 
 function finished(name: string): RuntimeMessage {

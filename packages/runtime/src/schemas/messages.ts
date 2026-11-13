@@ -418,6 +418,7 @@ export const hostMessageSchema = v.variant('type', [
       runId: runIdSchema,
       cellGenerations: cellGenerationsSchema,
       heldCells: v.optional(cellNamesSchema),
+      execute: v.optional(cellNamesSchema),
       dependencies: v.optional(capturedGraphSchema),
       cells: runCellsSchema,
       moduleUrlByPackage: moduleUrlByPackageSchema,
@@ -435,9 +436,10 @@ export const hostMessageSchema = v.variant('type', [
       return (
         (dependencies === undefined || names.size === run.cells.length) &&
         checkRunNames(names, dependencies, run.cellGenerations) &&
-        checkRunBindings(names, dependencies, run.heldCells)
+        checkRunBindings(names, dependencies, run.heldCells) &&
+        (run.execute?.every(name => names.has(name)) ?? true)
       );
-    }, 'Every run cell, incarnation and held cell belongs to the complete manifest.')
+    }, 'Every run cell, incarnation, held cell and executed cell belongs to the complete manifest.')
   ),
   v.strictObject({
     channel: channelSchema,

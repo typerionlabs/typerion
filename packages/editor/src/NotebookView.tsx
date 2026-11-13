@@ -60,8 +60,8 @@ import {
 } from '#/readerSession.ts';
 import {useRPackageProblems} from '#/rPackageChecks.ts';
 import {listCellsEditedSince, planRun} from '#/runPlan.ts';
-import type {RunPlan} from '#/runPlan.ts';
-import {askToStop, holdForErrors} from '#/runStates.ts';
+import type {RunPlan, RunTargets} from '#/runPlan.ts';
+import {askToStop, holdForErrors, readPlannedSignatures} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
 import {moveRunCellName, removeRunCell, useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
@@ -596,7 +596,12 @@ export function NotebookView({
     runtime: RuntimeHost
   ): void => {
     const checking = checkingRef.current;
-    dispatch(runStarted(listCellsEditedSince(checking.lastEditByCell, checked.editCount)));
+    const executed = new Set(plan.executed);
+    const state = store.getState();
+    const retained = plan.cells.flatMap(cell =>
+      !executed.has(cell.name) && selectCell(state, cell.name)?.isEditedSinceRun ? [cell.name] : []
+    );
+    dispatch(runStarted([...retained, ...listCellsEditedSince(checking.lastEditByCell, checked.editCount)]));
     const restore = checking.restoreRuntime === runtime ? 'all' : checking.restoringCells;
     const previous = runs.read();
     const cells = restoreReaderState(runtime, plan.cells, previous, restore);
@@ -610,14 +615,13 @@ export function NotebookView({
       plan.imports,
       notebookId,
       checked.notebook.lock.data,
-      plan.satOut
+      plan.satOut,
+      {cells: plan.executed, signatureByCell: plan.signatureByCell}
     );
     if (runId === undefined) {
       return;
     }
     runs.update(current => holdForErrors(current, plan.waitingOnByCell));
-    // A cell sitting out for errors is never admitted, so reaching it or editing again starts none.
-    const executed = new Set(plan.executed);
     const admitted = plan.cells.filter(cell => executed.has(cell.name));
     recordRunAdmission(checking, runtime, admitted, checked.editCount);
     draft?.admit({
@@ -630,16 +634,12 @@ export function NotebookView({
     setReaderRunId(runId);
   };
 
-  /**
-   * Runs every cell, once the newest check says the notebook builds, but a cell whose errors stop it
-   * sits out with the cells that read it. A press says why it can't, in the cell pressed or, for Run
-   * all, on the notebook's line. A run as the notebook opens says nothing.
-   */
+  /** A cell press replaces its changed inputs and readers. Run all deliberately replaces every body. */
   const runNotebook = (pressedIn: string | undefined, trigger: RunTrigger): Promise<void> => {
     const checking = checkingRef.current;
     const {openings} = checking;
     const wasPreparing = checking.running !== undefined;
-    const promise = requestNotebookRun(checking, pressedIn, trigger, checkNow, startCheckedRun);
+    const promise = requestNotebookRun(checking, pressedIn, trigger, checkNow, startCheckedRun, runs);
     if (!wasPreparing) {
       draft?.prepare(promise, () => checking.isOpen && checking.openings === openings);
     }
@@ -1229,7 +1229,7 @@ function useDraftObservation(slots: EditorHost['slots']): DraftObserver | undefi
     observation,
     edit: revision => setObservation(current => ({...current, revision})),
     settle: (checked, outcome, summary, runtime) => {
-      const plan = (checked.plan ??= planRun(outcome, checked.notebook, 'captured', 'every cell'));
+      const plan = readFullRunPlan(checked, outcome);
       const settled = {
         revision: checked.editCount,
         // A host can act on a checker that never answered no differently from one that failed.
@@ -1273,23 +1273,57 @@ async function runCheckedNotebook(
   openings: number,
   request: RunRequest,
   checkNow: () => NotebookCheck,
-  startCheckedRun: StartCheckedRun
+  startCheckedRun: StartCheckedRun,
+  runs: RunStore
 ): Promise<void> {
   const outcome = await checked.pending;
-  const plan = (checked.plan ??= planRun(outcome, checked.notebook, 'captured', 'every cell'));
+  const full = readFullRunPlan(checked, outcome);
   const sources =
-    plan.kind === 'run'
+    full.kind === 'run'
       ? await (checked.runSources ??= readRunSources(checked.notebook.cells))
       : NO_RUN_SOURCES;
   if (!checking.isOpen || checking.openings !== openings) {
     return;
   }
-  if (checked.editCount !== checking.editCount) {
-    const latest = checking.latest;
-    const current = latest?.editCount === checking.editCount ? latest : checkNow();
-    return runCheckedNotebook(current, checking, openings, request, checkNow, startCheckedRun);
+  const current = readReplacementNotebookCheck(checked, checking, checkNow);
+  if (current !== undefined) {
+    return runCheckedNotebook(current, checking, openings, request, checkNow, startCheckedRun, runs);
   }
+  const targets = readRunTargets(checking, request, runs);
+  const plan = targets === 'every cell' ? full : planRun(outcome, checked.notebook, 'captured', targets);
   startCheckedRun(checked, plan, sources, request);
+}
+
+function readRunTargets(checking: NotebookChecking, request: RunRequest, runs: RunStore): RunTargets {
+  const active = checking.running ?? request;
+  if (active.pressedIn === undefined) {
+    return 'every cell';
+  }
+  return {
+    cells: [active.pressedIn],
+    lastRunSignatureByCell: readPlannedSignatures(runs.read())
+  };
+}
+
+/**
+ * The draft observer and run requests share a complete plan, never a targeted one.
+ * @sideEffect Caches the complete plan on `checked`.
+ */
+function readFullRunPlan(checked: NotebookCheck, outcome: CheckOutcome): RunPlan {
+  return (checked.plan ??= planRun(outcome, checked.notebook, 'captured', 'every cell'));
+}
+
+/** @sideEffect Starts a check when newer edits have no current check to reuse. */
+function readReplacementNotebookCheck(
+  checked: NotebookCheck,
+  checking: NotebookChecking,
+  checkNow: () => NotebookCheck
+): NotebookCheck | undefined {
+  if (checked.editCount === checking.editCount) {
+    return undefined;
+  }
+  const latest = checking.latest;
+  return latest?.editCount === checking.editCount ? latest : checkNow();
 }
 
 function publishCurrentText(
@@ -2011,7 +2045,8 @@ function requestNotebookRun(
   pressedIn: string | undefined,
   trigger: RunTrigger,
   checkNow: () => NotebookCheck,
-  startCheckedRun: StartCheckedRun
+  startCheckedRun: StartCheckedRun,
+  runs: RunStore
 ): Promise<void> {
   if (checking.running !== undefined) {
     if (trigger === 'press') {
@@ -2023,7 +2058,7 @@ function requestNotebookRun(
   const {openings} = checking;
   const request = {pressedIn, trigger};
   const runChecked = (checked: NotebookCheck): Promise<void> =>
-    runCheckedNotebook(checked, checking, openings, request, checkNow, startCheckedRun);
+    runCheckedNotebook(checked, checking, openings, request, checkNow, startCheckedRun, runs);
   const checked =
     checking.timer !== undefined || checking.latest === undefined || checking.latest.answer === 'unanswered'
       ? checkNow()

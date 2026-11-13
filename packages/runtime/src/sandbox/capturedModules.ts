@@ -5,6 +5,21 @@ import {BUILT_IN_EXPORTS} from '#/sandbox/builtInModules.ts';
 import {computeForwardingModuleSource} from '#/sandbox/cellModules.ts';
 
 /*
+ * Types.
+ */
+
+export type CapturedModules = {
+  /** @sideEffect Creates missing auxiliary module URLs. */
+  readonly readModuleUrl: (moduleSpecifier: string) => string;
+  /** @sideEffect Revokes affected cached module URLs. */
+  readonly invalidate: (moduleSpecifier: string) => void;
+  /** @sideEffect Prunes URLs and replaces captured adjacency. */
+  readonly retain: (retained: CapturedGraph) => void;
+  /** @sideEffect Revokes every cached auxiliary URL. */
+  readonly dispose: () => void;
+};
+
+/*
  * Captured auxiliary modules.
  */
 
@@ -16,12 +31,7 @@ export function createCapturedModules(
     readonly create: (source: string, moduleSpecifier: string) => string;
     readonly revoke: (url: string) => void;
   }
-): {
-  readonly readModuleUrl: (moduleSpecifier: string) => string;
-  readonly invalidate: (moduleSpecifier: string) => void;
-  readonly retain: (retained: CapturedGraph) => void;
-  readonly dispose: () => void;
-} {
+): CapturedModules {
   const cached = new Map<string, string>();
 
   function readExisting(name: string): string | undefined {

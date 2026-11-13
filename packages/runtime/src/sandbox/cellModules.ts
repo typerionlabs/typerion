@@ -16,6 +16,19 @@ export type RerunCause = 'tick' | 'change';
 /** A name the body prelude gives a cell, unless the cell declares its own. */
 export type PreludeBinding = 'console' | 'fetch';
 
+export type ExecutionCell = {
+  readonly name: string;
+  readonly cellImports: readonly string[] | undefined;
+  readonly kind?: 'held';
+};
+
+export type ExecutionSelection = {
+  readonly execute: readonly string[];
+  readonly heldCells: readonly string[];
+  readonly rootNames: ReadonlySet<string>;
+  readonly hasFinished: (name: string) => boolean;
+};
+
 /*
  * Constants.
  */
@@ -28,6 +41,9 @@ const CELL_PREFIX = 'cell:';
 const SCHEME = 'typerion:';
 
 const BRIDGE = `globalThis[Symbol.for(${JSON.stringify(RUNTIME_BRIDGE_KEY.description)})]`;
+
+const NO_CELL_IMPORTS: readonly string[] = [];
+const NO_EXECUTION: ReadonlySet<string> = new Set();
 
 /*
  * Helpers.
@@ -208,6 +224,114 @@ export function planRerun(
     reached.set(name, 'tick');
   }
   return {toRun: new Set(reached.keys()), stale};
+}
+
+/**
+ * Selects requested roots and their unfinished private inputs. Every non-held reader of an executed
+ * cell must execute too, so retained modules never read a replaced input.
+ */
+export function planExecution(
+  cells: readonly ExecutionCell[],
+  selection: ExecutionSelection
+): ReadonlySet<string> {
+  if (selection.execute.length === 0) {
+    return NO_EXECUTION;
+  }
+  const blocked = readExecutionHolds(cells, selection.heldCells);
+  const executed = readRequestedExecution(selection, blocked);
+  includePrivateExecution(executed, indexExecutionCells(cells), selection, blocked);
+  for (const cell of cells) {
+    checkExecutionReader(cell, executed, blocked);
+  }
+  return executed;
+}
+
+function readExecutionHolds(
+  cells: readonly ExecutionCell[],
+  heldCells: readonly string[]
+): ReadonlySet<string> {
+  const causes = new Map<string, RerunCause>();
+  for (const name of heldCells) {
+    causes.set(name, 'change');
+  }
+  for (const cell of cells) {
+    if (cell.kind === 'held') {
+      causes.set(cell.name, 'change');
+    }
+  }
+  return planRerun(cells, causes, ignoreExecutionVisibility).toRun;
+}
+
+function ignoreExecutionVisibility(): boolean {
+  return false;
+}
+
+function readRequestedExecution(selection: ExecutionSelection, blocked: ReadonlySet<string>): Set<string> {
+  const executed = new Set<string>();
+  for (const name of selection.execute) {
+    if (!selection.rootNames.has(name)) {
+      throw new Error(`cell:${name} isn't a root in the complete notebook.`);
+    }
+    if (!blocked.has(name)) {
+      executed.add(name);
+    }
+  }
+  return executed;
+}
+
+function indexExecutionCells(cells: readonly ExecutionCell[]): ReadonlyMap<string, ExecutionCell> {
+  const indexed = new Map<string, ExecutionCell>();
+  for (const cell of cells) {
+    indexed.set(cell.name, cell);
+  }
+  return indexed;
+}
+
+/** @sideEffect Adds unfinished captured inputs before their requested root can execute. */
+function includePrivateExecution(
+  executed: Set<string>,
+  cells: ReadonlyMap<string, ExecutionCell>,
+  selection: ExecutionSelection,
+  blocked: ReadonlySet<string>
+): void {
+  for (const name of executed) {
+    for (const imported of cells.get(name)?.cellImports ?? NO_CELL_IMPORTS) {
+      if (checkNeedsPrivateExecution(imported, selection, blocked)) {
+        executed.add(imported);
+      }
+    }
+  }
+}
+
+function checkNeedsPrivateExecution(
+  name: string,
+  selection: ExecutionSelection,
+  blocked: ReadonlySet<string>
+): boolean {
+  return !selection.rootNames.has(name) && !blocked.has(name) && !selection.hasFinished(name);
+}
+
+function checkExecutionReader(
+  cell: ExecutionCell,
+  executed: ReadonlySet<string>,
+  blocked: ReadonlySet<string>
+): void {
+  if (blocked.has(cell.name) || executed.has(cell.name)) {
+    return;
+  }
+  const imported = readExecutedImport(cell, executed);
+  if (imported !== undefined) {
+    throw new Error(`cell:${cell.name} must execute because it reads executed cell ${imported}.`);
+  }
+}
+
+function readExecutedImport(cell: ExecutionCell, executed: ReadonlySet<string>): string | undefined {
+  for (const name of cell.cellImports ?? NO_CELL_IMPORTS) {
+    if (executed.has(name)) {
+      return name;
+    }
+  }
+  return undefined;
 }
 
 /** `@scope/name/sub` is `@scope/name`, and `name/sub` is `name`. */

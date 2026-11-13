@@ -1767,6 +1767,63 @@ ${counted('unchangedRuns', 1)}
   TEST_TIMEOUT_MS
 );
 
+test(
+  'targeted execution runs only a pressed cell, its stale inputs and their readers',
+  async () => {
+    const counted = (name: string) =>
+      [
+        'const scope = globalThis as typeof globalThis & {bodies?: Record<string, number>};',
+        'const bodies = (scope.bodies ??= {});',
+        `export const runs = (bodies[${JSON.stringify(name)}] = (bodies[${JSON.stringify(name)}] ?? 0) + 1);`
+      ].join('\n');
+    const upper = (value: number) => `${counted('upper')}\nexport const value = ${value};`;
+    await renderRunnablePage(`${notebookWithCell('upper', upper(1))}
+\`\`\`ts {#middle}
+import {value} from 'cell:upper';
+${counted('middle')}
+export const result = value * 2;
+\`\`\`
+\`\`\`ts {#apart}
+${counted('apart')}
+\`\`\`
+`);
+    for (const name of ['upper', 'middle', 'apart']) {
+      await waitForExport(name, 'runs', '1');
+    }
+    await userEvent.click(page.getByRole('button', {name: 'Run cell apart', exact: true}));
+    await waitForExport('apart', 'runs', '2');
+    expect(readExport('upper', 'runs')).toBe('1');
+    expect(readExport('middle', 'runs')).toBe('1');
+    await expect
+      .element(readStatus('upper'))
+      .not.toHaveAttribute('title', expect.stringContaining('edited since'));
+    await expect
+      .element(readStatus('middle'))
+      .not.toHaveAttribute('title', expect.stringContaining('edited since'));
+
+    await replaceSource('upper', upper(7));
+    await userEvent.click(page.getByRole('button', {name: 'Run cell middle', exact: true}));
+    await waitForExport('middle', 'result', '14');
+    await waitForExport('middle', 'runs', '2');
+    expect(readExport('upper', 'runs')).toBe('2');
+    expect(readExport('apart', 'runs')).toBe('2');
+
+    await replaceSource('apart', `${counted('apart')}\nexport const changed = true;`);
+    await userEvent.click(page.getByRole('button', {name: 'Run cell middle', exact: true}));
+    await waitForExport('middle', 'runs', '3');
+    expect(readExport('upper', 'runs')).toBe('2');
+    expect(readExport('apart', 'runs')).toBe('2');
+    expect(readExport('apart', 'changed')).toBeUndefined();
+    await expect
+      .element(readStatus('apart'))
+      .toHaveAttribute('title', expect.stringContaining('edited since'));
+    await userEvent.click(page.getByRole('button', {name: 'Run cell apart', exact: true}));
+    await waitForExport('apart', 'runs', '3');
+    await waitForExport('apart', 'changed', 'true');
+  },
+  TEST_TIMEOUT_MS
+);
+
 /*
  * Helpers.
  */

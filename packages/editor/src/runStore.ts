@@ -5,7 +5,7 @@
 
 import {useSyncExternalStore} from 'react';
 
-import {IDLE_RUN, NO_RUN} from '#/runStates.ts';
+import {forgetRunSignatures, IDLE_RUN, NO_RUN} from '#/runStates.ts';
 import type {CellRun, NotebookRun} from '#/runStates.ts';
 
 /*
@@ -59,7 +59,7 @@ export function moveRunCellName(run: NotebookRun, from: string, to: string): Not
       ([key, value]) => [key.startsWith(prefix) ? `${to}#${key.slice(prefix.length)}` : key, value] as const
     )
   );
-  return {...run, cells, sent};
+  return {...forgetRunSignatures(run, [from, to]), cells, sent};
 }
 
 /** A deleted cell leaves no output or pending reader move for a later reuse of its name. */
@@ -68,7 +68,7 @@ export function removeRunCell(run: NotebookRun, cellName: string): NotebookRun {
   cells.delete(cellName);
   const prefix = `${cellName}#`;
   const sent = new Map([...run.sent].filter(([key]) => !key.startsWith(prefix)));
-  return {...run, cells, sent};
+  return {...forgetRunSignatures(run, [cellName]), cells, sent};
 }
 
 /** What `read` picks from the run, which re-renders its reader only when it changes. */

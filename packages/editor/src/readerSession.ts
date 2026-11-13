@@ -8,6 +8,7 @@ import {
   pickTableMatch,
   pickTableRows,
   prepareRunSources,
+  prepareRunSignatures,
   readNextPickRevision,
   sendControlValue
 } from '#/runStates.ts';
@@ -28,6 +29,7 @@ type RunInputs = {
   readonly dependencies: RunDependencies | undefined;
   readonly files: Readonly<Record<string, string>> | undefined;
   readonly satOut: readonly string[];
+  readonly execute: readonly string[] | undefined;
 };
 
 /*
@@ -62,20 +64,29 @@ export function runReaderProgram(
   dependencies: RunDependencies | undefined,
   notebook: string,
   files: Readonly<Record<string, string>> | undefined,
-  satOut: readonly string[] = NO_CELL_NAMES
+  satOut: readonly string[] = NO_CELL_NAMES,
+  execution?: {
+    readonly cells: readonly string[];
+    readonly signatureByCell: ReadonlyMap<string, string>;
+  }
 ): number | undefined {
   const runtime = session.runtimeRef.current;
   if (runtime === undefined) {
     throw new Error('The notebook runtime is unavailable.');
   }
-  const inputs = {dependencies, files, satOut};
+  const inputs = {dependencies, files, satOut, execute: execution?.cells};
   const runId = tryStartRun(runtime, cells, moduleUrlByPackage, admission, inputs, notebook);
   if (runId === undefined) {
     session.runs.update(current => ({...current, uncaught: REFUSED_RUN}));
     return undefined;
   }
   const spellings = dependencies === undefined ? undefined : computeImportSpellings(dependencies);
-  session.runs.update(current => prepareRunSources(current, runId, sources, spellings));
+  session.runs.update(current => {
+    const prepared = prepareRunSources(current, runId, sources, spellings);
+    return execution === undefined
+      ? prepared
+      : prepareRunSignatures(prepared, runId, execution.signatureByCell, execution.cells);
+  });
   return runId;
 }
 
@@ -225,10 +236,11 @@ function startRun(
 function computeRunOptions(
   cells: readonly RunCell[],
   admission: 'near' | 'all',
-  {dependencies, files, satOut}: RunInputs
+  {dependencies, files, satOut, execute}: RunInputs
 ): Parameters<RuntimeHost['run']>[2] | undefined {
   const options: {
     heldCells?: string[];
+    execute?: readonly string[];
     dependencies?: RunDependencies;
     files?: Readonly<Record<string, string>>;
   } = {};
@@ -236,6 +248,9 @@ function computeRunOptions(
     options.heldCells = cells.map(cell => cell.name);
   } else if (satOut.length > 0) {
     options.heldCells = [...satOut];
+  }
+  if (execute !== undefined) {
+    options.execute = execute;
   }
   if (dependencies !== undefined) {
     options.dependencies = dependencies;

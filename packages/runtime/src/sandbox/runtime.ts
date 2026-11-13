@@ -21,6 +21,7 @@ import {checkPickMetadataBudget} from '#/lib/chartPickAdmission.ts';
 import {queryTableData} from '#/lib/tableQuery.ts';
 import {BUILT_IN_EXPORTS, createBuiltInModules} from '#/sandbox/builtInModules.ts';
 import {createCapturedModules} from '#/sandbox/capturedModules.ts';
+import type {CapturedModules} from '#/sandbox/capturedModules.ts';
 import {createCellFace} from '#/sandbox/cellFace.ts';
 import {
   computeBodyPreludeSource,
@@ -28,11 +29,12 @@ import {
   computeModulePreludeSource,
   computeSharedValuesModuleSource,
   planRerun,
+  planExecution,
   listCellImports,
   listCellPackages,
   RUNTIME_BRIDGE_KEY
 } from '#/sandbox/cellModules.ts';
-import type {PreludeBinding, RerunCause} from '#/sandbox/cellModules.ts';
+import type {ExecutionCell, ExecutionSelection, PreludeBinding, RerunCause} from '#/sandbox/cellModules.ts';
 import {createChartPick} from '#/sandbox/chartSelection.ts';
 import type {ChartPickOptions} from '#/sandbox/chartSelection.ts';
 import type {ControlPlacer} from '#/sandbox/controls.ts';
@@ -141,10 +143,18 @@ type ImportedCellModule = {
 };
 
 type CapturedExecution = {
+  readonly key: string;
   graph: CapturedGraph;
-  readonly modules: ReturnType<typeof createCapturedModules>;
+  readonly modules: CapturedModules;
   readonly importsByModule: ReadonlyMap<string, readonly TypeScriptImport[]>;
   readonly roots: Set<string>;
+};
+
+type PreparedNotebookRun = {
+  readonly captured: CapturedExecution | undefined;
+  readonly names: ReadonlySet<string>;
+  readonly steps: readonly CellStep[];
+  readonly executed: ReadonlySet<string> | undefined;
 };
 
 type PendingRun = {
@@ -152,6 +162,7 @@ type PendingRun = {
   cells: readonly RunCell[];
   cellGenerations: readonly CellGeneration[];
   heldCells: readonly string[];
+  execute: readonly string[] | undefined;
   dependencies: RunDependencies | undefined;
   readonly moduleUrlByPackage: Readonly<Record<string, string>>;
   readonly packageStores: PackageStores | undefined;
@@ -284,6 +295,7 @@ const SPECIFIER_SCHEME_END = ':';
 
 const NO_HELD_CELLS: ReadonlySet<string> = new Set();
 const NO_CELL_NAMES: readonly string[] = [];
+const NO_CELL_STEPS: readonly CellStep[] = [];
 
 /** How a cell names another cell of its own notebook. */
 const CELL_IMPORT_PREFIX = 'cell:';
@@ -1226,16 +1238,37 @@ function queueNotebook(message: Extract<HostMessage, {readonly type: 'run'}>): v
     cells: message.cells,
     cellGenerations: message.cellGenerations,
     heldCells: message.heldCells ?? NO_CELL_NAMES,
+    execute: message.execute,
     dependencies: message.dependencies,
     moduleUrlByPackage: message.moduleUrlByPackage,
     packageStores: message.packageStores,
     files: message.files
   };
   pendingRuns.add(pending);
+  consumeQueuedInvalidations(message);
   queueWork(async () => {
     pendingRuns.delete(pending);
     await runNotebook(pending);
   });
+}
+
+/** @sideEffect Coalesces this request's invalidations before earlier queued reactive work starts. */
+function consumeQueuedInvalidations(message: Extract<HostMessage, {readonly type: 'run'}>): void {
+  if (message.execute === undefined) {
+    for (const cell of message.cells) {
+      consumeCellInvalidation(cell.name);
+    }
+    return;
+  }
+  for (const name of message.execute) {
+    consumeCellInvalidation(name);
+  }
+}
+
+/** @sideEffect Consumes a cell's pending reactive work without touching another cell's work. */
+function consumeCellInvalidation(name: string): void {
+  invalidated.delete(name);
+  staleCells.delete(name);
 }
 
 /** @sideEffect Queues initial execution against the request's captured manifest and incarnations. */
@@ -1257,8 +1290,8 @@ function consumeAdmittedInvalidations(steps: readonly CellStep[]): void {
     if (notebook.blockedCells.has(step.name)) {
       continue;
     }
-    invalidated.delete(step.name);
-    staleCells.delete(step.name);
+    consumeCellInvalidation(step.name);
+    selfRerunsByCell.delete(step.name);
   }
 }
 
@@ -1437,35 +1470,106 @@ function readViewRemountTargets(cellGenerations: readonly CellGeneration[]): Rea
   return targets;
 }
 
-/** @sideEffect Runs every cell, and posts their results and the run's end. */
+/** @sideEffect Admits a complete manifest, executes its selected bodies and posts the run's end. */
 async function runNotebook(pending: PendingRun): Promise<void> {
-  const {runId} = pending;
-  let captured: CapturedExecution | undefined;
-  try {
-    captured = prepareCapturedExecution(pending);
-  } catch (error) {
-    reportCapturedAdmissionFailure(pending, error);
+  const prepared = prepareNotebookRun(pending);
+  if (prepared === undefined) {
     return;
   }
+  const executing = readExecutingSteps(prepared);
+  replacePythonPackagesForExecution(prepared.steps, executing);
+  commitNotebookRun(pending, prepared);
+  consumeAdmittedInvalidations(executing);
+  await runSteps(pending.runId, executing);
+  postToHost({type: 'run-finished', runId: pending.runId});
+}
+
+/** @sideEffect Reports refused admission without replacing live owners or executing a body. */
+function prepareNotebookRun(pending: PendingRun): PreparedNotebookRun | undefined {
+  try {
+    return computePreparedNotebookRun(pending, prepareCapturedExecution(pending));
+  } catch (error) {
+    reportCapturedAdmissionFailure(pending, error);
+    return undefined;
+  }
+}
+
+function computePreparedNotebookRun(
+  pending: PendingRun,
+  captured: CapturedExecution | undefined
+): PreparedNotebookRun {
   const cells = captured?.graph.cells ?? pending.cells;
   const names = captured?.graph.names ?? new Set(cells.map(cell => cell.name));
-  notebook.captured?.modules.dispose();
-  replaceCellGenerations(pending.cellGenerations);
   const steps = cells.map(cell => computeStep(cell, names, captured));
-  replacePythonPackages(cells);
-  retirePreviousCells(names);
-  notebook.runId = runId;
-  dataFiles.setRun(runId, pending.files);
-  notebook.steps = steps;
+  const executed = readNotebookExecution(pending, steps, captured?.graph.rootNames ?? names);
+  return {captured, names, steps, executed};
+}
+
+function readNotebookExecution(
+  pending: PendingRun,
+  steps: readonly ExecutionCell[],
+  rootNames: ReadonlySet<string>
+): ReadonlySet<string> | undefined {
+  if (pending.execute === undefined) {
+    return undefined;
+  }
+  const selection: ExecutionSelection = {
+    execute: pending.execute,
+    heldCells: pending.heldCells,
+    rootNames,
+    hasFinished: checkHasFinishedCell
+  };
+  return planExecution(steps, selection);
+}
+
+function checkHasFinishedCell(name: string): boolean {
+  return outcomeByCell.get(name) === 'finished';
+}
+
+function readExecutingSteps(prepared: PreparedNotebookRun): readonly CellStep[] {
+  const {executed, steps} = prepared;
+  if (executed === undefined) {
+    return steps;
+  }
+  if (executed.size === 0) {
+    return NO_CELL_STEPS;
+  }
+  return steps.filter(step => executed.has(step.name));
+}
+
+/** @sideEffect Resets native packages only when this request actually executes Python. */
+function replacePythonPackagesForExecution(cells: readonly RunCell[], executing: readonly RunCell[]): void {
+  if (executing.some(checkIsPythonCell)) {
+    replacePythonPackages(cells);
+  }
+}
+
+function checkIsPythonCell(cell: RunCell): boolean {
+  return 'language' in cell && cell.language === 'python';
+}
+
+/** @sideEffect Replaces manifest metadata while retaining every unchanged live owner. */
+function commitNotebookRun(pending: PendingRun, prepared: PreparedNotebookRun): void {
+  replaceCapturedExecution(prepared.captured);
+  replaceCellGenerations(pending.cellGenerations);
+  retirePreviousCells(prepared.names);
+  notebook.runId = pending.runId;
+  dataFiles.setRun(pending.runId, pending.files);
+  notebook.steps = prepared.steps;
   notebook.moduleUrlByPackage = new Map(Object.entries(pending.moduleUrlByPackage));
   notebook.packageStores = pending.packageStores;
-  notebook.captured = captured;
-  invalidated.clear();
-  staleCells.clear();
-  selfRerunsByCell.clear();
   prepareInitialSteps(pending.heldCells);
-  await runSteps(runId, steps);
-  postToHost({type: 'run-finished', runId});
+}
+
+/** @sideEffect Retains identical captured modules and retires only a replaced module cache. */
+function replaceCapturedExecution(captured: CapturedExecution | undefined): void {
+  const previous = notebook.captured;
+  if (previous?.modules === captured?.modules) {
+    captured?.modules.retain(captured.graph);
+  } else {
+    previous?.modules.dispose();
+  }
+  notebook.captured = captured;
 }
 
 /** @sideEffect Replaces the manifest's complete incarnation map before any new body can run. */
@@ -1654,9 +1758,33 @@ function prepareCapturedExecution(pending: PendingRun): CapturedExecution | unde
   if (pending.dependencies === undefined) {
     return undefined;
   }
+  const key = JSON.stringify([pending.dependencies, pending.moduleUrlByPackage]);
   const graph = prepareCapturedGraph(pending.cells, pending.dependencies, pending.moduleUrlByPackage);
+  const retained = notebook.captured;
+  if (retained !== undefined && retained.key === key) {
+    return {
+      key,
+      graph,
+      modules: retained.modules,
+      importsByModule: readRetainedCapturedImports(graph, retained),
+      roots: new Set(graph.rootNames)
+    };
+  }
   const importsByModule = readCapturedSourceImports(graph);
-  const modules = createCapturedModules(graph, moduleUrlByCell, importsByModule, {
+  return {
+    key,
+    graph,
+    modules: createCapturedModuleCache(graph, importsByModule),
+    importsByModule,
+    roots: new Set(graph.rootNames)
+  };
+}
+
+function createCapturedModuleCache(
+  graph: CapturedGraph,
+  importsByModule: ReadonlyMap<string, readonly TypeScriptImport[]>
+): CapturedModules {
+  return createCapturedModules(graph, moduleUrlByCell, importsByModule, {
     create: (source, module) => {
       const url = createModuleUrl(source);
       cellNameByModuleUrl.set(url, graph.labelByCell.get(module) ?? module);
@@ -1664,7 +1792,20 @@ function prepareCapturedExecution(pending: PendingRun): CapturedExecution | unde
     },
     revoke: revokeModuleUrl
   });
-  return {graph, modules, importsByModule, roots: new Set(graph.rootNames)};
+}
+
+/** Identical captured source keeps its checked syntax. Roots still verify their new bodies. */
+function readRetainedCapturedImports(
+  graph: CapturedGraph,
+  previous: CapturedExecution
+): ReadonlyMap<string, readonly TypeScriptImport[]> {
+  const parsed = readCapturedRootImports(graph);
+  for (const [name, imports] of previous.importsByModule) {
+    if (graph.modules.has(name)) {
+      parsed.set(name, imports);
+    }
+  }
+  return parsed;
 }
 
 function readCapturedSourceImports(graph: CapturedGraph): ReadonlyMap<string, readonly TypeScriptImport[]> {
@@ -3297,6 +3438,7 @@ function retainActiveRoots(
 
 /** @sideEffect Prunes queued owners and their private incarnations before their manifest can start. */
 function retainPendingRoots(pending: PendingRun, dropped: ReadonlySet<string>): void {
+  pending.execute = pending.execute?.filter(name => !dropped.has(name));
   if (pending.dependencies === undefined) {
     pending.cells = pending.cells.filter(cell => !dropped.has(cell.name));
     pending.cellGenerations = pending.cellGenerations.filter(cell => !dropped.has(cell.name));
