@@ -61,23 +61,50 @@ describe('computeHoverName', () => {
 });
 
 describe('keyboard hover cursor', () => {
-  test('Escape and blur dismiss the active mark', () => {
-    const root = document.createElement('div');
-    document.body.append(root);
-    const mark = {x: 10, y: 20, lines: ['First']};
-    const hover = attachHover(root, () => [mark], 'nearest', 'Chart');
-    try {
-      root.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'}));
-      expect(hover.readStepped()).toBe(mark);
-      root.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
-      expect(hover.readStepped()).toBeUndefined();
-      root.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'}));
-      expect(hover.readStepped()).toBe(mark);
-      root.dispatchEvent(new FocusEvent('blur'));
-      expect(hover.readStepped()).toBeUndefined();
-    } finally {
-      hover.dispose();
-      root.remove();
+  test.each(['Escape', 'blur'] as const)(
+    '%s dismisses the active mark and keeps the reading place',
+    dismissal => {
+      const root = document.createElement('div');
+      root.innerHTML =
+        '<svg width="180" height="60" viewBox="0 0 180 60"><circle cx="30" cy="30" r="4"/><circle cx="90" cy="30" r="4"/><circle cx="150" cy="30" r="4"/></svg>';
+      const after = document.createElement('button');
+      after.textContent = 'After the chart';
+      document.body.append(root, after);
+      const marks = [...root.querySelectorAll('circle')].map((shape, index) => {
+        const box = shape.getBoundingClientRect();
+        return {
+          x: box.x + box.width / 2,
+          y: box.y + box.height / 2,
+          lines: [`Point ${index + 1}`],
+          point: {series: 0, index},
+          shape
+        };
+      });
+      const hover = attachHover(root, () => marks, 'nearest', 'Three points');
+      const press = (key: string) => root.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true}));
+      try {
+        root.focus();
+        press('Home');
+        press('ArrowRight');
+        expect(root.querySelector('[data-hover-said]')?.textContent).toBe('Point 2. 2 of 3.');
+
+        if (dismissal === 'Escape') {
+          press('Escape');
+        } else {
+          after.focus();
+        }
+        expect(hover.readStepped()).toBeUndefined();
+        expect(root.querySelector('[data-hover-tip]')?.hasAttribute('hidden')).toBe(true);
+
+        root.focus();
+        press('ArrowRight');
+        expect(root.querySelector('[data-hover-said]')?.textContent).toBe('Point 3. 3 of 3.');
+        expect(hover.readStepped()?.point).toEqual({series: 0, index: 2});
+      } finally {
+        hover.dispose();
+        root.remove();
+        after.remove();
+      }
     }
-  });
+  );
 });

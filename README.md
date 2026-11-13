@@ -513,6 +513,9 @@ SVG displays carry optional hover marks and an axis pick map. Recorded figures k
 never live pick bindings or maps. If marks exceed the total text cap, the chart keeps drawing and
 axis picking, and explains why details are unavailable.
 
+For every chart, Escape or moving focus away hides the details without resetting the keyboard's
+reading position.
+
 The Plot e2e replays pinned real runtime and checker responses from `plotResponses.fixture.har.zip`.
 Its provenance includes source URLs, SHA-256 hashes and upstream license notices. An uncaptured
 external request fails the spec instead of reaching the network.

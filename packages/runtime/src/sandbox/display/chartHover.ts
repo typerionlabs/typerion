@@ -145,9 +145,10 @@ export function attachHover(
   root.setAttribute('aria-description', 'Use the arrow keys to read each of its marks.');
   const state: {
     step: number;
+    stepped: HoverMark | undefined;
     press: {id: number; x: number; y: number} | undefined;
     gapTimer: ReturnType<typeof setTimeout> | undefined;
-  } = {step: -1, press: undefined, gapTimer: undefined};
+  } = {step: -1, stepped: undefined, press: undefined, gapTimer: undefined};
 
   const cancelGap = (): void => {
     clearTimeout(state.gapTimer);
@@ -253,7 +254,7 @@ export function attachHover(
       End: 'last'
     };
     if (event.key === 'Escape') {
-      state.step = -1;
+      state.stepped = undefined;
       show(undefined);
       return;
     }
@@ -265,6 +266,7 @@ export function attachHover(
     const next = computeStep(state.step, step, marks.length);
     state.step = next;
     const mark = marks[next];
+    state.stepped = mark;
     if (mark !== undefined) {
       show(mark.lines, mark);
       said.textContent = `${mark.lines.join(', ')}. ${next + 1} of ${marks.length}.`;
@@ -272,7 +274,7 @@ export function attachHover(
   };
 
   const handleBlur = (): void => {
-    state.step = -1;
+    state.stepped = undefined;
     show(undefined);
   };
 
@@ -289,7 +291,7 @@ export function attachHover(
   return {
     show,
     hover,
-    readStepped: () => readMarks()[state.step],
+    readStepped: () => state.stepped,
     say: message => {
       said.textContent = message;
     },
