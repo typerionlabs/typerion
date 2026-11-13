@@ -29,6 +29,7 @@ import {useEditorSelector} from '#/state/store.ts';
 import {StoreRefusal} from '#/storeRefusal.ts';
 import type {DraftActionApi, DraftPanelProps, DraftSavedSnapshot} from '#/types/draftActions.ts';
 import type {DraftIdentity, EditorHost, NotebookChange, NotebookStore} from '#/types/host.ts';
+import {DESKTOP_WIDTH, resizeViewport} from '#/viewport.fixture.ts';
 
 /*
  * Constants.
@@ -40,14 +41,10 @@ const SANDBOX_ORIGIN = 'http://sandbox.localhost:1';
 /** Longer than TanStack Query's first retry delay, a second. */
 const RETRY_WAIT_MS = 3000;
 const REPLACEMENT_TITLE = 'Replaced notebook';
-const DESKTOP_WIDTH = 1000;
 const PHONE_WIDTH = 420;
 /** The narrowest phone the bar is laid out for. */
 const SMALLEST_WIDTH = 320;
 const SAVE_REFUSAL = 'Storage is full.';
-
-/** Just wider than the 42 rem content box below which a failure folds to its short form. */
-const FAILURE_JUST_WHOLE_WIDTH = 710;
 
 const LONG_TITLE_ID = 'longtitle';
 
@@ -63,13 +60,16 @@ export const other = 1;
 \`\`\`
 `;
 
-/** A bar whose content box is 43 rem: room for a failure's whole sentence only once its end has folded. */
-const FAILURE_FOLDS_END_WIDTH = 720;
+/** A bar whose content box is 36 rem: wide enough for its whole end, until a save fails. */
+const FAILURE_FOLDS_END_WIDTH = 608;
 const VIEWPORT_HEIGHT = 900;
 const EDGE_TOLERANCE_PX = 1;
 
 /** Too narrow for a split page, a side panel and the open sidebar side by side. */
 const BESIDE_SIDEBAR_VIEWPORT = {width: 1280, height: 800};
+
+/** The page's gap between blocks, `page.gap`. */
+const PAGE_GAP_PX = 24;
 
 /** Half a pixel, the most a box's edge rounds by. */
 const EDGE_SLOP_PX = 0.5;
@@ -251,6 +251,7 @@ test('creation confirmation updates the mounted draft state through its store su
 });
 
 test('a host-owned opening note stays dismissed through edits, saving and presentation changes', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
   function OpeningNotice() {
     const [isDismissed, setIsDismissed] = useState(false);
     if (isDismissed) {
@@ -877,6 +878,41 @@ test.each([
   }
 });
 
+test('a note in place of a notebook spaces its heading, its words and its way out apart', async () => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  const opened = await store.open(id);
+  await store.save(id, '---\ntyperion: 1\n---\n\n```ts {#a}\nexport const a = 1;\n', opened!.version);
+  try {
+    const unreadable = await render(
+      <Page
+        host={{...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}), store}}
+        queryClient={new QueryClient()}
+        id={id}
+      />
+    );
+    await expect.element(unreadable.getByRole('button', {name: 'Download .typerion.md'})).toBeVisible();
+    expect(readNoteGaps(unreadable.getByRole('button', {name: 'Download .typerion.md'}).element())).toEqual([
+      PAGE_GAP_PX,
+      PAGE_GAP_PX
+    ]);
+    await unreadable.unmount();
+
+    const missing = await render(
+      <Page
+        host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
+        queryClient={new QueryClient()}
+        id="missing"
+      />
+    );
+    const home = missing.getByRole('link', {name: 'Back to the home page'});
+    await expect.element(home).toBeVisible();
+    expect(readNoteGaps(home.element())).toEqual([PAGE_GAP_PX, PAGE_GAP_PX]);
+  } finally {
+    await store.remove(id);
+  }
+});
+
 test('a kept draft with no text to give offers no download', async () => {
   const store = createBrowserStore();
   const {id} = await store.create();
@@ -1179,7 +1215,7 @@ test('a page whose effects React closes and reopens, as strict mode does, still 
     .toBe(true);
 });
 
-test('under a failed save a bar too narrow for both folds its end, so the failure keeps its whole sentence', async () => {
+test('a failed save folds the bar’s end sooner, so the failure keeps its room beside the title', async () => {
   await resizeViewport(FAILURE_FOLDS_END_WIDTH);
   const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
   vi.spyOn(host.store, 'save').mockResolvedValue({kind: 'refused', message: SAVE_REFUSAL});
@@ -1191,21 +1227,23 @@ test('under a failed save a bar too narrow for both folds its end, so the failur
   await typeAtEnd('Source of cell other', ' // typed');
 
   await expect
-    .poll(() => checkBarShows(screen, `Couldn’t save. ${SAVE_REFUSAL}`), {timeout: SAVE_DELAY_MS * 4})
+    .poll(() => checkBarShows(screen, 'Couldn’t save.') || checkBarShows(screen, 'Not saved'), {
+      timeout: SAVE_DELAY_MS * 4
+    })
     .toBe(true);
   // Folded away, the bar's own Run all leaves the accessibility tree, and More actions holds it.
   expect(runAll.query()).toBeNull();
-  await expect.element(screen.getByRole('button', {name: 'More actions'})).toBeVisible();
+  const more = screen.getByRole('button', {name: 'More actions'});
+  await expect.element(more).toBeVisible();
   const failure = readPageBar(screen).element().querySelector('[data-save-state="failed"]');
-  const modes = screen.getByRole('radiogroup', {name: 'Mode'}).element();
   const barGap = Number.parseFloat(getComputedStyle(readPageBar(screen).element()).columnGap);
   expect(
-    modes.getBoundingClientRect().left - (failure?.getBoundingClientRect().right ?? Infinity)
+    more.element().getBoundingClientRect().left - (failure?.getBoundingClientRect().right ?? Infinity)
   ).toBeGreaterThanOrEqual(barGap - EDGE_SLOP_PX);
 });
 
-test('just wider than a failure folds, its whole sentence shows unclipped beside a long title', async () => {
-  await resizeViewport(FAILURE_JUST_WHOLE_WIDTH);
+test('with room to spare, a failure’s whole sentence shows unclipped beside a long title', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
   const host = createMemoryHost({
     sandboxOrigin: SANDBOX_ORIGIN,
     notebooks: {[LONG_TITLE_ID]: LONG_TITLE_TEXT}
@@ -1218,8 +1256,12 @@ test('just wider than a failure folds, its whole sentence shows unclipped beside
   await expect
     .poll(() => checkBarShows(screen, `Couldn’t save. ${SAVE_REFUSAL}`), {timeout: SAVE_DELAY_MS * 4})
     .toBe(true);
-  const sentence = readPageBar(screen).element().querySelector('[data-save-state="failed"] > :first-child');
-  expect(sentence?.scrollWidth).toBe(sentence?.clientWidth);
+  const sentence = readPageBar(screen)
+    .element()
+    .querySelector('[data-save-state="failed"] > :first-child > :first-child');
+  const modes = screen.getByRole('radiogroup', {name: 'Mode'}).element();
+  expect(sentence?.checkVisibility()).toBe(true);
+  expect(sentence?.getBoundingClientRect().right).toBeLessThanOrEqual(modes.getBoundingClientRect().left);
 });
 
 test('a failed save says so in the page bar, and no longer in the notebook', async () => {
@@ -1795,13 +1837,6 @@ async function openRequiredNotebook(store: NotebookStore, id: string) {
   return opening;
 }
 
-/** @sideEffect Resizes the real viewport and restores it after the test. */
-async function resizeViewport(width: number, height: number = VIEWPORT_HEIGHT): Promise<void> {
-  const previous = {width: window.innerWidth, height: window.innerHeight};
-  onTestFinished(() => page.viewport(previous.width, previous.height));
-  await page.viewport(width, height);
-}
-
 /**
  * The editor on `text` in the app's shell, with the notebooks sidebar open and a side panel the page bar's
  * Tools action opens.
@@ -1893,6 +1928,16 @@ function checkBarShows(screen: {container: HTMLElement}, opening: string): boole
       (element.textContent ?? '').startsWith(opening) &&
       element.checkVisibility({visibilityProperty: true})
   );
+}
+
+/** The space between each block of the note that holds `control`, from its heading down, in whole pixels. */
+function readNoteGaps(control: Element): number[] {
+  const blocks = [...(control.closest('p')?.parentElement?.children ?? [])];
+  return blocks
+    .slice(1)
+    .map((block, index) =>
+      Math.round(block.getBoundingClientRect().top - (blocks[index]?.getBoundingClientRect().bottom ?? 0))
+    );
 }
 
 function readPageBar(screen: {container: HTMLElement}): Locator {

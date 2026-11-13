@@ -3,6 +3,13 @@ import type {ReactNode} from 'react';
 
 export type NotebookMode = 'edit' | 'read';
 
+/** Which of Edit and Preview the notebook shows, and how to change it. */
+export type PageModes = {
+  readonly mode: NotebookMode;
+  readonly onModeChange: (mode: NotebookMode) => void;
+  readonly isDisabled: boolean;
+};
+
 /** One operation, shared by its bar button and its narrow-bar menu item. */
 export type PageAction = {
   readonly id: string;
@@ -22,7 +29,8 @@ export type PageFrameProps = {
   /** Where the page's edits stand, such as a draft's saves, beside its title. */
   readonly status?: ReactNode;
   readonly heading?: ReactNode;
-  readonly modeSwitch?: ReactNode;
+  /** The notebook's Edit and Preview: a switch in the bar, and a choice in a narrow bar's ⋮. */
+  readonly modes?: PageModes;
   readonly actions?: readonly PageAction[];
   readonly primary?: PageAction;
   /** Docked beside the page under its bar, as a side panel is, so the bar keeps the window's width. */

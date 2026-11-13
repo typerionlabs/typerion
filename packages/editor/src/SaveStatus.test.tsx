@@ -15,16 +15,11 @@ import type {NotebookStore} from '#/types/host.ts';
  * Types.
  */
 
-type Fold = 'normal' | 'wide';
-
-type Shown = {readonly time: boolean; readonly status: boolean; readonly failureWhole: boolean};
-
 type StatusOptions = {
   readonly saveState: SaveState;
   readonly store?: NotebookStore;
   readonly queryClient?: QueryClient;
   readonly confirmedAt?: number;
-  readonly fold?: Fold;
   readonly width?: number;
 };
 
@@ -53,20 +48,11 @@ const fallbackClient = new QueryClient();
 
 const FAILED_LATER: SaveState = {kind: 'failed', message: REFUSAL, retry: 'later'};
 
-/** A bar wide enough for every part of the status, for either count of controls. */
+/** A bar wide enough for every part of the status. */
 const WIDE_BAR_PX = 900;
 
-/** Bar widths each side of the folds, in pixels at 16 px a rem, with what each shows. */
-const FOLDS: readonly {readonly fold: Fold; readonly width: number; readonly shown: Shown}[] = [
-  {fold: 'normal', width: 760, shown: {time: true, status: true, failureWhole: true}},
-  {fold: 'normal', width: 720, shown: {time: true, status: true, failureWhole: true}},
-  {fold: 'normal', width: 500, shown: {time: false, status: true, failureWhole: false}},
-  {fold: 'normal', width: 340, shown: {time: false, status: false, failureWhole: false}},
-  {fold: 'wide', width: 900, shown: {time: true, status: true, failureWhole: true}},
-  {fold: 'wide', width: 860, shown: {time: true, status: true, failureWhole: true}},
-  {fold: 'wide', width: 640, shown: {time: false, status: true, failureWhole: false}},
-  {fold: 'wide', width: 480, shown: {time: false, status: false, failureWhole: false}}
-];
+/** Clear of the slack a status keeps past what fits, either way. */
+const ROOM_PX = 4;
 
 /*
  * Tests.
@@ -129,15 +115,36 @@ test('a notebook no list has a row for, and that this page hasn’t saved, says 
   expect(readShownText(screen.container)).toBe('Saved');
 });
 
-test.each(FOLDS)('a $fold bar $width px wide folds the status as it should', async ({fold, width, shown}) => {
-  const settled = await renderStatus({saveState: {kind: 'saved'}, confirmedAt: Date.now(), fold, width});
-  expect(checkIsShown(readSettledPart(settled.container, 'label'))).toBe(shown.status);
-  expect(checkIsShown(readSettledPart(settled.container, 'time'))).toBe(shown.time);
-  await settled.unmount();
+test('a settled status keeps its word and edited time while both fit, then drops the time, then itself', async () => {
+  const measured = await renderStatus({saveState: {kind: 'saved'}, confirmedAt: Date.now()});
+  const wordWidth = readSettledPart(measured.container, 'label').getBoundingClientRect().width;
+  const timeWidth = readSettledPart(measured.container, 'time').getBoundingClientRect().width;
+  await measured.unmount();
 
-  const failed = await renderStatus({saveState: FAILED_LATER, fold, width});
-  expect(checkIsShown(readFailurePart(failed.container, 'whole'))).toBe(shown.failureWhole);
-  expect(checkIsShown(readFailurePart(failed.container, 'short'))).toBe(!shown.failureWhole);
+  const roomy = await readSettledShown(wordWidth + timeWidth + 2 * ROOM_PX);
+  const tight = await readSettledShown(wordWidth + ROOM_PX);
+  const tighter = await readSettledShown(wordWidth - ROOM_PX);
+
+  expect([roomy, tight, tighter]).toEqual([
+    {label: true, time: true},
+    {label: true, time: false},
+    {label: false, time: false}
+  ]);
+});
+
+test('a failure shows whole while its sentence fits its room, and folds once it doesn’t', async () => {
+  const measured = await renderStatus({saveState: FAILED_LATER});
+  const sentenceWidth = readFailurePart(measured.container, 'whole').getBoundingClientRect().width;
+  await measured.unmount();
+
+  const roomy = await renderStatus({saveState: FAILED_LATER, width: sentenceWidth + ROOM_PX});
+  expect(checkIsShown(readFailurePart(roomy.container, 'whole'))).toBe(true);
+  expect(checkIsShown(readFailurePart(roomy.container, 'short'))).toBe(false);
+  await roomy.unmount();
+
+  const tight = await renderStatus({saveState: FAILED_LATER, width: sentenceWidth - ROOM_PX});
+  expect(checkIsShown(readFailurePart(tight.container, 'whole'))).toBe(false);
+  expect(checkIsShown(readFailurePart(tight.container, 'short'))).toBe(true);
 });
 
 test('a failure is announced once, however often it’s reported, and a save never is', async () => {
@@ -209,6 +216,17 @@ function recordAnnouncements(): string[] {
   return spoken;
 }
 
+/** Which of a saved status's word and edited time show in a bar of `width`. */
+async function readSettledShown(width: number): Promise<{label: boolean; time: boolean}> {
+  const screen = await renderStatus({saveState: {kind: 'saved'}, confirmedAt: Date.now(), width});
+  const shown = {
+    label: checkIsShown(readSettledPart(screen.container, 'label')),
+    time: checkIsShown(readSettledPart(screen.container, 'time'))
+  };
+  await screen.unmount();
+  return shown;
+}
+
 async function renderStatus(options: StatusOptions) {
   return render(wrapStatus(options));
 }
@@ -219,14 +237,12 @@ function wrapStatus({
   store = fallbackStore,
   queryClient = fallbackClient,
   confirmedAt,
-  fold = 'normal',
   width = WIDE_BAR_PX
 }: StatusOptions): ReactNode {
   return (
     <QueryClientProvider client={queryClient}>
       <header
         data-page-bar
-        data-fold={fold}
         style={{containerName: 'pageBar', containerType: 'inline-size', width, display: 'flex'}}
       >
         <AnnouncedStatus saveState={saveState} store={store} confirmedAt={confirmedAt} />
@@ -242,19 +258,19 @@ function readShownText(container: HTMLElement): string {
 
 /** A failure's whole sentence, or its short "Not saved", from this render alone. */
 function readFailurePart(container: Element, part: 'whole' | 'short'): Element {
-  const failure = container.querySelector('[data-save-state="failed"]');
-  const found = part === 'whole' ? failure?.firstElementChild : failure?.children[1]?.firstElementChild;
+  const room = container.querySelector('[data-save-state="failed"]')?.firstElementChild;
+  const found = part === 'whole' ? room?.firstElementChild : room?.children[1]?.firstElementChild;
   if (found === null || found === undefined) {
     throw new Error(`The failure has no ${part} part.`);
   }
   return found;
 }
 
-/** A settled status's current word, or its edited time, from this render alone. */
+/** A settled status's shown word, or its shown edited time, each in its room, from this render alone. */
 function readSettledPart(container: Element, part: 'label' | 'time'): Element {
   const settled = container.querySelector('[data-save-state]:not([data-save-state="failed"])');
-  const found =
-    part === 'label' ? settled?.querySelector('[aria-hidden="false"]') : settled?.lastElementChild;
+  const room = part === 'label' ? settled?.children[0] : settled?.children[2];
+  const found = room?.firstElementChild;
   if (found === null || found === undefined) {
     throw new Error(`The status has no ${part}.`);
   }

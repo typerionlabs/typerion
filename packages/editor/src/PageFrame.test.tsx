@@ -1,6 +1,6 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
-import {Button, chooseTheme, Dialog, downloadGlyph, playGlyph} from '@typerionlabs/ui';
+import {Button, chooseTheme, Dialog, downloadGlyph, linkGlyph, playGlyph, shareGlyph} from '@typerionlabs/ui';
 import {useState} from 'react';
 import type {ReactNode} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -8,10 +8,34 @@ import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
-import {createMemoryHost} from '#/host.fixture.ts';
+import type {SaveState} from '#/draftSaver.ts';
+import {DraftTitleMenu} from '#/DraftTitleMenu.tsx';
+import {createMemoryHost, SAMPLE_ID} from '#/host.fixture.ts';
 import {PageFrame} from '#/PageFrame.tsx';
-import type {PageAction, PageFrameProps} from '#/types/chrome.ts';
+import {SaveStatus} from '#/SaveStatus.tsx';
+import {ShellContext} from '#/shellContext.ts';
+import type {NotebookMode, PageAction, PageFrameProps, PageModes, ShellChrome} from '#/types/chrome.ts';
 import type {EditorHost} from '#/types/host.ts';
+
+/*
+ * Types.
+ */
+
+type BarKind = 'core' | 'host' | 'host-worded';
+
+type DraftBar = {
+  readonly title: string;
+  readonly saveState: SaveState;
+  readonly kind: BarKind;
+  readonly shell: 'alone' | 'in-shell';
+  readonly width: number;
+};
+
+type BarBoxes = {
+  readonly shown: DOMRect;
+  readonly title: DOMRect;
+  readonly end: {left: number; right: number};
+};
 
 /*
  * Constants.
@@ -26,6 +50,92 @@ const TOP_PX = 32;
 const PHONE_TOP_PX = 20;
 const PHONE = {width: 320, height: 700};
 const WIDE = {width: 1920, height: 900};
+
+const REM_PX = 16;
+
+const WIDEST_BAR_REM = 56;
+
+/** A 320 px phone's bar. */
+const NARROWEST_BAR_REM = 20;
+
+const WIDTH_WALK_LIMIT_MS = 120_000;
+
+/** Every bar width from the widest down to the narrowest, a rem at a time. */
+const BAR_WIDTHS_REM = Array.from(
+  {length: WIDEST_BAR_REM - NARROWEST_BAR_REM + 1},
+  (_, step) => WIDEST_BAR_REM - step
+);
+
+/** A short title, which the bar once showed as "bits", and one far longer than any bar. */
+const DRAFT_TITLES = ['Orbits', 'The outer moons of Jupiter and Saturn, measured and compared by size'];
+
+const SHORT_REFUSAL = 'Storage is full.';
+
+const LONG_REFUSAL =
+  'This browser refuses to keep notebooks, as a private window may, so nothing typed here is kept.';
+
+const FAILURE_SHORT = 'Not saved';
+
+/** Rounding a browser leaves between boxes that touch. */
+const LAYOUT_SLACK_PX = 0.5;
+
+/**
+ * Core's own controls, a host's extra icon actions, and the same host actions with their words shown.
+ * Both host variants wrap the title in the notebook menu's result anchor.
+ */
+const DRAFT_CONTROLS: Readonly<Record<BarKind, Pick<PageFrameProps, 'actions' | 'primary'>>> = {
+  core: {
+    actions: [
+      {id: 'download', label: 'Download', glyph: downloadGlyph, onAction: () => undefined},
+      {id: 'run', label: 'Run all', glyph: playGlyph, shape: 'icon', onAction: () => undefined}
+    ]
+  },
+  host: {
+    actions: [
+      {id: 'download', label: 'Download', glyph: downloadGlyph, onAction: () => undefined},
+      {id: 'run', label: 'Run all', glyph: playGlyph, shape: 'icon', onAction: () => undefined},
+      {id: 'share', label: 'Share', glyph: shareGlyph, shape: 'icon', onAction: () => undefined},
+      {id: 'link', label: 'Copy link', glyph: linkGlyph, shape: 'icon', onAction: () => undefined}
+    ],
+    primary: {id: 'publish', label: 'Publish', onAction: () => undefined}
+  },
+  'host-worded': {
+    actions: [
+      {id: 'download', label: 'Download', glyph: downloadGlyph, onAction: () => undefined},
+      {id: 'run', label: 'Run all', glyph: playGlyph, shape: 'icon', onAction: () => undefined},
+      {id: 'share', label: 'Share', glyph: shareGlyph, onAction: () => undefined},
+      {id: 'link', label: 'Copy link', glyph: linkGlyph, onAction: () => undefined}
+    ],
+    primary: {id: 'publish', label: 'Publish', onAction: () => undefined}
+  }
+};
+
+/** Edit and Preview, as a draft's bar holds them, with the notebook in Edit. */
+const EDITING: PageModes = {mode: 'edit', onModeChange: () => undefined, isDisabled: false};
+
+/** A shell's chrome with its sidebar shut, so the bar starts with the sidebar's toggle as an app's does. */
+const SHUT_SHELL: ShellChrome = {
+  isSidebarShown: false,
+  isDrawerOpen: false,
+  mode: 'column',
+  toggleSidebar: () => undefined,
+  closeDrawer: () => undefined
+};
+
+const SAVE_STATES: readonly {readonly name: string; readonly saveState: SaveState}[] = [
+  {name: 'a short refusal', saveState: {kind: 'failed', message: SHORT_REFUSAL, retry: 'next-edit'}},
+  {name: 'a long refusal', saveState: {kind: 'failed', message: LONG_REFUSAL, retry: 'later'}},
+  {name: 'saving', saveState: {kind: 'saving'}},
+  {name: 'saved', saveState: {kind: 'saved'}}
+];
+
+const BAR_WALKS = SAVE_STATES.flatMap(state =>
+  (['core', 'host', 'host-worded'] as const).flatMap(kind =>
+    (['alone', 'in-shell'] as const).flatMap(shell =>
+      (['light', 'dark'] as const).map(theme => ({...state, kind, shell, theme}))
+    )
+  )
+);
 
 /*
  * Tests.
@@ -186,9 +296,71 @@ test('a route change cancels a folded operation even when its callback stays the
   expect(onAction).not.toHaveBeenCalled();
 });
 
+test('at 320 px the mode switches from the ⋮ by keyboard, and the ⋮ says which mode is current', async () => {
+  const screen = await render(<ModesFrame />);
+  await expect.element(screen.getByRole('radiogroup', {name: 'Mode', includeHidden: true})).not.toBeVisible();
+  readHTMLElement(screen.getByRole('button', {name: 'More actions'}).element()).focus();
+
+  await userEvent.keyboard('{Enter}');
+  await expect
+    .element(screen.getByRole('menuitemradio', {name: 'Edit', exact: true}))
+    .toHaveAttribute('aria-checked', 'true');
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+
+  await expect.element(screen.getByText('In read mode')).toBeInTheDocument();
+  await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+  await userEvent.keyboard('{Enter}');
+  await expect
+    .element(screen.getByRole('menuitemradio', {name: 'Preview', exact: true}))
+    .toHaveAttribute('aria-checked', 'true');
+});
+
+test(
+  "every bar keeps the title's start, its ⌄ and its status apart from 56 to 20 rem",
+  async () => {
+    const previousTheme = localStorage.getItem(THEME_STORAGE_KEY);
+    onTestFinished(() => {
+      if (previousTheme === null) {
+        localStorage.removeItem(THEME_STORAGE_KEY);
+      } else {
+        localStorage.setItem(THEME_STORAGE_KEY, previousTheme);
+      }
+      window.dispatchEvent(new StorageEvent('storage', {key: THEME_STORAGE_KEY}));
+    });
+    await document.fonts.ready;
+    for (const walk of BAR_WALKS) {
+      chooseTheme(walk.theme);
+      await walkDraftBar(walk);
+    }
+  },
+  WIDTH_WALK_LIMIT_MS
+);
+
 /*
  * Helpers.
  */
+
+/** @sideEffect Draws each title and stops on the first width whose controls collide. */
+async function walkDraftBar({
+  saveState,
+  kind,
+  shell,
+  theme,
+  name
+}: (typeof BAR_WALKS)[number]): Promise<void> {
+  for (const title of DRAFT_TITLES) {
+    const bar = {title, saveState, kind, shell};
+    const screen = await render(<DraftBarFrame {...bar} width={WIDEST_BAR_REM * REM_PX} />);
+    for (const rem of BAR_WIDTHS_REM) {
+      await screen.rerender(<DraftBarFrame {...bar} width={rem * REM_PX} />);
+      expect(
+        readBarProblems(screen.container, title, saveState),
+        `${rem} rem, ${theme}, ${name}, ${kind}, ${shell}, "${title}"`
+      ).toEqual([]);
+    }
+    await screen.unmount();
+  }
+}
 
 /** @sideEffect Holds the native menu operation until the test releases its focus-restoration frames. */
 function holdMenuAction(element: Element): void {
@@ -215,6 +387,200 @@ function Frame({
       </div>
     </TestProvider>
   );
+}
+
+/**
+ * A draft's bar as the editor builds it: its title menu, its save status, the mode switch and its end.
+ * A host's bar has notebook-menu actions too, which wrap the title's button in their result's anchor.
+ */
+function DraftBarFrame({title, saveState, kind, shell, width}: DraftBar) {
+  const [host] = useState(() => createBarHost(kind));
+  const [editedAt] = useState(Date.now);
+  const frame = (
+    <Frame
+      host={host}
+      width={width}
+      title={title}
+      titleMenu={
+        <DraftTitleMenu
+          id={SAMPLE_ID}
+          title={title}
+          store={host.store}
+          download={undefined}
+          access={undefined}
+        />
+      }
+      status={
+        <SaveStatus saveState={saveState} notebookId={SAMPLE_ID} store={host.store} confirmedAt={editedAt} />
+      }
+      modes={EDITING}
+      {...DRAFT_CONTROLS[kind]}
+    />
+  );
+  if (shell === 'alone') {
+    return frame;
+  }
+  return <ShellContext value={SHUT_SHELL}>{frame}</ShellContext>;
+}
+
+/** A phone's draft bar whose mode the ⋮ changes, with the mode it's in written under it. */
+function ModesFrame() {
+  const [mode, setMode] = useState<NotebookMode>('edit');
+  return (
+    <Frame
+      width={PHONE.width}
+      modes={{mode, onModeChange: setMode, isDisabled: false}}
+      {...DRAFT_CONTROLS.core}
+    >
+      <p>{`In ${mode} mode`}</p>
+    </Frame>
+  );
+}
+
+function readHTMLElement(element: Element): HTMLElement {
+  if (!(element instanceof HTMLElement)) {
+    throw new Error('The element is not an HTML element.');
+  }
+  return element;
+}
+
+function createBarHost(kind: BarKind): EditorHost {
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  if (kind === 'core') {
+    return host;
+  }
+  return {...host, slots: {notebookMenuActions: () => []}};
+}
+
+/**
+ * What's wrong with the bar as laid out now: a title clipped at its start or missing its ⌄, a title,
+ * status and mode switch that run into one another, or a failure cut short rather than whole or folded.
+ */
+function readBarProblems(container: HTMLElement, title: string, saveState: SaveState): string[] {
+  const bar = findElement(container, '[data-page-bar]');
+  const button = findElement(container, `button[aria-label="${title}"]`);
+  const boxes: BarBoxes = {
+    shown: findElement(bar, ':scope > :first-child').getBoundingClientRect(),
+    title: button.getBoundingClientRect(),
+    end: readEndBox(bar)
+  };
+  const barBox = bar.getBoundingClientRect();
+  const contentRight = barBox.right - Number.parseFloat(getComputedStyle(bar).paddingRight);
+  return [
+    ...listProblems([['the bar’s end runs past the bar', boxes.end.right > contentRight + LAYOUT_SLACK_PX]]),
+    ...readTitleProblems(button, boxes),
+    ...readStatusProblems(findElement(bar, '[data-save-state]'), saveState, boxes)
+  ];
+}
+
+/** The title clipped at its start, missing its ⌄, or running into the bar's end. */
+function readTitleProblems(button: Element, boxes: BarBoxes): string[] {
+  const style = getComputedStyle(button);
+  const contentLeft =
+    boxes.title.left + Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.paddingLeft);
+  const label = findElement(button, 'span');
+  const text = label.getBoundingClientRect();
+  const chevron = findElement(button, 'svg').getBoundingClientRect();
+  return listProblems([
+    [
+      'the title shows less than its first letter and an ellipsis',
+      text.width + LAYOUT_SLACK_PX < readLeastTitle(label)
+    ],
+    ['the title is cut by the bar’s start', boxes.title.right > boxes.shown.right + LAYOUT_SLACK_PX],
+    [
+      'the title’s first letter is clipped',
+      text.left + LAYOUT_SLACK_PX < Math.max(contentLeft, boxes.shown.left)
+    ],
+    [
+      'the title’s ⌄ is clipped',
+      chevron.right > Math.min(boxes.title.right, boxes.shown.right) + LAYOUT_SLACK_PX
+    ],
+    ['the title runs into the bar’s end', boxes.title.right > boxes.end.left + LAYOUT_SLACK_PX]
+  ]);
+}
+
+/** The status running into the title or the bar's end, or a failure that isn't whole or folded. */
+function readStatusProblems(status: Element, saveState: SaveState, boxes: BarBoxes): string[] {
+  const shownStatus = readShownStatusBox(status, saveState);
+  if (shownStatus === undefined) {
+    return listProblems([['the failure shows neither whole nor folded', saveState.kind === 'failed']]);
+  }
+  const isFailure = saveState.kind === 'failed';
+  const isPastStart =
+    shownStatus.left < boxes.shown.left - LAYOUT_SLACK_PX ||
+    shownStatus.right > boxes.shown.right + LAYOUT_SLACK_PX;
+  return listProblems([
+    ['the title runs into the status', boxes.title.right > shownStatus.left + LAYOUT_SLACK_PX],
+    ['the status runs into the bar’s end', shownStatus.right > boxes.end.left + LAYOUT_SLACK_PX],
+    ['the failure is cut by the bar’s start', isFailure && isPastStart],
+    ['the failure’s sentence ends in an ellipsis', isFailure && shownStatus.isCut]
+  ]);
+}
+
+/** How wide the title's first letter and an ellipsis are, in the title's own font. */
+function readLeastTitle(label: Element): number {
+  const context = document.createElement('canvas').getContext('2d');
+  if (context === null) {
+    throw new Error('The page has no canvas to measure text with.');
+  }
+  context.font = getComputedStyle(label).font;
+  return context.measureText(`${label.textContent?.charAt(0) ?? ''}…`).width;
+}
+
+function listProblems(checks: readonly (readonly [string, boolean])[]): string[] {
+  return checks.filter(([, isWrong]) => isWrong).map(([problem]) => problem);
+}
+
+/**
+ * The part of the status a reader sees: a failure's whole sentence or its folded "Not saved ⓘ", or a
+ * settled status's words. `undefined` when none shows, as a narrow bar folds a settled status away.
+ */
+function readShownStatusBox(
+  status: Element,
+  saveState: SaveState
+): {left: number; right: number; isCut: boolean} | undefined {
+  if (saveState.kind !== 'failed') {
+    if (!status.checkVisibility()) {
+      return undefined;
+    }
+    const {left, right} = status.getBoundingClientRect();
+    return {left, right, isCut: false};
+  }
+  const leaves = [...status.querySelectorAll('*')].filter(
+    element => element.children.length === 0 && element.checkVisibility({visibilityProperty: true})
+  );
+  const whole = leaves.find(element => element.textContent?.startsWith('Couldn’t save.'));
+  if (whole !== undefined) {
+    const {left, right} = whole.getBoundingClientRect();
+    return {left, right, isCut: whole.scrollWidth > whole.clientWidth};
+  }
+  const folded = leaves.find(element => element.textContent === FAILURE_SHORT);
+  const tip = status.querySelector('button');
+  if (folded === undefined || tip === null || !tip.checkVisibility()) {
+    return undefined;
+  }
+  return {left: folded.getBoundingClientRect().left, right: tip.getBoundingClientRect().right, isCut: false};
+}
+
+/** Where what the bar shows past its start begins and ends: Edit and Preview and the end, or its ⋮. */
+function readEndBox(bar: Element): {left: number; right: number} {
+  const shown = [...bar.children].slice(1).filter(part => part.checkVisibility());
+  const boxes = shown.map(part => part.getBoundingClientRect());
+  if (boxes.length === 0) {
+    throw new Error('The bar shows nothing past its start.');
+  }
+  return {
+    left: Math.min(...boxes.map(box => box.left)),
+    right: Math.max(...boxes.map(box => box.right))
+  };
+}
+
+function findElement(parent: Element, selector: string): Element {
+  const found = parent.querySelector(selector);
+  if (found === null) {
+    throw new Error(`The bar has no ${selector}.`);
+  }
+  return found;
 }
 
 function DialogFrame() {

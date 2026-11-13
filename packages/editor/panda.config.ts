@@ -23,27 +23,28 @@ export default defineConfig({
       // beside the badge's full label, so both show their short forms. Both measure the header's content
       // box.
       //
-      // The page bar's save status gives way so the title keeps its least width. Below `saveStatusTime`
-      // the edited time goes, and below `saveStatus` the status itself. A failure never goes: below
-      // `saveStatusFailure` the bar's end folds into its ⋮ early to give the failure's sentence room,
-      // and only below `saveStatusFailureShort` does the failure fold to its short form, whose tip holds
-      // the whole sentence. Each pair is the normal bar and, as `…Wide`, a bar of four or more controls.
-      // The normal bar's widths are measured from the bar itself, inside its padding, as its container
-      // query measures: its gaps, the sidebar's toggle, a title truncated to 8 rem, the mode switch and
-      // its end (its ⋮ below `pageActions`), with the status's words, the failure's set by a short
-      // refusal. The wide ones are estimated at
-      // about 4 rem per extra control, since only a host's bar has that many.
-      containerNames: ['cellHeader'],
+      // A page bar's end, its mode switch, actions and theme, folds into its ⋮ below `pageEnd`, as
+      // the PoC's phone bar did, and below `pageEndWide` for an end of four or more actions, as a
+      // host's is. A failed save folds it sooner, below `pageEndFailed` and `pageEndFailedWide`, which
+      // add the folded failure's room, `saveStatusShort` and a gap. CSS can't fold by the room the end
+      // actually takes without a hidden copy of it, so these are fixed. They measure the bar inside its
+      // padding, as its container query does.
+      //
+      // The save status measures its own room. `saveStatusRoom` holds the room past its words, the
+      // whole failure or a settled status's word, and `saveStatusTimeRoom` the room past its edited
+      // time. Each is `saveStatusSlack` while what it measures fits, and below `saveStatusFits`, inside
+      // that slack, what it measures no longer fits: the time goes first, then the settled status, and
+      // a failure folds to its short form, whatever the refusal says and however many controls follow.
+      containerNames: ['cellHeader', 'saveStatusRoom', 'saveStatusTimeRoom'],
       containers: {
         exports: '19.5rem',
         fullLabels: '34rem',
-        saveStatusFailureShort: '42rem',
-        saveStatusTime: '34rem',
-        saveStatusTimeWide: '42.5rem',
-        saveStatus: '22rem',
-        saveStatusWide: '30.5rem',
-        saveStatusFailure: '44.5rem',
-        saveStatusFailureWide: '53rem'
+        pageEnd: '33rem',
+        // Wide hosts may spell out Share and Copy link instead of showing only their glyphs.
+        pageEndWide: '48rem',
+        pageEndFailed: '39rem',
+        pageEndFailedWide: '54rem',
+        saveStatusFits: '0.0625rem'
       },
       // The editor's roles, each named for what it styles and drawn from the design system's scale.
       // `none`, `fill`, `codeSelection`, `cardBody` and the `article` container name restate ui's tokens
@@ -53,7 +54,9 @@ export default defineConfig({
         containerNames: {
           article: {value: 'article'},
           pageBar: {value: 'pageBar'},
-          cellHeader: {value: 'cellHeader'}
+          cellHeader: {value: 'cellHeader'},
+          saveStatusRoom: {value: 'saveStatusRoom'},
+          saveStatusTimeRoom: {value: 'saveStatusTimeRoom'}
         }
       },
       semanticTokens: {
@@ -192,6 +195,16 @@ export default defineConfig({
           renameRefusal: {value: '{sizes.64}'},
           // About six letters of a cell's name, which it keeps before its status gives way.
           cellNameMin: {value: '{sizes.12}'},
+          // About six letters of a draft's title in the page bar, which it keeps, ending in an ellipsis,
+          // before its save status folds, so a reader still knows which notebook the bar is about. Once
+          // the status has folded and the bar is narrower still, it keeps `folded`: a letter and its
+          // ellipsis.
+          titleMin: {DEFAULT: {value: '{sizes.14}'}, folded: {value: '{sizes.8}'}},
+          // A folded failure's room, "Not saved" and its ⓘ, which the title leaves it on the narrowest bar.
+          saveStatusShort: {value: '{sizes.22}'},
+          // Past a failure's sentence, so a sentence that fits leaves room, and the title's last share of
+          // a shortfall, less than a layout unit, never folds it.
+          saveStatusSlack: {value: '{spacing.px2}'},
           // One line of a view's readout or caption, held before its words arrive so nothing moves when
           // they do.
           readout: {line: {value: '{sizes.lh100}'}},

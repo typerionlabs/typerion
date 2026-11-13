@@ -30,6 +30,7 @@ import {expectViewFrameText, pressRunAll, renderRunnablePage} from '#/runtimePag
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {renderTextTemplate} from '#/textRendering.ts';
 import type {EditorHost, NotebookStore} from '#/types/host.ts';
+import {DESKTOP_WIDTH, resizeViewport} from '#/viewport.fixture.ts';
 
 vi.mock('#/textRendering.ts', {spy: true});
 
@@ -168,6 +169,7 @@ const LOAD_MARGIN_MS = 5000;
 test(
   'a selected store scopes the runtime and both editor and reader view frames',
   async () => {
+    await resizeViewport(DESKTOP_WIDTH);
     const text = `---
 typerion: 1
 title: Selected store
@@ -672,6 +674,7 @@ test(
 test(
   'Preview preserves live controls and unrelated module identity through Edit → Preview → Edit',
   async () => {
+    await resizeViewport(DESKTOP_WIDTH);
     const bodyMessage = crypto.randomUUID();
     const evaluations = new Map<number, string>();
     const receive = (event: MessageEvent<unknown>): void => {
@@ -750,6 +753,7 @@ window.parent.postMessage({type: ${JSON.stringify(bodyMessage)}, identity}, ${JS
 test(
   'Preview flushes a pending text control before its mode shortcut returns to Edit',
   async () => {
+    await resizeViewport(DESKTOP_WIDTH);
     const screen = await renderRunnablePage(
       notebookWithCell(
         'words',
@@ -783,6 +787,7 @@ test(
 test(
   'Code and Output choices save an explicit empty presentation without losing the live result',
   async () => {
+    await resizeViewport(DESKTOP_WIDTH);
     const text = notebookWithCell('controls', SLIDER_SOURCE);
     const notebook = readNotebookFile(text).notebook;
     if (notebook === undefined) {
@@ -1413,6 +1418,7 @@ export const value = peak;
 test(
   "an R cell's run pins what it installed in the saved lock, from Preview as from Edit, and a rerun saves nothing",
   async () => {
+    await resizeViewport(DESKTOP_WIDTH);
     const host = createMemoryHost({
       sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`,
       notebooks: {runnable: R_PINS_NOTEBOOK}
@@ -1601,7 +1607,11 @@ ${draw(1)}
     await replaceSource('far', draw(2));
     window.scrollTo({top: 0, behavior: 'instant'});
 
-    await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+    await screen.getByRole('button', {name: 'More actions', exact: true}).click();
+    await screen
+      .getByRole('menu', {name: 'More actions', exact: true})
+      .getByRole('menuitemradio', {name: 'Preview', exact: true})
+      .click();
 
     await expect.element(screen.getByRole('textbox', {name: 'Source of cell far'})).not.toBeInTheDocument();
     expect(frame.element().getBoundingClientRect().top).toBeGreaterThan(window.innerHeight + LOAD_AHEAD_PX);

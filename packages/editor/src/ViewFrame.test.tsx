@@ -7,6 +7,7 @@ import {cdp, page, userEvent} from 'vitest/browser';
 
 import {expectViewFrameText, pressRunAll, renderRunnablePage} from '#/runtimePage.fixture.tsx';
 import {ViewFrame} from '#/ViewFrame.tsx';
+import {DESKTOP_WIDTH, resizeViewport} from '#/viewport.fixture.ts';
 
 /*
  * Constants.
@@ -150,6 +151,7 @@ test.each([
 ])(
   'app mode shortcuts from a focused $kind keep the same runtime in Edit and Preview',
   async ({source, frameTitle}) => {
+    await resizeViewport(DESKTOP_WIDTH);
     const screen = await renderRunnablePage(source);
     const mode = screen.getByRole('radiogroup', {name: 'Mode', exact: true});
     const modifier = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? 'Meta' : 'Control';
@@ -199,6 +201,7 @@ test(
 test.each(PHYSICAL_E_KEYS)(
   '$name physical E follows the host shortcut matcher from a view',
   async ({key, isMatch}) => {
+    await resizeViewport(DESKTOP_WIDTH);
     const screen = await renderRunnablePage(NOTEBOOK);
     const frame = screen.getByTitle('View of cell sketch');
     await expectViewFrameText(frame, 'A drawing');
@@ -233,6 +236,7 @@ test.each(PHYSICAL_E_KEYS)(
 test(
   'window-level widget handlers keep their chord before the app bridge',
   async () => {
+    await resizeViewport(DESKTOP_WIDTH);
     const screen = await renderRunnablePage(WINDOW_WIDGET_NOTEBOOK);
     await expect
       .element(
@@ -261,6 +265,7 @@ test(
 test(
   'a sandbox sibling cannot forge a focused view shortcut',
   async () => {
+    await resizeViewport(DESKTOP_WIDTH);
     const screen = await renderRunnablePage(FORGED_SHORTCUT_NOTEBOOK);
     await expect
       .element(

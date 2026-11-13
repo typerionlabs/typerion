@@ -1,7 +1,7 @@
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
-import {gotoHydrated} from './page.fixture.ts';
+import {choosePreview, gotoHydrated} from './page.fixture.ts';
 
 /*
  * Constants.
@@ -114,7 +114,7 @@ async function openPreview(page: Page): Promise<void> {
   await page.getByRole('button', {name: 'Run cell chart', exact: true}).click();
   await expect(page.getByRole('group', {name: 'Group', exact: true})).toBeVisible({timeout: CHART_LOAD_MS});
   await page.getByRole('button', {name: 'Run cell readout', exact: true}).click();
-  await page.getByRole('radio', {name: 'Preview', exact: true}).check({force: true});
+  await choosePreview(page);
 }
 
 /**

@@ -45,6 +45,9 @@ Editor tests run in Chromium. `NotebookMenu.test.tsx` also runs in WebKit to gua
 activation and browser clipboard writes. Chromium grants only `clipboard-write`; WebKit receives no
 permission grants. Automation does not prove real Safari's clipboard, popup or share-sheet permissions.
 
+`ui` tests run in Chromium. `recipes/button.test.tsx` also runs in WebKit, where a truncating button's
+label must keep its first letters once it overflows.
+
 E2e startup opens a disposable draft before timed cases, so cold dev-server compilation does not consume
 their assertion time. Each case still starts with its own browser storage.
 
@@ -824,8 +827,11 @@ over the new page.
 Creation and navigation failures use the existing copy error.
 
 `AppShell` owns the sidebar; `PageFrame` owns the page's single main landmark, title and actions.
+Its optional `modes` supplies Edit and Preview, which join the actions in **More actions** when the
+bar narrows. Draft titles keep their start and truncate their end.
 Its optional `status` sits after the title menu; a draft fills it with whether its edits are saved and
-when it was last edited, which folds by the bar's width and never hides a failure.
+when it was last edited. The status folds by the room available, and a folded failure keeps its full
+reason on its info button.
 The same action callbacks serve the bar and its folded menu. Hosts extend navigation, settings,
 the sidebar corner and front-page content through the existing slots.
 

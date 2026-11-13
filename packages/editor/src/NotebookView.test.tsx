@@ -19,6 +19,7 @@ import {pressRunAll} from '#/runtimePage.fixture.tsx';
 import {createFollowedHost, withCellSource} from '#/savedInstall.fixture.ts';
 import type {DraftCheckReadiness} from '#/types/draftActions.ts';
 import type {EditorHost} from '#/types/host.ts';
+import {DESKTOP_WIDTH, resizeViewport} from '#/viewport.fixture.ts';
 
 /*
  * Constants.
@@ -257,6 +258,7 @@ test('Run during the load check shares one run, and a later Run all click starts
 });
 
 test('Preview keeps its captured author draft when the pending check fills its Python lock', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
   const host = createMemoryHost({
     sandboxOrigin: SANDBOX_ORIGIN,
     notebooks: {

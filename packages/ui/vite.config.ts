@@ -7,6 +7,11 @@ import {playwright} from 'vite-plus/test/browser-playwright';
 
 /** Suites that run on a touch screen, in a browser that has been one since it started. */
 const TOUCH_SUITES = 'src/**/*.touch.test.{ts,tsx}';
+/** The few suites WebKit also runs, each where WebKit can differ from Chromium. */
+const WEBKIT_SUITES = [
+  // How a button's row lays out its label once the label overflows is the engine's.
+  'src/recipes/button.test.tsx'
+];
 
 /*
  * Config.
@@ -37,7 +42,8 @@ export default defineConfig({
           name: 'chromium-touch',
           include: [TOUCH_SUITES],
           provider: playwright({contextOptions: {hasTouch: true}})
-        }
+        },
+        {browser: 'webkit', name: 'webkit', include: WEBKIT_SUITES}
       ]
     }
   }

@@ -88,54 +88,93 @@ export function SaveStatus({
     const sentence = computeFailureSentence(saveState);
     return (
       <span className={status({tone: 'failure'})} data-save-state="failed">
-        <span className={failureWhole}>{sentence}</span>
-        <span className={failureShort}>
-          <span>{FAILURE_SHORT}</span>
-          <IconButton
-            glyph={infoGlyph}
-            activeGlyph={infoFilledGlyph}
-            label={TIP_LABEL}
-            tip={sentence}
-            variant="inline"
-            size="sm"
-          />
+        <span className={wordsRoom}>
+          <span className={failureWhole}>{sentence}</span>
+          <span className={failureShort}>
+            <span>{FAILURE_SHORT}</span>
+            <IconButton
+              glyph={infoGlyph}
+              activeGlyph={infoFilledGlyph}
+              label={TIP_LABEL}
+              tip={sentence}
+              variant="inline"
+              size="sm"
+            />
+          </span>
         </span>
+        <span className={wordsMeasure} aria-hidden data-word={sentence} />
       </span>
     );
   }
   return (
     <span className={status({tone: 'quiet'})} data-save-state={saveState.kind}>
-      <span className={withTip}>
-        <span className={labelStack}>
-          {readStackedKinds(saveState.kind).map(kind => {
-            const shown = kind === saveState.kind ? 'current' : 'reserved';
-            return (
-              <span key={kind} className={labelWord({shown})} aria-hidden={shown === 'reserved'}>
-                {SETTLED_LABELS[kind]}
-              </span>
-            );
-          })}
+      <span className={wordsRoom}>
+        <span className={shownWords}>
+          <SettledLabel saveState={saveState} content="shown" />
         </span>
-        {saveState.kind === 'conflict' && (
-          <IconButton
-            glyph={infoGlyph}
-            activeGlyph={infoFilledGlyph}
-            label={TIP_LABEL}
-            tip={saveState.problem ?? CONFLICT_SENTENCE}
-            variant="inline"
-            size="sm"
-          />
-        )}
+      </span>
+      <span className={wordsMeasure} aria-hidden inert>
+        <SettledLabel saveState={saveState} content="measure" />
       </span>
       {editedAt !== undefined && <EditedTime editedAt={editedAt} />}
     </span>
   );
 }
 
-/** How long ago the notebook was edited, which alone re-renders as the minutes pass. */
+/** A settled status's word, and a conflict's ⓘ, which holds why it's not saved. */
+function SettledLabel({
+  saveState,
+  content
+}: {
+  saveState: Exclude<SaveState, {kind: 'failed'}>;
+  content: 'shown' | 'measure';
+}) {
+  return (
+    <span className={withTip}>
+      <span className={labelStack}>
+        {readStackedKinds(saveState.kind).map(kind => {
+          const shown = kind === saveState.kind && content === 'shown' ? 'current' : 'reserved';
+          return (
+            <span
+              key={kind}
+              className={labelWord({shown})}
+              aria-hidden={shown === 'reserved'}
+              data-word={SETTLED_LABELS[kind]}
+            >
+              {shown === 'current' ? SETTLED_LABELS[kind] : undefined}
+            </span>
+          );
+        })}
+      </span>
+      {saveState.kind === 'conflict' && (
+        <IconButton
+          glyph={infoGlyph}
+          activeGlyph={infoFilledGlyph}
+          label={TIP_LABEL}
+          tip={saveState.problem ?? CONFLICT_SENTENCE}
+          variant="inline"
+          size="sm"
+        />
+      )}
+    </span>
+  );
+}
+
+/**
+ * How long ago the notebook was edited, and its unseen width, which its room is measured against. It
+ * alone re-renders as the minutes pass.
+ */
 function EditedTime({editedAt}: {editedAt: number}) {
   const now = useMinuteClock();
-  return <span className={editedTime}>{` · ${computeEditedLine(editedAt, now)}`}</span>;
+  const line = ` · ${computeEditedLine(editedAt, now)}`;
+  return (
+    <>
+      <span className={timeRoom}>
+        <span className={shownTime}>{line}</span>
+      </span>
+      <span className={timeMeasure} aria-hidden data-word={line} />
+    </>
+  );
 }
 
 /*
@@ -143,29 +182,18 @@ function EditedTime({editedAt}: {editedAt: number}) {
  */
 
 const status = cva({
-  // Inline rather than flex, so the space that opens the edited time stays.
+  // As wide as its words, and it gives way only once the title has, since the title gives way by a far
+  // greater weight down to its least width.
   base: {
-    flex: 'none',
+    display: 'flex',
+    alignItems: 'center',
+    flex: '0 1 auto',
+    minWidth: 'none',
     fontSize: 'status',
     color: 'text.muted',
     whiteSpace: 'nowrap'
   },
-  variants: {
-    tone: {
-      quiet: {
-        '@pageBar/saveStatusDown': {display: 'none'},
-        '[data-fold="wide"] &': {'@pageBar/saveStatusWideDown': {display: 'none'}}
-      },
-      // A failure keeps its room while the title gives way, as the bar's widths allow for, and only a
-      // longer refusal than they allow for ends in an ellipsis rather than running into what follows.
-      failure: {
-        color: 'danger',
-        flexShrink: '0',
-        maxWidth: 'fill',
-        overflow: 'hidden'
-      }
-    }
-  }
+  variants: {tone: {quiet: {}, failure: {color: 'danger'}}}
 });
 
 const withTip = css({display: 'inline-flex', alignItems: 'center', gap: 'saveStatus'});
@@ -176,26 +204,77 @@ const labelStack = css({display: 'inline-grid'});
 // with the edited time after it.
 const labelWord = cva({
   base: {gridArea: '1 / 1', justifySelf: 'end'},
-  variants: {shown: {current: {}, reserved: {visibility: 'hidden'}}}
+  variants: {
+    shown: {
+      current: {},
+      reserved: {visibility: 'hidden', _before: {content: 'attr(data-word)'}}
+    }
+  }
 });
 
-const editedTime = css({
-  '@pageBar/saveStatusTimeDown': {display: 'none'},
-  '[data-fold="wide"] &': {'@pageBar/saveStatusTimeWideDown': {display: 'none'}}
+/**
+ * The room past a status's words: `saveStatusSlack` while they fit, and nothing once they don't. What it
+ * shows overflows it from the status's start. It gives way only once the edited time has gone.
+ */
+const wordsRoom = css({
+  flexShrink: '1',
+  width: 'saveStatusSlack',
+  minWidth: 'none',
+  containerName: 'saveStatusRoom',
+  containerType: 'inline-size'
+});
+
+const shownWords = css({display: 'inline-flex', '@saveStatusRoom/saveStatusFitsDown': {display: 'none'}});
+
+/** A status's words, unseen, which it asks room for. */
+const wordsMeasure = css({
+  flex: 'none',
+  visibility: 'hidden',
+  _before: {content: 'attr(data-word)'}
+});
+
+/**
+ * The room past the edited time, the first to give way by its weight, so the time goes before the
+ * status's word does.
+ */
+const timeRoom = css({
+  flexShrink: 1000000,
+  width: 'saveStatusSlack',
+  minWidth: 'none',
+  containerName: 'saveStatusTimeRoom',
+  containerType: 'inline-size'
+});
+
+// Kept as typed, since the space that opens the line would fall away at the start of its box.
+const shownTime = css({
+  whiteSpace: 'pre',
+  '@saveStatusTimeRoom/saveStatusFitsDown': {display: 'none'}
+});
+
+/**
+ * The edited time's width, unseen. Once its room has gone it gives way, by a weight between its room's
+ * and the words' room's, so the words keep their room until it has.
+ */
+const timeMeasure = css({
+  flexShrink: 1000,
+  minWidth: 'none',
+  overflow: 'hidden',
+  visibility: 'hidden',
+  whiteSpace: 'pre',
+  _before: {content: 'attr(data-word)'}
 });
 
 const failureWhole = css({
   display: 'block',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  '@pageBar/saveStatusFailureShortDown': {display: 'none'}
+  width: 'contentMax',
+  '@saveStatusRoom/saveStatusFitsDown': {display: 'none'}
 });
 
 const failureShort = css({
   display: 'none',
   alignItems: 'center',
   gap: 'saveStatus',
-  '@pageBar/saveStatusFailureShortDown': {display: 'inline-flex'}
+  '@saveStatusRoom/saveStatusFitsDown': {display: 'inline-flex'}
 });
 
 /*

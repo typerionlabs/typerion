@@ -40,7 +40,6 @@ import {pinInstalledPackages} from '#/lib/pinInstalledPackages.ts';
 import {RUNTIME_UNREACHABLE_TEXT} from '#/lib/runtimeLoad.ts';
 import {createSourceEditorSpanMapper} from '#/lib/sourceCoordinates.ts';
 import {TYPING_REGION} from '#/lib/typingRegion.ts';
-import {ModeSwitch} from '#/ModeSwitch.tsx';
 import {NotebookArticle} from '#/NotebookArticle.tsx';
 import {listSharedNames, listValueExports, useNotebookExports} from '#/notebookExports.ts';
 import {NotebookHero} from '#/NotebookHero.tsx';
@@ -843,13 +842,7 @@ export function NotebookView({
       />
     ),
     actions: pageActions.actions,
-    modeSwitch: (
-      <ModeSwitch
-        mode={mode}
-        onModeChange={presentation.onModeChange}
-        isDisabled={presentation.isPreparing}
-      />
-    ),
+    modes: {mode, onModeChange: presentation.onModeChange, isDisabled: presentation.isPreparing},
     children: (
       <div className={notebookColumn} {...TYPING_REGION}>
         <div className={statusRow}>

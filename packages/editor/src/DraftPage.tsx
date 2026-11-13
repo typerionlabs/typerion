@@ -594,7 +594,14 @@ function DraftFrame({
  * Styles.
  */
 
-const pageNote = css({fontSize: 'note', color: 'text.muted'});
+/** A page's note in place of a notebook: its heading, then each paragraph, spaced as the page's body is. */
+const pageNote = css({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'page.gap',
+  fontSize: 'note',
+  color: 'text.muted'
+});
 
 const saveProblem = css({fontSize: 'note', color: 'danger'});
 

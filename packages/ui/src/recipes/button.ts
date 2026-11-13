@@ -181,6 +181,12 @@ export const buttonRecipe = defineRecipe({
     labelOverflow: {
       wraps: {},
       truncates: {
+        // Centered by auto margins on the row's ends, which share the room while the label fits and fall
+        // to nothing once it overflows, so a clip falls on the label's end and never on its first
+        // letters. `justify-content` would center an overflow too, and clip both ends.
+        justifyContent: 'flex-start',
+        '& > :first-child': {marginInlineStart: 'auto'},
+        '& > :last-child': {marginInlineEnd: 'auto'},
         // Gives way in a row, as the base's `flexShrink` doesn't, so the ellipsis can show.
         flexShrink: '1',
         minWidth: '0',

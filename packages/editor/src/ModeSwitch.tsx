@@ -8,7 +8,8 @@ import type {NotebookMode} from '#/types/chrome.ts';
  * Constants.
  */
 
-const MODES = [
+/** Edit and Preview, by the names and icons the bar's switch and a narrow bar's ⋮ both give them. */
+export const MODE_OPTIONS = [
   {id: 'edit', label: 'Edit', icon: editGlyph},
   {id: 'read', label: 'Preview', icon: previewGlyph}
 ] as const;
@@ -40,7 +41,7 @@ export function ModeSwitch({
   return (
     <SegmentedControl
       label="Mode"
-      options={MODES}
+      options={MODE_OPTIONS}
       show="icon"
       shortcut={MODE_HOTKEY}
       selected={mode}

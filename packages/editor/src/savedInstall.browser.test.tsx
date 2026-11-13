@@ -176,8 +176,7 @@ test(
     expect(document.activeElement).toBe(content);
     expect(readView('third').state.selection.main).toMatchObject({anchor: 4, head: 9});
     expect(Math.abs(content.getBoundingClientRect().top - top)).toBeLessThanOrEqual(SCROLL_TOLERANCE_PX);
-    const mode = page.getByRole('radiogroup', {name: 'Mode', exact: true});
-    await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+    await selectMode('Preview');
     await expect.element(page.getByRole('textbox', {name: 'Source of cell first'})).not.toBeInTheDocument();
     const runtime = page.getByTitle('Notebook runtime').element();
     const reads = vi.spyOn(store, 'readSaved');
@@ -186,9 +185,9 @@ test(
     await expect.poll(() => reads.mock.calls.length, {timeout: FOLLOW_TIMEOUT_MS}).toBeGreaterThan(0);
     await new Promise(resolve => setTimeout(resolve, FOLLOW_QUIET_MS));
 
-    await expect.element(mode.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
+    await expectPreviewMode();
     expect(page.getByTitle('Notebook runtime').element()).toBe(runtime);
-    await userEvent.click(mode.getByRole('radio', {name: 'Edit', exact: true}));
+    await selectMode('Edit');
     await expect
       .poll(() => readSource('second'), {timeout: LOAD_TIMEOUT_MS})
       .toBe(readTallSource('second', 2));
@@ -293,8 +292,7 @@ test(
     expect(readView('third').state.selection.main).toMatchObject({anchor: 9, head: 4});
     // The hold puts the page back as each scroll lands, which a check between the two would see.
     await expect.poll(() => Math.abs(window.scrollY - scrollY)).toBeLessThanOrEqual(SCROLL_TOLERANCE_PX);
-    const mode = page.getByRole('radiogroup', {name: 'Mode', exact: true});
-    await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+    await selectMode('Preview');
     await expect.element(page.getByRole('textbox', {name: 'Source of cell first'})).not.toBeInTheDocument();
     const previewed = page.getByTitle('Notebook runtime').element();
 
@@ -303,14 +301,7 @@ test(
       .poll(() => page.getByTitle('Notebook runtime').element(), {timeout: FOLLOW_TIMEOUT_MS})
       .not.toBe(previewed);
 
-    await expect
-      .element(
-        page.getByRole('radiogroup', {name: 'Mode', exact: true}).getByRole('radio', {name: 'Preview'}),
-        {
-          timeout: LOAD_TIMEOUT_MS
-        }
-      )
-      .toBeChecked();
+    await expectPreviewMode({timeout: LOAD_TIMEOUT_MS});
     await expect.element(page.getByRole('textbox', {name: 'Source of cell first'})).not.toBeInTheDocument();
   },
   TEST_TIMEOUT_MS
@@ -380,8 +371,7 @@ test(
     expect(readExportsGroup('controls')).toBe(output);
     await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('7');
     expect(readExport('controls', 'seen')).toBe('7');
-    const mode = page.getByRole('radiogroup', {name: 'Mode', exact: true});
-    await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+    await selectMode('Preview');
     await expect.element(page.getByRole('group', {name: 'TypeScript source', exact: true})).toBeVisible();
     await expect.element(page.getByRole('slider', {name: 'Amount'})).not.toBeInTheDocument();
   },
@@ -500,8 +490,7 @@ test(
   async () => {
     const {store, saveAsAgent} = await renderFollowed([['first', 'export const first = 1;']]);
     await waitForExport('first', 'first', '1');
-    const mode = page.getByRole('radiogroup', {name: 'Mode', exact: true});
-    await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+    await selectMode('Preview');
     const values = page.getByLabelText('Values of cell first', {exact: true});
     await expect.element(values.getByText('1', {exact: true})).toBeVisible();
     // The live announcer speaks the same words, so the line is found by its button.
@@ -528,7 +517,7 @@ test(
 
     await expect.element(values.getByText('3', {exact: true}), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
     await expect.element(line).not.toBeInTheDocument();
-    await expect.element(mode.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
+    await expectPreviewMode();
     await saveAsAgent(notebook => withCellSource(notebook, 'first', 'export const first = 4;'));
     await expect.element(line, {timeout: FOLLOW_TIMEOUT_MS}).toBeVisible();
     await expect.poll(countLines).toBe(2);
@@ -539,6 +528,30 @@ test(
 /*
  * Helpers.
  */
+
+/** @sideEffect Uses the folded bar's mode menu, which stays visible at the phone viewport. */
+async function selectMode(mode: 'Edit' | 'Preview'): Promise<void> {
+  await userEvent.click(page.getByRole('button', {name: 'More actions', exact: true}));
+  await userEvent.click(
+    page
+      .getByRole('menu', {name: 'More actions', exact: true})
+      .getByRole('menuitemradio', {name: mode, exact: true})
+  );
+}
+
+/** @sideEffect Opens and closes the folded menu to inspect its actual selected mode. */
+async function expectPreviewMode(options?: {timeout: number}): Promise<void> {
+  await userEvent.click(page.getByRole('button', {name: 'More actions', exact: true}));
+  await expect
+    .element(
+      page
+        .getByRole('menu', {name: 'More actions', exact: true})
+        .getByRole('menuitemradio', {name: 'Preview', exact: true}),
+      options
+    )
+    .toHaveAttribute('aria-checked', 'true');
+  await userEvent.keyboard('{Escape}');
+}
 
 /**
  * The editor on a notebook of `cells`, each a TypeScript cell, run in the test's sandbox, with an agent

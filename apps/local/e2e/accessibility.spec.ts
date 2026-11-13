@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
-import {gotoHydrated, waitForHydration} from './page.fixture.ts';
+import {choosePreview, gotoHydrated, waitForHydration} from './page.fixture.ts';
 
 /*
  * Types.
@@ -75,7 +75,7 @@ for (const colorScheme of COLOR_SCHEMES) {
     await expect(page.getByRole('slider', {name: 'Speed'})).toBeVisible({timeout: CONTROLS_MS});
     expect(await readViolations(page)).toEqual([]);
 
-    await page.getByRole('radio', {name: 'Preview', exact: true}).check({force: true});
+    await choosePreview(page);
     await expect(page.getByRole('slider', {name: 'Speed'})).toBeVisible({timeout: CONTROLS_MS});
     expect(await readViolations(page)).toEqual([]);
   });

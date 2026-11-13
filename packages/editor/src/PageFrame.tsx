@@ -8,6 +8,7 @@ import {
   Link,
   Menu,
   MenuItem,
+  MenuSection,
   MenuSeparator,
   MenuTrigger,
   moreVerticalGlyph,
@@ -17,13 +18,15 @@ import {
   themeLightGlyph,
   useShownTheme
 } from '@typerionlabs/ui';
+import type {MenuSectionProps} from '@typerionlabs/ui';
 import {useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode, RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
+import {MODE_OPTIONS, ModeSwitch} from '#/ModeSwitch.tsx';
 import {ShellContext} from '#/shellContext.ts';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
-import type {PageAction, PageFrameProps} from '#/types/chrome.ts';
+import type {NotebookMode, PageAction, PageFrameProps, PageModes} from '#/types/chrome.ts';
 import {css, cva} from '#styled-system/css/index.js';
 
 const BRAND_MARK_SIZE = 22;
@@ -32,13 +35,15 @@ const NO_ACTIONS: readonly PageAction[] = [];
 
 type Fold = 'none' | 'normal' | 'wide';
 
+type MenuSelection = Parameters<NonNullable<MenuSectionProps<object>['onSelectionChange']>>[0];
+
 /** The page's sole main landmark, with its own sticky bar and editable heading. */
 export function PageFrame({
   title,
   titleMenu,
   status,
   heading,
-  modeSwitch,
+  modes,
   actions = NO_ACTIONS,
   primary,
   beside,
@@ -49,17 +54,18 @@ export function PageFrame({
   const shell = useContext(ShellContext) !== undefined ? 'in-shell' : 'alone';
   const barRef = useRef<HTMLElement>(null);
   const controls = primary === undefined ? actions : [...actions, primary];
-  const fold = computeFold(controls.length);
+  const fold = computeFold(controls.length, modes);
   useEffect(() => {
     host.onPageTitleChange?.(title);
   }, [host, title]);
   return (
     <main className={frame}>
-      {/* `data-fold` lets what the bar holds fold by the same count of controls as its end. */}
-      <header ref={barRef} className={bar} data-page-bar data-fold={fold}>
+      <header ref={barRef} className={bar} data-page-bar>
         <BarStart title={title} titleMenu={titleMenu} status={status} shell={shell} />
-        {modeSwitch}
         <div className={barEnd({fold})}>
+          {modes !== undefined && (
+            <ModeSwitch mode={modes.mode} onModeChange={modes.onModeChange} isDisabled={modes.isDisabled} />
+          )}
           {controls.map(action => (
             <ActionButton
               key={action.id}
@@ -69,7 +75,9 @@ export function PageFrame({
           ))}
           <ThemeToggle />
         </div>
-        {fold !== 'none' && <BarOverflow key={pathname} actions={controls} barRef={barRef} fold={fold} />}
+        {fold !== 'none' && (
+          <BarOverflow key={pathname} actions={controls} modes={modes} barRef={barRef} fold={fold} />
+        )}
       </header>
       <BesidePage beside={beside}>
         <div className={body}>
@@ -92,8 +100,7 @@ function BarStart({
   if (shell === 'alone') {
     return (
       <div className={barStart}>
-        {titleMenu}
-        {status}
+        <BarName titleMenu={titleMenu} status={status} />
         {titleMenu === undefined && (
           <div className={wordmark}>
             <Link href={host.paths.home}>
@@ -108,9 +115,24 @@ function BarStart({
   return (
     <div className={barStart}>
       <SidebarToggle placement="page" />
+      <BarName titleMenu={titleMenu} status={status} />
+      {titleMenu === undefined && <span className={barTitle}>{title}</span>}
+    </div>
+  );
+}
+
+/**
+ * A title menu and how the page's saves stand, in a row of their own, so the title's least width is
+ * measured against the room the two share.
+ */
+function BarName({titleMenu, status}: Pick<PageFrameProps, 'titleMenu' | 'status'>) {
+  if (titleMenu === undefined) {
+    return status;
+  }
+  return (
+    <div className={barName}>
       {titleMenu}
       {status}
-      {titleMenu === undefined && <span className={barTitle}>{title}</span>}
     </div>
   );
 }
@@ -148,12 +170,18 @@ function ActionButton({action, emphasis}: {action: PageAction; emphasis: 'primar
   );
 }
 
+/**
+ * A narrow bar's ⋮, which holds its end: Edit and Preview as a choice that marks the current one, each
+ * action, then the theme.
+ */
 function BarOverflow({
   actions,
+  modes,
   barRef,
   fold
 }: {
   actions: readonly PageAction[];
+  modes: PageModes | undefined;
   barRef: RefObject<HTMLElement | null>;
   fold: Fold;
 }) {
@@ -194,6 +222,29 @@ function BarOverflow({
       <MenuTrigger isOpen={isOpen} onOpenChange={setIsOpen}>
         <IconButton glyph={moreVerticalGlyph} label="More actions" variant="quiet" />
         <Menu placement="bottom end" aria-label="More actions" autoFocus="first">
+          {modes !== undefined && (
+            <>
+              <MenuSection
+                aria-label="Mode"
+                selectionMode="single"
+                selectedKeys={[modes.mode]}
+                disallowEmptySelection
+                onSelectionChange={keys => {
+                  const mode = readChosenMode(keys);
+                  if (mode !== undefined && mode !== modes.mode) {
+                    defer(() => modes.onModeChange(mode));
+                  }
+                }}
+              >
+                {MODE_OPTIONS.map(option => (
+                  <MenuItem key={option.id} id={option.id} icon={option.icon} isDisabled={modes.isDisabled}>
+                    {option.label}
+                  </MenuItem>
+                ))}
+              </MenuSection>
+              <MenuSeparator />
+            </>
+          )}
           {actions.map(action => (
             <MenuItem
               key={action.id}
@@ -227,11 +278,22 @@ function BarOverflow({
   );
 }
 
-function computeFold(actionCount: number): Fold {
-  if (actionCount === 0) {
+/**
+ * How the bar's end folds into its ⋮. A lone theme toggle never does, as a menu of one isn't worth a press.
+ */
+function computeFold(actionCount: number, modes: PageModes | undefined): Fold {
+  if (actionCount === 0 && modes === undefined) {
     return 'none';
   }
   return actionCount >= WIDE_ACTION_COUNT ? 'wide' : 'normal';
+}
+
+/** The mode a menu's choice picked, from React Aria's selection. */
+function readChosenMode(keys: MenuSelection): NotebookMode | undefined {
+  if (keys === 'all') {
+    return undefined;
+  }
+  return MODE_OPTIONS.find(option => keys.has(option.id))?.id;
 }
 
 const frame = css({minWidth: 'none'});
@@ -255,15 +317,30 @@ const bar = css({
   containerName: 'pageBar',
   containerType: 'inline-size'
 });
+/**
+ * The bar's start clips what it can't fit, so nothing in it ever runs under the mode switch or the
+ * end. Its padding, a focus ring's reach that its margin takes back, keeps its first control's ring
+ * inside the clip.
+ */
 const barStart = css({
   display: 'flex',
   alignItems: 'center',
   gap: 'pageBar.gap',
   flex: '1 1 auto',
+  minWidth: 'none',
+  overflowX: 'clip',
+  paddingInline: 'calc(token(borderWidths.focusRing) + token(spacing.focusRing.offset))',
+  marginInline: 'calc(-1 * (token(borderWidths.focusRing) + token(spacing.focusRing.offset)))'
+});
+const barName = css({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'pageBar.gap',
+  flex: '1 1 0',
   minWidth: 'none'
 });
 const barTitle = css({overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'text'});
-/** A bar whose save failed, whose end folds early so the failure's sentence keeps its room. */
+/** A bar whose save failed, whose end folds sooner so the failure's short form keeps its room. */
 const FAILED_BAR = '[data-page-bar]:has([data-save-state="failed"]) &';
 
 const barEnd = cva({
@@ -272,12 +349,12 @@ const barEnd = cva({
     fold: {
       none: {},
       normal: {
-        '@pageBar/pageActionsDown': {display: 'none'},
-        [FAILED_BAR]: {'@pageBar/saveStatusFailureDown': {display: 'none'}}
+        '@pageBar/pageEndDown': {display: 'none'},
+        [FAILED_BAR]: {'@pageBar/pageEndFailedDown': {display: 'none'}}
       },
       wide: {
-        '@pageBar/pageActionsWideDown': {display: 'none'},
-        [FAILED_BAR]: {'@pageBar/saveStatusFailureWideDown': {display: 'none'}}
+        '@pageBar/pageEndWideDown': {display: 'none'},
+        [FAILED_BAR]: {'@pageBar/pageEndFailedWideDown': {display: 'none'}}
       }
     }
   }
@@ -288,12 +365,12 @@ const overflow = cva({
     fold: {
       none: {},
       normal: {
-        '@pageBar/pageActionsDown': {display: 'flex'},
-        [FAILED_BAR]: {'@pageBar/saveStatusFailureDown': {display: 'flex'}}
+        '@pageBar/pageEndDown': {display: 'flex'},
+        [FAILED_BAR]: {'@pageBar/pageEndFailedDown': {display: 'flex'}}
       },
       wide: {
-        '@pageBar/pageActionsWideDown': {display: 'flex'},
-        [FAILED_BAR]: {'@pageBar/saveStatusFailureWideDown': {display: 'flex'}}
+        '@pageBar/pageEndWideDown': {display: 'flex'},
+        [FAILED_BAR]: {'@pageBar/pageEndFailedWideDown': {display: 'flex'}}
       }
     }
   }

@@ -38,6 +38,22 @@ export async function waitForHydration(page: Page): Promise<void> {
   });
 }
 
+/**
+ * Switches the notebook to Preview: through the bar's switch where it shows, or a phone bar's ⋮, which
+ * holds it as a choice.
+ * @sideEffect Changes the notebook's mode.
+ */
+export async function choosePreview(page: Page): Promise<void> {
+  const modeGroup = page.getByRole('radiogroup', {name: 'Mode', exact: true});
+  if (await modeGroup.isVisible()) {
+    await modeGroup.getByRole('radio', {name: 'Preview', exact: true}).click();
+  } else {
+    await page.getByRole('button', {name: 'More actions', exact: true}).click();
+    await page.getByRole('menuitemradio', {name: 'Preview', exact: true}).click();
+  }
+  await expect(page.getByRole('radio', {name: 'Preview', exact: true, includeHidden: true})).toBeChecked();
+}
+
 /** @sideEffect Opens the native sidebar surface, waiting for the phone Sheet rather than its early markup. */
 export async function openSidebar(page: Page): Promise<Locator> {
   const isPhone = test.info().project.use.isMobile === true;

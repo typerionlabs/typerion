@@ -1,7 +1,7 @@
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
-import {gotoHydrated} from './page.fixture.ts';
+import {choosePreview, gotoHydrated} from './page.fixture.ts';
 
 /*
  * Constants.
@@ -70,7 +70,11 @@ test('authored cell links and a reopened fragment clear the page bar in Edit and
 
   for (const mode of ['Edit', 'Preview'] as const) {
     if (mode === 'Preview') {
-      await page.getByRole('radio', {name: 'Preview', exact: true}).click();
+      if (isMobile) {
+        await choosePreview(page);
+      } else {
+        await page.getByRole('radio', {name: 'Preview', exact: true}).click();
+      }
     }
     for (const [label, target] of [
       ['Go to code', 'cell-target-code'],
@@ -83,7 +87,13 @@ test('authored cell links and a reopened fragment clear the page bar in Edit and
     }
   }
 
-  await page.getByRole('radio', {name: 'Edit', exact: true}).click();
+  if (isMobile) {
+    await page.getByRole('button', {name: 'More actions', exact: true}).click();
+    await page.getByRole('menuitemradio', {name: 'Edit', exact: true}).click();
+    await expect(page.getByRole('radio', {name: 'Edit', exact: true, includeHidden: true})).toBeChecked();
+  } else {
+    await page.getByRole('radio', {name: 'Edit', exact: true}).click();
+  }
   await gotoHydrated(page, `${address}#cell-target-code`);
   await expect(page.getByRole('article', {name: 'Cell target-code', exact: true})).toContainText('answer');
   await expectClearOfBar(page, 'cell-target-code');

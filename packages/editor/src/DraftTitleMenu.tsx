@@ -48,33 +48,58 @@ export function DraftTitleMenu({
   };
 
   return (
-    <NotebookMenu
-      key={JSON.stringify([pathname, groupKey, ownerKey])}
-      notebook={{id, title}}
-      store={store}
-      ownerKey={ownerKey}
-      onRemove={remove}
-      download={download}
-      access={access}
-      renderTrigger={(displayTitle, availability) => (
-        <Button
-          variant="quiet"
-          labelOverflow="truncates"
-          className={titleButton}
-          aria-label={displayTitle}
-          isDisabled={availability === 'disabled'}
-        >
-          <span className={titleText}>{displayTitle}</span>
-          <Icon glyph={chevronDownGlyph} size="md" className={titleChevron} />
-        </Button>
-      )}
-    />
+    <span className={titleSlot}>
+      <NotebookMenu
+        key={JSON.stringify([pathname, groupKey, ownerKey])}
+        notebook={{id, title}}
+        store={store}
+        ownerKey={ownerKey}
+        onRemove={remove}
+        download={download}
+        access={access}
+        renderTrigger={(displayTitle, availability) => (
+          <Button
+            variant="quiet"
+            labelOverflow="truncates"
+            className={titleButton}
+            aria-label={displayTitle}
+            isDisabled={availability === 'disabled'}
+          >
+            <span>{displayTitle}</span>
+            <Icon glyph={chevronDownGlyph} size="md" className={titleChevron} />
+          </Button>
+        )}
+      />
+    </span>
   );
 }
 
+/**
+ * The title's place in the bar, whatever a host wraps its button in, so the title is the one that gives
+ * way in the bar's row.
+ */
+const titleSlot = css({
+  display: 'flex',
+  alignItems: 'center',
+  // Shrinking shares a shortfall by weight, and any share at all folds the save status's words. This
+  // weight leaves the status less than a layout unit, a sixty-fourth of a pixel, while the title has
+  // room to give.
+  flexShrink: 1000000,
+  // The least text the title keeps, with its ⌄, the button's padding and edges: about six letters, as a
+  // settled status gives way whole before the title goes under them.
+  minWidth:
+    'calc(token(sizes.titleMin) + token(spacing.row.gap) + token(sizes.icon) + 2 * token(spacing.control.inline) + 2 * token(borderWidths.control))',
+  // A failure never goes, so on a bar too narrow for both the title goes down to a letter and its
+  // ellipsis, leaving the folded failure its room.
+  '[data-page-bar]:has([data-save-state="failed"]) &': {
+    minWidth:
+      'max(calc(token(sizes.titleMin.folded) + token(spacing.row.gap) + token(sizes.icon) + 2 * token(spacing.control.inline) + 2 * token(borderWidths.control)), min(calc(token(sizes.titleMin) + token(spacing.row.gap) + token(sizes.icon) + 2 * token(spacing.control.inline) + 2 * token(borderWidths.control)), calc(100% - token(sizes.saveStatusShort) - token(spacing.pageBar.gap))))'
+  },
+  '& > *': {flexGrow: '1'}
+});
+
 const titleButton = css({
-  flexShrink: '1',
-  minWidth: 'none',
+  flexGrow: '1',
   gap: 'row.gap',
   fontFamily: 'body',
   fontSize: 'pageTitle',
@@ -82,5 +107,4 @@ const titleButton = css({
   color: 'text',
   _pointerCoarse: {minHeight: 'touchTarget'}
 });
-const titleText = css({minWidth: 'pageTitle'});
 const titleChevron = css({color: 'text.muted', flexShrink: '0'});
