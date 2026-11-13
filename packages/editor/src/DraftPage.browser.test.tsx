@@ -1668,21 +1668,27 @@ for (const viewport of [BESIDE_SIDEBAR_VIEWPORT, WIDE_VIEWPORT]) {
 test('mode changes and a real side panel keep the fixed bar controls in place', async () => {
   const screen = await renderBesidePanel(READING_TEXT, SANDBOX_ORIGIN);
   await resizeViewport(PANEL_BAR_VIEWPORT.width, PANEL_BAR_VIEWPORT.height);
-  await expect.element(screen.getByText(PROSE, {exact: true})).toBeVisible();
+  const prose = screen.getByRole('paragraph').filter({hasText: PROSE_OPENING});
+  const preview = screen.getByRole('radio', {name: 'Preview', exact: true});
+  const edit = screen.getByRole('radio', {name: 'Edit', exact: true});
+  await expect.element(prose).toBeVisible();
   const before = readFixedBarBoxes(screen.container);
-  const proseBefore = findProse(screen.container).getBoundingClientRect();
+  const proseBefore = prose.element().getBoundingClientRect();
   const expectFixedBar = () => {
     expect(readFixedBarBoxes(screen.container)).toEqual(before);
   };
 
-  await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+  await preview.click();
+  await expect.element(preview).toBeChecked();
   expectFixedBar();
-  await screen.getByRole('radio', {name: 'Edit', exact: true}).click();
+  await edit.click();
+  await expect.element(edit).toBeChecked();
   expectFixedBar();
+  await expect.element(prose).toBeVisible();
 
   const panel = await openToolsPanel(screen);
   expectFixedBar();
-  const pushedProse = findProse(screen.container).getBoundingClientRect();
+  const pushedProse = prose.element().getBoundingClientRect();
   expect(pushedProse.left).toBeLessThan(proseBefore.left);
   expect(pushedProse.right).toBeLessThanOrEqual(panel.getBoundingClientRect().left);
   await page.screenshot();
@@ -1690,12 +1696,14 @@ test('mode changes and a real side panel keep the fixed bar controls in place', 
   await screen.getByRole('button', {name: CLOSE_PANEL_LABEL}).click();
   await expect.element(screen.getByRole('region', {name: TOOLS_TITLE})).not.toBeInTheDocument();
   expectFixedBar();
-  expect(findProse(screen.container).getBoundingClientRect().left).toBe(proseBefore.left);
+  expect(prose.element().getBoundingClientRect().left).toBe(proseBefore.left);
 
   await openToolsPanel(screen);
-  await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+  await preview.click();
+  await expect.element(preview).toBeChecked();
   expectFixedBar();
-  await screen.getByRole('radio', {name: 'Edit', exact: true}).click();
+  await edit.click();
+  await expect.element(edit).toBeChecked();
   expectFixedBar();
   await openToolsPanel(screen);
   await userEvent.keyboard('{Escape}');
