@@ -14,7 +14,7 @@ afterEach(async () => {
   await emulateReaderMode('light');
 });
 
-test('a checkbox keeps its hidden input inside the choice, and its box where it was', async () => {
+test('a checkbox keeps its clipped input anchor inside the choice, and its box where it was', async () => {
   const screen = await render(
     <div style={{display: 'flex', width: '320px'}}>
       <span style={{width: '120px'}}>Before</span>
@@ -31,15 +31,15 @@ test('a checkbox keeps its hidden input inside the choice, and its box where it 
     throw new Error('The checkbox has no label, hidden input wrapper or box.');
   }
   const labelBox = label.getBoundingClientRect();
-  const inputBox = input.getBoundingClientRect();
+  const hiddenBox = hidden.getBoundingClientRect();
   const drawn = box.getBoundingClientRect();
-  // React Aria clips the input inside a one-pixel wrapper with a negative margin.
+  // The native input overflows this clipped wrapper, whose negative margin offsets its anchor.
   const hiddenMargin = Number.parseFloat(getComputedStyle(hidden).marginInlineStart);
 
-  expect(inputBox.left - hiddenMargin).toBe(labelBox.left);
-  expect(inputBox.right).toBeLessThanOrEqual(labelBox.right);
-  expect(inputBox.top).toBeGreaterThanOrEqual(labelBox.top);
-  expect(inputBox.bottom).toBeLessThanOrEqual(labelBox.bottom);
+  expect(hiddenBox.left - hiddenMargin).toBe(labelBox.left);
+  expect(hiddenBox.right - hiddenMargin).toBeLessThanOrEqual(labelBox.right);
+  expect(hiddenBox.top).toBeGreaterThanOrEqual(labelBox.top);
+  expect(hiddenBox.bottom).toBeLessThanOrEqual(labelBox.bottom);
   // The drawn box starts the choice, past what comes before it, as it always has.
   expect(drawn.left - labelBox.left).toBe(0);
   expect(labelBox.left).toBe(screen.getByText('Before').element().getBoundingClientRect().right);
