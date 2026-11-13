@@ -2033,7 +2033,7 @@ export const value = globalThis.privateBodies;`,
       javascript: `import {slider, toggle} from 'typerion:input';
 import {effect} from 'typerion:signal';
 export const input = slider({min: 0, max: 10, value: 0});
-const release = toggle();
+const release = toggle({value: false});
 effect(() => { if (release.get()) { globalThis.releaseTargetedBarrier?.(); } });`
     };
     const value = {
@@ -2073,7 +2073,7 @@ await waiting;`
       name: 'driver',
       javascript: `import {toggle} from 'typerion:input';
 import {effect} from 'typerion:signal';
-export const release = toggle();
+export const release = toggle({value: false});
 effect(() => { if (release.get()) { globalThis.releaseOlderTarget?.(); } });`
     };
     const older = {
