@@ -239,6 +239,8 @@ const R_SESSION_TIMEOUT_MS = 120_000;
 /** Where webR's own files come from, which only an R lane that starts fetches. */
 const WEBR_ORIGIN = 'https://webr.r-wasm.org/';
 
+const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+
 /*
  * Tests.
  */
@@ -3529,6 +3531,35 @@ export const real = true;`
     runtime.host.tick(50);
 
     await runtime.waitFor(message => readExport(message, 'reader', 'seconds') === '0.05');
+  });
+
+  test('a playing clock takes one short step after six hours without frames, then keeps playing', async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {
+        name: 'clock',
+        javascript: `import {play} from 'typerion:input';
+export const time = play({duration: 600, autoplay: true});`
+      },
+      {
+        name: 'reader',
+        javascript: `import {time} from 'cell:clock';
+export const seconds = time.get();`
+      }
+    ]);
+    runtime.host.tick(50);
+    await runtime.waitFor(message => readExport(message, 'reader', 'seconds') === '0.05');
+
+    // Only the missing frame's delta changes. Module loads and their watchdogs keep real time.
+    runtime.host.tick(SIX_HOURS_MS);
+    const resumed = await runtime.waitFor(message => {
+      const seconds = readExport(message, 'reader', 'seconds');
+      return seconds !== undefined && Number(seconds) > 0.05;
+    });
+
+    expect(Number(readExport(resumed, 'reader', 'seconds'))).toBe(0.05 + 0.1);
+    runtime.host.tick(50);
+    await runtime.waitFor(message => readExport(message, 'reader', 'seconds') === '0.2');
   });
 
   test("a tick never runs a cell off screen, which runs once it's back", async () => {
