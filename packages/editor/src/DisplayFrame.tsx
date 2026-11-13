@@ -209,29 +209,16 @@ const problem = css({
 /** @sideEffect Owns the configured frame document and its mounted load acknowledgement. */
 function useFrameDocument(sandboxOrigin: string) {
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
-  const [address, setAddress] = useState<FrameAddress | undefined>(undefined);
   // The live mount fences queued load events across replacements.
   const mountedOwner = useRef<FrameLoad | undefined>(undefined);
   // Each fresh frame is a new document, the one way to load a library its last document failed to.
   const [generation, setGeneration] = useState(0);
-  const isHydrated = useIsHydrated();
-  const isAddressCurrent = address?.sandboxOrigin === sandboxOrigin && address?.generation === generation;
-  if (isHydrated && !isAddressCurrent) {
-    setAddress({
-      sandboxOrigin,
-      generation,
-      url: computeFrameUrl('display', sandboxOrigin, {
-        appOrigin: window.location.origin,
-        theme: readFrameTheme()
-      })
-    });
-  }
+  const frameUrl = useFrameUrl(sandboxOrigin, generation);
   const [loadedFrame, setLoadedFrame] = useState<FrameLoad | undefined>(undefined);
   const isLoaded =
     loadedFrame?.frame === frame &&
     loadedFrame?.sandboxOrigin === sandboxOrigin &&
     loadedFrame?.generation === generation;
-  const frameUrl = isHydrated && isAddressCurrent ? address.url : undefined;
   const reloadFrame = (): void => {
     setLoadedFrame(undefined);
     setGeneration(current => current + 1);
@@ -261,6 +248,24 @@ function useFrameDocument(sandboxOrigin: string) {
     }
   };
   return {frame, generation, isLoaded, frameUrl, mountFrame, acknowledgeLoad, reloadFrame};
+}
+
+/** @sideEffect Tracks the client-only configured URL for one frame document. */
+function useFrameUrl(sandboxOrigin: string, generation: number): string | undefined {
+  const [address, setAddress] = useState<FrameAddress | undefined>(undefined);
+  const isHydrated = useIsHydrated();
+  const isAddressCurrent = address?.sandboxOrigin === sandboxOrigin && address?.generation === generation;
+  if (isHydrated && !isAddressCurrent) {
+    setAddress({
+      sandboxOrigin,
+      generation,
+      url: computeFrameUrl('display', sandboxOrigin, {
+        appOrigin: window.location.origin,
+        theme: readFrameTheme()
+      })
+    });
+  }
+  return isHydrated && isAddressCurrent ? address.url : undefined;
 }
 
 /** @sideEffect Subscribes to frame picks and posts the current retained pick. */
