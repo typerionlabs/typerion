@@ -19,6 +19,25 @@ type Observation = {
   readonly diagnosticName?: string;
 };
 
+type TaskStats = {count: number; totalMs: number; longestMs: number};
+type TaskState = {
+  observer: PerformanceObserver;
+  stats: TaskStats;
+  collect: (entries: readonly PerformanceEntry[]) => void;
+};
+type ShiftEntry = PerformanceEntry & {
+  value: number;
+  hadRecentInput: boolean;
+  sources: readonly {node: Node | null}[];
+};
+type ShiftStats = {count: number; included: number; value: number};
+type ShiftState = {
+  observer: PerformanceObserver;
+  stats: ShiftStats;
+  collect: (entries: readonly PerformanceEntry[]) => void;
+};
+type MeasurementWindow = Window & {taskSample?: TaskState; shiftSample?: ShiftState};
+
 /*
  * Constants.
  */
@@ -50,6 +69,14 @@ const CHECK_EDITS = [
 ] as const;
 const FINAL_SOURCE = CHECK_EDITS[2].source;
 const NOTEBOOK = makeNotebook();
+
+const LOAD_TASK_MS = 1600;
+const TYPING_TASK_MS = 200;
+const TYPING_CELL = 'cell-496';
+const TYPED_KEYS = ' // typed';
+const SCROLL_STEPS = 20;
+const SCROLL_STEP_PX = 700;
+const SCROLL_PAUSE_MS = 100;
 
 /*
  * Tests.
@@ -141,6 +168,102 @@ test('500 mixed cells answer checks and language gestures within their budgets',
       path: reportPath,
       contentType: 'application/json'
     });
+  }
+});
+
+test('maximum-count: PoC 500 mixed cells retain keys within main-thread task budgets', async ({
+  page
+}, testInfo) => {
+  test.setTimeout(TEST_READY_MS);
+  const observations: {loading?: TaskStats; typing?: TaskStats} = {};
+  try {
+    await watchLongTasks(page);
+    await openNotebookText(page, 'large-notebook.typerion.md', NOTEBOOK);
+    await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible({
+      timeout: TEST_READY_MS
+    });
+    await expect(page.getByRole('article')).toHaveCount(CELL_COUNT);
+    observations.loading = await readLongTasks(page, 'snapshot');
+    expect(observations.loading.longestMs).toBeLessThan(LOAD_TASK_MS);
+
+    await readLongTasks(page, 'reset');
+    await page.getByRole('article', {name: `Cell ${TYPING_CELL}`, exact: true}).scrollIntoViewIfNeeded();
+    const editor = page.locator(`.cm-content[aria-label="Source of cell ${TYPING_CELL}"]`);
+    await editor.click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.type(TYPED_KEYS);
+    await expect(editor).toHaveText(`export const value496 = 496;${TYPED_KEYS}`);
+    observations.typing = await readLongTasks(page, 'snapshot');
+    expect(observations.typing.longestMs).toBeLessThan(TYPING_TASK_MS);
+  } finally {
+    try {
+      await disposeMeasurements(page);
+    } finally {
+      await writeFile(
+        testInfo.outputPath('maximum-count-long-tasks.json'),
+        JSON.stringify(
+          {
+            conditions: measurementConditions(page),
+            windows: {
+              loading: 'navigation through first displayed clean check',
+              typing: 'deep-cell scroll and editor creation through retained native keys'
+            },
+            observations
+          },
+          undefined,
+          2
+        )
+      );
+    }
+  }
+});
+
+test('maximum-count: PoC 500 TypeScript cells scroll without filtered layout shifts', async ({
+  page
+}, testInfo) => {
+  test.setTimeout(TEST_READY_MS);
+  const observations: {lastRun?: string; wheelMs?: number; shifts?: ShiftStats} = {};
+  try {
+    await openNotebookText(page, 'scroll-notebook.typerion.md', makeScrollNotebook());
+    const last = page.getByRole('article', {name: `Cell ts-${CELL_COUNT - 1}`, exact: true});
+    const status = last.getByRole('status').first();
+    await expect(status).toHaveAttribute('title', /^Ran in /, {timeout: TEST_READY_MS});
+    observations.lastRun = (await status.getAttribute('title')) ?? undefined;
+    await expect(page.getByRole('article')).toHaveCount(CELL_COUNT);
+
+    const first = page.getByRole('article', {name: 'Cell ts-0', exact: true});
+    await first.hover();
+    const before = await first.evaluate(cell => cell.getBoundingClientRect().top);
+    await watchLayoutShifts(page);
+    const startedAt = Date.now();
+    for (let step = 0; step < SCROLL_STEPS; step += 1) {
+      await page.mouse.wheel(0, SCROLL_STEP_PX);
+      await page.waitForTimeout(SCROLL_PAUSE_MS);
+    }
+    observations.wheelMs = Date.now() - startedAt;
+    expect(await first.evaluate(cell => cell.getBoundingClientRect().top)).toBeLessThan(before);
+    observations.shifts = await readLayoutShifts(page);
+    expect(observations.shifts.value).toBe(0);
+  } finally {
+    try {
+      await disposeMeasurements(page);
+    } finally {
+      await writeFile(
+        testInfo.outputPath('maximum-count-scroll.json'),
+        JSON.stringify(
+          {
+            conditions: {
+              ...measurementConditions(page),
+              workload: '500 distinct TypeScript cells after the last real run'
+            },
+            wheel: {steps: SCROLL_STEPS, pixels: SCROLL_STEP_PX, pauseMs: SCROLL_PAUSE_MS},
+            observations
+          },
+          undefined,
+          2
+        )
+      );
+    }
   }
 });
 
@@ -351,4 +474,122 @@ async function measure(page: Page, observation: Observation, gesture: () => Prom
     await watch.evaluate(state => state.dispose());
     await watch.dispose();
   }
+}
+
+function makeScrollNotebook(): string {
+  const cells = Array.from(
+    {length: CELL_COUNT},
+    (_, index) =>
+      `\`\`\`ts {#ts-${index}}\nexport const value${index} = ${index};\nexport const twice${index} = value${index} * 2;\n\`\`\``
+  );
+  return `---\ntyperion: 1\ntitle: TypeScript\nsummary: 500 TypeScript cells.\n---\n\n${cells.join('\n\n')}\n`;
+}
+
+/** @sideEffect Reads the active browser's measurement conditions. */
+function measurementConditions(page: Page): Record<string, string | number> {
+  const browser = page.context().browser();
+  if (browser === null) {
+    throw new Error('The measurement browser is missing.');
+  }
+  return {
+    cells: CELL_COUNT,
+    workload: 'PoC publication-limit workload, not a new core authoring limit',
+    engine: browser.browserType().name(),
+    engineVersion: browser.version(),
+    app: 'production build through Vite preview',
+    context: 'fresh Playwright context',
+    cpu: 'unthrottled',
+    cache: 'normal runner defaults, no isolation or direct prewarming'
+  };
+}
+
+/** @sideEffect Installs a test-owned main-thread observer before navigation. */
+async function watchLongTasks(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    if (!PerformanceObserver.supportedEntryTypes.includes('longtask')) {
+      return;
+    }
+    const state: TaskState = {
+      stats: {count: 0, totalMs: 0, longestMs: 0},
+      observer: new PerformanceObserver(entries => state.collect(entries.getEntries())),
+      collect: entries => {
+        for (const entry of entries) {
+          state.stats.count += 1;
+          state.stats.totalMs += entry.duration;
+          state.stats.longestMs = Math.max(state.stats.longestMs, entry.duration);
+        }
+      }
+    };
+    state.observer.observe({type: 'longtask', buffered: true});
+    (window as MeasurementWindow).taskSample = state;
+  });
+}
+
+/** @sideEffect Drains pending native entries and optionally resets the typing window. */
+async function readLongTasks(page: Page, mode: 'snapshot' | 'reset'): Promise<TaskStats> {
+  return page.evaluate(action => {
+    const state = (window as MeasurementWindow).taskSample;
+    if (state === undefined) {
+      throw new Error('Long Tasks observation is unsupported or missing. No zero measurement is available.');
+    }
+    state.collect(state.observer.takeRecords());
+    const snapshot = {...state.stats};
+    if (action === 'reset') {
+      state.stats = {count: 0, totalMs: 0, longestMs: 0};
+    }
+    return snapshot;
+  }, mode);
+}
+
+/** @sideEffect Observes only shifts after the last TypeScript run. */
+async function watchLayoutShifts(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    if (!PerformanceObserver.supportedEntryTypes.includes('layout-shift')) {
+      throw new Error('Layout shift observation is unsupported. No zero measurement is available.');
+    }
+    const state: ShiftState = {
+      stats: {count: 0, included: 0, value: 0},
+      observer: new PerformanceObserver(entries => state.collect(entries.getEntries())),
+      collect: entries => {
+        for (const entry of entries as readonly ShiftEntry[]) {
+          state.stats.count += 1;
+          const isGutterOnly = entry.sources.every(
+            source => source.node instanceof Element && source.node.closest('.cm-gutters') !== null
+          );
+          if (!entry.hadRecentInput && !isGutterOnly) {
+            state.stats.included += 1;
+            state.stats.value += entry.value;
+          }
+        }
+      }
+    };
+    state.observer.observe({type: 'layout-shift'});
+    (window as MeasurementWindow).shiftSample = state;
+  });
+}
+
+/** @sideEffect Drains queued layout-shift observations. */
+async function readLayoutShifts(page: Page): Promise<ShiftStats> {
+  return page.evaluate(() => {
+    const state = (window as MeasurementWindow).shiftSample;
+    if (state === undefined) {
+      throw new Error('The layout shift observer is missing.');
+    }
+    state.collect(state.observer.takeRecords());
+    return {...state.stats};
+  });
+}
+
+/** @sideEffect Disconnects both test-owned observers. */
+async function disposeMeasurements(page: Page): Promise<void> {
+  if (page.isClosed()) {
+    return;
+  }
+  await page.evaluate(() => {
+    const browser = window as MeasurementWindow;
+    browser.taskSample?.observer.disconnect();
+    browser.shiftSample?.observer.disconnect();
+    delete browser.taskSample;
+    delete browser.shiftSample;
+  });
 }
