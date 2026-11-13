@@ -639,6 +639,11 @@ hash-checked wheel actually provides `slugify`; an unmatched import names the mi
 PyPI artifacts must be platform-independent `none-any` wheels. Compiled packages supplied by
 Pyodide keep its own immutable catalog and hashes.
 
+`packages/python/src/distribution.test.ts` runs offline by default. Set `TYPERION_CHECK_CDN=1`
+to enable `the pinned CDN, live` during the overnight sweep. That group verifies the five Pyodide
+core files and catalog against their pins. It covers **Pyodide only**, not R, charts or npm assets.
+A skipped live group is not CDN coverage.
+
 For a new or changed pin, the browser checker lazily starts pinned Pyodide and micropip in its worker.
 Micropip resolves the entire dependency closure once. The saved `[resolved.pypi]` table contains every
 direct and transitive version and SHA-256. Each direct distribution has `root = true` and the same
