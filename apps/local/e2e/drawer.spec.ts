@@ -238,6 +238,13 @@ async function traceSlide(page: Page, act: () => Promise<void>): Promise<readonl
     const frames: Frame[] = [];
     let stillSince = performance.now();
     let nextFrame = 0;
+    // Both renderers use the same laid-out, rounded edge throughout the handoff.
+    function readEdge(box: DOMRect | undefined): number | undefined {
+      if (box === undefined || box.width === 0) {
+        return undefined;
+      }
+      return Math.round(box.left);
+    }
     const step = (): void => {
       const earlyBox = document.documentElement.hasAttribute('data-sidebar-drawer')
         ? document.getElementById('notebooks-sidebar')?.getBoundingClientRect()
@@ -246,9 +253,9 @@ async function traceSlide(page: Page, act: () => Promise<void>): Promise<readonl
       const last = frames.at(-1);
       const frame = {
         at: performance.now(),
-        early: earlyBox === undefined || earlyBox.width === 0 ? undefined : Math.round(earlyBox.left),
+        early: readEdge(earlyBox),
         earlyWidth: earlyBox?.width,
-        app: appBox === undefined || appBox.width === 0 ? undefined : Math.round(appBox.left)
+        app: readEdge(appBox)
       };
       // The mutable buffer stays private to this recorder. Only its final snapshot crosses the page boundary.
       frames.push(frame);
