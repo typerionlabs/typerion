@@ -29,7 +29,14 @@ import type {
   LaneRunRequest
 } from '#/sandbox/workerLane.ts';
 import type {ControlSnapshot, NativeFileControl, NativeValueControl} from '#/schemas/controls.ts';
-import {MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
+import {
+  MAX_CHART_MARKS,
+  MAX_CONTROLS,
+  MAX_CONTROL_LABEL_LENGTH,
+  MAX_MARK_LINES,
+  MAX_MARKS_TEXT_LENGTH,
+  MAX_TEXT_LENGTH
+} from '#/schemas/limits.ts';
 import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES, readMissingPackage} from '#/schemas/messages.ts';
 import type {MissingPackage, RAnswer, RQuestion} from '#/schemas/messages.ts';
 import {CATEGORY_COLORS, SEQUENTIAL_COLORS} from '#/theme.ts';
@@ -261,6 +268,9 @@ function readWebR(): Promise<WebR> {
       await webR.evalRVoid(`.typerion$table_bootstrap <- ${writeRLiteral(TABLE_BOOTSTRAP)}`);
       await webR.evalRVoid(`.typerion$category_colors <- ${writeRColors(CATEGORY_COLORS)}`);
       await webR.evalRVoid(`.typerion$sequential_colors <- ${writeRColors(SEQUENTIAL_COLORS)}`);
+      await webR.evalRVoid(
+        `.typerion$configure_native_chart_caps(${MAX_CHART_MARKS}, ${MAX_MARK_LINES}, ${MAX_MARKS_TEXT_LENGTH}, ${MAX_TEXT_LENGTH})`
+      );
       await webR.evalRVoid(
         `invisible(webr::eval_js(${writeRLiteral(computeSvgCanvasScript(self.location.href))}))`
       );

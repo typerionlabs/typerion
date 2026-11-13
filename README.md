@@ -546,6 +546,12 @@ bars and contours, or a 3D plot's lines and points. Columns take the axis labels
 when the plot has several or a legend, and a colorbar's label for its values. Every row is kept. A
 plot whose columns would share a name still draws, and **Show data** says which name.
 
+Its first 2D plot also carries hover and tap details, read one mark at a time with the keyboard.
+Date axes keep their dates and axis labels name the values. Marks outside the drawn axes are clipped
+without discarding backing rows. If mark details exceed the runtime limits, the figure and its data
+remain available with a visible explanation. A retained redraw replaces the marks or their refusal
+together with the SVG, never reuses the previous drawing's coordinates.
+
 The retained-axis API remains Matplotlib-only, with `alt` and `zoom`. Native bindings do not accept
 pick or label options. JavaScript's raw `svg(markup)` has no retained zoom capability. Reader
 gestures and the combined SVG/Vega zoom controls are separate from this runtime API.
@@ -556,6 +562,16 @@ Python's `chart(figure, alt=...)` also accepts a native Altair chart. It draws t
 Vega-Lite specification through the existing renderer, preserving authored configuration. Explicit
 `alt` becomes its description. Inline values and named datasets back Show data with their real rows.
 Use Altair's `.interactive()` for its own zoom. `zoom=True` remains Matplotlib-only.
+
+## R figures
+
+`typerion::chart(plot(...))` and `typerion::chart(lattice::xyplot(...))` draw native SVG with keyboard,
+hover and tap details for the first plot's points or bars. **Show data** keeps all projected rows,
+including real dates and axis labels. A detail-limit refusal does not discard those rows. Unsupported
+native geometry still draws, with an explanation when its details or backing data cannot be read.
+
+These native bindings add no authored pick option. A default chart's keyboard navigation does not
+select notebook data.
 
 ## Plotly figures
 

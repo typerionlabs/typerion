@@ -173,7 +173,55 @@ function checkHasSameFigure(before: FigureValue, after: FigureValue): boolean {
   if (before.kind === 'plotly') {
     return checkIsSamePlotly(before, after);
   }
-  return before.kind === after.kind && readFigureText(before) === readFigureText(after);
+  if (before.kind === 'svg') {
+    return (
+      after.kind === 'svg' &&
+      before.markup === after.markup &&
+      before.marksError === after.marksError &&
+      checkHaveSameMarks(before.marks, after.marks)
+    );
+  }
+  return after.kind === 'vega-lite' && before.specJson === after.specJson;
+}
+
+function checkHaveSameMarks(
+  before: Extract<FigureValue, {kind: 'svg'}>['marks'],
+  after: Extract<FigureValue, {kind: 'svg'}>['marks']
+): boolean {
+  if (before === after) {
+    return true;
+  }
+  if (before === undefined || after === undefined || before.length !== after.length) {
+    return false;
+  }
+  for (let index = 0; index < before.length; index += 1) {
+    const first = before[index];
+    const second = after[index];
+    if (
+      first.x !== second.x ||
+      first.y !== second.y ||
+      !checkHaveSameEntries(first.lines, second.lines) ||
+      !checkHaveSameEntries(first.box, second.box)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function checkHaveSameEntries<T>(before: readonly T[] | undefined, after: readonly T[] | undefined): boolean {
+  if (before === after) {
+    return true;
+  }
+  if (before === undefined || after === undefined || before.length !== after.length) {
+    return false;
+  }
+  for (let index = 0; index < before.length; index += 1) {
+    if (before[index] !== after[index]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** @sideEffect Updates the current chart's pick without replacing its drawing. */
@@ -285,17 +333,6 @@ function checkShouldRedrawForWidth(): boolean {
     return false;
   }
   return checkNeedsWidthRedraw();
-}
-
-/** A figure's one string, which tells it from another of its kind. */
-function readFigureText(display: FigureValue): string {
-  if (display.kind === 'svg') {
-    return display.markup;
-  }
-  if (display.kind === 'plotly') {
-    return display.figureJson;
-  }
-  return display.specJson;
 }
 
 /** @sideEffect Posts the frame's content height to the app, and whether it is still drawing. */

@@ -135,14 +135,18 @@ const svgPickMapSchema = v.strictObject({
   y: v.optional(svgAxisMapSchema)
 });
 
+const svgMarkEntries = {
+  marks: v.optional(chartMarksSchema),
+  marksError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
+};
+
 const svgDisplaySchema = v.pipe(
   v.strictObject({
     kind: v.literal('svg'),
     markup: svgMarkupSchema,
     chartId: v.optional(chartIdSchema),
     zoom: v.optional(svgZoomMapSchema),
-    marks: v.optional(chartMarksSchema),
-    marksError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))),
+    ...svgMarkEntries,
     pick: v.optional(displayPickSchema),
     pickMap: v.optional(svgPickMapSchema),
     data: v.optional(chartDataSchema),
@@ -155,12 +159,19 @@ const svgDisplaySchema = v.pipe(
   v.check(figure => checkHasWholeMarks(figure), 'A chart carries all its marks, or why it carries none.')
 );
 
-export const chartRedrawSchema = v.strictObject({
-  kind: v.literal('svg'),
-  markup: svgMarkupSchema,
-  chartId: chartIdSchema,
-  zoom: svgZoomMapSchema
-});
+export const chartRedrawSchema = v.pipe(
+  v.strictObject({
+    kind: v.literal('svg'),
+    markup: svgMarkupSchema,
+    chartId: chartIdSchema,
+    zoom: svgZoomMapSchema,
+    ...svgMarkEntries
+  }),
+  v.check(
+    figure => (figure.marks === undefined) !== (figure.marksError === undefined),
+    'A redraw carries fresh marks, or why it carries none.'
+  )
+);
 
 const liveFigureDataEntries = {
   pick: v.optional(displayPickSchema),
@@ -210,8 +221,7 @@ export const recordedFigureValueSchema = v.variant('kind', [
     v.strictObject({
       kind: v.literal('svg'),
       markup: svgMarkupSchema,
-      marks: v.optional(chartMarksSchema),
-      marksError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))),
+      ...svgMarkEntries,
       data: v.optional(recordedChartDataSchema),
       dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
     }),

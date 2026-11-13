@@ -16,6 +16,7 @@ from pathlib import Path
 _DAY_MS = 86400000
 _UNIX_EPOCH = _chart_datetime.datetime(1970, 1, 1, tzinfo=_chart_datetime.timezone.utc)
 _POINTS_PER_INCH = 72
+_MARK_EDGE_MARGIN = 0.5
 # Sentinel inks become theme-aware legend paint after Matplotlib writes its SVG.
 _LEGEND_FACE = '#fffffe'
 _LEGEND_EDGE = '#000001'
@@ -205,8 +206,12 @@ def chart(figure, *, alt=None, zoom=False):
                 channel: ends for channel, ends in inherited.items()
                 if channel in available and _limits_problem(ends, available[channel]['scale']) is None
             })
-    display = _draw_matplotlib(figure, alt, kept)
-    _attach_chart_rows(owner, figure, display)
+    display, projection = _draw_matplotlib(figure, alt, kept)
+    def read_projected_rows(_figure):
+        if isinstance(projection, Exception):
+            raise projection
+        return projection
+    _attach_chart_rows(owner, figure, display, read_projected_rows)
     if kept is not None:
         _chart_figures[owner['key']] = kept
     owner['display'] = display
@@ -228,7 +233,7 @@ def redraw_chart(cell_name, generation, chart_id, limits=None):
     generation_token = _running_generation.set(generation)
     try:
         _apply_limits(kept, limits)
-        result = _draw_matplotlib(figure, kept['alt'], kept)
+        result, _ = _draw_matplotlib(figure, kept['alt'], kept)
         return result
     except BaseException as error:
         kept['limits'] = previous_limits
@@ -501,30 +506,42 @@ def _plotly_rows(figure):
 
 
 def _matplotlib_rows(figure):
+    return _matplotlib_projection(figure)[0]
+
+
+def _matplotlib_projection(figure, include_marks=False, clipped=False):
     axes = figure.get_axes()
     if not axes:
-        return []
+        return [], {'marks': []}
     ax = axes[0]
     if ax.name == '3d':
-        return _matplotlib_rows_3d(ax)
+        return _matplotlib_rows_3d(ax), {'marksError': "Details aren't available for this 3D chart."}
+    if (ax.images or any(type(patch).__name__ != 'Rectangle' or patch.get_angle() != 0
+                         or patch.get_data_transform() != ax.transData for patch in ax.patches)
+            or any(not (hasattr(collection, 'levels') and hasattr(collection, 'filled'))
+                   and (type(collection).__name__ not in ('PathCollection', 'PolyCollection')
+                        or collection.get_offset_transform() != ax.transData)
+                   for collection in ax.collections)):
+        raise _ChartDataRefused("This chart's data can't be shown: its plotted geometry isn't supported.")
 
     titles = (ax.get_xlabel() or 'x', ax.get_ylabel() or 'y')
     readers = (_matplotlib_values(ax.xaxis), _matplotlib_values(ax.yaxis))
     drawn = []
     for line in ax.get_lines():
         series = _matplotlib_series(line.get_label())
-        drawn.extend((series, float(x), float(y), None)
+        drawn.extend((series, float(x), float(y), None, None)
                      for x, y in zip(line.get_xdata(orig=False), line.get_ydata(orig=False)))
     for collection in ax.collections:
         if hasattr(collection, 'levels') and hasattr(collection, 'filled'):
-            drawn.extend(_matplotlib_contour_rows(collection))
+            drawn.extend((series, x, y, None, color)
+                         for series, x, y, color in _matplotlib_contour_rows(collection))
             continue
         offsets = collection.get_offsets()
         series = _matplotlib_series(collection.get_label())
         colors = _matplotlib_colorbar_values(collection, len(offsets))
         for index, (x, y) in enumerate(offsets):
             color = None if colors is None else (colors[0], float(colors[1][index]))
-            drawn.append((series, float(x), float(y), color))
+            drawn.append((series, float(x), float(y), None, color))
     owners = {id(patch): container for container in ax.containers
               for patch in getattr(container, 'patches', ())}
     for patch in ax.patches:
@@ -533,20 +550,101 @@ def _matplotlib_rows(figure):
             series = _matplotlib_series(container.get_label()) if container is not None else None
             x, y = patch.get_x(), patch.get_y()
             width, height = patch.get_width(), patch.get_height()
+            corners = ((x, y), (x + width, y + height))
             if getattr(container, 'orientation', None) == 'horizontal':
-                drawn.append((series, x + width, y + height / 2, None))
+                drawn.append((series, x + width, y + height / 2, corners, None))
             else:
-                drawn.append((series, x + width / 2, y + height, None))
+                drawn.append((series, x + width / 2, y + height, corners, None))
 
-    has_series = _matplotlib_names_series(ax, (series for series, _, _, _ in drawn))
+    has_series = _matplotlib_names_series(ax, (series for series, _, _, _, _ in drawn))
+    read = [(readers[0](x), readers[1](y)) for _, x, y, _, _ in drawn]
     rows = []
-    for series, x, y, color in drawn:
+    for (series, _, _, _, color), values in zip(drawn, read):
         fields = [('series', series)] if has_series else []
-        fields.extend(((titles[0], readers[0](x)), (titles[1], readers[1](y))))
+        fields.extend(zip(titles, values))
         if color is not None:
             fields.append(color)
         rows.append(_matplotlib_row(fields))
-    return rows
+    if not include_marks:
+        return rows, None
+    try:
+        places = [_hover_digits([values[index] for values in read]) for index in (0, 1)]
+        color_places = _hover_digits([color[1] for *_, color in drawn if color is not None])
+        marks = _matplotlib_marks(figure, ax, drawn, read, titles, places, color_places, has_series, clipped)
+        return rows, marks
+    except Exception:
+        return rows, {'marksError': "This chart's details can't be shown: its plotted geometry couldn't be read."}
+
+
+def _hover_digits(values):
+    numbers = [value for value in values
+               if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)]
+    if not numbers:
+        return 6
+    spread = (max(numbers) - min(numbers)) or max(abs(value) for value in numbers)
+    if spread == 0:
+        return 0
+    return min(6, max(0, -math.floor(math.log10(spread / 5))) + 1)
+
+
+def _hover_word(value, places):
+    if isinstance(value, str) and len(value) == 10 and value[4] == '-' and value[7] == '-':
+        try:
+            return _chart_datetime.date.fromisoformat(value).strftime('%b %d, %Y')
+        except ValueError:
+            pass
+    if isinstance(value, float) and math.isfinite(value):
+        rounded = round(value, places)
+        return str(int(rounded)) if rounded.is_integer() else repr(rounded)
+    return str(value)
+
+
+def _utf16_length(text):
+    return sum(2 if ord(char) > 0xffff else 1 for char in text)
+
+
+def _matplotlib_marks(figure, ax, drawn, read, titles, places, color_places, has_series, clipped):
+    if any(line.get_transform() != ax.transData for line in ax.get_lines()):
+        return {'marksError': "This chart's details can't be shown: its plotted geometry isn't supported."}
+    points = _POINTS_PER_INCH / figure.dpi
+    height = figure.get_figheight() * _POINTS_PER_INCH
+    left, bottom, width, tall = ax.get_window_extent().bounds
+    bounds = (left * points, height - (bottom + tall) * points, width * points, tall * points)
+
+    def place(x, y):
+        px, py = ax.transData.transform((x, y))
+        return [float(px * points), float(height - py * points)]
+
+    marks = []
+    text_length = 0
+    for (series, x, y, corners, color), values in zip(drawn, read):
+        if not math.isfinite(x) or not math.isfinite(y):
+            continue
+        position = place(x, y)
+        if not all(math.isfinite(value) for value in position):
+            continue
+        if clipped and not (bounds[0] - _MARK_EDGE_MARGIN <= position[0] <= bounds[0] + bounds[2] + _MARK_EDGE_MARGIN
+                            and bounds[1] - _MARK_EDGE_MARGIN <= position[1] <= bounds[1] + bounds[3] + _MARK_EDGE_MARGIN):
+            continue
+        lines = [series] if has_series and series else []
+        lines.extend(title + ': ' + _hover_word(value, digits)
+                     for title, value, digits in zip(titles, values, places))
+        if color is not None:
+            lines.append(color[0] + ': ' + _hover_word(color[1], color_places))
+        text_length += sum(_utf16_length(line) for line in lines)
+        if (len(marks) >= _chart_config['markCountCap']
+                or len(lines) > _chart_config['markLinesCap']
+                or any(_utf16_length(line) > _chart_config['textCap'] for line in lines)
+                or text_length > _chart_config['marksTextCap']):
+            return {'marksError': "This chart's details can't be shown: its marks exceed the runtime limits."}
+        mark = {'x': position[0], 'y': position[1], 'lines': lines}
+        if corners is not None:
+            box = place(*corners[0]) + place(*corners[1])
+            if not all(math.isfinite(value) for value in box):
+                return {'marksError': "This chart's details can't be shown: its plotted geometry couldn't be read."}
+            mark['box'] = box
+        marks.append(mark)
+    return {'marks': marks}
 
 
 def _matplotlib_rows_3d(ax):
@@ -798,20 +896,26 @@ def _draw_matplotlib(figure, alt, kept):
     import matplotlib
 
     buffer = io.StringIO()
-    geometry = {} if kept is not None else None
+    geometry = {}
     canvas = figure.canvas
-    callback = None
     # The final draw still has `savefig`'s crop translation and SVG DPI.
-    if kept is not None:
-        def capture_geometry(_event):
+    def capture_geometry(_event):
+        if kept is not None:
             geometry['zoom'] = _zoom_map(kept)
-        callback = canvas.mpl_connect('draw_event', capture_geometry)
+        try:
+            geometry['rows'], geometry['marks'] = _matplotlib_projection(
+                figure, include_marks=True, clipped=True)
+        except Exception as error:
+            geometry['rows'] = error
+            geometry['marks'] = {
+                'marksError': "This chart's details can't be shown: its plotted values couldn't be read."
+            }
+    callback = canvas.mpl_connect('draw_event', capture_geometry)
     try:
         with matplotlib.rc_context({'svg.fonttype': 'none', 'svg.hashsalt': 'typerion'}):
             figure.savefig(buffer, format='svg', transparent=True, metadata={'Date': None})
     finally:
-        if callback is not None:
-            canvas.mpl_disconnect(callback)
+        canvas.mpl_disconnect(callback)
     name = alt
     if name is None:
         suptitle = figure.get_suptitle() if hasattr(figure, 'get_suptitle') else ''
@@ -832,10 +936,13 @@ def _draw_matplotlib(figure, alt, kept):
     if len(markup) > cap // 2 and sum(2 if ord(char) > 0xffff else 1 for char in markup) > cap:
         raise ValueError('The chart SVG exceeds the runtime size cap.')
     display = {'kind': 'svg', 'markup': markup}
+    if 'marks' not in geometry:
+        raise RuntimeError('Matplotlib did not report the saved plot geometry.')
+    display.update(geometry['marks'])
     if kept is not None:
         if 'zoom' not in geometry:
             raise RuntimeError('Matplotlib did not report the saved plot geometry.')
         display['chartId'] = kept['chart_id']
         display['zoom'] = geometry['zoom']
-    return display
+    return display, geometry['rows']
 

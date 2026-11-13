@@ -505,6 +505,40 @@ describe('a display frame', () => {
     expect(await readFrame(runtime, frame, name)).toBe('After');
   }, 120_000);
 
+  test('replaces SVG details and retires old hover when only its metadata changes', async () => {
+    const runtime = startRuntime();
+    const frame = await addDisplayFrame('light');
+    const markup =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><circle cx="50" cy="50" r="5"/></svg>';
+    const readDetails = async (): Promise<unknown> =>
+      readFrame(
+        runtime,
+        frame,
+        `{
+          const root = doc.querySelector('[data-display]');
+          root.focus();
+          root.dispatchEvent(new doc.defaultView.KeyboardEvent('keydown', {key: 'Home', bubbles: true}));
+          return doc.querySelector('[data-hover-said]')?.textContent;
+        }`
+      );
+    await showAndWait(frame, {kind: 'svg', markup, marks: [{x: 50, y: 50, lines: ['Old']}]}, 'light');
+    expect(await readDetails()).toBe('Old. 1 of 1.');
+    await showAndWait(frame, {kind: 'svg', markup, marks: [{x: 50, y: 50, lines: ['Current']}]}, 'light');
+    expect(await readDetails()).toBe('Current. 1 of 1.');
+    await showAndWait(frame, {kind: 'svg', markup, marksError: 'Details unavailable.'}, 'light');
+    expect(
+      await readFrame(
+        runtime,
+        frame,
+        `({
+          error: doc.querySelector('[data-marks-error]')?.textContent,
+          active: doc.querySelector('[data-display]').getAttribute('aria-activedescendant'),
+          oldDetails: doc.querySelector('[data-hover-said]')?.textContent ?? ''
+        })`
+      )
+    ).toEqual({error: 'Details unavailable.', active: null, oldDetails: ''});
+  });
+
   test('a retired SVG gesture cannot select or hover after a replacement', async () => {
     const runtime = startRuntime();
     const frame = await addDisplayFrame('light');

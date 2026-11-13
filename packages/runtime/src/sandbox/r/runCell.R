@@ -823,6 +823,288 @@
   category_colors <- character()
   sequential_colors <- character()
 
+  native_chart_caps <- NULL
+  # @sideEffect Fixes worker-supplied limits before a notebook body can draw.
+  configure_native_chart_caps <- function(mark_count, mark_lines, marks_text_length, text_length) {
+    if (!is.null(native_chart_caps)) {
+      stop("Native chart caps are already configured.", call. = FALSE)
+    }
+    caps <- c(mark_count, mark_lines, marks_text_length, text_length)
+    if (length(caps) != 4L || any(!is.finite(caps)) || any(caps < 1) || any(caps != floor(caps))) {
+      stop("Native chart caps must be positive integers.", call. = FALSE)
+    }
+    native_chart_caps <<- list(count = mark_count, lines = mark_lines, text = marks_text_length, line = text_length)
+    invisible(NULL)
+  }
+  read_native_chart_caps <- function() {
+    if (is.null(native_chart_caps)) {
+      stop("Native chart caps are not configured.", call. = FALSE)
+    }
+    native_chart_caps
+  }
+
+  native_axis_capture <- NULL
+  # @sideEffect Keeps the classes that base graphics drops when it formats an axis.
+  note_native_axis <- function(side, x) {
+    found <- native_axis_capture
+    if (is.null(found) || grDevices::dev.cur() != found$device || found$plots > 1) {
+      return(invisible(NULL))
+    }
+    key <- as.character(side)
+    if (is.null(found$classes[[key]])) {
+      found$classes[[key]] <- class(x)[1]
+    }
+    invisible(NULL)
+  }
+
+  native_base_panel <- function() {
+    list(usr = graphics::par("usr"), xlog = graphics::par("xlog"), ylog = graphics::par("ylog"),
+      x = graphics::grconvertX(c(0, 1), "npc", "device"),
+      y = graphics::grconvertY(c(0, 1), "npc", "device"))
+  }
+
+  # @sideEffect Traces Axis only while the owned plot is evaluated.
+  start_native_axis_capture <- function(device) {
+    found <- new.env(parent = emptyenv())
+    found$device <- device
+    found$panel <- NULL
+    found$classes <- list()
+    found$plots <- 0L
+    hook <- function() {
+      if (grDevices::dev.cur() != device) {
+        return(invisible(NULL))
+      }
+      found$plots <- found$plots + 1L
+      if (found$plots == 2L) {
+        found$panel <- native_base_panel()
+      }
+    }
+    setHook("before.plot.new", hook)
+    native_axis_capture <<- found
+    tryCatch(
+      suppressMessages(trace("Axis", tracer = quote(.typerion$note_native_axis(side, x)), print = FALSE, where = baseenv())),
+      error = function(e) {
+        setHook("before.plot.new", Filter(function(other) !identical(other, hook), getHook("before.plot.new")), "replace")
+        native_axis_capture <<- NULL
+        stop(e)
+      }
+    )
+    found$stop <- function() {
+      tryCatch({
+        setHook("before.plot.new", Filter(function(other) !identical(other, hook), getHook("before.plot.new")), "replace")
+        suppressMessages(untrace("Axis", where = baseenv()))
+      }, finally = {
+        native_axis_capture <<- NULL
+      })
+    }
+    found
+  }
+
+  native_time_unit <- function(class_name) {
+    if (identical(class_name, "Date")) 86400000 else if (class_name %in% c("POSIXct", "POSIXt")) 1000 else 1
+  }
+
+  native_axis <- function(from, title, log = FALSE, unit = 1, categories = NULL, positions = NULL) {
+    list(from = from, title = title, scale = if (log) "log" else "linear", unit = unit,
+      categories = categories, positions = positions)
+  }
+
+  native_calls <- function(recorded, name) {
+    Filter(function(entry) tryCatch(identical(entry[[2]][[1]]$name, name), error = function(e) FALSE), recorded[[1]])
+  }
+
+  native_base_read <- function(recorded, capture) {
+    panel <- if (is.null(capture$panel)) native_base_panel() else capture$panel
+    titles <- native_calls(recorded, "C_title")
+    title_of <- function(index, fallback) {
+      words <- if (length(titles)) label_text(titles[[1]][[2]][[index + 1]]) else NULL
+      if (is.null(words)) fallback else words
+    }
+    axes <- native_calls(recorded, "C_axis")
+    read_axis <- function(side, ends, log, title) {
+      class_name <- capture$classes[[as.character(side)]]
+      unit <- native_time_unit(if (is.null(class_name)) "" else class_name)
+      drawn <- Filter(function(entry) identical(as.integer(entry[[2]][[2]]), as.integer(side)), axes)
+      labels <- if (length(drawn)) drawn[[1]][[2]][[4]] else NULL
+      if (unit == 1 && is.character(labels) && length(labels)) {
+        return(native_axis(ends, title, log, unit, labels, as.numeric(drawn[[1]][[2]][[3]])))
+      }
+      native_axis(ends, title, log, unit)
+    }
+    list(x = panel$x, y = panel$y, axes = list(
+      x = read_axis(1, panel$usr[1:2], panel$xlog, title_of(3, "x")),
+      y = read_axis(2, panel$usr[3:4], panel$ylog, title_of(4, "y"))))
+  }
+
+  # @sideEffect Temporarily focuses the first lattice panel to read its device coordinates.
+  native_lattice_read <- function(value, height) {
+    layout <- lattice::trellis.currentLayout("panel")
+    places <- which(layout > 0, arr.ind = TRUE)
+    places <- places[order(layout[places]), , drop = FALSE]
+    lattice::trellis.focus("panel", places[1, 2], places[1, 1], highlight = FALSE)
+    on.exit(lattice::trellis.unfocus(), add = TRUE)
+    limits <- lattice::current.panel.limits()
+    corners <- grid::deviceLoc(grid::unit(c(0, 1), "npc"), grid::unit(c(0, 1), "npc"))
+    read_axis <- function(channel) {
+      ends <- limits[[paste0(channel, "lim")]]
+      stated <- value[[paste0(channel, ".limits")]]
+      title <- label_text(value[[paste0(channel, "lab")]])
+      if (is.null(title)) title <- channel
+      if (is.character(stated)) return(native_axis(ends, title, categories = stated, positions = seq_along(stated)))
+      native_axis(ends, title, unit = native_time_unit(class(stated)[1]))
+    }
+    list(x = as.numeric(corners$x) * points_per_inch,
+      y = round(height * points_per_inch) - as.numeric(corners$y) * points_per_inch,
+      axes = list(x = read_axis("x"), y = read_axis("y")))
+  }
+
+  native_base_points <- function(recorded, axes) {
+    plotted <- native_calls(recorded, "C_plotXY")
+    if (length(plotted)) return(list(x = plotted[[1]][[2]][[2]]$x, y = plotted[[1]][[2]][[2]]$y))
+    bars <- native_calls(recorded, "C_rect")
+    if (!length(bars)) return(NULL)
+    edges <- lapply(bars[[1]][[2]][2:5], as.numeric)
+    count <- max(lengths(edges))
+    left <- rep_len(edges[[1]], count)
+    bottom <- rep_len(edges[[2]], count)
+    right <- rep_len(edges[[3]], count)
+    top <- rep_len(edges[[4]], count)
+    box <- list(left = pmin(left, right), top = pmax(bottom, top), right = pmax(left, right), bottom = pmin(bottom, top))
+    horizontal <- if (xor(is.null(axes$x$categories), is.null(axes$y$categories))) {
+      !is.null(axes$y$categories)
+    } else {
+      length(unique(left)) == 1 && length(unique(bottom)) > 1
+    }
+    if (horizontal) return(list(x = right, y = (bottom + top) / 2, box = box))
+    list(x = (left + right) / 2, y = top, box = box)
+  }
+
+  native_lattice_points <- function(value, read) {
+    panel <- value$panel
+    bar <- identical(panel, "panel.barchart") || identical(panel, lattice::panel.barchart)
+    xy <- identical(panel, "panel.xyplot") || identical(panel, lattice::panel.xyplot)
+    if (!bar && !xy) return(NULL)
+    args <- value$panel.args[[1]]
+    common <- value$panel.args.common
+    if (bar && (!is.null(common$groups) || !is.null(args$groups))) return(NULL)
+    points <- list(x = as.numeric(args$x), y = as.numeric(args$y))
+    if (!bar) return(points)
+    ratio <- if (is.null(common$box.ratio)) 2 else common$box.ratio
+    half <- ratio / (1 + ratio) / 2
+    if (!isFALSE(common$horizontal)) {
+      origin <- if (is.null(common$origin)) read$axes$x$from[1] else common$origin
+      points$box <- list(left = pmin(origin, points$x), top = points$y + half, right = pmax(origin, points$x), bottom = points$y - half)
+    } else {
+      origin <- if (is.null(common$origin)) read$axes$y$from[1] else common$origin
+      points$box <- list(left = points$x - half, top = pmax(origin, points$y), right = points$x + half, bottom = pmin(origin, points$y))
+    }
+    points
+  }
+
+  native_utf16_length <- function(text) {
+    length(iconv(text, from = "UTF-8", to = "UTF-16LE", toRaw = TRUE)[[1]]) / 2
+  }
+
+  native_bounded_error <- function(message) {
+    cap <- read_native_chart_caps()$line
+    if (native_utf16_length(message) <= cap) {
+      return(message)
+    }
+    chars <- strsplit(message, "", fixed = TRUE)[[1]]
+    lengths <- vapply(chars, native_utf16_length, numeric(1))
+    paste0(chars[cumsum(lengths) <= cap], collapse = "")
+  }
+
+  native_chart_drawn <- function(value, recorded, capture, height) {
+    refusal <- "This chart's marks and data cannot be read for this plot."
+    if (inherits(value, c("ggplot", "recordedplot"))) return(list(error = refusal))
+    lattice_plot <- inherits(value, "trellis")
+    read <- if (lattice_plot) native_lattice_read(value, height) else native_base_read(recorded, capture)
+    points <- if (lattice_plot) native_lattice_points(value, read) else native_base_points(recorded, read$axes)
+    if (is.null(points)) return(list(error = refusal))
+    if (length(points$x) != length(points$y)) return(list(error = refusal))
+    titles <- c(read$axes$x$title, read$axes$y$title)
+    if (any(vapply(titles, native_utf16_length, numeric(1)) > read_native_chart_caps()$line)) {
+      return(list(error = "This chart's column names exceed the text limit."))
+    }
+    if (anyDuplicated(titles)) return(list(error = "This chart's data has duplicate column names."))
+    word <- function(axis, at) {
+      if (!is.null(axis$categories)) return(axis$categories[[which.min(abs(axis$positions - at))]])
+      if (axis$unit == 86400000) return(as.Date(at, origin = "1970-01-01"))
+      if (axis$unit == 1000) return(as.POSIXct(at, origin = "1970-01-01", tz = "UTC"))
+      at
+    }
+    digits <- function(values) {
+      values <- as.numeric(values)
+      values <- values[is.finite(values)]
+      if (!length(values)) return(6)
+      spread <- diff(range(values))
+      if (spread == 0) spread <- max(abs(values))
+      if (spread == 0) return(0)
+      min(6, max(0, -floor(log10(spread / 5))) + 1)
+    }
+    place <- function(axis, ends, at) {
+      position <- if (identical(axis$scale, "log")) log10(at) else at
+      ends[1] + (position - axis$from[1]) / diff(axis$from) * diff(ends)
+    }
+    caps <- read_native_chart_caps()
+    count <- length(points$x)
+    rows <- vector("list", count)
+    marks <- if (count <= caps$count) vector("list", count) else NULL
+    marks_error <- if (count > caps$count) "This chart has too many marks to show details." else NULL
+    places <- c(digits(points$x), digits(points$y))
+    blanks <- c(FALSE, FALSE)
+    total <- 0
+    for (index in seq_len(count)) {
+      x <- as.numeric(points$x[[index]])
+      y <- as.numeric(points$y[[index]])
+      finite <- c(is.finite(x), is.finite(y))
+      blanks <- blanks | !finite
+      values <- list(if (finite[1]) word(read$axes$x, x) else NULL, if (finite[2]) word(read$axes$y, y) else NULL)
+      rows[[index]] <- stats::setNames(values, titles)
+      if (!all(finite)) {
+        marks_error <- "This chart has marks that cannot be projected."
+        marks <- NULL
+        next
+      }
+      if (!is.null(marks_error)) next
+      said <- vapply(seq_along(values), function(i) {
+        item <- values[[i]]
+        if (inherits(item, "Date")) return(format(item, "%b %d, %Y"))
+        if (inherits(item, "POSIXct")) return(format(item, "%Y-%m-%d %H:%M", tz = "UTC"))
+        if (is.numeric(item)) return(as.character(round(item, places[[i]])))
+        as.character(item)
+      }, character(1))
+      lines <- paste0(titles, ": ", said)
+      lengths <- vapply(lines, native_utf16_length, numeric(1))
+      total <- total + sum(lengths)
+      if (length(lines) > caps$lines || any(lengths > caps$line) || total > caps$text) {
+        marks_error <- "This chart's mark details exceed the text limit."
+        marks <- NULL
+        next
+      }
+      mark <- list(x = place(read$axes$x, read$x, x), y = place(read$axes$y, read$y, y), lines = unname(as.list(lines)))
+      if (!is.null(points$box)) {
+        box <- points$box
+        corners <- c(place(read$axes$x, read$x, box$left[[index]]), place(read$axes$y, read$y, box$top[[index]]),
+          place(read$axes$x, read$x, box$right[[index]]), place(read$axes$y, read$y, box$bottom[[index]]))
+        mark$box <- unname(as.list(c(min(corners[c(1, 3)]), min(corners[c(2, 4)]), max(corners[c(1, 3)]), max(corners[c(2, 4)]))))
+      }
+      if (any(!is.finite(c(mark$x, mark$y, unlist(mark$box))))) {
+        marks_error <- "This chart has marks that cannot be projected."
+        marks <- NULL
+        next
+      }
+      marks[[index]] <- mark
+    }
+    columns <- lapply(seq_along(titles), function(i) {
+      axis <- read$axes[[i]]
+      type <- if (!is.null(axis$categories)) "text" else if (axis$unit != 1) "date" else "number"
+      list(name = titles[[i]], type = type, hasBlank = blanks[[i]])
+    })
+    list(rows = unname(rows), columnTypes = unname(columns), marks = marks, marksError = marks_error)
+  }
+
   # chart's name as an R author writes it, which each of its sentences calls it.
   chart_name <- "typerion::chart"
 
@@ -859,7 +1141,10 @@
     on.exit(restore_theme(), add = TRUE)
     restore_lattice <- function() NULL
     value <- NULL
+    drawn <- NULL
+    capture <- NULL
     recorded <- tryCatch({
+      capture <- start_native_axis_capture(device)
       value <- withVisible(plot)$value
       # Read once the plot is made, since a call such as lattice::barchart loads its package.
       restore_lattice <- use_lattice_theme()
@@ -868,11 +1153,25 @@
       } else {
         if (inherits(value, "ggplot")) value <- border_holed_regions(value)
         if (inherits(value, c("ggplot", "trellis", "recordedplot"))) print(value)
-        grDevices::recordPlot()
+        recorded <- grDevices::recordPlot()
+        if (!is.null(recorded[[1]])) {
+          drawn <- tryCatch(
+            native_chart_drawn(value, recorded, capture, height),
+            error = function(error) list(error = paste0("This chart's details cannot be read: ", conditionMessage(error)))
+          )
+        }
+        recorded
       }
     }, finally = {
-      restore_lattice()
-      grDevices::dev.off(device)
+      tryCatch({
+        restore_lattice()
+      }, finally = {
+        tryCatch({
+          if (!is.null(capture)) {
+            capture$stop()
+          }
+        }, finally = grDevices::dev.off(device))
+      })
     })
     if (inherits(value, "plotly")) {
       shown$chart <- plotly_figure(value, alt)
@@ -887,8 +1186,16 @@
     markup <- webr::eval_js(paste0("globalThis.typerionSvg.take(", if (is_inked) "true" else "false", ")"))
     # The chart carries its name as a Vega chart does, and reads the same to a screen reader in every
     # language.
-    shown$chart <- sub("<svg ", paste0("<svg role=\"graphics-document\" aria-roledescription=\"visualization\" ",
+    markup <- sub("<svg ", paste0("<svg role=\"graphics-document\" aria-roledescription=\"visualization\" ",
       chart_name_attributes(value, recorded, alt)), markup, fixed = TRUE)
+    if (!is.null(drawn$error)) {
+      error <- native_bounded_error(drawn$error)
+      shown$chart <- list(figure = list(markup = markup, marksError = error), rows = list(error = error))
+    } else {
+      figure <- if (is.null(drawn$marksError)) list(markup = markup, marks = drawn$marks) else
+        list(markup = markup, marksError = native_bounded_error(drawn$marksError))
+      shown$chart <- list(figure = figure, rows = list(value = list(rows = drawn$rows, columnTypes = drawn$columnTypes)))
+    }
     invisible(NULL)
   }
 
@@ -1218,7 +1525,11 @@
       result$table <- to_js(run_table_bridge("collect"))
     }
     if (is.null(result$error) && !is.null(shown$chart)) {
-      if (is.character(shown$chart)) result$chart <- shown$chart else result$plotly <- to_js(shown$chart)
+      if (!is.null(shown$chart$figureJson)) {
+        result$plotly <- to_js(shown$chart)
+      } else {
+        result$chart <- to_js(shown$chart)
+      }
     }
     result
   }

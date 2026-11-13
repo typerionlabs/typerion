@@ -40,7 +40,15 @@ import type {
 } from '#/sandbox/workerLane.ts';
 import type {NativeFileControl, NativeValueControl} from '#/schemas/controls.ts';
 import type {ChartRedraw, FigureValue} from '#/schemas/displays.ts';
-import {FIGURE_CAPS, MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
+import {
+  FIGURE_CAPS,
+  MAX_CHART_MARKS,
+  MAX_CONTROLS,
+  MAX_CONTROL_LABEL_LENGTH,
+  MAX_MARK_LINES,
+  MAX_MARKS_TEXT_LENGTH,
+  MAX_TEXT_LENGTH
+} from '#/schemas/limits.ts';
 import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES, readMissingPackage} from '#/schemas/messages.ts';
 import type {MissingPackage} from '#/schemas/messages.ts';
 import {CATEGORY_COLORS, CHART_FONT_FAMILY, CHART_FONT_STACK, SEQUENTIAL_COLORS} from '#/theme.ts';
@@ -422,6 +430,10 @@ function configureCharts(python: Pyodide): void {
     categoryColors: CATEGORY_COLORS,
     sequentialColors: SEQUENTIAL_COLORS,
     svgCap: FIGURE_CAPS.svg.length,
+    markCountCap: MAX_CHART_MARKS,
+    markLinesCap: MAX_MARK_LINES,
+    marksTextCap: MAX_MARKS_TEXT_LENGTH,
+    textCap: MAX_TEXT_LENGTH,
     fonts: [
       {url: new URL(chartRegularFont, self.location.origin).href, file: 'typerion-sans-400.ttf'},
       {url: new URL(chartSemiboldFont, self.location.origin).href, file: 'typerion-sans-600.ttf'}

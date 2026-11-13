@@ -14,6 +14,7 @@ import {nativeFileControlsSchema, nativeValueControlsSchema} from '#/schemas/con
 import type {NativeFileControl, NativeValueControl} from '#/schemas/controls.ts';
 import {figureValueSchema} from '#/schemas/displays.ts';
 import type {FigureValue} from '#/schemas/displays.ts';
+import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {missingPackageSchema} from '#/schemas/messages.ts';
 import type {MissingPackage} from '#/schemas/messages.ts';
 import {tableDisplaySchema} from '#/schemas/tables.ts';
@@ -42,6 +43,18 @@ const tablePacketSchema = v.strictObject({
   ),
   columnTypes: v.unknown(),
   selection: tableDisplaySchema.entries.selection
+});
+
+const svgPacketSchema = v.strictObject({
+  figure: v.strictObject({
+    markup: v.unknown(),
+    marks: v.optional(v.unknown()),
+    marksError: v.optional(v.unknown())
+  }),
+  rows: v.union([
+    v.strictObject({value: v.unknown()}),
+    v.strictObject({error: v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))})
+  ])
 });
 
 /*
@@ -119,21 +132,47 @@ function readShown(
   if (plotly !== undefined) {
     return readPlotly(plotly);
   }
-  const table = readTable(members.get('table'));
+  const chart = members.get('chart');
+  if (chart !== undefined) {
+    return readSvg(chart);
+  }
+  const table = members.get('table');
   if (table !== undefined) {
-    shown.table = table;
+    shown.table = readTable(readRValue(table)?.value);
   }
-  const markup = members.get('chart')?.values?.[0];
-  if (typeof markup !== 'string') {
-    return shown;
-  }
-  const display: FigureValue = {kind: 'svg', markup};
-  const oversized = describeOversizedFigure(display);
-  if (oversized !== undefined) {
-    return {oversized};
-  }
-  shown.display = display;
   return shown;
+}
+
+/** @sideEffect Restores the native chart rows' column metadata after admitting the SVG. */
+function readSvg(
+  node: RJsNode
+): {readonly table?: NativeTable; readonly display: FigureValue} | {readonly oversized: string} {
+  const packet = v.safeParse(svgPacketSchema, readRValue(node)?.value);
+  if (!packet.success) {
+    throw new Error(`R reported an invalid SVG chart packet: ${packet.issues[0].message}`);
+  }
+  const {figure, rows} = packet.output;
+  if ((figure.marks === undefined) === (figure.marksError === undefined)) {
+    throw new Error('R must report all SVG chart marks or a marks error.');
+  }
+  if (typeof figure.markup === 'string') {
+    const oversized = describeOversizedFigure({kind: 'svg', markup: figure.markup});
+    if (oversized !== undefined) {
+      return {oversized};
+    }
+  }
+  const parsed = v.safeParse(figureValueSchema, {
+    kind: 'svg',
+    ...figure,
+    ...('error' in rows ? {dataError: rows.error} : {})
+  });
+  if (!parsed.success) {
+    throw new Error(`R reported an invalid SVG figure: ${parsed.issues[0].message}`);
+  }
+  if ('error' in rows) {
+    return {display: parsed.output};
+  }
+  return {display: parsed.output, table: readTable(rows.value)};
 }
 
 function readPlotly(
@@ -233,11 +272,9 @@ function readValueControls(node: RJsNode | undefined): readonly NativeValueContr
   return parsed.output;
 }
 
-function readTable(node: RJsNode | undefined): NativeTable | undefined {
-  if (node === undefined) {
-    return undefined;
-  }
-  const parsed = v.safeParse(tablePacketSchema, readRValue(node)?.value);
+/** @sideEffect Restores the table's column metadata onto its admitted rows. */
+function readTable(value: unknown): NativeTable {
+  const parsed = v.safeParse(tablePacketSchema, value);
   if (!parsed.success) {
     throw new Error(`R reported an invalid table: ${parsed.issues[0].message}`);
   }

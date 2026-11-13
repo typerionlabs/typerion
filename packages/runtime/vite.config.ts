@@ -27,6 +27,7 @@ const SANDBOX_ROOT = fileURLToPath(new URL('./src/sandbox/', import.meta.url));
 const NODE_SUITES = [
   'src/sandboxPublisher.test.ts',
   'src/schemas/messages.test.ts',
+  'src/schemas/displays.test.ts',
   'src/lib/capturedGraph.test.ts',
   'src/sandbox/cellModules.test.ts',
   'src/pages.test.ts',

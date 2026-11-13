@@ -60,6 +60,78 @@ describe('readRunOutcome', () => {
     });
   });
 
+  test('keeps native SVG backing and typed columns even when no marks are visible', () => {
+    const outcome = readRunOutcome(
+      list({
+        chart: object({
+          figure: object({markup: scalar('<svg viewBox="0 0 10 10"/>'), marks: array()}),
+          rows: object({
+            value: object({
+              rows: array(object({count: numeric(2)})),
+              columnTypes: array(
+                object({name: scalar('count'), type: scalar('number'), hasBlank: logical(false)})
+              )
+            })
+          })
+        })
+      })
+    );
+    if ('error' in outcome || outcome.table === undefined) {
+      throw new Error('The native SVG lost its backing table.');
+    }
+    expect(outcome.display).toEqual({kind: 'svg', markup: '<svg viewBox="0 0 10 10"/>', marks: []});
+    expect(outcome.table.rows).toEqual([{count: 2}]);
+    expect(readTableColumns(outcome.table.rows)).toEqual([{name: 'count', type: 'number', hasBlank: false}]);
+  });
+
+  test('keeps a native marks refusal distinct from a backing-data refusal', () => {
+    const figure = object({
+      markup: scalar('<svg viewBox="0 0 10 10"/>'),
+      marksError: scalar('Too many marks.')
+    });
+    const withRows = readRunOutcome(
+      list({
+        chart: object({
+          figure,
+          rows: object({
+            value: object({
+              rows: array(object({count: numeric(2)})),
+              columnTypes: array(
+                object({name: scalar('count'), type: scalar('number'), hasBlank: logical(false)})
+              )
+            })
+          })
+        })
+      })
+    );
+    expect(withRows).toMatchObject({
+      display: {marksError: 'Too many marks.'},
+      table: {rows: [{count: 2}]}
+    });
+    const withoutRows = readRunOutcome(
+      list({chart: object({figure, rows: object({error: scalar('The data cannot be read.')})})})
+    );
+    expect(withoutRows).toMatchObject({
+      display: {marksError: 'Too many marks.', dataError: 'The data cannot be read.'}
+    });
+    expect(withoutRows).not.toHaveProperty('table');
+  });
+
+  test.each([
+    object({markup: scalar('<svg/>')}),
+    object({markup: scalar('<svg/>'), marks: array(), marksError: scalar('No marks.')}),
+    object({
+      markup: scalar('<svg/>'),
+      marks: array(object({x: scalar('bad'), y: numeric(0), lines: array()}))
+    })
+  ])('refuses malformed native SVG metadata instead of discarding it', figure => {
+    expect(() =>
+      readRunOutcome(
+        list({chart: object({figure, rows: object({error: scalar('The data cannot be read.')})})})
+      )
+    ).toThrow();
+  });
+
   test('reports an oversized native figure before the display parses its drawing', () => {
     const packet = (figureJson: string) =>
       object({
@@ -286,6 +358,10 @@ function listValues(values: readonly unknown[]) {
 
 function scalar(value: string) {
   return list({t: strings('chr'), v: strings(value)});
+}
+
+function numeric(value: number) {
+  return list({t: strings('num'), v: {type: 'double', values: [value]}});
 }
 
 function logical(value: boolean) {

@@ -1,7 +1,7 @@
 import * as v from 'valibot';
 import {describe, expect, test} from 'vite-plus/test';
 
-import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
+import {MAX_CHART_MARKS, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {
   hostMessageSchema,
   parsePackageStores,
@@ -491,6 +491,7 @@ describe('chart redraw coordinate pairs', () => {
     kind: 'svg',
     markup: '<svg xmlns="http://www.w3.org/2000/svg"/>',
     chartId: 1,
+    marks: [{x: 1, y: 2, lines: ['Value: 3']}],
     zoom: {
       box: {left: 0, top: 0, width: 10, height: 10},
       isZoomed: false,
@@ -510,6 +511,25 @@ describe('chart redraw coordinate pairs', () => {
       redraw
     }
   };
+
+  test('admits only fresh, valid marks or a marks error on a redraw', () => {
+    const {marks, ...unannotated} = redraw;
+    const accepts = (value: unknown) =>
+      v.is(runtimeEnvelopeSchema, {...reply, event: {...reply.event, redraw: value}});
+
+    expect(accepts({...unannotated, marks})).toBe(true);
+    expect(accepts({...unannotated, marks: []})).toBe(true);
+    expect(accepts({...unannotated, marksError: 'Marks unavailable.'})).toBe(true);
+    expect(accepts(unannotated)).toBe(false);
+    expect(accepts({...redraw, marksError: 'Marks unavailable.'})).toBe(false);
+    expect(accepts({...unannotated, marks: [{x: Number.NaN, y: 2, lines: []}]})).toBe(false);
+    expect(
+      accepts({
+        ...unannotated,
+        marks: Array.from({length: MAX_CHART_MARKS + 1}, () => ({x: 0, y: 0, lines: []}))
+      })
+    ).toBe(false);
+  });
 
   test.each(['x', 'y'])('rejects a third %s request coordinate', channel => {
     expect(v.safeParse(hostMessageSchema, request).success).toBe(true);

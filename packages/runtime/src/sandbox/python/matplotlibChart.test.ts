@@ -5,6 +5,7 @@ import {afterEach, describe, expect, test} from 'vite-plus/test';
 import {disposers, readCellResult, readExport, runAndWait, startRuntime} from '#/runtimeHost.fixture.ts';
 import type {CellResult, Runtime} from '#/runtimeHost.fixture.ts';
 import type {ChartRedraw} from '#/schemas/displays.ts';
+import {MAX_CHART_MARKS, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import type {TableQuery} from '#/schemas/tables.ts';
 
 /*
@@ -316,6 +317,8 @@ __all__ = ['outcome']`
       }
       expect(plotted.markup).toContain('<svg');
       expect(plotted.data.columns.map(column => column.name)).toEqual(['step', 'y']);
+      expect(plotted.marks).toBeUndefined();
+      expect(plotted.marksError).toContain('runtime limits');
       expect(plotted.data.rowCount).toBe(12_000);
       const query: TableQuery = {
         search: '',
@@ -1266,6 +1269,7 @@ matplotlib.rcParams['savefig.pad_inches'] = 0.1
 figure = Figure(figsize=(6, 4), dpi=144)
 axes = figure.add_axes([0.25, 0.25, 0.5, 0.5])
 axes.plot([10, 20, 30], [1, 5, 9])
+axes.bar([20], [3], bottom=1, width=4)
 axes.set_xlim(10, 30)
 axes.set_ylim(1, 9)
 axes.set_xlabel('Across')
@@ -1278,6 +1282,25 @@ chart(figure, zoom=True)`
         throw new Error('The cropped Matplotlib figure did not publish its zoom geometry.');
       }
       expectSavedPlotCoordinates(display.markup, display.zoom);
+      if (display.marks === undefined || display.zoom.x === undefined || display.zoom.y === undefined) {
+        throw new Error('The cropped figure did not publish its real marks.');
+      }
+      expect(display.marks).toHaveLength(4);
+      expect(display.marks[0]?.lines).toEqual(['Across: 10', 'Along: 1']);
+      expect(display.marks[0]?.x).toBeCloseTo(display.zoom.x.range[0], SAVED_SVG_DECIMALS);
+      expect(display.marks[0]?.y).toBeCloseTo(display.zoom.y.range[0], SAVED_SVG_DECIMALS);
+      const bar = display.marks[3];
+      if (bar?.box === undefined) {
+        throw new Error('The saved bar did not publish its rectangle.');
+      }
+      const [left, right] = display.zoom.x.range;
+      const [bottom, top] = display.zoom.y.range;
+      expect(bar.x).toBeCloseTo((left + right) / 2, SAVED_SVG_DECIMALS);
+      expect(bar.y).toBeCloseTo(bottom + ((top - bottom) * 3) / 8, SAVED_SVG_DECIMALS);
+      expect(bar.box[0]).toBeCloseTo(left + (right - left) * 0.4, SAVED_SVG_DECIMALS);
+      expect(bar.box[1]).toBeCloseTo(bottom, SAVED_SVG_DECIMALS);
+      expect(bar.box[2]).toBeCloseTo(left + (right - left) * 0.6, SAVED_SVG_DECIMALS);
+      expect(bar.box[3]).toBeCloseTo(bar.y, SAVED_SVG_DECIMALS);
       const redraw = await runtime.host.redrawChart('figure', readChartId(runtime, 'figure'), {
         x: [12, 24],
         y: [2, 8]
@@ -1286,6 +1309,102 @@ chart(figure, zoom=True)`
         throw new Error('The cropped retained figure was not redrawn.');
       }
       expectSavedPlotCoordinates(redraw.markup, redraw.zoom);
+      expect(redraw.marks?.map(mark => mark.lines)).toEqual([
+        ['Across: 20', 'Along: 5'],
+        ['Across: 20', 'Along: 4']
+      ]);
+      expect(redraw.marks?.[0]?.x).not.toBeCloseTo(display.marks[1]!.x, SAVED_SVG_DECIMALS);
+      expect(display.data?.rowCount).toBe(4);
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'describe real dated scatter points and retain all rows when redraw details exceed the cap',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        plottedCell(
+          'dated',
+          `from datetime import date
+ax.set_xlabel('Day')
+ax.set_ylabel('Rain (mm)')
+ax.scatter([date(2025, 5, 28), date(2025, 5, 29)], [1.25, 2.5])`
+        ),
+        plottedCell(
+          'atTextCap',
+          `ax.plot([0], [0], label=chr(0x1f600) * ${MAX_TEXT_LENGTH / 2})
+ax.plot([1], [1], label='other')`
+        ),
+        plottedCell(
+          'overTextCap',
+          `ax.plot([0], [0], label=chr(0x1f600) * ${MAX_TEXT_LENGTH / 2 + 1})
+ax.plot([1], [1], label='other')`
+        ),
+        plottedCell('unsupported', 'ax.fill_between([0, 1], [1, 2])'),
+        plottedCell(
+          'clipped',
+          `ax.plot([0, 1, 2], [0, 1, 2])
+ax.set_xlim(0, 1)`
+        ),
+        {
+          name: 'many',
+          language: 'python',
+          source: `from matplotlib.figure import Figure
+from typerion.view import chart
+figure = Figure()
+ax = figure.add_subplot()
+ax.plot(range(${MAX_CHART_MARKS + 1}), range(${MAX_CHART_MARKS + 1}))
+ax.set_xlim(0, 10)
+ax.set_ylim(0, ${MAX_CHART_MARKS})
+chart(figure, zoom=True)`
+        }
+      ]);
+      const dated = readFinished(runtime, 'dated').display;
+      if (dated?.kind !== 'svg' || dated.marks === undefined) {
+        throw new Error('The dated scatter did not publish its marks.');
+      }
+      expect(dated.marks.map(mark => mark.lines)).toEqual([
+        ['Day: May 28, 2025', 'Rain (mm): 1.25'],
+        ['Day: May 29, 2025', 'Rain (mm): 2.5']
+      ]);
+      expect(dated.data?.rowCount).toBe(2);
+      const clipped = readFinished(runtime, 'clipped').display;
+      if (clipped?.kind !== 'svg') {
+        throw new Error('The clipped native figure did not publish its SVG.');
+      }
+      expect(clipped.marks?.map(mark => mark.lines)).toEqual([
+        ['x: 0', 'y: 0'],
+        ['x: 1', 'y: 1']
+      ]);
+      expect(clipped.data?.rowCount).toBe(3);
+      const atTextCap = readFinished(runtime, 'atTextCap').display;
+      const overTextCap = readFinished(runtime, 'overTextCap').display;
+      expect(atTextCap?.kind === 'svg' ? atTextCap.marks : undefined).toHaveLength(2);
+      expect(overTextCap).toMatchObject({kind: 'svg', marksError: expect.stringContaining('runtime limits')});
+      const unsupported = readFinished(runtime, 'unsupported').display;
+      expect(unsupported).toMatchObject({
+        kind: 'svg',
+        dataError: "This chart's data can't be shown: its plotted geometry isn't supported.",
+        marksError: expect.any(String)
+      });
+      const many = readFinished(runtime, 'many').display;
+      if (many?.kind !== 'svg') {
+        throw new Error('The retained figure did not publish its SVG.');
+      }
+      expect(many.marks).toHaveLength(11);
+      expect(many.data?.rowCount).toBe(MAX_CHART_MARKS + 1);
+      const redraw = await runtime.host.redrawChart('many', readChartId(runtime, 'many'), {
+        x: [0, MAX_CHART_MARKS]
+      });
+      expect(redraw?.marks).toBeUndefined();
+      expect(redraw?.marksError).toContain('runtime limits');
+      const reset = await runtime.host.redrawChart('many', readChartId(runtime, 'many'), undefined);
+      expect(reset?.marks).toHaveLength(11);
+      expect(reset?.marksError).toBeUndefined();
+      expect(await runtime.host.queryTable('many', RUNTIME_RECEIPT_QUERY)).toMatchObject({
+        rowCount: MAX_CHART_MARKS + 1
+      });
     },
     PYODIDE_TEST_TIMEOUT_MS
   );

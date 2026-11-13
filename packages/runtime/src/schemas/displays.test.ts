@@ -2,6 +2,7 @@ import * as v from 'valibot';
 import {describe, expect, test} from 'vite-plus/test';
 
 import {
+  chartRedrawSchema,
   computeRecordedDisplay,
   displayValueSchema,
   recordedDisplayValueSchema,
@@ -67,6 +68,27 @@ describe('SVG chart marks', () => {
     const both = {kind: 'svg', markup: MARKUP, marks: MARKS, marksError: 'Too much.'};
     expect(v.is(displayValueSchema, both)).toBe(false);
     expect(v.is(recordedFigureValueSchema, both)).toBe(false);
+  });
+
+  test('requires fresh marks or an error on redraws, but not generic SVG figures', () => {
+    const figure = {kind: 'svg', markup: MARKUP};
+    const redraw = {
+      ...figure,
+      chartId: 1,
+      zoom: {
+        box: {left: 0, top: 0, width: 10, height: 10},
+        x: {kind: 'continuous', domain: [0, 1], range: [0, 10], scale: 'linear'},
+        isZoomed: false
+      }
+    };
+
+    expect(v.is(displayValueSchema, figure)).toBe(true);
+    expect(v.is(recordedFigureValueSchema, figure)).toBe(true);
+    expect(v.is(chartRedrawSchema, {...redraw, marks: MARKS})).toBe(true);
+    expect(v.is(chartRedrawSchema, {...redraw, marks: []})).toBe(true);
+    expect(v.is(chartRedrawSchema, {...redraw, marksError: 'Marks unavailable.'})).toBe(true);
+    expect(v.is(chartRedrawSchema, redraw)).toBe(false);
+    expect(v.is(chartRedrawSchema, {...redraw, marks: MARKS, marksError: 'Marks unavailable.'})).toBe(false);
   });
 
   test.each<[string, readonly unknown[]]>([

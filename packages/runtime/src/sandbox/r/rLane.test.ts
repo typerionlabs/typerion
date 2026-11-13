@@ -18,6 +18,7 @@ import type {RJsNode} from '#/sandbox/r/rValues.ts';
 import {loadWebR} from '#/sandbox/r/webR.ts';
 import {attachTableColumns} from '#/sandbox/tableColumns.ts';
 import {describeUnreadUrl} from '#/sandbox/urlReads.ts';
+import {MAX_CHART_MARKS, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import type {RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 
 /*
@@ -36,6 +37,9 @@ const REPO_URL = 'https://repo.r-wasm.org/bin/emscripten/contrib/4.6/';
 const WEBR_URL = 'https://webr.r-wasm.org/v0.6.0/';
 
 const WEBR_CORE_FILES = ['webr.mjs', 'webr-worker.js', 'R.js', 'R.wasm', 'libRblas.so', 'libRlapack.so'];
+
+/** The canvas writes SVG coordinates rounded to hundredths of a point. */
+const SVG_COORDINATE_SCALE = 100;
 
 /** Long enough to download webR from its CDN and start R. */
 const WEBR_TEST_TIMEOUT_MS = 120_000;
@@ -1013,6 +1017,131 @@ describe('R charts, with webR live from its CDN', () => {
   );
 
   test(
+    'publish real base and lattice geometry with complete date and category rows',
+    async () => {
+      const {runtime, results} = await runShared([
+        {
+          name: 'dates',
+          language: 'r',
+          source:
+            'typerion::chart(plot(as.Date(c("2025-05-28", "2025-05-29")), c(4, 7), xlab="Day", ylab="Rain", pch=19))'
+        },
+        {
+          name: 'times',
+          language: 'r',
+          source:
+            'typerion::chart(plot(as.POSIXct(c("2025-05-28 12:30:00", "2025-05-28 13:30:00"), tz="UTC"), c(1, 2), xlab="Time", ylab="Value"))'
+        },
+        {
+          name: 'basebars',
+          language: 'r',
+          source: 'typerion::chart(barplot(c(3, 5), names.arg=c("A", "B"), xlab="Group", ylab="Value"))'
+        },
+        {
+          name: 'bars',
+          language: 'r',
+          source: 'typerion::chart(lattice::barchart(c("A", "B") ~ c(3, 5), xlab="Value", ylab="Group"))'
+        }
+      ]);
+      const dates = readSvgDisplay(results, 'dates');
+      expect(dates.marks).toHaveLength(2);
+      expect(dates.marks?.[0]?.lines).toEqual(['Day: May 28, 2025', 'Rain: 4']);
+      expect(dates.data?.rowCount).toBe(2);
+      const circles = [
+        ...new DOMParser().parseFromString(dates.markup, 'image/svg+xml').querySelectorAll('circle')
+      ];
+      for (const mark of dates.marks ?? []) {
+        const x = computeSvgCoordinate(mark.x);
+        const y = computeSvgCoordinate(mark.y);
+        expect(
+          circles.some(
+            circle => Number(circle.getAttribute('cx')) === x && Number(circle.getAttribute('cy')) === y
+          )
+        ).toBe(true);
+      }
+      expect(readSvgDisplay(results, 'times').marks?.[0]?.lines).toEqual([
+        'Time: 2025-05-28 12:30',
+        'Value: 1'
+      ]);
+      const baseBars = readSvgDisplay(results, 'basebars');
+      expect(baseBars.marks).toHaveLength(2);
+      const rectangles = [
+        ...new DOMParser().parseFromString(baseBars.markup, 'image/svg+xml').querySelectorAll('rect')
+      ];
+      for (const mark of baseBars.marks ?? []) {
+        if (mark.box === undefined) {
+          throw new Error('The native bar lost its drawn rectangle.');
+        }
+        const [left, top, right, bottom] = mark.box;
+        const x = computeSvgCoordinate(left);
+        const y = computeSvgCoordinate(top);
+        const width = computeSvgCoordinate(right - left);
+        const height = computeSvgCoordinate(bottom - top);
+        expect(
+          rectangles.some(
+            rect =>
+              Number(rect.getAttribute('x')) === x &&
+              Number(rect.getAttribute('y')) === y &&
+              Number(rect.getAttribute('width')) === width &&
+              Number(rect.getAttribute('height')) === height
+          )
+        ).toBe(true);
+      }
+      expect(baseBars.data?.rowCount).toBe(2);
+      const bars = readSvgDisplay(results, 'bars');
+      expect(bars.marks).toHaveLength(2);
+      expect(bars.marks?.[0]?.box).toHaveLength(4);
+      expect(bars.marks?.[0]?.lines).toEqual(['Value: 3', 'Group: A']);
+      expect(await queryChartTable(runtime, 'bars')).toMatchObject({
+        rows: [
+          ['3', 'A'],
+          ['5', 'B']
+        ]
+      });
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'keep all native rows when mark caps are reached and clean up after a drawing error',
+    async () => {
+      const {results} = await runShared([
+        {
+          name: 'many',
+          language: 'r',
+          source: `typerion::chart(plot(seq_len(${MAX_CHART_MARKS + 1}), pch=19, xlab="X", ylab="Y"))`
+        },
+        {
+          name: 'long',
+          language: 'r',
+          source: `typerion::chart(plot(1, 1, xlab=paste(rep("\\U0001F600", ${Math.floor(MAX_TEXT_LENGTH / 2)}), collapse=""), ylab="Value"))`
+        },
+        {
+          name: 'failed',
+          language: 'r',
+          source: 'typerion::chart({ plot(1:2); stop("drawing failed") })'
+        },
+        {
+          name: 'after',
+          language: 'r',
+          source:
+            'typerion::chart(plot(as.Date(c("2025-05-28", "2025-05-29")), c(4, 7), xlab="Day", ylab="Rain"))'
+        }
+      ]);
+      for (const name of ['many', 'long']) {
+        const display = readSvgDisplay(results, name);
+        expect(display.marks).toBeUndefined();
+        expect(display).toMatchObject({marksError: expect.any(String)});
+      }
+      expect(readSvgDisplay(results, 'many').data?.rowCount).toBe(MAX_CHART_MARKS + 1);
+      expect(readSvgDisplay(results, 'long').data?.rowCount).toBe(1);
+      expect(readFailure(results, 'failed')).toContain('drawing failed');
+      expect(readSvgDisplay(results, 'after').marks?.[0]?.lines[0]).toBe('Day: May 28, 2025');
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
     "draw a ggplot in the page's colors, its black as the page's ink",
     async () => {
       const {results} = await runShared([
@@ -1548,7 +1677,7 @@ async function expectPlotlyRows(
   expect(result.plotlyVersion).toBe('2.25.2');
   expect(data.columns.map(column => column.name)).toEqual(columns);
   expect(data.rowCount).toBe(2);
-  expect(await queryPlotlyTable(runtime, name)).toMatchObject({rows, rowCount: 2});
+  expect(await queryChartTable(runtime, name)).toMatchObject({rows, rowCount: 2});
 }
 
 /** @sideEffect Queries the runtime's published table. */
@@ -1563,7 +1692,7 @@ async function expectPlotlyPoints(
   const y = columns.indexOf('y');
   expect(x).toBeGreaterThanOrEqual(0);
   expect(y).toBeGreaterThanOrEqual(0);
-  const table = await queryPlotlyTable(runtime, name);
+  const table = await queryChartTable(runtime, name);
   if (table === undefined) {
     throw new Error(`${name} did not return its Plotly table.`);
   }
@@ -1592,7 +1721,7 @@ function readPlotlyData(results: readonly CellResult[], name: string) {
 }
 
 /** @sideEffect Queries the runtime's published table. */
-function queryPlotlyTable(runtime: Runtime, name: string) {
+function queryChartTable(runtime: Runtime, name: string) {
   return runtime.host.queryTable(name, {
     search: '',
     filters: [],
@@ -1706,13 +1835,21 @@ function readExports(result: CellResult | undefined): readonly (readonly [string
   return result.exports.map(entry => [entry.name, entry.preview]);
 }
 
+function computeSvgCoordinate(value: number): number {
+  return Math.round(value * SVG_COORDINATE_SCALE) / SVG_COORDINATE_SCALE;
+}
+
+function readSvgDisplay(results: readonly CellResult[], name: string) {
+  const result = results.find(candidate => candidate.name === name);
+  if (result?.type !== 'cell-finished' || result.display?.kind !== 'svg') {
+    throw new Error(`${name} did not draw its SVG: ${JSON.stringify(result)}`);
+  }
+  return result.display;
+}
+
 /** The SVG a cell's chart drew. */
 function readChart(results: readonly CellResult[], cellName: string): string {
-  const result = results.find(candidate => candidate.name === cellName);
-  if (result?.type !== 'cell-finished' || result.display?.kind !== 'svg') {
-    throw new Error(`${cellName} didn't draw a chart: ${JSON.stringify(result)}`);
-  }
-  return result.display.markup;
+  return readSvgDisplay(results, cellName).markup;
 }
 
 function readFailure(results: readonly CellResult[], cellName: string): string | undefined {
