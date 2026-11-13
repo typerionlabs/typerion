@@ -1,5 +1,5 @@
 import '#/index.css';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {page, userEvent} from 'vitest/browser';
 
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
@@ -59,18 +59,30 @@ const PHONE_WIDTH = 390;
 
 const PHONE_HEIGHT = 844;
 
+const HOVER_DOCS = '.cm-tooltip-hover .cm-typerion-docs';
+const HOVER_TIMEOUT_MS = 10_000;
+const COLD_HOVER_MIN_MS = 190;
+const WARM_HOVER_MAX_MS = 150;
+const COLD_HOVER_SETTLE_MS = 500;
+const PASSING_POINTER_MS = 50;
+const HOVER_ANSWERED_MS = 2000;
+const OUTSIDE_CODE_POSITION = {x: 5, y: 5};
+
 /*
  * Tests.
  */
 
 test(
-  "hovering a name shows its type and docs, in a tooltip a phone's width holds",
+  'hovering a name shows its type and docs within the phone and keeps the next hover warm',
   async () => {
     await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
     await openNotebook();
+    await coolPointerHover();
 
     const word = await findWord('use', 'speed', 'last');
+    const readCold = armHoverWatch('const speed: 3');
     await userEvent.hover(word.line, {position: word.position});
+    const coldMs = await vi.waitFor(readCold, {timeout: HOVER_TIMEOUT_MS});
 
     const tooltip = await findTooltip('.cm-tooltip-hover');
     expect(tooltip.textContent).toContain('const speed: 3');
@@ -78,6 +90,36 @@ test(
     const box = tooltip.getBoundingClientRect();
     expect(box.left).toBeGreaterThanOrEqual(0);
     expect(box.right).toBeLessThanOrEqual(PHONE_WIDTH);
+    expect(coldMs).toBeGreaterThanOrEqual(COLD_HOVER_MIN_MS);
+
+    const next = await findWord('config', 'unit', 'last');
+    const readWarm = armHoverWatch('const unit:');
+    await userEvent.hover(next.line, {position: next.position});
+    const warmMs = await vi.waitFor(readWarm, {timeout: HOVER_TIMEOUT_MS});
+    expect((await findTooltip(HOVER_DOCS)).textContent).toContain('m/s');
+    expect(warmMs).toBeLessThan(coldMs);
+    expect(warmMs).toBeLessThan(WARM_HOVER_MAX_MS);
+    console.info('HOVER_TIMINGS', JSON.stringify({coldMs, warmMs}));
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a word crossed on the way out stays closed, but resting on it opens its hover',
+  async () => {
+    await openNotebook();
+    await coolPointerHover();
+    const word = await findWord('use', 'speed', 'last');
+    await userEvent.hover(word.line, {position: word.position});
+    await new Promise(resolve => setTimeout(resolve, PASSING_POINTER_MS));
+    await userEvent.hover(document.body, {position: OUTSIDE_CODE_POSITION});
+    await new Promise(resolve => setTimeout(resolve, HOVER_ANSWERED_MS));
+    expect(document.querySelector(HOVER_DOCS)).toBeNull();
+
+    await userEvent.hover(word.line, {position: word.position});
+    await expect
+      .poll(() => document.querySelector(HOVER_DOCS)?.textContent, {timeout: HOVER_TIMEOUT_MS})
+      .toContain('const speed: 3');
   },
   TEST_TIMEOUT_MS
 );
@@ -287,6 +329,40 @@ test(
 /*
  * Helpers.
  */
+
+/** @sideEffect Moves the pointer outside editors until their shared hover warmth expires. */
+async function coolPointerHover(): Promise<void> {
+  await userEvent.hover(document.body, {position: OUTSIDE_CODE_POSITION});
+  await new Promise(resolve => setTimeout(resolve, COLD_HOVER_SETTLE_MS));
+}
+
+/** @sideEffect Observes native pointer arrival and the matching hover's DOM. */
+function armHoverWatch(expectedText: string): () => number {
+  const watch: {startedAt?: number; shownAt?: number} = {};
+  const begin = (): void => {
+    watch.startedAt ??= performance.now();
+  };
+  addEventListener('mousemove', begin, {capture: true, once: true});
+  const observer = new MutationObserver(() => {
+    const tooltip = document.querySelector(HOVER_DOCS);
+    if (watch.startedAt === undefined || tooltip?.textContent?.includes(expectedText) !== true) {
+      return;
+    }
+    watch.shownAt = performance.now();
+    observer.disconnect();
+  });
+  observer.observe(document.body, {childList: true, subtree: true, characterData: true});
+  onTestFinished(() => {
+    removeEventListener('mousemove', begin, {capture: true});
+    observer.disconnect();
+  });
+  return () => {
+    if (watch.startedAt === undefined || watch.shownAt === undefined) {
+      throw new Error('The requested pointer hover has not appeared yet.');
+    }
+    return watch.shownAt - watch.startedAt;
+  };
+}
 
 /** @sideEffect Renders the notebook, and waits for its first check. */
 async function openNotebook(): Promise<void> {
