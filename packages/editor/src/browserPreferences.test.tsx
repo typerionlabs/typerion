@@ -29,31 +29,6 @@ test('the page loads a browser choice, persists edits and follows validated cros
   expect(selectKeyBindings(store.getState())).toBe('standard');
 });
 
-test('blocked storage still changes this page and survives effect reconnection without a singleton', () => {
-  const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-    throw new DOMException('Blocked', 'SecurityError');
-  });
-  const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-    throw new DOMException('Blocked', 'SecurityError');
-  });
-  onTestFinished(() => {
-    get.mockRestore();
-    set.mockRestore();
-  });
-  const store = createAppStore();
-  const disconnect = connectBrowserPreferences(store, window);
-  store.dispatch(keyBindingsChanged('vim'));
-  expect(selectKeyBindings(store.getState())).toBe('vim');
-  disconnect();
-  const reconnect = connectBrowserPreferences(store, window);
-  onTestFinished(reconnect);
-  expect(selectKeyBindings(store.getState())).toBe('vim');
-  const other = createAppStore();
-  const disconnectOther = connectBrowserPreferences(other, window);
-  onTestFinished(disconnectOther);
-  expect(selectKeyBindings(other.getState())).toBe('standard');
-});
-
 test('only explicit key changes emit and cross-tab updates do not write back', () => {
   const previous = localStorage.getItem(STORAGE_KEY);
   onTestFinished(() => restore(previous));

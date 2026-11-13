@@ -16,6 +16,9 @@ import type {PreferenceChange, Preferences} from '#/types/preferences.ts';
 
 const KEY_BINDINGS_STORAGE_KEY = 'typerion:key-bindings';
 
+/** A failed write belongs to the live page, not an app provider that can be replaced. */
+const blockedStorageChoices = new WeakMap<Window, KeyBindings>();
+
 /** @sideEffect Observes this page's choices and explicit user edits. */
 export function connectBrowserPreferences(
   store: AppStore,
@@ -79,6 +82,10 @@ export function restoreBrowserPreferences(store: AppStore, browser: Window, pref
 
 /** @sideEffect Reads this page's stored key-binding choice. */
 function readStoredChoice(store: AppStore, browser: Window): KeyBindings {
+  const blockedChoice = blockedStorageChoices.get(browser);
+  if (blockedChoice !== undefined) {
+    return blockedChoice;
+  }
   try {
     return readStoredKeyBindings(browser.localStorage.getItem(KEY_BINDINGS_STORAGE_KEY));
   } catch {
@@ -95,6 +102,6 @@ function storeChoice(browser: Window, choice: KeyBindings): void {
       browser.localStorage.removeItem(KEY_BINDINGS_STORAGE_KEY);
     }
   } catch {
-    // Redux retains the choice when browser storage is blocked.
+    blockedStorageChoices.set(browser, choice);
   }
 }

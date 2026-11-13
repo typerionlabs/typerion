@@ -158,7 +158,8 @@ changing the existing table or its undo history.
 
 Open Settings from the gear at the foot of the sidebar to choose Vim key bindings for every code
 editor and data grid. The browser remembers the choice and shares changes across tabs. A browser
-that blocks storage still changes the current page. In Vim, `j` and `k` cross cell boundaries,
+that blocks storage keeps the choice in this live tab, even when its app provider is replaced.
+In Vim, `j` and `k` cross cell boundaries,
 `yy` and `p` share the editors' register in grid input order, and `V` selects rows. Language popups take keys before Vim,
 and Vim takes them before the app's standard shortcuts.
 Native editors stay read-only until Vim's shared register and earlier accepted grid commands are ready.
