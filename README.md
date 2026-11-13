@@ -925,6 +925,9 @@ imports. TypeScript source and Markdown's live `${…}` expressions have hover, 
 help, definition and reference navigation, and symbol rename. Plain prose and literal code stay outside
 the language service.
 
+Cell headers keep their height and control positions while renaming or when the run status changes
+width. Names and status share a baseline, with badge capitals centred beside them.
+
 Python cells have native ty hover, completion and signature help, including local names outside
 `__all__`. Queries use the current source, standard library and already-checked package sources.
 They neither execute Python nor acquire packages. Completion edits refresh when the source changes.

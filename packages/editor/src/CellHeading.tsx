@@ -51,7 +51,7 @@ export function CellHeading({
   return (
     <>
       <abbr className={languageBadge} title={names.full} aria-label={names.full}>
-        {names.short}
+        <span className={centeredCaps}>{names.short}</span>
       </abbr>
       <h2 className={cellHeading}>
         <CellNameEditor
@@ -83,12 +83,24 @@ const languageBadge = css({
   fontSize: 'badge',
   fontWeight: 'badge',
   lineHeight: 'badge',
+  // A fixed line slot keeps the badge's size independent of its font's trimmed cap height.
+  '@supports (text-box: trim-both cap alphabetic)': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 'cellHeaderLine'
+  },
   textAlign: 'center',
   color: 'text.muted',
   // An `abbr` is underlined by default, and its tooltip already explains it.
   textDecoration: 'none',
   cursor: 'default',
   userSelect: 'none'
+});
+
+const centeredCaps = css({
+  display: 'block',
+  '@supports (text-box: trim-both cap alphabetic)': {textBox: 'trim-both cap alphabetic'}
 });
 
 const cellHeading = css({

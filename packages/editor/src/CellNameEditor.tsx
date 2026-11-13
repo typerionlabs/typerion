@@ -5,6 +5,7 @@ import type {KeyboardEvent} from 'react';
 import {normalizeCellNameInput} from '#/cellNames.ts';
 import {useDraftText} from '#/lib/draftText.ts';
 import type {DraftCommit, DraftKey} from '#/lib/draftText.ts';
+import {HEADER_WORD} from '#/lib/headerText.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -65,7 +66,7 @@ export function CellNameEditor({
           aria-describedby={hintId}
           onClick={() => onEditingChange('open')}
         >
-          {name}
+          <span className={nameWord}>{name}</span>
         </button>
       )}
       <span id={hintId} hidden>
@@ -138,6 +139,8 @@ function NameField({
  */
 
 const nameButton = css({
+  display: 'inline-flex',
+  alignItems: 'center',
   minWidth: 'none',
   maxWidth: 'fill',
   overflow: 'hidden',
@@ -147,13 +150,19 @@ const nameButton = css({
   fontWeight: 'name',
   color: 'text',
   textAlign: 'start',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
   backgroundColor: 'transparent',
   borderWidth: 'none',
   cursor: 'text',
   _pointerCoarse: {minHeight: 'touchTarget'},
   _focusVisible: {outlineWidth: 'focusRing', outlineStyle: 'solid', outlineColor: 'focusRing'}
+});
+
+const nameWord = css({
+  ...HEADER_WORD,
+  minWidth: 'none',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap'
 });
 
 const field = css({position: 'relative', display: 'inline-flex', minWidth: 'none'});

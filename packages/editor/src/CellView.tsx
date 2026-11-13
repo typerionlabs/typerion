@@ -15,6 +15,7 @@ import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
 import {useCellAnchor} from '#/lib/cellAnchor.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
+import {HEADER_WORD} from '#/lib/headerText.ts';
 import {NotebookExportsBadge} from '#/NotebookExportsBadge.tsx';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {PackageCostNote} from '#/PackageCostNote.tsx';
@@ -467,7 +468,9 @@ function StatusParts({parts}: {parts: readonly string[]}) {
     <>
       <span className={statusLineStart} />
       {parts.map(part => (
-        <span key={part}>{part}</span>
+        <span key={part}>
+          <span className={statusWord}>{part}</span>
+        </span>
       ))}
     </>
   );
@@ -689,6 +692,8 @@ const statusLine = {
 
 /** A line's empty start, a line tall, so a part that wraps lands on the line below it, out of sight. */
 const statusLineStart = css({height: 'statusLine'});
+
+const statusWord = css(HEADER_WORD);
 
 /** The whole status, which a narrow header keeps for screen readers beside the short one it draws. */
 const statusFull = css({...statusLine, '@cellHeader/fullLabelsDown': {srOnly: true}});

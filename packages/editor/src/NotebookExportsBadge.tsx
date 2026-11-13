@@ -1,6 +1,7 @@
 import {Button, Popover, PopoverTrigger} from '@typerionlabs/ui';
 
 import {useClipboardCopy} from '#/lib/clipboardCopy.ts';
+import {CENTERED_CAPS} from '#/lib/headerText.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -34,7 +35,7 @@ function BadgeButton({hasExports}: {hasExports: boolean}) {
   if (!hasExports) {
     return (
       <Button size="sm" variant="chip" labelOverflow="truncates" className={badge}>
-        No exports
+        <span className={centeredCaps}>No exports</span>
       </Button>
     );
   }
@@ -108,9 +109,11 @@ const badge = css({
   '@cellHeader/exportsDown': {'[data-status-kind=word] &': {display: 'none'}}
 });
 
-const badgeFull = css({'@cellHeader/fullLabelsDown': {display: 'none'}});
+const badgeFull = css({...CENTERED_CAPS, '@cellHeader/fullLabelsDown': {display: 'none'}});
 
-const badgeShort = css({display: 'none', '@cellHeader/fullLabelsDown': {display: 'inline'}});
+const badgeShort = css({...CENTERED_CAPS, display: 'none', '@cellHeader/fullLabelsDown': {display: 'block'}});
+
+const centeredCaps = css(CENTERED_CAPS);
 
 const cardText = css({fontSize: 'note'});
 

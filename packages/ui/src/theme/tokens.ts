@@ -224,6 +224,8 @@ export const tokens = defineTokens({
     em140: {value: '1.4em'},
     em100: {value: '1em'},
     em110: {value: '1.1em'},
+    // The capital-height measure of the body-sized monospace face.
+    cap62: {value: '0.62rem'},
     // One line of the element's own text, at its own line height.
     lh100: {value: '1lh'}
   },
@@ -238,6 +240,7 @@ export const tokens = defineTokens({
     em35: {value: '0.35em'},
     'em37.5': {value: '0.375em'},
     em40: {value: '0.4em'},
+    em50: {value: '0.5em'},
     0.2: {value: '0.05rem'},
     0.4: {value: '0.1rem'},
     0.5: {value: '0.125rem'},

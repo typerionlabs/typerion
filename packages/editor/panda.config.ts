@@ -111,6 +111,8 @@ export default defineConfig({
             block: {value: '{spacing.2}'},
             inline: {value: '{spacing.3}'},
             gap: {DEFAULT: {value: '{spacing.3}'}, narrow: {value: '{spacing.2}'}},
+            // Trimmed words keep room for ascenders and descenders inside a clipping line.
+            wordRoom: {value: '{spacing.em50}'},
             // Draws the language badge and the name as one label, closer than the header's other parts.
             badgeOverlap: {value: '{spacing.1}'}
           },
@@ -168,6 +170,8 @@ export default defineConfig({
           none: {value: '{sizes.0}'},
           // Panda treats a calculated token as primitive, so the cell's role refers to ui's clearance.
           cellScrollClearance: {value: '{sizes.pageBarClearance}'},
+          cellHeaderCap: {value: '{sizes.cap62}'},
+          cellHeaderLine: {value: '{sizes.lh100}'},
           // The PoC's page column, centered on a wider window.
           page: {max: {value: '{sizes.300}'}},
           lede: {value: '{sizes.ch720}'},
