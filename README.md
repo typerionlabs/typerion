@@ -243,6 +243,9 @@ The cell menu's Code and Output choices persist in the notebook: an omitted `rea
 `read: []` shows neither, and `read: ['code']` shows source without starting that body. A displayed
 output can still run hidden inputs it needs.
 
+Link to a visible cell with `#cell-<name>`, such as `[Settings](#cell-settings)`. Edit, Preview and
+the reader leave the destination below the page bar, with room for touch controls as well.
+
 Hosts import `AppProvider` and app chrome from `@typerionlabs/editor/app`. Load `DraftPage` from
 `@typerionlabs/editor` only for authoring. It injects the editing reducers into that provider's
 existing store rather than creating another store.

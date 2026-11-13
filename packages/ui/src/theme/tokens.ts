@@ -523,6 +523,13 @@ export const semanticTokens = defineSemanticTokens({
   },
   sizes: {
     pageBar: {value: '{sizes.12}'},
+    pageBarClearance: {
+      value: {
+        base: 'calc({sizes.pageBar} + {spacing.floating.gap})',
+        _pointerCoarse:
+          'calc(max({sizes.pageBar}, {sizes.touchTarget} + 2 * {spacing.pageBar.block} + {borderWidths.control}) + {spacing.floating.gap})'
+      }
+    },
     // The narrowest a page title's text gets before it truncates.
     pageTitle: {value: '{sizes.16}'},
     dataGrid: {
@@ -617,6 +624,7 @@ export const semanticTokens = defineSemanticTokens({
       block: {value: '{spacing.1.6}'},
       gap: {value: '{spacing.2}'}
     },
+    floating: {gap: {value: '{spacing.2}'}},
     control: {
       gap: {value: '{spacing.1.5}'},
       inline: {DEFAULT: {value: '{spacing.3}'}, sm: {value: '{spacing.2.4}'}},

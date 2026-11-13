@@ -72,7 +72,6 @@ export default defineConfig({
           floating: {
             center: {value: '{spacing.pct50}'},
             edge: {value: '{spacing.3}'},
-            gap: {value: '{spacing.2}'},
             window: {value: '{spacing.6}'},
             block: {value: '{spacing.1.4}'},
             modeBlock: {value: '{spacing.1.2}'}
@@ -157,6 +156,8 @@ export default defineConfig({
         },
         sizes: {
           none: {value: '{sizes.0}'},
+          // Panda treats a calculated token as primitive, so the cell's role refers to ui's clearance.
+          cellScrollClearance: {value: '{sizes.pageBarClearance}'},
           // The PoC's page column, centered on a wider window.
           page: {max: {value: '{sizes.300}'}},
           lede: {value: '{sizes.ch720}'},

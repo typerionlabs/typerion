@@ -2,7 +2,7 @@ import type {Cell, CellLanguage} from '@typerionlabs/format';
 import type {ControlValue} from '@typerionlabs/runtime';
 import {Button, Icon, PendingLabel, playGlyph, Tooltip, useIsHydrated, useMediaQuery} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useState} from 'react';
-import type {ComponentProps, ReactNode} from 'react';
+import type {ComponentProps, ReactNode, RefObject} from 'react';
 
 import {BlockerName} from '#/BlockerName.tsx';
 import {CellControls} from '#/CellControls.tsx';
@@ -13,6 +13,7 @@ import type {CellProblem} from '#/cellProblems.ts';
 import {ConsoleLogList, useIsLongRunning} from '#/cellRuntimeView.tsx';
 import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
+import {useCellAnchor} from '#/lib/cellAnchor.ts';
 import {NotebookExportsBadge} from '#/NotebookExportsBadge.tsx';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {PackageCostNote} from '#/PackageCostNote.tsx';
@@ -82,8 +83,9 @@ export function CellView(props: {
   readonly onStop: () => void;
   readonly onControlChange: (controlId: number, value: ControlValue) => void;
 }) {
+  const anchor = useCellAnchor<HTMLElement>(props.cell.name);
   if (props.cell.language === 'md') {
-    return <TextCellView {...props} />;
+    return <TextCellView {...props} anchor={anchor} />;
   }
   const {
     cell: sourceCell,
@@ -105,7 +107,7 @@ export function CellView(props: {
     onControlChange
   } = props;
   return (
-    <article className={cell} aria-label={`Cell ${sourceCell.name}`}>
+    <article {...anchor} className={cell} aria-label={`Cell ${sourceCell.name}`}>
       <CellHeader
         cellName={sourceCell.name}
         language={sourceCell.language}
@@ -182,7 +184,9 @@ function CellOutputArea({
 
 type CellViewProps = ComponentProps<typeof CellView>;
 
-function TextCellView(props: CellViewProps) {
+function TextCellView(
+  props: CellViewProps & {readonly anchor: {id: string; ref: RefObject<HTMLElement | null>}}
+) {
   const {
     cell: sourceCell,
     renderSource,
@@ -232,7 +236,7 @@ function TextCellView(props: CellViewProps) {
   const prose = renderTextProse(props, isEditing ? 'editing' : 'article');
   const runOutput = renderTextRunOutput(props, controls);
   return (
-    <article className={cell} aria-label={`Cell ${cellName}`}>
+    <article {...props.anchor} className={cell} aria-label={`Cell ${cellName}`}>
       <CellHeader
         cellName={cellName}
         language="md"
@@ -598,6 +602,7 @@ const cell = css({
   borderStyle: 'solid',
   borderColor: 'border',
   borderRadius: 'card',
+  scrollMarginTop: '{sizes.cellScrollClearance}',
   _moreContrast: {borderWidth: 'control.more'}
 });
 

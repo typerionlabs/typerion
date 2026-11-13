@@ -10,6 +10,7 @@ import {
   readFigure,
   useIsLongRunning
 } from '#/cellRuntimeView.tsx';
+import {useCellAnchor} from '#/lib/cellAnchor.ts';
 import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {ReadCodeBlock} from '#/ReadCodeBlock.tsx';
@@ -39,6 +40,7 @@ export function ReadCell({
   readonly runtime: ReaderRuntime;
 }) {
   const {cell, id} = entry;
+  const anchor = useCellAnchor<HTMLLIElement>(cell.name);
   const {run, fileWait} = useCellRunWithFileWait(runtime.runs, cell.name);
   const parts = cell.read ?? DEFAULT_READ_PARTS;
   const showsCode = parts.includes('code');
@@ -49,6 +51,7 @@ export function ReadCell({
 
   return (
     <li
+      {...anchor}
       className={cellSection}
       data-cell={cell.name}
       data-reader-section={isShown ? '' : undefined}
@@ -345,6 +348,7 @@ const cellSection = css({
   flexDirection: 'column',
   gap: 'output.section',
   minWidth: 'none',
+  scrollMarginTop: '{sizes.cellScrollClearance}',
   '&:not([data-reader-section])': {display: 'contents'}
 });
 const codeArea = css({
