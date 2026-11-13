@@ -2183,6 +2183,11 @@ function retainDataHeldTargets(
   if (cause?.kind !== 'type-errors' || !cause.cellNames.every(isData)) {
     return;
   }
+  retainDataBlockedRequest(checking, notebook, request);
+}
+
+/** @sideEffect Retains only the original request's data-held targets. */
+function retainDataBlockedRequest(checking: NotebookChecking, notebook: Notebook, request: RunRequest): void {
   if (request.trigger !== 'edit' && request.pressedIn === undefined) {
     for (const cell of notebook.cells) {
       checking.heldDataTargets.add(cell.name);
