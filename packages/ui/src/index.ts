@@ -24,6 +24,7 @@ export type {AlertDialogProps, DialogProps} from '#/Dialog.tsx';
 export {DisclosureButton} from '#/DisclosureButton.tsx';
 export type {DisclosureButtonProps} from '#/DisclosureButton.tsx';
 export {EARLY_INPUT_SCRIPT} from '#/earlyInput.ts';
+export {ExactNumberField} from '#/ExactNumberField.tsx';
 export type {ChosenFile, FileCount} from '#/fileChoice.ts';
 export {FileField} from '#/FileField.tsx';
 export type {FileFieldProps} from '#/FileField.tsx';

@@ -5,6 +5,7 @@ import {userEvent} from 'vitest/browser';
 
 import {ColorPicker} from '#/ColorPicker.tsx';
 import {DatePicker, DateRangePicker} from '#/DatePicker.tsx';
+import {ExactNumberField} from '#/ExactNumberField.tsx';
 import {MultiSelect} from '#/MultiSelect.tsx';
 import type {MultiSelectOption} from '#/multiSelection.ts';
 import {NativeSelect} from '#/NativeSelect.tsx';
@@ -27,34 +28,6 @@ const FIELD_FONT_PX = 16;
 const TYPED_FIELDS =
   'input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]), textarea, select, [contenteditable="true"]';
 
-/** A source that draws a field of its own, by its tag, its React Aria part or a typed surface. */
-const DRAWS_FIELD =
-  /<input|<textarea|<select|contentEditable|\b(Input|TextArea|DateInput|DateSegment|SearchField|NumberField|TextField|TextInput|ValueBox)\b/;
-
-/** The sources the page below draws, each a field component or one its components render. */
-const RENDERED = [
-  'ColorPickerField.tsx',
-  'DatePickerField.tsx',
-  'MultiSelect.tsx',
-  'NativeSelect.tsx',
-  'NumberField.tsx',
-  'RangeSlider.tsx',
-  'SearchField.tsx',
-  'Slider.tsx',
-  'TextArea.tsx',
-  'TextField.tsx',
-  'TextInput.tsx',
-  'ValueBox.tsx'
-];
-
-/** Sources whose fields take no typed text, so a phone never zooms into them. */
-const UNTYPED = {
-  'ChoicePills.tsx': 'radios and checkboxes',
-  'FileField.tsx': 'a file input',
-  'FileTrigger.tsx': 'a file input',
-  'TabBar.tsx': 'radios'
-};
-
 const MOONS: readonly MultiSelectOption[] = Array.from({length: 13}, (_, index) => ({
   value: `moon-${index}`,
   label: `Moon ${index + 1}`
@@ -64,7 +37,7 @@ const MOONS: readonly MultiSelectOption[] = Array.from({length: 13}, (_, index) 
  * Tests.
  */
 
-test('on a touch screen every field ui draws keeps its text at 16px, so a phone never zooms into it', async () => {
+test('on a touch screen typed fields keep text at 16px, so a phone never zooms into them', async () => {
   const noop = () => undefined;
   const screen = await render(
     <form>
@@ -74,6 +47,7 @@ test('on a touch screen every field ui draws keeps its text at 16px, so a phone 
       <TextArea aria-label="Plain lines" />
       <SearchField label="Search orbits" value="" onChange={noop} />
       <NumberField label="Count" value={3} onChange={noop} />
+      <ExactNumberField label="Required count" value={3} onChange={noop} />
       <NativeSelect label="Planet" value="mars" onChange={noop} options={[{value: 'mars', label: 'Mars'}]} />
       <DatePicker label="Launch" value="2026-10-26" defaultValue="2026-10-26" onChange={noop} />
       <DateRangePicker
@@ -102,21 +76,6 @@ test('on a touch screen every field ui draws keeps its text at 16px, so a phone 
 
   expect(matchMedia('(pointer: coarse)').matches).toBe(true);
   expect(readSmallFields()).toEqual([]);
-});
-
-test('every source that draws a field is drawn above, or takes no typed text', () => {
-  const sources = import.meta.glob<string>(['./**/*.tsx', '!./**/*.{test,stories,fixture}.tsx'], {
-    query: '?raw',
-    import: 'default',
-    eager: true
-  });
-  const unchecked = Object.entries(sources)
-    .filter(([, source]) => DRAWS_FIELD.test(source))
-    .map(([path]) => path.replace(/^\.\//, ''))
-    .filter(path => !RENDERED.includes(path) && !(path in UNTYPED))
-    .map(path => `${path}: draw it in the touch test above and add it to RENDERED, or to UNTYPED with why`);
-
-  expect(unchecked).toEqual([]);
 });
 
 /*

@@ -126,7 +126,7 @@ test.describe('de-DE', () => {
       await expect(readExport(page, cellName, 'seen')).toHaveText('10', {timeout: FIRST_RUN_MS});
     }
 
-    const goal = page.getByRole('textbox', {name: 'Daily goal', exact: true});
+    const goal = page.getByRole('textbox', {name: 'Daily goal, typed', exact: true});
     await goal.fill('25,5');
     await goal.press('Enter');
 

@@ -1,7 +1,7 @@
 import {formatControlValue} from '@typerionlabs/format/numbers';
 import {useRef, useState} from 'react';
 import type {CSSProperties} from 'react';
-import {useLocale} from 'react-aria-components';
+import {Input, useLocale} from 'react-aria-components';
 
 import {useEarlyInput} from '#/earlyInput.ts';
 import {formatControlInput, parseLocaleNumber, readReaderLocale, SERVER_LOCALE} from '#/numberText.ts';
@@ -74,7 +74,7 @@ export function ValueBox({
   );
   const sizeVars = {[VALUE_BOX_VARS.shown]: String(shown.length), [VALUE_BOX_VARS.widest]: String(widest)};
   return (
-    <input
+    <Input
       className={className}
       id={id}
       ref={inputRef}

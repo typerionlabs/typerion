@@ -172,6 +172,13 @@ Visual tooltips repeat the control's name or description. Screen readers receive
 at least 44 px in both directions. Table pick columns leave room for that reach without overlapping
 the next header. Fine-pointer layouts stay unchanged. Links inside a visible label keep their own navigation.
 
+## Typed number controls
+
+Runtime number controls share the sliders' exact-value editor. Typing keeps its draft until Enter or
+blur, then clamps it to the author's bounds. Invalid or empty text restores the current value.
+The runtime applies an author's step to the committed value. Text fields keep Vim command keys literal.
+Optional numeric filters continue to use `NumberField`, where clearing a field means an open bound.
+
 ## Slider controls
 
 `Slider` and `RangeSlider` from `@typerionlabs/ui` accept `isDisabled`. While disabled, they need no

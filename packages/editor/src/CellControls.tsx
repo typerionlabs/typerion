@@ -17,6 +17,7 @@ import {
   ColorPicker,
   DatePicker,
   DateRangePicker,
+  ExactNumberField,
   FileField,
   NativeButton,
   NativeIconButton,
@@ -170,17 +171,12 @@ function Control({
 
 function NumberControl({control, name, onChange}: ControlViewProps<KindOf<'number'>>) {
   return (
-    <NumberField
+    <ExactNumberField
       label={name}
       value={control.value}
       minValue={control.min}
       maxValue={control.max}
-      step={control.step}
-      onChange={value => {
-        if (value !== undefined) {
-          onChange(value);
-        }
-      }}
+      onChange={onChange}
     />
   );
 }

@@ -1,12 +1,20 @@
 import '#/index.css';
+import {QueryClient} from '@tanstack/react-query';
 import type {ControlDescriptor} from '@typerionlabs/runtime';
-import {expect, test, vi} from 'vitest';
+import axe from 'axe-core';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
+import {AppProvider} from '#/AppProvider.tsx';
+import {AppShell} from '#/AppShell.tsx';
 import {CellControls} from '#/CellControls.tsx';
+import {DraftPage} from '#/DraftPage.tsx';
+import {createMemoryHost} from '#/host.fixture.ts';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
+import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
+import {DESKTOP_WIDTH, resizeViewport} from '#/viewport.fixture.ts';
 
 /*
  * Constants.
@@ -93,6 +101,26 @@ export const echoed = note.get();
 \`\`\`
 `;
 
+const SCALAR_INPUTS = `---
+typerion: 1
+title: 'Typed values'
+summary: ''
+---
+
+\`\`\`ts {#values}
+import {date, number, text} from 'typerion:input';
+
+export const mass = number({value: 2, min: 0});
+export const note = text({value: 'hello'});
+export const day = date({value: '2026-10-29'});
+export const seen = \`mass \${mass.get()} note \${note.get()} day \${day.get().toISOString().slice(0, 10)}\`;
+\`\`\`
+`;
+
+const KEY_BINDINGS_STORAGE_KEY = 'typerion:key-bindings';
+const INPUT_NOTEBOOK_ID = 'input-parity';
+const VIM_LITERAL = 'jk dd :w';
+
 const READER_FILE_FALLBACK = 'No reader file yet.';
 const READER_FILE_CONTENT = 'A note for milo: <sample> & 🛰';
 const READER_FILE_NAME = 'notes.txt';
@@ -178,6 +206,105 @@ test(
     const output = screen.getByRole('region', {name: 'Output of cell words'});
     await waitForText(output, /echoed"hello"/, LOAD_TIMEOUT_MS);
     await expect.element(field).toHaveValue('hello');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a typed number, text and date reach their real cell, including the number bound and date reset',
+  async () => {
+    const screen = await renderRunnablePage(SCALAR_INPUTS);
+    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await userEvent.click(screen.getByRole('button', {name: 'Run cell values'}));
+    const output = screen.getByRole('region', {name: 'Output of cell values'});
+    await waitForText(output, /seen"mass 2 note hello day 2026-10-29"/, LOAD_TIMEOUT_MS);
+
+    const mass = screen.getByRole('textbox', {name: 'mass, typed', exact: true});
+    await userEvent.fill(mass, '-3');
+    expect(parseFloat(getComputedStyle(mass.element()).outlineWidth)).toBeGreaterThan(0);
+    await userEvent.keyboard('{Enter}');
+    await userEvent.tab();
+    await waitForText(output, /seen"mass 0 note hello day 2026-10-29"/, LOAD_TIMEOUT_MS);
+    expect(
+      (await axe.run(screen.getByRole('group', {name: 'mass', exact: true}).element())).violations
+    ).toEqual([]);
+    await userEvent.fill(screen.getByRole('textbox', {name: 'note', exact: true}), 'hello there');
+    await userEvent.tab();
+    await waitForText(output, /seen"mass 0 note hello there day 2026-10-29"/, LOAD_TIMEOUT_MS);
+
+    const day = screen.getByRole('group', {name: 'day', exact: true});
+    await userEvent.click(day.getByRole('spinbutton', {name: /month/}));
+    await userEvent.keyboard('1');
+    await userEvent.click(day.getByRole('spinbutton', {name: /^day/}));
+    await userEvent.keyboard('2');
+    await userEvent.click(day.getByRole('spinbutton', {name: /year/}));
+    await userEvent.keyboard('2027');
+    await userEvent.tab();
+    await waitForText(output, /seen"mass 0 note hello there day 2027-01-02"/, LOAD_TIMEOUT_MS);
+    await userEvent.click(screen.getByRole('button', {name: 'Reset day', exact: true}));
+    await waitForText(output, /seen"mass 0 note hello there day 2026-10-29"/, LOAD_TIMEOUT_MS);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Vim enabled through Settings leaves runtime text literal and delivers every character to its cell',
+  async () => {
+    const previous = localStorage.getItem(KEY_BINDINGS_STORAGE_KEY);
+    onTestFinished(() => {
+      if (previous === null) {
+        localStorage.removeItem(KEY_BINDINGS_STORAGE_KEY);
+      } else {
+        localStorage.setItem(KEY_BINDINGS_STORAGE_KEY, previous);
+      }
+      window.dispatchEvent(new StorageEvent('storage', {key: KEY_BINDINGS_STORAGE_KEY, newValue: previous}));
+    });
+    localStorage.removeItem(KEY_BINDINGS_STORAGE_KEY);
+    await resizeViewport(DESKTOP_WIDTH);
+    const host = createMemoryHost({
+      sandboxOrigin: `http://input-parity.localhost:${SANDBOX_PORT}`,
+      notebooks: {[INPUT_NOTEBOOK_ID]: WORDS}
+    });
+    const screen = await render(
+      <AppProvider host={host} queryClient={new QueryClient()}>
+        <AppShell currentId={INPUT_NOTEBOOK_ID}>
+          <DraftPage id={INPUT_NOTEBOOK_ID} />
+        </AppShell>
+      </AppProvider>
+    );
+    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await userEvent.click(screen.getByRole('button', {name: 'Run cell words'}));
+    const field = screen.getByLabelText('note');
+    await expect.element(field, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+
+    const openSidebar = screen.getByRole('button', {name: 'Open sidebar', exact: true});
+    if (openSidebar.query() !== null) {
+      await userEvent.click(openSidebar);
+    }
+    await userEvent.click(screen.getByRole('button', {name: 'Settings', exact: true}));
+    const settings = screen.getByRole('dialog', {name: 'Settings', exact: true});
+    await userEvent.click(settings.getByText('Vim key bindings', {exact: true}));
+    await expect.element(settings.getByRole('switch', {name: 'Vim key bindings', exact: true})).toBeChecked();
+    await userEvent.click(settings.getByRole('button', {name: 'Done', exact: true}));
+    await userEvent.click(screen.getByRole('textbox', {name: 'Source of cell words', exact: true}));
+    await expect
+      .poll(
+        () => {
+          const bar = document.querySelector<HTMLElement>('[data-vim-mode-bar]');
+          return bar?.hidden === false ? bar.textContent : undefined;
+        },
+        {timeout: LOAD_TIMEOUT_MS}
+      )
+      .toContain('NORMAL');
+
+    await userEvent.type(field, VIM_LITERAL);
+    await userEvent.tab();
+    await expect.element(field).toHaveValue(VIM_LITERAL);
+    await waitForText(
+      screen.getByRole('region', {name: 'Output of cell words'}),
+      /echoed"jk dd :w"/,
+      LOAD_TIMEOUT_MS
+    );
   },
   TEST_TIMEOUT_MS
 );
