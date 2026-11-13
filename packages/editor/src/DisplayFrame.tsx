@@ -17,7 +17,7 @@ import type {
 } from '@typerionlabs/runtime';
 import {Button, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
-import type {CSSProperties} from 'react';
+import type {CSSProperties, ReactEventHandler} from 'react';
 
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
@@ -80,38 +80,12 @@ export function DisplayFrame({
       }
     | undefined;
 }) {
-  const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
-  const [address, setAddress] = useState<FrameAddress | undefined>(undefined);
-  // The live mount fences queued load events across replacements.
-  const mountedOwner = useRef<FrameLoad | undefined>(undefined);
-  // Each fresh frame is a new document, the one way to load a library its last document failed to.
-  const [generation, setGeneration] = useState(0);
-  const isHydrated = useIsHydrated();
-  const isAddressCurrent = address?.sandboxOrigin === sandboxOrigin && address?.generation === generation;
-  if (isHydrated && !isAddressCurrent) {
-    setAddress({
-      sandboxOrigin,
-      generation,
-      url: computeFrameUrl('display', sandboxOrigin, {
-        appOrigin: window.location.origin,
-        theme: readFrameTheme()
-      })
-    });
-  }
-  const [loadedFrame, setLoadedFrame] = useState<FrameLoad | undefined>(undefined);
-  const isLoaded =
-    loadedFrame?.frame === frame &&
-    loadedFrame?.sandboxOrigin === sandboxOrigin &&
-    loadedFrame?.generation === generation;
-  const frameUrl = isHydrated && isAddressCurrent ? address.url : undefined;
+  const {frame, generation, isLoaded, frameUrl, mountFrame, acknowledgeLoad, reloadFrame} =
+    useFrameDocument(sandboxOrigin);
   const [height, setHeight] = useState<number | undefined>(undefined);
   // A chart's height follows its width alone, so the editor and a reader share one remembered height.
   const figureRef = useReservedHeight({kind: 'display', mode: 'read', cellName}, RESERVED_HEIGHT, height);
   const [theme, setTheme] = useState<FrameTheme | undefined>(undefined);
-  const reloadFrame = (): void => {
-    setLoadedFrame(undefined);
-    setGeneration(current => current + 1);
-  };
   const {load, undrawn, retry} = useDisplayFailure({
     frame,
     sandboxOrigin,
@@ -172,35 +146,13 @@ export function DisplayFrame({
       {frameUrl !== undefined && (
         <iframe
           key={`${sandboxOrigin}:${generation}`}
-          ref={node => {
-            if (node === null) {
-              return undefined;
-            }
-            const owner = {frame: node, sandboxOrigin, generation};
-            mountedOwner.current = owner;
-            setFrame(node);
-            return () => {
-              if (mountedOwner.current === owner) {
-                mountedOwner.current = undefined;
-                setFrame(current => (current === node ? null : current));
-              }
-            };
-          }}
+          ref={mountFrame}
           src={frameUrl}
           className={frameBox}
           style={frameStyle}
           sandbox={FRAME_SANDBOX}
           title={`Figure of cell ${cellName}`}
-          onLoad={event => {
-            const owner = mountedOwner.current;
-            if (
-              owner?.frame === event.currentTarget &&
-              owner.sandboxOrigin === sandboxOrigin &&
-              owner.generation === generation
-            ) {
-              setLoadedFrame(owner);
-            }
-          }}
+          onLoad={acknowledgeLoad}
         />
       )}
       {height === undefined && (
@@ -253,6 +205,63 @@ const problem = css({
 /*
  * Helpers.
  */
+
+/** @sideEffect Owns the configured frame document and its mounted load acknowledgement. */
+function useFrameDocument(sandboxOrigin: string) {
+  const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
+  const [address, setAddress] = useState<FrameAddress | undefined>(undefined);
+  // The live mount fences queued load events across replacements.
+  const mountedOwner = useRef<FrameLoad | undefined>(undefined);
+  // Each fresh frame is a new document, the one way to load a library its last document failed to.
+  const [generation, setGeneration] = useState(0);
+  const isHydrated = useIsHydrated();
+  const isAddressCurrent = address?.sandboxOrigin === sandboxOrigin && address?.generation === generation;
+  if (isHydrated && !isAddressCurrent) {
+    setAddress({
+      sandboxOrigin,
+      generation,
+      url: computeFrameUrl('display', sandboxOrigin, {
+        appOrigin: window.location.origin,
+        theme: readFrameTheme()
+      })
+    });
+  }
+  const [loadedFrame, setLoadedFrame] = useState<FrameLoad | undefined>(undefined);
+  const isLoaded =
+    loadedFrame?.frame === frame &&
+    loadedFrame?.sandboxOrigin === sandboxOrigin &&
+    loadedFrame?.generation === generation;
+  const frameUrl = isHydrated && isAddressCurrent ? address.url : undefined;
+  const reloadFrame = (): void => {
+    setLoadedFrame(undefined);
+    setGeneration(current => current + 1);
+  };
+  const mountFrame = (node: HTMLIFrameElement | null) => {
+    if (node === null) {
+      return undefined;
+    }
+    const owner = {frame: node, sandboxOrigin, generation};
+    mountedOwner.current = owner;
+    setFrame(node);
+    return () => {
+      if (mountedOwner.current === owner) {
+        mountedOwner.current = undefined;
+        setFrame(current => (current === node ? null : current));
+      }
+    };
+  };
+  const acknowledgeLoad: ReactEventHandler<HTMLIFrameElement> = event => {
+    const owner = mountedOwner.current;
+    if (
+      owner?.frame === event.currentTarget &&
+      owner.sandboxOrigin === sandboxOrigin &&
+      owner.generation === generation
+    ) {
+      setLoadedFrame(owner);
+    }
+  };
+  return {frame, generation, isLoaded, frameUrl, mountFrame, acknowledgeLoad, reloadFrame};
+}
 
 /** @sideEffect Subscribes to frame picks and posts the current retained pick. */
 function useChartPicks({
