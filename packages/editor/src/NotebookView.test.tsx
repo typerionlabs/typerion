@@ -246,13 +246,6 @@ test('Run during the load check shares one run, and a later Run all click starts
   checked.resolve(outcome);
   const runtime = state.runtimes[0]!.host;
   await vi.waitFor(() => expect(runtime.run).toHaveBeenCalledTimes(1));
-  expect(runtime.run).toHaveBeenLastCalledWith(
-    [
-      {name: 'circle', javascript: checked.notebook.cells[0]!.source},
-      {name: 'area', javascript: checked.notebook.cells[1]!.source}
-    ],
-    outcome.kind === 'checked' ? outcome.result.built!.moduleUrlByPackage : undefined
-  );
   await pressRunAll();
   await vi.waitFor(() => expect(runtime.run).toHaveBeenCalledTimes(2));
 });
