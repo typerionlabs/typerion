@@ -4,12 +4,13 @@ import {Button} from '@typerionlabs/ui';
 import {useState} from 'react';
 import {afterEach, expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {userEvent} from 'vitest/browser';
+import {commands, userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
 import {DisplayFrame} from '#/DisplayFrame.tsx';
 import {rememberFrameHeight} from '#/lib/frameHeights.ts';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
+import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 
 /*
  * Constants.
@@ -141,21 +142,9 @@ test(
     await userEvent.click(screen.getByRole('button', {name: 'Show replacement chart'}));
 
     const replacement = screen.getByTitle('Figure of cell replacement');
-    await vi.waitFor(
-      () => {
-        const frame = replacement.element() as HTMLIFrameElement;
-        const nativeDocument = frame.contentDocument;
-        const bars = nativeDocument?.querySelectorAll('svg .mark-rect.role-mark path').length ?? 0;
-        const state = {
-          src: frame.getAttribute('src'),
-          documentUrl: nativeDocument?.URL,
-          readyState: nativeDocument?.readyState,
-          height: frame.getBoundingClientRect().height
-        };
-        expect(bars, JSON.stringify(state)).toBe(2);
-      },
-      {timeout: LOAD_TIMEOUT_MS}
-    );
+    await expect
+      .poll(() => commands.readViewFrame(replacement.selector), {timeout: LOAD_TIMEOUT_MS})
+      .toMatchObject({vegaRectCount: 2});
     await waitForHeight(replacement);
     await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
   },
@@ -229,7 +218,7 @@ function ReplaceableFigure() {
       <Button onPress={() => setDisplay(VALID_REPLACEMENT)}>Show replacement chart</Button>
       <DisplayFrame
         cellName="replacement"
-        sandboxOrigin={window.location.origin}
+        sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
         display={display}
         picking={undefined}
       />

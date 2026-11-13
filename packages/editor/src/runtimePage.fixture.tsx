@@ -18,6 +18,7 @@ export type ViewFrameReading = {
   readonly bodyText: string;
   readonly frameVisible: boolean;
   readonly bodyVisible: boolean;
+  readonly vegaRectCount: number;
 };
 
 declare module 'vitest/browser' {

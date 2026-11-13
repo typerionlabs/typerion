@@ -167,6 +167,7 @@ async function readViewFrame({iframe}: BrowserCommandContext, selector: string):
   return {
     bodyText: await body.innerText(),
     frameVisible: await frame.isVisible(),
-    bodyVisible: await body.isVisible()
+    bodyVisible: await body.isVisible(),
+    vegaRectCount: await body.locator('svg .mark-rect.role-mark path').count()
   };
 }
