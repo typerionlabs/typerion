@@ -297,6 +297,9 @@ precede **Download .typerion.md** in the title menu; destructive actions precede
 **Delete…** in both menus. Download reads the live editor and works offline. Other pages may provide
 their own `PageFrame.titleMenu` node without changing their heading.
 
+Notebook titles and descriptions keep their line boxes between Edit and Preview, including an empty
+description. Ordinary page headings omit an empty description.
+
 An action may return or resolve to a short string. Core shows it by that menu's trigger for a few
 seconds and announces it once, without moving the row. On narrow screens, title-menu results sit
 directly below the trigger. Long results truncate within the bar or row. A newer action clears the

@@ -30,7 +30,7 @@ export function PageHeading({
         {mark}
         <span className={lineClass}>{describeTitle(title)}</span>
       </h1>
-      {lede !== '' && (
+      {(lede !== '' || lines === 'fields') && (
         <p className={pageHeading.lede}>
           <span className={lineClass}>{lede}</span>
         </p>
@@ -75,6 +75,7 @@ export const pageHeading = {
     display: 'block',
     boxSizing: 'border-box',
     width: 'fill',
+    minHeight: 'heroLine',
     marginInline: '-hero.inline',
     paddingBlock: 'hero.block',
     paddingInline: 'hero.inline',

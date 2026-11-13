@@ -51,6 +51,11 @@ export default defineConfig({
       // under a reference, since the Panda lint takes a token valued `0`, `100%`, a mix or a `calc` as
       // primitive.
       tokens: {
+        sizes: {
+          heroLineBox: {
+            value: 'calc({sizes.lh100} + 2 * {spacing.hero.block} + 2 * {borderWidths.control})'
+          }
+        },
         containerNames: {
           article: {value: 'article'},
           pageBar: {value: 'pageBar'},
@@ -166,6 +171,7 @@ export default defineConfig({
           // The PoC's page column, centered on a wider window.
           page: {max: {value: '{sizes.300}'}},
           lede: {value: '{sizes.ch720}'},
+          heroLine: {value: '{sizes.heroLineBox}'},
           fill: {value: '{sizes.pct100}'},
           contentFit: {value: '{sizes.fitContent}'},
           contentMax: {value: '{sizes.maxContent}'},

@@ -31,6 +31,7 @@ const WEBKIT_SUITES = [
 const NODE_SUITES = [
   'src/DraftPage.test.tsx',
   'src/LibraryPage.test.tsx',
+  'src/PageHeading.server.test.tsx',
   'src/dataGrid.test.ts',
   'src/gridVim.test.ts',
   'src/dotWorkerClient.test.ts',

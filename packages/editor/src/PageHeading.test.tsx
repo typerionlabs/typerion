@@ -10,7 +10,7 @@ import {PageHeading} from '#/PageHeading.tsx';
  * Constants.
  */
 
-const TITLE = 'The colors of stars';
+const TITLE = 'Phyllotaxis, or why sunflower seeds spiral by the golden angle, seed after seed';
 
 const SUMMARY =
   'Light from heat, and why a star’s color is its temperature, from Orion’s shoulder to its foot.';
@@ -19,55 +19,54 @@ const SUMMARY =
 const WIDTHS = [1280, 320] as const;
 
 const HEIGHT = 800;
+const BOX_KEYS = ['x', 'y', 'width', 'height'] as const;
+const MAX_SHIFT_PX = 0.5;
 
 /*
  * Tests.
  */
 
-test.each(WIDTHS)(
-  'at %i px, the title and description sit in the same boxes in Edit as in Preview',
-  async width => {
-    const previous = {width: window.innerWidth, height: window.innerHeight};
-    onTestFinished(() => page.viewport(previous.width, previous.height));
-    await page.viewport(width, HEIGHT);
+for (const summary of [SUMMARY, '']) {
+  test.each(WIDTHS)(
+    `at %i px, Edit and Preview keep the title and ${summary === '' ? 'empty' : 'filled'} description in place`,
+    async width => {
+      const previous = {width: window.innerWidth, height: window.innerHeight};
+      onTestFinished(() => page.viewport(previous.width, previous.height));
+      await page.viewport(width, HEIGHT);
 
-    const edit = await render(
-      <NotebookHero title={TITLE} summary={SUMMARY} onTitleChange={() => {}} onSummaryChange={() => {}} />
-    );
-    const editBoxes = {
-      title: readBox(edit.getByRole('textbox', {name: 'Title'}).element()),
-      description: readBox(edit.getByRole('textbox', {name: 'Description'}).element())
-    };
-    await edit.unmount();
+      const edit = await render(
+        <NotebookHero title={TITLE} summary={summary} onTitleChange={() => {}} onSummaryChange={() => {}} />
+      );
+      const editing = [
+        readBox(edit.getByRole('textbox', {name: 'Title'}).element()),
+        readBox(edit.getByRole('textbox', {name: 'Description'}).element())
+      ];
+      await edit.unmount();
 
-    const preview = await render(<PageHeading title={TITLE} lede={SUMMARY} lines="fields" />);
-    const previewBoxes = {
-      title: readBox(preview.getByText(TITLE).element()),
-      description: readBox(preview.getByText(SUMMARY).element())
-    };
-
-    expect(previewBoxes).toEqual(editBoxes);
-  }
-);
+      const preview = await render(<PageHeading title={TITLE} lede={summary} lines="fields" />);
+      const description = preview.container.querySelector('p > span');
+      if (description === null) {
+        throw new Error('Preview has no description line.');
+      }
+      const reading = [readBox(preview.getByText(TITLE).element()), readBox(description)];
+      for (const [index, box] of reading.entries()) {
+        for (const key of BOX_KEYS) {
+          expect(
+            Math.abs(box[key] - editing[index]![key]),
+            `${index === 0 ? 'title' : 'description'} ${key}`
+          ).toBeLessThan(MAX_SHIFT_PX);
+        }
+      }
+    }
+  );
+}
 
 /*
  * Helpers.
  */
 
-/**
- * Where a line's text starts and how much room it takes, to the whole pixel a reader sees. A field fits
- * its height to whole pixels, so a fraction below one is no move.
- */
+/** @sideEffect Reads element layout. */
 function readBox(element: Element) {
-  const rect = element.getBoundingClientRect();
-  const style = getComputedStyle(element);
-  return {
-    x: Math.round(rect.x),
-    y: Math.round(rect.y),
-    width: Math.round(rect.width),
-    height: Math.round(rect.height),
-    fontSize: style.fontSize,
-    paddingLeft: style.paddingLeft,
-    paddingTop: style.paddingTop
-  };
+  const {x, y, width, height} = element.getBoundingClientRect();
+  return {x, y, width, height};
 }
