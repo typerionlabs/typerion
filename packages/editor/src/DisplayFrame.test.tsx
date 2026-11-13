@@ -1,5 +1,7 @@
 import '#/index.css';
 import type * as Runtime from '@typerionlabs/runtime';
+import {Button} from '@typerionlabs/ui';
+import {useState} from 'react';
 import {afterEach, expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
@@ -66,6 +68,29 @@ const LOAD_TIMEOUT_MS = 30_000;
 
 const TEST_TIMEOUT_MS = 60_000;
 
+const BAD_REPLACEMENT: Runtime.FigureValue = {
+  kind: 'vega-lite',
+  specJson: JSON.stringify({
+    $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
+    mark: 'no-such-mark'
+  })
+};
+
+const VALID_REPLACEMENT: Runtime.FigureValue = {
+  kind: 'vega-lite',
+  specJson: JSON.stringify({
+    $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
+    data: {
+      values: [
+        {day: 'Mon', rain: 3},
+        {day: 'Tue', rain: 1.25}
+      ]
+    },
+    mark: 'bar',
+    encoding: {x: {field: 'day', type: 'nominal'}, y: {field: 'rain', type: 'quantitative'}}
+  })
+};
+
 /*
  * Tests.
  */
@@ -101,6 +126,38 @@ test(
     await expect
       .element(screen.getByText('The chart couldn’t be drawn.'), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a new native figure draws and reports its height after the previous figure fails drawing',
+  async () => {
+    const screen = await render(<ReplaceableFigure />);
+    await expect
+      .element(screen.getByText('The chart couldn’t be drawn.'), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Show replacement chart'}));
+
+    const replacement = screen.getByTitle('Figure of cell replacement');
+    await vi.waitFor(
+      () => {
+        const frame = replacement.element() as HTMLIFrameElement;
+        const nativeDocument = frame.contentDocument;
+        const bars = nativeDocument?.querySelectorAll('svg .mark-rect.role-mark path').length ?? 0;
+        const state = {
+          src: frame.getAttribute('src'),
+          documentUrl: nativeDocument?.URL,
+          readyState: nativeDocument?.readyState,
+          height: frame.getBoundingClientRect().height
+        };
+        expect(bars, JSON.stringify(state)).toBe(2);
+      },
+      {timeout: LOAD_TIMEOUT_MS}
+    );
+    await waitForHeight(replacement);
+    await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
   },
   TEST_TIMEOUT_MS
 );
@@ -163,4 +220,19 @@ async function waitForHeight(frame: Locator): Promise<void> {
   await vi.waitFor(() => expect(frame.element().getBoundingClientRect().height).toBeGreaterThan(50), {
     timeout: LOAD_TIMEOUT_MS
   });
+}
+
+function ReplaceableFigure() {
+  const [display, setDisplay] = useState(BAD_REPLACEMENT);
+  return (
+    <>
+      <Button onPress={() => setDisplay(VALID_REPLACEMENT)}>Show replacement chart</Button>
+      <DisplayFrame
+        cellName="replacement"
+        sandboxOrigin={window.location.origin}
+        display={display}
+        picking={undefined}
+      />
+    </>
+  );
 }
