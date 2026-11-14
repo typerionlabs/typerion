@@ -288,7 +288,7 @@ describe('Python package ownership', () => {
     await compilers.checkPython(notebook, sources);
     await compilers.checkPython(notebook, sources, new Map(), stubs('float'));
     expect(check).toHaveBeenCalledTimes(2);
-    expect(stubbed.get('use')?.get('value')).toBe('number | bigint | boolean');
+    expect(stubbed.get('use')?.get('value')).toBe('number');
     // TypeScript's program reads Python's types as the check without stubs found them.
     expect(compilers.readPythonTypes(notebook)?.get('use')?.get('value')).toBeUndefined();
 

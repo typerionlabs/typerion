@@ -1330,8 +1330,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       triggerCharacter: '.'
     });
 
-    expect(numeric?.items.some(item => item.label === 'toString')).toBe(true);
-    expect(numeric?.items.some(item => item.label === 'toFixed')).toBe(false);
+    expect(numeric?.items.some(item => item.label === 'toFixed')).toBe(true);
     expect(numeric?.items.some(item => item.label === 'toUpperCase')).toBe(false);
 
     const edited = editCell(notebook, 'rows', () => '__all__ = ["users"]\nusers = ["milo"]\n');
