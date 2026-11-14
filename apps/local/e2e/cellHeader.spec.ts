@@ -74,6 +74,8 @@ test('cell-header ink shares a baseline, and rename and status changes keep its 
     const status = isMobile
       ? ':scope > [role="status"][title] > [aria-hidden]'
       : ':scope > [role="status"][title] > span:first-child';
+    // The status settles a moment after its title, so its mark is waited for before its ink is read.
+    await expect(header.locator(status)).toBeVisible();
     const ink: Readonly<Record<string, Ink>> = await readInk(
       header,
       {
