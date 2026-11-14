@@ -6,6 +6,12 @@ import {attachPlotlyPicking} from '#/sandbox/display/plotlyPicking.ts';
 import type {ChartPickPart} from '#/schemas/chartPicks.ts';
 
 /*
+ * Types.
+ */
+
+type TouchPoint = Pick<Touch, 'identifier' | 'target' | 'clientX' | 'clientY'>;
+
+/*
  * Tests.
  */
 
@@ -210,12 +216,22 @@ function createGate(): {readonly promise: Promise<void>; readonly resolve: () =>
   };
 }
 
-function touch(plot: Element, x: number, y: number, identifier = 0): Touch {
-  return new Touch({identifier, target: plot, clientX: x, clientY: y});
+/** Touch coordinates stay plain data because WebKit's `Touch` is not constructible. */
+function touch(plot: Element, x: number, y: number, identifier = 0): TouchPoint {
+  return {identifier, target: plot, clientX: x, clientY: y};
 }
 
-function dispatchTouch(plot: Element, type: string, touches: Touch[], changedTouches = touches): TouchEvent {
-  const event = new TouchEvent(type, {bubbles: true, cancelable: true, touches, changedTouches});
+/** @sideEffect Dispatches touch input through the plot's actual DOM listeners. */
+function dispatchTouch(
+  plot: Element,
+  type: string,
+  touches: readonly TouchPoint[],
+  changedTouches = touches
+): Event {
+  const event = Object.assign(new Event(type, {bubbles: true, cancelable: true}), {
+    touches,
+    changedTouches
+  });
   plot.dispatchEvent(event);
   return event;
 }
