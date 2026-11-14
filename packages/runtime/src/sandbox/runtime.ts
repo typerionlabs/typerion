@@ -353,6 +353,7 @@ const NATIVE_CONSOLE = Object.fromEntries(
 const HOST_MESSAGE_HANDLERS: {
   readonly [Type in HostMessage['type']]: (message: Extract<HostMessage, {readonly type: Type}>) => void;
 } = {
+  ping: () => postToHost({type: 'pong'}),
   run: message => queueNotebook(message),
   'preload-python': message => preloadPython(message.runId),
   'start-cells': message => queueCellStart(message),

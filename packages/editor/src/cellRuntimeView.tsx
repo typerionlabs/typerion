@@ -32,7 +32,8 @@ export function computeViewFrame(
     return undefined;
   }
   // A reader's view that won't draw has a notice beside it saying why, so it doesn't claim to be loading.
-  const isNotComing = run.status === 'skipped' || run.status === 'failed';
+  const isNotComing =
+    run.status === 'skipped' || run.status === 'failed' || (run.status === 'idle' && run.error !== undefined);
   const shown = placeholder === 'loading' && isNotComing ? 'none' : placeholder;
   return controls => (
     <ViewFrame

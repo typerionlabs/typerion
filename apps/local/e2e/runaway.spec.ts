@@ -11,6 +11,7 @@ import {choosePreview, openNotebookText} from './page.fixture.ts';
 const RUN_MS = 60_000;
 const STUCK_WAIT_MS = 11_000;
 const FROZEN_NOTICE = "Its last run never finished, so it didn't run.";
+const LOST_NOTICE = 'This cell ran out of memory or stopped answering, so the page restarted without it.';
 const NOTEBOOK = `---
 typerion: 1
 title: Runaway
@@ -92,6 +93,43 @@ test('a notebook whose last visit froze opens without that cell and runs the res
   ).toHaveAttribute('title', /^Ran in \d+ ms$/, {timeout: RUN_MS});
   await choosePreview(reopened);
   await expect(reopened.getByRole('listitem', {name: 'Cell deep', exact: true})).toContainText(FROZEN_NOTICE);
+});
+
+test('a silent frame restarts without its executing cell and holds it on the next visit', async ({page}) => {
+  const silent = NOTEBOOK.replace(
+    'function down(n: number): number {\n  return down(n + 1) + 1;\n}\nexport const deep = down(0);',
+    'await new Promise<void>(() => {});\nexport const deep = 0;'
+  );
+  await openNotebookText(page, 'silent.typerion.md', silent);
+  const deep = page.getByRole('article', {name: 'Cell deep', exact: true});
+  await expect(deep.locator('header [role="status"][title]')).toHaveAttribute('title', 'Running…', {
+    timeout: RUN_MS
+  });
+  const runtime = page.frames().find(frame => new URL(frame.url()).pathname === '/runtime.html');
+  if (runtime === undefined) {
+    throw new Error('The executing notebook must have its runtime frame.');
+  }
+  await runtime.goto('about:blank');
+  await expect(deep).toContainText(LOST_NOTICE, {timeout: RUN_MS});
+  await expect(deep.getByRole('button', {name: 'Run cell deep', exact: true})).toBeVisible();
+  await expect(page.getByRole('article', {name: 'Cell after', exact: true})).toContainText(/Waiting.*deep/s);
+  await expect(
+    page.getByRole('article', {name: 'Cell beside', exact: true}).locator('header [role="status"][title]')
+  ).toHaveAttribute('title', /^Ran in \d+ ms$/, {timeout: RUN_MS});
+  await choosePreview(page);
+  const held = page.getByRole('listitem', {name: 'Cell deep', exact: true});
+  await expect(held).toContainText(LOST_NOTICE);
+  await expect(held.getByRole('button', {name: 'Run cell deep', exact: true})).toBeVisible();
+  await page
+    .getByRole('radiogroup', {name: 'Mode', exact: true})
+    .getByRole('radio', {name: 'Edit', exact: true})
+    .click();
+  await page.reload();
+  await expect(page.getByRole('article', {name: 'Cell deep', exact: true})).toContainText(FROZEN_NOTICE, {
+    timeout: RUN_MS
+  });
+  await choosePreview(page);
+  await expect(page.getByRole('listitem', {name: 'Cell deep', exact: true})).toContainText(FROZEN_NOTICE);
 });
 
 test('a stale record is taken once and a pressed Run releases its held cell and readers', async ({page}) => {

@@ -412,6 +412,7 @@ export function NotebookView({
     runtimeRef,
     frameRef,
     frameKey,
+    recoveryKey,
     restartRuntime,
     listRef,
     queryTable,
@@ -706,7 +707,7 @@ export function NotebookView({
     const {openings} = checking;
     const choice = pressedIn === undefined ? 'every cell' : [pressedIn];
     await runtimeSession.runningRecord.prepareRun(trigger === 'press' ? choice : 'automatic');
-    if (!checking.isOpen || checking.openings !== openings) {
+    if (!checkIsOpeningCurrent(checking, openings)) {
       return;
     }
     const wasPreparing = checking.running !== undefined;
@@ -740,11 +741,24 @@ export function NotebookView({
   const pageActions = useNotebookActions(readNotebook, () => void runNotebook(undefined, 'press'), runs);
 
   // The cells' chrome starts afresh with each notebook, before its first check lands.
-  useNotebookLifetime(checkingRef, editors, dispatch, () => {
-    publishNotebookOpening(store, notebookId, openingId, notebook, preparedText);
-    // A notebook reads as an article, so it runs as it opens, once its first check says it builds.
-    void runNotebook(undefined, 'load');
-  });
+  useNotebookLifetime(
+    checkingRef,
+    editors,
+    dispatch,
+    () => {
+      publishNotebookOpening(store, notebookId, openingId, notebook, preparedText);
+      // A notebook reads as an article, so it runs as it opens, once its first check says it builds.
+      void runNotebook(undefined, 'load');
+    },
+    {
+      key: recoveryKey,
+      run: () => {
+        checkingRef.current.restoreRuntime = runtimeRef.current;
+        draft?.retry(frameKey);
+        void runNotebook(undefined, 'load');
+      }
+    }
+  );
   // After the opening's effects, so a rebuild's restore finds this notebook open.
   const {applySaved, readRestore} = useSavedInstall(
     {
@@ -1261,7 +1275,8 @@ function useNotebookLifetime(
   checkingRef: RefObject<NotebookChecking>,
   editors: EditorRegistry,
   dispatch: ReturnType<typeof useEditorStore>['dispatch'],
-  onOpen: () => void
+  onOpen: () => void,
+  recovery: {readonly key: number; readonly run: () => void}
 ): void {
   const openNotebook = useEffectEvent(onOpen);
   useEffect(() => {
@@ -1291,6 +1306,17 @@ function useNotebookLifetime(
       dispatch(notebookClosed());
     };
   }, [checkingRef, dispatch, editors]);
+  useRuntimeRecovery(recovery.key, recovery.run);
+}
+
+/** @sideEffect Starts recovery work only after a lost frame has been replaced. */
+function useRuntimeRecovery(recoveryKey: number, recover: () => void): void {
+  const recoverFrame = useEffectEvent(recover);
+  useEffect(() => {
+    if (recoveryKey > 0) {
+      recoverFrame();
+    }
+  }, [recoveryKey]);
 }
 
 /** @sideEffect Reveals Edit and focuses its mounted title when requested. */

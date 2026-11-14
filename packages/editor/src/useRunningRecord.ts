@@ -14,6 +14,7 @@ export type RunningSession = {
   readonly runs: RunStore;
   readonly prepareRun: (choice: 'automatic' | 'every cell' | readonly string[]) => Promise<void>;
   readonly readFrozenCells: () => ReadonlySet<string>;
+  readonly holdLostCells: (names: readonly string[]) => void;
 };
 
 type RecordOpening = {
@@ -77,6 +78,18 @@ export function useRunningRecord(): RunningSession {
       for (const name of names) {
         current.frozen.delete(name);
       }
+    },
+    holdLostCells: names => {
+      const current = opening.current;
+      if (current === undefined) {
+        return;
+      }
+      current.record.hold(names);
+      for (const name of names) {
+        current.record.end(name);
+        current.frozen.add(name);
+      }
+      runs.update(run => holdUnfinishedCells(run, names, 'frame-lost'));
     },
     readFrozenCells: () => opening.current?.frozen ?? new Set()
   };

@@ -18,7 +18,7 @@ import {
 import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
 
 import {applyControlValue} from '#/controlValues.ts';
-import {FROZEN_NOTICE} from '#/runningRecord.ts';
+import {FROZEN_NOTICE, LOST_NOTICE} from '#/runningRecord.ts';
 import type {TextRunOutput} from '#/textTemplate.ts';
 
 /*
@@ -262,15 +262,21 @@ export function holdForErrors(run: NotebookRun, waitingOnByCell: ReadonlyMap<str
 }
 
 /** An unfinished visit shows a recoverable failure until the author chooses to run that cell. */
-export function holdUnfinishedCells(run: NotebookRun, names: readonly string[]): NotebookRun {
+export function holdUnfinishedCells(
+  run: NotebookRun,
+  names: readonly string[],
+  cause: 'unfinished' | 'frame-lost' = 'unfinished'
+): NotebookRun {
   return names.reduce(
     (held, name) =>
       updateCell(held, name, cell => ({
         ...cell,
-        status: 'failed',
+        status: cause === 'unfinished' ? 'failed' : 'idle',
         startedAtMs: undefined,
-        error: FROZEN_NOTICE,
-        waitingOn: undefined
+        error: cause === 'unfinished' ? FROZEN_NOTICE : LOST_NOTICE,
+        waitingOn: undefined,
+        next: undefined,
+        stop: 'none'
       })),
     run
   );

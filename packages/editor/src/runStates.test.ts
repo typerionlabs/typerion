@@ -4,7 +4,7 @@ import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
 import {describe, expect, test} from 'vitest';
 
 import {deriveDraftReadiness} from '#/draftReadiness.ts';
-import {FROZEN_NOTICE} from '#/runningRecord.ts';
+import {FROZEN_NOTICE, LOST_NOTICE} from '#/runningRecord.ts';
 import {
   applyRuntimeMessage,
   askToStop,
@@ -52,6 +52,23 @@ test('an unfinished visit shows its notice until an explicit run succeeds', () =
   expect(running.cells.get('a')?.status).toBe('running');
   const completed = applyRuntimeMessage(running, finished(1, []));
   expect(completed.cells.get('a')).toMatchObject({status: 'finished', error: undefined});
+});
+
+test('a lost body goes idle with its notice and leaves other cells unchanged', () => {
+  const running = applyRuntimeMessage(applyRuntimeMessage(NO_RUN, started(1)), {
+    channel: CHANNEL,
+    type: 'cell-started',
+    runId: 1,
+    name: 'beside'
+  });
+  const held = holdUnfinishedCells(running, ['a'], 'frame-lost');
+  expect(held.cells.get('a')).toMatchObject({
+    status: 'idle',
+    startedAtMs: undefined,
+    error: LOST_NOTICE,
+    next: undefined
+  });
+  expect(held.cells.get('beside')).toBe(running.cells.get('beside'));
 });
 
 test("a package cost stays on its cell through a rerun that installs nothing, beside the output it doesn't move", () => {

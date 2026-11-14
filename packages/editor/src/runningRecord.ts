@@ -31,6 +31,8 @@ const STUCK_MS = 10_000;
 
 const TAB_ID_BYTES = 16;
 export const FROZEN_NOTICE = "Its last run never finished, so it didn't run.";
+export const LOST_NOTICE =
+  'This cell ran out of memory or stopped answering, so the page restarted without it.';
 
 /*
  * Schemas.

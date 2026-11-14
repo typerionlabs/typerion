@@ -247,7 +247,8 @@ function ReadRunActions({
   readonly canStop: boolean;
   readonly runtime: ReaderRuntime;
 }) {
-  const canRunAgain = run.stop === 'stopped' || run.status === 'failed';
+  const canRunAgain =
+    run.stop === 'stopped' || run.status === 'failed' || (run.status === 'idle' && run.error !== undefined);
   if (!canStop && !canRunAgain) {
     return undefined;
   }

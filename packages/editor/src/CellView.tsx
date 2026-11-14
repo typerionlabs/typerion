@@ -535,7 +535,7 @@ function CellOutput({
   fileWait: string | undefined;
   figure: ReactNode | undefined;
 }) {
-  if (run.status === 'idle') {
+  if (run.status === 'idle' && run.error === undefined) {
     return <p className={outputPlaceholder}>{RUN_HINT}</p>;
   }
   if (fileWait !== undefined) {

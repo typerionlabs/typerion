@@ -3,6 +3,7 @@ import {notebookDataPinsSchema} from '@typerionlabs/format/schemas';
 import * as v from 'valibot';
 
 import {createDataFileServing} from '#/dataFileServing.ts';
+import {watchFrameLiveness} from '#/frameLiveness.ts';
 import {checkOwnsViewFrame, computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
 import {prepareCapturedGraph, retainCapturedGraph} from '#/lib/capturedGraph.ts';
 import type {CapturedGraph} from '#/lib/capturedGraph.ts';
@@ -65,7 +66,15 @@ export type FileAnswer =
 /** An answer to a question the host asked, which goes to that question rather than the page. */
 type AnswerEvent = Extract<
   EnvelopeEvent,
-  {readonly type: 'chart-redrawn' | 'table-page' | 'sql-checked' | 'r-packages-checked' | 'r-answered'}
+  {
+    readonly type:
+      | 'pong'
+      | 'chart-redrawn'
+      | 'table-page'
+      | 'sql-checked'
+      | 'r-packages-checked'
+      | 'r-answered';
+  }
 >;
 
 /**
@@ -355,6 +364,8 @@ export function createRuntimeHost(
      * `unreachable`.
      */
     readonly onLoadChange?: (load: RuntimeLoad) => void;
+    /** Executing frame-thread cells lost with a ready runtime, never worker-lane cells. */
+    readonly onFrameLost?: (names: readonly string[]) => void;
   }
 ): RuntimeHost {
   checkSandboxOrigin(sandboxOrigin, window.location.origin, options.separation ?? 'host');
@@ -383,8 +394,14 @@ export function createRuntimeHost(
   };
   const load = watchRuntimeLoad(options.onLoadChange);
   const runs = createRunTracker();
+  const frameCellsByRun = new Map<number, ReadonlySet<string>>();
   const graphs = new Map<number, CapturedGraph>();
   const forgetUntrackedGraphs = (): void => {
+    for (const runId of frameCellsByRun.keys()) {
+      if (!runs.checkIsInRun(runId, undefined)) {
+        frameCellsByRun.delete(runId);
+      }
+    }
     const waitingRuns = new Set(
       state.waiting.flatMap(message => (message.type === 'run' ? [message.runId] : []))
     );
@@ -418,6 +435,10 @@ export function createRuntimeHost(
   const send = (message: HostMessage): void => {
     frame.contentWindow?.postMessage(message, sandboxOrigin);
   };
+  const liveness = watchFrameLiveness(
+    () => send({channel: RUNTIME_CHANNEL, type: 'ping'}),
+    names => options.onFrameLost?.(names)
+  );
   const fileChoices = createFileChoices(runs.readControls, () => state.isReady, send);
   const dataFiles = createDataFileServing(options.readDataFile, (message, transfer) => {
     frame.contentWindow?.postMessage(message, {targetOrigin: sandboxOrigin, transfer: [...transfer]});
@@ -457,7 +478,7 @@ export function createRuntimeHost(
   const checkIsExpected = (
     message: Exclude<
       RuntimeMessage,
-      {readonly type: 'table-page' | 'sql-checked' | 'r-packages-checked' | 'r-answered'}
+      {readonly type: 'pong' | 'table-page' | 'sql-checked' | 'r-packages-checked' | 'r-answered'}
     >
   ): boolean => {
     if (message.type === 'ready') {
@@ -493,6 +514,7 @@ export function createRuntimeHost(
     forgetUntrackedGraphs();
     dataFiles.retain(runId => runs.checkIsInRun(runId, undefined));
     forgetUntrackedGenerations();
+    liveness.retain((name, runId) => runs.checkIsInRun(runId, name));
   };
   const markRead = (message: RuntimeMessage): void => {
     chartQueries.read(message);
@@ -518,6 +540,21 @@ export function createRuntimeHost(
       const controls = message.controls ?? [];
       runs.setControls(message.name, controls);
       fileChoices.record(message.name, controls);
+    }
+  };
+  const watchFrameRun = (message: RuntimeMessage): void => {
+    if (message.type === 'cell-started') {
+      if (frameCellsByRun.get(message.runId)?.has(message.name)) {
+        liveness.start(message.name, message.runId);
+      }
+      return;
+    }
+    if (
+      message.type === 'cell-finished' ||
+      message.type === 'cell-failed' ||
+      message.type === 'cell-skipped'
+    ) {
+      liveness.end(message.name, message.runId);
     }
   };
   const checkIsCurrentControlBinding = (message: Record<string, unknown>, name: string): boolean => {
@@ -571,6 +608,10 @@ export function createRuntimeHost(
    * @sideEffect Settles the question `message` answers.
    */
   const takeAnswer = (message: EnvelopeEvent): message is AnswerEvent => {
+    if (message.type === 'pong') {
+      liveness.answer();
+      return true;
+    }
     if (message.type === 'chart-redrawn') {
       chartQueries.answer(message);
       return true;
@@ -622,6 +663,7 @@ export function createRuntimeHost(
       return;
     }
     markRead(message);
+    watchFrameRun(message);
     onMessage(message);
   };
   const receiveEnvelope = (envelope: v.InferOutput<typeof runtimeEnvelopeSchema>): void => {
@@ -692,6 +734,12 @@ export function createRuntimeHost(
     chartQueries.reset();
     const cellGenerations = bindRunGenerations(names);
     trackRun(runId, names, graph);
+    frameCellsByRun.set(
+      runId,
+      new Set(
+        executableCells.filter(cell => !('language' in cell) && !('kind' in cell)).map(cell => cell.name)
+      )
+    );
     dataFiles.track(runId, files);
     const message: HostMessage = {
       channel: RUNTIME_CHANNEL,
@@ -1013,6 +1061,7 @@ export function createRuntimeHost(
     },
     dispose: () => {
       load.stop();
+      liveness.stop();
       chartQueries.dispose();
       state.isDisposed = true;
       state.manifest = undefined;

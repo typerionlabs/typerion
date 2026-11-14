@@ -411,6 +411,7 @@ export const rAnswerSchema = v.variant('kind', [
 ]);
 
 export const hostMessageSchema = v.variant('type', [
+  v.strictObject({channel: channelSchema, type: v.literal('ping')}),
   v.pipe(
     v.strictObject({
       channel: channelSchema,
@@ -609,6 +610,7 @@ export const missingPackageSchema = v.strictObject({
 
 export const runtimeMessageSchema = v.variant('type', [
   v.strictObject({channel: channelSchema, type: v.literal('ready')}),
+  v.strictObject({channel: channelSchema, type: v.literal('pong')}),
   v.strictObject({
     channel: channelSchema,
     type: v.literal('cell-started'),

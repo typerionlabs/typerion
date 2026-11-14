@@ -4,8 +4,10 @@ import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
-import {computeFigure} from '#/cellRuntimeView.tsx';
+import {computeFigure, computeViewFrame} from '#/cellRuntimeView.tsx';
 import {IDLE_RUN} from '#/runStates.ts';
+import type {CellRun} from '#/runStates.ts';
+import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 
 /*
  * Constants.
@@ -33,4 +35,19 @@ test("an SVG chart backed by its plotted values offers its data, as a Vega chart
   );
   await userEvent.click(screen.getByRole('button', {name: 'Show data'}));
   await expect.element(screen.getByRole('cell', {name: '3'})).toBeVisible();
+});
+
+test('a lost view stops claiming to load while its body is held idle', async () => {
+  const draw = (run: CellRun) =>
+    computeViewFrame(
+      {name: 'lost', language: 'ts', source: '', shell: {html: '', css: ''}},
+      run,
+      `http://views.localhost:${SANDBOX_PORT}`,
+      0,
+      'loading'
+    )?.(undefined);
+  const screen = await render(draw({...IDLE_RUN, status: 'running'}));
+  await expect.element(screen.getByText('Loading the view…')).toBeVisible();
+  await screen.rerender(draw({...IDLE_RUN, error: 'The frame stopped answering.'}));
+  await expect.element(screen.getByText('Loading the view…')).not.toBeInTheDocument();
 });

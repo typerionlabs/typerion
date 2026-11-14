@@ -62,6 +62,7 @@ export function useNotebookRuntime(
   readonly frameRef: RefObject<HTMLIFrameElement | null>;
   /** Replaces the iframe as well as its host, clearing the browser's failed module cache. */
   readonly frameKey: number;
+  readonly recoveryKey: number;
   readonly restartRuntime: () => Promise<RuntimeHost | undefined>;
   readonly listRef: RefObject<HTMLOListElement | null>;
   readonly queryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
@@ -74,14 +75,7 @@ export function useNotebookRuntime(
   const frameRef = useRef<HTMLIFrameElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
   const runtimeRef = useRef<RuntimeHost | undefined>(undefined);
-  const [frameKey, setFrameKey] = useState(0);
-  const restartingRef = useRef<
-    | {
-        readonly promise: Promise<RuntimeHost | undefined>;
-        readonly resolve: (runtime: RuntimeHost | undefined) => void;
-      }
-    | undefined
-  >(undefined);
+  const {frameKey, restartRuntime, restartingRef} = useRuntimeRestart();
   // Read as a string, so a host that rebuilds its object each render doesn't restart the runtime.
   const packageStoreR = packageStores?.r;
   const runningRecord = useRunningRecord();
@@ -106,6 +100,8 @@ export function useNotebookRuntime(
       runs.receive(message, runtimeKey, retainedRunIds);
     }
   );
+  const {recoveryKey, loseFrame} = useFrameLoss(runtimeRef, runningRecord, restartRuntime);
+  const hearFrameLost = useEffectEvent(loseFrame);
   // The cells on screen. Every cell counts as on screen until the observer first says otherwise.
   const [cellsOnScreen, setCellsOnScreen] = useState<ReadonlySet<string> | undefined>(undefined);
   useEffect(() => {
@@ -123,7 +119,8 @@ export function useNotebookRuntime(
         separation,
         packageStores: packageStoreR === undefined ? undefined : {r: packageStoreR},
         readDataFile: sha256 => readStoredFile(sha256),
-        onLoadChange: load => runs.update(current => applyRuntimeLoad(current, load))
+        onLoadChange: load => runs.update(current => applyRuntimeLoad(current, load)),
+        onFrameLost: names => hearFrameLost(names)
       }
     );
     runtimeRef.current = runtime;
@@ -142,7 +139,7 @@ export function useNotebookRuntime(
       }));
       runtimeRef.current = undefined;
     };
-  }, [sandboxOrigin, separation, packageStoreR, runs, frameKey]);
+  }, [sandboxOrigin, separation, packageStoreR, runs, frameKey, restartingRef]);
 
   // Each presentation owns a different list. The runtime frame and live modules stay in place.
   useEffect(() => {
@@ -160,32 +157,6 @@ export function useNotebookRuntime(
       presentation
     );
   }, [sandboxOrigin, separation, frameKey, presentation]);
-
-  useEffect(
-    () => () => {
-      restartingRef.current?.resolve(undefined);
-      restartingRef.current = undefined;
-    },
-    []
-  );
-
-  /** @sideEffect Mounts a fresh runtime frame and resolves when its host can accept a run. */
-  const restartRuntime = (): Promise<RuntimeHost | undefined> => {
-    const pending = restartingRef.current;
-    if (pending !== undefined) {
-      return pending.promise;
-    }
-    const completion: {resolve?: (runtime: RuntimeHost | undefined) => void} = {};
-    const promise = new Promise<RuntimeHost | undefined>(resolve => {
-      completion.resolve = resolve;
-    });
-    if (completion.resolve === undefined) {
-      throw new Error('A runtime restart promise did not provide its resolver.');
-    }
-    restartingRef.current = {promise, resolve: completion.resolve};
-    setFrameKey(current => current + 1);
-    return promise;
-  };
 
   useRuntimeClock(runs, runtimeRef, cellsOnScreen, frameKey);
 
@@ -205,6 +176,7 @@ export function useNotebookRuntime(
     runtimeRef,
     frameRef,
     frameKey,
+    recoveryKey,
     restartRuntime,
     listRef,
     queryTable,
@@ -219,6 +191,65 @@ export function useNotebookRuntime(
 /*
  * Helpers.
  */
+
+/** @sideEffect Replaces frames and settles pending restarts on connection or unmount. */
+function useRuntimeRestart() {
+  const [frameKey, setFrameKey] = useState(0);
+  const restartingRef = useRef<
+    | {
+        readonly promise: Promise<RuntimeHost | undefined>;
+        readonly resolve: (runtime: RuntimeHost | undefined) => void;
+      }
+    | undefined
+  >(undefined);
+  useEffect(
+    () => () => {
+      restartingRef.current?.resolve(undefined);
+      restartingRef.current = undefined;
+    },
+    []
+  );
+  const restartRuntime = (): Promise<RuntimeHost | undefined> => {
+    const pending = restartingRef.current;
+    if (pending !== undefined) {
+      return pending.promise;
+    }
+    const completion: {resolve?: (runtime: RuntimeHost | undefined) => void} = {};
+    const promise = new Promise<RuntimeHost | undefined>(resolve => {
+      completion.resolve = resolve;
+    });
+    if (completion.resolve === undefined) {
+      throw new Error('A runtime restart promise did not provide its resolver.');
+    }
+    restartingRef.current = {promise, resolve: completion.resolve};
+    setFrameKey(current => current + 1);
+    return promise;
+  };
+  return {
+    frameKey,
+    restartRuntime,
+    restartingRef
+  };
+}
+
+/** @sideEffect Holds lost bodies and replaces their frame before admitting recovery work. */
+function useFrameLoss(
+  runtimeRef: RefObject<RuntimeHost | undefined>,
+  record: RunningSession,
+  restartRuntime: () => Promise<RuntimeHost | undefined>
+): {readonly recoveryKey: number; readonly loseFrame: (names: readonly string[]) => void} {
+  const [recoveryKey, setRecoveryKey] = useState(0);
+  const loseFrame = (names: readonly string[]): void => {
+    record.holdLostCells(names);
+    runtimeRef.current?.dispose();
+    void restartRuntime().then(runtime => {
+      if (runtime !== undefined && runtimeRef.current === runtime) {
+        setRecoveryKey(current => current + 1);
+      }
+    });
+  };
+  return {recoveryKey, loseFrame};
+}
 
 /** @sideEffect Ticks a playing clock only while its cell can be seen. */
 function useRuntimeClock(

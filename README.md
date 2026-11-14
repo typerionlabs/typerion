@@ -1027,6 +1027,13 @@ Press its Run to try it again, or Run all to release every held cell. Records ar
 Closing a tab normally forgets runs shorter than ten seconds. If browser storage is full or refused,
 notebooks still run, but the next visit cannot recover that record.
 
+While a TypeScript, text or data body runs in the runtime frame, the host pings it every 250 ms.
+An unanswered ping past seven seconds holds those executing bodies and their readers out of automatic
+runs, replaces the frame, and runs the rest. Each lost body says “This cell ran out of memory or
+stopped answering, so the page restarted without it.” Its hold also protects the next visit.
+Python, R and SQL run in workers and are not counted as lost frame-thread bodies.
+Hidden tabs suspend the watch, and a delayed first ping starts its own silence deadline.
+
 Quick data edits share one run for the edited cells and their readers. Repairing a misfit value
 resumes requests held by that data.
 

@@ -2,7 +2,7 @@ import {StrictMode, useEffect} from 'react';
 import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 
-import {FROZEN_NOTICE} from '#/runningRecord.ts';
+import {FROZEN_NOTICE, LOST_NOTICE} from '#/runningRecord.ts';
 import {useRunningRecord} from '#/useRunningRecord.ts';
 import type {RunningSession} from '#/useRunningRecord.ts';
 
@@ -57,6 +57,49 @@ test('effect replay retains consumed holds, explicit retry releases them, and re
   runs.receive({channel: 'typerion-runtime', type: 'cell-started', runId: 2, name: 'short'}, 0, new Set());
   await view.unmount();
   expect(localStorage.getItem(runningKey)).toBeNull();
+});
+
+test('a lost body stays held through remount and an explicit Run forgets the stored hold', async () => {
+  const captured: {session?: RunningSession} = {};
+  const capture = (session: RunningSession): void => {
+    captured.session = session;
+  };
+  const first = await render(<RecordPage onReady={capture} />);
+  const session = captured.session!;
+  await session.prepareRun('automatic');
+  session.runs.receive(
+    {channel: 'typerion-runtime', type: 'cell-started', runId: 1, name: 'lost'},
+    0,
+    new Set()
+  );
+  session.holdLostCells(['lost']);
+  expect(session.runs.read().cells.get('lost')).toMatchObject({status: 'idle', error: LOST_NOTICE});
+  await first.unmount();
+  const second = await render(<RecordPage onReady={capture} />);
+  await captured.session!.prepareRun('automatic');
+  expect([...captured.session!.readFrozenCells()]).toEqual(['lost']);
+  await captured.session!.prepareRun(['lost']);
+  await second.unmount();
+  const third = await render(<RecordPage onReady={capture} />);
+  await captured.session!.prepareRun('automatic');
+  expect([...captured.session!.readFrozenCells()]).toEqual([]);
+  await third.unmount();
+});
+
+test('Run forgets this visit’s lost-cell hold before another visit reads it', async () => {
+  const captured: {session?: RunningSession} = {};
+  const capture = (session: RunningSession): void => {
+    captured.session = session;
+  };
+  const first = await render(<RecordPage onReady={capture} />);
+  await captured.session!.prepareRun('automatic');
+  captured.session!.holdLostCells(['retry']);
+  await captured.session!.prepareRun(['retry']);
+  await first.unmount();
+  const next = await render(<RecordPage onReady={capture} />);
+  await captured.session!.prepareRun('automatic');
+  expect([...captured.session!.readFrozenCells()]).toEqual([]);
+  await next.unmount();
 });
 
 /*
