@@ -162,6 +162,7 @@ export default defineConfig({
             provider: playwright(),
             commands: {
               readViewFrame,
+              readDisplayRequests,
               watchPythonPrestart,
               requestPythonPrestartNoise,
               requestPythonPrestartSibling,
@@ -207,6 +208,16 @@ async function readViewFrame({iframe}: BrowserCommandContext, selector: string):
     bodyVisible: await body.isVisible(),
     vegaRectCount: await body.locator('svg .mark-rect.role-mark path').count()
   };
+}
+
+/** @sideEffect Reads native display-frame requests, including child-library fetches. */
+async function readDisplayRequests({page}: BrowserCommandContext, since: number): Promise<readonly string[]> {
+  return (await page.requests())
+    .filter(request => request.timing().startTime >= since)
+    .filter(
+      request => request.url().includes('/display.html') || request.frame().url().includes('/display.html')
+    )
+    .map(request => request.url());
 }
 
 /** @sideEffect Records the selected page's interpreter requests without discarding duplicates. */

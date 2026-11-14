@@ -215,9 +215,15 @@ test('chart gestures turn on picked only, but a manual off survives later gestur
   const query = createQuery();
   const onChange = vi.fn();
   const screen = await render(<Harness query={query} onChange={onChange} />);
+  await expect.element(screen.getByTitle('Figure of cell metals')).toBeInTheDocument();
   const frame = screen.getByTitle('Figure of cell metals').element() as HTMLIFrameElement;
-  frame.srcdoc = `<script>
-    let bindingId;
+  await vi.waitFor(() => {
+    expect(frame.contentDocument?.URL).toBe(frame.src);
+    expect(frame.contentDocument?.readyState).toBe('complete');
+  });
+  const script = frame.contentDocument!.createElement('script');
+  script.textContent = `
+    const bindingId = ${JSON.stringify(CONTROL.bindingId)};
     let revision = 0;
     function send(points) {
       window.parent.postMessage({
@@ -225,18 +231,14 @@ test('chart gestures turn on picked only, but a manual off survives later gestur
         bindingId, revision: ++revision, pick: [{kind: 'points', points}]
       }, ${JSON.stringify(window.location.origin)});
     }
+    requestAnimationFrame(() => send(${JSON.stringify([POINTS[1], POINTS[2]])}));
     window.addEventListener('message', event => {
-      if (event.data.type === 'show-pick') {
-        bindingId = event.data.bindingId;
-        if (revision === 0) {
-          send(${JSON.stringify([POINTS[1], POINTS[2]])});
-        }
-      }
       if (event.data.type === 'chart-data-test-pick') {
         send(event.data.points);
       }
     });
-  </script>`;
+  `;
+  frame.contentDocument!.body.append(script);
   await userEvent.click(screen.getByRole('button', {name: 'Show 2 picked'}));
   await expect.element(screen.getByRole('checkbox', {name: 'Picked only'})).toBeChecked();
   await userEvent.click(screen.getByRole('checkbox', {name: 'Picked only'}), {force: true});

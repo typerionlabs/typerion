@@ -29,6 +29,7 @@ export type PythonPrestartScope = {
 declare module 'vitest/browser' {
   interface BrowserCommands {
     readViewFrame: (selector: string) => Promise<ViewFrameReading>;
+    readDisplayRequests: (since: number) => Promise<readonly string[]>;
     watchPythonPrestart: (coreFiles: readonly string[]) => Promise<PythonPrestartScope>;
     requestPythonPrestartNoise: () => Promise<string>;
     requestPythonPrestartSibling: (url: string) => Promise<void>;

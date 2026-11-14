@@ -26,6 +26,7 @@ import type {CSSProperties, ReactEventHandler, ReactNode, RefObject} from 'react
 
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
+import {createNearScreenObserver} from '#/lib/nearScreen.ts';
 import {useReservedHeight} from '#/useReservedHeight.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -115,9 +116,10 @@ export function DisplayFrame({
 }) {
   const frameDocument = useFrameDocument(sandboxOrigin);
   const {frame, generation, isLoaded, reloadFrame} = frameDocument;
-  const [height, setHeight] = useState<number | undefined>(undefined);
+  const height = useDisplayHeight({frame, sandboxOrigin, generation});
   // A chart's height follows its width alone, so the editor and a reader share one remembered height.
   const figureRef = useReservedHeight({kind: 'display', mode: 'read', cellName}, RESERVED_HEIGHT, height);
+  const isNear = useNearScreenFrame(figureRef);
   const [theme, setTheme] = useState<FrameTheme | undefined>(undefined);
   const redrawReport = useChartRedraw({
     frame,
@@ -138,22 +140,6 @@ export function DisplayFrame({
   });
 
   useEffect(() => subscribeToFrameTheme(setTheme), []);
-
-  useEffect(() => {
-    if (frame === null) {
-      return undefined;
-    }
-    const stopHeight = listenForFrameHeight(frame, sandboxOrigin, (reported, {isPending}) => {
-      // A box with a height keeps it while the frame draws, such as while a chart library loads, so it
-      // doesn't shrink to the empty frame and grow back.
-      setHeight(current => (isPending && current !== undefined ? current : reported));
-    });
-    const stopShortcuts = listenForFrameShortcuts(frame, sandboxOrigin);
-    return () => {
-      stopHeight();
-      stopShortcuts();
-    };
-  }, [frame, sandboxOrigin, generation]);
 
   useEffect(() => {
     if (isLoaded && frame !== null) {
@@ -194,12 +180,13 @@ export function DisplayFrame({
   }
   return (
     <>
-      <figure ref={figureRef} className={figure} {...HELD_OUTPUT}>
+      <figure ref={figureRef} className={figure} data-pending={height === undefined} {...HELD_OUTPUT}>
         <FrameContent
           cellName={cellName}
           frameDocument={frameDocument}
           frameKey={`${sandboxOrigin}:${generation}`}
           height={height}
+          isNear={isNear}
         />
       </figure>
       {renderFoot(zoom)}
@@ -211,18 +198,20 @@ function FrameContent({
   cellName,
   frameDocument,
   frameKey,
-  height
+  height,
+  isNear
 }: {
   cellName: string;
   frameDocument: ReturnType<typeof useFrameDocument>;
   frameKey: string;
   height: number | undefined;
+  isNear: boolean;
 }) {
   const {frameUrl, mountFrame, acknowledgeLoad} = frameDocument;
   const frameStyle = {'--frame-height': height === undefined ? undefined : `${height}px`} as CSSProperties;
   return (
     <>
-      {frameUrl !== undefined && (
+      {isNear && frameUrl !== undefined && (
         <iframe
           key={frameKey}
           ref={mountFrame}
@@ -248,7 +237,12 @@ function FrameContent({
  */
 
 /** The figure runs edge to edge in the output column, its frame stretched to the figure's width. */
-const figure = css({...heldOutputStyles, display: 'grid', marginInline: '-output'});
+const figure = css({
+  ...heldOutputStyles,
+  display: 'grid',
+  marginInline: '-output',
+  '&[data-pending="true"]': {minHeight: 'var(--reserved-frame-height, 0px)'}
+});
 
 const frameBox = css({
   display: 'block',
@@ -284,6 +278,51 @@ const problem = css({
 /*
  * Helpers.
  */
+
+/** @sideEffect Admits a frame once its box reaches the reader, retaining it on later scrolls. */
+function useNearScreenFrame(boxRef: RefObject<HTMLElement | null>): boolean {
+  const [isNear, setIsNear] = useState(false);
+  useEffect(() => {
+    const box = boxRef.current;
+    if (box === null) {
+      return undefined;
+    }
+    const observer = createNearScreenObserver(box.ownerDocument, () => setIsNear(true));
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [boxRef]);
+  return isNear;
+}
+
+/** @sideEffect Follows settled figure heights and relays the mounted frame's shortcuts. */
+function useDisplayHeight({
+  frame,
+  sandboxOrigin,
+  generation
+}: {
+  readonly frame: HTMLIFrameElement | null;
+  readonly sandboxOrigin: string;
+  readonly generation: number;
+}): number | undefined {
+  const [height, setHeight] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    if (frame === null) {
+      return undefined;
+    }
+    const stopHeight = listenForFrameHeight(frame, sandboxOrigin, (reported, {isPending}) => {
+      // Only a drawn figure replaces the remembered box and becomes the next visit's height.
+      if (!isPending) {
+        setHeight(reported);
+      }
+    });
+    const stopShortcuts = listenForFrameShortcuts(frame, sandboxOrigin);
+    return () => {
+      stopHeight();
+      stopShortcuts();
+    };
+  }, [frame, sandboxOrigin, generation]);
+  return height;
+}
 
 /** @sideEffect Retains only the current live figure's successful redraw and frame listener. */
 function useChartRedraw({

@@ -2,13 +2,14 @@ import '#/index.css';
 import type * as Runtime from '@typerionlabs/runtime';
 import {Button} from '@typerionlabs/ui';
 import {useState} from 'react';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {commands, userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
+import {createDeferred} from '#/async.fixture.ts';
 import {DisplayFrame} from '#/DisplayFrame.tsx';
-import {rememberFrameHeight} from '#/lib/frameHeights.ts';
+import {readFrameHeight, rememberFrameHeight} from '#/lib/frameHeights.ts';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 
@@ -53,6 +54,9 @@ chart({$schema: 'https://vega.github.io/schema/vega-lite/v6.json', mark: 'no-suc
 /** The first check loads the checker, and the chart its library from the CDN, which outlasts the default. */
 const LOAD_TIMEOUT_MS = 30_000;
 
+const OFF_SCREEN_PX = 10_000;
+const LOOK_AHEAD_PX = 200;
+const REMEMBERED_HEIGHT = 333;
 const TEST_TIMEOUT_MS = 60_000;
 
 const BAD_REPLACEMENT: Runtime.FigureValue = {
@@ -180,11 +184,109 @@ test('a figure opens at the height it last drew at here, with its loading line i
   const figure = second.container.querySelector('figure');
   await expect.element(second.getByText('Loading the figure…')).toBeVisible();
   await vi.waitFor(() => expect(figure?.getBoundingClientRect().height).toBe(333));
+  await expect.element(second.getByTitle('Figure of cell sketch')).toBeInTheDocument();
   expect(second.getByTitle('Figure of cell sketch').element().getBoundingClientRect().height).toBe(333);
+  const current = second.getByTitle('Figure of cell sketch').element() as HTMLIFrameElement;
+  await reportHeight(current, {height: 24, isPending: true});
+  await settleViewport();
+  expect(current.getBoundingClientRect().height).toBe(REMEMBERED_HEIGHT);
+  expect(
+    readFrameHeight({
+      kind: 'display',
+      mode: 'read',
+      page: window.location.pathname,
+      cellName: 'sketch',
+      columnWidth
+    })
+  ).toBe(REMEMBERED_HEIGHT);
+  await reportHeight(current, {height: 200, isPending: false});
+  await vi.waitFor(() => expect(current.getBoundingClientRect().height).toBe(200));
+  expect(
+    readFrameHeight({
+      kind: 'display',
+      mode: 'read',
+      page: window.location.pathname,
+      cellName: 'sketch',
+      columnWidth
+    })
+  ).toBe(200);
+});
+
+test('an off-screen figure reserves its height without a frame until its box nears the screen', async () => {
+  localStorage.clear();
+  onTestFinished(() => window.scrollTo(0, 0));
+  const requestStart = Date.now();
+  const content = (
+    <div style={{paddingTop: OFF_SCREEN_PX, paddingBottom: OFF_SCREEN_PX}}>
+      <DisplayFrame
+        cellName="deferred"
+        sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
+        display={VALID_REPLACEMENT}
+        picking={undefined}
+        renderFoot={() => undefined}
+      />
+    </div>
+  );
+  const first = await render(content);
+  const columnWidth = first.container.querySelector('figure')!.clientWidth;
+  await first.unmount();
+  rememberFrameHeight(
+    {kind: 'display', mode: 'read', page: window.location.pathname, cellName: 'deferred', columnWidth},
+    REMEMBERED_HEIGHT
+  );
+  const screen = await render(content);
+  const figure = screen.container.querySelector('figure')!;
+  await settleViewport();
+  expect(screen.getByTitle('Figure of cell deferred').query()).toBeNull();
+  expect(figure.getBoundingClientRect().height).toBe(REMEMBERED_HEIGHT);
+  expect(await commands.readDisplayRequests(requestStart)).toEqual([]);
+  window.scrollTo(
+    0,
+    figure.getBoundingClientRect().top + window.scrollY - window.innerHeight - LOOK_AHEAD_PX
+  );
+  const frame = screen.getByTitle('Figure of cell deferred');
+  await expect.element(frame).toBeInTheDocument();
+  expect(figure.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+  expect(frame.element().getBoundingClientRect().height).toBe(REMEMBERED_HEIGHT);
+  await expect
+    .poll(() => commands.readViewFrame(frame.selector), {timeout: LOAD_TIMEOUT_MS})
+    .toMatchObject({vegaRectCount: 2});
+  expect(await commands.readDisplayRequests(requestStart)).toContainEqual(
+    expect.stringContaining('/display.html')
+  );
+  await waitForHeight(frame);
+  const drawn = frame.element();
+  window.scrollTo(0, 0);
+  await settleViewport();
+  expect(frame.element()).toBe(drawn);
+});
+
+test('a first-visit figure grows without moving the content above it', async () => {
+  localStorage.clear();
+  const screen = await render(
+    <>
+      <p>Above the figure</p>
+      <DisplayFrame
+        cellName="first-visit"
+        sandboxOrigin={window.location.origin}
+        display={VALID_REPLACEMENT}
+        picking={undefined}
+        renderFoot={() => undefined}
+      />
+    </>
+  );
+  const anchor = screen.getByText('Above the figure').element();
+  const before = anchor.getBoundingClientRect().toJSON();
+  const frame = screen.getByTitle('Figure of cell first-visit');
+  await expect.element(frame).toBeInTheDocument();
+  await reportHeight(frame.element() as HTMLIFrameElement, {height: 500, isPending: false});
+  await vi.waitFor(() => expect(frame.element().getBoundingClientRect().height).toBe(500));
+  expect(anchor.getBoundingClientRect().toJSON()).toEqual(before);
 });
 
 test('an unchanged figure result keeps the existing drawing’s Reset zoom', async () => {
   const screen = await render(<ReusableFigure />);
+  await expect.element(screen.getByTitle('Figure of cell reused')).toBeInTheDocument();
   const frame = screen.getByTitle('Figure of cell reused').element() as HTMLIFrameElement;
   await vi.waitFor(() => {
     expect(frame.contentDocument?.URL).toBe(frame.src);
@@ -303,4 +405,30 @@ function ReplacedZoomFigure() {
 
 async function redrawZoomFigure(): Promise<Runtime.ChartRedraw> {
   return ZOOM_REDRAW;
+}
+
+/** @sideEffect Waits for native intersection delivery after layout. */
+async function settleViewport(): Promise<void> {
+  const {promise, resolve} = createDeferred<void>();
+  requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  await promise;
+}
+
+/** @sideEffect Sends a native height message from the same-origin report frame. */
+async function reportHeight(
+  frame: HTMLIFrameElement,
+  report: {height: number; isPending: boolean}
+): Promise<void> {
+  await vi.waitFor(() => {
+    expect(frame.contentDocument?.URL).toBe(frame.src);
+    expect(frame.contentDocument?.readyState).toBe('complete');
+  });
+  const document = frame.contentDocument!;
+  const script = document.createElement('script');
+  script.textContent = `parent.postMessage(${JSON.stringify({
+    channel: 'typerion-runtime',
+    type: 'view-size',
+    ...report
+  })}, ${JSON.stringify(window.location.origin)})`;
+  document.body.append(script);
 }

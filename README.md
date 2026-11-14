@@ -144,8 +144,11 @@ mounted, an editor keeps its document and undo history when scrolled away.
 Drafts prepare Markdown before the notebook first appears, so raw source never changes its opening
 height as it becomes prose. Editable headings use intrinsic text sizing to keep the same fractional
 geometry as Preview. Empty outputs reserve their text line during a run.
-Returning views reuse their remembered height while the sandbox loads at the same column width.
-New runtime output can still change a cell's height when no previous drawing is available.
+Returning views and figures reuse their remembered height while the sandbox loads at the same column
+width. Figure frames load their libraries only when their box nears the viewport, then stay mounted
+when scrolled away. Only a drawn figure updates its remembered height, never a pending loading report.
+Core has no recorded frame sizings. New runtime output can still change a cell's height when no previous
+drawing is available, without moving the content above it.
 
 `createBrowserStore` from `@typerionlabs/editor/app` also exposes `importAt(id, text)`, an insert-only
 import that keeps the exact source and supplied id. IDs are 16 characters drawn from lowercase letters
