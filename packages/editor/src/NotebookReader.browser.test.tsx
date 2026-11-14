@@ -13,6 +13,7 @@ import {NotebookReader} from '#/NotebookReader.tsx';
 import type {ReaderBrowser} from '#/NotebookReader.tsx';
 import {NEWER_PAGE, READER_PAGE_VERSION} from '#/readerPage.ts';
 import {prepareNotebookReader} from '#/readerPreparation.ts';
+import {FROZEN_NOTICE} from '#/runningRecord.ts';
 import {expectViewFrameText} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import type {NotebookReaderSource} from '#/types/reader.ts';
@@ -50,6 +51,35 @@ const LONG_PROSE = Array.from({length: 120}, (_, index) => `Paragraph ${index}: 
 /*
  * Tests.
  */
+
+test(
+  'a reader holds a previous unfinished run and its readers until Run is pressed',
+  async () => {
+    const source = await prepare(
+      [
+        '```ts {#stuck}\nexport const answer = 42;\n```',
+        "```ts {#after}\nimport {answer} from 'cell:stuck';\nexport const after = answer + 1;\n```",
+        '```ts {#beside}\nexport const beside = 7;\n```'
+      ].join('\n\n')
+    );
+    localStorage.setItem(
+      `typerion:running:${encodeURIComponent(location.pathname)}:gone`,
+      JSON.stringify({cells: ['stuck'], stamp: 0})
+    );
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="pageEdge" />
+    );
+    await expect.element(screen.getByText(FROZEN_NOTICE, {exact: true})).toBeVisible();
+    await waitForValue('beside', 'beside', '7');
+    expect(readValue('stuck', 'answer')).toBeUndefined();
+    expect(readValue('after', 'after')).toBeUndefined();
+    await userEvent.click(screen.getByRole('button', {name: 'Run cell stuck', exact: true}));
+    await waitForValue('after', 'after', '43');
+    expect(readValue('stuck', 'answer')).toBe('42');
+    await expect.element(screen.getByText(FROZEN_NOTICE, {exact: true})).not.toBeInTheDocument();
+  },
+  TEST_TIMEOUT_MS
+);
 
 test(
   'a provider-free reader reacts in prepared prose and its native iframe, and retains the control on retry',

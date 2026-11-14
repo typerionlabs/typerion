@@ -129,6 +129,36 @@ export function listCellsEditedSince(
   return [...lastEditByCell].flatMap(([cellName, count]) => (count > startedAt ? [cellName] : []));
 }
 
+/** Retains unfinished owners and their readers without discarding the complete manifest. */
+export function holdFrozenRuns(plan: RunAdmission, frozen: ReadonlySet<string>): RunAdmission {
+  if (frozen.size === 0) {
+    return plan;
+  }
+  const order = plan.cells.map(cell => cell.name);
+  const reads = new Map(plan.cells.map(cell => [cell.name, listCellReads(cell)]));
+  const readImports = (name: string): readonly string[] => reads.get(name) ?? [];
+  const stopped = new Set([...plan.satOut, ...order.filter(name => frozen.has(name))]);
+  const sittingOut = collectClosure([...stopped], name =>
+    order.filter(candidate => readImports(candidate).includes(name))
+  );
+  const waitingOnByCell = new Map(plan.waitingOnByCell);
+  for (const name of sittingOut) {
+    if (stopped.has(name)) {
+      continue;
+    }
+    const blocker = findNearestStopped(name, order, readImports, stopped);
+    if (blocker !== undefined) {
+      waitingOnByCell.set(name, blocker);
+    }
+  }
+  return {
+    ...plan,
+    executed: plan.executed.filter(name => !sittingOut.has(name)),
+    satOut: order.filter(name => sittingOut.has(name)),
+    waitingOnByCell
+  };
+}
+
 function listUpwardImports(notebook: Notebook, problems: readonly CompileProblem[]): readonly string[] {
   const names = new Set(
     problems.flatMap(problem =>

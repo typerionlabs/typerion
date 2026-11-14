@@ -60,7 +60,7 @@ import {
   runReaderProgram
 } from '#/readerSession.ts';
 import {useRPackageProblems} from '#/rPackageChecks.ts';
-import {listCellsEditedSince, planRun} from '#/runPlan.ts';
+import {holdFrozenRuns, listCellsEditedSince, planRun} from '#/runPlan.ts';
 import type {RunAdmission, RunPlan, RunTargets} from '#/runPlan.ts';
 import {askToStop, holdForErrors, readPlannedSignatures} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
@@ -620,7 +620,11 @@ export function NotebookView({
     const reason = computeBlockedReason(plan, runtime);
     const active = checking.running ?? request;
     retainDataHeldTargets(checking, checked.notebook, plan, active);
-    const admission = readRunAdmission(plan);
+    const admitted = readRunAdmission(plan);
+    const admission =
+      admitted === undefined
+        ? undefined
+        : holdFrozenRuns(admitted, runtimeSession.runningRecord.readFrozenCells());
     let reportedReason = reason;
     if (admission !== undefined && runtime !== undefined) {
       const runId = startAdmittedRun(checked, admission, sources, active, runtime);
@@ -693,13 +697,18 @@ export function NotebookView({
   };
 
   /** A cell press replaces its changed inputs and readers. Run all deliberately replaces every body. */
-  const runNotebook = (
+  const runNotebook = async (
     pressedIn: string | undefined,
     trigger: RunTrigger,
     targets: readonly string[] = NO_AUTOMATIC_TARGETS
   ): Promise<void> => {
     const checking = checkingRef.current;
     const {openings} = checking;
+    const choice = pressedIn === undefined ? 'every cell' : [pressedIn];
+    await runtimeSession.runningRecord.prepareRun(trigger === 'press' ? choice : 'automatic');
+    if (!checking.isOpen || checking.openings !== openings) {
+      return;
+    }
     const wasPreparing = checking.running !== undefined;
     const promise = requestNotebookRun(
       checking,

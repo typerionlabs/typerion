@@ -18,6 +18,7 @@ import {
 import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
 
 import {applyControlValue} from '#/controlValues.ts';
+import {FROZEN_NOTICE} from '#/runningRecord.ts';
 import type {TextRunOutput} from '#/textTemplate.ts';
 
 /*
@@ -256,6 +257,21 @@ export function forgetRunSignatures(run: NotebookRun, names: readonly string[]):
 export function holdForErrors(run: NotebookRun, waitingOnByCell: ReadonlyMap<string, string>): NotebookRun {
   return [...waitingOnByCell].reduce(
     (held, [cellName, waitingOn]) => updateCell(held, cellName, cell => ({...cell, waitingOn})),
+    run
+  );
+}
+
+/** An unfinished visit shows a recoverable failure until the author chooses to run that cell. */
+export function holdUnfinishedCells(run: NotebookRun, names: readonly string[]): NotebookRun {
+  return names.reduce(
+    (held, name) =>
+      updateCell(held, name, cell => ({
+        ...cell,
+        status: 'failed',
+        startedAtMs: undefined,
+        error: FROZEN_NOTICE,
+        waitingOn: undefined
+      })),
     run
   );
 }

@@ -4,7 +4,7 @@ import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {expect, test} from 'vitest';
 
-import {listCellsEditedSince, planRun} from '#/runPlan.ts';
+import {holdFrozenRuns, listCellsEditedSince, planRun} from '#/runPlan.ts';
 
 /*
  * Types.
@@ -536,6 +536,38 @@ test('a Run of a cell nothing else reads, with every cell as it last ran, plans 
   });
 
   expect(plan).toMatchObject({kind: 'run', executed: ['apart']});
+});
+
+test('an unfinished cell and its transitive readers sit out while independent cells run', () => {
+  const plan = planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell');
+  if (plan.kind !== 'run') {
+    throw new Error('The complete fixture must build.');
+  }
+  const held = holdFrozenRuns(plan, new Set(['upper', 'removed']));
+  expect(held.executed).toEqual(['top', 'apart', 'stars', 'reads-stars']);
+  expect(held.satOut).toEqual(['upper', 'edited', 'down']);
+  expect(held.waitingOnByCell).toEqual(
+    new Map([
+      ['edited', 'upper'],
+      ['down', 'upper']
+    ])
+  );
+});
+
+test('frozen holds preserve error holds and permit a complete zero-body admission', () => {
+  const plan = planRun(
+    checkWith(CHAIN_JAVASCRIPT, [describeError('stars', 'data-misfit')]),
+    CHAIN,
+    'captured',
+    'every cell'
+  );
+  if (plan.kind !== 'run') {
+    throw new Error('Independent cells must remain runnable.');
+  }
+  const held = holdFrozenRuns(plan, new Set(['top', 'apart']));
+  expect(held.executed).toEqual([]);
+  expect(held.satOut).toEqual(CHAIN.cells.map(cell => cell.name));
+  expect(held.waitingOnByCell.get('reads-stars')).toBe('stars');
 });
 
 test('a cell with a type error and a data cell with misfit values sit out with their readers, which wait on them', () => {

@@ -991,6 +991,13 @@ Readers keep their last output and show `Waiting on <cell>`, shortened to `Held`
 stopped input in notebook order. Execution after repair clears the wait. Notebook-wide errors still
 block the run. Published reader builds and the CLI refuse any run-stopping error.
 
+The browser records cells while they execute, renewing their stamp every two seconds. On the next
+visit to the same notebook path, a stale stamp or released tab lock holds unfinished cells and their
+readers out of automatic runs. The held cell says “Its last run never finished, so it didn't run.”
+Press its Run to try it again, or Run all to release every held cell. Records are consumed once.
+Closing a tab normally forgets runs shorter than ten seconds. If browser storage is full or refused,
+notebooks still run, but the next visit cannot recover that record.
+
 Quick data edits share one run for the edited cells and their readers. Repairing a misfit value
 resumes requests held by that data.
 

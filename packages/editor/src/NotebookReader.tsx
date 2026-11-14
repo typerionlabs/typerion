@@ -8,6 +8,8 @@ import {NotebookArticle} from '#/NotebookArticle.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
 import {NEWER_PAGE, READER_PAGE_VERSION, UNREADABLE_PAGE} from '#/readerPage.ts';
 import {restoreReaderState, runReaderProgram} from '#/readerSession.ts';
+import {holdFrozenRuns} from '#/runPlan.ts';
+import {holdForErrors} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
 import type {TextMarks} from '#/textTemplate.ts';
 import type {
@@ -139,13 +141,29 @@ function ReaderSession({
   const lookups = readReaderLookups(source);
 
   /** @sideEffect Admits the complete build and associates its exact prose expressions with the run. */
-  const runProgram = (admission: 'near' | 'all'): void => {
+  const runProgram = async (admission: 'near' | 'all'): Promise<void> => {
     const runtime = runtimeRef.current;
     if (runtime === undefined) {
       throw new Error('The notebook runtime is unavailable.');
     }
+    await session.runningRecord.prepareRun(admission === 'all' ? 'every cell' : 'automatic');
+    if (runtime !== runtimeRef.current) {
+      return;
+    }
     const restore = admitted.current?.runtime === runtime ? NO_RESTORED_CELLS : 'all';
     const program = restoreReaderState(runtime, source.program.cells, runs.read(), restore);
+    const plan = holdFrozenRuns(
+      {
+        cells: program,
+        moduleUrlByPackage: lookups.moduleUrlByPackage,
+        imports: source.program.imports,
+        executed: program.map(cell => cell.name),
+        satOut: [],
+        waitingOnByCell: new Map(),
+        signatureByCell: new Map()
+      },
+      session.runningRecord.readFrozenCells()
+    );
     const nextRunId = runReaderProgram(
       session,
       program,
@@ -154,19 +172,18 @@ function ReaderSession({
       admission,
       source.program.imports,
       sandboxOrigin,
-      source.page.files
+      source.page.files,
+      plan.satOut
     );
     if (nextRunId === undefined) {
       return;
     }
-    const names = new Set<string>();
-    for (const cell of program) {
-      names.add(cell.name);
-    }
+    runs.update(current => holdForErrors(current, plan.waitingOnByCell));
+    const names = new Set(plan.executed);
     admitted.current = {runtime, names};
     setRunId(nextRunId);
   };
-  const startReader = useEffectEvent(() => runProgram('near'));
+  const startReader = useEffectEvent(() => void runProgram('near'));
   useEffect(() => {
     startReader();
   }, [frameKey]);
@@ -182,7 +199,7 @@ function ReaderSession({
         current.runtime.startCells([cellName]);
       }
     },
-    onRunCell: () => runProgram('all'),
+    onRunCell: () => void runProgram('all'),
     onStopCell,
     onControlChange,
     onQueryTable: queryTable,

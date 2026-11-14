@@ -4,10 +4,12 @@ import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
 import {describe, expect, test} from 'vitest';
 
 import {deriveDraftReadiness} from '#/draftReadiness.ts';
+import {FROZEN_NOTICE} from '#/runningRecord.ts';
 import {
   applyRuntimeMessage,
   askToStop,
   holdForErrors,
+  holdUnfinishedCells,
   NO_RUN,
   pickTableMatch,
   pickTableRows,
@@ -42,6 +44,15 @@ const TEXT: ControlDescriptor = {
 /*
  * Tests.
  */
+
+test('an unfinished visit shows its notice until an explicit run succeeds', () => {
+  const held = holdUnfinishedCells(NO_RUN, ['a']);
+  expect(held.cells.get('a')).toMatchObject({status: 'failed', error: FROZEN_NOTICE});
+  const running = applyRuntimeMessage(held, started(1));
+  expect(running.cells.get('a')?.status).toBe('running');
+  const completed = applyRuntimeMessage(running, finished(1, []));
+  expect(completed.cells.get('a')).toMatchObject({status: 'finished', error: undefined});
+});
 
 test("a package cost stays on its cell through a rerun that installs nothing, beside the output it doesn't move", () => {
   const cost: RuntimeMessage = {

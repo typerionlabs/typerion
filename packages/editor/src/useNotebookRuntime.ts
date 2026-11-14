@@ -21,10 +21,12 @@ import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
 import type {PinningPage} from '#/lib/pinInstalledPackages.ts';
 import {changeReaderControl, matchRows, pickRows} from '#/readerSession.ts';
 import {applyRuntimeLoad, askToStop, NO_RUN} from '#/runStates.ts';
-import {createRunStore, useRunValue} from '#/runStore.ts';
+import {useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 import type {NotebookMode} from '#/types/chrome.ts';
 import type {ReaderRuntime} from '#/types/reader.ts';
+import {useRunningRecord} from '#/useRunningRecord.ts';
+import type {RunningSession} from '#/useRunningRecord.ts';
 
 /*
  * Types.
@@ -55,6 +57,7 @@ export function useNotebookRuntime(
   pinningPage?: PinningPage
 ): {
   readonly runs: RunStore;
+  readonly runningRecord: RunningSession;
   readonly runtimeRef: RefObject<RuntimeHost | undefined>;
   readonly frameRef: RefObject<HTMLIFrameElement | null>;
   /** Replaces the iframe as well as its host, clearing the browser's failed module cache. */
@@ -81,7 +84,8 @@ export function useNotebookRuntime(
   >(undefined);
   // Read as a string, so a host that rebuilds its object each render doesn't restart the runtime.
   const packageStoreR = packageStores?.r;
-  const [runs] = useState(createRunStore);
+  const runningRecord = useRunningRecord();
+  const {runs} = runningRecord;
   // A table asks again only when its inputs change, including after the runtime is replaced.
   const [queryTable] = useState(
     () =>
@@ -196,6 +200,7 @@ export function useNotebookRuntime(
   const onMatchRows: ReaderRuntime['onMatchRows'] = (cellName, match) =>
     matchRows(runtimeRef.current, runs, cellName, match);
   return {
+    runningRecord,
     runs,
     runtimeRef,
     frameRef,
