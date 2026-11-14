@@ -14,6 +14,41 @@ const MAP: SvgPickMap = {
   x: {kind: 'continuous', domain: [0, 10], range: [40, 620], scale: 'linear'}
 };
 
+const SERIES_MAP = {
+  box: {left: 20, top: 20, width: 220, height: 100},
+  legend: {
+    categories: ['Dry', 'Wet'],
+    colors: ['#336699', '#996633'],
+    extent: 'box'
+  }
+} as const satisfies SvgPickMap;
+
+const SERIES_PICK = {
+  controlId: 0,
+  bindingId: 'weather',
+  channels: ['color'],
+  axes: [
+    {
+      kind: 'category',
+      channel: 'color',
+      title: 'Kind',
+      categories: ['Wet', 'Dry'],
+      colors: ['#996633', '#336699'],
+      isOrdered: false
+    }
+  ]
+} as const;
+
+const SERIES_MARKUP = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240" style="display:block">
+  <rect data-series="wet" x="30" y="30" width="60" height="80" fill="#996633"/>
+  <rect data-series="dry" x="130" y="30" width="60" height="80" fill="#336699"/>
+  <text x="35" y="60">Wet</text>
+  <rect data-key="dry" x="30" y="150" width="20" height="30" fill="#336699"/>
+  <text data-legend="dry" x="60" y="170">Dry</text>
+  <circle data-key="wet" cx="250" cy="165" r="5" fill="#996633"/>
+  <text data-legend="wet" x="270" y="170">Wet</text>
+</svg>`;
+
 /*
  * Tests.
  */
@@ -91,4 +126,183 @@ describe('attachSvgPicking', () => {
       root.remove();
     }
   });
+
+  test('a click picks the whole bin rather than a zero-width numeric selection', () => {
+    const root = createSvgRoot(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" style="display:block"></svg>'
+    );
+    const map: SvgPickMap = {
+      box: MAP.box,
+      x: {
+        kind: 'continuous',
+        domain: [0, 10],
+        range: [40, 620],
+        scale: 'linear',
+        bins: {edges: [0, 2, 5, 10], closed: 'start'}
+      }
+    };
+    const onPick = vi.fn<(pick: readonly ChartPickPart[]) => void>();
+    const picking = attachSvgPicking(
+      root,
+      map,
+      {
+        controlId: 0,
+        bindingId: 'bins',
+        channels: ['x'],
+        axes: [{kind: 'number', channel: 'x', title: 'Value', extent: [0, 10]}]
+      },
+      onPick,
+      () => undefined
+    );
+    try {
+      clickSvg(root, [214, 200]);
+      expect(onPick).toHaveBeenLastCalledWith([{kind: 'range', range: [2, 5], open: 'end'}]);
+    } finally {
+      picking.dispose();
+      root.remove();
+    }
+  });
+
+  test('a second shared-axis panel reads its own coordinates and mirrors the selection in both panels', () => {
+    const root = createSvgRoot(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240" viewBox="0 0 400 240" style="display:block"></svg>'
+    );
+    const map: SvgPickMap = {
+      box: {left: 10, top: 10, width: 150, height: 100},
+      x: {kind: 'continuous', domain: [0, 10], range: [10, 160], scale: 'linear'},
+      panels: [{left: 220, top: 10, width: 150, height: 100}]
+    };
+    const onPick = vi.fn<(pick: readonly ChartPickPart[]) => void>();
+    const picking = attachSvgPicking(
+      root,
+      map,
+      {
+        controlId: 0,
+        bindingId: 'panels',
+        channels: ['x'],
+        axes: [{kind: 'number', channel: 'x', title: 'Value', extent: [0, 10]}]
+      },
+      onPick,
+      () => undefined
+    );
+    try {
+      dragSvg(root, [250, 50], [280, 50]);
+      expect(onPick).toHaveBeenLastCalledWith([{kind: 'range', range: [2, 4]}]);
+      const boxes = [...root.querySelectorAll<HTMLElement>('[data-pick-box]')].map(element => {
+        const box = element.getBoundingClientRect();
+        return {left: box.left, top: box.top, width: box.width, height: box.height};
+      });
+      expect(boxes).toEqual([
+        {left: 40, top: 10, width: 30, height: 100},
+        {left: 250, top: 10, width: 30, height: 100}
+      ]);
+    } finally {
+      picking.dispose();
+      root.remove();
+    }
+  });
+
+  test('drawn labels, tall keys and filled marks retain category identity and retire on disposal', () => {
+    const root = createSvgRoot(SERIES_MARKUP);
+    const onPick = vi.fn<(pick: readonly ChartPickPart[]) => void>();
+    const picking = attachSvgPicking(root, SERIES_MAP, SERIES_PICK, onPick, () => undefined);
+    try {
+      clickSvg(root, readSvgCentre(root, '[data-legend="dry"]'));
+      expect(onPick).toHaveBeenLastCalledWith([{kind: 'categories', categories: ['Dry']}]);
+      clickSvg(root, readSvgCentre(root, '[data-key="dry"]'));
+      expect(onPick).toHaveBeenLastCalledWith([{kind: 'all'}]);
+      clickSvg(root, readSvgCentre(root, '[data-series="wet"]'));
+      expect(onPick).toHaveBeenLastCalledWith([{kind: 'categories', categories: ['Wet']}]);
+      picking.dispose();
+      onPick.mockClear();
+      clickSvg(root, readSvgCentre(root, '[data-legend="dry"]'));
+      expect(onPick).not.toHaveBeenCalled();
+    } finally {
+      picking.dispose();
+      root.remove();
+    }
+  });
+
+  test('text-only legends select their labels without guessing a filled mark category', () => {
+    const root = createSvgRoot(SERIES_MARKUP);
+    const map = {...SERIES_MAP, legend: {...SERIES_MAP.legend, colors: []}};
+    const onPick = vi.fn<(pick: readonly ChartPickPart[]) => void>();
+    const picking = attachSvgPicking(root, map, SERIES_PICK, onPick, () => undefined);
+    try {
+      clickSvg(root, readSvgCentre(root, '[data-legend="dry"]'));
+      expect(onPick).toHaveBeenLastCalledWith([{kind: 'categories', categories: ['Dry']}]);
+      onPick.mockClear();
+      clickSvg(root, readSvgCentre(root, '[data-series="wet"]'));
+      expect(onPick).not.toHaveBeenCalled();
+    } finally {
+      picking.dispose();
+      root.remove();
+    }
+  });
+
+  test.each([
+    {extent: 'box', from: [235, 110], to: [260, 180], expected: [{kind: 'all'}]},
+    {
+      extent: 'across',
+      from: [40, 115],
+      to: [60, 118],
+      expected: [{kind: 'categories', categories: ['Wet']}]
+    }
+  ] as const)(
+    '$extent series dragging excludes legend keys and uses the drawn marks',
+    ({extent, from, to, expected}) => {
+      const root = createSvgRoot(SERIES_MARKUP);
+      const map = {...SERIES_MAP, legend: {...SERIES_MAP.legend, extent}};
+      const onPick = vi.fn<(pick: readonly ChartPickPart[]) => void>();
+      const picking = attachSvgPicking(root, map, SERIES_PICK, onPick, () => undefined);
+      try {
+        picking.show([{kind: 'categories', categories: ['Dry']}]);
+        dragSvg(root, from, to);
+        expect(onPick).toHaveBeenLastCalledWith(expected);
+      } finally {
+        picking.dispose();
+        root.remove();
+      }
+    }
+  );
 });
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Appends an authored SVG fixture to the document. */
+function createSvgRoot(markup: string): HTMLElement {
+  const root = document.createElement('div');
+  root.style.cssText = 'position:fixed;left:0;top:0;width:max-content';
+  root.innerHTML = markup;
+  document.body.append(root);
+  return root;
+}
+
+/** @sideEffect Reads a fixture target's actual painted geometry. */
+function readSvgCentre(root: HTMLElement, selector: string): readonly [number, number] {
+  const target = root.querySelector(selector);
+  if (target === null) {
+    throw new Error(`The SVG fixture has no ${selector}.`);
+  }
+  const box = target.getBoundingClientRect();
+  return [box.left + box.width / 2, box.top + box.height / 2];
+}
+
+/** @sideEffect Dispatches a pointer drag through the chart's real gesture listeners. */
+function dragSvg(root: HTMLElement, from: readonly [number, number], to: readonly [number, number]): void {
+  const start = {pointerId: 1, pointerType: 'mouse', button: 0, clientX: from[0], clientY: from[1]};
+  const end = {...start, clientX: to[0], clientY: to[1]};
+  root.dispatchEvent(new PointerEvent('pointerdown', {...start, bubbles: true}));
+  window.dispatchEvent(new PointerEvent('pointermove', end));
+  window.dispatchEvent(new PointerEvent('pointerup', end));
+}
+
+/** @sideEffect Dispatches a pointer click through the chart and drawn-legend listeners. */
+function clickSvg(root: HTMLElement, at: readonly [number, number]): void {
+  const event = {pointerId: 1, pointerType: 'mouse', button: 0, clientX: at[0], clientY: at[1]};
+  root.dispatchEvent(new PointerEvent('pointerdown', {...event, bubbles: true}));
+  window.dispatchEvent(new PointerEvent('pointerup', event));
+  root.dispatchEvent(new MouseEvent('click', {...event, bubbles: true}));
+}

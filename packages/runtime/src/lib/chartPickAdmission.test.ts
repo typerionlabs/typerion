@@ -9,6 +9,8 @@ import {MEBIBYTE} from '#/schemas/limits.ts';
 
 const LIMIT = 4 * MEBIBYTE;
 
+const SVG_BOX = {left: 0, top: 0, width: 300, height: 180} as const;
+
 /*
  * Tests.
  */
@@ -96,6 +98,47 @@ test('refuses an oversized matching projection before reading source indices ins
   const read = vi.fn(() => 0);
   Object.defineProperty(rows, '0', {get: read});
   expect(computeTablePoints(rows, [])).toBeUndefined();
+  expect(read).not.toHaveBeenCalled();
+});
+
+test('walks numeric and band SVG axes while treating a drawn legend extent as a scalar', () => {
+  const map = {
+    box: SVG_BOX,
+    x: {
+      kind: 'continuous',
+      domain: [0, 100],
+      range: [0, 300],
+      scale: 'linear',
+      bins: {edges: [0, 50, 100], closed: 'start'}
+    },
+    y: {kind: 'bands', bands: [{category: 'A', start: 0, end: 180}]},
+    panels: [SVG_BOX],
+    legend: {categories: ['A'], colors: [], extent: 'across'}
+  };
+  expect(checkPickMetadataBudget(map, 'svgMap')).toBe(true);
+});
+
+test('shares one message budget across SVG legend and control-axis metadata', () => {
+  const category = 'a'.repeat(MEBIBYTE + 100);
+  const map = {
+    box: SVG_BOX,
+    legend: {categories: [category, category, category], colors: [], extent: 'box'}
+  };
+  expect(checkPickMetadataBudget(map, 'svgMap')).toBe(true);
+  expect(
+    checkPickMetadataBudget({event: {display: {pick: {axes: [axis([category])]}, pickMap: map}}}, 'message')
+  ).toBe(false);
+});
+
+test('refuses SVG legend accessors and impossible panel lists before reading them', () => {
+  const read = vi.fn(() => []);
+  const legend = {colors: [], extent: 'box'};
+  Object.defineProperty(legend, 'categories', {get: read});
+  expect(checkPickMetadataBudget({box: SVG_BOX, legend}, 'svgMap')).toBe(false);
+  const panels: unknown[] = [];
+  panels.length = LIMIT;
+  Object.defineProperty(panels, '0', {get: read});
+  expect(checkPickMetadataBudget({box: SVG_BOX, panels}, 'svgMap')).toBe(false);
   expect(read).not.toHaveBeenCalled();
 });
 

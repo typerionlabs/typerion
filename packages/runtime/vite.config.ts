@@ -28,6 +28,8 @@ const NODE_SUITES = [
   'src/sandboxPublisher.test.ts',
   'src/schemas/messages.test.ts',
   'src/schemas/displays.test.ts',
+  'src/schemas/chartPicks.test.ts',
+  'src/lib/chartPickAdmission.test.ts',
   'src/lib/capturedGraph.test.ts',
   'src/sandbox/cellModules.test.ts',
   'src/pages.test.ts',

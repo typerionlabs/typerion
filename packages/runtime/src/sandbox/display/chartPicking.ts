@@ -107,11 +107,15 @@ export type PickSurface = {
       signal: AbortSignal
     ) => void;
     /** How a drag across the chart's marks picks their series, for a legend that can read its marks. */
-    readonly drag: {
-      readonly extent: () => SeriesDragExtent;
-      /** The categories of the marks a box on screen crosses, as a drag across violins picks their kinds. */
-      readonly crossed: (box: DOMRect) => readonly ChartCategory[];
-    };
+    readonly drag:
+      | {
+          readonly extent: () => SeriesDragExtent;
+          /**
+           * The categories of the marks a box on screen crosses, as a drag across violins picks their kinds.
+           */
+          readonly crossed: (box: DOMRect) => readonly ChartCategory[];
+        }
+      | undefined;
   };
 };
 
@@ -683,7 +687,7 @@ function computeAxisGesturePart(
 }
 
 function computeSeriesDragPart(
-  drag: PickSurface['legend']['drag'],
+  drag: NonNullable<PickSurface['legend']['drag']>,
   gesture: Gesture,
   band: DOMRect,
   current: ChartPickPart
@@ -822,6 +826,53 @@ export function pickCategory(
   return toggleCategory(current, category, mode);
 }
 
+/**
+ * The legend entry nearest a point, by its place among the entries, or `undefined` off the legend. An
+ * entry is a row a few pixels tall, so the nearest within a few pixels counts, as a finger needs.
+ * @sideEffect Reads legend geometry from the DOM.
+ */
+export function findLegendEntry(
+  entries: readonly (readonly Element[])[],
+  x: number,
+  y: number
+): number | undefined {
+  const distances = entries.map(elements => {
+    const boxes = elements.map(element => element.getBoundingClientRect());
+    if (boxes.length === 0) {
+      return Number.POSITIVE_INFINITY;
+    }
+    const left = Math.min(...boxes.map(box => box.left));
+    const right = Math.max(...boxes.map(box => box.right));
+    const top = Math.min(...boxes.map(box => box.top));
+    const bottom = Math.max(...boxes.map(box => box.bottom));
+    return Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
+  });
+  const nearest = Math.min(...distances);
+  // Inside an entry is nearest of all, so a click on one row is never taken by its neighbor.
+  const inside = distances.findIndex(distance => distance === 0);
+  if (inside !== -1) {
+    return inside;
+  }
+  if (nearest <= LEGEND_SLOP) {
+    return distances.indexOf(nearest);
+  }
+  return undefined;
+}
+
+export function checkBoxesOverlap(first: DOMRect, second: DOMRect): boolean {
+  return (
+    first.right >= second.left &&
+    first.left <= second.right &&
+    first.bottom >= second.top &&
+    first.top <= second.bottom
+  );
+}
+
+/** Whether a pointer that moved `dx` and `dy` between its press and its release clicked, not dragged. */
+export function checkIsClick(dx: number, dy: number): boolean {
+  return Math.abs(dx) < CLICK_SLOP && Math.abs(dy) < CLICK_SLOP;
+}
+
 function toggleCategory(
   current: ChartPickPart,
   category: ChartCategory,
@@ -949,35 +1000,6 @@ function readScale(view: VegaPickView, name: string): VegaScale | undefined {
 }
 
 /**
- * The legend entry nearest a point, by its place among the entries, or `undefined` off the legend. An
- * entry is a row a few pixels tall, so the nearest within a few pixels counts, as a finger needs.
- * @sideEffect Reads legend geometry from the DOM.
- */
-function findLegendEntry(entries: readonly (readonly Element[])[], x: number, y: number): number | undefined {
-  const distances = entries.map(elements => {
-    const boxes = elements.map(element => element.getBoundingClientRect());
-    if (boxes.length === 0) {
-      return Number.POSITIVE_INFINITY;
-    }
-    const left = Math.min(...boxes.map(box => box.left));
-    const right = Math.max(...boxes.map(box => box.right));
-    const top = Math.min(...boxes.map(box => box.top));
-    const bottom = Math.max(...boxes.map(box => box.bottom));
-    return Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
-  });
-  const nearest = Math.min(...distances);
-  // Inside an entry is nearest of all, so a click on one row is never taken by its neighbor.
-  const inside = distances.findIndex(distance => distance === 0);
-  if (inside !== -1) {
-    return inside;
-  }
-  if (nearest <= LEGEND_SLOP) {
-    return distances.indexOf(nearest);
-  }
-  return undefined;
-}
-
-/**
  * The categories of a Vega chart's marks that a box on screen crosses: each mark's element holds its
  * scene item, whose datum names its category. The pick puts them in the legend's order. Only bars,
  * points and violins count: a line's or an area's box spans the whole series, so any drag would cross it.
@@ -1021,15 +1043,6 @@ function readCrossedCategory(
   return readClickedCategory(item, colorField);
 }
 
-function checkBoxesOverlap(first: DOMRect, second: DOMRect): boolean {
-  return (
-    first.right >= second.left &&
-    first.left <= second.right &&
-    first.bottom >= second.top &&
-    first.top <= second.bottom
-  );
-}
-
 /** Whether a Vega chart draws violins. @sideEffect Reads the chart's DOM. */
 function checkHasVegaViolins(root: HTMLElement): boolean {
   return [...root.querySelectorAll('.mark-area.role-mark > *')].some(
@@ -1066,11 +1079,6 @@ function computeBrushChannels(
     return ['x'];
   }
   return axisChannels;
-}
-
-/** Whether a pointer that moved `dx` and `dy` between its press and its release clicked, not dragged. */
-function checkIsClick(dx: number, dy: number): boolean {
-  return Math.abs(dx) < CLICK_SLOP && Math.abs(dy) < CLICK_SLOP;
 }
 
 /** A Vega legend's entries. @sideEffect Reads the chart's DOM. */

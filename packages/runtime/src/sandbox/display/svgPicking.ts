@@ -5,25 +5,44 @@
  * the page lays it out.
  */
 
-import {attachPicking} from '#/sandbox/display/chartPicking.ts';
-import type {
-  AxisMap,
-  ChartPicking,
-  PickPanel,
-  PickSurface,
-  SeriesDragExtent,
-  StepAt
+import {
+  attachPicking,
+  checkBoxesOverlap,
+  checkIsClick,
+  findLegendEntry
 } from '#/sandbox/display/chartPicking.ts';
-import type {ChartPickPart, DisplayPick} from '#/schemas/chartPicks.ts';
+import type {AxisMap, ChartPicking, PickPanel, PickSurface, StepAt} from '#/sandbox/display/chartPicking.ts';
+import type {ChartCategory, ChartPickPart, DisplayPick} from '#/schemas/chartPicks.ts';
 import type {SvgAxisMap, SvgPickMap} from '#/schemas/displays.ts';
+
+/*
+ * Types.
+ */
+
+type SvgLegend = NonNullable<SvgPickMap['legend']>;
+
+/*
+ * Constants.
+ */
+
+/** Legend keys may reach three text lines left or high, as native tall swatches do. */
+const SWATCH_ROW_LINES = 3;
+
+/** Small keys are at most this many text lines high, and twice as wide. */
+const SWATCH_LINES = 1.6;
+
+const SWATCH_STEPS = [0.6, 1.2, 1.8, 2.4] as const;
+const FILLED_SHAPES = 'svg path, svg rect, svg polygon, svg circle, svg ellipse';
+const LEGEND_SHAPES = `${FILLED_SHAPES}, svg line, svg polyline`;
+const HEX_COLOR = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i;
+const RGB_COLOR = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/;
 
 /*
  * Helpers.
  */
 
 /**
- * Picking along an SVG chart's axes through `map`, its plot and axes in the SVG's own units. It has one
- * plot and no legend to pick from.
+ * Picking along an SVG chart's shared-axis panels and drawn legend through `map`, in the SVG's own units.
  * @sideEffect Adds a layer, a stylesheet and listeners until the returned controller is disposed.
  */
 export function attachSvgPicking(
@@ -33,14 +52,15 @@ export function attachSvgPicking(
   onPick: (pick: readonly ChartPickPart[]) => void,
   readStepped: () => StepAt | undefined
 ): ChartPicking {
-  const surface: PickSurface = {
-    panels: () => [readPanel(root, map)],
-    legend: {
-      categories: () => [],
-      entries: () => [],
-      listen: () => undefined,
-      drag: {extent: (): SeriesDragExtent => 'box', crossed: () => []}
+  const panels = [map.box];
+  if (map.panels !== undefined) {
+    for (const panel of map.panels) {
+      panels.push(panel);
     }
+  }
+  const surface: PickSurface = {
+    panels: () => panels.map(panel => readPanel(root, map, panel)),
+    legend: computeSvgLegend(root, map.legend)
   };
   return attachPicking(root, surface, pick, onPick, readStepped);
 }
@@ -69,14 +89,244 @@ export function computeSvgAxisMap(axis: SvgAxisMap, toLocal: (at: number) => num
   return {
     kind: 'continuous',
     toPixel: value => start + ((warp(value) - from) / (to - from)) * (end - start),
-    fromPixel: at => unwarp(from + ((at - start) / (end - start)) * (to - from))
+    fromPixel: at => unwarp(from + ((at - start) / (end - start)) * (to - from)),
+    bins: axis.bins
   };
 }
 
+/** A text-only legend can pick labels without guessing a series from its paint. */
+function computeSvgLegend(root: HTMLElement, legend: SvgLegend | undefined): PickSurface['legend'] {
+  if (legend === undefined) {
+    const empty: readonly never[] = [];
+    return {
+      categories: () => empty,
+      entries: () => empty,
+      listen: () => undefined,
+      drag: undefined
+    };
+  }
+  const fills = legend.colors.map(computeRgb);
+  const series = computeSvgSeries(legend.categories, fills);
+  const entries = (): readonly (readonly Element[])[] => findSvgLegendEntries(root, legend.categories, fills);
+  const drag = computeSvgSeriesDrag(root, legend, entries, series);
+  return {
+    categories: () => legend.categories,
+    entries,
+    drag,
+    listen: (onClick, signal) => {
+      const press = {x: 0, y: 0};
+      root.addEventListener(
+        'pointerdown',
+        event => {
+          press.x = event.clientX;
+          press.y = event.clientY;
+        },
+        {capture: true, signal}
+      );
+      root.addEventListener(
+        'click',
+        event => {
+          if (!checkIsClick(event.clientX - press.x, event.clientY - press.y)) {
+            return;
+          }
+          const drawn = entries();
+          const index = findLegendEntry(drawn, event.clientX, event.clientY);
+          let category: ChartCategory | undefined;
+          if (index !== undefined) {
+            category = legend.categories[index];
+          } else if (series.size !== 0) {
+            category = findFilledCategories(
+              root,
+              drawn,
+              legend.categories,
+              series,
+              new DOMRect(event.clientX, event.clientY, 0, 0),
+              'under'
+            )[0];
+          }
+          if (category !== undefined) {
+            const mode = event.shiftKey ? 'add' : 'replace';
+            onClick(category, mode);
+          }
+        },
+        {signal}
+      );
+    }
+  };
+}
+
+function computeSvgSeries(
+  categories: readonly ChartCategory[],
+  fills: readonly (string | undefined)[]
+): ReadonlyMap<string, ChartCategory> {
+  const series = new Map<string, ChartCategory>();
+  for (let index = 0; index < fills.length; index += 1) {
+    const fill = fills[index];
+    const category = categories[index];
+    if (fill !== undefined && category !== undefined && !series.has(fill)) {
+      series.set(fill, category);
+    }
+  }
+  return series;
+}
+
+function computeSvgSeriesDrag(
+  root: HTMLElement,
+  legend: SvgLegend,
+  entries: () => readonly (readonly Element[])[],
+  series: ReadonlyMap<string, ChartCategory>
+): PickSurface['legend']['drag'] {
+  if (series.size === 0) {
+    return undefined;
+  }
+  return {
+    extent: () => legend.extent,
+    crossed: box => findFilledCategories(root, entries(), legend.categories, series, box, 'crossed')
+  };
+}
+
+/** @sideEffect Reads the SVG's actual legend text, paint and geometry. */
+function findSvgLegendEntries(
+  root: HTMLElement,
+  categories: readonly ChartCategory[],
+  fills: readonly (string | undefined)[]
+): readonly (readonly Element[])[] {
+  const texts = new Map<string, Element>();
+  for (const text of root.querySelectorAll('svg text')) {
+    if (text.textContent !== null) {
+      texts.set(text.textContent.trim(), text);
+    }
+  }
+  const shapes = root.querySelectorAll(LEGEND_SHAPES);
+  return categories.map((category, index) => {
+    const text = texts.get(String(category));
+    if (text === undefined) {
+      return [];
+    }
+    const box = text.getBoundingClientRect();
+    const swatches = findSvgSwatches(root, text, box, fills[index], shapes);
+    return [text, ...swatches];
+  });
+}
+
+/** @sideEffect Reads hit-tested keys and same-row painted keys from the SVG. */
+function findSvgSwatches(
+  root: HTMLElement,
+  text: Element,
+  box: DOMRect,
+  fill: string | undefined,
+  shapes: NodeListOf<Element>
+): ReadonlySet<Element> {
+  const found = new Set<Element>();
+  const middle = box.top + box.height / 2;
+  for (const step of SWATCH_STEPS) {
+    for (const element of document.elementsFromPoint(box.left - box.height * step, middle)) {
+      if (checkIsSmallSwatch(root, text, element, box.height)) {
+        found.add(element);
+      }
+    }
+  }
+  if (fill !== undefined) {
+    for (const shape of shapes) {
+      if (checkIsColoredSwatch(shape, box, fill)) {
+        found.add(shape);
+      }
+    }
+  }
+  return found;
+}
+
+/** @sideEffect Reads a hit-tested key's geometry. */
+function checkIsSmallSwatch(root: HTMLElement, text: Element, element: Element, lineHeight: number): boolean {
+  if (element === text || !root.contains(element) || element.tagName.toLowerCase() === 'svg') {
+    return false;
+  }
+  const box = element.getBoundingClientRect();
+  return box.height <= lineHeight * SWATCH_LINES && box.width <= lineHeight * SWATCH_LINES * 2;
+}
+
+/** @sideEffect Reads a same-row key's geometry and paint. */
+function checkIsColoredSwatch(shape: Element, text: DOMRect, color: string): boolean {
+  const box = shape.getBoundingClientRect();
+  const middle = text.top + text.height / 2;
+  if (
+    box.height > text.height * SWATCH_ROW_LINES ||
+    box.right > text.left ||
+    box.left < text.left - text.height * SWATCH_ROW_LINES ||
+    box.top > middle ||
+    box.bottom < middle
+  ) {
+    return false;
+  }
+  const style = getComputedStyle(shape);
+  return computeRgb(style.fill) === color || computeRgb(style.stroke) === color;
+}
+
+/** @sideEffect Reads filled SVG marks intersecting a gesture, excluding the legend's keys. */
+function findFilledCategories(
+  root: HTMLElement,
+  entries: readonly (readonly Element[])[],
+  categories: readonly ChartCategory[],
+  series: ReadonlyMap<string, ChartCategory>,
+  box: DOMRect,
+  reach: 'crossed' | 'under'
+): readonly ChartCategory[] {
+  const swatches = new Set<Element>();
+  for (const entry of entries) {
+    for (const element of entry) {
+      swatches.add(element);
+    }
+  }
+  let shapes: Iterable<Element> = root.querySelectorAll(FILLED_SHAPES);
+  if (reach === 'under') {
+    shapes = document.elementsFromPoint(box.x, box.y);
+  }
+  const found = new Set<ChartCategory>();
+  for (const shape of shapes) {
+    const category = readFilledCategory(root, shape, swatches, series, box);
+    if (category !== undefined) {
+      found.add(category);
+    }
+  }
+  return categories.filter(category => found.has(category));
+}
+
+/** @sideEffect Reads a shape's actual paint and intersection with the gesture. */
+function readFilledCategory(
+  root: HTMLElement,
+  shape: Element,
+  swatches: ReadonlySet<Element>,
+  series: ReadonlyMap<string, ChartCategory>,
+  box: DOMRect
+): ChartCategory | undefined {
+  if (!root.contains(shape) || swatches.has(shape)) {
+    return undefined;
+  }
+  const fill = computeRgb(getComputedStyle(shape).fill);
+  if (fill === undefined || !checkBoxesOverlap(shape.getBoundingClientRect(), box)) {
+    return undefined;
+  }
+  return series.get(fill);
+}
+
+/** Normalizes the hex and RGB paint formats emitted by native SVG figures. */
+function computeRgb(color: string): string | undefined {
+  const text = color.trim();
+  const hex = HEX_COLOR.exec(text);
+  if (hex !== null) {
+    return `${Number.parseInt(hex[1], 16)},${Number.parseInt(hex[2], 16)},${Number.parseInt(hex[3], 16)}`;
+  }
+  const rgb = RGB_COLOR.exec(text);
+  if (rgb === null) {
+    return undefined;
+  }
+  return `${rgb[1]},${rgb[2]},${rgb[3]}`;
+}
+
 /** The chart's plot on screen, read as each gesture starts, since the page can scale the SVG at any time. */
-function readPanel(root: HTMLElement, map: SvgPickMap): PickPanel {
-  const start = toScreen(root, map.box.left, map.box.top);
-  const end = toScreen(root, map.box.left + map.box.width, map.box.top + map.box.height);
+function readPanel(root: HTMLElement, map: SvgPickMap, panel: SvgPickMap['box']): PickPanel {
+  const start = toScreen(root, panel.left, panel.top);
+  const end = toScreen(root, panel.left + panel.width, panel.top + panel.height);
   const box = new DOMRect(start.x, start.y, end.x - start.x, end.y - start.y);
   return {
     box,
@@ -85,11 +335,19 @@ function readPanel(root: HTMLElement, map: SvgPickMap): PickPanel {
       if (axis === undefined) {
         return undefined;
       }
-      // A place along the axis in the SVG's units, on screen, from the plot's own edge.
-      const toLocal = (at: number): number =>
-        channel === 'x'
-          ? toScreen(root, at, map.box.top).x - box.left
-          : toScreen(root, map.box.left, at).y - box.top;
+      // Each panel shares the first's axes, scaled from its own edge.
+      const toLocal = (at: number): number => {
+        if (channel === 'x') {
+          return (
+            toScreen(root, panel.left + ((at - map.box.left) / map.box.width) * panel.width, panel.top).x -
+            box.left
+          );
+        }
+        return (
+          toScreen(root, panel.left, panel.top + ((at - map.box.top) / map.box.height) * panel.height).y -
+          box.top
+        );
+      };
       return computeSvgAxisMap(axis, toLocal);
     }
   };

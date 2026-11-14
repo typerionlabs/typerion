@@ -6,7 +6,13 @@
 
 import * as v from 'valibot';
 
-import {displayPickSchema} from '#/schemas/chartPicks.ts';
+import {checkPickMetadataBudget} from '#/lib/chartPickAdmission.ts';
+import {
+  chartBinsSchema,
+  chartCategoriesSchema,
+  chartColorsSchema,
+  displayPickSchema
+} from '#/schemas/chartPicks.ts';
 import {
   FIGURE_CAPS,
   MAX_CHART_MARKS,
@@ -28,6 +34,13 @@ const axisPairSchema = v.pipe(
   v.check(pair => pair[0] !== pair[1], 'Axis limits must be distinct.'),
   v.readonly()
 );
+
+const plotBoxSchema = v.strictObject({
+  left: finiteNumberSchema,
+  top: finiteNumberSchema,
+  width: v.pipe(finiteNumberSchema, v.minValue(Number.MIN_VALUE)),
+  height: v.pipe(finiteNumberSchema, v.minValue(Number.MIN_VALUE))
+});
 
 export const chartIdSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
 
@@ -51,12 +64,7 @@ const continuousAxisSchema = v.pipe(
 
 const svgZoomMapSchema = v.pipe(
   v.strictObject({
-    box: v.strictObject({
-      left: finiteNumberSchema,
-      top: finiteNumberSchema,
-      width: v.pipe(finiteNumberSchema, v.minValue(Number.MIN_VALUE)),
-      height: v.pipe(finiteNumberSchema, v.minValue(Number.MIN_VALUE))
-    }),
+    box: plotBoxSchema,
     x: v.optional(continuousAxisSchema),
     y: v.optional(continuousAxisSchema),
     isZoomed: v.boolean()
@@ -102,7 +110,8 @@ const svgAxisMapSchema = v.variant('kind', [
     kind: v.literal('continuous'),
     domain: axisPairSchema,
     range: axisPairSchema,
-    scale: v.picklist(['linear', 'log'])
+    scale: v.picklist(['linear', 'log']),
+    bins: v.optional(chartBinsSchema)
   }),
   v.strictObject({
     kind: v.literal('bands'),
@@ -124,16 +133,31 @@ const svgAxisMapSchema = v.variant('kind', [
  * Where an SVG chart's plot lies in the SVG's own units, and how each axis a reader picks along maps to
  * them, as the code that drew it read its scales. The frame has no scales of its own for an SVG.
  */
-const svgPickMapSchema = v.strictObject({
-  box: v.strictObject({
-    left: finiteNumberSchema,
-    top: finiteNumberSchema,
-    width: v.pipe(finiteNumberSchema, v.minValue(Number.MIN_VALUE)),
-    height: v.pipe(finiteNumberSchema, v.minValue(Number.MIN_VALUE))
-  }),
-  x: v.optional(svgAxisMapSchema),
-  y: v.optional(svgAxisMapSchema)
-});
+const svgPickMapSchema = v.pipe(
+  v.custom<unknown>(
+    value => checkPickMetadataBudget(value, 'svgMap'),
+    'An SVG pick map stays within the shared chart-metadata budget.'
+  ),
+  v.strictObject({
+    box: plotBoxSchema,
+    x: v.optional(svgAxisMapSchema),
+    y: v.optional(svgAxisMapSchema),
+    panels: v.optional(v.pipe(v.array(plotBoxSchema), v.maxLength(MAX_PICK_BANDS), v.readonly())),
+    legend: v.optional(
+      v.pipe(
+        v.strictObject({
+          categories: chartCategoriesSchema,
+          colors: chartColorsSchema,
+          extent: v.picklist(['box', 'across'])
+        }),
+        v.check(
+          legend => legend.colors.length === 0 || legend.colors.length === legend.categories.length,
+          'A drawn legend has one color per category, or text only.'
+        )
+      )
+    )
+  })
+);
 
 const svgMarkEntries = {
   marks: v.optional(chartMarksSchema),

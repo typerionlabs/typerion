@@ -16,8 +16,8 @@ import type {FigurePicking} from '#/sandbox/display/vegaDisplay.ts';
 import {forwardFrameShortcuts} from '#/sandbox/view.ts';
 import {applyViewTheme, VIEW_CSS} from '#/sandbox/views.ts';
 import {readParentOrigin} from '#/sandboxConfig.ts';
-import type {ChartPickPart} from '#/schemas/chartPicks.ts';
-import type {ChartMark, DisplayFailure, FigureValue} from '#/schemas/displays.ts';
+import type {ChartBins, ChartPickPart} from '#/schemas/chartPicks.ts';
+import type {ChartMark, DisplayFailure, FigureValue, SvgAxisMap, SvgPickMap} from '#/schemas/displays.ts';
 import {displayFrameMessageSchema, RUNTIME_CHANNEL} from '#/schemas/messages.ts';
 import type {DisplayFrameMessage, FrameTheme} from '#/schemas/messages.ts';
 import {CHART_FONT_STACK} from '#/theme.ts';
@@ -29,11 +29,17 @@ import {CHART_FONT_STACK} from '#/theme.ts';
 type PlotlyFigure = Extract<FigureValue, {readonly kind: 'plotly'}>;
 type SvgFigure = Extract<FigureValue, {readonly kind: 'svg'}>;
 
+type SvgBand = Extract<SvgAxisMap, {kind: 'bands'}>['bands'][number];
+
+type SvgContinuousAxis = Extract<SvgAxisMap, {kind: 'continuous'}>;
+
+type SvgLegend = NonNullable<SvgPickMap['legend']>;
+
 /*
  * Constants.
  */
 
-/** Omitted and empty mark parts draw the same detail affordances. */
+/** Omitted and empty mark parts or panel lists draw the same figure. */
 const EMPTY_MARK_PARTS: readonly never[] = [];
 
 const DISPLAY_CSS = `${VIEW_CSS}
@@ -184,27 +190,78 @@ function checkHasSameFigure(before: FigureValue, after: FigureValue): boolean {
 }
 
 function checkIsSameSvg(before: SvgFigure, after: FigureValue): boolean {
+  if (after.kind !== 'svg') {
+    return false;
+  }
   return (
-    after.kind === 'svg' &&
-    before.markup === after.markup &&
-    before.marksError === after.marksError &&
-    checkHaveSameMarks(before.marks, after.marks)
+    checkHaveSameSvgContent(before, after) &&
+    checkHaveSameOptional(before.pickMap, after.pickMap, checkHaveSameSvgMaps)
   );
 }
 
-function checkHaveSameMarks(
-  before: readonly ChartMark[] = EMPTY_MARK_PARTS,
-  after: readonly ChartMark[] = EMPTY_MARK_PARTS
-): boolean {
-  if (before.length !== after.length) {
-    return false;
+function checkHaveSameSvgContent(before: SvgFigure, after: SvgFigure): boolean {
+  return (
+    before.markup === after.markup &&
+    before.marksError === after.marksError &&
+    checkHaveSameEntries(before.marks, after.marks, checkIsSameMark)
+  );
+}
+
+function checkHaveSameSvgMaps(before: SvgPickMap, after: SvgPickMap): boolean {
+  return (
+    checkHaveSameSvgBoxes(before.box, after.box) &&
+    checkHaveSameSvgCoordinates(before, after) &&
+    checkHaveSameEntries(before.panels, after.panels, checkHaveSameSvgBoxes) &&
+    checkHaveSameOptional(before.legend, after.legend, checkHaveSameSvgLegends)
+  );
+}
+
+function checkHaveSameSvgCoordinates(before: SvgPickMap, after: SvgPickMap): boolean {
+  return (
+    checkHaveSameOptional(before.x, after.x, checkHaveSameSvgAxes) &&
+    checkHaveSameOptional(before.y, after.y, checkHaveSameSvgAxes)
+  );
+}
+
+function checkHaveSameSvgBoxes(before: SvgPickMap['box'], after: SvgPickMap['box']): boolean {
+  return (
+    before.left === after.left &&
+    before.top === after.top &&
+    before.width === after.width &&
+    before.height === after.height
+  );
+}
+
+function checkHaveSameSvgAxes(before: SvgAxisMap, after: SvgAxisMap): boolean {
+  if (before.kind === 'bands') {
+    return after.kind === 'bands' && checkHaveSameEntries(before.bands, after.bands, checkHaveSameSvgBands);
   }
-  for (let index = 0; index < before.length; index += 1) {
-    if (!checkIsSameMark(before[index], after[index])) {
-      return false;
-    }
-  }
-  return true;
+  return after.kind === 'continuous' && checkHaveSameContinuousSvgAxes(before, after);
+}
+
+function checkHaveSameContinuousSvgAxes(before: SvgContinuousAxis, after: SvgContinuousAxis): boolean {
+  return (
+    before.scale === after.scale &&
+    checkHaveSameEntries(before.domain, after.domain) &&
+    checkHaveSameEntries(before.range, after.range) &&
+    checkHaveSameOptional(before.bins, after.bins, checkHaveSameBins)
+  );
+}
+
+function checkHaveSameSvgBands(before: SvgBand, after: SvgBand): boolean {
+  return before.category === after.category && before.start === after.start && before.end === after.end;
+}
+
+function checkHaveSameBins(before: ChartBins, after: ChartBins): boolean {
+  return before.closed === after.closed && checkHaveSameEntries(before.edges, after.edges);
+}
+
+function checkHaveSameSvgLegends(before: SvgLegend, after: SvgLegend): boolean {
+  return (
+    before.extent === after.extent &&
+    checkHaveSameEntries(before.categories, after.categories) &&
+    checkHaveSameEntries(before.colors, after.colors)
+  );
 }
 
 function checkIsSameMark(before: ChartMark, after: ChartMark): boolean {
@@ -216,19 +273,38 @@ function checkIsSameMark(before: ChartMark, after: ChartMark): boolean {
   );
 }
 
+function checkHaveSameOptional<T>(
+  before: T | undefined,
+  after: T | undefined,
+  checkAreSame: (before: T, after: T) => boolean
+): boolean {
+  if (before === after) {
+    return true;
+  }
+  if (before === undefined || after === undefined) {
+    return false;
+  }
+  return checkAreSame(before, after);
+}
+
 function checkHaveSameEntries<T>(
   before: readonly T[] = EMPTY_MARK_PARTS,
-  after: readonly T[] = EMPTY_MARK_PARTS
+  after: readonly T[] = EMPTY_MARK_PARTS,
+  checkAreSame: (before: T, after: T) => boolean = checkAreSameValues
 ): boolean {
   if (before.length !== after.length) {
     return false;
   }
   for (let index = 0; index < before.length; index += 1) {
-    if (before[index] !== after[index]) {
+    if (!checkAreSame(before[index], after[index])) {
       return false;
     }
   }
   return true;
+}
+
+function checkAreSameValues<T>(before: T, after: T): boolean {
+  return before === after;
 }
 
 /** @sideEffect Updates the current chart's pick without replacing its drawing. */

@@ -91,6 +91,35 @@ describe('SVG chart marks', () => {
     expect(v.is(chartRedrawSchema, {...redraw, marks: MARKS, marksError: 'Marks unavailable.'})).toBe(false);
   });
 
+  test('admits drawn legends and shared panels while refusing ambiguous keys and empty panel bounds', () => {
+    const map = {
+      ...PICK_MAP,
+      x: {...PICK_MAP.x, bins: {edges: [0, 3, 6, 9], closed: 'start'}},
+      panels: [{left: 700, top: 20, width: 300, height: 180}],
+      legend: {categories: ['Dry', 'Wet'], colors: ['#336699', '#996633'], extent: 'across'}
+    };
+    const figure = {kind: 'svg', markup: MARKUP, pick: PLOT_PICK, pickMap: map};
+    expect(v.is(displayValueSchema, figure)).toBe(true);
+    expect(
+      v.is(displayValueSchema, {
+        ...figure,
+        pickMap: {...map, legend: {...map.legend, colors: []}}
+      })
+    ).toBe(true);
+    expect(
+      v.is(displayValueSchema, {
+        ...figure,
+        pickMap: {...map, legend: {...map.legend, colors: ['#336699']}}
+      })
+    ).toBe(false);
+    expect(
+      v.is(displayValueSchema, {
+        ...figure,
+        pickMap: {...map, panels: [{...map.panels[0], width: 0}]}
+      })
+    ).toBe(false);
+  });
+
   test.each<[string, readonly unknown[]]>([
     ['more marks than the cap', Array.from({length: MAX_CHART_MARKS + 1}, () => ({x: 0, y: 0, lines: []}))],
     [

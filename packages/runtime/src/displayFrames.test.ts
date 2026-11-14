@@ -539,6 +539,75 @@ describe('a display frame', () => {
     ).toEqual({error: 'Details unavailable.', active: null, oldDetails: ''});
   });
 
+  test('uses fresh axis geometry when an SVG redraw changes only its pick map', async () => {
+    const runtime = startRuntime();
+    const frame = await addDisplayFrame('light');
+    let control: Extract<ControlDescriptor, {kind: 'chartPick'}> = {
+      kind: 'chartPick',
+      id: 0,
+      label: 'Values',
+      bindingId: 'same-svg-map',
+      axes: [{kind: 'number', channel: 'x', title: 'Value', extent: [0, 10]}],
+      value: [{kind: 'all'}]
+    };
+    const onPick = vi.fn();
+    const stop = listenForChartPick(frame, SANDBOX_ORIGIN, () => control, onPick);
+    const figure = {
+      kind: 'svg',
+      markup: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"></svg>',
+      pick: {bindingId: control.bindingId, controlId: 0, channels: ['x'], axes: control.axes},
+      pickMap: {
+        box: {left: 0, top: 0, width: 200, height: 100},
+        x: {kind: 'continuous', domain: [0, 10], range: [0, 200], scale: 'linear'}
+      }
+    } as const;
+    const drag = (): Promise<unknown> =>
+      readFrame(
+        runtime,
+        frame,
+        `{
+          const root = doc.querySelector('[data-display]');
+          const svg = root.querySelector('svg');
+          if (svg === null) {
+            throw new Error('The current SVG drawing is missing.');
+          }
+          const box = svg.getBoundingClientRect();
+          const start = {
+            pointerId: 1, pointerType: 'mouse', button: 0,
+            clientX: box.left + box.width / 5, clientY: box.top + box.height / 2
+          };
+          const end = {...start, clientX: box.left + box.width * 2 / 5};
+          root.dispatchEvent(new doc.defaultView.PointerEvent('pointerdown', {...start, bubbles: true}));
+          doc.defaultView.dispatchEvent(new doc.defaultView.PointerEvent('pointermove', end));
+          doc.defaultView.dispatchEvent(new doc.defaultView.PointerEvent('pointerup', end));
+          return Array.from(root.querySelectorAll('[data-pick-box]'), element => element.getBoundingClientRect().width);
+        }`
+      );
+    try {
+      await showAndWait(frame, figure, 'light');
+      expect(await drag()).toEqual([40]);
+      await vi.waitFor(() => expect(onPick).toHaveBeenLastCalledWith([{kind: 'range', range: [2, 4]}]));
+      control = {
+        ...control,
+        axes: [{kind: 'number', channel: 'x', title: 'Value', extent: [0, 20]}]
+      };
+      const next: FigureValue = {
+        ...figure,
+        pick: {...figure.pick, axes: control.axes},
+        pickMap: {
+          ...figure.pickMap,
+          x: {kind: 'continuous', domain: [0, 20], range: [0, 200], scale: 'linear'}
+        }
+      };
+      onPick.mockClear();
+      await showAndWait(frame, next, 'light');
+      expect(await drag()).toEqual([40]);
+      await vi.waitFor(() => expect(onPick).toHaveBeenLastCalledWith([{kind: 'range', range: [4, 8]}]));
+    } finally {
+      stop();
+    }
+  });
+
   test('a retired SVG gesture cannot select or hover after a replacement', async () => {
     const runtime = startRuntime();
     const frame = await addDisplayFrame('light');

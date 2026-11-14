@@ -42,20 +42,20 @@ const datePair = v.pipe(
   v.readonly()
 );
 const chartCategorySchema = v.union([v.pipe(v.string(), v.maxLength(BUDGET)), finite]);
-const categories = v.pipe(
+export const chartCategoriesSchema = v.pipe(
   v.custom<readonly unknown[]>(checkTextBudget),
   v.array(chartCategorySchema),
   // The parser owns this copy, so cached membership cannot freeze or alias the caller's data.
   v.transform(values => Object.freeze(values)),
   v.readonly()
 );
-const colors = v.pipe(
+export const chartColorsSchema = v.pipe(
   v.custom<readonly unknown[]>(checkTextBudget),
   v.array(v.pipe(v.string(), v.maxLength(BUDGET))),
   v.readonly()
 );
 const chartPickChannelSchema = v.picklist(['x', 'y', 'color', 'point', 'points']);
-const chartBinsSchema = v.strictObject({
+export const chartBinsSchema = v.strictObject({
   edges: v.pipe(
     bounded(finite),
     v.check(edges => edges.length >= 2 && edges.every((edge, i) => i === 0 || edge > edges[i - 1]!))
@@ -67,7 +67,7 @@ export const chartPointsSchema = withMetadataBudget(bounded(chartPointSchema), '
 export const chartPickPartSchema = v.variant('kind', [
   v.strictObject({kind: v.literal('all')}),
   v.strictObject({kind: v.literal('range'), range: pair, open: v.optional(v.picklist(['start', 'end']))}),
-  v.strictObject({kind: v.literal('categories'), categories}),
+  v.strictObject({kind: v.literal('categories'), categories: chartCategoriesSchema}),
   v.strictObject({kind: v.literal('point'), point: chartPointSchema}),
   v.strictObject({kind: v.literal('points'), points: chartPointsSchema})
 ]);
@@ -91,9 +91,9 @@ export const chartPickAxisSchema = v.variant('kind', [
     kind: v.literal('category'),
     channel: v.picklist(['x', 'y', 'color']),
     title,
-    categories,
+    categories: chartCategoriesSchema,
     isOrdered: v.boolean(),
-    colors: v.optional(colors)
+    colors: v.optional(chartColorsSchema)
   }),
   v.strictObject({kind: v.literal('point'), channel: v.literal('point'), title}),
   v.strictObject({kind: v.literal('points'), channel: v.literal('points'), title})

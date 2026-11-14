@@ -15,6 +15,7 @@ export type PickMetadataShape =
   | 'display'
   | 'controls'
   | 'snapshots'
+  | 'svgMap'
   | 'message';
 type Budget = {remaining: number; spent: number};
 type Node =
@@ -28,7 +29,12 @@ type Node =
   | 'value'
   | 'display'
   | 'control'
-  | 'snapshot';
+  | 'snapshot'
+  | 'svgMap'
+  | 'svgAxis'
+  | 'plotBox'
+  | 'svgLegend'
+  | 'svgBand';
 
 /*
  * Constants.
@@ -50,11 +56,23 @@ const FIELDS: Record<Node, readonly string[]> = {
   value: ['bindingId', 'pick'],
   display: ['controlId', 'bindingId', 'channels', 'axes'],
   control: ['kind', 'id', 'label', 'axes', 'value', 'bindingId', 'rowCount'],
-  snapshot: ['kind', 'id', 'label', 'exportName', 'value']
+  snapshot: ['kind', 'id', 'label', 'exportName', 'value'],
+  svgMap: ['box', 'x', 'y', 'panels', 'legend'],
+  svgAxis: ['kind', 'domain', 'range', 'scale', 'bins', 'bands'],
+  plotBox: ['left', 'top', 'width', 'height'],
+  svgLegend: ['categories', 'colors', 'extent'],
+  svgBand: ['category', 'start', 'end']
 };
 
 const SCALAR_ARRAY_FIELDS = new Set(['range', 'extent', 'categories', 'colors', 'edges', 'channels']);
 const POINT_ARRAY_FIELDS = new Set(['points', 'only', 'pagePoints', 'rowPoints']);
+const SVG_NODES: Partial<Record<Node, true>> = {
+  svgMap: true,
+  svgAxis: true,
+  plotBox: true,
+  svgLegend: true,
+  svgBand: true
+};
 const SHORT_ESCAPES = new Set([34, 92, 8, 9, 10, 12, 13]);
 
 const windowBudget: {started: number | undefined; spent: number} = {started: undefined, spent: 0};
@@ -269,6 +287,9 @@ function objectFields(value: object, node: Node, budget: Budget): boolean {
 
 /** @sideEffect Charges `budget`. */
 function property(value: unknown, node: Node, key: string, budget: Budget): boolean {
+  if (SVG_NODES[node] === true) {
+    return svgProperty(value, node, key, budget);
+  }
   if (key === 'axes') {
     return array(value, 'axis', 2, budget);
   }
@@ -288,6 +309,51 @@ function property(value: unknown, node: Node, key: string, budget: Budget): bool
     return object(value, 'bins', budget);
   }
   if (SCALAR_ARRAY_FIELDS.has(key)) {
+    return array(value, 'scalar', 1, budget);
+  }
+  return scalar(value, budget);
+}
+
+/** @sideEffect Charges `budget` in the SVG field's own context. */
+function svgProperty(value: unknown, node: Node, key: string, budget: Budget): boolean {
+  if (node === 'svgMap') {
+    return svgMapProperty(value, key, budget);
+  }
+  if (node === 'svgAxis') {
+    return svgAxisProperty(value, key, budget);
+  }
+  if (node === 'svgLegend' && key !== 'extent') {
+    return array(value, 'scalar', 1, budget);
+  }
+  return scalar(value, budget);
+}
+
+/** @sideEffect Charges `budget` for the map's plots, axes and legend. */
+function svgMapProperty(value: unknown, key: string, budget: Budget): boolean {
+  switch (key) {
+    case 'box':
+      return object(value, 'plotBox', budget);
+    case 'x':
+    case 'y':
+      return object(value, 'svgAxis', budget);
+    case 'panels':
+      return array(value, 'plotBox', 2, budget);
+    case 'legend':
+      return object(value, 'svgLegend', budget);
+    default:
+      return false;
+  }
+}
+
+/** @sideEffect Charges `budget` for the axis's actual map fields. */
+function svgAxisProperty(value: unknown, key: string, budget: Budget): boolean {
+  if (key === 'bins') {
+    return object(value, 'bins', budget);
+  }
+  if (key === 'bands') {
+    return array(value, 'svgBand', 2, budget);
+  }
+  if (key === 'domain' || key === 'range') {
     return array(value, 'scalar', 1, budget);
   }
   return scalar(value, budget);
@@ -419,11 +485,14 @@ function displayPick(display: unknown, budget: Budget): boolean {
   }
   const pick = field(display, 'pick');
   const data = field(display, 'data');
+  const map = field(display, 'pickMap');
   return (
     pick !== ACCESSOR &&
     data !== ACCESSOR &&
+    map !== ACCESSOR &&
     (pick === undefined || object(pick, 'display', budget)) &&
-    object(data, 'chartData', budget)
+    object(data, 'chartData', budget) &&
+    object(map, 'svgMap', budget)
   );
 }
 

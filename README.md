@@ -516,6 +516,10 @@ axis picking, and explains why details are unavailable.
 For every chart, Escape or moving focus away hides the details without resetting the keyboard's
 reading position.
 
+SVG pick maps can carry shared-axis panels, whole-bin boundaries and drawn legend metadata. Category
+order follows the visible legend. Each retained Matplotlib redraw carries fresh mark details or a
+capped refusal, rather than keeping the previous drawing's geometry.
+
 The Plot e2e replays pinned real runtime and checker responses from `plotResponses.fixture.har.zip`.
 Its provenance includes source URLs, SHA-256 hashes and upstream license notices. An uncaptured
 external request fails the spec instead of reaching the network.
