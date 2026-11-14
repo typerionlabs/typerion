@@ -717,11 +717,12 @@ the inferred declarations.
 Named cell-value re-exports keep the defining cell's private `TypedDict` fields, including aliases.
 Python functions and classes remain available to Python, not TypeScript data imports.
 
-An unrestricted Python `int` or `float` annotation crosses as `number | bigint | boolean`: Python
-accepts integers where floats are annotated, and booleans are integers. Exact runtime floats and integer
-literals retain their native numeric types. Concrete lists, tuples and dictionaries retain supported
-member types only when ty confirms their built-in or standard-library identity. Unsupported types,
-authored classes and abstract collection interfaces stay `unknown`.
+Python `float` annotations check as TypeScript `number`, including fields nested in shared records.
+An unrestricted Python `int` annotation crosses as `number | bigint | boolean`, since booleans are
+integers. Exact runtime floats and integer literals retain their native numeric types. Concrete lists,
+tuples and dictionaries retain supported member types only when ty confirms their built-in or
+standard-library identity. Unsupported types, authored classes and abstract collection interfaces stay
+`unknown`.
 
 ty's Wasm loads inside the checker worker only for notebooks with Python cells. Checking never
 executes authored cells or wheel code. Inference includes standard-library types and checked wheel

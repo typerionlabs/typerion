@@ -563,11 +563,6 @@ describe.shuffle('buildNotebook', () => {
       unsafe: 'typeof value === "bigint" ? value + 1n : value.toFixed(1)'
     },
     {
-      label: 'large integers admitted by a float annotation',
-      python: 'def make() -> float:\n    return 9007199254740993\nvalue = make()',
-      unsafe: 'value.toFixed(1)'
-    },
-    {
       label: 'an authored class named date',
       python: 'class date:\n    pass\nvalue = date()',
       unsafe: 'value.getTime()'
@@ -1016,7 +1011,9 @@ describe.shuffle('buildNotebook', () => {
       'from typing import TypedDict',
       'class System(TypedDict):',
       '    host: str',
-      "systems: list[System] = [{'host': 'Sun'}]",
+      '    inner_au: float',
+      '    outer_au: float',
+      "systems: list[System] = [{'host': 'Sun', 'inner_au': 0.95, 'outer_au': 1.67}]",
       'def warm_distance_au(luminosity: float, kelvin: float) -> float:',
       '    return luminosity / kelvin',
       "__all__ = ['systems', 'warm_distance_au']",
@@ -1043,6 +1040,19 @@ describe.shuffle('buildNotebook', () => {
         : {kind: 'missing'};
     const result = await buildNotebook(tools, consumer, resolve, {imports: 'update'});
     expect(result.problems).toEqual([]);
+    const article = readImportNotebook(
+      [
+        '---\ntyperion: 1\n---\n',
+        '```ts {#planet-systems}',
+        "import {systems} from 'typerion:examples/exoplanets';",
+        'export const planets = systems.slice(0, 5).map(system => ({',
+        '  inner_au: Number(system.inner_au.toFixed(3)),',
+        '  outer_au: Number(system.outer_au.toFixed(3))',
+        '}));',
+        '```'
+      ].join('\n')
+    );
+    expect((await buildNotebook(tools, article, resolve, {imports: 'update'})).problems).toEqual([]);
     const wrongField = readImportNotebook(
       "---\ntyperion: 1\n---\n\n```ts {#reader}\nimport {systems} from 'typerion:examples/exoplanets';\nexport const missing = systems.map(system => system.missing);\n```\n"
     );

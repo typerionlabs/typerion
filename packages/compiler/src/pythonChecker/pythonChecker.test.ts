@@ -296,22 +296,13 @@ describe('Python TypedDict shares', () => {
     '    tags: list[str]',
     'earth: Planet = {"name": "Earth", "au": 1.0, "moons": 1, "ringed": False, "tags": []}'
   ].join('\n');
-  const PLANET_TYPE = `{name: string; au: ${NUMERIC}; moons: ${NUMERIC}; ringed: boolean; tags: string[]}`;
+  const PLANET_TYPE = `{name: string; au: number; moons: ${NUMERIC}; ringed: boolean; tags: string[]}`;
 
   it('types a value of a shared total TypedDict as its fields, in order, and leaves the class untyped', async () => {
     const checker = await readChecker();
     const cells = [pythonCell('planets', `${PLANET}\n__all__ = ["Planet", "earth"]`)];
 
-    expect(await checker.check(cells)).toEqual(
-      new Map([
-        [
-          'planets',
-          new Map([
-            ['earth', `{name: string; au: ${NUMERIC}; moons: ${NUMERIC}; ringed: boolean; tags: string[]}`]
-          ])
-        ]
-      ])
-    );
+    expect(await checker.check(cells)).toEqual(new Map([['planets', new Map([['earth', PLANET_TYPE]])]]));
   });
 
   it('types a shared value by an unshared TypedDict of its own cell', async () => {

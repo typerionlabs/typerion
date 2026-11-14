@@ -6,7 +6,7 @@ import type {PythonDataType} from '#/types/python.ts';
 describe('Python checked data types', () => {
   it.each([
     ['int', 'number | bigint | boolean'],
-    ['float', 'number | bigint | boolean'],
+    ['float', 'number'],
     ['float*', 'number'],
     ['str', 'string'],
     ['bool', 'boolean'],
@@ -27,6 +27,7 @@ describe('Python checked data types', () => {
     ['str | None', 'string | null'],
     ['typing.Optional[list[int]]', '(number | bigint | boolean)[] | null'],
     ['list[int | None]', '(number | bigint | boolean | null)[]'],
+    ['list[float | None]', '(number | null)[]'],
     ['list[Literal[1, 2]]', 'number[]'],
     ['dict[str, list[int]]', 'Record<string, (number | bigint | boolean)[]>'],
     ['dict[int, str]', 'Record<string, string>'],
