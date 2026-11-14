@@ -38,6 +38,7 @@ export default defineConfig({
       testMatch: [
         'chartZoom.spec.ts',
         'nativeChartPicks.spec.ts',
+        'plotlyPicks.spec.ts',
         'layoutStability.spec.ts',
         'heroGeometry.spec.ts',
         'editorPlace.spec.ts'
@@ -54,6 +55,7 @@ export default defineConfig({
         'chartFont.spec.ts',
         'chartZoom.spec.ts',
         'nativeChartPicks.spec.ts',
+        'plotlyPicks.spec.ts',
         'runScheduling.spec.ts',
         'largeTable.spec.ts',
         'runaway.spec.ts',
