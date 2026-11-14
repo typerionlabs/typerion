@@ -9,6 +9,7 @@ import * as v from 'valibot';
 
 import {createControls} from '#/sandbox/controls.ts';
 import type {ControlPlacer, ControlRecord} from '#/sandbox/controls.ts';
+import {makeNativeChartPick} from '#/sandbox/nativeChartPick.ts';
 import type {effect} from '#/sandbox/signals.ts';
 import {untrack} from '#/sandbox/signals.ts';
 import {checkIsControlValue, controlValueSchema, fileChoiceSchema} from '#/schemas/controls.ts';
@@ -44,7 +45,8 @@ export type ControlSession = {
    */
   readonly acceptNative: (
     files: readonly NativeFileControl[],
-    values?: readonly NativeValueControl[]
+    values?: readonly NativeValueControl[],
+    chartBindingId?: string
   ) => void;
   /**
    * Each control as the host draws it after the body. An unlabeled control takes its export's kept
@@ -150,7 +152,10 @@ export function createControlSession(
     }
   };
 
-  const makeNativeValue = ({kind, id, options}: NativeValueControl): void => {
+  const makeNativeValue = (
+    {kind, id, options}: NativeValueControl,
+    chartBindingId: string | undefined
+  ): void => {
     const nativePlacer: ControlPlacer = {
       claim: (claimedKind, label) => {
         const occurrence = records.filter(record => record.label === label).length;
@@ -163,7 +168,11 @@ export function createControlSession(
       },
       add: placer.add
     };
-    makeControl(createControls(nativePlacer), kind, options);
+    if (kind === 'chartPick') {
+      makeNativeChartPick(nativePlacer, options, chartBindingId);
+    } else {
+      makeControl(createControls(nativePlacer), kind, options);
+    }
   };
 
   return {
@@ -179,7 +188,7 @@ export function createControlSession(
         exportName: entry.exportName,
         value: entry.move ?? entry.value
       })),
-    acceptNative: (files, values = []) => {
+    acceptNative: (files, values = [], chartBindingId) => {
       if (!state.isNativePending || records.length !== 0) {
         throw new Error('A native body admits its controls exactly once.');
       }
@@ -191,7 +200,7 @@ export function createControlSession(
           throw new Error('Native controls must retain their actual call order.');
         }
         if (descriptor.kind !== 'file') {
-          makeNativeValue(descriptor);
+          makeNativeValue(descriptor, chartBindingId);
           continue;
         }
         const entry = entries.find(
@@ -370,6 +379,9 @@ export function makeControl(
   kind: NativeValueControl['kind'],
   options: Readonly<Record<string, unknown>>
 ): unknown {
+  if (kind === 'chartPick') {
+    throw new TypeError('A chart pick needs its plotted axes. Use makeNativeChartPick.');
+  }
   // Each control checks its own options at run time, as it does for a TypeScript cell's.
   return (controls[kind] as (given: unknown) => unknown)(options);
 }

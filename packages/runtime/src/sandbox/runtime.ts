@@ -35,7 +35,7 @@ import {
   RUNTIME_BRIDGE_KEY
 } from '#/sandbox/cellModules.ts';
 import type {ExecutionCell, ExecutionSelection, PreludeBinding, RerunCause} from '#/sandbox/cellModules.ts';
-import {createChartPick} from '#/sandbox/chartSelection.ts';
+import {createChartPick, readChartPickOptions} from '#/sandbox/chartSelection.ts';
 import type {ChartPickOptions} from '#/sandbox/chartSelection.ts';
 import type {ControlPlacer} from '#/sandbox/controls.ts';
 import {createControlSession, createImportedPlacer} from '#/sandbox/controlSession.ts';
@@ -2422,7 +2422,7 @@ function finishLaneCell(
     queueRerun(name, 'change');
     return 'skipped';
   }
-  acceptNativeOutcome(cellRun, result, info);
+  acceptNativeOutcome(step, cellRun, result, info);
   publishLaneCell(runId, step, cellRun, result, durationMs);
   return 'finished';
 }
@@ -2450,9 +2450,10 @@ function publishLaneCell(
   ].slice(0, MAX_EXPORTS);
   const controlState = describeNativeControlState(cellRun, result);
   const table = prepareNativeTable(result.table);
+  const figure = computeNativeFigure(result.display, controlState.controls);
   const finished = computeFinished(
     {runId, name, exports, controls: controlState.controls},
-    computeNativeDisplay(result.display, table),
+    computeNativeDisplay(figure, table),
     controlState.controlState
   );
   checkIsReadable(finished);
@@ -2509,12 +2510,17 @@ function describeNativeControlState(cellRun: CellRun, result: FinishedLaneResult
 
 /** @sideEffect Admits native file declarations before validating the body's termination. */
 function acceptNativeOutcome(
+  step: LaneStep,
   owner: CellRun,
   result: LaneResult,
   info: Pick<LaneLanguageInfo, 'name' | 'describeOutOfMemory'>
 ): asserts result is FinishedLaneResult {
   if (result.fileControls !== undefined) {
-    owner.controls.acceptNative(result.fileControls, result.valueControls);
+    owner.controls.acceptNative(
+      result.fileControls,
+      result.valueControls,
+      readNativeChartBindingId(step, result)
+    );
   }
   if (result.kind === 'failed') {
     throw new Error(info.describeOutOfMemory(result.error));
@@ -2522,6 +2528,38 @@ function acceptNativeOutcome(
   if (result.fileControls === undefined) {
     throw new Error(`${info.name} finished without reporting its native file declarations.`);
   }
+}
+
+/** @sideEffect Keeps a native pick's identity through reader-driven body reruns and zoom redraws. */
+function readNativeChartBindingId(step: LaneStep, result: LaneResult): string | undefined {
+  const chart = result.valueControls?.find(control => control.kind === 'chartPick');
+  if (chart === undefined) {
+    return undefined;
+  }
+  return readChartBindingId(
+    step.name,
+    step.source,
+    readChartPickOptions({pick: chart.options.pick, label: chart.options.label})
+  );
+}
+
+function computeNativeFigure(
+  figure: FigureValue | undefined,
+  controls: readonly ControlDescriptor[]
+): FigureValue | undefined {
+  const control = controls.find(control => control.kind === 'chartPick');
+  if (figure === undefined || control?.kind !== 'chartPick') {
+    return figure;
+  }
+  return {
+    ...figure,
+    pick: {
+      controlId: control.id,
+      bindingId: control.bindingId,
+      channels: control.axes.map(axis => axis.channel),
+      axes: control.axes
+    }
+  };
 }
 
 /** @sideEffect Gives the display and pageable backing the same runtime-owned table identity. */

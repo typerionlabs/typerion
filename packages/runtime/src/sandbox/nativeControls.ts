@@ -7,8 +7,10 @@
 
 import {formatWallClock} from '#/lib/calendar.ts';
 import {createControls} from '#/sandbox/controls.ts';
-import type {ControlRecord} from '#/sandbox/controls.ts';
+import type {ControlPlacer, ControlRecord} from '#/sandbox/controls.ts';
 import {listKeptStarts, makeControl} from '#/sandbox/controlSession.ts';
+import {makeNativeChartPick} from '#/sandbox/nativeChartPick.ts';
+import {readPickData} from '#/sandbox/pickValue.ts';
 import {untrack} from '#/sandbox/signals.ts';
 import type {ControlSnapshot, NativeValueControl} from '#/schemas/controls.ts';
 
@@ -52,7 +54,7 @@ export function createNativeControls(kept: readonly ControlSnapshot[]): NativeCo
   return {
     make: (kind, id, nth, options) => {
       const made: {record: ControlRecord | undefined} = {record: undefined};
-      const controls = createControls({
+      const placer: ControlPlacer = {
         claim: (claimedKind, label) => ({
           id,
           starts: listKeptStarts(kept, claimedKind, label, label === undefined ? id : nth),
@@ -61,8 +63,12 @@ export function createNativeControls(kept: readonly ControlSnapshot[]): NativeCo
         add: record => {
           made.record = record;
         }
-      });
-      makeControl(controls, kind, options);
+      };
+      if (kind === 'chartPick') {
+        makeNativeChartPick(placer, options);
+      } else {
+        makeControl(createControls(placer), kind, options);
+      }
       if (made.record === undefined) {
         throw new Error(`${kind} made no control.`);
       }
@@ -90,6 +96,9 @@ function readStart(record: ControlRecord, options: Readonly<Record<string, unkno
       timeZone,
       wallClock: formatWallClock(instant, timeZone)
     };
+  }
+  if (record.kind === 'chartPick') {
+    return {kind: record.kind, value: readPickData(untrack(() => record.handle.get()))};
   }
   // A day crosses as its wire text, the same as the host shows it. Every other value is plain data.
   const isDay = record.kind === 'date' || record.kind === 'dateRange';

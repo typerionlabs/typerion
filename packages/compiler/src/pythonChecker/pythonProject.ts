@@ -114,10 +114,23 @@ const TABLE_DOC = `"""Shows a pandas or Polars data frame, or a list of dicts, a
     is known by all of its values."""`;
 
 const VIEW_STUB = `"""What a cell shows under its code."""
-from typing import Literal, TypeVar, overload
+import datetime as _dt
+from typing import Any, Literal, TypeVar, overload
 
 _Row = TypeVar('_Row')
 _Data = TypeVar('_Data')
+
+class _AxisPick:
+    is_picked: bool
+    range: tuple[float | _dt.date | _dt.datetime, float | _dt.date | _dt.datetime] | None
+    categories: list[str | float] | None
+    def contains(self, value: Any) -> Any: ...
+
+class _XYchartPick:
+    is_picked: bool
+    x: _AxisPick
+    y: _AxisPick
+    def contains(self, x: Any, y: Any) -> Any: ...
 
 @overload
 def table(data: object, *, select: None = None, key: None = None) -> None:
@@ -134,11 +147,21 @@ def table(data: _Data, *, select: Literal['many'], key: str | None = None) -> _D
 @overload
 def table(data: _Data, *, select: Literal['one'], key: str | None = None) -> _Data | None:
     ${TABLE_DOC}
-def chart(figure: object, *, alt: str | None = None, zoom: bool = False) -> None:
+@overload
+def chart(figure: object, *, alt: str | None = None, zoom: bool = False, pick: None = None,
+          label: None = None) -> None:
     """Shows a Matplotlib or Plotly figure, or an Altair chart, in the page's theme.
 
     alt names the chart for a screen reader. zoom=True retains rectilinear 2D Matplotlib axes.
     Altair uses .interactive() and Plotly uses its own zoom controls."""
+@overload
+def chart(figure: object, *, pick: Literal['x', 'y'], label: str | None = None,
+          alt: str | None = None, zoom: bool = False) -> _AxisPick:
+    """Binds a Matplotlib axis pick. Histograms take whole bins and shared panels pick together."""
+@overload
+def chart(figure: object, *, pick: Literal['xy'], label: str | None = None,
+          alt: str | None = None, zoom: bool = False) -> _XYchartPick:
+    """Binds both Matplotlib axes. Each native value changes when its cell runs again."""
 def svg(markup: str) -> None:
     """Shows an SVG document as this cell's face. data-ink on an element colors it from the theme."""
 `;

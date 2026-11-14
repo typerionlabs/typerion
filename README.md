@@ -571,13 +571,25 @@ Python cells use `from typerion.view import chart` and `chart(figure, alt='Trial
 Matplotlib `Figure`. A cell shows one figure. Ordinary `__all__` exports keep their Python object
 identity, and drawing a figure does not require `__all__`.
 
+Bind a reader's axis choice with `picked = chart(figure, pick='x', label='Picked')`.
+The supported modes are `x`, `y` and `xy`. Omit `pick` to draw without a selection.
+The label defaults to a direct assignment's name. Picks expose `is_picked`, `range`,
+`categories` and `contains(value)`. An `xy` pick has `x`, `y` and `contains(x, y)`.
+Until a reader picks, numeric and date ranges cover the plotted values and category picks include
+every category. A reader's move reruns the Python cell with the updated native pick.
+
+Histogram drags take whole bins. A drag in any panel with matching picked scales draws the pick in
+every matching panel. Number, date, categorical and reversed logarithmic axes retain their units.
+The keyboard controls beside the chart make the same choice as a drag.
+
 `chart(figure, zoom=True)` requires rectilinear 2D axes and retains the first plot's continuous axes.
 Its SVG display includes a `chartId` and zoom metadata in SVG points, with date domains in epoch
 milliseconds. Linear and logarithmic axes may be reversed. Category axes are excluded. A fully
 categorical plot or a 3D figure refuses zoom. A nonzoom 3D figure remains supported.
 
 Readers hold Ctrl or ⌘ while scrolling to zoom. Plain wheel and one-finger gestures scroll the page.
-Drag to pan, or use two fingers to pinch and pan. With the chart focused, `+` and `-` zoom,
+Drag to pan a chart without a pick. On a bound chart, drag to pick or hold Ctrl or ⌘ to pan.
+Use two fingers to pinch and pan. With the chart focused, `+` and `-` zoom,
 Shift and the arrow keys pan, and `0` resets. **Reset zoom** returns focus to the chart.
 Python redraws the retained figure at the new limits, with fresh details and axis geometry.
 
@@ -602,8 +614,9 @@ without discarding backing rows. If mark details exceed the runtime limits, the 
 remain available with a visible explanation. A retained redraw replaces the marks or their refusal
 together with the SVG, never reuses the previous drawing's coordinates.
 
-The retained-axis API remains Matplotlib-only, with `alt` and `zoom`. Native bindings do not accept
-pick or label options. JavaScript's raw `svg(markup)` has no retained zoom capability.
+The retained-axis API remains Matplotlib-only. Picks can be combined with `zoom=True`: every redraw
+updates the pick's coordinate map and keeps the selection drawn. Plotly and Altair figures refuse
+these native axis-pick options. JavaScript's raw `svg(markup)` has no retained zoom capability.
 
 ## Altair charts
 

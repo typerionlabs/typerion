@@ -37,6 +37,7 @@ export default defineConfig({
       name: 'webkit',
       testMatch: [
         'chartZoom.spec.ts',
+        'nativeChartPicks.spec.ts',
         'layoutStability.spec.ts',
         'heroGeometry.spec.ts',
         'editorPlace.spec.ts'
@@ -52,6 +53,7 @@ export default defineConfig({
         'notebookImports.spec.ts',
         'chartFont.spec.ts',
         'chartZoom.spec.ts',
+        'nativeChartPicks.spec.ts',
         'runScheduling.spec.ts',
         'largeTable.spec.ts',
         'runaway.spec.ts',

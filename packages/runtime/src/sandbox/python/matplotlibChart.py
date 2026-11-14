@@ -17,6 +17,7 @@ _DAY_MS = 86400000
 _UNIX_EPOCH = _chart_datetime.datetime(1970, 1, 1, tzinfo=_chart_datetime.timezone.utc)
 _POINTS_PER_INCH = 72
 _MARK_EDGE_MARGIN = 0.5
+_BIN_EDGE_RELATIVE_TOLERANCE = 1e-9
 # Sentinel inks become theme-aware legend paint after Matplotlib writes its SVG.
 _LEGEND_FACE = '#fffffe'
 _LEGEND_EDGE = '#000001'
@@ -145,7 +146,7 @@ def _already_shows(shown, asked):
     return f'This cell already shows {_FACE_NAMES[shown]}. Put {what}{name} in its own cell.'
 
 
-def chart(figure, *, alt=None, zoom=False):
+def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
     """Show a Matplotlib, Plotly or Altair chart, optionally retaining Matplotlib axes for zoom.
 
     @sideEffect Records the current body's figure and its table backing.
@@ -161,11 +162,19 @@ def chart(figure, *, alt=None, zoom=False):
     is_plotly = plotly_module is not None and isinstance(figure, plotly_module.BaseFigure)
     is_altair = type(figure).__module__.startswith('altair') and hasattr(figure, 'to_dict')
     if not (is_matplotlib or is_plotly or is_altair):
-        raise TypeError('chart supports a Matplotlib or Plotly Figure, or an Altair chart. Chart picks are not supported yet.')
+        raise TypeError('chart supports a Matplotlib or Plotly Figure, or an Altair chart.')
     if alt is not None and not isinstance(alt, str):
         raise TypeError("chart's alt must be a string.")
     if not isinstance(zoom, bool):
         raise TypeError("chart's zoom must be True or False.")
+    if pick is not None and pick not in ('x', 'y', 'xy'):
+        raise ValueError("This native axis pick must be 'x', 'y' or 'xy'.")
+    if label is not None and not isinstance(label, str):
+        raise TypeError("A pick's label must be a string.")
+    if pick is None and label is not None:
+        raise ValueError("chart's label requires a pick.")
+    if pick is not None and not is_matplotlib:
+        raise ValueError('This axis pick needs a Matplotlib figure.')
     if is_altair:
         if zoom:
             raise ValueError('zoom=True is for Matplotlib figures. An Altair chart zooms with .interactive().')
@@ -191,6 +200,7 @@ def chart(figure, *, alt=None, zoom=False):
     axes = figure.get_axes()
     if zoom and any(axis.name != 'rectilinear' for axis in axes):
         raise ValueError('Only rectilinear 2D Matplotlib axes can zoom. Use chart(figure) for this figure.')
+    range_state = None if pick is None else {'channels': ('x', 'y') if pick == 'xy' else (pick,)}
     kept = None
     if zoom:
         if not axes:
@@ -206,12 +216,23 @@ def chart(figure, *, alt=None, zoom=False):
                 channel: ends for channel, ends in inherited.items()
                 if channel in available and _limits_problem(ends, available[channel]['scale']) is None
             })
-    display, projection = _draw_matplotlib(figure, alt, kept)
+    if kept is not None and range_state is not None:
+        kept['range_state'] = range_state
+    display, projection = _draw_matplotlib(figure, alt, kept, range_state=range_state)
     def read_projected_rows(_figure):
         if isinstance(projection, Exception):
             raise projection
         return projection
     _attach_chart_rows(owner, figure, display, read_projected_rows)
+    if pick is not None:
+        start = _value_control('chartPick', {
+            'pick': pick, 'label': label, 'axes': range_state['axes']
+        })
+        owner['display'] = display
+        if kept is not None:
+            _chart_figures[owner['key']] = kept
+        owner['face_kind'] = 'chart'
+        return _new_pick(start)
     if kept is not None:
         _chart_figures[owner['key']] = kept
     owner['display'] = display
@@ -233,7 +254,8 @@ def redraw_chart(cell_name, generation, chart_id, limits=None):
     generation_token = _running_generation.set(generation)
     try:
         _apply_limits(kept, limits)
-        result, _ = _draw_matplotlib(figure, kept['alt'], kept)
+        result, _ = _draw_matplotlib(figure, kept['alt'], kept,
+                                     range_state=kept.get('range_state'))
         return result
     except BaseException as error:
         kept['limits'] = previous_limits
@@ -507,6 +529,151 @@ def _plotly_rows(figure):
 
 def _matplotlib_rows(figure):
     return _matplotlib_projection(figure)[0]
+
+
+def _matplotlib_range_map(figure, channels):
+    """Read bound axes in the final saved drawing, including panels on the same scales."""
+    axes = figure.get_axes()
+    if not axes:
+        raise ValueError('This Matplotlib figure has no plot to pick along.')
+    primary = axes[0]
+    if primary.name != 'rectilinear':
+        raise ValueError('Only rectilinear 2D Matplotlib axes can be picked. Use chart(figure) without pick for this figure.')
+    points = _POINTS_PER_INCH / figure.dpi
+    height = figure.get_figheight() * _POINTS_PER_INCH
+    mapping = {'box': _matplotlib_plot_box(primary, points, height)}
+    descriptions = []
+    for channel in channels:
+        mapping[channel], description = _matplotlib_range_axis(primary, channel, points, height)
+        descriptions.append(description)
+    signature = tuple(_matplotlib_axis_key(primary, channel) for channel in channels)
+    panels = []
+    for axis in axes[1:]:
+        if axis.name != 'rectilinear' or tuple(_matplotlib_axis_key(axis, channel) for channel in channels) != signature:
+            continue
+        if len(panels) >= _chart_config['pickBandCountCap']:
+            raise ValueError('This chart has too many panels to pick.')
+        panels.append(_matplotlib_plot_box(axis, points, height))
+    if panels:
+        mapping['panels'] = panels
+    return mapping, descriptions
+
+
+def _matplotlib_plot_box(axis, points, height):
+    left, bottom, width, tall = axis.get_window_extent().bounds
+    box = {'left': float(left * points), 'top': float(height - (bottom + tall) * points),
+           'width': float(width * points), 'height': float(tall * points)}
+    if not all(math.isfinite(value) for value in box.values()) or box['width'] <= 0 or box['height'] <= 0:
+        raise ValueError('A chart pick needs finite positive plot geometry.')
+    return box
+
+
+def _matplotlib_axis_key(axis, channel):
+    side = axis.xaxis if channel == 'x' else axis.yaxis
+    limits = axis.get_xlim() if channel == 'x' else axis.get_ylim()
+    scale = axis.get_xscale() if channel == 'x' else axis.get_yscale()
+    categories = getattr(side.get_units(), '_mapping', None)
+    return (tuple(limits), scale, tuple(categories.items()) if categories else None,
+            _axis_date_origin(axis, channel))
+
+
+def _matplotlib_range_axis(axis, channel, points, height):
+    side = axis.xaxis if channel == 'x' else axis.yaxis
+    title = (axis.get_xlabel() if channel == 'x' else axis.get_ylabel()) or channel
+    if _utf16_length(title) > _chart_config['controlLabelCap']:
+        raise ValueError('A chart pick axis title exceeds the control label limit.')
+    limits = axis.get_xlim() if channel == 'x' else axis.get_ylim()
+    other = (axis.get_ylim() if channel == 'x' else axis.get_xlim())[0]
+    def place(value):
+        x, y = axis.transData.transform((value, other) if channel == 'x' else (other, value))
+        return float(x * points if channel == 'x' else height - y * points)
+    categories = getattr(side.get_units(), '_mapping', None)
+    if categories:
+        if (len(categories) > _chart_config['pickBandCountCap']
+                or sum(_utf16_length(name) for name in categories) > _chart_config['pickMetadataCap']):
+            raise ValueError('A chart pick category axis exceeds the metadata limit.')
+        ordered = sorted(categories.items(), key=lambda item: item[1])
+        bands = [
+            {'category': name, 'start': place(at - 0.5), 'end': place(at + 0.5)}
+            for name, at in ordered
+        ]
+        return {'kind': 'bands', 'bands': bands}, {
+            'channel': channel, 'kind': 'category', 'title': title,
+            'categories': [name for name, _ in ordered], 'isOrdered': False
+        }
+    scale = axis.get_xscale() if channel == 'x' else axis.get_yscale()
+    if scale not in ('linear', 'log'):
+        raise ValueError('A chart pick supports linear, logarithmic or categorical axes.')
+    low, high = sorted(float(value) for value in limits)
+    origin = _axis_date_origin(axis, channel)
+    domain = [low, high] if origin is None else [(value - origin) * _DAY_MS for value in (low, high)]
+    problem = _limits_problem(domain, scale)
+    if problem is not None:
+        raise ValueError(problem)
+    mapping = {'kind': 'continuous', 'domain': domain, 'range': [place(low), place(high)],
+               'scale': scale}
+    bins = _matplotlib_bins(axis, channel)
+    if bins is not None:
+        edges = bins if origin is None else [(value - origin) * _DAY_MS for value in bins]
+        mapping['bins'] = {'edges': edges, 'closed': 'start'}
+    first, last, is_days = _matplotlib_axis_extent(axis, channel, (low, high), origin)
+    if origin is not None:
+        return mapping, {'channel': channel, 'kind': 'time', 'title': title,
+                         'extent': [round((first - origin) * _DAY_MS),
+                                    round((last - origin) * _DAY_MS)],
+                         'isDays': is_days}
+    extent = [first, last] if bins is None else [bins[0], bins[-1]]
+    description = {'channel': channel, 'kind': 'number', 'title': title, 'extent': extent}
+    if bins is not None:
+        description['bins'] = mapping['bins']
+    return mapping, description
+
+
+def _matplotlib_axis_extent(axis, channel, limits, origin):
+    first = last = None
+    is_days = True
+    for raw in _matplotlib_plotted_values(axis, channel):
+        value = float(raw)
+        if not math.isfinite(value):
+            continue
+        first = value if first is None else min(first, value)
+        last = value if last is None else max(last, value)
+        if origin is not None and round((value - origin) * _DAY_MS) % _DAY_MS != 0:
+            is_days = False
+    return (limits[0], limits[1], is_days) if first is None else (first, last, is_days)
+
+
+def _matplotlib_plotted_values(axis, channel):
+    index = 0 if channel == 'x' else 1
+    for line in axis.get_lines():
+        yield from line.get_xdata(orig=False) if channel == 'x' else line.get_ydata(orig=False)
+    for collection in axis.collections:
+        if hasattr(collection, 'levels') and hasattr(collection, 'filled'):
+            for path in collection.get_paths():
+                if len(path.vertices):
+                    yield from path.vertices[:, index]
+            continue
+        offsets = collection.get_offsets()
+        if offsets.ndim == 2 and len(offsets):
+            yield from offsets[:, index]
+
+
+def _matplotlib_bins(axis, channel):
+    from matplotlib.patches import Rectangle
+    spans = sorted(
+        (patch.get_x(), patch.get_x() + patch.get_width()) if channel == 'x'
+        else (patch.get_y(), patch.get_y() + patch.get_height())
+        for patch in axis.patches if isinstance(patch, Rectangle)
+    )
+    if len(spans) < 2:
+        return None
+    if len(spans) + 1 > _chart_config['pickMetadataCap']:
+        raise ValueError('A chart pick bin axis exceeds the metadata limit.')
+    reach = spans[-1][1] - spans[0][0]
+    if any(abs(start - spans[index][1]) > reach * _BIN_EDGE_RELATIVE_TOLERANCE
+           for index, (start, _end) in enumerate(spans[1:])):
+        return None
+    return [float(spans[0][0])] + [float(end) for _start, end in spans]
 
 
 def _matplotlib_projection(figure, include_marks=False, clipped=False):
@@ -891,7 +1058,7 @@ def _theme_svg_font(value):
     return ''.join(parts)
 
 
-def _draw_matplotlib(figure, alt, kept):
+def _draw_matplotlib(figure, alt, kept, *, range_state=None):
     """@sideEffect Resolve the figure's current layout through Matplotlib's SVG renderer."""
     import matplotlib
 
@@ -910,6 +1077,12 @@ def _draw_matplotlib(figure, alt, kept):
             geometry['marks'] = {
                 'marksError': "This chart's details can't be shown: its plotted values couldn't be read."
             }
+        if range_state is not None:
+            try:
+                geometry['pickMap'], geometry['axes'] = _matplotlib_range_map(
+                    figure, range_state['channels'])
+            except Exception as error:
+                geometry['rangeError'] = error
     callback = canvas.mpl_connect('draw_event', capture_geometry)
     try:
         with matplotlib.rc_context({'svg.fonttype': 'none', 'svg.hashsalt': 'typerion'}):
@@ -939,6 +1112,13 @@ def _draw_matplotlib(figure, alt, kept):
     if 'marks' not in geometry:
         raise RuntimeError('Matplotlib did not report the saved plot geometry.')
     display.update(geometry['marks'])
+    if range_state is not None:
+        if 'rangeError' in geometry:
+            raise geometry['rangeError']
+        if 'pickMap' not in geometry or 'axes' not in geometry:
+            raise RuntimeError('Matplotlib did not report the saved bound-axis geometry.')
+        display['pickMap'] = geometry['pickMap']
+        range_state['axes'] = geometry['axes']
     if kept is not None:
         if 'zoom' not in geometry:
             raise RuntimeError('Matplotlib did not report the saved plot geometry.')

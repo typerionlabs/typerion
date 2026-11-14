@@ -98,6 +98,132 @@ afterEach(() => {
 
 describe('Matplotlib figures through the public Python runtime', () => {
   test(
+    'native picks preserve categories, dates and reversed log axes and refuse unsupported picks',
+    async () => {
+      const runtime = startRuntime();
+      const imports = `from matplotlib.figure import Figure
+from typerion.view import chart
+`;
+      await runAndWait(runtime, [
+        {
+          name: 'categories',
+          language: 'python',
+          source:
+            imports +
+            `figure = Figure()
+axis = figure.subplots()
+axis.bar(['early', 'late'], [1, 2])
+picked = chart(figure, pick='x')
+categories = picked.categories
+__all__ = ['categories']`
+        },
+        {
+          name: 'dates',
+          language: 'python',
+          source:
+            imports +
+            `from datetime import date
+figure = Figure()
+axis = figure.subplots()
+axis.plot([date(2024, 1, 1), date(2024, 1, 3)], [1, 100])
+axis.set_yscale('log')
+axis.set_ylim(100, 1)
+picked = chart(figure, pick='xy')
+assert picked.contains(date(2024, 1, 2), 10)
+ends = list(picked.x.range)
+__all__ = ['ends']`
+        },
+        {
+          name: 'refused',
+          language: 'python',
+          source:
+            imports +
+            `figure = Figure()
+figure.add_subplot(projection='3d')
+chart(figure, pick='xy')`
+        },
+        {name: 'wrong', language: 'python', source: imports + `chart(Figure(), pick='color')`}
+      ]);
+      expect(readExport(readFinished(runtime, 'categories'), 'categories', 'categories')).toBe(
+        '["early", "late"]'
+      );
+      expect(readSvgFigure(runtime, 'categories').pickMap?.x?.kind).toBe('bands');
+      const figure = readSvgFigure(runtime, 'dates');
+      expect(figure.pick?.axes).toMatchObject([
+        {kind: 'time', isDays: true, extent: [Date.UTC(2024, 0, 1), Date.UTC(2024, 0, 3)]},
+        {kind: 'number', extent: [1, 100]}
+      ]);
+      if (figure.pickMap?.y?.kind !== 'continuous') {
+        throw new Error('The logarithmic pick has no continuous axis map.');
+      }
+      expect(figure.pickMap.y.scale).toBe('log');
+      expect(figure.pickMap.y.range[0]).toBeLessThan(figure.pickMap.y.range[1]);
+      expect(readError(runtime, 'refused')).toContain('rectilinear 2D');
+      expect(readError(runtime, 'wrong')).toContain("'x', 'y' or 'xy'");
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'bound histogram picks keep bin edges, shared panels and native values through a reader move',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'bins',
+          language: 'python',
+          source: `from matplotlib.figure import Figure
+from typerion.view import chart
+figure = Figure()
+axes = figure.subplots(1, 2, sharex=True)
+for axis in axes:
+    axis.hist(range(100), bins=[0, 20, 40, 60, 80, 100])
+picked = chart(figure, pick='x', zoom=True)
+assert picked.contains(50)
+ends = list(picked.range)
+__all__ = ['ends', 'picked']`
+        }
+      ]);
+      const finished = readFinished(runtime, 'bins');
+      const figure = readSvgFigure(runtime, 'bins');
+      expect(figure.pickMap?.panels).toHaveLength(1);
+      expect(figure.pickMap?.x).toMatchObject({
+        kind: 'continuous',
+        bins: {edges: [0, 20, 40, 60, 80, 100], closed: 'start'}
+      });
+      expect(readExport(finished, 'bins', 'ends')).toBe('[0, 100]');
+      const control = finished.controls.find(control => control.kind === 'chartPick');
+      if (control?.kind !== 'chartPick') {
+        throw new Error('The histogram has no bound pick.');
+      }
+      expect(control.label).toBe('picked');
+      expect(figure.pick?.bindingId).toBe(control.bindingId);
+      const moved = runtime.waitFor(
+        message =>
+          message.type === 'cell-finished' &&
+          message.name === 'bins' &&
+          readExport(message, 'bins', 'ends') === '[40, 60]'
+      );
+      runtime.host.setControl('bins', control.id, {
+        bindingId: control.bindingId,
+        pick: [{kind: 'range', range: [40, 60]}]
+      });
+      await moved;
+      const current = readSvgFigure(runtime, 'bins');
+      if (current.chartId === undefined) {
+        throw new Error('The bound histogram did not retain its axes.');
+      }
+      const redraw = await runtime.host.redrawChart('bins', current.chartId, {x: [40, 80]});
+      expect(redraw?.pickMap?.x).toMatchObject({
+        kind: 'continuous',
+        domain: [40, 80],
+        bins: {edges: [0, 20, 40, 60, 80, 100], closed: 'start'}
+      });
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
     'chart lives in typerion.view beside table, and the typerion package keeps input',
     async () => {
       const runtime = startRuntime();

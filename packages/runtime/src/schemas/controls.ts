@@ -177,6 +177,7 @@ const NATIVE_VALUE_CONTROLS = [
   'multiselect',
   'toggle',
   'button',
+  'chartPick',
   'play'
 ] as const;
 

@@ -47,6 +47,7 @@ import {
   MAX_CONTROL_LABEL_LENGTH,
   MAX_MARK_LINES,
   MAX_MARKS_TEXT_LENGTH,
+  MAX_PICK_BANDS,
   MAX_TEXT_LENGTH
 } from '#/schemas/limits.ts';
 import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES, readMissingPackage} from '#/schemas/messages.ts';
@@ -434,6 +435,9 @@ function configureCharts(python: Pyodide): void {
     markLinesCap: MAX_MARK_LINES,
     marksTextCap: MAX_MARKS_TEXT_LENGTH,
     textCap: MAX_TEXT_LENGTH,
+    controlLabelCap: MAX_CONTROL_LABEL_LENGTH,
+    pickBandCountCap: MAX_PICK_BANDS,
+    pickMetadataCap: FIGURE_CAPS['vega-lite'].length,
     fonts: [
       {url: new URL(chartRegularFont, self.location.origin).href, file: 'typerion-sans-400.ttf'},
       {url: new URL(chartSemiboldFont, self.location.origin).href, file: 'typerion-sans-600.ttf'}
