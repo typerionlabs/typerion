@@ -44,8 +44,11 @@ The editor's field checks render real controls, including text and numeric colum
 require at least 16 px text on coarse pointers to prevent Safari's field-focus zoom.
 
 Editor tests run in Chromium. `NotebookMenu.test.tsx` also runs in WebKit to guard real-click user
-activation and browser clipboard writes. Chromium grants only `clipboard-write`; WebKit receives no
-permission grants. Automation does not prove real Safari's clipboard, popup or share-sheet permissions.
+activation and browser clipboard writes. `DataTable.test.tsx` also runs in WebKit: first pick and
+Clear keep small and paged tables the same height at 320 and 390 px, and the complete table controls
+fit 320 px without selection adding horizontal scroll. Chromium grants only `clipboard-write`;
+WebKit receives no permission grants. Automation does not prove real Safari's clipboard, popup or
+share-sheet permissions.
 
 `ui` tests run in Chromium. `recipes/button.test.tsx` also runs in WebKit, where a truncating button's
 label must keep its first letters once it overflows.

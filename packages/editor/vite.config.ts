@@ -27,6 +27,8 @@ const pythonPrestart: {urls: readonly string[]; stop: (() => void) | undefined} 
 
 /** The few suites WebKit also runs, each where WebKit can differ from Chromium. */
 const WEBKIT_SUITES = [
+  // Phone table geometry depends on each engine's intrinsic sizing and footer wrapping.
+  'src/DataTable.test.tsx',
   // A menu's focus and dismissal follow each engine's own focus rules.
   'src/NotebookMenu.test.tsx',
   // Whether `inert` stops an editor that already has focus from taking a key is the engine's.

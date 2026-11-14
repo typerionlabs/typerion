@@ -175,6 +175,7 @@ test(
     await expect
       .poll(rows, {timeout: LOAD_TIMEOUT_MS})
       .toEqual([originalRows[2], originalRows[0], originalRows[1]]);
+    whitespaceSort.focus();
     await userEvent.keyboard('{Enter}');
     const descendingRows = [originalRows[1], originalRows[0], originalRows[2]];
     await expect.poll(rows, {timeout: LOAD_TIMEOUT_MS}).toEqual(descendingRows);
@@ -589,6 +590,81 @@ test(
   },
   TEST_TIMEOUT_MS
 );
+
+for (const width of [NARROW_PHONE_WIDTH, PHONE_WIDTH]) {
+  for (const rowCount of [7, 23]) {
+    test(`a ${rowCount}-row table keeps its height on the first pick and Clear at ${width} px`, async () => {
+      await page.viewport(width, PHONE_HEIGHT);
+      onTestFinished(() => page.viewport(DESKTOP_WIDTH, PHONE_HEIGHT));
+      const runtime = createFakeRuntime();
+      const screen = await render(
+        <TableHarness table={runtime.display(1, rowCount, 'many')} onQuery={runtime.onQuery} />
+      );
+      const table = screen.getByRole('group', {name: 'Table of cell planets'});
+      const choice = table.getByRole('checkbox', {name: 'Select p02'});
+      await expect.element(choice).toBeEnabled();
+      const before = table.element().getBoundingClientRect().height;
+
+      await pressChoice(choice);
+      await expect.element(choice).toBeChecked();
+      await expect.element(table.getByRole('status').filter({hasText: '1 selected'})).toBeVisible();
+      expect(table.element().getBoundingClientRect().height).toBe(before);
+
+      const clear = table.getByRole('button', {name: 'Clear', exact: true}).element();
+      await userEvent.click(clear);
+      await expect.element(choice).not.toBeChecked();
+      await expect.element(clear).not.toBeVisible();
+      expect(table.element().getBoundingClientRect().height).toBe(before);
+    });
+  }
+}
+
+for (const shape of ['narrow', 'wide'] as const) {
+  test(`a ${shape} table fits 320 px without selection adding overflow`, async () => {
+    await page.viewport(NARROW_PHONE_WIDTH, PHONE_HEIGHT);
+    onTestFinished(() => page.viewport(DESKTOP_WIDTH, PHONE_HEIGHT));
+    const runtime = createFakeRuntime();
+    const display = runtime.display(1, 23, 'many');
+    const table =
+      shape === 'wide'
+        ? {...display, columns: WIDE_COLUMNS, rows: display.rows.map(computeWideRow)}
+        : display;
+    const onQuery: typeof runtime.onQuery = async (cellName, query) => {
+      const reply = await runtime.onQuery(cellName, query);
+      return reply === undefined || shape === 'narrow'
+        ? reply
+        : {...reply, rows: reply.rows.map(computeWideRow)};
+    };
+    const screen = await render(<TableHarness table={table} onQuery={onQuery} />);
+    const group = screen.getByRole('group', {name: 'Table of cell planets'});
+    await expect.element(group.getByRole('checkbox', {name: 'Select p02'})).toBeEnabled();
+    const scroller = readScroller(group);
+    const withColumn = scroller.scrollWidth - scroller.clientWidth;
+    expect(document.documentElement.scrollWidth).toBe(document.documentElement.clientWidth);
+    for (const control of group.element().querySelectorAll('button, input[type="search"], select')) {
+      if (control.closest('table') !== null || control.getBoundingClientRect().width === 0) {
+        continue;
+      }
+      const box = control.getBoundingClientRect();
+      expect(box.left).toBeGreaterThanOrEqual(0);
+      expect(box.right).toBeLessThanOrEqual(NARROW_PHONE_WIDTH);
+    }
+    await expect.element(group.getByRole('searchbox')).toBeVisible();
+    await expect.element(group.getByRole('button', {name: 'Next page'})).toBeVisible();
+    await expect.element(group.getByRole('combobox', {name: 'Rows'})).toBeVisible();
+
+    await screen.rerender(<TableHarness table={{...table, selection: undefined}} onQuery={onQuery} />);
+    const without = readScroller(group);
+    const withoutColumn = without.scrollWidth - without.clientWidth;
+    if (shape === 'narrow') {
+      expect(withColumn).toBe(0);
+      expect(withoutColumn).toBe(0);
+    } else {
+      expect(withoutColumn).toBeGreaterThan(0);
+      expect(withColumn).toBeLessThanOrEqual(withoutColumn);
+    }
+  });
+}
 
 test(
   "a long column name stays whole on one line, and its column never narrows to the name's longest word",
