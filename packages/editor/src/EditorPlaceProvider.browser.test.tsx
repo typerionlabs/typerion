@@ -1,5 +1,5 @@
 import {useRef} from 'react';
-import {afterEach, expect, test, vi} from 'vitest';
+import {afterEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 
 import {createDeferred} from '#/async.fixture.ts';
@@ -7,6 +7,7 @@ import {EditorPlaceProvider} from '#/EditorPlaceProvider.tsx';
 import type {EditorPlace} from '#/EditorPlaceProvider.tsx';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
 import {useCellAnchor} from '#/lib/cellAnchor.ts';
+import {followLeavingPage} from '#/lib/leavingPage.ts';
 import type {NotebookStore} from '#/types/host.ts';
 import {DESKTOP_WIDTH, resizeViewport} from '#/viewport.fixture.ts';
 
@@ -70,6 +71,8 @@ test('pagehide saves a partially visible cell and a delayed remount restores it 
 test.each([
   {layout: 'block', phase: 'visible'},
   {layout: 'block', phase: 'departure'},
+  // A loaded machine paints the departing layout before `pagehide`.
+  {layout: 'block', phase: 'slow departure'},
   {layout: 'contents', phase: 'visible'}
 ] as const)(
   '$layout hosts save the last painted place after a $phase layout change',
@@ -85,8 +88,15 @@ test.each([
     window.scrollTo(0, window.scrollY + second.getBoundingClientRect().top + PARTIAL_OFFSET);
     await paint();
     const before = second.getBoundingClientRect().top;
+    if (phase === 'slow departure') {
+      onTestFinished(followLeavingPage());
+      window.dispatchEvent(new Event('beforeunload'));
+      onTestFinished(() => {
+        window.dispatchEvent(new Event('pageshow'));
+      });
+    }
     first.style.height = `${CELL_HEIGHT - DEPARTURE_SHRINK_PX}px`;
-    if (phase === 'visible') {
+    if (phase !== 'departure') {
       await paint();
     }
     const expected = phase === 'visible' ? second.getBoundingClientRect().top : before;

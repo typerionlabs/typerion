@@ -3,6 +3,7 @@ import type {ReactNode, RefObject} from 'react';
 import * as v from 'valibot';
 
 import {CellPlaceContext, computeCellAnchor, readAnchorCellName} from '#/lib/cellAnchor.ts';
+import {checkIsLeaving} from '#/lib/leavingPage.ts';
 import type {NotebookStore} from '#/types/host.ts';
 
 /*
@@ -82,7 +83,10 @@ export function EditorPlaceProvider({
     // A departing document can lose media features before `pagehide`, changing its unpainted layout.
     const snapshot = {place: readVisiblePlace(element)};
     const capture = (): void => {
-      snapshot.place = readVisiblePlace(element);
+      // A slow departure lays out again before `pagehide`, and that layout is not what the reader saw.
+      if (!checkIsLeaving()) {
+        snapshot.place = readVisiblePlace(element);
+      }
     };
     const remember = (): void => rememberEditorPlace(snapshot.place, browser, storageKey);
     const observer = new ResizeObserver(capture);
