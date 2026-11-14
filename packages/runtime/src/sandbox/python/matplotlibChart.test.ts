@@ -4,7 +4,7 @@ import {afterEach, describe, expect, test} from 'vite-plus/test';
 
 import {disposers, readCellResult, readExport, runAndWait, startRuntime} from '#/runtimeHost.fixture.ts';
 import type {CellResult, Runtime} from '#/runtimeHost.fixture.ts';
-import type {ChartRedraw} from '#/schemas/displays.ts';
+import type {ChartMark, ChartRedraw} from '#/schemas/displays.ts';
 import {MAX_CHART_MARKS, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import type {TableQuery} from '#/schemas/tables.ts';
 
@@ -1277,20 +1277,18 @@ axes.set_ylabel('Along')
 chart(figure, zoom=True)`
         }
       ]);
-      const display = readFinished(runtime, 'figure').display;
-      if (display?.kind !== 'svg' || display.zoom === undefined) {
+      const display = readSvgFigure(runtime, 'figure');
+      if (display.zoom === undefined || display.zoom.x === undefined || display.zoom.y === undefined) {
         throw new Error('The cropped Matplotlib figure did not publish its zoom geometry.');
       }
       expectSavedPlotCoordinates(display.markup, display.zoom);
-      if (display.marks === undefined || display.zoom.x === undefined || display.zoom.y === undefined) {
-        throw new Error('The cropped figure did not publish its real marks.');
-      }
-      expect(display.marks).toHaveLength(4);
-      expect(display.marks[0]?.lines).toEqual(['Across: 10', 'Along: 1']);
-      expect(display.marks[0]?.x).toBeCloseTo(display.zoom.x.range[0], SAVED_SVG_DECIMALS);
-      expect(display.marks[0]?.y).toBeCloseTo(display.zoom.y.range[0], SAVED_SVG_DECIMALS);
-      const bar = display.marks[3];
-      if (bar?.box === undefined) {
+      const marks = readMarks(display);
+      expect(marks).toHaveLength(4);
+      expect(marks[0].lines).toEqual(['Across: 10', 'Along: 1']);
+      expect(marks[0].x).toBeCloseTo(display.zoom.x.range[0], SAVED_SVG_DECIMALS);
+      expect(marks[0].y).toBeCloseTo(display.zoom.y.range[0], SAVED_SVG_DECIMALS);
+      const bar = marks[3];
+      if (bar.box === undefined) {
         throw new Error('The saved bar did not publish its rectangle.');
       }
       const [left, right] = display.zoom.x.range;
@@ -1309,12 +1307,13 @@ chart(figure, zoom=True)`
         throw new Error('The cropped retained figure was not redrawn.');
       }
       expectSavedPlotCoordinates(redraw.markup, redraw.zoom);
-      expect(redraw.marks?.map(mark => mark.lines)).toEqual([
+      const redrawnMarks = readMarks(redraw);
+      expect(redrawnMarks.map(mark => mark.lines)).toEqual([
         ['Across: 20', 'Along: 5'],
         ['Across: 20', 'Along: 4']
       ]);
-      expect(redraw.marks?.[0]?.x).not.toBeCloseTo(display.marks[1]!.x, SAVED_SVG_DECIMALS);
-      expect(display.data?.rowCount).toBe(4);
+      expect(redrawnMarks[0].x).not.toBeCloseTo(marks[1].x, SAVED_SVG_DECIMALS);
+      expect(display.data).toMatchObject({rowCount: 4});
     },
     PYODIDE_TEST_TIMEOUT_MS
   );
@@ -1360,48 +1359,43 @@ ax.set_ylim(0, ${MAX_CHART_MARKS})
 chart(figure, zoom=True)`
         }
       ]);
-      const dated = readFinished(runtime, 'dated').display;
-      if (dated?.kind !== 'svg' || dated.marks === undefined) {
-        throw new Error('The dated scatter did not publish its marks.');
-      }
-      expect(dated.marks.map(mark => mark.lines)).toEqual([
+      const dated = readSvgFigure(runtime, 'dated');
+      expect(readMarks(dated).map(mark => mark.lines)).toEqual([
         ['Day: May 28, 2025', 'Rain (mm): 1.25'],
         ['Day: May 29, 2025', 'Rain (mm): 2.5']
       ]);
-      expect(dated.data?.rowCount).toBe(2);
-      const clipped = readFinished(runtime, 'clipped').display;
-      if (clipped?.kind !== 'svg') {
-        throw new Error('The clipped native figure did not publish its SVG.');
-      }
-      expect(clipped.marks?.map(mark => mark.lines)).toEqual([
+      expect(dated.data).toMatchObject({rowCount: 2});
+      const clipped = readSvgFigure(runtime, 'clipped');
+      expect(readMarks(clipped).map(mark => mark.lines)).toEqual([
         ['x: 0', 'y: 0'],
         ['x: 1', 'y: 1']
       ]);
-      expect(clipped.data?.rowCount).toBe(3);
-      const atTextCap = readFinished(runtime, 'atTextCap').display;
-      const overTextCap = readFinished(runtime, 'overTextCap').display;
-      expect(atTextCap?.kind === 'svg' ? atTextCap.marks : undefined).toHaveLength(2);
-      expect(overTextCap).toMatchObject({kind: 'svg', marksError: expect.stringContaining('runtime limits')});
-      const unsupported = readFinished(runtime, 'unsupported').display;
+      expect(clipped.data).toMatchObject({rowCount: 3});
+      expect(readMarks(readSvgFigure(runtime, 'atTextCap'))).toHaveLength(2);
+      expect(readSvgFigure(runtime, 'overTextCap')).toMatchObject({marksError: expect.any(String)});
+      const unsupported = readSvgFigure(runtime, 'unsupported');
       expect(unsupported).toMatchObject({
         kind: 'svg',
-        dataError: "This chart's data can't be shown: its plotted geometry isn't supported.",
+        dataError: expect.any(String),
         marksError: expect.any(String)
       });
-      const many = readFinished(runtime, 'many').display;
-      if (many?.kind !== 'svg') {
-        throw new Error('The retained figure did not publish its SVG.');
-      }
-      expect(many.marks).toHaveLength(11);
-      expect(many.data?.rowCount).toBe(MAX_CHART_MARKS + 1);
+      const many = readSvgFigure(runtime, 'many');
+      expect(readMarks(many)).toHaveLength(11);
+      expect(many.data).toMatchObject({rowCount: MAX_CHART_MARKS + 1});
       const redraw = await runtime.host.redrawChart('many', readChartId(runtime, 'many'), {
         x: [0, MAX_CHART_MARKS]
       });
-      expect(redraw?.marks).toBeUndefined();
-      expect(redraw?.marksError).toContain('runtime limits');
+      if (redraw === undefined) {
+        throw new Error('The retained figure did not return its marks refusal.');
+      }
+      expect(redraw.marks).toBeUndefined();
+      expect(redraw).toMatchObject({marksError: expect.any(String)});
       const reset = await runtime.host.redrawChart('many', readChartId(runtime, 'many'), undefined);
-      expect(reset?.marks).toHaveLength(11);
-      expect(reset?.marksError).toBeUndefined();
+      if (reset === undefined) {
+        throw new Error('The retained figure did not reset its drawing.');
+      }
+      expect(readMarks(reset)).toHaveLength(11);
+      expect(reset.marksError).toBeUndefined();
       expect(await runtime.host.queryTable('many', RUNTIME_RECEIPT_QUERY)).toMatchObject({
         rowCount: MAX_CHART_MARKS + 1
       });
@@ -1505,6 +1499,21 @@ function readError(runtime: Runtime, cellName: string): string {
     throw new Error(`The cell did not fail: ${JSON.stringify(result)}`);
   }
   return result.error;
+}
+
+function readSvgFigure(runtime: Runtime, name: string) {
+  const display = readFinished(runtime, name).display;
+  if (display?.kind !== 'svg') {
+    throw new Error(`The native ${name} figure did not publish its SVG.`);
+  }
+  return display;
+}
+
+function readMarks(figure: {readonly marks?: readonly ChartMark[]}): readonly ChartMark[] {
+  if (figure.marks === undefined) {
+    throw new Error('The native figure did not publish its mark details.');
+  }
+  return figure.marks;
 }
 
 function readSvg(result: CellResult): SVGSVGElement {

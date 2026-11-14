@@ -18,6 +18,7 @@ import type {RJsNode} from '#/sandbox/r/rValues.ts';
 import {loadWebR} from '#/sandbox/r/webR.ts';
 import {attachTableColumns} from '#/sandbox/tableColumns.ts';
 import {describeUnreadUrl} from '#/sandbox/urlReads.ts';
+import type {ChartMark} from '#/schemas/displays.ts';
 import {MAX_CHART_MARKS, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import type {RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 
@@ -1044,13 +1045,14 @@ describe('R charts, with webR live from its CDN', () => {
         }
       ]);
       const dates = readSvgDisplay(results, 'dates');
-      expect(dates.marks).toHaveLength(2);
-      expect(dates.marks?.[0]?.lines).toEqual(['Day: May 28, 2025', 'Rain: 4']);
-      expect(dates.data?.rowCount).toBe(2);
+      const dateMarks = readMarks(dates);
+      expect(dateMarks).toHaveLength(2);
+      expect(dateMarks[0].lines).toEqual(['Day: May 28, 2025', 'Rain: 4']);
+      expect(dates.data).toMatchObject({rowCount: 2});
       const circles = [
         ...new DOMParser().parseFromString(dates.markup, 'image/svg+xml').querySelectorAll('circle')
       ];
-      for (const mark of dates.marks ?? []) {
+      for (const mark of dateMarks) {
         const x = computeSvgCoordinate(mark.x);
         const y = computeSvgCoordinate(mark.y);
         expect(
@@ -1059,16 +1061,17 @@ describe('R charts, with webR live from its CDN', () => {
           )
         ).toBe(true);
       }
-      expect(readSvgDisplay(results, 'times').marks?.[0]?.lines).toEqual([
+      expect(readMarks(readSvgDisplay(results, 'times'))[0].lines).toEqual([
         'Time: 2025-05-28 12:30',
         'Value: 1'
       ]);
       const baseBars = readSvgDisplay(results, 'basebars');
-      expect(baseBars.marks).toHaveLength(2);
+      const baseMarks = readMarks(baseBars);
+      expect(baseMarks).toHaveLength(2);
       const rectangles = [
         ...new DOMParser().parseFromString(baseBars.markup, 'image/svg+xml').querySelectorAll('rect')
       ];
-      for (const mark of baseBars.marks ?? []) {
+      for (const mark of baseMarks) {
         if (mark.box === undefined) {
           throw new Error('The native bar lost its drawn rectangle.');
         }
@@ -1087,11 +1090,12 @@ describe('R charts, with webR live from its CDN', () => {
           )
         ).toBe(true);
       }
-      expect(baseBars.data?.rowCount).toBe(2);
+      expect(baseBars.data).toMatchObject({rowCount: 2});
       const bars = readSvgDisplay(results, 'bars');
-      expect(bars.marks).toHaveLength(2);
-      expect(bars.marks?.[0]?.box).toHaveLength(4);
-      expect(bars.marks?.[0]?.lines).toEqual(['Value: 3', 'Group: A']);
+      const barMarks = readMarks(bars);
+      expect(barMarks).toHaveLength(2);
+      expect(barMarks[0].box).toHaveLength(4);
+      expect(barMarks[0].lines).toEqual(['Value: 3', 'Group: A']);
       expect(await queryChartTable(runtime, 'bars')).toMatchObject({
         rows: [
           ['3', 'A'],
@@ -1833,6 +1837,13 @@ function readExports(result: CellResult | undefined): readonly (readonly [string
     throw new Error(`The cell didn't finish: ${JSON.stringify(result)}`);
   }
   return result.exports.map(entry => [entry.name, entry.preview]);
+}
+
+function readMarks(figure: {readonly marks?: readonly ChartMark[]}): readonly ChartMark[] {
+  if (figure.marks === undefined) {
+    throw new Error('The native figure did not publish its mark details.');
+  }
+  return figure.marks;
 }
 
 function computeSvgCoordinate(value: number): number {

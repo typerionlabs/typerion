@@ -17,7 +17,7 @@ import {forwardFrameShortcuts} from '#/sandbox/view.ts';
 import {applyViewTheme, VIEW_CSS} from '#/sandbox/views.ts';
 import {readParentOrigin} from '#/sandboxConfig.ts';
 import type {ChartPickPart} from '#/schemas/chartPicks.ts';
-import type {DisplayFailure, FigureValue} from '#/schemas/displays.ts';
+import type {ChartMark, DisplayFailure, FigureValue} from '#/schemas/displays.ts';
 import {displayFrameMessageSchema, RUNTIME_CHANNEL} from '#/schemas/messages.ts';
 import type {DisplayFrameMessage, FrameTheme} from '#/schemas/messages.ts';
 import {CHART_FONT_STACK} from '#/theme.ts';
@@ -27,10 +27,14 @@ import {CHART_FONT_STACK} from '#/theme.ts';
  */
 
 type PlotlyFigure = Extract<FigureValue, {readonly kind: 'plotly'}>;
+type SvgFigure = Extract<FigureValue, {readonly kind: 'svg'}>;
 
 /*
  * Constants.
  */
+
+/** Omitted and empty mark parts draw the same detail affordances. */
+const EMPTY_MARK_PARTS: readonly never[] = [];
 
 const DISPLAY_CSS = `${VIEW_CSS}
 ${CHART_FONT_FACE_CSS}
@@ -174,46 +178,49 @@ function checkHasSameFigure(before: FigureValue, after: FigureValue): boolean {
     return checkIsSamePlotly(before, after);
   }
   if (before.kind === 'svg') {
-    return (
-      after.kind === 'svg' &&
-      before.markup === after.markup &&
-      before.marksError === after.marksError &&
-      checkHaveSameMarks(before.marks, after.marks)
-    );
+    return checkIsSameSvg(before, after);
   }
   return after.kind === 'vega-lite' && before.specJson === after.specJson;
 }
 
+function checkIsSameSvg(before: SvgFigure, after: FigureValue): boolean {
+  return (
+    after.kind === 'svg' &&
+    before.markup === after.markup &&
+    before.marksError === after.marksError &&
+    checkHaveSameMarks(before.marks, after.marks)
+  );
+}
+
 function checkHaveSameMarks(
-  before: Extract<FigureValue, {kind: 'svg'}>['marks'],
-  after: Extract<FigureValue, {kind: 'svg'}>['marks']
+  before: readonly ChartMark[] = EMPTY_MARK_PARTS,
+  after: readonly ChartMark[] = EMPTY_MARK_PARTS
 ): boolean {
-  if (before === after) {
-    return true;
-  }
-  if (before === undefined || after === undefined || before.length !== after.length) {
+  if (before.length !== after.length) {
     return false;
   }
   for (let index = 0; index < before.length; index += 1) {
-    const first = before[index];
-    const second = after[index];
-    if (
-      first.x !== second.x ||
-      first.y !== second.y ||
-      !checkHaveSameEntries(first.lines, second.lines) ||
-      !checkHaveSameEntries(first.box, second.box)
-    ) {
+    if (!checkIsSameMark(before[index], after[index])) {
       return false;
     }
   }
   return true;
 }
 
-function checkHaveSameEntries<T>(before: readonly T[] | undefined, after: readonly T[] | undefined): boolean {
-  if (before === after) {
-    return true;
-  }
-  if (before === undefined || after === undefined || before.length !== after.length) {
+function checkIsSameMark(before: ChartMark, after: ChartMark): boolean {
+  return (
+    before.x === after.x &&
+    before.y === after.y &&
+    checkHaveSameEntries(before.lines, after.lines) &&
+    checkHaveSameEntries(before.box, after.box)
+  );
+}
+
+function checkHaveSameEntries<T>(
+  before: readonly T[] = EMPTY_MARK_PARTS,
+  after: readonly T[] = EMPTY_MARK_PARTS
+): boolean {
+  if (before.length !== after.length) {
     return false;
   }
   for (let index = 0; index < before.length; index += 1) {
