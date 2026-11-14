@@ -42,6 +42,7 @@ export default defineConfig({
         'notebookImports.spec.ts',
         'chartFont.spec.ts',
         'chartZoom.spec.ts',
+        'largeTable.spec.ts',
         BUILT_APP_SPEC
       ],
       use: {...CHROMIUM, viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}
