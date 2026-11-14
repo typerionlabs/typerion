@@ -1,4 +1,5 @@
 import {expect, test} from '@playwright/test';
+import type {Locator, Page} from '@playwright/test';
 
 import {gotoHydrated} from './page.fixture.ts';
 
@@ -95,3 +96,65 @@ test("an article's old editor address moves to it for good, and an address the l
   const missing = await request.get('/examples/not-in-the-library');
   expect(missing.status()).toBe(404);
 });
+
+test('the sweep swings the drawn angle, and a keyboard or touch slider move stops it', async ({
+  page,
+  isMobile
+}) => {
+  const errors: {messages: readonly string[]} = {messages: []};
+  page.on('pageerror', error => {
+    errors.messages = [...errors.messages, error.message];
+  });
+  await gotoHydrated(page, '/examples/phyllotaxis');
+  const spiral = page.getByRole('listitem', {name: 'Cell spiral', exact: true});
+  const drawn = spiral.getByLabel('Readout of cell spiral', {exact: true});
+  await expect(drawn).toHaveText(/^137\.5\d\d°$/, {timeout: DRAW_MS});
+  const resting = await drawn.innerText();
+
+  const play = spiral.getByRole('button', {name: 'Play sweep', exact: true});
+  if (isMobile) {
+    await play.tap();
+  } else {
+    await play.click();
+  }
+  await expect(spiral.getByRole('button', {name: 'Pause sweep', exact: true})).toBeVisible();
+  await expect(drawn).not.toHaveText(resting);
+
+  const angle = spiral.getByRole('slider', {name: 'Angle between seeds', exact: true});
+  if (isMobile) {
+    await moveSliderToEndByTouch(page, angle);
+  } else {
+    await angle.focus();
+    await page.keyboard.press('End');
+  }
+  await expect(angle).toHaveValue('150');
+  await expect(play).toBeVisible();
+  await expect(drawn).toHaveText('150.000°');
+  expect(errors.messages).toEqual([]);
+});
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Drags a slider's thumb to its upper bound with browser touch input. */
+async function moveSliderToEndByTouch(page: Page, slider: Locator): Promise<void> {
+  await slider.scrollIntoViewIfNeeded();
+  const points = await slider.evaluate((input: HTMLInputElement) => {
+    const box = input.getBoundingClientRect();
+    const fraction = (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min));
+    const y = box.y + box.height / 2;
+    return {
+      start: {x: box.x + box.width * fraction, y},
+      end: {x: box.right - 1, y}
+    };
+  });
+  const session = await page.context().newCDPSession(page);
+  try {
+    await session.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [points.start]});
+    await session.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [points.end]});
+  } finally {
+    await session.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+    await session.detach();
+  }
+}
