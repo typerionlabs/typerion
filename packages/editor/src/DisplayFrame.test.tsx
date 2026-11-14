@@ -261,6 +261,24 @@ test('an off-screen figure reserves its height without a frame until its box nea
   expect(frame.element()).toBe(drawn);
 });
 
+test.each(['before', 'after'] as const)(
+  'focus %s a figure arrives admits it even when earlier output pushes its box off screen',
+  async timing => {
+    const screen = await render(<LateCellFigure focusTiming={timing} />);
+    const run = screen.getByRole('button', {name: 'Run late chart'});
+    await userEvent.click(run);
+    await expect.element(run).toHaveFocus();
+    const figure = screen.container.querySelector('figure')!;
+    expect(figure.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+    const frame = screen.getByTitle('Figure of cell late');
+    await expect.element(frame).toBeInTheDocument();
+    await expect
+      .poll(() => commands.readViewFrame(frame.selector), {timeout: LOAD_TIMEOUT_MS})
+      .toMatchObject({bodyText: expect.stringContaining('Original figure')});
+    await expect.element(run).toHaveFocus();
+  }
+);
+
 test('a first-visit figure grows without moving the content above it', async () => {
   localStorage.clear();
   const screen = await render(
@@ -343,6 +361,26 @@ async function waitForHeight(frame: Locator): Promise<void> {
   await vi.waitFor(() => expect(frame.element().getBoundingClientRect().height).toBeGreaterThan(50), {
     timeout: LOAD_TIMEOUT_MS
   });
+}
+
+function LateCellFigure({focusTiming}: {focusTiming: 'before' | 'after'}) {
+  const [isReady, setIsReady] = useState(focusTiming === 'after');
+  return (
+    <section data-cell="late">
+      <Button onPress={() => setIsReady(true)}>Run late chart</Button>
+      {isReady && (
+        <div style={{paddingTop: OFF_SCREEN_PX}}>
+          <DisplayFrame
+            cellName="late"
+            sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
+            display={ZOOM_FIGURE}
+            picking={undefined}
+            renderFoot={() => undefined}
+          />
+        </div>
+      )}
+    </section>
+  );
 }
 
 function ReplaceableFigure() {

@@ -58,6 +58,8 @@ test('native charts speak their last mark and show all plotted weather data', as
     await page.getByRole('button', {name: `Run cell ${name}`, exact: true}).click();
     const output = page.getByRole('region', {name: `Output of cell ${name}`});
     const chart = page.frameLocator(`iframe[title="Figure of cell ${name}"]`).locator('[data-display]');
+    // Earlier data output can grow while the native lane starts, so reach the figure once it exists.
+    await output.locator('figure').scrollIntoViewIfNeeded({timeout: FIRST_RUN_MS});
     await expect(chart).toHaveAttribute('tabindex', '0', {timeout: FIRST_RUN_MS});
     await chart.focus();
     await page.keyboard.press('End');

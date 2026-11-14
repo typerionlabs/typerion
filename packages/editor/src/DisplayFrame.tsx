@@ -279,7 +279,7 @@ const problem = css({
  * Helpers.
  */
 
-/** @sideEffect Admits a frame once its box reaches the reader, retaining it on later scrolls. */
+/** @sideEffect Admits a frame near the screen or in a focused cell, retaining it on later scrolls. */
 function useNearScreenFrame(boxRef: RefObject<HTMLElement | null>): boolean {
   const [isNear, setIsNear] = useState(false);
   useEffect(() => {
@@ -287,9 +287,23 @@ function useNearScreenFrame(boxRef: RefObject<HTMLElement | null>): boolean {
     if (box === null) {
       return undefined;
     }
-    const observer = createNearScreenObserver(box.ownerDocument, () => setIsNear(true));
+    const cell = box.closest('[data-cell]') ?? box;
+    const admit = () => {
+      setIsNear(true);
+      observer.disconnect();
+      cell.removeEventListener('focusin', admit);
+    };
+    const observer = createNearScreenObserver(box.ownerDocument, admit);
     observer.observe(box);
-    return () => observer.disconnect();
+    cell.addEventListener('focusin', admit);
+    // A native lane may finish after earlier output has pushed its focused cell's figure off screen.
+    if (cell.contains(box.ownerDocument.activeElement)) {
+      admit();
+    }
+    return () => {
+      observer.disconnect();
+      cell.removeEventListener('focusin', admit);
+    };
   }, [boxRef]);
   return isNear;
 }

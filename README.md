@@ -145,8 +145,9 @@ Drafts prepare Markdown before the notebook first appears, so raw source never c
 height as it becomes prose. Editable headings use intrinsic text sizing to keep the same fractional
 geometry as Preview. Empty outputs reserve their text line during a run.
 Returning views and figures reuse their remembered height while the sandbox loads at the same column
-width. Figure frames load their libraries only when their box nears the viewport, then stay mounted
-when scrolled away. Only a drawn figure updates its remembered height, never a pending loading report.
+width. Figure frames load their libraries when their box nears the viewport or their cell has focus,
+then stay mounted when scrolled away. Focus also admits a figure that arrives after earlier output
+pushes its box off screen. Only a drawn figure updates its remembered height, never a pending loading report.
 Core has no recorded frame sizings. New runtime output can still change a cell's height when no previous
 drawing is available, without moving the content above it.
 
