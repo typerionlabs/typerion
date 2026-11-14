@@ -89,7 +89,10 @@ test('cell-header ink shares a baseline, and rename and status changes keep its 
       test.info().outputPath('finished-header.png')
     );
     evidence.set('finishedInk', ink);
-    expectSharedBaseline(ink, ['name', 'status'], CELL_HEADER_CAP_PX);
+    const drawnWords = await readDrawnWords(header, status);
+    // A wide header always has room for its status.
+    expect(isMobile || drawnWords.includes('status')).toBe(true);
+    expectSharedBaseline(ink, drawnWords, CELL_HEADER_CAP_PX);
     expectCentred(ink, ['language', 'exports', 'menu', 'run']);
 
     const beforeRename = await readAnchors(header, 'intro');
@@ -138,7 +141,7 @@ test('cell-header ink shares a baseline, and rename and status changes keep its 
       test.info().outputPath('edited-header.png')
     );
     evidence.set('editedInk', editedInk);
-    expectSharedBaseline(editedInk, ['name', 'status'], CELL_HEADER_CAP_PX);
+    expectSharedBaseline(editedInk, await readDrawnWords(configHeader, status), CELL_HEADER_CAP_PX);
     expectCentred(editedInk, ['language', 'menu', 'run']);
   } finally {
     await writeFile(
@@ -151,6 +154,20 @@ test('cell-header ink shares a baseline, and rename and status changes keep its 
 /*
  * Helpers.
  */
+
+/**
+ * The header words that are drawn. A narrow header drops a status part too wide for its line, such as
+ * a timing that grew a digit on a busy machine, so the status counts only while a part is on that line.
+ */
+async function readDrawnWords(header: Locator, status: string): Promise<readonly string[]> {
+  const isStatusDrawn = await header.locator(status).evaluate(line => {
+    const lineBottom = line.getBoundingClientRect().bottom;
+    return Array.from(line.children).some(
+      part => part.textContent !== '' && part.getBoundingClientRect().top < lineBottom - 1
+    );
+  });
+  return isStatusDrawn ? ['name', 'status'] : ['name'];
+}
 
 /** @sideEffect Activates the control through the screen's native pointer. */
 async function activate(control: Locator, pointer: 'touch' | 'mouse'): Promise<void> {
