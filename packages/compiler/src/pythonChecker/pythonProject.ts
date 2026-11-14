@@ -2,7 +2,22 @@ import type {Cell} from '@typerionlabs/format';
 import {listPythonExports, readNativeNotebookSpecifier} from '@typerionlabs/format/cells';
 
 import {listTypedDicts} from '#/pythonChecker/pythonTypedDicts.ts';
-import type {PythonSharedName, PythonTypedDict, TypeScriptStubs} from '#/types/python.ts';
+import type {
+  PythonSharedName,
+  PythonTypedDict,
+  PythonValueDefinition,
+  TypeScriptStubs
+} from '#/types/python.ts';
+
+type PythonCellModule = {
+  readonly cell: Cell;
+  readonly module: string;
+  readonly sourceModule: string;
+  readonly sourcePath: string;
+  readonly sharedNames: readonly string[];
+  readonly imports: ReadonlyMap<string, {readonly module: string; readonly name: string}>;
+  readonly codeNames: ReadonlySet<string>;
+};
 
 export type PythonProject = {
   readonly files: ReadonlyMap<string, string>;
@@ -36,6 +51,10 @@ export const CELL_STUB_DIR = `${PROJECT_ROOT}/cell`;
 const CELL_MODULE_PREFIX = 'cell.';
 export const REVEAL_MODULE = '_shared_types';
 export const REVEAL_PATH = `${PROJECT_ROOT}/${REVEAL_MODULE}.py`;
+
+const PYTHON_NAMED_IMPORT_PATTERN =
+  /^[ \t]*from[ \t]+cell\.([A-Za-z_][A-Za-z0-9_]*)[ \t]+import[ \t]+(?:\(([^)]*)\)|([^\n#]+))/gm;
+const PYTHON_CODE_PATTERN = /^(?:async[ \t]+)?(?:def|class)[ \t]+([_\p{ID_Start}][_\p{ID_Continue}]*)/gmu;
 
 /**
  * The code prefix of ty's own diagnostics on a Python cell's body. They show, but a notebook with them
@@ -208,27 +227,22 @@ export function computePythonProject(
   notebookSources: ReadonlyMap<string, string> = new Map(),
   typeScriptStubs: TypeScriptStubs = new Map()
 ): PythonProject {
-  const modules = cells
-    .filter(cell => cell.language === 'py')
-    .map((cell, index) => ({
-      cell,
-      module: computeCellModule(cell.name),
-      sourceModule: `_source_${index}`,
-      sourcePath: `${PROJECT_ROOT}/${PRIVATE_SOURCE_MODULE}/_source_${index}.py`
-    }));
-  const counts = new Map<string, number>();
-  for (const {module} of modules) {
-    counts.set(module, (counts.get(module) ?? 0) + 1);
-  }
-  // Public imports cannot choose between aliases, but every source keeps its own private module.
-  const publicModules = modules.filter(
-    ({module}) => checkIsIdentifier(module) && module !== '__init__' && counts.get(module) === 1
-  );
-  const shared = modules.flatMap(({cell, sourceModule}, index) => {
+  const modules = computePythonCellModules(cells);
+  const publicModules = listPublicPythonModules(modules);
+  const definitions = readPythonValueDefinitions(modules, publicModules);
+  const sourcePathByCell = new Map(modules.map(({cell, sourcePath}) => [cell.name, sourcePath]));
+  const shared = modules.flatMap(({cell, sourceModule, sharedNames}, index) => {
     const alias = computeSharedAlias(index);
-    return [...new Set(listPythonExports(cell.source))]
-      .filter(checkIsIdentifier)
-      .map(name => ({cellName: cell.name, sourceModule, alias, name}));
+    return sharedNames.map(name => {
+      const definition = definitions.get(cell.name)?.get(name);
+      return {
+        cellName: cell.name,
+        sourceModule,
+        alias,
+        name,
+        typeSourcePath: definition === undefined ? undefined : sourcePathByCell.get(definition.cellName)
+      };
+    });
   });
   const imports = [...new Map(shared.map(entry => [entry.sourceModule, entry.alias]))].map(
     ([module, alias]) => `import ${PRIVATE_SOURCE_MODULE}.${module} as ${alias}`
@@ -248,8 +262,7 @@ export function computePythonProject(
       [`${PROJECT_ROOT}/typerion/view.pyi`, VIEW_STUB],
       [`${PROJECT_ROOT}/typerion/input.pyi`, INPUT_STUB],
       ...modules.map(({cell, sourcePath}) => [sourcePath, cell.source] as const),
-      ...publicModules.map(({cell, module, sourceModule}) => {
-        const names = [...new Set(listPythonExports(cell.source))].filter(checkIsIdentifier);
+      ...publicModules.map(({module, sourceModule, sharedNames: names}) => {
         const stub = [
           `__all__ = ${JSON.stringify(names)}`,
           ...names.map(name => `from ${PRIVATE_SOURCE_MODULE}.${sourceModule} import ${name} as ${name}`),
@@ -271,7 +284,7 @@ export function computePythonProject(
         return [`${PACKAGE_ROOT}/${path}`, source] as const;
       })
     ]),
-    sourcePathByCell: new Map(modules.map(({cell, sourcePath}) => [cell.name, sourcePath])),
+    sourcePathByCell,
     cellNameByModule: new Map(publicModules.map(({cell, module}) => [module, cell.name])),
     untypedCellModules: new Set(
       cells
@@ -284,12 +297,116 @@ export function computePythonProject(
     sharedNames: new Map(
       shared.map((entry, index) => [
         header.length + index + 1,
-        {cellName: entry.cellName, name: entry.name, expression: `${entry.alias}.${entry.name}`}
+        {
+          cellName: entry.cellName,
+          name: entry.name,
+          expression: `${entry.alias}.${entry.name}`,
+          typeSourcePath: entry.typeSourcePath
+        }
       ])
     ),
     typedDicts: typedDictProbes.typedDicts,
     imports
   };
+}
+
+/** Follows named value imports within the same unambiguous namespace the native checker reads. */
+export function computePythonValueDefinitions(
+  cells: readonly Cell[]
+): ReadonlyMap<string, ReadonlyMap<string, PythonValueDefinition>> {
+  const modules = computePythonCellModules(cells);
+  return readPythonValueDefinitions(modules, listPublicPythonModules(modules));
+}
+
+function computePythonCellModules(cells: readonly Cell[]): readonly PythonCellModule[] {
+  return cells
+    .filter(cell => cell.language === 'py')
+    .map((cell, index) => ({
+      cell,
+      module: computeCellModule(cell.name),
+      sourceModule: `_source_${index}`,
+      sourcePath: `${PROJECT_ROOT}/${PRIVATE_SOURCE_MODULE}/_source_${index}.py`,
+      sharedNames: [...new Set(listPythonExports(cell.source))].filter(checkIsIdentifier),
+      imports: readPythonValueImports(cell.source),
+      codeNames: new Set(
+        [...cell.source.matchAll(PYTHON_CODE_PATTERN)].flatMap(([, name]) =>
+          name === undefined ? [] : [name.normalize('NFKC')]
+        )
+      )
+    }));
+}
+
+function listPublicPythonModules(modules: readonly PythonCellModule[]): readonly PythonCellModule[] {
+  const counts = new Map<string, number>();
+  for (const {module} of modules) {
+    counts.set(module, (counts.get(module) ?? 0) + 1);
+  }
+  return modules.filter(
+    ({module}) => checkIsIdentifier(module) && module !== '__init__' && counts.get(module) === 1
+  );
+}
+
+function readPythonValueImports(
+  source: string
+): ReadonlyMap<string, {readonly module: string; readonly name: string}> {
+  const imports = new Map<string, {readonly module: string; readonly name: string}>();
+  for (const [, module, parenthesized, line] of source.matchAll(PYTHON_NAMED_IMPORT_PATTERN)) {
+    if (module === undefined) {
+      continue;
+    }
+    for (const entry of (parenthesized ?? line ?? '').split(',')) {
+      const [name, alias] = entry.trim().split(/\s+as\s+/);
+      if (name !== undefined && checkIsIdentifier(name)) {
+        imports.set((alias ?? name).normalize('NFKC'), {module, name: name.normalize('NFKC')});
+      }
+    }
+  }
+  return imports;
+}
+
+function readPythonValueDefinitions(
+  modules: readonly PythonCellModule[],
+  publicModules: readonly PythonCellModule[]
+): ReadonlyMap<string, ReadonlyMap<string, PythonValueDefinition>> {
+  const byModule = new Map(publicModules.map(module => [module.module, module]));
+  const definitions = new Map<string, Map<string, PythonValueDefinition>>();
+  for (const module of modules) {
+    const names = new Map<string, PythonValueDefinition>();
+    for (const name of module.sharedNames) {
+      const definition = findPythonValueDefinition(byModule, module, name);
+      if (definition !== undefined) {
+        names.set(name, definition);
+      }
+    }
+    definitions.set(module.cell.name, names);
+  }
+  return definitions;
+}
+
+function findPythonValueDefinition(
+  modules: ReadonlyMap<string, PythonCellModule>,
+  start: PythonCellModule,
+  name: string
+): PythonValueDefinition | undefined {
+  let current = start;
+  let currentName = name;
+  for (let depth = 0; depth <= modules.size; depth += 1) {
+    const imported = current.imports.get(currentName);
+    if (imported === undefined) {
+      return {
+        cellName: current.cell.name,
+        name: currentName,
+        isCode: current.codeNames.has(currentName)
+      };
+    }
+    const next = modules.get(imported.module);
+    if (next === undefined || !next.sharedNames.includes(imported.name)) {
+      return undefined;
+    }
+    current = next;
+    currentName = imported.name;
+  }
+  return undefined;
 }
 
 /**
@@ -298,13 +415,13 @@ export function computePythonProject(
  * An unshared class is probed too, since a shared value's type may use it.
  */
 function computeTypedDictProbes(
-  modules: readonly {readonly cell: Cell; readonly sourcePath: string}[],
+  modules: readonly PythonCellModule[],
   firstLine: number
 ): {readonly lines: readonly string[]; readonly typedDicts: readonly PythonTypedDict[]} {
   const lines: string[] = [];
   const typedDicts: PythonTypedDict[] = [];
-  for (const [index, {cell, sourcePath}] of modules.entries()) {
-    const sharedNames = new Set(listPythonExports(cell.source).filter(checkIsIdentifier));
+  for (const [index, {cell, sourcePath, sharedNames: names}] of modules.entries()) {
+    const sharedNames = new Set(names);
     if (sharedNames.size === 0) {
       continue;
     }

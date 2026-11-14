@@ -4,12 +4,13 @@ import {listPythonExports, listRExports, R_ONLY} from '@typerionlabs/format/cell
 import {BUILT_IN_MODULE_TYPES} from '#/builtInModules.ts';
 import {compileDataCell} from '#/dataCells.ts';
 import type {DataCellOrigins} from '#/dataCells.ts';
+import {computePythonValueDefinitions} from '#/pythonChecker/pythonProject.ts';
 import {compileSqlCell} from '#/sqlCells.ts';
 import {compileTextCell} from '#/textCells.ts';
 import type {TextSourceSegment} from '#/textCells.ts';
 import type {PackageTypes} from '#/typeAcquisition.ts';
 import type {SourceProblem} from '#/types/compile.ts';
-import type {PythonSharedTypes} from '#/types/python.ts';
+import type {PythonSharedTypes, PythonValueDefinition} from '#/types/python.ts';
 
 /*
  * Types.
@@ -159,7 +160,12 @@ export function computeNotebookProgram(
 ): NotebookProgram {
   const built = cells.flatMap((cell, index) => computeProgramCell(cell, cells.slice(0, index)) ?? []);
   const programCells = built.map(({programCell}) => programCell);
-  const shared = cells.flatMap(cell => computeSharedModule(cell, pythonTypes) ?? []);
+  const pythonDefinitions = cells.some(cell => cell.language === 'py')
+    ? computePythonValueDefinitions(cells)
+    : undefined;
+  const shared = cells.flatMap(
+    cell => computeSharedModule(cell, pythonTypes, pythonDefinitions?.get(cell.name)) ?? []
+  );
   const dependencyFiles = dependencies.map(
     ({specifier, source}) => [computeDependencyPath(specifier), source] as const
   );
@@ -416,11 +422,12 @@ function computeDependencyPath(specifier: string): string {
 
 /**
  * Python shares use the checker's source-derived types. R shares use their last run's types. Names
- * without a representable type stay `unknown`, and one only R cells can read is left out.
+ * without a representable type stay `unknown`, and code stays with its native language.
  */
 function computeSharedModule(
   cell: Cell,
-  pythonTypes: PythonSharedTypes | undefined
+  pythonTypes: PythonSharedTypes | undefined,
+  definitions: ReadonlyMap<string, PythonValueDefinition> | undefined
 ): {readonly module: SharedModule; readonly problems: readonly SourceProblem[]} | undefined {
   if (cell.language !== 'py' && cell.language !== 'r') {
     return undefined;
@@ -428,7 +435,9 @@ function computeSharedModule(
   const typeByName =
     cell.language === 'r' ? readRTypes(cell) : (pythonTypes?.get(cell.name) ?? EMPTY_SHARED_TYPES);
   const exported = cell.language === 'r' ? listRExports(cell.source) : listPythonExports(cell.source);
-  const shared = exported.filter(name => typeByName.get(name) !== R_ONLY);
+  const shared = exported.filter(
+    name => typeByName.get(name) !== R_ONLY && definitions?.get(name)?.isCode !== true
+  );
   const names = shared.filter(name => describeUnimportable(name) === undefined);
   const lines = names.map(
     name => `${SHARED_DECLARATION_PREFIX}${name}: ${typeByName.get(name) ?? 'unknown'};`

@@ -13,7 +13,7 @@ import {createFakeFetch} from '#/fakeFetch.fixture.ts';
 import type {FakeResponse} from '#/fakeFetch.fixture.ts';
 import {answerLanguageQuestion} from '#/languageService.ts';
 import {loadCompileTools} from '#/node.ts';
-import {publishImportNotebook} from '#/notebookImports.fixture.ts';
+import {publishImportNotebook, readImportNotebook} from '#/notebookImports.fixture.ts';
 import {loadPythonChecker} from '#/pythonChecker/pythonChecker.ts';
 import {computePythonClosureDigest} from '#/pythonLock.ts';
 import {loadTsrsChecker} from '#/tsrsChecker.ts';
@@ -1007,6 +1007,103 @@ describe.shuffle('buildNotebook', () => {
     expect(
       await typescript("import {peak} from 'typerion:lab/fits';\nexport const shout = peak.toUpperCase();")
     ).toMatchObject([{cell: 'use', code: 'ts2339'}]);
+  });
+
+  it('preserves a published private TypedDict value through Python re-exports', async () => {
+    const source = [
+      '---\ntyperion: 1\n---\n',
+      '```python {#zone}',
+      'from typing import TypedDict',
+      'class System(TypedDict):',
+      '    host: str',
+      "systems: list[System] = [{'host': 'Sun'}]",
+      'def warm_distance_au(luminosity: float, kelvin: float) -> float:',
+      '    return luminosity / kelvin',
+      "__all__ = ['systems', 'warm_distance_au']",
+      '```',
+      '',
+      '```python {#exports}',
+      'from cell.zone import systems, warm_distance_au',
+      "__all__ = ['warm_distance_au', 'systems']",
+      '```'
+    ].join('\n');
+    const published = await publishImportNotebook(source);
+    const consumer = readImportNotebook(
+      [
+        '---\ntyperion: 1\n---\n',
+        '```ts {#reader}',
+        "import {systems} from 'typerion:examples/exoplanets';",
+        'export const hosts: string[] = systems.slice(0, 1).map(system => system.host);',
+        '```'
+      ].join('\n')
+    );
+    const resolve: DependencyResolver = async specifier =>
+      specifier === 'typerion:examples/exoplanets'
+        ? {kind: 'notebook', snapshot: published}
+        : {kind: 'missing'};
+    const result = await buildNotebook(tools, consumer, resolve, {imports: 'update'});
+    expect(result.problems).toEqual([]);
+    const wrongField = readImportNotebook(
+      "---\ntyperion: 1\n---\n\n```ts {#reader}\nimport {systems} from 'typerion:examples/exoplanets';\nexport const missing = systems.map(system => system.missing);\n```\n"
+    );
+    expect((await buildNotebook(tools, wrongField, resolve, {imports: 'update'})).problems).toMatchObject([
+      {cell: 'reader', code: 'ts2339'}
+    ]);
+    const pythonCode = readImportNotebook(
+      "---\ntyperion: 1\n---\n\n```ts {#reader}\nimport {warm_distance_au} from 'typerion:examples/exoplanets';\nexport const warm = warm_distance_au;\n```\n"
+    );
+    expect((await buildNotebook(tools, pythonCode, resolve, {imports: 'update'})).problems).toMatchObject([
+      {cell: 'reader', code: 'ts2305'}
+    ]);
+    const pythonReader = readImportNotebook(
+      "---\ntyperion: 1\n---\n\n```python {#reader}\nfrom typerion.examples.exoplanets import warm_distance_au\nwarm = warm_distance_au(1.0, 2.0)\n__all__ = ['warm']\n```\n"
+    );
+    expect((await buildNotebook(tools, pythonReader, resolve, {imports: 'update'})).problems).toEqual([]);
+  });
+
+  it('keeps a re-exported value with its defining private class through aliases', async () => {
+    const published = await publishImportNotebook(
+      [
+        '---\ntyperion: 1\n---\n',
+        '```python {#zone}',
+        'from typing import TypedDict',
+        'class System(TypedDict):',
+        '    host: str',
+        "systems: list[System] = [{'host': 'Sun'}]",
+        "__all__ = ['systems']",
+        '```',
+        '',
+        '```python {#relay}',
+        'from cell.zone import systems as shared_systems',
+        "__all__ = ['shared_systems']",
+        '```',
+        '',
+        '```python {#exports}',
+        'from typing import TypedDict',
+        'class System(TypedDict):',
+        '    count: int',
+        'from cell.relay import shared_systems as systems',
+        "__all__ = ['systems']",
+        '```'
+      ].join('\n')
+    );
+    const resolve: DependencyResolver = async specifier =>
+      specifier === 'typerion:examples/exoplanets'
+        ? {kind: 'notebook', snapshot: published}
+        : {kind: 'missing'};
+    const check = async (member: string) =>
+      (
+        await buildNotebook(
+          tools,
+          readImportNotebook(
+            `---\ntyperion: 1\n---\n\n\`\`\`ts {#reader}\nimport {systems} from 'typerion:examples/exoplanets';\nexport const hosts = systems.map(system => system.${member});\n\`\`\`\n`
+          ),
+          resolve,
+          {imports: 'update'}
+        )
+      ).problems;
+    expect(await check('host')).toEqual([]);
+    expect(await check('count')).toMatchObject([{cell: 'reader', code: 'ts2339'}]);
   });
 
   it("refuses TypeScript code a Python or R cell imports, by the checker's types, and leaves data and the undecided to the run", async () => {

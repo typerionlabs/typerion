@@ -714,6 +714,9 @@ The compiler uses ty to infer the data types of names in a Python cell's `__all_
 TypeScript cells check against those types. Python-cell imports, source edits and removed cells update
 the inferred declarations.
 
+Named cell-value re-exports keep the defining cell's private `TypedDict` fields, including aliases.
+Python functions and classes remain available to Python, not TypeScript data imports.
+
 An unrestricted Python `int` or `float` annotation crosses as `number | bigint | boolean`: Python
 accepts integers where floats are annotated, and booleans are integers. Exact runtime floats and integer
 literals retain their native numeric types. Concrete lists, tuples and dictionaries retain supported

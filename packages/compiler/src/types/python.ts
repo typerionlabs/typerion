@@ -129,10 +129,18 @@ export type PythonTypedDict = {
 /** The data type a class name that ty reveals reads as, such as a shared `TypedDict`'s. */
 export type NamedPythonTypeReader = (name: string) => PythonDataType | undefined;
 
+export type PythonValueDefinition = {
+  readonly cellName: string;
+  readonly name: string;
+  readonly isCode: boolean;
+};
+
 export type PythonSharedName = {
   readonly cellName: string;
   readonly name: string;
   readonly expression: string;
+  /** Private annotations are read where the exported value is defined. */
+  readonly typeSourcePath: string | undefined;
 };
 
 export type PythonSharedType = PythonSharedName & {readonly type: PythonDataType};

@@ -534,7 +534,7 @@ function readSharedTypes(
     const readIn = createTypedDictReader(project.typedDicts, revealedByLine);
     const shared = [...project.sharedNames].flatMap(([line, name]): readonly PythonSharedType[] => {
       const revealed = revealedByLine.get(line);
-      const sourcePath = project.sourcePathByCell.get(name.cellName);
+      const sourcePath = name.typeSourcePath;
       if (revealed === undefined || sourcePath === undefined) {
         return [];
       }
