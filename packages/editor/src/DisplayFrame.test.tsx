@@ -80,6 +80,25 @@ const VALID_REPLACEMENT: Runtime.FigureValue = {
 
 const ZOOM_REPORT = {channel: 'typerion-runtime', type: 'chart-zoom', isZoomed: true} as const;
 
+const ZOOM_FIGURE: Runtime.ChartRedraw = {
+  kind: 'svg',
+  chartId: 1,
+  marks: [],
+  markup:
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text x="10" y="50">Original figure</text></svg>',
+  zoom: {
+    box: {left: 0, top: 0, width: 100, height: 100},
+    x: {kind: 'continuous', domain: [0, 10], range: [0, 100], scale: 'linear'},
+    isZoomed: false
+  }
+};
+
+const ZOOM_REDRAW: Runtime.ChartRedraw = {
+  ...ZOOM_FIGURE,
+  markup: ZOOM_FIGURE.markup.replace('Original figure', 'Zoomed figure'),
+  zoom: {...ZOOM_FIGURE.zoom, isZoomed: true}
+};
+
 /*
  * Tests.
  */
@@ -188,6 +207,31 @@ test('an unchanged figure result keeps the existing drawing’s Reset zoom', asy
   await expect.element(reset).toBeVisible();
 });
 
+test('a new figure with a reused chart ID never inherits the previous runtime’s redraw', async () => {
+  const screen = await render(<ReplacedZoomFigure />);
+  const frame = screen.getByTitle('Figure of cell zoom');
+  await expect
+    .poll(() => commands.readViewFrame(frame.selector))
+    .toMatchObject({
+      bodyText: expect.stringContaining('Original figure')
+    });
+  await userEvent.click(frame);
+  await userEvent.keyboard('+');
+  await expect
+    .poll(() => commands.readViewFrame(frame.selector))
+    .toMatchObject({
+      bodyText: expect.stringContaining('Zoomed figure')
+    });
+
+  await userEvent.click(screen.getByRole('button', {name: 'Replace the figure', exact: true}));
+
+  await expect
+    .poll(() => commands.readViewFrame(frame.selector))
+    .toMatchObject({
+      bodyText: expect.stringContaining('Replacement figure')
+    });
+});
+
 /*
  * Helpers.
  */
@@ -229,4 +273,34 @@ function ReusableFigure() {
       />
     </>
   );
+}
+
+function ReplacedZoomFigure() {
+  const [display, setDisplay] = useState<Runtime.FigureValue>(ZOOM_FIGURE);
+  return (
+    <>
+      <Button
+        onPress={() =>
+          setDisplay({
+            ...ZOOM_FIGURE,
+            markup: ZOOM_FIGURE.markup.replace('Original figure', 'Replacement figure')
+          })
+        }
+      >
+        Replace the figure
+      </Button>
+      <DisplayFrame
+        cellName="zoom"
+        sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
+        display={display}
+        picking={undefined}
+        onRedrawChart={redrawZoomFigure}
+        renderFoot={() => undefined}
+      />
+    </>
+  );
+}
+
+async function redrawZoomFigure(): Promise<Runtime.ChartRedraw> {
+  return ZOOM_REDRAW;
 }

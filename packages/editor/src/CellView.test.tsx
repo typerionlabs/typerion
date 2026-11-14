@@ -323,6 +323,7 @@ test('a Python execution keeps its elapsed Stop deadline across author and previ
       onStopCell: () => undefined,
       onControlChange: () => undefined,
       onQueryTable: async () => undefined,
+      onRedrawChart: async () => undefined,
       onPickRows: () => 'refused',
       onMatchRows: () => 'refused',
       onRetry: () => undefined

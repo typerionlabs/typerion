@@ -11,13 +11,24 @@ import {CHART_FONT_FACE_CSS, loadChartFont} from '#/sandbox/display/chartFont.ts
 import {checkIsLoadFailure} from '#/sandbox/display/loadFailure.ts';
 import {showPlotly, type PlotlyDrawing} from '#/sandbox/display/plotlyDisplay.ts';
 import {showSvg} from '#/sandbox/display/svgDisplay.ts';
+import {attachSvgZoom} from '#/sandbox/display/svgZoom.ts';
 import {checkIsNarrow, showVegaLite} from '#/sandbox/display/vegaDisplay.ts';
 import type {FigureInteractions, FigurePicking} from '#/sandbox/display/vegaDisplay.ts';
+import {createGestureHint} from '#/sandbox/gestureHint.ts';
 import {forwardFrameShortcuts} from '#/sandbox/view.ts';
 import {applyViewTheme, VIEW_CSS} from '#/sandbox/views.ts';
 import {readParentOrigin} from '#/sandboxConfig.ts';
 import type {ChartBins, ChartPickPart} from '#/schemas/chartPicks.ts';
-import type {ChartMark, DisplayFailure, FigureValue, SvgAxisMap, SvgPickMap} from '#/schemas/displays.ts';
+import {checkHasChartRedrawMap} from '#/schemas/displays.ts';
+import type {
+  ChartLimits,
+  ChartMark,
+  ChartRedraw,
+  DisplayFailure,
+  FigureValue,
+  SvgAxisMap,
+  SvgPickMap
+} from '#/schemas/displays.ts';
 import {displayFrameMessageSchema, RUNTIME_CHANNEL} from '#/schemas/messages.ts';
 import type {DisplayFrameMessage, FrameTheme} from '#/schemas/messages.ts';
 import {CHART_FONT_STACK} from '#/theme.ts';
@@ -35,6 +46,15 @@ type SvgContinuousAxis = Extract<SvgAxisMap, {kind: 'continuous'}>;
 
 type SvgLegend = NonNullable<SvgPickMap['legend']>;
 
+type SvgZoomMap = NonNullable<SvgFigure['zoom']>;
+
+type PendingRedraw = {
+  readonly requestId: number;
+  readonly chartId: number;
+  readonly isCurrent: () => boolean;
+  readonly resolve: (redraw: ChartRedraw | undefined) => void;
+};
+
 /*
  * Constants.
  */
@@ -47,7 +67,7 @@ ${CHART_FONT_FACE_CSS}
 body { font-family: ${CHART_FONT_STACK}; }
 :where(svg) { display: block; max-width: 100%; height: auto; margin-inline: auto; }
 :where([data-display]) { width: 100%; }
-[data-marks-error] { margin: 0.5rem 0 0; font-size: 12px; color: light-dark(${PALETTE.light.textMuted}, ${PALETTE.dark.textMuted}); }`;
+[data-marks-error], [data-redraw-error] { margin: 0.5rem 0 0; font-size: 12px; color: light-dark(${PALETTE.light.textMuted}, ${PALETTE.dark.textMuted}); }`;
 
 /*
  * Script.
@@ -88,6 +108,9 @@ const state: {
   revision: number;
   showPick: ((pick: readonly ChartPickPart[]) => void) | undefined;
   resetZoom: (() => void | Promise<unknown>) | undefined;
+  nextRedraw: number;
+  redraw: PendingRedraw | undefined;
+  redrawError: HTMLElement | undefined;
 } = {
   shown: 0,
   isPending: true,
@@ -99,7 +122,10 @@ const state: {
   pick: [],
   revision: 0,
   showPick: undefined,
-  resetZoom: undefined
+  resetZoom: undefined,
+  nextRedraw: 0,
+  redraw: undefined,
+  redrawError: undefined
 };
 
 new ResizeObserver(() => {
@@ -116,7 +142,7 @@ new ResizeObserver(() => {
   if (shouldRedraw) {
     setTimeout(() => {
       if (state.latest !== undefined) {
-        draw(state.latest.display, state.latest.theme);
+        void draw(state.latest.display, state.latest.theme);
       }
     });
   }
@@ -143,15 +169,59 @@ function applyHostMessage(message: DisplayFrameMessage): void {
     case 'show-pick':
       showPickedParts(message);
       return;
+    case 'show-chart-redraw':
+      void applyChartRedraw(message);
+      return;
     case 'reset-zoom':
-      void Promise.resolve(state.resetZoom?.()).then(() => {
-        window.focus();
-        root.focus();
-      });
+      resetChartZoom();
       return;
     default:
       showFigure(message);
   }
+}
+
+/** @sideEffect Restores focus after the current chart finishes its reset. */
+function resetChartZoom(): void {
+  const reset = state.resetZoom;
+  if (reset === undefined) {
+    return;
+  }
+  const shown = state.shown;
+  const chartId = readSvgChartId(state.latest?.display);
+  const completion = reset();
+  const request = state.nextRedraw;
+  void Promise.resolve(completion).then(
+    result => {
+      if (
+        state.nextRedraw !== request ||
+        !checkCanFocusReset(shown, chartId, result, readSvgChartId(state.latest?.display))
+      ) {
+        return;
+      }
+      window.focus();
+      root.focus();
+    },
+    () => undefined
+  );
+}
+
+function checkCanFocusReset(
+  shown: number,
+  chartId: number | undefined,
+  result: unknown,
+  currentChartId: number | undefined
+): boolean {
+  if (state.shown === shown) {
+    return true;
+  }
+  if (result === undefined) {
+    return false;
+  }
+  return chartId !== undefined && chartId === currentChartId;
+}
+
+function readSvgChartId(display: FigureValue | undefined): number | undefined {
+  return display?.kind === 'svg' ? display.chartId : undefined;
 }
 
 /** @sideEffect Reports unreadable messages only after checking the host's window and origin. */
@@ -189,7 +259,7 @@ function showFigure(message: Extract<DisplayFrameMessage, {readonly type: 'show-
     return;
   }
   state.latest = {display: message.display, theme: message.theme};
-  draw(message.display, message.theme);
+  void draw(message.display, message.theme);
 }
 
 function checkIsSameDrawing(
@@ -213,12 +283,15 @@ function checkHasSameFigure(before: FigureValue, after: FigureValue): boolean {
 }
 
 function checkIsSameSvg(before: SvgFigure, after: FigureValue): boolean {
-  if (after.kind !== 'svg') {
-    return false;
-  }
+  return after.kind === 'svg' && checkHaveSameSvgDrawing(before, after);
+}
+
+function checkHaveSameSvgDrawing(before: SvgFigure, after: SvgFigure): boolean {
   return (
+    before.chartId === after.chartId &&
     checkHaveSameSvgContent(before, after) &&
-    checkHaveSameOptional(before.pickMap, after.pickMap, checkHaveSameSvgMaps)
+    checkHaveSameOptional(before.pickMap, after.pickMap, checkHaveSameSvgMaps) &&
+    checkHaveSameOptional(before.zoom, after.zoom, checkHaveSameSvgZoom)
   );
 }
 
@@ -227,6 +300,14 @@ function checkHaveSameSvgContent(before: SvgFigure, after: SvgFigure): boolean {
     before.markup === after.markup &&
     before.marksError === after.marksError &&
     checkHaveSameEntries(before.marks, after.marks, checkIsSameMark)
+  );
+}
+
+function checkHaveSameSvgZoom(before: SvgZoomMap, after: SvgZoomMap): boolean {
+  return (
+    before.isZoomed === after.isZoomed &&
+    checkHaveSameSvgBoxes(before.box, after.box) &&
+    checkHaveSameSvgCoordinates(before, after)
   );
 }
 
@@ -339,14 +420,15 @@ function showPickedParts(message: Extract<DisplayFrameMessage, {readonly type: '
 }
 
 /** @sideEffect Draws the figure, and reports the frame's size once it has, or why it drew nothing. */
-function draw(display: FigureValue, theme: FrameTheme): void {
+function draw(display: FigureValue, theme: FrameTheme): Promise<void> {
+  retireChartRedraw();
   state.wasNarrow = checkIsNarrow();
   state.drawnWidth = document.documentElement.clientWidth;
   state.shown += 1;
   const token = state.shown;
   state.isPending = true;
   const isCurrent = (): boolean => token === state.shown;
-  void drawFigure(display, theme, isCurrent).then(
+  return drawFigure(display, theme, isCurrent).then(
     () => {
       if (!isCurrent()) {
         return;
@@ -404,6 +486,8 @@ function releaseFigure(): void {
   state.showPick = undefined;
   state.resetZoom = undefined;
   state.checkIsTitleRewrapped = undefined;
+  state.redrawError?.remove();
+  state.redrawError = undefined;
   postZoom(false);
   release?.();
 }
@@ -416,13 +500,217 @@ async function drawKind(
 ): Promise<(() => void) | undefined> {
   const picking = createFigurePicking(display.pick, isCurrent);
   if (display.kind === 'svg') {
-    return showSvg(root, display, picking);
+    return drawSvg(display, picking, createFigureZooming(isCurrent), isCurrent);
   }
   const interactions: FigureInteractions = {picking, zoom: createFigureZooming(isCurrent)};
   if (display.kind === 'plotly') {
     return rememberPlotlyDrawing(await showPlotly(root, display, theme, isCurrent, interactions), isCurrent);
   }
   return showVegaLite(root, display, theme, isCurrent, interactions);
+}
+
+/** @sideEffect Owns the native drawing's gesture listeners and shared reset callback. */
+function drawSvg(
+  display: SvgFigure,
+  picking: FigurePicking | undefined,
+  zooming: FigureInteractions['zoom'],
+  isCurrent: () => boolean
+): (() => void) | undefined {
+  const release = showSvg(root, display, picking);
+  if (display.zoom === undefined) {
+    return release;
+  }
+  try {
+    const releaseZoom = drawSvgZoom(display, picking, zooming, isCurrent);
+    return () => {
+      releaseZoom();
+      release?.();
+    };
+  } catch (error) {
+    release?.();
+    throw error;
+  }
+}
+
+/** @sideEffect Attaches zoom controls and restores the root's attributes on release. */
+function drawSvgZoom(
+  display: SvgFigure,
+  picking: FigurePicking | undefined,
+  zooming: FigureInteractions['zoom'],
+  isCurrent: () => boolean
+): () => void {
+  const svg = root.querySelector('svg');
+  if (svg === null || display.zoom === undefined) {
+    throw new Error('A zoomable chart must contain an SVG.');
+  }
+  const restoreAttributes = prepareSvgZoomFocus(svg);
+  try {
+    const zoom = attachSvgZoom(root, display.zoom, {
+      showHint: createGestureHint(root),
+      onLimits: limits =>
+        requestChartRedraw(display, limits, () => isCurrent() && !zoom.checkHasPendingGesture()),
+      isPicked: picking !== undefined
+    });
+    zooming.onReady(zoom.reset);
+    zooming.onZoom(display.zoom.isZoomed);
+    return () => {
+      zoom.release();
+      restoreAttributes();
+    };
+  } catch (error) {
+    restoreAttributes();
+    throw error;
+  }
+}
+
+/** @sideEffect Makes a zoom-only drawing keyboard reachable until the returned restoration. */
+function prepareSvgZoomFocus(svg: SVGSVGElement): () => void {
+  const label = root.getAttribute('aria-label');
+  const tabIndex = root.getAttribute('tabindex');
+  root.tabIndex = 0;
+  if (label === null) {
+    root.setAttribute('aria-label', svg.getAttribute('aria-label') ?? 'Chart');
+  }
+  return () => {
+    if (label === null) {
+      root.removeAttribute('aria-label');
+    }
+    if (tabIndex === null) {
+      root.removeAttribute('tabindex');
+    } else {
+      root.setAttribute('tabindex', tabIndex);
+    }
+  };
+}
+
+/** @sideEffect Records the answer before asking the host to redraw. */
+function postChartLimits(pending: PendingRedraw, limits: ChartLimits | undefined): void {
+  state.redraw = pending;
+  window.parent.postMessage(
+    {
+      channel: RUNTIME_CHANNEL,
+      type: 'chart-limits',
+      requestId: pending.requestId,
+      chartId: pending.chartId,
+      limits
+    },
+    parentOrigin
+  );
+}
+
+/** @sideEffect Replaces the frame's sole pending redraw and asks its current host for limits. */
+function requestChartRedraw(
+  display: SvgFigure,
+  limits: ChartLimits | undefined,
+  isCurrent: () => boolean
+): Promise<ChartRedraw | undefined> {
+  if (!isCurrent()) {
+    return Promise.resolve(undefined);
+  }
+  const {chartId} = display;
+  if (chartId === undefined) {
+    throw new Error('A zoomable chart needs its live retained drawing.');
+  }
+  retireChartRedraw();
+  state.nextRedraw += 1;
+  const requestId = state.nextRedraw;
+  return new Promise(resolve => postChartLimits({requestId, chartId, isCurrent, resolve}, limits));
+}
+
+/** @sideEffect Retires a replaced drawing's pending answer without changing its current drawing. */
+function retireChartRedraw(): void {
+  const pending = state.redraw;
+  state.redraw = undefined;
+  pending?.resolve(undefined);
+}
+
+/** @sideEffect Atomically draws current geometry, then acknowledges reset completion. */
+async function applyChartRedraw(
+  message: Extract<DisplayFrameMessage, {type: 'show-chart-redraw'}>
+): Promise<void> {
+  const pending = state.redraw;
+  if (!checkIsPendingRedraw(pending, message)) {
+    return;
+  }
+  state.redraw = undefined;
+  const current = readCurrentRedrawChart(pending);
+  if (current === undefined || !checkRedrawAnswer(message, current.display)) {
+    pending.resolve(undefined);
+    return;
+  }
+  const {redraw} = message;
+  pending.resolve(await drawChartRedraw(current, redraw));
+}
+
+/** @sideEffect Replaces the geometry only after its current answer has been admitted. */
+async function drawChartRedraw(
+  current: {readonly display: SvgFigure; readonly theme: FrameTheme},
+  redraw: ChartRedraw
+): Promise<ChartRedraw | undefined> {
+  const display: SvgFigure = {
+    ...current.display,
+    ...redraw,
+    marks: redraw.marks,
+    marksError: redraw.marksError,
+    pickMap: redraw.pickMap
+  };
+  state.latest = {display, theme: current.theme};
+  await draw(display, current.theme);
+  return state.latest.display === display && !state.isPending ? redraw : undefined;
+}
+
+function checkIsPendingRedraw(
+  pending: PendingRedraw | undefined,
+  message: Extract<DisplayFrameMessage, {type: 'show-chart-redraw'}>
+): pending is PendingRedraw {
+  return (
+    pending !== undefined && pending.requestId === message.requestId && pending.chartId === message.chartId
+  );
+}
+
+function readCurrentRedrawChart(
+  pending: PendingRedraw
+): {readonly display: SvgFigure; readonly theme: FrameTheme} | undefined {
+  const current = state.latest;
+  if (
+    !pending.isCurrent() ||
+    current?.display.kind !== 'svg' ||
+    current.display.chartId !== pending.chartId
+  ) {
+    return undefined;
+  }
+  return {display: current.display, theme: current.theme};
+}
+
+/** @sideEffect Reports a failed or incomplete answer without replacing the current drawing. */
+function checkRedrawAnswer(
+  message: Extract<DisplayFrameMessage, {type: 'show-chart-redraw'}>,
+  display: SvgFigure
+): message is Extract<DisplayFrameMessage, {type: 'show-chart-redraw'}> & {redraw: ChartRedraw} {
+  if (message.error !== undefined) {
+    showRedrawFailure(message.error);
+    return false;
+  }
+  if (message.redraw === undefined) {
+    return false;
+  }
+  if (!checkHasChartRedrawMap(display.pick, message.redraw)) {
+    showRedrawFailure('The chart redraw is missing its current axis map.');
+    return false;
+  }
+  return true;
+}
+
+/** @sideEffect Shows the bounded failure while preserving the last successful drawing. */
+function showRedrawFailure(reason: string): void {
+  state.redrawError?.remove();
+  const note = document.createElement('p');
+  note.dataset.redrawError = '';
+  note.setAttribute('role', 'alert');
+  note.textContent = reason;
+  root.append(note);
+  state.redrawError = note;
+  reportSize();
 }
 
 function createFigureZooming(isCurrent: () => boolean): FigureInteractions['zoom'] {

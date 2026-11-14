@@ -239,6 +239,7 @@ type CellRuntimeActions = {
   readonly onStop: () => void;
   readonly onControlChange: (controlId: number, value: ControlValue) => void;
   readonly onQueryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
+  readonly onRedrawChart: RuntimeHost['redrawChart'];
   readonly onPickRows: (rowIds: readonly string[]) => PickOutcome;
   readonly onMatchRows: (match: TableMatch) => PickOutcome;
 };
@@ -402,6 +403,7 @@ export function NotebookView({
     restartRuntime,
     listRef,
     queryTable,
+    redrawChart,
     onStopCell,
     onControlChange,
     onPickRows,
@@ -828,6 +830,7 @@ export function NotebookView({
         onControlChange: (controlId, value) =>
           changeReaderControl(runtimeRef.current, runs, cell.name, controlId, value),
         onQueryTable: queryTable,
+        onRedrawChart: redrawChart,
         onPickRows: rowIds => pickRows(runtimeRef.current, runs, cell.name, rowIds),
         onMatchRows: match => matchRows(runtimeRef.current, runs, cell.name, match)
       }}
@@ -851,6 +854,7 @@ export function NotebookView({
     onStopCell,
     onControlChange,
     onQueryTable: queryTable,
+    onRedrawChart: redrawChart,
     onPickRows,
     onMatchRows,
     onRetry: () => void retryRuntime()

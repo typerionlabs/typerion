@@ -62,6 +62,7 @@ export function useNotebookRuntime(
   readonly restartRuntime: () => Promise<RuntimeHost | undefined>;
   readonly listRef: RefObject<HTMLOListElement | null>;
   readonly queryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
+  readonly redrawChart: RuntimeHost['redrawChart'];
   readonly onStopCell: ReaderRuntime['onStopCell'];
   readonly onControlChange: ReaderRuntime['onControlChange'];
   readonly onPickRows: ReaderRuntime['onPickRows'];
@@ -87,6 +88,7 @@ export function useNotebookRuntime(
       (cellName: string, query: TableQuery): Promise<TablePage | undefined> =>
         runtimeRef.current?.queryTable(cellName, query) ?? Promise.resolve(undefined)
   );
+  const redrawChart = useRuntimeChartRedraw(runtimeRef);
   // An effect event, so a new reader each render never restarts the runtime.
   const readStoredFile = useEffectEvent((sha256: string): Promise<FileAnswer> => {
     return (readDataFile ?? refuseFiles)(sha256);
@@ -181,15 +183,7 @@ export function useNotebookRuntime(
     return promise;
   };
 
-  // Off screen, or paused, nothing ticks.
-  const isTicking = useRunValue(runs, run => checkIsClockPlaying(run, cellsOnScreen));
-  useEffect(() => {
-    const runtime = runtimeRef.current;
-    if (!isTicking || runtime === undefined) {
-      return undefined;
-    }
-    return startTicking(runtime);
-  }, [isTicking, frameKey]);
+  useRuntimeClock(runs, runtimeRef, cellsOnScreen, frameKey);
 
   const onStopCell: ReaderRuntime['onStopCell'] = cellName => {
     runs.update(current => askToStop(current, cellName));
@@ -209,6 +203,7 @@ export function useNotebookRuntime(
     restartRuntime,
     listRef,
     queryTable,
+    redrawChart,
     onStopCell,
     onControlChange,
     onPickRows,
@@ -219,6 +214,43 @@ export function useNotebookRuntime(
 /*
  * Helpers.
  */
+
+/** @sideEffect Ticks a playing clock only while its cell can be seen. */
+function useRuntimeClock(
+  runs: RunStore,
+  runtimeRef: RefObject<RuntimeHost | undefined>,
+  cellsOnScreen: ReadonlySet<string> | undefined,
+  frameKey: number
+): void {
+  const isTicking = useRunValue(runs, run => checkIsClockPlaying(run, cellsOnScreen));
+  useEffect(() => {
+    const runtime = runtimeRef.current;
+    if (!isTicking || runtime === undefined) {
+      return undefined;
+    }
+    return startTicking(runtime);
+  }, [isTicking, frameKey, runtimeRef]);
+}
+
+/** @sideEffect Refuses redraws completed by a runtime that has since been replaced. */
+function useRuntimeChartRedraw(runtimeRef: RefObject<RuntimeHost | undefined>): RuntimeHost['redrawChart'] {
+  const [redrawChart] = useState((): RuntimeHost['redrawChart'] => async (cellName, chartId, limits) => {
+    const runtime = runtimeRef.current;
+    if (runtime === undefined) {
+      return undefined;
+    }
+    try {
+      const redraw = await runtime.redrawChart(cellName, chartId, limits);
+      return runtimeRef.current === runtime ? redraw : undefined;
+    } catch (error) {
+      if (runtimeRef.current !== runtime) {
+        return undefined;
+      }
+      throw error;
+    }
+  });
+  return redrawChart;
+}
 
 /** @param _sha256 The pin of a file no store holds here. */
 function refuseFiles(_sha256: string): Promise<FileAnswer> {

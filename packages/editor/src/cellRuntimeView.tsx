@@ -2,6 +2,7 @@ import type {
   ControlValue,
   DisplayValue,
   FigureValue,
+  RuntimeHost,
   TableMatch,
   TablePage,
   TableQuery
@@ -54,6 +55,7 @@ export function computeFigure(
   figure: FigureValue | undefined,
   tables: {
     readonly onQueryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
+    readonly onRedrawChart: RuntimeHost['redrawChart'];
     readonly onPickRows: (rowIds: readonly string[]) => PickOutcome;
     readonly onMatchRows: (match: TableMatch) => PickOutcome;
     readonly onControlChange: (controlId: number, value: ControlValue) => void;
@@ -91,6 +93,7 @@ export function computeFigure(
       control={chartControl}
       onQuery={tables.onQueryTable}
       onControlChange={tables.onControlChange}
+      onRedrawChart={tables.onRedrawChart}
     />
   );
 }

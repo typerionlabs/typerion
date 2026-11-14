@@ -4,6 +4,7 @@ import type {
   ControlDescriptor,
   ControlValue,
   FigureValue,
+  RuntimeHost,
   TablePage,
   TableQuery
 } from '@typerionlabs/runtime';
@@ -61,7 +62,8 @@ export function ChartData({
   figure,
   control,
   onQuery,
-  onControlChange
+  onControlChange,
+  onRedrawChart
 }: {
   cellName: string;
   sandboxOrigin: string;
@@ -69,6 +71,7 @@ export function ChartData({
   control: Extract<ControlDescriptor, {kind: 'chartPick'}> | undefined;
   onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
   onControlChange: (controlId: number, value: ControlValue) => void;
+  onRedrawChart?: RuntimeHost['redrawChart'];
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
@@ -101,6 +104,7 @@ export function ChartData({
         sandboxOrigin={sandboxOrigin}
         display={figure}
         picking={picking}
+        onRedrawChart={onRedrawChart}
         renderFoot={zoom => {
           if (!hasDetails && !zoom.isZoomed) {
             return undefined;

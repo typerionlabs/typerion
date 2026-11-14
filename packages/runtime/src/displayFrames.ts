@@ -10,11 +10,14 @@ import {admitPickMessage} from '#/lib/chartPickAdmission.ts';
 import type {ChartPickPart} from '#/schemas/chartPicks.ts';
 import {checkIsControlValue, checkIsDrawableControl, controlDescriptorSchema} from '#/schemas/controls.ts';
 import type {ControlDescriptor} from '#/schemas/controls.ts';
-import type {DisplayFailure, FigureValue} from '#/schemas/displays.ts';
+import {chartRedrawSchema, checkHasChartRedrawMap} from '#/schemas/displays.ts';
+import type {ChartLimits, ChartRedraw, DisplayFailure, FigureValue} from '#/schemas/displays.ts';
 import {
+  chartLimitsMessageSchema,
   chartPickMessageSchema,
   chartZoomMessageSchema,
   displayFailedMessageSchema,
+  MAX_ERROR_LENGTH,
   RUNTIME_CHANNEL
 } from '#/schemas/messages.ts';
 import type {DisplayFrameMessage, FrameTheme} from '#/schemas/messages.ts';
@@ -96,6 +99,87 @@ export function listenForChartZoom(
 }
 
 /**
+ * @sideEffect Answers ordered limits requests only while their frame and base figure remain current.
+ */
+export function listenForChartLimits(
+  frame: HTMLIFrameElement,
+  sandboxOrigin: string,
+  readFigure: () => Extract<FigureValue, {kind: 'svg'}> | undefined,
+  onLimits: (chartId: number, limits: ChartLimits | undefined) => Promise<ChartRedraw | undefined>,
+  onRedraw: (redraw: ChartRedraw) => void
+): () => void {
+  const state = {
+    isReleased: false,
+    generation: 0,
+    latestRequest: -1,
+    windowStart: performance.now(),
+    messages: 0
+  };
+  const onLoad = (): void => {
+    state.generation += 1;
+    state.latestRequest = -1;
+    state.windowStart = performance.now();
+    state.messages = 0;
+  };
+  const receive = (event: MessageEvent): void => {
+    if (!checkIsTrustedFrameEvent(event, frame, sandboxOrigin)) {
+      return;
+    }
+    const now = performance.now();
+    if (now - state.windowStart >= 1000) {
+      state.windowStart = now;
+      state.messages = 0;
+    }
+    state.messages += 1;
+    if (state.messages > MAX_MESSAGES_PER_SECOND) {
+      return;
+    }
+    const parsed = v.safeParse(chartLimitsMessageSchema, event.data);
+    if (!parsed.success || parsed.output.requestId <= state.latestRequest) {
+      return;
+    }
+    const figure = readFigure();
+    const {chartId, requestId, limits} = parsed.output;
+    if (figure === undefined || figure.chartId !== chartId || figure.zoom === undefined) {
+      return;
+    }
+    state.latestRequest = requestId;
+    const source = frame.contentWindow;
+    const generation = state.generation;
+    const isCurrent = (): boolean =>
+      !state.isReleased &&
+      state.generation === generation &&
+      state.latestRequest === requestId &&
+      source !== null &&
+      frame.contentWindow === source &&
+      readFigure() === figure;
+    const answer = async (): Promise<void> => {
+      const reply = await computeChartRedrawReply(figure, chartId, () => onLimits(chartId, limits));
+      if (!isCurrent()) {
+        return;
+      }
+      if (reply.redraw !== undefined) {
+        onRedraw(reply.redraw);
+      }
+      if (isCurrent()) {
+        source?.postMessage(
+          {channel: RUNTIME_CHANNEL, type: 'show-chart-redraw', requestId, chartId, ...reply},
+          sandboxOrigin
+        );
+      }
+    };
+    void answer();
+  };
+  frame.addEventListener('load', onLoad);
+  window.addEventListener('message', receive);
+  return () => {
+    state.isReleased = true;
+    frame.removeEventListener('load', onLoad);
+    window.removeEventListener('message', receive);
+  };
+}
+
+/**
  * Axes and row count stay fixed for a binding, while its value may change.
  * @sideEffect Accepts ordered picks only from the current figure and binding.
  */
@@ -172,6 +256,35 @@ export function listenForChartPick(
 /*
  * Helpers.
  */
+
+/** @sideEffect Asks the retained figure for fresh geometry and bounds any failure. */
+async function computeChartRedrawReply(
+  figure: Extract<FigureValue, {kind: 'svg'}>,
+  chartId: number,
+  redrawChart: () => Promise<ChartRedraw | undefined>
+): Promise<{redraw?: ChartRedraw; error?: string}> {
+  try {
+    const redraw = await redrawChart();
+    if (redraw !== undefined && !checkIsValidChartRedraw(figure, chartId, redraw)) {
+      throw new Error('The chart redraw is invalid.');
+    }
+    return redraw === undefined ? {} : {redraw};
+  } catch (error) {
+    return {error: (error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR_LENGTH)};
+  }
+}
+
+function checkIsValidChartRedraw(
+  figure: Extract<FigureValue, {kind: 'svg'}>,
+  chartId: number,
+  redraw: ChartRedraw
+): boolean {
+  return (
+    v.is(chartRedrawSchema, redraw) &&
+    redraw.chartId === chartId &&
+    checkHasChartRedrawMap(figure.pick, redraw)
+  );
+}
 
 function checkIsTrustedFrameEvent(
   event: MessageEvent,

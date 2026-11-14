@@ -33,6 +33,11 @@ export default defineConfig({
   use: {baseURL: `http://127.0.0.1:${E2E_PORT}`, trace: 'retain-on-failure'},
   projects: [
     {name: 'desktop', testIgnore: ['**/*.touch.spec.ts', BUILT_APP_SPEC], use: CHROMIUM},
+    {
+      name: 'webkit',
+      testMatch: 'chartZoom.spec.ts',
+      use: {...devices['Desktop Safari']}
+    },
     // The servers' answers and what a run computes don't depend on the screen, so a phone runs only
     // the pages, and never loads Pyodide and webR a second time.
     {

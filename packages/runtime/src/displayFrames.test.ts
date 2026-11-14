@@ -1,7 +1,9 @@
 import {afterEach, describe, expect, inject, test, vi} from 'vite-plus/test';
 import {userEvent} from 'vitest/browser';
 
+import {MAX_MESSAGES_PER_SECOND} from '#/createRuntimeHost.ts';
 import {
+  listenForChartLimits,
   listenForChartPick,
   listenForChartZoom,
   listenForDisplayFailure,
@@ -14,7 +16,8 @@ import {computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
 import {disposers, runAndWait, runFixture, SANDBOX_ORIGIN, startRuntime} from '#/runtimeHost.fixture.ts';
 import type {Runtime} from '#/runtimeHost.fixture.ts';
 import type {ControlDescriptor} from '#/schemas/controls.ts';
-import type {DisplayFailure, FigureValue} from '#/schemas/displays.ts';
+import type {ChartLimits, ChartRedraw, DisplayFailure, FigureValue} from '#/schemas/displays.ts';
+import {MAX_ERROR_LENGTH, RUNTIME_CHANNEL} from '#/schemas/messages.ts';
 import type {FrameTheme} from '#/schemas/messages.ts';
 
 /*
@@ -53,6 +56,7 @@ const BLUE_INK_LIGHT = 'rgb(41, 99, 202)';
 const ZOOM_WHEEL_DELTA = -120;
 const META_WHEEL_DELTA = -600;
 const PAN_DISTANCE = 40;
+const HELD_GESTURE_MS = 500;
 
 /*
  * Tests.
@@ -62,6 +66,323 @@ afterEach(() => {
   for (const dispose of disposers.splice(0)) {
     dispose();
   }
+});
+
+describe('chart limits in a display frame', () => {
+  test('admits only the current frame and chart, and preserves redraw, retirement and errors', async () => {
+    const runtime = startRuntime();
+    const frame = await addDisplayFrame('light');
+    const other = await addDisplayFrame('light');
+    const probe = await installLimitsProbe(runtime, frame);
+    const otherProbe = await installLimitsProbe(runtime, other);
+    const redraw = makeRedraw();
+    const figure: Extract<FigureValue, {kind: 'svg'}> = redraw;
+    const onRedraw = vi.fn();
+    const onLimits = vi.fn(async (_chartId: number, limits: ChartLimits | undefined) => {
+      if (limits === undefined) {
+        return undefined;
+      }
+      if (limits.x?.[0] === 5) {
+        throw new Error('x'.repeat(MAX_ERROR_LENGTH + 10));
+      }
+      if (limits.x?.[0] === 7) {
+        return {...redraw, chartId: 2};
+      }
+      return redraw;
+    });
+    const stop = listenForChartLimits(frame, SANDBOX_ORIGIN, () => figure, onLimits, onRedraw);
+    disposers.push(stop);
+    const wrongOrigin = vi.fn();
+    const stopWrongOrigin = listenForChartLimits(
+      frame,
+      window.location.origin,
+      () => figure,
+      wrongOrigin,
+      onRedraw
+    );
+    disposers.push(stopWrongOrigin);
+    otherProbe.send({channel: RUNTIME_CHANNEL, type: 'chart-limits', requestId: 10, chartId: 1, limits: {}});
+    probe.send({channel: RUNTIME_CHANNEL, type: 'chart-limits', requestId: 11, chartId: 2, limits: {}});
+    probe.send({
+      channel: RUNTIME_CHANNEL,
+      type: 'chart-limits',
+      requestId: 12,
+      chartId: 1,
+      limits: {x: [1, 1]}
+    });
+    probe.send({
+      channel: RUNTIME_CHANNEL,
+      type: 'chart-limits',
+      requestId: 1,
+      chartId: 1,
+      limits: {x: [2, 3]}
+    });
+    await vi.waitFor(() => expect(probe.replies).toHaveLength(1));
+    expect(onLimits).toHaveBeenCalledTimes(1);
+    expect(wrongOrigin).not.toHaveBeenCalled();
+    expect(onRedraw).toHaveBeenCalledWith(redraw);
+    expect(probe.replies[0]).toMatchObject({requestId: 1, chartId: 1, redraw});
+
+    probe.send({channel: RUNTIME_CHANNEL, type: 'chart-limits', requestId: 1, chartId: 1, limits: {}});
+    probe.send({channel: RUNTIME_CHANNEL, type: 'chart-limits', requestId: 2, chartId: 1, limits: undefined});
+    await vi.waitFor(() => expect(probe.replies).toHaveLength(2));
+    expect(probe.replies[1]).toEqual({
+      channel: RUNTIME_CHANNEL,
+      type: 'show-chart-redraw',
+      requestId: 2,
+      chartId: 1
+    });
+    probe.send({
+      channel: RUNTIME_CHANNEL,
+      type: 'chart-limits',
+      requestId: 3,
+      chartId: 1,
+      limits: {x: [5, 6]}
+    });
+    await vi.waitFor(() => expect(probe.replies).toHaveLength(3));
+    expect(probe.replies[2]).toMatchObject({requestId: 3, error: 'x'.repeat(MAX_ERROR_LENGTH)});
+    probe.send({
+      channel: RUNTIME_CHANNEL,
+      type: 'chart-limits',
+      requestId: 4,
+      chartId: 1,
+      limits: {x: [7, 8]}
+    });
+    await vi.waitFor(() => expect(probe.replies).toHaveLength(4));
+    expect(probe.replies[3]).toMatchObject({requestId: 4, error: 'The chart redraw is invalid.'});
+    expect(onLimits).toHaveBeenCalledTimes(4);
+    expect(onRedraw).toHaveBeenCalledTimes(1);
+  });
+
+  test('drops over-budget requests and admits them in the next rate window', async () => {
+    const runtime = startRuntime();
+    const frame = await addDisplayFrame('light');
+    const probe = await installLimitsProbe(runtime, frame);
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(100);
+    disposers.push(() => clock.mockRestore());
+    const marker = {arrived: false};
+    const receive = (event: MessageEvent): void => {
+      if (
+        event.origin === SANDBOX_ORIGIN &&
+        event.source === frame.contentWindow &&
+        event.data?.type === 'test-limits-flooded'
+      ) {
+        marker.arrived = true;
+      }
+    };
+    window.addEventListener('message', receive);
+    disposers.push(() => window.removeEventListener('message', receive));
+    const onLimits = vi.fn(async () => undefined);
+    const figure = makeRedraw();
+    const stop = listenForChartLimits(frame, SANDBOX_ORIGIN, () => figure, onLimits, vi.fn());
+    disposers.push(stop);
+    frame.contentWindow?.postMessage(
+      {type: 'test-limits-flood', count: MAX_MESSAGES_PER_SECOND},
+      SANDBOX_ORIGIN
+    );
+    await vi.waitFor(() => expect(marker.arrived).toBe(true), {timeout: 15_000});
+    expect(onLimits).not.toHaveBeenCalled();
+    clock.mockReturnValue(1100);
+    probe.send({channel: RUNTIME_CHANNEL, type: 'chart-limits', requestId: 1, chartId: 1, limits: undefined});
+    await vi.waitFor(() => expect(probe.replies).toHaveLength(1));
+    expect(onLimits).toHaveBeenCalledTimes(1);
+  }, 20_000);
+
+  test('retires pending answers after newer requests, base replacement, reload and release', async () => {
+    const runtime = startRuntime();
+    const frame = await addDisplayFrame('light');
+    const probe = await installLimitsProbe(runtime, frame);
+    const redraw = makeRedraw();
+    const active: {figure: Extract<FigureValue, {kind: 'svg'}>} = {figure: redraw};
+    const pending = new Map<number, (value: ChartRedraw | undefined) => void>();
+    const onLimits = vi.fn(
+      (_chartId: number, limits: ChartLimits | undefined) =>
+        new Promise<ChartRedraw | undefined>(resolve => pending.set(limits?.x?.[0] ?? 0, resolve))
+    );
+    const onRedraw = vi.fn();
+    const stop = listenForChartLimits(frame, SANDBOX_ORIGIN, () => active.figure, onLimits, onRedraw);
+    disposers.push(stop);
+    const send = (id: number): void =>
+      probe.send({
+        channel: RUNTIME_CHANNEL,
+        type: 'chart-limits',
+        requestId: id,
+        chartId: 1,
+        limits: {x: [id, id + 1]}
+      });
+
+    send(1);
+    send(2);
+    await vi.waitFor(() => expect(pending.size).toBe(2));
+    pending.get(1)?.(redraw);
+    pending.get(2)?.(redraw);
+    await vi.waitFor(() => expect(probe.replies).toHaveLength(1));
+    expect(probe.replies[0]).toMatchObject({requestId: 2});
+    expect(onRedraw).toHaveBeenCalledTimes(1);
+
+    send(3);
+    await vi.waitFor(() => expect(pending.has(3)).toBe(true));
+    active.figure = {...redraw};
+    pending.get(3)?.(redraw);
+    send(4);
+    await vi.waitFor(() => expect(pending.has(4)).toBe(true));
+    const loaded = new Promise<void>(resolve =>
+      frame.addEventListener('load', () => resolve(), {once: true})
+    );
+    const address = frame.src;
+    frame.src = address;
+    await loaded;
+    pending.get(4)?.(redraw);
+    const reloaded = await installLimitsProbe(runtime, frame);
+    reloaded.send({
+      channel: RUNTIME_CHANNEL,
+      type: 'chart-limits',
+      requestId: 0,
+      chartId: 1,
+      limits: {x: [0, 1]}
+    });
+    await vi.waitFor(() => expect(pending.has(0)).toBe(true));
+    pending.get(0)?.(redraw);
+    await vi.waitFor(() => expect(reloaded.replies).toHaveLength(1));
+    expect(reloaded.replies[0]).toMatchObject({requestId: 0});
+    send(5);
+    await vi.waitFor(() => expect(pending.has(5)).toBe(true));
+    stop();
+    pending.get(5)?.(redraw);
+    await Promise.resolve();
+    expect(reloaded.replies).toHaveLength(1);
+    expect(onRedraw).toHaveBeenCalledTimes(2);
+  });
+
+  test('a redraw answer cannot cancel a newer gesture that has not settled yet', async () => {
+    const runtime = startRuntime();
+    const frame = await addDisplayFrame('light');
+    const figure = makeRedraw();
+    const requests: {limits: ChartLimits | undefined; resolve: (redraw: ChartRedraw) => void}[] = [];
+    disposers.push(
+      listenForChartLimits(
+        frame,
+        SANDBOX_ORIGIN,
+        () => figure,
+        (_chartId, limits) =>
+          new Promise(resolve => {
+            requests.push({limits, resolve});
+          }),
+        () => {}
+      )
+    );
+    await showAndWait(frame, figure, 'light');
+    await readFrame(
+      runtime,
+      frame,
+      `{
+      const win = doc.defaultView;
+      const schedule = win.setTimeout.bind(win);
+      win.setTimeout = (callback, delay, ...args) =>
+        schedule(callback, Math.max(delay ?? 0, ${HELD_GESTURE_MS}), ...args);
+      const root = doc.querySelector('[data-display]');
+      root.dispatchEvent(new win.KeyboardEvent('keydown', {key: '+', bubbles: true}));
+      return true;
+    }`
+    );
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    const redraw = {
+      ...figure,
+      zoom: {...figure.zoom, isZoomed: true}
+    };
+    const answer = (event: MessageEvent): void => {
+      if (event.data?.type === 'test-gesture-started') {
+        requests[0]!.resolve(redraw);
+      }
+    };
+    window.addEventListener('message', answer);
+    disposers.push(() => window.removeEventListener('message', answer));
+    await readFrame(
+      runtime,
+      frame,
+      `{
+      const win = doc.defaultView;
+      doc.querySelector('[data-display]').dispatchEvent(
+        new win.KeyboardEvent('keydown', {key: '+', bubbles: true})
+      );
+      win.parent.postMessage({type: 'test-gesture-started'}, '*');
+      return true;
+    }`
+    );
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    const range = requests[1]!.limits?.x;
+    expect(range?.[0]).toBeCloseTo(1.18);
+    expect(range?.[1]).toBeCloseTo(1.82);
+    requests[1]!.resolve(redraw);
+  });
+
+  test('a retained redraw preserves a range pick and reads later drags in zoomed axes', async () => {
+    const runtime = startRuntime();
+    const frame = await addDisplayFrame('light');
+    const control: Extract<ControlDescriptor, {kind: 'chartPick'}> = {
+      kind: 'chartPick',
+      id: 0,
+      label: 'Window',
+      bindingId: 'zoom-range',
+      axes: [{kind: 'number', channel: 'x', title: 'Distance', extent: [0, 100]}],
+      value: [{kind: 'all'}],
+      rowCount: 0
+    };
+    const box = {left: 0, top: 0, width: 200, height: 100};
+    const axis = {kind: 'continuous', domain: [0, 100], range: [0, 200], scale: 'linear'} as const;
+    const figure: Extract<FigureValue, {kind: 'svg'}> = {
+      kind: 'svg',
+      markup: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"></svg>',
+      chartId: 1,
+      marks: [],
+      pick: {bindingId: control.bindingId, controlId: 0, channels: ['x'], axes: control.axes},
+      pickMap: {box, x: axis},
+      zoom: {box, x: axis, isZoomed: false}
+    };
+    const zoomedAxis = {...axis, domain: [25, 75] as const};
+    const redraw: ChartRedraw = {
+      kind: 'svg',
+      markup: figure.markup,
+      chartId: 1,
+      marks: [],
+      pickMap: {box, x: zoomedAxis},
+      zoom: {box, x: zoomedAxis, isZoomed: true}
+    };
+    const onPick = vi.fn();
+    const zoom = {isZoomed: false};
+    disposers.push(
+      listenForChartPick(frame, SANDBOX_ORIGIN, () => control, onPick),
+      listenForChartZoom(frame, SANDBOX_ORIGIN, isZoomed => {
+        zoom.isZoomed = isZoomed;
+      }),
+      listenForChartLimits(
+        frame,
+        SANDBOX_ORIGIN,
+        () => figure,
+        async () => redraw,
+        () => {}
+      )
+    );
+    await showAndWait(frame, figure, 'light');
+    await dragZoomRange(runtime, frame);
+    await vi.waitFor(() => expect(onPick).toHaveBeenLastCalledWith([{kind: 'range', range: [40, 60]}]));
+    showChartPick(frame, SANDBOX_ORIGIN, control.bindingId, [{kind: 'range', range: [40, 60]}]);
+    await readFrame(
+      runtime,
+      frame,
+      `{
+      const win = doc.defaultView;
+      doc.querySelector('[data-display]').dispatchEvent(new win.KeyboardEvent('keydown', {key: '+', bubbles: true}));
+      return true;
+    }`
+    );
+    await vi.waitFor(() => expect(zoom.isZoomed).toBe(true));
+    expect(
+      await readFrame(runtime, frame, `doc.querySelector('[data-pick-box]').getBoundingClientRect().width`)
+    ).toBeCloseTo(80);
+    await dragZoomRange(runtime, frame);
+    await vi.waitFor(() => expect(onPick).toHaveBeenLastCalledWith([{kind: 'range', range: [45, 55]}]));
+  });
 });
 
 describe('a cell’s figure', () => {
@@ -908,6 +1229,97 @@ describe('a display frame', () => {
 /*
  * Helpers.
  */
+
+async function dragZoomRange(runtime: Runtime, frame: HTMLIFrameElement): Promise<void> {
+  await readFrame(
+    runtime,
+    frame,
+    `{
+    const win = doc.defaultView;
+    const root = doc.querySelector('[data-display]');
+    const box = root.querySelector('svg').getBoundingClientRect();
+    const pointer = {
+      pointerId: 1, pointerType: 'mouse', button: 0,
+      clientX: box.left + box.width * 0.4, clientY: box.top + box.height / 2
+    };
+    root.dispatchEvent(new win.PointerEvent('pointerdown', {...pointer, bubbles: true}));
+    const end = {...pointer, clientX: box.left + box.width * 0.6};
+    win.dispatchEvent(new win.PointerEvent('pointermove', end));
+    win.dispatchEvent(new win.PointerEvent('pointerup', end));
+    return true;
+  }`
+  );
+}
+
+function makeRedraw(): ChartRedraw {
+  return {
+    kind: 'svg',
+    markup: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    chartId: 1,
+    marks: [],
+    zoom: {
+      box: {left: 0, top: 0, width: 10, height: 10},
+      isZoomed: false,
+      x: {kind: 'continuous', domain: [1, 2], range: [0, 10], scale: 'linear'}
+    }
+  };
+}
+
+async function installLimitsProbe(
+  runtime: Runtime,
+  frame: HTMLIFrameElement
+): Promise<{replies: unknown[]; send: (message: unknown) => void}> {
+  const replies: unknown[] = [];
+  const state = {ready: false};
+  const receive = (event: MessageEvent): void => {
+    if (event.origin !== SANDBOX_ORIGIN || event.source !== frame.contentWindow) {
+      return;
+    }
+    if (event.data?.type === 'test-limits-ready') {
+      state.ready = true;
+    }
+    if (event.data?.type === 'test-limits-reply') {
+      replies.push(event.data.reply);
+    }
+  };
+  window.addEventListener('message', receive);
+  disposers.push(() => window.removeEventListener('message', receive));
+  const source = `
+    window.addEventListener('message', event => {
+      if (event.data?.type === 'test-limits-send') {
+        parent.postMessage(event.data.message, '*');
+      }
+      if (event.data?.type === 'test-limits-flood') {
+        for (let index = 0; index < event.data.count; index += 1) {
+          parent.postMessage({type: 'irrelevant'}, '*');
+        }
+        parent.postMessage({channel: 'typerion-runtime', type: 'chart-limits', requestId: 1, chartId: 1, limits: undefined}, '*');
+        parent.postMessage({type: 'test-limits-flooded'}, '*');
+      }
+      if (event.data?.type === 'show-chart-redraw') {
+        parent.postMessage({type: 'test-limits-reply', reply: event.data}, '*');
+      }
+    });
+    parent.postMessage({type: 'test-limits-ready'}, '*');
+  `;
+  await readFrame(
+    runtime,
+    frame,
+    `{
+    const url = URL.createObjectURL(new Blob([${JSON.stringify(source)}], {type: 'text/javascript'}));
+    const script = doc.createElement('script');
+    script.src = url;
+    script.onload = () => URL.revokeObjectURL(url);
+    doc.body.append(script);
+    return true;
+  }`
+  );
+  await vi.waitFor(() => expect(state.ready).toBe(true));
+  return {
+    replies,
+    send: message => frame.contentWindow?.postMessage({type: 'test-limits-send', message}, SANDBOX_ORIGIN)
+  };
+}
 
 async function readBeaconHits(): Promise<unknown> {
   const response = await fetch(`${BEACON_ORIGIN}/hits`);

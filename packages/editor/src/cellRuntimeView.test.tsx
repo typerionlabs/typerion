@@ -25,6 +25,7 @@ test("an SVG chart backed by its plotted values offers its data, as a Vega chart
   const screen = await render(
     computeFigure('plot', IDLE_RUN, window.location.origin, PLOTTED, {
       onQueryTable: vi.fn(async () => undefined),
+      onRedrawChart: vi.fn(async () => undefined),
       onPickRows: vi.fn(() => 'refused' as const),
       onMatchRows: vi.fn(() => 'refused' as const),
       onControlChange: vi.fn()

@@ -1,5 +1,6 @@
 export {createRuntimeHost, RUNTIME_LOAD_MS} from '#/createRuntimeHost.ts';
 export {
+  listenForChartLimits,
   listenForChartPick,
   listenForChartZoom,
   listenForDisplayFailure,
@@ -17,7 +18,13 @@ export {checkIsControlValue, describeFileChoice, describeReaderFileRefusal} from
 export type {ChartPickAxis, ChartPickPart, ChartCategory} from '#/schemas/chartPicks.ts';
 export {computeBinWidth, computeSnappedBinRange, formatAxisValue, formatPick} from '#/lib/chartPick.ts';
 export type {ReaderImports, RunDependencies} from '#/schemas/capturedGraph.ts';
-export type {DisplayFailure, DisplayValue, FigureValue} from '#/schemas/displays.ts';
+export type {
+  ChartLimits,
+  ChartRedraw,
+  DisplayFailure,
+  DisplayValue,
+  FigureValue
+} from '#/schemas/displays.ts';
 export type {TableMatch, TablePage, TableQuery} from '#/schemas/tables.ts';
 export type {
   FrameTheme,

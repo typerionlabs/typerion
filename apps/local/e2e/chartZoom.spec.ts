@@ -59,6 +59,25 @@ plotly = { version = "7.1.0", sha256 = "dbb7fa18afce40d0a8e80d1bf162eceb3faa0ce5
 \`\`\`
 `;
 
+const MATPLOTLIB_NOTEBOOK = `---
+typerion: 1
+title: Matplotlib zoom
+---
+
+\`\`\`python {#scatter}
+from typerion.view import chart
+import matplotlib.pyplot as plt
+
+figure, axes = plt.subplots()
+axes.plot(range(100), range(100))
+axes.set_xlabel('Distance')
+axes.set_ylabel('Height')
+chart(figure, alt='A rising line', zoom=True)
+\`\`\`
+
+${SCROLL_TEXT}
+`;
+
 /*
  * Tests.
  */
@@ -132,6 +151,50 @@ test('native Plotly restores its drawn zoom through the shared footer', async ({
   expect((await readBox(section)).height).toBe(shownHeight);
   await expect(frame.locator('[data-display]')).toBeFocused();
   expect(errors).toEqual([]);
+});
+
+test('Matplotlib keeps plain wheel scrolling and resets its redrawn axes with chart focus', async ({
+  page
+}) => {
+  test.setTimeout(LOAD_MS);
+  const errors = new Set<string>();
+  page.on('pageerror', error => errors.add(error.message));
+  await openNotebookText(page, 'matplotlib-zoom.typerion.md', MATPLOTLIB_NOTEBOOK);
+  await page.getByRole('button', {name: 'Run cell scatter', exact: true}).click();
+  const frame = page.frameLocator('iframe[title="Figure of cell scatter"]');
+  const chart = frame.locator('[data-display]');
+  await expect(chart).toHaveAttribute('data-zoom', '', {timeout: LOAD_MS});
+  await choosePreview(page);
+  await expect(chart).toHaveAttribute('data-zoom', '', {timeout: DRAW_MS});
+  const ticks = frame.locator('svg g[id^="xtick"] text');
+  await expect(ticks.first()).toBeVisible({timeout: DRAW_MS});
+  const readTicks = async () => (await ticks.allTextContents()).join(' ');
+  const before = await readTicks();
+  const section = page.getByRole('listitem', {name: 'Cell scatter', exact: true});
+  const reset = section.getByRole('button', {name: 'Reset zoom', exact: true});
+  await expect(reset).toBeHidden();
+  await chart.scrollIntoViewIfNeeded();
+  const box = await readBox(chart);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const scrollY = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(0, PLAIN_WHEEL_PX);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollY);
+  await expect(frame.getByRole('status').filter({hasText: 'scroll to zoom the chart'})).toHaveCSS(
+    'opacity',
+    '1'
+  );
+  expect(await readTicks()).toBe(before);
+  for (const modifier of ['Control', 'Meta'] as const) {
+    await chart.click();
+    await modifierWheel(page, chart, modifier);
+    await expect.poll(readTicks, {timeout: DRAW_MS}).not.toBe(before);
+    await expect(reset).toBeVisible();
+    await reset.click();
+    await expect.poll(readTicks, {timeout: DRAW_MS}).toBe(before);
+    await expect(reset).toBeHidden();
+    await expect(chart).toBeFocused();
+  }
+  expect([...errors]).toEqual([]);
 });
 
 /*

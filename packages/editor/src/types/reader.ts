@@ -4,6 +4,7 @@ import type {
   ControlValue,
   RunCell,
   ReaderImports,
+  RuntimeHost,
   TableMatch,
   TablePage,
   TableQuery
@@ -150,6 +151,7 @@ export type ReaderRuntime = {
   readonly onStopCell: (cellName: string) => void;
   readonly onControlChange: (cellName: string, controlId: number, value: ControlValue) => void;
   readonly onQueryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
+  readonly onRedrawChart: RuntimeHost['redrawChart'];
   readonly onPickRows: (cellName: string, rowIds: readonly string[]) => PickOutcome;
   readonly onMatchRows: (cellName: string, match: TableMatch) => PickOutcome;
   readonly onRetry: () => void;

@@ -3,12 +3,15 @@ import {describe, expect, test} from 'vite-plus/test';
 
 import {MAX_CHART_MARKS, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {
+  chartLimitsMessageSchema,
+  displayFrameMessageSchema,
   hostMessageSchema,
   parsePackageStores,
   MAX_CHECKED_R_PACKAGES,
   MAX_DROP_CELLS,
   MAX_R_NAME_LENGTH,
   MAX_CELL_TEXT_LENGTH,
+  MAX_ERROR_LENGTH,
   MAX_CELL_TEXT_VALUES,
   RUNTIME_CHANNEL,
   runtimeEnvelopeSchema,
@@ -570,6 +573,36 @@ describe('chart redraw coordinate pairs', () => {
         marks: Array.from({length: MAX_CHART_MARKS + 1}, () => ({x: 0, y: 0, lines: []}))
       })
     ).toBe(false);
+  });
+
+  test('admits only strict limits requests and matching redraw answers', () => {
+    const limits = {
+      channel: RUNTIME_CHANNEL,
+      type: 'chart-limits',
+      requestId: 1,
+      chartId: 1,
+      limits: {x: [2, 1]}
+    };
+    const answer = {
+      channel: RUNTIME_CHANNEL,
+      type: 'show-chart-redraw',
+      requestId: 1,
+      chartId: 1
+    };
+    expect(v.is(chartLimitsMessageSchema, limits)).toBe(true);
+    expect(v.is(chartLimitsMessageSchema, {...limits, limits: undefined})).toBe(true);
+    expect(v.is(chartLimitsMessageSchema, {...limits, requestId: -1})).toBe(false);
+    expect(v.is(chartLimitsMessageSchema, {...limits, chartId: 0})).toBe(false);
+    expect(v.is(chartLimitsMessageSchema, {...limits, limits: {x: [1, 1]}})).toBe(false);
+    expect(v.is(chartLimitsMessageSchema, {...limits, limits: {x: [1, Infinity]}})).toBe(false);
+    expect(v.is(chartLimitsMessageSchema, {...limits, extra: true})).toBe(false);
+    expect(v.is(displayFrameMessageSchema, answer)).toBe(true);
+    expect(v.is(displayFrameMessageSchema, {...answer, redraw})).toBe(true);
+    expect(v.is(displayFrameMessageSchema, {...answer, error: 'Real failure'})).toBe(true);
+    expect(v.is(displayFrameMessageSchema, {...answer, redraw, error: 'Failure'})).toBe(false);
+    expect(v.is(displayFrameMessageSchema, {...answer, redraw: {...redraw, chartId: 2}})).toBe(false);
+    expect(v.is(displayFrameMessageSchema, {...answer, error: 'x'.repeat(MAX_ERROR_LENGTH + 1)})).toBe(false);
+    expect(v.is(displayFrameMessageSchema, {...answer, extra: true})).toBe(false);
   });
 
   test.each(['x', 'y'])('rejects a third %s request coordinate', channel => {

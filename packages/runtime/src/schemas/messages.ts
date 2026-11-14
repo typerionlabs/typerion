@@ -784,23 +784,22 @@ export const runtimeMessageSchema = v.variant('type', [
   })
 ]);
 
+const chartRedrawAnswerEntries = {
+  requestId: requestIdSchema,
+  chartId: chartIdSchema,
+  redraw: v.optional(chartRedrawSchema),
+  error: v.optional(errorSchema)
+};
+
 /** A retained figure query is answered privately, outside the host's cell event stream. */
 export const chartRedrawnMessageSchema = v.pipe(
   v.strictObject({
     channel: channelSchema,
     type: v.literal('chart-redrawn'),
-    requestId: requestIdSchema,
-    name: textSchema,
-    chartId: chartIdSchema,
-    redraw: v.optional(chartRedrawSchema),
-    error: v.optional(errorSchema)
+    ...chartRedrawAnswerEntries,
+    name: textSchema
   }),
-  v.check(
-    answer =>
-      !(answer.redraw !== undefined && answer.error !== undefined) &&
-      (answer.redraw === undefined || answer.redraw.chartId === answer.chartId),
-    'A chart answer holds its figure or its failure.'
-  )
+  v.check(answer => checkChartRedrawAnswer(answer), 'A chart answer holds its figure or its failure.')
 );
 
 /**
@@ -867,6 +866,24 @@ export const frameShortcutMessageSchema = v.strictObject({
   shortcut: v.picklist(FRAME_SHORTCUTS)
 });
 
+/** A frame requests new limits or restores the retained chart's original limits. */
+export const chartLimitsMessageSchema = v.strictObject({
+  channel: channelSchema,
+  type: v.literal('chart-limits'),
+  requestId: requestIdSchema,
+  chartId: chartIdSchema,
+  limits: v.undefinedable(chartLimitsSchema)
+});
+
+const showChartRedrawMessageSchema = v.pipe(
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('show-chart-redraw'),
+    ...chartRedrawAnswerEntries
+  }),
+  v.check(answer => checkChartRedrawAnswer(answer), 'A chart answer holds its figure or its failure.')
+);
+
 /**
  * What the host posts into a display frame: the figure to draw, in the page's theme. A frame on the
  * sandbox origin can be reached by cell code too, so the frame parses this before it draws.
@@ -887,7 +904,8 @@ export const displayFrameMessageSchema = v.variant('type', [
   v.strictObject({
     channel: channelSchema,
     type: v.literal('reset-zoom')
-  })
+  }),
+  showChartRedrawMessageSchema
 ]);
 
 export const chartPickMessageSchema = v.strictObject({
@@ -1019,4 +1037,15 @@ export function computeTextCountProblem(): string {
 
 export function computeTextLengthProblem(): string {
   return `Text output is limited to ${MAX_CELL_TEXT_LENGTH.toLocaleString('en-US')} characters per update.`;
+}
+
+function checkChartRedrawAnswer(answer: {
+  readonly chartId: v.InferOutput<typeof chartIdSchema>;
+  readonly redraw?: v.InferOutput<typeof chartRedrawSchema> | undefined;
+  readonly error?: v.InferOutput<typeof errorSchema> | undefined;
+}): boolean {
+  return (
+    !(answer.redraw !== undefined && answer.error !== undefined) &&
+    (answer.redraw === undefined || answer.redraw.chartId === answer.chartId)
+  );
 }

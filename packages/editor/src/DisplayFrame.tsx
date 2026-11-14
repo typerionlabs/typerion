@@ -1,6 +1,7 @@
 import {
   computeFrameUrl,
   FRAME_SANDBOX,
+  listenForChartLimits,
   listenForChartPick,
   listenForChartZoom,
   listenForDisplayFailure,
@@ -12,14 +13,16 @@ import {
 } from '@typerionlabs/runtime';
 import type {
   ChartPickPart,
+  ChartRedraw,
   ControlDescriptor,
   ControlValue,
   FigureValue,
-  FrameTheme
+  FrameTheme,
+  RuntimeHost
 } from '@typerionlabs/runtime';
 import {Button, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
-import type {CSSProperties, ReactEventHandler, ReactNode} from 'react';
+import type {CSSProperties, ReactEventHandler, ReactNode, RefObject} from 'react';
 
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
@@ -53,9 +56,20 @@ export type ChartZoom = {
 
 type ZoomReport = {
   readonly frame: HTMLIFrameElement;
+  readonly chartId: number | undefined;
   readonly sandboxOrigin: string;
   readonly generation: number;
   readonly isZoomed: boolean;
+};
+
+type RedrawReport = {
+  readonly frame: HTMLIFrameElement;
+  readonly cellName: string;
+  readonly display: FigureValue;
+  readonly onRedrawChart: RuntimeHost['redrawChart'] | undefined;
+  readonly sandboxOrigin: string;
+  readonly generation: number;
+  readonly redraw: ChartRedraw;
 };
 
 /*
@@ -84,6 +98,7 @@ export function DisplayFrame({
   sandboxOrigin,
   display,
   picking,
+  onRedrawChart,
   renderFoot
 }: {
   cellName: string;
@@ -95,6 +110,7 @@ export function DisplayFrame({
         readonly onChange: (value: ControlValue) => void;
       }
     | undefined;
+  onRedrawChart?: RuntimeHost['redrawChart'];
   renderFoot: (zoom: ChartZoom) => ReactNode;
 }) {
   const frameDocument = useFrameDocument(sandboxOrigin);
@@ -103,7 +119,16 @@ export function DisplayFrame({
   // A chart's height follows its width alone, so the editor and a reader share one remembered height.
   const figureRef = useReservedHeight({kind: 'display', mode: 'read', cellName}, RESERVED_HEIGHT, height);
   const [theme, setTheme] = useState<FrameTheme | undefined>(undefined);
-  const zoom = useChartZoom({frame, sandboxOrigin, generation});
+  const redrawReport = useChartRedraw({
+    frame,
+    sandboxOrigin,
+    generation,
+    isLoaded,
+    cellName,
+    display,
+    onRedrawChart
+  });
+  const zoom = useChartZoom({frame, sandboxOrigin, generation, display});
   const {load, undrawn, retry} = useDisplayFailure({
     frame,
     sandboxOrigin,
@@ -133,10 +158,19 @@ export function DisplayFrame({
   useEffect(() => {
     if (isLoaded && frame !== null) {
       // A chart's data is the page's to show under it, so the frame gets the drawing alone.
-      const {data: _data, dataError: _dataError, ...figure} = display;
+      const currentFigure = computeRedrawnFigure(
+        display,
+        redrawReport.current,
+        frame,
+        sandboxOrigin,
+        generation,
+        cellName,
+        onRedrawChart
+      );
+      const {data: _data, dataError: _dataError, ...figure} = currentFigure;
       showDisplay(frame, sandboxOrigin, figure, theme ?? readFrameTheme());
     }
-  }, [frame, isLoaded, sandboxOrigin, display, theme]);
+  }, [frame, isLoaded, sandboxOrigin, display, theme, generation, redrawReport, cellName, onRedrawChart]);
   useChartPicks({frame, sandboxOrigin, generation, isLoaded, picking});
 
   if (undrawn === display) {
@@ -251,30 +285,122 @@ const problem = css({
  * Helpers.
  */
 
-/**
- * A repeated figure result keeps its drawing and zoom in the same frame document.
- * @sideEffect Observes that document's zoom and returns focus before reset.
- */
-function useChartZoom({
+/** @sideEffect Retains only the current live figure's successful redraw and frame listener. */
+function useChartRedraw({
   frame,
   sandboxOrigin,
-  generation
+  generation,
+  isLoaded,
+  cellName,
+  display,
+  onRedrawChart
 }: {
   readonly frame: HTMLIFrameElement | null;
   readonly sandboxOrigin: string;
   readonly generation: number;
+  readonly isLoaded: boolean;
+  readonly cellName: string;
+  readonly display: FigureValue;
+  readonly onRedrawChart: RuntimeHost['redrawChart'] | undefined;
+}): RefObject<RedrawReport | undefined> {
+  const report = useRef<RedrawReport | undefined>(undefined);
+  const chartId = display.kind === 'svg' && display.zoom !== undefined ? display.chartId : undefined;
+  // Read as each request arrives, so a rerun's new figure retires the requests its old one sent.
+  const readFigure = useEffectEvent(() =>
+    display.kind === 'svg' && display.zoom !== undefined ? display : undefined
+  );
+  useEffect(() => {
+    if (!isLoaded || frame === null || chartId === undefined) {
+      return undefined;
+    }
+    return listenForChartLimits(
+      frame,
+      sandboxOrigin,
+      readFigure,
+      (requestedChartId, limits) => {
+        if (onRedrawChart === undefined) {
+          throw new Error('Only a live notebook can redraw this chart.');
+        }
+        return onRedrawChart(cellName, requestedChartId, limits);
+      },
+      redraw => {
+        const display = readFigure();
+        if (display === undefined) {
+          return;
+        }
+        report.current = {
+          frame,
+          cellName,
+          display,
+          onRedrawChart,
+          sandboxOrigin,
+          generation,
+          redraw
+        };
+      }
+    );
+  }, [frame, sandboxOrigin, generation, isLoaded, cellName, chartId, onRedrawChart]);
+  return report;
+}
+
+function computeRedrawnFigure(
+  display: FigureValue,
+  report: RedrawReport | undefined,
+  frame: HTMLIFrameElement,
+  sandboxOrigin: string,
+  generation: number,
+  cellName: string,
+  onRedrawChart: RuntimeHost['redrawChart'] | undefined
+): FigureValue {
+  if (report === undefined || report.display !== display) {
+    return display;
+  }
+  if (!checkIsRedrawOwner(report, {frame, sandboxOrigin, generation, cellName, onRedrawChart})) {
+    return display;
+  }
+  const {redraw} = report;
+  return {...display, ...redraw, marks: redraw.marks, marksError: redraw.marksError, pickMap: redraw.pickMap};
+}
+
+function checkIsRedrawOwner(
+  report: RedrawReport,
+  owner: Pick<RedrawReport, 'frame' | 'sandboxOrigin' | 'generation' | 'cellName' | 'onRedrawChart'>
+): boolean {
+  return (
+    report.frame === owner.frame &&
+    report.sandboxOrigin === owner.sandboxOrigin &&
+    report.generation === owner.generation &&
+    report.cellName === owner.cellName &&
+    report.onRedrawChart === owner.onRedrawChart
+  );
+}
+
+/** @sideEffect Observes the current drawing's zoom and returns focus before its reset. */
+function useChartZoom({
+  frame,
+  sandboxOrigin,
+  generation,
+  display
+}: {
+  readonly frame: HTMLIFrameElement | null;
+  readonly sandboxOrigin: string;
+  readonly generation: number;
+  readonly display: FigureValue;
 }): ChartZoom {
   const [zoomed, setZoomed] = useState<ZoomReport | undefined>();
+  const chartId = display.kind === 'svg' ? display.chartId : undefined;
+  const receiveZoom = useEffectEvent((owner: HTMLIFrameElement, isZoomed: boolean) => {
+    setZoomed({frame: owner, chartId, sandboxOrigin, generation, isZoomed});
+  });
   useEffect(() => {
     if (frame === null) {
       return undefined;
     }
-    return listenForChartZoom(frame, sandboxOrigin, isZoomed => {
-      setZoomed({frame, sandboxOrigin, generation, isZoomed});
-    });
+    return listenForChartZoom(frame, sandboxOrigin, isZoomed => receiveZoom(frame, isZoomed));
   }, [frame, sandboxOrigin, generation]);
   const isZoomed =
     zoomed?.frame === frame &&
+    zoomed.chartId === chartId &&
     zoomed.sandboxOrigin === sandboxOrigin &&
     zoomed.generation === generation &&
     zoomed.isZoomed;

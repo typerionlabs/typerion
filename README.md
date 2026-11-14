@@ -50,6 +50,9 @@ fit 320 px without selection adding horizontal scroll. Chromium grants only `cli
 WebKit receives no permission grants. Automation does not prove real Safari's clipboard, popup or
 share-sheet permissions.
 
+`DisplayFrame.test.tsx` and `cellRuntimeView.test.tsx` also run in WebKit for sandbox-frame gestures
+and focus. `chartZoom.spec.ts` proves Vega-Lite, Plotly and Matplotlib zoom in Chromium and WebKit.
+
 `ui` tests run in Chromium. `recipes/button.test.tsx` also runs in WebKit, where a truncating button's
 label must keep its first letters once it overflows.
 
@@ -514,8 +517,9 @@ When an interval selection binds scales (`bind: "scales"`), plain wheel scrollin
 page. Hold Ctrl or ⌘ while scrolling to zoom the chart. If a nested chart binds scales, this policy
 applies to its whole figure.
 
-Vega-Lite and native Plotly charts share **Reset zoom** below the figure. It returns to the drawn view
-and puts focus back on the chart. Its reserved place keeps the data row's height when it hides.
+Vega-Lite, native Plotly and zoom-enabled Matplotlib charts share **Reset zoom** below the figure.
+It returns to the drawn view and puts focus back on the chart. Its reserved place keeps the data row's
+height when it hides.
 
 ## Observable Plot figures
 
@@ -550,6 +554,11 @@ Its SVG display includes a `chartId` and zoom metadata in SVG points, with date 
 milliseconds. Linear and logarithmic axes may be reversed. Category axes are excluded. A fully
 categorical plot or a 3D figure refuses zoom. A nonzoom 3D figure remains supported.
 
+Readers hold Ctrl or ⌘ while scrolling to zoom. Plain wheel and one-finger gestures scroll the page.
+Drag to pan, or use two fingers to pinch and pan. With the chart focused, `+` and `-` zoom,
+Shift and the arrow keys pan, and `0` resets. **Reset zoom** returns focus to the chart.
+Python redraws the retained figure at the new limits, with fresh details and axis geometry.
+
 Hosts call `RuntimeHost.redrawChart(cellName, chartId, {x: [left, right], y: [bottom, top]})` to redraw
 the actual retained figure without evaluating its author. Omitted axes return home. Pass `undefined`
 or `{}` to reset both axes. Limits must be finite and distinct. Logarithmic limits must be positive.
@@ -572,8 +581,7 @@ remain available with a visible explanation. A retained redraw replaces the mark
 together with the SVG, never reuses the previous drawing's coordinates.
 
 The retained-axis API remains Matplotlib-only, with `alt` and `zoom`. Native bindings do not accept
-pick or label options. JavaScript's raw `svg(markup)` has no retained zoom capability. Reader
-gestures and the combined SVG/Vega zoom controls are separate from this runtime API.
+pick or label options. JavaScript's raw `svg(markup)` has no retained zoom capability.
 
 ## Altair charts
 

@@ -127,6 +127,7 @@ function ReaderSession({
     restartRuntime,
     listRef,
     queryTable,
+    redrawChart,
     onStopCell,
     onControlChange,
     onPickRows,
@@ -185,6 +186,7 @@ function ReaderSession({
     onStopCell,
     onControlChange,
     onQueryTable: queryTable,
+    onRedrawChart: redrawChart,
     onPickRows,
     onMatchRows,
     onRetry: () => void restartRuntime()
