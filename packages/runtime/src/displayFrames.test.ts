@@ -1,6 +1,14 @@
 import {afterEach, describe, expect, inject, test, vi} from 'vite-plus/test';
+import {userEvent} from 'vitest/browser';
 
-import {listenForChartPick, listenForDisplayFailure, showChartPick, showDisplay} from '#/displayFrames.ts';
+import {
+  listenForChartPick,
+  listenForChartZoom,
+  listenForDisplayFailure,
+  resetChartZoom,
+  showChartPick,
+  showDisplay
+} from '#/displayFrames.ts';
 import {listenForFrameHeight} from '#/frameHeight.ts';
 import {computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
 import {disposers, runAndWait, runFixture, SANDBOX_ORIGIN, startRuntime} from '#/runtimeHost.fixture.ts';
@@ -353,10 +361,12 @@ describe('a display frame', () => {
   });
 
   test.each(['params', 'selection'] as const)(
-    `a scale-bound chart zooms with a modifier and leaves plain wheel to the page using %s ${NEEDS_JSDELIVR}`,
+    `a scale-bound chart zooms with a modifier, leaves plain wheel to the page and resets using %s ${NEEDS_JSDELIVR}`,
     async bindingSyntax => {
       const runtime = startRuntime();
       const frame = await addDisplayFrame('light');
+      const zoomStates: boolean[] = [];
+      disposers.push(listenForChartZoom(frame, SANDBOX_ORIGIN, isZoomed => zoomStates.push(isZoomed)));
       await showAndWait(
         frame,
         {
@@ -385,7 +395,7 @@ describe('a display frame', () => {
         readFrame(
           runtime,
           frame,
-          `[...doc.querySelectorAll('.role-axis-label text')].map(node => node.textContent)`
+          `[...doc.querySelectorAll('.role-axis-label text')].map(node => node.textContent).sort()`
         );
       const readPlot = (body: string) =>
         readFrame(
@@ -415,6 +425,7 @@ describe('a display frame', () => {
       }`);
       expect(modifierPrevented).toBe(true);
       await vi.waitFor(async () => expect(await readTicks()).not.toEqual(original));
+      await vi.waitFor(() => expect(zoomStates.at(-1)).toBe(true));
       const zoomed = await readTicks();
       const prevented = await readPlot(`{
         const event = new doc.defaultView.WheelEvent('wheel', {
@@ -436,6 +447,22 @@ describe('a display frame', () => {
       }`);
       expect(metaPrevented).toBe(true);
       await vi.waitFor(async () => expect(await readTicks()).not.toEqual(zoomed));
+      // WebKit lets a frame from another origin take focus only after a real gesture in it.
+      await userEvent.click(frame, {position: {x: 1, y: 1}});
+      expect(
+        await readFrame(runtime, frame, `(doc.activeElement.blur(), doc.activeElement === doc.body)`)
+      ).toBe(true);
+      resetChartZoom(frame, SANDBOX_ORIGIN);
+      await vi.waitFor(async () => expect(await readTicks()).toEqual(original));
+      await vi.waitFor(() => expect(zoomStates.at(-1)).toBe(false));
+      await vi.waitFor(async () => {
+        const hasChartFocus = await readFrame(
+          runtime,
+          frame,
+          `doc.activeElement === doc.querySelector('[data-display]')`
+        );
+        expect(hasChartFocus).toBe(true);
+      });
     },
     CHART_TEST_TIMEOUT_MS
   );

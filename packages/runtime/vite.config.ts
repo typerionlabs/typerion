@@ -37,6 +37,8 @@ const NODE_SUITES = [
   'src/sandboxConfig.test.ts',
   'src/sandboxPagesBuild.test.ts',
   'src/sandbox/display/plotlyModel.test.ts',
+  'src/sandbox/display/plotlyZoom.test.ts',
+  'src/sandbox/display/vegaZoom.test.ts',
   'src/sandbox/r/runCell.test.ts',
   'src/sandbox/r/rSvgCanvas.test.ts',
   'src/sandbox/r/rAnswers.test.ts'

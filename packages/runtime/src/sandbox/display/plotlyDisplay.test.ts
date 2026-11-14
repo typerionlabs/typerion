@@ -1,7 +1,17 @@
 import {describe, expect, test} from 'vite-plus/test';
 
 import {showPlotly} from '#/sandbox/display/plotlyDisplay.ts';
+import type {FigureInteractions} from '#/sandbox/display/vegaDisplay.ts';
 import type {FigureValue} from '#/schemas/displays.ts';
+
+/*
+ * Constants.
+ */
+
+const INTERACTIONS: FigureInteractions = {
+  picking: undefined,
+  zoom: {onReady: () => undefined, onZoom: () => undefined}
+};
 
 /*
  * Tests.
@@ -11,8 +21,8 @@ describe('Plotly display', () => {
   test('releasing one graph leaves another graph and its keyboard details usable', async () => {
     const firstRoot = createRoot();
     const secondRoot = createRoot();
-    const first = await showPlotly(firstRoot, pie('Earlier', 2), 'light', () => true);
-    const second = await showPlotly(secondRoot, pie('Current', 7), 'light', () => true);
+    const first = await showPlotly(firstRoot, pie('Earlier', 2), 'light', () => true, INTERACTIONS);
+    const second = await showPlotly(secondRoot, pie('Current', 7), 'light', () => true, INTERACTIONS);
     if (first === undefined || second === undefined) {
       throw new Error('A current graph was not drawn.');
     }
@@ -56,7 +66,7 @@ describe('Plotly display', () => {
         }
       })
     };
-    const drawing = await showPlotly(root, display, 'light', () => true);
+    const drawing = await showPlotly(root, display, 'light', () => true, INTERACTIONS);
     if (drawing === undefined) {
       throw new Error('The authored template was not drawn.');
     }
@@ -107,7 +117,8 @@ describe('Plotly display', () => {
         })
       },
       'light',
-      () => true
+      () => true,
+      INTERACTIONS
     );
     if (drawing === undefined) {
       throw new Error('The native ink case was not drawn.');
@@ -138,9 +149,9 @@ describe('Plotly display', () => {
 
   test('rejects a layout array instead of drawing an empty chart', async () => {
     const display = {...pie('Invalid', 2), figureJson: '{"data":[],"layout":[]}'};
-    await expect(showPlotly(document.createElement('div'), display, 'light', () => true)).rejects.toThrow(
-      TypeError
-    );
+    await expect(
+      showPlotly(document.createElement('div'), display, 'light', () => true, INTERACTIONS)
+    ).rejects.toThrow(TypeError);
   });
 });
 

@@ -12,7 +12,7 @@ import {checkIsLoadFailure} from '#/sandbox/display/loadFailure.ts';
 import {showPlotly, type PlotlyDrawing} from '#/sandbox/display/plotlyDisplay.ts';
 import {showSvg} from '#/sandbox/display/svgDisplay.ts';
 import {checkIsNarrow, showVegaLite} from '#/sandbox/display/vegaDisplay.ts';
-import type {FigurePicking} from '#/sandbox/display/vegaDisplay.ts';
+import type {FigureInteractions, FigurePicking} from '#/sandbox/display/vegaDisplay.ts';
 import {forwardFrameShortcuts} from '#/sandbox/view.ts';
 import {applyViewTheme, VIEW_CSS} from '#/sandbox/views.ts';
 import {readParentOrigin} from '#/sandboxConfig.ts';
@@ -87,6 +87,7 @@ const state: {
   pick: readonly ChartPickPart[];
   revision: number;
   showPick: ((pick: readonly ChartPickPart[]) => void) | undefined;
+  resetZoom: (() => void | Promise<unknown>) | undefined;
 } = {
   shown: 0,
   isPending: true,
@@ -97,7 +98,8 @@ const state: {
   checkIsTitleRewrapped: undefined,
   pick: [],
   revision: 0,
-  showPick: undefined
+  showPick: undefined,
+  resetZoom: undefined
 };
 
 new ResizeObserver(() => {
@@ -128,20 +130,41 @@ window.addEventListener('message', handleHostMessage);
 
 /** @sideEffect Draws the figure the host sent. */
 function handleHostMessage(event: MessageEvent): void {
-  if (!checkIsFromParent(event)) {
+  const message = readHostMessage(event);
+  if (message === undefined) {
     return;
+  }
+  applyHostMessage(message);
+}
+
+/** @sideEffect Draws, mirrors picks or resets the current figure for an admitted host command. */
+function applyHostMessage(message: DisplayFrameMessage): void {
+  switch (message.type) {
+    case 'show-pick':
+      showPickedParts(message);
+      return;
+    case 'reset-zoom':
+      void Promise.resolve(state.resetZoom?.()).then(() => {
+        window.focus();
+        root.focus();
+      });
+      return;
+    default:
+      showFigure(message);
+  }
+}
+
+/** @sideEffect Reports unreadable messages only after checking the host's window and origin. */
+function readHostMessage(event: MessageEvent): DisplayFrameMessage | undefined {
+  if (!checkIsFromParent(event)) {
+    return undefined;
   }
   const parsed = v.safeParse(displayFrameMessageSchema, event.data);
   if (!parsed.success) {
     reportUnreadable(event.data, parsed.issues[0].message);
-    return;
+    return undefined;
   }
-  const message = parsed.output;
-  if (message.type === 'show-pick') {
-    showPickedParts(message);
-    return;
-  }
-  showFigure(message);
+  return parsed.output;
 }
 
 /**
@@ -376,10 +399,13 @@ function commitFigure(
 
 /** @sideEffect Releases the drawn figure's library view, listeners and hover. */
 function releaseFigure(): void {
-  state.release?.();
+  const release = state.release;
   state.release = undefined;
   state.showPick = undefined;
+  state.resetZoom = undefined;
   state.checkIsTitleRewrapped = undefined;
+  postZoom(false);
+  release?.();
 }
 
 /** @sideEffect Draws the figure into the frame, and returns its release, if it holds anything. */
@@ -392,10 +418,35 @@ async function drawKind(
   if (display.kind === 'svg') {
     return showSvg(root, display, picking);
   }
+  const interactions: FigureInteractions = {picking, zoom: createFigureZooming(isCurrent)};
   if (display.kind === 'plotly') {
-    return rememberPlotlyDrawing(await showPlotly(root, display, theme, isCurrent, picking), isCurrent);
+    return rememberPlotlyDrawing(await showPlotly(root, display, theme, isCurrent, interactions), isCurrent);
   }
-  return showVegaLite(root, display, theme, isCurrent, picking);
+  return showVegaLite(root, display, theme, isCurrent, interactions);
+}
+
+function createFigureZooming(isCurrent: () => boolean): FigureInteractions['zoom'] {
+  return {
+    onReady: reset => {
+      if (isCurrent()) {
+        state.resetZoom = () => {
+          if (isCurrent()) {
+            return reset();
+          }
+        };
+      }
+    },
+    onZoom: isZoomed => {
+      if (isCurrent()) {
+        postZoom(isZoomed);
+      }
+    }
+  };
+}
+
+/** @sideEffect Reports only the current drawing's zoom to the page's shared reset row. */
+function postZoom(isZoomed: boolean): void {
+  window.parent.postMessage({channel: RUNTIME_CHANNEL, type: 'chart-zoom', isZoomed}, parentOrigin);
 }
 
 function readBindingId(display: FigureValue | undefined): string | undefined {

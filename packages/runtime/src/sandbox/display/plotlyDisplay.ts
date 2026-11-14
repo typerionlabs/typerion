@@ -24,9 +24,10 @@ import {
 import type {ChartLook, PlotlyLayout} from '#/sandbox/display/plotlyModel.ts';
 import {attachPlotlyPicking} from '#/sandbox/display/plotlyPicking.ts';
 import type {PlottedElement} from '#/sandbox/display/plotlyPicking.ts';
+import {followPlotlyZoom} from '#/sandbox/display/plotlyZoom.ts';
 import {attachPointPicking} from '#/sandbox/display/pointPicking.ts';
 import {checkIsNarrow} from '#/sandbox/display/vegaDisplay.ts';
-import type {FigurePicking} from '#/sandbox/display/vegaDisplay.ts';
+import type {FigureInteractions, FigurePicking} from '#/sandbox/display/vegaDisplay.ts';
 import {createGestureHint, GESTURE_HINT_CSS} from '#/sandbox/gestureHint.ts';
 import type {FigureValue} from '#/schemas/displays.ts';
 import type {FrameTheme} from '#/schemas/messages.ts';
@@ -83,7 +84,7 @@ export async function showPlotly(
   display: Extract<FigureValue, {readonly kind: 'plotly'}>,
   theme: FrameTheme,
   isCurrent: () => boolean,
-  picking?: FigurePicking
+  {picking, zoom}: FigureInteractions
 ): Promise<PlotlyDrawing | undefined> {
   const figure = parseFigure(display.figureJson);
   const plotly = await loadPlotly(figure.data, display.plotlyVersion);
@@ -203,6 +204,9 @@ export async function showPlotly(
     }
     if (checkIsZoomable(drawn._fullLayout)) {
       plot.dataset.gestures = '';
+      const followed = followPlotlyZoom(drawn, plotly.relayout, zoom.onZoom);
+      disposers.push(followed.release);
+      zoom.onReady(followed.reset);
       const brush = computeBrush(picking, layout);
       disposers.push(attachPlotlyGestures(drawn, plotly.relayout, brush, showHint));
     }

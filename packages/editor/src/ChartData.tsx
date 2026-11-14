@@ -7,13 +7,23 @@ import type {
   TablePage,
   TableQuery
 } from '@typerionlabs/runtime';
-import {Checkbox, chevronDownGlyph, chevronRightGlyph, NativeButton} from '@typerionlabs/ui';
+import {
+  Button,
+  Checkbox,
+  chevronDownGlyph,
+  chevronRightGlyph,
+  Icon,
+  NativeButton,
+  resetGlyph,
+  useIsHydrated
+} from '@typerionlabs/ui';
 import {useEffect, useId, useRef, useState} from 'react';
 import type {ComponentProps} from 'react';
 
 import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome, TableDisplay} from '#/DataTable.tsx';
 import {DisplayFrame} from '#/DisplayFrame.tsx';
+import type {ChartZoom} from '#/DisplayFrame.tsx';
 import type {TablePicks} from '#/runStates.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -64,6 +74,7 @@ export function ChartData({
   const [announcement, setAnnouncement] = useState('');
   const tableId = useId();
   const data = figure.data;
+  const hasDetails = data !== undefined || figure.dataError !== undefined;
   const pick = useChartTablePick(control, data?.rowCount ?? 0, onControlChange);
   const {points, mode, chartChange} = pick;
   const pointKey = JSON.stringify(points);
@@ -83,34 +94,69 @@ export function ChartData({
   }, [pointKey, count, data?.rowCount]);
 
   const picking = readPicking(control, chartChange);
-  if (data === undefined && figure.dataError === undefined) {
-    return (
-      <DisplayFrame cellName={cellName} sandboxOrigin={sandboxOrigin} display={figure} picking={picking} />
-    );
-  }
   return (
     <div className={chartData}>
-      <DisplayFrame cellName={cellName} sandboxOrigin={sandboxOrigin} display={figure} picking={picking} />
-      {mode === 'many' && (
-        <span className={srOnly} role="status">
-          {announcement}
-        </span>
-      )}
-      <NativeButton
-        className={disclosure}
-        variant="quiet"
-        size="sm"
-        glyph={glyph}
-        aria-expanded={isOpen}
-        aria-controls={tableId}
-        onPress={() => setIsOpen(current => !current)}
-      >
-        {label}
-      </NativeButton>
-      <div id={tableId} hidden={!isOpen} className={tableBox}>
-        {isOpen && <ChartDataTable cellName={cellName} figure={figure} pick={pick} onQuery={onQuery} />}
-      </div>
+      <DisplayFrame
+        cellName={cellName}
+        sandboxOrigin={sandboxOrigin}
+        display={figure}
+        picking={picking}
+        renderFoot={zoom => {
+          if (!hasDetails && !zoom.isZoomed) {
+            return undefined;
+          }
+          return (
+            <>
+              {mode === 'many' && (
+                <span className={srOnly} role="status">
+                  {announcement}
+                </span>
+              )}
+              <div className={chartFoot}>
+                {hasDetails && (
+                  <NativeButton
+                    className={disclosure}
+                    variant="quiet"
+                    size="sm"
+                    glyph={glyph}
+                    aria-expanded={isOpen}
+                    aria-controls={tableId}
+                    onPress={() => setIsOpen(current => !current)}
+                  >
+                    {label}
+                  </NativeButton>
+                )}
+                <ResetZoom zoom={zoom} />
+              </div>
+              {hasDetails && (
+                <div id={tableId} hidden={!isOpen} className={tableBox}>
+                  {isOpen && (
+                    <ChartDataTable cellName={cellName} figure={figure} pick={pick} onQuery={onQuery} />
+                  )}
+                </div>
+              )}
+            </>
+          );
+        }}
+      />
     </div>
+  );
+}
+
+/** Hidden rather than removed, so returning to the drawn zoom leaves the footer's height alone. */
+function ResetZoom({zoom}: {zoom: ChartZoom}) {
+  const isHydrated = useIsHydrated();
+  return (
+    <Button
+      className={resetZoomButton}
+      size="sm"
+      isDisabled={!isHydrated}
+      data-shown={zoom.isZoomed}
+      onPress={zoom.reset}
+    >
+      <Icon glyph={resetGlyph} size="label" />
+      Reset zoom
+    </Button>
   );
 }
 
@@ -170,6 +216,17 @@ function ChartDataTable({
  */
 
 const chartData = css({display: 'flex', flexDirection: 'column', gap: 'authorControl.gap', minWidth: 'none'});
+const chartFoot = css({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 'authorControl.gap',
+  minWidth: 'none'
+});
+const resetZoomButton = css({
+  marginInlineStart: 'auto',
+  '&[data-shown="false"]': {visibility: 'hidden'}
+});
 const tableBox = css({minWidth: 'none', maxWidth: 'fill'});
 const disclosure = css({color: 'accent', alignSelf: 'flex-start', paddingInline: 'none'});
 const pickedBar = css({display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 'control.gap'});

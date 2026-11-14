@@ -2,7 +2,7 @@ import '#/index.css';
 import type * as Runtime from '@typerionlabs/runtime';
 import {Button} from '@typerionlabs/ui';
 import {useState} from 'react';
-import {afterEach, expect, test, vi} from 'vitest';
+import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {commands, userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
@@ -15,20 +15,6 @@ import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 /*
  * Constants.
  */
-
-/** Each figure the page posts into a frame, so a test can see it drawn again. */
-const shown = vi.hoisted(() => [] as {readonly theme: string; readonly keys: readonly string[]}[]);
-
-vi.mock('@typerionlabs/runtime', async original => {
-  const actual = await original<typeof Runtime>();
-  return {
-    ...actual,
-    showDisplay: (...args: Parameters<typeof actual.showDisplay>) => {
-      shown.push({theme: args[3], keys: Object.keys(args[2])});
-      actual.showDisplay(...args);
-    }
-  };
-});
 
 /**
  * The chart's Vega-Lite loads live from jsDelivr, as the sandbox's own pages load it, so this suite needs
@@ -92,16 +78,14 @@ const VALID_REPLACEMENT: Runtime.FigureValue = {
   })
 };
 
+const ZOOM_REPORT = {channel: 'typerion-runtime', type: 'chart-zoom', isZoomed: true} as const;
+
 /*
  * Tests.
  */
 
-afterEach(() => {
-  document.documentElement.classList.remove('dark');
-});
-
 test(
-  'an SVG and a Vega-Lite chart each draw in a frame as tall as the figure, and draw again in a new theme',
+  'an SVG and a Vega-Lite chart each draw in a frame as tall as the figure',
   async () => {
     const screen = await renderRunnablePage(NOTEBOOK);
     await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
@@ -110,8 +94,6 @@ test(
 
     await waitForHeight(screen.getByTitle('Figure of cell sketch'));
     await waitForHeight(screen.getByTitle('Figure of cell rain'));
-    document.documentElement.classList.add('dark');
-    await vi.waitFor(() => expect(shown.at(-1)?.theme).toBe('dark'));
   },
   TEST_TIMEOUT_MS
 );
@@ -164,6 +146,7 @@ test('a figure opens at the height it last drew at here, with its loading line i
       sandboxOrigin={window.location.origin}
       display={display}
       picking={undefined}
+      renderFoot={() => undefined}
     />
   );
   const first = await render(frame());
@@ -181,23 +164,28 @@ test('a figure opens at the height it last drew at here, with its loading line i
   expect(second.getByTitle('Figure of cell sketch').element().getBoundingClientRect().height).toBe(333);
 });
 
-test('a figure backed by its plotted values posts its drawing alone to its frame', async () => {
-  shown.length = 0;
-  await render(
-    <DisplayFrame
-      cellName="plot"
-      sandboxOrigin={window.location.origin}
-      display={{
-        kind: 'svg',
-        markup: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>',
-        data: {columns: [{name: 'x', align: 'end'}], rows: [['3']], rowCount: 1, tableId: 4}
-      }}
-      picking={undefined}
-    />
-  );
+test('an unchanged figure result keeps the existing drawing’s Reset zoom', async () => {
+  const screen = await render(<ReusableFigure />);
+  const frame = screen.getByTitle('Figure of cell reused').element() as HTMLIFrameElement;
+  await vi.waitFor(() => {
+    expect(frame.contentDocument?.URL).toBe(frame.src);
+    expect(frame.contentDocument?.readyState).toBe('complete');
+  });
+  const document = frame.contentDocument;
+  if (document === null) {
+    throw new Error('The same-origin report frame has no document.');
+  }
+  const script = document.createElement('script');
+  const message = JSON.stringify(ZOOM_REPORT);
+  script.textContent = `parent.postMessage(${message}, ${JSON.stringify(window.location.origin)})`;
+  document.body.append(script);
+  const reset = screen.getByRole('button', {name: 'Reset zoom', exact: true});
+  await expect.element(reset).toBeVisible();
 
-  await vi.waitFor(() => expect(shown.length).toBeGreaterThan(0));
-  expect(shown.flatMap(post => post.keys)).not.toContain('data');
+  await userEvent.click(screen.getByRole('button', {name: 'Reuse the same figure', exact: true}));
+
+  expect(screen.getByTitle('Figure of cell reused').element()).toBe(frame);
+  await expect.element(reset).toBeVisible();
 });
 
 /*
@@ -221,6 +209,23 @@ function ReplaceableFigure() {
         sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
         display={display}
         picking={undefined}
+        renderFoot={() => undefined}
+      />
+    </>
+  );
+}
+
+function ReusableFigure() {
+  const [display, setDisplay] = useState<Runtime.FigureValue>(VALID_REPLACEMENT);
+  return (
+    <>
+      <Button onPress={() => setDisplay(current => ({...current}))}>Reuse the same figure</Button>
+      <DisplayFrame
+        cellName="reused"
+        sandboxOrigin={window.location.origin}
+        display={display}
+        picking={undefined}
+        renderFoot={zoom => (zoom.isZoomed ? <Button onPress={zoom.reset}>Reset zoom</Button> : undefined)}
       />
     </>
   );

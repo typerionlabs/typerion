@@ -11,7 +11,12 @@ import type {ChartPickPart} from '#/schemas/chartPicks.ts';
 import {checkIsControlValue, checkIsDrawableControl, controlDescriptorSchema} from '#/schemas/controls.ts';
 import type {ControlDescriptor} from '#/schemas/controls.ts';
 import type {DisplayFailure, FigureValue} from '#/schemas/displays.ts';
-import {chartPickMessageSchema, displayFailedMessageSchema, RUNTIME_CHANNEL} from '#/schemas/messages.ts';
+import {
+  chartPickMessageSchema,
+  chartZoomMessageSchema,
+  displayFailedMessageSchema,
+  RUNTIME_CHANNEL
+} from '#/schemas/messages.ts';
 import type {DisplayFrameMessage, FrameTheme} from '#/schemas/messages.ts';
 
 /**
@@ -63,6 +68,31 @@ export function showChartPick(
 ): void {
   const message: DisplayFrameMessage = {channel: RUNTIME_CHANNEL, type: 'show-pick', bindingId, pick};
   frame.contentWindow?.postMessage(message, sandboxOrigin);
+}
+
+/** @sideEffect Posts a reset to the current figure on its sandbox origin. */
+export function resetChartZoom(frame: HTMLIFrameElement, sandboxOrigin: string): void {
+  const message: DisplayFrameMessage = {channel: RUNTIME_CHANNEL, type: 'reset-zoom'};
+  frame.contentWindow?.postMessage(message, sandboxOrigin);
+}
+
+/** @sideEffect Observes the current frame's zoom until the returned removal. */
+export function listenForChartZoom(
+  frame: HTMLIFrameElement,
+  sandboxOrigin: string,
+  onZoom: (isZoomed: boolean) => void
+): () => void {
+  const receive = (event: MessageEvent): void => {
+    if (!checkIsTrustedFrameEvent(event, frame, sandboxOrigin)) {
+      return;
+    }
+    const parsed = v.safeParse(chartZoomMessageSchema, event.data);
+    if (parsed.success) {
+      onZoom(parsed.output.isZoomed);
+    }
+  };
+  window.addEventListener('message', receive);
+  return () => window.removeEventListener('message', receive);
 }
 
 /**

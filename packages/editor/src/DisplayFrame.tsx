@@ -2,9 +2,11 @@ import {
   computeFrameUrl,
   FRAME_SANDBOX,
   listenForChartPick,
+  listenForChartZoom,
   listenForDisplayFailure,
   listenForFrameHeight,
   listenForFrameShortcuts,
+  resetChartZoom,
   showChartPick,
   showDisplay
 } from '@typerionlabs/runtime';
@@ -17,7 +19,7 @@ import type {
 } from '@typerionlabs/runtime';
 import {Button, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
-import type {CSSProperties, ReactEventHandler} from 'react';
+import type {CSSProperties, ReactEventHandler, ReactNode} from 'react';
 
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
@@ -41,6 +43,19 @@ type FrameLoad = {
   readonly frame: HTMLIFrameElement;
   readonly sandboxOrigin: string;
   readonly generation: number;
+};
+
+/** The shared chart footer follows the drawing, rather than a library-specific button. */
+export type ChartZoom = {
+  readonly isZoomed: boolean;
+  readonly reset: () => void;
+};
+
+type ZoomReport = {
+  readonly frame: HTMLIFrameElement;
+  readonly sandboxOrigin: string;
+  readonly generation: number;
+  readonly isZoomed: boolean;
 };
 
 /*
@@ -68,7 +83,8 @@ export function DisplayFrame({
   cellName,
   sandboxOrigin,
   display,
-  picking
+  picking,
+  renderFoot
 }: {
   cellName: string;
   sandboxOrigin: string;
@@ -79,13 +95,15 @@ export function DisplayFrame({
         readonly onChange: (value: ControlValue) => void;
       }
     | undefined;
+  renderFoot: (zoom: ChartZoom) => ReactNode;
 }) {
-  const {frame, generation, isLoaded, frameUrl, mountFrame, acknowledgeLoad, reloadFrame} =
-    useFrameDocument(sandboxOrigin);
+  const frameDocument = useFrameDocument(sandboxOrigin);
+  const {frame, generation, isLoaded, reloadFrame} = frameDocument;
   const [height, setHeight] = useState<number | undefined>(undefined);
   // A chart's height follows its width alone, so the editor and a reader share one remembered height.
   const figureRef = useReservedHeight({kind: 'display', mode: 'read', cellName}, RESERVED_HEIGHT, height);
   const [theme, setTheme] = useState<FrameTheme | undefined>(undefined);
+  const zoom = useChartZoom({frame, sandboxOrigin, generation});
   const {load, undrawn, retry} = useDisplayFailure({
     frame,
     sandboxOrigin,
@@ -140,12 +158,39 @@ export function DisplayFrame({
       </div>
     );
   }
+  return (
+    <>
+      <figure ref={figureRef} className={figure} {...HELD_OUTPUT}>
+        <FrameContent
+          cellName={cellName}
+          frameDocument={frameDocument}
+          frameKey={`${sandboxOrigin}:${generation}`}
+          height={height}
+        />
+      </figure>
+      {renderFoot(zoom)}
+    </>
+  );
+}
+
+function FrameContent({
+  cellName,
+  frameDocument,
+  frameKey,
+  height
+}: {
+  cellName: string;
+  frameDocument: ReturnType<typeof useFrameDocument>;
+  frameKey: string;
+  height: number | undefined;
+}) {
+  const {frameUrl, mountFrame, acknowledgeLoad} = frameDocument;
   const frameStyle = {'--frame-height': height === undefined ? undefined : `${height}px`} as CSSProperties;
   return (
-    <figure ref={figureRef} className={figure} {...HELD_OUTPUT}>
+    <>
       {frameUrl !== undefined && (
         <iframe
-          key={`${sandboxOrigin}:${generation}`}
+          key={frameKey}
           ref={mountFrame}
           src={frameUrl}
           className={frameBox}
@@ -160,7 +205,7 @@ export function DisplayFrame({
           Loading the figure…
         </p>
       )}
-    </figure>
+    </>
   );
 }
 
@@ -205,6 +250,44 @@ const problem = css({
 /*
  * Helpers.
  */
+
+/**
+ * A repeated figure result keeps its drawing and zoom in the same frame document.
+ * @sideEffect Observes that document's zoom and returns focus before reset.
+ */
+function useChartZoom({
+  frame,
+  sandboxOrigin,
+  generation
+}: {
+  readonly frame: HTMLIFrameElement | null;
+  readonly sandboxOrigin: string;
+  readonly generation: number;
+}): ChartZoom {
+  const [zoomed, setZoomed] = useState<ZoomReport | undefined>();
+  useEffect(() => {
+    if (frame === null) {
+      return undefined;
+    }
+    return listenForChartZoom(frame, sandboxOrigin, isZoomed => {
+      setZoomed({frame, sandboxOrigin, generation, isZoomed});
+    });
+  }, [frame, sandboxOrigin, generation]);
+  const isZoomed =
+    zoomed?.frame === frame &&
+    zoomed.sandboxOrigin === sandboxOrigin &&
+    zoomed.generation === generation &&
+    zoomed.isZoomed;
+  return {
+    isZoomed,
+    reset: () => {
+      if (frame !== null) {
+        frame.focus();
+        resetChartZoom(frame, sandboxOrigin);
+      }
+    }
+  };
+}
 
 /** @sideEffect Owns the configured frame document and its mounted load acknowledgement. */
 function useFrameDocument(sandboxOrigin: string) {

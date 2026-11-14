@@ -883,6 +883,10 @@ export const displayFrameMessageSchema = v.variant('type', [
     type: v.literal('show-pick'),
     bindingId: bindingIdSchema,
     pick: chartPickPartsSchema
+  }),
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('reset-zoom')
   })
 ]);
 
@@ -892,6 +896,13 @@ export const chartPickMessageSchema = v.strictObject({
   bindingId: bindingIdSchema,
   revision: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
   pick: chartPickPartsSchema
+});
+
+/** A display frame reports only whether its current chart has moved from its drawn zoom. */
+export const chartZoomMessageSchema = v.strictObject({
+  channel: channelSchema,
+  type: v.literal('chart-zoom'),
+  isZoomed: v.boolean()
 });
 
 /** Sent by a display frame straight to the app when its figure drew nothing. */

@@ -37,7 +37,13 @@ export default defineConfig({
     // the pages, and never loads Pyodide and webR a second time.
     {
       name: 'phone',
-      testIgnore: ['servers.spec.ts', 'notebookImports.spec.ts', 'chartFont.spec.ts', BUILT_APP_SPEC],
+      testIgnore: [
+        'servers.spec.ts',
+        'notebookImports.spec.ts',
+        'chartFont.spec.ts',
+        'chartZoom.spec.ts',
+        BUILT_APP_SPEC
+      ],
       use: {...CHROMIUM, viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}
     }
   ],

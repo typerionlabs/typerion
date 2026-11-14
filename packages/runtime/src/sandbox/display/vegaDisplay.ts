@@ -19,6 +19,9 @@ import {HOVER_NUMBER_FORMAT, loadVegaEmbed} from '#/sandbox/display/vegaLibrary.
 import type {VegaEmbedOptions, VegaView} from '#/sandbox/display/vegaLibrary.ts';
 import {readVegaDecimals, readVegaMarks} from '#/sandbox/display/vegaMarks.ts';
 import {withTooltipFields} from '#/sandbox/display/vegaTooltip.ts';
+import {followVegaZoom, readVegaZoomSignals} from '#/sandbox/display/vegaZoom.ts';
+import type {ZoomableVegaView} from '#/sandbox/display/vegaZoom.ts';
+import {computeWheelHint, createGestureHint, GESTURE_HINT_CSS} from '#/sandbox/gestureHint.ts';
 import type {ChartPickPart, DisplayPick} from '#/schemas/chartPicks.ts';
 import type {FigureValue} from '#/schemas/displays.ts';
 import type {FrameTheme} from '#/schemas/messages.ts';
@@ -38,6 +41,15 @@ export type FigurePicking = {
   readonly readPick: () => readonly ChartPickPart[];
   readonly onPick: (parts: readonly ChartPickPart[]) => void;
   readonly onReady: (show: (parts: readonly ChartPickPart[]) => void) => void;
+};
+
+/** A drawing's zoom state and reset belong to the same renderer lifetime. */
+export type FigureInteractions = {
+  readonly picking: FigurePicking | undefined;
+  readonly zoom: {
+    readonly onReady: (reset: () => void | Promise<unknown>) => void;
+    readonly onZoom: (isZoomed: boolean) => void;
+  };
 };
 
 /*
@@ -78,7 +90,7 @@ export async function showVegaLite(
   display: Extract<FigureValue, {readonly kind: 'vega-lite'}>,
   theme: FrameTheme,
   isCurrent: () => boolean,
-  picking?: FigurePicking
+  {picking, zoom}: FigureInteractions
 ): Promise<(() => void) | undefined> {
   const spec = parseSpec(display.specJson);
   const embed = await loadVegaEmbed();
@@ -94,29 +106,25 @@ export async function showVegaLite(
   const legends = checkIsNarrow() ? NARROW_COLUMNS : [undefined];
   // Vega's tooltip handler outlives no chart, and shows through the hover of the chart it belongs to.
   const shown: ShownHover = {hover: undefined};
-  const hasBoundScales = checkHasScaleBoundInterval(spec);
   for (const [index, columns] of legends.entries()) {
     root.replaceChildren();
     // A spec without a width of its own fills the figure, the way a view does. Its description is its
     // name for a screen reader, and one without takes its title, as an R or Matplotlib chart does.
-    const releaseWheel = hasBoundScales ? attachCooperativeWheel(root, isCurrent) : undefined;
-    let result: Awaited<ReturnType<typeof embed>>;
-    try {
-      result = await embed(
-        root,
-        {width: 'container', ...drawnSpec, description: name},
-        computeEmbedOptions(theme, columns, (event, value) =>
-          showVegaTooltip(shown, () => view, event, value)
-        )
-      );
-    } catch (error) {
-      releaseWheel?.();
-      throw error;
-    }
+    let releaseZoom: (() => void) | undefined;
+    const result = await embed(
+      root,
+      {width: 'container', ...drawnSpec, description: name},
+      computeEmbedOptions(theme, columns, (event, value) => showVegaTooltip(shown, () => view, event, value))
+    );
     const {view, finalize} = result;
+    let isReleased = false;
     const release = (): void => {
+      if (isReleased) {
+        return;
+      }
+      isReleased = true;
       shown.hover = undefined;
-      releaseWheel?.();
+      releaseZoom?.();
       finalize();
     };
     // A draw a newer one replaced releases its own chart, leaving the newer one's to be released.
@@ -128,7 +136,13 @@ export async function showVegaLite(
       release();
       continue;
     }
-    return attachVegaHover(root, view, name, shown, release, spec, picking, isCurrent);
+    try {
+      releaseZoom = attachVegaZoom(root, view, spec, zoom, isCurrent);
+      return attachVegaHover(root, view, name, shown, release, spec, picking, isCurrent);
+    } catch (error) {
+      release();
+      throw error;
+    }
   }
   return undefined;
 }
@@ -423,11 +437,47 @@ function attachVegaHover(
   }
 }
 
+/** @sideEffect Owns the scale signals, cooperative wheel hint and their current-draw cleanup. */
+function attachVegaZoom(
+  root: HTMLElement,
+  view: VegaView,
+  spec: Spec,
+  zoom: FigureInteractions['zoom'],
+  isCurrent: () => boolean
+): (() => void) | undefined {
+  if (!checkHasScaleBoundInterval(spec)) {
+    return undefined;
+  }
+  const signals = readVegaZoomSignals(spec);
+  const followed =
+    signals === undefined
+      ? undefined
+      : followVegaZoom(view as VegaView & ZoomableVegaView, signals, zoom.onZoom);
+  const style = root.ownerDocument.createElement('style');
+  style.textContent = GESTURE_HINT_CSS;
+  root.ownerDocument.head.append(style);
+  const showHint = createGestureHint(root);
+  const stopWheel = attachCooperativeWheel(root, isCurrent, showHint);
+  if (followed !== undefined) {
+    zoom.onReady(followed.reset);
+  }
+  return () => {
+    followed?.release();
+    stopWheel();
+    style.remove();
+  };
+}
+
 /** @sideEffect Keeps plain wheel away from Vega's consuming handlers without cancelling scrolling. */
-function attachCooperativeWheel(root: HTMLElement, isCurrent: () => boolean): () => void {
+function attachCooperativeWheel(
+  root: HTMLElement,
+  isCurrent: () => boolean,
+  showHint: (text: string) => void
+): () => void {
   const onWheel = (event: WheelEvent): void => {
     if (isCurrent() && !event.ctrlKey && !event.metaKey) {
       event.stopPropagation();
+      showHint(computeWheelHint('chart'));
     }
   };
   root.addEventListener('wheel', onWheel, {capture: true, passive: true});

@@ -502,6 +502,9 @@ When an interval selection binds scales (`bind: "scales"`), plain wheel scrollin
 page. Hold Ctrl or ⌘ while scrolling to zoom the chart. If a nested chart binds scales, this policy
 applies to its whole figure.
 
+Vega-Lite and native Plotly charts share **Reset zoom** below the figure. It returns to the drawn view
+and puts focus back on the chart. Its reserved place keeps the data row's height when it hides.
+
 ## Observable Plot figures
 
 TypeScript cells pass a figure from `@observablehq/plot` to `chart(Plot.plot(…), {pick, label})`.

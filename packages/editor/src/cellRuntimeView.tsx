@@ -12,7 +12,6 @@ import type {ReactNode} from 'react';
 import {ChartData} from '#/ChartData.tsx';
 import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
-import {DisplayFrame} from '#/DisplayFrame.tsx';
 import type {CellRun} from '#/runStates.ts';
 import type {ReaderCell} from '#/types/reader.ts';
 import {ViewFrame} from '#/ViewFrame.tsx';
@@ -83,28 +82,16 @@ export function computeFigure(
       candidate.id === binding.controlId &&
       candidate.bindingId === binding.bindingId
   );
-  if (figure.data !== undefined || figure.dataError !== undefined) {
-    const chartControl = control?.kind === 'chartPick' ? control : undefined;
-    return (
-      <ChartData
-        cellName={cellName}
-        sandboxOrigin={sandboxOrigin}
-        figure={figure}
-        control={chartControl}
-        onQuery={tables.onQueryTable}
-        onControlChange={tables.onControlChange}
-      />
-    );
-  }
-  const picking = readPicking();
-  function readPicking() {
-    if (control?.kind !== 'chartPick') {
-      return undefined;
-    }
-    return {control, onChange: (value: ControlValue) => tables.onControlChange(control.id, value)};
-  }
+  const chartControl = control?.kind === 'chartPick' ? control : undefined;
   return (
-    <DisplayFrame cellName={cellName} sandboxOrigin={sandboxOrigin} display={figure} picking={picking} />
+    <ChartData
+      cellName={cellName}
+      sandboxOrigin={sandboxOrigin}
+      figure={figure}
+      control={chartControl}
+      onQuery={tables.onQueryTable}
+      onControlChange={tables.onControlChange}
+    />
   );
 }
 
