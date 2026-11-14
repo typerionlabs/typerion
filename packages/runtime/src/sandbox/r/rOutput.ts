@@ -49,7 +49,8 @@ const svgPacketSchema = v.strictObject({
   figure: v.strictObject({
     markup: v.unknown(),
     marks: v.optional(v.unknown()),
-    marksError: v.optional(v.unknown())
+    marksError: v.optional(v.unknown()),
+    pickMap: v.optional(v.unknown())
   }),
   rows: v.union([
     v.strictObject({value: v.unknown()}),

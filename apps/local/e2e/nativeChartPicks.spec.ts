@@ -7,7 +7,7 @@ import {openNotebookText} from './page.fixture.ts';
  * Types.
  */
 
-type NativeChart = {readonly name: string; readonly language: 'python' | 'ts'; readonly source: string};
+type NativeChart = {readonly name: string; readonly language: 'python' | 'r' | 'ts'; readonly source: string};
 
 /*
  * Constants.
@@ -16,6 +16,7 @@ type NativeChart = {readonly name: string; readonly language: 'python' | 'ts'; r
 const LOAD_MS = 240_000;
 const DRAW_MS = 30_000;
 const DRAG = {from: 0.62, to: 0.82};
+const VALUES_R = 'data.frame(v = (0:199 * 37) %% 100, g = rep(c("a", "b"), 100))';
 const MATPLOTLIB = `import matplotlib.pyplot as plt
 from typerion.view import chart
 `;
@@ -29,6 +30,14 @@ axes.hist([(i * 37) % 100 for i in range(200)], bins=10)
 picked = chart(figure, pick='x', label='Picked', alt='Probe')`,
     step: 9.9,
     offset: 0
+  },
+  {
+    name: 'ggplot',
+    language: 'r',
+    source: `library(ggplot2)
+picked <- typerion::chart(ggplot(${VALUES_R}, aes(v)) + geom_histogram(bins = 10), pick = "x", label = "Picked", alt = "Probe")`,
+    step: 11,
+    offset: 5.5
   },
   {
     name: 'vega',
@@ -53,6 +62,17 @@ figure, axes = plt.subplots(1, 2, sharex=True, sharey=True)
 for axis in axes:
     axis.plot(range(100), range(100))
 picked = chart(figure, pick='x', label='Picked', alt='Probe')`
+  },
+  {
+    name: 'ggplot',
+    language: 'r',
+    source: `library(ggplot2)
+picked <- typerion::chart(ggplot(${VALUES_R}, aes(v, v)) + geom_point() + facet_wrap(~g), pick = "x", label = "Picked", alt = "Probe")`
+  },
+  {
+    name: 'lattice',
+    language: 'r',
+    source: `picked <- typerion::chart(lattice::xyplot(v ~ v | g, ${VALUES_R}), pick = "x", label = "Picked", alt = "Probe")`
   },
   {
     name: 'vega',
@@ -117,7 +137,7 @@ picked = chart(figure, pick='x', label='Picked', alt='Zoom', zoom=True)`
   expect(narrowHigh - narrowLow).toBeLessThan((high - low) * 0.8);
 });
 
-test('Matplotlib binds keyboard range picks to native values', async ({page}) => {
+test('Matplotlib, base R and lattice bind keyboard range picks to native values', async ({page}) => {
   test.setTimeout(3 * LOAD_MS);
   const charts: readonly NativeChart[] = [
     {
@@ -129,6 +149,20 @@ axes.plot(range(100), range(100))
 picked = chart(figure, pick='x', label='Picked')
 ends = picked.range
 __all__ = ['ends']`
+    },
+    {
+      name: 'base',
+      language: 'r',
+      source: `picked <- typerion::chart(plot(0:99, 0:99, xlab = "Distance", ylab = "Height"), pick = "x", label = "Picked")
+#' @export
+ends <- picked$range`
+    },
+    {
+      name: 'lattice',
+      language: 'r',
+      source: `picked <- typerion::chart(lattice::xyplot(0:99 ~ 0:99, xlab = "Distance", ylab = "Height"), pick = "x", label = "Picked")
+#' @export
+ends <- picked$range`
     }
   ];
   for (const chart of charts) {

@@ -627,13 +627,29 @@ Use Altair's `.interactive()` for its own zoom. `zoom=True` remains Matplotlib-o
 
 ## R figures
 
-`typerion::chart(plot(...))` and `typerion::chart(lattice::xyplot(...))` draw native SVG with keyboard,
-hover and tap details for the first plot's points or bars. **Show data** keeps all projected rows,
-including real dates and axis labels. A detail-limit refusal does not discard those rows. Unsupported
-native geometry still draws, with an explanation when its details or backing data cannot be read.
+`typerion::chart(plot(...))`, `typerion::chart(lattice::xyplot(...))` and
+`typerion::chart(ggplot(...))` draw native SVG with keyboard, hover and tap details for projected
+points or bars. **Show data** keeps all projected rows, including real dates and axis labels.
+A detail-limit refusal does not discard those rows. Unsupported native geometry still draws,
+with an explanation when its details or backing data cannot be read.
 
-These native bindings add no authored pick option. A default chart's keyboard navigation does not
-select notebook data.
+Bind a reader's axis choice with `pick = "x"`, `"y"` or `"xy"`:
+
+```r
+picked <- typerion::chart(plot(0:99, 0:99), pick = "x", label = "Picked")
+#' @export
+ends <- picked$range
+```
+
+Omit `pick` to draw only. `label` defaults to a direct assignment's name. The returned pick exposes
+`$is_picked`, `$range`, `$categories` and `$contains(values)`. An xy pick exposes `$x` and `$y`, and
+`$contains(x, y)` checks both axes. Date ranges retain their R date or time class.
+
+ggplot2 histograms select whole bins. ggplot2 facets and lattice panels share a choice when their
+picked axes match the first panel's scales, even when an unpicked axis differs. The range controls
+below the chart bind keyboard changes to the same native pick. Without `pick`, keyboard detail
+navigation does not select notebook data. Unsupported coordinates or transformations explain how
+to draw without a pick. R charts do not accept Matplotlib's retained-axis zoom options.
 
 ## Plotly figures
 

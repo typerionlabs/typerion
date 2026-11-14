@@ -92,6 +92,194 @@ const files: {locks: Readonly<Record<LockName, Readonly<Record<string, string>>>
 // Each test downloads webR from its CDN, or reads it from the browser's cache, so these need the network.
 describe('R cells, with webR live from its CDN', () => {
   test(
+    'native bound picks project histogram bins and shared ggplot and lattice panels',
+    async () => {
+      const {runtime, results} = await runShared([
+        {
+          name: 'bins',
+          language: 'r',
+          source: `library(ggplot2)
+picked <- typerion::chart(ggplot(data.frame(v = 0:99), aes(v)) +
+  geom_histogram(breaks = c(0, 20, 40, 60, 80, 100)), pick = "x")
+stopifnot(picked$contains(50))
+#' @export
+ends <- picked$range`
+        },
+        {
+          name: 'facets',
+          language: 'r',
+          source: `library(ggplot2)
+data <- data.frame(v = rep(0:99, 2), g = rep(c("a", "b"), each = 100))
+picked <- typerion::chart(ggplot(data, aes(v, v)) + geom_point() + facet_wrap(~g), pick = "x")`
+        },
+        {
+          name: 'lattice',
+          language: 'r',
+          source: `data <- data.frame(v = rep(0:99, 2), g = rep(c("a", "b"), each = 100))
+picked <- typerion::chart(lattice::xyplot(v ~ v | g, data), pick = "x")`
+        }
+      ]);
+      expect(readSvgDisplay(results, 'bins').pickMap?.x).toMatchObject({
+        kind: 'continuous',
+        bins: {edges: [0, 20, 40, 60, 80, 100], closed: 'end'}
+      });
+      for (const name of ['facets', 'lattice']) {
+        expect(readSvgDisplay(results, name).pickMap?.panels).toHaveLength(1);
+      }
+      const bins = results.find(result => result.name === 'bins');
+      if (bins?.type !== 'cell-finished') {
+        throw new Error(`The bound histogram did not finish: ${JSON.stringify(bins)}`);
+      }
+      expect(readExport(bins, 'bins', 'ends')).toBe('[0, 100]');
+      const control = bins.controls.find(control => control.kind === 'chartPick');
+      if (control?.kind !== 'chartPick') {
+        throw new Error('The R histogram has no bound pick.');
+      }
+      expect(control.label).toBe('picked');
+      const moved = runtime.waitFor(
+        message =>
+          message.type === 'cell-finished' &&
+          message.name === 'bins' &&
+          readExport(message, 'bins', 'ends') === '[20, 60]'
+      );
+      runtime.host.setControl('bins', control.id, {
+        bindingId: control.bindingId,
+        pick: [{kind: 'range', range: [20, 60]}]
+      });
+      await moved;
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
+    'share only picked facet scales and preserve lattice logarithmic values',
+    async () => {
+      const {results} = await runShared([
+        ...(['ggplot', 'lattice'] as const).flatMap(library =>
+          (['x', 'xy'] as const).map(pick => ({
+            name: `${library}-${pick}`,
+            language: 'r' as const,
+            source: `library(ggplot2)
+data <- data.frame(x = rep(1:3, 2), y = c(1:3, 101:103), g = rep(c("a", "b"), each = 3))
+figure <- ${library === 'ggplot' ? 'ggplot(data, aes(x, y)) + geom_point() + facet_wrap(~g, scales = "free_y")' : 'lattice::xyplot(y ~ x | g, data, scales = list(y = list(relation = "free")))'}
+picked <- typerion::chart(figure, pick = "${pick}")`
+          }))
+        ),
+        ...([10, 2] as const).map(base => ({
+          name: `log-${base}`,
+          language: 'r' as const,
+          source: `picked <- typerion::chart(lattice::xyplot(c(1, 10, 100) ~ c(1, 10, 100),
+  scales = list(x = list(log = ${base}))), pick = "x")
+#' @export
+ends <- picked$range`
+        }))
+      ]);
+      for (const library of ['ggplot', 'lattice']) {
+        expect(readSvgDisplay(results, `${library}-x`).pickMap?.panels).toHaveLength(1);
+        expect(readSvgDisplay(results, `${library}-xy`).pickMap?.panels).toBeUndefined();
+      }
+      for (const base of [10, 2]) {
+        const name = `log-${base}`;
+        const result = results.find(result => result.name === name);
+        if (result?.type !== 'cell-finished') {
+          throw new Error(`The logarithmic chart failed: ${JSON.stringify(result)}`);
+        }
+        const exported = readExport(result, name, 'ends');
+        if (exported === undefined) {
+          throw new Error('The logarithmic chart did not export its range.');
+        }
+        const range = JSON.parse(exported) as number[];
+        expect(range[0]).toBeCloseTo(1);
+        expect(range[1]).toBeCloseTo(100);
+        expect(readSvgDisplay(results, name).pickMap?.x).toMatchObject({scale: 'log'});
+      }
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
+    'bound native picks retain R dates, categories and both xy ranges after a reader move',
+    async () => {
+      const {runtime, results} = await runShared([
+        {
+          name: 'days',
+          language: 'r',
+          source: `library(ggplot2)
+picked <- typerion::chart(ggplot(data.frame(day = as.Date(c("2025-05-28", "2025-05-30")), rain = c(2, 4)),
+  aes(day, rain)) + geom_point(), pick = "x")
+#' @export
+ends <- format(picked$range)`
+        },
+        {
+          name: 'groups',
+          language: 'r',
+          source: `picked <- typerion::chart(barplot(c(3, 5), names.arg = c("A", "B")), pick = "x")
+#' @export
+groups <- picked$categories`
+        },
+        {
+          name: 'plane',
+          language: 'r',
+          source: `picked <- typerion::chart(lattice::xyplot(c(2, 4, 6) ~ c(1, 2, 3)), pick = "xy")
+#' @export
+ends <- c(picked$x$range, picked$y$range)
+#' @export
+inside <- picked$contains(c(1, 2, 3), c(2, 4, 6))`
+        }
+      ]);
+      const moves = [
+        {
+          name: 'days',
+          key: 'ends',
+          before: '["2025-05-28", "2025-05-30"]',
+          after: '["2025-05-29", "2025-05-30"]',
+          pick: [{kind: 'range', range: [Date.UTC(2025, 4, 29), Date.UTC(2025, 4, 30)]}]
+        },
+        {
+          name: 'groups',
+          key: 'groups',
+          before: '["A", "B"]',
+          after: '"B"',
+          pick: [{kind: 'categories', categories: ['B']}]
+        },
+        {
+          name: 'plane',
+          key: 'ends',
+          before: '[1, 3, 2, 6]',
+          after: '[2, 3, 4, 6]',
+          pick: [
+            {kind: 'range', range: [2, 3]},
+            {kind: 'range', range: [4, 6]}
+          ]
+        }
+      ] as const;
+      for (const move of moves) {
+        const result = results.find(result => result.name === move.name);
+        if (result?.type !== 'cell-finished') {
+          throw new Error(`The native chart failed: ${JSON.stringify(result)}`);
+        }
+        expect(readExport(result, move.name, move.key)).toBe(move.before);
+        const control = result.controls.find(control => control.kind === 'chartPick');
+        if (control?.kind !== 'chartPick') {
+          throw new Error('The native chart has no bound pick.');
+        }
+        const moved = runtime.waitFor(
+          message =>
+            message.type === 'cell-finished' &&
+            message.name === move.name &&
+            readExport(message, move.name, move.key) === move.after
+        );
+        runtime.host.setControl(move.name, control.id, {bindingId: control.bindingId, pick: move.pick});
+        const finished = await moved;
+        if (move.name === 'plane' && finished.type === 'cell-finished') {
+          expect(readExport(finished, 'plane', 'inside')).toBe('[false, true, true]');
+        }
+      }
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
     'read a public URL with read.csv',
     async () => {
       const url = `${inject('beaconOrigin')}/stars.csv`;
@@ -1335,29 +1523,35 @@ typerion::chart(widget)`
   );
 
   test(
-    'refuse an option given by place, or one chart lacks, naming its options from its own signature',
+    'refuse incompatible native pick options and coordinates with an alternative',
     async () => {
       const {results} = await runShared([
-        {name: 'placed', language: 'r', source: 'typerion::chart(plot(1:3), "Rain")\n'},
-        {name: 'unknown', language: 'r', source: 'typerion::chart(plot(1:3), pick = "x")\n'},
+        {name: 'placed', language: 'r', source: 'typerion::chart(plot(1:3), "Rain")'},
+        {name: 'unknown', language: 'r', source: 'typerion::chart(plot(1:3), brush = "x")'},
+        {name: 'invalid', language: 'r', source: 'typerion::chart(plot(1:3), pick = "z")'},
+        {name: 'label', language: 'r', source: 'typerion::chart(plot(1:3), label = "Picked")'},
         {
-          name: 'options',
+          name: 'polar',
           language: 'r',
-          source: "#' @export\noptions <- setdiff(names(formals(typerion::chart)), c('plot', '...'))\n"
+          source:
+            'library(ggplot2)\ntyperion::chart(ggplot(data.frame(x=1:3, y=1:3), aes(x,y)) + geom_point() + coord_polar(), pick = "x")'
+        },
+        {
+          name: 'widget',
+          language: 'r',
+          source: 'typerion::chart(plotly::plot_ly(x = 1:3, y = 1:3), pick = "x")'
         }
       ]);
-
-      expect(readFailure(results, 'placed')).toBe(
-        'Error: typerion::chart takes the plot first, then each option by name, such as typerion::chart(p, alt = "Rain by day").'
+      expect(readFailure(results, 'placed')).toContain('each option by name');
+      expect(readFailure(results, 'unknown')).toContain(
+        'Its options are alt, width, height, pick and label.'
       );
-      expect(readFailure(results, 'unknown')).toBe(
-        'Error: typerion::chart has no option "pick". Its options are alt, width and height.'
-      );
-      expect(readExports(results.find(result => result.name === 'options'))).toEqual([
-        ['options', '["alt", "width", "height"]']
-      ]);
+      expect(readFailure(results, 'invalid')).toContain("This native axis pick must be 'x', 'y' or 'xy'.");
+      expect(readFailure(results, 'label')).toContain("chart's label requires a pick.");
+      expect(readFailure(results, 'polar')).toContain('without pick');
+      expect(readFailure(results, 'widget')).toContain('base R, ggplot or lattice');
     },
-    WEBR_TEST_TIMEOUT_MS
+    WEBR_PACKAGES_TIMEOUT_MS
   );
 
   test(

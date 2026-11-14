@@ -208,6 +208,9 @@ function writeStart(start: NativeStart): NativeList {
       ['kind', 'epochMs', 'timeZone', 'wallClock']
     );
   }
+  if (start.kind === 'chartPick') {
+    return list([start.kind, writePickData(start.value)], ['kind', 'value']);
+  }
   const value = Array.isArray(start.value)
     ? list(start.value.map(item => writeStartScalar(item)))
     : writeStartScalar(start.value);
@@ -394,6 +397,34 @@ function writeRecord(record: Readonly<Record<string, unknown>>): NativeList {
     }),
     entries.map(([name]) => name)
   );
+}
+
+function writePickData(value: unknown): NativeList | NativeScalar {
+  if (value === null || typeof value !== 'object') {
+    return writePickScalar(value);
+  }
+  if (value instanceof Date) {
+    return value.getTime();
+  }
+  return writePickList(value);
+}
+
+function writePickList(value: object): NativeList {
+  if (Array.isArray(value)) {
+    return list(value.map(item => writePickData(item)));
+  }
+  const entries = Object.entries(value);
+  return list(
+    entries.map(([, item]) => writePickData(item)),
+    entries.map(([name]) => name)
+  );
+}
+
+function writePickScalar(value: unknown): NativeScalar {
+  if (value === null || value === undefined) {
+    return value;
+  }
+  return writeStartScalar(value);
 }
 
 function writeStartScalar(value: unknown): NativeScalar {
