@@ -3,9 +3,8 @@
  * transforming the old SVG and leaving its details behind.
  */
 
-import {PRESS_SLOP} from '#/sandbox/display/chartPicking.ts';
 import {computeZoomedRange} from '#/sandbox/display/zoomRange.ts';
-import {computeWheelHint, GESTURE_HINT_CSS} from '#/sandbox/gestureHint.ts';
+import {computeWheelHint, GESTURE_HINT_CSS, updateChartTouchHint} from '#/sandbox/gestureHint.ts';
 import type {ChartLimits, ChartRedraw} from '#/schemas/displays.ts';
 
 /*
@@ -72,7 +71,6 @@ const KEY_SHIFTS: Readonly<Record<string, {x: number; y: number}>> = {
 /** How long the gestures pause before the figure is drawn again, so a quick run of them draws once. */
 const SETTLE_MS = 60;
 
-const TWO_FINGER_HINT = 'Use two fingers to move the chart';
 const WHEEL_ZOOM_PER_PIXEL = 0.01;
 
 const ZOOM_CSS = '[data-zoom] { touch-action: pan-x pan-y; }';
@@ -310,11 +308,11 @@ function createTouchHandlers(
   showHint: (text: string) => void
 ) {
   const handleTouchStart = (event: TouchEvent): void => {
+    updateChartTouchHint(state, event, showHint);
     if (event.touches.length === 2) {
       const [first, second] = [event.touches[0], event.touches[1]];
       const x = (first.clientX + second.clientX) / 2;
       const y = (first.clientY + second.clientY) / 2;
-      state.press = undefined;
       const spread = Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
       if (spread === 0) {
         state.pinch = undefined;
@@ -330,12 +328,8 @@ function createTouchHandlers(
       event.preventDefault();
       return;
     }
-    if (event.touches.length === 1) {
-      state.press = {x: event.touches[0].clientX, y: event.touches[0].clientY, isHinted: false};
-    }
     if (event.touches.length > 2) {
       state.pinch = undefined;
-      state.press = undefined;
     }
   };
 
@@ -358,26 +352,13 @@ function createTouchHandlers(
       });
       return;
     }
-    // One finger scrolls the page. A drag across the figure is told how to move it instead, once.
-    const press = state.press;
-    const touch = event.touches[0];
-    if (
-      press !== undefined &&
-      touch !== undefined &&
-      !press.isHinted &&
-      Math.hypot(touch.clientX - press.x, touch.clientY - press.y) > PRESS_SLOP
-    ) {
-      press.isHinted = true;
-      showHint(TWO_FINGER_HINT);
-    }
+    updateChartTouchHint(state, event, showHint);
   };
 
   const handleTouchEnd = (event: TouchEvent): void => {
+    updateChartTouchHint(state, event, showHint);
     if (event.type === 'touchcancel' || event.touches.length < 2) {
       state.pinch = undefined;
-    }
-    if (event.type === 'touchcancel' || event.touches.length === 0) {
-      state.press = undefined;
     }
   };
   return {handleTouchStart, handleTouchMove, handleTouchEnd};

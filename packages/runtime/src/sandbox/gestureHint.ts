@@ -5,6 +5,7 @@
 
 import {PALETTE} from '@typerionlabs/ui/palette';
 
+import {PRESS_SLOP} from '#/sandbox/display/chartPicking.ts';
 /*
  * Constants.
  */
@@ -68,4 +69,31 @@ export function createGestureHint(
       delete hint.dataset.shown;
     }, HINT_MS);
   };
+}
+
+/** @sideEffect Tracks a scrolling touch and shows the chart hint once its motion passes the press slop. */
+export function updateChartTouchHint(
+  state: {press: {readonly x: number; readonly y: number; isHinted: boolean} | undefined},
+  event: Pick<TouchEvent, 'type' | 'touches'>,
+  showHint: (text: string) => void
+): void {
+  const touch = event.touches[0];
+  if (event.type === 'touchstart') {
+    state.press =
+      event.touches.length === 1 ? {x: touch.clientX, y: touch.clientY, isHinted: false} : undefined;
+    return;
+  }
+  if (event.type === 'touchcancel' || event.touches.length === 0) {
+    state.press = undefined;
+    return;
+  }
+  const press = state.press;
+  if (event.type !== 'touchmove' || press === undefined || press.isHinted) {
+    return;
+  }
+  if (Math.hypot(touch.clientX - press.x, touch.clientY - press.y) <= PRESS_SLOP) {
+    return;
+  }
+  press.isHinted = true;
+  showHint('Use two fingers to move the chart');
 }

@@ -19,7 +19,7 @@ import {HOVER_NUMBER_FORMAT, loadVegaEmbed} from '#/sandbox/display/vegaLibrary.
 import type {VegaEmbedOptions, VegaView} from '#/sandbox/display/vegaLibrary.ts';
 import {readVegaDecimals, readVegaMarks} from '#/sandbox/display/vegaMarks.ts';
 import {withTooltipFields} from '#/sandbox/display/vegaTooltip.ts';
-import {followVegaZoom, readVegaZoomSignals} from '#/sandbox/display/vegaZoom.ts';
+import {attachVegaTouchZoom, followVegaZoom, readVegaZoomSignals} from '#/sandbox/display/vegaZoom.ts';
 import type {ZoomableVegaView} from '#/sandbox/display/vegaZoom.ts';
 import {computeWheelHint, createGestureHint, GESTURE_HINT_CSS} from '#/sandbox/gestureHint.ts';
 import type {ChartPickPart, DisplayPick} from '#/schemas/chartPicks.ts';
@@ -150,17 +150,9 @@ export async function showVegaLite(
 function prepareVegaSpec(spec: Spec, picking: FigurePicking | undefined): Spec {
   const isPointPick =
     picking?.binding.channels.some(channel => channel === 'point' || channel === 'points') === true;
-  const brushSpec = prepareSource();
-  function prepareSource(): Spec {
-    if (isPointPick) {
-      return markSpecRows(spec);
-    }
-    if (picking !== undefined) {
-      return preparePickZoom(spec);
-    }
-    return spec;
-  }
-  return withTooltipFields(useUtcForDays(clipSetDomains(brushSpec)));
+  const source = isPointPick ? markSpecRows(spec) : spec;
+  const zoomSpec = prepareScaleZoom(source, picking === undefined ? 'pan' : 'pick');
+  return withTooltipFields(useUtcForDays(clipSetDomains(zoomSpec)));
 }
 
 function showVegaTooltip(
@@ -288,10 +280,10 @@ export function checkHasScaleBoundInterval(spec: Record<string, unknown>): boole
   return checkIsRecord(spec.spec) && checkHasScaleBoundInterval(spec.spec);
 }
 
-/** Reserves plain drags for brushing while scale-bound intervals pan with Ctrl or Command. */
-function preparePickZoom(spec: Spec): Spec {
-  const translate =
-    "[pointerdown[event.pointerType === 'mouse' && (event.ctrlKey || event.metaKey)], window:pointerup] > window:pointermove!";
+/** Only a mouse pans natively. Plain drags on pickable charts remain available for brushing. */
+function prepareScaleZoom(spec: Spec, drag: 'pan' | 'pick'): Spec {
+  const modifier = drag === 'pick' ? ' && (event.ctrlKey || event.metaKey)' : '';
+  const translate = `[pointerdown[event.pointerType === 'mouse'${modifier}], window:pointerup] > window:pointermove!`;
   const rewrite = (node: Spec): Spec => {
     const legacy = node.selection;
     const next: Spec = {...node};
@@ -437,7 +429,7 @@ function attachVegaHover(
   }
 }
 
-/** @sideEffect Owns the scale signals, cooperative wheel hint and their current-draw cleanup. */
+/** @sideEffect Owns the scale signals, cooperative gestures and their current-draw cleanup. */
 function attachVegaZoom(
   root: HTMLElement,
   view: VegaView,
@@ -454,10 +446,14 @@ function attachVegaZoom(
       ? undefined
       : followVegaZoom(view as VegaView & ZoomableVegaView, signals, zoom.onZoom);
   const style = root.ownerDocument.createElement('style');
-  style.textContent = GESTURE_HINT_CSS;
+  style.textContent = `${GESTURE_HINT_CSS}\n[data-display] { touch-action: pan-x pan-y; }`;
   root.ownerDocument.head.append(style);
   const showHint = createGestureHint(root);
   const stopWheel = attachCooperativeWheel(root, isCurrent, showHint);
+  const stopTouch =
+    signals === undefined
+      ? undefined
+      : attachVegaTouchZoom(root, view as VegaView & VegaPickView & ZoomableVegaView, signals, showHint);
   if (followed !== undefined) {
     zoom.onReady(followed.reset);
     // Ahead of the hover details' keys, which step through the marks with the plain arrows.
@@ -469,6 +465,7 @@ function attachVegaZoom(
       followed.release();
     }
     stopWheel();
+    stopTouch?.();
     style.remove();
   };
 }

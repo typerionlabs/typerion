@@ -3,7 +3,9 @@
  * replacing the chart or guessing a domain from the drawn marks.
  */
 
+import type {VegaPickView} from '#/sandbox/display/chartPicking.ts';
 import {computeZoomedRange} from '#/sandbox/display/zoomRange.ts';
+import {updateChartTouchHint} from '#/sandbox/gestureHint.ts';
 
 /*
  * Types.
@@ -14,6 +16,14 @@ type Channel = VegaZoomSignal['channel'];
 type BoundInterval = {
   readonly name: string;
   readonly select: Spec;
+};
+
+type Pinch = {
+  readonly ranges: ReadonlyMap<Channel, readonly [number, number]>;
+  readonly fractions: Readonly<Record<Channel, number>>;
+  readonly spread: number;
+  readonly x: number;
+  readonly y: number;
 };
 
 /** One axis of a scale-bound interval, and the signal that holds its zoomed domain. */
@@ -130,6 +140,103 @@ export function followVegaZoom(
       }
       void view.runAsync();
     }
+  };
+}
+
+/** @sideEffect Keeps one finger scrolling and applies two-finger zoom and pan through Vega's signals. */
+export function attachVegaTouchZoom(
+  root: HTMLElement,
+  view: ZoomableVegaView & Pick<VegaPickView, 'origin' | 'padding' | 'width' | 'height'>,
+  signals: readonly VegaZoomSignal[],
+  showHint: (text: string) => void
+): () => void {
+  const state: {
+    pinch: Pinch | undefined;
+    press: {readonly x: number; readonly y: number; isHinted: boolean} | undefined;
+  } = {pinch: undefined, press: undefined};
+  const plotBox = (): DOMRect => {
+    const bounds = (root.querySelector('svg') ?? root).getBoundingClientRect();
+    const [left, top] = view.origin();
+    const padding = view.padding();
+    return new DOMRect(
+      bounds.left + left + (padding.left ?? 0),
+      bounds.top + top + (padding.top ?? 0),
+      view.width(),
+      view.height()
+    );
+  };
+  const start = (event: TouchEvent): void => {
+    state.pinch = undefined;
+    updateChartTouchHint(state, event, showHint);
+    if (event.touches.length !== 2) {
+      return;
+    }
+    const [first, second] = [event.touches[0], event.touches[1]];
+    const spread = Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+    const box = plotBox();
+    if (spread === 0 || box.width === 0 || box.height === 0) {
+      return;
+    }
+    const x = (first.clientX + second.clientX) / 2;
+    const y = (first.clientY + second.clientY) / 2;
+    state.pinch = {
+      ranges: new Map(
+        signals.flatMap(({channel}) => {
+          const range = readRange(view, channel);
+          return range === undefined ? [] : [[channel, range] as const];
+        })
+      ),
+      fractions: {x: (x - box.left) / box.width, y: (box.bottom - y) / box.height},
+      spread,
+      x,
+      y
+    };
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const move = (event: TouchEvent): void => {
+    const pinch = state.pinch;
+    if (pinch !== undefined && event.touches.length === 2) {
+      event.preventDefault();
+      event.stopPropagation();
+      const [first, second] = [event.touches[0], event.touches[1]];
+      const scale = Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY) / pinch.spread;
+      if (scale === 0) {
+        return;
+      }
+      const box = plotBox();
+      const shift = {
+        x: -((first.clientX + second.clientX) / 2 - pinch.x) / box.width,
+        y: ((first.clientY + second.clientY) / 2 - pinch.y) / box.height
+      };
+      for (const {channel, name} of signals) {
+        const range = pinch.ranges.get(channel);
+        if (range !== undefined) {
+          view.signal(name, computeZoomedRange(range, pinch.fractions[channel], scale, shift[channel]));
+        }
+      }
+      void view.runAsync();
+      return;
+    }
+    updateChartTouchHint(state, event, showHint);
+  };
+  const end = (event: TouchEvent): void => {
+    updateChartTouchHint(state, event, showHint);
+    if (event.type === 'touchcancel' || event.touches.length < 2) {
+      state.pinch = undefined;
+    }
+  };
+  root.addEventListener('touchstart', start, {capture: true, passive: false});
+  root.addEventListener('touchmove', move, {capture: true, passive: false});
+  root.addEventListener('touchend', end, {capture: true});
+  root.addEventListener('touchcancel', end, {capture: true});
+  return () => {
+    root.removeEventListener('touchstart', start, {capture: true});
+    root.removeEventListener('touchmove', move, {capture: true});
+    root.removeEventListener('touchend', end, {capture: true});
+    root.removeEventListener('touchcancel', end, {capture: true});
+    state.pinch = undefined;
+    state.press = undefined;
   };
 }
 

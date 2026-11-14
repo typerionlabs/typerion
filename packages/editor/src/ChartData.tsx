@@ -9,11 +9,9 @@ import type {
   TableQuery
 } from '@typerionlabs/runtime';
 import {
-  Button,
   Checkbox,
   chevronDownGlyph,
   chevronRightGlyph,
-  Icon,
   NativeButton,
   resetGlyph,
   useIsHydrated
@@ -147,20 +145,23 @@ export function ChartData({
   );
 }
 
-/** Hidden rather than removed, so returning to the drawn zoom leaves the footer's height alone. */
+/**
+ * Keeps its footer space when hidden. Native clicks survive a cross-origin pinch even when the browser
+ * loses its pointer stream.
+ */
 function ResetZoom({zoom}: {zoom: ChartZoom}) {
   const isHydrated = useIsHydrated();
   return (
-    <Button
+    <NativeButton
       className={resetZoomButton}
       size="sm"
+      glyph={resetGlyph}
       isDisabled={!isHydrated}
       data-shown={zoom.isZoomed}
       onPress={zoom.reset}
     >
-      <Icon glyph={resetGlyph} size="label" />
       Reset zoom
-    </Button>
+    </NativeButton>
   );
 }
 

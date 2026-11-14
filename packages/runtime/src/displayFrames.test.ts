@@ -796,6 +796,43 @@ describe('a display frame', () => {
       expect(await press('0')).toBe(true);
       await vi.waitFor(async () => expect(await readTicks()).toEqual(original));
       await vi.waitFor(() => expect(zoomStates.at(-1)).toBe(false));
+      const touch = (type: string, points: readonly {x: number; y: number}[]) =>
+        readPlot(`{
+          const touches = ${JSON.stringify(points)}.map((point, identifier) => ({
+            identifier, target: plot, clientX: box.left + box.width * point.x,
+            clientY: box.top + box.height * point.y
+          }));
+          const event = Object.assign(new doc.defaultView.Event(${JSON.stringify(type)}, {
+            bubbles: true, cancelable: true
+          }), {touches, changedTouches: touches});
+          plot.dispatchEvent(event);
+          return event.defaultPrevented;
+        }`);
+      expect(await touch('touchstart', [{x: 0.5, y: 0.5}])).toBe(false);
+      expect(await touch('touchmove', [{x: 0.5, y: 0.25}])).toBe(false);
+      expect(await readTicks()).toEqual(original);
+      expect(await readFrame(runtime, frame, `doc.querySelector('[data-gesture-hint]')?.textContent`)).toBe(
+        'Use two fingers to move the chart'
+      );
+      await touch('touchend', []);
+      expect(
+        await touch('touchstart', [
+          {x: 0.4, y: 0.5},
+          {x: 0.6, y: 0.5}
+        ])
+      ).toBe(true);
+      expect(
+        await touch('touchmove', [
+          {x: 0.2, y: 0.5},
+          {x: 0.8, y: 0.5}
+        ])
+      ).toBe(true);
+      await touch('touchend', []);
+      await vi.waitFor(async () => expect(await readTicks()).not.toEqual(original));
+      await vi.waitFor(() => expect(zoomStates.at(-1)).toBe(true));
+      resetChartZoom(frame, SANDBOX_ORIGIN);
+      await vi.waitFor(async () => expect(await readTicks()).toEqual(original));
+      await vi.waitFor(() => expect(zoomStates.at(-1)).toBe(false));
     },
     CHART_TEST_TIMEOUT_MS
   );

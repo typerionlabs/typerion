@@ -30,6 +30,7 @@ const WEBKIT_SUITES = [
   // Display frame gestures, redraws and focus must follow both engines' frame rules.
   'src/DisplayFrame.test.tsx',
   'src/cellRuntimeView.test.tsx',
+  'src/ChartData.test.tsx',
   // Phone table geometry depends on each engine's intrinsic sizing and footer wrapping.
   'src/DataTable.test.tsx',
   // A menu's focus and dismissal follow each engine's own focus rules.

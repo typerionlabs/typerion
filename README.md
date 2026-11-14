@@ -50,8 +50,10 @@ fit 320 px without selection adding horizontal scroll. Chromium grants only `cli
 WebKit receives no permission grants. Automation does not prove real Safari's clipboard, popup or
 share-sheet permissions.
 
-`DisplayFrame.test.tsx` and `cellRuntimeView.test.tsx` also run in WebKit for sandbox-frame gestures
-and focus. `chartZoom.spec.ts` proves Vega-Lite, Plotly and Matplotlib zoom in Chromium and WebKit.
+`DisplayFrame.test.tsx`, `cellRuntimeView.test.tsx` and `ChartData.test.tsx` also run in WebKit for
+sandbox-frame gestures, focus and chart footers. `chartZoom.spec.ts` proves Vega-Lite, Plotly and
+Matplotlib zoom in Chromium and WebKit. `chartGestures.touch.spec.ts` proves phone scrolling,
+held brushing, pinch zoom, hints and reset through the real language lanes.
 `CellEditor.browser.test.tsx`, `lib/nearScreen.test.ts` and `NotebookArticle.browser.test.tsx` also run
 in WebKit for deferred editor focus and near-screen admission.
 
@@ -526,6 +528,9 @@ If the data cannot form a table, **Show data** explains why and the chart still 
 When an interval selection binds scales (`bind: "scales"`), plain wheel scrolling stays with the
 page. Hold Ctrl or ⌘ while scrolling to zoom the chart. If a nested chart binds scales, this policy
 applies to its whole figure.
+
+On a touch screen, one finger scrolls past the chart. A swipe shows “Use two fingers to move the
+chart”. Spread two fingers to zoom, or move them together to pan.
 
 Vega-Lite, native Plotly and zoom-enabled Matplotlib charts share **Reset zoom** below the figure.
 It returns to the drawn view and puts focus back on the chart. Its reserved place keeps the data row's
