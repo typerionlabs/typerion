@@ -363,14 +363,7 @@ describe('Python TypedDict shares', () => {
 
     const types = await checker.check(cells);
 
-    expect(types.get('systems')).toEqual(
-      new Map([
-        [
-          'sun',
-          `{host: string; planets: {name: string; au: ${NUMERIC}; moons: ${NUMERIC}; ringed: boolean; tags: string[]}[]}`
-        ]
-      ])
-    );
+    expect(types.get('systems')).toEqual(new Map([['sun', `{host: string; planets: ${PLANET_TYPE}[]}`]]));
   });
 
   it('keeps fields named for TypeScript reserved words', async () => {

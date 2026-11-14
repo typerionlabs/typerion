@@ -392,8 +392,7 @@ describe.shuffle('buildNotebook', () => {
         '```',
         '```ts {#use}',
         "import {answer} from 'cell:derived';",
-        'const numeric: number | bigint | boolean = answer;',
-        'export const shown = typeof numeric === "number" ? numeric.toFixed(1) : numeric.toString();',
+        'export const shown = answer.toFixed(1);',
         '```'
       ].join('\n')
     );
@@ -468,7 +467,7 @@ describe.shuffle('buildNotebook', () => {
         ['producer', '_value = 21.0\n__all__ = ["_value"]'],
         ['consumer', 'from cell.producer import *\nvalue = _value * 2\n__all__ = ["value"]']
       ],
-      "import {value} from 'cell:consumer';\nconst numeric: number | bigint | boolean = value;\nexport const shown = typeof numeric === 'number' ? numeric.toFixed(1) : numeric.toString();"
+      "import {value} from 'cell:consumer';\nexport const shown = value.toFixed(1);"
     );
 
     expect((await buildNotebook(tools, notebook, resolveNode)).problems).toEqual([]);
