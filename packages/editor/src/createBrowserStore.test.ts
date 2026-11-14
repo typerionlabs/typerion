@@ -201,6 +201,48 @@ test('creating at an id refuses when retirement metadata is unavailable while In
   expect(await rawGet(id)).toBeUndefined();
 });
 
+test('a corrupt journal still reserves its notebook id', async () => {
+  const id = 'bbbbbbbbbbbbbbbb';
+  const key = `typerion:draft-journal:${id}:abandoned`;
+  const value = '{not json';
+  localStorage.setItem(key, value);
+  await expect(createBrowserStore().create(undefined, {id})).rejects.toBeInstanceOf(StoreRefusal);
+  expect(await rawGet(id)).toBeUndefined();
+  expect(localStorage.getItem(key)).toBe(value);
+});
+
+test('creating refuses when journal keys cannot be enumerated', async () => {
+  const id = 'bbbbbbbbbbbbbbbb';
+  const key = `typerion:draft-journal:${id}:abandoned`;
+  localStorage.setItem(key, 'private work');
+  const enumeration = vi.spyOn(Storage.prototype, 'key').mockImplementation(() => {
+    throw new DOMException('Storage is unavailable', 'SecurityError');
+  });
+  await expect(createBrowserStore().create(undefined, {id})).rejects.toThrow(
+    "This browser couldn't check for unsaved work, so the notebook wasn't added."
+  );
+  enumeration.mockRestore();
+  expect(await rawGet(id)).toBeUndefined();
+  expect(localStorage.getItem(key)).toBe('private work');
+});
+
+test('deleting refuses when the retirement marker cannot be read', async () => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  const saved = await store.readSaved(id);
+  const key = `typerion:draft-retired:${id}`;
+  const getItem = localStorage.getItem.bind(localStorage);
+  const reading = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(name => {
+    if (name === key) {
+      throw new DOMException('Storage is unavailable', 'SecurityError');
+    }
+    return getItem(name);
+  });
+  await expect(store.remove(id)).rejects.toThrow("This browser couldn't delete the notebook");
+  reading.mockRestore();
+  expect(await store.readSaved(id)).toEqual(saved);
+});
+
 test('reading saved text leaves recovery journals untouched and returns the persisted version', async () => {
   const store = createBrowserStore();
   const {id} = await store.create();
@@ -1056,6 +1098,62 @@ test('a browser that throws as it opens storage, as a private window may, says i
   }
 });
 
+test('a browser whose IndexedDB getter throws says it refuses storage', async () => {
+  const getter = vi.spyOn(window, 'indexedDB', 'get').mockImplementation(() => {
+    throw new DOMException('Storage is unavailable', 'SecurityError');
+  });
+  try {
+    await expect(createBrowserStore().list()).rejects.toThrow(
+      'This browser refuses to keep notebooks, as a private window may.'
+    );
+  } finally {
+    getter.mockRestore();
+  }
+});
+
+test('an IndexedDB open request error says storage was refused', async () => {
+  const opening = new EventTarget() as IDBOpenDBRequest;
+  Object.defineProperty(opening, 'error', {value: new DOMException('Denied', 'SecurityError')});
+  const open = vi.spyOn(IDBFactory.prototype, 'open').mockImplementation(() => {
+    queueMicrotask(() => opening.dispatchEvent(new Event('error')));
+    return opening;
+  });
+  try {
+    await expect(createBrowserStore().list()).rejects.toThrow(
+      'This browser refused to open its notebook storage:'
+    );
+  } finally {
+    open.mockRestore();
+  }
+});
+
+test('a transaction refusal leaves the saved draft untouched', async () => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  const saved = (await store.readSaved(id))!;
+  const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+    throw new DOMException('Transaction refused', 'InvalidStateError');
+  });
+  await expect(store.save(id, 'replacement', saved.version)).rejects.toThrow('Transaction refused');
+  transaction.mockRestore();
+  expect(await store.readSaved(id)).toEqual(saved);
+});
+
+test('an IndexedDB request error leaves the saved draft untouched', async () => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  const saved = (await store.readSaved(id))!;
+  const pending = new EventTarget() as IDBRequest<IDBValidKey>;
+  Object.defineProperty(pending, 'error', {value: new DOMException('Write refused', 'UnknownError')});
+  const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+    queueMicrotask(() => pending.dispatchEvent(new Event('error')));
+    return pending;
+  });
+  await expect(store.save(id, 'replacement', saved.version)).rejects.toThrow('Write refused');
+  put.mockRestore();
+  expect(await store.readSaved(id)).toEqual(saved);
+});
+
 test('a browser with no IndexedDB says it refuses to keep notebooks', async () => {
   vi.stubGlobal('indexedDB', undefined);
   try {
@@ -1067,28 +1165,75 @@ test('a browser with no IndexedDB says it refuses to keep notebooks', async () =
   }
 });
 
-test("a kept draft of the wrong shape names the field that is wrong, never the parser's words", async () => {
+test('a corrupt draft is reported on open without hiding healthy drafts or replacing its source', async () => {
+  const store = createBrowserStore();
+  const healthy = await store.create();
   const id = 'ghijklmnopqrstuv';
-  await rawPut({id, text: '---\ntyperion: 1\n---\n', title: '', editedAt: 'yesterday', version: 1});
+  const damaged = {id, text: '---\ntyperion: 1\n---\n', title: '', editedAt: 'yesterday', version: 1};
+  await rawPut(damaged);
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
   try {
     await expect(createBrowserStore().open(id)).rejects.toThrow(
       "A draft this browser kept can't be read: its editedAt isn't what this version of Typerion writes."
     );
+    expect((await store.list()).map(draft => draft.id)).toEqual([healthy.id]);
+    expect(await rawGet(id)).toEqual(damaged);
+    expect((await store.open(healthy.id))?.id).toBe(healthy.id);
   } finally {
     await createBrowserStore().remove(id);
   }
 });
 
-test('a journal that does not read is passed over, and the draft opens as last kept', async () => {
-  const store = createBrowserStore();
-  const {id} = await store.create();
-  const opened = await store.open(id);
-  localStorage.setItem(`typerion:draft-journal:${id}:abandoned`, '{not json');
-  try {
-    expect((await createBrowserStore().open(id))?.text).toBe(opened!.text);
-  } finally {
-    await store.remove(id);
+test.each(['{not json', '{"text":3}', 'null'])(
+  'a corrupt journal leaves saved text and other recovery journals available: %s',
+  async value => {
+    const store = createBrowserStore();
+    const {id} = await store.create();
+    const saved = (await store.readSaved(id))!;
+    const corrupt = `typerion:draft-journal:${id}:corrupt`;
+    const valid = `typerion:draft-journal:${id}:abandoned`;
+    localStorage.setItem(corrupt, value);
+    expect((await store.open(id))?.text).toBe(saved.text);
+    localStorage.setItem(valid, JSON.stringify({text: 'recoverable', over: saved.version, at: Date.now()}));
+    const opening = await createBrowserStore().open(id);
+    expect(opening).toMatchObject({text: 'recoverable', savedText: saved.text, journals: [valid]});
+    expect(localStorage.getItem(corrupt)).toBe(value);
+    expect(localStorage.getItem(valid)).not.toBeNull();
   }
+);
+
+test('local storage read and removal refusals do not prevent IndexedDB saves', async () => {
+  const store = createBrowserStore();
+  const {id, version} = await store.create();
+  const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new DOMException('Read refused', 'SecurityError');
+  });
+  const removeItem = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+    throw new DOMException('Remove refused', 'SecurityError');
+  });
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  expect(store.readKeptList()).toEqual([]);
+  store.dropJournal(id);
+  await expect(store.save(id, 'kept in IndexedDB', version)).resolves.toMatchObject({kind: 'saved'});
+  getItem.mockRestore();
+  removeItem.mockRestore();
+  expect((await store.readSaved(id))?.text).toBe('kept in IndexedDB');
+});
+
+test('an enumeration refusal falls back to the saved draft without removing journals', async () => {
+  const store = createBrowserStore();
+  const {id, version} = await store.create();
+  const saved = (await store.readSaved(id))!;
+  const key = `typerion:draft-journal:${id}:abandoned`;
+  const value = JSON.stringify({text: 'private work', over: version, at: Date.now()});
+  localStorage.setItem(key, value);
+  const enumeration = vi.spyOn(Storage.prototype, 'key').mockImplementation(() => {
+    throw new DOMException('Enumeration refused', 'SecurityError');
+  });
+  expect((await store.open(id))?.text).toBe(saved.text);
+  enumeration.mockRestore();
+  expect(localStorage.getItem(key)).toBe(value);
+  expect((await createBrowserStore().open(id))?.text).toBe('private work');
 });
 
 /*

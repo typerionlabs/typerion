@@ -92,6 +92,15 @@ browser. Opening keeps the notebook’s metadata and lock, without replacing an 
 Malformed files report their name and line; fix the file and choose it again to retry.
 Pending New and Open actions can change the page only while the route that started them remains current.
 
+Drafts live in IndexedDB. A full or refusing browser reports failed opens and saves without replacing
+the saved copy. Failed saves leave edits on the page. Recovery journals remain until those edits save.
+Refused `localStorage` access does not fail an IndexedDB save.
+
+An unreadable stored record is left out of the list and reports its error when opened. A corrupt
+journal is left untouched, and opening uses another readable journal or the saved draft. Malformed
+draft text reports its line and offers a download rather than opening an empty notebook. Other
+notebooks remain usable.
+
 The sidebar starts closed. Its top-left button opens the notebooks column on a desktop or a temporary
 drawer on a phone. The browser remembers the desktop choice. Theme stays in the top bar, and page
 actions fold into More actions when the bar narrows.

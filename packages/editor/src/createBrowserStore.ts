@@ -170,7 +170,7 @@ export function createBrowserStore(): NotebookStore {
       }
       // A page that went away may hold unsaved work under this id, which a new notebook would bury. Checked
       // last before the add, so a journal written while storage opened is still seen.
-      if (listJournals(id).length > 0) {
+      if (hasJournalForCreate(id)) {
         throw new StoreRefusal('This browser already has unsaved work for a notebook with this id.');
       }
       const added: Draft = {id, text, title: readTitle(text), editedAt: Date.now(), version: 1};
@@ -316,6 +316,18 @@ function retiredKey(id: string): string {
   return `${RETIRED_PREFIX}${id}`;
 }
 
+/** A create must not bury a journal it cannot read or enumerate. */
+function hasJournalForCreate(id: string): boolean {
+  try {
+    const prefix = `${JOURNAL_PREFIX}${id}:`;
+    return Array.from({length: localStorage.length}, (_, index) => localStorage.key(index)).some(key =>
+      key?.startsWith(prefix)
+    );
+  } catch {
+    throw new StoreRefusal("This browser couldn't check for unsaved work, so the notebook wasn't added.");
+  }
+}
+
 /** Only a readable retirement stops a journal, so a marker this code can't read never hides edits. */
 function checkIsRetired(id: string): boolean {
   return readMarker(id) === 'retired';
@@ -326,15 +338,19 @@ function checkIsRetired(id: string): boolean {
  * delete the notebook or hide its edits.
  */
 function readMarker(id: string): Marker {
-  const marker = readLocal(retiredKey(id));
-  if (marker === undefined) {
-    return 'none';
-  }
-  const parsed = v.safeParse(markerSchema, marker);
-  if (!parsed.success) {
+  try {
+    const marker = localStorage.getItem(retiredKey(id));
+    if (marker === null) {
+      return 'none';
+    }
+    const parsed = v.safeParse(markerSchema, marker);
+    if (!parsed.success) {
+      return 'unreadable';
+    }
+    return parsed.output === PENDING_MARKER ? 'pending' : 'retired';
+  } catch {
     return 'unreadable';
   }
-  return parsed.output === PENDING_MARKER ? 'pending' : 'retired';
 }
 
 /**
@@ -618,11 +634,20 @@ async function runInStore<Result>(
   });
   // Awaited below. Marked handled now, since `work` can throw first, and the abort then has no reader.
   committed.catch(() => undefined);
-  const store = transaction.objectStore(STORE_NAME);
-  await waitForStart(transaction, store);
-  const result = await work(store);
-  await committed;
-  return result;
+  try {
+    const store = transaction.objectStore(STORE_NAME);
+    await waitForStart(transaction, store);
+    const result = await work(store);
+    await committed;
+    return result;
+  } catch (error) {
+    try {
+      transaction.abort();
+    } catch {
+      // The transaction may already have finished or aborted.
+    }
+    throw error;
+  }
 }
 
 /**
@@ -730,10 +755,10 @@ function parseJson(text: string | undefined): unknown {
 
 /** A browser may have no IndexedDB, or throw rather than fail the request, as a private window may. */
 function startOpening(): IDBOpenDBRequest | undefined {
-  if (typeof indexedDB === 'undefined') {
-    return undefined;
-  }
   try {
+    if (typeof indexedDB === 'undefined') {
+      return undefined;
+    }
     return indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
   } catch {
     return undefined;
