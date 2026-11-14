@@ -61,6 +61,8 @@ export type CellEditorView = CellSourceView & {
   readonly showProblems: (problems: readonly CellProblem[], applyFix: CellEditorLinks['onApplyFix']) => void;
   /** Undefined keeps native editing read-only without replacing the document or history. */
   readonly setKeyBindings: (bindings: Extension | undefined) => void;
+  /** Types `text` at the cursor, as the keys typed before the editor was there. */
+  readonly type: (text: string) => void;
   readonly destroy: () => void;
 };
 
@@ -264,6 +266,8 @@ export function createCellEditorView(options: {
       }
     },
     focus: () => view.focus(),
+    type: text =>
+      view.dispatch(view.state.replaceSelection(text), {userEvent: 'input.type', scrollIntoView: true}),
     replaceSource: next => {
       const current = view.state.doc.toString();
       if (next === current) {

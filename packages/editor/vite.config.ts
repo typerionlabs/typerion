@@ -32,7 +32,9 @@ const WEBKIT_SUITES = [
   // Whether `inert` stops an editor that already has focus from taking a key is the engine's.
   'src/lib/typingRegion.browser.test.tsx',
   // Where a tooltip lands depends on how each engine places a positioned element in its parent.
-  'src/cellEditorView.test.ts'
+  'src/cellEditorView.test.ts',
+  // Whether a pre takes a click's focus and hears its keys before the editor loads is the engine's.
+  'src/standInTyping.browser.test.tsx'
 ];
 
 /** These suites must work without browser globals, including the file-naming helper. */
@@ -81,6 +83,7 @@ const NODE_SUITES = [
   'src/rNamespaceCompletions.test.ts',
   'src/rSessionLanguage.test.ts',
   'src/useTableFreeze.test.ts',
+  'src/standInTyping.test.ts',
   'src/sandboxPagesBuild.test.ts'
 ];
 

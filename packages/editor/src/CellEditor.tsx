@@ -5,6 +5,7 @@ import {flushSync} from 'react-dom';
 import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {useKeyBindings} from '#/keyBindings.ts';
+import {computeTypedCharacters, splitCharacters} from '#/standInTyping.ts';
 import type {CellEditorLinks} from '#/types/source.ts';
 import {readEntryColumn, VIM_ENTER_EVENT} from '#/vimCells.ts';
 import type {VimEntry} from '#/vimCells.ts';
@@ -219,16 +220,37 @@ function useMountedCellEditor(
       isCurrent: boolean;
       view: CellEditorView | undefined;
       entry: VimEntry | undefined;
-    } = {isCurrent: true, view: undefined, entry: undefined};
+      typed: readonly string[];
+    } = {isCurrent: true, view: undefined, entry: undefined, typed: []};
     const onEnter = (event: Event) => {
       mount.entry = (event as CustomEvent<VimEntry>).detail;
     };
+    // Keys typed into the stand-in, before its editor is there, are kept for it rather than lost.
+    const onKeyDown = (event: KeyboardEvent) => {
+      const typed = computeTypedCharacters(mount.typed, event);
+      if (typed === undefined) {
+        return;
+      }
+      event.preventDefault();
+      mount.typed = typed;
+    };
+    const onPaste = (event: ClipboardEvent) => {
+      event.preventDefault();
+      mount.typed = [...mount.typed, ...splitCharacters(event.clipboardData?.getData('text/plain') ?? '')];
+    };
+    const stopListening = () => {
+      host.removeEventListener(VIM_ENTER_EVENT, onEnter, {capture: true});
+      host.removeEventListener('keydown', onKeyDown);
+      host.removeEventListener('paste', onPaste);
+    };
     host.addEventListener(VIM_ENTER_EVENT, onEnter, {capture: true});
+    host.addEventListener('keydown', onKeyDown);
+    host.addEventListener('paste', onPaste);
     void import('#/cellEditorView.ts').then(({createCellEditorView}) => {
       if (!mount.isCurrent) {
         return;
       }
-      host.removeEventListener(VIM_ENTER_EVENT, onEnter, {capture: true});
+      stopListening();
       const opening = readOpening();
       const intent = host.contains(host.ownerDocument.activeElement) ? 'focus' : 'select';
       mount.view = createCellEditorView({
@@ -246,12 +268,15 @@ function useMountedCellEditor(
       } else if (intent === 'focus') {
         mount.view.focus();
       }
+      if (mount.typed.length > 0) {
+        mount.view.type(mount.typed.join(''));
+      }
       // A newer registry reveal wins over the stand-in arrival replayed above.
       handleViewChange(mount.view);
     });
     return () => {
       mount.isCurrent = false;
-      host.removeEventListener(VIM_ENTER_EVENT, onEnter, {capture: true});
+      stopListening();
       handleViewChange(undefined);
       mount.view?.destroy();
       setView(undefined);
