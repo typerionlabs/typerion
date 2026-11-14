@@ -6,6 +6,7 @@
  */
 
 import {LONG_PRESS_MS, PRESS_SLOP} from '#/sandbox/display/chartPicking.ts';
+import {computeZoomedRange} from '#/sandbox/display/zoomRange.ts';
 import {computeWheelHint} from '#/sandbox/gestureHint.ts';
 
 /*
@@ -403,17 +404,4 @@ function toMouse(type: 'mousedown' | 'mousemove' | 'mouseup', x: number, y: numb
     buttons: 1,
     view: window
   });
-}
-
-/** Zooms a linearized range around a fraction, then shifts by a fraction of its new width. */
-function computeZoomedRange(
-  range: readonly [number, number],
-  fraction: number,
-  scale: number,
-  shift: number
-): [number, number] {
-  const width = (range[1] - range[0]) / scale;
-  const anchor = range[0] + fraction * (range[1] - range[0]);
-  const start = anchor - fraction * width + shift * width;
-  return [start, start + width];
 }

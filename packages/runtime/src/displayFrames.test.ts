@@ -463,6 +463,18 @@ describe('a display frame', () => {
         );
         expect(hasChartFocus).toBe(true);
       });
+      const press = (key: string) =>
+        readPlot(`{
+          const event = new doc.defaultView.KeyboardEvent('keydown', {key: ${JSON.stringify(key)}, bubbles: true, cancelable: true});
+          doc.querySelector('[data-display]').dispatchEvent(event);
+          return event.defaultPrevented;
+        }`);
+      expect(await press('+')).toBe(true);
+      await vi.waitFor(async () => expect(await readTicks()).not.toEqual(original));
+      await vi.waitFor(() => expect(zoomStates.at(-1)).toBe(true));
+      expect(await press('0')).toBe(true);
+      await vi.waitFor(async () => expect(await readTicks()).toEqual(original));
+      await vi.waitFor(() => expect(zoomStates.at(-1)).toBe(false));
     },
     CHART_TEST_TIMEOUT_MS
   );

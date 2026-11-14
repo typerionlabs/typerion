@@ -460,9 +460,14 @@ function attachVegaZoom(
   const stopWheel = attachCooperativeWheel(root, isCurrent, showHint);
   if (followed !== undefined) {
     zoom.onReady(followed.reset);
+    // Ahead of the hover details' keys, which step through the marks with the plain arrows.
+    root.addEventListener('keydown', followed.handleKey, {capture: true});
   }
   return () => {
-    followed?.release();
+    if (followed !== undefined) {
+      root.removeEventListener('keydown', followed.handleKey, {capture: true});
+      followed.release();
+    }
     stopWheel();
     style.remove();
   };
