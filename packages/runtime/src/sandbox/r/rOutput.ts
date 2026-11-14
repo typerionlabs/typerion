@@ -73,9 +73,6 @@ export function readRunOutcome(
   | {
       readonly exports: Readonly<Record<string, unknown>>;
       readonly code: Readonly<Record<string, string>>;
-      readonly table?: NativeTable;
-      /** The chart the run drew. */
-      readonly display?: FigureValue;
     }
   | {
       readonly error: string;
@@ -85,24 +82,27 @@ export function readRunOutcome(
       readonly unopened?: string;
     }
 ) & {
+  readonly table?: NativeTable;
+  readonly display?: FigureValue;
   readonly fileControls: readonly NativeFileControl[] | undefined;
   readonly valueControls: readonly NativeValueControl[] | undefined;
 } {
   const members = readMembers(node);
   const fileControls = readFileControls(members.get('fileControls'));
   const valueControls = readValueControls(members.get('valueControls'));
+  const captured = members.has('display') ? readCapturedChart(members) : {};
   const error = members.get('error')?.values?.[0];
   if (typeof error === 'string') {
     const unread = members.get('unread')?.values?.[0];
     if (typeof unread === 'string') {
-      return {error, fileControls, valueControls, unread};
+      return {error, fileControls, valueControls, unread, ...captured};
     }
     const name = members.get('package')?.values?.[0];
     const parsed = v.safeParse(missingPackageSchema, {ecosystem: 'cran', name});
     const unopened = members.get('unopened')?.values?.[0];
     const failure = parsed.success
-      ? {error, fileControls, valueControls, package: parsed.output}
-      : {error, fileControls, valueControls};
+      ? {error, fileControls, valueControls, package: parsed.output, ...captured}
+      : {error, fileControls, valueControls, ...captured};
     return typeof unopened === 'string' ? {...failure, unopened} : failure;
   }
   const classes = readMembers(members.get('classes') ?? {type: 'null'});
@@ -124,11 +124,34 @@ export function readRunOutcome(
   return {exports, code, fileControls, valueControls, ...shown};
 }
 
+/** @sideEffect Restores the child worker's captured chart backing and column metadata. */
+function readCapturedChart(members: ReadonlyMap<string, RJsNode>): {
+  readonly display: FigureValue;
+  readonly table: NativeTable;
+} {
+  const parsed = v.safeParse(figureValueSchema, readRValue(members.get('display')!)?.value);
+  if (!parsed.success) {
+    throw new TypeError(`R reported an invalid captured chart: ${parsed.issues[0].message}`);
+  }
+  const oversized = describeOversizedFigure(parsed.output);
+  if (oversized !== undefined) {
+    throw new RangeError(oversized);
+  }
+  const table = members.get('table');
+  if (table === undefined) {
+    throw new TypeError('R reported a captured chart without its backing.');
+  }
+  return {display: parsed.output, table: readTable(readRValue(table)?.value)};
+}
+
 /** What a run shows: its table and its chart, or why its chart is too large to show. */
 function readShown(
   members: ReadonlyMap<string, RJsNode>
 ): {readonly table?: NativeTable; readonly display?: FigureValue} | {readonly oversized: string} {
   const shown: {table?: NativeTable; display?: FigureValue} = {};
+  if (members.has('display')) {
+    return readCapturedChart(members);
+  }
   const plotly = members.get('plotly');
   if (plotly !== undefined) {
     return readPlotly(plotly);

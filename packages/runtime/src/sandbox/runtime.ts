@@ -2450,18 +2450,20 @@ function publishLaneCell(
     }))
   ].slice(0, MAX_EXPORTS);
   const controlState = describeNativeControlState(cellRun, result);
-  const table = prepareNativeTable(result.table);
-  const figure = computeNativeFigure(result.display, controlState.controls);
+  const table = prepareNativeTable(result.table, result.chart?.data);
+  const figure =
+    result.chart === undefined ? computeNativeFigure(result.display, controlState.controls) : result.display;
+  const display = computeNativeDisplay(figure, table);
   const finished = computeFinished(
     {runId, name, exports, controls: controlState.controls},
-    computeNativeDisplay(figure, table),
+    display,
     controlState.controlState
   );
   checkIsReadable(finished);
   if (table !== undefined) {
     admitNativeTable(name, cellRun, table.data, table.selection);
   }
-  cellRun.nativeDisplay = result.display;
+  cellRun.nativeDisplay = readNativeFigure(display);
   cellRun.markFinished();
   replaceModuleUrl(name, createModuleUrl(computeSharedValuesModuleSource(name, sharedNames)));
   exportsByCell.set(name, {language, values: result.exports, code: result.code});
@@ -2520,7 +2522,10 @@ function acceptNativeOutcome(
     owner.controls.acceptNative(
       result.fileControls,
       result.valueControls,
-      readNativeChartBindingId(step, result)
+      readNativeChartBindingId(step, result),
+      (call, placer) => {
+        admitNativeChart(owner, result, call, placer);
+      }
     );
   }
   if (result.kind === 'failed') {
@@ -2563,12 +2568,38 @@ function computeNativeFigure(
   };
 }
 
+/** @sideEffect Registers the current native body's chart and releases it with that body. */
+function admitNativeChart(
+  owner: CellRun,
+  result: LaneResult,
+  call: Extract<NativeValueControl, {readonly kind: 'chartPick'}>,
+  placer: ControlPlacer
+): void {
+  const chart = result.chart;
+  if (chart === undefined || chart.call !== call) {
+    throw new Error('The native chart call has no current validated figure source.');
+  }
+  const binding = createChartPick({
+    placer,
+    bindingId: `native-${owner.key}`,
+    source: chart.source,
+    options: call.options,
+    isCurrent: () => owner.hasFinished() && !owner.isAbandoned()
+  });
+  if (result.kind === 'failed') {
+    binding.dispose();
+    return;
+  }
+  owner.scope.addDisposer(binding.dispose);
+  result.display = {...chart.display, pick: binding.displayPick};
+}
+
 /** @sideEffect Gives the display and pageable backing the same runtime-owned table identity. */
-function prepareNativeTable(table: NativeTable | undefined) {
+function prepareNativeTable(table: NativeTable | undefined, captured: TableData | undefined) {
   if (table === undefined) {
     return undefined;
   }
-  const {data} = computeTableData(table.rows);
+  const data = captured ?? computeTableData(table.rows).data;
   return {data, display: computeTableDisplay(data, table.selection), selection: table.selection};
 }
 
@@ -2584,7 +2615,15 @@ function computeNativeDisplay(
     return table.display;
   }
   const {columns, rows, rowCount, tableId} = table.display;
-  return {...figure, data: {columns, rows, rowCount, tableId}};
+  const data = {columns, rows, rowCount, tableId};
+  if (figure.pick?.channels.some(channel => channel === 'point' || channel === 'points')) {
+    return {...figure, data: {...data, pagePoints: rows.map((_row, index) => ({series: 0, index}))}};
+  }
+  return {...figure, data};
+}
+
+function readNativeFigure(display: DisplayValue | undefined): FigureValue | undefined {
+  return display?.kind === 'table' ? undefined : display;
 }
 
 /** @sideEffect Binds an accepted native table to its run's queries and reader picks. */
@@ -3636,7 +3675,7 @@ function createCellRun(
     },
     controls,
     disposed,
-    readDisplay: face.read,
+    readDisplay: () => cellRun.nativeDisplay ?? face.read(),
     // A run that's over shows no table, so a query while the cell runs again waits for the new one's.
     readTable: () => (state.isDisposed ? undefined : (cellRun.nativeTable?.data ?? face.readTable())),
     watchControls: onChange => controls.watch(runEffect, onChange),

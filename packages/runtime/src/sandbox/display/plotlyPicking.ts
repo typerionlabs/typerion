@@ -8,6 +8,7 @@
 import {checkIsSamePick, clampPick, computeBinRange} from '#/lib/chartPick.ts';
 import type {ChartPicking} from '#/sandbox/display/chartPicking.ts';
 import type {PlotlyElement, PlotlyRelayout} from '#/sandbox/display/plotlyGestures.ts';
+import type {PlotlyPointIdentity} from '#/sandbox/display/plotlyPointIdentity.ts';
 import type {ChartCategory, ChartPickChannel, ChartPickPart, DisplayPick} from '#/schemas/chartPicks.ts';
 
 /*
@@ -30,6 +31,9 @@ type SelectedEvent =
         readonly y?: unknown;
         readonly curveNumber?: number;
         readonly pointIndex?: number;
+        readonly pointNumber?: number;
+        readonly pointNumbers?: readonly number[];
+        readonly index?: number;
       }[];
       readonly event?: MouseEvent;
       /** The box's ends, by the axis it was drawn on: `x`, or `x2` in a second facet. */
@@ -81,8 +85,12 @@ export function attachPlotlyPicking(
   {relayout, restyle}: {readonly relayout: PlotlyRelayout; readonly restyle: PlotlyRestyle},
   pick: DisplayPick,
   accent: string,
-  report: (pick: readonly ChartPickPart[]) => void
+  report: (pick: readonly ChartPickPart[]) => void,
+  identity: PlotlyPointIdentity | undefined
 ): ChartPicking {
+  if ((pick.channels.includes('point') || pick.channels.includes('points')) && identity === undefined) {
+    throw new Error('A Plotly point selection requires point identity.');
+  }
   // The pick the chart last drew or reported, so a pick coming back from the page draws nothing new,
   // and whether the chart is drawing one, whose own selection events are not the reader's.
   const state: {
@@ -100,7 +108,7 @@ export function attachPlotlyPicking(
     plot._fullLayout[`${channel}axis`] as PickedAxis;
 
   const reportPick = (next: readonly ChartPickPart[]): void => {
-    if (state.isDrawing || checkIsSamePick(next, state.shown)) {
+    if (state.isDisposed || state.isDrawing || checkIsSamePick(next, state.shown)) {
       return;
     }
     state.shown = next;
@@ -117,7 +125,7 @@ export function attachPlotlyPicking(
     if (state.isDisposed) {
       return;
     }
-    const points = next[pick.channels.indexOf('points')];
+    const points = next[pick.channels.indexOf('points')] ?? next[pick.channels.indexOf('point')];
     if (points === undefined) {
       await relayout(plot, {
         selections: computeSelections(next, pick.channels, readAxis, accent, readSharedSubplots(plot))
@@ -129,7 +137,9 @@ export function attachPlotlyPicking(
     if (state.isDisposed) {
       return;
     }
-    await restyle(plot, {selectedpoints: computeSelectedPoints(points, plot.data.length)});
+    if (identity !== undefined) {
+      await restyle(plot, {selectedpoints: computeSelectedPoints(points, identity)});
+    }
   };
 
   // Plotly redraws asynchronously. Serialize updates so an older pick cannot overwrite a newer one.
@@ -150,6 +160,9 @@ export function attachPlotlyPicking(
   };
 
   const selected = (event: SelectedEvent): void => {
+    if (state.isDisposed || pick.channels.includes('point')) {
+      return;
+    }
     // A click selects nothing, which on a pick of points is the click's own pick rather than a lasso's.
     if (pick.channels.includes('points') && (event?.points ?? []).length === 0) {
       return;
@@ -162,7 +175,10 @@ export function attachPlotlyPicking(
           if (channel === 'color') {
             return state.shown[index] ?? {kind: 'all'};
           }
-          const part = computePart(readAxis(channel), channel, event);
+          const part =
+            channel === 'points' && identity !== undefined
+              ? computePointPart(event, identity)
+              : computePart(readAxis(channel), channel, event);
           if (channel === 'x' || channel === 'y') {
             return snapToBins(part, readBins(plot, channel));
           }
@@ -175,7 +191,7 @@ export function attachPlotlyPicking(
   // A click deselects in plotly.js, but on a pick of points a click adds or lets go of one mark, so only
   // a pick along an axis clears with it. Escape and "Show data" clear a pick of points.
   const deselected = (): void => {
-    if (!pick.channels.includes('points')) {
+    if (!pick.channels.includes('points') && !pick.channels.includes('point')) {
       reportPick(pick.channels.map((): ChartPickPart => ({kind: 'all'})));
     }
   };
@@ -205,7 +221,7 @@ export function attachPlotlyPicking(
  */
 function computePart(axis: PickedAxis, channel: ChartPickChannel, event: SelectedEvent): ChartPickPart {
   if (channel === 'points') {
-    return computePointPart(event);
+    throw new Error('A Plotly point selection requires point identity.');
   }
   if (channel === 'color' || channel === 'point' || event === undefined) {
     return {kind: 'all'};
@@ -216,15 +232,22 @@ function computePart(axis: PickedAxis, channel: ChartPickChannel, event: Selecte
   return computeRangePart(axis, channel, event);
 }
 
-function computePointPart(event: SelectedEvent): ChartPickPart {
-  const points = (event?.points ?? []).map(point => ({
-    series: point.curveNumber ?? 0,
-    index: point.pointIndex ?? 0
-  }));
-  if (points.length === 0) {
-    return {kind: 'all'};
-  }
-  return {kind: 'points', points};
+function computePointPart(event: SelectedEvent, identity: PlotlyPointIdentity): ChartPickPart {
+  const points = (event?.points ?? []).flatMap(point => {
+    if (point.curveNumber === undefined) {
+      return [];
+    }
+    const series = point.curveNumber;
+    const indices = point.pointNumbers ?? [point.pointIndex ?? point.pointNumber ?? point.index];
+    return indices.flatMap(index => {
+      if (index === undefined) {
+        return [];
+      }
+      const flat = identity.toFlat({series, index});
+      return flat === undefined ? [] : [flat];
+    });
+  });
+  return points.length === 0 ? {kind: 'all'} : {kind: 'points', points};
 }
 
 function computeCategoryPart(
@@ -269,13 +292,20 @@ function computeSeriesOpacity(traces: readonly unknown[], part: ChartPickPart): 
 /** Each trace's picked marks, by their place in it, for plotly.js's `selectedpoints`, or none picked. */
 function computeSelectedPoints(
   part: ChartPickPart,
-  traceCount: number
+  identity: PlotlyPointIdentity
 ): readonly (readonly number[] | null)[] {
-  const traces = Array.from({length: traceCount}, (_, trace) => trace);
-  if (part.kind !== 'points') {
-    return traces.map(() => null);
+  if (part.kind !== 'points' && part.kind !== 'point') {
+    return Array.from({length: identity.traceCount}, () => null);
   }
-  return traces.map(trace => part.points.filter(point => point.series === trace).map(point => point.index));
+  const traces: number[][] = Array.from({length: identity.traceCount}, () => []);
+  const points = part.kind === 'point' ? [part.point] : part.points;
+  for (const point of points) {
+    const native = identity.toNative(point);
+    if (native !== undefined) {
+      traces[native.series]?.push(native.index);
+    }
+  }
+  return traces;
 }
 
 /** A lasso's ends along an axis, from the marks it took, since a lasso has no box. */

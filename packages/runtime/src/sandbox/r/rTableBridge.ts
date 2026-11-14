@@ -106,6 +106,9 @@ export function dispatch(): unknown {
   if (phase === 'control') {
     return new runtime.RList(makeValueControl(owner, bridge));
   }
+  if (phase === 'chart') {
+    return collectChart(runtime, owner);
+  }
   return dispatchTable(runtime, bridge, phase, owner);
 }
 
@@ -138,14 +141,35 @@ function dispatchTable(
   }
 }
 
+function collectChart(runtime: RWorkerApi, owner: Owner): RWorkerObject {
+  const chart =
+    state.controls !== undefined && checkSameOwner(state.controls.owner, owner)
+      ? state.controls.controls.readChart()
+      : undefined;
+  if (chart === undefined) {
+    return new runtime.RObject(undefined);
+  }
+  return new runtime.RList(
+    list([writeNativeValue(chart.display), writeTable(chart.table)], ['display', 'table'])
+  );
+}
+
 /**
  * A control's start, or TypeScript's refusal as `refusal`, which R raises as its own error.
  * @sideEffect Makes the control, and its run's controls on the run's first.
  */
 function makeValueControl(owner: Owner, bridge: RWorkerEnvironment): NativeList {
-  const {kind, id, nth, options} = readControlCall(bridge);
+  const call = readControlCall(bridge);
+  const {kind, id, nth, options} = call;
   const controls = readRunControls(owner, bridge);
   try {
+    if (kind === 'chartPick' && 'source' in call) {
+      const figure = readDecoded(bridge.get('chart_figure').toJs(), 'chart figure');
+      const rows = readDecoded(bridge.get('chart_rows').toJs(), 'chart rows');
+      admitBody(owner);
+      bridge.bind('active', true);
+      return writeStart(controls.make(kind, id, nth, {...options, figure, rows, source: call.source}));
+    }
     return writeStart(controls.make(kind, id, nth, options));
   } catch (error) {
     return list([readMessage(error)], ['refusal']);
@@ -153,11 +177,14 @@ function makeValueControl(owner: Owner, bridge: RWorkerEnvironment): NativeList 
 }
 
 function readControlCall(bridge: RWorkerEnvironment): NativeValueControl & {readonly nth: number} {
+  const kind = readScalar(bridge, 'control_kind');
+  const options = readDecoded(bridge.get('control_options').toJs(), 'control options');
   const parsed = v.safeParse(nativeValueControlsSchema, [
     {
-      kind: readScalar(bridge, 'control_kind'),
+      kind,
       id: readScalar(bridge, 'control_id'),
-      options: readDecoded(bridge.get('control_options').toJs(), 'control options')
+      options,
+      ...readChartSource(bridge, kind, options)
     }
   ]);
   if (!parsed.success) {
@@ -168,6 +195,13 @@ function readControlCall(bridge: RWorkerEnvironment): NativeValueControl & {read
     throw new TypeError('This R control bridge has an invalid nth.');
   }
   return {...parsed.output[0], nth};
+}
+
+function readChartSource(bridge: RWorkerEnvironment, kind: unknown, options: unknown) {
+  if (kind !== 'chartPick' || Object.hasOwn(options as object, 'axes')) {
+    return {};
+  }
+  return {source: readDecoded(bridge.get('chart_source').toJs(), 'chart source')};
 }
 
 /** @sideEffect Replaces the last run's controls on a new run's first control. */
@@ -355,6 +389,7 @@ function checkReplacement(previous: Body, owner: Owner): void {
 
 /** @sideEffect Ends the matching body's selection scope. */
 function endBody(owner: Owner): void {
+  clearRunControls(owner);
   const body = state.body;
   if (body === undefined) {
     state.body = {owner, scope: undefined, phase: 'ended'};
@@ -365,6 +400,13 @@ function endBody(owner: Owner): void {
     throw new Error('This R table cleanup belongs to a different or stale cell body.');
   }
   discardBody(body);
+}
+
+/** @sideEffect Releases the matching run's captured control source. */
+function clearRunControls(owner: Owner): void {
+  if (state.controls !== undefined && checkSameOwner(state.controls.owner, owner)) {
+    state.controls = undefined;
+  }
 }
 
 function readDecoded(node: RJsNode, field: string): unknown {
@@ -432,6 +474,27 @@ function writeStartScalar(value: unknown): NativeScalar {
     return value as NativeScalar;
   }
   throw new TypeError('A control started at a value R reads as no plain scalar.');
+}
+
+function writeNativeValue(value: unknown): NativeList | NativeScalar {
+  if (checkIsNativeScalar(value)) {
+    return value as NativeScalar;
+  }
+  if (Array.isArray(value)) {
+    return list(value.map(writeNativeValue));
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value);
+    return list(
+      entries.map(([, item]) => writeNativeValue(item)),
+      entries.map(([name]) => name)
+    );
+  }
+  throw new TypeError('A chart pick contains a value R cannot read.');
+}
+
+function checkIsNativeScalar(value: unknown): value is NativeScalar {
+  return value === null || value === undefined || SCALAR_TYPES.includes(typeof value);
 }
 
 /** Explicit native list nodes keep empty arrays and raw names out of data.frame inference. */

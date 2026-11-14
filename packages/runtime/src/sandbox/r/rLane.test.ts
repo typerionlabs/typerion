@@ -1458,9 +1458,79 @@ typerion::chart(widget)`
             `widget <- ggplotly(ggplot2::ggplot(data.frame(x=c(1,2), y=c(3,4)), ggplot2::aes(x,y)) + ggplot2::geom_point(colour="black"))\n` +
             nativePaint +
             'typerion::chart(widget)'
+        },
+        {
+          name: 'pickedPie',
+          language: 'r',
+          packages,
+          source:
+            imports +
+            `
+picked <- typerion::chart(plot_ly(labels = c("A", "B"), values = c(2, 3), type = "pie"), pick = "points")
+stopifnot(is.data.frame(picked$rows), nrow(picked$rows) == 0,
+  identical(names(picked$rows), c("Label", "Value")), is.character(picked$rows$Label),
+  is.numeric(picked$rows$Value), !picked$is_picked)
+#' @export
+emptyRows <- nrow(picked$rows)
+`
+        },
+        {
+          name: 'pickedPoint',
+          language: 'r',
+          packages,
+          source:
+            imports +
+            `
+picked <- typerion::chart(plot_ly(x = c(1, 2), y = c(3, 4), type = "scatter", mode = "markers"), pick = "point")
+stopifnot(!picked$is_picked, is.null(picked$row), is.null(picked$x), !any(picked$contains(c(1, 2))))
+#' @export
+initiallyPicked <- picked$is_picked
+`
+        },
+        {
+          name: 'mixedPoint',
+          language: 'r',
+          packages,
+          source:
+            imports +
+            `
+widget <- plot_ly()
+widget <- add_trace(widget, x = c(1, 2), y = c(3, 4), type = "scatter", mode = "markers", name = "numbers")
+widget <- add_trace(widget, x = c("A", "B"), y = c(5, 6), type = "scatter", mode = "markers", name = "letters")
+picked <- typerion::chart(widget, pick = "point")
+#' @export
+cellType <- if (picked$is_picked) paste(typeof(picked$x), typeof(picked$row$x), picked$x) else "empty"
+`
+        },
+        {
+          name: 'failedPoint',
+          language: 'r',
+          packages,
+          source:
+            imports +
+            `
+typerion::chart(plot_ly(x = c(1, 2), y = c(3, 4), type = "scatter", mode = "markers"), pick = "point")
+stop("after capture")
+`
         }
       ]);
 
+      expect(readExports(results.find(result => result.name === 'pickedPie'))).toContainEqual([
+        'emptyRows',
+        '0'
+      ]);
+      expect(readExports(results.find(result => result.name === 'pickedPoint'))).toContainEqual([
+        'initiallyPicked',
+        'false'
+      ]);
+      let binding = readMixedBinding(readPlotlyDisplay(results, 'mixedPoint'));
+      binding = await moveMixedPoint(runtime, binding, 0, '"double double 1"');
+      await moveMixedPoint(runtime, binding, 2, '"character character A"');
+      expect(results.find(result => result.name === 'failedPoint')).toMatchObject({
+        type: 'cell-failed',
+        error: expect.stringContaining('after capture'),
+        controls: [{kind: 'chartPick'}]
+      });
       for (const [name, columns, rows] of [
         [
           'pie',
@@ -1518,38 +1588,6 @@ typerion::chart(widget)`
         await expectPlotlyPoints(runtime, results, name, points);
       }
       expectPlotlyColors(results);
-    },
-    WEBR_PACKAGES_TIMEOUT_MS
-  );
-
-  test(
-    'refuse incompatible native pick options and coordinates with an alternative',
-    async () => {
-      const {results} = await runShared([
-        {name: 'placed', language: 'r', source: 'typerion::chart(plot(1:3), "Rain")'},
-        {name: 'unknown', language: 'r', source: 'typerion::chart(plot(1:3), brush = "x")'},
-        {name: 'invalid', language: 'r', source: 'typerion::chart(plot(1:3), pick = "z")'},
-        {name: 'label', language: 'r', source: 'typerion::chart(plot(1:3), label = "Picked")'},
-        {
-          name: 'polar',
-          language: 'r',
-          source:
-            'library(ggplot2)\ntyperion::chart(ggplot(data.frame(x=1:3, y=1:3), aes(x,y)) + geom_point() + coord_polar(), pick = "x")'
-        },
-        {
-          name: 'widget',
-          language: 'r',
-          source: 'typerion::chart(plotly::plot_ly(x = 1:3, y = 1:3), pick = "x")'
-        }
-      ]);
-      expect(readFailure(results, 'placed')).toContain('each option by name');
-      expect(readFailure(results, 'unknown')).toContain(
-        'Its options are alt, width, height, pick and label.'
-      );
-      expect(readFailure(results, 'invalid')).toContain("This native axis pick must be 'x', 'y' or 'xy'.");
-      expect(readFailure(results, 'label')).toContain("chart's label requires a pick.");
-      expect(readFailure(results, 'polar')).toContain('without pick');
-      expect(readFailure(results, 'widget')).toContain('base R, ggplot or lattice');
     },
     WEBR_PACKAGES_TIMEOUT_MS
   );
@@ -2075,4 +2113,35 @@ function readError(result: CellResult | undefined): string {
     throw new Error(`The cell didn't fail: ${JSON.stringify(result)}`);
   }
   return result.error;
+}
+
+function readMixedBinding(display: ReturnType<typeof readPlotlyDisplay>) {
+  if (display.pick === undefined) {
+    throw new Error('The mixed Plotly chart lost its authored binding.');
+  }
+  return display.pick;
+}
+
+/** @sideEffect Moves an authored pick and waits for R's native row projection. */
+async function moveMixedPoint(
+  runtime: Runtime,
+  binding: ReturnType<typeof readMixedBinding>,
+  index: number,
+  expected: string
+): Promise<ReturnType<typeof readMixedBinding>> {
+  const moved = runtime.waitFor(
+    message =>
+      message.type === 'cell-finished' &&
+      message.name === 'mixedPoint' &&
+      readExport(message, 'mixedPoint', 'cellType') === expected
+  );
+  runtime.host.setControl('mixedPoint', binding.controlId, {
+    bindingId: binding.bindingId,
+    pick: [{kind: 'point', point: {series: 0, index}}]
+  });
+  const result = readCellResult(await moved);
+  if (result === undefined) {
+    throw new Error('The mixed Plotly rerun did not finish.');
+  }
+  return readMixedBinding(readPlotlyDisplay([result], 'mixedPoint'));
 }

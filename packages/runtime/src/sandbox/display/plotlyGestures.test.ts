@@ -105,7 +105,8 @@ describe('Plotly cooperative gestures', () => {
         axes: [{kind: 'number', channel: 'x', title: 'x', extent: [0, 10]}]
       },
       '#ff0000',
-      report
+      report,
+      undefined
     );
     const started = createGate();
     const onMouseDown = (): void => started.resolve();

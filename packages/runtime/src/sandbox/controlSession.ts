@@ -27,6 +27,8 @@ import {MAX_CONTROLS} from '#/schemas/limits.ts';
  * Types.
  */
 
+type NativeChartFactory = NonNullable<Parameters<ControlSession['acceptNative']>[3]>;
+
 export type ControlSession = {
   readonly placer: ControlPlacer;
   /** @sideEffect Closes authored control calls while preparation may continue. */
@@ -46,7 +48,8 @@ export type ControlSession = {
   readonly acceptNative: (
     files: readonly NativeFileControl[],
     values?: readonly NativeValueControl[],
-    chartBindingId?: string
+    chartBindingId?: string,
+    chart?: (call: Extract<NativeValueControl, {readonly kind: 'chartPick'}>, placer: ControlPlacer) => void
   ) => void;
   /**
    * Each control as the host draws it after the body. An unlabeled control takes its export's kept
@@ -153,9 +156,11 @@ export function createControlSession(
   };
 
   const makeNativeValue = (
-    {kind, id, options}: NativeValueControl,
-    chartBindingId: string | undefined
+    call: NativeValueControl,
+    chartBindingId: string | undefined,
+    chart: NativeChartFactory | undefined
   ): void => {
+    const {id} = call;
     const nativePlacer: ControlPlacer = {
       claim: (claimedKind, label) => {
         const occurrence = records.filter(record => record.label === label).length;
@@ -168,11 +173,18 @@ export function createControlSession(
       },
       add: placer.add
     };
-    if (kind === 'chartPick') {
-      makeNativeChartPick(nativePlacer, options, chartBindingId);
-    } else {
-      makeControl(createControls(nativePlacer), kind, options);
+    if (call.kind === 'chartPick') {
+      if ('source' in call) {
+        if (chart === undefined) {
+          throw new Error('A native chart pick needs its current figure source.');
+        }
+        chart(call, nativePlacer);
+      } else {
+        makeNativeChartPick(nativePlacer, call.options, chartBindingId);
+      }
+      return;
     }
+    makeControl(createControls(nativePlacer), call.kind, call.options);
   };
 
   return {
@@ -188,7 +200,7 @@ export function createControlSession(
         exportName: entry.exportName,
         value: entry.move ?? entry.value
       })),
-    acceptNative: (files, values = [], chartBindingId) => {
+    acceptNative: (files, values = [], chartBindingId, chart) => {
       if (!state.isNativePending || records.length !== 0) {
         throw new Error('A native body admits its controls exactly once.');
       }
@@ -200,7 +212,7 @@ export function createControlSession(
           throw new Error('Native controls must retain their actual call order.');
         }
         if (descriptor.kind !== 'file') {
-          makeNativeValue(descriptor, chartBindingId);
+          makeNativeValue(descriptor, chartBindingId, chart);
           continue;
         }
         const entry = entries.find(
@@ -380,7 +392,7 @@ export function makeControl(
   options: Readonly<Record<string, unknown>>
 ): unknown {
   if (kind === 'chartPick') {
-    throw new TypeError('A chart pick needs its plotted axes. Use makeNativeChartPick.');
+    throw new TypeError('A native chart pick needs its plotted axes or captured figure source.');
   }
   // Each control checks its own options at run time, as it does for a TypeScript cell's.
   return (controls[kind] as (given: unknown) => unknown)(options);

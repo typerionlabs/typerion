@@ -179,6 +179,69 @@ describe('Plotly hover', () => {
     }
   });
 
+  test('geographic marks keep original row indices and projected screen positions across missing coordinates', async () => {
+    const data = [{type: 'scattergeo', mode: 'markers', lon: [-100, null, 10], lat: [40, null, 50]}];
+    const layout = {width: 400, height: 300, geo: {visible: false}};
+    const library = await loadPlotly(data, '4.1.1');
+    const element = document.createElement('div');
+    document.body.append(element);
+    const plot = await library.react(element, data, layout, {displayModeBar: false, responsive: false});
+    try {
+      const marks = readPlotlyMarks(plot, {templates: [], layout});
+      expect(marks.map(mark => mark.point)).toEqual([
+        {series: 0, index: 0},
+        {series: 0, index: 2}
+      ]);
+      expect(marks.map(mark => mark.lines)).toEqual([
+        ['Longitude: -100', 'Latitude: 40'],
+        ['Longitude: 10', 'Latitude: 50']
+      ]);
+      const points = plot.querySelectorAll('.scattergeo .point');
+      for (const [index, mark] of marks.entries()) {
+        const box = points[index].getBoundingClientRect();
+        expect(mark.x).toBeCloseTo(box.left + box.width / 2, 0);
+        expect(mark.y).toBeCloseTo(box.top + box.height / 2, 0);
+      }
+    } finally {
+      library.purge(plot);
+      plot.remove();
+    }
+  });
+
+  test('hierarchy marks use input indices across traces and exclude the synthetic root', async () => {
+    const data = [
+      {
+        type: 'treemap',
+        labels: ['Small', 'Large'],
+        parents: ['', ''],
+        values: [1, 5],
+        domain: {x: [0, 0.45]}
+      },
+      {
+        type: 'treemap',
+        labels: ['Second', 'Child'],
+        parents: ['', 'Second'],
+        values: [3, 2],
+        domain: {x: [0.55, 1]}
+      }
+    ];
+    const layout = {width: 600, height: 300};
+    const library = await loadPlotly(data, '4.1.1');
+    const element = document.createElement('div');
+    document.body.append(element);
+    const plot = await library.react(element, data, layout, {displayModeBar: false, responsive: false});
+    try {
+      const marks = readPlotlyMarks(plot, {templates: [], layout});
+      expect(marks).toHaveLength(4);
+      expect(marks.find(mark => mark.lines.includes('Name: Small'))?.point).toEqual({series: 0, index: 0});
+      expect(marks.find(mark => mark.lines.includes('Name: Large'))?.point).toEqual({series: 0, index: 1});
+      expect(marks.find(mark => mark.lines.includes('Name: Child'))?.point).toEqual({series: 1, index: 1});
+    } finally {
+      library.purge(plot);
+      plot.remove();
+    }
+  });
+
   test('Sankey links expose their actual source, target, and value', async () => {
     const data = [
       {type: 'sankey', node: {label: ['Coal', 'Power']}, link: {source: [0], target: [1], value: [7]}}

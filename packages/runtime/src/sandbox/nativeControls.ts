@@ -5,13 +5,22 @@
  * control's.
  */
 
+import type {ResultColumn} from '@typerionlabs/format';
+import * as v from 'valibot';
+
 import {formatWallClock} from '#/lib/calendar.ts';
+import {createChartPick} from '#/sandbox/chartSelection.ts';
 import {createControls} from '#/sandbox/controls.ts';
 import type {ControlPlacer, ControlRecord} from '#/sandbox/controls.ts';
 import {listKeptStarts, makeControl} from '#/sandbox/controlSession.ts';
+import {prepareNativeChart} from '#/sandbox/nativeChart.ts';
+import type {NativeChart} from '#/sandbox/nativeChart.ts';
 import {makeNativeChartPick} from '#/sandbox/nativeChartPick.ts';
 import {readPickData} from '#/sandbox/pickValue.ts';
+import type {PickData} from '#/sandbox/pickValue.ts';
 import {untrack} from '#/sandbox/signals.ts';
+import {chartPickValueSchema} from '#/schemas/chartPicks.ts';
+import type {ChartPickAxis, ChartPickPart} from '#/schemas/chartPicks.ts';
 import type {ControlSnapshot, NativeValueControl} from '#/schemas/controls.ts';
 
 /*
@@ -30,7 +39,18 @@ export type NativeStart =
       readonly timeZone: string;
       readonly wallClock: string;
     }
-  | {readonly kind: Exclude<ControlRecord['kind'], 'datetime'>; readonly value: unknown};
+  | {
+      readonly kind: 'chartPick';
+      readonly value:
+        | {
+            readonly pick: readonly ChartPickPart[];
+            readonly columns: readonly ResultColumn[];
+            readonly axes: readonly ChartPickAxis[];
+          }
+        | PickData
+        | undefined;
+    }
+  | {readonly kind: Exclude<ControlRecord['kind'], 'datetime' | 'chartPick'>; readonly value: unknown};
 
 export type NativeControls = {
   /**
@@ -46,42 +66,87 @@ export type NativeControls = {
   ) => NativeStart;
   /** Each control made, in call order, for the runtime to make again. */
   readonly calls: () => readonly NativeValueControl[];
+  /** The one captured native chart. Figure and backing stay out of the control call list. */
+  readonly readChart: () => Pick<NativeChart, 'display' | 'table'> | undefined;
 };
 
 /** One run's controls, from the controls the cell kept from its last run. */
 export function createNativeControls(kept: readonly ControlSnapshot[]): NativeControls {
   const calls: NativeValueControl[] = [];
+  let chart: NativeChart | undefined;
   return {
     make: (kind, id, nth, options) => {
-      const made: {record: ControlRecord | undefined} = {record: undefined};
-      const placer: ControlPlacer = {
-        claim: (claimedKind, label) => ({
-          id,
-          starts: listKeptStarts(kept, claimedKind, label, label === undefined ? id : nth),
-          isBodyOpen: () => true
-        }),
-        add: record => {
-          made.record = record;
+      const placement = createNativePlacement(kept, id, nth);
+      if (kind === 'chartPick' && 'figure' in options) {
+        if (chart !== undefined) {
+          throw new Error('A native body binds one chart. Put another chart in its own cell.');
         }
-      };
+        const captured = prepareNativeChart(id, options);
+        const binding = createChartPick({
+          placer: placement.placer,
+          bindingId: 'native-start',
+          source: captured.source,
+          options: captured.call.options,
+          isCurrent: () => true
+        });
+        try {
+          const start = readChartStart(placement.read(), captured.columns);
+          chart = captured;
+          calls.push(captured.call);
+          return start;
+        } finally {
+          binding.dispose();
+        }
+      }
       if (kind === 'chartPick') {
-        makeNativeChartPick(placer, options);
+        makeNativeChartPick(placement.placer, options);
       } else {
-        makeControl(createControls(placer), kind, options);
+        makeControl(createControls(placement.placer), kind, options);
       }
-      if (made.record === undefined) {
-        throw new Error(`${kind} made no control.`);
-      }
+      const record = placement.read();
       calls.push({kind, id, options});
-      return readStart(made.record, options);
+      return readStart(record, options);
     },
-    calls: () => calls
+    calls: () => calls,
+    readChart: () => (chart === undefined ? undefined : {display: chart.display, table: chart.table})
   };
 }
 
 /*
  * Helpers.
  */
+
+function createNativePlacement(kept: readonly ControlSnapshot[], id: number, nth: number) {
+  let made: ControlRecord | undefined;
+  const placer: ControlPlacer = {
+    claim: (kind, label) => ({
+      id,
+      starts: listKeptStarts(kept, kind, label, label === undefined ? id : nth),
+      isBodyOpen: () => true
+    }),
+    add: record => {
+      made = record;
+    }
+  };
+  return {
+    placer,
+    read: (): ControlRecord => {
+      if (made === undefined) {
+        throw new Error('The native control registered no record.');
+      }
+      return made;
+    }
+  };
+}
+
+function readChartStart(record: ControlRecord, columns: readonly ResultColumn[]): NativeStart {
+  const shown = record.describe(record.label);
+  const value = record.keep();
+  if (shown.kind !== 'chartPick' || !v.is(chartPickValueSchema, value)) {
+    throw new Error('The native chart registered no canonical pick.');
+  }
+  return {kind: 'chartPick', value: {pick: value.pick, columns, axes: shown.axes}};
+}
 
 function readStart(record: ControlRecord, options: Readonly<Record<string, unknown>>): NativeStart {
   if (record.kind === 'datetime') {

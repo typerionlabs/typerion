@@ -2,6 +2,7 @@ import {PALETTE} from '@typerionlabs/ui/palette';
 import * as v from 'valibot';
 
 import {attachHover, sortMarks} from '#/sandbox/display/chartHover.ts';
+import type {ChartHover, HoverMark} from '#/sandbox/display/chartHover.ts';
 import type {ChartPicking} from '#/sandbox/display/chartPicking.ts';
 import {attachPlotlyGestures} from '#/sandbox/display/plotlyGestures.ts';
 import {computePlotlyLines, readPlotlyMarks} from '#/sandbox/display/plotlyHover.ts';
@@ -24,6 +25,8 @@ import {
 import type {ChartLook, PlotlyLayout} from '#/sandbox/display/plotlyModel.ts';
 import {attachPlotlyPicking} from '#/sandbox/display/plotlyPicking.ts';
 import type {PlottedElement} from '#/sandbox/display/plotlyPicking.ts';
+import {createPlotlyPointIdentity} from '#/sandbox/display/plotlyPointIdentity.ts';
+import type {PlotlyPointIdentity} from '#/sandbox/display/plotlyPointIdentity.ts';
 import {followPlotlyZoom} from '#/sandbox/display/plotlyZoom.ts';
 import {attachPointPicking} from '#/sandbox/display/pointPicking.ts';
 import {checkIsNarrow} from '#/sandbox/display/vegaDisplay.ts';
@@ -87,6 +90,14 @@ export async function showPlotly(
   {picking, zoom}: FigureInteractions
 ): Promise<PlotlyDrawing | undefined> {
   const figure = parseFigure(display.figureJson);
+  const channels = picking?.binding.channels ?? [];
+  const identity =
+    channels.includes('point') || channels.includes('points')
+      ? createPlotlyPointIdentity(figure.data)
+      : undefined;
+  if (identity !== undefined && display.data !== undefined && identity.rowCount !== display.data.rowCount) {
+    throw new Error('The Plotly point source does not match the backing row count.');
+  }
   const plotly = await loadPlotly(figure.data, display.plotlyVersion);
   if (!isCurrent()) {
     return undefined;
@@ -127,18 +138,10 @@ export async function showPlotly(
       return;
     }
     isReleased = true;
-    let failure: {readonly error: unknown} | undefined;
-    for (let index = disposers.length - 1; index >= 0; index -= 1) {
-      try {
-        disposers[index]?.();
-      } catch (error) {
-        failure ??= {error};
-      }
-    }
-    disposers.length = 0;
-    holder.remove();
-    if (failure !== undefined) {
-      throw failure.error;
+    try {
+      releasePlotlyListeners(disposers);
+    } finally {
+      holder.remove();
     }
   };
   try {
@@ -150,7 +153,8 @@ export async function showPlotly(
     }
     delete holder.dataset.layingOut;
     const naming = {templates, layout: readAuthoredLayout(layout)};
-    const readMarks = () => sortMarks(readPlotlyMarks(drawn, naming));
+    const readMarks = () =>
+      sortMarks(readPlotlyMarks(drawn, naming).map(mark => flattenMark(mark, identity)));
     const hover = attachHover(root, readMarks, 'library', name);
     disposers.push(() => hover.dispose());
     const listeners = new AbortController();
@@ -166,12 +170,12 @@ export async function showPlotly(
     const onHover = (event: HoverEvent | undefined): void => {
       const point = event?.points?.[0];
       const at = event?.event;
-      if (point !== undefined && at !== undefined) {
+      if (!isReleased && point !== undefined && at !== undefined) {
         hover.hover(computePlotlyLines(drawn, point, naming), {x: at.clientX, y: at.clientY});
       }
     };
     const onUnhover = (): void => {
-      if (!press.isFinger) {
+      if (!isReleased && !press.isFinger) {
         hover.hover(undefined);
       }
     };
@@ -181,22 +185,25 @@ export async function showPlotly(
     disposers.push(() => drawn.removeListener('plotly_unhover', onUnhover));
     if (picking !== undefined) {
       const controllers: ChartPicking[] = [];
-      const channels = picking.binding.channels;
-      if (!channels.includes('point')) {
-        const native = attachPlotlyPicking(drawn, plotly, picking.binding, look.accent, picking.onPick);
-        controllers.push(native);
-        disposers.push(() => native.dispose());
-      }
-      if (channels.includes('point') || channels.includes('points')) {
-        let mode: 'one' | 'many' = 'one';
-        if (channels.includes('points')) {
-          mode = 'many';
-        }
-        const points = attachPointPicking(root, readMarks, hover, picking.onPick, mode, picking.binding.axes);
+      const native = attachPlotlyPicking(
+        drawn,
+        plotly,
+        picking.binding,
+        look.accent,
+        picking.onPick,
+        identity
+      );
+      controllers.push(native);
+      disposers.push(() => native.dispose());
+      const points = attachPointSelection(root, readMarks, hover, picking);
+      if (points !== undefined) {
         controllers.push(points);
         disposers.push(() => points.dispose());
       }
       picking.onReady(parts => {
+        if (isReleased) {
+          return;
+        }
         for (const controller of controllers) {
           controller.show(parts);
         }
@@ -228,6 +235,49 @@ export async function showPlotly(
 /*
  * Helpers.
  */
+
+/** @sideEffect Releases every graph resource even if one teardown fails. */
+function releasePlotlyListeners(disposers: (() => void)[]): void {
+  let failure: {readonly error: unknown} | undefined;
+  for (let index = disposers.length - 1; index >= 0; index -= 1) {
+    try {
+      disposers[index]?.();
+    } catch (error) {
+      failure ??= {error};
+    }
+  }
+  disposers.length = 0;
+  if (failure !== undefined) {
+    throw failure.error;
+  }
+}
+
+function flattenMark(mark: HoverMark, identity: PlotlyPointIdentity | undefined): HoverMark {
+  if (identity === undefined || mark.point === undefined) {
+    return mark;
+  }
+  const point = identity.toFlat(mark.point);
+  if (point === undefined) {
+    const {point: _point, ...unpickable} = mark;
+    return unpickable;
+  }
+  return {...mark, point};
+}
+
+/** @sideEffect Attaches mark gestures when the authored pick selects points. */
+function attachPointSelection(
+  root: HTMLElement,
+  readMarks: () => readonly HoverMark[],
+  hover: ChartHover,
+  picking: FigurePicking
+): ChartPicking | undefined {
+  const channels = picking.binding.channels;
+  if (!channels.includes('point') && !channels.includes('points')) {
+    return undefined;
+  }
+  const mode = channels.includes('points') ? 'many' : 'one';
+  return attachPointPicking(root, readMarks, hover, picking.onPick, mode, picking.binding.axes);
+}
 
 function parseFigure(figureJson: string): v.InferOutput<typeof figureSchema> {
   const raw: unknown = JSON.parse(figureJson);

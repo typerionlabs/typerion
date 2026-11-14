@@ -443,6 +443,16 @@ describe('native Python diagnostics', () => {
     ]);
   });
 
+  it('offers point-set rows on a Plotly chart pick', async () => {
+    const checker = await readChecker();
+    const source = 'from typerion.view import chart\npicked = chart(object(), pick="points")\npicked.ro';
+    const completions = complete(checker, notebookOf([pythonCell('figure', source)]), 'figure');
+    expect(
+      completions.items.map(item => item.label),
+      describeOffers(completions.items)
+    ).toContain('rows');
+  });
+
   it('types svg from typerion.view as taking markup text', async () => {
     const checker = await readChecker();
     const cells = [pythonCell('sketch', 'from typerion.view import svg\nsvg("<svg></svg>")\nsvg(3)\n')];

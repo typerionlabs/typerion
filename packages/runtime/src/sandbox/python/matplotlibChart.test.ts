@@ -629,58 +629,81 @@ chart(figure)`
           language: 'python',
           packages,
           source: imports + `chart(go.Figure(go.Pie(labels=['A'], values=[1])), zoom=True)`
+        },
+        {
+          name: 'picked-point',
+          language: 'python',
+          packages,
+          source:
+            imports +
+            `selection = chart(go.Figure(go.Pie(labels=['A', 'B'], values=[2, 3])), pick='point')
+__all__ = ['selection']`
+        },
+        {
+          name: 'picked-points',
+          language: 'python',
+          packages,
+          source:
+            imports +
+            `selection = chart(go.Figure(go.Scatter(x=[1, 2], y=[3, 4])), pick='points')
+__all__ = ['selection']`
+        },
+        {
+          name: 'picked-tree',
+          language: 'python',
+          packages,
+          source:
+            imports +
+            `selection = chart(go.Figure(go.Treemap(labels=['North', 'South'], parents=['', ''], values=[2, 3])), pick='points')
+__all__ = ['selection']`
+        },
+        {
+          name: 'picked-geo',
+          language: 'python',
+          packages,
+          source:
+            imports +
+            `selection = chart(go.Figure(go.Scattergeo(lon=[-100, 10], lat=[40, 50])), pick='point')
+__all__ = ['selection']`
+        },
+        {
+          name: 'pick-consumer',
+          language: 'python',
+          source: `from cell.picked_point import selection as point
+from cell.picked_points import selection as points
+initial = [point.is_picked, point.row, point.x, point.contains(1), points.is_picked, points.rows]
+__all__ = ['initial']`
+        },
+        {
+          name: 'pick3dRefused',
+          language: 'python',
+          packages,
+          source: imports + `chart(go.Figure(go.Scatter3d(x=[1], y=[2], z=[3])), pick='point')`
+        },
+        {
+          name: 'labelRefused',
+          language: 'python',
+          packages,
+          source: imports + `chart(go.Figure(go.Pie(labels=['A'], values=[1])), label='Choice')`
         }
       ]);
-      for (const [name, columns, rows] of [
+      await expectPlotlyBacking(runtime);
+      for (const [name, rows] of [
         [
-          'pie',
-          ['Label', 'Value'],
+          'picked-tree',
           [
-            ['A', '2'],
-            ['B', '3']
+            ['North', '', '2', ''],
+            ['South', '', '3', '']
           ]
         ],
         [
-          'sankey',
-          ['From', 'To', 'Value'],
+          'picked-geo',
           [
-            ['A', 'B', '4'],
-            ['B', 'C', '7']
-          ]
-        ],
-        [
-          'scatter3d',
-          ['x', 'y', 'z'],
-          [
-            ['2025-01-01', '3', '5'],
-            ['2025-01-02', '4', '6']
-          ]
-        ],
-        [
-          'subplot',
-          ['Second X', 'Second Y'],
-          [
-            ['1', '3'],
-            ['2', '4']
-          ]
-        ],
-        [
-          'scene2',
-          ['Scene X', 'Scene Y', 'Scene Z'],
-          [
-            ['1', '3', '5'],
-            ['2', '4', '6']
+            ['-100', '40', ''],
+            ['10', '50', '']
           ]
         ]
       ] as const) {
-        const display = readFinished(runtime, name).display;
-        if (display?.kind !== 'plotly' || display.data === undefined) {
-          throw new Error(
-            `${name} did not publish its table backing: ${JSON.stringify(display, ['kind', 'dataError'])}`
-          );
-        }
-        expect(display.data.columns.map(column => column.name)).toEqual(columns);
-        expect(display.data.rowCount).toBe(2);
         expect(await runtime.host.queryTable(name, {...RUNTIME_RECEIPT_QUERY, pageSize: 10})).toMatchObject({
           rows,
           rowCount: 2
@@ -692,6 +715,15 @@ chart(figure)`
         type: 'cell-failed',
         name: 'zoomRefused'
       });
+      expect(readExport(readFinished(runtime, 'pick-consumer'), 'pick-consumer', 'initial')).toBe(
+        '[false, null, null, false, false, []]'
+      );
+      for (const name of ['pick3dRefused', 'labelRefused']) {
+        expect(runtime.messages.findLast(message => readCellResult(message)?.name === name)).toMatchObject({
+          type: 'cell-failed',
+          name
+        });
+      }
     },
     PYODIDE_PACKAGES_TEST_TIMEOUT_MS
   );
@@ -1721,4 +1753,63 @@ ax = figure.add_subplot()
 ${plotting}
 chart(figure)`
   } as const;
+}
+
+/** @sideEffect Queries each native figure's complete table. */
+async function expectPlotlyBacking(runtime: Runtime): Promise<void> {
+  for (const [name, columns, rows] of [
+    [
+      'pie',
+      ['Label', 'Value'],
+      [
+        ['A', '2'],
+        ['B', '3']
+      ]
+    ],
+    [
+      'sankey',
+      ['From', 'To', 'Value'],
+      [
+        ['A', 'B', '4'],
+        ['B', 'C', '7']
+      ]
+    ],
+    [
+      'scatter3d',
+      ['x', 'y', 'z'],
+      [
+        ['2025-01-01', '3', '5'],
+        ['2025-01-02', '4', '6']
+      ]
+    ],
+    [
+      'subplot',
+      ['Second X', 'Second Y'],
+      [
+        ['1', '3'],
+        ['2', '4']
+      ]
+    ],
+    [
+      'scene2',
+      ['Scene X', 'Scene Y', 'Scene Z'],
+      [
+        ['1', '3', '5'],
+        ['2', '4', '6']
+      ]
+    ]
+  ] as const) {
+    const display = readFinished(runtime, name).display;
+    if (display?.kind !== 'plotly' || display.data === undefined) {
+      throw new Error(
+        `${name} did not publish its table backing: ${JSON.stringify(display, ['kind', 'dataError'])}`
+      );
+    }
+    expect(display.data.columns.map(column => column.name)).toEqual(columns);
+    expect(display.data.rowCount).toBe(2);
+    expect(await runtime.host.queryTable(name, {...RUNTIME_RECEIPT_QUERY, pageSize: 10})).toMatchObject({
+      rows,
+      rowCount: 2
+    });
+  }
 }

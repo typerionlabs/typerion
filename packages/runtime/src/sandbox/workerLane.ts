@@ -9,6 +9,8 @@ import * as v from 'valibot';
 
 import {readControlSignal} from '#/sandbox/controls.ts';
 import type {NamedDataFile, NamedDataFiles} from '#/sandbox/dataFiles.ts';
+import {readNativeChart} from '#/sandbox/nativeChart.ts';
+import type {NativeChart} from '#/sandbox/nativeChart.ts';
 import {collectPickReferences, restorePickReply} from '#/sandbox/pickTransport.ts';
 import type {PickReference} from '#/sandbox/pickTransport.ts';
 import {captureReaderValue} from '#/sandbox/readerFiles.ts';
@@ -102,11 +104,16 @@ export type LaneResult = (
       readonly exports: Readonly<Record<string, unknown>>;
       /** Each shared name that stays the lane's code, such as a function, by its type there. */
       readonly code: Readonly<Record<string, string>>;
-      display?: FigureValue;
-      table?: NativeTable;
     }
   | {readonly kind: 'failed'; readonly error: string; readonly package?: MissingPackage}
-) & {fileControls?: readonly NativeFileControl[]; valueControls?: readonly NativeValueControl[]};
+) & {
+  display?: FigureValue;
+  table?: NativeTable;
+  fileControls?: readonly NativeFileControl[];
+  valueControls?: readonly NativeValueControl[];
+  /** Captured in the host after wire validation, never a Worker reply field. */
+  chart?: NativeChart;
+};
 
 export type Lane = {
   readonly run: (request: Omit<LaneRunRequest, 'id'>) => Promise<LaneResult>;
@@ -362,7 +369,11 @@ export function createWorkerLane<
   };
 
   const settle = (id: number, result: LaneResult): void => {
-    pending.get(id)?.resolve(result);
+    const waiting = pending.get(id);
+    if (waiting === undefined) {
+      return;
+    }
+    waiting.resolve(normalizeNativeChart(result));
     pending.delete(id);
     ledgerByRun.delete(id);
   };
@@ -459,12 +470,29 @@ export function createWorkerLane<
       },
       'chart-redrawn': ({id, redraw, error}) => answerRedraw(id, redraw, error),
       'r-answered': ({id, answer}) => answerQuestion(id, answer),
-      failed: ({id, error, isFatal, fileControls, valueControls, package: missingPackage}) => {
+      failed: ({
+        id,
+        error,
+        isFatal,
+        fileControls,
+        valueControls,
+        display,
+        table,
+        package: missingPackage
+      }) => {
         if (isFatal) {
           end(worker, error);
           return;
         }
-        settle(id, {kind: 'failed', error, fileControls, valueControls, package: missingPackage});
+        settle(id, {
+          kind: 'failed',
+          error,
+          fileControls,
+          valueControls,
+          display,
+          table,
+          package: missingPackage
+        });
       },
       fatal: ({error}) => end(worker, error)
     };
@@ -905,6 +933,8 @@ function createReplySchema(sharedNamePattern: RegExp) {
       isFatal: v.boolean(),
       fileControls: v.optional(nativeFileControlsSchema),
       valueControls: v.optional(nativeValueControlsSchema),
+      display: v.optional(figureValueSchema),
+      table: v.optional(nativeTableSchema),
       package: v.optional(missingPackageSchema)
     }),
     /** The language failed past recovery from an error no code caught, as one a cell's task threw. */
@@ -984,4 +1014,41 @@ function findSentRedraw(
     }
   }
   return undefined;
+}
+
+/** @sideEffect Captures a native chart's complete backing in the host. */
+function normalizeNativeChart(result: LaneResult): LaneResult {
+  validateNativeDisplayAuthority(result.display);
+  const chartCall = readNativeChartCall(result.valueControls ?? []);
+  if (chartCall === undefined) {
+    if (result.kind === 'failed' && (result.display !== undefined || result.table !== undefined)) {
+      throw new TypeError('A failed native body retains figure source only for its actual chart pick call.');
+    }
+    return result;
+  }
+  const chart = readNativeChart(chartCall, result.display, result.table);
+  return {...result, display: chart.display, table: chart.table, chart};
+}
+
+function readNativeChartCall(calls: readonly NativeValueControl[]): NativeChart['call'] | undefined {
+  let chartCall: NativeChart['call'] | undefined;
+  for (const call of calls) {
+    if (call.kind !== 'chartPick' || !('source' in call)) {
+      continue;
+    }
+    if (chartCall !== undefined) {
+      throw new TypeError('A native body binds one chart. Put another chart in its own cell.');
+    }
+    chartCall = call;
+  }
+  return chartCall;
+}
+
+function validateNativeDisplayAuthority(display: FigureValue | undefined): void {
+  if (display === undefined) {
+    return;
+  }
+  if (display.pick !== undefined || display.data !== undefined) {
+    throw new TypeError('Native figure picks and displayed backing are assigned by the runtime.');
+  }
 }

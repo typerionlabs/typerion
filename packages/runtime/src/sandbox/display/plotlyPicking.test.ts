@@ -2,6 +2,7 @@ import {describe, expect, test, vi} from 'vite-plus/test';
 
 import {loadPlotly} from '#/sandbox/display/plotlyLibrary.ts';
 import {attachPlotlyPicking} from '#/sandbox/display/plotlyPicking.ts';
+import {createPlotlyPointIdentity} from '#/sandbox/display/plotlyPointIdentity.ts';
 import type {ChartPickPart} from '#/schemas/chartPicks.ts';
 
 /*
@@ -38,7 +39,8 @@ describe('Plotly picking', () => {
         axes: [{kind: 'number', channel: 'x', title: 'x', extent: [0, 10]}]
       },
       '#ff0000',
-      report
+      report,
+      undefined
     );
     const observeRelayout = vi.fn();
     plot.on('plotly_relayout', observeRelayout);
@@ -121,7 +123,8 @@ describe('Plotly picking', () => {
         axes: [{kind: 'category', channel: 'x', title: 'x', categories: ['a', 'b', 'c'], isOrdered: true}]
       },
       '#ff0000',
-      report
+      report,
+      undefined
     );
     try {
       const subplot = plot._fullLayout._plots?.xy;
@@ -138,6 +141,99 @@ describe('Plotly picking', () => {
       await vi.waitFor(() =>
         expect(report).toHaveBeenCalledWith([{kind: 'categories', categories: ['a', 'b']}])
       );
+    } finally {
+      picking.dispose();
+      library.purge(plot);
+      plot.remove();
+    }
+  });
+
+  test('a real multi-trace lasso reports flat rows and restores native indices', async () => {
+    const data = [
+      {type: 'scatter', mode: 'markers', x: [1, 2], y: [1, 2]},
+      {type: 'scatter', mode: 'markers', x: [7, 8], y: [7, 8]}
+    ];
+    const library = await loadPlotly(data, '4.1.1');
+    const element = document.createElement('div');
+    document.body.append(element);
+    const plot = await library.react(
+      element,
+      data,
+      {
+        width: 400,
+        height: 300,
+        margin: {l: 40, r: 40, t: 40, b: 40},
+        dragmode: 'lasso',
+        xaxis: {range: [0, 10]},
+        yaxis: {range: [0, 10]}
+      },
+      {displayModeBar: false, responsive: false}
+    );
+    const report = vi.fn<(pick: readonly ChartPickPart[]) => void>();
+    const picking = attachPlotlyPicking(
+      plot,
+      library,
+      {
+        controlId: 0,
+        bindingId: 'binding',
+        channels: ['points'],
+        axes: [{kind: 'points', channel: 'points', title: 'Points'}]
+      },
+      '#ff0000',
+      report,
+      createPlotlyPointIdentity(data)
+    );
+    try {
+      const subplot = plot._fullLayout._plots?.xy;
+      const drag = plot.querySelector('.nsewdrag');
+      if (subplot === undefined || drag === null) {
+        throw new Error('Plotly did not draw its cartesian drag layer.');
+      }
+      const rect = plot.getBoundingClientRect();
+      const x = (fraction: number) => rect.left + subplot.xaxis._offset + fraction * subplot.xaxis._length;
+      const y = (fraction: number) => rect.top + subplot.yaxis._offset + fraction * subplot.yaxis._length;
+      mouse(drag, 'mousedown', x(0.6), y(0.4), 1);
+      mouse(document, 'mousemove', x(0.9), y(0.4), 1);
+      mouse(document, 'mousemove', x(0.9), y(0.1), 1);
+      mouse(document, 'mousemove', x(0.6), y(0.1), 1);
+      mouse(document, 'mouseup', x(0.6), y(0.4), 0);
+      await vi.waitFor(() =>
+        expect(report).toHaveBeenCalledWith([
+          {
+            kind: 'points',
+            points: [
+              {series: 0, index: 2},
+              {series: 0, index: 3}
+            ]
+          }
+        ])
+      );
+      picking.show([
+        {
+          kind: 'points',
+          points: [
+            {series: 0, index: 1},
+            {series: 0, index: 3}
+          ]
+        }
+      ]);
+      await vi.waitFor(() => {
+        const [first, second] = plot.data;
+        expect(
+          first && typeof first === 'object' && 'selectedpoints' in first && first.selectedpoints
+        ).toEqual([1]);
+        expect(
+          second && typeof second === 'object' && 'selectedpoints' in second && second.selectedpoints
+        ).toEqual([1]);
+      });
+      picking.dispose();
+      report.mockClear();
+      mouse(drag, 'mousedown', x(0.6), y(0.4), 1);
+      mouse(document, 'mousemove', x(0.9), y(0.4), 1);
+      mouse(document, 'mousemove', x(0.9), y(0.1), 1);
+      mouse(document, 'mousemove', x(0.6), y(0.1), 1);
+      mouse(document, 'mouseup', x(0.6), y(0.4), 0);
+      expect(report).not.toHaveBeenCalled();
     } finally {
       picking.dispose();
       library.purge(plot);

@@ -75,6 +75,18 @@ const TYPED_ARRAYS = {
   u1: Uint8Array
 } as const;
 
+const POINT_ROW_FIELDS: Readonly<Record<string, readonly string[] | undefined>> = {
+  scatter: ['x', 'y'],
+  scattergl: ['x', 'y'],
+  pie: ['labels', 'values'],
+  scattergeo: ['lon', 'lat', 'locations'],
+  choropleth: ['locations', 'z'],
+  treemap: ['labels', 'parents', 'values', 'ids']
+};
+const BASE64_BLOCK_CHARACTERS = 4;
+const BASE64_BLOCK_BYTES = 3;
+const BASE64_DATA = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
 const ZONE_PATTERN = /(Z|[+-]\d{2}:?\d{2})$/;
 const DAY_LENGTH = 'YYYY-MM-DD'.length;
 
@@ -221,6 +233,54 @@ export function readDate(value: string): number {
     time = 'T00:00:00';
   }
   return Date.parse(`${written.replace(' ', 'T')}${time}Z`);
+}
+
+/** Counts original trace rows, including inputs whose marks Plotly does not currently paint. */
+export function readPlotlyPointCount(trace: Readonly<Record<string, unknown>>): number {
+  const kind = typeof trace.type === 'string' ? trace.type : 'scatter';
+  const fields = POINT_ROW_FIELDS[kind];
+  if (fields === undefined) {
+    throw new TypeError(`Point picks don't support the Plotly trace type ${kind}.`);
+  }
+  let count = 0;
+  for (const field of fields) {
+    count = Math.max(count, readValueCount(trace[field]));
+  }
+  return count;
+}
+
+function readValueCount(value: unknown): number {
+  if (Array.isArray(value)) {
+    return value.length;
+  }
+  if (ArrayBuffer.isView(value) && 'length' in value && typeof value.length === 'number') {
+    return value.length;
+  }
+  const spec = value as TypedArraySpec | undefined;
+  if (typeof spec?.bdata !== 'string' || !Object.hasOwn(TYPED_ARRAYS, spec.dtype)) {
+    return 0;
+  }
+  if (!BASE64_DATA.test(spec.bdata)) {
+    throw new TypeError('Plotly point data has invalid base64 bytes.');
+  }
+  const padding = readBase64Padding(spec.bdata);
+  const bytes = (spec.bdata.length / BASE64_BLOCK_CHARACTERS) * BASE64_BLOCK_BYTES - padding;
+  return computeTypedCount(bytes, spec.dtype as keyof typeof TYPED_ARRAYS);
+}
+
+function readBase64Padding(encoded: string): number {
+  if (encoded.endsWith('==')) {
+    return 2;
+  }
+  return encoded.endsWith('=') ? 1 : 0;
+}
+
+function computeTypedCount(bytes: number, kind: keyof typeof TYPED_ARRAYS): number {
+  const count = bytes / TYPED_ARRAYS[kind].BYTES_PER_ELEMENT;
+  if (!Number.isSafeInteger(count)) {
+    throw new TypeError('Plotly point data does not contain complete typed values.');
+  }
+  return count;
 }
 
 function decodeValues(value: unknown): Iterable<unknown> {

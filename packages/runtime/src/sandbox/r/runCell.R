@@ -679,7 +679,7 @@
   # so its options, defaults and refusals are the same in every language. `lists` names the options
   # that are always lists, so one choice is still a list of one. `reword` puts a refusal in R's terms.
   # Called only from the control's own function, whose call and caller name its binding.
-  value_control <- function(kind, options, lists = character(), reword = identity) {
+  value_control <- function(kind, options, lists = character(), reword = identity, chart = NULL) {
     if (!isTRUE(reader$active)) {
       stop("A control is made as its cell runs, and this cell has finished. Make it at the top of the cell.",
         call. = FALSE)
@@ -699,10 +699,18 @@
     table_bridge$control_id <- as.double(control_id)
     table_bridge$control_nth <- as.double(sum(vapply(reader$labels, identical, logical(1), label)))
     table_bridge$control_options <- to_js(given)
+    if (!is.null(chart)) {
+      table_bridge$chart_figure <- to_js(chart$figure)
+      table_bridge$chart_rows <- to_js(chart$rows)
+      table_bridge$chart_source <- to_js(chart$source)
+    }
     made <- run_table_bridge("control")
     if (!is.null(made[["refusal"]])) stop(reword(made[["refusal"]]), call. = FALSE)
     count_control(label)
-    reader$value_records <- c(reader$value_records, list(list(kind = kind, id = control_id, options = given)))
+    record <- list(kind = kind, id = control_id, options = given)
+    if (!is.null(chart)) record$source <- chart$source
+    reader$value_records <- c(reader$value_records, list(record))
+    if (!is.null(chart)) return(made[["value"]])
     control_value(made)
   }
 
@@ -1374,8 +1382,8 @@
     if (!is.null(alt) && !(is.character(alt) && length(alt) == 1 && !is.na(alt))) {
       stop(paste0(chart_name, "'s alt must be one string, such as alt = \"Rainfall by month\"."), call. = FALSE)
     }
-    if (!is.null(pick) && !(is.character(pick) && length(pick) == 1 && !is.na(pick) && pick %in% c("x", "y", "xy"))) {
-      stop("This native axis pick must be 'x', 'y' or 'xy'.", call. = FALSE)
+    if (!is.null(pick) && !(is.character(pick) && length(pick) == 1 && !is.na(pick) && pick %in% c("x", "y", "xy", "point", "points"))) {
+      stop("pick takes NULL, 'x', 'y', 'xy', 'point' or 'points'.", call. = FALSE)
     }
     if (!is.null(label) && !(is.character(label) && length(label) == 1 && !is.na(label))) {
       stop("A pick's label must be a string.", call. = FALSE)
@@ -1429,9 +1437,48 @@
       })
     })
     if (inherits(value, "plotly")) {
-      if (!is.null(pick)) stop("This axis pick needs a base R, ggplot or lattice chart.", call. = FALSE)
-      shown$chart <- plotly_figure(value, alt)
-      return(invisible(NULL))
+      if (!is.null(pick) && !(pick %in% c("point", "points"))) {
+        stop("A Plotly pick must be 'point' or 'points'. Use a base R, ggplot or lattice chart for an axis pick.", call. = FALSE)
+      }
+      if (is.null(pick)) {
+        shown$chart <- plotly_figure(value, alt)
+        return(invisible(NULL))
+      }
+      chart <- plotly_pick_figure(value, alt)
+      kept <- value_control("chartPick", list(pick = pick, label = label), chart = chart)
+      shown$chart <- list(bound = TRUE)
+      parts <- unlist(lapply(kept$pick, function(part) {
+        if (identical(part$kind, "point")) return(list(part$point))
+        if (identical(part$kind, "points")) return(part$points)
+        list()
+      }), recursive = FALSE)
+      indices <- sort(unique(vapply(parts, function(point) as.integer(point$index) + 1L, integer(1))))
+      selected <- chart$rows[indices, , drop = FALSE]
+      row.names(selected) <- NULL
+      if (identical(pick, "points")) return(pick_value(list(kind = "points", rows = selected)))
+      x <- NULL
+      if (length(indices) > 0L) {
+        trace <- which(indices[[1]] <= cumsum(vapply(chart$source$traces, function(item) item$rowCount, integer(1))))[[1]]
+        field <- chart$source$traces[[trace]]$xField
+        if (!is.null(field)) {
+          column <- selected[[field]]
+          x <- if (is.list(column)) column[[1]] else column[1]
+        }
+      }
+      keys <- if (is.null(x)) NULL else {
+        word <- if (inherits(x, c("Date", "POSIXct"))) as.numeric(as.POSIXct(x, tz = "UTC")) * 1000 else x
+        number <- suppressWarnings(as.numeric(word))
+        list(number = number, numericWord = if (is.character(word) && !is.na(number) &&
+          identical(as.character(number), word)) number else NULL, text = as.character(word))
+      }
+      return(pick_value(list(kind = "point", isPicked = length(indices) > 0L,
+        row = if (length(indices) > 0L) lapply(selected, function(column) {
+          if (is.list(column)) column[[1]] else column[1]
+        }) else NULL, x = x),
+        category_keys = keys))
+    }
+    if (!is.null(pick) && pick %in% c("point", "points")) {
+      stop("A native axis pick must be 'x', 'y' or 'xy'. Use a Plotly chart for 'point' or 'points'.", call. = FALSE)
     }
     if (is.null(recorded[[1]])) {
       stop(paste0(chart_name, " takes a plot: draw one, as ", chart_name, "(plot(x, y)) does, or pass a ggplot."), call. = FALSE)
@@ -1555,7 +1602,7 @@
     unlist(rows, recursive = FALSE, use.names = FALSE)
   }
 
-  plotly_figure <- function(widget, alt) {
+  plotly_figure <- function(widget, alt, picking = FALSE) {
     has_colorway <- any(vapply(widget$x$layoutAttrs, function(attrs) !is.null(attrs$colorway), logical(1)))
     if (!has_colorway) widget <- plotly::layout(widget, colorway = category_colors)
     built <- plotly::plotly_build(widget)$x
@@ -1570,10 +1617,90 @@
     paper <- built$layout$paper_bgcolor
     painted <- !is.null(paper) && !identical(paper, "transparent") && !grepl(",0\\)$", paper)
     inks <- if (painted) NULL else list(ink = plotly::toRGB("black"), grid = plotly::toRGB(faint_black))
+    if (picking) {
+      figure <- Filter(Negate(is.null), list(kind = "plotly", figureJson = figure_json,
+        plotlyVersion = plotly_js_version(), alt = alt, inkColors = inks))
+      source <- plotly_pick_rows(built)
+      return(list(figure = figure, rows = source$rows, source = source$source))
+    }
     rows <- tryCatch(list(value = plotly_rows(built)), error = function(e) {
       list(error = paste0("This chart's data can't be shown: ", conditionMessage(e)))
     })
     list(figureJson = figure_json, plotlyVersion = plotly_js_version(), alt = alt, inkColors = inks, rows = rows)
+  }
+
+  plotly_pick_figure <- function(widget, alt) plotly_figure(widget, alt, picking = TRUE)
+
+  plotly_pick_rows <- function(built) {
+    traces <- built$data
+    template <- if (is.list(built$layout$template)) built$layout$template$layout else NULL
+    legend <- plotly_title(built$layout$legend$title, "series")
+    frames <- vector("list", length(traces))
+    metadata <- vector("list", length(traces))
+    for (series in seq_along(traces)) {
+      trace <- traces[[series]]
+      type <- if (is.null(trace$type)) "scatter" else trace$type
+      if (identical(type, "pie")) {
+        fields <- list(Label = trace$labels, Value = trace$values)
+        xfield <- if (!is.null(trace$labels)) "Label" else NULL
+      } else if (identical(type, "treemap")) {
+        fields <- list(Label = trace$labels, Parent = trace$parents, Value = trace$values, ID = trace$ids)
+        xfield <- if (!is.null(trace$labels)) "Label" else NULL
+      } else if (identical(type, "choropleth")) {
+        fields <- list(Location = trace$locations, Value = trace$z)
+        xfield <- if (!is.null(trace$locations)) "Location" else NULL
+      } else if (identical(type, "scattergeo")) {
+        fields <- list(Longitude = trace$lon, Latitude = trace$lat, Location = trace$locations)
+        xfield <- if (!is.null(trace$lon)) "Longitude" else if (!is.null(trace$locations)) "Location" else NULL
+      } else if (type %in% c("scatter", "scattergl")) {
+        fields <- Filter(Negate(is.null), list(x = trace$x, y = trace$y))
+        axes <- names(fields)
+        names(fields) <- vapply(axes, function(axis) {
+          axis_name <- paste0(axis, "axis")
+          reference <- trace[[axis_name]]
+          if (!is.null(reference)) axis_name <- paste0(axis_name, substring(reference, 2L))
+          plotly_title(built$layout[[axis_name]]$title, plotly_title(template[[axis_name]]$title, axis))
+        }, character(1))
+        xfield <- if ("x" %in% axes) names(fields)[match("x", axes)] else NULL
+      } else {
+        stop(paste("Point picking is not supported for Plotly trace type", type,
+          ". Use typerion::chart(plot) without pick."), call. = FALSE)
+      }
+      fields <- Filter(Negate(is.null), fields)
+      if (anyDuplicated(names(fields))) stop("Two Plotly columns have the same name.", call. = FALSE)
+      lengths <- vapply(fields, length, integer(1))
+      count <- if (length(lengths)) max(lengths) else 0L
+      if (any(!lengths %in% c(1L, count))) stop("Plotly trace columns have different lengths.", call. = FALSE)
+      if (any(!vapply(fields, is.atomic, logical(1)))) stop("Plotly trace values aren't atomic.", call. = FALSE)
+      fields <- lapply(fields, function(column) rep_len(column, count))
+      if (length(traces) > 1L) {
+        name <- if (is.null(trace$name)) as.character(series) else trace$name
+        fields <- c(stats::setNames(list(rep_len(name, count)), legend), fields)
+      }
+      if (anyDuplicated(names(fields))) stop("Two Plotly columns have the same name.", call. = FALSE)
+      frames[[series]] <- as.data.frame(fields, check.names = FALSE, stringsAsFactors = FALSE)
+      metadata[[series]] <- c(list(rowCount = as.integer(count)), if (!is.null(xfield)) list(xField = xfield))
+    }
+    names <- unique(unlist(lapply(frames, names), use.names = FALSE))
+    counts <- vapply(frames, nrow, integer(1))
+    columns <- lapply(names, function(name) {
+      present <- lapply(Filter(function(frame) name %in% names(frame), frames), function(frame) unname(frame[[name]]))
+      prototype <- present[[1]]
+      same_type <- all(vapply(present, function(column) {
+        identical(typeof(column), typeof(prototype)) && identical(attributes(column), attributes(prototype))
+      }, logical(1)))
+      parts <- lapply(frames, function(frame) {
+        if (name %in% names(frame)) return(unname(frame[[name]]))
+        prototype[rep(NA_integer_, nrow(frame))]
+      })
+      if (same_type) return(do.call(c, parts))
+      # List columns preserve each trace's cells when the same title names different native types.
+      I(unlist(lapply(parts, function(column) lapply(seq_along(column), function(index) column[index])),
+        recursive = FALSE, use.names = FALSE))
+    })
+    rows <- structure(stats::setNames(columns, names), class = "data.frame",
+      row.names = seq_len(sum(counts)))
+    list(rows = rows, source = list(kind = "plotly", traces = metadata))
   }
 
   # Refuses what `chart` was given past its plot that isn't one of its options, which it names from its
@@ -1784,10 +1911,15 @@
     result$fileControls <- to_js(unname(reader$records))
     # The ledger's list and record wrap the authored options, whose depth budget starts there.
     result$valueControls <- to_js(unname(reader$value_records), depth = -2)
-    if (is.null(result$error) && isTRUE(table_bridge$active)) {
+    captured <- if (isTRUE(shown$chart$bound)) run_table_bridge("chart") else NULL
+    if (!is.null(captured)) {
+      result$display <- to_js(captured$display)
+      result$table <- to_js(captured$table)
+    }
+    if (is.null(captured) && is.null(result$error) && isTRUE(table_bridge$active)) {
       result$table <- to_js(run_table_bridge("collect"))
     }
-    if (is.null(result$error) && !is.null(shown$chart)) {
+    if (is.null(result$error) && !is.null(shown$chart) && !isTRUE(shown$chart$bound)) {
       if (!is.null(shown$chart$figureJson)) {
         result$plotly <- to_js(shown$chart)
       } else {
@@ -1853,6 +1985,9 @@
         table_bridge$picks <- NULL
         table_bridge$control_options <- NULL
         table_bridge$value_starts <- NULL
+        table_bridge$chart_figure <- NULL
+        table_bridge$chart_rows <- NULL
+        table_bridge$chart_source <- NULL
       })
     }, add = TRUE)
     # Kept starts cross as JSON text, which the bridge parses and checks once for the run's controls.

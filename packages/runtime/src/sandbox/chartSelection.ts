@@ -22,6 +22,11 @@ import {MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
  */
 
 type ChartSpec = Readonly<Record<string, unknown>>;
+type PointRows = {
+  readonly rows: readonly Readonly<Record<string, unknown>>[];
+  readonly xField: string | undefined;
+  readonly readX: Extract<ChartPickSource, {readonly kind: 'read'}>['readPointX'];
+};
 
 /**
  * What a pick reads its axes and rows from: a Vega-Lite spec, whose axes Vega finds, or a figure the
@@ -33,6 +38,7 @@ export type ChartPickSource =
       readonly kind: 'read';
       readonly axes: readonly ChartPickAxis[] | undefined;
       readonly rows: readonly Readonly<Record<string, unknown>>[];
+      readonly readPointX?: (row: Readonly<Record<string, unknown>>, index: number) => unknown;
     };
 
 export type ChartPickBinding = {
@@ -80,7 +86,11 @@ export function createChartPick({
   const channels = computePickChannels(options.pick);
   const mode = options.pick === 'xy' ? 'xy' : 'axis';
   const rows = readSourceRows();
-  const pointRows = {rows, xField: readPointXField()};
+  const pointRows: PointRows = {
+    rows,
+    xField: readPointXField(),
+    readX: source.kind === 'read' ? source.readPointX : undefined
+  };
   const {id, starts} = placer.claim('chartPick', options.label);
   const known = readPointAxes(options) ?? readKnownAxes();
   const axes = signal<readonly ChartPickAxis[] | undefined>(readNamedAxes());
@@ -297,7 +307,7 @@ function computePickValue(
   axes: readonly ChartPickAxis[] | undefined,
   parts: readonly ChartPickPart[],
   mode: 'axis' | 'xy',
-  source: {readonly rows: readonly Readonly<Record<string, unknown>>[]; readonly xField: string | undefined}
+  source: PointRows
 ): unknown {
   const axis = axes?.[0];
   if (axis?.kind === 'point') {
@@ -309,12 +319,9 @@ function computePickValue(
   return computeAxisValue(axes, parts, mode);
 }
 
-function computePointValue(
-  part: ChartPickPart | undefined,
-  source: {readonly rows: readonly Readonly<Record<string, unknown>>[]; readonly xField: string | undefined}
-): unknown {
+function computePointValue(part: ChartPickPart | undefined, source: PointRows): unknown {
   const row = readPickedRow(part, source.rows);
-  const x = readPickedX(row, source.xField);
+  const x = readPickedX(row, source, part);
   return revivePickData({kind: 'point', isPicked: row !== undefined, row, x});
 }
 
@@ -330,12 +337,16 @@ function readPickedRow(
 
 function readPickedX(
   row: Readonly<Record<string, unknown>> | undefined,
-  xField: string | undefined
+  source: PointRows,
+  part: ChartPickPart | undefined
 ): unknown {
-  if (row === undefined || xField === undefined) {
+  if (row === undefined) {
     return undefined;
   }
-  return row[xField];
+  if (source.readX !== undefined && part?.kind === 'point') {
+    return source.readX(row, part.point.index);
+  }
+  return source.xField === undefined ? undefined : row[source.xField];
 }
 
 function computePointsValue(

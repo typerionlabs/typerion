@@ -96,6 +96,34 @@ self.addEventListener('message', event => {
 });
 `;
 
+const CHART_PICK_WORKER = `
+self.addEventListener('message', event => {
+  const request = event.data.value;
+  if (request.type !== undefined) return;
+  const display = {
+    kind: 'plotly', figureJson: JSON.stringify({data: [{x: [1, 2]}]}), plotlyVersion: '3.0.0'
+  };
+  const reply = {
+    type: request.source === 'failed' ? 'failed' : 'finished',
+    id: request.id, fileControls: [],
+    valueControls: [{kind: 'chartPick', id: 0, options: {pick: 'point'},
+      source: {kind: 'plotly', traces: [{rowCount: 2, xField: 'x'}]}}],
+    display, table: {rows: [{x: 1}, {x: 2}]}
+  };
+  if (request.source === 'failed') {
+    Object.assign(reply, {error: 'after capture', isFatal: false});
+  } else {
+    Object.assign(reply, {exports: {}, code: {}});
+  }
+  if (request.source === 'missing') delete reply.table;
+  if (request.source === 'foreign') display.pick = {
+    controlId: 0, bindingId: 'worker-owned', channels: ['point'],
+    axes: [{kind: 'point', channel: 'point', title: 'Point'}]
+  };
+  self.postMessage({value: reply, columns: new Map()});
+});
+`;
+
 /*
  * Tests.
  */
@@ -177,6 +205,51 @@ describe('createWorkerLane', () => {
         table: {selection: {mode: 'one'}}
       });
       expect(await lane.run({...request, source: 'bound-chart'})).toMatchObject({kind: 'failed'});
+    } finally {
+      worker.terminate();
+      URL.revokeObjectURL(workerUrl);
+    }
+  });
+
+  test('admits only complete native chart sources without granting worker binding authority', async () => {
+    const workerUrl = URL.createObjectURL(new Blob([CHART_PICK_WORKER], {type: 'text/javascript'}));
+    const worker = new Worker(workerUrl);
+    const lane = createWorkerLane(
+      {
+        startWorker: () => worker,
+        disposal: 'terminate',
+        languageName: 'Test',
+        sharedNamePattern: /^\w+$/,
+        packageEcosystem: undefined
+      },
+      {onLog: () => undefined, onPackages: () => undefined, onEnd: () => undefined}
+    );
+    const request = {
+      cellName: 'chart',
+      generation: 0,
+      modulePath: 'cell.chart',
+      source: 'valid',
+      inputs: {},
+      livePaths: [],
+      rInputOrigins: [],
+      notebookFiles: NO_NOTEBOOK_FILES,
+      pins: {}
+    };
+    try {
+      for (const source of ['valid', 'failed']) {
+        const result = await lane.run({...request, source});
+        expect(result).toMatchObject({
+          kind: source === 'valid' ? 'finished' : 'failed',
+          chart: {table: {rows: [{x: 1}, {x: 2}]}},
+          valueControls: [{kind: 'chartPick', id: 0}]
+        });
+      }
+      for (const source of ['missing', 'foreign']) {
+        const result = await lane.run({...request, source});
+        expect(result).toMatchObject({kind: 'failed', error: expect.stringContaining("runtime can't read")});
+        expect(result.chart).toBeUndefined();
+        expect(result.valueControls).toBeUndefined();
+      }
     } finally {
       worker.terminate();
       URL.revokeObjectURL(workerUrl);

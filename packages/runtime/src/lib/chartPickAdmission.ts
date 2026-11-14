@@ -16,6 +16,7 @@ export type PickMetadataShape =
   | 'controls'
   | 'snapshots'
   | 'svgMap'
+  | 'nativeControls'
   | 'message';
 type Budget = {remaining: number; spent: number};
 type Node =
@@ -34,7 +35,11 @@ type Node =
   | 'svgAxis'
   | 'plotBox'
   | 'svgLegend'
-  | 'svgBand';
+  | 'svgBand'
+  | 'nativeCall'
+  | 'nativeOptions'
+  | 'nativeSource'
+  | 'nativeTrace';
 
 /*
  * Constants.
@@ -61,7 +66,11 @@ const FIELDS: Record<Node, readonly string[]> = {
   svgAxis: ['kind', 'domain', 'range', 'scale', 'bins', 'bands'],
   plotBox: ['left', 'top', 'width', 'height'],
   svgLegend: ['categories', 'colors', 'extent'],
-  svgBand: ['category', 'start', 'end']
+  svgBand: ['category', 'start', 'end'],
+  nativeCall: ['kind', 'id', 'options', 'source'],
+  nativeOptions: ['pick', 'label'],
+  nativeSource: ['kind', 'traces', 'axes'],
+  nativeTrace: ['rowCount', 'xField']
 };
 
 const SCALAR_ARRAY_FIELDS = new Set(['range', 'extent', 'categories', 'colors', 'edges', 'channels']);
@@ -287,6 +296,36 @@ function objectFields(value: object, node: Node, budget: Budget): boolean {
 
 /** @sideEffect Charges `budget`. */
 function property(value: unknown, node: Node, key: string, budget: Budget): boolean {
+  if (
+    node === 'nativeCall' ||
+    node === 'nativeOptions' ||
+    node === 'nativeSource' ||
+    node === 'nativeTrace'
+  ) {
+    return nativeProperty(value, key, budget);
+  }
+  return pickProperty(value, node, key, budget);
+}
+
+/** @sideEffect Charges `budget`. */
+function nativeProperty(value: unknown, key: string, budget: Budget): boolean {
+  if (key === 'options') {
+    return object(value, 'nativeOptions', budget);
+  }
+  if (key === 'source') {
+    return object(value, 'nativeSource', budget);
+  }
+  if (key === 'traces') {
+    return array(value, 'nativeTrace', 2, budget);
+  }
+  if (key === 'axes') {
+    return array(value, 'axis', 2, budget);
+  }
+  return scalar(value, budget);
+}
+
+/** @sideEffect Charges `budget`. */
+function pickProperty(value: unknown, node: Node, key: string, budget: Budget): boolean {
   if (SVG_NODES[node] === true) {
     return svgProperty(value, node, key, budget);
   }
@@ -527,6 +566,8 @@ function inspect(value: unknown, shape: PickMetadataShape, budget: Budget): bool
         return controls(value, budget);
       case 'snapshots':
         return controls(value, budget, 'snapshots');
+      case 'nativeControls':
+        return array(value, 'nativeCall', 2, budget);
       case 'message':
         return message(value, budget);
       default:

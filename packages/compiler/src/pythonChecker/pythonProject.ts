@@ -147,6 +147,21 @@ def table(data: _Data, *, select: Literal['many'], key: str | None = None) -> _D
 @overload
 def table(data: _Data, *, select: Literal['one'], key: str | None = None) -> _Data | None:
     ${TABLE_DOC}
+class PointPick:
+    @property
+    def is_picked(self) -> bool: ...
+    @property
+    def row(self) -> dict[str, object] | None: ...
+    @property
+    def x(self) -> object | None: ...
+    def contains(self, value: object) -> object: ...
+
+class PointsPick:
+    @property
+    def is_picked(self) -> bool: ...
+    @property
+    def rows(self) -> list[dict[str, object]]: ...
+
 @overload
 def chart(figure: object, *, alt: str | None = None, zoom: bool = False, pick: None = None,
           label: None = None) -> None:
@@ -162,6 +177,14 @@ def chart(figure: object, *, pick: Literal['x', 'y'], label: str | None = None,
 def chart(figure: object, *, pick: Literal['xy'], label: str | None = None,
           alt: str | None = None, zoom: bool = False) -> _XYchartPick:
     """Binds both Matplotlib axes. Each native value changes when its cell runs again."""
+@overload
+def chart(figure: object, *, alt: str | None = None, zoom: bool = False,
+          pick: Literal['point'], label: str | None = None) -> PointPick:
+    """Shows a Plotly figure and returns the picked row and its x value."""
+@overload
+def chart(figure: object, *, alt: str | None = None, zoom: bool = False,
+          pick: Literal['points'], label: str | None = None) -> PointsPick:
+    """Shows a Plotly figure and returns its picked rows in chart order."""
 def svg(markup: str) -> None:
     """Shows an SVG document as this cell's face. data-ink on an element colors it from the theme."""
 `;

@@ -15,7 +15,7 @@ import {
   chartPickValueSchema
 } from '#/schemas/chartPicks.ts';
 import type {ChartPickAxis, ChartPickPart} from '#/schemas/chartPicks.ts';
-import {MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
+import {MAX_CONTROLS, MAX_CONTROL_LABEL_LENGTH, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 
 /*
  * Types.
@@ -184,21 +184,45 @@ const NATIVE_VALUE_CONTROLS = [
 /** More options than any control takes, so a forged call costs little. */
 const MAX_CONTROL_OPTIONS = 12;
 
+const nativeChartPickSchemas = [
+  v.strictObject({
+    kind: v.literal('chartPick'),
+    id: controlIdSchema,
+    options: v.strictObject({
+      pick: v.picklist(['point', 'points']),
+      label: v.optional(optionalLabelSchema)
+    }),
+    source: v.strictObject({
+      kind: v.literal('plotly'),
+      traces: v.array(
+        v.strictObject({
+          rowCount: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+          xField: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
+        })
+      )
+    })
+  })
+] as const;
+
 /**
  * A native body's value control as it called it: the options pass to TypeScript's own control again
  * in the runtime, which checks them and refuses in its own words.
  */
 export const nativeValueControlsSchema = v.pipe(
   v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_CONTROLS),
+  v.check(controls => checkPickMetadataBudget(controls, 'nativeControls')),
   v.array(
-    v.strictObject({
-      kind: v.picklist(NATIVE_VALUE_CONTROLS),
-      id: controlIdSchema,
-      options: v.pipe(
-        v.record(v.string(), v.unknown()),
-        v.check(options => Object.keys(options).length <= MAX_CONTROL_OPTIONS)
-      )
-    })
+    v.union([
+      v.strictObject({
+        kind: v.picklist(NATIVE_VALUE_CONTROLS),
+        id: controlIdSchema,
+        options: v.pipe(
+          v.record(v.string(), v.unknown()),
+          v.check(options => Object.keys(options).length <= MAX_CONTROL_OPTIONS)
+        )
+      }),
+      ...nativeChartPickSchemas
+    ])
   ),
   v.check(controls => checkIdsRise(controls)),
   v.readonly()

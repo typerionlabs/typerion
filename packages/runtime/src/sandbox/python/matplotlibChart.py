@@ -167,14 +167,17 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
         raise TypeError("chart's alt must be a string.")
     if not isinstance(zoom, bool):
         raise TypeError("chart's zoom must be True or False.")
-    if pick is not None and pick not in ('x', 'y', 'xy'):
+    allowed_picks = ('point', 'points') if is_plotly else ('x', 'y', 'xy')
+    if pick is not None and pick not in allowed_picks:
+        if is_plotly:
+            raise ValueError("A Plotly pick must be 'point' or 'points'.")
         raise ValueError("This native axis pick must be 'x', 'y' or 'xy'.")
     if label is not None and not isinstance(label, str):
         raise TypeError("A pick's label must be a string.")
     if pick is None and label is not None:
         raise ValueError("chart's label requires a pick.")
-    if pick is not None and not is_matplotlib:
-        raise ValueError('This axis pick needs a Matplotlib figure.')
+    if pick is not None and is_altair:
+        raise ValueError("Altair charts do not support pick. Use chart(figure) without pick.")
     if is_altair:
         if zoom:
             raise ValueError('zoom=True is for Matplotlib figures. An Altair chart zooms with .interactive().')
@@ -193,10 +196,39 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
         display = {'kind': 'plotly', 'figureJson': figure.to_json(), 'plotlyVersion': get_plotlyjs_version()}
         if alt is not None:
             display['alt'] = alt
-        _attach_chart_rows(owner, figure, display, _plotly_rows)
-        owner['display'] = display
+        if pick is None:
+            _attach_chart_rows(owner, figure, display, _plotly_rows)
+            owner['display'] = display
+            owner['face_kind'] = 'chart'
+            return
+        traces = []
+        rows = _plotly_rows(figure, traces)
+        converted = to_js(_for_js(rows, set()), create_pyproxies=False, dict_converter=js.Object.fromEntries)
+        start = _value_control('chartPick', {
+            'pick': pick, 'label': label, 'figure': display, 'rows': converted,
+            'source': {'kind': 'plotly', 'traces': traces},
+        })
         owner['face_kind'] = 'chart'
-        return
+        parts = start['pick']
+        part = parts[0] if parts else {'kind': 'all'}
+        if pick == 'point':
+            point = part.get('point') if part.get('kind') == 'point' else None
+            index = point['index'] if point is not None and point.get('series') == 0 else None
+            row = rows[index] if index is not None and 0 <= index < len(rows) else None
+            offset = 0
+            x = None
+            if row is not None:
+                for trace in traces:
+                    offset += trace['rowCount']
+                    if index < offset:
+                        x = row.get(trace.get('xField'))
+                        break
+            return _new_pick({'kind': 'point', 'isPicked': row is not None, 'row': row, 'x': x})
+        points = part.get('points', []) if part.get('kind') == 'points' else []
+        indices = {point['index'] for point in points if point.get('series') == 0}
+        selected = [row for index, row in enumerate(rows) if index in indices]
+        _remember_table_columns(selected, start['columns'])
+        return _new_pick({'kind': 'points', 'rows': selected})
     axes = figure.get_axes()
     if zoom and any(axis.name != 'rectilinear' for axis in axes):
         raise ValueError('Only rectilinear 2D Matplotlib axes can zoom. Use chart(figure) for this figure.')
@@ -460,14 +492,21 @@ def _plotly_link_names(values, labels):
     return names
 
 
-def _plotly_rows(figure):
+def _plotly_rows(figure, source=None):
     traces = list(figure.data)
     layout = figure.layout
     template_layout = getattr(getattr(layout, 'template', None), 'layout', None)
     legend = _plotly_title(layout.legend.title, 'series')
     rows = []
+    word = _plotly_word
+    if source is not None:
+        word = lambda value: value
     for trace in traces:
         kind = trace.type
+        if source is not None and kind not in ('pie', 'scatter', 'scattergl', 'scattergeo', 'choropleth', 'treemap'):
+            raise ValueError("Chart picks don't support the Plotly trace type " + str(kind) + '. Use chart(figure) without pick.')
+        first = len(rows)
+        x_field = None
         if kind == 'sankey':
             links = trace.link
             labels = _plotly_values(trace.node.label) or []
@@ -479,6 +518,26 @@ def _plotly_rows(figure):
                      for match in _PLOTLY_NAMED_FIELD.finditer(trace.hovertemplate or '')}
             columns = [(named.get('label', 'Label'), _plotly_values(trace.labels)),
                        (named.get('value', 'Value'), _plotly_values(trace.values))]
+            x_field = columns[0][0] if columns[0][1] is not None else None
+        elif source is not None and kind in ('scattergeo', 'choropleth', 'treemap'):
+            named = {match.group('field'): match.group('name').strip()
+                     for match in _PLOTLY_NAMED_FIELD.finditer(trace.hovertemplate or '')}
+            fields = {
+                'scattergeo': (('lon', 'lon', 'Longitude'), ('lat', 'lat', 'Latitude'),
+                               ('locations', 'location', 'Location')),
+                'choropleth': (('locations', 'location', 'Location'), ('z', 'z', 'Value')),
+                'treemap': (('labels', 'label', 'Label'), ('parents', 'parent', 'Parent'),
+                            ('values', 'value', 'Value'), ('ids', 'id', 'Id')),
+            }[kind]
+            columns = [(named.get(field, fallback), _plotly_values(getattr(trace, attribute, None)))
+                       for attribute, field, fallback in fields]
+            preferred = 'locations'
+            if kind == 'treemap':
+                preferred = 'labels'
+            elif kind == 'scattergeo' and getattr(trace, 'lon', None) is not None:
+                preferred = 'lon'
+            x_field = next((name for (attribute, _, _), (name, values) in zip(fields, columns)
+                            if attribute == preferred and values is not None), None)
         elif kind in ('scatter', 'scattergl', 'scatter3d', 'bar'):
             trace_titles = {}
             for axis in ('x', 'y', 'z'):
@@ -503,27 +562,51 @@ def _plotly_rows(figure):
                         fields[match.group('field')] = match.group('name')
             columns = [(fields.get(axis, trace_titles[axis]), _plotly_values(getattr(trace, axis, None)))
                        for axis in ('x', 'y', 'z') if hasattr(trace, axis)]
+            x_values = columns[0][1] if columns and hasattr(trace, 'x') else None
+            x_field = fields.get('x', trace_titles['x']) if x_values is not None and len(x_values) > 0 else None
             custom = _plotly_values(getattr(trace, 'customdata', None))
             count = max((len(values) for _, values in columns if values is not None), default=0)
             for index in range(count):
                 entries = list(shared.items()) if shared else ([(legend, trace.name)] if len(traces) > 1 else [])
-                entries.extend((name, _plotly_word(values[index])) for name, values in columns
+                entries.extend((name, word(values[index])) for name, values in columns
                                if values is not None and index < len(values))
                 marks = custom[index] if custom is not None and index < len(custom) else None
                 if isinstance(marks, (list, tuple)):
                     entries.extend((fields.get('customdata[' + str(at) + ']', 'customdata ' + str(at)),
-                                    _plotly_word(value)) for at, value in enumerate(marks))
+                                    word(value)) for at, value in enumerate(marks))
                 rows.append(_matplotlib_row(entries))
+            if source is not None:
+                metadata = {'rowCount': len(rows) - first}
+                if x_field is not None:
+                    metadata['xField'] = x_field
+                source.append(metadata)
             continue
         else:
             raise _ChartDataRefused("This chart's data can't be shown for the Plotly trace type " + str(kind) + '.')
         count = max((len(values) for _, values in columns if values is not None), default=0)
+        custom = None
+        custom_names = {}
+        if source is not None:
+            custom = _plotly_values(getattr(trace, 'customdata', None))
+            for part in (trace.hovertemplate or '').replace('<extra></extra>', '').split('<br>'):
+                match = _PLOTLY_TEMPLATE_FIELD.match(part.strip())
+                if match is not None and match.group('field') is not None:
+                    custom_names[match.group('field')] = match.group('name')
         for index in range(count):
-            entries = [(name, _plotly_word(values[index]) if values is not None and index < len(values) else None)
+            entries = [(name, word(values[index]) if values is not None and index < len(values) else None)
                        for name, values in columns]
             if len(traces) > 1:
                 entries.insert(0, (legend, trace.name))
+            marks = custom[index] if custom is not None and index < len(custom) else None
+            if isinstance(marks, (list, tuple)):
+                entries.extend((custom_names.get('customdata[' + str(at) + ']', 'customdata ' + str(at)),
+                                word(value)) for at, value in enumerate(marks))
             rows.append(_matplotlib_row(entries))
+        if source is not None:
+            metadata = {'rowCount': len(rows) - first}
+            if x_field is not None:
+                metadata['xField'] = x_field
+            source.append(metadata)
     return rows
 
 

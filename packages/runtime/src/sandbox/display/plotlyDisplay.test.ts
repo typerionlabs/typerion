@@ -1,4 +1,5 @@
-import {describe, expect, test} from 'vite-plus/test';
+import {describe, expect, test, vi} from 'vite-plus/test';
+import {userEvent} from 'vitest/browser';
 
 import {showPlotly} from '#/sandbox/display/plotlyDisplay.ts';
 import type {FigureInteractions} from '#/sandbox/display/vegaDisplay.ts';
@@ -147,6 +148,62 @@ describe('Plotly display', () => {
     }
   });
 
+  test('pointer and keyboard picking name original flat rows across real traces', async () => {
+    const root = createRoot();
+    const onPick = vi.fn();
+    const drawing = await showPlotly(
+      root,
+      {
+        kind: 'plotly',
+        plotlyVersion: '4.1.1',
+        figureJson: JSON.stringify({
+          data: [
+            {type: 'scatter', mode: 'markers', x: ['2025-01-01', '2025-01-02'], y: [1, 2]},
+            {type: 'scatter', mode: 'markers', x: ['2025-01-03', '2025-01-04'], y: [3, 4]}
+          ],
+          layout: {height: 300, dragmode: 'lasso'}
+        })
+      },
+      'light',
+      () => true,
+      {
+        ...INTERACTIONS,
+        picking: {
+          binding: {
+            controlId: 0,
+            bindingId: 'binding',
+            channels: ['point'],
+            axes: [{kind: 'point', channel: 'point', title: 'Point'}]
+          },
+          readPick: () => [{kind: 'all'}],
+          onPick,
+          onReady: () => {}
+        }
+      }
+    );
+    if (drawing === undefined) {
+      throw new Error('The native graph was not drawn.');
+    }
+    try {
+      await clickPlotlyMark(root, 2);
+      expect(onPick).toHaveBeenCalledWith([{kind: 'point', point: {series: 0, index: 2}}]);
+      root.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', cancelable: true}));
+      onPick.mockClear();
+      for (const _ of [0, 1, 2]) {
+        root.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'}));
+      }
+      root.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', cancelable: true}));
+      expect(onPick).toHaveBeenCalledWith([{kind: 'point', point: {series: 0, index: 2}}]);
+      drawing.release();
+      onPick.mockClear();
+      root.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', cancelable: true}));
+      expect(onPick).not.toHaveBeenCalled();
+    } finally {
+      drawing.release();
+      root.remove();
+    }
+  });
+
   test('rejects a layout array instead of drawing an empty chart', async () => {
     const display = {...pie('Invalid', 2), figureJson: '{"data":[],"layout":[]}'};
     await expect(
@@ -176,4 +233,21 @@ function pie(label: string, value: number): Extract<FigureValue, {readonly kind:
       layout: {height: 300}
     })
   };
+}
+
+/** @sideEffect Clicks the real drag surface at a mark's drawn position. */
+async function clickPlotlyMark(root: HTMLElement, index: number): Promise<void> {
+  const mark = root.querySelectorAll('.scatterlayer .point')[index];
+  const drag = root.querySelector('.nsewdrag');
+  if (mark === undefined || drag === null) {
+    throw new Error('The real Plotly graph lost its mark or drag surface.');
+  }
+  const pointBox = mark.getBoundingClientRect();
+  const dragBox = drag.getBoundingClientRect();
+  await userEvent.click(drag, {
+    position: {
+      x: pointBox.left + pointBox.width / 2 - dragBox.left,
+      y: pointBox.top + pointBox.height / 2 - dragBox.top
+    }
+  });
 }

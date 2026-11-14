@@ -40,6 +40,9 @@ const NODE_SUITES = [
   'src/sandbox/display/plotlyZoom.test.ts',
   'src/sandbox/display/vegaZoom.test.ts',
   'src/sandbox/display/zoomRange.test.ts',
+  'src/sandbox/display/plotlyPointIdentity.test.ts',
+  'src/sandbox/nativeChart.test.ts',
+  'src/sandbox/nativeControls.test.ts',
   'src/sandbox/r/runCell.test.ts',
   'src/sandbox/r/rSvgCanvas.test.ts',
   'src/sandbox/r/rAnswers.test.ts'

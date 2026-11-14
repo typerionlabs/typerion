@@ -96,6 +96,8 @@ type RunOutcome = (
       readonly package?: MissingPackage;
       /** The path of a `FileNotFoundError` the cell's code didn't catch, as the code gave it. */
       readonly unopened?: string;
+      readonly display?: FigureValue;
+      readonly table?: NativeTable;
     }
 ) & {
   readonly fileControls: readonly NativeFileControl[] | undefined;
@@ -207,7 +209,9 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
         isFatal: false,
         fileControls: outcome.fileControls,
         valueControls: outcome.valueControls,
-        package: readMissingPackage(outcome.package)
+        package: readMissingPackage(outcome.package),
+        display: outcome.display,
+        table: outcome.table
       };
       return reply;
     }
@@ -338,12 +342,13 @@ async function runInPython(python: Pyodide, request: LaneRunRequest): Promise<Ru
         request.notebookFiles.folder
       )
     );
-    const withControls = {...outcome, valueControls: controls.calls()};
+    const chart = controls.readChart();
+    const withControls = {...outcome, ...chart, valueControls: controls.calls()};
     if ('error' in withControls) {
       return withControls;
     }
     const table = scope.read();
-    return table === undefined ? withControls : {...withControls, table};
+    return table === undefined || chart !== undefined ? withControls : {...withControls, table};
   } finally {
     scope.end();
     run.destroy();

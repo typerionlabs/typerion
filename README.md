@@ -669,8 +669,15 @@ trace colors and alpha, including its original default palette.
 Scatter, 3D scatter, bar, pie and Sankey figures retain queryable **Show data** rows. Axis labels
 name plotted columns, series names distinguish multiple traces, and Sankey links name their ends.
 An unsupported data representation leaves the figure visible and reports why data is unavailable.
-The native bindings do not accept pick options. Matplotlib's `zoom=True` and retained-axis redraw
-API remain SVG-only.
+Use `chart(figure, pick='point', label='Place')` in Python or
+`typerion::chart(widget, pick = "points", label = "Places")` in R to read selected marks.
+`point` returns one row and its x value. `points` returns selected rows in original input order,
+including selections across traces from Plotly's lasso or box tool. Pie slices, geographic points,
+treemap regions and scatter points retain their original row identities. Empty picks retain native
+column types. Unsupported trace types refuse picking before registering a control.
+Geographic points can draw with `figure.update_geos(visible=False)` in Python, without a basemap.
+Map shapes and basemaps require Plotly's external TopoJSON asset, which core does not ship or allow
+through its sandbox policy. Matplotlib's `zoom=True` and retained-axis redraw API remain SVG-only.
 
 Recorded Plotly figures keep their native JSON, library version and observed data page in the
 unchanged version-2 format. They carry no live pick binding or table-query handle. A hosted consumer

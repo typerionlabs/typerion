@@ -209,7 +209,11 @@ async function runInR(webR: WebR, request: LaneRunRequest): Promise<LaneReply> {
     });
     if ('error' in outcome) {
       await readFileStager(webR).drop(request.modulePath);
-      return createRCellFailure(request.id, outcome, request.notebookFiles);
+      return {
+        ...(await createRCellFailure(request.id, outcome, request.notebookFiles)),
+        display: outcome.display,
+        table: outcome.table
+      };
     }
     if (outcome.fileControls === undefined) {
       throw new Error('R finished without reporting its native file declarations.');

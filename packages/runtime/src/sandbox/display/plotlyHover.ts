@@ -23,6 +23,7 @@ type MapAxis = {readonly _offset: number; readonly c2p: (lonlat: readonly [numbe
 /** A drawn trace, as plotly.js keeps it once it has typed its data. */
 type DrawnTrace = {
   readonly type?: string;
+  readonly visible?: boolean | 'legendonly';
   readonly name?: string;
   readonly xaxis?: string;
   readonly yaxis?: string;
@@ -52,6 +53,7 @@ type DrawnTrace = {
 type DrawnShape = {
   readonly i?: number;
   readonly index?: number;
+  readonly hidden?: boolean;
   readonly pxmid?: readonly [number, number];
   readonly cx?: number;
   readonly cy?: number;
@@ -74,6 +76,7 @@ type ShapeField = {
  * and its length along the other, from `s0` to `s1`.
  */
 type DrawnBar = {
+  readonly i?: number;
   readonly p0?: number;
   readonly p1?: number;
   readonly s0?: number;
@@ -118,7 +121,9 @@ export type HoveredPoint = {
 /** What plotly.js binds to a treemap's or a sunburst's box: a node of its hierarchy. */
 type DrawnPart = {
   readonly value?: number;
-  readonly data?: {readonly data?: {readonly label?: unknown; readonly hasMultipleRoots?: boolean}};
+  readonly data?: {
+    readonly data?: {readonly i?: number; readonly label?: unknown; readonly hasMultipleRoots?: boolean};
+  };
   readonly parent?: DrawnPart | null;
 };
 
@@ -231,12 +236,12 @@ const dateFormats = new Map<string, Intl.DateTimeFormat>();
 export function readPlotlyMarks(plot: PlottedElement, naming: PlotlyNaming): readonly HoverMark[] {
   const box = plot.getBoundingClientRect();
   const traces = readTraces(plot);
-  const parts = traces.findIndex(trace => PART_TRACES[trace.type ?? ''] === true);
+  const parts = traces.some(trace => PART_TRACES[trace.type ?? ''] === true);
   const drawn = (plot as unknown as {readonly calcdata?: readonly (readonly DrawnBar[])[]}).calcdata ?? [];
   const decimals = readPrecisions(plot);
   const result: HoverMark[] = [];
-  if (parts !== -1) {
-    result.push(...readPartMarks(plot, readValueName(naming.templates[parts])).slice(0, MOST_MARKS));
+  if (parts) {
+    result.push(...readPartMarks(plot, naming).slice(0, MOST_MARKS));
   }
   if (traces.some(trace => trace.type === 'sankey') && result.length < MOST_MARKS) {
     result.push(...readFlowMarks(plot).slice(0, MOST_MARKS - result.length));
@@ -244,6 +249,9 @@ export function readPlotlyMarks(plot: PlottedElement, naming: PlotlyNaming): rea
   for (const [series, trace] of traces.entries()) {
     if (result.length >= MOST_MARKS) {
       break;
+    }
+    if (trace.visible === false || trace.visible === 'legendonly') {
+      continue;
     }
     if (SHAPE_FIELDS[trace.type ?? ''] !== undefined) {
       const shapes = (drawn[series] ?? []) as unknown as readonly DrawnShape[];
@@ -621,7 +629,7 @@ function formatPlotlyValue(
  * A treemap's or a sunburst's boxes, each with its rectangle or the middle of its ring, and its details,
  * leaving out the root plotly.js adds above several roots.
  */
-function readPartMarks(plot: PlottedElement, valueName: string): readonly HoverMark[] {
+function readPartMarks(plot: PlottedElement, naming: PlotlyNaming): readonly HoverMark[] {
   return [...plot.querySelectorAll<SVGGElement>('g.slice')].flatMap((slice): readonly HoverMark[] => {
     // DOM types omit Plotly's bound hierarchy node.
     const boundSlice = slice as SVGGElement & {readonly __data__?: DrawnPart};
@@ -630,8 +638,21 @@ function readPartMarks(plot: PlottedElement, valueName: string): readonly HoverM
     if (label === undefined) {
       return [];
     }
-    const lines = computePartLines(label, readPartParentLabel(part), part?.value, valueName);
-    return [placePartMark(plot, slice, lines)];
+    const group = slice.closest('g.trace') as
+      | (SVGGElement & {
+          readonly __data__?: readonly {readonly trace?: {readonly index?: number}}[];
+        })
+      | null;
+    const series = group?.__data__?.[0]?.trace?.index;
+    const index = part?.data?.data?.i;
+    const lines = computePartLines(
+      label,
+      readPartParentLabel(part),
+      part?.value,
+      readValueName(naming.templates[series ?? -1])
+    );
+    const mark = placePartMark(plot, slice, lines);
+    return series === undefined || index === undefined ? [mark] : [{...mark, point: {series, index}}];
   });
 }
 
@@ -807,8 +828,11 @@ function readShapeMarks(
   } else {
     place = placeOnMap(plot, trace);
   }
-  return shapes.slice(0, MOST_MARKS).flatMap((shape, order): readonly HoverMark[] => {
-    const index = shape.i ?? shape.index ?? order;
+  return shapes.slice(0, MOST_MARKS).flatMap((shape): readonly HoverMark[] => {
+    const index = shape.i ?? shape.index;
+    if (index === undefined || shape.hidden === true) {
+      return [];
+    }
     const at = place(shape);
     if (at === undefined) {
       return [];
@@ -971,8 +995,8 @@ function readFlatMark(
   const mark: HoverMark = {
     x: box.left + axes.x._offset + left,
     y: box.top + axes.y._offset + top,
-    lines: computePlotlyLines(plot, {curveNumber: series, pointIndex: index}, naming, decimals),
-    point: {series, index}
+    lines: computePlotlyLines(plot, {curveNumber: series, pointIndex: bar?.i ?? index}, naming, decimals),
+    point: {series, index: bar?.i ?? index}
   };
   return addBarBounds(mark, trace, bar, axes, box);
 }
@@ -1005,9 +1029,6 @@ function readVisiblePartLabel(part: DrawnPart | undefined): unknown {
     return undefined;
   }
   if (node.hasMultipleRoots === true) {
-    return undefined;
-  }
-  if (node.label === '') {
     return undefined;
   }
   return node.label;
