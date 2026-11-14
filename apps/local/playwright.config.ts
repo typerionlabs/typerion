@@ -49,6 +49,7 @@ export default defineConfig({
         'chartZoom.spec.ts',
         'runScheduling.spec.ts',
         'largeTable.spec.ts',
+        'runaway.spec.ts',
         BUILT_APP_SPEC
       ],
       use: {...CHROMIUM, viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}
