@@ -414,6 +414,37 @@ test('nonempty Markdown opens as prose and follows controlled current source wit
   expect(readSource).not.toHaveBeenCalled();
 });
 
+test('an empty output keeps its height from idle through running to finished', async () => {
+  await holdViewport(DESKTOP_PX);
+  const store = createEditorStore();
+  const view = (status: 'idle' | 'running' | 'finished') => (
+    <Provider store={store}>
+      <CellView
+        cell={{name: 'empty', language: 'ts', source: 'void 0;'}}
+        notebookExports={undefined}
+        renderSource={() => undefined}
+        links={IDLE_LINKS}
+        problems={[]}
+        run={{...IDLE_RUN, status}}
+        runBlock={undefined}
+        edits="unedited"
+        renderView={undefined}
+        figure={undefined}
+        authoring={IDLE_AUTHORING}
+        onStop={() => undefined}
+        onControlChange={() => undefined}
+      />
+    </Provider>
+  );
+  const screen = await render(view('idle'));
+  const output = screen.getByRole('region', {name: 'Output of cell empty'});
+  const before = output.element().getBoundingClientRect().height;
+  await screen.rerender(view('running'));
+  expect(output.element().getBoundingClientRect().height).toBe(before);
+  await screen.rerender(view('finished'));
+  expect(output.element().getBoundingClientRect().height).toBe(before);
+});
+
 test('a code cell held by an empty file input shows the wait in place of its error, and its error once the wait ends', async () => {
   const cell = {name: 'reads', language: 'py' as const, source: 'print(missing_name)'};
   const run: CellRun = {

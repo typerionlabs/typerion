@@ -111,6 +111,7 @@ import type {NotebookMode, PageAction, PageFrameProps} from '#/types/chrome.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
 import type {DraftNotebookAccess, NotebookRestore} from '#/types/draftActions.ts';
 import type {EditorHost, NotebookStore} from '#/types/host.ts';
+import type {CellLanguageService} from '#/types/language.ts';
 import type {ArticleCell, ArticleProblems, ArticleText, ReaderRuntime} from '#/types/reader.ts';
 import type {CellEditorLinks, CitationSources} from '#/types/source.ts';
 import {useNotebookDownload} from '#/useNotebookDownload.tsx';
@@ -258,8 +259,11 @@ type NotebookCellProps = {
   authoring: CellAuthoring;
   /** Problems from other than the compiler, prose's and the query's, each with the source it read. */
   addedProblems: AddedProblems;
-  marks: TextMarks | undefined;
-  onTemplateChange: (template: PreparedTextTemplate | undefined) => void;
+  text: {
+    marks: TextMarks;
+    prepared: PreparedTextTemplate | undefined;
+    onTemplateChange: (template: PreparedTextTemplate | undefined) => void;
+  };
   runtimeActions: CellRuntimeActions;
 };
 
@@ -340,7 +344,7 @@ export function NotebookView({
   notebookId,
   notebookStore,
   readOpeningVersion,
-  notebook,
+  opening,
   notices,
   onEdit,
   renderFrame,
@@ -350,8 +354,8 @@ export function NotebookView({
   readonly notebookStore: NotebookStore;
   /** The version of the opening this page renders, which a file read is bound to. */
   readonly readOpeningVersion: () => string;
-  /** The notebook as opened. The store holds its shape, and the editors each cell's text, from then on. */
-  readonly notebook: Notebook;
+  /** The notebook and trusted prose as opened, before the store and editors take ownership. */
+  readonly opening: {readonly notebook: Notebook; readonly text: ArticleText};
   /** What the page says of its saves, under the title. */
   readonly notices: ReactNode;
   /** An edit. `readNotebook` reads the whole notebook, which waits until it's needed. */
@@ -361,6 +365,7 @@ export function NotebookView({
   /** What a rebuild under the person restores once: their scroll, focused cell and selection, and mode. */
   readonly restore?: NotebookRestore;
 }) {
+  const {notebook, text: preparedText} = opening;
   const {
     host,
     checker,
@@ -374,7 +379,7 @@ export function NotebookView({
     sourcesRef,
     checkingRef,
     language
-  } = useNotebookOpening(notebook);
+  } = useNotebookOpening(notebook, preparedText.templates);
   const {dispatch} = store;
   const sandboxOrigin = host.sandboxOrigin(notebookId, notebookStore);
   const readDataFile = (sha256: string): Promise<FileAnswer> =>
@@ -394,7 +399,14 @@ export function NotebookView({
     }
   );
   const {hero, rows, text, queryProblems, packageProblems, references, preview, openingId, sourceNavigation} =
-    useNotebookDocument(notebookId, notebook, editors, runtimeSession.runtimeRef, mode);
+    useNotebookDocument(
+      notebookId,
+      notebook,
+      editors,
+      runtimeSession.runtimeRef,
+      mode,
+      preparedText.notebook
+    );
   const {
     runs,
     runtimeRef,
@@ -720,8 +732,7 @@ export function NotebookView({
 
   // The cells' chrome starts afresh with each notebook, before its first check lands.
   useNotebookLifetime(checkingRef, editors, dispatch, () => {
-    dispatch(notebookLaidOut({id: notebookId, openingId, notebook}));
-    dispatch(notebookOpened(notebook.cells.map(cell => cell.name)));
+    publishNotebookOpening(store, notebookId, openingId, notebook, preparedText);
     // A notebook reads as an article, so it runs as it opens, once its first check says it builds.
     void runNotebook(undefined, 'load');
   });
@@ -802,7 +813,7 @@ export function NotebookView({
           }
         },
         onRun: () => void runNotebook(cell.name, 'press'),
-        languageService: checkHasLanguageService(cell.language) ? language.forCell(row.id) : undefined,
+        languageService: readCellLanguageService(row, language.forCell),
         citations,
         onViewChange: view => editors.attach(cell.name, view),
         onFocusRequested: () => editors.focusOnLoad(cell.name),
@@ -816,12 +827,15 @@ export function NotebookView({
       }}
       authoring={cellAuthoring}
       addedProblems={{
-        prose: text?.cells.get(row.id),
+        prose: text.cells.get(row.id),
         query: queryProblems.get(cell.name),
         packages: packageProblems.get(cell.name)
       }}
-      marks={text?.marks}
-      onTemplateChange={template => publishText(row, template)}
+      text={{
+        marks: text.marks,
+        prepared: preparedText.templates.get(cell.name),
+        onTemplateChange: template => publishText(row, template)
+      }}
       runtimeActions={{
         onStop: () => {
           runs.update(current => askToStop(current, cell.name));
@@ -892,7 +906,7 @@ export function NotebookView({
       mode={mode}
       source={references}
       readSource={readReferences}
-      problems={text?.referenceProblems}
+      problems={text.referenceProblems}
       checkedSource={references}
       onViewChange={sourceNavigation.onViewChange}
       onFocusRequested={editors.cancelPendingFocus}
@@ -1073,8 +1087,7 @@ function NotebookCell({
   links,
   authoring,
   addedProblems,
-  marks,
-  onTemplateChange,
+  text,
   runtimeActions
 }: NotebookCellProps) {
   const cellName = row.cell.name;
@@ -1088,19 +1101,19 @@ function NotebookCell({
     addedProblems.packages
   ]);
   const notebookExports = useNotebookExports(row.cell, cell);
+  const renderSource = (sourceLinks: CellEditorLinks): ReactNode =>
+    computeCellSource(
+      row.cell,
+      computeUnderlinedCheck(cell.checked, [addedProblems.query, addedProblems.packages]),
+      readSource,
+      sourceLinks,
+      onDataChange,
+      setDataActions
+    );
   return (
     <CellView
       cell={row.cell}
-      renderSource={sourceLinks =>
-        computeCellSource(
-          row.cell,
-          computeUnderlinedCheck(cell.checked, [addedProblems.query, addedProblems.packages]),
-          readSource,
-          sourceLinks,
-          onDataChange,
-          setDataActions
-        )
-      }
+      renderSource={renderSource}
       problems={problems}
       dataActions={dataActions}
       onRevealProblem={onRevealProblem}
@@ -1111,9 +1124,10 @@ function NotebookCell({
       notebookExports={notebookExports}
       links={links}
       authoring={authoring}
-      marks={marks}
+      marks={text.marks}
+      prepared={text.prepared}
       anchorPrefix={row.id}
-      onTemplateChange={onTemplateChange}
+      onTemplateChange={text.onTemplateChange}
       onStop={runtimeActions.onStop}
       onControlChange={runtimeActions.onControlChange}
       renderView={computeViewFrame(row.cell, run, sandboxOrigin, runtimeKey, 'run-hint')}
@@ -1203,6 +1217,21 @@ const checkLine = cva({
  * Helpers.
  */
 
+/** @sideEffect Opens the notebook's shape, checks and prepared prose together in the store. */
+function publishNotebookOpening(
+  store: EditorStore,
+  notebookId: string,
+  openingId: string,
+  notebook: Notebook,
+  text: ArticleText
+): void {
+  store.dispatch(notebookLaidOut({id: notebookId, openingId, notebook}));
+  store.dispatch(notebookOpened(notebook.cells.map(cell => cell.name)));
+  for (const [cellId, template] of text.templates) {
+    store.dispatch(textPrepared({notebookId, cellId, ...template}));
+  }
+}
+
 /** A citation jumps to its source only while the notebook is being edited. */
 function readCitationClick(
   mode: NotebookMode,
@@ -1211,10 +1240,11 @@ function readCitationClick(
   return mode === 'edit' ? onCitationClick : undefined;
 }
 
-function checkHasLanguageService(language: Cell['language']): boolean {
-  return (
-    language === 'ts' || language === 'py' || language === 'r' || language === 'md' || language === 'sql'
-  );
+function readCellLanguageService(row: CellRow, forCell: (cellId: string) => CellLanguageService) {
+  if (row.cell.language === 'data') {
+    return undefined;
+  }
+  return forCell(row.id);
 }
 
 /** @sideEffect Owns the mounted notebook's admission and focus listeners. */
@@ -1646,13 +1676,14 @@ function useNotebookDocument(
   notebook: Notebook,
   editors: EditorRegistry,
   runtime: RefObject<RuntimeHost | undefined>,
-  mode: NotebookMode
+  mode: NotebookMode,
+  openingText: NotebookText
 ): {
   readonly hero: {readonly title: string; readonly summary: string};
   readonly openingId: string;
   readonly preview: string | undefined;
   readonly rows: readonly CellRow[];
-  readonly text: NotebookText | undefined;
+  readonly text: NotebookText;
   readonly queryProblems: ReadonlyMap<string, SqlQueryProblems>;
   readonly packageProblems: ReadonlyMap<string, TextCellProblems>;
   readonly references: string;
@@ -1665,9 +1696,12 @@ function useNotebookDocument(
   });
   const storedRows = useEditorSelector(state => (shape === undefined ? undefined : selectRows(state)));
   const [selectText] = useState(createSelectNotebookText);
-  const text = useEditorSelector(state =>
-    shape === undefined ? undefined : selectText(state, notebookId, textPrefix)
-  );
+  const text = useEditorSelector(state => {
+    if (shape === undefined) {
+      return openingText;
+    }
+    return selectText(state, notebookId, textPrefix) ?? openingText;
+  });
   const document = shape ?? notebook;
   const references = document.references;
   const sourceNavigation = useSourceNavigation(references, text, editors);
@@ -2300,13 +2334,14 @@ function requestNotebookRun(
  * The editor's host, checker and store, and the source, check and editor owners for this notebook opening.
  * @sideEffect Retains the owners for this notebook opening.
  */
-function useNotebookOpening(notebook: Notebook) {
+function useNotebookOpening(notebook: Notebook, templates: ReadonlyMap<string, PreparedTextTemplate>) {
   const {host, checker} = useEditor();
   const store = useEditorStore();
   const [editors] = useState(createEditorRegistry);
   const [mode, setMode] = useState<NotebookMode>('edit');
   const [readerRunId, setReaderRunId] = useState<number>();
-  const templatesRef = useRef(new Map<string, PreparedTextTemplate>());
+  const [openingTemplates] = useState(() => new Map(templates));
+  const templatesRef = useRef(openingTemplates);
   const sourcesRef = useRef(readSources(notebook));
   const checkingRef = useRef<NotebookChecking>({
     latest: undefined,

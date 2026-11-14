@@ -10,6 +10,7 @@ import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {NotebookView} from '#/NotebookView.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
+import {prepareArticleText} from '#/readerPreparation.ts';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 
 /*
@@ -99,7 +100,13 @@ export const ready = true;
           notebookId="adjacent-citations"
           notebookStore={host.store}
           readOpeningVersion={() => '1'}
-          notebook={notebook}
+          opening={{
+            notebook,
+            text: await prepareArticleText({
+              cells: notebook.cells.map(cell => ({id: cell.name, cell})),
+              references: notebook.references
+            })
+          }}
           notices={null}
           onEdit={onEdit}
           renderFrame={frame => <PageFrame {...frame} />}

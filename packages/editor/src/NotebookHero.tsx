@@ -1,5 +1,5 @@
 import {useIsHydrated} from '@typerionlabs/ui';
-import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
+import {useId, useRef, useState} from 'react';
 import type {RefObject} from 'react';
 
 import {pageHeading} from '#/PageHeading.tsx';
@@ -103,53 +103,6 @@ function HeroField({
   const length = countCharacters(text);
   const isNearLimit = length >= maxLength - COUNT_SHOWN_WITHIN;
 
-  useLayoutEffect(() => {
-    if (box.current !== null) {
-      fitHeight(box.current);
-    }
-  }, [text]);
-
-  useEffect(() => {
-    const field = box.current;
-    if (field === null) {
-      return undefined;
-    }
-    const pending: {width: number; frame: number | undefined; isCurrent: boolean} = {
-      width: field.clientWidth,
-      isCurrent: true,
-      frame: undefined
-    };
-    const refit = (): void => {
-      if (!pending.isCurrent) {
-        return;
-      }
-      if (pending.frame !== undefined) {
-        cancelAnimationFrame(pending.frame);
-      }
-      pending.frame = requestAnimationFrame(() => {
-        pending.frame = undefined;
-        fitHeight(field);
-      });
-    };
-    const observer = new ResizeObserver(() => {
-      if (field.clientWidth !== pending.width) {
-        pending.width = field.clientWidth;
-        refit();
-      }
-    });
-    observer.observe(field);
-    document.fonts.addEventListener('loadingdone', refit);
-    void document.fonts.ready.then(refit);
-    return () => {
-      pending.isCurrent = false;
-      observer.disconnect();
-      document.fonts.removeEventListener('loadingdone', refit);
-      if (pending.frame !== undefined) {
-        cancelAnimationFrame(pending.frame);
-      }
-    };
-  }, []);
-
   const change = (next: string): void => {
     setText(next);
     onChange(next);
@@ -157,53 +110,58 @@ function HeroField({
 
   return (
     <>
-      <textarea
-        ref={field => {
-          box.current = field;
-          if (fieldRef !== undefined) {
-            fieldRef.current = field;
-          }
-        }}
-        className={cx(pageHeading.line, heroField)}
-        aria-label={label}
-        aria-describedby={isNearLimit ? countId : undefined}
-        placeholder={placeholder}
-        rows={1}
-        spellCheck
-        readOnly={!isHydrated}
-        value={text}
-        onFocus={() => {
-          atFocus.current = text;
-          isCancelled.current = false;
-        }}
-        onChange={event => {
-          change(keepWithin(event.target.value.replace(LINE_BREAK, ' '), text, maxLength));
-        }}
-        onBlur={() => {
-          if (isCancelled.current) {
+      <span className={heroSizer}>
+        <span aria-hidden="true" className={cx(pageHeading.line, heroMeasure)}>
+          {text === '' ? placeholder : text}
+        </span>
+        <textarea
+          ref={field => {
+            box.current = field;
+            if (fieldRef !== undefined) {
+              fieldRef.current = field;
+            }
+          }}
+          className={cx(pageHeading.line, heroField)}
+          aria-label={label}
+          aria-describedby={isNearLimit ? countId : undefined}
+          placeholder={placeholder}
+          rows={1}
+          spellCheck
+          readOnly={!isHydrated}
+          value={text}
+          onFocus={() => {
+            atFocus.current = text;
             isCancelled.current = false;
-            return;
-          }
-          const collapsed = text.replaceAll(/\s+/g, ' ').trim();
-          // Text a reader couldn't see, such as zero-width spaces alone, is kept as none.
-          const kept = INVISIBLE_TEXT.test(collapsed) ? '' : collapsed;
-          if (kept !== text) {
-            change(kept);
-          }
-        }}
-        onKeyDown={event => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            event.currentTarget.blur();
-          }
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            isCancelled.current = true;
-            change(atFocus.current);
-            requestAnimationFrame(() => box.current?.blur());
-          }
-        }}
-      />
+          }}
+          onChange={event => {
+            change(keepWithin(event.target.value.replace(LINE_BREAK, ' '), text, maxLength));
+          }}
+          onBlur={() => {
+            if (isCancelled.current) {
+              isCancelled.current = false;
+              return;
+            }
+            const collapsed = text.replaceAll(/\s+/g, ' ').trim();
+            // Text a reader couldn't see, such as zero-width spaces alone, is kept as none.
+            const kept = INVISIBLE_TEXT.test(collapsed) ? '' : collapsed;
+            if (kept !== text) {
+              change(kept);
+            }
+          }}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.currentTarget.blur();
+            }
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              isCancelled.current = true;
+              change(atFocus.current);
+              requestAnimationFrame(() => box.current?.blur());
+            }
+          }}
+        />
+      </span>
       {isNearLimit && (
         <span id={countId} className={count}>
           {length}/{maxLength}
@@ -219,6 +177,8 @@ function HeroField({
 
 /** Reads as the line it edits: the line's font and color, with no border until hovered or focused. */
 const heroField = css({
+  gridArea: '1 / 1',
+  minWidth: 'none',
   font: 'inherit',
   lineHeight: 'inherit',
   color: 'inherit',
@@ -230,6 +190,10 @@ const heroField = css({
   _hover: {borderColor: 'border'},
   _focusVisible: {outlineWidth: 'focusRing', outlineStyle: 'solid', outlineColor: 'focusRing'}
 });
+
+// Intrinsic text sizing keeps fractional line heights through font loading and server rendering.
+const heroSizer = css({display: 'grid'});
+const heroMeasure = css({gridArea: '1 / 1', visibility: 'hidden', whiteSpace: 'pre-wrap'});
 
 const count = css({display: 'block', fontSize: 'caption', textAlign: 'end', color: 'text.muted'});
 
@@ -270,13 +234,4 @@ function computeSharedEdge(one: string, other: string, edge: 'start' | 'end'): n
       return one[at] !== other[at];
     }) ?? limit
   );
-}
-
-/**
- * Sets the field as tall as its text, with its border, as the line it stands for is.
- * @sideEffect Writes `field`'s height.
- */
-function fitHeight(field: HTMLTextAreaElement): void {
-  field.style.height = 'auto';
-  field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
 }

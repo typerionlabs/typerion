@@ -26,6 +26,7 @@ import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {NotebookView} from '#/NotebookView.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
+import {prepareArticleText} from '#/readerPreparation.ts';
 import {expectViewFrameText, pressRunAll, renderRunnablePage} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {renderTextTemplate} from '#/textRendering.ts';
@@ -564,7 +565,13 @@ export const ready = true;
             notebookId="author-citation"
             notebookStore={host.store}
             readOpeningVersion={() => '1'}
-            notebook={notebook}
+            opening={{
+              notebook,
+              text: await prepareArticleText({
+                cells: notebook.cells.map(cell => ({id: cell.name, cell})),
+                references: notebook.references
+              })
+            }}
             notices={null}
             onEdit={onEdit}
             renderFrame={frame => <PageFrame {...frame} />}
@@ -637,7 +644,13 @@ Keep **this authored Markdown** unchanged.
             notebookId="deferred-markdown-focus"
             notebookStore={host.store}
             readOpeningVersion={() => '1'}
-            notebook={notebook}
+            opening={{
+              notebook,
+              text: await prepareArticleText({
+                cells: notebook.cells.map(cell => ({id: cell.name, cell})),
+                references: notebook.references
+              })
+            }}
             notices={null}
             onEdit={onEdit}
             renderFrame={frame => <PageFrame {...frame} />}

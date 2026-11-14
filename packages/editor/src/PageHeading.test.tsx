@@ -19,8 +19,6 @@ const SUMMARY =
 const WIDTHS = [1280, 320] as const;
 
 const HEIGHT = 800;
-const BOX_KEYS = ['x', 'y', 'width', 'height'] as const;
-const MAX_SHIFT_PX = 0.5;
 
 /*
  * Tests.
@@ -49,14 +47,7 @@ for (const summary of [SUMMARY, '']) {
         throw new Error('Preview has no description line.');
       }
       const reading = [readBox(preview.getByText(TITLE).element()), readBox(description)];
-      for (const [index, box] of reading.entries()) {
-        for (const key of BOX_KEYS) {
-          expect(
-            Math.abs(box[key] - editing[index]![key]),
-            `${index === 0 ? 'title' : 'description'} ${key}`
-          ).toBeLessThan(MAX_SHIFT_PX);
-        }
-      }
+      expect(reading).toEqual(editing);
     }
   );
 }

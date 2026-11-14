@@ -96,6 +96,7 @@ test('a deep reload returns to the same partially visible cell in Edit and Previ
     const saved = readSavedPlace(read, expectedKey);
     expect(saved.cellName).toBe(DEEP_CELL_NAME);
     expect(saved.offset).toBeLessThan(0);
+    expect(saved.offset, `${mode} must save the measured offset without pre-reload drift`).toBe(before);
     await expect
       .poll(async () =>
         Math.abs((await target.evaluate(cell => cell.getBoundingClientRect().top)) - saved.offset)

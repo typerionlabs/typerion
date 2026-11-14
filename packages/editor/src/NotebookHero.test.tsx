@@ -50,22 +50,11 @@ test('Enter during composition keeps the field focused', async () => {
   expect(document.activeElement).not.toBe(field.element());
 });
 
-test('font loading refits a hero field after its metrics change', async () => {
-  const screen = await render(<Hero initial="Title" onChange={() => undefined} />);
-  const field = screen.getByRole('textbox', {name: 'Title', exact: true}).element() as HTMLTextAreaElement;
-  const height = field.scrollHeight + 100;
-  Object.defineProperty(field, 'scrollHeight', {configurable: true, value: height});
-  const expected = `${height + field.offsetHeight - field.clientHeight}px`;
-  document.fonts.dispatchEvent(new Event('loadingdone'));
-  await vi.waitFor(() => expect(field.style.height).toBe(expected));
-});
-
 test('resizing the page refits wrapped text without another edit', async () => {
   await page.viewport(900, 900);
   const screen = await render(<Hero initial={'Wide words '.repeat(10)} onChange={() => undefined} />);
   const field = screen.getByRole('textbox', {name: 'Title', exact: true}).element() as HTMLTextAreaElement;
   await vi.waitFor(() => expect(field.clientWidth).toBeGreaterThan(390));
-  await vi.waitFor(() => expect(field.style.height).not.toBe(''));
   const wideHeight = field.offsetHeight;
   await page.viewport(390, 844);
   await vi.waitFor(() => expect(field.offsetHeight).toBeGreaterThan(wideHeight));

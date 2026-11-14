@@ -133,12 +133,19 @@ control in place. The reader's own scroll still moves it. Outputs settle back af
 stretching the sandboxed frame.
 
 A reload returns to the first visible cell and its offset in that tab. A cell fragment takes priority.
+It saves the last visible layout, before a departing document can change its media features.
 When session storage is unavailable, navigation keeps the browser's normal behavior.
 
 Code editors load after hydration for notebooks of up to 40 cells. Longer notebooks keep off-screen
 source as focusable stand-ins until its row nears the viewport or receives focus, a pointer press,
 typing, a paste, Vim navigation or a source reveal. Early input reaches the loaded editor. Once
 mounted, an editor keeps its document and undo history when scrolled away.
+
+Drafts prepare Markdown before the notebook first appears, so raw source never changes its opening
+height as it becomes prose. Editable headings use intrinsic text sizing to keep the same fractional
+geometry as Preview. Empty outputs reserve their text line during a run.
+Returning views reuse their remembered height while the sandbox loads at the same column width.
+New runtime output can still change a cell's height when no previous drawing is available.
 
 `createBrowserStore` from `@typerionlabs/editor/app` also exposes `importAt(id, text)`, an insert-only
 import that keeps the exact source and supplied id. IDs are 16 characters drawn from lowercase letters

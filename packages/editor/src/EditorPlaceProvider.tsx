@@ -79,9 +79,25 @@ export function EditorPlaceProvider({
     if (element === null || browser === null || browser === undefined) {
       throw new Error('The draft has no mounted page for remembering its place.');
     }
-    const remember = (): void => rememberEditorPlace(element, browser, storageKey);
+    // A departing document can lose media features before `pagehide`, changing its unpainted layout.
+    const snapshot = {place: readVisiblePlace(element)};
+    const capture = (): void => {
+      snapshot.place = readVisiblePlace(element);
+    };
+    const remember = (): void => rememberEditorPlace(snapshot.place, browser, storageKey);
+    const observer = new ResizeObserver(capture);
+    observer.observe(element);
+    // A `display: contents` host has no box, so its children report layout changes.
+    for (const child of element.children) {
+      observer.observe(child);
+    }
+    browser.addEventListener('scroll', capture, {passive: true});
     browser.addEventListener('pagehide', remember);
-    return () => browser.removeEventListener('pagehide', remember);
+    return () => {
+      observer.disconnect();
+      browser.removeEventListener('scroll', capture);
+      browser.removeEventListener('pagehide', remember);
+    };
   }, [storageKey, store, notebookId, root]);
 
   /** @sideEffect Restores the matching cell and consumes the stored place. */
@@ -152,8 +168,8 @@ function readPendingPlace(
   return {storageKey, store, notebookId, place};
 }
 
-/** @sideEffect Reads cell layout and writes sessionStorage. */
-function rememberEditorPlace(root: HTMLElement, browser: Window, storageKey: string): void {
+/** @sideEffect Reads the first visible cell's layout. */
+function readVisiblePlace(root: HTMLElement): EditorPlace | undefined {
   for (const cell of root.querySelectorAll<HTMLElement>(CELL_SELECTOR)) {
     const box = cell.getBoundingClientRect();
     if (box.bottom <= 0) {
@@ -163,11 +179,18 @@ function rememberEditorPlace(root: HTMLElement, browser: Window, storageKey: str
     if (cellName === undefined) {
       continue;
     }
-    try {
-      browser.sessionStorage.setItem(storageKey, JSON.stringify({cellName, offset: box.top}));
-    } catch {
-      // Without storage, a reload starts at the browser's own position.
-    }
+    return {cellName, offset: box.top};
+  }
+}
+
+/** @sideEffect Writes the last visible place to sessionStorage. */
+function rememberEditorPlace(place: EditorPlace | undefined, browser: Window, storageKey: string): void {
+  if (place === undefined) {
     return;
+  }
+  try {
+    browser.sessionStorage.setItem(storageKey, JSON.stringify(place));
+  } catch {
+    // Without storage, a reload starts at the browser's own position.
   }
 }

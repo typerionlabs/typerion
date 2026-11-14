@@ -217,6 +217,28 @@ const DRAFT_NAME = 'mine';
 /*
  * Tests.
  */
+
+test('a draft first paints text as prose rather than a differently sized Markdown source', async () => {
+  const host = createMemoryHost({
+    sandboxOrigin: SANDBOX_ORIGIN,
+    notebooks: {prose: '---\ntyperion: 1\ntitle: Prose\nsummary: ""\n---\n\n## First heading\n\nA paragraph.'}
+  });
+  const painted = createDeferred<string | undefined>();
+  const pending = {frame: 0};
+  const sample = (): void => {
+    const prose = document.querySelector('[data-text-prose]');
+    if (prose !== null) {
+      painted.resolve(prose.firstElementChild?.tagName);
+      return;
+    }
+    pending.frame = requestAnimationFrame(sample);
+  };
+  pending.frame = requestAnimationFrame(sample);
+  onTestFinished(() => cancelAnimationFrame(pending.frame));
+  await render(<Page host={host} queryClient={new QueryClient()} id="prose" />);
+  expect(await painted.promise).toBe('H2');
+});
+
 test('creation confirmation updates the mounted draft state through its store subscription', async () => {
   const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
   let isPending = true;

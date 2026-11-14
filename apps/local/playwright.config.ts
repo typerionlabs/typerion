@@ -35,7 +35,12 @@ export default defineConfig({
     {name: 'desktop', testIgnore: ['**/*.touch.spec.ts', BUILT_APP_SPEC], use: CHROMIUM},
     {
       name: 'webkit',
-      testMatch: 'chartZoom.spec.ts',
+      testMatch: [
+        'chartZoom.spec.ts',
+        'layoutStability.spec.ts',
+        'heroGeometry.spec.ts',
+        'editorPlace.spec.ts'
+      ],
       use: {...devices['Desktop Safari']}
     },
     // The servers' answers and what a run computes don't depend on the screen, so a phone runs only

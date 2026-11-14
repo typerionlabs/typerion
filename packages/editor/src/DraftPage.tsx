@@ -1,6 +1,7 @@
 import {useQuery} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
+import {parseBibtex} from '@typerionlabs/format/references';
 import {Button, ButtonLink, Notice} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode, RefObject} from 'react';
@@ -22,9 +23,11 @@ import {waitForInstallOutcome} from '#/lib/installOutcome.ts';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import {reloadPage} from '#/lib/pageReload.ts';
 import {holdTyping} from '#/lib/typingRegion.ts';
+import {computeNotebookText} from '#/notebookText.ts';
 import {NotebookView} from '#/NotebookView.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
+import {prepareArticleText} from '#/readerPreparation.ts';
 import {SaveStatus, useSaveAnnouncement} from '#/SaveStatus.tsx';
 import {saveStateChanged, selectSaveState, sessionClosed} from '#/state/draft.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
@@ -32,6 +35,7 @@ import {retryUnlessRefused} from '#/storeRefusal.ts';
 import type {PageFrameProps} from '#/types/chrome.ts';
 import type {DraftActionApi, DraftNotebookAccess, NotebookRestore} from '#/types/draftActions.ts';
 import type {NotebookOpening, NotebookStore} from '#/types/host.ts';
+import type {ArticleText} from '#/types/reader.ts';
 import {NOTEBOOK_DOWNLOAD_ACTION_ID} from '#/useNotebookDownload.tsx';
 import {css} from '#styled-system/css/index.js';
 
@@ -295,6 +299,25 @@ function DraftEditor({
   session: DraftSessionLink;
 }) {
   const read = readNotebookFile(opening.text);
+  const preparationId = useId();
+  const prepared = useQuery({
+    queryKey: ['draft-text', preparationId],
+    initialData: () => readOpeningText(read.notebook),
+    queryFn: async () => {
+      if (read.notebook === undefined) {
+        throw new Error('The notebook must be readable before preparing its text.');
+      }
+      return prepareArticleText({
+        cells: read.notebook.cells.map(cell => ({id: cell.name, cell})),
+        references: read.notebook.references
+      });
+    },
+    enabled: read.notebook !== undefined,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false
+  });
   if (read.notebook === undefined) {
     return (
       <PageFrame title="Couldn’t open notebook">
@@ -314,18 +337,44 @@ function DraftEditor({
       </PageFrame>
     );
   }
-  return <DraftNotebook opening={opening} store={store} notebook={read.notebook} session={session} />;
+  if (prepared.isPending) {
+    return (
+      <PageFrame title="Opening notebook">
+        <p className={pageNote}>Opening the notebook…</p>
+      </PageFrame>
+    );
+  }
+  if (prepared.isError) {
+    return (
+      <PageFrame title="Couldn’t open notebook">
+        <p className={pageNote} role="alert">
+          {prepared.error.message}
+        </p>
+      </PageFrame>
+    );
+  }
+  return (
+    <DraftNotebook
+      opening={opening}
+      store={store}
+      notebook={read.notebook}
+      preparedText={prepared.data}
+      session={session}
+    />
+  );
 }
 
 function DraftNotebook({
   opening,
   store,
   notebook,
+  preparedText,
   session: {install, following, restore, holds, editorPlaceKey}
 }: {
   opening: NotebookOpening;
   store: NotebookStore;
   notebook: Notebook;
+  preparedText: ArticleText;
   session: DraftSessionLink;
 }) {
   const {drafts} = useApp();
@@ -456,7 +505,7 @@ function DraftNotebook({
           notebookId={opening.id}
           notebookStore={store}
           readOpeningVersion={saver.readVersion}
-          notebook={notebook}
+          opening={{notebook, text: preparedText}}
           restore={restore}
           renderFrame={(frame, access) =>
             renderDraftFrame(frame, access, {
@@ -637,6 +686,20 @@ const contents = css({display: 'contents'});
 /*
  * Helpers.
  */
+
+/** Code-only openings need no asynchronous renderer, including their server-rendered first paint. */
+function readOpeningText(notebook: Notebook | undefined): ArticleText | undefined {
+  if (notebook === undefined || notebook.cells.some(cell => cell.language === 'md')) {
+    return undefined;
+  }
+  return {
+    templates: new Map(),
+    notebook: computeNotebookText({
+      cells: [],
+      references: {source: notebook.references, parsed: parseBibtex(notebook.references)}
+    })
+  };
+}
 
 /**
  * Takes the version saved elsewhere over this page's conflict, through the guarded replacement, and says

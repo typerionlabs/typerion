@@ -79,6 +79,7 @@ export function CellView(props: {
   readonly dataActions?: DataGridActions | undefined;
   readonly authoring: CellAuthoring;
   readonly marks?: TextMarks;
+  readonly prepared?: PreparedTextTemplate;
   readonly anchorPrefix?: string;
   readonly onTemplateChange?: (template: PreparedTextTemplate | undefined) => void;
   /** Stops the cell's run under way. */
@@ -296,7 +297,7 @@ function TextCellView(
 }
 
 function renderTextProse(
-  {cell: {source: initialSource}, run, marks, anchorPrefix, onTemplateChange}: CellViewProps,
+  {cell: {source: initialSource}, run, marks, prepared, anchorPrefix, onTemplateChange}: CellViewProps,
   mode: 'article' | 'editing'
 ) {
   return (
@@ -310,6 +311,7 @@ function renderTextProse(
         source={initialSource}
         output={run.text}
         marks={marks}
+        prepared={prepared}
         anchorPrefix={anchorPrefix}
         mode={mode}
         onTemplateChange={onTemplateChange}
@@ -567,6 +569,13 @@ function RunExports({run, figure}: {run: CellRun; figure: ReactNode | undefined}
   const exports = figure === undefined ? run.exports : run.exports.filter(entry => entry.name !== 'default');
   if (exports.length > 0) {
     return <ExportList exports={exports} />;
+  }
+  if (run.status === 'running' && figure === undefined) {
+    return (
+      <p className={outputPlaceholder} aria-hidden>
+        &nbsp;
+      </p>
+    );
   }
   return run.status === 'finished' && figure === undefined ? (
     <p className={outputPlaceholder}>No exports.</p>

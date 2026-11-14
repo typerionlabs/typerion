@@ -43,6 +43,13 @@ const WEBKIT_SUITES = [
   'src/standInTyping.browser.test.tsx',
   // Demand-driven editors hand native focus from their stand-ins to CodeMirror.
   'src/CellEditor.browser.test.tsx',
+  // Hero fields and their read-only lines must keep identical fractional geometry.
+  'src/NotebookHero.test.tsx',
+  'src/PageHeading.test.tsx',
+  'src/CellView.test.tsx',
+  'src/DraftPage.browser.test.tsx',
+  'src/NotebookView.test.tsx',
+  'src/EditorPlaceProvider.browser.test.tsx',
   // Native intersections admit source and reader rows before either engine scrolls them into view.
   'src/lib/nearScreen.test.ts',
   'src/NotebookArticle.browser.test.tsx'

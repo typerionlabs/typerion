@@ -2,6 +2,7 @@ import {useRef} from 'react';
 import {afterEach, expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 
+import {createDeferred} from '#/async.fixture.ts';
 import {EditorPlaceProvider} from '#/EditorPlaceProvider.tsx';
 import type {EditorPlace} from '#/EditorPlaceProvider.tsx';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
@@ -19,6 +20,7 @@ const ORIGINAL_ADDRESS = location.href;
 const VIEWPORT_HEIGHT = 500;
 const CELL_HEIGHT = 700;
 const PARTIAL_OFFSET = 48;
+const DEPARTURE_SHRINK_PX = 16;
 const SAVED_PLACE = JSON.stringify({cellName: 'second', offset: -PARTIAL_OFFSET} satisfies EditorPlace);
 
 /*
@@ -44,6 +46,7 @@ test('pagehide saves a partially visible cell and a delayed remount restores it 
   const offset = second.getBoundingClientRect().top;
   expect(offset).toBeLessThan(0);
   expect(second.getBoundingClientRect().bottom).toBeGreaterThan(0);
+  await paint();
 
   window.dispatchEvent(new Event('pagehide'));
   expect(JSON.parse(sessionStorage.getItem(KEY) ?? 'null')).toEqual({cellName: 'second', offset});
@@ -63,6 +66,34 @@ test('pagehide saves a partially visible cell and a delayed remount restores it 
   await reloaded.rerender(<Notebook store={store} storageKey={KEY} cells={['first', 'second', 'third']} />);
   expect(window.scrollY).toBe(0);
 });
+
+test.each([
+  {layout: 'block', phase: 'visible'},
+  {layout: 'block', phase: 'departure'},
+  {layout: 'contents', phase: 'visible'}
+] as const)(
+  '$layout hosts save the last painted place after a $phase layout change',
+  async ({layout, phase}) => {
+    await resizeViewport(DESKTOP_WIDTH, VIEWPORT_HEIGHT);
+    const store = createMemoryHost({sandboxOrigin: 'http://memory.localhost'}).store;
+    const screen = await render(
+      <Notebook store={store} storageKey={KEY} cells={['first', 'second', 'third']} />
+    );
+    (screen.getByRole('main').element() as HTMLElement).style.display = layout;
+    const first = screen.getByRole('article', {name: 'Cell first'}).element() as HTMLElement;
+    const second = screen.getByRole('article', {name: 'Cell second'}).element();
+    window.scrollTo(0, window.scrollY + second.getBoundingClientRect().top + PARTIAL_OFFSET);
+    await paint();
+    const before = second.getBoundingClientRect().top;
+    first.style.height = `${CELL_HEIGHT - DEPARTURE_SHRINK_PX}px`;
+    if (phase === 'visible') {
+      await paint();
+    }
+    const expected = phase === 'visible' ? second.getBoundingClientRect().top : before;
+    window.dispatchEvent(new Event('pagehide'));
+    expect(JSON.parse(sessionStorage.getItem(KEY) ?? 'null')).toEqual({cellName: 'second', offset: expected});
+  }
+);
 
 test.each(['key', 'store', 'draft'] as const)(
   'a change of %s cannot restore a retiring pending cell',
@@ -154,6 +185,13 @@ test('an omitted key and blocked storage leave scrolling usable without restorin
 /*
  * Helpers.
  */
+
+/** @sideEffect Waits until the browser has laid out a visible frame. */
+async function paint(): Promise<void> {
+  const painted = createDeferred<void>();
+  requestAnimationFrame(() => requestAnimationFrame(() => painted.resolve()));
+  await painted.promise;
+}
 
 function Notebook({
   store,
