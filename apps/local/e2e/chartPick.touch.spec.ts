@@ -104,9 +104,97 @@ test('a tap on a mark picks it, and a swipe that starts on a mark scrolls the pa
   expect(errors).toEqual([]);
 });
 
+for (const {name, pick, selector, category, days} of [
+  {
+    name: 'bar',
+    pick: 'x',
+    selector: 'path[aria-label*="day: Tue"]',
+    category: 'Tue',
+    days: 'Tue.'
+  },
+  {
+    name: 'legend entry',
+    pick: 'color',
+    selector: '.role-legend-label text',
+    category: 'cloudy',
+    days: 'Tue, Wed.'
+  }
+] as const) {
+  test(`a tap on a ${name} picks its category and re-runs its reader`, async ({page}) => {
+    await openNotebookText(page, 'categories.typerion.md', createCategoryNotebook(pick));
+    await page.getByRole('button', {name: 'Run cell rainy', exact: true}).click();
+    const chart = page.frameLocator('iframe[title="Figure of cell rain"]').locator('[data-display]');
+    const readout = page
+      .getByRole('article', {name: 'Cell told', exact: true})
+      .getByRole('paragraph')
+      .first();
+    const checked = page
+      .getByRole('group', {name: 'Chosen', exact: true})
+      .getByRole('checkbox', {checked: true});
+    await expect(chart).toHaveAttribute('data-picking', '', {timeout: CHART_MS});
+    await expect(readout).toHaveText('Mon, Tue, Wed.', {timeout: PICK_MS});
+    await expect(checked).toHaveCount(0);
+    const target =
+      pick === 'color' ? chart.locator(selector).filter({hasText: category}) : chart.locator(selector);
+    await target.scrollIntoViewIfNeeded();
+    await waitForStillPage(page);
+    const box = await target.boundingBox();
+    if (box === null) {
+      throw new Error(`The ${name} has no box.`);
+    }
+    const at = {x: box.x + box.width / 2, y: box.y + box.height / 2};
+    await page.touchscreen.tap(at.x, at.y);
+    await expect(checked).toHaveCount(1);
+    await expect(checked).toHaveAccessibleName(category);
+    await expect(readout).toHaveText(days, {timeout: PICK_MS});
+    await page.touchscreen.tap(at.x, at.y);
+    await expect(checked).toHaveCount(0);
+    await expect(readout).toHaveText('Mon, Tue, Wed.', {timeout: PICK_MS});
+  });
+}
+
 /*
  * Helpers.
  */
+
+function createCategoryNotebook(pick: 'x' | 'color'): string {
+  return `---
+typerion: 1
+title: Rain by kind
+---
+
+\`\`\`ts {#rain}
+import {chart} from 'typerion:view';
+
+export const rows = [
+  {day: 'Mon', rain: 2, kind: 'clear'},
+  {day: 'Tue', rain: 5, kind: 'cloudy'},
+  {day: 'Wed', rain: 1, kind: 'cloudy'}
+];
+export const rain = chart({
+  $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
+  data: {values: rows},
+  mark: '${pick === 'x' ? 'bar' : 'point'}',
+  encoding: {
+    x: {field: 'day', type: 'nominal'},
+    y: {field: 'rain', type: 'quantitative'},
+    color: {field: 'kind', type: 'nominal'}
+  },
+  height: 240
+}, {pick: '${pick}', label: 'Chosen'});
+\`\`\`
+
+\`\`\`ts {#rainy}
+import {rain, rows} from 'cell:rain';
+
+const picked = rain.get();
+export const said = rows.filter(row => picked.contains(row.${pick === 'x' ? 'day' : 'kind'})).map(row => row.day).join(', ');
+\`\`\`
+
+<!-- cell told -->
+\${cell.rainy.said}.
+`;
+}
 
 /** @sideEffect Sends raw touch points, which a swipe needs and Playwright's tap cannot make. */
 async function createTouch(
