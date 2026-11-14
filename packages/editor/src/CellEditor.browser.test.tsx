@@ -1,0 +1,243 @@
+import '#/index.css';
+import {EditorView} from '@codemirror/view';
+import {readNotebookFile} from '@typerionlabs/format';
+import {useEffect} from 'react';
+import {Provider} from 'react-redux';
+import {expect, onTestFinished, test} from 'vitest';
+import {render} from 'vitest-browser-react';
+import {userEvent} from 'vitest/browser';
+
+import {createDeferred} from '#/async.fixture.ts';
+import {CellEditor} from '#/CellEditor.tsx';
+import {createEditorRegistry} from '#/editorRegistry.ts';
+import type {EditorRegistry} from '#/editorRegistry.ts';
+import {cellAdded, cellRemoved, notebookLaidOut} from '#/state/notebook.ts';
+import {keyBindingsChanged} from '#/state/preferences.ts';
+import {createEditorStore} from '#/state/store.ts';
+import type {CellEditorLinks} from '#/types/source.ts';
+
+/*
+ * Constants.
+ */
+
+const SOURCE = 'const first = 1;\nexport const target = 2;';
+const LABEL = 'Source of cell deferred';
+const OFF_SCREEN_PX = 10_000;
+
+/*
+ * Tests.
+ */
+
+test('40 cells still mount off-screen editors immediately without taking focus', async () => {
+  const {screen} = await renderDeferredEditor(40);
+  await expect.element(screen.getByRole('textbox', {name: LABEL})).toBeInTheDocument();
+  expect(document.activeElement).not.toBe(screen.getByRole('textbox', {name: LABEL}).element());
+});
+
+test('41 cells leave off-screen source alone until its row approaches the viewport', async () => {
+  const {screen} = await renderDeferredEditor(41);
+  await settleViewport();
+  await expect.element(screen.getByRole('region', {name: LABEL})).toBeInTheDocument();
+  screen.getByRole('article').element().scrollIntoView({block: 'center'});
+  const editor = screen.getByRole('textbox', {name: LABEL});
+  await expect.element(editor).toBeVisible();
+  expect(document.activeElement).not.toBe(editor.element());
+});
+
+test.each([40, 41])('a %i-cell opening counts the notebook laid out in its parent effect', async count => {
+  await import('#/cellEditorView.ts');
+  const store = createEditorStore();
+  const notebook = makeNotebook(count);
+  const registry = createEditorRegistry();
+  function Opening() {
+    useEffect(() => {
+      store.dispatch(notebookLaidOut({id: 'deferred', openingId: 'opening', notebook}));
+    }, []);
+    return (
+      <article data-cell="deferred" style={{marginTop: OFF_SCREEN_PX}}>
+        <CellEditor
+          cell={{name: 'deferred', language: 'ts', source: SOURCE}}
+          readSource={() => SOURCE}
+          problems={[]}
+          checkedSource={undefined}
+          links={makeLinks(registry, 'deferred')}
+        />
+      </article>
+    );
+  }
+  const screen = await render(
+    <Provider store={store}>
+      <Opening />
+    </Provider>
+  );
+  onTestFinished(() => window.scrollTo(0, 0));
+  await settleViewport();
+  const role = count === 40 ? 'textbox' : 'region';
+  await expect.element(screen.getByRole(role, {name: LABEL})).toBeInTheDocument();
+});
+
+test('shrinking to 40 mounts deferred source and later growth keeps its document and undo history', async () => {
+  const {screen, store} = await renderDeferredEditor(41);
+  await settleViewport();
+  await expect.element(screen.getByRole('region', {name: LABEL})).toBeInTheDocument();
+  const row = store.getState().notebook.rows.entities['cell-40']!;
+  store.dispatch(cellRemoved({id: row.id, name: row.cell.name}));
+  const editor = screen.getByRole('textbox', {name: LABEL});
+  await expect.element(editor).toBeInTheDocument();
+  const content = editor.element() as HTMLElement;
+  await userEvent.click(editor);
+  await userEvent.keyboard('x');
+  const view = EditorView.findFromDOM(content)!;
+  const edited = view.state.doc.toString();
+  store.dispatch(cellAdded({afterId: undefined, cell: row.cell}));
+  await settleViewport();
+  expect(editor.element()).toBe(content);
+  expect(view.state.doc.toString()).toBe(edited);
+  await userEvent.keyboard('{ControlOrMeta>}z{/ControlOrMeta}');
+  expect(view.state.doc.toString()).toBe(SOURCE);
+});
+
+test.each(['focus', 'pointerdown'] as const)('an off-screen stand-in mounts on %s', async arrival => {
+  const {screen} = await renderDeferredEditor(41);
+  await settleViewport();
+  const standIn = screen.getByRole('region', {name: LABEL}).element() as HTMLElement;
+  if (arrival === 'focus') {
+    standIn.focus({preventScroll: true});
+  } else {
+    standIn.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
+  }
+  const editor = screen.getByRole('textbox', {name: LABEL});
+  await expect.element(editor).toBeInTheDocument();
+  if (arrival === 'focus') {
+    await expect.element(editor).toHaveFocus();
+  }
+});
+
+test.each(['key', 'paste'] as const)(
+  'an off-screen %s creates an editor and lands in its source',
+  async arrival => {
+    const {screen} = await renderDeferredEditor(41);
+    await settleViewport();
+    const standIn = screen.getByRole('region', {name: LABEL}).element();
+    if (arrival === 'key') {
+      standIn.dispatchEvent(new KeyboardEvent('keydown', {key: 'x', bubbles: true, cancelable: true}));
+    } else {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', 'pasted ');
+      standIn.dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles: true, cancelable: true}));
+    }
+    const editor = screen.getByRole('textbox', {name: LABEL});
+    await expect.element(editor).toBeInTheDocument();
+    const view = EditorView.findFromDOM(editor.element() as HTMLElement)!;
+    expect(view.state.doc.toString()).toBe(`${arrival === 'key' ? 'x' : 'pasted '}${SOURCE}`);
+  }
+);
+
+test('a registry reveal creates the editor and shows its selected span', async () => {
+  const {screen, registry} = await renderDeferredEditor(41);
+  await settleViewport();
+  await expect.element(screen.getByRole('region', {name: LABEL})).toBeInTheDocument();
+  const from = SOURCE.indexOf('target');
+  registry.reveal('deferred', {from, to: from + 'target'.length});
+  const editor = screen.getByRole('textbox', {name: LABEL});
+  await expect.element(editor).toHaveFocus();
+  const view = EditorView.findFromDOM(editor.element() as HTMLElement)!;
+  expect(view.state.selection.main.from).toBe(from);
+  expect(view.state.selection.main.to).toBe(from + 'target'.length);
+  await expect.poll(() => view.coordsAtPos(from)?.top).toBeGreaterThanOrEqual(0);
+  await expect.poll(() => view.coordsAtPos(from)?.bottom).toBeLessThan(window.innerHeight);
+});
+
+test('Vim j reaches a distant stand-in and keeps its entry column and focus', async () => {
+  const store = makeStore(41);
+  store.dispatch(keyBindingsChanged('vim'));
+  const registry = createEditorRegistry();
+  const screen = await render(
+    <Provider store={store}>
+      <CellEditor
+        cell={{name: 'first', language: 'ts', source: 'const first = 1;'}}
+        readSource={() => 'const first = 1;'}
+        problems={[]}
+        checkedSource={undefined}
+        links={makeLinks(registry, 'first')}
+      />
+      <article data-cell="deferred" style={{marginTop: OFF_SCREEN_PX}}>
+        <CellEditor
+          cell={{name: 'deferred', language: 'ts', source: SOURCE}}
+          readSource={() => SOURCE}
+          problems={[]}
+          checkedSource={undefined}
+          links={makeLinks(registry, 'deferred')}
+        />
+      </article>
+    </Provider>
+  );
+  onTestFinished(() => window.scrollTo(0, 0));
+  await expect.element(screen.getByRole('region', {name: LABEL})).toBeInTheDocument();
+  const first = screen.getByRole('textbox', {name: 'Source of cell first'});
+  await expect.element(first).toBeInTheDocument();
+  await expect.poll(() => screen.container.querySelector('[aria-busy="true"]')).toBeNull();
+  await userEvent.click(first);
+  await userEvent.keyboard('0llj');
+  const editor = screen.getByRole('textbox', {name: LABEL});
+  await expect.element(editor).toHaveFocus();
+  const view = EditorView.findFromDOM(editor.element() as HTMLElement)!;
+  expect(view.state.selection.main.head).toBe(2);
+});
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Mounts an off-screen editor backed by a notebook's actual cell count. */
+async function renderDeferredEditor(count: number) {
+  // Warm the module so the off-screen assertion cannot pass merely because an eager import was slow.
+  await import('#/cellEditorView.ts');
+  const registry = createEditorRegistry();
+  const store = makeStore(count);
+  const screen = await render(
+    <Provider store={store}>
+      <article data-cell="deferred" style={{marginTop: OFF_SCREEN_PX}}>
+        <CellEditor
+          cell={{name: 'deferred', language: 'ts', source: SOURCE}}
+          readSource={() => SOURCE}
+          problems={[]}
+          checkedSource={undefined}
+          links={makeLinks(registry, 'deferred')}
+        />
+      </article>
+    </Provider>
+  );
+  onTestFinished(() => window.scrollTo(0, 0));
+  return {screen, registry, store};
+}
+
+function makeStore(count: number) {
+  const notebook = makeNotebook(count);
+  const store = createEditorStore();
+  store.dispatch(notebookLaidOut({id: 'deferred', openingId: 'opening', notebook}));
+  return store;
+}
+
+function makeNotebook(count: number) {
+  return readNotebookFile(
+    `---\ntyperion: 1\ntitle: Deferred editors\nsummary: ''\n---\n\n${Array.from({length: count}, (_, index) => `\`\`\`ts {#cell-${index}}\nconst value = ${index};\n\`\`\``).join('\n\n')}`
+  ).notebook!;
+}
+
+function makeLinks(registry: EditorRegistry, name: string): CellEditorLinks {
+  return {
+    onSourceChange: () => undefined,
+    onRun: () => undefined,
+    languageService: undefined,
+    onViewChange: view => registry.attach(name, view),
+    subscribeToReveals: listener => registry.subscribeToReveals(name, listener)
+  };
+}
+
+/** @sideEffect Waits for native intersection delivery after layout. */
+async function settleViewport(): Promise<void> {
+  const {promise, resolve} = createDeferred<void>();
+  requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  await promise;
+}

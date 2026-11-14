@@ -2,6 +2,7 @@ import type {ThemedToken} from '@shikijs/core';
 import {useEffect, useRef, useState} from 'react';
 import type {CSSProperties, ReactNode} from 'react';
 
+import {createNearScreenObserver} from '#/lib/nearScreen.ts';
 import {escapeHtml} from '#/textTemplate.ts';
 import type {ReadCodeLanguage} from '#/types/readCode.ts';
 import {css} from '#styled-system/css/index.js';
@@ -24,8 +25,6 @@ type TokenStyle = CSSProperties & {'--read-code-color': string | undefined};
  * Constants.
  */
 
-/** Starts loading before the next code block enters the viewport. */
-const NEAR_SCREEN_MARGIN = '400px';
 const LANGUAGE_NAMES: Record<ReadCodeLanguage, string> = {
   ts: 'TypeScript',
   py: 'Python',
@@ -53,29 +52,22 @@ export function ReadCodeBlock({source, language}: {source: string; language: Rea
       return;
     }
     const pending = new AbortController();
-    const observer = new IntersectionObserver(
-      entries => {
-        if (!entries.some(entry => entry.isIntersecting)) {
-          return;
-        }
-        observer.disconnect();
-        void import('#/readCodeHighlight.ts')
-          .then(module => module.highlightReadCode(source, language, pending.signal))
-          .then(
-            tokens => {
-              if (!pending.signal.aborted && tokens !== undefined) {
-                setHighlight({source, language, tokens});
-              }
-            },
-            (error: unknown) => {
-              if (!pending.signal.aborted) {
-                setHighlight({source, language, error});
-              }
+    const observer = createNearScreenObserver(host.ownerDocument, () => {
+      void import('#/readCodeHighlight.ts')
+        .then(module => module.highlightReadCode(source, language, pending.signal))
+        .then(
+          tokens => {
+            if (!pending.signal.aborted && tokens !== undefined) {
+              setHighlight({source, language, tokens});
             }
-          );
-      },
-      {root: host.ownerDocument, rootMargin: NEAR_SCREEN_MARGIN}
-    );
+          },
+          (error: unknown) => {
+            if (!pending.signal.aborted) {
+              setHighlight({source, language, error});
+            }
+          }
+        );
+    });
     observer.observe(host);
     return () => {
       pending.abort();

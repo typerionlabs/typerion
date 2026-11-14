@@ -39,7 +39,12 @@ const WEBKIT_SUITES = [
   // Where a tooltip lands depends on how each engine places a positioned element in its parent.
   'src/cellEditorView.test.ts',
   // Whether a pre takes a click's focus and hears its keys before the editor loads is the engine's.
-  'src/standInTyping.browser.test.tsx'
+  'src/standInTyping.browser.test.tsx',
+  // Demand-driven editors hand native focus from their stand-ins to CodeMirror.
+  'src/CellEditor.browser.test.tsx',
+  // Native intersections admit source and reader rows before either engine scrolls them into view.
+  'src/lib/nearScreen.test.ts',
+  'src/NotebookArticle.browser.test.tsx'
 ];
 
 /** These suites must work without browser globals, including the file-naming helper. */

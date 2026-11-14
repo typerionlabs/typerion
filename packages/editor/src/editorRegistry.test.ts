@@ -160,6 +160,47 @@ test('a restore consumes the reveal and focus that waited for its editor, so a r
   expect(remounted.focus).not.toHaveBeenCalled();
 });
 
+test('prose and editor listeners both follow a rename and unsubscribe independently', () => {
+  const registry = createEditorRegistry();
+  const prose = vi.fn();
+  const editor = vi.fn();
+  const stopProse = registry.subscribeToReveals('before', prose);
+  const stopEditor = registry.subscribeToReveals('before', editor);
+  registry.rename('before', 'after');
+  registry.reveal('before', {from: 0, to: 1});
+  expect(prose).not.toHaveBeenCalled();
+  expect(editor).not.toHaveBeenCalled();
+
+  registry.reveal('after', {from: 2, to: 4});
+  expect(prose).toHaveBeenCalledOnce();
+  expect(editor).toHaveBeenCalledOnce();
+  stopProse();
+  registry.reveal('after', {from: 4, to: 6});
+  expect(prose).toHaveBeenCalledOnce();
+  expect(editor).toHaveBeenCalledTimes(2);
+  stopEditor();
+  registry.reveal('after', {from: 6, to: 8});
+  expect(editor).toHaveBeenCalledTimes(2);
+});
+
+test.each(['focus', 'restore'] as const)('a late editor subscription hears a pending %s request', request => {
+  const registry = createEditorRegistry();
+  if (request === 'focus') {
+    registry.focusOnLoad('cell');
+  } else {
+    registry.restoreOnLoad('cell', {from: 1, to: 3});
+  }
+  const listener = vi.fn();
+  registry.subscribeToReveals('cell', listener);
+  expect(listener).toHaveBeenCalledOnce();
+  const view = createView();
+  registry.attach('cell', view);
+  expect(view.focus).toHaveBeenCalledOnce();
+  if (request === 'restore') {
+    expect(view.reveal).toHaveBeenCalledExactlyOnceWith({from: 1, to: 3}, 'select');
+  }
+});
+
 /*
  * Helpers.
  */

@@ -52,6 +52,8 @@ share-sheet permissions.
 
 `DisplayFrame.test.tsx` and `cellRuntimeView.test.tsx` also run in WebKit for sandbox-frame gestures
 and focus. `chartZoom.spec.ts` proves Vega-Lite, Plotly and Matplotlib zoom in Chromium and WebKit.
+`CellEditor.browser.test.tsx`, `lib/nearScreen.test.ts` and `NotebookArticle.browser.test.tsx` also run
+in WebKit for deferred editor focus and near-screen admission.
 
 `ui` tests run in Chromium. `recipes/button.test.tsx` also runs in WebKit, where a truncating button's
 label must keep its first letters once it overflows.
@@ -130,6 +132,11 @@ stretching the sandboxed frame.
 
 A reload returns to the first visible cell and its offset in that tab. A cell fragment takes priority.
 When session storage is unavailable, navigation keeps the browser's normal behavior.
+
+Code editors load after hydration for notebooks of up to 40 cells. Longer notebooks keep off-screen
+source as focusable stand-ins until its row nears the viewport or receives focus, a pointer press,
+typing, a paste, Vim navigation or a source reveal. Early input reaches the loaded editor. Once
+mounted, an editor keeps its document and undo history when scrolled away.
 
 `createBrowserStore` from `@typerionlabs/editor/app` also exposes `importAt(id, text)`, an insert-only
 import that keeps the exact source and supplied id. IDs are 16 characters drawn from lowercase letters

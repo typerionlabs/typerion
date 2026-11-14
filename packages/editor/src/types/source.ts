@@ -33,7 +33,7 @@ export type CellEditorLinks<View extends CellSourceView = CellSourceView> = {
   readonly onViewChange: (view: View | undefined) => void;
   /** Coordinates deferred source focus with the notebook. */
   readonly onFocusRequested?: () => void;
-  /** Opens a source editor that prose currently leaves unmounted. */
+  /** Opens a source editor left unmounted by prose or a long notebook. */
   readonly subscribeToReveals?: (listener: () => void) => () => void;
   /** Applies one of a problem's fixes. Without it, a problem offers none. */
   readonly onApplyFix?: (problem: CellProblem, fix: ProblemFix) => void;

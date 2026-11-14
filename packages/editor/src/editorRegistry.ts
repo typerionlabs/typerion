@@ -43,7 +43,7 @@ type RevealRegistration = {cellName: string; readonly listener: () => void};
 export function createEditorRegistry(): EditorRegistry {
   const views = new Map<string, CellSourceView>();
   const reveals = new Map<string, CellSpan>();
-  const registrations = new Map<string, RevealRegistration>();
+  const registrations = new Map<string, Set<RevealRegistration>>();
   const waiting: {
     focus: FocusTarget | undefined;
     restore: {cellName: string; selection: CellSpan} | undefined;
@@ -63,6 +63,13 @@ export function createEditorRegistry(): EditorRegistry {
     }
     waiting.focus = undefined;
     return 'focus';
+  }
+
+  /** @sideEffect Wakes every surface waiting for this cell's editor. */
+  function notify(cellName: string): void {
+    for (const registration of registrations.get(cellName) ?? []) {
+      registration.listener();
+    }
   }
 
   return {
@@ -91,12 +98,16 @@ export function createEditorRegistry(): EditorRegistry {
     find: cellName => views.get(cellName),
     subscribeToReveals: (cellName, listener) => {
       const registration = {cellName, listener};
-      registrations.set(cellName, registration);
-      if (reveals.has(cellName)) {
+      const listeners = registrations.get(cellName) ?? new Set<RevealRegistration>();
+      listeners.add(registration);
+      registrations.set(cellName, listeners);
+      if (reveals.has(cellName) || waiting.focus === cellName || waiting.restore?.cellName === cellName) {
         listener();
       }
       return () => {
-        if (registrations.get(registration.cellName) === registration) {
+        const current = registrations.get(registration.cellName);
+        current?.delete(registration);
+        if (current?.size === 0) {
           registrations.delete(registration.cellName);
         }
       };
@@ -109,7 +120,7 @@ export function createEditorRegistry(): EditorRegistry {
         return 'shown';
       }
       reveals.set(cellName, span);
-      registrations.get(cellName)?.listener();
+      notify(cellName);
       return 'waiting';
     },
     focusOnLoad: cellName => {
@@ -120,7 +131,7 @@ export function createEditorRegistry(): EditorRegistry {
         view.focus();
         return;
       }
-      registrations.get(cellName)?.listener();
+      notify(cellName);
     },
     restoreOnLoad: (cellName, selection) => {
       const view = views.get(cellName);
@@ -129,7 +140,7 @@ export function createEditorRegistry(): EditorRegistry {
         return;
       }
       waiting.restore = {cellName, selection};
-      registrations.get(cellName)?.listener();
+      notify(cellName);
     },
     claimFocus: owner => {
       waiting.focus = owner;
@@ -150,11 +161,15 @@ export function createEditorRegistry(): EditorRegistry {
       if (reveal !== undefined) {
         reveals.set(to, reveal);
       }
-      const registration = registrations.get(from);
+      const listeners = registrations.get(from);
       registrations.delete(from);
-      if (registration !== undefined) {
-        registration.cellName = to;
-        registrations.set(to, registration);
+      if (listeners !== undefined) {
+        const destination = registrations.get(to) ?? new Set<RevealRegistration>();
+        for (const registration of listeners) {
+          registration.cellName = to;
+          destination.add(registration);
+        }
+        registrations.set(to, destination);
       }
       if (waiting.focus === from) {
         waiting.focus = to;

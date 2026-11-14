@@ -4,6 +4,7 @@ import {useEffect, useEffectEvent, useRef} from 'react';
 import type {MouseEvent, Ref} from 'react';
 
 import type {CellProblem} from '#/cellProblems.ts';
+import {createNearScreenObserver} from '#/lib/nearScreen.ts';
 import {RUNTIME_UNREACHABLE_TEXT} from '#/lib/runtimeLoad.ts';
 import {ReadCell} from '#/ReadCell.tsx';
 import {DEFAULT_READ_PARTS} from '#/readPresentation.ts';
@@ -30,8 +31,6 @@ type CitationOrigin = {
   readonly surface: 'cell' | 'notes';
 };
 
-/** The PoC's loading distance, shared by every shown article section. */
-const LOAD_AHEAD_MARGIN = '400px';
 const NO_PROBLEMS: readonly CellProblem[] = [];
 
 /** An ordered live article. Its host owns the heading, page frame and runtime session. */
@@ -84,25 +83,18 @@ export function NotebookArticle({
     }
     const owner = admission.current;
     const pending = new AbortController();
-    const observer = new IntersectionObserver(
-      entries => {
-        if (pending.signal.aborted) {
-          return;
-        }
-        for (const entry of entries) {
-          const name = entry.target.getAttribute('data-cell');
-          const id = entry.target.getAttribute('data-reader-id');
-          if (!entry.isIntersecting || name === null || id === null || owner.reached.has(id)) {
-            continue;
-          }
-          owner.reached.add(id);
-          observer.unobserve(entry.target);
-          reachCell(name);
-        }
-      },
-      // An embedded reader looks ahead within its own document's viewport.
-      {root: article.ownerDocument, rootMargin: LOAD_AHEAD_MARGIN}
-    );
+    const observer = createNearScreenObserver(article.ownerDocument, section => {
+      if (pending.signal.aborted) {
+        return;
+      }
+      const name = section.getAttribute('data-cell');
+      const id = section.getAttribute('data-reader-id');
+      if (name === null || id === null || owner.reached.has(id)) {
+        return;
+      }
+      owner.reached.add(id);
+      reachCell(name);
+    });
     for (const section of article.querySelectorAll<HTMLElement>(
       '[data-reader-section]:not([data-reader-hidden="true"])'
     )) {

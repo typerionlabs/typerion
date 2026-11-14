@@ -5,7 +5,10 @@ import {flushSync} from 'react-dom';
 import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {useKeyBindings} from '#/keyBindings.ts';
+import {createNearScreenObserver} from '#/lib/nearScreen.ts';
 import {computeTypedCharacters, splitCharacters} from '#/standInTyping.ts';
+import {useEditorSelector, useEditorStore} from '#/state/store.ts';
+import type {EditorState} from '#/state/store.ts';
 import type {CellEditorLinks} from '#/types/source.ts';
 import {readEntryColumn, VIM_ENTER_EVENT} from '#/vimCells.ts';
 import type {VimEntry} from '#/vimCells.ts';
@@ -21,11 +24,19 @@ type EditorBindings = {
   readonly problem: string | undefined;
 };
 
+type StandInArrival = {
+  entry: VimEntry | undefined;
+  typed: readonly string[];
+};
+
 /*
  * Constants.
  */
 
 const STANDARD_BINDINGS: EditorBindings = {bindings: [], problem: undefined};
+
+/** Most notebooks keep eager editors. Longer ones preserve the PoC's demand-driven opening. */
+const EAGER_EDITOR_CELL_LIMIT = 40;
 
 /*
  * Components.
@@ -198,6 +209,10 @@ function useMountedCellEditor(
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<CellEditorView | undefined>(undefined);
+  const store = useEditorStore();
+  const isLongNotebook = useEditorSelector(checkIsLongNotebook);
+  const [isWanted, setIsWanted] = useState(false);
+  const arrivals = useRef<StandInArrival>({entry: undefined, typed: []});
   // CodeMirror reaches current notebook ownership without rebuilding its document or history.
   const handleSourceChange = useEffectEvent((source: string) => links.onSourceChange(source));
   const handleRun = useEffectEvent(() => links.onRun());
@@ -211,46 +226,84 @@ function useMountedCellEditor(
     citations: links.citations
   }));
 
+  const isStandingIn = view === undefined;
+  const {subscribeToReveals} = links;
   useEffect(() => {
+    if (!isStandingIn) {
+      return;
+    }
     const host = hostRef.current;
     if (host === null) {
       throw new Error('A cell editor rendered without its host element.');
     }
-    const mount: {
-      isCurrent: boolean;
-      view: CellEditorView | undefined;
-      entry: VimEntry | undefined;
-      typed: readonly string[];
-    } = {isCurrent: true, view: undefined, entry: undefined, typed: []};
+    const want = () => setIsWanted(true);
+    const demand = {isCurrent: true};
     const onEnter = (event: Event) => {
-      mount.entry = (event as CustomEvent<VimEntry>).detail;
+      arrivals.current.entry = (event as CustomEvent<VimEntry>).detail;
+      want();
     };
-    // Keys typed into the stand-in, before its editor is there, are kept for it rather than lost.
     const onKeyDown = (event: KeyboardEvent) => {
-      const typed = computeTypedCharacters(mount.typed, event);
+      const typed = computeTypedCharacters(arrivals.current.typed, event);
       if (typed === undefined) {
         return;
       }
       event.preventDefault();
-      mount.typed = typed;
+      arrivals.current.typed = typed;
+      want();
     };
     const onPaste = (event: ClipboardEvent) => {
       event.preventDefault();
-      mount.typed = [...mount.typed, ...splitCharacters(event.clipboardData?.getData('text/plain') ?? '')];
+      arrivals.current.typed = [
+        ...arrivals.current.typed,
+        ...splitCharacters(event.clipboardData?.getData('text/plain') ?? '')
+      ];
+      want();
     };
-    const stopListening = () => {
+    const observer = isLongNotebook ? createNearScreenObserver(host.ownerDocument, want) : undefined;
+    // Observe the row because WebKit can skip layout of an off-screen row's descendants.
+    observer?.observe(host.closest('[data-cell]') ?? host);
+    if (!isLongNotebook) {
+      // The notebook lays out Redux in its parent effect, after the cells' first effects.
+      queueMicrotask(() => {
+        if (demand.isCurrent && !checkIsLongNotebook(store.getState())) {
+          want();
+        }
+      });
+    }
+    host.addEventListener('focusin', want);
+    host.addEventListener('pointerdown', want);
+    host.addEventListener(VIM_ENTER_EVENT, onEnter, {capture: true});
+    host.addEventListener('keydown', onKeyDown);
+    host.addEventListener('paste', onPaste);
+    const stopReveals = subscribeToReveals?.(want);
+    return () => {
+      demand.isCurrent = false;
+      observer?.disconnect();
+      stopReveals?.();
+      host.removeEventListener('focusin', want);
+      host.removeEventListener('pointerdown', want);
       host.removeEventListener(VIM_ENTER_EVENT, onEnter, {capture: true});
       host.removeEventListener('keydown', onKeyDown);
       host.removeEventListener('paste', onPaste);
     };
-    host.addEventListener(VIM_ENTER_EVENT, onEnter, {capture: true});
-    host.addEventListener('keydown', onKeyDown);
-    host.addEventListener('paste', onPaste);
+  }, [isStandingIn, isLongNotebook, subscribeToReveals, store]);
+
+  useEffect(() => {
+    if (!isWanted) {
+      return;
+    }
+    const host = hostRef.current;
+    if (host === null) {
+      throw new Error('A cell editor rendered without its host element.');
+    }
+    const mount: {isCurrent: boolean; view: CellEditorView | undefined} = {
+      isCurrent: true,
+      view: undefined
+    };
     void import('#/cellEditorView.ts').then(({createCellEditorView}) => {
       if (!mount.isCurrent) {
         return;
       }
-      stopListening();
       const opening = readOpening();
       const intent = host.contains(host.ownerDocument.activeElement) ? 'focus' : 'select';
       mount.view = createCellEditorView({
@@ -263,25 +316,26 @@ function useMountedCellEditor(
       // change. A later render would leave both in the document, read twice and stacked, for a moment.
       const mounted = mount.view;
       flushSync(() => setView(mounted));
-      if (mount.entry !== undefined) {
-        mount.view.reveal(computeEntrySpan(opening.source, mount.entry), intent);
+      const arrived = arrivals.current;
+      if (arrived.entry !== undefined) {
+        mount.view.reveal(computeEntrySpan(opening.source, arrived.entry), intent);
       } else if (intent === 'focus') {
         mount.view.focus();
       }
-      if (mount.typed.length > 0) {
-        mount.view.type(mount.typed.join(''));
+      if (arrived.typed.length > 0) {
+        mount.view.type(arrived.typed.join(''));
       }
+      arrivals.current = {entry: undefined, typed: []};
       // A newer registry reveal wins over the stand-in arrival replayed above.
       handleViewChange(mount.view);
     });
     return () => {
       mount.isCurrent = false;
-      stopListening();
       handleViewChange(undefined);
       mount.view?.destroy();
       setView(undefined);
     };
-  }, []);
+  }, [isWanted]);
   return {hostRef, view};
 }
 
@@ -318,6 +372,10 @@ function useEditorKeyBindings(): EditorBindings {
     };
   }, [keyBindings, vim.bindings]);
   return keyBindings === 'standard' ? STANDARD_BINDINGS : vim;
+}
+
+function checkIsLongNotebook(state: EditorState): boolean {
+  return state.notebook.rows.ids.length > EAGER_EDITOR_CELL_LIMIT;
 }
 
 function computeEditorLabel(cellName: string, language: CellEditorLanguage): string {
