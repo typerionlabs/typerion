@@ -47,6 +47,7 @@ export default defineConfig({
         'notebookImports.spec.ts',
         'chartFont.spec.ts',
         'chartZoom.spec.ts',
+        'runScheduling.spec.ts',
         'largeTable.spec.ts',
         BUILT_APP_SPEC
       ],

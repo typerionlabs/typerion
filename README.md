@@ -59,6 +59,9 @@ label must keep its first letters once it overflows.
 E2e startup opens a disposable draft before timed cases, so cold dev-server compilation does not consume
 their assertion time. Each case still starts with its own browser storage.
 
+`runScheduling.spec.ts` runs only on desktop Chromium, with real Python and R lanes. It checks
+non-reader progress, newer-run replacement, coherent diamond reads and rapid three-language slider moves.
+
 Editor tests admit the installed KaTeX fonts even when dependencies are hoisted outside the workspace.
 The general filesystem restriction stays enabled.
 
