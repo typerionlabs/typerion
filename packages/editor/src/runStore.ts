@@ -3,20 +3,35 @@
  * cell reads only its own run, so a clock's tick that reruns one cell draws that cell alone.
  */
 
+import type {RuntimeMessage} from '@typerionlabs/runtime';
 import {useSyncExternalStore} from 'react';
 
-import {forgetRunSignatures, IDLE_RUN, NO_RUN} from '#/runStates.ts';
+import {applyRuntimeMessage, forgetRunSignatures, IDLE_RUN, NO_RUN, retainRunSources} from '#/runStates.ts';
 import type {CellRun, NotebookRun} from '#/runStates.ts';
 
 /*
  * Types.
  */
 
+/** A host generation accompanies a report without changing the runtime wire. */
+export type RuntimeReport = {
+  readonly message: RuntimeMessage;
+  readonly runtimeKey: number;
+};
+
 export type RunStore = {
   /** @sideEffect Replaces the run, and tells every reader when it changed. */
   readonly update: (change: (run: NotebookRun) => NotebookRun) => void;
   readonly read: () => NotebookRun;
   readonly subscribe: (onChange: () => void) => () => void;
+  /** @sideEffect Applies one real report and its ownership before notifying presentation. */
+  readonly receive: (
+    message: RuntimeMessage,
+    runtimeKey: number,
+    retainedRunIds: ReadonlySet<number>
+  ) => void;
+  /** @sideEffect Subscribes presentation to real reports after their state update. */
+  readonly subscribeRuntimeMessages: (onReport: (report: RuntimeReport) => void) => () => void;
 };
 
 /*
@@ -26,21 +41,37 @@ export type RunStore = {
 export function createRunStore(): RunStore {
   const state = {run: NO_RUN};
   const listeners = new Set<() => void>();
+  const reportListeners = new Set<(report: RuntimeReport) => void>();
+  const update: RunStore['update'] = change => {
+    const next = change(state.run);
+    if (next === state.run) {
+      return;
+    }
+    state.run = next;
+    for (const listener of listeners) {
+      listener();
+    }
+  };
   return {
-    update: change => {
-      const next = change(state.run);
-      if (next === state.run) {
-        return;
-      }
-      state.run = next;
-      for (const listener of listeners) {
-        listener();
-      }
-    },
+    update,
     read: () => state.run,
     subscribe: onChange => {
       listeners.add(onChange);
       return () => listeners.delete(onChange);
+    },
+    receive: (message, runtimeKey, retainedRunIds) => {
+      update(current => retainRunSources(applyRuntimeMessage(current, message), retainedRunIds));
+      if (reportListeners.size === 0) {
+        return;
+      }
+      const report = {message, runtimeKey};
+      for (const listener of reportListeners) {
+        listener(report);
+      }
+    },
+    subscribeRuntimeMessages: onReport => {
+      reportListeners.add(onReport);
+      return () => reportListeners.delete(onReport);
     }
   };
 }

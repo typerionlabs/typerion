@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, test} from 'vite-plus/test';
+import {afterEach, describe, expect, onTestFailed, test} from 'vite-plus/test';
 
 import {
   disposers,
@@ -83,6 +83,9 @@ describe('authored SQL cells', () => {
     'retains known empty and all-null columns through R, SQL, Python and R worker codecs',
     async () => {
       const runtime = startRuntime();
+      onTestFailed(() => {
+        console.error('SQL roundtrip messages', JSON.stringify(runtime.messages));
+      });
       const results = await runFixture(runtime, 'sql-schema-roundtrip');
       expect(results.every(result => result.type === 'cell-finished')).toBe(true);
       expect(

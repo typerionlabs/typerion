@@ -20,7 +20,7 @@ import {checkIsClockPlaying, startTicking} from '#/clockTicks.ts';
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
 import type {PinningPage} from '#/lib/pinInstalledPackages.ts';
 import {changeReaderControl, matchRows, pickRows} from '#/readerSession.ts';
-import {applyRuntimeLoad, applyRuntimeMessage, askToStop, NO_RUN} from '#/runStates.ts';
+import {applyRuntimeLoad, askToStop, NO_RUN} from '#/runStates.ts';
 import {createRunStore, useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 import type {NotebookMode} from '#/types/chrome.ts';
@@ -92,12 +92,14 @@ export function useNotebookRuntime(
     return (readDataFile ?? refuseFiles)(sha256);
   });
   // An effect event too, so a new page each render never restarts the runtime.
-  const hearMessage = useEffectEvent((message: RuntimeMessage): void => {
-    if (message.type === 'cell-packages' && message.ecosystem === 'cran' && pinningPage !== undefined) {
-      pinningPage.pin(pinningPage, message.name, message.packages);
+  const hearMessage = useEffectEvent(
+    (message: RuntimeMessage, runtimeKey: number, retainedRunIds: ReadonlySet<number>): void => {
+      if (message.type === 'cell-packages' && message.ecosystem === 'cran' && pinningPage !== undefined) {
+        pinningPage.pin(pinningPage, message.name, message.packages);
+      }
+      runs.receive(message, runtimeKey, retainedRunIds);
     }
-    runs.update(current => applyRuntimeMessage(current, message));
-  });
+  );
   // The cells on screen. Every cell counts as on screen until the observer first says otherwise.
   const [cellsOnScreen, setCellsOnScreen] = useState<ReadonlySet<string> | undefined>(undefined);
   useEffect(() => {
@@ -106,13 +108,18 @@ export function useNotebookRuntime(
       throw new Error('A notebook rendered without its runtime frame.');
     }
     // A sandbox origin the runtime refuses is the host's mistake, so it throws to the host's error page.
-    const runtime = createRuntimeHost(frame, sandboxOrigin, message => hearMessage(message), {
-      theme: readFrameTheme(),
-      separation,
-      packageStores: packageStoreR === undefined ? undefined : {r: packageStoreR},
-      readDataFile: sha256 => readStoredFile(sha256),
-      onLoadChange: load => runs.update(current => applyRuntimeLoad(current, load))
-    });
+    const runtime = createRuntimeHost(
+      frame,
+      sandboxOrigin,
+      message => hearMessage(message, frameKey, runtime.readRetainedRunIds()),
+      {
+        theme: readFrameTheme(),
+        separation,
+        packageStores: packageStoreR === undefined ? undefined : {r: packageStoreR},
+        readDataFile: sha256 => readStoredFile(sha256),
+        onLoadChange: load => runs.update(current => applyRuntimeLoad(current, load))
+      }
+    );
     runtimeRef.current = runtime;
     restartingRef.current?.resolve(runtime);
     restartingRef.current = undefined;

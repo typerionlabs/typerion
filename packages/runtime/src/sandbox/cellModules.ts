@@ -52,12 +52,12 @@ const NO_EXECUTION: ReadonlySet<string> = new Set();
 /**
  * The module that starts tracking the cell's body, which its module imports last of all. Its `console`
  * keeps a log with the cell that wrote it, even from a timer after the cell finished. Its `fetch` reads
- * the notebook's files by their paths. It names its run by `runKey`, so a module that arrives after its
- * run gave up on it never begins another run's body.
+ * the cell's admitted file manifest by path. It names its run by `runKey`, so a module that arrives
+ * after its run gave up on it never begins another run's body or borrows another run's files.
  */
 export function computeBodyPreludeSource(cellName: string, runKey: number): string {
   const name = JSON.stringify(cellName);
-  return `${BRIDGE}.beginBody(${name}, ${runKey});\nexport const console = ${BRIDGE}.createConsole(${name});\nexport const fetch = ${BRIDGE}.fetch;\n`;
+  return `${BRIDGE}.beginBody(${name}, ${runKey});\nexport const console = ${BRIDGE}.createConsole(${name});\nexport const fetch = (input, init) => ${BRIDGE}.fetch(${name}, ${runKey}, input, init);\n`;
 }
 
 /** One built-in module for one run of a cell: the run's values of the names it exports. */

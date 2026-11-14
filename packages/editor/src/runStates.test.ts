@@ -11,10 +11,11 @@ import {
   NO_RUN,
   pickTableMatch,
   pickTableRows,
-  prepareRunSources,
   prepareRunSignatures,
-  readPlannedSignatures,
+  prepareRunSources,
   readNextPickRevision,
+  readPlannedSignatures,
+  retainRunSources,
   sendControlValue
 } from '#/runStates.ts';
 import type {NotebookRun} from '#/runStates.ts';
@@ -140,6 +141,70 @@ test('queued checked runs keep the source belonging to each runtime request', ()
       ['right', ['right three']]
     ])
   );
+});
+
+test('an independent completion preserves older queued source and signatures until that run ends', () => {
+  const original = {expressions: ['left', 'right']};
+  const replacement = {expressions: ['right', 'left']};
+  const quick = {expressions: ['quick']};
+  let run = prepareRunSources(
+    NO_RUN,
+    0,
+    new Map([
+      ['a', original],
+      ['b', quick]
+    ])
+  );
+  run = prepareRunSignatures(
+    run,
+    0,
+    new Map([
+      ['a', 'a0'],
+      ['b', 'b0']
+    ]),
+    ['a']
+  );
+  run = prepareRunSources(
+    run,
+    1,
+    new Map([
+      ['a', replacement],
+      ['b', quick]
+    ])
+  );
+  run = prepareRunSignatures(
+    run,
+    1,
+    new Map([
+      ['a', 'a1'],
+      ['b', 'b1']
+    ]),
+    ['b']
+  );
+  run = applyAll(
+    [
+      {channel: CHANNEL, type: 'cell-started', runId: 1, name: 'b'},
+      {...finishedWithState([], []), runId: 1, name: 'b'},
+      {channel: CHANNEL, type: 'run-finished', runId: 1}
+    ],
+    run
+  );
+  expect(readPlannedSignatures(run).get('a')).toBe('a0');
+
+  run = applyAll(
+    [
+      started(0),
+      {channel: CHANNEL, type: 'cell-text', name: 'a', values: ['left old', 'right old']},
+      finishedWithState([], []),
+      {channel: CHANNEL, type: 'run-finished', runId: 0}
+    ],
+    run
+  );
+  expect(projectTextValues(run.cells.get('a')?.text).get('left')).toEqual(['left old']);
+  expect(run.lastRunSignatureByCell.get('a')).toBe('a0');
+  run = retainRunSources(run, new Set([1]));
+  expect(run.sourcesByRun.has(0)).toBe(false);
+  expect(run.signaturesByRun.has(0)).toBe(false);
 });
 
 test.each(['first', 'replacement'] as const)(
@@ -778,7 +843,8 @@ describe('held manifest sources', () => {
       run
     );
     expect(projectTextValues(run.cells.get('a')?.text)).toEqual(new Map([['right', ['replacement result']]]));
-    expect([...run.sourcesByRun.keys()]).toEqual([1]);
+    run = retainRunSources(run, new Set([1]));
+    expect(run.sourcesByRun.has(0)).toBe(false);
   });
 
   test('a completed admission stops preparing without losing delayed source manifests', () => {
@@ -875,7 +941,6 @@ describe('retained execution signatures', () => {
     const replaced = prepareRunSignatures(reached, 1, new Map([['a', 'changed']]), []);
     const empty = applyRuntimeMessage(replaced, {channel: CHANNEL, type: 'run-finished', runId: 1});
     expect(empty.lastRunSignatureByCell.get('a')).toBe('held');
-    expect([...empty.signaturesByRun.keys()]).toEqual([1]);
   });
 });
 

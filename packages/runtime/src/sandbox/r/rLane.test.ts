@@ -727,19 +727,15 @@ values <- paste(cell.a::value, cell.b::value, cell.c::token, sep = ":")`
     async () => {
       const {runtime, from, results, since} = await runShared(readFixture('r'));
 
-      expect(results.map(result => [result.name, result.type])).toEqual([
-        ['source', 'cell-finished'],
-        ['scaled-up', 'cell-finished'],
-        ['reader', 'cell-finished'],
-        ['bump', 'cell-finished']
-      ]);
-      const [, scaledUp, reader] = results;
+      const byName = new Map(results.map(result => [result.name, result]));
+      const scaledUp = byName.get('scaled-up');
+      const reader = byName.get('reader');
       expect(readExports(scaledUp)).toEqual([
         ['doubled', '4'],
         ['label', '"4 m"'],
         ['missing', 'true']
       ]);
-      expect(readExport(reader, 'reader', 'message')).toBe('"4 m from 4"');
+      expect(readExports(reader)).toEqual([['message', '"4 m from 4"']]);
       const rerun = await waitSince(
         runtime,
         from,

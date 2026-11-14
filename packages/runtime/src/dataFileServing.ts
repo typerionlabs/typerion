@@ -56,11 +56,11 @@ export function createDataFileServing(
     track: (runId: number, files: Readonly<Record<string, string>>): void => {
       filesByRun.set(runId, files);
     },
-    /** @sideEffect Forgets the locks of runs before `runId`. */
-    forgetBefore: (runId: number): void => {
-      for (const tracked of filesByRun.keys()) {
-        if (tracked < runId) {
-          filesByRun.delete(tracked);
+    /** @sideEffect Releases locks once no admitted body or kept owner can still use them. */
+    retain: (checkIsTracked: (runId: number) => boolean): void => {
+      for (const runId of filesByRun.keys()) {
+        if (!checkIsTracked(runId)) {
+          filesByRun.delete(runId);
         }
       }
     },

@@ -816,17 +816,36 @@ const readDataFileMessageSchema = v.strictObject({
   path: textSchema
 });
 
+/** A completion carries scheduler ownership privately, never as a recorded semantic event. */
+const runCompletionSchema = v.strictObject({
+  currentRunId: v.optional(runIdSchema),
+  queued: v.pipe(
+    v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_DROP_CELLS),
+    v.array(v.strictObject({runId: runIdSchema, names: cellNamesSchema})),
+    v.check(
+      entries =>
+        new Set(entries.map(entry => entry.runId)).size === entries.length &&
+        entries.every(entry => new Set(entry.names).size === entry.names.length),
+      'Each queued scope names its bounded admitted cells once.'
+    )
+  )
+});
+
 /** The transport keeps retired async messages separate from the public semantic event. */
 export const runtimeEnvelopeSchema = v.pipe(
   v.strictObject({
     channel: channelSchema,
     event: v.union([runtimeMessageSchema, chartRedrawnMessageSchema, readDataFileMessageSchema]),
-    generation: v.optional(runIdSchema)
+    generation: v.optional(runIdSchema),
+    completion: v.optional(runCompletionSchema)
   }),
   v.check(envelope => {
     const isAsyncCellEvent = 'name' in envelope.event && !('runId' in envelope.event);
     return isAsyncCellEvent === (envelope.generation !== undefined);
-  }, 'An asynchronous cell event names its originating incarnation.')
+  }, 'An asynchronous cell event names its originating incarnation.'),
+  v.check(envelope => {
+    return (envelope.event.type === 'run-finished') === (envelope.completion !== undefined);
+  }, 'Only a completed run carries its scheduler snapshot.')
 );
 
 /** Sent by a frame's page straight to the app. Cell code can forge it, so the host bounds the height. */

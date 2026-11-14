@@ -290,6 +290,47 @@ describe('runtime transport envelopes', () => {
     expect(v.is(runtimeEnvelopeSchema, {channel: RUNTIME_CHANNEL, event: ready, generation: 0})).toBe(false);
   });
 
+  test('requires a private bounded scheduler snapshot only on completion and accepts run zero', () => {
+    const event = {channel: RUNTIME_CHANNEL, type: 'run-finished', runId: 0};
+    const completion = {currentRunId: 0, queued: [{runId: 0, names: ['held']}]};
+    const envelope = {channel: RUNTIME_CHANNEL, event, completion};
+    expect(v.is(runtimeEnvelopeSchema, envelope)).toBe(true);
+    expect(v.is(runtimeMessageSchema, event)).toBe(true);
+    expect(v.is(runtimeMessageSchema, {...event, completion})).toBe(false);
+    expect(v.is(runtimeEnvelopeSchema, {channel: RUNTIME_CHANNEL, event})).toBe(false);
+    expect(v.is(runtimeEnvelopeSchema, {...envelope, completion: {queued: []}})).toBe(true);
+    expect(v.is(runtimeEnvelopeSchema, {...envelope, completion: {...completion, extra: true}})).toBe(false);
+    expect(v.is(runtimeEnvelopeSchema, {...envelope, completion: {...completion, currentRunId: -1}})).toBe(
+      false
+    );
+    expect(
+      v.is(runtimeEnvelopeSchema, {
+        ...envelope,
+        completion: {queued: [completion.queued[0], completion.queued[0]]}
+      })
+    ).toBe(false);
+    expect(v.is(runtimeEnvelopeSchema, {...envelope, event: {channel: RUNTIME_CHANNEL, type: 'ready'}})).toBe(
+      false
+    );
+  });
+
+  test('keeps separately bounded queued manifests when their combined names exceed one manifest', () => {
+    const names = Array.from({length: MAX_DROP_CELLS / 2 + 1}, (_, index) => `queued-${index}`);
+    expect(
+      v.is(runtimeEnvelopeSchema, {
+        channel: RUNTIME_CHANNEL,
+        event: {channel: RUNTIME_CHANNEL, type: 'run-finished', runId: 3},
+        completion: {
+          currentRunId: 3,
+          queued: [
+            {runId: 1, names},
+            {runId: 2, names}
+          ]
+        }
+      })
+    ).toBe(true);
+  });
+
   test('bounds cell generations before reading entries and requires exact run-cell membership', () => {
     const entries = Array.from({length: MAX_DROP_CELLS + 1}, (_, generation) => ({
       name: String(generation),

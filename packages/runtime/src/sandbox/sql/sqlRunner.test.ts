@@ -2,7 +2,7 @@ import {AsyncDuckDBConnection} from '@duckdb/duckdb-wasm';
 import {afterEach, describe, expect, test, vi} from 'vite-plus/test';
 
 import {createDataFiles} from '#/sandbox/dataFiles.ts';
-import type {DataFiles} from '#/sandbox/dataFiles.ts';
+import type {DataFileReader, DataFiles} from '#/sandbox/dataFiles.ts';
 import {revivePickData} from '#/sandbox/pickValue.ts';
 import {createSqlRunner} from '#/sandbox/sql/sqlRunner.ts';
 import type {SqlRunner} from '#/sandbox/sql/sqlRunner.ts';
@@ -1367,8 +1367,7 @@ describe('SQL in a notebook with no files', () => {
     async () => {
       const runner = start();
       const signal = new AbortController().signal;
-      const files = createDataFiles(() => undefined, fetch);
-      files.setRun(0, {});
+      const files = createDataFiles(() => undefined, fetch).setRun(0, {});
       const sentence = new Error('This notebook has no file `data/moons.csv`.');
 
       await expect(runner.run("select * from 'data/moons.csv'", {}, {}, signal, files)).rejects.toThrow(
@@ -1390,7 +1389,7 @@ describe('SQL in a notebook with no files', () => {
  */
 
 /** The notebook's files as a run lists them, each answered at once with its text. */
-function createListedFiles(): DataFiles {
+function createListedFiles(): DataFileReader {
   const texts: Readonly<Record<string, string>> = {
     'data/stars.csv': 'name\nVega\n',
     'data/planets.csv': 'name\nMars\n',
@@ -1408,8 +1407,7 @@ function createListedFiles(): DataFiles {
       })
     );
   }, fetch);
-  files.setRun(0, Object.fromEntries(Object.keys(texts).map(path => [path, sha256])));
-  return files;
+  return files.setRun(0, Object.fromEntries(Object.keys(texts).map(path => [path, sha256])));
 }
 
 /** @sideEffect Tracks the runner so each real-engine case releases it during teardown. */

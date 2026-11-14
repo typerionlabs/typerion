@@ -59,11 +59,7 @@ export type DataFileReader = {
   readonly listPaths: () => readonly string[];
 };
 
-export type DataFiles = DataFileReader & {
-  /** @sideEffect Points reads at the lock of run `runId`, and forgets files it no longer lists. */
-  readonly setRun: (runId: number, files: Readonly<Record<string, string>>) => void;
-  /** @sideEffect Settles the read the host answered. */
-  readonly answer: (message: Extract<HostMessage, {readonly type: 'data-file'}>) => void;
+export type DataFileScope = DataFileReader & {
   /**
    * Starts loading each listed file the source names as a literal, so it's there when the cell asks.
    * Returns the sentence a cell fails with when a literal matches a listed path only ignoring case.
@@ -82,6 +78,13 @@ export type DataFiles = DataFileReader & {
    * reads the notebook's file, and every other request goes to the page's `fetch` as it came.
    */
   readonly fetch: typeof fetch;
+};
+
+export type DataFiles = {
+  /** @sideEffect Updates the page guard's listing and forgets cached files it no longer lists. */
+  readonly setRun: (runId: number, files: Readonly<Record<string, string>>) => DataFileScope;
+  /** @sideEffect Settles the read the host answered. */
+  readonly answer: (message: Extract<HostMessage, {readonly type: 'data-file'}>) => void;
   /**
    * Refuses a request for a path inside `data/` that reaches the page's `fetch`, as a package's own
    * does, which would otherwise ask the sandbox's server. A listed file gets the package sentence, and
@@ -128,15 +131,13 @@ export function createDataFiles(
   ask: (request: Omit<ReadDataFileMessage, 'channel' | 'type'>) => void,
   pageFetch: typeof fetch
 ): DataFiles {
-  const state: {runId: number; files: Readonly<Record<string, string>>; nextRequestId: number} = {
-    runId: -1,
+  const state: {files: Readonly<Record<string, string>>; nextRequestId: number} = {
     files: {},
     nextRequestId: 0
   };
   const loaded = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
   const pending = new Map<number, PendingRead>();
-  const listPaths = (): readonly string[] => Object.keys(state.files);
-  const request = (path: string, sha256: string): Promise<Uint8Array<ArrayBuffer>> =>
+  const request = (runId: number, path: string, sha256: string): Promise<Uint8Array<ArrayBuffer>> =>
     new Promise((resolve, reject) => {
       const requestId = state.nextRequestId;
       state.nextRequestId += 1;
@@ -145,30 +146,67 @@ export function createDataFiles(
         reject(new Error(describeLateFile(path)));
       }, STALL_MS);
       pending.set(requestId, {path, sha256, resolve, reject, timer});
-      ask({requestId, runId: state.runId, path});
+      ask({requestId, runId, path});
     });
-  const read = (written: string): Promise<Uint8Array<ArrayBuffer>> => {
-    const path = normalizeDataPath(written);
-    const sha256 = Object.hasOwn(state.files, path) ? state.files[path] : undefined;
-    if (sha256 === undefined) {
-      return Promise.reject(new Error(describeMissingFile(written, path, listPaths())));
-    }
-    const key = computeCacheKey(ROOT_OWNER, path, sha256);
-    const known = loaded.get(key);
-    if (known !== undefined) {
-      return known;
-    }
-    const bytes = request(path, sha256);
-    loaded.set(key, bytes);
-    // A failed read asks again next time, since the cause, such as a reload, may have passed.
-    bytes.catch(() => loaded.delete(key));
-    return bytes;
+  const createScope = (runId: number, files: Readonly<Record<string, string>>): DataFileScope => {
+    const listPaths = (): readonly string[] => Object.keys(files);
+    const read = (written: string): Promise<Uint8Array<ArrayBuffer>> => {
+      const path = normalizeDataPath(written);
+      const sha256 = Object.hasOwn(files, path) ? files[path] : undefined;
+      if (sha256 === undefined) {
+        return Promise.reject(new Error(describeMissingFile(written, path, listPaths())));
+      }
+      const key = computeCacheKey(ROOT_OWNER, path, sha256);
+      const known = loaded.get(key);
+      if (known !== undefined) {
+        return known;
+      }
+      const bytes = request(runId, path, sha256);
+      loaded.set(key, bytes);
+      // A failed read asks again next time, since the cause, such as a reload, may have passed.
+      bytes.catch(() => {
+        if (loaded.get(key) === bytes) {
+          loaded.delete(key);
+        }
+      });
+      return bytes;
+    };
+    return {
+      read,
+      listPaths,
+      warm: source => {
+        const {named, miscased} = scanDataLiterals(source, files);
+        for (const path of named) {
+          // The cell's own read reports a failure, where it can say which line asked.
+          read(path).catch(() => undefined);
+        }
+        return miscased;
+      },
+      readNamed: async source => {
+        const {named, miscased} = scanDataLiterals(source, files);
+        if (miscased !== undefined) {
+          throw new Error(miscased);
+        }
+        return {
+          listed: files,
+          named: await Promise.all(named.map(async path => ({path, bytes: await read(path)})))
+        };
+      },
+      fetch: (input, init) => {
+        const written = readDataPath(input);
+        if (written === undefined) {
+          return wordUnreadRead(pageFetch(input, init), input);
+        }
+        const method = readMethod(input, init);
+        if (method !== READ_METHOD && method !== HEAD_METHOD) {
+          return Promise.reject(new Error(describeReadOnlyFile(normalizeDataPath(written))));
+        }
+        return read(written).then(bytes => new Response(method === HEAD_METHOD ? null : bytes.slice()));
+      }
+    };
   };
   return {
-    read,
-    listPaths,
     setRun: (runId, files) => {
-      state.runId = runId;
       state.files = files;
       const kept = new Set(
         Object.entries(files).map(([path, sha256]) => computeCacheKey(ROOT_OWNER, path, sha256))
@@ -178,6 +216,7 @@ export function createDataFiles(
           loaded.delete(key);
         }
       }
+      return createScope(runId, files);
     },
     answer: message => {
       const read = pending.get(message.requestId);
@@ -188,33 +227,6 @@ export function createDataFiles(
       clearTimeout(read.timer);
       settleRead(read, message.answer);
     },
-    warm: source => {
-      const {named, miscased} = scanDataLiterals(source, state.files);
-      for (const path of named) {
-        // The cell's own read reports a failure, where it can say which line asked.
-        read(path).catch(() => undefined);
-      }
-      return miscased;
-    },
-    readNamed: async source => {
-      const listed = state.files;
-      const {named, miscased} = scanDataLiterals(source, listed);
-      if (miscased !== undefined) {
-        throw new Error(miscased);
-      }
-      return {listed, named: await Promise.all(named.map(async path => ({path, bytes: await read(path)})))};
-    },
-    fetch: (input, init) => {
-      const written = readDataPath(input);
-      if (written === undefined) {
-        return wordUnreadRead(pageFetch(input, init), input);
-      }
-      const method = readMethod(input, init);
-      if (method !== READ_METHOD && method !== HEAD_METHOD) {
-        return Promise.reject(new Error(describeReadOnlyFile(normalizeDataPath(written))));
-      }
-      return read(written).then(bytes => new Response(method === HEAD_METHOD ? null : bytes.slice()));
-    },
     guardFetch: target => {
       const guarded = target.fetch;
       target.fetch = (input, init) => {
@@ -224,7 +236,7 @@ export function createDataFiles(
           if (Object.hasOwn(state.files, path)) {
             return Promise.reject(new Error(describePackageFetch(path, readPackageCall(new Error().stack))));
           }
-          return Promise.reject(new Error(describeMissingFile(written, path, listPaths())));
+          return Promise.reject(new Error(describeMissingFile(written, path, Object.keys(state.files))));
         }
         return wordUnreadRead(guarded.call(target, input, init), input);
       };

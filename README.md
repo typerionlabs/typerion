@@ -928,6 +928,13 @@ bytes, participate in the run signature. Run all executes every runnable cell ag
 R uses the notebook's direct and resolved CRAN pins, with direct pins taking precedence.
 Invalid R pins block the run and identify the refused field or limit.
 
+Admitted runs can overlap across language lanes. Each lane runs one body at a time. An earlier
+queued reader finishes before a later run replaces its input, and each body keeps its admitted file
+and package snapshot. An ordinary rerun does not cancel a body already running or interrupt
+synchronous JavaScript.
+Within one execution, Python, R and SQL cells keep notebook order so a later loop cannot strand
+an earlier reader.
+
 An R cell's exit ends its Typerion-owned SDK context. General R callbacks, including `later`
 callbacks, are not cancelled when the cell runs again.
 

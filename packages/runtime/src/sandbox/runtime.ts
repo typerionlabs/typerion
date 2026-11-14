@@ -41,7 +41,7 @@ import type {ControlPlacer} from '#/sandbox/controls.ts';
 import {createControlSession, createImportedPlacer} from '#/sandbox/controlSession.ts';
 import type {ControlSession} from '#/sandbox/controlSession.ts';
 import {createDataFiles} from '#/sandbox/dataFiles.ts';
-import type {DataFileReader} from '#/sandbox/dataFiles.ts';
+import type {DataFileReader, DataFileScope} from '#/sandbox/dataFiles.ts';
 import {readPackageLoadFailure} from '#/sandbox/display/loadFailure.ts';
 import {describeOversizedFigure} from '#/sandbox/figures.ts';
 import {formatError, formatLogArgument, formatPreview} from '#/sandbox/formatValue.ts';
@@ -57,6 +57,8 @@ import {createRLane} from '#/sandbox/r/rLane.ts';
 import {createRPackageChecker, readPackageNamesInWorker} from '#/sandbox/r/rPackageIndex.ts';
 import {computeReactModuleSource, REACT_MODULE_SPECIFIER} from '#/sandbox/reactModule.ts';
 import {prepareReaderFileInputs} from '#/sandbox/readerFiles.ts';
+import {createRunScheduler} from '#/sandbox/runScheduler.ts';
+import type {StepOutcome} from '#/sandbox/runScheduler.ts';
 import {
   beginTracking,
   checkIsSignal,
@@ -148,6 +150,11 @@ type CapturedExecution = {
   readonly modules: CapturedModules;
   readonly importsByModule: ReadonlyMap<string, readonly TypeScriptImport[]>;
   readonly roots: Set<string>;
+  readonly lifetime: {
+    active: number;
+    isCurrent: boolean;
+    graph: CapturedGraph;
+  };
 };
 
 type PreparedNotebookRun = {
@@ -155,6 +162,27 @@ type PreparedNotebookRun = {
   readonly names: ReadonlySet<string>;
   readonly steps: readonly CellStep[];
   readonly executed: ReadonlySet<string> | undefined;
+};
+
+type ExecutionAuthority = {
+  readonly runId: number;
+  readonly steps: readonly CellStep[];
+  readonly rootNames: ReadonlySet<string>;
+  readonly generations: ReadonlyMap<string, number>;
+  readonly files: DataFileScope;
+  readonly moduleUrlByPackage: ReadonlyMap<string, string>;
+  readonly packageStores: PackageStores | undefined;
+  readonly captured: CapturedExecution | undefined;
+  readonly graph: CapturedGraph | undefined;
+  readonly pythonKey: string | undefined;
+  readonly pythonReaders: ReadonlySet<string>;
+  liveNames: ReadonlySet<string>;
+  readyNames: ReadonlySet<string>;
+};
+
+type ExecutionBatch = {
+  readonly execution: ExecutionAuthority;
+  readonly mode: 'source' | 'start' | 'remount' | 'reactive' | 'recovery';
 };
 
 type PendingRun = {
@@ -194,8 +222,6 @@ type ViewMount =
   | {readonly kind: 'mounted'; readonly view: MountedView | undefined}
   | {readonly kind: 'failed'; readonly error: unknown};
 
-type StepOutcome = 'finished' | 'failed' | 'skipped';
-
 type RuntimeMessageBody = RuntimeMessage extends infer Message
   ? Message extends RuntimeMessage
     ? Omit<Message, 'channel'>
@@ -227,6 +253,7 @@ type Invalidation = Parameters<Parameters<typeof beginTracking>[0]>[0];
 type CellRun = {
   readonly key: number;
   readonly generation: number;
+  readonly execution: ExecutionAuthority;
   readonly language: CellLanguage;
   readonly beginBody: () => void;
   readonly hasBodyBegun: () => boolean;
@@ -411,7 +438,10 @@ const heldBack = new Set<string>();
 /** Stopped source steps that view remounts must not restart after lane recovery. */
 const stoppedSteps = new Set<CellStep>();
 
-/** Wheel changes retire the interpreter's shared installed-package state before the next manifest. */
+/** Lost Worker objects need a fresh cascade even when an older source still has queued readers. */
+let hasWorkerRecovery = false;
+
+/** Shared wheel state changes only at an ordered Python step. */
 let pythonPackageKey: string | undefined;
 
 /**
@@ -452,17 +482,15 @@ const chartIdentityByCell = new Map<string, ChartIdentity>();
 const notebook: {
   runId: number;
   steps: readonly CellStep[];
-  moduleUrlByPackage: ReadonlyMap<string, string>;
-  packageStores: PackageStores | undefined;
   blockedCells: ReadonlySet<string>;
   captured: CapturedExecution | undefined;
+  execution: ExecutionAuthority | undefined;
 } = {
   runId: -1,
   steps: [],
-  moduleUrlByPackage: new Map(),
-  packageStores: undefined,
   blockedCells: NO_HELD_CELLS,
-  captured: undefined
+  captured: undefined,
+  execution: undefined
 };
 
 /** Explicit admission holds, distinct from off-screen clocks and stopped language work. */
@@ -501,7 +529,7 @@ const runningBody: {
   placer: ControlPlacer | undefined;
 } = {addDisposer: undefined, placer: undefined};
 
-/** Every run and re-run, one after another, so each sees the cells as the one before left them. */
+/** Admissions stay ordered while the step scheduler owns body ordering and completion. */
 const work = {tail: Promise.resolve()};
 
 /** A host the runtime can't read stays unreadable, so the host hears it once. */
@@ -510,6 +538,13 @@ const unreadableHost = {isReported: false};
 const pendingRuns = new Set<PendingRun>();
 /** The newest manifest received, including one waiting behind earlier work. */
 const admission: {latest: PendingRun | undefined} = {latest: undefined};
+const activeBatches = new Set<ExecutionBatch>();
+const runScheduler = createRunScheduler<ExecutableStep, ExecutionBatch, CellLanguage>({
+  readLane: readLanguage,
+  checkHasConflict: checkHasExecutionConflict,
+  runStep,
+  skipStep: skipScheduledStep
+});
 
 const keptControlsByCell = new Map<string, readonly ControlSnapshot[]>();
 
@@ -568,7 +603,8 @@ Object.defineProperty(globalThis, RUNTIME_BRIDGE_KEY, {
       readCellRun(cellName, runKey).readModule(specifier),
     readSharedValues: (cellName: string) => exportsByCell.get(cellName)?.values,
     createConsole: createCellConsole,
-    fetch: dataFiles.fetch
+    fetch: (cellName: string, runKey: number, input: RequestInfo | URL, init?: RequestInit) =>
+      readCellRun(cellName, runKey).execution.files.fetch(input, init)
   }
 });
 setEffectErrorHandler(error => postToHost({type: 'uncaught', error: describeError(error)}));
@@ -655,16 +691,40 @@ function checkIsCellResult(
 
 /** @sideEffect Posts to the parent window. */
 function postMessageToHost(message: RuntimeMessageBody, generation?: number): void {
-  const event = {...message, channel: RUNTIME_CHANNEL};
+  const event = {...message, channel: RUNTIME_CHANNEL} as const;
   prepareCellResultEvent(event);
   if ('name' in message && !('runId' in message)) {
-    if (generation === undefined) {
-      throw new Error('An asynchronous cell event lost its originating incarnation.');
-    }
-    window.parent.postMessage({channel: RUNTIME_CHANNEL, event, generation}, parentOrigin);
+    postAsyncMessageToHost(event, generation);
+    return;
+  }
+  if (message.type === 'run-finished') {
+    const completion = readRunCompletion();
+    window.parent.postMessage({channel: RUNTIME_CHANNEL, event, completion}, parentOrigin);
     return;
   }
   window.parent.postMessage({channel: RUNTIME_CHANNEL, event}, parentOrigin);
+}
+
+/** @sideEffect Posts a cell event only with its originating incarnation. */
+function postAsyncMessageToHost(event: RuntimeMessage, generation: number | undefined): void {
+  if (generation === undefined) {
+    throw new Error('An asynchronous cell event lost its originating incarnation.');
+  }
+  window.parent.postMessage({channel: RUNTIME_CHANNEL, event, generation}, parentOrigin);
+}
+
+function readRunCompletion() {
+  const queued = new Map<number, Set<string>>();
+  for (const {context, step} of runScheduler.readQueued()) {
+    const runId = context.execution.runId;
+    const names = queued.get(runId) ?? new Set<string>();
+    names.add(step.name);
+    queued.set(runId, names);
+  }
+  return {
+    currentRunId: notebook.execution?.runId,
+    queued: [...queued].map(([runId, names]) => ({runId, names: [...names]}))
+  };
 }
 
 /** @sideEffect Adds result-only retention and waiting presentation before transport admission. */
@@ -996,7 +1056,7 @@ function answerTableQuery(message: Extract<HostMessage, {readonly type: 'query-t
 
 function readRequestedTablePage(cellName: string, query: TableQuery): TablePage | undefined {
   const cellRun = runByCell.get(cellName);
-  const table = cellRun?.readTable();
+  const table = readQueryableTable(cellRun);
   if (cellRun === undefined || table === undefined) {
     return undefined;
   }
@@ -1004,6 +1064,23 @@ function readRequestedTablePage(cellName: string, query: TableQuery): TablePage 
     return queryTableData(table, query, tableSelections.readPicked(cellName));
   }
   return readProjectedTablePage(cellRun, table, query, query.pointProjection);
+}
+
+/** A pending package transition retires public queries without destroying an earlier reader's objects. */
+function readQueryableTable(owner: CellRun | undefined): TableData | undefined {
+  if (owner === undefined || checkHasPendingPythonPackages(owner)) {
+    return undefined;
+  }
+  return owner.readTable();
+}
+
+function checkHasPendingPythonPackages(owner: CellRun): boolean {
+  return (
+    owner.language === 'python' &&
+    runScheduler.has(
+      (batch, step) => checkIsPythonCell(step) && batch.execution.pythonKey !== owner.execution.pythonKey
+    )
+  );
 }
 
 function readProjectedTablePage(
@@ -1228,11 +1305,14 @@ function reportUnreadable(data: unknown, reason: string): void {
   postToHost({type: 'uncaught', error: VERSION_MISMATCH, cause: 'unreadable-host-message'});
 }
 
-/** @sideEffect Queues `job` after every job before it. A job that throws reports it and lets the rest run. */
-function queueWork(job: () => Promise<void>): void {
-  work.tail = work.tail.then(job).catch((error: unknown) => {
-    postToHost({type: 'uncaught', error: describeError(error)});
-  });
+/** @sideEffect Orders admission and reports failures without waiting for unrelated bodies. */
+function queueWork(job: () => void | Promise<void>): void {
+  work.tail = work.tail.then(job).catch(reportWorkFailure);
+}
+
+/** @sideEffect Posts an unexpected runtime failure. */
+function reportWorkFailure(error: unknown): void {
+  postToHost({type: 'uncaught', error: describeError(error)});
 }
 
 /** @sideEffect Holds the queued cells so a drop can remove them before the run starts. */
@@ -1252,9 +1332,9 @@ function queueNotebook(message: Extract<HostMessage, {readonly type: 'run'}>): v
   admission.latest = pending;
   pendingRuns.add(pending);
   consumeQueuedInvalidations(message);
-  queueWork(async () => {
+  queueWork(() => {
     pendingRuns.delete(pending);
-    await runNotebook(pending);
+    return runNotebook(pending);
   });
 }
 
@@ -1292,15 +1372,14 @@ function consumeCellInvalidation(name: string): void {
 
 /** @sideEffect Queues initial execution against the request's captured manifest and incarnations. */
 function queueCellStart(message: Extract<HostMessage, {readonly type: 'start-cells'}>): void {
-  queueWork(async () => {
+  queueWork(() => {
     if (notebook.runId !== message.runId || !releaseHeldCells(message.cellGenerations)) {
       return;
     }
     refreshHeldCells();
     const steps = notebook.steps.filter(step => pendingStarts.has(step.name) && checkCanExecuteStep(step));
-    replacePythonPackagesForExecution(notebook.steps, steps);
     consumeAdmittedInvalidations(steps);
-    await runSteps(notebook.runId, steps);
+    void runSteps(readCurrentExecution(), steps, 'start').catch(reportWorkFailure);
   });
 }
 
@@ -1398,6 +1477,7 @@ function refreshHeldCells(): void {
   }
   notebook.blockedCells = blocked;
   refreshCapturedVisibility();
+  refreshExecutionAuthorities();
 }
 
 /** @sideEffect Keeps non-executable owners held even after explicit starts release ordinary holds. */
@@ -1450,12 +1530,12 @@ function ignoreHoldVisibility(): boolean {
  * @sideEffect Queues selective execution, consuming only invalidations its selected steps satisfy.
  */
 function queueViewRemount(message: Extract<HostMessage, {readonly type: 'remount-views'}>): void {
-  queueWork(async () => {
+  queueWork(() => {
     const steps = prepareViewRemount(message);
     if (steps === undefined) {
       return;
     }
-    await runSteps(notebook.runId, steps);
+    void runSteps(readCurrentExecution(), steps, 'remount').catch(reportWorkFailure);
   });
 }
 
@@ -1490,21 +1570,178 @@ function readViewRemountTargets(cellGenerations: readonly CellGeneration[]): Rea
   return targets;
 }
 
-/** @sideEffect Admits a complete manifest, executes its selected bodies and posts the run's end. */
-async function runNotebook(pending: PendingRun): Promise<void> {
+/** @sideEffect Admits a complete manifest and reports this request's completion independently. */
+function runNotebook(pending: PendingRun): void {
   const prepared = prepareNotebookRun(pending);
   if (prepared === undefined) {
     return;
   }
   const executing = readExecutingSteps(prepared);
-  replacePythonPackagesForExecution(prepared.steps, executing);
-  commitNotebookRun(pending, prepared);
+  const execution = createExecutionAuthority(pending, prepared);
+  commitNotebookRun(pending, prepared, execution);
   if (pending.preloadPython && pending === admission.latest) {
     lanes.python.lane.preload();
   }
   consumeAdmittedInvalidations(executing);
-  await runSteps(pending.runId, executing);
-  postToHost({type: 'run-finished', runId: pending.runId});
+  void runSteps(execution, executing, 'source')
+    .then(() => postToHost({type: 'run-finished', runId: pending.runId}))
+    .catch(reportWorkFailure);
+}
+
+/** @sideEffect Captures the run's file reader and updates the package fetch guard's diagnostics. */
+function createExecutionAuthority(pending: PendingRun, prepared: PreparedNotebookRun): ExecutionAuthority {
+  return {
+    runId: pending.runId,
+    steps: prepared.steps,
+    rootNames: prepared.captured?.graph.rootNames ?? prepared.names,
+    generations: new Map(pending.cellGenerations.map(cell => [cell.name, cell.generation])),
+    files: dataFiles.setRun(pending.runId, pending.files),
+    moduleUrlByPackage: new Map(Object.entries(pending.moduleUrlByPackage)),
+    packageStores: pending.packageStores,
+    captured: prepared.captured,
+    graph: prepared.captured?.graph,
+    pythonKey: computePythonPackageKey(prepared.steps),
+    pythonReaders: computePythonReaders(prepared.steps),
+    liveNames: prepared.names,
+    readyNames: prepared.names
+  };
+}
+
+function computePythonReaders(steps: readonly CellStep[]): ReadonlySet<string> {
+  const targets = new Map<string, RerunCause>();
+  for (const step of steps) {
+    if (checkIsPythonCell(step)) {
+      targets.set(step.name, 'change');
+    }
+  }
+  return planRerun(steps, targets, () => false).toRun;
+}
+
+function readCurrentExecution(): ExecutionAuthority {
+  const execution = notebook.execution;
+  if (execution === undefined) {
+    throw new Error('No notebook execution has been admitted.');
+  }
+  return execution;
+}
+
+function readExecutionGeneration(execution: ExecutionAuthority, name: string): number {
+  const generation = execution.generations.get(name);
+  if (generation === undefined) {
+    throw new Error(`cell:${name}'s run has no originating incarnation.`);
+  }
+  return generation;
+}
+
+/** @sideEffect Applies retirement and current admission holds to outstanding execution rights. */
+function refreshExecutionAuthorities(): void {
+  const executions = readExecutionAuthorities();
+  for (const execution of executions) {
+    refreshExecutionAuthority(execution);
+  }
+  runScheduler.prune((batch, step) => !batch.execution.readyNames.has(step.name));
+}
+
+function readExecutionAuthorities(): ReadonlySet<ExecutionAuthority> {
+  const executions = new Set<ExecutionAuthority>();
+  if (notebook.execution !== undefined) {
+    executions.add(notebook.execution);
+  }
+  for (const batch of activeBatches) {
+    executions.add(batch.execution);
+  }
+  for (const owner of runByCell.values()) {
+    executions.add(owner.execution);
+  }
+  return executions;
+}
+
+/** @sideEffect Updates only liveness, never the execution's captured value or file authority. */
+function refreshExecutionAuthority(execution: ExecutionAuthority): void {
+  const {liveRoots, blockedRoots} = computeExecutionRoots(execution);
+  execution.liveNames = computeAuthorityNames(execution, liveRoots);
+  if (blockedRoots.size === 0) {
+    execution.readyNames = execution.liveNames;
+    return;
+  }
+  const blocked = planRerun(execution.steps, blockedRoots, ignoreHoldVisibility).toRun;
+  const readyRoots = new Set([...liveRoots].filter(name => !blocked.has(name)));
+  execution.readyNames = computeAuthorityNames(execution, readyRoots);
+}
+
+function checkHasExecutionGeneration(execution: ExecutionAuthority, name: string): boolean {
+  const generation = execution.generations.get(name);
+  return generation !== undefined && generationByCell.get(name) === generation;
+}
+
+function computeExecutionRoots(execution: ExecutionAuthority) {
+  const liveRoots = new Set<string>();
+  const blockedRoots = new Map<string, RerunCause>();
+  for (const name of execution.rootNames) {
+    if (!checkHasExecutionGeneration(execution, name)) {
+      continue;
+    }
+    liveRoots.add(name);
+    if (notebook.blockedCells.has(name)) {
+      blockedRoots.set(name, 'change');
+    }
+  }
+  return {liveRoots, blockedRoots};
+}
+
+function computeAuthorityNames(
+  execution: ExecutionAuthority,
+  roots: ReadonlySet<string>
+): ReadonlySet<string> {
+  if (execution.graph === undefined) {
+    return roots;
+  }
+  const names = new Set(roots);
+  expandCellInputs(names, execution.graph.inputsByCell);
+  for (const name of execution.rootNames) {
+    if (!roots.has(name)) {
+      names.delete(name);
+    }
+  }
+  return names;
+}
+
+function computeRetainedExecutionNames(): ReadonlySet<string> {
+  const names = new Set(notebook.steps.map(step => step.name));
+  for (const batch of activeBatches) {
+    for (const name of batch.execution.liveNames) {
+      names.add(name);
+    }
+  }
+  retainOwnedExecutionNames(names);
+  return names;
+}
+
+function readOwnedExecutionRoots(): ReadonlyMap<ExecutionAuthority, ReadonlySet<string>> {
+  const rootsByExecution = new Map<ExecutionAuthority, Set<string>>();
+  for (const [name, owner] of runByCell) {
+    if (!checkIsLiveExecutionRoot(owner.execution, name)) {
+      continue;
+    }
+    const roots = rootsByExecution.get(owner.execution) ?? new Set<string>();
+    roots.add(name);
+    rootsByExecution.set(owner.execution, roots);
+  }
+  return rootsByExecution;
+}
+
+/** @sideEffect Adds the live roots and private inputs of kept executions to `names`. */
+function retainOwnedExecutionNames(names: Set<string>): void {
+  const rootsByExecution = readOwnedExecutionRoots();
+  for (const [execution, roots] of rootsByExecution) {
+    for (const name of computeAuthorityNames(execution, roots)) {
+      names.add(name);
+    }
+  }
+}
+
+function checkIsLiveExecutionRoot(execution: ExecutionAuthority, name: string): boolean {
+  return execution.rootNames.has(name) && execution.liveNames.has(name);
 }
 
 /** @sideEffect Reports refused admission without replacing live owners or executing a body. */
@@ -1560,39 +1797,62 @@ function readExecutingSteps(prepared: PreparedNotebookRun): readonly CellStep[] 
   return steps.filter(step => executed.has(step.name));
 }
 
-/** @sideEffect Resets native packages only when this request actually executes Python. */
-function replacePythonPackagesForExecution(cells: readonly RunCell[], executing: readonly RunCell[]): void {
-  if (executing.some(checkIsPythonCell)) {
-    replacePythonPackages(cells);
-  }
-}
-
 function checkIsPythonCell(cell: RunCell): boolean {
   return 'language' in cell && cell.language === 'python';
 }
 
 /** @sideEffect Replaces manifest metadata while retaining every unchanged live owner. */
-function commitNotebookRun(pending: PendingRun, prepared: PreparedNotebookRun): void {
+function commitNotebookRun(
+  pending: PendingRun,
+  prepared: PreparedNotebookRun,
+  execution: ExecutionAuthority
+): void {
   replaceCapturedExecution(prepared.captured);
   replaceCellGenerations(pending.cellGenerations);
-  retirePreviousCells(prepared.names);
   notebook.runId = pending.runId;
-  dataFiles.setRun(pending.runId, pending.files);
   notebook.steps = prepared.steps;
-  notebook.moduleUrlByPackage = new Map(Object.entries(pending.moduleUrlByPackage));
-  notebook.packageStores = pending.packageStores;
+  notebook.execution = execution;
+  stoppedSteps.clear();
   prepareInitialSteps(pending.heldCells);
+  retirePreviousCells(computeRetainedExecutionNames());
 }
 
-/** @sideEffect Retains identical captured modules and retires only a replaced module cache. */
+/** @sideEffect Retains a cache until every admitted body that can still link through it has ended. */
 function replaceCapturedExecution(captured: CapturedExecution | undefined): void {
   const previous = notebook.captured;
-  if (previous?.modules === captured?.modules) {
-    captured?.modules.retain(captured.graph);
-  } else {
-    previous?.modules.dispose();
+  if (previous !== undefined) {
+    retireReplacedCapturedExecution(previous, captured);
   }
   notebook.captured = captured;
+  if (captured !== undefined) {
+    captured.lifetime.isCurrent = true;
+    captured.lifetime.graph = captured.graph;
+    settleCapturedLifetime(captured);
+  }
+}
+
+/** @sideEffect Retires a replaced cache once no admitted batch uses it. */
+function retireReplacedCapturedExecution(
+  previous: CapturedExecution,
+  captured: CapturedExecution | undefined
+): void {
+  if (previous.modules === captured?.modules) {
+    return;
+  }
+  previous.lifetime.isCurrent = false;
+  settleCapturedLifetime(previous);
+}
+
+/** @sideEffect Prunes the current cache or disposes a retired one after its last active batch. */
+function settleCapturedLifetime(captured: CapturedExecution): void {
+  if (captured.lifetime.active !== 0) {
+    return;
+  }
+  if (captured.lifetime.isCurrent) {
+    captured.modules.retain(captured.lifetime.graph);
+    return;
+  }
+  captured.modules.dispose();
 }
 
 /** @sideEffect Replaces the manifest's complete incarnation map before any new body can run. */
@@ -1605,21 +1865,30 @@ function replaceCellGenerations(cells: readonly CellGeneration[]): void {
 
 /** @sideEffect Retires absent owners while preserving retained controls and table selections. */
 function retirePreviousCells(names: ReadonlySet<string>): void {
-  stoppedSteps.clear();
   for (const cellName of new Set([...runByCell.keys(), ...keptControlsByCell.keys()])) {
-    if (!names.has(cellName)) {
-      retireNativeCell(cellName, runByCell.get(cellName));
+    const owner = runByCell.get(cellName);
+    if (!checkRetainsExecutionCell(names, cellName, owner)) {
+      retireNativeCell(cellName, owner);
       dropCell(cellName);
       keptControlsByCell.delete(cellName);
       chartIdentityByCell.delete(cellName);
+      tableSelections.dropCells([cellName]);
     }
   }
   pruneViewThemes();
   tableSelections.keepOnly(names);
 }
 
-/** @sideEffect Runs the cells, and posts their results. */
-async function rerunInvalidated(): Promise<void> {
+function checkRetainsExecutionCell(
+  names: ReadonlySet<string>,
+  name: string,
+  owner: CellRun | undefined
+): boolean {
+  return names.has(name) && (owner === undefined || owner.execution.liveNames.has(name));
+}
+
+/** @sideEffect Admits one coalesced reactive cascade without waiting for other lanes. */
+function rerunInvalidated(): void {
   const plan = planRerun(notebook.steps, new Map(invalidated), cellName => hiddenCells.has(cellName));
   invalidated.clear();
   const toRun = new Set([...plan.toRun].filter(cellName => !heldBack.has(cellName)));
@@ -1630,69 +1899,229 @@ async function rerunInvalidated(): Promise<void> {
   for (const cellName of toRun) {
     staleCells.delete(cellName);
   }
-  await runSteps(
-    notebook.runId,
-    notebook.steps.filter(step => toRun.has(step.name))
+  void runSteps(
+    readCurrentExecution(),
+    notebook.steps.filter(step => toRun.has(step.name)),
+    consumeRerunMode()
+  ).catch(reportWorkFailure);
+}
+
+/** @sideEffect Consumes the Worker-loss recovery intent before the next cascade starts. */
+function consumeRerunMode(): 'reactive' | 'recovery' {
+  const mode = hasWorkerRecovery ? 'recovery' : 'reactive';
+  hasWorkerRecovery = false;
+  return mode;
+}
+
+/** @sideEffect Orders selected bodies across requests while retaining their original authority. */
+function runSteps(
+  execution: ExecutionAuthority,
+  steps: readonly CellStep[],
+  mode: ExecutionBatch['mode']
+): Promise<void> {
+  const eligible = steps.filter(checkCanExecuteStep).filter(step => execution.readyNames.has(step.name));
+  const executing = readUncoveredSteps(execution, eligible, mode);
+  if (executing.length === 0) {
+    return Promise.resolve();
+  }
+  if (mode === 'source') {
+    consumeCoveredQueuedSteps(execution, executing);
+  }
+  const batch = beginExecutionBatch(execution, executing, mode);
+  return runScheduler.add(batch, executing).finally(() => finishExecutionBatch(batch));
+}
+
+/** An earlier queued reader cannot cover a cascade that needs a later input body. */
+function readUncoveredSteps(
+  execution: ExecutionAuthority,
+  steps: readonly ExecutableStep[],
+  mode: ExecutionBatch['mode']
+): readonly ExecutableStep[] {
+  const selectedNames = new Set<string>();
+  return steps.filter(step => {
+    if (
+      step.cellImports?.some(name => selectedNames.has(name)) ||
+      !checkHasCoveredStep(execution, step, mode)
+    ) {
+      selectedNames.add(step.name);
+      return true;
+    }
+    return false;
+  });
+}
+
+/** @sideEffect Holds admitted authorities until their selected bodies end. */
+function beginExecutionBatch(
+  execution: ExecutionAuthority,
+  executing: readonly ExecutableStep[],
+  mode: ExecutionBatch['mode']
+): ExecutionBatch {
+  const batch: ExecutionBatch = {execution, mode};
+  activeBatches.add(batch);
+  if (execution.captured !== undefined) {
+    execution.captured.lifetime.active += 1;
+  }
+  if (execution === notebook.execution) {
+    for (const step of executing) {
+      pendingStarts.delete(step.name);
+    }
+  }
+  return batch;
+}
+
+/** @sideEffect Releases a settled batch's cache and retired owners. */
+function finishExecutionBatch(batch: ExecutionBatch): void {
+  const {execution} = batch;
+  activeBatches.delete(batch);
+  if (execution.captured !== undefined) {
+    execution.captured.lifetime.active -= 1;
+    settleCapturedLifetime(execution.captured);
+  }
+  retirePreviousCells(computeRetainedExecutionNames());
+}
+
+/** @sideEffect Consumes queued auxiliary bodies covered by an explicit same-incarnation execution. */
+function consumeCoveredQueuedSteps(execution: ExecutionAuthority, steps: readonly ExecutableStep[]): void {
+  if (!runScheduler.hasQueued(batch => batch.mode !== 'source')) {
+    return;
+  }
+  const names = new Set(steps.map(step => step.name));
+  runScheduler.prune(
+    (batch, step) =>
+      batch.mode !== 'source' &&
+      names.has(step.name) &&
+      batch.execution.generations.get(step.name) === execution.generations.get(step.name)
   );
 }
 
-/**
- * Each step starts once the steps it imports have ended, one at a time in each language, so a
- * TypeScript cell never waits on a Python cell it doesn't read. TypeScript cells still run in order,
- * since they share one realm.
- * @sideEffect Runs the cells, and posts their results.
- */
-async function runSteps(runId: number, steps: readonly CellStep[]): Promise<void> {
-  const endedByCell = new Map<string, Promise<void>>();
-  const laneTails = new Map<CellLanguage, Promise<void>>();
-  const ended: Promise<void>[] = [];
-  for (const step of steps) {
-    if (!checkCanExecuteStep(step)) {
-      continue;
-    }
-    const language = readLanguage(step);
-    const waits = (step.cellImports ?? []).flatMap(name => endedByCell.get(name) ?? []);
-    const stepEnded = Promise.all([laneTails.get(language), ...waits]).then(() => runStep(runId, step));
-    endedByCell.set(step.name, stepEnded);
-    laneTails.set(language, stepEnded);
-    ended.push(stepEnded);
+function checkHasCoveredStep(
+  execution: ExecutionAuthority,
+  step: ExecutableStep,
+  mode: ExecutionBatch['mode']
+): boolean {
+  if (mode === 'source') {
+    return false;
   }
-  await Promise.all(ended);
+  if (mode === 'recovery') {
+    return false;
+  }
+  return checkHasAuxiliaryCoverage(execution, step, mode);
+}
+
+function checkHasAuxiliaryCoverage(
+  execution: ExecutionAuthority,
+  step: ExecutableStep,
+  mode: ExecutionBatch['mode']
+): boolean {
+  const matches = (batch: ExecutionBatch, pending: ExecutableStep): boolean =>
+    checkIsScheduledBody(execution, step, batch, pending);
+  if (mode === 'remount') {
+    return runScheduler.hasQueued((batch, pending) => batch.mode === 'remount' && matches(batch, pending));
+  }
+  return mode === 'start' ? runScheduler.has(matches) : runScheduler.hasQueued(matches);
+}
+
+function checkIsScheduledBody(
+  execution: ExecutionAuthority,
+  step: ExecutableStep,
+  batch: ExecutionBatch,
+  pending: ExecutableStep
+): boolean {
+  return batch.execution === execution && pending.name === step.name;
+}
+
+function checkHasExecutionConflict(
+  batch: ExecutionBatch,
+  step: ExecutableStep,
+  earlier: ExecutionBatch,
+  earlierStep: ExecutableStep
+): boolean {
+  return (
+    checkHasNativeLaneConflict(batch, step, earlier, earlierStep) ||
+    (checkIsPythonCell(step) &&
+      batch.execution.pythonKey !== pythonPackageKey &&
+      earlier.execution.pythonReaders.has(earlierStep.name))
+  );
+}
+
+/** A native loop can occupy its Worker indefinitely, so same-batch bodies keep their order. */
+function checkHasNativeLaneConflict(
+  batch: ExecutionBatch,
+  step: ExecutableStep,
+  earlier: ExecutionBatch,
+  earlierStep: ExecutableStep
+): boolean {
+  return (
+    batch === earlier &&
+    'language' in step &&
+    'language' in earlierStep &&
+    step.language === earlierStep.language
+  );
 }
 
 function checkCanExecuteStep(step: CellStep): step is ExecutableStep {
   return !('kind' in step) && !notebook.blockedCells.has(step.name);
 }
 
-/**
- * A step whose import didn't finish is skipped and its last run stops, since it no longer follows its
- * inputs.
- * @sideEffect Runs the cell, or skips it, and posts its result.
- */
-async function runStep(runId: number, step: ExecutableStep): Promise<void> {
-  if (!notebook.steps.includes(step)) {
-    return;
+/** @sideEffect Runs a still-owned body or records its unsuccessful input without changing another owner. */
+async function runStep(batch: ExecutionBatch, step: ExecutableStep): Promise<StepOutcome> {
+  const {execution} = batch;
+  if (!checkCanStartScheduledStep(batch, step)) {
+    return 'skipped';
   }
-  pendingStarts.delete(step.name);
-  const blockedBy = step.cellImports?.find(name => outcomeByCell.get(name) !== 'finished');
-  if (blockedBy === undefined) {
-    stoppedSteps.delete(step);
-    const outcome = await runCell(runId, step);
-    if (notebook.steps.includes(step)) {
-      outcomeByCell.set(step.name, outcome);
-    }
-    return;
+  const blockedBy = findUnavailableInput(execution, step);
+  if (blockedBy !== undefined) {
+    return skipCellStep(execution, step, blockedBy);
   }
+  prepareScheduledBody(execution, step);
+  const outcome = await runCell(execution, step);
+  recordStepOutcome(execution, step, outcome);
+  return outcome;
+}
+
+function findUnavailableInput(execution: ExecutionAuthority, step: ExecutableStep): string | undefined {
+  return step.cellImports?.find(
+    name => !execution.readyNames.has(name) || outcomeByCell.get(name) !== 'finished'
+  );
+}
+
+function checkCanStartScheduledStep(batch: ExecutionBatch, step: ExecutableStep): boolean {
+  return batch.execution.readyNames.has(step.name) && (batch.mode !== 'remount' || !stoppedSteps.has(step));
+}
+
+/** @sideEffect Applies the admitted package snapshot and consumes current invalidations. */
+function prepareScheduledBody(execution: ExecutionAuthority, step: ExecutableStep): void {
+  if (checkIsPythonCell(step)) {
+    replacePythonPackages(execution.pythonKey);
+  }
+  if (execution === notebook.execution) {
+    consumeCellInvalidation(step.name);
+  }
+  stoppedSteps.delete(step);
+}
+
+/** @sideEffect Records a live body's outcome for its dependent bodies. */
+function recordStepOutcome(execution: ExecutionAuthority, step: ExecutableStep, outcome: StepOutcome): void {
+  if (execution.liveNames.has(step.name)) {
+    outcomeByCell.set(step.name, outcome);
+  }
+}
+
+/** @sideEffect Publishes a skipped dependent only while its original owner is still runnable. */
+function skipScheduledStep(batch: ExecutionBatch, step: ExecutableStep, blockedBy: string): void {
+  if (batch.execution.readyNames.has(step.name)) {
+    skipCellStep(batch.execution, step, blockedBy);
+  }
+}
+
+/** @sideEffect Retires an unsuccessful body while preserving its controls for a later valid run. */
+function skipCellStep(execution: ExecutionAuthority, step: ExecutableStep, blockedBy: string): StepOutcome {
   retireNativeCell(step.name, runByCell.get(step.name));
   dropCell(step.name);
   restoreCellControls(step);
   outcomeByCell.set(step.name, 'skipped');
-  postToHost({
-    type: 'cell-skipped',
-    runId,
-    name: step.name,
-    blockedBy
-  });
+  postToHost({type: 'cell-skipped', runId: execution.runId, name: step.name, blockedBy});
+  return 'skipped';
 }
 
 function readLanguage(step: ExecutableStep): CellLanguage {
@@ -1704,15 +2133,16 @@ function readLanguage(step: ExecutableStep): CellLanguage {
  * before its code runs, which renders into it.
  * @sideEffect Mounts the cell's view, evaluates the cell, and posts its result.
  */
-async function runCell(runId: number, step: ExecutableStep): Promise<StepOutcome> {
+async function runCell(execution: ExecutionAuthority, step: ExecutableStep): Promise<StepOutcome> {
   const {name} = step;
-  beginCellStep(runId, step);
+  const runId = execution.runId;
+  beginCellStep(execution, step);
   if ('source' in step) {
-    return runLaneCell(runId, step);
+    return runLaneCell(execution, step);
   }
   const startedAt = performance.now();
-  const mount = await mountCellView(step);
-  if (!notebook.steps.includes(step)) {
+  const mount = await mountCellView(execution, step);
+  if (!execution.liveNames.has(step.name)) {
     return 'skipped';
   }
   if (mount.kind === 'failed') {
@@ -1727,17 +2157,17 @@ async function runCell(runId: number, step: ExecutableStep): Promise<StepOutcome
     });
     return 'failed';
   }
-  return evaluateCell(runId, step, mount.view, startedAt);
+  return evaluateCell(execution, step, mount.view, startedAt);
 }
 
 /** @sideEffect Retires the previous run, announces the step, and restores its controls. */
-function beginCellStep(runId: number, step: ExecutableStep): void {
+function beginCellStep(execution: ExecutionAuthority, step: ExecutableStep): void {
   const {name} = step;
   const previous = runByCell.get(name);
   if (previous?.language !== readLanguage(step)) {
     retireNativeCell(name, previous);
   }
-  postToHost({type: 'cell-started', runId, name});
+  postToHost({type: 'cell-started', runId: execution.runId, name});
   stopCellRun(name);
   restoreCellControls(step);
 }
@@ -1790,7 +2220,8 @@ function prepareCapturedExecution(pending: PendingRun): CapturedExecution | unde
       graph,
       modules: retained.modules,
       importsByModule: readRetainedCapturedImports(graph, retained),
-      roots: new Set(graph.rootNames)
+      roots: new Set(graph.rootNames),
+      lifetime: retained.lifetime
     };
   }
   const importsByModule = readCapturedSourceImports(graph);
@@ -1799,7 +2230,8 @@ function prepareCapturedExecution(pending: PendingRun): CapturedExecution | unde
     graph,
     modules: createCapturedModuleCache(graph, importsByModule),
     importsByModule,
-    roots: new Set(graph.rootNames)
+    roots: new Set(graph.rootNames),
+    lifetime: {active: 0, isCurrent: false, graph}
   };
 }
 
@@ -1934,10 +2366,18 @@ function reportCapturedAdmissionFailure(pending: PendingRun, error: unknown): vo
  * values then become a module that other cells import like any other cell's.
  * @sideEffect Runs the cell in its lane, replaces its module, and posts its result.
  */
-async function runLaneCell(runId: number, step: LaneStep): Promise<StepOutcome> {
+async function runLaneCell(execution: ExecutionAuthority, step: LaneStep): Promise<StepOutcome> {
   const {name, language} = step;
+  const runId = execution.runId;
   const startedAt = performance.now();
-  const cellRun = createCellRun(name, undefined, change => invalidateCell(name, change), language, undefined);
+  const cellRun = createCellRun(
+    name,
+    undefined,
+    change => invalidateCell(name, change),
+    language,
+    undefined,
+    execution
+  );
   runByCell.set(name, cellRun);
   const result = await readInputsAndRun(step, cellRun);
   if (!checkIsCurrentNativeRun(name, cellRun)) {
@@ -2152,7 +2592,7 @@ function describeNativeFileState(cellRun: CellRun, files: readonly NativeFileCon
 
 /** An empty chooser anywhere in the actual dependency graph keeps the PoC's waiting presentation. */
 function readWaitingFile(cellName: string): string | undefined {
-  const steps = indexNotebookSteps();
+  const steps = indexNotebookSteps(notebook.steps);
   const pending = [cellName];
   const seen = new Set<string>();
   for (const name of pending) {
@@ -2179,9 +2619,9 @@ function checkHasEmptyFileControl(cellName: string): boolean {
   );
 }
 
-function indexNotebookSteps(): ReadonlyMap<string, CellStep> {
+function indexNotebookSteps(cells: readonly CellStep[]): ReadonlyMap<string, CellStep> {
   const steps = new Map<string, CellStep>();
-  for (const step of notebook.steps) {
+  for (const step of cells) {
     steps.set(step.name, step);
   }
   return steps;
@@ -2235,7 +2675,10 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
     cellRun.endBody();
     cellRun.nativeFileStarts = cellRun.controls.nativeStarts();
     const files = prepareReaderFileInputs(inputs, cellRun.nativeFileStarts, step.language);
-    const notebookFiles = await readLaneNotebookFiles(step);
+    const notebookFiles = await readLaneNotebookFiles(step, cellRun.execution);
+    if (!checkIsCurrentNativeRun(step.name, cellRun)) {
+      throw new Error(`cell:${step.name}'s run was retired before its native body could start.`);
+    }
     return await lane.run({
       cellName: step.name,
       modulePath: computeLaneModulePath(step.language, step.name),
@@ -2245,10 +2688,11 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
       livePaths: [...cellsInWorker].map(name => computeLaneModulePath(step.language, name)),
       rInputOrigins: computeRInputOrigins(
         step,
-        imported.flatMap(({cellName, path}) => (inputs[path]?.language === 'r' ? [cellName] : []))
+        imported.flatMap(({cellName, path}) => (inputs[path]?.language === 'r' ? [cellName] : [])),
+        cellRun.execution
       ),
       pins: readPins(step),
-      packageStore: readPackageStore(step),
+      packageStore: readPackageStore(step, cellRun.execution),
       pythonPackages: readPythonEnvironment(step),
       fileControls: files.controls,
       // Every kept control, files too, so a label's nth use counts as the runtime's replay counts it.
@@ -2271,10 +2715,13 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
  * list.
  * @sideEffect Asks the host for each named file not yet loaded.
  */
-async function readLaneNotebookFiles(step: LaneStep): Promise<LaneNotebookFiles> {
+async function readLaneNotebookFiles(
+  step: LaneStep,
+  execution: ExecutionAuthority
+): Promise<LaneNotebookFiles> {
   const specifier = step.captured?.graph.ownerByCell.get(step.name);
   if (specifier === undefined) {
-    return {folder: NOTEBOOK_FOLDER, ...(await dataFiles.readNamed(step.source))};
+    return {folder: NOTEBOOK_FOLDER, ...(await execution.files.readNamed(step.source))};
   }
   const address = specifier.replace(SPECIFIER_SCHEME_END, '/');
   return {folder: `${IMPORTED_NOTEBOOKS_FOLDER}/${address}`, listed: {}, named: []};
@@ -2335,16 +2782,20 @@ function readProducedInputs(
  * A namespace can transfer file identity only through the current request's actual R inputs, which
  * `rInputs` names by cell.
  */
-function computeRInputOrigins(step: LaneStep, rInputs: readonly string[]): readonly string[] {
+function computeRInputOrigins(
+  step: LaneStep,
+  rInputs: readonly string[],
+  execution: ExecutionAuthority
+): readonly string[] {
   if (step.language !== 'r' || rInputs.length === 0) {
     return NO_R_INPUT_ORIGINS;
   }
-  return readRDependencyOrigins([...rInputs]);
+  return readRDependencyOrigins([...rInputs], execution);
 }
 
 /** @sideEffect Extends the admitted root queue while collecting each reachable R origin once. */
-function readRDependencyOrigins(pending: string[]): readonly string[] {
-  const steps = indexNotebookSteps();
+function readRDependencyOrigins(pending: string[], execution: ExecutionAuthority): readonly string[] {
+  const steps = indexNotebookSteps(execution.steps);
   const seen = new Set<string>();
   const origins: string[] = [];
   for (const name of pending) {
@@ -2378,8 +2829,8 @@ function postPackageCost(
 }
 
 /** Only R installs from a package store. */
-function readPackageStore(step: LaneStep): string | undefined {
-  return step.language === 'r' ? notebook.packageStores?.r : undefined;
+function readPackageStore(step: LaneStep, execution: ExecutionAuthority): string | undefined {
+  return step.language === 'r' ? execution.packageStores?.r : undefined;
 }
 
 /** Only R installs from the CRAN pin table. Python receives its prepared wheel environment. */
@@ -2388,8 +2839,7 @@ function readPins(step: LaneStep): Readonly<Record<string, PackagePin>> {
 }
 
 /** @sideEffect Retires package-owned Python objects while preserving each cell's reader choices. */
-function replacePythonPackages(cells: readonly RunCell[]): void {
-  const key = computePythonPackageKey(cells);
+function replacePythonPackages(key: string | undefined): void {
   if (key === pythonPackageKey) {
     return;
   }
@@ -2475,6 +2925,7 @@ function loseWorkerState(cellsInWorker: Set<string>, endedBy: string | undefined
     heldBack.add(endedBy);
   }
   for (const cellName of lost) {
+    hasWorkerRecovery = true;
     const owner = runByCell.get(cellName);
     if (owner !== undefined) {
       owner.nativeDisplay = undefined;
@@ -2487,7 +2938,7 @@ function loseWorkerState(cellsInWorker: Set<string>, endedBy: string | undefined
 
 /** @sideEffect Stops the cell in whichever lane is running it. */
 function stopLaneCell(cellName: string): void {
-  const step = notebook.steps.find(candidate => candidate.name === cellName);
+  const step = readOwnedStep(cellName);
   if (step === undefined) {
     return;
   }
@@ -2498,6 +2949,14 @@ function stopLaneCell(cellName: string): void {
   if (lanes[step.language].lane.stop(cellName)) {
     stoppedSteps.add(step);
   }
+}
+
+function readOwnedStep(cellName: string): CellStep | undefined {
+  const owner = runByCell.get(cellName);
+  return (
+    owner?.execution.steps.find(candidate => candidate.name === cellName) ??
+    notebook.steps.find(candidate => candidate.name === cellName)
+  );
 }
 
 /** @sideEffect Stops owned effects and pending display discovery until the cell publishes. */
@@ -2519,26 +2978,28 @@ function describeLaneError(error: unknown): string {
  * @sideEffect Evaluates the cell, replaces its module, and posts its result.
  */
 async function evaluateCell(
-  runId: number,
+  execution: ExecutionAuthority,
   step: TypeScriptStep,
   view: MountedView | undefined,
   startedAt: number
 ): Promise<StepOutcome> {
   const {name} = step;
+  const runId = execution.runId;
   const cellRun = createCellRun(
     name,
     view,
     change => invalidateCell(name, change),
     readLanguage(step),
-    step.captured?.graph.ownerByCell.get(name)
+    step.captured?.graph.ownerByCell.get(name),
+    execution
   );
   runByCell.set(name, cellRun);
   const bodyPreludeUrl = createModuleUrl(computeBodyPreludeSource(name, cellRun.key));
   const preludeUrlByModule = createCellPreludeUrls(name, cellRun.key);
   const created: {moduleUrl: string | undefined} = {moduleUrl: undefined};
   try {
-    warmCellFiles(step);
-    const parts = prepareCellModuleParts(step, cellRun.key, bodyPreludeUrl, preludeUrlByModule);
+    warmCellFiles(step, execution);
+    const parts = prepareCellModuleParts(step, cellRun.key, bodyPreludeUrl, preludeUrlByModule, execution);
     const label = step.captured?.graph.labelByCell.get(name) ?? name;
     const imported = await Promise.race([
       importCellModule(parts, cellRun, created, label, readFileOwner(step)),
@@ -2575,10 +3036,11 @@ function prepareCellModuleParts(
   step: TypeScriptStep,
   runKey: number,
   bodyPreludeUrl: string,
-  preludeUrlByModule: Map<string, string>
+  preludeUrlByModule: Map<string, string>,
+  execution: ExecutionAuthority
 ) {
   const imports = readCellSourceImports(step);
-  let moduleUrlByPackage = notebook.moduleUrlByPackage;
+  let moduleUrlByPackage = execution.moduleUrlByPackage;
   let reactBinding: string | undefined;
   if (step.captured !== undefined) {
     moduleUrlByPackage = step.context.moduleUrlByPackage;
@@ -2856,7 +3318,7 @@ async function importCellModule(
   label: string,
   owner: FileOwner
 ): Promise<ImportedCellModule> {
-  for (const bindings of readPreludeChoices(owner).slice(0, -1)) {
+  for (const bindings of readPreludeChoices(owner, cellRun.execution).slice(0, -1)) {
     const imported = await tryCellModule(
       importModuleSource(computeCellModuleSource({...parts, bindings}), label, cellRun, created),
       cellRun
@@ -2892,21 +3354,29 @@ async function tryCellModule(
  * Starts loading the files the notebook's own cell names, so each is there when it asks.
  * @throws When the cell names a listed file in another case, which no read would find.
  */
-function warmCellFiles(step: TypeScriptStep): void {
-  const miscased = readFileOwner(step) === 'notebook' ? dataFiles.warm(step.javascript) : undefined;
+function warmCellFiles(step: TypeScriptStep, execution: ExecutionAuthority): void {
+  const miscased = readFileOwner(step) === 'notebook' ? execution.files.warm(step.javascript) : undefined;
   if (miscased !== undefined) {
     throw new Error(miscased);
   }
 }
 
 /** A run that carries files gives the notebook's own cells their `fetch`, which reads them. */
-function readPreludeChoices(owner: FileOwner): readonly (readonly PreludeBinding[])[] {
-  return owner === 'notebook' && dataFiles.listPaths().length > 0 ? FILE_PRELUDE_BINDINGS : PRELUDE_BINDINGS;
+function readPreludeChoices(
+  owner: FileOwner,
+  execution: ExecutionAuthority
+): readonly (readonly PreludeBinding[])[] {
+  return owner === 'notebook' && execution.files.listPaths().length > 0
+    ? FILE_PRELUDE_BINDINGS
+    : PRELUDE_BINDINGS;
 }
 
 /** An imported notebook's cells read their own notebook's files, which the run doesn't list. */
-function readOwnFiles(importedFrom: string | undefined): DataFileReader | undefined {
-  return importedFrom === undefined ? dataFiles : undefined;
+function readOwnFiles(
+  importedFrom: string | undefined,
+  execution: ExecutionAuthority
+): DataFileReader | undefined {
+  return importedFrom === undefined ? execution.files : undefined;
 }
 
 /** The run's lock lists the root notebook's files, which an imported notebook's cells can't read. */
@@ -2943,14 +3413,14 @@ async function importModuleSource(
 /**
  * @sideEffect Replaces the view frame's document, and writes `viewByCell`.
  */
-async function mountCellView(step: TypeScriptStep): Promise<ViewMount> {
+async function mountCellView(execution: ExecutionAuthority, step: TypeScriptStep): Promise<ViewMount> {
   if (step.viewShell === undefined) {
     viewByCell.delete(step.name);
     return {kind: 'mounted', view: undefined};
   }
   try {
     const view = await mountView(step.name, step.viewShell, parentOrigin, () => untrack(() => theme.get()));
-    if (!notebook.steps.includes(step)) {
+    if (!execution.liveNames.has(step.name)) {
       clearView(view);
       return {kind: 'mounted', view: undefined};
     }
@@ -2983,12 +3453,10 @@ function createCellRun(
   view: MountedView | undefined,
   onInvalidate: (change: Invalidation) => void,
   language: CellLanguage,
-  importedFrom: string | undefined
+  importedFrom: string | undefined,
+  execution: ExecutionAuthority
 ): CellRun {
-  const generation = generationByCell.get(cellName);
-  if (generation === undefined) {
-    throw new Error(`cell:${cellName}'s run has no originating incarnation.`);
-  }
+  const generation = readExecutionGeneration(execution, cellName);
   const state: {
     tracking: ReturnType<typeof beginTracking> | undefined;
     isTrackingEnded: boolean;
@@ -3054,9 +3522,9 @@ function createCellRun(
     runEffect,
     placer,
     createRunViewParts(cellName, generation, view, scope, face, state, controls, chartPreparation),
-    createRunTextParts(cellName, generation, scope, state, rejectDisposed),
+    createRunTextParts(cellName, generation, scope, state, rejectDisposed, execution.runId),
     language === 'sql' ? finishSqlInputs : undefined,
-    readOwnFiles(importedFrom)
+    readOwnFiles(importedFrom, execution)
   );
   const endBody = (): void => {
     if (runningBody.addDisposer === addDisposer) {
@@ -3073,6 +3541,7 @@ function createCellRun(
   const cellRun: CellRun = {
     key,
     generation,
+    execution,
     language,
     nativeDisplay: undefined,
     nativeTable: undefined,
@@ -3191,7 +3660,8 @@ function createRunTextParts(
     readonly isFinished: boolean;
     failure: {readonly error: unknown} | undefined;
   },
-  rejectDisposed: (error: unknown) => void
+  rejectDisposed: (error: unknown) => void,
+  runId: number
 ): TextModuleParts {
   const checkIsActive = (): boolean =>
     !state.isStopped && !state.isAbandoned && generationByCell.get(cellName) === generation;
@@ -3219,7 +3689,7 @@ function createRunTextParts(
       removeModuleUrl(cellName);
       postToHost({
         type: 'cell-failed',
-        runId: notebook.runId,
+        runId,
         name: cellName,
         durationMs: 0,
         error: describeError(error),
@@ -3366,6 +3836,10 @@ function readCause(change: Invalidation): RerunCause {
  * @sideEffect Queues a re-run when none is waiting.
  */
 function queueRerun(cellName: string, cause: RerunCause): void {
+  const execution = notebook.execution;
+  if (checkIsCoveredTick(execution, cellName, cause)) {
+    return;
+  }
   const isFirst = invalidated.size === 0;
   if (invalidated.get(cellName) !== 'change') {
     invalidated.set(cellName, cause);
@@ -3373,6 +3847,18 @@ function queueRerun(cellName: string, cause: RerunCause): void {
   if (isFirst) {
     queueWork(rerunInvalidated);
   }
+}
+
+function checkIsCoveredTick(
+  execution: ExecutionAuthority | undefined,
+  name: string,
+  cause: RerunCause
+): boolean {
+  return (
+    cause === 'tick' &&
+    execution !== undefined &&
+    runScheduler.hasQueued((batch, step) => batch.execution === execution && step.name === name)
+  );
 }
 
 /**
@@ -3388,12 +3874,16 @@ function countSelfReruns(cellName: string, timing: Invalidation['timing']): numb
 
 /** @sideEffect Stops the cell's effects, and posts its failure. */
 function stopLoop(cellName: string, signals: readonly Signal<unknown>[]): void {
-  runByCell.get(cellName)?.stopEffects();
+  const owner = runByCell.get(cellName);
+  if (owner === undefined) {
+    return;
+  }
+  owner.stopEffects();
   outcomeByCell.set(cellName, 'failed');
   const names = [...new Set(signals.map(read => exportNameBySignal.get(read)))];
   const named = names.map(name => (name === undefined ? 'a signal of its own' : `\`${name}\``)).join(' and ');
   const error = `This cell sets ${named}, which it also reads, so each run started the next. It stopped after ${MAX_SELF_RERUNS} runs in a row. Set it in an effect, or read it with \`untrack\`.`;
-  postToHost({type: 'cell-failed', runId: notebook.runId, name: cellName, durationMs: 0, error});
+  postToHost({type: 'cell-failed', runId: owner.execution.runId, name: cellName, durationMs: 0, error});
 }
 
 /** @sideEffect Permanently removes cells and their queued work without disturbing the other cells. */
@@ -3450,7 +3940,8 @@ function retainActiveRoots(
     captured.roots.delete(name);
   }
   const retained = retainCapturedGraph(captured.graph, captured.roots);
-  captured.modules.retain(retained);
+  captured.lifetime.graph = retained;
+  settleCapturedLifetime(captured);
   captured.graph = retained;
   for (const step of notebook.steps) {
     if (!retained.names.has(step.name)) {
@@ -3543,7 +4034,9 @@ function replaceModuleUrl(cellName: string, moduleUrl: string): void {
 
 /** @sideEffect Deletes the cell's module URL and exports, and revokes its blob. */
 function removeModuleUrl(cellName: string): void {
-  notebook.captured?.modules.invalidate(cellName);
+  for (const modules of readCapturedModules()) {
+    modules.invalidate(cellName);
+  }
   const moduleUrl = moduleUrlByCell.get(cellName);
   moduleUrlByCell.delete(cellName);
   exportsByCell.delete(cellName);
@@ -3551,6 +4044,19 @@ function removeModuleUrl(cellName: string): void {
     cellsInWorker.delete(cellName);
   }
   revokeModuleUrl(moduleUrl);
+}
+
+function readCapturedModules(): ReadonlySet<CapturedModules> {
+  const caches = new Set<CapturedModules>();
+  if (notebook.captured !== undefined) {
+    caches.add(notebook.captured.modules);
+  }
+  for (const batch of activeBatches) {
+    if (batch.execution.captured !== undefined) {
+      caches.add(batch.execution.captured.modules);
+    }
+  }
+  return caches;
 }
 
 /** @sideEffect Revokes a cell module's blob, and forgets its name. */

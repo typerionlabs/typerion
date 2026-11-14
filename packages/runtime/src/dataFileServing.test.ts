@@ -107,14 +107,14 @@ describe('createDataFileServing', () => {
     expect(readFile).not.toHaveBeenCalled();
   });
 
-  test('forgets the locks of finished runs', async () => {
+  test('releases only locks without a remaining body or kept owner', async () => {
     const lock = {'data/stars.csv': 'a'.repeat(64)};
     const {serving, sent} = createServing(() =>
       Promise.resolve({kind: 'refused', message: 'This browser holds no notebook files yet.'})
     );
     serving.track(0, lock);
     serving.track(1, lock);
-    serving.forgetBefore(1);
+    serving.retain(runId => runId === 1);
 
     await serving.serve({
       channel: RUNTIME_CHANNEL,

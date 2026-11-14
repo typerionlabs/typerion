@@ -49,7 +49,7 @@ describe('createDataFiles', () => {
       Object.entries(answers).map(async ([name, answer]) => [name, await readFailure(answer)] as const)
     );
     const {files} = createAnswering();
-    files.setRun(0, FILES);
+    const scope = files.setRun(0, FILES);
     const guarded = {fetch: vi.fn<typeof fetch>()};
     files.guardFetch(guarded);
 
@@ -63,10 +63,10 @@ describe('createDataFiles', () => {
       tooLarge:
         "`data/stars.csv` is larger than 64 MB, the most a notebook's file can be here. Use a smaller file, or split it."
     });
-    await expect(files.read('data/moons.csv')).rejects.toThrow(
+    await expect(scope.read('data/moons.csv')).rejects.toThrow(
       new Error('This notebook has no file `data/moons.csv`.')
     );
-    await expect(files.read('data/Stars.csv')).rejects.toThrow(
+    await expect(scope.read('data/Stars.csv')).rejects.toThrow(
       new Error(
         "This cell reads `data/Stars.csv`, but the notebook's file is `data/stars.csv`. Write the path as `data/stars.csv`."
       )
@@ -76,27 +76,27 @@ describe('createDataFiles', () => {
         "A package can't read `data/stars.csv` itself. Read it with `await fetch('data/stars.csv')` and pass the text to the package."
       )
     );
-    expect(describeUnopenedFile('./data/stars.csv', files.listPaths())).toBe(
+    expect(describeUnopenedFile('./data/stars.csv', scope.listPaths())).toBe(
       "This cell builds the path `data/stars.csv` as it runs, and Typerion loads only the files a cell names. Write `'data/stars.csv'` in the cell as text."
     );
     vi.useFakeTimers();
     const late = createDataFiles(() => undefined, fetch);
-    late.setRun(0, FILES);
-    const waiting = late.read('data/stars.csv');
+    const lateScope = late.setRun(0, FILES);
+    const waiting = lateScope.read('data/stars.csv');
     vi.advanceTimersByTime(STALL_MS);
     await expect(waiting).rejects.toThrow(new Error("`data/stars.csv` didn't arrive. Run the cell again."));
   });
 
   test('asks once for a file many reads and runs share, and again for a new pin', async () => {
     const {files, asked, lock} = createAnswering();
-    files.setRun(0, FILES);
+    const first = files.setRun(0, FILES);
 
-    const reads = await Promise.all([files.read('data/stars.csv'), files.read('./data/stars.csv')]);
-    files.setRun(1, FILES);
-    await files.read('data/stars.csv');
+    const reads = await Promise.all([first.read('data/stars.csv'), first.read('./data/stars.csv')]);
+    const second = files.setRun(1, FILES);
+    await second.read('data/stars.csv');
     lock.current = {...FILES, 'data/stars.csv': 'c'.repeat(64)};
-    files.setRun(2, lock.current);
-    await files.read('data/stars.csv');
+    const third = files.setRun(2, lock.current);
+    await third.read('data/stars.csv');
 
     expect(reads.map(bytes => new TextDecoder().decode(bytes))).toEqual([STARS_TEXT, STARS_TEXT]);
     expect(asked.map(request => [request.runId, request.path])).toEqual([
@@ -105,30 +105,71 @@ describe('createDataFiles', () => {
     ]);
   });
 
+  test('keeps each scope on its original listing and run when the manifest changes', async () => {
+    const asked: Asked[] = [];
+    const files = createDataFiles(request => asked.push(request), fetch);
+    const old = files.setRun(0, {'data/stars.csv': STARS_SHA});
+    const guarded = {fetch: vi.fn<typeof fetch>()};
+    files.guardFetch(guarded);
+    const latest = files.setRun(7, {'data/stars.csv': PLANETS_SHA, 'data/moons.csv': STARS_SHA});
+
+    await expect(old.read('data/moons.csv')).rejects.toThrow('This notebook has no file `data/moons.csv`.');
+    await expect(guarded.fetch('data/moons.csv')).rejects.toThrow(
+      "A package can't read `data/moons.csv` itself"
+    );
+    expect(old.listPaths()).toEqual(['data/stars.csv']);
+    const oldNamed = old.readNamed("open('data/stars.csv'); open('data/moons.csv')");
+    const newRead = latest.read('data/stars.csv');
+    expect(asked.map(request => [request.runId, request.path])).toEqual([
+      [0, 'data/stars.csv'],
+      [7, 'data/stars.csv']
+    ]);
+    for (const request of asked) {
+      const isOld = request.runId === 0;
+      files.answer({
+        channel: RUNTIME_CHANNEL,
+        type: 'data-file',
+        requestId: request.requestId,
+        path: request.path,
+        answer: {
+          outcome: 'file',
+          sha256: isOld ? STARS_SHA : PLANETS_SHA,
+          bytes: new TextEncoder().encode(isOld ? 'old' : 'new').buffer
+        }
+      });
+    }
+    const named = await oldNamed;
+    expect(named.listed).toEqual({'data/stars.csv': STARS_SHA});
+    expect(named.named.map(file => [file.path, new TextDecoder().decode(file.bytes)])).toEqual([
+      ['data/stars.csv', 'old']
+    ]);
+    expect(new TextDecoder().decode(await newRead)).toBe('new');
+  });
+
   test('asks again after a file did not arrive', async () => {
     vi.useFakeTimers();
     const asked: Asked[] = [];
     const files = createDataFiles(request => asked.push(request), fetch);
-    files.setRun(0, FILES);
+    const scope = files.setRun(0, FILES);
 
-    const first = files.read('data/stars.csv');
+    const first = scope.read('data/stars.csv');
     vi.advanceTimersByTime(STALL_MS - 1);
     expect(asked).toHaveLength(1);
     vi.advanceTimersByTime(1);
     await expect(first).rejects.toThrow("didn't arrive");
-    void files.read('data/stars.csv').catch(() => undefined);
+    void scope.read('data/stars.csv').catch(() => undefined);
 
     expect(asked).toHaveLength(2);
   });
 
   test('loads each listed literal before the cell runs, and fails a literal that differs only in case', () => {
     const {files, asked} = createAnswering();
-    files.setRun(0, FILES);
+    const scope = files.setRun(0, FILES);
 
-    const named = files.warm(
+    const named = scope.warm(
       "fetch('data/stars.csv'); fetch(\"./data/stars.csv\"); fetch(`data/moons.csv`); fetch('data/../x');"
     );
-    const miscased = files.warm("fetch('data/Planets.csv');");
+    const miscased = scope.warm("fetch('data/Planets.csv');");
 
     expect(named).toBeUndefined();
     expect(asked.map(request => request.path)).toEqual(['data/stars.csv']);
@@ -139,9 +180,9 @@ describe('createDataFiles', () => {
 
   test('reads each listed file a source names once, by any spelling, and fails a literal in another case', async () => {
     const {files, asked} = createAnswering();
-    files.setRun(0, FILES);
+    const scope = files.setRun(0, FILES);
 
-    const read = await files.readNamed(
+    const read = await scope.readNamed(
       "a = open('./data/stars.csv')\nb = open(\"data/stars.csv\")\nc = open('/data/stars.csv')\nd = open('data/moons.csv')\ne = read.csv('/data/planets.csv')\n"
     );
 
@@ -151,12 +192,12 @@ describe('createDataFiles', () => {
       ['data/planets.csv', STARS_TEXT]
     ]);
     expect(asked.map(request => request.path)).toEqual(['data/stars.csv', 'data/planets.csv']);
-    await expect(files.readNamed("read.csv('data/Planets.csv')")).rejects.toThrow(
+    await expect(scope.readNamed("read.csv('data/Planets.csv')")).rejects.toThrow(
       new Error(
         "This cell reads `data/Planets.csv`, but the notebook's file is `data/planets.csv`. Write the path as `data/planets.csv`."
       )
     );
-    await expect(files.readNamed("read.csv('/data/Planets.csv')")).rejects.toThrow(
+    await expect(scope.readNamed("read.csv('/data/Planets.csv')")).rejects.toThrow(
       new Error(
         "This cell reads `/data/Planets.csv`, but the notebook's file is `data/planets.csv`. Write the path as `data/planets.csv`."
       )
@@ -166,7 +207,7 @@ describe('createDataFiles', () => {
   test("a cell's fetch reads the same bytes by either spelling, and passes every other request on", async () => {
     const page = vi.fn<typeof fetch>(() => Promise.resolve(new Response('page')));
     const {files} = createAnswering(page);
-    files.setRun(0, FILES);
+    const scope = files.setRun(0, FILES);
 
     const texts = await Promise.all(
       [
@@ -177,7 +218,7 @@ describe('createDataFiles', () => {
         new Request('/data/stars.csv'),
         'notes.txt',
         'https://example.test/data/stars.csv'
-      ].map(async url => (await files.fetch(url)).text())
+      ].map(async url => (await scope.fetch(url)).text())
     );
 
     expect(texts).toEqual([STARS_TEXT, STARS_TEXT, STARS_TEXT, STARS_TEXT, STARS_TEXT, 'page', 'page']);
@@ -187,7 +228,7 @@ describe('createDataFiles', () => {
   test("a cell's fetch reads a URL or Request for a listed file, and hands every other request on untouched", async () => {
     const page = vi.fn<typeof fetch>(() => Promise.resolve(new Response('page')));
     const {files} = createAnswering(page);
-    files.setRun(0, FILES);
+    const scope = files.setRun(0, FILES);
     const folder = new URL('./', document.baseURI);
     const requestInit: RequestInit = {headers: {accept: 'text/csv'}};
     const passed: (string | URL | Request)[] = [
@@ -205,10 +246,10 @@ describe('createDataFiles', () => {
         new URL('./data/stars.csv', folder).href,
         new Request(new URL('data/stars.csv', folder)),
         new Request('data/stars.csv')
-      ].map(async input => (await files.fetch(input, requestInit)).text())
+      ].map(async input => (await scope.fetch(input, requestInit)).text())
     );
     for (const input of passed) {
-      await files.fetch(input, requestInit);
+      await scope.fetch(input, requestInit);
     }
 
     expect(reads).toEqual([STARS_TEXT, STARS_TEXT, STARS_TEXT, STARS_TEXT]);
@@ -221,11 +262,11 @@ describe('createDataFiles', () => {
 
   test("a cell's fetch reads a listed file with GET, by default or by name", async () => {
     const {files} = createAnswering();
-    files.setRun(0, FILES);
+    const scope = files.setRun(0, FILES);
 
     const texts = await Promise.all([
-      files.fetch('data/stars.csv', {method: 'get'}).then(response => response.text()),
-      files.fetch(new Request('data/stars.csv')).then(response => response.text())
+      scope.fetch('data/stars.csv', {method: 'get'}).then(response => response.text()),
+      scope.fetch(new Request('data/stars.csv')).then(response => response.text())
     ]);
 
     expect(texts).toEqual([STARS_TEXT, STARS_TEXT]);
@@ -233,32 +274,32 @@ describe('createDataFiles', () => {
 
   test("a cell's fetch answers HEAD for a listed file with its headers and an empty body", async () => {
     const {files} = createAnswering();
-    files.setRun(0, FILES);
+    const scope = files.setRun(0, FILES);
 
-    const response = await files.fetch('data/stars.csv', {method: 'HEAD'});
+    const response = await scope.fetch('data/stars.csv', {method: 'HEAD'});
 
     expect([response.status, await response.text()]).toEqual([200, '']);
   });
 
   test("a cell's fetch refuses any other method for a listed file, by init or by Request", async () => {
     const {files, asked} = createAnswering();
-    files.setRun(0, FILES);
+    const scope = files.setRun(0, FILES);
 
     const sentence = new Error('`data/stars.csv` can only be read, not sent to.');
 
-    await expect(files.fetch('./data/stars.csv', {method: 'POST', body: 'x'})).rejects.toThrow(sentence);
-    await expect(files.fetch(new Request('data/stars.csv', {method: 'DELETE'}))).rejects.toThrow(sentence);
+    await expect(scope.fetch('./data/stars.csv', {method: 'POST', body: 'x'})).rejects.toThrow(sentence);
+    await expect(scope.fetch(new Request('data/stars.csv', {method: 'DELETE'}))).rejects.toThrow(sentence);
     expect(asked).toEqual([]);
   });
 
   test("a cell's fetch passes a method on any other URL through untouched", async () => {
     const page = vi.fn<typeof fetch>(() => Promise.resolve(new Response('page')));
     const {files} = createAnswering(page);
-    files.setRun(0, FILES);
+    const scope = files.setRun(0, FILES);
     const input = new URL('notes.txt', document.baseURI);
     const init: RequestInit = {method: 'POST', body: 'x'};
 
-    await files.fetch(input, init);
+    await scope.fetch(input, init);
 
     expect(page.mock.calls[0]?.[0]).toBe(input);
     expect(page.mock.calls[0]?.[1]).toBe(init);
@@ -266,13 +307,13 @@ describe('createDataFiles', () => {
 
   test("a cell's fetch refuses a URL or Request that differs from a listed file only in case", async () => {
     const {files} = createAnswering();
-    files.setRun(0, FILES);
+    const scope = files.setRun(0, FILES);
     const folder = new URL('./', document.baseURI);
     const sentence =
       "This cell reads `data/Stars.csv`, but the notebook's file is `data/stars.csv`. Write the path as `data/stars.csv`.";
 
-    await expect(files.fetch(new URL('data/Stars.csv', folder))).rejects.toThrow(new Error(sentence));
-    await expect(files.fetch(new Request('data/Stars.csv'))).rejects.toThrow(new Error(sentence));
+    await expect(scope.fetch(new URL('data/Stars.csv', folder))).rejects.toThrow(new Error(sentence));
+    await expect(scope.fetch(new Request('data/Stars.csv'))).rejects.toThrow(new Error(sentence));
   });
 
   test("the page's fetch refuses a URL or Request for a listed file and passes the rest on", async () => {
@@ -438,9 +479,9 @@ async function readFailure(answer: Answer): Promise<string> {
       })
     );
   }, fetch);
-  files.setRun(0, FILES);
+  const scope = files.setRun(0, FILES);
   try {
-    await files.read('data/stars.csv');
+    await scope.read('data/stars.csv');
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }

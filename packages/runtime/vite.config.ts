@@ -32,6 +32,7 @@ const NODE_SUITES = [
   'src/lib/chartPickAdmission.test.ts',
   'src/lib/capturedGraph.test.ts',
   'src/sandbox/cellModules.test.ts',
+  'src/sandbox/runScheduler.test.ts',
   'src/pages.test.ts',
   'src/sandboxConfig.test.ts',
   'src/sandboxPagesBuild.test.ts',

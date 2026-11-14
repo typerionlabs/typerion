@@ -4,6 +4,7 @@ import {expect, test, vi} from 'vitest';
 import {
   applyRuntimeMessage,
   prepareRunSignatures,
+  prepareRunSources,
   readPlannedSignatures,
   sendControlValue
 } from '#/runStates.ts';
@@ -91,6 +92,36 @@ test('deletion clears successful and queued inputs before the same name is reuse
   store.update(run => removeRunCell(run, 'old'));
   expect(readPlannedSignatures(store.read()).has('old')).toBe(false);
   expect(readPlannedSignatures(store.read()).get('old-reader')).toBe('b');
+});
+
+test('a queued start keeps its completed source after an unrelated newer completion', () => {
+  const store = createRunStore();
+  for (const runId of [0, 1, 2]) {
+    const expressions = runId === 1 ? ['right', 'left'] : ['left', 'right'];
+    store.update(run => prepareRunSources(run, runId, new Map([['held', {expressions}]])));
+    store.update(run => prepareRunSignatures(run, runId, new Map([['held', `source${runId}`]]), []));
+  }
+  const retained = new Set([0, 1, 2]);
+  const reports: number[] = [];
+  const stop = store.subscribeRuntimeMessages(report => {
+    if (report.message.type === 'cell-finished') {
+      reports.push(store.read().cells.get('held')!.completedRevision);
+      store.update(run => sendControlValue(run, 'held', 0, {isPlaying: true}));
+    }
+  });
+  store.receive({channel: 'typerion-runtime', type: 'run-finished', runId: 1}, 2, retained);
+  store.receive({channel: 'typerion-runtime', type: 'run-finished', runId: 2}, 2, retained);
+  store.receive({channel: 'typerion-runtime', type: 'cell-started', runId: 1, name: 'held'}, 2, retained);
+  store.receive(finished('held'), 2, retained);
+  stop();
+  expect(store.read().cells.get('held')?.textSource?.expressions).toEqual(['right', 'left']);
+  expect(store.read().lastRunSignatureByCell.get('held')).toBe('source1');
+  expect(store.read().cells.get('held')?.controls).toEqual([
+    {kind: 'play', id: 0, label: 'Clock', isPlaying: true}
+  ]);
+  expect(reports).toEqual([1]);
+  store.receive({channel: 'typerion-runtime', type: 'run-finished', runId: 0}, 2, new Set([2]));
+  expect(store.read().sourcesByRun.has(1)).toBe(false);
 });
 
 function finished(name: string): RuntimeMessage {

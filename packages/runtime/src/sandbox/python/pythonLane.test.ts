@@ -276,19 +276,15 @@ describe('Python cells, with Pyodide live from its CDN', () => {
       const runtime = startRuntime();
       const results = await runFixture(runtime, 'python');
 
-      expect(results.map(result => [result.name, result.type])).toEqual([
-        ['source', 'cell-finished'],
-        ['scaled-up', 'cell-finished'],
-        ['reader', 'cell-finished'],
-        ['bump', 'cell-finished']
-      ]);
-      const [, scaledUp, reader] = results;
+      const byName = new Map(results.map(result => [result.name, result]));
+      const scaledUp = byName.get('scaled-up');
+      const reader = byName.get('reader');
       expect(readExports(scaledUp)).toEqual([
         ['doubled', '4'],
         ['label', '"4 m"'],
         ['missing', 'true']
       ]);
-      expect(readExport(reader, 'reader', 'message')).toBe('"4 m from 4"');
+      expect(readExports(reader)).toEqual([['message', '"4 m from 4"']]);
       const rerun = await runtime.waitFor(
         message => readExport(message, 'reader', 'message') === '"10 m from 10"'
       );

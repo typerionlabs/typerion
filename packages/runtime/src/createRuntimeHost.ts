@@ -50,6 +50,7 @@ import type {TableMatch, TablePage, TableQuery, TableSelection} from '#/schemas/
  */
 
 type EnvelopeEvent = v.InferOutput<typeof runtimeEnvelopeSchema>['event'];
+type RunCompletion = NonNullable<v.InferOutput<typeof runtimeEnvelopeSchema>['completion']>;
 
 /**
  * A store's answer for one of a notebook's files. `moved` names the version the notebook is at now,
@@ -75,6 +76,8 @@ type AnswerEvent = Extract<
  * that run's own, so a run that sets none ends with none.
  */
 export type RuntimeHost = {
+  /** The admitted requests still owning queued work, live cells or a current manifest. */
+  readonly readRetainedRunIds: () => ReadonlySet<number>;
   /**
    * A run sent before the runtime is ready waits for it. Returns the run's id, which every result
    * carries. `moduleUrlByPackage` is the build's, which a TypeScript cell's package imports load from. A
@@ -223,6 +226,14 @@ type RunManifest = {
   readonly viewNames: Set<string>;
 };
 
+type TrackedRun = {
+  readonly cells: Set<string>;
+  readonly admittedCells: ReadonlySet<string>;
+  readonly roots: Set<string>;
+  readonly graph: CapturedGraph | undefined;
+  isFinished: boolean;
+};
+
 type CellRequestMessage = Extract<HostMessage, {readonly type: 'remount-views' | 'start-cells'}>;
 
 type ChartOwner = {readonly chartId: number; readonly generation: number};
@@ -264,12 +275,6 @@ export const MAX_MESSAGES_PER_SECOND = 8000;
  * event, so silence is the only sign. It's well past a cold load on a slow phone.
  */
 export const RUNTIME_LOAD_MS = 15_000;
-
-/**
- * The most runs the host listens for at once. A run whose cell never settles never finishes, so each
- * run after it would otherwise be held forever. The oldest goes first.
- */
-const MAX_TRACKED_RUNS = 50;
 
 /** The answer to a SQL check the runtime couldn't give: one it never asked, or a newer one replaced. */
 const UNCHECKED_SQL: SqlCheckAnswer = {outcome: 'unchecked'};
@@ -484,14 +489,9 @@ export function createRuntimeHost(
     state.waiting = [];
     forgetUntrackedGraphs();
   };
-  const finishRun = (runId: number): void => {
-    runs.untrackBefore(runId);
-    dataFiles.forgetBefore(runId);
-    for (const trackedRunId of graphs.keys()) {
-      if (trackedRunId < runId) {
-        graphs.delete(trackedRunId);
-      }
-    }
+  const forgetUntrackedResources = (): void => {
+    forgetUntrackedGraphs();
+    dataFiles.retain(runId => runs.checkIsInRun(runId, undefined));
     forgetUntrackedGenerations();
   };
   const markRead = (message: RuntimeMessage): void => {
@@ -499,6 +499,14 @@ export function createRuntimeHost(
     if (message.type === 'ready') {
       sendHeld();
       load.markReady();
+    }
+    if (message.type === 'cell-started') {
+      runs.startCell(message.runId, message.name);
+      forgetUntrackedResources();
+    }
+    if (message.type === 'cell-skipped') {
+      runs.skipCell(message.runId, message.name);
+      forgetUntrackedResources();
     }
     if (message.type === 'cell-finished') {
       selectModeByCell.set(message.name, readSelectMode(message.display));
@@ -510,9 +518,6 @@ export function createRuntimeHost(
       const controls = message.controls ?? [];
       runs.setControls(message.name, controls);
       fileChoices.record(message.name, controls);
-    }
-    if (message.type === 'run-finished') {
-      finishRun(message.runId);
     }
   };
   const checkIsCurrentControlBinding = (message: Record<string, unknown>, name: string): boolean => {
@@ -588,31 +593,55 @@ export function createRuntimeHost(
     }
     return false;
   };
-  const handleMessage = (event: MessageEvent): void => {
+  const readFrameMessage = (event: MessageEvent): v.InferOutput<typeof runtimeEnvelopeSchema> | undefined => {
     // The rate is checked before the message's data is read, which is where a huge one costs.
     if (!checkIsFromFrame(event, frame, sandboxOrigin) || !checkIsWithinRate()) {
-      return;
+      return undefined;
     }
     if (!checkIsAdmittedHeader(event.data)) {
-      return;
+      return undefined;
     }
-    const envelope = readRuntimeMessage(event.data, loggedProblems);
-    if (envelope === undefined) {
-      return;
+    return readRuntimeMessage(event.data, loggedProblems);
+  };
+  const finishCompletion = (message: RuntimeMessage, completion: RunCompletion | undefined): boolean => {
+    if (message.type !== 'run-finished') {
+      return true;
     }
-    const {event: message} = envelope;
-    if (checkIsRetiredCellMessage(envelope, generationByCell)) {
-      return;
+    if (completion === undefined || !runs.checkCompletion(completion)) {
+      return false;
     }
-    if (message.type === 'read-data-file') {
-      void dataFiles.serve(message);
-      return;
-    }
-    if (takeAnswer(message) || !checkIsExpected(message)) {
+    runs.finish(message.runId, completion);
+    forgetUntrackedResources();
+    return true;
+  };
+  const receiveEvent = (
+    message: Exclude<RuntimeMessage, AnswerEvent>,
+    completion: RunCompletion | undefined
+  ): void => {
+    if (!checkIsExpected(message) || !finishCompletion(message, completion)) {
       return;
     }
     markRead(message);
     onMessage(message);
+  };
+  const receiveEnvelope = (envelope: v.InferOutput<typeof runtimeEnvelopeSchema>): void => {
+    if (checkIsRetiredCellMessage(envelope, generationByCell)) {
+      return;
+    }
+    const {event: message} = envelope;
+    if (message.type === 'read-data-file') {
+      void dataFiles.serve(message);
+      return;
+    }
+    if (!takeAnswer(message)) {
+      receiveEvent(message, envelope.completion);
+    }
+  };
+  const handleMessage = (event: MessageEvent): void => {
+    const envelope = readFrameMessage(event);
+    if (envelope !== undefined) {
+      receiveEnvelope(envelope);
+    }
   };
   const bindRunGenerations = (names: ReadonlySet<string>): {name: string; generation: number}[] =>
     [...names].map(name => {
@@ -631,12 +660,11 @@ export function createRuntimeHost(
         picksByCell.delete(cellName);
       }
     }
-    runs.track(runId, [...names]);
+    runs.track(runId, [...names], graph);
     if (graph !== undefined) {
       graphs.set(runId, graph);
     }
-    forgetUntrackedGraphs();
-    forgetUntrackedGenerations();
+    forgetUntrackedResources();
   };
   const admitRun = (
     cells: readonly RunCell[],
@@ -763,6 +791,7 @@ export function createRuntimeHost(
   });
 
   return {
+    readRetainedRunIds: runs.readRetainedRunIds,
     run: (cells, moduleUrlByPackage = new Map(), options) => {
       if (cells.length > MAX_DROP_CELLS) {
         throw new Error(`A run holds at most ${MAX_DROP_CELLS} cells.`);
@@ -882,6 +911,7 @@ export function createRuntimeHost(
         selectModeByCell.delete(name);
       }
       retainQueuedWork(dropped, retainedGraphs, queuedDependencies);
+      forgetUntrackedResources();
       if (state.isReady) {
         const retired = [...dropped];
         for (let offset = 0; offset < retired.length; offset += MAX_DROP_CELLS) {
@@ -1677,12 +1707,22 @@ export function createTableQueries(): {
 }
 
 /**
- * The runs the host listens for, each with its cells, and each cell's controls as it last finished.
- * A cell counts as long as a tracked run holds it.
+ * Runs remain tracked while their admitted bodies can finish or their cells still own kept state.
+ * Completing a later independent run cannot retire an earlier reader's permissions.
+ * @sideEffect Tracks execution ownership and controls.
  */
 export function createRunTracker(): {
-  readonly track: (runId: number, cellNames: readonly string[]) => void;
-  readonly untrackBefore: (runId: number) => void;
+  readonly track: (runId: number, cellNames: readonly string[], graph?: CapturedGraph) => void;
+  readonly startCell: (runId: number, cellName: string) => void;
+  readonly skipCell: (runId: number, cellName: string) => void;
+  readonly finish: (
+    runId: number,
+    completion: NonNullable<v.InferOutput<typeof runtimeEnvelopeSchema>['completion']>
+  ) => void;
+  readonly checkCompletion: (
+    completion: NonNullable<v.InferOutput<typeof runtimeEnvelopeSchema>['completion']>
+  ) => boolean;
+  readonly readRetainedRunIds: () => ReadonlySet<number>;
   readonly retainRunCells: (runId: number, names: ReadonlySet<string>) => void;
   readonly dropCells: (names: ReadonlySet<string>) => void;
   readonly checkIsTracked: (cellName: string) => boolean;
@@ -1691,10 +1731,18 @@ export function createRunTracker(): {
   readonly setControls: (cellName: string, controls: readonly ControlDescriptor[]) => void;
   readonly readControls: (cellName: string) => readonly ControlDescriptor[] | undefined;
 } {
-  const cellsByRun = new Map<number, Set<string>>();
+  const cellsByRun = new Map<number, TrackedRun>();
   const runCountByCell = new Map<string, number>();
   const controlsByCell = new Map<string, readonly ControlDescriptor[]>();
-  const releaseCell = (cellName: string): void => {
+  const ownerByCell = new Map<string, number>();
+  const latest: {runId: number | undefined} = {runId: undefined};
+  /** Host IDs are contiguous, so retired scopes stay recognizably issued without keeping their cells. */
+  const issued = {lastRunId: -1};
+  const queuedByRun = new Map<number, ReadonlySet<string>>();
+  const releaseCell = (runId: number, cellName: string): void => {
+    if (ownerByCell.get(cellName) === runId) {
+      ownerByCell.delete(cellName);
+    }
     const count = (runCountByCell.get(cellName) ?? 1) - 1;
     if (count > 0) {
       runCountByCell.set(cellName, count);
@@ -1703,56 +1751,105 @@ export function createRunTracker(): {
     runCountByCell.delete(cellName);
     controlsByCell.delete(cellName);
   };
-  const untrack = (runId: number): void => {
-    for (const cellName of cellsByRun.get(runId) ?? []) {
-      releaseCell(cellName);
+  const retainCells = (runId: number, run: TrackedRun, names: ReadonlySet<string>): void => {
+    for (const name of run.cells) {
+      if (!names.has(name)) {
+        run.cells.delete(name);
+        releaseCell(runId, name);
+      }
     }
-    cellsByRun.delete(runId);
+  };
+  const prune = (): void => {
+    const current = latest.runId === undefined ? undefined : cellsByRun.get(latest.runId);
+    for (const [runId, run] of cellsByRun) {
+      if (runId === latest.runId || !run.isFinished) {
+        continue;
+      }
+      retainCells(runId, run, computeTrackedCells(runId, run, current, ownerByCell, queuedByRun.get(runId)));
+      if (run.cells.size === 0) {
+        cellsByRun.delete(runId);
+      }
+    }
   };
   return {
-    track: (runId, cellNames) => {
+    track: (runId, cellNames, graph) => {
       const cells = new Set(cellNames);
-      cellsByRun.set(runId, cells);
+      cellsByRun.set(runId, {
+        cells,
+        admittedCells: new Set(cellNames),
+        roots: new Set(graph?.rootNames ?? cellNames),
+        graph,
+        isFinished: false
+      });
+      issued.lastRunId = runId;
       for (const cellName of cells) {
         runCountByCell.set(cellName, (runCountByCell.get(cellName) ?? 0) + 1);
       }
-      // Runs go in by id, so the map's first key is the oldest.
-      for (const oldest of [...cellsByRun.keys()].slice(0, Math.max(0, cellsByRun.size - MAX_TRACKED_RUNS))) {
-        untrack(oldest);
-      }
     },
-    retainRunCells: (runId, names) => {
-      const cells = cellsByRun.get(runId);
-      if (cells === undefined) {
+    startCell: (runId, cellName) => {
+      if (cellsByRun.get(runId)?.cells.has(cellName) !== true) {
         return;
       }
-      for (const name of cells) {
-        if (!names.has(name)) {
-          cells.delete(name);
-          releaseCell(name);
-        }
+      ownerByCell.set(cellName, runId);
+    },
+    skipCell: (runId, cellName) => {
+      const owner = ownerByCell.get(cellName);
+      if (owner !== undefined && owner <= runId) {
+        ownerByCell.delete(cellName);
       }
     },
-    untrackBefore: runId => {
-      for (const earlier of [...cellsByRun.keys()].filter(tracked => tracked < runId)) {
-        untrack(earlier);
+    finish: (runId, completion) => {
+      const run = cellsByRun.get(runId);
+      if (run !== undefined) {
+        run.isFinished = true;
+        latest.runId = completion.currentRunId;
+        queuedByRun.clear();
+        for (const queued of completion.queued) {
+          const tracked = cellsByRun.get(queued.runId);
+          if (tracked !== undefined) {
+            queuedByRun.set(queued.runId, new Set(queued.names.filter(name => tracked.cells.has(name))));
+          }
+        }
+        prune();
       }
+    },
+    checkCompletion: completion =>
+      (completion.currentRunId === undefined || cellsByRun.has(completion.currentRunId)) &&
+      completion.queued.every(queued => {
+        const run = cellsByRun.get(queued.runId);
+        return run === undefined
+          ? queued.runId <= issued.lastRunId
+          : queued.names.every(name => run.admittedCells.has(name));
+      }),
+    readRetainedRunIds: () => new Set(cellsByRun.keys()),
+    retainRunCells: (runId, names) => {
+      const run = cellsByRun.get(runId);
+      if (run === undefined) {
+        return;
+      }
+      for (const root of run.roots) {
+        if (!names.has(root)) {
+          run.roots.delete(root);
+        }
+      }
+      retainCells(runId, run, names);
+      prune();
     },
     dropCells: names => {
-      for (const cells of cellsByRun.values()) {
+      for (const [runId, run] of cellsByRun) {
         for (const name of names) {
-          cells.delete(name);
+          run.roots.delete(name);
+          if (run.cells.delete(name)) {
+            releaseCell(runId, name);
+          }
         }
       }
-      for (const name of names) {
-        runCountByCell.delete(name);
-        controlsByCell.delete(name);
-      }
+      prune();
     },
     checkIsTracked: cellName => runCountByCell.has(cellName),
     checkIsInRun: (runId, cellName) => {
-      const cells = cellsByRun.get(runId);
-      return cells !== undefined && (cellName === undefined || cells.has(cellName));
+      const run = cellsByRun.get(runId);
+      return run !== undefined && (cellName === undefined || run.cells.has(cellName));
     },
     setControls: (cellName, controls) => {
       if (runCountByCell.has(cellName)) {
@@ -1761,4 +1858,93 @@ export function createRunTracker(): {
     },
     readControls: cellName => controlsByCell.get(cellName)
   };
+}
+
+/** Private namespaces survive while a current or kept root still reaches their actual owner. */
+function computeTrackedCells(
+  runId: number,
+  run: TrackedRun,
+  current: TrackedRun | undefined,
+  ownerByCell: ReadonlyMap<string, number>,
+  queued: ReadonlySet<string> | undefined
+): ReadonlySet<string> {
+  const roots = computeTrackedRoots(runId, run, current?.roots, ownerByCell, queued);
+  if (run.graph === undefined) {
+    return roots;
+  }
+  const names = new Set(roots);
+  retainPrivateOwners(names, runId, run, current, ownerByCell, queued);
+  expandTrackedInputs(names, run.graph.inputsByCell);
+  removeUntrackedRoots(names, roots, run.graph.rootNames);
+  return names;
+}
+
+/** @sideEffect Adds still-owned private namespaces to `names`. */
+function retainPrivateOwners(
+  names: Set<string>,
+  runId: number,
+  run: TrackedRun,
+  current: TrackedRun | undefined,
+  ownerByCell: ReadonlyMap<string, number>,
+  queued: ReadonlySet<string> | undefined
+): void {
+  for (const name of run.cells) {
+    if (!run.graph?.rootNames.has(name) && current?.cells.has(name) === true) {
+      retainOwnedName(names, name, runId, ownerByCell, queued);
+    }
+  }
+}
+
+/** @sideEffect Adds a live or queued owner to `names`. */
+function retainOwnedName(
+  names: Set<string>,
+  name: string,
+  runId: number,
+  ownerByCell: ReadonlyMap<string, number>,
+  queued: ReadonlySet<string> | undefined
+): void {
+  if (ownerByCell.get(name) === runId || queued?.has(name) === true) {
+    names.add(name);
+  }
+}
+
+/** @sideEffect Expands `names` through captured dependencies. */
+function expandTrackedInputs(names: Set<string>, inputsByCell: ReadonlyMap<string, readonly string[]>): void {
+  for (const name of names) {
+    for (const input of inputsByCell.get(name) ?? []) {
+      names.add(input);
+    }
+  }
+}
+
+/** @sideEffect Removes graph roots outside the retained root set. */
+function removeUntrackedRoots(
+  names: Set<string>,
+  roots: ReadonlySet<string>,
+  graphRoots: ReadonlySet<string>
+): void {
+  for (const name of graphRoots) {
+    if (!roots.has(name)) {
+      names.delete(name);
+    }
+  }
+}
+
+function computeTrackedRoots(
+  runId: number,
+  run: TrackedRun,
+  currentRoots: ReadonlySet<string> | undefined,
+  ownerByCell: ReadonlyMap<string, number>,
+  queued: ReadonlySet<string> | undefined
+): ReadonlySet<string> {
+  const roots = new Set<string>();
+  for (const name of run.roots) {
+    if (
+      (currentRoots?.has(name) === true || queued?.has(name) === true) &&
+      (ownerByCell.get(name) === runId || queued?.has(name) === true)
+    ) {
+      roots.add(name);
+    }
+  }
+  return roots;
 }

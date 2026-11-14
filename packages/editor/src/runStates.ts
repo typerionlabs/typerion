@@ -210,6 +210,15 @@ export function prepareRunSignatures(
   };
 }
 
+/** The host's admitted ownership, not completion order, determines which checked manifests survive. */
+export function retainRunSources(run: NotebookRun, retainedRunIds: ReadonlySet<number>): NotebookRun {
+  const sourcesByRun = retainRunManifests(run.sourcesByRun, retainedRunIds);
+  const signaturesByRun = retainRunManifests(run.signaturesByRun, retainedRunIds);
+  return sourcesByRun === run.sourcesByRun && signaturesByRun === run.signaturesByRun
+    ? run
+    : {...run, sourcesByRun, signaturesByRun};
+}
+
 /** Pending bodies satisfy later requests' unchanged inputs without executing those inputs twice. */
 export function readPlannedSignatures(run: NotebookRun): ReadonlyMap<string, string> {
   let planned: Map<string, string> | undefined;
@@ -580,48 +589,29 @@ function clearQueuedSignature(
 }
 
 function finishRunSources(run: NotebookRun, runId: number): NotebookRun {
-  const sourcesByRun = retainRunManifests(run.sourcesByRun, runId);
-  const signaturesByRun = finishRunSignatures(run.signaturesByRun, runId);
+  const completed = run.signaturesByRun.get(runId);
+  const signaturesByRun =
+    completed === undefined || completed.queued.size === 0
+      ? run.signaturesByRun
+      : new Map(run.signaturesByRun).set(runId, {...completed, queued: new Set<string>()});
   const pendingRunId = run.pendingRunId === runId ? undefined : run.pendingRunId;
-  if (
-    sourcesByRun === run.sourcesByRun &&
-    signaturesByRun === run.signaturesByRun &&
-    pendingRunId === run.pendingRunId
-  ) {
-    return run;
-  }
-  return {...run, pendingRunId, sourcesByRun, signaturesByRun};
+  return pendingRunId === run.pendingRunId && signaturesByRun === run.signaturesByRun
+    ? run
+    : {...run, pendingRunId, signaturesByRun};
 }
 
-function finishRunSignatures(
-  manifests: NotebookRun['signaturesByRun'],
-  runId: number
-): NotebookRun['signaturesByRun'] {
-  const retained = retainRunManifests(manifests, runId);
-  const completed = retained.get(runId);
-  if (completed === undefined || completed.queued.size === 0) {
-    return retained;
-  }
-  return new Map(retained).set(runId, {...completed, queued: new Set()});
-}
-
-/** Queued requests cannot evict the current manifest's delayed or reactive results. */
 function retainRunManifests<Value>(
-  sources: ReadonlyMap<number, Value>,
-  runId: number
+  manifests: ReadonlyMap<number, Value>,
+  retainedRunIds: ReadonlySet<number>
 ): ReadonlyMap<number, Value> {
-  let remaining: Map<number, Value> | undefined;
-  for (const manifestRunId of sources.keys()) {
-    if (manifestRunId >= runId) {
-      continue;
+  let retained: Map<number, Value> | undefined;
+  for (const runId of manifests.keys()) {
+    if (!retainedRunIds.has(runId)) {
+      retained ??= new Map(manifests);
+      retained.delete(runId);
     }
-    remaining ??= new Map(sources);
-    remaining.delete(manifestRunId);
   }
-  if (remaining === undefined) {
-    return sources;
-  }
-  return remaining;
+  return retained ?? manifests;
 }
 
 function setControlValue(

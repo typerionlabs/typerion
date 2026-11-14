@@ -1,6 +1,9 @@
+import {computeSha256} from '@typerionlabs/python/hash';
 import {afterEach, describe, expect, test} from 'vite-plus/test';
 
-import {disposers, readExport, runAndWait, startRuntime} from '#/runtimeHost.fixture.ts';
+import {createBarrier} from '#/barrier.fixture.ts';
+import type {FileAnswer} from '#/createRuntimeHost.ts';
+import {disposers, readExport, runAndWait, SANDBOX_ORIGIN, startRuntime} from '#/runtimeHost.fixture.ts';
 import {
   makeTypeScriptControl,
   readError,
@@ -277,6 +280,68 @@ __all__ = ['tenths']`
       runtime.host.tick(100);
       runtime.host.tick(100);
       await moved;
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'a slider change queued behind a clock tick refreshes a hidden reader',
+    async () => {
+      const bytes = new TextEncoder().encode('7\n');
+      const sha256 = await computeSha256(bytes, 'hex');
+      const requested = createBarrier<string>();
+      const file = createBarrier<FileAnswer>();
+      const runtime = startRuntime(SANDBOX_ORIGIN, 'light', {
+        readDataFile: pin => {
+          requested.resolve(pin);
+          return file.promise;
+        }
+      });
+      try {
+        const runId = runtime.host.run(
+          [
+            {
+              name: 'clock',
+              language: 'python',
+              source: `import typerion.input as ui
+seconds = ui.play(duration=5, autoplay=True)
+speed = ui.slider(min=0, max=10, value=0)
+answer = speed * 10 + round(seconds * 10)
+__all__ = ['answer']`
+            },
+            {
+              name: 'reader',
+              javascript: "import {answer} from 'cell:clock';\nexport const reading = answer;"
+            },
+            {
+              name: 'blocker',
+              language: 'python',
+              source: "value = int(open('data/value.txt').read())\n__all__ = ['value']"
+            }
+          ],
+          undefined,
+          {files: {'data/value.txt': sha256}, heldCells: ['blocker']}
+        );
+        await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+        expect(readExport(readFinished(runtime, 'reader'), 'reader', 'reading')).toBe('0');
+
+        runtime.host.setVisible('reader', false);
+        runtime.host.startCells(['blocker']);
+        expect(await requested.promise).toBe(sha256);
+        const boundary = runtime.messages.length;
+        runtime.host.tick(100);
+        runtime.host.setControl('clock', 1, 5);
+        file.resolve({kind: 'file', bytes});
+
+        await runtime.waitFor(message => readExport(message, 'reader', 'reading') === '51');
+        expect(
+          runtime.messages.slice(boundary).flatMap(message => readExport(message, 'clock', 'answer') ?? [])
+        ).toEqual(['51']);
+      } finally {
+        file.resolve({kind: 'file', bytes});
+        runtime.host.dispose();
+        runtime.frame.remove();
+      }
     },
     PYODIDE_TEST_TIMEOUT_MS
   );

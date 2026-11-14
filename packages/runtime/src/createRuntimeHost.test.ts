@@ -4,6 +4,7 @@ import * as v from 'valibot';
 import {afterEach, describe, expect, inject, onTestFailed, test, vi} from 'vite-plus/test';
 import {commands} from 'vitest/browser';
 
+import {createBarrier} from '#/barrier.fixture.ts';
 import {
   checkSandboxOrigin,
   createLatestCheck,
@@ -17,6 +18,7 @@ import {
 import type {FileAnswer, RuntimeLoad} from '#/createRuntimeHost.ts';
 import {listenForFrameHeight} from '#/frameHeight.ts';
 import {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX} from '#/frames.ts';
+import {prepareCapturedGraph} from '#/lib/capturedGraph.ts';
 import {
   disposers,
   readCellResult,
@@ -302,15 +304,88 @@ describe('createRuntimeHost package stores', () => {
 });
 
 describe('createRunTracker', () => {
-  test('lets go of the oldest run past its cap, so a run that never finishes holds nothing forever', () => {
+  test('keeps an earlier active run and its real owners when an independent run finishes first', () => {
     const runs = createRunTracker();
-    runs.track(0, ['stuck']);
-    for (let runId = 1; runId <= 50; runId += 1) {
-      runs.track(runId, ['live']);
-    }
+    runs.track(0, ['slow', 'quick']);
+    runs.startCell(0, 'slow');
+    runs.track(1, ['slow', 'quick']);
+    runs.startCell(1, 'quick');
+    runs.finish(1, {currentRunId: 1, queued: []});
 
-    expect([runs.checkIsInRun(0, 'stuck'), runs.checkIsTracked('stuck')]).toEqual([false, false]);
-    expect([runs.checkIsInRun(50, 'live'), runs.checkIsTracked('live')]).toEqual([true, true]);
+    expect(runs.checkIsInRun(0, 'slow')).toBe(true);
+    runs.finish(0, {currentRunId: 1, queued: []});
+    expect(runs.checkIsInRun(0, 'quick')).toBe(false);
+    expect(runs.checkIsInRun(0, 'slow')).toBe(true);
+
+    runs.track(2, ['slow', 'quick']);
+    runs.startCell(2, 'slow');
+    runs.finish(2, {currentRunId: 2, queued: []});
+    expect(runs.checkIsInRun(0, undefined)).toBe(false);
+    expect(runs.checkIsInRun(1, 'quick')).toBe(true);
+  });
+
+  test('keeps a completed held manifest while its actual start waits behind another lane', () => {
+    const runs = createRunTracker();
+    const names = ['slow', 'held', 'quick'];
+    runs.track(0, names);
+    runs.startCell(0, 'slow');
+    runs.track(1, names);
+    runs.finish(1, {currentRunId: 1, queued: []});
+    runs.track(2, names);
+    runs.startCell(2, 'quick');
+    const completion = {currentRunId: 2, queued: [{runId: 1, names: ['held']}]};
+    expect(runs.checkCompletion(completion)).toBe(true);
+    expect(runs.checkCompletion({queued: [{runId: 99, names: ['held']}]})).toBe(false);
+    expect(runs.checkCompletion({queued: [{runId: 1, names: ['absent']}]})).toBe(false);
+    runs.finish(2, completion);
+    expect(runs.checkIsInRun(1, 'held')).toBe(true);
+    runs.startCell(1, 'held');
+    runs.finish(0, {currentRunId: 2, queued: []});
+    expect(runs.checkIsInRun(1, 'held')).toBe(true);
+    runs.startCell(2, 'held');
+    runs.finish(2, {currentRunId: 2, queued: []});
+    expect(runs.checkIsInRun(1, undefined)).toBe(false);
+  });
+
+  test('accepts an in-flight completion after a drop without reviving the retired queued owner', () => {
+    const runs = createRunTracker();
+    const names = ['slow', 'held', 'quick'];
+    runs.track(0, names);
+    runs.startCell(0, 'slow');
+    runs.track(1, names);
+    runs.finish(1, {currentRunId: 1, queued: []});
+    runs.track(2, names);
+    runs.startCell(2, 'quick');
+    const completion = {currentRunId: 2, queued: [{runId: 1, names: ['held']}]};
+    runs.dropCells(new Set(['held']));
+    expect(runs.checkCompletion(completion)).toBe(true);
+    runs.finish(2, completion);
+    expect(runs.checkIsInRun(1, undefined)).toBe(false);
+    expect(runs.checkIsInRun(2, 'held')).toBe(false);
+    runs.track(3, names);
+    expect(runs.checkCompletion({...completion, currentRunId: 3})).toBe(true);
+    runs.finish(3, {...completion, currentRunId: 3});
+    expect(runs.checkIsInRun(1, 'held')).toBe(false);
+    expect(runs.checkIsInRun(3, 'held')).toBe(true);
+  });
+
+  test('releases a skipped predecessor while retaining the current held cell and its controls', () => {
+    const runs = createRunTracker();
+    const controls = [{kind: 'toggle', id: 0, label: undefined, value: false}] as const;
+    runs.track(0, ['a']);
+    runs.startCell(0, 'a');
+    runs.setControls('a', controls);
+    runs.finish(0, {currentRunId: 0, queued: []});
+    runs.track(1, ['a']);
+    runs.skipCell(1, 'a');
+    runs.finish(1, {currentRunId: 1, queued: []});
+    runs.track(2, ['a']);
+    runs.finish(2, {currentRunId: 2, queued: []});
+
+    expect(runs.checkIsInRun(0, undefined)).toBe(false);
+    expect(runs.checkIsInRun(1, undefined)).toBe(false);
+    expect(runs.checkIsInRun(2, 'a')).toBe(true);
+    expect(runs.readControls('a')).toEqual(controls);
   });
 
   test("forgets a cell's controls once no tracked run holds it", () => {
@@ -318,35 +393,66 @@ describe('createRunTracker', () => {
     runs.track(0, ['knobs']);
     runs.setControls('knobs', [{kind: 'toggle', id: 0, label: undefined, value: false}]);
     runs.track(1, ['other']);
-
-    runs.untrackBefore(1);
+    runs.finish(0, {currentRunId: 1, queued: []});
 
     expect(runs.readControls('knobs')).toBeUndefined();
   });
 
-  test('retains shared dependency state only for runs that still reach it', () => {
+  test('retains an owned private namespace until no current or kept root reaches it', () => {
+    const cells = [
+      {name: 'root', javascript: "export {value} from 'typerion:milo/library';"},
+      {name: 'neighbor', javascript: 'export const value = 42;'}
+    ] satisfies readonly RunCell[];
+    const dependencies: RunDependencies = {
+      imports: {'typerion:milo/library': 'entry'},
+      importsByCell: {root: ['typerion:milo/library'], neighbor: []},
+      modules: [
+        {specifier: 'entry', javascript: "export * from 'private';", imports: ['private']},
+        {specifier: 'private', javascript: 'export const value = 1;', imports: []}
+      ],
+      notebooks: [
+        {
+          specifier: 'typerion:milo/library',
+          sha256: 'a'.repeat(64),
+          entryModule: 'entry',
+          cells: [{module: 'private', cell: {name: 'result'}}],
+          imports: {},
+          moduleUrlByPackage: {}
+        }
+      ]
+    };
+    const graph = prepareCapturedGraph(cells, dependencies, {});
     const runs = createRunTracker();
-    runs.track(0, ['shared']);
-    runs.track(1, ['shared', 'root']);
-    runs.setControls('shared', [{kind: 'toggle', id: 0, label: undefined, value: false}]);
-    runs.retainRunCells(1, new Set(['root']));
-    expect(runs.checkIsInRun(1, 'shared')).toBe(false);
-    expect(runs.readControls('shared')).toBeDefined();
-    runs.untrackBefore(1);
-    expect(runs.checkIsTracked('shared')).toBe(false);
-    expect(runs.readControls('shared')).toBeUndefined();
+    runs.track(0, [...graph.names], graph);
+    runs.startCell(0, 'private');
+    runs.startCell(0, 'root');
+    runs.finish(0, {currentRunId: 0, queued: []});
+    runs.setControls('private', [{kind: 'toggle', id: 0, label: undefined, value: false}]);
+    runs.track(1, [...graph.names], graph);
+    runs.startCell(1, 'neighbor');
+    runs.finish(1, {currentRunId: 1, queued: []});
+
+    expect(runs.checkIsInRun(0, 'private')).toBe(true);
+    runs.startCell(1, 'root');
+    expect(runs.checkIsInRun(0, 'private')).toBe(true);
+    expect(runs.readControls('private')).toBeDefined();
+
+    runs.track(2, ['neighbor']);
+    runs.finish(2, {currentRunId: 2, queued: []});
+    expect(runs.checkIsTracked('private')).toBe(false);
+    expect(runs.readControls('private')).toBeUndefined();
   });
 
   test('drops a name from every old run, without accepting its late result after name reuse', () => {
     const runs = createRunTracker();
     runs.track(0, ['gone', 'kept']);
-    runs.track(1, ['gone']);
+    runs.track(1, ['gone', 'kept']);
     runs.setControls('gone', [{kind: 'toggle', id: 0, label: undefined, value: false}]);
 
     runs.dropCells(new Set(['gone', 'unknown']));
     expect(runs.readControls('gone')).toBeUndefined();
     expect(runs.checkIsTracked('gone')).toBe(false);
-    runs.track(2, ['gone']);
+    runs.track(2, ['gone', 'kept']);
 
     expect(runs.checkIsInRun(0, 'gone')).toBe(false);
     expect(runs.checkIsInRun(1, 'gone')).toBe(false);
@@ -1004,6 +1110,7 @@ export const consistency = paints + ':' + Number(result);`
         runtime.host.remountViews(['view']);
         runtime.host.remountViews(['barrier']);
         await runtime.waitFor(message => readExport(message, 'barrier', 'paints') === '2');
+        await runtime.waitFor(message => readExport(message, 'observer', 'consistency') === '"3:3"');
         expect(
           runtime.messages.flatMap(message => readExport(message, 'observer', 'consistency') ?? [])
         ).toEqual(['"2:2"', '"3:3"']);
@@ -1151,6 +1258,7 @@ export const value = reading + ':' + paints;`
       runtime.host.setControl('knobs', 1, 1);
       runtime.host.remountViews(['barrier']);
       await runtime.waitFor(message => readExport(message, 'barrier', 'paints') === '2');
+      await runtime.waitFor(message => readExport(message, 'dependent', 'value') === '"8:3"');
       expect(runtime.messages.flatMap(message => readExport(message, 'view', 'reading') ?? [])).toEqual([
         '2',
         '2',
@@ -1429,10 +1537,6 @@ export const retiredBodies = globalThis.retiredBodies;`,
     expect(runtime.messages.flatMap(message => readExport(message, 'view', 'bodies') ?? [])).toEqual(['1']);
     expect(runtime.messages.flatMap(message => readExport(message, 'view', 'retiredBodies') ?? [])).toEqual([
       '1'
-    ]);
-    expect(runtime.messages.flatMap(message => readExport(message, 'sibling', 'paints') ?? [])).toEqual([
-      '1',
-      '2'
     ]);
     expect(
       runtime.messages.filter(
@@ -2097,6 +2201,285 @@ await waiting;`
       '1'
     ]);
   });
+
+  test(
+    'a later independent run finishes while Python waits for its pinned file',
+    async () => {
+      const olderBytes = new TextEncoder().encode('7\n');
+      const newerBytes = new TextEncoder().encode('11\n');
+      const olderSha256 = await computeSha256(olderBytes, 'hex');
+      const newerSha256 = await computeSha256(newerBytes, 'hex');
+      const requested = createBarrier<string>();
+      const held = createBarrier<FileAnswer>();
+      let phase = 'waiting for the original file read';
+      const runtime = startRuntime(SANDBOX_ORIGIN, 'light', {
+        readDataFile: async sha256 => {
+          if (sha256 === olderSha256) {
+            requested.resolve(sha256);
+            return held.promise;
+          }
+          if (sha256 === newerSha256) {
+            return {kind: 'file', bytes: newerBytes};
+          }
+          throw new Error(`Unexpected file pin ${sha256}.`);
+        }
+      });
+      onTestFailed(() => {
+        console.error('Independent-run boundary:', phase, runtime.messages);
+      });
+      const cells = [
+        {
+          name: 'slow',
+          language: 'python',
+          source: "value = int(open('data/value.txt').read())\n__all__ = ['value']"
+        },
+        {name: 'quick', javascript: 'export const value = 42;'}
+      ] satisfies readonly RunCell[];
+      const older = runtime.host.run(cells, undefined, {
+        execute: ['slow'],
+        files: {'data/value.txt': olderSha256}
+      });
+      expect(await requested.promise).toBe(olderSha256);
+      phase = 'waiting for the independent TypeScript run';
+      const newer = runtime.host.run(cells, undefined, {
+        execute: ['quick'],
+        files: {'data/value.txt': newerSha256}
+      });
+      try {
+        await vi.waitFor(() =>
+          expect(
+            runtime.messages.some(message => message.type === 'run-finished' && message.runId === newer)
+          ).toBe(true)
+        );
+        expect(runtime.messages.flatMap(message => readExport(message, 'quick', 'value') ?? [])).toEqual([
+          '42'
+        ]);
+        expect(
+          runtime.messages.some(message => message.type === 'run-finished' && message.runId === older)
+        ).toBe(false);
+      } finally {
+        held.resolve({kind: 'file', bytes: olderBytes});
+      }
+      phase = 'waiting for the original Python result';
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === older);
+      expect(runtime.messages.flatMap(message => readExport(message, 'slow', 'value') ?? [])).toEqual(['7']);
+      expect(
+        runtime.messages.filter(message => message.type === 'run-finished').map(message => message.runId)
+      ).toEqual([newer, older]);
+      expect(
+        runtime.messages.filter(message => message.type === 'cell-started' && message.name === 'slow')
+      ).toHaveLength(1);
+    },
+    READER_FILE_NATIVE_TIMEOUT_MS
+  );
+
+  test(
+    'stops the running Python owner after a newer manifest replaces its name with TypeScript',
+    async () => {
+      const runtime = startRuntime();
+      const original: RunCell = {
+        name: 'owner',
+        language: 'python',
+        source: "import asyncio\nprint('Python loop entered')\nwhile True:\n    await asyncio.sleep(0)"
+      };
+      const cells = [
+        {name: 'owner', javascript: 'export const answer = 42;'},
+        {name: 'quick', javascript: 'export const answer = 7;'},
+        {name: 'later', language: 'python', source: "answer = 21\n__all__ = ['answer']"}
+      ] satisfies readonly RunCell[];
+      try {
+        const older = runtime.host.run([original]);
+        await runtime.waitFor(
+          message => message.type === 'cell-started' && message.runId === older && message.name === 'owner'
+        );
+        await runtime.waitFor(
+          message =>
+            message.type === 'cell-log' &&
+            message.name === 'owner' &&
+            message.entries.some(entry => entry.text === 'Python loop entered')
+        );
+
+        const newer = runtime.host.run(cells, undefined, {execute: ['quick']});
+        await runtime.waitFor(message => message.type === 'run-finished' && message.runId === newer);
+        expect(runtime.messages.some(message => readExport(message, 'quick', 'answer') === '7')).toBe(true);
+        expect(
+          runtime.messages.some(message => message.type === 'run-finished' && message.runId === older)
+        ).toBe(false);
+        expect(
+          runtime.messages.some(
+            message => message.type === 'cell-started' && message.runId === newer && message.name === 'owner'
+          )
+        ).toBe(false);
+
+        runtime.host.stopCell('owner');
+        await runtime.waitFor(message => message.type === 'run-finished' && message.runId === older);
+        const replacement = runtime.host.run(cells, undefined, {execute: ['owner']});
+        await runtime.waitFor(message => message.type === 'run-finished' && message.runId === replacement);
+        expect(
+          runtime.messages.some(
+            message =>
+              message.type === 'cell-finished' &&
+              message.runId === replacement &&
+              readExport(message, 'owner', 'answer') === '42'
+          )
+        ).toBe(true);
+
+        const later = runtime.host.run(cells, undefined, {execute: ['later']});
+        await runtime.waitFor(message => message.type === 'run-finished' && message.runId === later);
+        expect(
+          runtime.messages.some(
+            message =>
+              message.type === 'cell-finished' &&
+              message.runId === later &&
+              readExport(message, 'later', 'answer') === '21'
+          )
+        ).toBe(true);
+        expect(
+          runtime.messages.filter(message => message.type === 'run-finished').map(message => message.runId)
+        ).toEqual([newer, older, replacement, later]);
+      } finally {
+        runtime.host.dispose();
+        runtime.frame.remove();
+      }
+    },
+    READER_FILE_NATIVE_TIMEOUT_MS
+  );
+
+  test(
+    'a completed held admission keeps its queued Python start through a newer independent completion',
+    async () => {
+      const bytes = new TextEncoder().encode('7\n');
+      const sha256 = await computeSha256(bytes, 'hex');
+      const requested = createBarrier<string>();
+      const file = createBarrier<FileAnswer>();
+      const runtime = startRuntime(SANDBOX_ORIGIN, 'light', {
+        readDataFile: pin => {
+          requested.resolve(pin);
+          return file.promise;
+        }
+      });
+      const cells = [
+        {
+          name: 'slow',
+          language: 'python',
+          source: "value = int(open('data/value.txt').read())\n__all__ = ['value']"
+        },
+        {name: 'held', language: 'python', source: "value = 11\n__all__ = ['value']"},
+        {name: 'quick', javascript: 'export const value = 42;'}
+      ] satisfies readonly RunCell[];
+      const options = {files: {'data/value.txt': sha256}, heldCells: ['held']};
+      const slow = runtime.host.run(cells, undefined, {...options, execute: ['slow']});
+      expect(await requested.promise).toBe(sha256);
+      try {
+        const held = runtime.host.run(cells, undefined, {...options, execute: []});
+        await runtime.waitFor(message => message.type === 'run-finished' && message.runId === held);
+        runtime.host.startCells(['held']);
+        const quick = runtime.host.run(cells, undefined, {files: options.files, execute: ['quick']});
+        await runtime.waitFor(message => message.type === 'run-finished' && message.runId === quick);
+        expect(runtime.host.readRetainedRunIds().has(held)).toBe(true);
+        expect(
+          runtime.messages.some(message => message.type === 'cell-started' && message.name === 'held')
+        ).toBe(false);
+        expect(runtime.messages.flatMap(message => readExport(message, 'quick', 'value') ?? [])).toEqual([
+          '42'
+        ]);
+        file.resolve({kind: 'file', bytes});
+        await runtime.waitFor(message => message.type === 'run-finished' && message.runId === slow);
+        const result = await runtime.waitFor(message => readExport(message, 'held', 'value') === '11');
+        expect(result).toMatchObject({type: 'cell-finished', runId: held});
+        expect(
+          runtime.messages.filter(message => message.type === 'cell-started' && message.name === 'held')
+        ).toHaveLength(1);
+      } finally {
+        file.resolve({kind: 'file', bytes});
+      }
+    },
+    READER_FILE_NATIVE_TIMEOUT_MS
+  );
+
+  test(
+    'an older queued reader consumes its values and file before a newer writer replaces them',
+    async () => {
+      const olderBytes = new TextEncoder().encode('7\n');
+      const newerBytes = new TextEncoder().encode('11\n');
+      const olderSha256 = await computeSha256(olderBytes, 'hex');
+      const newerSha256 = await computeSha256(newerBytes, 'hex');
+      const requested = createBarrier<string>();
+      const held = createBarrier<FileAnswer>();
+      const runtime = startRuntime(SANDBOX_ORIGIN, 'light', {
+        readDataFile: async sha256 => {
+          if (sha256 === olderSha256) {
+            requested.resolve(sha256);
+            return held.promise;
+          }
+          if (sha256 === newerSha256) {
+            return {kind: 'file', bytes: newerBytes};
+          }
+          throw new Error(`Unexpected file pin ${sha256}.`);
+        }
+      });
+      const source = {name: 'source', javascript: 'export const value = 3;'};
+      const slow = {
+        name: 'slow',
+        language: 'python',
+        source: "value = int(open('data/value.txt').read())\n__all__ = ['value']"
+      } satisfies RunCell;
+      const reader = {
+        name: 'reader',
+        javascript: `import {value as source} from 'cell:source';
+import {value as slow} from 'cell:slow';
+export const value = source + slow;`
+      };
+      const free = {name: 'free', javascript: 'export const value = 42;'};
+      const older = runtime.host.run([source, slow, reader, free], undefined, {
+        execute: ['source', 'slow', 'reader'],
+        files: {'data/value.txt': olderSha256}
+      });
+      await requested.promise;
+      await runtime.waitFor(
+        message => message.type === 'cell-finished' && message.runId === older && message.name === 'source'
+      );
+      const newer = runtime.host.run(
+        [{...source, javascript: 'export const value = 11;'}, slow, reader, free],
+        undefined,
+        {
+          execute: ['source', 'reader', 'free'],
+          files: {'data/value.txt': newerSha256}
+        }
+      );
+      try {
+        await runtime.waitFor(
+          message => message.type === 'cell-finished' && message.runId === newer && message.name === 'free'
+        );
+        expect(
+          runtime.messages.some(
+            message => message.type === 'cell-started' && message.runId === newer && message.name === 'source'
+          )
+        ).toBe(false);
+      } finally {
+        held.resolve({kind: 'file', bytes: olderBytes});
+      }
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === older);
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === newer);
+      expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'value') ?? [])).toEqual([
+        '10',
+        '18'
+      ]);
+      expect(runtime.messages.flatMap(message => readExport(message, 'slow', 'value') ?? [])).toEqual(['7']);
+      expect(
+        runtime.messages
+          .flatMap(message =>
+            message.type === 'cell-started' || message.type === 'cell-finished'
+              ? [`${message.type}:${message.runId}:${message.name}`]
+              : []
+          )
+          .filter(
+            event => event === `cell-finished:${older}:reader` || event === `cell-started:${newer}:source`
+          )
+      ).toEqual([`cell-finished:${older}:reader`, `cell-started:${newer}:source`]);
+    },
+    READER_FILE_NATIVE_TIMEOUT_MS
+  );
 
   test('targeted execution orders a newer body after its slow older body instead of cancelling it', async () => {
     const runtime = startRuntime();
