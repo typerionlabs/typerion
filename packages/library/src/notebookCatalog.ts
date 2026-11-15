@@ -52,6 +52,15 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.sqlCells,
+    section: 'cells',
+    title: 'SQL cells',
+    summary: 'Everything a SQL cell can ask, of every kind of table, with an example of each.',
+    load: () => import('#/notebooks/sql-cells.typerion.md?raw'),
+    build: () => import('#/builds/sql-cells.build.json?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.packages,
     section: 'packages',
     title: 'JavaScript packages',
