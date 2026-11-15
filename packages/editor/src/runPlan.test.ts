@@ -4,7 +4,8 @@ import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {expect, test} from 'vitest';
 
-import {holdFrozenRuns, listCellsEditedSince, planRun} from '#/runPlan.ts';
+import {holdFrozenRuns} from '#/runHolds.ts';
+import {listCellsEditedSince, planRun} from '#/runPlan.ts';
 
 /*
  * Types.

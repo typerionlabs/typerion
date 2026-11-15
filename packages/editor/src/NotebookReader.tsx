@@ -8,7 +8,7 @@ import {NotebookArticle} from '#/NotebookArticle.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
 import {NEWER_PAGE, READER_PAGE_VERSION, UNREADABLE_PAGE} from '#/readerPage.ts';
 import {restoreReaderState, runReaderProgram} from '#/readerSession.ts';
-import {holdFrozenRuns} from '#/runPlan.ts';
+import {holdFrozenRuns} from '#/runHolds.ts';
 import {holdForErrors} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
 import type {TextMarks} from '#/textTemplate.ts';

@@ -60,7 +60,8 @@ import {
   runReaderProgram
 } from '#/readerSession.ts';
 import {useRPackageProblems} from '#/rPackageChecks.ts';
-import {holdFrozenRuns, listCellsEditedSince, planRun} from '#/runPlan.ts';
+import {holdFrozenRuns} from '#/runHolds.ts';
+import {listCellsEditedSince, planRun} from '#/runPlan.ts';
 import type {RunAdmission, RunPlan, RunTargets} from '#/runPlan.ts';
 import {askToStop, holdForErrors, readPlannedSignatures} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';

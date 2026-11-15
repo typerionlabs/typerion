@@ -7,6 +7,7 @@ import type {RunCell, RunDependencies} from '@typerionlabs/runtime';
 import {checkIsTypeCheckerCode} from '#/cellProblems.ts';
 import {readCranPins} from '#/lib/cranPins.ts';
 import {listRunCellImports} from '#/runCellImports.ts';
+import {CELL_PREFIX, collectClosure, findNearestStopped, listCellReads} from '#/runHolds.ts';
 import {computeRuntimeDependencies} from '#/runtimeDependencies.ts';
 
 /*
@@ -68,8 +69,6 @@ const BLOCKED_REASONS = {
   other: 'The notebook has errors. Fix them to run it.'
 } as const;
 
-const CELL_PREFIX = 'cell:';
-
 const UPWARD_IMPORT_CODE = 'import-from-below';
 
 /*
@@ -128,36 +127,6 @@ export function listCellsEditedSince(
   startedAt: number
 ): readonly string[] {
   return [...lastEditByCell].flatMap(([cellName, count]) => (count > startedAt ? [cellName] : []));
-}
-
-/** Retains unfinished owners and their readers without discarding the complete manifest. */
-export function holdFrozenRuns(plan: RunAdmission, frozen: ReadonlySet<string>): RunAdmission {
-  if (frozen.size === 0) {
-    return plan;
-  }
-  const order = plan.cells.map(cell => cell.name);
-  const reads = new Map(plan.cells.map(cell => [cell.name, listCellReads(cell)]));
-  const readImports = (name: string): readonly string[] => reads.get(name) ?? [];
-  const stopped = new Set([...plan.satOut, ...order.filter(name => frozen.has(name))]);
-  const sittingOut = collectClosure([...stopped], name =>
-    order.filter(candidate => readImports(candidate).includes(name))
-  );
-  const waitingOnByCell = new Map(plan.waitingOnByCell);
-  for (const name of sittingOut) {
-    if (stopped.has(name)) {
-      continue;
-    }
-    const blocker = findNearestStopped(name, order, readImports, stopped);
-    if (blocker !== undefined) {
-      waitingOnByCell.set(name, blocker);
-    }
-  }
-  return {
-    ...plan,
-    executed: plan.executed.filter(name => !sittingOut.has(name)),
-    satOut: order.filter(name => sittingOut.has(name)),
-    waitingOnByCell
-  };
 }
 
 function listUpwardImports(notebook: Notebook, problems: readonly CompileProblem[]): readonly string[] {
@@ -280,27 +249,6 @@ function selectRunCells(
   return {kind: 'run', plan};
 }
 
-/** The cells of this notebook a run cell reads, by name. */
-function listCellReads(cell: RunCell): readonly string[] {
-  return listRunCellImports(cell).flatMap(specifier =>
-    specifier.startsWith(CELL_PREFIX) ? [specifier.slice(CELL_PREFIX.length)] : []
-  );
-}
-
-/**
- * The stopped cell `name` reads, directly or through others, that sits nearest above it in notebook
- * order, which is the one its author most likely just edited.
- */
-function findNearestStopped(
-  name: string,
-  order: readonly string[],
-  readImports: (name: string) => readonly string[],
-  stopped: ReadonlySet<string>
-): string | undefined {
-  const reached = collectClosure(readImports(name), readImports);
-  return order.findLast(candidate => reached.has(candidate) && stopped.has(candidate));
-}
-
 /**
  * What each cell runs with: its code, its view's shell, and what it imports from outside the notebook,
  * a package's exact URL or an imported notebook's snapshot. A Python or R cell has its packages in place
@@ -338,24 +286,6 @@ function readSnapshotsByModule(dependencies: BuiltNotebook['dependencies']): Rea
       )
     )
   );
-}
-
-/** The starting names plus everything reachable from them through `readNext`. */
-function collectClosure(
-  start: readonly string[],
-  readNext: (name: string) => readonly string[]
-): Set<string> {
-  const reached = new Set<string>();
-  const pending = [...start];
-  while (pending.length > 0) {
-    const name = pending.pop();
-    if (name === undefined || reached.has(name)) {
-      continue;
-    }
-    reached.add(name);
-    pending.push(...readNext(name));
-  }
-  return reached;
 }
 
 /** Built SQL retains the same import graph and view shell as other compiled cells. */
