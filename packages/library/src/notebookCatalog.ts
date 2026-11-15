@@ -70,6 +70,15 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.pythonPackages,
+    section: 'packages',
+    title: 'Python packages',
+    summary: "Four kinds of Python package a cell can import, from Pyodide's build, PyPI, or nowhere.",
+    load: () => import('#/notebooks/python-packages.typerion.md?raw'),
+    build: () => import('#/builds/python-packages.build.json?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.stars,
     section: 'articles',
     title: 'The colors of stars',

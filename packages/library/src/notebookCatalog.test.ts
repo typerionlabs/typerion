@@ -55,6 +55,7 @@ describe('library notebooks', () => {
       'cells notebook examples/data-cells',
       'cells notebook examples/sql-cells',
       'packages notebook examples/packages',
+      'packages notebook examples/python-packages',
       'articles notebook examples/stars',
       'articles notebook examples/orbits',
       'articles notebook examples/sailing',

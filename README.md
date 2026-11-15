@@ -182,6 +182,8 @@ other notebook address stays the compiler's named error.
 Its table selection and chart legend picks drive the cells below them.
 `examples/sql-cells` queries planetary missions, joins another cell's array, chains query results and
 filters them with controls and a chart pick.
+`examples/python-packages` compares packages from Pyodide's distribution and PyPI, using pandas,
+humanize and PyYAML to summarize a year of weather.
 
 `@typerionlabs/library/addresses` exports `LIBRARY_ADDRESSES`, immutable `{workspace, name}` pairs
 for every library notebook and constants set. This entry loads only address data, without constants
