@@ -1661,9 +1661,8 @@
       return(native_point_pick(chart, kept, pick))
     }
     is_point_pick <- !is.null(pick) && pick %in% c("point", "points")
-    is_map <- inherits(value, "ggplot") && inherits(value$coordinates, "CoordSf")
-    if (is_point_pick && (!inherits(value, "ggplot") || (identical(pick, "points") && !is_map))) {
-      stop("Use a ggplot2 chart with pick = 'point', an sf map or Plotly for 'points', or pick = 'x', 'y' or 'xy' for this chart.", call. = FALSE)
+    if (is_point_pick && (!inherits(value, "ggplot"))) {
+      stop("Use a ggplot2 chart for point picks, or pick = 'x', 'y' or 'xy' for this chart.", call. = FALSE)
     }
     if (is.null(recorded[[1]])) {
       stop(paste0(chart_name, " takes a plot: draw one, as ", chart_name, "(plot(x, y)) does, or pass a ggplot."), call. = FALSE)

@@ -65,6 +65,34 @@ const RUN_BOUNDS: ReadonlySet<RuntimeMessage['type']> = new Set([
   'cell-finished'
 ]);
 
+const NATIVE_POINT_CASES = [
+  {
+    library: 'ggplot',
+    name: 'scatter',
+    imports: 'library(ggplot2)',
+    kinds: ['point', 'points'],
+    plot: 'ggplot(data.frame(Day = as.Date("2025-01-01") + 0:2, Value = c(3, 7, 5)), aes(Day, Value)) + geom_point()',
+    pointSummary:
+      'paste(picked$is_picked, picked$row$Value, format(picked$x), picked$contains(as.Date("2025-01-02")))',
+    pointExpected: '"TRUE 7 2025-01-02 TRUE"',
+    pointsSummary:
+      'paste(picked$is_picked, paste(picked$rows$Value, collapse = ","), inherits(picked$rows$Day, "Date"))',
+    pointsExpected: '"TRUE 3,7 TRUE"'
+  },
+  {
+    library: 'ggplot',
+    name: 'donut',
+    imports: 'library(ggplot2)',
+    kinds: ['point', 'points'],
+    plot: 'ggplot(data.frame(Kind = c("A", "B", "C"), Value = c(3, 7, 5)), aes(2, Value, fill = Kind)) + geom_col() + coord_polar(theta = "y") + xlim(0.5, 2.5)',
+    pointSummary: 'paste(picked$is_picked, picked$row$Value, picked$x, picked$contains("B"))',
+    pointExpected: '"TRUE 7 B TRUE"',
+    pointsSummary:
+      'paste(picked$is_picked, paste(picked$rows$Kind, collapse = ","), paste(picked$rows$Value, collapse = ","))',
+    pointsExpected: '"TRUE A,B 3,7"'
+  }
+] as const;
+
 /*
  * Tests.
  */
@@ -120,40 +148,36 @@ describe('R cells, with webR live from its CDN', () => {
     WEBR_TEST_TIMEOUT_MS
   );
 
-  test.each([
-    {
-      name: 'scatter',
-      plot: 'ggplot(data.frame(Day = as.Date("2025-01-01") + 0:2, Value = c(3, 7, 5)), aes(Day, Value)) + geom_point()',
-      summary:
-        'paste(picked$is_picked, picked$row$Value, format(picked$x), picked$contains(as.Date("2025-01-02")))',
-      expected: '"TRUE 7 2025-01-02 TRUE"'
-    },
-    {
-      name: 'donut',
-      plot: 'ggplot(data.frame(Kind = c("A", "B", "C"), Value = c(3, 7, 5)), aes(2, Value, fill = Kind)) + geom_col() + coord_polar(theta = "y") + xlim(0.5, 2.5)',
-      summary: 'paste(picked$is_picked, picked$row$Value, picked$x, picked$contains("B"))',
-      expected: '"TRUE 7 B TRUE"'
-    }
-  ])(
-    'ggplot $name point picks retain native rows and x predicates',
-    async ({name, plot, summary, expected}) => {
+  test.each(
+    NATIVE_POINT_CASES.flatMap(chart =>
+      chart.kinds.map(pick => ({
+        ...chart,
+        pick,
+        summary: pick === 'point' ? chart.pointSummary : chart.pointsSummary,
+        expected: pick === 'point' ? chart.pointExpected : chart.pointsExpected
+      }))
+    )
+  )(
+    '$library $name $pick picks retain native rows and predicates',
+    async ({library, name, imports, pick, plot, summary, expected}) => {
+      const cellName = `${library}${name}${pick}`;
       const {runtime, results} = await runShared([
         {
-          name,
+          name: cellName,
           language: 'r',
-          source: `library(ggplot2)
+          source: `${imports}
 #' @export
-picked <- typerion::chart(${plot}, pick = "point")`
+picked <- typerion::chart(${plot}, pick = "${pick}")`
         },
         {
           name: 'reader',
           language: 'r',
-          source: `picked <- cell.${name}::picked
+          source: `picked <- cell.${cellName}::picked
 #' @export
 summary <- ${summary}`
         }
       ]);
-      const display = readSvgDisplay(results, name);
+      const display = readSvgDisplay(results, cellName);
       expect(display.data?.rowCount).toBe(3);
       expect(display.marks).toHaveLength(3);
       const binding = display.pick;
@@ -164,9 +188,21 @@ summary <- ${summary}`
       const moved = runtime.waitFor(
         message => runtime.messages.indexOf(message) >= boundary && readCellResult(message)?.name === 'reader'
       );
-      runtime.host.setControl(name, binding.controlId, {
+      const parts =
+        pick === 'point'
+          ? ([{kind: 'point', point: {series: 0, index: 1}}] as const)
+          : ([
+              {
+                kind: 'points',
+                points: [
+                  {series: 0, index: 1},
+                  {series: 0, index: 0}
+                ]
+              }
+            ] as const);
+      runtime.host.setControl(cellName, binding.controlId, {
         bindingId: binding.bindingId,
-        pick: [{kind: 'point', point: {series: 0, index: 1}}]
+        pick: parts
       });
       const changed = await moved;
       expect(readExport(changed, 'reader', 'summary')).toBe(expected);
