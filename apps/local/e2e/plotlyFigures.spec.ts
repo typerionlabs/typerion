@@ -182,9 +182,11 @@ test('a Plotly title wraps below the mode bar and its legend moves under the pho
     )
   );
   await runCell(page, 'express-default');
-  await choosePreview(page);
   const chart = page.frameLocator('iframe[title="Figure of cell express-default"]').locator('[data-display]');
   const title = chart.locator('.gtitle');
+  // Preview waits for the Python lane, so it is chosen once the chart has drawn.
+  await expect(title).toContainText('Seattle', {timeout: LOAD_MS});
+  await choosePreview(page);
   await expect(title).toContainText('Seattle', {timeout: LOAD_MS});
   await expect.poll(() => title.locator('tspan.line').count()).toBeGreaterThan(1);
   const box = await chart.boundingBox();

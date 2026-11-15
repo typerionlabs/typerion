@@ -103,8 +103,9 @@ test('a Vega legend moves under a phone chart and back beside a wide chart witho
   const readSide = async (): Promise<string> => {
     const legendBox = await legend.boundingBox();
     const axisBox = await axis.boundingBox();
+    // A redraw replaces both for a moment, which the poll waits out.
     if (legendBox === null || axisBox === null) {
-      throw new Error('The chart lost its legend or axis title.');
+      return 'redrawing';
     }
     return legendBox.y > axisBox.y ? 'under' : 'beside';
   };
