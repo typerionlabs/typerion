@@ -886,6 +886,113 @@ describe('a display frame', () => {
     CHART_TEST_TIMEOUT_MS
   );
 
+  test.each(['vega-lite', 'plotly', 'svg'] as const)(
+    'a %s theme and width redraw retires root listeners and in-flight gestures',
+    async kind => {
+      const runtime = startRuntime();
+      const frame = await addDisplayFrame('light');
+      const figure = readRedrawFigure(kind, 200);
+      await readFrame(
+        runtime,
+        frame,
+        `{
+        const win = doc.defaultView;
+        const root = doc.querySelector('[data-display]');
+        const prototype = win.EventTarget.prototype;
+        const add = prototype.addEventListener;
+        const remove = prototype.removeEventListener;
+        const state = win.redrawProbe = {generation: 0, calls: new Map(), records: new Set()};
+        prototype.addEventListener = function(type, listener, options) {
+          if (typeof listener !== 'function' || (this !== root && this !== win)) {
+            return add.call(this, type, listener, options);
+          }
+          const target = this;
+          const generation = state.generation;
+          const capture = typeof options === 'boolean' ? options : Boolean(options?.capture);
+          const existing = [...state.records].find(record =>
+            record.target === target && record.type === type &&
+            record.listener === listener && record.capture === capture);
+          if (existing) { return add.call(this, type, existing.wrapped, options); }
+          const wrapped = function(event) {
+            state.calls.set(generation, (state.calls.get(generation) ?? 0) + 1);
+            return listener.call(this, event);
+          };
+          state.records.add({target, type, listener, capture, wrapped});
+          return add.call(this, type, wrapped, options);
+        };
+        prototype.removeEventListener = function(type, listener, options) {
+          const capture = typeof options === 'boolean' ? options : Boolean(options?.capture);
+          const record = [...state.records].find(record =>
+            record.target === this && record.type === type &&
+            record.listener === listener && record.capture === capture);
+          if (record) { state.records.delete(record); }
+          return remove.call(this, type, record?.wrapped ?? listener, options);
+        };
+        state.restore = () => {
+          prototype.addEventListener = add;
+          prototype.removeEventListener = remove;
+        };
+        state.arm = () => {
+          const box = root.getBoundingClientRect();
+          state.pointer = {
+            pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1,
+            clientX: box.left + 1, clientY: box.top + 1, bubbles: true
+          };
+          root.dispatchEvent(new win.PointerEvent('pointerdown', state.pointer));
+          root.firstElementChild.setAttribute('data-before-redraw', '');
+          state.generation += 1;
+        };
+        state.exercise = () => {
+          state.calls.clear();
+          win.dispatchEvent(new win.PointerEvent('pointermove', {...state.pointer, clientX: 80}));
+          win.dispatchEvent(new win.PointerEvent('pointerup', {...state.pointer, buttons: 0}));
+          root.dispatchEvent(new win.KeyboardEvent('keydown', {key: 'ArrowRight'}));
+          root.dispatchEvent(new win.MouseEvent('click', state.pointer));
+          win.dispatchEvent(new win.Event('resize'));
+          return {
+            retired: [...state.calls].filter(([generation]) => generation < state.generation),
+            current: state.calls.get(state.generation) ?? 0
+          };
+        };
+        return true;
+      }`
+      );
+      try {
+        await showAndWait(frame, figure, 'light');
+        for (const redraw of ['theme', 'width'] as const) {
+          await readFrame(runtime, frame, `{doc.defaultView.redrawProbe.arm(); return true;}`);
+          if (redraw === 'theme') {
+            await showAndWait(frame, figure, 'dark');
+          } else {
+            frame.style.width = '340px';
+            if (kind === 'svg') {
+              // Native SVG producers supply new geometry rather than redrawing it in the frame.
+              await showAndWait(frame, readRedrawFigure(kind, 140), 'dark');
+            }
+          }
+          await vi.waitFor(async () => {
+            expect(
+              await readFrame(runtime, frame, `Boolean(doc.querySelector('[data-before-redraw]'))`)
+            ).toBe(false);
+          });
+          const result = (await readFrame(
+            runtime,
+            frame,
+            `{return doc.defaultView.redrawProbe.exercise();}`
+          )) as {
+            retired: readonly unknown[];
+            current: number;
+          };
+          expect(result.retired).toEqual([]);
+          expect(result.current).toBeGreaterThan(0);
+        }
+      } finally {
+        await readFrame(runtime, frame, `{doc.defaultView.redrawProbe.restore(); return true;}`);
+      }
+    },
+    120_000
+  );
+
   test(
     `a native chart finalizes before its replacement draws ${NEEDS_JSDELIVR}`,
     async () => {
@@ -1315,6 +1422,52 @@ describe('a display frame', () => {
 /*
  * Helpers.
  */
+
+function readRedrawFigure(kind: FigureValue['kind'], width: number): FigureValue {
+  const pick = {
+    bindingId: 'redraw',
+    controlId: 0,
+    channels: ['points'] as const,
+    axes: [{kind: 'points' as const, channel: 'points' as const, title: 'Points'}]
+  };
+  if (kind === 'svg') {
+    return {
+      kind,
+      markup: `<svg width="${width}" height="100" viewBox="0 0 200 100"><circle cx="50" cy="50" r="5"/></svg>`,
+      marks: [{x: 50, y: 50, lines: ['Value: 1']}],
+      pick
+    };
+  }
+  if (kind === 'plotly') {
+    return {
+      kind,
+      plotlyVersion: '4.1.1',
+      figureJson: JSON.stringify({
+        data: [{type: 'scatter', mode: 'markers', x: [1, 2], y: [1, 2]}],
+        layout: {height: 200}
+      }),
+      pick
+    };
+  }
+  return {
+    kind,
+    specJson: JSON.stringify({
+      $schema: VEGA_LITE_SCHEMA,
+      data: {
+        values: [
+          {x: 1, y: 1},
+          {x: 2, y: 2}
+        ]
+      },
+      mark: 'point',
+      encoding: {
+        x: {field: 'x', type: 'quantitative'},
+        y: {field: 'y', type: 'quantitative'}
+      }
+    }),
+    pick
+  };
+}
 
 async function dragZoomRange(runtime: Runtime, frame: HTMLIFrameElement): Promise<void> {
   await readFrame(
