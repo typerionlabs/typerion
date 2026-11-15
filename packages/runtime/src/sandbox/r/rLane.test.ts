@@ -67,6 +67,19 @@ const RUN_BOUNDS: ReadonlySet<RuntimeMessage['type']> = new Set([
 
 const NATIVE_POINT_CASES = [
   {
+    library: 'lattice',
+    name: 'scatter',
+    imports: '',
+    kinds: ['point'],
+    plot: 'lattice::xyplot(Value ~ Kind, data.frame(Kind = 1:3, Value = c(3, 7, 5)), xlab = "Kind", ylab = "Value")',
+    pointSummary:
+      'paste(picked$is_picked, picked$row$Value, picked$x, paste(picked$contains(c(1, 2, 3)), collapse = ","))',
+    pointExpected: '"TRUE 7 2 FALSE,TRUE,FALSE"',
+    pointsSummary:
+      'paste(picked$is_picked, paste(picked$rows$Kind, collapse = ","), paste(picked$rows$Value, collapse = ","))',
+    pointsExpected: '"TRUE 1,2 3,7"'
+  },
+  {
     library: 'ggplot',
     name: 'scatter',
     imports: 'library(ggplot2)',

@@ -719,7 +719,7 @@ Omit `pick` to draw only. `label` defaults to a direct assignment's name. The re
 `$is_picked`, `$range`, `$categories` and `$contains(values)`. An xy pick exposes `$x` and `$y`, and
 `$contains(x, y)` checks both axes. Date ranges retain their R date or time class.
 
-ggplot2 accepts `pick = "point"` for one drawn mark. A point pick exposes
+ggplot2 and lattice accept `pick = "point"` for one drawn mark. A point pick exposes
 `$is_picked`, `$row`, `$x` and `$contains(values)`, retaining native dates.
 Polar bars pick their slices instead of axes.
 A donut with one data row per slice keeps the complete row, and its fill category names `$x`.
