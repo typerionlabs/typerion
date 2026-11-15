@@ -67,6 +67,19 @@ const RUN_BOUNDS: ReadonlySet<RuntimeMessage['type']> = new Set([
 
 const NATIVE_POINT_CASES = [
   {
+    library: 'base',
+    name: 'scatter',
+    imports: '',
+    kinds: ['point'],
+    plot: 'plot(1:3, c(3, 7, 5), xlab = "Kind", ylab = "Value", pch = 16)',
+    pointSummary:
+      'paste(picked$is_picked, picked$row$Value, picked$x, paste(picked$contains(c(1, 2, 3)), collapse = ","))',
+    pointExpected: '"TRUE 7 2 FALSE,TRUE,FALSE"',
+    pointsSummary:
+      'paste(picked$is_picked, paste(picked$rows$Kind, collapse = ","), paste(picked$rows$Value, collapse = ","))',
+    pointsExpected: '"TRUE 1,2 3,7"'
+  },
+  {
     library: 'lattice',
     name: 'scatter',
     imports: '',

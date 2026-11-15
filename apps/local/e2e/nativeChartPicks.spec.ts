@@ -144,6 +144,13 @@ typerion::chart(ggplot(data.frame(group = rep(c("A", "B"), each = 15), value = r
 
 const NATIVE_POINTS = [
   {
+    library: 'base',
+    geometry: 'scatter',
+    imports: '',
+    kinds: ['point'],
+    plot: 'plot(seq_along(data$Kind), data$Value, xlab = "Kind", ylab = "Value", pch = 16)'
+  },
+  {
     library: 'lattice',
     geometry: 'scatter',
     imports: '',
