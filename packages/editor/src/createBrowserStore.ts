@@ -25,7 +25,13 @@ import type {
 
 const DATABASE_NAME = 'typerion';
 
-const DATABASE_VERSION = 1;
+/**
+ * The schema's version. Version 1 holds the same drafts store. Version 2 was an earlier Typerion's, whose
+ * stores hold records in another shape, so its stores are replaced.
+ */
+const DATABASE_VERSION = 3;
+
+const EARLIER_SCHEMA_VERSION = 2;
 
 const STORE_NAME = 'drafts';
 
@@ -675,7 +681,9 @@ function waitForStart(transaction: IDBTransaction, store: IDBObjectStore): Promi
   });
 }
 
-/** @sideEffect Opens IndexedDB, creating its store the first time. */
+/**
+ * @sideEffect Opens IndexedDB, creating its store the first time and replacing an earlier schema's stores.
+ */
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const opening = startOpening();
@@ -683,8 +691,16 @@ function openDatabase(): Promise<IDBDatabase> {
       reject(new StoreRefusal(REFUSED_STORAGE));
       return;
     }
-    opening.addEventListener('upgradeneeded', () => {
-      opening.result.createObjectStore(STORE_NAME, {keyPath: 'id'});
+    opening.addEventListener('upgradeneeded', event => {
+      const database = opening.result;
+      if (event.oldVersion === EARLIER_SCHEMA_VERSION) {
+        for (const name of database.objectStoreNames) {
+          database.deleteObjectStore(name);
+        }
+      }
+      if (!database.objectStoreNames.contains(STORE_NAME)) {
+        database.createObjectStore(STORE_NAME, {keyPath: 'id'});
+      }
     });
     opening.addEventListener('success', () => resolve(opening.result));
     opening.addEventListener('error', () => {
