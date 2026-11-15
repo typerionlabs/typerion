@@ -178,6 +178,9 @@ The library also holds notebooks another notebook imports by address. The first 
 `typerion:examples/stars`. The local app and both CLIs resolve only these catalogued addresses, so any
 other notebook address stays the compiler's named error.
 
+`examples/data-cells` shows a typed table of the eight planets, read by TypeScript, Python, R and SQL.
+Its table selection and chart legend picks drive the cells below them.
+
 `@typerionlabs/library/addresses` exports `LIBRARY_ADDRESSES`, immutable `{workspace, name}` pairs
 for every library notebook and constants set. This entry loads only address data, without constants
 JSON, notebook text, reader builds or the resolver.

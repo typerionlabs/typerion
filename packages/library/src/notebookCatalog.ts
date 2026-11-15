@@ -43,6 +43,15 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.dataCells,
+    section: 'cells',
+    title: 'Data cells',
+    summary: 'Everything a data cell can hold, with an example of each.',
+    load: () => import('#/notebooks/data-cells.typerion.md?raw'),
+    build: () => import('#/builds/data-cells.build.json?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.packages,
     section: 'packages',
     title: 'JavaScript packages',

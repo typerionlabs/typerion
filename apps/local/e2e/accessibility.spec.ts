@@ -40,6 +40,7 @@ const LIBRARY_PATHS = [
   '/examples/graphics',
   '/examples/packages',
   '/examples/text-cells',
+  '/examples/data-cells',
   '/math/constants'
 ] as const;
 
