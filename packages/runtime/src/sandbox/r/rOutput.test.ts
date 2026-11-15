@@ -3,6 +3,7 @@ import {afterAll, describe, expect, test} from 'vite-plus/test';
 import {disposers, readExport, startRuntime} from '#/runtimeHost.fixture.ts';
 import {readPrintedEntries, readRunOutcome} from '#/sandbox/r/rOutput.ts';
 import {readTableColumns} from '#/sandbox/tableColumns.ts';
+import {FIGURE_CAPS} from '#/schemas/limits.ts';
 
 /*
  * Constants.
@@ -22,6 +23,15 @@ afterAll(() => {
 });
 
 describe('readRunOutcome', () => {
+  test('reads raw SVG without chart backing and refuses invalid or oversized markup', () => {
+    const markup = '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="12" /></svg>';
+    expect(readRunOutcome(list({svg: scalar(markup)}))).toMatchObject({display: {kind: 'svg', markup}});
+    expect(() => readRunOutcome(list({svg: numeric(3)}))).toThrow('invalid SVG');
+    expect(readRunOutcome(list({svg: scalar('x'.repeat(FIGURE_CAPS.svg.length + 1))}))).toMatchObject({
+      error: expect.any(String)
+    });
+  });
+
   test("reads a run's error, or its shared values, with what only R can use by its class", () => {
     expect(readRunOutcome(list({error: strings('Error: no')}))).toEqual({error: 'Error: no'});
     expect(

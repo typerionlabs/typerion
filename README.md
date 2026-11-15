@@ -688,6 +688,9 @@ selection through the usual chart-pick API. Plotly's separate CDN basemap remain
 
 ## R figures
 
+Use `typerion::svg(markup)` to show an authored SVG document through the shared SVG renderer.
+An SVG, chart or table occupies the cell's one display face.
+
 `typerion::chart(plot(...))`, `typerion::chart(lattice::xyplot(...))` and
 `typerion::chart(ggplot(...))` draw native SVG with keyboard, hover and tap details for projected
 points or bars. **Show data** keeps all projected rows, including real dates and axis labels.

@@ -655,9 +655,7 @@
     if (!isTRUE(reader$active)) {
       stop("table must be called while its cell body is running.", call. = FALSE)
     }
-    if (!is.null(shown$chart)) {
-      stop("This cell already shows a chart. Put the table in its own cell.", call. = FALSE)
-    }
+    refuse_face("table")
     if (!is.null(select) && (!is.character(select) || length(select) != 1L || is.na(select))) {
       stop("select takes NULL, 'one', or 'many'.", call. = FALSE)
     }
@@ -1552,9 +1550,33 @@
   # chart's name as an R author writes it, which each of its sentences calls it.
   chart_name <- "typerion::chart"
 
-  # The chart a run's body drew.
   shown <- new.env(parent = emptyenv())
   shown$chart <- NULL
+  shown$svg <- NULL
+
+  # @sideEffect Enforces one display face across the native R view helpers.
+  refuse_face <- function(asked) {
+    current <- if (!is.null(shown$chart)) "chart" else if (!is.null(shown$svg)) "svg" else
+      if (isTRUE(table_bridge$active)) "table" else NULL
+    if (is.null(current)) return(invisible(NULL))
+    names <- c(chart = "a chart", table = "a table", svg = "an SVG")
+    asked_name <- if (identical(asked, "svg")) "SVG" else asked
+    which <- if (identical(current, asked)) "the second " else "the "
+    stop(paste0("This cell already shows ", names[[current]], ". Put ", which, asked_name,
+      " in its own cell."), call. = FALSE)
+  }
+
+  # @sideEffect Claims the current run's SVG face for the shared display renderer.
+  svg_input <- function(markup) {
+    if (!isTRUE(reader$active)) stop("svg must be called while its cell body is running.", call. = FALSE)
+    refuse_face("svg")
+    if (!is.character(markup) || length(markup) != 1L || is.na(markup) ||
+        !grepl("^\\s*<svg(?:\\s|/?>)", markup, perl = TRUE)) {
+      stop("svg takes the markup of an SVG document, starting with <svg>.", call. = FALSE)
+    }
+    shown$svg <- markup
+    invisible(NULL)
+  }
 
   # The plot is evaluated once on a graphics device, so base graphics and returned plots both work.
   chart_input <- function(plot, ..., alt = NULL, width = svg_width, height = svg_height, pick = NULL, label = NULL) {
@@ -1562,12 +1584,7 @@
       stop(paste(chart_name, "must be called while its cell body is running."), call. = FALSE)
     }
     refuse_chart_extras(as.list(substitute(list(...)))[-1])
-    if (!is.null(shown$chart)) {
-      stop("This cell already shows a chart. Put the second chart in its own cell.", call. = FALSE)
-    }
-    if (isTRUE(table_bridge$active)) {
-      stop("This cell already shows a table. Put the chart in its own cell.", call. = FALSE)
-    }
+    refuse_face("chart")
     if (!is.null(alt) && !(is.character(alt) && length(alt) == 1 && !is.na(alt))) {
       stop(paste0(chart_name, "'s alt must be one string, such as alt = \"Rainfall by month\"."), call. = FALSE)
     }
@@ -2172,7 +2189,7 @@
     file = file_input, table = table_input, slider = slider_input, number = number_input,
     text = text_input, date = date_input, datetime = datetime_input, color = color_input,
     choice = choice_input, multiselect = multiselect_input, toggle = toggle_input,
-    button = button_input, play = play_input, chart = chart_input
+    button = button_input, play = play_input, chart = chart_input, svg = svg_input
   ))
 
   file_outcome <- function(result) {
@@ -2194,6 +2211,7 @@
         result$chart <- to_js(shown$chart)
       }
     }
+    if (is.null(result$error) && !is.null(shown$svg)) result$svg <- to_js(shown$svg)
     result
   }
 
@@ -2234,6 +2252,7 @@
     reader$labels <- list()
     reader$active <- TRUE
     shown$chart <- NULL
+    shown$svg <- NULL
     on.exit({
       reader$active <- FALSE
       reader$env <- NULL

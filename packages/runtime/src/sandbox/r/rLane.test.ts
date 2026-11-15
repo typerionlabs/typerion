@@ -92,6 +92,34 @@ const files: {locks: Readonly<Record<LockName, Readonly<Record<string, string>>>
 
 // Each test downloads webR from its CDN, or reads it from the browser's cache, so these need the network.
 describe('R cells, with webR live from its CDN', () => {
+  test(
+    'svg exports raw markup and shares the one-face rule with native charts and tables',
+    async () => {
+      const markup =
+        '<svg viewBox="0 0 40 40" role="img" aria-label="Gauge"><circle cx="20" cy="20" r="12" /></svg>';
+      const svg = `typerion::svg('${markup}')`;
+      const refusals = [
+        {name: 'twice', source: `${svg}\n${svg}`, message: 'the second SVG'},
+        {name: 'then-chart', source: `${svg}\ntyperion::chart(plot(1:3))`, message: 'Put the chart'},
+        {name: 'then-table', source: `${svg}\ntyperion::table(data.frame(x = 1))`, message: 'Put the table'},
+        {name: 'after-table', source: `typerion::table(data.frame(x = 1))\n${svg}`, message: 'Put the SVG'},
+        {name: 'invalid', source: 'typerion::svg("<div>not SVG</div>")', message: 'starting with <svg>'}
+      ];
+      const {results} = await runShared([
+        {name: 'gauge', language: 'r', source: svg},
+        ...refusals.map(({name, source}) => ({name, language: 'r' as const, source})),
+        {name: 'reset', language: 'r', source: svg}
+      ]);
+      for (const name of ['gauge', 'reset']) {
+        expect(readSvgDisplay(results, name)).toEqual({kind: 'svg', markup});
+      }
+      for (const {name, message} of refusals) {
+        expect(readError(results.find(result => result.name === name))).toContain(message);
+      }
+    },
+    WEBR_TEST_TIMEOUT_MS
+  );
+
   test.each([
     {
       name: 'scatter',

@@ -160,6 +160,10 @@ function readShown(
   if (plotly !== undefined) {
     return readPlotly(plotly);
   }
+  const svg = members.get('svg');
+  if (svg !== undefined) {
+    return readRawSvg(svg);
+  }
   const chart = members.get('chart');
   if (chart !== undefined) {
     return readSvg(chart);
@@ -169,6 +173,19 @@ function readShown(
     shown.table = readTable(readRValue(table)?.value);
   }
   return shown;
+}
+
+function readRawSvg(node: RJsNode): {readonly display: FigureValue} | {readonly oversized: string} {
+  const markup = readRValue(node)?.value;
+  const oversized = typeof markup === 'string' ? describeOversizedFigure({kind: 'svg', markup}) : undefined;
+  if (oversized !== undefined) {
+    return {oversized};
+  }
+  const parsed = v.safeParse(figureValueSchema, {kind: 'svg', markup});
+  if (!parsed.success) {
+    throw new TypeError(`R reported an invalid SVG: ${parsed.issues[0].message}`);
+  }
+  return {display: parsed.output};
 }
 
 /** @sideEffect Restores the native chart rows' column metadata after admitting the SVG. */
