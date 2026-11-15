@@ -162,6 +162,7 @@ export function CellMenu({
           id={buttonId}
           glyph={moreHorizontalGlyph}
           label={`Actions for cell ${cellName}`}
+          tooltip="none"
           variant="quiet"
           size="sm"
           isDisabled={!isHydrated}

@@ -23,8 +23,8 @@ import {button} from '#styled-system/recipes/index.js';
 export type IconButtonProps = Pick<ButtonLook, 'size'> &
   ({variant?: ButtonLook['variant']; activeGlyph?: never} | {variant: 'inline'; activeGlyph: Glyph}) &
   (
-    | {shortcut?: HotkeyChord; tip?: never; 'aria-describedby'?: string}
-    | {tip: string; shortcut?: never; 'aria-describedby'?: never}
+    | {shortcut?: HotkeyChord; tip?: never; tooltip?: 'name' | 'none'; 'aria-describedby'?: string}
+    | {tip: string; shortcut?: never; tooltip?: never; 'aria-describedby'?: never}
   ) & {glyph: Glyph; label: string} & Omit<
     AriaButtonProps,
     'className' | 'children' | 'aria-label' | 'aria-describedby' | 'render'
@@ -42,8 +42,8 @@ const INLINE_GLYPH_SIZES = {sm: 'xs', md: 'md'} as const;
  */
 
 /**
- * A button that is only an icon, for a glyph everyone reads. Its `label` is both name and tooltip, so
- * the tooltip never describes it again, and its `shortcut` is announced as its key.
+ * A button that is only an icon, for a glyph everyone reads. Its `label` names it and its tooltip, and
+ * its `shortcut` is announced as its key. Repeated controls can omit the name tooltip.
  */
 export function IconButton({
   glyph,
@@ -51,6 +51,7 @@ export function IconButton({
   label,
   shortcut,
   tip,
+  tooltip = 'name',
   variant,
   size = 'md',
   ...props
@@ -85,6 +86,9 @@ export function IconButton({
         {control}
       </TipAnchor>
     );
+  }
+  if (tooltip === 'none') {
+    return control;
   }
   return (
     <Tooltip label={label} shortcut={shortcut}>

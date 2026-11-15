@@ -440,6 +440,7 @@ function renderRowTrigger(title: string, availability: 'enabled' | 'disabled') {
     <IconButton
       glyph={moreHorizontalGlyph}
       label={`More for ${title}`}
+      tooltip="none"
       variant="quiet"
       size="sm"
       isDisabled={availability === 'disabled'}

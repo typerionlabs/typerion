@@ -223,6 +223,8 @@ Native editors stay read-only until Vim's shared register and earlier accepted g
 A Vim row paste refuses rows wider than the table rather than discard fields. Refusal leaves the
 source, column settings, undo history and shared register unchanged.
 Visual tooltips repeat the control's name or description. Screen readers receive that information from the control once.
+Repeated cell and notebook-row menu buttons keep their accessible names without visual tooltips.
+`IconButton` uses `tooltip="none"` for this case. Other icon buttons show their name by default.
 
 ## Checkbox and radio controls
 
