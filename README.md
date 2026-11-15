@@ -654,6 +654,24 @@ Python's `chart(figure, alt=...)` also accepts a native Altair chart. It draws t
 Vega-Lite specification through the existing renderer, preserving authored configuration. Explicit
 `alt` becomes its description. Inline values and named datasets back Show data with their real rows.
 Use Altair's `.interactive()` for its own zoom. `zoom=True` remains Matplotlib-only.
+Use `chart(figure, pick='point')` for one original row or `pick='points'` for several.
+The returned pick exposes `is_picked`, `row` and `x`, or `rows`, and reruns its readers.
+
+## Country maps
+
+The sandbox serves 177 Natural Earth country shapes at `/data/countries-110m.json`, as TopoJSON's
+`countries` feature. The file and its [provenance](packages/runtime/src/vendor/data/README.md) ship
+with core. No external data host is needed or allowed by the display frame.
+
+Vega-Lite and Altair maps keep their country rows inline and look up the shapes from that URL.
+Use TypeScript's `chart(spec, {pick: 'points'})` or Python's `chart(figure, pick='points')`.
+R opens the same path with `sf::st_read`, wraps the dateline with `sf::st_wrap_dateline`, and draws
+one `geom_sf` layer through `typerion::chart(plot, pick = "points")`. A native map pick requires one
+panel and one shape per data row. Picks retain the rows without their geometry.
+
+Click or Enter toggles a country. Arrow keys move among countries, and Escape clears the pick.
+`point` selects one country, while `points` keeps several in source order. Other cells read the
+selection through the usual chart-pick API. Plotly's separate CDN basemap remains out of scope.
 
 ## R figures
 

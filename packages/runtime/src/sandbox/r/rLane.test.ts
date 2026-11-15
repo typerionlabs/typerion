@@ -93,6 +93,46 @@ const files: {locks: Readonly<Record<LockName, Readonly<Record<string, string>>>
 // Each test downloads webR from its CDN, or reads it from the browser's cache, so these need the network.
 describe('R cells, with webR live from its CDN', () => {
   test(
+    'sf country shapes retain their full rows through native point picks',
+    async () => {
+      const {runtime, results} = await runShared([
+        {
+          name: 'world',
+          language: 'r',
+          source: `library(ggplot2)
+world <- sf::st_read('/data/countries-110m.json', layer = 'countries', crs = 4326, quiet = TRUE)
+world <- suppressWarnings(sf::st_wrap_dateline(world))[, 'name']
+names(world)[names(world) == 'name'] <- 'country'
+#' @export
+picked <- typerion::chart(ggplot(world) + geom_sf() + coord_sf(crs = '+proj=eqearth'), pick = 'points')`
+        },
+        {
+          name: 'reader',
+          language: 'r',
+          source: `picked <- cell.world::picked
+#' @export
+names <- paste(picked$rows$country, collapse = ',')`
+        }
+      ]);
+      const display = readSvgDisplay(results, 'world');
+      expect(display.data?.rowCount).toBe(177);
+      expect(display.marks).toHaveLength(177);
+      expect(readExports(results[1])).toEqual([['names', '""']]);
+      const binding = display.pick;
+      if (binding === undefined) {
+        throw new Error('The sf map has no pick binding.');
+      }
+      const moved = runtime.waitFor(message => readExport(message, 'reader', 'names') === '"Brazil"');
+      runtime.host.setControl('world', binding.controlId, {
+        bindingId: binding.bindingId,
+        pick: [{kind: 'points', points: [{series: 0, index: 29}]}]
+      });
+      await moved;
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
     'ggplot violin color picks preserve legend order, native predicates and clear refusals',
     async () => {
       const {runtime, results} = await runShared([

@@ -101,3 +101,34 @@ test('uses captured native rows and rejects stale or foreign selection authority
   expect(session.setControl(0, {bindingId: 'current', pick: [{kind: 'all'}]})).toBe(false);
   binding.dispose();
 });
+
+test('SVG country picks keep row identity and reject incomplete projection metadata', async () => {
+  const svg = {
+    pick: 'points',
+    figure: {
+      kind: 'svg',
+      markup: '<svg></svg>',
+      marks: [{x: 10, y: 20, lines: ['country: Brazil']}]
+    },
+    rows: [{country: 'Brazil', population: 211049527}],
+    source: {kind: 'svg', rowCount: 1, xField: 'country'}
+  } as const;
+  const chart = prepareNativeChart(0, svg);
+  const session = createControlSession('map', []);
+  const binding = createChartPick({
+    placer: session.placer,
+    bindingId: 'map',
+    source: chart.source,
+    options: chart.call.options,
+    isCurrent: () => true
+  });
+  await binding.ready;
+  session.endBody();
+  session.finish({picked: binding.value});
+  session.setControl(0, {bindingId: 'map', pick: [{kind: 'points', points: [{series: 0, index: 0}]}]});
+  expect(binding.value.get()).toMatchObject({rows: [{country: 'Brazil', population: 211049527}]});
+  expect(() => prepareNativeChart(0, {...svg, rows: [...svg.rows, {country: 'France'}]})).toThrow();
+  expect(() => prepareNativeChart(0, {...svg, figure: {...svg.figure, marks: []}})).toThrow();
+  expect(() => prepareNativeChart(0, {...svg, source: {...svg.source, xField: 'missing'}})).toThrow();
+  binding.dispose();
+});

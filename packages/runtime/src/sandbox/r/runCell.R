@@ -948,7 +948,8 @@
 
   # @sideEffect Reads the saved grid viewport of each ggplot panel.
   native_ggplot_read <- function(value, height) {
-    if (!inherits(value$coordinates, "CoordCartesian") || inherits(value$coordinates, "CoordFlip")) {
+    if ((!inherits(value$coordinates, "CoordCartesian") || inherits(value$coordinates, "CoordFlip")) &&
+        !inherits(value$coordinates, "CoordSf")) {
       stop("This chart's coordinates cannot be read as two plotted axes. Use chart without pick to draw it.", call. = FALSE)
     }
     built <- ggplot2::ggplot_build(value)
@@ -988,6 +989,9 @@
   }
 
   native_ggplot_axis <- function(value, built, index, channel) {
+    if (inherits(value$coordinates, "CoordSf")) {
+      return(native_axis(built$layout$panel_params[[index]][[paste0(channel, "_range")]], channel))
+    }
     side <- built$layout$panel_params[[index]][[channel]]
     title <- label_text(value$labels[[channel]])
     if (is.null(title)) title <- channel
@@ -1302,10 +1306,55 @@
     stop("pick = 'color' needs named groups. Map a column with aes(fill = group) or aes(colour = group), or use pick = 'x' or 'y'.", call. = FALSE)
   }
 
+  # Each country's pick names its data row, not its projected coordinates.
+  native_map_drawn <- function(value, height) {
+    if (length(value$layers) != 1L || !inherits(value$layers[[1]]$geom, "GeomSf")) {
+      stop("A map pick needs one geom_sf layer with one shape per data row.", call. = FALSE)
+    }
+    read <- native_ggplot_read(value, height)
+    if (length(read$by_panel) != 1L) stop("A map pick needs one panel.", call. = FALSE)
+    layer <- read$built$data[[1]]
+    data <- value$layers[[1]]$data
+    if (!is.data.frame(data)) data <- value$data
+    if (!inherits(data, "sf") || nrow(data) != nrow(layer)) {
+      stop("A map pick needs one shape per sf data row.", call. = FALSE)
+    }
+    data <- sf::st_drop_geometry(data)
+    caps <- read_native_chart_caps()
+    if (nrow(data) > caps$count) stop("This map has too many shapes to pick.", call. = FALSE)
+    params <- read$built$layout$panel_params[[1]]
+    shapes <- sf::st_zm(layer$geometry)
+    if (!is.null(params$crs) && !is.na(sf::st_crs(shapes))) shapes <- sf::st_transform(shapes, params$crs)
+    inside <- sf::st_coordinates(suppressWarnings(sf::st_point_on_surface(sf::st_make_valid(shapes))))
+    at <- list(x = (inside[, 1] - params$x_range[1]) / diff(params$x_range),
+      y = (inside[, 2] - params$y_range[1]) / diff(params$y_range))
+    if (nrow(inside) != nrow(data) || any(!is.finite(unlist(at)))) {
+      stop("This map has shapes that cannot be projected.", call. = FALSE)
+    }
+    rows <- lapply(seq_len(nrow(data)), function(index) as.list(data[index, , drop = FALSE]))
+    marks <- lapply(seq_along(rows), function(index) list(
+      x = read$x[1] + at$x[[index]] * diff(read$x),
+      y = read$y[1] + at$y[[index]] * diff(read$y),
+      lines = unname(as.list(paste0(names(data), ": ", vapply(rows[[index]], as.character, character(1)))))))
+    columns <- lapply(names(data), function(name) {
+      column <- data[[name]]
+      type <- if (inherits(column, c("Date", "POSIXct"))) "date" else if (is.numeric(column)) "number" else
+        if (is.logical(column)) "boolean" else "text"
+      list(name = name, type = type, hasBlank = anyNA(column))
+    })
+    list(data = data, rows = rows, columnTypes = columns, marks = marks)
+  }
+
   native_chart_drawn <- function(value, recorded, capture, height, channels = character()) {
     refusal <- "This chart's marks and data cannot be read for this plot."
     if (inherits(value, "recordedplot")) return(list(error = refusal))
     if (inherits(value, "ggplot")) {
+      if (inherits(value$coordinates, "CoordSf")) {
+        if (length(channels) && !all(channels %in% c("point", "points"))) {
+          stop("A map picks shapes. Use pick = 'point' or 'points'.", call. = FALSE)
+        }
+        return(native_map_drawn(value, height))
+      }
       read <- native_ggplot_read(value, height)
       points <- native_ggplot_points(value, read)
     } else if (inherits(value, "trellis")) {
@@ -1530,39 +1579,11 @@
       }
       chart <- plotly_pick_figure(value, alt)
       kept <- value_control("chartPick", list(pick = pick, label = label), chart = chart)
-      shown$chart <- list(bound = TRUE)
-      parts <- unlist(lapply(kept$pick, function(part) {
-        if (identical(part$kind, "point")) return(list(part$point))
-        if (identical(part$kind, "points")) return(part$points)
-        list()
-      }), recursive = FALSE)
-      indices <- sort(unique(vapply(parts, function(point) as.integer(point$index) + 1L, integer(1))))
-      selected <- chart$rows[indices, , drop = FALSE]
-      row.names(selected) <- NULL
-      if (identical(pick, "points")) return(pick_value(list(kind = "points", rows = selected)))
-      x <- NULL
-      if (length(indices) > 0L) {
-        trace <- which(indices[[1]] <= cumsum(vapply(chart$source$traces, function(item) item$rowCount, integer(1))))[[1]]
-        field <- chart$source$traces[[trace]]$xField
-        if (!is.null(field)) {
-          column <- selected[[field]]
-          x <- if (is.list(column)) column[[1]] else column[1]
-        }
-      }
-      keys <- if (is.null(x)) NULL else {
-        word <- if (inherits(x, c("Date", "POSIXct"))) as.numeric(as.POSIXct(x, tz = "UTC")) * 1000 else x
-        number <- suppressWarnings(as.numeric(word))
-        list(number = number, numericWord = if (is.character(word) && !is.na(number) &&
-          identical(as.character(number), word)) number else NULL, text = as.character(word))
-      }
-      return(pick_value(list(kind = "point", isPicked = length(indices) > 0L,
-        row = if (length(indices) > 0L) lapply(selected, function(column) {
-          if (is.list(column)) column[[1]] else column[1]
-        }) else NULL, x = x),
-        category_keys = keys))
+      return(native_point_pick(chart, kept, pick))
     }
-    if (!is.null(pick) && pick %in% c("point", "points")) {
-      stop("A native pick must be 'x', 'y', 'xy' or, for ggplot2, 'color'. Use a Plotly chart for 'point' or 'points'.", call. = FALSE)
+    is_map_pick <- inherits(value, "ggplot") && inherits(value$coordinates, "CoordSf")
+    if (!is.null(pick) && pick %in% c("point", "points") && !is_map_pick) {
+      stop("A native point pick needs an sf map. Use a Plotly chart for other point picks.", call. = FALSE)
     }
     if (is.null(recorded[[1]])) {
       stop(paste0(chart_name, " takes a plot: draw one, as ", chart_name, "(plot(x, y)) does, or pass a ggplot."), call. = FALSE)
@@ -1575,6 +1596,13 @@
     # language.
     markup <- sub("<svg ", paste0("<svg role=\"graphics-document\" aria-roledescription=\"visualization\" ",
       chart_name_attributes(value, recorded, alt)), markup, fixed = TRUE)
+    if (is_map_pick && !is.null(pick) && pick %in% c("point", "points")) {
+      if (!is.null(drawn$error)) stop(drawn$error, call. = FALSE)
+      chart <- list(figure = list(kind = "svg", markup = markup, marks = drawn$marks),
+        rows = drawn$data, source = list(kind = "svg", rowCount = nrow(drawn$data), xField = names(drawn$data)[[1]]))
+      kept <- value_control("chartPick", list(pick = pick, label = label), chart = chart)
+      return(native_point_pick(chart, kept, pick))
+    }
     if (!is.null(drawn$error)) {
       error <- native_bounded_error(drawn$error)
       shown$chart <- list(figure = list(markup = markup, marksError = error), rows = list(error = error))
@@ -1590,6 +1618,41 @@
       return(native_range_pick(start))
     }
     invisible(NULL)
+  }
+
+  # @sideEffect Marks the chart as bound so the bridge publishes its captured rows and figure.
+  native_point_pick <- function(chart, kept, pick) {
+    shown$chart <- list(bound = TRUE)
+    parts <- unlist(lapply(kept$pick, function(part) {
+      if (identical(part$kind, "point")) return(list(part$point))
+      if (identical(part$kind, "points")) return(part$points)
+      list()
+    }), recursive = FALSE)
+    indices <- sort(unique(vapply(parts, function(point) as.integer(point$index) + 1L, integer(1))))
+    selected <- chart$rows[indices, , drop = FALSE]
+    row.names(selected) <- NULL
+    if (identical(pick, "points")) return(pick_value(list(kind = "points", rows = selected)))
+    x <- NULL
+    if (length(indices) > 0L) {
+      field <- if (identical(chart$source$kind, "svg")) chart$source$xField else {
+        trace <- which(indices[[1]] <= cumsum(vapply(chart$source$traces, function(item) item$rowCount, integer(1))))[[1]]
+        chart$source$traces[[trace]]$xField
+      }
+      if (!is.null(field)) {
+        column <- selected[[field]]
+        x <- if (is.list(column)) column[[1]] else column[1]
+      }
+    }
+    keys <- if (is.null(x)) NULL else {
+      word <- if (inherits(x, c("Date", "POSIXct"))) as.numeric(as.POSIXct(x, tz = "UTC")) * 1000 else x
+      number <- suppressWarnings(as.numeric(word))
+      list(number = number, numericWord = if (is.character(word) && !is.na(number) &&
+        identical(as.character(number), word)) number else NULL, text = as.character(word))
+    }
+    pick_value(list(kind = "point", isPicked = length(indices) > 0L,
+      row = if (length(indices) > 0L) lapply(selected, function(column) {
+        if (is.list(column)) column[[1]] else column[1]
+      }) else NULL, x = x), category_keys = keys)
   }
 
   plotly_js_version <- function() {

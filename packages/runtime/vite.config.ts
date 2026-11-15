@@ -82,7 +82,7 @@ export default defineConfig({
   // outside it could leave pages the cache takes for current.
   run: {tasks: {pages: {command: 'vp build'}}},
   root: SANDBOX_ROOT,
-  publicDir: false,
+  publicDir: '../vendor',
   build: {
     outDir: SANDBOX_DIR,
     emptyOutDir: true,

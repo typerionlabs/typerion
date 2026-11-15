@@ -5,6 +5,7 @@
  */
 
 import {findDataPathProblem} from '@typerionlabs/format/schemas';
+import {computeSha256} from '@typerionlabs/python/hash';
 
 import {
   describeLargeFile,
@@ -18,6 +19,7 @@ import {
   describeUnlistedFile,
   describeUnnamedFile
 } from '#/dataFileSentences.ts';
+import {BUILTIN_DATA_FILES} from '#/sandbox/builtinData.ts';
 import {STALL_MS} from '#/sandbox/moduleLoad.ts';
 import {wordUnreadRead} from '#/sandbox/urlReads.ts';
 import {PACKAGE_ORIGIN} from '#/schemas/messages.ts';
@@ -86,9 +88,8 @@ export type DataFiles = {
   /** @sideEffect Settles the read the host answered. */
   readonly answer: (message: Extract<HostMessage, {readonly type: 'data-file'}>) => void;
   /**
-   * Refuses a request for a path inside `data/` that reaches the page's `fetch`, as a package's own
-   * does, which would otherwise ask the sandbox's server. A listed file gets the package sentence, and
-   * any other path the sentence for a file the notebook lacks, also when the notebook has no files.
+   * Refuses notebook-file requests from packages. Built-in data without a locked override may reach
+   * the sandbox server.
    * @sideEffect Replaces `target.fetch`.
    */
   readonly guardFetch: (target: {fetch: typeof fetch}) => void;
@@ -152,8 +153,9 @@ export function createDataFiles(
     const listPaths = (): readonly string[] => Object.keys(files);
     const read = (written: string): Promise<Uint8Array<ArrayBuffer>> => {
       const path = normalizeDataPath(written);
-      const sha256 = Object.hasOwn(files, path) ? files[path] : undefined;
-      if (sha256 === undefined) {
+      const isBuiltin = !Object.hasOwn(files, path) && Object.hasOwn(BUILTIN_DATA_FILES, path);
+      const sha256 = isBuiltin ? BUILTIN_DATA_FILES[path] : files[path];
+      if (sha256 === undefined || (!isBuiltin && !Object.hasOwn(files, path))) {
         return Promise.reject(new Error(describeMissingFile(written, path, listPaths())));
       }
       const key = computeCacheKey(ROOT_OWNER, path, sha256);
@@ -161,7 +163,7 @@ export function createDataFiles(
       if (known !== undefined) {
         return known;
       }
-      const bytes = request(runId, path, sha256);
+      const bytes = isBuiltin ? readBuiltinFile(path, sha256, pageFetch) : request(runId, path, sha256);
       loaded.set(key, bytes);
       // A failed read asks again next time, since the cause, such as a reload, may have passed.
       bytes.catch(() => {
@@ -183,12 +185,15 @@ export function createDataFiles(
         return miscased;
       },
       readNamed: async source => {
-        const {named, miscased} = scanDataLiterals(source, files);
+        const available = {...BUILTIN_DATA_FILES, ...files};
+        const {named, miscased} = scanDataLiterals(source, available);
         if (miscased !== undefined) {
           throw new Error(miscased);
         }
         return {
-          listed: files,
+          listed: Object.fromEntries(
+            named.map(path => [path, available[path]]).concat(Object.entries(files))
+          ),
           named: await Promise.all(named.map(async path => ({path, bytes: await read(path)})))
         };
       },
@@ -235,6 +240,9 @@ export function createDataFiles(
           const path = normalizeDataPath(written);
           if (Object.hasOwn(state.files, path)) {
             return Promise.reject(new Error(describePackageFetch(path, readPackageCall(new Error().stack))));
+          }
+          if (Object.hasOwn(BUILTIN_DATA_FILES, path)) {
+            return wordUnreadRead(guarded.call(target, input, init), input);
           }
           return Promise.reject(new Error(describeMissingFile(written, path, Object.keys(state.files))));
         }
@@ -288,6 +296,23 @@ export function readPackageCall(stack: string | undefined): string | undefined {
   }
   const match = FRAME_FUNCTION.exec(caller);
   return match?.[1] ?? match?.[2];
+}
+
+/** @sideEffect Fetches built-in data from the sandbox and checks its pinned bytes. */
+async function readBuiltinFile(
+  path: string,
+  sha256: string,
+  pageFetch: typeof fetch
+): Promise<Uint8Array<ArrayBuffer>> {
+  const response = await pageFetch(`/${path}`, {credentials: 'omit', redirect: 'error'});
+  if (!response.ok) {
+    throw new Error(`Sandbox data ${path} did not load: ${response.status}.`);
+  }
+  const bytes = await response.arrayBuffer();
+  if ((await computeSha256(bytes, 'hex')) !== sha256) {
+    throw new Error(`Sandbox data ${path} does not match its pinned SHA-256.`);
+  }
+  return new Uint8Array(bytes);
 }
 
 function readFolderPath(url: URL): string | undefined {

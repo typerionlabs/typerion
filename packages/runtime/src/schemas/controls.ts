@@ -192,15 +192,22 @@ const nativeChartPickSchemas = [
       pick: v.picklist(['point', 'points']),
       label: v.optional(optionalLabelSchema)
     }),
-    source: v.strictObject({
-      kind: v.literal('plotly'),
-      traces: v.array(
-        v.strictObject({
-          rowCount: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
-          xField: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
-        })
-      )
-    })
+    source: v.variant('kind', [
+      v.strictObject({
+        kind: v.literal('plotly'),
+        traces: v.array(
+          v.strictObject({
+            rowCount: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+            xField: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
+          })
+        )
+      }),
+      v.strictObject({
+        kind: v.picklist(['svg', 'vega-lite']),
+        rowCount: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+        xField: v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))
+      })
+    ])
   })
 ] as const;
 

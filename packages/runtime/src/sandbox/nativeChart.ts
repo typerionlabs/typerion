@@ -4,6 +4,8 @@ import * as v from 'valibot';
 import type {ChartPickSource} from '#/sandbox/chartSelection.ts';
 import {createPlotlyPointIdentity} from '#/sandbox/display/plotlyPointIdentity.ts';
 import type {PlotlyPointIdentity} from '#/sandbox/display/plotlyPointIdentity.ts';
+import {readSpecRows} from '#/sandbox/display/specRows.ts';
+import {parseSpec} from '#/sandbox/display/vegaDisplay.ts';
 import {readTableColumns} from '#/sandbox/tableColumns.ts';
 import {computeTableData} from '#/sandbox/tables.ts';
 import type {NativeTable} from '#/sandbox/workerLane.ts';
@@ -92,11 +94,31 @@ export function readNativeChart(
  * Helpers.
  */
 
-function validateNativeFigure(call: NativeChartCall, display: FigureValue, rowCount: number): PointIdentity {
-  if (display.kind === 'plotly') {
+function validateNativeFigure(
+  call: NativeChartCall,
+  display: FigureValue,
+  rowCount: number
+): PointIdentity | undefined {
+  if (display.kind === 'plotly' && call.source.kind === 'plotly') {
     return validatePlotlySource(call.source, display.figureJson, rowCount);
   }
+  if (call.source.kind !== 'plotly' && display.kind === call.source.kind) {
+    validateProjectedSource(call.source.rowCount, rowCount, display);
+    return undefined;
+  }
   throw new TypeError('A native chart pick source must match its figure family.');
+}
+
+function validateProjectedSource(
+  sourceCount: number,
+  rowCount: number,
+  display: Extract<FigureValue, {readonly kind: 'svg' | 'vega-lite'}>
+): void {
+  const projectedCount =
+    display.kind === 'svg' ? display.marks?.length : readSpecRows(parseSpec(display.specJson))?.length;
+  if (projectedCount !== rowCount || sourceCount !== rowCount) {
+    throw new TypeError('A native pick needs one projected mark per complete backing row.');
+  }
 }
 
 function validatePlotlySource(source: PlotlySource, figureJson: string, rowCount: number): PointIdentity {
@@ -124,9 +146,23 @@ function createReadSource(
   call: NativeChartCall,
   rows: readonly Row[],
   columns: readonly ResultColumn[],
-  identity: PointIdentity
+  identity: PointIdentity | undefined
 ): ChartPickSource {
   const source = call.source;
+  if (source.kind !== 'plotly') {
+    if (!rows.every(row => Object.hasOwn(row, source.xField))) {
+      throw new TypeError("A native pick's x field must name a backing column.");
+    }
+    return {
+      kind: 'read',
+      axes: [],
+      rows,
+      readPointX: row => row[source.xField]
+    };
+  }
+  if (identity === undefined) {
+    throw new TypeError('A Plotly pick needs its original point identity.');
+  }
   if (!validatePointFields(source, rows)) {
     return {kind: 'read', axes: [], rows};
   }

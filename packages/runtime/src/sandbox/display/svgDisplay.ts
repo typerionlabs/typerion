@@ -108,11 +108,19 @@ function attachSvgPick(
   hover: ChartHover | undefined
 ): ChartPicking | undefined {
   const report = (parts: readonly ChartPickPart[]): void => picking.onPick(parts);
-  if (picking.binding.channels.includes('points')) {
+  const isSinglePoint = picking.binding.channels.includes('point');
+  if (isSinglePoint || picking.binding.channels.includes('points')) {
     if (hover === undefined) {
       return undefined;
     }
-    return attachPointPicking(root, readMarks, hover, report, 'many', picking.binding.axes);
+    return attachPointPicking(
+      root,
+      readMarks,
+      hover,
+      report,
+      isSinglePoint ? 'one' : 'many',
+      picking.binding.axes
+    );
   }
   if (display.pickMap === undefined) {
     throw new Error('An SVG chart picks along its axes only with a map of where they lie.');

@@ -111,6 +111,27 @@ describe('showSvg', () => {
     release?.();
   });
 
+  test('a single native shape pick reports its row index', () => {
+    const root = createRoot(roots);
+    const onPick = vi.fn();
+    const picking: FigurePicking = {
+      binding: {
+        controlId: 0,
+        bindingId: 'country',
+        channels: ['point'],
+        axes: [{kind: 'point', channel: 'point', title: 'Country'}]
+      },
+      readPick: () => [{kind: 'all'}],
+      onPick,
+      onReady: () => undefined
+    };
+    const release = showSvg(root, {kind: 'svg', markup: MARKUP, marks: MARKS}, picking);
+    root.dispatchEvent(new KeyboardEvent('keydown', {key: 'Home'}));
+    root.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', cancelable: true}));
+    expect(onPick).toHaveBeenCalledWith([{kind: 'point', point: {series: 0, index: 1}}]);
+    release?.();
+  });
+
   test('refuses a pick along axes that came without a map of where they lie', () => {
     const root = createRoot(roots);
     const binding = {

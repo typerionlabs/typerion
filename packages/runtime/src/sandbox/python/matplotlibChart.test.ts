@@ -564,6 +564,55 @@ __all__ = ['outcome']`
   );
 
   test(
+    'Altair country picks retain complete rows and rerun their native reader',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'world',
+          language: 'python',
+          source: `import json
+import altair as alt
+from typerion.view import chart
+with open('/data/countries-110m.json') as file:
+    topology = json.load(file)
+rows = [{'country': shape['properties']['name']} for shape in topology['objects']['countries']['geometries']]
+shapes = alt.UrlData('/data/countries-110m.json', format=alt.DataFormat(type='topojson', feature='countries'))
+figure = alt.Chart(alt.Data(values=rows)).transform_lookup(
+    lookup='country', from_=alt.LookupData(shapes, key='properties.name'), as_='shape',
+).mark_geoshape().encode(shape=alt.Shape('shape:G')).project(type='equalEarth')
+picked = chart(figure, pick='points')
+__all__ = ['picked']`
+        },
+        {
+          name: 'reader',
+          language: 'python',
+          source: `from cell.world import picked
+names = ','.join(str(row['country']) for row in picked.rows)
+__all__ = ['names']`
+        }
+      ]);
+      const result = readFinished(runtime, 'world');
+      if (result.display?.kind !== 'vega-lite') {
+        throw new Error('The Altair map did not publish a Vega-Lite figure.');
+      }
+      expect(result.display.data?.rowCount).toBe(177);
+      expect(readExport(readFinished(runtime, 'reader'), 'reader', 'names')).toBe('""');
+      const binding = result.controls.find(control => control.kind === 'chartPick');
+      if (binding?.kind !== 'chartPick') {
+        throw new Error('The Altair map has no pick binding.');
+      }
+      const moved = runtime.waitFor(message => readExport(message, 'reader', 'names') === '"Brazil"');
+      runtime.host.setControl('world', binding.id, {
+        bindingId: binding.bindingId,
+        pick: [{kind: 'points', points: [{series: 0, index: 29}]}]
+      });
+      await moved;
+    },
+    PYODIDE_PACKAGES_TEST_TIMEOUT_MS
+  );
+
+  test(
     'publishes real Altair inline and named data while preserving the authored chart',
     async () => {
       const runtime = startRuntime();

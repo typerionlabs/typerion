@@ -33,7 +33,6 @@ describe('computeSandboxPolicy', () => {
     const policy = computeSandboxPolicy('/display.html', {appOrigins: APP_ORIGINS});
 
     expect(policy).toContain("default-src 'none'");
-    expect(policy).toContain('connect-src https://cdn.jsdelivr.net;');
     expect(policy).not.toMatch(/img-src[^;]*(https?:|\*)/);
   });
 

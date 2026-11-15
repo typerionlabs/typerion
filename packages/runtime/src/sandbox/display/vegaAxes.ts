@@ -5,6 +5,7 @@
  * render records them.
  */
 
+import {BUILTIN_DATA_FILES} from '#/sandbox/builtinData.ts';
 import {parseSpec, useUtcForDays} from '#/sandbox/display/vegaDisplay.ts';
 import {
   readVegaEncoding,
@@ -78,7 +79,12 @@ export async function computeVegaAxes(
   const sanitize = async (uri: string): Promise<{href: string}> => {
     try {
       const url = new URL(uri, document.baseURI);
-      if (url.origin !== CHART_LIBRARY_ORIGIN || url.username !== '' || url.password !== '') {
+      const isBuiltin =
+        url.origin === location.origin &&
+        Object.hasOwn(BUILTIN_DATA_FILES, url.pathname.slice(1)) &&
+        url.search === '' &&
+        url.hash === '';
+      if ((!isBuiltin && url.origin !== CHART_LIBRARY_ORIGIN) || url.username !== '' || url.password !== '') {
         throw new Error('Chart data URL is outside the allowed origin.');
       }
       return {href: url.href};

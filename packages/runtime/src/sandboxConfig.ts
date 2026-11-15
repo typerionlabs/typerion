@@ -51,7 +51,7 @@ const RUNTIME_PAGE_POLICY = `${CELL_PAGE_POLICY} ${PACKAGE_ORIGIN}`;
 const DISPLAY_PAGE_POLICY = [
   "default-src 'none'",
   "script-src 'self' blob:",
-  `connect-src ${CHART_LIBRARY_ORIGIN}`,
+  `connect-src 'self' ${CHART_LIBRARY_ORIGIN}`,
   'img-src data: blob:',
   "font-src 'self'",
   "style-src 'self' 'unsafe-inline'",

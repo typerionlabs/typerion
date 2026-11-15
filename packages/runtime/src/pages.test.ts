@@ -33,6 +33,15 @@ describe('readSandboxFile under a given root', () => {
     expect(readSandboxFile('/runtime.html', ROOT)?.content.toString('utf8')).toBe('<p>runtime</p>');
   });
 
+  it('serves the built-in TopoJSON as JSON', () => {
+    const file = readSandboxFile('/data/countries-110m.json');
+    expect(file?.contentType).toBe('application/json; charset=utf-8');
+    const topology = JSON.parse(file?.content.toString('utf8') ?? '{}') as {
+      objects: {countries: {geometries: readonly unknown[]}};
+    };
+    expect(topology.objects.countries.geometries).toHaveLength(177);
+  });
+
   it('reads nothing outside the root through `..`', () => {
     expect(readSandboxFile('/../outside.html', ROOT)).toBeUndefined();
   });

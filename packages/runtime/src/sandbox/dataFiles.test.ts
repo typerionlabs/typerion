@@ -1,10 +1,12 @@
 import {afterEach, describe, expect, test, vi} from 'vite-plus/test';
 
+import {BUILTIN_DATA_FILES} from '#/sandbox/builtinData.ts';
 import {createDataFiles, describeUnopenedFile, readPackageCall} from '#/sandbox/dataFiles.ts';
 import type {DataFiles} from '#/sandbox/dataFiles.ts';
 import {STALL_MS} from '#/sandbox/moduleLoad.ts';
 import {RUNTIME_CHANNEL} from '#/schemas/messages.ts';
 import type {HostMessage, ReadDataFileMessage} from '#/schemas/messages.ts';
+import COUNTRIES from '#/vendor/data/countries-110m.json?raw';
 
 /*
  * Types.
@@ -35,6 +37,47 @@ afterEach(() => {
 });
 
 describe('createDataFiles', () => {
+  test('loads pinned built-in countries for cell fetch and native lanes without asking the host', async () => {
+    const page = vi.fn<typeof fetch>(() => Promise.resolve(new Response(COUNTRIES)));
+    const asked = vi.fn();
+    const files = createDataFiles(asked, page);
+    const scope = files.setRun(0, {});
+    const bytes = await scope.fetch('/data/countries-110m.json').then(response => response.text());
+    const named = await scope.readNamed("sf::st_read('/data/countries-110m.json')");
+    expect(bytes).toBe(COUNTRIES);
+    expect(named.listed).toEqual(BUILTIN_DATA_FILES);
+    expect(new TextDecoder().decode(named.named[0]?.bytes)).toBe(COUNTRIES);
+    expect(asked).not.toHaveBeenCalled();
+    expect(page).toHaveBeenCalledTimes(1);
+    const guarded = {fetch: page};
+    files.guardFetch(guarded);
+    expect(await guarded.fetch('/data/countries-110m.json').then(response => response.text())).toBe(
+      COUNTRIES
+    );
+    await expect(guarded.fetch('/data/private.json')).rejects.toThrow('no file');
+  });
+
+  test('a locked country file takes precedence over the built-in, including the package guard', async () => {
+    const page = vi.fn<typeof fetch>();
+    const {files, asked, lock} = createAnswering(page);
+    lock.current = {'data/countries-110m.json': STARS_SHA};
+    const scope = files.setRun(0, lock.current);
+    expect(await scope.fetch('/data/countries-110m.json').then(response => response.text())).toBe(STARS_TEXT);
+    expect(asked.map(request => request.path)).toEqual(['data/countries-110m.json']);
+    const guarded = {fetch: page};
+    files.guardFetch(guarded);
+    await expect(guarded.fetch('/data/countries-110m.json')).rejects.toThrow("can't read");
+    expect(page).not.toHaveBeenCalled();
+  });
+
+  test('refuses built-in bytes that do not match the map pin', async () => {
+    const files = createDataFiles(
+      () => undefined,
+      () => Promise.resolve(new Response('{}'))
+    );
+    await expect(files.setRun(0, {}).read('/data/countries-110m.json')).rejects.toThrow('pinned SHA-256');
+  });
+
   test('says each failure in its own sentence', async () => {
     const answers: Readonly<Record<string, Answer>> = {
       moved: {outcome: 'moved'},

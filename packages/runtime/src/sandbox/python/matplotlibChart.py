@@ -168,16 +168,18 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
     if not isinstance(zoom, bool):
         raise TypeError("chart's zoom must be True or False.")
     allowed_picks = ('x', 'y', 'xy', 'point', 'points') if is_plotly else ('x', 'y', 'xy', 'color')
+    if is_altair:
+        allowed_picks = ('point', 'points')
     if pick is not None and pick not in allowed_picks:
         if is_plotly:
             raise ValueError("A Plotly pick must be 'x', 'y', 'xy', 'point' or 'points'.")
+        if is_altair:
+            raise ValueError("An Altair pick must be 'point' or 'points'.")
         raise ValueError("A Matplotlib pick must be 'x', 'y', 'xy' or 'color'.")
     if label is not None and not isinstance(label, str):
         raise TypeError("A pick's label must be a string.")
     if pick is None and label is not None:
         raise ValueError("chart's label requires a pick.")
-    if pick is not None and is_altair:
-        raise ValueError("Altair charts do not support pick. Use chart(figure) without pick.")
     if is_altair:
         if zoom:
             raise ValueError('zoom=True is for Matplotlib figures. An Altair chart zooms with .interactive().')
@@ -185,6 +187,18 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
         if alt is not None:
             spec['description'] = alt
         display = {'kind': 'vega-lite', 'specJson': _chart_json.dumps(spec, allow_nan=False)}
+        if pick is not None:
+            rows = _altair_rows(spec)
+            if not rows:
+                raise ValueError('An Altair point pick needs inline data rows.')
+            field = next(iter(rows[0]))
+            converted = to_js(_for_js(rows, set()), create_pyproxies=False, dict_converter=js.Object.fromEntries)
+            start = _value_control('chartPick', {
+                'pick': pick, 'label': label, 'figure': display, 'rows': converted,
+                'source': {'kind': 'vega-lite', 'rowCount': len(rows), 'xField': field},
+            })
+            owner['face_kind'] = 'chart'
+            return _native_point_result(rows, [{'rowCount': len(rows), 'xField': field}], start, pick)
         _attach_chart_rows(owner, spec, display, _altair_rows)
         owner['display'] = display
         owner['face_kind'] = 'chart'
@@ -217,26 +231,7 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
             'source': {'kind': 'plotly', 'traces': traces},
         })
         owner['face_kind'] = 'chart'
-        parts = start['pick']
-        part = parts[0] if parts else {'kind': 'all'}
-        if pick == 'point':
-            point = part.get('point') if part.get('kind') == 'point' else None
-            index = point['index'] if point is not None and point.get('series') == 0 else None
-            row = rows[index] if index is not None and 0 <= index < len(rows) else None
-            offset = 0
-            x = None
-            if row is not None:
-                for trace in traces:
-                    offset += trace['rowCount']
-                    if index < offset:
-                        x = row.get(trace.get('xField'))
-                        break
-            return _new_pick({'kind': 'point', 'isPicked': row is not None, 'row': row, 'x': x})
-        points = part.get('points', []) if part.get('kind') == 'points' else []
-        indices = {point['index'] for point in points if point.get('series') == 0}
-        selected = [row for index, row in enumerate(rows) if index in indices]
-        _remember_table_columns(selected, start['columns'])
-        return _new_pick({'kind': 'points', 'rows': selected})
+        return _native_point_result(rows, traces, start, pick)
     axes = figure.get_axes()
     if zoom and any(axis.name != 'rectilinear' for axis in axes):
         raise ValueError('Only rectilinear 2D Matplotlib axes can zoom. Use chart(figure) for this figure.')
@@ -278,6 +273,30 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
     owner['display'] = display
     owner['face_kind'] = 'chart'
 
+
+
+def _native_point_result(rows, traces, start, pick):
+    """Read the broker's indices against this body's original rows."""
+    parts = start['pick']
+    part = parts[0] if parts else {'kind': 'all'}
+    if pick == 'point':
+        point = part.get('point') if part.get('kind') == 'point' else None
+        index = point['index'] if point is not None and point.get('series') == 0 else None
+        row = rows[index] if index is not None and 0 <= index < len(rows) else None
+        offset = 0
+        x = None
+        if row is not None:
+            for trace in traces:
+                offset += trace['rowCount']
+                if index < offset:
+                    x = row.get(trace.get('xField'))
+                    break
+        return _new_pick({'kind': 'point', 'isPicked': row is not None, 'row': row, 'x': x})
+    points = part.get('points', []) if part.get('kind') == 'points' else []
+    indices = {point['index'] for point in points if point.get('series') == 0}
+    selected = [row for index, row in enumerate(rows) if index in indices]
+    _remember_table_columns(selected, start['columns'])
+    return _new_pick({'kind': 'points', 'rows': selected})
 
 def redraw_chart(cell_name, generation, chart_id, limits=None):
     """Redraw a retained figure without evaluating its author's body.
