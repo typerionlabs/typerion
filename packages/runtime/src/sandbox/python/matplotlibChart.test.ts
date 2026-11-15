@@ -7,6 +7,7 @@ import type {CellResult, Runtime} from '#/runtimeHost.fixture.ts';
 import type {ChartMark, ChartRedraw} from '#/schemas/displays.ts';
 import {MAX_CHART_MARKS, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import type {TableQuery} from '#/schemas/tables.ts';
+import {CATEGORY_COLORS, SEQUENTIAL_COLORS} from '#/theme.ts';
 
 /*
  * Constants.
@@ -97,6 +98,35 @@ afterEach(() => {
 });
 
 describe('Matplotlib figures through the public Python runtime', () => {
+  test(
+    'page cycles theme default Matplotlib lines while authored cycles survive',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        plottedCell('defaults', 'ax.plot([1, 3, 2])\nax.plot([2, 1, 3])'),
+        {
+          name: 'authored',
+          language: 'python',
+          source: `import matplotlib.pyplot as plt
+from typerion.view import chart
+with plt.rc_context({'axes.prop_cycle': plt.cycler(color=['red', 'blue'])}):
+    figure, axes = plt.subplots()
+    axes.plot([1, 3, 2])
+    axes.plot([2, 1, 3])
+    chart(figure)`
+        }
+      ]);
+      const defaults = readSvgFigure(runtime, 'defaults').markup;
+      expect(defaults).toContain(`stroke: ${CATEGORY_COLORS[0]}`);
+      expect(defaults).toContain(`stroke: ${CATEGORY_COLORS[1]}`);
+      const authored = readSvgFigure(runtime, 'authored').markup;
+      expect(authored).toContain('stroke: #ff0000');
+      expect(authored).toContain('stroke: #0000ff');
+      expect(authored).not.toContain(CATEGORY_COLORS[0]);
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
   test.each([
     {kind: 'plot', method: 'plot', paint: 'color'},
     {kind: 'bar', method: 'bar', paint: 'color'},
@@ -630,6 +660,18 @@ import plotly.graph_objects as go
 `;
       await runAndWait(runtime, [
         {
+          name: 'defaults',
+          language: 'python',
+          packages,
+          source: imports + 'chart(go.Figure(go.Heatmap(z=[[1, 2], [3, 4]])))'
+        },
+        {
+          name: 'authored',
+          language: 'python',
+          packages,
+          source: imports + "chart(go.Figure(go.Heatmap(z=[[1, 2], [3, 4]], colorscale='Greys')))"
+        },
+        {
           name: 'picked-range',
           language: 'python',
           packages,
@@ -755,6 +797,31 @@ __all__ = ['initial']`
           packages,
           source: imports + `chart(go.Figure(go.Pie(labels=['A'], values=[1])), label='Choice')`
         }
+      ]);
+      const figures = ['defaults', 'authored'].map(name => {
+        const display = readFinished(runtime, name).display;
+        if (display?.kind !== 'plotly') {
+          throw new Error(`${name} did not publish a Plotly heatmap.`);
+        }
+        return JSON.parse(display.figureJson) as {
+          data: {colorscale?: [number, string][]}[];
+          layout: {template: {layout: {colorscale: {sequential: [number, string][]}}}};
+        };
+      });
+      expect(figures[0].layout.template.layout.colorscale.sequential.map(([, color]) => color)).toEqual(
+        SEQUENTIAL_COLORS
+      );
+      expect(figures[0].data[0].colorscale).toBeUndefined();
+      expect(figures[1].data[0].colorscale?.map(([, color]) => color)).toEqual([
+        'rgb(255,255,255)',
+        'rgb(240,240,240)',
+        'rgb(217,217,217)',
+        'rgb(189,189,189)',
+        'rgb(150,150,150)',
+        'rgb(115,115,115)',
+        'rgb(82,82,82)',
+        'rgb(37,37,37)',
+        'rgb(0,0,0)'
       ]);
       await expectPlotlyBacking(runtime);
       const ranged = readFinished(runtime, 'picked-range');

@@ -1,9 +1,11 @@
+import {PALETTE} from '@typerionlabs/ui/palette';
 import {describe, expect, test, vi} from 'vite-plus/test';
 import {userEvent} from 'vitest/browser';
 
 import {showPlotly} from '#/sandbox/display/plotlyDisplay.ts';
 import type {FigureInteractions} from '#/sandbox/display/vegaDisplay.ts';
 import type {FigureValue} from '#/schemas/displays.ts';
+import {SEQUENTIAL_COLORS} from '#/theme.ts';
 
 /*
  * Constants.
@@ -19,6 +21,76 @@ const INTERACTIONS: FigureInteractions = {
  */
 
 describe('Plotly display', () => {
+  test.each(['light', 'dark'] as const)(
+    'heatmaps inherit page inks and sequential colors in %s without replacing explicit colors',
+    async theme => {
+      const root = createRoot();
+      root.style.color = PALETTE[theme].text;
+      const drawing = await showPlotly(
+        root,
+        {
+          kind: 'plotly',
+          plotlyVersion: '4.1.1',
+          figureJson: JSON.stringify({
+            data: [
+              {
+                type: 'heatmap',
+                z: [
+                  [1, 2],
+                  [3, 4]
+                ],
+                showscale: false
+              },
+              {
+                type: 'heatmap',
+                z: [
+                  [4, 3],
+                  [2, 1]
+                ],
+                colorscale: [
+                  [0, 'white'],
+                  [1, 'black']
+                ],
+                showscale: false
+              }
+            ],
+            layout: {height: 300, title: {text: 'Heat'}}
+          })
+        },
+        theme,
+        () => true,
+        INTERACTIONS
+      );
+      if (drawing === undefined) {
+        throw new Error('The heatmaps did not draw.');
+      }
+      try {
+        const graph = root.querySelector('.js-plotly-plot') as unknown as {
+          _fullData: {colorscale: [number, string][]}[];
+          _fullLayout: {paper_bgcolor: string; plot_bgcolor: string};
+        };
+        expect(graph._fullData[0].colorscale.map(([, color]) => color)).toEqual(SEQUENTIAL_COLORS);
+        expect(graph._fullData[1].colorscale).toEqual([
+          [0, 'white'],
+          [1, 'black']
+        ]);
+        expect(graph._fullLayout.paper_bgcolor).toBe('transparent');
+        expect(graph._fullLayout.plot_bgcolor).toBe('transparent');
+        const title = root.querySelector('.gtitle');
+        if (title === null) {
+          throw new Error('The heatmap lost its title.');
+        }
+        const normalized = document.createElement('span');
+        normalized.style.color = PALETTE[theme].text;
+        root.append(normalized);
+        expect(getComputedStyle(title).fill).toBe(getComputedStyle(normalized).color);
+      } finally {
+        drawing.release();
+        root.remove();
+      }
+    }
+  );
+
   test('Escape clears an axis range and a retired graph stops handling keys', async () => {
     const root = createRoot();
     const onPick = vi.fn();

@@ -21,6 +21,7 @@ import {describeUnreadUrl} from '#/sandbox/urlReads.ts';
 import type {ChartMark} from '#/schemas/displays.ts';
 import {MAX_CHART_MARKS, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import type {RunCell, RuntimeMessage} from '#/schemas/messages.ts';
+import {CATEGORY_COLORS} from '#/theme.ts';
 
 /*
  * Types.
@@ -1505,21 +1506,46 @@ typerion::chart(ggplot(data, aes(Kind, High)) + geom_violin(width = 0.6) +
   );
 
   test(
-    "draw a ggplot in the page's colors, its black as the page's ink",
+    'ggplot and lattice theme defaults while preserving authored themes and colors',
     async () => {
+      const point = 'ggplot(data.frame(day = 1:3, rain = c(3, 1, 4)), aes(day, rain)) + geom_point()';
       const {results} = await runShared([
+        {name: 'gg', language: 'r', source: `library(ggplot2)\ntyperion::chart(${point})`},
         {
-          name: 'gg',
+          name: 'own-theme',
+          language: 'r',
+          source: `library(ggplot2)\ntyperion::chart(${point} + theme_bw())`
+        },
+        {
+          name: 'own-color',
+          language: 'r',
+          source: `library(ggplot2)
+local({
+  previous <- GeomPoint$default_aes
+  on.exit(GeomPoint$default_aes <- previous)
+  update_geom_defaults("point", aes(colour = "red"))
+  typerion::chart(${point})
+})`
+        },
+        {name: 'lattice', language: 'r', source: 'typerion::chart(lattice::barchart(c(a = 1, b = 2)))'},
+        {
+          name: 'lattice-author',
           language: 'r',
           source:
-            'library(ggplot2)\ntyperion::chart(ggplot(data.frame(day = 1:3, rain = c(3, 1, 4)), aes(day, rain)) + geom_point() + labs(title = "Rain by day"))\n'
+            'typerion::chart(lattice::barchart(c(a = 1, b = 2), par.settings = list(plot.polygon = list(col = "red"))))'
         }
       ]);
       const svg = readChart(results, 'gg');
-
-      expect(svg).toContain('aria-label="Rain by day"');
-      expect(svg).toContain('fill="#4c78a8"');
+      expect(svg).toContain(`fill="${CATEGORY_COLORS[0]}"`);
       expect(svg).toContain('fill="currentColor"');
+      expect(svg).not.toContain('fill="#ffffff"');
+      expect(svg).not.toContain('fill="#ebebeb"');
+      expect(readChart(results, 'own-theme')).toContain('fill="#ffffff"');
+      expect(readChart(results, 'own-theme')).toContain(`fill="${CATEGORY_COLORS[0]}"`);
+      expect(readChart(results, 'own-color')).toContain('fill="#ff0000"');
+      expect(readChart(results, 'own-color')).not.toContain(CATEGORY_COLORS[0]);
+      expect(readChart(results, 'lattice')).toContain(CATEGORY_COLORS[0]);
+      expect(readChart(results, 'lattice-author')).toContain('#ff0000');
     },
     WEBR_PACKAGES_TIMEOUT_MS
   );

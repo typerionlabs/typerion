@@ -504,6 +504,7 @@ readouts, SQL replay and complete table assets remain outside this producer.
 ## Vega-Lite chart picks
 
 `chart(spec, {pick})` from `typerion:view` returns a signal. Omit the options to draw without a pick.
+An unplaced legend moves below a phone chart and back beside it when the frame widens.
 The modes preserve the authored pick shapes:
 
 - `x`, `y` and `color`: `isPicked`, `range`, `categories` and `contains(value)`.
@@ -578,6 +579,8 @@ Python cells use `from typerion.view import chart` and `chart(figure, alt='Trial
 Matplotlib `Figure`. A cell shows one figure. Ordinary `__all__` exports keep their Python object
 identity, and drawing a figure does not require `__all__`.
 
+Default series use the page's category palette. An authored `axes.prop_cycle` keeps its own colors.
+
 Bind a reader's axis choice with `picked = chart(figure, pick='x', label='Picked')`.
 The supported modes are `x`, `y`, `xy` and `color`. Omit `pick` to draw without a selection.
 The label defaults to a direct assignment's name. Picks expose `is_picked`, `range`,
@@ -642,6 +645,10 @@ points or bars. **Show data** keeps all projected rows, including real dates and
 A detail-limit refusal does not discard those rows. Unsupported native geometry still draws,
 with an explanation when its details or backing data cannot be read.
 
+ggplot2 and lattice use the page's category palette by default. ggplot2 draws without its own
+background so page inks work in light and dark. Authored themes, geom defaults and lattice
+`par.settings` keep their choices.
+
 ggplot2 boxes expose one summary row per group: Max, Q3, Median, Q1 and Min of the value axis.
 Max and Min are the drawn whisker ends, excluding outliers. Violins expose one span per group,
 not the density samples along their outlines. Keyboard details and **Show data** use these same
@@ -683,6 +690,11 @@ scrolling stays with the page. Hold Ctrl or ⌘ while scrolling, or use two fing
 chart. The shared details show native values, with keyboard navigation for flat marks and SVG shapes.
 Raw ggplots take the page theme before drawing. A preconverted `ggplotly` widget keeps its supplied
 trace colors and alpha, including its original default palette.
+
+Python Plotly Express assigns the page's category colors before creating traces. Heatmaps without
+an authored scale use the page's sequential palette. Explicit scales and templates keep their colors.
+An unplaced legend moves below a phone chart and back beside it when wide. Long titles wrap inside
+the chart below its mode bar, then unwrap when the frame widens.
 
 Scatter, 3D scatter, bar, pie and Sankey figures retain queryable **Show data** rows. Axis labels
 name plotted columns, series names distinguish multiple traces, and Sankey links name their ends.

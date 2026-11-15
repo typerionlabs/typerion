@@ -1,7 +1,7 @@
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
-import {choosePreview, gotoHydrated} from './page.fixture.ts';
+import {choosePreview, gotoHydrated, openNotebookText} from './page.fixture.ts';
 
 /*
  * Constants.
@@ -12,6 +12,28 @@ const EDIT_PATH = /\/drafts\/[a-z2-7]+\/edit$/;
 const CHART_LOAD_MS = 60_000;
 
 const ROWS = ['Left A', 'Left B', 'Right C', 'Right A', 'Right D'] as const;
+const PHONE = {width: 390, height: 844};
+const WIDE = {width: 1280, height: 900};
+
+const RESPONSIVE_NOTEBOOK = `---
+typerion: 1
+title: Responsive legend
+---
+
+\`\`\`ts {#chart}
+import {chart} from 'typerion:view';
+chart({
+  $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
+  data: {values: [{year: 2024, total: 2, method: 'Transit'}, {year: 2025, total: 3, method: 'Imaging'}]},
+  mark: 'point',
+  encoding: {
+    x: {field: 'year', type: 'ordinal', title: 'Year'},
+    y: {field: 'total', type: 'quantitative'},
+    color: {field: 'method', type: 'nominal', title: 'Method'}
+  }
+});
+\`\`\`
+`;
 
 // Each view's legend lists only its own categories, colors the shared A differently, and hides D.
 const NOTEBOOK_TEXT = `---
@@ -66,6 +88,33 @@ table(rows.filter(row => chosen.get().contains(row.group)).map(row => ({name: ro
 /*
  * Tests.
  */
+
+test('a Vega legend moves under a phone chart and back beside a wide chart without overflow', async ({
+  page
+}) => {
+  await page.setViewportSize(PHONE);
+  await openNotebookText(page, 'responsive-legend.typerion.md', RESPONSIVE_NOTEBOOK);
+  await page.getByRole('button', {name: 'Run cell chart', exact: true}).click();
+  await choosePreview(page);
+  const chart = page.frameLocator('iframe[title="Figure of cell chart"]');
+  const legend = chart.getByText('Method', {exact: true});
+  const axis = chart.getByText('Year', {exact: true});
+  await expect(legend).toBeVisible({timeout: CHART_LOAD_MS});
+  const readSide = async (): Promise<string> => {
+    const legendBox = await legend.boundingBox();
+    const axisBox = await axis.boundingBox();
+    if (legendBox === null || axisBox === null) {
+      throw new Error('The chart lost its legend or axis title.');
+    }
+    return legendBox.y > axisBox.y ? 'under' : 'beside';
+  };
+  await expect.poll(readSide).toBe('under');
+  await expect
+    .poll(() => chart.locator('body').evaluate(body => body.scrollWidth <= body.clientWidth))
+    .toBe(true);
+  await page.setViewportSize(WIDE);
+  await expect.poll(readSide).toBe('beside');
+});
 
 test('a category in either of two independent legends is picked by value in both views', async ({
   page

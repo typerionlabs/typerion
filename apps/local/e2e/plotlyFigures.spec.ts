@@ -3,7 +3,7 @@ import {writeFile} from 'node:fs/promises';
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
-import {openNotebookText} from './page.fixture.ts';
+import {choosePreview, openNotebookText} from './page.fixture.ts';
 
 /*
  * Types.
@@ -26,6 +26,9 @@ type ExpressFigure = 'express-default' | 'express-author' | 'scale-default' | 's
 const LOAD_MS = 180_000;
 const PAINT_MS = 60_000;
 const MIN_RED_PIXELS = 40;
+const LONG_TITLE = "Seattle's rain against its high, each day of 2025 by kind";
+const PHONE = {width: 390, height: 844};
+const WIDE = {width: 1440, height: 1000};
 const NOTEBOOK = `---
 typerion: 1
 title: Plotly figures
@@ -164,6 +167,63 @@ plotly = { version = "7.1.0", sha256 = "dbb7fa18afce40d0a8e80d1bf162eceb3faa0ce5
 /*
  * Tests.
  */
+
+test('a Plotly title wraps below the mode bar and its legend moves under the phone chart and back', async ({
+  page
+}) => {
+  test.setTimeout(2 * LOAD_MS);
+  await page.setViewportSize(PHONE);
+  await openNotebookText(
+    page,
+    'responsive-plotly.typerion.md',
+    NOTEBOOK.replace(
+      "color='kind'), alt='Default Express colors'",
+      `color='kind', title=${JSON.stringify(LONG_TITLE)})`
+    )
+  );
+  await runCell(page, 'express-default');
+  await choosePreview(page);
+  const chart = page.frameLocator('iframe[title="Figure of cell express-default"]').locator('[data-display]');
+  const title = chart.locator('.gtitle');
+  await expect(title).toContainText('Seattle', {timeout: LOAD_MS});
+  await expect.poll(() => title.locator('tspan.line').count()).toBeGreaterThan(1);
+  const box = await chart.boundingBox();
+  const modeBar = await chart.locator('.modebar').boundingBox();
+  if (box === null || modeBar === null) {
+    throw new Error('The chart or mode bar has no bounds.');
+  }
+  for (const line of await title.locator('tspan.line').all()) {
+    const bounds = await line.boundingBox();
+    if (bounds === null) {
+      throw new Error('A wrapped title line has no bounds.');
+    }
+    expect(bounds.x).toBeGreaterThanOrEqual(box.x);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(box.x + box.width);
+    expect(bounds.y).toBeGreaterThanOrEqual(modeBar.y + modeBar.height);
+  }
+  const readLegendSide = (): Promise<string> =>
+    chart.locator('.js-plotly-plot').evaluate(plot => {
+      const native = plot as unknown as {_fullLayout: {legend: {orientation: string}}};
+      return native._fullLayout.legend.orientation;
+    });
+  await expect.poll(readLegendSide).toBe('h');
+  const plotBox = await chart.locator('.nsewdrag').boundingBox();
+  const legendBox = await chart.locator('.legend').boundingBox();
+  if (plotBox === null || legendBox === null) {
+    throw new Error('The chart lost its plot or legend.');
+  }
+  expect(legendBox.y).toBeGreaterThanOrEqual(plotBox.y + plotBox.height);
+  await page.setViewportSize(WIDE);
+  await expect(title.locator('tspan.line')).toHaveCount(0);
+  await expect(title).toHaveText(LONG_TITLE);
+  await expect.poll(readLegendSide).toBe('v');
+  const widePlot = await chart.locator('.nsewdrag').boundingBox();
+  const wideLegend = await chart.locator('.legend').boundingBox();
+  if (widePlot === null || wideLegend === null) {
+    throw new Error('The wide chart lost its plot or legend.');
+  }
+  expect(wideLegend.x).toBeGreaterThanOrEqual(widePlot.x + widePlot.width);
+});
 
 test('native Python and R Plotly figures paint under display CSP and retain their data', async ({
   page
