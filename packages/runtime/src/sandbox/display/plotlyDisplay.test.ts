@@ -19,6 +19,51 @@ const INTERACTIONS: FigureInteractions = {
  */
 
 describe('Plotly display', () => {
+  test('Escape clears an axis range and a retired graph stops handling keys', async () => {
+    const root = createRoot();
+    const onPick = vi.fn();
+    const drawing = await showPlotly(
+      root,
+      {
+        kind: 'plotly',
+        plotlyVersion: '4.1.1',
+        figureJson: JSON.stringify({data: [{x: [0, 100], y: [0, 100]}], layout: {height: 300}})
+      },
+      'light',
+      () => true,
+      {
+        ...INTERACTIONS,
+        picking: {
+          binding: {
+            controlId: 0,
+            bindingId: 'range',
+            channels: ['x'],
+            axes: [{channel: 'x', kind: 'number', title: 'Distance', extent: [0, 100]}]
+          },
+          readPick: () => [{kind: 'range', range: [20, 60]}],
+          onPick,
+          onReady: show => show([{kind: 'range', range: [20, 60]}])
+        }
+      }
+    );
+    if (drawing === undefined) {
+      throw new Error('The axis chart did not draw.');
+    }
+    try {
+      await userEvent.click(root);
+      onPick.mockClear();
+      await userEvent.keyboard('{Escape}');
+      expect(onPick).toHaveBeenLastCalledWith([{kind: 'all'}]);
+      drawing.release();
+      onPick.mockClear();
+      root.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+      expect(onPick).not.toHaveBeenCalled();
+    } finally {
+      drawing.release();
+      root.remove();
+    }
+  });
+
   test('releasing one graph leaves another graph and its keyboard details usable', async () => {
     const firstRoot = createRoot();
     const secondRoot = createRoot();

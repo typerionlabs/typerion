@@ -198,7 +198,11 @@ function readControlCall(bridge: RWorkerEnvironment): NativeValueControl & {read
 }
 
 function readChartSource(bridge: RWorkerEnvironment, kind: unknown, options: unknown) {
-  if (kind !== 'chartPick' || Object.hasOwn(options as object, 'axes')) {
+  if (
+    kind !== 'chartPick' ||
+    Object.hasOwn(options as object, 'axes') ||
+    Object.hasOwn(options as object, 'plotly')
+  ) {
     return {};
   }
   return {source: readDecoded(bridge.get('chart_source').toJs(), 'chart source')};

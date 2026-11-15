@@ -92,6 +92,40 @@ const files: {locks: Readonly<Record<LockName, Readonly<Record<string, string>>>
 // Each test downloads webR from its CDN, or reads it from the browser's cache, so these need the network.
 describe('R cells, with webR live from its CDN', () => {
   test(
+    'Plotly date range picks keep native dates through reader changes',
+    async () => {
+      const {runtime, results} = await runShared([
+        {
+          name: 'date-range',
+          language: 'r',
+          source: `library(plotly)
+days <- as.Date("2025-01-01") + 0:9
+picked <- typerion::chart(plot_ly(x = days, y = 0:9, type = "scatter", mode = "lines"), pick = "x")
+stopifnot(inherits(picked$range, "Date"), picked$contains(days[5]))
+#' @export
+ends <- paste(picked$range, collapse = ",")`
+        }
+      ]);
+      expect(readExports(results[0])).toContainEqual(['ends', '"2025-01-01,2025-01-10"']);
+      const display = readPlotlyDisplay(results, 'date-range');
+      const binding = readMixedBinding(display);
+      expect(binding.axes).toMatchObject([{kind: 'time', isDays: true}]);
+      const moved = runtime.waitFor(
+        message =>
+          message.type === 'cell-finished' &&
+          message.name === 'date-range' &&
+          readExport(message, 'date-range', 'ends') === '"2025-01-03,2025-01-07"'
+      );
+      runtime.host.setControl('date-range', binding.controlId, {
+        bindingId: binding.bindingId,
+        pick: [{kind: 'range', range: [Date.UTC(2025, 0, 3), Date.UTC(2025, 0, 7)]}]
+      });
+      await moved;
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
     'native bound picks project histogram bins and shared ggplot and lattice panels',
     async () => {
       const {runtime, results} = await runShared([

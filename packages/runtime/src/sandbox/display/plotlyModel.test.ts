@@ -2,6 +2,7 @@ import {describe, expect, test} from 'vite-plus/test';
 
 import {
   checkMovesLegendUnder,
+  computePlotlyAxes,
   computePlotlyLayoutInPage,
   computePlotlyLayout,
   computePlotlyName,
@@ -31,6 +32,31 @@ const look: ChartLook = {
  */
 
 describe('Plotly figure model', () => {
+  test('axis picks read typed arrays, template titles and date words without including other subplots', () => {
+    const bytes = new Float64Array([2, 8]);
+    const bdata = btoa(String.fromCharCode(...new Uint8Array(bytes.buffer)));
+    expect(
+      computePlotlyAxes(
+        [
+          {x: {dtype: 'f8', bdata}, y: ['2025-01-01', '2025-01-03']},
+          {x: [-100, 100], xaxis: 'x2'}
+        ],
+        {template: {layout: {xaxis: {title: {text: 'Distance'}}}}},
+        ['x', 'y']
+      )
+    ).toEqual([
+      {channel: 'x', kind: 'number', title: 'Distance', extent: [2, 8]},
+      {
+        channel: 'y',
+        kind: 'time',
+        title: 'y',
+        extent: [Date.UTC(2025, 0, 1), Date.UTC(2025, 0, 3)],
+        isDays: true
+      }
+    ]);
+    expect(() => computePlotlyAxes([{type: 'pie', values: [1]}], {}, ['x'])).toThrow(TypeError);
+  });
+
   test('wraps at the available paper width while preserving authored title and margin options', () => {
     const title = {
       text: 'alpha beta',

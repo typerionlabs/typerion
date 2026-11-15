@@ -167,10 +167,10 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
         raise TypeError("chart's alt must be a string.")
     if not isinstance(zoom, bool):
         raise TypeError("chart's zoom must be True or False.")
-    allowed_picks = ('point', 'points') if is_plotly else ('x', 'y', 'xy')
+    allowed_picks = ('x', 'y', 'xy', 'point', 'points') if is_plotly else ('x', 'y', 'xy')
     if pick is not None and pick not in allowed_picks:
         if is_plotly:
-            raise ValueError("A Plotly pick must be 'point' or 'points'.")
+            raise ValueError("A Plotly pick must be 'x', 'y', 'xy', 'point' or 'points'.")
         raise ValueError("This native axis pick must be 'x', 'y' or 'xy'.")
     if label is not None and not isinstance(label, str):
         raise TypeError("A pick's label must be a string.")
@@ -201,6 +201,14 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
             owner['display'] = display
             owner['face_kind'] = 'chart'
             return
+        if pick in ('x', 'y', 'xy'):
+            start = _value_control('chartPick', {
+                'pick': pick, 'label': label, 'plotly': display['figureJson'],
+            })
+            _attach_chart_rows(owner, figure, display, _plotly_rows)
+            owner['display'] = display
+            owner['face_kind'] = 'chart'
+            return _new_pick(start)
         traces = []
         rows = _plotly_rows(figure, traces)
         converted = to_js(_for_js(rows, set()), create_pyproxies=False, dict_converter=js.Object.fromEntries)

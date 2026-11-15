@@ -574,6 +574,19 @@ import plotly.graph_objects as go
 `;
       await runAndWait(runtime, [
         {
+          name: 'picked-range',
+          language: 'python',
+          packages,
+          source:
+            imports +
+            `import numpy as np
+figure = go.Figure(go.Histogram(x=np.arange(100), xbins=dict(start=0, end=100, size=20)))
+selection = chart(figure, pick='x', label='Values')
+ends = list(selection.range)
+assert selection.contains(50)
+__all__ = ['ends']`
+        },
+        {
           name: 'pie',
           language: 'python',
           packages,
@@ -688,6 +701,23 @@ __all__ = ['initial']`
         }
       ]);
       await expectPlotlyBacking(runtime);
+      const ranged = readFinished(runtime, 'picked-range');
+      expect(readExport(ranged, 'picked-range', 'ends')).toBe('[0, 99]');
+      const rangeControl = ranged.controls.find(control => control.kind === 'chartPick');
+      if (rangeControl?.kind !== 'chartPick') {
+        throw new Error('The Plotly histogram has no axis pick.');
+      }
+      const movedRange = runtime.waitFor(
+        message =>
+          message.type === 'cell-finished' &&
+          message.name === 'picked-range' &&
+          readExport(message, 'picked-range', 'ends') === '[40, 60]'
+      );
+      runtime.host.setControl('picked-range', rangeControl.id, {
+        bindingId: rangeControl.bindingId,
+        pick: [{kind: 'range', range: [40, 60]}]
+      });
+      await movedRange;
       for (const [name, rows] of [
         [
           'picked-tree',

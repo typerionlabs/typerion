@@ -623,7 +623,7 @@ together with the SVG, never reuses the previous drawing's coordinates.
 
 The retained-axis API remains Matplotlib-only. Picks can be combined with `zoom=True`: every redraw
 updates the pick's coordinate map and keeps the selection drawn. Plotly and Altair figures refuse
-these native axis-pick options. JavaScript's raw `svg(markup)` has no retained zoom capability.
+`zoom=True`. JavaScript's raw `svg(markup)` has no retained zoom capability.
 
 ## Altair charts
 
@@ -676,6 +676,10 @@ trace colors and alpha, including its original default palette.
 Scatter, 3D scatter, bar, pie and Sankey figures retain queryable **Show data** rows. Axis labels
 name plotted columns, series names distinguish multiple traces, and Sankey links name their ends.
 An unsupported data representation leaves the figure visible and reports why data is unavailable.
+Use `pick='x'`, `'y'` or `'xy'` in Python, or `pick = "x"`, `"y"` or `"xy"` in R, for an
+axis selection. Both languages expose the same ranges, categories and `contains` predicate as
+native SVG charts. Date ranges keep native dates, and histogram drags take whole bins.
+Escape clears the focused chart's selection. On a phone, hold before dragging to brush.
 Use `chart(figure, pick='point', label='Place')` in Python or
 `typerion::chart(widget, pick = "points", label = "Places")` in R to read selected marks.
 `point` returns one row and its x value. `points` returns selected rows in original input order,

@@ -19,6 +19,45 @@ figure.update_layout(dragmode='lasso')
 picked = chart(figure, pick='points', label='Days')
 __all__ = ['picked']`;
 
+const RANGE_CHARTS = [
+  {
+    name: 'histogram-python',
+    language: 'python',
+    source: `from typerion.view import chart
+import plotly.graph_objects as go
+picked = chart(go.Figure(go.Histogram(x=list(range(100)), xbins=dict(start=0, end=100, size=20))), pick='x', label='Range')
+__all__ = ['picked']`,
+    isDate: false
+  },
+  {
+    name: 'histogram-r',
+    language: 'r',
+    source: `library(plotly)
+#' @export
+picked <- typerion::chart(plot_ly(x = 0:99, type = "histogram", xbins = list(start = 0, end = 100, size = 20)), pick = "x", label = "Range")`,
+    isDate: false
+  },
+  {
+    name: 'dates-python',
+    language: 'python',
+    source: `from typerion.view import chart
+from datetime import date, timedelta
+import plotly.graph_objects as go
+picked = chart(go.Figure(go.Scatter(x=[date(2025, 1, 1) + timedelta(days=i) for i in range(100)], y=list(range(100)))), pick='x', label='Range')
+__all__ = ['picked']`,
+    isDate: true
+  },
+  {
+    name: 'dates-r',
+    language: 'r',
+    source: `library(plotly)
+#' @export
+picked <- typerion::chart(plot_ly(x = as.Date("2025-01-01") + 0:99, y = 0:99, type = "scatter", mode = "lines"), pick = "x", label = "Range")`,
+    isDate: true
+  }
+] as const;
+const HOLD_MS = 600;
+
 const NOTEBOOK = `---
 typerion: 1
 title: Authored Plotly picks
@@ -95,13 +134,13 @@ table([{'trees result': value}])
 ${PLOTLY_LOCK}
 `;
 
-test.beforeEach(async ({page}) => {
+test.beforeEach(({page}) => {
   page.setDefaultTimeout(RERUN_MS);
-  await openNotebookText(page, 'plotly-picks.typerion.md', NOTEBOOK);
 });
 
 test('a multi-trace lasso retains dates, queryable rows and fresh-body ownership', async ({page}) => {
   test.setTimeout(2 * LOAD_MS);
+  await openNotebookText(page, 'plotly-picks.typerion.md', NOTEBOOK);
 
   await run(page, 'scatter');
   const scatter = figure(page, 'scatter');
@@ -160,6 +199,7 @@ test('R pie picks preserve input identities after slice sorting and clear to typ
   page
 }) => {
   test.setTimeout(2 * LOAD_MS);
+  await openNotebookText(page, 'plotly-picks.typerion.md', NOTEBOOK);
 
   await run(page, 'pie');
   const pie = figure(page, 'pie');
@@ -180,6 +220,7 @@ test('R pie picks preserve input identities after slice sorting and clear to typ
 
 test('geographic points pick without external basemap assets', async ({page}) => {
   test.setTimeout(2 * LOAD_MS);
+  await openNotebookText(page, 'plotly-picks.typerion.md', NOTEBOOK);
 
   await run(page, 'geo');
   const geo = figure(page, 'geo');
@@ -196,6 +237,7 @@ test('geographic points pick without external basemap assets', async ({page}) =>
 
 test('treemap regions support both one-row and multi-row picks', async ({page}) => {
   test.setTimeout(2 * LOAD_MS);
+  await openNotebookText(page, 'plotly-picks.typerion.md', NOTEBOOK);
 
   await run(page, 'tree');
   const tree = figure(page, 'tree');
@@ -233,6 +275,61 @@ test('treemap regions support both one-row and multi-row picks', async ({page}) 
   await expect(treesResult).toHaveText('empty', {timeout: RERUN_MS});
 });
 
+for (const chart of RANGE_CHARTS) {
+  test(`${chart.name} range dragging updates its typed reader and clears with Escape`, async ({
+    page,
+    isMobile
+  }) => {
+    test.setTimeout(2 * LOAD_MS);
+    await openNotebookText(
+      page,
+      'plotly-range.typerion.md',
+      `---
+typerion: 1
+title: Plotly ranges
+---
+
+\`\`\`${chart.language} {#range}
+${chart.source}
+\`\`\`
+
+\`\`\`${chart.language} {#reader}
+${
+  chart.language === 'python'
+    ? `from cell.range import picked
+from typerion.view import table
+value = ','.join(str(end) for end in picked.range) if picked.is_picked else 'all'
+table([{'range result': value}])`
+    : `picked <- cell.range::picked
+value <- if (picked$is_picked) paste(picked$range, collapse = ",") else "all"
+typerion::table(data.frame(\`range result\` = value, check.names = FALSE))`
+}
+\`\`\`
+
+${PLOTLY_LOCK}`
+    );
+    await run(page, 'reader');
+    const frame = figure(page, 'range');
+    await expect(frame.locator('.nsewdrag')).toBeVisible({timeout: LOAD_MS});
+    const readout = result(page, 'range result');
+    await expect(readout).toHaveText('all', {timeout: LOAD_MS});
+    await dragRange(page, isMobile ? 'touch' : 'mouse');
+    await expect(readout).not.toHaveText('all', {timeout: RERUN_MS});
+    const ends = (await readout.innerText()).split(',');
+    if (chart.isDate) {
+      expect(ends).toHaveLength(2);
+      expect(ends.every(end => /^2025-\d{2}-\d{2}$/.test(end))).toBe(true);
+      expect(Date.parse(ends[1]!) - Date.parse(ends[0]!)).toBeGreaterThan(10 * 86_400_000);
+    } else {
+      const values = ends.map(Number);
+      expect(values).toEqual([20, 60]);
+    }
+    await frame.locator('[data-display]').focus();
+    await page.keyboard.press('Escape');
+    await expect(readout).toHaveText('all', {timeout: RERUN_MS});
+  });
+}
+
 async function run(page: Page, name: string): Promise<void> {
   await page.getByRole('button', {name: `Run cell ${name}`, exact: true}).click();
 }
@@ -243,6 +340,42 @@ function figure(page: Page, name: string) {
 
 function result(page: Page, name: string) {
   return page.getByRole('table').filter({hasText: name}).getByRole('cell');
+}
+
+/** @sideEffect Brushes the native drag layer with a mouse or a held phone touch. */
+async function dragRange(page: Page, pointer: 'touch' | 'mouse'): Promise<void> {
+  const layer = figure(page, 'range').locator('.nsewdrag');
+  await layer.scrollIntoViewIfNeeded();
+  const box = await layer.boundingBox();
+  if (box === null) {
+    throw new Error('The Plotly range has no drag layer.');
+  }
+  const start = {x: box.x + box.width * 0.25, y: box.y + box.height * 0.4};
+  const end = {x: box.x + box.width * 0.55, y: box.y + box.height * 0.6};
+  if (pointer === 'touch') {
+    const session = await page.context().newCDPSession(page);
+    await session.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{...start, id: 0}]});
+    await page.waitForTimeout(HOLD_MS);
+    for (let step = 1; step <= 8; step++) {
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [
+          {
+            x: start.x + ((end.x - start.x) * step) / 8,
+            y: start.y + ((end.y - start.y) * step) / 8,
+            id: 0
+          }
+        ]
+      });
+    }
+    await session.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+    await session.detach();
+    return;
+  }
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, {steps: 8});
+  await page.mouse.up();
 }
 
 async function pickMark(page: Page, name: string, mark: Locator): Promise<void> {
@@ -267,6 +400,7 @@ async function lassoScatter(page: Page): Promise<void> {
   const scatter = figure(page, 'scatter');
   // Plotly's own lasso reports points from both traces, in original row order.
   await page.locator('iframe[title="Figure of cell scatter"]').scrollIntoViewIfNeeded();
+  await scatter.locator('.modebar-btn[data-attr="dragmode"][data-val="lasso"]').click();
   const area = await scatter.locator('.nsewdrag').boundingBox();
   if (area === null) {
     throw new Error('The scatter plot has no drag area.');

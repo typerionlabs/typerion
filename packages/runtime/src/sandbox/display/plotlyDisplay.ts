@@ -199,6 +199,17 @@ export async function showPlotly(
       if (points !== undefined) {
         controllers.push(points);
         disposers.push(() => points.dispose());
+      } else {
+        root.addEventListener(
+          'keydown',
+          event => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              picking.onPick(picking.binding.channels.map(() => ({kind: 'all'})));
+            }
+          },
+          {signal: listeners.signal}
+        );
       }
       picking.onReady(parts => {
         if (isReleased) {

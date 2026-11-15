@@ -1,5 +1,5 @@
 import {computeAxesName} from '#/sandbox/display/chartName.ts';
-import type {ChartPickChannel} from '#/schemas/chartPicks.ts';
+import type {ChartPickAxis, ChartPickChannel} from '#/schemas/chartPicks.ts';
 import {CATEGORY_COLORS, SEQUENTIAL_COLORS, STEP_COLORS} from '#/theme.ts';
 
 /*
@@ -90,6 +90,20 @@ const BASE64_DATA = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3
 const ZONE_PATTERN = /(Z|[+-]\d{2}:?\d{2})$/;
 const DAY_LENGTH = 'YYYY-MM-DD'.length;
 
+const DAY_MS = 86_400_000;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}(?:[ T].*)?$/;
+const FLAT_TRACES: ReadonlySet<string> = new Set([
+  'scatter',
+  'scattergl',
+  'bar',
+  'box',
+  'violin',
+  'histogram',
+  'heatmap',
+  'contour',
+  'funnel',
+  'waterfall'
+]);
 const SCENE_AXES = ['xaxis', 'yaxis', 'zaxis'] as const;
 
 /** The band at the top that Plotly's mode bar sits in, so it never covers the title. */
@@ -233,6 +247,80 @@ export function readDate(value: string): number {
     time = 'T00:00:00';
   }
   return Date.parse(`${written.replace(' ', 'T')}${time}Z`);
+}
+
+/** Reads native flat axes before a language returns its first pick. */
+export function computePlotlyAxes(
+  traces: readonly Readonly<Record<string, unknown>>[],
+  layout: PlotlyLayout,
+  channels: readonly unknown[]
+): readonly ChartPickAxis[] {
+  const authored = readAuthoredLayout(layout);
+  return channels.map(channel => {
+    if (channel !== 'x' && channel !== 'y') {
+      throw new TypeError("A Plotly axis pick must be 'x', 'y' or 'xy'. Use 'point' or 'points' for marks.");
+    }
+    const axis = readRecord(authored[`${channel}axis`]);
+    const values = traces.flatMap(trace => {
+      const traceType = typeof trace.type === 'string' ? trace.type : 'scatter';
+      if (!FLAT_TRACES.has(traceType) || (trace[`${channel}axis`] ?? channel) !== channel) {
+        return [];
+      }
+      return Array.from(decodeValues(trace[channel])).filter(
+        (value): value is number | string =>
+          (typeof value === 'number' && Number.isFinite(value)) || typeof value === 'string'
+      );
+    });
+    if (values.length === 0) {
+      throw new TypeError(`This Plotly chart has no ${channel} axis values. Use chart without pick.`);
+    }
+    const title = readAxisTitle(axis) ?? channel;
+    const kind = computePickAxisKind(axis.type, values);
+    if (kind === 'category') {
+      const categories =
+        axis.categoryorder === 'array' && Array.isArray(axis.categoryarray)
+          ? axis.categoryarray
+          : [...new Set(values)];
+      return {channel, kind, title, categories, isOrdered: false};
+    }
+    const numbers = values.map(value => {
+      if (kind === 'time' && typeof value === 'string') {
+        return readDate(value);
+      }
+      return Number(value);
+    });
+    const extent = computeExtent(numbers);
+    if (kind === 'time') {
+      const isDays = values.every(value =>
+        typeof value === 'number' ? value % DAY_MS === 0 : value.length === DAY_LENGTH
+      );
+      return {channel, kind, title, extent, isDays};
+    }
+    return {channel, kind, title, extent};
+  });
+}
+
+function computePickAxisKind(
+  type: unknown,
+  values: readonly (number | string)[]
+): 'category' | 'time' | 'number' {
+  if (type === 'category' || type === 'multicategory') {
+    return 'category';
+  }
+  if (type === 'date') {
+    return 'time';
+  }
+  if (type === 'linear' || type === 'log' || values.every(value => typeof value === 'number')) {
+    return 'number';
+  }
+  return values.every(value => typeof value === 'string' && DATE_PATTERN.test(value)) ? 'time' : 'category';
+}
+
+function computeExtent(values: readonly number[]): readonly [number, number] {
+  return values.reduce<readonly [number, number]>(
+    ([low, high], value) => [Math.min(low, value), Math.max(high, value)],
+    [Infinity, -Infinity]
+  );
 }
 
 /** Counts original trace rows, including inputs whose marks Plotly does not currently paint. */

@@ -1437,12 +1437,15 @@
       })
     })
     if (inherits(value, "plotly")) {
-      if (!is.null(pick) && !(pick %in% c("point", "points"))) {
-        stop("A Plotly pick must be 'point' or 'points'. Use a base R, ggplot or lattice chart for an axis pick.", call. = FALSE)
-      }
       if (is.null(pick)) {
         shown$chart <- plotly_figure(value, alt)
         return(invisible(NULL))
+      }
+      if (pick %in% c("x", "y", "xy")) {
+        figure <- plotly_figure(value, alt)
+        start <- value_control("chartPick", list(pick = pick, label = label, plotly = figure$figureJson))
+        shown$chart <- figure
+        return(native_range_pick(start))
       }
       chart <- plotly_pick_figure(value, alt)
       kept <- value_control("chartPick", list(pick = pick, label = label), chart = chart)
