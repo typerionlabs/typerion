@@ -92,6 +92,60 @@ const files: {locks: Readonly<Record<LockName, Readonly<Record<string, string>>>
 
 // Each test downloads webR from its CDN, or reads it from the browser's cache, so these need the network.
 describe('R cells, with webR live from its CDN', () => {
+  test.each([
+    {
+      name: 'scatter',
+      plot: 'ggplot(data.frame(Day = as.Date("2025-01-01") + 0:2, Value = c(3, 7, 5)), aes(Day, Value)) + geom_point()',
+      summary:
+        'paste(picked$is_picked, picked$row$Value, format(picked$x), picked$contains(as.Date("2025-01-02")))',
+      expected: '"TRUE 7 2025-01-02 TRUE"'
+    },
+    {
+      name: 'donut',
+      plot: 'ggplot(data.frame(Kind = c("A", "B", "C"), Value = c(3, 7, 5)), aes(2, Value, fill = Kind)) + geom_col() + coord_polar(theta = "y") + xlim(0.5, 2.5)',
+      summary: 'paste(picked$is_picked, picked$row$Value, picked$x, picked$contains("B"))',
+      expected: '"TRUE 7 B TRUE"'
+    }
+  ])(
+    'ggplot $name point picks retain native rows and x predicates',
+    async ({name, plot, summary, expected}) => {
+      const {runtime, results} = await runShared([
+        {
+          name,
+          language: 'r',
+          source: `library(ggplot2)
+#' @export
+picked <- typerion::chart(${plot}, pick = "point")`
+        },
+        {
+          name: 'reader',
+          language: 'r',
+          source: `picked <- cell.${name}::picked
+#' @export
+summary <- ${summary}`
+        }
+      ]);
+      const display = readSvgDisplay(results, name);
+      expect(display.data?.rowCount).toBe(3);
+      expect(display.marks).toHaveLength(3);
+      const binding = display.pick;
+      if (binding === undefined) {
+        throw new Error('The native marks have no pick binding.');
+      }
+      const boundary = runtime.messages.length;
+      const moved = runtime.waitFor(
+        message => runtime.messages.indexOf(message) >= boundary && readCellResult(message)?.name === 'reader'
+      );
+      runtime.host.setControl(name, binding.controlId, {
+        bindingId: binding.bindingId,
+        pick: [{kind: 'point', point: {series: 0, index: 1}}]
+      });
+      const changed = await moved;
+      expect(readExport(changed, 'reader', 'summary')).toBe(expected);
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
+  );
+
   test(
     'sf country shapes retain their full rows through native point picks',
     async () => {

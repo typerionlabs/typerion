@@ -124,6 +124,64 @@ typerion::chart(ggplot(data.frame(group = rep(c("A", "B"), each = 15), value = r
  * Tests.
  */
 
+for (const geometry of ['scatter', 'donut'] as const) {
+  test(`ggplot ${geometry} point picks rerun a native reader and clear`, async ({page}, info) => {
+    test.setTimeout(LOAD_MS);
+    const plot =
+      geometry === 'scatter'
+        ? 'ggplot(data, aes(Kind, Value)) + geom_point(size = 5)'
+        : 'ggplot(data, aes(2, Value, fill = Kind)) + geom_col() + coord_polar(theta = "y") + xlim(0.5, 2.5)';
+    await openNotebookText(
+      page,
+      'native-points.typerion.md',
+      `---\ntyperion: 1\ntitle: Native points\n---\n
+\`\`\`r {#marks}
+library(ggplot2)
+data <- data.frame(Kind = c("A", "B", "C"), Value = c(3, 7, 5))
+#' @export
+picked <- typerion::chart(${plot}, pick = "point", label = "Picked")
+\`\`\`
+
+\`\`\`r {#reader}
+picked <- cell.marks::picked
+typerion::table(data.frame(value = if (picked$is_picked) picked$row$Value else 0))
+\`\`\`
+`
+    );
+    await page.getByRole('button', {name: 'Run cell reader', exact: true}).click();
+    const surface = page.frameLocator('iframe[title="Figure of cell marks"]').locator('[data-display]');
+    await expect(surface).toHaveAttribute('data-point-picking', '', {timeout: LOAD_MS});
+    const value = page.getByRole('table').filter({hasText: 'value'}).getByRole('cell');
+    await expect(value).toHaveText('0', {timeout: LOAD_MS});
+    await surface.focus();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(value).toHaveText('7', {timeout: DRAW_MS});
+    const ring = await surface.locator('[data-point-ring]:not([hidden])').boundingBox();
+    const box = await surface.boundingBox();
+    if (ring === null || box === null) {
+      throw new Error('The picked native mark has no visible ring.');
+    }
+    const position = {x: ring.x + ring.width / 2 - box.x, y: ring.y + ring.height / 2 - box.y};
+    if (info.project.use.hasTouch === true) {
+      await surface.tap({position});
+    } else {
+      await surface.click({position});
+    }
+    await expect(value).toHaveText('0', {timeout: DRAW_MS});
+    if (info.project.use.hasTouch === true) {
+      await surface.tap({position});
+    } else {
+      await surface.click({position});
+    }
+    await expect(value).toHaveText('7', {timeout: DRAW_MS});
+    await surface.focus();
+    await page.keyboard.press('Escape');
+    await expect(value).toHaveText('0', {timeout: DRAW_MS});
+  });
+}
+
 test('ggplot violin colors pick marks, legend entries and crossed groups', async ({page}) => {
   test.setTimeout(LOAD_MS);
   const frame = await runChart(page, {

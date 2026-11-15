@@ -993,7 +993,7 @@
       return(native_axis(built$layout$panel_params[[index]][[paste0(channel, "_range")]], channel))
     }
     side <- built$layout$panel_params[[index]][[channel]]
-    title <- label_text(value$labels[[channel]])
+    title <- label_text(built$plot$labels[[channel]])
     if (is.null(title)) title <- channel
     from <- side$continuous_range
     if (side$is_discrete()) {
@@ -1345,6 +1345,62 @@
     list(data = data, rows = rows, columnTypes = columns, marks = marks)
   }
 
+  # @sideEffect Reads the drawn polar panel to place each slice's pick inside its shape.
+  native_polar_drawn <- function(value, height) {
+    built <- ggplot2::ggplot_build(value)
+    if (length(built$data) != 1L || nrow(built$layout$layout) != 1L ||
+        !all(c("xmin", "xmax", "ymin", "ymax") %in% names(built$data[[1]]))) {
+      stop("A polar pick needs one bar layer in one panel. Use geom_col() with coord_polar().", call. = FALSE)
+    }
+    layer <- built$data[[1]]
+    count <- nrow(layer)
+    if (!count || count > read_native_chart_caps()$count) {
+      stop("This polar chart has no readable slices within the mark limit.", call. = FALSE)
+    }
+    params <- built$layout$panel_params[[1]]
+    at <- built$layout$coord$transform(data.frame(x = (layer$xmin + layer$xmax) / 2,
+      y = (layer$ymin + layer$ymax) / 2), params)
+    tree <- paste(utils::capture.output(print(grid::current.vpTree())), collapse = " ")
+    panels <- unique(regmatches(tree, gregexpr("panel[-.0-9]*[0-9]", tree))[[1]])
+    if (length(panels) != 1L) stop("This polar chart has no single drawn panel.", call. = FALSE)
+    grid::seekViewport(panels[[1]])
+    on.exit(grid::upViewport(0), add = TRUE)
+    corners <- grid::deviceLoc(grid::unit(c(0, 1), "npc"), grid::unit(c(0, 1), "npc"))
+    x <- as.numeric(corners$x) * points_per_inch
+    y <- round(height * points_per_inch) - as.numeric(corners$y) * points_per_inch
+    fill <- built$plot$scales$get_scales("fill")
+    categories <- if (is.null(fill) || !fill$is_discrete()) as.character(layer$group) else
+      as.character(fill$get_limits())[layer$group]
+    mapping <- value$layers[[1]]$mapping$fill
+    if (is.null(mapping)) mapping <- value$mapping$fill
+    field <- if (is.null(mapping)) NULL else rlang::as_label(mapping)
+    data <- value$layers[[1]]$data
+    if (!is.data.frame(data)) data <- value$data
+    found <- if (is.data.frame(data) && !is.null(field) && field %in% names(data) && nrow(data) == count)
+      lapply(categories, function(category) which(as.character(data[[field]]) == category)) else list()
+    if (length(found) == count && all(lengths(found) == 1L)) {
+      data <- data[unlist(found), , drop = FALSE]
+    } else {
+      field <- label_text(built$plot$labels$fill)
+      if (is.null(field)) field <- "fill"
+      size <- label_text(built$plot$labels$y)
+      if (is.null(size)) size <- "y"
+      data <- stats::setNames(data.frame(categories, layer$ymax - layer$ymin), c(field, size))
+    }
+    if (anyDuplicated(names(data))) stop("This polar chart's data has duplicate column names.", call. = FALSE)
+    rows <- lapply(seq_len(count), function(index) as.list(data[index, , drop = FALSE]))
+    marks <- lapply(seq_len(count), function(index) list(
+      x = x[1] + at$x[[index]] * diff(x), y = y[1] + at$y[[index]] * diff(y),
+      lines = unname(as.list(paste0(names(data), ": ", vapply(rows[[index]], as.character, character(1)))))))
+    columns <- lapply(names(data), function(name) {
+      column <- data[[name]]
+      type <- if (inherits(column, c("Date", "POSIXct"))) "date" else if (is.numeric(column)) "number" else
+        if (is.logical(column)) "boolean" else "text"
+      list(name = name, type = type, hasBlank = anyNA(column))
+    })
+    list(data = data, rows = rows, columnTypes = columns, marks = marks, xField = field)
+  }
+
   native_chart_drawn <- function(value, recorded, capture, height, channels = character()) {
     refusal <- "This chart's marks and data cannot be read for this plot."
     if (inherits(value, "recordedplot")) return(list(error = refusal))
@@ -1354,6 +1410,12 @@
           stop("A map picks shapes. Use pick = 'point' or 'points'.", call. = FALSE)
         }
         return(native_map_drawn(value, height))
+      }
+      if (inherits(value$coordinates, "CoordPolar")) {
+        if (length(channels) && !all(channels %in% c("point", "points"))) {
+          stop("A polar chart picks slices. Use pick = 'point' or 'points'.", call. = FALSE)
+        }
+        return(native_polar_drawn(value, height))
       }
       read <- native_ggplot_read(value, height)
       points <- native_ggplot_points(value, read)
@@ -1365,7 +1427,7 @@
       points <- native_base_points(recorded, read$axes)
     }
     result <- native_chart_data(read, points, refusal)
-    if (length(channels)) {
+    if (length(channels) && !all(channels %in% c("point", "points"))) {
       range <- if (identical(channels, "color")) native_legend_map(value, read) else native_range_map(read, channels, points)
       result$pickMap <- range$map
       result$axes <- range$axes
@@ -1581,9 +1643,10 @@
       kept <- value_control("chartPick", list(pick = pick, label = label), chart = chart)
       return(native_point_pick(chart, kept, pick))
     }
-    is_map_pick <- inherits(value, "ggplot") && inherits(value$coordinates, "CoordSf")
-    if (!is.null(pick) && pick %in% c("point", "points") && !is_map_pick) {
-      stop("A native point pick needs an sf map. Use a Plotly chart for other point picks.", call. = FALSE)
+    is_point_pick <- !is.null(pick) && pick %in% c("point", "points")
+    is_map <- inherits(value, "ggplot") && inherits(value$coordinates, "CoordSf")
+    if (is_point_pick && (!inherits(value, "ggplot") || (identical(pick, "points") && !is_map))) {
+      stop("Use a ggplot2 chart with pick = 'point', an sf map or Plotly for 'points', or pick = 'x', 'y' or 'xy' for this chart.", call. = FALSE)
     }
     if (is.null(recorded[[1]])) {
       stop(paste0(chart_name, " takes a plot: draw one, as ", chart_name, "(plot(x, y)) does, or pass a ggplot."), call. = FALSE)
@@ -1596,10 +1659,15 @@
     # language.
     markup <- sub("<svg ", paste0("<svg role=\"graphics-document\" aria-roledescription=\"visualization\" ",
       chart_name_attributes(value, recorded, alt)), markup, fixed = TRUE)
-    if (is_map_pick && !is.null(pick) && pick %in% c("point", "points")) {
+    if (is_point_pick) {
       if (!is.null(drawn$error)) stop(drawn$error, call. = FALSE)
+      if (!is.null(drawn$marksError)) stop(drawn$marksError, call. = FALSE)
+      if (is.null(drawn$data)) {
+        drawn$data <- do.call(rbind, lapply(drawn$rows, function(row) as.data.frame(row, check.names = FALSE)))
+      }
+      if (is.null(drawn$xField)) drawn$xField <- names(drawn$data)[[1]]
       chart <- list(figure = list(kind = "svg", markup = markup, marks = drawn$marks),
-        rows = drawn$data, source = list(kind = "svg", rowCount = nrow(drawn$data), xField = names(drawn$data)[[1]]))
+        rows = drawn$data, source = list(kind = "svg", rowCount = nrow(drawn$data), xField = drawn$xField))
       kept <- value_control("chartPick", list(pick = pick, label = label), chart = chart)
       return(native_point_pick(chart, kept, pick))
     }

@@ -712,6 +712,10 @@ Omit `pick` to draw only. `label` defaults to a direct assignment's name. The re
 `$is_picked`, `$range`, `$categories` and `$contains(values)`. An xy pick exposes `$x` and `$y`, and
 `$contains(x, y)` checks both axes. Date ranges retain their R date or time class.
 
+ggplot2 also accepts `pick = "point"` for one drawn mark. Its pick exposes `$is_picked`, `$row`,
+`$x` and `$contains(values)`, retaining native dates. Polar bars pick their slices instead of axes.
+A donut with one data row per slice keeps the complete row, and its fill category names `$x`.
+
 For ggplot2's discrete colour or fill groups, use `pick = "color"`. Native legend entries, mark
 clicks and category controls share the same choice. A drag across violins selects every group
 it crosses. Base R and lattice keep axis picks and explain how to use ggplot2 for a color pick.
