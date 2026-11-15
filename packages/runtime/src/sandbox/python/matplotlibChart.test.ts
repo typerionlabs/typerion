@@ -99,6 +99,55 @@ afterEach(() => {
 
 describe('Matplotlib figures through the public Python runtime', () => {
   test(
+    'Altair xy picks resolve aliased axes and combine native predicates',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'scatter',
+          language: 'python',
+          source: `import altair as alt
+from typerion.view import chart
+rows = [{'x': n, 'y': n} for n in [1, 5, 9]]
+picked = chart(alt.Chart(alt.Data(values=rows)).mark_point().encode(
+    x=alt.X('x:Q', scale=alt.Scale(domain=[0, 10])),
+    y=alt.Y('y:Q', scale=alt.Scale(domain=[0, 10])),
+), pick='xy')
+axis = picked.x
+__all__ = ['picked', 'axis']`
+        },
+        {
+          name: 'reader',
+          language: 'python',
+          source: `from cell.scatter import picked, axis
+summary = [list(axis.range), list(picked.y.range), picked.contains([1, 5, 9], [1, 5, 9])]
+__all__ = ['summary']`
+        }
+      ]);
+      expect(readExport(readFinished(runtime, 'reader'), 'reader', 'summary')).toBe(
+        '[[0, 10], [0, 10], [true, true, true]]'
+      );
+      const control = readFinished(runtime, 'scatter').controls.find(control => control.kind === 'chartPick');
+      if (control?.kind !== 'chartPick') {
+        throw new Error('The Altair scatter has no pick binding.');
+      }
+      const boundary = runtime.messages.length;
+      const moved = runtime.waitFor(
+        message => runtime.messages.indexOf(message) >= boundary && readCellResult(message)?.name === 'reader'
+      );
+      runtime.host.setControl('scatter', control.id, {
+        bindingId: control.bindingId,
+        pick: [
+          {kind: 'range', range: [0, 6]},
+          {kind: 'range', range: [4, 10]}
+        ]
+      });
+      expect(readExport(await moved, 'reader', 'summary')).toBe('[[0, 6], [4, 10], [false, true, false]]');
+    },
+    PYODIDE_PACKAGES_TEST_TIMEOUT_MS
+  );
+
+  test(
     'Altair y picks preserve category order and native membership',
     async () => {
       const runtime = startRuntime();

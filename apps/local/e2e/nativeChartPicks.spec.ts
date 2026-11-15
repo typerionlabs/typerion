@@ -146,6 +146,54 @@ typerion::chart(ggplot(data.frame(group = rep(c("A", "B"), each = 15), value = r
  * Tests.
  */
 
+test('Altair xy brushing reruns a native reader with both axes', async ({page}) => {
+  test.setTimeout(LOAD_MS);
+  await openNotebookText(
+    page,
+    'altair-xy.typerion.md',
+    `---\ntyperion: 1\ntitle: Altair xy\n---\n
+\`\`\`python {#scatter}
+import altair as alt
+from typerion.view import chart
+rows = [{'x': n, 'y': n} for n in [1, 5, 9]]
+picked = chart(alt.Chart(alt.Data(values=rows)).mark_point(size=80).encode(
+    x=alt.X('x:Q', scale=alt.Scale(domain=[0, 10])),
+    y=alt.Y('y:Q', scale=alt.Scale(domain=[0, 10])),
+).properties(width=300, height=180), pick='xy')
+__all__ = ['picked']
+\`\`\`
+
+\`\`\`python {#reader}
+from cell.scatter import picked
+from typerion.view import table
+table([{'count': sum(picked.contains([1, 5, 9], [1, 5, 9]))}])
+\`\`\`
+`
+  );
+  await page.getByRole('button', {name: 'Run cell reader', exact: true}).click();
+  const frame = page.frameLocator('iframe[title="Figure of cell scatter"]');
+  const surface = frame.locator('[data-display]');
+  await expect(surface).toHaveAttribute('data-picking', '', {timeout: LOAD_MS});
+  const count = page.getByRole('table').filter({hasText: 'count'}).getByRole('cell');
+  await expect(count).toHaveText('3', {timeout: LOAD_MS});
+  await surface.scrollIntoViewIfNeeded();
+  const mark = await frame.locator('.mark-symbol.role-mark path').nth(1).boundingBox();
+  if (mark === null) {
+    throw new Error('The middle scatter mark has no bounds.');
+  }
+  const x = mark.x + mark.width / 2;
+  const y = mark.y + mark.height / 2;
+  const inset = 8;
+  await page.mouse.move(x - inset, y - inset);
+  await page.mouse.down();
+  await page.mouse.move(x + inset, y + inset, {steps: 8});
+  await page.mouse.up();
+  await expect(count).toHaveText('1', {timeout: DRAW_MS});
+  await surface.focus();
+  await page.keyboard.press('Escape');
+  await expect(count).toHaveText('3', {timeout: DRAW_MS});
+});
+
 test('Altair y categories pick horizontal bars and clear', async ({page}) => {
   test.setTimeout(LOAD_MS);
   const frame = await runChart(page, {

@@ -666,6 +666,7 @@ Vega-Lite specification through the existing renderer, preserving authored confi
 Use Altair's `.interactive()` for its own zoom. `zoom=True` remains Matplotlib-only.
 Use `pick='x'` or `pick='y'` for number or date ranges, whole histogram bins, or categories on that axis.
 Its native pick exposes `is_picked`, `range`, `categories` and `contains(values)`.
+Use `pick='xy'` for both axes, with `x`, `y` and `contains(x, y)` on the returned pick.
 Vega resolves the actual scale before the cell publishes its pick to readers.
 Use `chart(figure, pick='point')` for one original row or `pick='points'` for several.
 The returned pick exposes `is_picked`, `row` and `x`, or `rows`, and reruns its readers.

@@ -170,12 +170,12 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
         raise TypeError("chart's zoom must be True or False.")
     allowed_picks = ('x', 'y', 'xy', 'point', 'points') if is_plotly else ('x', 'y', 'xy', 'color')
     if is_altair:
-        allowed_picks = ('x', 'y', 'point', 'points')
+        allowed_picks = ('x', 'y', 'xy', 'point', 'points')
     if pick is not None and pick not in allowed_picks:
         if is_plotly:
             raise ValueError("A Plotly pick must be 'x', 'y', 'xy', 'point' or 'points'.")
         if is_altair:
-            raise ValueError("An Altair pick must be 'x', 'y', 'point' or 'points'.")
+            raise ValueError("An Altair pick must be 'x', 'y', 'xy', 'point' or 'points'.")
         raise ValueError("A Matplotlib pick must be 'x', 'y', 'xy' or 'color'.")
     if label is not None and not isinstance(label, str):
         raise TypeError("A pick's label must be a string.")
@@ -189,7 +189,7 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
             spec['description'] = alt
         display = {'kind': 'vega-lite', 'specJson': _chart_json.dumps(spec, allow_nan=False)}
         if pick is not None:
-            if pick in ('x', 'y'):
+            if pick in ('x', 'y', 'xy'):
                 start = _value_control('chartPick', {
                     'pick': pick, 'label': label, 'specJson': display['specJson'],
                 })
