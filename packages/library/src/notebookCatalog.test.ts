@@ -46,6 +46,7 @@ describe('library notebooks', () => {
     expect(LIBRARY_SECTIONS).toEqual([
       {section: 'cells', heading: 'Cells'},
       {section: 'packages', heading: 'Packages'},
+      {section: 'chart-types', heading: 'Chart types'},
       {section: 'articles', heading: 'Articles'},
       {section: 'web', heading: 'Web'},
       {section: 'libraries', heading: 'Libraries'}
@@ -56,6 +57,7 @@ describe('library notebooks', () => {
       'cells notebook examples/sql-cells',
       'packages notebook examples/packages',
       'packages notebook examples/python-packages',
+      'chart-types notebook examples/maps',
       'articles notebook examples/stars',
       'articles notebook examples/orbits',
       'articles notebook examples/sailing',

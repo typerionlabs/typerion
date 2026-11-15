@@ -5,6 +5,7 @@ export const CATALOG_ADDRESSES = Object.freeze({
   sqlCells: Object.freeze({workspace: 'examples', name: 'sql-cells'}),
   packages: Object.freeze({workspace: 'examples', name: 'packages'}),
   pythonPackages: Object.freeze({workspace: 'examples', name: 'python-packages'}),
+  maps: Object.freeze({workspace: 'examples', name: 'maps'}),
   stars: Object.freeze({workspace: 'examples', name: 'stars'}),
   orbits: Object.freeze({workspace: 'examples', name: 'orbits'}),
   sailing: Object.freeze({workspace: 'examples', name: 'sailing'}),

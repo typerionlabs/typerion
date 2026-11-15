@@ -184,6 +184,8 @@ Its table selection and chart legend picks drive the cells below them.
 filters them with controls and a chart pick.
 `examples/python-packages` compares packages from Pyodide's distribution and PyPI, using pandas,
 humanize and PyYAML to summarize a year of weather.
+`examples/maps` draws country populations in Vega-Lite, Altair and ggplot2. Its SQL query combines
+selections from all three maps.
 
 `@typerionlabs/library/addresses` exports `LIBRARY_ADDRESSES`, immutable `{workspace, name}` pairs
 for every library notebook and constants set. This entry loads only address data, without constants

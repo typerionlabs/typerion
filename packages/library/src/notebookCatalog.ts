@@ -79,6 +79,15 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.maps,
+    section: 'chart-types',
+    title: 'Maps',
+    summary: "Each country's population on a map, in Vega-Lite, Altair and ggplot2, picked and queried.",
+    load: () => import('#/notebooks/maps.typerion.md?raw'),
+    build: () => import('#/builds/maps.build.json?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.stars,
     section: 'articles',
     title: 'The colors of stars',
