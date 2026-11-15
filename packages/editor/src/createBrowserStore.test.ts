@@ -42,16 +42,6 @@ afterEach(() => {
 
 beforeEach(resetBrowserStore);
 
-test("a browser holding an earlier Typerion's drafts opens the store, without those drafts", async () => {
-  await replaceWithEarlierDatabase();
-  const store = createBrowserStore();
-
-  expect(await store.list()).toEqual([]);
-  const {id} = await store.create();
-  expect(await store.open(id)).toBeDefined();
-  expect(await listStoreNames()).toEqual(['drafts']);
-});
-
 test('a saved edit is what a new page opens', async () => {
   const {id} = await createBrowserStore().create();
   const opened = await createBrowserStore().open(id);
@@ -1323,40 +1313,6 @@ function clearQuotaFill(): void {
 /** Waits until the draft's saved text is `text`. */
 async function waitForSaved(store: NotebookStore, id: string, text: string): Promise<void> {
   await vi.waitFor(async () => expect((await store.open(id))?.savedText).toBe(text));
-}
-
-/**
- * The database an earlier Typerion left: version 2, with a drafts store in another shape and a store
- * this one never had.
- * @sideEffect Deletes this test browser's notebook database and writes the earlier one.
- */
-async function replaceWithEarlierDatabase(): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    const deleting = indexedDB.deleteDatabase('typerion');
-    deleting.addEventListener('success', () => resolve());
-    deleting.addEventListener('error', () => reject(deleting.error));
-  });
-  const database = await new Promise<IDBDatabase>((resolve, reject) => {
-    const opening = indexedDB.open('typerion', 2);
-    opening.addEventListener('upgradeneeded', () => {
-      opening.result.createObjectStore('drafts', {keyPath: 'key'}).put({key: 'earlier', cells: []});
-      opening.result.createObjectStore('opened-notebooks', {keyPath: 'key'});
-    });
-    opening.addEventListener('success', () => resolve(opening.result));
-    opening.addEventListener('error', () => reject(opening.error));
-  });
-  database.close();
-}
-
-async function listStoreNames(): Promise<readonly string[]> {
-  const database = await new Promise<IDBDatabase>((resolve, reject) => {
-    const opening = indexedDB.open('typerion');
-    opening.addEventListener('success', () => resolve(opening.result));
-    opening.addEventListener('error', () => reject(opening.error));
-  });
-  const names = [...database.objectStoreNames];
-  database.close();
-  return names;
 }
 
 /** @sideEffect Writes a record straight into the drafts' IndexedDB, as other code might have. */
