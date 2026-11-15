@@ -771,6 +771,9 @@ never the cell's list of imports. Unknown names stay absent. Native package fail
 a load cause. An optional native identity that exceeds transport bounds is omitted without losing
 the cell's error or file controls.
 
+A failed npm import is reported at its cell with the registry's reason, including side-effect imports
+such as `import 'package-name'`.
+
 ## Captured notebook execution
 
 Hosts pass `RunDependencies` through `RuntimeHost.run(cells, moduleUrlByPackage, {dependencies})`.

@@ -13,7 +13,9 @@ const MISSING_MODULE_CODES: ReadonlySet<number> = new Set([
   // Cannot find module 'x' or its corresponding type declarations.
   2307,
   // This JSX tag requires the module path 'react/jsx-runtime' to exist.
-  2875
+  2875,
+  // Cannot find module or type declarations for a side-effect import.
+  2882
 ]);
 
 const MISSING_MODULE_PROBLEM_CODES: ReadonlySet<string> = new Set(

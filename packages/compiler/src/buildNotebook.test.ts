@@ -1570,6 +1570,42 @@ describe.shuffle('buildNotebook', () => {
 });
 
 describe('buildNotebook implicit packages', () => {
+  it('uses a hand pin made before any import for both execution and type checking', async () => {
+    const tools = await loadCompileTools({fetch: createFakeFetch(ESM_SH_RESPONSES)});
+    const idle = readFencedNotebook([
+      '```ts {#classes}\nexport const value = 1;\n```',
+      '```toml {.lock}\n[npm]\nclsx = "2.1.0"\n```'
+    ]);
+    const before = await buildNotebook(tools, idle, resolveNode);
+    expect(before.problems).toEqual([]);
+    expect(before.lockAdditions).toEqual({});
+    const imported: Notebook = {
+      ...idle,
+      cells: idle.cells.map(cell => ({
+        ...cell,
+        source: "import {clsx} from 'clsx';\nexport const value = clsx(1n);"
+      }))
+    };
+    const after = await buildNotebook(tools, imported, resolveNode);
+    expect(after.built?.moduleUrlByPackage.get('clsx')).toBe('https://esm.sh/clsx@2.1.0?target=es2022');
+    expect(after.problems).toMatchObject([{cell: 'classes', code: 'ts2345'}]);
+    expect(after.lockAdditions).toEqual({});
+  });
+
+  it('names an unresolved side-effect import at its cell and in the package failure list', async () => {
+    const tools = await loadCompileTools({fetch: createFakeFetch(ESM_SH_RESPONSES)});
+    const result = await buildNotebook(
+      tools,
+      readNotebook("import 'no-such-package-typerion-zz';"),
+      resolveNode
+    );
+    expect(result.problems).toMatchObject([{cell: 'cell-1', code: 'package-missing', severity: 'error'}]);
+    expect(result.packageFailures).toMatchObject([
+      {ecosystem: 'npm', name: 'no-such-package-typerion-zz', reason: expect.stringContaining('npm')}
+    ]);
+    expect(result.built).toBeUndefined();
+  });
+
   it.each([
     {kind: 'plain', node: "'Hello'", status: 404},
     {kind: 'plain', node: "'Hello'", status: 503},
