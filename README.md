@@ -515,6 +515,9 @@ traversal; this snapshot-only bound does not change the live file API.
 These hashes identify source and asset bytes, not trusted authorship. Figure data still belongs in
 the isolated display renderer, never injected into the app as HTML. Reader snapshot replay, captions,
 readouts, SQL replay and complete table assets remain outside this producer.
+Showing a saved package failure before R starts requires the article's real recording and a reader
+that replays it. `NotebookReaderSource` carries prepared code, prose and check problems, not recorded
+runtime output. The local app does not replay first-terminal view snapshots.
 
 ## Vega-Lite chart picks
 
