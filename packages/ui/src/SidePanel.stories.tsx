@@ -22,8 +22,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * A panel beside the page, opened by a press. It pushes the page over wherever the window holds both,
- * and is a sheet over the window on a phone.
+ * A panel opened by a press. It pushes while the page can split its cells, covers at intermediate
+ * widths, and becomes a sheet on a phone.
  */
 export const Beside: Story = {play: context => clickFirst(context, 'button')};
 

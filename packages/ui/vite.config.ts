@@ -10,7 +10,9 @@ const TOUCH_SUITES = 'src/**/*.touch.test.{ts,tsx}';
 /** The few suites WebKit also runs, each where WebKit can differ from Chromium. */
 const WEBKIT_SUITES = [
   // How a button's row lays out its label once the label overflows is the engine's.
-  'src/recipes/button.test.tsx'
+  'src/recipes/button.test.tsx',
+  // Covering panels and responsive focus transitions depend on native layout and focus.
+  'src/SidePanel.test.tsx'
 ];
 
 /*

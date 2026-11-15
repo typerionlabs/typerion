@@ -65,8 +65,8 @@ const FAILURE_FOLDS_END_WIDTH = 608;
 const VIEWPORT_HEIGHT = 900;
 const EDGE_TOLERANCE_PX = 1;
 
-/** Too narrow for a split page, a side panel and the open sidebar side by side. */
-const BESIDE_SIDEBAR_VIEWPORT = {width: 1280, height: 800};
+/** Wide enough for split cells, a pushing panel and the docked sidebar. */
+const BESIDE_SIDEBAR_VIEWPORT = {width: 1660, height: 800};
 
 /** The page's gap between blocks, `page.gap`. */
 const PAGE_GAP_PX = 24;
@@ -76,18 +76,17 @@ const EDGE_SLOP_PX = 0.5;
 
 /** A wide window, where the bar's controls spread furthest apart. */
 const WIDE_VIEWPORT = {width: 1440, height: 800};
-const PANEL_BAR_VIEWPORT = {width: 1600, height: 900};
+const PANEL_BAR_VIEWPORT = {width: 1700, height: 900};
 
-/** A 320 px phone's width: the narrowest page left beside a docked panel. */
-const PAGE_BESIDE_PANEL_MIN_PX = 320;
+/** The PoC's readable column left visible beside a covering panel. */
+const PAGE_BESIDE_PANEL_MIN_PX = 256;
 
-/** How far under each width the panel must already be a sheet. */
-const SHEET_STEP_PX = 10;
+/** How far under the breakpoint the panel must already be a sheet. */
+const SHEET_STEP_PX = 2;
 
-/** Just wider than a sheet: past 44 rem alone, and past 62.75 rem beside the docked sidebar. */
-const JUST_DOCKED = [
-  {name: 'alone', sidebar: 'closed', width: 705},
-  {name: 'beside the open sidebar', sidebar: 'open', width: 1005}
+const JUST_COVERING = [
+  {name: 'alone', sidebar: 'closed', width: 641},
+  {name: 'with the sidebar open', sidebar: 'open', width: 641}
 ] as const;
 
 /** The widths a narrowing window passes through, from a wide desktop to the narrowest phone. */
@@ -1746,37 +1745,63 @@ test('mode changes and a real side panel keep the fixed bar controls in place', 
   expectFixedBar();
 });
 
-test('narrowing with a side panel open changes the cells and the panel once each, and neither comes back', async () => {
-  const screen = await renderBesidePanel(READING_TEXT, SANDBOX_ORIGIN);
-  await resizeViewport(NARROWING_WIDEST_PX, VIEWPORT_HEIGHT);
-  // The reader closes the sidebar, which the shell then keeps closed at every width.
-  await screen.getByRole('button', {name: 'Close sidebar', exact: true}).click();
-  await expect.poll(() => document.documentElement.dataset.sidebar).toBe('closed');
-  await openToolsPanel(screen);
-  const seen: {width: number; cells: string; panel: string}[] = [];
-  for (let width = NARROWING_WIDEST_PX; width >= NARROWING_NARROWEST_PX; width -= NARROWING_STEP_PX) {
-    await resizeViewport(width, VIEWPORT_HEIGHT);
-    seen.push({width, cells: readCellLayout(screen.container), panel: readPanelLayout(screen)});
-  }
-  expect(seen[0]).toMatchObject({cells: 'split', panel: 'beside'});
-  expect(seen.at(-1)).toMatchObject({cells: 'stacked', panel: 'sheet'});
-  for (const key of ['cells', 'panel'] as const) {
-    const changes = seen.filter((step, index) => index > 0 && seen[index - 1]?.[key] !== step[key]);
-    expect(
-      changes.map(step => `${step[key]} at ${step.width}`),
-      `${key} changes once on the way down`
-    ).toHaveLength(1);
-  }
-});
+for (const sidebar of ['closed', 'open'] as const) {
+  test(`narrowing with a side panel and the sidebar ${sidebar} changes each layout only forward`, async () => {
+    const screen = await renderBesidePanel(READING_TEXT, SANDBOX_ORIGIN);
+    if (sidebar === 'closed') {
+      await screen.getByRole('button', {name: 'Close sidebar', exact: true}).click();
+    }
+    await expect.poll(() => document.documentElement.dataset.sidebar).toBe(sidebar);
+    await openToolsPanel(screen);
+    const seen: {width: number; cells: string; sidebar: string; panel: string}[] = [
+      {
+        width: BESIDE_SIDEBAR_VIEWPORT.width,
+        cells: readCellLayout(screen.container),
+        sidebar: sidebar === 'open' ? 'column' : 'hidden',
+        panel: readPanelLayout(screen)
+      }
+    ];
+    const widths = Array.from(
+      {length: (NARROWING_WIDEST_PX - NARROWING_NARROWEST_PX) / NARROWING_STEP_PX + 1},
+      (_, index) => NARROWING_WIDEST_PX - index * NARROWING_STEP_PX
+    );
+    for (const width of widths) {
+      await resizeViewport(width, VIEWPORT_HEIGHT);
+      const frame = createDeferred<void>();
+      requestAnimationFrame(() => requestAnimationFrame(() => frame.resolve()));
+      await frame.promise;
+      const column = screen.getByRole('navigation', {name: 'Your notebooks'}).query();
+      seen.push({
+        width,
+        cells: readCellLayout(screen.container),
+        sidebar: column !== null && column.getBoundingClientRect().width > 0 ? 'column' : 'hidden',
+        panel: readPanelLayout(screen)
+      });
+    }
+    const orders = {
+      cells: ['split', 'stacked'],
+      sidebar: sidebar === 'open' ? ['column', 'hidden'] : ['hidden'],
+      panel: ['pushes', 'covers', 'sheet']
+    };
+    for (const key of ['cells', 'sidebar', 'panel'] as const) {
+      const changes = seen.filter((step, index) => index === 0 || seen[index - 1]?.[key] !== step[key]);
+      expect(
+        changes.map(step => step[key]),
+        `${key}: ${changes.map(step => `${step[key]} at ${step.width}`).join(', ')}`
+      ).toEqual(orders[key]);
+    }
+  });
+}
 
-for (const {name, sidebar, width} of JUST_DOCKED) {
-  test(`just wider than a sheet ${name} the page beside a panel stays a phone wide, and just narrower it's a sheet`, async () => {
+for (const {name, sidebar, width} of JUST_COVERING) {
+  test(`just wider than a sheet ${name} the covering panel leaves a readable column, then becomes a sheet`, async () => {
     const screen = await renderBesidePanel(READING_TEXT, SANDBOX_ORIGIN);
     document.documentElement.dataset.sidebar = sidebar;
     await resizeViewport(width, VIEWPORT_HEIGHT);
 
     const panel = await openToolsPanel(screen);
 
+    expect(getComputedStyle(panel).position).toBe('fixed');
     const page = screen.getByRole('main').element().getBoundingClientRect();
     expect(panel.getBoundingClientRect().left - page.left).toBeGreaterThanOrEqual(PAGE_BESIDE_PANEL_MIN_PX);
     // A status that is a word stays whole, and the header around it fits its column.
@@ -2016,12 +2041,16 @@ function readCellLayout(container: HTMLElement): 'split' | 'stacked' {
   return tracks > 1 ? 'split' : 'stacked';
 }
 
-/** Whether the tools panel sits beside the page, covers the window as a sheet, or is gone. */
-function readPanelLayout(screen: RenderResult): 'beside' | 'sheet' | 'closed' {
+/** The tools panel's layout, measured from the rendered surface rather than the breakpoint. */
+function readPanelLayout(screen: RenderResult): 'pushes' | 'covers' | 'sheet' | 'closed' {
   if (screen.getByRole('dialog', {name: TOOLS_TITLE}).query() !== null) {
     return 'sheet';
   }
-  return screen.getByRole('region', {name: TOOLS_TITLE}).query() === null ? 'closed' : 'beside';
+  const panel = screen.getByRole('region', {name: TOOLS_TITLE}).query();
+  if (panel === null) {
+    return 'closed';
+  }
+  return getComputedStyle(panel).position === 'fixed' ? 'covers' : 'pushes';
 }
 
 function readLeftEdge(element: Element): number {

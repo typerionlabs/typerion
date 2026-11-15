@@ -3,7 +3,7 @@ import axe from 'axe-core';
 import {useState} from 'react';
 import {afterEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {cdp, page, userEvent} from 'vitest/browser';
+import {cdp, page, server, userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
 import {Menu, MenuItem, MenuTrigger} from '#/Menu.tsx';
@@ -19,8 +19,9 @@ import {token} from '#styled-system/tokens/index.js';
 /** A wide window, where the page beside the panel still splits its cells. */
 const WIDE = {width: 1400, height: 800};
 
-/** A narrower window, where the page beside the panel stacks its cells. */
+/** A covering panel leaves the page's whole column underneath it. */
 const MEDIUM = {width: 1000, height: 800};
+const WIDE_WITH_SIDEBAR = {width: 1700, height: 800};
 
 /** Half a pixel, the most a box's edge rounds by. */
 const EDGE_SLOP_PX = 0.5;
@@ -46,19 +47,21 @@ afterEach(async () => {
   await page.viewport(WIDE.width, WIDE.height);
 });
 
-test('a panel beside the page focuses its heading, closes on Escape, and hands focus back', async () => {
-  await page.viewport(WIDE.width, WIDE.height);
-  const screen = await render(<PanelDemo />);
+for (const viewport of [WIDE, MEDIUM]) {
+  test(`at ${viewport.width} px the panel focuses its heading, closes on Escape, and hands focus back`, async () => {
+    await page.viewport(viewport.width, viewport.height);
+    const screen = await render(<PanelDemo />);
 
-  await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
-  await expect.element(screen.getByRole('heading', {name: 'Publish'})).toHaveFocus();
-  expect(screen.getByRole('region', {name: 'Publish'}).element()).toBeTruthy();
-  expect((await axe.run(screen.container)).violations).toEqual([]);
+    await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
+    await expect.element(screen.getByRole('heading', {name: 'Publish'})).toHaveFocus();
+    expect(screen.getByRole('region', {name: 'Publish'}).element()).toBeTruthy();
+    expect((await axe.run(screen.container)).violations).toEqual([]);
 
-  await userEvent.keyboard('{Escape}');
-  await expect.element(screen.getByRole('region', {name: 'Publish'})).not.toBeInTheDocument();
-  await expect.element(screen.getByRole('button', {name: 'Publish'})).toHaveFocus();
-});
+    await userEvent.keyboard('{Escape}');
+    await expect.element(screen.getByRole('region', {name: 'Publish'})).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('button', {name: 'Publish'})).toHaveFocus();
+  });
+}
 
 test('Escape in a menu inside the panel closes the menu first, then the panel', async () => {
   await page.viewport(WIDE.width, WIDE.height);
@@ -70,31 +73,33 @@ test('Escape in a menu inside the panel closes the menu first, then the panel', 
   await userEvent.keyboard('{Escape}');
   await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
   await expect.element(screen.getByRole('region', {name: 'Publish'})).toBeInTheDocument();
+  await expect.element(screen.getByRole('button', {name: 'More'})).toHaveFocus();
 
   await userEvent.keyboard('{Escape}');
   await expect.element(screen.getByRole('region', {name: 'Publish'})).not.toBeInTheDocument();
 });
 
-test('Tab carries on out of the panel into the page, which leaves it open', async () => {
-  await page.viewport(WIDE.width, WIDE.height);
-  const screen = await render(<PanelDemo />);
-  await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
-  await expect.element(screen.getByRole('heading', {name: 'Publish'})).toHaveFocus();
+for (const viewport of [WIDE, MEDIUM]) {
+  test(`at ${viewport.width} px Tab carries on into the page without closing the panel`, async () => {
+    await page.viewport(viewport.width, viewport.height);
+    const screen = await render(<PanelDemo />);
+    await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
+    await expect.element(screen.getByRole('heading', {name: 'Publish'})).toHaveFocus();
 
-  await userEvent.tab();
-  await expect.element(screen.getByRole('button', {name: 'Close panel'})).toHaveFocus();
-  await userEvent.tab();
-  await expect.element(screen.getByRole('button', {name: 'More'})).toHaveFocus();
-  await userEvent.tab();
+    await userEvent.tab();
+    await expect.element(screen.getByRole('button', {name: 'Close panel'})).toHaveFocus();
+    await userEvent.tab();
+    await expect.element(screen.getByRole('button', {name: 'More'})).toHaveFocus();
+    await userEvent.tab();
 
-  await expect.element(screen.getByRole('button', {name: 'Later in the page'})).toHaveFocus();
-  await expect.element(screen.getByRole('region', {name: 'Publish'})).toBeInTheDocument();
-});
+    await expect.element(screen.getByRole('button', {name: 'Later in the page'})).toHaveFocus();
+    await expect.element(screen.getByRole('region', {name: 'Publish'})).toBeInTheDocument();
+  });
+}
 
 for (const {name, viewport, sidebar} of [
   {name: 'a wide window', viewport: WIDE, sidebar: undefined},
-  {name: 'a narrower one', viewport: MEDIUM, sidebar: undefined},
-  {name: 'a wide window beside the open sidebar', viewport: WIDE, sidebar: 'open'}
+  {name: 'a wide window beside the open sidebar', viewport: WIDE_WITH_SIDEBAR, sidebar: 'open'}
 ] as const) {
   test(`on ${name} the panel pushes the page over, so none of the page is under it`, async () => {
     if (sidebar !== undefined) {
@@ -111,6 +116,42 @@ for (const {name, viewport, sidebar} of [
       .toBeLessThanOrEqual(panel.getBoundingClientRect().left + EDGE_SLOP_PX);
   });
 }
+
+for (const {name, viewport, sidebar} of [
+  {name: 'a narrower window', viewport: MEDIUM, sidebar: 'closed'},
+  {name: 'a wide window beside the open sidebar', viewport: WIDE, sidebar: 'open'}
+] as const) {
+  test(`on ${name} the panel covers the page without a scrim or modal focus`, async () => {
+    document.documentElement.dataset.sidebar = sidebar;
+    await page.viewport(viewport.width, viewport.height);
+    const screen = await render(<PanelDemo />);
+    const column = screen.getByRole('main').element();
+    const before = column.getBoundingClientRect();
+    await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
+    const panel = screen.getByRole('region', {name: 'Publish'}).element();
+    expect(column.getBoundingClientRect().toJSON()).toEqual(before.toJSON());
+    expect(panel.getBoundingClientRect().left).toBeLessThan(before.right);
+    expect(panel.getBoundingClientRect().right).toBeCloseTo(window.innerWidth, 0);
+    expect(getComputedStyle(panel).boxShadow).toBe('none');
+    expect(getComputedStyle(panel).borderInlineStartStyle).toBe('solid');
+    await userEvent.click(screen.getByRole('button', {name: 'After the panel'}));
+    await expect.element(screen.getByRole('button', {name: 'After the panel'})).toHaveFocus();
+    await expect.element(screen.getByRole('region', {name: 'Publish'})).not.toBeInTheDocument();
+  });
+}
+
+test('covering and pushing preserve the focused control and its panel', async () => {
+  await page.viewport(WIDE.width, WIDE.height);
+  const screen = await render(<PanelDemo />);
+  await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
+  await userEvent.tab();
+  const close = screen.getByRole('button', {name: 'Close panel'});
+  await expect.element(close).toHaveFocus();
+  await page.viewport(MEDIUM.width, MEDIUM.height);
+  await expect.element(close).toHaveFocus();
+  await page.viewport(WIDE.width, WIDE.height);
+  await expect.element(close).toHaveFocus();
+});
 
 test('the panel sits under the page bar and stays there as the page scrolls', async () => {
   await page.viewport(MEDIUM.width, MEDIUM.height);
@@ -227,36 +268,40 @@ test('a side panel and the sheet hook agree on its form as the window narrows an
   await expect.element(screen.getByRole('region', {name: 'Publish'})).toBeVisible();
 });
 
-test('the original opener returns after a narrowed sheet exits with its dialog root focused', async () => {
-  await cdp().send('Emulation.setEmulatedMedia', {
-    features: [{name: 'prefers-reduced-motion', value: 'no-preference'}]
-  });
-  onTestFinished(async () => {
-    await cdp().send('Emulation.setEmulatedMedia', {features: []});
-  });
-  await page.viewport(WIDE.width, WIDE.height);
-  const screen = await render(<PanelDemo />);
-  const opener = screen.getByRole('button', {name: 'Publish'});
-  await userEvent.click(opener);
-  await expect.element(screen.getByRole('heading', {name: 'Publish'})).toHaveFocus();
-  await document.fonts.ready;
+// This exit-timing case explicitly controls motion through Chromium's protocol.
+test.skipIf(server.browser === 'webkit')(
+  'the original opener returns after a narrowed sheet exits with its dialog root focused',
+  async () => {
+    await cdp().send('Emulation.setEmulatedMedia', {
+      features: [{name: 'prefers-reduced-motion', value: 'no-preference'}]
+    });
+    onTestFinished(async () => {
+      await cdp().send('Emulation.setEmulatedMedia', {features: []});
+    });
+    await page.viewport(WIDE.width, WIDE.height);
+    const screen = await render(<PanelDemo />);
+    const opener = screen.getByRole('button', {name: 'Publish'});
+    await userEvent.click(opener);
+    await expect.element(screen.getByRole('heading', {name: 'Publish'})).toHaveFocus();
+    await document.fonts.ready;
 
-  await page.viewport(PHONE.width, PHONE.height);
-  const sheet = screen.getByRole('dialog', {name: 'Publish'});
-  await expect.element(sheet).toBeInTheDocument();
-  const dialogRoot = sheet.element() as HTMLElement;
-  await vi.waitFor(() =>
-    expect(Math.abs(dialogRoot.getBoundingClientRect().right - window.innerWidth)).toBeLessThan(
-      SHEET_EDGE_SLOP_PX
-    )
-  );
-  dialogRoot.focus({preventScroll: true});
-  await expect.element(sheet).toHaveFocus();
-  await userEvent.keyboard('{Escape}');
+    await page.viewport(PHONE.width, PHONE.height);
+    const sheet = screen.getByRole('dialog', {name: 'Publish'});
+    await expect.element(sheet).toBeInTheDocument();
+    const dialogRoot = sheet.element() as HTMLElement;
+    await vi.waitFor(() =>
+      expect(Math.abs(dialogRoot.getBoundingClientRect().right - window.innerWidth)).toBeLessThan(
+        SHEET_EDGE_SLOP_PX
+      )
+    );
+    dialogRoot.focus({preventScroll: true});
+    await expect.element(sheet).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
 
-  await expect.element(sheet).not.toBeInTheDocument();
-  await expect.element(opener).toHaveFocus();
-});
+    await expect.element(sheet).not.toBeInTheDocument();
+    await expect.element(opener).toHaveFocus();
+  }
+);
 
 test('widening an open sheet keeps the panel’s original focus owner', async () => {
   await page.viewport(PHONE.width, PHONE.height);

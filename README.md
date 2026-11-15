@@ -1189,11 +1189,13 @@ selecting text or closing a host-owned panel. `DraftPanelProps.onOpen()` lets an
 closed panel request opening, including after an asynchronous result. `onClose()` uses the same
 page-owned panel state.
 
-`SidePanel` docks beside the page under the page's bar and pushes the page over, so nothing on the page
-sits under it. Where that would leave the page narrower than a phone, it is a sheet over the window instead.
+`SidePanel` pushes the page over while the remaining column can split its cells. Below that it covers
+the page under the bar, with the same border and layer and no shadow or scrim. The open docked sidebar
+makes covering start sooner. Below 40 rem (640 px), the panel becomes a sheet regardless of the sidebar,
+so no layout returns as the window narrows.
 
 `SidePanel` keeps its original opener across responsive layout changes. Closing its sheet returns
-focus after the overlay leaves the document. A panel beside the page returns focus as it closes,
+focus after the overlay leaves the document. A pushing or covering panel returns focus as it closes,
 unless the reader has moved focus elsewhere.
 
 `Sheet`'s optional `onExited` callback runs once per close after the overlay is removed, including

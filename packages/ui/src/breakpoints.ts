@@ -18,11 +18,8 @@ export const SIDE_PANEL_REM = 24;
 /** The notebooks sidebar's width beside the page. */
 export const SIDEBAR_REM = 18.75;
 
-/**
- * The narrowest page column left beside a docked side panel: a 320 px phone's width, the narrowest the
- * page is laid out for. Below it the panel is a sheet instead.
- */
-const PAGE_COLUMN_MIN_REM = 20;
+/** The narrowest column worth leaving visible beside a covering panel, about 40 characters. */
+const READABLE_COLUMN_REM = 16;
 
 /**
  * Width breakpoints, for layout and typography only. Tap targets follow the pointer, never the width.
@@ -31,10 +28,12 @@ const PAGE_COLUMN_MIN_REM = 20;
  */
 export const breakpoints = {
   narrow: NARROW,
-  /** Below this a side panel beside the page would leave too little of it, so it's a sheet instead. */
-  panelSheet: `${SIDE_PANEL_REM + PAGE_COLUMN_MIN_REM}rem`,
-  /** As `panelSheet`, while the notebooks sidebar is a column beside the page and takes its width too. */
-  panelSheetBesideSidebar: `${SIDEBAR_REM + SIDE_PANEL_REM + PAGE_COLUMN_MIN_REM}rem`,
+  /** Below this a covering panel leaves less than a readable column, so it becomes a sheet. */
+  panelSheet: `${SIDE_PANEL_REM + READABLE_COLUMN_REM}rem`,
+  /** Below this the panel covers the page, keeping the column it hands back from splitting cells again. */
+  panelCover: `${SPLIT_PAGE_REM + SIDE_PANEL_REM}rem`,
+  /** As `panelCover`, while the docked sidebar takes its width from the page too. */
+  panelCoverBesideSidebar: `${SPLIT_PAGE_REM + SIDE_PANEL_REM + SIDEBAR_REM}rem`,
   /** From this the notebooks sidebar is a column beside the page, and below it a drawer over it. */
   sidebar: `${SPLIT_PAGE_REM}rem`
 } as const;

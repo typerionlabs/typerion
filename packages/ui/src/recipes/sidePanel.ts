@@ -1,14 +1,24 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
 /*
+ * Constants.
+ */
+
+const COVERING = {
+  position: 'fixed',
+  insetBlockStart: '{sizes.pageBar}',
+  insetBlockEnd: '0',
+  insetInlineEnd: '0',
+  height: 'auto'
+} as const;
+
+/*
  * Recipes.
  */
 
 /**
- * A panel beside the page, flush with the window's right edge and as tall as the window less the page's
- * bar, with a line and no shadow. It pushes the page's column over rather than covering it, so nothing a
- * person reads or presses sits under it, and the column's cells stack where it leaves them too little
- * room. Below `panelSheet` the component draws a sheet instead.
+ * A panel that pushes while the page can still split its cells, then covers it without taking a column.
+ * The border and layer stay the same, with no shadow or scrim. Below `panelSheet` it becomes a sheet.
  */
 export const sidePanelRecipe = defineSlotRecipe({
   className: 'sidePanel',
@@ -28,7 +38,9 @@ export const sidePanelRecipe = defineSlotRecipe({
       borderInlineStartWidth: 'sidePanel',
       borderInlineStartStyle: 'solid',
       borderInlineStartColor: 'border',
-      height: 'calc(100dvh - {sizes.pageBar})'
+      height: 'calc(100dvh - {sizes.pageBar})',
+      _panelCover: COVERING,
+      _panelCoverBesideSidebar: {_sidebarOpen: COVERING}
     },
     content: {display: 'flex', flexDirection: 'column', gap: 'sidePanel.gap'},
     header: {display: 'flex', alignItems: 'center', gap: 'sidePanel.gap'},

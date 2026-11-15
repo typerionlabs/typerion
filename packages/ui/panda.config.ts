@@ -76,7 +76,9 @@ export default defineConfig({
       narrowWithMotion: NARROW_WITH_MOTION,
       // The notebooks sidebar open as a column beside the page. The page's shell marks it by setting
       // `data-sidebar="open"` on the root element, and ui reads that attribute as part of its contract.
-      sidebarOpen: ':root[data-sidebar="open"] &'
+      sidebarOpen: ':root[data-sidebar="open"] &',
+      panelCover: `@media (width >= ${breakpoints.panelSheet}) and (width < ${breakpoints.panelCover})`,
+      panelCoverBesideSidebar: `@media (width >= ${breakpoints.sidebar}) and (width < ${breakpoints.panelCoverBesideSidebar})`
     }
   },
   utilities: {
