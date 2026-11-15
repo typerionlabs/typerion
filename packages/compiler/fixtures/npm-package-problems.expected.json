@@ -39,13 +39,11 @@
     "failures": [
       {
         "ecosystem": "npm",
-        "name": "no-such-package-typerion-zz",
-        "reason": "npm has no package for 'no-such-package-typerion-zz'."
+        "name": "no-such-package-typerion-zz"
       },
       {
         "ecosystem": "npm",
-        "name": "registry-down",
-        "reason": "Could not reach the package registry for 'registry-down'. Types and imports for it need a connection."
+        "name": "registry-down"
       }
     ]
   }

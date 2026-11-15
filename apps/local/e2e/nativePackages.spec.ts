@@ -99,7 +99,7 @@ library(arrow)
   await expect(heavy).toContainText('rain', {timeout: NATIVE_RUN_MS});
   await expect(heavy).toContainText('10');
   await expect(page.getByRole('article', {name: 'Cell missing', exact: true})).toContainText(
-    "arrow isn't in webR's build of CRAN, so it can't run in the browser.",
+    /Package `arrow` couldn't load from webR's build of CRAN\..*author.*browser-compatible/,
     {timeout: NATIVE_RUN_MS}
   );
 });

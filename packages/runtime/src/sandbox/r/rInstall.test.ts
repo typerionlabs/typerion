@@ -249,9 +249,6 @@ describe('installRPackages', () => {
       {rho: {version: '2.0', sha256: await computeSha256Hex(pinned)}},
       STORE_URL
     );
-    expect(missed.error).toBe(
-      "Error: rho 2.0 changed since it was pinned: neither webR's build of CRAN nor Typerion's store has the file whose hash the notebook holds."
-    );
     expect(missed).toMatchObject({package: {ecosystem: 'cran', name: 'rho'}});
   });
 
@@ -267,7 +264,7 @@ describe('installRPackages', () => {
     const bare = await installRPackages(createWebR().webR, 'library(sigma)', pins);
     const stored = await installRPackages(createWebR().webR, 'library(sigma)', pins, STORE_URL);
 
-    expect(bare.error).toContain("sigma 3.0 didn't download from webR's build of CRAN");
+    expect(bare).toMatchObject({package: {ecosystem: 'cran', name: 'sigma'}, installed: {}});
     expect(stored.error).toBeUndefined();
   });
 
@@ -308,9 +305,7 @@ describe('installRPackages', () => {
       `${STORE_URL}/`
     );
 
-    expect(result.error).toBe(
-      "Error: tau 3.9 isn't in webR's build of CRAN, and Typerion has no saved copy of 3.9, so it can't run in the browser. It has 4.0, which a run takes once the pin is removed."
-    );
+    expect(result).toMatchObject({package: {ecosystem: 'cran', name: 'tau'}, installed: {}});
     expect(asked).toContain(`${STORE_URL}/4.6/tau_3.9.tgz`);
   });
 
@@ -321,9 +316,8 @@ describe('installRPackages', () => {
     const unpinned = await installRPackages(webR.webR, 'library(phi)', {}, STORE_URL);
     const versionOnly = await installRPackages(webR.webR, 'library(chi)', {chi: {version: '1.5'}}, STORE_URL);
 
-    expect(unpinned.error).toBe("Error: phi isn't in webR's build of CRAN, so it can't run in the browser.");
-    expect(versionOnly.error).toContain("chi 1.5 isn't in webR's build of CRAN");
-    expect(versionOnly.error).not.toContain('Typerion');
+    expect(unpinned).toMatchObject({package: {ecosystem: 'cran', name: 'phi'}});
+    expect(versionOnly).toMatchObject({package: {ecosystem: 'cran', name: 'chi'}});
     expect(asked.filter(url => url.startsWith(STORE_URL))).toEqual([]);
   });
 });

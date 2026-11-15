@@ -9,6 +9,7 @@ export type {
 } from '#/problems.ts';
 export {quoteAuthorText} from '#/authorText.ts';
 export {describeImportedCranLock, findCranLockProblem} from '#/cranLockProblems.ts';
+export {describePackageFailure} from '#/packageFailure.ts';
 export {recognizeOtherNotebook} from '#/otherNotebook.ts';
 export type {OtherNotebookKind} from '#/otherNotebook.ts';
 export {mapCellSourceRange, readNotebookFile} from '#/readNotebookFile.ts';

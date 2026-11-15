@@ -1934,7 +1934,11 @@ function describePackages(result: BuildResult): Expected['packages'] {
   if (isEmpty) {
     return undefined;
   }
-  return {moduleUrls, lockAdditions: result.lockAdditions, failures: result.packageFailures};
+  return {
+    moduleUrls,
+    lockAdditions: result.lockAdditions,
+    failures: result.packageFailures.map(({ecosystem, name}) => ({ecosystem, name}))
+  };
 }
 
 function readPythonNotebook(

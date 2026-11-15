@@ -91,33 +91,32 @@ export function readModuleLoadFailure(error: unknown) {
 
 /** The npm package in a versioned request to a known CDN, never an authored-import guess. */
 export function readNpmPackage(value: string): MissingPackage | undefined {
+  const pin = readNpmPackagePin(value);
+  return pin === undefined ? undefined : {ecosystem: 'npm', name: pin.name};
+}
+
+/** The versioned npm identity carried by a known CDN request. */
+export function readNpmPackagePin(
+  value: string
+): {readonly name: string; readonly version: string} | undefined {
   const url = URL.parse(value);
   if (url?.protocol !== 'https:' || url.port !== '') {
     return undefined;
   }
-  const parts = url.pathname.slice(1).split('/');
-  let offset = 0;
-  if (url.hostname === 'cdn.jsdelivr.net' && parts[0] === 'npm') {
-    offset = 1;
-  } else if (url.hostname !== 'esm.sh') {
+  const path = readNpmPath(url);
+  const match = path?.match(/^\/((?:@[^/]+\/)?[^/@]+)@([^/@]+)(?:\/|$)/);
+  if (match === undefined || match === null || !NPM_NAME.test(match[1]!)) {
     return undefined;
   }
-  const first = parts[offset];
-  if (first === undefined) {
-    return undefined;
+  return {name: match[1]!, version: match[2]!};
+}
+
+function readNpmPath(url: URL): string | undefined {
+  if (url.hostname === 'esm.sh') {
+    return url.pathname;
   }
-  let specifier = first;
-  if (first.startsWith('@')) {
-    const next = parts[offset + 1];
-    if (next === undefined) {
-      return undefined;
-    }
-    specifier = `${first}/${next}`;
+  if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.startsWith('/npm/')) {
+    return url.pathname.slice('/npm'.length);
   }
-  const versionAt = specifier.lastIndexOf('@');
-  if (versionAt <= 0) {
-    return undefined;
-  }
-  const name = specifier.slice(0, versionAt);
-  return NPM_NAME.test(name) ? {ecosystem: 'npm', name} : undefined;
+  return undefined;
 }

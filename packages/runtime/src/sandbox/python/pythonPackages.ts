@@ -1,3 +1,4 @@
+import {describePackageFailure} from '@typerionlabs/format';
 import type {PythonPackageEnvironment, PythonWheel} from '@typerionlabs/python';
 import {PythonPackageError} from '@typerionlabs/python/errors';
 import type {Pyodide} from '@typerionlabs/python/pyodide';
@@ -155,7 +156,21 @@ async function stageWheelFiles(
         'Python returned an invalid locked wheel installation plan.'
       );
     }
-    const bytes = await client.downloadVerified(wheel);
+    const bytes = await client.downloadVerified(wheel).catch((cause: unknown) => {
+      const recovery =
+        cause instanceof PythonPackageError && cause.code === 'network' ? 'run-cell' : 'change-pin';
+      throw new PythonPackageError(
+        cause instanceof PythonPackageError ? cause.code : 'network',
+        describePackageFailure({
+          name: wheel.name,
+          version: wheel.version,
+          source: 'PyPI',
+          reason: cause instanceof Error ? cause.message : String(cause),
+          recovery
+        }),
+        {cause}
+      );
+    });
     const path = `${directory}/${readWheelFilename(wheel)}`;
     python.FS.writeFile(path, bytes, {canOwn: true});
     paths.set(wheel.name, path);

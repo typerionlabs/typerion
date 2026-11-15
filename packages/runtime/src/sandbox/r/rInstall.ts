@@ -6,6 +6,8 @@
  * names only the version a package with no pin installs at.
  */
 
+import {describePackageFailure} from '@typerionlabs/format';
+
 import {readArchiveText, readPinnedArchive, readVfsIndex} from '#/sandbox/r/rArchives.ts';
 import type {ArchiveSource, VfsIndex} from '#/sandbox/r/rArchives.ts';
 import {
@@ -275,7 +277,7 @@ async function readArchive(
   const label = `${name} ${version}`;
   // A store is trusted with nothing, so it is asked only for a file whose hash the lock holds.
   const hashedStore = pin?.sha256 === undefined ? undefined : store;
-  const read = await readPinnedArchive(pin?.sha256, listArchiveSources(name, version, label, hashedStore));
+  const read = await readPinnedArchive(pin?.sha256, listArchiveSources(name, version, hashedStore));
   switch (read.kind) {
     case 'read': {
       return {bytes: read.bytes, sha256: read.sha256};
@@ -284,14 +286,30 @@ async function readArchive(
       return {error: read.error};
     }
     case 'changed': {
-      return {error: describeChanged(label, hashedStore)};
+      return {
+        error: describePackageFailure({
+          name,
+          version,
+          source: "webR's build of CRAN",
+          reason: describeChanged(label, hashedStore),
+          recovery: 'change-pin'
+        })
+      };
     }
     case 'missing': {
       const served = await readIndex().then(
         index => index.get(name),
         () => undefined
       );
-      return {error: describeUnserved(name, version, served, hashedStore)};
+      return {
+        error: describePackageFailure({
+          name,
+          version,
+          source: "webR's build of CRAN",
+          reason: describeUnserved(name, version, served, hashedStore),
+          recovery: 'change-pin'
+        })
+      };
     }
   }
 }
@@ -304,7 +322,6 @@ async function readArchive(
 function listArchiveSources(
   name: string,
   version: string,
-  label: string,
   store: string | undefined
 ): readonly ArchiveSource[] {
   const webRSources = listArchiveNames(name, version).map((file): ArchiveSource => ({
@@ -315,7 +332,13 @@ function listArchiveSources(
           return undefined;
         }
         throw new Error(
-          `Error: ${label} didn't download from webR's build of CRAN: ${describeReason(error)}.`
+          describePackageFailure({
+            name,
+            version,
+            source: "webR's build of CRAN",
+            reason: `${describeReason(error)}.`,
+            recovery: 'run-cell'
+          })
         );
       })
   }));

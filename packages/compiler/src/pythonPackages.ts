@@ -1,3 +1,4 @@
+import {describePackageFailure} from '@typerionlabs/format';
 import type {LockEntry, LockTables, Notebook} from '@typerionlabs/format';
 import type {
   PythonBuiltinPackage,
@@ -100,9 +101,9 @@ export function createPythonPackageTools(
         [...new Set(imports.map(entry => entry.module))],
         refused
       );
-      return refused.length === 0 ? check : withRefusals(check, imports, refused);
+      return refused.length === 0 ? check : withRefusals(check, imports, refused, notebook);
     } catch (cause) {
-      return withRefusals(describeFailure(imports, cause), imports, refused);
+      return withRefusals(describeFailure(imports, cause, notebook), imports, refused, notebook);
     }
   }
 
@@ -364,7 +365,8 @@ export function createPythonPackageTools(
 /** A failure placed at each import of the package it names, or at every import when it names none. */
 function describeFailure(
   imports: readonly (PythonImport & {readonly cell: string})[],
-  cause: unknown
+  cause: unknown,
+  notebook: Notebook
 ): PythonPackageCheck {
   const error = cause instanceof PackagePreparationError ? cause : namedError('Python packages', cause);
   const namedImports = imports.filter(
@@ -372,15 +374,25 @@ function describeFailure(
       entry.module === error.packageName || normalizePythonPackageName(entry.module) === error.packageName
   );
   const affectedImports = namedImports.length === 0 ? imports : namedImports;
+  const pin = Object.entries({...notebook.lock.resolved.pypi, ...notebook.lock.packages.pypi}).find(
+    ([name]) => normalizePythonPackageName(name) === error.packageName
+  )?.[1];
+  const message = describePackageFailure({
+    name: error.packageName,
+    version: pin?.version,
+    source: 'PyPI',
+    reason: error.message,
+    recovery: error.failure.code === 'network' ? 'run-cell' : 'change-pin'
+  });
   return {
     ...emptyCheck(undefined),
-    packageFailures: [{ecosystem: 'pypi', name: error.packageName, reason: error.message}],
+    packageFailures: [{ecosystem: 'pypi', name: error.packageName, reason: message}],
     problems: affectedImports.map(entry => ({
       cell: entry.cell,
       span: {from: entry.from, to: entry.to},
       severity: 'error',
       code: `pypi-${error.failure.code}`,
-      message: error.message
+      message
     }))
   };
 }
@@ -406,9 +418,10 @@ function describeFoundWithoutModule(module: string): string {
 function withRefusals(
   check: PythonPackageCheck,
   imports: readonly (PythonImport & {readonly cell: string})[],
-  refused: readonly PackagePreparationError[]
+  refused: readonly PackagePreparationError[],
+  notebook: Notebook
 ): PythonPackageCheck {
-  const failures = refused.map(error => describeFailure(imports, error));
+  const failures = refused.map(error => describeFailure(imports, error, notebook));
   return {
     ...check,
     packageFailures: [...check.packageFailures, ...failures.flatMap(failure => failure.packageFailures)],

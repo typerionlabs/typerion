@@ -3,6 +3,7 @@
  * or cookies.
  */
 
+import {describePackageFailure} from '@typerionlabs/format';
 import {
   computeNativeNotebookPath,
   listNativeImports,
@@ -47,7 +48,12 @@ import {describeOversizedFigure} from '#/sandbox/figures.ts';
 import {formatError, formatLogArgument, formatPreview} from '#/sandbox/formatValue.ts';
 import {createLogQueue} from '#/sandbox/logQueue.ts';
 import {installLoopCheck} from '#/sandbox/loopCheck.ts';
-import {checkIsModuleLoadFailure, importModule, readModuleLoadFailure} from '#/sandbox/moduleLoad.ts';
+import {
+  checkIsModuleLoadFailure,
+  importModule,
+  readModuleLoadFailure,
+  readNpmPackagePin
+} from '#/sandbox/moduleLoad.ts';
 import {createPackageGlobals} from '#/sandbox/packageGlobals.ts';
 import {createStyleMirror} from '#/sandbox/packageStyles.ts';
 import {computePythonModulePath, describeOutOfMemory} from '#/sandbox/python/pythonCells.ts';
@@ -3196,7 +3202,7 @@ function failCellModule(
   cellRun.stopEffects();
   chartIdentityByCell.delete(name);
   const durationMs = performance.now() - startedAt;
-  const failure = describeCellError(error, step.javascript);
+  const failure = describeCellError(error, step, cellRun.execution);
   const finishedControls = cellRun.controls.finish({});
   // Controls made before the throw stay, so a reader can move one back and run the cell again. A file
   // control kept from an earlier run stays too, though the body threw before making it.
@@ -4218,18 +4224,40 @@ function readFailureMetadata(error: unknown) {
   return readPackageLoadFailure(error) ?? readModuleLoadFailure(error);
 }
 
-/**
- * A package that didn't load says so by name, since the engine's own words name only the cell's blob.
- * Every engine keeps the failure for the document's life, so only a fresh page loads it again.
- */
-function describeCellError(error: unknown, javascript: string): string {
-  const packages = listCellPackages(javascript);
-  if (!checkIsModuleLoadFailure(error) || packages.length === 0) {
+/** A failed URL identifies the package. Engines that hide it leave the admitted imports as candidates. */
+function describeCellError(error: unknown, step: TypeScriptStep, execution: ExecutionAuthority): string {
+  if (!checkIsModuleLoadFailure(error)) {
     return describeError(error);
   }
-  const named = new Intl.ListFormat('en', {type: 'conjunction'}).format(packages.map(name => `\`${name}\``));
-  const subject = packages.length === 1 ? named : `One of ${named}`;
-  return `${subject} couldn't load from esm.sh. Check the connection, then reload the page to try again.`;
+  const candidates = readFailedPackagePins(error, step, execution);
+  if (candidates.length === 0) {
+    return describeError(error);
+  }
+  const messages = candidates.map(pin =>
+    describePackageFailure({
+      ...pin,
+      source: 'esm.sh',
+      reason: undefined,
+      recovery: 'retry-runtime'
+    })
+  );
+  return candidates.length === 1
+    ? messages[0]!
+    : `One of these packages failed to load:\n${messages.join('\n')}`;
+}
+
+function readFailedPackagePins(error: TypeError, step: TypeScriptStep, execution: ExecutionAuthority) {
+  const failedUrl = error.message.match(/https?:\/\/[^\s)]+/)?.[0];
+  const failedPin = readNpmPackagePin(failedUrl ?? '');
+  return failedPin === undefined ? listImportedPackagePins(step, execution) : [failedPin];
+}
+
+function listImportedPackagePins(step: TypeScriptStep, execution: ExecutionAuthority) {
+  const urls = step.captured === undefined ? execution.moduleUrlByPackage : step.context.moduleUrlByPackage;
+  return listCellPackages(step.javascript).flatMap(name => {
+    const pin = readNpmPackagePin(urls.get(name) ?? '');
+    return pin === undefined ? [] : [pin];
+  });
 }
 
 /** Cut to the cap a message holds, so a cell's huge error still reaches the host. */

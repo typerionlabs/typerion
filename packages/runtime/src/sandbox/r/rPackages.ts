@@ -4,6 +4,7 @@
  * version needs, since only the archive's bytes are checked against the notebook's lock.
  */
 
+import {describePackageFailure} from '@typerionlabs/format';
 import {blankRStringsAndComments, readNativeNotebookSpecifier} from '@typerionlabs/format/cells';
 import {CRAN_PACKAGE_NAME_PATTERN, CRAN_PACKAGE_VERSION_PATTERN} from '@typerionlabs/format/cran-packages';
 
@@ -172,8 +173,13 @@ export async function fetchPackageNames(
 
 /** Why a package can't run, in R's words, naming the package that needs it when a cell doesn't use it. */
 export function describeMissing(name: string, neededBy: string | undefined): string {
-  const needer = neededBy === undefined ? '' : `, which ${neededBy} needs,`;
-  return `Error: ${name}${needer} isn't in webR's build of CRAN, so it can't run in the browser.`;
+  return describePackageFailure({
+    name,
+    version: undefined,
+    source: "webR's build of CRAN",
+    reason: neededBy === undefined ? undefined : `Required by \`${neededBy}\`.`,
+    recovery: 'change-pin'
+  });
 }
 
 /** A match's package name in `group`, with where it sits. */

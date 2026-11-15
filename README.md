@@ -774,6 +774,12 @@ the cell's error or file controls.
 A failed npm import is reported at its cell with the registry's reason, including side-effect imports
 such as `import 'package-name'`.
 
+Package-load diagnostics use the same shape in TypeScript, Python and R: package name and known
+version, source, refusal reason and a remedy. Missing projects have no version to report. Download
+failures keep the pin and ask for another load once the connection returns. Native cells can be run
+again. Cached JavaScript module failures need Retry runtime. An unavailable or changed artifact asks
+the author to change the lock, never changes the pin itself.
+
 ## Captured notebook execution
 
 Hosts pass `RunDependencies` through `RuntimeHost.run(cells, moduleUrlByPackage, {dependencies})`.

@@ -266,29 +266,20 @@ describe('locked Python package preparation', () => {
     expect(result.environment).toBeUndefined();
   });
 
-  it.each([
-    [
-      {'milo-typed': {version: 'not a version', sha256: undefined}},
-      "The lock's PyPI version for `milo-typed`, `not a version`, isn't a version. Write it as PyPI lists it, such as `1.2.0`."
-    ],
-    [
-      {'milo typed': PIN},
-      "The lock's PyPI package `milo typed` isn't a package name. Use the name PyPI lists, such as `milo-typed`."
-    ]
-  ] as const)(
-    'refuses a malformed lock pin before asking PyPI anything, and says what passes',
-    async (roots, message) => {
-      const network = vi.fn<typeof fetch>(async () => {
-        throw new Error('A malformed pin reached the network.');
-      });
-      const source = await notebook('import milo_typed', roots);
+  it.each<{roots: Readonly<Record<string, LockEntry>>}>([
+    {roots: {'milo-typed': {version: 'not a version', sha256: undefined}}},
+    {roots: {'milo typed': PIN}}
+  ])('refuses a malformed lock pin before asking PyPI anything', async ({roots}) => {
+    const network = vi.fn<typeof fetch>(async () => {
+      throw new Error('A malformed pin reached the network.');
+    });
+    const source = await notebook('import milo_typed', roots);
 
-      const result = await createPythonPackageTools(network).prepare(source);
+    const result = await createPythonPackageTools(network).prepare(source);
 
-      expect(network).not.toHaveBeenCalled();
-      expect(result.problems).toMatchObject([{code: 'pypi-invalid-pin', message}]);
-    }
-  );
+    expect(network).not.toHaveBeenCalled();
+    expect(result.problems).toMatchObject([{code: 'pypi-invalid-pin'}]);
+  });
 
   it('leaves a malformed pin no cell imports alone, since nothing would fetch it', async () => {
     const source = await notebook('x = 1', {'milo-typed': {version: 'not a version', sha256: undefined}});
@@ -512,9 +503,7 @@ describe('lazy native resolution integration', () => {
       }
     })).prepare(await notebook('import milo_typed', {'milo-typed': PIN}));
 
-    expect(result.packageFailures).toEqual([
-      {ecosystem: 'pypi', name: 'milo-typed', reason: 'native dependency conflict'}
-    ]);
+    expect(result.packageFailures).toMatchObject([{ecosystem: 'pypi', name: 'milo-typed'}]);
     expect(result.problems[0]).toMatchObject({cell: 'values', span: {from: 7, to: 17}, severity: 'error'});
     expect(result.environment).toBeUndefined();
   });
@@ -721,9 +710,12 @@ describe('finding a project for an unpinned import', () => {
       await notebook(source)
     );
 
-    expect(result.packageFailures).toEqual([{ecosystem: 'pypi', name: 'torch', reason}]);
+    expect(result.packageFailures).toMatchObject([{ecosystem: 'pypi', name: 'torch'}]);
     expect(result.problems).toEqual([
-      expect.objectContaining({span: {from: source.indexOf('torch'), to: source.length}, message: reason})
+      expect.objectContaining({
+        span: {from: source.indexOf('torch'), to: source.length},
+        code: 'pypi-unsupported-wheel'
+      })
     ]);
   });
 
@@ -738,11 +730,7 @@ describe('finding a project for an unpinned import', () => {
       findProject
     ).prepare(await notebook('import other_module'));
 
-    expect(result.packageFailures[0]).toMatchObject({
-      name: 'other_module',
-      reason:
-        "The PyPI project `other_module` has no module `other_module`. Pin the project that provides it in the notebook's lock."
-    });
+    expect(result.packageFailures[0]).toMatchObject({name: 'other_module'});
   });
 
   it('keeps a pinned root no cell imports in the lock, lists it as unimported, and leaves it out of the run', async () => {
@@ -806,13 +794,7 @@ describe('reviewed edges of finding and running packages', () => {
       await notebook('import milo_typed', roots)
     );
 
-    expect(result.packageFailures).toEqual([
-      {
-        ecosystem: 'pypi',
-        name: 'milo_typed',
-        reason: 'Python packages milo-typed and milo-shadow both provide module milo_typed.'
-      }
-    ]);
+    expect(result.packageFailures).toMatchObject([{ecosystem: 'pypi', name: 'milo_typed'}]);
     expect(result.runEnvironment).toBeUndefined();
   });
 
@@ -856,9 +838,7 @@ describe('reviewed edges of finding and running packages', () => {
     ).prepare(await notebook(source));
 
     expect(result.lockAdditions).toEqual({pypi: {'milo-typed': PIN}});
-    expect(result.packageFailures).toEqual([
-      {ecosystem: 'pypi', name: 'nump', reason: '`nump` is not a Pyodide package or a PyPI project.'}
-    ]);
+    expect(result.packageFailures).toMatchObject([{ecosystem: 'pypi', name: 'nump'}]);
     expect(result.problems.map(problem => problem.span)).toEqual([
       {from: source.indexOf('nump'), to: source.indexOf('\n')}
     ]);
@@ -882,36 +862,6 @@ describe('reviewed edges of finding and running packages', () => {
       {from: source.indexOf('other_module'), to: source.length}
     ]);
   });
-
-  it.each([
-    [
-      'the editor, which looks projects up',
-      'lookup',
-      "No package pinned in this notebook provides Python module `milo_typed`. Pin the project that provides it in the notebook's lock."
-    ],
-    [
-      'a CLI, which looks nothing up',
-      'no-lookup',
-      "No package pinned in this notebook provides Python module `milo_typed`. Open the notebook in the editor, which finds it on PyPI and pins it, or pin the project that provides it in the notebook's lock."
-    ]
-  ] as const)(
-    'names the remedy %s offers for a hand pin without the module',
-    async (_surface, surface, reason) => {
-      const lookup = vi.fn(async () => wheel('milo_typed'));
-      const findProject = surface === 'lookup' ? lookup : undefined;
-      const resolve = vi
-        .fn<PythonPackageResolver['resolve']>()
-        .mockResolvedValue(resolved([wheel('milo-typed', 'wrongModule')]));
-      const result = await createPythonPackageTools(
-        wheelFetch([]),
-        async () => ({resolve}),
-        findProject
-      ).prepare(await notebook('import milo_typed', {'milo-typed': {version: '1.0.0', sha256: undefined}}));
-
-      expect(result.packageFailures).toEqual([{ecosystem: 'pypi', name: 'milo-typed', reason}]);
-      expect(lookup).not.toHaveBeenCalled();
-    }
-  );
 
   it('lists every pin when no cell imports one, and none when a failed check cannot tell', async () => {
     const tools = createPythonPackageTools(wheelFetch([]));

@@ -1,3 +1,4 @@
+import {describePackageFailure} from '@typerionlabs/format';
 import type {Cell, Lock, LockTables} from '@typerionlabs/format';
 
 import {checkIsPackageSpecifier, parsePackageSpecifier} from '#/typeAcquisition.ts';
@@ -73,7 +74,7 @@ export function relabelPackageFailures(
       return problem;
     }
     const code = unreachable.has(specifier) ? 'package-unreachable' : 'package-missing';
-    return {...problem, code, message: reason};
+    return {...problem, code, message: describeAcquisitionFailure(specifier, reason, acquisition)};
   });
 }
 
@@ -116,7 +117,13 @@ export function listPackageFailures(
     const reason = failures.get(specifier);
     return reason === undefined
       ? []
-      : [{ecosystem: 'npm', name: parsePackageSpecifier(specifier).name, reason}];
+      : [
+          {
+            ecosystem: 'npm',
+            name: parsePackageSpecifier(specifier).name,
+            reason: describeAcquisitionFailure(specifier, reason, acquisition)
+          }
+        ];
   });
 }
 
@@ -159,6 +166,17 @@ export function computeLockAdditions(
     return [[name, {version, sha256: undefined}] as const];
   });
   return additions.length === 0 ? {} : {npm: Object.fromEntries(additions)};
+}
+
+function describeAcquisitionFailure(specifier: string, reason: string, acquisition: TypeAcquisition): string {
+  const {name, version} = parsePackageSpecifier(specifier);
+  return describePackageFailure({
+    name,
+    version: version ?? acquisition.getVersions().get(name),
+    source: 'esm.sh',
+    reason,
+    recovery: acquisition.getUnreachable().has(specifier) ? 'run-cell' : 'change-pin'
+  });
 }
 
 function describeTypesWarning(
