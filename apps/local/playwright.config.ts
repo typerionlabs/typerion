@@ -37,6 +37,7 @@ export default defineConfig({
       name: 'webkit',
       testMatch: [
         'chartDetails.spec.ts',
+        'graphics.spec.ts',
         'chartZoom.spec.ts',
         'nativeChartPicks.spec.ts',
         'plotlyPicks.spec.ts',

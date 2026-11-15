@@ -71,6 +71,10 @@ range controls, and heat-map details that stay open between cells and close when
 It runs on desktop Chromium, phone Chromium and WebKit.
 The host relays a mouse's exit when the sandbox document misses its leave event.
 
+`graphics.spec.ts` moves the shared slider and compares rendered pixels for Canvas 2D, SVG, PixiJS
+and three.js. Its chart matrix checks pixels and current mark details for Vega-Lite, Observable Plot,
+Matplotlib, Altair, Python and R Plotly, ggplot2, base R and lattice on the same three projects.
+
 Editor tests admit the installed KaTeX fonts even when dependencies are hoisted outside the workspace.
 The general filesystem restriction stays enabled.
 
