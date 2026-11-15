@@ -272,7 +272,11 @@ export const exact: 42 = answer;
       }
     ]);
     expect(notFound.problems.map(({severity, message}) => ({severity, message}))).toEqual([
-      {severity: 'error', message: "npm has no package for 'date-fns'."}
+      {
+        severity: 'error',
+        message:
+          "Package `date-fns` couldn't load from esm.sh. npm has no package for 'date-fns'. Ask the author to pin an available, browser-compatible package or version in the notebook's lock."
+      }
     ]);
   });
 });

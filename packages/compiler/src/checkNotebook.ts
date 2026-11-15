@@ -82,7 +82,7 @@ const MISSING_MODULE_CODE = 'ts2307';
 const UNREACHABLE_CODE = 'package-unreachable';
 
 /** The package a compiler message names, in single quotes. */
-const QUOTED_NAME = /'([^']+)'/;
+const QUOTED_NAME = /(?<![A-Za-z])'([^']+)'/;
 
 /**
  * Every problem in `source`: the file's own lines first, then each cell's in cell order, each by line,
