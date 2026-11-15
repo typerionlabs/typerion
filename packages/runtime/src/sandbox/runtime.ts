@@ -3,7 +3,6 @@
  * or cookies.
  */
 
-import {describePackageFailure} from '@typerionlabs/format';
 import {
   computeNativeNotebookPath,
   listNativeImports,
@@ -12,6 +11,7 @@ import {
   listTypeScriptImports
 } from '@typerionlabs/format/cells';
 import type {TypeScriptImport} from '@typerionlabs/format/cells';
+import {describePackageFailure} from '@typerionlabs/format/package-failure';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
 

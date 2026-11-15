@@ -1,4 +1,4 @@
-import {describePackageFailure} from '@typerionlabs/format';
+import {describePackageFailure} from '@typerionlabs/format/package-failure';
 import type {PythonPackageEnvironment, PythonWheel} from '@typerionlabs/python';
 import {PythonPackageError} from '@typerionlabs/python/errors';
 import type {Pyodide} from '@typerionlabs/python/pyodide';

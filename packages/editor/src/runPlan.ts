@@ -6,7 +6,8 @@ import type {RunCell, RunDependencies} from '@typerionlabs/runtime';
 
 import {checkIsTypeCheckerCode} from '#/cellProblems.ts';
 import {readCranPins} from '#/lib/cranPins.ts';
-import {computeRuntimeDependencies, listRunCellImports} from '#/runtimeDependencies.ts';
+import {listRunCellImports} from '#/runCellImports.ts';
+import {computeRuntimeDependencies} from '#/runtimeDependencies.ts';
 
 /*
  * Types.

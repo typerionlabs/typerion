@@ -4,7 +4,7 @@
  * names both, and one the site answered with an error names its status.
  */
 
-import {quoteAuthorText} from '@typerionlabs/format';
+import {quoteAuthorText} from '@typerionlabs/format/author-text';
 
 /*
  * Constants.

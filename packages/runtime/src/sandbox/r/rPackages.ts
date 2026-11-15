@@ -4,9 +4,9 @@
  * version needs, since only the archive's bytes are checked against the notebook's lock.
  */
 
-import {describePackageFailure} from '@typerionlabs/format';
 import {blankRStringsAndComments, readNativeNotebookSpecifier} from '@typerionlabs/format/cells';
 import {CRAN_PACKAGE_NAME_PATTERN, CRAN_PACKAGE_VERSION_PATTERN} from '@typerionlabs/format/cran-packages';
+import {describePackageFailure} from '@typerionlabs/format/package-failure';
 
 /*
  * Types.

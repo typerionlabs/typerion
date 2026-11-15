@@ -6,7 +6,7 @@
  * names only the version a package with no pin installs at.
  */
 
-import {describePackageFailure} from '@typerionlabs/format';
+import {describePackageFailure} from '@typerionlabs/format/package-failure';
 
 import {readArchiveText, readPinnedArchive, readVfsIndex} from '#/sandbox/r/rArchives.ts';
 import type {ArchiveSource, VfsIndex} from '#/sandbox/r/rArchives.ts';

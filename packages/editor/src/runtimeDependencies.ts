@@ -1,9 +1,10 @@
 import type {BuiltNotebook} from '@typerionlabs/compiler';
-import {describeImportedCranLock, findCranLockProblem} from '@typerionlabs/format';
-import {listNativeImports, listTypeScriptImports} from '@typerionlabs/format/cells';
+import {listNativeImports} from '@typerionlabs/format/cells';
+import {describeImportedCranLock, findCranLockProblem} from '@typerionlabs/format/cran-lock';
 import type {RunCell, RunDependencies} from '@typerionlabs/runtime';
 
 import {readCranPins} from '#/lib/cranPins.ts';
+import {listImports, listRunCellImports} from '#/runCellImports.ts';
 
 /*
  * Types.
@@ -63,20 +64,6 @@ export function computeRuntimeDependencies(
   };
 }
 
-/**
- * What a run cell imports, as the runtime resolves it. The runtime takes the imports of every cell it
- * runs, so a Python or R cell lists what its source imports, as the runtime checks it.
- */
-export function listRunCellImports(cell: RunCell): readonly string[] {
-  if ('kind' in cell) {
-    return [];
-  }
-  if ('javascript' in cell) {
-    return listImports(cell.javascript);
-  }
-  return listNativeImports(cell.source, cell.language);
-}
-
 /** Every compiled module but a Python or R cell's, which runs from its source and has none. */
 function listCapturedModules(graph: CompiledDependencies): RunDependencies['modules'] {
   const aliasTargets = new Map([...graph.imports, ...graph.notebooks.flatMap(owner => [...owner.imports])]);
@@ -121,12 +108,4 @@ function readBuiltIns(
   modules: ReadonlyMap<string, string> | undefined
 ): Readonly<Record<string, string>> | undefined {
   return modules === undefined ? undefined : Object.fromEntries(modules);
-}
-
-function listImports(javascript: string): readonly string[] {
-  const imports = listTypeScriptImports(javascript);
-  if (imports === undefined) {
-    throw new Error('The compiler emitted JavaScript that its own import reader cannot read.');
-  }
-  return imports.map(entry => entry.specifier);
 }
