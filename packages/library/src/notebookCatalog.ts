@@ -106,6 +106,16 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.partsAndFlows,
+    section: 'chart-types',
+    title: 'Parts and flows',
+    summary:
+      'Donuts, waffles, treemaps, sunbursts, waterfalls, trees, funnels and Sankeys, in every language.',
+    load: () => import('#/notebooks/parts-and-flows.typerion.md?raw'),
+    build: () => import('#/builds/parts-and-flows.build.json?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.maps,
     section: 'chart-types',
     title: 'Maps',
