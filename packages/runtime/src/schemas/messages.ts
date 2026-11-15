@@ -907,6 +907,10 @@ export const displayFrameMessageSchema = v.variant('type', [
     channel: channelSchema,
     type: v.literal('reset-zoom')
   }),
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('leave-display')
+  }),
   showChartRedrawMessageSchema
 ]);
 

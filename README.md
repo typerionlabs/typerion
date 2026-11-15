@@ -66,6 +66,11 @@ their assertion time. Each case still starts with its own browser storage.
 `runScheduling.spec.ts` runs only on desktop Chromium, with real Python and R lanes. It checks
 non-reader progress, newer-run replacement, coherent diamond reads and rapid three-language slider moves.
 
+`chartDetails.spec.ts` covers native Python and R Sankey bands and node names, Matplotlib contour
+range controls, and heat-map details that stay open between cells and close when the pointer leaves.
+It runs on desktop Chromium, phone Chromium and WebKit.
+The host relays a mouse's exit when the sandbox document misses its leave event.
+
 Editor tests admit the installed KaTeX fonts even when dependencies are hoisted outside the workspace.
 The general filesystem restriction stays enabled.
 

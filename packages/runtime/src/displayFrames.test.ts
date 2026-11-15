@@ -1,8 +1,9 @@
-import {afterEach, describe, expect, inject, test, vi} from 'vite-plus/test';
+import {afterEach, describe, expect, inject, onTestFinished, test, vi} from 'vite-plus/test';
 import {userEvent} from 'vitest/browser';
 
 import {MAX_MESSAGES_PER_SECOND} from '#/createRuntimeHost.ts';
 import {
+  followDisplayPointer,
   listenForChartLimits,
   listenForChartPick,
   listenForChartZoom,
@@ -67,6 +68,54 @@ afterEach(() => {
     dispose();
   }
 });
+
+test(
+  'a host mouse exit dismisses frame details without dismissing touch or later keyboard details',
+  async () => {
+    const runtime = startRuntime();
+    const frame = await addDisplayFrame('light');
+    onTestFinished(followDisplayPointer(frame, SANDBOX_ORIGIN));
+    await showAndWait(
+      frame,
+      {
+        kind: 'svg',
+        markup: '<svg viewBox="0 0 100 100" width="100" height="100"><circle cx="50" cy="50" r="5"/></svg>',
+        marks: [{x: 50, y: 50, lines: ['Level: 64']}]
+      },
+      'light'
+    );
+    await readFrame(
+      runtime,
+      frame,
+      `{
+    const root = doc.querySelector('[data-display]');
+    const box = doc.querySelector('circle').getBoundingClientRect();
+    root.dispatchEvent(new doc.defaultView.PointerEvent('pointermove', {
+      pointerType: 'mouse', clientX: box.x + box.width / 2, clientY: box.y + box.height / 2
+    }));
+    return true;
+  }`
+    );
+    const readHidden = () =>
+      readFrame(runtime, frame, `{return doc.querySelector('[data-hover-tip]').hidden;}`);
+    await vi.waitFor(async () => expect(await readHidden()).toBe(false));
+    document.dispatchEvent(new PointerEvent('pointermove', {pointerType: 'touch'}));
+    expect(await readHidden()).toBe(false);
+    document.dispatchEvent(new PointerEvent('pointermove', {pointerType: 'mouse'}));
+    await vi.waitFor(async () => expect(await readHidden()).toBe(true));
+    await readFrame(
+      runtime,
+      frame,
+      `{
+    doc.querySelector('[data-display]').dispatchEvent(new doc.defaultView.KeyboardEvent('keydown', {key: 'Home'}));
+    return true;
+  }`
+    );
+    document.dispatchEvent(new PointerEvent('pointermove', {pointerType: 'mouse'}));
+    expect(await readHidden()).toBe(false);
+  },
+  CHART_TEST_TIMEOUT_MS
+);
 
 describe('chart limits in a display frame', () => {
   test('admits only the current frame and chart, and preserves redraw, retirement and errors', async () => {

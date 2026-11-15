@@ -22,6 +22,50 @@ import {
 } from '#/schemas/messages.ts';
 import type {DisplayFrameMessage, FrameTheme} from '#/schemas/messages.ts';
 
+/*
+ * Schemas.
+ */
+
+const displayPointerSchema = v.strictObject({
+  channel: v.literal(RUNTIME_CHANNEL),
+  type: v.literal('display-pointer')
+});
+
+/*
+ * Helpers.
+ */
+
+/**
+ * A sandbox can miss its mouse's exit, so the host completes it on the next mouse move in its document.
+ * @sideEffect Relays exits for this frame until the returned removal.
+ */
+export function followDisplayPointer(frame: HTMLIFrameElement, sandboxOrigin: string): () => void {
+  const owner = frame.ownerDocument;
+  const state = {isInside: false};
+  const receive = (event: MessageEvent): void => {
+    if (
+      checkIsTrustedFrameEvent(event, frame, sandboxOrigin) &&
+      v.safeParse(displayPointerSchema, event.data).success
+    ) {
+      state.isInside = true;
+    }
+  };
+  const leave = (event: PointerEvent): void => {
+    if (!state.isInside || event.pointerType !== 'mouse' || event.target === frame) {
+      return;
+    }
+    state.isInside = false;
+    const message: DisplayFrameMessage = {channel: RUNTIME_CHANNEL, type: 'leave-display'};
+    frame.contentWindow?.postMessage(message, sandboxOrigin);
+  };
+  owner.defaultView?.addEventListener('message', receive);
+  owner.addEventListener('pointermove', leave, {capture: true});
+  return () => {
+    owner.defaultView?.removeEventListener('message', receive);
+    owner.removeEventListener('pointermove', leave, {capture: true});
+  };
+}
+
 /**
  * Posts the figure to the frame, which draws it in `theme`. A figure the frame already shows, in the
  * same theme, is left as it is, so a reader's hover or focus on it stays.

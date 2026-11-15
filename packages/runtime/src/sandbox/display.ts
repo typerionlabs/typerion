@@ -94,6 +94,7 @@ document.body.append(root);
 const state: {
   /** Counts each draw, so a draw that awaits its library and is overtaken draws nothing. */
   shown: number;
+  isPointerInside: boolean;
   /** True until the latest figure has drawn. The frame starts empty, which is not the figure either. */
   isPending: boolean;
   /** The latest figure, so the same one again is left as it is. */
@@ -113,6 +114,7 @@ const state: {
   redrawError: HTMLElement | undefined;
 } = {
   shown: 0,
+  isPointerInside: false,
   isPending: true,
   latest: undefined,
   release: undefined,
@@ -150,6 +152,16 @@ new ResizeObserver(() => {
 
 window.addEventListener('message', handleHostMessage);
 
+root.addEventListener('pointermove', event => {
+  if (event.pointerType === 'mouse' && !state.isPointerInside) {
+    state.isPointerInside = true;
+    window.parent.postMessage({channel: RUNTIME_CHANNEL, type: 'display-pointer'}, parentOrigin);
+  }
+});
+root.addEventListener('pointerleave', () => {
+  state.isPointerInside = false;
+});
+
 /*
  * Helpers.
  */
@@ -160,11 +172,16 @@ function handleHostMessage(event: MessageEvent): void {
   if (message === undefined) {
     return;
   }
+  if (message.type === 'leave-display') {
+    state.isPointerInside = false;
+    root.dispatchEvent(new PointerEvent('pointerleave', {pointerType: 'mouse'}));
+    return;
+  }
   applyHostMessage(message);
 }
 
 /** @sideEffect Draws, mirrors picks or resets the current figure for an admitted host command. */
-function applyHostMessage(message: DisplayFrameMessage): void {
+function applyHostMessage(message: Exclude<DisplayFrameMessage, {readonly type: 'leave-display'}>): void {
   switch (message.type) {
     case 'show-pick':
       showPickedParts(message);

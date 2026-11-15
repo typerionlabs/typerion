@@ -1,5 +1,6 @@
 export {createRuntimeHost, RUNTIME_LOAD_MS} from '#/createRuntimeHost.ts';
 export {
+  followDisplayPointer,
   listenForChartLimits,
   listenForChartPick,
   listenForChartZoom,

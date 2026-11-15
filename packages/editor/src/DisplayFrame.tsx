@@ -1,5 +1,6 @@
 import {
   computeFrameUrl,
+  followDisplayPointer,
   FRAME_SANDBOX,
   listenForChartLimits,
   listenForChartPick,
@@ -308,7 +309,7 @@ function useNearScreenFrame(boxRef: RefObject<HTMLElement | null>): boolean {
   return isNear;
 }
 
-/** @sideEffect Follows settled figure heights and relays the mounted frame's shortcuts. */
+/** @sideEffect Follows the mounted figure's size, shortcuts and pointer exits. */
 function useDisplayHeight({
   frame,
   sandboxOrigin,
@@ -330,9 +331,11 @@ function useDisplayHeight({
       }
     });
     const stopShortcuts = listenForFrameShortcuts(frame, sandboxOrigin);
+    const stopPointer = followDisplayPointer(frame, sandboxOrigin);
     return () => {
       stopHeight();
       stopShortcuts();
+      stopPointer();
     };
   }, [frame, sandboxOrigin, generation]);
   return height;
