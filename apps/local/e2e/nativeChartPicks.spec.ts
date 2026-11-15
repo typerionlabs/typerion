@@ -86,6 +86,39 @@ export const picked = chart({
   }
 ];
 
+const CATEGORY_CHARTS: readonly NativeChart[] = [
+  {
+    name: 'matplotlib',
+    language: 'python',
+    source: `${MATPLOTLIB}
+figure, axes = plt.subplots()
+axes.bar(['A', 'B'], [3, 5])
+picked = chart(figure, pick='x', label='Picked')`
+  },
+  {
+    name: 'ggplot',
+    language: 'r',
+    source: `library(ggplot2)
+typerion::chart(ggplot(data.frame(group = c("A", "B"), value = c(3, 5)), aes(group, value)) + geom_col(), pick = "x", label = "Picked")`
+  },
+  {
+    name: 'ggplot-box',
+    language: 'r',
+    source: `library(ggplot2)
+typerion::chart(ggplot(data.frame(group = rep(c("A", "B"), each = 15), value = rep(1:15, 2)), aes(group, value)) + geom_boxplot(coef = Inf), pick = "x", label = "Picked")`
+  },
+  {
+    name: 'lattice',
+    language: 'r',
+    source: `typerion::chart(lattice::barchart(value ~ group, data.frame(group = c("A", "B"), value = c(3, 5)), horizontal = FALSE), pick = "x", label = "Picked")`
+  },
+  {
+    name: 'base',
+    language: 'r',
+    source: `typerion::chart(barplot(c(3, 5), names.arg = c("A", "B")), pick = "x", label = "Picked")`
+  }
+];
+
 /*
  * Tests.
  */
@@ -178,6 +211,97 @@ ends <- picked$range`
     await expect(frame.locator('[data-pick-box]')).toHaveCount(1);
   }
 });
+
+for (const chart of CATEGORY_CHARTS) {
+  test(`${chart.name} category clicks replace, add and clear the same pick`, async ({page}) => {
+    test.setTimeout(LOAD_MS);
+    const frame = await runChart(page, chart);
+    const surface = frame.locator('[data-display]');
+    await surface.scrollIntoViewIfNeeded();
+    const box = await surface.boundingBox();
+    if (box === null) {
+      throw new Error('The categorical chart has no bounds.');
+    }
+    const group = page.getByRole('group', {name: 'Picked', exact: true});
+    const checked = group.getByRole('checkbox', {checked: true});
+    await surface.click({position: {x: box.width * 0.3, y: box.height * 0.5}});
+    await expect(checked).toHaveCount(1);
+    await expect(checked).toHaveAccessibleName('A');
+    await surface.click({position: {x: box.width * 0.7, y: box.height * 0.5}, modifiers: ['Shift']});
+    await expect(checked).toHaveCount(2);
+    await surface.focus();
+    await page.keyboard.press('Escape');
+    await expect(checked).toHaveCount(0);
+  });
+}
+
+test('base R range dragging reads its native axis', async ({page}) => {
+  test.setTimeout(LOAD_MS);
+  const frame = await runChart(page, {
+    name: 'base',
+    language: 'r',
+    source: 'typerion::chart(plot(0:99, 0:99), pick = "x", label = "Picked")'
+  });
+  const [low, high] = await dragAndRead(page, 'base', frame);
+  expect(low).toBeGreaterThan(50);
+  expect(high).toBeLessThan(99);
+  expect(high - low).toBeGreaterThan(10);
+});
+
+for (const shape of ['box', 'violin'] as const) {
+  test(`Vega ${shape} clicks and drags pick their categories`, async ({page}) => {
+    const mark =
+      shape === 'box'
+        ? `mark: {type: 'boxplot', extent: 'min-max'},
+         encoding: {x: {field: 'group', type: 'nominal'}, y: {field: 'value', type: 'quantitative'}}`
+        : `width: 100,
+         transform: [{density: 'value', groupby: ['group'], as: ['value', 'density']}],
+         mark: {type: 'area', orient: 'horizontal'},
+         encoding: {
+           x: {field: 'density', type: 'quantitative', stack: 'center', impute: null, axis: null},
+           y: {field: 'value', type: 'quantitative'},
+           color: {field: 'group', type: 'nominal'},
+           column: {field: 'group', type: 'nominal'}
+         }`;
+    const frame = await runChart(page, {
+      name: 'vega',
+      language: 'ts',
+      source: `import {chart} from 'typerion:view';
+chart({
+  $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
+  data: {values: Array.from({length: 30}, (_, i) => ({group: i < 15 ? 'A' : 'B', value: i % 15}))},
+  ${mark}
+}, {pick: '${shape === 'box' ? 'x' : 'color'}', label: 'Picked'});`
+    });
+    const surface = frame.locator('[data-display]');
+    const marks = frame.locator(shape === 'box' ? '.mark-rect.role-mark path' : '.mark-area.role-mark path');
+    const target = marks.first();
+    const bounds = await target.boundingBox();
+    if (bounds === null) {
+      throw new Error(`The ${shape} has no bounds.`);
+    }
+    // A box's median is a separate mark over its middle.
+    await target.click({position: {x: bounds.width / 2, y: bounds.height / 4}});
+    const checked = page
+      .getByRole('group', {name: 'Picked', exact: true})
+      .getByRole('checkbox', {checked: true});
+    await expect(checked).toHaveCount(1);
+    await expect(checked).toHaveAccessibleName('A');
+    await surface.focus();
+    await page.keyboard.press('Escape');
+    await expect(checked).toHaveCount(0);
+    const box = await target.boundingBox();
+    const last = await marks.last().boundingBox();
+    if (box === null || last === null) {
+      throw new Error(`The ${shape} marks have no bounds.`);
+    }
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(last.x + last.width / 2, last.y + last.height / 2, {steps: 8});
+    await page.mouse.up();
+    await expect(checked).toHaveCount(2);
+  });
+}
 
 /*
  * Helpers.

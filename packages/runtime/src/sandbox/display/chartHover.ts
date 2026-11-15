@@ -68,6 +68,21 @@ const MOST_DECIMALS = 6;
 /** About how many ticks an axis labels, which sets how finely its numbers are read. */
 const AXIS_TICKS = 5;
 
+const DAY_MS = 86_400_000;
+const DAY_OPTIONS: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: '2-digit',
+  year: 'numeric',
+  timeZone: 'UTC'
+};
+const MOMENT_OPTIONS: Intl.DateTimeFormatOptions = {
+  ...DAY_OPTIONS,
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit'
+};
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+
 /** A tap moves less than this, in CSS pixels, between its press and release. */
 export const TAP_SLOP = 8;
 
@@ -90,6 +105,10 @@ const OFFSET_PX = 12;
  */
 const GAP_HOLD_MS = 100;
 
+export const CHART_FOCUS_CSS = `
+[data-hover-focus]:focus-visible, [data-picking]:focus-visible { outline: 2px solid light-dark(${PALETTE.light.accent}, ${PALETTE.dark.accent}); outline-offset: 2px; border-radius: 4px; }
+`;
+
 const HOVER_CSS = `
 [data-hover-tip] {
   position: absolute; top: 0; left: 0; z-index: 2; pointer-events: none; max-width: 16rem;
@@ -101,7 +120,7 @@ const HOVER_CSS = `
   box-shadow: 0 2px 8px light-dark(rgb(15 21 33 / 12%), rgb(0 0 0 / 40%));
 }
 [data-hover-tip][hidden] { display: none; }
-[data-hover-focus]:focus-visible { outline: 2px solid light-dark(${PALETTE.light.accent}, ${PALETTE.dark.accent}); outline-offset: 2px; border-radius: 4px; }
+${CHART_FOCUS_CSS}
 [data-hover-said] { position: absolute; top: 0; left: 0; margin: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 `;
 
@@ -364,6 +383,23 @@ export function formatHoverNumber(value: number, decimals: number | undefined): 
     // A value that rounds to zero reads 0, never "-0".
     signDisplay: 'negative'
   }).format(value);
+}
+
+/**
+ * Days keep the two-digit day used by native charts and Vega. Moments also say their UTC time.
+ * @sideEffect Caches one formatter per locale and granularity.
+ */
+export function formatHoverDate(at: number): string {
+  const locale = navigator.language;
+  const period = at % DAY_MS === 0 ? 'day' : 'moment';
+  const key = `${locale}:${period}`;
+  const known = dateFormats.get(key);
+  if (known !== undefined) {
+    return known.format(at);
+  }
+  const formatter = new Intl.DateTimeFormat(locale, period === 'day' ? DAY_OPTIONS : MOMENT_OPTIONS);
+  dateFormats.set(key, formatter);
+  return formatter.format(at);
 }
 
 /** Each field's decimals across a Vega chart's tooltips, from the numbers each field holds. */

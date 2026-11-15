@@ -5,6 +5,7 @@ import {
   computeDecimalsByField,
   computeHoverDecimals,
   computeHoverName,
+  formatHoverDate,
   formatHoverNumber
 } from '#/sandbox/display/chartHover.ts';
 
@@ -37,6 +38,13 @@ describe('formatHoverNumber', () => {
     expect(formatHoverNumber(-0, 1)).toBe('0');
     expect(formatHoverNumber(-0.0004, 2)).toBe('0');
     expect(formatHoverNumber(-1.5, 1)).toBe('-1.5');
+  });
+});
+
+describe('formatHoverDate', () => {
+  test('uses the native-chart day words and keeps a moment in UTC', () => {
+    expect(formatHoverDate(Date.UTC(2025, 0, 1))).toBe('Jan 01, 2025');
+    expect(formatHoverDate(Date.UTC(2025, 0, 1, 0, 30))).toContain('12:30 AM');
   });
 });
 

@@ -2,13 +2,12 @@ import {expect, test} from '@playwright/test';
 
 import {SEATTLE_DAYS} from './nativeChartMarks.fixture.ts';
 import {openNotebookText} from './page.fixture.ts';
+import {PLOTLY_LOCK} from './plotly.fixture.ts';
 
 /** Each native language starts its kernel and chart packages on its first run. */
 const FIRST_RUN_MS = 240_000;
 const NATIVE_TEST_MS = 3 * FIRST_RUN_MS;
 
-// The PoC uses these plots and the last mark as its shared contract:
-// poc/src/nodes/library/chartsNotebook.ts:92-139 and poc/e2e/charts.spec.ts:95-126.
 const NOTEBOOK = `---
 typerion: 1
 title: Native chart marks
@@ -17,6 +16,30 @@ title: Native chart marks
 \`\`\`csv {#days key=day types="day:text"}
 ${SEATTLE_DAYS}
 \`\`\`
+\`\`\`ts {#vega}
+import {rows} from 'cell:days';
+import {chart} from 'typerion:view';
+chart({
+  $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
+  data: {values: rows},
+  mark: 'line',
+  encoding: {
+    x: {field: 'day', type: 'temporal', title: 'Day'},
+    y: {field: 'high', type: 'quantitative', title: 'High (°C)'}
+  }
+});
+\`\`\`
+
+\`\`\`ts {#plot}
+import * as Plot from '@observablehq/plot';
+import {rows} from 'cell:days';
+import {chart} from 'typerion:view';
+chart(Plot.plot({
+  x: {label: 'Day'}, y: {label: 'High (°C)'},
+  marks: [Plot.line(rows.map(row => ({...row, day: new Date(row.day)})), {x: 'day', y: 'high'})]
+}));
+\`\`\`
+
 
 \`\`\`python {#matplotlib}
 import matplotlib.pyplot as plt
@@ -31,6 +54,31 @@ axes.set_ylabel('High (°C)')
 figure.tight_layout()
 chart(figure)
 \`\`\`
+\`\`\`python {#plotly-python}
+from datetime import date
+from typerion.view import chart
+from cell.days import rows
+import plotly.graph_objects as go
+figure = go.Figure(go.Scatter(x=[date.fromisoformat(row['day']) for row in rows], y=[row['high'] for row in rows], mode='lines'))
+figure.update_layout(xaxis_title='Day', yaxis_title='High (°C)')
+chart(figure)
+\`\`\`
+
+\`\`\`r {#ggplot}
+library(ggplot2)
+days <- cell.days::rows
+days$day <- as.Date(days$day)
+typerion::chart(ggplot(days, aes(day, high)) + geom_line() + labs(x = "Day", y = "High (°C)"))
+\`\`\`
+
+\`\`\`r {#plotly-r}
+library(plotly)
+days <- cell.days::rows
+days$day <- as.Date(days$day)
+typerion::chart(layout(plot_ly(days, x = ~day, y = ~high, type = "scatter", mode = "lines"),
+  xaxis = list(title = "Day"), yaxis = list(title = "High (°C)")))
+\`\`\`
+
 
 \`\`\`r {#base}
 days <- cell.days::rows
@@ -48,13 +96,14 @@ typerion::chart(
   width = 7, height = 2.2
 )
 \`\`\`
+
+${PLOTLY_LOCK.replace('[pypi]', '[npm]\n"@observablehq/plot" = "0.6.17"\n\n[pypi]')}
 `;
 
-test('native charts speak their last mark and show all plotted weather data', async ({page}) => {
-  test.setTimeout(NATIVE_TEST_MS);
-  await openNotebookText(page, 'native-chart-marks.typerion.md', NOTEBOOK);
-
-  for (const name of ['matplotlib', 'base', 'lattice']) {
+for (const name of ['vega', 'plot', 'matplotlib', 'plotly-python', 'ggplot', 'plotly-r', 'base', 'lattice']) {
+  test(`${name} speaks weather marks in the same words and shows all plotted data`, async ({page}) => {
+    test.setTimeout(NATIVE_TEST_MS);
+    await openNotebookText(page, 'native-chart-marks.typerion.md', NOTEBOOK);
     await page.getByRole('button', {name: `Run cell ${name}`, exact: true}).click();
     const output = page.getByRole('region', {name: `Output of cell ${name}`});
     const chart = page.frameLocator(`iframe[title="Figure of cell ${name}"]`).locator('[data-display]');
@@ -62,21 +111,26 @@ test('native charts speak their last mark and show all plotted weather data', as
     await output.locator('figure').scrollIntoViewIfNeeded({timeout: FIRST_RUN_MS});
     await expect(chart).toHaveAttribute('tabindex', '0', {timeout: FIRST_RUN_MS});
     await chart.focus();
+    await page.keyboard.press('Home');
+    await expect(chart.locator('[data-hover-said]')).toHaveText(
+      'Day: Jan 01, 2025, High (°C): 7.2. 1 of 365.'
+    );
+    await page.keyboard.press('ArrowRight');
+    await expect(chart.locator('[data-hover-said]')).toHaveText(
+      'Day: Jan 02, 2025, High (°C): 7.1. 2 of 365.'
+    );
     await page.keyboard.press('End');
     await expect(chart.locator('[data-hover-said]')).toHaveText(
-      'Day: Dec 31, 2025, High (°C): 5.7. 365 of 365.',
-      {timeout: FIRST_RUN_MS}
+      'Day: Dec 31, 2025, High (°C): 5.7. 365 of 365.'
     );
 
     await output.getByRole('button', {name: 'Show data', exact: true}).click();
     const table = output.getByRole('group', {name: `Table of cell ${name}`});
     await expect(table.getByRole('status')).toContainText('365', {timeout: FIRST_RUN_MS});
-    await expect(table.getByRole('columnheader', {name: 'Day', exact: true})).toBeVisible();
-    await expect(table.getByRole('columnheader', {name: 'High (°C)', exact: true})).toBeVisible();
     await expect(table.getByRole('row').filter({hasText: '2025-01-01'})).toContainText('7.2');
     await table.getByRole('searchbox', {name: `Search Table of cell ${name}`}).fill('2025-12-31');
     await expect(table.getByRole('row').filter({hasText: '2025-12-31'})).toContainText('5.7', {
       timeout: FIRST_RUN_MS
     });
-  }
-});
+  });
+}

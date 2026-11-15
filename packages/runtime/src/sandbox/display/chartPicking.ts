@@ -10,7 +10,7 @@
 import {PALETTE} from '@typerionlabs/ui/palette';
 
 import {checkIsSamePick, clampPick, computeBinRange} from '#/lib/chartPick.ts';
-import {checkIsFrameShortcut} from '#/sandbox/display/chartHover.ts';
+import {CHART_FOCUS_CSS, checkIsFrameShortcut} from '#/sandbox/display/chartHover.ts';
 import {
   readVegaEncoding,
   toVegaCategory as toCategory,
@@ -176,6 +176,7 @@ const PICK_CSS = `
 [data-pick-fill] { fill: light-dark(color-mix(in srgb, ${PALETTE.light.accent} 14%, transparent), color-mix(in srgb, ${PALETTE.dark.accent} 18%, transparent)); }
 [data-pick-stroke] { fill: none; stroke: light-dark(${PALETTE.light.accent}, ${PALETTE.dark.accent}); stroke-width: 1px; }
 [data-picking] { position: relative; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+${CHART_FOCUS_CSS}
 [data-picking][data-brushing] { cursor: crosshair; }
 @media (hover: hover) {
   [data-picking][data-over-legend]:not([data-brushing]) [data-legend-hovered] { text-decoration: underline; }
@@ -304,6 +305,8 @@ export function attachPicking(
   onPick: (pick: readonly ChartPickPart[]) => void,
   readStepped: () => StepAt | undefined
 ): ChartPicking {
+  const tabIndex = root.getAttribute('tabindex');
+  root.tabIndex = 0;
   const style = document.createElement('style');
   style.textContent = PICK_CSS;
   document.head.append(style);
@@ -658,6 +661,11 @@ export function attachPicking(
       clearTimeout(state.gesture?.pressTimer);
       root.removeAttribute('data-brushing');
       root.removeAttribute('data-picking');
+      if (tabIndex === null) {
+        root.removeAttribute('tabindex');
+      } else {
+        root.setAttribute('tabindex', tabIndex);
+      }
       layer.remove();
       style.remove();
     }

@@ -187,9 +187,14 @@ describe('showSvg', () => {
         })
       );
       expect(selected).toEqual(DOTS.slice(0, 3));
+      root.focus();
+      expect(document.activeElement).toBe(root);
+      root.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+      expect(onPick).toHaveBeenLastCalledWith(channels.map(() => ({kind: 'all'})));
     } finally {
       release?.();
     }
+    expect(root.hasAttribute('tabindex')).toBe(false);
   });
 });
 

@@ -556,10 +556,13 @@ An absent axis, or a `point` or `color` pick, gives a clear refusal.
 
 SVG displays carry optional hover marks and an axis pick map. Recorded figures keep their marks,
 never live pick bindings or maps. If marks exceed the total text cap, the chart keeps drawing and
-axis picking, and explains why details are unavailable.
+axis picking, and explains why details are unavailable. Axis picks stay keyboard-focusable without
+mark details, and Escape clears their selection.
 
 For every chart, Escape or moving focus away hides the details without resetting the keyboard's
 reading position.
+Calendar-day details use the same words across libraries, including a two-digit day:
+`Day: Jan 01, 2025`. Observable Plot and Plotly share the runtime's UTC date formatter.
 
 SVG pick maps can carry shared-axis panels, whole-bin boundaries and drawn legend metadata. Category
 order follows the visible legend. Each retained Matplotlib redraw carries fresh mark details or a

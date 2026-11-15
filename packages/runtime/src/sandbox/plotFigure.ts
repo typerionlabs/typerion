@@ -9,6 +9,7 @@ import {
   computeDecimalsByField,
   computeHoverName,
   computeTooltipLines,
+  formatHoverDate,
   formatHoverNumber
 } from '#/sandbox/display/chartHover.ts';
 import {computeAxesName} from '#/sandbox/display/chartName.ts';
@@ -146,14 +147,6 @@ const STEPS_PER_SPAN = 100;
 const SPAN_STEPS = 10;
 
 const DAY_MS = 86_400_000;
-
-/** A day as every chart's details say it, Dec 31, 2025 in `en-US`, in the reader's locale. */
-const DAY_OPTIONS: Intl.DateTimeFormatOptions = {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-  timeZone: 'UTC'
-};
 
 /** What a line cut to its cap ends with. */
 const ELLIPSIS = '…';
@@ -971,9 +964,7 @@ function readSpan(scale: PlotScale, from: number, to: number): string {
 /** A value as every chart's details say it, in the reader's locale: a day as Dec 31, 2025. */
 function sayValue(value: unknown): string {
   if (value instanceof Date) {
-    return value.getTime() % DAY_MS === 0
-      ? new Intl.DateTimeFormat(navigator.language, DAY_OPTIONS).format(value)
-      : value.toISOString();
+    return value.getTime() % DAY_MS === 0 ? formatHoverDate(value.getTime()) : value.toISOString();
   }
   if (typeof value === 'number') {
     return formatHoverNumber(value, undefined);

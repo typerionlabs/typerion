@@ -1,4 +1,9 @@
-import {computeHoverDecimals, computeHoverName, formatHoverNumber} from '#/sandbox/display/chartHover.ts';
+import {
+  computeHoverDecimals,
+  computeHoverName,
+  formatHoverDate,
+  formatHoverNumber
+} from '#/sandbox/display/chartHover.ts';
 import type {HoverMark} from '#/sandbox/display/chartHover.ts';
 import {readDate} from '#/sandbox/display/plotlyModel.ts';
 import type {PlottedElement} from '#/sandbox/display/plotlyPicking.ts';
@@ -209,21 +214,8 @@ const BAR_TRACES: Readonly<Record<string, boolean>> = {
   funnel: true
 };
 
-const DAY_MS = 86_400_000;
-
-/** A day as every chart's details say it, Dec 31, 2025 in `en-US`, in UTC, as plotly.js draws a date. */
-const DAY_OPTIONS: Intl.DateTimeFormatOptions = {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-  timeZone: 'UTC'
-};
-
-const MOMENT_OPTIONS: Intl.DateTimeFormatOptions = {...DAY_OPTIONS, hour: 'numeric', minute: '2-digit'};
-
 /** A native graph's columns keep their precision through hover, zoom and selection repaint. */
 const precisions = new WeakMap<PlottedElement, Map<readonly unknown[], number>>();
-const dateFormats = new Map<string, Intl.DateTimeFormat>();
 
 /*
  * Helpers.
@@ -611,12 +603,9 @@ function formatPlotlyValue(
   decimals: number | undefined
 ): string {
   if (axisType === 'date' && (typeof value === 'string' || typeof value === 'number')) {
-    let at = value;
-    if (typeof at === 'string') {
-      at = readDate(at);
-    }
+    const at = typeof value === 'string' ? readDate(value) : value;
     if (Number.isFinite(at)) {
-      return formatPlotlyDate(at);
+      return formatHoverDate(at);
     }
   }
   if (typeof value === 'number') {
@@ -927,20 +916,6 @@ function readTraces(plot: PlottedElement): readonly DrawnTrace[] {
 /** An axis by a trace's name for it, `x` or `x2`, as the layout keys it, `xaxis` or `xaxis2`. */
 function readAxis(plot: PlottedElement, name: string): DrawnAxis | undefined {
   return plot._fullLayout[name.replace(/^([xyz])/, '$1axis')] as DrawnAxis | undefined;
-}
-
-/** @sideEffect Caches one date formatter per locale and granularity. */
-function formatPlotlyDate(at: number): string {
-  const locale = navigator.language;
-  const period = at % DAY_MS === 0 ? 'day' : 'moment';
-  const key = `${locale}:${period}`;
-  let formatter = dateFormats.get(key);
-  if (formatter === undefined) {
-    const options = period === 'day' ? DAY_OPTIONS : MOMENT_OPTIONS;
-    formatter = new Intl.DateTimeFormat(locale, options);
-    dateFormats.set(key, formatter);
-  }
-  return formatter.format(at);
 }
 
 /** GL traces keep coordinate arrays while SVG traces keep one calculated record per mark. */
