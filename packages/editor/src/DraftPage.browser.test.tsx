@@ -90,6 +90,11 @@ const JUST_DOCKED = [
   {name: 'beside the open sidebar', sidebar: 'open', width: 1005}
 ] as const;
 
+/** The widths a narrowing window passes through, from a wide desktop to the narrowest phone. */
+const NARROWING_WIDEST_PX = 1400;
+const NARROWING_NARROWEST_PX = 320;
+const NARROWING_STEP_PX = 20;
+
 /** A frame's width and its document's can differ by a rounded pixel. */
 const FRAME_WIDTH_SLOP_PX = 1;
 
@@ -1741,6 +1746,29 @@ test('mode changes and a real side panel keep the fixed bar controls in place', 
   expectFixedBar();
 });
 
+test('narrowing with a side panel open changes the cells and the panel once each, and neither comes back', async () => {
+  const screen = await renderBesidePanel(READING_TEXT, SANDBOX_ORIGIN);
+  await resizeViewport(NARROWING_WIDEST_PX, VIEWPORT_HEIGHT);
+  // The reader closes the sidebar, which the shell then keeps closed at every width.
+  await screen.getByRole('button', {name: 'Close sidebar', exact: true}).click();
+  await expect.poll(() => document.documentElement.dataset.sidebar).toBe('closed');
+  await openToolsPanel(screen);
+  const seen: {width: number; cells: string; panel: string}[] = [];
+  for (let width = NARROWING_WIDEST_PX; width >= NARROWING_NARROWEST_PX; width -= NARROWING_STEP_PX) {
+    await resizeViewport(width, VIEWPORT_HEIGHT);
+    seen.push({width, cells: readCellLayout(screen.container), panel: readPanelLayout(screen)});
+  }
+  expect(seen[0]).toMatchObject({cells: 'split', panel: 'beside'});
+  expect(seen.at(-1)).toMatchObject({cells: 'stacked', panel: 'sheet'});
+  for (const key of ['cells', 'panel'] as const) {
+    const changes = seen.filter((step, index) => index > 0 && seen[index - 1]?.[key] !== step[key]);
+    expect(
+      changes.map(step => `${step[key]} at ${step.width}`),
+      `${key} changes once on the way down`
+    ).toHaveLength(1);
+  }
+});
+
 for (const {name, sidebar, width} of JUST_DOCKED) {
   test(`just wider than a sheet ${name} the page beside a panel stays a phone wide, and just narrower it's a sheet`, async () => {
     const screen = await renderBesidePanel(READING_TEXT, SANDBOX_ORIGIN);
@@ -1975,6 +2003,25 @@ async function openToolsPanel(screen: RenderResult): Promise<Element> {
   const panel = screen.getByRole('region', {name: TOOLS_TITLE});
   await expect.element(panel).toBeVisible();
   return panel.element();
+}
+
+/** Whether the first cell sets its output beside its code or under it. */
+function readCellLayout(container: HTMLElement): 'split' | 'stacked' {
+  const source = container.querySelector('article[aria-label^="Cell "] [aria-label^="Source of cell "]');
+  const grids = [...container.querySelectorAll('*')].filter(
+    element => getComputedStyle(element).display === 'grid' && element.contains(source)
+  );
+  const grid = grids.at(-1);
+  const tracks = grid === undefined ? 1 : getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+  return tracks > 1 ? 'split' : 'stacked';
+}
+
+/** Whether the tools panel sits beside the page, covers the window as a sheet, or is gone. */
+function readPanelLayout(screen: RenderResult): 'beside' | 'sheet' | 'closed' {
+  if (screen.getByRole('dialog', {name: TOOLS_TITLE}).query() !== null) {
+    return 'sheet';
+  }
+  return screen.getByRole('region', {name: TOOLS_TITLE}).query() === null ? 'closed' : 'beside';
 }
 
 function readLeftEdge(element: Element): number {

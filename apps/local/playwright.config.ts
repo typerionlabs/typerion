@@ -60,6 +60,7 @@ export default defineConfig({
         'plotlyPicks.spec.ts',
         'runScheduling.spec.ts',
         'largeTable.spec.ts',
+        'narrowing.spec.ts',
         'nativePackages.spec.ts',
         'nativePackageLoad.spec.ts',
         'runaway.spec.ts',
